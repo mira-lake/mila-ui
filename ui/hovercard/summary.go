@@ -1,6 +1,7 @@
 package hovercard
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,10 +16,10 @@ type Metric struct {
 // SummaryOptions configures the structured read-only Summary layout for file,
 // session, link, and inline reference previews.
 type SummaryOptions struct {
-	// Icon renders a 18 DIP glyph inside a subtle 36x36 rounded container when non-nil.
+	// Icon renders an 18 DIP glyph inside a subtle 36x36 rounded container when non-nil.
 	Icon *ui.SVG
 	// IconColor tints Icon and its subtle container fill; zero uses theme secondary text.
-	IconColor ui.Color
+	IconColor s.Color
 	// Leading renders a custom leading visual when Icon is nil.
 	Leading func()
 	// Title is the primary bold heading of the preview card.
@@ -41,62 +42,171 @@ type SummaryOptions struct {
 	Footer string
 }
 
+func resolveSummaryColor(tok *theme.Tokens, col s.Color) s.Color {
+	if col.Themed() && tok != nil && tok.Native != nil {
+		return tok.Native.Resolve(col)
+	}
+	return col
+}
+
 // Summary builds a structured read-only preview layout inside a HoverCard.
 // All rendered elements are non-focusable read-only text and visuals; text is
 // selectable for copying paths or summaries without moving keyboard focus.
-func Summary(c *ui.Context, o SummaryOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
+func Summary(o SummaryOptions) ui.Element {
+	c := ui.Current()
+	baseTokens := theme.TokensOf()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
+	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
+	tokens := ui.NewMemo(func() *theme.Tokens {
+		if nt := overrideTheme.Get(); nt != nil {
+			return theme.TokensPtrFor(nt)
+		}
+		base := baseTokens.Get()
+		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
+			return theme.TokensPtrFor(curWin)
+		}
+		return base
+	})
+
+	root := ui.Column().Style(
+		s.Width(s.Percent(100)),
+		s.MinWidth(0),
+		s.Gap(12),
+	)
 	root.Children(func() {
+		// Inert 1x1 probe tracks dynamic ui.Themed(signal) subtrees so symbolic
+		// IconColor values (such as s.Palette.Accent) resolve against the active native theme.
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Top(0), s.Left(0),
+			s.Width(1), s.Height(1),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+			if !alive {
+				return
+			}
+			base := baseTokens.Peek()
+			winTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
+			nt := p.Theme()
+			if nt != nil && (winTheme == nil || *nt != *winTheme) && (base == nil || base.Native == nil || *nt != *base.Native) {
+				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
+					cp := *nt
+					c.Post(func() {
+						if alive {
+							overrideTheme.Set(&cp)
+						}
+					})
+				}
+			} else if overrideTheme.Peek() != nil {
+				c.Post(func() {
+					if alive {
+						overrideTheme.Set(nil)
+					}
+				})
+			}
+		})
+
 		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Start).Children(func() {
+			ui.Row().Style(
+				s.Width(s.Percent(100)),
+				s.MinWidth(0),
+				s.Gap(10),
+				s.Align(s.Start),
+			).Children(func() {
 				if o.Icon != nil {
-					well := ui.Row(c).Size(36, 36).Shrink(0).Radius(tok.Radius.Card).
-						AlignItems(ui.Center).Justify(ui.Center)
-					tok.ApplyIconWell(well, o.IconColor).Children(func() {
-						ui.Icon(c, o.Icon).Size(18, 18).TextColor(tok.IconWellGlyph(o.IconColor))
+					well := ui.Row().Style(
+						s.Width(36),
+						s.Height(36),
+						s.NoShrink(true),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							col := resolveSummaryColor(tok, o.IconColor)
+							return s.Of(
+								s.Radius(tok.Radius.Card),
+								tok.IconWellStyle(col),
+							)
+						}),
+					)
+					well.Children(func() {
+						ui.Icon(o.Icon).Style(
+							s.Width(18),
+							s.Height(18),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								col := resolveSummaryColor(tok, o.IconColor)
+								return s.TextColor(tok.IconWellGlyph(col))
+							}),
+						)
 					})
 				} else if o.Leading != nil {
 					o.Leading()
 				}
 				if o.Title != "" || o.Subtitle != "" || o.Status != nil {
-					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 						if o.Title != "" {
-							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-								ui.Text(c, o.Title).
-									Grow(1).
-									MinWidth(0).
-									FontSize(tok.Typography.Body).
-									FontWeight(600).
-									LineHeight(1.32).
-									TextColor(tok.Text.Primary).
-									Balance().
-									MaxLines(2).
-									Selectable()
+							ui.Row().Style(
+								s.Width(s.Percent(100)),
+								s.MinWidth(0),
+								s.Gap(8),
+								s.Align(s.Start),
+							).Children(func() {
+								ui.Text(o.Title).Style(
+									s.Grow(1),
+									s.MinWidth(0),
+									s.FontWeight(s.Semibold),
+									s.LineHeight(1.32),
+									s.Balance(true),
+									s.MaxLines(2),
+									s.Dynamic(func() s.Attr {
+										tok := tokens.Get()
+										return s.Of(
+											s.FontSize(tok.Typography.Body),
+											s.TextColor(tok.Text.Primary),
+										)
+									}),
+								).Selectable()
 								if o.Subtitle == "" && o.Status != nil {
-									ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
+									ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
 								}
 							})
 						}
 						if o.Subtitle != "" {
-							ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-								sub := ui.Text(c, o.Subtitle).
-									Grow(1).
-									MinWidth(0).
-									FontSize(tok.Typography.Caption).
-									TextColor(tok.Text.Secondary).
-									SingleLine().
-									Ellipsis("…").
-									Selectable()
-								if o.Monospace {
-									sub.Font(tok.Typography.MonoFont)
-								}
+							ui.Row().Style(
+								s.Width(s.Percent(100)),
+								s.MinWidth(0),
+								s.Gap(8),
+								s.Align(s.Center),
+							).Children(func() {
+								ui.Text(o.Subtitle).Style(
+									s.Grow(1),
+									s.MinWidth(0),
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+									s.Dynamic(func() s.Attr {
+										tok := tokens.Get()
+										if o.Monospace {
+											return s.Of(
+												s.FontSize(tok.Typography.Caption),
+												s.TextColor(tok.Text.Secondary),
+												s.Font(tok.Typography.MonoFont),
+											)
+										}
+										return s.Of(
+											s.FontSize(tok.Typography.Caption),
+											s.TextColor(tok.Text.Secondary),
+										)
+									}),
+								).Selectable()
 								if o.Status != nil {
-									ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(o.Status)
+									ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
 								}
 							})
 						} else if o.Title == "" && o.Status != nil {
-							ui.Row(c).AlignItems(ui.Center).Children(o.Status)
+							ui.Row().Style(s.Align(s.Center)).Children(o.Status)
 						}
 					})
 				}
@@ -104,54 +214,97 @@ func Summary(c *ui.Context, o SummaryOptions) ui.Element {
 		}
 
 		if o.Body != "" {
-			ui.Text(c, o.Body).
-				FontSize(tok.Typography.Label).
-				LineHeight(1.52).
-				TextColor(tok.Text.Secondary).
-				Selectable()
+			ui.Text(o.Body).Style(
+				s.LineHeight(1.52),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.FontSize(tok.Typography.Label),
+						s.TextColor(tok.Text.Secondary),
+					)
+				}),
+			).Selectable()
 		}
 
 		if o.Extra != nil {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(o.Extra)
+			ui.Column().Style(
+				s.Width(s.Percent(100)),
+				s.MinWidth(0),
+				s.Gap(6),
+			).Children(o.Extra)
 		}
 
 		if len(o.Metrics) > 0 {
-			divider.Divider(c, divider.Options{Decorative: true})
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().GapX(22).GapY(8).Children(func() {
+			divider.Divider(divider.Options{Decorative: true})
+			ui.Row().Style(
+				s.Width(s.Percent(100)),
+				s.MinWidth(0),
+				s.Wrap(true),
+				s.GapX(22),
+				s.GapY(8),
+			).Children(func() {
 				for i, m := range o.Metrics {
-					c.Key(i)
-					ui.Column(c).MinWidth(0).Gap(2).Children(func() {
-						ui.Text(c, m.Value).
-							FontSize(tok.Typography.Body).
-							FontWeight(600).
-							FontFeatures("tnum").
-							TextColor(tok.Text.Primary).
-							Selectable()
-						ui.Text(c, m.Label).
-							FontSize(tok.Typography.Caption).
-							TextColor(tok.Text.Muted)
+					ui.Column().Key(i).Style(s.MinWidth(0), s.Gap(2)).Children(func() {
+						ui.Text(m.Value).Style(
+							s.FontWeight(s.Semibold),
+							s.FontFeatures("tnum"),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								return s.Of(
+									s.FontSize(tok.Typography.Body),
+									s.TextColor(tok.Text.Primary),
+								)
+							}),
+						).Selectable()
+						ui.Text(m.Label).Style(
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								return s.Of(
+									s.FontSize(tok.Typography.Caption),
+									s.TextColor(tok.Text.Muted),
+								)
+							}),
+						)
 					})
 				}
 			})
 		}
 
 		if o.Footer != "" {
-			foot := ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center)
+			foot := ui.Row().Style(
+				s.Width(s.Percent(100)),
+				s.MinWidth(0),
+				s.Gap(6),
+				s.Align(s.Center),
+			)
 			if len(o.Metrics) == 0 {
-				foot.Margin(2, 0, 0, 0)
+				foot.Style(s.MarginTop(2))
 			}
 			foot.Children(func() {
 				if o.FooterIcon != nil {
-					ui.Icon(c, o.FooterIcon).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted)
+					ui.Icon(o.FooterIcon).Style(
+						s.Width(13),
+						s.Height(13),
+						s.NoShrink(true),
+						s.Dynamic(func() s.Attr {
+							return s.TextColor(tokens.Get().Text.Muted)
+						}),
+					)
 				}
-				ui.Text(c, o.Footer).
-					Grow(1).
-					MinWidth(0).
-					FontSize(tok.Typography.Caption).
-					FontFeatures("tnum").
-					TextColor(tok.Text.Muted).
-					SingleLine().
-					Ellipsis("…")
+				ui.Text(o.Footer).Style(
+					s.Grow(1),
+					s.MinWidth(0),
+					s.FontFeatures("tnum"),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(
+							s.FontSize(tok.Typography.Caption),
+							s.TextColor(tok.Text.Muted),
+						)
+					}),
+				)
 			})
 		}
 	})

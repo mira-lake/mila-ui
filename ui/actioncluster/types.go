@@ -161,7 +161,7 @@ type Item struct {
 	// motion is permitted.
 	Pulse bool
 	// KeepOpen keeps the cluster expanded after activating this item. When false,
-	// Cluster writes *open = false before invoking Options.OnSelect and
+	// Cluster writes open.Set(false) before invoking Options.OnSelect and
 	// Item.OnAction.
 	KeepOpen bool
 	// Danger applies destructive semantic styling to the item.
@@ -176,7 +176,8 @@ type Item struct {
 
 // Options configures a floating action cluster rendered by Cluster.
 // Its zero value is safe: LayoutAuto, SizeMedium, click/keyboard toggle, and
-// localized fallback accessible labels.
+// localized fallback accessible labels. Reactive *Func fields override their
+// corresponding static fields when non-nil.
 type Options struct {
 	// Label sets the trigger accessible name and tooltip while collapsed.
 	// When empty or whitespace-only, Cluster resolves a localized default:
@@ -184,10 +185,14 @@ type Options struct {
 	// host-registered mila.* override matching c.Locale(), and unmatched locales
 	// fall back to English.
 	Label string
+	// LabelFunc reactively overrides Label when non-nil.
+	LabelFunc func() string
 	// CloseLabel sets the trigger accessible name and tooltip while expanded.
 	// When empty or whitespace-only, it uses the same localized fallback rules as
 	// Label.
 	CloseLabel string
+	// CloseLabelFunc reactively overrides CloseLabel when non-nil.
+	CloseLabelFunc func() string
 	// Icon optionally replaces the default vector "+" trigger glyph while
 	// collapsed. When both Icon and CloseIcon are nil, the built-in "+" smoothly
 	// rotates 45 degrees into "x". When only one of Icon or CloseIcon is set, the
@@ -198,25 +203,93 @@ type Options struct {
 	CloseIcon *ui.SVG
 	// Layout selects the expansion geometry (defaults to LayoutAuto).
 	Layout Layout
+	// LayoutFunc reactively overrides Layout when non-nil.
+	LayoutFunc func() Layout
 	// Size selects the circle diameter ladder (defaults to SizeMedium).
 	Size Size
+	// SizeFunc reactively overrides Size when non-nil.
+	SizeFunc func() Size
 	// Orbit optionally overrides the radial separation for fan and corner layouts
 	// (including LayoutAuto when it picks a fan or corner) in DIPs. Non-positive
 	// or non-finite values derive spacing from Size, and small values expand to
 	// avoid overlapping circles. Straight-line layouts (LayoutLine*) ignore Orbit.
 	Orbit float32
-	// HoverOpen optionally opens the cluster by setting *open = true after a
+	// OrbitFunc reactively overrides Orbit when non-nil.
+	OrbitFunc func() float32
+	// HoverOpen optionally opens the cluster by setting open.Set(true) after a
 	// brief pointer dwell over the trigger (when hover input is available) and
-	// retracts (*open = false) after a short grace period once the pointer leaves
-	// the cluster corridor. Explicit click or keyboard toggling takes ownership
-	// of *open until dismissed, and clicking closed suppresses immediate hover
-	// re-opening until the pointer leaves the trigger.
+	// retracts (open.Set(false)) after a short grace period once the pointer
+	// leaves the cluster corridor. Explicit click or keyboard toggling takes
+	// ownership of open until dismissed, and clicking closed suppresses immediate
+	// hover re-opening until the pointer leaves the trigger.
 	HoverOpen bool
+	// HoverOpenFunc reactively overrides HoverOpen when non-nil.
+	HoverOpenFunc func() bool
 	// Disabled makes the trigger unavailable and closes any open expansion.
 	Disabled bool
+	// DisabledFunc reactively overrides Disabled when non-nil.
+	DisabledFunc func() bool
 	// ReduceMotion snaps transitions immediately in addition to system
 	// Preferences.ReduceMotion.
 	ReduceMotion bool
+	// ReduceMotionFunc reactively overrides ReduceMotion when non-nil.
+	ReduceMotionFunc func() bool
 	// OnSelect runs whenever an enabled item is activated, before Item.OnAction.
 	OnSelect func(id string)
+}
+
+func (o Options) label() string {
+	if o.LabelFunc != nil {
+		return o.LabelFunc()
+	}
+	return o.Label
+}
+
+func (o Options) closeLabel() string {
+	if o.CloseLabelFunc != nil {
+		return o.CloseLabelFunc()
+	}
+	return o.CloseLabel
+}
+
+func (o Options) layout() Layout {
+	if o.LayoutFunc != nil {
+		return o.LayoutFunc()
+	}
+	return o.Layout
+}
+
+func (o Options) size() Size {
+	if o.SizeFunc != nil {
+		return o.SizeFunc()
+	}
+	return o.Size
+}
+
+func (o Options) orbit() float32 {
+	if o.OrbitFunc != nil {
+		return o.OrbitFunc()
+	}
+	return o.Orbit
+}
+
+func (o Options) hoverOpen() bool {
+	if o.HoverOpenFunc != nil {
+		return o.HoverOpenFunc()
+	}
+	return o.HoverOpen
+}
+
+func (o Options) disabled() bool {
+	if o.DisabledFunc != nil {
+		return o.DisabledFunc()
+	}
+	return o.Disabled
+}
+
+func (o Options) reduceMotion() bool {
+	if o.ReduceMotionFunc != nil {
+		return o.ReduceMotionFunc()
+	}
+	return o.ReduceMotion
 }

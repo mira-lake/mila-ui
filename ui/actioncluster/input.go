@@ -1,6 +1,7 @@
 package actioncluster
 
 import (
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -16,12 +17,55 @@ type resolvedItem struct {
 	hasShortcut bool
 }
 
-// prepareItems resolves unique stable identity keys and deduplicated
-// single-key shortcuts so shortcut registration and visible
-// keycap badges always agree.
-func prepareItems(items []Item) ([]resolvedItem, []string) {
+func normalizeItems[V ui.ListValue[Item]](v V) func() []Item {
+	switch x := any(v).(type) {
+	case nil:
+		return func() []Item { return nil }
+	case []Item:
+		return func() []Item { return x }
+	case func() []Item:
+		if x == nil {
+			return func() []Item { return nil }
+		}
+		return x
+	case ui.Reader[[]Item]:
+		if isNilListReader(x) {
+			return func() []Item { return nil }
+		}
+		return x.Get
+	default:
+		return func() []Item { return nil }
+	}
+}
+
+func isNilListReader(r ui.Reader[[]Item]) bool {
+	if r == nil {
+		return true
+	}
+	switch x := any(r).(type) {
+	case *ui.Signal[[]Item]:
+		return x == nil
+	case *ui.Memo[[]Item]:
+		return x == nil
+	case *ui.Async[[]Item]:
+		return x == nil
+	}
+	rv := reflect.ValueOf(r)
+	switch rv.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return rv.IsNil()
+	default:
+		return false
+	}
+}
+
+// prepareItems resolves unique stable identity keys, deduplicated single-key
+// shortcuts, and an O(1) key->index table so shortcut registration, visible
+// keycap badges, and item layout/paint lookups stay synchronized and linear.
+func prepareItems(items []Item) ([]resolvedItem, []string, map[string]int) {
 	out := make([]resolvedItem, len(items))
 	ids := make([]string, len(items))
+	index := make(map[string]int, len(items))
 	owner := make(map[string]int, len(items))
 	for i, it := range items {
 		if _, exists := owner[it.ID]; it.ID != "" && !exists {
@@ -64,8 +108,9 @@ func prepareItems(items []Item) ([]resolvedItem, []string) {
 			hasShortcut: granted,
 		}
 		ids[i] = key
+		index[key] = i
 	}
-	return out, ids
+	return out, ids, index
 }
 
 // parseShortcutKey maps a single ASCII letter or digit into its MyGo Key and
@@ -86,15 +131,6 @@ func parseShortcutKey(raw string) (ui.Key, string, bool) {
 	default:
 		return ui.KeyUnknown, "", false
 	}
-}
-
-func findItemByKey(items []resolvedItem, key string) int {
-	for i, ri := range items {
-		if ri.key == key {
-			return i
-		}
-	}
-	return -1
 }
 
 func firstEnabledIndex(items []resolvedItem) int {

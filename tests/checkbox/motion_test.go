@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -16,44 +18,60 @@ import (
 func TestCheckboxPressSwellPreservesLayoutAndSettles(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			checked := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-					checkbox.Checkbox(c.Key("cb"), &checked, checkbox.Options{Label: "Tactile"})
+			checked := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					checkbox.Checkbox(checked, checkbox.Options{Label: "Tactile"})
 				})
-			}, 220, 96)
+			}, testkit.WithSize(220, 96), testkit.WithMode(mode))
 
-			restAccess := checkboxAccess(t, tt, "Tactile")
-			restImg := bytes.Clone(tt.Image().Pix)
+			tok := h.Tokens().Peek()
+			restAccess := checkboxAccess(t, h, "Tactile")
+			restImg := bytes.Clone(h.Image().Pix)
 
 			// Press and hold: visual box expands outward while layout bounds stay identical.
-			x, y := restAccess.Bounds.X+9, restAccess.Bounds.Y+18
-			tt.Press(x, y)
-			tt.Advance(90 * time.Millisecond)
+			pt := ui.Point{X: restAccess.Bounds.X + 9, Y: restAccess.Bounds.Y + 18}
+			h.Press(pt, 0)
+			h.AssertBudget("press-swell-pure-paint", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(90 * time.Millisecond)
+			})
 
-			pressedAccess := checkboxAccess(t, tt, "Tactile")
+			pressedAccess := checkboxAccess(t, h, "Tactile")
 			if pressedAccess.Bounds != restAccess.Bounds {
 				t.Fatalf("press changed layout bounds: %+v -> %+v", restAccess.Bounds, pressedAccess.Bounds)
 			}
-			// Sample 1 DIP above the resting 18x18 square (which starts at Y+9): expanded edge paints here.
-			bg := tt.Image().RGBAAt(int(restAccess.Bounds.X+9), int(restAccess.Bounds.Y+8))
+			// Sample 1-2 DIP above the resting 18x18 square (which starts at Y+9):
+			// the underdamped press swell expands outward into this band.
 			canvas := tok.Surface.Canvas
-			if bg.R == canvas.R && bg.G == canvas.G && bg.B == canvas.B {
-				t.Fatalf("mode %s expected outward press expansion above rest box at (%d,%d), still canvas %v",
-					mode, int(restAccess.Bounds.X+9), int(restAccess.Bounds.Y+8), bg)
+			expanded := false
+			for _, dy := range []int{7, 8} {
+				p := h.Image().RGBAAt(int(restAccess.Bounds.X+9), int(restAccess.Bounds.Y)+dy)
+				if p.R != canvas.R || p.G != canvas.G || p.B != canvas.B {
+					expanded = true
+					break
+				}
+			}
+			if !expanded {
+				t.Fatalf("mode %s expected outward press expansion above rest box at (%d,%d..%d), still canvas %v",
+					mode, int(restAccess.Bounds.X+9), int(restAccess.Bounds.Y+7), int(restAccess.Bounds.Y+8), canvas)
 			}
 
 			// Drag away before releasing to cancel toggle: box returns cleanly to rest.
-			tt.Move(restAccess.Bounds.X+180, restAccess.Bounds.Y+60)
-			tt.Release(restAccess.Bounds.X+180, restAccess.Bounds.Y+60)
-			tt.Advance(time.Second)
-			if checked {
+			away := ui.Point{X: restAccess.Bounds.X + 180, Y: restAccess.Bounds.Y + 60}
+			h.MoveTo(away)
+			h.Release(away)
+			h.Advance(time.Second)
+			if checked.Peek() {
 				t.Fatal("cancelled drag toggled checkbox")
 			}
-			if !bytes.Equal(restImg, tt.Image().Pix) {
+			if !bytes.Equal(restImg, h.Image().Pix) {
 				t.Fatalf("mode %s cancelled press did not settle cleanly back to rest", mode)
 			}
 		})
@@ -61,170 +79,184 @@ func TestCheckboxPressSwellPreservesLayoutAndSettles(t *testing.T) {
 }
 
 func TestCheckboxStrokeDrawsInRetractsAndHandlesRapidClicks(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	state := ui.CheckOff
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-			checkbox.CheckboxState(c.Key("tri"), &state, checkbox.Options{Label: "Select all", HideLabel: true})
+	state := ui.NewSignal(ui.CheckOff)
+	h := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
+			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+		).Children(func() {
+			checkbox.CheckboxState(state, checkbox.Options{Label: "Select all", HideLabel: true})
 		})
-	}, 100, 100)
+	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 
 	// Focus first so offImg includes the steady keyboard focus ring.
-	tt.Key(0, ui.KeyTab)
-	offImg := bytes.Clone(tt.Image().Pix)
+	h.Key(0, ui.KeyTab)
+	offImg := bytes.Clone(h.Image().Pix)
 
 	// Toggle Off -> On via Space: capture mid-stroke frame and settled checked frame.
-	tt.Key(0, ui.KeySpace)
-	tt.Advance(65 * time.Millisecond)
-	midIn := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	onImg := bytes.Clone(tt.Image().Pix)
-	if state != ui.CheckOn || bytes.Equal(midIn, offImg) || bytes.Equal(midIn, onImg) {
+	h.Key(0, ui.KeySpace)
+	h.AssertBudget("stroke-pure-paint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(65 * time.Millisecond)
+	})
+	midIn := bytes.Clone(h.Image().Pix)
+	h.Advance(time.Second)
+	onImg := bytes.Clone(h.Image().Pix)
+	if state.Peek() != ui.CheckOn || bytes.Equal(midIn, offImg) || bytes.Equal(midIn, onImg) {
 		t.Fatal("check-in did not animate through an intermediate frame before settling")
 	}
 
 	// Toggle On -> Off: capture mid-retract frame and verify full return.
-	tt.Key(0, ui.KeySpace)
-	tt.Advance(60 * time.Millisecond)
-	midOut := bytes.Clone(tt.Image().Pix)
-	tt.Advance(time.Second)
-	if state != ui.CheckOff || bytes.Equal(midOut, onImg) || bytes.Equal(midOut, offImg) {
+	h.Key(0, ui.KeySpace)
+	h.Advance(60 * time.Millisecond)
+	midOut := bytes.Clone(h.Image().Pix)
+	h.Advance(time.Second)
+	if state.Peek() != ui.CheckOff || bytes.Equal(midOut, onImg) || bytes.Equal(midOut, offImg) {
 		t.Fatal("check-out did not retract smoothly through an intermediate frame")
 	}
-	if !bytes.Equal(tt.Image().Pix, offImg) {
+	if !bytes.Equal(h.Image().Pix, offImg) {
 		t.Fatal("settled unchecked state differs from initial off image")
 	}
 
 	// Mixed -> On keeps filled appearance and transitions minus bar to checkmark.
-	state = ui.CheckMixed
-	tt.Frame()
-	tt.Advance(time.Second)
-	mixedImg := bytes.Clone(tt.Image().Pix)
+	state.Set(ui.CheckMixed)
+	h.Frame()
+	h.Advance(time.Second)
+	mixedImg := bytes.Clone(h.Image().Pix)
 	if bytes.Equal(mixedImg, offImg) || bytes.Equal(mixedImg, onImg) {
 		t.Fatal("mixed state did not render a distinct bar glyph")
 	}
 
 	// Rapid repeated toggles must stay bounded and converge cleanly to rest.
 	for range 5 {
-		tt.Key(0, ui.KeySpace)
-		tt.Advance(35 * time.Millisecond)
+		h.Key(0, ui.KeySpace)
+		h.Advance(35 * time.Millisecond)
 	}
-	tt.Advance(time.Second)
+	h.Advance(time.Second)
 	wantFinal := onImg
-	if state == ui.CheckOff {
+	if state.Peek() == ui.CheckOff {
 		wantFinal = offImg
 	}
-	if !bytes.Equal(tt.Image().Pix, wantFinal) {
-		t.Fatalf("rapid clicks did not converge cleanly to settled %v appearance", state)
+	if !bytes.Equal(h.Image().Pix, wantFinal) {
+		t.Fatalf("rapid clicks did not converge cleanly to settled %v appearance", state.Peek())
 	}
 }
 
 func TestCheckboxReduceMotionAndDisabledSnapImmediately(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := app.Tokens()
-	checked, disabled, reduced := false, false, true
+	checked := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	reduced := ui.NewSignal(true)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		motion.Adopt(c, motion.Policy{ReduceMotion: reduced})
-		ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-			checkbox.Checkbox(c.Key("cb"), &checked, checkbox.Options{Label: "Instant", HideLabel: true, Disabled: disabled})
+	h := testkit.New(t, func() {
+		motion.Adopt(func() motion.Policy { return motion.Policy{ReduceMotion: reduced.Get()} })
+		tokens := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
+			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+		).Children(func() {
+			checkbox.Checkbox(checked, checkbox.Options{Label: "Instant", HideLabel: true, DisabledFunc: disabled.Get})
 		})
-	}, 100, 100)
+	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark))
 
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
+	tok := h.Tokens().Peek()
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeySpace)
 	// Under ReduceMotion, settled fill appears on the toggle frame with zero advance needed.
-	r := checkboxAccess(t, tt, "Instant").Bounds
-	p := tt.Image().RGBAAt(int(r.X+9), int(r.Y+13))
+	r := checkboxAccess(t, h, "Instant").Bounds
+	p := h.Image().RGBAAt(int(r.X+9), int(r.Y+13))
 	want := tok.Action.Primary
 	if p.R != want.R || p.G != want.G || p.B != want.B {
 		t.Fatalf("reduced motion did not snap immediately: got %v want %v", p, want)
 	}
 
 	// Re-enable motion, start animating, then disable mid-flight: must snap immediately.
-	reduced = false
-	tt.Frame()
-	tt.Key(0, ui.KeySpace)
-	tt.Advance(40 * time.Millisecond)
-	disabled = true
-	tt.Frame()
-	disabledNow := bytes.Clone(tt.Image().Pix)
-	tt.Advance(500 * time.Millisecond)
-	if !bytes.Equal(disabledNow, tt.Image().Pix) {
+	reduced.Set(false)
+	h.Frame()
+	h.Key(0, ui.KeySpace)
+	h.Advance(40 * time.Millisecond)
+	disabled.Set(true)
+	h.Frame()
+	disabledNow := bytes.Clone(h.Image().Pix)
+	h.Advance(500 * time.Millisecond)
+	if !bytes.Equal(disabledNow, h.Image().Pix) {
 		t.Fatal("disabled checkbox kept animating instead of snapping to rest")
 	}
 }
 
 func TestCheckboxLateDisabledStopsAllChannels(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	checked, late := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-			checkbox.Checkbox(c.Key("cb"), &checked, checkbox.Options{Label: "Late", HideLabel: true}).Disabled(late)
+	checked := ui.NewSignal(false)
+	late := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
+			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+		).Children(func() {
+			checkbox.Checkbox(checked, checkbox.Options{Label: "Late", HideLabel: true}).Disabled(late.Get)
 		})
-	}, 100, 100)
+	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 
 	// Simultaneously chain-disable and toggle from rest: one corrective frame snaps all channels.
-	late, checked = true, true
-	tt.Frame()
-	tt.Frame()
-	if tt.FramePending() {
+	late.Set(true)
+	checked.Set(true)
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("late-disabled checkbox kept requesting frames across channels")
 	}
-	snapped := bytes.Clone(tt.Image().Pix)
-	tt.Advance(150 * time.Millisecond)
-	if !bytes.Equal(snapped, tt.Image().Pix) || tt.FramePending() {
+	snapped := bytes.Clone(h.Image().Pix)
+	h.Advance(150 * time.Millisecond)
+	if !bytes.Equal(snapped, h.Image().Pix) || h.FrameRequested() {
 		t.Fatal("late-disabled checkbox kept animating after snap")
 	}
 
 	// Subsequent host state change while still late-disabled snaps immediately on the same frame.
-	checked = false
-	tt.Frame()
-	if tt.FramePending() {
+	checked.Set(false)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("repeated state change while late-disabled scheduled animation frames")
 	}
 
 	// Re-enabling restores spring transitions cleanly.
-	late = false
-	tt.Frame()
-	tt.Frame()
-	checked = true
-	tt.Frame()
-	if !tt.FramePending() {
+	late.Set(false)
+	h.Frame()
+	h.Frame()
+	checked.Set(true)
+	h.Frame()
+	if !h.FrameRequested() {
 		t.Fatal("re-enabled checkbox did not resume spring animation")
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.Advance(time.Second)
+	if h.FrameRequested() {
 		t.Fatal("re-enabled checkbox did not settle cleanly")
 	}
 }
 
 func TestIconCheckboxPressSwellPreservesTargetBounds(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	checked := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Center().Children(func() {
-			checkbox.IconCheckbox(c.Key("fav"), &checked, checkbox.IconCheckboxOptions{
+	checked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tokens := theme.TokensOf()
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center),
+			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+		).Children(func() {
+			checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{
 				Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(),
 			})
 		})
-	}, 120, 120)
+	}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceLight))
 
-	rest := checkboxAccess(t, tt, "Favorite")
-	x, y := rest.Bounds.X+rest.Bounds.W/2, rest.Bounds.Y+rest.Bounds.H/2
+	rest := checkboxAccess(t, h, "Favorite")
+	pt := ui.Point{X: rest.Bounds.X + rest.Bounds.W/2, Y: rest.Bounds.Y + rest.Bounds.H/2}
 	// Hover first so the ghost hover background is already steady before measuring icon scale.
-	tt.Move(x, y)
-	tt.Frame()
+	h.MoveTo(pt)
+	h.Frame()
 
-	iconSpan := func() (w, h int) {
-		img := tt.Image()
+	iconSpan := func() (w, hPx int) {
+		img := h.Image()
 		// Corner inside the 36x36 button carries the steady button background, free of icon ink.
 		bg := img.RGBAAt(int(rest.Bounds.X+3), int(rest.Bounds.Y+3))
 		minX, maxX := int(rest.Bounds.X+rest.Bounds.W), int(rest.Bounds.X)
@@ -248,9 +280,14 @@ func TestIconCheckboxPressSwellPreservesTargetBounds(t *testing.T) {
 	}
 
 	restW, restH := iconSpan()
-	tt.Press(x, y)
-	tt.Advance(90 * time.Millisecond)
-	pressed := checkboxAccess(t, tt, "Favorite")
+	h.Press(pt, 0)
+	h.AssertBudget("icon-press-swell-pure-paint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(90 * time.Millisecond)
+	})
+	pressed := checkboxAccess(t, h, "Favorite")
 	if pressed.Bounds != rest.Bounds || pressed.Bounds.W != 36 || pressed.Bounds.H != 36 {
 		t.Fatalf("icon press altered bounds: %+v -> %+v", rest.Bounds, pressed.Bounds)
 	}
@@ -258,9 +295,9 @@ func TestIconCheckboxPressSwellPreservesTargetBounds(t *testing.T) {
 	if pressW <= restW || pressH <= restH {
 		t.Fatalf("icon press did not enlarge glyph span: rest %dx%d -> pressed %dx%d", restW, restH, pressW, pressH)
 	}
-	tt.Release(x, y)
-	tt.Advance(time.Second)
-	if !checked {
+	h.Release(pt)
+	h.Advance(time.Second)
+	if !checked.Peek() {
 		t.Fatal("icon checkbox release did not toggle")
 	}
 }

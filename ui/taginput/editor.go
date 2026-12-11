@@ -1,8 +1,10 @@
 package taginput
 
 import (
+	"strings"
+	"unicode"
+
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
 type candidateState uint8
@@ -13,73 +15,96 @@ const (
 	confirmedByEnter
 )
 
-type editorInput struct {
-	candidate        candidateState // Until the replacement text, a new editing gesture or blur.
-	preeditComma     bool           // The next change notice contains candidate text.
-	submittedQuery   *string        // Enter arrived before the popup filtered this query.
-	armedText        string         // Single-line text typed/committed while a tag chip held focus.
-	armedFromPreedit bool           // Armed text came from an IME composition commit.
-	chipOwner        ui.Handle      // Focused tag chip handle owning chipMarked/chipCandidate.
-	chipMarked       bool           // Active IME preedit while chipOwner holds focus.
-	chipCandidate    candidateState // Pending IME candidate state on chipOwner.
+type imeTracker struct {
+	editorMarked    bool
+	editorCandidate candidateState
+	editorClearGen  uint64
+	preeditComma    bool
+
+	chipOwner     uint64
+	chipMarked    bool
+	chipCandidate candidateState
+	chipClearGen  uint64
 }
 
-func (in *editorInput) clearChipIME() {
-	in.chipOwner = ui.Handle{}
-	in.chipMarked = false
-	in.chipCandidate = noCandidate
+func (t *imeTracker) clearEditorIME() {
+	t.editorMarked = false
+	t.editorCandidate = noCandidate
+	t.editorClearGen++
+	t.preeditComma = false
 }
 
-func (in *editorInput) bindKeys(editor ui.Element, marked bool, query string, completion bool, previous ui.Key, focusLast func() bool) bool {
-	suppressComma := overlay.TakePreeditSubmit(&in.preeditComma) || marked || in.candidate != noCandidate
-	// Only a confirmed candidate can still be awaiting text after a build
-	// with no marked range. A change or blur ends that transaction.
-	if in.candidate != confirmedByEnter || editor.Changed() || !editor.Focused() {
-		in.candidate = noCandidate
-		if marked {
-			in.candidate = awaitingText
-		}
+func (t *imeTracker) clearChipIME() {
+	t.chipOwner = 0
+	t.chipMarked = false
+	t.chipCandidate = noCandidate
+	t.chipClearGen++
+}
+
+func (t *imeTracker) chipComposing(chipID uint64) bool {
+	return chipID != 0 && t.chipMarked && t.chipOwner == chipID
+}
+
+type chipTextClient struct {
+	onCompose func(text string)
+	onEnd     func()
+	onInsert  func(text string)
+	onCommand func(name string, run bool) bool
+	caret     func() ui.Rect
+}
+
+func (tc *chipTextClient) Command(name string, run bool) bool {
+	if tc.onCommand != nil {
+		return tc.onCommand(name, run)
 	}
-	editor.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputCompose:
-			marked = ev.Text != ""
-			if marked {
-				in.candidate = awaitingText
-			}
-		case ui.InputText:
-			// An input method can clear its marked range before delivering
-			// the replacement. A separately typed comma after a clear is a delimiter.
-			in.preeditComma = marked || in.candidate == confirmedByEnter || (in.candidate == awaitingText && ev.Text != ",")
-			marked = false
-			in.candidate = noCandidate
-		case ui.InputKeyDown, ui.InputCommand:
-			if !marked {
-				in.candidate = noCandidate
-			}
+	return false
+}
+
+func (tc *chipTextClient) InsertText(str string, _ bool, _, _ int) {
+	if tc.onInsert != nil {
+		tc.onInsert(str)
+	}
+}
+
+func (tc *chipTextClient) Compose(str string, _ int, _ bool, _, _ int) {
+	if tc.onCompose != nil {
+		tc.onCompose(str)
+	}
+}
+
+func (tc *chipTextClient) EndComposition() {
+	if tc.onEnd != nil {
+		tc.onEnd()
+	}
+}
+
+func (tc *chipTextClient) TextInputState() ui.TextInputState {
+	var r ui.Rect
+	if tc.caret != nil {
+		r = tc.caret()
+	}
+	if r.W <= 0 {
+		r.W = 1
+	}
+	if r.H <= 0 {
+		r.H = 24
+	}
+	return ui.TextInputState{Caret: r}
+}
+
+// singleLineText filters control characters (including line breaks and tabs)
+// while preserving printable characters, spaces, combining marks, variation
+// selectors and ZWJ format characters used by compound emoji.
+func singleLineText(str string) string {
+	if str == "" {
+		return ""
+	}
+	var b strings.Builder
+	for _, r := range str {
+		if r == '\r' || r == '\n' || r == '\t' || unicode.IsControl(r) {
+			continue
 		}
-	})
-	editor.OnTextKey(func(k ui.TextKey) bool {
-		switch k.Key {
-		case ui.KeyEnter:
-			if overlay.Preedit(marked).Enter(k) {
-				// Only this key belongs to the candidate. Other queued submits
-				// and pointer choices retain their own native notices.
-				in.candidate = confirmedByEnter
-				return true
-			}
-			if completion && k.Mods == 0 {
-				if text := k.Text(); text != query {
-					in.submittedQuery = &text
-					return true
-				}
-			}
-		case previous, ui.KeyBackspace:
-			if k.Mods == 0 && k.Text() == "" && !overlay.TextKeyComposing(k, marked) {
-				return focusLast()
-			}
-		}
-		return false
-	})
-	return suppressComma
+		b.WriteRune(r)
+	}
+	return b.String()
 }

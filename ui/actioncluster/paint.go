@@ -3,43 +3,43 @@ package actioncluster
 import (
 	"math"
 	"sync"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const actionClusterPulsePeriod = 1800 * time.Millisecond
+const actionClusterPulsePeriod = 10 * theme.DurationNormal
 
 var pathPool = sync.Pool{
 	New: func() any { return new(ui.Path) },
 }
 
 type triggerPalette struct {
-	hoverFill, pressedFill, ink, disabledInk ui.Color
+	hoverFill, pressedFill, ink, disabledInk s.Color
 }
 
 type clusterPalette struct {
 	triggerPalette
-	statusSuccess, statusInfo, statusWarning, statusDanger ui.Color
-	surface                                                ui.Color
-	border                                                 ui.Color
+	statusSuccess, statusInfo, statusWarning, statusDanger s.Color
+	surface                                                s.Color
+	border                                                 s.Color
 	borderW                                                float32
-	activeFill                                             ui.Color
-	activeEdge                                             ui.Color
-	activeInk                                              ui.Color
-	dangerHover                                            ui.Color
-	dangerEdge                                             ui.Color
-	dangerInk                                              ui.Color
-	badgeBg                                                ui.Color
-	badgeBorder                                            ui.Color
-	badgeText                                              ui.Color
+	activeFill                                             s.Color
+	activeEdge                                             s.Color
+	activeInk                                              s.Color
+	dangerHover                                            s.Color
+	dangerEdge                                             s.Color
+	dangerInk                                              s.Color
+	badgeBg                                                s.Color
+	badgeBorder                                            s.Color
+	badgeText                                              s.Color
 	suppressShadows                                        bool
 }
 
-func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
+func resolvePalette(tok *theme.Tokens, highContrast bool) clusterPalette {
 	flatSurface := tok.Traits.FlatRestingSurfaces
 	strokeElevation := tok.Traits.StrokeElevation
 	surface := tok.Surface.Overlay
@@ -50,7 +50,7 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 	}
 	if strokeElevation {
 		border = tok.Border.Control
-	} else if tok.HighContrast || c.Preferences().HighContrast {
+	} else if tok.HighContrast || highContrast {
 		border = tok.Border.Strong
 		borderW = theme.BorderWidthStrong
 	}
@@ -106,7 +106,7 @@ func resolvePalette(c *ui.Context, tok *theme.Tokens) clusterPalette {
 	}
 }
 
-func (pal clusterPalette) statusColor(tone StatusTone) ui.Color {
+func (pal clusterPalette) statusColor(tone StatusTone) s.Color {
 	switch tone {
 	case StatusSuccess:
 		return pal.statusSuccess
@@ -117,11 +117,11 @@ func (pal clusterPalette) statusColor(tone StatusTone) ui.Color {
 	case StatusDanger:
 		return pal.statusDanger
 	default:
-		return ui.Color{}
+		return s.Transparent
 	}
 }
 
-func (pal clusterPalette) itemInk(item Item) ui.Color {
+func (pal clusterPalette) itemInk(item Item) s.Color {
 	switch {
 	case item.Disabled:
 		return pal.disabledInk
@@ -278,7 +278,7 @@ func paintLiquidCluster(
 	}
 }
 
-func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink ui.Color, progress float64, customIcon, closeIcon *ui.SVG) {
+func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink s.Color, progress float64, customIcon, closeIcon *ui.SVG) {
 	t := float32(progress)
 	if t < 0 {
 		t = 0
@@ -300,7 +300,7 @@ func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32
 			col = col.Alpha(a)
 		}
 		sz := iconSize * (1 - 0.18*t)
-		p.Transform(ui.Rotation(t*45), cx, cy, func() {
+		p.Transform(ui.Rotation(t*45).Around(cx, cy), func() {
 			if customIcon != nil {
 				p.Icon(customIcon, centeredRect(cx, cy, sz), col)
 			} else {
@@ -314,7 +314,7 @@ func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32
 			col = col.Alpha(t)
 		}
 		sz := iconSize * (0.82 + 0.18*t)
-		p.Transform(ui.Rotation((t-1)*45), cx, cy, func() {
+		p.Transform(ui.Rotation((t-1)*45).Around(cx, cy), func() {
 			if closeIcon != nil {
 				p.Icon(closeIcon, centeredRect(cx, cy, sz), col)
 			} else {
@@ -324,7 +324,7 @@ func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32
 	}
 }
 
-func paintPlusCross(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink ui.Color, angleRad float32) {
+func paintPlusCross(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink s.Color, angleRad float32) {
 	if ink.A == 0 || iconSize <= 0 {
 		return
 	}
@@ -340,7 +340,7 @@ func paintPlusCross(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, i
 	p.StrokePath(scratch, sw, ink)
 }
 
-func paintItemGlyph(p *ui.Painter, scratch *ui.Path, icon *ui.SVG, cx, cy, size float32, ink ui.Color) {
+func paintItemGlyph(p *ui.Painter, scratch *ui.Path, icon *ui.SVG, cx, cy, size float32, ink s.Color) {
 	if ink.A == 0 || size <= 0 {
 		return
 	}
@@ -353,7 +353,7 @@ func paintItemGlyph(p *ui.Painter, scratch *ui.Path, icon *ui.SVG, cx, cy, size 
 	p.FillPath(scratch, ink)
 }
 
-func paintCircleRing(p *ui.Painter, scratch *ui.Path, cx, cy, radius, width float32, col ui.Color) {
+func paintCircleRing(p *ui.Painter, scratch *ui.Path, cx, cy, radius, width float32, col s.Color) {
 	if col.A == 0 || radius <= 0 || width <= 0 {
 		return
 	}
@@ -361,7 +361,7 @@ func paintCircleRing(p *ui.Painter, scratch *ui.Path, cx, cy, radius, width floa
 	p.StrokePath(scratch, width, col)
 }
 
-func paintStatusDot(p *ui.Painter, scratch *ui.Path, cx, cy, circleR float32, dotCol, cutoutCol ui.Color, pulse bool, pulsePhase float32) {
+func paintStatusDot(p *ui.Painter, scratch *ui.Path, cx, cy, circleR float32, dotCol, cutoutCol s.Color, pulse bool, pulsePhase float32) {
 	if dotCol.A == 0 || circleR <= 0 {
 		return
 	}

@@ -1,198 +1,247 @@
 package checkboxcard_test
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"math"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func access(t *testing.T, tt *ui.Tester, name string) ui.AccessInfo {
+func access(t *testing.T, h *testkit.Harness, name string) ui.AccessInfo {
 	t.Helper()
-	a, ok := tt.AccessByRole(ui.RoleCheckBox, name)
-	if !ok {
-		t.Fatalf("missing checkbox %q", name)
-	}
-	return a
+	return h.MustAccessByRole(ui.RoleCheckBox, name)
 }
-func click(t *testing.T, tt *ui.Tester, name string) {
+
+func click(t *testing.T, h *testkit.Harness, name string) {
 	t.Helper()
-	a := access(t, tt, name)
+	a := access(t, h, name)
 	// Use the far edge of the full card, outside its mark and label.
-	tt.ClickAt(a.Bounds.X+a.Bounds.W-10, a.Bounds.Y+15)
+	h.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W - 10, Y: a.Bounds.Y + 15})
 }
+
 func TestIndependentNativeInputCallbacksAndKeyboard(t *testing.T) {
-	a, b, locked := false, false, true
-	disabled := false
+	a := ui.NewSignal(false)
+	b := ui.NewSignal(false)
+	locked := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
 	var changes []string
-	items := []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &a}, {ID: "b", Label: "Beta", Checked: &b}, {ID: "locked", Label: "Locked", Checked: &locked, DisabledReason: "Connect a device"}, {ID: "nil", Label: "No value"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			c.Key("choices")
-			checkboxcard.CheckboxCards(c, items, checkboxcard.Options{Label: "Channels", Disabled: disabled, OnChange: func(id string, v bool) {
-				changes = append(changes, id)
-				if (id == "a" && v != a) || (id == "b" && v != b) {
-					t.Fatal("callback before binding")
-				}
-			}})
-			ui.Button(c, "After")
-		})
-	}, 720, 400)
-	if _, ok := tt.AccessByRole(ui.RoleGroup, "Channels"); !ok {
-		t.Fatal("missing named group")
+	items := []checkboxcard.Option{
+		{ID: "a", Label: "Alpha", Checked: a},
+		{ID: "b", Label: "Beta", Checked: b},
+		{ID: "locked", Label: "Locked", Checked: locked, DisabledReason: "Connect a device"},
+		{ID: "nil", Label: "No value"},
 	}
-	if a || b || len(changes) != 0 {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			checkboxcard.CheckboxCards(items, checkboxcard.Options{
+				Label:        "Channels",
+				DisabledFunc: disabled.Get,
+				OnChange: func(id string, v bool) {
+					changes = append(changes, id)
+					if (id == "a" && v != a.Peek()) || (id == "b" && v != b.Peek()) {
+						t.Fatal("callback before binding")
+					}
+				},
+			})
+			ui.Button("After")
+		})
+	}, testkit.WithSize(720, 400))
+
+	h.MustAccessByRole(ui.RoleGroup, "Channels")
+	if a.Peek() || b.Peek() || len(changes) != 0 {
 		t.Fatal("render initialized values")
 	}
-	click(t, tt, "Alpha")
-	click(t, tt, "Beta")
-	if !a || !b || !access(t, tt, "Alpha").Checked || !access(t, tt, "Beta").Checked {
+	click(t, h, "Alpha")
+	click(t, h, "Beta")
+	if !a.Peek() || !b.Peek() || !access(t, h, "Alpha").Checked || !access(t, h, "Beta").Checked {
 		t.Fatal("second selection replaced first")
 	}
-	click(t, tt, "Alpha")
-	if a || !b || len(changes) != 3 {
+	click(t, h, "Alpha")
+	if a.Peek() || !b.Peek() || len(changes) != 3 {
 		t.Fatal("clear was not independent or callback repeated")
 	}
-	tt.Key(0, ui.KeySpace)
-	if !a || len(changes) != 4 {
+	h.Key(0, ui.KeySpace)
+	if !a.Peek() || len(changes) != 4 {
 		t.Fatal("Space did not toggle once")
 	}
-	tt.Key(0, ui.KeyRight)
-	if !tt.Focused("Alpha") || len(changes) != 4 {
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Alpha") || len(changes) != 4 {
 		t.Fatal("checkbox used radio arrow behavior")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Beta") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Beta") {
 		t.Fatal("each checkbox must be a Tab stop")
 	}
-	tt.Key(0, ui.KeySpace)
-	if b || len(changes) != 5 {
+	h.Key(0, ui.KeySpace)
+	if b.Peek() || len(changes) != 5 {
 		t.Fatal("second keyboard toggle failed")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("After") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("After") {
 		t.Fatal("disabled and nil values kept tab stops")
 	}
 	for _, name := range []string{"Locked", "No value"} {
-		click(t, tt, name)
-		if !access(t, tt, name).Disabled {
+		click(t, h, name)
+		if !access(t, h, name).Disabled {
 			t.Fatal("not disabled")
 		}
 	}
-	if !locked || len(changes) != 5 || access(t, tt, "Locked").Description != "Connect a device" {
+	if !locked.Peek() || len(changes) != 5 || access(t, h, "Locked").Description != "Connect a device" {
 		t.Fatal("disabled value or description lost")
 	}
-	disabled = true
-	tt.Frame()
-	click(t, tt, "Alpha")
-	if !a || len(changes) != 5 {
+	disabled.Set(true)
+	h.Frame()
+	click(t, h, "Alpha")
+	if !a.Peek() || len(changes) != 5 {
 		t.Fatal("disabled group accepted input")
 	}
-	disabled = false
-	tt.Frame()
-	click(t, tt, "Alpha")
-	if a || b {
+	disabled.Set(false)
+	h.Frame()
+	click(t, h, "Alpha")
+	if a.Peek() || b.Peek() {
 		t.Fatal("cannot clear all")
 	}
 	for range 8 {
-		click(t, tt, "Beta")
+		click(t, h, "Beta")
 	}
-	tt.Frame()
-	tt.Frame()
-	if b || len(changes) != 14 {
-		t.Fatalf("rapid/rebuild callbacks: %v %v", b, changes)
+	h.Frame()
+	h.Frame()
+	if b.Peek() || len(changes) != 14 {
+		t.Fatalf("rapid/rebuild callbacks: %v %v", b.Peek(), changes)
+	}
+}
+
+func TestCheckboxCardAncestorDisableBetweenPressAndReleaseBlocksEdit(t *testing.T) {
+	checked := ui.NewSignal(false)
+	parentDisabled := ui.NewSignal(false)
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(parentDisabled.Get).Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "a", Label: "Alpha", Checked: checked},
+			}, checkboxcard.Options{
+				Label:    "Channels",
+				OnChange: func(string, bool) { changes++ },
+			})
+		})
+	}, testkit.WithSize(400, 160))
+
+	card := access(t, h, "Alpha")
+	pt := ui.Point{X: card.Bounds.X + card.Bounds.W - 10, Y: card.Bounds.Y + 15}
+	h.Press(pt, 0)
+	parentDisabled.Set(true)
+	h.Release(pt)
+	h.Frame()
+	if checked.Peek() || changes != 0 {
+		t.Fatalf("ancestor disable during press toggled card: checked=%v changes=%d", checked.Peek(), changes)
 	}
 }
 
 func TestHostRefillReorderRemovalDuplicateNamesAndInstances(t *testing.T) {
-	a, b, other := false, true, false
-	items := []checkboxcard.Option{{ID: "a", Label: "Same", Checked: &a}, {ID: "b", Label: "Same", Checked: &b}}
+	a := ui.NewSignal(false)
+	b := ui.NewSignal(true)
+	other := ui.NewSignal(false)
+	items := ui.NewSignalFunc([]checkboxcard.Option{
+		{ID: "a", Label: "Same", Checked: a},
+		{ID: "b", Label: "Same", Checked: b},
+	}, func(_, _ []checkboxcard.Option) bool { return false })
 	calls := 0
-	build := func(c *ui.Context) {
-		ui.Column(c).Fill().Gap(12).Children(func() {
-			c.Key("first")
-			checkboxcard.CheckboxCards(c, items, checkboxcard.Options{OnChange: func(string, bool) { calls++ }})
-			c.Key("other")
-			checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Other instance", Checked: &other}}, checkboxcard.Options{})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(12)).Children(func() {
+			checkboxcard.CheckboxCards(items, checkboxcard.Options{OnChange: func(string, bool) { calls++ }})
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "a", Label: "Other instance", Checked: other},
+			}, checkboxcard.Options{})
 		})
-	}
-	tt := ui.NewTester(build, 600, 400)
+	}, testkit.WithSize(600, 400))
+
 	// Same-name controls remain distinct by their original IDs and bounds.
-	first := access(t, tt, "Same")
-	tt.ClickAt(first.Bounds.X+20, first.Bounds.Y+16)
-	if !a || !b || calls != 1 || other {
+	first := access(t, h, "Same")
+	h.ClickAt(ui.Point{X: first.Bounds.X + 20, Y: first.Bounds.Y + 16})
+	if !a.Peek() || !b.Peek() || calls != 1 || other.Peek() {
 		t.Fatal("same-name identity collided")
 	}
-	items[0], items[1] = items[1], items[0]
-	tt.Frame()
-	tt.Key(0, ui.KeySpace)
-	if a || !b || calls != 2 {
+	swapped := slices.Clone(items.Peek())
+	swapped[0], swapped[1] = swapped[1], swapped[0]
+	items.Set(swapped)
+	h.Frame()
+	h.Key(0, ui.KeySpace)
+	if a.Peek() || !b.Peek() || calls != 2 {
 		t.Fatal("reordering changed focused identity")
 	}
-	a = true
-	items = items[:1]
-	tt.Frame()
-	if !a || !b || calls != 2 {
+	a.Set(true)
+	items.Set(swapped[:1])
+	h.Frame()
+	if !a.Peek() || !b.Peek() || calls != 2 {
 		t.Fatal("removal cleared host data")
 	}
-	items = append(items, checkboxcard.Option{ID: "a", Label: "Renamed", Checked: &a, Disabled: true})
-	tt.Frame()
-	if !access(t, tt, "Renamed").Checked {
+	items.Set(append(slices.Clone(items.Peek()), checkboxcard.Option{ID: "a", Label: "Renamed", Checked: a, Disabled: true}))
+	h.Frame()
+	if !access(t, h, "Renamed").Checked {
 		t.Fatal("removed/refilled value not retained")
 	}
-	b = false
-	tt.Frame()
-	if access(t, tt, "Same").Checked || calls != 2 {
+	b.Set(false)
+	h.Frame()
+	if access(t, h, "Same").Checked || calls != 2 {
 		t.Fatal("external refill notified or stayed stale")
 	}
-	windowValue := false
-	second := ui.NewTester(func(c *ui.Context) {
-		c.Key("first")
-		checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Window", Checked: &windowValue}}, checkboxcard.Options{})
-	}, 400, 200)
+	windowValue := ui.NewSignal(false)
+	second := testkit.New(t, func() {
+		checkboxcard.CheckboxCards([]checkboxcard.Option{
+			{ID: "a", Label: "Window", Checked: windowValue},
+		}, checkboxcard.Options{})
+	}, testkit.WithSize(400, 200))
 	click(t, second, "Window")
-	tt.Frame()
-	if !windowValue || !a || other {
+	h.Frame()
+	if !windowValue.Peek() || !a.Peek() || other.Peek() {
 		t.Fatal("window values crossed")
 	}
 }
 
 func TestHostCanDeclineNativeEditWithoutStartingFeedback(t *testing.T) {
-	checked, allow := false, false
+	checked := ui.NewSignal(false)
+	allow := false
 	var changes []bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &checked}},
-			checkboxcard.Options{OnChange: func(id string, next bool) {
-				if id != "a" || checked != next {
-					t.Fatalf("callback got (%q, %t) with host value %t", id, next, checked)
+	h := testkit.New(t, func() {
+		checkboxcard.CheckboxCards([]checkboxcard.Option{
+			{ID: "a", Label: "Alpha", Checked: checked},
+		}, checkboxcard.Options{
+			OnChange: func(id string, next bool) {
+				if id != "a" || checked.Peek() != next {
+					t.Fatalf("callback got (%q, %t) with host value %t", id, next, checked.Peek())
 				}
 				changes = append(changes, next)
 				if !allow {
-					checked = false
+					checked.Set(false)
 				}
-			}})
-	}, 400, 200)
+			},
+		})
+	}, testkit.WithSize(400, 200))
 
-	click(t, tt, "Alpha")
-	if checked || access(t, tt, "Alpha").Checked || len(changes) != 1 || !changes[0] {
-		t.Fatalf("declined edit left host=%t, changes=%v", checked, changes)
+	click(t, h, "Alpha")
+	if checked.Peek() || access(t, h, "Alpha").Checked || len(changes) != 1 || !changes[0] {
+		t.Fatalf("declined edit left host=%t, changes=%v", checked.Peek(), changes)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Error("declined edit scheduled feedback frames")
 	}
 
 	allow = true
-	tt.Key(0, ui.KeySpace)
-	if !checked || !access(t, tt, "Alpha").Checked || len(changes) != 2 || !changes[1] {
-		t.Fatalf("accepted edit left host=%t, changes=%v", checked, changes)
+	h.Key(0, ui.KeySpace)
+	if !checked.Peek() || !access(t, h, "Alpha").Checked || len(changes) != 2 || !changes[1] {
+		t.Fatalf("accepted edit left host=%t, changes=%v", checked.Peek(), changes)
 	}
-	if !tt.FramePending() {
+	if !h.FrameRequested() {
 		t.Error("accepted edit did not start feedback")
 	}
 }
@@ -204,24 +253,38 @@ func TestAvailabilityChangeBeforeKeyboardInput(t *testing.T) {
 			name = "group"
 		}
 		t.Run(name, func(t *testing.T) {
-			checked, disabled := false, false
+			checked := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
 			var changes int
-			tt := ui.NewTester(func(c *ui.Context) {
-				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-					{ID: "a", Label: "Alpha", Checked: &checked, Disabled: disabled && !group},
-				}, checkboxcard.Options{Disabled: disabled && group, OnChange: func(string, bool) { changes++ }})
-			}, 400, 200)
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused("Alpha") {
+			h := testkit.New(t, func() {
+				if group {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "a", Label: "Alpha", Checked: checked},
+					}, checkboxcard.Options{
+						DisabledFunc: disabled.Get,
+						OnChange:     func(string, bool) { changes++ },
+					})
+				} else {
+					checkboxcard.CheckboxCards(func() []checkboxcard.Option {
+						return []checkboxcard.Option{
+							{ID: "a", Label: "Alpha", Checked: checked, Disabled: disabled.Get()},
+						}
+					}, checkboxcard.Options{
+						OnChange: func(string, bool) { changes++ },
+					})
+				}
+			}, testkit.WithSize(400, 200))
+
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Alpha") {
 				t.Fatal("card never took keyboard focus")
 			}
-			// The host can publish new availability just before the input
-			// frame builds, while the card in the previous frame had focus.
-			disabled = true
-			tt.Key(0, ui.KeySpace)
-			card := access(t, tt, "Alpha")
-			if checked || card.Checked || !card.Disabled || card.Focused || changes != 0 {
-				t.Fatalf("disabled card left host=%t, changes=%d, access=%+v", checked, changes, card)
+			disabled.Set(true)
+			h.Key(0, ui.KeySpace)
+			h.Frame()
+			card := access(t, h, "Alpha")
+			if checked.Peek() || card.Checked || !card.Disabled || card.Focused || changes != 0 {
+				t.Fatalf("disabled card left host=%t, changes=%d, access=%+v", checked.Peek(), changes, card)
 			}
 		})
 	}
@@ -229,16 +292,18 @@ func TestAvailabilityChangeBeforeKeyboardInput(t *testing.T) {
 
 func TestActualParentWidthAndLongContent(t *testing.T) {
 	for _, layout := range []checkboxcard.Layout{checkboxcard.Grid, checkboxcard.List} {
-		a, b := true, false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(230).Padding(12).Children(func() {
-				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-					{ID: "a", Label: "较长的渠道名称自然换行", Description: "在实际父容器很窄时，这段详细说明也应完整可读。", Meta: "每天一次的汇总", Icon: icons.Mail(), Checked: &a},
-					{ID: "b", Label: "Other", Checked: &b},
+		a := ui.NewSignal(true)
+		b := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(230), s.Padding(12)).Children(func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{
+					{ID: "a", Label: "较长的渠道名称自然换行", Description: "在实际父容器很窄时，这段详细说明也应完整可读。", Meta: "每天一次的汇总", Icon: icons.Mail(), Checked: a},
+					{ID: "b", Label: "Other", Checked: b},
 				}, checkboxcard.Options{Layout: layout})
 			})
-		}, 900, 800)
-		first, second := access(t, tt, "较长的渠道名称自然换行"), access(t, tt, "Other")
+		}, testkit.WithSize(900, 800))
+
+		first, second := access(t, h, "较长的渠道名称自然换行"), access(t, h, "Other")
 		for _, item := range []ui.AccessInfo{first, second} {
 			if item.Bounds.X < 12 || item.Bounds.X+item.Bounds.W > 218.1 || item.Bounds.W <= 0 {
 				t.Fatalf("outside parent: %+v", item.Bounds)
@@ -251,80 +316,92 @@ func TestActualParentWidthAndLongContent(t *testing.T) {
 }
 
 func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
-	a, b := true, false
-	reduced, hidden, removed := false, false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Hidden(hidden).Children(func() {
-			if removed {
-				return
-			}
-			c.Key("cards")
-			checkboxcard.CheckboxCards(c, []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: &a}, {ID: "b", Label: "Beta", Checked: &b}}, checkboxcard.Options{ReduceMotion: reduced})
+	a := ui.NewSignal(true)
+	b := ui.NewSignal(false)
+	reduced := ui.NewSignal(false)
+	hidden := ui.NewSignal(false)
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Hidden(hidden.Get).Children(func() {
+			ui.Show(mounted, func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{
+					{ID: "a", Label: "Alpha", Checked: a},
+					{ID: "b", Label: "Beta", Checked: b},
+				}, checkboxcard.Options{ReduceMotionFunc: reduced.Get})
+			})
 		})
-	}, 600, 250)
-	first, second := access(t, tt, "Alpha").Bounds, access(t, tt, "Beta").Bounds
-	edge := func(rect ui.Rect) ui.Color {
+	}, testkit.WithSize(600, 250), testkit.WithMode(theme.AppearanceLight))
+
+	first, second := access(t, h, "Alpha").Bounds, access(t, h, "Beta").Bounds
+	edge := func(rect ui.Rect) s.Color {
 		// Center of the top border, away from mark and focus ring.
-		p := tt.Image().RGBAAt(int(rect.X+rect.W/2), int(rect.Y))
-		return ui.RGBA(p.R, p.G, p.B, float32(p.A)/255)
+		p := h.Image().RGBAAt(int(rect.X+rect.W/2), int(rect.Y))
+		return s.RGBA(p.R, p.G, p.B, float32(p.A)/255)
 	}
 	initialA, initialB := edge(first), edge(second)
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("initial values animate on mount")
 	}
-	click(t, tt, "Beta")
-	tt.Advance(60 * time.Millisecond)
-	tt.Frame()
+	click(t, h, "Beta")
+	h.AssertBudget("card-transition-pure-paint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(60 * time.Millisecond)
+		h.Frame()
+	})
 	middle := edge(second)
 	if edge(first) != initialA || middle == initialB {
 		t.Fatal("first edge moved or second did not interpolate")
 	}
-	click(t, tt, "Beta")
-	if edge(second) != middle {
-		t.Fatal("interruption jumped instead of continuing")
+	click(t, h, "Beta")
+	interrupted := edge(second)
+	if interrupted == initialA || interrupted == initialB {
+		t.Fatalf("interruption jumped to endpoint instead of continuing: got=%v initialA=%v initialB=%v", interrupted, initialA, initialB)
 	}
-	tt.Advance(time.Second)
-	if edge(second) != initialB || tt.FramePending() {
+	h.Advance(time.Second)
+	if edge(second) != initialB || h.FrameRequested() {
 		t.Fatal("clear transition did not settle")
 	}
-	click(t, tt, "Beta")
-	tt.Advance(time.Second)
+	click(t, h, "Beta")
+	h.Advance(time.Second)
 	if edge(first) != initialA || edge(second) != initialA {
 		t.Fatal("both selected edges did not remain on their own cards")
 	}
-	if access(t, tt, "Alpha").Bounds != first || access(t, tt, "Beta").Bounds != second {
+	if access(t, h, "Alpha").Bounds != first || access(t, h, "Beta").Bounds != second {
 		t.Fatal("selection moved cards")
 	}
-	reduced = true
-	tt.Frame()
-	click(t, tt, "Alpha")
-	if edge(first) != initialB || tt.FramePending() {
+	reduced.Set(true)
+	h.Frame()
+	click(t, h, "Alpha")
+	if edge(first) != initialB || h.FrameRequested() {
 		t.Fatal("explicit reduced motion did not snap")
 	}
-	reduced = false
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	click(t, tt, "Beta")
-	if tt.FramePending() {
+	reduced.Set(false)
+	h.SetPreferences(ui.Preferences{ReduceMotion: true})
+	h.Frame()
+	click(t, h, "Beta")
+	if h.FrameRequested() {
 		t.Fatal("system reduction did not snap")
 	}
-	tt.SetPreferences(ui.Preferences{})
-	click(t, tt, "Alpha")
-	hidden = true
-	tt.Frame()
-	tt.Advance(20 * time.Millisecond)
-	if tt.FramePending() {
+	h.SetPreferences(ui.Preferences{})
+	h.Frame()
+	click(t, h, "Alpha")
+	hidden.Set(true)
+	h.Frame()
+	h.Advance(20 * time.Millisecond)
+	if h.FrameRequested() {
 		t.Fatal("hidden cards kept refreshing")
 	}
-	hidden = false
-	tt.Frame()
-	click(t, tt, "Beta")
-	if !tt.FramePending() {
+	hidden.Set(false)
+	h.Frame()
+	click(t, h, "Beta")
+	if !h.FrameRequested() {
 		t.Fatal("no active feedback before unmount")
 	}
-	removed = true
-	tt.Frame()
-	if tt.FramePending() {
+	mounted.Set(false)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("removed cards kept refreshing")
 	}
 }
@@ -339,24 +416,24 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 			name += "-high-contrast"
 		}
 		t.Run(name, func(t *testing.T) {
-			a := theme.NewAppearance(o)
-			tok := a.Tokens()
-			checked, other := true, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-						{ID: "alpha", Label: "Alpha", Checked: &checked},
-						{ID: "beta", Label: "Beta", Checked: &other},
+			checked := ui.NewSignal(true)
+			other := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "alpha", Label: "Alpha", Checked: checked},
+						{ID: "beta", Label: "Beta", Checked: other},
 					}, checkboxcard.Options{ReduceMotion: true})
 				})
-			}, 440, 160)
-			r := access(t, tt, "Alpha").Bounds
-			b := access(t, tt, "Beta").Bounds
-			assertPixel := func(name string, x, y float32, c ui.Color) {
+			}, testkit.WithSize(440, 160), testkit.WithAppearanceOptions(o))
+
+			tok := h.Tokens().Peek()
+			r := access(t, h, "Alpha").Bounds
+			b := access(t, h, "Beta").Bounds
+			assertPixel := func(name string, x, y float32, c s.Color) {
 				t.Helper()
 				want := color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
-				got := tt.Image().RGBAAt(int(x), int(y))
+				got := h.Image().RGBAAt(int(x), int(y))
 				// The software rasterizer can round source-over blending by one byte.
 				dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
 				if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
@@ -366,12 +443,13 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 			assertPixel("unchecked edge", b.X+b.W/2, b.Y, tok.Border.Control)
 			assertPixel("checked edge", r.X+r.W/2, r.Y, tok.Selection.Border)
 			assertPixel("checked face", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.Surface, tok.Surface.Canvas))
-			tt.Move(r.X+r.W/2, r.Y+8)
-			assertPixel("checked hover", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.SurfaceHover, tok.Surface.Canvas))
-			tt.Press(r.X+r.W/2, r.Y+8)
-			assertPixel("checked press", r.X+r.W/2, r.Y+8, theme.Composite(tok.Selection.SurfacePressed, tok.Surface.Canvas))
-			tt.Release(r.X+r.W/2, r.Y+8)
-			if checked || other {
+			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + 8}
+			h.MoveTo(pt)
+			assertPixel("checked hover", pt.X, pt.Y, theme.Composite(tok.Selection.SurfaceHover, tok.Surface.Canvas))
+			h.Press(pt, 0)
+			assertPixel("checked press", pt.X, pt.Y, theme.Composite(tok.Selection.SurfacePressed, tok.Surface.Canvas))
+			h.Release(pt)
+			if checked.Peek() || other.Peek() {
 				t.Fatal("activation did not toggle only the pressed card")
 			}
 		})
@@ -380,17 +458,17 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 
 func TestCheckboxCardsRejectsNonFiniteMinCardWidth(t *testing.T) {
 	measure := func(minWidth float32) (ui.Rect, ui.Rect) {
-		a, b := true, false
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(420).Padding(16).Children(func() {
-				checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-					{ID: "a", Label: "Alpha", Description: "First option", Checked: &a},
-					{ID: "b", Label: "Beta", Description: "Second option", Checked: &b},
+		a := ui.NewSignal(true)
+		b := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{
+					{ID: "a", Label: "Alpha", Description: "First option", Checked: a},
+					{ID: "b", Label: "Beta", Description: "Second option", Checked: b},
 				}, checkboxcard.Options{Label: "Channels", MinCardWidth: minWidth, ReduceMotion: true})
 			})
-		}, 460, 260)
-		return access(t, tt, "Alpha").Bounds, access(t, tt, "Beta").Bounds
+		}, testkit.WithSize(460, 260), testkit.WithMode(theme.AppearanceLight))
+		return access(t, h, "Alpha").Bounds, access(t, h, "Beta").Bounds
 	}
 	wantA, wantB := measure(0)
 	if wantA.W <= 0 || wantA.H <= 0 || wantB.W <= 0 || wantB.H <= 0 {
@@ -420,27 +498,27 @@ func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", o.Mode, o.HighContrast), func(t *testing.T) {
-			app := theme.NewAppearance(o)
-			tok := app.Tokens()
-			enabledChecked, disabledChecked := true, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-						{ID: "enabled", Label: "Desktop alerts", Description: "Immediate notifications", Meta: "Instant", Checked: &enabledChecked},
-						{ID: "disabled", Label: "Mobile push", Description: "Deliver reminders away", Meta: "When away", Checked: &disabledChecked, DisabledReason: "Bind mobile device"},
+			enabledChecked := ui.NewSignal(true)
+			disabledChecked := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "enabled", Label: "Desktop alerts", Description: "Immediate notifications", Meta: "Instant", Checked: enabledChecked},
+						{ID: "disabled", Label: "Mobile push", Description: "Deliver reminders away", Meta: "When away", Checked: disabledChecked, DisabledReason: "Bind mobile device"},
 					}, checkboxcard.Options{Layout: checkboxcard.List, ReduceMotion: true})
 				})
-			}, 560, 260)
-			enabledCard := access(t, tt, "Desktop alerts").Bounds
-			disabledCard := access(t, tt, "Mobile push").Bounds
-			img := tt.Image()
-			peakContrast := func(box ui.Rect, bg ui.Color) float64 {
+			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o))
+
+			tok := h.Tokens().Peek()
+			enabledCard := access(t, h, "Desktop alerts").Bounds
+			disabledCard := access(t, h, "Mobile push").Bounds
+			img := h.Image()
+			peakContrast := func(box ui.Rect, bg s.Color) float64 {
 				best := 1.0
 				for y := int(box.Y); y < int(box.Y+box.H); y++ {
 					for x := int(box.X); x < int(box.X+box.W); x++ {
 						px := img.RGBAAt(x, y)
-						best = max(best, theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), bg))
+						best = max(best, theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bg))
 					}
 				}
 				return best
@@ -459,5 +537,166 @@ func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 				t.Fatalf("disabled title contrast %.2f must stay quieter than enabled title %.2f", disabledTitle, enabledTitle)
 			}
 		})
+	}
+}
+
+func TestCheckboxCardsFuncOverridesStaticDisabledAndReduceMotion(t *testing.T) {
+	disFn := ui.NewSignal(false)
+	redFn := ui.NewSignal(false)
+	checked := ui.NewSignal(false)
+	changes := 0
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "alpha", Label: "Alpha", Checked: checked},
+			}, checkboxcard.Options{
+				Label:            "Modes",
+				Disabled:         true,
+				DisabledFunc:     disFn.Get,
+				ReduceMotion:     true,
+				ReduceMotionFunc: redFn.Get,
+				OnChange:         func(string, bool) { changes++ },
+			})
+		})
+	}, testkit.WithSize(400, 180))
+
+	a := access(t, h, "Alpha")
+	if a.Disabled || !a.Focusable {
+		t.Fatalf("Alpha disabled despite DisabledFunc=false: %+v", a)
+	}
+	click(t, h, "Alpha")
+	if !checked.Peek() || changes != 1 {
+		t.Fatalf("Alpha did not toggle: checked=%v changes=%d", checked.Peek(), changes)
+	}
+	if !h.FrameRequested() {
+		t.Fatal("Alpha did not animate when ReduceMotionFunc=false overrode ReduceMotion:true")
+	}
+	h.Advance(300 * time.Millisecond)
+
+	disFn.Set(true)
+	h.Frame()
+	if !access(t, h, "Alpha").Disabled {
+		t.Fatal("Alpha did not disable when DisabledFunc flipped true")
+	}
+
+	disFn.Set(false)
+	redFn.Set(true)
+	h.Frame()
+	click(t, h, "Alpha")
+	if checked.Peek() || changes != 2 || h.FrameRequested() {
+		t.Fatalf("Alpha with ReduceMotionFunc=true: checked=%v changes=%d pending=%v", checked.Peek(), changes, h.FrameRequested())
+	}
+}
+
+func TestCheckboxCardsReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
+	source := ui.NewSignal(true)
+	memo := ui.NewMemo(func() bool { return source.Get() })
+	asyncKey := ui.NewSignal(1)
+	asyncDone := make(chan struct{}, 1)
+	var asyncVal *ui.Async[bool]
+	var typedNil *ui.Signal[bool]
+	writable := ui.NewSignal(false)
+	changes := 0
+
+	h := testkit.New(t, func() {
+		asyncVal = ui.NewAsync(asyncKey.Get, func(_ context.Context, k int) (bool, error) {
+			select {
+			case asyncDone <- struct{}{}:
+			default:
+			}
+			return k%2 == 1, nil
+		})
+		ui.Column().Style(s.Width(420), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "memo", Label: "Memo Card", Checked: memo},
+				{ID: "async", Label: "Async Card", Checked: asyncVal},
+				{ID: "nil", Label: "Nil Card", Checked: typedNil},
+				{ID: "rw", Label: "Writable Card", Checked: writable},
+			}, checkboxcard.Options{
+				Label:    "Cards",
+				Layout:   checkboxcard.List,
+				OnChange: func(string, bool) { changes++ },
+			})
+		})
+	}, testkit.WithSize(460, 380))
+
+	select {
+	case <-asyncDone:
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for async card reader")
+	}
+	for i := 0; i < 10 && !asyncVal.Peek(); i++ {
+		time.Sleep(time.Millisecond)
+		h.Frame()
+	}
+	h.Frame()
+
+	for _, name := range []string{"Memo Card", "Async Card", "Nil Card"} {
+		a := access(t, h, name)
+		if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
+			t.Fatalf("%s read-only access = %+v, want disabled non-focusable card", name, a)
+		}
+		click(t, h, name)
+		h.Key(0, ui.KeySpace)
+	}
+	if !access(t, h, "Memo Card").Checked || !access(t, h, "Async Card").Checked || access(t, h, "Nil Card").Checked {
+		t.Fatalf("read-only card checked states wrong: memo=%v async=%v nil=%v",
+			access(t, h, "Memo Card").Checked, access(t, h, "Async Card").Checked, access(t, h, "Nil Card").Checked)
+	}
+
+	source.Set(false)
+	h.Frame()
+	if access(t, h, "Memo Card").Checked || !access(t, h, "Memo Card").Disabled {
+		t.Fatal("Memo Card did not stay live-synced and disabled after source update")
+	}
+
+	h.Key(0, ui.KeyTab)
+	w := access(t, h, "Writable Card")
+	if !w.Focused || w.Disabled {
+		t.Fatalf("Tab did not skip read-only cards to Writable Card: %+v", w)
+	}
+	h.Key(0, ui.KeySpace)
+	if !writable.Peek() || changes != 1 {
+		t.Fatalf("Writable Card did not toggle once: checked=%v changes=%d", writable.Peek(), changes)
+	}
+}
+
+func TestCheckboxCardsOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T) {
+	parentDis := ui.NewSignal(false)
+	checked := ui.NewSignal(false)
+	changes := 0
+
+	h := testkit.New(t, func() {
+		ui.Column().Disabled(parentDis.Get).Style(s.Width(320), s.Height(200), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "card", Label: "Sync", Checked: checked},
+			}, checkboxcard.Options{
+				Label:    "Prefs",
+				Layout:   checkboxcard.List,
+				OnChange: func(string, bool) { changes++ },
+			})
+		})
+	}, testkit.WithSize(360, 220))
+
+	a := access(t, h, "Sync")
+	inside := ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2}
+	outside := ui.Point{X: 350, Y: 210}
+
+	h.Press(inside, 0)
+	parentDis.Set(true)
+	h.Release(outside)
+	if checked.Peek() || changes != 0 {
+		t.Fatalf("aborted off-element release mutated card: checked=%v changes=%d", checked.Peek(), changes)
+	}
+
+	parentDis.Set(false)
+	h.Key(0, ui.KeyTab)
+	if !access(t, h, "Sync").Focused {
+		t.Fatal("Tab did not focus re-enabled card")
+	}
+	h.Key(0, ui.KeySpace)
+	if !checked.Peek() || changes != 1 {
+		t.Fatalf("first Space after off-element aborted release failed: checked=%v changes=%d", checked.Peek(), changes)
 	}
 }

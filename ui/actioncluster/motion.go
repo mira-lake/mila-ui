@@ -8,8 +8,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
-type clusterStateKey struct{}
-
 type clusterState struct {
 	layoutSpec       clustercore.LayoutSpec
 	layout           clustercore.ResolvedLayout
@@ -22,16 +20,25 @@ type clusterState struct {
 	focusFirst       bool
 	returnFocus      bool
 	hoverDwell       overlay.HoverDwell
-	leaveSince       time.Time
+	leaveGrace       overlay.LeaveGrace
 	hoverSuppress    bool
 	suppressCloseTip bool
-	pendingGen       uint64
-	pendingID        string
+	paintDisabled    bool
+
+	hostHovered     bool
+	closeBtnHovered bool
+	corridorHovered bool
+	itemHovered     map[string]bool
 
 	// Reusable per-frame paint buffers to avoid heap allocations in Draw.
 	paintCircles  []clustercore.Circle
 	paintProgress []float64
 	paintBridges  []clustercore.Bridge
+
+	// Live geometry snapshot for HitTest corridor queries.
+	corridorAnchor clustercore.Circle
+	corridorItems  []clustercore.Circle
+	corridorIsLine bool
 }
 
 func (s *clusterState) stepTo(now time.Time) bool {
@@ -60,88 +67,55 @@ func (s *clusterState) syncMotion(open bool, ids []string, instant bool, now tim
 		s.lastTick = now
 		if open && !prevOpen {
 			s.openGen++
-			s.pendingID = ""
 			s.suppressCloseTip = true
 		}
 	}
 }
 
-func (s *clusterState) clearPending() {
-	s.pendingID = ""
-	s.pendingGen = 0
-}
-
 func (s *clusterState) resetHover() {
 	s.hoverDwell.Reset()
-	s.leaveSince = time.Time{}
+	s.leaveGrace.Reset()
 	s.openedByHover = false
+	s.closeBtnHovered = false
+	s.corridorHovered = false
+	clear(s.itemHovered)
 }
 
-func (s *clusterState) updateHoverBefore(c *ui.Context, anchor ui.Element, open *bool, enabled, overTrigger bool) {
-	if !enabled {
-		s.resetHover()
-		s.hoverSuppress = false
-		return
+func (s *clusterState) pointerInsideCluster() bool {
+	if s.hostHovered || s.closeBtnHovered || s.corridorHovered {
+		return true
 	}
-	if s.hoverSuppress {
-		// Check real pointer coordinates against the anchor box so a one-frame
-		// Hovered() drop right as the overlay unmounts never clears suppression
-		// while the pointer is still resting on the trigger.
-		stillOver := overTrigger
-		if !stillOver {
-			if px, py, over := c.Root().PointerPosition(); over {
-				b := anchor.Bounds()
-				if b.W <= 0 || b.H <= 0 {
-					b = s.lastAnchor
-				}
-				stillOver = b.W > 0 && b.H > 0 && px >= b.X && px <= b.X+b.W && py >= b.Y && py <= b.Y+b.H
-			}
+	for _, on := range s.itemHovered {
+		if on {
+			return true
 		}
-		if !stillOver {
-			s.hoverSuppress = false
-		}
-		return
 	}
-	if *open {
-		s.hoverDwell.Reset()
-		return
-	}
-	if !overTrigger {
-		s.hoverDwell.Reset()
-		return
-	}
-	if s.hoverDwell.ReadyOn(c, anchor, overlay.HoverDelay(c, overlay.HoverOpenDelay, overlay.HoverOpenFloor)) {
-		*open = true
-		s.openedByHover = true
-		s.leaveSince = time.Time{}
-	}
+	return false
 }
 
-func (s *clusterState) updateHoverAfter(c *ui.Context, open *bool, enabled, insideCluster bool) {
-	if !enabled || !*open || !s.openedByHover {
-		s.leaveSince = time.Time{}
+func (s *clusterState) setItemHovered(key string, on bool) {
+	if on {
+		if s.itemHovered == nil {
+			s.itemHovered = make(map[string]bool)
+		}
+		s.itemHovered[key] = true
 		return
 	}
-	if insideCluster {
-		s.leaveSince = time.Time{}
-		return
+	delete(s.itemHovered, key)
+}
+
+func (s *clusterState) updateCorridor(anchorCenter clustercore.Point, trigR, itemR float64, centers []clustercore.Point, isLine bool) {
+	s.corridorAnchor = clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
+	s.corridorItems = ensureCircles(s.corridorItems, len(centers))
+	for i, ctr := range centers {
+		s.corridorItems[i] = clustercore.Circle{CX: ctr.X, CY: ctr.Y, R: itemR}
 	}
-	now := c.Now()
-	if s.leaveSince.IsZero() {
-		s.leaveSince = now
-		c.After(overlay.HoverPanelCloseDelay)
-		return
+	s.corridorIsLine = isLine
+}
+
+func (s *clusterState) pointNearCorridor(x, y float32) bool {
+	if s.corridorAnchor.R <= 0 {
+		return false
 	}
-	elapsed := now.Sub(s.leaveSince)
-	if elapsed >= overlay.HoverPanelCloseDelay {
-		*open = false
-		s.openedByHover = false
-		s.leaveSince = time.Time{}
-		s.clearPending()
-		// Request an immediate rebuild so ReduceMotion/non-pulsing views drop
-		// the overlay on the frame the grace period expires.
-		c.Services().Invalidate()
-		return
-	}
-	c.After(overlay.HoverPanelCloseDelay - elapsed)
+	return clustercore.PointNearCluster(float64(x), float64(y), s.corridorAnchor, s.corridorItems, s.corridorIsLine, clusterHoverPad)
 }

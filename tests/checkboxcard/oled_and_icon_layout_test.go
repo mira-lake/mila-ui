@@ -5,41 +5,37 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCheckboxCardsOLEDWhiteCheckAndInlineIconLayout(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	on, off, locked := true, false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			checkboxcard.CheckboxCards(c, []checkboxcard.Option{
-				{ID: "with-icon", Label: "Alerts", Description: "Instant delivery across active sessions.", Icon: icons.Bell(), Checked: &on},
-				{ID: "plain", Label: "Digest", Description: "Daily summary delivered each morning.", Checked: &off},
-				{ID: "locked", Label: "Webhook", Description: "Requires workspace owner access.", Disabled: true, Checked: &locked},
+	on := ui.NewSignal(true)
+	off := ui.NewSignal(false)
+	locked := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards([]checkboxcard.Option{
+				{ID: "with-icon", Label: "Alerts", Description: "Instant delivery across active sessions.", Icon: icons.Bell(), Checked: on},
+				{ID: "plain", Label: "Digest", Description: "Daily summary delivered each morning.", Checked: off},
+				{ID: "locked", Label: "Webhook", Description: "Requires workspace owner access.", Disabled: true, Checked: locked},
 			}, checkboxcard.Options{
 				Label:  "Channels",
 				Layout: checkboxcard.List,
 			})
 		})
-	}, 420, 360)
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(420, 360), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
+	tok := h.Tokens().Peek()
+	img := h.Image()
 
 	// 1. Icon is inline with Title so Description aligns with the plain card's Description axis (not indented by an icon column).
-	iconDesc, ok := tt.Find("Instant delivery across active sessions.")
-	if !ok {
-		t.Fatal("missing Alerts description")
-	}
-	plainDesc, ok := tt.Find("Daily summary delivered each morning.")
-	if !ok {
-		t.Fatal("missing Digest description")
-	}
+	iconDesc := h.MustFind("Instant delivery across active sessions.")
+	plainDesc := h.MustFind("Daily summary delivered each morning.")
 	if math.Abs(float64(iconDesc.X-plainDesc.X)) > 2 {
 		t.Fatalf("iconed card indented description instead of placing icon inline with title: iconDesc.X=%.1f plainDesc.X=%.1f", iconDesc.X, plainDesc.X)
 	}
@@ -48,10 +44,7 @@ func TestCheckboxCardsOLEDWhiteCheckAndInlineIconLayout(t *testing.T) {
 	}
 
 	// 2. OLED checked mark uses pure-white fill (tok.Text.Primary) with black check.
-	card, ok := tt.AccessByRole(ui.RoleCheckBox, "Alerts")
-	if !ok {
-		t.Fatal("missing Alerts card")
-	}
+	card := h.MustAccessByRole(ui.RoleCheckBox, "Alerts")
 	wantWhite := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 	foundWhiteMark := false
 	for y := int(card.Bounds.Y + 8); y < int(card.Bounds.Y+40); y++ {
@@ -70,14 +63,8 @@ func TestCheckboxCardsOLEDWhiteCheckAndInlineIconLayout(t *testing.T) {
 	}
 
 	// 3. Disabled card keeps title brighter than description in OLED.
-	lockedTitle, ok := tt.Find("Webhook")
-	if !ok {
-		t.Fatal("missing locked title")
-	}
-	lockedDesc, ok := tt.Find("Requires workspace owner access.")
-	if !ok {
-		t.Fatal("missing locked description")
-	}
+	lockedTitle := h.MustFind("Webhook")
+	lockedDesc := h.MustFind("Requires workspace owner access.")
 	peakLum := func(r ui.Rect) uint8 {
 		var best uint8
 		for y := int(r.Y); y < int(r.Y+r.H); y++ {

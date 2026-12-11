@@ -2,14 +2,13 @@ package taginput
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 	"unicode"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
-
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,16 +17,9 @@ const (
 	createPrefix    = "create:"
 )
 
-func formatSuggestionKey(choice string) string {
-	prefix := "tag-sug-"
-	if strings.HasPrefix(choice, createPrefix) {
-		prefix = "tag-create-"
-	}
-	return keyutil.HashKey(prefix, choice)
-}
-
-func formatTagElementKey(value string, occ int) string {
-	return keyutil.SafeKeyMax("tag-"+strconv.Itoa(occ)+"-", value, 32)
+type suggestionRow struct {
+	choice string
+	label  string
 }
 
 // fold returns a representative of each rune's EqualFold class. Using the
@@ -93,40 +85,166 @@ func suggestionChoice(choice string, directory, selected []string, draft string)
 	return query, create && choice == createPrefix+query
 }
 
-func suggestionPopup(c *ui.Context, cb ui.ComboboxParts, field ui.Element, selected, directory []string, draft string) string {
-	var active string
-	cb.Popup(func(panel ui.Element) {
-		query := strings.TrimSpace(draft)
-		matches, create := suggestionValues(directory, selected, query)
-		tok := theme.TokensOf(c)
-		width, height := c.Size()
-		// Native anchoring keeps a four-DIP edge gutter; bound explicit width
-		// too, since a horizontally oversized host field can exceed the window.
-		panelWidth := min(field.Bounds().W, max(float32(0), width-8))
-		theme.TokensOf(c).ApplyFloating(panel).MinWidth(0).Width(panelWidth).
-			AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(4, 0, 0).Padding(4).
-			Role(ui.RoleListBox)
-		ui.Scroll(c).FillWidth().MaxHeight(min(float32(280), max(float32(64), height-40))).Children(func() {
-			row := func(choice, label string) {
-				c.Key(formatSuggestionKey(choice))
-				item := cb.Item(choice).Role(ui.RoleOption).Label(label).FillWidth().MinWidth(0).Padding(7, 11).Radius(tok.Radius.Control).
-					Border(1, ui.Transparent)
-				if item.Highlighted() {
-					active = choice
-					item.Background(tok.Selection.Surface).TextColor(tok.Selection.Text).BorderColor(tok.Selection.Border)
-				}
-				item.Children(func() { ui.Text(c, label).FontSize(tok.Typography.Body).MinWidth(0).LineHeight(1.5).AccessHidden(true) })
-			}
-			for _, value := range matches {
-				row(candidatePrefix+value, value)
-			}
-			if create {
-				row(createPrefix+query, i18n.Text(c, "tagInputCreate", map[string]any{"label": query}))
-			}
-			if len(matches) == 0 && !create {
-				ui.Text(c, i18n.Text(c, "selectEmpty", nil)).FontSize(tok.Typography.Body).Padding(8, 12).TextColor(tok.Text.Muted)
-			}
+func wireSuggestionPopup(
+	c *ui.Context,
+	cb *ui.ComboboxParts,
+	field ui.Element,
+	fieldBounds ui.Reader[ui.Rect],
+	tokens ui.Reader[*theme.Tokens],
+	values *ui.Signal[[]string],
+	draft *ui.Signal[string],
+	o Options,
+	completionMemo ui.Reader[bool],
+	editableMemo ui.Reader[bool],
+	ownUnavailMemo ui.Reader[bool],
+	composingNow func() bool,
+	canChooseNow func() bool,
+	restoreDraft func(choice string),
+	origDraft func(choice string) string,
+	commit func(draft string, allowNew bool),
+	focusEditor func(),
+) {
+	winSize := c.Size()
+
+	var popupGuard func() bool
+	// Mount anchor availability watcher only while the popup is open so
+	// restoring a disabled ancestor never inherits a stale probe reading.
+	ui.Show(cb.Open, func() {
+		g := overlay.WatchAnchorWith(field, overlay.WatchAnchorOptions{
+			Disabled: ownUnavailMemo,
+			Discard: func() {
+				cb.Close()
+			},
+		})
+		popupGuard = g
+		ui.OnCleanup(func() {
+			popupGuard = nil
 		})
 	})
-	return active
+
+	// Close the popup immediately whenever completion turns off, the field
+	// becomes disabled/read-only/hidden, or an IME composition starts.
+	ui.Watch(func() [4]bool {
+		return [4]bool{
+			cb.Open(),
+			completionMemo.Get(),
+			editableMemo.Get(),
+			cb.Input.Composing(),
+		}
+	}, func(next, _ [4]bool) {
+		if next[0] && (!next[1] || !next[2] || next[3]) {
+			cb.Close()
+		}
+	})
+
+	rowsMemo := ui.NewMemoFunc(func() []suggestionRow {
+		if !completionMemo.Get() {
+			return nil
+		}
+		query := strings.TrimSpace(draft.Get())
+		matches, create := suggestionValues(o.suggestions(), values.Get(), query)
+		rows := make([]suggestionRow, 0, len(matches)+1)
+		for _, v := range matches {
+			rows = append(rows, suggestionRow{choice: candidatePrefix + v, label: v})
+		}
+		if create {
+			rows = append(rows, suggestionRow{
+				choice: createPrefix + query,
+				label:  i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": query}),
+			})
+		}
+		return rows
+	}, func(a, b []suggestionRow) bool {
+		return slices.Equal(a, b)
+	})
+
+	cb.Popup(func(panel ui.Element) {
+		panel.Role(ui.RoleListBox).
+			MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() }).
+			Style(
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					ws := winSize.Get()
+					fb := fieldBounds.Get()
+					// Native anchoring keeps a four-DIP edge gutter; bound explicit width
+					// too, since a horizontally oversized host field can exceed the window.
+					panelWidth := min(fb.W, max(float32(0), ws.Width-8))
+					return s.Of(
+						tok.FloatingStyle(),
+						s.MinWidth(0),
+						s.Width(panelWidth),
+						s.Padding(4),
+					)
+				}),
+			)
+
+		ui.Column().Style(
+			s.Width(s.Percent(100)),
+			s.Overflow(s.Scroll),
+			s.MaxHeight(func() s.Length {
+				h := winSize.Get().Height
+				return s.Px(min(float32(280), max(float32(64), h-40)))
+			}),
+		).Children(func() {
+			ui.For(rowsMemo, func(r suggestionRow) string { return r.choice }, func(row suggestionRow) {
+				choice := row.choice
+				label := row.label
+				item := cb.Item(choice).
+					Role(ui.RoleOption).
+					Label(label).
+					Style(
+						s.Width(s.Percent(100)),
+						s.MinWidth(0),
+						s.Padding(7, 11),
+						s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+						s.BorderWidth(1),
+						s.BorderColor(s.Transparent),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Checked(s.Of(
+								s.Background(tok.Selection.Surface),
+								s.TextColor(tok.Selection.Text),
+								s.BorderColor(tok.Selection.Border),
+							))
+						}),
+					)
+				item.OnClick(func() {
+					// cb.choose already wrote choice into draft before OnClick ran.
+					// Revalidate against live host directory, values, and availability.
+					if !canChooseNow() || composingNow() || (popupGuard != nil && !popupGuard()) {
+						restoreDraft(choice)
+						cb.Close()
+						return
+					}
+					d := origDraft(choice)
+					val, valid := suggestionChoice(choice, o.suggestions(), values.Peek(), d)
+					if !valid {
+						restoreDraft(choice)
+						return
+					}
+					cb.Close()
+					commit(val, true)
+					focusEditor()
+				})
+				item.Children(func() {
+					ui.Text(label).
+						Style(
+							s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+							s.MinWidth(0),
+							s.LineHeight(1.5),
+						).
+						AccessHidden(true)
+				})
+			})
+			cb.Empty(func() {
+				ui.Text(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
+				}).Style(
+					s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+					s.Padding(8, 12),
+					s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				)
+			})
+		})
+	}, ui.Placement{Side: ui.SideBottom, Align: s.Start, Offset: 4})
 }

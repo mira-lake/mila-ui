@@ -4,30 +4,28 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCheckboxAndIconCheckboxOLEDUsePureWhiteMinimalism(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := app.Tokens()
-	checked, iconChecked := true, true
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			checkbox.Checkbox(c, &checked, checkbox.Options{Label: "Accept"})
-			checkbox.IconCheckbox(c, &iconChecked, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Star(), CheckedIcon: icons.Star()})
+	checked := ui.NewSignal(true)
+	iconChecked := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			checkbox.Checkbox(checked, checkbox.Options{Label: "Accept"})
+			checkbox.IconCheckbox(iconChecked, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Star(), CheckedIcon: icons.Star()})
 		})
-	}, 260, 140)
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
+	tok := h.Tokens().Peek()
+	img := h.Image()
 
-	cb, ok := tt.AccessByRole(ui.RoleCheckBox, "Accept")
-	if !ok {
-		t.Fatal("missing Accept checkbox")
-	}
+	cb := h.MustAccessByRole(ui.RoleCheckBox, "Accept")
 	wantFill := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 	wantInk := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
 	// Sample inside the 18x18 square near its corner away from the check glyph.
@@ -50,10 +48,7 @@ func TestCheckboxAndIconCheckboxOLEDUsePureWhiteMinimalism(t *testing.T) {
 		t.Fatalf("OLED checked checkbox missing %v check glyph", wantInk)
 	}
 
-	icb, ok := tt.AccessByRole(ui.RoleCheckBox, "Favorite")
-	if !ok {
-		t.Fatal("missing Favorite icon checkbox")
-	}
+	icb := h.MustAccessByRole(ui.RoleCheckBox, "Favorite")
 	wantBorder := color.RGBA{R: tok.Selection.Border.R, G: tok.Selection.Border.G, B: tok.Selection.Border.B, A: 255}
 	if got := img.RGBAAt(int(icb.Bounds.X+icb.Bounds.W/2), int(icb.Bounds.Y)); got != wantBorder {
 		t.Fatalf("OLED checked icon checkbox top border = %v, want %v", got, wantBorder)

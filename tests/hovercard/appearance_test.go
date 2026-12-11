@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,35 +19,48 @@ type previewHost struct {
 	scoped     bool
 }
 
-func (h *previewHost) tester() *ui.Tester {
-	return ui.NewTester(func(c *ui.Context) {
+func (h *previewHost) harness(t *testing.T) (*testkit.Harness, *ui.Context) {
+	t.Helper()
+	var ctx *ui.Context
+	th := testkit.New(t, func() {
+		ctx = ui.Current()
 		build := func() {
-			ui.Column(c).Fill().Padding(20).Background(ui.RGB(90, 116, 142)).Children(func() {
-				trigger := ui.Button(c.Key("reference"), "Reference")
-				hovercard.HoverCard(c, trigger, hovercard.Options{
+			ui.Column().Style(
+				s.Width(s.Percent(100)),
+				s.Height(s.Percent(100)),
+				s.Padding(20),
+				s.Background(s.RGB(90, 116, 142)),
+			).Children(func() {
+				trigger := ui.Button("Reference").Key("reference")
+				hovercard.HoverCard(trigger, hovercard.Options{
 					Label: "Preview", Width: 200, OpenDelay: -1,
-				}, func() { ui.Text(c, "Preview text") })
+				}, func() { ui.Text("Preview text") })
 			})
 		}
 		if h.scoped {
-			theme.WithAppearance(c, h.appearance, build).Fill()
+			theme.WithAppearance(h.appearance, build).Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)))
 			return
 		}
-		theme.Adopt(c, h.appearance)
-		c.SetTheme(h.window)
+		if h.appearance != nil {
+			theme.AdoptAppearance(h.appearance)
+		}
+		if h.window != nil && (h.appearance == nil || h.window != h.appearance.Theme) {
+			ctx.SetTheme(h.window)
+		}
 		build()
-	}, 360, 200)
+	}, testkit.WithSize(360, 200))
+	return th, ctx
 }
 
-func previewPixels(t *testing.T, tt *ui.Tester) (face, border color.RGBA) {
+func previewPixels(t *testing.T, h *testkit.Harness) (face, border color.RGBA) {
 	t.Helper()
-	panel, ok := tt.AccessByRole(ui.RoleTooltip, "Preview")
+	panel, ok := h.AccessByRole(ui.RoleTooltip, "Preview")
 	if !ok {
 		t.Fatal("preview is closed")
 	}
 	b := panel.Bounds
 	y := int(b.Y + b.H/2)
-	img := tt.Image()
+	img := h.Image()
 	return img.RGBAAt(int(b.X+b.W)-6, y), img.RGBAAt(int(b.X), y)
 }
 
@@ -62,10 +77,10 @@ func TestPreviewIgnoresForeignAppearance(t *testing.T) {
 			if tc.window == tc.foreign {
 				// Equal native theme values with distinct pointers still belong to different windows.
 				*foreign.Theme = *window
-				foreign.Overlay = ui.RGB(138, 77, 102)
+				foreign.Overlay = s.RGB(138, 77, 102)
 			}
-			reference := (&previewHost{window: window}).tester()
-			actual := (&previewHost{window: window, appearance: foreign}).tester()
+			reference, _ := (&previewHost{window: window}).harness(t)
+			actual, _ := (&previewHost{window: window, appearance: foreign}).harness(t)
 			moveToHoverTrigger(t, reference, "Reference")
 			moveToHoverTrigger(t, actual, "Reference")
 			compareFrames := func(phase string, duration time.Duration) {
@@ -85,8 +100,8 @@ func TestPreviewIgnoresForeignAppearance(t *testing.T) {
 			if face != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
 				t.Fatalf("reference face = %v, want opaque %v", face, want)
 			}
-			reference.Move(350, 190)
-			actual.Move(350, 190)
+			reference.MoveTo(ui.Point{X: 350, Y: 190})
+			actual.MoveTo(ui.Point{X: 350, Y: 190})
 			compareFrames("closing", 350*time.Millisecond)
 			if _, open := actual.AccessByRole(ui.RoleTooltip, "Preview"); open {
 				t.Fatal("preview stayed open after pointer left")
@@ -100,19 +115,19 @@ func TestPreviewOverlayTint(t *testing.T) {
 		for _, source := range []string{"adopted", "scoped overlay"} {
 			t.Run(string(mode)+"/"+source, func(t *testing.T) {
 				window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: theme.PanelTranslucent, HighContrast: true})
-				tint := ui.Color{R: 63, G: 94, B: 128, A: window.Overlay.A}
+				tint := theme.WithAlpha8(s.RGB(63, 94, 128), window.Overlay.A)
 				// Explicit high contrast remains active with a host-customized focus ring.
 				window.Theme.FocusRingWidth = 2
 				window.Overlay = tint
 				host := previewHost{window: window.Theme, appearance: window, scoped: source == "scoped overlay"}
-				tt := host.tester()
-				moveToHoverTrigger(t, tt, "Reference")
-				tt.Advance(time.Second)
+				h, _ := host.harness(t)
+				moveToHoverTrigger(t, h, "Reference")
+				h.Advance(time.Second)
 				want := color.RGBA{R: tint.R, G: tint.G, B: tint.B, A: 255}
 				if mode == theme.AppearanceBlack {
 					want = color.RGBA{A: 255}
 				}
-				face, border := previewPixels(t, tt)
+				face, border := previewPixels(t, h)
 				if face != want {
 					t.Errorf("face = %v, want %v", face, want)
 				}
@@ -132,20 +147,22 @@ func TestOpenPreviewFollowsWindowTheme(t *testing.T) {
 	old := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: true})
 	host := previewHost{window: old.Theme, appearance: old}
 	control := previewHost{window: old.Theme}
-	actual, reference := host.tester(), control.tester()
-	for _, tt := range []*ui.Tester{actual, reference} {
-		moveToHoverTrigger(t, tt, "Reference")
-		tt.Advance(time.Second)
-		previewPixels(t, tt)
+	actual, actualCtx := host.harness(t)
+	reference, refCtx := control.harness(t)
+	for _, h := range []*testkit.Harness{actual, reference} {
+		moveToHoverTrigger(t, h, "Reference")
+		h.Advance(time.Second)
+		previewPixels(t, h)
 	}
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack} {
-		host.window = theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
-		control.window = host.window
+		nextTheme := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
+		actualCtx.SetTheme(nextTheme)
+		refCtx.SetTheme(nextTheme)
 		actual.Frame()
 		reference.Frame()
 		face, _ := previewPixels(t, actual)
-		want := theme.TokensFor(host.window).Surface.Overlay
+		want := theme.TokensFor(nextTheme).Surface.Overlay
 		if face != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
 			t.Fatalf("first %s frame: face = %v, want %v", mode, face, want)
 		}

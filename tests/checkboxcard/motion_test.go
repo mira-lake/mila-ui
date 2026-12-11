@@ -7,12 +7,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func rgbDist(a color.RGBA, b ui.Color) int {
+func rgbDist(a color.RGBA, b s.Color) int {
 	abs := func(v int) int {
 		if v < 0 {
 			return -v
@@ -25,31 +27,33 @@ func rgbDist(a color.RGBA, b ui.Color) int {
 func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			checked := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(20).Background(tok.Surface.Canvas).Children(func() {
-					checkboxcard.CheckboxCards(c.Key("cards"), []checkboxcard.Option{
-						{ID: "alerts", Label: "Alerts", Description: "Instant delivery.", Checked: &checked},
+			checked := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "alerts", Label: "Alerts", Description: "Instant delivery.", Checked: checked},
 					}, checkboxcard.Options{Label: "Channels", Layout: checkboxcard.List})
 				})
-			}, 360, 140)
+			}, testkit.WithSize(360, 140), testkit.WithMode(mode))
 
-			restBounds := access(t, tt, "Alerts").Bounds
+			tok := h.Tokens().Peek()
+			restBounds := access(t, h, "Alerts").Bounds
 			// Corner checkbox sits inside card border (1) + padding (16) + top margin (2).
 			boxX, boxY := restBounds.X+17, restBounds.Y+19
 
 			// Press on card expands the corner mark outward above its resting 18x18 rect
 			// without changing card layout bounds.
-			x, y := restBounds.X+restBounds.W/2, restBounds.Y+restBounds.H/2
-			tt.Press(x, y)
-			tt.Advance(90 * time.Millisecond)
-			if got := access(t, tt, "Alerts").Bounds; got != restBounds {
+			pt := ui.Point{X: restBounds.X + restBounds.W/2, Y: restBounds.Y + restBounds.H/2}
+			h.Press(pt, 0)
+			h.Advance(90 * time.Millisecond)
+			if got := access(t, h, "Alerts").Bounds; got != restBounds {
 				t.Fatalf("press shifted card bounds: %+v -> %+v", restBounds, got)
 			}
-			pressImg := tt.Image()
+			pressImg := h.Image()
 			aboveBox := pressImg.RGBAAt(int(boxX+9), int(boxY-1))
 			cardSurface := pressImg.RGBAAt(int(boxX+60), int(boxY-1))
 			if aboveBox == cardSurface {
@@ -58,15 +62,15 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 			}
 
 			// Release toggles checked: checkmark stroke draws progressively from vertex to tip.
-			tt.Release(x, y)
-			if !checked {
+			h.Release(pt)
+			if !checked.Peek() {
 				t.Fatal("release did not check card")
 			}
-			tt.Advance(35 * time.Millisecond)
-			earlyImg := tt.Image()
-			tt.Advance(time.Second)
-			settledImg := tt.Image()
-			if tt.FramePending() {
+			h.Advance(35 * time.Millisecond)
+			earlyImg := h.Image()
+			h.Advance(time.Second)
+			settledImg := h.Image()
+			if h.FrameRequested() {
 				t.Fatalf("mode %s card kept animating after settle", mode)
 			}
 
@@ -101,11 +105,11 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 			}
 
 			// Toggle back off: retracts smoothly and settles cleanly.
-			click(t, tt, "Alerts")
-			tt.Advance(45 * time.Millisecond)
-			midOut := bytes.Clone(tt.Image().Pix)
-			tt.Advance(time.Second)
-			if checked || bytes.Equal(midOut, tt.Image().Pix) || tt.FramePending() {
+			click(t, h, "Alerts")
+			h.Advance(45 * time.Millisecond)
+			midOut := bytes.Clone(h.Image().Pix)
+			h.Advance(time.Second)
+			if checked.Peek() || bytes.Equal(midOut, h.Image().Pix) || h.FrameRequested() {
 				t.Fatalf("mode %s check-out did not retract cleanly and settle", mode)
 			}
 		})
@@ -114,35 +118,45 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 
 func TestCheckboxCardsDisabledAndLateDisabledSnapOuterAndCorner(t *testing.T) {
 	// Explicit per-card disablement on the same frame as a host value change schedules zero frames.
-	checked, optDisabled, lateDisabled := false, false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			checkboxcard.CheckboxCards(c.Key("cards"), []checkboxcard.Option{
-				{ID: "a", Label: "Alpha", Checked: &checked, Disabled: optDisabled},
-			}, checkboxcard.Options{Label: "Channels", Layout: checkboxcard.List}).Disabled(lateDisabled)
+	checked := ui.NewSignal(false)
+	optDisabled := ui.NewSignal(false)
+	lateDisabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			checkboxcard.CheckboxCards(func() []checkboxcard.Option {
+				return []checkboxcard.Option{
+					{ID: "a", Label: "Alpha", Checked: checked, Disabled: optDisabled.Get()},
+				}
+			}, checkboxcard.Options{Label: "Channels", Layout: checkboxcard.List}).Disabled(lateDisabled.Get)
 		})
-	}, 320, 140)
+	}, testkit.WithSize(320, 140))
 
-	optDisabled, checked = true, true
-	tt.Frame()
-	if tt.FramePending() {
+	optDisabled.Set(true)
+	checked.Set(true)
+	h.Frame()
+	if h.Animating() {
 		t.Fatal("simultaneous option disable and checked update scheduled outer card frames")
+	}
+	h.Frame()
+	if h.FrameRequested() {
+		t.Fatal("simultaneous option disable and checked update did not stay idle")
 	}
 
 	// Re-enable, settle, then test chained late disablement on the group.
-	optDisabled = false
-	tt.Frame()
-	tt.Advance(time.Second)
+	optDisabled.Set(false)
+	h.Frame()
+	h.Advance(time.Second)
 
-	lateDisabled, checked = true, false
-	tt.Frame()
-	tt.Frame()
-	if tt.FramePending() {
+	lateDisabled.Set(true)
+	checked.Set(false)
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("late-disabled CheckboxCards kept requesting frames")
 	}
-	checked = true
-	tt.Frame()
-	if tt.FramePending() {
+	checked.Set(true)
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("subsequent checked update while late-disabled scheduled frames")
 	}
 }

@@ -2,6 +2,7 @@ package actioncluster_test
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"math"
 	"testing"
@@ -9,7 +10,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -42,15 +45,26 @@ func sampleItems(onAction *[]string) []actioncluster.Item {
 	}
 }
 
+func fillCenter() s.Attr {
+	return s.Of(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Align(s.Center), s.Justify(s.Center))
+}
+
+func findAccess(h *testkit.Harness, name string) (ui.AccessInfo, bool) {
+	return h.AccessNamed(name)
+}
+
+func hasPendingWork(h *testkit.Harness) bool {
+	return h.FrameRequested() || h.Timers() > 0
+}
+
 func TestClusterClickOpenSelectAndOutsideDismiss(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	var selected []string
 	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("cluster")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Label:        "Quick actions",
 				CloseLabel:   "Close actions",
 				Layout:       actioncluster.LayoutFanUp,
@@ -60,40 +74,40 @@ func TestClusterClickOpenSelectAndOutsideDismiss(t *testing.T) {
 				},
 			})
 		})
-	}, 480, 360)
+	}, testkit.WithSize(480, 360))
 
-	if _, ok := tt.Access("Quick note"); ok {
+	if _, ok := findAccess(h, "Quick note"); ok {
 		t.Fatal("items should not be mounted while collapsed")
 	}
 
-	if err := tt.Click("Quick actions"); err != nil {
+	if err := h.Click("Quick actions"); err != nil {
 		t.Fatalf("click trigger: %v", err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("expected cluster to open on trigger click")
 	}
-	if _, ok := tt.Access("Quick note"); !ok {
+	if _, ok := findAccess(h, "Quick note"); !ok {
 		t.Fatal("expected expanded item to be accessible")
 	}
 
-	tt.ClickAt(8, 8)
-	if open {
+	h.ClickAt(ui.Point{X: 8, Y: 8})
+	if open.Peek() {
 		t.Fatal("expected outside click to close cluster")
 	}
 	if len(selected) != 0 || len(actions) != 0 {
 		t.Fatalf("unexpected callbacks on dismiss: selected=%v actions=%v", selected, actions)
 	}
 
-	if err := tt.Click("Quick actions"); err != nil {
+	if err := h.Click("Quick actions"); err != nil {
 		t.Fatalf("reopen trigger: %v", err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("expected reopen")
 	}
-	if err := tt.Click("Quick note"); err != nil {
+	if err := h.Click("Quick note"); err != nil {
 		t.Fatalf("click item: %v", err)
 	}
-	if open {
+	if open.Peek() {
 		t.Fatal("expected non-KeepOpen item activation to close cluster")
 	}
 	if len(selected) != 1 || selected[0] != "note" {
@@ -105,64 +119,65 @@ func TestClusterClickOpenSelectAndOutsideDismiss(t *testing.T) {
 }
 
 func TestClusterKeepOpenActiveAndDisabledItems(t *testing.T) {
-	open := true
-	active := false
+	open := ui.NewSignal(true)
+	active := ui.NewSignal(false)
 	var hits []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("cluster")
-			actioncluster.Cluster(c, &open, []actioncluster.Item{
-				{
-					ID:       "guard",
-					Label:    "Guard bot",
-					Icon:     icons.Bot(),
-					Active:   active,
-					KeepOpen: true,
-					Status:   actioncluster.StatusSuccess,
-					OnAction: func() { active = !active },
-				},
-				{
-					ID:       "locked",
-					Label:    "Locked action",
-					Icon:     icons.Lock(),
-					Disabled: true,
-				},
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, func() []actioncluster.Item {
+				return []actioncluster.Item{
+					{
+						ID:       "guard",
+						Label:    "Guard bot",
+						Icon:     icons.Bot(),
+						Active:   active.Get(),
+						KeepOpen: true,
+						Status:   actioncluster.StatusSuccess,
+						OnAction: func() { active.Set(!active.Peek()) },
+					},
+					{
+						ID:       "locked",
+						Label:    "Locked action",
+						Icon:     icons.Lock(),
+						Disabled: true,
+					},
+				}
 			}, actioncluster.Options{
 				Layout:       actioncluster.LayoutLineDown,
 				ReduceMotion: true,
 				OnSelect:     func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, 480, 360)
+	}, testkit.WithSize(480, 360))
+	h.Frame()
 
-	if err := tt.Click("Guard bot"); err != nil {
+	if err := h.Click("Guard bot"); err != nil {
 		t.Fatalf("click Guard bot: %v", err)
 	}
-	if !open || !active || len(hits) != 1 || hits[0] != "guard" {
-		t.Fatalf("unexpected KeepOpen state: open=%v active=%v hits=%v", open, active, hits)
+	if !open.Peek() || !active.Peek() || len(hits) != 1 || hits[0] != "guard" {
+		t.Fatalf("unexpected KeepOpen state: open=%v active=%v hits=%v", open.Peek(), active.Peek(), hits)
 	}
 
 	// Disabled item must be present in accessibility tree and ignore pointer clicks.
-	locked, ok := tt.Access("Locked action")
+	locked, ok := findAccess(h, "Locked action")
 	if !ok {
 		t.Fatal("expected disabled item to remain readable in accessibility tree")
 	}
-	tt.ClickAt(locked.Bounds.X+locked.Bounds.W/2, locked.Bounds.Y+locked.Bounds.H/2)
+	h.ClickAt(ui.Point{X: locked.Bounds.X + locked.Bounds.W/2, Y: locked.Bounds.Y + locked.Bounds.H/2})
 	if len(hits) != 1 {
 		t.Fatalf("disabled item fired callback: hits=%v", hits)
 	}
 }
 
 func TestClusterKeyboardTabEnterDownShortcutsAndEscape(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	var selected []string
 	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("cluster")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Label:        "Quick actions",
 				CloseLabel:   "Close actions",
 				Layout:       actioncluster.LayoutFanUp,
@@ -170,58 +185,57 @@ func TestClusterKeyboardTabEnterDownShortcutsAndEscape(t *testing.T) {
 				OnSelect:     func(id string) { selected = append(selected, id) },
 			})
 		})
-	}, 480, 360)
+	}, testkit.WithSize(480, 360))
 
 	// Tab to trigger, Enter opens (focus remains on trigger), then Down must
 	// hand off to overlay navigation instead of being swallowed by host trigger.
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if !open {
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if !open.Peek() {
 		t.Fatal("Enter on focused trigger should open cluster")
 	}
-	tt.Key(0, ui.KeyDown)
-	if !tt.Focused("Quick note") {
+	h.Key(0, ui.KeyDown)
+	if !h.Focused("Quick note") {
 		t.Fatal("Down arrow after Enter-open should focus first enabled item")
 	}
 
 	// Right skips disabled item "Unavailable" and lands on "Open terminal".
-	tt.Key(0, ui.KeyRight)
-	if !tt.Focused("Open terminal") {
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Open terminal") {
 		t.Fatal("Right arrow should skip disabled item and focus Open terminal")
 	}
 
 	// Escape closes and returns focus to trigger.
-	tt.Key(0, ui.KeyEscape)
-	if open {
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
 		t.Fatal("Escape should close cluster")
 	}
-	if !tt.Focused("Quick actions") {
+	if !h.Focused("Quick actions") {
 		t.Fatal("Escape should return focus to trigger")
 	}
 
 	// Reopen with Down and verify single-key shortcuts.
-	tt.Key(0, ui.KeyDown)
-	if !open {
+	h.Key(0, ui.KeyDown)
+	if !open.Peek() {
 		t.Fatal("reopen with Down failed")
 	}
-	tt.Key(0, ui.Key2)
-	if !open || len(selected) != 0 {
-		t.Fatalf("disabled shortcut 2 should not fire: open=%v selected=%v", open, selected)
+	h.Key(0, ui.Key2)
+	if !open.Peek() || len(selected) != 0 {
+		t.Fatalf("disabled shortcut 2 should not fire: open=%v selected=%v", open.Peek(), selected)
 	}
-	tt.Key(0, ui.Key3)
-	if open || len(selected) != 1 || selected[0] != "terminal" {
-		t.Fatalf("shortcut 3 failed: open=%v selected=%v", open, selected)
+	h.Key(0, ui.Key3)
+	if open.Peek() || len(selected) != 1 || selected[0] != "terminal" {
+		t.Fatalf("shortcut 3 failed: open=%v selected=%v", open.Peek(), selected)
 	}
 }
 
 func TestClusterDuplicateShortcutsOnlyRenderOneBadge(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	var hits []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("dup")
-			actioncluster.Cluster(c, &open, []actioncluster.Item{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, []actioncluster.Item{
 				{ID: "first", Label: "First A", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
 				{ID: "second", Label: "Second A", Icon: icons.Terminal(), Shortcut: "A", KeepOpen: true},
 			}, actioncluster.Options{
@@ -230,70 +244,78 @@ func TestClusterDuplicateShortcutsOnlyRenderOneBadge(t *testing.T) {
 				OnSelect:     func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, 420, 300)
+	}, testkit.WithSize(420, 300))
+	h.Frame()
 
 	countA := 0
-	for _, txt := range tt.Texts() {
+	for _, txt := range h.Texts() {
 		if txt == "A" {
 			countA++
 		}
 	}
 	if countA != 1 {
-		t.Fatalf("duplicate shortcut badge count = %d, want 1 (texts=%v)", countA, tt.Texts())
+		t.Fatalf("duplicate shortcut badge count = %d, want 1 (texts=%v)", countA, h.Texts())
 	}
 
-	tt.Key(0, ui.KeyA)
+	h.Key(0, ui.KeyA)
 	if len(hits) != 1 || hits[0] != "first" {
 		t.Fatalf("shortcut A hit = %v, want [first]", hits)
 	}
 }
 
 func TestClusterTranslatedParentAndResizeStayAlignedAndIdle(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Translate(40, 20).Children(func() {
-			c.Key("shifted")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter(), s.Translate(40, 20)).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Label:        "Quick actions",
 				CloseLabel:   "Close actions",
 				Layout:       actioncluster.LayoutFanUp,
 				ReduceMotion: true,
 			})
 		})
-	}, 480, 360)
+	}, testkit.WithSize(480, 360))
 
-	trig, ok := tt.Access("Quick actions")
+	trig, ok := findAccess(h, "Quick actions")
 	if !ok {
 		t.Fatal("missing translated trigger")
 	}
-	if err := tt.Click("Quick actions"); err != nil {
+	if err := h.Click("Quick actions"); err != nil {
 		t.Fatalf("click translated trigger: %v", err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("expected translated trigger to open")
 	}
-	closeNode, ok := tt.Access("Close actions")
+	closeNode, ok := findAccess(h, "Close actions")
 	if !ok {
 		t.Fatal("missing overlay close trigger")
 	}
 	if math.Abs(float64(closeNode.Bounds.X-trig.Bounds.X)) > 1 || math.Abs(float64(closeNode.Bounds.Y-trig.Bounds.Y)) > 1 {
 		t.Fatalf("overlay trigger misaligned with translated host: overlay=%+v host=%+v", closeNode.Bounds, trig.Bounds)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("translated settled cluster should not loop invalidations")
 	}
 
 	// Resizing the window keeps items in bounds and settles cleanly.
-	tt.SetSize(360, 260)
-	if tt.FramePending() {
+	h.Resize(360, 260)
+	h.Frame()
+	if hasPendingWork(h) {
 		t.Fatal("resized settled cluster should not keep scheduling frames")
+	}
+	trigAfter, ok1 := findAccess(h, "Quick actions")
+	closeAfter, ok2 := findAccess(h, "Close actions")
+	if ok1 && ok2 {
+		if math.Abs(float64(closeAfter.Bounds.X-trigAfter.Bounds.X)) > 1 || math.Abs(float64(closeAfter.Bounds.Y-trigAfter.Bounds.Y)) > 1 {
+			t.Fatalf("resized overlay trigger misaligned: overlay=%+v host=%+v", closeAfter.Bounds, trigAfter.Bounds)
+		}
 	}
 }
 
 func TestClusterTightViewportMultiItemAllHittable(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	var hits []string
 	items := []actioncluster.Item{
 		{ID: "i1", Label: "Act 1", Icon: icons.FileText(), KeepOpen: true},
@@ -304,23 +326,23 @@ func TestClusterTightViewportMultiItemAllHittable(t *testing.T) {
 		{ID: "i6", Label: "Act 6", Icon: icons.Wrench(), KeepOpen: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("tight")
-			actioncluster.Cluster(c, &open, items, actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
 				Layout:       actioncluster.LayoutLineDown,
 				ReduceMotion: true,
 				OnSelect:     func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, 320, 240)
+	}, testkit.WithSize(320, 240))
+	h.Frame()
 
 	for _, it := range items {
-		node, ok := tt.Access(it.Label)
+		node, ok := findAccess(h, it.Label)
 		if !ok {
 			t.Fatalf("missing item %q", it.Label)
 		}
-		tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+		h.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 	}
 	if len(hits) != len(items) {
 		t.Fatalf("tight viewport hit %d/%d items (%v); overlapping buttons blocked pointer hits", len(hits), len(items), hits)
@@ -328,94 +350,91 @@ func TestClusterTightViewportMultiItemAllHittable(t *testing.T) {
 }
 
 func TestClusterStableIdentityAcrossInsertAndSyncReopen(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	reopenOnSelect := true
-	items := []actioncluster.Item{
+	items := ui.NewSignalFunc([]actioncluster.Item{
 		{ID: "alpha", Label: "Shared", Icon: icons.FileText(), KeepOpen: true},
 		{ID: "beta", Label: "Focus target", Icon: icons.Terminal(), KeepOpen: true},
-	}
+	}, func(_, _ []actioncluster.Item) bool { return false })
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("ident")
-			actioncluster.Cluster(c, &open, items, actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
 				Label:        "Quick actions",
 				Layout:       actioncluster.LayoutFanUp,
 				ReduceMotion: true,
 				OnSelect: func(id string) {
 					if id == "reopen" && reopenOnSelect {
-						open = true
+						open.Set(true)
 					}
 				},
 			})
 		})
-	}, 480, 360)
+	}, testkit.WithSize(480, 360))
+	h.Frame()
 
 	// Focus beta, then prepend a new item before it: focus must remain on beta.
-	tt.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	for range 6 {
-		if tt.Focused("Focus target") {
+		if h.Focused("Focus target") {
 			break
 		}
-		tt.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused("Focus target") {
+	if !h.Focused("Focus target") {
 		t.Fatal("could not focus beta before insertion")
 	}
-	items = append([]actioncluster.Item{{ID: "zero", Label: "Shared", Icon: icons.Plus(), KeepOpen: true}}, items...)
-	tt.Frame()
-	if !tt.Focused("Focus target") {
+	cur := items.Peek()
+	items.Set(append([]actioncluster.Item{{ID: "zero", Label: "Shared", Icon: icons.Plus(), KeepOpen: true}}, cur...))
+	h.Frame()
+	if !h.Focused("Focus target") {
 		t.Fatal("prepending sibling item disrupted focus identity of beta")
 	}
 
 	// Synchronous reopen inside OnSelect must not leave a stale returnFocus for a
 	// later outside click.
-	items = []actioncluster.Item{
+	items.Set([]actioncluster.Item{
 		{ID: "reopen", Label: "Reopen item", Icon: icons.RefreshCw(), KeepOpen: false},
-	}
-	tt.Frame()
-	if err := tt.Click("Reopen item"); err != nil {
+	})
+	h.Frame()
+	if err := h.Click("Reopen item"); err != nil {
 		t.Fatalf("click reopen item: %v", err)
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("synchronous OnSelect reopen did not keep cluster open")
 	}
-	tt.ClickAt(6, 6)
-	if open {
+	h.ClickAt(ui.Point{X: 6, Y: 6})
+	if open.Peek() {
 		t.Fatal("outside click after sync reopen should close")
 	}
-	if tt.Focused("Quick actions") {
+	if h.Focused("Quick actions") {
 		t.Fatal("stale returnFocus from prior close stole focus on outside click")
 	}
 }
 
 func TestClusterAnimatedRetractionClearsCanvasAndOLEDDrawsBridgeNeck(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	var actions []string
-	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, oled)
-		ui.Box(c).Fill().Background(oled.Theme.Background).Center().Children(func() {
-			c.Key("oled")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Layout: actioncluster.LayoutLineUp,
 			})
 		})
-	}, 360, 280)
+	}, testkit.WithSize(360, 280), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
 
-	if tt.FramePending() {
+	if hasPendingWork(h) {
 		t.Fatal("initial collapsed cluster scheduled idle frame")
 	}
-	closedImg := cloneRGBA(tt.Image())
+	closedImg := cloneRGBA(h.Image())
 
-	open = true
-	tt.Frame()
+	open.Set(true)
+	h.Frame()
 	// Advance to bridge-stretching phase where item 0 pulls upward from trigger.
-	for range 4 {
-		tt.Advance(16 * time.Millisecond)
-	}
-	midImg := tt.Image()
+	h.Advance(64 * time.Millisecond)
+	midImg := h.Image()
 	// Check the bridge neck corridor strictly above trigger top edge (center is
 	// at 180,140; trigger radius 22 -> top edge 118; inspect y in [104..117]).
 	neckPixels := 0
@@ -431,15 +450,13 @@ func TestClusterAnimatedRetractionClearsCanvasAndOLEDDrawsBridgeNeck(t *testing.
 		t.Fatal("expected visible OLED contour pixels in the bridge neck region above trigger")
 	}
 
-	// Settled LineUp (SizeSmall) must detach completely: no residual bridge neck
+	// Settled LineUp must detach completely: no residual bridge neck
 	// pixels between settled adjacent circles.
-	for range 80 {
-		tt.Advance(16 * time.Millisecond)
-	}
-	tt.Frame()
-	settledImg := tt.Image()
-	n0, ok0 := tt.Access("Quick note")
-	n1, ok1 := tt.Access("Unavailable")
+	h.Advance(1500 * time.Millisecond)
+	h.Frame()
+	settledImg := h.Image()
+	n0, ok0 := findAccess(h, "Quick note")
+	n1, ok1 := findAccess(h, "Unavailable")
 	if !ok0 || !ok1 {
 		t.Fatal("missing settled items for detach check")
 	}
@@ -452,32 +469,57 @@ func TestClusterAnimatedRetractionClearsCanvasAndOLEDDrawsBridgeNeck(t *testing.
 	}
 
 	// Reverse mid-flight and settle completely: canvas must return to resting pixels.
-	open = false
-	tt.Frame()
-	for range 80 {
-		tt.Advance(16 * time.Millisecond)
-	}
-	tt.Frame()
-	if tt.FramePending() {
+	open.Set(false)
+	h.Frame()
+	h.Advance(1500 * time.Millisecond)
+	h.Frame()
+	if hasPendingWork(h) {
 		t.Fatal("settled collapsed cluster still has pending animation frames")
 	}
-	if !bytes.Equal(tt.Image().Pix, closedImg.Pix) {
+	if !bytes.Equal(h.Image().Pix, closedImg.Pix) {
 		t.Fatal("retracted overlay left residual pixels on canvas after settling")
 	}
 }
 
-func TestClusterRouteHideSnapsImmediatelyAndLateDisabledStopsPulse(t *testing.T) {
-	open := true
-	hideRoute := false
-	disableAncestor := false
+func TestClusterPurePaintMotionBudget(t *testing.T) {
+	open := ui.NewSignal(false)
+	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		root := ui.Box(c).Fill().Center()
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
+				Layout: actioncluster.LayoutFanUp,
+			})
+		})
+	}, testkit.WithSize(420, 320))
+	h.Frame()
+
+	open.Set(true)
+	h.Frame() // mount overlay
+	h.AssertBudget("expand-steady", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(100 * time.Millisecond)
+	})
+
+	h.Advance(1500 * time.Millisecond)
+
+	open.Set(false)
+	h.Frame() // start retraction
+	h.AssertBudget("collapse-steady", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(64 * time.Millisecond)
+	})
+}
+
+func TestClusterRouteHideSnapsImmediatelyAndLateDisabledStopsPulse(t *testing.T) {
+	open := ui.NewSignal(true)
+	hideRoute := ui.NewSignal(false)
+	disableAncestor := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		root := ui.Box().Style(fillCenter())
 		root.Children(func() {
-			route := ui.Box(c.Key("route")).Hidden(hideRoute)
+			route := ui.Box().Hidden(hideRoute)
 			route.Children(func() {
-				c.Key("pulsing")
-				actioncluster.Cluster(c, &open, []actioncluster.Item{
+				actioncluster.Cluster(open, []actioncluster.Item{
 					{
 						ID:       "bot",
 						Label:    "Guard bot",
@@ -490,48 +532,47 @@ func TestClusterRouteHideSnapsImmediatelyAndLateDisabledStopsPulse(t *testing.T)
 			})
 		})
 		root.Disabled(disableAncestor)
-	}, 360, 260)
+	}, testkit.WithSize(360, 260))
 
-	// Let opening settle; active Pulse schedules frames while enabled.
-	for range 80 {
-		tt.Advance(16 * time.Millisecond)
-	}
-	if !tt.FramePending() {
+	// Let opening settle; active Pulse schedules paced frames while enabled.
+	h.Advance(1500 * time.Millisecond)
+	if !hasPendingWork(h) {
 		t.Fatal("expected active Pulse status indicator to animate while enabled")
 	}
 
 	// Late ancestor disable must close cluster and stop Pulse frames.
-	disableAncestor = true
-	tt.Frame()
-	tt.Frame()
-	if open || tt.FramePending() {
-		t.Fatalf("late ancestor disable should close and halt pulse frames: open=%v pending=%v", open, tt.FramePending())
+	disableAncestor.Set(true)
+	h.Frame()
+	h.Frame()
+	h.Advance(100 * time.Millisecond)
+	if open.Peek() || hasPendingWork(h) {
+		t.Fatalf("late ancestor disable should close and halt pulse frames: open=%v requested=%v timers=%d", open.Peek(), h.FrameRequested(), h.Timers())
 	}
 
 	// Re-enable, reopen, then hide route: must retire immediately without
 	// lingering closing animation frames over hidden route.
-	disableAncestor = false
-	open = true
-	tt.Frame()
-	if !open {
+	disableAncestor.Set(false)
+	open.Set(true)
+	h.Frame()
+	if !open.Peek() {
 		t.Fatal("reopen before route hide failed")
 	}
-	hideRoute = true
-	tt.Frame()
-	tt.Frame()
-	if open || tt.FramePending() {
-		t.Fatalf("hiding anchor route must snap-retire immediately: open=%v pending=%v", open, tt.FramePending())
+	hideRoute.Set(true)
+	h.Frame()
+	h.Frame()
+	h.Advance(100 * time.Millisecond)
+	if open.Peek() || hasPendingWork(h) {
+		t.Fatalf("hiding anchor route must snap-retire immediately: open=%v requested=%v timers=%d", open.Peek(), h.FrameRequested(), h.Timers())
 	}
 }
 
 func TestClusterHoverCorridorAutoRetractAndEscapeSuppression(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("hover")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Label:        "Hover actions",
 				CloseLabel:   "Close actions",
 				Layout:       actioncluster.LayoutLineUp,
@@ -539,91 +580,89 @@ func TestClusterHoverCorridorAutoRetractAndEscapeSuppression(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 420, 320)
+	}, testkit.WithSize(420, 320))
 
-	trig, ok := tt.Access("Hover actions")
+	trig, ok := findAccess(h, "Hover actions")
 	if !ok {
 		t.Fatal("missing trigger")
 	}
 	cx := trig.Bounds.X + trig.Bounds.W/2
 	cy := trig.Bounds.Y + trig.Bounds.H/2
-	tt.Move(cx, cy)
-	tt.Advance(220 * time.Millisecond)
-	if !open {
+	h.MoveTo(ui.Point{X: cx, Y: cy})
+	h.Advance(220 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("expected HoverOpen to expand after dwell")
 	}
 
 	// Hovering inside the bridge corridor between trigger and item 0 beyond the
 	// close grace delay must keep the cluster open.
-	item0, ok := tt.Access("Quick note")
+	item0, ok := findAccess(h, "Quick note")
 	if !ok {
 		t.Fatal("missing item 0")
 	}
 	midY := (cy + (item0.Bounds.Y + item0.Bounds.H/2)) / 2
-	tt.Move(cx, midY)
-	tt.Advance(260 * time.Millisecond)
-	if !open {
+	h.MoveTo(ui.Point{X: cx, Y: midY})
+	h.Advance(260 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("hovering in bridge corridor should keep HoverOpen cluster expanded")
 	}
 
 	// Escape while pointer stays over trigger must close and suppress immediate
 	// hover reopen until pointer leaves.
-	tt.Move(cx, cy)
-	tt.Key(0, ui.KeyEscape)
-	if open {
+	h.MoveTo(ui.Point{X: cx, Y: cy})
+	h.Key(0, ui.KeyEscape)
+	if open.Peek() {
 		t.Fatal("Escape should close HoverOpen cluster")
 	}
-	tt.Advance(250 * time.Millisecond)
-	if open {
+	h.Advance(250 * time.Millisecond)
+	if open.Peek() {
 		t.Fatal("Escape should suppress HoverOpen reopen while pointer remains on trigger")
 	}
 
 	// Re-enter after leaving, then move away: must close and unmount items
-	// without requiring an extra manual tt.Frame().
-	tt.Move(4, 4)
-	tt.Move(cx, cy)
-	tt.Advance(220 * time.Millisecond)
-	if !open {
+	// without requiring an extra manual h.Frame().
+	h.MoveTo(ui.Point{X: 4, Y: 4})
+	h.MoveTo(ui.Point{X: cx, Y: cy})
+	h.Advance(220 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("expected HoverOpen to reopen after re-entering trigger")
 	}
-	tt.Move(4, 4)
-	tt.Advance(220 * time.Millisecond)
-	if open {
+	h.MoveTo(ui.Point{X: 4, Y: 4})
+	h.Advance(220 * time.Millisecond)
+	if open.Peek() {
 		t.Fatal("expected HoverOpen to close after leaving")
 	}
-	if _, stillMounted := tt.Access("Quick note"); stillMounted {
+	if _, stillMounted := findAccess(h, "Quick note"); stillMounted {
 		t.Fatal("HoverOpen retraction did not invalidate to unmount overlay items")
 	}
 }
 
 func TestClusterNilOpenAndUnmountReset(t *testing.T) {
 	var got ui.Element
-	ui.NewTester(func(c *ui.Context) {
-		got = actioncluster.Cluster(c, nil, nil, actioncluster.Options{})
-	}, 200, 200)
+	testkit.New(t, func() {
+		got = actioncluster.Cluster[[]actioncluster.Item](nil, nil, actioncluster.Options{})
+	}, testkit.WithSize(200, 200))
 	if got.Valid() {
 		t.Fatal("Cluster with nil open must return zero Element")
 	}
 
-	open := true
-	mounted := true
+	open := ui.NewSignal(true)
+	mounted := ui.NewSignal(true)
 	var actions []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !mounted {
-			ui.Box(c).Fill()
-			return
-		}
-		ui.Box(c).Fill().Center().Children(func() {
-			c.Key("unmount")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{ReduceMotion: true})
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			ui.Show(mounted.Get, func() {
+				actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{ReduceMotion: true})
+			})
 		})
-	}, 320, 240)
-	if !open {
+	}, testkit.WithSize(320, 240))
+	h.Frame()
+	if !open.Peek() {
 		t.Fatal("expected mounted cluster to stay open")
 	}
-	mounted = false
-	tt.Frame()
-	if open {
+	mounted.Set(false)
+	h.Frame()
+	if open.Peek() {
 		t.Fatal("unmounting cluster must reset open to false")
 	}
 }
@@ -636,7 +675,7 @@ func cloneRGBA(src *image.RGBA) *image.RGBA {
 
 // countLocalInkPixels counts pixels inside a centered square box around (cx, cy)
 // whose RGB differs noticeably from surfaceCol, isolating glyph ink from background.
-func countLocalInkPixels(img *image.RGBA, cx, cy, half int, surfaceCol ui.Color) int {
+func countLocalInkPixels(img *image.RGBA, cx, cy, half int, surfaceCol s.Color) int {
 	b := img.Bounds()
 	x0, x1 := max(b.Min.X, cx-half), min(b.Max.X-1, cx+half)
 	y0, y1 := max(b.Min.Y, cy-half), min(b.Max.Y-1, cy+half)
@@ -663,25 +702,23 @@ func absDiffU8(a, b uint8) int {
 }
 
 func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
-	open := false
+	open := ui.NewSignal(false)
 	oled := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	surfaceCol := oled.Tokens().Surface.Canvas
-	surfaceCol.A = 255
+	surfaceCol := theme.WithAlpha8(oled.Tokens().Surface.Canvas, 255)
 	var actions []string
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, oled)
-		ui.Box(c).Fill().Background(oled.Theme.Background).Center().Children(func() {
-			c.Key("landing")
-			actioncluster.Cluster(c, &open, sampleItems(&actions), actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
 				Label:      "Quick actions",
 				CloseLabel: "Close actions",
 				Layout:     actioncluster.LayoutLineUp,
 			})
 		})
-	}, 360, 280)
+	}, testkit.WithSize(360, 280), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
 
-	trigNode, ok := tt.Access("Quick actions")
+	trigNode, ok := findAccess(h, "Quick actions")
 	if !ok {
 		t.Fatal("missing initial trigger")
 	}
@@ -689,10 +726,10 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	trigCY := int(trigNode.Bounds.Y + trigNode.Bounds.H/2)
 
 	// Expand and capture every frame until settled; check the landing frame where
-	// motion finishes between Build and Draw (before the next settled rebuild).
-	open = true
-	tt.Frame()
-	item0Node, ok := tt.Access("Quick note")
+	// motion finishes inside Draw before the settled rebuild runs.
+	open.Set(true)
+	h.Frame()
+	item0Node, ok := findAccess(h, "Quick note")
 	if !ok {
 		t.Fatal("missing expanded item 0")
 	}
@@ -703,21 +740,21 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	minExpandItemInk := math.MaxInt
 	sampledItem := false
 	sawExpandLanding := false
-	for step := range 120 {
-		tt.Advance(16 * time.Millisecond)
-		img := tt.Image()
+	for step := range 160 {
+		h.Advance(16 * time.Millisecond)
+		img := h.Image()
 		tInk := countLocalInkPixels(img, trigCX, trigCY, 10, surfaceCol)
 		iInk := countLocalInkPixels(img, item0CX, item0CY, 10, surfaceCol)
 		if tInk < minExpandTrigInk {
 			minExpandTrigInk = tInk
 		}
-		if step > 15 {
+		if step > 8 {
 			sampledItem = true
 			if iInk < minExpandItemInk {
 				minExpandItemInk = iInk
 			}
 		}
-		if !tt.FramePending() {
+		if !hasPendingWork(h) {
 			sawExpandLanding = true
 			break
 		}
@@ -726,10 +763,10 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 		t.Fatal("expand animation did not settle")
 	}
 	if !sampledItem || minExpandItemInk == math.MaxInt {
-		t.Fatal("expand loop settled before sampling item ink past step 15")
+		t.Fatal("expand loop settled before sampling item ink")
 	}
-	tt.Frame()
-	settledOpenImg := tt.Image()
+	h.Frame()
+	settledOpenImg := h.Image()
 	settledOpenTrigInk := countLocalInkPixels(settledOpenImg, trigCX, trigCY, 10, surfaceCol)
 	settledOpenItemInk := countLocalInkPixels(settledOpenImg, item0CX, item0CY, 10, surfaceCol)
 	if settledOpenTrigInk == 0 || settledOpenItemInk == 0 {
@@ -744,18 +781,18 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 
 	// Collapse and verify trigger glyph stays visible through the landing frame
 	// and stops scheduling frames once retracted.
-	open = false
-	tt.Frame()
+	open.Set(false)
+	h.Frame()
 	minCloseTrigInk := math.MaxInt
 	sawCloseLanding := false
-	for range 120 {
-		tt.Advance(16 * time.Millisecond)
-		img := tt.Image()
+	for range 160 {
+		h.Advance(16 * time.Millisecond)
+		img := h.Image()
 		tInk := countLocalInkPixels(img, trigCX, trigCY, 10, surfaceCol)
 		if tInk < minCloseTrigInk {
 			minCloseTrigInk = tInk
 		}
-		if !tt.FramePending() {
+		if !hasPendingWork(h) {
 			sawCloseLanding = true
 			break
 		}
@@ -763,11 +800,11 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	if !sawCloseLanding {
 		t.Fatal("collapse animation did not settle")
 	}
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("settled collapsed cluster still has FramePending")
+	h.Frame()
+	if hasPendingWork(h) {
+		t.Fatal("settled collapsed cluster still has pending work")
 	}
-	settledClosedTrigInk := countLocalInkPixels(tt.Image(), trigCX, trigCY, 10, surfaceCol)
+	settledClosedTrigInk := countLocalInkPixels(h.Image(), trigCX, trigCY, 10, surfaceCol)
 	if settledClosedTrigInk == 0 {
 		t.Fatal("expected non-zero settled closed trigger ink")
 	}
@@ -777,21 +814,20 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 }
 
 func TestClusterShortcutsYieldToFocusedTextInput(t *testing.T) {
-	open := false
-	draft := ""
+	open := ui.NewSignal(false)
+	draft := ui.NewSignal("")
 	var selected []string
 	items := []actioncluster.Item{
 		{ID: "alpha", Label: "Alpha", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
 		{ID: "one", Label: "One", Icon: icons.Terminal(), Shortcut: "1", KeepOpen: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Gap(20).Children(func() {
-			ui.TextInput(c.Key("draft"), &draft).Width(200).Height(32).Label("Draft input")
-			ui.Button(c.Key("other"), "Other control")
-			ui.Box(c).Height(120).Center().Children(func() {
-				c.Key("hover-cluster")
-				actioncluster.Cluster(c, &open, items, actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(16), s.Gap(20)).Children(func() {
+			ui.TextInput(draft).Style(s.Width(200), s.Height(32)).Label("Draft input")
+			ui.Button("Other control")
+			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
 					Label:        "Hover actions",
 					CloseLabel:   "Close actions",
 					Layout:       actioncluster.LayoutFanUp,
@@ -801,81 +837,87 @@ func TestClusterShortcutsYieldToFocusedTextInput(t *testing.T) {
 				})
 			})
 		})
-	}, 420, 320)
+	}, testkit.WithSize(420, 320))
 
 	// Expand the HoverOpen cluster via pointer dwell so no backdrop intercepts clicks.
-	trig, ok := tt.Access("Hover actions")
+	trig, ok := findAccess(h, "Hover actions")
 	if !ok {
 		t.Fatal("missing trigger")
 	}
 	cx := trig.Bounds.X + trig.Bounds.W/2
 	cy := trig.Bounds.Y + trig.Bounds.H/2
-	tt.Move(cx, cy)
-	tt.Advance(220 * time.Millisecond)
-	if !open {
+	h.MoveTo(ui.Point{X: cx, Y: cy})
+	h.Advance(220 * time.Millisecond)
+	if !open.Peek() {
 		t.Fatal("expected HoverOpen cluster to open")
 	}
 
 	// Focus the text input while keeping the cluster open.
-	if err := tt.Click("Draft input"); err != nil {
+	if err := h.Click("Draft input"); err != nil {
 		t.Fatalf("click Draft input: %v", err)
 	}
-	if !tt.Focused("Draft input") {
+	if !h.Focused("Draft input") {
 		t.Fatal("expected Draft input to be focused")
 	}
-	if !open {
+	if !open.Peek() {
 		t.Fatal("expected HoverOpen cluster to remain open during grace window")
 	}
 
-	tt.TypeKey(0, ui.KeyA, "a")
-	tt.TypeKey(0, ui.Key1, "1")
-	if draft != "a1" {
-		t.Fatalf("draft = %q, want %q", draft, "a1")
+	h.Key(0, ui.KeyA)
+	h.Type("a")
+	h.Key(0, ui.Key1)
+	h.Type("1")
+	if draft.Peek() != "a1" {
+		t.Fatalf("draft = %q, want %q", draft.Peek(), "a1")
 	}
 	if len(selected) != 0 {
 		t.Fatalf("single-key shortcuts escaped focused text input: selected=%v", selected)
 	}
-	if !tt.Focused("Draft input") {
+	if !h.Focused("Draft input") {
 		t.Fatal("focus left Draft input after typing shortcut characters")
 	}
 
 	// Move focus to a non-text control while cluster is open: shortcut must fire.
-	open = true
-	tt.Move(cx, cy)
-	tt.Frame()
-	if err := tt.Click("Other control"); err != nil {
+	open.Set(true)
+	h.MoveTo(ui.Point{X: cx, Y: cy})
+	h.Frame()
+	if err := h.Click("Other control"); err != nil {
 		t.Fatalf("click Other control: %v", err)
 	}
-	tt.Key(0, ui.KeyA)
+	h.Key(0, ui.KeyA)
 	if len(selected) != 1 || selected[0] != "alpha" {
 		t.Fatalf("shortcut did not fire without text focus: selected=%v", selected)
 	}
 }
 
+type customTextReceiver struct {
+	text string
+}
+
+func (r *customTextReceiver) InsertText(str string, _ bool, _, _ int) { r.text += str }
+func (r *customTextReceiver) Compose(string, int, bool, int, int)     {}
+func (r *customTextReceiver) EndComposition()                         {}
+func (r *customTextReceiver) TextInputState() ui.TextInputState {
+	return ui.TextInputState{Text: r.text, Start: len(r.text), End: len(r.text), Caret: ui.Rect{W: 1, H: 16}}
+}
+
 func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
-	open := true
-	customText := ""
+	open := ui.NewSignal(true)
+	recv := &customTextReceiver{}
 	var selected []string
 	items := []actioncluster.Item{
 		{ID: "alpha", Label: "Alpha", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Gap(20).Children(func() {
-			custom := ui.Box(c.Key("custom-editor")).Width(200).Height(32).
-				Focusable().Label("Custom editor").
-				TextCaret(ui.Rect{W: 1, H: 16}).
-				HandleInput(func(ev ui.InputEvent) bool {
-					if ev.Kind == ui.InputText {
-						customText += ev.Text
-						return true
-					}
-					return false
-				})
-			custom.OnClick(func() {})
-			ui.Box(c).Height(120).Center().Children(func() {
-				c.Key("hover-cluster")
-				actioncluster.Cluster(c, &open, items, actioncluster.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(16), s.Gap(20)).Children(func() {
+			ui.Box().Style(s.Width(200), s.Height(32)).
+				Focusable().
+				Label("Custom editor").
+				TextClient(recv).
+				OnClick(func() {})
+			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
 					Label:        "Hover actions",
 					CloseLabel:   "Close actions",
 					Layout:       actioncluster.LayoutFanUp,
@@ -885,27 +927,29 @@ func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
 				})
 			})
 		})
-	}, 420, 320)
+	}, testkit.WithSize(420, 320))
+	h.Frame()
 
 	// Focus the custom text receiver via Tab so FocusTakesText() is true while
 	// InputKeyDown is not consumed by the receiver itself.
 	for range 6 {
-		if tt.Focused("Custom editor") {
+		if h.Focused("Custom editor") {
 			break
 		}
-		tt.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 	}
-	if !tt.Focused("Custom editor") {
+	if !h.Focused("Custom editor") {
 		t.Fatal("failed to focus custom text receiver")
 	}
-	tt.TypeKey(0, ui.KeyA, "a")
-	if customText != "a" {
-		t.Fatalf("customText = %q, want %q", customText, "a")
+	h.Key(0, ui.KeyA)
+	h.Type("a")
+	if recv.text != "a" {
+		t.Fatalf("customText = %q, want %q", recv.text, "a")
 	}
 	if len(selected) != 0 {
 		t.Fatalf("single-key shortcut escaped custom text receiver: selected=%v", selected)
 	}
-	if !tt.Focused("Custom editor") {
+	if !h.Focused("Custom editor") {
 		t.Fatal("focus left custom text receiver")
 	}
 }
@@ -913,11 +957,10 @@ func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
 func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 	checkCase := func(t *testing.T, locale, label, closeLabel, wantOpen, wantClose string) {
 		t.Helper()
-		open := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Box(c).Fill().Center().Children(func() {
-				c.Key("loc-cluster")
-				actioncluster.Cluster(c, &open, []actioncluster.Item{
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Box().Style(fillCenter()).Children(func() {
+				actioncluster.Cluster(open, []actioncluster.Item{
 					{ID: "a", Label: "Item A", Icon: icons.FileText()},
 				}, actioncluster.Options{
 					Label:        label,
@@ -925,14 +968,14 @@ func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 					ReduceMotion: true,
 				})
 			})
-		}, 320, 240)
-		tt.SetLocale(locale)
-		if _, ok := tt.Access(wantOpen); !ok {
+		}, testkit.WithSize(320, 240))
+		h.SetLocale(locale)
+		if _, ok := findAccess(h, wantOpen); !ok {
 			t.Fatalf("collapsed trigger label want %q not found in locale %q", wantOpen, locale)
 		}
-		open = true
-		tt.Frame()
-		if _, ok := tt.Access(wantClose); !ok {
+		open.Set(true)
+		h.Frame()
+		if _, ok := findAccess(h, wantClose); !ok {
 			t.Fatalf("expanded trigger label want %q not found in locale %q", wantClose, locale)
 		}
 	}
@@ -982,29 +1025,239 @@ func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 }
 
 func TestClusterShortcutWithSuffixedExplicitID(t *testing.T) {
-	open := true
+	open := ui.NewSignal(true)
 	var selected string
-	items := []actioncluster.Item{{ID: "a", Label: "First"}, {ID: "a", Label: "Second"}, {ID: "a#1", Label: "Third", Shortcut: "t"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			actioncluster.Cluster(c, &open, items, actioncluster.Options{Label: "Actions", ReduceMotion: true, OnSelect: func(id string) { selected = id }})
+	items := []actioncluster.Item{
+		{ID: "a", Label: "First"},
+		{ID: "a", Label: "Second"},
+		{ID: "a#1", Label: "Third", Shortcut: "t"},
+	}
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				Label:        "Actions",
+				ReduceMotion: true,
+				OnSelect:     func(id string) { selected = id },
+			})
 		})
-	}, 480, 360)
-	tt.Key(0, ui.KeyT)
+	}, testkit.WithSize(480, 360))
+	h.Frame()
+	h.Key(0, ui.KeyT)
 	if selected != "a#1" {
 		t.Fatalf("shortcut selected %q, want explicit suffixed ID", selected)
+	}
+}
+
+func TestClusterPressThenAncestorDisableDoesNotActivate(t *testing.T) {
+	open := ui.NewSignal(false)
+	ancDisabled := ui.NewSignal(false)
+	var actions []string
+	var openHistory []bool
+
+	h := testkit.New(t, func() {
+		ui.Watch(open.Get, func(on, prev bool) {
+			if on != prev {
+				openHistory = append(openHistory, on)
+			}
+		})
+		ui.Box().Style(fillCenter()).Disabled(ancDisabled).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
+				Label:        "Quick actions",
+				ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(400, 300))
+
+	trig, ok := findAccess(h, "Quick actions")
+	if !ok {
+		t.Fatal("missing trigger")
+	}
+	pt := ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2}
+	h.Press(pt, 0)
+	ancDisabled.Set(true)
+	// No intermediate h.Frame(): release immediately in the same turn.
+	h.Release(pt)
+	if open.Peek() || len(openHistory) != 0 {
+		t.Fatalf("releasing trigger after no-frame ancestor disable must not open cluster: open=%v history=%v", open.Peek(), openHistory)
+	}
+}
+
+func TestClusterExpandedItemsBlockedOnNoFrameAncestorDisable(t *testing.T) {
+	for _, via := range []string{"pointer", "keyboard", "shortcut"} {
+		t.Run(via, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			ancDisabled := ui.NewSignal(false)
+			var selected []string
+			var actions []string
+
+			h := testkit.New(t, func() {
+				ui.Box().Style(fillCenter()).Disabled(ancDisabled).Children(func() {
+					actioncluster.Cluster(open, []actioncluster.Item{
+						{
+							ID:       "note",
+							Label:    "Quick note",
+							Icon:     icons.FileText(),
+							Shortcut: "n",
+							KeepOpen: true,
+							OnAction: func() { actions = append(actions, "note") },
+						},
+					}, actioncluster.Options{
+						Label:        "Quick actions",
+						ReduceMotion: true,
+						OnSelect:     func(id string) { selected = append(selected, id) },
+					})
+				})
+			}, testkit.WithSize(420, 320))
+			h.Frame()
+
+			itemAcc, ok := findAccess(h, "Quick note")
+			if !ok {
+				t.Fatal("missing expanded item Quick note")
+			}
+			itemPt := ui.Point{X: itemAcc.Bounds.X + itemAcc.Bounds.W/2, Y: itemAcc.Bounds.Y + itemAcc.Bounds.H/2}
+
+			switch via {
+			case "pointer":
+				h.Press(itemPt, 0)
+				ancDisabled.Set(true)
+				// No intermediate h.Frame() before release.
+				h.Release(itemPt)
+			case "keyboard":
+				if err := h.Focus("Quick note"); err != nil {
+					t.Fatalf("focus Quick note: %v", err)
+				}
+				ancDisabled.Set(true)
+				// No intermediate h.Frame() before Space activation.
+				h.Key(0, ui.KeySpace)
+			case "shortcut":
+				ancDisabled.Set(true)
+				// No intermediate h.Frame() before single-key shortcut.
+				h.Key(0, ui.KeyN)
+			}
+
+			if len(selected) != 0 || len(actions) != 0 {
+				t.Fatalf("%s activation after no-frame ancestor disable fired callbacks: selected=%v actions=%v", via, selected, actions)
+			}
+			if open.Peek() {
+				t.Fatalf("%s activation after no-frame ancestor disable left cluster open", via)
+			}
+		})
+	}
+}
+
+func TestClusterShortcutsDoNotSwallowPrintableKeyForCustomTextClient(t *testing.T) {
+	open := ui.NewSignal(true)
+	recv := &customTextReceiver{}
+	var selected []string
+	// Register a window-level fallback Shortcut for KeyA. MyGo only reaches window
+	// shortcuts when OverlayShortcut returned handled=false, proving native text
+	// backends still receive the printable character when !Handled.
+	keyReachedPastOverlay := 0
+
+	items := []actioncluster.Item{
+		{ID: "alpha", Label: "Alpha", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
+	}
+
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyA, func() {
+			keyReachedPastOverlay++
+			recv.InsertText("a", false, 0, 0)
+		})
+		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(16), s.Gap(20)).Children(func() {
+			ui.Box().Style(s.Width(200), s.Height(32)).
+				Focusable().
+				Label("Custom editor").
+				TextClient(recv).
+				OnClick(func() {})
+			ui.Button("Other control")
+			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				actioncluster.Cluster(open, items, actioncluster.Options{
+					Label:        "Hover actions",
+					CloseLabel:   "Close actions",
+					Layout:       actioncluster.LayoutFanUp,
+					HoverOpen:    true,
+					ReduceMotion: true,
+					OnSelect:     func(id string) { selected = append(selected, id) },
+				})
+			})
+		})
+	}, testkit.WithSize(420, 320))
+	h.Frame()
+
+	for range 6 {
+		if h.Focused("Custom editor") {
+			break
+		}
+		h.Key(0, ui.KeyTab)
+	}
+	if !h.Focused("Custom editor") {
+		t.Fatal("failed to focus custom text client")
+	}
+
+	// Press printable KeyA while Custom editor has focus: OverlayShortcut must NOT handle it.
+	h.Key(0, ui.KeyA)
+	if keyReachedPastOverlay != 1 || recv.text != "a" {
+		t.Fatalf("OverlayShortcut swallowed printable KeyA from TextClient: passed=%d text=%q", keyReachedPastOverlay, recv.text)
+	}
+	if len(selected) != 0 {
+		t.Fatalf("cluster action fired while TextClient had focus: selected=%v", selected)
+	}
+
+	// Move focus to non-text control: OverlayShortcut MUST handle KeyA now.
+	if err := h.Focus("Other control"); err != nil {
+		t.Fatalf("focus Other control: %v", err)
+	}
+	h.Key(0, ui.KeyA)
+	if len(selected) != 1 || selected[0] != "alpha" {
+		t.Fatalf("cluster shortcut did not fire after leaving TextClient: selected=%v", selected)
+	}
+	if keyReachedPastOverlay != 1 {
+		t.Fatalf("fallback shortcut unexpectedly ran when cluster handled KeyA: passed=%d", keyReachedPastOverlay)
+	}
+}
+
+func TestClusterCallerSlotsPreservedAndTypedNilItems(t *testing.T) {
+	open := ui.NewSignal(false)
+	var nilItems *ui.Signal[[]actioncluster.Item]
+	callerDraws := 0
+	callerHovers := 0
+
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			trig := actioncluster.Cluster(open, nilItems, actioncluster.Options{
+				Label:        "Empty cluster",
+				ReduceMotion: true,
+			})
+			trig.DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDraws++ })
+			trig.OnHover(func(_ bool) { callerHovers++ })
+		})
+	}, testkit.WithSize(320, 240))
+
+	if callerDraws == 0 {
+		t.Fatal("caller DrawOver on returned trigger was clobbered")
+	}
+	trig, ok := findAccess(h, "Empty cluster")
+	if !ok {
+		t.Fatal("missing trigger")
+	}
+	h.MoveTo(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
+	if callerHovers == 0 {
+		t.Fatal("caller OnHover on returned trigger was clobbered")
 	}
 }
 
 func BenchmarkClusterFrame(b *testing.B) {
 	for _, name := range []string{"Closed", "Open"} {
 		b.Run(name, func(b *testing.B) {
-			open := name == "Open"
+			open := ui.NewSignal(name == "Open")
 			var actions []string
 			items := sampleItems(&actions)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Center().Children(func() { actioncluster.Cluster(c, &open, items, actioncluster.Options{ReduceMotion: true}) })
+			tt := ui.NewTester(func() {
+				ui.Box().Style(fillCenter()).Children(func() {
+					actioncluster.Cluster(open, items, actioncluster.Options{ReduceMotion: true})
+				})
 			}, 480, 360)
+			defer tt.Close()
 			tt.Frame()
 			for b.Loop() {
 				tt.Frame()
@@ -1014,24 +1267,69 @@ func BenchmarkClusterFrame(b *testing.B) {
 }
 
 func TestReopenAfterChangingRetractingItems(t *testing.T) {
-	open := true
-	items := []actioncluster.Item{{ID: "a", Label: "A", Shortcut: "1"}, {ID: "b", Label: "B", Shortcut: "2"}}
+	open := ui.NewSignal(true)
+	items := ui.NewSignalFunc([]actioncluster.Item{
+		{ID: "a", Label: "A", Shortcut: "1"},
+		{ID: "b", Label: "B", Shortcut: "2"},
+	}, func(_, _ []actioncluster.Item) bool { return false })
 	var selected string
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Center().Children(func() {
-			actioncluster.Cluster(c, &open, items, actioncluster.Options{OnSelect: func(id string) { selected = id }})
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Children(func() {
+			actioncluster.Cluster(open, items, actioncluster.Options{
+				OnSelect: func(id string) { selected = id },
+			})
 		})
-	}, 480, 360)
-	tt.Frame()
-	open = false
-	tt.Frame()
-	items[0] = actioncluster.Item{ID: "new", Label: "New", Shortcut: "3"}
-	items[0], items[1] = items[1], items[0]
-	tt.Advance(16 * time.Millisecond)
-	open = true
-	tt.Frame()
-	tt.Key(0, ui.Key3)
-	if selected != "new" || open {
-		t.Fatalf("selected=%q open=%v", selected, open)
+	}, testkit.WithSize(480, 360))
+	h.Frame()
+	open.Set(false)
+	h.Frame()
+	items.Set([]actioncluster.Item{
+		{ID: "b", Label: "B", Shortcut: "2"},
+		{ID: "new", Label: "New", Shortcut: "3"},
+	})
+	h.Advance(16 * time.Millisecond)
+	open.Set(true)
+	h.Frame()
+	h.Key(0, ui.Key3)
+	if selected != "new" || open.Peek() {
+		t.Fatalf("selected=%q open=%v", selected, open.Peek())
+	}
+}
+
+func BenchmarkClusterReorderScaling(b *testing.B) {
+	for _, n := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("items=%d", n), func(b *testing.B) {
+			open := ui.NewSignal(true)
+			fwd := make([]actioncluster.Item, n)
+			rev := make([]actioncluster.Item, n)
+			for i := range n {
+				it := actioncluster.Item{
+					ID:     fmt.Sprintf("item-%d", i),
+					Label:  fmt.Sprintf("Item %d", i),
+					Status: actioncluster.StatusInfo,
+					Pulse:  true,
+				}
+				fwd[i] = it
+				rev[n-1-i] = it
+			}
+			itemsSig := ui.NewSignalFunc(fwd, func(_, _ []actioncluster.Item) bool { return false })
+			tt := ui.NewTester(func() {
+				ui.Box().Style(fillCenter()).Children(func() {
+					actioncluster.Cluster(open, itemsSig, actioncluster.Options{ReduceMotion: true})
+				})
+			}, 600, 600)
+			defer tt.Close()
+			tt.Frame()
+			flip := false
+			for b.Loop() {
+				flip = !flip
+				if flip {
+					itemsSig.Set(rev)
+				} else {
+					itemsSig.Set(fwd)
+				}
+				tt.Frame()
+			}
+		})
 	}
 }

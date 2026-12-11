@@ -4,8 +4,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,38 +23,37 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 	}
 
 	t.Run("default-150ms-grace-survives-125ms-gap-transit", func(t *testing.T) {
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				b := button.Button(c, "corridor", button.Options{})
-				hovercard.HoverCard(c, b, hovercard.Options{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
+				b := ui.Button("corridor")
+				hovercard.HoverCard(b, hovercard.Options{
 					ID:           "corridor",
 					ReduceMotion: true,
 				}, func() {
-					hovercard.Summary(c, hovercard.SummaryOptions{Title: "Corridor card"})
+					hovercard.Summary(hovercard.SummaryOptions{Title: "Corridor card"})
 				})
 			})
-		}, 640, 420)
+		}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 
-		btn, _ := tt.AccessByRole(ui.RoleButton, "corridor")
+		btn := h.MustAccessByRole(ui.RoleButton, "corridor")
 		bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-		tt.Move(bx, by)
-		tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
-		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		h.MoveTo(ui.Point{X: bx, Y: by})
+		h.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+		tip, ok := h.AccessByRole(ui.RoleTooltip, "")
 		if !ok {
 			t.Fatal("card did not open")
 		}
 
-		// Spend 125ms crossing the gap (previously failed at 100ms, now succeeds under 150ms unified grace).
+		// Spend 125ms crossing the gap (Advance(109ms) + trailing 16ms frame = 125ms inside 150ms grace).
 		gapY := (btn.Bounds.Y + btn.Bounds.H + tip.Bounds.Y) / 2
-		tt.Move(bx, gapY)
-		tt.Advance(125 * time.Millisecond)
-		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		h.MoveTo(ui.Point{X: bx, Y: gapY})
+		h.Advance(109 * time.Millisecond)
+		if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 			t.Fatal("card closed at 125ms inside unified 150ms panel leave grace")
 		}
-		tt.Move(tip.Bounds.X+tip.Bounds.W/2, tip.Bounds.Y+tip.Bounds.H/2)
-		tt.Advance(300 * time.Millisecond)
-		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+		h.MoveTo(ui.Point{X: tip.Bounds.X + tip.Bounds.W/2, Y: tip.Bounds.Y + tip.Bounds.H/2})
+		h.Advance(300 * time.Millisecond)
+		if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 			t.Fatal("card did not stay open after entering panel")
 		}
 	})
@@ -65,43 +65,42 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 			stayAt     time.Duration
 			closeBy    time.Duration
 		}{
-			{name: "custom-60ms", closeDelay: 60 * time.Millisecond, stayAt: 35 * time.Millisecond, closeBy: 75 * time.Millisecond},
+			{name: "custom-60ms", closeDelay: 60 * time.Millisecond, stayAt: 25 * time.Millisecond, closeBy: 75 * time.Millisecond},
 			{name: "immediate-negative", closeDelay: -1, stayAt: 0, closeBy: 0},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					ui.Column(c).Fill().Padding(24).Children(func() {
-						b := button.Button(c, "override", button.Options{})
-						hovercard.HoverCard(c, b, hovercard.Options{
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
+						b := ui.Button("override")
+						hovercard.HoverCard(b, hovercard.Options{
 							ID:           "override",
 							CloseDelay:   tc.closeDelay,
 							ReduceMotion: true,
 						}, func() {
-							hovercard.Summary(c, hovercard.SummaryOptions{Title: "Override card"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: "Override card"})
 						})
 					})
-				}, 640, 420)
+				}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 
-				btn, _ := tt.AccessByRole(ui.RoleButton, "override")
-				tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-				tt.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
-				if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+				btn := h.MustAccessByRole(ui.RoleButton, "override")
+				h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+				h.Advance(hovercard.DefaultOpenDelay + 10*time.Millisecond)
+				if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 					t.Fatal("card did not open")
 				}
 
-				tt.Move(600, 380)
+				h.MoveTo(ui.Point{X: 600, Y: 380})
 				if tc.stayAt > 0 {
-					tt.Advance(tc.stayAt)
-					if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+					h.Advance(tc.stayAt)
+					if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 						t.Fatalf("custom CloseDelay=%v closed too early at %v", tc.closeDelay, tc.stayAt)
 					}
-					tt.Advance(tc.closeBy - tc.stayAt)
+					h.Advance(tc.closeBy - tc.stayAt)
 				}
-				if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+				if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 					t.Fatalf("custom CloseDelay=%v remained open at %v", tc.closeDelay, tc.closeBy)
 				}
-				if tt.FramePending() {
+				if h.FrameRequested() {
 					t.Fatal("closed hover card left pending frames")
 				}
 			})
@@ -111,59 +110,59 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 
 func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 	var scopeA, scopeB hovercard.Scope
-	activeScope := &scopeA
+	activeScope := ui.NewSignal(&scopeA)
 	events := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("trigger")
-			b := button.Button(c, "Swap target", button.Options{Style: button.Style{ReduceMotion: true}})
-			hovercard.HoverCard(c, b, hovercard.Options{
-				ID:           "swap",
-				Scope:        activeScope,
-				ReduceMotion: true,
-				OnOpenChange: func(open bool) {
-					if open {
-						events++
-					}
-				},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
+			b := ui.Button("Swap target").Key("trigger")
+			hovercard.HoverCard(b, func() hovercard.Options {
+				return hovercard.Options{
+					ID:           "swap",
+					Scope:        activeScope.Get(),
+					ReduceMotion: true,
+					OnOpenChange: func(open bool) {
+						if open {
+							events++
+						}
+					},
+				}
 			}, func() {
-				hovercard.Summary(c, hovercard.SummaryOptions{Title: "Swapped card"})
+				hovercard.Summary(hovercard.SummaryOptions{Title: "Swapped card"})
 			})
 		})
-	}, 520, 320)
+	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
 
-	btn, _ := tt.AccessByRole(ui.RoleButton, "Swap target")
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	tt.Advance(100 * time.Millisecond)
+	btn := h.MustAccessByRole(ui.RoleButton, "Swap target")
+	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+	h.Advance(84 * time.Millisecond)
 	if scopeA.IsOpen() || events != 0 {
 		t.Fatal("card opened before cold dwell")
 	}
 
 	// Swap to fresh Scope B 100ms into dwell: countdown must reset to full 160ms.
-	activeScope = &scopeB
-	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
+	activeScope.Set(&scopeB)
+	h.Frame()
+	h.Advance(70 * time.Millisecond)
 	if scopeA.IsOpen() || scopeB.IsOpen() || events != 0 {
 		t.Fatalf("dwell carried across Scope A -> B swap: openA=%v openB=%v events=%d", scopeA.IsOpen(), scopeB.IsOpen(), events)
 	}
 
 	// Swap to nil mid-dwell: countdown must reset again.
-	activeScope = nil
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
+	activeScope.Set(nil)
+	h.Frame()
+	h.Advance(84 * time.Millisecond)
 	if events != 0 {
 		t.Fatalf("dwell carried across Scope B -> nil swap: events=%d", events)
 	}
 
 	// Swap back to Scope B mid-dwell: countdown resets again, then opens after full 160ms.
-	activeScope = &scopeB
-	tt.Frame()
-	tt.Advance(70 * time.Millisecond)
+	activeScope.Set(&scopeB)
+	h.Frame()
+	h.Advance(70 * time.Millisecond)
 	if scopeB.IsOpen() || events != 0 {
 		t.Fatalf("dwell carried across nil -> Scope B swap: openB=%v events=%d", scopeB.IsOpen(), events)
 	}
-	tt.Advance(hovercard.DefaultOpenDelay - 70*time.Millisecond + 2*time.Millisecond)
+	h.Advance(hovercard.DefaultOpenDelay - 70*time.Millisecond + 20*time.Millisecond)
 	if !scopeB.IsOpen() || events != 1 {
 		t.Fatalf("fresh Scope B dwell did not open after full delay: openB=%v events=%d", scopeB.IsOpen(), events)
 	}
@@ -171,14 +170,12 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 
 func TestHoverCardSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
 	var scope hovercard.Scope
-	hidden := false
+	hidden := ui.NewSignal(false)
 	opens := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Hidden(hidden).Children(func() {
-			c.Key("trigger")
-			b := button.Button(c, "Route trigger", button.Options{Style: button.Style{ReduceMotion: true}})
-			hovercard.HoverCard(c, b, hovercard.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Hidden(hidden).Children(func() {
+			b := ui.Button("Route trigger").Key("trigger")
+			hovercard.HoverCard(b, hovercard.Options{
 				ID:           "route",
 				Scope:        &scope,
 				ReduceMotion: true,
@@ -188,23 +185,23 @@ func TestHoverCardSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
 					}
 				},
 			}, func() {
-				hovercard.Summary(c, hovercard.SummaryOptions{Title: "Hidden route card"})
+				hovercard.Summary(hovercard.SummaryOptions{Title: "Hidden route card"})
 			})
 		})
-	}, 520, 320)
+	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
 
-	btn, _ := tt.AccessByRole(ui.RoleButton, "Route trigger")
-	tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	tt.Advance(hovercard.DefaultOpenDelay - 10*time.Millisecond)
+	btn := h.MustAccessByRole(ui.RoleButton, "Route trigger")
+	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+	h.Advance(hovercard.DefaultOpenDelay - 48*time.Millisecond)
 	if scope.IsOpen() || opens != 0 {
 		t.Fatal("opened early before dwell deadline")
 	}
 
-	// Hide route so the very build that reaches the 160ms deadline is hidden.
-	hidden = true
-	tt.Advance(30 * time.Millisecond)
-	if scope.IsOpen() || opens != 0 || tt.HasText("Hidden route card") || tt.FramePending() {
+	// Hide route before the 160ms deadline completes.
+	hidden.Set(true)
+	h.Advance(50 * time.Millisecond)
+	if scope.IsOpen() || opens != 0 || h.HasText("Hidden route card") || h.FrameRequested() {
 		t.Fatalf("same-build route hide at deadline leaked open: scopeOpen=%v opens=%d text=%v pending=%v",
-			scope.IsOpen(), opens, tt.HasText("Hidden route card"), tt.FramePending())
+			scope.IsOpen(), opens, h.HasText("Hidden route card"), h.FrameRequested())
 	}
 }

@@ -5,7 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,25 +17,20 @@ func TestCustomBadgeDotReadsOnHostSurface(t *testing.T) {
 	for _, preset := range presets {
 		for _, highContrast := range []bool{false, true} {
 			o := theme.AppearanceOptions{Mode: preset.Mode, LightPreset: preset.ID, DarkPreset: preset.ID, HighContrast: highContrast}
-			a := theme.NewAppearance(o)
+			tok := theme.ResolveOptions(o, false)
 			t.Run(fmt.Sprintf("%s/hc=%t", preset.Name, highContrast), func(t *testing.T) {
-				tok := a.Tokens()
-				for _, host := range []ui.Color{tok.Surface.Canvas, tok.Surface.Overlay, ui.RGB(255, 255, 255)} {
-					for _, seed := range []ui.Color{ui.RGB(0, 0, 0), ui.RGB(255, 255, 255)} {
+				for _, host := range []s.Color{tok.Surface.Canvas, tok.Surface.Overlay, s.RGB(255, 255, 255)} {
+					for _, seed := range []s.Color{s.RGB(0, 0, 0), s.RGB(255, 255, 255)} {
 						const label = "Status"
-						tt := ui.NewTester(func(c *ui.Context) {
-							theme.Adopt(c, a)
-							ui.Box(c).Fill().Background(host).Center().Children(func() {
-								badge.Badge(c, badge.Options{Dot: true, Label: label, Color: seed, CutoutColor: host})
+						h := testkit.New(t, func() {
+							ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+								badge.Badge(badge.Options{Dot: true, Label: label, Color: seed, CutoutColor: host})
 							})
-						}, 64, 48)
-						dot, ok := tt.AccessByRole(ui.RoleStatus, label)
-						if !ok {
-							t.Fatal("custom dot is missing")
-						}
+						}, testkit.WithSize(64, 48), testkit.WithAppearanceOptions(o))
+						dot := h.MustAccessByRole(ui.RoleStatus, label)
 						r := dot.Bounds
-						px := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
-						if ratio := theme.ContrastRatio(ui.RGB(px.R, px.G, px.B), host); ratio < theme.ContrastNonText {
+						px := h.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2))
+						if ratio := theme.ContrastRatio(s.RGB(px.R, px.G, px.B), host); ratio < theme.ContrastNonText {
 							t.Errorf("dot seeded with %v on %v has %.2f contrast", seed, host, ratio)
 						}
 					}

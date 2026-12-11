@@ -27,6 +27,22 @@ const (
 
 var nextCardToken atomic.Uint64
 
+type scopeView struct {
+	activeToken  uint64
+	activeID     string
+	pendingToken uint64
+	closeEpoch   uint64
+}
+
+type scopeCallbacks struct {
+	token           uint64
+	onEvict         func()
+	onKillExit      func()
+	onClose         func()
+	onPending       func()
+	onCancelPending func()
+}
+
 // Scope coordinates multiple HoverCard instances within a single window, list,
 // or document region so at most one preview is open at a time and rapid pointer
 // movement across sibling triggers hands off smoothly.
@@ -42,28 +58,63 @@ type Scope struct {
 	lastClosed   uint64
 	pendingToken uint64
 	closeEpoch   uint64
-	services     ui.Services
-
-	// Alternate bindings so a successor can hide a panel already built
-	// in this pass. Reuse the pair across triggers in this scope.
-	panels       [2]ui.Handle
-	panelIndex   int
 	exitingToken uint64
-	exitLayer    ui.Handle
+
+	activeCB  *scopeCallbacks
+	pendingCB *scopeCallbacks
+	exitCB    *scopeCallbacks
+
+	viewSig *ui.Signal[scopeView]
 }
 
-// IsOpen reports whether any HoverCard in s is currently open.
+func (s *Scope) ensureSig() *ui.Signal[scopeView] {
+	if s.viewSig == nil {
+		s.viewSig = ui.NewSignal(scopeView{
+			activeToken:  s.activeToken,
+			activeID:     s.activeID,
+			pendingToken: s.pendingToken,
+			closeEpoch:   s.closeEpoch,
+		}).OwnedWrite()
+	}
+	return s.viewSig
+}
+
+func (s *Scope) publish() {
+	if s == nil || s.viewSig == nil {
+		return
+	}
+	next := scopeView{
+		activeToken:  s.activeToken,
+		activeID:     s.activeID,
+		pendingToken: s.pendingToken,
+		closeEpoch:   s.closeEpoch,
+	}
+	if s.viewSig.Peek() != next {
+		s.viewSig.Set(next)
+	}
+}
+
+// IsOpen reports whether any HoverCard in s is currently open. Reading it
+// inside a reactive binding or memo subscribes to open/close transitions.
 func (s *Scope) IsOpen() bool {
-	return s != nil && s.activeToken != 0
+	if s == nil {
+		return false
+	}
+	return s.ensureSig().Get().activeToken != 0
 }
 
 // ActiveID returns the Options.ID (or generated local identifier) of the
 // currently open HoverCard in s, or the empty string when none is open.
+// Reading it inside a reactive binding or memo subscribes to active-card changes.
 func (s *Scope) ActiveID() string {
-	if s == nil || s.activeToken == 0 {
+	if s == nil {
 		return ""
 	}
-	return s.activeID
+	v := s.ensureSig().Get()
+	if v.activeToken == 0 {
+		return ""
+	}
+	return v.activeID
 }
 
 // Close immediately dismisses any open HoverCard in s, cancels pending hover,
@@ -72,16 +123,45 @@ func (s *Scope) Close() {
 	if s == nil {
 		return
 	}
-	if s.activeToken != 0 || s.pendingToken != 0 {
-		s.closeEpoch++
-		s.services.Invalidate()
-	}
+	s.closeEpoch++
+	activeCB := s.activeCB
+	pendingCB := s.pendingCB
+	exitCB := s.exitCB
+
 	s.activeToken = 0
 	s.activeID = ""
 	s.activeY = 0
 	s.pendingToken = 0
 	s.exitingToken = 0
+	s.activeCB = nil
+	s.pendingCB = nil
+	s.exitCB = nil
 	s.clearWarmth()
+	s.publish()
+
+	if exitCB != nil && exitCB.onKillExit != nil {
+		exitCB.onKillExit()
+	}
+	if pendingCB != nil && pendingCB != activeCB && pendingCB.onClose != nil {
+		pendingCB.onClose()
+	}
+	if activeCB != nil && activeCB.onClose != nil {
+		activeCB.onClose()
+	}
+}
+
+func (s *Scope) epoch() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.closeEpoch
+}
+
+func (s *Scope) isPending(token uint64, epoch uint64) bool {
+	if s == nil {
+		return true
+	}
+	return s.closeEpoch == epoch && s.pendingToken == token
 }
 
 func (s *Scope) clearWarmth() {
@@ -105,14 +185,23 @@ func (s *Scope) isWarm(token uint64, now time.Time) bool {
 	return !now.After(s.warmUntil) && s.lastClosed != token
 }
 
-func (s *Scope) armPending(token uint64, services ui.Services) bool {
-	if s == nil {
-		return false
+func (s *Scope) armPending(cb *scopeCallbacks) {
+	if s == nil || cb == nil {
+		return
 	}
-	notify := s.pendingToken != token && s.activeToken != 0 && s.activeToken != token
-	s.pendingToken = token
-	s.services = services
-	return notify
+	if s.pendingToken == cb.token && s.pendingCB == cb {
+		return
+	}
+	prevPending := s.pendingCB
+	s.pendingToken = cb.token
+	s.pendingCB = cb
+	s.publish()
+	if prevPending != nil && prevPending != cb && prevPending.onCancelPending != nil {
+		prevPending.onCancelPending()
+	}
+	if s.activeCB != nil && s.activeCB.token != cb.token && s.activeCB.onPending != nil {
+		s.activeCB.onPending()
+	}
 }
 
 func (s *Scope) clearPending(token uint64) {
@@ -120,70 +209,104 @@ func (s *Scope) clearPending(token uint64) {
 		return
 	}
 	s.pendingToken = 0
+	s.pendingCB = nil
+	s.publish()
 }
 
 func (s *Scope) hasPendingOther(token uint64) bool {
 	return s != nil && s.pendingToken != 0 && s.pendingToken != token
 }
 
-func (s *Scope) markExiting(token uint64) {
-	if s != nil && token != 0 && s.activeToken == 0 {
-		s.exitingToken = token
+func (s *Scope) markExiting(cb *scopeCallbacks) {
+	if s == nil || cb == nil || cb.token == 0 || s.activeToken != 0 {
+		return
 	}
+	if s.exitCB != nil && s.exitCB != cb && s.exitCB.onKillExit != nil {
+		prev := s.exitCB
+		s.exitCB = nil
+		s.exitingToken = 0
+		prev.onKillExit()
+	}
+	s.exitingToken = cb.token
+	s.exitCB = cb
 }
 
 func (s *Scope) clearExiting(token uint64) {
-	if s != nil && s.exitingToken == token {
-		s.exitingToken = 0
-	}
-}
-
-// claim makes token active and hides any previous panel or exit fade layer
-// already built in this pass. evicted tells the caller to rebuild so the
-// previous trigger observes the loss of ownership and drops any residual exit
-// layer. swapped selects warm motion for a direct active-to-active handoff.
-func (s *Scope) claim(c *ui.Context, token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) (evicted bool, swapped bool, warm bool, prevY float32) {
-	if s == nil {
-		return false, false, false, 0
-	}
-	wasActive := s.activeToken != 0 && s.activeToken != token
-	hadExiting := s.exitingToken != 0 && s.exitingToken != token
-	evicted = wasActive || hadExiting
-	if previous := c.Resolve(s.panels[s.panelIndex]); previous.Valid() {
-		previous.Hidden(true).Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
-		s.panelIndex = 1 - s.panelIndex
-	}
-	if hadExiting {
-		if prevExit := c.Resolve(s.exitLayer); prevExit.Valid() {
-			prevExit.Hidden(true).Transition(ui.ElementTransition{Duration: -1, ExitDuration: -1})
-		}
+	if s == nil || s.exitingToken != token {
+		return
 	}
 	s.exitingToken = 0
+	s.exitCB = nil
+}
+
+// claim makes cb active and synchronously evicts any previous open card or
+// active exit fade so sibling handoffs never ghost regardless of mount order.
+func (s *Scope) claim(cb *scopeCallbacks, id string, anchorY float32, now time.Time, warmWindow time.Duration) (swapped bool, warm bool, prevY float32) {
+	if s == nil || cb == nil {
+		return false, false, 0
+	}
+	token := cb.token
+	wasActive := s.activeToken != 0 && s.activeToken != token
+	prevActive := s.activeCB
+	prevPending := s.pendingCB
+	prevExit := s.exitCB
+	if prevActive != nil && prevActive.token == token {
+		prevActive = nil
+	}
+	if prevPending != nil && prevPending.token == token {
+		prevPending = nil
+	}
+	if prevExit != nil && prevExit.token == token {
+		prevExit = nil
+	}
+
 	warm = warmWindow > 0 && s.isWarm(token, now)
 	swapped = wasActive && warm
 	if swapped {
 		prevY = s.activeY
 	}
+
 	s.activeToken = token
+	s.activeCB = cb
 	s.activeY = anchorY
-	s.services = c.Services()
-	s.clearPending(token)
+	s.exitingToken = 0
+	s.exitCB = nil
+	s.pendingToken = 0
+	s.pendingCB = nil
 	s.touch(token, id, anchorY, now, warmWindow)
-	return evicted, swapped, warm, prevY
+	s.publish()
+
+	if prevPending != nil && prevPending.onCancelPending != nil {
+		prevPending.onCancelPending()
+	}
+	if prevExit != nil && prevExit.onKillExit != nil {
+		prevExit.onKillExit()
+	}
+	if prevActive != nil && prevActive.onEvict != nil {
+		prevActive.onEvict()
+	}
+	return swapped, warm, prevY
 }
 
 func (s *Scope) touch(token uint64, id string, anchorY float32, now time.Time, warmWindow time.Duration) {
 	if s == nil || s.activeToken != token {
 		return
 	}
+	changed := s.activeID != id
 	s.activeID = id
 	if anchorY > 0 {
 		s.activeY = anchorY
+	}
+	if !now.IsZero() {
+		s.lastNow = now
 	}
 	if warmWindow > 0 && !now.IsZero() {
 		s.warmUntil = now.Add(warmWindow)
 	} else {
 		s.warmUntil = time.Time{}
+	}
+	if changed {
+		s.publish()
 	}
 }
 
@@ -199,9 +322,11 @@ func (s *Scope) release(token uint64, now time.Time, warmWindow time.Duration, c
 	s.activeToken = 0
 	s.activeID = ""
 	s.activeY = 0
+	s.activeCB = nil
 	if clearWarm || warmWindow <= 0 || now.IsZero() {
 		s.warmUntil = time.Time{}
-		return
+	} else {
+		s.warmUntil = now.Add(warmWindow)
 	}
-	s.warmUntil = now.Add(warmWindow)
+	s.publish()
 }

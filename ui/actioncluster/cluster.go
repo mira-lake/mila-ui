@@ -1,24 +1,18 @@
 package actioncluster
 
 import (
-	"time"
+	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type (
-	clusterMountKey   struct{}
-	clusterOverlayKey uint64
-	triggerHandleKey  struct{}
-	itemHandleKey     struct{}
-)
+type clusterOverlayKey uint64
 
 const (
 	clusterEdgeMargin      = float64(theme.SpaceControl)
@@ -28,741 +22,1437 @@ const (
 	itemSettledShowEpsilon = 0.015
 )
 
-func closeCluster(open *bool) {
-	if open != nil {
-		*open = false
+type preparedItems struct {
+	items []resolvedItem
+	ids   []string
+	index map[string]int
+}
+
+func (p *preparedItems) lookup(key string) (int, resolvedItem, bool) {
+	if i, ok := p.index[key]; ok && i >= 0 && i < len(p.items) {
+		return i, p.items[i], true
 	}
+	return -1, resolvedItem{key: key}, false
+}
+
+type clusterLifecycleSnap struct {
+	open       bool
+	rev        uint64
+	reduced    bool
+	winHidden  bool
+	winActive  bool
+	ownDis     bool
+	inView     bool
+	bounds     ui.Rect
+	hoverOpen  bool
+	hoverInput bool
+}
+
+type clusterLayoutSnap struct {
+	resolved      clustercore.ResolvedLayout
+	anchorCenter  clustercore.Point
+	trigDiam      float32
+	itemDiam      float32
+	iconSize      float32
+	trigR         float64
+	itemR         float64
+	isLine        bool
+	maxBridgeDist float64
 }
 
 // Cluster renders a circular trigger button that expands a floating cluster of
-// secondary icon actions with liquid metaball adhesion. Call c.Key(...) before
-// Cluster when sibling order can change, and retain open across builds.
+// secondary icon actions with liquid metaball adhesion.
 //
 // When open is nil, Cluster renders nothing and returns a zero Element.
 // Expansion floats above surrounding content without shifting layout and closes
 // on Escape, outside clicks, anchor loss, or item selection (unless KeepOpen is
-// set). When an enabled item is activated with KeepOpen false, *open is set to
+// set). When an enabled item is activated with KeepOpen false, open is set to
 // false before Options.OnSelect and then Item.OnAction run; if a callback
-// synchronously reopens *open, pending focus return to the trigger is
-// cancelled. The returned Element is the trigger button for this build.
-func Cluster(c *ui.Context, open *bool, items []Item, o Options) ui.Element {
+// synchronously reopens open, pending focus return to the trigger is cancelled.
+// The returned Element is the trigger button; its Draw, DrawOver, OnHover,
+// OnPointer, and ObserveInput slots remain available to the caller.
+func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui.Element {
 	if open == nil {
 		return ui.Element{}
 	}
 
-	trigDiam := o.Size.TriggerDiameter()
-	itemDiam := o.Size.ItemDiameter()
-	iconSize := o.Size.IconSize()
-	openLabel, closeLabel := fallbackLabels(c, o.Label, o.CloseLabel)
-	tok := theme.TokensOf(c)
-	pal := resolvePalette(c, &tok)
+	c := ui.Current()
+	itemsFn := normalizeItems(items)
+	baseTokens := theme.TokensOf()
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	winSize := c.Size()
 
-	host := ui.Box(c).Size(trigDiam, trigDiam).Shrink(0)
-	mount.Bind(c, host, clusterMountKey{}, open, closeCluster)
+	st := &clusterState{}
+	alive := true
 
-	st := ui.Local(host, clusterStateKey{}, func() clusterState { return clusterState{} })
-	trigHandle := handlepool.Local(c, host, triggerHandleKey{})
-
-	unavailable := o.Disabled || host.IsDisabled() || c.WindowHidden()
-	if unavailable {
-		*open = false
-		st.clearPending()
-	}
-
-	// Track committed visibility: scrolling or hiding the anchor retires the
-	// cluster immediately with no lingering retraction over unrelated views.
-	inView := host.InView()
-	st.wasVisible = st.wasVisible || inView
-	anchorLost := st.wasVisible && !inView
-	if anchorLost {
-		*open = false
-		st.clearPending()
-		st.resetHover()
-	}
-
-	reduceMotion := motion.Reduced(c, o.ReduceMotion)
-	hoverEnabled := o.HoverOpen && !unavailable && !anchorLost && c.Preferences().Hover()
-
-	trigger := buildHostTrigger(c, host, st, trigHandle, open, trigDiam, openLabel, closeLabel, &tok, unavailable, hoverEnabled)
-
-	if st.returnFocus && !*open && !unavailable && !anchorLost {
-		st.returnFocus = false
-		trigHandle.Focus(c)
-	}
-
-	// Watch anchor availability while logically open.
-	var guard func() bool
-	if *open {
-		guard = overlay.WatchAnchor(c, host, open, func() {
-			st.resetHover()
-			st.clearPending()
-		})
-		if guard == nil {
-			*open = false
-			anchorLost = true
+	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
+	overrideTheme := ui.NewSignal[*ui.Theme](nil)
+	tokens := ui.NewMemo(func() *theme.Tokens {
+		if nt := overrideTheme.Get(); nt != nil {
+			return theme.TokensPtrFor(nt)
 		}
-	}
-
-	// Use visual window-space bounds (including ancestor transforms) for both
-	// overlay placement and WatchAnchorLayout tracking so transforms never cause
-	// drift or redundant invalidation loops.
-	anchorBounds := trigger.Bounds()
-	if anchorLost {
-		st.lastAnchor = ui.Rect{}
-	} else if anchorBounds.W > 0 && anchorBounds.H > 0 {
-		st.lastAnchor = anchorBounds
-	} else {
-		anchorBounds = st.lastAnchor
-	}
-
-	now := c.Now()
-	instant := reduceMotion || c.Instant() || c.WindowHidden() || !c.WindowActive() || unavailable || anchorLost
-	// Closed tracks still establish the starting pose for the next opening.
-	// A direct identity match lets resting frames borrow those tracks. Synthetic
-	// or changed keys go through the same identity resolution as open frames.
-	var prepared []resolvedItem
-	itemIDs := st.motion.ItemIDs
-	if *open || st.motion.Active() || st.pendingID != "" || !sameRestingItems(items, itemIDs) {
-		prepared, itemIDs = prepareItems(items)
-	}
-	st.syncMotion(*open, itemIDs, instant, now)
-	st.stepTo(now)
-
-	overlayActive := !anchorLost && st.motion.Active() && anchorBounds.W > 0 && anchorBounds.H > 0
-	if overlayActive {
-		overlay.WatchAnchorLayout(c, host, trigger, &anchorBounds)
-	}
-
-	if !overlayActive {
-		paintRestingHostTrigger(trigger, &tok, pal, iconSize, o.Icon, o.CloseIcon, unavailable)
-		return trigger
-	}
-
-	// Suppress duplicate host face/shadow while the floating overlay paints the
-	// seamless liquid trigger and bridges directly over this slot.
-	trigger.NoShadow().Background(ui.Color{}).Border(0, ui.Color{})
-
-	buildLiquidOverlay(c, host, trigger, &tok, overlayBuildParams{
-		trigHandle:   trigHandle,
-		st:           st,
-		open:         open,
-		items:        prepared,
-		itemIDs:      itemIDs,
-		o:            o,
-		pal:          pal,
-		anchorBounds: anchorBounds,
-		trigDiam:     trigDiam,
-		itemDiam:     itemDiam,
-		iconSize:     iconSize,
-		closeLabel:   closeLabel,
-		unavailable:  unavailable,
-		reduceMotion: reduceMotion,
-		hoverEnabled: hoverEnabled,
-		guard:        guard,
+		base := baseTokens.Get()
+		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
+			return theme.TokensPtrFor(curWin)
+		}
+		return base
 	})
-	return trigger
-}
+	palette := ui.NewMemo(func() clusterPalette {
+		return resolvePalette(tokens.Get(), c.Preferences().HighContrast)
+	})
 
-func sameRestingItems(items []Item, ids []string) bool {
-	if len(items) != len(ids) {
-		return false
+	sizeMemo := ui.NewMemo(o.size)
+	ownDisabled := ui.NewMemo(o.disabled)
+	ancestorDisabled := ui.NewSignal(false)
+	ownUnavailable := ui.NewMemo(func() bool {
+		return ownDisabled.Get() || winHidden.Get()
+	})
+	unavailableMemo := ui.NewMemo(func() bool {
+		return ownUnavailable.Get() || ancestorDisabled.Get()
+	})
+	reduceMotionMemo := motion.Reduced(o.reduceMotion)
+	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+	ambientPace := motion.PaceOf(motion.CadenceAmbient)
+
+	openLabelFn := func() string {
+		lbl, _ := fallbackLabels(c, o.label(), o.closeLabel())
+		return lbl
 	}
-	for i := range items {
-		if items[i].ID == "" || items[i].ID != ids[i] {
+	closeLabelFn := func() string {
+		_, cls := fallbackLabels(c, o.label(), o.closeLabel())
+		return cls
+	}
+	curTriggerLabel := func() string {
+		if open.Get() {
+			return closeLabelFn()
+		}
+		return openLabelFn()
+	}
+
+	var itemsRev uint64
+	var latestPrepared preparedItems
+	preparedRev := ui.NewMemo(func() uint64 {
+		ri, ids, idx := prepareItems(itemsFn())
+		latestPrepared = preparedItems{items: ri, ids: ids, index: idx}
+		itemsRev++
+		return itemsRev
+	})
+
+	hostHoveredSig := ui.NewSignal(false)
+	trigPressedSig := ui.NewSignal(false)
+	anchorBoundsSig := ui.NewSignal(ui.Rect{})
+	overlayActiveSig := ui.NewSignal(false)
+	animatingSig := ui.NewSignal(false)
+	openedByHoverSig := ui.NewSignal(false)
+
+	var guard func() bool
+	var host, trigger, probeFocus, closeBtn, restingFace, liquidCanvas ui.Element
+	itemButtons := make(map[string]ui.Element)
+	var trigPointerPressed bool
+	var trigReleaseSeen bool
+
+	hoverEnabledNow := func() bool {
+		if !o.hoverOpen() || ownUnavailable.Peek() || st.paintDisabled || ancestorDisabled.Peek() {
 			return false
 		}
+		if st.wasVisible && host.Valid() && !host.InView(ui.InViewOptions{}).Peek() {
+			return false
+		}
+		return ui.Untrack(c.Preferences).Hover()
 	}
-	return true
-}
 
-func buildHostTrigger(
-	c *ui.Context,
-	host ui.Element,
-	st *clusterState,
-	trigHandle *ui.Handle,
-	open *bool,
-	trigDiam float32,
-	openLabel, closeLabel string,
-	tok *theme.Tokens,
-	unavailable, hoverEnabled bool,
-) ui.Element {
-	var trigger ui.Element
-	host.Children(func() {
-		curLabel := openLabel
-		if *open {
-			curLabel = closeLabel
+	effectiveDisabledNow := func() bool {
+		return ownUnavailable.Peek() || st.paintDisabled || ancestorDisabled.Peek()
+	}
+
+	armHoverSuppress := func() {
+		if !hoverEnabledNow() {
+			st.hoverSuppress = false
+			return
 		}
-
-		trigger = ui.ButtonBase(c.Key("trigger")).
-			Bind(trigHandle).
-			Size(trigDiam, trigDiam).
-			Shrink(0).
-			Radius(theme.RadiusPill).
-			Role(ui.RoleMenuButton).
-			HasPopup(ui.PopupMenu).
-			Expanded(*open).
-			Label(curLabel).
-			Description(curLabel).
-			Disabled(unavailable)
-		if !*open {
-			trigger.Tooltip(curLabel)
+		if !st.hostHovered && !st.closeBtnHovered {
+			st.hoverSuppress = false
+			return
 		}
-		tok.ConfigureFocusRing(trigger, false)
+		st.hoverSuppress = true
+	}
 
-		// Register arrow-to-open only while collapsed so expanded navigation keys
-		// belong exclusively to the overlay scope.
-		if !*open && trigger.Focused() && !unavailable {
-			if trigger.Shortcut(0, ui.KeyDown) || trigger.Shortcut(0, ui.KeyUp) {
-				*open = true
-				st.openedByHover = false
-				st.focusFirst = true
-			}
+	var syncHoverLeave func()
+	syncHoverLeave = func() {
+		if !alive || !open.Peek() || !st.openedByHover || !hoverEnabledNow() {
+			st.leaveGrace.Reset()
+			return
 		}
-
-		trigger.OnClick(func() {
-			if unavailable {
+		if st.pointerInsideCluster() {
+			st.leaveGrace.Reset()
+			return
+		}
+		st.leaveGrace.Start(overlay.HoverPanelCloseDelay, func() {
+			if !alive || !open.Peek() || !st.openedByHover {
 				return
 			}
-			next := !*open
-			*open = next
-			st.openedByHover = false
-			st.clearPending()
-			if next {
-				st.focusFirst = false
-				st.hoverSuppress = false
-			} else {
-				st.hoverSuppress = hoverEnabled
+			if st.pointerInsideCluster() {
+				return
 			}
+			st.openedByHover = false
+			openedByHoverSig.Set(false)
+			st.leaveGrace.Reset()
+			open.Set(false)
 		})
-
-		overTrigger := !unavailable && trigger.Hovered()
-		st.updateHoverBefore(c, trigger, open, hoverEnabled, overTrigger)
-	})
-	return trigger
-}
-
-func paintRestingHostTrigger(trigger ui.Element, tok *theme.Tokens, pal clusterPalette, iconSize float32, customIcon, closeIcon *ui.SVG, unavailable bool) {
-	if !pal.suppressShadows {
-		tok.Shadow.Floating.Apply(trigger)
-	} else {
-		trigger.NoShadow()
-	}
-	trigHover := !unavailable && trigger.Hovered()
-	trigPress := !unavailable && trigger.Pressed()
-	trigBorder := pal.border
-	if unavailable {
-		trigBorder = tok.Disabled.Border
-	}
-	colors := pal.triggerPalette
-	trigger.Background(pal.surface).Border(pal.borderW, trigBorder).DrawOver(func(p *ui.Painter, r ui.Rect) {
-		paintTriggerForeground(p, r, colors, iconSize, 0, customIcon, closeIcon, trigHover, trigPress, unavailable)
-	})
-}
-
-type overlayBuildParams struct {
-	trigHandle   *ui.Handle
-	st           *clusterState
-	open         *bool
-	items        []resolvedItem
-	itemIDs      []string
-	o            Options
-	pal          clusterPalette
-	anchorBounds ui.Rect
-	trigDiam     float32
-	itemDiam     float32
-	iconSize     float32
-	closeLabel   string
-	unavailable  bool
-	reduceMotion bool
-	hoverEnabled bool
-	guard        func() bool
-}
-
-func buildLiquidOverlay(c *ui.Context, host, trigger ui.Element, tok *theme.Tokens, cfg overlayBuildParams) {
-	winW, winH := c.Size()
-	if winW <= 0 {
-		winW = cfg.anchorBounds.X + cfg.anchorBounds.W + 160
-	}
-	if winH <= 0 {
-		winH = cfg.anchorBounds.Y + cfg.anchorBounds.H + 160
 	}
 
-	trigR := float64(cfg.trigDiam) * 0.5
-	itemR := float64(cfg.itemDiam) * 0.5
-	anchorCenter := clustercore.Point{
-		X: float64(cfg.anchorBounds.X) + float64(cfg.anchorBounds.W)*0.5,
-		Y: float64(cfg.anchorBounds.Y) + float64(cfg.anchorBounds.H)*0.5,
-	}
-
-	spec := clustercore.LayoutSpec{
-		Requested:     cfg.o.Layout.core(),
-		Count:         len(cfg.items),
-		TriggerRadius: trigR,
-		ItemRadius:    itemR,
-		Orbit:         float64(cfg.o.Orbit),
-		Gap:           cfg.o.Size.defaultGap(),
-		AnchorCenter:  anchorCenter,
-		ViewportW:     float64(winW),
-		ViewportH:     float64(winH),
-		EdgeMargin:    clusterEdgeMargin,
-	}
-	if cfg.st.layoutSpec != spec {
-		cfg.st.layout = clustercore.ResolveLayout(spec)
-		cfg.st.layoutSpec = spec
-	}
-	resolved := cfg.st.layout
-
-	st := cfg.st
-	isOpen := *cfg.open
-	openGen := st.openGen
-	isAnimating := st.motion.Animating()
-	paintInFlight := isAnimating || !isOpen
-	services := c.Services()
-	watch := paintutil.BindDisabledWatch(c, host)
-
-	isLine := resolved.Kind.IsLine()
-	maxBridgeDist := (trigR + itemR) * bridgeReachMultiplier
-	// Ensure bridges detach cleanly before droplets reach their settled rest
-	// positions across every size and layout (especially compact straight lines).
-	if isLine {
-		settledStep := 2*itemR + cfg.o.Size.defaultGap()
-		if limit := settledStep * 0.94; limit < maxBridgeDist {
-			maxBridgeDist = limit
+	startHoverDwell := func() {
+		if !alive || !hoverEnabledNow() || st.hoverSuppress || open.Peek() || !st.hostHovered {
+			st.hoverDwell.Reset()
+			return
 		}
-	} else if resolved.Orbit > 0 {
-		if limit := resolved.Orbit * 0.88; limit < maxBridgeDist {
-			maxBridgeDist = limit
+		delay := overlay.HoverDelayFor(ui.Untrack(func() *ui.Theme { return c.Theme() }).TooltipDelay, overlay.HoverOpenDelay, overlay.HoverOpenFloor)
+		st.hoverDwell.StartOnWith(host, delay, overlay.HoverDwellOptions{Disabled: unavailableMemo}, func() {
+			if !alive || !hoverEnabledNow() || st.hoverSuppress || open.Peek() || !st.hostHovered {
+				return
+			}
+			st.openedByHover = true
+			openedByHoverSig.Set(true)
+			st.leaveGrace.Reset()
+			open.Set(true)
+		})
+	}
+
+	focusItemAt := func(idx int) {
+		items := latestPrepared.items
+		if idx < 0 || idx >= len(items) {
+			return
 		}
+		if btn, ok := itemButtons[items[idx].key]; ok && btn.Valid() {
+			btn.Focus()
+		}
+	}
+
+	focusedItemIndex := func() int {
+		for i, ri := range latestPrepared.items {
+			if btn, ok := itemButtons[ri.key]; ok && btn.Valid() && ui.Untrack(btn.Focused) {
+				return i
+			}
+		}
+		return -1
 	}
 
 	dismiss := func(returnFocus bool) {
-		if st.openGen != openGen {
-			return
-		}
-		if *cfg.open {
-			*cfg.open = false
-		}
-		st.clearPending()
+		st.leaveGrace.Reset()
 		st.openedByHover = false
-		st.leaveSince = time.Time{}
-		if returnFocus {
+		openedByHoverSig.Set(false)
+		if open.Peek() {
+			open.Set(false)
+		}
+		if returnFocus && trigger.Valid() {
 			st.returnFocus = true
 		}
 	}
 
-	activateItem := func(idx int) {
-		if st.openGen != openGen || idx < 0 || idx >= len(cfg.items) {
+	// hostAvailableNow synchronously verifies that host and every ancestor are
+	// enabled, shown, and not inert before executing floating-layer activations,
+	// even if an ancestor became disabled earlier in the same turn before paint.
+	hostAvailableNow := func(keepOpen bool, targetBtn ui.Element) bool {
+		if !alive || !host.Valid() || !trigger.Valid() || effectiveDisabledNow() {
+			return false
+		}
+		if guard != nil && !guard() {
+			return false
+		}
+		if ui.Untrack(trigger.Focused) {
+			return true
+		}
+		var restoreFocus ui.Element
+		if closeBtn.Valid() && ui.Untrack(closeBtn.Focused) {
+			restoreFocus = closeBtn
+		} else {
+			for _, btn := range itemButtons {
+				if btn.Valid() && ui.Untrack(btn.Focused) {
+					restoreFocus = btn
+					break
+				}
+			}
+		}
+		if !keepOpen && !restoreFocus.Valid() {
+			trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			if !ui.Untrack(trigger.Focused) {
+				st.paintDisabled = true
+				if open.Peek() {
+					open.Set(false)
+				}
+				return false
+			}
+			return true
+		}
+		if probeFocus.Valid() {
+			probeFocus.Focus(ui.FocusOptions{PreventScroll: true})
+			ok := ui.Untrack(probeFocus.Focused)
+			switch {
+			case restoreFocus.Valid():
+				restoreFocus.Focus(ui.FocusOptions{PreventScroll: true})
+			case ok && keepOpen && targetBtn.Valid():
+				targetBtn.Focus(ui.FocusOptions{PreventScroll: true})
+			case ok && trigger.Valid():
+				trigger.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			if !ok {
+				st.paintDisabled = true
+				if open.Peek() {
+					open.Set(false)
+				}
+				return false
+			}
+		}
+		return true
+	}
+
+	activateItemByKey := func(key string) {
+		_, ri, ok := latestPrepared.lookup(key)
+		if !ok {
 			return
 		}
-		if cfg.guard != nil && !cfg.guard() {
-			return
-		}
-		it := cfg.items[idx].item
+		it := ri.item
 		if it.Disabled {
 			return
 		}
-		if !it.KeepOpen {
-			*cfg.open = false
-			st.openedByHover = false
-			st.hoverSuppress = cfg.hoverEnabled
-			st.returnFocus = true
+		if !hostAvailableNow(it.KeepOpen, itemButtons[key]) {
+			return
 		}
-		if cfg.o.OnSelect != nil {
-			cfg.o.OnSelect(it.ID)
+		if !it.KeepOpen {
+			st.openedByHover = false
+			openedByHoverSig.Set(false)
+			st.leaveGrace.Reset()
+			armHoverSuppress()
+			st.returnFocus = true
+			open.Set(false)
+		}
+		if o.OnSelect != nil {
+			o.OnSelect(it.ID)
 		}
 		if it.OnAction != nil {
 			it.OnAction()
 		}
 		// If a host callback synchronously reopened the cluster, cancel any
 		// stale focus-return request from the closed transition.
-		if *cfg.open {
+		if open.Peek() {
 			st.returnFocus = false
 		}
 	}
 
-	pointerInside := !cfg.unavailable && trigger.Hovered()
-	layer := overlay.Owner(c, clusterOverlayKey(host.ID()))
-	layer.Children(func() {
-		if isOpen && (!cfg.hoverEnabled || !st.openedByHover) {
-			ui.Box(c.Key("backdrop")).Absolute().Fill().OnClick(func() {
-				dismiss(false)
-			})
-		}
+	host = ui.Box().Style(
+		s.Shrink(0),
+		s.Position(s.Relative),
+		s.Width(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
+		s.Height(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
+	)
+	overlay.BindAnchorLifecycle(host)
 
-		// Shadow backing under settled circles when shadows are active.
-		if !cfg.pal.suppressShadows {
-			trigShadow := ui.Box(c.Key("trig-shadow")).
-				Absolute().
-				Left(cfg.anchorBounds.X).Top(cfg.anchorBounds.Y).
-				Size(cfg.trigDiam, cfg.trigDiam).
-				Radius(theme.RadiusPill).
-				Background(cfg.pal.surface).
-				IgnoreInput(true).
-				AccessHidden(true)
-			tok.Shadow.Floating.Apply(trigShadow)
-
-			if isOpen && !isAnimating {
-				for i, ctr := range resolved.Centers {
-					sh := ui.Box(c.Key("ac-shadow-"+cfg.items[i].key)).
-						Absolute().
-						Left(float32(ctr.X-itemR)).Top(float32(ctr.Y-itemR)).
-						Size(cfg.itemDiam, cfg.itemDiam).
-						Radius(theme.RadiusPill).
-						Background(cfg.pal.surface).
-						IgnoreInput(true).
-						AccessHidden(true)
-					tok.Shadow.Floating.Apply(sh)
-				}
-			}
-		}
-
-		// Unified metaball liquid canvas.
-		paintOverlayCanvas(c, st, cfg, anchorCenter, trigR, itemR, resolved.Offsets, isLine, maxBridgeDist, paintInFlight, watch, services)
-
-		if !isOpen {
+	host.OnHover(func(in bool) {
+		if !alive {
 			return
 		}
-
-		if buildOverlayItems(c, tok, cfg, openGen, isAnimating, resolved.Kind, resolved.Centers, itemR, watch, dismiss, activateItem) {
-			pointerInside = true
-		}
-
-		if cfg.hoverEnabled && st.openedByHover && !pointerInside {
-			if px, py, over := c.Root().PointerPosition(); over {
-				trigC := clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
-				itemCs := ensureCircles(st.paintCircles, len(resolved.Centers))
-				for i, ctr := range resolved.Centers {
-					itemCs[i] = clustercore.Circle{CX: ctr.X, CY: ctr.Y, R: itemR}
-				}
-				st.paintCircles = itemCs
-				if clustercore.PointNearCluster(float64(px), float64(py), trigC, itemCs, isLine, clusterHoverPad) {
-					pointerInside = true
-				}
+		st.hostHovered = in
+		hostHoveredSig.Set(in)
+		if !in {
+			if trigPressedSig.Peek() {
+				trigPressedSig.Set(false)
 			}
-		}
-	})
-
-	st.updateHoverAfter(c, cfg.open, cfg.hoverEnabled, pointerInside)
-}
-
-func paintOverlayCanvas(
-	c *ui.Context,
-	st *clusterState,
-	cfg overlayBuildParams,
-	anchorCenter clustercore.Point,
-	trigR, itemR float64,
-	offsets []clustercore.Point,
-	isLine bool,
-	maxBridgeDist float64,
-	paintInFlight bool,
-	watch paintutil.DisabledWatch,
-	services ui.Services,
-) {
-	var pace motion.FramePace
-	if st.motion.Animating() {
-		pace = motion.PaceOf(c, motion.CadenceInteractive)
-	}
-	canvas := ui.Box(c.Key("liquid-canvas")).
-		Absolute().Fill().
-		IgnoreInput(true).
-		AccessHidden(true)
-	pal, items, itemIDs := cfg.pal, cfg.items, cfg.itemIDs
-	reduced, iconSize := cfg.reduceMotion, cfg.iconSize
-	customIcon, closeIcon := cfg.o.Icon, cfg.o.CloseIcon
-	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		clip := p.Visible()
-		if !paintutil.VisibleOverlap(r, clip) {
+			st.hoverSuppress = false
+			st.hoverDwell.Reset()
+			syncHoverLeave()
 			return
 		}
-		disabledNow := watch.Disabled(c)
-		if disabledNow || reduced || !paintutil.PaintActive(c, r, clip) {
-			if st.motion.Animating() {
-				st.motion.SnapIDs(st.motion.Open, itemIDs)
-				services.Invalidate()
-			}
-		} else if st.motion.Animating() {
-			if st.stepTo(p.Now()) {
-				motion.RequestFrame(p, pace)
-			} else {
-				services.Invalidate()
-			}
+		if open.Peek() {
+			st.leaveGrace.Reset()
+			return
 		}
-
-		n := len(offsets)
-		curCircles := ensureCircles(st.paintCircles, n)
-		curProg := ensureFloats(st.paintProgress, n)
-
-		trigCircle := clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: trigR}
-		for i, off := range offsets {
-			prog := 0.0
-			if i < len(st.motion.Items) {
-				prog = st.motion.Items[i].Value
-			}
-			curProg[i] = prog
-			if prog <= itemSettledShowEpsilon {
-				curCircles[i] = clustercore.Circle{CX: anchorCenter.X, CY: anchorCenter.Y, R: 0}
-				continue
-			}
-			radScale := 0.72 + 0.28*min(1.0, prog*1.25)
-			curCircles[i] = clustercore.Circle{
-				CX: anchorCenter.X + off.X*prog,
-				CY: anchorCenter.Y + off.Y*prog,
-				R:  itemR * radScale,
-			}
-		}
-		bridges := clustercore.BridgePairsInto(st.paintBridges, trigCircle, curCircles, isLine, maxBridgeDist)
-		st.paintCircles = curCircles
-		st.paintProgress = curProg
-		st.paintBridges = bridges
-
-		paintLiquidCluster(
-			p,
-			pal,
-			trigCircle,
-			curCircles,
-			curProg,
-			bridges,
-			items,
-			st.motion.Trigger.Value,
-			iconSize,
-			customIcon,
-			closeIcon,
-			paintInFlight,
-		)
+		startHoverDwell()
 	})
-}
 
-func buildOverlayItems(
-	c *ui.Context,
-	tok *theme.Tokens,
-	cfg overlayBuildParams,
-	openGen uint64,
-	isAnimating bool,
-	layoutKind clustercore.Layout,
-	centers []clustercore.Point,
-	itemR float64,
-	watch paintutil.DisabledWatch,
-	dismiss func(returnFocus bool),
-	activateItem func(idx int),
-) bool {
-	st := cfg.st
-	pal := &cfg.pal
-	pointerInside := false
-
-	// Wrap interactive controls in scope so focus-chain Escape overrides native
-	// tooltips on focused items, while OverlayShortcut catches Escape elsewhere.
-	scope := ui.Box(c.Key("key-scope")).Absolute().Fill().PassThrough()
-	scope.OnChange(func() {
-		if st.pendingID != "" && st.pendingGen == openGen {
-			id := st.pendingID
-			st.clearPending()
-			if idx := findItemByKey(cfg.items, id); idx >= 0 {
-				activateItem(idx)
+	host.ObserveInput(func(ev ui.InputEvent) {
+		if !alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 && !ownUnavailable.Peek() {
+				trigPointerPressed = true
+				trigReleaseSeen = false
+				trigPressedSig.Set(true)
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				if trigPointerPressed && !ev.Canceled {
+					trigReleaseSeen = true
+				}
+				if trigPressedSig.Peek() {
+					trigPressedSig.Set(false)
+				}
 			}
 		}
 	})
-	if scope.Shortcut(0, ui.KeyEscape) || scope.OverlayShortcut(0, ui.KeyEscape) {
-		dismiss(true)
-		st.returnFocus = false
-		st.hoverSuppress = cfg.hoverEnabled
-		cfg.trigHandle.Focus(c)
-		return false
-	}
 
-	scope.Children(func() {
-		closeBtn := ui.ButtonBase(c.Key("overlay-trigger")).
-			Absolute().
-			Left(cfg.anchorBounds.X).Top(cfg.anchorBounds.Y).
-			Size(cfg.trigDiam, cfg.trigDiam).
-			Radius(theme.RadiusPill).
-			Role(ui.RoleMenuButton).
-			Expanded(true).
-			Label(cfg.closeLabel).
-			Description(cfg.closeLabel)
-		if st.suppressCloseTip && !closeBtn.Hovered() && !closeBtn.Focused() {
-			st.suppressCloseTip = false
-		}
-		if !st.suppressCloseTip {
-			attachClusterTooltip(c, closeBtn, cfg.closeLabel, layoutKind, true)
-		}
-		tok.ConfigureFocusRing(closeBtn, false)
-		closeBtn.OnClick(func() {
-			dismiss(true)
-			st.hoverSuppress = cfg.hoverEnabled
-		})
-		if closeBtn.Hovered() {
-			pointerInside = true
-		}
-		if !isAnimating {
-			closeHover := closeBtn.Hovered()
-			closePress := closeBtn.Pressed()
-			colors, iconSize := cfg.pal.triggerPalette, cfg.iconSize
-			customIcon, closeIcon := cfg.o.Icon, cfg.o.CloseIcon
-			closeBtn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				paintTriggerForeground(p, r, colors, iconSize, 1, customIcon, closeIcon, closeHover, closePress, false)
-			})
-		}
-
-		// Per-button handles are leased directly to each button element so
-		// shrinking or removing items immediately returns unused handles to the pool.
-		itemHandles := make([]*ui.Handle, len(cfg.items))
-		focusedIdx := -1
-
-		for i, ri := range cfg.items {
-			idx := i
-			item := ri.item
-			ctr := centers[idx]
-
-			role := ui.RoleMenuItem
-			if item.KeepOpen || item.Active {
-				role = ui.RoleMenuItemCheckBox
-			}
-
-			left := float32(ctr.X - itemR)
-			top := float32(ctr.Y - itemR)
-			btn := ui.ButtonBase(c.Key("ac-btn-"+ri.key)).
-				Absolute().
-				Left(left).Top(top).
-				Size(cfg.itemDiam, cfg.itemDiam).
-				Radius(theme.RadiusPill).
-				Role(role).
-				Label(item.Label).
-				Description(item.Label).
-				Disabled(item.Disabled)
-			attachClusterTooltip(c, btn, item.Label, layoutKind, false)
-			h := handlepool.Local(c, btn, itemHandleKey{})
-			btn.Bind(h)
-			itemHandles[idx] = h
-			if btn.Focused() {
-				focusedIdx = idx
-			}
-			if role == ui.RoleMenuItemCheckBox {
-				btn.Checked(item.Active)
-			}
-			tok.ConfigureFocusRing(btn, false)
-
-			if !item.Disabled {
-				btn.OnClick(func() {
-					activateItem(idx)
-				})
-				if ri.hasShortcut && !c.FocusTakesText() && (scope.Shortcut(0, ri.shortcutKey) || scope.OverlayShortcut(0, ri.shortcutKey)) {
-					st.pendingID = ri.key
-					st.pendingGen = openGen
-					scope.SetChanged()
-				}
-			}
-
-			if btn.Hovered() {
-				pointerInside = true
-			}
-
-			if !isAnimating {
-				hovered := !item.Disabled && btn.Hovered()
-				pressed := !item.Disabled && btn.Pressed()
-				pulseAllowed := item.Pulse && item.Status != StatusNone && !cfg.reduceMotion && !item.Disabled
-				var pulsePace motion.FramePace
-				if pulseAllowed {
-					pulsePace = motion.PaceOf(c, motion.CadenceAmbient)
-				}
-				iconSize := cfg.iconSize
-				btn.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					var phase float32
-					pulsing := false
-					if pulseAllowed && !watch.Disabled(c) {
-						phase, pulsing = pulsePhaseAt(c, p, r)
-						if pulsing {
-							motion.RequestFrame(p, pulsePace)
-						}
+	host.Children(func() {
+		trigger = ui.ButtonBase().
+			Style(
+				s.Shrink(0),
+				s.Position(s.Relative),
+				s.Width(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
+				s.Height(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
+				s.Radius(theme.RadiusPill),
+				s.Background(func() s.Color {
+					if overlayActiveSig.Get() {
+						return s.Transparent
 					}
-					paintSettledItemForeground(p, r, *pal, item, iconSize, hovered, pressed, pulsing, phase)
-				})
+					return palette.Get().surface
+				}),
+				s.BorderWidth(func() float32 {
+					if overlayActiveSig.Get() {
+						return 0
+					}
+					return palette.Get().borderW
+				}),
+				s.BorderColor(func() s.Color {
+					if overlayActiveSig.Get() {
+						return s.Transparent
+					}
+					if unavailableMemo.Get() {
+						return tokens.Get().Disabled.Border
+					}
+					return palette.Get().border
+				}),
+				s.Shadow(func() []s.BoxShadow {
+					if overlayActiveSig.Get() || palette.Get().suppressShadows {
+						return nil
+					}
+					return []s.BoxShadow{tokens.Get().Shadow.Floating.BoxShadow()}
+				}),
+			).
+			Role(ui.RoleMenuButton).
+			HasPopup(ui.PopupMenu).
+			Expanded(open).
+			Label(curTriggerLabel).
+			Disabled(ownUnavailable)
 
-				if ri.hasShortcut {
-					badgeX := left + cfg.itemDiam - shortcutBadgeDiameter*0.72
-					badgeY := top - shortcutBadgeDiameter*0.24
-					badge := ui.Box(c.Key("ac-badge-"+ri.key)).
-						Absolute().
-						Left(badgeX).Top(badgeY).
-						Size(shortcutBadgeDiameter, shortcutBadgeDiameter).
-						Center().
-						Radius(theme.RadiusPill).
-						Background(cfg.pal.badgeBg).
-						Border(theme.BorderWidthBase, cfg.pal.badgeBorder).
-						IgnoreInput(true).
-						AccessHidden(true)
-					badge.Children(func() {
-						txt := tok.Typography.Apply(ui.Text(c, ri.badgeText), theme.TextMono).FontWeight(600).SingleLine()
-						txt.TextColor(cfg.pal.badgeText)
+		ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+			if alive && trigger.Valid() && tok != nil {
+				tok.ConfigureFocusRing(trigger, false)
+			}
+		})
+
+		attachClusterTooltip(trigger, func() string {
+			if open.Get() {
+				return ""
+			}
+			return openLabelFn()
+		}, tokens)
+
+		trigger.OnKey(func(k ui.KeyEvent) bool {
+			trigPointerPressed = false
+			trigReleaseSeen = false
+			if k.Mods != 0 || effectiveDisabledNow() {
+				return false
+			}
+			if !open.Peek() {
+				if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
+					st.openedByHover = false
+					openedByHoverSig.Set(false)
+					st.focusFirst = true
+					open.Set(true)
+					return true
+				}
+				return false
+			}
+			switch k.Key {
+			case ui.KeyEscape:
+				dismiss(true)
+				st.returnFocus = false
+				armHoverSuppress()
+				trigger.Focus()
+				return true
+			case ui.KeyDown, ui.KeyRight, ui.KeyHome:
+				focusItemAt(firstEnabledIndex(latestPrepared.items))
+				return true
+			case ui.KeyUp, ui.KeyLeft, ui.KeyEnd:
+				focusItemAt(lastEnabledIndex(latestPrepared.items))
+				return true
+			}
+			return false
+		})
+
+		trigger.OnPointer(func(ev ui.PointerEvent) {
+			if !alive || ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				trigPointerPressed = true
+				trigReleaseSeen = false
+			case ui.PointerRelease:
+				if trigPressedSig.Peek() {
+					trigPressedSig.Set(false)
+				}
+				c.Post(func() {
+					trigPointerPressed = false
+					trigReleaseSeen = false
+				})
+			case ui.PointerCancel:
+				trigPointerPressed = false
+				trigReleaseSeen = false
+				if trigPressedSig.Peek() {
+					trigPressedSig.Set(false)
+				}
+			}
+		})
+
+		trigger.OnClick(func() {
+			wasPointer := trigPointerPressed
+			releaseOK := trigReleaseSeen
+			trigPointerPressed = false
+			trigReleaseSeen = false
+			if wasPointer && !releaseOK {
+				return
+			}
+			if ownUnavailable.Peek() {
+				return
+			}
+			if !(wasPointer && releaseOK) && !ui.Untrack(trigger.Focused) && effectiveDisabledNow() {
+				return
+			}
+			next := !open.Peek()
+			st.openedByHover = false
+			openedByHoverSig.Set(false)
+			st.leaveGrace.Reset()
+			st.hoverDwell.Reset()
+			if next {
+				st.focusFirst = false
+				st.hoverSuppress = false
+			} else {
+				armHoverSuppress()
+			}
+			open.Set(next)
+		})
+
+		// Internal resting trigger foreground keeps trigger's Draw/DrawOver
+		// slots untouched for callers.
+		trigger.Children(func() {
+			restingFace = ui.Box().
+				Style(s.Position(s.Absolute), s.Insets(0)).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				DimDisabled(false).
+				Hidden(overlayActiveSig)
+			restingFace.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if overlayActiveSig.Peek() {
+					return
+				}
+				pal := palette.Peek()
+				unavail := unavailableMemo.Peek() || p.Disabled()
+				hov := !unavail && hostHoveredSig.Peek()
+				prs := !unavail && trigPressedSig.Peek()
+				paintTriggerForeground(p, r, pal.triggerPalette, sizeMemo.Peek().IconSize(), 0, o.Icon, o.CloseIcon, hov, prs, unavail)
+			})
+		})
+
+		// Repaint resting face when palette, size, hover, press, or disabled state changes.
+		ui.Watch(func() [4]any {
+			return [4]any{
+				palette.Get(),
+				sizeMemo.Get(),
+				hostHoveredSig.Get(),
+				[2]bool{trigPressedSig.Get(), unavailableMemo.Get()},
+			}
+		}, func(_, _ [4]any) {
+			if alive && restingFace.Valid() && !overlayActiveSig.Peek() {
+				restingFace.Repaint()
+			}
+		})
+
+		// Non-tabbable internal focus sentinel inside host lets floating-layer
+		// activations verify live ancestor availability synchronously before paint.
+		// PassThrough keeps it out of pointer hit-testing without marking it inert.
+		probeFocus = ui.Box().
+			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(0), s.Height(0)).
+			Focusable().
+			TabStop(false).
+			PassThrough(true).
+			AccessHidden(true).
+			DimDisabled(false)
+
+		// Inert 1x1 host probe observes ancestor Disabled, dynamic ui.Themed
+		// overrides, and visual window bounds without touching trigger's slots.
+		probe := ui.Box().
+			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Height(1)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		probe.Draw(func(p *ui.Painter, _ ui.Rect) {
+			if !alive {
+				return
+			}
+			ancDis := p.Disabled() && !ownUnavailable.Peek()
+			st.paintDisabled = p.Disabled()
+			if ancDis != ancestorDisabled.Peek() {
+				c.Post(func() {
+					if alive {
+						ancestorDisabled.Set(ancDis)
+					}
+				})
+			}
+			if b := trigger.Bounds(); b.W > 0 && b.H > 0 && b != anchorBoundsSig.Peek() {
+				c.Post(func() {
+					if alive {
+						anchorBoundsSig.Set(b)
+					}
+				})
+			}
+			base := baseTokens.Peek()
+			winTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
+			nt := p.Theme()
+			if nt != nil && (winTheme == nil || *nt != *winTheme) && (base == nil || base.Native == nil || *nt != *base.Native) {
+				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
+					cp := *nt
+					c.Post(func() {
+						if alive {
+							overrideTheme.Set(&cp)
+						}
 					})
 				}
+			} else if overrideTheme.Peek() != nil {
+				c.Post(func() {
+					if alive {
+						overrideTheme.Set(nil)
+					}
+				})
 			}
-		}
+		})
+	})
 
-		if st.focusFirst {
-			st.focusFirst = false
-			if idx := firstEnabledIndex(cfg.items); idx >= 0 {
-				itemHandles[idx].Focus(c)
-			}
-		}
+	hostInView := host.InView(ui.InViewOptions{})
+	triggerSize := trigger.Size()
 
-		clusterHasFocus := focusedIdx >= 0 || closeBtn.Focused() || cfg.trigHandle.Focused(c)
-		if clusterHasFocus {
-			moveFocus := func(nextIdx int) {
-				if nextIdx >= 0 && nextIdx < len(itemHandles) {
-					itemHandles[nextIdx].Focus(c)
-				}
-			}
-			if scope.Shortcut(0, ui.KeyRight) || scope.Shortcut(0, ui.KeyDown) ||
-				scope.OverlayShortcut(0, ui.KeyRight) || scope.OverlayShortcut(0, ui.KeyDown) {
-				moveFocus(stepEnabledIndex(cfg.items, focusedIdx, +1))
-			} else if scope.Shortcut(0, ui.KeyLeft) || scope.Shortcut(0, ui.KeyUp) ||
-				scope.OverlayShortcut(0, ui.KeyLeft) || scope.OverlayShortcut(0, ui.KeyUp) {
-				moveFocus(stepEnabledIndex(cfg.items, focusedIdx, -1))
-			} else if scope.Shortcut(0, ui.KeyHome) || scope.OverlayShortcut(0, ui.KeyHome) {
-				moveFocus(firstEnabledIndex(cfg.items))
-			} else if scope.Shortcut(0, ui.KeyEnd) || scope.OverlayShortcut(0, ui.KeyEnd) {
-				moveFocus(lastEnabledIndex(cfg.items))
-			}
+	// Synchronize visual anchor bounds on layout and viewport resize without
+	// leaving extra pending frames.
+	ui.Watch(func() [2]ui.Size {
+		return [2]ui.Size{triggerSize.Get(), winSize.Get()}
+	}, func(_, _ [2]ui.Size) {
+		if !alive || !trigger.Valid() {
+			return
+		}
+		if b := trigger.Bounds(); b.W > 0 && b.H > 0 && b != anchorBoundsSig.Peek() {
+			anchorBoundsSig.Set(b)
 		}
 	})
 
-	return pointerInside
+	// Watch anchor availability only while logically open so reopening after a
+	// late ancestor re-enable starts from a fresh paint probe.
+	ui.Show(open.Get, func() {
+		g := overlay.WatchAnchorWith(host, overlay.WatchAnchorOptions{
+			Open:     open,
+			Disabled: ownUnavailable,
+			Discard: func() {
+				if !alive {
+					return
+				}
+				st.resetHover()
+				openedByHoverSig.Set(false)
+				st.returnFocus = false
+				st.motion.SnapIDs(false, latestPrepared.ids)
+				animatingSig.Set(false)
+				overlayActiveSig.Set(false)
+			},
+		})
+		guard = g
+		ui.OnCleanup(func() {
+			guard = nil
+		})
+	})
+
+	// Central lifecycle and motion state synchronization.
+	ui.Watch(func() clusterLifecycleSnap {
+		return clusterLifecycleSnap{
+			open:       open.Get(),
+			rev:        preparedRev.Get(),
+			reduced:    reduceMotionMemo.Get(),
+			winHidden:  winHidden.Get(),
+			winActive:  winActive.Get(),
+			ownDis:     ownDisabled.Get(),
+			inView:     hostInView.Get(),
+			bounds:     anchorBoundsSig.Get(),
+			hoverOpen:  o.hoverOpen(),
+			hoverInput: c.Preferences().Hover(),
+		}
+	}, func(next, prev clusterLifecycleSnap) {
+		if !alive {
+			return
+		}
+		st.wasVisible = st.wasVisible || next.inView
+		anchorLost := st.wasVisible && !next.inView
+		unavail := next.ownDis || next.winHidden
+		isOpen := next.open
+
+		if (unavail || anchorLost) && isOpen {
+			st.resetHover()
+			openedByHoverSig.Set(false)
+			st.returnFocus = false
+			open.Set(false)
+			isOpen = false
+		}
+		if anchorLost {
+			st.lastAnchor = ui.Rect{}
+		} else if next.bounds.W > 0 && next.bounds.H > 0 {
+			st.lastAnchor = next.bounds
+		}
+		if !next.hoverOpen || !next.hoverInput || unavail || anchorLost {
+			st.resetHover()
+			st.hoverSuppress = false
+			openedByHoverSig.Set(false)
+		}
+		if st.returnFocus && !isOpen && !unavail && !anchorLost {
+			st.returnFocus = false
+			if trigger.Valid() {
+				trigger.Focus()
+			}
+		}
+
+		anchorBounds := next.bounds
+		if anchorLost {
+			anchorBounds = ui.Rect{}
+		} else if anchorBounds.W <= 0 || anchorBounds.H <= 0 {
+			anchorBounds = st.lastAnchor
+		}
+
+		instant := next.reduced || next.winHidden || !next.winActive || unavail || anchorLost
+		st.syncMotion(isOpen, latestPrepared.ids, instant, c.Now())
+		st.stepTo(c.Now())
+
+		active := !anchorLost && st.motion.Active() && anchorBounds.W > 0 && anchorBounds.H > 0
+		animating := active && st.motion.Animating()
+		overlayActiveSig.Set(active)
+		animatingSig.Set(animating)
+		if active && liquidCanvas.Valid() {
+			liquidCanvas.Repaint()
+		}
+		if isOpen && st.focusFirst && !unavail && !anchorLost {
+			c.Post(func() {
+				if alive && st.focusFirst && open.Peek() {
+					st.focusFirst = false
+					focusItemAt(firstEnabledIndex(latestPrepared.items))
+				}
+			})
+		}
+	})
+
+	layoutMemo := ui.NewMemoFunc(func() clusterLayoutSnap {
+		_ = preparedRev.Get()
+		items := latestPrepared.items
+		sz := sizeMemo.Get()
+		trigDiam := sz.TriggerDiameter()
+		itemDiam := sz.ItemDiameter()
+		iconSize := sz.IconSize()
+		trigR := float64(trigDiam) * 0.5
+		itemR := float64(itemDiam) * 0.5
+
+		bounds := anchorBoundsSig.Get()
+		if bounds.W <= 0 || bounds.H <= 0 {
+			bounds = st.lastAnchor
+		}
+		ws := winSize.Get()
+		winW, winH := ws.Width, ws.Height
+		if winW <= 0 {
+			winW = bounds.X + bounds.W + 160
+		}
+		if winH <= 0 {
+			winH = bounds.Y + bounds.H + 160
+		}
+
+		anchorCenter := clustercore.Point{
+			X: float64(bounds.X) + float64(bounds.W)*0.5,
+			Y: float64(bounds.Y) + float64(bounds.H)*0.5,
+		}
+		spec := clustercore.LayoutSpec{
+			Requested:     o.layout().core(),
+			Count:         len(items),
+			TriggerRadius: trigR,
+			ItemRadius:    itemR,
+			Orbit:         float64(o.orbit()),
+			Gap:           sz.defaultGap(),
+			AnchorCenter:  anchorCenter,
+			ViewportW:     float64(winW),
+			ViewportH:     float64(winH),
+			EdgeMargin:    clusterEdgeMargin,
+		}
+		if st.layoutSpec != spec {
+			st.layout = clustercore.ResolveLayout(spec)
+			st.layoutSpec = spec
+		}
+		resolved := st.layout
+		isLine := resolved.Kind.IsLine()
+		maxBridgeDist := (trigR + itemR) * bridgeReachMultiplier
+		// Ensure bridges detach cleanly before droplets reach their settled rest
+		// positions across every size and layout (especially compact straight lines).
+		if isLine {
+			settledStep := 2*itemR + sz.defaultGap()
+			if limit := settledStep * 0.94; limit < maxBridgeDist {
+				maxBridgeDist = limit
+			}
+		} else if resolved.Orbit > 0 {
+			if limit := resolved.Orbit * 0.88; limit < maxBridgeDist {
+				maxBridgeDist = limit
+			}
+		}
+		st.updateCorridor(anchorCenter, trigR, itemR, resolved.Centers, isLine)
+		return clusterLayoutSnap{
+			resolved:      resolved,
+			anchorCenter:  anchorCenter,
+			trigDiam:      trigDiam,
+			itemDiam:      itemDiam,
+			iconSize:      iconSize,
+			trigR:         trigR,
+			itemR:         itemR,
+			isLine:        isLine,
+			maxBridgeDist: maxBridgeDist,
+		}
+	}, func(a, b clusterLayoutSnap) bool {
+		return a.anchorCenter == b.anchorCenter &&
+			a.trigDiam == b.trigDiam &&
+			a.itemDiam == b.itemDiam &&
+			a.iconSize == b.iconSize &&
+			a.isLine == b.isLine &&
+			a.maxBridgeDist == b.maxBridgeDist &&
+			a.resolved.Kind == b.resolved.Kind &&
+			a.resolved.Orbit == b.resolved.Orbit &&
+			slices.Equal(a.resolved.Centers, b.resolved.Centers)
+	})
+
+	syncSettledState := func() {
+		if !alive {
+			return
+		}
+		if !st.motion.Animating() {
+			if animatingSig.Peek() {
+				animatingSig.Set(false)
+			}
+			if !open.Peek() && !st.motion.Active() && overlayActiveSig.Peek() {
+				overlayActiveSig.Set(false)
+			}
+		}
+	}
+
+	// Floating liquid overlay layer.
+	ui.Show(overlayActiveSig.Get, func() {
+		overlay.Owner(clusterOverlayKey(host.ID()), func(_ ui.Element) {
+			// Outside-click backdrop for explicit click/keyboard expansion.
+			ui.Show(func() bool {
+				return open.Get() && !(o.hoverOpen() && openedByHoverSig.Get())
+			}, func() {
+				ui.Box().
+					Style(s.Position(s.Absolute), s.Insets(0)).
+					OnClick(func() {
+						dismiss(false)
+					})
+			})
+
+			// Non-blocking corridor hover sensor for HoverOpen clusters:
+			// passes through clicks outside the cluster envelope while keeping
+			// hover alive across the bridge gap between trigger and items.
+			ui.Show(func() bool {
+				return open.Get() && o.hoverOpen() && openedByHoverSig.Get()
+			}, func() {
+				ui.Box().
+					Style(s.Position(s.Absolute), s.Insets(0)).
+					AccessHidden(true).
+					HitTest(func(x, y float32, _ ui.Rect) bool {
+						return st.pointNearCorridor(x, y)
+					}).
+					OnHover(func(in bool) {
+						st.corridorHovered = in
+						syncHoverLeave()
+					})
+				ui.OnCleanup(func() {
+					st.corridorHovered = false
+				})
+			})
+
+			// Shadow backing under settled circles when shadows are active.
+			ui.Show(func() bool {
+				return !palette.Get().suppressShadows
+			}, func() {
+				ui.Box().
+					Style(
+						s.Position(s.Absolute),
+						s.Left(func() s.Length { return s.Px(anchorBoundsSig.Get().X) }),
+						s.Top(func() s.Length { return s.Px(anchorBoundsSig.Get().Y) }),
+						s.Width(func() s.Length { return s.Px(layoutMemo.Get().trigDiam) }),
+						s.Height(func() s.Length { return s.Px(layoutMemo.Get().trigDiam) }),
+						s.Radius(theme.RadiusPill),
+						s.Background(func() s.Color { return palette.Get().surface }),
+						s.Shadow(func() []s.BoxShadow { return []s.BoxShadow{tokens.Get().Shadow.Floating.BoxShadow()} }),
+					).
+					IgnoreInput(true).
+					AccessHidden(true)
+
+				ui.Show(func() bool {
+					return open.Get() && !animatingSig.Get()
+				}, func() {
+					ui.For(
+						func() []string {
+							_ = preparedRev.Get()
+							return latestPrepared.ids
+						},
+						func(k string) string { return k },
+						func(key string) {
+							ui.Box().
+								Style(
+									s.Position(s.Absolute),
+									s.Left(func() s.Length {
+										_ = preparedRev.Get()
+										lay := layoutMemo.Get()
+										i, _, ok := latestPrepared.lookup(key)
+										if !ok || i >= len(lay.resolved.Centers) {
+											return s.Px(0)
+										}
+										return s.Px(float32(lay.resolved.Centers[i].X - lay.itemR))
+									}),
+									s.Top(func() s.Length {
+										_ = preparedRev.Get()
+										lay := layoutMemo.Get()
+										i, _, ok := latestPrepared.lookup(key)
+										if !ok || i >= len(lay.resolved.Centers) {
+											return s.Px(0)
+										}
+										return s.Px(float32(lay.resolved.Centers[i].Y - lay.itemR))
+									}),
+									s.Width(func() s.Length { return s.Px(layoutMemo.Get().itemDiam) }),
+									s.Height(func() s.Length { return s.Px(layoutMemo.Get().itemDiam) }),
+									s.Radius(theme.RadiusPill),
+									s.Background(func() s.Color { return palette.Get().surface }),
+									s.Shadow(func() []s.BoxShadow { return []s.BoxShadow{tokens.Get().Shadow.Floating.BoxShadow()} }),
+								).
+								IgnoreInput(true).
+								AccessHidden(true)
+						},
+					)
+				})
+			})
+
+			// Unified metaball liquid canvas.
+			canvas := ui.Box().
+				Style(s.Position(s.Absolute), s.Insets(0)).
+				IgnoreInput(true).
+				AccessHidden(true)
+			liquidCanvas = canvas
+			paintutil.RepaintOnWindowState(canvas)
+			ui.OnCleanup(func() {
+				if liquidCanvas == canvas {
+					liquidCanvas = ui.Element{}
+				}
+			})
+
+			// Repaint canvas when palette or layout updates while settled.
+			ui.Watch(func() [3]any {
+				return [3]any{palette.Get(), preparedRev.Get(), [2]any{anchorBoundsSig.Get(), animatingSig.Get()}}
+			}, func(_, _ [3]any) {
+				if alive && canvas.Valid() {
+					canvas.Repaint()
+				}
+			})
+
+			canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				clip := p.Visible()
+				if !paintutil.VisibleOverlap(r, clip) {
+					return
+				}
+				lay := layoutMemo.Peek()
+				pal := palette.Peek()
+				items := latestPrepared.items
+				itemIDs := latestPrepared.ids
+				reduced := reduceMotionMemo.Peek()
+				disabledNow := effectiveDisabledNow() || p.Disabled()
+				wasAnimating := st.motion.Animating()
+
+				if disabledNow || reduced || !paintutil.PaintActive(c, r, clip) {
+					if wasAnimating {
+						st.motion.SnapIDs(st.motion.Open, itemIDs)
+						c.Post(syncSettledState)
+					}
+				} else if wasAnimating {
+					if st.stepTo(p.Now()) {
+						motion.RequestFrame(p, interactivePace.Peek())
+					} else {
+						c.Post(syncSettledState)
+					}
+				}
+
+				// Keep foreground glyphs painted on the landing frame where
+				// st.stepTo finishes before settled ButtonBase faces mount.
+				paintInFlight := wasAnimating || animatingSig.Peek() || !open.Peek()
+
+				offsets := lay.resolved.Offsets
+				n := len(offsets)
+				curCircles := ensureCircles(st.paintCircles, n)
+				curProg := ensureFloats(st.paintProgress, n)
+
+				trigCircle := clustercore.Circle{CX: lay.anchorCenter.X, CY: lay.anchorCenter.Y, R: lay.trigR}
+				for i, off := range offsets {
+					prog := 0.0
+					if i < len(st.motion.Items) {
+						prog = st.motion.Items[i].Value
+					}
+					curProg[i] = prog
+					if prog <= itemSettledShowEpsilon {
+						curCircles[i] = clustercore.Circle{CX: lay.anchorCenter.X, CY: lay.anchorCenter.Y, R: 0}
+						continue
+					}
+					radScale := 0.72 + 0.28*min(1.0, prog*1.25)
+					curCircles[i] = clustercore.Circle{
+						CX: lay.anchorCenter.X + off.X*prog,
+						CY: lay.anchorCenter.Y + off.Y*prog,
+						R:  lay.itemR * radScale,
+					}
+				}
+				bridges := clustercore.BridgePairsInto(st.paintBridges, trigCircle, curCircles, lay.isLine, lay.maxBridgeDist)
+				st.paintCircles = curCircles
+				st.paintProgress = curProg
+				st.paintBridges = bridges
+
+				paintLiquidCluster(
+					p,
+					pal,
+					trigCircle,
+					curCircles,
+					curProg,
+					bridges,
+					items,
+					st.motion.Trigger.Value,
+					lay.iconSize,
+					o.Icon,
+					o.CloseIcon,
+					paintInFlight,
+				)
+			})
+
+			// Interactive overlay controls mounted while logically open.
+			ui.Show(open.Get, func() {
+				scope := ui.Box().
+					Style(s.Position(s.Absolute), s.Insets(0)).
+					PassThrough(true)
+
+				handleEscape := func() {
+					dismiss(true)
+					st.returnFocus = false
+					armHoverSuppress()
+					if trigger.Valid() {
+						trigger.Focus()
+					}
+				}
+
+				// Focus-chain OnKey handles Escape before native tooltips and
+				// navigates enabled items with arrows/Home/End.
+				scope.OnKey(func(k ui.KeyEvent) bool {
+					if k.Mods != 0 {
+						return false
+					}
+					switch k.Key {
+					case ui.KeyEscape:
+						handleEscape()
+						return true
+					case ui.KeyRight, ui.KeyDown:
+						focusItemAt(stepEnabledIndex(latestPrepared.items, focusedItemIndex(), +1))
+						return true
+					case ui.KeyLeft, ui.KeyUp:
+						focusItemAt(stepEnabledIndex(latestPrepared.items, focusedItemIndex(), -1))
+						return true
+					case ui.KeyHome:
+						focusItemAt(firstEnabledIndex(latestPrepared.items))
+						return true
+					case ui.KeyEnd:
+						focusItemAt(lastEnabledIndex(latestPrepared.items))
+						return true
+					}
+					return false
+				})
+
+				// OverlayShortcut catches Escape even when focus is outside the cluster.
+				scope.OverlayShortcut(0, ui.KeyEscape, handleEscape)
+
+				scope.Children(func() {
+					// Gate single-key OverlayShortcuts before key matching so printable
+					// characters are never marked Handled while a TextClient has focus.
+					// c.KeysDown() flushes synchronously inside engine.watchers before
+					// engine.key evaluates OverlayShortcuts; hiding shortcutHost excludes
+					// its shortcuts from overlayFor so native text input receives the key.
+					textFocusedSig := ui.NewSignal(c.FocusTakesText()).OwnedWrite()
+					ui.WatchFunc(c.KeysDown, func(_, _ []ui.Key) {
+						if !alive {
+							return
+						}
+						takes := c.FocusTakesText()
+						if textFocusedSig.Peek() != takes {
+							textFocusedSig.Set(takes)
+						}
+					}, slices.Equal)
+					shortcutHost := ui.Box().
+						Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
+						PassThrough(true).
+						IgnoreInput(true).
+						AccessHidden(true).
+						Hidden(textFocusedSig)
+
+					closeBtnHovered := ui.NewSignal(false)
+					closeBtnPressed := ui.NewSignal(false)
+					closeBtn = ui.ButtonBase().
+						Style(
+							s.Position(s.Absolute),
+							s.Left(func() s.Length { return s.Px(anchorBoundsSig.Get().X) }),
+							s.Top(func() s.Length { return s.Px(anchorBoundsSig.Get().Y) }),
+							s.Width(func() s.Length { return s.Px(layoutMemo.Get().trigDiam) }),
+							s.Height(func() s.Length { return s.Px(layoutMemo.Get().trigDiam) }),
+							s.Radius(theme.RadiusPill),
+						).
+						Role(ui.RoleMenuButton).
+						Expanded(true).
+						Label(closeLabelFn)
+					ui.OnCleanup(func() {
+						closeBtn = ui.Element{}
+					})
+
+					ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+						if alive && closeBtn.Valid() && tok != nil {
+							tok.ConfigureFocusRing(closeBtn, false)
+						}
+					})
+
+					suppressTip := ui.NewSignal(st.suppressCloseTip)
+					closeBtn.OnHover(func(in bool) {
+						st.closeBtnHovered = in
+						closeBtnHovered.Set(in)
+						if !in {
+							if closeBtnPressed.Peek() {
+								closeBtnPressed.Set(false)
+							}
+							if suppressTip.Peek() && !ui.Untrack(closeBtn.Focused) {
+								st.suppressCloseTip = false
+								suppressTip.Set(false)
+							}
+						}
+						syncHoverLeave()
+					})
+					closeBtn.OnFocus(func(focused bool) {
+						if !focused && suppressTip.Peek() && !closeBtnHovered.Peek() {
+							st.suppressCloseTip = false
+							suppressTip.Set(false)
+						}
+					})
+					closeBtn.ObserveInput(func(ev ui.InputEvent) {
+						switch ev.Kind {
+						case ui.InputPointerDown:
+							closeBtnPressed.Set(true)
+						case ui.InputPointerUp:
+							if closeBtnPressed.Peek() {
+								closeBtnPressed.Set(false)
+							}
+						}
+					})
+					ui.OnCleanup(func() {
+						st.closeBtnHovered = false
+					})
+
+					attachClusterTooltip(closeBtn, func() string {
+						if suppressTip.Get() {
+							return ""
+						}
+						return closeLabelFn()
+					}, tokens)
+
+					closeBtn.OnClick(func() {
+						if effectiveDisabledNow() {
+							return
+						}
+						armHoverSuppress()
+						dismiss(true)
+					})
+
+					var closeFace ui.Element
+					closeBtn.Children(func() {
+						closeFace = ui.Box().
+							Style(s.Position(s.Absolute), s.Insets(0)).
+							PassThrough(true).
+							IgnoreInput(true).
+							AccessHidden(true).
+							Hidden(animatingSig)
+						closeFace.DrawOver(func(p *ui.Painter, r ui.Rect) {
+							if animatingSig.Peek() {
+								return
+							}
+							pal := palette.Peek()
+							paintTriggerForeground(p, r, pal.triggerPalette, layoutMemo.Peek().iconSize, 1, o.Icon, o.CloseIcon, closeBtnHovered.Peek(), closeBtnPressed.Peek(), false)
+						})
+					})
+					ui.Watch(func() [3]any {
+						return [3]any{palette.Get(), closeBtnHovered.Get(), [2]bool{closeBtnPressed.Get(), animatingSig.Get()}}
+					}, func(_, _ [3]any) {
+						if alive && closeFace.Valid() && !animatingSig.Peek() {
+							closeFace.Repaint()
+						}
+					})
+
+					// Expanded action items keyed by resolved unique ID so prepending or
+					// reordering siblings preserves focus identity.
+					ui.For(
+						func() []string {
+							_ = preparedRev.Get()
+							return latestPrepared.ids
+						},
+						func(k string) string { return k },
+						func(key string) {
+							readItem := func() resolvedItem {
+								_ = preparedRev.Get()
+								_, ri, _ := latestPrepared.lookup(key)
+								return ri
+							}
+							peekItem := func() resolvedItem {
+								_, ri, _ := latestPrepared.lookup(key)
+								return ri
+							}
+
+							initRI := peekItem()
+							btnHovered := ui.NewSignal(false)
+							btnPressed := ui.NewSignal(false)
+
+							itemLeft := func() float32 {
+								_ = preparedRev.Get()
+								lay := layoutMemo.Get()
+								i, _, ok := latestPrepared.lookup(key)
+								if !ok || i >= len(lay.resolved.Centers) {
+									return 0
+								}
+								return float32(lay.resolved.Centers[i].X - lay.itemR)
+							}
+							itemTop := func() float32 {
+								_ = preparedRev.Get()
+								lay := layoutMemo.Get()
+								i, _, ok := latestPrepared.lookup(key)
+								if !ok || i >= len(lay.resolved.Centers) {
+									return 0
+								}
+								return float32(lay.resolved.Centers[i].Y - lay.itemR)
+							}
+
+							initRole := ui.RoleMenuItem
+							if initRI.item.KeepOpen || initRI.item.Active {
+								initRole = ui.RoleMenuItemCheckBox
+							}
+							btn := ui.ButtonBase().
+								Style(
+									s.Position(s.Absolute),
+									s.Left(func() s.Length { return s.Px(itemLeft()) }),
+									s.Top(func() s.Length { return s.Px(itemTop()) }),
+									s.Width(func() s.Length { return s.Px(layoutMemo.Get().itemDiam) }),
+									s.Height(func() s.Length { return s.Px(layoutMemo.Get().itemDiam) }),
+									s.Radius(theme.RadiusPill),
+								).
+								Role(initRole).
+								Label(func() string { return readItem().item.Label }).
+								Disabled(func() bool { return readItem().item.Disabled })
+
+							itemButtons[key] = btn
+							ui.OnCleanup(func() {
+								if cur, ok := itemButtons[key]; ok && cur == btn {
+									delete(itemButtons, key)
+								}
+								st.setItemHovered(key, false)
+							})
+
+							// Keep Role and Checked synchronized when KeepOpen or Active toggles.
+							ui.Watch(func() [2]bool {
+								it := readItem().item
+								return [2]bool{it.KeepOpen || it.Active, it.Active}
+							}, func(next, _ [2]bool) {
+								if !alive || !btn.Valid() {
+									return
+								}
+								if next[0] {
+									btn.Role(ui.RoleMenuItemCheckBox)
+								} else {
+									btn.Role(ui.RoleMenuItem)
+								}
+							})
+							btn.Checked(func() bool {
+								it := readItem().item
+								return (it.KeepOpen || it.Active) && it.Active
+							})
+
+							ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
+								if alive && btn.Valid() && tok != nil {
+									tok.ConfigureFocusRing(btn, false)
+								}
+							})
+
+							attachClusterTooltip(btn, func() string { return readItem().item.Label }, tokens)
+
+							btn.OnHover(func(in bool) {
+								btnHovered.Set(in)
+								if !in && btnPressed.Peek() {
+									btnPressed.Set(false)
+								}
+								st.setItemHovered(key, in)
+								syncHoverLeave()
+							})
+							btn.ObserveInput(func(ev ui.InputEvent) {
+								switch ev.Kind {
+								case ui.InputPointerDown:
+									if !peekItem().item.Disabled && !effectiveDisabledNow() {
+										btnPressed.Set(true)
+									}
+								case ui.InputPointerUp:
+									if btnPressed.Peek() {
+										btnPressed.Set(false)
+									}
+								}
+							})
+							btn.OnClick(func() {
+								activateItemByKey(key)
+							})
+
+							// Register deduplicated single-key shortcut on shortcutHost so
+							// matching is skipped (Handled=false) whenever a text client has focus.
+							ui.DynamicOn(func() ui.Key {
+								cur := readItem()
+								if !cur.hasShortcut || cur.item.Disabled {
+									return ui.KeyUnknown
+								}
+								return cur.shortcutKey
+							}, func(sk ui.Key) {
+								if sk == ui.KeyUnknown {
+									return
+								}
+								shortcutHost.OverlayShortcut(0, sk, func() {
+									if c.FocusTakesText() {
+										return
+									}
+									activateItemByKey(key)
+								})
+							})
+
+							var itemFace ui.Element
+							btn.Children(func() {
+								itemFace = ui.Box().
+									Style(s.Position(s.Absolute), s.Insets(0)).
+									PassThrough(true).
+									IgnoreInput(true).
+									AccessHidden(true).
+									Hidden(animatingSig)
+								paintutil.RepaintOnWindowState(itemFace)
+								itemFace.DrawOver(func(p *ui.Painter, r ui.Rect) {
+									if animatingSig.Peek() {
+										return
+									}
+									cur := peekItem().item
+									pal := palette.Peek()
+									hov := !cur.Disabled && btnHovered.Peek()
+									prs := !cur.Disabled && btnPressed.Peek()
+									pulseAllowed := cur.Pulse && cur.Status != StatusNone && !reduceMotionMemo.Peek() && !cur.Disabled && !effectiveDisabledNow() && !p.Disabled()
+									var phase float32
+									pulsing := false
+									if pulseAllowed {
+										phase, pulsing = pulsePhaseAt(c, p, r)
+										if pulsing {
+											motion.RequestFrame(p, ambientPace.Peek())
+										}
+									}
+									paintSettledItemForeground(p, r, pal, cur, layoutMemo.Peek().iconSize, hov, prs, pulsing, phase)
+								})
+							})
+
+							ui.Watch(func() [4]any {
+								cur := readItem().item
+								return [4]any{
+									palette.Get(),
+									[4]any{cur.Active, cur.Disabled, cur.Danger, cur.Status},
+									[4]bool{cur.Pulse, reduceMotionMemo.Get(), btnHovered.Get(), btnPressed.Get()},
+									[2]bool{animatingSig.Get(), unavailableMemo.Get()},
+								}
+							}, func(_, _ [4]any) {
+								if alive && itemFace.Valid() && !animatingSig.Peek() {
+									itemFace.Repaint()
+								}
+							})
+
+							// Corner shortcut key badge shown once settled.
+							ui.Show(func() bool {
+								return !animatingSig.Get() && readItem().hasShortcut
+							}, func() {
+								ui.Box().
+									Style(
+										s.Position(s.Absolute),
+										s.Left(func() s.Length { return s.Px(itemLeft() + layoutMemo.Get().itemDiam - shortcutBadgeDiameter*0.72) }),
+										s.Top(func() s.Length { return s.Px(itemTop() - shortcutBadgeDiameter*0.24) }),
+										s.Width(shortcutBadgeDiameter),
+										s.Height(shortcutBadgeDiameter),
+										s.Align(s.Center),
+										s.Justify(s.Center),
+										s.Radius(theme.RadiusPill),
+										s.Background(func() s.Color { return palette.Get().badgeBg }),
+										s.BorderWidth(theme.BorderWidthBase),
+										s.BorderColor(func() s.Color { return palette.Get().badgeBorder }),
+									).
+									IgnoreInput(true).
+									AccessHidden(true).
+									Children(func() {
+										ui.Text(func() string { return readItem().badgeText }).
+											Style(
+												s.Dynamic(func() s.Attr { return tokens.Get().Typography.Attr(theme.TextMono) }),
+												s.FontWeight(600),
+												s.NoWrap(true),
+												s.TextColor(func() s.Color { return palette.Get().badgeText }),
+											)
+									})
+							})
+						},
+					)
+				})
+			})
+		})
+	})
+
+	ui.OnCleanup(func() {
+		alive = false
+		st.resetHover()
+		if open.Peek() {
+			open.Set(false)
+		}
+	})
+
+	return trigger
 }
 
-func attachClusterTooltip(c *ui.Context, anchor ui.Element, label string, kind clustercore.Layout, isTrigger bool) {
-	if label == "" {
-		return
-	}
-	t := c.Theme()
-	tok := theme.TokensOf(c)
-	fill, text := tok.Surface.Inverse, tok.Text.OnInverse
-	primary, fallback := ui.AnchorTop, ui.AnchorBottom
-	var margin [4]float32
-	switch kind {
-	case clustercore.LayoutLineUp, clustercore.LayoutLineDown:
-		// Keep tooltips beside vertical rails so adjacent items are never covered.
-		primary, fallback = ui.AnchorStart, ui.AnchorEnd
-		margin = [4]float32{0, t.Space(1.5), 0, t.Space(1.5)}
-	case clustercore.LayoutLineLeft, clustercore.LayoutLineRight:
-		primary, fallback = ui.AnchorTop, ui.AnchorBottom
-		margin = [4]float32{t.Space(1.5), 0, t.Space(1.5), 0}
-	default:
-		if isTrigger && (kind == clustercore.LayoutFanUp || kind == clustercore.LayoutCornerTopLeft || kind == clustercore.LayoutCornerTopRight) {
-			primary, fallback = ui.AnchorBottom, ui.AnchorStart
-		}
-		margin = [4]float32{t.Space(1.5), 0, t.Space(1.5), 0}
-	}
-	ui.TooltipBase(c, anchor, func(tip ui.Element) {
-		tip.MaxWidth(t.Space(80)).Padding(t.Space(1.25), t.Space(2)).Radius(t.Space(1.25)).
-			Background(fill).TextColor(text).FontSize(tok.Typography.Label)
-		if tok.Traits.StrokeElevation {
-			tip.Border(theme.BorderWidthBase, tok.Border.Control)
-		}
-		if !tok.Traits.SuppressShadows {
-			tok.Shadow.Card.Apply(tip)
-		}
-		tip.Children(func() { ui.Text(c, label) })
-		tip.AttachTo(anchor, primary, fallback).Margin(margin[0], margin[1], margin[2], margin[3])
+func attachClusterTooltip(anchor ui.Element, label func() string, tokens ui.Reader[*theme.Tokens]) {
+	c := ui.Current()
+	ui.TooltipBase(anchor, label, func(tip ui.Element) {
+		tip.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			t := c.Theme()
+			attrs := []s.Attr{
+				s.MaxWidth(t.Space(80)),
+				s.Padding(t.Space(1.25), t.Space(2)),
+				s.Radius(t.Space(1.25)),
+				s.Background(tok.Surface.Inverse),
+				s.TextColor(tok.Text.OnInverse),
+				s.FontSize(tok.Typography.Label),
+			}
+			if tok.Traits.StrokeElevation {
+				attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Control))
+			}
+			if !tok.Traits.SuppressShadows {
+				attrs = append(attrs, tok.Shadow.Card.Attr())
+			}
+			return s.Of(attrs...)
+		}))
+		ui.Text(label)
 	})
 }
 
