@@ -1,32 +1,24 @@
 package card
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
-)
-
-type toolCallIconPhase uint8
-
-const (
-	toolIconIdle toolCallIconPhase = iota
-	toolIconRunning
-	toolIconSettling
-	toolIconHovering
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 type toolCallIconMotion struct {
-	initialized bool
-	mode        toolCallIconPhase
-	wasHovered  bool
-	icon        *ui.SVG
-	startAt     time.Time
-	settleFrom  float32
-	settleDur   time.Duration
+	core            cardcore.IconMotion
+	icon            *ui.SVG
+	anim            *icons.Animated
+	ink             ui.Color
+	activity        toolCallMotion
+	ambientPace     motion.FramePace
+	interactivePace motion.FramePace
+	draw            func(*ui.Painter, ui.Rect)
 }
 
 // renderToolCallIcon renders the leading 14-DIP semantic tool icon. At rest,
@@ -44,123 +36,69 @@ func renderToolCallIcon(
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	st := ui.Local(stateOwner, "tool-call-icon-motion", func() toolCallIconMotion { return toolCallIconMotion{} })
-	if st.initialized && st.icon != icon {
-		st.mode = toolIconIdle
-		st.settleFrom = 0
-		st.settleDur = 0
-	}
+	iconChanged := st.icon != icon
 	st.icon = icon
 
 	if icon == nil {
-		st.initialized = true
-		st.wasHovered = hovered
-		st.mode = toolIconIdle
+		st.core.Step(false, false, instant, iconChanged, running, hovered, time.Time{}, 0, 0, 0)
 		ui.Box(c).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true)
 		return
 	}
 	anim, hasMotion := icons.AnimatedFor(icon)
 	if !hasMotion || instant {
-		st.initialized = true
-		st.wasHovered = hovered
-		st.mode = toolIconIdle
+		st.core.Step(true, hasMotion, instant, iconChanged, running, hovered, time.Time{}, 0, 0, 0)
 		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
 		return
 	}
 
 	now := c.Now()
-	// Expire completed transient states on view rebuilds even if offscreen.
-	switch st.mode {
-	case toolIconSettling:
-		if now.Sub(st.startAt) >= st.settleDur {
-			st.mode = toolIconIdle
-		}
-	case toolIconHovering:
-		if now.Sub(st.startAt) >= anim.HoverDuration() {
-			st.mode = toolIconIdle
-		}
+	loopPeriod := anim.LoopPeriod()
+	hoverDur := anim.HoverDuration()
+	var settleDur time.Duration
+	if phase, needSettle := st.core.PrepareSettle(true, true, false, iconChanged, running, now, loopPeriod); needSettle {
+		settleDur = anim.SettleDuration(phase)
 	}
-
-	if running {
-		if st.mode != toolIconRunning {
-			st.mode = toolIconRunning
-			st.startAt = now
-		}
-	} else {
-		if st.mode == toolIconRunning {
-			period := anim.LoopPeriod()
-			var phase float32
-			if period > 0 {
-				elapsed := max(time.Duration(0), now.Sub(st.startAt))
-				phase = float32(math.Mod(float64(elapsed)/float64(period), 1))
-			}
-			settleDur := anim.SettleDuration(phase)
-			if settleDur > 0 {
-				st.mode = toolIconSettling
-				st.settleFrom = phase
-				st.settleDur = settleDur
-				st.startAt = now
-			} else {
-				st.mode = toolIconIdle
-			}
-		} else if st.initialized && !st.wasHovered && hovered && st.mode == toolIconIdle {
-			st.mode = toolIconHovering
-			st.startAt = now
-		}
-	}
-	st.initialized = true
-	st.wasHovered = hovered
-
-	if st.mode == toolIconIdle {
+	phase := st.core.Step(true, true, false, iconChanged, running, hovered, now, loopPeriod, hoverDur, settleDur)
+	if phase == cardcore.IconIdle {
 		ui.Icon(c, icon).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).TextColor(ink).AccessHidden(true)
 		return
 	}
 
-	ui.Box(c.Key("tool-icon")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true).
-		Draw(func(p *ui.Painter, r ui.Rect) {
+	st.anim = anim
+	st.ink = ink
+	st.activity = activity
+	st.ambientPace = ambientPace
+	st.interactivePace = interactivePace
+	if st.draw == nil {
+		st.draw = func(p *ui.Painter, r ui.Rect) {
 			clip := p.Visible()
-			if !activity.paintActive(c, r, clip) {
-				if st.mode == toolIconHovering || st.mode == toolIconSettling {
-					st.mode = toolIconIdle
-				}
-				if paintutil.VisibleOverlap(r, clip) {
-					p.Icon(icon, r, ink)
+			if !st.activity.paintActive(c, r, clip) {
+				st.core.Pause()
+				if paintutil.VisibleOverlap(r, clip) && st.icon != nil {
+					p.Icon(st.icon, r, st.ink)
 				}
 				return
 			}
-			pNow := p.Now()
-			switch st.mode {
-			case toolIconRunning:
-				period := anim.LoopPeriod()
-				var phase float32
-				if period > 0 {
-					elapsed := max(time.Duration(0), pNow.Sub(st.startAt))
-					phase = float32(math.Mod(float64(elapsed)/float64(period), 1))
-				}
-				anim.Paint(p, r, ink, phase, false)
-				motion.RequestFrame(p, ambientPace)
-			case toolIconSettling:
-				elapsed := pNow.Sub(st.startAt)
-				if elapsed >= st.settleDur || st.settleDur <= 0 {
-					st.mode = toolIconIdle
-					p.Icon(icon, r, ink)
-					return
-				}
-				progress := float32(elapsed) / float32(st.settleDur)
-				anim.PaintSettle(p, r, ink, st.settleFrom, progress)
-				motion.RequestFrame(p, interactivePace)
-			case toolIconHovering:
-				dur := anim.HoverDuration()
-				elapsed := pNow.Sub(st.startAt)
-				if elapsed >= dur || dur <= 0 {
-					st.mode = toolIconIdle
-					p.Icon(icon, r, ink)
-					return
-				}
-				phase := float32(elapsed) / float32(dur)
-				anim.Paint(p, r, ink, phase, true)
-				motion.RequestFrame(p, interactivePace)
+			sample := st.core.Sample(p.Now(), st.anim.LoopPeriod(), st.anim.HoverDuration())
+			switch sample.Phase {
+			case cardcore.IconRunning:
+				st.anim.Paint(p, r, st.ink, sample.PhaseVal, false)
+			case cardcore.IconSettling:
+				st.anim.PaintSettle(p, r, st.ink, sample.SettleFrom, sample.Progress)
+			case cardcore.IconHovering:
+				st.anim.Paint(p, r, st.ink, sample.PhaseVal, true)
 			default:
-				p.Icon(icon, r, ink)
+				if st.icon != nil {
+					p.Icon(st.icon, r, st.ink)
+				}
+				return
 			}
-		})
+			if sample.RequestAmbient {
+				motion.RequestFrame(p, st.ambientPace)
+			} else if sample.RequestInteractive {
+				motion.RequestFrame(p, st.interactivePace)
+			}
+		}
+	}
+	ui.Box(c.Key("tool-icon")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).AccessHidden(true).Draw(st.draw)
 }

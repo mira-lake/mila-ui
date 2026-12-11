@@ -1,13 +1,12 @@
 package card
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,6 +50,30 @@ type ExpandableCardOptions struct {
 	ReduceMotion bool
 }
 
+type expandableActionHost struct {
+	core          cardcore.DisclosureActions
+	triggerHandle *ui.Handle
+	mirror        bool
+	toggleFn      func()
+	escapeFn      func()
+}
+
+type topHairlinePainter struct {
+	color ui.Color
+	draw  func(*ui.Painter, ui.Rect)
+}
+
+func applyTopHairline(owner ui.Element, color ui.Color) {
+	hp := ui.Local(owner, "top-hairline", func() topHairlinePainter { return topHairlinePainter{} })
+	hp.color = color
+	if hp.draw == nil {
+		hp.draw = func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, hp.color, 0)
+		}
+	}
+	owner.DrawOver(hp.draw)
+}
+
 // ExpandableCard composes a native disclosure, retained details and the shared
 // information-panel appearance. Keep expanded with the original object/window;
 // nil keeps the panel open without a disclosure. Folded children retain native
@@ -73,15 +96,21 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		}
 		tok.Shadow.Subtle.Apply(root)
 	}
-	width := o.Width
-	if !o.Flat && expanded != nil && *expanded && expandableCardWidth(o.ExpandedWidth) {
-		width = o.ExpandedWidth
-	}
-	if expandableCardWidth(width) {
-		root.Width(width).MaxWidthPercent(100)
+	plan := cardcore.PlanExpandable(cardcore.ExpandableInput{
+		Flat:              o.Flat,
+		HasExpanded:       expanded != nil,
+		Expanded:          expanded != nil && *expanded,
+		HasContent:        content != nil,
+		HasDescription:    o.Description != "",
+		LeadingDisclosure: o.LeadingDisclosure,
+		Width:             o.Width,
+		ExpandedWidth:     o.ExpandedWidth,
+	})
+	if plan.ApplyWidth {
+		root.Width(plan.TargetWidth).MaxWidthPercent(100)
 	}
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	if !o.Flat && expandableCardWidth(o.Width) && expandableCardWidth(o.ExpandedWidth) && o.ExpandedWidth != o.Width {
+	if plan.AnimateWidth {
 		if reduced {
 			root.Transition(ui.ElementTransition{Width: true, Duration: -1})
 		} else {
@@ -89,8 +118,33 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 		}
 	}
 	triggerHandle := handlepool.Local(c, root, "disclosure-handle")
+	actions := ui.Local(root, "expandable-actions", func() expandableActionHost { return expandableActionHost{} })
+	actions.triggerHandle = triggerHandle
+	actions.core.Refresh(expanded, plan.Disclosable, root.IsDisabled() || c.WindowHidden())
+	if actions.toggleFn == nil {
+		actions.toggleFn = func() {
+			if h := actions.triggerHandle; h != nil {
+				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+					return
+				}
+			}
+			actions.core.Toggle()
+		}
+	}
+	if actions.escapeFn == nil {
+		actions.escapeFn = func() {
+			if h := actions.triggerHandle; h != nil {
+				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+					return
+				}
+			}
+			if actions.core.CloseEscape() {
+				actions.triggerHandle.Focus(c)
+			}
+		}
+	}
 	return root.Children(func() {
-		disclosable := expanded != nil && content != nil
+		disclosable := plan.Disclosable
 		progress := float32(1)
 		c.Key("header")
 		header := ui.Grid(c).Columns(1).FillWidth().MinWidth(0)
@@ -107,15 +161,15 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					// Avoid starting CollapsibleBase's 200ms disclosure animation when
 					// ReduceMotion is enabled explicitly while system motion is on.
 					trigger = ui.Row(c).Focusable().Shrink(0).Role(ui.RoleDisclosure).Expanded(*expanded).
-						OnClick(func() { *expanded = !*expanded })
-					if *expanded {
-						progress = 1
-					} else {
-						progress = 0
-					}
+						OnClick(actions.toggleFn)
+					progress = plan.ReducedProgress
 				} else {
-					parts := ui.CollapsibleBase(c, expanded)
-					trigger, progress = parts.Trigger, parts.Progress()
+					// Bind CollapsibleBase to a per-frame mirror synced from *expanded so
+					// build-time toggleInput never mutates caller state before post-build
+					// ancestor Disabled modifiers and live DisclosureActions validation run.
+					actions.mirror = *expanded
+					parts := ui.CollapsibleBase(c, &actions.mirror)
+					trigger, progress = parts.Trigger.OnClick(actions.toggleFn), parts.Progress()
 				}
 				trigger.Bind(triggerHandle).Label(o.Title).Cursor(ui.CursorPointer)
 				tok.ConfigureFocusRing(trigger, false)
@@ -126,14 +180,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			} else {
 				trigger = ui.Row(c)
 			}
-			height := float32(40)
-			if o.Flat {
-				height = 32
-			}
-			if o.Description != "" {
-				height += 20
-			}
-			trigger.ColumnStart(1).RowStart(1).FillWidth().MinHeight(height)
+			trigger.ColumnStart(1).RowStart(1).FillWidth().MinHeight(plan.HeaderMinHeight)
 			if disclosable && !trigger.IsDisabled() && (trigger.Hovered() || trigger.Pressed()) {
 				tok.ApplyInteractive(trigger, false, trigger.Hovered(), trigger.Pressed()).BorderWidth(0).Radius(0)
 			}
@@ -150,7 +197,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				face.Padding(4, 8)
 			}
 			face.Children(func() {
-				if o.Flat && o.LeadingDisclosure {
+				if plan.LeadingArrow {
 					expandableCardArrow(c.Key("leading-arrow"), disclosable, progress, trigger, o, tok.Text)
 				}
 				if o.Leading != nil {
@@ -187,24 +234,24 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 					expandableCardSummary(c, o, tok.Text.Muted)
 				}
 				c.Key("actions")
-				actions := ui.Row(c).HitTest(filterStripHitTest).Shrink(0).Gap(theme.SpaceMicro).Hidden(o.Actions == nil)
-				actions.Children(func() {
+				actionsRow := ui.Row(c).HitTest(filterStripHitTest).Shrink(0).Gap(theme.SpaceMicro).Hidden(o.Actions == nil)
+				actionsRow.Children(func() {
 					if o.Actions != nil {
 						o.Actions()
 					}
 				})
 				if o.RevealActions {
-					overlay.ApplyActionReveal(c, header, actions, overlay.ActionRevealOptions{
+					overlay.ApplyActionReveal(c, header, actionsRow, overlay.ActionRevealOptions{
 						ReduceMotion: reduced,
 					})
 				}
-				if !o.Flat || !o.LeadingDisclosure {
+				if plan.TrailingArrow {
 					expandableCardArrow(c.Key("arrow"), disclosable, progress, trigger, o, tok.Text)
 				}
 			})
 		})
 		if disclosable && *expanded {
-			c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; triggerHandle.Focus(c) })
+			c.OnShortcut(0, ui.KeyEscape, actions.escapeFn)
 		}
 		c.Key("overview")
 		overview := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).Hidden(o.Overview == nil)
@@ -212,9 +259,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			overview.Padding(2, theme.SpaceControl, 6).Gap(8)
 		} else if o.OverviewStyle == OverviewStrip {
 			overview.Padding(8, theme.SpaceControl).Background(tok.Surface.Inset)
-			overview.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
-			})
+			applyTopHairline(overview, divider)
 		}
 		overview.Children(func() {
 			if o.Overview != nil {
@@ -222,10 +267,11 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 			}
 		})
 		c.Key("details")
-		closed := disclosable && !*expanded
+		closed := plan.Closed
+		detailPre := cardcore.ResolveExpandableDetail(content != nil, closed, progress, 0)
 		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY().
 			Disabled(closed).DimDisabled(false).AccessHidden(closed).
-			Hidden(content == nil || closed && progress == 0)
+			Hidden(detailPre.HideDetails)
 		if closed && clip.FocusWithin() {
 			// The caller can fold the card while focus is still in its details.
 			triggerHandle.Focus(c)
@@ -237,9 +283,7 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				inner.Padding(2, theme.SpaceControl, 8).Gap(8)
 			} else {
 				inner.Background(tok.Surface.Subtle)
-				inner.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, divider, 0)
-				})
+				applyTopHairline(inner, divider)
 			}
 			inner.Children(func() {
 				if content != nil {
@@ -247,10 +291,11 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 				}
 			})
 		})
-		if progress < 1 {
-			clip.Height(progress * inner.LayoutBounds().H)
+		detailFrame := cardcore.ResolveExpandableDetail(content != nil, closed, progress, inner.LayoutBounds().H)
+		if detailFrame.ApplyClipHeight {
+			clip.Height(detailFrame.ClipHeight)
 		}
-		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
+		inner.Opacity(detailFrame.InnerOpacity)
 		c.Key("footer")
 		footer := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Padding(0, theme.SpaceControl, theme.SpaceControl).Hidden(o.Footer == nil)
 		if o.Flat {
@@ -265,9 +310,10 @@ func ExpandableCard(c *ui.Context, expanded *bool, o ExpandableCardOptions, cont
 }
 
 func expandableCardArrow(c *ui.Context, visible bool, progress float32, trigger ui.Element, o ExpandableCardOptions, text theme.TextTokens) {
-	arrow, rotation := icons.ChevronRight(), 90*progress
-	if o.Flat && c.Direction() == ui.RightToLeft {
-		arrow, rotation = icons.ChevronLeft(), -90*progress
+	useLeft, rotation := cardcore.ExpandableChevron(o.Flat, c.Direction() == ui.RightToLeft, progress)
+	arrow := icons.ChevronRight()
+	if useLeft {
+		arrow = icons.ChevronLeft()
 	}
 	draw := func() {
 		chevron := ui.Icon(c, arrow).IgnoreInput(true).Size(theme.IconSmall, theme.IconSmall).Shrink(0).
@@ -299,8 +345,4 @@ func expandableCardSummary(c *ui.Context, o ExpandableCardOptions, ink ui.Color)
 			o.Summary()
 		}
 	})
-}
-
-func expandableCardWidth(v float32) bool {
-	return v > 0 && !math.IsInf(float64(v), 0) && !math.IsNaN(float64(v))
 }

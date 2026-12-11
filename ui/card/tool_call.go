@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -125,27 +125,9 @@ var (
 	toolCallChevronMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
 )
 
-type toolCallChevronState struct {
-	initialized bool
-}
-
 type toolCallLocal struct {
 	initialized bool
 }
-
-type toolCallSummaryExpandState struct {
-	initialized         bool
-	expandedView        bool
-	lastExpandedSummary string
-}
-
-type toolHeadMode uint8
-
-const (
-	toolHeadCall toolHeadMode = iota
-	toolHeadGroupContained
-	toolHeadGroupSeparated
-)
 
 // ToolCallOptions describes a single invocation. All displayed strings are
 // caller-localized. Detail and Actions build synchronously on this frame.
@@ -235,6 +217,38 @@ type ToolCallOptions struct {
 	Detail, Actions, ResultMark func()
 }
 
+func resolveCallSurfaceColor(tok theme.Tokens, role cardcore.CallSurfaceRole) ui.Color {
+	switch role {
+	case cardcore.SurfaceSubtle:
+		return tok.Surface.Subtle
+	case cardcore.SurfaceBase:
+		return tok.Surface.Base
+	case cardcore.SurfaceWarning:
+		return tok.Status.Warning.Surface
+	case cardcore.SurfaceDanger:
+		return tok.Status.Danger.Surface
+	default:
+		return ui.Color{}
+	}
+}
+
+func resolveCallBorderColor(tok theme.Tokens, role cardcore.CallBorderRole) ui.Color {
+	switch role {
+	case cardcore.BorderHairline:
+		return tok.Border.Hairline
+	case cardcore.BorderSubtle:
+		return tok.Border.Subtle
+	case cardcore.BorderBase:
+		return tok.Border.Base
+	case cardcore.BorderWarning:
+		return tok.Status.Warning.Border
+	case cardcore.BorderDanger:
+		return tok.Status.Danger.Border
+	default:
+		return ui.Color{}
+	}
+}
+
 // ToolCall renders one disclosure row. Keep expanded with the invocation so
 // streaming content and result updates preserve the reader's choice. Actions
 // stay visible while folded. The caller owns execution, timing and approvals.
@@ -243,83 +257,64 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 	showingDetail := o.Detail != nil && (expanded == nil || *expanded)
 	root := ui.Column(c).FillWidth().MinWidth(0).Radius(tok.Radius.Card).Role(ui.RoleGroup)
 	activity := watchToolCallMotion(c, root, o.ReduceMotion)
-	var fill, edge ui.Color
-	switch o.Style {
-	case ToolCallSoft:
-		fill, edge = tok.Surface.Subtle, tok.Border.Hairline
-	case ToolCallOutlined:
-		edge = tok.Border.Subtle
-	}
-	if o.Busy || o.SoftAttention || o.Actions != nil || o.CompactionField {
-		edge = tok.Border.Subtle
-	}
-	if o.CompactionField && fill.A == 0 {
-		fill = tok.Surface.Subtle
-	}
-	if showingDetail {
-		fill, edge = tok.Surface.Base, tok.Border.Base
-	}
-	attentionFrame := o.Attention || o.AttentionFrame && !o.Failed
-	divider := tok.Border.Hairline
+	framePlan := cardcore.ResolveCallFrame(cardcore.CallFrameInput{
+		Style:              cardcore.CallStyle(o.Style),
+		Busy:               o.Busy,
+		SoftAttention:      o.SoftAttention,
+		Attention:          o.Attention,
+		AttentionFrame:     o.AttentionFrame,
+		Failed:             o.Failed,
+		CompactionField:    o.CompactionField,
+		RecapBeam:          o.RecapBeam,
+		RetryField:         o.RetryField,
+		ActivityMarkerOnly: o.ActivityMarkerOnly,
+		HasDetail:          o.Detail != nil,
+		ShowingDetail:      showingDetail,
+		HasActions:         o.Actions != nil,
+		Hovered:            root.Hovered(),
+		Disabled:           root.IsDisabled(),
+		StrokeElevation:    tok.Traits.StrokeElevation,
+	})
+	fill := resolveCallSurfaceColor(tok, framePlan.Fill)
+	edge := resolveCallBorderColor(tok, framePlan.Edge)
+	divider := resolveCallBorderColor(tok, framePlan.Divider)
 	switch {
-	case attentionFrame:
-		fill, edge, divider = tok.Status.Warning.Surface, tok.Status.Warning.Border, tok.Status.Warning.Border
-	case o.Failed:
-		fill, edge, divider = tok.Status.Danger.Surface, tok.Status.Danger.Border, tok.Status.Danger.Border
-	default:
-		if !showingDetail && !o.Busy && !o.SoftAttention && !o.CompactionField && o.Actions == nil && o.Detail != nil && root.Hovered() && !root.IsDisabled() {
-			switch o.Style {
-			case ToolCallQuiet:
-				edge = tok.Border.Hairline
-			case ToolCallSoft:
-				edge = tok.Border.Subtle
-			case ToolCallOutlined:
-				edge = tok.Border.Base
-			}
-		}
-	}
-	if attentionFrame || o.Failed {
-		surface := tok.Surface.Canvas
-		if showingDetail {
-			surface = tok.Surface.Base
-		}
-		fill = theme.Composite(fill, surface)
+	case framePlan.CompositeOverBase:
+		fill = theme.Composite(fill, tok.Surface.Base)
+	case framePlan.CompositeOverCanvas:
+		fill = theme.Composite(fill, tok.Surface.Canvas)
 	}
 	fill = tok.RestingSurface(fill)
 	root.Background(fill).Border(theme.BorderWidthBase, edge)
-	if showingDetail {
+	if framePlan.ShowShadow {
 		tok.Shadow.Subtle.Apply(root)
 	}
-	activeOutline := o.Busy && !o.ActivityMarkerOnly && !o.RecapBeam && !o.CompactionField && !o.RetryField
-	if activeOutline && !showingDetail {
+	if framePlan.ShowActivityOutline {
 		toolCallActivity(c, root, tok, false, activity)
-	} else if tok.Traits.StrokeElevation && edge.A > 0 && !attentionFrame && !o.Failed {
+	} else if framePlan.OLEDState != cardcore.OLEDNone {
 		state := theme.OLEDFrameRest
-		if showingDetail && !root.IsDisabled() {
+		switch framePlan.OLEDState {
+		case cardcore.OLEDFocus:
 			state = theme.OLEDFrameFocus
-		} else if root.Hovered() && !root.IsDisabled() {
+		case cardcore.OLEDHover:
 			state = theme.OLEDFrameHover
 		}
 		tok.ApplyOLEDFrame(root, tok.Radius.Card, state)
 	}
 	local := ui.Local(root, "tool-call-local", func() toolCallLocal { return toolCallLocal{} })
-	trigger := handlepool.Local(c, root, "trigger-handle")
 	animateDetail := local.initialized && !activity.paused()
 	local.initialized = true
+	var disclosure *bool
+	if o.Detail != nil {
+		disclosure = expanded
+	}
 	return root.Children(func() {
-		var disclosure *bool
-		if o.Detail != nil {
-			disclosure = expanded
-		}
-		row, triggerEl := toolCallHeader(c.Key("head"), root, ui.Element{}, disclosure, o, -1, toolHeadLayout{}, tok, activity)
+		row, _, escapeFn := toolCallHeader(c.Key("head"), root, ui.Element{}, disclosure, o, -1, toolHeadLayout{}, tok, activity)
 		// Keep the pixel field’s paint callback on the header.
 		if o.RetryField || o.CompactionField {
 			row = ui.Element{}
 		}
 		activity.observe(c, root, row)
-		if disclosure != nil {
-			triggerEl.Bind(trigger)
-		}
 
 		if o.Detail != nil {
 			// Keep the clipped slot mounted across frames so body enters under
@@ -342,8 +337,8 @@ func ToolCall(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element {
 					}
 					body.Children(o.Detail)
 				})
-				if disclosure != nil {
-					c.OnShortcut(0, ui.KeyEscape, func() { *expanded = false; trigger.Focus(c) })
+				if disclosure != nil && escapeFn != nil {
+					c.OnShortcut(0, ui.KeyEscape, escapeFn)
 				}
 			}
 		}

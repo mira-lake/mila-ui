@@ -1,6 +1,9 @@
 package card
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+)
 
 // RecapState keeps one recap's disclosure choice across updates. Use a fresh
 // state for each new invocation, including an explicit replay.
@@ -18,7 +21,7 @@ func Recap(c *ui.Context, state *RecapState, o ToolCallOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
-	if !state.revealed && o.Succeeded && !o.Busy && !o.Failed && o.Detail != nil {
+	if cardcore.RecapShouldAutoOpen(state.revealed, o.Succeeded, o.Busy, o.Failed, o.Detail != nil) {
 		state.Expanded, state.revealed = true, true
 	}
 	o.RecapBeam = true

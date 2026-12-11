@@ -1,11 +1,9 @@
 package card
 
 import (
-	"math"
-	"strconv"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -23,55 +21,102 @@ func ToolCallHeader(c *ui.Context, expanded *bool, o ToolCallOptions) ui.Element
 	if expanded == nil {
 		openness = 0
 	}
-	box, _ := toolCallHeader(c, ui.Element{}, ui.Element{}, expanded, o, openness, toolHeadLayout{}, theme.TokensOf(c), toolCallMotion{})
+	box, _, _ := toolCallHeader(c, ui.Element{}, ui.Element{}, expanded, o, openness, toolHeadLayout{}, theme.TokensOf(c), toolCallMotion{})
 	return box
 }
 
-type toolCallActionRevealState struct {
-	initialized bool
-}
-
 type toolHeadLayout struct {
-	mode         toolHeadMode
+	mode         cardcore.HeadMode
 	suppressBusy bool
 	failureText  string
 	filters      func()
 }
 
-func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, layout toolHeadLayout, tok theme.Tokens, activity toolCallMotion) (ui.Element, ui.Element) {
-	isGroup := layout.mode != toolHeadCall
-	visualBusy := o.Busy && !layout.suppressBusy
+type metadataWidthState struct {
+	width float32
+	draw  func(*ui.Painter, ui.Rect)
+}
+
+type toolCallHeaderActionHost struct {
+	core               cardcore.HeaderActionSlots
+	disclosure         cardcore.DisclosureActions
+	disclosureMirror   bool
+	disclosureHandle   *ui.Handle
+	disclosureToggleFn func()
+	disclosureEscapeFn func()
+	summaryHandle      *ui.Handle
+	trailingHandle     *ui.Handle
+	summaryFn          func()
+	trailingFn         func()
+}
+
+func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *bool, o ToolCallOptions, openness float32, layout toolHeadLayout, tok theme.Tokens, activity toolCallMotion) (ui.Element, ui.Element, func()) {
 	activityOnParent := viewOwner != (ui.Element{})
 	filters, failureText := layout.filters, layout.failureText
-	showingDetail := (expanded == nil && o.Detail != nil) || (expanded != nil && *expanded)
-	tone := tok.Status.Neutral
-	switch {
-	case o.Failed:
-		tone = tok.Status.Danger
-	case o.Attention:
-		tone = tok.Status.Warning
-	case o.StatusColor.A != 0:
-		tone = tok.ToneFromSeed(o.StatusColor)
-	}
-	useExternalOpenness := openness >= 0
-	expandedView := (useExternalOpenness && openness > .5) || (!useExternalOpenness && showingDetail)
-	summary := o.Summary
-	if o.ExpandedSummary != "" && expandedView {
-		summary = o.ExpandedSummary
-	}
-	interactiveSummary := !isGroup && filters == nil && o.OnOpenSummary != nil && summary != ""
-	hasTrailing := !isGroup && filters == nil && o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil
-	disclose := expanded != nil
-	// Inside ToolCall (stateOwner != zero) or whenever a standalone header uses
-	// ResultMark, keep disclosable headers split-layered so adding OnOpenSummary
-	// or TrailingAction mid-handoff never reparents status-slot or remounts
-	// ResultMark. Plain standalone headers stay unsplit so callers can bind focus
-	// directly to the returned trigger.
-	splitLayer := filters != nil || (disclose && (stateOwner != (ui.Element{}) || interactiveSummary || hasTrailing || o.ResultMark != nil))
-	box, face, head := toolHeaderElements(c, expanded, splitLayer)
+	hasDiffInput := o.DiffStats != nil && cardcore.HasDiffStats(o.DiffStats.Added, o.DiffStats.Deleted)
+	hs := cardcore.ResolveHeaderState(cardcore.HeaderStateInput{
+		Mode:             layout.mode,
+		SuppressBusy:     layout.suppressBusy,
+		Busy:             o.Busy,
+		Attention:        o.Attention,
+		SoftAttention:    o.SoftAttention,
+		Failed:           o.Failed,
+		Succeeded:        o.Succeeded,
+		HideStatusText:   o.HideStatusText,
+		HasExpanded:      expanded != nil,
+		Expanded:         expanded != nil && *expanded,
+		HasDetail:        o.Detail != nil,
+		HasFilters:       filters != nil,
+		HasStateOwner:    stateOwner != (ui.Element{}),
+		HasOnOpenSummary: o.OnOpenSummary != nil,
+		HasTrailing:      o.TrailingAction != nil && o.TrailingAction.OnClick != nil && o.TrailingAction.Icon != nil,
+		HasResultMark:    o.ResultMark != nil,
+		HasStatusIcon:    o.StatusIcon != nil,
+		HasStatusColor:   o.StatusColor.A != 0,
+		HasDiffStats:     hasDiffInput,
+		Openness:         openness,
+		Summary:          o.Summary,
+		ExpandedSummary:  o.ExpandedSummary,
+		Status:           o.Status,
+		FailureText:      failureText,
+	})
+	box, face, head, actionHost := toolHeaderElements(c, stateOwner, expanded, hs.SplitLayer)
 	if stateOwner == (ui.Element{}) {
 		stateOwner = box
 		activity = watchStandaloneHeader(c, box, o.ReduceMotion)
+	}
+	if actionHost == nil {
+		actionHost = ui.Local(stateOwner, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
+	}
+	headerUnavailable := stateOwner.IsDisabled() || box.IsDisabled() || head.IsDisabled() || c.WindowHidden()
+	actionHost.disclosure.Refresh(expanded, hs.Disclose, headerUnavailable)
+	if hs.Disclose {
+		if actionHost.disclosureHandle == nil {
+			actionHost.disclosureHandle = handlepool.Local(c, stateOwner, "disclosure-handle")
+		}
+		if actionHost.disclosureToggleFn == nil {
+			actionHost.disclosureToggleFn = func() {
+				if h := actionHost.disclosureHandle; h != nil {
+					if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+						return
+					}
+				}
+				actionHost.disclosure.Toggle()
+			}
+		}
+		if actionHost.disclosureEscapeFn == nil {
+			actionHost.disclosureEscapeFn = func() {
+				if h := actionHost.disclosureHandle; h != nil {
+					if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+						return
+					}
+				}
+				if actionHost.disclosure.CloseEscape() {
+					actionHost.disclosureHandle.Focus(c)
+				}
+			}
+		}
+		head.Bind(actionHost.disclosureHandle).OnClick(actionHost.disclosureToggleFn)
 	}
 	if viewOwner == (ui.Element{}) {
 		viewOwner = box
@@ -79,26 +124,14 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	instantMotion := activity.paused() || !viewOwner.InView()
 	openness = configureHeaderDisclosure(head, expanded, openness, instantMotion, tok)
 	statusLabel := o.Status
-	if statusLabel == "" && !visualBusy && !o.Attention && !o.SoftAttention && !o.Succeeded && !o.Failed && o.StatusIcon == nil && o.StatusColor.A == 0 {
+	if hs.NeedsUnknownStatus {
 		statusLabel = status.SessionStatusText(c, status.SessionUnknown)
 	}
-	hovered := disclose && !head.IsDisabled() && (head.Hovered() || (filters == nil && box.Hovered()))
-	accessibleSummary := o.Summary
-	if !disclose && summary != "" {
-		accessibleSummary = summary
-	}
-	fullSummary := accessibleSummary
-	if failureText != "" {
-		if fullSummary != "" {
-			fullSummary += " · " + failureText
-		} else {
-			fullSummary = failureText
-		}
-	}
-	head.Label(strings.TrimSpace(strings.Join([]string{o.Name, fullSummary, statusLabel, o.Elapsed}, " ")))
-	applyToolHeadRadius(head, face, layout, openness, showingDetail, tok.Radius.Card)
+	hovered := hs.Disclose && !head.IsDisabled() && (head.Hovered() || (filters == nil && box.Hovered()))
+	head.Label(cardcore.FormatHeaderLabel(o.Name, hs.FullSummary, statusLabel, o.Elapsed))
+	applyToolHeadRadius(head, face, layout.mode, openness, hs.ShowingDetail, tok.Radius.Card)
 	face.FillWidth().MinWidth(0).MinHeight(30).Padding(4, 8).PaddingStart(10).Gap(6).AlignItems(ui.Center)
-	if tok.Traits.StrokeElevation && disclose {
+	if tok.Traits.StrokeElevation && hs.Disclose {
 		// Mark the active heading, including when its card encloses an open detail.
 		// A short leading stroke stays distinct from the perimeter of the whole card.
 		head.FocusRing(false)
@@ -117,70 +150,93 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	}
 	retry := o.RetryField
 	switch {
-	case o.RecapBeam && visualBusy:
+	case o.RecapBeam && hs.VisualBusy:
 		toolCallRecapBeam(c, head, tok, activity)
-	case retry && visualBusy:
+	case retry && hs.VisualBusy:
 		button.RetryFieldWithMotion(c, head, o.ReduceMotion)
 	case o.CompactionField && !retry:
-		button.SummaryFieldWithMotion(c, head, visualBusy, o.ReduceMotion)
-	case visualBusy && showingDetail && !o.ActivityMarkerOnly && !activityOnParent:
+		button.SummaryFieldWithMotion(c, head, hs.VisualBusy, o.ReduceMotion)
+	case hs.VisualBusy && hs.ShowingDetail && !o.ActivityMarkerOnly && !activityOnParent:
 		toolCallActivity(c, head, tok, true, activity)
 	}
-	iconInk, nameInk, chevronInk, summaryInk, busyInk := resolveToolHeaderColors(tok, &o, hovered, showingDetail, visualBusy, retry)
-	success := o.Succeeded && !o.Busy && !o.Attention && !o.SoftAttention && !o.Failed
-	showStatusPill := !success && !o.HideStatusText && o.Status != ""
-	showFailure := failureText != "" && (!expandedView || o.ExpandedSummary == "")
-	hasDiffStats := !isGroup && filters == nil && o.DiffStats != nil && (o.DiffStats.Added > 0 || o.DiffStats.Deleted > 0)
-	availW, fromBoxBounds := resolveAvailableWidth(c, box)
-	compactGroup := isGroup && availW > 0 && availW < toolGroupNarrowWidth
-	var metadataWidth *float32
+	tone, iconInk, nameInk, chevronInk, summaryInk, busyInk := resolveToolHeaderColors(tok, &o, hovered, hs.ShowingDetail, hs.VisualBusy, retry)
+	availW := resolveAvailableWidth(c, box)
+	compactGroup := hs.IsGroup && cardcore.IsNarrowGroup(availW)
+	var metadataState *metadataWidthState
 	if o.HeaderMetadata != nil {
-		metadataWidth = ui.Local(stateOwner, "metadata-width", func() float32 { return 0 })
+		metadataState = ui.Local(stateOwner, "metadata-width", func() metadataWidthState { return metadataWidthState{} })
 	}
-	var rowPlan toolCallRowPlan
-	if !isGroup && filters == nil {
+	var rowPlan cardcore.RowPlan
+	if !hs.IsGroup && filters == nil {
 		var reserved float32
-		if metadataWidth != nil {
-			reserved = *metadataWidth
+		if metadataState != nil {
+			reserved = metadataState.width
 		}
-		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, fromBoxBounds, o, summary, showStatusPill, hasDiffStats, showFailure, failureText, reserved)
-		face.Padding(rowPlan.padTop, rowPlan.padEnd).PaddingStart(rowPlan.padStart).Gap(rowPlan.gap)
+		rowPlan = cachedToolCallRowPlan(c, stateOwner, tok, availW, o, hs.Summary, hs.ShowStatusPill, hs.HasDiffStats, hs.ShowFailure, failureText, reserved)
+		face.Padding(rowPlan.PadTop, rowPlan.PadEnd).PaddingStart(rowPlan.PadStart).Gap(rowPlan.Gap)
 	} else if compactGroup {
 		face.Padding(4, 6).PaddingStart(8).Gap(4)
 	}
 	displayStatus := o.Status
-	if !isGroup && filters == nil && rowPlan.displayStatus != "" {
-		displayStatus = rowPlan.displayStatus
+	if !hs.IsGroup && filters == nil && rowPlan.DisplayStatus != "" {
+		displayStatus = rowPlan.DisplayStatus
 	}
 	outcome := classifyToolCallOutcome(o, failureText, o.Busy)
 	reduceMotion := motion.Reduced(c, o.ReduceMotion)
 	iconHovered := !head.IsDisabled() && (head.Hovered() || box.Hovered())
 	statusHandoff := ui.Local(stateOwner, "tool-call-status-handoff", func() toolCallStatusHandoff { return toolCallStatusHandoff{} })
-	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, visualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
+	handoffActive, handoffProgress, completedNow, reclassified := statusHandoff.step(c, stateOwner, o.Busy, hs.VisualBusy, outcome, o.ResultMark != nil, instantMotion, busyInk)
 
-	expandTrack := ui.Local(stateOwner, "tool-call-summary-expand", func() toolCallSummaryExpandState { return toolCallSummaryExpandState{} })
-	effectiveExpandedSummary := ""
-	if expandedView {
-		effectiveExpandedSummary = o.ExpandedSummary
-	}
-	expandSummaryChanged := expandTrack.initialized &&
-		((expandTrack.expandedView != expandedView && (o.ExpandedSummary != "" || expandTrack.lastExpandedSummary != "")) ||
-			(expandedView && expandTrack.lastExpandedSummary != effectiveExpandedSummary))
-	expandTrack.initialized = true
-	expandTrack.expandedView = expandedView
-	expandTrack.lastExpandedSummary = effectiveExpandedSummary
+	expandTrack := ui.Local(stateOwner, "tool-call-summary-expand", func() cardcore.SummaryExpandState { return cardcore.SummaryExpandState{} })
+	expandSummaryChanged := expandTrack.Step(hs.ExpandedView, o.ExpandedSummary)
 	suppressSummaryRoll := !completedNow || expandSummaryChanged
 
+	var trailingOnClick func()
+	if hs.HasTrailing {
+		trailingOnClick = o.TrailingAction.OnClick
+	}
+	actionHost.core.Refresh(cardcore.HeaderActionAvailability{
+		Unavailable:        headerUnavailable,
+		InteractiveSummary: hs.InteractiveSummary,
+		HasTrailing:        hs.HasTrailing,
+	}, o.OnOpenSummary, trailingOnClick)
+	if hs.InteractiveSummary && actionHost.summaryHandle == nil {
+		actionHost.summaryHandle = handlepool.Local(c, stateOwner, "summary-handle")
+	}
+	if hs.HasTrailing && actionHost.trailingHandle == nil {
+		actionHost.trailingHandle = handlepool.Local(c, stateOwner, "trailing-handle")
+	}
+	if hs.InteractiveSummary && actionHost.summaryFn == nil {
+		actionHost.summaryFn = func() {
+			if h := actionHost.summaryHandle; h != nil {
+				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+					return
+				}
+			}
+			actionHost.core.TriggerSummary()
+		}
+	}
+	if hs.HasTrailing && actionHost.trailingFn == nil {
+		actionHost.trailingFn = func() {
+			if h := actionHost.trailingHandle; h != nil {
+				if el := c.Resolve(*h); !el.Valid() || el.IsDisabled() {
+					return
+				}
+			}
+			actionHost.core.TriggerTrailing()
+		}
+	}
+
 	summaryRollInk := summaryInk
-	if interactiveSummary {
+	if hs.InteractiveSummary {
 		summaryRollInk = tok.Action.InlineText
 	}
 	summaryRollState := ui.Local(stateOwner, "tool-call-summary-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
 	var summaryRoll motion.TextSwapFrame
-	if !isGroup && filters == nil {
-		summaryRoll = summaryRollState.Step(c, stateOwner, "summary-roll", summary, motion.TextSwapStepOptions{
+	if !hs.IsGroup && filters == nil {
+		summaryRoll = summaryRollState.Step(c, stateOwner, "summary-roll", hs.Summary, motion.TextSwapStepOptions{
 			Color:        summaryRollInk,
-			Visible:      summary != "",
+			Visible:      hs.Summary != "",
 			Suppress:     suppressSummaryRoll,
 			Cancel:       instantMotion || o.Busy || expandSummaryChanged || reclassified,
 			ReduceMotion: reduceMotion,
@@ -189,7 +245,7 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 	statusRollState := ui.Local(stateOwner, "tool-call-status-roll", func() motion.TextSwapState { return motion.TextSwapState{} })
 	statusRoll := statusRollState.Step(c, stateOwner, "status-roll", displayStatus, motion.TextSwapStepOptions{
 		Color:                tone.Text,
-		Visible:              showStatusPill,
+		Visible:              hs.ShowStatusPill,
 		Suppress:             !completedNow,
 		AllowEnterFromHidden: completedNow,
 		Cancel:               instantMotion || o.Busy || reclassified,
@@ -198,27 +254,27 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 
 	face.Children(func() {
 		nameWidth := o.NameWidth
-		if !expandableCardWidth(nameWidth) {
-			nameWidth = 92
+		if !cardcore.IsValidWidth(nameWidth) {
+			nameWidth = cardcore.DefaultNameWidth
 		}
-		if !isGroup && filters == nil && rowPlan.hideName && o.Name != "" {
-			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(splitLayer).Shrink(0).Center().Tooltip(o.Name)
+		if !hs.IsGroup && filters == nil && rowPlan.HideName && o.Name != "" {
+			iconWrap := ui.Box(c.Key("tool-icon-tip")).Size(14, 14).IgnoreInput(hs.SplitLayer).Shrink(0).Center().Tooltip(o.Name)
 			iconWrap.Children(func() {
-				renderToolCallIcon(c, stateOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, instantMotion, activity)
+				renderToolCallIcon(c, stateOwner, o.Icon, iconInk, hs.VisualBusy, iconHovered, hs.SplitLayer, instantMotion, activity)
 			})
 		} else {
-			renderToolCallIcon(c, stateOwner, o.Icon, iconInk, visualBusy, iconHovered, splitLayer, instantMotion, activity)
+			renderToolCallIcon(c, stateOwner, o.Icon, iconInk, hs.VisualBusy, iconHovered, hs.SplitLayer, instantMotion, activity)
 		}
 		var name ui.Element
-		if isGroup || filters != nil || !rowPlan.hideName {
-			name = ui.Text(c, o.Name).IgnoreInput(splitLayer).FontSize(tok.Typography.Label).FontWeight(600).TextColor(nameInk).
+		if hs.IsGroup || filters != nil || !rowPlan.HideName {
+			name = ui.Text(c, o.Name).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Label).FontWeight(600).TextColor(nameInk).
 				MinWidth(0).SingleLine().Ellipsis("…").Tooltip(o.Name)
-			if !isGroup && filters == nil {
+			if !hs.IsGroup && filters == nil {
 				switch {
-				case rowPlan.nameShrink:
-					name.Shrink(1).MaxWidth(rowPlan.nameMaxWidth)
-				case rowPlan.nameWidth > 0:
-					name.Width(rowPlan.nameWidth).Shrink(0)
+				case rowPlan.NameShrink:
+					name.Shrink(1).MaxWidth(rowPlan.NameMaxWidth)
+				case rowPlan.NameWidth > 0:
+					name.Width(rowPlan.NameWidth).Shrink(0)
 				default:
 					name.Width(nameWidth).MaxWidthPercent(30)
 				}
@@ -226,21 +282,21 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 				name.Width(nameWidth).MaxWidthPercent(30)
 			}
 		}
-		renderToolHeaderSummary(c, face, name, o, tok, layout, rowPlan, summary, fullSummary, failureText, summaryInk, summaryRoll, isGroup, interactiveSummary, hasDiffStats, showFailure, compactGroup, splitLayer)
-		if showStatusPill {
+		renderToolHeaderSummary(c, face, name, o, tok, layout, rowPlan, hs, summaryInk, summaryRoll, compactGroup, actionHost)
+		if hs.ShowStatusPill {
 			pillPadX := float32(6)
-			if !isGroup && filters == nil && rowPlan.pillPadX > 0 {
-				pillPadX = rowPlan.pillPadX
+			if !hs.IsGroup && filters == nil && rowPlan.PillPadX > 0 {
+				pillPadX = rowPlan.PillPadX
 			}
-			pill := ui.Row(c.Key("status-pill")).IgnoreInput(splitLayer).Padding(1, pillPadX).Shrink(0)
+			pill := ui.Row(c.Key("status-pill")).IgnoreInput(hs.SplitLayer).Padding(1, pillPadX).Shrink(0)
 			tok.ApplyToneSurface(pill, tone, false)
 			if tok.Traits.FlatRestingSurfaces {
 				pill.Background(tok.Surface.Canvas)
 			}
-			if isGroup || filters != nil {
+			if hs.IsGroup || filters != nil {
 				pill.MaxWidthPercent(28).MinWidth(0)
-			} else if rowPlan.statusMaxWidth > 0 {
-				pill.MaxWidth(rowPlan.statusMaxWidth).MinWidth(0)
+			} else if rowPlan.StatusMaxWidth > 0 {
+				pill.MaxWidth(rowPlan.StatusMaxWidth).MinWidth(0)
 			}
 			pill.AlignItems(ui.Center).Tooltip(o.Status).Children(func() {
 				renderToolCallRollText(c.Key("status-roll"), statusRoll, displayStatus, tone.Text, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
@@ -251,11 +307,11 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		if o.Elapsed != "" {
 			// Reserve space for typical sub-minute clocks ("12.8 s") on wide
 			// rows while releasing extra blank padding on narrow rows.
-			elapsedMin := toolCallMinElapsedReserve
-			if !isGroup && filters == nil {
-				elapsedMin = rowPlan.elapsedMinWidth
+			elapsedMin := cardcore.MinElapsedReserve
+			if !hs.IsGroup && filters == nil {
+				elapsedMin = rowPlan.ElapsedMinWidth
 			}
-			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(splitLayer).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).
+			elapsedText := ui.Text(c, o.Elapsed).IgnoreInput(hs.SplitLayer).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).
 				TextAlign(ui.End).SingleLine().Ellipsis("…").Tooltip(o.Elapsed).Shrink(0)
 			if elapsedMin > 0 {
 				elapsedText.MinWidth(elapsedMin).MaxWidthPercent(35)
@@ -265,62 +321,89 @@ func toolCallHeader(c *ui.Context, stateOwner, viewOwner ui.Element, expanded *b
 		}
 		if o.HeaderMetadata != nil {
 			metadata := ui.Row(c.Key("metadata")).IgnoreInput(true).Shrink(0).Gap(4).AlignItems(ui.Center).Children(o.HeaderMetadata)
-			services := c.Services()
-			metadata.Draw(func(_ *ui.Painter, r ui.Rect) {
-				w := float32(math.Ceil(float64(r.W)))
-				if w != *metadataWidth {
-					*metadataWidth = w
-					services.Invalidate()
+			if metadataState.draw == nil {
+				services := c.Services()
+				mw := metadataState
+				mw.draw = func(_ *ui.Painter, r ui.Rect) {
+					w := cardcore.CeilNonNegWidth(r.W)
+					if w != mw.width {
+						mw.width = w
+						services.Invalidate()
+					}
 				}
-			})
+			}
+			metadata.Draw(metadataState.draw)
 		}
 		renderToolHeaderStatusSlot(
 			c, stateOwner, box, head, o, tok, tone, statusHandoff,
 			statusLabel, failureText, busyInk, handoffProgress,
-			hasTrailing, splitLayer, visualBusy, success, handoffActive, instantMotion, reduceMotion,
+			hs, handoffActive, instantMotion, reduceMotion, actionHost,
 		)
-		if disclose {
+		if hs.Disclose {
+			useDown, angle := cardcore.DisclosureChevron(openness)
 			arrow := icons.ChevronRight()
-			angle := 90 * openness
-			if openness == 1 {
-				arrow, angle = icons.ChevronDown(), 0
+			if useDown {
+				arrow = icons.ChevronDown()
 			}
-			ui.Icon(c, arrow).IgnoreInput(splitLayer).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
+			ui.Icon(c, arrow).IgnoreInput(hs.SplitLayer).Size(13, 13).Shrink(0).TextColor(chevronInk).Rotate(angle).AccessHidden(true)
 		} else {
 			ui.Box(c).Size(13, 13).Shrink(0).AccessHidden(true)
 		}
 	})
-	return box, head
+	return box, head, actionHost.disclosureEscapeFn
 }
 
-func resolveToolHeaderColors(tok theme.Tokens, o *ToolCallOptions, hovered, showingDetail, visualBusy, retry bool) (iconInk, nameInk, chevronInk, summaryInk, busyInk ui.Color) {
-	iconInk, nameInk, chevronInk = tok.Text.Tertiary, tok.Text.Secondary, tok.Text.Muted
-	if hovered || showingDetail {
-		iconInk, nameInk, chevronInk = tok.Text.Secondary, tok.Text.Primary, tok.Text.Secondary
-	}
+func resolveToolHeaderColors(tok theme.Tokens, o *ToolCallOptions, hovered, showingDetail, visualBusy, retry bool) (tone theme.Tone, iconInk, nameInk, chevronInk, summaryInk, busyInk ui.Color) {
 	if o.IconColor.A == 0 && o.IconTone != ToolIconNeutral {
 		o.IconColor = toolIconTint(tok, o.IconTone, o.IconTint)
 	}
-	if o.IconColor.A != 0 && !(visualBusy && retry) {
-		iconInk = o.IconColor
-		if hovered || showingDetail || visualBusy {
-			iconInk = iconInk.Mix(tok.Text.Primary, .14)
-		}
+	pres := cardcore.ResolveHeaderPresentation(cardcore.HeaderPresentationInput{
+		Failed:         o.Failed,
+		Attention:      o.Attention,
+		HasStatusColor: o.StatusColor.A != 0,
+		HasIconColor:   o.IconColor.A != 0,
+		BusyIconAccent: o.BusyIconAccent,
+		Hovered:        hovered,
+		ShowingDetail:  showingDetail,
+		VisualBusy:     visualBusy,
+		Retry:          retry,
+	})
+	switch pres.Tone {
+	case cardcore.HeaderToneDanger:
+		tone = tok.Status.Danger
+	case cardcore.HeaderToneWarning:
+		tone = tok.Status.Warning
+	case cardcore.HeaderToneCustom:
+		tone = tok.ToneFromSeed(o.StatusColor)
+	default:
+		tone = tok.Status.Neutral
 	}
-	switch {
-	case o.Attention:
+	nameInk, chevronInk = tok.Text.Secondary, tok.Text.Muted
+	if pres.ActiveCopy {
+		nameInk, chevronInk = tok.Text.Primary, tok.Text.Secondary
+	}
+	switch pres.IconInk {
+	case cardcore.IconInkActive:
+		iconInk = tok.Text.Secondary
+	case cardcore.IconInkCustom:
+		iconInk = o.IconColor
+	case cardcore.IconInkCustomMixed:
+		iconInk = o.IconColor.Mix(tok.Text.Primary, .14)
+	case cardcore.IconInkWarning:
 		iconInk = tok.Status.Warning.Mark
-	case o.Failed:
+	case cardcore.IconInkDanger:
 		iconInk = tok.Status.Danger.Mark
-	case visualBusy && !retry && (o.BusyIconAccent || o.IconColor.A == 0):
+	case cardcore.IconInkBusyInfo:
 		iconInk = tok.Status.Info.Mark
+	default:
+		iconInk = tok.Text.Tertiary
 	}
 	summaryInk = tok.Text.Tertiary
 	busyInk = tok.Status.Info.Mark
-	if retry {
+	if pres.RetryBusyInk {
 		busyInk = tok.Text.Muted
 	}
-	return iconInk, nameInk, chevronInk, summaryInk, busyInk
+	return tone, iconInk, nameInk, chevronInk, summaryInk, busyInk
 }
 
 func renderToolHeaderSummary(
@@ -329,57 +412,58 @@ func renderToolHeaderSummary(
 	o ToolCallOptions,
 	tok theme.Tokens,
 	layout toolHeadLayout,
-	rowPlan toolCallRowPlan,
-	summary, fullSummary, failureText string,
+	rowPlan cardcore.RowPlan,
+	hs cardcore.HeaderState,
 	summaryInk ui.Color,
 	summaryRoll motion.TextSwapFrame,
-	isGroup, interactiveSummary, hasDiffStats, showFailure, compactGroup, splitLayer bool,
+	compactGroup bool,
+	actionHost *toolCallHeaderActionHost,
 ) {
-	if isGroup || layout.filters != nil {
-		renderToolGroupSummary(c, face, name, o, tok, layout, summary, fullSummary, showFailure, compactGroup, splitLayer)
+	if hs.IsGroup || layout.filters != nil {
+		renderToolGroupSummary(c, face, name, o, tok, layout, hs.Summary, hs.FullSummary, hs.ShowFailure, compactGroup, hs.SplitLayer)
 		return
 	}
-	if rowPlan.hideSummary {
+	if rowPlan.HideSummary {
 		// Summary has zero remaining budget; omit the slot to avoid a
 		// phantom inter-item gap while head.Label retains full summary.
 		return
 	}
-	if !interactiveSummary && !hasDiffStats && !showFailure {
-		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, true, summary, func(text string, ink ui.Color, ghost bool) ui.Element {
-			return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
-		}).IgnoreInput(splitLayer)
+	if !hs.InteractiveSummary && !hs.HasDiffStats && !hs.ShowFailure {
+		renderToolCallRollText(c.Key("summary-roll"), summaryRoll, hs.Summary, summaryInk, true, hs.Summary, func(text string, ink ui.Color, ghost bool) ui.Element {
+			return ui.Text(c, text).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…")
+		}).IgnoreInput(hs.SplitLayer)
 		return
 	}
 	summaryRow := ui.Row(c.Key("summary-row")).Basis(0).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center)
-	if splitLayer {
+	if hs.SplitLayer {
 		summaryRow.HitTest(filterStripHitTest)
 	}
-	if !interactiveSummary {
-		tip := summary
-		if showFailure {
-			tip = fullSummary
+	if !hs.InteractiveSummary {
+		tip := hs.Summary
+		if hs.ShowFailure {
+			tip = hs.FullSummary
 		}
 		summaryRow.Tooltip(tip)
 	}
 	dangerInk := tok.Status.Danger.Text
 	summaryRow.Children(func() {
-		if summary != "" {
-			if interactiveSummary {
-				renderSummaryLink(c, o, tok, summary, summaryRoll)
+		if hs.Summary != "" {
+			if hs.InteractiveSummary {
+				renderSummaryLink(c, o, tok, hs.Summary, summaryRoll, actionHost)
 			} else {
-				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
-					return ui.Text(c, text).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
-				}).IgnoreInput(splitLayer)
+				renderToolCallRollText(c.Key("summary-roll"), summaryRoll, hs.Summary, summaryInk, false, "", func(text string, col ui.Color, ghost bool) ui.Element {
+					return ui.Text(c, text).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(col).MinWidth(0).SingleLine().Ellipsis("…")
+				}).IgnoreInput(hs.SplitLayer)
 			}
 		}
-		if hasDiffStats {
-			renderDiffStats(c, o.DiffStats, tok, splitLayer)
+		if hs.HasDiffStats {
+			renderDiffStats(c, rowPlan.DiffAddedText, rowPlan.DiffDeletedText, tok, hs.SplitLayer)
 		}
-		if showFailure {
-			if summary != "" || hasDiffStats {
-				ui.Text(c, "·").IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
+		if hs.ShowFailure {
+			if hs.Summary != "" || hs.HasDiffStats {
+				ui.Text(c, "·").IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0)
 			}
-			ui.Text(c, failureText).IgnoreInput(splitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
+			ui.Text(c, layout.failureText).IgnoreInput(hs.SplitLayer).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(dangerInk).Shrink(0).SingleLine()
 		}
 	})
 }
@@ -394,21 +478,23 @@ func renderToolHeaderStatusSlot(
 	statusLabel, failureText string,
 	busyInk ui.Color,
 	handoffProgress float32,
-	hasTrailing, splitLayer, visualBusy, success, handoffActive, instantMotion, reduceMotion bool,
+	hs cardcore.HeaderState,
+	handoffActive, instantMotion, reduceMotion bool,
+	actionHost *toolCallHeaderActionHost,
 ) {
-	renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, success, failureText) }
+	renderSettledMark := func() { renderToolSettledMark(c, o, tok, tone, hs.Success, failureText) }
 
 	slot := ui.Box(c.Key("status-slot")).Size(16, 16).Shrink(0).Center()
-	if hasTrailing {
-		if splitLayer {
+	if hs.HasTrailing {
+		if hs.SplitLayer {
 			slot.HitTest(filterStripHitTest)
 		}
 	} else {
-		slot.IgnoreInput(splitLayer).AccessHidden(true).Tooltip(statusLabel)
+		slot.IgnoreInput(hs.SplitLayer).AccessHidden(true).Tooltip(statusLabel)
 	}
 	slot.Children(func() {
 		var reveal float32
-		if hasTrailing {
+		if hs.HasTrailing {
 			a := o.TrailingAction
 			tip := a.Tooltip
 			if tip == "" {
@@ -418,7 +504,8 @@ func renderToolHeaderStatusSlot(
 			act := button.IconButton(c.Key("trailing-action"), tip, a.Icon, button.Style{
 				Variant: button.Quiet, Size: button.Small, ReduceMotion: reduceMotion,
 			}).Absolute().Top(-3).Start(-3).Size(22, 22).ZIndex(1).
-				Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).OnClick(a.OnClick)
+				Cursor(ui.CursorPointer).Label(a.Label).FocusRingOffset(-1).
+				Bind(actionHost.trailingHandle).OnClick(actionHost.trailingFn)
 			if a.Description != "" {
 				act.Description(a.Description)
 			}
@@ -426,13 +513,9 @@ func renderToolHeaderStatusSlot(
 			actActive := !act.IsDisabled() && (act.Hovered() || act.Focused() || act.Pressed())
 			rowHovered := !box.IsDisabled() && (head.Hovered() || box.Hovered())
 			wantReveal := rowHovered || head.FocusVisible() || actActive
-			target := float32(0)
-			if wantReveal {
-				target = 1
-			}
-			revSt := ui.Local(stateOwner, "tool-call-trailing-reveal", func() toolCallActionRevealState { return toolCallActionRevealState{} })
-			if !revSt.initialized || instantMotion || reduceMotion {
-				revSt.initialized = true
+			revSt := ui.Local(stateOwner, "tool-call-trailing-reveal", func() cardcore.TrailingRevealState { return cardcore.TrailingRevealState{} })
+			target, jump := revSt.Step(wantReveal, instantMotion, reduceMotion)
+			if jump {
 				reveal = stateOwner.Jump("trailing-reveal", target)
 			} else {
 				reveal = stateOwner.AnimateTo("trailing-reveal", target, toolCallHoverMotion)
@@ -451,12 +534,12 @@ func renderToolHeaderStatusSlot(
 
 		markLayer := ui.Box(c.Key("status-mark-layer")).Absolute().Top(0).Start(0).Size(16, 16).Center().
 			IgnoreInput(true).AccessHidden(true)
-		if hasTrailing && reveal > 0 {
-			markScale := 1 - .15*reveal
-			markLayer.Opacity(1-reveal).Scale(markScale, markScale)
+		if hs.HasTrailing && reveal > 0 {
+			markOpacity, markScale := cardcore.MarkLayerTransform(reveal)
+			markLayer.Opacity(markOpacity).Scale(markScale, markScale)
 		}
 		markLayer.Children(func() {
-			if visualBusy {
+			if hs.VisualBusy {
 				spinner.Spinner(c, spinner.Options{Size: spinner.Small, Color: busyInk, ReduceMotion: reduceMotion}).AccessHidden(true)
 				return
 			}
@@ -465,15 +548,10 @@ func renderToolHeaderStatusSlot(
 	})
 }
 
-func applyToolHeadRadius(head, face ui.Element, layout toolHeadLayout, openness float32, showingDetail bool, cardRadius float32) {
+func applyToolHeadRadius(head, face ui.Element, mode cardcore.HeadMode, openness float32, showingDetail bool, cardRadius float32) {
 	r := theme.NestedRadius(cardRadius, theme.BorderWidthBase)
 	tl, tr, br, bl := r, r, r, r
-	switch {
-	case layout.mode == toolHeadGroupContained:
-		if openness > 0 {
-			br, bl = 0, 0
-		}
-	case layout.mode == toolHeadCall && showingDetail:
+	if cardcore.SquareHeadBottomCorners(mode, openness, showingDetail) {
 		bl, br = 0, 0
 	}
 	head.Radius(tl, tr, br, bl)
@@ -481,32 +559,40 @@ func applyToolHeadRadius(head, face ui.Element, layout toolHeadLayout, openness 
 }
 
 func renderToolSettledMark(c *ui.Context, o ToolCallOptions, tok theme.Tokens, tone theme.Tone, success bool, failureText string) {
-	switch {
-	case success && o.ResultMark != nil:
+	kind := cardcore.ResolveSettledMark(
+		success,
+		o.ResultMark != nil,
+		o.StatusIcon != nil,
+		o.Failed,
+		o.Attention,
+		o.SoftAttention,
+		failureText != "",
+		o.StatusColor.A != 0,
+		o.Status != "",
+	)
+	switch kind {
+	case cardcore.SettledMarkResult:
 		o.ResultMark()
-	case !success && o.StatusIcon != nil:
+	case cardcore.SettledMarkStatusIcon:
 		ui.Icon(c, o.StatusIcon).Size(13, 13).TextColor(tone.Mark).AccessHidden(true)
-	case !success && !o.Failed && !o.Attention && o.SoftAttention && failureText == "":
+	case cardcore.SettledMarkSoftAttentionDot:
 		// Subdued amber indicator dot for deferrable/optional questions
 		// without escalating the card surface or status pill to warning.
 		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark.Mix(tok.Text.Muted, .32))
-	case !success && !o.Failed && !o.Attention && failureText == "" && o.StatusColor.A != 0:
+	case cardcore.SettledMarkStatusColorDot:
 		ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(tone.Mark)
-	case !success && !o.Failed && !o.Attention && failureText == "" && o.Status == "":
+	case cardcore.SettledMarkUnknownIcon:
 		ui.Icon(c, icons.CircleDashed()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
+	case cardcore.SettledMarkSessionWaiting:
+		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionWaiting, Label: o.Status}).AccessHidden(true)
+	case cardcore.SettledMarkSessionError:
+		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionError, Label: o.Status}).AccessHidden(true)
 	default:
-		dotTone := status.SessionIdle
-		switch {
-		case o.Attention:
-			dotTone = status.SessionWaiting
-		case o.Failed || failureText != "":
-			dotTone = status.SessionError
-		}
-		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: dotTone, Label: o.Status}).AccessHidden(true)
+		status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionIdle, Label: o.Status}).AccessHidden(true)
 	}
 }
 
-func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summary string, summaryRoll motion.TextSwapFrame) {
+func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summary string, summaryRoll motion.TextSwapFrame, actionHost *toolCallHeaderActionHost) {
 	summaryLabel := o.OpenSummaryLabel
 	if summaryLabel == "" {
 		summaryLabel = summary
@@ -514,7 +600,7 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 	// The summary target is a disclosure surface with selectable text layered beside it.
 	btn := ui.ButtonBase(c.Key("summary-target")).MinWidth(0).Shrink(1).MinHeight(20).Padding(0).
 		AlignItems(ui.Center).Radius(tok.Radius.Small).Cursor(ui.CursorPointer).
-		Label(summaryLabel).Tooltip(summaryLabel).OnClick(o.OnOpenSummary)
+		Label(summaryLabel).Tooltip(summaryLabel).Bind(actionHost.summaryHandle).OnClick(actionHost.summaryFn)
 	tok.ConfigureFocusRing(btn, false).FocusRingOffset(1)
 	ink := tok.Action.InlineText
 	if btn.Pressed() || btn.Hovered() || btn.FocusVisible() {
@@ -531,14 +617,14 @@ func renderSummaryLink(c *ui.Context, o ToolCallOptions, tok theme.Tokens, summa
 	})
 }
 
-func renderDiffStats(c *ui.Context, stats *ToolCallDiffStats, tok theme.Tokens, splitLayer bool) {
+func renderDiffStats(c *ui.Context, addedText, deletedText string, tok theme.Tokens, splitLayer bool) {
 	ui.Row(c.Key("diff-stats")).IgnoreInput(splitLayer).Shrink(0).Gap(4).AlignItems(ui.Center).Children(func() {
-		if stats.Added > 0 {
-			ui.Text(c, "+"+strconv.Itoa(stats.Added)).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
+		if addedText != "" {
+			ui.Text(c, addedText).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
 				TextColor(tok.Diff.AddedText).Shrink(0).SingleLine()
 		}
-		if stats.Deleted > 0 {
-			ui.Text(c, "−"+strconv.Itoa(stats.Deleted)).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
+		if deletedText != "" {
+			ui.Text(c, deletedText).FontSize(tok.Typography.Caption).FontWeight(500).FontFeatures("tnum").
 				TextColor(tok.Diff.DeletedText).Shrink(0).SingleLine()
 		}
 	})
@@ -546,38 +632,25 @@ func renderDiffStats(c *ui.Context, stats *ToolCallDiffStats, tok theme.Tokens, 
 
 func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOptions, tok theme.Tokens, layout toolHeadLayout, summary, fullSummary string, showFailure, compactGroup, splitLayer bool) {
 	filters, failureText := layout.filters, layout.failureText
-	maxNamePct := float32(34)
-	if filters != nil {
-		if compactGroup {
-			face.Padding(0, 6).PaddingStart(8)
-		} else {
-			face.Padding(0, 8).PaddingStart(10)
-		}
-		maxNamePct = 23
+	metrics := cardcore.ResolveGroupSummaryMetrics(filters != nil, showFailure, compactGroup)
+	if metrics.OverrideFacePad {
+		face.Padding(0, metrics.PadEnd).PaddingStart(metrics.PadStart)
 	}
 	measuredName := toolGroupNameWidth(c, name, tok, o.Name)
-	if expandableCardWidth(o.NameWidth) {
+	if cardcore.IsValidWidth(o.NameWidth) {
 		measuredName = min(o.NameWidth, measuredName)
 	}
-	name.Width(measuredName).MaxWidthPercent(maxNamePct)
+	name.Width(measuredName).MaxWidthPercent(metrics.MaxNamePct)
 	if summary != "" || showFailure {
 		tip := summary
-		maxPct := float32(36)
-		if filters != nil {
-			maxPct = 24
-		}
 		if showFailure {
 			tip = fullSummary
-			maxPct = 42
-			if filters != nil {
-				maxPct = 34
-			}
 		}
 		count := ui.Row(c.Key("group-count")).IgnoreInput(splitLayer).Padding(1.5, 6).Radius(tok.Radius.Small).Background(tok.Surface.Inset)
 		if tok.Traits.StrokeElevation {
 			count.Border(theme.BorderWidthBase, tok.Border.Subtle)
 		}
-		count.MaxWidthPercent(maxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
+		count.MaxWidthPercent(metrics.CountMaxPct).MinWidth(0).Gap(4).AlignItems(ui.Center).Tooltip(tip).Children(func() {
 			if summary != "" {
 				ui.Text(c, summary).FontSize(tok.Typography.Micro).FontWeight(500).FontFeatures("tnum").TextColor(tok.Text.Tertiary).MinWidth(0).SingleLine().Ellipsis("…")
 			}
@@ -596,17 +669,40 @@ func renderToolGroupSummary(c *ui.Context, face, name ui.Element, o ToolCallOpti
 	}
 }
 
-func toolHeaderElements(c *ui.Context, expanded *bool, splitLayer bool) (box, face, head ui.Element) {
+func toolHeaderElements(c *ui.Context, stateOwner ui.Element, expanded *bool, splitLayer bool) (box, face, head ui.Element, actionHost *toolCallHeaderActionHost) {
+	if stateOwner != (ui.Element{}) {
+		actionHost = ui.Local(stateOwner, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
+	}
 	if splitLayer {
 		// Interactive children (group filters or clickable summary target) and the
 		// disclosure are keyboard siblings. Passive header text and spare space
 		// pass through to the full-row disclosure underneath.
-		box = ui.Grid(c).Columns(1).FillWidth().MinWidth(0).Children(func() {
-			head = ui.CollapsibleBase(c.Key("disclose"), expanded).Trigger.ColumnStart(1).RowStart(1)
+		box = ui.Grid(c).Columns(1).FillWidth().MinWidth(0)
+		if actionHost == nil {
+			actionHost = ui.Local(box, "tool-call-header-actions", func() toolCallHeaderActionHost { return toolCallHeaderActionHost{} })
+		}
+		box.Children(func() {
+			if expanded != nil {
+				// Bind CollapsibleBase to a per-frame mirror synced from *expanded so
+				// build-time toggleInput never mutates caller state before post-build
+				// ancestor Disabled modifiers and live DisclosureActions validation run.
+				actionHost.disclosureMirror = *expanded
+				head = ui.CollapsibleBase(c.Key("disclose"), &actionHost.disclosureMirror).Trigger.ColumnStart(1).RowStart(1)
+			} else {
+				head = ui.Row(c.Key("disclose")).ColumnStart(1).RowStart(1)
+			}
 			face = ui.Row(c.Key("content")).ColumnStart(1).RowStart(1).HitTest(filterStripHitTest)
 		})
 	} else if expanded != nil {
-		head = ui.CollapsibleBase(c, expanded).Trigger
+		var mirror *bool
+		if actionHost != nil {
+			actionHost.disclosureMirror = *expanded
+			mirror = &actionHost.disclosureMirror
+		} else {
+			m := *expanded
+			mirror = &m
+		}
+		head = ui.CollapsibleBase(c, mirror).Trigger
 		face = head
 		box = head
 	} else {
@@ -614,7 +710,7 @@ func toolHeaderElements(c *ui.Context, expanded *bool, splitLayer bool) (box, fa
 		face = head
 		box = head
 	}
-	return box, face, head
+	return box, face, head, actionHost
 }
 
 func configureHeaderDisclosure(head ui.Element, expanded *bool, openness float32, instantMotion bool, tok theme.Tokens) float32 {
@@ -634,13 +730,9 @@ func configureHeaderDisclosure(head ui.Element, expanded *bool, openness float32
 	// single ToolCall), animate only chevron rotation after the initial build so
 	// resting cards never request extra frames.
 	if openness < 0 {
-		target := float32(0)
-		if expanded != nil && *expanded {
-			target = 1
-		}
-		st := ui.Local(head, "chevron-motion", func() toolCallChevronState { return toolCallChevronState{} })
-		if !st.initialized || instantMotion {
-			st.initialized = true
+		st := ui.Local(head, "chevron-motion", func() cardcore.ChevronMotionState { return cardcore.ChevronMotionState{} })
+		target, jump := st.Step(expanded != nil && *expanded, instantMotion)
+		if jump {
 			openness = head.Jump("chevron", target)
 		} else {
 			openness = head.AnimateTo("chevron", target, toolCallChevronMotion)

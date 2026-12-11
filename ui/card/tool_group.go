@@ -1,10 +1,11 @@
 package card
 
 import (
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -29,12 +30,14 @@ const (
 // ToolGroupState tracks one stage across streamed updates and navigation.
 // Keep one state for each stage's lifetime.
 type ToolGroupState struct {
-	open, initialized, following, reveal bool
-	manualOpen, lastOpen                 bool
-	filter                               string
-	bar                                  toolbar.State
-	previousReveals                      []string
-	temporary                            map[string]bool
+	core      cardcore.GroupState
+	bar       toolbar.State
+	filterBuf []cardcore.GroupFilter
+	ordered   []cardcore.OrderedFilter
+	items     []toolbar.Item
+	checked   []bool
+	badges    []badge.Options
+	groups    [1]toolbar.Group
 }
 
 // Close dismisses the category overflow menu. Hosts can call it before
@@ -70,6 +73,12 @@ type ToolGroupOptions struct {
 	FilterLabel, MoreLabel string
 }
 
+type groupRailPainter struct {
+	contained, compact, rtl bool
+	ink                     ui.Color
+	draw                    func(*ui.Painter, ui.Rect)
+}
+
 // ToolGroup presents a parent heading and chronological child rows.
 // A new stage opens as rows arrive and folds once when the next prose starts.
 // A manually reopened group, an active reader or an outstanding request keeps
@@ -79,57 +88,23 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	if state == nil {
 		return ui.Element{}
 	}
-	if state.initialized && state.open != state.lastOpen {
-		state.manualOpen = state.open
-		if !state.open {
-			state.Close()
-		}
-	}
-	arrival := false
-	if !slices.Equal(state.previousReveals, o.RevealIDs) {
-		var previous map[string]struct{}
-		if len(state.previousReveals) > 8 && len(o.RevealIDs) > 8 {
-			previous = make(map[string]struct{}, len(state.previousReveals))
-			for _, id := range state.previousReveals {
-				if id != "" {
-					previous[id] = struct{}{}
-				}
-			}
-		}
-		for _, id := range o.RevealIDs {
-			_, alreadyRevealed := previous[id]
-			if id == "" || alreadyRevealed || previous == nil && slices.Contains(state.previousReveals, id) {
-				continue
-			}
-			arrival = true
-			if state.filter != "" {
-				if state.temporary == nil {
-					state.temporary = make(map[string]bool)
-				}
-				state.temporary[id] = true
-			}
-		}
-		state.previousReveals = slices.Replace(state.previousReveals, 0, len(state.previousReveals), o.RevealIDs...)
-	}
-	attention := o.Reveal || len(o.RevealIDs) > 0
-	switch {
-	case !state.initialized:
-		state.open = !o.FollowingText || o.Reading || attention
-	case arrival || o.Reveal && !state.reveal:
-		state.open = true
-		state.Close()
-	case o.FollowingText && !state.following && !state.manualOpen && !o.Reading && !attention && !state.bar.MoreOpen:
-		state.open = false
-	}
-	state.initialized, state.following, state.reveal, state.lastOpen = true, o.FollowingText, o.Reveal, state.open
-	if state.filter != "" && !slices.ContainsFunc(o.Filters, func(f ToolGroupFilter) bool { return f.ID == state.filter && f.Count > 0 }) {
-		state.filter = ""
-		clear(state.temporary)
-	}
 	root := ui.Column(c).Role(ui.RoleGroup).FillWidth().MinWidth(0)
+	coreFilters := state.copyCoreFilters(o.Filters)
+	syncRes := state.core.Sync(cardcore.GroupSyncInput{
+		FollowingText: o.FollowingText,
+		Reading:       o.Reading,
+		Reveal:        o.Reveal,
+		MoreOpen:      state.bar.MoreOpen,
+		Unavailable:   root.IsDisabled() || c.WindowHidden(),
+		RevealIDs:     o.RevealIDs,
+		Filters:       coreFilters,
+	})
+	if syncRes.CloseOverflow {
+		state.Close()
+	}
 	activity := watchToolCallMotion(c, root, o.Header.ReduceMotion)
 	target, motion := float32(0), groupCloseMotion
-	if state.open {
+	if state.core.Open {
 		target, motion = 1, groupOpenMotion
 	}
 	instant := activity.paused()
@@ -139,53 +114,48 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 	} else {
 		progress = root.AnimateTo("disclosure", target, motion)
 	}
-	// Keep the displayed subset during a fold; clearing it earlier would
-	// briefly mount the full timeline while the clipped viewport is moving.
-	if !state.open && progress == 0 {
-		state.filter = ""
-		clear(state.temporary)
-	}
+	state.core.SettleFold(progress)
 	tok := theme.TokensOf(c)
-	panelVisible := o.Rows != nil && (state.open || progress > 0)
+	panelVisible := o.Rows != nil && (state.core.Open || progress > 0)
 	frameFill := tok.Surface.Base
 	containerFill := tok.Surface.Subtle
 	if tok.Traits.FlatRestingSurfaces {
 		containerFill = tok.Surface.Base
 	}
 	containerEdge := tok.PanelBorder()
-	if o.Header.Attention && !state.open {
+	if o.Header.Attention && !state.core.Open {
 		// Once open, the pending request card inside leads the emphasis.
 		containerEdge = tok.Status.Warning.Border
 	}
-	groupW, _ := resolveAvailableWidth(c, root)
-	compactGroup := groupW > 0 && groupW < toolGroupNarrowWidth
+	groupW := resolveAvailableWidth(c, root)
+	compactGroup := cardcore.IsNarrowGroup(groupW)
 	renderHeader := func() ui.Element {
 		var filters func()
 		if len(o.Filters) != 0 {
-			items, label, more := o.Filters, o.FilterLabel, o.MoreLabel
-			filters = func() { state.renderFilters(c, items, label, more, compactGroup) }
+			label, more := o.FilterLabel, o.MoreLabel
+			filters = func() { state.renderFilters(c, root, coreFilters, label, more, compactGroup) }
 		}
 		header := o.Header
-		suppressBusyVisual := state.open && header.Busy
+		suppressBusyVisual := state.core.Open && header.Busy
 		if suppressBusyVisual {
 			// The visible invocations own the motion. Keep the aggregate
 			// status readable even when a filter hides the running rows while
 			// preserving header.Busy as execution truth.
 			header.StatusColor = tok.Status.Info.Text
 		}
-		mode := toolHeadGroupContained
+		mode := cardcore.HeadGroupContained
 		if o.Style == ToolGroupSeparated {
-			mode = toolHeadGroupSeparated
+			mode = cardcore.HeadGroupSeparated
 		}
 		layout := toolHeadLayout{mode: mode, suppressBusy: suppressBusyVisual, failureText: o.FailureText, filters: filters}
-		_, head := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.open, header, progress, layout, tok, activity)
+		_, head, _ := toolCallHeader(c.Key("head"), root, ui.Element{}, &state.core.Open, header, progress, layout, tok, activity)
 		return head
 	}
 	renderPanel := func(head ui.Element, contained bool) {
 		// The gap belongs to the moving panel. At zero height the next
 		// paragraph lands at its final baseline without a last-frame hop.
 		panel := ui.Column(c.Key("panel")).FillWidth().MinWidth(0).Shrink(0).ClipY()
-		if !state.open && panel.FocusWithin() {
+		if !state.core.Open && panel.FocusWithin() {
 			head.Focus()
 		}
 		if !panelVisible {
@@ -193,78 +163,47 @@ func ToolGroup(c *ui.Context, state *ToolGroupState, o ToolGroupOptions) ui.Elem
 			panel.Hidden(true)
 			return
 		}
-		panel.Disabled(!state.open).DimDisabled(false).AccessHidden(!state.open)
+		panel.Disabled(!state.core.Open).DimDisabled(false).AccessHidden(!state.core.Open)
 		railInk := tok.Border.Hairline
 		rtl := c.Direction() == ui.RightToLeft
 		panel.Children(func() {
 			rows := ui.Column(c.Key("rows")).FillWidth().MinWidth(0).Shrink(0)
-			switch {
-			case contained && compactGroup:
-				rows.Padding(6, 5, 6).PaddingStart(14).Gap(4)
-			case contained:
-				rows.Padding(6, 7, 7).PaddingStart(27).Gap(4)
-			case compactGroup:
-				rows.Padding(6, 0, 0).PaddingStart(12).Gap(5)
-			default:
-				rows.Padding(6, 0, 0).PaddingStart(27).Gap(5)
-			}
+			top, end, bottom, start, gap := cardcore.GroupRowsPadding(contained, compactGroup)
+			rows.Padding(top, end, bottom).PaddingStart(start).Gap(gap)
 			// Draw a quiet vertical tree rail aligned beneath the parent header's
 			// leading icon center at desktop widths, tightened on narrow viewports
 			// to avoid nested double-indentation on child cards.
-			rows.Draw(func(p *ui.Painter, r ui.Rect) {
-				if r.H <= 14 {
-					return
-				}
-				var x float32
-				switch {
-				case compactGroup && contained:
-					x = r.X + 7
-					if rtl {
-						x = r.X + r.W - 8
+			rp := ui.Local(rows, "rail-painter", func() groupRailPainter { return groupRailPainter{} })
+			rp.contained = contained
+			rp.compact = compactGroup
+			rp.rtl = rtl
+			rp.ink = railInk
+			if rp.draw == nil {
+				rp.draw = func(p *ui.Painter, r ui.Rect) {
+					rx, ry, rw, rh, ok := cardcore.GroupRailRect(r.X, r.Y, r.W, r.H, rp.contained, rp.compact, rp.rtl)
+					if !ok {
+						return
 					}
-				case compactGroup:
-					x = r.X + 6
-					if rtl {
-						x = r.X + r.W - 7
-					}
-				case contained:
-					x = r.X + 17
-					if rtl {
-						x = r.X + r.W - 18
-					}
-				default:
-					x = r.X + 18
-					if rtl {
-						x = r.X + r.W - 19
-					}
+					p.Fill(ui.Rect{X: rx, Y: ry, W: rw, H: rh}, rp.ink, .5)
 				}
-				topPad, bottomPad := float32(1), float32(9)
-				if contained {
-					topPad, bottomPad = 6, 12
-				}
-				if r.H <= topPad+bottomPad {
-					return
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y + topPad, W: 1, H: r.H - topPad - bottomPad}, railInk, .5)
-			})
+			}
+			rows.Draw(rp.draw)
 			rows.Children(o.Rows)
 			natural := rows.LayoutBounds().H
-			if instant || state.open && progress == 1 && panel.Settled("height") {
+			if instant || state.core.Open && progress == 1 && panel.Settled("height") {
 				// At rest the rows own layout, including streamed output and wrapping.
 				panel.Jump("height", natural)
 				return
 			}
 			// Animate actual occupied space. A long output arriving during a fold
 			// must not multiply the partially revealed height or shift the prose.
-			height := float32(0)
-			if state.open {
-				height = natural
-			} else if progress == 1 {
+			height, jumpNatural := cardcore.GroupPanelHeightTarget(state.core.Open, progress, natural)
+			if jumpNatural {
 				panel.Jump("height", natural)
 			}
 			panel.Height(panel.AnimateTo("height", height, motion))
-			if progress < .55 {
-				rows.Opacity(.68 + .32*progress/.55)
+			if opacity, apply := cardcore.GroupPanelOpacity(progress); apply {
+				rows.Opacity(opacity)
 			}
 		})
 	}
