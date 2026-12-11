@@ -2,13 +2,8 @@ package compare
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-const (
-	labelInsetDIP     float32 = 12
-	labelClearanceDIP float32 = 14
-	labelFadeBandDIP  float32 = 28
 )
 
 // renderDualViewport mounts both full-size aligned viewports inside root.
@@ -18,62 +13,30 @@ const (
 // Complementary ClipInsetPercent resolves against the current frame's laid-out
 // width in both painting and hit-testing, preventing lag during resizes.
 func renderDualViewport(c *ui.Context, shown float32, rtl, ignoreContentInput bool, before, after func()) {
-	hideBefore := shown <= 0
-	hideAfter := shown >= 1
-
-	c.Key("after")
-	afterLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).MinWidth(0).MinHeight(0)
-	if hideAfter {
-		afterLayer.Invisible()
-	} else {
-		if ignoreContentInput {
-			afterLayer.IgnoreInput(true)
-		}
-		if !hideBefore {
-			clipTrailing(afterLayer, shown, rtl)
-		}
-	}
-	afterLayer.Children(func() {
-		if after != nil {
-			after()
-		}
-	})
-
-	c.Key("before")
-	beforeLayer := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).MinWidth(0).MinHeight(0)
-	if hideBefore {
-		beforeLayer.Invisible()
-	} else {
-		if ignoreContentInput {
-			beforeLayer.IgnoreInput(true)
-		}
-		if !hideAfter {
-			clipLeading(beforeLayer, shown, rtl)
-		}
-	}
-	beforeLayer.Children(func() {
-		if before != nil {
-			before()
-		}
-	})
+	layout := comparecore.ComputeDualViewport(shown, rtl)
+	renderViewportLayer(c, "after", layout.After, ignoreContentInput, after)
+	renderViewportLayer(c, "before", layout.Before, ignoreContentInput, before)
 }
 
-func clipLeading(layer ui.Element, shown float32, rtl bool) {
-	pct := shown * 100
-	if rtl {
-		layer.ClipInsetPercent(0, 0, 0, max(0, 100-pct), 0)
-		return
+func renderViewportLayer(c *ui.Context, key string, layer comparecore.ViewportLayer, ignoreContentInput bool, body func()) {
+	c.Key(key)
+	box := ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).MinWidth(0).MinHeight(0)
+	if layer.Invisible {
+		box.Invisible()
+	} else {
+		if ignoreContentInput {
+			box.IgnoreInput(true)
+		}
+		if layer.Clipped {
+			in := layer.Insets
+			box.ClipInsetPercent(in.Top, in.Right, in.Bottom, in.Left, 0)
+		}
 	}
-	layer.ClipInsetPercent(0, max(0, 100-pct), 0, 0, 0)
-}
-
-func clipTrailing(layer ui.Element, shown float32, rtl bool) {
-	pct := shown * 100
-	if rtl {
-		layer.ClipInsetPercent(0, pct, 0, 0, 0)
-		return
-	}
-	layer.ClipInsetPercent(0, 0, 0, pct, 0)
+	box.Children(func() {
+		if body != nil {
+			body()
+		}
+	})
 }
 
 func renderCornerLabels(c *ui.Context, root ui.Element, shown, radius float32, rtl bool, beforeLabel, afterLabel string, tok *theme.Tokens) {
@@ -81,10 +44,9 @@ func renderCornerLabels(c *ui.Context, root ui.Element, shown, radius float32, r
 		return
 	}
 	w := root.LayoutBounds().W
-	divX := dividerXFor(shown, w, rtl)
 	pillRadius := tok.Radius.Control
 	if radius > 0 {
-		pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, labelInsetDIP))
+		pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, comparecore.LabelInsetDIP))
 	}
 
 	c.Key("labels")
@@ -93,23 +55,21 @@ func renderCornerLabels(c *ui.Context, root ui.Element, shown, radius float32, r
 			c.Key("before-label")
 			pill := cornerLabelPill(c, pillRadius, tok, beforeLabel)
 			if rtl {
-				pill.Top(labelInsetDIP).Right(labelInsetDIP)
+				pill.Top(comparecore.LabelInsetDIP).Right(comparecore.LabelInsetDIP)
 			} else {
-				pill.Top(labelInsetDIP).Left(labelInsetDIP)
+				pill.Top(comparecore.LabelInsetDIP).Left(comparecore.LabelInsetDIP)
 			}
-			vis := labelVisibility(shown, w, divX, pill.LayoutBounds().W, true, rtl)
-			pill.Opacity(vis)
+			pill.Opacity(comparecore.LabelVisibility(shown, w, pill.LayoutBounds().W, true, rtl))
 		}
 		if afterLabel != "" {
 			c.Key("after-label")
 			pill := cornerLabelPill(c, pillRadius, tok, afterLabel)
 			if rtl {
-				pill.Top(labelInsetDIP).Left(labelInsetDIP)
+				pill.Top(comparecore.LabelInsetDIP).Left(comparecore.LabelInsetDIP)
 			} else {
-				pill.Top(labelInsetDIP).Right(labelInsetDIP)
+				pill.Top(comparecore.LabelInsetDIP).Right(comparecore.LabelInsetDIP)
 			}
-			vis := labelVisibility(shown, w, divX, pill.LayoutBounds().W, false, rtl)
-			pill.Opacity(vis)
+			pill.Opacity(comparecore.LabelVisibility(shown, w, pill.LayoutBounds().W, false, rtl))
 		}
 	})
 }
@@ -131,23 +91,4 @@ func cornerLabelPill(c *ui.Context, radius float32, tok *theme.Tokens, text stri
 				TextColor(tok.Text.Primary).
 				SingleLine()
 		})
-}
-
-func labelVisibility(shown, width, divX, badgeW float32, leading, rtl bool) float32 {
-	// Before the first layout pass, fall back to a normalized visibility ramp
-	// so hidden-side badges do not flash on initial mount at 0 or 1.
-	if width <= 0 || badgeW <= 0 {
-		if leading {
-			return smoothstep(0.08, 0.22, shown)
-		}
-		return smoothstep(0.08, 0.22, 1-shown)
-	}
-	occupied := labelInsetDIP + badgeW + labelClearanceDIP
-	var available float32
-	if leading != rtl {
-		available = divX
-	} else {
-		available = width - divX
-	}
-	return smoothstep(occupied, occupied+labelFadeBandDIP, available)
 }

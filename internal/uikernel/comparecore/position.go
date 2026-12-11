@@ -1,0 +1,268 @@
+package comparecore
+
+import (
+	"math"
+	"strconv"
+	"time"
+)
+
+// Interaction selects which region of a comparison viewport responds to
+// pointer dragging.
+type Interaction uint8
+
+const (
+	// SurfaceDrag lets pointer presses and drags anywhere on the viewport move
+	// the divider, and clicks glide it to the clicked position.
+	SurfaceDrag Interaction = iota
+	// HandleOnly restricts pointer dragging to the divider rail and handle band
+	// so interactive controls inside both visible viewports remain clickable.
+	HandleOnly
+)
+
+// EdgeBehavior controls how a comparison divider presents itself when resting
+// at either edge (0 or 1).
+type EdgeBehavior uint8
+
+const (
+	// EdgePeek collapses the divider into a compact centered edge grab tab at
+	// 0 and 1 so hidden viewports can always be pulled back into view.
+	EdgePeek EdgeBehavior = iota
+	// EdgeHide fades out the divider line and handle when resting at 0 or 1.
+	EdgeHide
+)
+
+// Pane identifies which viewport slot is active in a curtain-wipe transition.
+type Pane uint8
+
+const (
+	// Before selects the leading viewport (equivalent to position 1).
+	Before Pane = iota
+	// After selects the trailing viewport (equivalent to position 0).
+	After
+)
+
+// MotionKind classifies which spring profile drives a comparison divider motion.
+type MotionKind uint8
+
+const (
+	// MotionGlide drives pointer clicks, double-click resets, and external updates.
+	MotionGlide MotionKind = iota
+	// MotionKey drives discrete keyboard steps.
+	MotionKey
+	// MotionFlick drives release-velocity flick-to-edge inertia.
+	MotionFlick
+)
+
+const (
+	// SpringPrecision is the convergence threshold shared by comparison and
+	// curtain-wipe spring animations.
+	SpringPrecision float64 = 0.0005
+	// LabelInsetDIP is the corner inset in DIPs used to position corner badges
+	// and compute nested corner radii.
+	LabelInsetDIP float32 = 12
+
+	defaultPosition  float64 = 0.5
+	defaultKeyStep   float64 = 0.05
+	minCoarseKeyStep float64 = 0.15
+
+	dragThresholdDIP float32 = 2.5
+	flickMinSpeedDIP float32 = 420
+	handleHitHalfDIP float32 = 16
+	edgeHitWidthDIP  float32 = 20
+	edgeHitHalfHDIP  float32 = 34
+	edgeSnapMargin   float32 = 0.03
+	wipeFadeMargin   float32 = 0.04
+	settledEpsilon   float32 = 0.0005
+
+	labelClearanceDIP float32 = 14
+	labelFadeBandDIP  float32 = 28
+)
+
+var percentLabels = func() [101]string {
+	var out [101]string
+	for i := range out {
+		out[i] = strconv.Itoa(i) + "%"
+	}
+	return out
+}()
+
+// FormatPercent formats a percentage in [0, 100] as a zero-allocation cached
+// string ("0%" through "100%"). Non-finite NaN and negative values clamp to
+// "0%"; values >= 100 (including +Inf) clamp to "100%".
+func FormatPercent(pct float64) string {
+	if math.IsNaN(pct) || pct <= 0 {
+		return percentLabels[0]
+	}
+	if pct >= 100 {
+		return percentLabels[100]
+	}
+	n := int(math.Round(pct))
+	if n < 0 {
+		n = 0
+	} else if n > 100 {
+		n = 100
+	}
+	return percentLabels[n]
+}
+
+// SanitizeRadius returns r when it is finite and positive, and 0 otherwise.
+func SanitizeRadius(r float32) float32 {
+	if !isFinite32(r) || r <= 0 {
+		return 0
+	}
+	return r
+}
+
+func isFinite32(v float32) bool {
+	f := float64(v)
+	return !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+
+func isFinite64(v float64) bool {
+	return !math.IsNaN(v) && !math.IsInf(v, 0)
+}
+
+func abs32(v float32) float32 {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
+func clamp01(v float32) float32 {
+	if !isFinite32(v) || v <= 0 {
+		return 0
+	}
+	if v >= 1 {
+		return 1
+	}
+	return v
+}
+
+func clampPosition(v float64) float64 {
+	if math.IsNaN(v) {
+		return defaultPosition
+	}
+	if v <= 0 {
+		return 0
+	}
+	if v >= 1 {
+		return 1
+	}
+	return v
+}
+
+func resolveKeyStep(step float64) (fine, coarse float64) {
+	fine = defaultKeyStep
+	if isFinite64(step) && step > 0 && step <= 1 {
+		fine = step
+	}
+	coarse = min(1.0, max(fine*3, minCoarseKeyStep))
+	return fine, coarse
+}
+
+func sameFloat(a, b float64) bool {
+	return a == b || (math.IsNaN(a) && math.IsNaN(b))
+}
+
+func smoothstep64(edge0, edge1, x float64) float32 {
+	if math.IsNaN(edge0) || math.IsNaN(edge1) || math.IsNaN(x) {
+		return 0
+	}
+	if edge1 <= edge0 {
+		if x >= edge1 {
+			return 1
+		}
+		return 0
+	}
+	if x <= edge0 {
+		return 0
+	}
+	if x >= edge1 {
+		return 1
+	}
+	d := edge1 - edge0
+	if !isFinite64(d) || d <= 0 {
+		return 0
+	}
+	t := clamp01(float32((x - edge0) / d))
+	return t * t * (3 - 2*t)
+}
+
+func smoothstep(edge0, edge1, x float32) float32 {
+	return smoothstep64(float64(edge0), float64(edge1), float64(x))
+}
+
+func dividerX(shown, width float32, rtl bool) float32 {
+	if !isFinite32(width) || width <= 0 {
+		return 0
+	}
+	s := clamp01(shown)
+	if rtl {
+		return (1 - s) * width
+	}
+	return s * width
+}
+
+func positionFromX(x float64, width float32, rtl bool) float64 {
+	if !isFinite32(width) || width <= 0 || !isFinite64(x) {
+		return defaultPosition
+	}
+	frac := x / float64(width)
+	if rtl {
+		frac = 1 - frac
+	}
+	return clampPosition(frac)
+}
+
+// clampFlickVelocity bounds release velocity below the critically damped
+// overshoot threshold (w * dist) so flicking into 0 or 1 preserves wrist
+// momentum while settling monotonically without hidden clamping bounce.
+func clampFlickVelocity(vPos, dist float32, springDuration time.Duration) float32 {
+	if !isFinite32(vPos) || !isFinite32(dist) || dist <= 0 || springDuration <= 0 {
+		return 0
+	}
+	w := 2 * math.Pi / springDuration.Seconds()
+	limit := min(12.0, w*float64(dist)*0.92)
+	if !isFinite64(limit) || limit <= 0 {
+		return 0
+	}
+	lim := float32(limit)
+	if vPos > lim {
+		return lim
+	}
+	if vPos < -lim {
+		return -lim
+	}
+	return vPos
+}
+
+func atEdge(shown float32) bool {
+	s := clamp01(shown)
+	return s <= settledEpsilon || s >= 1-settledEpsilon
+}
+
+func edgeProximity(shown float32) float32 {
+	s := clamp01(shown)
+	d := min(s, 1-s)
+	return 1 - smoothstep(0, edgeSnapMargin, d)
+}
+
+// stepPosition applies delta to cur in full float64 precision, clamping to
+// [0, 1] and snapping residual IEEE-754 endpoint drift without truncating fine
+// caller step sizes or existing caller precision.
+func stepPosition(cur, delta float64) float64 {
+	c := clampPosition(cur)
+	if math.IsNaN(delta) {
+		return c
+	}
+	next := clampPosition(c + delta)
+	eps := min(1e-12, math.Abs(delta)*1e-3)
+	if next <= eps {
+		return 0
+	}
+	if 1-next <= eps {
+		return 1
+	}
+	return next
+}

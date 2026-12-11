@@ -1,27 +1,9 @@
 package compare
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-const (
-	dividerCoreWidthDIP float32 = 1.5
-	dividerCaseWidthDIP float32 = 3.5
-
-	handleRestWidthDIP   float32 = 28
-	handleRestHeightDIP  float32 = 28
-	handleHoverGrowDIP   float32 = 2
-	handlePressShrinkDIP float32 = 1.5
-
-	peekWidthDIP      float32 = 6
-	peekHoverWidthDIP float32 = 8
-	peekHeightDIP     float32 = 44
-
-	wipeCoreWidthDIP float32 = 2
-	wipeCaseWidthDIP float32 = 4
 )
 
 type comparePalette struct {
@@ -82,7 +64,7 @@ type dividerPaintParams struct {
 	shown        float32
 	radius       float32
 	rtl          bool
-	edge         EdgeBehavior
+	edge         comparecore.EdgeBehavior
 	hoverLevel   float32
 	pressLevel   float32
 	focused      bool
@@ -90,186 +72,113 @@ type dividerPaintParams struct {
 	chevronPath  *ui.Path
 }
 
+func fromUIRect(r ui.Rect) comparecore.Rect {
+	return comparecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func toUIRect(r comparecore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
 func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params dividerPaintParams) {
-	if r.W <= 0 || r.H <= 0 {
-		return
+	focusWidth := pal.focus.Width
+	if focusWidth <= 0 {
+		focusWidth = theme.BorderWidthStrong
 	}
-	edgeT := edgeProximity(params.shown)
-	if params.edge == EdgeHide {
-		vis := 1 - edgeT
-		if vis <= 0.001 {
-			if params.focused {
-				paintFrameFocusRing(p, r, params.radius, pal.focus, params.highContrast)
-			}
-			return
-		}
-		divX := r.X + dividerXFor(params.shown, r.W, params.rtl)
-		paintDividerLine(p, r, divX, pal, vis)
-		paintCenterHandle(p, r, divX, pal, params.hoverLevel, params.pressLevel, params.focused, params.highContrast, vis, params.chevronPath)
-		return
+	layout := comparecore.ComputeDividerLayout(comparecore.DividerLayoutInput{
+		Bounds:       fromUIRect(r),
+		Shown:        params.shown,
+		Radius:       params.radius,
+		RTL:          params.rtl,
+		Edge:         params.edge,
+		Hover:        params.hoverLevel,
+		Press:        params.pressLevel,
+		Focused:      params.focused,
+		HighContrast: params.highContrast,
+		FocusWidth:   focusWidth,
+		FocusOffset:  pal.focus.Offset,
+		FocusHasHalo: pal.focus.Halo.A > 0,
+	})
+	if layout.FrameFocus.Visible {
+		paintFocusRing(p, layout.FrameFocus, pal.focus)
 	}
-
-	divX := r.X + dividerXFor(params.shown, r.W, params.rtl)
-	lineVis := 1 - edgeT
-	if lineVis > 0.001 {
-		paintDividerLine(p, r, divX, pal, lineVis)
+	if layout.Line.Visible {
+		paintDividerLine(p, layout.Line, pal)
 	}
-	if edgeT < 0.999 {
-		paintCenterHandle(p, r, divX, pal, params.hoverLevel, params.pressLevel, params.focused && edgeT < 0.5, params.highContrast, 1-edgeT, params.chevronPath)
+	if layout.Handle.Visible {
+		paintCenterHandle(p, layout.Handle, pal, params.chevronPath)
 	}
-	if edgeT > 0.001 {
-		onLeft := divX <= r.X+r.W*0.5
-		paintEdgePeekTab(p, r, onLeft, pal, params.hoverLevel, params.pressLevel, params.focused && edgeT >= 0.5, params.highContrast, edgeT)
+	if layout.Peek.Visible {
+		paintEdgePeekTab(p, layout.Peek, pal)
 	}
 }
 
-func paintDividerLine(p *ui.Painter, r ui.Rect, divX float32, pal comparePalette, vis float32) {
-	cx := clampPaintX(divX, r.X+dividerCoreWidthDIP*0.5, r.X+r.W-dividerCoreWidthDIP*0.5)
-	caseRect := ui.Rect{X: cx - dividerCaseWidthDIP*0.5, Y: r.Y, W: dividerCaseWidthDIP, H: r.H}
-	coreRect := ui.Rect{X: cx - dividerCoreWidthDIP*0.5, Y: r.Y, W: dividerCoreWidthDIP, H: r.H}
-	p.Fill(caseRect, pal.lineCase.Alpha(vis), 0)
-	p.Fill(coreRect, pal.lineCore.Alpha(vis), 0)
+func paintDividerLine(p *ui.Painter, line comparecore.DividerLineLayout, pal comparePalette) {
+	p.Fill(toUIRect(line.CaseRect), pal.lineCase.Alpha(line.Alpha), 0)
+	p.Fill(toUIRect(line.CoreRect), pal.lineCore.Alpha(line.Alpha), 0)
 }
 
-func paintCenterHandle(p *ui.Painter, r ui.Rect, divX float32, pal comparePalette, hover, press float32, focused, highContrast bool, vis float32, chevronPath *ui.Path) {
-	w := handleRestWidthDIP + handleHoverGrowDIP*hover - handlePressShrinkDIP*press
-	h := handleRestHeightDIP + handleHoverGrowDIP*hover - handlePressShrinkDIP*press
-	if h > r.H-4 {
-		h = max(16, r.H-4)
-		w = min(w, h)
-	}
-	halfW := w * 0.5
-	cx := clampPaintX(divX, r.X+halfW+2, r.X+r.W-halfW-2)
-	cy := r.Y + r.H*0.5
-	box := ui.Rect{X: cx - halfW, Y: cy - h*0.5, W: w, H: h}
-	radius := min(w, h) * 0.5
+func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comparePalette, chevronPath *ui.Path) {
+	p.Fill(toUIRect(h.Collar), pal.lineCase.Alpha(h.Alpha), h.CollarRadius)
 
-	// Subtle outer contrast collar keeps the pill crisp on both white and black content.
-	collar := ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}
-	p.Fill(collar, pal.lineCase.Alpha(vis), radius+1)
-
-	fill := pal.handleFill
 	edge := pal.handleEdge
-	ink := pal.handleInk
-	if press > 0.01 {
-		edge = edge.Mix(ink, press)
+	if h.PressMix > 0.01 {
+		edge = edge.Mix(pal.handleInk, h.PressMix)
 	}
-	p.Fill(box, fill.Alpha(vis), radius)
-	p.Stroke(box, edge.Alpha(vis), radius, theme.BorderWidthBase)
-
-	// Paired outward chevrons expand gently on hover for tactile direction cues.
-	spread := float32(3.6) + 1.0*hover - 0.5*press
-	chevW := float32(2.6)
-	chevH := float32(3.8)
-	const strokeW float32 = 1.5
+	box := toUIRect(h.Box)
+	p.Fill(box, pal.handleFill.Alpha(h.Alpha), h.Radius)
+	p.Stroke(box, edge.Alpha(h.Alpha), h.Radius, theme.BorderWidthBase)
 
 	if chevronPath == nil {
 		chevronPath = &ui.Path{}
 	}
 	chevronPath.Reset()
-	chevronPath.MoveTo(cx-spread, cy-chevH)
-	chevronPath.LineTo(cx-spread-chevW, cy)
-	chevronPath.LineTo(cx-spread, cy+chevH)
-	chevronPath.MoveTo(cx+spread, cy-chevH)
-	chevronPath.LineTo(cx+spread+chevW, cy)
-	chevronPath.LineTo(cx+spread, cy+chevH)
-	p.StrokePath(chevronPath, strokeW, ink.Alpha(vis))
+	for _, chev := range h.Chevrons {
+		chevronPath.MoveTo(chev[0].X, chev[0].Y)
+		chevronPath.LineTo(chev[1].X, chev[1].Y)
+		chevronPath.LineTo(chev[2].X, chev[2].Y)
+	}
+	p.StrokePath(chevronPath, h.ChevronStroke, pal.handleInk.Alpha(h.Alpha))
 
-	if focused {
-		paintCompareFocusRing(p, box, radius, pal.focus, highContrast, vis)
+	if h.Focus.Visible {
+		paintFocusRing(p, h.Focus, pal.focus)
 	}
 }
 
-func paintEdgePeekTab(p *ui.Painter, r ui.Rect, onLeft bool, pal comparePalette, hover, press float32, focused, highContrast bool, vis float32) {
-	tabW := peekWidthDIP + (peekHoverWidthDIP-peekWidthDIP)*hover - 0.5*press
-	tabH := min(peekHeightDIP+4*hover, max(20, r.H-12))
-	cy := r.Y + r.H*0.5
-	var x float32
-	if onLeft {
-		x = r.X + 2
-	} else {
-		x = r.X + r.W - tabW - 2
-	}
-	box := ui.Rect{X: x, Y: cy - tabH*0.5, W: tabW, H: tabH}
-	radius := tabW * 0.5
-
-	collar := ui.Rect{X: box.X - 1, Y: box.Y - 1, W: box.W + 2, H: box.H + 2}
-	p.Fill(collar, pal.lineCase.Alpha(vis), radius+1)
+func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal comparePalette) {
+	p.Fill(toUIRect(tab.Collar), pal.lineCase.Alpha(tab.Alpha), tab.CollarRadius)
 
 	edge := pal.peekEdge
-	if hover > 0.01 || press > 0.01 {
-		edge = edge.Mix(pal.handleInk, max(hover, press))
+	if tab.EdgeMix > 0 {
+		edge = edge.Mix(pal.handleInk, tab.EdgeMix)
 	}
-	p.Fill(box, pal.peekFill.Alpha(vis), radius)
-	p.Stroke(box, edge.Alpha(vis), radius, theme.BorderWidthBase)
+	box := toUIRect(tab.Box)
+	p.Fill(box, pal.peekFill.Alpha(tab.Alpha), tab.Radius)
+	p.Stroke(box, edge.Alpha(tab.Alpha), tab.Radius, theme.BorderWidthBase)
+	p.Fill(toUIRect(tab.Bar), pal.peekMark.Alpha(tab.Alpha), tab.BarRadius)
 
-	// Center vertical grip bar inside the slim edge tab.
-	barW := float32(1.5)
-	barH := min(tabH*0.44, 18)
-	bar := ui.Rect{X: box.X + (box.W-barW)*0.5, Y: cy - barH*0.5, W: barW, H: barH}
-	p.Fill(bar, pal.peekMark.Alpha(vis), barW*0.5)
-
-	if focused {
-		paintCompareFocusRing(p, box, radius, pal.focus, highContrast, vis)
+	if tab.Focus.Visible {
+		paintFocusRing(p, tab.Focus, pal.focus)
 	}
 }
 
-func paintCompareFocusRing(p *ui.Painter, box ui.Rect, radius float32, focus theme.FocusTokens, highContrast bool, vis float32) {
-	width := focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
+func paintFocusRing(p *ui.Painter, ring comparecore.FocusRingLayout, focus theme.FocusTokens) {
+	ringColor := focus.Ring
+	haloColor := focus.Halo
+	if ring.Alpha < 1 {
+		ringColor = ringColor.Alpha(ring.Alpha)
+		haloColor = haloColor.Alpha(ring.Alpha)
 	}
-	expand := focus.Offset + width
-	ring := ui.Rect{X: box.X - expand, Y: box.Y - expand, W: box.W + 2*expand, H: box.H + 2*expand}
-	ringRadius := max(0, radius+expand)
-	if highContrast && focus.Halo.A > 0 {
-		halo := ui.Rect{X: ring.X - 1, Y: ring.Y - 1, W: ring.W + 2, H: ring.H + 2}
-		p.Stroke(halo, focus.Halo.Alpha(vis), ringRadius+1, width+2)
+	if ring.HasHalo {
+		p.Stroke(toUIRect(ring.Halo), haloColor, ring.HaloRadius, ring.HaloWidth)
 	}
-	p.Stroke(ring, focus.Ring.Alpha(vis), ringRadius, width)
-}
-
-// paintFrameFocusRing renders an inset keyboard focus outline around the
-// viewport when SurfaceDrag+EdgeHide hides the handle at 0 or 1.
-func paintFrameFocusRing(p *ui.Painter, r ui.Rect, radius float32, focus theme.FocusTokens, highContrast bool) {
-	width := focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	inset := width * 0.5
-	if highContrast && focus.Halo.A > 0 {
-		inset += 1
-	}
-	frame := ui.Rect{X: r.X + inset, Y: r.Y + inset, W: r.W - 2*inset, H: r.H - 2*inset}
-	if frame.W <= 0 || frame.H <= 0 {
-		return
-	}
-	innerRadius := max(0, radius-inset)
-	if highContrast && focus.Halo.A > 0 {
-		p.Stroke(frame, focus.Halo, innerRadius, width+2)
-	}
-	p.Stroke(frame, focus.Ring, innerRadius, width)
+	p.Stroke(toUIRect(ring.Ring), ringColor, ring.RingRadius, ring.RingWidth)
 }
 
 func paintWipeSweepLine(p *ui.Painter, r ui.Rect, shown float32, rtl bool, pal comparePalette) {
-	if r.W <= 0 || r.H <= 0 {
+	line := comparecore.ComputeWipeSweepLine(fromUIRect(r), shown, rtl)
+	if !line.Visible {
 		return
 	}
-	vis := smoothstep(0, wipeFadeMargin, shown) * smoothstep(0, wipeFadeMargin, 1-shown)
-	if vis <= 0.001 {
-		return
-	}
-	divX := r.X + dividerXFor(shown, r.W, rtl)
-	cx := clampPaintX(divX, r.X+wipeCoreWidthDIP*0.5, r.X+r.W-wipeCoreWidthDIP*0.5)
-	caseRect := ui.Rect{X: cx - wipeCaseWidthDIP*0.5, Y: r.Y, W: wipeCaseWidthDIP, H: r.H}
-	coreRect := ui.Rect{X: cx - wipeCoreWidthDIP*0.5, Y: r.Y, W: wipeCoreWidthDIP, H: r.H}
-	p.Fill(caseRect, pal.lineCase.Alpha(vis), 0)
-	p.Fill(coreRect, pal.lineCore.Alpha(vis), 0)
-}
-
-func clampPaintX(x, lo, hi float32) float32 {
-	if hi < lo {
-		return (lo + hi) * 0.5
-	}
-	return float32(math.Max(float64(lo), math.Min(float64(hi), float64(x))))
+	paintDividerLine(p, line, pal)
 }

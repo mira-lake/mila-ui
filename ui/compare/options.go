@@ -1,12 +1,10 @@
 package compare
 
 import (
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -114,65 +112,25 @@ type WipeOptions struct {
 	ReduceMotion bool
 }
 
-type motionKind uint8
-
-const (
-	motionGlide motionKind = iota
-	motionKey
-	motionFlick
-)
-
-const (
-	defaultPosition  float64 = 0.5
-	defaultKeyStep   float64 = 0.05
-	minCoarseKeyStep float64 = 0.15
-
-	dragThresholdDIP float32 = 2.5
-	flickMinSpeedDIP float32 = 420
-	handleHitHalfDIP float32 = 16
-	edgeHitWidthDIP  float32 = 20
-	edgeHitHalfHDIP  float32 = 34
-	edgeSnapMargin   float32 = 0.03
-	wipeFadeMargin   float32 = 0.04
-	settledEpsilon   float32 = 0.0005
-)
-
 var (
 	compareGlideSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0, Precision: 0.0005},
+		Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0, Precision: comparecore.SpringPrecision},
 	}
 	compareKeySpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0, Precision: 0.0005},
+		Spring: ui.SpringOptions{Duration: theme.DurationNormal, Bounce: 0, Precision: comparecore.SpringPrecision},
 	}
 	compareHoverAnim = ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseOut}
 	comparePressAnim = ui.Animation{Duration: theme.DurationPress, Ease: ui.EaseOut}
-
-	percentLabels = func() [101]string {
-		var out [101]string
-		for i := range out {
-			out[i] = strconv.Itoa(i) + "%"
-		}
-		return out
-	}()
 )
 
-func formatPercent(pct float64) string {
-	n := int(math.Round(pct))
-	if n < 0 {
-		n = 0
-	} else if n > 100 {
-		n = 100
-	}
-	return percentLabels[n]
-}
-
-func wipeSpring(duration time.Duration) ui.Animation {
-	d := duration
-	if d <= 0 {
-		d = theme.DurationRelease
-	}
+func wipeSpring(duration time.Duration, velocity float32) ui.Animation {
 	return ui.Animation{
-		Spring: ui.SpringOptions{Duration: d, Bounce: 0, Precision: 0.0005},
+		Spring: ui.SpringOptions{
+			Duration:  duration,
+			Bounce:    0,
+			Precision: comparecore.SpringPrecision,
+			Velocity:  velocity,
+		},
 	}
 }
 
@@ -181,115 +139,29 @@ func flickSpring(velocity float32) ui.Animation {
 		Spring: ui.SpringOptions{
 			Duration:  theme.DurationSpring,
 			Bounce:    0,
-			Precision: 0.0005,
+			Precision: comparecore.SpringPrecision,
 			Velocity:  velocity,
 		},
 	}
 }
 
-func clampPosition(v float64) float64 {
-	if math.IsNaN(v) {
-		return defaultPosition
+func toCoreInteraction(mode Interaction) comparecore.Interaction {
+	if mode == HandleOnly {
+		return comparecore.HandleOnly
 	}
-	if v <= 0 {
-		return 0
-	}
-	if v >= 1 {
-		return 1
-	}
-	return v
+	return comparecore.SurfaceDrag
 }
 
-func sanitizeRadius(r float32) float32 {
-	if !uimath.IsFinite(r) || r <= 0 {
-		return 0
+func toCoreEdge(edge EdgeBehavior) comparecore.EdgeBehavior {
+	if edge == EdgeHide {
+		return comparecore.EdgeHide
 	}
-	return r
+	return comparecore.EdgePeek
 }
 
-func resolveKeyStep(step float64) (fine, coarse float64) {
-	fine = defaultKeyStep
-	if uimath.IsFinite(step) && step > 0 && step <= 1 {
-		fine = step
+func toCorePane(pane Pane) comparecore.Pane {
+	if pane == After {
+		return comparecore.After
 	}
-	coarse = min(1.0, max(fine*3, minCoarseKeyStep))
-	return fine, coarse
-}
-
-func sameFloat(a, b float64) bool {
-	return a == b || (math.IsNaN(a) && math.IsNaN(b))
-}
-
-func smoothstep(edge0, edge1, x float32) float32 {
-	if edge1 <= edge0 {
-		if x >= edge1 {
-			return 1
-		}
-		return 0
-	}
-	t := uimath.Clamp01Finite((x - edge0) / (edge1 - edge0))
-	return t * t * (3 - 2*t)
-}
-
-func dividerXFor(shown, width float32, rtl bool) float32 {
-	if width <= 0 {
-		return 0
-	}
-	if rtl {
-		return (1 - shown) * width
-	}
-	return shown * width
-}
-
-func posFromX(x, width float32, rtl bool) float64 {
-	if width <= 0 || !uimath.IsFinite(x) {
-		return defaultPosition
-	}
-	frac := float64(x / width)
-	if rtl {
-		frac = 1 - frac
-	}
-	return clampPosition(frac)
-}
-
-// clampFlickVelocity bounds release velocity below the critically damped
-// overshoot threshold (w * dist) so flicking into 0 or 1 preserves wrist
-// momentum while settling monotonically without hidden clamping bounce.
-func clampFlickVelocity(vPos, dist float32) float32 {
-	if !uimath.IsFinite(vPos) || dist <= 0 {
-		return 0
-	}
-	w := float32(2 * math.Pi / theme.DurationSpring.Seconds())
-	limit := min(float32(12), w*dist*0.92)
-	if vPos > limit {
-		return limit
-	}
-	if vPos < -limit {
-		return -limit
-	}
-	return vPos
-}
-
-func atEdge(shown float32) bool {
-	return shown <= settledEpsilon || shown >= 1-settledEpsilon
-}
-
-func edgeProximity(shown float32) float32 {
-	d := min(shown, 1-shown)
-	return 1 - smoothstep(0, edgeSnapMargin, d)
-}
-
-// stepPosition applies delta to cur in full float64 precision, clamping to
-// [0, 1] and snapping residual IEEE-754 endpoint drift without truncating fine
-// caller step sizes or existing caller precision.
-func stepPosition(cur, delta float64) float64 {
-	next := clampPosition(cur + delta)
-	eps := min(1e-12, math.Abs(delta)*1e-3)
-	if next <= eps {
-		return 0
-	}
-	if 1-next <= eps {
-		return 1
-	}
-	return next
+	return comparecore.Before
 }
