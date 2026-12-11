@@ -2,9 +2,9 @@ package floatingpanel
 
 import (
 	"strconv"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -60,75 +60,66 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 	if state == nil {
 		return ui.Element{}
 	}
-	state.syncSource(source)
+	state.core.SyncSource(toCoreSource(source))
 
-	label := o.Label
-	if label == "" {
-		label = o.Title
-	}
-	submitLabel := o.SubmitLabel
+	spec := floatingpanelcore.ResolveTextSpec(floatingpanelcore.TextSpecInput{
+		Title:       o.Title,
+		Label:       o.Label,
+		SubmitLabel: o.SubmitLabel,
+		CancelLabel: o.CancelLabel,
+		Multiline:   o.Multiline,
+		MinLines:    o.MinLines,
+		MaxLines:    o.MaxLines,
+	})
+	submitLabel := spec.SubmitLabel
 	if submitLabel == "" {
-		if o.Multiline {
-			submitLabel = i18n.Text(c, "floatingPanelSubmit", nil)
-		} else {
-			submitLabel = i18n.Text(c, "floatingPanelSave", nil)
-		}
+		submitLabel = i18n.Text(c, spec.SubmitLocaleKey, nil)
 	}
-	cancelLabel := o.CancelLabel
+	cancelLabel := spec.CancelLabel
 	if cancelLabel == "" {
-		if o.Multiline {
-			cancelLabel = i18n.Text(c, "floatingPanelBack", nil)
-		} else {
-			cancelLabel = i18n.Text(c, "floatingPanelCancel", nil)
-		}
-	}
-
-	minLines := o.MinLines
-	if minLines <= 0 {
-		minLines = 3
-	}
-	maxLines := o.MaxLines
-	if maxLines < minLines {
-		maxLines = max(6, minLines)
+		cancelLabel = i18n.Text(c, spec.CancelLocaleKey, nil)
 	}
 
 	actions := draftActions{
-		state: state, source: source, options: o,
-		generation: state.openGeneration, epoch: state.epoch,
+		state:      state,
+		source:     source,
+		options:    o,
+		generation: state.core.OpenGeneration(),
+		epoch:      state.core.Epoch(),
 	}
 	return buildPanel(c, state, o.PanelOptions, func() {
 		tok := theme.TokensOf(c)
 		var editor ui.Element
+		errText := state.core.Error()
+		open := state.core.IsOpen()
 		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			focused := state.open && (state.inputHandle.Focused(c) || state.focusInput)
+			focused := open && (state.inputHandle.Focused(c) || state.core.HasFocusInput())
 			ui.Box(c).FillWidth().MinWidth(0).Children(func() {
 				c.Key(actions.epoch)
 				if o.Multiline {
-					editor = textarea.TextArea(c, &state.draft, textarea.Options{
-						Label:       label,
+					editor = textarea.TextArea(c, &state.core.Draft, textarea.Options{
+						Label:       spec.Label,
 						Placeholder: o.Placeholder,
-						MinLines:    minLines,
-						MaxLines:    maxLines,
+						MinLines:    spec.MinLines,
+						MaxLines:    spec.MaxLines,
 						ReadOnly:    o.Busy,
-						Invalid:     state.errorText != "",
+						Invalid:     errText != "",
 					})
 				} else {
-					editor = input.Input(c, &state.draft, input.Options{
-						Label:       label,
+					editor = input.Input(c, &state.core.Draft, input.Options{
+						Label:       spec.Label,
 						Placeholder: o.Placeholder,
 						ReadOnly:    o.Busy,
-						Invalid:     state.errorText != "",
+						Invalid:     errText != "",
 					})
 				}
 
 				editor.OnChange(func() {
-					if state.errorText != "" && actions.current() {
-						state.errorText = ""
-					}
+					state.core.ClearErrorForSession(actions.generation, actions.epoch)
 				})
-				actions.bindEditor(editor)
+				actions.bindEditor(c, editor)
 
-				if state.open {
+				if open {
 					editor.Bind(&state.inputHandle)
 				}
 
@@ -136,8 +127,7 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				// or starting composition never leaves the editor stuck transparent;
 				// override to transparent only while the shifted overlay is active.
 				editor.PlaceholderColor(tok.Text.Muted)
-				showShiftedPlaceholder := o.Placeholder != "" && state.draft == "" && !editor.Composing() && focused && !o.Busy
-				if showShiftedPlaceholder {
+				if floatingpanelcore.ShowShiftedPlaceholder(o.Placeholder, state.core.Draft, editor.Composing(), focused, o.Busy) {
 					editor.PlaceholderColor(ui.Transparent)
 					var phBox ui.Element
 					if o.Multiline {
@@ -157,27 +147,18 @@ func TextPanel(c *ui.Context, state *State, source Source, o TextPanelOptions) u
 				}
 			})
 
-			if state.open {
-				if state.focusInput {
-					state.inputHandle.Focus(c)
-					state.focusInput = false
-				}
-				if sel := state.selection; sel != selectionNone {
-					n := utf8.RuneCountInString(state.draft)
-					end := n
-					if sel == selectionAll || (sel == selectionOnOpen && !o.Multiline) {
-						end = 0
-					}
-					editor.SetTextSelection(n, end)
-					state.selection = selectionNone
-				}
+			if state.core.ConsumeFocusInput() {
+				state.inputHandle.Focus(c)
+			}
+			if start, end, apply := state.core.ConsumeTextSelection(o.Multiline); apply {
+				editor.SetTextSelection(start, end)
 			}
 
-			if state.errorText != "" {
+			if errText != "" {
 				var errMsg ui.Element
 				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(5).Children(func() {
 					ui.Icon(c, icons.AlertCircle()).Size(13, 13).Shrink(0).TextColor(tok.Status.Danger.Text).AccessHidden(true)
-					errMsg = ui.Text(c, state.errorText).
+					errMsg = ui.Text(c, errText).
 						Grow(1).MinWidth(0).
 						FontSize(tok.Typography.Caption).
 						TextColor(tok.Status.Danger.Text).

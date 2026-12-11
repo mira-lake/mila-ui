@@ -2,6 +2,7 @@ package floatingpanel
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
@@ -20,131 +21,118 @@ type draftActions struct {
 	options    TextPanelOptions
 	generation uint64
 	epoch      uint64
-	pending    *draftAction
-}
-
-type actionKind uint8
-
-const (
-	noAction actionKind = iota
-	cancelAction
-	submitAction
-)
-
-type actionStage uint8
-
-const (
-	actionQueued actionStage = iota
-	actionArmed
-	actionReady
-)
-
-type draftAction struct {
-	kind  actionKind
-	stage actionStage
+	pending    *floatingpanelcore.PendingAction
 }
 
 func (a *draftActions) current() bool {
-	return a.state.open && a.state.openGeneration == a.generation && a.state.epoch == a.epoch
+	return a.state.core.MatchesSession(a.generation, a.epoch)
 }
 
 func (a *draftActions) cancel() {
-	if a.pending != nil && a.pending.kind == noAction {
-		a.pending.kind = cancelAction
-	}
+	a.pending.Queue(floatingpanelcore.ActionCancel, a.generation, a.epoch, a.current(), a.options.Busy)
 }
 
 func (a *draftActions) submit() {
-	if a.pending != nil && a.pending.kind == noAction {
-		a.pending.kind = submitAction
-	}
+	a.pending.Queue(floatingpanelcore.ActionSubmit, a.generation, a.epoch, a.current(), a.options.Busy)
 }
 
-func (a *draftActions) bindEditor(editor ui.Element) {
-	a.pending = ui.Local(editor, "fp-action", func() draftAction { return draftAction{} })
+func (a *draftActions) bindEditor(c *ui.Context, editor ui.Element) {
+	a.pending = ui.Local(editor, "fp-action", func() floatingpanelcore.PendingAction {
+		return floatingpanelcore.PendingAction{}
+	})
 	preedit := overlay.TrackPreedit(editor)
+	services := c.Services()
 	editor.OnTextKey(func(k ui.TextKey) bool {
-		if k.Key != ui.KeyEnter && k.Key != ui.KeyEscape {
+		kind := floatingpanelcore.TextKeyOther
+		switch k.Key {
+		case ui.KeyEnter:
+			kind = floatingpanelcore.TextKeyEnter
+		case ui.KeyEscape:
+			kind = floatingpanelcore.TextKeyEscape
+		}
+		if kind == floatingpanelcore.TextKeyOther {
 			return false
 		}
-		if !a.current() || preedit.Composing(k) {
-			return true
-		}
-		if k.Key == ui.KeyEscape {
+		curr := a.current()
+		dec := floatingpanelcore.EvaluateTextKey(floatingpanelcore.TextKeyInput{
+			Kind:           kind,
+			HasSubmitMod:   k.Mods == ui.Ctrl || k.Mods == ui.Super,
+			HasAnyMod:      k.Mods != 0,
+			Multiline:      a.options.Multiline,
+			Busy:           a.options.Busy,
+			SessionCurrent: curr,
+			Composing:      preedit.Composing(k),
+		})
+		switch dec.Action {
+		case floatingpanelcore.TextKeyClose:
 			a.state.Close()
-			return true
+		case floatingpanelcore.TextKeyConfirm:
+			// Consume the confirm key immediately and deliver through the
+			// deferred pipeline so the next build syncs live host source,
+			// Busy, and OnConfirm before confirmation runs.
+			if a.pending.QueueSubmitText(k.Text(), a.generation, a.epoch, curr, a.options.Busy) {
+				services.Invalidate()
+			}
 		}
-		multiline := a.options.Multiline
-		submit := (!multiline && k.Mods == 0) || (multiline && (k.Mods == ui.Ctrl || k.Mods == ui.Super))
-		if submit && !a.options.Busy {
-			a.confirm(k.Text())
-		}
-		return submit
+		return dec.Consumed
 	})
 }
 
 func (a *draftActions) dispatch(c *ui.Context, probe ui.Element, available func() bool) {
-	if a.pending == nil || a.pending.kind == noAction {
-		return
-	}
-	if a.options.Busy && a.pending.kind == submitAction {
-		*a.pending = draftAction{}
+	stage, active := a.pending.PrepareDispatch(a.options.Busy, a.generation, a.epoch)
+	if !active {
 		return
 	}
 	services := c.Services()
-	switch a.pending.stage {
-	case actionQueued:
+	switch stage {
+	case floatingpanelcore.StageQueued:
 		// An ancestor can be hidden after TextPanel returns. Let layout commit
 		// before arming the action for delivery in the next frame.
 		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if a.pending.stage == actionQueued {
-				a.pending.stage = actionArmed
+			if a.pending.AdvanceQueuedPaint() {
 				services.Invalidate()
 			}
 		})
-	case actionArmed:
+	case floatingpanelcore.StageArmed:
 		// The route or anchor can disappear in the delivery frame. Verify both
 		// after layout commits, then defer host confirmation to the next build
 		// pass so callbacks never execute inside paint.
 		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
-			if a.pending.stage != actionArmed {
-				return
+			curr := a.current()
+			hostAvail := curr && available()
+			anchorAvail := false
+			if hostAvail {
+				_, anchorAvail = a.state.readAnchor(c)
 			}
-			if !a.current() || !available() {
-				*a.pending = draftAction{}
+			if a.pending.AdvanceArmedPaint(curr, hostAvail, anchorAvail) {
 				services.Invalidate()
-				return
 			}
-			if _, ok := a.state.readAnchor(c); !ok {
-				*a.pending = draftAction{}
-				services.Invalidate()
-				return
-			}
-			a.pending.stage = actionReady
-			services.Invalidate()
 		})
-	case actionReady:
+	case floatingpanelcore.StageReady:
 		key := draftActionKey{
-			token:      a.state.keyToken,
+			token:      a.state.core.EnsureKeyToken(),
 			generation: a.generation,
 			epoch:      a.epoch,
 		}
 		mount.ScheduleAction(c, key, func() {
-			if a.pending == nil || a.pending.kind == noAction || a.pending.stage != actionReady {
+			curr := a.current()
+			lost := a.state.core.AnchorLost()
+			hostAvail := curr && available() && !lost
+			anchorAvail := false
+			if hostAvail {
+				_, anchorAvail = a.state.readAnchor(c)
+			}
+			kind, value, hasValue, ok := a.pending.TakeReady(a.generation, a.epoch, curr, hostAvail, lost, anchorAvail, a.options.Busy)
+			if !ok {
 				return
 			}
-			kind := a.pending.kind
-			*a.pending = draftAction{}
-			if !a.current() || !available() || a.state.anchorLost {
-				return
-			}
-			if _, ok := a.state.readAnchor(c); !ok {
-				return
-			}
-			if kind == cancelAction {
+			if kind == floatingpanelcore.ActionCancel {
 				a.state.Close()
 			} else {
-				a.confirm(a.state.draft)
+				if !hasValue {
+					value = a.state.core.Draft
+				}
+				a.confirm(value)
 			}
 			services.Invalidate()
 		})
@@ -152,23 +140,10 @@ func (a *draftActions) dispatch(c *ui.Context, probe ui.Element, available func(
 }
 
 func (a *draftActions) confirm(value string) {
-	s, o := a.state, a.options
-	s.draft = value
-	if o.OnConfirm == nil {
-		s.Close()
+	change, invoke := a.state.core.PrepareConfirm(toCoreSource(a.source), value, a.options.OnConfirm != nil, a.options.ConfirmUnchanged)
+	if !invoke {
 		return
 	}
-	if o.ConfirmUnchanged || value != a.source.Value {
-		err := o.OnConfirm(Change{ID: a.source.ID, Revision: a.source.Revision, Value: value})
-		if !a.current() {
-			return
-		}
-		if err != nil {
-			s.errorText = err.Error()
-			s.focusInput = true
-			return
-		}
-	}
-	s.errorText = ""
-	s.Close()
+	err := a.options.OnConfirm(Change{ID: change.ID, Revision: change.Revision, Value: change.Value})
+	a.state.core.FinishConfirm(a.generation, a.epoch, err)
 }

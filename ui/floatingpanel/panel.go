@@ -1,7 +1,6 @@
 package floatingpanel
 
 import (
-	"math"
 	"slices"
 	"strconv"
 	"time"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -20,13 +20,6 @@ import (
 )
 
 const (
-	defaultPanelWidth  float32 = 360
-	minPanelWidth      float32 = 220
-	panelEdgeMargin    float32 = 12
-	panelAnchorGap     float32 = 8
-	defaultEstPanelH   float32 = 196
-	maxMorphShiftX     float32 = 18
-	maxMorphShiftY     float32 = 12
 	backdropBlurRadius float32 = 3
 	exitMotionDuration         = overlay.ExitDuration
 )
@@ -73,6 +66,19 @@ type PanelOptions struct {
 	OnClose         func()
 }
 
+func toCorePlacement(p Placement) floatingpanelcore.Placement {
+	switch p {
+	case PlacementBelow:
+		return floatingpanelcore.PlacementBelow
+	case PlacementAbove:
+		return floatingpanelcore.PlacementAbove
+	case PlacementEnd:
+		return floatingpanelcore.PlacementEnd
+	default:
+		return floatingpanelcore.PlacementAuto
+	}
+}
+
 // Trigger renders a button bound to o.Anchor when non-nil, or to state.Anchor()
 // otherwise. Because each ui.Handle may bind to at most one control per build,
 // mount at most one default Trigger (o.Anchor == nil) per State, or pass a
@@ -99,17 +105,16 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 		anchor     *ui.Handle
 		generation uint64
 	}
-	type binding struct {
-		target   target
-		canceled bool
-	}
-	current := target{state: state, anchor: anchor, generation: state.openGeneration}
-	bound := ui.Local(b, "fp-trigger", func() binding { return binding{target: current} })
-	accept := bound.target == current && !bound.canceled
-	bound.target, bound.canceled = current, !accept && b.Pressed()
-	if accept && !o.Style.Disabled {
+	current := target{state: state, anchor: anchor, generation: state.core.OpenGeneration()}
+	bound := ui.Local(b, "fp-trigger", func() floatingpanelcore.TriggerBinding[target] {
+		return floatingpanelcore.TriggerBinding[target]{}
+	})
+	if bound.Sync(current, b.Pressed(), o.Style.Disabled) {
 		b.OnClick(func() {
-			if state.openGeneration != current.generation {
+			if !state.core.MatchesGeneration(current.generation) {
+				return
+			}
+			if el := c.Resolve(*anchor); el.Valid() && el.IsDisabled() {
 				return
 			}
 			if o.OnOpen != nil {
@@ -131,8 +136,8 @@ func Trigger(c *ui.Context, state *State, label string, o TriggerOptions) ui.Ele
 // outside-click dismissal, keeps header and footer stationary around a
 // scrolling body, and clamps to the viewport using current layout height.
 // A hidden, disabled, removed or scrolled-away anchor dismisses the panel.
-// An edit stays open when shrinking the window puts its anchor outside the viewport.
-// The moment close begins, Panel releases the modal scope and restores focus
+// An edit stays open when shrinking the window puts its anchor outside the
+// viewport. The moment close begins, Panel releases the modal scope and restores focus
 // immediately while the visual copy glides out inertly via paint-only
 // AnimatePose without rebuilding the surrounding window tree. Passing a nil
 // state returns an empty element after retiring any prior mounted state.
@@ -148,8 +153,8 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	// Focus cancellation selects a window even when a host handle is shared.
 	window := weak.Make(c)
 	mount.Bind(c, owner, "floating-panel", state, func(old *State) {
-		old.Close()
-		suspendPanel(window.Value(), old)
+		old.core.MarkOwnerUnavailable()
+		cancelPanelHandles(window.Value(), old)
 		deliverCloses(services, old, o.OnClose)
 	})
 	if state == nil {
@@ -161,15 +166,15 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 
 	// Window hiding suspends native presentation while preserving the draft.
 	if c.WindowHidden() {
-		suspendPanel(c, state)
-		state.enteredGen = state.openGeneration
+		state.core.SuspendHidden()
+		cancelPanelHandles(c, state)
 		return ui.Element{}
 	}
 
 	now := c.Now()
 	if owner.IsDisabled() {
-		state.Close()
-		suspendPanel(c, state)
+		state.core.MarkOwnerUnavailable()
+		cancelPanelHandles(c, state)
 		return ui.Element{}
 	}
 
@@ -182,55 +187,28 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		state.pendingFocus = nil
 		if !pf.Focused(c) {
 			pf.CancelFocus(c)
-			if !state.open {
-				requestCloseFocus(c, state, o, state.focusReturnNext)
+			if !state.core.IsOpen() {
+				requestCloseFocus(c, state, o, state.core.FocusReturnNext())
 			}
 		}
 	}
 
 	reduceMotion := motion.Reduced(c, o.ReduceMotion)
-	if state.returnFocus {
-		beginClose(c, state, o, reduceMotion, now)
+	if state.core.NeedsReturnFocus() {
+		first := state.core.BeginClose(reduceMotion, now, exitMotionDuration)
+		requestCloseFocus(c, state, o, first)
 	}
 
-	closing := !state.open && !reduceMotion && now.Before(state.closingUntil)
-	if closing {
-		c.After(state.closingUntil.Sub(now))
-	} else if !state.open {
-		state.closingUntil = time.Time{}
+	if remaining, closing := state.core.ClosingRemaining(reduceMotion, now); closing {
+		c.After(remaining)
+	} else if !state.core.IsOpen() {
 		return ui.Element{}
 	}
 
 	measuredHeight := state.panelHandle.Bounds(c).H
-	if state.open && measuredHeight > 0 {
-		state.lastPanelH = measuredHeight
-	}
+	state.core.RecordPanelHeight(measuredHeight)
 
 	winW, winH := c.Size()
-	if winW <= 0 {
-		winW = 640
-	}
-	if winH <= 0 {
-		winH = 480
-	}
-
-	edgeMarginX := min(panelEdgeMargin, max(0, (winW-1)*0.5))
-	edgeMarginY := min(panelEdgeMargin, max(0, (winH-1)*0.5))
-	maxAvailW := winW - 2*edgeMarginX
-	maxAvailH := winH - 2*edgeMarginY
-
-	panelW := o.Width
-	if !(panelW > 0 && panelW <= math.MaxFloat32) {
-		panelW = defaultPanelWidth
-	}
-	panelW = min(max(panelW, minPanelWidth), maxAvailW)
-
-	estH := state.lastPanelH
-	if estH <= 0 {
-		estH = defaultEstPanelH
-	}
-	estH = min(estH, maxAvailH)
-
 	measuredAnchor := state.activeAnchor.Bounds(c)
 	probe := overlay.Owner(c, panelLayoutKey(owner.ID())).AccessHidden(true)
 	watchPanelLayout(c, probe, ownerHandle, state, measuredHeight, measuredAnchor)
@@ -238,19 +216,24 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		if ownerHandle == nil {
 			return false
 		}
-		_, available := readLayout(c, c.Resolve(*ownerHandle), state.lastOwner)
+		_, available := readLayout(c, c.Resolve(*ownerHandle), state.core.LastOwner())
 		return available
 	}
-	anchorRect := measuredAnchor
-	if anchorRect.W <= 0 || anchorRect.H <= 0 {
-		anchorRect = state.lastAnchor.bounds
-	}
+	anchorRect := state.core.EffectiveAnchor(toCoreRect(measuredAnchor))
 	rtl := c.Direction() == ui.RightToLeft
-	layout := resolvePanelLayout(winW, winH, edgeMarginX, edgeMarginY, panelW, estH, anchorRect, o.Placement, rtl)
+	layout := floatingpanelcore.ResolveLayout(floatingpanelcore.LayoutInput{
+		WindowW:        winW,
+		WindowH:        winH,
+		RequestedWidth: o.Width,
+		MeasuredHeight: state.core.LastPanelHeight(),
+		Anchor:         anchorRect,
+		Placement:      toCorePlacement(o.Placement),
+		RTL:            rtl,
+	})
 
 	tok := theme.TokensOf(c)
 	scrim := tok.Surface.Scrim
-	if layout.hasAnchor {
+	if layout.HasAnchor {
 		scrim = tok.Surface.ScrimSubtle
 	}
 	highContrast := tok.HighContrast || c.Preferences().HighContrast
@@ -259,12 +242,10 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		divider = tok.Border.Base
 	}
 
-	if state.keyToken == 0 {
-		state.keyToken = nextFloatingPanelKeyID.Add(1)
-	}
-	gen := state.openGeneration
+	keyToken := state.core.EnsureKeyToken()
+	gen := state.core.OpenGeneration()
 	dismiss := func() {
-		if state.open && state.openGeneration == gen && guard() {
+		if state.core.IsOpen() && state.core.MatchesGeneration(gen) && guard() {
 			state.Close()
 		}
 	}
@@ -274,11 +255,12 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		closeKey = text.epoch
 	}
 
+	open := state.core.IsOpen()
 	var dlg ui.Element
-	overlayKey := "fp-overlay-" + strconv.FormatUint(state.keyToken, 10) + "-" + strconv.FormatUint(gen, 10)
+	overlayKey := "fp-overlay-" + strconv.FormatUint(keyToken, 10) + "-" + strconv.FormatUint(gen, 10)
 	overlay.Owner(c, overlayKey).Children(func() {
 		back := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-		if state.open {
+		if open {
 			back.Modal()
 			target := back
 			if text != nil {
@@ -296,22 +278,22 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		}
 
 		styleBackdrop(back, scrim, o.Backdrop)
-		if !state.open {
+		if !open {
 			back.IgnoreInput(true).AccessHidden(true)
 		}
 
 		buildCard := func() ui.Element {
 			card := tok.ApplyFloating(ui.Box(c)).
 				Column().
-				Width(panelW).MaxHeight(maxAvailH).MinWidth(0).Shrink(0).
+				Width(layout.PanelW).MaxHeight(layout.MaxAvailH).MinWidth(0).Shrink(0).
 				Label(o.Title).Description(o.Subtitle).
 				Clip().
-				IgnoreInput(!state.open).
-				AccessHidden(!state.open)
+				IgnoreInput(!open).
+				AccessHidden(!open)
 			if highContrast {
 				card.BorderColor(tok.Border.Base)
 			}
-			if state.open {
+			if open {
 				card.Role(ui.RoleDialog).Bind(&state.panelHandle)
 				_ = card.Clicked()
 			}
@@ -320,45 +302,39 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 
 		back.Children(func() {
 			slot := ui.Column(c.Key("fp-position")).PassThrough().
-				Absolute().Left(layout.panelX).Top(edgeMarginY).
-				Width(panelW).Height(maxAvailH)
-			if !state.open {
+				Absolute().Left(layout.PanelX).Top(layout.EdgeMarginY).
+				Width(layout.PanelW).Height(layout.MaxAvailH)
+			if !open {
 				slot.IgnoreInput(true).AccessHidden(true)
 			}
 			slot.Children(func() {
 				spacer := func() ui.Element { return ui.Box(c).PassThrough().Shrink(1).MinHeight(0) }
 				switch {
-				case !layout.hasAnchor:
+				case !layout.HasAnchor:
 					spacer().Grow(36)
 					dlg = buildCard()
 					spacer().Grow(64)
-				case layout.placeAbove:
+				case layout.PlaceAbove:
 					spacer().Grow(1)
 					dlg = buildCard()
-					spacer().Height(layout.bottomGap)
+					spacer().Height(layout.BottomGap)
 				default:
-					spacer().Height(layout.topGap)
+					spacer().Height(layout.TopGap)
 					dlg = buildCard()
 				}
 			})
 		})
 
-		firstOpenFrame := false
-		if state.open {
-			if state.enteredGen != state.openGeneration {
-				firstOpenFrame = true
-				state.enteredGen = state.openGeneration
-			}
-			state.exitDX, state.exitDY = morphStartOffset(layout.panelX, layout.estY, panelW, estH, anchorRect, layout.hasAnchor)
-		}
+		firstOpenFrame := state.core.MarkEntered()
+		state.core.RecordMorphOffset(layout.MorphDX, layout.MorphDY)
 
 		if !reduceMotion {
-			if state.open {
+			if open {
 				backPose := ui.Pose{}
 				dlgPose := ui.Pose{}
 				if firstOpenFrame {
 					backPose = ui.Pose{Fade: 1}
-					dlgPose = ui.Pose{X: state.exitDX, Y: state.exitDY, Scale: 0.96, Fade: 1}
+					dlgPose = ui.Pose{X: layout.MorphDX, Y: layout.MorphDY, Scale: 0.96, Fade: 1}
 					c.Invalidate()
 				}
 				back.AnimatePose(backPose, ui.Animation{
@@ -369,12 +345,13 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 					Spring: ui.SpringOptions{Duration: 230 * time.Millisecond, Bounce: 0.04},
 				})
 			} else {
+				exitDX, exitDY := state.core.ExitMorph()
 				exitAnim := ui.Animation{
 					Duration: exitMotionDuration,
 					Ease:     ui.EaseIn,
 				}
 				back.AnimatePose(ui.Pose{Fade: 1}, exitAnim)
-				dlg.AnimatePose(ui.Pose{X: state.exitDX * 0.45, Y: state.exitDY * 0.45, Scale: 0.97, Fade: 1}, exitAnim)
+				dlg.AnimatePose(ui.Pose{X: exitDX, Y: exitDY, Scale: 0.97, Fade: 1}, exitAnim)
 			}
 		}
 	})
@@ -383,31 +360,31 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 		return ui.Element{}
 	}
 
+	chrome := floatingpanelcore.ResolveChromeLayout(floatingpanelcore.ChromeInput{
+		HasTitle:        o.Title != "",
+		HasSubtitle:     o.Subtitle != "",
+		HasIcon:         o.Icon != nil,
+		ShowCloseButton: o.ShowCloseButton,
+		HasFooter:       footer != nil,
+		PanelWidth:      layout.PanelW,
+	})
+
 	// Build descendants after Overlay returns so AutoFocus / explicit focus
 	// inside the panel never overwrites MyGo's saved opener target.
 	dlg.Children(func() {
-		hasHeader := o.Title != "" || o.Subtitle != "" || o.Icon != nil || o.ShowCloseButton
-		if hasHeader {
-			renderHeader(c, state, o, tok, divider, closeKey, dismiss)
+		if chrome.HasHeader {
+			renderHeader(c, state, o, chrome, tok, divider, closeKey, dismiss)
 		}
 		if body != nil {
-			topPad := float32(16)
-			if hasHeader {
-				topPad = 6
-			}
-			bottomPad := float32(16)
-			if footer != nil {
-				bottomPad = 14
-			}
 			c.Key("fp-body")
 			ui.Scroll(c).TrackScroll(&state.bodyScroll).
 				FillWidth().MinWidth(0).MinHeight(0).Shrink(1).
-				Padding(topPad, 16, bottomPad, 16).Gap(12).
+				Padding(chrome.BodyPaddingTop, 16, chrome.BodyPaddingBottom, 16).Gap(12).
 				Children(body)
 		}
 		if footer != nil {
 			c.Key("fp-footer")
-			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Wrap().Padding(10, min(16, panelW/10)).Gap(8).
+			ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Wrap().Padding(10, chrome.FooterPaddingHoriz).Gap(8).
 				AlignItems(ui.Center).Justify(ui.End).
 				BorderWidth(1, 0, 0, 0).BorderColor(divider).
 				Background(tok.Surface.Subtle).Children(footer)
@@ -419,20 +396,17 @@ func buildPanel(c *ui.Context, state *State, o PanelOptions, body, footer func()
 	return dlg
 }
 
-func suspendPanel(c *ui.Context, state *State) {
+func cancelPanelHandles(c *ui.Context, state *State) {
 	for _, handle := range [...]*ui.Handle{state.cancelFocus, state.pendingFocus, &state.inputHandle} {
 		if handle != nil && c != nil {
 			handle.CancelFocus(c)
 		}
 	}
 	state.cancelFocus, state.pendingFocus = nil, nil
-	state.returnFocus = false
-	state.closingUntil = time.Time{}
 }
 
 func deliverCloses(services ui.Services, state *State, onClose func()) {
-	n := state.pendingCloses
-	state.pendingCloses = 0
+	n := state.core.DrainPendingCloses()
 	if onClose != nil {
 		for range n {
 			onClose()
@@ -443,44 +417,36 @@ func deliverCloses(services ui.Services, state *State, onClose func()) {
 	}
 }
 
-func beginClose(c *ui.Context, state *State, o PanelOptions, reduceMotion bool, now time.Time) {
-	first := 0
-	if state.anchorLost {
-		first = 1
-	} else if !reduceMotion && state.enteredGen == state.openGeneration {
-		state.closingUntil = now.Add(exitMotionDuration)
-	}
-	state.returnFocus = false
-	requestCloseFocus(c, state, o, first)
-}
-
 func requestCloseFocus(c *ui.Context, state *State, o PanelOptions, first int) {
-	candidates := [3]*ui.Handle{state.activeAnchor, o.FallbackFocus, &state.anchor}
-	for i := first; i < len(candidates); i++ {
-		h := candidates[i]
-		if h == nil || slices.Contains(candidates[:i], h) {
+	handles := [3]*ui.Handle{state.activeAnchor, o.FallbackFocus, &state.anchor}
+	var candidates [3]floatingpanelcore.FocusCandidate
+	for i, h := range handles {
+		if h == nil {
 			continue
 		}
-		el := c.Resolve(*h)
-		if el.Valid() {
-			if el.IsDisabled() {
-				continue
+		dup := slices.Contains(handles[:i], h)
+		cand := floatingpanelcore.FocusCandidate{Present: true, Duplicate: dup}
+		if !dup {
+			if el := c.Resolve(*h); el.Valid() {
+				cand.Resolved = true
+				cand.Disabled = el.IsDisabled()
+			} else {
+				cand.Bounds = toCoreRect(h.Bounds(c))
 			}
-		} else if r := h.Bounds(c); r.W <= 0 && r.H <= 0 {
-			continue
 		}
+		candidates[i] = cand
+	}
+	if idx, ok := state.core.SelectFocusCandidate(candidates, first); ok {
+		h := handles[idx]
 		h.Focus(c)
 		state.pendingFocus = h
-		state.focusReturnNext = i + 1
 		c.Invalidate()
-		return
 	}
 }
 
-func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens, divider ui.Color, closeKey any, dismiss func()) {
-	hasSubtitle := o.Subtitle != ""
+func renderHeader(c *ui.Context, state *State, o PanelOptions, chrome floatingpanelcore.ChromeLayout, tok theme.Tokens, divider ui.Color, closeKey any, dismiss func()) {
 	align := ui.Center
-	if hasSubtitle {
+	if chrome.AlignHeaderStart {
 		align = ui.Start
 	}
 	row := ui.Row(c).FillWidth().Shrink(0).Padding(14, 16, 10, 16).Gap(10).AlignItems(align)
@@ -491,24 +457,24 @@ func renderHeader(c *ui.Context, state *State, o PanelOptions, tok theme.Tokens,
 	}
 	row.Children(func() {
 		if o.Icon != nil {
-			boxSize, boxRadius, iconSize := float32(28), tok.Radius.Control, float32(14)
-			if hasSubtitle {
-				boxSize, boxRadius, iconSize = 32, tok.Radius.Card, 15
+			boxRadius := tok.Radius.Control
+			if chrome.IconUseCardRadius {
+				boxRadius = tok.Radius.Card
 			}
-			badge := ui.Box(c).Size(boxSize, boxSize).Shrink(0).Center().Radius(boxRadius).AccessHidden(true)
-			if hasSubtitle {
-				badge.Margin(2, 0, 0, 0)
+			badge := ui.Box(c).Size(chrome.IconBoxSize, chrome.IconBoxSize).Shrink(0).Center().Radius(boxRadius).AccessHidden(true)
+			if chrome.IconTopMargin > 0 {
+				badge.Margin(chrome.IconTopMargin, 0, 0, 0)
 			}
 			tok.ApplyInset(badge).Radius(boxRadius)
 			badge.Children(func() {
-				ui.Icon(c, o.Icon).Size(iconSize, iconSize).TextColor(tok.Text.Secondary)
+				ui.Icon(c, o.Icon).Size(chrome.IconSize, chrome.IconSize).TextColor(tok.Text.Secondary)
 			})
 		}
 		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			if o.Title != "" {
 				ui.Text(c, o.Title).FontSize(tok.Typography.Subheading - 1).FontWeight(600).LineHeight(1.3).SingleLine().MinWidth(0)
 			}
-			if hasSubtitle {
+			if o.Subtitle != "" {
 				ui.Text(c, o.Subtitle).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.35).SingleLine().MinWidth(0)
 			}
 		})
