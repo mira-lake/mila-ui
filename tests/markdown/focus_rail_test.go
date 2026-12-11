@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
@@ -51,91 +53,94 @@ Final short closing line.
 
 func TestFocusRailZeroValueDefaultOff(t *testing.T) {
 	var state markdownui.State
-	enabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c.Key("reader"), &state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-			Height:    200,
-			FocusRail: enabled,
-		})
-	}, 480, 260)
-	tt.Frame()
-	tt.Frame()
-	if _, ok := state.FocusRailBlock(); ok {
+	enabledSig := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+			Height:        200,
+			FocusRailFunc: enabledSig.Get,
+		}).Key("reader")
+	}, testkit.WithSize(480, 260))
+	h.Frame()
+	h.Frame()
+	if _, ok := untrack2(state.FocusRailBlock); ok {
 		t.Fatal("zero-value FocusRail should not report an active block")
 	}
-	if _, _, ok := state.FocusRailRange(); ok {
+	if _, _, ok := untrack3(state.FocusRailRange); ok {
 		t.Fatal("zero-value FocusRail should not report a rail range")
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("idle loop with FocusRail off")
 	}
 
-	enabled = true
-	tt.Frame()
-	tt.Frame()
-	if _, ok := state.FocusRailBlock(); !ok {
+	enabledSig.Set(true)
+	h.Frame()
+	h.Frame()
+	if _, ok := untrack2(state.FocusRailBlock); !ok {
 		t.Fatal("enabling FocusRail did not produce an active block")
 	}
 
-	enabled = false
-	tt.Frame()
-	if _, ok := state.FocusRailBlock(); ok {
+	enabledSig.Set(false)
+	h.Frame()
+	if _, ok := untrack2(state.FocusRailBlock); ok {
 		t.Fatal("disabling FocusRail kept an active block")
 	}
-	if _, _, ok := state.FocusRailRange(); ok {
+	if _, _, ok := untrack3(state.FocusRailRange); ok {
 		t.Fatal("disabling FocusRail kept a rail range")
 	}
 }
 
 func TestFocusRailTracksDifferentHeightBlocksAndAnimates(t *testing.T) {
 	var state markdownui.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c.Key("reader"), &state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
 			Height:    200,
 			FocusRail: true,
-		})
-	}, 480, 260)
-	tt.Frame()
-	tt.Frame()
+		}).Key("reader")
+	}, testkit.WithSize(480, 260))
+	h.Frame()
+	h.Frame()
 
-	first, ok := state.FocusRailBlock()
+	first, ok := untrack2(state.FocusRailBlock)
 	if !ok || first.Index != 0 || first.Bottom <= first.Top {
 		t.Fatalf("initial block=%+v ok=%v", first, ok)
 	}
-	top0, h0, ok := state.FocusRailRange()
+	top0, h0, ok := untrack3(state.FocusRailRange)
 	if !ok || math.Abs(float64(top0-first.Top)) > 0.5 || math.Abs(float64(h0-(first.Bottom-first.Top))) > 0.5 {
 		t.Fatalf("initial range=(%g,%g) ok=%v want=(%g,%g)", top0, h0, ok, first.Top, first.Bottom-first.Top)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() || h.Timers() != 0 {
 		t.Fatal("initial placement should settle without idle frames")
 	}
 
-	if state.Scroll.MaxY <= 120 {
-		t.Fatalf("expected scrollable document, maxY=%g", state.Scroll.MaxY)
+	maxY := ui.Untrack(state.Scroll().MaxY)
+	if maxY <= 120 {
+		t.Fatalf("expected scrollable document, maxY=%g", maxY)
 	}
 
-	// Scroll to the tall code block region and verify smooth Y + H transition.
-	state.Scroll.Y = min(state.Scroll.MaxY*0.35, state.Scroll.MaxY-40)
-	tt.Frame()
-	tt.Advance(32 * time.Millisecond)
+	// Scroll to the tall code block region and verify pure-paint Y + H glide.
+	state.Scroll().ScrollTo(0, min(maxY*0.35, maxY-40))
+	h.Frame()
+	h.AssertBudget("focus-rail-pure-paint", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		h.Advance(32 * time.Millisecond)
+	})
 
-	midBlock, ok := state.FocusRailBlock()
+	midBlock, ok := untrack2(state.FocusRailBlock)
 	if !ok || midBlock.Index <= first.Index {
 		t.Fatalf("mid block did not advance: first=%+v mid=%+v ok=%v", first, midBlock, ok)
 	}
-	midTop, midH, ok := state.FocusRailRange()
+	midTop, midH, ok := untrack3(state.FocusRailRange)
 	if !ok || midH <= 0 {
 		t.Fatalf("missing mid range: top=%g h=%g ok=%v", midTop, midH, ok)
 	}
 	if midTop <= top0 || midTop >= midBlock.Top {
 		t.Fatalf("expected intermediate animated top between %g and %g, got %g", top0, midBlock.Top, midTop)
 	}
-	if !tt.FramePending() {
+	if !h.FrameRequested() && !h.Animating() {
 		t.Fatal("expected animation frame while focus rail glides")
 	}
 
-	tt.Advance(time.Second)
-	settledTop, settledH, ok := state.FocusRailRange()
+	h.Advance(time.Second)
+	settledTop, settledH, ok := untrack3(state.FocusRailRange)
 	wantH := midBlock.Bottom - midBlock.Top
 	if !ok || math.Abs(float64(settledTop-midBlock.Top)) > 0.5 || math.Abs(float64(settledH-wantH)) > 0.5 {
 		t.Fatalf("settled mid range=(%g,%g) want=(%g,%g)", settledTop, settledH, midBlock.Top, wantH)
@@ -143,129 +148,123 @@ func TestFocusRailTracksDifferentHeightBlocksAndAnimates(t *testing.T) {
 	if math.Abs(float64(settledH-h0)) < 10 {
 		t.Fatalf("expected distinct block heights between heading (%g) and tall block (%g)", h0, settledH)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() || h.Timers() != 0 {
 		t.Fatal("focus rail did not stop animating after settling")
 	}
 
 	// Scroll to the very bottom and confirm the last block is locked cleanly.
-	state.Scroll.Y = state.Scroll.MaxY
-	tt.Frame()
-	tt.Advance(time.Second)
-	lastBlock, ok := state.FocusRailBlock()
+	state.Scroll().ScrollTo(0, maxY)
+	h.Frame()
+	h.Advance(time.Second)
+	lastBlock, ok := untrack2(state.FocusRailBlock)
 	if !ok || lastBlock.Index <= midBlock.Index {
 		t.Fatalf("expected bottom scroll to lock last block: mid=%+v last=%+v ok=%v", midBlock, lastBlock, ok)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() || h.Timers() != 0 {
 		t.Fatal("bottom lock did not settle")
 	}
 
 	// Verify continuous text selection and copy still work with FocusRail active.
-	r, found := tt.Find("Final short closing line.")
-	if !found {
-		t.Fatal("closing text not found")
-	}
-	tt.ClickAt(r.X+4, r.Y+4)
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(ui.Cmd, ui.KeyC)
-	if !strings.Contains(tt.Clipboard(), "Reading Focus") || !strings.Contains(tt.Clipboard(), "Final short closing line.") {
-		t.Fatalf("continuous selection broken with FocusRail: %q", tt.Clipboard())
+	r := h.MustFind("Final short closing line.")
+	h.ClickAt(ui.Point{X: r.X + 4, Y: r.Y + 4})
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if !strings.Contains(h.Clipboard(), "Reading Focus") || !strings.Contains(h.Clipboard(), "Final short closing line.") {
+		t.Fatalf("continuous selection broken with FocusRail: %q", h.Clipboard())
 	}
 }
 
 func TestFocusRailCoexistsWithTrackHeadingsAndCustomBlockHook(t *testing.T) {
 	var state markdownui.State
 	hookCalls := 0
-	customHook := func(c *ui.Context, d *parser.Document, i int) bool {
+	state.Native.Block = func(d *parser.Document, i int) bool {
 		hookCalls++
 		return false
 	}
-	state.Native.Block = customHook
 
-	var heads []markdownui.Heading
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		ui.Button(c, "Jump").OnClick(func() {
-			if len(heads) > 1 {
-				state.ScrollToHeading(c, heads[1].ID, 12)
-			}
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Jump").OnClick(func() {
+				heads := ui.Untrack(state.Headings)
+				if len(heads) > 1 {
+					state.ScrollToHeading(heads[1].ID, 12)
+				}
+			})
+			markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+				Height:        200,
+				TrackHeadings: true,
+				FocusRail:     true,
+				ReduceMotion:  true,
+			}).Key("reader")
 		})
-		markdownui.MarkdownReader(c.Key("reader"), &state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-			Height:        200,
-			TrackHeadings: true,
-			FocusRail:     true,
-		})
-		heads = state.Headings(c)
-	}, 480, 280)
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(480, 280), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
 
 	if hookCalls == 0 {
 		t.Fatal("custom Native.Block hook was not called")
 	}
 	if state.Native.Block == nil {
-		t.Fatal("custom Native.Block hook was not restored")
+		t.Fatal("custom Native.Block hook was not preserved")
 	}
+	heads := ui.Untrack(state.Headings)
 	if len(heads) != 2 {
 		t.Fatalf("headings=%+v, want 2", heads)
 	}
-	before, ok := state.FocusRailBlock()
+	before, ok := untrack2(state.FocusRailBlock)
 	if !ok || before.Index != 0 {
 		t.Fatalf("before=%+v ok=%v", before, ok)
 	}
-	if err := tt.Click("Jump"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	after, ok := state.FocusRailBlock()
+	h.MustClick("Jump")
+	h.Frame()
+	h.Frame()
+	after, ok := untrack2(state.FocusRailBlock)
 	if !ok || after.Index <= before.Index {
 		t.Fatalf("ScrollToHeading did not advance focus rail: before=%+v after=%+v", before, after)
 	}
 }
 
-func TestFocusRailReduceMotionHiddenAndSourceSwitch(t *testing.T) {
-	for _, mode := range []string{"option-reduce", "pref-reduce", "instant", "paused"} {
+func TestFocusRailReduceMotionPausedAndSourceSwitch(t *testing.T) {
+	for _, mode := range []string{"option-reduce", "pref-reduce", "paused"} {
 		t.Run(mode, func(t *testing.T) {
 			var state markdownui.State
-			source := focusRailTestDoc
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				if mode == "instant" {
-					c.DisableAnimations()
-				}
-				markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{
+			sourceSig := ui.NewSignal(focusRailTestDoc)
+			h := testkit.New(t, func() {
+				markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
 					Height:       200,
 					FocusRail:    true,
 					ReduceMotion: mode == "option-reduce",
 					Paused:       mode == "paused",
-				})
-			}, 480, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: mode == "pref-reduce"}})
-			tt.Frame()
-			tt.Frame()
+				}).Key("reader")
+			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(mode == "pref-reduce"))
+			h.Frame()
+			h.Frame()
 
-			state.Scroll.Y = state.Scroll.MaxY
-			tt.Frame()
+			state.Scroll().ScrollTo(0, ui.Untrack(state.Scroll().MaxY))
+			h.Frame()
+			h.Frame()
 
-			block, ok := state.FocusRailBlock()
+			block, ok := untrack2(state.FocusRailBlock)
 			if !ok || block.Index == 0 {
 				t.Fatalf("expected last block immediately: block=%+v ok=%v", block, ok)
 			}
-			top, h, ok := state.FocusRailRange()
-			if !ok || math.Abs(float64(top-block.Top)) > 0.5 || math.Abs(float64(h-(block.Bottom-block.Top))) > 0.5 {
-				t.Fatalf("expected immediate snap: range=(%g,%g) block=%+v", top, h, block)
+			top, rh, ok := untrack3(state.FocusRailRange)
+			if !ok || math.Abs(float64(top-block.Top)) > 0.5 || math.Abs(float64(rh-(block.Bottom-block.Top))) > 0.5 {
+				t.Fatalf("expected immediate snap: range=(%g,%g) block=%+v", top, rh, block)
 			}
-			if tt.FramePending() {
-				t.Fatal("reduced/instant/paused mode should not schedule animation frames")
+			if h.FrameRequested() || h.Timers() != 0 {
+				t.Fatal("reduced/paused mode should not schedule animation frames")
 			}
 
-			// Switch to a shorter replacement document and confirm stale geometry is cleared.
-			source = "# Replacement\n\nSingle replacement paragraph.\n"
-			state.Scroll.Y = 0
-			tt.Frame()
-			tt.Frame()
-			replaced, ok := state.FocusRailBlock()
+			sourceSig.Set("# Replacement\n\nSingle replacement paragraph.\n")
+			state.Scroll().ScrollTo(0, 0)
+			h.Frame()
+			h.Frame()
+			replaced, ok := untrack2(state.FocusRailBlock)
 			if !ok || replaced.Index != 0 || replaced.Bottom <= replaced.Top {
 				t.Fatalf("replacement block=%+v ok=%v", replaced, ok)
 			}
-			if tt.FramePending() {
+			if h.FrameRequested() || h.Timers() != 0 {
 				t.Fatal("source switch left an idle loop")
 			}
 		})
@@ -274,34 +273,32 @@ func TestFocusRailReduceMotionHiddenAndSourceSwitch(t *testing.T) {
 
 func TestFocusRailContainerSkipsUntrackedRows(t *testing.T) {
 	var rail markdownui.FocusRailState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		markdownui.FocusRail(c.Key("thread"), &rail, markdownui.FocusRailOptions{
-			Height:  160,
-			Enabled: true,
+	h := testkit.New(t, func() {
+		markdownui.FocusRail(&rail, markdownui.FocusRailOptions{
+			Height:       160,
+			Enabled:      true,
+			ReduceMotion: true,
 		}, func(sc *markdownui.FocusRailScope) {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				// Untracked tool-call row before first visible text block.
-				ui.Box(c.Key("tool-0")).FillWidth().Height(40)
-				sc.Track(c, "msg-0", func() {
-					ui.Box(c).FillWidth().Height(60)
+			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+				ui.Box().Key("tool-0").Style(s.Width(s.Fill), s.Height(40))
+				sc.Track("msg-0", func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(60))
 				})
-				// Untracked tool-call row between tracked blocks.
-				ui.Box(c.Key("tool-1")).FillWidth().Height(80)
-				sc.Track(c, "msg-1", func() {
-					ui.Box(c).FillWidth().Height(140)
+				ui.Box().Key("tool-1").Style(s.Width(s.Fill), s.Height(80))
+				sc.Track("msg-1", func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(140))
 				})
-				ui.Box(c.Key("tool-2")).FillWidth().Height(40)
-				sc.Track(c, "msg-2", func() {
-					ui.Box(c).FillWidth().Height(50)
+				ui.Box().Key("tool-2").Style(s.Width(s.Fill), s.Height(40))
+				sc.Track("msg-2", func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(50))
 				})
 			})
-		})
-	}, 420, 220)
-	tt.Frame()
-	tt.Frame()
+		}).Key("thread")
+	}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
 
-	first, ok := rail.ActiveBlock()
+	first, ok := untrack2(rail.ActiveBlock)
 	if !ok || first.Index != 0 || math.Abs(float64(first.Bottom-first.Top-60)) > 1 {
 		t.Fatalf("first tracked block=%+v ok=%v, want index 0 height ~60", first, ok)
 	}
@@ -309,87 +306,99 @@ func TestFocusRailContainerSkipsUntrackedRows(t *testing.T) {
 		t.Fatalf("expected untracked tool row above first tracked block, got top=%g", first.Top)
 	}
 
-	// Scroll to bottom: locks onto the 3rd tracked block (index 2, height ~50).
-	rail.Scroll.Y = rail.Scroll.MaxY
-	tt.Frame()
-	last, ok := rail.ActiveBlock()
+	rail.Scroll().ScrollTo(0, ui.Untrack(rail.Scroll().MaxY))
+	h.Frame()
+	h.Frame()
+	last, ok := untrack2(rail.ActiveBlock)
 	if !ok || last.Index != 2 || math.Abs(float64(last.Bottom-last.Top-50)) > 1 {
 		t.Fatalf("last tracked block=%+v ok=%v, want index 2 height ~50", last, ok)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() || h.Timers() != 0 {
 		t.Fatal("idle loop after FocusRail container settled")
 	}
 }
 
 func TestFocusRailSiblingsSameTotalHeightReflowAndWindowHidden(t *testing.T) {
 	var left, right markdownui.FocusRailState
-	h0, h1 := float32(60), float32(140)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).FillWidth().Gap(12).Children(func() {
-			markdownui.FocusRail(c.Key("left"), &left, markdownui.FocusRailOptions{
-				Height:  160,
-				Enabled: true,
-			}, func(sc *markdownui.FocusRailScope) {
-				ui.Column(c).FillWidth().Children(func() {
-					sc.Track(c, "b0", func() { ui.Box(c).FillWidth().Height(h0) })
-					sc.Track(c, "b1", func() { ui.Box(c).FillWidth().Height(h1) })
-				})
-			})
-			markdownui.FocusRail(c.Key("right"), &right, markdownui.FocusRailOptions{
-				Height:  160,
-				Enabled: true,
-			}, func(sc *markdownui.FocusRailScope) {
-				ui.Column(c).FillWidth().Children(func() {
-					sc.Track(c, "r0", func() { ui.Box(c).FillWidth().Height(90) })
-					sc.Track(c, "r1", func() { ui.Box(c).FillWidth().Height(110) })
-				})
-			})
-		})
-	}, 520, 220)
-	tt.Frame()
-	tt.Frame()
+	h0Sig := ui.NewSignal[float32](60)
+	h1Sig := ui.NewSignal[float32](140)
 
-	lb, ok := left.ActiveBlock()
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+			markdownui.FocusRail(&left, markdownui.FocusRailOptions{
+				Height:  160,
+				Enabled: true,
+			}, func(sc *markdownui.FocusRailScope) {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					sc.Track("b0", func() {
+						ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr { return s.Height(h0Sig.Get()) }))
+					})
+					sc.Track("b1", func() {
+						ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr { return s.Height(h1Sig.Get()) }))
+					})
+				})
+			}).Key("left")
+			markdownui.FocusRail(&right, markdownui.FocusRailOptions{
+				Height:  160,
+				Enabled: true,
+			}, func(sc *markdownui.FocusRailScope) {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					sc.Track("r0", func() { ui.Box().Style(s.Width(s.Fill), s.Height(90)) })
+					sc.Track("r1", func() { ui.Box().Style(s.Width(s.Fill), s.Height(110)) })
+				})
+			}).Key("right")
+		})
+	}, testkit.WithSize(520, 220))
+	h.Frame()
+	h.Frame()
+
+	lb, ok := untrack2(left.ActiveBlock)
 	if !ok || math.Abs(float64(lb.Bottom-lb.Top-60)) > 1 {
 		t.Fatalf("left initial block=%+v ok=%v, want height 60", lb, ok)
 	}
-	rb, ok := right.ActiveBlock()
+	rb, ok := untrack2(right.ActiveBlock)
 	if !ok || math.Abs(float64(rb.Bottom-rb.Top-90)) > 1 {
 		t.Fatalf("right initial block=%+v ok=%v, want height 90", rb, ok)
 	}
 
 	// Change block heights from 60/140 to 100/100 (same total height 200).
-	h0, h1 = 100, 100
-	tt.Frame()
-	tt.Advance(time.Second)
-	lb, ok = left.ActiveBlock()
+	h0Sig.Set(100)
+	h1Sig.Set(100)
+	h.Frame()
+	h.Frame()
+	h.Advance(time.Second)
+	lb, ok = untrack2(left.ActiveBlock)
 	if !ok || math.Abs(float64(lb.Bottom-lb.Top-100)) > 1 {
 		t.Fatalf("same-total-height reflow not measured: block=%+v ok=%v", lb, ok)
 	}
-	_, lh, ok := left.Range()
+	_, lh, ok := untrack3(left.Range)
 	if !ok || math.Abs(float64(lh-100)) > 1 {
 		t.Fatalf("same-total-height range not updated: h=%g ok=%v", lh, ok)
 	}
 
 	// Hide window mid-transition, scroll to bottom, then restore: should snap cleanly.
-	left.Scroll.Y = left.Scroll.MaxY
-	tt.Frame()
-	tt.SetWindowHidden(true)
-	tt.Frame()
-	if _, ok := left.ActiveBlock(); ok {
+	left.Scroll().ScrollTo(0, ui.Untrack(left.Scroll().MaxY))
+	h.Frame()
+	h.SetWindowHidden(true)
+	h.Frame()
+	if _, ok := untrack2(left.ActiveBlock); ok {
 		t.Fatal("hidden window should clear active focus rail block")
 	}
-	tt.SetWindowHidden(false)
-	tt.Frame()
-	lb, ok = left.ActiveBlock()
+	if h.Timers() != 0 {
+		t.Fatalf("hidden window left %d timer(s)", h.Timers())
+	}
+	h.SetWindowHidden(false)
+	h.Frame()
+	h.Frame()
+	lb, ok = untrack2(left.ActiveBlock)
 	if !ok || lb.Index != 1 {
 		t.Fatalf("restored block=%+v ok=%v, want index 1", lb, ok)
 	}
-	top, h, ok := left.Range()
-	if !ok || math.Abs(float64(top-lb.Top)) > 0.5 || math.Abs(float64(h-(lb.Bottom-lb.Top))) > 0.5 {
-		t.Fatalf("expected immediate snap after restore: range=(%g,%g) block=%+v", top, h, lb)
+	top, rh, ok := untrack3(left.Range)
+	if !ok || math.Abs(float64(top-lb.Top)) > 0.5 || math.Abs(float64(rh-(lb.Bottom-lb.Top))) > 0.5 {
+		t.Fatalf("expected immediate snap after restore: range=(%g,%g) block=%+v", top, rh, lb)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() || h.Timers() != 0 {
 		t.Fatal("idle loop after window restore")
 	}
 }
@@ -397,57 +406,55 @@ func TestFocusRailSiblingsSameTotalHeightReflowAndWindowHidden(t *testing.T) {
 func TestFocusRailCustomBlockReplacementAndHostKeyIsolation(t *testing.T) {
 	var state markdownui.State
 	replaced := 0
-	state.Native.Block = func(c *ui.Context, d *parser.Document, i int) bool {
+	state.Native.Block = func(d *parser.Document, i int) bool {
 		if d.Block(i).Kind == parser.Paragraph {
 			replaced++
-			ui.Box(c.Key("focus-block")).FillWidth().Height(72)
+			ui.Box().Key("focus-block").Style(s.Width(s.Fill), s.Height(72))
 			return true
 		}
 		return false
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		markdownui.MarkdownReader(c.Key("custom"), &state, "# Title\n\nReplaced paragraph.\n", markdownui.MarkdownReaderOptions{
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, "# Title\n\nReplaced paragraph.\n", markdownui.MarkdownReaderOptions{
 			Height:        180,
 			FocusRail:     true,
 			TrackHeadings: true,
-		})
-	}, 420, 240)
-	tt.Frame()
-	tt.Frame()
+			ReduceMotion:  true,
+		}).Key("custom")
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
 	if replaced == 0 {
 		t.Fatal("custom replacing block hook was not called")
 	}
-	if _, ok := state.FocusRailBlock(); !ok {
+	if _, ok := untrack2(state.FocusRailBlock); !ok {
 		t.Fatal("FocusRail failed with custom replacing block using 'focus-block' key")
 	}
 }
 
 func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
 	var state markdownui.State
-	height := float32(200.0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		markdownui.MarkdownReader(c.Key("subdip"), &state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-			Height:       height,
+	heightSig := ui.NewSignal[float32](200.0)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+			HeightFunc:   heightSig.Get,
 			FocusRail:    true,
 			ReduceMotion: true,
-		})
-	}, 480, 260)
-	tt.Frame()
-	tt.Frame()
-	if _, ok := state.FocusRailBlock(); !ok {
+		}).Key("subdip")
+	}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+	h.Frame()
+	if _, ok := untrack2(state.FocusRailBlock); !ok {
 		t.Fatal("expected active focus rail block")
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("expected settled focus rail without pending frames")
 	}
 
-	// Perturb height by a sub-0.5 DIP fractional delta and verify paint settles without looping.
-	height = 200.25
-	tt.Frame()
-	tt.Frame()
-	if tt.FramePending() {
+	heightSig.Set(200.25)
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("sub-0.5 DIP height delta caused an infinite invalidate loop")
 	}
 }

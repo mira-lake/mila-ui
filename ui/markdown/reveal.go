@@ -3,11 +3,13 @@ package markdown
 import (
 	"time"
 
-	native "github.com/egoist/mygo/ui/markdown"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 )
 
-func defaultReaderReveal(host *native.Reveal) native.Reveal {
-	var r native.Reveal
+var markdownStillReveal = nativemd.Reveal{Unit: nativemd.AtOnce, Fade: -1}
+
+func defaultReaderReveal(host *nativemd.Reveal) nativemd.Reveal {
+	var r nativemd.Reveal
 	if host != nil {
 		r = *host
 	}

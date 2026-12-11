@@ -7,9 +7,11 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
+	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,12 +25,12 @@ func TestJSONLexicalPreservation(t *testing.T) {
 			}
 			continue
 		}
-		// Indentation may only add whitespace outside strings in this fixture.
 		if strings.ReplaceAll(strings.ReplaceAll(got, "\n", ""), " ", "") != src {
 			t.Fatalf("lexemes changed: %q", got)
 		}
 	}
 }
+
 func TestChineseMarkdownSemantics(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{"**结论。**后文", "<p><strong>结论。</strong>后文</p>\n"},
@@ -42,97 +44,106 @@ func TestChineseMarkdownSemantics(t *testing.T) {
 		}
 	}
 }
+
 func TestRawSelectionCopyAndScroll(t *testing.T) {
 	source := "甲\r\n\t  保留空白  \n" + strings.Repeat("long_", 100) + "\nEND"
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		c.Key("raw")
-		markdownui.RawBlock(c, source, &scroll, 180)
-	}, 390, 300)
-	r, ok := tt.Find(source)
-	if !ok {
-		t.Fatal("missing selectable source")
-	}
-	tt.ClickAt(r.X+2, r.Y+8)
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(ui.Cmd, ui.KeyC)
-	if got := tt.Clipboard(); got != source {
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		markdownui.RawBlock(source, scroll, 180).Key("raw")
+	}, testkit.WithSize(390, 300))
+
+	r := h.MustFind(source)
+	h.ClickAt(ui.Point{X: r.X + 2, Y: r.Y + 8})
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if got := h.Clipboard(); got != source {
 		t.Fatalf("raw copy got %q want %q", got, source)
 	}
-	tt.Scroll(180, 90, 400, 0)
-	tt.Frame()
-	if scroll.MaxX <= 0 {
+	h.Scroll(ui.Point{X: 180, Y: 90}, 400, 0)
+	h.Frame()
+	if ui.Untrack(scroll.MaxX) <= 0 {
 		t.Fatal("long line did not stay in local horizontal scroll")
 	}
 }
+
 func TestMarkdownRealCopy(t *testing.T) {
-	opts := markdownui.ReadingMarkdown(nil)
+	// ReadingMarkdown must be safe to call outside a window.
+	opts := markdownui.ReadingMarkdown()
 	source := "# 标题\n\n**结论。**后文\n\n- 甲\n- 乙\n\n| 列 | 值 |\n|---|---|\n| a | b |"
-	tt := ui.NewTester(func(c *ui.Context) { markdown.View(c, source, &opts) }, 600, 600)
-	r, ok := tt.Find("结论。后文")
-	if !ok {
-		t.Fatal("no CJK body")
-	}
-	tt.ClickAt(r.X+2, r.Y+r.H/2)
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(ui.Cmd, ui.KeyC)
+	h := testkit.New(t, func() {
+		nativemd.View(source, &opts)
+	}, testkit.WithSize(600, 600))
+
+	r := h.MustFind("结论。后文")
+	h.ClickAt(ui.Point{X: r.X + 2, Y: r.Y + r.H/2})
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
 	want := "标题\n\n结论。后文\n\n甲\n乙\n\n列\t值\na\tb"
-	if got := tt.Clipboard(); got != want {
+	if got := h.Clipboard(); got != want {
 		t.Fatalf("rendered copy got %q want %q", got, want)
 	}
 }
 
 func TestRawAppendObservation(t *testing.T) {
-	source := "甲乙丙丁\nsecond line"
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) { c.Key("raw"); markdownui.RawBlock(c, source, &scroll, 180) }, 390, 300)
-	r, _ := tt.Find(source)
+	source := ui.NewSignal("甲乙丙丁\nsecond line")
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		markdownui.RawBlock(source, scroll, 180).Key("raw")
+	}, testkit.WithSize(390, 300))
+
+	r := h.MustFind("甲乙丙丁\nsecond line")
 	y := r.Y + 8
-	tt.Press(r.X, y)
-	tt.Move(r.X+26, y)
-	tt.Release(r.X+26, y)
-	tt.Key(ui.Cmd, ui.KeyC)
-	before := tt.Clipboard()
+	h.Press(ui.Point{X: r.X, Y: y}, 0)
+	h.MoveTo(ui.Point{X: r.X + 26, Y: y})
+	h.Release(ui.Point{X: r.X + 26, Y: y})
+	h.Key(ui.Cmd, ui.KeyC)
+	before := h.Clipboard()
 	if before == "" {
 		t.Fatal("no raw selection")
 	}
-	source += "\nappend"
-	tt.Frame()
-	tt.SetClipboard("")
-	tt.Key(ui.Cmd, ui.KeyC)
-	if got := tt.Clipboard(); got != before {
+	source.Set(source.Peek() + "\nappend")
+	h.Frame()
+	h.SetClipboard("")
+	h.Key(ui.Cmd, ui.KeyC)
+	if got := h.Clipboard(); got != before {
 		t.Fatalf("raw append selection changed: %q -> %q", before, got)
 	}
 }
 
 func TestRawBlockDimensionsAndRadiusIgnoreInvalidHostMeasurements(t *testing.T) {
-	var scroll ui.ScrollState
-	parent := *theme.Theme(false)
-	height := float32(100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(&parent)
-		ui.Column(c).Padding(12).Children(func() {
-			markdownui.RawBlock(c, "source", &scroll, height).Label("Raw source")
+	scroll := ui.NewScrollState()
+	baseTheme := *theme.Theme(false)
+	themeSig := ui.NewSignal(&baseTheme)
+	heightSig := ui.NewSignal[float32](100)
+
+	h := testkit.New(t, func() {
+		ui.Themed(themeSig).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			ui.DynamicOn(heightSig.Get, func(ht float32) {
+				markdownui.RawBlock("source", scroll, ht).Label("Raw source")
+			})
 		})
-	}, 260, 150)
-	before := slices.Clone(tt.Image().Pix)
-	parent.Radius = 28
-	tt.Frame()
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Error("raw inset did not follow the host radius")
+	}, testkit.WithoutTheme(), testkit.WithSize(260, 150))
+	h.Frame()
+
+	before := slices.Clone(h.Image().Pix)
+	updated := baseTheme
+	updated.Radius = 28
+	themeSig.Set(&updated)
+	h.Frame()
+	h.Frame()
+	if bytes.Equal(before, h.Image().Pix) {
+		t.Error("raw inset did not follow dynamic ui.Themed radius")
 	}
-	height = 0
-	tt.Frame()
-	baseline, ok := tt.Find("Raw source")
-	if !ok {
-		t.Fatal("raw block missing at zero height")
-	}
-	for _, height = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
-		tt.Frame()
-		got, ok := tt.Find("Raw source")
-		if !ok || got != baseline {
-			t.Fatalf("height %v laid out at %+v, zero height at %+v", height, got, baseline)
+
+	heightSig.Set(0)
+	h.Frame()
+	baseline := h.MustFind("Raw source")
+	for _, invalid := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		heightSig.Set(invalid)
+		h.Frame()
+		got := h.MustFind("Raw source")
+		if got != baseline {
+			t.Fatalf("height %v laid out at %+v, zero height at %+v", invalid, got, baseline)
 		}
 	}
 }

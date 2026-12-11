@@ -6,27 +6,31 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 func TestMarkdownReaderCopySourceFeedbackExpiresAtTwoSeconds(t *testing.T) {
 	source := "# Original\n"
 	state := &markdownui.State{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c, state, source, markdownui.MarkdownReaderOptions{CopySource: true})
-	}, 620, 420)
-	if err := tt.Click("复制原始Markdown"); err != nil {
-		t.Fatal(err)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(state, source, markdownui.MarkdownReaderOptions{CopySource: true})
+	}, testkit.WithSize(620, 420))
+	h.SetLocale("zh-Hans")
+	h.Frame()
+
+	h.MustClick("复制原始Markdown")
+	if h.Clipboard() != source || !h.HasText("已复制原始Markdown") {
+		t.Fatalf("copy did not preserve exact source and immediate feedback: clip=%q texts=%v", h.Clipboard(), h.Texts())
 	}
-	if tt.Clipboard() != source || !tt.HasText("已复制原始Markdown") {
-		t.Fatal("copy did not preserve exact source and immediate feedback")
-	}
-	tt.Advance(1999 * time.Millisecond)
-	if !tt.HasText("已复制原始Markdown") {
+	// Click already ends with one 16 ms frame, and Advance appends one trailing
+	// 16 ms frame, so 1967 ms advances the simulated clock to 1999 ms total.
+	h.Advance(1967 * time.Millisecond)
+	if !h.HasText("已复制原始Markdown") {
 		t.Fatal("copy confirmation expired before two seconds")
 	}
-	tt.Advance(time.Millisecond)
-	if tt.HasText("已复制原始Markdown") {
+	h.Advance(time.Millisecond)
+	if h.HasText("已复制原始Markdown") {
 		t.Fatal("copy confirmation remained at two seconds")
 	}
 }
@@ -34,41 +38,46 @@ func TestMarkdownReaderCopySourceFeedbackExpiresAtTwoSeconds(t *testing.T) {
 func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 	for _, scenario := range []string{"source-updated", "reader-replaced", "copy-disabled"} {
 		t.Run(scenario, func(t *testing.T) {
-			source := "# Original\n"
-			state := &markdownui.State{}
-			copySource := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				markdownui.MarkdownReader(c, state, source, markdownui.MarkdownReaderOptions{CopySource: copySource})
-			}, 620, 420)
-			if err := tt.Click("复制原始Markdown"); err != nil {
-				t.Fatal(err)
+			sourceSig := ui.NewSignal("# Original\n")
+			stateSig := ui.NewSignal(&markdownui.State{})
+			copySourceSig := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				markdownui.MarkdownReader(nil, sourceSig, markdownui.MarkdownReaderOptions{
+					StateFunc:      stateSig.Get,
+					CopySourceFunc: copySourceSig.Get,
+				})
+			}, testkit.WithSize(620, 420))
+			h.SetLocale("zh-Hans")
+			h.Frame()
+
+			h.MustClick("复制原始Markdown")
+			if !h.HasText("已复制原始Markdown") {
+				t.Fatal("missing initial copied feedback")
 			}
 			switch scenario {
 			case "source-updated":
-				source = "# Replacement\n"
+				sourceSig.Set("# Replacement\n")
 			case "reader-replaced":
-				state = &markdownui.State{}
+				stateSig.Set(&markdownui.State{})
 			case "copy-disabled":
-				copySource = false
+				copySourceSig.Set(false)
 			}
-			tt.Frame()
-			if tt.HasText("已复制原始Markdown") {
+			h.Frame()
+			if h.HasText("已复制原始Markdown") {
 				t.Fatal("invalidated copy feedback remained visible")
 			}
 			if scenario == "copy-disabled" {
-				if tt.HasText("复制原始Markdown") {
+				if h.HasText("复制原始Markdown") {
 					t.Fatal("disabled source copy retained its action")
 				}
-				copySource = true
-				tt.Frame()
-				if tt.HasText("已复制原始Markdown") {
+				copySourceSig.Set(true)
+				h.Frame()
+				if h.HasText("已复制原始Markdown") {
 					t.Fatal("re-enabling source copy restored stale feedback")
 				}
 			}
-			if err := tt.Click("复制原始Markdown"); err != nil {
-				t.Fatal(err)
-			}
-			if tt.Clipboard() != source || !tt.HasText("已复制原始Markdown") {
+			h.MustClick("复制原始Markdown")
+			if h.Clipboard() != sourceSig.Peek() || !h.HasText("已复制原始Markdown") {
 				t.Fatal("a real recopy did not use current source and fresh feedback")
 			}
 		})
@@ -78,44 +87,45 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 func TestMarkdownSourceCopyRefusalAndImmediateRetry(t *testing.T) {
 	const source = "**Before**\r\n\r\n```go\r\n\tvalue := 42  \r\n```\r\n"
 	var state markdownui.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{CopySource: true})
-	}, 620, 420)
-	tt.SetLocale("en")
-	tt.SetClipboard("previous")
-	tt.FailClipboard(errors.New("write refused"))
-	if err := tt.Click("Copy original Markdown"); err != nil {
-		t.Fatal(err)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{CopySource: true})
+	}, testkit.WithSize(620, 420))
+	h.SetLocale("en")
+	h.Frame()
+
+	h.SetClipboard("previous")
+	h.FailClipboard(errors.New("write refused"))
+	h.MustClick("Copy original Markdown")
+	if h.Clipboard() != "previous" || h.HasText("Original Markdown copied") || !h.HasText("Copy failed") {
+		t.Fatalf("refused copy: clipboard %q, feedback %q", h.Clipboard(), h.Texts())
 	}
-	if tt.Clipboard() != "previous" || tt.HasText("Original Markdown copied") || !tt.HasText("Copy failed") {
-		t.Fatalf("refused copy: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
-	}
-	tt.FailClipboard(nil)
-	if err := tt.Click("Copy failed"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.Clipboard() != source || !tt.HasText("Original Markdown copied") || tt.HasText("Copy failed") {
-		t.Fatalf("retry: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
+	h.FailClipboard(nil)
+	h.MustClick("Copy failed")
+	if h.Clipboard() != source || !h.HasText("Original Markdown copied") || h.HasText("Copy failed") {
+		t.Fatalf("retry: clipboard %q, feedback %q", h.Clipboard(), h.Texts())
 	}
 }
 
 func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
 	const source = "```go\npackage document\n```\n"
 	var first, second markdownui.State
-	shown := &first
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c.Key("reader"), shown, source, markdownui.MarkdownReaderOptions{CopyCode: true})
-	}, 450, 300)
-	tt.SetLocale("en")
-	if err := tt.Click("Copy code"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("Copied") {
+	shownSig := ui.NewSignal(&first)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(nil, source, markdownui.MarkdownReaderOptions{
+			StateFunc: shownSig.Get,
+			CopyCode:  true,
+		})
+	}, testkit.WithSize(450, 300))
+	h.SetLocale("en")
+	h.Frame()
+
+	h.MustClick("Copy code")
+	if !h.HasText("Copied") {
 		t.Fatal("missing original copy feedback")
 	}
-	shown = &second
-	tt.Frame()
-	if tt.HasText("Copied") || !tt.HasText("Copy") {
+	shownSig.Set(&second)
+	h.Frame()
+	if h.HasText("Copied") || !h.HasText("Copy") {
 		t.Fatal("new reader inherited the previous reader's fence receipt")
 	}
 }

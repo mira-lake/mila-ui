@@ -1,14 +1,18 @@
 package markdown
 
 import (
-	"github.com/egoist/mygo/ui/markdown"
+	"math"
+
+	"github.com/egoist/mygo/ui/editor"
+	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/syntax"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // applyReadingTypography keeps both reader entrypoints on the same scale.
 // Ratios follow the 14 DIP baseline; native Markdown scales them with the body.
 // Unset font and color roles still resolve against the current window theme.
-func applyReadingTypography(th *markdown.Theme, body float32) {
+func applyReadingTypography(th *nativemd.Theme, body float32) {
 	const baseline float32 = 14
 	th.FontSize, th.LineHeight = body, theme.LineHeightReading
 	th.CodeSize, th.CodeLineHeight = 13/baseline, 1.5
@@ -18,4 +22,67 @@ func applyReadingTypography(th *markdown.Theme, body float32) {
 		th.Headings[i].Size, th.Headings[i].Weight = sizes[i], 600
 		th.Headings[i].Top, th.Headings[i].Bottom = 24/baseline, 8/baseline
 	}
+}
+
+// editorThemeToCodeColors adapts an editor syntax palette to MyGo 1.0's
+// markdown.CodeColors using directly resolved colors for the active appearance.
+func editorThemeToCodeColors(active *editor.Theme) *nativemd.CodeColors {
+	if active == nil {
+		return nil
+	}
+	cc := &nativemd.CodeColors{Text: active.Text}
+	for k := range syntax.TokenKinds {
+		tok := active.Tokens[k]
+		cc.Tokens[k] = nativemd.TokenStyle{
+			Color:  tok.Color,
+			Italic: tok.Italic,
+			Bold:   tok.Bold,
+		}
+	}
+	return cc
+}
+
+func sameCodeColors(a, b *nativemd.CodeColors) bool {
+	if a == b {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+// sameNativeMarkdownTheme reports whether two native Markdown themes produce
+// identical layout and fixed colors, ignoring TableMaxColumn (which is tracked
+// separately by table auto-fit shrink epochs).
+func sameNativeMarkdownTheme(a, b nativemd.Theme) bool {
+	if !sameCodeColors(a.CodeColors, b.CodeColors) {
+		return false
+	}
+	a.CodeColors, b.CodeColors = nil, nil
+	a.TableMaxColumn, b.TableMaxColumn = 0, 0
+	return a == b
+}
+
+// finiteMarkdownTheme keeps invalid overrides out of both native typography
+// and the comparable appearance key. Zero lets the native theme fill defaults.
+func finiteMarkdownTheme(th nativemd.Theme) nativemd.Theme {
+	normalize := func(values ...*float32) {
+		for _, value := range values {
+			if !(*value >= -math.MaxFloat32 && *value <= math.MaxFloat32) {
+				*value = 0
+			}
+		}
+	}
+	normalize(
+		&th.FontSize, &th.LineHeight, &th.CodeLineHeight, &th.CodeSize,
+		&th.InlineCodeSize, &th.BlockSpacing, &th.ItemSpacing, &th.ListIndent,
+		&th.QuoteBarWidth, &th.CodeBlockRadius, &th.CodeBlockPadding,
+		&th.TableCellPadding[0], &th.TableCellPadding[1], &th.TableMaxColumn,
+	)
+	for i := range th.Headings {
+		heading := &th.Headings[i]
+		normalize(&heading.Size, &heading.Top, &heading.Bottom)
+	}
+	return th
 }

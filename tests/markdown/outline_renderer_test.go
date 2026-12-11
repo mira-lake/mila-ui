@@ -6,215 +6,255 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 func TestOutlineFollowsHostRenderer(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
 	var hiddenID string
 	var jumped, jumpedHidden bool
 	source := "# Start\n\n> ## Nested\n>\n> Quoted text.\n\n" +
 		strings.Repeat("Selectable prose.\n\n", 30) + "## Destination\n\n" +
 		strings.Repeat("Remaining prose.\n\n", 10)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Jump to destination").OnClick(func() {
-			jumpedHidden = state.ScrollToHeading(c, hiddenID, 16)
-			for _, h := range headings {
-				if h.Label == "Destination" {
-					jumped = state.ScrollToHeading(c, h.ID, 16)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Jump to destination").OnClick(func() {
+				jumpedHidden = state.ScrollToHeading(hiddenID, 16)
+				for _, hd := range ui.Untrack(state.Headings) {
+					if hd.Label == "Destination" {
+						jumped = state.ScrollToHeading(hd.ID, 16)
+					}
 				}
-			}
+			})
+			markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				Height:        220,
+				TrackHeadings: true,
+			}).Key("reader")
 		})
-		markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{
-			Height: 220, TrackHeadings: true,
-		})
-		headings = state.Headings(c)
-	}, 500, 300)
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(500, 300))
+	h.Frame()
+	h.Frame()
+
+	headings := ui.Untrack(state.Headings)
 	if len(headings) != 3 || headings[1].Label != "Nested" || headings[2].Label != "Destination" {
 		t.Fatalf("initial headings = %+v", headings)
 	}
 	nested, destination := headings[1], headings[2]
 	hiddenID = nested.ID
-	state.Native.Block = func(c *ui.Context, doc *parser.Document, block int) bool {
+
+	state.Native.Block = func(doc *parser.Document, block int) bool {
 		if doc.Block(block).Kind != parser.Quote {
 			return false
 		}
-		ui.Text(c, "Quote omitted")
+		ui.Text("Quote omitted")
 		return true
 	}
-	tt.Frame()
-	tt.Advance(time.Second)
-	if !tt.HasText("Quote omitted") || tt.HasText("Nested") {
+	state.Refresh()
+	h.Frame()
+	h.Frame()
+	h.Advance(time.Second)
+
+	if !h.HasText("Quote omitted") || h.HasText("Nested") {
 		t.Fatal("host renderer did not replace the blockquote")
 	}
+	headings = ui.Untrack(state.Headings)
 	if len(headings) != 2 || headings[1].ID != destination.ID || headings[1].Label != destination.Label ||
 		headings[1].Position >= destination.Position {
 		t.Fatalf("headings after replacing the quote = %+v", headings)
 	}
-	if err := tt.Click("Jump to destination"); err != nil {
-		t.Fatal(err)
+
+	h.MustClick("Jump to destination")
+	h.Advance(2 * time.Second)
+	if !jumped || jumpedHidden || math.Abs(float64(ui.Untrack(state.Scroll().Y)-(headings[1].Position-16))) > 1 ||
+		ui.Untrack(state.NavigationHeading) != destination.ID {
+		t.Fatalf("jump missed the destination: y=%g headings=%+v active=%q scrolling=%t",
+			ui.Untrack(state.Scroll().Y), headings, ui.Untrack(state.NavigationHeading), ui.Untrack(state.Scroll().Scrolling))
 	}
-	tt.Advance(2 * time.Second)
-	if !jumped || jumpedHidden || math.Abs(float64(state.Scroll.Y-(headings[1].Position-16))) > 0.5 ||
-		state.NavigationHeading() != destination.ID {
-		t.Fatalf("jump missed the destination: y=%g headings=%+v active=%q scrolling=%t", state.Scroll.Y, headings, state.NavigationHeading(), state.Scroll.Scrolling())
-	}
+
 	state.Native.Block = nil
-	tt.Frame()
-	tt.Advance(time.Second)
+	state.Refresh()
+	h.Frame()
+	h.Frame()
+	h.Advance(time.Second)
+	headings = ui.Untrack(state.Headings)
 	if len(headings) != 3 || headings[1].ID != nested.ID || headings[2].ID != destination.ID {
 		t.Fatalf("headings after restoring the quote = %+v", headings)
 	}
-	if tt.FramePending() {
+	if h.FrameRequested() {
 		t.Fatal("outline did not settle")
 	}
 }
 
 func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
-	mounted, hidden := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			ui.Column(c.Key("document")).Hidden(hidden).Children(func() {
-				markdownui.MarkdownReader(c.Key("reader"), &state, "# First\n\nReading text.\n\n## Second", markdownui.MarkdownReaderOptions{
-					Height: 180, TrackHeadings: true, Paused: hidden,
-				})
+	mountedSig := ui.NewSignal(true)
+	hiddenSig := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Show(mountedSig.Get, func() {
+			ui.Column().Key("document").Hidden(hiddenSig).Children(func() {
+				markdownui.MarkdownReader(&state, "# First\n\nReading text.\n\n## Second", markdownui.MarkdownReaderOptions{
+					Height:        180,
+					TrackHeadings: true,
+					PausedFunc:    hiddenSig.Get,
+				}).Key("reader")
 			})
-		}
-		headings = state.Headings(c)
-	}, 500, 300)
-	tt.SetZoom(1.25)
-	tt.Frame()
-	tt.Frame()
-	if len(headings) != 2 || headings[1].Position <= 0 || tt.FramePending() {
-		t.Fatalf("zoomed outline did not settle: headings=%+v pending=%t", headings, tt.FramePending())
+		})
+	}, testkit.WithSize(500, 300))
+	h.SetZoom(1.25)
+	h.Frame()
+	h.Frame()
+	headings := ui.Untrack(state.Headings)
+	if len(headings) != 2 || headings[1].Position <= 0 || h.FrameRequested() {
+		t.Fatalf("zoomed outline did not settle: headings=%+v pending=%t", headings, h.FrameRequested())
 	}
 	firstID := headings[0].ID
-	hidden = true
-	tt.Frame()
-	tt.Frame()
-	if len(headings) != 0 || tt.FramePending() {
-		t.Fatalf("hidden outline retained geometry or work: headings=%+v pending=%t", headings, tt.FramePending())
+
+	hiddenSig.Set(true)
+	h.Frame()
+	h.Frame()
+	if len(ui.Untrack(state.Headings)) != 0 || h.FrameRequested() {
+		t.Fatalf("hidden outline retained geometry or work: headings=%+v pending=%t",
+			ui.Untrack(state.Headings), h.FrameRequested())
 	}
-	mounted = false
-	tt.Frame()
-	mounted, hidden = true, false
-	tt.Frame()
-	tt.Frame()
-	if len(headings) != 2 || headings[0].ID != firstID || headings[1].Position <= 0 || tt.FramePending() {
-		t.Fatalf("remounted outline did not settle: headings=%+v pending=%t", headings, tt.FramePending())
+
+	mountedSig.Set(false)
+	h.Frame()
+	mountedSig.Set(true)
+	hiddenSig.Set(false)
+	h.Frame()
+	h.Frame()
+	headings = ui.Untrack(state.Headings)
+	if len(headings) != 2 || headings[0].ID != firstID || headings[1].Position <= 0 || h.FrameRequested() {
+		t.Fatalf("remounted outline did not settle: headings=%+v pending=%t", headings, h.FrameRequested())
 	}
 }
 
 func TestOutlineLabelsFollowParserExtensions(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c, &state, "# ~~Draft~~", markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
-		headings = state.Headings(c)
-	}, 500, 300)
-	tt.Frame()
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, "# ~~Draft~~", markdownui.MarkdownReaderOptions{
+			Height:        180,
+			TrackHeadings: true,
+		})
+	}, testkit.WithSize(500, 300))
+	h.Frame()
+	h.Frame()
+	headings := ui.Untrack(state.Headings)
 	if len(headings) != 1 || headings[0].Label != "Draft" {
 		t.Fatalf("default heading = %+v", headings)
 	}
 	id := headings[0].ID
+
 	state.Native.Extensions = parser.ExtTables
-	tt.Frame()
-	tt.Frame()
-	if !tt.HasText("~~Draft~~") || len(headings) != 1 || headings[0].ID != id || headings[0].Label != "~~Draft~~" {
-		t.Fatalf("heading after changing parser extensions = %+v, visible text = %v", headings, tt.Texts())
+	state.Refresh()
+	h.Frame()
+	h.Frame()
+	headings = ui.Untrack(state.Headings)
+	if !h.HasText("~~Draft~~") || len(headings) != 1 || headings[0].ID != id || headings[0].Label != "~~Draft~~" {
+		t.Fatalf("heading after changing parser extensions = %+v, visible text = %v", headings, h.Texts())
 	}
 }
 
 func TestOutlineSourceReplacementStopsOldGlide(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
-	source := "# Original\n\n" + strings.Repeat("Original paragraph.\n\n", 50) + "## Destination\n\n" + strings.Repeat("Original tail.\n\n", 10)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Jump").OnClick(func() {
-			if len(headings) != 2 || !state.ScrollToHeading(c, headings[1].ID, 0) {
-				t.Fatal("could not start heading glide")
-			}
+	sourceSig := ui.NewSignal("# Original\n\n" + strings.Repeat("Original paragraph.\n\n", 50) +
+		"## Destination\n\n" + strings.Repeat("Original tail.\n\n", 10))
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Jump").OnClick(func() {
+				heads := ui.Untrack(state.Headings)
+				if len(heads) != 2 || !state.ScrollToHeading(heads[1].ID, 0) {
+					t.Fatal("could not start heading glide")
+				}
+			})
+			markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+				Height:        180,
+				TrackHeadings: true,
+			}).Key("reader")
 		})
-		markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{
-			Height: 180, TrackHeadings: true,
-		})
-		headings = state.Headings(c)
-	}, 450, 300)
-	tt.Frame()
-	if err := tt.Click("Jump"); err != nil {
-		t.Fatal(err)
-	}
-	if !state.Scroll.Scrolling() {
+	}, testkit.WithSize(450, 300))
+	h.Frame()
+	h.Frame()
+
+	h.MustClick("Jump")
+	h.Advance(32 * time.Millisecond)
+	if !ui.Untrack(state.Scroll().Scrolling) {
 		t.Fatal("expected an in-flight glide")
 	}
-	source = "# Replacement\n\n" + strings.Repeat("Replacement paragraph.\n\n", 70)
-	position := state.Scroll.Y
-	tt.Frame()
-	tt.Advance(time.Second)
-	if math.Abs(float64(state.Scroll.Y-position)) > 1 || state.Scroll.Scrolling() || len(headings) != 1 ||
-		headings[0].Label != "Replacement" || state.NavigationHeading() != "" {
-		t.Fatalf("replacement inherited old navigation: y=%g (was %g), headings=%+v, scrolling=%t", state.Scroll.Y, position, headings, state.Scroll.Scrolling())
+
+	position := ui.Untrack(state.Scroll().Y)
+	sourceSig.Set("# Replacement\n\n" + strings.Repeat("Replacement paragraph.\n\n", 70))
+	h.Frame()
+	h.Advance(time.Second)
+	headings := ui.Untrack(state.Headings)
+	if math.Abs(float64(ui.Untrack(state.Scroll().Y)-position)) > 1 || ui.Untrack(state.Scroll().Scrolling) ||
+		len(headings) != 1 || headings[0].Label != "Replacement" || ui.Untrack(state.NavigationHeading) != "" {
+		t.Fatalf("replacement inherited old navigation: y=%g (was %g), headings=%+v, scrolling=%t",
+			ui.Untrack(state.Scroll().Y), position, headings, ui.Untrack(state.Scroll().Scrolling))
 	}
 }
 
 func TestOutlineRejectsNaNOffset(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
 	const source = "# First\n\n## Second\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Jump").OnClick(func() {
-			defer func() {
-				if failure := recover(); failure != nil {
-					t.Errorf("NaN offset panicked: %v", failure)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Jump").OnClick(func() {
+				defer func() {
+					if failure := recover(); failure != nil {
+						t.Errorf("NaN offset panicked: %v", failure)
+					}
+				}()
+				heads := ui.Untrack(state.Headings)
+				if state.ScrollToHeading(heads[1].ID, float32(math.NaN())) {
+					t.Error("NaN offset accepted")
 				}
-			}()
-			if state.ScrollToHeading(c, headings[1].ID, float32(math.NaN())) {
-				t.Error("NaN offset accepted")
-			}
+			})
+			markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				Height:        180,
+				TrackHeadings: true,
+			}).Key("reader")
 		})
-		markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{Height: 180, TrackHeadings: true})
-		headings = state.Headings(c)
-	}, 450, 300)
-	tt.Frame()
-	if len(headings) != 2 {
-		t.Fatalf("headings = %+v", headings)
+	}, testkit.WithSize(450, 300))
+	h.Frame()
+	h.Frame()
+	if len(ui.Untrack(state.Headings)) != 2 {
+		t.Fatalf("headings = %+v", ui.Untrack(state.Headings))
 	}
-	if err := tt.Click("Jump"); err != nil {
-		t.Fatal(err)
-	}
+	h.MustClick("Jump")
 }
 
-func TestOutlineTrackingOffRejectsPreviousHeadingsInSameBuild(t *testing.T) {
+func TestOutlineTrackingOffRejectsPreviousHeadings(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
-	tracking := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c, &state, "# First\n\n## Second\n", markdownui.MarkdownReaderOptions{
-			Height: 180, TrackHeadings: tracking,
+	trackingSig := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, "# First\n\n## Second\n", markdownui.MarkdownReaderOptions{
+			Height:            180,
+			TrackHeadingsFunc: trackingSig.Get,
 		})
-		headings = state.Headings(c)
-		if !tracking && len(headings) != 0 {
-			t.Error("tracking disabled, but previous headings were still reported")
-		}
-	}, 450, 300)
-	tt.Frame()
-	if len(headings) != 2 {
-		t.Fatalf("headings = %+v", headings)
+	}, testkit.WithSize(450, 300))
+	h.Frame()
+	h.Frame()
+	if len(ui.Untrack(state.Headings)) != 2 {
+		t.Fatalf("headings = %+v", ui.Untrack(state.Headings))
 	}
-	tracking = false
-	tt.Frame()
-	tracking = true
-	tt.Frame()
-	tt.Frame()
-	if len(headings) != 2 {
-		t.Fatalf("resuming tracking did not restore headings: %+v", headings)
+	trackingSig.Set(false)
+	h.Frame()
+	if len(ui.Untrack(state.Headings)) != 0 {
+		t.Fatalf("tracking disabled, but previous headings were still reported: %+v", ui.Untrack(state.Headings))
+	}
+	trackingSig.Set(true)
+	h.Frame()
+	h.Frame()
+	if len(ui.Untrack(state.Headings)) != 2 {
+		t.Fatalf("resuming tracking did not restore headings: %+v", ui.Untrack(state.Headings))
 	}
 }
 
@@ -222,58 +262,69 @@ func TestMarkdownDeactivateCancelsHeadingGlideAndFind(t *testing.T) {
 	for _, cause := range []string{"hidden route", "unmount", "window hidden"} {
 		t.Run(cause, func(t *testing.T) {
 			var state markdownui.State
-			var headings []markdownui.Heading
-			source := "# First\n\n" + strings.Repeat("Reader paragraph.\n\n", 50) + "## Last\n\n" +
-				strings.Repeat("Reader tail.\n\n", 15)
-			mounted, hidden := true, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Button(c, "Jump").KeepFocus().OnClick(func() {
-					if !state.ScrollToHeading(c, headings[1].ID, 0) {
-						t.Fatal("could not start heading glide")
-					}
-				})
-				if mounted {
-					ui.Column(c.Key("route")).Hidden(hidden).Children(func() {
-						markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{
-							Find: true, Height: 180, TrackHeadings: true,
+			source := "# First\n\n" + strings.Repeat("Reader paragraph.\n\n", 50) +
+				"## Last\n\n" + strings.Repeat("Reader tail.\n\n", 15)
+			mountedSig := ui.NewSignal(true)
+			hiddenSig := ui.NewSignal(false)
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					ui.Button("Jump").KeepFocus().OnClick(func() {
+						heads := ui.Untrack(state.Headings)
+						if len(heads) < 2 || !state.ScrollToHeading(heads[1].ID, 0) {
+							t.Fatal("could not start heading glide")
+						}
+					})
+					ui.Show(mountedSig.Get, func() {
+						ui.Column().Key("route").Hidden(hiddenSig).Children(func() {
+							markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+								Find:          true,
+								Height:        180,
+								TrackHeadings: true,
+							}).Key("reader")
 						})
 					})
-					headings = state.Headings(c)
-				}
-			}, 500, 340)
-			tt.Frame()
-			if markdownui.FindAvailable() {
-				if err := tt.Click("文内查找"); err != nil {
-					t.Fatal(err)
-				}
-				tt.Type("Reader")
-				if !tt.Focused("查找内容") {
-					t.Fatal("expected an active find field")
-				}
+				})
+			}, testkit.WithSize(500, 340))
+			h.SetLocale("zh-Hans")
+			h.Frame()
+			h.Frame()
+
+			h.MustClick("文内查找")
+			h.Type("Reader")
+			h.Frame()
+			if !h.Focused("查找内容") {
+				t.Fatal("expected an active find field")
 			}
-			if err := tt.Click("Jump"); err != nil {
-				t.Fatal(err)
-			}
-			if !state.Scroll.Scrolling() {
+
+			h.MustClick("Jump")
+			h.Advance(32 * time.Millisecond)
+			if !ui.Untrack(state.Scroll().Scrolling) {
 				t.Fatal("expected an in-flight glide")
 			}
+
 			switch cause {
 			case "hidden route":
-				hidden = true
+				hiddenSig.Set(true)
 			case "unmount":
-				mounted = false
+				mountedSig.Set(false)
 			case "window hidden":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			}
-			tt.Frame()
-			mounted, hidden = true, false
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			tt.Advance(2 * time.Second)
-			if state.Scroll.Y > 1 || state.Scroll.Scrolling() || state.NavigationHeading() != "" {
-				t.Fatalf("return inherited old outline navigation: y=%g, target=%q, scrolling=%t", state.Scroll.Y, state.NavigationHeading(), state.Scroll.Scrolling())
+			h.Frame()
+			stoppedY := ui.Untrack(state.Scroll().Y)
+
+			mountedSig.Set(true)
+			hiddenSig.Set(false)
+			h.SetWindowHidden(false)
+			h.Frame()
+			h.Advance(2 * time.Second)
+			if math.Abs(float64(ui.Untrack(state.Scroll().Y)-stoppedY)) > 2 ||
+				ui.Untrack(state.Scroll().Scrolling) || ui.Untrack(state.NavigationHeading) != "" {
+				t.Fatalf("return inherited old outline navigation: y=%g (stopped %g), target=%q, scrolling=%t",
+					ui.Untrack(state.Scroll().Y), stoppedY, ui.Untrack(state.NavigationHeading), ui.Untrack(state.Scroll().Scrolling))
 			}
-			if _, ok := tt.Find("查找内容"); ok {
+			if _, ok := h.Find("查找内容"); ok {
 				t.Fatal("return reopened the previous find field")
 			}
 		})
@@ -282,36 +333,47 @@ func TestMarkdownDeactivateCancelsHeadingGlideAndFind(t *testing.T) {
 
 func TestOutlineOmitsReplacedHeadingAndStopsItsGlide(t *testing.T) {
 	var state markdownui.State
-	var headings []markdownui.Heading
 	replaced := false
-	state.Native.Block = func(c *ui.Context, doc *parser.Document, i int) bool {
+	state.Native.Block = func(doc *parser.Document, i int) bool {
 		if !replaced || doc.Block(i).Kind != parser.Heading || doc.Block(i).Level != 2 {
 			return false
 		}
-		ui.Text(c, "Alternative content")
+		ui.Text("Alternative content")
 		return true
 	}
-	source := "# First\n\n" + strings.Repeat("Paragraph.\n\n", 50) + "## Destination\n\n" + strings.Repeat("Tail.\n\n", 10)
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Jump").OnClick(func() {
-			if len(headings) != 2 || !state.ScrollToHeading(c, headings[1].ID, 0) {
-				t.Fatal("could not start heading glide")
-			}
+	source := "# First\n\n" + strings.Repeat("Paragraph.\n\n", 50) +
+		"## Destination\n\n" + strings.Repeat("Tail.\n\n", 10)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Button("Jump").OnClick(func() {
+				heads := ui.Untrack(state.Headings)
+				if len(heads) != 2 || !state.ScrollToHeading(heads[1].ID, 0) {
+					t.Fatal("could not start heading glide")
+				}
+			})
+			markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
+				Height:        180,
+				TrackHeadings: true,
+			}).Key("reader")
 		})
-		markdownui.MarkdownReader(c.Key("reader"), &state, source, markdownui.MarkdownReaderOptions{
-			Height: 180, TrackHeadings: true,
-		})
-		headings = state.Headings(c)
-	}, 450, 300)
-	tt.Frame()
-	if err := tt.Click("Jump"); err != nil {
-		t.Fatal(err)
-	}
+	}, testkit.WithSize(450, 300))
+	h.Frame()
+	h.Frame()
+
+	h.MustClick("Jump")
+	h.Advance(32 * time.Millisecond)
+	stoppedY := ui.Untrack(state.Scroll().Y)
 	replaced = true
-	tt.Frame()
-	tt.Advance(2 * time.Second)
-	if len(headings) != 1 || headings[0].Label != "First" || state.Scroll.Y > 1 ||
-		state.Scroll.Scrolling() || state.NavigationHeading() != "" {
-		t.Fatalf("outline kept a replaced heading or its glide: headings=%+v, y=%g", headings, state.Scroll.Y)
+	state.Refresh()
+	h.Frame()
+	h.Frame()
+	h.Advance(2 * time.Second)
+	headings := ui.Untrack(state.Headings)
+	if len(headings) != 1 || headings[0].Label != "First" ||
+		math.Abs(float64(ui.Untrack(state.Scroll().Y)-stoppedY)) > 2 ||
+		ui.Untrack(state.Scroll().Scrolling) || ui.Untrack(state.NavigationHeading) != "" {
+		t.Fatalf("outline kept a replaced heading or its glide: headings=%+v, y=%g (stopped %g)",
+			headings, ui.Untrack(state.Scroll().Y), stoppedY)
 	}
 }

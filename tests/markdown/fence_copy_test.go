@@ -1,50 +1,61 @@
 package markdown_test
 
 import (
+	"errors"
+	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/egoist/mygo/i18n"
-	_ "github.com/egoist/mygo/locales/ja"
 	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
+var registerGermanFenceCatalogOnce sync.Once
+
+func ensureGermanFenceCatalog(t *testing.T) {
+	t.Helper()
+	registerGermanFenceCatalogOnce.Do(func() {
+		catalog, err := i18n.NewCatalog(fstest.MapFS{
+			"en.json": {Data: []byte(`{}`)},
+			"de.json": {Data: []byte(`{"mygo.copyCode":"Block exportieren","mygo.copy":"Exportieren","mygo.copied":"Exportiert"}`)},
+		}, "en")
+		if err != nil {
+			panic(err)
+		}
+		i18n.Register(catalog)
+	})
+}
+
 func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
-	catalog, err := i18n.NewCatalog(fstest.MapFS{
-		"en.json": {Data: []byte(`{}`)},
-		"de.json": {Data: []byte(`{"mygo.copyCode":"Block exportieren","mygo.copy":"Exportieren","mygo.copied":"Exportiert"}`)},
-	}, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
-	i18n.Register(catalog)
+	ensureGermanFenceCatalog(t)
 	for _, tc := range []struct{ locale, action, idle, copied string }{
 		{"ja", "コードをコピー", "コピー", "コピーしました"},
 		{"de", "Block exportieren", "Exportieren", "Exportiert"},
-		{"zh-Hant", "Copy code", "Copy", "Copied"}, // language pack not linked
+		{"zh-Hant", "Copy code", "Copy", "Copied"},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			var state markdown.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Button(c, "Keep focus")
-				markdown.MarkdownReader(c, &state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
-			}, 540, 320)
-			tt.SetLocale(tc.locale)
-			if _, ok := tt.Find(tc.idle); !ok {
-				t.Fatalf("missing fence caption %q in %q", tc.idle, tt.Texts())
+			h := testkit.New(t, func() {
+				ui.Button("Keep focus")
+				markdown.MarkdownReader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+			}, testkit.WithSize(540, 320))
+			h.SetLocale(tc.locale)
+			h.Frame()
+
+			if _, ok := h.Find(tc.idle); !ok {
+				t.Fatalf("missing fence caption %q in %q", tc.idle, h.Texts())
 			}
-			if err := tt.Click("Keep focus"); err != nil {
-				t.Fatal(err)
-			}
-			if err := tt.Click(tc.action); err != nil {
-				t.Fatal(err)
-			}
-			if !tt.Focused("Keep focus") {
+			h.MustClick("Keep focus")
+			h.MustClick(tc.action)
+			if !h.Focused("Keep focus") {
 				t.Fatal("pointer copy moved focus from the preceding control")
 			}
-			if _, ok := tt.Find(tc.copied); !ok || tt.Clipboard() != "run()\n" {
-				t.Fatalf("fence copy: clipboard %q, feedback %q", tt.Clipboard(), tt.Texts())
+			if _, ok := h.Find(tc.copied); !ok || h.Clipboard() != "run()\n" {
+				t.Fatalf("fence copy: clipboard %q, feedback %q", h.Clipboard(), h.Texts())
 			}
 		})
 	}
@@ -52,21 +63,23 @@ func TestMarkdownFenceUsesNativeCopyLabels(t *testing.T) {
 
 func TestMarkdownFenceKeyboardCopy(t *testing.T) {
 	var state markdown.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdown.MarkdownReader(c, &state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
-	}, 540, 320)
-	tt.SetLocale("en")
-	for i := 0; i < 4 && !tt.Focused("Copy code"); i++ {
-		tt.Key(0, ui.KeyTab)
+	h := testkit.New(t, func() {
+		markdown.MarkdownReader(&state, "```go\nrun()\n```\n", markdown.MarkdownReaderOptions{CopyCode: true})
+	}, testkit.WithSize(540, 320))
+	h.SetLocale("en")
+	h.Frame()
+
+	for i := 0; i < 6 && !h.Focused("Copy code"); i++ {
+		h.Key(0, ui.KeyTab)
 	}
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		if !tt.Focused("Copy code") {
+		if !h.Focused("Copy code") {
 			t.Fatal("keyboard focus did not stay on the fence button")
 		}
-		tt.SetClipboard("previous")
-		tt.Key(0, key)
-		if tt.Clipboard() != "run()\n" || !tt.HasText("Copied") {
-			t.Fatalf("key %v: clipboard %q, feedback %q", key, tt.Clipboard(), tt.Texts())
+		h.SetClipboard("previous")
+		h.Key(0, key)
+		if h.Clipboard() != "run()\n" || !h.HasText("Copied") {
+			t.Fatalf("key %v: clipboard %q, feedback %q", key, h.Clipboard(), h.Texts())
 		}
 	}
 }
@@ -74,18 +87,86 @@ func TestMarkdownFenceKeyboardCopy(t *testing.T) {
 func TestMarkdownFenceAccessibleLabelFollowsLocale(t *testing.T) {
 	var state markdown.State
 	const source = "```go\nrun()\n```\n\n```\nplain\n```\n"
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdown.MarkdownReader(c, &state, source, markdown.MarkdownReaderOptions{})
-	}, 540, 320)
+	h := testkit.New(t, func() {
+		markdown.MarkdownReader(&state, source, markdown.MarkdownReaderOptions{})
+	}, testkit.WithSize(540, 320))
 	for _, tc := range []struct{ locale, tagged, untagged string }{
 		{"zh-Hans", "代码，go", "代码"},
 		{"en", "Code, go", "Code"},
 	} {
-		tt.SetLocale(tc.locale)
+		h.SetLocale(tc.locale)
+		h.Frame()
 		for _, label := range []string{tc.tagged, tc.untagged} {
-			if _, ok := tt.AccessByRole(ui.RoleGroup, label); !ok {
+			if _, ok := h.AccessByRole(ui.RoleGroup, label); !ok {
 				t.Errorf("%s: missing code group %q", tc.locale, label)
 			}
 		}
+	}
+}
+
+func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
+	var state markdown.State
+	state.Native.Reveal = &nativemd.Reveal{Unit: nativemd.AtOnce, Fade: -1}
+	sourceSig := ui.NewSignal("```go\r\n\twork()  \r\n")
+	streamingSig := ui.NewSignal(true)
+	copyCodeSig := ui.NewSignal(true)
+
+	h := testkit.New(t, func() {
+		markdown.MarkdownReader(&state, sourceSig, markdown.MarkdownReaderOptions{
+			CopyCodeFunc:  copyCodeSig.Get,
+			StreamingFunc: streamingSig.Get,
+		})
+	}, testkit.WithSize(540, 320))
+	h.SetLocale("ja")
+	h.Frame()
+	h.SetClipboard("previous")
+
+	const action, failed, copied = "コードをコピー", "コピーに失敗しました", "コピーしました"
+	a := h.MustAccessByRole(ui.RoleButton, action)
+	if !a.Disabled {
+		t.Fatal("unfinished fence allowed copying")
+	}
+	h.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+	if h.Clipboard() != "previous" {
+		t.Fatal("unfinished fence changed the clipboard")
+	}
+
+	sourceSig.Set(sourceSig.Peek() + "```\r\n")
+	h.Frame()
+	h.FailClipboard(errors.New("write refused"))
+	h.MustClick(action)
+	if h.Clipboard() != "previous" || !h.HasText(failed) || h.HasText(copied) {
+		t.Fatalf("refusal: clipboard %q, feedback %q", h.Clipboard(), h.Texts())
+	}
+	h.FailClipboard(nil)
+	h.MustClick(action)
+	if h.Clipboard() != "\twork()  \n" || !h.HasText(copied) || h.HasText(failed) {
+		t.Fatalf("retry: clipboard %q, feedback %q", h.Clipboard(), h.Texts())
+	}
+
+	sourceSig.Set(sourceSig.Peek() + "\r\nnext paragraph\r\n")
+	h.Frame()
+	streamingSig.Set(false)
+	h.Frame()
+	if !h.HasText(copied) {
+		t.Fatal("appending prose and finishing the stream lost the closed fence's receipt")
+	}
+
+	copyCodeSig.Set(false)
+	h.Frame()
+	if _, ok := h.Find(action); ok || !h.HasText("work()") {
+		t.Fatal("disabling CopyCode should remove the action and keep the body")
+	}
+	copyCodeSig.Set(true)
+	h.Frame()
+	if _, ok := h.Find(action); !ok || h.HasText(copied) || h.HasText(failed) {
+		t.Fatal("remounted action inherited a receipt")
+	}
+
+	h.FailClipboard(errors.New("write refused"))
+	h.MustClick(action)
+	h.Advance(2 * time.Second)
+	if _, ok := h.Find("コピー"); !ok || h.HasText(failed) {
+		t.Fatal("refusal did not return to the idle caption after two seconds")
 	}
 }

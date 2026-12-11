@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
@@ -13,19 +15,18 @@ func TestMarkdownReaderScrollbarClearsFencedCodeBlock(t *testing.T) {
 	source := "# Section\n\n```go\npackage main\n\nfunc main() {\n\tprintln(\"hello\")\n}\n```\n\n" +
 		strings.Repeat("Paragraph body text to force vertical scrolling inside the viewport.\n\n", 12)
 	var state markdownui.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
 			Height:     220,
 			CopyCode:   true,
 			HideHeader: true,
 		})
-	}, 480, 300)
-	tt.SetLocale("en")
-	tt.Frame()
-	fence, ok := tt.AccessByRole(ui.RoleGroup, "Code, go")
-	if !ok {
-		t.Fatalf("missing fenced code block group; texts=%v", tt.Texts())
-	}
+	}, testkit.WithSize(480, 300))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
+
+	fence := h.MustAccessByRole(ui.RoleGroup, "Code, go")
 	if rightGap := 480 - (fence.Bounds.X + fence.Bounds.W); rightGap < 12 {
 		t.Fatalf("fenced code block right edge overlaps scrollbar gutter: bounds=%+v rightGap=%.1f", fence.Bounds, rightGap)
 	}
@@ -50,15 +51,10 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 		return "", false
 	}
 	const containerW = 420
-	var colBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		// Place reader inside a narrower column than the window so width convergence
-		// exercises committed host geometry, not just window width.
-		ui.Row(c).Fill().Children(func() {
-			col := ui.Column(c).Width(containerW)
-			colBounds = col.Bounds()
-			col.Children(func() {
-				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(containerW)).Children(func() {
+				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:       360,
 					BodySize:     16,
 					HideHeader:   true,
@@ -66,37 +62,27 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 				})
 			})
 		})
-	}, 840, 420)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
-	if tt.FramePending() {
+	}, testkit.WithSize(840, 420))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
+	h.Frame()
+	if h.FrameRequested() {
 		t.Fatal("wide table reader kept requesting frames after converging")
 	}
 
-	tbl, ok := tt.AccessByRole(ui.RoleTable, "")
-	if !ok {
-		t.Fatal("missing rendered Markdown table")
-	}
+	tbl := h.MustAccessByRole(ui.RoleTable, "")
 	if tbl.Bounds.X+tbl.Bounds.W > containerW-10 {
-		t.Fatalf("wide Markdown table overflowed reading width: bounds=%+v containerW=%d colBounds=%+v maxCol=%v",
-			tbl.Bounds, containerW, colBounds, state.Native.Theme.TableMaxColumn)
+		t.Fatalf("wide Markdown table overflowed reading width: bounds=%+v containerW=%d maxCol=%v",
+			tbl.Bounds, containerW, state.Native.Theme.TableMaxColumn)
 	}
 	if tbl.Bounds.H < 90 {
 		t.Fatalf("expected wide cell content to wrap across multiple lines, got table bounds=%+v", tbl.Bounds)
 	}
 
-	// Native external link inside wrapped table cell.
-	if err := tt.Click("Consumer Terms"); err != nil {
-		t.Fatalf("clicking external link in wide table failed: %v", err)
-	}
-	// Native heading anchor link inside wrapped table cell.
-	if err := tt.Click("Jump Section"); err != nil {
-		t.Fatalf("clicking anchor link in wide table failed: %v", err)
-	}
-	// Native CodeLink inside wrapped table cell.
-	if err := tt.Click("RenderTable"); err != nil {
-		t.Fatalf("clicking CodeLink in wide table failed: %v", err)
+	for _, linkText := range []string{"Consumer Terms", "Jump Section", "RenderTable"} {
+		lnk := h.MustAccessByRole(ui.RoleLink, linkText)
+		h.ClickAt(ui.Point{X: lnk.Bounds.X + lnk.Bounds.W/2, Y: lnk.Bounds.Y + lnk.Bounds.H/2})
 	}
 	wantLinks := []string{"https://example.com/consumer", "#details", "symbol://RenderTable"}
 	if len(clicked) != len(wantLinks) {
@@ -109,15 +95,12 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 	}
 
 	// Native Copy-as-Markdown source mapping inside wrapped table cell.
-	from, ok := tt.Find("Consumer Terms")
-	if !ok {
-		t.Fatal("missing Consumer Terms text in table")
-	}
-	tt.Press(from.X+1, from.Y+from.H/2)
-	tt.Move(from.X+from.W-1, from.Y+from.H/2)
-	tt.Release(from.X+from.W-1, from.Y+from.H/2)
-	tt.Key(ui.Cmd|ui.Shift, ui.KeyC)
-	if got := tt.Clipboard(); !strings.Contains(got, "[Consumer Terms](https://example.com/consumer)") {
+	from := h.MustAccessByRole(ui.RoleLink, "Consumer Terms").Bounds
+	h.Press(ui.Point{X: from.X + 1, Y: from.Y + 4}, 0)
+	h.MoveTo(ui.Point{X: from.X + from.W - 1, Y: from.Y + from.H - 4})
+	h.Release(ui.Point{X: from.X + from.W - 1, Y: from.Y + from.H - 4})
+	h.Key(ui.Cmd|ui.Shift, ui.KeyC)
+	if got := h.Clipboard(); !strings.Contains(got, "[Consumer Terms](https://example.com/consumer)") {
 		t.Fatalf("Copy as Markdown lost native source mapping inside wide table: got %q", got)
 	}
 }
@@ -127,51 +110,43 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 
 	t.Run("InitiallyHidden", func(t *testing.T) {
 		var state markdownui.State
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			ui.Column(c).Hidden(true).FillWidth().Children(func() {
-				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Hidden(true).Style(s.Width(s.Fill)).Children(func() {
+				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:       240,
 					HideHeader:   true,
 					ReduceMotion: true,
 				})
 			})
-		}, 480, 320)
-		tt.SetLocale("en")
-		tt.Frame()
-		before := builds
-		if tt.FramePending() {
-			t.Fatal("initially hidden table reader left a pending animation frame")
+		}, testkit.WithSize(480, 320))
+		h.SetLocale("en")
+		h.Frame()
+		if h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("initially hidden table reader left work: frameReq=%v timers=%d", h.FrameRequested(), h.Timers())
 		}
-		tt.Advance(250 * time.Millisecond)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("hidden reader rebuilt while idle: before=%d after=%d pending=%v", before, builds, tt.FramePending())
-		}
+		h.AssertBudget("hidden-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+			h.Advance(250 * time.Millisecond)
+		})
 	})
 
 	t.Run("PersistentZeroWidth", func(t *testing.T) {
 		var state markdownui.State
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			ui.Column(c).Width(0).Height(240).Children(func() {
-				markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(0), s.Height(240)).Children(func() {
+				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
 					Height:       240,
 					HideHeader:   true,
 					ReduceMotion: true,
 				})
 			})
-		}, 480, 320)
-		tt.SetLocale("en")
-		tt.Frame()
-		before := builds
-		if tt.FramePending() {
-			t.Fatal("zero-width table reader left a pending animation frame")
+		}, testkit.WithSize(480, 320))
+		h.SetLocale("en")
+		h.Frame()
+		if h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("zero-width table reader left work: frameReq=%v timers=%d", h.FrameRequested(), h.Timers())
 		}
-		tt.Advance(250 * time.Millisecond)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("zero-width reader rebuilt while idle: before=%d after=%d pending=%v", before, builds, tt.FramePending())
-		}
+		h.AssertBudget("zero-width-idle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+			h.Advance(250 * time.Millisecond)
+		})
 	})
 }

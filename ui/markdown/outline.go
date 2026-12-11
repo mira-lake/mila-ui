@@ -1,12 +1,14 @@
 package markdown
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
+	"slices"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -22,175 +24,455 @@ type Heading struct {
 }
 
 type headingMarker struct {
+	id         uint64
+	doc        *parser.Document
 	start      int
+	blockIdx   int
 	extensions parser.Extensions
-	heading    Heading
-	handle     ui.Handle
+	label      string
+	level      int
+	el         ui.Element
 }
+
 type outlineState struct {
-	source        string
-	revision      string
-	markers       []headingMarker
-	cursor        int
-	root          ui.Handle
-	signature     ui.Rect
-	pinned        string
-	target        float32
-	ready         bool
-	sourceChanged bool
-	tracking      bool
-	reduceMotion  bool
-}
+	c              *ui.Context
+	source         string
+	revision       string
+	markers        map[uint64]*headingMarker
+	nextMarkerID   uint64
+	committed      []Heading
+	viewEl         ui.Element
+	viewportEl     ui.Element
+	boundedH       float32
+	pinned         string
+	target         float32
+	instantPending bool
+	jumpPending    bool
+	stopGen        uint64
+	tracking       bool
+	reduceMotion   bool
+	reducedPeek    func() bool
 
-func (o *outlineState) trackHeading(c *ui.Context, d *parser.Document, i int) {
-	b := d.Block(i)
-	if b.Kind != parser.Heading {
-		return
-	}
-	n := o.cursor
-	o.cursor++
-	newSlot := n == len(o.markers)
-	if newSlot {
-		// Keep handles in ordinal slots up to the largest outline built by
-		// this reader. Each slot binds at most once per build.
-		if n == cap(o.markers) {
-			o.markers = append(o.markers, headingMarker{})
-		} else {
-			o.markers = o.markers[:n+1]
-		}
-	}
-	// A host renderer can replace a container and omit its nested headings
-	// while leaving the source unchanged. The ordinal alone is not an identity.
-	m := &o.markers[n]
-	if newSlot || o.sourceChanged || m.start != b.Start || m.extensions != d.Extensions() {
-		*m = headingMarker{
-			start:      b.Start,
-			extensions: d.Extensions(),
-			heading:    Heading{ID: o.revision + ":" + strconv.Itoa(b.Start), Label: parser.PlainText(d.Inlines(i)), Level: b.Level},
-			handle:     m.handle,
-		}
-		o.ready = false
-	}
-	ui.Box(c.Key("heading-position")).Size(0, 0).Bind(&o.markers[n].handle).AccessHidden(true)
-}
-
-func (s *State) finishHeadingMarkers() {
-	o := &s.outline
-	if o.cursor < len(o.markers) {
-		for i := o.cursor; i < len(o.markers); i++ {
-			m := &o.markers[i]
-			*m = headingMarker{handle: m.handle}
-		}
-		o.markers = o.markers[:o.cursor]
-		o.ready = false
-	}
-	if !o.ready && o.pinned != "" {
-		for _, marker := range o.markers {
-			if marker.heading.ID == o.pinned {
-				return
-			}
-		}
-		s.stopHeadingJump()
-	}
-}
-
-func (s *State) releaseOutline() {
-	s.stopHeadingJump()
-	o := &s.outline
-	o.cursor = 0
-	s.finishHeadingMarkers()
-	*o = outlineState{root: o.root, markers: o.markers}
-}
-
-func (o *outlineState) committedRoot(c *ui.Context) (ui.Rect, bool) {
-	if !o.tracking || o.sourceChanged || (HeadingTrackingAvailable() && !o.ready) {
-		return ui.Rect{}, false
-	}
-	r := o.root.Bounds(c)
-	return r, r.H > 0
-}
-
-// Headings returns a detached snapshot from the last committed native layout.
-// Call after a reader with TrackHeadings. Source changes invalidate the previous
-// snapshot. The host owns layout invalidation and must allow a committed frame
-// before consuming a new layout. The official SDK requests a later view to
-// read committed marker bounds. No Element or Context is retained.
-func (s *State) Headings(c *ui.Context) []Heading {
-	o := &s.outline
-	r, ok := o.committedRoot(c)
-	if !ok {
-		return nil
-	}
-	result := make([]Heading, len(o.markers))
-	for i, m := range o.markers {
-		result[i] = m.heading
-		result[i].Position = m.handle.Bounds(c).Y - r.Y
-	}
-	return result
-}
-
-// ScrollToHeading smoothly reveals a measured heading in the bounded reader viewport.
-// Reduced motion and instant frames position it before returning. Manual input
-// cancels a glide. Unknown identities return false. Offset is shared with the
-// consuming scroll spy, in DIPs below the viewport top. Negative offsets clamp to zero. Focus remains with the navigation control.
-func (s *State) ScrollToHeading(c *ui.Context, id string, offset float32) bool {
-	if s.Scroll.Bounds(c).H <= 0 || math.IsNaN(float64(offset)) {
-		return false
-	}
-	o := &s.outline
-	r, ok := o.committedRoot(c)
-	if !ok {
-		return false
-	}
-	offset = max(0, offset)
-	for i := range o.markers {
-		m := &o.markers[i]
-		if m.heading.ID == id {
-			o.pinned = m.heading.ID
-			o.target = max(0, min(s.Scroll.MaxY, m.handle.Bounds(c).Y-r.Y-offset))
-			if motion.Reduced(c, o.reduceMotion) || c.Instant() {
-				s.setScrollPosition(0, o.target)
-			} else {
-				s.Scroll.ScrollTo(0, o.target, ui.Smooth)
-			}
-			return true
-		}
-	}
-	return false
-}
-
-// Replacing the scroll state discards a glide while retaining the viewport binding and range.
-func (s *State) setScrollPosition(x, y float32) {
-	scroll := &s.Scroll
-	*scroll = ui.ScrollState{Handle: scroll.Handle, X: x, Y: y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
-}
-
-func (s *State) stopHeadingJump() {
-	if s.outline.pinned != "" && s.Scroll.Scrolling() {
-		s.setScrollPosition(s.Scroll.X, s.Scroll.Y)
-	}
-	s.outline.pinned = ""
-}
-
-// NavigationHeading returns the last clicked heading after its glide settles.
-// Manual article input clears it, so an unreachable short section can remain
-// current at the bottom until the reader resumes scrolling.
-func (s *State) NavigationHeading() string {
-	if s.Scroll.Scrolling() {
-		return ""
-	}
-	if s.Scroll.Y != s.outline.target {
-		s.outline.pinned = ""
-	}
-	return s.outline.pinned
-}
-func (s *State) outlineInput(ev ui.InputEvent) {
-	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-		s.stopHeadingJump()
-	}
+	dirtyPost bool
+	postGen   uint64
 }
 
 func outlineRevision(source string) string {
 	sum := sha256.Sum256([]byte(source))
 	return hex.EncodeToString(sum[:16])
+}
+
+func (st *State) resetOutlineSource(source string) {
+	o := &st.outline
+	if o.source == source {
+		return
+	}
+	st.stopHeadingJump()
+	o.source = source
+	o.revision = outlineRevision(source)
+	o.committed = nil
+	o.target = 0
+}
+
+func (o *outlineState) registerHeading(d *parser.Document, i int, onChange func()) {
+	b := d.Block(i)
+	if b.Kind != parser.Heading {
+		return
+	}
+	markerEl := ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
+	o.nextMarkerID++
+	id := o.nextMarkerID
+	m := &headingMarker{
+		id:         id,
+		doc:        d,
+		start:      b.Start,
+		blockIdx:   i,
+		extensions: d.Extensions(),
+		label:      parser.PlainText(d.Inlines(i)),
+		level:      b.Level,
+		el:         markerEl,
+	}
+	if o.markers == nil {
+		o.markers = make(map[uint64]*headingMarker)
+	}
+	o.markers[id] = m
+	if onChange != nil {
+		onChange()
+	}
+	ui.OnCleanup(func() {
+		if _, ok := o.markers[id]; ok {
+			delete(o.markers, id)
+			if onChange != nil {
+				onChange()
+			}
+		}
+	})
+}
+
+func (o *outlineState) snapshotHeadings(root ui.Rect) ([]Heading, bool) {
+	if !o.tracking || !isFiniteRect(root) || root.H <= 0 {
+		return nil, false
+	}
+	if len(o.markers) == 0 {
+		return nil, true
+	}
+	type liveMarker struct {
+		m     *headingMarker
+		start int
+		level int
+		label string
+	}
+	sorted := make([]liveMarker, 0, len(o.markers))
+	for _, m := range o.markers {
+		if m == nil || !m.el.Valid() {
+			continue
+		}
+		start, level, label := m.start, m.level, m.label
+		if m.doc != nil && m.blockIdx > 0 && m.blockIdx < m.doc.Len() {
+			b := m.doc.Block(m.blockIdx)
+			if b.Kind == parser.Heading {
+				start = b.Start
+				level = b.Level
+				label = parser.PlainText(m.doc.Inlines(m.blockIdx))
+			}
+		}
+		sorted = append(sorted, liveMarker{m: m, start: start, level: level, label: label})
+	}
+	slices.SortFunc(sorted, func(a, b liveMarker) int {
+		if c := cmp.Compare(a.start, b.start); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.m.id, b.m.id)
+	})
+	out := make([]Heading, 0, len(sorted))
+	for _, lm := range sorted {
+		mb := lm.m.el.Bounds()
+		if !isFiniteRect(mb) {
+			continue
+		}
+		pos := mb.Y - root.Y
+		if math.IsNaN(float64(pos)) || math.IsInf(float64(pos), 0) {
+			continue
+		}
+		out = append(out, Heading{
+			ID:       o.revision + ":" + strconv.Itoa(lm.start),
+			Label:    lm.label,
+			Level:    lm.level,
+			Position: pos,
+		})
+	}
+	return out, true
+}
+
+func (st *State) syncOutlineCommitted() {
+	o := &st.outline
+	if !o.tracking || !o.viewEl.Valid() {
+		if len(o.committed) > 0 {
+			o.committed = nil
+		}
+		if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
+			st.headingsSig.Set(nil)
+		}
+		return
+	}
+	root := o.viewEl.Bounds()
+	heads, ok := o.snapshotHeadings(root)
+	if !ok {
+		return
+	}
+	if !slices.Equal(o.committed, heads) {
+		o.committed = heads
+		if o.pinned != "" {
+			found := false
+			for i := range heads {
+				if heads[i].ID == o.pinned {
+					found = true
+					break
+				}
+			}
+			if !found {
+				st.stopHeadingJump()
+			}
+		}
+		sig := st.headingsSignal()
+		if !slices.Equal(sig.Peek(), heads) {
+			sig.Set(heads)
+		}
+	}
+}
+
+func (st *State) scheduleOutlineSync(c *ui.Context) {
+	o := &st.outline
+	if c == nil {
+		return
+	}
+	if o.dirtyPost {
+		return
+	}
+	o.postGen++
+	gen := o.postGen
+	o.dirtyPost = true
+	c.Post(func() {
+		if gen != o.postGen {
+			return
+		}
+		o.dirtyPost = false
+		st.syncOutlineCommitted()
+	})
+}
+
+func (st *State) pauseOutline() {
+	st.stopHeadingJump()
+	o := &st.outline
+	o.postGen++
+	o.dirtyPost = false
+	o.tracking = false
+	o.committed = nil
+	if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
+		st.headingsSig.Set(nil)
+	}
+	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+		st.navHeadingSig.Set("")
+	}
+}
+
+func (st *State) releaseOutline() {
+	st.pauseOutline()
+	o := &st.outline
+	o.c = nil
+	o.reducedPeek = nil
+	o.source = ""
+	o.revision = ""
+	o.markers = nil
+	o.viewEl = ui.Element{}
+	o.viewportEl = ui.Element{}
+	o.boundedH = 0
+	o.jumpPending = false
+}
+
+// Headings returns a detached snapshot from the last committed native layout.
+// Reading Headings inside a reactive binding subscribes to layout and source
+// updates. Safe to call outside a window; returns nil on a nil receiver or
+// when TrackHeadings is inactive.
+func (st *State) Headings() []Heading {
+	if st == nil {
+		return nil
+	}
+	cur := st.headingsSignal().Get()
+	if len(cur) == 0 {
+		return nil
+	}
+	return slices.Clone(cur)
+}
+
+// ScrollToHeading reveals a measured heading in the bounded reader viewport.
+// Reduced motion and instant frames position it immediately; otherwise it
+// glides smoothly. Manual input cancels a glide. Unknown identities return
+// false. Offset is shared with the consuming scroll spy, in DIPs below the
+// viewport top; negative offsets clamp to zero. Focus stays on the caller's
+// navigation control.
+func (st *State) ScrollToHeading(id string, offset float32) bool {
+	if st == nil || id == "" || math.IsNaN(float64(offset)) {
+		return false
+	}
+	o := &st.outline
+	if !o.tracking || o.boundedH <= 0 || !o.viewportEl.Valid() {
+		return false
+	}
+	vpH := o.viewportEl.Bounds().H
+	if vpH <= 0 {
+		return false
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	heads := o.committed
+	for i := range heads {
+		if heads[i].ID != id {
+			continue
+		}
+		st.clearPendingAnchor()
+		scroll := st.Scroll()
+		maxY := ui.Untrack(scroll.MaxY)
+		curX := ui.Untrack(scroll.X)
+		target := max(0, min(maxY, heads[i].Position-offset))
+		o.pinned = id
+		o.target = target
+		o.jumpPending = true
+		o.stopGen++
+		instant := o.reduceMotion || (o.c != nil && o.c.Instant()) || (o.reducedPeek != nil && o.reducedPeek())
+		o.instantPending = instant
+		if instant {
+			scroll.ScrollTo(curX, target)
+			if st.navHeadingSig != nil {
+				if st.navHeadingSig.Peek() != id {
+					st.navHeadingSig.Set(id)
+				}
+			}
+		} else {
+			scroll.ScrollTo(curX, target, ui.Smooth)
+			if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+				st.navHeadingSig.Set("")
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func (st *State) clearHeadingPin() {
+	if st == nil {
+		return
+	}
+	o := &st.outline
+	if o.pinned != "" || o.jumpPending {
+		o.stopGen++
+	}
+	o.pinned = ""
+	o.instantPending = false
+	o.jumpPending = false
+	if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+		st.navHeadingSig.Set("")
+	}
+}
+
+func (st *State) stopHeadingJump() {
+	if st == nil {
+		return
+	}
+	o := &st.outline
+	wasPending := o.jumpPending
+	if (o.pinned != "" || wasPending) && st.scroll != nil && (wasPending || ui.Untrack(st.scroll.Scrolling)) {
+		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+	}
+	st.clearHeadingPin()
+}
+
+func (st *State) stopHeadingJumpDeferred(c *ui.Context) {
+	if st == nil {
+		return
+	}
+	o := &st.outline
+	if o.pinned == "" && !o.jumpPending {
+		return
+	}
+	wasPending := o.jumpPending
+	st.clearHeadingPin()
+	if st.scroll == nil || (!wasPending && !ui.Untrack(st.scroll.Scrolling)) {
+		return
+	}
+	if c == nil {
+		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+		return
+	}
+	gen := o.stopGen
+	c.Post(func() {
+		if o.stopGen != gen || st.scroll == nil {
+			return
+		}
+		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
+	})
+}
+
+func (st *State) handleViewportScroll(ev ui.ScrollEvent) bool {
+	if st == nil {
+		return false
+	}
+	st.clearPendingAnchor()
+	o := &st.outline
+	if o.jumpPending && st.scroll != nil {
+		curX := ui.Untrack(st.scroll.X)
+		curY := ui.Untrack(st.scroll.Y)
+		maxX := ui.Untrack(st.scroll.MaxX)
+		maxY := ui.Untrack(st.scroll.MaxY)
+		wantX := max(0, min(maxX, curX+ev.DX))
+		wantY := max(0, min(maxY, curY+ev.DY))
+		st.clearHeadingPin()
+		st.scroll.ScrollTo(wantX, wantY)
+		return true
+	}
+	st.clearHeadingPin()
+	return false
+}
+
+func (st *State) syncNavigationHeading() {
+	if st == nil {
+		return
+	}
+	o := &st.outline
+	if o.pinned == "" || st.scroll == nil {
+		o.instantPending = false
+		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+			st.navHeadingSig.Set("")
+		}
+		return
+	}
+	if ui.Untrack(st.scroll.Scrolling) {
+		o.instantPending = false
+		o.jumpPending = false
+		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+			st.navHeadingSig.Set("")
+		}
+		return
+	}
+	curY := ui.Untrack(st.scroll.Y)
+	if math.Abs(float64(curY-o.target)) > 0.5 {
+		if o.instantPending || o.jumpPending {
+			return
+		}
+		o.pinned = ""
+		if st.navHeadingSig != nil && st.navHeadingSig.Peek() != "" {
+			st.navHeadingSig.Set("")
+		}
+		return
+	}
+	o.instantPending = false
+	o.jumpPending = false
+	sig := st.navHeadingSignal()
+	if sig.Peek() != o.pinned {
+		sig.Set(o.pinned)
+	}
+}
+
+// NavigationHeading returns the last clicked heading after its glide settles.
+// Manual article input clears it, so an unreachable short section can remain
+// current at the bottom until the reader resumes scrolling.
+// Reading NavigationHeading inside a reactive binding subscribes to changes.
+func (st *State) NavigationHeading() string {
+	if st == nil {
+		return ""
+	}
+	sig := st.navHeadingSignal()
+	_ = sig.Get()
+	if st.scroll == nil {
+		return ""
+	}
+	if st.scroll.Scrolling() {
+		return ""
+	}
+	curY := st.scroll.Y()
+	o := &st.outline
+	if o.pinned == "" {
+		return ""
+	}
+	if math.Abs(float64(curY-o.target)) > 0.5 {
+		if o.instantPending {
+			return o.pinned
+		}
+		if o.jumpPending {
+			return ""
+		}
+		o.pinned = ""
+		return ""
+	}
+	o.instantPending = false
+	o.jumpPending = false
+	return o.pinned
+}
+
+func (st *State) outlineInput(ev ui.InputEvent) {
+	if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+		st.clearPendingAnchor()
+		st.stopHeadingJump()
+	}
 }

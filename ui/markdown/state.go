@@ -1,0 +1,514 @@
+package markdown
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+var nextMarkdownReaderID atomic.Uint64
+
+// FindAvailable reports whether in-document literal Markdown search is
+// available in this build.
+func FindAvailable() bool { return true }
+
+// HeadingTrackingAvailable reports whether native heading outline tracking is
+// available in this build.
+func HeadingTrackingAvailable() bool { return true }
+
+type tableFitState struct {
+	source        string
+	doc           *parser.Document
+	cols          []int
+	committedW    float32
+	appliedMaxCol float32
+	shrinkEpoch   uint64
+}
+
+type focusBlockSnap struct {
+	block FocusBlock
+	ok    bool
+}
+
+type focusRangeSnap struct {
+	top    float32
+	height float32
+	ok     bool
+}
+
+type findColorPair struct {
+	match   s.Color
+	current s.Color
+}
+
+// State owns retained reader presentation, scroll, find, heading outline, and
+// focus-rail state for one mounted MarkdownReader. Its zero value is ready to
+// use and safe to inspect outside a window. Do not copy State after first use.
+//
+// Host callbacks (OnLink, LinkMenu, Preview, OnTask, Resolve, CodeLink,
+// Anchor, AnchorBlock, LoadImage, CodeBlock, Code, Math, InlineMath, HTML,
+// Block, Reveal, Extensions, ShareSelection) remain on Native. MarkdownReader
+// manages Native.Theme and synchronizes Native.WrapCode with WrapCode.
+type State struct {
+	instanceID uint64
+
+	// Native retains host Markdown callbacks and parser/reveal configuration.
+	Native nativemd.Options
+
+	scroll           *ui.ScrollState
+	wrapSig          *ui.Signal[bool]
+	wrapInitialized  bool
+	viewSig          *ui.Signal[*nativemd.ViewElement]
+	resolvedThemeSig *ui.Signal[*ui.Theme]
+	nativeRevSig     *ui.Signal[uint64]
+
+	headingsSig   *ui.Signal[[]Heading]
+	navHeadingSig *ui.Signal[string]
+	focusBlockSig *ui.Signal[focusBlockSnap]
+	focusRangeSig *ui.Signal[focusRangeSnap]
+
+	findOpenSig    *ui.Signal[bool]
+	findSessionSig *ui.Signal[uint64]
+	findQuerySig   *ui.Signal[string]
+	findCountSig   *ui.Signal[int]
+	findCurrentSig *ui.Signal[int]
+	findColorsSig  *ui.Signal[findColorPair]
+
+	code           codeblock.AppearanceState
+	local          theme.Appearance
+	key            markdownStyleKey
+	theme          *nativemd.Theme
+	effectiveTheme nativemd.Theme
+	tableFit       tableFitState
+
+	rawSource     string
+	displaySource string
+	displayCached bool
+
+	streamingActive     bool
+	pendingAnchor       string
+	pendingAnchorSource string
+
+	outline   outlineState
+	focusRail focusRailState
+	find      readerFind
+
+	copyRetires   map[uint64]func()
+	nextCopyRetID uint64
+	activeCleanup func()
+	keyDispatches int
+}
+
+func (st *State) stateID() string {
+	if st.instanceID == 0 {
+		st.instanceID = nextMarkdownReaderID.Add(1)
+	}
+	return strconv.FormatUint(st.instanceID, 16)
+}
+
+func (st *State) renderSource(source string) string {
+	if st.displayCached && st.rawSource == source {
+		return st.displaySource
+	}
+	st.rawSource = source
+	guarded := guardInlineDepth(source)
+	st.displaySource = collapseCJKSoftBreaks(guarded)
+	st.displayCached = true
+	return st.displaySource
+}
+
+func (st *State) registerCopyRetire(fn func()) func() {
+	if st == nil || fn == nil {
+		return func() {}
+	}
+	if st.copyRetires == nil {
+		st.copyRetires = make(map[uint64]func())
+	}
+	st.nextCopyRetID++
+	id := st.nextCopyRetID
+	st.copyRetires[id] = fn
+	return func() {
+		delete(st.copyRetires, id)
+	}
+}
+
+func (st *State) retireAllCopyTools() {
+	if st == nil || len(st.copyRetires) == 0 {
+		return
+	}
+	for id, fn := range st.copyRetires {
+		delete(st.copyRetires, id)
+		if fn != nil {
+			fn()
+		}
+	}
+}
+
+// Scroll returns the reader's lazily allocated native scroll state.
+// Safe to call before mount or outside a window; returns nil on a nil receiver.
+func (st *State) Scroll() *ui.ScrollState {
+	if st == nil {
+		return nil
+	}
+	if st.scroll == nil {
+		st.scroll = ui.NewScrollState()
+	}
+	return st.scroll
+}
+
+func (st *State) wrapSignal() *ui.Signal[bool] {
+	if st.wrapSig == nil {
+		st.wrapSig = ui.NewSignal(st.Native.WrapCode)
+		st.wrapInitialized = true
+	}
+	return st.wrapSig
+}
+
+// WrapCode reports whether code fences soft-wrap instead of scrolling sideways.
+// Reading WrapCode inside a reactive binding subscribes to changes.
+func (st *State) WrapCode() bool {
+	if st == nil {
+		return false
+	}
+	sig := st.wrapSignal()
+	return sig.Get()
+}
+
+// SetWrapCode toggles soft wrapping for code fences and synchronizes Native.WrapCode.
+func (st *State) SetWrapCode(wrap bool) {
+	if st == nil {
+		return
+	}
+	st.Native.WrapCode = wrap
+	sig := st.wrapSignal()
+	if sig.Peek() != wrap {
+		sig.Set(wrap)
+	}
+}
+
+func (st *State) viewSignal() *ui.Signal[*nativemd.ViewElement] {
+	if st.viewSig == nil {
+		st.viewSig = ui.NewSignal[*nativemd.ViewElement](nil)
+	}
+	return st.viewSig
+}
+
+func (st *State) setMountedView(v *nativemd.ViewElement) {
+	sig := st.viewSignal()
+	if sig.Peek() != v {
+		sig.Set(v)
+	}
+}
+
+// View returns the currently mounted native Markdown ViewElement, or nil when
+// unmounted. Reading View inside a reactive binding subscribes to mount changes.
+func (st *State) View() *nativemd.ViewElement {
+	if st == nil {
+		return nil
+	}
+	return st.viewSignal().Get()
+}
+
+// Revealed reports whether the mounted reader shows all of its currently
+// supplied source and has finished any streaming reveal fade.
+// Reading Revealed inside a reactive binding subscribes to reveal progress.
+func (st *State) Revealed() bool {
+	if st == nil {
+		return false
+	}
+	v := st.viewSignal().Get()
+	if v == nil {
+		return false
+	}
+	if r := v.Revealed(); r != nil {
+		return r.Get()
+	}
+	return false
+}
+
+// ScrollToAnchor scrolls the mounted reader to the heading or AnchorBlock
+// identified by name (with or without leading "#"). Returns false if unmounted
+// or if no matching anchor exists in the current document.
+//
+// While Streaming is active, an unmatched anchor is retried only as the same
+// document appends content; replacing the document, finishing the stream,
+// pausing, hiding, or scrolling manually cancels any pending retry so an old
+// anchor cannot jump a later document.
+func (st *State) ScrollToAnchor(name string) bool {
+	if st == nil {
+		return false
+	}
+	v := st.viewSignal().Peek()
+	if v == nil {
+		return false
+	}
+	st.stopHeadingJump()
+	trimmed := strings.TrimPrefix(name, "#")
+	if trimmed == "" {
+		st.pendingAnchor = ""
+		st.pendingAnchorSource = ""
+		v.ScrollToAnchor("")
+		return false
+	}
+	if v.ScrollToAnchor(trimmed) {
+		st.pendingAnchor = ""
+		st.pendingAnchorSource = ""
+		return true
+	}
+	// Clear the native view's internal anchor so an unmatched name cannot
+	// fire unexpectedly when an unrelated document later replaces the source.
+	v.ScrollToAnchor("")
+	if st.streamingActive {
+		st.pendingAnchor = trimmed
+		st.pendingAnchorSource = st.rawSource
+	} else {
+		st.pendingAnchor = ""
+		st.pendingAnchorSource = ""
+	}
+	return false
+}
+
+func (st *State) clearPendingAnchor() {
+	if st == nil {
+		return
+	}
+	st.pendingAnchor = ""
+	st.pendingAnchorSource = ""
+}
+
+func (st *State) resolvedThemeSignal() *ui.Signal[*ui.Theme] {
+	if st.resolvedThemeSig == nil {
+		st.resolvedThemeSig = ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr)
+	}
+	return st.resolvedThemeSig
+}
+
+func (st *State) setResolvedTheme(t *ui.Theme) {
+	sig := st.resolvedThemeSignal()
+	if !sameThemePtr(sig.Peek(), t) {
+		sig.Set(t)
+	}
+}
+
+// ResolvedTheme returns the resolved appearance theme currently applied to the
+// reader, or nil before first mount or while unmounted. Reading ResolvedTheme
+// inside a reactive binding subscribes to theme changes.
+func (st *State) ResolvedTheme() *ui.Theme {
+	if st == nil {
+		return nil
+	}
+	return st.resolvedThemeSignal().Get()
+}
+
+func (st *State) headingsSignal() *ui.Signal[[]Heading] {
+	if st.headingsSig == nil {
+		st.headingsSig = ui.NewSignalFunc[[]Heading](nil, slices.Equal)
+	}
+	return st.headingsSig
+}
+
+func (st *State) navHeadingSignal() *ui.Signal[string] {
+	if st.navHeadingSig == nil {
+		st.navHeadingSig = ui.NewSignal("")
+	}
+	return st.navHeadingSig
+}
+
+func (st *State) focusBlockSignal() *ui.Signal[focusBlockSnap] {
+	if st.focusBlockSig == nil {
+		st.focusBlockSig = ui.NewSignal(focusBlockSnap{})
+	}
+	return st.focusBlockSig
+}
+
+func (st *State) focusRangeSignal() *ui.Signal[focusRangeSnap] {
+	if st.focusRangeSig == nil {
+		st.focusRangeSig = ui.NewSignal(focusRangeSnap{})
+	}
+	return st.focusRangeSig
+}
+
+func (st *State) findOpenSignal() *ui.Signal[bool] {
+	if st.findOpenSig == nil {
+		st.findOpenSig = ui.NewSignal(false)
+	}
+	return st.findOpenSig
+}
+
+func (st *State) findSessionSignal() *ui.Signal[uint64] {
+	if st.findSessionSig == nil {
+		st.findSessionSig = ui.NewSignal(st.find.sessionGen)
+	}
+	return st.findSessionSig
+}
+
+func (st *State) findQuerySignal() *ui.Signal[string] {
+	if st.findQuerySig == nil {
+		st.findQuerySig = ui.NewSignal("")
+	}
+	return st.findQuerySig
+}
+
+func (st *State) findCountSignal() *ui.Signal[int] {
+	if st.findCountSig == nil {
+		st.findCountSig = ui.NewSignal(0)
+	}
+	return st.findCountSig
+}
+
+func (st *State) findCurrentSignal() *ui.Signal[int] {
+	if st.findCurrentSig == nil {
+		st.findCurrentSig = ui.NewSignal(0)
+	}
+	return st.findCurrentSig
+}
+
+func (st *State) findColorsSignal() *ui.Signal[findColorPair] {
+	if st.findColorsSig == nil {
+		st.findColorsSig = ui.NewSignal(findColorPair{})
+	}
+	return st.findColorsSig
+}
+
+// FindOpen reports whether the in-document find bar is currently open.
+func (st *State) FindOpen() bool {
+	if st == nil {
+		return false
+	}
+	return st.findOpenSignal().Get()
+}
+
+// SetFindOpen opens or closes the in-document find bar. Opening only takes
+// visible effect while the reader has Find enabled and is not streaming,
+// paused, disabled, or hidden.
+func (st *State) SetFindOpen(open bool) {
+	if st == nil {
+		return
+	}
+	sig := st.findOpenSignal()
+	if open {
+		if !sig.Peek() || st.find.sessionGen == 0 {
+			st.find.sessionGen++
+			st.findSessionSignal().Set(st.find.sessionGen)
+		}
+		if !sig.Peek() {
+			sig.Set(true)
+		}
+		return
+	}
+	if sig.Peek() {
+		sig.Set(false)
+	}
+	st.find.pendingReturnFocus = false
+}
+
+// FindQuery returns the current literal search query.
+func (st *State) FindQuery() string {
+	if st == nil {
+		return ""
+	}
+	return st.findQuerySignal().Get()
+}
+
+// SetFindQuery updates the literal search query.
+func (st *State) SetFindQuery(query string) {
+	if st == nil {
+		return
+	}
+	sig := st.findQuerySignal()
+	if sig.Peek() != query {
+		sig.Set(query)
+	}
+}
+
+// FindCount returns the total number of visible literal matches for the active
+// find query, or 0 when find is closed or has no hits.
+func (st *State) FindCount() int {
+	if st == nil {
+		return 0
+	}
+	return st.findCountSignal().Get()
+}
+
+// FindCurrent returns the 1-based ordinal of the active find match, or 0 when
+// find is closed or has no hits.
+func (st *State) FindCurrent() int {
+	if st == nil {
+		return 0
+	}
+	return st.findCurrentSignal().Get()
+}
+
+// FindColors returns the resolved background fills used to highlight
+// non-current and current find matches in the reader's active appearance.
+func (st *State) FindColors() (matchColor, currentColor s.Color) {
+	if st == nil {
+		return s.Color{}, s.Color{}
+	}
+	pair := st.findColorsSignal().Get()
+	return pair.match, pair.current
+}
+
+func (st *State) nativeRevSignal() *ui.Signal[uint64] {
+	if st.nativeRevSig == nil {
+		st.nativeRevSig = ui.NewSignal[uint64](0)
+	}
+	return st.nativeRevSig
+}
+
+// Refresh applies post-mount changes made directly to Native fields (such as
+// Extensions, Block, CodeBlock, OnLink, or Reveal) to the mounted reader.
+// Safe to call when nil or outside a window.
+func (st *State) Refresh() {
+	if st == nil {
+		return
+	}
+	st.stopHeadingJump()
+	sig := st.nativeRevSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+// Close releases retained runtime references, stops active timers and animation
+// loops, and resets transient find, outline, and focus-rail state. It is
+// nil-safe and idempotent.
+func (st *State) Close() {
+	if st == nil {
+		return
+	}
+	if fn := st.activeCleanup; fn != nil {
+		st.activeCleanup = nil
+		fn()
+	}
+	st.retire()
+}
+
+func (st *State) retire() {
+	if st == nil {
+		return
+	}
+	st.retireAllCopyTools()
+	st.setMountedView(nil)
+	st.setResolvedTheme(nil)
+	st.releaseOutline()
+	st.focusRail.retire(st.focusBlockSig, st.focusRangeSig)
+	st.find.retire(st)
+	st.tableFit = tableFitState{}
+	st.rawSource = ""
+	st.displaySource = ""
+	st.displayCached = false
+	st.streamingActive = false
+	st.clearPendingAnchor()
+	st.local = theme.Appearance{}
+	st.key = markdownStyleKey{}
+	st.theme = nil
+	st.effectiveTheme = nativemd.Theme{}
+	st.code = codeblock.AppearanceState{}
+}

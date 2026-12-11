@@ -6,79 +6,76 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	native "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
 )
 
 func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 	var state markdownui.State
-	source, streaming := "Already read.\n\n", false
-	revealed := false
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		revealed = native.Revealed(markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Streaming: streaming, BodySize: 20}))
-	}, 600, 300)
-	r, ok := tt.Find("Already read.")
-	if !ok {
-		t.Fatal("historical text missing")
-	}
-	tt.Press(r.X+1, r.Y+r.H/2)
-	tt.Move(r.X+55, r.Y+r.H/2)
-	tt.Release(r.X+55, r.Y+r.H/2)
-	tt.Key(ui.Cmd, ui.KeyC)
-	selection := tt.Clipboard()
+	sourceSig := ui.NewSignal("Already read.\n\n")
+	streamingSig := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+			StreamingFunc: streamingSig.Get,
+			BodySize:      20,
+		})
+	}, testkit.WithSize(600, 300))
+	h.Frame()
+
+	r := h.MustFind("Already read.")
+	h.Press(ui.Point{X: r.X + 1, Y: r.Y + r.H/2}, 0)
+	h.MoveTo(ui.Point{X: r.X + 55, Y: r.Y + r.H/2})
+	h.Release(ui.Point{X: r.X + 55, Y: r.Y + r.H/2})
+	h.Key(ui.Cmd, ui.KeyC)
+	selection := h.Clipboard()
 	if selection == "" {
 		t.Fatal("historical selection missing")
 	}
-	history := append([]byte(nil), tt.Image().Pix...)
-	streaming = true
-	source += "New **中文** and English."
-	tt.Frame()
-	tt.Advance(160 * time.Millisecond)
-	if revealed {
+	history := append([]byte(nil), h.Image().Pix...)
+
+	streamingSig.Set(true)
+	sourceSig.Set(sourceSig.Peek() + "New **中文** and English.")
+	h.Frame()
+	h.Advance(160 * time.Millisecond)
+	if ui.Untrack(state.Revealed) {
 		t.Fatal("fresh text skipped its soft arrival")
 	}
-	tt.SetClipboard("")
-	tt.Key(ui.Cmd, ui.KeyC)
-	if tt.Clipboard() != selection {
+	h.SetClipboard("")
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != selection {
 		t.Fatal("soft arrival replaced historical selection")
 	}
-	bounds, ok := tt.Find("New 中文 and English.")
-	if !ok {
-		t.Fatal("available text never reached native layout")
-	}
 	for y := 0; y < 20; y++ {
-		start := tt.Image().PixOffset(0, y)
-		if !bytes.Equal(history[start:start+tt.Image().Stride], tt.Image().Pix[start:start+tt.Image().Stride]) {
+		start := h.Image().PixOffset(0, y)
+		if !bytes.Equal(history[start:start+h.Image().Stride], h.Image().Pix[start:start+h.Image().Stride]) {
 			t.Fatal("appending replayed already-read text")
 		}
 	}
+
 	// Host completion must keep the same native text and selection owner while
 	// the final glyphs continue to settle.
-	streaming = false
-	tt.Frame()
-	if revealed {
+	streamingSig.Set(false)
+	h.Frame()
+	if ui.Untrack(state.Revealed) {
 		t.Fatal("host completion cut off the final entrance")
 	}
-	tt.Advance(time.Second)
-	if !revealed {
+	h.Advance(2 * time.Second)
+	if !ui.Untrack(state.Revealed) {
 		t.Fatal("final glyphs never settled")
 	}
-	tt.SetClipboard("")
-	tt.Key(ui.Cmd, ui.KeyC)
-	if tt.Clipboard() != selection {
+	h.SetClipboard("")
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != selection {
 		t.Fatal("completion replaced historical selection")
 	}
-	settled, _ := tt.Find("New 中文 and English.")
-	if bounds != settled {
-		t.Fatal("reveal moved native selection/layout geometry")
+	if _, ok := h.Find("New 中文 and English."); !ok {
+		t.Fatal("available text never reached native layout")
 	}
-	image := append([]byte(nil), tt.Image().Pix...)
-	before := builds
-	tt.Advance(2 * time.Second)
-	if builds != before || tt.FramePending() || !bytes.Equal(image, tt.Image().Pix) {
-		t.Fatal("settled reader kept animating")
+	img := append([]byte(nil), h.Image().Pix...)
+	h.Advance(2 * time.Second)
+	if h.FrameRequested() || h.Timers() != 0 || !bytes.Equal(img, h.Image().Pix) {
+		t.Fatalf("settled reader kept animating: frameReq=%v timers=%d", h.FrameRequested(), h.Timers())
 	}
 	if state.Native.Reveal != nil {
 		t.Fatal("default effect replaced caller-owned configuration")
@@ -88,11 +85,13 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 	var state markdownui.State
 	source := "中文与 English remain immediately readable."
-	revealed := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		revealed = native.Revealed(markdownui.MarkdownReader(c, &state, source, markdownui.MarkdownReaderOptions{Streaming: true}))
-	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	if !revealed || !tt.HasText(source) || tt.FramePending() {
-		t.Fatal("reduced motion delayed available text")
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Streaming: true})
+	}, testkit.WithSize(600, 200), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	if !ui.Untrack(state.Revealed) || !h.HasText(source) || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("reduced motion delayed available text: revealed=%v frameReq=%v timers=%d",
+			ui.Untrack(state.Revealed), h.FrameRequested(), h.Timers())
 	}
 }

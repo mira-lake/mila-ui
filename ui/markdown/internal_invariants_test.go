@@ -1,0 +1,473 @@
+package markdown
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func maxInlineDepth(inlines []parser.Inline) int {
+	type frame struct {
+		from, to int
+		depth    int
+	}
+	stack := []frame{{from: 0, to: len(inlines), depth: 0}}
+	best := 0
+	for len(stack) > 0 {
+		top := &stack[len(stack)-1]
+		if top.from >= top.to {
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		k := top.from
+		n := inlines[k]
+		next := n.Next
+		if next <= k {
+			next = k + 1
+		}
+		top.from = next
+		switch n.Kind {
+		case parser.Emphasis, parser.Strong, parser.Strikethrough, parser.Link, parser.Image:
+			d := top.depth + 1
+			if d > best {
+				best = d
+			}
+			if k+1 < next {
+				stack = append(stack, frame{from: k + 1, to: next, depth: d})
+			}
+		}
+	}
+	return best
+}
+
+func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
+	normalCases := []string{
+		"# Heading\n\nNormal **bold** and *italic* and ***both*** with ~~strike~~ and [link](https://example.com).\n",
+		"**结论。**后文与 `inline` 和 a_b_c_d_e_f_g_h。\n",
+		strings.Repeat("*word* ", 120) + "\n",
+		"```go\n" + strings.Repeat("*", 500) + "code" + strings.Repeat("*", 500) + "\n```\n",
+		"Inline `" + strings.Repeat("*", 400) + "code" + strings.Repeat("*", 400) + "` stays verbatim.\n",
+		"*** *** ***\n",
+	}
+	for i, src := range normalCases {
+		got := guardInlineDepth(src)
+		if got != src {
+			t.Errorf("normal case %d was modified: len %d -> %d", i, len(src), len(got))
+		}
+	}
+
+	deepCases := []struct {
+		name   string
+		source string
+		needle string
+	}{
+		{"deep-stars", strings.Repeat("*", 4000) + "needle" + strings.Repeat("*", 4000), "needle"},
+		{"deep-underscores", strings.Repeat("_", 3000) + "needle" + strings.Repeat("_", 3000), "needle"},
+		{"deep-spaced-stars", strings.Repeat("*a ", 2000) + "needle" + strings.Repeat(" a*", 2000), "needle"},
+		{"deep-rule-of-three", strings.Repeat("a*b**", 1500) + "needle" + strings.Repeat("***a", 1500), "needle"},
+		{"deep-brackets", strings.Repeat("[", 3000) + "needle" + strings.Repeat("](https://example.com)", 3000), "needle"},
+		{"deep-images", strings.Repeat("![", 2000) + "needle" + strings.Repeat("](https://example.com/a.png)", 2000), "needle"},
+		{"deep-heading", "# " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
+		{"deep-list-continuation", "- item\n\n    " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
+	}
+	for _, tc := range deepCases {
+		t.Run(tc.name, func(t *testing.T) {
+			guarded := guardInlineDepth(tc.source)
+			doc := parser.Parse(guarded)
+			foundNeedle := false
+			for i := 0; i < doc.Len(); i++ {
+				b := doc.Block(i)
+				if b.Kind != parser.Paragraph && b.Kind != parser.Heading {
+					continue
+				}
+				inlines := doc.Inlines(i)
+				if d := maxInlineDepth(inlines); d > maxInlineNestingDepth {
+					t.Fatalf("%s: parsed inline depth %d exceeded limit %d", tc.name, d, maxInlineNestingDepth)
+				}
+				if strings.Contains(parser.PlainText(inlines), tc.needle) {
+					foundNeedle = true
+				}
+			}
+			if !foundNeedle {
+				t.Fatalf("%s: visible text lost %q after guarding", tc.name, tc.needle)
+			}
+		})
+	}
+}
+
+func TestFormatJSONControlledBudget(t *testing.T) {
+	validShallow := `{"a":[1,2],"b":"hello"}`
+	got, err := formatJSONWithLimit(validShallow, 256)
+	if err != nil {
+		t.Fatalf("shallow valid JSON failed: %v", err)
+	}
+	if !strings.Contains(got, "\n  \"a\":") {
+		t.Fatalf("unexpected formatted output: %q", got)
+	}
+
+	deepNested := strings.Repeat("[", 40) + "0" + strings.Repeat("]", 40)
+	// Exceeds small 256-byte budget: must return exact input and error.
+	gotOver, err := formatJSONWithLimit(deepNested, 256)
+	if err == nil {
+		t.Fatal("expected budget overflow error on deep JSON")
+	}
+	if gotOver != deepNested {
+		t.Fatal("over-budget FormatJSON did not return exact verbatim input")
+	}
+
+	// Within generous budget: succeeds.
+	gotOK, err := formatJSONWithLimit(deepNested, 1<<20)
+	if err != nil || !strings.Contains(gotOK, "0") {
+		t.Fatalf("within-budget deep JSON failed: err=%v", err)
+	}
+
+	// Invalid JSON returns verbatim input and error.
+	invalid := `{"broken": [1, 2`
+	gotInv, err := formatJSONWithLimit(invalid, 1024)
+	if err == nil || gotInv != invalid {
+		t.Fatalf("invalid JSON: got=%q err=%v", gotInv, err)
+	}
+}
+
+func TestFindIndexSortAndLineScanCountersOnIdleRepaints(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 40; i++ {
+		fmt.Fprintf(&b, "Paragraph %d with targetword repeated targetword.\n\n", i)
+	}
+	b.WriteString("```go\n")
+	for i := 0; i < 160; i++ {
+		fmt.Fprintf(&b, "line_%d := \"targetword\"\n", i)
+	}
+	b.WriteString("```\n\n| ColA | ColB |\n| --- | --- |\n")
+	for i := 0; i < 30; i++ {
+		fmt.Fprintf(&b, "| row %d targetword | val %d |\n", i, i)
+	}
+	source := b.String()
+
+	var st State
+	tt := ui.NewTester(func() {
+		MarkdownReader(&st, source, MarkdownReaderOptions{
+			Find:   true,
+			Height: 280,
+		})
+	}, 540, 360)
+	defer tt.Close()
+	tt.Frame()
+
+	st.SetFindOpen(true)
+	st.SetFindQuery("targetword")
+	tt.Frame()
+	tt.Frame()
+
+	if ui.Untrack(st.FindCount) < 200 {
+		t.Fatalf("expected >= 200 matches, got %d", ui.Untrack(st.FindCount))
+	}
+	sortsBefore := st.find.sortCount
+	scansBefore := st.find.lineScanCount
+
+	for i := 0; i < 10; i++ {
+		if v := ui.Untrack(st.View); v != nil {
+			v.Element.Repaint()
+		}
+		tt.Frame()
+	}
+
+	if st.find.sortCount != sortsBefore {
+		t.Fatalf("idle repaints re-sorted find entries: before=%d after=%d", sortsBefore, st.find.sortCount)
+	}
+	if st.find.lineScanCount != scansBefore {
+		t.Fatalf("idle repaints rescanned code lines: before=%d after=%d", scansBefore, st.find.lineScanCount)
+	}
+}
+
+func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
+	longDoc := "# Long Heading\n\n" + strings.Repeat("Retained content paragraph for release verification.\n\n", 800)
+	var st State
+	showSig := ui.NewSignal(true)
+
+	tt := ui.NewTester(func() {
+		ui.Show(showSig.Get, func() {
+			MarkdownReader(&st, longDoc, MarkdownReaderOptions{
+				Find:          true,
+				TrackHeadings: true,
+				FocusRail:     true,
+				CopySource:    true,
+				Height:        240,
+			})
+		})
+	}, 520, 320)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+
+	if st.rawSource == "" || st.displaySource == "" || st.outline.c == nil || st.outline.reducedPeek == nil {
+		t.Fatal("expected mounted reader state to hold active runtime references")
+	}
+
+	showSig.Set(false)
+	tt.Frame()
+
+	if st.rawSource != "" || st.displaySource != "" || st.displayCached {
+		t.Fatalf("unmounted State retained source strings: rawLen=%d dispLen=%d cached=%v",
+			len(st.rawSource), len(st.displaySource), st.displayCached)
+	}
+	if st.outline.c != nil || st.outline.reducedPeek != nil || len(st.outline.markers) != 0 {
+		t.Fatal("unmounted State retained outline context, closure, or markers")
+	}
+	if len(st.find.entries) != 0 || len(st.find.codeBodies) != 0 || len(st.focusRail.markers) != 0 {
+		t.Fatal("unmounted State retained find or focus-rail entries")
+	}
+	if st.theme != nil || st.local.Theme != nil || ui.Untrack(st.ResolvedTheme) != nil || len(st.copyRetires) != 0 {
+		t.Fatal("unmounted State retained theme or copy-tool references")
+	}
+
+	// Remounting the exact same State with the exact same long document must rebuild cleanly.
+	showSig.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if st.rawSource != longDoc || len(ui.Untrack(st.Headings)) == 0 {
+		t.Fatalf("remounted State failed to rebuild: rawMatch=%v headings=%d",
+			st.rawSource == longDoc, len(ui.Untrack(st.Headings)))
+	}
+}
+
+func TestHostProbeSingleInFlightPostCoalescing(t *testing.T) {
+	var probe *hostProbe
+	tt := ui.NewTester(func() {
+		c := ui.Current()
+		root := ui.Box().Style(s.Width(100), s.Height(100))
+		probe = attachHostProbe(c, root)
+	}, 300, 200)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+
+	basePosts := probe.postEnqueues
+	curW := probe.widthSig.Peek()
+	curH := probe.heightSig.Peek()
+
+	// Multiple distinct samples A -> B -> C before draining posts enqueue exactly ONE Post callback.
+	probe.sample(nil, true, curW+20, curH+10)
+	probe.sample(nil, true, curW+40, curH+30)
+	probe.sample(nil, false, curW+60, curH+50)
+	if got := probe.postEnqueues - basePosts; got != 1 {
+		t.Fatalf("A->B->C enqueued %d Post callbacks, want 1", got)
+	}
+	tt.Frame()
+	if probe.widthSig.Peek() != curW+60 || probe.heightSig.Peek() != curH+50 || probe.disSig.Peek() {
+		t.Fatalf("A->B->C did not commit latest sample C: w=%g h=%g dis=%v",
+			probe.widthSig.Peek(), probe.heightSig.Peek(), probe.disSig.Peek())
+	}
+
+	// Reversal A -> B -> A before draining posts enqueues at most ONE callback and commits zero changes.
+	basePosts = probe.postEnqueues
+	committedW := probe.widthSig.Peek()
+	committedH := probe.heightSig.Peek()
+	probe.sample(nil, true, committedW+25, committedH+25)
+	probe.sample(nil, false, committedW, committedH)
+	if got := probe.postEnqueues - basePosts; got != 1 {
+		t.Fatalf("A->B->A enqueued %d Post callbacks, want 1", got)
+	}
+	tt.Frame()
+	if probe.widthSig.Peek() != committedW || probe.heightSig.Peek() != committedH || probe.disSig.Peek() {
+		t.Fatalf("A->B->A modified committed signals: w=%g h=%g dis=%v",
+			probe.widthSig.Peek(), probe.heightSig.Peek(), probe.disSig.Peek())
+	}
+}
+
+func TestExtractInlineVisiblePreservesLeafTextPastMaxStack(t *testing.T) {
+	// 265 nested Strong levels exceed extractInlineVisible's 256-frame stack
+	// while remaining well within Go's call stack for parser.Parse.
+	src := strings.Repeat("**", 265) + "deepest-leaf" + strings.Repeat("**", 265)
+	doc := parser.Parse(src)
+	plain, _, _ := extractInlineVisible(doc, 1, nil, 0)
+	if !strings.Contains(plain, "deepest-leaf") {
+		t.Fatalf("extractInlineVisible dropped leaf text beyond stack bound: got %q", plain)
+	}
+}
+
+func TestFenceCopyAsyncCompletionWhileInactiveNeverSchedulesTimer(t *testing.T) {
+	for _, cause := range []string{"inactive-flag-only-before-reply", "host-signal-before-reply"} {
+		t.Run(cause, func(t *testing.T) {
+			var st State
+			inactive := ui.NewSignal(false)
+			inactiveNow := false
+			var btn ui.Element
+			var ctx *ui.Context
+			tt := ui.NewTester(func() {
+				ctx = ui.Current()
+				toks := ui.NewMemo(func() *theme.Tokens { return theme.TokensPtrFor(nil) })
+				red := ui.NewSignal(false)
+				btn = buildFenceCopyButton(
+					ctx,
+					&st,
+					func() string { return "work()\n" },
+					func() bool { return false },
+					toks,
+					func() bool { return inactiveNow },
+					func() bool { return inactiveNow },
+					inactive,
+					nil,
+					red,
+				)
+				// PointerRelease fires just before OnClick inside engine.pointerUp,
+				// so a Post enqueued here runs FIFO ahead of WriteClipboardThen's
+				// posted completion callback while the write is still in flight.
+				btn.OnPointer(func(ev ui.PointerEvent) {
+					if ev.Kind == ui.PointerRelease && ev.Button == 0 {
+						ctx.Post(func() {
+							inactiveNow = true
+							if cause == "host-signal-before-reply" {
+								inactive.Set(true)
+							}
+						})
+					}
+				})
+			}, 300, 120)
+			defer tt.Close()
+			tt.SetLocale("en")
+			tt.Frame()
+
+			r, ok := tt.Find("Copy")
+			if !ok {
+				t.Fatalf("missing Copy button in %v", tt.Texts())
+			}
+			tt.ClickAt(r.Center())
+			tt.Frame()
+
+			if tt.Timers() != 0 {
+				t.Fatalf("%s: async completion while inactive scheduled %d timer(s)", cause, tt.Timers())
+			}
+			for _, tx := range tt.Texts() {
+				if tx == "Copied" {
+					t.Fatalf("%s: async completion while inactive still showed Copied", cause)
+				}
+			}
+
+			// Re-enabling must not resurrect a receipt.
+			inactiveNow = false
+			inactive.Set(false)
+			tt.Frame()
+			if tt.Timers() != 0 {
+				t.Fatalf("%s: re-enabling resurrected %d timer(s)", cause, tt.Timers())
+			}
+			for _, tx := range tt.Texts() {
+				if tx == "Copied" {
+					t.Fatalf("%s: re-enabling resurrected stale Copied receipt", cause)
+				}
+			}
+		})
+	}
+}
+
+func TestCopyFocusRestorationDoesNotStealFocusIfUserMovedFocus(t *testing.T) {
+	var st State
+	var otherBtn ui.Element
+	var copyBtn ui.Element
+	var ctx *ui.Context
+	tt := ui.NewTester(func() {
+		ctx = ui.Current()
+		toks := ui.NewMemo(func() *theme.Tokens { return theme.TokensPtrFor(nil) })
+		red := ui.NewSignal(false)
+		ui.Row().Children(func() {
+			otherBtn = ui.Button("Other target")
+			copyBtn = buildFenceCopyButton(
+				ctx,
+				&st,
+				func() string { return "work()\n" },
+				func() bool { return false },
+				toks,
+				nil,
+				nil,
+				nil,
+				nil,
+				red,
+			)
+		})
+		// While WriteClipboardThen is in flight (before its posted callback runs),
+		// simulate the user moving focus to otherBtn.
+		copyBtn.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerRelease && ev.Button == 0 {
+				ctx.Post(func() {
+					otherBtn.Focus()
+				})
+			}
+		})
+	}, 400, 120)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+
+	copyBtn.Focus()
+	tt.Frame()
+	r, ok := tt.Find("Copy")
+	if !ok {
+		t.Fatalf("missing Copy button in %v", tt.Texts())
+	}
+	tt.ClickAt(r.Center())
+	tt.Frame()
+
+	if !ui.Untrack(otherBtn.Focused) {
+		t.Fatal("async copy completion stole focus back after user moved focus to another control")
+	}
+}
+
+func TestStateFuncSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
+	states := make([]State, 80)
+	ownerSig := ui.NewSignal(&states[0])
+	var root ui.Element
+	tt := ui.NewTester(func() {
+		root = MarkdownReader(nil, "Searchable alpha.", MarkdownReaderOptions{
+			StateFunc: ownerSig.Get,
+			Find:      true,
+			Height:    180,
+		})
+	}, 460, 240)
+	defer tt.Close()
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Measure baseline allocations for an unrelated key on generation 0.
+	prose, ok := tt.Find("Searchable alpha.")
+	if !ok {
+		t.Fatal("missing prose")
+	}
+	tt.ClickAt(prose.Center())
+
+	for i := 1; i < len(states); i++ {
+		ownerSig.Set(&states[i])
+		tt.Frame()
+	}
+	if !root.Valid() {
+		t.Fatal("reader root invalidated")
+	}
+	prose, ok = tt.Find("Searchable alpha.")
+	if !ok {
+		t.Fatal("missing prose after switches")
+	}
+	tt.ClickAt(prose.Center())
+	tt.Key(0, ui.KeyA)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+
+	last := len(states) - 1
+	if !ui.Untrack(states[last].FindOpen) {
+		t.Fatal("final owner did not respond to Cmd+F")
+	}
+	if states[last].keyDispatches != 2 {
+		t.Fatalf("final owner keyDispatches = %d, want 2 (KeyA + Cmd+F)", states[last].keyDispatches)
+	}
+	for i := 0; i < last; i++ {
+		if states[i].keyDispatches != 0 {
+			t.Fatalf("retired owner %d was still invoked %d time(s) on key dispatch", i, states[i].keyDispatches)
+		}
+		if ui.Untrack(states[i].FindOpen) {
+			t.Fatalf("retired owner %d reacted to Cmd+F", i)
+		}
+	}
+}

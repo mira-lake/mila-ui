@@ -2,63 +2,60 @@ package markdown_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/markdown"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestImagePreviewFitOutsideManualZoomBounds(t *testing.T) {
-	for _, width := range []int{390, 1280} {
+	for _, width := range []float32{390, 1280} {
 		for _, size := range []int{16, 4096} {
-			t.Run(fmt.Sprintf("%dx%d-source-%d", width, 844, size), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%.0fx844-source-%d", width, size), func(t *testing.T) {
 				var p markdown.ImagePreview
 				p.Open(markdown.MediaItem{
 					Name:    "缩放边界合成图",
 					Picture: ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, size, size))),
 				})
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(width == 1280))
-					markdown.ImagePreviewSurface(c, &p)
-				}, width, 844)
-				defer func() { p.Close(); tt.Frame() }()
-				fit, ok := tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
-				if !ok {
-					t.Fatal("fit picture absent")
+				mode := theme.AppearanceLight
+				if width == 1280 {
+					mode = theme.AppearanceDark
 				}
+				h := testkit.New(t, func() {
+					markdown.ImagePreviewSurface(&p)
+				}, testkit.WithMode(mode), testkit.WithSize(width, 844))
+				h.SetLocale("zh-Hans")
+				h.Frame()
+				defer func() { p.Close(); h.Frame() }()
+
+				fit := h.MustAccessByRole(ui.RoleImage, "缩放边界合成图")
 				blocked, allowed := "放大", "缩小"
 				if size == 4096 {
 					blocked, allowed = allowed, blocked
 				}
-				button, ok := tt.AccessByRole(ui.RoleButton, blocked)
-				if !ok {
-					t.Fatal("zoom action absent")
-				}
-				// A pointer press at the limit must not reverse direction or
-				// turn a fully visible fit into overflowing content.
-				tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
-				after, _ := tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				btn := h.MustAccessByRole(ui.RoleButton, blocked)
+				h.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+				after := h.MustAccessByRole(ui.RoleImage, "缩放边界合成图")
 				if after.Bounds.W != fit.Bounds.W || after.Bounds.H != fit.Bounds.H {
 					t.Fatalf("%s at fit limit changed picture: before=%+v after=%+v", blocked, fit.Bounds, after.Bounds)
 				}
-				if !button.Disabled {
+				if !btn.Disabled {
 					t.Fatal("unavailable zoom direction is not disabled")
 				}
-				if p.Scroll.MaxX != 0 || p.Scroll.MaxY != 0 {
-					t.Fatalf("fit limit introduced overflow: %+v", p.Scroll)
+				if ui.Untrack(p.Scroll().MaxX) != 0 || ui.Untrack(p.Scroll().MaxY) != 0 {
+					t.Fatalf("fit limit introduced overflow: max=(%g,%g)", ui.Untrack(p.Scroll().MaxX), ui.Untrack(p.Scroll().MaxY))
 				}
-				if err := tt.Click(allowed); err != nil {
-					t.Fatal(err)
-				}
-				after, _ = tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				h.MustClick(allowed)
+				after = h.MustAccessByRole(ui.RoleImage, "缩放边界合成图")
 				if size == 16 && after.Bounds.W >= fit.Bounds.W || size == 4096 && after.Bounds.W <= fit.Bounds.W {
 					t.Fatalf("available %s did not move in its direction: before=%+v after=%+v", allowed, fit.Bounds, after.Bounds)
 				}
-				if err := tt.Click("适合"); err != nil {
-					t.Fatal(err)
-				}
-				after, _ = tt.AccessByRole(ui.RoleImage, "缩放边界合成图")
+				h.MustClick("适合")
+				after = h.MustAccessByRole(ui.RoleImage, "缩放边界合成图")
 				if after.Bounds.W != fit.Bounds.W || after.Bounds.H != fit.Bounds.H {
 					t.Fatalf("fit did not restore the picture: before=%+v after=%+v", fit.Bounds, after.Bounds)
 				}
@@ -68,8 +65,8 @@ func TestImagePreviewFitOutsideManualZoomBounds(t *testing.T) {
 }
 
 func TestImagePreviewIdentityAndEvents(t *testing.T) {
-	for _, width := range []int{390, 1280} {
-		t.Run(fmt.Sprint(width), func(t *testing.T) {
+	for _, width := range []float32{390, 1280} {
+		t.Run(fmt.Sprintf("%.0f", width), func(t *testing.T) {
 			picture := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 1440, 960)))
 			a := markdown.MediaItem{Ref: markdown.MediaRef{Window: "w1", Target: "a", Message: "m", Position: "0"}, Name: "同名.png", Picture: picture}
 			b := a
@@ -79,89 +76,82 @@ func TestImagePreviewIdentityAndEvents(t *testing.T) {
 			var pending markdown.MediaRequest
 			var downloads []markdown.MediaRef
 			current := a
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Button(c, "打开原位置").OnClick(func() { pending = p.Open(current) })
-				markdown.ImagePreviewSurface(c, &p)
-			}, width, 844)
-			tt.Key(0, ui.KeyTab)
-			tt.Key(0, ui.KeyEnter)
-			if !p.IsOpen() || p.Request().Ref != a.Ref {
+
+			h := testkit.New(t, func() {
+				ui.Button("打开原位置").OnClick(func() { pending = p.Open(current) })
+				markdown.ImagePreviewSurface(&p)
+			}, testkit.WithMode(theme.AppearanceDark), testkit.WithSize(width, 844))
+			h.SetLocale("zh-Hans")
+			h.Frame()
+
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyEnter)
+			if !ui.Untrack(p.IsOpen) || ui.Untrack(p.Request).Ref != a.Ref {
 				t.Fatal("keyboard did not open original reference")
 			}
 			current = b
 			for range 3 {
-				tt.Frame()
+				h.Frame()
 			}
-			if p.Request().Ref != a.Ref {
+			if ui.Untrack(p.Request).Ref != a.Ref {
 				t.Fatal("rebuild rebound to current object")
 			}
-			if err := tt.Click("原尺寸"); err != nil {
-				t.Fatal(err)
+			h.MustClick("原尺寸")
+			if ui.Untrack(p.Scroll().MaxX) <= 0 || ui.Untrack(p.Scroll().MaxY) <= 0 {
+				t.Fatalf("large picture does not overflow: max=(%g,%g)", ui.Untrack(p.Scroll().MaxX), ui.Untrack(p.Scroll().MaxY))
 			}
-			if p.Scroll.MaxX <= 0 || p.Scroll.MaxY <= 0 {
-				t.Fatalf("large picture does not overflow: %+v", p.Scroll)
-			}
-			before, ok := tt.AccessByRole(ui.RoleDialog, "图片预览")
-			if !ok {
-				t.Fatal("no modal")
-			}
-			// Scroll over the image body rather than changing the enclosing window.
-			tt.Scroll(float32(width)/2, 520, 120, 150)
-			tt.Frame()
-			if p.Scroll.X == 0 && p.Scroll.Y == 0 {
+			before := h.MustAccessByRole(ui.RoleDialog, "图片预览")
+			img := h.MustAccessByRole(ui.RoleImage, a.Name)
+			h.Scroll(ui.Point{X: img.Bounds.X + 24, Y: img.Bounds.Y + 24}, 120, 150)
+			h.Frame()
+			if ui.Untrack(p.Scroll().X) == 0 && ui.Untrack(p.Scroll().Y) == 0 {
 				t.Fatal("pointer wheel did not scroll picture")
 			}
-			savedX, savedY := p.Scroll.X, p.Scroll.Y
+			savedX, savedY := ui.Untrack(p.Scroll().X), ui.Untrack(p.Scroll().Y)
 			for range 3 {
-				tt.Frame()
+				h.Frame()
 			}
-			if p.Scroll.X != savedX || p.Scroll.Y != savedY {
-				t.Fatal("ordinary rebuild lost picture scroll")
+			if ui.Untrack(p.Scroll().X) != savedX || ui.Untrack(p.Scroll().Y) != savedY {
+				t.Fatal("ordinary frames lost picture scroll")
 			}
-			oldMax := p.Scroll.MaxX
-			if err := tt.Click("放大"); err != nil {
-				t.Fatal(err)
-			}
-			after, _ := tt.AccessByRole(ui.RoleDialog, "图片预览")
+			oldMax := ui.Untrack(p.Scroll().MaxX)
+			h.MustClick("放大")
+			after := h.MustAccessByRole(ui.RoleDialog, "图片预览")
 			if before.Bounds != after.Bounds {
 				t.Fatal("image zoom enlarged dialog")
 			}
-			if p.Scroll.MaxX <= oldMax {
+			if ui.Untrack(p.Scroll().MaxX) <= oldMax {
 				t.Fatal("local zoom did not enlarge scroll content")
 			}
-			if err := tt.Click("适合"); err != nil {
-				t.Fatal(err)
-			}
-			if p.Scroll.X != 0 || p.Scroll.Y != 0 {
+			h.MustClick("适合")
+			h.Frame()
+			if ui.Untrack(p.Scroll().X) != 0 || ui.Untrack(p.Scroll().Y) != 0 {
 				t.Fatal("fit did not reset scroll")
 			}
-			tt.Key(0, ui.KeyEscape)
-			if p.IsOpen() || !tt.Focused("打开原位置") {
-				t.Fatal("dismiss/focus restoration failed")
+			h.Key(0, ui.KeyEscape)
+			if ui.Untrack(p.IsOpen) || !h.Focused("打开原位置") {
+				t.Fatalf("dismiss/focus restoration failed: open=%v focused=%v", ui.Untrack(p.IsOpen), h.Focused("打开原位置"))
 			}
 			if p.Apply(pending, a) {
 				t.Fatal("dismissed result resurrected preview")
 			}
-			tt.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyEnter)
 			if p.Apply(pending, a) {
 				t.Fatal("old opening accepted into new object")
 			}
-			latest := p.Request()
+			latest := ui.Untrack(p.Request)
 			b.OnDownload = func(ref markdown.MediaRef) { downloads = append(downloads, ref) }
 			if !p.Apply(latest, b) {
 				t.Fatal("valid original result rejected")
 			}
-			tt.Frame()
-			if err := tt.Click("下载原对象"); err != nil {
-				t.Fatal(err)
-			}
+			h.Frame()
+			h.MustClick("下载原对象")
 			if len(downloads) != 1 || downloads[0] != b.Ref {
 				t.Fatal("download lost original occurrence")
 			}
 			p.Invalidate(b.Ref)
-			tt.Frame()
-			if p.Apply(latest, b) || p.IsOpen() {
+			h.Frame()
+			if p.Apply(latest, b) || ui.Untrack(p.IsOpen) {
 				t.Fatal("invalid window/target revived")
 			}
 		})
@@ -171,28 +161,33 @@ func TestImagePreviewIdentityAndEvents(t *testing.T) {
 func TestMediaCardCallbacks(t *testing.T) {
 	var calls []string
 	var got []markdown.MediaRef
-	items := []markdown.MediaItem{}
+	var items []markdown.MediaItem
 	for _, position := range []string{"first", "second", "repeat"} {
-		items = append(items, markdown.MediaItem{Ref: markdown.MediaRef{Message: "m", Position: position}, Name: "same.png", Source: position, Metadata: "大小未知"})
+		items = append(items, markdown.MediaItem{
+			Ref:      markdown.MediaRef{Message: "m", Position: position},
+			Name:     "same.png",
+			Source:   position,
+			Metadata: "大小未知",
+		})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			for _, item := range items {
 				item.Preview = func(ref markdown.MediaRef) { calls = append(calls, "preview"); got = append(got, ref) }
 				item.OnDownload = func(ref markdown.MediaRef) { calls = append(calls, "download"); got = append(got, ref) }
-				c.Key(item.Ref)
-				markdown.MediaCard(c, item)
+				markdown.MediaCard(item).Key(item.Ref.Position)
 			}
 		})
-	}, 600, 900)
-	// Each card's native Tab sequence: full name, preview, download.
+	}, testkit.WithSize(600, 900))
+	h.SetLocale("zh-Hans")
+	h.Frame()
+
 	for _, item := range items {
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyEnter)
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeySpace)
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeySpace)
 		if len(got) < 2 || got[len(got)-1] != item.Ref || got[len(got)-2] != item.Ref {
 			t.Fatalf("wrong occurrence: %v", got)
 		}
@@ -217,66 +212,65 @@ func TestMediaCardAndPreviewFollowLocale(t *testing.T) {
 		OnDownload: func(ref markdown.MediaRef) { downloaded = ref },
 	}
 	item.Preview = func(markdown.MediaRef) { p.Open(item) }
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			markdown.MediaCard(c, item)
-			markdown.ImagePreviewSurface(c, &p)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			markdown.MediaCard(item)
+			markdown.ImagePreviewSurface(&p)
 		})
-	}, 980, 780)
-	tt.SetLocale("en")
-	if !tt.HasText("Partial content · Caller detail") {
+	}, testkit.WithSize(980, 780))
+	h.SetLocale("en")
+	h.Frame()
+
+	if !h.HasText("Partial content · Caller detail") {
 		t.Fatal("media availability or caller detail was lost")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Show full name: tile.png"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Show full name: tile.png"); !ok {
 		t.Fatal("missing localized full-name action")
 	}
-	if err := tt.Click("Preview thumbnail: tile.png"); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image preview"); !ok {
+	h.MustClick("Preview thumbnail: tile.png")
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Image preview"); !ok {
 		t.Fatal("missing localized preview dialog")
 	}
-	if err := tt.Click("Actual size"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.HasText("100% · At 100%, one image pixel equals one DIP") {
+	h.MustClick("Actual size")
+	if !h.HasText("100% · At 100%, one image pixel equals one DIP") {
 		t.Fatal("actual size did not display the localized scale explanation")
 	}
-	if err := tt.Click("Download original"); err != nil || downloaded != item.Ref {
-		t.Fatalf("download used %v for %v: %v", downloaded, item.Ref, err)
+	h.MustClick("Download original")
+	if downloaded != item.Ref {
+		t.Fatalf("download used %v for %v", downloaded, item.Ref)
 	}
 }
 
 func TestMediaCardFullNameClosesWhenScrolledAway(t *testing.T) {
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Size(400, 160).TrackScroll(&scroll).Children(func() {
-			markdown.MediaCard(c, markdown.MediaItem{Name: "tile.png"}).Shrink(0)
-			ui.Box(c).Height(400).Shrink(0)
+	scroll := ui.NewScrollState()
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(400), s.Height(160)).TrackScroll(scroll).Children(func() {
+			markdown.MediaCard(markdown.MediaItem{Name: "tile.png"}).Style(s.NoShrink(true))
+			ui.Box().Style(s.Height(400), s.NoShrink(true))
 		})
-	}, 480, 320)
-	tt.SetLocale("en")
+	}, testkit.WithSize(480, 320))
+	h.SetLocale("en")
+	h.Frame()
+
 	const label = "Show full name: tile.png"
-	if err := tt.Click(label); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+	h.MustClick(label)
+	if _, ok := h.AccessByRole(ui.RolePopup, ""); !ok {
 		t.Fatal("full name did not open")
 	}
-	scroll.Y = scroll.MaxY
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok {
+	scroll.ScrollTo(0, ui.Untrack(scroll.MaxY))
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RolePopup, ""); ok {
 		t.Fatal("full name remained open after its button scrolled out of view")
 	}
-	scroll.Y = 0
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RolePopup, ""); ok {
+	scroll.ScrollTo(0, 0)
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RolePopup, ""); ok {
 		t.Fatal("returning to the card reopened the full name")
 	}
-	if err := tt.Click(label); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := tt.AccessByRole(ui.RolePopup, ""); !ok {
+	h.MustClick(label)
+	if _, ok := h.AccessByRole(ui.RolePopup, ""); !ok {
 		t.Fatal("the returned button could not reopen the full name")
 	}
 }
@@ -285,20 +279,26 @@ func TestMediaAvailabilityIndependentCapabilities(t *testing.T) {
 	for i, label := range []string{"已有内容", "读取中", "内容缺失", "读取失败", "无权限", "不支持预览", "部分内容"} {
 		t.Run(label, func(t *testing.T) {
 			count := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				markdown.MediaCard(c, markdown.MediaItem{Name: "file.unknown", Metadata: "大小未知", Availability: markdown.MediaAvailability(i), Detail: "明确范围", OnDownload: func(markdown.MediaRef) { count++ }})
-			}, 390, 400)
-			if !tt.HasText(label+" · 明确范围") || !tt.HasText("大小未知") {
+			h := testkit.New(t, func() {
+				markdown.MediaCard(markdown.MediaItem{
+					Name:         "file.unknown",
+					Metadata:     "大小未知",
+					Availability: markdown.MediaAvailability(i),
+					Detail:       "明确范围",
+					OnDownload:   func(markdown.MediaRef) { count++ },
+				})
+			}, testkit.WithSize(390, 400))
+			h.SetLocale("zh-Hans")
+			h.Frame()
+
+			if !h.HasText(label+" · 明确范围") || !h.HasText("大小未知") {
 				t.Fatal("availability lost")
 			}
-			if err := tt.Click("下载"); err != nil {
-				t.Fatal(err)
-			}
+			h.MustClick("下载")
 			if count != 1 {
 				t.Fatal("availability incorrectly suppressed explicit download capability")
 			}
-			if err := tt.Click("预览"); err == nil && count != 1 {
+			if err := h.Click("预览"); err == nil && count != 1 {
 				t.Fatal("preview routed to download")
 			}
 		})
@@ -337,23 +337,28 @@ func TestPreviewRejectsOtherOwnerOfSameOccurrence(t *testing.T) {
 func TestPreviewRetiresReplacedAndUnmountedOwner(t *testing.T) {
 	item := markdown.MediaItem{Ref: markdown.MediaRef{Window: "window", Target: "target"}}
 	var first, second markdown.ImagePreview
-	shown := &first
+	shownSig := ui.NewSignal(&first)
 	firstRequest := first.Open(item)
-	tt := ui.NewTester(func(c *ui.Context) {
-		if shown != nil {
-			markdown.ImagePreviewSurface(c.Key("preview"), shown)
-		}
-	}, 500, 420)
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(shownSig.Get, func(p *markdown.ImagePreview) {
+			if p != nil {
+				markdown.ImagePreviewSurface(p)
+			}
+		})
+	}, testkit.WithSize(500, 420))
+	h.Frame()
+
 	secondRequest := second.Open(item)
-	shown = &second
-	tt.Frame()
-	if first.IsOpen() || first.Apply(firstRequest, item) || !second.IsOpen() {
+	shownSig.Set(&second)
+	h.Frame()
+	if ui.Untrack(first.IsOpen) || first.Apply(firstRequest, item) || !ui.Untrack(second.IsOpen) {
 		t.Fatal("replacing the mounted preview did not retire its previous owner")
 	}
-	shown = nil
-	tt.Frame()
-	tt.Frame()
-	if second.IsOpen() || second.Apply(secondRequest, item) {
+	shownSig.Set(nil)
+	h.Frame()
+	h.Frame()
+	if ui.Untrack(second.IsOpen) || second.Apply(secondRequest, item) {
 		t.Fatal("unmounting the surface left its preview receipt live")
 	}
 }
@@ -363,29 +368,36 @@ func TestPreviewRetiresWhenSurfaceBecomesInactive(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			item := markdown.MediaItem{Ref: markdown.MediaRef{Window: "window", Target: "target"}}
 			var preview markdown.ImagePreview
-			disabled, hidden := false, false
+			disabledSig := ui.NewSignal(false)
+			hiddenSig := ui.NewSignal(false)
 			request := preview.Open(item)
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Disabled(disabled).Hidden(hidden).Children(func() {
-					markdown.ImagePreviewSurface(c, &preview)
+
+			h := testkit.New(t, func() {
+				ui.Column().Disabled(disabledSig).Hidden(hiddenSig).Children(func() {
+					markdown.ImagePreviewSurface(&preview)
 				})
-			}, 500, 420)
+			}, testkit.WithSize(500, 420))
+			h.SetLocale("zh-Hans")
+			h.Frame()
+
 			switch cause {
 			case "window hidden":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			case "disabled ancestor":
-				disabled = true
+				disabledSig.Set(true)
 			case "hidden ancestor":
-				hidden = true
+				hiddenSig.Set(true)
 			}
-			tt.Frame()
-			if preview.IsOpen() || preview.Apply(request, item) {
+			h.Frame()
+			h.Frame()
+			if ui.Untrack(preview.IsOpen) || preview.Apply(request, item) {
 				t.Fatal("inactive preview still accepted a result")
 			}
-			disabled, hidden = false, false
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleDialog, "图片预览"); ok {
+			disabledSig.Set(false)
+			hiddenSig.Set(false)
+			h.SetWindowHidden(false)
+			h.Frame()
+			if _, ok := h.AccessByRole(ui.RoleDialog, "图片预览"); ok {
 				t.Fatal("inactive preview returned without another open")
 			}
 		})
