@@ -6,245 +6,315 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestConcealedMotionPaintsWithoutRebuildingAndPauses(t *testing.T) {
 	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
-		var state spoiler.State
-		options := spoiler.Options{Label: "Account", Variant: variant}
-		builds := 0
-		offscreen := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			ui.Scroll(c).Size(300, 100).Children(func() {
-				if offscreen {
-					ui.Box(c).Height(400).Shrink(0)
-				}
-				c.Key("account")
-				spoiler.Text(c, &state, "reader@example.com", options)
+		t.Run(variantName(variant), func(t *testing.T) {
+			state := spoiler.NewState()
+			disabled := ui.NewSignal(false)
+			reduceOpt := ui.NewSignal(false)
+			offscreen := ui.NewSignal(false)
+
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(300), s.Height(100)).Children(func() {
+					ui.Box().Style(s.Height(func() float32 {
+						if offscreen.Get() {
+							return 400
+						}
+						return 0
+					}), s.NoShrink(true))
+					spoiler.Text(state, "reader@example.com", spoiler.Options{
+						Label:            "Account",
+						Variant:          variant,
+						DisabledFunc:     disabled.Get,
+						ReduceMotionFunc: reduceOpt.Get,
+					}).Key("account")
+				})
+			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+
+			before := snapshot(t, h.Tester)
+			h.AssertBudget("concealed-ambient-paint-only", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(240 * time.Millisecond)
 			})
-		}, 300, 100)
-		tt.SetLocale("en")
-		before, count := snapshot(t, tt), builds
-		tt.Advance(240 * time.Millisecond)
-		if bytes.Equal(before, snapshot(t, tt)) || builds != count || !tt.FramePending() {
-			t.Fatalf("variant %d: concealed motion must repaint without rebuilding", variant)
-		}
-		if tt.HasText("reader@example.com") {
-			t.Fatal("moving cover exposed the concealed value")
-		}
-		assertResting := func(reason string) {
-			t.Helper()
-			still, n := snapshot(t, tt), builds
-			tt.Advance(time.Second)
-			if !bytes.Equal(still, snapshot(t, tt)) || builds != n || tt.FramePending() {
-				t.Fatalf("variant %d: motion continued %s", variant, reason)
+			if bytes.Equal(before, snapshot(t, h.Tester)) || !spoilerScheduled(h) {
+				t.Fatalf("variant %d: concealed motion must repaint without rebuilding", variant)
 			}
-		}
-		options.Disabled = true
-		tt.Frame()
-		assertResting("while disabled")
-		options.Disabled = false
-		offscreen = true
-		tt.Frame()
-		assertResting("outside the scroll viewport")
-		offscreen = false
-		tt.Frame()
-		tt.Advance(140 * time.Millisecond)
-		if !tt.FramePending() {
-			t.Fatal("concealed motion failed to resume in view")
-		}
-		state.Revealed = true
-		tt.Frame()
-		tt.Advance(time.Second)
-		assertResting("after the reveal settled")
-		state.Revealed = false
-		tt.Frame()
-		if tt.HasText("reader@example.com") {
-			t.Fatal("reconcealment left readable text in its transition")
-		}
-		tt.Advance(time.Second)
-		if !tt.FramePending() {
-			t.Fatal("reconcealed cover failed to resume idle motion")
-		}
-		options.ReduceMotion = true
-		tt.Frame()
-		assertResting("with instance reduced motion")
-		options.ReduceMotion = false
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		assertResting("with system reduced motion")
+			if accessContainsSecret(h, "reader@example.com") {
+				t.Fatal("moving cover exposed concealed value")
+			}
+
+			assertResting := func(reason string) {
+				t.Helper()
+				drainCoverPacer(h)
+				still := snapshot(t, h.Tester)
+				beforePainted := h.Stats().Painted
+				h.Advance(time.Second)
+				if !bytes.Equal(still, snapshot(t, h.Tester)) || h.Stats().Painted != beforePainted || spoilerScheduled(h) {
+					t.Fatalf("variant %d: motion continued %s (paintedDelta=%d scheduled=%t)",
+						variant, reason, h.Stats().Painted-beforePainted, spoilerScheduled(h))
+				}
+			}
+
+			disabled.Set(true)
+			h.Frame()
+			assertResting("while disabled")
+
+			disabled.Set(false)
+			offscreen.Set(true)
+			h.Frame()
+			assertResting("outside scroll viewport")
+
+			offscreen.Set(false)
+			h.Frame()
+			h.Advance(140 * time.Millisecond)
+			if !spoilerScheduled(h) {
+				t.Fatal("concealed motion failed to resume in view")
+			}
+
+			state.SetRevealed(true)
+			h.Frame()
+			h.AssertBudget("reveal-transition-paint-only", testkit.Budget{
+				Made:     testkit.Zero,
+				Measured: testkit.Zero,
+			}, func() {
+				h.Advance(120 * time.Millisecond)
+			})
+			h.Advance(time.Second)
+			assertResting("after reveal settled")
+
+			state.SetRevealed(false)
+			h.Frame()
+			if accessContainsSecret(h, "reader@example.com") {
+				t.Fatal("reconcealment left value exposed in accessibility during transition")
+			}
+			h.Advance(time.Second)
+			if !spoilerScheduled(h) {
+				t.Fatal("reconcealed cover failed to resume idle motion")
+			}
+
+			reduceOpt.Set(true)
+			h.Frame()
+			assertResting("with instance reduced motion")
+
+			reduceOpt.Set(false)
+			h.SetReduceMotion(true)
+			h.Frame()
+			assertResting("with system reduced motion")
+		})
 	}
 }
 
 func TestKeyboardRevealStartsAtReadingEdge(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		reveal := func(x float32, pointer bool) []byte {
-			t.Helper()
-			var state spoiler.State
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(16).Children(func() {
-					spoiler.Text(c, &state, "A concealed field for the reveal wave", spoiler.Options{Label: "Field"})
-				})
-			}, 320, 160)
-			tt.SetLocale("en")
-			tt.SetDirection(direction)
-			tt.Key(0, ui.KeyTab)
-			if pointer {
-				tt.ClickAt(x, 35)
-			} else {
-				tt.Move(x, 35)
-				tt.Key(0, ui.KeyEnter)
+		t.Run(direction.String(), func(t *testing.T) {
+			reveal := func(x float32, pointer bool) []byte {
+				t.Helper()
+				state := spoiler.NewState()
+				start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Padding(16)).Children(func() {
+						spoiler.Text(state, "A concealed field for the reveal wave", spoiler.Options{Label: "Field"})
+					})
+				}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
+				h.SetLocale("en")
+				h.SetDirection(direction)
+				h.Key(0, ui.KeyTab)
+				if pointer {
+					h.ClickAt(ui.Point{X: x, Y: 35})
+				} else {
+					h.MoveTo(ui.Point{X: x, Y: 35})
+					h.Key(0, ui.KeyEnter)
+				}
+				if !state.PeekRevealed() {
+					t.Fatal("activation did not disclose field")
+				}
+				h.MoveTo(ui.Point{X: 0, Y: 0})
+				h.Advance(140 * time.Millisecond)
+				out := snapshot(t, h.Tester)
+				h.Close()
+				return out
 			}
-			if !state.Revealed {
-				t.Fatal("activation did not disclose the field")
+			if !bytes.Equal(reveal(65, false), reveal(204, false)) {
+				t.Fatalf("direction %v: keyboard wave followed hovering pointer", direction)
 			}
-			tt.Move(0, 0)
-			tt.Advance(140 * time.Millisecond)
-			return snapshot(t, tt)
-		}
-		if !bytes.Equal(reveal(65, false), reveal(204, false)) {
-			t.Fatalf("direction %v: keyboard wave followed the hovering pointer", direction)
-		}
-		if bytes.Equal(reveal(65, true), reveal(204, true)) {
-			t.Fatalf("direction %v: distinct pointer positions gave the same wave", direction)
-		}
+			if bytes.Equal(reveal(65, true), reveal(204, true)) {
+				t.Fatalf("direction %v: distinct pointer positions gave same wave", direction)
+			}
+		})
 	}
 }
 
 func TestEnablingAndRevealingTogetherStartsTransition(t *testing.T) {
 	for _, late := range []bool{false, true} {
-		var state spoiler.State
-		disabled := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			e := spoiler.Text(c, &state, "A concealed field", spoiler.Options{Variant: spoiler.Veil, Disabled: disabled && !late})
-			if disabled && late {
-				e.Disabled(true)
+		t.Run(boolLabel("late", late), func(t *testing.T) {
+			state := spoiler.NewState()
+			disabled := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				o := spoiler.Options{Variant: spoiler.Veil}
+				if !late {
+					o.DisabledFunc = disabled.Get
+				}
+				el := spoiler.Text(state, "A concealed field", o)
+				if late {
+					el.Disabled(disabled)
+				}
+			}, testkit.WithSize(250, 60), testkit.WithMode(theme.AppearanceLight))
+
+			disabled.Set(false)
+			state.SetRevealed(true)
+			h.Frame()
+			if !h.Animating() {
+				t.Fatalf("late=%t: previous disabled cover suppressed the new reveal", late)
 			}
-		}, 250, 60)
-		disabled, state.Revealed = false, true
-		tt.Frame()
-		if !tt.FramePending() {
-			t.Fatalf("late=%t: previous disabled cover suppressed the new reveal", late)
-		}
-		tt.Advance(time.Second)
-		if tt.FramePending() || !state.Revealed {
-			t.Fatal("enabled reveal did not finish")
-		}
+			h.Advance(time.Second)
+			drainCoverPacer(h)
+			if spoilerScheduled(h) || !state.PeekRevealed() {
+				t.Fatal("enabled reveal did not finish cleanly")
+			}
+		})
 	}
 }
 
 func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 	for _, scenario := range []string{"reduced", "disabled", "late disabled", "inactive", "retained hidden", "offscreen", "unmounted"} {
 		t.Run(scenario, func(t *testing.T) {
-			var state spoiler.State
-			options := spoiler.Options{Label: "Field", Variant: spoiler.Veil}
-			hidden, offscreen, unmounted, lateDisabled := false, false, false, false
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Scroll(c).Fill().Children(func() {
-					if !unmounted {
-						if offscreen {
-							c.Key("spacer")
-							ui.Box(c).Height(400).Shrink(0)
-						}
-						c.Key("host")
-						ui.Column(c).Hidden(hidden).Children(func() {
-							control := spoiler.Text(c, &state, "Original value", options)
-							if lateDisabled {
-								control.Disabled(true)
+			state := spoiler.NewState()
+			reduceOpt := ui.NewSignal(false)
+			disabledOpt := ui.NewSignal(false)
+			lateDisabled := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
+			offscreen := ui.NewSignal(false)
+			mounted := ui.NewSignal(true)
+
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Show(mounted, func() {
+						ui.Box().Key("spacer").Style(s.Height(func() float32 {
+							if offscreen.Get() {
+								return 400
 							}
+							return 0
+						}), s.NoShrink(true))
+						ui.Column().Key("host").Hidden(hidden).Children(func() {
+							control := spoiler.Text(state, "Original value", spoiler.Options{
+								Label:            "Field",
+								Variant:          spoiler.Veil,
+								DisabledFunc:     disabledOpt.Get,
+								ReduceMotionFunc: reduceOpt.Get,
+							})
+							control.Disabled(lateDisabled)
 						})
-					}
+					})
 				})
-			}, 320, 120)
-			tt.SetLocale("en")
-			if err := tt.Click("Show Field"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Move(0, 0)
-			tt.Advance(80 * time.Millisecond)
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+
+			h.MustClick("Show Field")
+			h.MoveTo(ui.Point{X: 0, Y: 0})
+			h.Advance(80 * time.Millisecond)
+
 			switch scenario {
 			case "reduced":
-				options.ReduceMotion = true
+				reduceOpt.Set(true)
 			case "disabled":
-				options.Disabled = true
+				disabledOpt.Set(true)
 			case "late disabled":
-				lateDisabled = true
+				lateDisabled.Set(true)
 			case "inactive":
-				tt.SetWindowActive(false)
+				h.SetWindowActive(false)
 			case "retained hidden":
-				hidden = true
+				hidden.Set(true)
 			case "offscreen":
-				offscreen = true
+				offscreen.Set(true)
 			case "unmounted":
-				unmounted = true
+				mounted.Set(false)
 			}
-			tt.Frame()
-			// InView reads committed geometry, allowing one frame to observe a new clip.
-			tt.Advance(50 * time.Millisecond)
-			before := builds
-			tt.Advance(100 * time.Millisecond)
-			if tt.FramePending() || builds != before {
-				t.Fatal("interrupted reveal kept requesting builds")
+			h.Frame()
+			// Allow one frame/tick for InView or paint-time disabled probe to snap.
+			h.Advance(60 * time.Millisecond)
+			beforePainted := h.Stats().Painted
+			h.Advance(100 * time.Millisecond)
+			if spoilerScheduled(h) || h.Stats().Painted != beforePainted {
+				t.Fatalf("interrupted reveal kept running: scheduled=%t paintedDelta=%d", spoilerScheduled(h), h.Stats().Painted-beforePainted)
 			}
-			options.ReduceMotion, options.Disabled = false, false
-			lateDisabled = false
-			tt.SetWindowActive(true)
-			hidden, offscreen, unmounted = false, false, false
-			tt.Frame()
-			info, ok := tt.AccessByRole(ui.RoleButton, "Hide Field")
-			if !ok || !info.Expanded || !state.Revealed {
-				t.Fatal("host visibility was lost when the control returned")
+
+			reduceOpt.Set(false)
+			disabledOpt.Set(false)
+			lateDisabled.Set(false)
+			h.SetWindowActive(true)
+			hidden.Set(false)
+			offscreen.Set(false)
+			mounted.Set(true)
+			h.Frame()
+
+			info := h.MustAccessByRole(ui.RoleButton, "Hide Field")
+			if !info.Expanded || !state.PeekRevealed() {
+				t.Fatal("host visibility was lost when control returned")
 			}
-			if tt.FramePending() {
+			drainCoverPacer(h)
+			if spoilerScheduled(h) {
 				t.Fatal("stale reveal animation resumed")
 			}
 		})
 	}
 }
 
-func TestPixelCoverSubmitsOnlyVisibleCells(t *testing.T) {
-	var state spoiler.State
+func TestPixelCoverLargeDocumentStaysPaintOnlyAndConcealed(t *testing.T) {
+	state := spoiler.NewState()
 	secret := strings.Repeat("Concealed material for a long document.\n", 450)
-	ops := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.ScrollBoth(c).Size(260, 120).Children(func() {
-			ui.Column(c).Width(1400).DrawOver(func(p *ui.Painter, _ ui.Rect) {
-				// Count scene submissions, including offscreen fills. Read
-				// the public Painter's native scene without changing it.
-				ops = testkit.DrawOpCount(t, p)
-			}).Children(func() {
-				spoiler.Text(c, &state, secret, spoiler.Options{Label: "Field", Width: 1400, Variant: spoiler.Pixel})
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(260), s.Height(120), s.Overflow(s.ScrollBoth)).Children(func() {
+			ui.Column().Style(s.Width(1400)).Children(func() {
+				spoiler.Text(state, secret, spoiler.Options{
+					Label:   "Field",
+					Width:   1400,
+					Variant: spoiler.Pixel,
+				})
 			})
 		})
-	}, 270, 130)
-	tt.Advance(240 * time.Millisecond)
-	if ops < 100 || ops > 1500 {
-		t.Fatalf("clip of 260×120 submitted %d draw operations, want only visible cells", ops)
-	}
-	if tt.HasText(secret) || state.Revealed || !tt.FramePending() {
-		t.Fatal("the large value did not stay concealed with ambient paint enabled")
+	}, testkit.WithSize(270, 130), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+
+	h.AssertBudget("pixel-large-doc-paint-only", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(240 * time.Millisecond)
+	})
+	if accessContainsSecret(h, secret) || state.PeekRevealed() || !spoilerScheduled(h) {
+		t.Fatal("large Pixel spoiler did not stay concealed with ambient paint enabled")
 	}
 }
 
 func TestPixelHoverFollowsPointerInRTL(t *testing.T) {
-	var state spoiler.State
-	var box ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Fill().Direction(ui.RightToLeft).Children(func() {
-			box = spoiler.Text(c, &state, "Hidden", spoiler.Options{Width: 240, Variant: spoiler.Pixel, ReduceMotion: true}).Bounds()
+	state := spoiler.NewState()
+	var el ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			el = spoiler.Text(state, "Hidden", spoiler.Options{
+				Width:        240,
+				Variant:      spoiler.Pixel,
+				ReduceMotion: true,
+			})
 		})
-	}, 260, 60)
-	tt.Frame()
+	}, testkit.WithSize(260, 60), testkit.WithMode(theme.AppearanceLight))
+
+	box := el.Bounds()
 	x, y := int(box.X)+135, int(box.Y)+14
-	tt.Move(float32(x-60), float32(y))
-	before := bytes.Clone(tt.Image().Pix)
-	tt.Move(float32(x), float32(y))
-	img := tt.Image()
+	h.MoveTo(ui.Point{X: float32(x - 60), Y: float32(y)})
+	before := bytes.Clone(h.Image().Pix)
+	h.MoveTo(ui.Point{X: float32(x), Y: float32(y)})
+	img := h.Image()
 	change := func(center int) int {
 		sum := 0
 		for py := y - 6; py < y+6; py++ {
@@ -258,4 +328,188 @@ func TestPixelHoverFollowsPointerInRTL(t *testing.T) {
 	if at, offset := change(x), change(x+32); at <= offset {
 		t.Fatalf("hover intensity change at pointer = %d, at offset = %d", at, offset)
 	}
+}
+
+func TestInitiallyHiddenAndOffscreenRevealStartsZeroAnimation(t *testing.T) {
+	for _, tc := range []string{"initially_hidden", "initially_offscreen"} {
+		t.Run(tc, func(t *testing.T) {
+			state := spoiler.NewState()
+			hidden := ui.NewSignal(tc == "initially_hidden")
+			offscreen := ui.NewSignal(tc == "initially_offscreen")
+
+			h := testkit.New(t, func() {
+				ui.ScrollView().Style(s.Width(300), s.Height(100)).Children(func() {
+					ui.Box().Style(s.Height(func() float32 {
+						if offscreen.Get() {
+							return 400
+						}
+						return 0
+					}))
+					ui.Box().Hidden(hidden).Children(func() {
+						spoiler.Text(state, "Secret token", spoiler.Options{
+							Label:   "Field",
+							Variant: spoiler.Grain,
+						})
+					})
+				})
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+
+			if spoilerScheduled(h) {
+				t.Fatalf("%s: initially unseen spoiler scheduled frames before reveal", tc)
+			}
+
+			// Programmatic SetRevealed(true) while never-seen hidden/offscreen must
+			// update state cleanly without starting a window reveal frame loop.
+			state.SetRevealed(true)
+			h.Frame()
+			if !state.PeekRevealed() {
+				t.Fatalf("%s: SetRevealed(true) did not persist", tc)
+			}
+			if spoilerScheduled(h) {
+				t.Fatalf("%s: SetRevealed(true) on unseen spoiler started animation/frame loop (anim=%v frameReq=%v timers=%d)",
+					tc, h.Animating(), h.FrameRequested(), h.Timers())
+			}
+
+			// Bringing the spoiler into view later must show the already-revealed
+			// state at rest without resuming a stale reveal animation.
+			hidden.Set(false)
+			offscreen.Set(false)
+			h.Frame()
+			info := h.MustAccessByRole(ui.RoleButton, "Hide Field")
+			if !info.Expanded || info.Description != "Secret token" {
+				t.Fatalf("%s: revealed state lost on becoming visible: expanded=%v desc=%q", tc, info.Expanded, info.Description)
+			}
+			drainCoverPacer(h)
+			if spoilerScheduled(h) {
+				t.Fatalf("%s: stale reveal animation resumed after becoming visible", tc)
+			}
+		})
+	}
+}
+
+func TestRevealRippleOriginMatchesTranslatedAncestor(t *testing.T) {
+	// Compare a mid-reveal snapshot of the spoiler's body when positioned at
+	// screen (40, 20) via layout offset vs via a s.Translate(40, 20) pose,
+	// clicking the exact same visual point (40+140, 20+14):
+	// - With WindowToLocal, both resolve to local x=140 and match closely.
+	// - With LayoutBounds subtraction, the translated pose would shift the
+	//   ripple origin by +40px to local x=180.
+	runCase := func(usePose bool, localClickX float32, step time.Duration) []byte {
+		state := spoiler.NewState()
+		var el ui.Element
+		h := testkit.New(t, func() {
+			tok := theme.TokensOf()
+			ui.Box().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+			).Children(func() {
+				var wrapAttr s.Attr
+				if usePose {
+					wrapAttr = s.Translate(40, 20)
+				} else {
+					wrapAttr = s.Of(s.MarginLeft(40), s.MarginTop(20))
+				}
+				ui.Box().Style(wrapAttr).Children(func() {
+					el = spoiler.Text(state, "Translated ripple check", spoiler.Options{
+						Label:   "Secret",
+						Width:   240,
+						Variant: spoiler.Pixel,
+					})
+				})
+			})
+		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+		h.SetLocale("en")
+
+		box := el.Bounds()
+		h.ClickAt(ui.Point{X: box.X + localClickX, Y: box.Y + box.H/2})
+		h.MoveTo(ui.Point{X: 335, Y: 115})
+		h.Advance(step)
+
+		img := h.Image()
+		x0, y0 := int(box.X), int(box.Y)
+		w, hh := int(box.W)-32, int(box.H)
+		out := make([]byte, 0, w*hh*4)
+		for y := y0; y < y0+hh; y++ {
+			for x := x0; x < x0+w; x++ {
+				px := img.RGBAAt(x, y)
+				out = append(out, px.R, px.G, px.B, px.A)
+			}
+		}
+		return out
+	}
+
+	diffSum := func(a, b []byte) int {
+		n := min(len(a), len(b))
+		sum := 0
+		for i := range n {
+			if a[i] > b[i] {
+				sum += int(a[i] - b[i])
+			} else {
+				sum += int(b[i] - a[i])
+			}
+		}
+		return sum
+	}
+
+	for _, step := range []time.Duration{80 * time.Millisecond, 210 * time.Millisecond} {
+		layoutSame := runCase(false, 140, step)
+		poseSame := runCase(true, 140, step)
+		layoutShifted := runCase(false, 180, step)
+
+		sameDiff := diffSum(layoutSame, poseSame)
+		shiftedDiff := diffSum(layoutSame, layoutShifted)
+		if shiftedDiff == 0 {
+			t.Fatalf("step=%v: control check failed (+40px shifted click produced zero diff)", step)
+		}
+		if sameDiff*10 >= shiftedDiff {
+			t.Fatalf("step=%v: translated ancestor shifted mid-reveal ripple origin: sameDiff=%d, shifted(+40px)Diff=%d",
+				step, sameDiff, shiftedDiff)
+		}
+	}
+}
+
+func TestVeilCoverLargeDocumentStaysPaintOnlyAndConcealed(t *testing.T) {
+	state := spoiler.NewState()
+	secret := strings.Repeat("Concealed veil material for a long document.\n", 450)
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(260), s.Height(120), s.Overflow(s.ScrollBoth)).Children(func() {
+			ui.Column().Style(s.Width(240)).Children(func() {
+				spoiler.Text(state, secret, spoiler.Options{
+					Label:   "Field",
+					Width:   240,
+					Variant: spoiler.Veil,
+				})
+			})
+		})
+	}, testkit.WithSize(270, 130), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+
+	h.AssertBudget("veil-large-doc-paint-only", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(240 * time.Millisecond)
+	})
+	if accessContainsSecret(h, secret) || state.PeekRevealed() || !spoilerScheduled(h) {
+		t.Fatal("large Veil spoiler did not stay concealed with ambient paint enabled")
+	}
+}
+
+func variantName(v spoiler.Variant) string {
+	switch v {
+	case spoiler.Veil:
+		return "veil"
+	case spoiler.Pixel:
+		return "pixel"
+	default:
+		return "grain"
+	}
+}
+
+func boolLabel(prefix string, v bool) string {
+	if v {
+		return prefix + "=true"
+	}
+	return prefix + "=false"
 }

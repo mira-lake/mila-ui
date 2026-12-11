@@ -4,66 +4,47 @@ import (
 	"math"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type coverStyle struct {
+type coverFrame struct {
 	variant        Variant
 	origin         ui.Point
 	pointer        ui.Point
-	ink, secondary ui.Color
-	surface        ui.Color
+	ink, secondary s.Color
+	surface        s.Color
 	clipRadius     float32
 	rtl, animate   bool
 	fromPointer    bool
 	hovered        bool
 	epoch          time.Time
 	idlePace       motion.FramePace
-	revealPace     motion.FramePace
 }
 
-func (s coverStyle) mount(c *ui.Context, body ui.Element, amount float32, reduced bool, lastDisabled *bool) {
-	var watch paintutil.DisabledWatch
-	if !reduced {
-		watch = paintutil.BindDisabledWatch(c, body)
-		s.idlePace = motion.PaceOf(c, motion.CadenceAmbient).Cap(24)
-		s.revealPace = motion.PaceOf(c, motion.CadenceInteractive)
+func resolveCoverColor(t *ui.Theme, c s.Color) s.Color {
+	if t != nil && c.Themed() {
+		return t.Resolve(c)
 	}
-	visibleFrame := func(p *ui.Painter, r ui.Rect) (coverStyle, bool) {
-		clip := p.Visible()
-		frame := s
-		if !paintutil.VisibleOverlap(r, clip) {
-			return frame, false
-		}
-		if !reduced {
-			disabled, _ := watch.Sample(c, lastDisabled)
-			frame.animate = !disabled && paintutil.PaintActive(c, r, clip)
-		}
-		return frame, true
+	return c
+}
+
+func finite32(v float32) bool {
+	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
+}
+
+func finitePoint(pt ui.Point) ui.Point {
+	if !finite32(pt.X) {
+		pt.X = 0
 	}
-	if s.variant == Veil && amount < 1 {
-		body.Children(func() {
-			// Clip the blurred frost layer vertically to the pill band envelope so
-			// Gaussian blur stays inside the pill bounds without bleeding above or below.
-			ui.Box(c.Key("frost-clip")).Absolute().Top(coverBandTop).Left(8).Right(8).Bottom(coverBandTop).
-				Radius(theme.RadiusPill).Clip().AccessHidden(true).Unselectable().Children(func() {
-				ui.Box(c.Key("frost")).Absolute().Top(-coverBandTop).Left(-8).Right(-8).Bottom(-coverBandTop).
-					Blur(6).AccessHidden(true).Unselectable().Draw(func(p *ui.Painter, r ui.Rect) {
-					if frame, ok := visibleFrame(p, r); ok {
-						frame.paintFrost(p, r, amount)
-					}
-				})
-			})
-		})
+	if !finite32(pt.Y) {
+		pt.Y = 0
 	}
-	body.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if frame, ok := visibleFrame(p, r); ok {
-			frame.paint(p, r, amount)
-		}
-	})
+	return pt
 }
 
 func noise(n int) float32 {
@@ -102,22 +83,27 @@ func coverBand(r ui.Rect, index, lines int, rtl bool) ui.Rect {
 	return ui.Rect{X: x, Y: r.Y + coverBandTop + float32(index)*coverBandStep, W: width, H: coverBandHeight}
 }
 
-func coverLines(r ui.Rect) int { return max(1, int((r.H-8)/coverBandStep+.5)) }
-
-func (s coverStyle) seconds(p *ui.Painter) float32 {
-	if !s.animate {
-		return 0
+func coverLines(r ui.Rect) int {
+	if !finite32(r.H) || r.H <= 0 {
+		return 1
 	}
-	return float32(max(0, p.Now().Sub(s.epoch)).Seconds())
+	return max(1, int((r.H-8)/coverBandStep+.5))
 }
 
-func (s coverStyle) wave(r ui.Rect) (ui.Point, float32) {
+func (f coverFrame) seconds(p *ui.Painter) float32 {
+	if !f.animate {
+		return 0
+	}
+	return float32(max(0, p.Now().Sub(f.epoch)).Seconds())
+}
+
+func (f coverFrame) wave(r ui.Rect) (ui.Point, float32) {
 	at := ui.Point{X: 8, Y: 14}
-	if s.rtl {
+	if f.rtl {
 		at.X = r.W - 8
 	}
-	if s.fromPointer {
-		at = s.origin
+	if f.fromPointer {
+		at = finitePoint(f.origin)
 	}
 	at.X, at.Y = min(r.W, max(0, at.X)), min(r.H, max(0, at.Y))
 	far := math.Hypot(float64(max(at.X, r.W-at.X)), float64(max(at.Y, r.H-at.Y)))
@@ -144,74 +130,50 @@ func smoothEdgeFade(pos, size, margin float32) float32 {
 	return min(left, right)
 }
 
-func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
-	if amount >= 1 || r.W <= 16 || r.H <= 0 {
+func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
+	amount = uimath.Clamp01Finite(amount)
+	if amount >= 1 || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
-	if s.animate {
-		if amount > 0 {
-			motion.RequestFrame(p, s.revealPace)
-		} else {
-			motion.RequestFrame(p, s.idlePace)
-		}
+	if f.animate && !animating && amount <= 0 {
+		motion.RequestFrame(p, f.idlePace)
 	}
 	lines := coverLines(r)
-	origin, far := s.wave(r)
-	t := s.seconds(p)
-	p.Clip(r, s.clipRadius, func() {
-		if s.variant == Pixel {
-			s.paintPixel(p, r, lines, origin, amount, t)
+	origin, far := f.wave(r)
+	t := f.seconds(p)
+	visible := p.Visible()
+	p.Clip(r, f.clipRadius, func() {
+		if f.variant == Pixel {
+			f.paintPixel(p, r, visible, lines, origin, amount, t)
 			return
+		}
+		if f.variant == Veil {
+			f.paintVeil(p, r, visible, lines, origin, far, amount, t)
+			return
+		}
+		if f.hovered {
+			hoverFade := (1 - amount) * (1 - amount)
+			first, last := visibleBandRange(r, visible, lines, 0)
+			for i := first; i < last; i++ {
+				band := coverBand(r, i, lines, f.rtl)
+				p.Fill(band, f.ink.Alpha(.032*hoverFade), band.H/2)
+			}
 		}
 		area := float32(0)
 		for i := range lines {
-			band := coverBand(r, i, lines, s.rtl)
+			band := coverBand(r, i, lines, f.rtl)
 			area += band.W * band.H
-			if s.variant == Veil {
-				fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount)
-				if fade <= 0 {
-					continue
-				}
-				radius := band.H / 2
-				baseAlpha := float32(.22)
-				borderAlpha := float32(.07)
-				sheenAlpha := float32(.045)
-				if s.hovered {
-					baseAlpha = .28
-					borderAlpha = .11
-					sheenAlpha = .075
-				}
-				p.Fill(band, s.surface.Alpha(baseAlpha*fade), radius)
-				p.Stroke(band, s.ink.Alpha(borderAlpha*fade), radius, .5)
-				phase := float32(math.Mod(float64(t/4.2), 1))
-				if s.rtl {
-					phase = 1 - phase
-				}
-				sheenW := band.W * .85
-				sheen := ui.Rect{X: band.X - sheenW + phase*(band.W+sheenW), Y: band.Y, W: sheenW, H: band.H}
-				p.Clip(band, radius, func() {
-					stops := [3]ui.GradientStop{
-						{Color: ui.Transparent, At: 0},
-						{Color: s.ink.Alpha(sheenAlpha * fade), At: .5},
-						{Color: ui.Transparent, At: 1},
-					}
-					p.FillGradient(sheen, ui.LinearGradient{Angle: 108, Stops: stops[:]}, 0)
-				})
-			} else if s.hovered {
-				hoverFade := (1 - amount) * (1 - amount)
-				p.Fill(band, s.ink.Alpha(.032*hoverFade), band.H/2)
+			if area >= 800*4.2 {
+				break
 			}
-		}
-		if s.variant == Veil {
-			return
 		}
 		count := min(800, max(72, int(area/4.2)))
 		hoverBoost := float32(1)
-		if s.hovered {
+		if f.hovered {
 			hoverBoost = 1.18
 		}
 		for i := range count {
-			band := coverBand(r, i%lines, lines, s.rtl)
+			band := coverBand(r, i%lines, lines, f.rtl)
 			tier := noise(i*7 + 4)
 			var size, baseAlpha float32
 			switch {
@@ -253,9 +215,9 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 				size *= 1 - .35*eased
 			}
 			twinkle := .42 + .58*float32(math.Sin(float64(noise(i*7+3)*2*math.Pi)+float64(t)*(1.4+2.2*float64(noise(i+91))))*.5+.5)
-			ink := s.ink
+			ink := f.ink
 			if tier <= .92 && i%4 == 0 {
-				ink = s.secondary
+				ink = f.secondary
 			}
 			alpha := min(1, baseAlpha*hoverBoost*twinkle*edgeAlpha*(1-local)*(1-local))
 			if alpha <= .01 {
@@ -266,44 +228,140 @@ func (s coverStyle) paint(p *ui.Painter, r ui.Rect, amount float32) {
 	})
 }
 
-func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Point, amount, t float32) {
-	const (
-		pitch      = float32(4)
-		cellSize   = float32(3)
-		hoverRange = float32(32)
-	)
-	px, py := r.X+s.pointer.X, r.Y+s.pointer.Y
-	diamondFar := max(1, max(origin.X-r.X, r.X+r.W-origin.X)+max(origin.Y-r.Y, r.Y+r.H-origin.Y))
-	visible := p.Visible()
-	// Skip entire bands outside the clip before doing any cell work.
+const (
+	pixelPitch      = float32(4)
+	pixelCellSize   = float32(3)
+	pixelHoverRange = float32(32)
+	veilBandMargin  = float32(1)
+	frostBlurMargin = float32(20)
+)
+
+func visibleBandRange(r, visible ui.Rect, lines int, margin float32) (first, last int) {
+	if lines <= 0 || !finite32(visible.Y) || !finite32(visible.H) || visible.H <= 0 {
+		return 0, 0
+	}
 	bandTop := r.Y + coverBandTop
-	first := max(0, int(math.Floor(float64((visible.Y-bandTop-coverBandHeight)/coverBandStep)))+1)
-	last := min(lines, int(math.Ceil(float64((visible.Y+visible.H-bandTop)/coverBandStep))))
-	phase := float32(math.Mod(float64(t/3.6), 1))
-	if s.rtl {
+	visTop := visible.Y - margin
+	visBottom := visible.Y + visible.H + margin
+	first = max(0, int(math.Floor(float64((visTop-bandTop-coverBandHeight)/coverBandStep)))+1)
+	last = min(lines, int(math.Ceil(float64((visBottom-bandTop)/coverBandStep))))
+	if last < first {
+		return 0, 0
+	}
+	return first, last
+}
+
+type veilBandDraw struct {
+	line        int
+	band        ui.Rect
+	radius      float32
+	fill        s.Color
+	border      s.Color
+	sheen       ui.Rect
+	sheenCenter s.Color
+}
+
+func (f coverFrame) emitVeil(r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32, emit func(veilBandDraw)) {
+	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+		return
+	}
+	first, last := visibleBandRange(r, visible, lines, veilBandMargin)
+	baseAlpha := float32(.22)
+	borderAlpha := float32(.07)
+	sheenAlpha := float32(.045)
+	if f.hovered {
+		baseAlpha = .28
+		borderAlpha = .11
+		sheenAlpha = .075
+	}
+	phase := float32(math.Mod(float64(t/4.2), 1))
+	if f.rtl {
 		phase = 1 - phase
 	}
 	for i := first; i < last; i++ {
-		band := coverBand(r, i, lines, s.rtl)
-		if s.hovered {
-			hoverFade := (1 - amount) * (1 - amount)
-			p.Fill(band, s.ink.Alpha(.032*hoverFade), band.H/2)
+		band := coverBand(r, i, lines, f.rtl)
+		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount)
+		if fade <= 0 {
+			continue
 		}
-		cols := int(band.W / pitch)
-		rows := max(1, int((band.H+1)/pitch))
-		offsetX := band.X + (band.W-float32(cols)*pitch+1)/2
-		offsetY := band.Y + (band.H-float32(rows)*pitch+1)/2
+		sheenW := band.W * .85
+		emit(veilBandDraw{
+			line:        i,
+			band:        band,
+			radius:      band.H / 2,
+			fill:        f.surface.Alpha(baseAlpha * fade),
+			border:      f.ink.Alpha(borderAlpha * fade),
+			sheen:       ui.Rect{X: band.X - sheenW + phase*(band.W+sheenW), Y: band.Y, W: sheenW, H: band.H},
+			sheenCenter: f.ink.Alpha(sheenAlpha * fade),
+		})
+	}
+}
+
+func (f coverFrame) paintVeil(p *ui.Painter, r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32) {
+	clearInk := paintutil.TransparentOf(f.ink)
+	f.emitVeil(r, visible, lines, origin, far, amount, t, func(d veilBandDraw) {
+		p.Fill(d.band, d.fill, d.radius)
+		p.Border(d.band, d.border, .5, d.radius)
+		p.Clip(d.band, d.radius, func() {
+			stops := [3]ui.GradientStop{
+				{Color: clearInk, At: 0},
+				{Color: d.sheenCenter, At: .5},
+				{Color: clearInk, At: 1},
+			}
+			p.FillGradient(d.sheen, ui.LinearGradient{Angle: 108, Stops: stops[:]}, 0)
+		})
+	})
+}
+
+func pixelBandGrid(band, visible ui.Rect) (rows, firstCol, lastCol int, offsetX, offsetY float32) {
+	cols := int(band.W / pixelPitch)
+	rows = max(1, int((band.H+1)/pixelPitch))
+	offsetX = band.X + (band.W-float32(cols)*pixelPitch+1)/2
+	offsetY = band.Y + (band.H-float32(rows)*pixelPitch+1)/2
+	firstCol = max(0, int(math.Floor(float64((visible.X-offsetX-pixelCellSize)/pixelPitch)))+1)
+	lastCol = min(cols, int(math.Ceil(float64((visible.X+visible.W-offsetX)/pixelPitch))))
+	return rows, firstCol, lastCol, offsetX, offsetY
+}
+
+func (f coverFrame) emitPixel(
+	r, visible ui.Rect,
+	lines int,
+	origin ui.Point,
+	amount, t float32,
+	emitHover func(band ui.Rect, color s.Color),
+	emitCell func(cell ui.Rect, color s.Color),
+) {
+	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+		return
+	}
+	ptr := finitePoint(f.pointer)
+	px, py := r.X+ptr.X, r.Y+ptr.Y
+	diamondFar := max(1, max(origin.X-r.X, r.X+r.W-origin.X)+max(origin.Y-r.Y, r.Y+r.H-origin.Y))
+	// Skip entire bands outside the clip before doing any cell work.
+	first, last := visibleBandRange(r, visible, lines, 0)
+	phase := float32(math.Mod(float64(t/3.6), 1))
+	if f.rtl {
+		phase = 1 - phase
+	}
+	for i := first; i < last; i++ {
+		band := coverBand(r, i, lines, f.rtl)
+		if f.hovered && emitHover != nil {
+			hoverFade := (1 - amount) * (1 - amount)
+			emitHover(band, f.ink.Alpha(.032*hoverFade))
+		}
+		rows, firstCol, lastCol, offsetX, offsetY := pixelBandGrid(band, visible)
+		if lastCol <= firstCol {
+			continue
+		}
 		sweepX := band.X + phase*band.W
-		firstCol := max(0, int(math.Floor(float64((visible.X-offsetX-cellSize)/pitch)))+1)
-		lastCol := min(cols, int(math.Ceil(float64((visible.X+visible.W-offsetX)/pitch))))
 		for row := range rows {
-			y := offsetY + float32(row)*pitch
-			if y+cellSize <= visible.Y || y >= visible.Y+visible.H {
+			y := offsetY + float32(row)*pixelPitch
+			if y+pixelCellSize <= visible.Y || y >= visible.Y+visible.H {
 				continue
 			}
 			for col := firstCol; col < lastCol; col++ {
-				x := offsetX + float32(col)*pitch
-				cx, cy := x+cellSize/2, y+cellSize/2
+				x := offsetX + float32(col)*pixelPitch
+				cx, cy := x+pixelCellSize/2, y+pixelCellSize/2
 				idx := i*4096 + row*512 + col
 				n1 := noise(idx*7 + 1)
 				n2 := noise(idx*7 + 3)
@@ -327,8 +385,8 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 				if sweepDist < 14 {
 					base += (1 - sweepDist/14) * .10
 				}
-				if s.hovered {
-					near := 1 - float32(math.Hypot(float64(cx-px), float64(cy-py)))/hoverRange
+				if f.hovered {
+					near := 1 - float32(math.Hypot(float64(cx-px), float64(cy-py)))/pixelHoverRange
 					if near > 0 {
 						base += float32(math.Pow(float64(near), 1.6)) * (.22 + .14*n2)
 					}
@@ -347,51 +405,150 @@ func (s coverStyle) paintPixel(p *ui.Painter, r ui.Rect, lines int, origin ui.Po
 				if alpha <= .01 {
 					continue
 				}
-				ink := s.ink
+				ink := f.ink
 				if n2 > .68 && local == 0 {
-					ink = s.secondary
+					ink = f.secondary
 				}
-				p.Fill(ui.Rect{X: x, Y: y, W: cellSize, H: cellSize}, ink.Alpha(min(.88, alpha)), 0)
+				emitCell(ui.Rect{X: x, Y: y, W: pixelCellSize, H: pixelCellSize}, ink.Alpha(min(.88, alpha)))
 			}
 		}
 	}
 }
 
-// paintFrost draws soft drifting ambient blobs through a heavy native Gaussian
-// blur, producing a continuous frosted-glass texture without discrete pills.
-func (s coverStyle) paintFrost(p *ui.Painter, r ui.Rect, amount float32) {
-	if amount >= 1 {
+func (f coverFrame) paintPixel(p *ui.Painter, r, visible ui.Rect, lines int, origin ui.Point, amount, t float32) {
+	f.emitPixel(r, visible, lines, origin, amount, t,
+		func(band ui.Rect, color s.Color) { p.Fill(band, color, band.H/2) },
+		func(cell ui.Rect, color s.Color) { p.Fill(cell, color, 0) },
+	)
+}
+
+type frostBandDraw struct {
+	line  int
+	band  ui.Rect
+	blobs [3]frostBlobDraw
+}
+
+type frostBlobDraw struct {
+	rect  ui.Rect
+	color s.Color
+}
+
+func (f coverFrame) emitFrost(r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32, emit func(frostBandDraw)) {
+	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
-	lines := coverLines(r)
-	origin, far := s.wave(r)
-	t := s.seconds(p)
-	for i := range lines {
-		band := coverBand(r, i, lines, s.rtl)
+	first, last := visibleBandRange(r, visible, lines, frostBlurMargin)
+	for i := first; i < last; i++ {
+		band := coverBand(r, i, lines, f.rtl)
 		fade := 1 - cleared(ui.Point{X: band.X + band.W/2, Y: band.Y + band.H/2}, origin, far, amount)
 		if fade <= 0 {
 			continue
 		}
-		p.Clip(band, band.H/2, func() {
-			const blobs = 3
-			for j := range blobs {
-				n := noise(i*19 + j*7)
-				w := band.W * (.38 + .22*n)
-				h := band.H * .9
-				travel := max(0, band.W-w*.6)
-				px := band.X - w*.2 + travel*(.5+.5*float32(math.Sin(float64(t)*.35+float64(n)*6.28)))
-				py := band.Y + (band.H-h)/2 + float32(math.Cos(float64(t)*.45+float64(j)*2.1))
-				color := s.ink
-				alpha := float32(.16)
-				if j == 1 {
-					color = s.secondary
-					alpha = .13
-				} else if j == 2 {
-					color = s.secondary
-					alpha = .15
-				}
-				p.Fill(ui.Rect{X: px, Y: py, W: w, H: h}, color.Alpha(alpha*fade*fade), h/2)
+		out := frostBandDraw{line: i, band: band}
+		for j := range out.blobs {
+			n := noise(i*19 + j*7)
+			w := band.W * (.38 + .22*n)
+			h := band.H * .9
+			travel := max(0, band.W-w*.6)
+			px := band.X - w*.2 + travel*(.5+.5*float32(math.Sin(float64(t)*.35+float64(n)*6.28)))
+			py := band.Y + (band.H-h)/2 + float32(math.Cos(float64(t)*.45+float64(j)*2.1))
+			color := f.ink
+			alpha := float32(.16)
+			if j == 1 {
+				color = f.secondary
+				alpha = .13
+			} else if j == 2 {
+				color = f.secondary
+				alpha = .15
+			}
+			out.blobs[j] = frostBlobDraw{
+				rect:  ui.Rect{X: px, Y: py, W: w, H: h},
+				color: color.Alpha(alpha * fade * fade),
+			}
+		}
+		emit(out)
+	}
+}
+
+// paintFrost draws soft drifting ambient blobs through a heavy native Gaussian
+// blur, producing a continuous frosted-glass texture without discrete pills.
+func (f coverFrame) paintFrost(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
+	amount = uimath.Clamp01Finite(amount)
+	if amount >= 1 || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+		return
+	}
+	if f.animate && !animating && amount <= 0 {
+		motion.RequestFrame(p, f.idlePace)
+	}
+	lines := coverLines(r)
+	origin, far := f.wave(r)
+	t := f.seconds(p)
+	f.emitFrost(r, p.Visible(), lines, origin, far, amount, t, func(d frostBandDraw) {
+		p.Clip(d.band, d.band.H/2, func() {
+			for _, blob := range d.blobs {
+				p.Fill(blob.rect, blob.color, blob.rect.H/2)
 			}
 		})
+	})
+}
+
+func sameNativeTheme(refNative, paintTheme *ui.Theme, winActive bool) bool {
+	if refNative == paintTheme {
+		return true
 	}
+	if refNative == nil || paintTheme == nil {
+		return false
+	}
+	if *refNative == *paintTheme {
+		return true
+	}
+	ca, cb := *refNative, *paintTheme
+	var unset s.Color
+	// Tokens.Native forces DisableAutoDimming = true and fills unset BorderStrong.
+	ca.DisableAutoDimming, cb.DisableAutoDimming = false, false
+	if !cb.BorderStrong.IsSet() {
+		ca.BorderStrong = unset
+	}
+	if !ca.BorderStrong.IsSet() {
+		cb.BorderStrong = unset
+	}
+	// Inactive windows dim Accent/AccentHover/AccentPressed/Selection on paintTheme.
+	if !winActive && (ca.InactiveAccent.IsSet() || cb.InactiveAccent.IsSet()) {
+		ca.Accent, ca.AccentHover, ca.AccentPressed, ca.Selection = unset, unset, unset, unset
+		cb.Accent, cb.AccentHover, cb.AccentPressed, cb.Selection = unset, unset, unset, unset
+	}
+	return ca == cb
+}
+
+func nativeTokensFor(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
+	if t == nil {
+		return theme.ResolveOptions(theme.AppearanceOptions{
+			Mode:         theme.AppearanceLight,
+			HighContrast: prefs.HighContrast,
+		}, prefs.ReduceTransparency)
+	}
+	tok := theme.TokensPtrFor(t)
+	if prefs.HighContrast && !tok.HighContrast {
+		hc := *t
+		if hc.FocusRingWidth < 3 {
+			hc.FocusRingWidth = 3
+		}
+		hc.Scrollbar = hc.TextMuted
+		return theme.TokensPtrFor(&hc)
+	}
+	return tok
+}
+
+func resolveLiveTokens(p *ui.Painter, tok *theme.Tokens, overrideRaw *ui.Theme, winActive bool) (*theme.Tokens, bool) {
+	pt := p.Theme()
+	var ref *ui.Theme
+	if overrideRaw != nil {
+		ref = overrideRaw
+	} else if tok != nil {
+		ref = tok.Native
+	}
+	if tok != nil && sameNativeTheme(ref, pt, winActive) {
+		return tok, false
+	}
+	return nativeTokensFor(pt, p.Preferences()), true
 }

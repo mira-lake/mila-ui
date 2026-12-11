@@ -11,18 +11,12 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	springPrecision = 0.0005
-	accessSyncDelta = 0.005
-)
-
-func accessChanged(built, live float32) bool {
-	return math.Abs(float64(live-built)) >= accessSyncDelta || formatPercent(live) != formatPercent(built)
-}
+const springPrecision = 0.0005
 
 // springOmega and hoverOmega define natural angular frequencies for critically
 // damped springs aligned with theme.DurationSlow (scroll glide) and
-// theme.DurationFast (scrub hover thickness), strictly overshoot-free from rest.
+// theme.DurationFast (scrub hover thickness and ring hover arrow), strictly
+// overshoot-free from rest.
 var (
 	springOmega = 2 * math.Pi / theme.DurationSlow.Seconds()
 	hoverOmega  = 2 * math.Pi / theme.DurationFast.Seconds()
@@ -38,6 +32,11 @@ type scalarSpring struct {
 }
 
 func (s *scalarSpring) sample(now time.Time, goal, omega float64, snap bool) (float32, bool) {
+	if math.IsNaN(goal) || math.IsInf(goal, 0) {
+		goal = 0
+	}
+	goal = min(max(goal, 0), 1)
+
 	if snap || !s.initialized {
 		s.value = goal
 		s.target = goal
@@ -99,8 +98,6 @@ func (s *scalarSpring) advance(dt, omega float64) {
 type springState struct {
 	scalar       scalarSpring
 	forceSnap    bool
-	builtAt      time.Time
-	pendingPaint bool
 	hasSource    bool
 	lastScroll   *ui.ScrollState
 	lastExplicit bool
@@ -110,8 +107,9 @@ func (s *springState) willRebind(scroll *ui.ScrollState, explicit bool) bool {
 	return s.hasSource && (s.lastExplicit != explicit || (!explicit && s.lastScroll != scroll))
 }
 
-func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explicit, snap bool) {
-	if s.willRebind(scroll, explicit) {
+func (s *springState) updateSource(scroll *ui.ScrollState, explicit, snap bool) bool {
+	rebound := s.willRebind(scroll, explicit)
+	if rebound || snap {
 		s.forceSnap = true
 	}
 	s.hasSource = true
@@ -121,18 +119,10 @@ func (s *springState) prepareBuild(now time.Time, scroll *ui.ScrollState, explic
 	} else {
 		s.lastScroll = scroll
 	}
-	if !s.builtAt.IsZero() && !now.Equal(s.builtAt) && s.pendingPaint {
-		s.forceSnap = true
-	}
-	s.builtAt = now
-	s.pendingPaint = true
-	if snap {
-		s.forceSnap = true
-	}
+	return rebound
 }
 
 func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool, pace motion.FramePace) float32 {
-	s.pendingPaint = false
 	goal := float64(uimath.Clamp01Finite(liveTarget))
 	immediate := snap || !liveScrollable || s.forceSnap || disabledNow || !paintutil.PaintActive(c, r, p.Visible())
 	s.forceSnap = false
@@ -145,31 +135,22 @@ func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveT
 }
 
 type barState struct {
-	spring       springState
-	hover        scalarSpring
-	lateDisabled bool
-	scrubbing    bool
-	dragCut      bool
-	pendingSeek  seekPhase
-	pendingFrac  float32
-	hasLastSeek  bool
-	lastSeek     float32
-	glideTaken   bool
-	glideTarget  float32
+	spring         springState
+	hover          scalarSpring
+	paintDisabled  bool
+	scrubbing      bool
+	dragCut        bool
+	activeScroll   *ui.ScrollState
+	activeExplicit bool
+	hasLastSeek    bool
+	lastSeek       float32
+	rtl            bool
+	seenInView     bool
 }
-
-type seekPhase uint8
-
-const (
-	noSeek seekPhase = iota
-	heldSeek
-	releaseSeek
-)
 
 func (s *barState) endScrub(cut bool) {
 	s.scrubbing = false
-	s.pendingSeek = noSeek
 	s.dragCut = cut
+	s.activeScroll = nil
 	s.hasLastSeek = false
-	s.glideTaken = false
 }

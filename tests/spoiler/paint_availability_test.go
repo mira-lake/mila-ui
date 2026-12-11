@@ -4,66 +4,85 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCoverPaintAvailability(t *testing.T) {
-	for _, kind := range []string{"grain", "veil", "pixel"} {
-		t.Run(kind, func(t *testing.T) {
-			var state spoiler.State
-			var paused string
-			build := func(c *ui.Context) ui.Element {
-				variant := map[string]spoiler.Variant{"grain": spoiler.Grain, "veil": spoiler.Veil, "pixel": spoiler.Pixel}[kind]
-				return spoiler.Text(c, &state, "Concealed value", spoiler.Options{Width: 140, Variant: variant, Disabled: paused == "explicit"})
-			}
-			const clipW, clipH = 160, 64
-			var left, top float32
-			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				// Participate in paint-only frames without waking the window
-				// during the observation interval.
-				ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) {
-					paints++
-					p.After(time.Hour)
-				}).Children(func() {
-					scroll := ui.ScrollBoth(c).Size(clipW, clipH).Scrollbars(false).Disabled(paused == "ancestor")
-					scroll.Children(func() {
-						el := build(c).Absolute().Left(left).Top(top)
-						if paused == "chained" {
-							el.Disabled(true)
-						}
+	variants := []struct {
+		name    string
+		variant spoiler.Variant
+	}{
+		{"grain", spoiler.Grain},
+		{"veil", spoiler.Veil},
+		{"pixel", spoiler.Pixel},
+	}
+
+	for _, tc := range variants {
+		t.Run(tc.name, func(t *testing.T) {
+			state := spoiler.NewState()
+			paused := ui.NewSignal("")
+			left := ui.NewSignal(float32(0))
+			top := ui.NewSignal(float32(0))
+
+			const clipW, clipH = float32(160), float32(64)
+
+			h := testkit.New(t, func() {
+				scroll := ui.Box().Style(
+					s.Width(clipW), s.Height(clipH),
+					s.Overflow(s.ScrollBoth),
+				).Scrollbars(false).Disabled(func() bool { return paused.Get() == "ancestor" })
+
+				scroll.Children(func() {
+					wrap := ui.Box().Style(
+						s.Position(s.Absolute),
+						s.Left(left), s.Top(top),
+					).Disabled(func() bool { return paused.Get() == "late-wrap" })
+					wrap.Children(func() {
+						el := spoiler.Text(state, "Concealed value", spoiler.Options{
+							Width:        140,
+							Variant:      tc.variant,
+							DisabledFunc: func() bool { return paused.Get() == "explicit" },
+						})
+						el.Disabled(func() bool { return paused.Get() == "chained" })
 					})
-					if paused == "late ancestor" {
-						scroll.Disabled(true)
-					}
 				})
-			}, clipW+20, clipH+24)
+				scroll.Disabled(func() bool { return paused.Get() == "late ancestor" || paused.Get() == "ancestor" })
+			}, testkit.WithSize(clipW+20, clipH+24), testkit.WithMode(theme.AppearanceLight))
+
 			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "explicit", "ancestor", "chained", "late ancestor"} {
-				paused = reason
+				paused.Set(reason)
 				switch reason {
 				case "inactive":
-					tt.SetWindowActive(false)
+					h.SetWindowActive(false)
 				case "hidden":
-					tt.SetWindowHidden(true)
+					h.SetWindowHidden(true)
 				case "past right":
-					left = clipW + 2
+					left.Set(clipW + 2)
 				case "past bottom":
-					top = clipH + 2
+					top.Set(clipH + 2)
 				}
-				tt.Frame()
-				before := paints
-				tt.Advance(250 * time.Millisecond)
-				if paints != before || tt.FramePending() {
-					t.Fatalf("%s: %d further paints, pending=%t", reason, paints-before, tt.FramePending())
+				h.Frame()
+				drainCoverPacer(h)
+				beforePainted := h.Stats().Painted
+				h.Advance(250 * time.Millisecond)
+				if h.Stats().Painted != beforePainted || spoilerScheduled(h) {
+					t.Fatalf("%s: %d further paints, scheduled=%t (anim=%t req=%t timers=%d)",
+						reason, h.Stats().Painted-beforePainted, spoilerScheduled(h), h.Animating(), h.FrameRequested(), h.Timers())
 				}
-				paused, left, top = "", 0, 0
-				tt.SetWindowActive(true)
-				tt.SetWindowHidden(false)
-				tt.Frame()
-				before = paints
-				tt.Advance(250 * time.Millisecond)
-				if paints == before {
+
+				paused.Set("")
+				left.Set(0)
+				top.Set(0)
+				h.SetWindowActive(true)
+				h.SetWindowHidden(false)
+				h.Frame()
+				beforePainted = h.Stats().Painted
+				h.Advance(250 * time.Millisecond)
+				if h.Stats().Painted == beforePainted {
 					t.Fatalf("%s: visible indicator did not resume", reason)
 				}
 			}

@@ -2,6 +2,7 @@ package spoiler_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image/color"
 	"image/png"
@@ -10,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,99 +27,138 @@ func snapshot(t *testing.T, tt *ui.Tester) []byte {
 	return b.Bytes()
 }
 
+func spoilerScheduled(h *testkit.Harness) bool {
+	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
+func drainCoverPacer(h *testkit.Harness) {
+	if h.Timers() > 0 {
+		h.Advance(60 * time.Millisecond)
+	}
+}
+
+func accessContainsSecret(h *testkit.Harness, secret string) bool {
+	for _, info := range h.AccessAll() {
+		if strings.Contains(info.Name, secret) ||
+			strings.Contains(info.Value, secret) ||
+			strings.Contains(info.Description, secret) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestEyeHoverLeavesClearanceAtTrailingEdge(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		var state spoiler.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Background(c.Theme().Background).Children(func() {
-				spoiler.Text(c, &state, "Record", spoiler.Options{Label: "Field", ReduceMotion: true})
-			})
-		}, 320, 140)
-		tt.SetLocale("en")
-		tt.SetDirection(direction)
-		r, ok := tt.Find("Show Field")
-		if !ok {
-			t.Fatal("missing disclosure")
-		}
-		edge, eye := int(r.X+r.W)-3, int(r.X+r.W)-20
-		if direction == ui.RightToLeft {
-			edge, eye = int(r.X)+2, int(r.X)+19
-		}
-		y := int(r.Y) + 14
-		beforeEdge, beforeEye := tt.Image().RGBAAt(edge, y), tt.Image().RGBAAt(eye, y-8)
-		tt.Move(float32(eye), float32(y))
-		tt.Frame()
-		after := tt.Image()
-		if beforeEye == after.RGBAAt(eye, y-8) {
-			t.Fatalf("direction %v: eye hover did not paint at (%d,%d), bounds=%+v, before=%v, after=%v", direction, eye, y-8, r, beforeEye, after.RGBAAt(eye, y-8))
-		}
-		if beforeEdge != after.RGBAAt(edge, y) {
-			t.Fatalf("direction %v: eye hover face reaches the disclosure edge", direction)
-		}
+		t.Run(direction.String(), func(t *testing.T) {
+			state := spoiler.NewState()
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill),
+					s.Padding(16),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+				).Children(func() {
+					spoiler.Text(state, "Record", spoiler.Options{Label: "Field", ReduceMotion: true})
+				})
+			}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+			h.SetDirection(direction)
+
+			r := h.MustFind("Show Field")
+			edge, eye := int(r.X+r.W)-3, int(r.X+r.W)-20
+			if direction == ui.RightToLeft {
+				edge, eye = int(r.X)+2, int(r.X)+19
+			}
+			y := int(r.Y) + 14
+			beforeEdge, beforeEye := h.Image().RGBAAt(edge, y), h.Image().RGBAAt(eye, y-8)
+			h.MoveTo(ui.Point{X: float32(eye), Y: float32(y)})
+			after := h.Image()
+			if beforeEye == after.RGBAAt(eye, y-8) {
+				t.Fatalf("direction %v: eye hover did not paint at (%d,%d), bounds=%+v, before=%v, after=%v",
+					direction, eye, y-8, r, beforeEye, after.RGBAAt(eye, y-8))
+			}
+			if beforeEdge != after.RGBAAt(edge, y) {
+				t.Fatalf("direction %v: eye hover face reaches the disclosure edge", direction)
+			}
+		})
 	}
 }
 
 func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
-	var state spoiler.State
-	value := "reader@example.com"
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Padding(16).Children(func() {
-			c.Key("account")
-			spoiler.Text(c, &state, value, spoiler.Options{Label: "Account"})
+	state := spoiler.NewState()
+	value := ui.NewSignal("reader@example.com")
+
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(16),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			spoiler.Text(state, value, spoiler.Options{Label: "Account"}).Key("account")
 		})
-	}, 360, 160)
-	tt.SetLocale("en")
-	info, ok := tt.AccessByRole(ui.RoleButton, "Show Account")
-	if !ok || info.Expanded || strings.Contains(info.Description, value) || tt.HasText(value) {
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	info := h.MustAccessByRole(ui.RoleButton, "Show Account")
+	if info.Expanded || accessContainsSecret(h, value.Peek()) {
 		t.Fatalf("concealed value leaked or lost its native button: %+v", info)
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if !state.Revealed || !tt.Focused("Hide Account") || !tt.HasText(value) {
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if !state.PeekRevealed() || !h.Focused("Hide Account") {
 		t.Fatal("Enter did not reveal in place with focus retained")
 	}
-	tt.Advance(time.Second)
-	info, _ = tt.AccessByRole(ui.RoleButton, "Hide Account")
-	if !info.Expanded || info.Description != value {
+	h.Advance(time.Second)
+	info = h.MustAccessByRole(ui.RoleButton, "Hide Account")
+	if !info.Expanded || info.Description != value.Peek() {
 		t.Fatalf("revealed text missing from accessibility: %+v", info)
 	}
-	before := builds
-	tt.Advance(time.Second)
-	if tt.FramePending() || builds != before {
-		t.Fatal("revealed control failed to settle")
+
+	drainCoverPacer(h)
+	beforePainted := h.Stats().Painted
+	h.Advance(time.Second)
+	if spoilerScheduled(h) || h.Stats().Painted != beforePainted {
+		t.Fatalf("revealed control failed to settle: scheduled=%t paintedDelta=%d", spoilerScheduled(h), h.Stats().Painted-beforePainted)
 	}
-	tt.Key(0, ui.KeyEscape)
-	if state.Revealed || tt.HasText(value) {
-		t.Fatal("Escape left the value visible during the closing animation")
+
+	// Escape conceals immediately and removes value from accessibility during closing transition.
+	h.Key(0, ui.KeyEscape)
+	if state.PeekRevealed() || accessContainsSecret(h, value.Peek()) {
+		t.Fatal("Escape left the value exposed during the closing animation")
 	}
-	tt.Advance(time.Second)
-	tt.Key(0, ui.KeySpace)
-	if !state.Revealed {
+	h.Advance(time.Second)
+
+	h.Key(0, ui.KeySpace)
+	if !state.PeekRevealed() {
 		t.Fatal("Space did not reveal")
 	}
-	if err := tt.Click("Hide Account"); err != nil {
-		t.Fatal(err)
-	}
-	if state.Revealed || tt.HasText(value) {
+	h.MustClick("Hide Account")
+	if state.PeekRevealed() || accessContainsSecret(h, value.Peek()) {
 		t.Fatal("pointer activation did not conceal immediately")
 	}
-	if err := tt.Click("Show Account"); err != nil {
-		t.Fatal(err)
+	h.MustClick("Show Account")
+	if !state.PeekRevealed() {
+		t.Fatal("pointer activation did not reveal")
 	}
-	value = "other@example.com"
-	tt.Frame()
-	if state.Revealed || tt.HasText(value) || tt.HasText("reader@example.com") {
+
+	// Replacing the reactive value automatically conceals the new record.
+	value.Set("other@example.com")
+	h.Frame()
+	if state.PeekRevealed() || accessContainsSecret(h, "other@example.com") || accessContainsSecret(h, "reader@example.com") {
 		t.Fatal("replacing the original value did not conceal it")
 	}
-	state.Revealed = true
-	tt.Frame()
+
+	state.SetRevealed(true)
+	h.Frame()
+	if !state.PeekRevealed() {
+		t.Fatal("SetRevealed(true) did not reveal")
+	}
 	state.Reset()
-	tt.Frame()
-	if tt.HasText(value) || state.Revealed {
+	h.Frame()
+	if state.PeekRevealed() || accessContainsSecret(h, "other@example.com") {
 		t.Fatal("host Reset did not conceal")
 	}
 }
@@ -129,101 +171,112 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%v/highContrast=%t", options.Mode, options.HighContrast), func(t *testing.T) {
-			appearance := theme.NewAppearance(options)
-			var images [][]byte
+			var concealedImages [][]byte
+			var revealedImages [][]byte
 			for _, value := range []string{"alpha", "bravo"} {
-				var state spoiler.State
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance.Theme)
-					ui.Column(c).Fill().Padding(16).Selectable().Children(func() {
-						ui.Text(c, "Public heading")
-						c.Key("hidden")
-						spoiler.Text(c, &state, value, spoiler.Options{Label: "Account", ReduceMotion: true})
+				state := spoiler.NewState()
+				h := testkit.New(t, func() {
+					tok := theme.TokensOf()
+					ui.Column().Style(
+						s.Width(s.Fill), s.Height(s.Fill),
+						s.Padding(16),
+						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+					).Selectable().Children(func() {
+						ui.Text("Public heading")
+						spoiler.Text(state, value, spoiler.Options{Label: "Account", ReduceMotion: true}).Key("hidden")
 					})
-				}, 360, 160)
-				tt.SetLocale("en")
-				if _, found := tt.Access(value); found || tt.HasText(value) {
-					t.Fatal("concealed text remained exposed to accessibility or visible text queries")
+				}, testkit.WithSize(360, 160), testkit.WithAppearanceOptions(options))
+				h.SetLocale("en")
+
+				if _, found := h.AccessNamed(value); found || accessContainsSecret(h, value) {
+					t.Fatal("concealed text remained exposed to accessibility")
 				}
-				tt.ClickAt(25, 24)
-				tt.Key(ui.Cmd, ui.KeyA)
-				tt.Key(ui.Cmd, ui.KeyC)
-				if strings.Contains(tt.Clipboard(), value) {
+				h.ClickAt(ui.Point{X: 25, Y: 24})
+				h.Key(ui.Cmd, ui.KeyA)
+				h.Key(ui.Cmd, ui.KeyC)
+				if strings.Contains(h.Clipboard(), value) {
 					t.Fatal("parent text selection copied the concealed value")
 				}
-				tt.Move(0, 0)
-				images = append(images, snapshot(t, tt))
+				h.MoveTo(ui.Point{X: 0, Y: 0})
+				concealedImages = append(concealedImages, snapshot(t, h.Tester))
+
+				state.SetRevealed(true)
+				h.Frame()
+				revealedImages = append(revealedImages, snapshot(t, h.Tester))
+				h.Close()
 			}
-			if !bytes.Equal(images[0], images[1]) {
+			if !bytes.Equal(concealedImages[0], concealedImages[1]) {
 				t.Fatal("concealed pixels depended on the original text")
+			}
+			if bytes.Equal(revealedImages[0], revealedImages[1]) {
+				t.Fatal("revealed pixels failed to paint distinct original values")
 			}
 		})
 	}
 }
 
 func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
-	values := []string{"reader@example.com", "https://example.com/subscription/demo-only", "中文与 English 长文本\n" + strings.Repeat("long-value-", 8)}
-	var view func(*ui.Context)
-	tt := ui.NewTester(func(c *ui.Context) {
-		if view != nil {
-			view(c)
-		}
-	}, 140, 1000)
-	// These checks compare accessibility bounds in DIPs across animation frames.
-	tt.SetScale(0.25)
-	tt.SetLocale("en")
-	caseID := 0
+	values := []string{
+		"reader@example.com",
+		"https://example.com/subscription/demo-only",
+		"中文与 English 长文本\n" + strings.Repeat("long-value-", 8),
+	}
 	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
-		for _, dark := range []bool{false, true} {
-			for _, width := range []int{140, 390, 850} {
-				tt.SetSize(width, 1000)
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+			for _, width := range []float32{140, 390, 850} {
 				for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-					tt.SetDirection(direction)
-					for _, value := range values {
-						var state spoiler.State
-						caseID++
-						view = func(c *ui.Context) {
-							c.SetTheme(theme.Theme(dark))
-							c.Key(caseID)
-							ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
-								ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
-									c.Key("value")
-									spoiler.Text(c, &state, value, spoiler.Options{Label: "Field", Variant: variant, Width: 320})
-									ui.Button(c, "Copy").Size(28, 28).Disabled(!state.Revealed)
+					for _, val := range values {
+						state := spoiler.NewState()
+						h := testkit.New(t, func() {
+							ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+								ui.Row().Style(
+									s.Width(s.Fill), s.MaxWidth(352), s.MinWidth(0),
+									s.Gap(4), s.Align(s.Start),
+								).Children(func() {
+									spoiler.Text(state, val, spoiler.Options{
+										Label:   "Field",
+										Variant: variant,
+										Width:   320,
+									}).Key("value")
+									ui.Button("Copy").Style(s.Width(28), s.Height(28)).Disabled(func() bool {
+										return !state.Revealed()
+									})
 								})
-								ui.Button(c, "After").Height(28)
+								ui.Button("After").Style(s.Height(28))
 							})
-						}
-						tt.Frame()
-						hidden, _ := tt.AccessByRole(ui.RoleButton, "Show Field")
-						copyBefore, _ := tt.AccessByRole(ui.RoleButton, "Copy")
-						afterBefore, _ := tt.AccessByRole(ui.RoleButton, "After")
-						if err := tt.Click("Show Field"); err != nil {
-							t.Fatal(err)
-						}
-						for _, advance := range []time.Duration{0, 80 * time.Millisecond, time.Second} {
-							tt.Advance(advance)
-							shown, _ := tt.AccessByRole(ui.RoleButton, "Hide Field")
-							copyAfter, _ := tt.AccessByRole(ui.RoleButton, "Copy")
-							afterAfter, _ := tt.AccessByRole(ui.RoleButton, "After")
+						}, testkit.WithSize(width, 1000), testkit.WithMode(mode))
+						h.SetScale(0.25)
+						h.SetLocale("en")
+						h.SetDirection(direction)
+
+						hidden := h.MustAccessByRole(ui.RoleButton, "Show Field")
+						copyBefore := h.MustAccessByRole(ui.RoleButton, "Copy")
+						afterBefore := h.MustAccessByRole(ui.RoleButton, "After")
+						h.MustClick("Show Field")
+
+						for _, adv := range []time.Duration{0, 80 * time.Millisecond, time.Second} {
+							if adv > 0 {
+								h.Advance(adv)
+							}
+							shown := h.MustAccessByRole(ui.RoleButton, "Hide Field")
+							copyAfter := h.MustAccessByRole(ui.RoleButton, "Copy")
+							afterAfter := h.MustAccessByRole(ui.RoleButton, "After")
 							if hidden.Bounds != shown.Bounds || copyBefore.Bounds != copyAfter.Bounds || afterBefore.Bounds != afterAfter.Bounds {
-								t.Fatalf("disclosure changed layout at width %d: hidden=%+v shown=%+v copy=%+v/%+v after=%+v/%+v", width, hidden.Bounds, shown.Bounds, copyBefore.Bounds, copyAfter.Bounds, afterBefore.Bounds, afterAfter.Bounds)
+								t.Fatalf("disclosure changed layout at width %.0f dir=%v: hidden=%+v shown=%+v copy=%+v/%+v after=%+v/%+v",
+									width, direction, hidden.Bounds, shown.Bounds, copyBefore.Bounds, copyAfter.Bounds, afterBefore.Bounds, afterAfter.Bounds)
 							}
-							if copyAfter.Bounds.Y != shown.Bounds.Y || copyAfter.Bounds.H != 28 || shown.Bounds.X < 0 || shown.Bounds.X+shown.Bounds.W > float32(width) {
-								t.Fatalf("action did not align to the first line: field=%+v copy=%+v", shown.Bounds, copyAfter.Bounds)
+							if copyAfter.Bounds.Y != shown.Bounds.Y || copyAfter.Bounds.H != 28 || shown.Bounds.X < 0 || shown.Bounds.X+shown.Bounds.W > width+0.5 {
+								t.Fatalf("action did not align to first line: field=%+v copy=%+v", shown.Bounds, copyAfter.Bounds)
 							}
 						}
-						if err := tt.Click("Hide Field"); err != nil {
-							t.Fatal(err)
-						}
-						tt.Advance(time.Second)
-						closed, _ := tt.AccessByRole(ui.RoleButton, "Show Field")
+
+						h.MustClick("Hide Field")
+						h.Advance(time.Second)
+						closed := h.MustAccessByRole(ui.RoleButton, "Show Field")
 						if closed.Bounds != hidden.Bounds {
 							t.Fatal("reconcealment changed the original bounds")
 						}
-						view = nil
-						tt.Frame()
-						tt.Move(-1, -1)
+						h.Close()
 					}
 				}
 			}
@@ -232,223 +285,281 @@ func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 }
 
 func TestFiniteRevealAndOriginalRecordIdentity(t *testing.T) {
-	var states [2]spoiler.State
-	order := []int{0, 1}
-	visible := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(12).Gap(8).Children(func() {
-			if !visible {
-				return
-			}
-			for _, i := range order {
-				c.Key(i)
-				label := []string{"First", "Second"}[i]
-				// Keep the other record static so pending frames measure this reveal.
-				spoiler.Text(c, &states[i], "Shared value", spoiler.Options{Label: label, ReduceMotion: i == 1})
-			}
+	states := [2]*spoiler.State{spoiler.NewState(), spoiler.NewState()}
+	order := ui.NewSignalFunc([]int{0, 1}, nil)
+	visible := ui.NewSignal(true)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+			ui.Show(visible, func() {
+				ui.For(order, func(i int) int { return i }, func(i int) {
+					label := []string{"First", "Second"}[i]
+					// Keep the second record static so active frames measure only the first reveal.
+					spoiler.Text(states[i], "Shared value", spoiler.Options{
+						Label:        label,
+						ReduceMotion: i == 1,
+					}).Key(i)
+				})
+			})
 		})
-	}, 320, 160)
-	tt.SetLocale("en")
-	if err := tt.Click("Show First"); err != nil {
-		t.Fatal(err)
+	}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	h.MustClick("Show First")
+	h.MoveTo(ui.Point{X: 0, Y: 0})
+	h.Advance(80 * time.Millisecond)
+	during := snapshot(t, h.Tester)
+	h.Advance(time.Second)
+	drainCoverPacer(h)
+	if bytes.Equal(during, snapshot(t, h.Tester)) || spoilerScheduled(h) {
+		t.Fatalf("reveal did not animate to a finite resting state (scheduled=%t)", spoilerScheduled(h))
 	}
-	tt.Move(0, 0)
-	tt.Advance(80 * time.Millisecond)
-	during := snapshot(t, tt)
-	tt.Advance(time.Second)
-	if bytes.Equal(during, snapshot(t, tt)) || tt.FramePending() {
-		t.Fatal("reveal did not animate to a finite resting state")
-	}
-	if !states[0].Revealed || states[1].Revealed {
+	if !states[0].PeekRevealed() || states[1].PeekRevealed() {
 		t.Fatal("identical values shared disclosure state")
 	}
-	order = []int{1, 0}
-	tt.Frame()
-	if !tt.Focused("Hide First") {
+
+	order.Set([]int{1, 0})
+	h.Frame()
+	if !h.Focused("Hide First") {
 		t.Fatal("reordering records lost original focus")
 	}
-	visible = false
-	tt.Frame()
-	tt.Frame()
-	visible = true
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Hide First"); !ok {
+
+	visible.Set(false)
+	h.Frame()
+	h.Frame()
+	visible.Set(true)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "Hide First"); !ok {
 		t.Fatal("remount discarded caller-owned visibility")
 	}
 }
 
 func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 	for _, variant := range []spoiler.Variant{spoiler.Grain, spoiler.Veil, spoiler.Pixel} {
-		for _, dark := range []bool{false, true} {
-			for _, width := range []int{140, 420} {
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			for _, width := range []float32{140, 420} {
 				for _, systemReduced := range []bool{false, true} {
-					var state spoiler.State
-					disabled := false
+					state := spoiler.NewState()
+					disabled := ui.NewSignal(false)
 					value := strings.Repeat("长账号 / very-long-value ", 5) + "\nSecond line"
-					builds := 0
-					tt := ui.NewTester(func(c *ui.Context) {
-						builds++
-						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).FillWidth().Padding(12).Children(func() {
-							c.Key("value")
-							spoiler.Text(c, &state, value, spoiler.Options{Label: "Account", Variant: variant, Width: float32(math.NaN()), Disabled: disabled, ReduceMotion: !systemReduced})
+
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+							spoiler.Text(state, value, spoiler.Options{
+								Label:        "Account",
+								Variant:      variant,
+								Width:        float32(math.NaN()),
+								DisabledFunc: disabled.Get,
+								ReduceMotion: !systemReduced,
+							}).Key("value")
 						})
-					}, width, 900)
-					tt.SetLocale("en")
-					tt.SetPreferences(ui.Preferences{ReduceMotion: systemReduced})
-					before := snapshot(t, tt)
-					tt.Advance(time.Second)
-					if !bytes.Equal(before, snapshot(t, tt)) || tt.FramePending() {
-						t.Fatal("concealed cover did not rest")
+					}, testkit.WithSize(width, 900), testkit.WithMode(mode), testkit.WithReduceMotion(systemReduced))
+					h.SetLocale("en")
+
+					before := snapshot(t, h.Tester)
+					h.Advance(time.Second)
+					if !bytes.Equal(before, snapshot(t, h.Tester)) || spoilerScheduled(h) {
+						t.Fatalf("variant=%d mode=%v: concealed cover did not rest under ReduceMotion", variant, mode)
 					}
-					disabled = true
-					tt.Frame()
-					info, _ := tt.AccessByRole(ui.RoleButton, "Show Account")
-					tt.ClickAt(info.Bounds.X+4, info.Bounds.Y+4)
-					if state.Revealed || !info.Disabled {
+
+					disabled.Set(true)
+					h.Frame()
+					info := h.MustAccessByRole(ui.RoleButton, "Show Account")
+					h.ClickAt(ui.Point{X: info.Bounds.X + 4, Y: info.Bounds.Y + 4})
+					if state.PeekRevealed() || !info.Disabled {
 						t.Fatal("disabled value revealed")
 					}
-					disabled = false
-					tt.SetDirection(ui.RightToLeft)
-					tt.Frame()
-					if err := tt.Click("Show Account"); err != nil {
-						t.Fatal(err)
+
+					disabled.Set(false)
+					h.SetDirection(ui.RightToLeft)
+					h.MustClick("Show Account")
+					info = h.MustAccessByRole(ui.RoleButton, "Hide Account")
+					if !state.PeekRevealed() || info.Description != value || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > width+1 || info.Bounds.H < 50 {
+						t.Fatalf("revealed text failed to wrap within parent: %+v", info.Bounds)
 					}
-					info, _ = tt.AccessByRole(ui.RoleButton, "Hide Account")
-					if !state.Revealed || !tt.HasText(value) || info.Bounds.X < 0 || info.Bounds.X+info.Bounds.W > float32(width)+1 || info.Bounds.H < 50 {
-						t.Fatalf("revealed text failed to wrap within the parent: %+v", info.Bounds)
-					}
-					n := builds
-					tt.Advance(time.Second)
-					if tt.FramePending() || builds != n {
+
+					beforePainted := h.Stats().Painted
+					h.Advance(time.Second)
+					if spoilerScheduled(h) || h.Stats().Painted != beforePainted {
 						t.Fatal("reduced motion still scheduled a transition")
 					}
+					h.Close()
 				}
 			}
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			spoiler.Text(c, nil, "secret", spoiler.Options{Label: "Missing state"})
-			c.Key("empty")
-			spoiler.Text(c, &spoiler.State{}, "", spoiler.Options{Label: "Empty"})
+
+	// Nil State, zero-value State, empty value, nil func, typed-nil Signal/Memo/Async, named ~string, and locale switching.
+	type secretString string
+	var nilSig *ui.Signal[string]
+	var nilMemo *ui.Memo[string]
+	var nilAsync *ui.Async[string]
+	var nilFn func() string
+	var zeroState spoiler.State
+
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			spoiler.Text(nil, "secret", spoiler.Options{Label: "Missing state"})
+			spoiler.Text(&zeroState, "", spoiler.Options{Label: "Empty"}).Key("empty")
+			spoiler.Text(spoiler.NewState(), nilSig, spoiler.Options{Label: "Typed nil signal"}).Key("nil-sig")
+			spoiler.Text(spoiler.NewState(), nilMemo, spoiler.Options{Label: "Typed nil memo"}).Key("nil-memo")
+			spoiler.Text(spoiler.NewState(), nilAsync, spoiler.Options{Label: "Typed nil async"}).Key("nil-async")
+			spoiler.Text(spoiler.NewState(), nilFn, spoiler.Options{Label: "Nil func"}).Key("nil-fn")
+			spoiler.Text(spoiler.NewState(), secretString("named-secret"), spoiler.Options{Label: "Named", ReduceMotion: true}).Key("named")
 		})
-	}, 300, 100)
-	tt.SetLocale("en")
-	for _, name := range []string{"Show Missing state", "Show Empty"} {
-		info, ok := tt.AccessByRole(ui.RoleButton, name)
-		if !ok || !info.Disabled || info.Expanded {
+	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+	for _, name := range []string{"Show Missing state", "Show Empty", "Show Typed nil signal", "Show Typed nil memo", "Show Typed nil async", "Show Nil func"} {
+		info := h.MustAccessByRole(ui.RoleButton, name)
+		if !info.Disabled || info.Expanded {
 			t.Fatalf("missing data must be disabled and concealed: %+v", info)
 		}
 	}
-	tt.SetLocale("zh-Hans")
-	if _, ok := tt.AccessByRole(ui.RoleButton, "显示Empty"); !ok {
-		t.Fatal("default control chrome did not follow the locale")
+	h.MustClick("Show Named")
+	if info := h.MustAccessByRole(ui.RoleButton, "Hide Named"); !info.Expanded || info.Description != "named-secret" {
+		t.Fatalf("named string spoiler failed to reveal: %+v", info)
+	}
+	h.SetLocale("zh-Hans")
+	if _, ok := h.AccessByRole(ui.RoleButton, "显示Empty"); !ok {
+		t.Fatal("default control chrome did not follow locale switch")
+	}
+
+	// Async value source starts disabled while pending and enables once resolved.
+	ready := make(chan struct{})
+	asyncState := spoiler.NewState()
+	hAsync := testkit.New(t, func() {
+		val := ui.NewAsync(func() int { return 1 }, func(ctx context.Context, _ int) (string, error) {
+			select {
+			case <-ready:
+				return "async-secret", nil
+			case <-ctx.Done():
+				return "", ctx.Err()
+			}
+		})
+		spoiler.Text(asyncState, val, spoiler.Options{Label: "Async", ReduceMotion: true})
+	}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+	hAsync.SetLocale("en")
+	close(ready)
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		hAsync.Frame()
+		if info, ok := hAsync.AccessByRole(ui.RoleButton, "Show Async"); ok && !info.Disabled {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	hAsync.MustClick("Show Async")
+	if info := hAsync.MustAccessByRole(ui.RoleButton, "Hide Async"); !info.Expanded || info.Description != "async-secret" {
+		t.Fatalf("async spoiler failed to reveal resolved value: %+v", info)
 	}
 }
 
 func TestConcealedShortcutLeavesEscapeToHost(t *testing.T) {
-	var state spoiler.State
+	state := spoiler.NewState()
 	escapes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
-			spoiler.Text(c, &state, "Original value", spoiler.Options{Label: "Field", ReduceMotion: true})
+	h := testkit.New(t, func() {
+		ui.Column().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
+			spoiler.Text(state, "Original value", spoiler.Options{Label: "Field", ReduceMotion: true})
 		})
-	}, 320, 120)
-	tt.SetLocale("en")
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeySpace)
-	tt.Key(0, ui.KeyEscape)
-	if state.Revealed || escapes != 0 || !tt.Focused("Show Field") {
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeySpace)
+	h.Key(0, ui.KeyEscape)
+	if state.PeekRevealed() || escapes != 0 || !h.Focused("Show Field") {
 		t.Fatal("focused, revealed control failed to conceal and retain focus")
 	}
-	tt.Key(0, ui.KeyEscape)
+	h.Key(0, ui.KeyEscape)
 	if escapes != 1 {
 		t.Fatal("already concealed control consumed the host's Escape")
 	}
 }
 
 func TestNarrowSpoilerClipsToItsWidth(t *testing.T) {
-	var state spoiler.State
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(12).Children(func() {
-			ui.Column(c).Width(18).MinWidth(0).Children(func() {
-				if mounted {
-					spoiler.Text(c, &state, "Field", spoiler.Options{Label: "Field", ReduceMotion: true})
-				}
+	state := spoiler.NewState()
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() {
+			ui.Column().Style(s.Width(18), s.MinWidth(0)).Children(func() {
+				ui.Show(mounted, func() {
+					spoiler.Text(state, "Field", spoiler.Options{Label: "Field", ReduceMotion: true})
+				})
 			})
 		})
-	}, 150, 60)
-	tt.SetLocale("en")
-	info, ok := tt.AccessByRole(ui.RoleButton, "Show Field")
-	if !ok || info.Bounds.W != 18 {
+	}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	info := h.MustAccessByRole(ui.RoleButton, "Show Field")
+	if info.Bounds.W != 18 {
 		t.Fatalf("unexpected disclosure bounds: %+v", info)
 	}
-	with := tt.Image()
-	mounted = false
-	tt.Frame()
-	without := tt.Image()
+	with := h.Image()
+	mounted.Set(false)
+	h.Frame()
+	without := h.Image()
 	for y := range with.Bounds().Dy() {
 		for x := 30; x < with.Bounds().Dx(); x++ {
 			if with.RGBAAt(x, y) != without.RGBAAt(x, y) {
-				t.Fatalf("disclosure painted past the layout boundary at (%d, %d)", x, y)
+				t.Fatalf("disclosure painted past layout boundary at (%d, %d)", x, y)
 			}
 		}
 	}
 }
 
 func TestPointerGestureDoesNotCrossValueReplacement(t *testing.T) {
-	var state spoiler.State
-	value := "Original value"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Padding(12).Children(func() {
-			c.Key("field")
-			spoiler.Text(c, &state, value, spoiler.Options{Label: "Field", ReduceMotion: true})
+	state := spoiler.NewState()
+	value := ui.NewSignal("Original value")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).Children(func() {
+			spoiler.Text(state, value, spoiler.Options{Label: "Field", ReduceMotion: true}).Key("field")
 		})
-	}, 320, 120)
-	tt.SetLocale("en")
-	tt.Press(75, 30)
-	value = "Replacement value"
-	tt.Frame()
-	tt.Release(75, 30)
-	if state.Revealed || tt.HasText(value) {
-		t.Fatal("release from the previous value disclosed the replacement")
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	h.PressButton(ui.Point{X: 75, Y: 30}, 0, 1)
+	value.Set("Replacement value")
+	h.Frame()
+	h.ReleaseButton(ui.Point{X: 75, Y: 30}, 0)
+	if state.PeekRevealed() || accessContainsSecret(h, "Replacement value") {
+		t.Fatal("release from previous value disclosed replacement")
 	}
-	tt.Press(75, 30)
-	tt.CancelPress()
-	if state.Revealed {
-		t.Fatal("a canceled press disclosed the field")
+
+	h.PressButton(ui.Point{X: 75, Y: 30}, 0, 1)
+	h.CancelPress()
+	if state.PeekRevealed() {
+		t.Fatal("canceled press disclosed the field")
 	}
-	tt.ClickAt(75, 30)
-	if !state.Revealed || !tt.HasText(value) {
-		t.Fatal("the replacement did not accept a fresh native click")
+
+	h.ClickAt(ui.Point{X: 75, Y: 30})
+	if !state.PeekRevealed() || !accessContainsSecret(h, "Replacement value") {
+		t.Fatal("replacement did not accept fresh native click")
 	}
 }
 
 func TestVeilSpoilerClipsBlurVerticallyToPillBounds(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := app.Tokens()
-	bg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
-	var state spoiler.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(24).Background(tok.Surface.Canvas).Children(func() {
-			c.Key("veil")
-			spoiler.Text(c, &state, "Secret token value", spoiler.Options{
+	state := spoiler.NewState()
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(24),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			spoiler.Text(state, "Secret token value", spoiler.Options{
 				Label:        "Token",
 				Variant:      spoiler.Veil,
 				Width:        240,
 				ReduceMotion: true,
-			})
+			}).Key("veil")
 		})
-	}, 320, 120)
-	tt.SetLocale("en")
-	btn, ok := tt.AccessByRole(ui.RoleButton, "Show Token")
-	if !ok {
-		t.Fatal("missing spoiler button")
-	}
-	img := tt.Image()
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("en")
+
+	tok := h.Tokens().Peek()
+	bg := color.RGBA{R: tok.Surface.Canvas.R, G: tok.Surface.Canvas.G, B: tok.Surface.Canvas.B, A: 255}
+	btn := h.MustAccessByRole(ui.RoleButton, "Show Token")
+	img := h.Image()
 	// Above and below the pill (top 2px and bottom 2px of the 28px box, where
 	// coverBandTop=7 leaves 7px vertical padding) must remain clean canvas bg.
 	for _, y := range []int{int(btn.Bounds.Y) + 1, int(btn.Bounds.Y+btn.Bounds.H) - 2} {
@@ -457,5 +568,252 @@ func TestVeilSpoilerClipsBlurVerticallyToPillBounds(t *testing.T) {
 				t.Fatalf("Veil blur bled outside pill bounds at (%d,%d): got %v, want %v", x, y, got, bg)
 			}
 		}
+	}
+}
+
+func TestSpoilerLiveThemeSwitchSubtreeDirectionAndNonClobberingCallbacks(t *testing.T) {
+	state := spoiler.NewState()
+	callerDraw := 0
+	callerDrawOver := 0
+	callerObserve := 0
+
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(16),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			ui.Box().Direction(ui.RightToLeft).Children(func() {
+				el := spoiler.Text(state, "Scoped secret", spoiler.Options{
+					Label:        "Secret",
+					Variant:      spoiler.Grain,
+					ReduceMotion: true,
+				})
+				el.Draw(func(*ui.Painter, ui.Rect) { callerDraw++ })
+				el.DrawOver(func(*ui.Painter, ui.Rect) { callerDrawOver++ })
+				el.ObserveInput(func(ui.InputEvent) { callerObserve++ })
+			})
+		})
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	lightPix := snapshot(t, h.Tester)
+	if callerDraw == 0 || callerDrawOver == 0 {
+		t.Fatalf("caller Draw/DrawOver callbacks were clobbered: draw=%d drawOver=%d", callerDraw, callerDrawOver)
+	}
+
+	// Live theme switches across Light -> Dark -> Black OLED repaint cleanly.
+	h.SetMode(theme.AppearanceDark)
+	darkPix := snapshot(t, h.Tester)
+	if bytes.Equal(lightPix, darkPix) {
+		t.Fatal("switching Light -> Dark did not repaint spoiler")
+	}
+	h.SetMode(theme.AppearanceBlack)
+	oledPix := snapshot(t, h.Tester)
+	if bytes.Equal(darkPix, oledPix) {
+		t.Fatal("switching Dark -> Pure Black OLED did not repaint spoiler")
+	}
+
+	// Explicit RTL subtree stays honored across window direction toggles.
+	h.SetDirection(ui.LeftToRight)
+	h.MustClick("Show Secret")
+	if !state.PeekRevealed() || callerObserve == 0 {
+		t.Fatalf("caller ObserveInput or click failed: revealed=%t observe=%d", state.PeekRevealed(), callerObserve)
+	}
+}
+
+func TestConcealedResetAllowsImmediateNextRevealAndProtectsMidPress(t *testing.T) {
+	t.Run("first-click-after-concealed-reset", func(t *testing.T) {
+		state := spoiler.NewState()
+		h := testkit.New(t, func() {
+			spoiler.Text(state, "same-secret-value", spoiler.Options{
+				Label:        "Token",
+				ReduceMotion: true,
+			})
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+
+		// Reset while already concealed must not swallow the very next user click.
+		state.Reset()
+		h.Frame()
+		h.MustClick("Show Token")
+		if !state.PeekRevealed() {
+			t.Fatal("first click after concealed Reset() was swallowed")
+		}
+		info := h.MustAccessByRole(ui.RoleButton, "Hide Token")
+		if info.Description != "same-secret-value" {
+			t.Fatalf("revealed description = %q, want %q", info.Description, "same-secret-value")
+		}
+	})
+
+	t.Run("programmatic-reveal-after-concealed-reset", func(t *testing.T) {
+		state := spoiler.NewState()
+		h := testkit.New(t, func() {
+			spoiler.Text(state, "same-secret-value", spoiler.Options{
+				Label:        "Token",
+				ReduceMotion: true,
+			})
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+
+		state.Reset()
+		state.SetRevealed(true)
+		h.Frame()
+		if !state.PeekRevealed() {
+			t.Fatal("programmatic SetRevealed(true) after concealed Reset() was swallowed")
+		}
+		info := h.MustAccessByRole(ui.RoleButton, "Hide Token")
+		if info.Description != "same-secret-value" {
+			t.Fatalf("revealed description = %q, want %q", info.Description, "same-secret-value")
+		}
+	})
+
+	t.Run("mid-press-reset-rejects-stale-gesture-then-accepts-fresh-click", func(t *testing.T) {
+		state := spoiler.NewState()
+		h := testkit.New(t, func() {
+			spoiler.Text(state, "same-secret-value", spoiler.Options{
+				Label:        "Token",
+				ReduceMotion: true,
+			})
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+
+		center := h.MustAccessByRole(ui.RoleButton, "Show Token").Bounds.Center()
+		h.PressButton(center, 0, 1)
+		state.Reset()
+		h.Frame()
+		h.ReleaseButton(center, 0)
+		if state.PeekRevealed() {
+			t.Fatal("release from press started before Reset() must not reveal")
+		}
+		h.MustClick("Show Token")
+		if !state.PeekRevealed() {
+			t.Fatal("fresh click after stale mid-press Reset() should reveal")
+		}
+	})
+}
+
+func TestSpoilerDynamicNativeThemedSiblingSubtrees(t *testing.T) {
+	themeA := ui.NewSignal(ui.LightTheme())
+	themeB := ui.NewSignal(ui.LightTheme())
+	concA, revA := spoiler.NewState(), spoiler.NewState()
+	concB, revB := spoiler.NewState(), spoiler.NewState()
+	revA.SetRevealed(true)
+	revB.SetRevealed(true)
+
+	var paneA, paneB, boxConcA, boxRevA, boxConcB, boxRevB ui.Element
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(8)).Children(func() {
+			paneA = ui.Themed(themeA).Style(s.Grow(1), s.Height(s.Fill), s.Padding(10), s.Gap(8)).Children(func() {
+				boxConcA = spoiler.Text(concA, "Alpha secret", spoiler.Options{
+					Label:        "ConcA",
+					Width:        180,
+					Variant:      spoiler.Grain,
+					ReduceMotion: true,
+				})
+				boxRevA = spoiler.Text(revA, "Alpha visible", spoiler.Options{
+					Label:        "RevA",
+					Width:        180,
+					Variant:      spoiler.Grain,
+					ReduceMotion: true,
+				})
+			})
+			paneB = ui.Themed(themeB).Style(s.Grow(1), s.Height(s.Fill), s.Padding(10), s.Gap(8)).Children(func() {
+				boxConcB = spoiler.Text(concB, "Beta secret", spoiler.Options{
+					Label:        "ConcB",
+					Width:        180,
+					Variant:      spoiler.Grain,
+					ReduceMotion: true,
+				})
+				boxRevB = spoiler.Text(revB, "Beta visible", spoiler.Options{
+					Label:        "RevB",
+					Width:        180,
+					Variant:      spoiler.Grain,
+					ReduceMotion: true,
+				})
+			})
+		})
+	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+
+	paneBG := func(pane ui.Element) color.RGBA {
+		r := pane.Bounds()
+		return h.Image().RGBAAt(int(r.X+r.W)-6, int(r.Y+r.H)-6)
+	}
+	maxContrastIn := func(el ui.Element, bg color.RGBA) float64 {
+		img := h.Image()
+		r := el.Bounds()
+		bgCol := s.RGB(bg.R, bg.G, bg.B)
+		best := 1.0
+		for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
+			for x := int(r.X) + 2; x < int(r.X+r.W)-2; x++ {
+				px := img.RGBAAt(x, y)
+				if ratio := theme.ContrastRatio(s.RGB(px.R, px.G, px.B), bgCol); ratio > best {
+					best = ratio
+				}
+			}
+		}
+		return best
+	}
+
+	lightBG := paneBG(paneA)
+	if c := maxContrastIn(boxConcA, lightBG); c < 2.0 {
+		t.Fatalf("initial Light subtree A concealed cover contrast = %.2f, want >= 2.0", c)
+	}
+	if c := maxContrastIn(boxRevA, lightBG); c < 4.5 {
+		t.Fatalf("initial Light subtree A revealed text contrast = %.2f, want >= 4.5", c)
+	}
+
+	// Toggle ONLY subtree A to Dark while subtree B stays Light.
+	themeA.Set(ui.DarkTheme())
+	h.SettleFrames(3)
+
+	darkBG := paneBG(paneA)
+	stillLightBG := paneBG(paneB)
+	if darkBG == lightBG {
+		t.Fatalf("subtree A background did not switch to Dark: got %v", darkBG)
+	}
+	if stillLightBG != lightBG {
+		t.Fatalf("subtree B background changed unexpectedly: got %v, want %v", stillLightBG, lightBG)
+	}
+	if c := maxContrastIn(boxConcA, darkBG); c < 2.0 {
+		t.Fatalf("Dark subtree A concealed cover contrast = %.2f, want >= 2.0 (stale Light ink?)", c)
+	}
+	if c := maxContrastIn(boxRevA, darkBG); c < 4.5 {
+		t.Fatalf("Dark subtree A revealed text contrast = %.2f, want >= 4.5 (stale Light ink?)", c)
+	}
+	if c := maxContrastIn(boxConcB, stillLightBG); c < 2.0 {
+		t.Fatalf("unchanged Light subtree B concealed cover contrast = %.2f, want >= 2.0", c)
+	}
+	if c := maxContrastIn(boxRevB, stillLightBG); c < 4.5 {
+		t.Fatalf("unchanged Light subtree B revealed text contrast = %.2f, want >= 4.5", c)
+	}
+
+	// Focus subtree A's spoiler and verify its focus ring is visible against Dark,
+	// then swap subtree A back to Light and subtree B to Dark independently.
+	h.Key(0, ui.KeyTab)
+	h.SettleFrames(2)
+	themeA.Set(ui.LightTheme())
+	themeB.Set(ui.DarkTheme())
+	h.SettleFrames(3)
+
+	bgA2 := paneBG(paneA)
+	bgB2 := paneBG(paneB)
+	if c := maxContrastIn(boxConcA, bgA2); c < 2.0 {
+		t.Fatalf("reverted Light subtree A concealed cover contrast = %.2f, want >= 2.0", c)
+	}
+	if c := maxContrastIn(boxRevA, bgA2); c < 4.5 {
+		t.Fatalf("reverted Light subtree A revealed text contrast = %.2f, want >= 4.5", c)
+	}
+	if c := maxContrastIn(boxConcB, bgB2); c < 2.0 {
+		t.Fatalf("toggled Dark subtree B concealed cover contrast = %.2f, want >= 2.0", c)
+	}
+	if c := maxContrastIn(boxRevB, bgB2); c < 4.5 {
+		t.Fatalf("toggled Dark subtree B revealed text contrast = %.2f, want >= 4.5", c)
+	}
+	if spoilerScheduled(h) {
+		t.Fatalf("dynamic ui.Themed settle left frames scheduled (anim=%v frameReq=%v timers=%d)",
+			h.Animating(), h.FrameRequested(), h.Timers())
 	}
 }

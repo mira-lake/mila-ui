@@ -1,27 +1,42 @@
 package scrollprogress
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
 // Scroll renders a clipped scrollable container bound to scroll with an
-// optional edge-attached Bar and optional corner Ring. Key it with c.Key(...)
-// when sibling order can change.
+// optional edge-attached Bar and optional corner Ring. Key it when sibling
+// order can change.
 //
-// Callers size and style the returned outer container (for example .Height(340),
-// .Fill(), .Border(...), or .Radius(...)). Passing a nil scroll renders the
-// clipped scrollable container without calling TrackScroll (child indicators
-// then read their own Scroll or explicit Progress/HasProgress, defaulting to
-// 0), and a nil content callback is safe. By default MyGo's native vertical
-// scrollbar remains enabled and a Top Bar tracks scroll. Set
-// ScrollOptions.HideScrollbar to hide MyGo's native vertical scrollbar while
-// keeping wheel, trackpad, keyboard, and programmatic scrolling intact.
-func Scroll(c *ui.Context, scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element {
-	rtl := c.Direction() == ui.RightToLeft
+// Callers size and style the returned outer container (for example
+// .Style(s.Height(340), s.Width(s.Fill), ...)). Passing a nil scroll renders
+// the clipped scrollable container without calling TrackScroll (child
+// indicators then read their own Scroll, ScrollFunc, or explicit Progress /
+// ProgressFunc, defaulting to 0), and a nil content callback is safe. By
+// default MyGo's native vertical scrollbar remains enabled and a Top Bar tracks
+// scroll. Set ScrollOptions.HideScrollbar (or HideScrollbarFunc) to hide MyGo's
+// native vertical scrollbar while keeping wheel, trackpad, keyboard, and
+// programmatic scrolling intact.
+func Scroll(scroll *ui.ScrollState, o ScrollOptions, content func()) ui.Element {
 	inset := finiteClamped(o.RingInset, defaultRingInset, minRingInset, maxRingInset)
 
-	outer := ui.Box(c).Clip()
+	outer := ui.Box().Style(s.Overflow(s.Clip))
 	outer.Children(func() {
-		scroller := ui.Scroll(c.Key("scrollprogress-viewport")).Fill().
-			ScrollbarAxes(true, !o.HideScrollbar)
+		scroller := ui.ScrollView().Key("scrollprogress-viewport").Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+		)
+		if o.HideScrollbarFunc != nil {
+			hideMemo := ui.NewMemo(o.HideScrollbarFunc)
+			ui.Watch(hideMemo.Get, func(hide, _ bool) {
+				if scroller.Valid() {
+					scroller.ScrollbarAxes(true, !hide)
+				}
+			})
+		} else {
+			scroller.ScrollbarAxes(true, !o.HideScrollbar)
+		}
 		if scroll != nil {
 			scroller.TrackScroll(scroll)
 		}
@@ -31,35 +46,39 @@ func Scroll(c *ui.Context, scroll *ui.ScrollState, o ScrollOptions, content func
 
 		if !o.NoBar {
 			barOpts := o.Bar
-			if !barOpts.HasProgress && barOpts.Scroll == nil {
+			if !barOpts.HasProgress && barOpts.HasProgressFunc == nil && barOpts.Scroll == nil && barOpts.ScrollFunc == nil {
 				barOpts.Scroll = scroll
 			}
-			if o.NoSpring {
-				barOpts.NoSpring = true
-			}
-			if o.ReduceMotion {
-				barOpts.ReduceMotion = true
-			}
-			Bar(c.Key("scrollprogress-bar"), barOpts)
+			barOpts.NoSpring, barOpts.NoSpringFunc = combineBoolFuncs(
+				o.NoSpring, o.NoSpringFunc,
+				barOpts.NoSpring, barOpts.NoSpringFunc,
+			)
+			barOpts.ReduceMotion, barOpts.ReduceMotionFunc = combineBoolFuncs(
+				o.ReduceMotion, o.ReduceMotionFunc,
+				barOpts.ReduceMotion, barOpts.ReduceMotionFunc,
+			)
+			Bar(barOpts).Key("scrollprogress-bar")
 		}
 
 		if o.ShowRing {
 			ringOpts := o.Ring
-			if !ringOpts.HasProgress && ringOpts.Scroll == nil {
+			if !ringOpts.HasProgress && ringOpts.HasProgressFunc == nil && ringOpts.Scroll == nil && ringOpts.ScrollFunc == nil {
 				ringOpts.Scroll = scroll
 			}
-			if o.NoSpring {
-				ringOpts.NoSpring = true
-			}
-			if o.ReduceMotion {
-				ringOpts.ReduceMotion = true
-			}
-			ring := Ring(c.Key("scrollprogress-ring"), ringOpts).Absolute().Top(inset).ZIndex(2)
-			if rtl {
-				ring.Left(inset)
-			} else {
-				ring.Right(inset)
-			}
+			ringOpts.NoSpring, ringOpts.NoSpringFunc = combineBoolFuncs(
+				o.NoSpring, o.NoSpringFunc,
+				ringOpts.NoSpring, ringOpts.NoSpringFunc,
+			)
+			ringOpts.ReduceMotion, ringOpts.ReduceMotionFunc = combineBoolFuncs(
+				o.ReduceMotion, o.ReduceMotionFunc,
+				ringOpts.ReduceMotion, ringOpts.ReduceMotionFunc,
+			)
+			Ring(ringOpts).Key("scrollprogress-ring").Style(
+				s.Position(s.Absolute),
+				s.Top(inset),
+				s.InsetEnd(inset),
+				s.ZIndex(2),
+			)
 		}
 	})
 	return outer
