@@ -9,14 +9,19 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 )
 
 const yearStart, yearEnd = "2025-01-01", "2025-12-31"
 
-func mustReplace(t testing.TB, s *heatmap.ActivityHeatmapState, start, end string, days []heatmap.HeatmapDay) {
+func framePending(h *testkit.Harness) bool {
+	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
+func mustReplace(t testing.TB, st *heatmap.ActivityHeatmapState, start, end string, days []heatmap.HeatmapDay) {
 	t.Helper()
-	if err := s.Replace(start, end, days); err != nil {
+	if err := st.Replace(start, end, days); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -58,17 +63,17 @@ func pollCases() []pollCase {
 func TestRepeatSnapshotAllocations(t *testing.T) {
 	for _, tc := range pollCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			var s heatmap.ActivityHeatmapState
-			mustReplace(t, &s, yearStart, yearEnd, tc.original)
-			s.Selected = "2025-06-15"
-			before := s.Summary()
+			var st heatmap.ActivityHeatmapState
+			mustReplace(t, &st, yearStart, yearEnd, tc.original)
+			st.Selected = "2025-06-15"
+			before := st.Summary()
 			allocs := testing.AllocsPerRun(30, func() {
-				if err := s.Replace(yearStart, yearEnd, tc.poll); err != nil {
+				if err := st.Replace(yearStart, yearEnd, tc.poll); err != nil {
 					t.Fatal(err)
 				}
 			})
-			if allocs != 0 || s.Selected != "2025-06-15" || s.Summary() != before {
-				t.Fatalf("repeat: allocations %g, selected %q, summary %+v", allocs, s.Selected, s.Summary())
+			if allocs != 0 || st.Selected != "2025-06-15" || st.Summary() != before {
+				t.Fatalf("repeat: allocations %g, selected %q, summary %+v", allocs, st.Selected, st.Summary())
 			}
 		})
 	}
@@ -77,11 +82,11 @@ func TestRepeatSnapshotAllocations(t *testing.T) {
 func BenchmarkRepeatSnapshot(b *testing.B) {
 	for _, tc := range pollCases() {
 		b.Run(tc.name, func(b *testing.B) {
-			var s heatmap.ActivityHeatmapState
-			mustReplace(b, &s, yearStart, yearEnd, tc.original)
+			var st heatmap.ActivityHeatmapState
+			mustReplace(b, &st, yearStart, yearEnd, tc.original)
 			b.ReportAllocs()
 			for b.Loop() {
-				if err := s.Replace(yearStart, yearEnd, tc.poll); err != nil {
+				if err := st.Replace(yearStart, yearEnd, tc.poll); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -93,13 +98,13 @@ func TestRepeatSnapshotImplicitDaysAndSelection(t *testing.T) {
 	const key = "2025-02-28"
 	forms := [][]heatmap.HeatmapDay{nil, {{Date: key}}, {{Date: key, Label: key + " · 0"}}}
 	for _, original := range forms {
-		var s heatmap.ActivityHeatmapState
-		mustReplace(t, &s, yearStart, yearEnd, original)
+		var st heatmap.ActivityHeatmapState
+		mustReplace(t, &st, yearStart, yearEnd, original)
 		for _, poll := range forms {
 			for _, selected := range []string{key, "2025-02-29", "2026-01-01"} {
 				allocs := testing.AllocsPerRun(10, func() {
-					s.Selected = selected
-					if err := s.Replace(yearStart, yearEnd, poll); err != nil {
+					st.Selected = selected
+					if err := st.Replace(yearStart, yearEnd, poll); err != nil {
 						t.Fatal(err)
 					}
 				})
@@ -107,8 +112,8 @@ func TestRepeatSnapshotImplicitDaysAndSelection(t *testing.T) {
 				if selected == key {
 					want = key
 				}
-				if allocs != 0 || s.Selected != want {
-					t.Fatalf("adopted %v, poll %v, selected %q: %g allocations, retained %q", original, poll, selected, allocs, s.Selected)
+				if allocs != 0 || st.Selected != want {
+					t.Fatalf("adopted %v, poll %v, selected %q: %g allocations, retained %q", original, poll, selected, allocs, st.Selected)
 				}
 			}
 		}
@@ -117,11 +122,11 @@ func TestRepeatSnapshotImplicitDaysAndSelection(t *testing.T) {
 
 func TestSnapshotLabelAndSignedZero(t *testing.T) {
 	const key = "2025-01-01"
-	var s heatmap.ActivityHeatmapState
+	var st heatmap.ActivityHeatmapState
 	negativeZero := math.Copysign(0, -1)
-	tt := ui.NewTester(func(c *ui.Context) {
-		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
-	}, 400, 240)
+	h := testkit.New(t, func() {
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
+	}, testkit.WithSize(400, 240))
 	for _, tc := range []struct {
 		value     float64
 		label     string
@@ -142,13 +147,13 @@ func TestSnapshotLabelAndSignedZero(t *testing.T) {
 		if tc.omit {
 			days = nil
 		}
-		mustReplace(t, &s, key, key, days)
-		tt.Frame()
-		peak := s.Summary().Peak
+		mustReplace(t, &st, key, key, days)
+		h.Frame()
+		peak := st.Summary().Peak
 		if peak.Date != key || math.Float64bits(peak.Value) != math.Float64bits(tc.value) || peak.Label != tc.wantLabel {
 			t.Fatalf("Replace(%v): peak %+v, want %q with value %g", days, peak, tc.wantLabel, tc.value)
 		}
-		if _, ok := tt.AccessByRole(ui.RoleButton, tc.wantLabel); !ok {
+		if _, ok := h.AccessByRole(ui.RoleButton, tc.wantLabel); !ok {
 			t.Fatalf("Replace(%v): missing cell label %q", days, tc.wantLabel)
 		}
 	}
@@ -158,14 +163,14 @@ func TestRepeatSnapshotRejectionIsAtomic(t *testing.T) {
 	const start, end = "2025-02-27", "2025-03-01"
 	first := heatmap.HeatmapDay{Date: start, Value: 3, Label: "First"}
 	last := heatmap.HeatmapDay{Date: end, Value: 1, Label: "Last"}
-	var s heatmap.ActivityHeatmapState
-	mustReplace(t, &s, start, end, []heatmap.HeatmapDay{first, last})
-	before := s.Summary()
-	s.Selected = "outside"
-	tt := ui.NewTester(func(c *ui.Context) {
-		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{})
-	}, 400, 240)
-	tt.Advance(time.Second)
+	var st heatmap.ActivityHeatmapState
+	mustReplace(t, &st, start, end, []heatmap.HeatmapDay{first, last})
+	before := st.Summary()
+	st.Selected = "outside"
+	h := testkit.New(t, func() {
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(400, 240))
+	h.Advance(time.Second)
 	for _, tc := range []struct {
 		start, end string
 		days       []heatmap.HeatmapDay
@@ -186,14 +191,14 @@ func TestRepeatSnapshotRejectionIsAtomic(t *testing.T) {
 		{start, end, []heatmap.HeatmapDay{first, {Date: end, Value: math.Inf(1)}}, "invalid value"},
 		{start, end, []heatmap.HeatmapDay{{Date: end, Value: math.MaxFloat64}, {Date: start, Value: math.MaxFloat64}}, "total exceeds"},
 	} {
-		err := s.Replace(tc.start, tc.end, tc.days)
+		err := st.Replace(tc.start, tc.end, tc.days)
 		if err == nil || !strings.Contains(err.Error(), tc.wantError) {
 			t.Fatalf("Replace(%q, %q, %v): %v, want %q", tc.start, tc.end, tc.days, err, tc.wantError)
 		}
-		tt.Frame()
-		_, hasFirst := tt.AccessByRole(ui.RoleButton, first.Label)
-		_, hasLast := tt.AccessByRole(ui.RoleButton, last.Label)
-		if s.Summary() != before || s.Selected != "outside" || !hasFirst || !hasLast || tt.FramePending() {
+		h.Frame()
+		_, hasFirst := h.AccessByRole(ui.RoleButton, first.Label)
+		_, hasLast := h.AccessByRole(ui.RoleButton, last.Label)
+		if st.Summary() != before || st.Selected != "outside" || !hasFirst || !hasLast || framePending(h) {
 			t.Fatalf("rejection %q changed snapshot, selection or animation", err)
 		}
 	}

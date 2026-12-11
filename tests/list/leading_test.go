@@ -3,7 +3,9 @@ package list_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -12,7 +14,8 @@ import (
 func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 	var state list.State
 	leadingCalls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
 		items := []list.Item{
 			{
 				ID:    "custom",
@@ -20,8 +23,10 @@ func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 				Icon:  icons.FileText(),
 				Leading: func() {
 					leadingCalls++
-					tok := theme.TokensOf(c)
-					ui.Text(c, "M").FontSize(tok.Typography.Micro).TextColor(tok.Text.Secondary)
+					ui.Text("M").Style(s.Dynamic(func() s.Attr {
+						t := tok.Get()
+						return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Secondary))
+					}))
 				},
 			},
 			{
@@ -34,31 +39,19 @@ func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 				Title: "Plain Sibling",
 			},
 		}
-		list.List(c, &state, items, list.Options{
+		list.List(&state, items, list.Options{
 			Label:      "Files",
 			OnActivate: func(string) {},
-		}).Width(320)
-	}, 360, 160)
+		}).Style(s.Width(320))
+	}, testkit.WithSize(360, 160))
 
 	if leadingCalls == 0 {
 		t.Fatal("expected Item.Leading callback to run")
 	}
-	leadRect, ok := tt.Find("M")
-	if !ok {
-		t.Fatal("expected Item.Leading content to render")
-	}
-	customTitle, ok := tt.AccessByRole(ui.RoleButton, "Custom Leading")
-	if !ok {
-		t.Fatal("missing custom row title button")
-	}
-	iconTitle, ok := tt.AccessByRole(ui.RoleButton, "Icon Row")
-	if !ok {
-		t.Fatal("missing icon row title button")
-	}
-	plainTitle, ok := tt.AccessByRole(ui.RoleButton, "Plain Sibling")
-	if !ok {
-		t.Fatal("missing plain row title button")
-	}
+	leadRect := h.MustFind("M")
+	customTitle := h.MustAccessByRole(ui.RoleButton, "Custom Leading")
+	iconTitle := h.MustAccessByRole(ui.RoleButton, "Icon Row")
+	plainTitle := h.MustAccessByRole(ui.RoleButton, "Plain Sibling")
 	if leadRect.X+leadRect.W > customTitle.Bounds.X {
 		t.Fatalf("expected leading slot left of title: leading=%+v title=%+v", leadRect, customTitle.Bounds)
 	}
@@ -73,14 +66,17 @@ func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 
 func TestItemLeadingReservesReadingEdgeWithoutAnyIcons(t *testing.T) {
 	var state list.State
-	tt := ui.NewTester(func(c *ui.Context) {
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
 		items := []list.Item{
 			{
 				ID:    "badge",
 				Title: "With Leading",
 				Leading: func() {
-					tok := theme.TokensOf(c)
-					ui.Box(c).Size(6, 6).Radius(tok.Radius.Micro).Background(tok.Selection.Mark)
+					ui.Box().Style(s.Width(6), s.Height(6), s.Dynamic(func() s.Attr {
+						t := tok.Get()
+						return s.Of(s.Radius(t.Radius.Micro), s.Background(t.Selection.Mark))
+					}))
 				},
 			},
 			{
@@ -88,35 +84,29 @@ func TestItemLeadingReservesReadingEdgeWithoutAnyIcons(t *testing.T) {
 				Title: "Without Leading",
 			},
 		}
-		list.List(c, &state, items, list.Options{
+		list.List(&state, items, list.Options{
 			Label:      "Mixed",
 			OnActivate: func(string) {},
-		}).Width(320)
-	}, 360, 120)
+		}).Style(s.Width(320))
+	}, testkit.WithSize(360, 120))
 
-	withTitle, ok := tt.AccessByRole(ui.RoleButton, "With Leading")
-	if !ok {
-		t.Fatal("missing With Leading title button")
-	}
-	withoutTitle, ok := tt.AccessByRole(ui.RoleButton, "Without Leading")
-	if !ok {
-		t.Fatal("missing Without Leading title button")
-	}
+	withTitle := h.MustAccessByRole(ui.RoleButton, "With Leading")
+	withoutTitle := h.MustAccessByRole(ui.RoleButton, "Without Leading")
 	if withTitle.Bounds.X != withoutTitle.Bounds.X || withTitle.Bounds.X <= 6 {
 		t.Fatalf("plain sibling did not reserve leading gutter: with=%.1f without=%.1f", withTitle.Bounds.X, withoutTitle.Bounds.X)
 	}
 }
 
 func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
-	renderRow := func(icon *ui.SVG, leading func(), timeline bool) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			list.Row(c, list.Item{
+	renderRow := func(icon *ui.SVG, leading func(), timeline bool) *testkit.Harness {
+		return testkit.New(t, func() {
+			list.Row(list.Item{
 				ID:      "r",
 				Title:   "Entry",
 				Icon:    icon,
 				Leading: leading,
 			}, list.RowOptions{Timeline: timeline, First: true, Last: true})
-		}, 240, 48)
+		}, testkit.WithSize(240, 48))
 	}
 
 	emptyLeading := func() {}
@@ -138,17 +128,17 @@ func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
 
 	// Timeline keeps precedence over Leading so existing timeline rails never regress.
 	called := false
-	tlWithLeading := ui.NewTester(func(c *ui.Context) {
-		list.Row(c, list.Item{
+	tlWithLeading := testkit.New(t, func() {
+		list.Row(list.Item{
 			ID:    "r",
 			Title: "Entry",
 			Icon:  icons.FileText(),
 			Leading: func() {
 				called = true
-				ui.Text(c, "X")
+				ui.Text("X")
 			},
 		}, list.RowOptions{Timeline: true, First: true, Last: true})
-	}, 240, 48)
+	}, testkit.WithSize(240, 48))
 	if called || tlWithLeading.HasText("X") {
 		t.Fatal("Item.Leading must not render when Timeline is true")
 	}

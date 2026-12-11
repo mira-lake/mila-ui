@@ -3,6 +3,7 @@ package list
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -33,36 +34,210 @@ type Item struct {
 	Trailing, Actions func()
 }
 
-// RowOptions configures a row's current-build composition. OnActivate handles
-// the title button only; its native parent list handles selection separately.
+// RowOptions configures a row's composition. OnActivate handles the title
+// button only; its native parent list handles selection separately.
 // TrailingWidth and ActionsWidth reserve stable slots when supplied (defaults
 // 44 and 28 DIP). Slots should fit these widths, including at narrow sizes.
 // Timeline adds a marker and rail in the leading gutter; First and Last trim
 // the rail at the corresponding marker. No chronology or status is inferred.
 type RowOptions struct {
-	Disabled              bool
-	Timeline, First, Last bool
-	// ReserveLeading keeps mixed icon and plain rows on one reading edge.
-	ReserveLeading bool
-	// Flush leaves horizontal insets to the containing surface.
-	Flush bool
-	// RevealActions hides action ink at rest, without changing the slot width.
-	// ActionsRevealed lets a native host reveal actions for its keyboard row.
-	RevealActions, ActionsRevealed bool
-	// Selected emphasizes the marker of the caller's inspection selection.
-	Selected                    bool
-	TrailingWidth, ActionsWidth float32
-	OnActivate                  func()
+	Disabled            bool
+	DisabledFunc        func() bool
+	Timeline            bool
+	TimelineFunc        func() bool
+	First               bool
+	FirstFunc           func() bool
+	Last                bool
+	LastFunc            func() bool
+	ReserveLeading      bool
+	ReserveLeadingFunc  func() bool
+	Flush               bool
+	FlushFunc           func() bool
+	RevealActions       bool
+	ActionsRevealed     bool
+	ActionsRevealedFunc func() bool
+	Selected            bool
+	SelectedFunc        func() bool
+	TrailingWidth       float32
+	TrailingWidthFunc   func() float32
+	ActionsWidth        float32
+	ActionsWidthFunc    func() float32
+	OnActivate          func()
+}
+
+type scopeProbe struct {
+	disSig        *ui.Signal[bool]
+	overrideTheme *ui.Signal[*ui.Theme]
+	rtlSig        *ui.Signal[bool]
+	box           ui.Element
+}
+
+func attachScopeProbe(c *ui.Context, host ui.Element, tokReader ui.Reader[*theme.Tokens]) *scopeProbe {
+	initDir := ui.Untrack(c.Direction)
+	if host.Valid() {
+		host.Children(func() {
+			initDir = ui.Untrack(c.Direction)
+		})
+	}
+	p := &scopeProbe{
+		disSig:        ui.NewSignal(false).OwnedWrite(),
+		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
+		rtlSig:        ui.NewSignal(initDir == ui.RightToLeft).OwnedWrite(),
+	}
+	if !host.Valid() {
+		return p
+	}
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	var probeBox ui.Element
+	host.Children(func() {
+		probeBox = ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+	p.box = probeBox
+	probeBox.Draw(func(pr *ui.Painter, _ ui.Rect) {
+		if !alive {
+			return
+		}
+		dis := pr.Disabled()
+		if dis != p.disSig.Peek() {
+			c.Post(func() {
+				if alive && p.disSig.Peek() != dis {
+					p.disSig.Set(dis)
+				}
+			})
+		}
+		var nt *ui.Theme
+		if probeBox.Valid() {
+			probeBox.Children(func() {
+				nt = ui.Untrack(c.Theme)
+			})
+		}
+		base := tokReader.Peek()
+		if nt != nil && (base == nil || base.Native == nil || *nt != *base.Native) {
+			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
+				cp := *nt
+				c.Post(func() {
+					if alive {
+						p.overrideTheme.Set(&cp)
+					}
+				})
+			}
+		} else if p.overrideTheme.Peek() != nil {
+			c.Post(func() {
+				if alive {
+					p.overrideTheme.Set(nil)
+				}
+			})
+		}
+	})
+	ui.Watch(func() ui.Direction {
+		dir := c.Direction()
+		if probeBox.Valid() {
+			probeBox.Children(func() {
+				dir = ui.Untrack(c.Direction)
+			})
+		}
+		return dir
+	}, func(next, _ ui.Direction) {
+		if alive {
+			rtl := next == ui.RightToLeft
+			if p.rtlSig.Peek() != rtl {
+				p.rtlSig.Set(rtl)
+			}
+		}
+	})
+	return p
+}
+
+func resolvePaintTokens(pt *ui.Theme, fallback *theme.Tokens) *theme.Tokens {
+	if pt != nil && (fallback == nil || fallback.Native == nil || *pt != *fallback.Native) {
+		return theme.TokensPtrFor(pt)
+	}
+	if fallback != nil {
+		return fallback
+	}
+	return theme.TokensPtrFor(pt)
+}
+
+type rowSharedEnv struct {
+	tok      *ui.Memo[*theme.Tokens]
+	hostDis  func() bool
+	rtl      ui.Reader[bool]
+	slotRev  func() uint64
+	rowMoved func(id string) bool
+}
+
+func attachReleaseGuard(el ui.Element) func() bool {
+	if !el.Valid() {
+		return func() bool { return false }
+	}
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	var (
+		pointerPressed bool
+		hadFocus       bool
+		rejectSeq      uint64
+		rejectActive   bool
+	)
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pointerPressed = true
+				hadFocus = ui.Untrack(el.Focused)
+				rejectActive = false
+			}
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
+			}
+			lostFocus := pointerPressed && hadFocus && !ui.Untrack(el.Focused)
+			pointerPressed = false
+			hadFocus = false
+			if lostFocus {
+				rejectActive = true
+				rejectSeq++
+				seq := rejectSeq
+				c.Post(func() {
+					if alive && rejectSeq == seq {
+						rejectActive = false
+					}
+				})
+			} else {
+				rejectActive = false
+			}
+		case ui.PointerCancel:
+			pointerPressed = false
+			hadFocus = false
+			rejectActive = false
+		}
+	})
+	return func() bool {
+		if !rejectActive {
+			return false
+		}
+		if ui.Untrack(el.Focused) {
+			rejectActive = false
+			return false
+		}
+		rejectActive = false
+		return true
+	}
 }
 
 // Row builds a 28-DIP information row. The title has priority over auxiliary
 // context; both elide on one line and attach tooltips only when truncated or
 // when auxiliary context is clipped from view.
-// Use a stable c.Key before construction when composing standalone rows.
 // Action controls retain their slots. RevealActions optionally hides their ink
 // until row hover or focus; the default keeps them visible.
-func Row(c *ui.Context, item Item, o RowOptions) ui.Element {
-	return renderRow(c, item, o, false)
+func Row(item Item, o RowOptions) ui.Element {
+	return renderRow(func() Item { return item }, o, false, nil)
 }
 
 type rowMeasureCache struct {
@@ -71,8 +246,8 @@ type rowMeasureCache struct {
 	time    textmeasure.Single
 }
 
-func hasEmbeddedNewline(s string) bool {
-	return strings.IndexAny(s, "\r\n") >= 0
+func hasEmbeddedNewline(str string) bool {
+	return strings.IndexAny(str, "\r\n") >= 0
 }
 
 func textTruncated(text string, intrinsicWidth, layoutWidth float32) bool {
@@ -85,8 +260,7 @@ func textTruncated(text string, intrinsicWidth, layoutWidth float32) bool {
 	return layoutWidth > 0 && intrinsicWidth > layoutWidth+0.5
 }
 
-func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui.Element {
-	tok := theme.TokensOf(c)
+func formatDetail(item Item) string {
 	detail := item.Context
 	if item.Time != "" && item.Trailing == nil {
 		if detail != "" {
@@ -95,235 +269,739 @@ func renderRow(c *ui.Context, item Item, o RowOptions, hostOwnsKeyboard bool) ui
 			detail = item.Time
 		}
 	}
-	row := ui.Row(c).FillWidth().MinWidth(0).Height(rowHeight).Padding(0, 6).
-		Gap(6).Radius(tok.Radius.Control).AlignItems(ui.Center).Disabled(o.Disabled)
-	if o.Flush {
-		row.Padding(0)
-	}
-	metrics := ui.Local(row, "list-row-metrics", func() rowMeasureCache { return rowMeasureCache{} })
-	locale := c.Locale()
-	// Explicit intrinsic widths preserve name priority even when a native
-	// button's child text is measured under a narrow flex constraint.
-	titleWidth := metrics.title.Measure(c, textmeasure.Key{
-		Text:   item.Title,
-		Font:   tok.Typography.UIFont,
-		Size:   tok.Typography.Label,
-		Weight: 500,
-		Lang:   locale,
-	})
-	childDisabled := item.Disabled && !row.IsDisabled()
-	interactive := !row.IsDisabled() && !childDisabled
-	// The native List owns presses on the row; only observe hover here.
-	hovered := interactive && row.Hovered()
-	if o.Selected {
-		fill := tok.Selection.Surface
-		if hovered && !tok.Traits.FlatRestingSurfaces {
-			fill = tok.Selection.SurfaceHover
-		}
-		row.Background(fill).Border(0, ui.Transparent).Radius(tok.Radius.Control)
-		if !o.Timeline && !o.Flush {
-			mark := tok.Selection.Mark
-			if !interactive {
-				mark = tok.Disabled.Icon
+	return detail
+}
+
+type leadingKind uint8
+
+const (
+	leadingNone leadingKind = iota
+	leadingTimeline
+	leadingCustom
+	leadingIcon
+	leadingReserve
+)
+
+type trailingKind uint8
+
+const (
+	trailingNone trailingKind = iota
+	trailingCustom
+	trailingTime
+)
+
+type leadingKey struct {
+	kind leadingKind
+	rev  uint64
+}
+
+type trailingKey struct {
+	kind trailingKind
+	rev  uint64
+}
+
+type rowPaintSnap struct {
+	selected    bool
+	hovered     bool
+	timeline    bool
+	flush       bool
+	interactive bool
+	rtl         bool
+	tok         *theme.Tokens
+}
+
+type timelinePaintSnap struct {
+	selected    bool
+	first       bool
+	last        bool
+	hovered     bool
+	interactive bool
+	tok         *theme.Tokens
+}
+
+func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared *rowSharedEnv) ui.Element {
+	c := ui.Current()
+	winHidden := c.WindowHidden()
+
+	var outer ui.Element
+	var tokMemo *ui.Memo[*theme.Tokens]
+	var hostDisFn func() bool
+	var rtlReader ui.Reader[bool]
+
+	if shared != nil {
+		tokMemo = shared.tok
+		hostDisFn = shared.hostDis
+		rtlReader = shared.rtl
+	} else {
+		tokReader := theme.TokensOf()
+		outer = ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
+		probe := attachScopeProbe(c, outer, tokReader)
+		tokMemo = ui.NewMemo(func() *theme.Tokens {
+			base := tokReader.Get()
+			if ov := probe.overrideTheme.Get(); ov != nil {
+				return theme.TokensPtrFor(ov)
 			}
-			rtl := c.Direction() == ui.RightToLeft
-			row.Draw(func(painter *ui.Painter, r ui.Rect) {
-				if r.W <= 0 || r.H <= 0 {
+			return base
+		})
+		hostDisFn = func() bool {
+			return probe.disSig.Get() || winHidden.Get()
+		}
+		rtlReader = probe.rtlSig
+	}
+
+	var readSlotRev func() uint64
+	if shared != nil && shared.slotRev != nil {
+		readSlotRev = shared.slotRev
+	} else {
+		readSlotRev = func() uint64 { return 0 }
+	}
+
+	readDisabled := func() bool {
+		if o.DisabledFunc != nil {
+			return o.DisabledFunc()
+		}
+		return o.Disabled
+	}
+	readTimeline := func() bool {
+		if o.TimelineFunc != nil {
+			return o.TimelineFunc()
+		}
+		return o.Timeline
+	}
+	readFirst := func() bool {
+		if o.FirstFunc != nil {
+			return o.FirstFunc()
+		}
+		return o.First
+	}
+	readLast := func() bool {
+		if o.LastFunc != nil {
+			return o.LastFunc()
+		}
+		return o.Last
+	}
+	readReserveLeading := func() bool {
+		if o.ReserveLeadingFunc != nil {
+			return o.ReserveLeadingFunc()
+		}
+		return o.ReserveLeading
+	}
+	readFlush := func() bool {
+		if o.FlushFunc != nil {
+			return o.FlushFunc()
+		}
+		return o.Flush
+	}
+	readSelected := func() bool {
+		if o.SelectedFunc != nil {
+			return o.SelectedFunc()
+		}
+		return o.Selected
+	}
+	readActionsRevealed := func() bool {
+		if o.ActionsRevealedFunc != nil {
+			return o.ActionsRevealedFunc()
+		}
+		return o.ActionsRevealed
+	}
+	readTrailingWidth := func() float32 {
+		w := o.TrailingWidth
+		if o.TrailingWidthFunc != nil {
+			w = o.TrailingWidthFunc()
+		}
+		if w <= 0 {
+			return 44
+		}
+		return w
+	}
+	readActionsWidth := func() float32 {
+		w := o.ActionsWidth
+		if o.ActionsWidthFunc != nil {
+			w = o.ActionsWidthFunc()
+		}
+		if w <= 0 {
+			return 28
+		}
+		return w
+	}
+
+	rowDisabled := func() bool {
+		return readDisabled() || hostDisFn()
+	}
+	childDisabled := func() bool {
+		return readItem().Disabled && !rowDisabled()
+	}
+	isInteractive := func() bool {
+		return !rowDisabled() && !readItem().Disabled
+	}
+
+	hoverHub := overlay.NewHoverHub()
+	isHovered := func() bool {
+		return isInteractive() && hoverHub.Hovered().Get()
+	}
+
+	metrics := &rowMeasureCache{}
+	titleWidthMemo := ui.NewMemo(func() float32 {
+		item := readItem()
+		tok := tokMemo.Get()
+		_ = c.Locale()
+		_ = c.Zoom()
+		return metrics.title.MeasureIn(c, textmeasure.Key{
+			Text:   item.Title,
+			Font:   tok.Typography.UIFont,
+			Size:   tok.Typography.Label,
+			Weight: s.Medium,
+		})
+	})
+
+	buildInner := func() ui.Element {
+		row := ui.Row().
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Height(rowHeight),
+				s.Gap(6),
+				s.Align(s.Center),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				s.Dynamic(func() s.Attr {
+					tok := tokMemo.Get()
+					sel := readSelected()
+					hov := isHovered()
+					flush := readFlush()
+					var bg s.Color
+					switch {
+					case sel:
+						bg = tok.Selection.Surface
+						if hov && !tok.Traits.FlatRestingSurfaces {
+							bg = tok.Selection.SurfaceHover
+						}
+					case tok.Traits.StrokeElevation && hov:
+						bg = tok.Surface.Canvas
+					default:
+						bg = tok.InteractiveSurface(false, hov, false)
+					}
+					pad := s.Padding(0, 6)
+					if flush {
+						pad = s.Padding(0)
+					}
+					return s.Of(pad, s.Radius(tok.Radius.Control), s.Background(bg))
+				}),
+			).
+			Disabled(readDisabled).
+			OnHover(hoverHub.Dispatch)
+
+		var paintSnap rowPaintSnap
+		row.Draw(func(painter *ui.Painter, r ui.Rect) {
+			if !paintSnap.selected || paintSnap.timeline || paintSnap.flush || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			ptok := resolvePaintTokens(painter.Theme(), paintSnap.tok)
+			mark := ptok.Selection.Mark
+			if !paintSnap.interactive {
+				mark = ptok.Disabled.Icon
+			}
+			mark = painter.Theme().Resolve(mark)
+			const inset, width = float32(1.5), float32(2.5)
+			x := r.X + inset
+			if paintSnap.rtl {
+				x = r.X + r.W - inset - width
+			}
+			vPad := min(float32(4), r.H*0.22)
+			painter.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
+		})
+		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			if paintSnap.selected || !paintSnap.hovered || r.W <= 0 || r.H <= 0 {
+				return
+			}
+			ptok := resolvePaintTokens(painter.Theme(), paintSnap.tok)
+			if !ptok.Traits.StrokeElevation {
+				return
+			}
+			edge := painter.Theme().Resolve(ptok.Border.Strong)
+			painter.Border(r, edge, theme.BorderWidthBase, ptok.Radius.Control)
+		})
+
+		paintInit := false
+		ui.Watch(func() rowPaintSnap {
+			return rowPaintSnap{
+				selected:    readSelected(),
+				hovered:     isHovered(),
+				timeline:    readTimeline(),
+				flush:       readFlush(),
+				interactive: isInteractive(),
+				rtl:         rtlReader.Get(),
+				tok:         tokMemo.Get(),
+			}
+		}, func(next, _ rowPaintSnap) {
+			paintSnap = next
+			if paintInit {
+				row.Repaint()
+			}
+			paintInit = true
+		})
+
+		iconColor := func() s.Color {
+			tok := tokMemo.Get()
+			if readSelected() {
+				return tok.Selection.Mark
+			}
+			if isHovered() {
+				return tok.Text.Secondary
+			}
+			return tok.Text.Muted
+		}
+
+		row.Children(func() {
+			// Leading slot: keyed by slot mode (and item revision for opaque
+			// custom builders) so replacing a Leading builder refreshes its
+			// closure while plain icon/timeline/title updates preserve identity.
+			ui.DynamicOn(func() leadingKey {
+				if readTimeline() {
+					return leadingKey{kind: leadingTimeline}
+				}
+				item := readItem()
+				if item.Leading != nil {
+					return leadingKey{kind: leadingCustom, rev: readSlotRev()}
+				}
+				if item.Icon != nil {
+					return leadingKey{kind: leadingIcon}
+				}
+				if readReserveLeading() {
+					return leadingKey{kind: leadingReserve}
+				}
+				return leadingKey{kind: leadingNone}
+			}, func(k leadingKey) {
+				switch k.kind {
+				case leadingTimeline:
+					var tlSnap timelinePaintSnap
+					box := ui.Box().Style(s.Width(leadingWidth), s.Height(rowHeight), s.Shrink(0)).AccessHidden(true)
+					box.Draw(func(painter *ui.Painter, r ui.Rect) {
+						if r.W <= 0 || r.H <= 0 {
+							return
+						}
+						ptok := resolvePaintTokens(painter.Theme(), tlSnap.tok)
+						rail := painter.Theme().Resolve(ptok.Border.Control)
+						markerCol := ptok.Text.Muted
+						switch {
+						case !tlSnap.interactive:
+							markerCol = ptok.Disabled.Icon
+						case tlSnap.selected:
+							markerCol = ptok.Selection.Mark
+						case tlSnap.hovered:
+							markerCol = ptok.Text.Secondary
+						}
+						marker := painter.Theme().Resolve(markerCol)
+						haloCol := ptok.Selection.SurfacePressed
+						if !tlSnap.interactive {
+							haloCol = ptok.Disabled.Border
+						}
+						halo := painter.Theme().Resolve(haloCol)
+						strokeMarker := ptok.Traits.StrokeElevation
+
+						x, y := r.X+r.W/2, r.Y+r.H/2
+						const railW = float32(1.5)
+						gap := float32(3.5)
+						if tlSnap.selected {
+							if strokeMarker {
+								gap = 5
+							} else {
+								gap = 4.5
+							}
+						}
+						if !tlSnap.first {
+							if h := r.H/2 - gap; h > 0 {
+								painter.Fill(ui.Rect{X: x - railW/2, Y: r.Y, W: railW, H: h}, rail, 0)
+							}
+						}
+						if !tlSnap.last {
+							if h := r.H/2 - gap; h > 0 {
+								painter.Fill(ui.Rect{X: x - railW/2, Y: y + gap, W: railW, H: h}, rail, 0)
+							}
+						}
+						if tlSnap.selected {
+							if strokeMarker {
+								painter.Border(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 1, 5)
+								painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)
+							} else {
+								painter.Fill(ui.Rect{X: x - 5.5, Y: y - 5.5, W: 11, H: 11}, halo, 5.5)
+								painter.Fill(ui.Rect{X: x - 3.25, Y: y - 3.25, W: 6.5, H: 6.5}, marker, 3.25)
+							}
+						} else {
+							painter.Border(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, marker, 1.5, 3.5)
+						}
+					})
+					tlInit := false
+					ui.Watch(func() timelinePaintSnap {
+						return timelinePaintSnap{
+							selected:    readSelected(),
+							first:       readFirst(),
+							last:        readLast(),
+							hovered:     isHovered(),
+							interactive: isInteractive(),
+							tok:         tokMemo.Get(),
+						}
+					}, func(next, _ timelinePaintSnap) {
+						tlSnap = next
+						if tlInit {
+							box.Repaint()
+						}
+						tlInit = true
+					})
+				case leadingCustom:
+					ui.Row().
+						Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center)).
+						Disabled(childDisabled).
+						Children(func() {
+							if fn := ui.Untrack(readItem).Leading; fn != nil {
+								fn()
+							}
+						})
+				case leadingIcon:
+					ui.Icon(func() *ui.SVG { return readItem().Icon }).
+						Style(
+							s.Width(leadingWidth),
+							s.Height(leadingWidth),
+							s.Shrink(0),
+							s.Dynamic(func() s.Attr { return s.TextColor(iconColor()) }),
+						).
+						Disabled(childDisabled).
+						AccessHidden(true)
+				case leadingReserve:
+					ui.Box().Style(s.Width(leadingWidth), s.Height(leadingWidth), s.Shrink(0)).AccessHidden(true)
+				}
+			})
+
+			content := ui.Row().
+				Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).
+				Disabled(childDisabled)
+			contentSize := content.Size()
+
+			content.Children(func() {
+				titleTip := func(elSize ui.Reader[ui.Size]) func() string {
+					return func() string {
+						item := readItem()
+						w := elSize.Get().Width
+						cw := contentSize.Get().Width
+						titleW := titleWidthMemo.Get()
+						titleTrunc := textTruncated(item.Title, titleW, w)
+						ctxHidden := item.Context != "" && cw > 0 && w > 0 && cw-w-6 <= 12
+						detail := formatDetail(item)
+						switch {
+						case titleTrunc && ctxHidden:
+							if detail != "" {
+								return item.Title + "\n" + detail
+							}
+							return item.Title
+						case titleTrunc:
+							return item.Title
+						case ctxHidden:
+							return detail
+						default:
+							return ""
+						}
+					}
+				}
+
+				if o.OnActivate != nil {
+					name := ui.ButtonBase().
+						Label(func() string { return readItem().Title }).
+						Description(func() string { return formatDetail(readItem()) }).
+						Style(
+							s.Height(rowHeight),
+							s.MinWidth(0),
+							s.Shrink(1),
+							s.FontWeight(s.Medium),
+							s.Dynamic(func() s.Attr {
+								tok := tokMemo.Get()
+								return s.Of(
+									s.Width(titleWidthMemo.Get()),
+									s.Radius(tok.Radius.Control),
+									s.TextColor(tok.Text.Primary),
+									s.Pressed(s.TextColor(tok.Text.Secondary)),
+								)
+							}),
+						)
+					releaseBlocked := attachReleaseGuard(name)
+					invokeActivate := func() {
+						if releaseBlocked() || ui.Untrack(rowDisabled) || ui.Untrack(readItem).Disabled {
+							return
+						}
+						o.OnActivate()
+					}
+					name.OnClick(invokeActivate).
+						OnShortcut(0, ui.KeyEnter, invokeActivate)
+					nameSize := name.Size()
+					name.Tooltip(titleTip(nameSize))
+					ui.Watch(tokMemo.Get, func(tok, _ *theme.Tokens) {
+						tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
+					})
+					name.Children(func() {
+						ui.Text(func() string { return readItem().Title }).
+							Style(
+								s.FontWeight(s.Medium),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+								s.MinWidth(0),
+								s.Dynamic(func() s.Attr { return s.FontSize(tokMemo.Get().Typography.Label) }),
+							)
+					})
+				} else {
+					titleEl := ui.Text(func() string { return readItem().Title }).
+						Description(func() string { return formatDetail(readItem()) }).
+						Style(
+							s.FontWeight(s.Medium),
+							s.SingleLine(true),
+							s.Ellipsis("…"),
+							s.MinWidth(0),
+							s.Shrink(1),
+							s.Dynamic(func() s.Attr {
+								tok := tokMemo.Get()
+								return s.Of(
+									s.FontSize(tok.Typography.Label),
+									s.TextColor(tok.Text.Primary),
+									s.Width(titleWidthMemo.Get()),
+								)
+							}),
+						)
+					titleSize := titleEl.Size()
+					titleEl.Tooltip(titleTip(titleSize))
+				}
+
+				ui.Show(func() bool { return readItem().Context != "" }, func() {
+					ui.Row().
+						Style(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Gap(5), s.Align(s.Center), s.Overflow(s.Clip)).
+						Children(func() {
+							ui.Text("·").
+								Style(
+									s.Shrink(0),
+									s.Dynamic(func() s.Attr {
+										tok := tokMemo.Get()
+										return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+									}),
+								).
+								AccessHidden(true)
+							ctxEl := ui.Text(func() string { return readItem().Context }).
+								Style(
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+									s.Grow(1),
+									s.MinWidth(0),
+									s.Dynamic(func() s.Attr {
+										tok := tokMemo.Get()
+										col := tok.Text.Muted
+										if readSelected() || isHovered() {
+											col = tok.Text.Secondary
+										}
+										return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(col))
+									}),
+								)
+							ctxSize := ctxEl.Size()
+							ctxEl.Tooltip(func() string {
+								ctxText := readItem().Context
+								if ctxText == "" {
+									return ""
+								}
+								if hasEmbeddedNewline(ctxText) {
+									return ctxText
+								}
+								w := ctxSize.Get().Width
+								if w <= 0 {
+									return ""
+								}
+								tok := tokMemo.Get()
+								_ = c.Locale()
+								_ = c.Zoom()
+								ctxW := metrics.context.MeasureIn(c, textmeasure.Key{
+									Text: ctxText,
+									Font: tok.Typography.UIFont,
+									Size: tok.Typography.Caption,
+								})
+								if ctxW > w+0.5 {
+									return ctxText
+								}
+								return ""
+							})
+						})
+				})
+			})
+
+			// Trailing / Time slot: custom builder keys on item revision so
+			// replaced closures rebuild cleanly while plain Time updates in place.
+			ui.DynamicOn(func() trailingKey {
+				item := readItem()
+				if item.Trailing != nil {
+					return trailingKey{kind: trailingCustom, rev: readSlotRev()}
+				}
+				if item.Time != "" {
+					return trailingKey{kind: trailingTime}
+				}
+				return trailingKey{kind: trailingNone}
+			}, func(k trailingKey) {
+				if k.kind == trailingNone {
 					return
 				}
-				const inset, width = float32(1.5), float32(2.5)
-				x := r.X + inset
-				if rtl {
-					x = r.X + r.W - inset - width
-				}
-				vPad := min(float32(4), r.H*0.22)
-				painter.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
-			})
-		}
-	} else if tok.Traits.StrokeElevation && hovered {
-		edge := tok.Border.Strong
-		radius := tok.Radius.Control
-		row.Background(tok.Surface.Canvas).Border(0, ui.Transparent).Radius(radius).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, edge, radius, theme.BorderWidthBase)
-		})
-	} else {
-		tok.ApplyInteractive(row, false, hovered, false).Border(0, ui.Transparent).Radius(tok.Radius.Control)
-	}
-	iconColor := tok.Text.Muted
-	switch {
-	case o.Selected:
-		iconColor = tok.Selection.Mark
-	case hovered:
-		iconColor = tok.Text.Secondary
-	}
-	contextColor, timeColor := tok.Text.Muted, tok.Text.Tertiary
-	if o.Selected || hovered {
-		contextColor, timeColor = tok.Text.Secondary, tok.Text.Secondary
-	}
-	row.Children(func() {
-		c.Key("leading")
-		if o.Timeline {
-			rail := tok.Border.Control
-			marker := iconColor
-			if !interactive {
-				marker = tok.Disabled.Icon
-			}
-			strokeMarker := tok.Traits.StrokeElevation
-			halo := tok.Selection.SurfacePressed
-			if !interactive {
-				halo = tok.Disabled.Border
-			}
-			ui.Box(c).Size(leadingWidth, rowHeight).Shrink(0).AccessHidden(true).Draw(func(painter *ui.Painter, r ui.Rect) {
-				x, y := r.X+r.W/2, r.Y+r.H/2
-				const railW = float32(1.5)
-				gap := float32(3.5)
-				if o.Selected {
-					if strokeMarker {
-						gap = 5
-					} else {
-						gap = 4.5
-					}
-				}
-				if !o.First {
-					if h := r.H/2 - gap; h > 0 {
-						painter.Fill(ui.Rect{X: x - railW/2, Y: r.Y, W: railW, H: h}, rail, 0)
-					}
-				}
-				if !o.Last {
-					if h := r.H/2 - gap; h > 0 {
-						painter.Fill(ui.Rect{X: x - railW/2, Y: y + gap, W: railW, H: h}, rail, 0)
-					}
-				}
-				if o.Selected {
-					if strokeMarker {
-						painter.Stroke(ui.Rect{X: x - 5, Y: y - 5, W: 10, H: 10}, marker, 5, 1)
-						painter.Fill(ui.Rect{X: x - 2.75, Y: y - 2.75, W: 5.5, H: 5.5}, marker, 2.75)
-					} else {
-						painter.Fill(ui.Rect{X: x - 5.5, Y: y - 5.5, W: 11, H: 11}, halo, 5.5)
-						painter.Fill(ui.Rect{X: x - 3.25, Y: y - 3.25, W: 6.5, H: 6.5}, marker, 3.25)
-					}
-				} else {
-					painter.Stroke(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, marker, 3.5, 1.5)
-				}
-			})
-		} else if item.Leading != nil {
-			ui.Row(c).Size(leadingWidth, leadingWidth).Shrink(0).Justify(ui.Center).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
-				item.Leading()
-			})
-		} else if item.Icon != nil {
-			ui.Icon(c, item.Icon).Size(leadingWidth, leadingWidth).Shrink(0).TextColor(iconColor).Disabled(childDisabled).AccessHidden(true)
-		} else if o.ReserveLeading {
-			ui.Box(c).Size(leadingWidth, leadingWidth).Shrink(0).AccessHidden(true)
-		}
-		c.Key("content")
-		content := ui.Row(c).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Disabled(childDisabled)
-		contentW := content.LayoutBounds().W
-		content.Children(func() {
-			c.Key("title")
-			attachTitleTooltip := func(el ui.Element) {
-				w := el.LayoutBounds().W
-				titleTruncated := textTruncated(item.Title, titleWidth, w)
-				contextHidden := item.Context != "" && contentW > 0 && w > 0 && contentW-w-6 <= 12
-				switch {
-				case titleTruncated && contextHidden:
-					if detail != "" {
-						el.Tooltip(item.Title + "\n" + detail)
-					} else {
-						el.Tooltip(item.Title)
-					}
-				case titleTruncated:
-					el.Tooltip(item.Title)
-				case contextHidden:
-					el.Tooltip(detail)
-				}
-			}
-			if o.OnActivate != nil {
-				// The row summary owns activation independently of its trailing actions.
-				name := ui.ButtonBase(c).Label(item.Title).Description(detail).Height(rowHeight).
-					Width(titleWidth).MinWidth(0).Shrink(1).Radius(tok.Radius.Control).FontWeight(500).TextColor(tok.Text.Primary).
-					OnClick(o.OnActivate).OnShortcut(0, ui.KeyEnter, o.OnActivate)
-				attachTitleTooltip(name)
-				tok.ConfigureFocusRing(name, false).FocusRingOffset(0)
-				if !name.IsDisabled() && name.Pressed() {
-					name.TextColor(tok.Text.Secondary)
-				}
-				name.Children(func() {
-					ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).SingleLine().Ellipsis("…").MinWidth(0)
-				})
-			} else {
-				titleEl := ui.Text(c, item.Title).FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…").Description(detail).Width(titleWidth).MinWidth(0).Shrink(1)
-				attachTitleTooltip(titleEl)
-			}
-			if item.Context != "" {
-				c.Key("context")
-				// A zero flex basis gives context only the space left after the
-				// name. Weighted shrinking would still shave a fraction from a
-				// short name and trigger an unnecessary native ellipsis.
-				ui.Row(c).Basis(0).Grow(1).MinWidth(0).Gap(5).AlignItems(ui.Center).Clip().Children(func() {
-					ui.Text(c, "·").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ctxEl := ui.Text(c, item.Context).FontSize(tok.Typography.Caption).TextColor(contextColor).
-						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-					if hasEmbeddedNewline(item.Context) {
-						ctxEl.Tooltip(item.Context)
-					} else if w := ctxEl.LayoutBounds().W; w > 0 {
-						ctxW := metrics.context.Measure(c, textmeasure.Key{
-							Text: item.Context,
-							Font: tok.Typography.UIFont,
-							Size: tok.Typography.Caption,
-							Lang: locale,
-						})
-						if ctxW > w+0.5 {
-							ctxEl.Tooltip(item.Context)
+				ui.Row().
+					Style(
+						s.MinWidth(0),
+						s.Shrink(0),
+						s.Justify(s.End),
+						s.Align(s.Center),
+						s.Dynamic(func() s.Attr { return s.Width(readTrailingWidth()) }),
+					).
+					Disabled(childDisabled).
+					Children(func() {
+						if k.kind == trailingCustom {
+							if fn := ui.Untrack(readItem).Trailing; fn != nil {
+								fn()
+							}
+							return
 						}
+						timeEl := ui.Text(func() string { return readItem().Time }).
+							Style(
+								s.FontFeatures("tnum"),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+								s.MinWidth(0),
+								s.Dynamic(func() s.Attr {
+									tok := tokMemo.Get()
+									col := tok.Text.Tertiary
+									if readSelected() || isHovered() {
+										col = tok.Text.Secondary
+									}
+									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(col))
+								}),
+							)
+						timeSize := timeEl.Size()
+						timeEl.Tooltip(func() string {
+							tm := readItem().Time
+							if tm == "" {
+								return ""
+							}
+							if hasEmbeddedNewline(tm) {
+								return tm
+							}
+							w := timeSize.Get().Width
+							if w <= 0 {
+								return ""
+							}
+							tok := tokMemo.Get()
+							_ = c.Locale()
+							_ = c.Zoom()
+							timeW := metrics.time.MeasureIn(c, textmeasure.Key{
+								Text:     tm,
+								Font:     tok.Typography.UIFont,
+								Size:     tok.Typography.Caption,
+								Features: "tnum",
+							})
+							if timeW > w+0.5 {
+								return tm
+							}
+							return ""
+						})
+					})
+			})
+
+			// Actions slot: outer wrapper retains RevealActions wiring while the
+			// inner DynamicOn refreshes opaque builder closures on item updates
+			// (preserving focus path across in-place rebuilds via MyGo DynamicOn).
+			ui.Show(func() bool { return readItem().Actions != nil }, func() {
+				actions := ui.Row().
+					Style(
+						s.Shrink(0),
+						s.Justify(s.End),
+						s.Align(s.Center),
+						s.Dynamic(func() s.Attr { return s.Width(readActionsWidth()) }),
+					).
+					Disabled(childDisabled)
+				actions.Children(func() {
+					if shared != nil && shared.slotRev != nil {
+						actRevSig := ui.NewSignal(ui.Untrack(readSlotRev) + 1).OwnedWrite()
+						var (
+							lastID      string
+							deferredRev uint64
+							hasDeferred bool
+						)
+						if it := ui.Untrack(readItem); it.ID != "" {
+							lastID = it.ID
+						}
+						actAlive := true
+						ui.OnCleanup(func() { actAlive = false })
+						// Passive post-layout probe triggers a deferred Actions rebuild
+						// only after native list layout has committed the row's new
+						// DOM sibling position, keeping focus on the retained ID.
+						actProbe := ui.Box().
+							Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
+							PassThrough(true).
+							IgnoreInput(true).
+							AccessHidden(true).
+							DimDisabled(false)
+						actProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
+							if !actAlive || !hasDeferred {
+								return
+							}
+							target := deferredRev
+							hasDeferred = false
+							c.Post(func() {
+								if actAlive && actRevSig.Peek() != target {
+									actRevSig.Set(target)
+								}
+							})
+						})
+						ui.Watch(readSlotRev, func(rev, _ uint64) {
+							if !actAlive {
+								return
+							}
+							next := rev + 1
+							if actRevSig.Peek() == next {
+								hasDeferred = false
+								return
+							}
+							if actions.Valid() && ui.Untrack(actions.FocusWithin) && shared.rowMoved != nil && shared.rowMoved(lastID) {
+								deferredRev = next
+								hasDeferred = true
+								return
+							}
+							hasDeferred = false
+							actRevSig.Set(next)
+						})
+						ui.DynamicOn(func() uint64 {
+							if readItem().Actions == nil {
+								return 0
+							}
+							return actRevSig.Get()
+						}, func(rev uint64) {
+							if rev == 0 {
+								return
+							}
+							if fn := ui.Untrack(readItem).Actions; fn != nil {
+								fn()
+							}
+						})
+					} else if fn := ui.Untrack(readItem).Actions; fn != nil {
+						fn()
 					}
 				})
-			}
-		})
-		if item.Trailing != nil || item.Time != "" {
-			width := o.TrailingWidth
-			if width <= 0 {
-				width = 44
-			}
-			c.Key("trailing")
-			ui.Row(c).Width(width).MinWidth(0).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).Children(func() {
-				if item.Trailing != nil {
-					item.Trailing()
-				} else {
-					timeEl := ui.Text(c, item.Time).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(timeColor).
-						SingleLine().Ellipsis("…").MinWidth(0)
-					if hasEmbeddedNewline(item.Time) {
-						timeEl.Tooltip(item.Time)
-					} else if w := timeEl.LayoutBounds().W; w > 0 {
-						timeW := metrics.time.Measure(c, textmeasure.Key{
-							Text:     item.Time,
-							Font:     tok.Typography.UIFont,
-							Size:     tok.Typography.Caption,
-							Features: "tnum",
-							Lang:     locale,
-						})
-						if timeW > w+0.5 {
-							timeEl.Tooltip(item.Time)
-						}
-					}
+				if o.RevealActions {
+					revReader := ui.NewMemo(readActionsRevealed)
+					disReader := ui.NewMemo(func() bool { return !isInteractive() })
+					overlay.ApplyActionReveal(row, actions, overlay.ActionRevealOptions{
+						HoverHub:              hoverHub,
+						RevealedReader:        revReader,
+						DisabledReader:        disReader,
+						IgnoreInputWhenHidden: hostOwnsKeyboard,
+					})
 				}
 			})
-		}
-		if item.Actions != nil {
-			width := o.ActionsWidth
-			if width <= 0 {
-				width = 28
-			}
-			c.Key("actions")
-			actions := ui.Row(c).Width(width).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Disabled(childDisabled).
-				Children(func() { item.Actions() })
-			if o.RevealActions {
-				overlay.ApplyActionReveal(c, row, actions, overlay.ActionRevealOptions{
-					Revealed:              o.ActionsRevealed,
-					IgnoreInputWhenHidden: hostOwnsKeyboard,
-				})
-			}
-		}
-	})
-	return row
+		})
+		return row
+	}
+
+	if outer.Valid() {
+		outer.Children(func() {
+			buildInner()
+		})
+		return outer
+	}
+	return buildInner()
 }

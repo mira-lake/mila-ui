@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestLargeInputBuildsOnlyViewportRows(t *testing.T) {
@@ -15,26 +18,27 @@ func TestLargeInputBuildsOnlyViewportRows(t *testing.T) {
 		items[i] = list.Item{ID: fmt.Sprint(i), Title: fmt.Sprintf("Record %d", i), Trailing: func() { rowBuilds++ }}
 	}
 	var state list.State
-	expanded := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, items, list.Options{Limit: 5, Expanded: expanded}).Width(300).Height(112)
-	}, 320, 120)
+	expanded := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		list.List(&state, items, list.Options{Limit: 5, ExpandedFunc: expanded.Get}).
+			Style(s.Width(300), s.Height(112))
+	}, testkit.WithSize(320, 120))
 	if rowBuilds < 1 || rowBuilds > 5 {
 		t.Fatalf("collapsed window built %d rows", rowBuilds)
 	}
-	expanded = true
+	expanded.Set(true)
 	rowBuilds = 0
 	state.Reveal(items[len(items)-1].ID)
-	tt.Frame()
-	target, ok := tt.AccessByRole(ui.RoleListItem, items[len(items)-1].Title)
+	h.Frame()
+	target, ok := h.AccessByRole(ui.RoleListItem, items[len(items)-1].Title)
 	if !ok || target.Offscreen || rowBuilds > 32 {
 		t.Fatalf("bounded reveal: target found=%t offscreen=%t row builds=%d", ok, target.Offscreen, rowBuilds)
 	}
 	t.Logf("expanded reveal built %d rows across all passes", rowBuilds)
 }
 
-// BenchmarkCollapsedWindowFrame includes warm rebuild, layout and software
-// paint of five rows and the expansion control. Input data creation is untimed.
+// BenchmarkCollapsedWindowFrame measures warm frame layout and software paint
+// of five visible rows and the expansion control. Input data creation is untimed.
 func BenchmarkCollapsedWindowFrame(b *testing.B) {
 	for _, n := range []int{100, 100000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
@@ -43,22 +47,28 @@ func BenchmarkCollapsedWindowFrame(b *testing.B) {
 				items[i] = list.Item{ID: fmt.Sprint(i), Title: "Record", Context: "Documents"}
 			}
 			var state list.State
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				list.List(c, &state, items, list.Options{
-					Limit: 5, SelectedID: "0", OnExpandedChange: func(bool) {},
-				}).Width(300)
+			selected := ui.NewSignal("0")
+			tt := ui.NewTester(func() {
+				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+				list.List(&state, items, list.Options{
+					Limit:            5,
+					SelectedIDFunc:   selected.Get,
+					OnExpandedChange: func(bool) {},
+				}).Style(s.Width(300))
 			}, 320, 180)
-			before := builds
 			b.ReportAllocs()
 			b.ResetTimer()
-			for range b.N {
+			for i := range b.N {
+				if i%2 == 0 {
+					selected.Set("0")
+				} else {
+					selected.Set("1")
+				}
 				tt.Frame()
 			}
 			b.StopTimer()
-			if builds-before < b.N || tt.Image().Bounds().Dy() != 180 {
-				b.Fatal("benchmark did not rebuild and paint")
+			if tt.Image().Bounds().Dy() != 180 {
+				b.Fatal("benchmark did not paint")
 			}
 		})
 	}

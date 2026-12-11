@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 )
 
@@ -16,21 +17,21 @@ func TestActivityHeatmapReadoutShrinkWrapsContent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		heatmap.ActivityHeatmap(c, &state, heatmap.ActivityHeatmapOptions{
+	h := testkit.New(t, func() {
+		heatmap.ActivityHeatmap(&state, heatmap.ActivityHeatmapOptions{
 			Label:        "Activity",
 			CellSize:     14,
 			ReduceMotion: true,
 		})
-	}, 480, 260)
-	tt.Frame()
-	cell, ok := tt.AccessByRole(ui.RoleButton, "2025-01-02 · 7")
+	}, testkit.WithSize(480, 260))
+	h.Frame()
+	cell, ok := h.AccessByRole(ui.RoleButton, "2025-01-02 · 7")
 	if !ok {
 		t.Fatal("missing heatmap cell")
 	}
-	tt.Move(cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2)
-	tt.Frame()
-	tip, ok := tt.AccessByRole(ui.RoleTooltip, "2025-01-02 · 7")
+	h.MoveTo(ui.Point{X: cell.Bounds.X + cell.Bounds.W/2, Y: cell.Bounds.Y + cell.Bounds.H/2})
+	h.Frame()
+	tip, ok := h.AccessByRole(ui.RoleTooltip, "2025-01-02 · 7")
 	if !ok {
 		t.Fatal("hovering heatmap cell did not show readout tooltip")
 	}

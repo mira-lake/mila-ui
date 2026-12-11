@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 )
 
@@ -23,37 +25,42 @@ func TestActivityHeatmapUnavailableMidWaveSettlesImmediately(t *testing.T) {
 		{"error", false, false, false, "Offline"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var s heatmap.ActivityHeatmapState
-			if err := s.Replace("2025-01-01", "2025-03-31", []heatmap.HeatmapDay{
+			var st heatmap.ActivityHeatmapState
+			if err := st.Replace("2025-01-01", "2025-03-31", []heatmap.HeatmapDay{
 				{Date: "2025-01-10", Value: 12},
 				{Date: "2025-02-14", Value: 48},
 			}); err != nil {
 				t.Fatal(err)
 			}
-			active := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				o := heatmap.ActivityHeatmapOptions{Unit: "events"}
-				if active {
-					o.Disabled = tc.disabled
-					o.Loading = tc.loading
-					o.Error = tc.errText
+			activeSig := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				o := heatmap.ActivityHeatmapOptions{
+					Unit:         "events",
+					DisabledFunc: func() bool { return activeSig.Get() && tc.disabled },
+					LoadingFunc:  func() bool { return activeSig.Get() && tc.loading },
+					ErrorFunc: func() string {
+						if activeSig.Get() {
+							return tc.errText
+						}
+						return ""
+					},
 				}
-				ui.Column(c).Fill().Disabled(active && tc.ancestor).Children(func() {
-					heatmap.ActivityHeatmap(c, &s, o)
+				ui.Column().Style(s.Size(s.Fill)).Disabled(func() bool { return activeSig.Get() && tc.ancestor }).Children(func() {
+					heatmap.ActivityHeatmap(&st, o)
 				})
-			}, 560, 260)
-			tt.Frame()
-			if !tt.FramePending() {
+			}, testkit.WithSize(560, 260))
+			h.Frame()
+			if !framePending(h) {
 				t.Fatal("expected active wave before making heatmap unavailable")
 			}
-			active = true
-			tt.Frame()
-			if tt.FramePending() {
+			activeSig.Set(true)
+			h.Frame()
+			if framePending(h) {
 				t.Fatalf("heatmap (%s) kept scheduling frames while unavailable", tc.name)
 			}
-			snap := bytes.Clone(tt.Image().Pix)
-			tt.Advance(300 * time.Millisecond)
-			if tt.FramePending() || !bytes.Equal(snap, tt.Image().Pix) {
+			snap := bytes.Clone(h.Image().Pix)
+			h.Advance(300 * time.Millisecond)
+			if framePending(h) || !bytes.Equal(snap, h.Image().Pix) {
 				t.Fatalf("heatmap (%s) continued animating while unavailable", tc.name)
 			}
 		})

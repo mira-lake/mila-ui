@@ -1,15 +1,15 @@
 package selectionbar
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,20 +33,30 @@ type Action struct {
 // NounPlural name the selected objects for the visible and announced count;
 // empty values use localized "item"/"items". OnClear only reports the intent to
 // clear and must reset the host's selection. Floating selects the raised
-// bounded-container appearance; placement remains with the caller. ReturnFocus,
-// when set, receives focus if the keyboard focus is still inside the bar when
-// the host clears the selection, including after asynchronous actions.
-// ReduceMotion removes surface travel and digit rolling while keeping fades.
+// bounded-container appearance; placement remains with the caller. ReturnFocus
+// or ReturnFocusFunc, when set, receives focus if the keyboard focus is still
+// inside the bar when the host clears the selection, including after
+// asynchronous actions. ReduceMotion removes surface travel and digit rolling
+// while keeping fades. Optional *Func fields override their static counterparts
+// reactively when non-nil.
 type Options struct {
-	Count        int
-	Total        int
-	Actions      []Action
-	Noun         string
-	NounPlural   string
-	OnClear      func()
-	Floating     bool
-	ReturnFocus  *ui.Handle
-	ReduceMotion bool
+	Count            int
+	CountFunc        func() int
+	Total            int
+	TotalFunc        func() int
+	Actions          []Action
+	ActionsFunc      func() []Action
+	Noun             string
+	NounFunc         func() string
+	NounPlural       string
+	NounPluralFunc   func() string
+	OnClear          func()
+	Floating         bool
+	FloatingFunc     func() bool
+	ReturnFocus      *ui.Element
+	ReturnFocusFunc  func() ui.Element
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }
 
 const (
@@ -60,245 +70,710 @@ const (
 	actionMaxWidth               = float32(200)
 )
 
-type barState struct {
-	shown     bool
-	entering  bool
-	exiting   bool
-	exitAt    time.Time
-	last      Options
-	lastCount int
-	announced bool
-	countDown bool
+var (
+	enterSpring = ui.Animation{
+		Spring: ui.SpringOptions{Duration: enterDuration, Bounce: 0.14},
+	}
+	reducedEnterAnim = ui.Animation{
+		Duration:  reducedEnterDuration,
+		Ease:      ui.EaseOut,
+		NonMotion: true,
+	}
+	exitTravelAnim = ui.Animation{
+		Duration: exitDuration,
+		Ease:     ui.EaseOut,
+	}
+	exitFadeAnim = ui.Animation{
+		Duration:  exitDuration,
+		Ease:      ui.EaseOut,
+		NonMotion: true,
+	}
+	reducedExitFadeAnim = ui.Animation{
+		Duration:  reducedExitDuration,
+		Ease:      ui.EaseOut,
+		NonMotion: true,
+	}
+	probeOverlayStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.MinWidth(1),
+		s.MinHeight(1),
+	)
+)
+
+type barSnapshot struct {
+	count      int
+	total      int
+	actions    []Action
+	noun       string
+	nounPlural string
+	floating   bool
 }
 
-// Bar renders the selection bar for the current host facts. Call it every pass
-// of the view that owns the selection, even while Count is zero: the returned
-// element is a zero-height placement slot that lets an exit finish and keeps
-// the next entrance state local to this instance. Key the original collection
-// or bar before calling. Count, actions and callbacks remain host-owned.
-func Bar(c *ui.Context, o Options) ui.Element {
-	if o.Count < 0 {
-		o.Count = 0
-	}
-	// The wrapper is the retained identity for this bar. It stays content-sized
-	// so a floating host can centre it inside its own bounded container.
-	root := ui.Row(c).Shrink(0).MinHeight(0).MaxWidthPercent(100).MinWidth(0)
-	st := ui.Local(root, "selectionbar", func() barState { return barState{} })
-	if st == nil {
-		return root
-	}
-	focus := handlepool.Local(c, root, "focus-handle")
-	root.Bind(focus)
+// Bar renders the selection bar for the current host facts. Mount it once
+// inside the view that owns the selection, even while Count is zero: the
+// returned element is a zero-height placement slot that lets an exit finish
+// and keeps entrance state local to this instance. Count, actions and
+// callbacks remain host-owned.
+func Bar(o Options) ui.Element {
+	c := ui.Current()
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
-	now := c.Now()
-	draw := o
-	switch {
-	case o.Count > 0:
-		if !st.shown {
-			st.shown, st.entering = true, true
-			st.lastCount, st.announced = 0, false
+	readCount := func() int {
+		v := o.Count
+		if o.CountFunc != nil {
+			v = o.CountFunc()
 		}
-		st.exiting = false
-		if !st.announced || o.Count != st.lastCount {
-			st.countDown = st.announced && o.Count < st.lastCount
-			c.Announce(countSentence(c, o, o.Count))
+		if v < 0 {
+			return 0
 		}
-		st.announced = true
-		st.lastCount = o.Count
-		st.last = cloneOptions(o, st.last.Actions)
-	case st.shown:
-		if !st.exiting {
-			// Read committed focus before disabling the disappearing children.
-			// This also handles delayed actions and external count changes,
-			// without pulling focus back after the person moved elsewhere.
-			if o.ReturnFocus != nil && focus.FocusWithin(c) {
-				o.ReturnFocus.Focus(c)
-			}
-			st.exiting = true
-			st.exitAt = now.Add(exitAnimationDuration(c, o))
-			st.announced = false
-		}
-		remaining := st.exitAt.Sub(now)
-		if remaining <= 0 {
-			st.shown, st.entering, st.exiting = false, false, false
-			clear(st.last.Actions)
-			st.lastCount, st.last = 0, Options{}
-			return root
-		}
-		// A pending native wake-up is re-armed with the remaining time on
-		// every build, as MyGo owns no persistent timer for a view.
-		c.After(remaining)
-		// Keep the last visible facts while the bar leaves; the selection is
-		// already empty and the bar must not claim otherwise during its exit.
-		draw = st.last
-		draw.ReduceMotion = o.ReduceMotion
-	default:
-		return root
+		return v
 	}
+	readTotal := func() int {
+		if o.TotalFunc != nil {
+			return o.TotalFunc()
+		}
+		return o.Total
+	}
+	readActions := func() []Action {
+		if o.ActionsFunc != nil {
+			return o.ActionsFunc()
+		}
+		return o.Actions
+	}
+	readNoun := func() string {
+		if o.NounFunc != nil {
+			return o.NounFunc()
+		}
+		return o.Noun
+	}
+	readNounPlural := func() string {
+		if o.NounPluralFunc != nil {
+			return o.NounPluralFunc()
+		}
+		return o.NounPlural
+	}
+	readFloating := func() bool {
+		if o.FloatingFunc != nil {
+			return o.FloatingFunc()
+		}
+		return o.Floating
+	}
+	resolveReturnFocus := func() ui.Element {
+		if o.ReturnFocusFunc != nil {
+			return ui.Untrack(o.ReturnFocusFunc)
+		}
+		if o.ReturnFocus != nil {
+			return *o.ReturnFocus
+		}
+		return ui.Element{}
+	}
+
+	// The wrapper is the retained identity for this bar. It stays content-sized
+	// so a floating host can center it inside its own bounded container.
+	root := ui.Row().Style(
+		s.NoShrink(true),
+		s.MinHeight(0),
+		s.MaxWidth(s.Percent(100)),
+		s.MinWidth(0),
+	)
+	probe := attachScopeProbe(c, root)
+	tokens := probe.tokens()
+	inView := probe.inView()
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	yAnim := ui.NewAnimated(0, enterSpring)
+	scaleAnim := ui.NewAnimated(1, enterSpring)
+	opacityAnim := ui.NewAnimated(1, enterSpring)
+
+	initCount := ui.Untrack(readCount)
+	initSnap := barSnapshot{}
+	if initCount > 0 {
+		initSnap = barSnapshot{
+			count:      initCount,
+			total:      ui.Untrack(readTotal),
+			actions:    slices.Clone(ui.Untrack(readActions)),
+			noun:       ui.Untrack(readNoun),
+			nounPlural: ui.Untrack(readNounPlural),
+			floating:   ui.Untrack(readFloating),
+		}
+	}
+
+	mountedSig := ui.NewSignal(initCount > 0).OwnedWrite()
+	exitingSig := ui.NewSignal(false).OwnedWrite()
+	snapSig := ui.NewSignalFunc(initSnap, nil).OwnedWrite()
+
+	var cancelExit func()
+	stopExitTimer := func() {
+		if cancelExit != nil {
+			cancelExit()
+			cancelExit = nil
+		}
+	}
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		stopExitTimer()
+	})
+
+	startEntrance := func(still, snapNow bool) {
+		if snapNow {
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+			opacityAnim.Jump(1)
+			return
+		}
+		if still {
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+			opacityAnim.Jump(0)
+			opacityAnim.Animate(1, reducedEnterAnim)
+			return
+		}
+		yAnim.Jump(8)
+		scaleAnim.Jump(0.96)
+		opacityAnim.Jump(0)
+		yAnim.Animate(0, enterSpring)
+		scaleAnim.Animate(1, enterSpring)
+		opacityAnim.Animate(1, enterSpring)
+	}
+
+	startExit := func(still, snapNow bool) {
+		stopExitTimer()
+		if snapNow {
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+			opacityAnim.Jump(0)
+			exitingSig.Set(false)
+			mountedSig.Set(false)
+			snapSig.Set(barSnapshot{})
+			return
+		}
+		dur := exitDuration
+		fadeA := exitFadeAnim
+		if still {
+			dur = reducedExitDuration
+			fadeA = reducedExitFadeAnim
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+		} else {
+			yAnim.Animate(6, exitTravelAnim)
+			scaleAnim.Animate(0.985, exitTravelAnim)
+		}
+		opacityAnim.Animate(0, fadeA)
+		exitingSig.Set(true)
+		cancelExit = c.After(dur, func() {
+			cancelExit = nil
+			if !alive || !exitingSig.Peek() {
+				return
+			}
+			exitingSig.Set(false)
+			mountedSig.Set(false)
+			snapSig.Set(barSnapshot{})
+		})
+	}
+
+	shown := false
+	lastCount := 0
+	announced := false
+
+	var latestActions []Action
+	var actionsSeq uint64
+	actionsGenMemo := ui.NewMemoFunc(func() uint64 {
+		latestActions = slices.Clone(readActions())
+		actionsSeq++
+		return actionsSeq
+	}, nil)
+
+	type hostFacts struct {
+		count      int
+		total      int
+		actionsGen uint64
+		noun       string
+		nounPlural string
+		floating   bool
+		still      bool
+		hidden     bool
+		active     bool
+		disabled   bool
+		visible    bool
+	}
+
+	ui.Watch(func() hostFacts {
+		return hostFacts{
+			count:      readCount(),
+			total:      readTotal(),
+			actionsGen: actionsGenMemo.Get(),
+			noun:       readNoun(),
+			nounPlural: readNounPlural(),
+			floating:   readFloating(),
+			still:      reduced.Get(),
+			hidden:     winHidden.Get(),
+			active:     winActive.Get(),
+			disabled:   probe.getDisabled(),
+			visible:    inView.Get(),
+		}
+	}, func(next, prev hostFacts) {
+		snapNow := next.hidden || !next.active || !next.visible || next.disabled
+
+		if next.count > 0 {
+			wasShown := shown
+			wasExiting := exitingSig.Peek()
+			stopExitTimer()
+			exitingSig.Set(false)
+
+			snap := barSnapshot{
+				count:      next.count,
+				total:      next.total,
+				actions:    slices.Clone(latestActions),
+				noun:       next.noun,
+				nounPlural: next.nounPlural,
+				floating:   next.floating,
+			}
+			snapSig.Set(snap)
+			mountedSig.Set(true)
+
+			if !wasShown {
+				shown = true
+				announced = false
+				lastCount = 0
+				startEntrance(next.still, snapNow)
+			} else if wasExiting {
+				if snapNow {
+					yAnim.Jump(0)
+					scaleAnim.Jump(1)
+					opacityAnim.Jump(1)
+				} else if next.still {
+					yAnim.Jump(0)
+					scaleAnim.Jump(1)
+					opacityAnim.Animate(1, reducedEnterAnim)
+				} else {
+					yAnim.Animate(0, enterSpring)
+					scaleAnim.Animate(1, enterSpring)
+					opacityAnim.Animate(1, enterSpring)
+				}
+			} else if next.still && !prev.still {
+				// Live ReduceMotion settles spatial entrance travel without
+				// restarting it later or disturbing focus inside the bar.
+				yAnim.Jump(0)
+				scaleAnim.Jump(1)
+			} else if snapNow {
+				yAnim.Jump(0)
+				scaleAnim.Jump(1)
+				opacityAnim.Jump(1)
+			}
+
+			if !announced || next.count != lastCount {
+				c.Announce(countSentence(c, snap, next.count))
+			}
+			announced = true
+			lastCount = next.count
+			return
+		}
+
+		// next.count == 0
+		if !shown {
+			return
+		}
+		if !exitingSig.Peek() {
+			// Read committed focus before disabling the disappearing children.
+			// Handles clear button, async actions, and external count clears
+			// without pulling focus back when focus moved elsewhere.
+			if ui.Untrack(root.FocusWithin) {
+				if target := resolveReturnFocus(); target.Valid() {
+					target.Focus()
+				}
+			}
+			announced = false
+			lastCount = 0
+			startExit(next.still, snapNow)
+			if snapNow {
+				shown = false
+			}
+			return
+		}
+		// Already exiting: settle immediately if hidden/disabled/offscreen, or
+		// drop spatial travel if ReduceMotion turns on mid-exit.
+		if snapNow {
+			stopExitTimer()
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+			opacityAnim.Jump(0)
+			exitingSig.Set(false)
+			mountedSig.Set(false)
+			snapSig.Set(barSnapshot{})
+			shown = false
+		} else if next.still && !prev.still {
+			yAnim.Jump(0)
+			scaleAnim.Jump(1)
+		}
+	})
+
+	// Clear shown flag when the exit timer finishes naturally.
+	ui.Watch(mountedSig.Get, func(mounted, _ bool) {
+		if !mounted {
+			shown = false
+			announced = false
+			lastCount = 0
+		}
+	})
 
 	root.Children(func() {
-		buildBar(c, root, st, draw, st.countDown)
+		canAnimateContent := ui.NewMemo(func() bool {
+			return inView.Get() && !winHidden.Get() && winActive.Get() && !probe.getDisabled()
+		})
+		ui.Show(mountedSig.Get, func() {
+			buildBar(c, tokens, snapSig, exitingSig, reduced, canAnimateContent, probe, readCount, readActions, o, yAnim, scaleAnim, opacityAnim)
+		})
 	})
+
 	return root
 }
 
-func buildBar(c *ui.Context, root ui.Element, st *barState, o Options, down bool) {
-	tok := theme.TokensOf(c)
-	bar := ui.Row(c).MinHeight(barMinHeight).Shrink(0).MaxWidthPercent(100).MinWidth(0).
-		Padding(6, 8).Gap(theme.SpaceInline).AlignItems(ui.Center).Wrap().
-		Role(ui.RoleToolbar).
-		Label(i18n.Text(c, "selectionBarLabel", nil)).
-		Description(countSentence(c, o, o.Count))
-	if o.Floating {
-		// Reuse the shared floating material and shadow. The caller still owns
-		// the bounded container and the bar's position inside it.
-		tok.ApplyFloating(bar)
-	} else {
-		bar.Background(tok.Surface.Base).Radius(tok.Radius.Control).Border(1, tok.Border.Base)
-	}
-	if st.exiting {
-		// The bar stays in layout while it fades so the surrounding content does
-		// not jump under a half-visible surface. It is neither focusable nor
-		// clickable during that frame interval and is removed when the fade ends.
-		bar.Disabled(true).DimDisabled(false).AccessHidden(true)
-	}
-	bar.Children(func() {
-		countBlock(c, o, down)
-		for i, a := range o.Actions {
-			actionButton(c, o, i, a)
-		}
-		clearButton(c, o)
-	})
+func buildBar(
+	c *ui.Context,
+	tokens ui.Reader[*theme.Tokens],
+	snapSig *ui.Signal[barSnapshot],
+	exitingSig *ui.Signal[bool],
+	reduced ui.Reader[bool],
+	canAnimateContent ui.Reader[bool],
+	probe *scopeProbe,
+	readCount func() int,
+	readActions func() []Action,
+	o Options,
+	yAnim, scaleAnim, opacityAnim *ui.Animated,
+) {
+	wrap := ui.Row().Style(
+		s.NoShrink(true),
+		s.MinHeight(0),
+		s.MaxWidth(s.Percent(100)),
+		s.MinWidth(0),
+		ui.LivePose(ui.AnimatedPose{Y: yAnim, Scale: scaleAnim}),
+	)
 
-	travel, fade := ui.Pose{}, ui.Pose{}
-	still := reduced(c, o)
-	travelAnim := ui.Animation{Spring: ui.SpringOptions{Duration: enterDuration, Bounce: .14}}
-	fadeAnim := travelAnim
-	if still {
-		fadeAnim = ui.Animation{Duration: reducedEnterDuration, Ease: ui.EaseOut, NonMotion: true}
-	}
-	switch {
-	case st.exiting:
-		travel = ui.Pose{Y: 6, Scale: .985}
-		fade.Fade = 1
-		travelAnim = ui.Animation{Duration: exitAnimationDuration(c, o), Ease: ui.EaseOut}
-		fadeAnim = travelAnim
-	case st.entering:
-		travel = ui.Pose{Y: 8, Scale: .96}
-		fade.Fade = 1
-		st.entering = false
-		// Seed the poses before animating to rest on the next build.
-		c.Invalidate()
-	}
-	// Dropping the wrapper's spatial pose settles it immediately. The bar
-	// retains its own fade channel and native focus identity.
-	if !still {
-		root.AnimatePose(travel, travelAnim)
-	}
-	bar.AnimatePose(fade, fadeAnim)
+	wrap.Children(func() {
+		bar := ui.Row().
+			Role(ui.RoleToolbar).
+			Label(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectionBarLabel", nil)
+			}).
+			Description(func() string {
+				snap := snapSig.Get()
+				return countSentence(c, snap, snap.count)
+			}).
+			Disabled(exitingSig.Get).
+			DimDisabled(false).
+			AccessHidden(exitingSig.Get).
+			MaterialFunc(func() ui.Material {
+				if !snapSig.Get().floating {
+					return nil
+				}
+				return tokens.Get().FloatingMaterial()
+			}).
+			Style(
+				s.MinHeight(barMinHeight),
+				s.NoShrink(true),
+				s.MaxWidth(s.Percent(100)),
+				s.MinWidth(0),
+				s.Padding(6, 8),
+				s.Gap(theme.SpaceInline),
+				s.Align(s.Center),
+				s.Wrap(true),
+				ui.LiveOpacity(opacityAnim),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					if snapSig.Get().floating {
+						return tok.FloatingStyle()
+					}
+					return s.Of(
+						s.Background(tok.Surface.Base),
+						s.Radius(tok.Radius.Control),
+						s.BorderWidth(theme.BorderWidthBase),
+						s.BorderColor(tok.Border.Base),
+					)
+				}),
+			)
+
+		bar.Children(func() {
+			countBlock(c, tokens, snapSig, reduced, canAnimateContent, o)
+			actionButtons(c, snapSig, exitingSig, reduced, probe, readCount, readActions, o)
+			clearButton(c, exitingSig, reduced, probe, readCount, o)
+		})
+	})
 }
 
-func countBlock(c *ui.Context, o Options, down bool) {
-	tok := theme.TokensOf(c)
-	block := ui.Row(c).Shrink(1).MinWidth(0).MaxWidthPercent(100).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		PaddingEnd(10).BorderColor(tok.Border.Base).BorderEndWidth(1)
+func countBlock(
+	c *ui.Context,
+	tokens ui.Reader[*theme.Tokens],
+	snapSig *ui.Signal[barSnapshot],
+	reduced ui.Reader[bool],
+	canAnimateContent ui.Reader[bool],
+	o Options,
+) {
+	countStrMemo := ui.NewMemo(func() string {
+		return strconv.Itoa(snapSig.Get().count)
+	})
+	nounStrMemo := ui.NewMemo(func() string {
+		snap := snapSig.Get()
+		return nounFor(c, snap, snap.count)
+	})
+	countWidthMemo := ui.NewMemo(func() float32 {
+		tok := tokens.Get()
+		_ = c.Locale()
+		_ = c.Zoom()
+		snap := snapSig.Get()
+		return countSlotWidth(c, tok, snap)
+	})
+	nounWidthMemo := ui.NewMemo(func() float32 {
+		tok := tokens.Get()
+		_ = c.Locale()
+		_ = c.Zoom()
+		snap := snapSig.Get()
+		return nounSlotWidth(c, tok, snap)
+	})
+
+	block := ui.Row().Style(
+		s.Shrink(1),
+		s.MinWidth(0),
+		s.MaxWidth(s.Percent(100)),
+		s.Align(s.Center),
+		s.Gap(theme.SpaceMicro),
+		s.PaddingEnd(10),
+		s.BorderWidth(s.Pad(0, 1, 0, 0).Logical()),
+		s.Dynamic(func() s.Attr {
+			return s.BorderColor(tokens.Get().Border.Base)
+		}),
+	)
+
 	block.Children(func() {
-		c.Key("count")
-		// Explicit instance reduction must match the native preference for
-		// content as well as the enclosing surface pose.
-		numeric := ui.ContentTransition{Numeric: !reduced(c, o), Down: down}
-		ui.Text(c, strconv.Itoa(o.Count)).
-			Width(countSlotWidth(c, o)).Shrink(0).
-			TextAlign(ui.End).
-			FontSize(tok.Typography.Body).FontWeight(600).FontFeatures("tnum").
-			SingleLine().
-			ContentTransition(numeric)
-		c.Key("noun")
-		ui.Text(c, nounFor(c, o, o.Count)).
-			Width(nounSlotWidth(c, o)).MinWidth(0).Shrink(1).
-			FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Muted).
-			SingleLine().Ellipsis("…").
-			ContentTransition(ui.ContentTransition{})
+		ui.DynamicOn(canAnimateContent.Get, func(animated bool) {
+			countEl := ui.Text(countStrMemo.Get).Style(
+				s.NoShrink(true),
+				s.TextAlign(s.End),
+				s.FontWeight(s.Semibold),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+				s.Dynamic(func() s.Attr {
+					return s.Of(
+						s.Width(countWidthMemo.Get()),
+						s.FontSize(tokens.Get().Typography.Body),
+					)
+				}),
+			)
+			// Match instance ReduceMotion with system ReduceMotion on numeric rolling:
+			// update ContentTransition whenever reduced changes so reduced motion
+			// fades digits in place without vertical travel. When not paint-visible
+			// (offscreen, hidden, inactive, or disabled), mount plain text so native
+			// ContentTransition never starts or continues animating out of view.
+			if animated {
+				if o.ReduceMotion && o.ReduceMotionFunc == nil {
+					countEl.ContentTransition(ui.ContentTransition{Numeric: false})
+				} else {
+					ui.Watch(func() bool {
+						_ = c.Preferences()
+						return reduced.Get()
+					}, func(still, _ bool) {
+						if countEl.Valid() {
+							countEl.ContentTransition(ui.ContentTransition{Numeric: !still})
+						}
+					})
+				}
+			}
+
+			nounEl := ui.Text(nounStrMemo.Get).Style(
+				s.MinWidth(0),
+				s.Shrink(1),
+				s.FontWeight(s.Medium),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.Width(nounWidthMemo.Get()),
+						s.FontSize(tok.Typography.Body),
+						s.TextColor(tok.Text.Muted),
+					)
+				}),
+			)
+			if animated {
+				nounEl.ContentTransition(ui.ContentTransition{})
+			}
+		})
 	})
 }
 
-func countSlotWidth(c *ui.Context, o Options) float32 {
-	tok := theme.TokensOf(c)
-	n := max(o.Total, o.Count)
+func countSlotWidth(c *ui.Context, tok *theme.Tokens, snap barSnapshot) float32 {
+	n := max(snap.total, snap.count)
 	digits := len(strconv.Itoa(n))
 	if digits < countSlotMinDigits {
 		digits = countSlotMinDigits
 	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text: strings.Repeat("0", digits), Font: tok.Typography.UIFont,
-		Size: tok.Typography.Body, Weight: 600, Features: "tnum",
-	})
-	return w + 2
+	sample := strings.Repeat("0", digits)
+	attr := s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
+	if tok.Typography.UIFont != "" {
+		attr = s.Of(s.Font(tok.Typography.UIFont), attr)
+	}
+	return c.ShapeText(sample, attr, 0).Width + 2
 }
 
-func nounSlotWidth(c *ui.Context, o Options) float32 {
-	tok := theme.TokensOf(c)
-	measure := func(text string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{
-			Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Body, Weight: 500,
-		})
-		return w
+func nounSlotWidth(c *ui.Context, tok *theme.Tokens, snap barSnapshot) float32 {
+	attr := s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
+	if tok.Typography.UIFont != "" {
+		attr = s.Of(s.Font(tok.Typography.UIFont), attr)
 	}
-	w := max(measure(nounFor(c, o, 1)), measure(nounFor(c, o, 2)))
+	w := max(
+		c.ShapeText(nounFor(c, snap, 1), attr, 0).Width,
+		c.ShapeText(nounFor(c, snap, 2), attr, 0).Width,
+	)
 	return min(w+1, nounSlotMaxWidth)
 }
 
-func nounFor(c *ui.Context, o Options, count int) string {
+func nounFor(c *ui.Context, snap barSnapshot, count int) string {
+	loc := i18n.ResolveLocaleIn(c)
 	if count == 1 {
-		if o.Noun != "" {
-			return o.Noun
+		if snap.noun != "" {
+			return snap.noun
 		}
-		return i18n.Text(c, "selectionBarItem", nil)
+		return i18n.TextFor(loc, "selectionBarItem", nil)
 	}
-	if o.NounPlural != "" {
-		return o.NounPlural
+	if snap.nounPlural != "" {
+		return snap.nounPlural
 	}
-	if o.Noun != "" {
-		return o.Noun
+	if snap.noun != "" {
+		return snap.noun
 	}
-	return i18n.Text(c, "selectionBarItems", nil)
+	return i18n.TextFor(loc, "selectionBarItems", nil)
 }
 
-func countSentence(c *ui.Context, o Options, count int) string {
-	return i18n.Text(c, "selectionBarAnnounce", map[string]any{
+func countSentence(c *ui.Context, snap barSnapshot, count int) string {
+	loc := i18n.ResolveLocaleIn(c)
+	return i18n.TextFor(loc, "selectionBarAnnounce", map[string]any{
 		"count": count,
-		"noun":  nounFor(c, o, count),
+		"noun":  nounFor(c, snap, count),
 	})
 }
 
-func exitAnimationDuration(c *ui.Context, o Options) time.Duration {
-	if reduced(c, o) {
-		return reducedExitDuration
+func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
+	if fn != nil {
+		return motion.Reduced(fn)
 	}
-	return exitDuration
+	return motion.Reduced(local)
 }
 
-func reduced(c *ui.Context, o Options) bool {
-	return motion.Reduced(c, o.ReduceMotion)
+type scopeProbe struct {
+	box           ui.Element
+	disabled      bool
+	disSig        *ui.Signal[bool]
+	baseTokens    ui.Reader[*theme.Tokens]
+	overrideTheme *ui.Signal[*ui.Theme]
+	alive         bool
 }
 
-func cloneOptions(o Options, dst []Action) Options {
-	prevLen := len(dst)
-	if len(o.Actions) == 0 {
-		clear(dst)
-		o.Actions = dst[:0]
-		return o
-	}
-	if cap(dst) >= len(o.Actions) {
-		dst = dst[:len(o.Actions)]
-		copy(dst, o.Actions)
-		if prevLen > len(dst) {
-			clear(dst[len(dst):prevLen])
+type scopedTokensReader struct {
+	base     ui.Reader[*theme.Tokens]
+	override *ui.Signal[*ui.Theme]
+}
+
+func (r scopedTokensReader) Get() *theme.Tokens {
+	if r.override != nil {
+		if nt := r.override.Get(); nt != nil {
+			return theme.TokensPtrFor(nt)
 		}
-		o.Actions = dst
-		return o
 	}
-	clear(dst)
-	o.Actions = append([]Action(nil), o.Actions...)
-	return o
+	return r.base.Get()
+}
+
+func (r scopedTokensReader) Peek() *theme.Tokens {
+	if r.override != nil {
+		if nt := r.override.Peek(); nt != nil {
+			return theme.TokensPtrFor(nt)
+		}
+	}
+	return r.base.Peek()
+}
+
+func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
+	p := &scopeProbe{
+		disSig:        ui.NewSignal(false).OwnedWrite(),
+		baseTokens:    theme.TokensOf(),
+		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
+		alive:         true,
+	}
+	if !host.Valid() {
+		return p
+	}
+	ui.OnCleanup(func() { p.alive = false })
+	var probeBox ui.Element
+	host.Children(func() {
+		probeBox = ui.Box().
+			Style(probeOverlayStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+	p.box = probeBox
+	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
+		if !p.alive {
+			return
+		}
+		var nt *ui.Theme
+		if probeBox.Valid() {
+			probeBox.Children(func() {
+				nt = ui.Untrack(c.Theme)
+			})
+		}
+		baseTok := p.baseTokens.Peek()
+		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
+			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
+				cp := *nt
+				c.Post(func() {
+					if p.alive {
+						p.overrideTheme.Set(&cp)
+					}
+				})
+			}
+		} else if p.overrideTheme.Peek() != nil {
+			c.Post(func() {
+				if p.alive {
+					p.overrideTheme.Set(nil)
+				}
+			})
+		}
+		d := painter.Disabled()
+		if d != p.disabled {
+			p.disabled = d
+			p.disSig.Set(d)
+		}
+	})
+	return p
+}
+
+func (p *scopeProbe) tokens() ui.Reader[*theme.Tokens] {
+	if p == nil || p.baseTokens == nil {
+		return theme.TokensOf()
+	}
+	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+}
+
+func (p *scopeProbe) getDisabled() bool {
+	if p == nil {
+		return false
+	}
+	return p.disSig.Get()
+}
+
+func (p *scopeProbe) peekDisabled() bool {
+	if p == nil {
+		return false
+	}
+	return p.disabled
+}
+
+func (p *scopeProbe) inView() ui.Reader[bool] {
+	if p == nil || !p.box.Valid() {
+		return ui.NewSignal(false)
+	}
+	return p.box.InView(ui.InViewOptions{})
 }

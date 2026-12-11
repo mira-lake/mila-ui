@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
 )
 
@@ -20,22 +21,22 @@ func TestCompositionDoesNotConfirmDraft(t *testing.T) {
 		{name: "multiline-command", multiline: true, mods: ui.Super},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, tt := setup()
-			f.multiline = tc.multiline
-			tt.Frame()
-			click(t, tt, "First")
-			tt.Type("Prefix ")
-			tt.Compose("zhong", 5)
-			tt.Key(tc.mods, ui.KeyEnter)
+			f, h := setup(t)
+			f.multiline.Set(tc.multiline)
+			h.Frame()
+			h.MustClick("First")
+			h.Type("Prefix ")
+			h.Compose("zhong", 5)
+			h.Key(tc.mods, ui.KeyEnter)
 			if !f.state[0].Editing() || len(f.changes) != 0 || f.state[0].Error() != "" || f.state[0].Draft() != "Prefix " {
 				t.Fatalf("composition Enter changed the field: editing=%v draft=%q error=%q changes=%+v", f.state[0].Editing(), f.state[0].Draft(), f.state[0].Error(), f.changes)
 			}
-			tt.Type("中")
+			h.Type("中")
 			mods := ui.Modifiers(0)
 			if tc.multiline {
 				mods = ui.Ctrl
 			}
-			tt.Key(mods, ui.KeyEnter)
+			h.Key(mods, ui.KeyEnter)
 			if len(f.changes) != 1 || f.changes[0].Value != "Prefix 中" {
 				t.Fatalf("after IME commit: %+v", f.changes)
 			}
@@ -44,18 +45,15 @@ func TestCompositionDoesNotConfirmDraft(t *testing.T) {
 }
 
 func TestPendingConfirmPressCannotActivateReplacement(t *testing.T) {
-	f, tt := setup()
-	click(t, tt, "First")
-	tt.Type("Draft for old object")
-	action, ok := tt.Access("Confirm text: First")
-	if !ok {
-		t.Fatal("missing confirm button")
-	}
-	x, y := action.Bounds.X+action.Bounds.W/2, action.Bounds.Y+action.Bounds.H/2
-	tt.Press(x, y)
-	f.source[0] = editabletext.Source{ID: "thread-3/title", Revision: 1, Value: "New object"}
-	tt.Frame()
-	tt.Release(x, y)
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("Draft for old object")
+	action := h.MustAccessNamed("Confirm text: First")
+	p := ui.Point{X: action.Bounds.X + action.Bounds.W/2, Y: action.Bounds.Y + action.Bounds.H/2}
+	h.Press(p, 0)
+	f.source[0].Set(editabletext.Source{ID: "thread-3/title", Revision: 1, Value: "New object"})
+	h.Frame()
+	h.Release(p)
 	if f.state[0].Editing() || f.state[0].Draft() != "New object" || len(f.changes) != 0 {
 		t.Fatalf("press from old object acted on replacement: editing=%v draft=%q changes=%+v", f.state[0].Editing(), f.state[0].Draft(), f.changes)
 	}
@@ -65,54 +63,59 @@ func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
 	for _, reason := range []string{"window hidden", "route hidden", "ancestor disabled", "ancestor disabled after children", "unmounted", "state replaced"} {
 		t.Run(reason, func(t *testing.T) {
 			var original, replacement editabletext.State
-			state := &original
+			stateSig := ui.NewSignal(&original)
 			source := editabletext.Source{ID: "project/name", Value: "Original"}
-			var hidden, disabled, disabledAfter, removed bool
+			hiddenSig := ui.NewSignal(false)
+			disabledSig := ui.NewSignal(false)
+			disabledAfterSig := ui.NewSignal(false)
+			removedSig := ui.NewSignal(false)
 			var confirms int
-			tt := ui.NewTester(func(c *ui.Context) {
-				parent := ui.Column(c).Hidden(hidden).Disabled(disabled)
-				parent.Children(func() {
-					if !removed {
-						editabletext.Text(c.Key("name"), state, source, editabletext.Options{
-							Label: "Name", OnConfirm: func(editabletext.Change) error { confirms++; return nil },
-						})
-					}
+			h := testkit.New(t, func() {
+				parent := ui.Column().Hidden(hiddenSig).Disabled(func() bool {
+					return disabledSig.Get() || disabledAfterSig.Get()
 				})
-				if disabledAfter {
-					parent.Disabled(true)
-				}
-			}, 360, 320)
-			click(t, tt, "Name")
-			tt.Type("Unconfirmed")
-			tt.Compose("partial", 7)
+				parent.Children(func() {
+					ui.Show(func() bool { return !removedSig.Get() }, func() {
+						editabletext.Text(&original, source, editabletext.Options{
+							Label:     "Name",
+							StateFunc: stateSig.Get,
+							OnConfirm: func(editabletext.Change) error { confirms++; return nil },
+						})
+					})
+				})
+			}, testkit.WithSize(360, 320))
+			h.MustClick("Name")
+			h.Type("Unconfirmed")
+			h.Compose("partial", 7)
 			switch reason {
 			case "window hidden":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			case "route hidden":
-				hidden = true
+				hiddenSig.Set(true)
 			case "ancestor disabled":
-				disabled = true
+				disabledSig.Set(true)
 			case "ancestor disabled after children":
-				disabledAfter = true
+				disabledAfterSig.Set(true)
 			case "unmounted":
-				removed = true
+				removedSig.Set(true)
 			case "state replaced":
-				state = &replacement
+				stateSig.Set(&replacement)
 			}
-			for range 3 {
-				tt.Frame()
-			}
+			h.SettleFrames(3)
 			if original.Editing() || original.Draft() != source.Value || confirms != 0 {
 				t.Errorf("draft survived %s: editing=%v draft=%q confirmations=%d", reason, original.Editing(), original.Draft(), confirms)
 			}
-			hidden, disabled, disabledAfter, removed = false, false, false, false
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			click(t, tt, "Name")
-			tt.Type("Fresh")
-			tt.Key(0, ui.KeyEnter)
-			if confirms != 1 || state.Editing() {
-				t.Errorf("reopened field did not confirm once: confirmations=%d editing=%v", confirms, state.Editing())
+			hiddenSig.Set(false)
+			disabledSig.Set(false)
+			disabledAfterSig.Set(false)
+			removedSig.Set(false)
+			h.SetWindowHidden(false)
+			h.SettleFrames(2)
+			h.MustClick("Name")
+			h.Type("Fresh")
+			h.Key(0, ui.KeyEnter)
+			if confirms != 1 || stateSig.Peek().Editing() {
+				t.Errorf("reopened field did not confirm once: confirmations=%d editing=%v", confirms, stateSig.Peek().Editing())
 			}
 		})
 	}
@@ -120,35 +123,34 @@ func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
 
 func TestPendingConfirmPressCannotCrossStateSwap(t *testing.T) {
 	var first, second editabletext.State
-	state := &first
+	stateSig := ui.NewSignal(&first)
 	source := editabletext.Source{ID: "project/title", Value: "Project"}
 	confirms := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		editabletext.Text(c, state, source, editabletext.Options{Label: "Title",
+	h := testkit.New(t, func() {
+		editabletext.Text(&first, source, editabletext.Options{
+			Label:     "Title",
+			StateFunc: stateSig.Get,
 			OnConfirm: func(editabletext.Change) error { confirms++; return nil },
 		})
-	}, 360, 200)
-	tt.SetLocale("en")
-	state = &second
-	tt.Frame()
-	state = &first
-	tt.Frame()
+	}, testkit.WithSize(360, 200))
+	h.SetLocale("en")
+	stateSig.Set(&second)
+	h.Frame()
+	stateSig.Set(&first)
+	h.Frame()
 	first.ReplaceDraft(source.ID, "First draft")
-	tt.Frame()
-	action, ok := tt.Find("Confirm text: Title")
-	if !ok {
-		t.Fatal("missing confirm button")
-	}
-	x, y := action.X+action.W/2, action.Y+action.H/2
-	tt.Press(x, y)
+	h.Frame()
+	action := h.MustFind("Confirm text: Title")
+	p := ui.Point{X: action.X + action.W/2, Y: action.Y + action.H/2}
+	h.Press(p, 0)
 	second.ReplaceDraft(source.ID, "Second draft")
-	state = &second
-	tt.Frame()
-	tt.Release(x, y)
+	stateSig.Set(&second)
+	h.Frame()
+	h.Release(p)
 	if confirms != 0 {
 		t.Fatalf("first field's press confirmed the second field: %d", confirms)
 	}
-	click(t, tt, "Confirm text: Title")
+	h.MustClick("Confirm text: Title")
 	if confirms != 1 || second.Editing() || first.Editing() {
 		t.Fatalf("fresh confirmation did not belong to the second field: confirmations=%d first=%v second=%v", confirms, first.Editing(), second.Editing())
 	}
@@ -156,50 +158,51 @@ func TestPendingConfirmPressCannotCrossStateSwap(t *testing.T) {
 
 func TestEditableTextInvalidFontSizeUsesDefaultGeometry(t *testing.T) {
 	var state editabletext.State
-	size := float32(0)
-	tt := ui.NewTester(func(c *ui.Context) {
-		editabletext.Text(c, &state, editabletext.Source{ID: "name", Value: "Project"}, editabletext.Options{
-			Label: "Name", FontSize: size, OnConfirm: func(editabletext.Change) error { return nil },
+	sizeSig := ui.NewSignal(float32(0))
+	h := testkit.New(t, func() {
+		editabletext.Text(&state, editabletext.Source{ID: "name", Value: "Project"}, editabletext.Options{
+			Label:        "Name",
+			FontSizeFunc: sizeSig.Get,
+			OnConfirm:    func(editabletext.Change) error { return nil },
 		})
-	}, 360, 220)
-	before, ok := tt.Find("Name")
-	if !ok {
-		t.Fatal("missing default reader")
-	}
-	for _, size = range []float32{-1, float32(math.NaN()), float32(math.Inf(-1)), float32(math.Inf(1))} {
-		tt.Frame()
-		after, ok := tt.Find("Name")
-		if !ok || before != after {
+	}, testkit.WithSize(360, 220))
+	before := h.MustFind("Name")
+	for _, size := range []float32{-1, float32(math.NaN()), float32(math.Inf(-1)), float32(math.Inf(1))} {
+		sizeSig.Set(size)
+		h.Frame()
+		after := h.MustFind("Name")
+		if before != after {
 			t.Errorf("invalid font size %g changed the reader geometry: %v -> %v", size, before, after)
 		}
 	}
 }
 
 func TestDraftReplacementCannotOpenInsideHiddenRoute(t *testing.T) {
-	for _, mount := range []string{"visible", "hidden"} {
-		t.Run(mount, func(t *testing.T) {
+	for _, mountMode := range []string{"visible", "hidden"} {
+		t.Run(mountMode, func(t *testing.T) {
 			var state editabletext.State
 			source := editabletext.Source{ID: "project/name", Value: "Project"}
-			hidden := mount == "hidden"
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Hidden(hidden).Children(func() {
-					editabletext.Text(c, &state, source, editabletext.Options{
-						Label: "Name", OnConfirm: func(editabletext.Change) error { return nil },
+			hiddenSig := ui.NewSignal(mountMode == "hidden")
+			h := testkit.New(t, func() {
+				ui.Column().Hidden(hiddenSig).Children(func() {
+					editabletext.Text(&state, source, editabletext.Options{
+						Label:     "Name",
+						OnConfirm: func(editabletext.Change) error { return nil },
 					})
 				})
-			}, 360, 240)
-			hidden = true
-			tt.Frame()
+			}, testkit.WithSize(360, 240))
+			hiddenSig.Set(true)
+			h.Frame()
 			if !state.ReplaceDraft(source.ID, "Unconfirmed") {
 				t.Fatal("replacement did not address the current source")
 			}
-			tt.Frame()
+			h.Frame()
 			if state.Editing() || state.Draft() != source.Value {
 				t.Errorf("hidden route retained a draft: editing=%v draft=%q", state.Editing(), state.Draft())
 			}
-			hidden = false
-			tt.Frame()
-			if tt.Focused("Name") {
+			hiddenSig.Set(false)
+			h.Frame()
+			if h.Focused("Name") {
 				t.Fatal("returning to the route applied the hidden editor's stale focus request")
 			}
 		})

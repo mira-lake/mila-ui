@@ -3,7 +3,9 @@ package heatmap_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
 )
 
@@ -33,52 +35,49 @@ func TestActivityHeatmapActivationUsesCurrentDay(t *testing.T) {
 			key  ui.Key
 		}{{name: "pointer"}, {name: "enter", key: ui.KeyEnter}, {name: "space", key: ui.KeySpace}} {
 			t.Run(tc.name+"/"+input.name, func(t *testing.T) {
-				var s heatmap.ActivityHeatmapState
-				if err := s.Replace(original.Date, end, []heatmap.HeatmapDay{original}); err != nil {
+				var st heatmap.ActivityHeatmapState
+				if err := st.Replace(original.Date, end, []heatmap.HeatmapDay{original}); err != nil {
 					t.Fatal(err)
 				}
-				s.Selected = prior
-				var replace bool
+				st.Selected = prior
 				var calls []heatmap.HeatmapDay
-				tt := ui.NewTester(func(c *ui.Context) {
-					heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{
+				h := testkit.New(t, func() {
+					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
 						CellSize: 20, ReduceMotion: true, OnSelect: func(day heatmap.HeatmapDay) {
-							if s.Selected != day.Date {
-								t.Errorf("OnSelect(%+v) saw Selected = %q", day, s.Selected)
+							if st.Selected != day.Date {
+								t.Errorf("OnSelect(%+v) saw Selected = %q", day, st.Selected)
 							}
 							calls = append(calls, day)
 						},
 					})
-					// Adopt after the buttons are built, before their input actions run.
-					if replace {
-						replace = false
-						if err := s.Replace(tc.start, tc.end, tc.points); (err != nil) != tc.rejected {
-							t.Fatalf("Replace returned %v, want rejection %t", err, tc.rejected)
-						}
-					}
-				}, 520, 320)
-				tt.SetLocale("en")
-				cell, ok := tt.AccessByRole(ui.RoleButton, original.Label)
+				}, testkit.WithSize(520, 320))
+				h.SetLocale("en")
+				h.Frame()
+				cell, ok := h.AccessByRole(ui.RoleButton, original.Label)
 				if !ok || cell.Bounds.W <= 0 || cell.Bounds.H <= 0 {
 					t.Fatalf("missing day button: %+v", cell)
 				}
-				x, y := cell.Bounds.X+cell.Bounds.W/2, cell.Bounds.Y+cell.Bounds.H/2
+				pt := ui.Point{X: cell.Bounds.X + cell.Bounds.W/2, Y: cell.Bounds.Y + cell.Bounds.H/2}
 				if input.key == 0 {
-					tt.Press(x, y)
+					h.Press(pt, 0)
 				} else {
-					tt.Key(0, ui.KeyTab)
+					h.Key(0, ui.KeyTab)
 				}
-				if !tt.Focused(original.Label) || len(calls) != 0 || s.Selected != prior {
-					t.Fatalf("before activation: focus = %t, calls = %+v, selected = %q", tt.Focused(original.Label), calls, s.Selected)
+				if !h.Focused(original.Label) || len(calls) != 0 || st.Selected != prior {
+					t.Fatalf("before activation: focus = %t, calls = %+v, selected = %q", h.Focused(original.Label), calls, st.Selected)
 				}
-				replace = tc.start != ""
+				if tc.start != "" {
+					if err := st.Replace(tc.start, tc.end, tc.points); (err != nil) != tc.rejected {
+						t.Fatalf("Replace returned %v, want rejection %t", err, tc.rejected)
+					}
+				}
 				if input.key == 0 {
-					tt.Release(x, y)
+					h.Release(pt)
 				} else {
-					tt.Key(0, input.key)
+					h.Key(0, input.key)
 				}
-				if s.Selected != tc.wantSelected {
-					t.Errorf("Selected = %q, want %q", s.Selected, tc.wantSelected)
+				if st.Selected != tc.wantSelected {
+					t.Errorf("Selected = %q, want %q", st.Selected, tc.wantSelected)
 				}
 				if tc.want.Date == "" {
 					if len(calls) != 0 {
@@ -89,7 +88,7 @@ func TestActivityHeatmapActivationUsesCurrentDay(t *testing.T) {
 				if len(calls) != 1 || calls[0] != tc.want {
 					t.Errorf("OnSelect calls = %+v, want [%+v]", calls, tc.want)
 				}
-				if cell, ok := tt.AccessByRole(ui.RoleButton, tc.want.Label); !ok || !cell.Focused || cell.Description != "Selected date" {
+				if cell, ok := h.AccessByRole(ui.RoleButton, tc.want.Label); !ok || !cell.Focused || cell.Description != "Selected date" {
 					t.Errorf("selected day button = %+v", cell)
 				}
 			})
@@ -98,28 +97,28 @@ func TestActivityHeatmapActivationUsesCurrentDay(t *testing.T) {
 }
 
 func TestActivityHeatmapSelectionCallbackCanReplace(t *testing.T) {
-	var s heatmap.ActivityHeatmapState
+	var st heatmap.ActivityHeatmapState
 	day := heatmap.HeatmapDay{Date: "2025-04-01", Value: 2, Label: "Two activities"}
-	if err := s.Replace(day.Date, day.Date, []heatmap.HeatmapDay{day}); err != nil {
+	if err := st.Replace(day.Date, day.Date, []heatmap.HeatmapDay{day}); err != nil {
 		t.Fatal(err)
 	}
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{OnSelect: func(got heatmap.HeatmapDay) {
+	h := testkit.New(t, func() {
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{OnSelect: func(got heatmap.HeatmapDay) {
 			calls++
-			if got != day || s.Selected != day.Date {
-				t.Fatalf("OnSelect(%+v) saw Selected = %q", got, s.Selected)
+			if got != day || st.Selected != day.Date {
+				t.Fatalf("OnSelect(%+v) saw Selected = %q", got, st.Selected)
 			}
-			if err := s.Replace("2025-04-02", "2025-04-02", nil); err != nil {
+			if err := st.Replace("2025-04-02", "2025-04-02", nil); err != nil {
 				t.Fatal(err)
 			}
 		}})
-	}, 480, 320)
-	if err := tt.Click(day.Label); err != nil {
+	}, testkit.WithSize(480, 320))
+	if err := h.Click(day.Label); err != nil {
 		t.Fatal(err)
 	}
-	if calls != 1 || s.Selected != "" || s.Summary().Peak.Date != "2025-04-02" {
-		t.Fatalf("after OnSelect: calls = %d, selected = %q, peak = %+v", calls, s.Selected, s.Summary().Peak)
+	if calls != 1 || st.Selected != "" || st.Summary().Peak.Date != "2025-04-02" {
+		t.Fatalf("after OnSelect: calls = %d, selected = %q, peak = %+v", calls, st.Selected, st.Summary().Peak)
 	}
 }
 
@@ -137,89 +136,79 @@ func TestActivityHeatmapWeekFocusAcrossReplace(t *testing.T) {
 		{name: "target moves before focus", start: "2025-03-04", end: "2025-03-25", key: ui.KeyRight, want: "2025-03-19", beforeFocus: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var s heatmap.ActivityHeatmapState
-			if err := s.Replace("2025-03-10", "2025-03-25", nil); err != nil {
+			var st heatmap.ActivityHeatmapState
+			if err := st.Replace("2025-03-10", "2025-03-25", nil); err != nil {
 				t.Fatal(err)
 			}
 			adopt := func() {
-				if err := s.Replace(tc.start, tc.end, nil); err != nil {
+				if err := st.Replace(tc.start, tc.end, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
-			var replace, nextBuild bool
 			calls := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				if nextBuild {
-					nextBuild = false
-					adopt()
-				}
-				heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{
+			h := testkit.New(t, func() {
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
 					ReduceMotion: true, OnSelect: func(heatmap.HeatmapDay) { calls++ },
 				})
-				if replace {
-					replace = false
-					if tc.beforeFocus {
-						nextBuild = true
-					} else {
-						adopt()
-					}
-				}
-			}, 520, 320)
-			if err := tt.Click(source + " · 0"); err != nil {
+			}, testkit.WithSize(520, 320))
+			if err := h.Click(source + " · 0"); err != nil {
 				t.Fatal(err)
 			}
-			replace = true
-			tt.Key(0, tc.key)
+			if !tc.beforeFocus {
+				adopt()
+			}
+			h.Key(0, tc.key)
+			if tc.beforeFocus {
+				adopt()
+				h.Frame()
+			}
 			if calls != 1 {
 				t.Errorf("week navigation invoked OnSelect: %d calls including initial click", calls)
 			}
 			if tc.want == "" {
-				if s.Selected != "" {
-					t.Errorf("removed date still selected: %q", s.Selected)
+				if st.Selected != "" {
+					t.Errorf("removed date still selected: %q", st.Selected)
 				}
-				for _, n := range tt.AccessAll() {
+				for _, n := range h.AccessAll() {
 					if n.Role == ui.RoleButton && n.Focused {
 						t.Errorf("week navigation from removed date focused %q", n.Name)
 					}
 				}
-			} else if !tt.Focused(tc.want+" · 0") || s.Selected != source {
-				t.Errorf("want focus on %s and selection on %s, got focused = %t, selected = %q", tc.want, source, tt.Focused(tc.want+" · 0"), s.Selected)
+			} else if !h.Focused(tc.want+" · 0") || st.Selected != source {
+				t.Errorf("want focus on %s and selection on %s, got focused = %t, selected = %q", tc.want, source, h.Focused(tc.want+" · 0"), st.Selected)
 			}
 		})
 	}
 }
 
 func TestActivityHeatmapWeekFocusDiscardedWhenDisabled(t *testing.T) {
-	var s heatmap.ActivityHeatmapState
+	var st heatmap.ActivityHeatmapState
 	const source, target = "2025-05-01", "2025-05-08"
-	if err := s.Replace(source, target, nil); err != nil {
+	if err := st.Replace(source, target, nil); err != nil {
 		t.Fatal(err)
 	}
-	var disableAfterBuild, disabled bool
+	disabledSig := ui.NewSignal(false)
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Disabled(disabled).Children(func() {
-			heatmap.ActivityHeatmap(c, &s, heatmap.ActivityHeatmapOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Disabled(disabledSig).Children(func() {
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
 				ReduceMotion: true, OnSelect: func(heatmap.HeatmapDay) { calls++ },
 			})
 		})
-		if disableAfterBuild {
-			disableAfterBuild = false
-			disabled = true
-		}
-	}, 520, 320)
-	if err := tt.Click(source + " · 0"); err != nil {
+	}, testkit.WithSize(520, 320))
+	if err := h.Click(source + " · 0"); err != nil {
 		t.Fatal(err)
 	}
-	disableAfterBuild = true
-	tt.Key(0, ui.KeyRight)
-	if cell, ok := tt.AccessByRole(ui.RoleButton, target+" · 0"); !ok || !cell.Disabled {
+	disabledSig.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyRight)
+	if cell, ok := h.AccessByRole(ui.RoleButton, target+" · 0"); !ok || !cell.Disabled {
 		t.Fatalf("week target was not disabled: %+v", cell)
 	}
-	disabled = false
-	tt.Frame()
-	cell, ok := tt.AccessByRole(ui.RoleButton, target+" · 0")
-	if !ok || cell.Disabled || cell.Focused || s.Selected != source || calls != 1 {
-		t.Fatalf("after enabling: target = %+v, selected = %q, calls = %d", cell, s.Selected, calls)
+	disabledSig.Set(false)
+	h.Frame()
+	cell, ok := h.AccessByRole(ui.RoleButton, target+" · 0")
+	if !ok || cell.Disabled || cell.Focused || st.Selected != source || calls != 1 {
+		t.Fatalf("after enabling: target = %+v, selected = %q, calls = %d", cell, st.Selected, calls)
 	}
 }

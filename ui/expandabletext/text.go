@@ -2,8 +2,10 @@ package expandabletext
 
 import (
 	"math"
+	"reflect"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -15,17 +17,30 @@ import (
 // Options configures a plain-text preview. Lines defaults to three. FontSize
 // defaults to the current theme; LineHeight is a multiplier, defaulting to 1.6.
 // Font defaults to the theme family. Empty MoreLabel and LessLabel use the
-// current locale. ReduceMotion also honors the system.
+// current locale. ReduceMotion also honors the system. Optional *Func fields
+// override their static counterparts reactively when non-nil.
 // Lines is a maximum line-box budget; trailing empty preview lines are omitted.
 // The component has no content slot: links are literal, never hidden controls.
 type Options struct {
-	Lines                      int
-	FontSize, LineHeight       float32
-	Font, MoreLabel, LessLabel string
-	ReduceMotion               bool
+	Lines            int
+	LinesFunc        func() int
+	FontSize         float32
+	FontSizeFunc     func() float32
+	LineHeight       float32
+	LineHeightFunc   func() float32
+	Font             string
+	FontFunc         func() string
+	MoreLabel        string
+	MoreLabelFunc    func() string
+	LessLabel        string
+	LessLabelFunc    func() string
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 	// FadeBackground uses a painted edge over this opaque host surface instead
-	// of masking the entire text viewport. Translucent values keep the alpha mask.
-	FadeBackground ui.Color
+	// of masking the entire text viewport. Translucent or unset values keep the
+	// alpha mask.
+	FadeBackground     s.Color
+	FadeBackgroundFunc func() s.Color
 	// Duration sets the height transition time; nonpositive values use 240 ms.
 	Duration time.Duration
 	// Ease uses native easing; nil uses ui.EaseOut. Use a monotone 0..1 curve.
@@ -33,161 +48,533 @@ type Options struct {
 }
 
 type measurement struct {
-	value                            string
-	font                             ui.Font
-	primed, overflow                 bool
-	lines                            int
-	width, preview, fadeHeight, full float32
+	primed     bool
+	overflow   bool
+	width      float32
+	preview    float32
+	fadeHeight float32
+	full       float32
 }
 
-// Text displays value without modifying it. Keep expanded with the original
-// object and window, and key each instance by stable object ID before calling.
-// A nil expanded pointer keeps the complete text open. Replacing or appending
-// value never resets host state. Native selection is available only when fully
-// open (and for short text); while folding it is disabled to prevent invisible
-// selection/focus. Full-text copy belongs to the host and always uses value.
-// The full plain text remains accessible while visually clamped. The returned
-// element is build-scoped, not persistent state.
-func Text(c *ui.Context, expanded *bool, value string, o Options) ui.Element {
-	tok := theme.TokensOf(c)
-	size := positive(o.FontSize, tok.Typography.Body)
-	leading := positive(o.LineHeight, 1.6)
-	lines := o.Lines
-	if lines <= 0 {
-		lines = 3
-	}
-	family := o.Font
-	if family == "" {
-		family = tok.Typography.UIFont
-	}
-	font := ui.Font{Family: family, Size: size, Weight: 400, LineHeight: leading, Lang: c.Locale()}
-	more, less := o.MoreLabel, o.LessLabel
-	if more == "" {
-		more = i18n.Text(c, "expandableTextMore", nil)
-	}
-	if less == "" {
-		less = i18n.Text(c, "expandableTextLess", nil)
-	}
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(4)
-	cache := ui.Local(root, "measurement", func() measurement { return measurement{} })
-	reduceMotion := motion.Reduced(c, o.ReduceMotion)
-	return root.Children(func() {
-		c.Key("body")
-		clip := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).ClipY()
-		var body ui.Element
-		clip.Children(func() {
-			c.Key("text")
-			body = ui.Text(c, value).FillWidth().MinWidth(0).Shrink(0).Font(font.Family).FontSize(font.Size).FontWeight(font.Weight).LineHeight(font.LineHeight).PreserveSpaces().Lang(font.Lang)
-		})
-		width := clip.LayoutBounds().W
-		full := body.LayoutBounds().H
-		changed := width > 0 && (cache.lines != lines || cache.value != value || cache.font != font || cache.width != width)
-		if changed {
-			layout := ui.ShapeText(value, font, width)
-			_, full = layout.Size()
-			preview, fadeHeight, overflow := previewMeasure(layout, value, lines)
-			*cache = measurement{primed: true, value: value, font: font, width: width, full: full, lines: lines, preview: preview, fadeHeight: fadeHeight, overflow: overflow}
-		} else if width > 0 {
-			full = cache.full
-		}
+type fadePaintState struct {
+	bg         s.Color
+	fade       float32
+	fadeHeight float32
+}
 
-		open := expanded == nil || *expanded
-		limit := cache.preview
-		if width <= 0 {
-			limit = float32(lines) * size * leading
-			// Bound the first folded paint while actual wrapping is unknown.
-			// A maximum lets short text keep its natural height.
-			if !open {
-				clip.MaxHeight(limit)
+type fadeWatchSnap struct {
+	maskOn    bool
+	maskFade  float32
+	maskStart float32
+	maskColor s.Color
+	paint     fadePaintState
+}
+
+var probeOverlayStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.MinWidth(1),
+	s.MinHeight(1),
+)
+
+// Text displays value without modifying it. Pass a caller-owned *ui.Signal[bool]
+// for expanded; a nil expanded keeps the complete text open with no disclosure.
+// Replacing or appending value never resets host state. Native selection is
+// available only when fully open (and for short text); while folding it is
+// disabled to prevent invisible selection/focus. Full-text copy belongs to the
+// host and always uses value. The full plain text remains accessible while
+// visually clamped.
+func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.Element {
+	c := ui.Current()
+	readValue, dynamicValue, staticValue := stringSource(value)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	readLines := func() int {
+		lines := o.Lines
+		if o.LinesFunc != nil {
+			lines = o.LinesFunc()
+		}
+		if lines <= 0 {
+			return 3
+		}
+		return lines
+	}
+	readFontSize := func(tok *theme.Tokens) float32 {
+		v := o.FontSize
+		if o.FontSizeFunc != nil {
+			v = o.FontSizeFunc()
+		}
+		return positive(v, tok.Typography.Body)
+	}
+	readLineHeight := func() float32 {
+		v := o.LineHeight
+		if o.LineHeightFunc != nil {
+			v = o.LineHeightFunc()
+		}
+		return positive(v, 1.6)
+	}
+	readFont := func(tok *theme.Tokens) string {
+		f := o.Font
+		if o.FontFunc != nil {
+			f = o.FontFunc()
+		}
+		if f == "" {
+			f = tok.Typography.UIFont
+		}
+		return f
+	}
+	readFadeBG := func(tok *theme.Tokens) s.Color {
+		bg := o.FadeBackground
+		if o.FadeBackgroundFunc != nil {
+			bg = o.FadeBackgroundFunc()
+		}
+		return resolveColor(tok.Native, bg)
+	}
+	readMore := func() string {
+		more := o.MoreLabel
+		if o.MoreLabelFunc != nil {
+			more = o.MoreLabelFunc()
+		}
+		if more == "" {
+			more = i18n.TextFor(i18n.ResolveLocaleIn(c), "expandableTextMore", nil)
+		}
+		return more
+	}
+	readLess := func() string {
+		less := o.LessLabel
+		if o.LessLabelFunc != nil {
+			less = o.LessLabelFunc()
+		}
+		if less == "" {
+			less = i18n.TextFor(i18n.ResolveLocaleIn(c), "expandableTextLess", nil)
+		}
+		return less
+	}
+	readOpen := func() bool {
+		if expanded == nil {
+			return true
+		}
+		return expanded.Get()
+	}
+
+	duration := o.Duration
+	if duration <= 0 {
+		duration = 240 * time.Millisecond
+	}
+	ease := o.Ease
+
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
+	probe := attachScopeProbe(c, root)
+	tokens := probe.tokens()
+	inView := root.InView(ui.InViewOptions{})
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+
+	root.Children(func() {
+		clip := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			s.Overflow(s.ClipY),
+		)
+		clipSize := clip.Size()
+
+		// Suppress sub-0.5 DIP width jitter so small layout noise never triggers
+		// redundant text re-shaping or layout churn.
+		widthMemo := ui.NewMemoFunc(func() float32 {
+			return clipSize.Get().Width
+		}, func(a, b float32) bool {
+			return a > 0 && b > 0 && math.Abs(float64(a-b)) <= 0.5
+		})
+
+		measureMemo := ui.NewMemo(func() measurement {
+			w := widthMemo.Get()
+			tok := tokens.Get()
+			_ = c.Locale()
+			_ = c.Zoom()
+			val := readValue()
+			lines := readLines()
+			size := readFontSize(tok)
+			leading := readLineHeight()
+			family := readFont(tok)
+			if w <= 0 {
+				return measurement{}
 			}
-		}
-		overflow := cache.overflow && expanded != nil
-		target := full
-		if overflow && !open {
-			target = limit
-		}
-		duration := o.Duration
-		if duration <= 0 {
-			duration = 240 * time.Millisecond
-		}
-		height := target
-		if reduceMotion || changed || c.WindowHidden() || !root.InView() {
-			clip.Jump("height", target)
-		} else {
-			height = clip.AnimateTo("height", target, ui.Animation{Duration: duration, Ease: o.Ease})
-		}
-		if !cache.primed {
-			cache.primed = true
-			c.Invalidate()
-		}
-		if open && height >= full || width > 0 && !overflow {
-			body.Selectable()
-		} else {
-			body.Unselectable()
-		}
-		bg, fadeHeight := o.FadeBackground, cache.fadeHeight
-		fade := float32(0)
-		// Let the native text determine the resting open height, including
-		// inherited typography that ShapeText cannot measure.
-		if overflow && height < full {
-			clip.Height(height)
-			fade = min(float32(1), (full-height)/max(1, fadeHeight))
-			if bg.A != 255 {
-				// The mask uses alpha only. Control border is opaque even
-				// when the host overrides its canvas with a translucent color.
-				coverage := tok.Border.Control
-				start := max(float32(0), 1-fadeHeight/max(1, height))
-				clip.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-					{Color: coverage, At: 0}, {Color: coverage, At: start},
-					{Color: coverage.Alpha(1 - fade), At: 1},
-				}})
+			attr := textShapeAttr(family, size, leading)
+			layout := c.ShapeText(val, attr, w)
+			ml := make([]measuredLine, len(layout.Lines))
+			for i := range layout.Lines {
+				ln := &layout.Lines[i]
+				ml[i] = measuredLine{y: ln.Y, height: ln.Height, start: ln.Start, end: ln.End}
 			}
-		}
-		services := c.Services()
-		// DrawOver has a single slot. Keep the width notification active
-		// even when painting the opaque edge, without retaining build values.
-		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if math.Abs(float64(r.W-width)) > 0.5 {
-				services.Invalidate()
-			}
-			if bg.A == 255 && fade > 0 {
-				h := min(fadeHeight, r.H)
-				r.Y, r.H = r.Y+r.H-h, h
-				p.FillGradient(r, ui.LinearGradient{From: ui.Transparent, To: bg.Alpha(fade), Angle: 180}, 0)
+			preview, fadeH, overflow := previewMeasure(layout.Runes, ml, lines)
+			return measurement{
+				primed:     true,
+				overflow:   overflow,
+				width:      w,
+				preview:    preview,
+				fadeHeight: fadeH,
+				full:       layout.Height,
 			}
 		})
-		if !overflow {
-			return
+
+		heightAnim := ui.NewAnimated(0, ui.Animation{Duration: duration, Ease: ease})
+		settledSig := ui.NewSignal(true).OwnedWrite()
+
+		ui.Watch(heightAnim.Settled, func(settled, _ bool) {
+			settledSig.Set(settled)
+		})
+
+		type animSnap struct {
+			m      measurement
+			open   bool
+			snap   bool
+			target float32
 		}
-		c.Key("toggle")
-		label := more
-		if open {
-			label = less
-		}
-		// One geometric progress keeps the label and chevron in step with
-		// height, including a mid-flight reversal and reduced motion.
-		var progress float32
-		if denom := full - limit; denom > 0 {
-			progress = max(float32(0), min(1, (height-limit)/denom))
-		}
-		b := button.Button(c, label, button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion},
-			Content: func() {
-				mw, _ := c.MeasureText(0, ui.Span{Font: tok.Typography.UIFont, Text: more, Size: tok.Typography.Label})
-				lw, _ := c.MeasureText(0, ui.Span{Font: tok.Typography.UIFont, Text: less, Size: tok.Typography.Label})
-				ui.Box(c).Width(max(mw, lw)).Children(func() {
-					// Reserve the wider label; only the button exposes a name.
-					ui.Text(c, more).FontSize(tok.Typography.Label).Opacity(1 - progress).AccessHidden(true)
-					ui.Text(c, less).Absolute().Start(0).Top(0).FontSize(tok.Typography.Label).Opacity(progress).AccessHidden(true)
+		var prevSnap animSnap
+		var animInit bool
+		ui.Watch(func() animSnap {
+			m := measureMemo.Get()
+			open := readOpen()
+			snap := reduced.Get() || probe.getDisabled() || winHidden.Get() || !winActive.Get() || !inView.Get()
+			overflow := m.overflow && expanded != nil
+			target := m.full
+			if overflow && !open {
+				target = m.preview
+			}
+			return animSnap{m: m, open: open, snap: snap, target: target}
+		}, func(next, _ animSnap) {
+			if !next.m.primed {
+				heightAnim.Jump(0)
+				prevSnap = next
+				animInit = true
+				return
+			}
+			if !animInit || !prevSnap.m.primed || prevSnap.m != next.m {
+				heightAnim.Jump(next.target)
+				prevSnap = next
+				animInit = true
+				return
+			}
+			if next.snap {
+				if !heightAnim.Settled() || heightAnim.Peek() != next.target {
+					heightAnim.Jump(next.target)
+				}
+				prevSnap = next
+				return
+			}
+			if next.target != prevSnap.target {
+				heightAnim.Animate(next.target, ui.Animation{Duration: duration, Ease: ease})
+			}
+			prevSnap = next
+		})
+
+		overflowMemo := ui.NewMemo(func() bool {
+			return measureMemo.Get().overflow && expanded != nil
+		})
+
+		selectableMemo := ui.NewMemo(func() bool {
+			m := measureMemo.Get()
+			if !m.primed {
+				return expanded == nil
+			}
+			overflow := m.overflow && expanded != nil
+			if !overflow {
+				return true
+			}
+			return readOpen() && settledSig.Get()
+		})
+
+		// Clamp clip height: bound the first folded paint via MaxHeight before
+		// measurement, animate/clamp via Height while folded or transitioning,
+		// and leave Height auto when resting open so native text geometry (e.g.
+		// inherited letter spacing) determines the final height.
+		clip.Style(s.Dynamic(func() s.Attr {
+			m := measureMemo.Get()
+			open := readOpen()
+			if !m.primed {
+				if !open {
+					tok := tokens.Get()
+					limit := float32(readLines()) * readFontSize(tok) * readLineHeight()
+					return s.MaxHeight(limit)
+				}
+				return s.Attr{}
+			}
+			overflow := m.overflow && expanded != nil
+			if !overflow {
+				return s.Attr{}
+			}
+			if open && settledSig.Get() {
+				return s.Attr{}
+			}
+			h := heightAnim.Get()
+			if h < m.full {
+				return s.Height(h)
+			}
+			return s.Attr{}
+		}))
+
+		bodyTextStyle := s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Font(readFont(tok)),
+				s.FontSize(readFontSize(tok)),
+				s.FontWeight(s.Regular),
+				s.LineHeight(readLineHeight()),
+			)
+		})
+
+		clip.Children(func() {
+			ui.DynamicOn(selectableMemo.Get, func(sel bool) {
+				var body ui.Element
+				if dynamicValue {
+					body = ui.Text(readValue)
+				} else {
+					body = ui.Text(staticValue)
+				}
+				body.PreserveSpaces().Style(bodyTextStyle)
+				if sel {
+					body.Selectable()
+				} else {
+					body.Unselectable()
+				}
+			})
+		})
+
+		var paintState fadePaintState
+		var maskApplied bool
+		ui.Watch(func() fadeWatchSnap {
+			m := measureMemo.Get()
+			tok := tokens.Get()
+			bg := readFadeBG(tok)
+			overflow := m.overflow && expanded != nil
+			if !m.primed || !overflow {
+				return fadeWatchSnap{}
+			}
+			open := readOpen()
+			if open && settledSig.Get() {
+				return fadeWatchSnap{}
+			}
+			h := heightAnim.Get()
+			if h >= m.full {
+				return fadeWatchSnap{}
+			}
+			fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
+			resolvedBG := resolveColor(tok.Native, bg)
+			if resolvedBG.IsSet() && resolvedBG.A == 255 {
+				return fadeWatchSnap{
+					paint: fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight},
+				}
+			}
+			// Alpha-only mask using opaque control border coverage even when the
+			// host overrides its canvas with a translucent color.
+			start := max(float32(0), 1-m.fadeHeight/max(1, h))
+			return fadeWatchSnap{
+				maskOn:    true,
+				maskFade:  fade,
+				maskStart: start,
+				maskColor: resolveColor(tok.Native, tok.Border.Control),
+			}
+		}, func(next, _ fadeWatchSnap) {
+			if !clip.Valid() {
+				return
+			}
+			if next.maskOn {
+				maskApplied = true
+				clip.Mask(ui.Mask{
+					Image: ui.LinearGradient{
+						Angle: 180,
+						Stops: []ui.GradientStop{
+							{Color: next.maskColor, At: 0},
+							{Color: next.maskColor, At: next.maskStart},
+							{Color: next.maskColor.Alpha(1 - next.maskFade), At: 1},
+						},
+					},
 				})
-				ui.Icon(c, icons.ChevronDown()).Size(12, 12).Rotate(180 * progress)
-			},
-		}).AlignSelf(ui.Start).Padding(2, 4).MarginStart(-4).Gap(5).Expanded(open)
-		if !b.Hovered() && !b.Pressed() && !b.IsDisabled() {
-			b.TextColor(tok.Text.Muted)
-		}
-		b.OnClick(func() { *expanded = !*expanded })
+			} else if maskApplied {
+				maskApplied = false
+				clip.Mask()
+			}
+			if paintState != next.paint {
+				paintState = next.paint
+				clip.Repaint()
+			}
+		})
+
+		clip.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			st := paintState
+			if st.fade <= 0 || !st.bg.IsSet() {
+				return
+			}
+			bg := resolveColor(p.Theme(), st.bg)
+			if bg.A != 255 {
+				return
+			}
+			h := min(st.fadeHeight, r.H)
+			if h <= 0 {
+				return
+			}
+			r.Y, r.H = r.Y+r.H-h, h
+			p.FillGradient(r, ui.LinearGradient{From: s.Transparent, To: bg.Alpha(st.fade), Angle: 180}, 0)
+		})
+
+		ui.Show(overflowMemo.Get, func() {
+			moreMemo := ui.NewMemo(readMore)
+			lessMemo := ui.NewMemo(readLess)
+			labelMemo := ui.NewMemo(func() string {
+				if readOpen() {
+					return lessMemo.Get()
+				}
+				return moreMemo.Get()
+			})
+
+			// One geometric progress keeps the label crossfade and chevron rotation
+			// synchronized with the clip height, including mid-flight reversals and
+			// reduced motion.
+			progressFn := func() float32 {
+				m := measureMemo.Get()
+				if !m.primed {
+					if readOpen() {
+						return 1
+					}
+					return 0
+				}
+				if readOpen() && settledSig.Get() {
+					return 1
+				}
+				denom := m.full - m.preview
+				if denom <= 0 {
+					if readOpen() {
+						return 1
+					}
+					return 0
+				}
+				return max(float32(0), min(1, (heightAnim.Get()-m.preview)/denom))
+			}
+
+			labelWidthMemo := ui.NewMemo(func() float32 {
+				tok := tokens.Get()
+				_ = c.Locale()
+				_ = c.Zoom()
+				more, less := moreMemo.Get(), lessMemo.Get()
+				attr := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(tok.Typography.Label))
+				mw := c.ShapeText(more, attr, 0).Width
+				lw := c.ShapeText(less, attr, 0).Width
+				return max(mw, lw)
+			})
+
+			b := button.Button(labelMemo.Get, button.Options{
+				Style: button.Style{
+					Variant:          button.Quiet,
+					Size:             button.Small,
+					ReduceMotion:     o.ReduceMotion,
+					ReduceMotionFunc: o.ReduceMotionFunc,
+				},
+				Content: func() {
+					ui.Box().Style(s.Dynamic(func() s.Attr {
+						return s.Width(labelWidthMemo.Get())
+					})).Children(func() {
+						labelStyle := s.Dynamic(func() s.Attr {
+							return s.FontSize(tokens.Get().Typography.Label)
+						})
+						// Reserve the wider label; only the button exposes a name.
+						ui.Text(moreMemo.Get).Style(
+							labelStyle,
+							ui.LiveOpacity(func() float32 { return 1 - progressFn() }),
+						).AccessHidden(true)
+						ui.Text(lessMemo.Get).Style(
+							s.Position(s.Absolute),
+							s.InsetStart(0),
+							s.Top(0),
+							labelStyle,
+							ui.LiveOpacity(progressFn),
+						).AccessHidden(true)
+					})
+					ui.Icon(icons.ChevronDown()).Style(
+						s.Size(12, 12),
+						ui.LivePose(func() s.Transform {
+							return s.Transform{Rotate: 180 * progressFn()}
+						}),
+					)
+				},
+			})
+			b.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				borderW := float32(0)
+				if tok.Traits.StrongBorders {
+					borderW = theme.BorderWidthBase
+				}
+				return s.Of(
+					s.AlignSelf(s.Start),
+					s.Padding(2, 4),
+					s.MarginStart(-4),
+					s.Gap(5),
+					s.BorderWidth(borderW),
+					s.TextColor(tok.Text.Muted),
+					s.Hover(s.TextColor(tok.Action.OnGhost)),
+					s.Pressed(s.TextColor(tok.Action.OnGhost)),
+					s.Disabled(s.TextColor(tok.Disabled.Text)),
+				)
+			})).Expanded(readOpen)
+
+			var pointerPressed, hadFocusOnPress, rejectRelease bool
+			var rejectSeq uint64
+			b.OnPointer(func(ev ui.PointerEvent) {
+				switch ev.Kind {
+				case ui.PointerPress:
+					if ev.Button == 0 {
+						pointerPressed = true
+						hadFocusOnPress = ui.Untrack(b.Focused)
+						rejectRelease = false
+					}
+				case ui.PointerRelease:
+					if ev.Button != 0 {
+						return
+					}
+					if pointerPressed && ((hadFocusOnPress && !ui.Untrack(b.Focused)) || probe.peekDisabled()) {
+						rejectRelease = true
+						rejectSeq++
+						seq := rejectSeq
+						c.Post(func() {
+							if rejectSeq == seq {
+								rejectRelease = false
+							}
+						})
+					}
+					pointerPressed = false
+					hadFocusOnPress = false
+				case ui.PointerCancel:
+					pointerPressed = false
+					hadFocusOnPress = false
+					rejectRelease = false
+				}
+			})
+			b.OnClick(func() {
+				if rejectRelease {
+					rejectRelease = false
+					if !ui.Untrack(b.Focused) {
+						return
+					}
+				}
+				if probe.peekDisabled() || expanded == nil {
+					return
+				}
+				expanded.Set(!expanded.Peek())
+			})
+		})
 	})
+
+	return root
+}
+
+func textShapeAttr(family string, size, leading float32) s.Attr {
+	if family != "" {
+		return s.Of(s.Font(family), s.FontSize(size), s.FontWeight(s.Regular), s.LineHeight(leading))
+	}
+	return s.Of(s.FontSize(size), s.FontWeight(s.Regular), s.LineHeight(leading))
 }
 
 func positive(v, fallback float32) float32 {
@@ -195,4 +582,164 @@ func positive(v, fallback float32) float32 {
 		return fallback
 	}
 	return v
+}
+
+func constEmptyString() string { return "" }
+
+func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
+	switch x := any(v).(type) {
+	case string:
+		if x == "" {
+			return constEmptyString, false, ""
+		}
+		return func() string { return x }, false, x
+	case func() string:
+		if x == nil {
+			return constEmptyString, false, ""
+		}
+		return x, true, ui.Untrack(x)
+	case *ui.Signal[string]:
+		if x == nil {
+			return constEmptyString, false, ""
+		}
+		return x.Get, true, x.Peek()
+	case *ui.Memo[string]:
+		if x == nil {
+			return constEmptyString, false, ""
+		}
+		return x.Get, true, x.Peek()
+	case *ui.Async[string]:
+		if x == nil {
+			return constEmptyString, false, ""
+		}
+		return x.Get, true, x.Peek()
+	default:
+		val := reflect.ValueOf(v).String()
+		if val == "" {
+			return constEmptyString, false, ""
+		}
+		return func() string { return val }, false, val
+	}
+}
+
+func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
+	if fn != nil {
+		return motion.Reduced(fn)
+	}
+	return motion.Reduced(local)
+}
+
+func resolveColor(t *ui.Theme, c s.Color) s.Color {
+	if t != nil && c.Themed() {
+		return t.Resolve(c)
+	}
+	return c
+}
+
+type scopeProbe struct {
+	disabled      bool
+	disSig        *ui.Signal[bool]
+	baseTokens    ui.Reader[*theme.Tokens]
+	overrideTheme *ui.Signal[*ui.Theme]
+	alive         bool
+}
+
+type scopedTokensReader struct {
+	base     ui.Reader[*theme.Tokens]
+	override *ui.Signal[*ui.Theme]
+}
+
+func (r scopedTokensReader) Get() *theme.Tokens {
+	if r.override != nil {
+		if nt := r.override.Get(); nt != nil {
+			return theme.TokensPtrFor(nt)
+		}
+	}
+	return r.base.Get()
+}
+
+func (r scopedTokensReader) Peek() *theme.Tokens {
+	if r.override != nil {
+		if nt := r.override.Peek(); nt != nil {
+			return theme.TokensPtrFor(nt)
+		}
+	}
+	return r.base.Peek()
+}
+
+func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
+	p := &scopeProbe{
+		disSig:        ui.NewSignal(false).OwnedWrite(),
+		baseTokens:    theme.TokensOf(),
+		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
+		alive:         true,
+	}
+	if !host.Valid() {
+		return p
+	}
+	ui.OnCleanup(func() { p.alive = false })
+	var probeBox ui.Element
+	host.Children(func() {
+		probeBox = ui.Box().
+			Style(probeOverlayStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+	probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
+		if !p.alive {
+			return
+		}
+		var nt *ui.Theme
+		if probeBox.Valid() {
+			probeBox.Children(func() {
+				nt = ui.Untrack(c.Theme)
+			})
+		}
+		baseTok := p.baseTokens.Peek()
+		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
+			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
+				cp := *nt
+				c.Post(func() {
+					if p.alive {
+						p.overrideTheme.Set(&cp)
+					}
+				})
+			}
+		} else if p.overrideTheme.Peek() != nil {
+			c.Post(func() {
+				if p.alive {
+					p.overrideTheme.Set(nil)
+				}
+			})
+		}
+		d := painter.Disabled()
+		if d != p.disabled {
+			p.disabled = d
+			p.disSig.Set(d)
+		}
+	})
+	return p
+}
+
+func (p *scopeProbe) tokens() ui.Reader[*theme.Tokens] {
+	if p == nil || p.baseTokens == nil {
+		return theme.TokensOf()
+	}
+	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+}
+
+func (p *scopeProbe) getDisabled() bool {
+	if p == nil {
+		return false
+	}
+	return p.disSig.Get()
+}
+
+func (p *scopeProbe) peekDisabled() bool {
+	if p == nil {
+		return false
+	}
+	return p.disabled
 }

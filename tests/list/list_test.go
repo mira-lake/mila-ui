@@ -3,16 +3,15 @@ package list_test
 import (
 	"fmt"
 	"image/color"
-	"image/png"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
@@ -21,56 +20,58 @@ import (
 
 func TestSelectionActivationAndIndependentActions(t *testing.T) {
 	var state list.State
-	selected, activated, actions := "a", []string{}, 0
-	items := []list.Item{{ID: "a", Title: "Alpha", Context: "collection/alpha"}, {ID: "b", Title: "Beta", Context: "collection/beta"}, {ID: "c", Title: "Unavailable", Disabled: true}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		items[1].Actions = func() {
-			button.IconButton(c, "Pin Beta", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { actions++ })
-		}
-		list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = append(activated, id) }}).Width(330)
-	}, 350, 180)
+	selectedSig := ui.NewSignal("a")
+	activated, actions := []string{}, 0
+	items := []list.Item{
+		{ID: "a", Title: "Alpha", Context: "collection/alpha"},
+		{
+			ID: "b", Title: "Beta", Context: "collection/beta",
+			Actions: func() {
+				button.IconButton("Pin Beta", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { actions++ })
+			},
+		},
+		{ID: "c", Title: "Unavailable", Disabled: true},
+	}
+	h := testkit.New(t, func() {
+		list.List(&state, items, list.Options{
+			Label:          "Records",
+			SelectedIDFunc: selectedSig.Get,
+			OnSelect:       func(id string) { selectedSig.Set(id) },
+			OnActivate:     func(id string) { activated = append(activated, id) },
+		}).Style(s.Width(330))
+	}, testkit.WithSize(350, 180))
 	// Click the row's context area, outside the title button.
-	r, ok := tt.Find("collection/alpha")
-	if !ok {
-		t.Fatal("missing context")
+	r := h.MustFind("collection/alpha")
+	h.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+	h.Key(0, ui.KeyDown)
+	if selectedSig.Peek() != "b" || len(activated) != 0 {
+		t.Fatalf("native navigation: %s %v", selectedSig.Peek(), activated)
 	}
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	tt.Key(0, ui.KeyDown)
-	if selected != "b" || len(activated) != 0 {
-		t.Fatalf("native navigation: %s %v", selected, activated)
-	}
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if !slices.Equal(activated, []string{"b"}) {
 		t.Fatalf("Enter: %v", activated)
 	}
-	if err := tt.Click("Pin Beta"); err != nil {
-		t.Fatal(err)
-	}
-	if actions != 1 || selected != "b" || len(activated) != 1 {
+	h.MustClick("Pin Beta")
+	if actions != 1 || selectedSig.Peek() != "b" || len(activated) != 1 {
 		t.Fatal("action leaked into selection or activation")
 	}
-	title, ok := tt.AccessByRole(ui.RoleButton, "Alpha")
-	if !ok {
-		t.Fatal("missing title button")
+	title := h.MustAccessByRole(ui.RoleButton, "Alpha")
+	h.ClickAt(ui.Point{X: title.Bounds.X + title.Bounds.W/2, Y: title.Bounds.Y + title.Bounds.H/2})
+	if selectedSig.Peek() != "b" || !slices.Equal(activated, []string{"b", "a"}) {
+		t.Fatalf("title click: %s %v", selectedSig.Peek(), activated)
 	}
-	tt.ClickAt(title.Bounds.X+title.Bounds.W/2, title.Bounds.Y+title.Bounds.H/2)
-	if selected != "b" || !slices.Equal(activated, []string{"b", "a"}) {
-		t.Fatalf("title click: %s %v", selected, activated)
-	}
-	if err := tt.Click("Unavailable"); err != nil {
-		t.Fatal(err)
-	}
+	h.MustClick("Unavailable")
 	if len(activated) != 2 {
 		t.Fatal("disabled title activated")
 	}
 	// Inspection may select a disabled item, but submission cannot activate it.
-	row, _ := tt.AccessByRole(ui.RoleListItem, "Beta")
-	tt.ClickAt(row.Bounds.X+row.Bounds.W-36, row.Bounds.Y+row.Bounds.H/2)
-	tt.Key(0, ui.KeyDown)
-	if selected != "c" {
+	row := h.MustAccessByRole(ui.RoleListItem, "Beta")
+	h.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W - 36, Y: row.Bounds.Y + row.Bounds.H/2})
+	h.Key(0, ui.KeyDown)
+	if selectedSig.Peek() != "c" {
 		t.Fatal("disabled object cannot be inspected")
 	}
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if len(activated) != 2 {
 		t.Fatal("disabled native submission activated")
 	}
@@ -78,30 +79,35 @@ func TestSelectionActivationAndIndependentActions(t *testing.T) {
 
 func TestControlledSelectionAndRetainedActionFocus(t *testing.T) {
 	var state list.State
-	selected := "a"
+	selectedSig := ui.NewSignal("a")
 	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		for i := range items {
-			label := "Action " + items[i].Title
-			items[i].Actions = func() { button.IconButton(c, label, icons.Pin(), button.Style{Size: button.Small}) }
-		}
-		list.List(c, &state, items, list.Options{Label: "Items", SelectedID: selected, OnSelect: func(id string) { selected = id }}).Width(300)
-	}, 320, 100)
-	if err := tt.Click("Action Alpha"); err != nil {
-		t.Fatal(err)
+	for i := range items {
+		label := "Action " + items[i].Title
+		items[i].Actions = func() { button.IconButton(label, icons.Pin(), button.Style{Size: button.Small}) }
 	}
-	slices.Reverse(items)
-	selected = "b" // New ID occupies the same numeric index after the sort.
-	tt.Frame()
-	a, ok := tt.AccessByRole(ui.RoleListItem, "Beta")
+	itemsSig := ui.NewSignalFunc(items, nil)
+	h := testkit.New(t, func() {
+		list.List(&state, itemsSig, list.Options{
+			Label:          "Items",
+			SelectedIDFunc: selectedSig.Get,
+			OnSelect:       func(id string) { selectedSig.Set(id) },
+		}).Style(s.Width(300))
+	}, testkit.WithSize(320, 100))
+	h.MustClick("Action Alpha")
+	rev := append([]list.Item(nil), itemsSig.Peek()...)
+	slices.Reverse(rev)
+	itemsSig.Set(rev)
+	selectedSig.Set("b") // New ID occupies the same numeric index after the sort.
+	h.Frame()
+	a, ok := h.AccessByRole(ui.RoleListItem, "Beta")
 	if !ok || !a.Selected {
 		t.Fatalf("caller selection did not win over old native index: %+v", a)
 	}
-	if !tt.Focused("Action Alpha") {
+	if !h.Focused("Action Alpha") {
 		t.Fatal("original-key action focus lost after reorder")
 	}
-	tt.SetDirection(ui.RightToLeft)
-	a, ok = tt.AccessByRole(ui.RoleButton, "Action Alpha")
+	h.SetDirection(ui.RightToLeft)
+	a, ok = h.AccessByRole(ui.RoleButton, "Action Alpha")
 	if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 300 {
 		t.Fatalf("RTL action outside viewport: %+v", a)
 	}
@@ -110,11 +116,20 @@ func TestControlledSelectionAndRetainedActionFocus(t *testing.T) {
 func TestShortTitleWinsSpaceBeforeContext(t *testing.T) {
 	var state list.State
 	var measured float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		measured, _ = c.MeasureText(0, ui.Span{Text: "设计文档", Font: c.Theme().Font, Size: 13, Weight: 500})
-		list.List(c, &state, []list.Item{{ID: "notes", Title: "设计文档", Context: "workspace/long-collection/reference", Time: "12m", Icon: icons.FileText()}}, list.Options{OnActivate: func(string) {}}).Width(274)
-	}, 300, 60)
-	a, ok := tt.AccessByRole(ui.RoleButton, "设计文档")
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		tok := theme.TokensOf()
+		t0 := tok.Peek()
+		measured = c.ShapeText("设计文档", s.Of(s.Font(t0.Typography.UIFont), s.FontSize(t0.Typography.Label), s.FontWeight(s.Medium)), 0).Width
+		list.List(&state, []list.Item{{
+			ID:      "notes",
+			Title:   "设计文档",
+			Context: "workspace/long-collection/reference",
+			Time:    "12m",
+			Icon:    icons.FileText(),
+		}}, list.Options{OnActivate: func(string) {}}).Style(s.Width(274))
+	}, testkit.WithSize(300, 60))
+	a, ok := h.AccessByRole(ui.RoleButton, "设计文档")
 	if !ok || a.Bounds.W < measured {
 		t.Fatalf("context took space from short title: title=%+v measured=%g", a, measured)
 	}
@@ -125,29 +140,32 @@ func TestShortTitleWinsSpaceBeforeContext(t *testing.T) {
 
 func TestTitleFocusSurvivesLeadingChanges(t *testing.T) {
 	var state list.State
-	items := []list.Item{{ID: "a", Title: "Alpha"}}
-	timeline := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, items, list.Options{Timeline: timeline, OnActivate: func(string) {}}).Width(300)
-	}, 320, 60)
-	a, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
-	items[0].Icon = icons.FileText()
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleButton, "Alpha")
+	itemsSig := ui.NewSignalFunc([]list.Item{{ID: "a", Title: "Alpha"}}, nil)
+	timelineSig := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		list.List(&state, itemsSig, list.Options{
+			TimelineFunc: timelineSig.Get,
+			OnActivate:   func(string) {},
+		}).Style(s.Width(300))
+	}, testkit.WithSize(320, 60))
+	a := h.MustAccessByRole(ui.RoleButton, "Alpha")
+	h.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+	itemsSig.Set([]list.Item{{ID: "a", Title: "Alpha", Icon: icons.FileText()}})
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleButton, "Alpha")
 	if !a.Focused {
 		t.Fatal("adding leading icon lost title focus")
 	}
-	timeline = true
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleButton, "Alpha")
+	timelineSig.Set(true)
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleButton, "Alpha")
 	if !a.Focused {
 		t.Fatal("timeline appearance lost title focus")
 	}
-	items[0].Icon = nil
-	timeline = false
-	tt.Frame()
-	a, _ = tt.AccessByRole(ui.RoleButton, "Alpha")
+	itemsSig.Set([]list.Item{{ID: "a", Title: "Alpha"}})
+	timelineSig.Set(false)
+	h.Frame()
+	a = h.MustAccessByRole(ui.RoleButton, "Alpha")
 	if !a.Focused {
 		t.Fatal("removing leading decoration lost title focus")
 	}
@@ -155,121 +173,131 @@ func TestTitleFocusSurvivesLeadingChanges(t *testing.T) {
 
 func TestStableIdentityWindowRemovalAndOwners(t *testing.T) {
 	var a, b list.State
-	items := []list.Item{}
-	for n := range 8 {
-		items = append(items, list.Item{ID: fmt.Sprint(n), Title: fmt.Sprintf("Record %d", n)})
-	}
-	selected, expanded, show := "6", false, true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			c.Key("a")
-			ui.Column(c).Hidden(!show).Children(func() {
-				list.List(c, &a, items, list.Options{Label: "First", SelectedID: selected, Limit: 5, Expanded: expanded, MoreLabel: "More", LessLabel: "Less", OnExpandedChange: func(v bool) { expanded = v }, OnSelect: func(id string) { selected = id }}).Width(300).Height(160)
+	itemsSig := ui.NewSignalFunc(numberedItems(8), nil)
+	selectedSig := ui.NewSignal("6")
+	expandedSig := ui.NewSignal(false)
+	showSig := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			ui.Column().Hidden(func() bool { return !showSig.Get() }).Children(func() {
+				list.List(&a, itemsSig, list.Options{
+					Label:            "First",
+					SelectedIDFunc:   selectedSig.Get,
+					Limit:            5,
+					ExpandedFunc:     expandedSig.Get,
+					MoreLabel:        "More",
+					LessLabel:        "Less",
+					OnExpandedChange: func(v bool) { expandedSig.Set(v) },
+					OnSelect:         func(id string) { selectedSig.Set(id) },
+				}).Style(s.Width(300), s.Height(160))
 			})
-			c.Key("b")
-			list.List(c, &b, []list.Item{{ID: "0", Title: "Other owner"}}, list.Options{Label: "Second"}).Width(300)
+			list.List(&b, []list.Item{{ID: "0", Title: "Other owner"}}, list.Options{Label: "Second"}).
+				Style(s.Width(300))
 		})
-	}, 320, 240)
-	if _, ok := tt.Find("Record 6"); ok {
+	}, testkit.WithSize(320, 240))
+	if _, ok := h.Find("Record 6"); ok {
 		t.Fatal("window exposed hidden record")
 	}
-	if err := tt.Click("More"); err != nil {
-		t.Fatal(err)
-	}
-	if !expanded {
+	h.MustClick("More")
+	if !expandedSig.Peek() {
 		t.Fatal("more failed")
 	}
 	a.Reveal("6")
-	tt.Frame()
-	before, ok := tt.AccessByRole(ui.RoleListItem, "Record 6")
+	h.Frame()
+	before, ok := h.AccessByRole(ui.RoleListItem, "Record 6")
 	if !ok {
 		t.Fatal("reveal failed")
 	}
-	slices.Reverse(items)
-	tt.Frame()
+	rev := append([]list.Item(nil), itemsSig.Peek()...)
+	slices.Reverse(rev)
+	itemsSig.Set(rev)
+	h.Frame()
 	a.Reveal("6")
-	tt.Frame()
-	after, ok := tt.AccessByRole(ui.RoleListItem, "Record 6")
+	h.Frame()
+	after, ok := h.AccessByRole(ui.RoleListItem, "Record 6")
 	if !ok || !before.Selected || !after.Selected {
 		t.Fatalf("identity lost on reorder: %+v %+v", before, after)
 	}
-	if selected != "6" {
+	if selectedSig.Peek() != "6" {
 		t.Fatal("sort rewrote caller selection")
 	}
-	show = false
-	tt.Frame()
-	tt.Frame()
-	show = true
-	tt.Frame()
-	tt.Frame()
-	items = slices.DeleteFunc(items, func(item list.Item) bool { return item.ID == "6" })
-	tt.Frame()
-	if selected != "6" {
+	showSig.Set(false)
+	h.SettleFrames(2)
+	showSig.Set(true)
+	h.SettleFrames(2)
+	filtered := slices.DeleteFunc(append([]list.Item(nil), itemsSig.Peek()...), func(item list.Item) bool { return item.ID == "6" })
+	itemsSig.Set(filtered)
+	h.Frame()
+	if selectedSig.Peek() != "6" {
 		t.Fatal("removal silently rewrote caller data")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Record 6"); ok {
+	if _, ok := h.AccessByRole(ui.RoleListItem, "Record 6"); ok {
 		t.Fatal("removed object remained actionable")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListItem, "Other owner"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleListItem, "Other owner"); !ok {
 		t.Fatal("second instance disturbed")
 	}
 }
 
 func TestLayoutThemesLongTextAndDisabled(t *testing.T) {
-	for _, dark := range []bool{false, true} {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, width := range []int{300, 640} {
 			for _, timeline := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%t/%d/%t", dark, width, timeline), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s/%d/%t", mode, width, timeline), func(t *testing.T) {
 					var state list.State
 					calls := 0
-					items := []list.Item{{ID: "long", Title: "为多语言阅读整理紧凑面板中的名称与上下文呈现方式 / Refine multilingual compact panel names", Context: "documents/very-long-collection/design/reference-notes.md", Time: "12 min", Icon: icons.FileText()}, {ID: "last", Title: "Summary", Time: "18 min"}}
-					tt := ui.NewTester(func(c *ui.Context) {
-						items[0].Actions = func() {
-							button.IconButton(c, "Pin record", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { calls++ })
-						}
-						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-							list.List(c, &state, items, list.Options{Label: "History", Timeline: timeline, OnActivate: func(string) { calls++ }}).Width(float32(width))
+					initItems := []list.Item{
+						{
+							ID:      "long",
+							Title:   "为多语言阅读整理紧凑面板中的名称与上下文呈现方式 / Refine multilingual compact panel names",
+							Context: "documents/very-long-collection/design/reference-notes.md",
+							Time:    "12 min",
+							Icon:    icons.FileText(),
+							Actions: func() {
+								button.IconButton("Pin record", icons.Pin(), button.Style{Size: button.Small}).OnClick(func() { calls++ })
+							},
+						},
+						{ID: "last", Title: "Summary", Time: "18 min"},
+					}
+					itemsSig := ui.NewSignalFunc(initItems, nil)
+					h := testkit.New(t, func() {
+						tok := theme.TokensOf()
+						ui.Column().Style(
+							s.Width(s.Fill),
+							s.Height(s.Fill),
+							s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+						).Children(func() {
+							list.List(&state, itemsSig, list.Options{
+								Label:      "History",
+								Timeline:   timeline,
+								OnActivate: func(string) { calls++ },
+							}).Style(s.Width(float32(width)))
 						})
-					}, width, 100)
-					a, ok := tt.AccessByRole(ui.RoleButton, "Pin record")
+					}, testkit.WithSize(float32(width), 100), testkit.WithMode(mode))
+					a, ok := h.AccessByRole(ui.RoleButton, "Pin record")
 					if !ok || a.Bounds.X+a.Bounds.W > float32(width)+1 {
 						t.Fatalf("action clipped: %+v", a)
 					}
-					name, ok := tt.AccessByRole(ui.RoleButton, items[0].Title)
+					name, ok := h.AccessByRole(ui.RoleButton, initItems[0].Title)
 					if !ok || name.Bounds.W < 70 || name.Bounds.X < 0 {
 						t.Fatalf("title lost priority: %+v", name)
 					}
 					before := name.Bounds
-					tt.Move(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
-					name, _ = tt.AccessByRole(ui.RoleButton, items[0].Title)
+					h.MoveTo(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+					name, _ = h.AccessByRole(ui.RoleButton, initItems[0].Title)
 					if name.Bounds != before {
 						t.Fatal("hover shifted title")
 					}
-					if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
-						if err := os.MkdirAll(dir, 0755); err != nil {
-							t.Fatal(err)
-						}
-						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("list-%d-dark-%t-timeline-%t.png", width, dark, timeline)))
-						if err != nil {
-							t.Fatal(err)
-						}
-						err = png.Encode(f, tt.Image())
-						f.Close()
-						if err != nil {
-							t.Fatal(err)
-						}
-					}
-					items[0].Disabled = true
-					tt.Frame()
-					if err := tt.Click("Pin record"); err != nil {
-						t.Fatal(err)
-					}
+					next := append([]list.Item(nil), itemsSig.Peek()...)
+					next[0].Disabled = true
+					itemsSig.Set(next)
+					h.Frame()
+					h.MustClick("Pin record")
 					if calls != 0 {
 						t.Fatal("disabled action ran")
 					}
-					tt.Advance(time.Second)
-					if tt.FramePending() {
+					h.Advance(time.Second)
+					if h.FrameRequested() || h.Animating() {
 						t.Fatal("static list kept scheduling frames")
 					}
 				})
@@ -280,20 +308,23 @@ func TestLayoutThemesLongTextAndDisabled(t *testing.T) {
 
 func TestEmptyAndWholeListDisabled(t *testing.T) {
 	var state list.State
-	items := []list.Item{}
+	itemsSig := ui.NewSignalFunc([]list.Item{}, nil)
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, items, list.Options{Label: "Items", EmptyMessage: "Nothing loaded", Disabled: true, OnActivate: func(string) { calls++ }}).Width(300)
-	}, 320, 100)
-	if !tt.HasText("Nothing loaded") {
+	h := testkit.New(t, func() {
+		list.List(&state, itemsSig, list.Options{
+			Label:        "Items",
+			EmptyMessage: "Nothing loaded",
+			Disabled:     true,
+			OnActivate:   func(string) { calls++ },
+		}).Style(s.Width(300))
+	}, testkit.WithSize(320, 100))
+	if !h.HasText("Nothing loaded") {
 		t.Fatal("missing empty state")
 	}
-	items = []list.Item{{ID: "a", Title: "Alpha"}}
-	tt.Frame()
-	if err := tt.Click("Alpha"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(0, ui.KeyEnter)
+	itemsSig.Set([]list.Item{{ID: "a", Title: "Alpha"}})
+	h.Frame()
+	h.MustClick("Alpha")
+	h.Key(0, ui.KeyEnter)
 	if calls != 0 {
 		t.Fatal("disabled list activated")
 	}
@@ -301,67 +332,67 @@ func TestEmptyAndWholeListDisabled(t *testing.T) {
 
 func TestDefaultDisclosureCountsAndReadingEdge(t *testing.T) {
 	var state list.State
-	items := []list.Item{}
-	for n := range 8 {
-		items = append(items, list.Item{ID: fmt.Sprint(n), Title: fmt.Sprintf("Record %d", n)})
-	}
-	items[0].Icon = icons.FileText()
-	expanded, disabled := false, false
+	initItems := numberedItems(8)
+	initItems[0].Icon = icons.FileText()
+	itemsSig := ui.NewSignalFunc(initItems, nil)
+	expandedSig := ui.NewSignal(false)
+	disabledSig := ui.NewSignal(false)
 	selected, activated := "", ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, items, list.Options{Limit: 5, Expanded: expanded, Disabled: disabled, OnExpandedChange: func(v bool) { expanded = v }, OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id }}).Width(300)
-	}, 320, 320)
-	tt.SetLocale("en")
-	a, ok := tt.AccessByRole(ui.RoleButton, "3 more")
+	h := testkit.New(t, func() {
+		list.List(&state, itemsSig, list.Options{
+			Limit:            5,
+			ExpandedFunc:     expandedSig.Get,
+			DisabledFunc:     disabledSig.Get,
+			OnExpandedChange: func(v bool) { expandedSig.Set(v) },
+			OnSelect:         func(id string) { selected = id },
+			OnActivate:       func(id string) { activated = id },
+		}).Style(s.Width(300))
+	}, testkit.WithSize(320, 320))
+	h.SetLocale("en")
+	a, ok := h.AccessByRole(ui.RoleButton, "3 more")
 	if !ok || a.Expanded {
 		t.Fatalf("missing true hidden count: %+v", a)
 	}
-	first, _ := tt.AccessByRole(ui.RoleButton, "Record 0")
-	second, _ := tt.AccessByRole(ui.RoleButton, "Record 1")
+	first := h.MustAccessByRole(ui.RoleButton, "Record 0")
+	second := h.MustAccessByRole(ui.RoleButton, "Record 1")
 	if first.Bounds.X != second.Bounds.X || first.Bounds.X != 26 {
 		t.Fatalf("mixed icons lost reading edge: %+v %+v", first, second)
 	}
-	if err := tt.Click("3 more"); err != nil {
-		t.Fatal(err)
-	}
-	if !expanded || selected != "" || activated != "" {
+	h.MustClick("3 more")
+	if !expandedSig.Peek() || selected != "" || activated != "" {
 		t.Fatal("disclosure leaked into row intent")
 	}
-	a, ok = tt.AccessByRole(ui.RoleButton, "Show less")
+	a, ok = h.AccessByRole(ui.RoleButton, "Show less")
 	if !ok || !a.Expanded {
 		t.Fatal("missing expanded state")
 	}
-	if err := tt.Click("Show less"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(0, ui.KeyEnter)
-	if !expanded {
+	h.MustClick("Show less")
+	h.Key(0, ui.KeyEnter)
+	if !expandedSig.Peek() {
 		t.Fatal("keyboard did not expand disclosure")
 	}
-	tt.Key(0, ui.KeySpace)
-	if expanded {
+	h.Key(0, ui.KeySpace)
+	if expandedSig.Peek() {
 		t.Fatal("keyboard did not collapse disclosure")
 	}
-	items = items[:7]
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "2 more"); !ok {
+	itemsSig.Set(initItems[:7])
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "2 more"); !ok {
 		t.Fatal("count stale after data update")
 	}
-	tt.SetLocale("zh-Hans")
-	if _, ok := tt.AccessByRole(ui.RoleButton, "还有 2 项"); !ok {
+	h.SetLocale("zh-Hans")
+	if _, ok := h.AccessByRole(ui.RoleButton, "还有 2 项"); !ok {
 		t.Fatal("missing localized hidden count")
 	}
-	items = items[:6]
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "还有 1 项"); !ok {
+	itemsSig.Set(initItems[:6])
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "还有 1 项"); !ok {
 		t.Fatal("explicit limit was replaced by a count threshold")
 	}
-	disabled = true
-	tt.Frame()
-	if err := tt.Click("还有 1 项"); err != nil {
-		t.Fatal(err)
-	}
-	if expanded {
+	disabledSig.Set(true)
+	h.Frame()
+	h.MustClick("还有 1 项")
+	if expandedSig.Peek() {
 		t.Fatal("disabled disclosure expanded")
 	}
 }
@@ -373,35 +404,47 @@ func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
 			var state list.State
-			original, outer := theme.NewAppearance(options).Theme, theme.Theme(options.Mode == theme.AppearanceLight)
-			tok := theme.TokensFor(original)
-			selected := "a"
+			innerApp := theme.NewAppearance(options)
+			outerMode := theme.AppearanceLight
+			if options.Mode == theme.AppearanceLight {
+				outerMode = theme.AppearanceDark
+			}
+			tok := innerApp.Tokens()
+			selectedSig := ui.NewSignal("a")
 			scopeCorrect := true
-			items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				items[0].Trailing = func() { scopeCorrect = scopeCorrect && c.Theme() == original; ui.Text(c, "Ready") }
-				c.SetTheme(outer)
-				ui.Themed(c, original).Width(300).Children(func() {
-					list.List(c, &state, items, list.Options{Label: "Records", SelectedID: selected, OnSelect: func(id string) { selected = id }})
-					scopeCorrect = scopeCorrect && c.Theme() == original
+			items := []list.Item{
+				{
+					ID: "a", Title: "Alpha",
+					Trailing: func() {
+						scopeCorrect = scopeCorrect && ui.Untrack(ui.Current().Theme).Dark == innerApp.Theme.Dark
+						ui.Text("Ready")
+					},
+				},
+				{ID: "b", Title: "Beta"},
+			}
+			h := testkit.New(t, func() {
+				theme.WithAppearance(innerApp, func() {
+					ui.Column().Style(s.Width(300), s.Background(tok.Surface.Canvas)).Children(func() {
+						list.List(&state, items, list.Options{
+							Label:          "Records",
+							SelectedIDFunc: selectedSig.Get,
+							OnSelect:       func(id string) { selectedSig.Set(id) },
+						})
+					})
 				})
-				scopeCorrect = scopeCorrect && c.Theme() == outer
-			}, 320, 90)
-			tt.Move(315, 85)
+			}, testkit.WithSize(320, 90), testkit.WithMode(outerMode))
+			h.MoveTo(ui.Point{X: 315, Y: 85})
 			if !scopeCorrect {
 				t.Fatal("list theme leaked into slots or surrounding appearance")
 			}
-			pixel := tt.Image().RGBAAt(220, 14)
-			bg := ui.RGB(pixel.R, pixel.G, pixel.B)
+			pixel := h.Image().RGBAAt(220, 14)
+			bg := s.RGB(pixel.R, pixel.G, pixel.B)
 			want := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
 			if max(absChannel(bg.R, want.R), absChannel(bg.G, want.G), absChannel(bg.B, want.B)) > 1 {
 				t.Fatalf("selected surface = %v, want %v", bg, want)
 			}
 			if colorContrast(bg, tok.Selection.Text) < theme.ContrastNormalText {
 				t.Fatalf("unreadable selected surface: %+v", bg)
-			}
-			if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
-				saveListImage(t, tt, fmt.Sprintf("list-selected-%s-hc-%t", options.Mode, options.HighContrast))
 			}
 		})
 	}
@@ -410,56 +453,61 @@ func TestSelectionSurfaceAndNestedThemeIsolation(t *testing.T) {
 func absChannel(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 
 func TestTimelineRailContinuityAndHollowMarker(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
 			var state list.State
 			items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Unavailable", Disabled: true}, {ID: "c", Title: "Gamma"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				list.List(c, &state, items, list.Options{Timeline: true}).Width(300)
-			}, 320, 110)
-			tt.Move(315, 105)
-			img := tt.Image()
+			h := testkit.New(t, func() {
+				list.List(&state, items, list.Options{Timeline: true}).Style(s.Width(300))
+			}, testkit.WithSize(320, 110), testkit.WithMode(mode))
+			h.MoveTo(ui.Point{X: 315, Y: 105})
+			img := h.Image()
 			if img.RGBAAt(13, 24) != img.RGBAAt(13, 30) {
 				t.Fatal("disabled item dimmed the continuous rail")
 			}
 			if img.RGBAAt(13, 42) != img.RGBAAt(20, 42) {
 				t.Fatal("timeline marker is filled instead of hollow")
 			}
-			if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
-				saveListImage(t, tt, fmt.Sprintf("timeline-disabled-dark-%t", dark))
-			}
 		})
 	}
 }
 
 func TestAppearanceBlackBorderedAndDisabledHover(t *testing.T) {
-	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	var state list.State
 	items := []list.Item{
 		{ID: "a", Title: "Alpha", Context: "docs/alpha", Icon: icons.FileText()},
 		{ID: "b", Title: "Beta", Context: "docs/beta", Icon: icons.Globe()},
 		{ID: "c", Title: "Archived", Context: "docs/archive", Icon: icons.Package(), Disabled: true},
 	}
-	bordered, flush := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(black)
-		ui.Column(c).Fill().Background(black.Background).Children(func() {
-			list.List(c, &state, items, list.Options{
-				Label: "Records", SelectedID: "a", Bordered: bordered, Flush: flush,
-				Limit: 3, OnExpandedChange: func(bool) {}, OnActivate: func(string) {},
-			}).Width(300)
+	bordered := ui.NewSignal(true)
+	flush := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+		).Children(func() {
+			list.List(&state, items, list.Options{
+				Label:            "Records",
+				SelectedID:       "a",
+				BorderedFunc:     bordered.Get,
+				FlushFunc:        flush.Get,
+				Limit:            3,
+				OnExpandedChange: func(bool) {},
+				OnActivate:       func(string) {},
+			}).Style(s.Width(300))
 		})
-	}, 320, 140)
-	first, ok := tt.AccessByRole(ui.RoleButton, "Alpha")
+	}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceBlack))
+	first, ok := h.AccessByRole(ui.RoleButton, "Alpha")
 	if !ok || first.Bounds.X != 31 {
 		t.Fatalf("bordered inset reading edge: %+v", first)
 	}
-	second, _ := tt.AccessByRole(ui.RoleListItem, "Beta")
-	tt.Move(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
-	img := tt.Image()
+	second := h.MustAccessByRole(ui.RoleListItem, "Beta")
+	h.MoveTo(ui.Point{X: second.Bounds.X + second.Bounds.W/2, Y: second.Bounds.Y + second.Bounds.H/2})
+	img := h.Image()
 	// Selected row uses Selection.Surface while unselected hovered row remains pure OLED black (#000000).
-	tok := theme.TokensFor(black)
+	tok := h.Tokens().Peek()
 	wantSelected := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
 	if px := img.RGBAAt(240, int(first.Bounds.Y+first.Bounds.H/2)); px != wantSelected {
 		t.Fatalf("OLED selected row interior = %+v, want %+v", px, wantSelected)
@@ -468,40 +516,43 @@ func TestAppearanceBlackBorderedAndDisabledHover(t *testing.T) {
 		t.Fatalf("OLED unselected hovered row interior washed out: %+v", px)
 	}
 	// Disabled item must not acquire a hover outline in black or a hover fill in dark.
-	third, _ := tt.AccessByRole(ui.RoleListItem, "Archived")
-	tt.Move(315, 135)
-	restBorder := tt.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
-	tt.Move(third.Bounds.X+third.Bounds.W/2, third.Bounds.Y+third.Bounds.H/2)
-	hoverBorder := tt.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
+	third := h.MustAccessByRole(ui.RoleListItem, "Archived")
+	h.MoveTo(ui.Point{X: 315, Y: 135})
+	restBorder := h.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
+	h.MoveTo(ui.Point{X: third.Bounds.X + third.Bounds.W/2, Y: third.Bounds.Y + third.Bounds.H/2})
+	hoverBorder := h.Image().RGBAAt(int(third.Bounds.X+third.Bounds.W/2), int(third.Bounds.Y))
 	if hoverBorder != restBorder {
 		t.Fatalf("disabled item painted a black-mode hover outline: rest=%+v hover=%+v", restBorder, hoverBorder)
 	}
-	flush = true
-	tt.Frame()
-	flushed, _ := tt.AccessByRole(ui.RoleButton, "Alpha")
+	flush.Set(true)
+	h.Frame()
+	flushed := h.MustAccessByRole(ui.RoleButton, "Alpha")
 	if flushed.Bounds.X != 20 {
 		t.Fatalf("flush did not override bordered container padding: %+v", flushed)
 	}
 
 	var darkState list.State
-	darkTheme := theme.Theme(true)
-	ttDark := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(darkTheme)
-		ui.Column(c).Fill().Background(darkTheme.Background).Children(func() {
-			list.List(c, &darkState, items[2:], list.Options{Label: "Disabled"}).Width(300)
+	hDark := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+		).Children(func() {
+			list.List(&darkState, items[2:], list.Options{Label: "Disabled"}).Style(s.Width(300))
 		})
-	}, 320, 60)
-	ttDark.Move(315, 55)
-	restFill := ttDark.Image().RGBAAt(240, 14)
-	ttDark.Move(150, 14)
-	hoverFill := ttDark.Image().RGBAAt(240, 14)
+	}, testkit.WithSize(320, 60), testkit.WithMode(theme.AppearanceDark))
+	hDark.MoveTo(ui.Point{X: 315, Y: 55})
+	restFill := hDark.Image().RGBAAt(240, 14)
+	hDark.MoveTo(ui.Point{X: 150, Y: 14})
+	hoverFill := hDark.Image().RGBAAt(240, 14)
 	if hoverFill != restFill {
 		t.Fatalf("disabled item painted a dark-mode hover fill: rest=%+v hover=%+v", restFill, hoverFill)
 	}
 }
 
-func colorContrast(a, b ui.Color) float64 {
-	luminance := func(c ui.Color) float64 {
+func colorContrast(a, b s.Color) float64 {
+	luminance := func(c s.Color) float64 {
 		linear := func(v uint8) float64 {
 			x := float64(v) / 255
 			if x <= .04045 {
@@ -515,47 +566,25 @@ func colorContrast(a, b ui.Color) float64 {
 	return (max(x, y) + .05) / (min(x, y) + .05)
 }
 
-func saveListImage(t *testing.T, tt *ui.Tester, name string) {
-	t.Helper()
-	dir := os.Getenv("MILA_EVIDENCE")
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Create(filepath.Join(dir, name+".png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = png.Encode(f, tt.Image())
-	closeErr := f.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if closeErr != nil {
-		t.Fatal(closeErr)
-	}
-}
-
 func TestExpansionLabelMirrorsWithinButton(t *testing.T) {
 	var state list.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, []list.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}, list.Options{Limit: 1, MoreLabel: "Expand", OnExpandedChange: func(bool) {}})
-	}, 320, 180)
+	h := testkit.New(t, func() {
+		list.List(&state, []list.Item{{ID: "a", Title: "First"}, {ID: "b", Title: "Second"}}, list.Options{
+			Limit:            1,
+			MoreLabel:        "Expand",
+			OnExpandedChange: func(bool) {},
+		})
+	}, testkit.WithSize(320, 180))
 	offset := func(rtl bool) float32 {
-		control, ok := tt.AccessByRole(ui.RoleButton, "Expand")
-		if !ok {
-			t.Fatal("missing button")
-		}
-		label, ok := tt.Find("Expand")
-		if !ok {
-			t.Fatal("missing label")
-		}
+		control := h.MustAccessByRole(ui.RoleButton, "Expand")
+		label := h.MustFind("Expand")
 		if rtl {
 			return control.Bounds.X + control.Bounds.W - label.X - label.W
 		}
 		return label.X - control.Bounds.X
 	}
 	left := offset(false)
-	tt.SetDirection(ui.RightToLeft)
+	h.SetDirection(ui.RightToLeft)
 	right := offset(true)
 	if math.Abs(float64(left-right)) > 1 {
 		t.Fatalf("label start offsets %.1f, %.1f", left, right)
@@ -568,101 +597,78 @@ func TestTooltipOnlyWhenTruncated(t *testing.T) {
 		{ID: "short", Title: "Alpha", Context: "docs/a", Time: "3m"},
 		{ID: "long", Title: "A very long title that must definitely truncate inside a compact row", Context: "workspace/very-deep-nested-folder/subpath/notes.md", Time: "999999m"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		list.List(c, &state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).Width(280)
-	}, 320, 120)
+	h := testkit.New(t, func() {
+		list.List(&state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).Style(s.Width(280))
+	}, testkit.WithSize(320, 120))
 
 	// Hovering untruncated title, context, and time must not pop any tooltip.
 	for _, target := range []string{"Alpha", "docs/a", "3m"} {
-		r, ok := tt.Find(target)
-		if !ok {
-			t.Fatalf("missing %q", target)
-		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
-		tt.Advance(800 * time.Millisecond)
-		for _, node := range tt.AccessAll() {
+		r := h.MustFind(target)
+		h.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+		h.Advance(800 * time.Millisecond)
+		for _, node := range h.AccessAll() {
 			if node.Role == ui.RoleTooltip {
 				t.Fatalf("untruncated %q unexpectedly showed tooltip: %+v", target, node)
 			}
 		}
-		tt.Move(315, 115)
-		tt.Advance(500 * time.Millisecond)
+		h.MoveTo(ui.Point{X: 315, Y: 115})
+		h.Advance(500 * time.Millisecond)
 	}
 
 	// Hovering truncated title and truncated time must show tooltips.
-	longTitle, ok := tt.AccessByRole(ui.RoleButton, items[1].Title)
-	if !ok {
-		t.Fatal("missing truncated title button")
-	}
-	tt.Move(longTitle.Bounds.X+longTitle.Bounds.W/2, longTitle.Bounds.Y+longTitle.Bounds.H/2)
-	tt.Advance(800 * time.Millisecond)
-	sawTitleTip := false
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleTooltip {
-			sawTitleTip = true
-			break
-		}
-	}
-	if !sawTitleTip {
+	longTitle := h.MustAccessByRole(ui.RoleButton, items[1].Title)
+	h.MoveTo(ui.Point{X: longTitle.Bounds.X + longTitle.Bounds.W/2, Y: longTitle.Bounds.Y + longTitle.Bounds.H/2})
+	h.Advance(800 * time.Millisecond)
+	if !hasVisibleTooltip(h) {
 		t.Fatal("truncated title did not show a tooltip on hover")
 	}
 
-	tt.Move(315, 115)
-	tt.Advance(500 * time.Millisecond)
-	longTime, ok := tt.Find(items[1].Time)
-	if !ok {
-		t.Fatal("missing truncated time")
-	}
-	tt.Move(longTime.X+longTime.W/2, longTime.Y+longTime.H/2)
-	tt.Advance(800 * time.Millisecond)
-	sawTimeTip := false
-	for _, node := range tt.AccessAll() {
-		if node.Role == ui.RoleTooltip {
-			sawTimeTip = true
-			break
-		}
-	}
-	if !sawTimeTip {
+	h.MoveTo(ui.Point{X: 315, Y: 115})
+	h.Advance(500 * time.Millisecond)
+	longTime := h.MustFind(items[1].Time)
+	h.MoveTo(ui.Point{X: longTime.X + longTime.W/2, Y: longTime.Y + longTime.H/2})
+	h.Advance(800 * time.Millisecond)
+	if !hasVisibleTooltip(h) {
 		t.Fatal("truncated time did not show a tooltip on hover")
 	}
 }
 
 func TestTimelineTitleClickSelectsAndEmphasizesActiveNode(t *testing.T) {
 	var state list.State
-	selected, activated := "", ""
+	selectedSig := ui.NewSignal("")
+	activated := ""
 	items := []list.Item{
 		{ID: "a", Title: "Alpha", Context: "docs/a", Time: "3m"},
 		{ID: "b", Title: "Beta", Context: "docs/b", Time: "6m"},
 		{ID: "c", Title: "Gamma", Context: "docs/c", Time: "9m"},
 	}
-	dark := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tok := dark.Tokens()
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, dark)
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			list.List(c, &state, items, list.Options{
-				Label:      "History",
-				Timeline:   true,
-				SelectedID: selected,
-				OnSelect:   func(id string) { selected = id },
-				OnActivate: func(id string) { activated = id },
-			}).Width(300)
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Column().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+		).Children(func() {
+			list.List(&state, items, list.Options{
+				Label:          "History",
+				Timeline:       true,
+				SelectedIDFunc: selectedSig.Get,
+				OnSelect:       func(id string) { selectedSig.Set(id) },
+				OnActivate:     func(id string) { activated = id },
+			}).Style(s.Width(300))
 		})
-	}, 320, 120)
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
 
 	// Clicking the title button of a timeline item must select it too (not swallow selection).
-	betaTitle, ok := tt.AccessByRole(ui.RoleButton, "Beta")
-	if !ok {
-		t.Fatal("missing Beta title button")
+	betaTitle := h.MustAccessByRole(ui.RoleButton, "Beta")
+	h.ClickAt(ui.Point{X: betaTitle.Bounds.X + betaTitle.Bounds.W/2, Y: betaTitle.Bounds.Y + betaTitle.Bounds.H/2})
+	h.Frame()
+	if selectedSig.Peek() != "b" || activated != "b" {
+		t.Fatalf("timeline title click did not select and activate: selected=%q activated=%q", selectedSig.Peek(), activated)
 	}
-	tt.ClickAt(betaTitle.Bounds.X+betaTitle.Bounds.W/2, betaTitle.Bounds.Y+betaTitle.Bounds.H/2)
-	tt.Frame()
-	if selected != "b" || activated != "b" {
-		t.Fatalf("timeline title click did not select and activate: selected=%q activated=%q", selected, activated)
-	}
-	tt.Move(315, 115)
-	tt.Frame()
-	img := tt.Image()
+	h.MoveTo(ui.Point{X: 315, Y: 115})
+	h.Frame()
+	img := h.Image()
 	// Selected row B (center y=42) has a filled active marker, while unselected row C (center y=70) stays hollow.
 	rowBSelected := img.RGBAAt(220, 42)
 	nodeBCenter := img.RGBAAt(13, 42)
@@ -680,8 +686,8 @@ func TestTimelineTitleClickSelectsAndEmphasizesActiveNode(t *testing.T) {
 	}
 }
 
-func hasVisibleTooltip(tt *ui.Tester) bool {
-	for _, node := range tt.AccessAll() {
+func hasVisibleTooltip(h *testkit.Harness) bool {
+	for _, node := range h.AccessAll() {
 		if node.Role == ui.RoleTooltip {
 			return true
 		}
@@ -708,31 +714,28 @@ func TestTooltipOnEmbeddedNewlinesAndDynamicResize(t *testing.T) {
 				Context: "c1\rc2",
 				Time:    "1m\n2m",
 			}
+			if tc.withAction {
+				item.Actions = func() {
+					button.IconButton("Pin", icons.Pin(), button.Style{Size: button.Small})
+				}
+			}
 			opts := list.Options{Label: "Records"}
 			if tc.onActivate {
 				opts.OnActivate = func(string) {}
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				if tc.withAction {
-					item.Actions = func() {
-						button.IconButton(c, "Pin", icons.Pin(), button.Style{Size: button.Small})
-					}
-				}
-				list.List(c, &state, []list.Item{item}, opts).Width(420)
-			}, 460, 100)
+			h := testkit.New(t, func() {
+				list.List(&state, []list.Item{item}, opts).Style(s.Width(420))
+			}, testkit.WithSize(460, 100))
 
 			for _, label := range []string{"A\nB", "c1\rc2", "1m\n2m"} {
-				r, ok := tt.Find(label)
-				if !ok {
-					t.Fatalf("missing %q", label)
-				}
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
-				tt.Advance(800 * time.Millisecond)
-				if !hasVisibleTooltip(tt) {
+				r := h.MustFind(label)
+				h.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
+				h.Advance(800 * time.Millisecond)
+				if !hasVisibleTooltip(h) {
 					t.Fatalf("embedded-newline field %q did not show tooltip", label)
 				}
-				tt.Move(450, 95)
-				tt.Advance(500 * time.Millisecond)
+				h.MoveTo(ui.Point{X: 450, Y: 95})
+				h.Advance(500 * time.Millisecond)
 			}
 		})
 	}
@@ -740,95 +743,121 @@ func TestTooltipOnEmbeddedNewlinesAndDynamicResize(t *testing.T) {
 	// 2. Dynamic shrink -> grow under the same row identity must toggle tooltip visibility.
 	t.Run("dynamic-shrink-grow", func(t *testing.T) {
 		var state list.State
-		rowW := float32(360)
+		rowW := ui.NewSignal(float32(360))
 		items := []list.Item{{ID: "same", Title: "Workspace appearance settings"}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			list.List(c, &state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).Width(rowW)
-		}, 400, 100)
+		h := testkit.New(t, func() {
+			list.List(&state, items, list.Options{Label: "Records", OnActivate: func(string) {}}).
+				Style(s.Dynamic(func() s.Attr { return s.Width(rowW.Get()) }))
+		}, testkit.WithSize(400, 100))
 
 		hoverTitle := func() bool {
 			t.Helper()
-			title, ok := tt.AccessByRole(ui.RoleButton, items[0].Title)
-			if !ok {
-				t.Fatal("missing title button")
-			}
-			tt.Move(title.Bounds.X+title.Bounds.W/2, title.Bounds.Y+title.Bounds.H/2)
-			tt.Advance(800 * time.Millisecond)
-			shown := hasVisibleTooltip(tt)
-			tt.Move(395, 95)
-			tt.Advance(500 * time.Millisecond)
+			title := h.MustAccessByRole(ui.RoleButton, items[0].Title)
+			h.MoveTo(ui.Point{X: title.Bounds.X + title.Bounds.W/2, Y: title.Bounds.Y + title.Bounds.H/2})
+			h.Advance(800 * time.Millisecond)
+			shown := hasVisibleTooltip(h)
+			h.MoveTo(ui.Point{X: 395, Y: 95})
+			h.Advance(500 * time.Millisecond)
 			return shown
 		}
 
 		if hoverTitle() {
 			t.Fatal("wide row should not show tooltip")
 		}
-		rowW = 110
-		tt.Frame()
-		tt.Frame()
+		rowW.Set(110)
+		h.SettleFrames(2)
 		if !hoverTitle() {
 			t.Fatal("shrunk row did not start showing tooltip")
 		}
-		rowW = 360
-		tt.Frame()
-		tt.Frame()
+		rowW.Set(360)
+		h.SettleFrames(2)
 		if hoverTitle() {
 			t.Fatal("regrown row did not stop showing tooltip")
 		}
 	})
 }
 
-func TestSelectedRowHasNoPerimeterBorder(t *testing.T) {
-	modes := []struct {
-		name string
-		mode theme.AppearanceMode
-	}{
-		{"light", theme.AppearanceLight},
-		{"dark", theme.AppearanceDark},
-		{"black", theme.AppearanceBlack},
+func TestSelectedRowHasNoPerimeterBorderAndLiveThemeSwitch(t *testing.T) {
+	modes := []theme.AppearanceOptions{
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceBlack, HighContrast: true},
 	}
-	for _, m := range modes {
-		for _, timeline := range []bool{false, true} {
-			name := fmt.Sprintf("%s-timeline-%t", m.name, timeline)
-			t.Run(name, func(t *testing.T) {
-				app := theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode})
-				tok := app.Tokens()
-				var state list.State
-				items := []list.Item{
-					{ID: "a", Title: "Alpha", Time: "2m"},
-					{ID: "b", Title: "Beta", Time: "5m"},
-				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-						list.List(c, &state, items, list.Options{
-							Label:      "Records",
-							SelectedID: "a",
-							Timeline:   timeline,
-						}).Width(300)
-					})
-				}, 320, 90)
-				tt.Move(315, 85)
-				tt.Frame()
-				row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")
-				if !ok {
-					t.Fatal("missing selected list item Alpha")
-				}
-				img := tt.Image()
+	for _, timeline := range []bool{false, true} {
+		t.Run(fmt.Sprintf("timeline-%t", timeline), func(t *testing.T) {
+			var state list.State
+			items := []list.Item{
+				{ID: "a", Title: "Alpha", Time: "2m"},
+				{ID: "b", Title: "Beta", Time: "5m"},
+			}
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+				).Children(func() {
+					list.List(&state, items, list.Options{
+						Label:      "Records",
+						SelectedID: "a",
+						Timeline:   timeline,
+					}).Style(s.Width(300))
+				})
+			}, testkit.WithSize(320, 90), testkit.WithAppearanceOptions(modes[0]))
+			h.MoveTo(ui.Point{X: 315, Y: 85})
+			for _, m := range modes {
+				h.SetAppearanceOptions(m)
+				row := h.MustAccessByRole(ui.RoleListItem, "Alpha")
+				img := h.Image()
 				interior := img.RGBAAt(200, int(row.Bounds.Y+row.Bounds.H/2))
 				topEdge := img.RGBAAt(200, int(row.Bounds.Y))
 				bottomEdge := img.RGBAAt(200, int(row.Bounds.Y+row.Bounds.H-1))
 				if topEdge != interior || bottomEdge != interior {
-					t.Fatalf("selected row painted perimeter border: top=%+v bottom=%+v interior=%+v", topEdge, bottomEdge, interior)
+					t.Fatalf("mode %v: selected row painted perimeter border: top=%+v bottom=%+v interior=%+v", m, topEdge, bottomEdge, interior)
 				}
 				startBar := img.RGBAAt(int(row.Bounds.X+2), int(row.Bounds.Y+row.Bounds.H/2))
 				if !timeline && startBar == interior {
-					t.Fatalf("standard selected row missing start-side selection bar: bar=%+v interior=%+v", startBar, interior)
+					t.Fatalf("mode %v: standard selected row missing start-side selection bar: bar=%+v interior=%+v", m, startBar, interior)
 				}
 				if timeline && startBar != interior {
-					t.Fatalf("timeline selected row should not add a duplicate start bar beside the rail: px=%+v interior=%+v", startBar, interior)
+					t.Fatalf("mode %v: timeline selected row should not add a duplicate start bar beside the rail: px=%+v interior=%+v", m, startBar, interior)
 				}
-			})
-		}
+			}
+		})
+	}
+}
+
+func TestNilTypedNilStaticClosuresAndNonClobberingRoot(t *testing.T) {
+	var state list.State
+	var nilSig *ui.Signal[[]list.Item]
+	rootDraws := 0
+	rowDraws := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300)).Children(func() {
+			list.List(&state, nilSig, list.Options{
+				LabelFunc:        func() string { return "Empty" },
+				EmptyMessageFunc: func() string { return "No items" },
+				SelectedIDFunc:   func() string { return "" },
+				DisabledFunc:     func() bool { return false },
+				TimelineFunc:     func() bool { return false },
+				BorderedFunc:     func() bool { return true },
+				FlushFunc:        func() bool { return false },
+				LimitFunc:        func() int { return 5 },
+				ExpandedFunc:     func() bool { return false },
+				MoreLabelFunc:    func() string { return "More" },
+				LessLabelFunc:    func() string { return "Less" },
+			}).Draw(func(*ui.Painter, ui.Rect) { rootDraws++ })
+			list.Row(list.Item{ID: "standalone", Title: "Standalone"}, list.RowOptions{
+				SelectedFunc: func() bool { return true },
+				DisabledFunc: func() bool { return false },
+			}).Draw(func(*ui.Painter, ui.Rect) { rowDraws++ })
+		})
+	}, testkit.WithSize(340, 140))
+	if !h.HasText("No items") || !h.HasText("Standalone") {
+		t.Fatal("nil signal list or standalone row failed to render")
+	}
+	if rootDraws == 0 || rowDraws == 0 {
+		t.Fatalf("caller Draw clobbered: rootDraws=%d rowDraws=%d", rootDraws, rowDraws)
 	}
 }

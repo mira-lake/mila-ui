@@ -1,0 +1,231 @@
+package selectionbar_test
+
+import (
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/selectionbar"
+)
+
+func TestBarAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T) {
+	t.Run("action button", func(t *testing.T) {
+		count := ui.NewSignal(3)
+		parentDisabled := ui.NewSignal(false)
+		clicks := 0
+		h := testkit.New(t, func() {
+			ui.Column().Disabled(parentDisabled.Get).Style(s.Padding(16)).Children(func() {
+				selectionbar.Bar(selectionbar.Options{
+					CountFunc: count.Get,
+					Actions: []selectionbar.Action{
+						{ID: "archive", Label: "Archive", OnClick: func() { clicks++ }},
+					},
+					OnClear: func() {},
+				})
+			})
+		}, testkit.WithSize(500, 200), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		box := h.MustFind("Archive")
+		center := ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
+		// Press -> ancestor disable -> release on button with NO Frame() in between.
+		h.Press(center, 0)
+		parentDisabled.Set(true)
+		h.Release(center)
+		if clicks != 0 {
+			t.Fatalf("disabled ancestor release still fired Action OnClick: clicks=%d", clicks)
+		}
+
+		// Re-enable, press, disable ancestor, release OFF-button, re-enable, then Tab->Enter.
+		parentDisabled.Set(false)
+		h.Frame()
+		h.Press(center, 0)
+		parentDisabled.Set(true)
+		h.Release(ui.Point{X: 2, Y: 2})
+		parentDisabled.Set(false)
+		h.Frame()
+		for i := 0; i < 6 && !h.Focused("Archive"); i++ {
+			h.Key(0, ui.KeyTab)
+		}
+		if !h.Focused("Archive") {
+			t.Fatal("Archive button did not regain focus after re-enable")
+		}
+		h.Key(0, ui.KeyEnter)
+		if clicks != 1 {
+			t.Fatalf("off-button aborted release swallowed subsequent keyboard Enter: clicks=%d", clicks)
+		}
+	})
+
+	t.Run("clear button", func(t *testing.T) {
+		count := ui.NewSignal(3)
+		parentDisabled := ui.NewSignal(false)
+		clears := 0
+		h := testkit.New(t, func() {
+			ui.Column().Disabled(parentDisabled.Get).Style(s.Padding(16)).Children(func() {
+				selectionbar.Bar(selectionbar.Options{
+					CountFunc: count.Get,
+					Actions: []selectionbar.Action{
+						{ID: "archive", Label: "Archive", OnClick: func() {}},
+					},
+					OnClear: func() { clears++ },
+				})
+			})
+		}, testkit.WithSize(500, 200), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		box := h.MustFind("Clear selection")
+		center := ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
+		h.Press(center, 0)
+		parentDisabled.Set(true)
+		h.Release(center)
+		if clears != 0 {
+			t.Fatalf("disabled ancestor release still fired OnClear: clears=%d", clears)
+		}
+
+		// Off-button aborted release must not swallow later keyboard activation.
+		parentDisabled.Set(false)
+		h.Frame()
+		h.Press(center, 0)
+		parentDisabled.Set(true)
+		h.Release(ui.Point{X: 2, Y: 2})
+		parentDisabled.Set(false)
+		h.Frame()
+		for i := 0; i < 6 && !h.Focused("Clear selection"); i++ {
+			h.Key(0, ui.KeyTab)
+		}
+		if !h.Focused("Clear selection") {
+			t.Fatal("Clear button did not regain focus after re-enable")
+		}
+		h.Key(0, ui.KeyEnter)
+		if clears != 1 {
+			t.Fatalf("off-button aborted release swallowed subsequent Clear keyboard Enter: clears=%d", clears)
+		}
+	})
+
+	t.Run("count zero exit window blocks clear and action", func(t *testing.T) {
+		count := ui.NewSignal(2)
+		clears := 0
+		actions := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Padding(16)).Children(func() {
+				selectionbar.Bar(selectionbar.Options{
+					CountFunc: count.Get,
+					Actions: []selectionbar.Action{
+						{ID: "archive", Label: "Archive", OnClick: func() { actions++ }},
+					},
+					OnClear: func() { clears++ },
+				})
+			})
+		}, testkit.WithSize(500, 200))
+		h.SetLocale("en")
+		h.Frame()
+		h.SettleMotion(time.Second)
+
+		// Press Clear, set count -> 0 (no Frame), release: must not fire OnClear.
+		clearBox := h.MustFind("Clear selection")
+		clearCenter := ui.Point{X: clearBox.X + clearBox.W/2, Y: clearBox.Y + clearBox.H/2}
+		h.Press(clearCenter, 0)
+		count.Set(0)
+		h.Release(clearCenter)
+		if clears != 0 {
+			t.Fatalf("OnClear fired after Count became zero before Frame: clears=%d", clears)
+		}
+
+		// Re-open, press Archive, start exit animation (still mounted mid-fade), release: must not fire.
+		count.Set(2)
+		h.Frame()
+		h.SettleMotion(time.Second)
+		actBox := h.MustFind("Archive")
+		actCenter := ui.Point{X: actBox.X + actBox.W/2, Y: actBox.Y + actBox.H/2}
+		h.Press(actCenter, 0)
+		count.Set(0)
+		h.Frame()
+		h.Advance(32 * time.Millisecond)
+		h.Release(actCenter)
+		if actions != 0 {
+			t.Fatalf("Action fired during exit window: actions=%d", actions)
+		}
+		h.Advance(300 * time.Millisecond)
+	})
+}
+
+func TestBarVisibleThenOffscreenSuppressesCountAndNounContentTransition(t *testing.T) {
+	count := ui.NewSignal(2)
+	spacerH := ui.NewSignal(float32(0))
+
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(460), s.Height(120)).Children(func() {
+			ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+				return s.Height(spacerH.Get())
+			}))
+			selectionbar.Bar(selectionbar.Options{
+				CountFunc:  count.Get,
+				Total:      20,
+				Noun:       "item",
+				NounPlural: "items",
+				Actions: []selectionbar.Action{
+					{ID: "apply", Label: "Apply", OnClick: func() {}},
+				},
+				OnClear: func() {},
+			})
+		})
+	}, testkit.WithSize(500, 160))
+	h.SetLocale("en")
+	h.Frame()
+	h.SettleMotion(time.Second)
+
+	// Confirm the bar is onscreen and settled at "2 items".
+	if !h.HasText("2") || !h.HasText("items") {
+		t.Fatalf("expected initial visible bar at 2 items: %v", h.Texts())
+	}
+
+	// Push bar offscreen below the ScrollView clip.
+	spacerH.Set(600)
+	h.Frame()
+	h.Frame() // Flush InView -> DynamicOn swap to plain text.
+	if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("offscreen bar did not settle: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
+	}
+
+	// Offscreen 2 -> 3 (count only) and 1 -> 2 (count + noun) must not start any animation.
+	for _, next := range []int{3, 1, 2} {
+		count.Set(next)
+		h.Frame()
+		if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("offscreen update to count=%d started animation/timer: anim=%v req=%v timers=%d",
+				next, h.Animating(), h.FrameRequested(), h.Timers())
+		}
+		before := h.Stats().Frames
+		h.Advance(400 * time.Millisecond)
+		if h.Stats().Frames != before {
+			t.Fatalf("offscreen update to count=%d rendered %d extra frames", next, h.Stats().Frames-before)
+		}
+	}
+
+	// Bring bar back onscreen and start a live ContentTransition, then push it offscreen mid-flight.
+	spacerH.Set(0)
+	h.Frame()
+	h.Frame()
+	count.Set(5)
+	h.Frame()
+	if !h.Animating() {
+		t.Fatal("expected visible count transition 2 -> 5 to animate")
+	}
+
+	spacerH.Set(600)
+	h.Frame()
+	h.Frame() // Flush InView -> DynamicOn unmount of in-flight ContentTransition.
+	if h.Animating() || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("mid-flight offscreen scroll kept content transition alive: anim=%v req=%v timers=%d",
+			h.Animating(), h.FrameRequested(), h.Timers())
+	}
+	before := h.Stats().Frames
+	h.Advance(500 * time.Millisecond)
+	if h.Stats().Frames != before {
+		t.Fatalf("mid-flight offscreen bar rendered %d extra frames after swap", h.Stats().Frames-before)
+	}
+}

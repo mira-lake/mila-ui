@@ -5,279 +5,298 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type fixture struct {
-	adopt                         bool
-	state                         [2]editabletext.State
-	source                        [2]editabletext.Source
-	changes                       []editabletext.Change
-	multiline, readonly, disabled bool
-	reject                        bool
-	afterView                     func(*ui.Context)
+	adopt     bool
+	state     [2]editabletext.State
+	source    [2]*ui.Signal[editabletext.Source]
+	changes   []editabletext.Change
+	multiline *ui.Signal[bool]
+	readonly  *ui.Signal[bool]
+	disabled  *ui.Signal[bool]
+	reject    bool
+	root      ui.Element
 }
 
-func setup() (*fixture, *ui.Tester) {
-	f := &fixture{source: [2]editabletext.Source{{ID: "thread-1/title", Revision: 7, Value: "First title"}, {ID: "thread-2/title", Revision: 3, Value: "Second title"}}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Width(280).Gap(12).Children(func() {
-			for i := range 2 {
-				c.Key(i)
-				editabletext.Text(c, &f.state[i], f.source[i], editabletext.Options{Label: []string{"First", "Second"}[i], Multiline: f.multiline, ReadOnly: f.readonly, Disabled: f.disabled, OnConfirm: func(q editabletext.Change) error {
-					if f.reject || strings.TrimSpace(q.Value) == "" {
-						return errors.New("Enter a name")
-					}
-					f.changes = append(f.changes, q)
-					if f.adopt {
-						f.source[i].Value = q.Value
-						f.source[i].Revision++
-					}
-					return nil // Deliberately do not adopt: the host owns the displayed value.
-				}})
-			}
-			ui.Button(c, "Outside")
-		})
-		if f.afterView != nil {
-			f.afterView(c)
-		}
-	}, 340, 400)
-	tt.SetLocale("en")
-	return f, tt
-}
-
-func click(t *testing.T, tt *ui.Tester, label string) {
+func setup(t *testing.T) (*fixture, *testkit.Harness) {
 	t.Helper()
-	if err := tt.Click(label); err != nil {
-		t.Fatal(err)
+	f := &fixture{
+		source: [2]*ui.Signal[editabletext.Source]{
+			ui.NewSignal(editabletext.Source{ID: "thread-1/title", Revision: 7, Value: "First title"}),
+			ui.NewSignal(editabletext.Source{ID: "thread-2/title", Revision: 3, Value: "Second title"}),
+		},
+		multiline: ui.NewSignal(false),
+		readonly:  ui.NewSignal(false),
+		disabled:  ui.NewSignal(false),
 	}
+	h := testkit.New(t, func() {
+		f.root = ui.Column().Style(s.Width(280), s.Gap(12))
+		f.root.Children(func() {
+			labels := [2]string{"First", "Second"}
+			for i := range 2 {
+				idx := i
+				editabletext.Text(&f.state[idx], editabletext.Source{}, editabletext.Options{
+					Label:         labels[idx],
+					SourceFunc:    f.source[idx].Get,
+					MultilineFunc: f.multiline.Get,
+					ReadOnlyFunc:  f.readonly.Get,
+					DisabledFunc:  f.disabled.Get,
+					OnConfirm: func(q editabletext.Change) error {
+						if f.reject || strings.TrimSpace(q.Value) == "" {
+							return errors.New("Enter a name")
+						}
+						f.changes = append(f.changes, q)
+						if f.adopt {
+							cur := f.source[idx].Peek()
+							cur.Value = q.Value
+							cur.Revision++
+							f.source[idx].Set(cur)
+						}
+						return nil // Deliberately do not adopt unless f.adopt: the host owns the displayed value.
+					},
+				})
+			}
+			ui.Button("Outside")
+		})
+	}, testkit.WithSize(340, 400))
+	h.SetLocale("en")
+	return f, h
 }
 
 func TestConfirmCancelAndHostAdoption(t *testing.T) {
-	f, tt := setup()
-	before, _ := tt.Access("First")
-	click(t, tt, "First")
+	f, h := setup(t)
+	before := h.MustAccessNamed("First")
+	h.MustClick("First")
 	if !f.state[0].Editing() {
 		t.Fatal("click did not activate")
 	}
-	after, _ := tt.Access("First")
+	after := h.MustAccessNamed("First")
 	if before.Bounds != after.Bounds {
 		t.Fatalf("activation moved text: %v -> %v", before.Bounds, after.Bounds)
 	}
-	tt.Type("中文名称")
-	tt.Key(0, ui.KeyEnter)
+	h.Type("中文名称")
+	h.Key(0, ui.KeyEnter)
 	if len(f.changes) != 1 || f.changes[0] != (editabletext.Change{ID: "thread-1/title", Revision: 7, Value: "中文名称"}) {
 		t.Fatalf("wrong request: %+v", f.changes)
 	}
-	if f.state[0].Editing() || f.state[0].Draft() != "First title" || !tt.Focused("First") {
+	if f.state[0].Editing() || f.state[0].Draft() != "First title" || !h.Focused("First") {
 		t.Fatal("confirmation did not return to host text with focus")
 	}
-	tt.Key(0, ui.KeyF2)
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyF2)
+	h.Key(0, ui.KeyEnter)
 	if len(f.changes) != 1 {
 		t.Fatal("unchanged confirmation emitted a request")
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Type("discard")
-	tt.Key(0, ui.KeyEscape)
-	if f.state[0].Editing() || f.state[0].Draft() != "First title" || !tt.Focused("First") {
+	h.Key(0, ui.KeyEnter)
+	h.Type("discard")
+	h.Key(0, ui.KeyEscape)
+	if f.state[0].Editing() || f.state[0].Draft() != "First title" || !h.Focused("First") {
 		t.Fatal("Escape failed")
 	}
-	tt.Key(0, ui.KeyF2)
-	tt.Type("last character尾")
-	click(t, tt, "Confirm text: First")
+	h.Key(0, ui.KeyF2)
+	h.Type("last character尾")
+	h.MustClick("Confirm text: First")
 	if len(f.changes) != 2 || f.changes[1].Value != "last character尾" {
 		t.Fatalf("button lost input or duplicate: %+v", f.changes)
 	}
-	f.source[0].Value = "Adopted by host"
-	f.source[0].Revision++
-	tt.Frame()
+	cur := f.source[0].Peek()
+	cur.Value = "Adopted by host"
+	cur.Revision++
+	f.source[0].Set(cur)
+	h.Frame()
 	if f.state[0].Draft() != "Adopted by host" {
 		t.Fatal("host adoption missing")
 	}
 }
 
 func TestBlurAndActionFocus(t *testing.T) {
-	f, tt := setup()
-	click(t, tt, "First")
-	tt.Type("unconfirmed")
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("unconfirmed")
 	// Tab enters the first action, not outside the control.
-	tt.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
 	if !f.state[0].Editing() {
 		t.Fatal("focus on confirmation canceled editing")
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if f.state[0].Editing() || len(f.changes) != 0 || !tt.Focused("First") {
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if f.state[0].Editing() || len(f.changes) != 0 || !h.Focused("First") {
 		t.Fatal("keyboard cancel failed")
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Type("discard on blur")
-	click(t, tt, "Outside")
-	if f.state[0].Editing() || len(f.changes) != 0 || f.state[0].Draft() != "First title" || !tt.Focused("Outside") {
+	h.Key(0, ui.KeyEnter)
+	h.Type("discard on blur")
+	h.MustClick("Outside")
+	if f.state[0].Editing() || len(f.changes) != 0 || f.state[0].Draft() != "First title" || !h.Focused("Outside") {
 		t.Fatal("blur did not cancel without stealing focus")
 	}
 }
 
 func TestRevisionReplacementAndMultipleInstances(t *testing.T) {
-	f, tt := setup()
-	click(t, tt, "First")
-	tt.Type("old draft")
-	f.source[0].Value = "External"
-	f.source[0].Revision++
-	tt.Frame()
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("old draft")
+	cur := f.source[0].Peek()
+	cur.Value = "External"
+	cur.Revision++
+	f.source[0].Set(cur)
+	h.Frame()
 	if f.state[0].Draft() != "External" || !f.state[0].Editing() {
-		t.Fatalf("external revision: draft=%q editing=%v focused=%v", f.state[0].Draft(), f.state[0].Editing(), tt.Focused("First"))
+		t.Fatalf("external revision: draft=%q editing=%v focused=%v", f.state[0].Draft(), f.state[0].Editing(), h.Focused("First"))
 	}
 	if f.state[0].ReplaceDraft("thread-2/title", "wrong") {
 		t.Fatal("cross-object replacement accepted")
 	}
-	if !f.state[0].ReplaceDraft(f.source[0].ID, "") {
+	if !f.state[0].ReplaceDraft(f.source[0].Peek().ID, "") {
 		t.Fatal("clear failed")
 	}
-	tt.Frame()
+	h.Frame()
 	if f.state[0].Draft() != "" {
 		t.Fatal("clear preserved hidden text")
 	}
-	if !f.state[0].ReplaceDraft(f.source[0].ID, "Replacement") {
+	if !f.state[0].ReplaceDraft(f.source[0].Peek().ID, "Replacement") {
 		t.Fatal("replacement failed")
 	}
-	tt.Frame()
-	tt.Key(ui.Ctrl, ui.KeyZ)
+	h.Frame()
+	h.Key(ui.Cmd, ui.KeyZ)
 	if f.state[0].Draft() != "Replacement" {
 		t.Fatal("replacement retained an undo copy")
 	}
-	f.source[0] = editabletext.Source{ID: "thread-3/title", Revision: 1, Value: "New object"}
-	tt.Frame()
+	f.source[0].Set(editabletext.Source{ID: "thread-3/title", Revision: 1, Value: "New object"})
+	h.Frame()
 	if f.state[0].Editing() || f.state[0].Draft() != "New object" {
 		t.Fatal("switch preserved old object's draft")
 	}
-	click(t, tt, "Second")
-	tt.Type("Second changed")
-	tt.Key(0, ui.KeyEnter)
+	h.MustClick("Second")
+	h.Type("Second changed")
+	h.Key(0, ui.KeyEnter)
 	if len(f.changes) != 1 || f.changes[0].ID != "thread-2/title" || f.changes[0].Value != "Second changed" || f.state[0].Draft() != "New object" {
 		t.Fatalf("instances crossed: %+v", f.changes)
 	}
 }
 
 func TestValidationReadOnlyAndDisabled(t *testing.T) {
-	f, tt := setup()
-	click(t, tt, "First")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(0, ui.KeyBackspace)
-	tt.Key(0, ui.KeyEnter)
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(0, ui.KeyBackspace)
+	h.Key(0, ui.KeyEnter)
 	if !f.state[0].Editing() || f.state[0].Error() != "Enter a name" || len(f.changes) != 0 {
 		t.Fatal("error was hidden or treated as success")
 	}
-	tt.Type("valid")
+	h.Type("valid")
 	if f.state[0].Error() != "" {
 		t.Fatal("typing did not clear stale error")
 	}
 	f.reject = true
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if !f.state[0].Editing() || f.state[0].Draft() != "valid" {
 		t.Fatal("host rejection erased current draft")
 	}
-	f.readonly = true
-	tt.Frame()
-	click(t, tt, "First")
-	tt.Type("blocked")
-	tt.Key(0, ui.KeyEnter)
+	f.readonly.Set(true)
+	h.Frame()
+	h.MustClick("First")
+	h.Type("blocked")
+	h.Key(0, ui.KeyEnter)
 	if f.state[0].Editing() || f.state[0].Draft() != "First title" {
 		t.Fatal("read-only text mutated")
 	}
-	f.readonly = false
-	f.disabled = true
-	tt.Frame()
-	tt.Key(0, ui.KeyF2)
+	f.readonly.Set(false)
+	f.disabled.Set(true)
+	h.Frame()
+	h.Key(0, ui.KeyF2)
 	if f.state[0].Editing() {
 		t.Fatal("disabled editing activated")
 	}
 }
 
 func TestIMEAndMultiline(t *testing.T) {
-	f, tt := setup()
-	click(t, tt, "First")
-	tt.Compose("zhong", 5)
-	tt.Key(0, ui.KeyEnter)
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Compose("zhong", 5)
+	h.Key(0, ui.KeyEnter)
 	if !f.state[0].Editing() || len(f.changes) != 0 {
 		t.Fatal("IME Enter submitted")
 	}
-	tt.Type("中文")
-	tt.Compose("", 0)
-	tt.Key(0, ui.KeyEnter)
+	h.Type("中文")
+	h.Compose("", 0)
+	h.Key(0, ui.KeyEnter)
 	if len(f.changes) != 1 || f.changes[0].Value != "中文" {
 		t.Fatalf("Chinese commit: %+v", f.changes)
 	}
-	f.multiline = true
-	tt.Frame()
-	click(t, tt, "First")
-	tt.Type("Line one")
-	tt.Key(0, ui.KeyEnter)
-	tt.Type("第二行")
+	f.multiline.Set(true)
+	h.Frame()
+	h.MustClick("First")
+	h.Type("Line one")
+	h.Key(0, ui.KeyEnter)
+	h.Type("第二行")
 	if !f.state[0].Editing() || len(f.changes) != 1 {
 		t.Fatal("multiline Enter submitted")
 	}
-	tt.Key(ui.Ctrl, ui.KeyEnter)
+	h.Key(ui.Ctrl, ui.KeyEnter)
 	if len(f.changes) != 2 || f.changes[1].Value != "Line one\n第二行" {
 		t.Fatalf("multiline confirmation: %+v", f.changes)
 	}
 }
 
 func TestNarrowWrappingGeometryAndCancelUndo(t *testing.T) {
-	f, tt := setup()
-	f.multiline = true
-	f.source[0].Value = strings.Repeat("长文字 description ", 20)
-	tt.Frame()
-	before, _ := tt.Access("First")
-	click(t, tt, "First")
-	after, _ := tt.Access("First")
+	f, h := setup(t)
+	f.multiline.Set(true)
+	cur := f.source[0].Peek()
+	cur.Value = strings.Repeat("长文字 description ", 20)
+	f.source[0].Set(cur)
+	h.Frame()
+	before := h.MustAccessNamed("First")
+	h.MustClick("First")
+	after := h.MustAccessNamed("First")
 	if before.Bounds != after.Bounds {
-		t.Fatal("wrapped reader changed geometry on activation")
+		t.Fatalf("wrapped reader changed geometry on activation: %v -> %v", before.Bounds, after.Bounds)
 	}
-	tt.Type("canceled")
-	click(t, tt, "Cancel editing: First")
-	click(t, tt, "First")
-	tt.Key(ui.Ctrl, ui.KeyZ)
+	h.Type("canceled")
+	h.MustClick("Cancel editing: First")
+	h.MustClick("First")
+	h.Key(ui.Cmd, ui.KeyZ)
 	if strings.Contains(f.state[0].Draft(), "canceled") {
 		t.Fatal("canceled draft survived in undo")
 	}
 }
 
 func TestAdoptedConfirmationReturnsFocusAndCanEditAgain(t *testing.T) {
-	f, tt := setup()
+	f, h := setup(t)
 	f.adopt = true
-	click(t, tt, "First")
-	tt.Type("Adopted")
-	tt.Key(0, ui.KeyEnter)
-	if !tt.Focused("First") || f.state[0].Draft() != "Adopted" {
-		t.Fatal("adoption dropped requested return focus")
+	h.MustClick("First")
+	h.Type("Adopted")
+	h.Key(0, ui.KeyEnter)
+	if !h.Focused("First") || f.state[0].Draft() != "Adopted" {
+		t.Fatalf("adoption dropped requested return focus: focused=%v draft=%q", h.Focused("First"), f.state[0].Draft())
 	}
-	tt.Key(0, ui.KeyF2)
-	tt.Type("Again")
-	tt.Key(0, ui.KeyEnter)
-	if len(f.changes) != 2 || f.source[0].Value != "Again" || !tt.Focused("First") {
-		t.Fatal("repeat editing after adoption failed")
+	h.Key(0, ui.KeyF2)
+	h.Type("Again")
+	h.Key(0, ui.KeyEnter)
+	if len(f.changes) != 2 || f.source[0].Peek().Value != "Again" || !h.Focused("First") {
+		t.Fatalf("repeat editing after adoption failed: changes=%+v source=%q focused=%v", f.changes, f.source[0].Peek().Value, h.Focused("First"))
 	}
 }
 
 func TestReplacementFromReaderIsUnconfirmedAndCompositionEscape(t *testing.T) {
-	f, tt := setup()
-	f.state[0].ReplaceDraft(f.source[0].ID, "new current draft")
-	tt.Frame()
-	if !f.state[0].Editing() || !tt.Focused("First") || f.source[0].Value != "First title" {
+	f, h := setup(t)
+	f.state[0].ReplaceDraft(f.source[0].Peek().ID, "new current draft")
+	h.Frame()
+	if !f.state[0].Editing() || !h.Focused("First") || f.source[0].Peek().Value != "First title" {
 		t.Fatal("replacement bypassed editing/adoption boundary")
 	}
-	tt.Compose("ni", 2)
-	tt.Key(0, ui.KeyEscape)
+	h.Compose("ni", 2)
+	h.Key(0, ui.KeyEscape)
 	if !f.state[0].Editing() {
 		t.Fatal("IME Escape canceled field")
 	}
-	tt.Compose("", 0)
-	tt.Key(0, ui.KeyEscape)
+	h.Compose("", 0)
+	h.Key(0, ui.KeyEscape)
 	if f.state[0].Editing() || f.state[0].Draft() != "First title" {
 		t.Fatal("Escape after composition did not cancel")
 	}
@@ -286,64 +305,70 @@ func TestReplacementFromReaderIsUnconfirmedAndCompositionEscape(t *testing.T) {
 func TestReadOnlyCopiesAndMissingHandlerCannotActivate(t *testing.T) {
 	var state editabletext.State
 	source := editabletext.Source{ID: "project/title", Value: "Copy this title"}
-	tt := ui.NewTester(func(c *ui.Context) { editabletext.Text(c, &state, source, editabletext.Options{Label: "Title"}) }, 300, 120)
-	click(t, tt, "Title")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	if tt.Clipboard() != source.Value {
-		t.Fatal("reader lost native copy")
+	h := testkit.New(t, func() {
+		editabletext.Text(&state, source, editabletext.Options{Label: "Title"})
+	}, testkit.WithSize(300, 120))
+	h.MustClick("Title")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != source.Value {
+		t.Fatalf("reader lost native copy: got %q want %q", h.Clipboard(), source.Value)
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Type("blocked")
+	h.Key(0, ui.KeyEnter)
+	h.Type("blocked")
 	if state.Editing() || state.Draft() != source.Value {
 		t.Fatal("missing handler allowed editing")
 	}
 }
 
 func TestLongNameReaderCopiesFullValueAndPreservesEditGeometry(t *testing.T) {
-	f, tt := setup()
-	f.source[0].Value = strings.Repeat("Quarterly release review ", 8)
-	tt.Frame()
-	before, ok := tt.Access("First")
-	if !ok || before.Description != f.source[0].Value {
+	f, h := setup(t)
+	cur := f.source[0].Peek()
+	cur.Value = strings.Repeat("Quarterly release review ", 8)
+	f.source[0].Set(cur)
+	h.Frame()
+	before, ok := h.AccessNamed("First")
+	if !ok || before.Description != cur.Value {
 		t.Fatalf("reader description = %q, want one complete copy of the name", before.Description)
 	}
-	click(t, tt, "First")
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	if tt.Clipboard() != f.source[0].Value {
-		t.Fatal("ellipsized reader copied a truncated business value")
+	h.MustClick("First")
+	h.Key(0, ui.KeyEnter)
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != cur.Value {
+		t.Fatalf("ellipsized reader copied a truncated business value: got %q want %q", h.Clipboard(), cur.Value)
 	}
-	tt.Key(0, ui.KeyF2)
-	after, _ := tt.Access("First")
+	h.Key(0, ui.KeyF2)
+	after := h.MustAccessNamed("First")
 	if before.Bounds != after.Bounds {
 		t.Fatalf("name reader/editor geometry changed: %v -> %v", before.Bounds, after.Bounds)
 	}
-	tt.Type("Renamed without a hidden suffix")
-	tt.Key(0, ui.KeyEnter)
+	h.Type("Renamed without a hidden suffix")
+	h.Key(0, ui.KeyEnter)
 	if len(f.changes) != 1 || f.changes[0].Value != "Renamed without a hidden suffix" {
 		t.Fatal("activation did not select the complete long value")
 	}
 }
 
 func TestDescriptionReadingReturnsToBeginningAfterConfirmation(t *testing.T) {
-	f, tt := setup()
-	f.multiline = true
-	f.source[0].Value = strings.Repeat("Beginning and middle of a long description. ", 12)
-	tt.Frame()
-	tt.Move(330, 390)
-	before := tt.Image()
-	bounds, _ := tt.Access("First")
-	click(t, tt, "First")
+	f, h := setup(t)
+	f.multiline.Set(true)
+	cur := f.source[0].Peek()
+	cur.Value = strings.Repeat("Beginning and middle of a long description. ", 12)
+	f.source[0].Set(cur)
+	h.Frame()
+	h.MoveTo(ui.Point{X: 330, Y: 390})
+	before := h.Image()
+	bounds := h.MustAccessNamed("First")
+	h.MustClick("First")
 	f.adopt = true
-	tt.Type(f.source[0].Value + " A new ending.")
-	tt.Key(ui.Ctrl, ui.KeyEnter)
+	h.Type(cur.Value + " A new ending.")
+	h.Key(ui.Ctrl, ui.KeyEnter)
 	if len(f.changes) != 1 {
 		t.Fatal("host adoption was not exercised")
 	}
-	tt.Move(330, 390)
-	after := tt.Image()
+	h.MoveTo(ui.Point{X: 330, Y: 390})
+	after := h.Image()
 	// Compare actual rendered text, excluding focus borders and neighboring actions.
 	r := bounds.Bounds
 	for y := int(r.Y) + 4; y < int(r.Y+r.H)-4; y++ {
@@ -357,70 +382,115 @@ func TestDescriptionReadingReturnsToBeginningAfterConfirmation(t *testing.T) {
 
 func TestEmptyReaderDoesNotCopyPlaceholderAsValue(t *testing.T) {
 	var state editabletext.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		editabletext.Text(c, &state, editabletext.Source{ID: "project/title"}, editabletext.Options{Label: "Title", Placeholder: "Add text"})
-	}, 300, 120)
-	tt.SetClipboard("existing clipboard")
-	click(t, tt, "Title")
-	tt.Key(ui.Ctrl, ui.KeyA)
-	tt.Key(ui.Ctrl, ui.KeyC)
-	if tt.Clipboard() != "existing clipboard" || state.Draft() != "" {
+	h := testkit.New(t, func() {
+		editabletext.Text(&state, editabletext.Source{ID: "project/title"}, editabletext.Options{Label: "Title", Placeholder: "Add text"})
+	}, testkit.WithSize(300, 120))
+	h.SetClipboard("existing clipboard")
+	h.MustClick("Title")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(ui.Cmd, ui.KeyC)
+	if h.Clipboard() != "existing clipboard" || state.Draft() != "" {
 		t.Fatal("placeholder became field content")
 	}
 }
 
 func TestEscapeFromFocusedActionsCancelsDraft(t *testing.T) {
 	for _, tabs := range []int{1, 2} {
-		f, tt := setup()
-		click(t, tt, "First")
-		tt.Type("unconfirmed")
+		f, h := setup(t)
+		h.MustClick("First")
+		h.Type("unconfirmed")
 		for i := 0; i < tabs; i++ {
-			tt.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyTab)
 		}
 		action := "Confirm text: First"
 		if tabs == 2 {
 			action = "Cancel editing: First"
 		}
-		if !tt.Focused(action) {
+		if !h.Focused(action) {
 			t.Fatalf("action was not focused: %s", action)
 		}
-		tt.Key(0, ui.KeyEscape)
-		if f.state[0].Editing() || f.state[0].Draft() != f.source[0].Value || len(f.changes) != 0 || !tt.Focused("First") {
+		h.Key(0, ui.KeyEscape)
+		if f.state[0].Editing() || f.state[0].Draft() != f.source[0].Peek().Value || len(f.changes) != 0 || !h.Focused("First") {
 			t.Fatalf("Escape from %s did not discard and return focus", action)
 		}
 	}
 }
 
-func TestEditingSurfaceUsesSemanticFocus(t *testing.T) {
-	for _, options := range []theme.AppearanceOptions{
+func TestEditingSurfaceUsesSemanticFocusAndLiveThemeSwitch(t *testing.T) {
+	modes := []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},
 		{Mode: theme.AppearanceDark},
 		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
-	} {
-		appearance := theme.NewAppearance(options)
-		tok := appearance.Tokens()
-		var state editabletext.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(appearance.Theme)
-			ui.Column(c).Width(300).Padding(12).Children(func() {
-				editabletext.Text(c, &state, editabletext.Source{ID: "title", Value: "Project"},
-					editabletext.Options{Label: "Title", OnConfirm: func(editabletext.Change) error { return nil }})
+	}
+	var state editabletext.State
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
+			editabletext.Text(&state, editabletext.Source{ID: "title", Value: "Project"}, editabletext.Options{
+				Label:     "Title",
+				OnConfirm: func(editabletext.Change) error { return nil },
 			})
-		}, 340, 120)
-		click(t, tt, "Title")
-		editor, ok := tt.Access("Title")
-		if !ok || !state.Editing() {
-			t.Fatal("editor did not open")
-		}
+		})
+	}, testkit.WithSize(340, 120), testkit.WithAppearanceOptions(modes[0]))
+	h.MustClick("Title")
+	if !state.Editing() {
+		t.Fatal("editor did not open")
+	}
+	for _, options := range modes {
+		h.SetAppearanceOptions(options)
+		tok := h.Tokens().Peek()
+		editor := h.MustAccessNamed("Title")
 		r := editor.Bounds
 		x, y := int(r.X+r.W/2), int(r.Y)
-		img := tt.Image()
+		img := h.Image()
 		if got, want := img.RGBAAt(x, y), tok.Focus.Ring; got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("mode %v, high contrast %t: focus border = %v, want %v", options.Mode, options.HighContrast, got, want)
 		}
 		if got, want := img.RGBAAt(x, y+3), tok.Surface.Inset; got.R != want.R || got.G != want.G || got.B != want.B {
 			t.Errorf("mode %v, high contrast %t: editor face = %v, want %v", options.Mode, options.HighContrast, got, want)
 		}
+	}
+}
+
+func TestStaticClosuresRTLAndNonClobberingRoot(t *testing.T) {
+	var state editabletext.State
+	callerDraws := 0
+	callerDisabled := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(320), s.Padding(12)).Direction(ui.RightToLeft).Children(func() {
+			editabletext.Text(&state, editabletext.Source{ID: "rtl/title", Value: "Project"}, editabletext.Options{
+				LabelFunc:       func() string { return "Title" },
+				PlaceholderFunc: func() string { return "Placeholder" },
+				FontSizeFunc:    func() float32 { return 14 },
+				FontWeightFunc:  func() s.Weight { return s.Medium },
+				MultilineFunc:   func() bool { return false },
+				MaxLinesFunc:    func() int { return 3 },
+				ReadOnlyFunc:    func() bool { return false },
+				DisabledFunc:    func() bool { return false },
+				OnConfirm:       func(editabletext.Change) error { return nil },
+			}).Disabled(callerDisabled).Draw(func(*ui.Painter, ui.Rect) {
+				callerDraws++
+			})
+		})
+	}, testkit.WithSize(360, 140))
+	h.SetLocale("zh-CN")
+	if callerDraws == 0 {
+		t.Fatal("caller Draw on root was clobbered")
+	}
+	h.MustClick("Title")
+	if !state.Editing() {
+		t.Fatal("RTL field failed to enter edit mode")
+	}
+	if _, ok := h.Find("确认文字: Title"); !ok {
+		t.Fatal("zh-CN confirm label missing")
+	}
+	h.SetLocale("en")
+	if _, ok := h.Find("Confirm text: Title"); !ok {
+		t.Fatal("live locale switch to en did not update confirm label")
+	}
+	callerDisabled.Set(true)
+	h.SettleFrames(2)
+	if state.Editing() {
+		t.Fatal("caller-owned Disabled on root did not retire active draft")
 	}
 }

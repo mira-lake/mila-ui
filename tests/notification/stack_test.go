@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -23,73 +24,69 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var state notification.State
 			closes := 0
-			openBatch := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				if openBatch {
-					openBatch = false
-					for _, item := range []struct {
-						id, title, body, action string
-					}{
-						{"n1", "Oldest evicted", "First item", ""},
-						{"n2", "Member joined", "Can comment on files and review handoffs.", "Open profile"},
-						{"n3", "Storage at 92%", "Exports pause once workspace storage reaches the limit.", ""},
-						{"n4", "Payment declined", "Card ending 4242 needs verification.", "Retry"},
-					} {
-						state.Show(c, notification.Options{
-							ID:          item.id,
-							Title:       item.title,
-							Description: item.body,
-							Action:      item.action,
-							Duration:    -1,
-							OnClose:     func() { closes++ },
-						})
-					}
-				}
-				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+			h := testkit.New(t, func() {
+				notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
 					Stack:     notification.NotificationStackCollapsible,
 					Placement: placement,
 				})
-			}, 720, 520)
+			}, testkit.WithSize(720, 520))
+			for _, item := range []struct {
+				id, title, body, action string
+			}{
+				{"n1", "Oldest evicted", "First item", ""},
+				{"n2", "Member joined", "Can comment on files and review handoffs.", "Open profile"},
+				{"n3", "Storage at 92%", "Exports pause once workspace storage reaches the limit.", ""},
+				{"n4", "Payment declined", "Card ending 4242 needs verification.", "Retry"},
+			} {
+				state.Show(notification.Options{
+					ID:          item.id,
+					Title:       item.title,
+					Description: item.body,
+					Action:      item.action,
+					Duration:    -1,
+					OnClose:     func() { closes++ },
+				})
+			}
+			h.Frame()
 
 			awayY := float32(490)
 			if placement == notification.NotificationBottomEnd {
 				awayY = 20
 			}
-			tt.Move(12, awayY)
-			tt.Advance(500 * time.Millisecond)
+			h.MoveTo(ui.Point{X: 12, Y: awayY})
+			h.Advance(500 * time.Millisecond)
 
-			if closes != 1 || tt.HasText("Oldest evicted") {
+			if closes != 1 || h.HasText("Oldest evicted") {
 				t.Fatalf("fourth notice should evict oldest: closes=%d", closes)
 			}
 			// Frontmost newest card is visible and operable; tucked cards hide controls from accessibility/input.
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Retry"); !ok {
+			if _, ok := h.AccessByRole(ui.RoleButton, "Retry"); !ok {
 				t.Fatal("front card action button should be accessible while folded")
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Open profile"); ok {
+			if _, ok := h.AccessByRole(ui.RoleButton, "Open profile"); ok {
 				t.Fatal("tucked card action button must not be focusable or accessible while folded")
 			}
 
-			frontFolded, ok := tt.Find("Payment declined")
+			frontFolded, ok := h.Find("Payment declined")
 			if !ok {
 				t.Fatal("missing front card title")
 			}
 
 			// Hovering the front card expands all three cards without moving the front card off its anchor edge.
-			tt.Move(frontFolded.X+20, frontFolded.Y+8)
-			tt.Advance(80 * time.Millisecond)
-			frontMid, _ := tt.Find("Payment declined")
+			h.MoveTo(ui.Point{X: frontFolded.X + 20, Y: frontFolded.Y + 8})
+			h.Advance(80 * time.Millisecond)
+			frontMid, _ := h.Find("Payment declined")
 			if diff := frontMid.Y - frontFolded.Y; diff < -3 || diff > 3 {
 				t.Fatalf("front card jumped during expansion: foldedY=%v midY=%v", frontFolded.Y, frontMid.Y)
 			}
-			tt.Advance(500 * time.Millisecond)
+			h.Advance(500 * time.Millisecond)
 
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Open profile"); !ok {
+			if _, ok := h.AccessByRole(ui.RoleButton, "Open profile"); !ok {
 				t.Fatal("tucked card action button should become accessible when expanded")
 			}
-			rFront, ok1 := tt.Find("Payment declined")
-			rMid, ok2 := tt.Find("Storage at 92%")
-			rBack, ok3 := tt.Find("Member joined")
+			rFront, ok1 := h.Find("Payment declined")
+			rMid, ok2 := h.Find("Storage at 92%")
+			rBack, ok3 := h.Find("Member joined")
 			if !ok1 || !ok2 || !ok3 {
 				t.Fatal("all three notices must be visible when expanded")
 			}
@@ -105,31 +102,31 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 
 			// Moving pointer into the gap between expanded cards must NOT collapse the stack.
 			gapY := (rFront.Y + rMid.Y) / 2
-			tt.Move(rFront.X+40, gapY)
-			tt.Advance(400 * time.Millisecond)
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Open profile"); !ok {
+			h.MoveTo(ui.Point{X: rFront.X + 40, Y: gapY})
+			h.Advance(400 * time.Millisecond)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Open profile"); !ok {
 				t.Fatal("moving pointer across inter-card gap collapsed the stack")
 			}
 
 			// Dismissing the front card via its action button reflows remaining two cards and keeps stack expanded under pointer.
-			if err := tt.Click("Retry"); err != nil {
+			if err := h.Click("Retry"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Advance(500 * time.Millisecond)
-			if tt.HasText("Payment declined") || closes != 2 {
+			h.Advance(500 * time.Millisecond)
+			if h.HasText("Payment declined") || closes != 2 {
 				t.Fatalf("front card should be dismissed: closes=%d", closes)
 			}
-			rMidAfter, _ := tt.Find("Storage at 92%")
-			tt.Move(rMidAfter.X+20, rMidAfter.Y+8)
-			tt.Advance(300 * time.Millisecond)
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Open profile"); !ok {
+			rMidAfter, _ := h.Find("Storage at 92%")
+			h.MoveTo(ui.Point{X: rMidAfter.X + 20, Y: rMidAfter.Y + 8})
+			h.Advance(300 * time.Millisecond)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Open profile"); !ok {
 				t.Fatal("remaining stack should stay expanded while hovered after dismissal")
 			}
 
 			// Moving pointer away collapses the remaining two cards back into a folded stack.
-			tt.Move(12, awayY)
-			tt.Advance(500 * time.Millisecond)
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Open profile"); ok {
+			h.MoveTo(ui.Point{X: 12, Y: awayY})
+			h.Advance(500 * time.Millisecond)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Open profile"); ok {
 				t.Fatal("stack should refold after pointer leaves and no control has focus")
 			}
 		})
@@ -139,49 +136,51 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 	const title = "Export ready"
 	var state notification.State
-	show, closeNotice := false, false
 	closes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		if show {
-			show = false
-			state.Show(c, notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
-		}
-		if closeNotice {
-			closeNotice = false
-			state.Dismiss(c, "export")
-		}
-		notification.NotificationViewport(c, &state)
-	}, 640, 480)
+	h := testkit.New(t, func() {
+		notification.NotificationViewport(&state)
+	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
+
 	px, py := 600, 42
-	background := tt.Image().RGBAAt(px, py)
-	show = true
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	if !tt.HasText(title) || tt.Image().RGBAAt(px, py) == background {
+	background := h.Image().RGBAAt(px, py)
+	state.Show(notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+	h.Frame()
+	h.AssertBudget("enter animation is pure paint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(300 * time.Millisecond)
+	})
+	if !h.HasText(title) || h.Image().RGBAAt(px, py) == background {
 		t.Fatal("notice did not paint before dismissal")
 	}
-	closeNotice = true
-	tt.Frame()
-	tt.Advance(45 * time.Millisecond)
-	if closes != 1 || tt.HasText(title) || tt.Image().RGBAAt(px, py) == background {
-		t.Fatalf("last card should be inert while its exit still paints: closes=%d live=%t painted=%t", closes, tt.HasText(title), tt.Image().RGBAAt(px, py) != background)
+
+	state.Dismiss("export")
+	h.Frame()
+	h.AssertBudget("exit animation is pure paint", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(45 * time.Millisecond)
+	})
+	if closes != 1 || h.HasText(title) || h.Image().RGBAAt(px, py) == background {
+		t.Fatalf("last card should be inert while its exit still paints: closes=%d live=%t painted=%t", closes, h.HasText(title), h.Image().RGBAAt(px, py) != background)
 	}
-	show = true
-	tt.Frame()
-	tt.Advance(300 * time.Millisecond)
-	if !tt.HasText(title) || closes != 1 || tt.FramePending() {
-		t.Fatalf("reopened ID failed to settle independently: closes=%d live=%t pending=%t", closes, tt.HasText(title), tt.FramePending())
+
+	state.Show(notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+	h.Frame()
+	h.Advance(300 * time.Millisecond)
+	if !h.HasText(title) || closes != 1 || h.FrameRequested() || h.Animating() {
+		t.Fatalf("reopened ID failed to settle independently: closes=%d live=%t frame=%t anim=%t", closes, h.HasText(title), h.FrameRequested(), h.Animating())
 	}
 }
 
 func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 	var state notification.State
 	actions := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		button.Button(c, "Trigger", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
-			state.Show(c, notification.Options{
+	h := testkit.New(t, func() {
+		button.Button("Trigger", button.Options{Style: button.Style{ReduceMotion: true}}).OnClick(func() {
+			state.Show(notification.Options{
 				ID:             "back",
 				Title:          "Older notice",
 				Action:         "Review",
@@ -189,7 +188,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 				NoPauseOnHover: true,
 				OnAction:       func() { actions++ },
 			})
-			state.Show(c, notification.Options{
+			state.Show(notification.Options{
 				ID:             "front",
 				Title:          "Newest notice",
 				Action:         "Open",
@@ -198,184 +197,181 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 				OnAction:       func() { actions += 10 },
 			})
 		})
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationBottomEnd,
 		})
-	}, 640, 420)
+	}, testkit.WithSize(640, 420))
 
-	if err := tt.Click("Trigger"); err != nil {
+	if err := h.Click("Trigger"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(8, 20)
-	tt.Advance(400 * time.Millisecond)
+	h.MoveTo(ui.Point{X: 8, Y: 20})
+	h.Advance(400 * time.Millisecond)
 
 	// Tabbing from Trigger enters the frontmost notice's Action button and expands the stack.
-	tt.Key(0, ui.KeyTab)
-	tt.Advance(400 * time.Millisecond)
-	if a, ok := tt.AccessByRole(ui.RoleButton, "Open"); !ok || !a.Focused {
+	h.Key(0, ui.KeyTab)
+	h.Advance(400 * time.Millisecond)
+	if a, ok := h.AccessByRole(ui.RoleButton, "Open"); !ok || !a.Focused {
 		t.Fatalf("expected front notice action to receive Tab focus: ok=%v %+v", ok, a)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Review"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Review"); !ok {
 		t.Fatal("keyboard focus inside stack must expand deeper notices")
 	}
 
 	// Keyboard focus must pause even NoPauseOnHover notices.
-	tt.Advance(2 * time.Second)
-	if !tt.HasText("Newest notice") || !tt.HasText("Older notice") {
+	h.Advance(2 * time.Second)
+	if !h.HasText("Newest notice") || !h.HasText("Older notice") {
 		t.Fatal("keyboard focus must pause all notices even with NoPauseOnHover")
 	}
 
 	// Dismissing the focused front notice with Escape hands focus to the remaining notice's Action button.
-	tt.Key(0, ui.KeyEscape)
-	tt.Advance(400 * time.Millisecond)
-	if tt.HasText("Newest notice") {
+	h.Key(0, ui.KeyEscape)
+	h.Advance(400 * time.Millisecond)
+	if h.HasText("Newest notice") {
 		t.Fatal("Escape should dismiss focused front notice")
 	}
-	if a, ok := tt.AccessByRole(ui.RoleButton, "Review"); !ok || !a.Focused {
+	if a, ok := h.AccessByRole(ui.RoleButton, "Review"); !ok || !a.Focused {
 		t.Fatalf("closing focused notice should hand focus to remaining notice control: ok=%v %+v", ok, a)
 	}
 
 	// Pressing Enter activates the newly focused notice's action and dismisses the last card cleanly.
-	tt.Key(0, ui.KeyEnter)
-	tt.Advance(400 * time.Millisecond)
-	if tt.HasText("Older notice") || actions != 1 {
+	h.Key(0, ui.KeyEnter)
+	h.Advance(400 * time.Millisecond)
+	if h.HasText("Older notice") || actions != 1 {
 		t.Fatalf("expected remaining action to fire once: actions=%d", actions)
 	}
 }
 
 func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 	var state notification.State
-	builds, closes := 0, 0
-	seed, morph := true, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(true))
-		if seed {
-			seed = false
-			state.Show(c, notification.Options{
-				ID:           "bg",
-				Title:        "Background sync",
-				Description:  "Paused on hover.",
-				Duration:     1200 * time.Millisecond,
-				ShowProgress: true,
-				OnClose:      func() { closes++ },
-			})
-			state.Show(c, notification.Options{
-				ID:          "job",
-				Title:       "Indexing release notes",
-				Description: "Preparing searchable archive across 14 packages.",
-				Tone:        notification.NotificationInfo,
-				Action:      "Details",
-				Duration:    -1,
-				OnClose:     func() { closes++ },
-			})
-		}
-		if morph {
-			morph = false
-			state.Show(c, notification.Options{
-				ID:             "job",
-				Title:          "Archive ready",
-				Description:    "All 14 packages indexed.",
-				Tone:           notification.NotificationSuccess,
-				Duration:       time.Second,
-				ShowProgress:   true,
-				NoPauseOnHover: true,
-				OnClose:        func() { closes++ },
-			})
-		}
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+	closes := 0
+	h := testkit.New(t, func() {
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationTopEnd,
 		})
-	}, 640, 420)
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceDark))
+	state.Show(notification.Options{
+		ID:           "bg",
+		Title:        "Background sync",
+		Description:  "Paused on hover.",
+		Duration:     1200 * time.Millisecond,
+		ShowProgress: true,
+		OnClose:      func() { closes++ },
+	})
+	state.Show(notification.Options{
+		ID:          "job",
+		Title:       "Indexing release notes",
+		Description: "Preparing searchable archive across 14 packages.",
+		Tone:        notification.NotificationInfo,
+		Action:      "Details",
+		Duration:    -1,
+		OnClose:     func() { closes++ },
+	})
+	h.Frame()
 
-	tt.Move(10, 400)
-	tt.Advance(400 * time.Millisecond)
+	h.MoveTo(ui.Point{X: 10, Y: 400})
+	h.Advance(400 * time.Millisecond)
 
 	// Same-ID update replaces copy, removes Action, starts 1s hover-independent timer, without calling OnClose.
-	morph = true
-	tt.Frame()
-	if closes != 0 || !tt.HasText("Archive ready") || tt.HasText("Indexing release notes") {
+	state.Show(notification.Options{
+		ID:             "job",
+		Title:          "Archive ready",
+		Description:    "All 14 packages indexed.",
+		Tone:           notification.NotificationSuccess,
+		Duration:       time.Second,
+		ShowProgress:   true,
+		NoPauseOnHover: true,
+		OnClose:        func() { closes++ },
+	})
+	h.Frame()
+	if closes != 0 || !h.HasText("Archive ready") || h.HasText("Indexing release notes") {
 		t.Fatalf("same-ID update failed in collapsible stack: closes=%d", closes)
 	}
 
-	// Hover the stack: "bg" pauses on hover, while "job" (NoPauseOnHover) continues counting and expires!
-	front, _ := tt.Find("Archive ready")
-	tt.Move(front.X+20, front.Y+10)
-	tt.Advance(1400 * time.Millisecond)
-	if tt.HasText("Archive ready") || !tt.HasText("Background sync") || closes != 1 {
+	// Hover the stack: "bg" pauses on hover, while "job" (NoPauseOnHover) continues counting and expires.
+	front, _ := h.Find("Archive ready")
+	h.MoveTo(ui.Point{X: front.X + 20, Y: front.Y + 10})
+	h.Advance(1400 * time.Millisecond)
+	if h.HasText("Archive ready") || !h.HasText("Background sync") || closes != 1 {
 		t.Fatalf("hover policy mismatch in expanded collapsible stack: closes=%d", closes)
 	}
 
-	// Leave stack so "bg" finishes remaining time and verify zero idle rebuilds once empty.
-	tt.Move(10, 400)
-	tt.Advance(2 * time.Second)
-	if tt.HasText("Background sync") || closes != 2 {
+	// Leave stack so "bg" finishes remaining time and verify zero idle frames/timers once empty.
+	h.MoveTo(ui.Point{X: 10, Y: 400})
+	h.Advance(2 * time.Second)
+	if h.HasText("Background sync") || closes != 2 {
 		t.Fatalf("expected second notice to expire after pointer leave: closes=%d", closes)
 	}
-	tt.Advance(500 * time.Millisecond)
-	settledBuilds := builds
-	tt.Advance(2 * time.Second)
-	if builds != settledBuilds {
-		t.Fatalf("empty collapsible stack must not rebuild when idle: before=%d after=%d", settledBuilds, builds)
+	h.Advance(500 * time.Millisecond)
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+		t.Fatalf("empty collapsible stack did not settle: frame=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
+	}
+	settledFrames := h.Stats().Frames
+	h.Advance(2 * time.Second)
+	if h.Stats().Frames != settledFrames {
+		t.Fatalf("empty collapsible stack rendered idle frames: before=%d after=%d", settledFrames, h.Stats().Frames)
 	}
 }
 
 func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 	var state notification.State
-	seed := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		if seed {
-			seed = false
-			c.Toast("Saved locally")
-			state.Show(c, notification.Options{
-				ID:          "long",
-				Title:       " Configuration snapshot exported",
-				Description: "Wrapped multi-line copy stays reachable inside compact windows without clipping the close control.",
-				Action:      "Open folder",
-				Duration:    -1,
-			})
-		}
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationTopEnd,
 		})
-	}, 320, 180)
+	}, testkit.WithSize(320, 180))
+	ctx.Toast("Saved locally")
+	state.Show(notification.Options{
+		ID:          "long",
+		Title:       " Configuration snapshot exported",
+		Description: "Wrapped multi-line copy stays reachable inside compact windows without clipping the close control.",
+		Action:      "Open folder",
+		Duration:    -1,
+	})
+	h.Frame()
 
-	tt.Advance(400 * time.Millisecond)
-	r, ok := tt.Find("Open folder")
+	h.Advance(400 * time.Millisecond)
+	r, ok := h.Find("Open folder")
 	if !ok || r.X < 0 || r.X+r.W > 320 {
 		t.Fatalf("front card control clipped horizontally in 320x180 window: ok=%v %+v", ok, r)
 	}
-	tt.Move(r.X+4, r.Y+4)
-	tt.Advance(400 * time.Millisecond)
-	if !tt.HasText("Saved locally") {
+	h.MoveTo(ui.Point{X: r.X + 4, Y: r.Y + 4})
+	h.Advance(400 * time.Millisecond)
+	if !h.HasText("Saved locally") {
 		t.Fatal("native c.Toast notice should share collapsible viewport")
 	}
 }
 
 func TestViewportMarginOffsetsAndFits(t *testing.T) {
-	for _, mode := range []notification.NotificationStackMode{notification.NotificationStackExpanded, notification.NotificationStackCollapsible} {
+	for _, mode := range []notification.NotificationStackMode{
+		notification.NotificationStackExpanded,
+		notification.NotificationStackCollapsible,
+	} {
 		var state notification.State
-		var margin notification.NotificationInsets
-		seed := true
-		var viewport ui.Handle
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			if seed {
-				seed = false
-				state.Show(c, notification.Options{Title: "Margin notice", Action: "Review", Duration: -1})
-			}
-			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode, Margin: margin}).Bind(&viewport)
-		}, 320, 240)
-		tt.Advance(400 * time.Millisecond)
-		before, _ := tt.Find("Review")
-		margin = notification.NotificationInsets{Top: 52, Right: 20, Bottom: 10, Left: 8}
-		tt.Frame()
-		tt.Advance(400 * time.Millisecond)
-		after, ok := tt.Find("Review")
+		marginSig := ui.NewSignal(notification.NotificationInsets{})
+		var viewport ui.Element
+		h := testkit.New(t, func() {
+			viewport = notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+				Stack:      mode,
+				MarginFunc: marginSig.Get,
+			})
+		}, testkit.WithSize(320, 240))
+		state.Show(notification.Options{Title: "Margin notice", Action: "Review", Duration: -1})
+		h.Frame()
+		if !viewport.Valid() {
+			t.Fatalf("mode %v: expected valid viewport element", mode)
+		}
+		h.Advance(600 * time.Millisecond)
+		before, _ := h.Find("Review")
+		marginSig.Set(notification.NotificationInsets{Top: 52, Right: 20, Bottom: 10, Left: 8})
+		h.Frame()
+		h.Advance(600 * time.Millisecond)
+		after, ok := h.Find("Review")
 		if !ok || after.Y-before.Y != 52 || after.X < 24 || after.X+after.W > 284 || after.Y+after.H > 214 {
 			t.Fatalf("mode %v: margin offset or bounds incorrect: before=%+v after=%+v", mode, before, after)
 		}
@@ -384,70 +380,93 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 
 func TestCollapsibleStackRemountAndIdle(t *testing.T) {
 	var state notification.State
-	mounted, seed := true, true
-	builds, closes := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if seed {
-			seed = false
-			state.Show(c, notification.Options{ID: "transient", Title: "Transient", Duration: time.Second, ShowProgress: true, OnClose: func() { closes++ }})
-			state.Show(c, notification.Options{ID: "persistent", Title: "Persistent", Action: "Inspect", Duration: -1})
-		}
-		if mounted {
-			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
-		}
-	}, 500, 320)
-	tt.Move(2, 300)
-	tt.Advance(300 * time.Millisecond)
-	mounted = false
-	tt.Frame()
-	tt.Advance(2 * time.Second)
-	mounted = true
-	tt.Frame()
-	tt.Advance(500 * time.Millisecond)
-	if tt.HasText("Transient") || !tt.HasText("Persistent") || closes != 1 {
+	mounted := ui.NewSignal(true)
+	closes := 0
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+				Stack: notification.NotificationStackCollapsible,
+			})
+		})
+	}, testkit.WithSize(500, 320))
+	state.Show(notification.Options{
+		ID:           "transient",
+		Title:        "Transient",
+		Duration:     time.Second,
+		ShowProgress: true,
+		OnClose:      func() { closes++ },
+	})
+	state.Show(notification.Options{
+		ID:       "persistent",
+		Title:    "Persistent",
+		Action:   "Inspect",
+		Duration: -1,
+	})
+	h.Frame()
+
+	h.MoveTo(ui.Point{X: 2, Y: 300})
+	h.Advance(300 * time.Millisecond)
+	mounted.Set(false)
+	h.Frame()
+	if h.Timers() != 0 {
+		t.Fatalf("unmounted viewport leaked %d active timers", h.Timers())
+	}
+	h.Advance(2 * time.Second)
+	mounted.Set(true)
+	h.Frame()
+	h.Advance(500 * time.Millisecond)
+	if h.HasText("Transient") || !h.HasText("Persistent") || closes != 1 {
 		t.Fatalf("remount should reconcile elapsed time and preserve persistent notices: closes=%d", closes)
 	}
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("persistent stack did not settle after remount: builds %d -> %d", before, builds)
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+		t.Fatalf("persistent stack did not settle after remount: frame=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Inspect") {
+	before := h.Stats().Frames
+	h.Advance(time.Second)
+	if h.Stats().Frames != before {
+		t.Fatalf("persistent stack rendered idle frames after remount: %d -> %d", before, h.Stats().Frames)
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Inspect") {
 		t.Fatal("remounted persistent notice lost keyboard access")
 	}
 }
 
 func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
 	var state notification.State
-	mounted, seed := true, true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Mount").OnClick(func() { mounted = true })
-		c.OnShortcut(0, ui.KeyF8, func() { state.Dismiss(c, "newer") })
-		if seed {
-			seed = false
-			state.Show(c, notification.Options{Title: "Older", Duration: -1, Action: "Inspect"})
-			state.Show(c, notification.Options{ID: "newer", Title: "Newer", Duration: -1, Action: "Review", OnClose: func() { mounted = false }})
-		}
-		if mounted {
-			notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})
-		}
-	}, 500, 320)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Review") {
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Button("Mount").OnClick(func() { mounted.Set(true) })
+		ui.Shortcut(0, ui.KeyF8, func() { state.Dismiss("newer") })
+		ui.Show(mounted, func() {
+			notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+				Stack: notification.NotificationStackCollapsible,
+			})
+		})
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	state.Show(notification.Options{Title: "Older", Duration: -1, Action: "Inspect"})
+	state.Show(notification.Options{
+		ID:       "newer",
+		Title:    "Newer",
+		Duration: -1,
+		Action:   "Review",
+		OnClose:  func() { mounted.Set(false) },
+	})
+	h.Frame()
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Review") {
 		t.Fatal("front notice did not receive keyboard focus")
 	}
-	tt.Key(0, ui.KeyF8)
-	if mounted || tt.HasText("Newer") {
+	h.Key(0, ui.KeyF8)
+	if mounted.Peek() || h.HasText("Newer") {
 		t.Fatal("closing the front notice did not unmount the viewport")
 	}
-	if err := tt.Click("Mount"); err != nil {
+	if err := h.Click("Mount"); err != nil {
 		t.Fatal(err)
 	}
-	if !mounted || !tt.Focused("Mount") || !tt.HasText("Older") {
+	if !mounted.Peek() || !h.Focused("Mount") || !h.HasText("Older") {
 		t.Fatal("viewport remount should keep focus on the host control")
 	}
 }
@@ -459,30 +478,22 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 	}{{"fresh", 0}, {"after_4096", 4096}} {
 		b.Run(tc.name, func(b *testing.B) {
 			var state notification.State
-			show, closeNotice := false, false
-			mode := notification.NotificationStackExpanded
-			tt := ui.NewTester(func(c *ui.Context) {
-				if show {
-					show = false
-					state.Show(c, notification.Options{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
-				}
-				if closeNotice {
-					closeNotice = false
-					state.Dismiss(c, "notice")
-				}
-				notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{Stack: mode})
-			}, 240, 120)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			modeSig := ui.NewSignal(notification.NotificationStackExpanded)
+			tt := ui.NewTesterWith(func() {
+				notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+					StackFunc: modeSig.Get,
+				})
+			}, 240, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			defer tt.Close()
 			for i := 0; i < tc.history; i++ {
-				show = true
+				state.Show(notification.Options{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
 				tt.Frame()
-				closeNotice = true
+				state.Dismiss("notice")
 				tt.Frame()
 			}
-			// Churn in the non-animated viewport to isolate historical focus
-			// registrations from retained exit layers in the measured frames.
-			mode = notification.NotificationStackCollapsible
+			modeSig.Set(notification.NotificationStackCollapsible)
 			tt.Frame()
+			b.ResetTimer()
 			for b.Loop() {
 				tt.Frame()
 			}
@@ -491,38 +502,50 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 }
 
 func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
-	for _, mode := range []notification.NotificationStackMode{notification.NotificationStackExpanded, notification.NotificationStackCollapsible} {
+	for _, mode := range []notification.NotificationStackMode{
+		notification.NotificationStackExpanded,
+		notification.NotificationStackCollapsible,
+	} {
 		var a, b notification.State
-		state := &a
+		stateSig := ui.NewSignal(&a)
 		closedA, closedB, actions := 0, 0, 0
-		seed := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			if seed {
-				seed = false
-				state.Show(c, notification.Options{
-					Title: "Old notice", Duration: time.Second, Action: "Old action",
-					OnAction: func() { actions++ }, OnClose: func() { closedA++ },
+		h := testkit.New(t, func() {
+			ui.Button("Start new timer").OnClick(func() {
+				b.Show(notification.Options{
+					Title:          "New notice",
+					Duration:       600 * time.Millisecond,
+					NoPauseOnHover: true,
+					OnClose:        func() { closedB++ },
 				})
-			}
-			ui.Button(c, "Start new timer").OnClick(func() {
-				b.Show(c, notification.Options{Title: "New notice", Duration: 600 * time.Millisecond, NoPauseOnHover: true, OnClose: func() { closedB++ }})
 			})
-			notification.NotificationViewportWithOptions(c, state, notification.NotificationViewportOptions{Stack: mode})
-		}, 640, 400)
-		state = &b
-		tt.Frame()
-		if closedA != 1 || tt.HasText("Old notice") || tt.HasText("Old action") {
-			t.Fatalf("mode %v: old owner was not retired: closes=%d, texts=%v", mode, closedA, tt.Texts())
+			notification.NotificationViewportWithOptions(nil, notification.NotificationViewportOptions{
+				Stack:     mode,
+				StateFunc: stateSig.Get,
+			})
+		}, testkit.WithSize(640, 400))
+		a.Show(notification.Options{
+			Title:    "Old notice",
+			Duration: time.Second,
+			Action:   "Old action",
+			OnAction: func() { actions++ },
+			OnClose:  func() { closedA++ },
+		})
+		h.Frame()
+
+		stateSig.Set(&b)
+		h.Frame()
+		if closedA != 1 || h.HasText("Old notice") || h.HasText("Old action") {
+			t.Fatalf("mode %v: old owner was not retired: closes=%d, texts=%v", mode, closedA, h.Texts())
 		}
-		if err := tt.Click("Start new timer"); err != nil {
+		if err := h.Click("Start new timer"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Advance(350 * time.Millisecond)
-		if !tt.HasText("New notice") || closedB != 0 {
+		h.Advance(350 * time.Millisecond)
+		if !h.HasText("New notice") || closedB != 0 {
 			t.Fatal("new countdown expired too early")
 		}
-		tt.Advance(600 * time.Millisecond)
-		if tt.HasText("New notice") || closedA != 1 || closedB != 1 || actions != 0 {
+		h.Advance(600 * time.Millisecond)
+		if h.HasText("New notice") || closedA != 1 || closedB != 1 || actions != 0 {
 			t.Fatalf("countdowns crossed owners: old closes=%d, new closes=%d, actions=%d", closedA, closedB, actions)
 		}
 	}
@@ -530,25 +553,24 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 
 func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
 	var state notification.State
-	var margin float32
-	show := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		if show {
-			show = false
-			state.Show(c, notification.Options{Title: "Notice", Duration: -1})
-		}
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
-			Margin: notification.NotificationInsets{Top: margin, Right: margin, Bottom: margin, Left: margin},
+	marginSig := ui.NewSignal(notification.NotificationInsets{})
+	h := testkit.New(t, func() {
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			MarginFunc: marginSig.Get,
 		})
-	}, 640, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	want, ok := tt.Find("Notice")
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+	state.Show(notification.Options{Title: "Notice", Duration: -1})
+	h.Frame()
+
+	want, ok := h.Find("Notice")
 	if !ok {
 		t.Fatal("missing initial notice")
 	}
 	for _, v := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		margin = float32(v)
-		tt.Frame()
-		got, ok := tt.Find("Notice")
+		f := float32(v)
+		marginSig.Set(notification.NotificationInsets{Top: f, Right: f, Bottom: f, Left: f})
+		h.Frame()
+		got, ok := h.Find("Notice")
 		if !ok || got != want {
 			t.Fatalf("margin %v moved the notice: got %+v want %+v", v, got, want)
 		}
@@ -557,122 +579,135 @@ func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
 
 func TestCountdownDoesNotRepaintOutsideScrollClip(t *testing.T) {
 	var state notification.State
-	var bottom float32
-	paints := 0
-	seed := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Size(20, 20).Draw(func(p *ui.Painter, _ ui.Rect) {
-			paints++
-			// Keep this callback in MyGo's partial-paint list without
-			// scheduling a repaint during the assertion interval.
-			p.After(time.Hour)
+	bottomSig := ui.NewSignal(float32(0))
+	h := testkit.New(t, func() {
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			MarginFunc: func() notification.NotificationInsets {
+				return notification.NotificationInsets{Bottom: bottomSig.Get()}
+			},
 		})
-		if seed {
-			seed = false
-			state.Show(c, notification.Options{
-				Title: "Clipped countdown", Duration: 5 * time.Second, ShowProgress: true, NoPauseOnHover: true,
-			})
-		}
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
-			Margin: notification.NotificationInsets{Bottom: bottom},
-		})
-	}, 640, 400)
-	tt.Advance(400 * time.Millisecond)
-	card, ok := tt.AccessByRole(ui.RoleStatus, "")
+	}, testkit.WithSize(640, 400))
+	state.Show(notification.Options{
+		Title:          "Clipped countdown",
+		Duration:       5 * time.Second,
+		ShowProgress:   true,
+		NoPauseOnHover: true,
+	})
+	h.Frame()
+
+	h.Advance(400 * time.Millisecond)
+	card, ok := h.AccessByRole(ui.RoleStatus, "")
 	if !ok {
 		t.Fatal("missing countdown card")
 	}
 	// The 2.5 DIP strip ends at the card's 1 DIP border. Put the
 	// viewport bottom one DIP above the top of the strip.
 	barTop := card.Bounds.Y + card.Bounds.H - 1 - 2.5
-	bottom = 400 - 2 - (barTop - 1)
-	tt.Frame()
-	if !tt.HasText("Clipped countdown") {
+	bottom := 400 - 2 - (barTop - 1)
+	bottomSig.Set(bottom)
+	h.Frame()
+	if !h.HasText("Clipped countdown") {
 		t.Fatal("clip fixture hid the whole card")
 	}
-	// Allow the last already-scheduled paint to run.
-	tt.Advance(70 * time.Millisecond)
-	before := paints
-	tt.Advance(150 * time.Millisecond)
-	if paints != before {
-		t.Fatalf("off-clip countdown requested %d extra paints", paints-before)
+	// Allow any already-scheduled paint to finish; once clipped, countdown must not schedule extra paints.
+	h.Advance(70 * time.Millisecond)
+	before := h.Stats().Frames
+	h.Advance(150 * time.Millisecond)
+	if h.Stats().Frames != before {
+		t.Fatalf("off-clip countdown requested %d extra frames", h.Stats().Frames-before)
 	}
-	bottom -= 2
-	tt.Frame()
-	before = paints
-	tt.Advance(150 * time.Millisecond)
-	if paints == before {
+
+	bottomSig.Set(bottom - 2)
+	h.Frame()
+	before = h.Stats().Frames
+	h.Advance(150 * time.Millisecond)
+	if h.Stats().Frames == before {
 		t.Fatal("partially visible countdown failed to repaint")
 	}
 }
 
 func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 	var state notification.State
-	reduceMotion := false
-	sent := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		if !sent {
-			sent = true
-			state.Show(c, notification.Options{
-				ID:       "n-rm",
-				Title:    "Build finished",
-				Action:   "Inspect",
-				Duration: -1,
-			})
-		}
-		notification.NotificationViewportWithOptions(c, &state, notification.NotificationViewportOptions{
-			ReduceMotion: reduceMotion,
+	reduceMotion := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			ReduceMotionFunc: reduceMotion.Get,
 		})
-	}, 640, 400)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Advance(time.Second)
-	if !tt.HasText("Build finished") {
+	}, testkit.WithSize(640, 400))
+	h.SetLocale("en")
+	state.Show(notification.Options{
+		ID:       "n-rm",
+		Title:    "Build finished",
+		Action:   "Inspect",
+		Duration: -1,
+	})
+	h.Frame()
+	h.Advance(time.Second)
+	if !h.HasText("Build finished") {
 		t.Fatal("missing initial toast")
 	}
 
 	// Switching ReduceMotion from false to true while mounted must not trigger
-	// an exit ghost on the scroll container or card.
-	reduceMotion = true
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("toggling ReduceMotion=true mid-run scheduled unexpected toast exit animation")
+	// an exit ghost or frame request on the viewport or card.
+	reduceMotion.Set(true)
+	h.Frame()
+	if h.FrameRequested() || h.Animating() {
+		t.Fatal("toggling ReduceMotion=true mid-run scheduled unexpected toast animation")
 	}
-	if !tt.HasText("Build finished") {
+	if !h.HasText("Build finished") {
 		t.Fatal("mounted toast disappeared after toggling ReduceMotion=true")
 	}
 
 	// Pressing the toast Action button under ReduceMotion=true must not schedule
 	// button press animation frames.
-	actBtn, ok := tt.AccessByRole(ui.RoleButton, "Inspect")
+	actBtn, ok := h.AccessByRole(ui.RoleButton, "Inspect")
 	if !ok {
 		t.Fatal("missing toast Action button")
 	}
-	tt.Press(actBtn.Bounds.X+actBtn.Bounds.W/2, actBtn.Bounds.Y+actBtn.Bounds.H/2)
-	tt.Frame()
-	if tt.FramePending() {
+	h.Press(ui.Point{X: actBtn.Bounds.X + actBtn.Bounds.W/2, Y: actBtn.Bounds.Y + actBtn.Bounds.H/2}, 0)
+	h.Frame()
+	if h.FrameRequested() || h.Animating() {
 		t.Fatal("toast Action button press animated despite NotificationViewportOptions.ReduceMotion=true")
 	}
 	// Release outside the Action button so the toast remains open for the Close check.
-	tt.Release(4, 4)
-	tt.Frame()
+	h.Release(ui.Point{X: 4, Y: 4})
+	h.Frame()
 
 	// Dismissing under ReduceMotion=true must also clear immediately without exit ghosts.
-	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close notification")
+	closeBtn, ok := h.AccessByRole(ui.RoleButton, "Close notification")
 	if !ok {
 		t.Fatal("missing toast Close button")
 	}
-	tt.Press(closeBtn.Bounds.X+closeBtn.Bounds.W/2, closeBtn.Bounds.Y+closeBtn.Bounds.H/2)
-	tt.Frame()
-	if tt.FramePending() {
+	h.Press(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2}, 0)
+	h.Frame()
+	if h.FrameRequested() || h.Animating() {
 		t.Fatal("toast Close button press animated despite NotificationViewportOptions.ReduceMotion=true")
 	}
-	tt.Release(closeBtn.Bounds.X+closeBtn.Bounds.W/2, closeBtn.Bounds.Y+closeBtn.Bounds.H/2)
-	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("dismissing toast under ReduceMotion=true scheduled exit animation")
+	h.Release(ui.Point{X: closeBtn.Bounds.X + closeBtn.Bounds.W/2, Y: closeBtn.Bounds.Y + closeBtn.Bounds.H/2})
+	h.Frame()
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+		t.Fatal("dismissing toast under ReduceMotion=true scheduled exit animation or leaked timers")
 	}
-	if tt.HasText("Build finished") {
+	if h.HasText("Build finished") {
 		t.Fatal("dismissed toast remained visible under ReduceMotion=true")
+	}
+}
+
+func TestNotificationStaticClosureOptionsZeroStaticEffects(t *testing.T) {
+	var state notification.State
+	h := testkit.New(t, func() {
+		notification.NotificationViewportWithOptions(nil, notification.NotificationViewportOptions{
+			StackFunc:        func() notification.NotificationStackMode { return notification.NotificationStackCollapsible },
+			PlacementFunc:    func() notification.Placement { return notification.NotificationBottomEnd },
+			MarginFunc:       func() notification.NotificationInsets { return notification.NotificationInsets{Top: 4} },
+			ReduceMotionFunc: func() bool { return true },
+			StateFunc:        func() *notification.State { return &state },
+		})
+	}, testkit.WithSize(400, 300))
+	state.Show(notification.Options{Title: "Static closure", Duration: -1})
+	h.Frame()
+
+	if !h.HasText("Static closure") {
+		t.Fatal("missing notification with constant closure options")
 	}
 }

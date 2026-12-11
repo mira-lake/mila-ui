@@ -1,12 +1,17 @@
 package notification
 
 import (
+	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -28,9 +33,10 @@ const (
 // delivery receipt. Reusing ID replaces that notice and restarts its countdown.
 // Duration defaults to 4.5 seconds (8 with an Action); negative means persistent.
 // Progress measures remaining display time, never business progress. Hovering
-// the stack pauses time unless NoPauseOnHover; keyboard focus always pauses it.
-// The native Action button calls OnAction and dismisses the notice. OnClose runs
-// on dismissal, timeout or capacity eviction, but not on an in-place replacement.
+// the stack pauses time unless NoPauseOnHover; keyboard focus and hidden windows
+// always pause it. The Action button calls OnAction and dismisses the notice.
+// OnClose runs on dismissal, timeout or capacity eviction, but not on an
+// in-place replacement.
 type Options struct {
 	ID, Title, Description string
 	Tone                   Tone
@@ -43,200 +49,550 @@ type Options struct {
 
 // State belongs to one window, alongside its single viewport.
 // The zero value is ready to use. Native MyGo owns the overlay, announcements,
-// identity, action/close controls and Escape. These three bounded clocks add
-// optional hover-independent timeouts and paint-only countdowns to that base.
+// action/close controls and Escape. Managed clocks add optional hover-independent
+// timeouts, cancelable timers, and paint-only countdowns to that base.
 // Call all methods on the UI thread; do not copy a state after first use.
 // Keep rendering NotificationViewport even when the originating page is hidden.
 type State struct {
+	ctx               *ui.Context
+	vp                *viewportController
+	idPrefix          uint64
+	nextID            uint64
+	nextNativeID      uint64
 	clocks            []*notificationClock
-	controls          [notificationLimit]notificationControls
 	keyboardFocusedID string
 	focusNext         string
 }
 
 const notificationLimit = 3
 
-// MyGo v0.10.0 keeps each bound handle registered until the window closes.
-// Reuse the bindings across notices so focus work is bounded by stack capacity.
-type notificationControls struct {
-	close, action ui.Handle
-	inUse         bool
-}
-
-func (v *notificationControls) focused(c *ui.Context) bool {
-	return v != nil && (v.close.Focused(c) || v.action.Focused(c))
-}
+var statePrefixSeq atomic.Uint64
 
 type notificationClock struct {
-	id             string
-	options        Options
-	life, left     time.Duration
-	at             time.Time
-	paused, active bool
-	controls       *notificationControls
+	id            string
+	nativeID      string
+	gen           uint64
+	cardSeq       uint64
+	optsSig       *ui.Signal[Options]
+	life, left    time.Duration
+	at            time.Time
+	unmountedAt   time.Time
+	paused        bool
+	active        bool
+	cancelTimer   func()
+	actionEl      ui.Element
+	closeEl       ui.Element
+	actionFocused bool
+	closeFocused  bool
+	barStop       func()
+	barRepaint    func()
+}
+
+func (c *notificationClock) stopTimer() {
+	if c == nil {
+		return
+	}
+	if c.cancelTimer != nil {
+		c.cancelTimer()
+		c.cancelTimer = nil
+	}
+}
+
+func (c *notificationClock) stopBar() {
+	if c != nil && c.barStop != nil {
+		c.barStop()
+	}
+}
+
+func (c *notificationClock) repaintBar() {
+	if c != nil && c.barRepaint != nil {
+		c.barRepaint()
+	}
+}
+
+func (c *notificationClock) isFocused() bool {
+	if c == nil {
+		return false
+	}
+	if c.actionEl.Valid() && c.actionEl.Focused() {
+		return true
+	}
+	if c.closeEl.Valid() && c.closeEl.Focused() {
+		return true
+	}
+	return c.actionFocused || c.closeFocused
+}
+
+func (c *notificationClock) isActionFocused() bool {
+	if c == nil {
+		return false
+	}
+	if c.actionEl.Valid() {
+		return c.actionEl.Focused()
+	}
+	return c.actionFocused
+}
+
+func (st *State) context() *ui.Context {
+	if st.ctx != nil {
+		return st.ctx
+	}
+	c := ui.Current()
+	st.ctx = c
+	return c
+}
+
+func (st *State) ensurePrefix() {
+	if st.idPrefix == 0 {
+		st.idPrefix = statePrefixSeq.Add(1)
+	}
+}
+
+func (st *State) clockByID(id string) *notificationClock {
+	if st == nil || id == "" {
+		return nil
+	}
+	for _, cl := range st.clocks {
+		if cl.active && cl.id == id {
+			return cl
+		}
+	}
+	return nil
+}
+
+func (st *State) clockByNativeID(nativeID string) *notificationClock {
+	if st == nil || nativeID == "" {
+		return nil
+	}
+	for _, cl := range st.clocks {
+		if cl.active && cl.nativeID == nativeID {
+			return cl
+		}
+	}
+	return nil
+}
+
+func (st *State) nextNativeToastID() string {
+	st.ensurePrefix()
+	st.nextNativeID++
+	return fmt.Sprintf("\x00mila-notification:%d:%d", st.idPrefix, st.nextNativeID)
+}
+
+func (st *State) makeToastOnClose(clock *notificationClock) func() {
+	return func() {
+		if !clock.active {
+			return
+		}
+		clock.stopTimer()
+		clock.stopBar()
+		focused := st.keyboardFocusedID == clock.id && clock.isFocused()
+		curOpts := clock.optsSig.Peek()
+		clock.active = false
+		clock.actionFocused = false
+		clock.closeFocused = false
+		clock.actionEl = ui.Element{}
+		clock.closeEl = ui.Element{}
+		if i := slices.Index(st.clocks, clock); i >= 0 {
+			st.clocks = slices.Delete(st.clocks, i, i+1)
+			if st.keyboardFocusedID == clock.id {
+				st.keyboardFocusedID = ""
+			}
+			if focused || st.focusNext == clock.id {
+				st.focusNext = ""
+				if len(st.clocks) > 0 {
+					st.focusNext = st.clocks[min(i, len(st.clocks)-1)].id
+				}
+			}
+		}
+		oldSeq := clock.cardSeq
+		clock.cardSeq = 0
+		if st.vp != nil {
+			st.vp.forgetSeq(clock.nativeID)
+			if oldSeq != 0 {
+				st.vp.unregisterCard(oldSeq)
+			}
+		}
+		if curOpts.OnClose != nil {
+			curOpts.OnClose()
+		}
+		if st.focusNext != "" {
+			st.scheduleFocusNext()
+		}
+		st.syncTimers()
+	}
+}
+
+func (st *State) nativeToast(clock *notificationClock, o Options) ui.Toast {
+	return ui.Toast{
+		ID:          clock.nativeID,
+		Title:       o.Title,
+		Description: o.Description,
+		Timeout:     -1,
+		Action:      o.Action,
+		OnAction: func() {
+			if fn := clock.optsSig.Peek().OnAction; fn != nil {
+				fn()
+			}
+		},
+		OnClose: st.makeToastOnClose(clock),
+	}
+}
+
+func defaultDuration(o Options) time.Duration {
+	if o.Duration != 0 {
+		return o.Duration
+	}
+	if o.Action != "" {
+		return 8 * time.Second
+	}
+	return 4500 * time.Millisecond
 }
 
 // Show opens or replaces a notice. At most three are retained; opening a fourth
 // dismisses the oldest. The returned ID can be used to update or close it.
 // Labels and callbacks belong to the host; this method performs no host I/O.
-func (s *State) Show(c *ui.Context, o Options) string {
-	if s == nil {
+func (st *State) Show(o Options) string {
+	if st == nil {
 		return ""
 	}
+	c := st.context()
+	life := defaultDuration(o)
+	now := c.Now()
 
-	life := o.Duration
-	if life == 0 {
-		life = 4500 * time.Millisecond
-		if o.Action != "" {
-			life = 8 * time.Second
-		}
-	}
-	clock := &notificationClock{options: o, life: life, left: life, at: c.Now(), active: true}
-	index := slices.IndexFunc(s.clocks, func(v *notificationClock) bool { return o.ID != "" && v.id == o.ID })
-	if index >= 0 {
-		old := s.clocks[index]
-		old.active = false
-		clock.controls, old.controls = old.controls, nil
-		if clock.controls != nil && o.Action == "" {
-			clock.controls.action.CancelFocus(c)
-			if s.keyboardFocusedID == old.id && clock.controls.action.Focused(c) {
-				s.focusNext = old.id
-			}
-		}
-		s.clocks[index] = clock
-	} else {
-		s.clocks = append(s.clocks, clock)
-	}
-	clock.id = c.AddToast(ui.Toast{
-		ID: o.ID, Title: o.Title, Description: o.Description, Timeout: -1,
-		Action: o.Action, OnAction: o.OnAction, Data: clock,
-		OnClose: func() {
-			focused := s.keyboardFocusedID == clock.id && clock.controls.focused(c)
-			if clock.controls != nil {
-				clock.controls.close.CancelFocus(c)
-				clock.controls.action.CancelFocus(c)
-				clock.controls.inUse = false
-				clock.controls = nil
-			}
-			clock.active = false
-			if i := slices.Index(s.clocks, clock); i >= 0 {
-				s.clocks = slices.Delete(s.clocks, i, i+1)
-				if s.keyboardFocusedID == clock.id {
-					s.keyboardFocusedID = ""
-				}
-				if focused || s.focusNext == clock.id {
-					s.focusNext = ""
-					if len(s.clocks) > 0 {
-						s.focusNext = s.clocks[min(i, len(s.clocks)-1)].id
-					}
+	if o.ID != "" {
+		if existing := st.clockByID(o.ID); existing != nil {
+			hadActionFocus := st.keyboardFocusedID == existing.id && existing.isActionFocused()
+			existing.stopTimer()
+			existing.gen++
+			existing.life = life
+			existing.left = life
+			existing.at = now
+			existing.unmountedAt = time.Time{}
+			existing.paused = false
+			existing.optsSig.Set(o)
+			if hadActionFocus && o.Action == "" {
+				existing.actionFocused = false
+				if existing.closeEl.Valid() {
+					existing.closeEl.Focus()
+				} else {
+					st.focusNext = existing.id
+					st.scheduleFocusNext()
 				}
 			}
-			if o.OnClose != nil {
-				o.OnClose()
+			if st.vp == nil || st.vp.unmounted {
+				// Before a custom NotificationViewport binds this State, keep
+				// MyGo's native toast entry synchronized so default cards show
+				// the updated text and invoke the latest action/close callbacks.
+				c.AddToast(st.nativeToast(existing, o))
+			} else {
+				say := o.Title
+				if o.Description != "" {
+					say += ". " + o.Description
+				}
+				c.Announce(say)
 			}
-		},
-	})
-	if len(s.clocks) > notificationLimit {
-		c.CloseToast(s.clocks[0].id)
-	}
-	if clock.active && clock.controls == nil {
-		for i := range s.controls {
-			if !s.controls[i].inUse {
-				clock.controls = &s.controls[i]
-				clock.controls.inUse = true
-				break
-			}
+			st.syncTimers()
+			existing.repaintBar()
+			return existing.id
 		}
 	}
+
+	if o.ID == "" {
+		st.ensurePrefix()
+		st.nextID++
+		o.ID = fmt.Sprintf("mila-notice-%d-%d", st.idPrefix, st.nextID)
+	}
+
+	clock := &notificationClock{
+		id:       o.ID,
+		nativeID: st.nextNativeToastID(),
+		gen:      1,
+		optsSig:  ui.NewSignalFunc(o, func(a, b Options) bool { return false }).OwnedWrite(),
+		life:     life,
+		left:     life,
+		at:       now,
+		active:   true,
+	}
+	st.clocks = append(st.clocks, clock)
+	if st.vp != nil {
+		st.vp.forgetSeq(clock.nativeID)
+	}
+
+	clock.nativeID = c.AddToast(st.nativeToast(clock, o))
+
+	if len(st.clocks) > notificationLimit {
+		oldest := st.clocks[0]
+		if oldest.active {
+			oldest.stopTimer()
+			c.CloseToast(oldest.nativeID)
+		}
+	}
+
+	st.syncTimers()
 	return clock.id
 }
 
 // Dismiss closes the active notice with id. Empty and unknown IDs have no effect.
-func (s *State) Dismiss(c *ui.Context, id string) {
-	if s == nil || id == "" {
+func (st *State) Dismiss(id string) {
+	if st == nil || id == "" {
 		return
 	}
-	for _, clock := range s.clocks {
-		if clock.active && clock.id == id {
-			c.CloseToast(id)
-			return
-		}
+	clock := st.clockByID(id)
+	if clock == nil {
+		return
 	}
+	clock.stopTimer()
+	st.context().CloseToast(clock.nativeID)
 }
 
 // DismissAll closes the original active notices. Notices opened or replaced
 // by dismissal callbacks remain active.
-func (s *State) DismissAll(c *ui.Context) {
-	if s == nil {
+func (st *State) DismissAll() {
+	if st == nil || len(st.clocks) == 0 {
 		return
 	}
-
-	for _, clock := range slices.Clone(s.clocks) {
-		if clock.active {
-			c.CloseToast(clock.id)
+	type snapEntry struct {
+		clock *notificationClock
+		gen   uint64
+	}
+	snap := make([]snapEntry, len(st.clocks))
+	for i, cl := range st.clocks {
+		snap[i] = snapEntry{clock: cl, gen: cl.gen}
+	}
+	c := st.context()
+	for _, entry := range snap {
+		if entry.clock.active && entry.clock.gen == entry.gen {
+			entry.clock.stopTimer()
+			c.CloseToast(entry.clock.nativeID)
 		}
 	}
 }
 
-func (s *State) hasFocus(c *ui.Context) bool {
-	if s == nil {
+func (st *State) hasFocus() bool {
+	if st == nil {
 		return false
 	}
-	if s.focusNext != "" {
+	if st.focusNext != "" {
 		return true
 	}
-	for _, clock := range s.clocks {
-		if clock.controls.focused(c) {
+	for _, cl := range st.clocks {
+		if cl.active && cl.isFocused() {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *State) tick(c *ui.Context, toasts []ui.Toast, hover, extraFocus bool) bool {
-	if s == nil {
-		return extraFocus
+func (st *State) scheduleFocusNext() {
+	if st == nil || st.ctx == nil || st.focusNext == "" {
+		return
 	}
+	if st.vp != nil {
+		st.vp.bumpFocusPending()
+	}
+	c := st.ctx
+	c.Post(func() {
+		st.applyFocusNext()
+	})
+}
+
+func (st *State) applyFocusNext() {
+	if st == nil || st.focusNext == "" {
+		return
+	}
+	if st.vp == nil || st.vp.unmounted {
+		st.focusNext = ""
+		st.keyboardFocusedID = ""
+		if st.vp != nil {
+			st.vp.bumpFocusPending()
+		}
+		return
+	}
+	id := st.focusNext
+	target := st.clockByID(id)
 	// Native toasts share the three visible slots. A handoff to a card
 	// outside that window must not keep the visible stack paused.
-	if s.focusNext != "" && !slices.ContainsFunc(toasts, func(toast ui.Toast) bool { return toast.ID == s.focusNext }) {
-		s.focusNext = ""
+	if target == nil || !st.vp.isCardMounted(target.nativeID) {
+		st.focusNext = ""
+		st.keyboardFocusedID = ""
+		st.vp.bumpFocusPending()
+		st.syncTimers()
+		return
 	}
-	focused := extraFocus || s.hasFocus(c)
-	if !focused && s.focusNext == "" {
-		s.keyboardFocusedID = ""
+	st.focusNext = ""
+	st.keyboardFocusedID = target.id
+	st.vp.bumpFocusPending()
+	opts := target.optsSig.Peek()
+	if opts.Action != "" && target.actionEl.Valid() {
+		target.actionEl.Focus()
+	} else if target.closeEl.Valid() {
+		target.closeEl.Focus()
 	}
-	var expired []*notificationClock
-	for _, clock := range s.clocks {
-		if clock.life < 0 {
+	st.syncTimers()
+}
+
+func (st *State) pauseAllForUnmount() {
+	if st == nil {
+		return
+	}
+	st.keyboardFocusedID = ""
+	st.focusNext = ""
+	if st.ctx == nil {
+		for _, cl := range st.clocks {
+			cl.stopTimer()
+			cl.stopBar()
+		}
+		return
+	}
+	now := st.ctx.Now()
+	for _, cl := range st.clocks {
+		cl.stopTimer()
+		cl.stopBar()
+		if !cl.active || cl.life < 0 {
 			continue
 		}
-		now := c.Now()
-		if !clock.paused {
-			clock.left -= max(time.Duration(0), now.Sub(clock.at))
+		if !cl.paused && !cl.at.IsZero() {
+			cl.left = max(0, cl.left-max(time.Duration(0), now.Sub(cl.at)))
 		}
-		clock.at = now
-		clock.paused = focused || hover && !clock.options.NoPauseOnHover
-		if clock.left <= 0 {
-			expired = append(expired, clock)
-		} else if !clock.paused {
-			c.After(clock.left)
+		cl.at = now
+		cl.unmountedAt = now
+		cl.paused = true
+	}
+}
+
+func (st *State) reconcileAfterMount() {
+	if st == nil || st.ctx == nil {
+		return
+	}
+	now := st.ctx.Now()
+	var expired []*notificationClock
+	for _, cl := range st.clocks {
+		if !cl.active || cl.life < 0 {
+			continue
+		}
+		if !cl.unmountedAt.IsZero() {
+			elapsed := max(time.Duration(0), now.Sub(cl.unmountedAt))
+			cl.left = max(0, cl.left-elapsed)
+			cl.unmountedAt = time.Time{}
+			cl.at = now
+			cl.paused = false
+			if cl.left <= 0 {
+				expired = append(expired, cl)
+			}
 		}
 	}
-	for _, clock := range expired {
-		if clock.active {
-			c.CloseToast(clock.id)
+	for _, cl := range expired {
+		if cl.active {
+			cl.stopTimer()
+			st.ctx.CloseToast(cl.nativeID)
 		}
 	}
-	return focused
+	st.syncTimers()
+}
+
+func (st *State) retire() {
+	if st == nil {
+		return
+	}
+	st.keyboardFocusedID = ""
+	st.focusNext = ""
+	for _, cl := range st.clocks {
+		cl.stopTimer()
+		cl.stopBar()
+	}
+	st.DismissAll()
+	st.vp = nil
+}
+
+func (st *State) syncTimers() {
+	if st == nil || st.ctx == nil {
+		return
+	}
+	vp := st.vp
+	if vp == nil || vp.unmounted {
+		// No mounted viewport owns timers right now.
+		for _, cl := range st.clocks {
+			cl.stopTimer()
+		}
+		return
+	}
+
+	c := st.ctx
+	now := c.Now()
+	hidden := c.WindowHidden().Peek()
+	active := c.WindowActive().Peek()
+	hover := vp.hoveredSig.Peek()
+	vpFocus := vp.hasViewportFocus()
+	focused := active && (vpFocus || st.hasFocus())
+	if !focused && st.focusNext == "" {
+		st.keyboardFocusedID = ""
+	}
+
+	var expired []*notificationClock
+	for _, cl := range st.clocks {
+		if !cl.active || cl.life < 0 {
+			cl.stopTimer()
+			continue
+		}
+		opts := cl.optsSig.Peek()
+		wantPaused := hidden || focused || (hover && !opts.NoPauseOnHover)
+
+		if !cl.paused {
+			elapsed := max(time.Duration(0), now.Sub(cl.at))
+			cl.left = max(0, cl.left-elapsed)
+		}
+		cl.at = now
+		wasPaused := cl.paused
+		cl.paused = wantPaused
+
+		if cl.left <= 0 {
+			cl.stopTimer()
+			cl.stopBar()
+			expired = append(expired, cl)
+			continue
+		}
+
+		if wantPaused {
+			cl.stopTimer()
+			cl.stopBar()
+			if !wasPaused {
+				cl.repaintBar()
+			}
+			continue
+		}
+
+		// Running: ensure a single cancelable timer is scheduled.
+		if cl.cancelTimer == nil {
+			targetClock := cl
+			targetGen := cl.gen
+			cl.cancelTimer = c.After(cl.left, func() {
+				targetClock.cancelTimer = nil
+				if !targetClock.active || targetClock.gen != targetGen || targetClock.paused {
+					return
+				}
+				targetClock.left = 0
+				targetClock.stopBar()
+				c.CloseToast(targetClock.nativeID)
+			})
+		}
+		if wasPaused {
+			cl.repaintBar()
+		}
+	}
+
+	for _, cl := range expired {
+		if cl.active {
+			c.CloseToast(cl.nativeID)
+		}
+	}
 }
 
 // NotificationViewport styles the window's one native toast viewport using the
 // default expanded top-end column. Call once in the window's root view, outside
 // conditional pages. It does not steal focus or block the rest of the window.
 // A nil state still renders native toasts without host-managed timers or focus tracking.
-func NotificationViewport(c *ui.Context, s *State) ui.Element {
-	return NotificationViewportWithOptions(c, s, NotificationViewportOptions{})
+func NotificationViewport(st *State) ui.Element {
+	return NotificationViewportWithOptions(st, NotificationViewportOptions{})
 }
 
 func notificationSymbol(status *theme.StatusTokens, tone Tone) (*ui.SVG, theme.Tone) {
@@ -254,188 +610,647 @@ func notificationSymbol(status *theme.StatusTokens, tone Tone) (*ui.SVG, theme.T
 	}
 }
 
-type notificationCardFace struct {
+type cardFace struct {
 	depth       int
 	tucked      bool
 	collapsible bool
 	compact     bool
 	reduced     bool
+	peekSpace   float32
+	bottom      bool
 }
 
-func notificationCard(c *ui.Context, s *State, toast ui.Toast, clock *notificationClock, tok *theme.Tokens, face notificationCardFace) ui.Element {
-	parts := ui.ToastBase(c, toast)
-	tone := NotificationPlain
+func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui.ToastParts, clock *notificationClock, cardSeq uint64) ui.Element {
+	root := parts.Root
+	tokens := vp.tokens
+
+	var lastPalette stackMaterialPalette
+	hasPalette := false
+	readFace := func() cardFace {
+		collapsible := vp.readStack() == NotificationStackCollapsible
+		bottom := vp.readPlacement() == NotificationBottomEnd
+		reduced := vp.reduced.Get()
+		compact := vp.compact.Get()
+		depth, count := vp.cardDepthAndCount(cardSeq)
+		expanded := vp.expanded.Get()
+		tucked := collapsible && !expanded && depth > 0
+		peekSpace := float32(0)
+		if collapsible && !expanded && count > 1 {
+			peekSpace = float32(count-1) * collapsiblePeekStep
+		}
+		return cardFace{
+			depth:       depth,
+			tucked:      tucked,
+			collapsible: collapsible,
+			compact:     compact,
+			reduced:     reduced,
+			peekSpace:   peekSpace,
+			bottom:      bottom,
+		}
+	}
+
+	readOpts := func() Options {
+		if clock != nil {
+			return clock.optsSig.Get()
+		}
+		return Options{
+			ID:          parts.ID,
+			Title:       parts.Title,
+			Description: parts.Description,
+			Action:      parts.Action,
+			Tone:        NotificationPlain,
+			Duration:    -1,
+		}
+	}
+
+	hasProgress := func() bool {
+		if clock == nil || !clock.active || clock.life <= 0 {
+			return false
+		}
+		face := readFace()
+		if face.tucked {
+			return false
+		}
+		return clock.optsSig.Get().ShowProgress
+	}
+
+	// Keep card hover connected to the viewport hover counter without clobbering
+	// native ToastViewportBase v.OnHover.
+	root.OnHover(func(in bool) {
+		vp.setCardHover(cardSeq, in)
+	})
+
 	if clock != nil {
-		tone = clock.options.Tone
+		root.Label(func() string {
+			return clock.optsSig.Get().Title
+		})
 	}
-	icon, colors := notificationSymbol(&tok.Status, tone)
-	hasProgress := !face.tucked && clock != nil && clock.active && clock.life > 0 && clock.options.ShowProgress
 
-	padBottom := float32(14)
-	if hasProgress {
-		padBottom = 16
-	}
-	root := parts.Root.Column().FillWidth().MinWidth(0).
-		Shrink(0).Padding(14, 16, padBottom, 16).Gap(0).Clip()
-	styleNotificationSurface(root, *tok, face)
+	root.MaterialFunc(func() ui.Material {
+		tok := tokens.Get()
+		face := readFace()
+		return notificationSurfaceMaterial(*tok, face)
+	})
 
-	root.Children(func() {
-		row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).Gap(12).AlignItems(ui.Start).
-			IgnoreInput(face.tucked).AccessHidden(face.tucked)
-		if face.compact {
-			row.Column().Gap(6)
+	root.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		face := readFace()
+		prog := hasProgress()
+
+		padBottom := float32(14)
+		if prog {
+			padBottom = 16
 		}
+
+		palette := stackMaterialPalette{
+			mode:         tok.Mode,
+			highContrast: tok.HighContrast,
+			surface:      tok.Surface,
+			border:       tok.Border,
+		}
+		interpolateMaterial := true
+		if !hasPalette {
+			lastPalette = palette
+			hasPalette = true
+		} else if lastPalette != palette {
+			lastPalette = palette
+			interpolateMaterial = false
+		}
+
+		surfaceAttr := notificationSurfaceStyle(*tok, face)
+
+		base := s.Of(
+			s.Direction(s.Vertical),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			s.Padding(14, 16, padBottom, 16),
+			s.Gap(0),
+			s.Overflow(s.Clip),
+			surfaceAttr,
+		)
+
 		if face.collapsible {
-			fade := float32(0)
-			duration := theme.DurationFast
+			originY := float32(1)
+			enterY, exitY := float32(-12), float32(-8)
+			if face.bottom {
+				originY = 0
+				enterY, exitY = 12, 8
+			}
+			scale := float32(1)
 			if face.tucked {
-				fade = 1
-				duration = theme.DurationPress
+				scale = max(float32(0.85), 1-collapsibleScaleStep*float32(face.depth))
 			}
-			if face.reduced {
-				row.Opacity(1 - fade)
-			} else {
-				row.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: duration})
+
+			var posAttr s.Attr
+			if face.tucked {
+				offset := float32(face.depth) * collapsiblePeekStep
+				if face.bottom {
+					posAttr = s.Of(
+						s.Position(s.Absolute),
+						s.Left(scrollShadowPadding),
+						s.Right(scrollShadowPadding),
+						s.MinHeight(0),
+						s.Top(scrollShadowPadding+face.peekSpace-offset),
+						s.Bottom(scrollShadowPadding+offset),
+					)
+				} else {
+					posAttr = s.Of(
+						s.Position(s.Absolute),
+						s.Left(scrollShadowPadding),
+						s.Right(scrollShadowPadding),
+						s.MinHeight(0),
+						s.Top(scrollShadowPadding+offset),
+						s.Bottom(scrollShadowPadding+face.peekSpace-offset),
+					)
+				}
 			}
+
+			var animAttr s.Attr
+			if !face.reduced {
+				animAttr = s.Of(
+					ui.Animate(&ui.Transition{
+						Position:     true,
+						Height:       true,
+						Pose:         true,
+						Opacity:      true,
+						Colors:       interpolateMaterial,
+						Shadow:       interpolateMaterial,
+						Animation:    collapsibleStackSpring,
+						ExitDuration: theme.DurationNormal,
+						ExitEase:     ui.EaseIn,
+					}),
+					s.Enter(s.Y(enterY), s.Opacity(1), s.Scale(0.97)),
+					s.Exit(s.Y(exitY), s.Opacity(0), s.Scale(0.95)),
+				)
+			}
+
+			return s.Of(
+				base,
+				s.ZIndex(10-face.depth),
+				s.Origin(0.5, originY),
+				s.Scale(scale),
+				posAttr,
+				animAttr,
+			)
 		}
-		row.Children(func() {
-			const closeSize, closeGap = 24, 8
-			titleMinH := float32(closeSize)
+
+		// Expanded stack presentation.
+		enterY, exitY := float32(-8), float32(-6)
+		if face.bottom {
+			enterY, exitY = 8, 6
+		}
+		var animAttr s.Attr
+		if !face.reduced {
+			animAttr = s.Of(
+				ui.Animate(&ui.Transition{
+					Position:     true,
+					Pose:         true,
+					Opacity:      true,
+					Animation:    ui.Animation{Duration: theme.DurationNormal, Ease: overlay.EnterEase},
+					ExitDuration: overlay.ExitDuration,
+					ExitEase:     ui.EaseIn,
+				}),
+				s.Enter(s.Y(enterY), s.Scale(0.97), s.Opacity(0)),
+				s.Exit(s.Y(exitY), s.Scale(0.97), s.Opacity(0)),
+			)
+		}
+		return s.Of(base, animAttr)
+	}))
+
+	const closeSize, closeGap = float32(24), float32(8)
+
+	var actionBtn, closeBtn ui.Element
+
+	row := ui.Row().
+		IgnoreInput(func() bool { return readFace().tucked }).
+		AccessHidden(func() bool { return readFace().tucked }).
+		Style(s.Dynamic(func() s.Attr {
+			face := readFace()
+			dir := s.Horizontal
+			gap := float32(12)
+			if face.compact {
+				dir = s.Vertical
+				gap = 6
+			}
+			opacity := float32(1)
+			dur := theme.DurationFast
+			if face.collapsible && face.tucked {
+				opacity = 0
+				dur = theme.DurationPress
+			}
+			var animAttr s.Attr
+			if face.collapsible && !face.reduced {
+				animAttr = ui.Animate(&ui.Transition{
+					Opacity:   true,
+					Animation: ui.Animation{Duration: dur, Ease: ui.EaseOut},
+				})
+			}
+			return s.Of(
+				s.Direction(dir),
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Gap(gap),
+				s.Align(s.Start),
+				s.Opacity(opacity),
+				animAttr,
+			)
+		}))
+
+	row.Children(func() {
+		// Leading semantic icon plinth (hidden for NotificationPlain).
+		iconWell := ui.Box().
+			AccessHidden(true).
+			Hidden(func() bool {
+				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+				return icon == nil
+			}).
+			Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
+				return s.Of(
+					s.Size(26, 26),
+					s.NoShrink(true),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+					tok.ToneSurfaceStyle(toneColors, false),
+					s.Radius(tok.Radius.Control),
+				)
+			}))
+		iconWell.Children(func() {
+			ui.Icon(func() *ui.SVG {
+				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+				return icon
+			}).Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, toneColors := notificationSymbol(&tok.Status, readOpts().Tone)
+				return s.Of(
+					s.Size(15, 15),
+					s.TextColor(toneColors.Mark),
+				)
+			}))
+		})
+
+		// Compact spacer when plain tone is rendered in a narrow card so text
+		// starts cleanly below the absolute close control.
+		ui.Box().
+			AccessHidden(true).
+			Hidden(func() bool {
+				face := readFace()
+				if !face.compact {
+					return true
+				}
+				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+				return icon != nil
+			}).
+			Style(s.Height(closeSize), s.NoShrink(true))
+
+		content := ui.Column().Style(s.Dynamic(func() s.Attr {
+			if readFace().compact {
+				return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3), s.Width(s.Fill))
+			}
+			return s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
+		}))
+		content.Children(func() {
+			// Reserve the close button's column for the title only. The close
+			// button stays after the action in native keyboard order.
+			heading := ui.Row().Style(s.Dynamic(func() s.Attr {
+				face := readFace()
+				icon, _ := notificationSymbol(&tokens.Get().Status, readOpts().Tone)
+				titleMinH := closeSize
+				if icon != nil {
+					titleMinH = 26
+				}
+				if face.compact {
+					return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center))
+				}
+				return s.Of(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Align(s.Center),
+					s.MinHeight(titleMinH),
+					s.MarginEnd(closeSize+closeGap),
+				)
+			}))
+			heading.Children(func() {
+				ui.Text(func() string { return readOpts().Title }).Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.MinWidth(0),
+						s.FontSize(tok.Typography.Body),
+						s.FontWeight(s.Semibold),
+						s.LineHeight(1.35),
+						s.TextColor(tok.Text.Primary),
+					)
+				}))
+			})
+
+			ui.Text(func() string { return readOpts().Description }).
+				Hidden(func() bool { return readOpts().Description == "" }).
+				Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.FontSize(tok.Typography.Label),
+						s.LineHeight(1.5),
+						s.TextColor(tok.Text.Secondary),
+					)
+				}))
+
+			if clock != nil || parts.Action != "" {
+				b := parts.ActionButton()
+				if clock != nil {
+					b.OnClick(func() {
+						fn := clock.optsSig.Peek().OnAction
+						parts.Dismiss()
+						if fn != nil {
+							fn()
+						}
+					})
+					b.Hidden(func() bool { return clock.optsSig.Get().Action == "" })
+				}
+				button.StyleButton(b, button.Style{
+					Size:             button.Small,
+					ReduceMotionFunc: vp.reduced.Get,
+				})
+				b.Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.AlignSelf(s.Start),
+						s.Margin(6, 0, 0, 0),
+						s.MaxWidth(s.Percent(100)),
+						s.MinWidth(0),
+						s.Height(28),
+						s.Padding(0, 11),
+						s.Radius(tok.Radius.Control),
+						s.FontSize(tok.Typography.Label),
+						s.FontWeight(s.Medium),
+					)
+				}))
+				b.Label(func() string { return readOpts().Action })
+				b.Tooltip(func() string {
+					a := readOpts().Action
+					if utf8.RuneCountInString(a) > 20 {
+						return a
+					}
+					return ""
+				})
+				b.Children(func() {
+					ui.Text(func() string { return readOpts().Action }).Style(
+						s.SingleLine(true),
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.Ellipsis("\u2026"),
+					)
+				})
+				actionBtn = b
+			}
+		})
+
+		cb := parts.CloseButton()
+		button.StyleButton(cb, button.Style{
+			Variant:          button.Quiet,
+			Size:             button.Small,
+			IconOnly:         true,
+			ReduceMotionFunc: vp.reduced.Get,
+		})
+		cb.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			icon, _ := notificationSymbol(&tok.Status, readOpts().Tone)
 			closeTop := float32(0)
 			if icon != nil {
-				c.Key("icon")
-				renderNotificationIcon(c, icon, colors)
-				titleMinH = 26
 				closeTop = 1
-			} else if face.compact {
-				c.Key("compact-header")
-				ui.Box(c).Height(closeSize).Shrink(0).AccessHidden(true)
 			}
-			c.Key("content")
-			content := ui.Column(c).Grow(1).MinWidth(0).Gap(3)
-			if face.compact {
-				content.FillWidth()
-			}
-			content.Children(func() {
-				// Reserve the close button's column for the title only. The
-				// button stays after the action in native keyboard order.
-				heading := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center)
-				if !face.compact {
-					heading.MinHeight(titleMinH).MarginEnd(closeSize + closeGap)
-				}
-				heading.Children(func() {
-					ui.Text(c, toast.Title).MinWidth(0).FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.35).TextColor(tok.Text.Primary)
-				})
-				if toast.Description != "" {
-					ui.Text(c, toast.Description).FillWidth().MinWidth(0).FontSize(tok.Typography.Label).LineHeight(1.5).TextColor(tok.Text.Secondary)
-				}
-				if toast.Action != "" {
-					c.Key("action")
-					b := button.StyleButton(c, parts.ActionButton(), button.Style{Size: button.Small, ReduceMotion: face.reduced}).AlignSelf(ui.Start).Margin(6, 0, 0, 0).
-						MaxWidthPercent(100).MinWidth(0).Height(28).Padding(0, 11).Radius(tok.Radius.Control).FontSize(tok.Typography.Label).FontWeight(500).Label(toast.Action)
-					tok.ConfigureFocusRing(b, false)
-					if utf8.RuneCountInString(toast.Action) > 20 {
-						b.Tooltip(toast.Action)
-					}
-					if clock != nil && clock.controls != nil {
-						b.Bind(&clock.controls.action)
-						if s != nil && b.FocusVisible() {
-							s.keyboardFocusedID = clock.id
-						}
-					}
-					b.Children(func() { ui.Text(c, toast.Action).SingleLine().MinWidth(0).Shrink(1).Ellipsis("\u2026") })
-				}
-			})
-			c.Key("close")
-			b := button.StyleButton(c, parts.CloseButton(), button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: face.reduced}).
-				Size(closeSize, closeSize).Radius(tok.Radius.Control).Absolute().Top(closeTop).End(0).Label(i18n.Text(c, "notificationClose", nil))
-			tok.ConfigureFocusRing(b, false)
-			if !b.IsDisabled() && !b.Hovered() && !b.Pressed() && !b.Focused() {
-				b.TextColor(tok.Text.Muted)
-			}
-			if clock != nil && clock.controls != nil {
-				b.Bind(&clock.controls.close)
-				if s != nil && b.FocusVisible() {
-					s.keyboardFocusedID = clock.id
-				}
-			}
-			button.RenderContent(c, b, "", button.Options{Icon: icons.X(), Style: button.Style{IconOnly: true, Size: button.Small}})
+			return s.Of(
+				s.Width(closeSize),
+				s.Height(closeSize),
+				s.Radius(tok.Radius.Control),
+				s.Position(s.Absolute),
+				s.Top(closeTop),
+				s.InsetEnd(0),
+				s.TextColor(tok.Text.Muted),
+				s.Hover(s.TextColor(tok.Action.OnGhost)),
+				s.Pressed(s.TextColor(tok.Action.OnGhost)),
+				s.Focused(s.TextColor(tok.Action.OnGhost)),
+			)
+		}))
+		cb.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationClose", nil)
 		})
-		if hasProgress {
-			c.Key("countdown")
-			bar := ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(2.5).IgnoreInput(true).AccessHidden(true)
-			notificationCountdown(c, bar, clock, tok.Border.Hairline, colors.Mark, face.reduced)
-		}
+		button.RenderContent(cb, "", button.Options{
+			Icon:  icons.X(),
+			Style: button.Style{IconOnly: true, Size: button.Small},
+		})
+		closeBtn = cb
 	})
-	if s != nil && clock != nil && clock.controls != nil && s.focusNext == clock.id && !face.tucked {
-		s.focusNext = ""
-		if toast.Action != "" {
-			clock.controls.action.Focus(c)
-		} else {
-			clock.controls.close.Focus(c)
-		}
+
+	if clock != nil {
+		clock.cardSeq = cardSeq
+		clock.actionEl = actionBtn
+		clock.closeEl = closeBtn
+
+		ui.Watch(func() [4]bool {
+			var af, av, cf, cv bool
+			if actionBtn.Valid() {
+				af = actionBtn.Focused()
+				av = actionBtn.FocusVisible()
+			}
+			if closeBtn.Valid() {
+				cf = closeBtn.Focused()
+				cv = closeBtn.FocusVisible()
+			}
+			return [4]bool{af, av, cf, cv}
+		}, func(next, _ [4]bool) {
+			if !clock.active {
+				return
+			}
+			clock.actionFocused = next[0]
+			clock.closeFocused = next[2]
+			if st != nil && (next[1] || next[3]) {
+				st.keyboardFocusedID = clock.id
+			}
+			if st != nil {
+				st.syncTimers()
+			}
+		})
+
+		bar := ui.Box().
+			Hidden(func() bool { return !hasProgress() }).
+			IgnoreInput(true).
+			AccessHidden(true).
+			Style(
+				s.Position(s.Absolute),
+				s.Left(0),
+				s.Right(0),
+				s.Bottom(0),
+				s.Height(2.5),
+			)
+		attachNotificationCountdown(c, bar, clock, tokens, vp.reduced)
 	}
+
 	return root
 }
 
-func styleNotificationSurface(root ui.Element, tok theme.Tokens, face notificationCardFace) {
+func notificationSurfaceStyle(tok theme.Tokens, face cardFace) s.Attr {
+	if tok.Traits.StrokeElevation {
+		return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
+	}
+	surface, border := tok.Surface.Overlay, tok.Border.Floating
 	if face.tucked {
-		surface, border := tok.Surface.Base, tok.Border.Subtle
+		surface, border = tok.Surface.Base, tok.Border.Subtle
 		if face.depth > 1 {
 			surface, border = tok.Surface.Inset, tok.Border.Hairline
 		}
 		surface = theme.WithAlpha8(surface, tok.Surface.Overlay.A)
-		tok.Surface.Overlay, tok.Border.Floating = surface, border
 	}
 	if tok.HighContrast {
-		tok.Border.Floating = tok.Border.Strong
+		border = tok.Border.Strong
 	}
-	tok.ApplyFloating(root)
+	shadowAttr := tok.FloatingElevationStyle()
 	if face.tucked {
-		tok.Shadow.Card.Apply(root)
+		shadowAttr = tok.Shadow.Card.Attr()
 	}
+	return s.Of(
+		s.Background(surface),
+		s.BorderWidth(theme.BorderWidthBase),
+		s.BorderColor(border),
+		s.Radius(tok.Radius.Panel),
+		shadowAttr,
+	)
 }
 
-func renderNotificationIcon(c *ui.Context, icon *ui.SVG, tone theme.Tone) {
-	well := ui.Box(c).Size(26, 26).Shrink(0).Center().AccessHidden(true)
-	theme.TokensOf(c).ApplyToneSurface(well, tone, false).Radius(theme.TokensOf(c).Radius.Control).Children(func() {
-		ui.Icon(c, icon).Size(15, 15).TextColor(tone.Mark)
+func notificationSurfaceMaterial(tok theme.Tokens, face cardFace) ui.Material {
+	if face.tucked {
+		surface := tok.Surface.Base
+		if face.depth > 1 {
+			surface = tok.Surface.Inset
+		}
+		surface = theme.WithAlpha8(surface, tok.Surface.Overlay.A)
+		return tok.FloatingMaterialFor(surface)
+	}
+	return tok.FloatingMaterial()
+}
+
+func attachNotificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool]) {
+	pace := motion.PaceOf(motion.CadenceAmbient)
+	var cancelRepaint func()
+	var dueAt time.Time
+	alive := true
+
+	stop := func() {
+		if cancelRepaint != nil {
+			cancelRepaint()
+			cancelRepaint = nil
+			dueAt = time.Time{}
+		}
+	}
+	repaint := func() {
+		if alive && bar.Valid() {
+			bar.Repaint()
+		}
+	}
+	clock.barStop = stop
+	clock.barRepaint = repaint
+
+	ui.OnCleanup(func() {
+		alive = false
+		stop()
+		if clock.barStop != nil {
+			clock.barStop = nil
+		}
+		if clock.barRepaint != nil {
+			clock.barRepaint = nil
+		}
 	})
-}
 
-func notificationCountdown(c *ui.Context, bar ui.Element, clock *notificationClock, trackColor, fillColor ui.Color, reduced bool) {
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	left, life, at, paused := clock.left, clock.life, c.Now(), clock.paused
-	interval := time.Second / 30
-	if reduced {
-		interval = time.Second
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		clip := p.Visible()
-		if r.X >= clip.X+clip.W || r.X+r.W <= clip.X || r.Y >= clip.Y+clip.H || r.Y+r.H <= clip.Y {
+	// Stop repainting immediately while window is hidden or inactive, and
+	// wake cleanly when window state, direction, or reduced motion changes.
+	activeSig := c.WindowActive()
+	hiddenSig := c.WindowHidden()
+	initialized := false
+	ui.Watch(func() [4]bool {
+		return [4]bool{
+			activeSig.Get(),
+			hiddenSig.Get(),
+			c.Direction() == ui.RightToLeft,
+			reduced.Get(),
+		}
+	}, func(next, _ [4]bool) {
+		if !initialized {
+			initialized = true
 			return
 		}
-		remaining := left
-		if !paused {
-			remaining -= max(time.Duration(0), p.Now().Sub(at))
-			if clock.active && remaining > 0 {
-				if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/interval.Seconds() {
-					if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
-						p.After(time.Duration(delay))
-					}
-				} else {
-					p.After(min(interval, remaining))
-				}
-			}
+		if !next[0] || next[1] {
+			stop()
+			return
 		}
+		repaint()
+	})
+
+	bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		clip := p.Visible()
+		if !paintutil.VisibleOverlap(r, clip) {
+			stop()
+			return
+		}
+		if !clock.active || clock.life <= 0 {
+			stop()
+			return
+		}
+
+		now := p.Now()
+		remaining := clock.left
+		if !clock.paused {
+			remaining = max(0, remaining-max(time.Duration(0), now.Sub(clock.at)))
+		}
+
+		tok := tokens.Peek()
+		opts := clock.optsSig.Peek()
+		_, toneColors := notificationSymbol(&tok.Status, opts.Tone)
+		trackColor := p.Theme().Resolve(tok.Border.Hairline)
+		fillColor := p.Theme().Resolve(toneColors.Mark)
+
 		track := ui.Rect{X: r.X, Y: r.Y, W: max(0, r.W), H: r.H}
 		p.Fill(track, trackColor, 0)
 		fill := track
-		fill.W *= max(0, min(1, float32(remaining)/float32(life)))
-		if rtl {
+		fill.W *= max(0, min(1, float32(remaining)/float32(clock.life)))
+		if ui.Untrack(c.Direction) == ui.RightToLeft {
 			fill.X += track.W - fill.W
 		}
 		p.Fill(fill, fillColor, 0)
+
+		if !alive || clock.paused || remaining <= 0 || !paintutil.PaintActive(c, r, clip) {
+			stop()
+			return
+		}
+
+		interval := time.Second / 30
+		if reduced.Peek() {
+			interval = time.Second
+		}
+		delay := min(interval, remaining)
+		if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/interval.Seconds() {
+			if raw := float64(time.Second) / float64(fps); raw < float64(1<<62) {
+				delay = min(time.Duration(raw), remaining)
+			}
+		}
+		if delay <= 0 {
+			stop()
+			return
+		}
+		targetAt := now.Add(delay)
+		if cancelRepaint == nil || targetAt.Before(dueAt) {
+			stop()
+			dueAt = targetAt
+			cancelRepaint = c.After(delay, func() {
+				cancelRepaint = nil
+				dueAt = time.Time{}
+				if alive && bar.Valid() {
+					bar.Repaint()
+				}
+			})
+		}
 	})
 }

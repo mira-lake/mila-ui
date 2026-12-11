@@ -9,7 +9,9 @@ import (
 	"unsafe"
 	"weak"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/list"
 )
 
@@ -24,49 +26,50 @@ func numberedItems(n int) []list.Item {
 func TestMountedListReleasesRemovedItems(t *testing.T) {
 	for _, mode := range []string{"initially empty", "nil", "empty slice", "hidden", "reloaded", "direct replacement"} {
 		t.Run(mode, func(t *testing.T) {
-			items := numberedItems(128)
-			items[127].Context = strings.Repeat("z", 2<<20)
-			source, detail := weak.Make(&items[0]), weak.Make(unsafe.StringData(items[127].Context))
+			initItems := numberedItems(128)
+			initItems[127].Context = strings.Repeat("z", 2<<20)
+			source, detail := weak.Make(&initItems[0]), weak.Make(unsafe.StringData(initItems[127].Context))
 			if mode == "initially empty" {
-				items = nil
+				initItems = nil
 			}
-			var s list.State
-			var hidden, requestFocus bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				if requestFocus {
-					s.Focus(c)
-					requestFocus = false
-				}
-				ui.Column(c).Hidden(hidden).Children(func() {
-					list.List(c.Key("records"), &s, items, list.Options{EmptyMessage: "No records"}).Width(260).Height(84)
+			itemsSig := ui.NewSignalFunc(initItems, nil)
+			initItems = nil
+			var st list.State
+			hiddenSig := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Hidden(hiddenSig).Children(func() {
+					list.List(&st, itemsSig, list.Options{EmptyMessage: "No records"}).
+						Style(s.Width(260), s.Height(84))
 				})
-			}, 300, 140)
-			if _, ok := tt.AccessByRole(ui.RoleListItem, "Record 0"); ok != (mode != "initially empty") {
+			}, testkit.WithSize(300, 140))
+			if _, ok := h.AccessByRole(ui.RoleListItem, "Record 0"); ok != (mode != "initially empty") {
 				t.Fatalf("original first row visible=%t", ok)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleListItem, "Record 127"); ok {
+			if _, ok := h.AccessByRole(ui.RoleListItem, "Record 127"); ok {
 				t.Fatal("last row was built outside the viewport")
 			}
 			next := []list.Item{{ID: "new", Title: "New record"}}
 			if mode == "hidden" {
-				hidden, requestFocus = true, true
-				tt.Frame()
+				hiddenSig.Set(true)
+				st.Focus()
+				h.Frame()
 			}
-			items = nil
 			switch mode {
 			case "empty slice":
-				items = []list.Item{}
+				itemsSig.Set([]list.Item{})
 			case "direct replacement":
-				items = next
+				itemsSig.Set(next)
+			default:
+				itemsSig.Set(nil)
 			}
 			settle := func() {
 				for range 4 {
-					tt.Advance(250 * time.Millisecond)
-					tt.Frame()
+					h.Advance(250 * time.Millisecond)
+					h.Frame()
 				}
 			}
 			settle()
-			if !hidden && len(items) == 0 && !tt.HasText("No records") {
+			if !hiddenSig.Peek() && len(itemsSig.Peek()) == 0 && !h.HasText("No records") {
 				t.Fatal("empty message missing")
 			}
 			if mode == "reloaded" {
@@ -74,159 +77,145 @@ func TestMountedListReleasesRemovedItems(t *testing.T) {
 				if source.Value() != nil || detail.Value() != nil {
 					t.Error("empty list retained the removed rows before reload")
 				}
-				items = next
+				itemsSig.Set(next)
 				settle()
 			}
-			if len(items) > 0 && !tt.HasText("New record") {
+			if len(itemsSig.Peek()) > 0 && !h.HasText("New record") {
 				t.Fatal("replacement row missing")
 			}
 			runtime.GC()
 			if source.Value() != nil || detail.Value() != nil {
 				t.Fatal("mounted state retained the removed rows or offscreen context")
 			}
-			runtime.KeepAlive(tt)
-			runtime.KeepAlive(&s)
+			runtime.KeepAlive(h)
+			runtime.KeepAlive(&st)
 		})
 	}
 }
 
 func TestEmptyListKeepsHiddenFocusAndCancelsReveal(t *testing.T) {
 	t.Run("hidden", func(t *testing.T) {
-		testHiddenReload(t, func(mount ui.Element) { mount.Hidden(true) })
+		testHiddenReload(t, func(mount ui.Element, hidden *ui.Signal[bool]) { mount.Hidden(hidden) })
 	})
 	t.Run("invisible", func(t *testing.T) {
-		testHiddenReload(t, func(mount ui.Element) { mount.Invisible() })
+		testHiddenReload(t, func(mount ui.Element, hidden *ui.Signal[bool]) { mount.Style(s.Invisible(hidden)) })
 	})
 }
 
-func testHiddenReload(t *testing.T, hide func(ui.Element)) {
+func testHiddenReload(t *testing.T, hide func(ui.Element, *ui.Signal[bool])) {
 	t.Helper()
-	var s list.State
-	items := numberedItems(30)
-	selected, activated, note := "0", "", ""
-	var hidden, requestFocus bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		if requestFocus {
-			s.Focus(c)
-			requestFocus = false
-		}
-		mount := ui.Column(c)
-		if hidden {
-			hide(mount)
-		}
+	var st list.State
+	itemsSig := ui.NewSignalFunc(numberedItems(30), nil)
+	selectedSig := ui.NewSignal("0")
+	activated := ""
+	noteSig := ui.NewSignal("")
+	hiddenSig := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		mount := ui.Column()
+		hide(mount, hiddenSig)
 		mount.Children(func() {
-			list.List(c.Key("records"), &s, items, list.Options{
-				Label: "Records", SelectedID: selected,
-				OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id },
-			}).Width(260).Height(84)
+			list.List(&st, itemsSig, list.Options{
+				Label:          "Records",
+				SelectedIDFunc: selectedSig.Get,
+				OnSelect:       func(id string) { selectedSig.Set(id) },
+				OnActivate:     func(id string) { activated = id },
+			}).Style(s.Width(260), s.Height(84))
 		})
-		ui.TextInput(c.Key("note"), &note).Absolute().Bottom(0).Width(100).Height(26).Label("Note")
-	}, 300, 140)
-	if err := tt.Click("Note"); err != nil {
-		t.Fatal(err)
+		in := ui.TextInput(noteSig)
+		in.Element.Style(s.Position(s.Absolute), s.Bottom(0), s.Width(100), s.Height(26)).Label("Note")
+	}, testkit.WithSize(300, 140))
+	h.MustClick("Note")
+	hiddenSig.Set(true)
+	st.Focus()
+	st.Reveal("25")
+	h.Frame()
+	itemsSig.Set(nil)
+	h.Frame()
+	reloaded := numberedItems(30)
+	reloaded[0] = list.Item{ID: "new", Title: "New document"}
+	itemsSig.Set(reloaded)
+	selectedSig.Set("1")
+	h.Frame()
+	h.Type("draft")
+	if noteSig.Peek() != "draft" || activated != "" || selectedSig.Peek() != "1" {
+		t.Fatalf("input during hidden reload: note=%q, selected=%q, activated=%q", noteSig.Peek(), selectedSig.Peek(), activated)
 	}
-	hidden, requestFocus = true, true
-	s.Reveal("25")
-	tt.Frame()
-	items = nil
-	tt.Frame()
-	items, selected = numberedItems(30), "1"
-	items[0] = list.Item{ID: "new", Title: "New document"}
-	tt.Frame()
-	tt.Type("draft")
-	if note != "draft" || activated != "" || selected != "1" {
-		t.Fatalf("input during hidden reload: note=%q, selected=%q, activated=%q", note, selected, activated)
+	hiddenSig.Set(false)
+	h.Frame()
+	first, ok := h.AccessByRole(ui.RoleListItem, "New document")
+	if !ok || first.Offscreen || first.Bounds.Y != 0 || !h.Focused("Records") {
+		t.Fatalf("reloaded list: first=%+v, focused=%t", first, h.Focused("Records"))
 	}
-	hidden = false
-	tt.Frame()
-	first, ok := tt.AccessByRole(ui.RoleListItem, "New document")
-	if !ok || first.Offscreen || first.Bounds.Y != 0 || !tt.Focused("Records") {
-		t.Fatalf("reloaded list: first=%+v, focused=%t", first, tt.Focused("Records"))
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if selectedSig.Peek() != "2" || activated != "2" {
+		t.Fatalf("keyboard input after reload: selected=%q, activated=%q", selectedSig.Peek(), activated)
 	}
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	if selected != "2" || activated != "2" {
-		t.Fatalf("keyboard input after reload: selected=%q, activated=%q", selected, activated)
-	}
-	title, ok := tt.AccessByRole(ui.RoleButton, "New document")
+	title, ok := h.AccessByRole(ui.RoleButton, "New document")
 	if !ok || title.Offscreen {
 		t.Fatal("reloaded title button missing")
 	}
-	tt.ClickAt(title.Bounds.X+title.Bounds.W/2, title.Bounds.Y+title.Bounds.H/2)
-	if selected != "2" || activated != "new" {
-		t.Fatalf("title click after reload: selected=%q, activated=%q", selected, activated)
+	h.ClickAt(ui.Point{X: title.Bounds.X + title.Bounds.W/2, Y: title.Bounds.Y + title.Bounds.H/2})
+	if selectedSig.Peek() != "2" || activated != "new" {
+		t.Fatalf("title click after reload: selected=%q, activated=%q", selectedSig.Peek(), activated)
 	}
 }
 
 func TestVisibleListFocusBeforeOrAfterBuild(t *testing.T) {
-	for _, order := range []string{"before", "after"} {
-		t.Run(order, func(t *testing.T) {
-			var s list.State
-			var owner ui.Handle
-			rows := numberedItems(3)
-			selected, activated, note := "0", "", ""
-			var request, watchPaint, painted, focusedOnCommit bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				if painted {
-					focusedOnCommit, painted = owner.FocusWithin(c), false
-				}
-				c.OnWindowShortcut(0, ui.KeyF6, func() { request = true })
-				if request && order == "before" {
-					s.Focus(c)
-				}
-				list.List(c.Key("records"), &s, rows, list.Options{
-					Label: "Records", SelectedID: selected,
-					OnSelect: func(id string) { selected = id }, OnActivate: func(id string) { activated = id },
-				}).Height(84).Bind(&owner)
-				if request && order == "after" {
-					s.Focus(c)
-				}
-				if request {
-					watchPaint, request = true, false
-				}
-				// Sample committed focus at the next build, after all paint callbacks.
-				ui.TextInput(c.Key("note"), &note).Label("Note").Height(24).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-					if watchPaint {
-						painted, watchPaint = true, false
-					}
-				})
-			}, 320, 150)
-			if err := tt.Click("Note"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(0, ui.KeyF6)
-			tt.Key(0, ui.KeyDown)
-			tt.Key(0, ui.KeyEnter)
-			if !focusedOnCommit || selected != "1" || activated != "1" || note != "" {
-				t.Fatalf("visible focus: committed=%t, selected=%q, activated=%q, note=%q", focusedOnCommit, selected, activated, note)
-			}
+	var st list.State
+	var owner ui.Element
+	rows := numberedItems(3)
+	selectedSig := ui.NewSignal("0")
+	activated := ""
+	noteSig := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		ui.Shortcut(0, ui.KeyF6, func() { st.Focus() })
+		ui.Column().Children(func() {
+			owner = list.List(&st, rows, list.Options{
+				Label:          "Records",
+				SelectedIDFunc: selectedSig.Get,
+				OnSelect:       func(id string) { selectedSig.Set(id) },
+				OnActivate:     func(id string) { activated = id },
+			}).Style(s.Height(84))
+			in := ui.TextInput(noteSig)
+			in.Element.Label("Note").Style(s.Height(24))
 		})
+	}, testkit.WithSize(320, 150))
+	h.MustClick("Note")
+	h.Key(0, ui.KeyF6)
+	focusedOnCommit := ui.Untrack(owner.FocusWithin)
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !focusedOnCommit || selectedSig.Peek() != "1" || activated != "1" || noteSig.Peek() != "" {
+		t.Fatalf("visible focus: committed=%t, selected=%q, activated=%q, note=%q", focusedOnCommit, selectedSig.Peek(), activated, noteSig.Peek())
 	}
 }
 
 func TestRevealTracksIDMovedAfterLayout(t *testing.T) {
-	var s list.State
-	var mark ui.Handle
+	var st list.State
 	items := numberedItems(30)
+	itemsSig := ui.NewSignalFunc(items, nil)
 	move := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		for i := range items {
-			if items[i].ID == "25" {
-				items[i].Trailing = func() { ui.Box(c).Size(8, 8).Bind(&mark) }
-			}
+	h := testkit.New(t, func() {
+		items[25].Trailing = func() {
+			mark := ui.Box().Style(s.Width(8), s.Height(8))
+			sz := mark.Size()
+			ui.Watch(sz.Get, func(next, _ ui.Size) {
+				if move && next.Width > 0 {
+					move = false
+					reordered := append([]list.Item(nil), itemsSig.Peek()...)
+					reordered[0], reordered[25] = reordered[25], reordered[0]
+					itemsSig.Set(reordered)
+				}
+			})
 		}
-		// Reorder on the first build that can observe the requested row's layout.
-		if b := mark.Bounds(c); move && b.W > 0 && b.Y >= 0 && b.Y+b.H <= 84 {
-			items[0], items[25] = items[25], items[0]
-			move = false
-		}
-		list.List(c.Key("records"), &s, items, list.Options{}).Width(300).Height(84)
-	}, 320, 100)
+		list.List(&st, itemsSig, list.Options{}).Style(s.Width(300), s.Height(84))
+	}, testkit.WithSize(320, 100))
 	move = true
-	s.Reveal("25")
-	tt.Frame()
-	tt.Frame()
-	target, ok := tt.AccessByRole(ui.RoleListItem, "Record 25")
+	st.Reveal("25")
+	h.Frame()
+	h.Frame()
+	target, ok := h.AccessByRole(ui.RoleListItem, "Record 25")
 	if move || !ok || target.Offscreen || target.Bounds.Y != 0 {
 		t.Fatalf("reveal after reorder: moved=%t, visible=%t, bounds=%+v", !move, ok && !target.Offscreen, target.Bounds)
 	}
@@ -235,30 +224,31 @@ func TestRevealTracksIDMovedAfterLayout(t *testing.T) {
 func TestFocusBeforeFirstRowStaysInItsWindow(t *testing.T) {
 	type window struct {
 		state     list.State
-		items     []list.Item
-		focus     bool
+		items     *ui.Signal[[]list.Item]
 		activated string
 	}
-	mount := func(w *window) *ui.Tester {
-		return ui.NewTester(func(c *ui.Context) {
-			if w.focus {
-				w.state.Focus(c)
-				w.focus = false
+	mount := func(w *window, requestOnMount bool) *testkit.Harness {
+		return testkit.New(t, func() {
+			if requestOnMount {
+				w.state.Focus()
 			}
-			list.List(c.Key("records"), &w.state, w.items, list.Options{
-				Label: "Records", SelectedID: "0", OnActivate: func(id string) { w.activated = id },
+			list.List(&w.state, w.items, list.Options{
+				Label:      "Records",
+				SelectedID: "0",
+				OnActivate: func(id string) { w.activated = id },
 			})
-		}, 300, 140)
+		}, testkit.WithSize(300, 140))
 	}
-	a, b := window{focus: true}, window{}
-	first, second := mount(&a), mount(&b)
-	b.items = numberedItems(2)
+	a := window{items: ui.NewSignalFunc([]list.Item(nil), nil)}
+	b := window{items: ui.NewSignalFunc([]list.Item(nil), nil)}
+	first, second := mount(&a, true), mount(&b, false)
+	b.items.Set(numberedItems(2))
 	second.Frame()
 	second.Key(0, ui.KeyEnter)
 	if second.Focused("Records") || b.activated != "" {
 		t.Fatal("second window took the empty list's pending input")
 	}
-	a.items = numberedItems(2)
+	a.items.Set(numberedItems(2))
 	first.Frame()
 	first.Key(0, ui.KeyEnter)
 	if !first.Focused("Records") || a.activated != "0" || b.activated != "" {
@@ -267,25 +257,20 @@ func TestFocusBeforeFirstRowStaysInItsWindow(t *testing.T) {
 }
 
 func TestFocusRevealsReloadedListBelowViewport(t *testing.T) {
-	var s list.State
-	var items []list.Item
-	requestFocus := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Width(280).Height(100).Children(func() {
-			ui.Box(c).Height(300).Shrink(0)
-			list.List(c.Key("records"), &s, items, list.Options{Label: "Records"}).Height(56).Shrink(0)
+	var st list.State
+	itemsSig := ui.NewSignalFunc([]list.Item(nil), nil)
+	h := testkit.New(t, func() {
+		ui.ScrollView().Style(s.Width(280), s.Height(100)).Children(func() {
+			ui.Box().Style(s.Height(300), s.Shrink(0))
+			list.List(&st, itemsSig, list.Options{Label: "Records"}).Style(s.Height(56), s.Shrink(0))
 		})
-		if requestFocus {
-			s.Focus(c)
-			requestFocus = false
-		}
-	}, 300, 140)
-	requestFocus = true
-	tt.Frame()
-	items = numberedItems(2)
-	tt.Frame()
-	target, ok := tt.AccessByRole(ui.RoleList, "Records")
-	if !ok || target.Offscreen || !tt.Focused("Records") {
+	}, testkit.WithSize(300, 140))
+	st.Focus()
+	h.Frame()
+	itemsSig.Set(numberedItems(2))
+	h.Frame()
+	target, ok := h.AccessByRole(ui.RoleList, "Records")
+	if !ok || target.Offscreen || !h.Focused("Records") {
 		t.Fatalf("pending focus did not bring the reloaded list into view: %+v", target)
 	}
 }

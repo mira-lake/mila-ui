@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/egoist/mygo/ui"
 )
 
 // HeatmapDay is one civil date and a nonnegative quantity. Label is an optional
@@ -30,6 +32,71 @@ type HeatmapSummary struct {
 type ActivityHeatmapState struct {
 	Selected string
 	snapshot *calendarSnapshot
+
+	sigOwner   *ActivityHeatmapState
+	snapVer    uint64
+	selVer     uint64
+	snapVerSig *ui.Signal[uint64]
+	selVerSig  *ui.Signal[uint64]
+}
+
+func (s *ActivityHeatmapState) ensureSignals() (*ui.Signal[uint64], *ui.Signal[uint64]) {
+	if s == nil {
+		return nil, nil
+	}
+	if s.sigOwner != s || s.snapVerSig == nil || s.selVerSig == nil {
+		s.sigOwner = s
+		s.snapVerSig = ui.NewSignal(s.snapVer).OwnedWrite()
+		s.selVerSig = ui.NewSignal(s.selVer).OwnedWrite()
+	}
+	return s.snapVerSig, s.selVerSig
+}
+
+func (s *ActivityHeatmapState) notifySnapshot() {
+	if s == nil {
+		return
+	}
+	s.snapVer++
+	if s.sigOwner == s && s.snapVerSig != nil {
+		s.snapVerSig.Set(s.snapVer)
+	}
+}
+
+func (s *ActivityHeatmapState) notifySelected() {
+	if s == nil {
+		return
+	}
+	s.selVer++
+	if s.sigOwner == s && s.selVerSig != nil {
+		s.selVerSig.Set(s.selVer)
+	}
+}
+
+// Select sets Selected to date and notifies any mounted chart observing this state.
+func (s *ActivityHeatmapState) Select(date string) {
+	if s == nil || s.Selected == date {
+		return
+	}
+	s.Selected = date
+	s.notifySelected()
+}
+
+// Clear removes the adopted snapshot and clears Selected, returning the chart to
+// its empty unavailable state.
+func (s *ActivityHeatmapState) Clear() {
+	if s == nil {
+		return
+	}
+	hadSnap := s.snapshot != nil && len(s.snapshot.days) > 0
+	hadSel := s.Selected != ""
+	s.snapshot = nil
+	s.Selected = ""
+	if hadSnap {
+		s.notifySnapshot()
+	}
+	if hadSel {
+		s.notifySelected()
+	}
 }
 
 type calendarDay struct {
@@ -120,17 +187,27 @@ func (s *ActivityHeatmapState) Replace(start, end string, days []HeatmapDay) err
 	if s == nil {
 		return nil
 	}
+	changed := false
 	if !s.current().matches(start, end, days) {
 		snapshot, err := newCalendarSnapshot(start, end, days)
 		if err != nil {
 			return err
 		}
 		s.snapshot = snapshot
+		changed = true
 	}
+	selChanged := false
 	if s.Selected != "" {
 		if _, ok := s.snapshot.dayIndex(s.Selected); !ok {
 			s.Selected = ""
+			selChanged = true
 		}
+	}
+	if changed {
+		s.notifySnapshot()
+	}
+	if selChanged {
+		s.notifySelected()
 	}
 	return nil
 }

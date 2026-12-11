@@ -1,40 +1,39 @@
 package expandabletext
 
-import (
-	"unicode"
-	"unicode/utf16"
+import "unicode"
 
-	"github.com/egoist/mygo/ui"
-)
+type measuredLine struct {
+	y, height  float32
+	start, end int
+}
 
-// previewMeasure uses native row geometry throughout. It scans only the prefix
-// needed for the preview, retaining interior gaps but omitting empty tail rows.
-func previewMeasure(layout *ui.TextLayout, value string, count int) (end, fadeHeight float32, overflow bool) {
-	rows := layout.Lines()
-	if len(rows) == 0 {
+// previewMeasure computes the preview clamp height, bottom fade band height,
+// and overflow state from native shaped line geometry. It scans only the prefix
+// needed for the preview, retaining interior blank lines while omitting empty
+// trailing preview lines.
+func previewMeasure(runes []rune, lines []measuredLine, count int) (end, fadeHeight float32, overflow bool) {
+	if len(lines) == 0 {
 		return 0, 0, false
 	}
-	last := min(count, len(rows)) - 1
-	end, fadeHeight = rows[last].Rect.Y+rows[last].Rect.H, rows[last].Rect.H
-	if len(rows) <= count {
+	last := min(count, len(lines)) - 1
+	end, fadeHeight = lines[last].y+lines[last].height, lines[last].height
+	if len(lines) <= count {
 		return end, fadeHeight, false
 	}
 	overflow = true
-	offset, row, nonempty := 0, 0, -1
-	for _, r := range value {
-		for row < count && offset >= rows[row].End {
-			row++
+	nonempty := -1
+	for row := 0; row < count; row++ {
+		start := max(0, lines[row].start)
+		stop := min(len(runes), lines[row].end)
+		for i := start; i < stop; i++ {
+			if !unicode.IsSpace(runes[i]) {
+				nonempty = row
+				break
+			}
 		}
-		if row == count {
-			break
-		}
-		if offset >= rows[row].Start && !unicode.IsSpace(r) {
-			nonempty = row
-		}
-		offset += utf16.RuneLen(r)
 	}
 	if nonempty >= 0 {
-		end, fadeHeight = rows[nonempty].Rect.Y+rows[nonempty].Rect.H, rows[nonempty].Rect.H
+		end, fadeHeight = lines[nonempty].y+lines[nonempty].height, lines[nonempty].height
 	}
 	return end, fadeHeight, overflow
 }

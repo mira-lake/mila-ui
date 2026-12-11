@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,33 +22,31 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 	} {
 		var images [2][]*image.RGBA
 		for mode := range images {
-			appearance := theme.NewAppearance(options)
-			palette := appearance.Theme
-			bg := appearance.Tokens().Surface.Base
-			open := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(palette)
-				ui.Column(c).Fill().Padding(16).Background(bg).Children(func() {
+			tok := theme.ResolveOptions(options, false)
+			bg := tok.Surface.Base
+			open := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(bg)).Children(func() {
 					o := expandabletext.Options{Lines: 3}
 					if mode == 1 {
 						o.FadeBackground = bg
 					}
-					expandabletext.Text(c, &open, strings.Repeat("Keep every word and the original line breaks.\n", 12), o)
+					expandabletext.Text(open, strings.Repeat("Keep every word and the original line breaks.\n", 12), o)
 				})
-			}, 380, 400)
-			tt.Advance(time.Second)
-			images[mode] = append(images[mode], tt.Image())
-			open = true
-			tt.Frame()
-			tt.Advance(80 * time.Millisecond)
-			images[mode] = append(images[mode], tt.Image())
-			open = false
-			tt.Frame()
-			tt.Advance(60 * time.Millisecond)
-			images[mode] = append(images[mode], tt.Image())
-			tt.Advance(time.Second)
-			images[mode] = append(images[mode], tt.Image())
-			if tt.FramePending() {
+			}, testkit.WithSize(380, 400), testkit.WithAppearanceOptions(options))
+			h.Advance(time.Second)
+			images[mode] = append(images[mode], h.Image())
+			open.Set(true)
+			h.Frame()
+			h.Advance(80 * time.Millisecond)
+			images[mode] = append(images[mode], h.Image())
+			open.Set(false)
+			h.Frame()
+			h.Advance(60 * time.Millisecond)
+			images[mode] = append(images[mode], h.Image())
+			h.Advance(time.Second)
+			images[mode] = append(images[mode], h.Image())
+			if h.FrameRequested() || h.Animating() {
 				t.Fatal("fade kept requesting frames after reversal settled")
 			}
 		}
@@ -72,32 +72,35 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 func TestFoldedFadeRemeasuresAfterResize(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
-		background ui.Color
+		background s.Color
 	}{
-		{"transparent", ui.Color{}},
-		{"translucent", ui.RGBA(255, 255, 255, .5)},
-		{"opaque", ui.RGB(255, 255, 255)},
+		{"transparent", s.Color{}},
+		{"translucent", s.RGBA(255, 255, 255, .5)},
+		{"opaque", s.RGB(255, 255, 255)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := false
+			open := ui.NewSignal(false)
 			value := strings.Repeat("The complete sentence stays available. ", 4)
-			tt := ui.NewTester(func(c *ui.Context) {
-				expandabletext.Text(c, &open, value, expandabletext.Options{
+			h := testkit.New(t, func() {
+				expandabletext.Text(open, value, expandabletext.Options{
 					Lines: 2, ReduceMotion: true, FadeBackground: tc.background,
-				}).MaxWidthPercent(100)
-			}, 180, 500)
-			if _, ok := tt.Find("展开更多"); !ok {
+				}).Style(s.MaxWidth(s.Percent(100)))
+			}, testkit.WithSize(180, 500))
+			h.Frame()
+			if _, ok := h.Find("展开更多"); !ok {
 				t.Fatal("narrow text should overflow")
 			}
-			tt.SetSize(900, 500)
-			if _, ok := tt.Find("展开更多"); ok {
+			h.Resize(900, 500)
+			h.Frame()
+			if _, ok := h.Find("展开更多"); ok {
 				t.Fatal("widened text kept the folded disclosure")
 			}
-			tt.SetSize(180, 500)
-			if _, ok := tt.Find("展开更多"); !ok {
+			h.Resize(180, 500)
+			h.Frame()
+			if _, ok := h.Find("展开更多"); !ok {
 				t.Fatal("narrowed text did not restore the disclosure")
 			}
-			if open || tt.FramePending() {
+			if open.Peek() || h.FrameRequested() || h.Animating() {
 				t.Fatal("resize changed host intent or kept requesting frames")
 			}
 		})
