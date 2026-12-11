@@ -180,3 +180,97 @@ func TestSplitInvalidSavedWidthCanBeResized(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
+	t.Run("SplitMode(255)", func(t *testing.T) {
+		sideW := float32(200)
+		var mainH, sideH ui.Handle
+		var mainB, sideB ui.Rect
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.SplitLayout(c, split.Options{
+				Width:     600,
+				SideWidth: &sideW,
+				Mode:      split.SplitMode(255),
+			}, func() {
+				ui.Box(c).Fill().Label("main-pane").Bind(&mainH)
+			}, func() {
+				ui.Box(c).Fill().Label("side-pane").Bind(&sideH)
+			}).FillHeight()
+			mainB, sideB = mainH.Bounds(c), sideH.Bounds(c)
+		}, 600, 300)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
+			t.Fatal("SplitMode(255) unexpectedly mounted an active divider")
+		}
+		if !(math.Abs(float64(mainB.W-300)) <= 1 && math.Abs(float64(sideB.W-300)) <= 1) {
+			t.Fatalf("SplitMode(255) panes did not grow equally: main=%+v side=%+v", mainB, sideB)
+		}
+	})
+
+	t.Run("WorkbenchPane(255)/WorkbenchLayout", func(t *testing.T) {
+		navW, toolW := float32(220), float32(300)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.WorkbenchLayout(c, split.WorkbenchLayoutOptions{
+				Width:           900,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				Pane:            split.WorkbenchPane(255),
+				ReduceMotion:    true,
+			}, func() {
+				ui.Box(c).Fill().Label("wb-A")
+			}, func() {
+				ui.Box(c).Fill().Label("wb-B")
+			}, func() {
+				ui.Box(c).Fill().Label("wb-C")
+			}).FillHeight()
+		}, 900, 400)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
+			t.Fatal("WorkbenchPane(255) unexpectedly mounted a divider")
+		}
+		for _, label := range []string{"wb-A", "wb-B", "wb-C"} {
+			if _, ok := tt.Access(label); ok {
+				t.Fatalf("WorkbenchPane(255) left %s visible", label)
+			}
+		}
+	})
+
+	t.Run("WorkbenchPane(255)/ShellLayout", func(t *testing.T) {
+		navW, toolW := float32(220), float32(300)
+		tt := ui.NewTester(func(c *ui.Context) {
+			c.SetTheme(theme.Theme(false))
+			split.ShellLayout(c, split.ShellLayoutOptions{
+				Width:           1000,
+				NavigationWidth: &navW,
+				ToolWidth:       &toolW,
+				Pane:            split.WorkbenchPane(255),
+				ReduceMotion:    true,
+			}, split.ShellLayoutSlots{
+				NavigationRail: func() { ui.Box(c).Fill().Label("shell-A1") },
+				Navigation:     func() { ui.Box(c).Fill().Label("shell-A2") },
+				Conversation:   func() { ui.Box(c).Fill().Label("shell-B1") },
+				Tool:           func() { ui.Box(c).Fill().Label("shell-C1") },
+				ToolSwitch:     func() { ui.Box(c).Fill().Label("shell-C2") },
+			}).FillHeight()
+		}, 1000, 400)
+		tt.Frame()
+
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
+			t.Fatal("ShellLayout WorkbenchPane(255) unexpectedly mounted a divider")
+		}
+		for _, hidden := range []string{"shell-A2", "shell-B1", "shell-C1"} {
+			if _, ok := tt.Access(hidden); ok {
+				t.Fatalf("ShellLayout WorkbenchPane(255) left %s visible", hidden)
+			}
+		}
+		for _, visible := range []string{"shell-A1", "shell-C2"} {
+			if _, ok := tt.Access(visible); !ok {
+				t.Fatalf("ShellLayout WorkbenchPane(255) hid %s", visible)
+			}
+		}
+	})
+}

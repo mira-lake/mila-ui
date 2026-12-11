@@ -85,6 +85,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/sidebarcore":     0,
 	"internal/uikernel/reordercore":     0,
 	"internal/uikernel/slidercore":      0,
+	"internal/uikernel/splitcore":       0,
 	"internal/uikernel/diffviewercore":  0,
 	"internal/uikernel/threadcore":      0,
 	"internal/uikernel/calendarcore":    0,

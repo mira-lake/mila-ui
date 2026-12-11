@@ -1,9 +1,8 @@
 package split
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -22,6 +21,19 @@ const (
 	SplitSide
 )
 
+func toCoreSplitMode(m SplitMode) splitcore.SplitMode {
+	switch m {
+	case SplitBoth:
+		return splitcore.SplitBoth
+	case SplitMain:
+		return splitcore.SplitMain
+	case SplitSide:
+		return splitcore.SplitSide
+	default:
+		return splitcore.SplitMode(m)
+	}
+}
+
 // Options describes a local horizontal split in DIPs. Width is the actual
 // available content width, excluding surrounding padding. SideWidth belongs to
 // the caller and is shared by all content shown in the side pane. Reset is the
@@ -39,29 +51,15 @@ type Options struct {
 }
 
 type dividerState struct {
-	width        *float32
-	inView       bool
-	disabled     bool
-	generation   uint64
-	dragging     bool
-	dragChanged  bool
-	dragCanceled bool
-	dragStart    float32
-	overshoot    float32
-}
-
-func (st *dividerState) rollbackActiveDrag() {
-	if st.dragging && st.width != nil {
-		*st.width = st.dragStart
-	}
-	st.dragging = false
-	st.dragChanged = false
-	st.overshoot = 0
+	core  splitcore.DividerState
+	width *float32
 }
 
 // Close restores the drag-start width if the divider unmounts mid-drag.
 func (st *dividerState) Close() error {
-	st.rollbackActiveDrag()
+	if val, ok := st.core.CancelDrag(); ok && st.width != nil {
+		*st.width = val
+	}
 	st.width = nil
 	return nil
 }
@@ -81,16 +79,12 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 	state := ui.Local(rail, "divider", func() dividerState { return dividerState{} })
 	inView := rail.InView()
 	present := visible && width != nil && !c.WindowHidden()
-	active := present && !rail.IsDisabled() && !state.disabled
-	lostView := state.inView && !inView
-	if state.width != nil && (!active || state.width != width || lostView) {
-		// Restore any uncommitted drag on the retiring target before omitting
-		// the old identity to end native capture and clear keyboard focus.
-		state.rollbackActiveDrag()
-		state.generation++
-		state.dragCanceled = false
+	active := present && !rail.IsDisabled() && !state.core.Disabled()
+	bindingChanged := state.width != nil && state.width != width
+	if rollbackVal, ok := state.core.Sync(inView, active, bindingChanged); ok && state.width != nil {
+		*state.width = rollbackVal
 	}
-	state.width, state.inView = nil, inView
+	state.width = nil
 	if active {
 		state.width = width
 	}
@@ -101,12 +95,9 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 	rail.Bind(anchor).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 		// The host may disable a parent after constructing its children.
 		if committed := c.Resolve(*anchor); committed.Valid() {
-			state.disabled = committed.IsDisabled()
+			state.core.SetDisabled(committed.IsDisabled())
 		}
 	})
-	if math.IsNaN(float64(reset)) || math.IsInf(float64(reset), 0) {
-		reset = minPane
-	}
 	tok := theme.TokensOf(c)
 	seamCol := seamdivider.SeamColor(tok)
 	hoverCol := seamdivider.HoverColor(tok)
@@ -118,20 +109,11 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 	t := c.Theme()
 	grip := t.Space(1.5)
 	keyStep := t.Space(2.5)
-	maxShown := max(minPane, room-1-minPane)
-	shown := fittedWidth(width, minPane, room)
-	fit := func(v float32) float32 {
-		return max(minPane, min(v, maxShown))
-	}
-	sign := float32(1)
-	lineX := shown
-	if rtl {
-		sign = -1
-		lineX = room - shown - 1
-	}
+	geom := splitcore.ComputeDividerGeometry(*width, true, reset, minPane, room, grip, rtl)
 
 	if !active {
 		if !hideVisual {
+			lineX := geom.LineX
 			rail.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
 					return
@@ -144,94 +126,74 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 
 	divHandle := handlepool.Local(c, rail, "divider-focus")
 	rail.Children(func() {
-		c.Key(seamdivider.DividerKey(railKey, state.generation))
+		c.Key(seamdivider.DividerKey(railKey, state.core.Generation()))
 		ui.Box(c).Fill().Direction(ui.LeftToRight).PassThrough().Children(func() {
-			div := ui.Box(c.Key("line")).Absolute().Top(0).Bottom(0).Left(lineX).Width(1).
+			div := ui.Box(c.Key("line")).Absolute().Top(0).Bottom(0).Left(geom.LineX).Width(1).
 				Focusable().Role(ui.RoleSplitter).Label(splitDividerLabel(c)).FocusRing(false).Bind(divHandle)
-			handle := ui.Box(c.Key("handle")).Absolute().Top(0).Bottom(0).Left(lineX - (grip-1)/2).Width(grip).
+			handle := ui.Box(c.Key("handle")).Absolute().Top(0).Bottom(0).Left(geom.HandleLeft).Width(geom.Grip).
 				Cursor(ui.CursorResizeEW)
 
-			commitImmediate := func(next float32) {
-				before := *width
-				if before != next {
+			applyKey := func(action splitcore.DividerKeyAction) {
+				if next, changed := state.core.StepKey(action, *width, minPane, keyStep, geom); changed {
 					*width = next
 					if onCommit != nil {
 						onCommit(next)
 					}
 				}
 			}
-
 			if div.Shortcut(0, ui.KeyLeft) {
-				commitImmediate(fit(shown - sign*keyStep))
+				applyKey(splitcore.DividerKeyLeft)
 			}
 			if div.Shortcut(0, ui.KeyRight) {
-				commitImmediate(fit(shown + sign*keyStep))
+				applyKey(splitcore.DividerKeyRight)
 			}
 			if div.Shortcut(0, ui.KeyHome) {
-				commitImmediate(minPane)
+				applyKey(splitcore.DividerKeyHome)
 			}
 			if div.Shortcut(0, ui.KeyEnd) {
-				commitImmediate(maxShown)
+				applyKey(splitcore.DividerKeyEnd)
 			}
 			if div.Shortcut(0, ui.KeyEnter) {
-				commitImmediate(max(reset, minPane))
+				applyKey(splitcore.DividerKeyEnter)
 			}
 
 			escCanceled := false
-			if state.dragging && (div.Shortcut(0, ui.KeyEscape) || handle.Shortcut(0, ui.KeyEscape)) {
-				state.rollbackActiveDrag()
-				state.dragCanceled = true
+			if state.core.Dragging() && (div.Shortcut(0, ui.KeyEscape) || handle.Shortcut(0, ui.KeyEscape)) {
+				if rollbackVal, ok := state.core.CancelByEscape(); ok {
+					*width = rollbackVal
+				}
 				escCanceled = true
 			}
 
 			if handle.DoubleClicked() {
-				state.rollbackActiveDrag()
-				state.dragCanceled = false
 				div.Focus(ui.FocusOptions{PreventScroll: true})
-				commitImmediate(max(reset, minPane))
+				next, shouldWrite, shouldCommit := state.core.DoubleClickReset(*width, minPane, geom.Reset)
+				if shouldWrite {
+					*width = next
+				}
+				if shouldCommit && onCommit != nil {
+					onCommit(next)
+				}
 			} else if !escCanceled {
 				dx, _, held := handle.Dragged()
 				_, _, ended := handle.DragEnded()
-				canceled := handle.PressCanceled()
-
-				if state.dragCanceled {
-					if !held {
-						state.dragCanceled = false
-					}
-				} else {
-					switch {
-					case held:
-						div.Focus(ui.FocusOptions{PreventScroll: true})
-						if !state.dragging {
-							state.dragging = true
-							state.dragChanged = false
-							state.dragStart = *width
-							state.overshoot = 0
-						}
-						if dx != 0 {
-							want := shown + sign*dx + state.overshoot
-							clamped := fit(want)
-							state.overshoot = want - clamped
-							if *width != clamped {
-								*width = clamped
-								state.dragChanged = true
-							}
-						}
-					case ended:
-						wasDragging := state.dragging
-						dragChanged := state.dragChanged
-						start := state.dragStart
-						state.dragging = false
-						state.dragChanged = false
-						state.overshoot = 0
-						if wasDragging && dragChanged && *width != start && onCommit != nil {
-							onCommit(*width)
-						}
-					case canceled:
-						state.rollbackActiveDrag()
-					default:
-						state.rollbackActiveDrag()
-					}
+				res := state.core.StepPointer(splitcore.DividerPointerInput{
+					Held:     held,
+					Ended:    ended,
+					Canceled: handle.PressCanceled(),
+					DX:       dx,
+					Current:  *width,
+					Geometry: geom,
+					MinPane:  minPane,
+				})
+				if res.Focus {
+					div.Focus(ui.FocusOptions{PreventScroll: true})
+				}
+				if res.WriteWidth {
+					*width = res.NextWidth
+				}
+				if res.Commit && onCommit != nil {
+					onCommit(res.CommitWidth)
 				}
 			}
 
@@ -241,7 +203,7 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 				return
 			}
 
-			activeLine := rail.Hovered() || rail.Pressed() || div.Hovered() || handle.Hovered() || handle.Pressed() || state.dragging
+			activeLine := rail.Hovered() || rail.Pressed() || div.Hovered() || handle.Hovered() || handle.Pressed() || state.core.Dragging()
 			focusVis := div.FocusVisible()
 			handle.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
@@ -266,30 +228,7 @@ func nativeDivider(c *ui.Context, rail ui.Element, railKey string, rtl, visible,
 }
 
 func dividerMetrics(t *ui.Theme) (minPane, gutter float32) {
-	minPane = t.Space(10)
-	gutter = min(2*minPane+1, t.Space(1.5)+2*(t.FocusRingOffset+t.FocusRingWidth))
-	return minPane, gutter
-}
-
-func fittedWidth(width *float32, minPane, room float32) float32 {
-	if width == nil || !(*width >= minPane) {
-		return minPane
-	}
-	return min(*width, max(minPane, room-1-minPane))
-}
-
-func boundedWidth(c *ui.Context, width float32) float32 {
-	switch {
-	case !(width > 0):
-		return 0
-	case width+1 == width:
-		// The layout needs to distinguish a one-DIP divider. Use the
-		// viewport if the proposed width has lost that precision.
-		w, _ := c.Size()
-		return w
-	default:
-		return width
-	}
+	return splitcore.DividerMetrics(t.Space(10), t.Space(1.5), t.FocusRingOffset, t.FocusRingWidth)
 }
 
 // SplitLayout retains both keyed pane subtrees, even in single-pane modes.
@@ -299,39 +238,42 @@ func boundedWidth(c *ui.Context, width float32) float32 {
 // on the right while each content pane stays left-to-right.
 // Switching to one pane ends any in-progress divider drag.
 func SplitLayout(c *ui.Context, o Options, main, side func()) ui.Element {
-	width := boundedWidth(c, o.Width)
+	viewportW, _ := c.Size()
 	minPane, gutter := dividerMetrics(c.Theme())
-	showRail := o.Mode == SplitBoth && width >= 2*minPane+1
-	mainWidth, sideWidth := width/2, width-width/2
-	if showRail {
-		inset := (gutter - 1) / 2
-		shown := fittedWidth(o.SideWidth, minPane, width)
-		mainWidth, sideWidth = max(0, width-shown-1-inset), max(0, shown-inset)
-	}
-	return ui.Box(c).Direction(ui.LeftToRight).Width(width).MinWidth(0).Children(func() {
+	sideSaved, hasSide := optionalFloat32(o.SideWidth)
+	plan := splitcore.ComputeSplitLayout(splitcore.SplitInput{
+		Width:         o.Width,
+		ViewportWidth: viewportW,
+		MinPane:       minPane,
+		Gutter:        gutter,
+		Mode:          toCoreSplitMode(o.Mode),
+		SideWidth:     sideSaved,
+		HasSideWidth:  hasSide,
+	})
+	return ui.Box(c).Direction(ui.LeftToRight).Width(plan.Width).MinWidth(0).Children(func() {
 		// The rail sits behind the content. A pass-through gap leaves its
 		// full hit band and focus ring visible. Keeping content outside the rail
 		// wrappers lets a single pane fill the container without reparenting it.
 		c.Key("rail")
 		rail := ui.Box(c).Absolute().Top(0).Bottom(0).Left(0).Right(0).Direction(ui.RightToLeft).
-			Hidden(!showRail)
-		nativeDivider(c, rail, "split", true, showRail, false, o.SideWidth, o.Reset, minPane, width, o.OnWidthCommit)
+			Hidden(!plan.ShowRail)
+		nativeDivider(c, rail, "split", true, plan.ShowRail, false, o.SideWidth, o.Reset, minPane, plan.Width, o.OnWidthCommit)
 		c.Key("panes")
 		ui.Row(c).Fill().ZIndex(1).PassThrough().AlignItems(ui.Stretch).Children(func() {
 			c.Key("main")
-			m := ui.Column(c).MinWidth(0).Clip().Hidden(o.Mode == SplitSide)
-			if o.Mode == SplitBoth {
-				m.Width(mainWidth).Shrink(0)
+			m := ui.Column(c).MinWidth(0).Clip().Hidden(plan.HideMain)
+			if plan.FixedPanes {
+				m.Width(plan.MainWidth).Shrink(0)
 			} else {
 				m.Grow(1)
 			}
 			m.Children(main)
 			c.Key("gap")
-			ui.Box(c).PassThrough().Width(gutter).Shrink(0).Hidden(!showRail)
+			ui.Box(c).PassThrough().Width(plan.Gutter).Shrink(0).Hidden(!plan.ShowRail)
 			c.Key("side")
-			s := ui.Column(c).MinWidth(0).Clip().Hidden(o.Mode == SplitMain)
-			if o.Mode == SplitBoth {
-				s.Width(sideWidth).Shrink(0)
+			s := ui.Column(c).MinWidth(0).Clip().Hidden(plan.HideSide)
+			if plan.FixedPanes {
+				s.Width(plan.SideWidth).Shrink(0)
 			} else {
 				s.Grow(1)
 			}

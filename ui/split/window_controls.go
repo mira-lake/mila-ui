@@ -2,15 +2,13 @@ package split
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	defaultWindowCaptionWidth    float32 = 46
-	defaultWindowCaptionIconSize float32 = 13
-)
+const defaultWindowCaptionIconSize float32 = 13
 
 // WindowControlsOptions configures standard desktop window caption controls
 // (Minimize, Maximize/Restore, Close) for frameless ShellLayout headers.
@@ -36,10 +34,7 @@ type WindowControlsOptions struct {
 // WindowControls renders desktop Minimize, Maximize/Restore, and Close caption
 // buttons stretched to fill the enclosing shell titlebar height.
 func WindowControls(c *ui.Context, o WindowControlsOptions) ui.Element {
-	btnW := o.ButtonWidth
-	if btnW <= 0 {
-		btnW = defaultWindowCaptionWidth
-	}
+	btnW := splitcore.WindowCaptionWidth(o.ButtonWidth)
 	minLabel := o.MinimizeLabel
 	if minLabel == "" {
 		minLabel = i18n.Text(c, "windowControlMinimize", nil)

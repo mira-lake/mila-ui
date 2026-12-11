@@ -1,6 +1,7 @@
 package split_test
 
 import (
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -55,5 +56,59 @@ func TestWindowControlsLabelsCallbacksAndDisabled(t *testing.T) {
 	_ = tt.Click("最小化")
 	if minCalls != 1 {
 		t.Fatalf("disabled Minimize button fired callback (%d)", minCalls)
+	}
+}
+
+func TestWindowControlsLateDisabledAndNonFiniteWidth(t *testing.T) {
+	var closeCalls int
+	lateDisabled := false
+	var barHandle ui.Handle
+	var barBounds ui.Rect
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(theme.Theme(false))
+		host := ui.Row(c).Width(240).Height(38).Justify(ui.End)
+		host.Children(func() {
+			split.WindowControls(c, split.WindowControlsOptions{
+				ButtonWidth: float32(math.NaN()),
+				CloseLabel:  "Close",
+				OnClose:     func() { closeCalls++ },
+			}).Bind(&barHandle)
+		})
+		if lateDisabled {
+			host.Disabled(true)
+		}
+		barBounds = barHandle.Bounds(c)
+	}, 260, 80)
+	tt.Frame()
+
+	// NaN ButtonWidth falls back to 3 * 46 = 138 DIP (positive tolerance check fails if W is NaN).
+	if !(math.Abs(float64(barBounds.W-138)) <= 0.5) {
+		t.Fatalf("NaN ButtonWidth total width = %v, want 138", barBounds.W)
+	}
+	if err := tt.Click("Close"); err != nil {
+		t.Fatalf("click enabled Close: %v", err)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("enabled closeCalls = %d, want 1", closeCalls)
+	}
+
+	// Late-disabling the enclosing host during click release suppresses OnClose.
+	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close")
+	if !ok || closeBtn.Disabled {
+		t.Fatalf("expected enabled Close button before press, got ok=%v %+v", ok, closeBtn)
+	}
+	cx := closeBtn.Bounds.X + closeBtn.Bounds.W/2
+	cy := closeBtn.Bounds.Y + closeBtn.Bounds.H/2
+	tt.Press(cx, cy)
+	lateDisabled = true
+	tt.Release(cx, cy)
+	tt.Frame()
+	if closeCalls != 1 {
+		t.Fatalf("late-disabled Close fired callback on release: closeCalls=%d", closeCalls)
+	}
+	closeBtn, ok = tt.AccessByRole(ui.RoleButton, "Close")
+	if !ok || !closeBtn.Disabled {
+		t.Fatalf("expected late-disabled Close button to remain accessible and disabled, got ok=%v %+v", ok, closeBtn)
 	}
 }

@@ -4,12 +4,8 @@ import (
 	"runtime"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-const (
-	defaultTitleBarHeight    float32 = 34
-	defaultTitleBarRailWidth float32 = 44
 )
 
 // ChromeStyle selects which platform window chrome TitleBar renders.
@@ -29,24 +25,38 @@ const (
 	ChromeWeb
 )
 
+func toCoreChromeStyle(style ChromeStyle) splitcore.ChromeStyle {
+	switch style {
+	case ChromeWindows:
+		return splitcore.ChromeWindows
+	case ChromeMac:
+		return splitcore.ChromeMac
+	case ChromeWeb:
+		return splitcore.ChromeWeb
+	default:
+		return splitcore.ChromeAuto
+	}
+}
+
+func fromCoreChromeStyle(style splitcore.ChromeStyle) ChromeStyle {
+	switch style {
+	case splitcore.ChromeWindows:
+		return ChromeWindows
+	case splitcore.ChromeMac:
+		return ChromeMac
+	case splitcore.ChromeWeb:
+		return ChromeWeb
+	default:
+		return ChromeAuto
+	}
+}
+
 // ResolveChromeStyle resolves ChromeAuto for the current runtime.GOOS target:
 // darwin maps to ChromeMac, js and wasip1 map to ChromeWeb, and all other
 // targets map to ChromeWindows. Explicit ChromeStyle values are returned
 // unchanged.
 func ResolveChromeStyle(style ChromeStyle) ChromeStyle {
-	switch style {
-	case ChromeWindows, ChromeMac, ChromeWeb:
-		return style
-	default:
-		switch runtime.GOOS {
-		case "darwin":
-			return ChromeMac
-		case "js", "wasip1":
-			return ChromeWeb
-		default:
-			return ChromeWindows
-		}
-	}
+	return fromCoreChromeStyle(splitcore.ResolveChromeStyle(toCoreChromeStyle(style), runtime.GOOS))
 }
 
 // TitleBarOptions configures a cross-platform desktop window title bar for
@@ -105,18 +115,19 @@ func defaultTitleBarBackground(tok theme.Tokens) ui.Color {
 // ChromeWeb, TitleBar returns a hidden zero-footprint element without invoking
 // slot callbacks or rendering caption controls.
 func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
-	chrome := ResolveChromeStyle(o.Chrome)
-	if chrome == ChromeWeb {
+	bar := c.TitleBar()
+	plan := splitcore.PlanTitleBar(splitcore.TitleBarInput{
+		Chrome:            toCoreChromeStyle(o.Chrome),
+		GOOS:              runtime.GOOS,
+		Height:            o.Height,
+		RailWidth:         o.RailWidth,
+		SystemLeftInset:   bar.Left,
+		SystemRightInset:  bar.Right,
+		HasLeading:        o.Leading != nil,
+		HasWindowControls: o.WindowControls != nil,
+	})
+	if !plan.Visible {
 		return ui.Box(c).Size(0, 0).Shrink(0).Hidden(true).AccessHidden(true)
-	}
-
-	height := sanitizePositive(o.Height)
-	if height == 0 {
-		height = defaultTitleBarHeight
-	}
-	railWidth := sanitizePositive(o.RailWidth)
-	if railWidth == 0 {
-		railWidth = defaultTitleBarRailWidth
 	}
 
 	tok := theme.TokensOf(c)
@@ -125,17 +136,9 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 		bg = defaultTitleBarBackground(tok)
 	}
 
-	bar := c.TitleBar()
-	macLeft := float32(0)
-	macRight := float32(0)
-	if chrome == ChromeMac {
-		macLeft = sanitizePositive(bar.Left)
-		macRight = sanitizePositive(bar.Right)
-	}
-
 	row := ui.Row(c).
 		FillWidth().
-		Height(height).
+		Height(plan.Height).
 		MaxHeightPercent(100).
 		Shrink(0).
 		MinWidth(0).
@@ -148,19 +151,19 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 	}
 
 	return row.Children(func() {
-		if macLeft > 0 {
+		if plan.MacLeftInset > 0 {
 			c.Key("titlebar-mac-left")
-			ui.Box(c).Width(macLeft).FillHeight().Shrink(0)
-			if o.Leading != nil {
+			ui.Box(c).Width(plan.MacLeftInset).FillHeight().Shrink(0)
+			if plan.ShowLeading {
 				c.Key("titlebar-leading")
 				ui.Row(c).Padding(0, theme.SpaceTight, 0, theme.SpaceTight).
 					FillHeight().Shrink(0).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					o.Leading()
 				})
 			}
-		} else if o.Leading != nil {
+		} else if plan.LeadingAlignsToRail {
 			c.Key("titlebar-leading")
-			ui.Row(c).Width(railWidth).FillHeight().Shrink(0).
+			ui.Row(c).Width(plan.RailWidth).FillHeight().Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 				o.Leading()
 			})
@@ -184,12 +187,12 @@ func TitleBar(c *ui.Context, o TitleBarOptions) ui.Element {
 			})
 		}
 
-		if chrome == ChromeWindows && o.WindowControls != nil {
+		if plan.ShowWindowControls {
 			c.Key("titlebar-window-controls")
 			WindowControls(c, *o.WindowControls)
-		} else if macRight > 0 {
+		} else if plan.ShowMacRightSpacer {
 			c.Key("titlebar-mac-right")
-			ui.Box(c).Width(macRight).FillHeight().Shrink(0)
+			ui.Box(c).Width(plan.MacRightInset).FillHeight().Shrink(0)
 		}
 	})
 }
