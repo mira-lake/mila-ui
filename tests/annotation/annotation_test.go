@@ -109,12 +109,24 @@ func TestDocumentSnapshotAndValidation(t *testing.T) {
 	if quote, err := d.Quote(selected("p", 0, 8)); err != nil || quote != "Original" {
 		t.Fatal("document exposed caller span slice")
 	}
+	tooMany := make([]annotation.Paragraph, 513)
+	for i := range tooMany {
+		tooMany[i] = annotation.Paragraph{ID: fmt.Sprintf("p-%d", i), Spans: []ui.Span{{Text: "x"}}}
+	}
 	for _, paragraphs := range [][]annotation.Paragraph{
-		nil, {{ID: ""}}, {{ID: "p"}, {ID: "p"}}, {{ID: "p", Spans: []ui.Span{{Text: "\xff"}}}}, {{ID: "p", Spans: []ui.Span{{Text: strings.Repeat("x", (256<<10)+1)}}}},
+		nil, tooMany, {{ID: ""}}, {{ID: "p"}, {ID: "p"}}, {{ID: "p", Spans: []ui.Span{{Text: "\xff"}}}}, {{ID: "p", Spans: []ui.Span{{Text: strings.Repeat("x", (256<<10)+1)}}}},
 	} {
 		if _, err := annotation.NewDocument("id", "v1", paragraphs); err == nil {
 			t.Fatal("invalid document accepted")
 		}
+	}
+	huge := make([]annotation.Paragraph, 10000)
+	if allocs := testing.AllocsPerRun(50, func() {
+		if _, err := annotation.NewDocument("id", "v1", huge); err == nil {
+			t.Fatal("over-limit paragraph slice accepted")
+		}
+	}); allocs > 2 {
+		t.Fatalf("over-limit NewDocument allocated %v times/op, want <= 2", allocs)
 	}
 	var s annotation.State
 	s.Reset(d)

@@ -1,25 +1,31 @@
 package annotation
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// paragraphActionEnv is shared across marker callbacks within one build pass.
+type paragraphActionEnv struct {
+	state    *State
+	onLocate func(Note)
+}
+
 // paragraphRenderer is build-local configuration, not retained window state.
 type paragraphRenderer struct {
 	state            *State
+	doc              *Document
+	env              *paragraphActionEnv
 	current, compact bool
 	size, lineHeight float32
 	options          ReaderOptions
 	onTab            func()
 }
 
-func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok theme.Tokens) (anchor ui.Element) {
+func (v paragraphRenderer) render(c *ui.Context, p annotationcore.Paragraph, index int, tok theme.Tokens) (anchor ui.Element) {
 	s := v.state
-	onLocate := v.options.OnLocate
 	stacked := v.compact || p.Heading > 0
 	var row ui.Element
 	if stacked {
@@ -33,7 +39,7 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			text.FillWidth().Grow(0)
 		}
 		if p.Heading > 0 {
-			text.FontSize(v.size + float32(7-p.Heading)*2).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
+			text.FontSize(annotationcore.HeadingFontSize(v.size, p.Heading)).FontWeight(600).Role(ui.RoleHeading).Level(p.Heading)
 		}
 		if v.current {
 			s.ids[text.ID()] = p.ID
@@ -42,55 +48,52 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			}
 		}
 		hasAnnotated := false
+		sourceSpans := v.doc.spans[index]
 		text.Children(func() {
 			if !v.current {
-				ui.RichText(c, p.Spans...)
+				ui.RichText(c, sourceSpans...)
 				return
 			}
-			for j, run := range s.runs[index].text() {
-				span := run.span
-				if len(run.notes) > 0 {
+			selectedID := s.core.SelectedID()
+			baseWash := tok.Accent.Blue.Surface
+			if tok.Traits.FlatRestingSurfaces {
+				baseWash = tok.Accent.Blue.SurfaceHover
+			}
+			for j, run := range s.core.ParagraphRuns(index) {
+				span := sourceSpans[run.SpanIndex]
+				span.Text = run.Text
+				switch run.Emphasis(selectedID) {
+				case annotationcore.RunDraft:
+					span.Background = baseWash
+				case annotationcore.RunNote:
+					span.Background = baseWash
 					if tok.Traits.FlatRestingSurfaces {
-						span.Background = tok.Accent.Blue.SurfaceHover
 						span.DottedUnderline = true
-					} else {
-						span.Background = tok.Accent.Blue.Surface
 					}
-					if len(run.notes) > 1 {
-						span.Underline = true
-						span.DottedUnderline = false
+				case annotationcore.RunOverlap:
+					span.Background = baseWash
+					span.Underline, span.DottedUnderline = true, false
+				case annotationcore.RunSelected:
+					span.Background = tok.Accent.Blue.SurfacePressed
+					if tok.Traits.FlatRestingSurfaces {
+						span.Background = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
 					}
-					if slices.Contains(run.notes, s.selected) {
-						span.Background = tok.Accent.Blue.SurfacePressed
-						if tok.Traits.FlatRestingSurfaces {
-							span.Background = tok.Surface.Canvas.Mix(tok.Accent.Blue.Mark, 0.34)
-						}
-						span.Underline = true
-						span.DottedUnderline = false
-					}
+					span.Underline, span.DottedUnderline = true, false
 				}
-				if run.draft {
-					if len(run.notes) == 0 {
-						if tok.Traits.FlatRestingSurfaces {
-							span.Background = tok.Accent.Blue.SurfaceHover
-						} else {
-							span.Background = tok.Accent.Blue.Surface
-						}
-					}
+				if run.Draft {
 					span.DottedUnderline = true
 				}
 				part := ui.RichText(c.Key(j), span)
-				if len(run.notes) > 0 && v.current {
+				if len(run.Notes) > 0 && v.current {
 					hasAnnotated = true
-					noteIDs := run.notes
+					noteIDs := run.Notes
 					part.Cursor(ui.CursorPointer).ObserveInput(func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-							s.clickPending = true
-							s.clickNotes = noteIDs
+							s.core.ArmClick(noteIDs)
 						}
 					})
 				}
-				if run.draft {
+				if run.Draft {
 					anchor = part
 				}
 			}
@@ -102,18 +105,9 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 				}
 				switch ev.Kind {
 				case ui.InputPointerDown:
-					s.clickPending = false
-					s.clickNotes = nil
-					s.clickX, s.clickY = ev.X, ev.Y
+					s.core.BeginClick(ev.X, ev.Y)
 				case ui.InputPointerUp:
-					if !ev.Canceled && s.clickPending {
-						dx, dy := ev.X-s.clickX, ev.Y-s.clickY
-						if dx*dx+dy*dy <= 16 {
-							s.clickReady = s.clickNotes
-						}
-					}
-					s.clickPending = false
-					s.clickNotes = nil
+					s.core.EndClick(ev.X, ev.Y, ev.Canceled)
 				}
 			})
 		}
@@ -131,10 +125,15 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 			if tok.Traits.StrokeElevation {
 				inactiveBorder = tok.Border.Base
 			}
-			for _, n := range s.runs[index].markers {
-				note := s.notes[n]
-				selected := s.selected == note.ID
-				marker := button.Button(c.Key(note.ID), note.number, button.Options{
+			records := s.core.NoteRecords()
+			selectedID := s.core.SelectedID()
+			env := v.env
+			for _, n := range s.core.ParagraphMarkers(index) {
+				note := records[n]
+				noteID := note.ID
+				u := s.noteUIFor(noteID)
+				selected := selectedID == noteID
+				marker := button.Button(c.Key(noteID), u.number, button.Options{
 					Style: button.Style{
 						Size:         button.Small,
 						Variant:      button.Quiet,
@@ -142,17 +141,19 @@ func (v paragraphRenderer) render(c *ui.Context, p paragraph, index int, tok the
 						Selected:     selected,
 						ReduceMotion: v.options.ReduceMotion,
 					},
-				}).MinWidth(28).Padding(0, 6).Label(note.openLabel).Tooltip(note.openLabel)
-				v.state.bindNote(c, marker, &note.marker)
+				}).MinWidth(28).Padding(0, 6).Label(u.openLabel).Tooltip(u.openLabel)
+				s.bindNote(c, marker, &u.marker)
 				if !selected {
 					marker.Border(theme.BorderWidthBase, inactiveBorder)
 				}
 				marker.OnClick(func() {
-					if s.LocateNote(note.ID) && onLocate != nil {
-						onLocate(note.Note)
+					if env.state.LocateNote(noteID) && env.onLocate != nil {
+						if live, ok := env.state.core.NoteByID(noteID); ok {
+							env.onLocate(fromCoreNote(live))
+						}
 					}
 				})
-				s.revealNote(c, marker, note.ID, true)
+				s.revealNote(c, marker, noteID, true)
 			}
 		})
 	})

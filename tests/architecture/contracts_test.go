@@ -62,6 +62,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uishared/paintutil": 0, "internal/uishared/seamdivider": 0, "internal/uishared/searchmatch": 0,
 	"internal/uishared/spinnerpaint": 0, "internal/uishared/tablecolumns": 0, "internal/uishared/terrainnative": 0, "internal/uishared/textmeasure": 0,
 	"internal/uishared/navrow":          2,
+	"internal/uikernel/annotationcore":  0,
 	"internal/uikernel/filetreecore":    0,
 	"internal/uikernel/statuscore":      0,
 	"internal/uikernel/treetablecore":   0,

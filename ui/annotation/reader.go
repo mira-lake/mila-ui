@@ -1,14 +1,15 @@
 package annotation
 
 import (
+	"strconv"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"math"
-	"strconv"
 )
 
 // ReaderOptions controls annotation reading and collection. Embedded keeps the
@@ -51,28 +52,20 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 		s.unmountReader()
 		return root
 	}
-	current := s.document == nil || s.document.same(d)
-	if current && s.document != d {
-		s.document = d
-		s.rebuild()
+	current := s.core.SyncDocument(d.coreDoc())
+	if current && s.doc != d {
+		s.doc = d
 	}
-	if current || (s.diffView != "diff" && s.diff.to != d) {
+	if current || (!s.core.IsDiffView() && s.diff.to != d) {
 		s.diff = revisionDiff{}
 	}
 	noticeVisible := !current && !c.WindowHidden() && root.Bounds().H > 0
-	if noticeVisible && !s.readerNoticeVisible {
+	if s.core.SetReaderNoticeVisible(noticeVisible) {
 		c.After(0)
 	}
-	s.readerNoticeVisible = noticeVisible
 	s.labels(c)
 
-	size, height := o.FontSize, o.LineHeight
-	if !(size > 0 && size <= math.MaxFloat32) {
-		size = 16
-	}
-	if !(height > 0 && height <= math.MaxFloat32) {
-		height = 1.7
-	}
+	size, height := annotationcore.NormalizeTypography(o.FontSize, o.LineHeight)
 	tok := theme.TokensOf(c)
 	available := current && !o.ReadOnly && !root.IsDisabled() && !c.WindowHidden()
 	root.Children(func() {
@@ -84,61 +77,61 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			scope.Padding(14).Radius(tok.Radius.Card).Border(theme.BorderWidthBase, tok.Border.Hairline)
 		}
 		if available {
-			capture := func() { s.capture = true }
+			capture := func() { s.core.RequestCapture() }
 			scope.OnShortcut(ui.Ctrl, ui.KeyK, capture).OnShortcut(ui.Super, ui.KeyK, capture)
 			// Observe the selection region so a drag can end in the space
 			// between paragraphs. Marker presses and native copy menus do
 			// not collect the source selection left by an earlier gesture.
 			scope.ObserveInput(func(ev ui.InputEvent) {
 				if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-					s.clickPending = false
-					s.clickNotes = nil
+					s.core.ClearClick()
 				}
 				if ev.Kind != ui.InputPointerUp || ev.Button != 0 || ev.Canceled ||
 					!s.reader.FocusWithin(c) || s.reader.Focused(c) {
 					return
 				}
-				for i := range s.notes {
-					if s.notes[i].marker.Focused(c) {
+				for _, note := range s.core.NoteRecords() {
+					if u := s.noteUI[note.ID]; u != nil && u.marker.Focused(c) {
 						return
 					}
 				}
 				capture()
 			})
 		}
-		clickNotes := s.clickReady
-		s.clickReady = nil
-		if s.capture || len(clickNotes) > 0 {
-			wasCapture := s.capture
-			s.capture = false
+		clickNotes := s.core.TakeReadyClick()
+		wasCapture := s.core.TakeCapture()
+		if wasCapture || len(clickNotes) > 0 {
 			parts := scope.SelectedTexts()
 			if wasCapture && available && len(parts) > 0 {
-				valid, last := true, -1
+				s.selectedScratch = s.selectedScratch[:0]
 				for _, part := range parts {
 					id, found := s.ids[part.ID]
-					index := d.index[id]
-					if !found || index <= last || d.paragraphs[index].text != part.Text {
-						valid = false
-						break
-					}
-					last = index
+					s.selectedScratch = append(s.selectedScratch, annotationcore.SelectedSpan{
+						ParagraphID: id,
+						Found:       found,
+						Text:        part.Text,
+						Start:       part.Start,
+						End:         part.End,
+					})
 				}
-				if valid {
-					_ = s.Select(d, Range{Start: Position{Paragraph: s.ids[parts[0].ID], Offset: parts[0].Start},
-						End: Position{Paragraph: s.ids[parts[len(parts)-1].ID], Offset: parts[len(parts)-1].End}})
+				rng, ok := d.coreDoc().ResolveSelection(s.selectedScratch)
+				clear(s.selectedScratch)
+				s.selectedScratch = s.selectedScratch[:0]
+				if ok {
+					_ = s.Select(d, fromCoreRange(rng))
 				}
 			} else if len(clickNotes) > 0 && len(parts) == 0 && current && !root.IsDisabled() && !c.WindowHidden() {
 				clicked := clickNotes
 				doc := d
 				onLocate := o.OnLocate
 				mount.ScheduleAction(c, "annotation-highlight-click", func() {
-					if c.WindowHidden() || root.IsDisabled() || !s.document.same(doc) {
+					if c.WindowHidden() || root.IsDisabled() || !s.core.SameDocument(doc.coreDoc()) {
 						return
 					}
-					if id := s.pickNoteClick(clicked); id != 0 {
-						if note := s.note(id); note != nil && s.LocateNote(id) {
+					if id := s.core.PickNoteClick(clicked); id != 0 {
+						if note, ok := s.core.NoteByID(id); ok && s.LocateNote(id) {
 							if onLocate != nil {
-								onLocate(note.Note)
+								onLocate(fromCoreNote(note))
 							}
 							c.After(0)
 						}
@@ -151,7 +144,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 			return available && !root.IsDisabled() && (o.Embedded || anchor.Valid() && anchor.InView())
 		}
 		var enterInput func()
-		if available && s.selection != nil && s.open {
+		if available && s.core.HasOpenSelection() {
 			enterInput = func() {
 				if editorAvailable() {
 					s.editor.Focus(c)
@@ -167,33 +160,46 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				}
 			})
 		}
+		nPara := d.coreDoc().ParagraphCount()
 		if s.ids == nil {
-			s.ids = make(map[uint64]string, len(d.paragraphs))
+			s.ids = make(map[uint64]string, nPara)
 		} else {
 			clear(s.ids)
 		}
-		view := paragraphRenderer{state: s, current: current, compact: readerWidth(c, root, 0) < 480,
-			size: size, lineHeight: height, options: o, onTab: enterInput}
+		env := &paragraphActionEnv{state: s, onLocate: o.OnLocate}
+		view := paragraphRenderer{
+			state:      s,
+			doc:        d,
+			env:        env,
+			current:    current,
+			compact:    readerWidth(c, root, 0) < 480,
+			size:       size,
+			lineHeight: height,
+			options:    o,
+			onTab:      enterInput,
+		}
 		scope.Children(func() {
-			if !current && s.diffView == "diff" {
+			if !current && s.core.IsDiffView() {
 				renderRevisionDiff(c, s, d, size, height)
 				return
 			}
-			for i, p := range d.paragraphs {
+			coreDoc := d.coreDoc()
+			for i := range nPara {
+				p := coreDoc.Paragraph(i)
 				if part := view.render(c.Key(annotationSafeKey("ann-p-", p.ID)), p, i, tok); part.Valid() {
 					anchor = part
 				}
 			}
 		})
-		if s.selection == nil || !s.open || !editorAvailable() {
+		if !s.core.HasOpenSelection() || !editorAvailable() {
 			s.editor.CancelFocus()
 			// A freshly created inline draft span has zero bounds until its
 			// first layout commits; preserve the one-shot focus request so it
 			// fires once the floating popover mounts on the next frame.
-			awaitingAnchor := available && !root.IsDisabled() && s.selection != nil && s.open &&
+			awaitingAnchor := available && !root.IsDisabled() && s.core.HasOpenSelection() &&
 				!o.Embedded && anchor.Valid() && anchor.LayoutBounds().H == 0
 			if !awaitingAnchor {
-				s.focusInput = false
+				s.core.ClearFocusInput()
 			}
 			return
 		}
@@ -203,7 +209,7 @@ func Reader(c *ui.Context, s *State, d *Document, o ReaderOptions) ui.Element {
 				Background(tok.Surface.Base).Border(1, tok.Border.Base).Radius(tok.Radius.Card).Children(bar)
 		} else {
 			width := readerWidth(c, root, 24)
-			panel := surface.PopoverWith(c.Key("ann-pop-"+strconv.FormatUint(scope.ID(), 16)), anchor, &s.open, surface.PopoverOptions{
+			panel := surface.PopoverWith(c.Key("ann-pop-"+strconv.FormatUint(scope.ID(), 16)), anchor, s.core.OpenPtr(), surface.PopoverOptions{
 				Width:     min(360, width),
 				MaxHeight: 226,
 				Padding:   12,
@@ -231,14 +237,16 @@ func (s *State) labels(c *ui.Context) {
 	if s.labelsLanguage == language {
 		return
 	}
-	s.labelsLanguage, s.countLabel = language, strconv.Itoa(len(s.notes))
-	for i, note := range s.notes {
-		note.number = strconv.Itoa(i + 1)
+	records := s.core.NoteRecords()
+	s.labelsLanguage, s.countLabel = language, strconv.Itoa(len(records))
+	for i, note := range records {
+		u := s.noteUIFor(note.ID)
+		u.number = strconv.Itoa(i + 1)
 		args := map[string]any{"number": i + 1}
-		note.label = i18n.Text(c, "annotationNumber", args)
-		note.cardLabel = i18n.Text(c, "annotationCard", args)
-		note.openLabel = i18n.Text(c, "annotationOpenNote", args)
-		note.sourceLabel = i18n.Text(c, "annotationLocateSource", args)
+		u.label = i18n.Text(c, "annotationNumber", args)
+		u.cardLabel = i18n.Text(c, "annotationCard", args)
+		u.openLabel = i18n.Text(c, "annotationOpenNote", args)
+		u.sourceLabel = i18n.Text(c, "annotationLocateSource", args)
 	}
 }
 
@@ -251,24 +259,20 @@ func readerWidth(c *ui.Context, root ui.Element, fallbackMargin float32) float32
 }
 
 func (s *State) revealNote(c *ui.Context, target ui.Element, id uint64, source bool) {
-	request := s.location
-	if request.id != id || request.source != source || c.WindowHidden() || target.IsDisabled() {
+	if !s.core.MatchesLocation(id, source) || c.WindowHidden() || target.IsDisabled() {
 		return
 	}
 	target.ScrollIntoView()
-	if request.placed && target.Bounds().H > 0 {
+	if s.core.ConsumeLocationIfPlaced(id, source, target.Bounds().H > 0) {
 		target.Focus()
-		s.location = noteLocation{}
 		return
 	}
 	// A Hidden ancestor still builds the target, whose previous bounds can
 	// be visible. Wait for the requested target's first visible layout.
-	s.location.placed = false
-	request.placed = false
+	pending := s.core.BeginLocationPlacement()
 	services := c.Services()
 	target.DrawOver(func(_ *ui.Painter, bounds ui.Rect) {
-		if bounds.H > 0 && s.location == request {
-			s.location.placed = true
+		if bounds.H > 0 && s.core.MarkLocationPlaced(pending) {
 			services.Invalidate()
 		}
 	})

@@ -1,16 +1,12 @@
 package annotation
 
 import (
-	"cmp"
 	"errors"
-	"fmt"
-	"slices"
 	"strconv"
-	"strings"
 	"sync/atomic"
-	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
@@ -48,18 +44,9 @@ type Feedback struct {
 	Message              string
 }
 
-type noteState struct {
-	Note
+type noteUIState struct {
 	marker, editor, reading                          ui.Handle
 	number, label, openLabel, sourceLabel, cardLabel string
-	expanded                                         bool
-	preview                                          string
-	runeLen                                          int
-}
-
-type noteLocation struct {
-	id             uint64
-	source, placed bool
 }
 
 var nextAnnotationStateID atomic.Uint64
@@ -70,59 +57,98 @@ var nextAnnotationStateID atomic.Uint64
 // All mutations run on the owning UI thread. Hidden controls keep this state.
 // The host owns persistence and sending.
 type State struct {
-	Draft, Message      string
-	instanceID          uint64
-	document            *Document
-	notes               []*noteState
-	serial              uint64
-	selection           *Range
-	open, capture       bool
-	focusInput          bool
-	readerNoticeVisible bool
-	selected            uint64
-	editing             uint64
-	location            noteLocation
-	ids                 map[uint64]string
-	runs                []paragraphRuns
-	diffView            string
-	diff                revisionDiff
-	clickPending        bool
-	clickX, clickY      float32
-	clickNotes          []uint64
-	clickReady          []uint64
-	noteHandles         *handlepool.Pool
-	reader              ui.Handle
-	editor              ui.Handle
-	labelsLanguage      string
-	countLabel          string
+	Draft, Message  string
+	core            annotationcore.State
+	doc             *Document
+	instanceID      uint64
+	ids             map[uint64]string
+	selectedScratch []annotationcore.SelectedSpan
+	diff            revisionDiff
+	diffScratch     []annotationcore.DiffRow
+	noteUI          map[uint64]*noteUIState
+	noteHandles     *handlepool.Pool
+	reader          ui.Handle
+	editor          ui.Handle
+	labelsLanguage  string
+	countLabel      string
+}
+
+func mapCoreErr(err error) error {
+	if errors.Is(err, annotationcore.ErrDocumentChanged) {
+		return ErrDocumentChanged
+	}
+	return err
+}
+
+func fromCoreNote(n annotationcore.Note) Note {
+	return Note{
+		ID:         n.ID,
+		DocumentID: n.DocumentID,
+		Revision:   n.Revision,
+		Range:      fromCoreRange(n.Range),
+		Quote:      n.Quote,
+		Comment:    n.Comment,
+	}
+}
+
+func fromCoreFeedback(f annotationcore.Feedback) Feedback {
+	var notes []Note
+	if len(f.Notes) > 0 {
+		notes = make([]Note, len(f.Notes))
+		for i, n := range f.Notes {
+			notes[i] = fromCoreNote(n)
+		}
+	}
+	return Feedback{
+		DocumentID: f.DocumentID,
+		Revision:   f.Revision,
+		Notes:      notes,
+		Message:    f.Message,
+	}
+}
+
+func (s *State) noteUIFor(id uint64) *noteUIState {
+	if s.noteUI == nil {
+		s.noteUI = make(map[uint64]*noteUIState)
+	}
+	u := s.noteUI[id]
+	if u == nil {
+		u = &noteUIState{}
+		s.noteUI[id] = u
+	}
+	return u
 }
 
 // Reset explicitly replaces the current document and clears its notes/inputs.
 // Passing nil unbinds it. A later reader may bind another document. No history,
 // backup draft or automatic quote search is retained.
 func (s *State) Reset(d *Document) {
-	for _, note := range s.notes {
-		s.releaseNoteHandles(note)
+	for id, u := range s.noteUI {
+		s.releaseHandles(u)
+		delete(s.noteUI, id)
 	}
-	s.document, s.notes, s.selection = d, nil, nil
-	s.Draft, s.Message, s.open, s.capture, s.focusInput = "", "", false, false, false
-	s.selected, s.location, s.ids = 0, noteLocation{}, nil
-	s.editing = 0
-	s.diffView, s.diff = "", revisionDiff{}
-	s.clickPending, s.clickNotes, s.clickReady = false, nil, nil
+	s.doc = d
+	s.Draft, s.Message = "", ""
+	s.ids = nil
+	clear(s.selectedScratch[:cap(s.selectedScratch)])
+	s.selectedScratch = s.selectedScratch[:0]
+	s.diff = revisionDiff{}
+	clear(s.diffScratch[:cap(s.diffScratch)])
+	s.diffScratch = s.diffScratch[:0]
 	s.labelsLanguage = ""
-	s.rebuild()
+	s.core.Reset(d.coreDoc())
 }
 
 // Notes returns a detached copy in document order. Equal ranges keep collection
 // order; displayed numbers may change when another note is inserted or removed.
 func (s *State) Notes() []Note {
-	if len(s.notes) == 0 {
+	coreNotes := s.core.Notes()
+	if len(coreNotes) == 0 {
 		return nil
 	}
-	out := make([]Note, len(s.notes))
-	for i := range s.notes {
-		out[i] = s.notes[i].Note
+	out := make([]Note, len(coreNotes))
+	for i, n := range coreNotes {
+		out[i] = fromCoreNote(n)
 	}
 	return out
 }
@@ -130,34 +156,21 @@ func (s *State) Notes() []Note {
 // Select replaces the current selection and draft. It never creates a numbered
 // note or starts a model request. A different document returns ErrDocumentChanged.
 func (s *State) Select(d *Document, r Range) error {
-	if d == nil {
-		return fmt.Errorf("annotation: document is required")
+	if err := s.core.Select(d.coreDoc(), toCoreRange(r)); err != nil {
+		return mapCoreErr(err)
 	}
-	if s.document != nil && !s.document.same(d) {
-		return ErrDocumentChanged
+	if s.doc == nil {
+		s.doc = d
 	}
-	if _, err := d.Quote(r); err != nil {
-		return err
-	}
-	if s.document == nil {
-		s.document = d
-		s.rebuild()
-	}
-	s.replaceSelection(&r)
+	s.Draft = ""
 	return nil
 }
 
 // Cancel closes the uncollected selection comment. Existing notes and the overall
 // message remain with this document.
 func (s *State) Cancel() {
-	s.replaceSelection(nil)
-}
-
-func (s *State) replaceSelection(r *Range) {
-	previous := s.selection
-	s.selection, s.Draft, s.open = r, "", r != nil
-	s.focusInput = r != nil
-	s.refreshSelection(previous)
+	s.Draft = ""
+	s.core.Cancel()
 }
 
 // Add collects a nonblank comment against the bound document, without opening
@@ -165,137 +178,60 @@ func (s *State) replaceSelection(r *Range) {
 // cross-paragraph ranges and keeps review/feedback in document order without
 // changing existing IDs.
 func (s *State) Add(r Range, comment string) (Note, error) {
-	note, err := s.add(r, comment)
-	if err == nil {
-		s.rebuild()
-	}
-	return note, err
-}
-
-// add changes note data only after validation; the caller rebuilds the final
-// presentation after deciding whether to clear the selection input too.
-func (s *State) add(r Range, comment string) (Note, error) {
-	quote, err := s.document.Quote(r)
+	note, err := s.core.Add(toCoreRange(r), comment)
 	if err != nil {
 		return Note{}, err
 	}
-	if strings.TrimSpace(comment) == "" || !utf8.ValidString(comment) {
-		return Note{}, fmt.Errorf("annotation: comment must contain valid nonblank text")
-	}
-	s.serial++
-	note := Note{ID: s.serial, DocumentID: s.document.id, Revision: s.document.revision, Range: r, Quote: quote, Comment: comment}
-	// Native inputs and deferred actions keep the note's address through
-	// insertions, sorting and removal of other notes.
-	s.notes = append(s.notes, &noteState{Note: note, preview: strings.Join(strings.Fields(quote), " ")})
-	slices.SortStableFunc(s.notes, func(a, b *noteState) int {
-		for _, pair := range [][2]int{
-			{s.document.index[a.Range.Start.Paragraph], s.document.index[b.Range.Start.Paragraph]},
-			{a.Range.Start.Offset, b.Range.Start.Offset},
-			{s.document.index[a.Range.End.Paragraph], s.document.index[b.Range.End.Paragraph]},
-			{a.Range.End.Offset, b.Range.End.Offset},
-		} {
-			if order := cmp.Compare(pair[0], pair[1]); order != 0 {
-				return order
-			}
-		}
-		return 0
-	})
 	s.labelsLanguage = ""
-	s.selected = note.ID
-	return note, nil
+	return fromCoreNote(note), nil
 }
 
 // Collect adds the current selection comment and closes its input only on success.
 func (s *State) Collect() (Note, error) {
-	if s.selection == nil {
-		return Note{}, fmt.Errorf("annotation: select text first")
+	note, err := s.core.Collect(s.Draft)
+	if err != nil {
+		return Note{}, err
 	}
-	note, err := s.add(*s.selection, s.Draft)
-	if err == nil {
-		s.selection, s.Draft, s.open, s.focusInput = nil, "", false, false
-		s.rebuild()
-	}
-	return note, err
+	s.Draft = ""
+	s.labelsLanguage = ""
+	return fromCoreNote(note), nil
 }
 
 // Update replaces one current comment, including with blank text while editing.
 // Blank comments remain editable and are omitted from Feedback until filled.
 func (s *State) Update(id uint64, comment string) bool {
-	if !utf8.ValidString(comment) {
-		return false
-	}
-	if note := s.note(id); note != nil {
-		note.Comment = comment
-		return true
-	}
-	return false
+	return s.core.Update(id, comment)
 }
 
 // Remove deletes one note and its source highlight without renumbering its ID.
 func (s *State) Remove(id uint64) bool {
-	for i, note := range s.notes {
-		if note.ID == id {
-			s.releaseNoteHandles(note)
-			s.notes = slices.Delete(s.notes, i, i+1)
-			s.labelsLanguage = ""
-			if s.location.id == id {
-				s.location = noteLocation{}
-			}
-			if s.selected == id {
-				s.selected = 0
-			}
-			if s.editing == id {
-				s.editing = 0
-			}
-			s.rebuild()
-			return true
-		}
+	if !s.core.Remove(id) {
+		return false
 	}
-	return false
+	if u := s.noteUI[id]; u != nil {
+		s.releaseHandles(u)
+		delete(s.noteUI, id)
+	}
+	s.labelsLanguage = ""
+	return true
 }
 
 // LocateSource selects a note and requests its source marker when Reader is next
 // built. It does not replace the current draft or change document content.
-func (s *State) LocateSource(id uint64) bool { return s.locate(id, true) }
+func (s *State) LocateSource(id uint64) bool { return s.core.LocateSource(id) }
 
 // LocateNote selects a note and requests its quote in the next Review build.
-func (s *State) LocateNote(id uint64) bool { return s.locate(id, false) }
-
-func (s *State) locate(id uint64, source bool) bool {
-	if s.note(id) == nil {
-		return false
-	}
-	s.selected = id
-	s.location = noteLocation{id: id, source: source}
-	return true
-}
-
-func (s *State) note(id uint64) *noteState {
-	for _, note := range s.notes {
-		if note.ID == id {
-			return note
-		}
-	}
-	return nil
-}
+func (s *State) LocateNote(id uint64) bool { return s.core.LocateNote(id) }
 
 // Feedback snapshots nonblank notes and the overall message for this exact
 // document. It rejects an empty submission or changed source, and leaves all
 // edits intact. The host decides when a real receipt permits clearing them.
 func (s *State) Feedback(current *Document) (Feedback, error) {
-	if !s.document.same(current) {
-		return Feedback{}, ErrDocumentChanged
+	f, err := s.core.Feedback(current.coreDoc(), s.Message)
+	if err != nil {
+		return Feedback{}, mapCoreErr(err)
 	}
-	f := Feedback{DocumentID: current.id, Revision: current.revision, Message: s.Message}
-	for _, note := range s.notes {
-		if strings.TrimSpace(note.Comment) != "" {
-			f.Notes = append(f.Notes, note.Note)
-		}
-	}
-	if len(f.Notes) == 0 && strings.TrimSpace(f.Message) == "" {
-		return Feedback{}, fmt.Errorf("annotation: add a comment or overall feedback")
-	}
-	return f, nil
+	return fromCoreFeedback(f), nil
 }
 
 func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Element {
@@ -306,42 +242,17 @@ func (s *State) bindNote(c *ui.Context, e ui.Element, handle *ui.Handle) ui.Elem
 	return e.Bind(handle)
 }
 
-func (s *State) releaseNoteHandles(n *noteState) {
+func (s *State) releaseHandles(u *noteUIState) {
 	if s.noteHandles != nil {
-		s.noteHandles.Put(n.marker)
-		s.noteHandles.Put(n.editor)
-		s.noteHandles.Put(n.reading)
+		s.noteHandles.Put(u.marker)
+		s.noteHandles.Put(u.editor)
+		s.noteHandles.Put(u.reading)
 	}
 }
 
 func (s *State) unmountReader() {
-	s.readerNoticeVisible = false
+	s.core.UnmountReader()
 	s.diff = revisionDiff{}
-	s.clickPending = false
-	s.clickNotes = nil
-	s.clickReady = nil
-}
-
-func (s *State) pickNoteClick(ids []uint64) uint64 {
-	var first, next uint64
-	seenSelected := false
-	for _, id := range ids {
-		if s.note(id) == nil {
-			continue
-		}
-		if first == 0 {
-			first = id
-		}
-		if seenSelected && next == 0 {
-			next = id
-			break
-		}
-		if id == s.selected {
-			seenSelected = true
-		}
-	}
-	if seenSelected && next != 0 {
-		return next
-	}
-	return first
+	clear(s.diffScratch[:cap(s.diffScratch)])
+	s.diffScratch = s.diffScratch[:0]
 }
