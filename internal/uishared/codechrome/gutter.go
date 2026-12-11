@@ -42,17 +42,6 @@ func GutterWidth(charWidth float32, lineCount int) float32 {
 	return float32(math.Ceil(float64(w)))
 }
 
-// DiffGutterWidth returns the native diff-editor line-number gutter width for
-// lineCount, including the 6-DIP change-bar margin added by native diff decor.
-func DiffGutterWidth(charWidth float32, lineCount int) float32 {
-	if !(charWidth > 0) {
-		return 0
-	}
-	digits := gutterDigits(lineCount)
-	w := float32(digits)*charWidth + charWidth*1.5 + 4 + 6
-	return float32(math.Ceil(float64(w)))
-}
-
 func gutterDigits(n int) int {
 	digits := 3
 	for ; n >= 1000; n /= 10 {

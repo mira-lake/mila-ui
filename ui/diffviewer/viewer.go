@@ -2,12 +2,11 @@ package diffviewer
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -44,73 +43,33 @@ type Options struct {
 }
 
 type diffViewerLocal struct {
-	appearance               codeblock.AppearanceState
-	diffBase                 *editor.Theme
-	diffSyntax               *editor.Theme
-	diffEditable             bool
-	diffLayout               editor.DiffLayout
-	diffIndicators           editor.DiffIndicators
-	diffWordTint             ui.Color
-	owner                    *editor.DiffState
-	old, new                 *editor.Buffer
-	newCopyGen               uint64
-	oldVersion, newVersion   uint64
-	hunks                    []editor.DiffHunk
-	count, added, deleted    int
-	statsCached              bool
-	statsEditable            bool
-	attached                 bool
-	comparing                bool
-	hunkIndex                int
-	hunk                     editor.DiffHunk
-	hunkActions              *editor.DiffHunkActions
-	hunkOldVer, hunkNewVer   uint64
-	hunkLayout               editor.DiffLayout
-	hunkEditable             bool
-	hunkGrace                overlay.LeaveGrace
-	hunkClear                bool
-	annHeights               map[diffAnnotationKey]float64
-	scopeOldVer, scopeNewVer uint64
-	scopeCtx                 int
-	scopeCached              bool
-	anyGapExpanded           bool
-	scopeAllGaps             []scopeGapSpan
-	scopeHints               map[int]scopeGapHint
-	sepInitialized           bool
-	sepLayout                editor.DiffLayout
-	sepExpandAll             bool
-	sepContextLines          int
-	sepTransition            bool
-	sepExpandedThisBuild     bool
-	sepSyncRequested         bool
-	splitWordValid           bool
-	splitWordKey             splitWordCacheKey
-	splitWordPairs           map[splitWordPairKey]splitWordLineCache
-}
-
-type scopeGapSpan struct {
-	firstHidden int
-	lastHidden  int
-}
-
-type scopeGapHint struct {
-	hint        string
-	firstHidden int
-	lastHidden  int
-}
-
-type diffSepGapLocal struct {
-	oldVer, newVer uint64
-	ctx            int
-	initialLines   int
-	initialized    bool
+	appearance     codeblock.AppearanceState
+	diffBase       *editor.Theme
+	diffSyntax     *editor.Theme
+	diffEditable   bool
+	diffLayout     editor.DiffLayout
+	diffIndicators editor.DiffIndicators
+	diffWordTint   ui.Color
+	owner          *editor.DiffState
+	old, new       *editor.Buffer
+	newCopyGen     uint64
+	stats          diffviewercore.StatsCache
+	hunkBar        diffviewercore.HunkBarState
+	hunkActions    *editor.DiffHunkActions
+	hunkGrace      overlay.LeaveGrace
+	annHeights     map[diffviewercore.AnnotationKey]float64
+	scope          diffviewercore.ScopeHintCache
+	scopeHunks     []diffviewercore.Hunk
+	sep            diffviewercore.SeparatorState
+	splitWord      diffviewercore.SplitWordCache
+	gutterBands    []diffviewercore.GutterBand
+	fillerStripes  [][2][2]float32
+	wordHighlights []diffviewercore.SplitWordHighlight
 }
 
 func (l *diffViewerLocal) clearHunkBar() {
-	l.hunkIndex = -1
-	l.hunk = editor.DiffHunk{}
+	l.hunkBar.Clear()
 	l.hunkActions = nil
-	l.hunkClear = false
 	l.hunkGrace.Reset()
 }
 
@@ -122,22 +81,12 @@ func (l *diffViewerLocal) syncOwner(s *editor.DiffState) {
 		s.SetScrollY(0)
 	}
 	if !sameOwner || !sameBuffers {
-		l.statsCached = false
-		l.attached = false
-		l.comparing = false
-		l.hunks = nil
-		l.count, l.added, l.deleted = 0, 0, 0
+		l.stats.Reset()
 		clear(l.annHeights)
-		l.scopeCached = false
-		l.anyGapExpanded = false
-		l.scopeAllGaps = nil
-		clear(l.scopeHints)
-		l.sepInitialized = false
-		l.sepTransition = false
-		l.sepExpandedThisBuild = false
-		l.sepSyncRequested = false
-		l.splitWordValid = false
-		clear(l.splitWordPairs)
+		l.scope.Reset()
+		l.scopeHunks = l.scopeHunks[:0]
+		l.sep.Reset()
+		l.splitWord.Reset()
 		l.clearHunkBar()
 	}
 	if l.new != s.New {
@@ -151,23 +100,91 @@ func (l *diffViewerLocal) updateStats(s *editor.DiffState, stats bool) {
 		return
 	}
 	if s.Comparing() {
-		l.comparing = true
-		l.statsCached = false
-		l.hunks = nil
-		l.count, l.added, l.deleted = 0, 0, 0
+		l.stats.MarkComparing()
 		return
 	}
 	oldVersion, newVersion := s.Old.Version(), s.New.Version()
-	if l.statsCached && !l.comparing && l.oldVersion == oldVersion && l.newVersion == newVersion && l.statsEditable == s.Editable {
+	if !l.stats.NeedsUpdate(oldVersion, newVersion, s.Editable) {
 		return
 	}
-	l.hunks = s.Hunks()
-	l.count = len(l.hunks)
-	l.added, l.deleted = s.Stats()
-	l.oldVersion, l.newVersion = oldVersion, newVersion
-	l.statsEditable = s.Editable
-	l.statsCached = true
-	l.comparing = false
+	hunks := copyHunks(l.stats.Hunks, s.Hunks())
+	added, deleted := s.Stats()
+	l.stats.Commit(oldVersion, newVersion, s.Editable, hunks, added, deleted)
+}
+
+func toCoreSide(s editor.DiffSide) diffviewercore.Side {
+	if s == editor.DiffNew {
+		return diffviewercore.SideNew
+	}
+	return diffviewercore.SideOld
+}
+
+func fromCoreSide(s diffviewercore.Side) editor.DiffSide {
+	if s == diffviewercore.SideNew {
+		return editor.DiffNew
+	}
+	return editor.DiffOld
+}
+
+func toCoreLayout(l editor.DiffLayout) diffviewercore.Layout {
+	if l == editor.DiffUnified {
+		return diffviewercore.LayoutUnified
+	}
+	return diffviewercore.LayoutSplit
+}
+
+func toCoreIndicators(ind editor.DiffIndicators) diffviewercore.Indicators {
+	if ind == editor.DiffBars {
+		return diffviewercore.IndicatorsBars
+	}
+	return diffviewercore.IndicatorsClassic
+}
+
+func toCoreInline(in editor.DiffInline) diffviewercore.InlineMode {
+	switch in {
+	case editor.DiffInlineChar:
+		return diffviewercore.InlineChar
+	case editor.DiffInlineNone:
+		return diffviewercore.InlineNone
+	default:
+		return diffviewercore.InlineWord
+	}
+}
+
+func toCoreHunk(h editor.DiffHunk) diffviewercore.Hunk {
+	return diffviewercore.Hunk{
+		OldStart: h.OldStart,
+		OldEnd:   h.OldEnd,
+		NewStart: h.NewStart,
+		NewEnd:   h.NewEnd,
+	}
+}
+
+func copyHunks(dst []diffviewercore.Hunk, src []editor.DiffHunk) []diffviewercore.Hunk {
+	if cap(dst) < len(src) {
+		dst = make([]diffviewercore.Hunk, len(src))
+	} else {
+		dst = dst[:len(src)]
+	}
+	for i, h := range src {
+		dst[i] = toCoreHunk(h)
+	}
+	return dst
+}
+
+func toCoreRect(r ui.Rect) diffviewercore.Rect {
+	return diffviewercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func fromCoreRect(r diffviewercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func bufferLen(b *editor.Buffer) int {
+	if b == nil {
+		return 0
+	}
+	return b.Len()
 }
 
 // DiffViewer uses MyGo's split/unified diff, editing, folding, alignment and
@@ -188,7 +205,11 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		s.New = editor.NewBuffer("")
 	}
 	root := ui.Column(c).FillWidth().MinWidth(0)
-	local := ui.Local(root, "diff-viewer", func() diffViewerLocal { return diffViewerLocal{hunkIndex: -1} })
+	local := ui.Local(root, "diff-viewer", func() diffViewerLocal {
+		var l diffViewerLocal
+		l.hunkBar.Clear()
+		return l
+	})
 	app, syntax := local.appearance.Resolve(c, o.Style, o.ColorMode, o.Theme)
 	face := app.Theme
 	previousFont := s.Font
@@ -209,6 +230,8 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 			diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, outer.Editor)
 		}
 	}
+	layout := toCoreLayout(s.Layout)
+	indicators := toCoreIndicators(s.Indicators)
 	if o.Theme != nil {
 		// The explicit editor palette carries appearance-specific diff
 		// colors, including High Contrast Diff. Keep it caller-owned.
@@ -216,7 +239,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, syntax)
 	} else {
 		var wordTint ui.Color
-		if s.Layout == editor.DiffUnified && s.Indicators != editor.DiffBars {
+		if diffviewercore.NeedUnifiedWordTint(layout, indicators) {
 			wordTint = diffWordTone(tok.Status.Success, tok)
 		}
 		if local.diffBase != syntax || local.diffEditable != s.Editable || local.diffLayout != s.Layout || local.diffIndicators != s.Indicators || local.diffWordTint != wordTint {
@@ -240,23 +263,24 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 		s.Theme = local.diffSyntax
 	}
 	local.syncOwner(s)
-	local.sepExpandedThisBuild = false
-	local.sepTransition = local.sepInitialized && (local.sepLayout != s.Layout || local.sepExpandAll != s.ExpandUnchanged || local.sepContextLines != s.ContextLines)
-	if local.sepTransition {
-		local.sepSyncRequested = false
+	local.scope.BeginFrame()
+	if local.sep.BeginFrame(layout, s.ExpandUnchanged, s.ContextLines) {
 		motion.RequestLayoutFrame(c)
-	} else if !s.ExpandUnchanged {
-		local.sepSyncRequested = false
 	}
-	local.sepInitialized = true
-	local.sepLayout, local.sepExpandAll, local.sepContextLines = s.Layout, s.ExpandUnchanged, s.ContextLines
-	emptyOldSplit := !s.NoBackground && s.Layout == editor.DiffSplit && s.Old != nil && s.Old.Len() == 0 && s.New != nil && s.New.Len() > 0
-	classicSplitWords := !s.NoBackground && !s.Wrap && s.Layout == editor.DiffSplit && s.Indicators != editor.DiffBars && s.Inline != editor.DiffInlineNone
-	needStats := o.Controls || !o.HideStatus || (!s.NoBackground && !s.NoLineNumbers) || emptyOldSplit || classicSplitWords
-	height := o.Height
-	if !(height > 0) || math.IsInf(float64(height), 1) {
-		height = 340
-	}
+	flags := diffviewercore.EvaluateRenderFlags(
+		layout,
+		indicators,
+		toCoreInline(s.Inline),
+		s.NoBackground,
+		s.NoLineNumbers,
+		s.Wrap,
+		o.Controls,
+		o.HideStatus,
+		false,
+		bufferLen(s.Old),
+		bufferLen(s.New),
+	)
+	height := diffviewercore.ResolveViewerHeight(o.Height)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	var input ui.Element
 	root.Children(func() {
@@ -271,7 +295,7 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 				diffViewerHeader(c, o, tok.Text.Muted)
 			}
 			var find, line ui.Element
-			wasAttached, prevCount, prevComparing := local.attached, local.count, local.comparing
+			wasAttached, prevCount, prevComparing := local.stats.Attached, local.stats.Count, local.stats.Comparing
 			if o.Controls {
 				find, line = diffViewerToolbar(c, s, local, o.CopyNew, tok.Text.Muted)
 			}
@@ -318,9 +342,9 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 						}
 						return editor.DiffView(c.Key("diff"), s)
 					})
-					local.attached = true
-					local.updateStats(s, needStats)
-					if o.Controls && (!wasAttached && (local.count > 0 || local.comparing) || local.count != prevCount || local.comparing != prevComparing) {
+					local.stats.Attached = true
+					local.updateStats(s, flags.NeedStats)
+					if o.Controls && local.stats.ShouldInvalidateToolbar(wasAttached, prevCount, prevComparing) {
 						c.Invalidate()
 					}
 					input.FillWidth().MinWidth(0)
@@ -329,11 +353,23 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 					}
 					input.ObserveInput(func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputPointerDown {
-							local.hunkClear = true
+							local.hunkBar.MarkPointerDown()
 						}
 					})
 					paintDiffGutterContinuity(input, s, local, face, tok)
-					if (s.Old == nil || s.Old.Len() == 0) && (s.New == nil || s.New.Len() == 0) && !local.comparing && !s.Comparing() {
+					if diffviewercore.EvaluateRenderFlags(
+						layout,
+						indicators,
+						toCoreInline(s.Inline),
+						s.NoBackground,
+						s.NoLineNumbers,
+						s.Wrap,
+						o.Controls,
+						o.HideStatus,
+						local.stats.Comparing || s.Comparing(),
+						bufferLen(s.Old),
+						bufferLen(s.New),
+					).EmptyDiff {
 						diffEmptyOverlay(c, face, tok, s.NoBackground)
 					}
 					diffStickyHunkBar(c, s, local, renderHunkActions, observedHunk, height, c.WindowHidden() || root.IsDisabled())
@@ -349,12 +385,12 @@ func DiffViewer(c *ui.Context, s *editor.DiffState, o Options) ui.Element {
 						key = "diffEditable"
 					}
 					ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					if local.comparing {
-						diffStats(c.Key("statistics"), DiffStatsOptions{Status: StatsPending}, tok, diff)
-					} else if local.count == 0 {
+					if local.stats.Comparing {
+						diffStats(c.Key("statistics"), DiffStatsOptions{Status: StatsPending}, &tok, diff)
+					} else if local.stats.Count == 0 {
 						ui.Text(c, i18n.Text(c, "diffEqual", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
 					} else {
-						diffStats(c.Key("statistics"), DiffStatsOptions{Added: uint64(local.added), Deleted: uint64(local.deleted), Status: StatsComplete}, tok, diff)
+						diffStats(c.Key("statistics"), DiffStatsOptions{Added: uint64(local.stats.Added), Deleted: uint64(local.stats.Deleted), Status: StatsComplete}, &tok, diff)
 					}
 				})
 			}
@@ -391,8 +427,7 @@ func diffViewerHeader(c *ui.Context, o Options, muted ui.Color) {
 			ui.Row(c.Key("host")).Gap(2).Children(func() { o.Actions() })
 		}
 	})
-	if o.OldTitle != "" || o.NewTitle != "" {
-		caption := o.OldTitle + " → " + o.NewTitle
+	if caption, ok := diffviewercore.FormatVersionCaption(o.OldTitle, o.NewTitle); ok {
 		ui.Text(c.Key("versions"), caption).FillWidth().MinWidth(0).Padding(2, 8).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).SingleLine().Ellipsis("…").Tooltip(caption)
 	}
 }
@@ -408,16 +443,13 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 		}
 		ui.Row(c.Key("navigation")).Gap(2).AlignItems(ui.Center).Children(func() {
 			current, inside := -1, false
-			if l.attached && !l.comparing && l.count > 0 {
+			if l.stats.Attached && !l.stats.Comparing && l.stats.Count > 0 {
 				current, inside = s.CurrentHunk()
 			}
-			previous, next := current, current+1
-			if inside {
-				previous--
-			}
-			button("previous", "diffPrevious", icons.ArrowUp(), false, l.comparing || previous < 0, func() { s.GoToHunk(previous) })
-			button("next", "diffNext", icons.ArrowDown(), false, l.comparing || next >= l.count, func() { s.GoToHunk(next) })
-			ui.Text(c, fmt.Sprintf("%d / %d", min(max(current+1, 0), l.count), l.count)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).MinWidth(42).SingleLine()
+			nav := diffviewercore.ComputeHunkNav(l.stats.Attached, l.stats.Comparing, l.stats.Count, current, inside)
+			button("previous", "diffPrevious", icons.ArrowUp(), false, nav.DisablePrevious, func() { s.GoToHunk(nav.Previous) })
+			button("next", "diffNext", icons.ArrowDown(), false, nav.DisableNext, func() { s.GoToHunk(nav.Next) })
+			ui.Text(c, diffviewercore.FormatHunkCounter(nav.DisplayCurrent, nav.Count)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(muted).MinWidth(42).SingleLine()
 		})
 		ui.Row(c.Key("view-options")).Gap(2).Children(func() {
 			button("layout", "diffUnified", icons.Rows2(), s.Layout == editor.DiffUnified, false, func() {
@@ -426,7 +458,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 				} else {
 					s.Layout = editor.DiffUnified
 				}
-				l.sepTransition = true
+				l.sep.MarkTransition()
 				motion.RequestLayoutFrame(c)
 			})
 			button("wrap", "codeBlockWrap", icons.WrapText(), s.Wrap, false, func() { s.Wrap = !s.Wrap })
@@ -437,7 +469,7 @@ func diffViewerToolbar(c *ui.Context, s *editor.DiffState, l *diffViewerLocal, c
 				} else {
 					s.ExpandAll()
 				}
-				l.sepTransition = true
+				l.sep.MarkTransition()
 				motion.RequestLayoutFrame(c)
 			})
 			find = button("find", "codeBlockFind", icons.Search(), false, false, nil)
@@ -486,6 +518,7 @@ func diffViewWithPanels(c *ui.Context, s *editor.DiffState) (ui.Element, diffPan
 	e := editor.DiffView(c, s)
 	return e, p
 }
+
 func (p diffPanelParts) bind(c *ui.Context, s *editor.DiffState, find, line ui.Element) {
 	active := func(b ui.Element, on bool) {
 		b.Checked(on).Expanded(on)
@@ -584,9 +617,11 @@ func diffToolPanel(c *ui.Context, anchor ui.Element, label string, build func(ui
 	}
 	present()
 }
+
 func diffFindBar(c *ui.Context, bar ui.Element, f *editor.FindBar) {
 	diffToolPanel(c, bar, i18n.Text(c, "codeBlockFind", nil), func(panel ui.Element) { codechrome.FindBar(c, panel, f) })
 }
+
 func diffGoToLine(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
 	diffToolPanel(c, bar, i18n.Text(c, "codeEditorGoToLine", nil), func(panel ui.Element) { codechrome.GoToLine(c, panel, g) })
 }
@@ -599,15 +634,14 @@ func diffWordTone(tone theme.Tone, tok theme.Tokens) ui.Color {
 }
 
 func diffSeparator(c *ui.Context, sep ui.Element, ds *editor.DiffSeparator, s *editor.DiffState, local *diffViewerLocal, reduced bool) bool {
-	if local != nil && (local.sepTransition || local.sepExpandedThisBuild || (s != nil && s.ExpandUnchanged && ds.Lines > 0)) {
-		sep.Hidden(true).PassThrough().AccessHidden(true)
-		if local.sepTransition || local.sepExpandedThisBuild {
-			motion.RequestLayoutFrame(c)
-		} else if !local.sepSyncRequested {
-			local.sepSyncRequested = true
-			motion.RequestLayoutFrame(c)
+	if local != nil {
+		if hide, reqFrame := local.sep.ShouldHide(s != nil && s.ExpandUnchanged, ds.Lines); hide {
+			sep.Hidden(true).PassThrough().AccessHidden(true)
+			if reqFrame {
+				motion.RequestLayoutFrame(c)
+			}
+			return false
 		}
-		return false
 	}
 	tok := theme.TokensOf(c)
 	if ds.Lines == 0 {
@@ -625,40 +659,44 @@ func diffSeparator(c *ui.Context, sep ui.Element, ds *editor.DiffSeparator, s *e
 		bar := ui.Row(c).Grow(1).AlignSelf(ui.Stretch).AlignItems(ui.Center).Gap(t.Space(0.5)).Padding(0, t.Space(1.5)).
 			Radius(tok.Radius.Control).Background(barBg)
 		bar.Children(func() {
-			triggerExpand := func(fn func()) {
-				if c.Modifiers()&ui.Shift != 0 {
-					fn = ds.ExpandAll
+			triggerExpand := func(action diffviewercore.SeparatorActionKind) {
+				switch diffviewercore.ResolveSeparatorAction(action, c.Modifiers()&ui.Shift != 0) {
+				case diffviewercore.SeparatorExpandUp:
+					ds.ExpandUp()
+				case diffviewercore.SeparatorExpandDown:
+					ds.ExpandDown()
+				default:
+					ds.ExpandAll()
 				}
-				fn()
 				expanded = true
 				if local != nil {
-					local.sepExpandedThisBuild = true
+					local.sep.MarkExpandedThisBuild()
 				}
 				motion.RequestLayoutFrame(c)
 				c.Invalidate()
 			}
-			chevron := func(glyph *ui.SVG, key, label string, fn func()) {
+			chevron := func(glyph *ui.SVG, key, label string, action diffviewercore.SeparatorActionKind) {
 				button.IconButton(c.Key(key), label, glyph, button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}).
 					Size(20, 20).Radius(tok.Radius.Small).TextColor(tok.Text.Muted).Tooltip(label).
-					OnClick(func() { triggerExpand(fn) })
+					OnClick(func() { triggerExpand(action) })
 			}
-			switch {
-			case ds.First:
-				chevron(icons.ChevronUp(), "up", i18n.Text(c, "diffExpandUp", nil), ds.ExpandUp)
-			case ds.Last:
-				chevron(icons.ChevronDown(), "down", i18n.Text(c, "diffExpandDown", nil), ds.ExpandDown)
-			case ds.Lines <= ds.Step:
-				chevron(icons.UnfoldVertical(), "all-dir", i18n.Text(c, "diffExpandAll", nil), ds.ExpandAll)
+			switch diffviewercore.ClassifySeparatorChevrons(ds.First, ds.Last, ds.Lines, ds.Step) {
+			case diffviewercore.SeparatorChevronUp:
+				chevron(icons.ChevronUp(), "up", i18n.Text(c, "diffExpandUp", nil), diffviewercore.SeparatorExpandUp)
+			case diffviewercore.SeparatorChevronDown:
+				chevron(icons.ChevronDown(), "down", i18n.Text(c, "diffExpandDown", nil), diffviewercore.SeparatorExpandDown)
+			case diffviewercore.SeparatorChevronAll:
+				chevron(icons.UnfoldVertical(), "all-dir", i18n.Text(c, "diffExpandAll", nil), diffviewercore.SeparatorExpandAll)
 			default:
-				chevron(icons.ChevronDown(), "down", i18n.Text(c, "diffExpandDown", nil), ds.ExpandDown)
-				chevron(icons.ChevronUp(), "up", i18n.Text(c, "diffExpandUp", nil), ds.ExpandUp)
+				chevron(icons.ChevronDown(), "down", i18n.Text(c, "diffExpandDown", nil), diffviewercore.SeparatorExpandDown)
+				chevron(icons.ChevronUp(), "up", i18n.Text(c, "diffExpandUp", nil), diffviewercore.SeparatorExpandUp)
 			}
 			label := i18n.Text(c, "diffUnmodifiedLines", map[string]any{"count": ds.Lines})
 			expandLabel := i18n.Text(c, "diffExpandLines", map[string]any{"lines": label})
 			button.Button(c.Key("all"), label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced}}).
 				Padding(t.Space(0.5), t.Space(1)).Radius(tok.Radius.Small).FontSize(max(t.FontSize-1, 11)).
 				TextColor(tok.Text.Muted).Label(expandLabel).
-				OnClick(func() { triggerExpand(ds.ExpandAll) })
+				OnClick(func() { triggerExpand(diffviewercore.SeparatorExpandAll) })
 		})
 	})
 	if expanded {
@@ -699,18 +737,19 @@ func diffSeparatorWithScope(c *ui.Context, sep ui.Element, ds *editor.DiffSepara
 	hint := ds.Header
 	if hint == "" && !ds.First && !ds.Last && s != nil && s.Old != nil && s.New != nil && !s.Comparing() {
 		oldVer, newVer := s.Old.Version(), s.New.Version()
-		ctx := diffContextLines(s.ContextLines)
-		local.ensureScopeHints(s, oldVer, newVer, ctx)
-		gapLocal := ui.Local(sep, "scope-gap-init", func() diffSepGapLocal { return diffSepGapLocal{} })
-		if !gapLocal.initialized || gapLocal.oldVer != oldVer || gapLocal.newVer != newVer || gapLocal.ctx != ctx {
-			gapLocal.oldVer, gapLocal.newVer, gapLocal.ctx = oldVer, newVer, ctx
-			gapLocal.initialLines = ds.Lines
-			gapLocal.initialized = true
-		} else if ds.Lines != gapLocal.initialLines {
-			local.anyGapExpanded = true
+		ctx := diffviewercore.ContextLines(s.ContextLines)
+		if local.scope.NeedsRebuild(oldVer, newVer, ctx) {
+			local.scopeHunks = copyHunks(local.scopeHunks, s.Hunks())
+			local.scope.Rebuild(oldVer, newVer, ctx, local.scopeHunks, s.New.LineCount(), s.New.Line)
+		}
+		gapLocal := ui.Local(sep, "scope-gap-init", func() diffviewercore.ScopeGapTracker { return diffviewercore.ScopeGapTracker{} })
+		if gapLocal.Observe(oldVer, newVer, ctx, ds.Lines) {
+			local.scope.MarkAnyGapExpanded()
 			return
 		}
-		hint = local.scopeHintForGap(s, ds.Lines)
+		hint = local.scope.HintForGap(ds.Lines, s.New.LineCount(), func(line int) float64 {
+			return s.LineTop(editor.DiffNew, line)
+		})
 	}
 	if hint == "" {
 		return
@@ -718,17 +757,15 @@ func diffSeparatorWithScope(c *ui.Context, sep ui.Element, ds *editor.DiffSepara
 	t := c.Theme()
 	tok := theme.TokensOf(c)
 	const pad = float32(4)
-	chevrons := float32(20)
-	if !ds.First && !ds.Last && ds.Lines > ds.Step {
-		chevrons = 40 + t.Space(0.5)
-	}
 	labelW, _ := c.MeasureText(0, ui.Span{
 		Text: fmt.Sprintf("%d unmodified lines", ds.Lines),
 		Font: t.Font,
 		Size: tok.Typography.Caption,
 	})
-	leftReserve := pad + t.Space(1.5) + chevrons + t.Space(0.5) + labelW + 2*t.Space(1) + 12
-	rightInset := pad + t.Space(1.5)
+	leftReserve, rightInset := diffviewercore.ScopeHintReserve(
+		pad, t.Space(0.5), t.Space(1), t.Space(1.5), labelW,
+		ds.First, ds.Last, ds.Lines, ds.Step,
+	)
 	mono := ds.Font().Family
 	if mono == "" {
 		mono = tok.Typography.MonoFont
@@ -746,126 +783,4 @@ func diffSeparatorWithScope(c *ui.Context, sep ui.Element, ds *editor.DiffSepara
 				SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
 		})
 	})
-}
-
-func diffContextLines(configured int) int {
-	switch {
-	case configured < 0:
-		return 0
-	case configured == 0:
-		return 3
-	default:
-		return configured
-	}
-}
-
-func (l *diffViewerLocal) ensureScopeHints(s *editor.DiffState, oldVer, newVer uint64, ctx int) {
-	if !l.scopeCached || l.scopeOldVer != oldVer || l.scopeNewVer != newVer || l.scopeCtx != ctx {
-		l.rebuildScopeHints(s, oldVer, newVer, ctx)
-	}
-}
-
-func (l *diffViewerLocal) scopeHintForGap(s *editor.DiffState, lines int) string {
-	if s == nil || s.Old == nil || s.New == nil || s.Comparing() || lines <= 1 || l.anyGapExpanded {
-		return ""
-	}
-	gap, ok := l.scopeHints[lines]
-	if !ok {
-		return ""
-	}
-	if !l.gapSpanUnexpanded(s, gap.firstHidden, gap.lastHidden) {
-		l.anyGapExpanded = true
-		return ""
-	}
-	for _, span := range l.scopeAllGaps {
-		if !l.gapSpanUnexpanded(s, span.firstHidden, span.lastHidden) {
-			l.anyGapExpanded = true
-			return ""
-		}
-	}
-	return gap.hint
-}
-
-func (l *diffViewerLocal) gapSpanUnexpanded(s *editor.DiffState, firstHidden, lastHidden int) bool {
-	if firstHidden < 0 || lastHidden <= firstHidden || s.New == nil || lastHidden >= s.New.LineCount() {
-		return false
-	}
-	t0 := s.LineTop(editor.DiffNew, firstHidden)
-	t1 := s.LineTop(editor.DiffNew, lastHidden)
-	if t0 < 0 || t1 < 0 {
-		return false
-	}
-	return t0 == t1
-}
-
-func (l *diffViewerLocal) rebuildScopeHints(s *editor.DiffState, oldVer, newVer uint64, ctx int) {
-	l.scopeOldVer, l.scopeNewVer, l.scopeCtx = oldVer, newVer, ctx
-	l.scopeCached = true
-	l.anyGapExpanded = false
-	l.scopeAllGaps = l.scopeAllGaps[:0]
-	clear(l.scopeHints)
-	hunks := s.Hunks()
-	if len(hunks) < 2 {
-		return
-	}
-	type gapMatch struct {
-		firstHidden int
-		lastHidden  int
-		beforeLine  int
-		count       int
-	}
-	matches := make(map[int]gapMatch, len(hunks)-1)
-	for i := 1; i < len(hunks); i++ {
-		prev, cur := hunks[i-1], hunks[i]
-		n := min(cur.OldStart-prev.OldEnd, cur.NewStart-prev.NewEnd)
-		hidden := n - 2*ctx
-		if hidden <= 1 {
-			continue
-		}
-		firstHidden := max(0, prev.NewEnd+ctx)
-		beforeLine := max(0, prev.NewEnd+n-ctx)
-		lastHidden := beforeLine - 1
-		l.scopeAllGaps = append(l.scopeAllGaps, scopeGapSpan{
-			firstHidden: firstHidden,
-			lastHidden:  lastHidden,
-		})
-		m := matches[hidden]
-		m.count++
-		if m.count == 1 {
-			m.firstHidden = firstHidden
-			m.lastHidden = lastHidden
-			m.beforeLine = beforeLine
-		}
-		matches[hidden] = m
-	}
-	lineCount := s.New.LineCount()
-	maxLine := 0
-	for hidden, m := range matches {
-		if m.count != 1 {
-			delete(matches, hidden)
-			continue
-		}
-		if bl := min(m.beforeLine, lineCount); bl > maxLine {
-			maxLine = bl
-		}
-	}
-	if len(matches) == 0 || maxLine == 0 {
-		return
-	}
-	lines := make([]string, maxLine)
-	for i := range maxLine {
-		lines[i] = s.New.Line(i)
-	}
-	if l.scopeHints == nil {
-		l.scopeHints = make(map[int]scopeGapHint, len(matches))
-	}
-	for hidden, m := range matches {
-		if scope := textdiffcore.FindEnclosingScope(lines, m.beforeLine); scope != "" {
-			l.scopeHints[hidden] = scopeGapHint{
-				hint:        scope,
-				firstHidden: m.firstHidden,
-				lastHidden:  m.lastHidden,
-			}
-		}
-	}
 }

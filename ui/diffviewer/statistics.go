@@ -1,12 +1,11 @@
 package diffviewer
 
 import (
-	"math"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -64,50 +63,8 @@ type DiffStatsOptions struct {
 	OmitZero bool
 }
 
-func compactCount(n uint64) string {
-	for _, unit := range []struct {
-		div    uint64
-		suffix string
-	}{{1_000_000_000_000_000_000, "E"}, {1_000_000_000_000_000, "P"}, {1_000_000_000_000, "T"}, {1_000_000_000, "G"}, {1_000_000, "M"}, {1_000, "k"}} {
-		if n >= unit.div {
-			return strconv.FormatUint(n/unit.div, 10) + unit.suffix
-		}
-	}
-	return strconv.FormatUint(n, 10)
-}
-
-func statsCells(added, deleted uint64) (green, red int) {
-	// Convert before addition: the caller's two uint64 counts may overflow a sum.
-	total := float64(added) + float64(deleted)
-	if total == 0 {
-		return 0, 0
-	}
-	filled := min(5, max(1, int(math.Ceil(math.Log10(total+1)*2))))
-	if added > 0 && deleted > 0 {
-		filled = max(2, filled)
-	}
-	green = int(math.Round(float64(added) / total * float64(filled)))
-	// Preserve both signs even when a minority is too small to round to a cell.
-	if added > 0 && deleted > 0 && filled >= 2 {
-		green = min(filled-1, max(1, green))
-	}
-	return green, filled - green
-}
-
-func groupedCount(digits string) string {
-	var b strings.Builder
-	b.Grow(len(digits) + (len(digits)-1)/3)
-	for i := range digits {
-		if i > 0 && (len(digits)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteByte(digits[i])
-	}
-	return b.String()
-}
-
-func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) {
-	green, red := statsCells(o.Added, o.Deleted)
+func statisticsBar(c *ui.Context, o DiffStatsOptions, tok *theme.Tokens, diff theme.DiffTokens) {
+	cells := diffviewercore.ClassifyBarCells(o.Added, o.Deleted, diffviewercore.StatsStatus(o.Status))
 	emptyColor := tok.Border.Base
 	pendingBright := tok.Border.Strong
 	if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
@@ -115,15 +72,14 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff the
 		emptyColor = tok.Border.Strong
 		pendingBright = tok.Text.Muted
 	}
-	for i := range 5 {
+	for _, kind := range cells {
 		color := emptyColor
-		if o.Status == StatsPending {
-			if i%2 == 0 {
-				color = pendingBright
-			}
-		} else if i < green {
+		switch kind {
+		case diffviewercore.BarCellPendingBright:
+			color = pendingBright
+		case diffviewercore.BarCellAdded:
 			color = diff.AddedText
-		} else if i < green+red {
+		case diffviewercore.BarCellDeleted:
 			color = diff.DeletedText
 		}
 		ui.Box(c).Size(5, 8).Radius(tok.Radius.Micro).Background(color).AccessHidden(true)
@@ -138,68 +94,26 @@ func statisticsBar(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff the
 // before construction; retain no returned element beyond the current build.
 func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	return diffStats(c, o, tok, tok.Diff)
+	return diffStats(c, o, &tok, tok.Diff)
 }
 
-var statsStatusKeys = [...]string{
-	"inlineStatsUnknown",
-	"inlineStatsComplete",
-	"inlineStatsPartial",
-	"inlineStatsPending",
-	"inlineStatsBinary",
-	"inlineStatsUncountable",
+func resolveStatsValue(c *ui.Context, o DiffStatsOptions) (statusText string, summary diffviewercore.StatsValue) {
+	st := diffviewercore.NormalizeStatsStatus(diffviewercore.StatsStatus(o.Status))
+	statusText = i18n.Text(c, diffviewercore.StatsStatusKey(st), nil)
+	return statusText, diffviewercore.FormatStatsValue(o.Added, o.Deleted, st, statusText)
 }
 
-func normalizeStatsStatus(s StatsStatus) StatsStatus {
-	if int(s) >= len(statsStatusKeys) {
-		return StatsUnknown
+func diffStats(c *ui.Context, o DiffStatsOptions, tok *theme.Tokens, diff theme.DiffTokens) ui.Element {
+	statusText, summary := resolveStatsValue(c, o)
+	return diffStatsWithValue(c, o, statusText, summary, tok, diff)
+}
+
+func diffStatsWithValue(c *ui.Context, o DiffStatsOptions, statusText string, summary diffviewercore.StatsValue, tok *theme.Tokens, diff theme.DiffTokens) ui.Element {
+	o.Status = StatsStatus(summary.Status)
+	detail := statusText
+	if summary.Counted {
+		detail = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": summary.Added, "deleted": summary.Deleted})
 	}
-	return s
-}
-
-type statsSummary struct {
-	status        StatsStatus
-	statusText    string
-	value         string
-	prefixedValue string
-	detail        string
-	added         string
-	deleted       string
-	counted       bool
-}
-
-func summarizeStats(c *ui.Context, o DiffStatsOptions) statsSummary {
-	status := normalizeStatsStatus(o.Status)
-	statusText := i18n.Text(c, statsStatusKeys[status], nil)
-	out := statsSummary{
-		status:        status,
-		statusText:    statusText,
-		value:         statusText,
-		prefixedValue: statusText,
-		detail:        statusText,
-		counted:       status == StatsComplete || status == StatsPartial,
-	}
-	if out.counted {
-		// Share decimal strings within this build, never across caller updates.
-		out.added = strconv.FormatUint(o.Added, 10)
-		out.deleted = strconv.FormatUint(o.Deleted, 10)
-		out.value = "+" + out.added + " −" + out.deleted
-		out.prefixedValue = out.value
-		if status == StatsPartial {
-			out.prefixedValue = "≥ " + out.value
-		}
-		out.detail = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": out.added, "deleted": out.deleted})
-	}
-	return out
-}
-
-func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.DiffTokens) ui.Element {
-	summary := summarizeStats(c, o)
-	o.Status = summary.status
-	statusText := summary.statusText
-	value, detail := summary.value, summary.detail
-	counted := summary.counted
-	added, deleted := summary.added, summary.deleted
 	label := o.Label
 	if label == "" {
 		label = i18n.Text(c, "inlineStatsLabel", nil)
@@ -218,7 +132,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	if o.Variant == StatsBar {
 		root.Gap(2)
 	}
-	root.Label(label).Value(value).Description(detail)
+	root.Label(label).Value(summary.Value).Description(detail)
 	open := ui.Local(root, "statistics-detail", func() bool { return false })
 	if interactive && c.WindowHidden() {
 		root.Disabled(true)
@@ -245,21 +159,17 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	}
 	muted := statsTriggerInk(tok, tok.Text.Muted, available != nil)
 	root.Children(func() {
-		if !counted {
+		if !summary.Counted {
 			if o.Variant == StatsBar && o.Status == StatsPending {
 				statisticsBar(c, DiffStatsOptions{Status: StatsPending}, tok, diff)
 				return
 			}
-			text := value
-			compact := o.Variant == StatsBar || o.Variant == StatsCompact
-			if compact {
-				switch o.Status {
-				case StatsBinary:
-					text = i18n.Text(c, "inlineStatsBinaryShort", nil)
-				case StatsUncountable:
-					text = i18n.Text(c, "inlineStatsUncountableShort", nil)
-				case StatsUnknown:
-					text = "—"
+			text := summary.Value
+			if interactive {
+				if key, lit := diffviewercore.CompactStatusShort(summary.Status, summary.Value); key != "" {
+					text = i18n.Text(c, key, nil)
+				} else {
+					text = lit
 				}
 			}
 			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(muted).SingleLine().AccessHidden(true)
@@ -274,10 +184,9 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		if o.Variant == StatsBar {
 			statisticsBar(c, o, tok, diff)
 		} else {
-			addText, deleteText := added, deleted
-			if o.Variant == StatsCompact {
-				addText, deleteText = compactCount(o.Added), compactCount(o.Deleted)
-			}
+			addText, deleteText := diffviewercore.FormatCountLabels(
+				o.Added, o.Deleted, summary.Added, summary.Deleted, diffviewercore.StatsVariant(o.Variant),
+			)
 			addInk, deleteInk := muted, muted
 			if o.Added > 0 {
 				addInk = statsTriggerInk(tok, diff.AddedText, available != nil)
@@ -285,17 +194,17 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 			if o.Deleted > 0 {
 				deleteInk = statsTriggerInk(tok, diff.DeletedText, available != nil)
 			}
-			showAdded := !o.OmitZero || o.Added > 0 || o.Deleted == 0
-			showDeleted := !o.OmitZero || o.Deleted > 0 || o.Added == 0
+			showAdded, showDeleted := diffviewercore.StatsCountVisibility(o.Added, o.Deleted, o.OmitZero)
+			validW := diffviewercore.ValidCountWidth(o.CountWidth)
 			if showAdded {
 				addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-				if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
+				if validW {
 					addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
 				}
 			}
 			if showDeleted {
 				deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
-				if o.CountWidth > 0 && o.CountWidth <= math.MaxFloat32 {
+				if validW {
 					deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
 				}
 			}
@@ -327,12 +236,15 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 		}, func() {
 			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
 			display := detail
-			if counted {
-				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": groupedCount(added), "deleted": groupedCount(deleted)})
+			if summary.Counted {
+				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{
+					"added":   diffviewercore.GroupedCount(summary.Added),
+					"deleted": diffviewercore.GroupedCount(summary.Deleted),
+				})
 			}
 			ui.Text(c, display).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
-			copied := summary.prefixedValue
-			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !counted}}).
+			copied := summary.PrefixedValue
+			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !summary.Counted}}).
 				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
 			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, available)
 			if key := status.FeedbackKey(); key != "" {
@@ -348,7 +260,7 @@ func diffStats(c *ui.Context, o DiffStatsOptions, tok theme.Tokens, diff theme.D
 	return root
 }
 
-func statsTriggerInk(tok theme.Tokens, ink ui.Color, open bool) ui.Color {
+func statsTriggerInk(tok *theme.Tokens, ink ui.Color, open bool) ui.Color {
 	if !open {
 		return ink
 	}

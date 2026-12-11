@@ -1,11 +1,11 @@
 package diffviewer
 
 import (
-	"math"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -38,95 +38,67 @@ func interceptHunkActions(s *editor.DiffState, build func() ui.Element) (ui.Elem
 	return build(), observed
 }
 
-// diffHunkVerticalBand returns the vertical extent of h in content DIPs across
-// split and unified layouts, covering deletions, insertions and modifications.
-func diffHunkVerticalBand(s *editor.DiffState, h editor.DiffHunk) (top, bottom float64, ok bool) {
-	if s.Layout == editor.DiffUnified {
-		hasOld, hasNew := h.OldEnd > h.OldStart, h.NewEnd > h.NewStart
-		if !hasOld && !hasNew {
-			return 0, 0, false
-		}
-		if hasOld {
-			top = s.LineTop(editor.DiffOld, h.OldStart)
-		} else {
-			top = s.LineTop(editor.DiffNew, h.NewStart)
-		}
-		if hasNew {
-			bottom = s.LineTop(editor.DiffNew, h.NewEnd)
-		} else {
-			bottom = s.LineTop(editor.DiffNew, h.NewStart)
-		}
-		if bottom < top {
-			bottom = top
-		}
-		return top, bottom, true
+func stateLineTop(s *editor.DiffState) func(diffviewercore.Side, int) float64 {
+	return func(side diffviewercore.Side, line int) float64 {
+		return s.LineTop(fromCoreSide(side), line)
 	}
-	top, bottom = math.Inf(1), math.Inf(-1)
-	if h.OldEnd > h.OldStart {
-		top = min(top, s.LineTop(editor.DiffOld, h.OldStart))
-		bottom = max(bottom, s.LineTop(editor.DiffOld, h.OldEnd))
-	}
-	if h.NewEnd > h.NewStart {
-		top = min(top, s.LineTop(editor.DiffNew, h.NewStart))
-		bottom = max(bottom, s.LineTop(editor.DiffNew, h.NewEnd))
-	}
-	if math.IsInf(top, 1) || math.IsInf(bottom, -1) {
-		return 0, 0, false
-	}
-	if bottom < top {
-		bottom = top
-	}
-	return top, bottom, true
 }
 
 // diffStickyHunkBar mounts floating hunk actions as a sibling above the native
 // diff editors so moving from either pane onto the action bar preserves hover,
 // press and click handling without leaking pointer events to the editable pane.
 func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLocal, render func(*ui.Context, ui.Element, *editor.DiffHunkActions), observed *editor.DiffHunkActions, height float32, suppressed bool) {
-	if !s.HunkActions || suppressed || render == nil {
-		local.clearHunkBar()
-		return
-	}
 	oldVer, newVer := s.Old.Version(), s.New.Version()
-	if local.hunkActions != nil && (local.hunkOldVer != oldVer || local.hunkNewVer != newVer || local.hunkLayout != s.Layout || local.hunkEditable != s.Editable) {
-		local.clearHunkBar()
-	}
+	var obsIdx int
+	var obsHunk diffviewercore.Hunk
 	if observed != nil {
-		local.hunkIndex = observed.Index
-		local.hunk = observed.Hunk
-		local.hunkActions = observed
-		local.hunkOldVer = oldVer
-		local.hunkNewVer = newVer
-		local.hunkLayout = s.Layout
-		local.hunkEditable = s.Editable
-		local.hunkClear = false
+		obsIdx = observed.Index
+		obsHunk = toCoreHunk(observed.Hunk)
+	}
+	res := local.hunkBar.Sync(
+		s.HunkActions,
+		suppressed,
+		render != nil,
+		oldVer,
+		newVer,
+		toCoreLayout(s.Layout),
+		s.Editable,
+		observed != nil,
+		obsIdx,
+		obsHunk,
+	)
+	if res.Cleared {
+		local.hunkActions = nil
 		local.hunkGrace.Reset()
 	}
-	if local.hunkActions == nil {
+	if observed != nil && res.Keep {
+		local.hunkActions = observed
+	}
+	if res.ResetGrace {
+		local.hunkGrace.Reset()
+	}
+	if !res.Keep || local.hunkActions == nil {
 		return
 	}
-	if observed == nil && local.hunkClear {
-		local.clearHunkBar()
-		return
-	}
-	top, bottom, ok := diffHunkVerticalBand(s, local.hunk)
+	top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(s.Layout), local.hunkBar.Hunk, stateLineTop(s))
 	if !ok {
 		local.clearHunkBar()
 		return
 	}
-	y := float32(top - s.ScrollY())
-	if bottom-top >= 24 {
-		y += 2
-	}
-	viewH := float32(s.ViewportHeight())
-	if viewH <= 0 && !s.FitContent {
-		viewH = height
-	}
-	if y+20 <= 0 || (viewH > 0 && y >= viewH) {
+	geom := diffviewercore.ComputeHunkBarGeometry(
+		top,
+		bottom,
+		s.ScrollY(),
+		float32(s.ViewportHeight()),
+		height,
+		s.FitContent,
+		s.NoScrollbars,
+	)
+	if !geom.Visible {
 		local.clearHunkBar()
 		return
 	}
-	bar := ui.Row(c.Key("dv-hunk-" + strconv.Itoa(local.hunkIndex)))
+	bar := ui.Row(c.Key("dv-hunk-" + strconv.Itoa(local.hunkBar.Index)))
 	barActive := bar.Hovered() || bar.FocusWithin()
 	if observed != nil || barActive {
 		local.hunkGrace.Reset()
@@ -136,21 +108,17 @@ func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLoca
 		c.Invalidate()
 		return
 	}
-	rightInset := float32(6)
-	if !s.FitContent && !s.NoScrollbars {
-		rightInset = 20
-	}
-	bar.Absolute().Right(rightInset).Top(y).Cursor(ui.CursorDefault).KeepFocus().
+	bar.Absolute().Right(geom.RightInset).Top(geom.Y).Cursor(ui.CursorDefault).KeepFocus().
 		HandleInput(func(ui.InputEvent) bool { return false })
 	render(c, bar, local.hunkActions)
 }
 
 func paintActiveHunkHighlight(c *ui.Context, stage ui.Element, s *editor.DiffState, local *diffViewerLocal, tok theme.Tokens) {
 	current, inside := s.CurrentHunk()
-	if !inside || current < 0 || current >= len(local.hunks) {
+	if !inside || current < 0 || current >= len(local.stats.Hunks) {
 		return
 	}
-	hunk := local.hunks[current]
+	hunk := local.stats.Hunks[current]
 	rtl := c.Direction() == ui.RightToLeft
 	mark := tok.Selection.Mark
 	edge := tok.Selection.Border
@@ -160,33 +128,20 @@ func paintActiveHunkHighlight(c *ui.Context, stage ui.Element, s *editor.DiffSta
 		}
 		// Resolve hunk vertical bounds at paint time so GoToHunk and wheel
 		// scrolling reflect the post-layout scroll offset on the same frame.
-		top, bottom, ok := diffHunkVerticalBand(s, hunk)
+		top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(s.Layout), hunk, stateLineTop(s))
 		if !ok {
 			return
 		}
-		y0 := float32(top - s.ScrollY())
-		y1 := float32(bottom - s.ScrollY())
-		if y1 <= y0 {
-			y1 = y0 + 2
-		}
-		if y1 <= 0 || y0 >= r.H {
+		hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, s.ScrollY(), toCoreRect(r), rtl)
+		if !ok {
 			return
 		}
-		cy0 := max(float32(0), y0)
-		cy1 := min(r.H, y1)
-		if cy1 <= cy0 {
-			return
+		if hl.ShowTopEdge {
+			p.Fill(ui.Rect{X: r.X, Y: hl.TopEdgeY, W: r.W, H: 1}, edge, 0)
 		}
-		if y0 >= 0 && y0 < r.H {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + y0, W: r.W, H: 1}, edge, 0)
+		if hl.ShowBottomEdge {
+			p.Fill(ui.Rect{X: r.X, Y: hl.BottomEdgeY, W: r.W, H: 1}, edge, 0)
 		}
-		if y1 > 0 && y1 <= r.H {
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + y1 - 1, W: r.W, H: 1}, edge, 0)
-		}
-		railX := r.X
-		if rtl {
-			railX = r.X + r.W - 3
-		}
-		p.Fill(ui.Rect{X: railX, Y: r.Y + cy0, W: 3, H: cy1 - cy0}, mark, 0)
+		p.Fill(fromCoreRect(hl.Rail), mark, 0)
 	})
 }

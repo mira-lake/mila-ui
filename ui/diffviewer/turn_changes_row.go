@@ -2,10 +2,10 @@ package diffviewer
 
 import (
 	"math"
-	"strconv"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
@@ -15,62 +15,73 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	turnChangesDefaultPreviewHeight float32 = 220
-	turnChangesRowMinHeight         float32 = 36
-	turnChangesRowActionSize        float32 = 24
-	turnChangesKindSlotWidth        float32 = 18
-	turnChangesNarrowDirCutoff      float32 = 360
-)
-
 type turnChangesRowLocal struct {
-	initialized     bool
-	font            turnChangesFontKey
-	nameValid       bool
-	name            string
-	nameW           float32
-	dirValid        bool
-	dir             string
-	dirW            float32
-	dirCompactValid bool
-	dirBudget       float32
-	displayDir      string
-	dirCut          bool
+	initialized bool
+	measure     diffviewercore.RowMeasureCache
 }
 
-func changeKindBadgeInfo(c *ui.Context, f FileChange, tok theme.Tokens, tint theme.Tint) (glyph, tip string, ink ui.Color, show bool) {
-	var base theme.Tone
-	switch f.Kind {
-	case FileAdded:
-		glyph, tip, base = "A", i18n.Text(c, "turnChangesAdded", nil), tok.Status.Success
-	case FileDeleted:
-		glyph, tip, base = "D", i18n.Text(c, "turnChangesDeleted", nil), tok.Status.Danger
-	case FileRenamed:
-		glyph, tip, base = "R", i18n.Text(c, "turnChangesRenamed", nil), tok.Status.Info
-		if f.PreviousPath != "" {
-			tip += " · " + i18n.Text(c, "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
-		}
-	default:
+func currentTurnChangesFontKey(c *ui.Context, tok *theme.Tokens) diffviewercore.FontKey {
+	return diffviewercore.FontKey{
+		Font:     tok.Typography.UIFont,
+		FontSize: tok.Typography.Body,
+		Zoom:     c.Zoom(),
+	}
+}
+
+// measureCaptionText returns the rounded width in DIPs for a single-line caption.
+func measureCaptionText(c *ui.Context, tok *theme.Tokens, text string, weight int, features string) float32 {
+	if text == "" {
+		return 0
+	}
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:     text,
+		Size:     tok.Typography.Caption,
+		Weight:   weight,
+		Features: features,
+	})
+	return float32(math.Ceil(float64(w)))
+}
+
+// measureLabelText returns the rounded width in DIPs for a single-line row label.
+func measureLabelText(c *ui.Context, tok *theme.Tokens, text string, weight int) float32 {
+	if text == "" {
+		return 0
+	}
+	w, _ := c.MeasureText(0, ui.Span{
+		Text:   text,
+		Size:   tok.Typography.Label,
+		Weight: weight,
+	})
+	return float32(math.Ceil(float64(w)))
+}
+
+func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink ui.Color, show bool) {
+	spec := diffviewercore.ClassifyChangeKind(diffviewercore.FileChangeKind(f.Kind), f.PreviousPath)
+	if !spec.Show {
 		return "", "", ui.Color{}, false
 	}
-	return glyph, tip, tok.TintTone(base, tint).Text, true
+	var base theme.Tone
+	switch spec.Tone {
+	case diffviewercore.KindToneSuccess:
+		base = tok.Status.Success
+	case diffviewercore.KindToneDanger:
+		base = tok.Status.Danger
+	case diffviewercore.KindToneInfo:
+		base = tok.Status.Info
+	}
+	tip = i18n.Text(c, spec.TipKey, nil)
+	if spec.HasPreviousPath {
+		tip += " · " + i18n.Text(c, "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
+	}
+	return spec.Glyph, tip, tok.TintTone(base, tint).Text, true
 }
 
-func fileChangeTooltip(c *ui.Context, f FileChange) string {
-	if f.Kind == FileRenamed && f.PreviousPath != "" {
-		if f.Path != "" {
-			return f.PreviousPath + " → " + f.Path
-		}
+func fileChangeTooltip(c *ui.Context, f *FileChange) string {
+	lit, needsRenamedFrom := diffviewercore.ResolveFileTooltip(diffviewercore.FileChangeKind(f.Kind), f.Path, f.PreviousPath)
+	if needsRenamedFrom {
 		return i18n.Text(c, "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
 	}
-	return f.Path
-}
-
-func resolvePreviewHeight(h float32) float32 {
-	if !(h > 0) || math.IsInf(float64(h), 0) || math.IsNaN(float64(h)) {
-		return turnChangesDefaultPreviewHeight
-	}
-	return h
+	return lit
 }
 
 type readOnlyPreview struct {
@@ -120,90 +131,11 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	dst.RenderGutterButton = nil
 }
 
-func cachedRowMeasurements(
-	c *ui.Context,
-	local *turnChangesRowLocal,
-	fontKey turnChangesFontKey,
-	name, dir string,
-	listWidth, countWidth float32,
-	trailingCount int,
-	hideFileIcons, hasKindColumn bool,
-) (nameW, dirW float32, displayDir string, dirCut bool) {
-	if local.font != fontKey {
-		local.font = fontKey
-		local.nameValid = false
-		local.dirValid = false
-		local.dirCompactValid = false
-	}
-	if !local.nameValid || local.name != name {
-		local.name = name
-		local.nameW = measureLabelText(c, name, 600)
-		local.nameValid = true
-		local.dirCompactValid = false
-	}
-	nameW = local.nameW
+func renderTurnChangesRow(c *ui.Context, env *turnChangesRowEnv, index int) bool {
+	f := &env.files[index]
+	rowKey := env.keys[index]
+	tok := &env.tok
 
-	if dir == "" {
-		local.dir = ""
-		local.dirW = 0
-		local.dirValid = true
-		local.displayDir = ""
-		local.dirCut = false
-		local.dirCompactValid = true
-		return nameW, 0, "", false
-	}
-	if !local.dirValid || local.dir != dir {
-		local.dir = dir
-		local.dirW = measureCaptionText(c, dir, 400, "")
-		local.dirValid = true
-		local.dirCompactValid = false
-	}
-	dirW = local.dirW
-
-	dirBudget := float32(-1)
-	if listWidth > 0 {
-		if listWidth < turnChangesNarrowDirCutoff {
-			dirBudget = max(float32(56), listWidth*0.24)
-		} else {
-			fixedW := float32(28) + nameW + countWidth*2 + float32(trailingCount)*28 + 48
-			if !hideFileIcons {
-				fixedW += 20
-			}
-			if hasKindColumn {
-				fixedW += turnChangesKindSlotWidth + theme.SpaceInline
-			}
-			dirBudget = max(float32(0), listWidth-fixedW)
-		}
-	}
-	if !local.dirCompactValid || math.Abs(float64(local.dirBudget-dirBudget)) > 0.5 {
-		local.dirBudget = dirBudget
-		if dirBudget < 0 {
-			local.displayDir = dir
-			local.dirCut = false
-		} else {
-			local.displayDir, local.dirCut = compactDirectoryPath(c, dir, dirW, dirBudget)
-		}
-		local.dirCompactValid = true
-	}
-	return nameW, dirW, local.displayDir, local.dirCut
-}
-
-func renderTurnChangesRow(
-	c *ui.Context,
-	state *TurnChangesState,
-	f FileChange,
-	rowKey string,
-	index int,
-	countWidth float32,
-	hasKindColumn bool,
-	listWidth float32,
-	fontKey turnChangesFontKey,
-	o TurnChangesOptions,
-	tok theme.Tokens,
-	iconPalette icons.FileTypePalette,
-	reduced bool,
-	disabled bool,
-) bool {
 	c.Key(keyutil.SafeKey("tc-row-", rowKey))
 	rowRoot := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
 	if index > 0 {
@@ -213,53 +145,45 @@ func renderTurnChangesRow(
 	local := ui.Local(rowRoot, "row-local", func() turnChangesRowLocal { return turnChangesRowLocal{} })
 	rowTriggerHandle := handlepool.Local(c, rowRoot, "row-trigger")
 
-	hasInline := o.RenderPreview != nil || f.Diff != nil
-	canExpand := hasInline && state != nil
-	rowOpen := canExpand && state.FileExpanded(rowKey)
+	hasInline := env.o.RenderPreview != nil || f.Diff != nil
+	canExpand := hasInline && env.state != nil
+	rowOpen := canExpand && env.state.FileExpanded(rowKey)
 	target := float32(0)
 	if rowOpen {
 		target = 1
 	}
 	var progress float32
-	if !local.initialized || reduced || c.WindowHidden() {
+	if !local.initialized || env.reduced || c.WindowHidden() {
 		progress = rowRoot.Jump("row-disclosure", target)
 		local.initialized = true
 	} else {
 		progress = rowRoot.AnimateTo("row-disclosure", target, turnChangesDisclosureMotion)
 	}
 
-	name, dir := splitChangePath(f.Path)
-	if name == "" {
-		if f.ID != "" {
-			name = f.ID
-		} else {
-			name = "#" + strconv.Itoa(index+1)
-		}
-	}
+	splitName, dir := diffviewercore.SplitChangePath(f.Path)
+	name := diffviewercore.ResolveRowDisplayName(splitName, f.ID, index)
 	tooltip := fileChangeTooltip(c, f)
 	var kindGlyph, kindTip string
 	var kindInk ui.Color
 	var showKind bool
-	if hasKindColumn {
-		kindGlyph, kindTip, kindInk, showKind = changeKindBadgeInfo(c, f, tok, o.BadgeTint)
+	if env.hasKindColumn {
+		kindGlyph, kindTip, kindInk, showKind = changeKindBadgeInfo(c, f, tok, env.o.BadgeTint)
 	}
 
-	fallbackAction := o.OnOpenDiff
-	if fallbackAction == nil {
-		fallbackAction = o.OnOpenFile
-	}
-	rowInteractive := !disabled && (canExpand || fallbackAction != nil)
+	rowInteractive := !env.disabled && (canExpand || env.fallbackOpen != nil)
 
-	trailingCount := 0
-	if o.OnOpenDiff != nil {
-		trailingCount++
-	}
-	if o.OnOpenFile != nil {
-		trailingCount++
-	}
-
-	nameW, dirW, displayDir, dirCut := cachedRowMeasurements(
-		c, local, fontKey, name, dir, listWidth, countWidth, trailingCount, o.HideFileIcons, hasKindColumn,
+	nameW, dirW, displayDir, dirCut := local.measure.Resolve(
+		env.fontKey,
+		name,
+		dir,
+		env.listWidth,
+		env.countWidth,
+		theme.SpaceInline,
+		env.trailingCount,
+		env.o.HideFileIcons,
+		env.hasKindColumn,
+		func(s string) float32 { return measureLabelText(c, tok, s, 600) },
+		func(s string) float32 { return measureCaptionText(c, tok, s, 400, "") },
 	)
 
 	rowRoot.Children(func() {
@@ -268,11 +192,11 @@ func renderTurnChangesRow(
 			restBg = tok.Surface.Base
 		}
 		restBg = tok.RestingSurface(restBg)
-		bar := ui.Row(c.Key("bar")).FillWidth().MinWidth(0).MinHeight(turnChangesRowMinHeight).
+		bar := ui.Row(c.Key("bar")).FillWidth().MinWidth(0).MinHeight(diffviewercore.RowMinHeight).
 			Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
 			Background(restBg)
 		barHovered := rowInteractive && bar.Hovered()
-		if reduced {
+		if env.reduced {
 			bar.Transition(ui.ElementTransition{Colors: true, Duration: -1})
 		} else {
 			bar.Transition(ui.ElementTransition{Colors: true, Animation: &turnChangesHoverMotion})
@@ -282,7 +206,7 @@ func renderTurnChangesRow(
 
 		bar.Children(func() {
 			var trigger ui.Element
-			if canExpand || fallbackAction != nil {
+			if canExpand || env.fallbackOpen != nil {
 				// The row trigger spans the file summary while its actions stay separate.
 				trigger = ui.ButtonBase(c.Key("trigger")).Bind(rowTriggerHandle).Cursor(ui.CursorPointer)
 				if canExpand {
@@ -295,20 +219,23 @@ func renderTurnChangesRow(
 				trigger = ui.Row(c.Key("trigger")).Role(ui.RoleGroup)
 			}
 			rowHot := barHovered || triggerHovered
-			trigger.Grow(1).MinWidth(0).MinHeight(turnChangesRowMinHeight).
+			rowStatusText, rowSummary := resolveStatsValue(c, f.Stats)
+			trigger.Grow(1).MinWidth(0).MinHeight(diffviewercore.RowMinHeight).
 				Padding(theme.SpaceMicro, 0).Gap(theme.SpaceInline).
 				AlignItems(ui.Center).
-				Label(name).Value(summarizeStats(c, f.Stats).prefixedValue).Description(tooltip)
+				Label(name).Value(rowSummary.PrefixedValue).Description(tooltip)
 
 			if canExpand {
+				state := env.state
 				keyCopy := rowKey
 				trigger.OnClick(func() {
 					state.ToggleFile(keyCopy)
 				})
-			} else if fallbackAction != nil {
-				fileCopy := f
+			} else if env.fallbackOpen != nil {
+				openFn := env.fallbackOpen
+				fileCopy := *f
 				trigger.OnClick(func() {
-					fallbackAction(fileCopy)
+					openFn(fileCopy)
 				})
 			}
 
@@ -332,9 +259,9 @@ func renderTurnChangesRow(
 					}
 				})
 
-				if !o.HideFileIcons {
+				if !env.o.HideFileIcons {
 					ui.Box(c.Key("file-icon")).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
-						iconPalette.DrawFile(c, f.Path, 14, o.IconTint)
+						env.iconPalette.DrawFile(c, f.Path, 14, env.o.IconTint)
 					})
 				}
 
@@ -356,18 +283,18 @@ func renderTurnChangesRow(
 
 				rowStats := f.Stats
 				rowStats.Variant = StatsNumbers
-				rowStats.CountWidth = countWidth
+				rowStats.CountWidth = env.countWidth
 				if rowStats.Label == "" {
 					rowStats.Label = name
 				}
 				ui.Row(c.Key("stats")).Shrink(0).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					diffStats(c.Key("diff-stats"), rowStats, tok, tok.Diff)
+					diffStatsWithValue(c.Key("diff-stats"), rowStats, rowStatusText, rowSummary, tok, tok.Diff)
 				})
 
-				if hasKindColumn {
+				if env.hasKindColumn {
 					// Fixed narrow borderless slot between statistics and trailing actions
 					// keeps both the left reading flow and right numeric columns straight.
-					slot := ui.Box(c.Key("kind")).Size(turnChangesKindSlotWidth, 18).Shrink(0).Center().AccessHidden(true)
+					slot := ui.Box(c.Key("kind")).Size(diffviewercore.KindSlotWidth, 18).Shrink(0).Center().AccessHidden(true)
 					if showKind {
 						slot.Tooltip(kindTip).Children(func() {
 							ui.Text(c, kindGlyph).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").
@@ -380,13 +307,21 @@ func renderTurnChangesRow(
 			// Attach a path tooltip whenever the directory or filename is shortened
 			// (by compaction or visual ellipsis) or when renamed, avoiding noisy
 			// popups on already-complete rows.
-			nameCut := nameEl.LayoutBounds().W > 0 && nameW > nameEl.LayoutBounds().W+0.5
-			dirLayoutCut := dir != "" && dirEl.LayoutBounds().W > 0 && dirW > dirEl.LayoutBounds().W+0.5
-			if tooltip != "" && (dirCut || dirLayoutCut || nameCut || (f.Kind == FileRenamed && f.PreviousPath != "")) {
+			if diffviewercore.ShouldShowRowTooltip(
+				tooltip,
+				dir,
+				dirCut,
+				nameW,
+				nameEl.LayoutBounds().W,
+				dirW,
+				dirEl.LayoutBounds().W,
+				diffviewercore.FileChangeKind(f.Kind),
+				f.PreviousPath,
+			) {
 				trigger.Tooltip(tooltip)
 			}
 
-			if trailingCount > 0 {
+			if env.trailingCount > 0 {
 				divider.Divider(c.Key("actions-divider"), divider.Options{
 					Orientation: ui.Vertical,
 					Hairline:    true,
@@ -394,20 +329,20 @@ func renderTurnChangesRow(
 					Decorative:  true,
 				})
 				ui.Row(c.Key("row-actions")).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
-					if o.OnOpenDiff != nil {
-						fileCopy := f
+					if openDiff := env.o.OnOpenDiff; openDiff != nil {
+						fileCopy := *f
 						label := i18n.Text(c, "turnChangesOpenDiff", nil)
-						if renderRowIconAction(c.Key("open-diff"), label+" · "+name, label, tooltip, icons.FileDiff(), tok, rowHot, reduced, func() {
-							o.OnOpenDiff(fileCopy)
+						if renderRowIconAction(c.Key("open-diff"), label+" · "+name, label, tooltip, icons.FileDiff(), tok, rowHot, env.reduced, func() {
+							openDiff(fileCopy)
 						}) {
 							actionHovered = true
 						}
 					}
-					if o.OnOpenFile != nil {
-						fileCopy := f
+					if openFile := env.o.OnOpenFile; openFile != nil {
+						fileCopy := *f
 						label := i18n.Text(c, "turnChangesOpenFile", nil)
-						if renderRowIconAction(c.Key("open-file"), label+" · "+name, label, tooltip, icons.ArrowUpRight(), tok, rowHot, reduced, func() {
-							o.OnOpenFile(fileCopy)
+						if renderRowIconAction(c.Key("open-file"), label+" · "+name, label, tooltip, icons.ArrowUpRight(), tok, rowHot, env.reduced, func() {
+							openFile(fileCopy)
 						}) {
 							actionHovered = true
 						}
@@ -439,6 +374,7 @@ func renderTurnChangesRow(
 		var inner ui.Element
 		clip.Children(func() {
 			if rowOpen {
+				state := env.state
 				keyCopy := rowKey
 				c.OnShortcut(0, ui.KeyEscape, func() {
 					state.SetFileExpanded(keyCopy, false)
@@ -450,18 +386,18 @@ func renderTurnChangesRow(
 				Padding(theme.SpaceInline, theme.SpaceControl, theme.SpaceControl).Gap(theme.SpaceInline).
 				Background(previewBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
 			inner.Children(func() {
-				renderTurnChangesInlinePreview(c, inner, f, o, tok, reduced)
+				renderTurnChangesInlinePreview(c, inner, f, env)
 			})
 		})
 		if progress < 1 {
 			clip.Height(progress * inner.LayoutBounds().H)
 		}
-		inner.Opacity(max(0, min(1, (progress-.15)/.85)))
+		inner.Opacity(diffviewercore.PreviewDisclosureOpacity(progress))
 	})
 	return rowFocused
 }
 
-func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, icon *ui.SVG, tok theme.Tokens, rowHovered, reduced bool, onClick func()) bool {
+func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, icon *ui.SVG, tok *theme.Tokens, rowHovered, reduced bool, onClick func()) bool {
 	b := button.IconButton(c, tooltip, icon, button.Style{
 		Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
 	}).Cursor(ui.CursorPointer).Label(accessLabel).FocusRingOffset(-1)
@@ -500,28 +436,29 @@ func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, ico
 	return hovered || pressed
 }
 
-func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChange, o TurnChangesOptions, tok theme.Tokens, reduced bool) {
-	if o.RenderPreview != nil {
-		o.RenderPreview(f)
+func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f *FileChange, env *turnChangesRowEnv) {
+	if env.o.RenderPreview != nil {
+		env.o.RenderPreview(*f)
 	} else {
 		preview := ui.Local(owner, "readonly-diff", func() readOnlyPreview { return readOnlyPreview{} })
 		preview.sync(f.Diff)
 		DiffViewer(c.Key("inline-diff"), &preview.diff, Options{
-			Height:     resolvePreviewHeight(o.PreviewHeight),
-			Style:      o.Style,
-			ColorMode:  o.ColorMode,
-			Theme:      o.Theme,
+			Height:     diffviewercore.ResolvePreviewHeight(env.o.PreviewHeight),
+			Style:      env.o.Style,
+			ColorMode:  env.o.ColorMode,
+			Theme:      env.o.Theme,
 			HideHeader: true,
 			HideStatus: true,
 			Controls:   false,
 		})
 	}
 
-	hasFooterActions := o.OnOpenFile != nil || o.OnOpenDiff != nil
+	hasFooterActions := env.o.OnOpenFile != nil || env.o.OnOpenDiff != nil
 	caption := fileChangeTooltip(c, f)
 	if !hasFooterActions && caption == "" {
 		return
 	}
+	tok := &env.tok
 	ui.Row(c.Key("preview-footer")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).
 		Padding(theme.SpaceMicro, 0, 0).AlignItems(ui.Center).
 		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
@@ -529,23 +466,23 @@ func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f FileChang
 			Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(caption)
 		if hasFooterActions {
 			ui.Row(c.Key("preview-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
-				if o.OnOpenFile != nil {
-					fileCopy := f
+				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: env.reduced}
+				if openFile := env.o.OnOpenFile; openFile != nil {
+					fileCopy := *f
 					button.Button(c.Key("preview-open-file"), i18n.Text(c, "turnChangesOpenFile", nil), button.Options{
 						Icon:  icons.ArrowUpRight(),
 						Style: style,
-					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
-						o.OnOpenFile(fileCopy)
+					}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
+						openFile(fileCopy)
 					})
 				}
-				if o.OnOpenDiff != nil {
-					fileCopy := f
+				if openDiff := env.o.OnOpenDiff; openDiff != nil {
+					fileCopy := *f
 					button.Button(c.Key("preview-open-diff"), i18n.Text(c, "turnChangesOpenDiff", nil), button.Options{
 						Icon:  icons.FileDiff(),
 						Style: style,
-					}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
-						o.OnOpenDiff(fileCopy)
+					}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
+						openDiff(fileCopy)
 					})
 				}
 			})

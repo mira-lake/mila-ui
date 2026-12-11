@@ -1,11 +1,9 @@
 package diffviewer
 
 import (
-	"math"
-	"strconv"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -71,39 +69,32 @@ type TurnChangesState struct {
 
 // FileExpanded reports whether the inline preview for file id is open.
 func (s *TurnChangesState) FileExpanded(id string) bool {
-	if s == nil || id == "" || s.ExpandedFile == nil {
+	if s == nil {
 		return false
 	}
-	return s.ExpandedFile[id]
+	return diffviewercore.FileExpanded(s.ExpandedFile, id)
 }
 
 // SetFileExpanded sets the inline preview disclosure state for file id.
 func (s *TurnChangesState) SetFileExpanded(id string, open bool) {
-	if s == nil || id == "" {
+	if s == nil {
 		return
 	}
-	if !open {
-		delete(s.ExpandedFile, id)
-		return
-	}
-	if s.ExpandedFile == nil {
-		s.ExpandedFile = make(map[string]bool)
-	}
-	s.ExpandedFile[id] = true
+	diffviewercore.SetFileExpanded(&s.ExpandedFile, id, open)
 }
 
 // ToggleFile flips the inline preview disclosure state for file id.
 func (s *TurnChangesState) ToggleFile(id string) {
-	if s == nil || id == "" {
+	if s == nil {
 		return
 	}
-	s.SetFileExpanded(id, !s.FileExpanded(id))
+	diffviewercore.ToggleFile(&s.ExpandedFile, id)
 }
 
 // CollapseFiles closes every open inline file preview in the card.
 func (s *TurnChangesState) CollapseFiles() {
 	if s != nil {
-		clear(s.ExpandedFile)
+		diffviewercore.CollapseFiles(s.ExpandedFile)
 	}
 }
 
@@ -141,239 +132,55 @@ type TurnChangesOptions struct {
 	RenderPreview func(FileChange)
 }
 
-type turnChangesIdentitySig struct {
-	id           string
-	path         string
-	previousPath string
-	kind         FileChangeKind
-}
-
 type turnChangesLocal struct {
-	initialized     bool
-	listWidth       float32
-	focusedRowKey   string
-	countFont       turnChangesFontKey
-	countMaxAdd     uint64
-	countMaxDel     uint64
-	countHasNumeric bool
-	countWidth      float32
-	countValid      bool
-	identitySigs    []turnChangesIdentitySig
-	identityKeys    []string
-	identityValid   bool
+	initialized   bool
+	listWidth     float32
+	focusedRowKey string
+	countWidth    diffviewercore.CountWidthCache
+	identities    diffviewercore.IdentityCache
 }
 
-func cachedTurnChangesIdentities(local *turnChangesLocal, files []FileChange) []string {
-	if len(files) == 0 {
-		if local != nil {
-			clear(local.identitySigs)
-			local.identitySigs = nil
-			local.identityKeys = nil
-			local.identityValid = true
-		}
-		return nil
-	}
-	if local != nil && local.identityValid && len(local.identitySigs) == len(files) {
-		same := true
-		for i, f := range files {
-			sig := local.identitySigs[i]
-			if sig.id != f.ID || sig.path != f.Path || sig.previousPath != f.PreviousPath || sig.kind != f.Kind {
-				same = false
-				break
-			}
-		}
-		if same {
-			return local.identityKeys
-		}
-	}
-	keys := resolveTurnChangesIdentities(files)
-	if local != nil {
-		if cap(local.identitySigs) < len(files) {
-			local.identitySigs = make([]turnChangesIdentitySig, len(files))
-		} else {
-			oldLen := len(local.identitySigs)
-			if len(files) < oldLen {
-				clear(local.identitySigs[len(files):oldLen])
-			}
-			local.identitySigs = local.identitySigs[:len(files)]
-		}
-		for i, f := range files {
-			local.identitySigs[i] = turnChangesIdentitySig{
-				id:           f.ID,
-				path:         f.Path,
-				previousPath: f.PreviousPath,
-				kind:         f.Kind,
-			}
-		}
-		local.identityKeys = keys
-		local.identityValid = true
-	}
-	return keys
-}
-
-func saturatingAddUint64(a, b uint64) (sum uint64, overflow bool) {
-	if a > math.MaxUint64-b {
-		return math.MaxUint64, true
-	}
-	return a + b, false
+type turnChangesRowEnv struct {
+	state         *TurnChangesState
+	files         []FileChange
+	keys          []string
+	o             TurnChangesOptions
+	tok           theme.Tokens
+	iconPalette   icons.FileTypePalette
+	countWidth    float32
+	listWidth     float32
+	fontKey       diffviewercore.FontKey
+	hasKindColumn bool
+	trailingCount int
+	fallbackOpen  func(FileChange)
+	reduced       bool
+	disabled      bool
 }
 
 func resolveTurnChangesTotal(files []FileChange, override *DiffStatsOptions) (DiffStatsOptions, bool) {
 	if override != nil {
 		return *override, true
 	}
-	if len(files) == 0 {
+	var agg diffviewercore.StatsAggregator
+	for i := range files {
+		agg.Add(files[i].Stats.Added, files[i].Stats.Deleted, diffviewercore.StatsStatus(files[i].Stats.Status))
+	}
+	added, deleted, st, ok := agg.Result()
+	if !ok {
 		return DiffStatsOptions{}, false
 	}
-	var added, deleted uint64
-	var hasComplete, hasPartial, hasPending, hasBinary, hasUncountable, hasUnknown bool
-	for _, f := range files {
-		switch normalizeStatsStatus(f.Stats.Status) {
-		case StatsComplete:
-			hasComplete = true
-			var ovAdd, ovDel bool
-			added, ovAdd = saturatingAddUint64(added, f.Stats.Added)
-			deleted, ovDel = saturatingAddUint64(deleted, f.Stats.Deleted)
-			if ovAdd || ovDel {
-				hasPartial = true
-			}
-		case StatsPartial:
-			hasPartial = true
-			added, _ = saturatingAddUint64(added, f.Stats.Added)
-			deleted, _ = saturatingAddUint64(deleted, f.Stats.Deleted)
-		case StatsPending:
-			hasPending = true
-		case StatsBinary:
-			hasBinary = true
-		case StatsUncountable:
-			hasUncountable = true
-		default:
-			hasUnknown = true
-		}
-	}
-	if hasComplete || hasPartial {
-		status := StatsComplete
-		if hasPartial || hasPending || hasUncountable || hasUnknown {
-			status = StatsPartial
-		}
-		return DiffStatsOptions{Added: added, Deleted: deleted, Status: status, Variant: StatsNumbers}, true
-	}
-	switch {
-	case hasPending:
-		return DiffStatsOptions{Status: StatsPending, Variant: StatsNumbers}, true
-	case hasBinary && !hasUncountable && !hasUnknown:
-		return DiffStatsOptions{Status: StatsBinary, Variant: StatsNumbers}, true
-	case hasUncountable && !hasUnknown:
-		return DiffStatsOptions{Status: StatsUncountable, Variant: StatsNumbers}, true
-	default:
-		return DiffStatsOptions{Status: StatsUnknown, Variant: StatsNumbers}, true
-	}
-}
-
-// resolveTurnChangesIdentities assigns one unified, collision-free row key for
-// both MyGo element identity and TurnChangesState.ExpandedFile storage.
-// Unique explicit IDs (or unique Paths when ID is empty and does not collide
-// with an explicit ID) keep their exact caller strings; duplicates are
-// disambiguated by path/kind first so reordering preserves disclosure state,
-// and indistinguishable duplicates or anonymous entries use isolated suffixes.
-func resolveTurnChangesIdentities(files []FileChange) []string {
-	n := len(files)
-	if n == 0 {
-		return nil
-	}
-	explicitIDCount := make(map[string]int, n)
-	pathOnlyCount := make(map[string]int, n)
-	for _, f := range files {
-		if f.ID != "" {
-			explicitIDCount[f.ID]++
-		} else if f.Path != "" {
-			pathOnlyCount[f.Path]++
-		}
-	}
-	keys := make([]string, n)
-	keyTotal := make(map[string]int, n)
-	for i, f := range files {
-		var key string
-		switch {
-		case f.ID != "":
-			if explicitIDCount[f.ID] == 1 {
-				key = f.ID
-			} else {
-				key = "\x00id:" + f.ID + "\x00path:" + f.Path + "\x00prev:" + f.PreviousPath + "\x00kind:" + strconv.Itoa(int(f.Kind))
-			}
-		case f.Path != "":
-			if explicitIDCount[f.Path] == 0 && pathOnlyCount[f.Path] == 1 {
-				key = f.Path
-			} else {
-				key = "\x00path:" + f.Path + "\x00prev:" + f.PreviousPath + "\x00kind:" + strconv.Itoa(int(f.Kind))
-			}
-		default:
-			key = "\x00anon#" + strconv.Itoa(i)
-		}
-		keys[i] = key
-		keyTotal[key]++
-	}
-	seen := make(map[string]int, n)
-	for i, key := range keys {
-		if keyTotal[key] > 1 {
-			occ := seen[key]
-			seen[key] = occ + 1
-			keys[i] = key + "\x00occ#" + strconv.Itoa(occ)
-		}
-	}
-	return keys
-}
-
-func cachedTurnChangesCountWidth(c *ui.Context, local *turnChangesLocal, fontKey turnChangesFontKey, files []FileChange) float32 {
-	var maxAdd, maxDel uint64
-	hasNumeric := false
-	for _, f := range files {
-		st := normalizeStatsStatus(f.Stats.Status)
-		if st != StatsComplete && st != StatsPartial {
-			continue
-		}
-		hasNumeric = true
-		if f.Stats.Added > maxAdd {
-			maxAdd = f.Stats.Added
-		}
-		if f.Stats.Deleted > maxDel {
-			maxDel = f.Stats.Deleted
-		}
-	}
-	if local.countValid &&
-		local.countFont == fontKey &&
-		local.countHasNumeric == hasNumeric &&
-		local.countMaxAdd == maxAdd &&
-		local.countMaxDel == maxDel {
-		return local.countWidth
-	}
-	var width float32
-	if hasNumeric {
-		width = measureCaptionText(c, "+"+strconv.FormatUint(maxAdd, 10), 400, "tnum")
-		if delW := measureCaptionText(c, "−"+strconv.FormatUint(maxDel, 10), 400, "tnum"); delW > width {
-			width = delW
-		}
-	}
-	local.countFont = fontKey
-	local.countMaxAdd = maxAdd
-	local.countMaxDel = maxDel
-	local.countHasNumeric = hasNumeric
-	local.countWidth = width
-	local.countValid = true
-	return width
+	return DiffStatsOptions{Added: added, Deleted: deleted, Status: StatsStatus(st), Variant: StatsNumbers}, true
 }
 
 func turnChangesTitle(c *ui.Context, count int, override string) string {
-	if override != "" {
-		return override
+	spec := diffviewercore.ResolveTurnTitle(count, override)
+	if spec.Literal != "" {
+		return spec.Literal
 	}
-	if count == 0 {
-		return i18n.Text(c, "turnChangesEmpty", nil)
+	if spec.Key == "turnChangesTitle" {
+		return i18n.Text(c, spec.Key, map[string]any{"count": count})
 	}
-	if count == 1 {
-		return i18n.Text(c, "turnChangesTitleSingle", nil)
-	}
-	return i18n.Text(c, "turnChangesTitle", map[string]any{"count": count})
+	return i18n.Text(c, spec.Key, nil)
 }
 
 // TurnChanges renders a compact, read-only turn changes summary card for the
@@ -383,13 +190,15 @@ func turnChangesTitle(c *ui.Context, count int, override string) string {
 func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	disclosable := state != nil && len(files) > 0
-	expanded := len(files) > 0 && (state == nil || state.Expanded)
+	hasState := state != nil
+	stateExpanded := hasState && state.Expanded
+	stateShowAll := hasState && state.ShowAll
+	preVis := diffviewercore.ResolveTurnVisibility(len(files), o.VisibleLimit, hasState, stateExpanded, stateShowAll, 0)
 
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
 	if tok.Traits.StrokeElevation {
 		frameState := theme.OLEDFrameRest
-		if expanded && !root.IsDisabled() {
+		if preVis.Expanded && !root.IsDisabled() {
 			frameState = theme.OLEDFrameFocus
 		} else if root.Hovered() && !root.IsDisabled() {
 			frameState = theme.OLEDFrameHover
@@ -415,7 +224,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 	}
 
 	target := float32(0)
-	if expanded {
+	if preVis.Expanded {
 		target = 1
 	}
 	var progress float32
@@ -425,13 +234,14 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 	} else {
 		progress = root.AnimateTo("card-disclosure", target, turnChangesDisclosureMotion)
 	}
+	vis := diffviewercore.ResolveTurnVisibility(len(files), o.VisibleLimit, hasState, stateExpanded, stateShowAll, progress)
 
 	return root.Children(func() {
 		disabled := root.IsDisabled()
 		var header ui.Element
-		if disclosable {
+		if vis.Disclosable {
 			// The section header discloses the whole group of file rows.
-			header = ui.ButtonBase(c.Key("header")).Bind(headerHandle).Expanded(expanded).Cursor(ui.CursorPointer)
+			header = ui.ButtonBase(c.Key("header")).Bind(headerHandle).Expanded(vis.Expanded).Cursor(ui.CursorPointer)
 			tok.ConfigureFocusRing(header, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 			header.OnClick(func() {
 				state.Expanded = !state.Expanded
@@ -443,11 +253,14 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		header.FillWidth().MinWidth(0).MinHeight(turnChangesHeaderMinHeight).
 			Padding(7, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
 			Background(headerBg).Label(title)
+		var totalStatusText string
+		var totalSummary diffviewercore.StatsValue
 		if hasTotal {
-			header.Value(summarizeStats(c, totalStats).prefixedValue)
+			totalStatusText, totalSummary = resolveStatsValue(c, totalStats)
+			header.Value(totalSummary.PrefixedValue)
 		}
 
-		if disclosable && !disabled && (header.Hovered() || header.Pressed()) {
+		if vis.Disclosable && !disabled && (header.Hovered() || header.Pressed()) {
 			fill := tok.Surface.Hover
 			if header.Pressed() {
 				fill = tok.Surface.Pressed
@@ -461,13 +274,13 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		}
 
 		header.Children(func() {
-			if disclosable {
+			if vis.Disclosable {
 				arrow, rot := icons.ChevronRight(), 90*progress
 				if c.Direction() == ui.RightToLeft {
 					arrow, rot = icons.ChevronLeft(), -90*progress
 				}
 				chevronInk := tok.Text.Muted
-				if header.Hovered() || header.FocusVisible() || expanded {
+				if header.Hovered() || header.FocusVisible() || vis.Expanded {
 					chevronInk = tok.Text.Secondary
 				}
 				ui.Box(c.Key("card-chevron")).Size(14, 14).Shrink(0).Center().AccessHidden(true).Children(func() {
@@ -475,7 +288,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 				})
 			}
 			iconInk := tok.Text.Tertiary
-			if expanded || (disclosable && header.Hovered()) {
+			if vis.Expanded || (vis.Disclosable && header.Hovered()) {
 				iconInk = tok.Text.Secondary
 			}
 			ui.Icon(c.Key("card-icon"), icons.FileDiff()).Size(theme.IconSmall, theme.IconSmall).
@@ -490,69 +303,91 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 
 			if hasTotal {
 				ui.Row(c.Key("card-total")).Shrink(0).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					diffStats(c.Key("stats"), totalStats, tok, tok.Diff)
+					diffStatsWithValue(c.Key("stats"), totalStats, totalStatusText, totalSummary, &tok, tok.Diff)
 				})
 			}
 		})
 
-		bodyVisible := len(files) > 0 && (expanded || progress > 0)
 		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY()
 		bodyHadFocus := clip.FocusWithin()
-		if !expanded {
+		if !vis.Expanded {
 			local.focusedRowKey = ""
-			if bodyHadFocus && disclosable && !disabled {
+			if bodyHadFocus && vis.Disclosable && !disabled {
 				headerHandle.Focus(c)
 			}
 		}
-		if !bodyVisible {
+		if !vis.BodyVisible {
 			if len(files) == 0 {
-				cachedTurnChangesIdentities(local, files)
+				local.identities.Sync(0, nil)
 			}
 			clip.Hidden(true)
 			return
 		}
-		clip.Disabled(!expanded).DimDisabled(false).AccessHidden(!expanded)
+		clip.Disabled(!vis.Expanded).DimDisabled(false).AccessHidden(!vis.Expanded)
 
-		hasOverflow := state != nil && o.VisibleLimit > 0 && len(files) > o.VisibleLimit
-		showingAll := state == nil || state.ShowAll
-		visibleCount := len(files)
-		if hasOverflow && !showingAll {
-			visibleCount = o.VisibleLimit
-		}
-		allKeys := cachedTurnChangesIdentities(local, files)
-		visibleFiles := files[:visibleCount]
-		visibleKeys := allKeys[:visibleCount]
-
-		focusedVisible, focusedFolded := false, false
-		if local.focusedRowKey != "" {
-			for i, key := range allKeys {
-				if key != local.focusedRowKey {
-					continue
-				}
-				if i < visibleCount {
-					focusedVisible = true
-				} else {
-					focusedFolded = true
-				}
-				break
+		allKeys := local.identities.Sync(len(files), func(i int) diffviewercore.IdentityInput {
+			f := &files[i]
+			return diffviewercore.IdentityInput{
+				ID:           f.ID,
+				Path:         f.Path,
+				PreviousPath: f.PreviousPath,
+				Kind:         diffviewercore.FileChangeKind(f.Kind),
 			}
-		}
+		})
+		visibleFiles := files[:vis.VisibleCount]
+		visibleKeys := allKeys[:vis.VisibleCount]
 
-		fontKey := currentTurnChangesFontKey(c)
-		countWidth := cachedTurnChangesCountWidth(c, local, fontKey, visibleFiles)
+		fontKey := currentTurnChangesFontKey(c, &tok)
+		var bounds diffviewercore.CountBounds
+		for i := range visibleFiles {
+			bounds.Observe(visibleFiles[i].Stats.Added, visibleFiles[i].Stats.Deleted, diffviewercore.StatsStatus(visibleFiles[i].Stats.Status))
+		}
+		countWidth := local.countWidth.Resolve(fontKey, bounds, func(text string) float32 {
+			return measureCaptionText(c, &tok, text, 400, "tnum")
+		})
 		hasKindColumn := false
 		if !o.HideKindBadges {
-			for _, f := range visibleFiles {
-				if f.Kind != FileModified {
+			for i := range visibleFiles {
+				if visibleFiles[i].Kind != FileModified {
 					hasKindColumn = true
 					break
 				}
 			}
 		}
+		trailingCount := 0
+		if o.OnOpenDiff != nil {
+			trailingCount++
+		}
+		if o.OnOpenFile != nil {
+			trailingCount++
+		}
+		fallbackOpen := o.OnOpenDiff
+		if fallbackOpen == nil {
+			fallbackOpen = o.OnOpenFile
+		}
+
+		// Share one per-frame environment pointer across all rows so row
+		// rendering and click closures never copy TurnChangesOptions or Tokens.
+		rowEnv := turnChangesRowEnv{
+			state:         state,
+			files:         visibleFiles,
+			keys:          visibleKeys,
+			o:             o,
+			tok:           tok,
+			iconPalette:   icons.NewFileTypePalette(tok, tok.Text.Muted),
+			countWidth:    countWidth,
+			listWidth:     local.listWidth,
+			fontKey:       fontKey,
+			hasKindColumn: hasKindColumn,
+			trailingCount: trailingCount,
+			fallbackOpen:  fallbackOpen,
+			reduced:       reduced,
+			disabled:      disabled || !vis.Expanded,
+		}
 
 		var inner ui.Element
 		clip.Children(func() {
-			if disclosable && expanded {
+			if vis.Disclosable && vis.Expanded {
 				c.OnShortcut(0, ui.KeyEscape, func() {
 					state.Expanded = false
 					headerHandle.Focus(c)
@@ -563,35 +398,40 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 				Background(bodyBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
 			svc := c.Services()
 			inner.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-				if r.W > 0 && math.Abs(float64(r.W-local.listWidth)) > 0.5 {
+				if diffviewercore.ListWidthChanged(local.listWidth, r.W) {
 					local.listWidth = r.W
 					svc.Invalidate()
 				}
 			})
 			inner.Children(func() {
-				iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 				nextFocusedRow := ""
-				for i, f := range visibleFiles {
-					rowKey := visibleKeys[i]
-					if renderTurnChangesRow(c, state, f, rowKey, i, countWidth, hasKindColumn, local.listWidth, fontKey, o, tok, iconPalette, reduced, disabled || !expanded) {
-						nextFocusedRow = rowKey
+				for i := range visibleFiles {
+					if renderTurnChangesRow(c, &rowEnv, i) {
+						nextFocusedRow = visibleKeys[i]
 					}
 				}
 
 				footerFocused := false
-				if (hasOverflow && state != nil) || o.OnOpenAll != nil {
-					footerFocused = renderTurnChangesFooter(c, state, toggleMoreHandle, len(files)-visibleCount, hasOverflow, showingAll, o.OnOpenAll, tok, reduced)
+				if (vis.HasOverflow && state != nil) || o.OnOpenAll != nil {
+					footerFocused = renderTurnChangesFooter(c, state, toggleMoreHandle, vis.HiddenCount, vis.HasOverflow, vis.ShowingAll, o.OnOpenAll, &tok, reduced)
 				}
 
-				// If keyboard focus lived inside a row that was externally
-				// removed or folded behind VisibleLimit, recover cleanly to
-				// the fold toggle (when folded) or card header (when deleted).
-				if expanded && !disabled && bodyHadFocus && !footerFocused && local.focusedRowKey != "" && !focusedVisible {
-					if focusedFolded && hasOverflow && state != nil {
-						toggleMoreHandle.Focus(c)
-					} else if disclosable {
-						headerHandle.Focus(c)
-					}
+				switch diffviewercore.ResolveTurnFocusRecovery(
+					allKeys,
+					vis.VisibleCount,
+					local.focusedRowKey,
+					vis.Expanded,
+					disabled,
+					bodyHadFocus,
+					footerFocused,
+					vis.HasOverflow,
+					hasState,
+					vis.Disclosable,
+				) {
+				case diffviewercore.FocusRecoverToggleMore:
+					toggleMoreHandle.Focus(c)
+				case diffviewercore.FocusRecoverHeader:
+					headerHandle.Focus(c)
 				}
 				local.focusedRowKey = nextFocusedRow
 			})
@@ -599,7 +439,7 @@ func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o T
 		if progress < 1 {
 			clip.Height(progress * inner.LayoutBounds().H)
 		}
-		inner.Opacity(max(0, min(1, (progress-.2)/.8)))
+		inner.Opacity(vis.BodyOpacity)
 	})
 }
 
@@ -611,7 +451,7 @@ func renderTurnChangesFooter(
 	hasOverflow bool,
 	showingAll bool,
 	onOpenAll func(),
-	tok theme.Tokens,
+	tok *theme.Tokens,
 	reduced bool,
 ) bool {
 	footer := ui.Row(c.Key("card-footer")).FillWidth().MinWidth(0).MinHeight(turnChangesFooterMinHeight).
@@ -621,23 +461,24 @@ func renderTurnChangesFooter(
 	footer.Children(func() {
 		style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
 		if hasOverflow && state != nil {
+			key := diffviewercore.ResolveShowMoreKey(showingAll, hiddenCount)
 			var label string
 			var icon *ui.SVG
 			if showingAll {
-				label = i18n.Text(c, "turnChangesShowLess", nil)
+				label = i18n.Text(c, key, nil)
 				icon = icons.ChevronUp()
 			} else {
-				if hiddenCount == 1 {
-					label = i18n.Text(c, "turnChangesShowMoreSingle", nil)
+				if key == "turnChangesShowMore" {
+					label = i18n.Text(c, key, map[string]any{"count": hiddenCount})
 				} else {
-					label = i18n.Text(c, "turnChangesShowMore", map[string]any{"count": hiddenCount})
+					label = i18n.Text(c, key, nil)
 				}
 				icon = icons.ChevronDown()
 			}
 			toggle := button.Button(c.Key("toggle-more"), label, button.Options{
 				Icon:  icon,
 				Style: style,
-			}).Bind(toggleMoreHandle).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
+			}).Bind(toggleMoreHandle).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
 			tok.ConfigureFocusRing(toggle, false).FocusRingOffset(-1)
 			toggle.OnClick(func() {
 				state.ShowAll = !state.ShowAll
@@ -648,7 +489,7 @@ func renderTurnChangesFooter(
 			openAll := button.Button(c.Key("open-all"), i18n.Text(c, "turnChangesOpenAll", nil), button.Options{
 				Icon:  icons.FileDiff(),
 				Style: style,
-			}).Height(turnChangesRowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
+			}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
 			tok.ConfigureFocusRing(openAll, false).FocusRingOffset(-1)
 			openAll.OnClick(onOpenAll)
 		}

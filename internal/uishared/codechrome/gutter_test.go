@@ -11,18 +11,13 @@ import (
 )
 
 func BenchmarkGutterWidth(b *testing.B) {
-	for _, measure := range []struct {
-		name  string
-		width func(float32, int) float32
-	}{{"code", codechrome.GutterWidth}, {"diff", codechrome.DiffGutterWidth}} {
-		for _, lines := range []int{100, 100_000, math.MaxInt} {
-			b.Run(measure.name+"/"+strconv.Itoa(lines), func(b *testing.B) {
-				b.ReportAllocs()
-				for b.Loop() {
-					measure.width(7.8, lines)
-				}
-			})
-		}
+	for _, lines := range []int{100, 100_000, math.MaxInt} {
+		b.Run("code/"+strconv.Itoa(lines), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				codechrome.GutterWidth(7.8, lines)
+			}
+		})
 	}
 }
 
@@ -37,22 +32,21 @@ func TestGutterWidthsAtDecimalBoundaries(t *testing.T) {
 	for _, n := range counts {
 		digits := max(3, len(strconv.Itoa(max(n, 1))))
 		for _, width := range []float32{-1, 0, float32(math.NaN()), .125, 7.8, 8, 1<<24 + 2, math.MaxFloat32} {
-			var want [2]float32
+			var want float32
 			if width > 0 {
 				w := float32(digits)*width + width*1.5 + 4
-				want = [2]float32{float32(math.Ceil(float64(w))), float32(math.Ceil(float64(w + 6)))}
+				want = float32(math.Ceil(float64(w)))
 			}
-			got := [2]float32{codechrome.GutterWidth(width, n), codechrome.DiffGutterWidth(width, n)}
+			got := codechrome.GutterWidth(width, n)
 			if got != want {
-				t.Errorf("%d lines at width %g: gutters %v, want %v", n, width, got, want)
+				t.Errorf("%d lines at width %g: gutter %v, want %v", n, width, got, want)
 			}
 		}
 		if n >= 100 {
 			if allocs := testing.AllocsPerRun(100, func() {
 				codechrome.GutterWidth(7.8, n)
-				codechrome.DiffGutterWidth(7.8, n)
 			}); allocs != 0 {
-				t.Errorf("%d lines: gutter widths allocated %g times, want zero", n, allocs)
+				t.Errorf("%d lines: gutter width allocated %g times, want zero", n, allocs)
 			}
 		}
 	}
@@ -74,15 +68,6 @@ func TestGutterGeometryHelpers(t *testing.T) {
 	}
 	if gw := codechrome.GutterWidth(7.8, 10); gw != 40 {
 		t.Fatalf("GutterWidth(7.8, 10) = %v, want ceil(39.1)=40", gw)
-	}
-	if dgw := codechrome.DiffGutterWidth(8, 10); dgw != 46 {
-		t.Fatalf("DiffGutterWidth(8, 10) = %v, want 46", dgw)
-	}
-	if dgw := codechrome.DiffGutterWidth(8, 10000); dgw != 62 {
-		t.Fatalf("DiffGutterWidth(8, 10000) = %v, want 62", dgw)
-	}
-	if dgw := codechrome.DiffGutterWidth(7.8, 10); dgw != 46 {
-		t.Fatalf("DiffGutterWidth(7.8, 10) = %v, want ceil(45.1)=46", dgw)
 	}
 	if right := codechrome.GutterNumberRight(10, 56, 8); right != 58 {
 		t.Fatalf("GutterNumberRight(10, 56, 8) = %v, want 58", right)
