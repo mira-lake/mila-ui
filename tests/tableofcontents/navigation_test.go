@@ -3,9 +3,11 @@ package tableofcontents_test
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
@@ -27,44 +29,61 @@ func TestProgressBoundaries(t *testing.T) {
 		t.Fatal(i)
 	}
 }
+
 func TestNavigationIdentityKeyboardAndIdle(t *testing.T) {
-	var s tableofcontents.State
+	var state tableofcontents.State
 	var chosen string
-	items := []tableofcontents.Item{{ID: "a", Label: "Repeated", Level: 1}, {ID: "b", Label: "重复 Unicode 中文 heading wraps across multiple lines", Level: 3, Position: 400}, {ID: "c", Label: "Repeated", Level: 2, Position: 800}}
-	r := tableofcontents.Reading{Max: 900, Height: 200}
-	o := tableofcontents.Options{Height: 150, OnNavigate: func(id string) { chosen = id }}
-	tt := ui.NewTester(func(c *ui.Context) { tableofcontents.Navigation(c, &s, items, r, o) }, 180, 220)
-	if err := tt.Click(items[1].Label); err != nil {
+	initial := []tableofcontents.Item{
+		{ID: "a", Label: "Repeated", Level: 1},
+		{ID: "b", Label: "重复 Unicode 中文 heading wraps across multiple lines", Level: 3, Position: 400},
+		{ID: "c", Label: "Repeated", Level: 2, Position: 800},
+	}
+	itemsSig := ui.NewSignalFunc(initial, slices.Equal)
+	reading := ui.NewSignal(tableofcontents.Reading{Max: 900, Height: 200})
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
+			Height:        150,
+			ItemsReader:   itemsSig,
+			ReadingReader: reading,
+			OnNavigate:    func(id string) { chosen = id },
+		})
+	}, testkit.WithSize(180, 220))
+
+	if err := h.Click(initial[1].Label); err != nil {
 		t.Fatal(err)
 	}
 	if chosen != "b" {
 		t.Fatal(chosen)
 	}
 	// Reordering the live headings preserves focus by ID.
-	items[1], items[2] = items[2], items[1]
-	items[1].Position, items[2].Position = 400, 800
-	tt.Frame()
+	swapped := slices.Clone(itemsSig.Peek())
+	swapped[1], swapped[2] = swapped[2], swapped[1]
+	swapped[1].Position, swapped[2].Position = 400, 800
+	itemsSig.Set(swapped)
+	h.Frame()
 	chosen = ""
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if chosen != "b" {
 		t.Fatalf("focus followed the previous index: activated %q", chosen)
 	}
-	tt.Key(0, ui.KeyHome)
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyHome)
+	h.Key(0, ui.KeyEnter)
 	if chosen != "a" {
 		t.Fatal(chosen)
 	}
-	r.Y = 650
-	tt.Frame()
-	tt.Advance(time.Second)
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("static navigation keeps animating")
+	cur := reading.Peek()
+	cur.Y = 650
+	reading.Set(cur)
+	h.Frame()
+	h.Advance(time.Second)
+	h.Advance(time.Second)
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("static navigation keeps animating: pending=%v timers=%d", h.FrameRequested(), h.Timers())
 	}
-	items = []tableofcontents.Item{{ID: "new", Label: "Replacement"}}
-	tt.Frame()
-	tt.Advance(time.Second)
-	if err := tt.Click("Replacement"); err != nil {
+	itemsSig.Set([]tableofcontents.Item{{ID: "new", Label: "Replacement"}})
+	h.Frame()
+	h.Advance(time.Second)
+	if err := h.Click("Replacement"); err != nil {
 		t.Fatal(err)
 	}
 	if chosen != "new" {
@@ -72,98 +91,147 @@ func TestNavigationIdentityKeyboardAndIdle(t *testing.T) {
 	}
 }
 
-func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
+func TestRowTurnoverKeepsElementsBounded(t *testing.T) {
 	var state tableofcontents.State
-	var rows []tableofcontents.Item
-	setRow := func(id string) { rows = []tableofcontents.Item{{ID: id, Label: id}} }
-	setRow("Initial row")
-	var registered int
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, rows, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
-		// MyGo registers native focus handles for the lifetime of the window.
-		registered = testkit.RegisteredRefs(t, c)
-	}, 640, 480)
-	tt.Frame()
-	want := registered
+	itemsSig := ui.NewSignalFunc([]tableofcontents.Item{{ID: "Initial row", Label: "Initial row"}}, slices.Equal)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
+			ReduceMotion: true,
+			ItemsReader:  itemsSig,
+		})
+	}, testkit.WithSize(640, 480))
+
+	h.Frame()
+	wantNodes := len(h.AccessAll())
 	for i := range 10 {
 		id := fmt.Sprintf("Replacement %d", i)
-		setRow(id)
-		tt.Frame()
-		if !tt.HasText(id) {
+		itemsSig.Set([]tableofcontents.Item{{ID: id, Label: id}})
+		h.Frame()
+		if !h.HasText(id) {
 			t.Fatalf("replacement %q did not render", id)
 		}
-		if registered != want {
-			t.Fatalf("replacement %d registered %d handles, want %d", i, registered, want)
+		if got := len(h.AccessAll()); got != wantNodes {
+			t.Fatalf("replacement %d produced %d access nodes, want %d", i, got, wantNodes)
 		}
 	}
 }
 
 func TestNavigationHoverAndPressUseSemanticSurfaces(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
-		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
-			a := theme.NewAppearance(options)
-			tok := a.Tokens()
 			var state tableofcontents.State
 			var activated string
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				tableofcontents.Navigation(c, &state, []tableofcontents.Item{{ID: "intro", Label: "Introduction"}},
+			h := testkit.New(t, func() {
+				tableofcontents.Navigation(&state, []tableofcontents.Item{{ID: "intro", Label: "Introduction"}},
 					tableofcontents.Reading{ActiveID: "intro"},
 					tableofcontents.Options{OnNavigate: func(id string) { activated = id }})
-			}, 320, 140)
-			row, ok := tt.AccessByRole(ui.RoleButton, "Introduction")
+			}, testkit.WithSize(320, 140), testkit.WithAppearanceOptions(options))
+
+			tok := h.Tokens().Peek()
+			row, ok := h.AccessByRole(ui.RoleButton, "Introduction")
 			if !ok {
 				t.Fatal("heading button is missing")
 			}
-			x, y := row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2
-			check := func(state string, want ui.Color) {
+			pt := ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2}
+			check := func(phase string, want s.Color) {
 				t.Helper()
-				got := tt.Image().RGBAAt(int(x), int(y))
-				if got != (color.RGBA{want.R, want.G, want.B, want.A}) {
-					t.Fatalf("%s heading face = %v, want %v", state, got, want)
+				got := h.Image().RGBAAt(int(pt.X), int(pt.Y))
+				if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
+					t.Fatalf("%s heading face = %v, want %v", phase, got, want)
 				}
 			}
-			tt.Move(x, y)
+			h.MoveTo(pt)
 			check("hovered", tok.Surface.Hover)
-			tt.Press(x, y)
+			h.Press(pt, 0)
 			check("pressed", tok.Surface.Pressed)
-			tt.Release(x, y)
+			h.Release(pt)
 			if activated != "intro" {
 				t.Fatalf("heading activated %q, want intro", activated)
 			}
 		})
 	}
+
+	t.Run("live-theme-switch-preserves-focus", func(t *testing.T) {
+		var state tableofcontents.State
+		var activated string
+		h := testkit.New(t, func() {
+			tableofcontents.Navigation(&state, []tableofcontents.Item{
+				{ID: "intro", Label: "Introduction", Position: 0},
+				{ID: "body", Label: "Body", Position: 100},
+			}, tableofcontents.Reading{Y: 200, Max: 200, Height: 50}, tableofcontents.Options{
+				ReduceMotion: true,
+				OnNavigate:   func(id string) { activated = id },
+			})
+		}, testkit.WithSize(320, 140), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+
+		if err := h.Focus("Body"); err != nil {
+			t.Fatal(err)
+		}
+		for _, next := range []theme.AppearanceOptions{
+			{Mode: theme.AppearanceDark},
+			{Mode: theme.AppearanceBlack},
+			{Mode: theme.AppearanceBlack, HighContrast: true},
+			{Mode: theme.AppearanceLight},
+		} {
+			h.SetAppearanceOptions(next)
+			if !h.Focused("Body") {
+				t.Fatalf("theme switch %+v dropped keyboard focus", next)
+			}
+			row := directoryButton(t, h, "Body").Bounds
+			pt := ui.Point{X: row.X + row.W - 16, Y: row.Y + row.H/2}
+			h.MoveTo(pt)
+			want := h.Tokens().Peek().Surface.Hover
+			got := h.Image().RGBAAt(int(pt.X), int(pt.Y))
+			if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: want.A}) {
+				t.Fatalf("after theme switch %+v hover = %v, want %v", next, got, want)
+			}
+			checkDot(t, h.Image(), row.X+4, row.Y+row.H-5, markColor(h))
+		}
+		h.Key(0, ui.KeyEnter)
+		if activated != "body" {
+			t.Fatalf("activated %q after theme switches, want body", activated)
+		}
+	})
 }
 
-func TestNavigationRetiresHandlesOnUnmountAndStateReplacement(t *testing.T) {
+func TestNavigationRetiresStateOnUnmountAndStateReplacement(t *testing.T) {
+	// Close must be nil-safe and idempotent.
+	var nilState *tableofcontents.State
+	nilState.Close()
+
 	for _, unmount := range []bool{false, true} {
 		t.Run(fmt.Sprintf("unmount=%t", unmount), func(t *testing.T) {
-			state := new(tableofcontents.State)
-			mounted := true
 			items := []tableofcontents.Item{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}}
-			var registered int
-			tt := ui.NewTester(func(c *ui.Context) {
-				if mounted {
-					tableofcontents.Navigation(c, state, items, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
-				}
-				registered = testkit.RegisteredRefs(t, c)
-			}, 500, 260)
-			// One viewport, one origin and one handle per row, with room for the
-			// previous frame's handles during a same-slot replacement.
-			bound := 2 * (len(items) + 2)
+			mounted := ui.NewSignal(true)
+			stateSig := ui.NewSignal(new(tableofcontents.State))
+			h := testkit.New(t, func() {
+				ui.Show(mounted.Get, func() {
+					ui.Dynamic(func() {
+						st := stateSig.Get()
+						tableofcontents.Navigation(st, items, tableofcontents.Reading{}, tableofcontents.Options{ReduceMotion: true})
+					})
+				})
+			}, testkit.WithSize(500, 260))
+
+			wantNodes := len(h.AccessAll())
 			for range 12 {
+				prev := stateSig.Peek()
 				if unmount {
-					mounted = false
-					tt.Frame()
+					mounted.Set(false)
+					h.Frame()
 				}
-				state = new(tableofcontents.State)
-				mounted = true
-				tt.Frame()
-				if !tt.HasText("Third") || registered > bound {
-					t.Fatalf("registered %d handles after turnover, bound %d", registered, bound)
+				stateSig.Set(new(tableofcontents.State))
+				mounted.Set(true)
+				h.Frame()
+				prev.Close()
+				prev.Close()
+				if !h.HasText("Third") || len(h.AccessAll()) != wantNodes {
+					t.Fatalf("access nodes = %d after turnover, want %d", len(h.AccessAll()), wantNodes)
 				}
 			}
 		})
@@ -171,21 +239,26 @@ func TestNavigationRetiresHandlesOnUnmountAndStateReplacement(t *testing.T) {
 }
 
 func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
-	items := []tableofcontents.Item{{ID: "first", Label: "Chapter", Level: 1}, {ID: "nested", Label: "Section", Level: 3, Position: 80}, {ID: "end", Label: "End", Level: 2, Position: 160}}
+	items := []tableofcontents.Item{
+		{ID: "first", Label: "Chapter", Level: 1},
+		{ID: "nested", Label: "Section", Level: 3, Position: 80},
+		{ID: "end", Label: "End", Level: 2, Position: 160},
+	}
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(dir), func(t *testing.T) {
 			var state tableofcontents.State
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Y: 115, Max: 180, Height: 30}, tableofcontents.Options{Height: 120, ReduceMotion: true})
-			}, 156, 180)
-			tt.SetDirection(dir)
-			tt.Frame()
-			img := tt.Image()
+			h := testkit.New(t, func() {
+				tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 115, Max: 180, Height: 30}, tableofcontents.Options{
+					Height:       120,
+					ReduceMotion: true,
+				})
+			}, testkit.WithSize(156, 180), testkit.WithMode(theme.AppearanceLight))
+			h.SetDirection(dir)
+			h.Frame()
+			img := h.Image()
 			inkInset := func(label string, laneClearance int) int {
 				t.Helper()
-				btn, ok := tt.AccessByRole(ui.RoleButton, label)
+				btn, ok := h.AccessByRole(ui.RoleButton, label)
 				if !ok {
 					t.Fatalf("heading %q missing", label)
 				}
@@ -207,8 +280,7 @@ func TestNavigationMirrorsNestedPaddingAndProgressLane(t *testing.T) {
 			if p, q := inkInset("Chapter", 16), inkInset("Section", 36); p < 24 || p > 27 || q < 48 || q > 51 {
 				t.Fatalf("logical start ink insets are %v and %v, want close to 24 and 48", p, q)
 			}
-			accent := appearance.Tokens().Selection.Mark
-			want := color.RGBA{accent.R, accent.G, accent.B, accent.A}
+			want := markColor(h)
 			pixels := 0
 			for y := 25; y < 135; y++ {
 				for x := 0; x < 40; x++ {
@@ -238,51 +310,59 @@ func TestNavigationFocusForRepeatedAndEmptyIDs(t *testing.T) {
 	}
 	var state tableofcontents.State
 	var chosen []string
-	o := tableofcontents.Options{Height: 210, OnNavigate: func(id string) { chosen = append(chosen, id) }}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{}, o)
-	}, 320, 280)
-	if err := tt.Click("Overview"); err != nil {
+	itemsSig := ui.NewSignalFunc(items, slices.Equal)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
+			Height:      210,
+			ItemsReader: itemsSig,
+			OnNavigate:  func(id string) { chosen = append(chosen, id) },
+		})
+	}, testkit.WithSize(320, 280))
+
+	if err := h.Click("Overview"); err != nil {
 		t.Fatal(err)
 	}
 	for i, item := range items {
 		if i > 0 {
-			tt.Key(0, ui.KeyDown)
+			h.Key(0, ui.KeyDown)
 		}
 		chosen = nil
-		tt.Key(0, ui.KeyEnter)
-		if !tt.Focused(item.Label) || len(chosen) != 1 || chosen[0] != item.ID {
-			t.Fatalf("row %q: focused=%v, navigation=%q", item.Label, tt.Focused(item.Label), chosen)
+		h.Key(0, ui.KeyEnter)
+		if !h.Focused(item.Label) || len(chosen) != 1 || chosen[0] != item.ID {
+			t.Fatalf("row %q: focused=%v, navigation=%q", item.Label, h.Focused(item.Label), chosen)
 		}
 	}
 	// Move an unrelated heading before the focused second occurrence.
-	tt.Key(0, ui.KeyUp)
-	items = append([]tableofcontents.Item{items[4]}, items[:4]...)
-	tt.Frame()
-	if !tt.Focused("Second untitled section") {
+	h.Key(0, ui.KeyUp)
+	reordered := append([]tableofcontents.Item{items[4]}, items[:4]...)
+	itemsSig.Set(reordered)
+	h.Frame()
+	if !h.Focused("Second untitled section") {
 		t.Fatal("moving a different ID lost the focused heading")
 	}
-	tt.Key(0, ui.KeyHome)
-	if !tt.Focused("Appendix") {
+	h.Key(0, ui.KeyHome)
+	if !h.Focused("Appendix") {
 		t.Fatal("Home did not follow the new order")
 	}
 }
 
 func TestReplacedHeadingDoesNotReceivePendingClick(t *testing.T) {
 	var state tableofcontents.State
-	items := []tableofcontents.Item{{ID: "start", Label: "Introduction"}}
+	itemsSig := ui.NewSignalFunc([]tableofcontents.Item{{ID: "start", Label: "Introduction"}}, slices.Equal)
 	var chosen []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			OnNavigate: func(id string) { chosen = append(chosen, id) },
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
+			ItemsReader: itemsSig,
+			OnNavigate:  func(id string) { chosen = append(chosen, id) },
 		})
-	}, 260, 180)
-	box := directoryButton(t, tt, "Introduction").Bounds
-	x, y := box.X+box.W/2, box.Y+box.H/2
-	tt.Press(x, y)
-	items[0] = tableofcontents.Item{ID: "end", Label: "Conclusion"}
-	tt.Frame()
-	tt.Release(x, y)
+	}, testkit.WithSize(260, 180))
+
+	box := directoryButton(t, h, "Introduction").Bounds
+	pt := ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
+	h.Press(pt, 0)
+	itemsSig.Set([]tableofcontents.Item{{ID: "end", Label: "Conclusion"}})
+	h.Frame()
+	h.Release(pt)
 	if len(chosen) != 0 {
 		t.Fatalf("replacing a pressed heading navigated to %q", chosen)
 	}
@@ -290,11 +370,69 @@ func TestReplacedHeadingDoesNotReceivePendingClick(t *testing.T) {
 
 func TestNavigationWithoutCallerState(t *testing.T) {
 	chosen := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, nil, []tableofcontents.Item{{ID: "first", Label: "First"}}, tableofcontents.Reading{}, tableofcontents.Options{OnNavigate: func(id string) { chosen = id }})
-	}, 200, 140)
-	tt.Frame()
-	if err := tt.Click("First"); err != nil || chosen != "first" {
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(nil, []tableofcontents.Item{{ID: "first", Label: "First"}}, tableofcontents.Reading{}, tableofcontents.Options{
+			OnNavigate: func(id string) { chosen = id },
+		})
+	}, testkit.WithSize(200, 140))
+
+	h.Frame()
+	if err := h.Click("First"); err != nil || chosen != "first" {
 		t.Fatalf("activation = %q, %v", chosen, err)
+	}
+}
+
+func TestNavigationTypedNilReadersAndCallerCallbacksPreserved(t *testing.T) {
+	var (
+		nilLabel   *ui.Signal[string]
+		nilHeight  *ui.Signal[float32]
+		nilReduce  *ui.Memo[bool]
+		nilItems   *ui.Signal[[]tableofcontents.Item]
+		nilReading *ui.Signal[tableofcontents.Reading]
+	)
+	drawOverCount := 0
+	observed := 0
+	chosen := ""
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(nil, []tableofcontents.Item{
+			{ID: "one", Label: "One"},
+			{ID: "two", Label: "Two", Position: 100},
+		}, tableofcontents.Reading{Y: 100, Max: 200, Height: 40}, tableofcontents.Options{
+			Label:              "Guide",
+			LabelReader:        nilLabel,
+			Height:             140,
+			HeightReader:       nilHeight,
+			ReduceMotion:       true,
+			ReduceMotionReader: nilReduce,
+			ItemsReader:        nilItems,
+			ReadingReader:      nilReading,
+			OnNavigate:         func(id string) { chosen = id },
+		}).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
+			drawOverCount++
+		}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				observed++
+			}
+		})
+	}, testkit.WithSize(220, 180))
+
+	if drawOverCount == 0 {
+		t.Fatal("caller DrawOver on Navigation root was clobbered")
+	}
+	if _, ok := h.AccessByRole(ui.RoleNavigation, "Guide"); !ok {
+		t.Fatal("typed-nil LabelReader did not fall back to static Label")
+	}
+	if err := h.Click("Two"); err != nil {
+		t.Fatal(err)
+	}
+	if chosen != "two" {
+		t.Fatalf("chosen = %q, want two", chosen)
+	}
+	if observed == 0 {
+		t.Fatal("caller ObserveInput on Navigation root was clobbered")
+	}
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("static navigation with typed-nil readers did not stay idle: pending=%v timers=%d",
+			h.FrameRequested(), h.Timers())
 	}
 }

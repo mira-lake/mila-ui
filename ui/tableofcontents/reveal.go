@@ -2,90 +2,296 @@ package tableofcontents
 
 import (
 	"math"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	revealInset       = float32(6)
+	scrollSpringOmega = 2 * math.Pi / 0.5
+)
+
 type activeRow struct {
-	handle      *ui.Handle
+	key         string
 	top, height float32
 }
 
 func (r activeRow) moved(previous activeRow) bool {
 	// Subtracting scrolled window coordinates may introduce subpixel drift.
-	return r.handle != previous.handle || math.Abs(float64(r.top-previous.top)) > .25 || math.Abs(float64(r.height-previous.height)) > .25
+	return r.key != previous.key || math.Abs(float64(r.top-previous.top)) > .25 || math.Abs(float64(r.height-previous.height)) > .25
 }
 
-func (s *State) revealActive(c *ui.Context, handle *ui.Handle, origin ui.Rect, reduced bool) activeRow {
-	if handle == nil || origin.H <= 0 {
-		if s.scroll.Scrolling() && s.scrollingTo == s.lastActive.handle {
-			s.jumpTo(s.scroll.Y)
-		}
-		s.lastActive = activeRow{}
-		return activeRow{}
-	}
-	row := handle.Bounds(c)
-	if row.H <= 0 {
-		return activeRow{}
-	}
-	current := activeRow{handle: handle, top: row.Y - origin.Y, height: row.H}
-	if current.moved(s.lastActive) || s.revealPending {
-		if c.Now().Before(s.manualUntil) {
-			s.lastActive = current
-		} else if s.revealRow(c, handle, origin, reduced) {
-			s.lastActive = current
-			s.revealPending = false
-		}
-	}
-	return current
+type scrollGlide struct {
+	active       bool
+	keyboard     bool
+	targetKey    string
+	currentY     float64
+	targetY      float64
+	velocity     float64
+	lastAppliedY float32
+	hasApplied   bool
+	stamp        time.Time
 }
 
-// revealRow reports whether committed directory geometry is available.
-func (s *State) revealRow(c *ui.Context, handle *ui.Handle, origin ui.Rect, reduced bool) bool {
-	row := handle.Bounds(c)
-	viewport := s.scroll.Bounds(c)
-	const inset = float32(6)
-	if row.H <= 0 || origin.H <= 0 || viewport.H <= 0 {
+func (s *State) stopGlide() {
+	s.glide = scrollGlide{}
+}
+
+func (s *State) cancelForManualScroll(now time.Time) {
+	s.stopGlide()
+	s.manualUntil = now.Add(2 * time.Second)
+}
+
+func (s *State) rowScrollRange(viewport, column ui.Element, key string) (curY, targetY, minVis, maxVis, maxY float32, inView, ok bool) {
+	if key == "" {
+		return 0, 0, 0, 0, 0, false, false
+	}
+	rowEl, exists := s.rowSlots.Get(key)
+	if !exists {
+		return 0, 0, 0, 0, 0, false, false
+	}
+	row := rowEl.LayoutBounds()
+	origin := column.LayoutBounds()
+	vp := viewport.LayoutBounds()
+	if row.H <= 0 || origin.H <= 0 || vp.H <= 0 {
+		return 0, 0, 0, 0, 0, false, false
+	}
+	maxY = max(float32(0), origin.H-vp.H)
+	curY = max(float32(0), min(vp.Y-origin.Y, maxY))
+	localTop := row.Y - origin.Y
+	if row.H > vp.H-2*revealInset {
+		topTarget := max(float32(0), min(localTop-revealInset, maxY))
+		minVis, maxVis = topTarget, topTarget
+		targetY = topTarget
+	} else {
+		minVis = max(float32(0), min(localTop+row.H-vp.H+revealInset, maxY))
+		maxVis = max(float32(0), min(localTop-revealInset, maxY))
+		if minVis > maxVis {
+			minVis = maxVis
+		}
+		switch {
+		case row.Y < vp.Y+revealInset:
+			targetY = maxVis
+		case row.Y+row.H > vp.Y+vp.H-revealInset:
+			targetY = minVis
+		default:
+			inView = true
+			targetY = curY
+		}
+	}
+	return curY, targetY, minVis, maxVis, maxY, inView, true
+}
+
+func (s *State) rowTargetY(viewport, column ui.Element, key string) (curY, targetY float32, inView, ok bool) {
+	curY, targetY, _, _, _, inView, ok = s.rowScrollRange(viewport, column, key)
+	return curY, targetY, inView, ok
+}
+
+func (s *State) refreshGlide(now time.Time, viewport, column ui.Element, reduced bool) bool {
+	if !s.glide.active {
 		return false
 	}
-	// TrackScroll can already be advancing the next frame's offset.
-	// Derive the target entirely from one committed layout.
-	y := viewport.Y - origin.Y
-	if row.Y < viewport.Y+inset || row.H > viewport.H-2*inset {
-		y = row.Y - origin.Y - inset
-	} else if row.Y+row.H > viewport.Y+viewport.H-inset {
-		y = row.Y - origin.Y + row.H - viewport.H + inset
-	} else if !s.scroll.Scrolling() {
-		return true
-	}
-	// If the row is visible during an older glide, keep it visible as that glide ends.
-	if reduced {
-		s.jumpTo(y)
-	} else {
-		s.scrollingTo = handle
-		s.scroll.ScrollTo(0, y, ui.Smooth)
-	}
-	return true
+	_, gliding := s.revealRow(now, viewport, column, s.glide.targetKey, reduced, s.glide.keyboard)
+	return gliding
 }
 
-// A keyboard reveal may be heading to a different row than the reading marker.
-func (s *State) settleReveal(c *ui.Context, origin ui.Rect, reduced bool) {
-	target := s.scrollingTo
-	switch {
-	case !s.scroll.Scrolling():
-		s.scrollingTo = nil
-	case target == nil || *target == (ui.Handle{}):
-		s.jumpTo(s.scroll.Y)
-	case reduced:
-		if !s.revealRow(c, target, origin, true) {
-			s.jumpTo(s.scroll.Y)
+func (s *State) revealActive(now time.Time, viewport, column ui.Element, key string, reduced bool) (activeRow, bool) {
+	if key == "" {
+		if s.glide.active && !s.glide.keyboard && s.glide.targetKey == s.lastActive.key {
+			s.stopGlide()
+		}
+		s.lastActive = activeRow{}
+		s.revealPending = false
+		return activeRow{}, s.glide.active
+	}
+	origin := column.LayoutBounds()
+	if origin.H <= 0 {
+		s.revealPending = true
+		return activeRow{}, s.glide.active
+	}
+	rowEl, ok := s.rowSlots.Get(key)
+	if !ok {
+		s.revealPending = true
+		return activeRow{}, s.glide.active
+	}
+	row := rowEl.LayoutBounds()
+	if row.H <= 0 {
+		s.revealPending = true
+		return activeRow{}, s.glide.active
+	}
+	current := activeRow{key: key, top: row.Y - origin.Y, height: row.H}
+	if current.moved(s.lastActive) || s.revealPending {
+		// Preserve an in-flight keyboard reveal across viewport resize or row
+		// reflow while the reading-active key itself has not changed.
+		if s.glide.active && s.glide.keyboard && current.key == s.lastActive.key {
+			s.lastActive = current
+			s.revealPending = false
+			s.refreshGlide(now, viewport, column, reduced)
+			return current, s.glide.active
+		}
+		if now.Before(s.manualUntil) {
+			s.lastActive = current
+			s.revealPending = false
+		} else if ready, _ := s.revealRow(now, viewport, column, key, reduced, false); ready {
+			s.lastActive = current
+			s.revealPending = false
+		} else {
+			s.revealPending = true
 		}
 	}
+	return current, s.glide.active
 }
 
-func (s *State) jumpTo(y float32) {
-	// TrackScroll adopts the offset directly. Replacing the private state
-	// also discards a glide that would otherwise overwrite it.
-	s.scrollingTo = nil
-	s.scroll = ui.ScrollState{Handle: s.scroll.Handle, Y: y, MaxX: s.scroll.MaxX, MaxY: s.scroll.MaxY}
+// revealRow reports whether committed directory geometry was available and
+// whether a smooth directory glide is now active.
+func (s *State) revealRow(now time.Time, viewport, column ui.Element, key string, reduced, keyboard bool) (ready, gliding bool) {
+	curY, targetY, _, _, _, inView, ok := s.rowScrollRange(viewport, column, key)
+	if !ok {
+		return false, s.glide.active
+	}
+	if inView && !s.glide.active {
+		return true, false
+	}
+	if inView && s.glide.active {
+		// If the row is visible during an older glide, keep it visible as that glide ends.
+		if reduced || (math.Abs(float64(curY)-s.glide.currentY) < 0.25 && math.Abs(s.glide.velocity) < 1) {
+			s.stopGlide()
+			viewport.ScrollTo(0, curY)
+			return true, false
+		}
+		s.glide.keyboard = keyboard
+		s.glide.targetKey = key
+		s.glide.currentY = float64(curY)
+		s.glide.targetY = float64(curY)
+		s.glide.lastAppliedY = curY
+		s.glide.hasApplied = true
+		s.glide.stamp = now
+		return true, true
+	}
+	if math.Abs(float64(targetY-curY)) < 0.25 {
+		s.stopGlide()
+		return true, false
+	}
+	if reduced {
+		s.stopGlide()
+		viewport.ScrollTo(0, targetY)
+		return true, false
+	}
+	if !s.glide.active {
+		s.glide = scrollGlide{
+			active:       true,
+			keyboard:     keyboard,
+			targetKey:    key,
+			currentY:     float64(curY),
+			targetY:      float64(targetY),
+			velocity:     0,
+			lastAppliedY: curY,
+			hasApplied:   true,
+			stamp:        now,
+		}
+	} else {
+		s.glide.keyboard = keyboard
+		s.glide.targetKey = key
+		s.glide.currentY = float64(curY)
+		s.glide.targetY = float64(targetY)
+		s.glide.lastAppliedY = curY
+		s.glide.hasApplied = true
+		s.glide.stamp = now
+	}
+	return true, true
+}
+
+// settleReveal finishes or discards an active directory glide when motion is
+// suppressed or its target row disappears. A keyboard reveal may target a
+// different row than the reading marker, so its own targetKey is preserved.
+func (s *State) settleReveal(viewport, column ui.Element, reduced bool) {
+	if !s.glide.active {
+		return
+	}
+	targetKey := s.glide.targetKey
+	if targetKey == "" {
+		s.stopGlide()
+		return
+	}
+	if _, ok := s.rowSlots.Get(targetKey); !ok {
+		s.stopGlide()
+		return
+	}
+	if reduced {
+		if _, targetY, _, ok := s.rowTargetY(viewport, column, targetKey); ok {
+			viewport.ScrollTo(0, targetY)
+		}
+		s.stopGlide()
+	}
+}
+
+func (s *State) stepGlide(now time.Time, viewport, column ui.Element, reduced bool) bool {
+	if !s.glide.active {
+		return false
+	}
+	curY, targetY, minVis, maxVis, maxY, inView, ok := s.rowScrollRange(viewport, column, s.glide.targetKey)
+	if !ok {
+		s.stopGlide()
+		return false
+	}
+	if s.glide.hasApplied && math.Abs(float64(curY-s.glide.lastAppliedY)) > 1.0 {
+		// External scroll (such as a scrollbar drag) took over.
+		s.cancelForManualScroll(now)
+		return false
+	}
+	if reduced {
+		s.stopGlide()
+		if !inView {
+			viewport.ScrollTo(0, targetY)
+		}
+		return false
+	}
+	// Refresh targetY against live row/viewport geometry so resize or reflow
+	// during a glide settles at the current visible interval without drift.
+	if inView {
+		if s.glide.targetY < float64(minVis) {
+			s.glide.targetY = float64(minVis)
+		} else if s.glide.targetY > float64(maxVis) {
+			s.glide.targetY = float64(maxVis)
+		}
+		if math.Abs(s.glide.currentY-s.glide.targetY) < 0.25 && math.Abs(s.glide.velocity) < 1 {
+			finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
+			s.stopGlide()
+			viewport.ScrollTo(0, finalY)
+			return false
+		}
+	} else {
+		s.glide.targetY = float64(targetY)
+	}
+	elapsed := now.Sub(s.glide.stamp)
+	s.glide.stamp = now
+	if elapsed < 0 || elapsed >= time.Second {
+		finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
+		s.stopGlide()
+		viewport.ScrollTo(0, finalY)
+		return false
+	}
+	if elapsed == 0 {
+		return true
+	}
+	dt := elapsed.Seconds()
+	d := s.glide.currentY - s.glide.targetY
+	exp := math.Exp(-scrollSpringOmega * dt)
+	c2 := s.glide.velocity + scrollSpringOmega*d
+	nextD := (d + c2*dt) * exp
+	nextV := (c2 - scrollSpringOmega*(d+c2*dt)) * exp
+	if math.Abs(nextD) < 0.25 && math.Abs(nextV) < 1 {
+		finalY := max(float32(0), min(float32(s.glide.targetY), maxY))
+		s.stopGlide()
+		viewport.ScrollTo(0, finalY)
+		return false
+	}
+	s.glide.currentY = s.glide.targetY + nextD
+	s.glide.velocity = nextV
+	clampedY := max(float32(0), min(float32(s.glide.currentY), maxY))
+	s.glide.lastAppliedY = clampedY
+	s.glide.hasApplied = true
+	viewport.ScrollTo(0, clampedY)
+	return true
 }

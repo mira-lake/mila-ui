@@ -5,38 +5,23 @@ import (
 	"slices"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 )
-
-func (s *State) advanceMarker(c *ui.Context, target float32, reduced bool) {
-	now := c.Now()
-	elapsed := now.Sub(s.stamp)
-	goal := float64(target)
-	switch {
-	case s.stamp.IsZero(), reduced, target < 0, elapsed < 0, elapsed >= time.Second:
-		s.value = goal
-	case s.value != goal:
-		// Only bounded, nonnegative durations reach the exponential.
-		s.value += (goal - s.value) * -math.Expm1(-22*elapsed.Seconds())
-		if math.Abs(goal-s.value) < .002 {
-			s.value = goal
-		} else {
-			motion.RequestContextFrame(c)
-		}
-	}
-	s.stamp = now
-}
 
 type lanePoint struct{ x, y float32 }
 
 type laneRow struct {
-	activeRow
-	x float32
+	key         string
+	el          ui.Element
+	x           float32
+	top, height float32
 }
 
-// A column owns its local geometry, including while an old layout paints its exit.
+// laneGeometry owns one mounted column's measured track and frozen paint state,
+// including while an exiting host finishes its exit transition.
 type laneGeometry struct {
 	rows    []laneRow
 	points  []lanePoint
@@ -46,6 +31,14 @@ type laneGeometry struct {
 	read, dot ui.Path
 	readY     float32
 	hasRead   bool
+
+	value        float64
+	target       float32
+	stamp        time.Time
+	rtl          bool
+	base, accent s.Color
+	disabled     bool
+	disposed     bool
 }
 
 func (g *laneGeometry) resize(n int) {
@@ -54,27 +47,40 @@ func (g *laneGeometry) resize(n int) {
 	}
 	if n == 0 || n < cap(g.rows)/2 {
 		// Release the paths and their command buffers with a much smaller document.
-		*g = laneGeometry{}
+		g.rows = nil
+		g.points = nil
+		g.path = ui.Path{}
+		g.read = ui.Path{}
+		g.dot = ui.Path{}
+		g.readY = 0
+		g.hasRead = false
 	}
 	clear(g.rows[min(n, len(g.rows)):])
 	g.rows = slices.Grow(g.rows[:0], n)[:n]
 	g.changed = true
 }
 
-func (g *laneGeometry) bind(i int, handle *ui.Handle, x float32) {
-	row := &g.rows[i]
-	row.handle = handle
-	if row.x != x {
-		row.x = x
-		g.changed = true
+func (g *laneGeometry) syncRows(snap tocSnapshot, slots *handlepool.Slots[string]) {
+	g.resize(len(snap.items))
+	for i, item := range snap.items {
+		key := snap.keys[i]
+		el, _ := slots.Get(key)
+		x := 4 + rowIndent(item.Level)
+		row := &g.rows[i]
+		if row.key != key || row.el != el || row.x != x {
+			row.key = key
+			row.el = el
+			row.x = x
+			g.changed = true
+		}
 	}
 }
 
-func (g *laneGeometry) measure(c *ui.Context, originY float32) {
+func (g *laneGeometry) measure(originY float32) {
 	ready := true
 	for i := range g.rows {
 		row := &g.rows[i]
-		box := row.handle.Bounds(c)
+		box := row.el.LayoutBounds()
 		top := box.Y - originY
 		// Subtracting a fractional scroll origin can round the local offset.
 		// Keep it when it still places the row at its committed window Y.
@@ -105,7 +111,10 @@ func (g *laneGeometry) measure(c *ui.Context, originY float32) {
 			for j := 1; j <= 8; j++ {
 				t := float32(j) / 8
 				smooth := t * t * (3 - 2*t)
-				g.points = append(g.points, lanePoint{prev.x + (row.x-prev.x)*smooth, prev.y + (row.top+5-prev.y)*t})
+				g.points = append(g.points, lanePoint{
+					prev.x + (row.x-prev.x)*smooth,
+					prev.y + (row.top+5-prev.y)*t,
+				})
 			}
 		}
 		g.points = append(g.points, lanePoint{row.x, row.top + row.height - 5})
@@ -116,18 +125,40 @@ func (g *laneGeometry) measure(c *ui.Context, originY float32) {
 	}
 }
 
-func (g *laneGeometry) paint(p *ui.Painter, box ui.Rect, rtl bool, value float32, base, accent ui.Color) {
+func (g *laneGeometry) advanceMarker(now time.Time, target float32, reduced bool) (moved, moving bool) {
+	elapsed := now.Sub(g.stamp)
+	goal := float64(target)
+	prev := g.value
+	switch {
+	case g.stamp.IsZero(), reduced, target < 0, elapsed < 0, elapsed >= time.Second:
+		g.value = goal
+	case g.value != goal:
+		if elapsed > 0 {
+			// Only bounded, nonnegative durations reach the exponential.
+			g.value += (goal - g.value) * -math.Expm1(-22*elapsed.Seconds())
+			if math.Abs(goal-g.value) < .002 {
+				g.value = goal
+			}
+		}
+		moving = g.value != goal
+	}
+	g.target = target
+	g.stamp = now
+	return g.value != prev, moving
+}
+
+func (g *laneGeometry) paint(p *ui.Painter, box ui.Rect) {
 	if !paintutil.VisibleOverlap(box, p.Visible()) {
 		return
 	}
 	transform := ui.Translation(box.X, box.Y)
-	if rtl {
+	if g.rtl {
 		transform = ui.Scaling(-1, 1).Then(ui.Translation(box.X+box.W, box.Y))
 	}
-	p.Transform(transform, 0, 0, func() { g.draw(p, value, base, accent) })
+	p.Transform(transform, func() { g.draw(p, float32(g.value), g.base, g.accent) })
 }
 
-func (g *laneGeometry) draw(p *ui.Painter, value float32, base, accent ui.Color) {
+func (g *laneGeometry) draw(p *ui.Painter, value float32, base, accent s.Color) {
 	if len(g.points) == 0 {
 		return
 	}

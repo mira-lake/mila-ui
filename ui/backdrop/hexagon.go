@@ -1,9 +1,10 @@
 package backdrop
 
 import (
-	"math"
+	"reflect"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -50,6 +51,27 @@ func toCoreExitStyle(style HexagonExitStyle) backdropcore.ExitStyle {
 	}
 }
 
+func isNilReader[T any](r ui.Reader[T]) bool {
+	if r == nil {
+		return true
+	}
+	switch x := any(r).(type) {
+	case *ui.Signal[T]:
+		return x == nil
+	case *ui.Memo[T]:
+		return x == nil
+	case *ui.Async[T]:
+		return x == nil
+	}
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
 // HexagonOptions configures the interactive hexagonal honeycomb backdrop.
 // Zero values use defaults tuned for calm empty-state and welcome backdrops:
 // CellSize defaults to 72 DIP, CellGap defaults to 3 DIP, soft perimeter
@@ -57,12 +79,19 @@ func toCoreExitStyle(style HexagonExitStyle) backdropcore.ExitStyle {
 // container bounds), FadeDuration defaults to 1 second, Dismissed is false,
 // ExitStyle defaults to HexagonExitRipple, ExitOrigin defaults to (0.5, 0.48),
 // and ExitDuration defaults to 340 milliseconds.
+//
+// Optional *Reader fields update a mounted backdrop reactively in place without
+// remounting body or losing descendant state. When non-nil (and not typed-nil),
+// a *Reader takes precedence over its corresponding static field.
 type HexagonOptions struct {
 	// CellSize sets the nominal pointy-top hexagon size in DIPs. Together with
 	// CellGap it sets the horizontal center-to-center lattice pitch
 	// (CellSize + CellGap). Non-positive or non-finite values default to 72;
 	// values are clamped to [28, 160].
 	CellSize float32
+
+	// CellSizeReader optionally supplies a reactive CellSize in DIPs.
+	CellSizeReader ui.Reader[float32]
 
 	// CellGap sets the inter-cell spacing parameter in DIPs. Together with
 	// CellSize it sets the lattice pitch (CellSize + CellGap), while the single
@@ -72,19 +101,31 @@ type HexagonOptions struct {
 	// clamped to [1, 16].
 	CellGap float32
 
+	// CellGapReader optionally supplies a reactive CellGap in DIPs.
+	CellGapReader ui.Reader[float32]
+
 	// NoEdgeFade disables soft perimeter falloff so cells paint at full
 	// resting intensity up to the clipped container edge.
 	NoEdgeFade bool
+
+	// NoEdgeFadeReader optionally supplies a reactive NoEdgeFade flag.
+	NoEdgeFadeReader ui.Reader[bool]
 
 	// FadeDuration controls how long a lit cell takes to fade back to its
 	// resting color after the pointer leaves it. Non-positive values default
 	// to 1 second; values are clamped to [150ms, 4s].
 	FadeDuration time.Duration
 
+	// FadeDurationReader optionally supplies a reactive FadeDuration.
+	FadeDurationReader ui.Reader[time.Duration]
+
 	// ReduceMotion disables pointer hover lighting, trail transitions, and
 	// animated exit choreography for this backdrop in addition to window and
 	// system reduced-motion settings.
 	ReduceMotion bool
+
+	// ReduceMotionReader optionally supplies a reactive ReduceMotion override.
+	ReduceMotionReader ui.Reader[bool]
 
 	// Dismissed hides the honeycomb when true. Transitioning from false to true
 	// plays one finite exit animation selected by ExitStyle over ExitDuration
@@ -94,25 +135,41 @@ type HexagonOptions struct {
 	// painting cells and requests zero animation frames.
 	Dismissed bool
 
+	// DismissedReader optionally supplies a reactive Dismissed flag so hosts can
+	// trigger exit choreography and restore the honeycomb without remounting body.
+	DismissedReader ui.Reader[bool]
+
 	// ExitStyle selects the geometric choreography played when Dismissed
 	// transitions from false to true. Empty or unrecognized values default to
 	// HexagonExitRipple.
 	ExitStyle HexagonExitStyle
+
+	// ExitStyleReader optionally supplies a reactive ExitStyle.
+	ExitStyleReader ui.Reader[HexagonExitStyle]
 
 	// ExitOriginX sets the optional normalized horizontal origin in (0, 1] for
 	// HexagonExitRipple. Non-positive, out-of-range, or non-finite values
 	// default to 0.5.
 	ExitOriginX float32
 
+	// ExitOriginXReader optionally supplies a reactive ExitOriginX.
+	ExitOriginXReader ui.Reader[float32]
+
 	// ExitOriginY sets the optional normalized vertical origin in (0, 1] for
 	// HexagonExitRipple. Non-positive, out-of-range, or non-finite values
 	// default to 0.48.
 	ExitOriginY float32
 
+	// ExitOriginYReader optionally supplies a reactive ExitOriginY.
+	ExitOriginYReader ui.Reader[float32]
+
 	// ExitDuration overrides the duration of the Dismissed exit choreography.
 	// Non-positive values default to 340 milliseconds; positive values are
 	// clamped to [120ms, 1200ms].
 	ExitDuration time.Duration
+
+	// ExitDurationReader optionally supplies a reactive ExitDuration.
+	ExitDurationReader ui.Reader[time.Duration]
 
 	// OnExitComplete is invoked once after a false -> true Dismissed transition
 	// finishes (including immediately under ReduceMotion). It never fires when
@@ -121,35 +178,59 @@ type HexagonOptions struct {
 }
 
 type hexPalette struct {
-	restSeam   ui.Color
-	activeCore ui.Color
-	activeRim  ui.Color
+	restSeam   s.Color
+	activeCore s.Color
+	activeRim  s.Color
+}
+
+type hexConfig struct {
+	spec         backdropcore.HexSpec
+	metrics      backdropcore.HexMetrics
+	reduced      bool
+	dismissed    bool
+	exitStyle    backdropcore.ExitStyle
+	exitOriginX  float32
+	exitOriginY  float32
+	exitDuration time.Duration
+	winHidden    bool
+	winActive    bool
+	inView       bool
+	pace         motion.FramePace
+	tokens       *theme.Tokens
 }
 
 type hexState struct {
-	trail         backdropcore.Trail
-	lastCellSize  float32
-	lastCellGap   float32
-	geometryReady bool
-	lastDisabled  bool
-	hasRect       bool
-	lastRect      ui.Rect
-	hasMousePos   bool
-	lastWinX      float32
-	lastWinY      float32
-	hasInputPos   bool
-	lastInputX    float32
-	lastInputY    float32
-	pressObserved bool
-	path          ui.Path
+	trail           backdropcore.Trail
+	spec            backdropcore.HexSpec
+	metrics         backdropcore.HexMetrics
+	lastCellSize    float32
+	lastCellGap     float32
+	geometryReady   bool
+	lastDisabled    bool
+	disabledUnknown bool
+	lastReduced     bool
+	lastInView      bool
+	lastWinHidden   bool
+	hovered         bool
+	pressing        bool
+	activeTouches   map[uint64]struct{}
+	hasRect         bool
+	lastRect        ui.Rect
+	lastBounds      ui.Rect
+	hasMousePos     bool
+	lastWinX        float32
+	lastWinY        float32
+	hasLocalPos     bool
+	lastLocalX      float32
+	lastLocalY      float32
+	path            ui.Path
 
 	initialized       bool
 	lastDismissed     bool
 	exiting           bool
 	exitNotifyPending bool
 	exitNotified      bool
-	exitNotifySeq     uint64
-	finishPending     bool
+	exitCancel        func()
 	exitStart         time.Time
 	exitDuration      time.Duration
 	exitStyle         backdropcore.ExitStyle
@@ -157,7 +238,65 @@ type hexState struct {
 	exitOriginY       float32
 }
 
-func resolveHexPalette(tok theme.Tokens) hexPalette {
+func (st *hexState) cancelExitTimer() {
+	if st.exitCancel != nil {
+		st.exitCancel()
+		st.exitCancel = nil
+	}
+}
+
+func (st *hexState) clearTrail() {
+	st.trail.Clear()
+	st.hasMousePos = false
+	st.hasLocalPos = false
+}
+
+func paintTokens(p *ui.Painter, tok *theme.Tokens, winActive bool) *theme.Tokens {
+	pt := p.Theme()
+	if pt == nil {
+		return tok
+	}
+	if tok != nil && tok.Native != nil {
+		if pt == tok.Native {
+			return tok
+		}
+		if !winActive &&
+			pt.Dark == tok.Native.Dark &&
+			pt.Background == tok.Native.Background &&
+			pt.Surface == tok.Native.Surface &&
+			pt.Text == tok.Native.Text &&
+			pt.Border == tok.Native.Border &&
+			pt.InactiveAccent == tok.Native.InactiveAccent {
+			return tok
+		}
+	}
+	return theme.TokensPtrFor(pt)
+}
+
+func reprojectHoveredPointer(layer ui.Element, rect ui.Rect, st *hexState, m backdropcore.HexMetrics, now time.Time) {
+	if !st.hovered || !st.hasMousePos || !layer.Valid() {
+		return
+	}
+	lx, ly, ok := layer.WindowToLocal(st.lastWinX, st.lastWinY)
+	if !ok || !uimath.FinitePositive(rect.W) || !uimath.FinitePositive(rect.H) ||
+		lx < 0 || lx > rect.W || ly < 0 || ly > rect.H {
+		if st.trail.HasHovered() {
+			st.trail.SetHover(backdropcore.CellID{}, false, now)
+		}
+		st.hasLocalPos = false
+		return
+	}
+	st.lastLocalX, st.lastLocalY, st.hasLocalPos = lx, ly, true
+	cell, hit := backdropcore.HitTest(lx, ly, m)
+	if hit != st.trail.HasHovered() || (hit && cell != st.trail.Hovered()) {
+		st.trail.SetHover(cell, hit, now)
+	}
+}
+
+func resolveHexPalette(tok *theme.Tokens) hexPalette {
+	if tok == nil {
+		tok = theme.Resolve(theme.AppearanceLight, false)
+	}
 	switch {
 	case tok.Traits.FlatRestingSurfaces:
 		// OLED Pure Black keeps resting tile interiors transparent (#000000 canvas)
@@ -206,281 +345,451 @@ func resolveHexPalette(tok theme.Tokens) hexPalette {
 // Hexagon builds a clipped container that paints a responsive pointy-top
 // hexagonal honeycomb backdrop behind body. At rest and once settled dismissed
 // the backdrop requests zero animation frames. Moving a hover-capable pointer
-// across open backdrop space and normal foreground controls lights the hexagon
-// directly under the pointer and smoothly fades it back after exit without
-// intercepting clicks, touch scrolling, or focus inside body. Descendants that
-// install their own raw HandleInput own pointer motion inside their bounds and
-// release the backdrop's previously lit cell to fade cleanly. Place custom
-// raw-input controls inside body rather than wrapping Hexagon in an ancestor
-// raw HandleInput handler.
+// across open backdrop space lights the hexagon directly under the pointer and
+// smoothly fades it back after exit without intercepting clicks, touch
+// scrolling, or focus inside body. Interactive descendants inside body own
+// pointer motion inside their bounds and release the backdrop's previously lit
+// cell to fade cleanly.
 //
-// Set HexagonOptions.Dismissed to transition cleanly out of the resting
-// honeycomb using ExitStyle (HexagonExitRipple, HexagonExitZoomFade, or
-// HexagonExitSweep) while keeping body mounted with stable identity.
+// Set HexagonOptions.Dismissed or DismissedReader to transition cleanly out of
+// the resting honeycomb using ExitStyle (HexagonExitRipple, HexagonExitZoomFade,
+// or HexagonExitSweep) while keeping body mounted with stable identity.
 //
-// Key the call with c.Key(...) when sibling order can change. Give the
-// container a bounded parent or chain explicit dimensions on the returned
-// element. body may be nil for a standalone backdrop box.
-func Hexagon(c *ui.Context, o HexagonOptions, body func()) ui.Element {
-	spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
-		CellSize:     o.CellSize,
-		CellGap:      o.CellGap,
-		NoEdgeFade:   o.NoEdgeFade,
-		FadeDuration: o.FadeDuration,
-	})
-	metrics := backdropcore.ComputeMetrics(spec)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	pace := motion.PaceOf(c, motion.CadenceInteractive)
-	pal := resolveHexPalette(theme.TokensOf(c))
-	services := c.Services()
-	windowHidden := c.WindowHidden()
+// Give the container a bounded parent or chain explicit dimensions on the
+// returned element. body may be nil for a standalone backdrop box.
+func Hexagon(o HexagonOptions, body func()) ui.Element {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	pace := motion.PaceOf(motion.CadenceInteractive)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
-	root := ui.Box(c).Fill().MinWidth(0).MinHeight(0).Clip()
-	watch := paintutil.BindDisabledWatch(c, root)
-	st := ui.Local(root, "backdrop-hexagon", func() hexState { return hexState{} })
-	now := c.Now()
+	hasCellSizeReader := !isNilReader(o.CellSizeReader)
+	hasCellGapReader := !isNilReader(o.CellGapReader)
+	hasNoEdgeFadeReader := !isNilReader(o.NoEdgeFadeReader)
+	hasFadeDurReader := !isNilReader(o.FadeDurationReader)
+	hasReduceReader := !isNilReader(o.ReduceMotionReader)
+	hasDismissedReader := !isNilReader(o.DismissedReader)
+	hasExitStyleReader := !isNilReader(o.ExitStyleReader)
+	hasExitOriginXReader := !isNilReader(o.ExitOriginXReader)
+	hasExitOriginYReader := !isNilReader(o.ExitOriginYReader)
+	hasExitDurReader := !isNilReader(o.ExitDurationReader)
 
-	geomChanged := st.geometryReady && (st.lastCellSize != spec.CellSize || st.lastCellGap != spec.CellGap)
-	st.lastCellSize = spec.CellSize
-	st.lastCellGap = spec.CellGap
-	st.geometryReady = true
+	var reduced ui.Reader[bool]
+	if hasReduceReader {
+		reduced = motion.Reduced(o.ReduceMotionReader.Get)
+	} else {
+		reduced = motion.Reduced(o.ReduceMotion)
+	}
 
-	exitDur := backdropcore.NormalizeExitDuration(o.ExitDuration)
-	exitStyle := toCoreExitStyle(o.ExitStyle)
-	exitOriginX, exitOriginY := backdropcore.NormalizeExitOrigin(o.ExitOriginX, o.ExitOriginY)
-	instantExit := reduced || root.IsDisabled() || st.lastDisabled || windowHidden || c.Instant()
+	st := &hexState{disabledUnknown: true}
+	alive := true
 
-	if !st.initialized {
-		st.initialized = true
-		st.lastDismissed = o.Dismissed
-		if o.Dismissed {
-			st.exiting = false
-			st.exitNotifyPending = false
-			st.exitNotified = true
+	root := ui.Box().Style(
+		s.Width(s.Fill),
+		s.Height(s.Fill),
+		s.MinWidth(0),
+		s.MinHeight(0),
+		s.Overflow(s.Clip),
+	)
+	inView := root.InView(ui.InViewOptions{})
+
+	readConfig := func() hexConfig {
+		cellSize := o.CellSize
+		if hasCellSizeReader {
+			cellSize = o.CellSizeReader.Get()
 		}
-	} else if o.Dismissed != st.lastDismissed {
-		st.lastDismissed = o.Dismissed
-		if o.Dismissed {
-			st.trail.Clear()
-			st.hasMousePos = false
-			st.hasInputPos = false
-			st.pressObserved = false
-			st.finishPending = false
-			if instantExit {
-				st.exiting = false
-				st.exitNotifyPending = true
-				st.exitNotified = false
-			} else {
-				st.exiting = true
-				st.exitNotifyPending = false
-				st.exitNotified = false
-				st.exitStart = now
-				st.exitDuration = exitDur
-				st.exitStyle = exitStyle
-				st.exitOriginX = exitOriginX
-				st.exitOriginY = exitOriginY
-				c.After(exitDur)
-			}
-		} else {
-			st.exiting = false
-			st.exitNotifyPending = false
-			st.exitNotified = false
-			st.finishPending = false
-			st.exitStart = time.Time{}
+		cellGap := o.CellGap
+		if hasCellGapReader {
+			cellGap = o.CellGapReader.Get()
 		}
-	} else if st.exiting {
-		if instantExit {
-			st.exiting = false
-			st.finishPending = false
-			if !st.exitNotified {
-				st.exitNotifyPending = true
-			}
-		} else {
-			elapsed := now.Sub(st.exitStart)
-			if elapsed < 0 {
-				st.exitStart = now
-				elapsed = 0
-			}
-			if elapsed >= st.exitDuration {
-				st.exiting = false
-				st.finishPending = false
-				if !st.exitNotified {
-					st.exitNotifyPending = true
-				}
-			} else {
-				c.After(st.exitDuration - elapsed)
-			}
+		noEdgeFade := o.NoEdgeFade
+		if hasNoEdgeFadeReader {
+			noEdgeFade = o.NoEdgeFadeReader.Get()
+		}
+		fadeDur := o.FadeDuration
+		if hasFadeDurReader {
+			fadeDur = o.FadeDurationReader.Get()
+		}
+		dismissed := o.Dismissed
+		if hasDismissedReader {
+			dismissed = o.DismissedReader.Get()
+		}
+		exitStyle := o.ExitStyle
+		if hasExitStyleReader {
+			exitStyle = o.ExitStyleReader.Get()
+		}
+		exitOriginX := o.ExitOriginX
+		if hasExitOriginXReader {
+			exitOriginX = o.ExitOriginXReader.Get()
+		}
+		exitOriginY := o.ExitOriginY
+		if hasExitOriginYReader {
+			exitOriginY = o.ExitOriginYReader.Get()
+		}
+		exitDur := o.ExitDuration
+		if hasExitDurReader {
+			exitDur = o.ExitDurationReader.Get()
+		}
+		spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
+			CellSize:     cellSize,
+			CellGap:      cellGap,
+			NoEdgeFade:   noEdgeFade,
+			FadeDuration: fadeDur,
+		})
+		ox, oy := backdropcore.NormalizeExitOrigin(exitOriginX, exitOriginY)
+		return hexConfig{
+			spec:         spec,
+			metrics:      backdropcore.ComputeMetrics(spec),
+			reduced:      reduced.Get(),
+			dismissed:    dismissed,
+			exitStyle:    toCoreExitStyle(exitStyle),
+			exitOriginX:  ox,
+			exitOriginY:  oy,
+			exitDuration: backdropcore.NormalizeExitDuration(exitDur),
+			winHidden:    winHidden.Get(),
+			winActive:    winActive.Get(),
+			inView:       inView.Get(),
+			pace:         pace.Get(),
+			tokens:       tokens.Get(),
 		}
 	}
 
-	// Paint static grid and animated trail as clipped in-flow layers beneath
-	// body so root.Clip() (and caller-chained Radius) clips both layers.
-	// Cell transitions run a window frame on pointer move, while subsequent
-	// decay frames after pointer settle or exit replay only the active layer
-	// via paintPart. While settled dismissed, skip painting and input work
-	// entirely while preserving the exact child key hierarchy for body.
-	root.Children(func() {
-		c.Key("backdrop-grid")
-		gridLayer := ui.Box(c).Fill().MinWidth(0).MinHeight(0)
-		switch {
-		case !o.Dismissed:
-			gridLayer.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintRestingGrid(p, r, st, spec, metrics, pal)
-			})
-		case st.exiting:
-			gridLayer.Draw(func(p *ui.Painter, r ui.Rect) {
-				paintExitingGrid(c, p, r, watch, st, spec, metrics, pal, pace, services)
-			})
+	var (
+		gridLayer  ui.Element
+		trailLayer ui.Element
+		sched      *mount.Scheduler
+	)
+
+	deliverExitComplete := func() {
+		if !alive || !st.exitNotifyPending || st.exitNotified {
+			return
 		}
+		if st.disabledUnknown || st.lastDisabled || !inView.Peek() || winHidden.Peek() || (sched != nil && sched.Disabled()) {
+			return
+		}
+		st.exitNotifyPending = false
+		st.exitNotified = true
+		if o.OnExitComplete != nil {
+			o.OnExitComplete()
+		}
+	}
 
-		gridLayer.Children(func() {
-			c.Key("backdrop-trail")
-			trailLayer := ui.Box(c).Fill().MinWidth(0).MinHeight(0)
-			if !o.Dismissed {
-				hovered := trailLayer.Hovered()
-				hasTouch := len(trailLayer.Touches()) > 0
+	scheduleExitComplete := func() {
+		if !alive || !st.exitNotifyPending || st.exitNotified || st.disabledUnknown || st.lastDisabled {
+			return
+		}
+		if o.OnExitComplete == nil {
+			st.exitNotifyPending = false
+			st.exitNotified = true
+			return
+		}
+		if sched != nil {
+			sched.CancelAll()
+			sched.Schedule(deliverExitComplete)
+		}
+	}
 
-				if reduced || root.IsDisabled() || hasTouch || st.pressObserved {
-					st.pressObserved = false
-					st.trail.Clear()
-					st.hasMousePos = false
-					st.hasInputPos = false
-				} else {
-					if geomChanged {
-						st.trail.Clear()
-						if hovered && st.hasMousePos && st.hasRect {
-							lx := st.lastWinX - st.lastRect.X
-							ly := st.lastWinY - st.lastRect.Y
-							if lx >= 0 && lx <= st.lastRect.W && ly >= 0 && ly <= st.lastRect.H {
-								st.lastInputX, st.lastInputY, st.hasInputPos = lx, ly, true
-								cell, hit := backdropcore.HitTest(lx, ly, metrics)
-								st.trail.SetHover(cell, hit, now)
-							}
-						}
-					}
-					if !hovered {
-						st.hasMousePos = false
-						st.hasInputPos = false
-						st.trail.SetHover(backdropcore.CellID{}, false, now)
-					} else if st.trail.HasHovered() {
-						// While a cell is actively hovered, check PointerPosition
-						// passively so moving into a descendant with its own
-						// HandleInput releases the old cell instead of freezing it.
-						// Because this only runs while hovered, flagTrackPointer
-						// stays unset at rest and during touch scrolling.
-						px, py, over := trailLayer.PointerPosition()
-						if !over || (st.hasInputPos && (uimath.Abs32(px-st.lastInputX) > 0.5 || uimath.Abs32(py-st.lastInputY) > 0.5)) {
-							st.hasMousePos = false
-							st.hasInputPos = false
-							st.trail.SetHover(backdropcore.CellID{}, false, now)
-							// Run one follow-up build with HasHovered()==false so
-							// flagTrackPointer drops immediately rather than
-							// lingering across paint-only decay frames.
-							c.Invalidate()
-						}
+	onExitDeadline := func() {
+		st.exitCancel = nil
+		if !alive || !st.exiting {
+			return
+		}
+		st.exiting = false
+		if !st.exitNotified {
+			st.exitNotifyPending = true
+		}
+		if gridLayer.Valid() {
+			gridLayer.Repaint()
+		}
+	}
+
+	// Paint static/exiting grid and animated trail as clipped layers inside root
+	// so caller-chained Padding, Radius, Disabled, Draw, DrawOver, and
+	// ObserveInput on root remain intact and aligned.
+	root.Children(func() {
+		gridLayer = ui.Box().Style(
+			s.Width(s.Fill),
+			s.Height(s.Fill),
+			s.MinWidth(0),
+			s.MinHeight(0),
+		)
+		sched = mount.NewScheduler(gridLayer)
+
+		// Capture-phase presses and raw touches across both open backdrop space
+		// and foreground descendants clear any prior hover or trail immediately
+		// without intercepting clicks or ancestor touch scrolling.
+		gridLayer.ObserveInput(func(ev ui.InputEvent) {
+			if !alive {
+				return
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				st.pressing = true
+				if !st.lastDismissed && (st.trail.HasHovered() || len(st.trail.Entries()) > 0 || st.hasMousePos) {
+					st.clearTrail()
+					if trailLayer.Valid() {
+						trailLayer.Repaint()
 					}
 				}
-
-				// Attach pointer tracking directly to trailLayer so caller-chained
-				// Padding keeps hit-testing aligned with the painted box r, and
-				// return false so clicks and native touch scrolling stay untouched.
-				trailLayer.HandleInput(func(ev ui.InputEvent) bool {
-					if reduced || st.lastDisabled {
-						return false
-					}
-					switch ev.Kind {
-					case ui.InputPointerMove:
-						switch ev.Pointer {
-						case ui.PointerMouse, ui.PointerPen:
-							st.pressObserved = false
-							st.lastInputX, st.lastInputY, st.hasInputPos = ev.X, ev.Y, true
-							if st.hasRect {
-								st.lastWinX = st.lastRect.X + ev.X
-								st.lastWinY = st.lastRect.Y + ev.Y
-								st.hasMousePos = true
-							}
-							cell, hit := backdropcore.HitTest(ev.X, ev.Y, metrics)
-							if hit != st.trail.HasHovered() || (hit && cell != st.trail.Hovered()) {
-								st.trail.SetHover(cell, hit, ev.Time)
-								services.Invalidate()
-							}
-						case ui.PointerTouch:
-							st.pressObserved = false
-							if st.trail.HasHovered() || len(st.trail.Entries()) > 0 || st.hasMousePos || st.hasInputPos {
-								st.hasMousePos = false
-								st.hasInputPos = false
-								st.trail.Clear()
-								services.Invalidate()
-							}
-						}
-					case ui.InputPointerDown, ui.InputPointerUp:
-						switch ev.Pointer {
-						case ui.PointerMouse, ui.PointerPen:
-							// Confirmed mouse/pen press directly on trailLayer (not
-							// a descendant HandleInput child or touch); clear the
-							// capture-phase pressObserved flag set by ObserveInput.
-							st.pressObserved = false
-						case ui.PointerTouch:
-							st.pressObserved = false
-							if st.trail.HasHovered() || len(st.trail.Entries()) > 0 || st.hasMousePos || st.hasInputPos {
-								st.hasMousePos = false
-								st.hasInputPos = false
-								st.trail.Clear()
-								services.Invalidate()
-							}
-						}
-					}
-					return false
-				})
-
-				// Observe capture-phase presses across descendants. If a press is
-				// intercepted by a child with its own HandleInput (or a scrollbar),
-				// trailLayer.HandleInput does not run to clear pressObserved, so
-				// the next build clears any prior hover/trail immediately—including
-				// touch taps on a child straddling the same cell.
-				trailLayer.ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind != ui.InputPointerDown {
-						return
-					}
-					if st.trail.HasHovered() || len(st.trail.Entries()) > 0 || st.hasMousePos || st.hasInputPos {
-						st.pressObserved = true
-					}
-				})
-
-				trailLayer.Draw(func(p *ui.Painter, r ui.Rect) {
-					paintActiveTrail(c, p, r, watch, st, spec, metrics, pal, pace, reduced, hovered)
-				})
-			}
-
-			if body != nil {
-				trailLayer.Children(body)
+			case ui.InputPointerUp:
+				st.pressing = false
 			}
 		})
 
-		if st.exitNotifyPending && !st.exitNotified && !root.IsDisabled() {
-			if o.OnExitComplete == nil {
-				if !st.lastDisabled {
-					st.exitNotifyPending = false
-					st.exitNotified = true
+		gridLayer.OnTouch(func(touch ui.Touch) {
+			if !alive {
+				return
+			}
+			switch touch.Phase {
+			case ui.TouchBegan, ui.TouchMoved:
+				if st.activeTouches == nil {
+					st.activeTouches = make(map[uint64]struct{}, 2)
 				}
-			} else {
-				st.exitNotifySeq++
-				cb := o.OnExitComplete
-				mount.ScheduleAction(c, hexExitActionKey(st.exitNotifySeq), func() {
-					if st.exitNotifyPending && !st.exitNotified {
-						st.exitNotifyPending = false
-						st.exitNotified = true
-						cb()
+				st.activeTouches[touch.ID] = struct{}{}
+			case ui.TouchEnded, ui.TouchCanceled:
+				delete(st.activeTouches, touch.ID)
+			}
+			if !st.lastDismissed && (st.trail.HasHovered() || len(st.trail.Entries()) > 0 || st.hasMousePos) {
+				st.clearTrail()
+				if trailLayer.Valid() {
+					trailLayer.Repaint()
+				}
+			}
+		})
+
+		gridLayer.Draw(func(p *ui.Painter, r ui.Rect) {
+			if p == nil {
+				return
+			}
+			disabled := p.Disabled()
+			st.lastDisabled = disabled
+			st.disabledUnknown = false
+			if disabled {
+				if st.exiting {
+					st.cancelExitTimer()
+					st.exiting = false
+					if !st.exitNotified {
+						st.exitNotifyPending = true
 					}
-				})
+				}
+				if sched != nil {
+					sched.CancelAll()
+				}
+			} else if st.exitNotifyPending && !st.exitNotified && !st.exiting {
+				scheduleExitComplete()
+			}
+
+			tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+			if !st.lastDismissed {
+				paintRestingGrid(p, r, st, st.spec, st.metrics, resolveHexPalette(tok))
+				return
+			}
+			if !st.exiting {
+				return
+			}
+			paintExitingGrid(p, r, st, resolveHexPalette(tok), pace.Peek(), winHidden.Peek(), scheduleExitComplete)
+		})
+
+		gridLayer.Children(func() {
+			trailLayer = ui.Box().Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+			)
+			if hasDismissedReader {
+				trailLayer.IgnoreInput(o.DismissedReader.Get)
+			} else if o.Dismissed {
+				trailLayer.IgnoreInput(true)
+			}
+
+			trailLayer.OnHover(func(in bool) {
+				if !alive {
+					return
+				}
+				st.hovered = in
+				if !in {
+					st.pressing = false
+					st.hasMousePos = false
+					st.hasLocalPos = false
+					if st.trail.HasHovered() {
+						st.trail.SetHover(backdropcore.CellID{}, false, c.Now())
+						if trailLayer.Valid() {
+							trailLayer.Repaint()
+						}
+					}
+				}
+			})
+
+			trailLayer.OnPointerMove(func(x, y float32) {
+				if !alive || st.lastDismissed || st.lastReduced || st.lastDisabled || st.pressing || len(st.activeTouches) > 0 {
+					return
+				}
+				st.hovered = true
+				wx, wy := trailLayer.LocalToWindow(x, y)
+				st.lastWinX, st.lastWinY, st.hasMousePos = wx, wy, true
+				st.lastLocalX, st.lastLocalY, st.hasLocalPos = x, y, true
+				cell, hit := backdropcore.HitTest(x, y, st.metrics)
+				if hit != st.trail.HasHovered() || (hit && cell != st.trail.Hovered()) {
+					st.trail.SetHover(cell, hit, c.Now())
+					if trailLayer.Valid() {
+						trailLayer.Repaint()
+					}
+				}
+			})
+
+			trailLayer.Draw(func(p *ui.Painter, r ui.Rect) {
+				if p == nil {
+					return
+				}
+				disabled := p.Disabled()
+				st.lastDisabled = disabled
+				st.disabledUnknown = false
+				if st.lastDismissed {
+					return
+				}
+				tok := paintTokens(p, tokens.Peek(), winActive.Peek())
+				paintActiveTrail(p, r, trailLayer, st, resolveHexPalette(tok), pace.Peek(), disabled, winHidden.Peek())
+			})
+
+			if body != nil {
+				ui.Box().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(0),
+				).PassThrough(true).Children(body)
+			}
+		})
+	})
+
+	ui.Watch(readConfig, func(cfg, prev hexConfig) {
+		if !alive {
+			return
+		}
+		now := c.Now()
+		wasInit := st.initialized
+		geomChanged := st.geometryReady && (st.lastCellSize != cfg.spec.CellSize || st.lastCellGap != cfg.spec.CellGap)
+		leftView := (st.lastInView && !cfg.inView) || (!st.lastWinHidden && cfg.winHidden)
+		enteredView := (!st.lastInView && cfg.inView) || (st.lastWinHidden && !cfg.winHidden)
+		st.lastInView = cfg.inView
+		st.lastWinHidden = cfg.winHidden
+		if leftView {
+			// While offscreen or hidden, cached paintDisabled may grow stale if an
+			// ancestor toggles Disabled; wait for a fresh enabled paint before
+			// delivering exit completion.
+			st.disabledUnknown = true
+			if sched != nil {
+				sched.CancelAll()
 			}
 		}
+
+		st.spec = cfg.spec
+		st.metrics = cfg.metrics
+		st.lastCellSize = cfg.spec.CellSize
+		st.lastCellGap = cfg.spec.CellGap
+		st.geometryReady = true
+		st.lastReduced = cfg.reduced
+
+		canDeliverNow := cfg.inView && !cfg.winHidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
+		instantExit := cfg.reduced || st.lastDisabled || cfg.winHidden || c.Instant()
+
+		if !st.initialized {
+			st.initialized = true
+			st.lastDismissed = cfg.dismissed
+			if cfg.dismissed {
+				st.exiting = false
+				st.exitNotifyPending = false
+				st.exitNotified = true
+			}
+		} else if cfg.dismissed != st.lastDismissed {
+			st.lastDismissed = cfg.dismissed
+			st.cancelExitTimer()
+			if sched != nil {
+				sched.CancelAll()
+			}
+			if cfg.dismissed {
+				st.clearTrail()
+				st.hovered = false
+				st.pressing = false
+				if instantExit {
+					st.exiting = false
+					st.exitNotifyPending = true
+					st.exitNotified = false
+					if canDeliverNow {
+						scheduleExitComplete()
+					}
+				} else {
+					st.exiting = true
+					st.exitNotifyPending = false
+					st.exitNotified = false
+					st.exitStart = now
+					st.exitDuration = cfg.exitDuration
+					st.exitStyle = cfg.exitStyle
+					st.exitOriginX = cfg.exitOriginX
+					st.exitOriginY = cfg.exitOriginY
+					st.exitCancel = c.After(st.exitDuration, onExitDeadline)
+				}
+			} else {
+				st.exiting = false
+				st.exitNotifyPending = false
+				st.exitNotified = false
+				st.exitStart = time.Time{}
+			}
+		} else if st.exiting && instantExit {
+			st.cancelExitTimer()
+			st.exiting = false
+			if !st.exitNotified {
+				st.exitNotifyPending = true
+				if canDeliverNow {
+					scheduleExitComplete()
+				}
+			}
+		}
+
+		if !cfg.dismissed {
+			if cfg.reduced || st.lastDisabled || len(st.activeTouches) > 0 || st.pressing {
+				st.clearTrail()
+			} else if geomChanged {
+				st.trail.Clear()
+				if st.hovered && st.hasMousePos && trailLayer.Valid() {
+					reprojectHoveredPointer(trailLayer, trailLayer.LayoutBounds(), st, cfg.metrics, now)
+				}
+			}
+		}
+
+		// Avoid scheduling redundant repaints solely on post-frame visibility
+		// transitions when no other backdrop config changed and nothing is
+		// pending or exiting.
+		onlyVisibilityChange := wasInit &&
+			cfg.spec == prev.spec &&
+			cfg.reduced == prev.reduced &&
+			cfg.dismissed == prev.dismissed &&
+			cfg.exitStyle == prev.exitStyle &&
+			cfg.exitOriginX == prev.exitOriginX &&
+			cfg.exitOriginY == prev.exitOriginY &&
+			cfg.exitDuration == prev.exitDuration &&
+			cfg.pace == prev.pace &&
+			cfg.tokens == prev.tokens &&
+			cfg.winActive == prev.winActive
+		if onlyVisibilityChange && (leftView || (enteredView && !st.exitNotifyPending && !st.exiting)) {
+			return
+		}
+		if gridLayer.Valid() {
+			gridLayer.Repaint()
+		}
+		if trailLayer.Valid() {
+			trailLayer.Repaint()
+		}
+	})
+
+	ui.OnCleanup(func() {
+		alive = false
+		st.cancelExitTimer()
+		st.clearTrail()
 	})
 
 	return root
 }
-
-type hexExitActionKey uint64
 
 func paintRestingGrid(
 	p *ui.Painter,
@@ -490,8 +799,7 @@ func paintRestingGrid(
 	m backdropcore.HexMetrics,
 	pal hexPalette,
 ) {
-	if p == nil || r.W <= 0 || r.H <= 0 ||
-		math.IsNaN(float64(r.W)) || math.IsNaN(float64(r.H)) {
+	if p == nil || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) {
 		return
 	}
 	vis := p.Visible()
@@ -512,7 +820,7 @@ func paintUniformSeamGrid(
 	rowMin, rowMax, colMin, colMax int,
 	spec backdropcore.HexSpec,
 	m backdropcore.HexMetrics,
-	baseSeam ui.Color,
+	baseSeam s.Color,
 ) {
 	if baseSeam.A == 0 {
 		return
@@ -557,25 +865,26 @@ func paintUniformSeamGrid(
 }
 
 func paintExitingGrid(
-	c *ui.Context,
 	p *ui.Painter,
 	r ui.Rect,
-	watch paintutil.DisabledWatch,
 	st *hexState,
-	spec backdropcore.HexSpec,
-	m backdropcore.HexMetrics,
 	pal hexPalette,
 	pace motion.FramePace,
-	services ui.Services,
+	winHidden bool,
+	scheduleComplete func(),
 ) {
-	if p == nil || r.W <= 0 || r.H <= 0 ||
-		math.IsNaN(float64(r.W)) || math.IsNaN(float64(r.H)) {
+	if p == nil || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) {
 		return
 	}
-	if disabled, _ := watch.Sample(c, &st.lastDisabled); disabled {
-		if !st.finishPending {
-			st.finishPending = true
-			services.Invalidate()
+	if st.lastDisabled {
+		return
+	}
+	if st.lastReduced || p.ReduceMotion() || winHidden {
+		st.cancelExitTimer()
+		st.exiting = false
+		if !st.exitNotified {
+			st.exitNotifyPending = true
+			scheduleComplete()
 		}
 		return
 	}
@@ -586,33 +895,35 @@ func paintExitingGrid(
 		elapsed = 0
 	}
 	if elapsed >= st.exitDuration {
-		if !st.finishPending {
-			st.finishPending = true
-			services.Invalidate()
+		st.cancelExitTimer()
+		st.exiting = false
+		if !st.exitNotified {
+			st.exitNotifyPending = true
+			scheduleComplete()
 		}
 		return
 	}
 
 	progress := backdropcore.ExitProgress(st.exitStart, now, st.exitDuration)
 	vis := p.Visible()
-	if paintutil.VisibleOverlap(r, vis) {
-		rowMin, rowMax, colMin, colMax := backdropcore.VisibleRangeIn(
-			r.W, r.H, vis.X-r.X, vis.Y-r.Y, vis.W, vis.H, m,
-		)
-		draw := func() {
-			paintExitingCells(p, r, &st.path, rowMin, rowMax, colMin, colMax, spec, m, pal, st.exitStyle, progress, st.exitOriginX, st.exitOriginY)
-		}
-		scale := backdropcore.ExitCanvasScale(st.exitStyle, progress)
-		if scale != 1 {
-			p.Transform(ui.Scaling(scale, scale), r.X+r.W*0.5, r.Y+r.H*0.5, draw)
-		} else {
-			draw()
-		}
+	if !paintutil.VisibleOverlap(r, vis) {
+		return
 	}
 
-	if !c.WindowHidden() {
-		motion.RequestFrame(p, pace)
+	rowMin, rowMax, colMin, colMax := backdropcore.VisibleRangeIn(
+		r.W, r.H, vis.X-r.X, vis.Y-r.Y, vis.W, vis.H, st.metrics,
+	)
+	draw := func() {
+		paintExitingCells(p, r, &st.path, rowMin, rowMax, colMin, colMax, st.spec, st.metrics, pal, st.exitStyle, progress, st.exitOriginX, st.exitOriginY)
 	}
+	scale := backdropcore.ExitCanvasScale(st.exitStyle, progress)
+	if scale != 1 {
+		p.Transform(ui.Scaling(scale, scale).Around(r.X+r.W*0.5, r.Y+r.H*0.5), draw)
+	} else {
+		draw()
+	}
+
+	motion.RequestFrame(p, pace)
 }
 
 func paintExitingCells(
@@ -698,59 +1009,51 @@ func paintExitingCells(
 }
 
 func paintActiveTrail(
-	c *ui.Context,
 	p *ui.Painter,
 	r ui.Rect,
-	watch paintutil.DisabledWatch,
+	layer ui.Element,
 	st *hexState,
-	spec backdropcore.HexSpec,
-	m backdropcore.HexMetrics,
 	pal hexPalette,
 	pace motion.FramePace,
-	reduced bool,
-	hovered bool,
+	disabled bool,
+	winHidden bool,
 ) {
-	if p == nil || r.W <= 0 || r.H <= 0 ||
-		math.IsNaN(float64(r.W)) || math.IsNaN(float64(r.H)) {
+	if p == nil || !uimath.FinitePositive(r.W) || !uimath.FinitePositive(r.H) {
 		return
 	}
 
 	now := p.Now()
-	disabled, _ := watch.Sample(c, &st.lastDisabled)
-	if reduced || disabled {
-		st.trail.Clear()
-		st.hasMousePos = false
-		st.hasInputPos = false
-		st.pressObserved = false
+	if st.lastReduced || p.ReduceMotion() || disabled {
+		st.clearTrail()
+		st.pressing = false
 		st.lastRect = r
+		st.lastBounds = layer.Bounds()
 		st.hasRect = true
 		return
 	}
 
-	// Reproject a stationary pointer if the container shifted or resized under it.
-	if st.hasRect && r != st.lastRect && hovered && st.hasMousePos {
-		lx := st.lastWinX - r.X
-		ly := st.lastWinY - r.Y
-		if lx >= 0 && lx <= r.W && ly >= 0 && ly <= r.H {
-			st.lastInputX, st.lastInputY, st.hasInputPos = lx, ly, true
-			cell, hit := backdropcore.HitTest(lx, ly, m)
-			if hit != st.trail.HasHovered() || (hit && cell != st.trail.Hovered()) {
-				st.trail.SetHover(cell, hit, now)
-			}
-		} else if st.trail.HasHovered() {
-			st.hasInputPos = false
-			st.trail.SetHover(backdropcore.CellID{}, false, now)
+	// Reproject a stationary pointer if layout bounds or ancestor poses shifted under it.
+	bounds := layer.Bounds()
+	if st.hovered && st.hasMousePos {
+		if !st.hasRect || r != st.lastRect || bounds != st.lastBounds || !st.hasLocalPos {
+			reprojectHoveredPointer(layer, r, st, st.metrics, now)
+		} else if lx, ly, ok := layer.WindowToLocal(st.lastWinX, st.lastWinY); !ok ||
+			lx != st.lastLocalX || ly != st.lastLocalY {
+			reprojectHoveredPointer(layer, r, st, st.metrics, now)
 		}
 	}
 	st.lastRect = r
+	st.lastBounds = bounds
 	st.hasRect = true
 
-	needsFrame := st.trail.Prune(now, spec.FadeDuration)
+	needsFrame := st.trail.Prune(now, st.spec.FadeDuration)
 	vis := p.Visible()
 	if !paintutil.VisibleOverlap(r, vis) {
 		return
 	}
 
+	m := st.metrics
+	spec := st.spec
 	rowMin, rowMax, colMin, colMax := backdropcore.VisibleRangeIn(
 		r.W, r.H, vis.X-r.X, vis.Y-r.Y, vis.W, vis.H, m,
 	)
@@ -791,7 +1094,7 @@ func paintActiveTrail(
 		}
 	}
 
-	if needsFrame && !c.WindowHidden() {
+	if needsFrame && !winHidden {
 		motion.RequestFrame(p, pace)
 	}
 }

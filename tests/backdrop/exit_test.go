@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -28,21 +30,23 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 		for _, mode := range modes {
 			for _, hc := range []bool{false, true} {
 				completed := 0
+				dismissed := ui.NewSignal(false)
 				opts := backdrop.HexagonOptions{
-					CellSize:     72,
-					CellGap:      3,
-					NoEdgeFade:   true,
-					ExitStyle:    style,
-					ExitDuration: 340 * time.Millisecond,
+					CellSize:        72,
+					CellGap:         3,
+					NoEdgeFade:      true,
+					DismissedReader: dismissed,
+					ExitStyle:       style,
+					ExitDuration:    340 * time.Millisecond,
 					OnExitComplete: func() {
 						completed++
 					},
 				}
-				tt := renderBackdrop(t, mode, hc, &opts, nil)
-				rest := cloneImage(tt.Image())
+				h := renderBackdrop(t, mode, hc, opts, nil)
+				rest := cloneImage(h.Image())
 				bg := rest.RGBAAt(0, 0)
 
-				if tt.FramePending() {
+				if backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: resting backdrop must not request frames", style, mode, hc)
 				}
 				if mode == theme.AppearanceBlack && (bg.R != 0 || bg.G != 0 || bg.B != 0) {
@@ -50,24 +54,31 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 				}
 
 				// Flip Dismissed false -> true: starts one finite exit transition.
-				opts.Dismissed = true
-				tt.Frame()
-				if !tt.FramePending() {
+				dismissed.Set(true)
+				h.Frame()
+				if !backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: expected active exit animation after Dismissed=true", style, mode, hc)
 				}
 				if completed != 0 {
 					t.Fatalf("%s/%s/hc=%v: OnExitComplete fired prematurely at t=0", style, mode, hc)
 				}
 
-				// Mid-transition frame must differ from both resting honeycomb and bare canvas.
+				// Mid-transition frame must differ from both resting honeycomb and bare canvas,
+				// and animate purely at paint time (Made == 0, Measured == 0).
 				// Ripple uses an ease-out wavefront that expands past center earlier (~105ms).
 				sampleAt := 170 * time.Millisecond
 				if style == backdrop.HexagonExitRipple {
 					sampleAt = 105 * time.Millisecond
 				}
-				tt.Advance(sampleAt)
-				mid := cloneImage(tt.Image())
-				if !tt.FramePending() {
+				var mid *image.RGBA
+				h.AssertBudget("exit-paint-only", testkit.Budget{
+					Made:     testkit.Zero,
+					Measured: testkit.Zero,
+				}, func() {
+					h.Advance(sampleAt)
+					mid = cloneImage(h.Image())
+				})
+				if !backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: exit animation stopped early at %v", style, mode, hc, sampleAt)
 				}
 				if pixelDiffCount(rest, mid) == 0 {
@@ -111,10 +122,12 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 				}
 
 				// Advance past full duration: completely clear, zero frames, OnExitComplete fired once.
-				tt.Advance(390*time.Millisecond - sampleAt)
-				done := cloneImage(tt.Image())
-				if tt.FramePending() {
-					t.Fatalf("%s/%s/hc=%v: settled dismissed backdrop must request zero animation frames", style, mode, hc)
+				h.Advance(390*time.Millisecond - sampleAt)
+				drainBackdropPacer(h)
+				done := cloneImage(h.Image())
+				if backdropScheduled(h) {
+					t.Fatalf("%s/%s/hc=%v: settled dismissed backdrop must request zero animation frames (frame=%v timers=%d)",
+						style, mode, hc, h.FrameRequested(), h.Timers())
 				}
 				if completed != 1 {
 					t.Fatalf("%s/%s/hc=%v: OnExitComplete count = %d, want 1", style, mode, hc, completed)
@@ -124,15 +137,15 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 				}
 
 				// Extra frames and pointer movement while settled dismissed must remain completely idle and blank.
-				tt.Move(320, 210)
-				tt.Frame()
-				if tt.FramePending() {
+				h.MoveTo(ui.Point{X: 320, Y: 210})
+				h.Frame()
+				if backdropScheduled(h) {
 					t.Fatalf("%s/%s/hc=%v: pointer move on settled dismissed backdrop scheduled frames", style, mode, hc)
 				}
 				if completed != 1 {
-					t.Fatalf("%s/%s/hc=%v: OnExitComplete refired on steady dismissed rebuild (%d)", style, mode, hc, completed)
+					t.Fatalf("%s/%s/hc=%v: OnExitComplete refired on steady dismissed frame (%d)", style, mode, hc, completed)
 				}
-				if rem := nonUniformPixelsInRect(tt.Image(), tt.Image().Bounds(), bg); rem != 0 {
+				if rem := nonUniformPixelsInRect(h.Image(), h.Image().Bounds(), bg); rem != 0 {
 					t.Fatalf("%s/%s/hc=%v: hover on settled dismissed backdrop painted %d pixels", style, mode, hc, rem)
 				}
 			}
@@ -149,13 +162,13 @@ func TestHexagonInitiallyDismissedSkipsPaintAndCallback(t *testing.T) {
 			completed++
 		},
 	}
-	tt := renderBackdrop(t, theme.AppearanceBlack, false, &opts, nil)
-	img := cloneImage(tt.Image())
+	h := renderBackdrop(t, theme.AppearanceBlack, false, opts, nil)
+	img := cloneImage(h.Image())
 	bg := color.RGBA{0, 0, 0, 255}
 	if rem := nonUniformPixelsInRect(img, img.Bounds(), bg); rem != 0 {
 		t.Fatalf("initially dismissed backdrop painted %d pixels, want 0", rem)
 	}
-	if tt.FramePending() {
+	if backdropScheduled(h) {
 		t.Fatal("initially dismissed backdrop must request zero frames")
 	}
 	if completed != 0 {
@@ -166,48 +179,48 @@ func TestHexagonInitiallyDismissedSkipsPaintAndCallback(t *testing.T) {
 func TestHexagonExitReduceMotionImmediateAndCallbackOnce(t *testing.T) {
 	for _, viaPolicy := range []bool{false, true} {
 		completed := 0
-		dismissed := false
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
+		dismissed := ui.NewSignal(false)
+		h := testkit.New(t, func() {
 			if viaPolicy {
-				motion.Adopt(c, motion.Policy{ReduceMotion: true})
+				motion.Adopt(motion.Policy{ReduceMotion: true})
 			}
-			tok := theme.TokensOf(c)
-			ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-				c.Key("hex")
-				backdrop.Hexagon(c, backdrop.HexagonOptions{
-					NoEdgeFade:   true,
-					Dismissed:    dismissed,
-					ExitStyle:    backdrop.HexagonExitZoomFade,
-					ReduceMotion: !viaPolicy,
+			tok := theme.TokensOf()
+			ui.Box().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+			).Children(func() {
+				backdrop.Hexagon(backdrop.HexagonOptions{
+					NoEdgeFade:      true,
+					DismissedReader: dismissed,
+					ExitStyle:       backdrop.HexagonExitZoomFade,
+					ReduceMotion:    !viaPolicy,
 					OnExitComplete: func() {
 						completed++
 					},
 				}, nil)
 			})
-		}, 480, 320)
+		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceDark))
 
-		rest := cloneImage(tt.Image())
+		rest := cloneImage(h.Image())
 		bg := rest.RGBAAt(0, 0)
 		if nonUniformPixelsInRect(rest, rest.Bounds(), bg) == 0 {
 			t.Fatalf("viaPolicy=%v: expected resting honeycomb before dismiss", viaPolicy)
 		}
 
-		dismissed = true
-		tt.Frame()
-		if tt.FramePending() {
+		dismissed.Set(true)
+		h.Frame()
+		if backdropScheduled(h) {
 			t.Fatalf("viaPolicy=%v: ReduceMotion dismiss must settle immediately with zero frames", viaPolicy)
 		}
 		if completed != 1 {
 			t.Fatalf("viaPolicy=%v: OnExitComplete count = %d, want 1", viaPolicy, completed)
 		}
-		if rem := nonUniformPixelsInRect(tt.Image(), tt.Image().Bounds(), bg); rem != 0 {
+		if rem := nonUniformPixelsInRect(h.Image(), h.Image().Bounds(), bg); rem != 0 {
 			t.Fatalf("viaPolicy=%v: ReduceMotion dismiss left %d painted pixels", viaPolicy, rem)
 		}
 
 		// Subsequent frames must not re-fire OnExitComplete.
-		tt.Frame()
+		h.Frame()
 		if completed != 1 {
 			t.Fatalf("viaPolicy=%v: OnExitComplete refired (%d)", viaPolicy, completed)
 		}
@@ -216,58 +229,63 @@ func TestHexagonExitReduceMotionImmediateAndCallbackOnce(t *testing.T) {
 
 func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 	completed := 0
+	dismissed := ui.NewSignal(false)
+	exitStyle := ui.NewSignal(backdrop.HexagonExitRipple)
 	opts := backdrop.HexagonOptions{
-		CellSize:     72,
-		CellGap:      3,
-		NoEdgeFade:   true,
-		ExitStyle:    backdrop.HexagonExitRipple,
-		ExitDuration: 240 * time.Millisecond,
+		CellSize:        72,
+		CellGap:         3,
+		NoEdgeFade:      true,
+		DismissedReader: dismissed,
+		ExitStyleReader: exitStyle,
+		ExitDuration:    240 * time.Millisecond,
 		OnExitComplete: func() {
 			completed++
 		},
 	}
-	tt := renderBackdrop(t, theme.AppearanceDark, false, &opts, nil)
-	rest := cloneImage(tt.Image())
+	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
+	rest := cloneImage(h.Image())
 	bg := rest.RGBAAt(0, 0)
 
 	// First exit completes cleanly.
-	opts.Dismissed = true
-	tt.Frame()
-	tt.Advance(280 * time.Millisecond)
-	if tt.FramePending() || completed != 1 {
-		t.Fatalf("after first exit: pending=%v completed=%d", tt.FramePending(), completed)
+	dismissed.Set(true)
+	h.Frame()
+	h.Advance(280 * time.Millisecond)
+	drainBackdropPacer(h)
+	if backdropScheduled(h) || completed != 1 {
+		t.Fatalf("after first exit: scheduled=%v completed=%d", backdropScheduled(h), completed)
 	}
-	if rem := nonUniformPixelsInRect(tt.Image(), tt.Image().Bounds(), bg); rem != 0 {
+	if rem := nonUniformPixelsInRect(h.Image(), h.Image().Bounds(), bg); rem != 0 {
 		t.Fatalf("after first exit left %d pixels", rem)
 	}
 
 	// Re-arm: true -> false restores resting honeycomb with zero idle frames.
-	opts.Dismissed = false
-	tt.Frame()
-	if tt.FramePending() {
+	dismissed.Set(false)
+	h.Frame()
+	if backdropScheduled(h) {
 		t.Fatal("re-armed resting honeycomb must request zero idle frames")
 	}
-	if d := pixelDiffCount(rest, cloneImage(tt.Image())); d != 0 {
+	if d := pixelDiffCount(rest, cloneImage(h.Image())); d != 0 {
 		t.Fatalf("re-armed honeycomb differed from original rest by %d pixels", d)
 	}
 
 	// Hover lighting works again after re-arming (screen (358, 215) = dead-center of cell Col:4, Row:3).
-	tt.Move(358, 215)
-	if pixelDiffCount(rest, cloneImage(tt.Image())) == 0 {
+	h.MoveTo(ui.Point{X: 358, Y: 215})
+	if pixelDiffCount(rest, cloneImage(h.Image())) == 0 {
 		t.Fatal("hover lighting did not resume after re-arming")
 	}
 
 	// Start a second exit with Sweep, cancel mid-flight -> restores rest without firing callback.
-	opts.ExitStyle = backdrop.HexagonExitSweep
-	opts.Dismissed = true
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	if !tt.FramePending() {
+	exitStyle.Set(backdrop.HexagonExitSweep)
+	dismissed.Set(true)
+	h.Frame()
+	h.Advance(100 * time.Millisecond)
+	if !backdropScheduled(h) {
 		t.Fatal("second exit should be active at 100ms")
 	}
-	opts.Dismissed = false
-	tt.Frame()
-	if tt.FramePending() {
+	dismissed.Set(false)
+	h.Frame()
+	drainBackdropPacer(h)
+	if backdropScheduled(h) {
 		t.Fatal("cancelling mid-exit must return to idle immediately")
 	}
 	if completed != 1 {
@@ -275,14 +293,15 @@ func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 	}
 
 	// Third exit runs to completion and fires OnExitComplete a second time.
-	opts.ExitStyle = backdrop.HexagonExitZoomFade
-	opts.Dismissed = true
-	tt.Frame()
-	tt.Advance(280 * time.Millisecond)
-	if tt.FramePending() || completed != 2 {
-		t.Fatalf("after re-armed exit: pending=%v completed=%d, want false and 2", tt.FramePending(), completed)
+	exitStyle.Set(backdrop.HexagonExitZoomFade)
+	dismissed.Set(true)
+	h.Frame()
+	h.Advance(280 * time.Millisecond)
+	drainBackdropPacer(h)
+	if backdropScheduled(h) || completed != 2 {
+		t.Fatalf("after re-armed exit: scheduled=%v completed=%d, want false and 2", backdropScheduled(h), completed)
 	}
-	if rem := nonUniformPixelsInRect(tt.Image(), tt.Image().Bounds(), bg); rem != 0 {
+	if rem := nonUniformPixelsInRect(h.Image(), h.Image().Bounds(), bg); rem != 0 {
 		t.Fatalf("after re-armed exit left %d pixels", rem)
 	}
 }
@@ -300,10 +319,10 @@ func TestHexagonBalancedThreeThemeRestAndHoverContrast(t *testing.T) {
 				CellGap:    3,
 				NoEdgeFade: true,
 			}
-			tt := renderBackdrop(t, mode, hc, &opts, nil)
-			rest := cloneImage(tt.Image())
+			h := renderBackdrop(t, mode, hc, opts, nil)
+			rest := cloneImage(h.Image())
 			bg := rest.RGBAAt(0, 0)
-			if tt.FramePending() {
+			if backdropScheduled(h) {
 				t.Fatalf("%s/hc=%v: resting backdrop requested frames", mode, hc)
 			}
 			if painted := nonUniformPixelsInRect(rest, image.Rect(20, 20, 620, 400), bg); painted == 0 {
@@ -311,12 +330,12 @@ func TestHexagonBalancedThreeThemeRestAndHoverContrast(t *testing.T) {
 			}
 
 			// Hover dead-center of cell (Col:4, Row:3) -> local (338, 195) -> screen (358, 215).
-			tt.Move(358, 215)
-			lit := cloneImage(tt.Image())
+			h.MoveTo(ui.Point{X: 358, Y: 215})
+			lit := cloneImage(h.Image())
 			if diff := pixelDiffCount(rest, lit); diff == 0 {
 				t.Fatalf("%s/hc=%v: hovering honeycomb cell produced zero pixel delta", mode, hc)
 			}
-			if tt.FramePending() {
+			if backdropScheduled(h) {
 				t.Fatalf("%s/hc=%v: steady hovered cell must remain idle", mode, hc)
 			}
 		}
@@ -324,52 +343,191 @@ func TestHexagonBalancedThreeThemeRestAndHoverContrast(t *testing.T) {
 }
 
 func TestHexagonExitCompleteDeferredWhileAncestorDisabled(t *testing.T) {
-	disabled := true
-	dismissed := false
+	disabled := ui.NewSignal(true)
+	dismissed := ui.NewSignal(false)
 	completed := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Box(c).Fill().Disabled(disabled).Children(func() {
-			c.Key("hex")
-			backdrop.Hexagon(c, backdrop.HexagonOptions{
-				Dismissed:      dismissed,
-				ExitDuration:   180 * time.Millisecond,
-				OnExitComplete: func() { completed++ },
-			}, nil).Fill()
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
+			backdrop.Hexagon(backdrop.HexagonOptions{
+				DismissedReader: dismissed,
+				ExitDuration:    180 * time.Millisecond,
+				OnExitComplete:  func() { completed++ },
+			}, nil)
 		})
-	}, 400, 300)
+	}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceDark))
 
 	// Dismiss while ancestor is disabled: completion must wait until re-enabled.
-	dismissed = true
-	tt.Frame()
-	if completed != 0 || tt.FramePending() {
-		t.Fatalf("dismiss while disabled: completed=%d pending=%v, want 0 and false", completed, tt.FramePending())
+	dismissed.Set(true)
+	h.Frame()
+	if completed != 0 || backdropScheduled(h) {
+		t.Fatalf("dismiss while disabled: completed=%d scheduled=%v, want 0 and false", completed, backdropScheduled(h))
 	}
 
-	// Re-enabling delivers OnExitComplete exactly once with zero idle frames.
-	disabled = false
-	tt.Frame()
-	if completed != 1 || tt.FramePending() {
-		t.Fatalf("after re-enable: completed=%d pending=%v, want 1 and false", completed, tt.FramePending())
+	// Re-enabling observes enabled paint state and delivers OnExitComplete exactly once with zero idle frames.
+	disabled.Set(false)
+	h.SettleFrames(2)
+	if completed != 1 || backdropScheduled(h) {
+		t.Fatalf("after re-enable: completed=%d scheduled=%v, want 1 and false", completed, backdropScheduled(h))
 	}
-	tt.Frame()
+	h.Frame()
 	if completed != 1 {
 		t.Fatalf("OnExitComplete fired again on subsequent frame: %d", completed)
 	}
 
 	// Undo dismiss, disable, dismiss, then undo dismiss BEFORE re-enabling -> must NOT fire stale callback.
-	dismissed = false
-	tt.Frame()
-	disabled = true
-	tt.Frame()
-	dismissed = true
-	tt.Frame()
-	dismissed = false
-	tt.Frame()
-	disabled = false
-	tt.Frame()
+	dismissed.Set(false)
+	h.Frame()
+	disabled.Set(true)
+	h.Frame()
+	dismissed.Set(true)
+	h.Frame()
+	dismissed.Set(false)
+	h.Frame()
+	disabled.Set(false)
+	h.SettleFrames(2)
 	if completed != 1 {
 		t.Fatalf("cancelled dismissal while disabled fired stale callback: %d", completed)
 	}
+}
+
+func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing.T) {
+	t.Run("offscreen-disabled-before-deadline", func(t *testing.T) {
+		disabled := ui.NewSignal(false)
+		dismissed := ui.NewSignal(false)
+		completed := 0
+		var sc ui.Element
+
+		h := testkit.New(t, func() {
+			sc = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill))
+			sc.Children(func() {
+				ui.Column().Style(s.Width(s.Fill)).Disabled(disabled).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
+						backdrop.Hexagon(backdrop.HexagonOptions{
+							DismissedReader: dismissed,
+							ExitDuration:    200 * time.Millisecond,
+							OnExitComplete:  func() { completed++ },
+						}, nil)
+					})
+					ui.Box().Style(s.Width(s.Fill), s.Height(600))
+				})
+			})
+		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceDark))
+
+		// Start animated exit while visible & enabled.
+		dismissed.Set(true)
+		h.Frame()
+		if !backdropScheduled(h) || completed != 0 {
+			t.Fatalf("expected active exit: scheduled=%v completed=%d", backdropScheduled(h), completed)
+		}
+
+		// Move backdrop offscreen and disable ancestor BEFORE exit deadline.
+		sc.ScrollTo(0, 480)
+		disabled.Set(true)
+		h.Frame()
+		h.Advance(350 * time.Millisecond)
+		drainBackdropPacer(h)
+		if completed != 0 {
+			t.Fatalf("OnExitComplete fired while offscreen with disabled ancestor: %d", completed)
+		}
+		if backdropScheduled(h) {
+			t.Fatalf("offscreen settled exit scheduled frames/timers: frame=%v timers=%d", h.FrameRequested(), h.Timers())
+		}
+
+		// Scroll back into view while still disabled: must stay deferred.
+		sc.ScrollTo(0, 0)
+		h.SettleFrames(2)
+		if completed != 0 {
+			t.Fatalf("OnExitComplete fired while visible but still disabled: %d", completed)
+		}
+
+		// Re-enabling confirms live enabled paint and delivers OnExitComplete once.
+		disabled.Set(false)
+		h.SettleFrames(2)
+		if completed != 1 || backdropScheduled(h) {
+			t.Fatalf("after re-enable: completed=%d scheduled=%v, want 1 and false", completed, backdropScheduled(h))
+		}
+	})
+
+	t.Run("hidden-disabled-reenabled-while-hidden", func(t *testing.T) {
+		hidden := ui.NewSignal(false)
+		disabled := ui.NewSignal(true)
+		dismissed := ui.NewSignal(false)
+		completed := 0
+
+		h := testkit.New(t, func() {
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
+				backdrop.Hexagon(backdrop.HexagonOptions{
+					DismissedReader: dismissed,
+					ExitDuration:    180 * time.Millisecond,
+					OnExitComplete:  func() { completed++ },
+				}, nil)
+			})
+		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceDark))
+
+		// Dismiss while visible and disabled.
+		dismissed.Set(true)
+		h.Frame()
+		if completed != 0 {
+			t.Fatalf("fired while disabled: %d", completed)
+		}
+
+		// Hide backdrop and re-enable ancestor while hidden: no live paint occurs yet.
+		hidden.Set(true)
+		h.Frame()
+		disabled.Set(false)
+		h.Frame()
+		h.Advance(300 * time.Millisecond)
+		if completed != 0 || backdropScheduled(h) {
+			t.Fatalf("while hidden after re-enable: completed=%d scheduled=%v, want 0 and false", completed, backdropScheduled(h))
+		}
+
+		// Unhide: fresh enabled paint confirms availability and delivers OnExitComplete once.
+		hidden.Set(false)
+		h.SettleFrames(2)
+		if completed != 1 || backdropScheduled(h) {
+			t.Fatalf("after unhide: completed=%d scheduled=%v, want 1 and false", completed, backdropScheduled(h))
+		}
+	})
+
+	t.Run("offscreen-rearmed-cancels-pending-completion", func(t *testing.T) {
+		dismissed := ui.NewSignal(false)
+		completed := 0
+		var sc ui.Element
+
+		h := testkit.New(t, func() {
+			sc = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill))
+			sc.Children(func() {
+				ui.Column().Style(s.Width(s.Fill)).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
+						backdrop.Hexagon(backdrop.HexagonOptions{
+							DismissedReader: dismissed,
+							ExitDuration:    180 * time.Millisecond,
+							OnExitComplete:  func() { completed++ },
+						}, nil)
+					})
+					ui.Box().Style(s.Width(s.Fill), s.Height(600))
+				})
+			})
+		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceDark))
+
+		dismissed.Set(true)
+		h.Frame()
+		sc.ScrollTo(0, 480)
+		h.Frame()
+		h.Advance(300 * time.Millisecond)
+		drainBackdropPacer(h)
+		if completed != 0 {
+			t.Fatalf("offscreen deadline fired before returning to view: %d", completed)
+		}
+
+		// Re-arm while offscreen, then return to view: callback must stay cancelled.
+		dismissed.Set(false)
+		h.Frame()
+		sc.ScrollTo(0, 0)
+		h.SettleFrames(2)
+		if completed != 0 || backdropScheduled(h) {
+			t.Fatalf("re-armed offscreen exit fired stale callback: completed=%d scheduled=%v", completed, backdropScheduled(h))
+		}
+	})
 }

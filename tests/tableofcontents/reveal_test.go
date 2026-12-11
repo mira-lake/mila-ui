@@ -2,10 +2,13 @@ package tableofcontents_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 )
 
@@ -22,56 +25,78 @@ func TestRevealAfterHeadingLayout(t *testing.T) {
 	for _, scenario := range []string{"initial", "replacement", "remount", "reorder"} {
 		t.Run(scenario, func(t *testing.T) {
 			var state tableofcontents.State
-			items := chapters("Old chapter")
-			reading := tableofcontents.Reading{Max: 1900, Height: 100}
+			initialItems := chapters("Old chapter")
+			itemsSig := ui.NewSignalFunc(initialItems, slices.Equal)
+			initialReading := tableofcontents.Reading{Max: 1900, Height: 100}
 			if scenario == "initial" {
-				reading.ActiveID = items[19].ID
+				initialReading.ActiveID = initialItems[19].ID
 			}
-			mounted := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.DisableAnimations()
-				if mounted {
-					tableofcontents.Navigation(c.Key("directory"), &state, items, reading, tableofcontents.Options{Height: 112})
-				} else {
-					ui.Text(c.Key("outside"), "Other page")
-				}
-			}, 280, 250)
+			readingSig := ui.NewSignal(initialReading)
+			mounted := ui.NewSignal(true)
+			var ctx *ui.Context
+
+			h := testkit.New(t, func() {
+				ctx = ui.Current()
+				ctx.DisableAnimations()
+				ui.Show(mounted.Get, func() {
+					tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
+						Height:        112,
+						ItemsReader:   itemsSig,
+						ReadingReader: readingSig,
+					})
+				}, func() {
+					ui.Text("Other page")
+				})
+			}, testkit.WithSize(280, 250))
+
 			switch scenario {
 			case "replacement":
-				reading.ActiveID = items[19].ID
-				tt.Frame()
+				ctx.DisableAnimations()
+				r := readingSig.Peek()
+				r.ActiveID = itemsSig.Peek()[19].ID
+				readingSig.Set(r)
+				h.Frame()
 				// Moving by hand must be possible even while the last item is current.
-				row := directoryButton(t, tt, items[19].Label)
-				if !directoryRowVisible(tt, row) {
+				row := directoryButton(t, h, itemsSig.Peek()[19].Label)
+				if !directoryRowVisible(h, row) {
 					t.Fatal("the original active row was never revealed")
 				}
-				tt.Scroll(row.Bounds.X+10, row.Bounds.Y+5, 0, -1000)
-				tt.Advance(3 * time.Second)
-				if !directoryRowVisible(tt, directoryButton(t, tt, items[0].Label)) {
+				h.Scroll(ui.Point{X: row.Bounds.X + 10, Y: row.Bounds.Y + 5}, 0, -1000)
+				h.Advance(3 * time.Second)
+				if !directoryRowVisible(h, directoryButton(t, h, itemsSig.Peek()[0].Label)) {
 					t.Fatal("manual scroll did not return to the start")
 				}
-				items = chapters("New chapter")
+				itemsSig.Set(chapters("New chapter"))
 			case "remount":
-				mounted = false
-				tt.Frame()
-				tt.Advance(time.Second)
-				if tt.FramePending() || tt.HasText(items[0].Label) {
+				ctx.DisableAnimations()
+				mounted.Set(false)
+				h.Frame()
+				h.Advance(time.Second)
+				if h.FrameRequested() || h.Timers() != 0 || h.HasText(itemsSig.Peek()[0].Label) {
 					t.Fatal("unmounted directory is still active")
 				}
-				mounted = true
+				ctx.DisableAnimations()
+				mounted.Set(true)
 			case "reorder":
-				items[0], items[19] = items[19], items[0]
-				items[0].Position, items[19].Position = 0, 1900
+				next := slices.Clone(itemsSig.Peek())
+				next[0], next[19] = next[19], next[0]
+				next[0].Position, next[19].Position = 0, 1900
+				itemsSig.Set(next)
 			}
-			reading.ActiveID = items[19].ID
-			tt.Frame()
-			tt.Advance(time.Second)
-			row := directoryButton(t, tt, items[19].Label)
-			if !directoryRowVisible(tt, row) || row.Current != ui.CurrentLocation {
+
+			ctx.DisableAnimations()
+			r := readingSig.Peek()
+			curItems := itemsSig.Peek()
+			r.ActiveID = curItems[19].ID
+			readingSig.Set(r)
+			h.Frame()
+			h.Advance(time.Second)
+			row := directoryButton(t, h, curItems[19].Label)
+			if !directoryRowVisible(h, row) || row.Current != ui.CurrentLocation {
 				t.Fatalf("active heading was not fully revealed: %+v", row)
 			}
-			if tt.FramePending() {
-				t.Fatal("directory did not settle")
+			if h.FrameRequested() || h.Timers() != 0 {
+				t.Fatalf("directory did not settle: pending=%v timers=%d", h.FrameRequested(), h.Timers())
 			}
 		})
 	}
@@ -80,33 +105,42 @@ func TestRevealAfterHeadingLayout(t *testing.T) {
 func TestManualDirectoryScrollSuppressesRevealAfterIdle(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Chapter")
-	reading := tableofcontents.Reading{Max: 1900, Height: 100}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		tableofcontents.Navigation(c, &state, items, reading, tableofcontents.Options{Height: 112})
-	}, 280, 250)
-	row := directoryButton(t, tt, items[0].Label)
-	tt.Advance(5 * time.Second)
-	reading.Y = 1900
-	tt.Scroll(row.Bounds.X+10, row.Bounds.Y+5, 0, 28)
-	if top := directoryButton(t, tt, items[1].Label); !directoryRowVisible(tt, top) {
+	readingSig := ui.NewSignal(tableofcontents.Reading{Max: 1900, Height: 100})
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ctx.DisableAnimations()
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
+			Height:        112,
+			ReadingReader: readingSig,
+		})
+	}, testkit.WithSize(280, 250))
+
+	row := directoryButton(t, h, items[0].Label)
+	h.Advance(5 * time.Second)
+	ctx.DisableAnimations()
+	r := readingSig.Peek()
+	r.Y = 1900
+	readingSig.Set(r)
+	h.Scroll(ui.Point{X: row.Bounds.X + 10, Y: row.Bounds.Y + 5}, 0, 28)
+	if top := directoryButton(t, h, items[1].Label); !directoryRowVisible(h, top) {
 		t.Fatalf("article progress overrode manual directory scroll: %+v", top)
 	}
-	tt.Advance(3 * time.Second)
-	if tt.FramePending() {
-		t.Fatal("manual directory scroll scheduled idle frames")
+	h.Advance(3 * time.Second)
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("manual directory scroll scheduled idle frames: pending=%v timers=%d", h.FrameRequested(), h.Timers())
 	}
 }
 
-func directoryRowVisible(tt *ui.Tester, row ui.AccessInfo) bool {
-	dir, ok := tt.AccessByRole(ui.RoleNavigation, "")
+func directoryRowVisible(h *testkit.Harness, row ui.AccessInfo) bool {
+	dir, ok := h.AccessByRole(ui.RoleNavigation, "")
 	return ok && !row.Offscreen && row.Bounds.H == 28 && row.Bounds.Y >= dir.Bounds.Y &&
 		row.Bounds.Y+row.Bounds.H <= dir.Bounds.Y+dir.Bounds.H
 }
 
-func directoryButton(t *testing.T, tt *ui.Tester, label string) ui.AccessInfo {
+func directoryButton(t *testing.T, h *testkit.Harness, label string) ui.AccessInfo {
 	t.Helper()
-	row, ok := tt.AccessByRole(ui.RoleButton, label)
+	row, ok := h.AccessByRole(ui.RoleButton, label)
 	if !ok {
 		t.Fatalf("directory button %q missing", label)
 	}
@@ -114,29 +148,39 @@ func directoryButton(t *testing.T, tt *ui.Tester, label string) ui.AccessInfo {
 }
 
 func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
-	var s tableofcontents.State
+	var state tableofcontents.State
 	items := chapters("Heading")
-	r := tableofcontents.Reading{Max: 1900, Height: 100}
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.DisableAnimations()
-		ui.Column(c).Fill().Hidden(hidden).Children(func() {
-			tableofcontents.Navigation(c, &s, items, r, tableofcontents.Options{Height: 112})
+	readingSig := ui.NewSignal(tableofcontents.Reading{Max: 1900, Height: 100})
+	hidden := ui.NewSignal(false)
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		ctx.DisableAnimations()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
+				Height:        112,
+				ReadingReader: readingSig,
+			})
 		})
-	}, 280, 250)
-	hidden = true
+	}, testkit.WithSize(280, 250))
+
+	ctx.DisableAnimations()
+	hidden.Set(true)
+	r := readingSig.Peek()
 	r.ActiveID = items[19].ID
-	tt.Frame()
+	readingSig.Set(r)
+	h.Frame()
 	for range 4 {
-		tt.Advance(time.Second)
+		h.Advance(time.Second)
 	}
-	if tt.FramePending() {
-		t.Error("hidden directory continues requesting layout frames")
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Errorf("hidden directory continues requesting layout frames: pending=%v timers=%d", h.FrameRequested(), h.Timers())
 	}
-	hidden = false
-	tt.Frame()
-	tt.Advance(time.Second)
-	if row := directoryButton(t, tt, items[19].Label); !directoryRowVisible(tt, row) || row.Current != ui.CurrentLocation {
+	ctx.DisableAnimations()
+	hidden.Set(false)
+	h.Frame()
+	h.Advance(time.Second)
+	if row := directoryButton(t, h, items[19].Label); !directoryRowVisible(h, row) || row.Current != ui.CurrentLocation {
 		t.Fatalf("restored directory did not reveal the active heading: %+v", row)
 	}
 }
@@ -144,22 +188,25 @@ func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
 func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Section")
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Max: 1900},
-			tableofcontents.Options{Height: 112, ReduceMotion: true})
-	}, 250, 220)
-	if err := tt.Click(items[0].Label); err != nil {
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
+			Height:       112,
+			ReduceMotion: true,
+		})
+	}, testkit.WithSize(250, 220))
+
+	if err := h.Click(items[0].Label); err != nil {
 		t.Fatal(err)
 	}
 	for _, step := range []struct {
 		key   ui.Key
 		index int
 	}{{ui.KeyEnd, 19}, {ui.KeyHome, 0}} {
-		tt.Key(0, step.key)
+		h.Key(0, step.key)
 		label := items[step.index].Label
-		row := directoryButton(t, tt, label)
-		if !tt.Focused(label) || !directoryRowVisible(tt, row) || tt.FramePending() {
-			t.Fatalf("keyboard reveal of %q: %+v, pending=%v", label, row, tt.FramePending())
+		row := directoryButton(t, h, label)
+		if !h.Focused(label) || !directoryRowVisible(h, row) || h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("keyboard reveal of %q: %+v, pending=%v, timers=%d", label, row, h.FrameRequested(), h.Timers())
 		}
 	}
 }
@@ -167,57 +214,197 @@ func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
 func TestManualScrollAtBoundaryCancelsPendingReveal(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Section")
-	r := tableofcontents.Reading{Max: 1900, Height: 100}
-	o := tableofcontents.Options{Height: 112}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, r, o)
-	}, 250, 220)
-	first := directoryButton(t, tt, items[0].Label)
+	readingSig := ui.NewSignal(tableofcontents.Reading{Max: 1900, Height: 100})
+	reduceSig := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
+			Height:             112,
+			ReadingReader:      readingSig,
+			ReduceMotionReader: reduceSig,
+		})
+	}, testkit.WithSize(250, 220))
+
+	first := directoryButton(t, h, items[0].Label)
+	r := readingSig.Peek()
 	r.Y = r.Max
-	tt.Frame()
-	if !tt.FramePending() {
+	readingSig.Set(r)
+	h.Frame()
+	if !h.FrameRequested() {
 		t.Fatal("expected a pending reveal")
 	}
 	// The viewport is still at the top when the reader scrolls toward it.
-	tt.Scroll(first.Bounds.X+20, first.Bounds.Y+8, 0, -40)
-	o.ReduceMotion = true
-	tt.Frame()
-	if row := directoryButton(t, tt, items[0].Label); row.Bounds != first.Bounds || tt.FramePending() {
-		t.Fatalf("automatic reveal overrode manual scroll: %v, want %v", row.Bounds, first.Bounds)
+	h.Scroll(ui.Point{X: first.Bounds.X + 20, Y: first.Bounds.Y + 8}, 0, -40)
+	reduceSig.Set(true)
+	h.Frame()
+	if row := directoryButton(t, h, items[0].Label); row.Bounds != first.Bounds || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("automatic reveal overrode manual scroll: %v, want %v (pending=%v timers=%d)",
+			row.Bounds, first.Bounds, h.FrameRequested(), h.Timers())
 	}
 }
 
 func TestReducingMotionDuringKeyboardRevealKeepsFocusTarget(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Section")
-	o := tableofcontents.Options{Height: 112}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, items, tableofcontents.Reading{Max: 1900}, o)
-	}, 250, 220)
-	if err := tt.Click(items[0].Label); err != nil {
+	reduceSig := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
+			Height:             112,
+			ReduceMotionReader: reduceSig,
+		})
+	}, testkit.WithSize(250, 220))
+
+	if err := h.Click(items[0].Label); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(0, ui.KeyEnd)
-	if !tt.FramePending() {
+	h.Key(0, ui.KeyEnd)
+	if !h.FrameRequested() {
 		t.Fatal("expected a pending keyboard reveal")
 	}
-	o.ReduceMotion = true
-	tt.Frame()
+	reduceSig.Set(true)
+	h.Frame()
 	label := items[len(items)-1].Label
-	if !tt.Focused(label) || !directoryRowVisible(tt, directoryButton(t, tt, label)) || tt.FramePending() {
-		t.Fatal("reducing motion lost the keyboard reveal target")
+	if !h.Focused(label) || !directoryRowVisible(h, directoryButton(t, h, label)) || h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("reducing motion lost the keyboard reveal target: focused=%v pending=%v timers=%d",
+			h.Focused(label), h.FrameRequested(), h.Timers())
 	}
 }
 
 func TestDefaultLandmarkFollowsLocale(t *testing.T) {
 	var state tableofcontents.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		tableofcontents.Navigation(c, &state, chapters("Section"), tableofcontents.Reading{}, tableofcontents.Options{})
-	}, 240, 220)
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, chapters("Section"), tableofcontents.Reading{}, tableofcontents.Options{})
+	}, testkit.WithSize(240, 220))
+
 	for locale, label := range map[string]string{"en": "Contents", "zh-Hans": "目录"} {
-		tt.SetLocale(locale)
-		if _, ok := tt.AccessByRole(ui.RoleNavigation, label); !ok {
+		h.SetLocale(locale)
+		if _, ok := h.AccessByRole(ui.RoleNavigation, label); !ok {
 			t.Errorf("missing %s navigation landmark %q", locale, label)
 		}
 	}
+}
+
+func TestResizeDuringSmoothKeyboardRevealKeepsFocusTarget(t *testing.T) {
+	var state tableofcontents.State
+	items := chapters("Section")
+	heightSig := ui.NewSignal(float32(160))
+	h := testkit.New(t, func() {
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 1900, Height: 100}, tableofcontents.Options{
+			HeightReader: heightSig,
+		})
+	}, testkit.WithSize(260, 240))
+
+	if err := h.Click(items[0].Label); err != nil {
+		t.Fatal(err)
+	}
+	h.Key(0, ui.KeyEnd)
+	h.Advance(60 * time.Millisecond)
+	if !h.FrameRequested() {
+		t.Fatal("expected an active keyboard glide before resize")
+	}
+
+	// Shrink the directory viewport mid-glide while reading remains at row 0.
+	heightSig.Set(84)
+	h.Frame()
+	h.Advance(2 * time.Second)
+
+	lastLabel := items[len(items)-1].Label
+	row := directoryButton(t, h, lastLabel)
+	vp, ok := h.AccessByRole(ui.RoleScroll, "")
+	if !ok {
+		t.Fatal("missing directory viewport")
+	}
+	if !h.Focused(lastLabel) {
+		t.Fatalf("resize during keyboard glide dropped focus from %q", lastLabel)
+	}
+	if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y < vp.Bounds.Y+5 || row.Bounds.Y+row.Bounds.H > vp.Bounds.Y+vp.Bounds.H-5 {
+		t.Fatalf("last focused row %+v did not settle inside shrunk viewport %v", row, vp.Bounds)
+	}
+	if h.FrameRequested() || h.Timers() != 0 {
+		t.Fatalf("resized keyboard glide did not settle: pending=%v timers=%d", h.FrameRequested(), h.Timers())
+	}
+}
+
+func TestRowReflowAndGrowthDuringSmoothGlideTracksUpdatedTarget(t *testing.T) {
+	t.Run("row-wrap-reflow-mid-glide", func(t *testing.T) {
+		var state tableofcontents.State
+		items := make([]tableofcontents.Item, 20)
+		for i := range items {
+			label := fmt.Sprintf("Section %02d with enough descriptive words to wrap onto extra lines", i)
+			if i == 19 {
+				label = "Final target"
+			}
+			items[i] = tableofcontents.Item{ID: fmt.Sprintf("s%d", i), Label: label, Level: 1, Position: float32(i * 100)}
+		}
+		h := testkit.New(t, func() {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 1900, Height: 100}, tableofcontents.Options{
+				Height: 112,
+			})
+		}, testkit.WithSize(520, 220))
+
+		if err := h.Click(items[0].Label); err != nil {
+			t.Fatal(err)
+		}
+		h.Key(0, ui.KeyEnd)
+		h.Advance(60 * time.Millisecond)
+		if !h.FrameRequested() {
+			t.Fatal("expected active keyboard glide before width reflow")
+		}
+
+		// Narrow the window mid-glide so earlier rows wrap taller and push Final target deeper.
+		h.Resize(160, 220)
+		h.Advance(2 * time.Second)
+
+		row := directoryButton(t, h, "Final target")
+		vp, ok := h.AccessByRole(ui.RoleScroll, "")
+		if !ok {
+			t.Fatal("missing directory viewport")
+		}
+		if !h.Focused("Final target") {
+			t.Fatal("reflow mid-glide lost focus on Final target")
+		}
+		if row.Offscreen || row.Bounds.H <= 0 || row.Bounds.Y < vp.Bounds.Y+5 || row.Bounds.Y+row.Bounds.H > vp.Bounds.Y+vp.Bounds.H-5 {
+			t.Fatalf("reflowed Final target %+v outside viewport %v", row, vp.Bounds)
+		}
+		if h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("reflowed glide did not settle: pending=%v timers=%d", h.FrameRequested(), h.Timers())
+		}
+	})
+
+	t.Run("viewport-growth-brings-target-in-view", func(t *testing.T) {
+		var state tableofcontents.State
+		items := chapters("Section")[:10]
+		heightSig := ui.NewSignal(float32(96))
+		h := testkit.New(t, func() {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 900, Height: 100}, tableofcontents.Options{
+				HeightReader: heightSig,
+			})
+		}, testkit.WithSize(240, 420))
+
+		if err := h.Click(items[0].Label); err != nil {
+			t.Fatal(err)
+		}
+		h.Key(0, ui.KeyEnd)
+		h.Advance(60 * time.Millisecond)
+		if !h.FrameRequested() {
+			t.Fatal("expected active keyboard glide before viewport growth")
+		}
+
+		// Expand height so the entire list fits in view mid-glide.
+		heightSig.Set(340)
+		h.Frame()
+		h.Advance(2 * time.Second)
+
+		lastLabel := items[len(items)-1].Label
+		row := directoryButton(t, h, lastLabel)
+		vp, ok := h.AccessByRole(ui.RoleScroll, "")
+		if !ok {
+			t.Fatal("missing directory viewport")
+		}
+		if !h.Focused(lastLabel) || row.Offscreen || row.Bounds.Y < vp.Bounds.Y || row.Bounds.Y+row.Bounds.H > vp.Bounds.Y+vp.Bounds.H {
+			t.Fatalf("expanded viewport left %q misplaced: %+v in %v", lastLabel, row, vp.Bounds)
+		}
+		if h.FrameRequested() || h.Timers() != 0 {
+			t.Fatalf("expanded viewport glide did not settle: pending=%v timers=%d", h.FrameRequested(), h.Timers())
+		}
+	})
 }
