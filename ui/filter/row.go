@@ -1,48 +1,118 @@
 package filter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // facetRowChildren shares presentation while each native host owns its input.
-func facetRowChildren(c *ui.Context, tok theme.Tokens, label, hint string, icon *ui.SVG, branch, checked, disabled bool) {
+func facetRowChildren(
+	tokens ui.Reader[*theme.Tokens],
+	rtlReader ui.Reader[bool],
+	label, hint string,
+	icon *ui.SVG,
+	branch, checked, disabled bool,
+) {
 	activeBranch := branch && !disabled && hint != ""
 	if icon != nil {
-		ink := tok.Text.Muted
-		switch {
-		case checked:
-			ink = tok.Text.Primary
-		case activeBranch:
-			ink = tok.Text.Secondary
-		}
-		ui.Icon(c, icon).Size(14, 14).TextColor(ink).Shrink(0).AccessHidden(true)
+		ui.Icon(icon).Style(
+			s.Size(s.Px(14), s.Px(14)),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				ink := tok.Text.Muted
+				switch {
+				case disabled:
+					ink = tok.Disabled.Icon
+				case checked:
+					ink = tok.Text.Primary
+				case activeBranch:
+					ink = tok.Text.Secondary
+				}
+				return s.TextColor(ink)
+			}),
+		).AccessHidden(true)
 	}
-	weight := 400
+	weight := s.Regular
 	if checked {
-		weight = 500
+		weight = s.Medium
 	}
-	ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(weight).Grow(1).MinWidth(0).SingleLine()
+	ui.Text(label).Style(
+		s.FontWeight(weight),
+		s.Grow(1),
+		s.MinWidth(0),
+		s.SingleLine(true),
+		s.Dynamic(func() s.Attr {
+			return s.FontSize(tokens.Get().Typography.Label)
+		}),
+	)
 	if hint != "" {
-		if activeBranch && !tok.Traits.FlatRestingSurfaces {
-			ui.Box(c).Padding(1, 6).Radius(tok.Radius.Small).Background(tok.Surface.Raised).Border(1, tok.Border.Subtle).Shrink(0).Children(func() {
-				ui.Text(c, hint).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).MaxWidth(96).MinWidth(0).SingleLine()
+		if activeBranch {
+			ui.Box().Style(
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					if tok.Traits.FlatRestingSurfaces {
+						return s.Attr{}
+					}
+					return s.Of(
+						s.Padding(1, 6),
+						s.Radius(tok.Radius.Small),
+						s.Background(tok.Surface.Raised),
+						s.BorderWidth(theme.BorderWidthBase),
+						s.BorderColor(tok.Border.Subtle),
+					)
+				}),
+			).Children(func() {
+				ui.Text(hint).Style(
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						if tok.Traits.FlatRestingSurfaces {
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.MaxWidth(104))
+						}
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.MaxWidth(96))
+					}),
+				)
 			})
 		} else {
-			ui.Text(c, hint).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).MaxWidth(104).MinWidth(0).SingleLine()
+			ui.Text(hint).Style(
+				s.MaxWidth(104),
+				s.MinWidth(0),
+				s.SingleLine(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				}),
+			)
 		}
 	}
 	switch {
 	case branch:
-		chevron := icons.ChevronRight()
-		if c.Direction() == ui.RightToLeft {
-			chevron = icons.ChevronLeft()
-		}
-		ui.Icon(c, chevron).Size(12, 12).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+		ui.Icon(func() *ui.SVG {
+			if rtlReader != nil && rtlReader.Get() {
+				return icons.ChevronLeft()
+			}
+			return icons.ChevronRight()
+		}).Style(
+			s.Size(s.Px(12), s.Px(12)),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				return s.TextColor(tokens.Get().Text.Muted)
+			}),
+		).AccessHidden(true)
 	case checked:
-		ui.Icon(c, icons.Check()).Size(14, 14).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)
+		ui.Icon(icons.Check()).Style(
+			s.Size(s.Px(14), s.Px(14)),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				return s.TextColor(tokens.Get().Selection.Mark)
+			}),
+		).AccessHidden(true)
 	default:
-		ui.Box(c).Size(14, 14).Shrink(0)
+		ui.Box().Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true))
 	}
 }

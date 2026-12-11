@@ -2,62 +2,116 @@ package treetable_test
 
 import (
 	"fmt"
-	"reflect"
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
 func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
-	rows := []treetable.TreeTableRow{
-		{ID: "open", Children: []treetable.TreeTableRow{{ID: "old child"}}},
-		{ID: "middle"},
-		{ID: "closed", Children: []treetable.TreeTableRow{{ID: "new child"}}},
-	}
-	rows = append(rows, benchmarkTreeRows(20)[0].Children...)
-	s, err := treetable.NewTreeTableState(rows)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.SetExpanded("open", true)
-	height := float32(300)
-	var batch func()
-	tt := ui.NewTester(func(c *ui.Context) {
-		table := treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-			treetable.Options{ReduceMotion: true}).Height(height)
-		table.DrawOver(func(*ui.Painter, ui.Rect) {
-			if batch != nil {
-				f := batch
-				batch = nil
-				f()
-			}
-		})
-	}, 460, 360)
-	oldRow, oldOK := tt.AccessByRole(ui.RoleTreeItem, "open")
-	newRow, newOK := tt.AccessByRole(ui.RoleTreeItem, "closed")
-	if !oldOK || !newOK {
-		t.Fatal("missing branch rows")
-	}
-	// Leave the second arrow clickable but its row partially clipped. Its
-	// child will still need scrolling after the first branch loses one row.
-	height = newRow.Bounds.Y + newRow.Bounds.H/2 + 4
-	tt.Frame()
-	batch = func() {
-		for _, r := range []ui.Rect{oldRow.Bounds, newRow.Bounds} {
-			tt.ClickAt(r.X+18, r.Y+r.H/2)
+	makeRows := func() []treetable.TreeTableRow {
+		rows := []treetable.TreeTableRow{
+			{ID: "open", Children: []treetable.TreeTableRow{{ID: "old child"}}},
+			{ID: "middle"},
+			{ID: "closed", Children: []treetable.TreeTableRow{{ID: "new child"}}},
 		}
+		return append(rows, benchmarkTreeRows(20)[0].Children...)
 	}
-	tt.Frame()
-	tt.Frame()
-	if batch != nil || s.IsExpanded("open") || !s.IsExpanded("closed") {
-		t.Fatalf("native disclosure batch left open=%t closed=%t", s.IsExpanded("open"), s.IsExpanded("closed"))
-	}
-	child, ok := tt.Find("new child")
-	if !ok || child.H < newRow.Bounds.H || child.Y+child.H > height {
-		t.Fatalf("child of the newly opened branch is clipped: %v, viewport height %g", child, height)
-	}
+
+	t.Run("sequential", func(t *testing.T) {
+		st, err := treetable.NewTreeTableState(makeRows())
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.SetExpanded("open", true)
+		height := ui.NewSignal[float32](300)
+		h := testkit.New(t, func() {
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+				treetable.Options{ReduceMotion: true}).Style(s.Dynamic(func() s.Attr {
+				return s.Height(height.Get())
+			}))
+		}, testkit.WithSize(460, 360))
+		oldRow, oldOK := h.AccessByRole(ui.RoleRow, "open")
+		newRow, newOK := h.AccessByRole(ui.RoleRow, "closed")
+		if !oldOK || !newOK {
+			t.Fatal("missing branch rows")
+		}
+		rowH := newRow.Bounds.H
+		// Leave the second arrow clickable but its row partially clipped. Its
+		// child will still need scrolling after the first branch loses one row.
+		hVal := newRow.Bounds.Y + rowH/2 + 4
+		height.Set(hVal)
+		h.Frame()
+
+		h.ClickAt(ui.Point{X: oldRow.Bounds.X + 18, Y: oldRow.Bounds.Y + oldRow.Bounds.H/2})
+		newRowAfter, ok := h.AccessByRole(ui.RoleRow, "closed")
+		if !ok {
+			t.Fatal("missing closed row after collapse")
+		}
+		h.ClickAt(ui.Point{X: newRowAfter.Bounds.X + 18, Y: newRowAfter.Bounds.Y + newRowAfter.Bounds.H/2})
+		h.Frame()
+		if st.IsExpanded("open") || !st.IsExpanded("closed") {
+			t.Fatalf("disclosure swap left open=%t closed=%t", st.IsExpanded("open"), st.IsExpanded("closed"))
+		}
+		child, ok := h.AccessByRole(ui.RoleRow, "new child")
+		if !ok || child.Bounds.H < rowH || child.Bounds.Y < 0 || child.Bounds.Y+child.Bounds.H > hVal {
+			t.Fatalf("child of the newly opened branch is clipped: %+v, rowH=%g, viewport height %g", child.Bounds, rowH, hVal)
+		}
+	})
+
+	t.Run("same_batch_equal_count_swap", func(t *testing.T) {
+		st, err := treetable.NewTreeTableState(makeRows())
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.SetExpanded("open", true)
+		height := ui.NewSignal[float32](300)
+		var swapNow func()
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+					treetable.Options{ReduceMotion: true}).Style(s.Dynamic(func() s.Attr {
+					return s.Height(height.Get())
+				}))
+				ui.Button("SwapBatch").OnClick(func() {
+					if swapNow != nil {
+						swapNow()
+					}
+				})
+			})
+		}, testkit.WithSize(460, 420))
+		_, oldOK := h.AccessByRole(ui.RoleRow, "open")
+		newRow, newOK := h.AccessByRole(ui.RoleRow, "closed")
+		if !oldOK || !newOK {
+			t.Fatal("missing branch rows")
+		}
+		rowH := newRow.Bounds.H
+		hVal := newRow.Bounds.Y + rowH/2 + 4
+		height.Set(hVal)
+		h.Frame()
+
+		// Collapse "open" and interactively expand "closed" inside a single event
+		// handler turn (same reactive batch, equal total visible row count).
+		closedDisc := h.MustAccessByRole(ui.RoleDisclosure, "展开 closed")
+		swapNow = func() {
+			st.SetExpanded("open", false)
+			h.ClickAt(closedDisc.Bounds.Center())
+		}
+		if err := h.Click("SwapBatch"); err != nil {
+			t.Fatalf("click SwapBatch: %v", err)
+		}
+		h.Frame()
+		if st.IsExpanded("open") || !st.IsExpanded("closed") {
+			t.Fatalf("same-batch swap left open=%t closed=%t", st.IsExpanded("open"), st.IsExpanded("closed"))
+		}
+		child, ok := h.AccessByRole(ui.RoleRow, "new child")
+		if !ok || child.Bounds.H < rowH || child.Bounds.Y < 0 || child.Bounds.Y+child.Bounds.H > hVal {
+			t.Fatalf("same-batch child clipped: %+v, rowH=%g, viewport height %g", child.Bounds, rowH, hVal)
+		}
+	})
 }
 
 func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
@@ -66,86 +120,80 @@ func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
 		rows[i].ID = fmt.Sprintf("top-%d", i)
 	}
 	rows = append(rows, benchmarkTreeRows(1000)...)
-	s, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewTreeTableState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
-	}, 400, 200)
-	collapsed := testing.AllocsPerRun(20, tt.Frame)
-	s.SetExpanded("root", true)
-	tt.Frame()
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 200))
+	collapsed := testing.AllocsPerRun(20, h.Frame)
+	st.SetExpanded("root", true)
+	h.Frame()
 	// Only the open set changes. The same rows occupy the viewport.
-	if expanded := testing.AllocsPerRun(20, tt.Frame); expanded > collapsed {
+	if expanded := testing.AllocsPerRun(20, h.Frame); expanded > collapsed {
 		t.Fatalf("steady open set added %g allocations per frame", expanded-collapsed)
 	}
 }
 
-func TestTreeTableProjectionGeneration(t *testing.T) {
+func TestTreeTableSortAndReplyOrdering(t *testing.T) {
 	rows := []treetable.TreeTableRow{{ID: "z", HasChildren: true}, {ID: "a"}}
-	s, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewTreeTableState(rows)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Observe the native cache contract without adding a component API for it.
-	generation := func() uint64 {
-		return reflect.ValueOf(s).Elem().FieldByName("outline").Elem().FieldByName("Generation").Uint()
-	}
-	base := generation()
-	if base == 0 {
-		t.Fatal("native flatten cache starts disabled")
-	}
-	comparator := func(_, a, b string) int { return strings.Compare(a, b) }
-	tt := ui.NewTester(func(c *ui.Context) {
-		treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-			treetable.Options{Compare: comparator, ReduceMotion: true}).Fill()
-	}, 400, 300)
-	for _, open := range []bool{false, true, false, true} {
-		s.SetExpanded("z", open)
-		tt.Frame()
-		if got := generation(); got != base {
-			t.Fatalf("disclosure %v changed generation from %d to %d", open, base, got)
+	descending := false
+	comparator := func(_, a, b string) int {
+		n := strings.Compare(a, b)
+		if descending {
+			return -n
 		}
+		return n
 	}
-	s.Sort = ui.SortOrder{Column: "name"}
-	tt.Frame()
-	if got := generation(); got != base+1 {
-		t.Fatalf("sibling reorder generation = %d, want %d", got, base+1)
+	h := testkit.New(t, func() {
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
+			treetable.Options{Compare: comparator, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 300))
+
+	st.SetExpanded("z", true)
+	h.Frame()
+	zBefore, okZ := h.Find("z")
+	aBefore, okA := h.Find("a")
+	if !okZ || !okA || zBefore.Y >= aBefore.Y {
+		t.Fatalf("unsorted order wrong: z=%+v a=%+v", zBefore, aBefore)
 	}
-	req, ok := s.RequestChildren("z")
+
+	st.SetSort(ui.SortOrder{Column: "name"})
+	h.Frame()
+	aSorted, _ := h.Find("a")
+	zSorted, _ := h.Find("z")
+	if aSorted.Y >= zSorted.Y {
+		t.Fatalf("ascending sort order wrong: a=%+v z=%+v", aSorted, zSorted)
+	}
+
+	req, ok := st.RequestChildren("z")
 	if !ok {
 		t.Fatal("unloaded branch did not start a request")
 	}
-	tt.Frame()
-	if got := generation(); got != base+1 {
-		t.Fatalf("updating the existing notice generation = %d, want %d", got, base+1)
-	}
+	h.Frame()
 	rows[0].Children = []treetable.TreeTableRow{{ID: "child"}}
-	if err := s.ReceiveChildren(req, rows[0].Children, nil); err != nil {
+	if err := st.ReceiveChildren(req, rows[0].Children, nil); err != nil {
 		t.Fatal(err)
 	}
-	if generation() == 0 {
-		t.Fatal("retiring the old outline reset its generation")
+	h.Frame()
+	if !h.HasText("child") {
+		t.Fatalf("resolved child missing: texts=%v", h.Texts())
 	}
-	tt.Frame()
-	if got := generation(); got != base+2 || !tt.HasText("child") {
-		t.Fatalf("resolved child generation = %d, want %d, texts=%v", got, base+2, tt.Texts())
-	}
-	if err := s.ReplaceRows(rows); err != nil {
+
+	descending = true
+	if err := st.ReplaceRows(rows); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if got := generation(); got != base+2 {
-		t.Fatalf("equivalent snapshot generation = %d, want %d", got, base+2)
-	}
-	comparator = func(_, a, b string) int { return strings.Compare(b, a) }
-	if err := s.ReplaceRows(rows); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if got := generation(); got != base+3 {
-		t.Fatalf("generation after applying new comparison = %d, want %d", got, base+3)
+	h.Frame()
+	zAfter, _ := h.Find("z")
+	aAfter, _ := h.Find("a")
+	if zAfter.Y >= aAfter.Y {
+		t.Fatalf("updated comparator did not re-sort on ReplaceRows: z=%+v a=%+v", zAfter, aAfter)
 	}
 }

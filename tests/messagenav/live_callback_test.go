@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
 
@@ -15,30 +16,26 @@ func TestDirectoryAndRailClickResolveImmutableIDAcrossInPlaceReorder(t *testing.
 			{ID: "first", Label: "First prompt", Round: 1},
 			{ID: "second", Label: "Second prompt", Round: 2},
 		}
+		entriesSig := ui.NewSignalFunc(entries, nil)
 		var jumps []string
-		reorder := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{
+		h := testkit.New(t, func() {
+			messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
 				Options: messagenav.Options{
 					ReduceMotion: true,
 					OnNavigate:   func(id string) { jumps = append(jumps, id) },
 				},
 				Numbered: true,
 			})
-			if reorder {
-				reorder = false
-				entries[0], entries[1] = entries[1], entries[0]
-			}
-		}, 400, 320)
+		}, testkit.WithSize(400, 320))
 
-		row, ok := tt.AccessByRole(ui.RoleButton, "Second prompt")
+		row, ok := h.AccessByRole(ui.RoleButton, "Second prompt")
 		if !ok {
 			t.Fatal("target directory row missing")
 		}
-		x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-		tt.Press(x, y)
-		reorder = true
-		tt.Release(x, y)
+		pt := ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}
+		h.Press(pt, 0)
+		entries[0], entries[1] = entries[1], entries[0]
+		h.Release(pt)
 		if !slices.Equal(jumps, []string{"second"}) {
 			t.Fatalf("directory click after in-place reorder navigated to %v, want [second]", jumps)
 		}
@@ -50,27 +47,23 @@ func TestDirectoryAndRailClickResolveImmutableIDAcrossInPlaceReorder(t *testing.
 			{ID: "first", Label: "First turn"},
 			{ID: "second", Label: "Second turn"},
 		}
+		entriesSig := ui.NewSignalFunc(entries, nil)
 		var jumps []string
-		reorder := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			messagenav.Rail(c, &state, entries, messagenav.Options{
+		h := testkit.New(t, func() {
+			messagenav.Rail(&state, entriesSig, messagenav.Options{
 				ReduceMotion: true,
 				OnNavigate:   func(id string) { jumps = append(jumps, id) },
 			})
-			if reorder {
-				reorder = false
-				entries[0], entries[1] = entries[1], entries[0]
-			}
-		}, 320, 240)
+		}, testkit.WithSize(320, 240))
 
-		row, ok := tt.Find("Second turn")
+		row, ok := h.Find("Second turn")
 		if !ok {
 			t.Fatal("target rail tick missing")
 		}
-		x, y := row.X+row.W/2, row.Y+row.H/2
-		tt.Press(x, y)
-		reorder = true
-		tt.Release(x, y)
+		pt := ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2}
+		h.Press(pt, 0)
+		entries[0], entries[1] = entries[1], entries[0]
+		h.Release(pt)
 		if !slices.Equal(jumps, []string{"second"}) {
 			t.Fatalf("rail click after in-place reorder navigated to %v, want [second]", jumps)
 		}
@@ -92,15 +85,16 @@ func TestFilteredDirectorySwapAndDeleteRevalidateLiveSource(t *testing.T) {
 		{"click-after-unmatch", "click", "unmatch", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := messagenav.State{Query: "alpha"}
+			var state messagenav.State
+			state.SetQuery("alpha")
 			entries := []messagenav.Entry{
 				{ID: "alpha", Label: "Alpha match", Round: 1},
 				{ID: "beta", Label: "Beta unrelated", Round: 2},
 			}
+			entriesSig := ui.NewSignalFunc(entries, nil)
 			var jumps []string
-			mutate := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{
+			h := testkit.New(t, func() {
+				messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
 					Options: messagenav.Options{
 						Label:        "Contents",
 						ReduceMotion: true,
@@ -109,35 +103,35 @@ func TestFilteredDirectorySwapAndDeleteRevalidateLiveSource(t *testing.T) {
 					Search:   true,
 					Numbered: true,
 				})
-				if mutate {
-					mutate = false
-					switch tc.mutation {
-					case "swap":
-						entries[0], entries[1] = entries[1], entries[0]
-					case "delete":
-						entries[0] = entries[1]
-					case "unmatch":
-						entries[0].Label = "Changed away"
-					}
+			}, testkit.WithSize(400, 320))
+			h.SetLocale("en")
+
+			mutateNow := func() {
+				switch tc.mutation {
+				case "swap":
+					entries[0], entries[1] = entries[1], entries[0]
+				case "delete":
+					entries[0] = entries[1]
+				case "unmatch":
+					entries[0].Label = "Changed away"
 				}
-			}, 400, 320)
-			tt.SetLocale("en")
+			}
 
 			if tc.action == "enter" {
-				if err := tt.Click("Search conversation"); err != nil {
+				if err := h.Click("Search conversation"); err != nil {
 					t.Fatal(err)
 				}
-				mutate = true
-				tt.Key(0, ui.KeyEnter)
+				mutateNow()
+				h.Key(0, ui.KeyEnter)
 			} else {
-				row, ok := tt.AccessByRole(ui.RoleButton, "Alpha match")
+				row, ok := h.AccessByRole(ui.RoleButton, "Alpha match")
 				if !ok {
 					t.Fatal("filtered row missing")
 				}
-				x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-				tt.Press(x, y)
-				mutate = true
-				tt.Release(x, y)
+				pt := ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}
+				h.Press(pt, 0)
+				mutateNow()
+				h.Release(pt)
 			}
 
 			if !slices.Equal(jumps, tc.wantJumps) {
@@ -155,8 +149,8 @@ func TestUniqueEmptyIDClickAndKeyboardParity(t *testing.T) {
 			{ID: "second", Label: "Second entry", Round: 2},
 		}
 		var jumps []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			messagenav.Directory(c, &state, entries, messagenav.DirectoryOptions{
+		h := testkit.New(t, func() {
+			messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
 				Options: messagenav.Options{
 					Label:        "Contents",
 					ReduceMotion: true,
@@ -165,13 +159,13 @@ func TestUniqueEmptyIDClickAndKeyboardParity(t *testing.T) {
 				Search:   true,
 				Numbered: true,
 			})
-		}, 400, 320)
-		tt.SetLocale("en")
+		}, testkit.WithSize(400, 320))
+		h.SetLocale("en")
 
-		if err := tt.Click("Root entry"); err != nil {
+		if err := h.Click("Root entry"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyEnter)
+		h.Key(0, ui.KeyEnter)
 		if !slices.Equal(jumps, []string{"", ""}) {
 			t.Fatalf("directory empty-ID click+keyboard jumps = %#v, want [\"\" \"\"]", jumps)
 		}
@@ -184,18 +178,18 @@ func TestUniqueEmptyIDClickAndKeyboardParity(t *testing.T) {
 			{ID: "second", Label: "Second turn"},
 		}
 		var jumps []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			messagenav.Rail(c, &state, entries, messagenav.Options{
+		h := testkit.New(t, func() {
+			messagenav.Rail(&state, entries, messagenav.Options{
 				Label:        "Turns",
 				ReduceMotion: true,
 				OnNavigate:   func(id string) { jumps = append(jumps, id) },
 			})
-		}, 320, 240)
+		}, testkit.WithSize(320, 240))
 
-		if err := tt.Click("Root turn"); err != nil {
+		if err := h.Click("Root turn"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Key(0, ui.KeyEnter)
+		h.Key(0, ui.KeyEnter)
 		if !slices.Equal(jumps, []string{"", ""}) {
 			t.Fatalf("rail empty-ID click+keyboard jumps = %#v, want [\"\" \"\"]", jumps)
 		}

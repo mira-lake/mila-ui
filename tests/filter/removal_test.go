@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,46 +27,43 @@ func TestRemoveResolvesConditionAtActivation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state filter.State
 			fs := fields()
-			values := []filter.Condition{
+			conds := []filter.Condition{
 				{ID: "a", Field: "project", Operator: "eq", Values: []string{"p1"}},
 				{ID: "b", Field: "status", Operator: "in", Values: []string{"running"}},
 				{ID: "c", Field: "unread", Operator: "eq", Values: []string{"true"}},
 			}
-			update := false
+			values := ui.NewSignalFunc(conds, nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{MenuStyle: tc.style, OnChange: func(next []filter.Condition) {
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fs, filter.Options{MenuStyle: tc.style, OnChange: func(next []filter.Condition) {
 					changes++
-					values = next
+					values.Set(next)
 				}})
-				// The button's deferred action sees these writes to the same slice.
-				if update {
-					update = false
-					values[0], values[1] = values[1], values[0]
-					values[0].Values = []string{"idle"}
-					values[1].Values = []string{"p3"}
-					if tc.missing {
-						values[0].ID = "replacement"
-					}
+			}, testkit.WithSize(1000, 480), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			mutateInPlace := func() {
+				conds[0], conds[1] = conds[1], conds[0]
+				conds[0].Values = []string{"idle"}
+				conds[1].Values = []string{"p3"}
+				if tc.missing {
+					conds[0].ID = "replacement"
 				}
-			}, 1000, 480)
-			tt.SetLocale("en")
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			}
 			const target = "Remove Run status: Running"
 			if tc.keyboard {
-				tt.Key(0, ui.KeyTab)
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused(target) {
+				h.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
+				if !h.Focused(target) {
 					t.Fatal("remove button did not receive keyboard focus")
 				}
-				update = true
-				tt.Key(0, ui.KeyEnter)
+				mutateInPlace()
+				h.Key(0, ui.KeyEnter)
 			} else {
-				b := access(t, tt, ui.RoleButton, target).Bounds
-				x, y := b.X+b.W/2, b.Y+b.H/2
-				tt.Press(x, y)
-				update = true
-				tt.Release(x, y)
+				b := access(t, h.Tester, ui.RoleButton, target).Bounds
+				pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+				h.Press(pt, 0)
+				mutateInPlace()
+				h.Release(pt)
 			}
 
 			want := []filter.Condition{
@@ -76,14 +75,15 @@ func TestRemoveResolvesConditionAtActivation(t *testing.T) {
 				want = append([]filter.Condition{{ID: "replacement", Field: "status", Operator: "in", Values: []string{"idle"}}}, want...)
 				wantChanges = 0
 			}
-			if !reflect.DeepEqual(values, want) || changes != wantChanges {
-				t.Fatalf("conditions = %+v, changes = %d; want %+v, %d", values, changes, want, wantChanges)
+			cur := values.Peek()
+			if !reflect.DeepEqual(cur, want) || changes != wantChanges {
+				t.Fatalf("conditions = %+v, changes = %d; want %+v, %d", cur, changes, want, wantChanges)
 			}
 			if tc.missing {
-				if got := tt.Announcements(); len(got) != 0 {
+				if got := h.Announcements(); len(got) != 0 {
 					t.Fatalf("missing condition announced a removal: %v", got)
 				}
-			} else if !tt.Focused("Remove Project: 中文项目") {
+			} else if !h.Focused("Remove Project: 中文项目") {
 				t.Fatal("removal did not focus the new neighbor")
 			}
 		})
@@ -98,8 +98,8 @@ func TestRemoveProposalCanBeRejected(t *testing.T) {
 	}
 	fs := fields()
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) {
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fs, filter.Options{OnChange: func(next []filter.Condition) {
 			changes++
 			if len(next) != 1 || next[0].ID != "project" {
 				t.Fatalf("unexpected removal proposal: %+v", next)
@@ -107,14 +107,14 @@ func TestRemoveProposalCanBeRejected(t *testing.T) {
 			next[0].ID = "other"
 			next[0].Values[0] = "p3"
 		}})
-	}, 1000, 480)
-	tt.SetLocale("en")
+	}, testkit.WithSize(1000, 480))
+	h.SetLocale("en")
 	for attempt := 1; attempt <= 2; attempt++ {
-		click(t, tt, ui.RoleButton, "Remove Run status: Running")
+		click(t, h.Tester, ui.RoleButton, "Remove Run status: Running")
 		if changes != attempt || values[0].ID != "status" || values[1].ID != "project" || values[1].Values[0] != "p1" {
 			t.Fatalf("attempt %d changed host storage: %+v, callbacks = %d", attempt, values, changes)
 		}
-		access(t, tt, ui.RoleButton, "Remove Project: Atlas")
+		access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
 	}
 }
 
@@ -127,36 +127,36 @@ func TestKeyboardFocusSurvivesHostRestoringAnotherCondition(t *testing.T) {
 				{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}},
 				{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}},
 			}
-			values := history[:1]
+			values := ui.NewSignalFunc(history[:1], nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) {
-					values = next
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fs, filter.Options{OnChange: func(next []filter.Condition) {
+					values.Set(next)
 					changes++
 				}})
-			}, 960, 480)
-			tt.SetLocale("en")
+			}, testkit.WithSize(960, 480))
+			h.SetLocale("en")
 			for range 3 {
-				tt.Key(0, ui.KeyTab)
-				if tt.Focused(name) {
+				h.Key(0, ui.KeyTab)
+				if h.Focused(name) {
 					break
 				}
 			}
-			if !tt.Focused(name) {
+			if !h.Focused(name) {
 				t.Fatal("button did not take keyboard focus")
 			}
-			values = history
-			tt.Frame()
-			if !tt.Focused(name) || changes != 0 {
-				t.Fatalf("host restore: focused=%t, changes=%d", tt.Focused(name), changes)
+			values.Set(history)
+			h.Frame()
+			if !h.Focused(name) || changes != 0 {
+				t.Fatalf("host restore: focused=%t, changes=%d", h.Focused(name), changes)
 			}
-			tt.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyEnter)
 			var want []filter.Condition
 			if name != "Clear all" {
 				want = history[1:]
 			}
-			if changes != 1 || !reflect.DeepEqual(values, want) {
-				t.Fatalf("activation after restore: %+v, changes=%d", values, changes)
+			if changes != 1 || !reflect.DeepEqual(values.Peek(), want) {
+				t.Fatalf("activation after restore: %+v, changes=%d", values.Peek(), changes)
 			}
 		})
 	}
@@ -165,31 +165,27 @@ func TestKeyboardFocusSurvivesHostRestoringAnotherCondition(t *testing.T) {
 func TestRemoveFindsMovedDuplicate(t *testing.T) {
 	var state filter.State
 	fs := fields()
-	values := []filter.Condition{
+	conds := []filter.Condition{
 		{ID: "duplicate", Field: "project", Operator: "eq", Values: []string{"p1"}},
 		{ID: "unread", Field: "unread", Operator: "eq", Values: []string{"true"}},
 		{ID: "duplicate", Field: "status", Operator: "in", Values: []string{"running"}},
 		{ID: "model", Field: "model", Operator: "eq", Values: []string{"model-a"}},
 	}
-	reorder := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) { values = next }})
-		if reorder {
-			reorder = false
-			values[1], values[2] = values[2], values[1]
-		}
-	}, 1000, 480)
-	tt.SetLocale("en")
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	b := access(t, tt, ui.RoleButton, "Remove Run status: Running").Bounds
-	x, y := b.X+b.W/2, b.Y+b.H/2
-	tt.Press(x, y)
-	reorder = true
-	tt.Release(x, y)
-	if len(values) != 3 || values[0].Field != "project" || values[1].Field != "unread" || values[2].Field != "model" {
-		t.Fatalf("conditions after removing the second duplicate: %+v", values)
+	values := ui.NewSignalFunc(conds, nil)
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fs, filter.Options{OnChange: func(next []filter.Condition) { values.Set(next) }})
+	}, testkit.WithSize(1000, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	b := access(t, h.Tester, ui.RoleButton, "Remove Run status: Running").Bounds
+	pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	h.Press(pt, 0)
+	conds[1], conds[2] = conds[2], conds[1]
+	h.Release(pt)
+	cur := values.Peek()
+	if len(cur) != 3 || cur[0].Field != "project" || cur[1].Field != "unread" || cur[2].Field != "model" {
+		t.Fatalf("conditions after removing the second duplicate: %+v", cur)
 	}
-	if !tt.Focused("Remove Unread: Yes") {
+	if !h.Focused("Remove Unread: Yes") {
 		t.Fatal("removing the moved duplicate did not focus its new neighbor")
 	}
 }
@@ -200,24 +196,30 @@ func TestRemoveRequiresEditableConditions(t *testing.T) {
 			var state filter.State
 			fs := fields()
 			values := []filter.Condition{{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}}}
-			locked := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				opts := filter.Options{Disabled: locked && mode == "disabled"}
-				if !locked || mode != "no callback" {
-					opts.OnChange = func([]filter.Condition) { t.Fatal("disabled removal emitted") }
+			locked := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				opts := filter.Options{
+					DisabledFunc: func() bool { return locked.Get() && mode == "disabled" },
+					OnChangeFunc: func() func([]filter.Condition) {
+						if locked.Get() && mode == "no callback" {
+							return nil
+						}
+						return func([]filter.Condition) { t.Fatal("disabled removal emitted") }
+					},
 				}
-				ui.Column(c).Disabled(locked && mode == "disabled ancestor").Children(func() {
-					filter.Editor(c, &state, values, fs, opts)
+				ui.Column().Disabled(func() bool { return locked.Get() && mode == "disabled ancestor" }).Children(func() {
+					filter.Editor(&state, values, fs, opts)
 				})
-			}, 1000, 480)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 480))
+			h.SetLocale("en")
 			const target = "Remove Run status: Running"
-			b := access(t, tt, ui.RoleButton, target).Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			locked = true
-			tt.Release(x, y)
-			if !access(t, tt, ui.RoleButton, target).Disabled {
+			b := access(t, h.Tester, ui.RoleButton, target).Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			locked.Set(true)
+			h.Release(pt)
+			h.Frame()
+			if !access(t, h.Tester, ui.RoleButton, target).Disabled {
 				t.Fatal("remove button stayed enabled")
 			}
 		})
@@ -228,55 +230,54 @@ func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		style filter.MenuStyle
-		role  ui.Role
+		role  ui.AccessRole
 	}{
 		{"click", filter.ClickMenu, ui.RoleButton},
 		{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state filter.State
-			values := []filter.Condition{
+			values := ui.NewSignalFunc([]filter.Condition{
 				{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
 				{ID: "b", Field: "unread", Operator: "eq", Values: []string{"true"}},
-			}
+			}, nil)
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 			tok := theme.TokensFor(app.Theme)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).FillWidth().Padding(24).Gap(12).Children(func() {
-					ui.Button(c, "Before")
-					filter.Editor(c, &state, values, fields(), filter.Options{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
+					ui.Button("Before")
+					filter.Editor(&state, values, fields(), filter.Options{
 						Scope:     "sessions",
 						MenuStyle: tc.style,
-						OnChange:  func(next []filter.Condition) { values = next },
+						OnChange:  func(next []filter.Condition) { values.Set(next) },
 					})
-					ui.Button(c, "After")
+					ui.Button("After")
 				})
-			}, 1000, 480)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 480), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
 
 			for range 10 {
-				tt.Key(0, ui.KeyTab)
-				if tt.Focused("Clear all") {
+				h.Key(0, ui.KeyTab)
+				if h.Focused("Clear all") {
 					break
 				}
 			}
-			if !tt.Focused("Clear all") {
+			if !h.Focused("Clear all") {
 				t.Fatal("Clear all did not receive keyboard focus")
 			}
 
-			tt.Key(0, ui.KeyEnter)
-			tt.Advance(400 * time.Millisecond)
-			if len(values) != 0 {
-				t.Fatalf("Clear all left %d conditions", len(values))
+			h.Key(0, ui.KeyEnter)
+			h.Advance(400 * time.Millisecond)
+			if len(values.Peek()) != 0 {
+				t.Fatalf("Clear all left %d conditions", len(values.Peek()))
 			}
-			if !tt.Focused("Add filter") {
+			if !h.Focused("Add filter") {
 				t.Fatal("keyboard Clear all did not restore focus to Add filter")
 			}
 
 			// Verify visible keyboard focus ring around the Add filter trigger.
-			add := access(t, tt, tc.role, "Add filter")
-			img := tt.Image()
+			add := access(t, h.Tester, tc.role, "Add filter")
+			img := h.Image()
 			want := tok.Focus.Ring
 			x := int(add.Bounds.X + add.Bounds.W/2)
 			foundRing := false
@@ -304,15 +305,15 @@ func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
 			}
 
 			// External clear while Clear all has focus must also return focus to Add filter.
-			values = []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
-			tt.Frame()
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused("Clear all") {
+			values.Set([]filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}})
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Clear all") {
 				t.Fatal("expected focus on Clear all before external clear")
 			}
-			values = nil
-			tt.Frame()
-			if !tt.Focused("Add filter") {
+			values.Set(nil)
+			h.Frame()
+			if !h.Focused("Add filter") {
 				t.Fatal("external clear while Clear all was focused did not restore focus to Add filter")
 			}
 		})
@@ -322,25 +323,25 @@ func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
 func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testing.T) {
 	t.Run("outside-button-keeps-focus-on-external-clear", func(t *testing.T) {
 		var state filter.State
-		values := []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
-				ui.Button(c, "Outside")
-				filter.Editor(c, &state, values, fields(), filter.Options{
+		values := ui.NewSignalFunc([]filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}, nil)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				ui.Button("Outside")
+				filter.Editor(&state, values, fields(), filter.Options{
 					Scope:     "sessions",
 					MenuStyle: filter.CascadingMenu,
-					OnChange:  func(next []filter.Condition) { values = next },
+					OnChange:  func(next []filter.Condition) { values.Set(next) },
 				})
 			})
-		}, 1000, 480)
-		tt.SetLocale("en")
-		tt.Key(0, ui.KeyTab)
-		if !tt.Focused("Outside") {
+		}, testkit.WithSize(1000, 480))
+		h.SetLocale("en")
+		h.Key(0, ui.KeyTab)
+		if !h.Focused("Outside") {
 			t.Fatal("Outside button did not take focus")
 		}
-		values = nil
-		tt.Frame()
-		if !tt.Focused("Outside") || tt.Focused("Add filter") {
+		values.Set(nil)
+		h.Frame()
+		if !h.Focused("Outside") || h.Focused("Add filter") {
 			t.Fatal("external clear stole focus from outside button")
 		}
 	})
@@ -348,44 +349,46 @@ func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testin
 	for _, cause := range []string{"hidden", "late-disabled"} {
 		t.Run(cause, func(t *testing.T) {
 			var state filter.State
-			values := []filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}
-			unavailable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
-					ui.Button(c, "Outside")
-					box := ui.Column(c).FillWidth().Hidden(unavailable && cause == "hidden").Children(func() {
-						filter.Editor(c, &state, values, fields(), filter.Options{
-							Scope:     "sessions",
-							MenuStyle: filter.CascadingMenu,
-							OnChange: func(next []filter.Condition) {
-								values = next
-								unavailable = true
-							},
-						})
-					})
+			values := ui.NewSignalFunc([]filter.Condition{{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}}}, nil)
+			unavailable := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+					ui.Button("Outside")
+					box := ui.Column().Style(s.Width(s.Fill)).
+						Hidden(func() bool { return unavailable.Get() && cause == "hidden" })
 					if cause == "late-disabled" {
 						box.Disabled(unavailable)
 					}
+					box.Children(func() {
+						filter.Editor(&state, values, fields(), filter.Options{
+							Scope:     "sessions",
+							MenuStyle: filter.CascadingMenu,
+							OnChange: func(next []filter.Condition) {
+								values.Set(next)
+								unavailable.Set(true)
+							},
+						})
+					})
 				})
-			}, 1000, 480)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 480))
+			h.SetLocale("en")
 			for range 10 {
-				tt.Key(0, ui.KeyTab)
-				if tt.Focused("Clear all") {
+				h.Key(0, ui.KeyTab)
+				if h.Focused("Clear all") {
 					break
 				}
 			}
-			if !tt.Focused("Clear all") {
+			if !h.Focused("Clear all") {
 				t.Fatal("Clear all did not take focus")
 			}
-			tt.Key(0, ui.KeyEnter)
-			tt.Frame()
-			if err := tt.Click("Outside"); err != nil {
+			h.Key(0, ui.KeyEnter)
+			h.Frame()
+			if err := h.Click("Outside"); err != nil {
 				t.Fatal(err)
 			}
-			unavailable = false
-			tt.Frame()
-			if !tt.Focused("Outside") || tt.Focused("Add filter") {
+			unavailable.Set(false)
+			h.Frame()
+			if !h.Focused("Outside") || h.Focused("Add filter") {
 				t.Fatalf("%s recovery stole focus from Outside to Add filter", cause)
 			}
 		})

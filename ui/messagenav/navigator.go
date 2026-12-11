@@ -3,19 +3,28 @@ package messagenav
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var directoryEnterAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .04}}
+var (
+	directoryEnterAnim       = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: .04}}
+	directoryPanelTransition = &ui.Transition{
+		Animation:    directoryEnterAnim,
+		ExitDuration: overlay.ExitDuration,
+		ExitEase:     ui.EaseIn,
+		Opacity:      true,
+		Pose:         true,
+		Flip:         true,
+	}
+)
 
 // NavigatorPrefs stores persistent user preferences for Navigator:
 // pinned panel mode and reverted-turn inclusion. Its zero value marshals to "{}".
@@ -26,15 +35,59 @@ type NavigatorPrefs struct {
 
 // NavigatorState retains the unified rail and anchored directory. Closing
 // preserves the query and preferences. Use one state per window and conversation.
+// Zero values and nil receivers are safe to call before mount and outside a UI window.
 type NavigatorState struct {
-	Open            bool
+	openSig         *ui.Signal[bool]
 	Rail, Directory State
-	trigger         ui.Handle
 	core            messagenavcore.NavigatorState
 }
 
+func (s *NavigatorState) ensureOpen() *ui.Signal[bool] {
+	if s.openSig == nil {
+		s.openSig = ui.NewSignal(false)
+	}
+	return s.openSig
+}
+
+// Open reports whether the anchored directory popup is open and subscribes
+// reactive readers. Nil receivers return false.
+func (s *NavigatorState) Open() bool {
+	if s == nil {
+		return false
+	}
+	return s.ensureOpen().Get()
+}
+
+// SetOpen opens or closes the anchored directory popup reactively.
+// Nil receivers are a no-op.
+func (s *NavigatorState) SetOpen(open bool) {
+	if s == nil {
+		return
+	}
+	s.ensureOpen().Set(open)
+}
+
+// OpenSignal returns the underlying reactive open signal for two-way binding.
+// Nil receivers return nil.
+func (s *NavigatorState) OpenSignal() *ui.Signal[bool] {
+	if s == nil {
+		return nil
+	}
+	return s.ensureOpen()
+}
+
 func (s *NavigatorState) retire() {
-	s.core.Retire(&s.Open)
+	if s == nil {
+		return
+	}
+	open := false
+	if s.openSig != nil {
+		open = s.openSig.Peek()
+	}
+	s.core.Retire(&open)
+	if s.openSig != nil && s.openSig.Peek() != open {
+		s.openSig.Set(open)
+	}
 	s.Rail.core.ResetPreview()
 	s.Directory.core.CenterActive = false
 	s.Directory.core.Directory.Reset()
@@ -48,265 +101,775 @@ func (s *NavigatorState) retire() {
 // inclusion); when nil, NavigatorState retains local fallback preferences.
 // OnPrefsChange fires only when a user action toggles Pinned or IncludeReverted.
 // Width and PanelHeight bound the popup, defaulting to 380 and 500 DIPs.
+// Paired *Func fields override their static counterparts reactively when non-nil.
 type NavigatorOptions struct {
 	Options
-	Width, PanelHeight     float32
-	TotalTurns, SavedTurns int
-	Incomplete, Refreshing bool
-	Error                  string
-	Prefs                  *NavigatorPrefs
-	OnPrefsChange          func(NavigatorPrefs)
-	OnRefresh, OnLatest    func()
+	Width           float32
+	WidthFunc       func() float32
+	PanelHeight     float32
+	PanelHeightFunc func() float32
+	TotalTurns      int
+	TotalTurnsFunc  func() int
+	SavedTurns      int
+	SavedTurnsFunc  func() int
+	Incomplete      bool
+	IncompleteFunc  func() bool
+	Refreshing      bool
+	RefreshingFunc  func() bool
+	Error           string
+	ErrorFunc       func() string
+	Prefs           *ui.Signal[NavigatorPrefs]
+	// StateFunc optionally swaps the bound *NavigatorState reactively while mounted.
+	StateFunc         func() *NavigatorState
+	OnPrefsChange     func(NavigatorPrefs)
+	OnPrefsChangeFunc func() func(NavigatorPrefs)
+	OnRefresh         func()
+	OnRefreshFunc     func() func()
+	OnLatest          func()
+	OnLatestFunc      func() func()
 }
 
 // Navigator combines a top directory trigger, wave rail and one searchable,
 // numbered source panel. An unpinned selection closes it; a pinned selection
 // keeps it available beside the reader. Escape closes and returns trigger focus.
 // Native anchored overlay geometry handles window-edge flipping and clamping.
-// Passing a nil state returns an empty element.
-func Navigator(c *ui.Context, s *NavigatorState, entries []Entry, o NavigatorOptions) ui.Element {
-	if s == nil {
+// Passing a nil state without StateFunc returns an empty element.
+func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorOptions) ui.Element {
+	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	text := func(key string) string { return i18n.Text(c, "messageNav"+key, nil) }
-	label := o.Label
-	if label == "" {
-		label = text("Title")
+	readEntries, entriesDyn, _ := listSource[Entry](entries)
+	if o.StateFunc != nil {
+		readState := o.StateFunc
+		stateMemo := ui.NewMemo(readState)
+		host := ui.Column().Style(sAttrShrinkZero)
+		host.Children(func() {
+			ui.DynamicOn(stateMemo.Get, func(cur *NavigatorState) {
+				if cur == nil {
+					return
+				}
+				mountNavigator(cur, readState, readEntries, entriesDyn, o)
+			})
+		})
+		return host
 	}
-	currentPrefs := func() messagenavcore.Prefs {
-		if o.Prefs != nil {
-			return messagenavcore.Prefs{Pinned: o.Prefs.Pinned, IncludeReverted: o.Prefs.IncludeReverted}
+	return mountNavigator(s, nil, readEntries, entriesDyn, o)
+}
+
+func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEntries func() []Entry, entriesDyn bool, o NavigatorOptions) ui.Element {
+	c := ui.Current()
+	openSig := st.ensureOpen()
+	winSize := c.Size()
+	winHidden := c.WindowHidden()
+
+	readLabel, _, _ := stringOverride(o.Label, o.LabelFunc)
+	readWidth, _, _ := float32Override(o.Width, o.WidthFunc)
+	readPanelHeight, _, _ := float32Override(o.PanelHeight, o.PanelHeightFunc)
+	readTotalTurns, _, _ := intOverride(o.TotalTurns, o.TotalTurnsFunc)
+	readSavedTurns, _, _ := intOverride(o.SavedTurns, o.SavedTurnsFunc)
+	readIncomplete, _, _ := boolOverride(o.Incomplete, o.IncompleteFunc)
+	readRefreshing, _, _ := boolOverride(o.Refreshing, o.RefreshingFunc)
+	readError, _, _ := stringOverride(o.Error, o.ErrorFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	readOnNavigate := func() func(string) {
+		if o.OnNavigateFunc != nil {
+			return o.OnNavigateFunc()
 		}
-		return s.core.FallbackPrefs
+		return o.OnNavigate
+	}
+	readOnPrefsChange := func() func(NavigatorPrefs) {
+		if o.OnPrefsChangeFunc != nil {
+			return o.OnPrefsChangeFunc()
+		}
+		return o.OnPrefsChange
+	}
+	readOnRefresh := func() func() {
+		if o.OnRefreshFunc != nil {
+			return o.OnRefreshFunc()
+		}
+		return o.OnRefresh
+	}
+	readOnLatest := func() func() {
+		if o.OnLatestFunc != nil {
+			return o.OnLatestFunc()
+		}
+		return o.OnLatest
+	}
+
+	text := func(key string) string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNav"+key, nil)
+	}
+	resolvedLabel := func() string {
+		if lbl := readLabel(); lbl != "" {
+			return lbl
+		}
+		return text("Title")
+	}
+
+	// Local fallback preference signal synced with st.core.FallbackPrefs.
+	fallbackPrefsSig := ui.NewSignal(NavigatorPrefs{
+		Pinned:          st.core.FallbackPrefs.Pinned,
+		IncludeReverted: st.core.FallbackPrefs.IncludeReverted,
+	}).OwnedWrite()
+
+	readPrefs := func() messagenavcore.Prefs {
+		if o.Prefs != nil {
+			p := o.Prefs.Get()
+			return messagenavcore.Prefs{Pinned: p.Pinned, IncludeReverted: p.IncludeReverted}
+		}
+		p := fallbackPrefsSig.Get()
+		return messagenavcore.Prefs{Pinned: p.Pinned, IncludeReverted: p.IncludeReverted}
+	}
+	peekPrefs := func() messagenavcore.Prefs {
+		if o.Prefs != nil {
+			p := o.Prefs.Peek()
+			return messagenavcore.Prefs{Pinned: p.Pinned, IncludeReverted: p.IncludeReverted}
+		}
+		return st.core.FallbackPrefs
 	}
 	applyPrefs := func(next messagenavcore.Prefs) {
+		np := NavigatorPrefs{Pinned: next.Pinned, IncludeReverted: next.IncludeReverted}
 		if o.Prefs != nil {
-			o.Prefs.Pinned = next.Pinned
-			o.Prefs.IncludeReverted = next.IncludeReverted
+			o.Prefs.Set(np)
 		} else {
-			s.core.FallbackPrefs = next
+			st.core.FallbackPrefs = next
+			fallbackPrefsSig.Set(np)
 		}
-		if o.OnPrefsChange != nil {
-			o.OnPrefsChange(NavigatorPrefs{Pinned: next.Pinned, IncludeReverted: next.IncludeReverted})
+		if fn := ui.Untrack(readOnPrefsChange); fn != nil {
+			fn(np)
 		}
 	}
-	includeReverted := currentPrefs().IncludeReverted
-	src := entryCatalog(entries)
-	indices, filtered, indexed := s.core.FilterSources(&src, includeReverted)
-	shown := entryView{
-		entries:         entries,
-		indices:         indices,
-		filtered:        filtered,
-		excludeReverted: !includeReverted,
+
+	// Filtered source view excluding reverted entries unless opted in.
+	indexedTurnsSig := ui.NewSignal(0).OwnedWrite()
+	computeView := func() entryView {
+		entries := readEntries()
+		includeReverted := readPrefs().IncludeReverted
+		src := entryCatalog(entries)
+		indices, filtered, indexed := st.core.FilterSources(&src, includeReverted)
+		if indexedTurnsSig.Peek() != indexed {
+			indexedTurnsSig.Set(indexed)
+		}
+		return entryView{
+			entries:         entries,
+			indices:         indices,
+			filtered:        filtered,
+			excludeReverted: !includeReverted,
+		}
 	}
-	coarse := c.Preferences().Pointer == ui.PointerCoarse
-	railWidth, _, _ := messagenavcore.RailDimensions(coarse)
-	gap := float32(6)
-	if coarse {
-		gap = 4
-	}
-	tok := theme.TokensOf(c)
-	root := ui.Column(c).Width(railWidth).Shrink(0).Gap(gap).AlignItems(ui.Start).Role(ui.RoleNavigation).Label(label)
-	mount.Bind(c, root, "navigator-mount", s, (*NavigatorState).retire)
-	dismiss := func() {
-		s.core.Dismiss(&s.Open)
-		s.trigger.Focus(c)
-	}
-	var anchor ui.Element
-	var available func() bool
-	openAtBuild := s.Open
-	root.Children(func() {
-		triggerStyle := button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}
-		triggerLabel := text("Open")
-		triggerIcon := icons.ListTree()
-		triggerSize := float32(28)
-		if coarse {
-			triggerSize = 44
-		}
-		c.Key("directory-trigger")
-		if c.Direction() == ui.RightToLeft {
-			tooltipLabel := triggerLabel
-			if s.Open {
-				tooltipLabel = ""
-			}
-			anchor = button.Button(c, tooltipLabel, button.Options{
-				Style: triggerStyle,
-				Content: func() {
-					iconSize := triggerStyle.Size.IconSize()
-					ui.Box(c.Key("button-icon")).Size(iconSize, iconSize).Shrink(0).Center().AccessHidden(true).Children(func() {
-						ui.Icon(c, triggerIcon).Size(iconSize, iconSize).Scale(-1, 1).AccessHidden(true)
-					})
-				},
-			}).Label(triggerLabel)
-		} else if s.Open {
-			anchor = button.Button(c, "", button.Options{Style: triggerStyle, Icon: triggerIcon}).Label(triggerLabel)
-		} else {
-			anchor = button.IconButton(c, triggerLabel, triggerIcon, triggerStyle)
-		}
-		anchor.Bind(&s.trigger).Size(triggerSize, triggerSize).Radius(tok.Radius.Control).HasPopup(ui.PopupDialog)
-		available = overlay.WatchAnchor(c, anchor, &s.Open, s.retire)
-		anchor.Expanded(s.Open)
-		anchor.TextColor(tok.Text.Muted)
-		if s.Open {
-			anchor.TextColor(tok.Text.Primary)
-			if tok.Traits.StrokeElevation {
-				anchor.Background(tok.Selection.Surface).Border(1, tok.Selection.Border)
-			} else if !anchor.Pressed() {
-				anchor.Background(tok.Selection.Surface)
-			}
-		} else if anchor.Hovered() {
-			anchor.TextColor(tok.Text.Primary)
-		}
-		anchor.OnClick(func() { s.Open = !s.Open })
-		railOptions := o.Options
-		railOptions.Label = label
-		var dismissFromRail func()
-		if s.Open {
-			s.Rail.core.Preview = false
-			dismissFromRail = dismiss
-		}
-		rail(c.Key("rail"), &s.Rail, shown, railOptions, s.Open, dismissFromRail)
+
+	coarseMemo := ui.NewMemo(func() bool {
+		return c.Preferences().Pointer == ui.PointerCoarse
 	})
-	if openAtBuild && available == nil {
-		return root
-	}
-	layer := overlay.Owner(c, directoryOverlayKey(root.ID()))
-	if !s.Open {
-		if s.core.SyncClosed(c.WindowHidden(), layer.FocusWithin()) {
-			s.trigger.Focus(c)
+
+	root := ui.Column().
+		Role(ui.RoleNavigation).
+		Label(resolvedLabel).
+		Style(
+			s.NoShrink(true),
+			s.Align(s.Start),
+			s.Dynamic(func() s.Attr {
+				coarse := coarseMemo.Get()
+				railW, _, _ := messagenavcore.RailDimensions(coarse)
+				gap := float32(6)
+				if coarse {
+					gap = 4
+				}
+				return s.Of(s.Width(railW), s.Gap(gap))
+			}),
+		)
+
+	probe := attachDisabledProbe(root, true, nil, nil)
+	tokens := probe.Tokens()
+	rtlReader := watchElementRTL(c, root)
+	isDisabledNow := func() bool { return probe.DisabledNow() }
+
+	var anchor ui.Element
+	var activePanel ui.Element
+	var available func() bool
+	alive := true
+	discardExit := false
+
+	stripPanelExit := func() {
+		if activePanel.Valid() {
+			activePanel.Style(ui.Animate(nil), s.Exit())
 		}
-		s.Directory.core.Directory.Reset()
-		s.Directory.core.TextScratch.Reset()
-		return root
 	}
-	opening := s.core.BeginOpen()
-	if opening {
-		s.Directory.core.CenterActive = true
+
+	retirePanel := func() {
+		discardExit = true
+		stripPanelExit()
+		st.retire()
 	}
-	// The window overlay lives outside the trigger's disabled subtree.
-	// Check its anchor after native input, including for bound toggles.
+
+	dismiss := func() {
+		open := openSig.Peek()
+		st.core.Dismiss(&open)
+		openSig.Set(open)
+		if !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
+			anchor.Focus()
+		}
+		st.core.ReturnFocus = false
+	}
+
+	checkAvailable := func() bool {
+		if !alive || isDisabledNow() || probe.Peek() || winHidden.Peek() {
+			retirePanel()
+			return false
+		}
+		if available != nil && !available() {
+			retirePanel()
+			return false
+		}
+		return true
+	}
+
 	guard := func(action func()) func() {
 		return func() {
-			if available() {
+			if checkAvailable() && action != nil {
 				action()
 			}
 		}
 	}
+
 	closePanel := guard(dismiss)
-	w, h := c.Size()
-	width, height := messagenavcore.PanelSize(o.Width, o.PanelHeight, w, h)
-	layer.Children(func() {
-		// PopoverBase always dismisses outside presses. The same native overlay,
-		// anchor and dismissal primitives let a pinned directory remain nonmodal.
-		panel := ui.Column(c.Key("panel")).Width(width).Height(height).MinWidth(0).Padding(0).Gap(0).Role(ui.RolePopup).Label(label).AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart).MarginStart(10).AttachEdgeMargin(12).AttachedOrigin().Clip().OnClick(func() {})
-		bounds := anchor.Bounds()
-		if messagenavcore.PanelAlignStart(bounds.X, bounds.W, width, w) {
-			panel.AttachTo(anchor, ui.AnchorTopStart, ui.AnchorTopStart).MarginStart(0)
+
+	root.Children(func() {
+		triggerLabelFn := func() string { return text("Open") }
+		triggerStyle := button.Style{
+			Variant:          button.Quiet,
+			Size:             button.Small,
+			IconOnly:         true,
+			ReduceMotionFunc: reduced.Get,
 		}
-		styleFloatingCard(panel, &tok, false)
-		transition := ui.ElementTransition{
-			Animation:    &directoryEnterAnim,
-			ExitDuration: overlay.ExitDuration,
-			ExitEase:     ui.EaseIn,
-			Enter:        &ui.Motion{Opacity: 0, Scale: .96, X: -8, Flip: true},
-			Exit:         &ui.Motion{Opacity: 0, Scale: .98, X: -4, Flip: true},
-		}
-		if motion.Reduced(c, o.ReduceMotion) {
-			transition = ui.ElementTransition{Duration: -1, ExitDuration: -1}
-		}
-		panel.Transition(transition)
-		panel.Children(func() {
-			ui.Row(c.Key("header")).FillWidth().Height(42).Shrink(0).Padding(10, 12, 4, 14).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, label).FontSize(tok.Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}
-				if o.OnRefresh != nil {
-					button.IconButton(c.Key("refresh"), text("Refresh"), icons.RefreshCw(), style).Size(26, 26).Radius(tok.Radius.Control).Busy(o.Refreshing).Disabled(o.Refreshing).OnClick(guard(o.OnRefresh))
+		iconSize := triggerStyle.Size.IconSize()
+
+		anchor = button.Button("", button.Options{
+			Style: triggerStyle,
+			Content: func() {
+				ui.Box().Style(
+					s.Size(s.Px(iconSize), s.Px(iconSize)),
+					s.NoShrink(true),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+				).AccessHidden(true).Children(func() {
+					ui.Icon(icons.ListTree()).Style(
+						s.Size(s.Px(iconSize), s.Px(iconSize)),
+						s.Dynamic(func() s.Attr {
+							if rtlReader.Get() {
+								return s.Pose(s.Transform{ScaleX: -1})
+							}
+							return s.Attr{}
+						}),
+					).AccessHidden(true)
+				})
+			},
+		}).
+			Label(triggerLabelFn).
+			Tooltip(func() string {
+				if openSig.Get() {
+					return ""
 				}
-				pinned := currentPrefs().Pinned
-				button.ToggleButton(c.Key("pin"), &pinned, text("Pin"), button.Options{Icon: icons.Pin(), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: o.ReduceMotion}}).Size(26, 26).Radius(tok.Radius.Control).OnClick(guard(func() {
-					if next, changed := messagenavcore.TogglePinned(currentPrefs(), pinned); changed {
-						applyPrefs(next)
+				return triggerLabelFn()
+			}).
+			HasPopup(ui.PopupDialog).
+			Expanded(openSig.Get).
+			Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				sz := float32(28)
+				if coarseMemo.Get() {
+					sz = 44
+				}
+				open := openSig.Get()
+				attrs := []s.Attr{
+					s.Size(s.Px(sz), s.Px(sz)),
+					s.Radius(tok.Radius.Control),
+				}
+				if open {
+					attrs = append(attrs, s.TextColor(tok.Text.Primary))
+					if tok.Traits.StrokeElevation {
+						attrs = append(attrs,
+							s.Background(tok.Selection.Surface),
+							s.BorderWidth(theme.BorderWidthBase),
+							s.BorderColor(tok.Selection.Border),
+						)
+					} else {
+						attrs = append(attrs, s.Background(tok.Selection.Surface))
 					}
-				}))
-				button.IconButton(c.Key("close"), text("Close"), icons.X(), style).Size(26, 26).Radius(tok.Radius.Control).OnClick(closePanel)
-			})
-			summary := formatNavigatorSummary(c, messagenavcore.ResolveSummary(indexed, o.TotalTurns, o.SavedTurns, o.Incomplete, o.Refreshing, o.Error))
-			directoryOptions := DirectoryOptions{Options: o.Options, Search: true, Numbered: true, Summary: summary}
-			directoryOptions.OnDismiss = closePanel
-			directoryOptions.Label = label
-			directoryOptions.OnNavigate = func(id string) {
-				if !available() {
-					return
+				} else {
+					attrs = append(attrs,
+						s.TextColor(tok.Text.Muted),
+						s.Hover(s.TextColor(tok.Text.Primary)),
+					)
 				}
-				if o.OnNavigate != nil {
-					o.OnNavigate(id)
-				}
-				if !currentPrefs().Pinned {
-					dismiss()
+				return s.Of(attrs...)
+			}))
+
+		triggerBlocked := attachSelfReleaseGuard(anchor, probe)
+		anchor.OnClick(func() {
+			if triggerBlocked() || isDisabledNow() || winHidden.Peek() {
+				return
+			}
+			openSig.Set(!openSig.Peek())
+		})
+
+		available = overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
+			Open:     openSig,
+			Disabled: ui.NewMemo(probe.Get),
+			Discard:  retirePanel,
+		})
+
+		railOpts := o.Options
+		railOpts.StateFunc = nil
+		railOpts.Label = ""
+		railOpts.LabelFunc = resolvedLabel
+		mountRail(&st.Rail, railViewSource{
+			readView: computeView,
+			dynamic:  true,
+		}, railOpts, openSig, func() {
+			if openSig.Peek() {
+				closePanel()
+			}
+		})
+	})
+
+	// Sync open/close lifecycle, focus return on host close, and active centering on open.
+	ui.Watch(openSig.Get, func(open, prev bool) {
+		if !alive {
+			return
+		}
+		if open {
+			discardExit = false
+			st.core.ReturnFocus = false
+			if st.core.BeginOpen() {
+				st.Directory.core.CenterActive = true
+			}
+			st.Rail.core.Preview = false
+			return
+		}
+		if prev {
+			panelHadFocus := activePanel.Valid() && ui.Untrack(activePanel.FocusWithin)
+			if st.core.SyncClosed(winHidden.Peek(), panelHadFocus) {
+				if !isDisabledNow() && anchor.Valid() {
+					anchor.Focus()
 				}
 			}
-			ui.Column(c.Key("directory-body")).FillWidth().Grow(1).MinHeight(0).Padding(4, 14, 8, 14).Clip().Children(func() {
-				s.Directory.sourceView = &shown
-				defer func() { s.Directory.sourceView = nil }()
-				Directory(c.Key("source-directory"), &s.Directory, nil, directoryOptions).FillHeight().MinHeight(0)
-				if opening {
-					s.Directory.input.Focus(c)
-				}
-			})
-			ui.Column(c.Key("footer")).FillWidth().Shrink(0).Padding(8, 10, 10, 10).Gap(4).BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-				ui.Box(c).FillWidth().Padding(0, 4).Children(func() {
-					include := currentPrefs().IncludeReverted
-					checkbox.Checkbox(c.Key("reverted"), &include, checkbox.Options{Label: text("IncludeReverted")}).OnClick(guard(func() {
-						if next, changed := messagenavcore.ToggleIncludeReverted(currentPrefs(), include); changed {
-							applyPrefs(next)
-						}
-					}))
-				})
-				c.Key("latest")
-				latest := button.Button(c, text("Latest"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: o.OnLatest == nil, ReduceMotion: o.ReduceMotion},
-					Content: func() {
-						ui.Icon(c, icons.ArrowDownToLine()).Size(14, 14).Shrink(0).AccessHidden(true)
-						ui.Text(c, text("Latest")).FontSize(tok.Typography.Label).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-						arrow := icons.ArrowRight()
-						if c.Direction() == ui.RightToLeft {
-							arrow = icons.ArrowLeft()
-						}
-						ui.Icon(c, arrow).Size(14, 14).Shrink(0).AccessHidden(true)
-					},
-				}).FillWidth().Height(30).Radius(tok.Radius.Control).Justify(ui.Start).Padding(0, 6).Gap(8)
-				latest.OnClick(guard(func() {
-					if o.OnLatest != nil {
-						o.OnLatest()
-					}
-					if !currentPrefs().Pinned {
-						dismiss()
-					}
-				}))
-			})
-		})
-		if panel.OverlayShortcut(0, ui.KeyEscape) {
-			closePanel()
-		} else if !currentPrefs().Pinned && panel.PressedOutside() {
-			s.Open = false
+			st.Directory.core.Directory.Reset()
+			st.Directory.core.TextScratch.Reset()
 		}
 	})
+
+	// Also retire immediately if the window hides while open.
+	ui.Watch(winHidden.Get, func(hid, _ bool) {
+		if alive && hid && openSig.Peek() {
+			retirePanel()
+		}
+	})
+
+	// Seed initial open state when Navigator starts mounted with Open == true.
+	if openSig.Peek() {
+		if st.core.BeginOpen() {
+			st.Directory.core.CenterActive = true
+		}
+		st.Rail.core.Preview = false
+	}
+
+	// Anchored directory overlay panel.
+	ui.Show(openSig, func() {
+		alignStartMemo := ui.NewMemo(func() bool {
+			sz := winSize.Get()
+			w, _ := messagenavcore.PanelSize(readWidth(), readPanelHeight(), sz.Width, sz.Height)
+			b := anchor.Bounds()
+			anchorW := b.W
+			if anchorW <= 0 {
+				anchorW = 28
+			}
+			anchorX := min(b.X, max(float32(0), sz.Width-anchorW))
+			return w+anchorW+10 > sz.Width-24 || messagenavcore.PanelAlignStart(anchorX, anchorW, w, sz.Width)
+		})
+		placeKeyMemo := ui.NewMemo(func() [2]bool {
+			return [2]bool{alignStartMemo.Get(), rtlReader.Get()}
+		})
+
+		ui.DynamicOn(placeKeyMemo.Get, func(pk [2]bool) {
+			alignStart, isRTL := pk[0], pk[1]
+			var place ui.Placement
+			if alignStart {
+				place = ui.Placement{
+					Side:       ui.SideBottom,
+					Align:      s.Start,
+					Offset:     0,
+					EdgeMargin: 12,
+				}
+			} else {
+				side := ui.SideRight
+				if isRTL {
+					side = ui.SideLeft
+				}
+				place = ui.Placement{
+					Side:       side,
+					Align:      s.Start,
+					Offset:     10,
+					EdgeMargin: 12,
+				}
+			}
+
+			ui.AttachTo(anchor, place, func(panel ui.Element) {
+				panelAlive := true
+				activePanel = panel
+				ui.OnCleanup(func() {
+					panelAlive = false
+					if activePanel == panel {
+						activePanel = ui.Element{}
+					}
+					// On unmount, state swap, or anchor retirement (not normal SetOpen(false)),
+					// strip Exit synchronously BEFORE popLayer calls leaveLayer.
+					if discardExit || openSig.Peek() || !anchor.Valid() {
+						panel.Style(ui.Animate(nil), s.Exit())
+					}
+				})
+
+				panel.Role(ui.RolePopup).
+					Label(resolvedLabel).
+					FocusRing(false)
+
+				styleFloatingCard(panel, tokens, false)
+				panel.Style(s.Dynamic(func() s.Attr {
+					sz := winSize.Get()
+					w, h := messagenavcore.PanelSize(readWidth(), readPanelHeight(), sz.Width, sz.Height)
+					attrs := []s.Attr{
+						s.Width(w),
+						s.Height(h),
+						s.MinWidth(0),
+						s.Padding(0),
+						s.Gap(0),
+						s.Overflow(s.Clip),
+					}
+					if !reduced.Get() {
+						attrs = append(attrs,
+							ui.Animate(directoryPanelTransition),
+							s.Enter(s.Opacity(0), s.Scale(0.96), s.X(-8)),
+							s.Exit(s.Opacity(0), s.Scale(0.98), s.X(-4)),
+						)
+					}
+					return s.Of(attrs...)
+				}))
+
+				panel.OnPressOutside(func() {
+					if !panelAlive || !openSig.Peek() {
+						return
+					}
+					if !peekPrefs().Pinned {
+						openSig.Set(false)
+					}
+				})
+
+				panel.OverlayShortcut(0, ui.KeyEscape, func() {
+					if !panelAlive || c.FocusTakesText() {
+						return
+					}
+					closePanel()
+				})
+
+				// Synchronize local toggle signals for Pin and IncludeReverted so
+				// zero-frame ancestor-disabled releases can cleanly revert without
+				// touching external prefs or invoking OnPrefsChange.
+				pinnedSig := ui.NewSignal(peekPrefs().Pinned).OwnedWrite()
+				includeSig := ui.NewSignal(peekPrefs().IncludeReverted).OwnedWrite()
+				syncingPrefs := false
+				ui.Watch(readPrefs, func(p, _ messagenavcore.Prefs) {
+					if !panelAlive {
+						return
+					}
+					syncingPrefs = true
+					if pinnedSig.Peek() != p.Pinned {
+						pinnedSig.Set(p.Pinned)
+					}
+					if includeSig.Peek() != p.IncludeReverted {
+						includeSig.Set(p.IncludeReverted)
+					}
+					syncingPrefs = false
+				})
+
+				// Header: title + Refresh + Pin + Close.
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.Height(42),
+					s.NoShrink(true),
+					s.Padding(10, 12, 4, 14),
+					s.Gap(4),
+					s.Align(s.Center),
+				).Children(func() {
+					ui.Text(resolvedLabel).Style(
+						s.FontWeight(s.Semibold),
+						s.Grow(1),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+						}),
+					)
+
+					iconBtnStyle := button.Style{
+						Variant:          button.Quiet,
+						Size:             button.Small,
+						ReduceMotionFunc: reduced.Get,
+					}
+
+					hasRefresh := ui.NewMemo(func() bool { return readOnRefresh() != nil })
+					ui.Show(hasRefresh, func() {
+						refreshStyle := iconBtnStyle
+						refreshStyle.BusyFunc = readRefreshing
+						refreshStyle.DisabledFunc = readRefreshing
+						refreshBtn := button.IconButton(func() string { return text("Refresh") }, icons.RefreshCw(), refreshStyle).
+							Style(
+								s.Size(s.Px(26), s.Px(26)),
+								s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+							)
+						refreshBlocked := attachSelfReleaseGuard(refreshBtn, probe)
+						refreshBtn.OnClick(func() {
+							if !checkAvailable() {
+								return
+							}
+							if refreshBlocked() || ui.Untrack(readRefreshing) {
+								return
+							}
+							if fn := ui.Untrack(readOnRefresh); fn != nil {
+								fn()
+							}
+						})
+					})
+
+					pinBtn := button.ToggleButton(pinnedSig, func() string { return text("Pin") }, button.Options{
+						Icon: icons.Pin(),
+						Style: button.Style{
+							Variant:          button.Quiet,
+							Size:             button.Small,
+							IconOnly:         true,
+							ReduceMotionFunc: reduced.Get,
+						},
+					}).Style(
+						s.Size(s.Px(26), s.Px(26)),
+						s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+					)
+					_ = pinBtn
+					ui.Watch(pinnedSig.Get, func(nextVal, prevVal bool) {
+						if !panelAlive || syncingPrefs || nextVal == prevVal {
+							return
+						}
+						if !checkAvailable() {
+							syncingPrefs = true
+							pinnedSig.Set(peekPrefs().Pinned)
+							syncingPrefs = false
+							return
+						}
+						if next, changed := messagenavcore.TogglePinned(peekPrefs(), nextVal); changed {
+							applyPrefs(next)
+						}
+					})
+
+					closeBtn := button.IconButton(func() string { return text("Close") }, icons.X(), iconBtnStyle).
+						Style(
+							s.Size(s.Px(26), s.Px(26)),
+							s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+						)
+					closeBlocked := attachSelfReleaseGuard(closeBtn, probe)
+					closeBtn.OnClick(func() {
+						if !checkAvailable() {
+							return
+						}
+						if closeBlocked() {
+							return
+						}
+						dismiss()
+					})
+				})
+
+				// Body: searchable, numbered directory.
+				summaryFn := func() string {
+					spec := messagenavcore.ResolveSummary(
+						indexedTurnsSig.Get(),
+						readTotalTurns(),
+						readSavedTurns(),
+						readIncomplete(),
+						readRefreshing(),
+						readError(),
+					)
+					return formatNavigatorSummary(c, spec)
+				}
+
+				dirOpts := DirectoryOptions{
+					Options:     o.Options,
+					Search:      true,
+					Numbered:    true,
+					SummaryFunc: summaryFn,
+					OnDismiss:   closePanel,
+				}
+				dirOpts.StateFunc = nil
+				dirOpts.Label = ""
+				dirOpts.LabelFunc = resolvedLabel
+				dirOpts.OnNavigateFunc = nil
+				dirOpts.OnNavigate = func(id string) {
+					if !checkAvailable() {
+						return
+					}
+					shouldDismiss := !peekPrefs().Pinned
+					if shouldDismiss {
+						open := openSig.Peek()
+						st.core.Dismiss(&open)
+						openSig.Set(open)
+					}
+					if fn := ui.Untrack(readOnNavigate); fn != nil {
+						fn(id)
+					}
+					if shouldDismiss {
+						if alive && (readState == nil || ui.Untrack(readState) == st) && !openSig.Peek() && !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
+							anchor.Focus()
+						}
+						st.core.ReturnFocus = false
+					}
+				}
+
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Grow(1),
+					s.MinHeight(0),
+					s.Padding(4, 14, 8, 14),
+					s.Overflow(s.Clip),
+				).Children(func() {
+					mountDirectory(&st.Directory, dirOpts, dirMountConfig{
+						src: railViewSource{
+							readView: computeView,
+							dynamic:  true,
+						},
+						fillHeight:   true,
+						focusOnMount: true,
+						extGuard:     checkAvailable,
+					})
+				})
+
+				// Footer: Include reverted history checkbox + Return to latest button.
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.NoShrink(true),
+					s.Padding(8, 10, 10, 10),
+					s.Gap(4),
+					s.BorderWidth(1, 0, 0, 0),
+					s.Dynamic(func() s.Attr {
+						return s.BorderColor(tokens.Get().Border.Hairline)
+					}),
+				).Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Padding(0, 4)).Children(func() {
+						checkbox.Checkbox(includeSig, checkbox.Options{
+							LabelFunc:        func() string { return text("IncludeReverted") },
+							ReduceMotionFunc: reduced.Get,
+						})
+					})
+					ui.Watch(includeSig.Get, func(nextVal, prevVal bool) {
+						if !panelAlive || syncingPrefs || nextVal == prevVal {
+							return
+						}
+						if !checkAvailable() {
+							syncingPrefs = true
+							includeSig.Set(peekPrefs().IncludeReverted)
+							syncingPrefs = false
+							return
+						}
+						if next, changed := messagenavcore.ToggleIncludeReverted(peekPrefs(), nextVal); changed {
+							applyPrefs(next)
+						}
+					})
+
+					latestDisabled := func() bool { return readOnLatest() == nil }
+					latest := button.Button(func() string { return text("Latest") }, button.Options{
+						Style: button.Style{
+							Variant:          button.Quiet,
+							Size:             button.Small,
+							DisabledFunc:     latestDisabled,
+							ReduceMotionFunc: reduced.Get,
+						},
+						Content: func() {
+							ui.Icon(icons.ArrowDownToLine()).Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true)).AccessHidden(true)
+							ui.Text(func() string { return text("Latest") }).Style(
+								s.Grow(1),
+								s.MinWidth(0),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+								s.Dynamic(func() s.Attr {
+									return s.FontSize(tokens.Get().Typography.Label)
+								}),
+							)
+							ui.Icon(func() *ui.SVG {
+								if rtlReader.Get() {
+									return icons.ArrowLeft()
+								}
+								return icons.ArrowRight()
+							}).Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true)).AccessHidden(true)
+						},
+					}).Style(
+						s.Width(s.Fill),
+						s.Height(30),
+						s.Justify(s.Start),
+						s.Padding(0, 6),
+						s.Gap(8),
+						s.Dynamic(func() s.Attr {
+							return s.Radius(tokens.Get().Radius.Control)
+						}),
+					)
+					latestBlocked := attachSelfReleaseGuard(latest, probe)
+					latest.OnClick(func() {
+						if !checkAvailable() {
+							return
+						}
+						if latestBlocked() {
+							return
+						}
+						shouldDismiss := !peekPrefs().Pinned
+						if shouldDismiss {
+							open := openSig.Peek()
+							st.core.Dismiss(&open)
+							openSig.Set(open)
+						}
+						if fn := ui.Untrack(readOnLatest); fn != nil {
+							fn()
+						}
+						if shouldDismiss {
+							if alive && (readState == nil || ui.Untrack(readState) == st) && !openSig.Peek() && !isDisabledNow() && !winHidden.Peek() && anchor.Valid() {
+								anchor.Focus()
+							}
+							st.core.ReturnFocus = false
+						}
+					})
+				})
+			})
+		})
+	})
+
+	// Register unmount cleanup AFTER children so LIFO cleanup strips the directory
+	// popup's exit transition synchronously before ui.AttachTo pops its layer.
+	ui.OnCleanup(func() {
+		alive = false
+		retirePanel()
+	})
+
 	return root
 }
 
 func formatNavigatorSummary(c *ui.Context, spec messagenavcore.SummarySpec) string {
+	loc := i18n.ResolveLocaleIn(c)
 	switch spec.Kind {
 	case messagenavcore.SummaryError:
 		return spec.ErrorText
 	case messagenavcore.SummaryRefreshing:
-		return i18n.Text(c, "messageNavRefreshing", nil)
+		return i18n.TextFor(loc, "messageNavRefreshing", nil)
 	case messagenavcore.SummaryPartial:
-		return i18n.Text(c, "messageNavPartialIndex", map[string]any{"indexed": spec.Indexed})
+		return i18n.TextFor(loc, "messageNavPartialIndex", map[string]any{"indexed": spec.Indexed})
 	case messagenavcore.SummaryIndexed:
-		return i18n.Text(c, "messageNavIndexed", map[string]any{"indexed": spec.Indexed})
+		return i18n.TextFor(loc, "messageNavIndexed", map[string]any{"indexed": spec.Indexed})
 	default:
-		return i18n.Text(c, "messageNavIndex", map[string]any{"indexed": spec.Indexed, "total": spec.TotalTurns, "saved": spec.SavedTurns})
+		return i18n.TextFor(loc, "messageNavIndex", map[string]any{"indexed": spec.Indexed, "total": spec.TotalTurns, "saved": spec.SavedTurns})
 	}
 }
-
-type directoryOverlayKey uint64

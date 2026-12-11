@@ -32,16 +32,66 @@ type Entry struct {
 	Reverted bool
 }
 
+// entryRowKey uniquely identifies a list row while distinguishing an entry
+// whose ID is "" from the zero "no selection" value.
+type entryRowKey struct {
+	valid bool
+	id    string
+}
+
+func makeRowKey(id string) entryRowKey {
+	return entryRowKey{valid: true, id: id}
+}
+
 // State retains native viewport, keyboard inspection and local search text.
 // Keep one state per mounted navigation surface/window; do not copy after use.
+// Zero values and nil receivers are safe to call before mount and outside a UI window.
 type State struct {
-	Query      string
-	list       ui.ListState
-	viewport   ui.ScrollState
-	input      ui.Handle
+	querySig   *ui.Signal[string]
+	viewport   *ui.ScrollState
 	keyToken   uint64
 	sourceView *entryView
 	core       messagenavcore.State
+}
+
+func (s *State) ensureQuery() *ui.Signal[string] {
+	if s.querySig == nil {
+		s.querySig = ui.NewSignal("")
+	}
+	return s.querySig
+}
+
+func (s *State) ensureViewport() *ui.ScrollState {
+	if s.viewport == nil {
+		s.viewport = ui.NewScrollState()
+	}
+	return s.viewport
+}
+
+// Query returns the current local search text and subscribes reactive readers.
+// Nil receivers return "".
+func (s *State) Query() string {
+	if s == nil {
+		return ""
+	}
+	return s.ensureQuery().Get()
+}
+
+// SetQuery updates the local search text reactively. Nil receivers are a no-op.
+func (s *State) SetQuery(q string) {
+	if s == nil {
+		return
+	}
+	s.ensureQuery().Set(q)
+}
+
+// QuerySignal returns the underlying reactive search signal for two-way binding.
+// Nil receivers return nil.
+func (s *State) QuerySignal() *ui.Signal[string] {
+	if s == nil {
+		return nil
+	}
+	return s.ensureQuery()
 }
 
 func (s *State) previewKeyToken() uint64 {
@@ -51,15 +101,33 @@ func (s *State) previewKeyToken() uint64 {
 	return s.keyToken
 }
 
+func (s *State) retireRail() {
+	if s == nil {
+		return
+	}
+	s.core.RetireRail()
+}
+
 // Options configures a bounded navigator. ActiveID and PendingID describe
 // host-reported reading and locating states, independently of keyboard focus.
 // OnNavigate reports the exact original anchor; it never assumes a scroll or
 // load succeeded. Height defaults to 320 DIPs. ReduceMotion disables waves.
+// Paired *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Label, ActiveID, PendingID string
-	Height                     float32
-	ReduceMotion               bool
-	OnNavigate                 func(string)
+	Label            string
+	LabelFunc        func() string
+	ActiveID         string
+	ActiveIDFunc     func() string
+	PendingID        string
+	PendingIDFunc    func() string
+	Height           float32
+	HeightFunc       func() float32
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	// StateFunc optionally swaps the bound *State reactively while mounted.
+	StateFunc      func() *State
+	OnNavigate     func(string)
+	OnNavigateFunc func() func(string)
 }
 
 func toCoreEntry(e Entry) messagenavcore.Entry {
@@ -105,6 +173,9 @@ type entryView struct {
 
 // EntryCount returns the number of visible entries in the view.
 func (v *entryView) EntryCount() int {
+	if v == nil {
+		return 0
+	}
 	if v.filtered {
 		return len(v.indices)
 	}
@@ -131,6 +202,9 @@ type directoryDisplay struct {
 
 // EntryCount returns the number of displayed directory entries.
 func (d *directoryDisplay) EntryCount() int {
+	if d == nil {
+		return 0
+	}
 	if d.filtered {
 		return d.projection.EntryCount()
 	}
@@ -153,26 +227,4 @@ func (d *directoryDisplay) entryAt(i int) Entry {
 		return fromCoreEntry(d.projection.EntryAt(i))
 	}
 	return d.source.entryAt(i)
-}
-
-func (s *State) retireRail() {
-	s.core.RetireRail()
-	// The native list frame holds the row builder and its callbacks.
-	s.list = ui.ListState{}
-}
-
-func (s *State) inspect(entries messagenavcore.EntryCatalog, active string) int {
-	index, scroll := s.core.Inspect(entries, active)
-	switch scroll {
-	case messagenavcore.ScrollCenter:
-		s.list.ScrollTo(index, ui.Center)
-	case messagenavcore.ScrollIntoView:
-		s.list.ScrollIntoView(index)
-	}
-	s.list.Selected = &s.core.Cursor
-	s.list.Label = func(i int) string {
-		e := entries.EntryAt(i)
-		return messagenavcore.RowLabel(e.Meta, e.Label)
-	}
-	return index
 }

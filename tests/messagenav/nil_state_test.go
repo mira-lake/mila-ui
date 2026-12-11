@@ -1,21 +1,48 @@
 package messagenav_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
 
 func TestNilStateOmitsView(t *testing.T) {
-	ui.NewTester(func(c *ui.Context) {
-		if messagenav.Directory(c, nil, nil, messagenav.DirectoryOptions{}).Valid() {
+	testkit.New(t, func() {
+		if messagenav.Directory(nil, []messagenav.Entry(nil), messagenav.DirectoryOptions{}).Valid() {
 			t.Fatal("Directory rendered without state")
 		}
-		if messagenav.Rail(c, nil, nil, messagenav.Options{}).Valid() {
+		if messagenav.Rail(nil, []messagenav.Entry(nil), messagenav.Options{}).Valid() {
 			t.Fatal("Rail rendered without state")
 		}
-		if messagenav.Navigator(c, nil, nil, messagenav.NavigatorOptions{}).Valid() {
+		if messagenav.Navigator(nil, []messagenav.Entry(nil), messagenav.NavigatorOptions{}).Valid() {
 			t.Fatal("Navigator rendered without state")
 		}
-	}, 320, 240).Frame()
+	}, testkit.WithSize(320, 240)).Frame()
+}
+
+func TestStateAndNavigatorStateZeroAndNilOutsideWindow(t *testing.T) {
+	var nilState *messagenav.State
+	if nilState.Query() != "" || nilState.QuerySignal() != nil {
+		t.Fatal("nil State returned non-zero query or signal")
+	}
+	nilState.SetQuery("ignored")
+
+	var zeroState messagenav.State
+	zeroState.SetQuery("hello")
+	if zeroState.Query() != "hello" || zeroState.QuerySignal().Peek() != "hello" {
+		t.Fatalf("zero State lost pre-mount write: %q", zeroState.Query())
+	}
+
+	var nilNav *messagenav.NavigatorState
+	if nilNav.Open() || nilNav.OpenSignal() != nil {
+		t.Fatal("nil NavigatorState returned open or non-nil signal")
+	}
+	nilNav.SetOpen(true)
+
+	var zeroNav messagenav.NavigatorState
+	zeroNav.SetOpen(true)
+	if !zeroNav.Open() || !zeroNav.OpenSignal().Peek() {
+		t.Fatal("zero NavigatorState lost pre-mount open write")
+	}
 }

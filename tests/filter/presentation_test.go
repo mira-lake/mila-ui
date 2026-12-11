@@ -8,84 +8,88 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActionsStayBesideFirstConditionRow(t *testing.T) {
 	var state filter.State
-	values := []filter.Condition{
+	values := ui.NewSignalFunc([]filter.Condition{
 		{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}},
 		{ID: "unread", Field: "unread", Operator: "eq", Values: []string{"true"}},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(694).Children(func() {
-			filter.Editor(c, &state, values, fields(), filter.Options{OnChange: func(next []filter.Condition) { values = next }})
+	}, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(694)).Children(func() {
+			filter.Editor(&state, values, fields(), filter.Options{OnChange: func(next []filter.Condition) { values.Set(next) }})
 		})
-	}, 740, 700)
-	tt.SetLocale("en")
+	}, testkit.WithSize(740, 700))
+	h.SetLocale("en")
 	check := func() {
 		t.Helper()
-		first := access(t, tt, ui.RoleButton, "Remove Run status: Running").Bounds
-		add := access(t, tt, ui.RoleButton, "Add filter").Bounds
+		first := access(t, h.Tester, ui.RoleButton, "Remove Run status: Running").Bounds
+		add := access(t, h.Tester, ui.RoleButton, "Add filter").Bounds
 		if delta := math.Abs(float64(first.Y + first.H/2 - add.Y - add.H/2)); delta > 2 {
 			t.Fatalf("actions left first row: first %+v, add %+v", first, add)
 		}
 	}
 	check()
-	values = append(values,
+	values.Set(append(slices.Clone(values.Peek()),
 		filter.Condition{ID: "project", Field: "project", Operator: "eq", Values: []string{"p1"}},
 		filter.Condition{ID: "model", Field: "model", Operator: "eq", Values: []string{"model-a"}},
-	)
-	tt.Frame()
-	tt.Advance(time.Second)
-	first := access(t, tt, ui.RoleButton, "Remove Run status: Running").Bounds
-	last := access(t, tt, ui.RoleButton, "Remove Model / program: Nova").Bounds
+	))
+	h.Frame()
+	h.Advance(time.Second)
+	first := access(t, h.Tester, ui.RoleButton, "Remove Run status: Running").Bounds
+	last := access(t, h.Tester, ui.RoleButton, "Remove Model / program: Nova").Bounds
 	if last.Y < first.Y+first.H {
 		t.Fatal("fixture did not wrap conditions")
 	}
 	check()
-	values = values[:2]
-	tt.Frame()
-	tt.Advance(time.Second)
+	values.Set(values.Peek()[:2])
+	h.Frame()
+	h.Advance(time.Second)
 	check()
 }
 
 func TestFilterRespondsToParentLayoutWidth(t *testing.T) {
 	var state filter.State
-	width, scale := float32(480), float32(1)
-	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Width(width).Scale(scale, scale).Children(func() {
-			filter.Editor(c, &state, nil, fields(), filter.Options{
+	width := ui.NewSignal[float32](480)
+	scale := ui.NewSignal[float32](1)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			sc := scale.Get()
+			return s.Of(s.Width(width.Get()), s.Pose(s.Transform{ScaleX: sc, ScaleY: sc}))
+		})).Children(func() {
+			filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
 				Labels: filter.Labels{Add: "Add condition", Empty: "No conditions"},
 			})
 		})
-	}, 900, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(900, 320), testkit.WithReduceMotion(true))
 	check := func(stacked bool) {
 		t.Helper()
-		empty := access(t, tt, ui.RoleText, "No conditions").Bounds
-		add := access(t, tt, ui.RoleButton, "Add condition").Bounds
+		h.Frame()
+		empty := access(t, h.Tester, ui.RoleText, "No conditions").Bounds
+		add := access(t, h.Tester, ui.RoleButton, "Add condition").Bounds
 		if got := add.Y >= empty.Y+empty.H; got != stacked {
-			t.Errorf("width %v at scale %v: stacked = %t, want %t (empty %+v, add %+v)", width, scale, got, stacked, empty, add)
+			t.Errorf("width %v at scale %v: stacked = %t, want %t (empty %+v, add %+v)", width.Peek(), scale.Peek(), got, stacked, empty, add)
 		}
-		before := builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("settled filter requested another frame at width %v and scale %v", width, scale)
+		h.Advance(time.Second)
+		if h.Animating() || h.FrameRequested() {
+			t.Fatalf("settled filter requested another frame at width %v and scale %v", width.Peek(), scale.Peek())
 		}
 	}
 	check(true)
-	width = 560
-	tt.Frame()
+	width.Set(560)
+	h.Frame()
 	check(false)
-	scale = .75
-	tt.Frame()
+	scale.Set(.75)
+	h.Frame()
 	check(false)
-	width = 480
-	tt.Frame()
+	width.Set(480)
+	h.Frame()
 	check(true)
 }
 
@@ -97,27 +101,31 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 		t.Run(test.locale, func(t *testing.T) {
 			var state filter.State
 			fs := fields()
-			values := []filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			fsSig := ui.NewSignalFunc(fs, nil)
+			values := ui.NewSignalFunc([]filter.Condition{{ID: "kept", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item"},
-					OnChange: func(next []filter.Condition) { values = next; changes++ },
+					OnChange: func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-			}, 680, 650)
-			tt.SetLocale(test.locale)
+			}, testkit.WithSize(680, 650))
+			h.SetLocale(test.locale)
 			fs[0].Options = fs[0].Options[1:]
-			tt.Frame()
-			access(t, tt, ui.RoleText, "Project · "+test.unavailable)
-			remove := access(t, tt, ui.RoleButton, "Remove item Project: "+test.unavailable)
+			fsSig.Set(fs)
+			h.Frame()
+			access(t, h.Tester, ui.RoleText, "Project · "+test.unavailable)
+			remove := access(t, h.Tester, ui.RoleButton, "Remove item Project: "+test.unavailable)
 			if !strings.Contains(remove.Description, "p1") {
 				t.Fatal("unavailable ID lost from accessible diagnostics")
 			}
-			if changes != 0 || values[0].ID != "kept" || values[0].Values[0] != "p1" || len(filter.Validate(fs, values)) != 1 {
+			cur := values.Peek()
+			if changes != 0 || cur[0].ID != "kept" || cur[0].Values[0] != "p1" || len(filter.Validate(fs, cur)) != 1 {
 				t.Fatal("presentation change mutated or accepted an invalid condition")
 			}
-			pick(t, tt, "Project", "Atlas")
-			if changes != 1 || values[0].ID != "kept" || values[0].Values[0] != "p2" || len(filter.Validate(fs, values)) != 0 {
+			pick(t, h.Tester, "Project", "Atlas")
+			cur = values.Peek()
+			if changes != 1 || cur[0].ID != "kept" || cur[0].Values[0] != "p2" || len(filter.Validate(fs, cur)) != 0 {
 				t.Fatal("explicit repair did not preserve the condition's identity")
 			}
 		})
@@ -132,23 +140,24 @@ func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
 		for _, id := range []string{"shared", ""} {
 			t.Run(locale.tag+"/"+id, func(t *testing.T) {
 				var state filter.State
-				values := []filter.Condition{
+				values := ui.NewSignalFunc([]filter.Condition{
 					{ID: "shared", Field: "project", Operator: "eq", Values: []string{"p1"}},
 					{ID: id, Field: "status", Operator: "in", Values: []string{"running"}},
-				}
+				}, nil)
 				changes := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					filter.Editor(c, &state, values, fields(), filter.Options{
+				h := testkit.New(t, func() {
+					filter.Editor(&state, values, fields(), filter.Options{
 						Labels:   filter.Labels{Remove: "Remove"},
-						OnChange: func(next []filter.Condition) { values = next; changes++ },
+						OnChange: func(next []filter.Condition) { values.Set(next); changes++ },
 					})
-				}, 760, 600)
-				tt.SetLocale(locale.tag)
-				remove := access(t, tt, ui.RoleButton, "Remove Run status: Running")
+				}, testkit.WithSize(760, 600))
+				h.SetLocale(locale.tag)
+				remove := access(t, h.Tester, ui.RoleButton, "Remove Run status: Running")
 				if !strings.HasPrefix(remove.Description, locale.message+": ") && !strings.Contains(remove.Description, "\n"+locale.message+": ") {
 					t.Fatalf("diagnostic = %q; want localized %q", remove.Description, locale.message)
 				}
-				if changes != 0 || values[1].ID != id || len(filter.Validate(fields(), values)) != 1 {
+				cur := values.Peek()
+				if changes != 0 || cur[1].ID != id || len(filter.Validate(fields(), cur)) != 1 {
 					t.Fatal("rendering diagnostics changed or accepted invalid caller data")
 				}
 			})
@@ -182,7 +191,6 @@ func TestDateDiagnosticsAreLocalized(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("Validate = %+v, want %+v", got, want)
 			}
-			t.Logf("Validate = %+v", got)
 			checkDiagnostic(t, fs, values, "Due date", tc.text, english, chinese)
 		})
 	}
@@ -205,26 +213,25 @@ func TestDuplicateFieldDiagnosticTakesPrecedence(t *testing.T) {
 func checkDiagnostic(t *testing.T, fs []filter.Field, values []filter.Condition, label, summary, english, chinese string) {
 	t.Helper()
 	var state filter.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		filter.Editor(c, &state, values, fs, filter.Options{
+	h := testkit.New(t, func() {
+		filter.Editor(&state, values, fs, filter.Options{
 			Labels:   filter.Labels{Remove: "Remove"},
 			OnChange: func([]filter.Condition) { t.Fatal("rendering emitted a condition change") },
 		})
-	}, 760, 600)
+	}, testkit.WithSize(760, 600))
 	for _, locale := range []struct{ tag, message string }{{"en", english}, {"zh-Hans", chinese}} {
-		tt.SetLocale(locale.tag)
-		tt.Frame()
+		h.SetLocale(locale.tag)
+		h.Frame()
 		name := "Remove " + label + ": " + summary
 		want := label + " · " + summary
 		if locale.message != "" {
 			want = locale.message + ": " + want
 		}
-		remove := access(t, tt, ui.RoleButton, name)
+		remove := access(t, h.Tester, ui.RoleButton, name)
 		got := strings.TrimPrefix(remove.Description, name+"\n")
 		if got != want {
 			t.Fatalf("%s description = %q, want %q", locale.tag, got, want)
 		}
-		t.Logf("%s description = %q", locale.tag, got)
 	}
 }
 
@@ -241,21 +248,20 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 			a := theme.NewAppearance(o)
 			tok := a.Tokens()
 			var state filter.State
-			values := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"missing"}}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					filter.Editor(c, &state, values, fields(), filter.Options{
+			values := ui.NewSignalFunc([]filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"missing"}}}, nil)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+					filter.Editor(&state, values, fields(), filter.Options{
 						Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item", All: "Conditions"},
-						OnChange: func(next []filter.Condition) { values = next },
+						OnChange: func(next []filter.Condition) { values.Set(next) },
 					})
 				})
-			}, 680, 320)
-			tt.SetLocale("en")
-			bar := access(t, tt, ui.RoleGroup, "Conditions").Bounds
-			add := access(t, tt, ui.RoleButton, "Add filter").Bounds
-			img := tt.Image()
-			pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+			}, testkit.WithSize(680, 320), testkit.WithAppearanceOptions(o))
+			h.SetLocale("en")
+			bar := access(t, h.Tester, ui.RoleGroup, "Conditions").Bounds
+			add := access(t, h.Tester, ui.RoleButton, "Add filter").Bounds
+			img := h.Image()
+			pixel := func(c s.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 			if got := img.RGBAAt(int(add.X+add.W/2), int(add.Y)); got != pixel(tok.Border.Control) {
 				t.Errorf("add control border = %v, want %v", got, pixel(tok.Border.Control))
 			}
@@ -263,13 +269,12 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 			// validation face away from the label, icon and remove button.
 			want := theme.Composite(tok.Status.Danger.Surface, tok.Surface.Base)
 			got := img.RGBAAt(int(bar.X+45), int(bar.Y+11))
-			// The software rasterizer can round source-over blending by one byte.
 			dr, dg, db := int(got.R)-int(want.R), int(got.G)-int(want.G), int(got.B)-int(want.B)
 			if got.A != want.A || max(dr, dg, db) > 1 || min(dr, dg, db) < -1 {
 				t.Errorf("invalid chip face = %v, want %v", got, pixel(want))
 			}
-			click(t, tt, ui.RoleButton, "Remove item Project: Value unavailable")
-			if len(values) != 0 {
+			click(t, h.Tester, ui.RoleButton, "Remove item Project: Value unavailable")
+			if len(values.Peek()) != 0 {
 				t.Fatal("removing the invalid condition did not update the host")
 			}
 		})
@@ -278,34 +283,36 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 
 func TestDefaultFilterLabelsFollowLocale(t *testing.T) {
 	var state filter.State
-	tt := ui.NewTester(func(c *ui.Context) { filter.Editor(c, &state, nil, fields(), filter.Options{}) }, 640, 160)
+	h := testkit.New(t, func() {
+		filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{})
+	}, testkit.WithSize(640, 160))
 	for _, v := range []struct{ locale, group, add string }{{"en", "Active filters", "Add filter"}, {"zh-Hans", "当前筛选", "添加筛选"}} {
-		tt.SetLocale(v.locale)
-		access(t, tt, ui.RoleGroup, v.group)
-		access(t, tt, ui.RoleButton, v.add)
+		h.SetLocale(v.locale)
+		access(t, h.Tester, ui.RoleGroup, v.group)
+		access(t, h.Tester, ui.RoleButton, v.add)
 	}
 }
 
 func TestCascadingSubmenuAlignment(t *testing.T) {
 	var state filter.State
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Row(c).Fill().Padding(24).Children(func() {
-			ui.Column(c).Width(320).Children(func() {
-				filter.Editor(c, &state, nil, fields(), filter.Options{
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(24)).Children(func() {
+			ui.Column().Style(s.Width(320)).Children(func() {
+				filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
 					MenuStyle:    filter.CascadingMenu,
 					ReduceMotion: true,
 				})
 			})
 		})
-	}, 900, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.SetLocale("en")
-	click(t, tt, ui.RoleMenuButton, "Add filter")
-	parentMenu := access(t, tt, ui.RoleMenu, "Add filter").Bounds
-	projectItem := access(t, tt, ui.RoleMenuItem, "Project").Bounds
-	tt.Move(projectItem.X+projectItem.W/2, projectItem.Y+projectItem.H/2)
-	tt.Advance(time.Second)
-	subMenu := access(t, tt, ui.RoleMenu, "Project").Bounds
-	firstChoice := access(t, tt, ui.RoleMenuItemRadio, "Atlas").Bounds
+	}, testkit.WithSize(900, 480), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleMenuButton, "Add filter")
+	parentMenu := access(t, h.Tester, ui.RoleMenu, "Add filter").Bounds
+	projectItem := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds
+	h.MoveTo(ui.Point{X: projectItem.X + projectItem.W/2, Y: projectItem.Y + projectItem.H/2})
+	h.Advance(time.Second)
+	subMenu := access(t, h.Tester, ui.RoleMenu, "Project").Bounds
+	firstChoice := access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas").Bounds
 
 	// The submenu shifts up by (filterPopoverPad + BorderWidthBase) so its first
 	// option row aligns flush with the parent field row.
@@ -317,5 +324,94 @@ func TestCascadingSubmenuAlignment(t *testing.T) {
 	gap := subMenu.X - (parentMenu.X + parentMenu.W)
 	if math.Abs(float64(gap-theme.SpaceMicro)) > 1 {
 		t.Fatalf("submenu horizontal gap=%v, want %v (parent=%+v, child=%+v)", gap, theme.SpaceMicro, parentMenu, subMenu)
+	}
+}
+
+func TestFilterDynamicThemedSignal(t *testing.T) {
+	lightApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
+	scoped := ui.NewSignal(lightApp.Theme)
+	var state filter.State
+	h := testkit.New(t, func() {
+		ui.Themed(scoped).Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
+				Labels:       filter.Labels{All: "Scoped filters"},
+				ReduceMotion: true,
+			})
+		})
+	}, testkit.WithSize(640, 200), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
+	bar := access(t, h.Tester, ui.RoleGroup, "Scoped filters").Bounds
+	before := h.Image().RGBAAt(int(bar.X+4), int(bar.Y+4))
+	scoped.Set(blackApp.Theme)
+	h.Frame()
+	h.Frame()
+	after := h.Image().RGBAAt(int(bar.X+4), int(bar.Y+4))
+	if before == after {
+		t.Fatalf("filter bar ignored dynamic ui.Themed(signal) switch: before=%v after=%v", before, after)
+	}
+}
+
+func TestFilterZeroFrameAncestorDisableReleaseGuard(t *testing.T) {
+	for _, btnName := range []string{"Add filter", "Clear all", "Remove Project: Atlas"} {
+		t.Run(btnName, func(t *testing.T) {
+			var state filter.State
+			values := ui.NewSignalFunc([]filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil)
+			ancestorDis := ui.NewSignal(false)
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Disabled(ancestorDis).Children(func() {
+					filter.Editor(&state, values, fields(), filter.Options{
+						ReduceMotion: true,
+						OnChange: func(next []filter.Condition) {
+							values.Set(next)
+							changes++
+						},
+					})
+				})
+			}, testkit.WithSize(760, 240), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			b := access(t, h.Tester, ui.RoleButton, btnName).Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			// Disable ancestor with zero intermediate frames before releasing.
+			ancestorDis.Set(true)
+			h.Release(pt)
+			if changes != 0 || len(values.Peek()) != 1 {
+				t.Fatalf("%q fired despite zero-frame ancestor disable: changes=%d values=%+v", btnName, changes, values.Peek())
+			}
+			absent(t, h.Tester, ui.RoleMenuItem, "Project")
+		})
+	}
+}
+
+func TestFilterReactiveSourcesAndRTL(t *testing.T) {
+	var state filter.State
+	condsSig := ui.NewSignalFunc([]filter.Condition(nil), nil)
+	fieldsSig := ui.NewSignalFunc(fields(), nil)
+	fieldsMemo := ui.NewMemoFunc(func() []filter.Field { return fieldsSig.Get() }, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Direction(ui.RightToLeft).Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			filter.Editor(&state, func() []filter.Condition { return condsSig.Get() }, fieldsMemo, filter.Options{
+				ReduceMotion: true,
+				OnChange:     func(next []filter.Condition) { condsSig.Set(next) },
+			})
+		})
+	}, testkit.WithSize(680, 400), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	click(t, h.Tester, ui.RoleButton, "Add filter")
+	// In RTL, KeyLeft enters the field's value list and KeyRight backs out.
+	h.Key(0, ui.KeyLeft)
+	access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
+	h.Key(0, ui.KeyRight)
+	access(t, h.Tester, ui.RoleMenuItem, "Project")
+	h.Key(0, ui.KeyLeft)
+	h.Key(0, ui.KeyEnter)
+	if cur := condsSig.Peek(); len(cur) != 1 || cur[0].Field != "project" || len(cur[0].Values) != 1 || cur[0].Values[0] != "p1" {
+		t.Fatalf("RTL func/memo filter selection = %+v", cur)
+	}
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
+		t.Fatalf("ReduceMotion filter left pending idle work: animating=%t frameRequested=%t", h.Animating(), h.FrameRequested())
 	}
 }

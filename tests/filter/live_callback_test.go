@@ -10,6 +10,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 )
 
@@ -17,172 +18,157 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 	for _, menu := range menuVariants {
 		t.Run(menu.name+"/reorder", func(t *testing.T) {
 			var state filter.State
-			var values []filter.Condition
+			values := ui.NewSignalFunc([]filter.Condition(nil), nil)
 			fs := fields()
-			mutate := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			fsSig := ui.NewSignalFunc(fs, nil)
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					MenuStyle:    menu.style,
 					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values = next },
+					OnChange:     func(next []filter.Condition) { values.Set(next) },
 				})
-				if mutate {
-					mutate = false
-					fs[0].Options[0], fs[0].Options[2] = fs[0].Options[2], fs[0].Options[0]
-				}
-			}, 1000, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 520))
+			h.SetLocale("en")
 
-			click(t, tt, menu.trigger, "Add filter")
-			tt.Key(0, ui.KeyHome)
-			tt.Key(0, ui.KeyRight)
-			tt.Advance(time.Second)
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
 
-			b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			mutate = true
-			tt.Release(x, y)
-			if len(values) != 1 || len(values[0].Values) != 1 || values[0].Values[0] != "p3" {
-				t.Fatalf("choice after option reorder = %+v, want option p3", values)
+			b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			fs[0].Options[0], fs[0].Options[2] = fs[0].Options[2], fs[0].Options[0]
+			h.Release(pt)
+			cur := values.Peek()
+			if len(cur) != 1 || len(cur[0].Values) != 1 || cur[0].Values[0] != "p3" {
+				t.Fatalf("choice after option reorder = %+v, want option p3", cur)
 			}
 		})
 
 		t.Run(menu.name+"/disable", func(t *testing.T) {
 			var state filter.State
-			var values []filter.Condition
+			values := ui.NewSignalFunc([]filter.Condition(nil), nil)
 			fs := fields()
-			disable := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			fsSig := ui.NewSignalFunc(fs, nil)
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					MenuStyle:    menu.style,
 					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values = next },
+					OnChange:     func(next []filter.Condition) { values.Set(next) },
 				})
-				if disable {
-					disable = false
-					fs[0].Options[2].Disabled = true
-				}
-			}, 1000, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 520))
+			h.SetLocale("en")
 
-			click(t, tt, menu.trigger, "Add filter")
-			tt.Key(0, ui.KeyHome)
-			tt.Key(0, ui.KeyRight)
-			tt.Advance(time.Second)
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
 
-			b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			disable = true
-			tt.Release(x, y)
-			if len(values) != 0 {
-				t.Fatalf("disabled option still emitted: %+v", values)
+			b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			fs[0].Options[2].Disabled = true
+			h.Release(pt)
+			if len(values.Peek()) != 0 {
+				t.Fatalf("disabled option still emitted: %+v", values.Peek())
 			}
 		})
 
 		t.Run(menu.name+"/kind-mutated-to-multiple", func(t *testing.T) {
 			var state filter.State
-			var values []filter.Condition
+			values := ui.NewSignalFunc([]filter.Condition(nil), nil)
 			fs := fields()
-			mutate := false
+			fsSig := ui.NewSignalFunc(fs, nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					MenuStyle:    menu.style,
 					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values = next; changes++ },
+					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-				if mutate {
-					mutate = false
-					fs[0].Kind = filter.Multiple
-				}
-			}, 1000, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 520))
+			h.SetLocale("en")
 
-			click(t, tt, menu.trigger, "Add filter")
-			tt.Key(0, ui.KeyHome)
-			tt.Key(0, ui.KeyRight)
-			tt.Advance(time.Second)
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
 
-			b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			mutate = true
-			tt.Release(x, y)
-			if changes != 0 || len(values) != 0 {
-				t.Fatalf("leaf dispatch accepted field mutated to Multiple: changes=%d values=%+v", changes, values)
+			b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			fs[0].Kind = filter.Multiple
+			h.Release(pt)
+			if changes != 0 || len(values.Peek()) != 0 {
+				t.Fatalf("leaf dispatch accepted field mutated to Multiple: changes=%d values=%+v", changes, values.Peek())
 			}
 		})
 
 		t.Run(menu.name+"/operator-mutated-to-non-primary", func(t *testing.T) {
 			var state filter.State
-			values := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			conds := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}}}
+			values := ui.NewSignalFunc(conds, nil)
 			fs := fields()
-			mutate := false
+			fsSig := ui.NewSignalFunc(fs, nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					MenuStyle:    menu.style,
 					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values = next; changes++ },
+					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-				if mutate {
-					mutate = false
-					values[0].Operator = "neq"
-				}
-			}, 1000, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 520))
+			h.SetLocale("en")
 
-			click(t, tt, menu.trigger, "Add filter")
-			tt.Key(0, ui.KeyHome)
-			tt.Key(0, ui.KeyRight)
-			tt.Advance(time.Second)
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
 
-			b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			mutate = true
-			tt.Release(x, y)
-			if changes != 0 || values[0].Operator != "neq" || values[0].Values[0] != "p1" {
-				t.Fatalf("leaf dispatch overwrote non-primary operator condition: changes=%d values=%+v", changes, values)
+			b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			conds[0].Operator = "neq"
+			h.Release(pt)
+			cur := values.Peek()
+			if changes != 0 || cur[0].Operator != "neq" || cur[0].Values[0] != "p1" {
+				t.Fatalf("leaf dispatch overwrote non-primary operator condition: changes=%d values=%+v", changes, cur)
 			}
 		})
 
 		t.Run(menu.name+"/duplicate-field-before-release", func(t *testing.T) {
 			var state filter.State
-			values := []filter.Condition{
+			conds := []filter.Condition{
 				{ID: "p1", Field: "project", Operator: "eq", Values: []string{"p1"}},
 				{ID: "other", Field: "status", Operator: "in", Values: []string{"running"}},
 			}
+			values := ui.NewSignalFunc(conds, nil)
 			fs := fields()
-			mutate := false
+			fsSig := ui.NewSignalFunc(fs, nil)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, values, fs, filter.Options{
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
 					MenuStyle:    menu.style,
 					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values = next; changes++ },
+					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-				if mutate {
-					mutate = false
-					values[1].Field = "project"
-				}
-			}, 1000, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(1000, 520))
+			h.SetLocale("en")
 
-			click(t, tt, menu.trigger, "Add filter")
-			tt.Key(0, ui.KeyHome)
-			tt.Key(0, ui.KeyRight)
-			tt.Advance(time.Second)
+			click(t, h.Tester, menu.trigger, "Add filter")
+			h.Key(0, ui.KeyHome)
+			h.Key(0, ui.KeyRight)
+			h.Advance(time.Second)
 
-			b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-			x, y := b.X+b.W/2, b.Y+b.H/2
-			tt.Press(x, y)
-			mutate = true
-			tt.Release(x, y)
-			if changes != 0 || values[0].Values[0] != "p1" {
-				t.Fatalf("leaf dispatch accepted duplicate field: changes=%d values=%+v", changes, values)
+			b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+			h.Press(pt, 0)
+			conds[1].Field = "project"
+			h.Release(pt)
+			cur := values.Peek()
+			if changes != 0 || cur[0].Values[0] != "p1" {
+				t.Fatalf("leaf dispatch accepted duplicate field: changes=%d values=%+v", changes, cur)
 			}
 		})
 	}
@@ -220,19 +206,21 @@ func TestClickMenuCloseReleasesLargeRowStringsOnEmptySource(t *testing.T) {
 				return fs, weakLabel, weakHint
 			}
 
-			fs, weakLabel, weakHint := makeFields()
-			tt := ui.NewTester(func(c *ui.Context) {
-				filter.Editor(c, &state, nil, fs, filter.Options{MenuStyle: filter.ClickMenu})
-			}, 640, 480)
-			tt.SetLocale("en")
+			initFs, weakLabel, weakHint := makeFields()
+			fsSig := ui.NewSignalFunc(initFs, nil)
+			h := testkit.New(t, func() {
+				filter.Editor(&state, []filter.Condition(nil), fsSig, filter.Options{MenuStyle: filter.ClickMenu})
+			}, testkit.WithSize(640, 480))
+			h.SetLocale("en")
 
-			click(t, tt, ui.RoleButton, "Add filter")
-			click(t, tt, ui.RoleMenuItem, "Big field")
-			tt.Key(0, ui.KeyEscape)
-			fs = nil
+			click(t, h.Tester, ui.RoleButton, "Add filter")
+			click(t, h.Tester, ui.RoleMenuItem, "Big field")
+			h.Key(0, ui.KeyEscape)
+			initFs = nil
+			fsSig.Set(nil)
 			for range 4 {
-				tt.Advance(250 * time.Millisecond)
-				tt.Frame()
+				h.Advance(250 * time.Millisecond)
+				h.Frame()
 			}
 
 			for range 4 {
@@ -244,7 +232,7 @@ func TestClickMenuCloseReleasesLargeRowStringsOnEmptySource(t *testing.T) {
 			if weakLabel.Value() != nil || weakHint.Value() != nil {
 				t.Fatalf("filter State retained menu row strings after close and empty source (label=%v hint=%v)", weakLabel.Value() != nil, weakHint.Value() != nil)
 			}
-			runtime.KeepAlive(tt)
+			runtime.KeepAlive(h)
 			runtime.KeepAlive(&state)
 		})
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
 
@@ -51,46 +52,46 @@ func TestNavigatorPrefsCallbacksForPinnedAndIncludeReverted(t *testing.T) {
 			name = "fallback"
 		}
 		t.Run(name, func(t *testing.T) {
-			state := messagenav.NavigatorState{Open: true}
-			var prefs messagenav.NavigatorPrefs
+			var state messagenav.NavigatorState
+			state.SetOpen(true)
+			var prefsSig *ui.Signal[messagenav.NavigatorPrefs]
+			if external {
+				prefsSig = ui.NewSignal(messagenav.NavigatorPrefs{})
+			}
 			var got []messagenav.NavigatorPrefs
 			entries := []messagenav.Entry{
 				{ID: "turn-1", Round: 1, Label: "First prompt"},
 				{ID: "rev-1", Round: 1, Label: "Reverted prompt", Reverted: true},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				var ptr *messagenav.NavigatorPrefs
-				if external {
-					ptr = &prefs
-				}
-				messagenav.Navigator(c, &state, entries, messagenav.NavigatorOptions{
+			h := testkit.New(t, func() {
+				messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
 					Options:       messagenav.Options{Label: "Turns", ReduceMotion: true},
-					Prefs:         ptr,
+					Prefs:         prefsSig,
 					OnPrefsChange: func(p messagenav.NavigatorPrefs) { got = append(got, p) },
 				})
-			}, 640, 520)
-			tt.SetLocale("en")
+			}, testkit.WithSize(640, 520))
+			h.SetLocale("en")
 
 			if len(got) != 0 {
 				t.Fatalf("initial render fired OnPrefsChange: %+v", got)
 			}
-			if _, ok := tt.Find("Reverted prompt"); ok {
+			if _, ok := h.Find("Reverted prompt"); ok {
 				t.Fatal("reverted entry visible before opt-in")
 			}
 
-			if err := tt.Click("Pin directory"); err != nil {
+			if err := h.Click("Pin directory"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("Include reverted history"); err != nil {
+			if err := h.Click("Include reverted history"); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := tt.Find("Reverted prompt"); !ok {
+			if _, ok := h.Find("Reverted prompt"); !ok {
 				t.Fatal("reverted entry missing after opt-in")
 			}
-			if err := tt.Click("Pin directory"); err != nil {
+			if err := h.Click("Pin directory"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("Include reverted history"); err != nil {
+			if err := h.Click("Include reverted history"); err != nil {
 				t.Fatal(err)
 			}
 
@@ -103,8 +104,8 @@ func TestNavigatorPrefsCallbacksForPinnedAndIncludeReverted(t *testing.T) {
 			if !slices.Equal(got, want) {
 				t.Fatalf("OnPrefsChange history = %+v, want %+v", got, want)
 			}
-			if external && prefs != (messagenav.NavigatorPrefs{}) {
-				t.Fatalf("final external prefs = %+v, want zero", prefs)
+			if external && prefsSig.Peek() != (messagenav.NavigatorPrefs{}) {
+				t.Fatalf("final external prefs = %+v, want zero", prefsSig.Peek())
 			}
 		})
 	}

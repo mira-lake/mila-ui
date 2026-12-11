@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -14,28 +16,27 @@ func TestTreeTableLastHeaderColumnOmitsTrailingDividerAndKeepsResize(t *testing.
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
-			s := treeState(t)
+			st := treeState(t)
 			cols := []ui.TableColumn{
 				{ID: "name", Title: "Name", Width: 140},
 				{ID: "owner", Title: "Owner", Width: 120},
 				{ID: "state", Title: "State", Width: 120},
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					treetable.TreeTable(c, s, cols, func(id string, col int) {
-						ui.Text(c, id)
-					}, treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+					treetable.TreeTable(st, cols, func(id string, col int) {
+						ui.Text(id)
+					}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
 				})
-			}, 560, 260)
-			tt.Frame()
-			img := tt.Image()
+			}, testkit.WithSize(560, 260), testkit.WithMode(mode))
+			h.Frame()
+			img := h.Image()
 
-			first, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+			first, ok := h.AccessByRole(ui.RoleColumnHeader, "Name")
 			if !ok {
 				t.Fatal("missing Name header")
 			}
-			last, ok := tt.AccessByRole(ui.RoleColumnHeader, "State")
+			last, ok := h.AccessByRole(ui.RoleColumnHeader, "State")
 			if !ok {
 				t.Fatal("missing State header")
 			}
@@ -63,10 +64,10 @@ func TestTreeTableLastHeaderColumnOmitsTrailingDividerAndKeepsResize(t *testing.
 			beforeW := first.Bounds.W
 			gripX := first.Bounds.X + first.Bounds.W - 1
 			gripY := first.Bounds.Y + first.Bounds.H/2
-			tt.Press(gripX, gripY)
-			tt.Move(gripX+36, gripY)
-			tt.Release(gripX+36, gripY)
-			after, _ := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+			h.Press(ui.Point{X: gripX, Y: gripY}, 0)
+			h.MoveTo(ui.Point{X: gripX + 36, Y: gripY})
+			h.Release(ui.Point{X: gripX + 36, Y: gripY})
+			after, _ := h.AccessByRole(ui.RoleColumnHeader, "Name")
 			if after.Bounds.W <= beforeW+10 {
 				t.Fatalf("tree column resize drag regressed: before=%.1f after=%.1f", beforeW, after.Bounds.W)
 			}
@@ -77,50 +78,49 @@ func TestTreeTableLastHeaderColumnOmitsTrailingDividerAndKeepsResize(t *testing.
 func TestTreeTableFixedFirstColumnWithOrderTrailingFixedMasksActualLastColumn(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
-	s := treeState(t)
+	st := treeState(t)
 	cols := []ui.TableColumn{
 		{ID: "name", Title: "Name", Width: 140, Fixed: true},
 		{ID: "owner", Title: "Owner", Width: 110},
 		{ID: "state", Title: "State", Width: 110},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			treetable.TreeTable(c, s, cols, func(id string, col int) {
-				ui.Text(c, id)
-			}, treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			treetable.TreeTable(st, cols, func(id string, col int) {
+				ui.Text(id)
+			}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
 		})
-	}, 560, 260)
-	tt.Frame()
+	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
 
 	// Reorder movable columns via native header drag while slot 0 ("Name") stays Fixed:
 	// move "Owner" past "State" so "Owner" becomes the actual rightmost displayed column.
-	ownerInit, ok := tt.AccessByRole(ui.RoleColumnHeader, "Owner")
+	ownerInit, ok := h.AccessByRole(ui.RoleColumnHeader, "Owner")
 	if !ok {
 		t.Fatal("missing initial Owner header")
 	}
-	stateInit, ok := tt.AccessByRole(ui.RoleColumnHeader, "State")
+	stateInit, ok := h.AccessByRole(ui.RoleColumnHeader, "State")
 	if !ok {
 		t.Fatal("missing initial State header")
 	}
 	dragY := ownerInit.Bounds.Y + ownerInit.Bounds.H/2
-	tt.Press(ownerInit.Bounds.X+24, dragY)
-	tt.Move(stateInit.Bounds.X+stateInit.Bounds.W-20, dragY)
-	tt.Release(stateInit.Bounds.X+stateInit.Bounds.W-20, dragY)
+	h.Press(ui.Point{X: ownerInit.Bounds.X + 24, Y: dragY}, 0)
+	h.MoveTo(ui.Point{X: stateInit.Bounds.X + stateInit.Bounds.W - 20, Y: dragY})
+	h.Release(ui.Point{X: stateInit.Bounds.X + stateInit.Bounds.W - 20, Y: dragY})
 	// Move pointer away from header so no hover grip is active.
-	tt.Move(540, 240)
-	tt.Frame()
-	img := tt.Image()
+	h.MoveTo(ui.Point{X: 540, Y: 240})
+	h.Frame()
+	img := h.Image()
 
-	nameCol, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
+	nameCol, ok := h.AccessByRole(ui.RoleColumnHeader, "Name")
 	if !ok {
 		t.Fatal("missing Name header")
 	}
-	stateCol, ok := tt.AccessByRole(ui.RoleColumnHeader, "State")
+	stateCol, ok := h.AccessByRole(ui.RoleColumnHeader, "State")
 	if !ok {
 		t.Fatal("missing State header")
 	}
-	actualLast, ok := tt.AccessByRole(ui.RoleColumnHeader, "Owner")
+	actualLast, ok := h.AccessByRole(ui.RoleColumnHeader, "Owner")
 	if !ok {
 		t.Fatal("missing Owner header")
 	}
@@ -154,8 +154,8 @@ func TestTreeTableFixedFirstColumnWithOrderTrailingFixedMasksActualLastColumn(t 
 	// and dragging resizes the column.
 	gripX := actualLast.Bounds.X + actualLast.Bounds.W - 2
 	gripY := actualLast.Bounds.Y + actualLast.Bounds.H/2
-	tt.Move(gripX, gripY)
-	hoverImg := tt.Image()
+	h.MoveTo(ui.Point{X: gripX, Y: gripY})
+	hoverImg := h.Image()
 	accent := color.RGBA{R: tok.Action.Primary.R, G: tok.Action.Primary.G, B: tok.Action.Primary.B, A: 255}
 	foundHoverGrip := false
 	for dx := -3; dx <= 2; dx++ {
@@ -169,10 +169,10 @@ func TestTreeTableFixedFirstColumnWithOrderTrailingFixedMasksActualLastColumn(t 
 	}
 
 	beforeW := actualLast.Bounds.W
-	tt.Press(gripX, gripY)
-	tt.Move(gripX+36, gripY)
-	tt.Release(gripX+36, gripY)
-	afterLast, _ := tt.AccessByRole(ui.RoleColumnHeader, "Owner")
+	h.Press(ui.Point{X: gripX, Y: gripY}, 0)
+	h.MoveTo(ui.Point{X: gripX + 36, Y: gripY})
+	h.Release(ui.Point{X: gripX + 36, Y: gripY})
+	afterLast, _ := h.AccessByRole(ui.RoleColumnHeader, "Owner")
 	if afterLast.Bounds.W <= beforeW+10 {
 		t.Fatalf("actual last tree column resize drag regressed: before=%.1f after=%.1f", beforeW, afterLast.Bounds.W)
 	}

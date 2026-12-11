@@ -2,7 +2,6 @@ package treetable
 
 import (
 	"errors"
-	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
@@ -68,34 +67,224 @@ func toUILoadState(status treetablecore.LoadState) TreeTableLoadState {
 	}
 }
 
-// State retains one window's hierarchy, open rows, native cursor,
-// column layout, sort request and independent cascading checkbox selection.
-// ReplaceRows/ReceiveChildren run on the UI thread, as does native input.
+// State retains one window's hierarchy, open rows, active row cursor,
+// column layout, sort request, and independent cascading checkbox selection.
+// ReplaceRows and ReceiveChildren run on the UI thread, as does native input.
+// Zero-value and nil receivers are safe for queries and no-ops for mutations.
 type State struct {
-	Sort            ui.SortOrder
-	tree            treetablecore.Tree
-	outline         *ui.OutlineState[treeTableKey]
-	pendingCursor   treeTableKey
-	previousOutline weak.Pointer[ui.OutlineState[treeTableKey]]
-	cursor          int
-	openCount       int
-	selectableInit  bool
-	lastSelectable  bool
-	lockAll         bool
-	lockedOpen      ui.Selection[treeTableKey]
-	knownOpen       map[treeTableKey]struct{}
-	revealChildOf   treeTableKey
-	subtleScope     subtleTreeScope
+	tree        treetablecore.Tree
+	open        treetablecore.KeySet
+	sortVal     ui.SortOrder
+	sortSig     *ui.Signal[ui.SortOrder]
+	layoutVal   ui.TableLayout
+	layoutSig   *ui.Signal[ui.TableLayout]
+	cursorVal   treeTableKey
+	cursorSig   *ui.Signal[treeTableKey]
+	cursorDirty bool
+
+	snapshotSeq uint64
+	structSeq   uint64
+	structSig   *ui.Signal[uint64]
+	structDirty bool
+	openSeq     uint64
+	openSig     *ui.Signal[uint64]
+	openDirty   bool
+	checkSeq    uint64
+	checkSig    *ui.Signal[uint64]
+	checkDirty  bool
+	closedSig   *ui.Signal[bool]
+	closedDirty bool
+
+	revealChildOf treeTableKey
+	revealSeq     uint64
+	revealSig     *ui.Signal[uint64]
+
+	preparing bool
 }
 
 // NewTreeTableState constructs an initialized State value.
 func NewTreeTableState(rows []TreeTableRow) (*State, error) {
-	s := &State{cursor: -1}
+	s := &State{}
 	if err := s.ReplaceRows(rows); err != nil {
 		return nil, err
 	}
-	s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
 	return s, nil
+}
+
+func (s *State) structSignal() *ui.Signal[uint64] {
+	if s.structSig == nil {
+		s.structSig = ui.NewSignal(s.structSeq)
+	}
+	return s.structSig
+}
+
+func (s *State) trackStruct() uint64 {
+	return s.structSignal().Get()
+}
+
+func (s *State) bumpStruct() {
+	s.structSeq++
+	if s.preparing {
+		s.structDirty = true
+		return
+	}
+	if s.structSig != nil {
+		s.structSig.Set(s.structSeq)
+	}
+}
+
+func (s *State) openSignal() *ui.Signal[uint64] {
+	if s.openSig == nil {
+		s.openSig = ui.NewSignal(s.openSeq)
+	}
+	return s.openSig
+}
+
+func (s *State) trackOpen() uint64 {
+	return s.openSignal().Get()
+}
+
+func (s *State) bumpOpen() {
+	s.openSeq++
+	if s.preparing {
+		s.openDirty = true
+		return
+	}
+	if s.openSig != nil {
+		s.openSig.Set(s.openSeq)
+	}
+}
+
+func (s *State) checkSignal() *ui.Signal[uint64] {
+	if s.checkSig == nil {
+		s.checkSig = ui.NewSignal(s.checkSeq)
+	}
+	return s.checkSig
+}
+
+func (s *State) trackChecks() uint64 {
+	return s.checkSignal().Get()
+}
+
+func (s *State) bumpChecks() {
+	s.checkSeq++
+	if s.preparing {
+		s.checkDirty = true
+		return
+	}
+	if s.checkSig != nil {
+		s.checkSig.Set(s.checkSeq)
+	}
+}
+
+func (s *State) closedSignal() *ui.Signal[bool] {
+	if s.closedSig == nil {
+		s.closedSig = ui.NewSignal(s.tree.Closed())
+	}
+	return s.closedSig
+}
+
+func (s *State) trackClosed() bool {
+	return s.closedSignal().Get()
+}
+
+// Sort returns the current sibling sort order and subscribes when read inside a
+// reactive tracking scope.
+func (s *State) Sort() ui.SortOrder {
+	if s == nil {
+		return ui.SortOrder{}
+	}
+	return s.SortSignal().Get()
+}
+
+// SetSort updates the sibling sort order. It has no effect on a nil State.
+func (s *State) SetSort(order ui.SortOrder) {
+	if s == nil {
+		return
+	}
+	s.sortVal = order
+	if s.sortSig != nil {
+		s.sortSig.Set(order)
+	}
+}
+
+// SortSignal returns the reactive signal backing the table's sort order.
+// It returns nil for a nil State.
+func (s *State) SortSignal() *ui.Signal[ui.SortOrder] {
+	if s == nil {
+		return nil
+	}
+	if s.sortSig == nil {
+		s.sortSig = ui.NewSignal(s.sortVal)
+	}
+	return s.sortSig
+}
+
+// Layout returns a cloned copy of the saved column layout and subscribes when
+// read inside a reactive tracking scope.
+func (s *State) Layout() ui.TableLayout {
+	if s == nil {
+		return ui.TableLayout{}
+	}
+	if s.layoutSig == nil {
+		s.layoutSig = ui.NewSignalFunc(cloneTableLayout(s.layoutVal), ui.TableLayout.Equal)
+	}
+	return cloneTableLayout(s.layoutSig.Get())
+}
+
+// SetLayout updates the saved column layout. It has no effect on a nil State.
+func (s *State) SetLayout(layout ui.TableLayout) {
+	if s == nil {
+		return
+	}
+	clean := cloneTableLayout(layout)
+	s.layoutVal = clean
+	if s.layoutSig != nil {
+		s.layoutSig.Set(cloneTableLayout(clean))
+	}
+}
+
+// LayoutSignal returns the reactive signal backing the table's column layout.
+// It returns nil for a nil State.
+func (s *State) LayoutSignal() *ui.Signal[ui.TableLayout] {
+	if s == nil {
+		return nil
+	}
+	if s.layoutSig == nil {
+		s.layoutSig = ui.NewSignalFunc(cloneTableLayout(s.layoutVal), ui.TableLayout.Equal)
+	}
+	return s.layoutSig
+}
+
+func (s *State) cursorSignal() *ui.Signal[treeTableKey] {
+	if s.cursorSig == nil {
+		s.cursorSig = ui.NewSignal(s.cursorVal)
+	}
+	return s.cursorSig
+}
+
+func (s *State) currentKeyPeek() treeTableKey {
+	if s.cursorSig != nil {
+		return s.cursorSig.Peek()
+	}
+	return s.cursorVal
+}
+
+func (s *State) setCursor(key treeTableKey) {
+	s.cursorVal = key
+	if !s.preparing && s.cursorSig != nil {
+		s.cursorDirty = false
+		s.cursorSig.Set(key)
+		return
+	}
+	s.cursorDirty = true
+}
+
+func (s *State) revealSignal() *ui.Signal[uint64] {
+	if s.revealSig == nil {
+		s.revealSig = ui.NewSignal(s.revealSeq).OwnedWrite()
+	}
+	return s.revealSig
 }
 
 // ReplaceRows adopts an authoritative full known snapshot atomically. Stable
@@ -111,7 +300,11 @@ func (s *State) ReplaceRows(rows []TreeTableRow) error {
 		}
 		return err
 	}
-	s.retireOutline()
+	s.snapshotSeq++
+	s.pruneAfterSnapshot()
+	s.bumpOpen()
+	s.bumpChecks()
+	s.bumpStruct()
 	return nil
 }
 
@@ -120,8 +313,17 @@ func (s *State) IsExpanded(id string) bool {
 	if s == nil {
 		return false
 	}
-	outline := s.activeOutline()
-	return outline != nil && outline.Open.Has(treeTableKey{Row: s.tree.Node(id)})
+	s.trackOpen()
+	n := s.tree.Node(id)
+	return n != nil && s.open.Has(treeTableKey{Row: n})
+}
+
+func (s *State) isExpandedPeek(id string) bool {
+	if s == nil {
+		return false
+	}
+	n := s.tree.Node(id)
+	return n != nil && s.open.Has(treeTableKey{Row: n})
 }
 
 // Label returns the row's label, or its ID if no label was supplied.
@@ -130,6 +332,7 @@ func (s *State) Label(id string) string {
 	if s == nil {
 		return ""
 	}
+	s.trackStruct()
 	return s.tree.Label(id)
 }
 
@@ -139,6 +342,7 @@ func (s *State) HasChildren(id string) bool {
 	if s == nil {
 		return false
 	}
+	s.trackStruct()
 	return s.tree.HasChildren(id)
 }
 
@@ -148,16 +352,18 @@ func (s *State) LoadState(id string) TreeTableLoadState {
 	if s == nil {
 		return TreeTableReady
 	}
+	s.trackStruct()
 	return toUILoadState(s.tree.LoadState(id))
 }
 
-// LoadError returns the current failure message for a row in TreeTableError,
+// LoadError returns the current failure message for a row in TreeTableLoadFailed,
 // or an empty string if there is no recorded error for id. Starting another
 // load clears the message.
 func (s *State) LoadError(id string) string {
 	if s == nil {
 		return ""
 	}
+	s.trackStruct()
 	return s.tree.LoadError(id)
 }
 
@@ -171,6 +377,7 @@ func (s *State) RequestChildren(id string) (TreeTableRequest, bool) {
 	if !ok {
 		return TreeTableRequest{}, false
 	}
+	s.bumpStruct()
 	return TreeTableRequest{ID: req.ID, Token: req.Token, owner: s}, true
 }
 
@@ -185,93 +392,41 @@ func (s *State) ReceiveChildren(req TreeTableRequest, rows []TreeTableRow, loadE
 		return ErrTreeTableStaleRequest
 	}
 	if adopted {
-		s.retireOutline()
+		s.snapshotSeq++
+		s.pruneAfterSnapshot()
+		s.bumpOpen()
+		s.bumpChecks()
 	}
+	s.bumpStruct()
 	return err
 }
 
-func (s *State) activeOutline() *ui.OutlineState[treeTableKey] {
-	if previous := s.previousOutline.Value(); previous != nil {
-		return previous
-	}
-	return s.outline
-}
-
-// A window can still be displaying the previous frame when a snapshot arrives.
-// Let that window finish handling input, while a model retained on its own
-// keeps only the current disclosures, column layout and cursor.
-func (s *State) retireOutline() {
-	old := s.activeOutline()
-	if old == nil {
-		return
-	}
-	key, ok := s.currentKey()
-	if !ok {
-		s.cursor = -1
-		key = treeTableKey{}
-	}
-	s.pendingCursor = key
-	if s.tree.Closed() {
-		clearTreeExpansionHook(old)
-	}
-	if old.Rows() > 0 {
-		s.previousOutline = weak.Make(old)
-	}
-	var open ui.Selection[treeTableKey]
-	s.lockedOpen = ui.Selection[treeTableKey]{}
-	s.tree.PruneOpen(&old.Open, &open, &s.lockedOpen, s.lockAll)
-	if !reportsTreeExpansion {
-		s.knownOpen = treetablecore.SyncKnownOpen(&open, s.knownOpen)
-	}
-	if s.revealChildOf.Row != nil && !open.Has(s.revealChildOf) {
+func (s *State) pruneAfterSnapshot() {
+	var next treetablecore.KeySet
+	s.tree.PruneOpen(&s.open, &next, nil, false)
+	s.open = next
+	if s.revealChildOf.Row != nil && !s.open.Has(s.revealChildOf) {
 		s.revealChildOf = treeTableKey{}
 	}
-	old.Open = open
-	s.outline = &ui.OutlineState[treeTableKey]{
-		Open:       open,
-		List:       ui.ListState{Columns: old.List.Columns},
-		Generation: old.Generation,
-	}
-}
-
-// Locking a whole table also protects ordinary branches against native
-// input that started before the table was disabled.
-func (s *State) lockDisclosures(outline *ui.OutlineState[treeTableKey], all bool) {
-	if s.lockAll == all {
-		return
-	}
-	s.lockAll = all
-	if all {
-		for key := range outline.Open.All() {
-			s.lockedOpen.Add(key)
-		}
-		return
-	}
-	for key := range s.lockedOpen.All() {
-		if !key.Row.Disabled {
-			s.lockedOpen.Remove(key)
+	cur := s.currentKeyPeek()
+	if cur.Row != nil {
+		if cur.Row.ID == "" || s.tree.Node(cur.Row.ID) != cur.Row {
+			s.setCursor(treeTableKey{})
+		} else if cur.Notice && s.tree.LoadState(cur.Row.ID) == treetablecore.LoadReady {
+			s.setCursor(treeTableKey{Row: cur.Row})
 		}
 	}
 }
 
-func (s *State) currentKey() (treeTableKey, bool) {
-	key := s.pendingCursor
-	if outline := s.activeOutline(); outline != nil && outline.Rows() > 0 {
-		if s.cursor < 0 || s.cursor >= outline.Rows() {
-			return treeTableKey{}, false
-		}
-		key = outline.Item(s.cursor)
-	}
-	return key, key.Row != nil && key.Row.ID != ""
-}
-
-// CurrentID is the focused/current native row, independent of checkbox selection.
+// CurrentID returns the focused/current native row ID, independent of checkbox
+// selection. It returns an empty string when no data row is current (including
+// when focus sits on an internal load notice).
 func (s *State) CurrentID() string {
 	if s == nil {
 		return ""
 	}
-	key, ok := s.currentKey()
-	if !ok || key.Notice {
+	key := s.cursorSignal().Get()
+	if key.Row == nil || key.Notice || key.Row.ID == "" {
 		return ""
 	}
 	return key.Row.ID
@@ -283,68 +438,48 @@ func (s *State) SetExpanded(id string, open bool) {
 		return
 	}
 	key := treeTableKey{Row: s.tree.Node(id)}
-	// Disabled disclosures follow host changes even when the outline
-	// processes native input in the same build.
-	if s.lockAll || key.Row.Disabled {
-		if open {
-			s.lockedOpen.Add(key)
-		} else {
-			s.lockedOpen.Remove(key)
-		}
-	}
-	if s.IsExpanded(id) == open {
+	if s.open.Has(key) == open {
 		return
 	}
-	// A batch of programmatic changes can leave the open count unchanged.
-	s.openCount = -1
-	if s.outline == nil {
-		s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
-	}
-	outline := s.activeOutline()
 	if open {
-		outline.Open.Add(key)
-		s.addKnownOpen(key)
-		s.outline.Open = outline.Open
+		s.open.Add(key)
+		s.bumpOpen()
+		s.bumpStruct()
 		return
 	}
 	if s.revealChildOf == key {
 		s.revealChildOf = treeTableKey{}
 	}
-	if current, ok := s.currentKey(); ok && s.tree.HasAncestor(current.Row.ID, id) {
-		s.pendingCursor = key
-		for i := range outline.Rows() {
-			if outline.Item(i) == key {
-				s.cursor = i
-				break
-			}
+	if cur := s.currentKeyPeek(); cur.Row != nil && cur.Row.ID != "" {
+		if cur.Notice && cur.Row.ID == id {
+			s.setCursor(key)
+		} else if cur.Row.ID != id && s.tree.HasAncestor(cur.Row.ID, id) {
+			s.setCursor(key)
 		}
 	}
-	outline.Open.Remove(key)
-	if !reportsTreeExpansion {
-		delete(s.knownOpen, key)
-	}
-	s.outline.Open = outline.Open
-}
-
-func (s *State) addKnownOpen(key treeTableKey) {
-	if reportsTreeExpansion {
-		return
-	}
-	if s.knownOpen == nil {
-		s.knownOpen = make(map[treeTableKey]struct{})
-	}
-	s.knownOpen[key] = struct{}{}
+	s.open.Remove(key)
+	s.bumpOpen()
+	s.bumpStruct()
 }
 
 func (s *State) markInteractiveExpand(key treeTableKey) {
 	if key.Row == nil || key.Notice {
 		return
 	}
-	s.addKnownOpen(key)
 	// Preserve the shallowest/first triggered branch in a recursive expansion
 	// batch so deeper descendants do not scroll the triggered parent out of view.
 	if s.revealChildOf.Row == nil || key.Row.Depth < s.revealChildOf.Row.Depth {
 		s.revealChildOf = key
+	}
+	s.revealSeq++
+	if !s.preparing && s.revealSig != nil {
+		s.revealSig.Set(s.revealSeq)
+	}
+}
+
+func (s *State) clearRevealTarget(key treeTableKey) {
+	if s.revealChildOf == key {
+		s.revealChildOf = treeTableKey{}
 	}
 }
 
@@ -353,26 +488,47 @@ func (s *State) ExpandLoaded() {
 	if s == nil || s.tree.Closed() {
 		return
 	}
+	changed := false
 	s.tree.ForEachLoadedBranch(func(id string) {
-		s.SetExpanded(id, true)
+		key := treeTableKey{Row: s.tree.Node(id)}
+		if !s.open.Has(key) {
+			s.open.Add(key)
+			changed = true
+		}
 	})
+	if changed {
+		s.bumpOpen()
+		s.bumpStruct()
+	}
 }
 
 // CollapseAll collapses every branch, including nested branches, and preserves
 // checkbox selection. It has no effect after Close.
 func (s *State) CollapseAll() {
-	if s == nil || s.tree.Closed() || s.outline == nil {
+	if s == nil || s.tree.Closed() {
 		return
 	}
-	for _, id := range s.tree.Roots() {
-		s.SetExpanded(id, false)
+	if s.open.Len() == 0 {
+		s.revealChildOf = treeTableKey{}
+		return
 	}
-	outline := s.activeOutline()
-	outline.Open.Clear()
-	s.lockedOpen.Clear()
-	clear(s.knownOpen)
+	if cur := s.currentKeyPeek(); cur.Row != nil && cur.Row.ID != "" {
+		rootID := cur.Row.ID
+		for {
+			n := s.tree.Node(rootID)
+			if n == nil || n.Parent == "" {
+				break
+			}
+			rootID = n.Parent
+		}
+		if rootNode := s.tree.Node(rootID); rootNode != nil && (cur.Notice || rootNode != cur.Row) {
+			s.setCursor(treeTableKey{Row: rootNode})
+		}
+	}
+	s.open.Clear()
 	s.revealChildOf = treeTableKey{}
-	s.outline.Open = outline.Open
+	s.bumpOpen()
+	s.bumpStruct()
 }
 
 // Close permanently disables row interaction and rejects new child requests.
@@ -383,42 +539,108 @@ func (s *State) Close() {
 		return
 	}
 	s.tree.Close()
-	s.lockAll = true
 	s.revealChildOf = treeTableKey{}
-	s.retireOutline()
+	if s.preparing {
+		s.closedDirty = true
+	} else if s.closedSig != nil {
+		s.closedSig.Set(true)
+	}
+	s.bumpChecks()
+	s.bumpStruct()
 }
 
-func (s *State) prepareRows(compare func(column, a, b string) int) int {
-	if s.outline == nil {
-		s.outline = &ui.OutlineState[treeTableKey]{Generation: 1}
+func (s *State) hasPreparedDirty() bool {
+	return s != nil && (s.structDirty || s.openDirty || s.checkDirty || s.closedDirty || s.cursorDirty)
+}
+
+func (s *State) flushPrepared() {
+	if s == nil || s.preparing || !s.hasPreparedDirty() {
+		return
 	}
-	orderChanged := s.tree.OrderDirty(toCoreSort(s.Sort))
-	openCount := s.activeOutline().Open.Len()
-	if !orderChanged && s.openCount == openCount {
-		return -1
-	}
-	if orderChanged {
-		if s.tree.PrepareOrder(toCoreSort(s.Sort), func() treetablecore.SortOrder { return toCoreSort(s.Sort) }, compare) {
-			s.outline.Generation = max(1, s.outline.Generation+1)
+	if s.closedDirty {
+		s.closedDirty = false
+		if s.closedSig != nil {
+			s.closedSig.Set(s.tree.Closed())
 		}
 	}
-	outline := s.activeOutline()
-	s.openCount = outline.Open.Len()
-	if key, ok := s.currentKey(); ok {
-		// Native list selection searches near the old index. Resolve the key
-		// against the new visible rows so a large move keeps the same row.
-		target := key
-		if key.Notice && s.LoadState(key.Row.ID) == TreeTableReady {
-			target.Notice = false
+	if s.checkDirty {
+		s.checkDirty = false
+		if s.checkSig != nil {
+			s.checkSig.Set(s.checkSeq)
 		}
-		next := s.tree.VisibleIndex(target, &outline.Open)
-		if target != key && next == s.cursor {
-			// Native reconciliation still remembers the notice at this index.
-			// Restore the replacement cursor once List has reconciled its keys.
-			s.cursor = -1
-			return next
-		}
-		s.cursor = next
 	}
-	return -1
+	if s.cursorDirty {
+		s.cursorDirty = false
+		if s.cursorSig != nil {
+			s.cursorSig.Set(s.cursorVal)
+		}
+	}
+	if s.openDirty {
+		s.openDirty = false
+		if s.openSig != nil {
+			s.openSig.Set(s.openSeq)
+		}
+	}
+	if s.structDirty {
+		s.structDirty = false
+		if s.structSig != nil {
+			s.structSig.Set(s.structSeq)
+		}
+	}
+}
+
+func (s *State) prepareOrder(sortOrder ui.SortOrder, compare func(column, a, b string) int) {
+	coreSort := toCoreSort(sortOrder)
+	if !s.tree.OrderDirty(coreSort) {
+		return
+	}
+	s.preparing = true
+	defer func() { s.preparing = false }()
+	readSort := func() treetablecore.SortOrder {
+		if s.sortSig != nil {
+			return toCoreSort(s.sortSig.Peek())
+		}
+		return toCoreSort(s.sortVal)
+	}
+	ui.Untrack(func() struct{} {
+		s.tree.PrepareOrder(coreSort, readSort, compare)
+		return struct{}{}
+	})
+}
+
+func (s *State) siblingPlace(key treeTableKey) (pos, size int) {
+	if s == nil || key.Row == nil {
+		return 0, 0
+	}
+	var siblings []treeTableKey
+	if key.Notice {
+		siblings = s.tree.ChildrenOrder(treeTableKey{Row: key.Row})
+	} else if key.Row.Parent == "" {
+		siblings = s.tree.RootOrder()
+	} else if parent := s.tree.Node(key.Row.Parent); parent != nil {
+		siblings = s.tree.ChildrenOrder(treeTableKey{Row: parent})
+	}
+	for i, sib := range siblings {
+		if sib == key {
+			return i + 1, len(siblings)
+		}
+	}
+	return 0, 0
+}
+
+func (s *State) visibleItems(sortOrder ui.SortOrder, compare func(column, a, b string) int) []treeRowItem {
+	s.prepareOrder(sortOrder, compare)
+	keys := s.tree.VisibleKeys(&s.open)
+	if len(keys) == 0 {
+		return nil
+	}
+	rev := s.snapshotSeq
+	items := make([]treeRowItem, len(keys))
+	for i, k := range keys {
+		items[i] = treeRowItem{
+			key:         k,
+			snapshotRev: rev,
+		}
+	}
+	return items
 }

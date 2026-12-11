@@ -1,399 +1,1055 @@
 package messagenav
 
 import (
+	"math"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var rowHoverAnim = ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut}
+var (
+	rowHoverAnim       = ui.Animation{Duration: 110 * time.Millisecond, Ease: ui.EaseOut}
+	rowHoverTransition = &ui.Transition{Animation: rowHoverAnim, Colors: true}
+)
 
 // DirectoryOptions configures the textual navigator. Search filters only the
 // supplied entries, literally and case-insensitively, including Detail and Meta.
 // Incomplete labels that scope explicitly; no server search is implied.
 // ChaptersOnly changes presentation without changing the original anchor IDs.
+// Paired *Func fields override their static counterparts reactively when non-nil.
 type DirectoryOptions struct {
 	Options
-	Search, ChaptersOnly, Incomplete bool
+	Search           bool
+	SearchFunc       func() bool
+	ChaptersOnly     bool
+	ChaptersOnlyFunc func() bool
+	Incomplete       bool
+	IncompleteFunc   func() bool
 	// Numbered displays source prompts with original turn numbers and supports
 	// exact numeric queries (optionally prefixed by #).
-	Numbered bool
+	Numbered     bool
+	NumberedFunc func() bool
 	// Summary replaces the local result count with a host-supplied index summary.
-	Summary string
+	Summary     string
+	SummaryFunc func() string
 	// OnDismiss replaces result-to-query Escape behavior in an anchored panel.
-	OnDismiss func()
+	OnDismiss     func()
+	OnDismissFunc func() func()
 }
 
-type directoryFrame struct {
-	s          *State
-	source     entryView
-	full       entryCatalog
-	display    directoryDisplay
-	query      string
-	numbered   bool
-	chapters   bool
-	onNavigate func(string)
-	onDismiss  func()
+type dirRowItem struct {
+	entry Entry
 }
 
-func (f *directoryFrame) chooseCursor() {
-	if f.s == nil {
-		return
-	}
-	if navID, ok := f.s.core.ChooseCursor(&f.display, &f.full, f.query, f.numbered, f.chapters, f.source.excludeReverted); ok && f.onNavigate != nil {
-		f.onNavigate(navID)
-	}
-}
-
-func (f *directoryFrame) clickEntryID(c *ui.Context, id string) {
-	if f.s == nil {
-		return
-	}
-	if navID, ok := f.s.core.SelectMatchingByID(&f.full, id, f.query, f.numbered, f.chapters, f.source.excludeReverted); ok {
-		f.s.list.Focus(c)
-		if f.onNavigate != nil {
-			f.onNavigate(navID)
-		}
-	}
-}
-
-func (f *directoryFrame) searchEnter(c *ui.Context) {
-	if f.s == nil {
-		return
-	}
-	navID, cursor, ok := f.s.core.SearchEnter(&f.display, &f.full, f.query, f.numbered, f.chapters, f.source.excludeReverted)
-	if !ok {
-		return
-	}
-	f.s.list.ScrollIntoView(cursor)
-	f.s.list.Focus(c)
-	if f.onNavigate != nil {
-		f.onNavigate(navID)
-	}
+type dirMountConfig struct {
+	src           railViewSource
+	fillHeight    bool
+	focusOnMount  bool
+	extGuard      func() bool
+	onEditorMount func(ui.Element)
 }
 
 // Directory renders a virtual, bounded turn/chapter index with optional local
 // search. Typing never navigates. Click or native arrows navigate; Enter repeats
 // the inspected anchor. Escape returns focus from results to the query editor.
-// Passing a nil state returns an empty element.
-func Directory(c *ui.Context, s *State, entries []Entry, o DirectoryOptions) ui.Element {
-	if s == nil {
+// Passing a nil state without StateFunc returns an empty element.
+func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) ui.Element {
+	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	height := messagenavcore.DefaultHeight(o.Height)
-	t := c.Theme()
-	tok := theme.TokensOf(c)
-	chapterInk := tok.Action.InlineText
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Role(ui.RoleNavigation).Label(o.Label)
-	view := entryView{entries: entries}
-	if s.sourceView != nil {
-		view = *s.sourceView
+	readEntries, entriesDyn, _ := listSource[Entry](entries)
+	src := railViewSource{
+		readView: func() entryView {
+			return entryView{entries: readEntries()}
+		},
+		dynamic: entriesDyn,
 	}
-	frame := &directoryFrame{
-		s:          s,
-		source:     view,
-		full:       entryCatalog(view.entries),
-		numbered:   o.Numbered,
-		chapters:   o.ChaptersOnly,
-		onNavigate: o.OnNavigate,
-		onDismiss:  o.OnDismiss,
+	cfg := dirMountConfig{src: src}
+	if o.StateFunc != nil {
+		stateMemo := ui.NewMemo(o.StateFunc)
+		host := ui.Column().Style(sAttrFillWidth)
+		host.Children(func() {
+			ui.DynamicOn(stateMemo.Get, func(cur *State) {
+				if cur == nil {
+					return
+				}
+				mountDirectory(cur, o, cfg)
+			})
+		})
+		return host
 	}
-	mount.Bind(c, root, "directory-mount", s, func(s *State) {
-		s.core.ResetDirectory()
-		// The native list retains its row builder and labels after unmount.
-		*frame = directoryFrame{}
-		s.list.Key, s.list.Label = nil, nil
-	})
-	s.core.BeginDirectoryMount(o.Numbered)
-	root.Children(func() {
-		var editor ui.Element
-		if o.Search {
-			editor = input.Input(c.Key("query"), &s.Query, input.Options{Label: i18n.Text(c, "messageNavSearch", nil), Placeholder: i18n.Text(c, "messageNavPlaceholder", nil), Icon: icons.Search()}).Bind(&s.input)
+	return mountDirectory(s, o, cfg)
+}
+
+var sAttrFillWidth = s.Of(s.Width(s.Fill), s.MinWidth(0))
+
+func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Element {
+	c := ui.Current()
+	readLabel, _, _ := stringOverride(o.Label, o.LabelFunc)
+	readActiveID, activeDyn, _ := stringOverride(o.ActiveID, o.ActiveIDFunc)
+	readPendingID, _, _ := stringOverride(o.PendingID, o.PendingIDFunc)
+	readHeight, _, _ := float32Override(o.Height, o.HeightFunc)
+	readSearch, searchDyn, _ := boolOverride(o.Search, o.SearchFunc)
+	readChapters, chaptersDyn, _ := boolOverride(o.ChaptersOnly, o.ChaptersOnlyFunc)
+	readIncomplete, _, _ := boolOverride(o.Incomplete, o.IncompleteFunc)
+	readNumbered, numberedDyn, _ := boolOverride(o.Numbered, o.NumberedFunc)
+	readSummary, _, _ := stringOverride(o.Summary, o.SummaryFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	readOnNavigate := func() func(string) {
+		if o.OnNavigateFunc != nil {
+			return o.OnNavigateFunc()
 		}
-		query, queryChanged := s.core.SyncQuery(o.Search, s.Query)
-		frame.query = query
-		filtered, maxRound := s.core.Directory.Apply(&frame.source, query, o.Numbered, o.ChaptersOnly)
-		frame.display = directoryDisplay{
-			projection: &s.core.Directory,
-			source:     &frame.source,
+		return o.OnNavigate
+	}
+	readOnDismiss := func() func() {
+		if o.OnDismissFunc != nil {
+			return o.OnDismissFunc()
+		}
+		return o.OnDismiss
+	}
+
+	querySig := st.ensureQuery()
+	viewport := st.ensureViewport()
+
+	st.core.BeginDirectoryMount(ui.Untrack(readNumbered))
+
+	snapshotView := func(raw entryView) entryView {
+		cp := raw
+		cp.entries = cloneEntries(raw.entries)
+		if raw.indices != nil {
+			cp.indices = append([]int(nil), raw.indices...)
+		}
+		return cp
+	}
+
+	var sourceSnap entryView
+	var display directoryDisplay
+	var indexMap map[string]int
+	var currentQuery string
+
+	itemsSig := ui.NewSignalFunc([]dirRowItem(nil), nil).OwnedWrite()
+	dataVer := ui.NewSignal[uint64](0).OwnedWrite()
+	visibleCountSig := ui.NewSignal(0).OwnedWrite()
+	maxRoundSig := ui.NewSignal(0).OwnedWrite()
+	normQuerySig := ui.NewSignal("").OwnedWrite()
+	selectedKeySig := ui.NewSignal(entryRowKey{}).OwnedWrite()
+	searchFocusedSig := ui.NewSignal(false).OwnedWrite()
+
+	var list *ui.ListElement[dirRowItem, entryRowKey]
+	var editorEl ui.Element
+	alive := true
+	var lastSyncedKey entryRowKey
+	var suppressPointerSelect bool
+
+	root := ui.Column().
+		Role(ui.RoleNavigation).
+		Label(readLabel).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Dynamic(func() s.Attr {
+				if cfg.fillHeight {
+					return s.Of(s.Height(s.Fill), s.MinHeight(0))
+				}
+				return s.Height(messagenavcore.DefaultHeight(readHeight()))
+			}),
+		)
+
+	probe := attachDisabledProbe(root, true, nil, nil)
+	tokens := probe.Tokens()
+	rtlReader := watchElementRTL(c, root)
+	isDisabledNow := func() bool { return probe.DisabledNow() }
+
+	project := func(rawView entryView, rawQuery string, searchOn, numbered, chapters bool) (queryChanged bool, scrollCmd messagenavcore.ScrollCommand, activeIdx int) {
+		sourceSnap = snapshotView(rawView)
+		var query string
+		query, queryChanged = st.core.SyncQuery(searchOn, rawQuery)
+		currentQuery = query
+		filtered, maxRound := st.core.Directory.Apply(&sourceSnap, query, numbered, chapters)
+		display = directoryDisplay{
+			projection: &st.core.Directory,
+			source:     &sourceSnap,
 			filtered:   filtered,
 		}
-		visibleCount := frame.display.EntryCount()
-		var numberWidth float32
-		if o.Numbered {
-			numberWidth = turnNumberWidth(c, maxRound)
+		n := display.EntryCount()
+		items := make([]dirRowItem, n)
+		idxMap := make(map[string]int, n)
+		for i := range n {
+			e := display.entryAt(i)
+			items[i] = dirRowItem{entry: e}
+			idxMap[e.ID] = i
 		}
-		if o.Summary != "" {
-			ui.Row(c).FillWidth().Height(28).Shrink(0).Padding(6, 2, 4, 2).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, o.Summary).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Role(ui.RoleStatus)
-				if query != "" {
-					tag.Tag(c, i18n.Text(c, "messageNavMatches", map[string]any{"count": visibleCount}), tag.Options{
+		indexMap = idxMap
+		activeIdx, scrollCmd = st.core.Inspect(&display, ui.Untrack(readActiveID))
+
+		itemsSig.Set(items)
+		visibleCountSig.Set(n)
+		maxRoundSig.Set(maxRound)
+		normQuerySig.Set(query)
+
+		var nextKey entryRowKey
+		if st.core.Cursor >= 0 && st.core.Cursor < n {
+			nextKey = makeRowKey(display.entryAt(st.core.Cursor).ID)
+		}
+		lastSyncedKey = nextKey
+		selectedKeySig.Set(nextKey)
+		if list != nil && list.Valid() && numbered && (queryChanged || n == 0) {
+			minH := messagenavcore.DirectoryMinRowHeight(ui.Untrack(c.Preferences).Pointer == ui.PointerCoarse)
+			if listH := list.Size().Peek().Height; listH <= 0 || float32(n)*minH <= listH {
+				list.Mask()
+			}
+		}
+		return queryChanged, scrollCmd, activeIdx
+	}
+
+	applyScroll := func(queryChanged bool, scrollCmd messagenavcore.ScrollCommand, activeIdx int) {
+		if list == nil || !list.Valid() {
+			return
+		}
+		if queryChanged && currentQuery != "" && display.EntryCount() > 0 {
+			list.ScrollTo(0, 0)
+			return
+		}
+		if activeIdx >= 0 {
+			switch scrollCmd {
+			case messagenavcore.ScrollCenter:
+				list.ScrollTo(activeIdx, s.Center)
+			case messagenavcore.ScrollIntoView:
+				list.ScrollTo(activeIdx, 0)
+			}
+		}
+	}
+
+	// Initial projection synchronously before building children.
+	initQueryChanged, initScrollCmd, initActiveIdx := project(
+		ui.Untrack(cfg.src.readView),
+		querySig.Peek(),
+		ui.Untrack(readSearch),
+		ui.Untrack(readNumbered),
+		ui.Untrack(readChapters),
+	)
+
+	allowAction := func() bool {
+		if !alive || isDisabledNow() {
+			return false
+		}
+		if cfg.extGuard != nil && !cfg.extGuard() {
+			return false
+		}
+		return true
+	}
+
+	chooseCursor := func() {
+		if !allowAction() {
+			return
+		}
+		live := ui.Untrack(cfg.src.readView)
+		full := entryCatalog(live.entries)
+		numbered := ui.Untrack(readNumbered)
+		chapters := ui.Untrack(readChapters)
+		if navID, ok := st.core.ChooseCursor(&display, &full, currentQuery, numbered, chapters, live.excludeReverted); ok {
+			if fn := ui.Untrack(readOnNavigate); fn != nil {
+				fn(navID)
+			}
+		}
+	}
+
+	clickEntryID := func(id string) {
+		if !allowAction() {
+			return
+		}
+		live := ui.Untrack(cfg.src.readView)
+		full := entryCatalog(live.entries)
+		numbered := ui.Untrack(readNumbered)
+		chapters := ui.Untrack(readChapters)
+		if navID, ok := st.core.SelectMatchingByID(&full, id, currentQuery, numbered, chapters, live.excludeReverted); ok {
+			if st.core.Cursor >= 0 && st.core.Cursor < display.EntryCount() {
+				nextKey := makeRowKey(display.entryAt(st.core.Cursor).ID)
+				lastSyncedKey = nextKey
+				selectedKeySig.Set(nextKey)
+			}
+			if list != nil && list.Valid() {
+				list.Focus()
+			}
+			if fn := ui.Untrack(readOnNavigate); fn != nil {
+				fn(navID)
+			}
+		}
+	}
+
+	searchEnter := func() {
+		if !allowAction() {
+			return
+		}
+		live := ui.Untrack(cfg.src.readView)
+		full := entryCatalog(live.entries)
+		numbered := ui.Untrack(readNumbered)
+		chapters := ui.Untrack(readChapters)
+		navID, cursor, ok := st.core.SearchEnter(&display, &full, currentQuery, numbered, chapters, live.excludeReverted)
+		if !ok {
+			return
+		}
+		if cursor >= 0 && cursor < display.EntryCount() {
+			nextKey := makeRowKey(display.entryAt(cursor).ID)
+			lastSyncedKey = nextKey
+			selectedKeySig.Set(nextKey)
+		}
+		if list != nil && list.Valid() {
+			list.ScrollTo(cursor, 0)
+			list.Focus()
+		}
+		if fn := ui.Untrack(readOnNavigate); fn != nil {
+			fn(navID)
+		}
+	}
+
+	numberWidthMemo := ui.NewMemo(func() float32 {
+		if !readNumbered() {
+			return 0
+		}
+		return turnNumberWidth(c, tokens.Get(), maxRoundSig.Get())
+	})
+
+	lookupRow := func(id string) (int, Entry, bool) {
+		idx, ok := indexMap[id]
+		if !ok || idx < 0 || idx >= display.EntryCount() {
+			return -1, Entry{}, false
+		}
+		return idx, display.entryAt(idx), true
+	}
+
+	root.Children(func() {
+		// Search input (wrapped in dedicated InputHub so caller ObserveInput on
+		// Directory's returned root never clobbers IME composition tracking).
+		buildSearch := func() {
+			hub := overlay.NewInputHub()
+			hub.Wrap(func() {
+				editor := input.Input(querySig, input.Options{
+					LabelFunc: func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavSearch", nil)
+					},
+					PlaceholderFunc: func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavPlaceholder", nil)
+					},
+					Icon: icons.Search(),
+				})
+				editorEl = editor.Element
+				if cfg.onEditorMount != nil {
+					cfg.onEditorMount(editorEl)
+				}
+				ui.OnCleanup(func() {
+					if editorEl == editor.Element {
+						editorEl = ui.Element{}
+					}
+					searchFocusedSig.Set(false)
+				})
+
+				ui.Watch(editor.Focused, func(foc, _ bool) {
+					if alive {
+						searchFocusedSig.Set(foc)
+					}
+				})
+
+				keys := overlay.TrackPreedit(editor, hub)
+				editor.OnTextKey(func(k ui.TextKey) bool {
+					return k.Key == ui.KeyEnter && keys.Composing(k)
+				})
+				editor.OnSubmit(func() {
+					if keys.Marked() {
+						return
+					}
+					searchEnter()
+				})
+				keys.OnShortcut(editor.Element, 0, ui.KeyDown, searchEnter)
+				keys.OnShortcut(editor.Element, 0, ui.KeyEscape, func() {
+					if fn := ui.Untrack(readOnDismiss); fn != nil {
+						fn()
+					}
+				})
+
+				if cfg.focusOnMount {
+					editor.Focus()
+				}
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
+		}
+		if searchDyn {
+			ui.Show(readSearch, buildSearch)
+		} else if ui.Untrack(readSearch) {
+			buildSearch()
+		}
+
+		// Summary or count/partial status header.
+		hasSummaryHeader := ui.NewMemo(func() bool {
+			return readSummary() != ""
+		})
+		hasCountHeader := ui.NewMemo(func() bool {
+			return readSummary() == "" && (readSearch() || readIncomplete())
+		})
+
+		ui.Show(hasSummaryHeader, func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Height(28),
+				s.NoShrink(true),
+				s.Padding(6, 2, 4, 2),
+				s.Gap(8),
+				s.Align(s.Center),
+			).Children(func() {
+				ui.Text(readSummary).
+					Role(ui.RoleStatus).
+					Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+						}),
+					)
+				ui.Show(func() bool { return normQuerySig.Get() != "" }, func() {
+					tag.Tag(func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavMatches", map[string]any{"count": visibleCountSig.Get()})
+					}, tag.Options{
 						Size:       tag.TagMicro,
 						Borderless: true,
-					}).FontFeatures("tnum").Role(ui.RoleStatus)
-				}
-			})
-		} else if o.Search || o.Incomplete {
-			key := "messageNavCount"
-			if o.Incomplete {
-				key = "messageNavPartial"
-			}
-			ui.Text(c, i18n.Text(c, key, map[string]any{"count": visibleCount})).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Height(28).Padding(6, 2, 4, 2).Role(ui.RoleStatus)
-		}
-		if visibleCount == 0 {
-			key := "messageNavEmpty"
-			if query != "" {
-				key = "messageNavNoMatches"
-			}
-			ui.Column(c).FillWidth().Padding(16, 4).Gap(8).Children(func() {
-				ui.Text(c, i18n.Text(c, key, nil)).FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
-				if query != "" {
-					button.Button(c.Key("clear-search"), i18n.Text(c, "messageNavClearSearch", nil), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: o.ReduceMotion}}).AlignSelf(ui.Start).OnClick(func() {
-						s.Query = ""
-						s.input.Focus(c)
-					})
-				}
-			})
-		}
-		s.inspect(&frame.display, o.ActiveID)
-		if queryChanged && query != "" && visibleCount > 0 {
-			s.list.ScrollIntoView(0)
-		}
-		searchFocused := o.Search && editor.Valid() && editor.Focused()
-		if o.Search {
-			enter := func() { frame.searchEnter(c) }
-			keys := overlay.TrackPreedit(editor)
-			editor.OnTextKey(func(k ui.TextKey) bool { return k.Key == ui.KeyEnter && keys.Composing(k) }).OnSubmit(enter)
-			if keys.Shortcut(editor, 0, ui.KeyDown) {
-				editor.SetChanged().OnChange(enter)
-			}
-			if o.OnDismiss != nil && keys.Shortcut(editor, 0, ui.KeyEscape) {
-				editor.SetChanged().OnChange(func() {
-					if frame.onDismiss != nil {
-						frame.onDismiss()
-					}
+					}).Role(ui.RoleStatus).Style(s.FontFeatures("tnum"))
 				})
-			}
-		}
-		// Keep the native list's row chrome transparent so each button owns one
-		// clean rounded surface without stacking a square highlight beneath it.
-		quiet := *t
-		quiet.Accent, quiet.InactiveAccent = ui.Transparent, ui.Transparent
-		quiet.AccentText = tok.Text.Primary
-		quiet.SurfaceHover, quiet.SurfacePressed = ui.Transparent, ui.Transparent
-		ui.Themed(c.Key("results"), &quiet).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
-			list := ui.List(c.Key("entries"), &s.list, visibleCount).Background(ui.Transparent).Fill().MinHeight(0).Label(o.Label).ItemKey(func(i int) any { return frame.display.entryAt(i).ID })
-			if o.Numbered {
-				s.list.Visible() // Rebuild the edge mask when filtering changes the viewport.
-				sourceEdges(c, list, &s.viewport, tok.Border.Control)
-			}
-			list.OnChange(frame.chooseCursor).OnSubmit(frame.chooseCursor)
-			if o.Search {
-				list.OnShortcut(0, ui.KeyEscape, func() {
-					if frame.onDismiss != nil {
-						frame.onDismiss()
-					} else {
-						s.input.Focus(c)
-					}
-				})
-			}
-			list.Rows(func(row ui.ListRow) {
-				c := row.Context
-				ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-					rowTok := tok
-					e := frame.display.entryAt(row.Index)
-					entryID := e.ID
-					current := o.ActiveID != "" && entryID == o.ActiveID
-					revertedText := ""
-					if e.Reverted {
-						revertedText = i18n.Text(c, "messageNavReverted", nil)
-					}
-					description := messagenavcore.RowDescription(e.Meta, e.Detail, revertedText, e.Reverted)
-					b := ui.ButtonBase(row.Context.Key(entryID)).FillWidth().MinWidth(0).Radius(rowTok.Radius.Control).TabStop(false).KeepFocus().Label(e.Label).Description(description)
-					if o.Numbered {
-						b.MinHeight(messagenavcore.DirectoryMinRowHeight(c.Preferences().Pointer == ui.PointerCoarse)).Padding(8, 10, 8, 9)
-					} else {
-						b.Height(76).Padding(8, 10)
-					}
-					hovered := b.Hovered()
-					pressed := b.Pressed()
-					previewTarget := query != "" && row.Index == 0 && searchFocused
-					selected := (row.Selected() && row.ListFocused()) || previewTarget
-					if selected {
-						b.AccessSelected(true)
-					}
+			})
+		})
 
-					rowBg, rowBorder := ui.Transparent, ui.Transparent
-					switch {
-					case current || selected:
-						rowBg, rowBorder = rowTok.Selection.Surface, rowTok.Selection.Border
-						if pressed {
-							rowBg = rowTok.Selection.SurfacePressed
-						} else if hovered {
-							rowBg = rowTok.Selection.SurfaceHover
-						}
-					case pressed:
-						rowBg = rowTok.Action.GhostPressed
-					case hovered:
-						rowBg = rowTok.Action.GhostHover
+		ui.Show(hasCountHeader, func() {
+			ui.Text(func() string {
+				key := "messageNavCount"
+				if readIncomplete() {
+					key = "messageNavPartial"
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, map[string]any{"count": visibleCountSig.Get()})
+			}).Role(ui.RoleStatus).Style(
+				s.Height(28),
+				s.Padding(6, 2, 4, 2),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				}),
+			)
+		})
+
+		// Empty / no-matches state with optional Clear search button.
+		ui.Show(func() bool { return visibleCountSig.Get() == 0 }, func() {
+			ui.Column().Style(
+				s.Width(s.Fill),
+				s.Padding(16, 4),
+				s.Gap(8),
+			).Children(func() {
+				ui.Text(func() string {
+					key := "messageNavEmpty"
+					if normQuerySig.Get() != "" {
+						key = "messageNavNoMatches"
 					}
-					if rowTok.Traits.StrokeElevation && !(current || selected) {
-						rowBg = rowTok.Surface.Base
-						switch {
-						case pressed:
-							rowBorder = rowTok.Action.GhostBorderPressed
-						case hovered:
-							rowBorder = rowTok.Action.GhostBorderHover
-						}
-					}
-					if !reduced {
-						rowBg = b.AnimateColor("row-bg", rowBg, rowHoverAnim)
-					}
-					b.Background(rowBg)
-					if rowBorder.A > 0 {
-						b.Border(1, rowBorder)
-					}
-					if current {
-						b.Current(ui.CurrentLocation)
-						marker := rowTok.Selection.Mark
-						rtl := c.Direction() == ui.RightToLeft
-						b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-							x, y, w, h := messagenavcore.ActiveMarkerRect(r.X, r.Y, r.W, r.H, rtl)
-							p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, marker, 1.25)
-						})
-					}
-					b.Busy(entryID == o.PendingID && o.PendingID != "").OnClick(func() {
-						frame.clickEntryID(c, entryID)
-					})
-					b.Children(func() {
-						if o.Numbered {
-							sourceRow(row.Context, &s.core.TextScratch, e, query, current, numberWidth, chapterInk, &rowTok)
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+				}).Role(ui.RoleStatus).Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
+				}))
+
+				ui.Show(func() bool { return normQuerySig.Get() != "" }, func() {
+					clearBtn := button.Button(func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavClearSearch", nil)
+					}, button.Options{
+						Style: button.Style{
+							Variant:          button.Quiet,
+							Size:             button.Small,
+							ReduceMotionFunc: reduced.Get,
+						},
+					}).Style(s.AlignSelf(s.Start))
+					clearBlocked := attachSelfReleaseGuard(clearBtn, probe)
+					clearBtn.OnClick(func() {
+						if clearBlocked() || !allowAction() {
 							return
 						}
-						ui.Column(row.Context).FillWidth().MinWidth(0).Gap(4).Children(func() {
-							ui.Row(row.Context).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-								if e.Kind == Chapter {
-									ui.Box(row.Context).Size(5, 5).Radius(rowTok.Radius.Micro).Background(chapterInk).Shrink(0)
-								}
-								highlightText(row.Context, &s.core.TextScratch, e.Meta, query, &rowTok, false).FontSize(rowTok.Typography.Micro).TextColor(rowTok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-							})
-							highlightText(row.Context, &s.core.TextScratch, e.Label, query, &rowTok, true).FontSize(rowTok.Typography.Label).FontWeight(500).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-							highlightText(row.Context, &s.core.TextScratch, e.Detail, query, &rowTok, true).FontSize(rowTok.Typography.Caption).TextColor(rowTok.Text.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
-						})
+						querySig.Set("")
+						if editorEl.Valid() {
+							editorEl.Focus()
+						}
 					})
 				})
 			})
 		})
+
+		// Virtualized entry list.
+		list = ui.List(itemsSig, func(it dirRowItem) entryRowKey {
+			return makeRowKey(it.entry.ID)
+		}, func(it dirRowItem, _ ui.ListRow) {
+			entryID := it.entry.ID
+			readRow := func() (int, Entry, bool) {
+				_ = dataVer.Get()
+				return lookupRow(entryID)
+			}
+
+			isCurrent := func() bool {
+				aid := readActiveID()
+				return aid != "" && entryID == aid
+			}
+			isSelected := func() bool {
+				rowIdx, _, ok := readRow()
+				if !ok {
+					return false
+				}
+				previewTarget := normQuerySig.Get() != "" && rowIdx == 0 && searchFocusedSig.Get()
+				listSelected := selectedKeySig.Get() == makeRowKey(entryID) && list != nil && list.Valid() && list.Focused()
+				return listSelected || previewTarget
+			}
+
+			b := ui.ButtonBase().
+				TabStop(false).
+				KeepFocus().
+				Label(func() string {
+					_, e, _ := readRow()
+					return e.Label
+				}).
+				Description(func() string {
+					_, e, _ := readRow()
+					revertedText := ""
+					if e.Reverted {
+						revertedText = i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavReverted", nil)
+					}
+					return messagenavcore.RowDescription(e.Meta, e.Detail, revertedText, e.Reverted)
+				}).
+				Selected(isSelected).
+				Busy(func() bool {
+					pid := readPendingID()
+					return pid != "" && entryID == pid
+				}).
+				Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						num := readNumbered()
+						cur := isCurrent()
+						sel := isSelected()
+						red := reduced.Get()
+						rtl := rtlReader.Get()
+
+						attrs := []s.Attr{s.Radius(tok.Radius.Control)}
+						if num {
+							coarse := c.Preferences().Pointer == ui.PointerCoarse
+							padRight, padLeft := float32(10), float32(9)
+							if rtl {
+								padRight, padLeft = 9, 10
+							}
+							attrs = append(attrs,
+								s.MinHeight(messagenavcore.DirectoryMinRowHeight(coarse)),
+								s.Padding(8, padRight, 8, padLeft),
+							)
+						} else {
+							attrs = append(attrs,
+								s.Height(76),
+								s.Padding(8, 10),
+							)
+						}
+
+						if cur || sel {
+							attrs = append(attrs,
+								s.Background(tok.Selection.Surface),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.BorderColor(tok.Selection.Border),
+								s.Hover(s.Background(tok.Selection.SurfaceHover)),
+								s.Pressed(s.Background(tok.Selection.SurfacePressed)),
+							)
+						} else if tok.Traits.StrokeElevation {
+							attrs = append(attrs,
+								s.Background(tok.Surface.Base),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.BorderColor(s.Transparent),
+								s.Hover(s.BorderColor(tok.Action.GhostBorderHover)),
+								s.Pressed(s.BorderColor(tok.Action.GhostBorderPressed)),
+							)
+						} else {
+							attrs = append(attrs,
+								s.Background(s.Transparent),
+								s.Hover(s.Background(tok.Action.GhostHover)),
+								s.Pressed(s.Background(tok.Action.GhostPressed)),
+							)
+						}
+						if !red {
+							attrs = append(attrs, ui.Animate(rowHoverTransition))
+						}
+						return s.Of(attrs...)
+					}),
+				)
+
+			if activeDyn {
+				ui.Watch(isCurrent, func(cur, _ bool) {
+					if !b.Valid() {
+						return
+					}
+					if cur {
+						b.Current(ui.CurrentLocation)
+					} else {
+						b.Current(ui.CurrentNone)
+					}
+				})
+			} else if ui.Untrack(isCurrent) {
+				b.Current(ui.CurrentLocation)
+			}
+
+			b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if !ui.Untrack(isCurrent) {
+					return
+				}
+				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				marker := resolveColor(p.Theme(), tok.Selection.Mark)
+				x, y, w, h := messagenavcore.ActiveMarkerRect(r.X, r.Y, r.W, r.H, rtlReader.Peek())
+				p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, marker, 1.25)
+			})
+
+			rowBlocked := attachSelfReleaseGuard(b, probe)
+			b.OnPointer(func(ev ui.PointerEvent) {
+				switch ev.Kind {
+				case ui.PointerPress:
+					if ev.Button == 0 {
+						suppressPointerSelect = true
+					}
+				case ui.PointerRelease, ui.PointerCancel:
+					if ev.Kind == ui.PointerCancel || ev.Button == 0 {
+						suppressPointerSelect = false
+					}
+				}
+			})
+			b.OnClick(func() {
+				if rowBlocked() {
+					return
+				}
+				clickEntryID(entryID)
+			})
+
+			b.Children(func() {
+				buildNumbered := func() {
+					renderSourceRow(c, &st.core.TextScratch, tokens, readRow, normQuerySig.Get, isCurrent, numberWidthMemo.Get)
+				}
+				buildFull := func() {
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.MinWidth(0),
+						s.Gap(4),
+					).Children(func() {
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Gap(6),
+							s.Align(s.Center),
+						).Children(func() {
+							ui.Show(func() bool {
+								_, e, _ := readRow()
+								return e.Kind == Chapter
+							}, func() {
+								ui.Box().Style(
+									s.Size(s.Px(5), s.Px(5)),
+									s.NoShrink(true),
+									s.Dynamic(func() s.Attr {
+										tok := tokens.Get()
+										return s.Of(s.Radius(tok.Radius.Micro), s.Background(tok.Action.InlineText))
+									}),
+								)
+							})
+							highlightSpans(&st.core.TextScratch, tokens, func() string {
+								_, e, _ := readRow()
+								return e.Meta
+							}, normQuerySig.Get, false).Style(
+								s.Grow(1),
+								s.MinWidth(0),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+								s.Dynamic(func() s.Attr {
+									tok := tokens.Get()
+									return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+								}),
+							)
+						})
+
+						highlightSpans(&st.core.TextScratch, tokens, func() string {
+							_, e, _ := readRow()
+							return e.Label
+						}, normQuerySig.Get, true).Style(
+							s.FontWeight(s.Medium),
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.SingleLine(true),
+							s.Ellipsis("…"),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+							}),
+						)
+
+						highlightSpans(&st.core.TextScratch, tokens, func() string {
+							_, e, _ := readRow()
+							return e.Detail
+						}, normQuerySig.Get, true).Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.SingleLine(true),
+							s.Ellipsis("…"),
+							s.Dynamic(func() s.Attr {
+								tok := tokens.Get()
+								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+							}),
+						)
+					})
+				}
+
+				if numberedDyn {
+					ui.DynamicOn(readNumbered, func(num bool) {
+						if num {
+							buildNumbered()
+						} else {
+							buildFull()
+						}
+					})
+				} else if ui.Untrack(readNumbered) {
+					buildNumbered()
+				} else {
+					buildFull()
+				}
+			})
+		})
+
+		list.Select(selectedKeySig).
+			SelectionColor(s.Transparent).
+			SelectionTextColor(s.Palette.Text).
+			RowStyle(s.Of(s.Hover(s.Background(s.Transparent)), s.Pressed(s.Background(s.Transparent)))).
+			RowLabel(func(it dirRowItem) string {
+				return messagenavcore.RowLabel(it.entry.Meta, it.entry.Label)
+			}).
+			TrackScroll(viewport).
+			Label(readLabel).
+			Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Grow(1),
+				s.MinHeight(0),
+				s.Background(s.Transparent),
+			)
+
+		// Apply or clear top/bottom scroll edge fade mask reactively.
+		ui.Watch(func() [5]any {
+			return [5]any{
+				readNumbered(),
+				math.Float32bits(viewport.Y()),
+				math.Float32bits(viewport.MaxY()),
+				math.Float32bits(list.Size().Get().Height),
+				tokens.Get().Border.Control,
+			}
+		}, func(_, _ [5]any) {
+			if !alive || list == nil || !list.Valid() {
+				return
+			}
+			applySourceEdges(list.Element, ui.Untrack(readNumbered), viewport, list.Size().Peek().Height, tokens.Peek().Border.Control)
+		})
+
+		list.OnKey(func(ev ui.KeyEvent) bool {
+			if !alive || isDisabledNow() {
+				return false
+			}
+			if ev.Mods == 0 && ev.Key == ui.KeyEscape && ui.Untrack(readSearch) {
+				if fn := ui.Untrack(readOnDismiss); fn != nil {
+					fn()
+				} else if editorEl.Valid() {
+					editorEl.Focus()
+				}
+				return true
+			}
+			return false
+		})
+
+		list.OnActivate(func(_ dirRowItem) {
+			if !alive || !ui.Untrack(list.Focused) {
+				return
+			}
+			chooseCursor()
+		})
+
+		ui.Watch(selectedKeySig.Get, func(next, prev entryRowKey) {
+			if !alive || next == lastSyncedKey {
+				return
+			}
+			lastSyncedKey = next
+			if suppressPointerSelect || !next.valid {
+				return
+			}
+			if idx, ok := indexMap[next.id]; ok {
+				st.core.Cursor = idx
+				st.core.Inspected = next.id
+				chooseCursor()
+			}
+		})
+
+		applyScroll(initQueryChanged, initScrollCmd, initActiveIdx)
 	})
+
+	// Reactively re-project when entries, query, or filtering options change.
+	hasReactiveDir := cfg.src.dynamic || searchDyn || numberedDyn || chaptersDyn || activeDyn || true
+	if hasReactiveDir {
+		type dirSnap struct {
+			view     entryView
+			rawQuery string
+			search   bool
+			numbered bool
+			chapters bool
+			activeID string
+		}
+		firstDir := true
+		ui.WatchFunc(func() dirSnap {
+			return dirSnap{
+				view:     cfg.src.readView(),
+				rawQuery: querySig.Get(),
+				search:   readSearch(),
+				numbered: readNumbered(),
+				chapters: readChapters(),
+				activeID: readActiveID(),
+			}
+		}, func(next, _ dirSnap) {
+			if !alive {
+				return
+			}
+			if firstDir {
+				firstDir = false
+				return
+			}
+			queryChanged, scrollCmd, activeIdx := project(next.view, next.rawQuery, next.search, next.numbered, next.chapters)
+			dataVer.Set(dataVer.Peek() + 1)
+			applyScroll(queryChanged, scrollCmd, activeIdx)
+		}, nil)
+	}
+
+	ui.OnCleanup(func() {
+		alive = false
+		sourceSnap = entryView{}
+		display = directoryDisplay{}
+		indexMap = nil
+		itemsSig.Set(nil)
+		st.core.ResetDirectory()
+	})
+
 	return root
 }
 
-func sourceEdges(c *ui.Context, list ui.Element, viewport *ui.ScrollState, opaque ui.Color) {
-	list.TrackScroll(viewport)
-	topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(viewport.Y, viewport.MaxY, viewport.Bounds(c).H)
-	if !active {
+func applySourceEdges(list ui.Element, numbered bool, viewport *ui.ScrollState, listH float32, opaque s.Color) {
+	if !numbered {
+		list.Mask()
 		return
 	}
-	// MyGo gradient masks use the alpha channel only.
+	topFade, bottomFade, edge, active := messagenavcore.ScrollEdgeStops(ui.Untrack(viewport.Y), ui.Untrack(viewport.MaxY), listH)
+	if !active {
+		list.Mask()
+		return
+	}
 	top, bottom := opaque, opaque
 	if topFade {
-		top = ui.Transparent
+		top = s.Transparent
 	}
 	if bottomFade {
-		bottom = ui.Transparent
+		bottom = s.Transparent
 	}
-	list.MaskLinearGradient(ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
-		{Color: top, At: 0}, {Color: opaque, At: edge},
-		{Color: opaque, At: 1 - edge}, {Color: bottom, At: 1},
-	}})
+	list.Mask(ui.Mask{
+		Image: ui.LinearGradient{
+			Angle: 180,
+			Stops: []ui.GradientStop{
+				{Color: top, At: 0},
+				{Color: opaque, At: edge},
+				{Color: opaque, At: 1 - edge},
+				{Color: bottom, At: 1},
+			},
+		},
+	})
 }
 
-func turnNumberWidth(c *ui.Context, maxRound int) float32 {
+func turnNumberWidth(c *ui.Context, tok *theme.Tokens, maxRound int) float32 {
 	digits := messagenavcore.TurnNumberDigits(maxRound)
 	if digits == 0 {
 		return 16
 	}
-	tok := theme.TokensOf(c)
-	sample := ui.Span{Text: strings.Repeat("8", digits), Font: tok.Typography.MonoFont, Size: tok.Typography.Micro}
-	regular, _ := c.MeasureText(0, sample)
-	sample.Weight = 600
-	bold, _ := c.MeasureText(0, sample)
-	return max(16, regular, bold) + 1
+	sample := strings.Repeat("8", digits)
+	regular := c.ShapeText(sample, s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro)), 0).Width
+	bold := c.ShapeText(sample, s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(s.Semibold)), 0).Width
+	return max(float32(16), regular, bold) + 1
 }
 
-func sourceRow(c *ui.Context, scratch *messagenavcore.TextScratch, e Entry, query string, current bool, numberWidth float32, chapterInk ui.Color, tok *theme.Tokens) {
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-		number := messagenavcore.TurnNumberText(e.Round)
-		numColor := tok.Text.Muted
-		numWeight := 400
-		if current {
-			numColor = tok.Text.Secondary
-			numWeight = 600
-			if e.Kind == Chapter {
-				numColor = chapterInk
-			}
-		}
-		ui.Text(c, number).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(numWeight).TextColor(numColor).TextAlign(ui.End).Width(numberWidth).Padding(3, 0, 0, 0).SingleLine().Shrink(0)
-		ink := tok.Text.Primary
-		weight := 400
-		if current {
-			weight = 500
-		}
-		if e.Kind == Chapter {
-			ui.Box(c).Size(5, 5).Radius(tok.Radius.Micro).Background(chapterInk).Margin(6.5, 0, 0, 0).Shrink(0)
-			ink = chapterInk
-			if current {
-				weight = 600
-			}
-		}
-		if e.Reverted {
-			ink = tok.Text.Muted
-			weight = 400
-		}
-		source := messagenavcore.SourceText(e.Label, e.Detail, query)
-		highlightText(c, scratch, source, query, tok, true).FontSize(tok.Typography.Label).FontWeight(weight).TextColor(ink).LineHeight(1.46).Grow(1).MinWidth(0).MaxLines(2).Ellipsis("…")
-		if e.Reverted {
-			ui.Box(c).Padding(1, 5).Margin(2, 0, 0, 0).Radius(tok.Radius.Control).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-				ui.Text(c, i18n.Text(c, "messageNavReverted", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+func renderSourceRow(
+	c *ui.Context,
+	scratch *messagenavcore.TextScratch,
+	tokens ui.Reader[*theme.Tokens],
+	readRow func() (int, Entry, bool),
+	readQuery func() string,
+	isCurrent func() bool,
+	readNumWidth func() float32,
+) {
+	ui.Row().Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Gap(8),
+		s.Align(s.Start),
+	).Children(func() {
+		ui.Text(func() string {
+			_, e, _ := readRow()
+			return messagenavcore.TurnNumberText(e.Round)
+		}).Style(
+			s.TextAlign(s.End),
+			s.Padding(3, 0, 0, 0),
+			s.SingleLine(true),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, e, _ := readRow()
+				cur := isCurrent()
+				numColor := tok.Text.Muted
+				numWeight := s.Regular
+				if cur {
+					numColor = tok.Text.Secondary
+					numWeight = s.Semibold
+					if e.Kind == Chapter {
+						numColor = tok.Action.InlineText
+					}
+				}
+				return s.Of(
+					s.Font(tok.Typography.MonoFont),
+					s.FontSize(tok.Typography.Micro),
+					s.FontWeight(numWeight),
+					s.TextColor(numColor),
+					s.Width(readNumWidth()),
+				)
+			}),
+		)
+
+		ui.Show(func() bool {
+			_, e, _ := readRow()
+			return e.Kind == Chapter
+		}, func() {
+			ui.Box().Style(
+				s.Size(s.Px(5), s.Px(5)),
+				s.Margin(6.5, 0, 0, 0),
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.Radius(tok.Radius.Micro), s.Background(tok.Action.InlineText))
+				}),
+			)
+		})
+
+		highlightSpans(scratch, tokens, func() string {
+			_, e, _ := readRow()
+			return messagenavcore.SourceText(e.Label, e.Detail, readQuery())
+		}, readQuery, true).Style(
+			s.LineHeight(1.46),
+			s.Grow(1),
+			s.MinWidth(0),
+			s.MaxLines(2),
+			s.Ellipsis("…"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				_, e, _ := readRow()
+				cur := isCurrent()
+				ink := tok.Text.Primary
+				weight := s.Regular
+				if cur {
+					weight = s.Medium
+				}
+				if e.Kind == Chapter {
+					ink = tok.Action.InlineText
+					if cur {
+						weight = s.Semibold
+					}
+				}
+				if e.Reverted {
+					ink = tok.Text.Muted
+					weight = s.Regular
+				}
+				return s.Of(
+					s.FontSize(tok.Typography.Label),
+					s.FontWeight(weight),
+					s.TextColor(ink),
+				)
+			}),
+		)
+
+		ui.Show(func() bool {
+			_, e, _ := readRow()
+			return e.Reverted
+		}, func() {
+			ui.Box().Style(
+				s.Padding(1, 5),
+				s.Margin(2, 0, 0, 0),
+				s.NoShrink(true),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Subtle))
+				}),
+			).Children(func() {
+				ui.Text(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavReverted", nil)
+				}).Style(
+					s.SingleLine(true),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+					}),
+				)
 			})
-		}
+		})
 	})
 }
 
-func highlightText(c *ui.Context, scratch *messagenavcore.TextScratch, text, query string, tok *theme.Tokens, excerpt bool) ui.Element {
-	var display string
-	var hlSpans []messagenavcore.HighlightSpan
-	if excerpt {
-		display, hlSpans = messagenavcore.ExcerptHighlightSpans(text, query, scratch)
-	} else {
-		display = text
-		hlSpans = messagenavcore.HighlightSpans(text, query, scratch)
-	}
-	if len(hlSpans) == 0 {
-		return ui.RichText(c, ui.Span{})
-	}
-	if len(hlSpans) == 1 && !hlSpans[0].Matched {
-		return ui.RichText(c, ui.Span{Text: display})
-	}
-	spans := make([]ui.Span, len(hlSpans))
-	for i, sp := range hlSpans {
-		if sp.Matched {
-			spans[i] = ui.Span{Text: display[sp.Start:sp.End], Background: tok.Selection.TextSurface, Color: tok.Text.Primary, Weight: 600}
+func highlightSpans(
+	scratch *messagenavcore.TextScratch,
+	tokens ui.Reader[*theme.Tokens],
+	readText func() string,
+	readQuery func() string,
+	excerpt bool,
+) ui.Element {
+	return ui.Spans(func() []ui.Span {
+		text := readText()
+		query := readQuery()
+		tok := tokens.Get()
+		var display string
+		var hlSpans []messagenavcore.HighlightSpan
+		if excerpt {
+			display, hlSpans = messagenavcore.ExcerptHighlightSpans(text, query, scratch)
 		} else {
-			spans[i] = ui.Span{Text: display[sp.Start:sp.End]}
+			display = text
+			hlSpans = messagenavcore.HighlightSpans(text, query, scratch)
 		}
-	}
-	return ui.RichText(c, spans...)
+		if len(hlSpans) == 0 {
+			return []ui.Span{{}}
+		}
+		if len(hlSpans) == 1 && !hlSpans[0].Matched {
+			return []ui.Span{{Text: display}}
+		}
+		matchStyle := s.Of(
+			s.Background(tok.Selection.TextSurface),
+			s.TextColor(tok.Text.Primary),
+			s.FontWeight(s.Semibold),
+		)
+		spans := make([]ui.Span, len(hlSpans))
+		for i, sp := range hlSpans {
+			if sp.Matched {
+				spans[i] = ui.Span{Text: display[sp.Start:sp.End], Style: matchStyle}
+			} else {
+				spans[i] = ui.Span{Text: display[sp.Start:sp.End]}
+			}
+		}
+		return spans
+	})
 }

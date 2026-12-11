@@ -62,9 +62,8 @@ type Condition struct {
 // State owns one transient editor. Use one State per mounted instance; never share
 // it concurrently. External scope/revision/value changes dismiss the menu.
 type State struct {
-	id        uint64
-	addHandle ui.Handle
-	core      filtercore.State
+	id   uint64
+	core filtercore.State
 }
 
 func (s *State) keyID() string {

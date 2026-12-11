@@ -3,10 +3,11 @@ package treetable_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
@@ -28,21 +29,20 @@ func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
 	defer st.Close()
 	st.ExpandLoaded()
 
-	query := ""
-	batchMode := false
+	query := ui.NewSignal("")
+	batchMode := ui.NewSignal(false)
 	bulkCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		treetable.CollectionView(c, st, []ui.TableColumn{
+	h := testkit.New(t, func() {
+		treetable.CollectionView(st, []ui.TableColumn{
 			{ID: "name", Title: "Name"},
 		}, func(id string, _ int) {
-			ui.Text(c, id).SingleLine()
+			ui.Text(id).Style(s.SingleLine(true))
 		}, treetable.CollectionOptions{
 			Title:             "Archived",
-			Query:             &query,
+			Query:             query,
 			SearchPlaceholder: "Search items",
-			BatchMode:         &batchMode,
+			BatchMode:         batchMode,
 			TotalLeaves:       2,
 			BulkNoun:          "item",
 			BulkNounPlural:    "items",
@@ -51,34 +51,34 @@ func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
 			},
 			Tree: treetable.Options{Label: "Archived", ReduceMotion: true},
 		})
-	}, 900, 500)
+	}, testkit.WithSize(900, 500))
 
 	// Resting state hides checkboxes and floating bulk actions.
-	if err := tt.Click("选择 Project A"); err == nil {
+	if err := h.Click("选择 Project A"); err == nil {
 		t.Fatal("checkboxes should stay hidden before entering batch mode")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Restore"); ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Restore"); ok {
 		t.Fatal("floating selection bar actions must stay hidden at count=0")
 	}
 
 	// Entering batch mode reveals cascading checkboxes.
-	if err := tt.Click("批量管理"); err != nil {
+	if err := h.Click("批量管理"); err != nil {
 		t.Fatalf("enter batch mode: %v", err)
 	}
-	tt.Frame()
-	if !batchMode {
+	h.Frame()
+	if !batchMode.Peek() {
 		t.Fatal("BatchMode did not toggle on")
 	}
 
 	// Clicking parent checkbox checks both leaf children and surfaces floating SelectionBar.
-	if err := tt.Click("选择 Project A"); err != nil {
+	if err := h.Click("选择 Project A"); err != nil {
 		t.Fatalf("click parent checkbox in batch mode: %v", err)
 	}
-	tt.Frame()
+	h.Frame()
 	if st.CheckedLeafCount() != 2 {
 		t.Fatalf("CheckedLeafCount = %d, want 2", st.CheckedLeafCount())
 	}
-	if err := tt.Click("Restore"); err != nil {
+	if err := h.Click("Restore"); err != nil {
 		t.Fatalf("click floating Restore action: %v", err)
 	}
 	if bulkCalls != 1 {
@@ -86,12 +86,12 @@ func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
 	}
 
 	// Exiting batch mode clears all checked rows cleanly.
-	if err := tt.Click("完成"); err != nil {
+	if err := h.Click("完成"); err != nil {
 		t.Fatalf("exit batch mode: %v", err)
 	}
-	tt.Frame()
-	if batchMode || st.CheckedLeafCount() != 0 {
-		t.Fatalf("exiting batch mode must clear selection: batchMode=%v checked=%d", batchMode, st.CheckedLeafCount())
+	h.Frame()
+	if batchMode.Peek() || st.CheckedLeafCount() != 0 {
+		t.Fatalf("exiting batch mode must clear selection: batchMode=%v checked=%d", batchMode.Peek(), st.CheckedLeafCount())
 	}
 }
 
@@ -104,15 +104,14 @@ func TestCollectionViewExpandsFullWidthByDefault(t *testing.T) {
 	}
 	defer st.Close()
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		treetable.CollectionView(c, st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+	h := testkit.New(t, func() {
+		treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
 			Title: "Projects",
 			Tree:  treetable.Options{Label: "Projects", ReduceMotion: true},
 		})
-	}, 1600, 600)
+	}, testkit.WithSize(1600, 600))
 
-	treeNode, ok := tt.AccessByRole(ui.RoleTree, "Projects")
+	treeNode, ok := h.AccessByRole(ui.RoleTreeGrid, "Projects")
 	if !ok {
 		t.Fatal("missing TreeTable node")
 	}
@@ -138,53 +137,52 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 	defer st.Close()
 	st.ExpandLoaded()
 
-	batchMode := true
-	disabled := false
-	ancestorDisabled := false
-	empty := false
+	batchMode := ui.NewSignal(true)
+	disabled := ui.NewSignal(false)
+	ancestorDisabled := ui.NewSignal(false)
+	empty := ui.NewSignal(false)
 	bulkCalls := 0
 	emptyCalls := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Box(c).Fill().Disabled(ancestorDisabled).Children(func() {
-			treetable.CollectionView(c, st, []ui.TableColumn{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill, s.Fill)).Disabled(ancestorDisabled).Children(func() {
+			treetable.CollectionView(st, []ui.TableColumn{
 				{ID: "name", Title: "Name"},
 			}, func(id string, _ int) {
-				ui.Text(c, id).SingleLine()
+				ui.Text(id).Style(s.SingleLine(true))
 			}, treetable.CollectionOptions{
 				Title:            "Archived",
-				BatchMode:        &batchMode,
+				BatchMode:        batchMode,
 				TotalLeaves:      1,
 				BulkNoun:         "item",
 				BulkNounPlural:   "items",
-				Empty:            empty,
+				EmptyFunc:        empty.Get,
 				EmptyTitle:       "No results",
 				EmptyActionLabel: "Clear filter",
 				OnEmptyAction:    func() { emptyCalls++ },
 				BulkActions: []selectionbar.Action{
 					{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
 				},
-				Tree: treetable.Options{Label: "Archived", Disabled: disabled, ReduceMotion: true},
+				Tree: treetable.Options{Label: "Archived", DisabledFunc: disabled.Get, ReduceMotion: true},
 			})
 		})
-	}, 900, 500)
+	}, testkit.WithSize(900, 500))
 
 	// Select leaf while enabled so the floating SelectionBar mounts.
-	if err := tt.Click("选择 Session 1"); err != nil {
+	if err := h.Click("选择 Session 1"); err != nil {
 		t.Fatalf("select leaf: %v", err)
 	}
-	tt.Frame()
+	h.Frame()
 	if st.CheckedLeafCount() != 1 {
 		t.Fatalf("CheckedLeafCount = %d, want 1", st.CheckedLeafCount())
 	}
 
 	// Disabling Tree.Disabled blocks both floating bulk actions and Clear selection.
-	disabled = true
-	tt.Frame()
-	_ = tt.Click("Restore")
-	_ = tt.Click("取消选择")
-	tt.Frame()
+	disabled.Set(true)
+	h.Frame()
+	_ = h.Click("Restore")
+	_ = h.Click("取消选择")
+	h.Frame()
 	if bulkCalls != 0 {
 		t.Fatalf("disabled CollectionView fired floating bulk action (%d)", bulkCalls)
 	}
@@ -193,21 +191,21 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 	}
 
 	// Ancestor Disabled also propagates into the floating SelectionBar.
-	disabled = false
-	ancestorDisabled = true
-	tt.Frame()
-	_ = tt.Click("Restore")
-	_ = tt.Click("取消选择")
-	tt.Frame()
+	disabled.Set(false)
+	ancestorDisabled.Set(true)
+	h.Frame()
+	_ = h.Click("Restore")
+	_ = h.Click("取消选择")
+	h.Frame()
 	if bulkCalls != 0 || st.CheckedLeafCount() != 1 {
 		t.Fatalf("ancestor-disabled CollectionView allowed floating action or clear: calls=%d checked=%d", bulkCalls, st.CheckedLeafCount())
 	}
 
 	// Empty-state action button also inherits disabled state.
-	empty = true
-	tt.Frame()
-	_ = tt.Click("Clear filter")
-	tt.Frame()
+	empty.Set(true)
+	h.Frame()
+	_ = h.Click("Clear filter")
+	h.Frame()
 	if emptyCalls != 0 {
 		t.Fatalf("disabled CollectionView fired OnEmptyAction (%d)", emptyCalls)
 	}

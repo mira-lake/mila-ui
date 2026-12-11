@@ -4,45 +4,62 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
 func TestTreeTableNilStateSafeNoOp(t *testing.T) {
-	var s *treetable.State
-	if s.CheckState("a") != ui.CheckOff || s.AllCheckState() != ui.CheckOff {
+	var st *treetable.State
+	if st.CheckState("a") != ui.CheckOff || st.AllCheckState() != ui.CheckOff {
 		t.Fatal("nil check states should be CheckOff")
 	}
-	if len(s.CheckedLeafIDs()) != 0 || s.CheckedLeafCount() != 0 ||
-		s.PendingBranchCount() != 0 || len(s.PendingBranchIDs()) != 0 ||
-		s.CanSelect("a") || s.HasSelectableRows() {
+	if len(st.CheckedLeafIDs()) != 0 || st.CheckedLeafCount() != 0 ||
+		st.PendingBranchCount() != 0 || len(st.PendingBranchIDs()) != 0 ||
+		st.CanSelect("a") || st.HasSelectableRows() {
 		t.Fatal("nil selection queries should return zero/false")
 	}
-	s.SetChecked("a", true)
-	s.SetAllChecked(true)
-	if s.IsExpanded("a") || s.Label("a") != "" || s.HasChildren("a") ||
-		s.LoadState("a") != treetable.TreeTableReady || s.LoadError("a") != "" ||
-		s.CurrentID() != "" {
+	st.SetChecked("a", true)
+	st.SetAllChecked(true)
+	if st.IsExpanded("a") || st.Label("a") != "" || st.HasChildren("a") ||
+		st.LoadState("a") != treetable.TreeTableReady || st.LoadError("a") != "" ||
+		st.CurrentID() != "" || st.Sort() != (ui.SortOrder{}) || st.SortSignal() != nil || st.LayoutSignal() != nil {
 		t.Fatal("nil tree queries should return zero values")
 	}
-	if _, ok := s.RequestChildren("a"); ok {
+	st.SetSort(ui.SortOrder{Column: "name"})
+	st.SetLayout(ui.TableLayout{Order: []string{"name"}})
+	if _, ok := st.RequestChildren("a"); ok {
 		t.Fatal("nil RequestChildren should return false")
 	}
-	if err := s.ReplaceRows(nil); err != treetable.ErrTreeTableClosed {
+	if err := st.ReplaceRows(nil); err != treetable.ErrTreeTableClosed {
 		t.Fatalf("nil ReplaceRows = %v, want ErrTreeTableClosed", err)
 	}
-	if err := s.ReceiveChildren(treetable.TreeTableRequest{}, nil, nil); err != treetable.ErrTreeTableStaleRequest {
+	if err := st.ReceiveChildren(treetable.TreeTableRequest{}, nil, nil); err != treetable.ErrTreeTableStaleRequest {
 		t.Fatalf("nil ReceiveChildren = %v, want ErrTreeTableStaleRequest", err)
 	}
-	s.SetExpanded("a", true)
-	s.ExpandLoaded()
-	s.CollapseAll()
-	s.Close()
+	st.SetExpanded("a", true)
+	st.ExpandLoaded()
+	st.CollapseAll()
+	st.Close()
+
+	// Zero-value State is also safe outside a window and loses no early writes.
+	var zero treetable.State
+	zero.SetSort(ui.SortOrder{Column: "name", Descending: true})
+	if zero.Sort() != (ui.SortOrder{Column: "name", Descending: true}) {
+		t.Fatalf("zero-value State lost SetSort before first read: %+v", zero.Sort())
+	}
+	zero.SetLayout(ui.TableLayout{Order: []string{"b", "a"}})
+	if got := zero.Layout(); len(got.Order) != 2 || got.Order[0] != "b" {
+		t.Fatalf("zero-value State lost SetLayout before first read: %+v", got)
+	}
+	if zero.CurrentID() != "" || zero.IsExpanded("x") || zero.CheckedLeafCount() != 0 {
+		t.Fatal("zero-value State queries returned non-zero values")
+	}
 
 	var el ui.Element
-	tt := ui.NewTester(func(c *ui.Context) {
-		el = treetable.TreeTable(c, nil, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{})
-	}, 320, 200)
-	tt.Frame()
+	h := testkit.New(t, func() {
+		el = treetable.TreeTable(nil, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{})
+	}, testkit.WithSize(320, 200))
+	h.Frame()
 	if el.Valid() {
 		t.Fatal("nil TreeTable state should return zero Element")
 	}

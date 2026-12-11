@@ -8,6 +8,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 )
 
@@ -18,26 +19,30 @@ func TestRailReleasesBorrowedRowsOnUnmount(t *testing.T) {
 		entries[i] = messagenav.Entry{ID: id, Label: "Turn " + id}
 	}
 	source := weak.Make(&entries[0])
+	entriesSig := ui.NewSignalFunc(entries, nil)
+	mounted := ui.NewSignal(true)
 	var state messagenav.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		if entries != nil {
-			messagenav.Rail(c, &state, entries, messagenav.Options{})
-		}
-	}, 400, 360)
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Turn 0"); !ok {
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			messagenav.Rail(&state, entriesSig, messagenav.Options{})
+		})
+	}, testkit.WithSize(400, 360))
+	if _, ok := h.AccessByRole(ui.RoleButton, "Turn 0"); !ok {
 		t.Fatal("source row missing before unmount")
 	}
+	mounted.Set(false)
 	entries = nil
-	tt.Frame()
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Turn 0"); ok {
+	entriesSig.Set(nil)
+	h.Frame()
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleButton, "Turn 0"); ok {
 		t.Fatal("source row still present after unmount")
 	}
 	runtime.GC()
 	if source.Value() != nil {
 		t.Error("unmounted rail retained the borrowed source slice")
 	}
-	runtime.KeepAlive(tt)
+	runtime.KeepAlive(h)
 	runtime.KeepAlive(&state)
 }
 
@@ -53,36 +58,44 @@ func TestRailUnmountReleasesCallbackAndPreviewOwner(t *testing.T) {
 			target.count++
 		}, weak.Make(target)
 	}()
+	cbSig := ui.NewSignalFunc(callback, nil)
 	state := new(messagenav.State)
 	owner := weak.Make(state)
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			messagenav.Rail(c, state, []messagenav.Entry{
+	stateSig := ui.NewSignal(state)
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			messagenav.Rail(stateSig.Peek(), []messagenav.Entry{
 				{ID: "first", Label: "First turn"},
 				{ID: "second", Label: "Second turn", Detail: "Preview text"},
-			}, messagenav.Options{OnNavigate: callback})
-		}
-	}, 400, 360)
-	if err := tt.Click("First turn"); err != nil {
+			}, messagenav.Options{
+				StateFunc:      stateSig.Get,
+				OnNavigateFunc: cbSig.Get,
+			})
+		})
+	}, testkit.WithSize(400, 360))
+	if err := h.Click("First turn"); err != nil {
 		t.Fatal(err)
 	}
 	if target := callbackTarget.Value(); target == nil || target.count != 1 || target.lastID != "first" {
 		t.Fatal("rail did not use the navigation callback")
 	}
-	row, ok := tt.Find("Second turn")
+	row, ok := h.Find("Second turn")
 	if !ok {
 		t.Fatal("second turn missing")
 	}
-	tt.Move(row.X+row.W/2, row.Y+row.H/2)
-	tt.Advance(220 * time.Millisecond)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
+	h.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
+	h.Advance(220 * time.Millisecond)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("preview did not open")
 	}
-	mounted, callback = false, nil
-	tt.Frame()
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+	mounted.Set(false)
+	callback = nil
+	cbSig.Set(nil)
+	stateSig.Set(nil)
+	h.Frame()
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
 		t.Fatal("preview survived rail unmount")
 	}
 	runtime.GC()
@@ -95,5 +108,5 @@ func TestRailUnmountReleasesCallbackAndPreviewOwner(t *testing.T) {
 	if owner.Value() != nil {
 		t.Error("unmounted rail retained its preview owner")
 	}
-	runtime.KeepAlive(tt)
+	runtime.KeepAlive(h)
 }

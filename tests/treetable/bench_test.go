@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
@@ -18,14 +19,14 @@ func benchmarkTreeRows(n int) []treetable.TreeTableRow {
 }
 
 func BenchmarkTreeTableScroll10000(b *testing.B) {
-	s, err := treetable.NewTreeTableState(benchmarkTreeRows(10000))
+	st, err := treetable.NewTreeTableState(benchmarkTreeRows(10000))
 	if err != nil {
 		b.Fatal(err)
 	}
-	s.SetExpanded("root", true)
+	st.SetExpanded("root", true)
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
+	tt := ui.NewTester(func() {
+		treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
 	}, 420, 210)
 	delta := float32(600)
 	b.ReportAllocs()
@@ -35,24 +36,24 @@ func BenchmarkTreeTableScroll10000(b *testing.B) {
 		} else if i%128 == 0 {
 			delta = 600
 		}
-		tt.Scroll(200, 100, 0, delta)
+		tt.Scroll(ui.Point{X: 200, Y: 100}, 0, delta)
 	}
 }
 
 func BenchmarkTreeTableSmallReply10000(b *testing.B) {
 	rows := append(benchmarkTreeRows(10000), treetable.TreeTableRow{ID: "branch", HasChildren: true})
-	s, err := treetable.NewTreeTableState(rows)
+	st, err := treetable.NewTreeTableState(rows)
 	if err != nil {
 		b.Fatal(err)
 	}
 	children := []treetable.TreeTableRow{{ID: "child"}}
 	b.ReportAllocs()
 	for b.Loop() {
-		req, ok := s.RequestChildren("branch")
+		req, ok := st.RequestChildren("branch")
 		if !ok {
 			b.Fatal("could not refresh branch")
 		}
-		if err := s.ReceiveChildren(req, children, nil); err != nil {
+		if err := st.ReceiveChildren(req, children, nil); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -66,11 +67,11 @@ func BenchmarkTreeTableRebuild(b *testing.B) {
 				b.Fatal(err)
 			}
 			model.SetExpanded("root", true)
-			theme := themeui.Theme(false)
+			th := themeui.Theme(false)
 			columns := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "value", Title: "Value", Width: 100}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme)
-				treetable.TreeTable(c, model, columns, nil, treetable.Options{Label: "Resources", ReduceMotion: true}).Fill()
+			tt := ui.NewTester(func() {
+				ui.Current().SetTheme(th)
+				treetable.TreeTable(model, columns, nil, treetable.Options{Label: "Resources", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
 			}, 800, 480)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -100,13 +101,13 @@ func BenchmarkTreeTableSetChecked(b *testing.B) {
 		{name: "AllToggle", toggle: true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			s, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewTreeTableState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}
-			set := s.SetAllChecked
+			set := st.SetAllChecked
 			if tc.id != "" {
-				set = func(on bool) { s.SetChecked(tc.id, on) }
+				set = func(on bool) { st.SetChecked(tc.id, on) }
 			}
 			on := tc.on
 			set(on)
@@ -129,17 +130,17 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 				child := &rows[0].Children[i]
 				child.Disabled, child.HasChildren = true, true
 			}
-			s, err := treetable.NewTreeTableState(rows)
+			st, err := treetable.NewTreeTableState(rows)
 			if err != nil {
 				b.Fatal(err)
 			}
 			// Keep the parent collapsed so every size renders one native row.
 			for _, child := range rows[0].Children {
-				s.SetExpanded(child.ID, true)
+				st.SetExpanded(child.ID, true)
 			}
 			columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				treetable.TreeTable(c, s, columns, nil, treetable.Options{ReduceMotion: true}).Fill()
+			tt := ui.NewTester(func() {
+				treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
 			}, 320, 120)
 			b.ReportAllocs()
 			for b.Loop() {

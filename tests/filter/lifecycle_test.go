@@ -4,14 +4,16 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
 )
 
 var menuVariants = []struct {
 	name    string
 	style   filter.MenuStyle
-	trigger ui.Role
+	trigger ui.AccessRole
 }{
 	{"click", filter.ClickMenu, ui.RoleButton},
 	{"cascade", filter.CascadingMenu, ui.RoleMenuButton},
@@ -22,76 +24,94 @@ func TestMenuRetiresWithAnchor(t *testing.T) {
 		for _, cause := range []string{"hidden fields", "hidden values", "clipped", "disabled"} {
 			t.Run(menu.name+"/"+cause, func(t *testing.T) {
 				var state filter.State
-				values := []filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}}}
-				fs := fields()
-				unavailable := false
+				values := ui.NewSignalFunc([]filter.Condition{{ID: "p", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil)
+				fs := ui.NewSignalFunc(fields(), nil)
+				unavailable := ui.NewSignal(false)
 				escapes, changes := 0, 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.Root().Background(ui.Hex("#ccddee"))
-					c.OnShortcut(0, ui.KeyEscape, func() { escapes++ })
-					y := float32(0)
-					if unavailable && cause == "clipped" {
-						y = 700
-					}
-					route := ui.Column(c).Width(600).Absolute().Top(y).
-						Hidden(unavailable && (cause == "hidden fields" || cause == "hidden values"))
-					route.Children(func() {
-						filter.Editor(c, &state, values, fs, filter.Options{MenuStyle: menu.style, OnChange: func(next []filter.Condition) {
-							values = next
-							changes++
-						}})
-					}).Disabled(unavailable && cause == "disabled")
-				}, 1000, 550)
-				tt.SetLocale("en")
-				click(t, tt, menu.trigger, "Add filter")
-				item := access(t, tt, ui.RoleMenuItem, "Project")
+				h := testkit.New(t, func() {
+					ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.Hex("#ccddee"))).Children(func() {
+						route := ui.Column().Style(
+							s.Width(600),
+							s.Position(s.Absolute),
+							s.Dynamic(func() s.Attr {
+								if unavailable.Get() && cause == "clipped" {
+									return s.Top(700)
+								}
+								return s.Top(0)
+							}),
+						).Hidden(func() bool {
+							return unavailable.Get() && (cause == "hidden fields" || cause == "hidden values")
+						}).Disabled(func() bool {
+							return unavailable.Get() && cause == "disabled"
+						})
+						route.Children(func() {
+							filter.Editor(&state, values, fs, filter.Options{
+								MenuStyle: menu.style,
+								OnChange: func(next []filter.Condition) {
+									values.Set(next)
+									changes++
+								},
+							})
+						})
+					})
+				}, testkit.WithSize(1000, 550))
+				h.SetLocale("en")
+				click(t, h.Tester, menu.trigger, "Add filter")
+				item := access(t, h.Tester, ui.RoleMenuItem, "Project")
 				if cause != "hidden fields" {
-					tt.Key(0, ui.KeyHome)
-					tt.Key(0, ui.KeyRight)
-					tt.Advance(time.Second)
-					item = access(t, tt, ui.RoleMenuItemRadio, "中文项目")
+					h.Key(0, ui.KeyHome)
+					h.Key(0, ui.KeyRight)
+					h.Advance(time.Second)
+					item = access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目")
 				}
 				x, y := int(item.Bounds.X+item.Bounds.W)-8, int(item.Bounds.Y+item.Bounds.H/2)
-				canvas := tt.Image().RGBAAt(999, y)
-				if tt.Image().RGBAAt(x, y) == canvas {
+				canvas := h.Image().RGBAAt(999, y)
+				if h.Image().RGBAAt(x, y) == canvas {
 					t.Fatal("sample missed the open menu")
 				}
-				unavailable = true
-				tt.Frame()
-				if tt.Image().RGBAAt(x, y) != canvas {
+				unavailable.Set(true)
+				h.Frame()
+				if cause == "disabled" {
+					// Ancestor Disabled is observed during the first paint pass
+					// via the zero-focus probe and retires cleanly on the next frame.
+					h.Frame()
+				}
+				if h.Image().RGBAAt(x, y) != canvas {
 					t.Fatal("unavailable anchor left a painted menu")
 				}
-				absent(t, tt, ui.RoleMenuItem, "Project")
-				absent(t, tt, ui.RoleMenuItemRadio, "中文项目")
-				tt.Key(0, ui.KeyEscape)
+				absent(t, h.Tester, ui.RoleMenuItem, "Project")
+				absent(t, h.Tester, ui.RoleMenuItemRadio, "中文项目")
+				h.Key(0, ui.KeyEscape)
 				if escapes != 1 {
 					t.Fatal("dismissed menu kept the window Escape shortcut")
 				}
-				tt.ClickAt(item.Bounds.X+item.Bounds.W/2, item.Bounds.Y+item.Bounds.H/2)
+				h.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
 				if cause == "disabled" {
-					for _, button := range []struct {
-						role ui.Role
+					for _, btn := range []struct {
+						role ui.AccessRole
 						name string
 					}{{menu.trigger, "Add filter"}, {ui.RoleButton, "Clear all"}, {ui.RoleButton, "Remove Project: Atlas"}} {
-						if !access(t, tt, button.role, button.name).Disabled {
-							t.Fatalf("%q is still enabled", button.name)
+						if !access(t, h.Tester, btn.role, btn.name).Disabled {
+							t.Fatalf("%q is still enabled", btn.name)
 						}
-						click(t, tt, button.role, button.name)
-						tt.Key(0, ui.KeyEnter)
+						click(t, h.Tester, btn.role, btn.name)
+						h.Key(0, ui.KeyEnter)
 					}
 				}
-				unavailable = false
-				tt.Frame()
-				tt.Advance(time.Second)
-				if access(t, tt, menu.trigger, "Add filter").Expanded || changes != 0 {
+				unavailable.Set(false)
+				h.Frame()
+				h.Advance(time.Second)
+				if access(t, h.Tester, menu.trigger, "Add filter").Expanded || changes != 0 {
 					t.Fatalf("restoring the anchor reopened the menu or changed filters: changes=%d", changes)
 				}
-				click(t, tt, menu.trigger, "Add filter")
-				tt.Key(0, ui.KeyHome)
-				tt.Key(0, ui.KeyRight)
-				click(t, tt, ui.RoleMenuItemRadio, "中文项目")
-				if changes != 1 || len(values) != 1 || values[0].Values[0] != "p3" {
-					t.Fatalf("fresh selection = %+v, changes=%d", values, changes)
+				click(t, h.Tester, menu.trigger, "Add filter")
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyRight)
+				click(t, h.Tester, ui.RoleMenuItemRadio, "中文项目")
+				cur := values.Peek()
+				if changes != 1 || len(cur) != 1 || cur[0].Values[0] != "p3" {
+					t.Fatalf("fresh selection = %+v, changes=%d", cur, changes)
 				}
 			})
 		}
@@ -103,31 +123,35 @@ func TestValueActivationChecksDisabledAnchor(t *testing.T) {
 		for _, input := range []string{"release", "enter"} {
 			t.Run(menu.name+"/"+input, func(t *testing.T) {
 				var state filter.State
-				disabled := false
-				fs := fields()
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Width(600).Children(func() {
-						filter.Editor(c, &state, nil, fs, filter.Options{MenuStyle: menu.style, OnChange: func([]filter.Condition) {
-							t.Fatal("disabled anchor accepted a value")
-						}})
-					}).Disabled(disabled)
-				}, 1000, 550)
-				tt.SetLocale("en")
-				click(t, tt, menu.trigger, "Add filter")
-				tt.Key(0, ui.KeyHome)
-				tt.Key(0, ui.KeyRight)
-				b := access(t, tt, ui.RoleMenuItemRadio, "中文项目").Bounds
-				x, y := b.X+b.W/2, b.Y+b.H/2
+				disabled := ui.NewSignal(false)
+				fs := ui.NewSignalFunc(fields(), nil)
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(600)).Disabled(disabled).Children(func() {
+						filter.Editor(&state, []filter.Condition(nil), fs, filter.Options{
+							MenuStyle: menu.style,
+							OnChange: func([]filter.Condition) {
+								t.Fatal("disabled anchor accepted a value")
+							},
+						})
+					})
+				}, testkit.WithSize(1000, 550))
+				h.SetLocale("en")
+				click(t, h.Tester, menu.trigger, "Add filter")
+				h.Key(0, ui.KeyHome)
+				h.Key(0, ui.KeyRight)
+				b := access(t, h.Tester, ui.RoleMenuItemRadio, "中文项目").Bounds
+				pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 				if input == "release" {
-					tt.Press(x, y)
-					disabled = true
-					tt.Release(x, y)
+					h.Press(pt, 0)
+					disabled.Set(true)
+					h.Release(pt)
 				} else {
-					tt.Key(0, ui.KeyEnd)
-					disabled = true
-					tt.Key(0, ui.KeyEnter)
+					h.Key(0, ui.KeyEnd)
+					disabled.Set(true)
+					h.Key(0, ui.KeyEnter)
 				}
-				absent(t, tt, ui.RoleMenuItemRadio, "中文项目")
+				h.Frame()
+				absent(t, h.Tester, ui.RoleMenuItemRadio, "中文项目")
 			})
 		}
 	}
@@ -138,25 +162,26 @@ func TestMenuDismissalMotion(t *testing.T) {
 		t.Run(menu.name, func(t *testing.T) {
 			var state filter.State
 			fs := fields()
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.Root().Background(ui.Hex("#ccddee"))
-				filter.Editor(c, &state, nil, fs, filter.Options{MenuStyle: menu.style})
-			}, 1000, 550)
-			tt.SetLocale("en")
-			click(t, tt, menu.trigger, "Add filter")
-			b := access(t, tt, ui.RoleMenuItem, "Project").Bounds
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.Hex("#ccddee"))).Children(func() {
+					filter.Editor(&state, []filter.Condition(nil), fs, filter.Options{MenuStyle: menu.style})
+				})
+			}, testkit.WithSize(1000, 550))
+			h.SetLocale("en")
+			click(t, h.Tester, menu.trigger, "Add filter")
+			b := access(t, h.Tester, ui.RoleMenuItem, "Project").Bounds
 			x, y := int(b.X+b.W)-8, int(b.Y+b.H/2)
-			canvas := tt.Image().RGBAAt(0, y)
-			if tt.Image().RGBAAt(x, y) == canvas {
+			canvas := h.Image().RGBAAt(0, y)
+			if h.Image().RGBAAt(x, y) == canvas {
 				t.Fatal("sample missed the open menu")
 			}
-			tt.Key(0, ui.KeyEscape)
-			absent(t, tt, ui.RoleMenuItem, "Project")
-			if painted := tt.Image().RGBAAt(x, y) != canvas; painted != (menu.style == filter.ClickMenu) {
+			h.Key(0, ui.KeyEscape)
+			absent(t, h.Tester, ui.RoleMenuItem, "Project")
+			if painted := h.Image().RGBAAt(x, y) != canvas; painted != (menu.style == filter.ClickMenu) {
 				t.Fatalf("painted immediately after dismissal = %t", painted)
 			}
-			tt.Advance(time.Second)
-			if tt.Image().RGBAAt(x, y) != canvas {
+			h.Advance(time.Second)
+			if h.Image().RGBAAt(x, y) != canvas {
 				t.Fatal("closed menu remained painted")
 			}
 		})
@@ -169,23 +194,26 @@ func TestFacetArrowSeedsFromCurrentRowsAfterTheyShrink(t *testing.T) {
 		want string
 	}{{ui.KeyDown, "a"}, {ui.KeyUp, "b"}} {
 		var state filter.State
-		var values []filter.Condition
+		values := ui.NewSignalFunc([]filter.Condition(nil), nil)
 		fs := []filter.Field{{ID: "field", Label: "Field", Kind: filter.Choice,
 			Operators: []filter.Operator{{ID: "eq", Label: "is"}},
 			Options:   []filter.Option{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}, {ID: "c", Label: "Third"}, {ID: "d", Label: "Fourth"}},
 		}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			filter.Editor(c, &state, values, fs, filter.Options{OnChange: func(next []filter.Condition) { values = next }})
-		}, 580, 400)
-		tt.SetLocale("en")
-		click(t, tt, ui.RoleButton, "Add filter")
-		click(t, tt, ui.RoleMenuItem, "Field")
-		tt.Key(0, ui.KeyEnd)
+		fsSig := ui.NewSignalFunc(fs, nil)
+		h := testkit.New(t, func() {
+			filter.Editor(&state, values, fsSig, filter.Options{OnChange: func(next []filter.Condition) { values.Set(next) }})
+		}, testkit.WithSize(580, 400))
+		h.SetLocale("en")
+		click(t, h.Tester, ui.RoleButton, "Add filter")
+		click(t, h.Tester, ui.RoleMenuItem, "Field")
+		h.Key(0, ui.KeyEnd)
 		fs[0].Options = fs[0].Options[:2]
-		tt.Key(0, tc.key)
-		tt.Key(0, ui.KeyEnter)
-		if len(values) != 1 || len(values[0].Values) != 1 || values[0].Values[0] != tc.want {
-			t.Fatalf("key %v selected %+v, want %q", tc.key, values, tc.want)
+		fsSig.Set(fs)
+		h.Key(0, tc.key)
+		h.Key(0, ui.KeyEnter)
+		cur := values.Peek()
+		if len(cur) != 1 || len(cur[0].Values) != 1 || cur[0].Values[0] != tc.want {
+			t.Fatalf("key %v selected %+v, want %q", tc.key, cur, tc.want)
 		}
 	}
 }

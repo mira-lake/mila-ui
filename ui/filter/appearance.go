@@ -1,6 +1,7 @@
 package filter
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -11,15 +12,64 @@ const (
 	filterPopoverPad    float32 = 6
 )
 
-// styleFilterRow keeps the native menu or list in charge of input. The
-// existing check glyph remains the selection mark.
-func styleFilterRow(tok theme.Tokens, row ui.Element, selected, highlighted, disabled bool) {
-	pressed := row.Pressed() && !disabled
-	row.Background(tok.InteractiveSurface(selected, highlighted, pressed)).TextColor(tok.Text.Primary)
-	if highlighted && tok.Traits.StrongBorders {
-		ring, radius := tok.Focus.Ring, tok.Radius.Control
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, ring, radius, theme.BorderWidthBase)
-		})
-	}
+// styleFilterRow styles a filter menu row reactively while leaving input
+// ownership with the native menu or list host.
+func styleFilterRow(
+	row ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	readSelected func() bool,
+	readHighlighted func() bool,
+	readDisabled func() bool,
+	useNativeFocusHighlight bool,
+) {
+	row.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		selected := readSelected()
+		disabled := readDisabled()
+		highlighted := readHighlighted != nil && readHighlighted() && !disabled
+		rest := tok.InteractiveSurface(selected, highlighted, false)
+		hover := tok.InteractiveSurface(selected, true, false)
+		pressed := tok.InteractiveSurface(selected, true, true)
+		ink := tok.Text.Primary
+		if disabled {
+			ink = tok.Disabled.Text
+		}
+		attrs := []s.Attr{
+			s.Radius(tok.Radius.Control),
+			s.Background(rest),
+			s.TextColor(ink),
+		}
+		if !disabled {
+			if useNativeFocusHighlight {
+				attrs = append(attrs,
+					s.Hover(s.Background(hover)),
+					s.Focused(s.Background(hover)),
+					s.Pressed(s.Background(pressed)),
+				)
+			} else {
+				attrs = append(attrs,
+					s.Pressed(s.Background(pressed)),
+				)
+			}
+		}
+		return s.Of(attrs...)
+	}))
+
+	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		if !tok.Traits.StrongBorders || p.Disabled() {
+			return
+		}
+		hi := false
+		if useNativeFocusHighlight {
+			hi = ui.Untrack(row.Focused)
+		} else if readHighlighted != nil {
+			hi = ui.Untrack(readHighlighted)
+		}
+		if !hi {
+			return
+		}
+		ring := resolveColor(p.Theme(), tok.Focus.Ring)
+		p.Border(r, ring, theme.BorderWidthBase, tok.Radius.Control)
+	})
 }

@@ -23,6 +23,7 @@ func (s *State) CheckState(id string) ui.CheckState {
 	if s == nil {
 		return ui.CheckOff
 	}
+	s.trackChecks()
 	return toUICheck(s.tree.CheckState(id))
 }
 
@@ -33,6 +34,7 @@ func (s *State) AllCheckState() ui.CheckState {
 	if s == nil {
 		return ui.CheckOff
 	}
+	s.trackChecks()
 	return toUICheck(s.tree.AllCheckState())
 }
 
@@ -42,6 +44,7 @@ func (s *State) CheckedLeafIDs() []string {
 	if s == nil {
 		return nil
 	}
+	s.trackChecks()
 	return s.tree.CheckedLeafIDs()
 }
 
@@ -50,6 +53,7 @@ func (s *State) CheckedLeafCount() int {
 	if s == nil {
 		return 0
 	}
+	s.trackChecks()
 	return s.tree.CheckedLeafCount()
 }
 
@@ -59,6 +63,7 @@ func (s *State) PendingBranchCount() int {
 	if s == nil {
 		return 0
 	}
+	s.trackChecks()
 	return s.tree.PendingBranchCount()
 }
 
@@ -68,6 +73,7 @@ func (s *State) PendingBranchIDs() []string {
 	if s == nil {
 		return nil
 	}
+	s.trackChecks()
 	return s.tree.PendingBranchIDs()
 }
 
@@ -77,6 +83,7 @@ func (s *State) CanSelect(id string) bool {
 	if s == nil {
 		return false
 	}
+	s.trackChecks()
 	return s.tree.CanSelect(id)
 }
 
@@ -86,6 +93,7 @@ func (s *State) HasSelectableRows() bool {
 	if s == nil {
 		return false
 	}
+	s.trackChecks()
 	return s.tree.HasSelectableRows()
 }
 
@@ -97,7 +105,9 @@ func (s *State) SetChecked(id string, on bool) {
 	if s == nil {
 		return
 	}
-	s.tree.SetChecked(id, on)
+	if s.tree.SetChecked(id, on) {
+		s.bumpChecks()
+	}
 }
 
 // SetAllChecked checks or unchecks every selectable row, including descendants
@@ -107,5 +117,7 @@ func (s *State) SetAllChecked(on bool) {
 	if s == nil {
 		return
 	}
-	s.tree.SetAllChecked(on)
+	if s.tree.SetAllChecked(on) {
+		s.bumpChecks()
+	}
 }

@@ -6,14 +6,14 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
 func TestTreeTableCurrentRowAppearance(t *testing.T) {
-	enhanced := motion.SetRowMotion(&ui.ListState{}, true)
 	for _, options := range []theme.AppearanceOptions{
 		{Mode: theme.AppearanceLight},
 		{Mode: theme.AppearanceLight, HighContrast: true},
@@ -25,36 +25,35 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 		t.Run(fmt.Sprintf("%s/hc=%v", options.Mode, options.HighContrast), func(t *testing.T) {
 			app := theme.NewAppearance(options)
 			tok := app.Tokens()
-			s := treeState(t)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
-					treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
-			}, 400, 300)
-			clickTreeRow(t, tt, "Platform")
-			tt.Key(0, ui.KeyDown)
-			tt.Move(390, 285)
-			if s.CurrentID() != "api" || s.CheckState("api") != ui.CheckOff {
+			st := treeState(t)
+			h := testkit.New(t, func() {
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
+					treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(400, 300), testkit.WithAppearanceOptions(options))
+			clickTreeRow(t, h.Tester, "Platform")
+			h.Key(0, ui.KeyDown)
+			h.MoveTo(ui.Point{X: 390, Y: 285})
+			if st.CurrentID() != "api" || st.CheckState("api") != ui.CheckOff {
 				t.Fatal("moving the current row should leave the checkbox state alone")
 			}
-			row, ok := tt.Find("API")
+			row, ok := h.Find("API")
 			if !ok {
 				t.Fatal("missing current row")
 			}
 			want := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-			img := tt.Image()
+			img := h.Image()
 			const x = 220
 			got := img.RGBAAt(x, int(row.Y+row.H/2))
 			assertTreeSelectionPixel(t, "current row fill", got, want)
 			edge := want
-			if enhanced && options.Mode == theme.AppearanceBlack {
-				black := ui.RGB(0, 0, 0)
+			if options.Mode == theme.AppearanceBlack {
+				black := s.RGB(0, 0, 0)
 				if want == black || theme.ContrastRatio(tok.Selection.Border, want) < 3 || theme.ContrastRatio(tok.Selection.Text, want) < 4.5 {
 					t.Fatalf("OLED selection fill=%v, border=%v, text=%v", got, tok.Selection.Border, tok.Selection.Text)
 				}
 				edge = tok.Selection.Border
 			}
-			current, ok := tt.AccessByRole(ui.RoleTreeItem, "API")
+			current, ok := h.AccessByRole(ui.RoleRow, "API")
 			if !ok {
 				t.Fatal("missing native current tree row")
 			}
@@ -65,7 +64,7 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 	}
 }
 
-func assertTreeSelectionPixel(t *testing.T, part string, got color.RGBA, want ui.Color) {
+func assertTreeSelectionPixel(t *testing.T, part string, got color.RGBA, want s.Color) {
 	t.Helper()
 	expected := color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}
 	// Allow one level of rounding for the translucent selection wash.
@@ -78,18 +77,38 @@ func assertTreeSelectionPixel(t *testing.T, part string, got color.RGBA, want ui
 }
 
 func TestHeaderTracksNativeDisclosureSpacing(t *testing.T) {
-	s := treeState(t)
+	st := treeState(t)
 	for _, spacing := range []float32{4, 7} {
-		tt := ui.NewTester(func(c *ui.Context) {
+		h := testkit.New(t, func() {
 			th := *theme.Theme(false)
 			th.Spacing = spacing
-			c.SetTheme(&th)
-			treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 300}}, func(id string, col int) { ui.Text(c, "Cell "+id) }, treetable.Options{ReduceMotion: true}).Fill()
-		}, 430, 260)
-		header, ok := tt.Find("Name")
-		label, found := tt.Find("Cell platform")
-		if !ok || !found || math.Abs(float64(header.X-label.X)) > 1 {
-			t.Fatalf("spacing %v header=%+v label=%+v", spacing, header, label)
+			ui.Current().SetTheme(&th)
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 300}}, func(id string, col int) {
+				ui.Text("Cell " + id)
+			}, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+		}, testkit.WithSize(430, 260), testkit.WithoutTheme())
+		header, ok := h.AccessByRole(ui.RoleColumnHeader, "Name")
+		label, found := h.Find("Cell platform")
+		if !ok || !found {
+			t.Fatalf("spacing %v missing header=%v or label=%v", spacing, ok, found)
+		}
+		// Find the leftmost painted glyph pixel of the "Name" title inside the header row.
+		img := h.Image()
+		bg := img.RGBAAt(int(header.Bounds.X)+2, int(header.Bounds.Y+header.Bounds.H/2))
+		headerTextX := -1
+		for x := int(header.Bounds.X) + 4; x < int(header.Bounds.X+header.Bounds.W)-10; x++ {
+			for y := int(header.Bounds.Y) + 4; y < int(header.Bounds.Y+header.Bounds.H)-4; y++ {
+				if img.RGBAAt(x, y) != bg {
+					headerTextX = x
+					break
+				}
+			}
+			if headerTextX >= 0 {
+				break
+			}
+		}
+		if headerTextX < 0 || math.Abs(float64(float32(headerTextX)-label.X)) > 2 {
+			t.Fatalf("spacing %v headerTextX=%d label=%+v header=%+v", spacing, headerTextX, label, header.Bounds)
 		}
 	}
 }
@@ -99,19 +118,19 @@ func TestTreeTableWithoutAdoptPreservesOverlayFallback(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			wantOverlay := theme.TokensFor(app.Theme).Surface.Overlay
-			s := treeState(t)
-			var cellOverlay ui.Color
+			st := treeState(t)
+			var cellOverlay s.Color
 			var seen bool
-			tt := ui.NewTester(func(c *ui.Context) {
-				// Intentionally set theme without theme.Adopt so TreeTable constructs fallbackApp.
-				c.SetTheme(app.Theme)
-				treetable.TreeTable(c, s, []ui.TableColumn{{ID: "name", Title: "Name", Width: 240}}, func(id string, col int) {
-					cellOverlay = theme.TokensOf(c).Surface.Overlay
+			h := testkit.New(t, func() {
+				// Intentionally set theme without theme.Adopt so TreeTable uses default tokens fallback.
+				ui.Current().SetTheme(app.Theme)
+				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 240}}, func(id string, col int) {
+					cellOverlay = theme.TokensOf().Peek().Surface.Overlay
 					seen = true
-					ui.Text(c, "Cell "+id)
-				}, treetable.Options{Label: "Tree", ReduceMotion: true}).Fill()
-			}, 360, 240)
-			tt.Frame()
+					ui.Text("Cell " + id)
+				}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(360, 240), testkit.WithoutTheme())
+			h.Frame()
 			if !seen {
 				t.Fatal("treetable cell builder did not run")
 			}

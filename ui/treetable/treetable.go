@@ -1,20 +1,34 @@
 package treetable
 
 import (
-	"weak"
+	"math"
+	"runtime"
+	"slices"
+	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	tablepkg "github.com/mira-lake/mila-ui/ui/table"
 	tagpkg "github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const (
+	treeIndentDIP     float32 = 20
+	treeRowHeightDIP  float32 = 40
+	treeCheckboxWidth float32 = 28
+	treeBodyGap       float32 = 8
+)
+
+var chevronTurnAnim = ui.Animation{
+	Duration: 150 * time.Millisecond,
+	Ease:     ui.EaseOut,
+}
 
 // RowExpandMode selects how pointer clicks on a branch row toggle expansion.
 // Zero value is ExpandOnRowClick for compatibility.
@@ -34,427 +48,1290 @@ const (
 // Compare sorts siblings only and is reevaluated on Sort/ReplaceRows/replies.
 // OnLoad must dispatch this original request outside the UI thread; publish
 // ReceiveChildren on the owning Window.Update. No host I/O occurs in rendering.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Label                              string
-	EmptyMessage                       string
-	Selectable, ReduceMotion, Disabled bool
+	Label            string
+	LabelFunc        func() string
+	EmptyMessage     string
+	EmptyMessageFunc func() string
+	Selectable       bool
+	SelectableFunc   func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
 	// Borderless omits the outer table box border and frame so full-page
 	// directory trees sit directly on the surrounding canvas.
-	Borderless bool
+	Borderless     bool
+	BorderlessFunc func() bool
 	// HideSortColumnSurface omits the sorted column's vertical background tint
 	// while keeping the native sort indicator on the header.
-	HideSortColumnSurface bool
+	HideSortColumnSurface     bool
+	HideSortColumnSurfaceFunc func() bool
 	// ExpandMode controls whether single-clicking a branch row toggles expansion
 	// (ExpandOnRowClick, default) or only moves selection while chevron clicks,
 	// double-click, and keyboard toggle expansion (ExpandOnChevronOrDoubleClick).
-	ExpandMode        RowExpandMode
-	Compare           func(column, a, b string) int
+	ExpandMode     RowExpandMode
+	ExpandModeFunc func() RowExpandMode
+	// ColumnsFunc optionally supplies reactive column definitions, overriding
+	// the static columns slice passed to TreeTable when non-nil.
+	ColumnsFunc func() []ui.TableColumn
+	// StateFunc optionally swaps the bound *State reactively while mounted.
+	StateFunc func() *State
+	// Layout optionally supplies an external column layout signal; when nil,
+	// TreeTable binds State.LayoutSignal() so column order and widths persist.
+	Layout *ui.Signal[ui.TableLayout]
+	// Compare sorts siblings within each parent branch.
+	Compare func(column, a, b string) int
+	// OnLoad dispatches child loads for unloaded branches or retry actions.
+	// OnLoadFunc overrides OnLoad reactively when non-nil.
 	OnLoad            func(TreeTableRequest)
+	OnLoadFunc        func() func(TreeTableRequest)
 	OnSelectionChange func()
 	OnActivate        func(id string)
 }
 
-type subtleTreeScope struct {
-	subtleTheme ui.Theme
-	subtleApp   theme.Appearance
-	fallbackApp theme.Appearance
+type treeRowItem struct {
+	key         treeTableKey
+	snapshotRev uint64
 }
 
-func treeTableSubmit(s *State, key treeTableKey, o Options) {
-	n := key.Row
-	if s.tree.Closed() || o.Disabled || n == nil || n.ID == "" || n.Disabled {
-		return
+func treeAllMod() ui.Modifiers {
+	if runtime.GOOS == "darwin" {
+		return ui.Alt
 	}
-	if key.Notice {
-		if n.Status != treetablecore.LoadLoading {
-			treeTableRequest(s, n.ID, o)
-		}
-		return
-	}
-	if s.tree.Branch(n.ID) {
-		open := !s.IsExpanded(n.ID)
-		s.SetExpanded(n.ID, open)
-		if open {
-			s.markInteractiveExpand(key)
-			if n.Status == treetablecore.LoadUnloaded {
-				treeTableRequest(s, n.ID, o)
-			}
-		}
-	} else if o.OnActivate != nil {
-		o.OnActivate(n.ID)
-	}
+	return ui.Shift
 }
 
-func treeTableClick(c *ui.Context, outline *ui.OutlineState[treeTableKey], s *State, key treeTableKey, o Options) {
-	n := key.Row
-	if s.tree.Closed() || o.Disabled || n == nil || n.ID == "" {
-		return
+func resolveExpandMode(o Options) func() RowExpandMode {
+	if o.ExpandModeFunc != nil {
+		m := ui.NewMemo(o.ExpandModeFunc)
+		return m.Get
 	}
-	for i := range outline.Rows() {
-		if outline.Item(i) == key {
-			s.cursor = i
-			break
-		}
-	}
-	outline.List.Focus(c)
-	if n.Disabled {
-		return
-	}
-	treeTableSubmit(s, key, o)
+	mode := o.ExpandMode
+	return func() RowExpandMode { return mode }
 }
 
-func treeTableGuides(c *ui.Context, body ui.Element, depth int, color ui.Color) {
-	if depth == 0 {
-		return
+func resolveOnLoad(o Options) func() func(TreeTableRequest) {
+	if o.OnLoadFunc != nil {
+		return o.OnLoadFunc
 	}
-	arrowWidth := c.Theme().Space(4)
-	rtl := c.Direction() == ui.RightToLeft
-	body.Draw(func(p *ui.Painter, r ui.Rect) {
-		// Draw into the native first-cell indentation; its cell clip keeps
-		// guides inside the name column when columns move or scroll.
-		left := r.X - theme.SpaceInline - arrowWidth/2 - float32(depth)*20
-		for level := range depth {
-			x := left + float32(level)*20
-			if rtl {
-				x = r.X + r.W + theme.SpaceInline + arrowWidth/2 + float32(depth-level)*20
-			}
-			p.Line(x, r.Y-6, x, r.Y+r.H+6, 1, color)
-		}
-	})
+	fn := o.OnLoad
+	return func() func(TreeTableRequest) { return fn }
 }
 
-func treeTableRequest(s *State, id string, o Options) {
-	n := s.tree.Node(id)
-	if o.OnLoad == nil || o.Disabled || s.tree.Closed() || n == nil || n.Disabled {
-		return
+func tableColumnsEqual(a, b []ui.TableColumn) bool {
+	if len(a) != len(b) {
+		return false
 	}
-	if req, ok := s.RequestChildren(id); ok {
-		o.OnLoad(req)
-	}
-}
-
-func treeTableLoadButton(c *ui.Context, s *State, n *treeTableNode, label string, o Options) {
-	disabled := o.OnLoad == nil || o.Disabled || s.tree.Closed() || n.Disabled
-	request := func() {
-		if !disabled {
-			treeTableRequest(s, n.ID, o)
+	for i := range a {
+		if a[i] != b[i] {
+			return false
 		}
 	}
-	// The focused button takes Enter ahead of OutlineTable's row submission.
-	button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Disabled: disabled}}).
-		Shrink(0).OnClick(request).OnShortcut(0, ui.KeyEnter, request)
+	return true
 }
 
-func treeTableCheckbox(c *ui.Context, s *State, n *treeTableNode, o Options) {
-	value := toUICheck(n.Check)
-	label := i18n.Text(c, "treeTableSelectRow", map[string]any{"name": n.DisplayLabel()})
-	control := checkbox.CheckboxState(c, &value, checkbox.Options{Label: label, HideLabel: true, Disabled: o.Disabled || !s.CanSelect(n.ID)})
-	control.OnClick(func() {
-		if !s.CanSelect(n.ID) {
-			return
-		}
-		s.SetChecked(n.ID, value == ui.CheckOn)
-		if o.OnSelectionChange != nil {
-			o.OnSelectionChange()
-		}
-	})
+func disclosureChevronPath(r ui.Rect, progress float32, rtl bool) *ui.Path {
+	cx := r.X + r.W/2
+	cy := r.Y + r.H/2
+	sz := min(r.W, r.H) * 0.25
+	angle := float64(progress) * (math.Pi / 2)
+	if rtl {
+		angle = -angle
+	}
+	cosA := float32(math.Cos(angle))
+	sinA := float32(math.Sin(angle))
+	rot := func(x, y float32) (float32, float32) {
+		return cx + x*cosA - y*sinA, cy + x*sinA + y*cosA
+	}
+	x0, y0 := -sz*0.45, -sz
+	x1, y1 := sz*0.55, float32(0)
+	x2, y2 := -sz*0.45, sz
+	if rtl {
+		x0, x1, x2 = -x0, -x1, -x2
+	}
+	px0, py0 := rot(x0, y0)
+	px1, py1 := rot(x1, y1)
+	px2, py2 := rot(x2, y2)
+	var p ui.Path
+	p.MoveTo(px0, py0).LineTo(px1, py1).LineTo(px2, py2)
+	return &p
 }
 
-// TreeTable builds native OutlineTable rows. The first column is the tree:
-// its native arrow/indent is followed by an optional checkbox and host-built
-// content. The host cell callback receives original row IDs and column indexes.
-// Internal load notices never reach it. Bound Height/Grow on the result.
-// Passing a nil state returns an empty element.
-func TreeTable(c *ui.Context, s *State, columns []ui.TableColumn, cell func(id string, col int), o Options) ui.Element {
-	if s == nil {
+// TreeTable builds a virtualized hierarchical tree grid on top of table.Table.
+// The first column is the tree: indentation and disclosure chevron precede an
+// optional checkbox and host-built cell content. The host cell callback receives
+// original row IDs and column indexes; internal load notices never reach it.
+// Bound Height or Grow on the returned element in its host layout.
+// Passing a nil state (with nil StateFunc) returns an empty element.
+func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int), o Options) ui.Element {
+	if st == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	restore := s.prepareRows(o.Compare)
-	if previous := s.previousOutline.Value(); previous != nil {
-		// Reuse the live viewport at the same address. Its flattened rows
-		// belong to the previous hierarchy and can now be discarded.
-		*previous = ui.OutlineState[treeTableKey]{
-			List: previous.List, Open: previous.Open, Generation: s.outline.Generation,
+	// Keep the publicly returned root free of internal Disabled bindings so a
+	// caller chaining root.Disabled(true) is never cleared when internal
+	// DisabledFunc or Close toggles on the inner table.
+	host := ui.Column().Style(s.MinWidth(0), s.MinHeight(0)).DimDisabled(false)
+	outerProbe := attachDisabledProbe(host, true, nil, nil)
+	if o.StateFunc == nil && o.ColumnsFunc == nil && o.BorderlessFunc == nil {
+		host.Children(func() {
+			buildTreeTable(st, columns, cell, o, outerProbe).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		})
+		return host
+	}
+	readBorderless, _, _ := boolOverride(o.Borderless, o.BorderlessFunc)
+	readState := func() *State {
+		if o.StateFunc != nil {
+			return o.StateFunc()
 		}
-		s.outline = previous
+		return st
 	}
-	s.previousOutline = weak.Pointer[ui.OutlineState[treeTableKey]]{}
-	s.pendingCursor = treeTableKey{}
-	outline := s.outline
-	if !s.selectableInit {
-		s.selectableInit = true
-		s.lastSelectable = o.Selectable
-	} else if s.lastSelectable != o.Selectable {
-		s.lastSelectable = o.Selectable
-		outline.Generation = max(1, outline.Generation+1)
+	var colsMemo *ui.Memo[[]ui.TableColumn]
+	if o.ColumnsFunc != nil {
+		colsMemo = ui.NewMemoFunc(func() []ui.TableColumn {
+			return slices.Clone(o.ColumnsFunc())
+		}, tableColumnsEqual)
 	}
-	outline.List.Selected = &s.cursor
-	outline.List.Sort = &s.Sort
-	outline.List.KeepOffset = true
-	outline.Indent = 20
-	tok := theme.TokensOf(c)
-	origTheme := c.Theme()
-	origApp := theme.AppearanceOf(c)
-	cleanColumns := tablecolumns.Sanitize(&outline.List, columns)
-	lastCol := tablecolumns.LastDisplayedColumn(&outline.List, cleanColumns)
-	grip := float32(8)
-	gripAccent := tok.Action.Primary
-	if origTheme != nil {
-		grip = origTheme.Space(2)
-		gripAccent = origTheme.Accent
+	type mountKey struct {
+		state      *State
+		colsVer    uint64
+		borderless bool
 	}
-	headerStart := c.Theme().Space(2.5) + c.Theme().Space(4) + theme.SpaceInline
-	if o.Selectable {
-		headerStart += 28 + 8
-	}
-	reduced := motion.Reduced(c, o.ReduceMotion) || c.WindowHidden() || !c.WindowActive() || c.Instant() || s.tree.Closed()
-	motion.SetRowMotion(&outline.List, reduced)
-	sortedSurface := tok.Surface.Base
-	if o.HideSortColumnSurface {
-		sortedSurface = ui.Transparent
-	}
-	motion.SetTableSurfaces(&outline.List, tok.Surface.Canvas, sortedSurface)
-	subtleEnhanced := tablepkg.ApplySelectionStyle(&outline.List, tok, true)
-	subtleOfficial := !subtleEnhanced && origTheme != nil
-	subtleCurrent := subtleEnhanced || subtleOfficial
-	if subtleOfficial {
-		scope := &s.subtleScope
-		if origApp == nil {
-			scope.fallbackApp = theme.Appearance{
-				Options: theme.AppearanceOptions{
-					Mode:         tok.Mode,
-					LightPreset:  tok.Preset,
-					DarkPreset:   tok.Preset,
-					HighContrast: tok.HighContrast,
-				},
-				Theme:   origTheme,
-				Overlay: tok.Surface.Overlay,
+	var colsVer uint64
+	if colsMemo != nil {
+		first := true
+		ui.WatchFunc(colsMemo.Get, func(_, _ []ui.TableColumn) {
+			if first {
+				first = false
+				return
 			}
-			origApp = &scope.fallbackApp
-		}
-		scope.subtleTheme = *origTheme
-		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-		scope.subtleTheme.Accent = selFill
-		scope.subtleTheme.InactiveAccent = selFill
-		scope.subtleTheme.AccentText = tok.Selection.Text
-		scope.subtleApp = *origApp
-		scope.subtleApp.Theme = &scope.subtleTheme
+			colsVer++
+		}, nil)
 	}
-	headerRestFill := tok.Surface.Canvas
-	headerHoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
-	outline.List.HeaderCell = func(cell ui.Element, col int) {
-		if col == 0 {
-			cell.PaddingStart(headerStart)
-		}
-		if col == lastCol && tablecolumns.HasResizeGrip(&outline.List, cleanColumns, col, lastCol) {
-			tablecolumns.StyleHeaderResizeGrip(c, cell, tablecolumns.HeaderResizeGripStyle{
-				GripWidth:      grip,
-				Accent:         gripAccent,
-				RestFill:       headerRestFill,
-				HoverFill:      headerHoverFill,
-				MaskTrailing:   true,
-				PreserveAccent: subtleOfficial,
-				Hoverable:      cleanColumns[col].Sortable,
-			})
-		}
-	}
-	loadingLabel, loadLabel := i18n.Text(c, "treeTableLoading", nil), i18n.Text(c, "treeTableLoad", nil)
-	outline.List.Label = func(row int) string {
-		key := outline.Item(row)
-		if key.Notice {
-			prefix := key.Row.DisplayLabel() + " · "
-			switch key.Row.Status {
-			case treetablecore.LoadLoading:
-				return prefix + loadingLabel
-			case treetablecore.LoadFailed:
-				return prefix + key.Row.Message
-			default:
-				return prefix + loadLabel
+	host.Children(func() {
+		ui.DynamicOn(func() mountKey {
+			active := readState()
+			if colsMemo != nil {
+				_ = colsMemo.Get()
 			}
-		}
-		return key.Row.DisplayLabel()
+			return mountKey{
+				state:      active,
+				colsVer:    colsVer,
+				borderless: readBorderless(),
+			}
+		}, func(k mountKey) {
+			if k.state == nil {
+				return
+			}
+			cols := columns
+			if colsMemo != nil {
+				cols = colsMemo.Peek()
+			}
+			localOpts := o
+			localOpts.StateFunc = nil
+			localOpts.ColumnsFunc = nil
+			localOpts.Borderless = k.borderless
+			localOpts.BorderlessFunc = nil
+			buildTreeTable(k.state, cols, cell, localOpts, outerProbe).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		})
+	})
+	return host
+}
+
+func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int), o Options, outerProbe *disabledProbe) ui.Element {
+	c := ui.Current()
+	readDisabled, disabledDyn, initDisabled := boolOverride(o.Disabled, o.DisabledFunc)
+	readSelectable, selectableDyn, initSelectable := boolOverride(o.Selectable, o.SelectableFunc)
+	readReduce, reduceDyn, initReduce := boolOverride(o.ReduceMotion, o.ReduceMotionFunc)
+	readExpandMode := resolveExpandMode(o)
+	readOnLoad := resolveOnLoad(o)
+	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	activeReader := c.WindowActive()
+	hiddenReader := c.WindowHidden()
+
+	structSig := st.structSignal()
+	openSig := st.openSignal()
+	closedSig := st.closedSignal()
+	isClosed := func() bool { return closedSig.Get() }
+	isOwnDisabled := func() bool { return readDisabled() || isClosed() }
+
+	layoutSig := o.Layout
+	if layoutSig == nil {
+		layoutSig = st.LayoutSignal()
 	}
-	nativeClick := configureTreeClick(s, o)
-	s.lockDisclosures(outline, o.Disabled || s.tree.Closed())
-	onExpansion := func(key treeTableKey, open bool) {
+	sortSig := st.SortSignal()
+	cursorSig := st.cursorSignal()
+	revealSig := st.revealSignal()
+
+	// Precompute initial visible items synchronously so Frame 1 mounts populated.
+	initSort := sortSig.Peek()
+	initItems := st.visibleItems(initSort, o.Compare)
+	initStructVer := st.structSeq
+	initOpenVer := st.openSeq
+	itemsSig := ui.NewSignalFunc(initItems, nil).OwnedWrite()
+
+	var tbl *ui.TableElement[treeRowItem, treeTableKey]
+	var tableInView ui.Reader[bool]
+	probe := outerProbe
+	var tokens ui.Reader[*theme.Tokens] = theme.TokensOf()
+	if probe != nil {
+		tokens = probe.Tokens()
+	}
+	var rtlReader ui.Reader[bool]
+	var pressEpoch uint64
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	if st.hasPreparedDirty() {
+		c.Post(func() {
+			if alive {
+				st.flushPrepared()
+			}
+		})
+	}
+
+	// Track mounted column-0 row containers so clicks in outer cell horizontal
+	// padding strips (outside cell content boxes) still support ExpandOnRowClick
+	// without intercepting child controls or double-clicking.
+	type mountedRowSlot struct {
+		key treeTableKey
+		el  ui.Element
+	}
+	mountedRows := map[treeTableKey]*mountedRowSlot{}
+
+	isDisabledNow := func() bool {
+		return st.tree.Closed() || ui.Untrack(readDisabled) || (probe != nil && probe.DisabledNow())
+	}
+
+	dispatchLoad := func(id string) {
+		if isDisabledNow() {
+			return
+		}
+		fn := ui.Untrack(readOnLoad)
+		if fn == nil {
+			return
+		}
+		n := st.tree.Node(id)
+		if n == nil || n.Disabled {
+			return
+		}
+		if req, ok := st.RequestChildren(id); ok {
+			fn(req)
+		}
+	}
+
+	expandBranch := func(key treeTableKey, open, recursive bool) {
 		n := key.Row
-		if o.Disabled || s.tree.Closed() || n == nil || n.ID == "" || n.Disabled {
-			if s.lockedOpen.Has(key) {
-				outline.Open.Add(key)
+		if isDisabledNow() || n == nil || n.ID == "" || n.Disabled || key.Notice {
+			return
+		}
+		if !st.tree.Branch(n.ID) {
+			return
+		}
+		if open {
+			if recursive {
+				var walk func(id string)
+				walk = func(id string) {
+					node := st.tree.Node(id)
+					if node == nil || node.Disabled || !st.tree.Branch(id) {
+						return
+					}
+					st.SetExpanded(id, true)
+					if node.Status == treetablecore.LoadUnloaded {
+						dispatchLoad(id)
+						return
+					}
+					for _, childID := range node.Children {
+						walk(childID)
+					}
+				}
+				walk(n.ID)
 			} else {
-				outline.Open.Remove(key)
+				st.SetExpanded(n.ID, true)
+				if n.Status == treetablecore.LoadUnloaded {
+					dispatchLoad(n.ID)
+				}
+			}
+			st.markInteractiveExpand(key)
+			return
+		}
+		st.clearRevealTarget(key)
+		if recursive {
+			var walk func(id string)
+			walk = func(id string) {
+				node := st.tree.Node(id)
+				if node == nil || node.Disabled || !st.tree.Branch(id) {
+					return
+				}
+				for _, childID := range node.Children {
+					walk(childID)
+				}
+				st.SetExpanded(id, false)
+			}
+			walk(n.ID)
+		} else {
+			st.SetExpanded(n.ID, false)
+		}
+	}
+
+	submitKey := func(key treeTableKey) {
+		n := key.Row
+		if isDisabledNow() || n == nil || n.ID == "" || n.Disabled {
+			return
+		}
+		if key.Notice {
+			if n.Status != treetablecore.LoadLoading {
+				dispatchLoad(n.ID)
 			}
 			return
 		}
-		if !key.Notice {
-			if open {
-				s.markInteractiveExpand(key)
-				if n.Status == treetablecore.LoadUnloaded {
-					treeTableRequest(s, n.ID, o)
-				}
-			} else if s.revealChildOf == key {
-				s.revealChildOf = treeTableKey{}
-			}
+		if st.tree.Branch(n.ID) {
+			expandBranch(key, !st.isExpandedPeek(n.ID), false)
+		} else if o.OnActivate != nil {
+			o.OnActivate(n.ID)
 		}
 	}
-	if s.tree.Closed() {
-		clearTreeExpansionHook(outline)
-	} else {
-		configureTreeExpansion(outline, onExpansion, reduced)
-	}
-	if !reportsTreeExpansion {
-		if !o.Disabled && !s.tree.Closed() && s.revealChildOf.Row == nil {
-			if key := s.tree.FirstNewlyExpanded(&outline.Open, s.knownOpen); key.Row != nil {
-				s.revealChildOf = key
-			}
+
+	effectiveReduced := func() bool {
+		if reducedReader.Get() || hiddenReader.Get() || !activeReader.Get() || isOwnDisabled() {
+			return true
 		}
-		s.knownOpen = treetablecore.SyncKnownOpen(&outline.Open, s.knownOpen)
-	}
-	if key := s.revealChildOf; key.Row != nil && !o.Disabled && !s.tree.Closed() {
-		if outline.Open.Has(key) {
-			if parentIdx := s.tree.VisibleIndex(key, &outline.Open); parentIdx >= 0 && len(s.tree.ChildrenOrder(key)) > 0 {
-				outline.List.ScrollIntoView(parentIdx + 1)
-			}
+		if probe != nil && probe.Get() {
+			return true
 		}
-		s.revealChildOf = treeTableKey{}
+		if tableInView != nil && !tableInView.Get() {
+			return true
+		}
+		return false
 	}
-	guideColor := tok.Border.Hairline
-	onAccent := tok.Text.OnAccent
-	dangerText := tok.Status.Danger.Text
-	captionSize := tok.Typography.Caption
-	renderCell := func(key treeTableKey, col int) {
+
+	var colAligns []s.Alignment
+	if len(columns) > 0 {
+		colAligns = make([]s.Alignment, len(columns))
+		for i := range columns {
+			colAligns[i] = columns[i].Align
+		}
+	}
+
+	renderCell := func(item treeRowItem, col int) {
+		key := item.key
 		n := key.Row
 		if n == nil || n.ID == "" {
 			return
 		}
 		if key.Notice {
-			if col == 0 {
-				body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).MarginStart(theme.SpaceInline).Gap(8).AlignItems(ui.Center)
-				treeTableGuides(c, body, n.Depth+1, guideColor)
-				body.Children(func() {
-					if o.Selectable {
-						ui.Box(c).Width(28).Shrink(0)
-					}
-					state := n.Status
-					current, focused := s.currentKey()
-					selected := focused && current == key
-					switch state {
-					case treetablecore.LoadLoading:
-						tag := tagpkg.Options{Tone: tagpkg.TagProcessing, Icon: icons.LoaderCircle(), Spin: !reduced, Borderless: true}
-						if selected && !subtleCurrent {
-							tag.Color = onAccent
-							tag.Variant = tagpkg.Outline
-						}
-						tagpkg.Tag(c, i18n.Text(c, "treeTableLoading", nil), tag)
-					case treetablecore.LoadFailed:
-						ink := dangerText
-						if selected && !subtleCurrent {
-							ink = onAccent
-						}
-						ui.Text(c, n.Message).MinWidth(0).Grow(1).FontSize(captionSize).TextColor(ink).SingleLine().Ellipsis("…").Tooltip(n.Message).MaxWidth(180)
-						c.Key("retry")
-						treeTableLoadButton(c, s, n, i18n.Text(c, "treeTableRetry", nil), o)
-					default:
-						c.Key("load")
-						treeTableLoadButton(c, s, n, loadLabel, o)
-					}
-				})
+			if col != 0 {
+				return
 			}
+			rowID := n.ID
+			depth := n.Depth + 1
+			container := ui.Row().Style(
+				s.MinHeight(treeCheckboxWidth),
+				s.Height(s.Fill),
+				s.MinWidth(0),
+				s.Grow(1),
+				s.Align(s.Center),
+			).Level(depth + 1)
+			if pos, size := st.siblingPlace(key); size > 0 {
+				container.PositionInSet(pos, size)
+			}
+			slot := &mountedRowSlot{key: key, el: container}
+			mountedRows[key] = slot
+			ui.OnCleanup(func() {
+				if mountedRows[key] == slot {
+					delete(mountedRows, key)
+				}
+			})
+			attachNoticeBodyClick(container, key, &pressEpoch, st, isDisabledNow, probe, submitKey)
+			container.Children(func() {
+				indent := ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Width(float32(depth)*treeIndentDIP + nativeThemeSpace(tok, 4))
+				})).AccessHidden(true)
+				_ = indent
+
+				body := ui.Row().Style(
+					s.MinHeight(treeCheckboxWidth),
+					s.Height(s.Fill),
+					s.MinWidth(0),
+					s.Grow(1),
+					s.MarginStart(theme.SpaceInline),
+					s.Gap(treeBodyGap),
+					s.Align(s.Center),
+				)
+				attachGuides(body, depth, tokens, rtlReader)
+				body.Children(func() {
+					if selectableDyn {
+						ui.Show(readSelectable, func() {
+							ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
+						})
+					} else if initSelectable {
+						ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
+					}
+					statusMemo := ui.NewMemo(func() treetablecore.LoadState {
+						structSig.Get()
+						if node := st.tree.Node(rowID); node != nil {
+							return node.Status
+						}
+						return treetablecore.LoadReady
+					})
+					ui.DynamicOn(statusMemo.Get, func(status treetablecore.LoadState) {
+						switch status {
+						case treetablecore.LoadLoading:
+							tagOpts := tagpkg.Options{
+								Tone:         tagpkg.TagProcessing,
+								Icon:         icons.LoaderCircle(),
+								Spin:         true,
+								Borderless:   true,
+								ReduceMotion: initReduce,
+							}
+							if reduceDyn {
+								tagOpts.ReduceMotionFunc = readReduce
+							}
+							tagpkg.Tag(func() string {
+								return i18n.TextFor(i18n.ResolveLocaleIn(c), "treeTableLoading", nil)
+							}, tagOpts)
+						case treetablecore.LoadFailed:
+							loadErrFn := func() string {
+								structSig.Get()
+								return st.tree.LoadError(rowID)
+							}
+							ui.Text(loadErrFn).Style(
+								s.MinWidth(0),
+								s.Grow(1),
+								s.SingleLine(true),
+								s.Ellipsis("…"),
+								s.MaxWidth(180),
+								s.Dynamic(func() s.Attr {
+									tok := tokens.Get()
+									return s.Of(
+										s.FontSize(tok.Typography.Caption),
+										s.TextColor(tok.Status.Danger.Text),
+									)
+								}),
+							).Tooltip(loadErrFn)
+							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", readDisabled, initReduce, reduceDyn, readReduce, readOnLoad, probe, dispatchLoad)
+						default:
+							mountNoticeLoadButton(c, st, rowID, "treeTableLoad", readDisabled, initReduce, reduceDyn, readReduce, readOnLoad, probe, dispatchLoad)
+						}
+					})
+				})
+			})
 			return
 		}
-		body := ui.Row(c).MinHeight(36).MinWidth(0).Grow(1).Gap(8).Justify(cleanColumns[col].Align).AlignItems(ui.Center)
+
+		rowID := n.ID
+		depth := n.Depth
+		align := s.Start
+		if col >= 0 && col < len(colAligns) {
+			align = colAligns[col]
+		}
 		if col == 0 {
-			body.MarginStart(theme.SpaceInline)
-			treeTableGuides(c, body, n.Depth, guideColor)
-		}
-		if !nativeClick && o.ExpandMode == ExpandOnRowClick {
-			body.OnClick(func() { treeTableClick(c, outline, s, key, o) })
-		}
-		body.Children(func() {
-			if col == 0 && o.Selectable {
-				c.Key("selection")
-				treeTableCheckbox(c, s, n, o)
+			pos, size := st.siblingPlace(key)
+			container := ui.Row().Style(
+				s.MinHeight(treeCheckboxWidth),
+				s.Height(s.Fill),
+				s.MinWidth(0),
+				s.Grow(1),
+				s.Align(s.Center),
+			).Level(depth + 1)
+			if size > 0 {
+				container.PositionInSet(pos, size)
 			}
-			if cell != nil {
-				cell(n.ID, col)
-			} else if col == 0 {
-				ui.Text(c, n.DisplayLabel()).SingleLine().Ellipsis("…")
-			}
-		})
-	}
-	outlineCell := renderCell
-	if subtleOfficial && origApp != nil {
-		outlineCell = func(key treeTableKey, col int) {
-			theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				renderCell(key, col)
+			slot := &mountedRowSlot{key: key, el: container}
+			mountedRows[key] = slot
+			ui.OnCleanup(func() {
+				if mountedRows[key] == slot {
+					delete(mountedRows, key)
+				}
 			})
+			attachDataBodyClick(container, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
+			container.Children(func() {
+				if depth > 0 {
+					ui.Box().Style(s.Width(float32(depth)*treeIndentDIP), s.Height(s.Fill), s.NoShrink(true)).AccessHidden(true)
+				}
+				mountDisclosureChevron(
+					c, st, key, depth, pos, size, tokens, rtlReader, effectiveReduced, isDisabledNow, probe, &pressEpoch, expandBranch,
+				)
+				body := ui.Row().Style(
+					s.MinHeight(treeCheckboxWidth),
+					s.Height(s.Fill),
+					s.MinWidth(0),
+					s.Grow(1),
+					s.MarginStart(theme.SpaceInline),
+					s.Gap(treeBodyGap),
+					s.Justify(align),
+					s.Align(s.Center),
+				)
+				attachGuides(body, depth, tokens, rtlReader)
+				body.Children(func() {
+					if selectableDyn {
+						ui.Show(readSelectable, func() {
+							mountRowCheckbox(c, st, rowID, readDisabled, initReduce, reduceDyn, readReduce, probe, o.OnSelectionChange)
+						})
+					} else if initSelectable {
+						mountRowCheckbox(c, st, rowID, readDisabled, initReduce, reduceDyn, readReduce, probe, o.OnSelectionChange)
+					}
+					if cell != nil {
+						cell(rowID, col)
+					} else {
+						ui.Text(n.DisplayLabel()).Style(s.SingleLine(true), s.Ellipsis("…"))
+					}
+				})
+			})
+			return
 		}
-	}
-	var table ui.Element
-	if subtleOfficial {
-		theme.WithAppearance(c, &s.subtleScope.subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Grow(1).MinHeight(0).Children(func() {
-			table = ui.OutlineTable(c, outline, cleanColumns, s.tree.RootOrder(), s.tree.ChildrenOrder, outlineCell).Disabled(o.Disabled || s.tree.Closed())
+
+		body := ui.Row().Style(
+			s.MinHeight(treeCheckboxWidth),
+			s.Height(s.Fill),
+			s.MinWidth(0),
+			s.Grow(1),
+			s.Gap(treeBodyGap),
+			s.Justify(align),
+			s.Align(s.Center),
+		)
+		attachDataBodyClick(body, key, &pressEpoch, st, isDisabledNow, readExpandMode, probe, submitKey)
+		body.Children(func() {
+			if cell != nil {
+				cell(rowID, col)
+			}
 		})
+	}
+
+	tableOpts := tablepkg.Options{
+		Label:                     o.Label,
+		LabelFunc:                 o.LabelFunc,
+		EmptyMessage:              o.EmptyMessage,
+		EmptyMessageFunc:          o.EmptyMessageFunc,
+		ReduceMotionFunc:          effectiveReduced,
+		SubtleSelection:           true,
+		HideSortColumnSurface:     o.HideSortColumnSurface,
+		HideSortColumnSurfaceFunc: o.HideSortColumnSurfaceFunc,
+		Layout:                    layoutSig,
+		Sort:                      sortSig,
+		Borderless:                o.Borderless,
+		HeaderCell: func(el ui.Element, col int) {
+			if col == 0 {
+				el.Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					start := nativeThemeSpace(tok, 2.5) + nativeThemeSpace(tok, 4) + theme.SpaceInline
+					if readSelectable() {
+						start += treeCheckboxWidth + treeBodyGap
+					}
+					return s.PaddingStart(start)
+				}))
+			}
+		},
+	}
+
+	tbl = tablepkg.Table(itemsSig, func(it treeRowItem) treeTableKey { return it.key }, columns, renderCell, tableOpts)
+	tbl.Element.Role(ui.RoleTreeGrid)
+	tbl.RowHeight(treeRowHeightDIP)
+	tbl.Rows.KeepOffset(true)
+	tbl.Rows.Select(cursorSig)
+	tbl.RowLabel(func(it treeRowItem) string {
+		key := it.key
+		if key.Row == nil {
+			return ""
+		}
+		if key.Notice {
+			loc := i18n.ResolveLocaleIn(c)
+			prefix := key.Row.DisplayLabel() + " · "
+			switch key.Row.Status {
+			case treetablecore.LoadLoading:
+				return prefix + i18n.TextFor(loc, "treeTableLoading", nil)
+			case treetablecore.LoadFailed:
+				return prefix + key.Row.Message
+			default:
+				return prefix + i18n.TextFor(loc, "treeTableLoad", nil)
+			}
+		}
+		return key.Row.DisplayLabel()
+	})
+
+	tableInView = tbl.Element.InView(ui.InViewOptions{})
+	if probe == nil {
+		probe = attachDisabledProbe(tbl.Element, true, isOwnDisabled, nil)
+		tokens = probe.Tokens()
+	}
+	rtlReader = watchElementRTL(c, tbl.Element)
+
+	if disabledDyn {
+		tbl.Element.Disabled(func() bool { return readDisabled() || isClosed() })
 	} else {
-		table = ui.OutlineTable(c, outline, cleanColumns, s.tree.RootOrder(), s.tree.ChildrenOrder, outlineCell).Disabled(o.Disabled || s.tree.Closed())
+		tbl.Element.Disabled(func() bool { return initDisabled || isClosed() })
 	}
-	if (s.tree.HasDisabled() || s.lockAll) && (!reportsTreeExpansion || s.tree.Closed()) {
-		reverted := false
-		for key := range outline.Open.All() {
-			if n := key.Row; n != nil && (s.lockAll || n.Disabled) && !s.lockedOpen.Has(key) {
-				outline.Open.Remove(key)
-				reverted = true
-			}
-		}
-		for key := range s.lockedOpen.All() {
-			if !outline.Open.Has(key) {
-				outline.Open.Add(key)
-				reverted = true
-			}
-		}
-		if reverted {
-			c.Invalidate()
-		}
-	}
-	if restore >= 0 {
-		s.cursor = restore
-		c.Invalidate()
-	}
-	// With official MyGo, arrow expansion keeps loading as an explicit
-	// button in the opened notice row. Enhanced native expansion emits OnLoad for
-	// pointer, keyboard and accessibility actions without polling rendering state.
-	table.OnSubmit(func() {
-		if key, ok := s.currentKey(); ok && outline.List.Focused(c) {
-			treeTableSubmit(s, key, o)
+
+	// Keep press epoch invalidated when table becomes disabled or closed so
+	// stale press releases never mutate state.
+	ui.Watch(func() bool {
+		return isOwnDisabled() || (probe != nil && probe.Get())
+	}, func(dis, prev bool) {
+		if dis && !prev {
+			pressEpoch++
 		}
 	})
-	if o.Selectable && !o.Disabled && !s.tree.Closed() && outline.List.Focused(c) {
-		outline.List.OnShortcut(c, 0, ui.KeySpace, func() {
-			id := s.CurrentID()
-			if s.CanSelect(id) {
-				s.SetChecked(id, s.CheckState(id) != ui.CheckOn)
+
+	// Handle single clicks landing in the outer 10px cell horizontal padding
+	// strips (outside column-0 container bounds) so the entire row width obeys
+	// ExpandOnRowClick without intercepting embedded buttons or checkboxes.
+	var marginPressKey treeTableKey
+	var marginPressTicket uint64
+	var marginPressArmed bool
+	rowKeyForOuterStrip := func(winX, winY float32) (treeTableKey, bool) {
+		rowsBounds := tbl.Rows.Bounds()
+		if winX < rowsBounds.X || winX > rowsBounds.X+rowsBounds.W {
+			return treeTableKey{}, false
+		}
+		for _, slot := range mountedRows {
+			if !slot.el.Valid() {
+				continue
+			}
+			b := slot.el.Bounds()
+			if b.H <= 0 || winY < b.Y || winY > b.Y+b.H {
+				continue
+			}
+			// Only handle outer horizontal padding outside col-0 container on the
+			// start edge (and trailing blank strip past the last column).
+			if winX < b.X {
+				return slot.key, true
+			}
+		}
+		return treeTableKey{}, false
+	}
+	tbl.Rows.ObserveInput(func(ev ui.InputEvent) {
+		if !alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputKeyDown:
+			marginPressArmed = false
+		case ui.InputPointerDown:
+			if ev.Button != 0 || ev.Clicks != 1 || ev.Mods != 0 || isDisabledNow() {
+				marginPressArmed = false
+				return
+			}
+			wx, wy := tbl.Rows.LocalToWindow(ev.X, ev.Y)
+			if key, ok := rowKeyForOuterStrip(wx, wy); ok {
+				marginPressKey = key
+				marginPressTicket = pressEpoch
+				marginPressArmed = true
+			} else {
+				marginPressArmed = false
+			}
+		case ui.InputPointerUp:
+			if ev.Button != 0 {
+				marginPressArmed = false
+				return
+			}
+			armed := marginPressArmed
+			key := marginPressKey
+			ticket := marginPressTicket
+			marginPressArmed = false
+			if !armed || ev.Canceled || ticket != pressEpoch || isDisabledNow() || key.Row == nil || key.Row.Disabled {
+				return
+			}
+			wx, wy := tbl.Rows.LocalToWindow(ev.X, ev.Y)
+			upKey, ok := rowKeyForOuterStrip(wx, wy)
+			if !ok || upKey != key {
+				return
+			}
+			if key.Notice || ui.Untrack(readExpandMode) == ExpandOnRowClick {
+				submitKey(key)
+			}
+		}
+	})
+
+	// Synchronize flattened visible rows reactively whenever structure, sort, or
+	// open disclosures change. Reentrant Compare->ReplaceRows is bounded inside
+	// State.prepareOrder; accumulated subscriber changes flush in one batch once
+	// the outermost sort finishes without re-triggering a sort storm.
+	type visibleInputs struct {
+		structVer uint64
+		openVer   uint64
+		sort      ui.SortOrder
+	}
+	lastRendered := visibleInputs{
+		structVer: initStructVer,
+		openVer:   initOpenVer,
+		sort:      initSort,
+	}
+	firstSync := true
+	ui.Watch(func() visibleInputs {
+		return visibleInputs{
+			structVer: structSig.Get(),
+			openVer:   openSig.Get(),
+			sort:      sortSig.Get(),
+		}
+	}, func(next, _ visibleInputs) {
+		if !alive {
+			return
+		}
+		if firstSync {
+			firstSync = false
+			return
+		}
+		if next == lastRendered {
+			return
+		}
+		pressEpoch++
+		items := st.visibleItems(next.sort, o.Compare)
+		lastRendered = visibleInputs{
+			structVer: st.structSeq,
+			openVer:   st.openSeq,
+			sort:      next.sort,
+		}
+		itemsSig.Set(items)
+		st.flushPrepared()
+	})
+
+	// Reveal the first child of an interactively expanded branch without
+	// disturbing scroll position on programmatic expansion.
+	ui.Watch(revealSig.Get, func(seq, prev uint64) {
+		if !alive || seq == prev {
+			return
+		}
+		key := st.revealChildOf
+		if key.Row == nil || isDisabledNow() {
+			st.revealChildOf = treeTableKey{}
+			return
+		}
+		st.revealChildOf = treeTableKey{}
+		if !st.open.Has(key) {
+			return
+		}
+		if parentIdx := st.tree.VisibleIndex(key, &st.open); parentIdx >= 0 && len(st.tree.ChildrenOrder(key)) > 0 {
+			tbl.Rows.Reveal(parentIdx+1, 0, treeRowHeightDIP)
+		}
+	})
+
+	// Handle double-click activation on bare row padding (outside body).
+	// Ignore bubbled Enter from focused embedded controls inside a cell.
+	tbl.Rows.OnActivate(func(it treeRowItem) {
+		if !ui.Untrack(tbl.Rows.Focused) {
+			return
+		}
+		submitKey(it.key)
+	})
+
+	// Handle tree keyboard navigation and checkbox shortcuts when focus sits
+	// directly on the list element, leaving embedded controls undisturbed.
+	tbl.Rows.OnKey(func(ev ui.KeyEvent) bool {
+		if !ui.Untrack(tbl.Rows.Focused) {
+			return false
+		}
+		if isDisabledNow() {
+			return false
+		}
+		cur := st.currentKeyPeek()
+		switch ev.Key {
+		case ui.KeyEnter:
+			if ev.Mods == 0 && cur.Row != nil && cur.Row.ID != "" {
+				submitKey(cur)
+				return true
+			}
+		case ui.KeySpace:
+			if ev.Mods == 0 && ui.Untrack(readSelectable) {
+				if id := ui.Untrack(st.CurrentID); id != "" && st.CanSelect(id) {
+					st.SetChecked(id, st.CheckState(id) != ui.CheckOn)
+					if o.OnSelectionChange != nil {
+						o.OnSelectionChange()
+					}
+					return true
+				}
+			}
+		case ui.KeyA:
+			if ev.Mods == ui.Cmd && ui.Untrack(readSelectable) && st.HasSelectableRows() {
+				st.SetAllChecked(st.AllCheckState() != ui.CheckOn)
 				if o.OnSelectionChange != nil {
 					o.OnSelectionChange()
 				}
+				return true
 			}
+		case ui.KeyRight, ui.KeyLeft:
+			if ev.Mods != 0 && ev.Mods != treeAllMod() {
+				return false
+			}
+			if cur.Row == nil || cur.Row.ID == "" {
+				return false
+			}
+			rtl := rtlReader.Peek()
+			isExpandKey := (ev.Key == ui.KeyRight && !rtl) || (ev.Key == ui.KeyLeft && rtl)
+			recursive := ev.Mods == treeAllMod()
+			if isExpandKey {
+				if cur.Notice || cur.Row.Disabled || !st.tree.Branch(cur.Row.ID) {
+					return false
+				}
+				if !st.isExpandedPeek(cur.Row.ID) || recursive {
+					expandBranch(cur, true, recursive)
+					return true
+				}
+				if kids := st.tree.ChildrenOrder(cur); len(kids) > 0 {
+					st.setCursor(kids[0])
+					if idx := st.tree.VisibleIndex(kids[0], &st.open); idx >= 0 {
+						tbl.Rows.ScrollTo(idx, 0)
+					}
+					return true
+				}
+				return false
+			}
+			// Collapse key.
+			if !cur.Notice && st.tree.Branch(cur.Row.ID) && st.isExpandedPeek(cur.Row.ID) {
+				if !cur.Row.Disabled {
+					expandBranch(cur, false, recursive)
+				}
+				return true
+			}
+			var parentKey treeTableKey
+			if cur.Notice {
+				parentKey = treeTableKey{Row: cur.Row}
+			} else if cur.Row.Parent != "" {
+				if pn := st.tree.Node(cur.Row.Parent); pn != nil {
+					parentKey = treeTableKey{Row: pn}
+				}
+			}
+			if parentKey.Row != nil {
+				st.setCursor(parentKey)
+				if idx := st.tree.VisibleIndex(parentKey, &st.open); idx >= 0 {
+					tbl.Rows.ScrollTo(idx, 0)
+				}
+				return true
+			}
+		}
+		return false
+	})
+
+	return tbl.Element
+}
+
+func attachGuides(body ui.Element, depth int, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool]) {
+	if depth <= 0 || !body.Valid() {
+		return
+	}
+	body.Draw(func(p *ui.Painter, r ui.Rect) {
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		color := resolveColor(p.Theme(), tok.Border.Hairline)
+		arrowW := nativeThemeSpace(tok, 4)
+		rtl := rtlReader != nil && rtlReader.Peek()
+		left := r.X - theme.SpaceInline - arrowW/2 - float32(depth)*treeIndentDIP
+		for level := range depth {
+			x := left + float32(level)*treeIndentDIP
+			if rtl {
+				x = r.X + r.W + theme.SpaceInline + arrowW/2 + float32(depth-level)*treeIndentDIP
+			}
+			p.Line(x, r.Y, x, r.Y+r.H, 1, color)
+		}
+	})
+}
+
+func mountDisclosureChevron(
+	c *ui.Context,
+	st *State,
+	key treeTableKey,
+	depth, pos, size int,
+	tokens ui.Reader[*theme.Tokens],
+	rtlReader ui.Reader[bool],
+	effectiveReduced func() bool,
+	isDisabledNow func() bool,
+	probe *disabledProbe,
+	pressEpoch *uint64,
+	expandBranch func(key treeTableKey, open, recursive bool),
+) {
+	n := key.Row
+	rowID := n.ID
+	arrow := ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+		aw := nativeThemeSpace(tokens.Get(), 4)
+		return s.Size(s.Px(aw), s.Px(aw))
+	}))
+
+	if !st.tree.Branch(rowID) {
+		arrow.AccessHidden(true)
+		return
+	}
+
+	structSig := st.structSignal()
+	openSig := st.openSignal()
+	cursorSig := st.cursorSignal()
+	arrow.Role(ui.RoleDisclosure).
+		Level(depth + 1).
+		Expanded(func() bool {
+			openSig.Get()
+			return st.isExpandedPeek(rowID)
+		}).
+		Label(func() string {
+			structSig.Get()
+			openSig.Get()
+			loc := i18n.ResolveLocaleIn(c)
+			verbKey := "settingsExpand"
+			if st.isExpandedPeek(rowID) {
+				verbKey = "settingsCollapse"
+			}
+			return i18n.TextFor(loc, verbKey, nil) + " " + st.tree.Label(rowID)
 		})
-		outline.List.OnShortcut(c, ui.Cmd, ui.KeyA, func() {
-			if !s.HasSelectableRows() {
+	if size > 0 {
+		arrow.PositionInSet(pos, size)
+	}
+	if n.Disabled {
+		arrow.Disabled(true)
+	}
+
+	initOpen := float32(0)
+	if st.isExpandedPeek(rowID) {
+		initOpen = 1
+	}
+	turn := ui.NewAnimated(initOpen, chevronTurnAnim)
+	arrowInView := arrow.InView(ui.InViewOptions{})
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	type chevronState struct {
+		open     bool
+		reduced  bool
+		selected bool
+		rtl      bool
+	}
+	first := true
+	ui.Watch(func() chevronState {
+		openSig.Get()
+		return chevronState{
+			open:     st.isExpandedPeek(rowID),
+			reduced:  effectiveReduced() || n.Disabled || !arrowInView.Get(),
+			selected: cursorSig.Get() == key,
+			rtl:      rtlReader != nil && rtlReader.Get(),
+		}
+	}, func(next, prev chevronState) {
+		if !alive {
+			return
+		}
+		target := float32(0)
+		if next.open {
+			target = 1
+		}
+		if first {
+			first = false
+			turn.Jump(target)
+			return
+		}
+		if (next.selected != prev.selected || next.rtl != prev.rtl) && arrow.Valid() {
+			arrow.Repaint()
+		}
+		if next.reduced {
+			turn.Jump(target)
+			return
+		}
+		if next.open != prev.open {
+			turn.Animate(target, chevronTurnAnim)
+		}
+	})
+	ui.Watch(turn.Get, func(_, _ float32) {
+		if alive && arrow.Valid() {
+			arrow.Repaint()
+		}
+	})
+
+	arrow.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !st.tree.Branch(rowID) {
+			return
+		}
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		ink := tok.Text.Muted
+		if st.currentKeyPeek() == key {
+			ink = tok.Selection.Text
+		}
+		if n.Disabled || p.Disabled() {
+			ink = tok.Disabled.Icon
+		}
+		ink = resolveColor(p.Theme(), ink)
+		rtl := rtlReader != nil && rtlReader.Peek()
+		p.StrokePath(disclosureChevronPath(r, turn.Peek(), rtl), 1.5, ink)
+	})
+
+	releaseBlocked := attachSelfReleaseGuard(arrow, probe)
+	var pressTicket uint64
+	var pressMods ui.Modifiers
+	var pressValid bool
+	var clearSeq uint64
+
+	arrow.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			clearSeq++
+			if ev.Button != 0 {
+				pressValid = false
 				return
 			}
-			s.SetAllChecked(s.AllCheckState() != ui.CheckOn)
-			if o.OnSelectionChange != nil {
-				o.OnSelectionChange()
+			if isDisabledNow() || n.Disabled {
+				pressValid = false
+				return
 			}
-		})
+			pressTicket = *pressEpoch
+			pressMods = ev.Mods
+			pressValid = true
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressValid = false
+				return
+			}
+			clearSeq++
+			seq := clearSeq
+			c.Post(func() {
+				if alive && clearSeq == seq {
+					pressValid = false
+				}
+			})
+		case ui.PointerCancel:
+			clearSeq++
+			pressValid = false
+		}
+	})
+
+	arrow.OnClick(func() {
+		hasPress := pressValid
+		ticket := pressTicket
+		mods := pressMods
+		pressValid = false
+		clearSeq++
+		if releaseBlocked() || isDisabledNow() || n.Disabled {
+			return
+		}
+		if hasPress && ticket != *pressEpoch {
+			return
+		}
+		expandBranch(key, !st.isExpandedPeek(rowID), hasPress && mods&treeAllMod() != 0)
+	})
+}
+
+func attachDataBodyClick(
+	body ui.Element,
+	key treeTableKey,
+	pressEpoch *uint64,
+	st *State,
+	isDisabledNow func() bool,
+	readExpandMode func() RowExpandMode,
+	probe *disabledProbe,
+	submitKey func(treeTableKey),
+) {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	releaseBlocked := attachSelfReleaseGuard(body, probe)
+	var pressTicket uint64
+	var pressClicks int
+	var pressValid bool
+	var clearSeq uint64
+
+	body.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			clearSeq++
+			if ev.Button != 0 {
+				pressValid = false
+				return
+			}
+			if isDisabledNow() {
+				pressValid = false
+				return
+			}
+			st.setCursor(key)
+			pressTicket = *pressEpoch
+			pressClicks = ev.Clicks
+			pressValid = true
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressValid = false
+				return
+			}
+			clearSeq++
+			seq := clearSeq
+			c.Post(func() {
+				if alive && clearSeq == seq {
+					pressValid = false
+				}
+			})
+		case ui.PointerCancel:
+			clearSeq++
+			pressValid = false
+		}
+	})
+
+	body.OnClick(func() {
+		valid := pressValid && pressTicket == *pressEpoch
+		clicks := pressClicks
+		pressValid = false
+		clearSeq++
+		if !valid || releaseBlocked() || isDisabledNow() || key.Row == nil || key.Row.Disabled {
+			return
+		}
+		if ui.Untrack(readExpandMode) == ExpandOnRowClick || clicks >= 2 {
+			submitKey(key)
+		}
+	})
+}
+
+func attachNoticeBodyClick(
+	body ui.Element,
+	key treeTableKey,
+	pressEpoch *uint64,
+	st *State,
+	isDisabledNow func() bool,
+	probe *disabledProbe,
+	submitKey func(treeTableKey),
+) {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	releaseBlocked := attachSelfReleaseGuard(body, probe)
+	var pressTicket uint64
+	var pressValid bool
+	var clearSeq uint64
+
+	body.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			clearSeq++
+			if ev.Button != 0 {
+				pressValid = false
+				return
+			}
+			if isDisabledNow() {
+				pressValid = false
+				return
+			}
+			st.setCursor(key)
+			pressTicket = *pressEpoch
+			pressValid = true
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressValid = false
+				return
+			}
+			clearSeq++
+			seq := clearSeq
+			c.Post(func() {
+				if alive && clearSeq == seq {
+					pressValid = false
+				}
+			})
+		case ui.PointerCancel:
+			clearSeq++
+			pressValid = false
+		}
+	})
+
+	body.OnClick(func() {
+		valid := pressValid && pressTicket == *pressEpoch
+		pressValid = false
+		clearSeq++
+		if !valid || releaseBlocked() || isDisabledNow() || key.Row == nil || key.Row.Disabled {
+			return
+		}
+		submitKey(key)
+	})
+}
+
+func mountNoticeLoadButton(
+	c *ui.Context,
+	st *State,
+	rowID string,
+	i18nKey string,
+	readDisabled func() bool,
+	initReduce bool,
+	reduceDyn bool,
+	readReduce func() bool,
+	readOnLoad func() func(TreeTableRequest),
+	probe *disabledProbe,
+	dispatchLoad func(string),
+) {
+	structSig := st.structSignal()
+	closedSig := st.closedSignal()
+	isBtnDisabled := func() bool {
+		if readDisabled() || closedSig.Get() || readOnLoad() == nil {
+			return true
+		}
+		structSig.Get()
+		n := st.tree.Node(rowID)
+		return n == nil || n.Disabled
 	}
-	if o.Borderless {
-		table = tablepkg.ApplyBorderlessStyle(c, table, o.Label)
-	} else {
-		table = tablepkg.ApplyStyle(c, table, o.Label)
+	btnStyle := button.Style{
+		Size:         button.Small,
+		DisabledFunc: isBtnDisabled,
+		ReduceMotion: initReduce,
 	}
-	if len(s.tree.Roots()) == 0 {
-		tablepkg.EmptyState(c, table, o.EmptyMessage)
+	if reduceDyn {
+		btnStyle.ReduceMotionFunc = readReduce
 	}
-	return table
+	btn := button.Button(func() string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), i18nKey, nil)
+	}, button.Options{
+		Style: btnStyle,
+	}).Style(s.NoShrink(true))
+
+	releaseBlocked := attachSelfReleaseGuard(btn, probe)
+	run := func() {
+		if releaseBlocked() || ui.Untrack(isBtnDisabled) || (probe != nil && probe.DisabledNow()) {
+			return
+		}
+		dispatchLoad(rowID)
+	}
+	btn.OnClick(run)
+	btn.OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == 0 && ev.Key == ui.KeyEnter && ui.Untrack(btn.Focused) {
+			if !ui.Untrack(isBtnDisabled) && (probe == nil || !probe.DisabledNow()) {
+				dispatchLoad(rowID)
+			}
+			return true
+		}
+		return false
+	})
+}
+
+func mountRowCheckbox(
+	c *ui.Context,
+	st *State,
+	rowID string,
+	readDisabled func() bool,
+	initReduce bool,
+	reduceDyn bool,
+	readReduce func() bool,
+	probe *disabledProbe,
+	onSelectionChange func(),
+) {
+	structSig := st.structSignal()
+	checkSig := st.checkSignal()
+	stateMemo := ui.NewMemo(func() ui.CheckState {
+		checkSig.Get()
+		return toUICheck(st.tree.CheckState(rowID))
+	})
+	canSelectMemo := ui.NewMemo(func() bool {
+		checkSig.Get()
+		return !readDisabled() && st.tree.CanSelect(rowID)
+	})
+	cbOpts := checkbox.Options{
+		LabelFunc: func() string {
+			structSig.Get()
+			name := st.tree.Label(rowID)
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "treeTableSelectRow", map[string]any{"name": name})
+		},
+		HideLabel: true,
+		DisabledFunc: func() bool {
+			return !canSelectMemo.Get()
+		},
+		ReduceMotion: initReduce,
+	}
+	if reduceDyn {
+		cbOpts.ReduceMotionFunc = readReduce
+	}
+	cb := checkbox.CheckboxState(stateMemo, cbOpts)
+	releaseBlocked := attachSelfReleaseGuard(cb, probe)
+	cb.OnClick(func() {
+		if releaseBlocked() || !ui.Untrack(canSelectMemo.Get) || (probe != nil && probe.DisabledNow()) {
+			return
+		}
+		next := ui.Untrack(stateMemo.Get) != ui.CheckOn
+		st.SetChecked(rowID, next)
+		if onSelectionChange != nil {
+			onSelectionChange()
+		}
+	})
 }
