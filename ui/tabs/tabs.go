@@ -18,7 +18,7 @@ import (
 type Variant uint8
 
 const (
-	// Line renders an underlined strip with hover surface feedback and a static selection bar.
+	// Line renders an underlined strip with hover surface feedback and a sliding selection bar.
 	Line Variant = iota
 	// Card renders individually outlined top-rounded cards over the strip baseline.
 	Card
@@ -187,6 +187,7 @@ type tabRowRuntime struct {
 	id               string
 	shell            ui.Element
 	tab              ui.Element
+	layout           *ui.Memo[tabscore.TabItemLayout]
 	animX            *ui.Animated
 	animY            *ui.Animated
 	hoveredSig       *ui.Signal[bool]
@@ -284,9 +285,10 @@ type tabsState struct {
 	panelElems  map[string]ui.Element
 	zIndexIDSig *ui.Signal[string]
 
-	drag    tabDragHost
-	plucked tabsPluckedHost
-	search  tabSearchHost
+	indicator tabIndicator
+	drag      tabDragHost
+	plucked   tabsPluckedHost
+	search    tabSearchHost
 }
 
 func (st *tabsState) activeSelSig() *ui.Signal[string] {
@@ -430,7 +432,12 @@ func (st *tabsState) markPanelBlurred(id string) {
 	}
 }
 
+// A search result can reveal a tab outside the current viewport.
 func (st *tabsState) activateUserSelection(id string, focusTab bool) {
+	st.selectTab(id, focusTab, false)
+}
+
+func (st *tabsState) selectTab(id string, focusTab, slide bool) {
 	if !st.alive || st.isDisabledPeek() || st.probe.IsDisabledSync() || id == "" {
 		return
 	}
@@ -445,6 +452,9 @@ func (st *tabsState) activateUserSelection(id string, focusTab bool) {
 	changed := selSig.Peek() != id
 	st.stripState.Index = idx
 	if changed {
+		if slide {
+			st.startIndicator(id)
+		}
 		selSig.Set(id)
 	}
 	ui.Flush()
@@ -919,6 +929,9 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 			st.drag.onItemsChanged(st, snap.list)
 		}
 		itemsChanged := next.snapGen != prev.snapGen
+		if itemsChanged || next.selSig != prev.selSig || next.resolved.id != st.indicator.id {
+			st.stopIndicator()
+		}
 		if next.selSig.Peek() != next.resolved.id {
 			// Defer fallback selection normalization to the next frame's pre-layout
 			// post queue so callers who set selectedID before updating items in the
@@ -965,6 +978,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 		if !next.hasSrch || next.disabled || next.hidden {
 			st.search.reset()
 		}
+		st.stopIndicator()
 		if next.hidden || !next.active || !next.inView || next.disabled || next.reduced {
 			st.drag.handleCutoff(st)
 			st.plucked.handleCutoff(st, next.hidden)
@@ -993,6 +1007,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 		if !st.alive {
 			return
 		}
+		st.stopIndicator()
 		st.plucked.markDirty(st)
 		if st.scrollEl.Valid() {
 			st.scrollEl.Repaint()
@@ -1006,6 +1021,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 		if !st.alive {
 			return
 		}
+		st.stopIndicator()
 		st.plucked.markDirty(st)
 		if st.stripRow.Valid() {
 			st.stripRow.Repaint()
@@ -1218,6 +1234,7 @@ func buildTabStrip(st *tabsState) {
 				})
 
 				attachDragWellPaint(st, list)
+				st.attachIndicator(list)
 
 				// Keyboard navigation, Escape drag cancel, Delete close, Alt+Shift+Arrow reorder.
 				list.OnKey(func(k ui.KeyEvent) bool {
@@ -1275,7 +1292,7 @@ func buildTabStrip(st *tabsState) {
 						for range n {
 							i = (i%n + n) % n
 							if !items[i].Disabled {
-								st.activateUserSelection(items[i].ID, true)
+								st.selectTab(items[i].ID, true, true)
 								return true
 							}
 							i += step
@@ -1588,6 +1605,7 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 
 	row := &tabRowRuntime{
 		key:        ref.key,
+		layout:     layoutMemo,
 		id:         id,
 		animX:      animX,
 		animY:      animY,
@@ -1875,23 +1893,11 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 				return
 			}
 			v := ui.Untrack(st.readVariant)
-			tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
-			accent := resolveColor(p.Theme(), ui.Untrack(st.readAccent))
-			dis := p.Disabled() || ui.Untrack(isDisMemo.Peek)
-			mark := resolveColor(p.Theme(), tabMark(*tok, accent))
-			if dis {
-				mark = resolveColor(p.Theme(), tok.Disabled.Icon)
-			}
+			mark := st.markColor(p, p.Disabled() || isDisMemo.Peek())
 			lay := layoutMemo.Peek()
 			on := isSelectedMemo.Peek()
-			if (v == Line || v == Card) && on && st.drag.activeIDSig.Peek() != id {
-				inset := lay.UnderlineInset
-				p.Fill(ui.Rect{
-					X: r.X + inset,
-					Y: r.Y + r.H - 2,
-					W: max(float32(0), r.W-2*inset),
-					H: 2,
-				}, mark, 1)
+			if (v == Line || v == Card) && on && st.drag.activeIDSig.Peek() != id && st.indicator.id != id {
+				p.Fill(indicatorRect(r, lay.UnderlineInset), mark, 1)
 			}
 			it := itemMemo.Peek()
 			if !lay.ShowLabel && it.Attention != "" {
@@ -1990,7 +1996,7 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 			if st.drag.consumeClickSuppressed(st, id) {
 				return
 			}
-			st.activateUserSelection(id, false)
+			st.selectTab(id, false, true)
 		})
 
 		// Tab content children: icon/first-rune, label (with clipped probe), attention bullet, close spacer.
