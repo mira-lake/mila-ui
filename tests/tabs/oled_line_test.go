@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -12,11 +14,10 @@ import (
 func TestTabsLineOLEDSelectedUsesCanvasWithoutGrayFill(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
-	selected := "overview"
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			tabs.Tabs(c, &selected, []tabs.Item{
+	selected := ui.NewSignal("overview")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+			tabs.Tabs(selected, []tabs.Item{
 				{ID: "overview", Label: "Overview"},
 				{ID: "metrics", Label: "Metrics"},
 				{ID: "logs", Label: "Logs"},
@@ -26,11 +27,11 @@ func TestTabsLineOLEDSelectedUsesCanvasWithoutGrayFill(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 420, 140)
-	tt.Frame()
-	img := tt.Image()
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
+	img := h.Image()
 
-	tab, ok := tt.AccessByRole(ui.RoleTab, "Overview")
+	tab, ok := h.AccessByRole(ui.RoleTab, "Overview")
 	if !ok {
 		t.Fatal("missing Overview tab")
 	}

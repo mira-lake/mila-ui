@@ -1,9 +1,10 @@
 package picker_test
 
 import (
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"strings"
 	"testing"
+
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 
 func TestSelectFilteringPreservesAllFields(t *testing.T) {

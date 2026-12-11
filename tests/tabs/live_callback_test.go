@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -16,49 +17,47 @@ func TestTabsCloseCallbackRevalidatesLiveItems(t *testing.T) {
 					{ID: "alpha", Label: "Alpha", Closable: true},
 					{ID: "beta", Label: "Beta", Closable: true},
 				}
-				selected := "alpha"
+				selected := ui.NewSignal("alpha")
 				var closed []string
-				arm := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					tabs.Tabs(c, &selected, items, tabs.Options{
+				mutate := func() {
+					switch mutation {
+					case "swap":
+						items[0], items[1] = items[1], items[0]
+					case "remove":
+						items[0] = tabs.Item{ID: "gamma", Label: "Gamma", Closable: true}
+					case "disable":
+						items[0].Disabled = true
+					case "unclosable":
+						items[0].Closable = false
+					}
+				}
+				h := testkit.New(t, func() {
+					tabs.Tabs(selected, items, tabs.Options{
 						ReduceMotion: true,
 						OnClose: func(id string) {
 							closed = append(closed, id)
 						},
 					})
-					if arm {
-						arm = false
-						switch mutation {
-						case "swap":
-							items[0], items[1] = items[1], items[0]
-						case "remove":
-							items[0] = tabs.Item{ID: "gamma", Label: "Gamma", Closable: true}
-						case "disable":
-							items[0].Disabled = true
-						case "unclosable":
-							items[0].Closable = false
-						}
-					}
-				}, 480, 200)
-				tt.SetLocale("en")
-				tt.Frame()
+				}, testkit.WithSize(480, 200))
+				h.SetLocale("en")
+				h.Frame()
 
 				if trigger == "click" {
-					btn, ok := tt.AccessByRole(ui.RoleButton, "Close Alpha")
+					btn, ok := h.AccessByRole(ui.RoleButton, "Close Alpha")
 					if !ok {
 						t.Fatal("missing Close Alpha button")
 					}
-					x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-					tt.Press(x, y)
-					arm = true
-					tt.Release(x, y)
+					p := pt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+					h.Press(p, 0)
+					mutate()
+					h.Release(p)
 				} else {
-					tt.Key(0, ui.KeyTab)
-					if !tt.Focused("Alpha") {
+					h.Key(0, ui.KeyTab)
+					if !h.Focused("Alpha") {
 						t.Fatal("Alpha tab did not receive focus")
 					}
-					arm = true
-					tt.Key(0, ui.KeyDelete)
+					mutate()
+					h.Key(0, ui.KeyDelete)
 				}
 
 				switch mutation {
@@ -83,38 +82,33 @@ func TestTabsKeyboardReorderRevalidatesLiveItems(t *testing.T) {
 				{ID: "alpha", Label: "Alpha"},
 				{ID: "beta", Label: "Beta"},
 			}
-			selected := "alpha"
+			selected := ui.NewSignal("alpha")
 			var moves []string
-			arm := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				tabs.Tabs(c, &selected, items, tabs.Options{
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{
 					Variant:      tabs.Deck,
 					ReduceMotion: true,
 					OnReorder: func(id string, to int) {
 						moves = append(moves, id)
 					},
 				})
-				if arm {
-					arm = false
-					switch mutation {
-					case "swap-to-end":
-						// Alpha is now already at the right edge (index 1); Alt+Shift+Right must be a no-op.
-						items[0], items[1] = items[1], items[0]
-					case "remove":
-						items[0] = tabs.Item{ID: "gamma", Label: "Gamma"}
-					case "disable":
-						items[0].Disabled = true
-					}
-				}
-			}, 480, 200)
-			tt.Frame()
-			tt.Key(0, ui.KeyTab)
-			if !tt.Focused("Alpha") {
+			}, testkit.WithSize(480, 200))
+			h.Frame()
+			h.Key(0, ui.KeyTab)
+			if !h.Focused("Alpha") {
 				t.Fatal("Alpha tab did not receive focus")
 			}
 
-			arm = true
-			tt.Key(ui.Alt|ui.Shift, ui.KeyRight)
+			switch mutation {
+			case "swap-to-end":
+				// Alpha is now already at the right edge (index 1); Alt+Shift+Right must be a no-op.
+				items[0], items[1] = items[1], items[0]
+			case "remove":
+				items[0] = tabs.Item{ID: "gamma", Label: "Gamma"}
+			case "disable":
+				items[0].Disabled = true
+			}
+			h.Key(ui.Alt|ui.Shift, ui.KeyRight)
 			if len(moves) != 0 {
 				t.Fatalf("%s unexpectedly emitted OnReorder: %v", mutation, moves)
 			}
@@ -133,72 +127,70 @@ func TestTabsSearchDeferredCallbacksRevalidateLiveItems(t *testing.T) {
 					{ID: "alpha", Label: "Alpha Report", Closable: true},
 					{ID: "beta", Label: "Beta Notes", Closable: true},
 				}
-				selected := "beta"
+				selected := ui.NewSignal("beta")
 				var activated, closed []string
-				arm := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					tabs.Tabs(c, &selected, items, tabs.Options{
+				mutate := func() {
+					switch mutation {
+					case "swap":
+						items[0], items[1] = items[1], items[0]
+					case "remove":
+						items[0] = tabs.Item{ID: "gamma", Label: "Gamma", Closable: true}
+					case "disable":
+						items[0].Disabled = true
+					case "query-mismatch":
+						items[0].Label = "Zebra"
+					case "unclosable":
+						items[0].Closable = false
+					}
+				}
+				h := testkit.New(t, func() {
+					tabs.Tabs(selected, items, tabs.Options{
 						Overflow:     tabs.TabOverflowCompress,
 						ReduceMotion: true,
 						OnSelect:     func(id string) { activated = append(activated, id) },
 						OnClose:      func(id string) { closed = append(closed, id) },
 						Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
 					})
-					if arm {
-						arm = false
-						switch mutation {
-						case "swap":
-							items[0], items[1] = items[1], items[0]
-						case "remove":
-							items[0] = tabs.Item{ID: "gamma", Label: "Gamma", Closable: true}
-						case "disable":
-							items[0].Disabled = true
-						case "query-mismatch":
-							items[0].Label = "Zebra"
-						case "unclosable":
-							items[0].Closable = false
-						}
-					}
-				}, 700, 420)
-				tt.SetLocale("en")
-				tt.Frame()
+				}, testkit.WithSize(700, 420))
+				h.SetLocale("en")
+				h.Frame()
 
-				trigger, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
+				trigger, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
 				if !ok {
 					t.Fatal("missing Search tabs trigger")
 				}
-				clickAccess(tt, trigger)
-				tt.Frame()
-				tt.Type("alpha")
-				tt.Frame()
+				clickAccess(h, trigger)
+				h.Frame()
+				h.Type("alpha")
+				h.Frame()
 
-				dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+				dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 				if !ok {
 					t.Fatal("search dialog not open")
 				}
 
 				switch action {
 				case "select-click":
-					row, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Alpha Report")
+					row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Alpha Report")
 					if !ok {
 						t.Fatal("missing Alpha Report row")
 					}
-					x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-					tt.Press(x, y)
-					arm = true
-					tt.Release(x, y)
+					p := pt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+					h.Press(p, 0)
+					mutate()
+					h.Release(p)
 				case "enter":
-					arm = true
-					tt.Key(0, ui.KeyEnter)
+					mutate()
+					h.Key(0, ui.KeyEnter)
 				case "close-click":
-					btn, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close Alpha Report")
+					btn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Alpha Report")
 					if !ok {
 						t.Fatal("missing Close Alpha Report button")
 					}
-					x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-					tt.Press(x, y)
-					arm = true
-					tt.Release(x, y)
+					p := pt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+					h.Press(p, 0)
+					mutate()
+					h.Release(p)
 				}
 
 				switch mutation {
@@ -208,13 +200,13 @@ func TestTabsSearchDeferredCallbacksRevalidateLiveItems(t *testing.T) {
 							t.Fatalf("swap close-click closed %v, want [alpha]", closed)
 						}
 					} else {
-						if selected != "alpha" || !slices.Equal(activated, []string{"alpha"}) {
-							t.Fatalf("swap %s selected=%q activated=%v, want alpha [alpha]", action, selected, activated)
+						if selected.Peek() != "alpha" || !slices.Equal(activated, []string{"alpha"}) {
+							t.Fatalf("swap %s selected=%q activated=%v, want alpha [alpha]", action, selected.Peek(), activated)
 						}
 					}
 				default:
-					if len(activated) != 0 || len(closed) != 0 || selected != "beta" {
-						t.Fatalf("%s/%s unexpectedly mutated state: selected=%q activated=%v closed=%v", action, mutation, selected, activated, closed)
+					if len(activated) != 0 || len(closed) != 0 || selected.Peek() != "beta" {
+						t.Fatalf("%s/%s unexpectedly mutated state: selected=%q activated=%v closed=%v", action, mutation, selected.Peek(), activated, closed)
 					}
 				}
 			})
@@ -236,58 +228,55 @@ func TestTabsSearchRecentRestoreRevalidatesLiveSearchOptions(t *testing.T) {
 						oldCalls = append(oldCalls, id)
 					},
 				}
-				selected := ""
-				arm := false
-				tt := ui.NewTester(func(c *ui.Context) {
-					tabs.Tabs(c, &selected, nil, tabs.Options{
+				selected := ui.NewSignal("")
+				mutate := func() {
+					switch mutation {
+					case "replace-list":
+						searchOpts.RecentlyClosed = []tabs.TabSearchEntry{
+							{ID: "live-2", Label: "Fresh Workspace Tab", Subtitle: "new/live"},
+						}
+					case "clear-handler":
+						searchOpts.OnRestoreClosed = nil
+					case "swap-handler":
+						searchOpts.OnRestoreClosed = func(id string) {
+							newCalls = append(newCalls, id)
+						}
+					}
+				}
+				h := testkit.New(t, func() {
+					tabs.Tabs(selected, []tabs.Item(nil), tabs.Options{
 						Overflow:     tabs.TabOverflowCompress,
 						ReduceMotion: true,
 						Search:       searchOpts,
 					})
-					if arm {
-						arm = false
-						switch mutation {
-						case "replace-list":
-							// Replace RecentlyClosed slice header on the live TabSearchOptions after build.
-							searchOpts.RecentlyClosed = []tabs.TabSearchEntry{
-								{ID: "live-2", Label: "Fresh Workspace Tab", Subtitle: "new/live"},
-							}
-						case "clear-handler":
-							searchOpts.OnRestoreClosed = nil
-						case "swap-handler":
-							searchOpts.OnRestoreClosed = func(id string) {
-								newCalls = append(newCalls, id)
-							}
-						}
-					}
-				}, 640, 380)
-				tt.SetLocale("en")
-				tt.Frame()
+				}, testkit.WithSize(640, 380))
+				h.SetLocale("en")
+				h.Frame()
 
-				trigger, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
+				trigger, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
 				if !ok {
 					t.Fatal("missing Search tabs trigger")
 				}
-				clickAccess(tt, trigger)
-				tt.Frame()
+				clickAccess(h, trigger)
+				h.Frame()
 
-				dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+				dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 				if !ok {
 					t.Fatal("search dialog not open")
 				}
 
 				if action == "click" {
-					row, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Archived Alpha")
+					row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Archived Alpha")
 					if !ok {
 						t.Fatal("missing Archived Alpha recent row")
 					}
-					x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-					tt.Press(x, y)
-					arm = true
-					tt.Release(x, y)
+					p := pt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+					h.Press(p, 0)
+					mutate()
+					h.Release(p)
 				} else {
-					arm = true
-					tt.Key(0, ui.KeyEnter)
+					mutate()
+					h.Key(0, ui.KeyEnter)
 				}
 
 				switch mutation {
@@ -319,9 +308,9 @@ func TestTabsSearchEmptyIDRecentlyClosedRestoresOnClickAndEnter(t *testing.T) {
 	for _, action := range []string{"click", "enter"} {
 		t.Run(action, func(t *testing.T) {
 			var restored []string
-			selected := ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				tabs.Tabs(c, &selected, nil, tabs.Options{
+			selected := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, []tabs.Item(nil), tabs.Options{
 					Overflow:     tabs.TabOverflowCompress,
 					ReduceMotion: true,
 					Search: &tabs.TabSearchOptions{
@@ -334,37 +323,37 @@ func TestTabsSearchEmptyIDRecentlyClosedRestoresOnClickAndEnter(t *testing.T) {
 						},
 					},
 				})
-			}, 640, 380)
-			tt.SetLocale("en")
-			tt.Frame()
+			}, testkit.WithSize(640, 380))
+			h.SetLocale("en")
+			h.Frame()
 
-			trigger, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
+			trigger, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
 			if !ok {
 				t.Fatal("missing Search tabs trigger")
 			}
-			clickAccess(tt, trigger)
-			tt.Frame()
+			clickAccess(h, trigger)
+			h.Frame()
 
-			dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+			dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 			if !ok {
 				t.Fatal("search dialog not open")
 			}
 
 			if action == "click" {
-				row, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Untitled Scratchpad")
+				row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Untitled Scratchpad")
 				if !ok || row.Disabled {
 					t.Fatalf("expected enabled Untitled Scratchpad row: ok=%v info=%+v", ok, row)
 				}
-				clickAccess(tt, row)
+				clickAccess(h, row)
 			} else {
-				tt.Key(0, ui.KeyEnter)
+				h.Key(0, ui.KeyEnter)
 			}
-			tt.Frame()
+			h.Frame()
 
 			if !slices.Equal(restored, []string{""}) {
 				t.Fatalf("%s on empty-ID recent entry restored %v, want [\"\"]", action, restored)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
+			if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
 				t.Fatalf("popover remained open after %s restore of empty-ID recent entry", action)
 			}
 		})
@@ -372,9 +361,9 @@ func TestTabsSearchEmptyIDRecentlyClosedRestoresOnClickAndEnter(t *testing.T) {
 }
 
 func TestTabsSearchRecentRowDisabledWithoutRestoreCallback(t *testing.T) {
-	selected := "a"
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{
+	selected := ui.NewSignal("a")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			ReduceMotion: true,
 			Search: &tabs.TabSearchOptions{
@@ -384,31 +373,31 @@ func TestTabsSearchRecentRowDisabledWithoutRestoreCallback(t *testing.T) {
 				},
 			},
 		})
-	}, 640, 380)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(640, 380))
+	h.SetLocale("en")
+	h.Frame()
 
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
+	trigger, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
 	if !ok {
 		t.Fatal("missing Search tabs trigger")
 	}
-	clickAccess(tt, trigger)
-	tt.Frame()
+	clickAccess(h, trigger)
+	h.Frame()
 
-	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("search dialog not open")
 	}
-	row, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Archived Doc")
+	row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Archived Doc")
 	if !ok {
 		t.Fatal("missing Archived Doc recent row")
 	}
 	if !row.Disabled {
 		t.Fatalf("recent row without OnRestoreClosed must be disabled in access tree: %+v", row)
 	}
-	clickAccess(tt, row)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs"); !ok {
+	clickAccess(h, row)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); !ok {
 		t.Fatal("clicking disabled recent row without OnRestoreClosed dismissed popover")
 	}
 }

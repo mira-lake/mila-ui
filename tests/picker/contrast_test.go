@@ -4,48 +4,60 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestPopupSearchFocusAndSupportingTextContrast(t *testing.T) {
 	for _, opts := range contrastAppearances() {
-		app := theme.NewAppearance(opts)
-		tok := app.Tokens()
 		t.Run(fmt.Sprintf("%s/%s", opts.Mode, opts.LightPreset), func(t *testing.T) {
-			selected, query := "a", ""
-			choices := []picker.SelectOption{{ID: "a", Label: "Alpha", Description: "Balanced default", Meta: "128k"}, {ID: "b", Label: "Beta"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(18).Children(func() {
-					picker.Select(c, &selected, choices, picker.SelectOptions{
-						Label: "Model", Query: &query, PopupSearch: true,
-						SearchPlaceholder: "Filter models", PopupWidth: 260,
-					})
-				})
-			}, 360, 220)
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Model")
-			checkSearchRowFocus(t, tt, "Filter models", tok.Focus.Ring)
-			if opts.LightPreset == theme.PresetMoon {
-				writeMultiSelectEvidence(t, tt.Image(), fmt.Sprintf("popup-search-%s.png", opts.Mode))
+			selected := ui.NewSignal("a")
+			query := ui.NewSignal("")
+			choices := []picker.SelectOption{
+				{ID: "a", Label: "Alpha", Description: "Balanced default", Meta: "128k"},
+				{ID: "b", Label: "Beta"},
 			}
-			tt.SetScale(3)
-			row, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+			h := testkit.New(t, func() {
+				ui.Column().
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Size(s.Fill, s.Fill), s.Background(theme.TokensOf().Get().Surface.Canvas), s.Padding(18))
+					})).
+					Children(func() {
+						picker.Select(selected, choices, picker.SelectOptions{
+							Label:             "Model",
+							Query:             query,
+							PopupSearch:       true,
+							SearchPlaceholder: "Filter models",
+							PopupWidth:        260,
+						})
+					})
+			}, testkit.WithSize(360, 220), testkit.WithAppearanceOptions(opts))
+			tok := h.Tokens().Peek()
+
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Model")
+			checkSearchRowFocus(t, h.Tester, "Filter models", tok.Focus.Ring)
+			if opts.LightPreset == theme.PresetMoon {
+				writeMultiSelectEvidence(t, h.Image(), fmt.Sprintf("popup-search-%s.png", opts.Mode))
+			}
+			h.SetScale(3)
+			row, ok := h.AccessByRole(ui.RoleListItem, "Alpha")
 			if !ok || !row.Selected {
 				t.Fatal("missing selected row")
 			}
 			for _, pressed := range []bool{false, true} {
 				if pressed {
-					tt.Press(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+					h.Press(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}, 0)
 				}
 				r := row.Bounds
-				p := tt.Image().RGBAAt(int(3*(r.X+r.W*.65)), int(3*(r.Y+r.H/2)))
-				bg := ui.RGB(p.R, p.G, p.B)
-				checkTextContrast(t, tt, "Balanced default", bg)
-				checkTextContrast(t, tt, "128k", bg)
+				p := h.Image().RGBAAt(int(3*(r.X+r.W*.65)), int(3*(r.Y+r.H/2)))
+				bg := s.RGB(p.R, p.G, p.B)
+				checkTextContrast(t, h.Tester, "Balanced default", bg)
+				checkTextContrast(t, h.Tester, "128k", bg)
 			}
-			tt.CancelPress()
+			h.CancelPress()
 		})
 	}
 }
@@ -60,7 +72,7 @@ func contrastAppearances() []theme.AppearanceOptions {
 	return options
 }
 
-func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
+func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg s.Color) {
 	t.Helper()
 	r, ok := tt.Find(label)
 	if !ok || r.W <= 0 || r.H <= 0 {
@@ -71,7 +83,7 @@ func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
 	for y := int(3*r.Y) + 1; y < int(3*(r.Y+r.H))-1; y++ {
 		for x := int(3*r.X) + 1; x < int(3*(r.X+r.W))-1; x++ {
 			p := img.RGBAAt(x, y)
-			peak = max(peak, theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), bg))
+			peak = max(peak, theme.ContrastRatio(s.RGB(p.R, p.G, p.B), bg))
 		}
 	}
 	if peak < theme.ContrastNormalText {
@@ -79,7 +91,7 @@ func checkTextContrast(t *testing.T, tt *ui.Tester, label string, bg ui.Color) {
 	}
 }
 
-func checkSearchRowFocus(t *testing.T, tt *ui.Tester, label string, ink ui.Color) {
+func checkSearchRowFocus(t *testing.T, tt *ui.Tester, label string, ink s.Color) {
 	t.Helper()
 	field, ok := tt.AccessByRole(ui.RoleTextField, label)
 	if !ok || !tt.Focused(label) {

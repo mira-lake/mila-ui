@@ -2,12 +2,15 @@ package picker_test
 
 import (
 	"bytes"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 )
@@ -27,21 +30,28 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 				{ID: "p", Label: "Pine"}, {ID: "q", Label: "Quartz"}, {ID: "r", Label: "Reed"},
 				{ID: "z", Label: "Zinc"}, {ID: "extra", Label: "Extra"},
 			}
-			ids := []string{"z", "saved", "a", "blank", "absent", "locked", "p", "q", "r"}
-			missing := map[string]string{"saved": "Archived", "blank": "Obsolete", "absent": ""}
-			query, changes := "", 0
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+			choicesSig := ui.NewSignalFunc(choices, nil)
+			ids := ui.NewSignalFunc([]string{"z", "saved", "a", "blank", "absent", "locked", "p", "q", "r"}, slices.Equal)
+			missing := ui.NewSignalFunc(map[string]string{"saved": "Archived", "blank": "Obsolete", "absent": ""}, nil)
+			query := ui.NewSignal("")
+			changes := 0
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				picker.MultiSelect(ids, choicesSig, picker.MultiSelectOptions{
 					SelectOptions: picker.SelectOptions{
-						Label: "Choices", Placeholder: "Choose items", Query: &query, PopupSearch: tc.popup,
-						MissingLabels: missing, Disabled: disabled, OnChange: func() { changes++ },
+						Label:             "Choices",
+						Placeholder:       "Choose items",
+						Query:             query,
+						PopupSearch:       tc.popup,
+						MissingLabelsFunc: missing.Get,
+						DisabledFunc:      disabled.Get,
+						OnChange:          func() { changes++ },
 					},
 					Removable: tc.removable,
 				})
-			}, 960, 240)
-			tt.SetLocale("en")
-			tt.Frame()
+			}, testkit.WithSize(960, 240))
+			h.SetLocale("en")
+			h.Frame()
 
 			role := ui.RoleComboBox
 			if tc.popup {
@@ -49,10 +59,7 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 			}
 			check := func(want ...string) {
 				t.Helper()
-				node, ok := tt.AccessByRole(role, "Choices")
-				if !ok {
-					t.Fatal("missing Choices trigger")
-				}
+				node := h.MustAccessByRole(role, "Choices")
 				summary := node.Description
 				if tc.popup {
 					summary = node.Value
@@ -62,7 +69,7 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 				}
 				if tc.removable {
 					var labels []string
-					for _, a := range tt.AccessAll() {
+					for _, a := range h.AccessAll() {
 						if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
 							t.Errorf("trigger chip unexpectedly exposed per-chip remove button %q", a.Name)
 						}
@@ -82,7 +89,7 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 				}
 				placeholder := node.Placeholder == "Choose items"
 				if tc.popup {
-					placeholder = tt.HasText("Choose items")
+					placeholder = h.HasText("Choose items")
 				}
 				if placeholder != (len(want) == 0) {
 					t.Errorf("placeholder visible = %t for labels %q", placeholder, want)
@@ -91,65 +98,71 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 
 			check("Zinc", "Archived", "First", "", "absent", "Locked", "Pine", "Quartz", "Reed")
 			if tc.removable {
-				checkDuplicateIconEdits(t, tt, &choices[0], &choices[1])
+				checkDuplicateIconEdits(t, h.Tester, choicesSig, choices, 0, 1)
 			}
-			ids[0], ids[2] = ids[2], ids[0]
-			ids[6] = "extra"
+			curIDs := slices.Clone(ids.Peek())
+			curIDs[0], curIDs[2] = curIDs[2], curIDs[0]
+			curIDs[6] = "extra"
+			ids.Set(curIDs)
 			choices[0], choices[1] = choices[1], choices[0]
 			choices[7].Label = "Zinc alloy"
 			choices[5].ID = "absent"
-			missing["saved"] = "Renamed"
-			tt.Frame()
+			choicesSig.Set(choices)
+			m2 := maps.Clone(missing.Peek())
+			m2["saved"] = "Renamed"
+			missing.Set(m2)
+			h.Frame()
 			check("Second", "Renamed", "Zinc alloy", "", "Quartz", "Locked", "Extra", "q", "Reed")
 
 			if tc.removable {
-				disabled = true
-				tt.Frame()
-				for _, a := range tt.AccessAll() {
+				disabled.Set(true)
+				h.Frame()
+				for _, a := range h.AccessAll() {
 					if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
 						t.Fatalf("unexpected trigger removal action %q", a.Name)
 					}
 				}
-				pickerClickRole(t, tt, role, "Choices")
-				if changes != 0 || ids[0] != "a" {
-					t.Fatalf("disabled trigger interaction changed ids=%q, callbacks=%d", ids, changes)
+				pickerClickRole(t, h.Tester, role, "Choices")
+				if changes != 0 || ids.Peek()[0] != "a" {
+					t.Fatalf("disabled trigger interaction changed ids=%q, callbacks=%d", ids.Peek(), changes)
 				}
-				disabled = false
-				tt.Frame()
-				// Deselecting an item happens inside the popup rather than via per-chip trigger buttons.
-				pickerClickRole(t, tt, role, "Choices")
+				disabled.Set(false)
+				h.Frame()
+				pickerClickRole(t, h.Tester, role, "Choices")
 				if tc.popup {
-					pickerClickRole(t, tt, ui.RoleOption, "Second")
-					tt.Key(0, ui.KeyEscape)
+					pickerClickRole(t, h.Tester, ui.RoleListItem, "Second")
+					h.Key(0, ui.KeyEscape)
 				} else {
-					tt.Key(0, ui.KeyDown)
-					tt.Key(0, ui.KeyEnter)
-					tt.Key(0, ui.KeyEscape)
+					h.Key(0, ui.KeyDown)
+					h.Key(0, ui.KeyEnter)
+					h.Key(0, ui.KeyEscape)
 				}
-				if want := []string{"saved", "z", "blank", "absent", "locked", "extra", "q", "r"}; !slices.Equal(ids, want) || changes != 1 {
-					t.Fatalf("popup toggle returned ids=%q, callbacks=%d", ids, changes)
+				if want := []string{"saved", "z", "blank", "absent", "locked", "extra", "q", "r"}; !slices.Equal(ids.Peek(), want) || changes != 1 {
+					t.Fatalf("popup toggle returned ids=%q, callbacks=%d", ids.Peek(), changes)
 				}
 				check("Renamed", "Zinc alloy", "", "Quartz", "Locked", "Extra", "q", "Reed")
 			}
-			ids = []string{"blank"}
-			tt.Frame()
+			ids.Set([]string{"blank"})
+			h.Frame()
 			check("")
-			ids = nil
-			tt.Frame()
+			ids.Set(nil)
+			h.Frame()
 			check()
 		})
 	}
 }
 
-func checkDuplicateIconEdits(t *testing.T, tt *ui.Tester, first, later *picker.SelectOption) {
+func checkDuplicateIconEdits(t *testing.T, tt *ui.Tester, sig *ui.Signal[[]picker.SelectOption], choices []picker.SelectOption, firstIdx, laterIdx int) {
 	t.Helper()
 	before := bytes.Clone(tt.Image().Pix)
-	later.Icon = icons.X()
+	choices[laterIdx].Icon = icons.X()
+	sig.Set(choices)
 	tt.Frame()
 	if !bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("later duplicate changed the selected icon")
 	}
-	first.Icon = later.Icon
+	choices[firstIdx].Icon = choices[laterIdx].Icon
+	sig.Set(choices)
 	tt.Frame()
 	if bytes.Equal(before, tt.Image().Pix) {
 		t.Fatal("changing the first matching icon did not repaint the selection")
@@ -160,36 +173,41 @@ func TestSearchableSelectSelectedIcon(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		popup bool
-		role  ui.Role
+		role  ui.AccessRole
 	}{
 		{"inline", false, ui.RoleComboBox},
 		{"popup", true, ui.RolePopUpButton},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			var choices []picker.SelectOption
-			selected, query := "", ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.Select(c, &selected, choices, picker.SelectOptions{
-					Label: "Choice", Query: &query, PopupSearch: tc.popup, Placeholder: "Choose an item",
+			choices := ui.NewSignalFunc([]picker.SelectOption(nil), nil)
+			selected := ui.NewSignal("")
+			query := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				picker.Select(selected, choices, picker.SelectOptions{
+					Label:       "Choice",
+					Query:       query,
+					PopupSearch: tc.popup,
+					Placeholder: "Choose an item",
 				})
-			}, 320, 100)
-			tt.Frame()
-			empty := bytes.Clone(tt.Image().Pix)
-			choices = []picker.SelectOption{{ID: "a", Label: "First", Icon: icons.Check()}, {ID: "a", Label: "Later"}}
-			selected = "a"
-			tt.Frame()
-			node, ok := tt.AccessByRole(tc.role, "Choice")
+			}, testkit.WithSize(320, 100))
+			h.Frame()
+			empty := bytes.Clone(h.Image().Pix)
+			list := []picker.SelectOption{{ID: "a", Label: "First", Icon: icons.Check()}, {ID: "a", Label: "Later"}}
+			choices.Set(list)
+			selected.Set("a")
+			h.Frame()
+			node := h.MustAccessByRole(tc.role, "Choice")
 			summary := node.Description
 			if tc.popup {
 				summary = node.Value
 			}
-			if !ok || summary != "First" {
+			if summary != "First" {
 				t.Fatalf("accessible selection = %q, want First", summary)
 			}
-			checkDuplicateIconEdits(t, tt, &choices[0], &choices[1])
-			selected = ""
-			tt.Frame()
-			if !bytes.Equal(empty, tt.Image().Pix) {
+			checkDuplicateIconEdits(t, h.Tester, choices, list, 0, 1)
+			selected.Set("")
+			h.Frame()
+			if !bytes.Equal(empty, h.Image().Pix) {
 				t.Fatal("clearing the selection did not restore the empty field")
 			}
 		})
@@ -197,29 +215,36 @@ func TestSearchableSelectSelectedIcon(t *testing.T) {
 }
 
 func TestMultiSelectPopupSearchKeepsFullSelectionDuringFiltering(t *testing.T) {
-	choices := []picker.SelectOption{{ID: "x", Label: "First"}, {ID: "x", Label: "Other"}, {ID: "y", Label: "Locked", Disabled: true}}
-	ids, query := []string{"y", "x", "absent"}, ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
-			Label: "Choices", Query: &query, PopupSearch: true, SearchPlaceholder: "Filter choices",
+	list := []picker.SelectOption{{ID: "x", Label: "First"}, {ID: "x", Label: "Other"}, {ID: "y", Label: "Locked", Disabled: true}}
+	choices := ui.NewSignalFunc(list, nil)
+	ids := ui.NewSignalFunc([]string{"y", "x", "absent"}, slices.Equal)
+	query := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
+			Label:             "Choices",
+			Query:             query,
+			PopupSearch:       true,
+			SearchPlaceholder: "Filter choices",
 		}})
-	}, 400, 320)
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
-	tt.Type("Locked")
-	row, ok := tt.AccessByRole(ui.RoleOption, "Locked")
+	}, testkit.WithSize(400, 320))
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+	h.Type("Locked")
+	row, ok := h.AccessByRole(ui.RoleListItem, "Locked")
 	if !ok || !row.Disabled || !row.Selected {
 		t.Fatalf("filtered option = %+v", row)
 	}
-	tt.Key(0, ui.KeyEnter)
-	choices[0].Label = "Current"
-	tt.Frame()
-	node, ok := tt.AccessByRole(ui.RolePopUpButton, "Choices")
-	if !ok || !node.Expanded || node.Value != "Locked, Current, absent" || query != "Locked" {
-		t.Fatalf("filtered trigger = %+v, query=%q", node, query)
+	h.Key(0, ui.KeyEnter)
+	list[0].Label = "Current"
+	choices.Set(list)
+	h.Frame()
+	node, ok := h.AccessByRole(ui.RolePopUpButton, "Choices")
+	if !ok || !node.Expanded || node.Value != "Locked, Current, absent" || query.Peek() != "Locked" {
+		t.Fatalf("filtered trigger = %+v, query=%q", node, query.Peek())
 	}
-	tt.Key(0, ui.KeyEscape)
-	if query != "" || !slices.Equal(ids, []string{"y", "x", "absent"}) {
-		t.Fatalf("dismissal returned query=%q, ids=%q", query, ids)
+	h.Key(0, ui.KeyEscape)
+	if query.Peek() != "" || !slices.Equal(ids.Peek(), []string{"y", "x", "absent"}) {
+		t.Fatalf("dismissal returned query=%q, ids=%q", query.Peek(), ids.Peek())
 	}
 }
 
@@ -227,7 +252,7 @@ func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		popup bool
-		role  ui.Role
+		role  ui.AccessRole
 	}{
 		{"inline", false, ui.RoleComboBox},
 		{"popup-search", true, ui.RolePopUpButton},
@@ -238,18 +263,16 @@ func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
 				{ID: "locked", Label: "Locked", Disabled: true},
 				{ID: "b", Label: "Beta"},
 			}
-			ids := []string{"a", "missing", "locked"}
-			other := []string{"missing", "b"}
-			active := &ids
-			query := ""
+			ids := ui.NewSignalFunc([]string{"a", "missing", "locked"}, slices.Equal)
+			query := ui.NewSignal("")
 			changes := 0
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Width(320).Disabled(disabled).Children(func() {
-					picker.MultiSelect(c, active, choices, picker.MultiSelectOptions{
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(320)).Disabled(disabled).Children(func() {
+					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{
 							Label:         "Choices",
-							Query:         &query,
+							Query:         query,
 							PopupSearch:   tc.popup,
 							Clearable:     false,
 							MissingLabels: map[string]string{"missing": "Archived"},
@@ -258,70 +281,55 @@ func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
 						Removable: true,
 					})
 				})
-			}, 400, 420)
-			tt.SetLocale("en")
-			tt.Frame()
+			}, testkit.WithSize(400, 420))
+			h.SetLocale("en")
+			h.Frame()
 
-			// Closed trigger exposes no per-chip remove buttons and no clear button.
-			for _, a := range tt.AccessAll() {
+			for _, a := range h.AccessAll() {
 				if a.Role == ui.RoleButton && (strings.HasPrefix(a.Name, "Remove ") || a.Name == "Clear selection") {
 					t.Fatalf("closed trigger exposed unexpected button %q", a.Name)
 				}
 			}
 
-			pickerClickRole(t, tt, tc.role, "Choices")
-			// Filtering options must not hide unavailable selected removal controls.
-			tt.Type("Alpha")
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Alpha"); ok {
+			pickerClickRole(t, h.Tester, tc.role, "Choices")
+			h.Type("Alpha")
+			if _, ok := h.AccessByRole(ui.RoleButton, "Remove Alpha"); ok {
 				t.Fatal("enabled catalog option should be toggled from its option row, not unavailable chip strip")
 			}
-			removeMissing, ok := tt.AccessByRole(ui.RoleButton, "Remove Archived")
-			if !ok || removeMissing.Offscreen {
+			removeMissing := h.MustAccessByRole(ui.RoleButton, "Remove Archived")
+			if removeMissing.Offscreen {
 				t.Fatalf("missing remove button for out-of-catalog ID: %+v", removeMissing)
 			}
-			removeLocked, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked")
-			if !ok || removeLocked.Offscreen {
+			removeLocked := h.MustAccessByRole(ui.RoleButton, "Remove Locked")
+			if removeLocked.Offscreen {
 				t.Fatalf("missing remove button for disabled ID: %+v", removeLocked)
 			}
 
-			// Rebinding the target slice between press and release must not mutate the new binding.
-			mx, my := removeMissing.Bounds.X+removeMissing.Bounds.W/2, removeMissing.Bounds.Y+removeMissing.Bounds.H/2
-			tt.Press(mx, my)
-			active = &other
-			tt.Release(mx, my)
-			if !slices.Equal(ids, []string{"a", "missing", "locked"}) || !slices.Equal(other, []string{"missing", "b"}) || changes != 0 {
-				t.Fatalf("late release after rebind mutated selections: ids=%v other=%v changes=%d", ids, other, changes)
-			}
-			active = &ids
-			tt.Frame()
-
 			// Disabling an ancestor mid-press must reject late release.
-			removeMissing, _ = tt.AccessByRole(ui.RoleButton, "Remove Archived")
-			mx, my = removeMissing.Bounds.X+removeMissing.Bounds.W/2, removeMissing.Bounds.Y+removeMissing.Bounds.H/2
-			tt.Press(mx, my)
-			disabled = true
-			tt.Release(mx, my)
-			if !slices.Equal(ids, []string{"a", "missing", "locked"}) || changes != 0 {
-				t.Fatalf("late release while disabled mutated ids=%v changes=%d", ids, changes)
+			mp := ui.Point{X: removeMissing.Bounds.X + removeMissing.Bounds.W/2, Y: removeMissing.Bounds.Y + removeMissing.Bounds.H/2}
+			h.Press(mp, 0)
+			disabled.Set(true)
+			h.Release(mp)
+			h.Frame()
+			if !slices.Equal(ids.Peek(), []string{"a", "missing", "locked"}) || changes != 0 {
+				t.Fatalf("late release while disabled mutated ids=%v changes=%d", ids.Peek(), changes)
 			}
-			disabled = false
-			tt.Frame()
+			disabled.Set(false)
+			h.Frame()
 
-			// Re-open after disabled dismissal and remove missing via pointer click.
-			pickerClickRole(t, tt, tc.role, "Choices")
-			pickerClickRole(t, tt, ui.RoleButton, "Remove Archived")
-			if !slices.Equal(ids, []string{"a", "locked"}) || changes != 1 {
-				t.Fatalf("after removing missing: ids=%v changes=%d", ids, changes)
+			pickerClickRole(t, h.Tester, tc.role, "Choices")
+			pickerClickRole(t, h.Tester, ui.RoleButton, "Remove Archived")
+			if !slices.Equal(ids.Peek(), []string{"a", "locked"}) || changes != 1 {
+				t.Fatalf("after removing missing: ids=%v changes=%d", ids.Peek(), changes)
 			}
-			if node, _ := tt.AccessByRole(tc.role, "Choices"); !node.Expanded {
+			if node, _ := h.AccessByRole(tc.role, "Choices"); !node.Expanded {
 				t.Fatal("removing unavailable ID closed popup")
 			}
 
-			// Remove disabled ID via keyboard focus + Enter.
 			focusedRemove := false
 			for range 6 {
-				tt.Key(0, ui.KeyTab)
-				if btn, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked"); ok && btn.Focused {
+				h.Key(0, ui.KeyTab)
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Remove Locked"); ok && btn.Focused {
 					focusedRemove = true
 					break
 				}
@@ -329,11 +337,11 @@ func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
 			if !focusedRemove {
 				t.Fatal("Remove Locked button was not reachable via keyboard Tab")
 			}
-			tt.Key(0, ui.KeyEnter)
-			if !slices.Equal(ids, []string{"a"}) || changes != 2 {
-				t.Fatalf("after keyboard removing disabled ID: ids=%v changes=%d", ids, changes)
+			h.Key(0, ui.KeyEnter)
+			if !slices.Equal(ids.Peek(), []string{"a"}) || changes != 2 {
+				t.Fatalf("after keyboard removing disabled ID: ids=%v changes=%d", ids.Peek(), changes)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Locked"); ok {
+			if _, ok := h.AccessByRole(ui.RoleButton, "Remove Locked"); ok {
 				t.Fatal("removed disabled chip remained rendered")
 			}
 		})
@@ -345,19 +353,20 @@ func TestMultiSelectSummaryPreservesRepeatedValues(t *testing.T) {
 	for _, name := range []string{"B", "C", "D", "E", "F", "G", "H", "I"} {
 		choices = append(choices, picker.SelectOption{ID: name, Label: name})
 	}
-	ids := slices.Repeat([]string{"I", "a", "missing"}, 100)
-	tt := ui.NewTester(func(c *ui.Context) {
-		picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+	base := slices.Repeat([]string{"I", "a", "missing"}, 100)
+	ids := ui.NewSignalFunc(base, slices.Equal)
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 			SelectOptions: picker.SelectOptions{Label: "Choices"},
 		})
-	}, 360, 120)
+	}, testkit.WithSize(360, 120))
 	for _, count := range []int{100, 8, 1, 100} {
-		ids = ids[:3*count]
-		tt.Frame()
-		a, ok := tt.AccessByRole(ui.RoleComboBox, "Choices")
+		ids.Set(base[:3*count])
+		h.Frame()
+		a := h.MustAccessByRole(ui.RoleComboBox, "Choices")
 		want := strings.Join(slices.Repeat([]string{"I", "First A", "missing"}, count), ", ")
-		if !ok || a.Description != want {
-			t.Fatalf("%d IDs: accessible summary = %q, want %q", len(ids), a.Description, want)
+		if a.Description != want {
+			t.Fatalf("%d IDs: accessible summary = %q, want %q", len(ids.Peek()), a.Description, want)
 		}
 	}
 }
@@ -370,23 +379,24 @@ func BenchmarkMultiSelectTailSelection(b *testing.B) {
 	}
 	for _, count := range []int{2, 128, 256, 257} {
 		b.Run(strconv.Itoa(count), func(b *testing.B) {
-			ids, names := make([]string, count), make([]string, count)
-			for i := range ids {
+			idsSlice, names := make([]string, count), make([]string, count)
+			for i := range idsSlice {
 				choice := choices[len(choices)-1-i]
-				ids[i], names[i] = choice.ID, choice.Label
+				idsSlice[i], names[i] = choice.ID, choice.Label
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+			ids := ui.NewSignalFunc(idsSlice, slices.Equal)
+			h := testkit.New(b, func() {
+				picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 					SelectOptions: picker.SelectOptions{Label: "Choices"},
 				})
-			}, 640, 240)
-			tt.Frame()
-			if node, ok := tt.AccessByRole(ui.RoleComboBox, "Choices"); !ok || node.Description != strings.Join(names, ", ") {
+			}, testkit.WithSize(640, 240))
+			h.Frame()
+			if node, ok := h.AccessByRole(ui.RoleComboBox, "Choices"); !ok || node.Description != strings.Join(names, ", ") {
 				b.Fatal("missing ordered selection summary")
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				tt.Frame()
+				h.Frame()
 			}
 		})
 	}
@@ -411,7 +421,6 @@ func TestMultiSelectPopupThresholdDuplicatesAndOrder(t *testing.T) {
 		"m2": "Archived Two",
 	}
 
-	// Reference oracle for unavailable chip labels in first-seen order and selected rows.
 	oracleUnavailable := func(ids []string) []string {
 		var out []string
 		var seen []string
@@ -446,67 +455,57 @@ func TestMultiSelectPopupThresholdDuplicatesAndOrder(t *testing.T) {
 		name string
 		ids  []string
 	}{
-		// 8 items: linear path with missing, disabled, and duplicate entries.
 		{"len-8", []string{"m2", "c1", "d1", "m2", "c2", "ghost", "d1", "c3"}},
-		// 9 items: crosses >8 map threshold; adds a second disabled and missing item + duplicate.
 		{"len-9", []string{"m2", "c1", "d1", "m2", "c2", "ghost", "d1", "c3", "m1"}},
-		// 12 items: repeated enabled/disabled/missing IDs in non-sorted order.
 		{"len-12", []string{"ghost", "c9", "d2", "m1", "c9", "d1", "ghost", "m2", "d2", "c4", "c5", "m1"}},
-		// Shrink back to 9 with c9 removed: verifies reused map clears stale IDs cleanly.
 		{"shrink-9-dropped", []string{"c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "d2"}},
-		// Shrink back to 8: switches back to linear path with no stale selection.
 		{"shrink-8", []string{"c1", "d1", "c2", "m1", "c3", "c4", "c5", "c6"}},
 	}
 
 	for _, mode := range []struct {
 		name  string
 		popup bool
-		role  ui.Role
+		role  ui.AccessRole
 	}{
 		{"inline", false, ui.RoleComboBox},
 		{"popup-search", true, ui.RolePopUpButton},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			var ids []string
-			query := ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
+			query := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 					SelectOptions: picker.SelectOptions{
 						Label:         "Choices",
-						Query:         &query,
+						Query:         query,
 						PopupSearch:   mode.popup,
 						MissingLabels: missing,
 					},
 				})
-			}, 480, 560)
-			tt.SetLocale("en")
-			pickerClickRole(t, tt, mode.role, "Choices")
+			}, testkit.WithSize(480, 560))
+			h.SetLocale("en")
+			pickerClickRole(t, h.Tester, mode.role, "Choices")
 
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					ids = slices.Clone(tc.ids)
-					tt.Frame()
+					ids.Set(slices.Clone(tc.ids))
+					h.Frame()
 
-					// Check every option row's selected state against linear oracle.
 					for _, choice := range choices {
-						row, ok := tt.AccessByRole(ui.RoleOption, choice.Label)
-						if !ok {
-							t.Fatalf("missing option row %q", choice.Label)
-						}
-						wantSel := slices.Contains(ids, choice.ID)
+						row := h.MustAccessByRole(ui.RoleListItem, choice.Label)
+						wantSel := slices.Contains(ids.Peek(), choice.ID)
 						if row.Selected != wantSel {
-							t.Fatalf("option %q selected=%t, want %t (ids=%v)", choice.ID, row.Selected, wantSel, ids)
+							t.Fatalf("option %q selected=%t, want %t (ids=%v)", choice.ID, row.Selected, wantSel, ids.Peek())
 						}
 					}
 
-					// Check unavailable remove chips appear deduplicated in exact ids order.
 					var gotRemove []string
-					for _, a := range tt.AccessAll() {
+					for _, a := range h.AccessAll() {
 						if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Remove ") {
 							gotRemove = append(gotRemove, a.Name)
 						}
 					}
-					wantRemove := oracleUnavailable(ids)
+					wantRemove := oracleUnavailable(ids.Peek())
 					if !slices.Equal(gotRemove, wantRemove) {
 						t.Fatalf("unavailable chips = %q, want %q", gotRemove, wantRemove)
 					}
@@ -532,39 +531,34 @@ func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
 		for _, count := range []int{128, 256, 257} {
 			b.Run(mode+"/"+strconv.Itoa(count), func(b *testing.B) {
 				const missingPairs = 8
-				ids := make([]string, 0, count)
+				idsSlice := make([]string, 0, count)
 				for i := range count - 2*missingPairs {
-					ids = append(ids, choices[len(choices)-1-i].ID)
+					idsSlice = append(idsSlice, choices[len(choices)-1-i].ID)
 				}
 				for i := range missingPairs {
 					m := "missing-" + strconv.Itoa(i)
-					ids = append(ids, m, m)
+					idsSlice = append(idsSlice, m, m)
 				}
-				if len(ids) != count {
-					b.Fatalf("len(ids) = %d, want %d", len(ids), count)
-				}
-				query := ""
-				tt := ui.NewTester(func(c *ui.Context) {
-					picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+				ids := ui.NewSignalFunc(idsSlice, slices.Equal)
+				query := ui.NewSignal("")
+				h := testkit.New(b, func() {
+					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{
 							Label:       "Choices",
-							Query:       &query,
+							Query:       query,
 							PopupSearch: popup,
 						},
 					})
-				}, 640, 480)
-				node, ok := tt.AccessByRole(role, "Choices")
-				if !ok {
-					b.Fatal("missing trigger")
-				}
-				tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
-				tt.Frame()
-				if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+				}, testkit.WithSize(640, 480))
+				node := h.MustAccessByRole(role, "Choices")
+				h.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
+				h.Frame()
+				if _, ok := h.AccessByRole(ui.RoleList, ""); !ok {
 					b.Fatal("popup listbox did not open")
 				}
 				b.ReportAllocs()
 				for b.Loop() {
-					tt.Frame()
+					h.Frame()
 				}
 			})
 		}

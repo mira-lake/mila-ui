@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,93 +19,108 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 		for _, width := range []int{160, 640} {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("search=%v/width=%d/dark=%v", search, width, dark), func(t *testing.T) {
-					selected, other, query := "a", "b", ""
+					selected := ui.NewSignal("a")
+					other := ui.NewSignal("b")
+					query := ui.NewSignal("")
 					changes := 0
-					variant := picker.SelectMinimal
-					loading, failed, disabled := false, false, false
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Fill().Padding(8).Gap(16).Children(func() {
-							o := picker.SelectOptions{Label: "Channel", Variant: variant, Clearable: true, Loading: loading, Disabled: disabled, OnChange: func() { changes++ }}
+					variant := ui.NewSignal(picker.SelectMinimal)
+					loading := ui.NewSignal(false)
+					failed := ui.NewSignal(false)
+					disabled := ui.NewSignal(false)
+					mode := theme.AppearanceLight
+					if dark {
+						mode = theme.AppearanceDark
+					}
+					h := testkit.New(t, func() {
+						ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(8), s.Gap(16)).Children(func() {
+							o := picker.SelectOptions{
+								Label:        "Channel",
+								VariantFunc:  variant.Get,
+								Clearable:    true,
+								LoadingFunc:  loading.Get,
+								DisabledFunc: disabled.Get,
+								ErrorFunc: func() string {
+									if failed.Get() {
+										return "Choices unavailable"
+									}
+									return ""
+								},
+								OnChange: func() { changes++ },
+							}
 							if search {
-								o.Query = &query
+								o.Query = query
 							}
-							if failed {
-								o.Error = "Choices unavailable"
-							}
-							c.Key("first")
-							picker.Select(c, &selected, []picker.SelectOption{
+							picker.Select(selected, []picker.SelectOption{
 								{ID: "a", Label: "很长的中文名称 and an extended English selected label", Group: "Published"},
 								{ID: "locked", Label: "Locked", Group: "Drafts", Disabled: true},
 								{ID: "b", Label: "Beta", Group: "Drafts"},
 							}, o)
-							c.Key("second")
-							picker.Select(c, &other, pickerChoices(), picker.SelectOptions{Label: "Other", Variant: picker.SelectMinimal})
+							picker.Select(other, pickerChoices(), picker.SelectOptions{Label: "Other", Variant: picker.SelectMinimal})
 						})
-					}, width, 500)
+					}, testkit.WithSize(float32(width), 500), testkit.WithMode(mode))
+
 					role := ui.RolePopUpButton
 					if search {
 						role = ui.RoleComboBox
 					}
-					node, ok := tt.AccessByRole(role, "Channel")
+					node, ok := h.AccessByRole(role, "Channel")
 					if !ok || node.Bounds.X < 8 || node.Bounds.X+node.Bounds.W > float32(width-7) {
 						t.Fatalf("minimal trigger escaped: %v", node.Bounds)
 					}
-					pickerClickRole(t, tt, role, "Channel")
+					pickerClickRole(t, h.Tester, role, "Channel")
 					if search {
-						tt.Type("Beta")
-						// Appearance changes retain the editor, query and popup identity.
-						variant = picker.SelectDefault
-						tt.Frame()
-						variant = picker.SelectMinimal
-						tt.Frame()
-						if query != "Beta" || changes != 0 || selected != "a" {
-							t.Fatalf("appearance reset editor or confirmed a value: query=%q selected=%q changes=%d", query, selected, changes)
+						h.Type("Beta")
+						variant.Set(picker.SelectDefault)
+						h.Frame()
+						variant.Set(picker.SelectMinimal)
+						h.Frame()
+						if query.Peek() != "Beta" || changes != 0 || selected.Peek() != "a" {
+							t.Fatalf("appearance reset editor or confirmed a value: query=%q selected=%q changes=%d", query.Peek(), selected.Peek(), changes)
 						}
 					} else {
-						tt.Key(0, ui.KeyDown)
+						h.Key(0, ui.KeyDown)
 					}
-					tt.Key(0, ui.KeyEnter)
-					if selected != "b" || other != "b" || changes != 1 {
-						t.Fatalf("native confirmation/instance boundary failed: %q/%q/%d", selected, other, changes)
+					h.Key(0, ui.KeyEnter)
+					if selected.Peek() != "b" || other.Peek() != "b" || changes != 1 {
+						t.Fatalf("native confirmation/instance boundary failed: %q/%q/%d", selected.Peek(), other.Peek(), changes)
 					}
 					for _, unavailable := range []string{"loading", "error"} {
-						loading, failed = unavailable == "loading", unavailable == "error"
-						tt.Frame()
-						pickerClickRole(t, tt, role, "Channel")
-						if loading && !tt.HasText("正在读取选项…") {
-							t.Fatalf("missing loading state: %v", tt.Texts())
+						loading.Set(unavailable == "loading")
+						failed.Set(unavailable == "error")
+						h.Frame()
+						pickerClickRole(t, h.Tester, role, "Channel")
+						if loading.Peek() && !h.HasText("正在读取选项…") {
+							t.Fatalf("missing loading state: %v", h.Texts())
 						}
-						if failed && !tt.HasText("Choices unavailable") {
+						if failed.Peek() && !h.HasText("Choices unavailable") {
 							t.Fatal("missing failure")
 						}
-						tt.Key(0, ui.KeyDown)
-						tt.Key(0, ui.KeyEnter)
-						tt.Key(0, ui.KeyEscape)
-						if selected != "b" || changes != 1 {
+						h.Key(0, ui.KeyDown)
+						h.Key(0, ui.KeyEnter)
+						h.Key(0, ui.KeyEscape)
+						if selected.Peek() != "b" || changes != 1 {
 							t.Fatal("unavailable options changed value")
 						}
 					}
-					loading, failed = false, false
-					tt.Frame()
+					loading.Set(false)
+					failed.Set(false)
+					h.Frame()
 					if search {
-						pickerClickRole(t, tt, role, "Channel")
-						tt.Type("no result")
-						if !tt.HasText("没有匹配项") {
+						pickerClickRole(t, h.Tester, role, "Channel")
+						h.Type("no result")
+						if !h.HasText("没有匹配项") {
 							t.Fatal("missing empty state")
 						}
-						tt.Key(0, ui.KeyEscape)
+						h.Key(0, ui.KeyEscape)
 					}
-					if err := tt.Click("清空选择"); err != nil {
-						t.Fatal(err)
-					}
-					if selected != "" || query != "" || changes != 2 || other != "b" {
+					h.MustClick("清空选择")
+					if selected.Peek() != "" || query.Peek() != "" || changes != 2 || other.Peek() != "b" {
 						t.Fatal("clear crossed instance boundaries")
 					}
-					disabled = true
-					tt.Frame()
-					pickerClickRole(t, tt, role, "Channel")
-					if n, _ := tt.AccessByRole(role, "Channel"); n.Expanded {
+					disabled.Set(true)
+					h.Frame()
+					pickerClickRole(t, h.Tester, role, "Channel")
+					if n, _ := h.AccessByRole(role, "Channel"); n.Expanded {
 						t.Fatal("disabled popup opened")
 					}
 				})
@@ -113,61 +130,70 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 }
 
 func TestMinimalMultiSelectRetainsChipsSearchAndClear(t *testing.T) {
-	ids, query := []string{"a", "missing"}, ""
+	ids := ui.NewSignalFunc([]string{"a", "missing"}, slices.Equal)
+	query := ui.NewSignal("")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(220).Children(func() {
-			picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
-				Label: "Choices", Variant: picker.SelectMinimal, Query: &query, Clearable: true,
-				MissingLabels: map[string]string{"missing": "Original unavailable choice"}, OnChange: func() { changes++ },
-			}, Removable: true})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(220)).Children(func() {
+			picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
+				SelectOptions: picker.SelectOptions{
+					Label:         "Choices",
+					Variant:       picker.SelectMinimal,
+					Query:         query,
+					Clearable:     true,
+					MissingLabels: map[string]string{"missing": "Original unavailable choice"},
+					OnChange:      func() { changes++ },
+				},
+				Removable: true,
+			})
 		})
-	}, 240, 500)
-	if !tt.HasText("Original unavailable choice") {
+	}, testkit.WithSize(240, 500))
+
+	if !h.HasText("Original unavailable choice") {
 		t.Fatal("minimal trigger missing out-of-catalog chip label")
 	}
-	if _, hasSingleRemove := tt.AccessByRole(ui.RoleButton, "移除 Original unavailable choice"); hasSingleRemove {
+	if _, hasSingleRemove := h.AccessByRole(ui.RoleButton, "移除 Original unavailable choice"); hasSingleRemove {
 		t.Fatal("minimal trigger chip unexpectedly exposed per-chip remove button")
 	}
-	pickerClickRole(t, tt, ui.RoleComboBox, "Choices")
-	tt.Type("Gamma")
-	tt.Key(0, ui.KeyEnter)
-	if !slices.Equal(ids, []string{"a", "missing", "c"}) || changes != 1 {
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choices")
+	h.Type("Gamma")
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids.Peek(), []string{"a", "missing", "c"}) || changes != 1 {
 		t.Fatal("minimal multiple confirmation failed")
 	}
-	if node, _ := tt.AccessByRole(ui.RoleComboBox, "Choices"); !node.Expanded {
+	if node, _ := h.AccessByRole(ui.RoleComboBox, "Choices"); !node.Expanded {
 		t.Fatal("minimal multiple confirmation closed popup")
 	}
-	tt.Key(0, ui.KeyEscape)
-	if err := tt.Click("清空选择"); err != nil {
-		t.Fatal(err)
-	}
-	if len(ids) != 0 || changes != 2 {
-		t.Fatalf("minimal clear-all failed: ids=%v changes=%d", ids, changes)
+	h.Key(0, ui.KeyEscape)
+	h.MustClick("清空选择")
+	if len(ids.Peek()) != 0 || changes != 2 {
+		t.Fatalf("minimal clear-all failed: ids=%v changes=%d", ids.Peek(), changes)
 	}
 }
 
 func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {
 	for _, search := range []bool{false, true} {
 		for _, width := range []int{200, 640} {
-			selected, query := "stable", ""
+			selected := ui.NewSignal("stable")
+			query := ui.NewSignal("")
 			long := "Preview — extended seasonal observations and reference appendices"
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(12).Children(func() {
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
 					o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
 					if search {
-						o.Query = &query
+						o.Query = query
 					}
-					picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}, {ID: "preview", Label: long}}, o)
+					picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}, {ID: "preview", Label: long}}, o)
 				})
-			}, width, 500)
+			}, testkit.WithSize(float32(width), 500))
+
 			role := ui.RolePopUpButton
 			if search {
 				role = ui.RoleComboBox
 			}
-			trigger, _ := tt.AccessByRole(role, "Channel")
-			pickerClickRole(t, tt, role, "Channel")
-			choice, ok := tt.Find(long)
+			trigger, _ := h.AccessByRole(role, "Channel")
+			pickerClickRole(t, h.Tester, role, "Channel")
+			choice, ok := h.Find(long)
 			if !ok || choice.X < 0 || choice.X+choice.W > float32(width) {
 				t.Fatalf("popup escaped narrow viewport: %v", choice)
 			}
@@ -179,61 +205,71 @@ func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {
 }
 
 func TestMinimalSearchCollapsesWithoutReplacingItsEditor(t *testing.T) {
-	selected, query := "stable", ""
+	selected := ui.NewSignal("stable")
+	query := ui.NewSignal("")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Gap(20).Children(func() {
-			picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, picker.SelectOptions{
-				Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true, OnChange: func() { changes++ },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(20)).Children(func() {
+			picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, picker.SelectOptions{
+				Label:     "Channel",
+				Variant:   picker.SelectMinimal,
+				Query:     query,
+				Clearable: true,
+				OnChange:  func() { changes++ },
 			})
-			ui.Button(c, "Next")
+			ui.Button("Next")
 		})
-	}, 640, 400)
-	closed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+	}, testkit.WithSize(640, 400))
+
+	closed, _ := h.AccessByRole(ui.RoleGroup, "Channel")
 	if closed.Bounds.W > 200 {
 		t.Fatalf("idle search editor added empty width: %v", closed.Bounds)
 	}
-	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
-	tt.Type("draft")
-	tt.Key(ui.Cmd, ui.KeyA)
-	tt.Key(0, ui.KeyBackspace)
-	if err := tt.Click("Next"); err != nil {
-		t.Fatal(err)
-	}
-	collapsed, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
-	if query != "" || collapsed.Bounds.W > closed.Bounds.W+1 {
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Channel")
+	h.Type("draft")
+	h.Key(ui.Cmd, ui.KeyA)
+	h.Key(0, ui.KeyBackspace)
+	h.MustClick("Next")
+	collapsed, _ := h.AccessByRole(ui.RoleGroup, "Channel")
+	if query.Peek() != "" || collapsed.Bounds.W > closed.Bounds.W+1 {
 		t.Fatal("empty editor did not return to compact geometry")
 	}
-	pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
-	tt.Key(ui.Cmd, ui.KeyZ)
-	if query != "draft" || selected != "stable" || changes != 0 {
-		t.Fatalf("collapse replaced editor history or selection: query=%q selected=%q changes=%d", query, selected, changes)
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Channel")
+	h.Key(ui.Cmd, ui.KeyZ)
+	if query.Peek() != "draft" || selected.Peek() != "stable" || changes != 0 {
+		t.Fatalf("collapse replaced editor history or selection: query=%q selected=%q changes=%d", query.Peek(), selected.Peek(), changes)
 	}
 }
 
 func TestMinimalSingleSearchWithoutClearKeepsLongValueOnOneRow(t *testing.T) {
 	for _, width := range []int{160, 280, 640} {
-		selected, query := "long", ""
+		selected := ui.NewSignal("long")
+		query := ui.NewSignal("")
 		clicks := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(8).Children(func() {
-				picker.Select(c, &selected, []picker.SelectOption{{ID: "long", Label: "很长的父会话标题 — Improve the change review workflow"}}, picker.SelectOptions{Label: "Parent", Variant: picker.SelectMinimal, Query: &query})
-				ui.Button(c, "Next").OnClick(func() { clicks++ })
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(8)).Children(func() {
+				picker.Select(selected, []picker.SelectOption{{ID: "long", Label: "很长的父会话标题 — Improve the change review workflow"}}, picker.SelectOptions{
+					Label:   "Parent",
+					Variant: picker.SelectMinimal,
+					Query:   query,
+				})
+				ui.Button("Next").OnClick(func() { clicks++ })
 			})
-		}, width, 300)
-		idle, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
-		pickerClickRole(t, tt, ui.RoleComboBox, "Parent")
-		focused, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
+		}, testkit.WithSize(float32(width), 300))
+
+		idle, _ := h.AccessByRole(ui.RoleGroup, "Parent")
+		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Parent")
+		focused, _ := h.AccessByRole(ui.RoleGroup, "Parent")
 		if idle.Bounds.H != 24 || focused.Bounds.H != idle.Bounds.H {
 			t.Fatalf("width=%d single value wrapped: %v -> %v", width, idle.Bounds, focused.Bounds)
 		}
-		tt.Key(0, ui.KeyEscape)
-		next, ok := tt.AccessByRole(ui.RoleButton, "Next")
+		h.Key(0, ui.KeyEscape)
+		next, ok := h.AccessByRole(ui.RoleButton, "Next")
 		if !ok {
 			t.Fatal("missing following action")
 		}
-		tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
-		after, _ := tt.AccessByRole(ui.RoleGroup, "Parent")
+		h.ClickAt(ui.Point{X: next.Bounds.X + next.Bounds.W/2, Y: next.Bounds.Y + next.Bounds.H/2})
+		after, _ := h.AccessByRole(ui.RoleGroup, "Parent")
 		if clicks != 1 || after.Bounds.H != idle.Bounds.H {
 			t.Fatalf("width=%d focus loss moved following action: clicks=%d, %v -> %v", width, clicks, idle.Bounds, after.Bounds)
 		}
@@ -243,17 +279,18 @@ func TestMinimalSingleSearchWithoutClearKeepsLongValueOnOneRow(t *testing.T) {
 func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 	for _, initial := range []string{"stable", "preview", ""} {
 		for _, width := range []int{200, 640} {
-			selected, query := initial, ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					picker.Select(c, &selected, []picker.SelectOption{
+			selected := ui.NewSignal(initial)
+			query := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+					picker.Select(selected, []picker.SelectOption{
 						{ID: "stable", Label: "Stable"},
 						{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices"},
-					}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true})
+					}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: query, Clearable: true})
 				})
-			}, width, 240)
-			idle, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
+			}, testkit.WithSize(float32(width), 240), testkit.WithMode(theme.AppearanceDark))
+
+			idle, ok := h.AccessByRole(ui.RoleGroup, "Channel")
 			if !ok || idle.Bounds.H != 24 {
 				t.Fatalf("initial=%q width=%d unexpected idle bounds: %v", initial, width, idle.Bounds)
 			}
@@ -268,21 +305,18 @@ func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 				if initial == "preview" {
 					label = "Preview — extended seasonal observations and reference appendices"
 				}
-				textRect, found := tt.Find(label)
-				if !found {
-					t.Fatalf("initial=%q width=%d missing selected label", initial, width)
-				}
+				textRect := h.MustFind(label)
 				if textRect.X-idle.Bounds.X < 7 {
 					t.Fatalf("initial=%q width=%d lacks leading hover breathing room: group=%v text=%v", initial, width, idle.Bounds, textRect)
 				}
 			}
-			pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
-			focused, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+			pickerClickRole(t, h.Tester, ui.RoleComboBox, "Channel")
+			focused, _ := h.AccessByRole(ui.RoleGroup, "Channel")
 			if focused.Bounds != idle.Bounds {
 				t.Fatalf("initial=%q width=%d focus inflated/wrapped trigger: %v -> %v", initial, width, idle.Bounds, focused.Bounds)
 			}
-			tt.Type("Pre")
-			typing, _ := tt.AccessByRole(ui.RoleGroup, "Channel")
+			h.Type("Pre")
+			typing, _ := h.AccessByRole(ui.RoleGroup, "Channel")
 			if typing.Bounds.H != 24 {
 				t.Fatalf("initial=%q width=%d typing wrapped: %v", initial, width, typing.Bounds)
 			}
@@ -297,32 +331,42 @@ func TestMinimalDisabledDoesNotHighlightOnHover(t *testing.T) {
 	for _, inherited := range []bool{false, true} {
 		for _, search := range []bool{false, true} {
 			t.Run(fmt.Sprintf("inherited=%v/search=%v", inherited, search), func(t *testing.T) {
-				selected, query := "stable", ""
-				disabled := true
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(true))
-					ui.Column(c).Fill().Background(c.Theme().Surface).Padding(12).Disabled(inherited && disabled).Children(func() {
-						o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Disabled: !inherited && disabled}
-						if search {
-							o.Query = &query
+				selected := ui.NewSignal("stable")
+				query := ui.NewSignal("")
+				disabled := ui.NewSignal(true)
+				h := testkit.New(t, func() {
+					col := ui.Column().Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Size(s.Fill, s.Fill), s.Background(theme.TokensOf().Get().Surface.Base), s.Padding(12))
+					}))
+					if inherited {
+						col.Disabled(disabled)
+					}
+					col.Children(func() {
+						o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
+						if !inherited {
+							o.DisabledFunc = disabled.Get
 						}
-						picker.Select(c, &selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+						if search {
+							o.Query = query
+						}
+						picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
 					})
-				}, 320, 120)
-				grp, ok := tt.AccessByRole(ui.RoleGroup, "Channel")
+				}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+
+				grp, ok := h.AccessByRole(ui.RoleGroup, "Channel")
 				if !ok || !grp.Disabled {
 					t.Fatal("missing disabled channel group")
 				}
 				px, py := int(grp.Bounds.X+3), int(grp.Bounds.Y+3)
-				resting := tt.Image().RGBAAt(px, py)
-				tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
-				if got := tt.Image().RGBAAt(px, py); got != resting {
+				resting := h.Image().RGBAAt(px, py)
+				h.MoveTo(ui.Point{X: grp.Bounds.X + 16, Y: grp.Bounds.Y + 12})
+				if got := h.Image().RGBAAt(px, py); got != resting {
 					t.Fatalf("disabled minimal select changed background on hover: %v -> %v", resting, got)
 				}
-				disabled = false
-				tt.Frame()
-				tt.Move(grp.Bounds.X+16, grp.Bounds.Y+12)
-				if got := tt.Image().RGBAAt(px, py); got == resting {
+				disabled.Set(false)
+				h.Frame()
+				h.MoveTo(ui.Point{X: grp.Bounds.X + 16, Y: grp.Bounds.Y + 12})
+				if got := h.Image().RGBAAt(px, py); got == resting {
 					t.Fatal("enabled minimal select did not show hover background at left breathing room")
 				}
 			})
@@ -334,36 +378,45 @@ func TestMinimalSearchReservesEditorSpaceDuringComposition(t *testing.T) {
 	for _, initial := range []string{"stable", "long", ""} {
 		for _, width := range []int{160, 320} {
 			t.Run(fmt.Sprintf("selected=%q/width=%d", initial, width), func(t *testing.T) {
-				selected, query, changes := initial, "", 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Padding(12).Children(func() {
-						picker.Select(c, &selected, []picker.SelectOption{
+				selected := ui.NewSignal(initial)
+				query := ui.NewSignal("")
+				changes := 0
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+						picker.Select(selected, []picker.SelectOption{
 							{ID: "stable", Label: "Stable"},
 							{ID: "long", Label: "A long selected label that fills the available row"},
 							{ID: "preview", Label: "预览"},
-						}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: &query, Clearable: true, OnChange: func() { changes++ }})
+						}, picker.SelectOptions{
+							Label:     "Channel",
+							Variant:   picker.SelectMinimal,
+							Query:     query,
+							Clearable: true,
+							OnChange:  func() { changes++ },
+						})
 					})
-				}, width, 240)
-				pickerClickRole(t, tt, ui.RoleComboBox, "Channel")
-				before, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
-				tt.Compose("预览", 2)
-				composing, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
+				}, testkit.WithSize(float32(width), 240))
+
+				pickerClickRole(t, h.Tester, ui.RoleComboBox, "Channel")
+				before, _ := h.AccessByRole(ui.RoleComboBox, "Channel")
+				h.Compose("预览", 2)
+				composing, _ := h.AccessByRole(ui.RoleComboBox, "Channel")
 				if composing.Bounds.W < 72 || composing.Bounds.H != 24 || composing.Bounds.X+composing.Bounds.W > float32(width-12) {
 					t.Fatalf("composition has no bounded editing space: %v", composing.Bounds)
 				}
-				if query != "" || selected != initial || changes != 0 {
-					t.Fatalf("preedit changed values: %q/%q/%d", query, selected, changes)
+				if query.Peek() != "" || selected.Peek() != initial || changes != 0 {
+					t.Fatalf("preedit changed values: %q/%q/%d", query.Peek(), selected.Peek(), changes)
 				}
-				tt.Compose("", 0)
-				cancelled, _ := tt.AccessByRole(ui.RoleComboBox, "Channel")
+				h.Compose("", 0)
+				cancelled, _ := h.AccessByRole(ui.RoleComboBox, "Channel")
 				if cancelled.Bounds != before.Bounds {
 					t.Fatalf("cancelled composition did not restore compact bounds: %v -> %v", before.Bounds, cancelled.Bounds)
 				}
-				tt.Compose("预览", 2)
-				tt.Type("预览")
-				tt.Key(0, ui.KeyEnter)
-				if selected != "preview" || query != "" || changes != 1 {
-					t.Fatalf("committed composition could not select normally: %q/%q/%d", selected, query, changes)
+				h.Compose("预览", 2)
+				h.Type("预览")
+				h.Key(0, ui.KeyEnter)
+				if selected.Peek() != "preview" || query.Peek() != "" || changes != 1 {
+					t.Fatalf("committed composition could not select normally: %q/%q/%d", selected.Peek(), query.Peek(), changes)
 				}
 			})
 		}
@@ -372,36 +425,25 @@ func TestMinimalSearchReservesEditorSpaceDuringComposition(t *testing.T) {
 
 func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 	t.Run("FlushLeading removes leading inset only on SelectMinimal", func(t *testing.T) {
-		s1, s2, s3, s4 := "a", "a", "a", "a"
-		q1, q2 := "", ""
+		s1, s2, s3, s4 := ui.NewSignal("a"), ui.NewSignal("a"), ui.NewSignal("a"), ui.NewSignal("a")
+		q1, q2 := ui.NewSignal(""), ui.NewSignal("")
 		choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}}
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			ui.Column(c).Fill().Padding(12).Gap(8).Children(func() {
-				c.Key("min-default")
-				picker.Select(c, &s1, choices, picker.SelectOptions{Label: "MinDefault", Variant: picker.SelectMinimal})
-				c.Key("min-flush")
-				picker.Select(c, &s2, choices, picker.SelectOptions{Label: "MinFlush", Variant: picker.SelectMinimal, FlushLeading: true})
-				c.Key("pop-default")
-				picker.Select(c, &s3, choices, picker.SelectOptions{Label: "PopDefault", Variant: picker.SelectMinimal, Query: &q1, PopupSearch: true})
-				c.Key("pop-flush")
-				picker.Select(c, &s4, choices, picker.SelectOptions{Label: "PopFlush", Variant: picker.SelectMinimal, Query: &q2, PopupSearch: true, FlushLeading: true})
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
+				picker.Select(s1, choices, picker.SelectOptions{Label: "MinDefault", Variant: picker.SelectMinimal})
+				picker.Select(s2, choices, picker.SelectOptions{Label: "MinFlush", Variant: picker.SelectMinimal, FlushLeading: true})
+				picker.Select(s3, choices, picker.SelectOptions{Label: "PopDefault", Variant: picker.SelectMinimal, Query: q1, PopupSearch: true})
+				picker.Select(s4, choices, picker.SelectOptions{Label: "PopFlush", Variant: picker.SelectMinimal, Query: q2, PopupSearch: true, FlushLeading: true})
 			})
-		}, 300, 240)
+		}, testkit.WithSize(300, 240))
 
-		minDef, ok1 := tt.AccessByRole(ui.RolePopUpButton, "MinDefault")
-		minFlush, ok2 := tt.AccessByRole(ui.RolePopUpButton, "MinFlush")
-		if !ok1 || !ok2 {
-			t.Fatalf("missing minimal triggers: def=%v flush=%v", ok1, ok2)
-		}
+		minDef := h.MustAccessByRole(ui.RolePopUpButton, "MinDefault")
+		minFlush := h.MustAccessByRole(ui.RolePopUpButton, "MinFlush")
 		if minFlush.Bounds.W >= minDef.Bounds.W-4 {
 			t.Fatalf("FlushLeading did not remove leading inset on SelectMinimal: defaultW=%.1f flushW=%.1f", minDef.Bounds.W, minFlush.Bounds.W)
 		}
-		popDef, ok3 := tt.AccessByRole(ui.RolePopUpButton, "PopDefault")
-		popFlush, ok4 := tt.AccessByRole(ui.RolePopUpButton, "PopFlush")
-		if !ok3 || !ok4 {
-			t.Fatalf("missing popup-search minimal triggers: def=%v flush=%v", ok3, ok4)
-		}
+		popDef := h.MustAccessByRole(ui.RolePopUpButton, "PopDefault")
+		popFlush := h.MustAccessByRole(ui.RolePopUpButton, "PopFlush")
 		if popFlush.Bounds.W >= popDef.Bounds.W-4 {
 			t.Fatalf("FlushLeading did not remove leading inset on PopupSearch SelectMinimal: defaultW=%.1f flushW=%.1f", popDef.Bounds.W, popFlush.Bounds.W)
 		}
@@ -410,54 +452,52 @@ func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 	t.Run("ReduceMotion stops loading spinner frames in Select and TreeSelect", func(t *testing.T) {
 		for _, reduced := range []bool{false, true} {
 			t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
-				sel := ""
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-					ui.Column(c).Fill().Padding(12).Children(func() {
-						picker.Select(c.Key("sel"), &sel, nil, picker.SelectOptions{
+				sel := ui.NewSignal("")
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+						picker.Select(sel, []picker.SelectOption(nil), picker.SelectOptions{
 							Label:        "Choices",
 							Loading:      true,
 							ReduceMotion: reduced,
 						})
 					})
-				}, 300, 240)
-				pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
-				tt.Frame()
-				if !tt.HasText("正在读取选项…") {
-					t.Fatalf("missing loading text: %v", tt.Texts())
+				}, testkit.WithSize(300, 240))
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+				h.Frame()
+				if !h.HasText("正在读取选项…") {
+					t.Fatalf("missing loading text: %v", h.Texts())
 				}
-				if reduced && tt.FramePending() {
+				if reduced && h.FrameRequested() {
 					t.Fatal("Select with ReduceMotion: true kept scheduling loading spinner frames")
 				}
-				first := bytes.Clone(tt.Image().Pix)
-				tt.Advance(250 * time.Millisecond)
-				if moved := !bytes.Equal(first, tt.Image().Pix); moved == reduced {
+				first := bytes.Clone(h.Image().Pix)
+				h.Advance(250 * time.Millisecond)
+				if moved := !bytes.Equal(first, h.Image().Pix); moved == reduced {
 					t.Fatalf("Select loading spinner animated=%t under reduced=%t", moved, reduced)
 				}
 
-				treeVal := ""
+				treeVal := ui.NewSignal("")
 				var treeState picker.TreeSelectState
-				tt2 := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-					ui.Column(c).Fill().Padding(12).Children(func() {
-						picker.TreeSelect(c.Key("tree"), &treeVal, &treeState, nil, picker.TreeSelectOptions{
+				h2 := testkit.New(t, func() {
+					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+						picker.TreeSelect(treeVal, &treeState, []picker.TreeSelectNode(nil), picker.TreeSelectOptions{
 							Label:        "Tree",
 							Loading:      true,
 							ReduceMotion: reduced,
 						})
 					})
-				}, 300, 240)
-				pickerClickRole(t, tt2, ui.RolePopUpButton, "Tree")
-				tt2.Frame()
-				if !tt2.HasText("正在读取选项…") {
-					t.Fatalf("missing tree loading text: %v", tt2.Texts())
+				}, testkit.WithSize(300, 240))
+				pickerClickRole(t, h2.Tester, ui.RolePopUpButton, "Tree")
+				h2.Frame()
+				if !h2.HasText("正在读取选项…") {
+					t.Fatalf("missing tree loading text: %v", h2.Texts())
 				}
-				if reduced && tt2.FramePending() {
+				if reduced && h2.FrameRequested() {
 					t.Fatal("TreeSelect with ReduceMotion: true kept scheduling loading spinner frames")
 				}
-				first2 := bytes.Clone(tt2.Image().Pix)
-				tt2.Advance(250 * time.Millisecond)
-				if moved := !bytes.Equal(first2, tt2.Image().Pix); moved == reduced {
+				first2 := bytes.Clone(h2.Image().Pix)
+				h2.Advance(250 * time.Millisecond)
+				if moved := !bytes.Equal(first2, h2.Image().Pix); moved == reduced {
 					t.Fatalf("TreeSelect loading spinner animated=%t under reduced=%t", moved, reduced)
 				}
 			})

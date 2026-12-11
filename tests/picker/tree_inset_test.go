@@ -2,9 +2,12 @@ package picker_test
 
 import (
 	"image/color"
+	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -12,9 +15,7 @@ import (
 func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			ids := []string{"a"}
+			ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
 			var st picker.TreeSelectState
 			st.SetExpanded("group", true)
 			nodes := []picker.TreeSelectNode{
@@ -26,24 +27,23 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 					},
 				},
 			}
-			var frameBounds ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					frameBounds = picker.TreeMultiSelect(c, &ids, &st, nodes, picker.TreeMultiSelectOptions{
+			var frameEl ui.Element
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+					frameEl = picker.TreeMultiSelect(ids, &st, nodes, picker.TreeMultiSelectOptions{
 						TreeSelectOptions: picker.TreeSelectOptions{
 							Label:     "Scope",
 							Clearable: true,
 						},
 						Cascade: true,
-					}).Bounds()
+					})
 				})
-			}, 340, 360)
-			tt.Frame()
-			img := tt.Image()
+			}, testkit.WithSize(340, 360), testkit.WithMode(mode))
+			tok := h.Tokens().Peek()
+			h.Frame()
+			frameBounds := frameEl.Bounds()
+			img := h.Image()
 
-			// The summary chip must sit inset inside the frame (at least 2px breathing room below top frame border),
-			// never touching or colliding with the outer frame's border line.
 			frameInteriorY := int(frameBounds.Y + 2)
 			probeX := int(frameBounds.X + 20)
 			gotTopGap := img.RGBAAt(probeX, frameInteriorY)
@@ -55,20 +55,10 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 				t.Fatalf("mode=%s top gap between outer frame border and value chip = %v, want frame interior %v (chip collided with frame)", mode, gotTopGap, wantSurface)
 			}
 
-			// Open popup and confirm tree rows are inset horizontally inside the popup panel and padded at the bottom.
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Scope")
-			popup, ok := tt.AccessByRole(ui.RolePopup, "")
-			if !ok {
-				t.Fatal("missing tree popup")
-			}
-			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Category")
-			if !ok {
-				t.Fatal("missing Category row")
-			}
-			lastRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Beta")
-			if !ok {
-				t.Fatal("missing Beta row")
-			}
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Scope")
+			popup := h.MustAccessByRole(ui.RolePopup, "")
+			row := h.MustAccessByRole(ui.RoleTreeItem, "Category")
+			lastRow := h.MustAccessByRole(ui.RoleTreeItem, "Beta")
 			if leftInset := row.Bounds.X - popup.Bounds.X; leftInset < 8 {
 				t.Fatalf("tree row left inset too tight for focus ring: %.1f (row=%+v popup=%+v)", leftInset, row.Bounds, popup.Bounds)
 			}
@@ -80,36 +70,27 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 }
 
 func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
-	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
-	tok := app.Tokens()
-	wantSurface := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
 	nodes := []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}
-	ids := []string{"a"}
+	ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
 	var st picker.TreeSelectState
-	var frameBounds ui.Rect
+	var frameEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Padding(20).Children(func() {
-			frame := picker.TreeMultiSelect(c, &ids, &st, nodes, picker.TreeMultiSelectOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+			frameEl = picker.TreeMultiSelect(ids, &st, nodes, picker.TreeMultiSelectOptions{
 				TreeSelectOptions: picker.TreeSelectOptions{Label: "Scope"},
 			}).Direction(ui.RightToLeft)
-			frameBounds = frame.Bounds()
 		})
-	}, 340, 120)
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))
+	tok := h.Tokens().Peek()
+	wantSurface := color.RGBA{R: tok.Surface.Inset.R, G: tok.Surface.Inset.G, B: tok.Surface.Inset.B, A: 255}
+	h.Frame()
+	h.Frame()
 
-	// Under chained RTL, logical PaddingStart(4) moves to the right edge of the trigger
-	// so the chip sits inset from the right frame border (at least 4 DIP inside).
-	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Scope")
-	if !ok {
-		t.Fatal("missing Scope trigger")
-	}
-	img := tt.Image()
+	trigger := h.MustAccessByRole(ui.RolePopUpButton, "Scope")
+	img := h.Image()
 	midY := int(trigger.Bounds.Y + trigger.Bounds.H/2)
-	// Probe 2px inside the right (logical start) edge of the trigger: must be frame surface, not chip.
 	if got := img.RGBAAt(int(trigger.Bounds.X+trigger.Bounds.W)-2, midY); got != wantSurface {
-		t.Fatalf("chained RTL start-edge gap missing inside trigger %+v (frame=%+v): got=%v want=%v", trigger.Bounds, frameBounds, got, wantSurface)
+		t.Fatalf("chained RTL start-edge gap missing inside trigger %+v (frame=%+v): got=%v want=%v", trigger.Bounds, frameEl.Bounds(), got, wantSurface)
 	}
 }

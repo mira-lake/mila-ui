@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,41 +22,46 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 		{name: "popup search", variant: picker.SelectMinimal, search: true},
 	} {
 		t.Run(form.name, func(t *testing.T) {
-			a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			tok := a.Tokens()
-			selected, query, changes := "a", "", 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, a)
-				ui.Column(c).Width(320).Padding(20).Children(func() {
-					o := picker.SelectOptions{Label: "Channel", Variant: form.variant, OnChange: func() { changes++ }}
-					if form.search {
-						o.Query, o.PopupSearch = &query, true
+			selected := ui.NewSignal("a")
+			query := ui.NewSignal("")
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(320), s.Padding(20)).Children(func() {
+					o := picker.SelectOptions{
+						Label:    "Channel",
+						Variant:  form.variant,
+						OnChange: func() { changes++ },
 					}
-					picker.Select(c, &selected, []picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, o)
+					if form.search {
+						o.Query, o.PopupSearch = query, true
+					}
+					picker.Select(selected, []picker.SelectOption{
+						{ID: "a", Label: "Alpha"},
+						{ID: "b", Label: "Beta"},
+					}, o)
 				})
-			}, 400, 260)
+			}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceBlack))
+			tok := h.Tokens().Peek()
+
 			black := color.RGBA{A: 255}
-			trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Channel")
-			if !ok {
-				t.Fatal("missing channel trigger")
-			}
+			trigger := h.MustAccessByRole(ui.RolePopUpButton, "Channel")
 			r := trigger.Bounds
-			if got := tt.Image().RGBAAt(int(r.X+r.W-3), int(r.Y+5)); got != black {
+			if got := h.Image().RGBAAt(int(r.X+r.W-3), int(r.Y+5)); got != black {
 				t.Fatalf("idle trigger face = %v", got)
 			}
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Channel")
-			tt.Key(0, ui.KeyDown)
-			aRow, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Channel")
+			h.Key(0, ui.KeyDown)
+			aRow, ok := h.AccessByRole(ui.RoleListItem, "Alpha")
 			if !ok || !aRow.Selected {
-				t.Fatal("selected option was lost when the keyboard highlight moved")
+				t.Fatalf("selected option was lost when the keyboard highlight moved: %+v", aRow)
 			}
-			bRow, ok := tt.AccessByRole(ui.RoleOption, "Beta")
+			bRow, ok := h.AccessByRole(ui.RoleListItem, "Beta")
 			if !ok || bRow.Selected {
-				t.Fatal("highlight was mistaken for selection")
+				t.Fatalf("highlight was mistaken for selection: %+v", bRow)
 			}
-			checkFaces := func(active, idle ui.Rect, activeFace, idleFace ui.Color) {
+			checkFaces := func(active, idle ui.Rect, activeFace, idleFace s.Color) {
 				t.Helper()
-				img := tt.Image()
+				img := h.Image()
 				if got := img.RGBAAt(int(active.X+active.W/2), int(active.Y+active.H/2)); got != pickerPixel(activeFace) {
 					t.Fatalf("highlighted face = %v, want %v", got, pickerPixel(activeFace))
 				}
@@ -78,13 +85,13 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 				t.Fatal("selected option check mark is missing")
 			}
 			checkFaces(bRow.Bounds, aRow.Bounds, tok.Surface.Hover, tok.Selection.Surface)
-			tt.Move(aRow.Bounds.X+aRow.Bounds.W/2, aRow.Bounds.Y+aRow.Bounds.H/2)
+			h.MoveTo(ui.Point{X: aRow.Bounds.X + aRow.Bounds.W/2, Y: aRow.Bounds.Y + aRow.Bounds.H/2})
 			checkFaces(aRow.Bounds, bRow.Bounds, tok.Selection.SurfaceHover, tok.Surface.Canvas)
-			if selected != "a" || changes != 0 {
+			if selected.Peek() != "a" || changes != 0 {
 				t.Fatal("pointing changed the selected value")
 			}
-			tt.Key(0, ui.KeyEscape)
-			if !tt.Focused("Channel") {
+			h.Key(0, ui.KeyEscape)
+			if !h.Focused("Channel") {
 				t.Fatal("Escape did not return focus to the trigger")
 			}
 		})
@@ -92,29 +99,29 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 }
 
 func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
-	a := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tok := a.Tokens()
-	selected := "a"
+	selected := ui.NewSignal("a")
 	var state picker.TreeSelectState
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.WithAppearance(c, a, func() {
-			picker.TreeSelect(c, &selected, &state, []picker.TreeSelectNode{
+	h := testkit.New(t, func() {
+		theme.WithAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}), func() {
+			picker.TreeSelect(selected, &state, []picker.TreeSelectNode{
 				{ID: "a", Label: "Alpha", Selectable: true},
 				{ID: "b", Label: "Beta", Selectable: true},
 			}, picker.TreeSelectOptions{Label: "Project"})
-		}).Width(320).Padding(20)
-	}, 400, 260)
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Project")
-	tt.Key(0, ui.KeyDown)
-	alpha, ok := tt.AccessByRole(ui.RoleTreeItem, "Alpha")
+		}).Style(s.Width(320), s.Padding(20))
+	}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceBlack))
+	tok := h.Tokens().Peek()
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Project")
+	h.Key(0, ui.KeyDown)
+	alpha, ok := h.AccessByRole(ui.RoleTreeItem, "Alpha")
 	if !ok || !alpha.Selected || alpha.Focused {
 		t.Fatalf("current item lost its separate selection: %+v", alpha)
 	}
-	beta, ok := tt.AccessByRole(ui.RoleTreeItem, "Beta")
+	beta, ok := h.AccessByRole(ui.RoleTreeItem, "Beta")
 	if !ok || beta.Selected || !beta.Focused {
 		t.Fatalf("keyboard focus did not reach Beta independently: %+v", beta)
 	}
-	img := tt.Image()
+	img := h.Image()
 	if r := beta.Bounds; img.RGBAAt(int(r.X+r.W/2), int(r.Y)) != pickerPixel(tok.Focus.Ring) ||
 		img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)) != pickerPixel(tok.Surface.Hover) {
 		t.Fatal("keyboard focus lost its semantic ring or hover face")
@@ -125,12 +132,12 @@ func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 		t.Fatalf("selected unfocused tree item expected uniform selection surface %v without outline, got interior=%v edge=%v",
 			selFace, img.RGBAAt(int(r.X+r.W/2), int(r.Y+r.H/2)), img.RGBAAt(int(r.X+r.W/2), int(r.Y)))
 	}
-	tt.Key(0, ui.KeyEnter)
-	if selected != "b" || !tt.Focused("Project") {
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" || !h.Focused("Project") {
 		t.Fatal("keyboard confirmation did not select Beta and return focus")
 	}
 }
 
-func pickerPixel(c ui.Color) color.RGBA {
+func pickerPixel(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A}
 }

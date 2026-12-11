@@ -7,52 +7,14 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
-
-func rectContains(outer, inner ui.Rect, tol float32) bool {
-	return inner.X >= outer.X-tol &&
-		inner.Y >= outer.Y-tol &&
-		inner.X+inner.W <= outer.X+outer.W+tol &&
-		inner.Y+inner.H <= outer.Y+outer.H+tol
-}
-
-func accessInRect(tt *ui.Tester, container ui.Rect, role ui.Role, name string) (ui.AccessInfo, bool) {
-	for _, a := range tt.AccessAll() {
-		if a.Role == role && a.Name == name && a.Bounds.W > 0 && a.Bounds.H > 0 && rectContains(container, a.Bounds, 1) {
-			return a, true
-		}
-	}
-	return ui.AccessInfo{}, false
-}
-
-func clickAccess(tt *ui.Tester, a ui.AccessInfo) {
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
-}
-
-func assertNoScrollArrows(t *testing.T, tt *ui.Tester) {
-	t.Helper()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Scroll to earlier tabs"); ok {
-		t.Fatal("unexpected backward scroll arrow in TabOverflowCompress mode")
-	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Scroll to later tabs"); ok {
-		t.Fatal("unexpected forward scroll arrow in TabOverflowCompress mode")
-	}
-}
-
-func assertNoIdleFrames(t *testing.T, tt *ui.Tester, builds *int) {
-	t.Helper()
-	tt.Advance(200 * time.Millisecond)
-	before := *builds
-	tt.Advance(500 * time.Millisecond)
-	if *builds != before || tt.FramePending() {
-		t.Fatalf("expected zero idle rebuilds, got %d rebuilds (pending=%t)", *builds-before, tt.FramePending())
-	}
-}
 
 func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 	for _, variant := range []tabs.Variant{tabs.Line, tabs.Deck} {
@@ -60,20 +22,20 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 			for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 				name := fmt.Sprintf("variant=%d/compact=%t/dir=%v", variant, compact, dir)
 				t.Run(name, func(t *testing.T) {
-					selected := "a"
-					withSubtitle := false
-					builds := 0
-					tt := ui.NewTester(func(c *ui.Context) {
-						builds++
-						items := []tabs.Item{
-							{ID: "a", Label: "Alpha", Closable: true},
-							{ID: "b", Label: "Beta", Closable: true},
-						}
-						if withSubtitle {
-							items[0].Subtitle = "packages/core/very-long-secondary-metadata-path"
-							items[1].Subtitle = "packages/runtime/another-long-subtitle-entry"
-						}
-						tabs.Tabs(c, &selected, items, tabs.Options{
+					selected := ui.NewSignal("a")
+					withSubtitle := ui.NewSignal(false)
+					h := testkit.New(t, func() {
+						tabs.Tabs(selected, func() []tabs.Item {
+							items := []tabs.Item{
+								{ID: "a", Label: "Alpha", Closable: true},
+								{ID: "b", Label: "Beta", Closable: true},
+							}
+							if withSubtitle.Get() {
+								items[0].Subtitle = "packages/core/very-long-secondary-metadata-path"
+								items[1].Subtitle = "packages/runtime/another-long-subtitle-entry"
+							}
+							return items
+						}, tabs.Options{
 							Variant:      variant,
 							Overflow:     tabs.TabOverflowCompress,
 							Compact:      compact,
@@ -81,25 +43,25 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 							OnAdd:        func() {},
 							OnClose:      func(string) {},
 							Trailing: func() {
-								button.IconButton(c.Key("settings"), "Strip action", icons.Settings(), button.Style{
+								button.IconButton("Strip action", icons.Settings(), button.Style{
 									Variant:      button.Quiet,
 									Size:         button.Compact,
 									ReduceMotion: true,
 								})
 							},
 						})
-					}, 1000, 200)
-					tt.SetLocale("en")
-					tt.SetDirection(dir)
-					tt.Advance(200 * time.Millisecond)
+					}, testkit.WithSize(1000, 200))
+					h.SetLocale("en")
+					h.SetDirection(dir)
+					h.Advance(200 * time.Millisecond)
 
-					assertNoScrollArrows(t, tt)
-					assertNoIdleFrames(t, tt, &builds)
+					assertNoScrollArrows(t, h)
+					assertNoIdleFrames(t, h)
 
-					tabA, okA := tt.AccessByRole(ui.RoleTab, "Alpha")
-					tabB, okB := tt.AccessByRole(ui.RoleTab, "Beta")
-					addBtn, okAdd := tt.AccessByRole(ui.RoleButton, "Add tab")
-					trailBtn, okTrail := tt.AccessByRole(ui.RoleButton, "Strip action")
+					tabA, okA := h.AccessByRole(ui.RoleTab, "Alpha")
+					tabB, okB := h.AccessByRole(ui.RoleTab, "Beta")
+					addBtn, okAdd := h.AccessByRole(ui.RoleButton, "Add tab")
+					trailBtn, okTrail := h.AccessByRole(ui.RoleButton, "Strip action")
 					if !okA || !okB || !okAdd || !okTrail {
 						t.Fatalf("missing strip controls: a=%t b=%t add=%t trail=%t", okA, okB, okAdd, okTrail)
 					}
@@ -135,10 +97,10 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 					}
 
 					// Adding Subtitle must not change strip tab width.
-					withSubtitle = true
-					tt.Frame()
-					tt.Advance(200 * time.Millisecond)
-					tabAAfter, _ := tt.AccessByRole(ui.RoleTab, "Alpha")
+					withSubtitle.Set(true)
+					h.Frame()
+					h.Advance(200 * time.Millisecond)
+					tabAAfter, _ := h.AccessByRole(ui.RoleTab, "Alpha")
 					if tabAAfter.Bounds.W != tabA.Bounds.W {
 						t.Fatalf("Subtitle changed strip width: %.1f -> %.1f", tabA.Bounds.W, tabAAfter.Bounds.W)
 					}
@@ -150,10 +112,9 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 
 func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) {
 	const hostW = 1000
-	count := 2
-	selected := "0"
+	count := ui.NewSignal(2)
+	selected := ui.NewSignal("0")
 	var closed []string
-	builds := 0
 
 	makeItems := func(n int) []tabs.Item {
 		items := make([]tabs.Item, n)
@@ -177,9 +138,10 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 		return items
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		tabs.Tabs(c, &selected, makeItems(count), tabs.Options{
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			return makeItems(count.Get())
+		}, tabs.Options{
 			Variant:      tabs.Deck,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
@@ -188,89 +150,89 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 			OnClose:      func(id string) { closed = append(closed, id) },
 			Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
 		})
-	}, hostW, 240)
-	tt.SetLocale("en")
+	}, testkit.WithSize(hostW, 240))
+	h.SetLocale("en")
 
 	setCount := func(n int) {
-		count = n
-		tt.Frame()
-		tt.Advance(200 * time.Millisecond)
-		assertNoScrollArrows(t, tt)
-		assertNoIdleFrames(t, tt, &builds)
+		count.Set(n)
+		h.Frame()
+		h.Advance(200 * time.Millisecond)
+		assertNoScrollArrows(t, h)
+		assertNoIdleFrames(t, h)
 	}
 
 	// 2 tabs: relaxed (>= 110 DIP), all closable tabs show close buttons.
 	setCount(2)
-	if _, ok := tt.Find("Close Alpha File"); !ok {
+	if _, ok := h.Find("Close Alpha File"); !ok {
 		t.Fatal("active close button missing at 2 tabs")
 	}
-	if _, ok := tt.Find("Close   项目计划"); !ok {
+	if _, ok := h.Find("Close   项目计划"); !ok {
 		t.Fatal("inactive close button missing at relaxed width (2 tabs)")
 	}
 
 	// 8 tabs: around 112 DIP (>= 110 DIP), still relaxed — icon + label + close on all closable tabs.
 	setCount(8)
-	t0, _ := tt.AccessByRole(ui.RoleTab, "Alpha File")
+	t0, _ := h.AccessByRole(ui.RoleTab, "Alpha File")
 	if t0.Bounds.W < 110 {
 		t.Fatalf("expected 8 tabs to be relaxed >= 110 DIP, got %.1f", t0.Bounds.W)
 	}
-	if _, ok := tt.Find("Close Alpha File"); !ok {
+	if _, ok := h.Find("Close Alpha File"); !ok {
 		t.Fatal("active close button missing at 8 tabs")
 	}
-	if _, ok := tt.Find("Close Beta Notes"); !ok {
+	if _, ok := h.Find("Close Beta Notes"); !ok {
 		t.Fatal("inactive close button missing at 8 tabs (relaxed)")
 	}
 
 	// 12 tabs: compact band (56..110 DIP) — inactive close hidden, active close visible.
 	setCount(12)
-	t0, _ = tt.AccessByRole(ui.RoleTab, "Alpha File")
+	t0, _ = h.AccessByRole(ui.RoleTab, "Alpha File")
 	if t0.Bounds.W < 56 || t0.Bounds.W >= 110 {
 		t.Fatalf("expected 12 tabs in [56, 110), got %.1f", t0.Bounds.W)
 	}
-	if _, ok := tt.Find("Close Alpha File"); !ok {
+	if _, ok := h.Find("Close Alpha File"); !ok {
 		t.Fatal("active close button missing in compact band (56..110 DIP)")
 	}
-	if _, ok := tt.Find("Close Beta Notes"); ok {
+	if _, ok := h.Find("Close Beta Notes"); ok {
 		t.Fatal("inactive close button must be hidden in compact band (56..110 DIP)")
 	}
 	// Switching active tab transfers close button.
-	selected = "2"
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	if _, ok := tt.Find("Close Beta Notes"); !ok {
+	selected.Set("2")
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	if _, ok := h.Find("Close Beta Notes"); !ok {
 		t.Fatal("newly active tab missing close button in compact band")
 	}
-	if _, ok := tt.Find("Close Alpha File"); ok {
+	if _, ok := h.Find("Close Alpha File"); ok {
 		t.Fatal("previously active tab retained close button in compact band")
 	}
 	// Truncated visible label in compact band retains full Tooltip on keyboard focus.
-	clickAccess(t0Tab(t, tt, "Alpha File"))
-	tt.Key(0, ui.KeyRight)
-	tt.Key(0, ui.KeyRight)
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Beta Notes"); !ok {
+	clickAccess(t0Tab(t, h, "Alpha File"))
+	h.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyRight)
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Beta Notes"); !ok {
 		t.Fatal("truncated label tooltip missing in compact band (56..110 DIP)")
 	}
 
 	// 17 tabs: 48..55 DIP band — label hidden, active keeps close without clipping, text-only falls back to first rune.
-	selected = "0"
+	selected.Set("0")
 	setCount(17)
-	t0, _ = tt.AccessByRole(ui.RoleTab, "Alpha File")
+	t0, _ = h.AccessByRole(ui.RoleTab, "Alpha File")
 	if t0.Bounds.W < 48 || t0.Bounds.W >= 56 {
 		t.Fatalf("expected 17 tabs in [48, 56), got %.1f", t0.Bounds.W)
 	}
-	activeClose, ok := tt.Find("Close Alpha File")
+	activeCloseInfo, ok := h.AccessByRole(ui.RoleButton, "Close Alpha File")
 	if !ok {
 		t.Fatal("active close button must remain visible at 48..55 DIP")
 	}
-	if !rectContains(t0.Bounds, activeClose, 0.5) {
-		t.Fatalf("active close button clipped outside tab at %.1f DIP: tab=%+v close=%+v", t0.Bounds.W, t0.Bounds, activeClose)
+	if !rectContains(t0.Bounds, activeCloseInfo.Bounds, 0.5) {
+		t.Fatalf("active close button clipped outside tab at %.1f DIP: tab=%+v close=%+v", t0.Bounds.W, t0.Bounds, activeCloseInfo.Bounds)
 	}
-	if _, ok := tt.Find("Close Beta Notes"); ok {
+	if _, ok := h.Find("Close Beta Notes"); ok {
 		t.Fatal("inactive close button must be hidden at 48..55 DIP")
 	}
 	// Text-only tabs render their first visible rune (never empty).
-	texts := tt.Texts()
+	texts := h.Texts()
 	if !slices.Contains(texts, "项") {
 		t.Fatalf("multi-byte text-only tab did not fall back to first visible rune '项': %v", texts)
 	}
@@ -278,118 +240,120 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 		t.Fatalf("ASCII text-only tab did not fall back to first rune 'B': %v", texts)
 	}
 	// Full accessible Label and Tooltip are preserved when label is hidden.
-	if _, ok := tt.AccessByRole(ui.RoleTab, "Beta Notes"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleTab, "Beta Notes"); !ok {
 		t.Fatal("full accessible tab label missing when compressed")
 	}
-	clickAccess(t0Tab(t, tt, "  项目计划"))
-	tt.Key(0, ui.KeyRight)
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Beta Notes"); !ok {
+	clickAccess(t0Tab(t, h, "  项目计划"))
+	h.Key(0, ui.KeyRight)
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Beta Notes"); !ok {
 		t.Fatal("full tooltip missing on focused compressed tab")
 	}
 	// Text-only active tab close button also stays inside tab bounds at 48..55 DIP.
-	t2, _ := tt.AccessByRole(ui.RoleTab, "Beta Notes")
-	betaClose, ok := tt.Find("Close Beta Notes")
+	t2, _ := h.AccessByRole(ui.RoleTab, "Beta Notes")
+	betaClose, ok := h.Find("Close Beta Notes")
 	if !ok || !rectContains(t2.Bounds, betaClose, 0.5) {
 		t.Fatalf("text-only active close button missing or clipped: ok=%t tab=%+v close=%+v", ok, t2.Bounds, betaClose)
 	}
 
 	// 20 tabs: 32..47 DIP band — both active and inactive close buttons hidden, Delete still works.
-	selected = "0"
+	selected.Set("0")
 	setCount(20)
-	t0, _ = tt.AccessByRole(ui.RoleTab, "Alpha File")
+	t0, _ = h.AccessByRole(ui.RoleTab, "Alpha File")
 	if t0.Bounds.W < 32 || t0.Bounds.W >= 48 {
 		t.Fatalf("expected 20 tabs in [32, 48), got %.1f", t0.Bounds.W)
 	}
-	if _, ok := tt.Find("Close Alpha File"); ok {
+	if _, ok := h.Find("Close Alpha File"); ok {
 		t.Fatal("active close button must be hidden below 48 DIP")
 	}
-	clickAccess(t0Tab(t, tt, "Alpha File"))
-	tt.Frame()
-	tt.Key(0, ui.KeyDelete)
+	clickAccess(t0Tab(t, h, "Alpha File"))
+	h.Frame()
+	h.Key(0, ui.KeyDelete)
 	if len(closed) != 1 || closed[0] != "0" {
 		t.Fatalf("Delete on focused narrow tab did not request close: %v", closed)
 	}
 
 	// 40 tabs: extreme overflow clamped to 32 DIP floor, zero scrollbars/arrows, active tab revealed & keyboard navigable.
-	selected = "39"
+	selected.Set("39")
 	setCount(40)
-	t39, ok := tt.AccessByRole(ui.RoleTab, "Document 39")
+	t39, ok := h.AccessByRole(ui.RoleTab, "Document 39")
 	if !ok {
 		t.Fatal("missing Document 39")
 	}
 	if math.Abs(float64(t39.Bounds.W-32)) > 0.5 {
 		t.Fatalf("extreme overflow tab width = %.1f, want 32", t39.Bounds.W)
 	}
-	addBtn, _ := tt.AccessByRole(ui.RoleButton, "Add tab")
+	addBtn, _ := h.AccessByRole(ui.RoleButton, "Add tab")
 	if t39.Bounds.X < 0 || t39.Bounds.X+t39.Bounds.W > addBtn.Bounds.X+1 {
 		t.Fatalf("active tab 39 not revealed inside compressed viewport: tab=%+v add=%+v", t39.Bounds, addBtn.Bounds)
 	}
 	// Keyboard navigation returns to tab 0 and reveals it cleanly.
-	clickAccess(tt, t39)
-	tt.Key(0, ui.KeyHome)
-	tt.Advance(200 * time.Millisecond)
-	if selected != "0" {
-		t.Fatalf("KeyHome selected = %q, want 0", selected)
+	clickAccess(h, t39)
+	h.Key(0, ui.KeyHome)
+	h.Advance(200 * time.Millisecond)
+	if selected.Peek() != "0" {
+		t.Fatalf("KeyHome selected = %q, want 0", selected.Peek())
 	}
-	t0, _ = tt.AccessByRole(ui.RoleTab, "Alpha File")
-	trigger, _ := tt.AccessByRole(ui.RoleButton, "Search tabs")
+	t0, _ = h.AccessByRole(ui.RoleTab, "Alpha File")
+	trigger, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
 	if t0.Bounds.X < trigger.Bounds.X+trigger.Bounds.W-1 || t0.Bounds.X+t0.Bounds.W > addBtn.Bounds.X+1 {
 		t.Fatalf("tab 0 not revealed after KeyHome: tab=%+v trigger=%+v add=%+v", t0.Bounds, trigger.Bounds, addBtn.Bounds)
 	}
-	tt.Key(0, ui.KeyRight)
-	tt.Advance(200 * time.Millisecond)
-	if selected != "1" {
-		t.Fatalf("KeyRight selected = %q, want 1", selected)
+	h.Key(0, ui.KeyRight)
+	h.Advance(200 * time.Millisecond)
+	if selected.Peek() != "1" {
+		t.Fatalf("KeyRight selected = %q, want 1", selected.Peek())
 	}
 	// Hovering over the overflowing TabsDeck strip must not expose a horizontal
 	// scrollbar at the bottom edge of the viewport; clicking near the bottom of
 	// tab 2 still selects tab 2 instead of dragging a scrollbar thumb.
-	t2, _ = tt.AccessByRole(ui.RoleTab, "Beta Notes")
-	tt.Move(t2.Bounds.X+t2.Bounds.W/2, t2.Bounds.Y+t2.Bounds.H-1)
-	tt.Advance(50 * time.Millisecond)
-	tt.ClickAt(t2.Bounds.X+t2.Bounds.W/2, t2.Bounds.Y+t2.Bounds.H-1)
-	tt.Advance(200 * time.Millisecond)
-	if selected != "2" {
-		t.Fatalf("bottom-edge click on overflowing deck tab did not select tab 2 (got %q); horizontal scrollbar may be intercepting input", selected)
+	t2, _ = h.AccessByRole(ui.RoleTab, "Beta Notes")
+	h.MoveTo(pt(t2.Bounds.X+t2.Bounds.W/2, t2.Bounds.Y+t2.Bounds.H-1))
+	h.Advance(50 * time.Millisecond)
+	h.ClickAt(pt(t2.Bounds.X+t2.Bounds.W/2, t2.Bounds.Y+t2.Bounds.H-1))
+	h.Advance(200 * time.Millisecond)
+	if selected.Peek() != "2" {
+		t.Fatalf("bottom-edge click on overflowing deck tab did not select tab 2 (got %q); horizontal scrollbar may be intercepting input", selected.Peek())
 	}
-	assertNoScrollArrows(t, tt)
-	assertNoIdleFrames(t, tt, &builds)
+	assertNoScrollArrows(t, h)
+	assertNoIdleFrames(t, h)
 }
 
-func t0Tab(t *testing.T, tt *ui.Tester, label string) (*ui.Tester, ui.AccessInfo) {
+func t0Tab(t *testing.T, h *testkit.Harness, label string) (*testkit.Harness, ui.AccessInfo) {
 	t.Helper()
-	a, ok := tt.AccessByRole(ui.RoleTab, label)
+	a, ok := h.AccessByRole(ui.RoleTab, label)
 	if !ok {
 		t.Fatalf("missing tab %q", label)
 	}
-	return tt, a
+	return h, a
 }
 
 func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
-	selected := ""
-	trailingW := float32(48)
-	showTrailing := true
-	var items []tabs.Item
+	selected := ui.NewSignal("")
+	trailingW := ui.NewSignal[float32](48)
+	showTrailing := ui.NewSignal(true)
+	items := ui.NewSignalFunc([]tabs.Item(nil), nil)
 	restored := ""
-	builds := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		var trailing func()
-		if showTrailing {
-			w := trailingW
-			trailing = func() {
-				ui.Box(c.Key("trail-box")).Width(w).Height(24).Role(ui.RoleGroup).Label("Trailing Slot")
-			}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	trailBuilder := func() {
+		ui.Box().Style(s.Height(24), s.Dynamic(func() s.Attr {
+			return s.Width(trailingW.Get())
+		})).Role(ui.RoleGroup).Label("Trailing Slot")
+	}
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Variant:      tabs.Line,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,
 			OnAdd:        func() {},
-			Trailing:     trailing,
+			TrailingFunc: func() func() {
+				if showTrailing.Get() {
+					return trailBuilder
+				}
+				return nil
+			},
 			Search: &tabs.TabSearchOptions{
 				Label: "Search tabs",
 				RecentlyClosed: []tabs.TabSearchEntry{
@@ -398,16 +362,16 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 				OnRestoreClosed: func(id string) { restored = id },
 			},
 		})
-	}, 720, 240)
-	tt.SetLocale("en")
-	tt.Advance(200 * time.Millisecond)
+	}, testkit.WithSize(720, 240))
+	h.SetLocale("en")
+	h.Advance(200 * time.Millisecond)
 
 	// N = 0 renders trigger, +, spacer, trailing cleanly with zero rebuild loops.
-	assertNoScrollArrows(t, tt)
-	assertNoIdleFrames(t, tt, &builds)
-	trigger, okTrig := tt.AccessByRole(ui.RoleButton, "Search tabs")
-	addBtn, okAdd := tt.AccessByRole(ui.RoleButton, "Add tab")
-	trail, okTrail := tt.AccessByRole(ui.RoleGroup, "Trailing Slot")
+	assertNoScrollArrows(t, h)
+	assertNoIdleFrames(t, h)
+	trigger, okTrig := h.AccessByRole(ui.RoleButton, "Search tabs")
+	addBtn, okAdd := h.AccessByRole(ui.RoleButton, "Add tab")
+	trail, okTrail := h.AccessByRole(ui.RoleGroup, "Trailing Slot")
 	if !okTrig || !okAdd || !okTrail {
 		t.Fatalf("N=0 missing controls: trig=%t add=%t trail=%t", okTrig, okAdd, okTrail)
 	}
@@ -419,76 +383,75 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 	}
 
 	// Search popover still restores recently closed entries when N = 0.
-	clickAccess(tt, trigger)
-	tt.Frame()
-	if err := tt.Click("Archived Doc"); err != nil {
+	clickAccess(h, trigger)
+	h.Frame()
+	if err := h.Click("Archived Doc"); err != nil {
 		t.Fatalf("click Archived Doc when N=0: %v", err)
 	}
 	if restored != "closed-1" {
 		t.Fatalf("restored = %q, want closed-1", restored)
 	}
-	assertNoIdleFrames(t, tt, &builds)
+	assertNoIdleFrames(t, h)
 
 	// Grow to 6 tabs and resize Trailing dynamically — widths adjust cleanly without oscillation.
-	items = make([]tabs.Item, 6)
-	for i := range items {
-		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Tab %d", i)}
+	six := make([]tabs.Item, 6)
+	for i := range six {
+		six[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Tab %d", i)}
 	}
-	selected = "0"
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	assertNoIdleFrames(t, tt, &builds)
-	wSmall, _ := tt.AccessByRole(ui.RoleTab, "Tab 0")
+	items.Set(six)
+	selected.Set("0")
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	assertNoIdleFrames(t, h)
+	wSmall, _ := h.AccessByRole(ui.RoleTab, "Tab 0")
 
-	trailingW = 240
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	assertNoIdleFrames(t, tt, &builds)
-	wWide, _ := tt.AccessByRole(ui.RoleTab, "Tab 0")
+	trailingW.Set(240)
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	assertNoIdleFrames(t, h)
+	wWide, _ := h.AccessByRole(ui.RoleTab, "Tab 0")
 	if wWide.Bounds.W >= wSmall.Bounds.W-20 {
 		t.Fatalf("expected tabs to shrink when trailing grew: before=%.1f after=%.1f", wSmall.Bounds.W, wWide.Bounds.W)
 	}
 
-	showTrailing = false
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	assertNoIdleFrames(t, tt, &builds)
-	wNone, _ := tt.AccessByRole(ui.RoleTab, "Tab 0")
+	showTrailing.Set(false)
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	assertNoIdleFrames(t, h)
+	wNone, _ := h.AccessByRole(ui.RoleTab, "Tab 0")
 	if wNone.Bounds.W <= wSmall.Bounds.W {
 		t.Fatalf("expected tabs to expand when trailing removed: small=%.1f none=%.1f", wSmall.Bounds.W, wNone.Bounds.W)
 	}
 
 	// Return back to N = 0 cleanly.
-	items = nil
-	showTrailing = true
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	if selected != "" {
-		t.Fatalf("expected empty selected ID when N=0, got %q", selected)
+	items.Set(nil)
+	showTrailing.Set(true)
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	if selected.Peek() != "" {
+		t.Fatalf("expected empty selected ID when N=0, got %q", selected.Peek())
 	}
-	assertNoIdleFrames(t, tt, &builds)
+	assertNoIdleFrames(t, h)
 }
 
 func TestTabSearchPopoverFilterSelectCloseDisabledAndRecent(t *testing.T) {
-	selected := "alpha"
-	items := []tabs.Item{
+	selected := ui.NewSignal("alpha")
+	items := ui.NewSignalFunc([]tabs.Item{
 		{ID: "alpha", Label: "Overview", Subtitle: "workspace/home", Icon: icons.FileText(), Closable: true},
 		{ID: "beta", Label: "API Spec", Subtitle: "docs/openapi.yaml", Closable: true},
 		{ID: "locked", Label: "System Log", Subtitle: "readonly/audit", Disabled: true, Closable: true},
 		{ID: "gamma", Label: "Release Notes", Subtitle: "changelog/v2", Closable: true},
-	}
-	recent := []tabs.TabSearchEntry{
+	}, nil)
+	recent := ui.NewSignalFunc([]tabs.TabSearchEntry{
 		{ID: "old-1", Label: "Draft Plan", Subtitle: "notes/q4", Icon: icons.FileText()},
 		{ID: "old-2", Label: "Metrics Snapshot", Subtitle: "reports/openapi"},
-	}
+	}, nil)
 	allowClose := true
 	var closedIDs []string
 	var restoredID string
-	builds := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,
@@ -497,258 +460,262 @@ func TestTabSearchPopoverFilterSelectCloseDisabledAndRecent(t *testing.T) {
 				if !allowClose {
 					return
 				}
-				for i := range items {
-					if items[i].ID == id {
-						items = append(items[:i], items[i+1:]...)
+				cur := slices.Clone(items.Peek())
+				for i := range cur {
+					if cur[i].ID == id {
+						cur = append(cur[:i], cur[i+1:]...)
 						break
 					}
 				}
+				items.Set(cur)
 			},
 			Search: &tabs.TabSearchOptions{
-				Label:           "Search tabs",
-				Placeholder:     "Filter open tabs…",
-				ShortcutHint:    "Ctrl+Shift+A",
-				EnableShortcut:  true,
-				RecentlyClosed:  recent,
-				OnRestoreClosed: func(id string) { restoredID = id },
+				Label:              "Search tabs",
+				Placeholder:        "Filter open tabs…",
+				ShortcutHint:       "Ctrl+Shift+A",
+				EnableShortcut:     true,
+				RecentlyClosedFunc: recent.Get,
+				OnRestoreClosed:    func(id string) { restoredID = id },
 			},
 		})
-	}, 900, 560)
-	tt.SetLocale("en")
-	tt.Advance(200 * time.Millisecond)
+	}, testkit.WithSize(900, 560))
+	h.SetLocale("en")
+	h.Advance(200 * time.Millisecond)
 
 	// Open popover by clicking trigger.
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "Search tabs")
+	trigger, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
 	if !ok || trigger.Expanded || trigger.HasPopup != ui.PopupDialog {
 		t.Fatalf("unexpected search trigger access info: ok=%t info=%+v", ok, trigger)
 	}
-	clickAccess(tt, trigger)
-	tt.Frame()
+	clickAccess(h, trigger)
+	h.Frame()
 
-	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("tab search popover did not open")
 	}
 	if math.Abs(float64(dlg.Bounds.W-320)) > 1 || dlg.Bounds.H > 440.5 {
 		t.Fatalf("popover bounds out of spec: %+v", dlg.Bounds)
 	}
-	if !tt.HasText("Ctrl+Shift+A") {
+	if !h.HasText("Ctrl+Shift+A") {
 		t.Fatal("shortcut hint badge not rendered")
 	}
 	// Search input must be autofocused.
-	searchBox, ok := accessInRect(tt, dlg.Bounds, ui.RoleTextField, "Search tabs")
+	searchBox, ok := accessInRect(h, dlg.Bounds, ui.RoleTextField, "Search tabs")
 	if !ok || !searchBox.Focused {
 		t.Fatalf("search input not autofocused: ok=%t info=%+v", ok, searchBox)
 	}
 
 	// Active tab displays selected state in popover (RoleButton maps Selected to Checked).
-	overviewRow, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Overview")
+	overviewRow, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Overview")
 	if !ok || (!overviewRow.Selected && !overviewRow.Checked) {
 		t.Fatalf("active tab missing selected indicator in popover: ok=%t info=%+v", ok, overviewRow)
 	}
-	betaRow, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "API Spec")
+	betaRow, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "API Spec")
 	if !ok || betaRow.Selected || betaRow.Checked {
 		t.Fatalf("inactive tab unexpectedly marked selected in popover: ok=%t info=%+v", ok, betaRow)
 	}
 
 	// Disabled tab cannot be activated or closed via search.
-	lockedRow, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "System Log")
+	lockedRow, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "System Log")
 	if !ok || !lockedRow.Disabled {
 		t.Fatalf("disabled tab must stay disabled in popover: ok=%t info=%+v", ok, lockedRow)
 	}
-	lockedClose, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close System Log")
+	lockedClose, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close System Log")
 	if !ok || !lockedClose.Disabled {
 		t.Fatalf("disabled tab close button must stay disabled: ok=%t info=%+v", ok, lockedClose)
 	}
-	clickAccess(tt, lockedRow)
-	clickAccess(tt, lockedClose)
-	if selected != "alpha" || len(closedIDs) != 0 {
-		t.Fatalf("disabled tab reacted in popover: selected=%q closed=%v", selected, closedIDs)
+	clickAccess(h, lockedRow)
+	clickAccess(h, lockedClose)
+	if selected.Peek() != "alpha" || len(closedIDs) != 0 {
+		t.Fatalf("disabled tab reacted in popover: selected=%q closed=%v", selected.Peek(), closedIDs)
 	}
 
 	// Filter case-insensitively by Subtitle across both open and recently closed.
-	clickAccess(tt, searchBox)
-	tt.Type("OPENAPI")
-	tt.Frame()
-	dlg, _ = tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "API Spec"); !ok {
+	clickAccess(h, searchBox)
+	h.Type("OPENAPI")
+	h.Frame()
+	dlg, _ = h.AccessByRole(ui.RoleDialog, "Search tabs")
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "API Spec"); !ok {
 		t.Fatal("expected API Spec to match subtitle query OPENAPI")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Overview"); ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Overview"); ok {
 		t.Fatal("Overview should be filtered out by OPENAPI")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Metrics Snapshot"); !ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Metrics Snapshot"); !ok {
 		t.Fatal("expected recently closed Metrics Snapshot to match subtitle query OPENAPI")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Draft Plan"); ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Draft Plan"); ok {
 		t.Fatal("Draft Plan should be filtered out by OPENAPI")
 	}
 
 	// Non-matching query displays empty state and hides both sections.
-	tt.Type("zzz-no-match")
-	tt.Frame()
-	if !tt.HasText("No matching tabs") {
+	h.Type("zzz-no-match")
+	h.Frame()
+	if !h.HasText("No matching tabs") {
 		t.Fatal("missing empty match message")
 	}
-	if tt.HasText("Recently closed") {
+	if h.HasText("Recently closed") {
 		t.Fatal("recently closed section should not render when zero entries match query")
 	}
 
 	// First Escape clears query without closing popover.
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	dlg, ok = tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	dlg, ok = h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("first Escape closed popover instead of clearing query")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Overview"); !ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Overview"); !ok {
 		t.Fatal("clearing query with Escape did not restore all open tabs")
 	}
 
 	// Closing a tab via popover close button keeps popover open; host refusal is respected.
 	allowClose = false
-	betaClose, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close API Spec")
+	betaClose, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close API Spec")
 	if !ok {
 		t.Fatal("missing Close API Spec inside popover")
 	}
-	clickAccess(tt, betaClose)
-	tt.Frame()
-	dlg, ok = tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	clickAccess(h, betaClose)
+	h.Frame()
+	dlg, ok = h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("refused close button closed popover")
 	}
 	if len(closedIDs) != 1 || closedIDs[0] != "beta" {
 		t.Fatalf("closedIDs = %v, want [beta]", closedIDs)
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "API Spec"); !ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "API Spec"); !ok {
 		t.Fatal("refused close removed API Spec from popover")
 	}
 
 	// Accepted close removes the item while keeping popover open for pruning another tab.
 	allowClose = true
-	betaClose, _ = accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close API Spec")
-	clickAccess(tt, betaClose)
-	tt.Frame()
-	dlg, ok = tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	betaClose, _ = accessInRect(h, dlg.Bounds, ui.RoleButton, "Close API Spec")
+	clickAccess(h, betaClose)
+	h.Frame()
+	dlg, ok = h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("accepted close inside popover closed popover")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "API Spec"); ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "API Spec"); ok {
 		t.Fatal("API Spec still listed after accepted close")
 	}
 	// Prune the currently active tab too while keeping the popover open.
-	alphaClose, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close Overview")
+	alphaClose, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Overview")
 	if !ok {
 		t.Fatal("missing Close Overview for sequential pruning")
 	}
-	clickAccess(tt, alphaClose)
-	tt.Frame()
-	dlg, ok = tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	clickAccess(h, alphaClose)
+	h.Frame()
+	dlg, ok = h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("second sequential close inside popover closed popover")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Overview"); ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Overview"); ok {
 		t.Fatal("Overview still listed after sequential close")
 	}
-	if selected != "gamma" {
-		t.Fatalf("closing active tab did not advance selection to enabled tab gamma: got %q", selected)
+	if selected.Peek() != "gamma" {
+		t.Fatalf("closing active tab did not advance selection to enabled tab gamma: got %q", selected.Peek())
 	}
 
 	// Recently closed section collapses and expands cleanly.
-	recentToggle, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Recently closed")
+	recentToggle, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Recently closed")
 	if !ok || !recentToggle.Expanded {
 		t.Fatalf("recently closed toggle should default expanded: ok=%t info=%+v", ok, recentToggle)
 	}
-	clickAccess(tt, recentToggle)
-	tt.Frame()
-	dlg, _ = tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	recentToggle, _ = accessInRect(tt, dlg.Bounds, ui.RoleButton, "Recently closed")
+	clickAccess(h, recentToggle)
+	h.Frame()
+	dlg, _ = h.AccessByRole(ui.RoleDialog, "Search tabs")
+	recentToggle, _ = accessInRect(h, dlg.Bounds, ui.RoleButton, "Recently closed")
 	if recentToggle.Expanded {
 		t.Fatal("recently closed toggle did not collapse")
 	}
-	if _, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Draft Plan"); ok {
+	if _, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Draft Plan"); ok {
 		t.Fatal("collapsed recently closed section still rendered rows")
 	}
-	clickAccess(tt, recentToggle)
-	tt.Frame()
-	dlg, _ = tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	draftRow, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Draft Plan")
+	clickAccess(h, recentToggle)
+	h.Frame()
+	dlg, _ = h.AccessByRole(ui.RoleDialog, "Search tabs")
+	draftRow, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Draft Plan")
 	if !ok {
 		t.Fatal("re-expanded recently closed section missing Draft Plan")
 	}
 
 	// Clicking a recently closed row calls OnRestoreClosed and closes popover.
-	clickAccess(tt, draftRow)
-	tt.Frame()
+	clickAccess(h, draftRow)
+	h.Frame()
 	if restoredID != "old-1" {
 		t.Fatalf("restoredID = %q, want old-1", restoredID)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
 		t.Fatal("popover remained open after restoring recently closed tab")
 	}
 
 	// Re-open, filter by Label, click Release Notes: selects tab, closes popover, resets query.
-	trigger, _ = tt.AccessByRole(ui.RoleButton, "Search tabs")
-	clickAccess(tt, trigger)
-	tt.Frame()
-	tt.Type("release")
-	tt.Frame()
-	dlg, _ = tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	gammaRow, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Release Notes")
+	trigger, _ = h.AccessByRole(ui.RoleButton, "Search tabs")
+	clickAccess(h, trigger)
+	h.Frame()
+	h.Type("release")
+	h.Frame()
+	dlg, _ = h.AccessByRole(ui.RoleDialog, "Search tabs")
+	gammaRow, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Release Notes")
 	if !ok {
 		t.Fatal("Release Notes missing after filtering by label")
 	}
-	clickAccess(tt, gammaRow)
-	tt.Frame()
-	if selected != "gamma" {
-		t.Fatalf("selected = %q, want gamma", selected)
+	clickAccess(h, gammaRow)
+	h.Frame()
+	if selected.Peek() != "gamma" {
+		t.Fatalf("selected = %q, want gamma", selected.Peek())
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
 		t.Fatal("popover remained open after selecting open tab")
 	}
 
 	// Re-open verifies query was reset on close; second Escape closes and restores focus to trigger.
-	trigger, _ = tt.AccessByRole(ui.RoleButton, "Search tabs")
-	clickAccess(tt, trigger)
-	tt.Frame()
-	dlg, _ = tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	searchBox, _ = accessInRect(tt, dlg.Bounds, ui.RoleTextField, "Search tabs")
+	trigger, _ = h.AccessByRole(ui.RoleButton, "Search tabs")
+	clickAccess(h, trigger)
+	h.Frame()
+	dlg, _ = h.AccessByRole(ui.RoleDialog, "Search tabs")
+	searchBox, _ = accessInRect(h, dlg.Bounds, ui.RoleTextField, "Search tabs")
 	if searchBox.Value != "" {
 		t.Fatalf("query was not reset on close: got %q", searchBox.Value)
 	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search tabs"); ok {
 		t.Fatal("Escape on empty query did not close popover")
 	}
-	if !tt.Focused("Search tabs") {
+	if !h.Focused("Search tabs") {
 		t.Fatal("Escape did not restore focus to search trigger")
 	}
 
 	// Empty RecentlyClosed omits the section entirely.
-	recent = nil
-	clickAccess(tt, trigger)
-	tt.Frame()
-	if tt.HasText("Recently closed") {
+	recent.Set(nil)
+	clickAccess(h, trigger)
+	h.Frame()
+	if h.HasText("Recently closed") {
 		t.Fatal("Recently closed section rendered when slice is empty")
 	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	assertNoIdleFrames(t, tt, &builds)
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	assertNoIdleFrames(t, h)
 }
 
 func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
-	selA, selB, selHintOnly := "a1", "b1", "h1"
-	showModal := false
+	selA := ui.NewSignal("a1")
+	selB := ui.NewSignal("b1")
+	selHintOnly := ui.NewSignal("h1")
+	showModal := ui.NewSignal(false)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Gap(8).Children(func() {
-			button.Button(c.Key("outside"), "Outside action", button.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+			button.Button("Outside action", button.Options{
 				Style: button.Style{ReduceMotion: true},
 			})
-			tabs.Tabs(c.Key("strip-a"), &selA, []tabs.Item{
+			tabs.Tabs(selA, []tabs.Item{
 				{ID: "a1", Label: "Alpha One", Content: func() {
-					button.Button(c.Key("panel-action-a"), "Panel Action A", button.Options{
+					button.Button("Panel Action A", button.Options{
 						Style: button.Style{ReduceMotion: true},
 					})
 				}},
@@ -762,7 +729,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					ShortcutHint:   "Ctrl+Shift+A",
 				},
 			})
-			tabs.Tabs(c.Key("strip-b"), &selB, []tabs.Item{
+			tabs.Tabs(selB, []tabs.Item{
 				{ID: "b1", Label: "Beta One"},
 			}, tabs.Options{
 				Overflow:     tabs.TabOverflowCompress,
@@ -772,7 +739,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					EnableShortcut: true,
 				},
 			})
-			tabs.Tabs(c.Key("strip-hint"), &selHintOnly, []tabs.Item{
+			tabs.Tabs(selHintOnly, []tabs.Item{
 				{ID: "h1", Label: "Hint Only Tab"},
 			}, tabs.Options{
 				Overflow:     tabs.TabOverflowCompress,
@@ -783,148 +750,151 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					ShortcutHint:   "Ctrl+Shift+A",
 				},
 			})
-			surface.Surface(c.Key("modal"), &showModal, surface.Options{Label: "Blocking modal"}, nil, func() {
-				button.Button(c.Key("modal-btn"), "Modal button", button.Options{
+			surface.Surface(showModal, surface.Options{Label: "Blocking modal"}, nil, func() {
+				button.Button("Modal button", button.Options{
 					Style: button.Style{ReduceMotion: true},
 				})
 			}, nil, nil)
 		})
-	}, 800, 520)
-	tt.SetLocale("en")
-	tt.Advance(200 * time.Millisecond)
+	}, testkit.WithSize(800, 520))
+	h.SetLocale("en")
+	h.Advance(200 * time.Millisecond)
 
 	// Unfocused / outside focus: shortcut must not open any popover.
-	if err := tt.Click("Outside action"); err != nil {
+	if err := h.Click("Outside action"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
 		t.Fatal("shortcut fired while focus was outside strip A")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
 		t.Fatal("shortcut fired while focus was outside strip B")
 	}
 
 	// Focus inside strip A's active panel opens ONLY strip A's popover.
-	if err := tt.Click("Panel Action A"); err != nil {
+	if err := h.Click("Panel Action A"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); !ok {
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); !ok {
 		t.Fatal("Ctrl+Shift+A did not open strip A search from active panel")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
 		t.Fatal("Ctrl+Shift+A hijacked sibling strip B")
 	}
 	// Type query, first Escape clears, second Escape closes and restores focus to strip A's trigger.
-	tt.Type("two")
-	tt.Frame()
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); !ok {
+	h.Type("two")
+	h.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); !ok {
 		t.Fatal("first Escape closed shortcut-opened popover instead of clearing query")
 	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
 		t.Fatal("second Escape did not close shortcut-opened popover")
 	}
-	if !tt.Focused("Search strip A") {
+	if !h.Focused("Search strip A") {
 		t.Fatal("second Escape did not restore focus to strip A trigger")
 	}
 
 	// Focus on strip B tab opens ONLY strip B.
-	if err := tt.Click("Beta One"); err != nil {
+	if err := h.Click("Beta One"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip B"); !ok {
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip B"); !ok {
 		t.Fatal("Ctrl+Shift+A did not open strip B search from focused tab")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
 		t.Fatal("Ctrl+Shift+A hijacked sibling strip A")
 	}
 	// Outside click closes popover and focuses the clicked outside control without stealing focus back.
-	if err := tt.Click("Outside action"); err != nil {
+	if err := h.Click("Outside action"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip B"); ok {
 		t.Fatal("outside click did not close popover")
 	}
-	if !tt.Focused("Outside action") {
+	if !h.Focused("Outside action") {
 		t.Fatal("outside click lost focus to search trigger")
 	}
 
 	// EnableShortcut: false with non-empty ShortcutHint must NOT bind shortcut.
-	if err := tt.Click("Hint Only Tab"); err != nil {
+	if err := h.Click("Hint Only Tab"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search hint only"); ok {
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search hint only"); ok {
 		t.Fatal("ShortcutHint enabled keyboard shortcut despite EnableShortcut: false")
 	}
 
 	// Modal dialog blocks Tabs shortcut even when strip A previously held focus.
-	if err := tt.Click("Alpha One"); err != nil {
+	if err := h.Click("Alpha One"); err != nil {
 		t.Fatal(err)
 	}
-	showModal = true
-	tt.Frame()
-	tt.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
+	showModal.Set(true)
+	h.Frame()
+	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Search strip A"); ok {
 		t.Fatal("shortcut fired while a modal dialog was open")
 	}
 }
 
 func TestTabSearchNilDisabledAndKeyboardCloseFocus(t *testing.T) {
-	selected := "one"
-	items := []tabs.Item{
+	selected := ui.NewSignal("one")
+	items := ui.NewSignalFunc([]tabs.Item{
 		{ID: "one", Label: "One", Closable: true},
 		{ID: "two", Label: "Two", Closable: true},
-	}
-	var search *tabs.TabSearchOptions
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	}, nil)
+	search := ui.NewSignal[*tabs.TabSearchOptions](nil)
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			ReduceMotion: true,
-			Search:       search,
+			SearchFunc:   search.Get,
 			OnClose: func(id string) {
-				for i := range items {
-					if items[i].ID == id {
-						items = append(items[:i], items[i+1:]...)
+				cur := slices.Clone(items.Peek())
+				for i := range cur {
+					if cur[i].ID == id {
+						cur = append(cur[:i], cur[i+1:]...)
 						break
 					}
 				}
+				items.Set(cur)
 			},
 		})
-	}, 600, 360)
-	tt.SetLocale("en")
-	tt.Advance(100 * time.Millisecond)
+	}, testkit.WithSize(600, 360))
+	h.SetLocale("en")
+	h.Advance(100 * time.Millisecond)
 
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Search tabs"); ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Search tabs"); ok {
 		t.Fatal("search trigger rendered when Options.Search is nil")
 	}
 
 	// Enable search, open popover, Tab to Close Two, press Enter: popover stays open and focus stays inside popover.
-	search = &tabs.TabSearchOptions{Label: "Search tabs"}
-	tt.Frame()
-	tt.Advance(100 * time.Millisecond)
-	trigger, _ := tt.AccessByRole(ui.RoleButton, "Search tabs")
-	clickAccess(tt, trigger)
-	tt.Frame()
+	search.Set(&tabs.TabSearchOptions{Label: "Search tabs"})
+	h.Frame()
+	h.Advance(100 * time.Millisecond)
+	trigger, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
+	clickAccess(h, trigger)
+	h.Frame()
 
 	// Tab forward until "Close Two" inside popover has focus.
-	dlg, _ := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	dlg, _ := h.AccessByRole(ui.RoleDialog, "Search tabs")
 	focusedClose := false
 	for range 10 {
-		tt.Key(0, ui.KeyTab)
-		if cBtn, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Close Two"); ok && cBtn.Focused {
+		h.Key(0, ui.KeyTab)
+		if cBtn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Two"); ok && cBtn.Focused {
 			focusedClose = true
 			break
 		}
@@ -932,16 +902,16 @@ func TestTabSearchNilDisabledAndKeyboardCloseFocus(t *testing.T) {
 	if !focusedClose {
 		t.Fatal("could not Tab to Close Two button inside popover")
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
-	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Search tabs")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+	dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
 	if !ok {
 		t.Fatal("keyboard close dismissed popover")
 	}
-	if len(items) != 1 || items[0].ID != "one" {
-		t.Fatalf("unexpected items after keyboard close: %+v", items)
+	if cur := items.Peek(); len(cur) != 1 || cur[0].ID != "one" {
+		t.Fatalf("unexpected items after keyboard close: %+v", cur)
 	}
-	searchBox, ok := accessInRect(tt, dlg.Bounds, ui.RoleTextField, "Search tabs")
+	searchBox, ok := accessInRect(h, dlg.Bounds, ui.RoleTextField, "Search tabs")
 	if !ok || !searchBox.Focused {
 		t.Fatalf("focus not recovered to search input after keyboard close: ok=%t info=%+v", ok, searchBox)
 	}
@@ -956,72 +926,72 @@ func TestTabSearchSelectRevealsExtremeOverflowTab(t *testing.T) {
 			Subtitle: fmt.Sprintf("section-%d", i),
 		}
 	}
-	selected := "0"
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	selected := ui.NewSignal("0")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
 			ReduceMotion: true,
 			OnAdd:        func() {},
 			Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
 		})
-	}, 640, 420)
-	tt.SetLocale("en")
-	tt.Advance(200 * time.Millisecond)
+	}, testkit.WithSize(640, 420))
+	h.SetLocale("en")
+	h.Advance(200 * time.Millisecond)
 
-	trigger, _ := tt.AccessByRole(ui.RoleButton, "Search tabs")
-	clickAccess(tt, trigger)
-	tt.Frame()
-	tt.Type("section-37")
-	tt.Frame()
-	dlg, _ := tt.AccessByRole(ui.RoleDialog, "Search tabs")
-	row, ok := accessInRect(tt, dlg.Bounds, ui.RoleButton, "Sheet 37")
+	trigger, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
+	clickAccess(h, trigger)
+	h.Frame()
+	h.Type("section-37")
+	h.Frame()
+	dlg, _ := h.AccessByRole(ui.RoleDialog, "Search tabs")
+	row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Sheet 37")
 	if !ok {
 		t.Fatal("Sheet 37 missing from filtered search results")
 	}
-	clickAccess(tt, row)
-	tt.Advance(300 * time.Millisecond)
-	if selected != "37" {
-		t.Fatalf("selected = %q, want 37", selected)
+	clickAccess(h, row)
+	h.Advance(300 * time.Millisecond)
+	if selected.Peek() != "37" {
+		t.Fatalf("selected = %q, want 37", selected.Peek())
 	}
-	t37, _ := tt.AccessByRole(ui.RoleTab, "Sheet 37")
-	addBtn, _ := tt.AccessByRole(ui.RoleButton, "Add tab")
+	t37, _ := h.AccessByRole(ui.RoleTab, "Sheet 37")
+	addBtn, _ := h.AccessByRole(ui.RoleButton, "Add tab")
 	if t37.Bounds.X < trigger.Bounds.X+trigger.Bounds.W-1 || t37.Bounds.X+t37.Bounds.W > addBtn.Bounds.X+1 {
 		t.Fatalf("selected extreme-overflow tab not revealed: tab=%+v trigger=%+v add=%+v", t37.Bounds, trigger.Bounds, addBtn.Bounds)
 	}
 }
 
 func TestTabSearchLeadingTriggerRTLAndChineseLocale(t *testing.T) {
-	selected := "a"
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, []tabs.Item{{ID: "a", Label: "首页"}}, tabs.Options{
+	selected := ui.NewSignal("a")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "首页"}}, tabs.Options{
 			Overflow:     tabs.TabOverflowCompress,
 			ReduceMotion: true,
 			Search: &tabs.TabSearchOptions{
 				RecentlyClosed: []tabs.TabSearchEntry{{ID: "r1", Label: "历史记录"}},
 			},
 		})
-	}, 640, 400)
-	tt.SetLocale("zh-Hans")
-	tt.SetDirection(ui.RightToLeft)
-	tt.Advance(200 * time.Millisecond)
+	}, testkit.WithSize(640, 400))
+	h.SetLocale("zh-Hans")
+	h.SetDirection(ui.RightToLeft)
+	h.Advance(200 * time.Millisecond)
 
-	trigger, ok := tt.AccessByRole(ui.RoleButton, "搜索标签页")
+	trigger, ok := h.AccessByRole(ui.RoleButton, "搜索标签页")
 	if !ok {
 		t.Fatal("missing localized zh-Hans search trigger")
 	}
-	tabA, _ := tt.AccessByRole(ui.RoleTab, "首页")
+	tabA, _ := h.AccessByRole(ui.RoleTab, "首页")
 	if trigger.Bounds.X <= tabA.Bounds.X {
 		t.Fatalf("RTL leading trigger must sit right of first tab: trigger=%+v tab=%+v", trigger.Bounds, tabA.Bounds)
 	}
-	clickAccess(tt, trigger)
-	tt.Frame()
-	if !tt.HasText("打开的标签页") || !tt.HasText("最近关闭的标签页") {
-		t.Fatalf("missing zh-Hans popover section headings: %v", tt.Texts())
+	clickAccess(h, trigger)
+	h.Frame()
+	if !h.HasText("打开的标签页") || !h.HasText("最近关闭的标签页") {
+		t.Fatalf("missing zh-Hans popover section headings: %v", h.Texts())
 	}
-	tt.Type("不存在")
-	tt.Frame()
-	if !tt.HasText("没有匹配的标签页") {
+	h.Type("不存在")
+	h.Frame()
+	if !h.HasText("没有匹配的标签页") {
 		t.Fatal("missing zh-Hans empty match text")
 	}
 }
@@ -1030,26 +1000,27 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		count int
-		hostW int
+		hostW float32
 	}{
 		{"relaxed", 4, 960},
 		{"compressed", 12, 960},
 		{"icon-only", 18, 860},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			items := make([]tabs.Item, tc.count)
-			for i := range items {
-				items[i] = tabs.Item{
+			initItems := make([]tabs.Item, tc.count)
+			for i := range initItems {
+				initItems[i] = tabs.Item{
 					ID:    fmt.Sprintf("t%d", i),
 					Label: fmt.Sprintf("Tab %d", i),
 					Icon:  icons.FileText(),
 				}
 			}
-			selected := "t3"
+			items := ui.NewSignalFunc(initItems, nil)
+			selected := ui.NewSignal("t3")
 			var gotID string
 			var gotTo, calls int
-			tt := ui.NewTester(func(c *ui.Context) {
-				tabs.Tabs(c, &selected, items, tabs.Options{
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{
 					Variant:      tabs.Deck,
 					Overflow:     tabs.TabOverflowCompress,
 					Compact:      true,
@@ -1059,20 +1030,21 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 					OnReorder: func(id string, to int) {
 						gotID, gotTo = id, to
 						calls++
-						for i := range items {
-							if items[i].ID == id {
-								items = moveSliceItem(items, i, to)
+						cur := items.Peek()
+						for i := range cur {
+							if cur[i].ID == id {
+								items.Set(moveSliceItem(cur, i, to))
 								break
 							}
 						}
 					},
 				})
-			}, tc.hostW, 180)
-			tt.SetLocale("en")
-			tt.Advance(200 * time.Millisecond)
+			}, testkit.WithSize(tc.hostW, 180))
+			h.SetLocale("en")
+			h.Advance(200 * time.Millisecond)
 
-			x0, y0, tab0 := tabCenter(t, tt, "Tab 0")
-			x2, _, _ := tabCenter(t, tt, "Tab 2")
+			x0, y0, tab0 := tabCenter(t, h, "Tab 0")
+			x2, _, _ := tabCenter(t, h, "Tab 2")
 			if tc.name == "compressed" && (tab0.W < 56 || tab0.W >= 110) {
 				t.Fatalf("expected compressed width in [56, 110), got %.1f", tab0.W)
 			}
@@ -1080,37 +1052,37 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 				t.Fatalf("expected icon-only width < 56, got %.1f", tab0.W)
 			}
 
-			tt.Press(x0, y0)
-			tt.Move(x0+8, y0)
-			tt.Move(x2+tab0.W*0.25, y0)
-			tt.Release(x2+tab0.W*0.25, y0)
-			tt.Advance(500 * time.Millisecond)
+			h.Press(pt(x0, y0), 0)
+			h.MoveTo(pt(x0+8, y0))
+			h.MoveTo(pt(x2+tab0.W*0.25, y0))
+			h.Release(pt(x2+tab0.W*0.25, y0))
+			h.Advance(500 * time.Millisecond)
 
 			if calls != 1 || gotID != "t0" || gotTo != 2 {
 				t.Fatalf("reorder = (%q, %d) calls=%d, want (t0, 2) calls=1", gotID, gotTo, calls)
 			}
-			if selected != "t3" {
-				t.Fatalf("drag reorder changed selection to %q, want t3", selected)
+			if selected.Peek() != "t3" {
+				t.Fatalf("drag reorder changed selection to %q, want t3", selected.Peek())
 			}
-			if items[2].ID != "t0" {
-				t.Fatalf("unexpected reordered slice: %q at index 2", items[2].ID)
+			if items.Peek()[2].ID != "t0" {
+				t.Fatalf("unexpected reordered slice: %q at index 2", items.Peek()[2].ID)
 			}
-			if tt.FramePending() {
-				t.Fatal("drag reorder left pending animation frames")
+			if framePending(h) {
+				t.Fatalf("drag reorder left pending animation frames: %s", framePendingDesc(h))
 			}
 		})
 	}
 }
 
 func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
-	selected := "a"
+	selected := ui.NewSignal("a")
 	var activations []string
 	items := []tabs.Item{
 		{ID: "a", Label: "README.md", Subtitle: "Session A · README.md", Closable: true},
 		{ID: "b", Label: "README.md", Subtitle: "Session B · docs/README.md", Closable: true},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Variant:      tabs.Deck,
 			Overflow:     tabs.TabOverflowCompress,
 			Compact:      true,
@@ -1119,24 +1091,24 @@ func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
 			OnSelect:     func(id string) { activations = append(activations, id) },
 			OnClose:      func(string) {},
 		})
-	}, 640, 200)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(640, 200))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
 
 	// Normal renders and programmatic changes never fire OnSelect.
 	if len(activations) != 0 {
 		t.Fatalf("initial render fired OnSelect: %v", activations)
 	}
-	selected = "b"
-	tt.Frame()
+	selected.Set("b")
+	h.Frame()
 	if len(activations) != 0 {
 		t.Fatalf("programmatic selection fired OnSelect: %v", activations)
 	}
 
 	// Collect both README.md tab elements.
 	var tabNodes []ui.AccessInfo
-	for _, n := range tt.AccessAll() {
+	for _, n := range h.AccessAll() {
 		if n.Role == ui.RoleTab && n.Name == "README.md" {
 			tabNodes = append(tabNodes, n)
 		}
@@ -1146,52 +1118,52 @@ func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
 	}
 
 	// Re-clicking already-active tab B fires OnSelect("b") exactly once.
-	clickAccess(tt, tabNodes[1])
-	tt.Frame()
+	clickAccess(h, tabNodes[1])
+	h.Frame()
 	if !slices.Equal(activations, []string{"b"}) {
 		t.Fatalf("re-click active tab activations = %v, want [b]", activations)
 	}
 	// Hovering tab B after leaving reveals tooltip with Subtitle for duplicate filename disambiguation.
-	tt.Move(600, 180)
-	tt.Frame()
-	tt.Move(tabNodes[1].Bounds.X+tabNodes[1].Bounds.W/2, tabNodes[1].Bounds.Y+tabNodes[1].Bounds.H/2)
-	tt.Advance(time.Second)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "README.md\nSession B · docs/README.md"); !ok {
+	h.MoveTo(pt(600, 180))
+	h.Frame()
+	h.MoveTo(pt(tabNodes[1].Bounds.X+tabNodes[1].Bounds.W/2, tabNodes[1].Bounds.Y+tabNodes[1].Bounds.H/2))
+	h.Advance(time.Second)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "README.md\nSession B · docs/README.md"); !ok {
 		t.Fatal("expected tab tooltip to include Subtitle for duplicate filename disambiguation")
 	}
 
 	// Clicking tab A switches selection and fires OnSelect("a").
-	clickAccess(tt, tabNodes[0])
-	tt.Frame()
-	if selected != "a" || !slices.Equal(activations, []string{"b", "a"}) {
-		t.Fatalf("switch to tab A: selected=%q activations=%v", selected, activations)
+	clickAccess(h, tabNodes[0])
+	h.Frame()
+	if selected.Peek() != "a" || !slices.Equal(activations, []string{"b", "a"}) {
+		t.Fatalf("switch to tab A: selected=%q activations=%v", selected.Peek(), activations)
 	}
 
 	// Keyboard arrow navigation switches to tab B, fires OnSelect("b"), and surfaces tab B's Subtitle tooltip.
-	tt.Key(0, ui.KeyRight)
-	tt.Frame()
-	if selected != "b" || !slices.Equal(activations, []string{"b", "a", "b"}) {
-		t.Fatalf("arrow switch to tab B: selected=%q activations=%v", selected, activations)
+	h.Key(0, ui.KeyRight)
+	h.Frame()
+	if selected.Peek() != "b" || !slices.Equal(activations, []string{"b", "a", "b"}) {
+		t.Fatalf("arrow switch to tab B: selected=%q activations=%v", selected.Peek(), activations)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "README.md\nSession B · docs/README.md"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "README.md\nSession B · docs/README.md"); !ok {
 		t.Fatal("expected focus tooltip to include Subtitle for tab B")
 	}
 
 	// Extra idle frames never re-fire OnSelect.
-	tt.Frame()
-	tt.Frame()
+	h.Frame()
+	h.Frame()
 	if len(activations) != 3 {
 		t.Fatalf("idle frames re-fired OnSelect: %v", activations)
 	}
 
 	// Choosing tab A from search popover fires OnSelect("a"), then re-selecting tab A also fires OnSelect("a").
 	for _, wantLen := range []int{4, 5} {
-		if err := tt.Click("Search tabs"); err != nil {
+		if err := h.Click("Search tabs"); err != nil {
 			t.Fatalf("open search: %v", err)
 		}
-		tt.Frame()
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
+		h.Frame()
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
 		if len(activations) != wantLen || activations[wantLen-1] != "a" {
 			t.Fatalf("search select activations = %v, want len %d ending in a", activations, wantLen)
 		}

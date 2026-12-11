@@ -1,9 +1,12 @@
 package tabs_test
 
 import (
+	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -11,61 +14,66 @@ import (
 func TestClosableTabCloseButtonsExposedInAccessTreeAndSteadyEmptyHeight(t *testing.T) {
 	for _, variant := range []tabs.Variant{tabs.Card, tabs.Deck} {
 		t.Run(string(rune('0'+variant)), func(t *testing.T) {
-			items := []tabs.Item{
+			items := ui.NewSignalFunc([]tabs.Item{
 				{ID: "a", Label: "Alpha", Closable: true},
 				{ID: "b", Label: "Beta", Closable: true},
-			}
-			active := "a"
-			var stripH ui.Handle
-			var stripBounds ui.Rect
+			}, nil)
+			active := ui.NewSignal("a")
+			var rootEl ui.Element
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				ui.Column(c).Fill().Padding(16).Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-					tabs.Tabs(c, &active, items, tabs.Options{
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(16),
+					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
+				).Children(func() {
+					rootEl = tabs.Tabs(active, items, tabs.Options{
 						Variant:      variant,
 						ReduceMotion: true,
 						OnClose: func(id string) {
-							for i, it := range items {
+							cur := slices.Clone(items.Peek())
+							for i, it := range cur {
 								if it.ID == id {
-									items = append(items[:i], items[i+1:]...)
+									cur = append(cur[:i], cur[i+1:]...)
 									break
 								}
 							}
-							if len(items) > 0 {
-								active = items[0].ID
+							items.Set(cur)
+							if len(cur) > 0 {
+								active.Set(cur[0].ID)
 							} else {
-								active = ""
+								active.Set("")
 							}
 						},
-					}).Bind(&stripH)
+					})
 				})
-				stripBounds = stripH.Bounds(c)
-			}, 520, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt.SetLocale("en")
-			tt.Frame()
+			}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
 
-			closeAlpha, ok := tt.AccessByRole(ui.RoleButton, "Close Alpha")
+			closeAlpha, ok := h.AccessByRole(ui.RoleButton, "Close Alpha")
 			if !ok || closeAlpha.Offscreen {
 				t.Fatalf("close button for Alpha missing from access tree: ok=%v %+v", ok, closeAlpha)
 			}
-			tt.ClickAt(closeAlpha.Bounds.X+closeAlpha.Bounds.W/2, closeAlpha.Bounds.Y+closeAlpha.Bounds.H/2)
-			tt.Frame()
-			if len(items) != 1 || items[0].ID != "b" {
-				t.Fatalf("clicking Close Alpha did not close Alpha: items=%+v", items)
+			clickAccess(h, closeAlpha)
+			h.Frame()
+			if len(items.Peek()) != 1 || items.Peek()[0].ID != "b" {
+				t.Fatalf("clicking Close Alpha did not close Alpha: items=%+v", items.Peek())
 			}
 
-			closeBeta, ok := tt.AccessByRole(ui.RoleButton, "Close Beta")
+			closeBeta, ok := h.AccessByRole(ui.RoleButton, "Close Beta")
 			if !ok || closeBeta.Offscreen {
 				t.Fatalf("close button for Beta missing from access tree: ok=%v %+v", ok, closeBeta)
 			}
-			tt.ClickAt(closeBeta.Bounds.X+closeBeta.Bounds.W/2, closeBeta.Bounds.Y+closeBeta.Bounds.H/2)
-			tt.Frame()
-			if len(items) != 0 {
-				t.Fatalf("clicking Close Beta did not close Beta: items=%+v", items)
+			clickAccess(h, closeBeta)
+			h.Frame()
+			if len(items.Peek()) != 0 {
+				t.Fatalf("clicking Close Beta did not close Beta: items=%+v", items.Peek())
 			}
-			if stripBounds.H < 32 {
-				t.Fatalf("closing last tab collapsed tab strip height to %.1f", stripBounds.H)
+			if rootEl.Bounds().H < 32 {
+				t.Fatalf("closing last tab collapsed tab strip height to %.1f", rootEl.Bounds().H)
 			}
 		})
 	}

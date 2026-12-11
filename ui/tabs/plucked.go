@@ -3,6 +3,7 @@ package tabs
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -14,7 +15,7 @@ const (
 	// Plucked string reveal and pointer velocity sampling windows.
 	pluckedOpenDuration  = 138 * time.Millisecond
 	pluckedCloseDuration = 108 * time.Millisecond
-	pluckedTouchGuard    = theme.DurationPress
+	pluckedTouchGuard    = 120 * time.Millisecond
 	pluckedVelWindow     = 90 * time.Millisecond
 )
 
@@ -25,21 +26,30 @@ var pluckedTimings = tabscore.PluckedTimings{
 	VelWindow:     pluckedVelWindow,
 }
 
-func pluckedSeamColor(o Options, tok theme.Tokens) ui.Color {
+func pluckedSeamColor(compact bool, tok theme.Tokens) s.Color {
 	if tok.Traits.StrokeElevation {
 		return tok.Border.Hairline
 	}
-	if o.Compact && tok.Mode == theme.AppearanceDark {
+	if compact && tok.Mode == theme.AppearanceDark {
 		return tok.Border.Hairline
 	}
 	return tok.Border.Subtle
 }
 
 type tabsPluckedHost struct {
-	core         tabscore.PluckedState
-	path         ui.Path
-	handleInput  func(ui.InputEvent) bool
-	observeInput func(ui.InputEvent)
+	core                   tabscore.PluckedState
+	path                   ui.Path
+	dirty                  bool
+	stripHovered           bool
+	stepCancel             func()
+	stepAt                 time.Time
+	lastUpAt               time.Time
+	lastUpX                float32
+	lastUpY                float32
+	upPendingTouchCheck    bool
+	lastPaintedDisabled    bool
+	reEnableAt             time.Time
+	pendingReEnableRehover bool
 }
 
 func toPointerDevice(pt ui.PointerType) tabscore.PointerDevice {
@@ -53,276 +63,450 @@ func toPointerDevice(pt ui.PointerType) tabscore.PointerDevice {
 	}
 }
 
-// onStripHandleInput passively records real pointer coordinates, continuous
-// movement direction, and pointer device type without setting flagTrackPointer
-// or intercepting native clicks, drags, or touch scrolling. It returns true
-// only once when a genuine pointer move needs to wake an armed post-scroll tab.
-func (p *tabsPluckedHost) onStripHandleInput(ev ui.InputEvent) bool {
-	switch ev.Kind {
-	case ui.InputPointerMove:
-		return p.core.OnPointerMove(ev.X, ev.Y, ev.Time, pluckedVelWindow)
-	case ui.InputPointerDown:
-		p.core.OnPointerDown(ev.X, ev.Y, toPointerDevice(ev.Pointer))
-		return false
+func (p *tabsPluckedHost) cancelStep() {
+	if p.stepCancel != nil {
+		p.stepCancel()
+		p.stepCancel = nil
+		p.stepAt = time.Time{}
 	}
-	return false
 }
 
-// onStripObserveInput catches PointerUp (including rapid touch taps that press
-// and release within a single gesture and canceled presses) at the strip level
-// so emulated mouse hover suppression does not depend on tab iteration order or
-// whether the pressed tab stayed enabled.
-func (p *tabsPluckedHost) onStripObserveInput(ev ui.InputEvent) {
-	if ev.Kind != ui.InputPointerUp {
+func (p *tabsPluckedHost) dispose() {
+	p.cancelStep()
+	p.core.Reset()
+	p.dirty = false
+	p.stripHovered = false
+	p.upPendingTouchCheck = false
+	p.lastUpAt = time.Time{}
+	p.lastPaintedDisabled = false
+	p.reEnableAt = time.Time{}
+	p.pendingReEnableRehover = false
+}
+
+func (p *tabsPluckedHost) markDirty(st *tabsState) {
+	if st == nil || !st.alive {
 		return
 	}
-	p.core.OnPointerUp(ev.X, ev.Y, ev.Time)
-}
-
-type pluckedColors struct {
-	selectedStroke   ui.Color
-	selectedWidth    float32
-	hoverStroke      ui.Color
-	pressedStroke    ui.Color
-	inactiveWidth    float32
-	disabledSelected ui.Color
-}
-
-func resolvePluckedColors(o Options, tok theme.Tokens, mark ui.Color) pluckedColors {
-	c := pluckedColors{
-		selectedStroke:   mark,
-		selectedWidth:    2,
-		hoverStroke:      tok.Text.Muted,
-		pressedStroke:    tok.Text.Primary,
-		inactiveWidth:    1.5,
-		disabledSelected: tok.Disabled.Icon,
+	if ui.Untrack(st.readVariant) != Plucked {
+		if p.core.HasState() {
+			p.cancelStep()
+			p.core.Reset()
+		}
+		return
 	}
-	if tok.HighContrast {
-		c.selectedWidth = 2.25
-		c.inactiveWidth = 1.75
+	p.dirty = true
+	if st.pluckedCanvas.Valid() {
+		st.pluckedCanvas.Repaint()
 	}
-	if o.Accent.A != 0 {
-		tone := tok.ToneFromSeed(o.Accent)
-		c.hoverStroke = paintutil.FitInk(tone.Border, tok.Surface.Canvas, theme.ContrastNonText, tone.Mark)
-		c.pressedStroke = tone.Mark
-	}
-	return c
 }
 
-type pluckedDrawSpec struct {
-	st        *tabscore.PluckedString
-	on        bool
-	closable  bool
-	strokeCol ui.Color
-	strokeW   float32
+func (p *tabsPluckedHost) seedReenter() {
+	p.cancelStep()
+	p.core.Reset()
+	p.core.BeginDisabledFrame()
+	p.dirty = true
 }
 
-func stepPluckedStrings(
-	c *ui.Context,
-	local *tabsLocal,
-	stripRow, listEl ui.Element,
-	elements []ui.Element,
-	items []Item,
-	selectedIdx int,
-	dragFrom int,
-	o Options,
-	tok theme.Tokens,
-	mark ui.Color,
-	rtl, reduced, windowHidden bool,
-) {
-	p := &local.plucked
-	if o.Variant != Plucked || len(items) == 0 {
+func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide bool) {
+	p.cancelStep()
+	if st == nil || !st.alive {
+		return
+	}
+	if ui.Untrack(st.readVariant) != Plucked {
 		if p.core.HasState() {
 			p.core.Reset()
 		}
 		return
 	}
-
-	now := c.Now()
-	colors := resolvePluckedColors(o, tok, mark)
-	swingRoom := tabscore.PluckedSwingRoom(o.Compact)
-
-	// Hidden windows clear all transient motion and stop scheduling frames
-	// while retaining selected ownership so re-showing never resurrects an old ring.
-	if windowHidden {
+	if hide {
+		items := st.liveItemsPeek()
+		selIdx := st.selectedIndexPeek()
 		p.core.BeginHiddenFrame()
-		for i, item := range items {
-			p.core.SnapItemHidden(item.ID, selectedIdx >= 0 && selectedIdx == i)
+		for i, it := range items {
+			p.core.SnapItemHidden(it.ID, selIdx >= 0 && selIdx == i)
 		}
 		p.core.Prune(len(items))
-		return
 	}
-
-	var specsBuf [4]pluckedDrawSpec
-	var drawElsBuf [4]ui.Element
-	specs := specsBuf[:0]
-	drawEls := drawElsBuf[:0]
-
-	// Disabled tabs keep a static muted mark on the selected page and seed
-	// current hover snapshots so re-enabling does not pluck under a still cursor.
-	if o.Disabled {
-		p.core.BeginDisabledFrame()
-		for i, item := range items {
-			el := elements[i]
-			on := selectedIdx >= 0 && selectedIdx == i
-			st := p.core.SnapItemDisabled(item.ID, on, el.Hovered())
-			if on {
-				drawEls = append(drawEls, el)
-				specs = append(specs, pluckedDrawSpec{
-					st:        st,
-					on:        true,
-					closable:  item.Closable,
-					strokeCol: colors.disabledSelected,
-					strokeW:   colors.selectedWidth,
-				})
-			}
-		}
-		attachPluckedListDraw(c, listEl, drawEls, specs, &p.path, swingRoom, rtl, true, motion.FramePace{})
-		p.core.Prune(len(items))
-		return
+	p.dirty = true
+	if st.pluckedCanvas.Valid() {
+		st.pluckedCanvas.Repaint()
 	}
-
-	if !reduced {
-		if p.handleInput == nil {
-			p.handleInput = p.onStripHandleInput
-		}
-		if p.observeInput == nil {
-			p.observeInput = p.onStripObserveInput
-		}
-		stripRow.HandleInput(p.handleInput).ObserveInput(p.observeInput)
-	}
-
-	dragging := dragFrom >= 0
-	fc := p.core.BeginFrame(now, local.strip.X, rtl, reduced, pluckedTimings)
-
-	var pace motion.FramePace
-	if !reduced {
-		pace = motion.PaceOf(c, motion.CadenceInteractive)
-	}
-
-	var stripBox tabscore.Rect
-	stripMeasured := false
-	anyArmed := false
-	for i, item := range items {
-		el := elements[i]
-		// selectedIdx is already resolved after drag suppression in Tabs; only
-		// an actively lifted tab hides its string underneath the dragged card.
-		on := selectedIdx >= 0 && selectedIdx == i
-		st := p.core.PrepareItem(item.ID, on)
-
-		if item.Disabled || el.IsDisabled() {
-			p.core.SnapItemDisabledUnselected(st)
-			continue
-		}
-
-		if dragging {
-			if p.core.StepDraggingItem(st, i == dragFrom, on, el.FocusVisible()) {
-				continue
-			}
-		} else {
-			hovered := el.Hovered()
-			pressed := el.Pressed()
-			focusVis := el.FocusVisible()
-			var tabBox tabscore.Rect
-			hasBounds := false
-			if p.core.NeedsInputSample(st, hovered, pressed, focusVis, on, &fc) {
-				tabBox = toCoreRect(el.LayoutBounds())
-				if !stripMeasured {
-					stripBox = toCoreRect(stripRow.LayoutBounds())
-					stripMeasured = true
-				}
-				hasBounds = true
-			}
-			if p.core.UpdateItem(st, item.Closable, hovered, pressed, focusVis, el.PressCanceled(), on, tabBox, stripBox, hasBounds, theme.SpaceControl, &fc) {
-				anyArmed = true
-			}
-		}
-
-		if !st.VisibleAt(now, on, reduced) {
-			continue
-		}
-		strokeCol, strokeW := colors.hoverStroke, colors.inactiveWidth
-		if on {
-			strokeCol, strokeW = colors.selectedStroke, colors.selectedWidth
-		} else if st.WasPressed() {
-			strokeCol = colors.pressedStroke
-		}
-		drawEls = append(drawEls, el)
-		specs = append(specs, pluckedDrawSpec{
-			st:        st,
-			on:        on,
-			closable:  item.Closable,
-			strokeCol: strokeCol,
-			strokeW:   strokeW,
-		})
-	}
-
-	attachPluckedListDraw(c, listEl, drawEls, specs, &p.path, swingRoom, rtl, reduced, pace)
-	p.core.EndFrame(len(items), anyArmed, stripRow.Hovered())
 }
 
-func attachPluckedListDraw(
-	c *ui.Context,
-	listEl ui.Element,
-	drawEls []ui.Element,
-	specs []pluckedDrawSpec,
-	path *ui.Path,
-	swingRoom float32,
-	rtl, reduced bool,
-	pace motion.FramePace,
-) {
-	if !listEl.Valid() || len(specs) == 0 {
+func (p *tabsPluckedHost) scheduleStep(st *tabsState, now time.Time, pace motion.FramePace, accelerated bool) {
+	if st == nil || !st.alive || !st.pluckedCanvas.Valid() {
 		return
 	}
-	listEl.DrawOver(func(painter *ui.Painter, listRect ui.Rect) {
-		if !listEl.Valid() {
-			return
+	fps := pace.EffectiveFPS(accelerated)
+	var delay time.Duration
+	switch {
+	case fps <= 0 || fps == 60:
+		delay = 16 * time.Millisecond
+	default:
+		d := float64(time.Second) / float64(fps)
+		if d >= float64(1<<62) {
+			delay = time.Second
+		} else {
+			delay = max(time.Millisecond, time.Duration(d))
 		}
-		lb := listEl.LayoutBounds()
-		if lb.W <= 0 || lb.H <= 0 {
-			return
-		}
-		t := painter.Now()
-		vis := painter.Visible()
-		needFrame := false
-		for i, sp := range specs {
-			el := drawEls[i]
-			if !el.Valid() {
-				continue
-			}
-			tb := el.LayoutBounds()
-			if tb.W <= 0 || tb.H <= 0 {
-				continue
-			}
-			r := ui.Rect{
-				X: listRect.X + (tb.X - lb.X),
-				Y: listRect.Y + (tb.Y - lb.Y),
-				W: tb.W,
-				H: tb.H,
-			}
-			paintBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H + swingRoom}
-			if !paintutil.VisibleOverlap(paintBox, vis) {
-				continue
-			}
-			stroke := tabscore.EvalPluckedStroke(toCoreRect(r), theme.SpaceControl, sp.closable, rtl, sp.st, t, sp.on, reduced)
-			if stroke.Draw {
-				path.Reset().Cap(ui.RoundCap).MoveTo(stroke.X0, stroke.RestY)
-				if stroke.Flat {
-					path.LineTo(stroke.X1, stroke.RestY)
-				} else {
-					path.QuadTo(stroke.CtrlX, stroke.CtrlY, stroke.X1, stroke.RestY)
-				}
-				if stroke.Trim {
-					path.Trim(stroke.TrimFrom, stroke.TrimTo)
-				}
-				painter.StrokePath(path, sp.strokeW, sp.strokeCol)
-			}
-			if stroke.NeedFrame && paintutil.PaintActive(c, paintBox, vis) {
-				needFrame = true
-			}
-		}
-		if needFrame {
-			motion.RequestFrame(painter, pace)
+	}
+	at := now.Add(delay)
+	if p.stepCancel != nil && !at.Before(p.stepAt) {
+		return
+	}
+	p.cancelStep()
+	p.stepAt = at
+	p.stepCancel = st.c.After(delay, func() {
+		p.stepCancel = nil
+		p.stepAt = time.Time{}
+		if st.alive && st.pluckedCanvas.Valid() {
+			st.pluckedCanvas.Repaint()
 		}
 	})
+}
+
+func (p *tabsPluckedHost) onStripPointerMove(st *tabsState, x, y float32) {
+	if st == nil || !st.alive {
+		p.upPendingTouchCheck = false
+		return
+	}
+	if !st.c.Now().Equal(p.lastUpAt) {
+		p.upPendingTouchCheck = false
+	}
+	if ui.Untrack(st.readVariant) != Plucked || st.reduced.Peek() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
+		return
+	}
+	p.pendingReEnableRehover = false
+	p.reEnableAt = time.Time{}
+	if p.core.OnPointerMove(x, y, st.c.Now(), pluckedVelWindow) {
+		p.markDirty(st)
+	}
+}
+
+func (p *tabsPluckedHost) onTabHover(st *tabsState, h bool) {
+	if h && !p.reEnableAt.IsZero() && st != nil && st.alive && st.c.Now().Equal(p.reEnableAt) {
+		// MyGo runs e.rehover() after paint at the end of the re-enable frame.
+		// Record this synthetic hover so a stationary pointer parked over a tab
+		// while disabled seeds hover without plucking, while a real PointerMove
+		// clears pendingReEnableRehover before the next paint.
+		p.reEnableAt = time.Time{}
+		p.pendingReEnableRehover = true
+	}
+	p.markDirty(st)
+}
+
+func (p *tabsPluckedHost) onStripHover(st *tabsState, h bool) {
+	p.stripHovered = h
+	if !h && p.upPendingTouchCheck && st != nil && st.alive && st.c.Now().Equal(p.lastUpAt) {
+		// MyGo clears hover synchronously at the end of a touch PointerUp
+		// (ev.Touch == true), whereas mouse releases retain hover.
+		p.upPendingTouchCheck = false
+		p.core.OnPointerDown(p.lastUpX, p.lastUpY, tabscore.PointerTouch)
+		p.core.OnPointerUp(p.lastUpX, p.lastUpY, p.lastUpAt)
+		p.markDirty(st)
+	}
+}
+
+func (p *tabsPluckedHost) onStripObserveInput(st *tabsState, ev ui.InputEvent) {
+	if st == nil || !st.alive {
+		return
+	}
+	if ui.Untrack(st.readVariant) != Plucked {
+		return
+	}
+	switch ev.Kind {
+	case ui.InputPointerDown:
+		p.upPendingTouchCheck = false
+		p.core.OnPointerDown(ev.X, ev.Y, toPointerDevice(ev.Pointer))
+	case ui.InputPointerUp:
+		now := st.c.Now()
+		p.core.OnPointerUp(ev.X, ev.Y, now)
+		if ev.Pointer == ui.PointerMouse {
+			p.lastUpAt = now
+			p.lastUpX, p.lastUpY = ev.X, ev.Y
+			p.upPendingTouchCheck = true
+		} else {
+			p.upPendingTouchCheck = false
+		}
+	}
+}
+
+type pluckedColors struct {
+	selectedStroke   s.Color
+	selectedWidth    float32
+	hoverStroke      s.Color
+	pressedStroke    s.Color
+	inactiveWidth    float32
+	disabledSelected s.Color
+}
+
+func resolvePluckedColors(t *ui.Theme, accent s.Color, tok theme.Tokens, mark s.Color) pluckedColors {
+	resolvedAccent := resolveColor(t, accent)
+	resolvedMark := resolveColor(t, mark)
+	c := pluckedColors{
+		selectedStroke:   resolvedMark,
+		selectedWidth:    2,
+		hoverStroke:      resolveColor(t, tok.Text.Muted),
+		pressedStroke:    resolveColor(t, tok.Text.Primary),
+		inactiveWidth:    1.5,
+		disabledSelected: resolveColor(t, tok.Disabled.Icon),
+	}
+	if tok.HighContrast {
+		c.selectedWidth = 2.25
+		c.inactiveWidth = 1.75
+	}
+	if resolvedAccent.A != 0 {
+		tone := tok.ToneFromSeed(resolvedAccent)
+		canvas := resolveColor(t, tok.Surface.Canvas)
+		c.hoverStroke = paintutil.FitInk(resolveColor(t, tone.Border), canvas, theme.ContrastNonText, resolveColor(t, tone.Mark))
+		c.pressedStroke = resolveColor(t, tone.Mark)
+	}
+	return c
+}
+
+type pluckedDrawSpec struct {
+	el        ui.Element
+	st        *tabscore.PluckedString
+	on        bool
+	closable  bool
+	strokeCol s.Color
+	strokeW   float32
+}
+
+func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
+	canvas, ok := tryMountPassiveCanvas(list, s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(5)))
+	if !ok {
+		return ui.Element{}
+	}
+	paintutil.RepaintOnWindowState(canvas)
+
+	canvas.Draw(func(painter *ui.Painter, listRect ui.Rect) {
+		p := &st.plucked
+		if !st.alive || !list.Valid() {
+			p.cancelStep()
+			return
+		}
+		if ui.Untrack(st.readVariant) != Plucked {
+			p.cancelStep()
+			if p.core.HasState() {
+				p.core.Reset()
+			}
+			return
+		}
+		items := st.liveItemsPeek()
+		if len(items) == 0 {
+			p.cancelStep()
+			if p.core.HasState() {
+				p.core.Reset()
+			}
+			return
+		}
+
+		lb := list.LayoutBounds()
+		if lb.W <= 0 || lb.H <= 0 {
+			p.cancelStep()
+			return
+		}
+
+		now := painter.Now()
+		compact := ui.Untrack(st.readCompact)
+		swingRoom := tabscore.PluckedSwingRoom(compact)
+		rtl := st.dirReader.Peek() == ui.RightToLeft
+		selIdx := st.selectedIndexPeek()
+		tok := resolvePaintTokens(st.tokens.Peek(), painter.Theme())
+		accent := ui.Untrack(st.readAccent)
+		mark := tabMark(*tok, resolveColor(painter.Theme(), accent))
+		colors := resolvePluckedColors(painter.Theme(), accent, *tok, mark)
+
+		if st.c.WindowHidden().Peek() {
+			p.cancelStep()
+			p.core.BeginHiddenFrame()
+			for i, item := range items {
+				p.core.SnapItemHidden(item.ID, selIdx >= 0 && selIdx == i)
+			}
+			p.core.Prune(len(items))
+			p.dirty = false
+			return
+		}
+
+		disabled := painter.Disabled() || st.isDisabledPeek()
+		reduced := st.reduced.Peek() || painter.ReduceMotion()
+		inView := st.stripInView == nil || st.stripInView.Peek()
+		vis := painter.Visible()
+
+		var specsBuf [4]pluckedDrawSpec
+		specs := specsBuf[:0]
+
+		if disabled {
+			p.cancelStep()
+			p.lastPaintedDisabled = true
+			p.reEnableAt = time.Time{}
+			p.pendingReEnableRehover = false
+			p.core.BeginDisabledFrame()
+			for i, item := range items {
+				row := st.rowByID(item.ID)
+				hovered := row != nil && row.tabHovered
+				on := selIdx >= 0 && selIdx == i
+				stStr := p.core.SnapItemDisabled(item.ID, on, hovered)
+				if on && row != nil && row.tab.Valid() {
+					specs = append(specs, pluckedDrawSpec{
+						el:        row.tab,
+						st:        stStr,
+						on:        true,
+						closable:  item.Closable,
+						strokeCol: colors.disabledSelected,
+						strokeW:   colors.selectedWidth,
+					})
+				}
+			}
+			p.core.Prune(len(items))
+			p.dirty = false
+			p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, true, false)
+			return
+		}
+		if p.lastPaintedDisabled {
+			p.lastPaintedDisabled = false
+			p.reEnableAt = now
+		} else {
+			p.reEnableAt = time.Time{}
+		}
+		if p.pendingReEnableRehover {
+			p.pendingReEnableRehover = false
+			p.core.BeginDisabledFrame()
+		}
+
+		dragFrom := -1
+		if st.drag.core.IsLifted() {
+			dragFrom = tabscore.IndexByID(tabItemList(items), st.drag.core.PressID())
+		}
+		dragging := dragFrom >= 0
+
+		scrollX := ui.Untrack(st.scrollState.X)
+		fc := p.core.BeginFrame(now, scrollX, rtl, reduced, pluckedTimings)
+
+		var stripBox tabscore.Rect
+		stripMeasured := false
+		anyArmed := false
+		for i, item := range items {
+			row := st.rowByID(item.ID)
+			if row == nil || !row.tab.Valid() {
+				continue
+			}
+			on := selIdx >= 0 && selIdx == i
+			stStr := p.core.PrepareItem(item.ID, on)
+
+			if item.Disabled {
+				p.core.SnapItemDisabledUnselected(stStr)
+				continue
+			}
+
+			focusVis := ui.Untrack(row.tab.FocusVisible) && !row.suppressFocusVis
+			if !ui.Untrack(row.tab.FocusVisible) {
+				row.suppressFocusVis = false
+			}
+			if dragging {
+				if p.core.StepDraggingItem(stStr, i == dragFrom, on, focusVis) {
+					continue
+				}
+			} else {
+				hovered := row.tabHovered
+				pressed := row.pressed
+				pressCanceled := row.pressCanceled
+				row.pressCanceled = false
+				var tabBox tabscore.Rect
+				hasBounds := false
+				if p.core.NeedsInputSample(stStr, hovered, pressed, focusVis, on, &fc) {
+					tabBox = toCoreRect(row.tab.LayoutBounds())
+					if !stripMeasured && st.stripRow.Valid() {
+						stripBox = toCoreRect(st.stripRow.LayoutBounds())
+						stripMeasured = true
+					}
+					hasBounds = true
+				}
+				if p.core.UpdateItem(stStr, item.Closable, hovered, pressed, focusVis, pressCanceled, on, tabBox, stripBox, hasBounds, theme.SpaceControl, &fc) {
+					anyArmed = true
+				}
+			}
+
+			if !stStr.VisibleAt(now, on, reduced) {
+				continue
+			}
+			strokeCol, strokeW := colors.hoverStroke, colors.inactiveWidth
+			if on {
+				strokeCol, strokeW = colors.selectedStroke, colors.selectedWidth
+			} else if stStr.WasPressed() {
+				strokeCol = colors.pressedStroke
+			}
+			specs = append(specs, pluckedDrawSpec{
+				el:        row.tab,
+				st:        stStr,
+				on:        on,
+				closable:  item.Closable,
+				strokeCol: strokeCol,
+				strokeW:   strokeW,
+			})
+		}
+		p.core.EndFrame(len(items), anyArmed, p.stripHovered)
+		p.dirty = false
+
+		needFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
+		if needFrame && !reduced {
+			p.scheduleStep(st, now, st.pace.Peek(), painter.Accelerated())
+		} else {
+			p.cancelStep()
+		}
+	})
+
+	return canvas
+}
+
+func (p *tabsPluckedHost) paintSpecs(
+	st *tabsState,
+	painter *ui.Painter,
+	listRect, lb, vis ui.Rect,
+	specs []pluckedDrawSpec,
+	swingRoom float32,
+	rtl, reduced, inView bool,
+) bool {
+	if len(specs) == 0 {
+		return false
+	}
+	t := painter.Now()
+	needFrame := false
+	for _, sp := range specs {
+		if !sp.el.Valid() {
+			continue
+		}
+		tb := sp.el.LayoutBounds()
+		if tb.W <= 0 || tb.H <= 0 {
+			continue
+		}
+		r := ui.Rect{
+			X: listRect.X + (tb.X - lb.X),
+			Y: listRect.Y + (tb.Y - lb.Y),
+			W: tb.W,
+			H: tb.H,
+		}
+		paintBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H + swingRoom}
+		if !paintutil.VisibleOverlap(paintBox, vis) {
+			continue
+		}
+		stroke := tabscore.EvalPluckedStroke(toCoreRect(r), theme.SpaceControl, sp.closable, rtl, sp.st, t, sp.on, reduced)
+		if stroke.Draw {
+			p.path.Reset().Cap(ui.RoundCap).MoveTo(stroke.X0, stroke.RestY)
+			if stroke.Flat {
+				p.path.LineTo(stroke.X1, stroke.RestY)
+			} else {
+				p.path.QuadTo(stroke.CtrlX, stroke.CtrlY, stroke.X1, stroke.RestY)
+			}
+			if stroke.Trim {
+				p.path.Trim(stroke.TrimFrom, stroke.TrimTo)
+			}
+			painter.StrokePath(&p.path, sp.strokeW, sp.strokeCol)
+		}
+		if stroke.NeedFrame && inView && paintutil.PaintActive(st.c, paintBox, vis) {
+			needFrame = true
+		}
+	}
+	return needFrame
 }

@@ -9,7 +9,9 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,35 +28,32 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 		{"high-contrast", theme.AppearanceBlack, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode, HighContrast: tc.hc})
-			tok := appearance.Tokens()
-			ids, changes := []string{"beta"}, 0
+			ids := ui.NewSignalFunc([]string{"beta"}, slices.Equal)
+			changes := 0
 			choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Padding(20).Children(func() {
-					picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{Label: "Choices", OnChange: func() { changes++ }},
 					})
 				})
-			}, 320, 180)
-			tt.SetLocale("en")
-			tt.Key(0, ui.KeyTab)
-			tt.Key(0, ui.KeyDown)
+			}, testkit.WithSize(320, 180), testkit.WithMode(tc.mode), testkit.WithHighContrast(tc.hc))
+			tok := h.Tokens().Peek()
+			h.SetLocale("en")
+			h.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyDown)
 
 			assertMark := func(state string, checked bool) {
 				t.Helper()
-				row, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+				row, ok := h.AccessByRole(ui.RoleListItem, "Alpha")
 				if !ok || !row.Focused || row.Selected != checked {
 					t.Fatalf("%s option semantics = %+v", state, row)
 				}
-				if _, ok := tt.AccessByRole(ui.RoleCheckBox, ""); ok {
+				if _, ok := h.AccessByRole(ui.RoleCheckBox, ""); ok {
 					t.Fatal("decorative marks added a checkbox to the accessibility tree")
 				}
-				img := tt.Image()
+				img := h.Image()
 				writeMultiSelectEvidence(t, img, tc.name+"-"+state+".png")
-				// Sample the highlight, the middle of the leading stroke and the
-				// fill away from the glyph and rounded corners.
 				x := int(row.Bounds.X + 12)
 				y := int(row.Bounds.Y + row.Bounds.H/2)
 				face := tok.Surface.Hover
@@ -66,11 +65,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 				fill := face
 				checkInk := tok.Action.OnPrimary
 				if checked {
-					fill = tok.Action.Primary
-					if tok.Mode == theme.AppearanceBlack {
-						fill = tok.Text.Primary
-						checkInk = tok.Surface.Canvas
-					}
+					fill, checkInk = tok.CheckFill()
 				}
 				for _, pixel := range []struct {
 					name string
@@ -86,22 +81,20 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 					}
 				}
 				if checked {
-					// Sample the opaque part of the check's bend.
 					if got := img.RGBAAt(x+6, y+3); got != pickerPixel(checkInk) {
 						t.Errorf("check glyph = %v, want %v", got, checkInk)
 					}
 				}
 			}
 			assertMark("unchecked", false)
-			if !slices.Equal(ids, []string{"beta"}) || changes != 0 {
-				t.Fatalf("navigation changed ids=%v, callbacks=%d", ids, changes)
+			if !slices.Equal(ids.Peek(), []string{"beta"}) || changes != 0 {
+				t.Fatalf("navigation changed ids=%v, callbacks=%d", ids.Peek(), changes)
 			}
 
-			tt.Key(0, ui.KeyEnter)
-			if !slices.Equal(ids, []string{"beta", "alpha"}) || changes != 1 {
-				t.Fatalf("keyboard confirmation returned ids=%v, callbacks=%d", ids, changes)
+			h.Key(0, ui.KeyEnter)
+			if !slices.Equal(ids.Peek(), []string{"beta", "alpha"}) || changes != 1 {
+				t.Fatalf("keyboard confirmation returned ids=%v, callbacks=%d", ids.Peek(), changes)
 			}
-			// Confirmation keeps the popup open and preserves highlight on the toggled row.
 			assertMark("checked", true)
 		})
 	}

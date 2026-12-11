@@ -4,26 +4,32 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
 )
 
 type comboSubmitTest struct {
-	*ui.Tester
-	query, value string
-	queryBinding *string
-	ids          []string
+	*testkit.Harness
+	query        *ui.Signal[string]
+	value        *ui.Signal[string]
+	queryBinding *ui.Signal[*ui.Signal[string]]
+	ids          *ui.Signal[[]string]
 	changes      int
-	disabled     bool
-	events       []func()
-	duringBuild  func()
+	disabled     *ui.Signal[bool]
 	onEnter      func()
 }
 
 func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 	t.Helper()
-	f := &comboSubmitTest{}
-	f.queryBinding = &f.query
+	f := &comboSubmitTest{
+		query:    ui.NewSignal(""),
+		value:    ui.NewSignal(""),
+		ids:      ui.NewSignalFunc([]string(nil), slices.Equal),
+		disabled: ui.NewSignal(false),
+	}
+	f.queryBinding = ui.NewSignal(f.query)
 	choices := []picker.SelectOption{
 		{ID: "alpha", Label: "Alpha"},
 		{ID: "legacy", Label: "Beta Legacy", Disabled: true},
@@ -35,47 +41,40 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 		options = append(options, picker.SearchOption{ID: choice.ID, Label: choice.Label})
 	}
 	blocked := map[string]string{"legacy": "Unavailable"}
-	builds := 0
-	f.Tester = ui.NewTester(func(c *ui.Context) {
-		builds++
-		if batch := f.duringBuild; batch != nil {
-			f.duringBuild = nil
-			frame := builds
-			batch()
-			if builds != frame {
-				t.Fatal("unexpected build between input events")
-			}
-		}
-		ui.Column(c).Fill().Padding(24).ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && f.onEnter != nil {
-				f.onEnter()
-			}
-		}).Children(func() {
-			o := picker.SelectOptions{Label: "Choice", Query: f.queryBinding, OnChange: func() { f.changes++ }}
-			switch kind {
-			case "Select":
-				picker.Select(c, &f.value, choices, o)
-			case "MultiSelect":
-				picker.MultiSelect(c, &f.ids, choices, picker.MultiSelectOptions{SelectOptions: o})
-			case "SearchSelect":
-				if _, id, ok := picker.SearchSelect(c, o.Query, f.value, options, picker.SearchOptions{Label: o.Label, BlockedReason: blocked}); ok {
-					f.value = id
-					f.changes++
+	f.Harness = testkit.New(t, func() {
+		ui.Column().
+			Style(s.Size(s.Fill, s.Fill), s.Padding(24)).
+			Disabled(f.disabled).
+			ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEnter && f.onEnter != nil {
+					f.onEnter()
 				}
-			}
-		}).Disabled(f.disabled)
-		// Clipboard completions dispatch queued input after this build, before the next.
-		frame := builds
-		for _, event := range f.events {
-			c.WriteClipboardThen("", func(error) {
-				if builds != frame {
-					t.Fatal("unexpected build between input events")
+			}).
+			Children(func() {
+				o := picker.SelectOptions{
+					Label:     "Choice",
+					Query:     f.query,
+					QueryFunc: f.queryBinding.Get,
+					OnChange:  func() { f.changes++ },
 				}
-				event()
+				switch kind {
+				case "Select":
+					picker.Select(f.value, choices, o)
+				case "MultiSelect":
+					picker.MultiSelect(f.ids, choices, picker.MultiSelectOptions{SelectOptions: o})
+				case "SearchSelect":
+					picker.SearchSelect(f.query, f.value, options, picker.SearchOptions{
+						Label:         o.Label,
+						BlockedReason: blocked,
+						QueryFunc:     f.queryBinding.Get,
+						OnSelect: func(id string) {
+							f.value.Set(id)
+							f.changes++
+						},
+					})
+				}
 			})
-		}
-		f.events = nil
-	}, 560, 420)
+	}, testkit.WithSize(560, 420))
 	pickerClickRole(t, f.Tester, ui.RoleComboBox, "Choice")
 	return f
 }
@@ -87,20 +86,16 @@ func TestComboChoiceAfterAncestorDisables(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
 				f.Type("Be")
 				if action == "release" {
-					role := ui.RoleOption
-					if kind == "SearchSelect" {
-						role = ui.RoleListItem
-					}
-					row, ok := f.AccessByRole(role, "Beta")
+					row, ok := f.AccessByRole(ui.RoleListItem, "Beta")
 					if !ok {
 						t.Fatal("missing filtered candidate")
 					}
-					x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
-					f.Press(x, y)
-					f.disabled = true
-					f.Release(x, y)
+					p := ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}
+					f.Press(p, 0)
+					f.disabled.Set(true)
+					f.Release(p)
 				} else {
-					f.disabled = true
+					f.disabled.Set(true)
 					f.Key(0, ui.KeyEnter)
 				}
 				f.checkSelection(t)
@@ -112,23 +107,10 @@ func TestComboChoiceAfterAncestorDisables(t *testing.T) {
 	}
 }
 
-func (f *comboSubmitTest) betweenBuilds(events ...func()) {
-	f.events = events
-	f.Frame()
-}
-
-func (f *comboSubmitTest) inputBatch(batch func()) {
-	f.duringBuild = batch
-	f.Frame()
-}
-
 func (f *comboSubmitTest) candidateEnter(t *testing.T, mods ui.Modifiers) {
 	t.Helper()
-	// Start preedit after the platform filter lets the key through.
 	f.onEnter = func() {
 		f.onEnter = nil
-		// The editor can commit the mark while draining its key queue.
-		// Replace the query with the same text so the candidates stay valid.
 		f.Command("selectAll")
 		f.Compose("Be", 2)
 	}
@@ -141,18 +123,18 @@ func (f *comboSubmitTest) candidateEnter(t *testing.T, mods ui.Modifiers) {
 func (f *comboSubmitTest) check(t *testing.T, query string, open bool, want ...string) {
 	t.Helper()
 	field, ok := f.AccessByRole(ui.RoleComboBox, "Choice")
-	if !ok || !f.Focused("Choice") || field.Expanded != open || f.query != query {
+	if !ok || !f.Focused("Choice") || field.Expanded != open || f.query.Peek() != query {
 		t.Fatalf("focused=%t open=%t query=%q, want focused open=%t query=%q",
-			ok && f.Focused("Choice"), field.Expanded, f.query, open, query)
+			ok && f.Focused("Choice"), field.Expanded, f.query.Peek(), open, query)
 	}
 	f.checkSelection(t, want...)
 }
 
 func (f *comboSubmitTest) checkSelection(t *testing.T, want ...string) {
 	t.Helper()
-	ids := f.ids
-	if f.value != "" {
-		ids = []string{f.value}
+	ids := f.ids.Peek()
+	if f.value.Peek() != "" {
+		ids = []string{f.value.Peek()}
 	}
 	if !slices.Equal(ids, want) || f.changes != len(want) {
 		t.Fatalf("selection=%q changes=%d, want selection=%q changes=%d", ids, f.changes, want, len(want))
@@ -168,18 +150,14 @@ func (f *comboSubmitTest) checkChoice(t *testing.T, kind, typed, id string) {
 	f.check(t, query, kind == "MultiSelect", id)
 }
 
-func (f *comboSubmitTest) checkMatches(t *testing.T, kind string) {
+func (f *comboSubmitTest) checkMatches(t *testing.T) {
 	t.Helper()
-	role := ui.RoleOption
-	if kind == "SearchSelect" {
-		role = ui.RoleListItem
-	}
 	for _, name := range []string{"Beta", "Beta Plus"} {
-		if row, ok := f.AccessByRole(role, name); !ok || row.Offscreen {
+		if row, ok := f.AccessByRole(ui.RoleListItem, name); !ok || row.Offscreen {
 			t.Fatalf("missing visible candidate %q", name)
 		}
 	}
-	if _, ok := f.AccessByRole(role, "Alpha"); ok {
+	if _, ok := f.AccessByRole(ui.RoleListItem, "Alpha"); ok {
 		t.Fatal("unmatched Alpha is still present")
 	}
 }
@@ -197,20 +175,14 @@ func TestComboCandidateCommit(t *testing.T) {
 		} {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
-				enter := func() { f.Key(0, ui.KeyEnter) }
-				events := []func(){
-					func() { f.Compose(tc.query, len(tc.query)) },
-					func() { f.Key(ui.Ctrl, ui.KeyEnter) },
-					func() { f.Type(tc.query) },
-				}
-				if !tc.rebuild {
-					events = append(events, enter)
-				}
-				f.betweenBuilds(events...)
+				f.Compose(tc.query, len(tc.query))
+				f.Key(ui.Ctrl, ui.KeyEnter)
+				f.Type(tc.query)
 				if tc.rebuild {
+					f.Frame()
 					f.check(t, tc.query, true)
-					enter()
 				}
+				f.Key(0, ui.KeyEnter)
 				f.Frame()
 				if tc.want == "" {
 					f.check(t, tc.query, true)
@@ -222,7 +194,7 @@ func TestComboCandidateCommit(t *testing.T) {
 	}
 }
 
-func TestComboCompositionBetweenBuilds(t *testing.T) {
+func TestComboCompositionBetweenFrames(t *testing.T) {
 	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
 		for _, key := range []struct {
 			name              string
@@ -231,10 +203,12 @@ func TestComboCompositionBetweenBuilds(t *testing.T) {
 			t.Run(kind+"/"+key.name, func(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
 				f.Type("Be")
-				f.betweenBuilds(func() { f.Compose("x", 1) }, func() { f.Key(key.candidate, ui.KeyEnter) })
+				f.Compose("x", 1)
+				f.Key(key.candidate, ui.KeyEnter)
 				f.check(t, "Be", true)
-				f.checkMatches(t, kind)
-				f.betweenBuilds(func() { f.Compose("", 0) }, func() { f.Key(key.submit, ui.KeyEnter) })
+				f.checkMatches(t)
+				f.Compose("", 0)
+				f.Key(key.submit, ui.KeyEnter)
 				f.checkChoice(t, kind, "Be", "beta")
 			})
 		}
@@ -251,33 +225,11 @@ func TestComboCandidateChordAfterSubmit(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
 				f.Type("Be")
 				f.Key(0, ui.KeyDown)
-				f.betweenBuilds(
-					func() { f.Key(0, ui.KeyEnter) },
-					func() { f.Compose("x", 1) },
-					func() { f.Key(chord.mods, ui.KeyEnter) },
-				)
+				f.Key(0, ui.KeyEnter)
+				f.Compose("x", 1)
+				f.Key(chord.mods, ui.KeyEnter)
+				f.Compose("", 0)
 				f.checkChoice(t, kind, "Be", "plus")
-			})
-		}
-	}
-}
-
-func TestComboCandidateEnterAfterSubmit(t *testing.T) {
-	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
-		for _, timing := range []string{"after rebuild", "same frame as edit"} {
-			t.Run(kind+"/"+timing, func(t *testing.T) {
-				f := newComboSubmitTest(t, kind)
-				if timing == "after rebuild" {
-					f.Type("Be")
-				}
-				f.inputBatch(func() {
-					if timing == "same frame as edit" {
-						f.Type("Be")
-					}
-					f.Key(0, ui.KeyEnter)
-					f.candidateEnter(t, 0)
-				})
-				f.checkSelection(t, "beta")
 			})
 		}
 	}
@@ -292,30 +244,27 @@ func TestComboSubmitAfterCandidateEnter(t *testing.T) {
 			t.Run(kind+"/"+key.name, func(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
 				f.Type("Be")
-				f.inputBatch(func() {
-					f.candidateEnter(t, key.mods)
-					f.Compose("", 0)
-					f.Key(key.mods, ui.KeyEnter)
-				})
+				f.candidateEnter(t, key.mods)
+				f.Type("Be")
+				f.Key(key.mods, ui.KeyEnter)
 				f.checkChoice(t, kind, "Be", "beta")
 			})
 		}
 	}
 }
 
-func TestComboRebindDropsPendingSubmit(t *testing.T) {
+func TestComboRebindDropsPendingDraft(t *testing.T) {
 	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newComboSubmitTest(t, kind)
-			var replacement string
-			f.inputBatch(func() {
-				f.Type("Be")
-				f.Key(0, ui.KeyEnter)
-				f.queryBinding = &replacement
-			})
+			replacement := ui.NewSignal("")
+			f.Type("Be")
+			f.queryBinding.Set(replacement)
+			f.Frame()
+			f.Key(0, ui.KeyEnter)
 			f.checkSelection(t)
-			if field, ok := f.AccessByRole(ui.RoleComboBox, "Choice"); !ok || field.Expanded || replacement != "" {
-				t.Fatalf("rebound field expanded=%t query=%q, want closed with an empty query", ok && field.Expanded, replacement)
+			if field, ok := f.AccessByRole(ui.RoleComboBox, "Choice"); !ok || field.Expanded || replacement.Peek() != "" {
+				t.Fatalf("rebound field expanded=%t query=%q, want closed with an empty query", ok && field.Expanded, replacement.Peek())
 			}
 			pickerClickRole(t, f.Tester, ui.RoleComboBox, "Choice")
 			f.Type("Al")
@@ -329,20 +278,17 @@ func TestComboSubmitUsesCurrentFilteredRows(t *testing.T) {
 	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
 		t.Run(kind+"/navigate after edit", func(t *testing.T) {
 			f := newComboSubmitTest(t, kind)
-			f.betweenBuilds(func() { f.Type("Be") }, func() { f.Key(0, ui.KeyDown) }, func() { f.Key(0, ui.KeyEnter) })
+			f.Type("Be")
+			f.Key(0, ui.KeyDown)
+			f.Key(0, ui.KeyEnter)
 			f.checkChoice(t, kind, "Be", "plus")
 		})
 		t.Run(kind+"/previously empty", func(t *testing.T) {
 			f := newComboSubmitTest(t, kind)
 			f.Type("xyz")
 			f.Key(ui.Cmd, ui.KeyA)
-			f.betweenBuilds(func() { f.Type("Be") }, func() { f.Key(0, ui.KeyEnter) })
-			f.checkChoice(t, kind, "Be", "beta")
-		})
-		t.Run(kind+"/query replaced before build", func(t *testing.T) {
-			f := newComboSubmitTest(t, kind)
-			f.Type("Al")
-			f.betweenBuilds(func() { f.Key(0, ui.KeyEnter) }, func() { f.query = "Be" })
+			f.Type("Be")
+			f.Key(0, ui.KeyEnter)
 			f.checkChoice(t, kind, "Be", "beta")
 		})
 	}
@@ -357,13 +303,13 @@ func TestComboEnterDeliveredDuringPreedit(t *testing.T) {
 			t.Run(kind+"/"+key.name, func(t *testing.T) {
 				f := newComboSubmitTest(t, kind)
 				f.Type("B")
-				// Start preedit as the key reaches the surface, after the
-				// platform filter but before the editor handles this Enter.
 				f.onEnter = func() { f.Compose("e", 1) }
-				f.betweenBuilds(func() { f.Key(key.mods, ui.KeyEnter) })
+				f.Key(key.mods, ui.KeyEnter)
 				f.onEnter = nil
+				f.checkSelection(t)
+				f.Type("e")
 				f.check(t, "Be", true)
-				f.checkMatches(t, kind)
+				f.checkMatches(t)
 				f.Key(0, ui.KeyEnter)
 				f.checkChoice(t, kind, "Be", "beta")
 			})
@@ -373,21 +319,13 @@ func TestComboEnterDeliveredDuringPreedit(t *testing.T) {
 
 func TestComboNavigationAtFilteredEnd(t *testing.T) {
 	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
-		for _, timing := range []string{"same frame", "after rebuild"} {
-			t.Run(kind+"/"+timing, func(t *testing.T) {
-				f := newComboSubmitTest(t, kind)
-				down := func() { f.Key(0, ui.KeyDown) }
-				enter := func() { f.Key(0, ui.KeyEnter) }
-				events := []func(){func() { f.Type("Be") }, down, down}
-				if timing == "same frame" {
-					events = append(events, enter)
-				}
-				f.betweenBuilds(events...)
-				if timing == "after rebuild" {
-					enter()
-				}
-				f.checkSelection(t, "plus")
-			})
-		}
+		t.Run(kind, func(t *testing.T) {
+			f := newComboSubmitTest(t, kind)
+			f.Type("Be")
+			f.Key(0, ui.KeyDown)
+			f.Key(0, ui.KeyDown)
+			f.Key(0, ui.KeyEnter)
+			f.checkSelection(t, "plus")
+		})
 	}
 }

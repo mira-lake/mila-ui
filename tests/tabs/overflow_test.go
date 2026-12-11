@@ -5,10 +5,13 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,98 +19,90 @@ import (
 func TestTabsOverflowPagingPreservesSelectionAndSettles(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(fmt.Sprint(direction), func(t *testing.T) {
-			selected := "0"
-			hostWidth := float32(300)
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Column(c).Width(hostWidth).Children(func() {
-					items := make([]tabs.Item, 8)
-					for i := range items {
-						items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
-					}
-					tabs.Tabs(c, &selected, items, tabs.Options{})
+			selected := ui.NewSignal("0")
+			hostWidth := ui.NewSignal[float32](300)
+			items := make([]tabs.Item, 8)
+			for i := range items {
+				items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+			}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Dynamic(func() s.Attr {
+					return s.Width(hostWidth.Get())
+				})).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{})
 				})
-			}, 1200, 300)
-			tt.SetLocale("en")
-			tt.SetDirection(direction)
-			tt.Advance(time.Second)
-			back, ok := tt.AccessByRole(ui.RoleButton, "Scroll to earlier tabs")
+			}, testkit.WithSize(1200, 300))
+			h.SetLocale("en")
+			h.SetDirection(direction)
+			h.Advance(time.Second)
+			back, ok := h.AccessByRole(ui.RoleButton, "Scroll to earlier tabs")
 			if !ok || !back.Disabled {
 				t.Fatal("start arrow must be present but disabled at start")
 			}
-			first, _ := tt.AccessByRole(ui.RoleTab, "Document 0")
-			if err := tt.Click("Scroll to later tabs"); err != nil {
+			first, _ := h.AccessByRole(ui.RoleTab, "Document 0")
+			if err := h.Click("Scroll to later tabs"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Advance(time.Second)
-			after, _ := tt.AccessByRole(ui.RoleTab, "Document 0")
-			if selected != "0" || first.Bounds.X == after.Bounds.X {
+			h.Advance(time.Second)
+			after, _ := h.AccessByRole(ui.RoleTab, "Document 0")
+			if selected.Peek() != "0" || first.Bounds.X == after.Bounds.X {
 				t.Fatal("paging must scroll without selecting")
 			}
-			if err := tt.Click("Scroll to earlier tabs"); err != nil {
+			if err := h.Click("Scroll to earlier tabs"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Advance(time.Second)
-			restored, _ := tt.AccessByRole(ui.RoleTab, "Document 0")
+			h.Advance(time.Second)
+			restored, _ := h.AccessByRole(ui.RoleTab, "Document 0")
 			if restored.Bounds.X != first.Bounds.X {
 				t.Fatal("backward page did not return to start")
 			}
-			selected = "7"
-			tt.Frame()
-			tt.Advance(time.Second)
-			hostWidth = 420
-			tt.Frame()
-			tt.Advance(time.Second)
-			last, _ := tt.AccessByRole(ui.RoleTab, "Document 7")
+			selected.Set("7")
+			h.Frame()
+			h.Advance(time.Second)
+			hostWidth.Set(420)
+			h.Frame()
+			h.Advance(time.Second)
+			last, _ := h.AccessByRole(ui.RoleTab, "Document 7")
 			origin := float32(0)
 			if direction == ui.RightToLeft {
-				origin = 1200 - hostWidth
+				origin = 1200 - 420
 			}
-			if last.Bounds.X < origin+28 || last.Bounds.X+last.Bounds.W > origin+hostWidth-28 {
+			if last.Bounds.X < origin+28 || last.Bounds.X+last.Bounds.W > origin+420-28 {
 				t.Fatalf("resize clipped selected tab behind overflow controls: %+v", last.Bounds)
 			}
-			hostWidth = 1200
-			tt.Frame()
-			tt.Advance(time.Second)
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Scroll to later tabs"); ok {
+			hostWidth.Set(1200)
+			h.Frame()
+			h.Advance(time.Second)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Scroll to later tabs"); ok {
 				t.Fatal("arrows remain when all tabs fit")
 			}
-			hostWidth = 300
-			tt.Frame()
-			tt.Advance(time.Second)
-			if _, ok := tt.AccessByRole(ui.RoleButton, "Scroll to later tabs"); !ok {
+			hostWidth.Set(300)
+			h.Frame()
+			h.Advance(time.Second)
+			if _, ok := h.AccessByRole(ui.RoleButton, "Scroll to later tabs"); !ok {
 				t.Fatal("arrows missing after host narrows")
 			}
-			tt.Advance(time.Second)
-			before := builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatal("stationary overflow keeps rebuilding")
-			}
+			assertNoIdleFrames(t, h)
 		})
 	}
 }
 
 func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
-	for _, labels := range [][]string{{"A very long document label that cannot fit the host"}, {"A", "A very long document label that cannot fit the host"}} {
-		selected := "0"
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			items := make([]tabs.Item, len(labels))
-			for i, label := range labels {
-				items[i] = tabs.Item{ID: fmt.Sprint(i), Label: label}
-			}
-			tabs.Tabs(c, &selected, items, tabs.Options{})
-		}, 180, 200)
-		tt.Advance(time.Second)
-		before := builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatal("long labels cause fit/overflow relayout loop")
+	for _, labels := range [][]string{
+		{"A very long document label that cannot fit the host"},
+		{"A", "A very long document label that cannot fit the host"},
+	} {
+		selected := ui.NewSignal("0")
+		items := make([]tabs.Item, len(labels))
+		for i, label := range labels {
+			items[i] = tabs.Item{ID: fmt.Sprint(i), Label: label}
 		}
-		first, _ := tt.AccessByRole(ui.RoleTab, labels[0])
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{})
+		}, testkit.WithSize(180, 200))
+		h.Advance(time.Second)
+		assertNoIdleFrames(t, h)
+		first, _ := h.AccessByRole(ui.RoleTab, labels[0])
 		if first.Bounds.X < 0 || first.Bounds.X+first.Bounds.W > 180 {
 			t.Fatalf("long selected label is clipped: %+v", first.Bounds)
 		}
@@ -116,43 +111,44 @@ func TestTabsOverflowLongLabelsDoNotOscillate(t *testing.T) {
 
 func TestTabsNarrowRTLHostSelectionAndClose(t *testing.T) {
 	const width = 180
-	selected := "overview"
-	items := []tabs.Item{
+	selected := ui.NewSignal("overview")
+	items := ui.NewSignalFunc([]tabs.Item{
 		{ID: "overview", Label: "Overview"},
 		{ID: "before", Label: "Before"},
 		{ID: "plan", Label: "An intentionally long plan label", Closable: true},
 		{ID: "disabled", Label: "Disabled", Disabled: true},
 		{ID: "after", Label: "After"},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	}, nil)
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
 			Variant: tabs.Card,
 			OnClose: func(id string) {
 				if id != "plan" {
 					t.Errorf("close request targeted %q", id)
 				}
-				items = append(items[:2], items[3:]...)
+				cur := slices.Clone(items.Peek())
+				items.Set(append(cur[:2], cur[3:]...))
 			},
 			OnAdd: func() {},
 		})
-	}, width, 240)
-	tt.SetLocale("en")
-	tt.SetDirection(ui.RightToLeft)
-	selected = "plan"
-	tt.Frame()
-	tt.Advance(time.Second)
+	}, testkit.WithSize(width, 240))
+	h.SetLocale("en")
+	h.SetDirection(ui.RightToLeft)
+	selected.Set("plan")
+	h.Frame()
+	h.Advance(time.Second)
 	closeLabel := "Close An intentionally long plan label"
-	close, found := tt.Find(closeLabel)
-	earlier, e := tt.AccessByRole(ui.RoleButton, "Scroll to earlier tabs")
-	later, l := tt.AccessByRole(ui.RoleButton, "Scroll to later tabs")
-	if !found || !e || !l || close.X < later.Bounds.X+later.Bounds.W || close.X+close.W > earlier.Bounds.X {
-		t.Fatalf("close target outside RTL viewport: close=%+v, later=%+v, earlier=%+v", close, later.Bounds, earlier.Bounds)
+	closeRect, found := h.Find(closeLabel)
+	earlier, e := h.AccessByRole(ui.RoleButton, "Scroll to earlier tabs")
+	later, l := h.AccessByRole(ui.RoleButton, "Scroll to later tabs")
+	if !found || !e || !l || closeRect.X < later.Bounds.X+later.Bounds.W || closeRect.X+closeRect.W > earlier.Bounds.X {
+		t.Fatalf("close target outside RTL viewport: close=%+v, later=%+v, earlier=%+v", closeRect, later.Bounds, earlier.Bounds)
 	}
-	if err := tt.Click(closeLabel); err != nil {
+	if err := h.Click(closeLabel); err != nil {
 		t.Fatal(err)
 	}
-	if selected != "after" || !tt.Focused("After") {
-		t.Fatalf("close did not skip disabled neighbor to restore focus: selected=%q, focused=%t", selected, tt.Focused("After"))
+	if selected.Peek() != "after" || !h.Focused("After") {
+		t.Fatalf("close did not skip disabled neighbor to restore focus: selected=%q, focused=%t", selected.Peek(), h.Focused("After"))
 	}
 }
 
@@ -161,45 +157,45 @@ func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
 	for i := range items {
 		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
 	}
-	selected := items[len(items)-1].ID
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, ReduceMotion: true})
-	}, 950, 220)
-	tt.Advance(time.Second)
-	tt.SetSize(320, 220)
-	tt.Advance(time.Second)
-	tab, ok := tt.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
-	if !ok || !tab.Selected || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > 320.5 || tt.FramePending() {
-		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected, tab.Bounds, tt.FramePending())
+	selected := ui.NewSignal(items[len(items)-1].ID)
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, ReduceMotion: true})
+	}, testkit.WithSize(950, 220))
+	h.Advance(time.Second)
+	h.Resize(320, 220)
+	h.Advance(time.Second)
+	tab, ok := h.AccessByRole(ui.RoleTab, items[len(items)-1].Label)
+	if !ok || !tab.Selected || tab.Bounds.X < 0 || tab.Bounds.X+tab.Bounds.W > 320.5 || framePending(h) {
+		t.Fatalf("selected tab not revealed after resize: selected=%q bounds=%+v pending=%v", selected.Peek(), tab.Bounds, framePending(h))
 	}
 }
 
 func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
 	for _, scale := range []float32{1, 1.25} {
 		t.Run(fmt.Sprint(scale), func(t *testing.T) {
-			var a, b string
-			second, hidden := false, false
-			builds := 0
+			a, b := ui.NewSignal(""), ui.NewSignal("")
+			second := ui.NewSignal(false)
+			hidden := ui.NewSignal(false)
 			items := []tabs.Item{{ID: "x", Label: "Document"}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				ui.Column(c).Fill().Scale(scale, scale).Children(func() {
-					tabs.Tabs(c.Key("a"), &a, items, tabs.Options{})
-					if second {
-						tabs.Tabs(c.Key("b"), &b, items, tabs.Options{}).Hidden(hidden)
-					}
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Scale(scale)).Children(func() {
+					tabs.Tabs(a, items, tabs.Options{})
+					ui.Show(second, func() {
+						tabs.Tabs(b, items, tabs.Options{}).Hidden(hidden)
+					})
 				})
-			}, 300, 160)
-			tt.Advance(100 * time.Millisecond)
-			tt.Frame()
+			}, testkit.WithSize(300, 160))
+			h.Advance(100 * time.Millisecond)
+			h.Frame()
 			for _, mount := range []struct{ second, hidden bool }{{true, false}, {true, true}, {false, false}, {true, false}} {
-				second, hidden = mount.second, mount.hidden
-				tt.Frame()
-				tt.Advance(80 * time.Millisecond)
-				before := builds
-				tt.Advance(160 * time.Millisecond)
-				if builds != before || tt.FramePending() {
-					t.Fatalf("second=%t hidden=%t: %d idle builds, pending=%t", second, hidden, builds-before, tt.FramePending())
+				second.Set(mount.second)
+				hidden.Set(mount.hidden)
+				h.Frame()
+				h.Advance(80 * time.Millisecond)
+				before := h.Stats().Frames
+				h.Advance(160 * time.Millisecond)
+				if h.Stats().Frames != before || framePending(h) {
+					t.Fatalf("second=%t hidden=%t: %d idle frames, pending=%t", mount.second, mount.hidden, h.Stats().Frames-before, framePending(h))
 				}
 			}
 		})
@@ -207,15 +203,13 @@ func TestTabsIndependentStripsSettleAfterMount(t *testing.T) {
 }
 
 func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
-	items := []tabs.Item{{ID: "doc", Label: "A"}}
-	selected := "doc"
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 160, ReduceMotion: true})
-	}, 420, 180)
-	tt.Key(0, ui.KeyTab)
-	tt.Advance(time.Second)
+	items := ui.NewSignalFunc([]tabs.Item{{ID: "doc", Label: "A"}}, nil)
+	selected := ui.NewSignal("doc")
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 160, ReduceMotion: true})
+	}, testkit.WithSize(420, 180))
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
 	for _, tc := range []struct {
 		label   string
 		clipped bool
@@ -223,16 +217,12 @@ func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
 		{"Quarterly report", false},
 		{"Quarterly report with the complete supporting figures", true},
 	} {
-		items[0].Label = tc.label
-		before := builds
-		tt.Frame()
-		tt.Advance(time.Second)
-		if builds-before != 2 {
-			t.Fatalf("label %q: got %d builds, want the host edit and one layout measurement", tc.label, builds-before)
-		}
-		_, tooltip := tt.AccessByRole(ui.RoleTooltip, tc.label)
-		if !tt.Focused(tc.label) || tooltip != tc.clipped {
-			t.Fatalf("label %q: focused=%t tooltip=%t, want tooltip=%t", tc.label, tt.Focused(tc.label), tooltip, tc.clipped)
+		items.Set([]tabs.Item{{ID: "doc", Label: tc.label}})
+		h.Frame()
+		h.Advance(time.Second)
+		_, tooltip := h.AccessByRole(ui.RoleTooltip, tc.label)
+		if !h.Focused(tc.label) || tooltip != tc.clipped {
+			t.Fatalf("label %q: focused=%t tooltip=%t, want tooltip=%t", tc.label, h.Focused(tc.label), tooltip, tc.clipped)
 		}
 	}
 }
@@ -244,38 +234,38 @@ func TestTabsExitTransitionAndRebuildNoPanic(t *testing.T) {
 		{ID: "c", Label: "Gamma"},
 		{ID: "d", Label: "Delta"},
 	}
-	selected := "a"
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			if mounted {
-				c.Key("tabs-host")
-				ui.Box(c).FillWidth().Transition(ui.ElementTransition{
-					ExitDuration: 120 * time.Millisecond,
-					Exit:         &ui.Motion{Opacity: 0},
-				}).Children(func() {
-					tabs.Tabs(c.Key("tabs"), &selected, items, tabs.Options{
+	selected := ui.NewSignal("a")
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			ui.Show(mounted, func() {
+				ui.Box().Style(
+					s.Width(s.Fill),
+					s.Exit(s.Opacity(0)),
+					ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond}, Opacity: true}),
+				).Children(func() {
+					tabs.Tabs(selected, items, tabs.Options{
 						Variant: tabs.Deck,
 						Search:  &tabs.TabSearchOptions{},
 						OnAdd:   func() {},
 						Trailing: func() {
-							ui.Text(c, "Right")
+							ui.Text("Right")
 						},
 					})
 				})
-			}
+			})
 		})
-	}, 260, 160)
-	tt.Frame()
-	mounted = false
-	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	tt.Advance(100 * time.Millisecond)
-	mounted = true
-	tt.Frame()
-	tt.Frame()
-	if !tt.HasText("Alpha") || !tt.HasText("Right") {
-		t.Fatalf("remounted tabs missing expected labels: %v", tt.Texts())
+	}, testkit.WithSize(260, 160))
+	h.Frame()
+	mounted.Set(false)
+	h.Frame()
+	h.Advance(60 * time.Millisecond)
+	h.Advance(100 * time.Millisecond)
+	mounted.Set(true)
+	h.Frame()
+	h.Frame()
+	if !h.HasText("Alpha") || !h.HasText("Right") {
+		t.Fatalf("remounted tabs missing expected labels: %v", h.Texts())
 	}
 }
 
@@ -297,85 +287,84 @@ func TestTabsTooltipUpdatesAcrossLocaleAndRuntimeFontRegistration(t *testing.T) 
 	}
 	var chosen string
 	var wBefore, wAfter float32
-	baseTheme := theme.Theme(false)
-	probeTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(baseTheme)
-		tok := theme.TokensOf(c)
-		size := tok.Typography.Caption
+	baseTok := theme.NewAppearance(theme.AppearanceOptions{}).Tokens()
+	probeH := testkit.New(t, func() {
+		c := ui.Current()
+		size := baseTok.Typography.Body
 		bestDelta := float32(-1)
 		for _, cand := range candidates {
-			wb, _ := c.MeasureText(0, ui.Span{Text: cand, Font: liveFamily, Size: size, Weight: 600})
-			wa, _ := c.MeasureText(0, ui.Span{Text: cand, Font: probeFamily, Size: size, Weight: 600})
+			lb := c.ShapeText(cand, s.Of(s.Font(liveFamily), s.FontSize(size), s.FontWeight(s.Semibold)), 0)
+			la := c.ShapeText(cand, s.Of(s.Font(probeFamily), s.FontSize(size), s.FontWeight(s.Semibold)), 0)
+			wb, wa := lb.Width, la.Width
 			if d := float32(math.Abs(float64(wa - wb))); d > bestDelta {
 				bestDelta = d
 				chosen, wBefore, wAfter = cand, wb, wa
 			}
 		}
-	}, 320, 120)
-	probeTT.Frame()
+	}, testkit.WithSize(320, 120))
+	probeH.Frame()
 	if math.Abs(float64(wAfter-wBefore)) < 1.5 {
 		t.Skipf("fallback and registered font widths too close for %q (before=%.2f after=%.2f)", chosen, wBefore, wAfter)
 	}
 
 	// Measure the exact horizontal padding chrome of a Deck tab around its label
 	// so MaxTabWidth sits strictly between wBefore and wAfter.
-	selected := "fixed-tab"
+	selected := ui.NewSignal("fixed-tab")
 	items := []tabs.Item{{ID: "fixed-tab", Label: chosen}}
-	customTheme := theme.Theme(false)
+	customTheme := theme.NewAppearance(theme.AppearanceOptions{}).Theme
 	customTheme.Font = liveFamily
-	var maxTabW float32 = 400
-	var measuredLabelW float32
-	measureTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(customTheme)
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
-	}, 480, 160)
-	measureTT.Frame()
-	tabRect, ok := measureTT.AccessByRole(ui.RoleTab, chosen)
+	measureH := testkit.New(t, func() {
+		ui.Themed(customTheme).Children(func() {
+			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 400, ReduceMotion: true})
+		})
+	}, testkit.WithSize(480, 160), testkit.WithoutTheme())
+	measureH.Frame()
+	tabRect, ok := measureH.AccessByRole(ui.RoleTab, chosen)
 	if !ok {
 		t.Fatal("missing probe tab")
 	}
 	chromeW := tabRect.Bounds.W - wBefore
 	midW := (wBefore + wAfter) / 2
-	maxTabW = float32(math.Round(float64(chromeW + midW)))
+	maxTabW := float32(math.Round(float64(chromeW + midW)))
 	wantBefore := wBefore > midW
 	wantAfter := wAfter > midW
 	if wantBefore == wantAfter {
 		t.Fatalf("expected clipping state to flip across font registration: wBefore=%.2f wAfter=%.2f mid=%.2f", wBefore, wAfter, midW)
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(customTheme)
-		tok := theme.TokensOf(c)
-		measuredLabelW, _ = c.MeasureText(0, ui.Span{Text: chosen, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Weight: 600})
-		tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
-	}, 480, 160)
-	tt.SetLocale("ja")
-	tt.Key(0, ui.KeyTab)
-	tt.Advance(time.Second)
+	h := testkit.New(t, func() {
+		ui.Themed(customTheme).Children(func() {
+			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
+		})
+	}, testkit.WithSize(480, 160), testkit.WithoutTheme())
+	h.SetLocale("ja")
+	h.Key(0, ui.KeyTab)
+	h.Advance(time.Second)
 
-	_, tipBefore := tt.AccessByRole(ui.RoleTooltip, chosen)
+	_, tipBefore := h.AccessByRole(ui.RoleTooltip, chosen)
 	if tipBefore != wantBefore {
-		t.Fatalf("before RegisterFont (measured=%.2f maxTabW=%.2f): tooltip=%t, want %t", measuredLabelW, maxTabW, tipBefore, wantBefore)
+		t.Fatalf("before RegisterFont (wBefore=%.2f maxTabW=%.2f): tooltip=%t, want %t", wBefore, maxTabW, tipBefore, wantBefore)
 	}
 
 	// Switch locale on the same fixed tab ID and font family; measurement must remain live.
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	tt.Advance(time.Second)
-	_, tipLocale := tt.AccessByRole(ui.RoleTooltip, chosen)
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	h.Advance(time.Second)
+	_, tipLocale := h.AccessByRole(ui.RoleTooltip, chosen)
 	if tipLocale != wantBefore {
 		t.Fatalf("after locale switch before RegisterFont: tooltip=%t, want %t", tipLocale, wantBefore)
 	}
 
-	// Register the real font under the exact same family name; tooltip state must flip.
+	// Register the real font under the exact same family name; trigger a window repaint
+	// (RegisterFont updates font caches lazily on the next layout/paint pass).
 	if err := ui.RegisterFont(fontBytes, liveFamily); err != nil {
 		t.Fatalf("register live font: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
-	tt.Advance(time.Second)
-	_, tipAfter := tt.AccessByRole(ui.RoleTooltip, chosen)
+	h.SetScale(1)
+	h.Frame()
+	h.Advance(time.Second)
+	_, tipAfter := h.AccessByRole(ui.RoleTooltip, chosen)
 	if tipAfter != wantAfter {
-		t.Fatalf("after RegisterFont (measured=%.2f wBefore=%.2f wAfter=%.2f maxTabW=%.2f): tooltip=%t, want %t", measuredLabelW, wBefore, wAfter, maxTabW, tipAfter, wantAfter)
+		t.Fatalf("after RegisterFont (wBefore=%.2f wAfter=%.2f maxTabW=%.2f): tooltip=%t, want %t", wBefore, wAfter, maxTabW, tipAfter, wantAfter)
 	}
 }

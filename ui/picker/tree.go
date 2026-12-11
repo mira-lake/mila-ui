@@ -1,11 +1,12 @@
 package picker
 
 import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -13,10 +14,10 @@ import (
 )
 
 const (
-	treePopupEdge = 4
-	treePopupGap  = 5
-	treeIndent    = 16
-	treeMaxIndent = 64
+	treePopupEdge float32 = 4
+	treePopupGap  float32 = 5
+	treeIndent    float32 = 16
+	treeMaxIndent float32 = 64
 )
 
 // TreeSelectNode is a caller-owned local choice with a stable, nonempty ID,
@@ -36,101 +37,92 @@ type TreeSelectNode struct {
 // OnChange reports changed values from confirmation or explicit clear only.
 // Disabled, Loading and Error prevent confirmation without discarding the value.
 // ReduceMotion disables loading indicator motion in addition to system settings.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type TreeSelectOptions struct {
-	OnChange                              func()
-	Label, Placeholder                    string
-	Clearable, Disabled, Invalid, Loading bool
-	ReduceMotion                          bool
-	Error                                 string
-	MissingLabels                         map[string]string
+	OnChange          func()
+	Label             string
+	LabelFunc         func() string
+	Placeholder       string
+	PlaceholderFunc   func() string
+	Clearable         bool
+	ClearableFunc     func() bool
+	Disabled          bool
+	DisabledFunc      func() bool
+	Invalid           bool
+	InvalidFunc       func() bool
+	Loading           bool
+	LoadingFunc       func() bool
+	ReduceMotion      bool
+	ReduceMotionFunc  func() bool
+	Error             string
+	ErrorFunc         func() string
+	MissingLabels     map[string]string
+	MissingLabelsFunc func() map[string]string
 }
 
-// TreeSelectState retains expansion, popup visibility and native focus identity.
-// Keep one zero-value-ready state per keyed instance and window, outside the
-// view. The selected ID and tree data remain separately owned by the caller.
+// TreeSelectState retains caller-owned branch expansion state across open/close
+// cycles. It is zero-value ready and nil-receiver safe; call Expanded and
+// SetExpanded on the UI thread (or sequentially outside a mounted window).
+// Popup-only catalogs, icons, and focus identity live on the mounted control
+// and are released automatically when the popup closes or unmounts.
 type TreeSelectState struct {
-	open         bool
-	active       string
-	hadTreeFocus bool
-	refocusTree  bool
-	shown        bool
-	popup        ui.Handle
-	nodes        map[string]*treeSelectNodeState
-	// Popup-only scratch released whenever the popup closes or unmounts so
-	// closed tree pickers never retain host catalog strings or icons.
-	index       pickercore.TreeIndex
-	icons       []*ui.SVG
-	otherLabels map[string]string
+	expanded map[string]bool
+	ver      *ui.Signal[uint64]
 }
 
-type treeSelectNodeState struct {
-	open   bool
-	handle ui.Handle
-}
-
-func (n *treeSelectNodeState) bind(c *ui.Context, row ui.Element) ui.Element {
-	if n.handle == (ui.Handle{}) {
-		n.handle = handlepool.For(c).Take()
+func (st *TreeSelectState) ensureVer() *ui.Signal[uint64] {
+	if st == nil {
+		return nil
 	}
-	return row.Bind(&n.handle)
-}
-
-func (s *TreeSelectState) node(id string) *treeSelectNodeState {
-	if s.nodes == nil {
-		s.nodes = make(map[string]*treeSelectNodeState)
+	if st.ver == nil {
+		st.ver = ui.NewSignal[uint64](0).OwnedWrite()
 	}
-	if s.nodes[id] == nil {
-		s.nodes[id] = &treeSelectNodeState{}
+	return st.ver
+}
+
+// Expanded reports retained branch expansion (tracked when called inside a
+// reactive computation), even while the popup is closed. Calling Expanded on a
+// zero-value TreeSelectState initializes its reactive version signal so later
+// SetExpanded calls notify subscribers created before the first write.
+func (st *TreeSelectState) Expanded(id string) bool {
+	if st == nil {
+		return false
 	}
-	return s.nodes[id]
+	if v := st.ensureVer(); v != nil {
+		_ = v.Get()
+	}
+	return st.expanded[id]
 }
 
-// Expanded reports retained branch expansion, even while the popup is closed.
-func (s *TreeSelectState) Expanded(id string) bool {
-	n := s.nodes[id]
-	return n != nil && n.open
+func (st *TreeSelectState) expandedPeek(id string) bool {
+	if st == nil {
+		return false
+	}
+	return st.expanded[id]
 }
 
-// SetExpanded changes branch expansion without changing the selected ID. When
-// a focused descendant becomes hidden, focus returns to the visible ancestor.
-func (s *TreeSelectState) SetExpanded(id string, expanded bool) {
-	if !expanded {
-		if n := s.nodes[id]; n != nil {
-			n.open = false
-			if n.handle == (ui.Handle{}) {
-				delete(s.nodes, id)
-			}
-		}
+// SetExpanded changes branch expansion reactively without changing the selected
+// ID. When a focused descendant becomes hidden, focus returns to its visible
+// ancestor.
+func (st *TreeSelectState) SetExpanded(id string, expanded bool) {
+	if st == nil || id == "" {
 		return
 	}
-	s.node(id).open = true
-}
-
-func (s *TreeSelectState) releaseCatalog() {
-	s.index.Reset()
-	if s.icons != nil {
-		clear(s.icons)
-		s.icons = nil
+	cur := st.expanded[id]
+	if cur == expanded {
+		return
 	}
-	if s.otherLabels != nil {
-		clear(s.otherLabels)
-		s.otherLabels = nil
-	}
-}
-
-func (s *TreeSelectState) retire(pool *handlepool.Pool) {
-	s.open, s.shown, s.hadTreeFocus = false, false, false
-	s.active = ""
-	pool.Put(s.popup)
-	s.popup = ui.Handle{}
-	for id, node := range s.nodes {
-		pool.Put(node.handle)
-		node.handle = ui.Handle{}
-		if !node.open {
-			delete(s.nodes, id)
+	if !expanded {
+		delete(st.expanded, id)
+	} else {
+		if st.expanded == nil {
+			st.expanded = make(map[string]bool)
 		}
+		st.expanded[id] = true
 	}
-	s.releaseCatalog()
+	if v := st.ensureVer(); v != nil {
+		v.Set(v.Peek() + 1)
+	}
 }
 
 func inspectTreeSelectNode(n *TreeSelectNode) (pickercore.TreeNodeMeta, []TreeSelectNode) {
@@ -143,422 +135,1111 @@ func inspectTreeSelectNode(n *TreeSelectNode) (pickercore.TreeNodeMeta, []TreeSe
 	}, n.Children
 }
 
-// TreeSelect edits one caller-owned ID using a native TreeBase in an overlay popover.
-// Empty ID means unselected; unknown or folded selections are retained. Key the
-// instance before construction. Arrows navigate/expand without selecting; Enter,
-// Space or a selectable row confirms. Disclosure arrows never confirm. Escape,
-// Tab away and outside presses dismiss without changing the value.
-func TreeSelect(c *ui.Context, selected *string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions) ui.Element {
-	if state == nil {
-		panic("picker: TreeSelect requires a non-nil *TreeSelectState")
+func treeSelectOptsToSelect(o TreeSelectOptions) SelectOptions {
+	return SelectOptions{
+		OnChange:          o.OnChange,
+		Label:             o.Label,
+		LabelFunc:         o.LabelFunc,
+		Placeholder:       o.Placeholder,
+		PlaceholderFunc:   o.PlaceholderFunc,
+		Clearable:         o.Clearable,
+		ClearableFunc:     o.ClearableFunc,
+		Disabled:          o.Disabled,
+		DisabledFunc:      o.DisabledFunc,
+		Invalid:           o.Invalid,
+		InvalidFunc:       o.InvalidFunc,
+		Loading:           o.Loading,
+		LoadingFunc:       o.LoadingFunc,
+		ReduceMotion:      o.ReduceMotion,
+		ReduceMotionFunc:  o.ReduceMotionFunc,
+		Error:             o.Error,
+		ErrorFunc:         o.ErrorFunc,
+		MissingLabels:     o.MissingLabels,
+		MissingLabelsFunc: o.MissingLabelsFunc,
 	}
-	return treeSelect(c, selected, nil, state, nodes, o, false)
 }
 
-func treeSelect(c *ui.Context, selected *string, multiple *[]string, state *TreeSelectState, nodes []TreeSelectNode, o TreeSelectOptions, cascade bool) ui.Element {
-	options := SelectOptions{OnChange: o.OnChange, Label: o.Label, Placeholder: o.Placeholder,
-		Clearable: o.Clearable, Disabled: o.Disabled, Invalid: o.Invalid, Loading: o.Loading,
-		ReduceMotion: o.ReduceMotion, Error: o.Error, MissingLabels: o.MissingLabels}
-	frame := selectFrame(c, options)
-	pool := handlepool.For(c)
-	mount.Bind(c, frame, "tree-owner", state, func(s *TreeSelectState) { s.retire(pool) })
-	var available func() bool
-	if state.open {
-		available = overlay.WatchAnchor(c, frame, &state.open, func() {
-			releasePopupFocus(c, state.popup.FocusWithin(c) || frame.FocusWithin())
+// TreeSelect edits one caller-owned ID signal using a hierarchical tree in an
+// anchored popover. Empty ID means unselected; unknown or folded selections
+// are retained. Arrows navigate/expand without selecting; Enter, Space, or a
+// selectable row confirms. Disclosure arrows never confirm. Escape, Tab away,
+// and outside presses dismiss without changing the value. Passing a nil
+// selected signal renders safely disabled; passing a nil state uses a local
+// zero-value state.
+func TreeSelect[V ui.ListValue[TreeSelectNode]](
+	selected *ui.Signal[string],
+	state *TreeSelectState,
+	nodes V,
+	o TreeSelectOptions,
+) ui.Element {
+	if state == nil {
+		state = &TreeSelectState{}
+	}
+	snapMemo, readRaw := newTreeSnapshotMemo(nodes)
+	ro := resolveSelectOpts(treeSelectOptsToSelect(o))
+	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, constFalse, selected != nil)
+}
+
+type treePopupSnap struct {
+	index       pickercore.TreeIndex
+	icons       []*ui.SVG
+	reserveIcon bool
+	visibleIDs  []string
+	visibleIdx  map[string]int
+	navigable   []string
+	parentOf    map[string]string
+	firstChild  map[string]string
+}
+
+func buildTreePopupSnap(nodes []TreeSelectNode, isExpanded func(string) bool) *treePopupSnap {
+	sn := &treePopupSnap{
+		visibleIdx: make(map[string]int),
+		parentOf:   make(map[string]string),
+		firstChild: make(map[string]string),
+	}
+	pickercore.BuildTreeIndex(&sn.index, nodes, inspectTreeSelectNode, func(_ int, n *TreeSelectNode) {
+		sn.icons = append(sn.icons, n.Icon)
+		if n.Icon != nil {
+			sn.reserveIcon = true
+		}
+	})
+	if len(sn.index.Nodes) == 0 {
+		return sn
+	}
+	var walk func(firstIdx int, parentID string)
+	walk = func(firstIdx int, parentID string) {
+		for idx := firstIdx; idx >= 0; idx = sn.index.Nodes[idx].NextSibling {
+			nd := &sn.index.Nodes[idx]
+			sn.visibleIDs = append(sn.visibleIDs, nd.ID)
+			sn.visibleIdx[nd.ID] = idx
+			if parentID != "" {
+				sn.parentOf[nd.ID] = parentID
+				if _, ok := sn.firstChild[parentID]; !ok && !nd.Blocked {
+					sn.firstChild[parentID] = nd.ID
+				}
+			}
+			if !nd.Blocked {
+				sn.navigable = append(sn.navigable, nd.ID)
+			}
+			if nd.HasChildren && nd.FirstChild >= 0 && isExpanded(nd.ID) {
+				walk(nd.FirstChild, nd.ID)
+			}
+		}
+	}
+	walk(0, "")
+	return sn
+}
+
+func mountTreeSelect(
+	single *ui.Signal[string],
+	multiple *ui.Signal[[]string],
+	state *TreeSelectState,
+	snapMemo *ui.Memo[treeSnapshot],
+	readRaw func() []TreeSelectNode,
+	ro *resolvedSelectOpts,
+	readCascade func() bool,
+	writable bool,
+) ui.Element {
+	c := ui.Current()
+	state.ensureVer()
+	winSize := c.Size()
+	multi := multiple != nil
+	alive := true
+
+	openSig := ui.NewSignal(false).OwnedWrite()
+	activeIDSig := ui.NewSignal("").OwnedWrite()
+	refocusTree := false
+	var triggerEl ui.Element
+	var panelEl ui.Element
+	var rowEls map[string]ui.Element
+
+	releasePopup := func() {
+		rowEls = nil
+	}
+
+	ui.OnCleanup(func() {
+		alive = false
+		releasePopup()
+	})
+
+	readFirstSelected := func() string {
+		if multi {
+			if ids := multiple.Get(); len(ids) > 0 {
+				return ids[0]
+			}
+			return ""
+		}
+		if single != nil {
+			return single.Get()
+		}
+		return ""
+	}
+	peekFirstSelected := func() string {
+		if multi {
+			if ids := multiple.Peek(); len(ids) > 0 {
+				return ids[0]
+			}
+			return ""
+		}
+		if single != nil {
+			return single.Peek()
+		}
+		return ""
+	}
+
+	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
+		dirReader := watchElementDirection(c, frame)
+		disReader := boolReaderFunc{
+			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
+			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
+		}
+		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
+
+		closePopup := func(returnFocus bool) {
+			if !openSig.Peek() {
+				return
+			}
+			inPanel := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
+			inFrame := frame.Valid() && ui.Untrack(frame.FocusWithin)
+			openSig.Set(false)
+			releasePopup()
+			if returnFocus && triggerEl.Valid() && !disReader.Peek() {
+				triggerEl.Focus()
+			} else if !returnFocus {
+				releasePopupFocus(c, inPanel || inFrame)
+			}
+		}
+
+		var available func() bool
+		keyHighlightSig := ui.NewSignal(false).OwnedWrite()
+
+		// Keep popup tree snapshot only while open so closed tree pickers retain
+		// zero catalog strings, icons, or tag label maps.
+		popupSnapMemo := ui.NewMemoFunc(func() *treePopupSnap {
+			if !openSig.Get() {
+				return nil
+			}
+			if v := state.ensureVer(); v != nil {
+				_ = v.Get()
+			}
+			ts := snapMemo.Get()
+			return buildTreePopupSnap(ts.nodes, state.expandedPeek)
+		}, func(_, _ *treePopupSnap) bool {
+			return false
 		})
-	}
-	showStatus := o.Loading || o.Error != ""
-	var otherLabels map[string]string
-	var label string
-	var glyph *ui.SVG
-	reserveIcon := false
-	if state.open {
-		clear(state.icons)
-		state.icons = state.icons[:0]
-		pickercore.BuildTreeIndex(&state.index, nodes, inspectTreeSelectNode, func(_ int, n *TreeSelectNode) {
-			state.icons = append(state.icons, n.Icon)
-			if n.Icon != nil {
-				reserveIcon = true
-			}
-		})
-		if multiple != nil && len(*multiple) > 1 && !showStatus {
-			state.otherLabels = state.index.FillTagLabels((*multiple)[1:], o.MissingLabels, state.otherLabels)
-			otherLabels = state.otherLabels
-		} else if state.otherLabels != nil {
-			clear(state.otherLabels)
-			state.otherLabels = nil
+
+		type treeSummarySnap struct {
+			label         string
+			firstLabel    string
+			overflowBadge string
+			glyph         *ui.SVG
+			hasSelection  bool
 		}
-		var flatIdx int
-		label, flatIdx = state.index.FindLabel(*selected, o.MissingLabels)
-		if flatIdx >= 0 && flatIdx < len(state.icons) {
-			glyph = state.icons[flatIdx]
-		}
-	} else {
-		state.releaseCatalog()
-		var found *TreeSelectNode
-		label, found = pickercore.FindRawTreeLabel(nodes, *selected, o.MissingLabels, inspectTreeSelectNode)
-		if found != nil {
-			glyph = found.Icon
-		}
-	}
-	firstLabel := label
-	overflowBadge := ""
-	if multiple != nil {
-		label, overflowBadge = pickercore.TreeSummaryLabel(firstLabel, len(*multiple))
-	}
-	wasOpen := state.shown
-	hasChip := multiple != nil && len(*multiple) > 0
-	var trigger ui.Element
-	frame.Children(func() {
-		c.Key("trigger")
-		// The dropdown trigger owns the tree popup and its composed value face.
-		trigger = ui.ButtonBase(c).Role(ui.RolePopUpButton).HasPopup(ui.PopupTree).
-			Expanded(state.open).Label(o.Label).Value(label).Disabled(o.Disabled).
-			Invalid(o.Invalid || o.Error != "").Busy(o.Loading).FocusRing(false).
-			MinWidth(0).Grow(1).Height(button.Medium.Height() - 2).AlignItems(ui.Center)
-		if hasChip {
-			trigger.Padding(3, 0).PaddingStart(4).PaddingEnd(2)
-		} else {
-			trigger.Padding(0, 12).Gap(8)
-		}
-		trigger.OnClick(func() { state.open = !state.open; trigger.Focus() })
-		trigger.OnShortcut(0, ui.KeyDown, func() { state.open = true })
-		trigger.OnShortcut(0, ui.KeyUp, func() { state.open = true })
-		buildValueContent := func() {
-			if glyph != nil {
-				ui.Icon(c, glyph).Size(16, 16).Shrink(0).AccessHidden(true)
-			}
-			text := label
-			if multiple != nil {
-				text = firstLabel
-			}
-			if *selected == "" {
-				text = selectPlaceholder(c, options)
-			}
-			value := ui.Text(c, text).Grow(1).MinWidth(0).SingleLine().AccessHidden(true)
-			if *selected == "" {
-				value.TextColor(theme.TokensOf(c).Text.Muted)
-			}
-			if overflowBadge != "" {
-				ui.Text(c, overflowBadge).FontFeatures("tnum").TextColor(theme.TokensOf(c).Text.Secondary).Shrink(0).AccessHidden(true)
-			}
-		}
-		trigger.Children(func() {
-			if hasChip {
-				c.Key("value-chip")
-				chip := ui.Row(c).MinWidth(0).Grow(1).Height(26).Padding(0, 8).Gap(8).AlignItems(ui.Center).Radius(theme.TokensOf(c).Radius.Small)
-				styleSelectChip(c, chip).Children(buildValueContent)
+		summaryMemo := ui.NewMemo(func() treeSummarySnap {
+			ts := snapMemo.Get()
+			missing := ro.readMissing()
+			first := readFirstSelected()
+			var lbl string
+			var glyph *ui.SVG
+			if openSig.Get() {
+				if sn := popupSnapMemo.Get(); sn != nil {
+					var flatIdx int
+					lbl, flatIdx = sn.index.FindLabel(first, missing)
+					if flatIdx >= 0 && flatIdx < len(sn.icons) {
+						glyph = sn.icons[flatIdx]
+					}
+				}
 			} else {
-				buildValueContent()
+				var found *TreeSelectNode
+				lbl, found = pickercore.FindRawTreeLabel(ts.nodes, first, missing, inspectTreeSelectNode)
+				if found != nil {
+					glyph = found.Icon
+				}
+			}
+			firstLbl := lbl
+			badge := ""
+			count := 0
+			if multi {
+				count = len(multiple.Get())
+				lbl, badge = pickercore.TreeSummaryLabel(firstLbl, count)
+			} else if first != "" {
+				count = 1
+			}
+			return treeSummarySnap{
+				label:         lbl,
+				firstLabel:    firstLbl,
+				overflowBadge: badge,
+				glyph:         glyph,
+				hasSelection:  count > 0,
 			}
 		})
-		var ids []string
-		if *selected != "" {
-			ids = []string{*selected}
-		}
-		selectClear(c, frame, options, ids, func() {
-			*selected = ""
-			if multiple != nil {
-				*multiple, _ = pickercore.ClearIDs(*multiple)
-			}
-			state.open = false
-			trigger.Focus()
+
+		hasSelection := ui.NewMemo(func() bool {
+			return summaryMemo.Get().hasSelection
 		})
-		c.Key("disclose")
-		selectAction(c, i18n.Text(c, "selectOpen", nil), selectDiscloseIcon(state.open), o.Disabled, options.Variant).TabStop(false).
-			OnClick(func() { state.open = !state.open; trigger.Focus() })
-	})
-	// Native focus is committed independently of construction order. Reconcile
-	// hidden descendants before building the tree, without touching selection.
-	panelFocused := state.popup.FocusWithin(c)
-	rowFocused := false
-	for id, n := range state.nodes {
-		panelFocused = panelFocused || n.handle.FocusWithin(c)
-		if n.handle.Focused(c) {
-			rowFocused = true
-			state.active = id
-		}
-	}
-	var target string
-	var visible bool
-	if state.open {
-		target, visible = state.index.ResolveFocus(state.Expanded, state.active, *selected)
-	}
-	// Resolve Tab/blur before constructing the overlay so a closed popup
-	// cannot linger until a later native frame. Do not reclaim the new focus.
-	dismissal := pickercore.EvaluateTreeDismissal(pickercore.TreeDismissalInput{
-		Open:         state.open,
-		WasOpen:      wasOpen,
-		ShowStatus:   showStatus,
-		Target:       target,
-		FrameFocused: frame.FocusWithin(),
-		FramePressed: frame.PressedInside(),
-		PanelFocused: panelFocused,
-		RowFocused:   rowFocused,
-		HadTreeFocus: state.hadTreeFocus,
-		RefocusTree:  state.refocusTree,
-	})
-	state.open = dismissal.NextOpen
-	// When host data replaces the focused tree with status or no rows, keep
-	// the popup readable and return its vanished row's focus to the trigger.
-	toTrigger := dismissal.FocusTrigger
-	if toTrigger {
-		trigger.Focus()
-	}
-	confirm := func(id string) {
-		if available == nil || !available() || showStatus {
-			return
-		}
-		if multiple != nil {
-			if updated, changed := pickercore.ToggleLiveTree(nodes, *multiple, id, cascade, inspectTreeSelectNode); changed {
-				*multiple = updated
-				selectChanged(options)
+
+		openPopup := func(byKey bool) {
+			if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() || c.WindowHidden().Peek() {
+				return
 			}
-			return
+			keyHighlightSig.Set(byKey)
+			openSig.Set(true)
 		}
-		info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
-		if !info.Found || info.Blocked || !info.Selectable {
-			return
+
+		togglePopup := func() {
+			if openSig.Peek() {
+				closePopup(true)
+			} else {
+				openPopup(false)
+			}
 		}
-		state.open = false
-		trigger.Focus()
-		if *selected != id {
-			*selected = id
-			selectChanged(options)
+
+		confirmID := func(id string) {
+			if !alive || !writable || id == "" {
+				return
+			}
+			ui.Flush()
+			if !openSig.Peek() || c.WindowHidden().Peek() || disReader.Peek() || probe.IsDisabledSync() || ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" {
+				if probe.IsDisabledSync() {
+					closePopup(false)
+				}
+				return
+			}
+			if available != nil && !available() {
+				return
+			}
+			nodes := ui.Untrack(readRaw)
+			if multi {
+				if updated, changed := pickercore.ToggleLiveTree(nodes, multiple.Peek(), id, ui.Untrack(readCascade), inspectTreeSelectNode); changed {
+					multiple.Set(updated)
+					ro.notifyChange()
+				}
+				return
+			}
+			info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
+			if !info.Found || info.Blocked || !info.Selectable {
+				return
+			}
+			closePopup(true)
+			if single != nil && single.Peek() != id {
+				single.Set(id)
+				ro.notifyChange()
+			}
 		}
-	}
-	var panel ui.Element
-	if state.open && available != nil {
-		if state.popup == (ui.Handle{}) {
-			state.popup = pool.Take()
+
+		focusRow := func(id string) {
+			if id == "" || rowEls == nil {
+				return
+			}
+			if el, ok := rowEls[id]; ok && el.Valid() {
+				activeIDSig.Set(id)
+				el.Focus()
+				el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
 		}
-		type treeOverlayOwner struct {
-			state *TreeSelectState
-			key   string
-		}
-		ov := ui.Local(frame, "tree-overlay-owner", func() treeOverlayOwner { return treeOverlayOwner{} })
-		if ov.state != state || ov.key == "" {
-			ov.state = state
-			ov.key = nextPickerKey("tree-select-overlay-")
-		}
-		width, height := c.Size()
-		anchor := trigger.Bounds()
-		room := pickercore.TreePopupRoom(height, anchor.Y, anchor.H, treePopupEdge, treePopupGap, selectPopupPadding, selectPopupBorder, selectPopupMaxHeight)
-		overlay.Owner(c, ov.key).Children(func() {
-			panel = ui.Box(c).Bind(&state.popup).Role(ui.RolePopup).OnClick(func() {})
-			panel.Children(func() {
-				selectPopupViewport(c, panel, frame, options, width, room, func() {
-					if selectStatus(c, options) {
-						return
-					}
-					treeBody := func() {
-						c.Key("tree")
-						tree := ui.TreeBase(c)
-						trigger.Controls(tree.Root)
-						tree.Root.Label(o.Label).Multiselectable(multiple != nil).FillWidth().MinWidth(0).Padding(2, 4, 6, 4).Children(func() {
-							if len(state.index.Nodes) == 0 {
-								return
-							}
-							if multiple == nil {
-								env := &treeRowsEnv{
-									nodes:       nodes,
-									state:       state,
-									snap:        &state.index,
-									icons:       state.icons,
-									selected:    *selected,
-									reserveIcon: reserveIcon,
-									available:   available,
-									confirm:     confirm,
-									focus:       func(h *ui.Handle) { h.Focus(c) },
-								}
-								env.renderSiblings(c, tree, 0)
-							} else {
-								counts := state.index.ComputeCounts(*multiple, cascade)
-								branchCheckbox := state.index.HasBranchCheckbox(counts)
-								env := &treeMultiRowsEnv{
-									tok:            theme.TokensOf(c),
-									nodes:          nodes,
-									state:          state,
-									snap:           &state.index,
-									icons:          state.icons,
-									counts:         counts,
-									reserveIcon:    reserveIcon,
-									branchCheckbox: branchCheckbox,
-									available:      available,
-									confirm:        confirm,
-									focus:          func(h *ui.Handle) { h.Focus(c) },
-								}
-								env.renderSiblings(c, tree, 0)
-							}
-						})
-						if len(state.index.Nodes) == 0 {
-							ui.Text(c, i18n.Text(c, "selectEmpty", nil)).Padding(8, 12).TextColor(theme.TokensOf(c).Text.Muted)
-						}
-					}
-					if multiple == nil {
-						treeBody()
-					} else {
-						treeMultiPopupBody(c, multiple, firstLabel, otherLabels, o, room, available, func() {
-							state.refocusTree = true
-						}, treeBody)
+
+		toggleExpand := func(id string, keepFocus bool) {
+			if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() || (available != nil && !available()) {
+				if probe.IsDisabledSync() {
+					closePopup(false)
+				}
+				return
+			}
+			nodes := ui.Untrack(readRaw)
+			info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
+			if !info.Found || info.Blocked || !info.HasChildren {
+				return
+			}
+			state.SetExpanded(id, !state.expandedPeek(id))
+			if keepFocus {
+				c.Post(func() {
+					if alive && openSig.Peek() {
+						focusRow(id)
 					}
 				})
-			})
-			// Tab order follows AttachTo's anchor. Keep the native anchor on the
-			// focusable trigger, while accounting for the shared frame's 1-DIP
-			// border so the popup still aligns with the complete field.
-			panel.AttachTo(trigger, ui.AnchorBottomStart, ui.AnchorTopStart).Margin(treePopupGap, 0, 0).AttachEdgeMargin(treePopupEdge)
-			offset := float32(-1)
-			if c.Direction() == ui.RightToLeft {
-				offset = 1
 			}
-			panel.Left(offset)
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				if available() {
+		}
+
+		var pressedInFrame bool
+		frame.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				pressedInFrame = true
+			case ui.InputPointerUp:
+				c.Post(func() { pressedInFrame = false })
+			}
+		})
+
+		ui.Watch(openSig.Get, func(open, prev bool) {
+			if !alive {
+				return
+			}
+			if prev && !open {
+				releasePopup()
+			}
+		})
+
+		var getClearEl func() ui.Element
+		frame.Children(func() {
+			trigger := ui.ButtonBase().
+				Role(ui.RolePopUpButton).
+				HasPopup(ui.PopupTree).
+				Expanded(openSig).
+				DimDisabled(false).
+				FocusRing(false)
+			triggerEl = trigger
+
+			if ro.labelDyn {
+				trigger.Label(ro.readLabel)
+			} else if ro.initLabel != "" {
+				trigger.Label(ro.initLabel)
+			}
+			trigger.Value(func() string { return summaryMemo.Get().label }).
+				Invalid(ro.effectiveInvalid).
+				Busy(ro.readLoading)
+			if !writable {
+				trigger.Disabled(true)
+			} else if ro.disabledDyn {
+				trigger.Disabled(ro.readDisabled)
+			} else if ro.initDisabled {
+				trigger.Disabled(true)
+			}
+
+			trigger.Style(s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				hasChip := multi && hasSelection.Get()
+				base := s.Of(
+					s.Direction(s.Horizontal),
+					s.MinWidth(0),
+					s.Grow(1),
+					s.Height(button.Medium.Height()-2),
+					s.Align(s.Center),
+					s.TextColor(tok.Text.Primary),
+					s.Disabled(s.TextColor(tok.Disabled.Text)),
+				)
+				if hasChip {
+					return s.Of(base, s.Padding(3, 0, 3, 0), s.PaddingStart(4), s.PaddingEnd(2))
+				}
+				return s.Of(base, s.Padding(0, 12), s.Gap(8))
+			}))
+
+			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
+			trigger.OnClick(func() {
+				if !trigGuard.AllowClick() {
+					return
+				}
+				togglePopup()
+				if trigger.Valid() && !openSig.Peek() {
 					trigger.Focus()
 				}
-				state.open = false
-			} else if panel.PressedOutside() && frame.PressedOutside() {
-				// The frame's clear/disclosure buttons belong to this field too.
-				// Dismissing on their pointer-down would reopen on pointer-up.
-				state.open = false
-			}
-		})
-	}
-	var requestedID string
-	if pickercore.ShouldFocusTreeTarget(state.open, showStatus, target, wasOpen, visible, trigger.Focused(), state.refocusTree) {
-		handle := &state.node(target).handle
-		if *handle == (ui.Handle{}) {
-			*handle = pool.Take()
-		}
-		handle.Focus(c)
-		requestedID = target
-		c.Resolve(*handle).ScrollIntoView()
-		state.active = target
-	}
-	state.refocusTree = false
-	for id, n := range state.nodes {
-		if id != requestedID && n.handle != (ui.Handle{}) && !c.Resolve(n.handle).Valid() {
-			pool.Put(n.handle)
-			n.handle = ui.Handle{}
-		}
-		if !n.open && n.handle == (ui.Handle{}) {
-			delete(state.nodes, id)
-		}
-	}
-	if !state.open {
-		state.releaseCatalog()
-	}
-	state.hadTreeFocus = state.open && !toTrigger && panel.Valid() && panel.FocusWithin()
-	state.shown = state.open
-	trigger.Expanded(state.open)
-	selectFrameState(c, frame, options, state.open)
-	return frame
-}
-
-type treeRowsEnv struct {
-	nodes       []TreeSelectNode
-	state       *TreeSelectState
-	snap        *pickercore.TreeIndex
-	icons       []*ui.SVG
-	selected    string
-	reserveIcon bool
-	available   func() bool
-	confirm     func(string)
-	focus       func(*ui.Handle)
-}
-
-func toggleTreeNodeExpand(nodes []TreeSelectNode, state *TreeSelectState, id string, available func() bool, focus func(*ui.Handle)) {
-	if available != nil && !available() {
-		return
-	}
-	info := pickercore.LookupLiveTreeNode(nodes, id, inspectTreeSelectNode)
-	if !info.Found || info.Blocked || !info.HasChildren {
-		return
-	}
-	ns := state.node(id)
-	ns.open = !ns.open
-	if focus != nil {
-		focus(&ns.handle)
-	}
-}
-
-func (e *treeRowsEnv) toggleExpand(id string) {
-	toggleTreeNodeExpand(e.nodes, e.state, id, e.available, e.focus)
-}
-
-func (e *treeRowsEnv) clickRow(id string) {
-	if e.available != nil && !e.available() {
-		return
-	}
-	info := pickercore.LookupLiveTreeNode(e.nodes, id, inspectTreeSelectNode)
-	if !info.Found || info.Blocked {
-		return
-	}
-	if info.Selectable {
-		e.confirm(id)
-	} else if info.HasChildren {
-		ns := e.state.node(id)
-		ns.open = !ns.open
-	}
-}
-
-func (e *treeRowsEnv) renderSiblings(c *ui.Context, tree ui.TreeParts, firstIdx int) {
-	for flatIdx := firstIdx; flatIdx >= 0; flatIdx = e.snap.Nodes[flatIdx].NextSibling {
-		n := &e.snap.Nodes[flatIdx]
-		ns := e.state.node(n.ID)
-		var open *bool
-		if n.HasChildren {
-			open = &ns.open
-		}
-		nodeID := n.ID
-		c.Key(pickerSafeKey("", nodeID))
-		row, children := treeRowShell(c, tree, ns, open, n.Blocked, n.Depth)
-		choice := SelectOption{ID: nodeID, Label: n.Label, Description: n.Description, Icon: e.icons[flatIdx], Disabled: n.Blocked}
-		selectOptionFaceState(c, row, &choice, e.selected == nodeID, false, false, row.Hovered() || row.FocusVisible(), e.reserveIcon, pickercore.Query{}, func() {
-			arrow := ui.Box(c).Size(20, 20).Shrink(0).Center().AccessHidden(true)
-			if open != nil {
-				arrow.OnClick(func() { e.toggleExpand(nodeID) })
-				glyph := icons.ChevronRight()
-				if c.Direction() == ui.RightToLeft {
-					glyph = icons.ChevronLeft()
+			})
+			trigger.OnFocus(func(on bool) {
+				if !alive || on || !openSig.Peek() || pressedInFrame {
+					return
 				}
-				if *open {
-					glyph = icons.ChevronDown()
+				if panelEl.Valid() && ui.Untrack(panelEl.FocusWithin) {
+					return
 				}
-				arrow.Children(func() { ui.Icon(c, glyph).Size(14, 14).AccessHidden(true) })
+				closePopup(false)
+			})
+			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
+			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
+
+			renderValueContent := func() {
+				hasGlyph := ui.NewMemo(func() bool { return summaryMemo.Get().glyph != nil })
+				ui.Show(hasGlyph, func() {
+					ui.Icon(func() *ui.SVG { return summaryMemo.Get().glyph }).
+						Style(s.Size(16, 16), s.NoShrink(true)).
+						AccessHidden(true)
+				})
+				ui.Text(func() string {
+					ss := summaryMemo.Get()
+					if !ss.hasSelection {
+						return ro.placeholder(c)
+					}
+					if multi {
+						return ss.firstLabel
+					}
+					return ss.label
+				}).Style(s.Dynamic(func() s.Attr {
+					tok := *tokens.Get()
+					col := tok.Text.Primary
+					if !summaryMemo.Get().hasSelection {
+						col = tok.Text.Muted
+					}
+					return s.Of(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.TextColor(col),
+						s.Disabled(s.TextColor(tok.Disabled.Text)),
+					)
+				})).AccessHidden(true)
+
+				hasBadge := ui.NewMemo(func() bool { return summaryMemo.Get().overflowBadge != "" })
+				ui.Show(hasBadge, func() {
+					ui.Text(func() string { return summaryMemo.Get().overflowBadge }).
+						Style(s.Dynamic(func() s.Attr {
+							return s.Of(s.FontFeatures("tnum"), s.TextColor(tokens.Get().Text.Secondary), s.NoShrink(true))
+						})).
+						AccessHidden(true)
+				})
 			}
-		}, nil)
-		row.PaddingStart(pickercore.TreeRowIndent(n.Depth, 12, treeIndent, treeMaxIndent)).AccessSelected(e.selected == nodeID)
-		row.OnClick(func() { e.clickRow(nodeID) })
-		children(func() {
-			if n.FirstChild >= 0 {
-				e.renderSiblings(c, tree, n.FirstChild)
-			}
+
+			trigger.Children(func() {
+				hasChipMemo := ui.NewMemo(func() bool { return multi && hasSelection.Get() })
+				ui.DynamicOn(hasChipMemo.Get, func(hasChip bool) {
+					if hasChip {
+						chip := ui.Row().Style(s.Dynamic(func() s.Attr {
+							tok := *tokens.Get()
+							return s.Of(
+								s.MinWidth(0),
+								s.Grow(1),
+								s.Height(26),
+								s.Padding(0, 8),
+								s.Gap(8),
+								s.Align(s.Center),
+								s.Radius(tok.Radius.Small),
+							)
+						}))
+						styleSelectChip(chip, tokens).Children(renderValueContent)
+						return
+					}
+					renderValueContent()
+				})
+			})
+
+			getClearEl = mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {
+				if multi {
+					updated, _ := pickercore.ClearIDs(multiple.Peek())
+					multiple.Set(updated)
+				} else if single != nil {
+					single.Set("")
+				}
+				closePopup(true)
+			})
+
+			selectAction(
+				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
+				func() *ui.SVG { return selectDiscloseIcon(openSig.Get()) },
+				func() bool { return !writable || ro.readDisabled() },
+				ro.readVariant,
+				tokens,
+				probe,
+				func() {
+					togglePopup()
+				},
+			).TabStop(false)
 		})
-	}
+
+		ui.Show(openSig, func() {
+			available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
+				Open:     openSig,
+				Disabled: disReader,
+				Discard: func() {
+					closePopup(false)
+				},
+			})
+			ui.OnCleanup(func() { available = nil })
+
+			ui.AttachTo(frame, ui.Placement{
+				Side:       ui.SideBottom,
+				Align:      s.Start,
+				Offset:     selectPopupGap,
+				EdgeMargin: treePopupEdge,
+			}, func(panel ui.Element) {
+				panelEl = panel
+				rowEls = make(map[string]ui.Element)
+				ui.OnCleanup(func() {
+					if panelEl == panel {
+						panelEl = ui.Element{}
+					}
+					rowEls = nil
+				})
+
+				panel.Role(ui.RolePopup).KeepFocus()
+				panel.Direction(dirReader.Peek())
+				ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+					if panel.Valid() {
+						panel.Direction(next)
+					}
+				})
+				panel.MaterialFunc(func() ui.Material {
+					return tokens.Get().FloatingMaterial()
+				})
+				panel.Style(s.Dynamic(func() s.Attr {
+					tok := *tokens.Get()
+					sz := winSize.Get()
+					r := anchorLayout.Bounds().Get()
+					if r.W == 0 && r.H == 0 && frame.Valid() {
+						r = frame.Bounds()
+					}
+					panelW := pickercore.PopupWidth(sz.Width, r.W, ro.readPopupWidth(), 160, selectPopupEdge)
+					return s.Of(
+						tok.FloatingStyle(),
+						s.MinWidth(0),
+						s.Width(panelW),
+						s.Padding(selectPopupPadding),
+					)
+				}))
+
+				roomMemo := ui.NewMemo(func() float32 {
+					sz := winSize.Get()
+					r := anchorLayout.Bounds().Get()
+					if r.W == 0 && r.H == 0 && triggerEl.Valid() {
+						r = triggerEl.Bounds()
+					}
+					return pickercore.TreePopupRoom(sz.Height, r.Y, r.H, treePopupEdge, treePopupGap, selectPopupPadding, selectPopupBorder, selectPopupMaxHeight)
+				})
+
+				panel.OverlayShortcut(0, ui.KeyEscape, func() {
+					if !alive || !openSig.Peek() {
+						return
+					}
+					ret := available == nil || available()
+					closePopup(ret)
+				})
+
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if !alive || !openSig.Peek() || k.Key != ui.KeyTab {
+						return false
+					}
+					if k.Mods == ui.Shift {
+						closePopup(true)
+						return true
+					}
+					if k.Mods == 0 && getClearEl != nil {
+						if clr := getClearEl(); clr.Valid() && !disReader.Peek() && !ui.Untrack(ro.readLoading) {
+							closePopup(false)
+							clr.Focus()
+							return true
+						}
+					}
+					return false
+				})
+
+				panel.OnPressOutside(func() {
+					if alive && openSig.Peek() && !pressedInFrame {
+						closePopup(false)
+					}
+				})
+
+				panel.OnFocusLeave(func() {
+					if !alive || !openSig.Peek() || pressedInFrame {
+						return
+					}
+					// Keep popup open if focus moved to trigger while status/empty is shown.
+					if (ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" || func() bool {
+						sn := popupSnapMemo.Peek()
+						return sn == nil || len(sn.navigable) == 0
+					}()) && triggerEl.Valid() && ui.Untrack(triggerEl.Focused) {
+						return
+					}
+					openSig.Set(false)
+					releasePopup()
+				})
+
+				// Reconcile tree focus whenever the popup opens, status changes, or
+				// collapsing a branch hides the currently focused row.
+				type focusEnv struct {
+					showStatus bool
+					sn         *treePopupSnap
+					ver        uint64
+				}
+				focusInitialized := false
+				ui.Watch(func() focusEnv {
+					var ver uint64
+					if v := state.ensureVer(); v != nil {
+						ver = v.Get()
+					}
+					return focusEnv{
+						showStatus: ro.readLoading() || ro.readError() != "",
+						sn:         popupSnapMemo.Get(),
+						ver:        ver,
+					}
+				}, func(env, _ focusEnv) {
+					if !alive || !openSig.Peek() {
+						return
+					}
+					wasInit := focusInitialized
+					focusInitialized = true
+					if env.showStatus || env.sn == nil || len(env.sn.navigable) == 0 {
+						// Keep popup readable while returning vanished row focus to trigger.
+						if wasInit && triggerEl.Valid() && !disReader.Peek() {
+							c.Post(func() {
+								if alive && openSig.Peek() && triggerEl.Valid() {
+									triggerEl.Focus()
+								}
+							})
+						}
+						return
+					}
+					target, visible := env.sn.index.ResolveFocus(state.expandedPeek, activeIDSig.Peek(), peekFirstSelected())
+					if target == "" {
+						return
+					}
+					needFocus := !wasInit || !visible || refocusTree
+					refocusTree = false
+					if needFocus {
+						activeIDSig.Set(target)
+						c.Post(func() {
+							if alive && openSig.Peek() {
+								focusRow(target)
+							}
+						})
+					}
+				})
+
+				showStatusMemo := ui.NewMemo(func() bool {
+					return ro.readLoading() || ro.readError() != ""
+				})
+
+				treeBody := func() {
+					treeRoot := ui.Column().
+						Role(ui.RoleTree).
+						Multiselectable(multi).
+						Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 4, 6, 4))
+					if ro.labelDyn {
+						treeRoot.Label(ro.readLabel)
+					} else if ro.initLabel != "" {
+						treeRoot.Label(ro.initLabel)
+					}
+					if triggerEl.Valid() {
+						triggerEl.Controls(treeRoot)
+					}
+
+					treeRoot.OnKey(func(k ui.KeyEvent) bool {
+						if !alive || !openSig.Peek() || k.Mods != 0 {
+							return false
+						}
+						if probe.IsDisabledSync() || (available != nil && !available()) {
+							closePopup(false)
+							return true
+						}
+						sn := popupSnapMemo.Peek()
+						if sn == nil || len(sn.navigable) == 0 {
+							return false
+						}
+						curID := ""
+						for _, id := range sn.navigable {
+							if el, ok := rowEls[id]; ok && el.Valid() && ui.Untrack(el.Focused) {
+								curID = id
+								break
+							}
+						}
+						if curID == "" {
+							curID = activeIDSig.Peek()
+						}
+						at := slices.Index(sn.navigable, curID)
+						rtl := dirReader.Peek() == ui.RightToLeft
+						expandKey, collapseKey := ui.KeyRight, ui.KeyLeft
+						if rtl {
+							expandKey, collapseKey = ui.KeyLeft, ui.KeyRight
+						}
+
+						switch k.Key {
+						case ui.KeyDown:
+							keyHighlightSig.Set(true)
+							if at < 0 {
+								focusRow(sn.navigable[0])
+							} else if at+1 < len(sn.navigable) {
+								focusRow(sn.navigable[at+1])
+							}
+							return true
+						case ui.KeyUp:
+							keyHighlightSig.Set(true)
+							if at < 0 {
+								focusRow(sn.navigable[len(sn.navigable)-1])
+							} else if at-1 >= 0 {
+								focusRow(sn.navigable[at-1])
+							}
+							return true
+						case ui.KeyHome:
+							keyHighlightSig.Set(true)
+							focusRow(sn.navigable[0])
+							return true
+						case ui.KeyEnd:
+							keyHighlightSig.Set(true)
+							focusRow(sn.navigable[len(sn.navigable)-1])
+							return true
+						case expandKey:
+							keyHighlightSig.Set(true)
+							if curID == "" {
+								return true
+							}
+							idx, ok := sn.visibleIdx[curID]
+							if !ok {
+								return true
+							}
+							nd := &sn.index.Nodes[idx]
+							if nd.HasChildren {
+								if !state.expandedPeek(curID) {
+									toggleExpand(curID, true)
+								} else if first, ok := sn.firstChild[curID]; ok {
+									focusRow(first)
+								}
+							}
+							return true
+						case collapseKey:
+							if curID == "" {
+								return true
+							}
+							idx, ok := sn.visibleIdx[curID]
+							if !ok {
+								return true
+							}
+							nd := &sn.index.Nodes[idx]
+							if nd.HasChildren && state.expandedPeek(curID) {
+								toggleExpand(curID, true)
+							} else if parentID := sn.parentOf[curID]; parentID != "" {
+								focusRow(parentID)
+							}
+							return true
+						case ui.KeyEnter, ui.KeySpace:
+							if curID == "" {
+								return true
+							}
+							if multi {
+								confirmID(curID)
+								return true
+							}
+							nodes := ui.Untrack(readRaw)
+							info := pickercore.LookupLiveTreeNode(nodes, curID, inspectTreeSelectNode)
+							if !info.Found || info.Blocked {
+								return true
+							}
+							if info.Selectable {
+								confirmID(curID)
+							} else if info.HasChildren {
+								toggleExpand(curID, true)
+							}
+							return true
+						}
+						return false
+					})
+
+					visibleIDsMemo := ui.NewMemoFunc(func() []string {
+						sn := popupSnapMemo.Get()
+						if sn == nil {
+							return nil
+						}
+						return sn.visibleIDs
+					}, slices.Equal)
+
+					var countsMemo *ui.Memo[[]pickercore.TreeCounts]
+					var branchCheckboxMemo *ui.Memo[bool]
+					if multi {
+						countsMemo = ui.NewMemoFunc(func() []pickercore.TreeCounts {
+							sn := popupSnapMemo.Get()
+							if sn == nil {
+								return nil
+							}
+							return slices.Clone(sn.index.ComputeCounts(multiple.Get(), readCascade()))
+						}, slices.Equal)
+						branchCheckboxMemo = ui.NewMemo(func() bool {
+							sn := popupSnapMemo.Get()
+							if sn == nil {
+								return false
+							}
+							return sn.index.HasBranchCheckbox(countsMemo.Get())
+						})
+					}
+
+					treeRoot.Children(func() {
+						ui.For(visibleIDsMemo, func(id string) string { return id }, func(nodeID string) {
+							if !multi {
+								mountSingleTreeRow(
+									nodeID,
+									state,
+									popupSnapMemo,
+									readRaw,
+									single,
+									tokens,
+									probe,
+									dirReader,
+									rowEls,
+									activeIDSig,
+									keyHighlightSig,
+									available,
+									confirmID,
+									toggleExpand,
+								)
+								return
+							}
+							mountMultiTreeRow(
+								c,
+								nodeID,
+								state,
+								popupSnapMemo,
+								countsMemo,
+								branchCheckboxMemo,
+								readRaw,
+								tokens,
+								probe,
+								dirReader,
+								rowEls,
+								activeIDSig,
+								keyHighlightSig,
+								available,
+								confirmID,
+								toggleExpand,
+								focusRow,
+							)
+						})
+
+						isEmpty := ui.NewMemo(func() bool {
+							sn := popupSnapMemo.Get()
+							return sn == nil || len(sn.index.Nodes) == 0
+						})
+						ui.Show(isEmpty, func() {
+							ui.Text(func() string {
+								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
+							}).Style(s.Dynamic(func() s.Attr {
+								return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Text.Muted))
+							}))
+						})
+					})
+				}
+
+				ui.ScrollView().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Width(s.Fill), s.MaxHeight(roomMemo.Get()))
+				})).Children(func() {
+					ui.DynamicOn(showStatusMemo.Get, func(hasStatus bool) {
+						if hasStatus {
+							mountSelectStatus(c, ro, tokens)
+							return
+						}
+						if !multi {
+							treeBody()
+							return
+						}
+						mountTreeMultiPopupBody(
+							c,
+							multiple,
+							popupSnapMemo,
+							ro,
+							tokens,
+							probe,
+							roomMemo,
+							func() bool {
+								if available != nil && !available() {
+									return false
+								}
+								if probe.IsDisabledSync() {
+									closePopup(false)
+									return false
+								}
+								return true
+							},
+							func() {
+								refocusTree = true
+								sn := popupSnapMemo.Peek()
+								if sn != nil {
+									if target, _ := sn.index.ResolveFocus(state.expandedPeek, activeIDSig.Peek(), peekFirstSelected()); target != "" {
+										c.Post(func() {
+											if alive && openSig.Peek() {
+												focusRow(target)
+											}
+										})
+									}
+								}
+							},
+							treeBody,
+						)
+					})
+				})
+			})
+		})
+	})
 }
 
-func treeRowShell(c *ui.Context, tree ui.TreeParts, ns *treeSelectNodeState, open *bool, blocked bool, depth int) (ui.Element, func(func())) {
-	var row ui.Element
-	var children func(func())
-	if blocked {
-		// TreeBase's navigation includes every Item, even disabled ones.
-		// Unavailable subtrees remain readable but are not navigation stops.
-		row = ui.Row(c).Role(ui.RoleTreeItem).Level(depth + 1)
-		if open != nil {
-			row.Expanded(*open)
+func mountSingleTreeRow(
+	nodeID string,
+	state *TreeSelectState,
+	popupSnapMemo *ui.Memo[*treePopupSnap],
+	readRaw func() []TreeSelectNode,
+	single *ui.Signal[string],
+	tokens ui.Reader[*theme.Tokens],
+	probe *disabledProbe,
+	dirReader ui.Reader[ui.Direction],
+	rowEls map[string]ui.Element,
+	activeIDSig *ui.Signal[string],
+	keyHighlightSig *ui.Signal[bool],
+	available func() bool,
+	confirmID func(string),
+	toggleExpand func(id string, keepFocus bool),
+) {
+	readNode := func() (pickercore.IndexedTreeNode, *ui.SVG, bool) {
+		sn := popupSnapMemo.Get()
+		if sn == nil {
+			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
 		}
-		children = func(fn func()) {
-			if open != nil && *open {
-				ui.Column(c).FillWidth().Children(fn)
+		idx, ok := sn.visibleIdx[nodeID]
+		if !ok || idx < 0 || idx >= len(sn.index.Nodes) {
+			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
+		}
+		var glyph *ui.SVG
+		if idx < len(sn.icons) {
+			glyph = sn.icons[idx]
+		}
+		return sn.index.Nodes[idx], glyph, sn.reserveIcon
+	}
+
+	peekNode := func() (pickercore.IndexedTreeNode, *ui.SVG, bool) {
+		sn := popupSnapMemo.Peek()
+		if sn == nil {
+			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
+		}
+		idx, ok := sn.visibleIdx[nodeID]
+		if !ok || idx < 0 || idx >= len(sn.index.Nodes) {
+			return pickercore.IndexedTreeNode{ID: nodeID, Blocked: true}, nil, false
+		}
+		var glyph *ui.SVG
+		if idx < len(sn.icons) {
+			glyph = sn.icons[idx]
+		}
+		return sn.index.Nodes[idx], glyph, sn.reserveIcon
+	}
+
+	isBlockedMemo := ui.NewMemo(func() bool {
+		nd, _, _ := readNode()
+		return nd.Blocked
+	})
+
+	ui.DynamicOn(isBlockedMemo.Get, func(blocked bool) {
+		var row ui.Element
+		if blocked {
+			row = ui.Row().Role(ui.RoleTreeItem).KeepFocus()
+		} else {
+			row = ui.ButtonBase().Role(ui.RoleTreeItem)
+		}
+
+		ndInit, _, _ := peekNode()
+		row.Level(ndInit.Depth + 1)
+		if ndInit.HasChildren {
+			row.Expanded(func() bool { return state.Expanded(nodeID) })
+		}
+
+		hoveredSig := ui.NewSignal(false).OwnedWrite()
+		if !blocked {
+			row.TabStop(activeIDSig.Peek() == nodeID)
+			ui.Watch(activeIDSig.Get, func(cur, _ string) {
+				if row.Valid() {
+					row.TabStop(cur == nodeID)
+				}
+			})
+			rowEls[nodeID] = row
+			ui.OnCleanup(func() {
+				if rowEls != nil && rowEls[nodeID] == row {
+					delete(rowEls, nodeID)
+				}
+			})
+			row.OnFocus(func(on bool) {
+				if on && activeIDSig.Peek() != nodeID {
+					activeIDSig.Set(nodeID)
+				}
+			})
+			row.OnHover(func(in bool) {
+				hoveredSig.Set(in)
+			})
+		}
+
+		readChoice := func() SelectOption {
+			nd, glyph, _ := readNode()
+			return SelectOption{
+				ID:          nodeID,
+				Label:       nd.Label,
+				Description: nd.Description,
+				Icon:        glyph,
+				Disabled:    nd.Blocked,
 			}
 		}
-	} else {
-		part := tree.Item(open)
-		row = ns.bind(c, part.Row)
-		children = func(fn func()) { part.Group(fn) }
-	}
-	return row, children
+		readSelected := func() bool {
+			return single != nil && single.Get() == nodeID
+		}
+		readHighlighted := func() bool {
+			return !blocked && (hoveredSig.Get() || (row.FocusVisible() && keyHighlightSig.Get()))
+		}
+		readReserveIcon := func() bool {
+			_, _, res := readNode()
+			return res
+		}
+
+		row.Checked(readSelected).AccessSelected(readSelected)
+
+		rowGuard := styleSelectOptionRow(
+			row,
+			readChoice,
+			readSelected,
+			false,
+			constFalse,
+			readHighlighted,
+			readReserveIcon,
+			func() pickercore.Query { return pickercore.Query{} },
+			tokens,
+			probe,
+			func() {
+				arrow := ui.Box().
+					Style(s.Size(20, 20), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+					AccessHidden(true)
+				hasKids := ui.NewMemo(func() bool {
+					nd, _, _ := readNode()
+					return nd.HasChildren
+				})
+				arrow.Children(func() {
+					ui.Show(hasKids, func() {
+						if !blocked {
+							arrowGuard := attachOptionPressGuard(arrow, probe, nil, nil)
+							arrow.OnClick(func() {
+								if !arrowGuard.AllowClick() {
+									return
+								}
+								toggleExpand(nodeID, true)
+							})
+						}
+						ui.Icon(func() *ui.SVG {
+							if state.Expanded(nodeID) {
+								return icons.ChevronDown()
+							}
+							if dirReader.Get() == ui.RightToLeft {
+								return icons.ChevronLeft()
+							}
+							return icons.ChevronRight()
+						}).Style(s.Size(14, 14)).AccessHidden(true)
+					})
+				})
+			},
+			nil,
+		)
+
+		row.Style(s.Dynamic(func() s.Attr {
+			nd, _, _ := readNode()
+			return s.PaddingStart(pickercore.TreeRowIndent(nd.Depth, 12, treeIndent, treeMaxIndent))
+		}))
+
+		if !blocked {
+			row.OnClick(func() {
+				if !rowGuard.AllowClick() {
+					if probe.IsDisabledSync() {
+						confirmID(nodeID)
+					}
+					return
+				}
+				if available != nil && !available() {
+					return
+				}
+				nodes := ui.Untrack(readRaw)
+				info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
+				if !info.Found || info.Blocked {
+					return
+				}
+				if info.Selectable {
+					confirmID(nodeID)
+				} else if info.HasChildren {
+					toggleExpand(nodeID, true)
+				}
+			})
+		}
+	})
 }

@@ -7,45 +7,17 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
-func moveSliceItem[T any](items []T, from, to int) []T {
-	if from < 0 || from >= len(items) || to < 0 || to >= len(items) || from == to {
-		return items
-	}
-	next := slices.Clone(items)
-	item := next[from]
-	next = append(next[:from], next[from+1:]...)
-	next = append(next[:to], append([]T{item}, next[to:]...)...)
-	return next
-}
-
-func indexOfString(items []string, target string) int {
-	for i, v := range items {
-		if v == target {
-			return i
-		}
-	}
-	return -1
-}
-
-func tabCenter(t *testing.T, tt *ui.Tester, label string) (float32, float32, ui.Rect) {
-	t.Helper()
-	info, ok := tt.AccessByRole(ui.RoleTab, label)
-	if !ok {
-		t.Fatalf("missing tab %q", label)
-	}
-	b := info.Bounds
-	return b.X + b.W/2, b.Y + b.H/2, b
-}
-
 func TestTabsPointerDragClickThresholdAndNeighborDisplacement(t *testing.T) {
-	selected := "alpha"
-	order := []string{"alpha", "architecture-spec", "metrics", "audit"}
+	selected := ui.NewSignal("alpha")
+	order := ui.NewSignalFunc([]string{"alpha", "architecture-spec", "metrics", "audit"}, slices.Equal)
 	labels := map[string]string{
 		"alpha":             "Overview",
 		"architecture-spec": "Release Architecture Notes",
@@ -53,263 +25,271 @@ func TestTabsPointerDragClickThresholdAndNeighborDisplacement(t *testing.T) {
 		"audit":             "Audit",
 	}
 	var events []string
-	builds := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			items := make([]tabs.Item, len(order))
-			for i, id := range order {
-				id := id
-				items[i] = tabs.Item{
-					ID:       id,
-					Label:    labels[id],
-					Icon:     icons.FileText(),
-					Closable: true,
-					Content:  func() { ui.Text(c, "body:"+id) },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			tabs.Tabs(selected, func() []tabs.Item {
+				cur := order.Get()
+				items := make([]tabs.Item, len(cur))
+				for i, id := range cur {
+					id := id
+					items[i] = tabs.Item{
+						ID:       id,
+						Label:    labels[id],
+						Icon:     icons.FileText(),
+						Closable: true,
+						Content:  func() { ui.Text("body:" + id) },
+					}
 				}
-			}
-			tabs.Tabs(c, &selected, items, tabs.Options{
+				return items
+			}, tabs.Options{
 				Variant: tabs.Deck,
 				OnClose: func(string) {},
 				OnAdd:   func() {},
 				OnReorder: func(id string, toIndex int) {
 					events = append(events, fmt.Sprintf("%s->%d", id, toIndex))
-					from := indexOfString(order, id)
-					order = moveSliceItem(order, from, toIndex)
+					cur := order.Peek()
+					order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				},
 			})
 		})
-	}, 720, 260)
+	}, testkit.WithSize(720, 260))
 
 	// Sub-threshold movement (< 5 DIP) acts as a click to select, not a drag.
-	mx, my, _ := tabCenter(t, tt, "Telemetry")
-	tt.Press(mx, my)
-	tt.Move(mx+3, my)
-	tt.Release(mx+3, my)
-	if selected != "metrics" || len(events) != 0 {
-		t.Fatalf("sub-threshold press did not behave as click: selected=%q events=%v", selected, events)
+	mx, my, _ := tabCenter(t, h, "Telemetry")
+	h.Press(pt(mx, my), 0)
+	h.MoveTo(pt(mx+3, my))
+	h.Release(pt(mx+3, my))
+	if selected.Peek() != "metrics" || len(events) != 0 {
+		t.Fatalf("sub-threshold press did not behave as click: selected=%q events=%v", selected.Peek(), events)
 	}
 
 	// Drag active "Overview" after clicking it first, then drag it right across two variable-width neighbors.
-	if err := tt.Click("Overview"); err != nil {
+	if err := h.Click("Overview"); err != nil {
 		t.Fatal(err)
 	}
-	if selected != "alpha" {
-		t.Fatalf("expected alpha selected, got %q", selected)
+	if selected.Peek() != "alpha" {
+		t.Fatalf("expected alpha selected, got %q", selected.Peek())
 	}
-	ax, ay, alphaBefore := tabCenter(t, tt, "Overview")
-	_, _, specBefore := tabCenter(t, tt, "Release Architecture Notes")
-	_, _, metricsBefore := tabCenter(t, tt, "Telemetry")
+	ax, ay, alphaBefore := tabCenter(t, h, "Overview")
+	_, _, specBefore := tabCenter(t, h, "Release Architecture Notes")
+	_, _, metricsBefore := tabCenter(t, h, "Telemetry")
 
-	tt.Press(ax, ay)
+	h.Press(pt(ax, ay), 0)
 	targetX := metricsBefore.X + metricsBefore.W - alphaBefore.W/2 + 6
-	tt.Move(targetX, ay)
-	tt.Advance(260 * time.Millisecond)
+	h.MoveTo(pt(targetX, ay))
+	h.Advance(260 * time.Millisecond)
 
 	// While held, the crossed neighbor must already have shifted left to expose the landing slot.
-	_, _, specDuring := tabCenter(t, tt, "Release Architecture Notes")
+	_, _, specDuring := tabCenter(t, h, "Release Architecture Notes")
 	if specDuring.X >= specBefore.X-10 {
 		t.Fatalf("neighbor did not displace left during drag: before=%v during=%v", specBefore.X, specDuring.X)
 	}
 
-	tt.Release(targetX, ay)
-	tt.Advance(400 * time.Millisecond)
+	h.Release(pt(targetX, ay))
+	h.Advance(400 * time.Millisecond)
 
 	wantOrder := []string{"architecture-spec", "metrics", "alpha", "audit"}
-	if !slices.Equal(order, wantOrder) {
-		t.Fatalf("unexpected order after active drag: got=%v want=%v events=%v", order, wantOrder, events)
+	if !slices.Equal(order.Peek(), wantOrder) {
+		t.Fatalf("unexpected order after active drag: got=%v want=%v events=%v", order.Peek(), wantOrder, events)
 	}
-	if selected != "alpha" || !tt.HasText("body:alpha") {
-		t.Fatalf("active drag lost selection: selected=%q", selected)
+	if selected.Peek() != "alpha" || !h.HasText("body:alpha") {
+		t.Fatalf("active drag lost selection: selected=%q", selected.Peek())
 	}
 
 	// Dragging an INACTIVE tab ("Audit") left to index 1 must reorder without changing selected ("alpha").
-	ux, uy, _ := tabCenter(t, tt, "Audit")
-	_, _, metricsNow := tabCenter(t, tt, "Telemetry")
-	tt.Press(ux, uy)
-	tt.Move(metricsNow.X+8, uy)
-	tt.Release(metricsNow.X+8, uy)
-	tt.Advance(400 * time.Millisecond)
+	ux, uy, _ := tabCenter(t, h, "Audit")
+	_, _, metricsNow := tabCenter(t, h, "Telemetry")
+	h.Press(pt(ux, uy), 0)
+	h.MoveTo(pt(metricsNow.X+8, uy))
+	h.Release(pt(metricsNow.X+8, uy))
+	h.Advance(400 * time.Millisecond)
 
 	wantOrder2 := []string{"architecture-spec", "audit", "metrics", "alpha"}
-	if !slices.Equal(order, wantOrder2) {
-		t.Fatalf("unexpected order after inactive drag: got=%v want=%v", order, wantOrder2)
+	if !slices.Equal(order.Peek(), wantOrder2) {
+		t.Fatalf("unexpected order after inactive drag: got=%v want=%v", order.Peek(), wantOrder2)
 	}
-	if selected != "alpha" || !tt.HasText("body:alpha") {
-		t.Fatalf("dragging inactive tab switched selection to %q", selected)
+	if selected.Peek() != "alpha" || !h.HasText("body:alpha") {
+		t.Fatalf("dragging inactive tab switched selection to %q", selected.Peek())
 	}
 
 	// Dragging an inactive tab out and back to its original slot emits no OnReorder and does not select it.
 	prevEvents := len(events)
-	ux, uy, _ = tabCenter(t, tt, "Audit")
-	tt.Press(ux, uy)
-	tt.Move(ux+140, uy)
-	tt.Move(ux, uy)
-	tt.Release(ux, uy)
-	tt.Advance(400 * time.Millisecond)
-	if len(events) != prevEvents || selected != "alpha" {
-		t.Fatalf("return-to-origin drag emitted event or switched selection: events=%v selected=%q", events, selected)
+	ux, uy, _ = tabCenter(t, h, "Audit")
+	h.Press(pt(ux, uy), 0)
+	h.MoveTo(pt(ux+140, uy))
+	h.MoveTo(pt(ux, uy))
+	h.Release(pt(ux, uy))
+	h.Advance(400 * time.Millisecond)
+	if len(events) != prevEvents || selected.Peek() != "alpha" {
+		t.Fatalf("return-to-origin drag emitted event or switched selection: events=%v selected=%q", events, selected.Peek())
 	}
 
 	// Settle must be finite with zero idle rebuilds.
-	beforeBuilds := builds
-	tt.Advance(time.Second)
-	if builds != beforeBuilds || tt.FramePending() {
-		t.Fatalf("draggable tabs keep rebuilding when idle: builds %d -> %d, pending=%v", beforeBuilds, builds, tt.FramePending())
-	}
+	assertNoIdleFrames(t, h)
 }
 
 func TestTabsReorderPreservesDraftUndoAndAttention(t *testing.T) {
-	selected := "one"
-	order := []string{"one", "two", "three"}
-	drafts := map[string]*string{
-		"one":   new(string),
-		"two":   new(string),
-		"three": new(string),
+	selected := ui.NewSignal("one")
+	order := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
+	drafts := map[string]*ui.Signal[string]{
+		"one":   ui.NewSignal(""),
+		"two":   ui.NewSignal(""),
+		"three": ui.NewSignal(""),
+	}
+	panels := map[string]func(){
+		"one":   func() { input.Input(drafts["one"], input.Options{Label: "editor one"}) },
+		"two":   func() { input.Input(drafts["two"], input.Options{Label: "editor two"}) },
+		"three": func() { input.Input(drafts["three"], input.Options{Label: "editor three"}) },
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			id := id
-			items[i] = tabs.Item{
-				ID:       id,
-				Label:    "Tab " + id,
-				Closable: true,
-				Content: func() {
-					input.Input(c, drafts[id], input.Options{Label: "editor " + id})
-				},
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := order.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{
+					ID:       id,
+					Label:    "Tab " + id,
+					Closable: true,
+					Content:  panels[id],
+				}
+				if id == "two" {
+					items[i].Attention = "Unsaved schema diff"
+				}
 			}
-			if id == "two" {
-				items[i].Attention = "Unsaved schema diff"
-			}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
+			return items
+		}, tabs.Options{
 			Variant: tabs.Deck,
 			OnClose: func(string) {},
 			OnReorder: func(id string, toIndex int) {
-				order = moveSliceItem(order, indexOfString(order, id), toIndex)
+				cur := order.Peek()
+				order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 			},
 		})
-	}, 520, 260)
+	}, testkit.WithSize(520, 260))
 
-	if err := tt.Click("editor one"); err != nil {
+	if err := h.Click("editor one"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("initial draft")
-	if err := tt.Click("Tab two"); err != nil {
+	h.Type("initial draft")
+	if err := h.Click("Tab two"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("editor two"); err != nil {
+	if err := h.Click("editor two"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("second page draft")
-	if err := tt.Click("Tab one"); err != nil {
+	h.Type("second page draft")
+	if err := h.Click("Tab one"); err != nil {
 		t.Fatal(err)
 	}
 
 	// Pointer-drag "Tab one" to the end (index 2).
-	x1, y1, _ := tabCenter(t, tt, "Tab one")
-	_, _, b3 := tabCenter(t, tt, "Tab three")
-	tt.Press(x1, y1)
-	tt.Move(b3.X+b3.W-10, y1)
-	tt.Release(b3.X+b3.W-10, y1)
-	tt.Advance(350 * time.Millisecond)
+	x1, y1, _ := tabCenter(t, h, "Tab one")
+	_, _, b3 := tabCenter(t, h, "Tab three")
+	h.Press(pt(x1, y1), 0)
+	h.MoveTo(pt(b3.X+b3.W-10, y1))
+	h.Release(pt(b3.X+b3.W-10, y1))
+	h.Advance(350 * time.Millisecond)
 
-	if !slices.Equal(order, []string{"two", "three", "one"}) || selected != "one" {
-		t.Fatalf("unexpected order/selection after drag: order=%v selected=%q", order, selected)
+	if !slices.Equal(order.Peek(), []string{"two", "three", "one"}) || selected.Peek() != "one" {
+		t.Fatalf("unexpected order/selection after drag: order=%v selected=%q", order.Peek(), selected.Peek())
 	}
-	if *drafts["one"] != "initial draft" || *drafts["two"] != "second page draft" {
-		t.Fatalf("drafts corrupted after drag: one=%q two=%q", *drafts["one"], *drafts["two"])
+	if drafts["one"].Peek() != "initial draft" || drafts["two"].Peek() != "second page draft" {
+		t.Fatalf("drafts corrupted after drag: one=%q two=%q", drafts["one"].Peek(), drafts["two"].Peek())
 	}
 
 	// Keyboard reorder "Tab one" left one step via Alt+Shift+Left -> ["two", "one", "three"].
-	if err := tt.Click("Tab one"); err != nil {
+	if err := h.Click("Tab one"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Alt|ui.Shift, ui.KeyLeft)
-	tt.Advance(350 * time.Millisecond)
-	if !slices.Equal(order, []string{"two", "one", "three"}) || !tt.Focused("Tab one") {
-		t.Fatalf("keyboard reorder failed or lost focus: order=%v focused=%v", order, tt.Focused("Tab one"))
+	h.Key(ui.Alt|ui.Shift, ui.KeyLeft)
+	h.Advance(350 * time.Millisecond)
+	if !slices.Equal(order.Peek(), []string{"two", "one", "three"}) || !h.Focused("Tab one") {
+		t.Fatalf("keyboard reorder failed or lost focus: order=%v focused=%v", order.Peek(), h.Focused("Tab one"))
 	}
 
 	// Verify native undo stack inside "editor one" survived both pointer drag and keyboard reorder!
-	if err := tt.Click("editor one"); err != nil {
+	if err := h.Click("editor one"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if *drafts["one"] != "" {
-		t.Fatalf("native undo stack lost across tab reorder: got %q", *drafts["one"])
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if drafts["one"].Peek() != "" {
+		t.Fatalf("native undo stack lost across tab reorder: got %q", drafts["one"].Peek())
 	}
 
-	infoTwo, ok := tt.AccessByRole(ui.RoleTab, "Tab two")
-	if !ok || !strings.Contains(infoTwo.Description, "Unsaved schema diff") || infoTwo.Checked {
+	infoTwo, ok := h.AccessByRole(ui.RoleTab, "Tab two")
+	if !ok || !strings.Contains(infoTwo.Description, "Unsaved schema diff") || infoTwo.Selected {
 		t.Fatalf("attention metadata lost or stole selection: ok=%v info=%+v", ok, infoTwo)
 	}
 }
 
 func TestTabsReorderHostDeclineAndCloseAddIsolation(t *testing.T) {
-	selected := "a"
-	order := []string{"a", "b", "c"}
+	selected := ui.NewSignal("a")
+	order := ui.NewSignalFunc([]string{"a", "b", "c"}, slices.Equal)
 	acceptReorder := false
 	reorderCalls := 0
 	closed := ""
 	added := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			items[i] = tabs.Item{ID: id, Label: "Page " + id, Closable: true}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := order.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{ID: id, Label: "Page " + id, Closable: true}
+			}
+			return items
+		}, tabs.Options{
 			Variant: tabs.Deck,
 			OnClose: func(id string) { closed = id },
 			OnAdd:   func() { added++ },
 			OnReorder: func(id string, toIndex int) {
 				reorderCalls++
 				if acceptReorder {
-					order = moveSliceItem(order, indexOfString(order, id), toIndex)
+					cur := order.Peek()
+					order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				}
 			},
 		})
-	}, 500, 220)
+	}, testkit.WithSize(500, 220))
 
 	// Host declines reorder: intent is emitted once, order and selection stay intact, strip settles cleanly.
-	ax, ay, aBefore := tabCenter(t, tt, "Page a")
-	_, _, cBefore := tabCenter(t, tt, "Page c")
-	tt.Press(ax, ay)
-	tt.Move(cBefore.X+cBefore.W-10, ay)
-	tt.Release(cBefore.X+cBefore.W-10, ay)
-	tt.Advance(500 * time.Millisecond)
+	ax, ay, aBefore := tabCenter(t, h, "Page a")
+	_, _, cBefore := tabCenter(t, h, "Page c")
+	h.Press(pt(ax, ay), 0)
+	h.MoveTo(pt(cBefore.X+cBefore.W-10, ay))
+	h.Release(pt(cBefore.X+cBefore.W-10, ay))
+	h.Advance(500 * time.Millisecond)
 
-	if reorderCalls != 1 || !slices.Equal(order, []string{"a", "b", "c"}) || selected != "a" {
-		t.Fatalf("declined reorder mutated state: calls=%d order=%v selected=%q", reorderCalls, order, selected)
+	if reorderCalls != 1 || !slices.Equal(order.Peek(), []string{"a", "b", "c"}) || selected.Peek() != "a" {
+		t.Fatalf("declined reorder mutated state: calls=%d order=%v selected=%q", reorderCalls, order.Peek(), selected.Peek())
 	}
-	_, _, aAfter := tabCenter(t, tt, "Page a")
+	_, _, aAfter := tabCenter(t, h, "Page a")
 	if abs := aAfter.X - aBefore.X; abs < -1 || abs > 1 {
 		t.Fatalf("declined tab did not settle back to original slot: before=%v after=%v", aBefore.X, aAfter.X)
 	}
 
 	// Close button and Add button must never trigger drag reorder even if pointer drags slightly on them.
-	closeRect, ok := tt.Find("关闭Page b")
+	closeRect, ok := h.Find("关闭Page b")
 	if !ok {
 		t.Fatal("missing close button for Page b")
 	}
-	tt.Press(closeRect.X+closeRect.W/2, closeRect.Y+closeRect.H/2)
-	tt.Move(closeRect.X+closeRect.W/2+20, closeRect.Y+closeRect.H/2)
-	tt.Release(closeRect.X+closeRect.W/2+20, closeRect.Y+closeRect.H/2)
+	cx, cy := closeRect.X+closeRect.W/2, closeRect.Y+closeRect.H/2
+	h.Press(pt(cx, cy), 0)
+	h.MoveTo(pt(cx+20, cy))
+	h.Release(pt(cx+20, cy))
 	if reorderCalls != 1 {
 		t.Fatalf("dragging from close button triggered OnReorder: calls=%d", reorderCalls)
 	}
-	if err := tt.Click("关闭Page b"); err != nil {
+	if err := h.Click("关闭Page b"); err != nil {
 		t.Fatal(err)
 	}
 	if closed != "b" || reorderCalls != 1 {
 		t.Fatalf("close click isolation failed: closed=%q reorderCalls=%d", closed, reorderCalls)
 	}
 
-	if err := tt.Click("新增标签页"); err != nil {
+	if err := h.Click("新增标签页"); err != nil {
 		t.Fatal(err)
 	}
 	if added != 1 || reorderCalls != 1 {
@@ -318,306 +298,335 @@ func TestTabsReorderHostDeclineAndCloseAddIsolation(t *testing.T) {
 }
 
 func TestTabsDragCancelViaEscapePressCancelAndTargetLoss(t *testing.T) {
-	selected := "one"
-	order := []string{"one", "two", "three"}
-	disableTwo := false
+	selected := ui.NewSignal("one")
+	order := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
+	disableTwo := ui.NewSignal(false)
 	reorders := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			items[i] = tabs.Item{
-				ID:       id,
-				Label:    "Doc " + id,
-				Disabled: id == "two" && disableTwo,
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := order.Get()
+			dis2 := disableTwo.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{
+					ID:       id,
+					Label:    "Doc " + id,
+					Disabled: id == "two" && dis2,
+				}
 			}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
+			return items
+		}, tabs.Options{
 			Variant: tabs.Deck,
 			OnReorder: func(id string, toIndex int) {
 				reorders++
-				order = moveSliceItem(order, indexOfString(order, id), toIndex)
+				cur := order.Peek()
+				order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 			},
 		})
-	}, 480, 200)
+	}, testkit.WithSize(480, 200))
 
 	// 1. Escape during active drag of inactive tab "Doc two" cancels drag and preserves selected="one".
-	x2, y2, _ := tabCenter(t, tt, "Doc two")
-	_, _, b3 := tabCenter(t, tt, "Doc three")
-	tt.Press(x2, y2)
-	tt.Move(b3.X+b3.W-8, y2)
-	tt.Key(0, ui.KeyEscape)
-	tt.Move(b3.X+b3.W, y2)
-	tt.Release(b3.X+b3.W, y2)
-	tt.Advance(400 * time.Millisecond)
+	x2, y2, _ := tabCenter(t, h, "Doc two")
+	_, _, b3 := tabCenter(t, h, "Doc three")
+	h.Press(pt(x2, y2), 0)
+	h.MoveTo(pt(b3.X+b3.W-8, y2))
+	h.Key(0, ui.KeyEscape)
+	h.MoveTo(pt(b3.X+b3.W, y2))
+	h.Release(pt(b3.X+b3.W, y2))
+	h.Advance(400 * time.Millisecond)
 
-	if reorders != 0 || selected != "one" || !slices.Equal(order, []string{"one", "two", "three"}) {
-		t.Fatalf("Escape did not cancel drag cleanly: reorders=%d selected=%q order=%v", reorders, selected, order)
+	if reorders != 0 || selected.Peek() != "one" || !slices.Equal(order.Peek(), []string{"one", "two", "three"}) {
+		t.Fatalf("Escape did not cancel drag cleanly: reorders=%d selected=%q order=%v", reorders, selected.Peek(), order.Peek())
 	}
 
 	// 2. System PressCancel mid-drag cancels without committing or selecting.
-	x3, y3, _ := tabCenter(t, tt, "Doc three")
-	_, _, b1 := tabCenter(t, tt, "Doc one")
-	tt.Press(x3, y3)
-	tt.Move(b1.X+4, y3)
-	tt.CancelPress()
-	tt.Advance(400 * time.Millisecond)
+	x3, y3, _ := tabCenter(t, h, "Doc three")
+	_, _, b1 := tabCenter(t, h, "Doc one")
+	h.Press(pt(x3, y3), 0)
+	h.MoveTo(pt(b1.X+4, y3))
+	h.CancelPress()
+	h.Advance(400 * time.Millisecond)
 
-	if reorders != 0 || selected != "one" || !slices.Equal(order, []string{"one", "two", "three"}) {
-		t.Fatalf("CancelPress did not cancel drag cleanly: reorders=%d selected=%q order=%v", reorders, selected, order)
+	if reorders != 0 || selected.Peek() != "one" || !slices.Equal(order.Peek(), []string{"one", "two", "three"}) {
+		t.Fatalf("CancelPress did not cancel drag cleanly: reorders=%d selected=%q order=%v", reorders, selected.Peek(), order.Peek())
 	}
 
 	// 3. Target becoming disabled mid-drag aborts cleanly without emitting OnReorder.
-	x2, y2, _ = tabCenter(t, tt, "Doc two")
-	tt.Press(x2, y2)
-	tt.Move(b3.X+b3.W-8, y2)
-	disableTwo = true
-	tt.Frame()
-	tt.Release(b3.X+b3.W-8, y2)
-	tt.Advance(400 * time.Millisecond)
+	x2, y2, _ = tabCenter(t, h, "Doc two")
+	h.Press(pt(x2, y2), 0)
+	h.MoveTo(pt(b3.X+b3.W-8, y2))
+	disableTwo.Set(true)
+	h.Frame()
+	h.Release(pt(b3.X+b3.W-8, y2))
+	h.Advance(400 * time.Millisecond)
 
-	if reorders != 0 || selected != "one" {
-		t.Fatalf("disabled target mid-drag still committed: reorders=%d selected=%q", reorders, selected)
+	if reorders != 0 || selected.Peek() != "one" {
+		t.Fatalf("disabled target mid-drag still committed: reorders=%d selected=%q", reorders, selected.Peek())
 	}
 }
 
 func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 	// 1. Horizontal overflow auto-scroll during drag.
-	selected := "tab-0"
-	order := make([]string, 10)
-	for i := range order {
-		order[i] = fmt.Sprintf("tab-%d", i)
+	selected := ui.NewSignal("tab-0")
+	initOrder := make([]string, 10)
+	for i := range initOrder {
+		initOrder[i] = fmt.Sprintf("tab-%d", i)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]tabs.Item, len(order))
-			for i, id := range order {
-				items[i] = tabs.Item{ID: id, Label: fmt.Sprintf("Workspace %s", id)}
-			}
-			tabs.Tabs(c, &selected, items, tabs.Options{
+	order := ui.NewSignalFunc(initOrder, slices.Equal)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			tabs.Tabs(selected, func() []tabs.Item {
+				cur := order.Get()
+				items := make([]tabs.Item, len(cur))
+				for i, id := range cur {
+					items[i] = tabs.Item{ID: id, Label: fmt.Sprintf("Workspace %s", id)}
+				}
+				return items
+			}, tabs.Options{
 				Variant: tabs.Deck,
 				OnReorder: func(id string, toIndex int) {
-					order = moveSliceItem(order, indexOfString(order, id), toIndex)
+					cur := order.Peek()
+					order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				},
 			})
 		})
-	}, 390, 220)
+	}, testkit.WithSize(390, 220))
 
-	x0, y0, _ := tabCenter(t, tt, "Workspace tab-0")
-	tt.Press(x0, y0)
+	x0, y0, _ := tabCenter(t, h, "Workspace tab-0")
+	h.Press(pt(x0, y0), 0)
 	// Hold near the right edge of the 390px strip viewport to trigger horizontal auto-scroll.
-	tt.Move(372, y0)
-	tt.Advance(700 * time.Millisecond)
-	tt.Move(370, y0)
-	tt.Release(370, y0)
-	tt.Advance(500 * time.Millisecond)
+	h.MoveTo(pt(372, y0))
+	h.Advance(700 * time.Millisecond)
+	h.MoveTo(pt(370, y0))
+	h.Release(pt(370, y0))
+	h.Advance(500 * time.Millisecond)
 
-	movedIdx := indexOfString(order, "tab-0")
+	movedIdx := indexOfString(order.Peek(), "tab-0")
 	if movedIdx < 4 {
-		t.Fatalf("edge auto-scroll did not advance dragged tab into overflowed slots: movedIdx=%d order=%v", movedIdx, order)
+		t.Fatalf("edge auto-scroll did not advance dragged tab into overflowed slots: movedIdx=%d order=%v", movedIdx, order.Peek())
 	}
-	if tt.FramePending() {
+	if framePending(h) {
 		t.Fatal("overflow drag left pending timers after release")
 	}
 
 	// 2. RTL pointer drag and Alt+Shift+Left/Right keyboard reorder, plus Disabled and ReduceMotion.
-	rtlSelected := "a"
-	rtlOrder := []string{"a", "b", "c", "d"}
-	stripDisabled := false
-	ttRTL := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]tabs.Item, len(rtlOrder))
-			for i, id := range rtlOrder {
-				items[i] = tabs.Item{
-					ID:       id,
-					Label:    "RTL " + id,
-					Disabled: id == "c",
+	rtlSelected := ui.NewSignal("a")
+	rtlOrder := ui.NewSignalFunc([]string{"a", "b", "c", "d"}, slices.Equal)
+	stripDisabled := ui.NewSignal(false)
+	hRTL := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			tabs.Tabs(rtlSelected, func() []tabs.Item {
+				cur := rtlOrder.Get()
+				items := make([]tabs.Item, len(cur))
+				for i, id := range cur {
+					items[i] = tabs.Item{
+						ID:       id,
+						Label:    "RTL " + id,
+						Disabled: id == "c",
+					}
 				}
-			}
-			tabs.Tabs(c, &rtlSelected, items, tabs.Options{
+				return items
+			}, tabs.Options{
 				Variant:      tabs.Deck,
-				Disabled:     stripDisabled,
+				DisabledFunc: stripDisabled.Get,
 				ReduceMotion: true,
 				OnReorder: func(id string, toIndex int) {
-					rtlOrder = moveSliceItem(rtlOrder, indexOfString(rtlOrder, id), toIndex)
+					cur := rtlOrder.Peek()
+					rtlOrder.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				},
 			})
 		})
-	}, 520, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	ttRTL.SetDirection(ui.RightToLeft)
+	}, testkit.WithSize(520, 220), testkit.WithReduceMotion(true))
+	hRTL.SetDirection(ui.RightToLeft)
 
 	// In RTL, "RTL a" (index 0) is on the physical right, and "RTL b" (index 1) is to its physical left.
-	ax, ay, _ := tabCenter(t, ttRTL, "RTL a")
-	_, _, bRect := tabCenter(t, ttRTL, "RTL b")
+	ax, ay, _ := tabCenter(t, hRTL, "RTL a")
+	_, _, bRect := tabCenter(t, hRTL, "RTL b")
 	if !(ax > bRect.X) {
 		t.Fatalf("expected RTL layout with index 0 on the right: a.X=%v b.X=%v", ax, bRect.X)
 	}
 
 	// Drag "RTL a" physically left across "RTL b" -> logical order ["b", "a", "c", "d"].
-	ttRTL.Press(ax, ay)
-	ttRTL.Move(bRect.X+4, ay)
-	ttRTL.Release(bRect.X+4, ay)
-	if !slices.Equal(rtlOrder, []string{"b", "a", "c", "d"}) {
-		t.Fatalf("RTL pointer drag failed: got %v", rtlOrder)
+	hRTL.Press(pt(ax, ay), 0)
+	hRTL.MoveTo(pt(bRect.X+4, ay))
+	hRTL.Release(pt(bRect.X+4, ay))
+	if !slices.Equal(rtlOrder.Peek(), []string{"b", "a", "c", "d"}) {
+		t.Fatalf("RTL pointer drag failed: got %v", rtlOrder.Peek())
 	}
-	if ttRTL.FramePending() {
+	if framePending(hRTL) {
 		t.Fatal("ReduceMotion drag left pending animation frames")
 	}
 
 	// Focus "RTL a" and press Alt+Shift+Left (moves physically left -> higher index in RTL, past disabled "c" step-by-step).
-	if err := ttRTL.Click("RTL a"); err != nil {
+	if err := hRTL.Click("RTL a"); err != nil {
 		t.Fatal(err)
 	}
-	ttRTL.Key(ui.Alt|ui.Shift, ui.KeyLeft)
-	if !slices.Equal(rtlOrder, []string{"b", "c", "a", "d"}) {
-		t.Fatalf("RTL Alt+Shift+Left failed: got %v", rtlOrder)
+	hRTL.Key(ui.Alt|ui.Shift, ui.KeyLeft)
+	if !slices.Equal(rtlOrder.Peek(), []string{"b", "c", "a", "d"}) {
+		t.Fatalf("RTL Alt+Shift+Left failed: got %v", rtlOrder.Peek())
 	}
-	ttRTL.Key(ui.Alt|ui.Shift, ui.KeyRight)
-	if !slices.Equal(rtlOrder, []string{"b", "a", "c", "d"}) {
-		t.Fatalf("RTL Alt+Shift+Right failed: got %v", rtlOrder)
+	hRTL.Key(ui.Alt|ui.Shift, ui.KeyRight)
+	if !slices.Equal(rtlOrder.Peek(), []string{"b", "a", "c", "d"}) {
+		t.Fatalf("RTL Alt+Shift+Right failed: got %v", rtlOrder.Peek())
 	}
 
 	// Disabled tab "RTL c" must ignore pointer drag.
-	cx, cy, _ := tabCenter(t, ttRTL, "RTL c")
-	ttRTL.Press(cx, cy)
-	ttRTL.Move(cx-120, cy)
-	ttRTL.Release(cx-120, cy)
-	if !slices.Equal(rtlOrder, []string{"b", "a", "c", "d"}) {
-		t.Fatalf("disabled tab was reordered: %v", rtlOrder)
+	cx, cy, _ := tabCenter(t, hRTL, "RTL c")
+	hRTL.Press(pt(cx, cy), 0)
+	hRTL.MoveTo(pt(cx-120, cy))
+	hRTL.Release(pt(cx-120, cy))
+	if !slices.Equal(rtlOrder.Peek(), []string{"b", "a", "c", "d"}) {
+		t.Fatalf("disabled tab was reordered: %v", rtlOrder.Peek())
 	}
 
 	// Disabled strip must ignore keyboard and pointer reorder.
-	stripDisabled = true
-	ttRTL.Frame()
-	ttRTL.Key(ui.Alt|ui.Shift, ui.KeyLeft)
-	if !slices.Equal(rtlOrder, []string{"b", "a", "c", "d"}) {
-		t.Fatalf("disabled strip handled keyboard reorder: %v", rtlOrder)
+	stripDisabled.Set(true)
+	hRTL.Frame()
+	hRTL.Key(ui.Alt|ui.Shift, ui.KeyLeft)
+	if !slices.Equal(rtlOrder.Peek(), []string{"b", "a", "c", "d"}) {
+		t.Fatalf("disabled strip handled keyboard reorder: %v", rtlOrder.Peek())
 	}
 }
 
 func TestTabsRapidConsecutiveDragsMidSpringAndNilSelectedID(t *testing.T) {
 	// 1. Nil selectedID must not panic and still renders enabled pages cleanly.
-	ttNil := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, nil, []tabs.Item{
+	hNil := testkit.New(t, func() {
+		tabs.Tabs(nil, []tabs.Item{
 			{ID: "first", Label: "First"},
 			{ID: "second", Label: "Second"},
 		}, tabs.Options{Variant: tabs.Deck})
-	}, 360, 160)
-	if !ttNil.HasText("First") || !ttNil.HasText("Second") {
+	}, testkit.WithSize(360, 160))
+	if !hNil.HasText("First") || !hNil.HasText("Second") {
 		t.Fatal("nil selectedID failed to render tabs")
 	}
 
 	// 2. Starting a second drag only 30ms after releasing the first drag (mid-spring)
-	// must compute clean layout slots rather than snapshotting in-flight AnimatePose offsets.
-	selected := "a"
-	order := []string{"a", "b", "c", "d"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]tabs.Item, len(order))
-			for i, id := range order {
-				items[i] = tabs.Item{ID: id, Label: "Item " + id, Closable: true}
-			}
-			tabs.Tabs(c, &selected, items, tabs.Options{
+	// must compute clean layout slots rather than snapshotting in-flight pose offsets.
+	selected := ui.NewSignal("a")
+	order := ui.NewSignalFunc([]string{"a", "b", "c", "d"}, slices.Equal)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			tabs.Tabs(selected, func() []tabs.Item {
+				cur := order.Get()
+				items := make([]tabs.Item, len(cur))
+				for i, id := range cur {
+					items[i] = tabs.Item{ID: id, Label: "Item " + id, Closable: true}
+				}
+				return items
+			}, tabs.Options{
 				Variant: tabs.Deck,
 				OnClose: func(string) {},
 				OnAdd:   func() {},
 				OnReorder: func(id string, toIndex int) {
-					order = moveSliceItem(order, indexOfString(order, id), toIndex)
+					cur := order.Peek()
+					order.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				},
 			})
 		})
-	}, 600, 220)
+	}, testkit.WithSize(600, 220))
 
-	ax, ay, _ := tabCenter(t, tt, "Item a")
-	_, _, cRect := tabCenter(t, tt, "Item c")
-	tt.Press(ax, ay)
-	tt.Move(cRect.X+cRect.W-8, ay)
-	tt.Release(cRect.X+cRect.W-8, ay)
+	ax, ay, _ := tabCenter(t, h, "Item a")
+	_, _, cRect := tabCenter(t, h, "Item c")
+	h.Press(pt(ax, ay), 0)
+	h.MoveTo(pt(cRect.X+cRect.W-8, ay))
+	h.Release(pt(cRect.X+cRect.W-8, ay))
 	// Advance only 30ms (spring is still in flight!) and immediately start a second drag.
-	tt.Advance(30 * time.Millisecond)
+	h.Advance(30 * time.Millisecond)
 
-	dx, dy, _ := tabCenter(t, tt, "Item d")
-	_, _, bRect := tabCenter(t, tt, "Item b")
-	tt.Press(dx, dy)
-	tt.Move(bRect.X+4, dy)
-	tt.Release(bRect.X+4, dy)
-	tt.Advance(450 * time.Millisecond)
+	dx, dy, _ := tabCenter(t, h, "Item d")
+	_, _, bRect := tabCenter(t, h, "Item b")
+	h.Press(pt(dx, dy), 0)
+	h.MoveTo(pt(bRect.X+4, dy))
+	h.Release(pt(bRect.X+4, dy))
+	h.Advance(450 * time.Millisecond)
 
-	if !slices.Equal(order, []string{"d", "b", "c", "a"}) {
-		t.Fatalf("rapid mid-spring second drag drifted: got %v, want [d b c a]", order)
+	if !slices.Equal(order.Peek(), []string{"d", "b", "c", "a"}) {
+		t.Fatalf("rapid mid-spring second drag drifted: got %v, want [d b c a]", order.Peek())
 	}
-	if tt.FramePending() {
+	if framePending(h) {
 		t.Fatal("pending frames remained after rapid consecutive drags settled")
 	}
 }
 
 func TestTabsDragCancelsWhenHostReordersDuringPress(t *testing.T) {
-	selected := "a"
-	order := []string{"a", "b", "c", "d"}
+	selected := ui.NewSignal("a")
+	order := ui.NewSignalFunc([]string{"a", "b", "c", "d"}, slices.Equal)
 	reorders := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			items[i] = tabs.Item{ID: id, Label: "Document " + id}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant: tabs.Deck, ReduceMotion: true,
-			OnReorder: func(string, int) { reorders++ },
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := order.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{ID: id, Label: "Document " + id}
+			}
+			return items
+		}, tabs.Options{
+			Variant:      tabs.Deck,
+			ReduceMotion: true,
+			OnReorder:    func(string, int) { reorders++ },
 		})
-	}, 540, 200)
-	x, y, _ := tabCenter(t, tt, "Document b")
-	_, _, last := tabCenter(t, tt, "Document d")
+	}, testkit.WithSize(540, 200))
+
+	x, y, _ := tabCenter(t, h, "Document b")
+	_, _, last := tabCenter(t, h, "Document d")
 	drop := last.X + last.W - 8
-	tt.Press(x, y)
-	tt.Move(drop, y)
-	order = []string{"a", "b", "d", "c"}
-	selected = "d"
-	tt.Frame()
-	tt.Release(drop, y)
-	tt.Advance(time.Second)
-	if reorders != 0 || selected != "d" || tt.FramePending() {
-		t.Fatalf("stale drag survived host changes: reorder calls=%d, selected=%q, pending=%t", reorders, selected, tt.FramePending())
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(drop, y))
+	order.Set([]string{"a", "b", "d", "c"})
+	selected.Set("d")
+	h.Frame()
+	h.Release(pt(drop, y))
+	h.Advance(time.Second)
+	if reorders != 0 || selected.Peek() != "d" || framePending(h) {
+		t.Fatalf("stale drag survived host changes: reorder calls=%d, selected=%q, pending=%t", reorders, selected.Peek(), framePending(h))
 	}
 
-	x, y, _ = tabCenter(t, tt, "Document b")
-	_, _, last = tabCenter(t, tt, "Document c")
-	tt.Press(x, y)
-	tt.Move(last.X+last.W-8, y)
-	tt.Release(last.X+last.W-8, y)
-	if reorders != 1 || selected != "d" {
-		t.Fatalf("fresh drag did not recover: reorder calls=%d, selected=%q", reorders, selected)
+	x, y, _ = tabCenter(t, h, "Document b")
+	_, _, last = tabCenter(t, h, "Document c")
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(last.X+last.W-8, y))
+	h.Release(pt(last.X+last.W-8, y))
+	if reorders != 1 || selected.Peek() != "d" {
+		t.Fatalf("fresh drag did not recover: reorder calls=%d, selected=%q", reorders, selected.Peek())
 	}
 }
 
 func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
-	selected := "a"
-	order := []string{"a", "b", "c", "d", "e", "f"}
+	selected := ui.NewSignal("a")
+	order := ui.NewSignalFunc([]string{"a", "b", "c", "d", "e", "f"}, slices.Equal)
 	requests := 0
 	const width = 310
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			items[i] = tabs.Item{ID: id, Label: "Document " + id}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant: tabs.Deck, ReduceMotion: true,
-			OnReorder: func(string, int) { requests++ },
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := order.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{ID: id, Label: "Document " + id}
+			}
+			return items
+		}, tabs.Options{
+			Variant:      tabs.Deck,
+			ReduceMotion: true,
+			OnReorder:    func(string, int) { requests++ },
 		})
-	}, width, 200)
-	x, y, _ := tabCenter(t, tt, "Document b")
-	_, _, last := tabCenter(t, tt, "Document c")
-	tt.Press(x, y)
+	}, testkit.WithSize(width, 200))
+
+	x, y, _ := tabCenter(t, h, "Document b")
+	_, _, last := tabCenter(t, h, "Document c")
+	h.Press(pt(x, y), 0)
 	dropX := min(last.X+last.W-8, float32(width-8))
-	tt.Move(dropX, y)
-	tt.Release(dropX, y)
-	if requests != 1 || selected != "a" {
-		t.Fatalf("declined inactive drag: requests=%d, selected=%q", requests, selected)
+	h.MoveTo(pt(dropX, y))
+	h.Release(pt(dropX, y))
+	if requests != 1 || selected.Peek() != "a" {
+		t.Fatalf("declined inactive drag: requests=%d, selected=%q", requests, selected.Peek())
 	}
 
-	order = []string{"b", "c", "d", "e", "f", "a"}
-	tt.Frame()
-	tt.Advance(time.Second)
-	a, ok := tt.AccessByRole(ui.RoleTab, "Document a")
+	order.Set([]string{"b", "c", "d", "e", "f", "a"})
+	h.Frame()
+	h.Advance(time.Second)
+	a, ok := h.AccessByRole(ui.RoleTab, "Document a")
 	if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width {
 		t.Fatalf("independent host move left selected tab offscreen: %+v", a.Bounds)
 	}
@@ -626,118 +635,143 @@ func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
 func TestTabsDragDoesNotDropOutsideTheStrip(t *testing.T) {
 	for _, outside := range []string{"below strip", "outside window", "window hidden", "ancestor disabled"} {
 		t.Run(outside, func(t *testing.T) {
-			selected := "first"
-			disabled := false
+			selected := ui.NewSignal("first")
+			disabled := ui.NewSignal(false)
 			reorders := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Padding(12).Disabled(disabled).Children(func() {
-					tabs.Tabs(c, &selected, []tabs.Item{
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(12)).Disabled(disabled).Children(func() {
+					tabs.Tabs(selected, []tabs.Item{
 						{ID: "first", Label: "First page"},
 						{ID: "middle", Label: "Middle page"},
 						{ID: "last", Label: "Last page"},
-					}, tabs.Options{Variant: tabs.Deck, ReduceMotion: true,
-						OnReorder: func(string, int) { reorders++ },
+					}, tabs.Options{
+						Variant:      tabs.Deck,
+						ReduceMotion: true,
+						OnReorder:    func(string, int) { reorders++ },
 					})
 				})
-			}, 480, 200)
-			x, y, _ := tabCenter(t, tt, "Middle page")
-			_, _, last := tabCenter(t, tt, "Last page")
-			tt.Press(x, y)
+			}, testkit.WithSize(480, 200))
+
+			x, y, _ := tabCenter(t, h, "Middle page")
+			_, _, last := tabCenter(t, h, "Last page")
+			h.Press(pt(x, y), 0)
 			x = last.X + last.W - 4
-			tt.Move(x, y)
+			h.MoveTo(pt(x, y))
 			switch outside {
 			case "below strip":
 				y += 50
 			case "outside window":
 				x = 510
 			case "window hidden":
-				tt.SetWindowHidden(true)
-				tt.SetWindowHidden(false)
+				h.SetWindowHidden(true)
+				h.SetWindowHidden(false)
 			case "ancestor disabled":
-				disabled = true
-				tt.Frame()
-				disabled = false
-				tt.Frame()
+				disabled.Set(true)
+				h.Frame()
+				disabled.Set(false)
+				h.Frame()
 			}
-			tt.Release(x, y)
-			tt.Advance(time.Second)
-			if reorders != 0 || selected != "first" || tt.FramePending() {
-				t.Fatalf("canceled drag: reorders=%d selected=%q pending=%v", reorders, selected, tt.FramePending())
+			h.Release(pt(x, y))
+			h.Advance(time.Second)
+			if reorders != 0 || selected.Peek() != "first" || framePending(h) {
+				t.Fatalf("canceled drag: reorders=%d selected=%q pending=%v", reorders, selected.Peek(), framePending(h))
 			}
 		})
 	}
 }
 
 func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
-	selected := "0"
+	selected := ui.NewSignal("0")
 	items := make([]tabs.Item, 20)
 	for i := range items {
 		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Workspace page %d", i)}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tabs.Tabs(c, &selected, items, tabs.Options{
-			Variant: tabs.Deck, ReduceMotion: true, OnReorder: func(string, int) {},
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
+			Variant:      tabs.Deck,
+			ReduceMotion: true,
+			OnReorder:    func(string, int) {},
 		})
-	}, 320, 200)
-	x, y, _ := tabCenter(t, tt, items[0].Label)
-	tt.Press(x, y)
-	tt.Move(302, y)
-	_, _, before := tabCenter(t, tt, items[1].Label)
-	tt.Advance(100 * time.Millisecond)
-	_, _, scrolled := tabCenter(t, tt, items[1].Label)
-	if scrolled.X >= before.X {
-		t.Fatalf("in-strip edge drag did not scroll: x=%g then %g", before.X, scrolled.X)
+	}, testkit.WithSize(320, 200))
+
+	x, y, _ := tabCenter(t, h, items[0].Label)
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(302, y))
+	_, _, before := tabCenter(t, h, items[1].Label)
+	beforeRight := before.X + before.W
+	h.Advance(100 * time.Millisecond)
+	_, _, scrolled := tabCenter(t, h, items[1].Label)
+	scrolledRight := scrolled.X + scrolled.W
+	if scrolledRight >= beforeRight {
+		t.Fatalf("in-strip edge drag did not scroll: right=%g then %g", beforeRight, scrolledRight)
 	}
-	tt.Move(302, y+60)
-	_, _, outside := tabCenter(t, tt, items[1].Label)
-	tt.Advance(100 * time.Millisecond)
-	_, _, stopped := tabCenter(t, tt, items[1].Label)
-	if stopped.X != outside.X || tt.FramePending() {
-		t.Fatalf("drag outside the strip changed scroll: x=%g then %g, pending=%v", outside.X, stopped.X, tt.FramePending())
+	h.MoveTo(pt(302, y+60))
+	_, _, outside := tabCenter(t, h, items[1].Label)
+	outsideRight := outside.X + outside.W
+	h.Advance(100 * time.Millisecond)
+	_, _, stopped := tabCenter(t, h, items[1].Label)
+	stoppedRight := stopped.X + stopped.W
+	if stoppedRight != outsideRight || framePending(h) {
+		t.Fatalf("drag outside the strip changed scroll: right=%g then %g, pending=%v", outsideRight, stoppedRight, framePending(h))
 	}
-	tt.CancelPress()
+	h.CancelPress()
 }
 
 func TestTabsDragUsesLayoutCoordinatesInScaledStrip(t *testing.T) {
-	selected := "a"
+	selected := ui.NewSignal("a")
 	movedID, movedTo := "", -1
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(600).Scale(.5, .5).Children(func() {
-			tabs.Tabs(c, &selected, []tabs.Item{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(600), s.Scale(.5)).Children(func() {
+			tabs.Tabs(selected, []tabs.Item{
 				{ID: "a", Label: "Page A"},
 				{ID: "b", Label: "Page B"},
 				{ID: "c", Label: "Page C"},
-			}, tabs.Options{Variant: tabs.Deck, ReduceMotion: true,
-				OnReorder: func(id string, to int) { movedID, movedTo = id, to },
+			}, tabs.Options{
+				Variant:      tabs.Deck,
+				ReduceMotion: true,
+				OnReorder:    func(id string, to int) { movedID, movedTo = id, to },
 			})
 		})
-	}, 620, 220)
-	x, y, _ := tabCenter(t, tt, "Page A")
-	drop, _, _ := tabCenter(t, tt, "Page B")
-	tt.Press(x, y)
-	tt.Move(drop, y)
-	tt.Release(drop, y)
-	if movedID != "a" || movedTo != 1 || selected != "a" {
-		t.Fatalf("scaled strip reordered %q to %d with selection %q", movedID, movedTo, selected)
+	}, testkit.WithSize(620, 220))
+	x, y, _ := tabCenter(t, h, "Page A")
+	drop, _, _ := tabCenter(t, h, "Page B")
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(drop, y))
+	h.Release(pt(drop, y))
+	if movedID != "a" || movedTo != 1 || selected.Peek() != "a" {
+		t.Fatalf("scaled strip reordered %q to %d with selection %q", movedID, movedTo, selected.Peek())
 	}
 }
 
 func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 	for _, change := range []string{"unchanged", "disabled", "replacement", "destination order"} {
 		t.Run(change, func(t *testing.T) {
-			items := []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}, {ID: "c", Label: "Gamma"}}
-			selected := "b"
+			items := []tabs.Item{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+				{ID: "c", Label: "Gamma"},
+			}
+			selected := ui.NewSignal("b")
 			calls := 0
-			arm := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				tabs.Tabs(c, &selected, items, tabs.Options{Variant: tabs.Deck, ReduceMotion: true, OnReorder: func(id string, to int) {
-					calls++
-					if id != "a" || to != 2 {
-						t.Errorf("unexpected reorder %q -> %d", id, to)
-					}
-				}})
-				if arm {
-					arm = false
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{
+					Variant:      tabs.Deck,
+					ReduceMotion: true,
+					OnReorder: func(id string, to int) {
+						calls++
+						if id != "a" || to != 2 {
+							t.Errorf("unexpected reorder %q -> %d", id, to)
+						}
+					},
+				})
+			}, testkit.WithSize(600, 240))
+			drag := func(interrupt bool) {
+				x, y, source := tabCenter(t, h, "Alpha")
+				_, _, target := tabCenter(t, h, "Gamma")
+				end := target.X + target.W - source.W/2 + 3
+				h.Press(pt(x, y), 0)
+				h.MoveTo(pt(end, y))
+				if interrupt {
 					switch change {
 					case "disabled":
 						items[0].Disabled = true
@@ -747,16 +781,8 @@ func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 						items[1], items[2] = items[2], items[1]
 					}
 				}
-			}, 600, 240)
-			drag := func(interrupt bool) {
-				x, y, source := tabCenter(t, tt, "Alpha")
-				_, _, target := tabCenter(t, tt, "Gamma")
-				end := target.X + target.W - source.W/2 + 3
-				tt.Press(x, y)
-				tt.Move(end, y)
-				arm = interrupt
-				tt.Release(end, y)
-				tt.Frame()
+				h.Release(pt(end, y))
+				h.Frame()
 			}
 			original := slices.Clone(items)
 			drag(true)
@@ -770,10 +796,10 @@ func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 				t.Fatalf("delivered %d stale reorders", calls)
 			}
 			copy(items, original)
-			tt.Frame()
+			h.Frame()
 			drag(false)
-			if calls != 1 || selected != "b" {
-				t.Fatalf("fresh drag: calls=%d selected=%q", calls, selected)
+			if calls != 1 || selected.Peek() != "b" {
+				t.Fatalf("fresh drag: calls=%d selected=%q", calls, selected.Peek())
 			}
 		})
 	}

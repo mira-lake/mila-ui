@@ -1,41 +1,48 @@
 package picker_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/picker"
+	"slices"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 
 func TestMultiSelectRepeatedKeyboardAndTagIdentity(t *testing.T) {
 	for _, search := range []bool{false, true} {
-		ids := []string{"query"}
-		query := ""
+		ids := ui.NewSignalFunc([]string{"query"}, slices.Equal)
+		query := ui.NewSignal("")
 		changes := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		h := testkit.New(t, func() {
 			o := picker.SelectOptions{Label: "Choice", OnChange: func() { changes++ }}
 			if search {
-				o.Query = &query
+				o.Query = query
 			}
-			picker.MultiSelect(c, &ids, []picker.SelectOption{{ID: "query", Label: "Query"}, {ID: "locked", Label: "Locked", Disabled: true}, {ID: "b", Label: "Beta"}}, picker.MultiSelectOptions{SelectOptions: o, Removable: true})
-		}, 320, 400)
-		pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
-		tt.Key(0, ui.KeyDown)
-		tt.Key(0, ui.KeyEnter)
-		if len(ids) != 0 || changes != 1 {
-			t.Fatalf("search=%v ids=%v changes=%d", search, ids, changes)
+			picker.MultiSelect(ids, []picker.SelectOption{
+				{ID: "query", Label: "Query"},
+				{ID: "locked", Label: "Locked", Disabled: true},
+				{ID: "b", Label: "Beta"},
+			}, picker.MultiSelectOptions{SelectOptions: o, Removable: true})
+		}, testkit.WithSize(320, 400))
+
+		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyEnter)
+		if len(ids.Peek()) != 0 || changes != 1 {
+			t.Fatalf("search=%v ids=%v changes=%d", search, ids.Peek(), changes)
 		}
-		// Enter keeps keyboard highlight on the toggled item rather than resetting.
-		tt.Key(0, ui.KeyEnter)
-		if len(ids) != 1 || ids[0] != "query" || changes != 2 {
-			t.Fatalf("repeat search=%v ids=%v changes=%d", search, ids, changes)
+		h.Key(0, ui.KeyEnter)
+		if len(ids.Peek()) != 1 || ids.Peek()[0] != "query" || changes != 2 {
+			t.Fatalf("repeat search=%v ids=%v changes=%d", search, ids.Peek(), changes)
 		}
-		tt.Key(0, ui.KeyDown)
-		tt.Key(0, ui.KeyEnter)
-		if len(ids) != 2 || ids[1] != "b" || changes != 3 {
-			t.Fatalf("disabled candidate was not skipped: ids=%v changes=%d", ids, changes)
+		h.Key(0, ui.KeyDown)
+		h.Key(0, ui.KeyEnter)
+		if len(ids.Peek()) != 2 || ids.Peek()[1] != "b" || changes != 3 {
+			t.Fatalf("disabled candidate was not skipped: ids=%v changes=%d", ids.Peek(), changes)
 		}
-		tt.Key(0, ui.KeyEscape)
-		a, _ := tt.AccessByRole(ui.RoleComboBox, "Choice")
+		h.Key(0, ui.KeyEscape)
+		a, _ := h.AccessByRole(ui.RoleComboBox, "Choice")
 		if a.Expanded {
 			t.Fatal("Escape left popup open")
 		}

@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"sync/atomic"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -14,7 +15,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,7 +53,7 @@ func selectOptionToCore(choice *SelectOption) pickercore.Option {
 
 func hasAnySelectIcon(choices []SelectOption, indices []int) bool {
 	for _, idx := range indices {
-		if choices[idx].Icon != nil {
+		if idx >= 0 && idx < len(choices) && choices[idx].Icon != nil {
 			return true
 		}
 	}
@@ -61,13 +61,13 @@ func hasAnySelectIcon(choices []SelectOption, indices []int) bool {
 }
 
 const (
-	selectPopupPadding        = 4
-	selectMinimalPopupPadding = 6
-	selectPopupBorder         = 1
-	selectPopupEdge           = 12
-	selectPopupGap            = 4
-	selectPopupMaxHeight      = 280
-	selectRowMinHeight        = 36
+	selectPopupPadding        float32 = 4
+	selectMinimalPopupPadding float32 = 6
+	selectPopupBorder         float32 = 1
+	selectPopupEdge           float32 = 12
+	selectPopupGap            float32 = 4
+	selectPopupMaxHeight      float32 = 280
+	selectRowMinHeight        float32 = 36
 )
 
 // SelectOption is a finite caller-owned choice. IDs are unique and nonempty;
@@ -123,9 +123,27 @@ func selectPlacementToCore(p SelectPlacement) pickercore.Placement {
 	}
 }
 
+func selectPlacementToUI(p SelectPlacement) ui.Placement {
+	pl := ui.Placement{
+		Side:       ui.SideBottom,
+		Align:      s.Start,
+		Offset:     selectPopupGap,
+		EdgeMargin: selectPopupEdge,
+	}
+	switch p {
+	case SelectBelowEnd:
+		pl.Side, pl.Align = ui.SideBottom, s.End
+	case SelectAboveStart:
+		pl.Side, pl.Align = ui.SideTop, s.Start
+	case SelectAboveEnd:
+		pl.Side, pl.Align = ui.SideTop, s.End
+	}
+	return pl
+}
+
 // SelectOptions styles both single and multiple choice fields. Query enables
-// search when non-nil; retain it outside rendering. With PopupSearch false,
-// Query uses a native inline ComboboxBase editor; with PopupSearch true, the
+// search when non-nil; retain the signal outside the view. With PopupSearch
+// false, Query uses an inline combobox editor; with PopupSearch true, the
 // trigger stays non-editable and hosts a compact search input inside the popup
 // header. Closing the popup clears the query. Typing is not selection and never
 // creates a new option. Clearable enables an explicit clear action.
@@ -133,20 +151,43 @@ func selectPlacementToCore(p SelectPlacement) pickercore.Placement {
 // MissingLabels retains host-known names of out-of-catalog IDs. Loading/Error
 // suppress candidates without changing existing selections.
 // ReduceMotion disables loading indicator motion in addition to system settings.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type SelectOptions struct {
-	Variant                               SelectVariant
-	Placement                             SelectPlacement
-	FlushLeading                          bool
-	PopupWidth, PopupMaxHeight            float32
-	PopupSearch                           bool
-	SearchPlaceholder                     string
-	OnChange                              func()
-	Label, Placeholder                    string
-	Query                                 *string
-	Clearable, Disabled, Invalid, Loading bool
-	ReduceMotion                          bool
-	Error                                 string
-	MissingLabels                         map[string]string
+	Variant               SelectVariant
+	VariantFunc           func() SelectVariant
+	Placement             SelectPlacement
+	PlacementFunc         func() SelectPlacement
+	FlushLeading          bool
+	FlushLeadingFunc      func() bool
+	PopupWidth            float32
+	PopupWidthFunc        func() float32
+	PopupMaxHeight        float32
+	PopupMaxHeightFunc    func() float32
+	PopupSearch           bool
+	PopupSearchFunc       func() bool
+	SearchPlaceholder     string
+	SearchPlaceholderFunc func() string
+	OnChange              func()
+	Label                 string
+	LabelFunc             func() string
+	Placeholder           string
+	PlaceholderFunc       func() string
+	Query                 *ui.Signal[string]
+	QueryFunc             func() *ui.Signal[string]
+	Clearable             bool
+	ClearableFunc         func() bool
+	Disabled              bool
+	DisabledFunc          func() bool
+	Invalid               bool
+	InvalidFunc           func() bool
+	Loading               bool
+	LoadingFunc           func() bool
+	ReduceMotion          bool
+	ReduceMotionFunc      func() bool
+	Error                 string
+	ErrorFunc             func() string
+	MissingLabels         map[string]string
+	MissingLabelsFunc     func() map[string]string
 }
 
 // MultiSelectOptions adds compact selected chips to the shared trigger field
@@ -156,7 +197,76 @@ type SelectOptions struct {
 // ordered unique IDs; unavailable choices are preserved.
 type MultiSelectOptions struct {
 	SelectOptions
-	Removable bool
+	Removable     bool
+	RemovableFunc func() bool
+}
+
+type resolvedSelectOpts struct {
+	readVariant           func() SelectVariant
+	readPlacement         func() SelectPlacement
+	placeDyn              bool
+	readFlushLeading      func() bool
+	readPopupWidth        func() float32
+	readPopupMaxHeight    func() float32
+	readPopupSearch       func() bool
+	readSearchPlaceholder func() string
+	readLabel             func() string
+	labelDyn              bool
+	initLabel             string
+	readPlaceholder       func() string
+	readQuery             func() *ui.Signal[string]
+	queryDyn              bool
+	readClearable         func() bool
+	readDisabled          func() bool
+	disabledDyn           bool
+	initDisabled          bool
+	readInvalid           func() bool
+	readLoading           func() bool
+	readError             func() string
+	readMissing           func() map[string]string
+	reduced               ui.Reader[bool]
+	onChange              func()
+}
+
+func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
+	r := resolvedSelectOpts{
+		onChange: o.OnChange,
+		reduced:  combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
+	}
+	r.readVariant, _, _ = variantOpt(o.Variant, o.VariantFunc)
+	r.readPlacement, r.placeDyn, _ = placementOpt(o.Placement, o.PlacementFunc)
+	r.readFlushLeading, _, _ = boolOpt(o.FlushLeading, o.FlushLeadingFunc)
+	r.readPopupWidth, _, _ = float32Opt(o.PopupWidth, o.PopupWidthFunc)
+	r.readPopupMaxHeight, _, _ = float32Opt(o.PopupMaxHeight, o.PopupMaxHeightFunc)
+	r.readPopupSearch, _, _ = boolOpt(o.PopupSearch, o.PopupSearchFunc)
+	r.readSearchPlaceholder, _, _ = stringOpt(o.SearchPlaceholder, o.SearchPlaceholderFunc)
+	r.readLabel, r.labelDyn, r.initLabel = stringOpt(o.Label, o.LabelFunc)
+	r.readPlaceholder, _, _ = stringOpt(o.Placeholder, o.PlaceholderFunc)
+	r.readQuery, r.queryDyn, _ = signalPtrOpt(o.Query, o.QueryFunc)
+	r.readClearable, _, _ = boolOpt(o.Clearable, o.ClearableFunc)
+	r.readDisabled, r.disabledDyn, r.initDisabled = boolOpt(o.Disabled, o.DisabledFunc)
+	r.readInvalid, _, _ = boolOpt(o.Invalid, o.InvalidFunc)
+	r.readLoading, _, _ = boolOpt(o.Loading, o.LoadingFunc)
+	r.readError, _, _ = stringOpt(o.Error, o.ErrorFunc)
+	r.readMissing, _ = mapOpt(o.MissingLabels, o.MissingLabelsFunc)
+	return r
+}
+
+func (r *resolvedSelectOpts) effectiveInvalid() bool {
+	return r.readInvalid() || r.readError() != ""
+}
+
+func (r *resolvedSelectOpts) placeholder(c *ui.Context) string {
+	if ph := r.readPlaceholder(); ph != "" {
+		return ph
+	}
+	return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectPlaceholder", nil)
+}
+
+func (r *resolvedSelectOpts) notifyChange() {
+	if r.onChange != nil {
+		r.onChange()
+	}
 }
 
 type selectValueLabel struct {
@@ -174,136 +284,187 @@ type pickerScratch struct {
 	queryCache pickercore.QueryCache
 }
 
-func (s *pickerScratch) bind(choices []SelectOption) pickercore.OptionCatalog {
-	s.catalog = choices
-	return &s.catalog
+func (ps *pickerScratch) bind(choices []SelectOption) pickercore.OptionCatalog {
+	ps.catalog = choices
+	return &ps.catalog
 }
 
-func (s *pickerScratch) bindIndexed(raw pickercore.OptionCatalog, indices []int) pickercore.OptionCatalog {
-	s.indexed = pickercore.IndexedCatalog{Catalog: raw, Indices: indices}
-	return &s.indexed
+func (ps *pickerScratch) bindIndexed(raw pickercore.OptionCatalog, indices []int) pickercore.OptionCatalog {
+	ps.indexed = pickercore.IndexedCatalog{Catalog: raw, Indices: indices}
+	return &ps.indexed
 }
 
-func (s *pickerScratch) releasePopup() {
-	s.scratch.ReleasePopup()
-	s.queryCache.Clear()
-	s.indexed = pickercore.IndexedCatalog{}
+func (ps *pickerScratch) releasePopup() {
+	ps.scratch.ReleasePopup()
+	ps.queryCache.Clear()
+	ps.indexed = pickercore.IndexedCatalog{}
 }
 
-// Close releases all retained scratch buffers and slice references when MyGo
-// retires the field.
-func (s *pickerScratch) Close() error {
-	s.scratch.Reset()
-	s.queryCache.Clear()
-	s.catalog = nil
-	s.indexed = pickercore.IndexedCatalog{}
-	return nil
+func (ps *pickerScratch) close() {
+	ps.scratch.Reset()
+	ps.queryCache.Clear()
+	ps.catalog = nil
+	ps.indexed = pickercore.IndexedCatalog{}
 }
 
-func selectLabel(id string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, o SelectOptions) (string, *ui.SVG) {
+func selectLabel(id string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, missing map[string]string) (string, *ui.SVG) {
 	idx := pickercore.FirstOptionIndex(catalog, id)
 	if idx >= 0 {
 		if indexMap != nil {
 			idx = indexMap[idx]
 		}
-		return choices[idx].Label, choices[idx].Icon
+		if idx >= 0 && idx < len(choices) {
+			return choices[idx].Label, choices[idx].Icon
+		}
 	}
-	return pickercore.ResolveLabel(id, false, "", o.MissingLabels), nil
+	return pickercore.ResolveLabel(id, false, "", missing), nil
 }
 
 func selectSummary(ids []string, choices []SelectOption, catalog pickercore.OptionCatalog, indexMap []int, missing map[string]string, removable bool, scratch *pickercore.IndexScratch) (selectValueLabel, []pickercore.SummaryItem) {
 	text, singleIdx, items := pickercore.ResolveSummary(catalog, ids, missing, removable, scratch)
 	if indexMap != nil {
-		if singleIdx >= 0 {
+		if singleIdx >= 0 && singleIdx < len(indexMap) {
 			singleIdx = indexMap[singleIdx]
 		}
 		for i := range items {
-			if items[i].Index >= 0 {
+			if items[i].Index >= 0 && items[i].Index < len(indexMap) {
 				items[i].Index = indexMap[items[i].Index]
 			}
 		}
 	}
 	var icon *ui.SVG
-	if singleIdx >= 0 {
+	if singleIdx >= 0 && singleIdx < len(choices) {
 		icon = choices[singleIdx].Icon
 	}
 	return selectValueLabel{text: text, icon: icon}, items
 }
 
-// selectField wraps the select frame in a flex-safe row so SelectMinimal stays
-// content-sized inside a stretching Column while centering vertically inside a Row.
-func selectField(c *ui.Context, o SelectOptions, build func(frame ui.Element)) ui.Element {
-	outer := ui.Row(c).MinWidth(0).AlignItems(ui.Center)
-	if o.Variant == SelectMinimal {
-		outer.MinHeight(24).MaxWidthPercent(100)
-	} else {
-		outer.FillWidth()
-	}
+// selectFieldMount creates the outer flex-safe row and inner frame without
+// claiming caller-owned Disabled unless explicitly disabled or unwritable.
+func selectFieldMount(
+	ro *resolvedSelectOpts,
+	writable bool,
+	openReader ui.Reader[bool],
+	build func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]),
+) ui.Element {
+	outer := ui.Row().DimDisabled(false)
+	outer.Style(s.Dynamic(func() s.Attr {
+		if ro.readVariant() == SelectMinimal {
+			return s.Of(
+				s.MinWidth(0),
+				s.MinHeight(24),
+				s.MaxWidth(s.Percent(100)),
+				s.Align(s.Center),
+			)
+		}
+		return s.Of(
+			s.MinWidth(0),
+			s.Width(s.Fill),
+			s.Align(s.Center),
+		)
+	}))
+
+	// Keep caller-owned outer.Disabled(...) completely independent by placing
+	// internal picker disable state on the inner frame element.
 	outer.Children(func() {
-		frame := selectFrame(c, o)
-		build(frame)
+		frame := ui.Row().Role(ui.RoleGroup).DimDisabled(false)
+		if !writable {
+			frame.Disabled(true)
+		} else if ro.disabledDyn {
+			frame.Disabled(ro.readDisabled)
+		} else if ro.initDisabled {
+			frame.Disabled(true)
+		}
+		if ro.labelDyn {
+			frame.Label(ro.readLabel)
+		} else if ro.initLabel != "" {
+			frame.Label(ro.initLabel)
+		}
+		probe := attachDisabledProbe(outer, frame, true, nil, nil)
+		tokens := probe.Tokens()
+		frameHovered := ui.NewSignal(false).OwnedWrite()
+		frame.OnHover(frameHovered.Set)
+
+		frame.Style(s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			variant := ro.readVariant()
+			open := openReader != nil && openReader.Get()
+			dis := !writable || ro.readDisabled() || probe.Get()
+			invalid := ro.effectiveInvalid()
+			focused := frame.FocusWithin() && !dis
+			hovered := frameHovered.Get() && !dis
+
+			bg := tok.Surface.Inset
+			edge := tok.Border.Control
+			if variant == SelectMinimal {
+				bg = s.Transparent
+			}
+			if open && !dis {
+				bg = tok.Selection.Surface
+			} else if hovered {
+				bg = tok.Surface.Hover
+			}
+			if invalid {
+				edge = tok.Focus.InvalidRing
+			} else if focused {
+				edge = tok.Focus.Ring
+			}
+
+			hoverBg := tok.Surface.Hover
+			if open {
+				hoverBg = tok.Selection.Surface
+			}
+			disBg := tok.Disabled.Surface
+			if variant == SelectMinimal {
+				disBg = s.Transparent
+			}
+
+			if variant == SelectMinimal {
+				return s.Of(
+					s.MinWidth(0),
+					s.MinHeight(24),
+					s.MaxWidth(s.Percent(100)),
+					s.Align(s.Center),
+					s.Gap(0),
+					s.PaddingEnd(2),
+					s.Radius(tok.Radius.Control),
+					s.Background(bg),
+					s.Hover(s.Background(hoverBg)),
+					s.Pressed(s.Background(tok.Surface.Pressed)),
+					s.Disabled(s.Background(disBg)),
+				)
+			}
+			return s.Of(
+				s.MinWidth(0),
+				s.Width(s.Fill),
+				s.MinHeight(button.Medium.Height()),
+				s.Align(s.Center),
+				s.Gap(theme.SpaceMicro),
+				s.Radius(tok.Radius.Control),
+				s.Background(bg),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(edge),
+				s.Hover(s.Background(hoverBg)),
+				s.Pressed(s.Background(tok.Surface.Pressed)),
+				s.Disabled(
+					s.Background(disBg),
+					s.BorderColor(tok.Disabled.Border),
+				),
+			)
+		}))
+
+		attachMinimalOutline(
+			frame,
+			tokens,
+			ro.readVariant,
+			ro.effectiveInvalid,
+			frame.FocusWithin,
+			func() bool { return !writable || ro.readDisabled() || probe.Get() },
+		)
+
+		build(outer, frame, probe, tokens)
 	})
 	return outer
-}
-
-func selectFrame(c *ui.Context, o SelectOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	frame := ui.Row(c).MinWidth(0).MinHeight(button.Medium.Height()).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		Radius(tok.Radius.Control).Background(tok.Surface.Inset).Border(1, tok.Border.Control).Disabled(o.Disabled).Role(ui.RoleGroup).Label(o.Label)
-	if o.Variant == SelectMinimal {
-		frame.MinHeight(24).Gap(0).PaddingEnd(2).BorderWidth(0).Background(ui.Transparent).MaxWidthPercent(100)
-	} else {
-		frame.FillWidth()
-	}
-	return frame
-}
-
-func selectUnavailable(c *ui.Context, field ui.Element) bool {
-	return c.WindowHidden() || field.IsDisabled()
-}
-
-// Native select parts own their open flag. Retire them after the anchor
-// watch observes the committed layout, including a late ancestor disable.
-func watchNativePopup(c *ui.Context, anchor ui.Element, open bool, setOpen func(bool)) {
-	// The native field can dismiss on blur before the watch gets its
-	// post-layout turn. Consume that last observation before releasing it.
-	wasOpen := ui.Local(anchor, "native-popup-open", func() bool { return false })
-	if (open || *wasOpen) && overlay.WatchAnchor(c, anchor, nil, nil) == nil {
-		setOpen(false)
-		releasePopupFocus(c, anchor.FocusWithin())
-		open = false
-	}
-	*wasOpen = open
-}
-
-func releasePopupFocus(c *ui.Context, ownsFocus bool) {
-	root := c.Root()
-	if ownsFocus || !root.FocusWithin() {
-		// A native overlay restores its opener when no element has focus.
-		// Leave focus in the window when the opener is unavailable or the user
-		// pressed empty space. A control that already took focus keeps it.
-		root.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
-	}
-}
-
-type selectDraft struct {
-	query *string
-	key   string
-	open  bool
-}
-
-func (d *selectDraft) discard() {
-	if d.open {
-		*d.query = ""
-		d.open = false
-	}
-}
-
-// Close discards the open draft when MyGo retires its field.
-func (d *selectDraft) Close() error {
-	d.discard()
-	d.query = nil
-	return nil
 }
 
 func selectDiscloseIcon(open bool) *ui.SVG {
@@ -313,199 +474,260 @@ func selectDiscloseIcon(open bool) *ui.SVG {
 	return icons.ChevronDown()
 }
 
-func selectFrameState(c *ui.Context, frame ui.Element, o SelectOptions, open bool) {
-	tok := theme.TokensOf(c)
-	disabled := frame.IsDisabled()
-	focused := frame.FocusWithin() && !disabled
-	invalid := o.Invalid || o.Error != ""
-	bg, edge := tok.Surface.Inset, tok.Border.Control
-	if o.Variant == SelectMinimal {
-		bg = ui.Transparent
-	}
-	switch {
-	case disabled:
-		edge = tok.Disabled.Border
-		if o.Variant != SelectMinimal {
-			bg = tok.Disabled.Surface
+func selectAction(
+	label func() string,
+	glyph func() *ui.SVG,
+	disabled func() bool,
+	readVariant func() SelectVariant,
+	tokens ui.Reader[*theme.Tokens],
+	probe *disabledProbe,
+	onClick func(),
+) ui.Element {
+	btn := ui.ButtonBase().
+		Label(label).
+		Tooltip(label).
+		Disabled(disabled).
+		DimDisabled(false).
+		KeepFocus()
+
+	guard := attachPressReleaseGuard(btn, probe, func() bool { return ui.Untrack(disabled) })
+
+	btn.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		variant := readVariant()
+		sz := float32(28)
+		rad := tok.Radius.Control
+		if variant == SelectMinimal {
+			sz = 20
+			rad = tok.Radius.Small
 		}
-	case frame.PressedInside():
-		bg = tok.Surface.Pressed
-	case open:
-		bg = tok.Selection.Surface
-	case frame.Hovered():
-		bg = tok.Surface.Hover
-	}
-	frame.Background(bg)
-	if invalid {
-		edge = tok.Focus.InvalidRing
-	} else if focused {
-		edge = tok.Focus.Ring
-	}
-	if o.Variant != SelectMinimal {
-		frame.BorderColor(edge)
-	} else if focused || invalid {
-		selectOutline(frame, edge, tok.Radius.Control, max(theme.BorderWidthBase, tok.Focus.Width))
-	}
-}
+		return s.Of(
+			s.Size(s.Px(sz), s.Px(sz)),
+			s.NoShrink(true),
+			s.Padding(0),
+			s.BorderWidth(0),
+			s.Radius(rad),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Cursor(s.CursorPointer),
+			s.Background(s.Transparent),
+			s.TextColor(tok.Text.Muted),
+			s.Hover(s.Background(tok.Action.GhostHover)),
+			s.Pressed(s.Background(tok.Action.GhostPressed)),
+			s.Disabled(
+				s.Cursor(s.CursorDefault),
+				s.Background(s.Transparent),
+				s.TextColor(tok.Disabled.Icon),
+			),
+		)
+	}))
 
-func selectOutline(element ui.Element, ink ui.Color, radius, width float32) {
-	element.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, width) })
-}
-
-// styleSelectRow shares the face across native select, combobox and tree rows.
-// Their existing check marks continue to own the persistent selection cue.
-func styleSelectRow(tok theme.Tokens, row ui.Element, selected, highlighted, disabled bool, radius float32) ui.Color {
-	pressed := row.Pressed() && !disabled
-	fill := tok.InteractiveSurface(selected, highlighted, pressed)
-	row.Background(fill).TextColor(tok.Text.Primary)
-	if highlighted && tok.Traits.StrongBorders {
-		selectOutline(row, tok.Focus.Ring, radius, theme.BorderWidthBase)
-	}
-	return fill
-}
-
-func selectPlaceholder(c *ui.Context, o SelectOptions) string {
-	if o.Placeholder != "" {
-		return o.Placeholder
-	}
-	return i18n.Text(c, "selectPlaceholder", nil)
-}
-
-func selectAction(c *ui.Context, label string, glyph *ui.SVG, disabled bool, variant SelectVariant) ui.Element {
-	action := button.IconButton(c, label, glyph, button.Style{Variant: button.Quiet, Size: button.Small, Disabled: disabled, ReduceMotion: true}).
-		Size(28, 28).Padding(0).BorderWidth(0).KeepFocus()
-	if variant == SelectMinimal {
-		action.Size(20, 20).Radius(theme.TokensOf(c).Radius.Small)
-	}
-	tok := theme.TokensOf(c)
-	switch {
-	case action.IsDisabled():
-		action.TextColor(tok.Disabled.Icon)
-	case action.Pressed():
-		action.Background(tok.Action.GhostPressed)
-	case action.Hovered():
-		action.Background(tok.Action.GhostHover)
-	default:
-		action.TextColor(tok.Text.Muted)
-	}
-	return action
-}
-
-func styleSelectChip(c *ui.Context, chip ui.Element) ui.Element {
-	tok := theme.TokensOf(c)
-	chip.Background(tok.Selection.Surface)
-	if tok.Traits.StrokeElevation {
-		selectOutline(chip, tok.Selection.Border, 4, theme.BorderWidthBase)
-	}
-	return chip
-}
-
-func selectClear(c *ui.Context, frame ui.Element, o SelectOptions, ids []string, clear func()) {
-	if o.Clearable && len(ids) > 0 {
-		c.Key("clear")
-		glyph := icons.CircleX()
-		if o.Variant == SelectMinimal {
-			glyph = icons.X()
-		}
-		action := selectAction(c, i18n.Text(c, "selectClear", nil), glyph, o.Disabled || o.Loading, o.Variant).
-			OnClick(func() {
-				if !selectUnavailable(c, frame) {
-					clear()
-					selectChanged(o)
+	btn.Children(func() {
+		ui.Icon(glyph).
+			Style(s.Dynamic(func() s.Attr {
+				iconSz := float32(14)
+				if readVariant() == SelectMinimal {
+					iconSz = 12
 				}
-			})
-		if o.Variant == SelectMinimal {
-			action.MarginEnd(2)
+				return s.Of(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true))
+			})).
+			AccessHidden(true)
+	})
+
+	btn.OnClick(func() {
+		if !guard.AllowClick() {
+			return
 		}
-	}
+		if onClick != nil {
+			onClick()
+		}
+	})
+	return btn
 }
 
-type selectPopupTrack struct {
-	size   [2]float32
-	bounds ui.Rect
+func mountSelectClear(
+	c *ui.Context,
+	frame ui.Element,
+	ro *resolvedSelectOpts,
+	writable bool,
+	probe *disabledProbe,
+	tokens ui.Reader[*theme.Tokens],
+	hasSelection ui.Reader[bool],
+	clearFn func(),
+) func() ui.Element {
+	var clearEl ui.Element
+	showClear := ui.NewMemo(func() bool {
+		return ro.readClearable() && hasSelection.Get()
+	})
+	ui.Show(showClear, func() {
+		action := selectAction(
+			func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) },
+			func() *ui.SVG {
+				if ro.readVariant() == SelectMinimal {
+					return icons.X()
+				}
+				return icons.CircleX()
+			},
+			func() bool { return !writable || ro.readDisabled() || ro.readLoading() },
+			ro.readVariant,
+			tokens,
+			probe,
+			func() {
+				if c.WindowHidden().Peek() || !writable || ui.Untrack(ro.readDisabled) || ui.Untrack(ro.readLoading) || probe.IsDisabledSync() {
+					return
+				}
+				if frame.Valid() && !frame.InView(ui.InViewOptions{}).Peek() {
+					return
+				}
+				clearFn()
+				ro.notifyChange()
+			},
+		)
+		clearEl = action
+		ui.OnCleanup(func() {
+			if clearEl == action {
+				clearEl = ui.Element{}
+			}
+		})
+		action.Style(s.Dynamic(func() s.Attr {
+			if ro.readVariant() == SelectMinimal {
+				return s.MarginEnd(2)
+			}
+			return s.Attr{}
+		}))
+	})
+	return func() ui.Element { return clearEl }
 }
 
-func selectPopupPaddingFor(o SelectOptions) float32 {
-	if o.Variant == SelectMinimal {
+func selectPopupPaddingFor(variant SelectVariant) float32 {
+	if variant == SelectMinimal {
 		return selectMinimalPopupPadding
 	}
 	return selectPopupPadding
 }
 
-func selectPopupAnchors(p SelectPlacement) (at, self ui.Anchor, marginTop, marginBottom float32) {
-	switch p {
-	case SelectBelowEnd:
-		return ui.AnchorBottomEnd, ui.AnchorTopEnd, selectPopupGap, 0
-	case SelectAboveStart:
-		return ui.AnchorTopStart, ui.AnchorBottomStart, 0, selectPopupGap
-	case SelectAboveEnd:
-		return ui.AnchorTopEnd, ui.AnchorBottomEnd, 0, selectPopupGap
-	default:
-		return ui.AnchorBottomStart, ui.AnchorTopStart, selectPopupGap, 0
+func selectPopupRoom(h float32, r ui.Rect, variant SelectVariant, maxH float32, placement SelectPlacement) float32 {
+	limit := selectPopupMaxHeight
+	if maxH > 0 {
+		limit = maxH
 	}
+	return pickercore.PopupRoom(h, r.Y, r.W, r.H, selectPopupPaddingFor(variant), selectPopupBorder, selectPopupEdge, selectPopupGap, limit, selectPlacementToCore(placement))
 }
 
-func selectPopupRoom(h float32, r ui.Rect, o SelectOptions) float32 {
-	limit := float32(selectPopupMaxHeight)
-	if o.PopupMaxHeight > 0 {
-		limit = o.PopupMaxHeight
-	}
-	return pickercore.PopupRoom(h, r.Y, r.W, r.H, selectPopupPaddingFor(o), selectPopupBorder, selectPopupEdge, selectPopupGap, limit, selectPlacementToCore(o.Placement))
+func styleSelectPopupPanel(
+	panel, frame ui.Element,
+	ro *resolvedSelectOpts,
+	tokens ui.Reader[*theme.Tokens],
+	dirReader ui.Reader[ui.Direction],
+	anchorLayout *overlay.AnchorLayout,
+	winSize ui.Reader[ui.Size],
+) {
+	panel.Direction(dirReader.Peek())
+	ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
+		if panel.Valid() {
+			panel.Direction(next)
+		}
+	})
+	panel.MaterialFunc(func() ui.Material {
+		return tokens.Get().FloatingMaterial()
+	})
+	panel.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		sz := winSize.Get()
+		r := anchorLayout.Bounds().Get()
+		if r.W == 0 && r.H == 0 && frame.Valid() {
+			r = frame.Bounds()
+		}
+		variant := ro.readVariant()
+		minimum := float32(160)
+		if variant == SelectMinimal {
+			minimum = 280
+		}
+		panelW := pickercore.PopupWidth(sz.Width, r.W, ro.readPopupWidth(), minimum, selectPopupEdge)
+		pad := selectPopupPaddingFor(variant)
+		return s.Of(
+			tok.FloatingStyle(),
+			s.MinWidth(0),
+			s.Width(panelW),
+			s.Padding(pad),
+		)
+	}))
 }
 
-func selectPopupStyle(c *ui.Context, panel, frame ui.Element, o SelectOptions, width float32) {
-	minimum := float32(160)
-	if o.Variant == SelectMinimal {
-		minimum = 280
-	}
-	panelWidth := pickercore.PopupWidth(width, frame.Bounds().W, o.PopupWidth, minimum, selectPopupEdge)
-	at, self, mTop, mBottom := selectPopupAnchors(o.Placement)
-	pad := selectPopupPaddingFor(o)
-	theme.TokensOf(c).ApplyFloating(panel).MinWidth(0).Width(panelWidth).
-		AttachTo(frame, at, self).AttachEdgeMargin(selectPopupEdge).Margin(mTop, 0, mBottom, 0).
-		Padding(pad)
+func selectPopupMaxHeightMemo(
+	frame ui.Element,
+	ro *resolvedSelectOpts,
+	anchorLayout *overlay.AnchorLayout,
+	winSize ui.Reader[ui.Size],
+) *ui.Memo[float32] {
+	return ui.NewMemo(func() float32 {
+		sz := winSize.Get()
+		r := anchorLayout.Bounds().Get()
+		if r.W == 0 && r.H == 0 && frame.Valid() {
+			r = frame.Bounds()
+		}
+		return selectPopupRoom(sz.Height, r, ro.readVariant(), ro.readPopupMaxHeight(), ro.readPlacement())
+	})
 }
 
-func selectPopup(c *ui.Context, panel, frame ui.Element, o SelectOptions, body func()) {
-	w, h := c.Size()
-	r := frame.Bounds()
-	track := selectPopupTrack{size: [2]float32{w, h}, bounds: r}
-	previous := ui.Local(panel, "select-popup-geometry", func() selectPopupTrack { return selectPopupTrack{} })
-	if *previous != track {
-		*previous = track
-		c.Invalidate()
-	}
-	selectPopupViewport(c, panel, frame, o, w, selectPopupRoom(h, r, o), body)
-}
-
-func selectPopupViewport(c *ui.Context, panel, frame ui.Element, o SelectOptions, width, maxHeight float32, body func()) {
-	selectPopupStyle(c, panel, frame, o, width)
-	ui.Scroll(c).FillWidth().MaxHeight(maxHeight).Children(body)
-}
-
-func selectStatus(c *ui.Context, o SelectOptions) bool {
-	if o.Loading {
-		tok := theme.TokensOf(c)
-		ui.Row(c).Padding(8, 12).Gap(8).Role(ui.RoleStatus).Busy(true).Children(func() {
-			if motion.Reduced(c, o.ReduceMotion) {
-				ink, track := tok.Text.Muted, tok.Border.Hairline
-				size := float32(spinner.Small)
-				ui.Box(c).Size(size, size).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-					spinnerpaint.PaintArc(p, r, ink, track, -math.Pi/2)
+func mountSelectStatus(
+	c *ui.Context,
+	ro *resolvedSelectOpts,
+	tokens ui.Reader[*theme.Tokens],
+) {
+	statusKind := ui.NewMemo(func() int {
+		if ro.readLoading() {
+			return 1
+		}
+		if ro.readError() != "" {
+			return 2
+		}
+		return 0
+	})
+	ui.DynamicOn(statusKind.Get, func(kind int) {
+		switch kind {
+		case 1:
+			ui.Row().
+				Role(ui.RoleStatus).
+				Busy(true).
+				Style(s.Padding(8, 12), s.Gap(8), s.Align(s.Center)).
+				Children(func() {
+					ui.DynamicOn(ro.reduced.Get, func(reduced bool) {
+						if reduced {
+							size := float32(spinner.Small)
+							ui.Box().
+								Style(s.Size(s.Px(size), s.Px(size)), s.NoShrink(true)).
+								AccessHidden(true).
+								Draw(func(p *ui.Painter, r ui.Rect) {
+									tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+									ink := resolveColor(p.Theme(), tok.Text.Muted)
+									track := resolveColor(p.Theme(), tok.Border.Hairline)
+									spinnerpaint.PaintArc(p, r, ink, track, -math.Pi/2)
+								})
+							return
+						}
+						spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true)
+					})
+					ui.Text(func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectLoading", nil)
+					}).Style(s.Dynamic(func() s.Attr {
+						tok := *tokens.Get()
+						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+					}))
 				})
-			} else {
-				spinner.Spinner(c, spinner.Options{Size: spinner.Small}).AccessHidden(true)
-			}
-			ui.Text(c, i18n.Text(c, "selectLoading", nil)).FontSize(tok.Typography.Body).TextColor(tok.Text.Muted)
-		})
-		return true
-	}
-	if o.Error != "" {
-		tok := theme.TokensOf(c)
-		ui.Text(c, o.Error).Padding(8, 12).FontSize(tok.Typography.Body).TextColor(tok.Status.Danger.Text).Role(ui.RoleStatus)
-		return true
-	}
-	return false
+		case 2:
+			ui.Text(ro.readError).
+				Role(ui.RoleStatus).
+				Style(s.Dynamic(func() s.Attr {
+					tok := *tokens.Get()
+					return s.Of(
+						s.Padding(8, 12),
+						s.FontSize(tok.Typography.Body),
+						s.TextColor(tok.Status.Danger.Text),
+					)
+				}))
+		}
+	})
 }
 
 // MatchOption reports whether needle occurs in the option's ID, label, group,
@@ -515,134 +737,390 @@ func MatchOption(choice SelectOption, needle string) bool {
 	return pickercore.CompileQuery(needle).MatchOption(selectOptionToCore(&choice))
 }
 
-func selectHeading(c *ui.Context, group string) {
-	ui.Text(c, group).Padding(8, 12, 4).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleHeading)
+func mountSelectHeading(group string, tokens ui.Reader[*theme.Tokens]) {
+	ui.Text(group).
+		Role(ui.RoleHeading).
+		Style(s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			return s.Of(
+				s.Padding(8, 12, 4, 12),
+				s.FontSize(tok.Typography.Caption),
+				s.FontWeight(s.Medium),
+				s.TextColor(tok.Text.Muted),
+			)
+		}))
 }
 
-// pickerMatchText renders text using a single pre-compiled pickercore.Query for
-// inline match highlighting so filtering and highlighting share one matcher.
-func pickerMatchText(c *ui.Context, tok theme.Tokens, text string, q pickercore.Query, size float32, color, matchColor ui.Color, weightOnly, wrap bool, lineHeight float32) ui.Element {
-	var el ui.Element
+func buildHighlightSpans(tok theme.Tokens, text string, q pickercore.Query, size float32, color, matchColor s.Color, weightOnly bool) []ui.Span {
+	baseStyle := s.Of(s.FontSize(size), s.FontWeight(s.Regular), s.TextColor(color))
 	if q.Empty() || text == "" {
-		el = ui.Text(c, text).FontSize(size).FontWeight(400).TextColor(color)
-	} else {
-		var spanBuf [8]pickercore.HighlightSpan
-		segments := q.HighlightSpans(text, spanBuf[:0])
-		hasMatch := false
-		for _, seg := range segments {
-			if seg.Matched {
-				hasMatch = true
-				break
-			}
-		}
-		if !hasMatch {
-			el = ui.Text(c, text).FontSize(size).FontWeight(400).TextColor(color)
-		} else {
-			var uiSpanBuf [8]ui.Span
-			spans := uiSpanBuf[:0]
-			if len(segments) > len(uiSpanBuf) {
-				spans = make([]ui.Span, 0, len(segments))
-			}
-			var matchBg ui.Color
-			if !weightOnly {
-				matchBg = tok.Selection.Surface
-			}
-			for _, seg := range segments {
-				sp := ui.Span{
-					Text:   text[seg.Start:seg.End],
-					Size:   size,
-					Weight: 400,
-					Color:  color,
-				}
-				if seg.Matched {
-					sp.Weight = 600
-					sp.Color = matchColor
-					if matchBg.A != 0 {
-						sp.Background = matchBg
-						sp.Radius = tok.Radius.Micro
-					}
-				}
-				spans = append(spans, sp)
-			}
-			el = ui.RichText(c, spans...)
+		return []ui.Span{{Text: text, Style: baseStyle}}
+	}
+	var spanBuf [8]pickercore.HighlightSpan
+	segments := q.HighlightSpans(text, spanBuf[:0])
+	hasMatch := false
+	for _, seg := range segments {
+		if seg.Matched {
+			hasMatch = true
+			break
 		}
 	}
-	el.MinWidth(0)
+	if !hasMatch {
+		return []ui.Span{{Text: text, Style: baseStyle}}
+	}
+	spans := make([]ui.Span, 0, len(segments))
+	var matchBg s.Color
+	if !weightOnly {
+		matchBg = tok.Selection.Surface
+	}
+	for _, seg := range segments {
+		st := baseStyle
+		if seg.Matched {
+			if matchBg.A != 0 {
+				st = s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(matchColor), s.Background(matchBg), s.Radius(tok.Radius.Micro))
+			} else {
+				st = s.Of(s.FontSize(size), s.FontWeight(s.Semibold), s.TextColor(matchColor))
+			}
+		}
+		spans = append(spans, ui.Span{Text: text[seg.Start:seg.End], Style: st})
+	}
+	return spans
+}
+
+func mountMatchText(
+	tokens ui.Reader[*theme.Tokens],
+	readText func() string,
+	readQuery func() pickercore.Query,
+	readSize func(tok theme.Tokens) float32,
+	readColor func(tok theme.Tokens) s.Color,
+	readMatchColor func(tok theme.Tokens) s.Color,
+	readWeightOnly func() bool,
+	wrap bool,
+	lineHeight float32,
+) ui.Element {
+	el := ui.Spans(func() []ui.Span {
+		tok := *tokens.Get()
+		return buildHighlightSpans(
+			tok,
+			readText(),
+			readQuery(),
+			readSize(tok),
+			readColor(tok),
+			readMatchColor(tok),
+			readWeightOnly(),
+		)
+	})
+	var extra []s.Attr
+	extra = append(extra, s.MinWidth(0))
 	if lineHeight > 0 {
-		el.LineHeight(lineHeight)
+		extra = append(extra, s.LineHeight(lineHeight))
 	}
 	if !wrap {
-		el.SingleLine().Ellipsis("…")
+		extra = append(extra, s.SingleLine(true), s.Ellipsis("…"))
 	}
+	el.Style(extra...)
 	return el
 }
 
-func selectOptionFace(c *ui.Context, item ui.Element, choice *SelectOption, selected, multi, minimal, reserveIcon bool, query pickercore.Query) {
-	selectOptionFaceState(c, item, choice, selected, multi, minimal, item.Highlighted(), reserveIcon, query, nil, nil)
+func selectRowSupportingInk(tok theme.Tokens, fill s.Color) s.Color {
+	overlayCol := resolveColor(tok.Native, tok.Surface.Overlay)
+	canvasCol := resolveColor(tok.Native, tok.Surface.Canvas)
+	fillCol := resolveColor(tok.Native, fill)
+	host := theme.Composite(overlayCol, theme.ContrastPole(canvasCol))
+	bg := theme.Composite(fillCol, host)
+	return paintutil.FitInk(
+		resolveColor(tok.Native, tok.Text.Secondary),
+		bg,
+		theme.ContrastNormalText,
+		resolveColor(tok.Native, tok.Selection.Text),
+	)
 }
 
-func selectOptionFaceState(c *ui.Context, item ui.Element, choice *SelectOption, selected, multi, minimal, highlighted, reserveIcon bool, query pickercore.Query, prefix, suffix func()) {
-	tok := theme.TokensOf(c)
-	padX, radius := float32(12), tok.Radius.Control
-	if minimal {
-		padX, radius = 10, tok.Radius.Control
-	}
-	desc := pickercore.FormatDescription(choice.Description, choice.Meta)
-	item.Label(choice.Label).Description(desc).Padding(8, padX).MinHeight(selectRowMinHeight).MinWidth(0).FillWidth().Gap(theme.SpaceControl).Radius(radius).
-		AlignItems(ui.Center).Checked(selected).Disabled(choice.Disabled)
-	fill := styleSelectRow(tok, item, selected, highlighted && !choice.Disabled, choice.Disabled, radius)
-	supporting := selectRowSupportingInk(tok, fill)
-	weightOnly := selected || highlighted || choice.Disabled
+func styleSelectOptionRow(
+	item ui.Element,
+	readChoice func() SelectOption,
+	readSelected func() bool,
+	multi bool,
+	readMinimal func() bool,
+	readHighlighted func() bool,
+	readReserveIcon func() bool,
+	readQuery func() pickercore.Query,
+	tokens ui.Reader[*theme.Tokens],
+	probe *disabledProbe,
+	prefix, suffix func(),
+) *pressReleaseGuard {
+	item.Label(func() string { return readChoice().Label }).
+		Description(func() string {
+			ch := readChoice()
+			return pickercore.FormatDescription(ch.Description, ch.Meta)
+		}).
+		Disabled(func() bool { return readChoice().Disabled }).
+		DimDisabled(false)
+
+	pressedSig := ui.NewSignal(false).OwnedWrite()
+	rowGuard := attachOptionPressGuard(item, probe, func() bool {
+		return ui.Untrack(readChoice).Disabled
+	}, func(down bool) {
+		if pressedSig.Peek() != down {
+			pressedSig.Set(down)
+		}
+	})
+
+	rowFillMemo := ui.NewMemo(func() s.Color {
+		tok := *tokens.Get()
+		ch := readChoice()
+		sel := readSelected()
+		hl := readHighlighted() && !ch.Disabled
+		pr := pressedSig.Get() && !ch.Disabled
+		return tok.InteractiveSurface(sel, hl, pr)
+	})
+
+	item.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		ch := readChoice()
+		padX := float32(12)
+		if readMinimal() {
+			padX = 10
+		}
+		radius := tok.Radius.Control
+		sel := readSelected()
+		hl := readHighlighted() && !ch.Disabled
+		pr := pressedSig.Get() && !ch.Disabled
+		fill := tok.InteractiveSurface(sel, hl, pr)
+		pressFill := tok.InteractiveSurface(sel, hl, true)
+		return s.Of(
+			s.Direction(s.Horizontal),
+			s.Padding(8, padX),
+			s.MinHeight(selectRowMinHeight),
+			s.MinWidth(0),
+			s.Width(s.Fill),
+			s.Gap(theme.SpaceControl),
+			s.Radius(radius),
+			s.Align(s.Center),
+			s.Background(fill),
+			s.TextColor(tok.Text.Primary),
+			s.Pressed(s.Background(pressFill)),
+			s.Disabled(
+				s.Background(s.Transparent),
+				s.TextColor(tok.Disabled.Text),
+			),
+		)
+	}))
+
+	attachStrongHighlightBorder(
+		item,
+		tokens,
+		readHighlighted,
+		func() bool { return readChoice().Disabled },
+		func() float32 { return tokens.Get().Radius.Control },
+	)
+
 	item.Children(func() {
 		if prefix != nil {
 			prefix()
 		}
 		if multi {
-			border := tok.Border.Control
-			if selected {
-				border = tok.Selection.Border
-			} else if highlighted && !choice.Disabled {
-				border = tok.Border.Strong
-			}
-			mark := ui.Box(c).Size(16, 16).Shrink(0).Radius(tok.Radius.Small).Border(1, border).Center().AccessHidden(true)
-			if selected {
-				bg, ink := tok.CheckFill()
-				mark.Background(bg).Children(func() {
-					ui.Icon(c, icons.Check()).Size(12, 12).TextColor(ink).AccessHidden(true)
+			mark := ui.Box().AccessHidden(true).DimDisabled(false)
+			mark.Style(s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				ch := readChoice()
+				sel := readSelected()
+				hl := readHighlighted() && !ch.Disabled
+				border := tok.Border.Control
+				bg := s.Transparent
+				if sel {
+					border = tok.Selection.Border
+					bg, _ = tok.CheckFill()
+				} else if hl {
+					border = tok.Border.Strong
+				}
+				return s.Of(
+					s.Size(16, 16),
+					s.NoShrink(true),
+					s.Radius(tok.Radius.Small),
+					s.BorderWidth(theme.BorderWidthBase),
+					s.BorderColor(border),
+					s.Background(bg),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+				)
+			}))
+			mark.Children(func() {
+				ui.Show(readSelected, func() {
+					ui.Icon(icons.Check()).
+						Style(s.Dynamic(func() s.Attr {
+							_, ink := tokens.Get().CheckFill()
+							return s.Of(s.Size(12, 12), s.TextColor(ink))
+						})).
+						AccessHidden(true)
 				})
+			})
+		}
+
+		iconKind := ui.NewMemo(func() int {
+			if readChoice().Icon != nil {
+				return 1
 			}
-		}
-		if choice.Icon != nil {
-			ui.Icon(c, choice.Icon).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-		} else if reserveIcon {
-			ui.Box(c).Size(theme.IconDefault, theme.IconDefault).Shrink(0).AccessHidden(true)
-		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			pickerMatchText(c, tok, choice.Label, query, tok.Typography.Body, tok.Text.Primary, tok.Text.Primary, weightOnly, true, 1.5).AccessHidden(true)
-			if choice.Description != "" {
-				pickerMatchText(c, tok, choice.Description, query, tok.Typography.Caption, supporting, tok.Text.Primary, weightOnly, true, 1.5).AccessHidden(true)
+			if readReserveIcon() {
+				return 2
+			}
+			return 0
+		})
+		ui.DynamicOn(iconKind.Get, func(k int) {
+			switch k {
+			case 1:
+				ui.Icon(func() *ui.SVG { return readChoice().Icon }).
+					Style(s.Size(s.Px(theme.IconDefault), s.Px(theme.IconDefault)), s.NoShrink(true)).
+					AccessHidden(true)
+			case 2:
+				ui.Box().
+					Style(s.Size(s.Px(theme.IconDefault), s.Px(theme.IconDefault)), s.NoShrink(true)).
+					AccessHidden(true)
 			}
 		})
-		if choice.Meta != "" {
-			pickerMatchText(c, tok, choice.Meta, query, tok.Typography.Caption, supporting, tok.Text.Primary, weightOnly, false, 0).MaxWidthPercent(35).Shrink(0).AccessHidden(true)
+
+		weightOnly := func() bool {
+			ch := readChoice()
+			return readSelected() || readHighlighted() || ch.Disabled
 		}
+		supportingColor := func(tok theme.Tokens) s.Color {
+			if readChoice().Disabled {
+				return tok.Disabled.Text
+			}
+			return selectRowSupportingInk(tok, rowFillMemo.Get())
+		}
+		primaryColor := func(tok theme.Tokens) s.Color {
+			if readChoice().Disabled {
+				return tok.Disabled.Text
+			}
+			return tok.Text.Primary
+		}
+
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+			mountMatchText(
+				tokens,
+				func() string { return readChoice().Label },
+				readQuery,
+				func(tok theme.Tokens) float32 { return tok.Typography.Body },
+				primaryColor,
+				primaryColor,
+				weightOnly,
+				true,
+				1.5,
+			).AccessHidden(true)
+
+			hasDesc := ui.NewMemo(func() bool { return readChoice().Description != "" })
+			ui.Show(hasDesc, func() {
+				mountMatchText(
+					tokens,
+					func() string { return readChoice().Description },
+					readQuery,
+					func(tok theme.Tokens) float32 { return tok.Typography.Caption },
+					supportingColor,
+					primaryColor,
+					weightOnly,
+					true,
+					1.5,
+				).AccessHidden(true)
+			})
+		})
+
+		hasMeta := ui.NewMemo(func() bool { return readChoice().Meta != "" })
+		ui.Show(hasMeta, func() {
+			mountMatchText(
+				tokens,
+				func() string { return readChoice().Meta },
+				readQuery,
+				func(tok theme.Tokens) float32 { return tok.Typography.Caption },
+				supportingColor,
+				primaryColor,
+				weightOnly,
+				false,
+				0,
+			).Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true)).AccessHidden(true)
+		})
+
 		if suffix != nil {
 			suffix()
 		}
-		if selected && !multi {
-			ui.Icon(c, icons.Check()).Size(16, 16).TextColor(tok.Selection.Mark).Shrink(0).AccessHidden(true)
+
+		if !multi {
+			ui.Show(readSelected, func() {
+				ui.Icon(icons.Check()).
+					Style(s.Dynamic(func() s.Attr {
+						return s.Of(s.Size(16, 16), s.NoShrink(true), s.TextColor(tokens.Get().Selection.Mark))
+					})).
+					AccessHidden(true)
+			})
 		}
 	})
+	return rowGuard
 }
 
-func selectRowSupportingInk(tok theme.Tokens, fill ui.Color) ui.Color {
-	host := theme.Composite(tok.Surface.Overlay, theme.ContrastPole(tok.Surface.Canvas))
-	bg := theme.Composite(fill, host)
-	return paintutil.FitInk(tok.Text.Secondary, bg, theme.ContrastNormalText, tok.Selection.Text)
+type popupDisplayRow struct {
+	key       string
+	isHeading bool
+	heading   string
+	id        string
 }
 
-func selectChanged(o SelectOptions) {
-	if o.OnChange != nil {
-		o.OnChange()
+func buildPopupDisplayRows(choices []SelectOption, indices []int) []popupDisplayRow {
+	if len(indices) == 0 {
+		return nil
+	}
+	rows := make([]popupDisplayRow, 0, len(indices)+4)
+	var groups pickercore.GroupTracker
+	headingSeq := 0
+	for _, optIdx := range indices {
+		if optIdx < 0 || optIdx >= len(choices) {
+			continue
+		}
+		ch := &choices[optIdx]
+		if heading, ok := groups.Heading(ch.Group); ok {
+			headingSeq++
+			rows = append(rows, popupDisplayRow{
+				key:       pickerSafeKey("h:"+strconv.Itoa(headingSeq)+":", heading),
+				isHeading: true,
+				heading:   heading,
+			})
+		}
+		rows = append(rows, popupDisplayRow{
+			key: pickerSafeKey("o:", ch.ID),
+			id:  ch.ID,
+		})
+	}
+	return rows
+}
+
+func popupDisplayRowsEqual(a, b []popupDisplayRow) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func styleSelectChip(chip ui.Element, tokens ui.Reader[*theme.Tokens]) ui.Element {
+	chip.Style(s.Dynamic(func() s.Attr {
+		return s.Background(tokens.Get().Selection.Surface)
+	}))
+	attachOLEDChipBorder(chip, tokens)
+	return chip
+}
+
+func releasePopupFocus(c *ui.Context, ownsFocus bool) {
+	if c == nil {
+		return
+	}
+	root := c.Root()
+	if !root.Valid() {
+		return
+	}
+	if ownsFocus || !ui.Untrack(root.FocusWithin) {
+		root.Focusable().TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
 	}
 }

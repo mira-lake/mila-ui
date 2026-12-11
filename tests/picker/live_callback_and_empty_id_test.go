@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
 )
@@ -18,30 +19,30 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 					{ID: "alpha", Label: "Alpha"},
 					{ID: "beta", Label: "Beta"},
 				}
-				selected, query, changes := "", "", 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					picker.Select(c, &selected, choices, picker.SelectOptions{
+				selected := ui.NewSignal("")
+				query := ui.NewSignal("")
+				changes := 0
+				h := testkit.New(t, func() {
+					picker.Select(selected, func() []picker.SelectOption { return choices }, picker.SelectOptions{
 						Label:       "Choice",
-						Query:       &query,
+						Query:       query,
 						PopupSearch: true,
 						OnChange:    func() { changes++ },
 					})
-				}, 360, 320)
+				}, testkit.WithSize(360, 320))
 
-				pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-				row, ok := tt.AccessByRole(ui.RoleOption, "Alpha")
+				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+				row, ok := h.AccessByRole(ui.RoleListItem, "Alpha")
 				if !ok {
 					t.Fatal("missing Alpha option row")
 				}
-				x, y := row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2
+				p := ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2}
 
 				mutate := func() {
 					switch mutation {
 					case "swap":
-						// Swap elements in the same backing array before the callback executes.
 						choices[0], choices[1] = choices[1], choices[0]
 					case "delete":
-						// Replace element in place so "alpha" no longer exists.
 						choices[0] = picker.SelectOption{ID: "gamma", Label: "Gamma"}
 					case "disable":
 						choices[0].Disabled = true
@@ -49,22 +50,22 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 				}
 
 				if action == "click" {
-					tt.Press(x, y)
+					h.Press(p, 0)
 					mutate()
-					tt.Release(x, y)
+					h.Release(p)
 				} else {
 					mutate()
-					tt.Key(0, ui.KeyEnter)
+					h.Key(0, ui.KeyEnter)
 				}
 
 				switch mutation {
 				case "swap":
-					if selected != "alpha" || changes != 1 {
-						t.Fatalf("swap confirmed wrong option: selected=%q changes=%d, want alpha 1", selected, changes)
+					if selected.Peek() != "alpha" || changes != 1 {
+						t.Fatalf("swap confirmed wrong option: selected=%q changes=%d, want alpha 1", selected.Peek(), changes)
 					}
 				case "delete", "disable":
-					if selected != "" || changes != 0 {
-						t.Fatalf("%s mutated selection: selected=%q changes=%d, want empty 0", mutation, selected, changes)
+					if selected.Peek() != "" || changes != 0 {
+						t.Fatalf("%s mutated selection: selected=%q changes=%d, want empty 0", mutation, selected.Peek(), changes)
 					}
 				}
 			})
@@ -88,37 +89,38 @@ func TestTreeSelectDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			if mutation != "disable-arrow" {
 				state.SetExpanded("group", true)
 			}
-			selected, changes := "", 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.TreeSelect(c, &selected, &state, nodes, picker.TreeSelectOptions{
+			selected := ui.NewSignal("")
+			changes := 0
+			h := testkit.New(t, func() {
+				picker.TreeSelect(selected, &state, func() []picker.TreeSelectNode { return nodes }, picker.TreeSelectOptions{
 					Label:    "Tree",
 					OnChange: func() { changes++ },
 				})
-			}, 320, 420)
+			}, testkit.WithSize(320, 420))
 
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Tree")
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Tree")
 
 			if mutation == "disable-arrow" {
-				cat, ok := tt.AccessByRole(ui.RoleTreeItem, "Category")
+				cat, ok := h.AccessByRole(ui.RoleTreeItem, "Category")
 				if !ok {
 					t.Fatal("missing Category row")
 				}
-				ax, ay := cat.Bounds.X+20, cat.Bounds.Y+cat.Bounds.H/2
-				tt.Press(ax, ay)
+				ap := ui.Point{X: cat.Bounds.X + 20, Y: cat.Bounds.Y + cat.Bounds.H/2}
+				h.Press(ap, 0)
 				nodes[0].Disabled = true
-				tt.Release(ax, ay)
+				h.Release(ap)
 				if state.Expanded("group") {
 					t.Fatal("disabled branch expanded on stale arrow release")
 				}
 				return
 			}
 
-			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Alpha")
+			row, ok := h.AccessByRole(ui.RoleTreeItem, "Alpha")
 			if !ok {
 				t.Fatal("missing Alpha row")
 			}
-			x, y := row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2
-			tt.Press(x, y)
+			p := ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2}
+			h.Press(p, 0)
 			switch mutation {
 			case "swap":
 				nodes[0].Children[0], nodes[0].Children[1] = nodes[0].Children[1], nodes[0].Children[0]
@@ -127,15 +129,15 @@ func TestTreeSelectDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			case "disable":
 				nodes[0].Children[0].Disabled = true
 			}
-			tt.Release(x, y)
+			h.Release(p)
 
 			if mutation == "swap" {
-				if selected != "a" || changes != 1 {
-					t.Fatalf("swap confirmed wrong node: selected=%q changes=%d, want a 1", selected, changes)
+				if selected.Peek() != "a" || changes != 1 {
+					t.Fatalf("swap confirmed wrong node: selected=%q changes=%d, want a 1", selected.Peek(), changes)
 				}
 			} else {
-				if selected != "" || changes != 0 {
-					t.Fatalf("%s mutated selection: selected=%q changes=%d, want empty 0", mutation, selected, changes)
+				if selected.Peek() != "" || changes != 0 {
+					t.Fatalf("%s mutated selection: selected=%q changes=%d, want empty 0", mutation, selected.Peek(), changes)
 				}
 			}
 		})
@@ -156,25 +158,25 @@ func TestTreeMultiDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			}
 			var state picker.TreeSelectState
 			state.SetExpanded("group", true)
-			var ids []string
+			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.TreeMultiSelect(c, &ids, &state, nodes, picker.TreeMultiSelectOptions{
+			h := testkit.New(t, func() {
+				picker.TreeMultiSelect(ids, &state, func() []picker.TreeSelectNode { return nodes }, picker.TreeMultiSelectOptions{
 					TreeSelectOptions: picker.TreeSelectOptions{
 						Label:    "Tree",
 						OnChange: func() { changes++ },
 					},
 					Cascade: true,
 				})
-			}, 320, 420)
+			}, testkit.WithSize(320, 420))
 
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Tree")
-			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Alpha")
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Tree")
+			row, ok := h.AccessByRole(ui.RoleTreeItem, "Alpha")
 			if !ok {
 				t.Fatal("missing Alpha row")
 			}
-			x, y := row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2
-			tt.Press(x, y)
+			p := ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2}
+			h.Press(p, 0)
 			switch mutation {
 			case "swap":
 				nodes[0].Children[0], nodes[0].Children[1] = nodes[0].Children[1], nodes[0].Children[0]
@@ -183,15 +185,15 @@ func TestTreeMultiDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			case "disable":
 				nodes[0].Children[0].Disabled = true
 			}
-			tt.Release(x, y)
+			h.Release(p)
 
 			if mutation == "swap" {
-				if !slices.Equal(ids, []string{"a"}) || changes != 1 {
-					t.Fatalf("swap toggled wrong node: ids=%v changes=%d, want [a] 1", ids, changes)
+				if !slices.Equal(ids.Peek(), []string{"a"}) || changes != 1 {
+					t.Fatalf("swap toggled wrong node: ids=%v changes=%d, want [a] 1", ids.Peek(), changes)
 				}
 			} else {
-				if len(ids) != 0 || changes != 0 {
-					t.Fatalf("%s mutated selection: ids=%v changes=%d, want [] 0", mutation, ids, changes)
+				if len(ids.Peek()) != 0 || changes != 0 {
+					t.Fatalf("%s mutated selection: ids=%v changes=%d, want [] 0", mutation, ids.Peek(), changes)
 				}
 			}
 		})
@@ -203,32 +205,33 @@ func TestClosedTreeSelectDeepEmptyIDChainPreservesLabelAndIcon(t *testing.T) {
 	for range 75 {
 		chain = []picker.TreeSelectNode{{ID: "", Label: "Wrapper", Children: chain}}
 	}
+	nodesSig := ui.NewSignalFunc(chain, nil)
 	var state picker.TreeSelectState
-	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		picker.TreeSelect(c, &selected, &state, chain, picker.TreeSelectOptions{Label: "Deep"})
-	}, 280, 120)
-	tt.Frame()
-	emptyImg := bytes.Clone(tt.Image().Pix)
+	selected := ui.NewSignal("")
+	h := testkit.New(t, func() {
+		picker.TreeSelect(selected, &state, nodesSig, picker.TreeSelectOptions{Label: "Deep"})
+	}, testkit.WithSize(280, 120))
+	h.Frame()
+	emptyImg := bytes.Clone(h.Image().Pix)
 
-	selected = "leaf"
-	tt.Frame()
-	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Deep")
+	selected.Set("leaf")
+	h.Frame()
+	trigger, ok := h.AccessByRole(ui.RolePopUpButton, "Deep")
 	if !ok || trigger.Value != "Deep Item" {
 		t.Fatalf("closed deep chain label = %+v, want Deep Item", trigger)
 	}
-	withIconImg := bytes.Clone(tt.Image().Pix)
+	withIconImg := bytes.Clone(h.Image().Pix)
 	if bytes.Equal(emptyImg, withIconImg) {
 		t.Fatal("closed deep chain did not render label and icon")
 	}
-	// Verify icon actually rendered by clearing Icon on leaf and checking pixels change.
 	cur := &chain[0]
 	for len(cur.Children) > 0 {
 		cur = &cur.Children[0]
 	}
 	cur.Icon = nil
-	tt.Frame()
-	if bytes.Equal(withIconImg, tt.Image().Pix) {
+	nodesSig.Set(chain)
+	h.Frame()
+	if bytes.Equal(withIconImg, h.Image().Pix) {
 		t.Fatal("closed deep chain did not render leaf icon")
 	}
 }
@@ -238,41 +241,38 @@ func TestPopupSearchOpenEmptyIDSelectionUsesAddressableCatalog(t *testing.T) {
 		{ID: "", Label: "Bogus Empty"},
 		{ID: "a", Label: "Alpha"},
 	}
-	ids := []string{"", "a"}
-	query := ""
+	ids := ui.NewSignalFunc([]string{"", "a"}, slices.Equal)
+	query := ui.NewSignal("")
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		picker.MultiSelect(c, &ids, choices, picker.MultiSelectOptions{
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 			SelectOptions: picker.SelectOptions{
 				Label:         "Choices",
-				Query:         &query,
+				Query:         query,
 				PopupSearch:   true,
 				MissingLabels: map[string]string{"": "Blank Entry"},
 				OnChange:      func() { changes++ },
 			},
 		})
-	}, 400, 360)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(400, 360))
+	h.SetLocale("en")
+	h.Frame()
 
-	// Closed state preserves baseline raw-catalog lookup.
-	closedTrigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Choices")
+	closedTrigger, ok := h.AccessByRole(ui.RolePopUpButton, "Choices")
 	if !ok || closedTrigger.Value != "Bogus Empty, Alpha" {
 		t.Fatalf("closed trigger summary = %q, want %q", closedTrigger.Value, "Bogus Empty, Alpha")
 	}
 
-	// Open state feeds the addressable unique catalog (without empty-ID rows) to
-	// both summary and unavailable removal chips.
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Choices")
-	openTrigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Choices")
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
+	openTrigger, ok := h.AccessByRole(ui.RolePopUpButton, "Choices")
 	if !ok || openTrigger.Value != "Blank Entry, Alpha" {
 		t.Fatalf("open trigger summary = %q, want %q", openTrigger.Value, "Blank Entry, Alpha")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Remove Blank Entry"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleButton, "Remove Blank Entry"); !ok {
 		t.Fatal("open popup did not expose unavailable remove chip for empty ID")
 	}
-	pickerClickRole(t, tt, ui.RoleButton, "Remove Blank Entry")
-	if !slices.Equal(ids, []string{"a"}) || changes != 1 {
-		t.Fatalf("removing empty ID gave ids=%v changes=%d, want [a] 1", ids, changes)
+	pickerClickRole(t, h.Tester, ui.RoleButton, "Remove Blank Entry")
+	if !slices.Equal(ids.Peek(), []string{"a"}) || changes != 1 {
+		t.Fatalf("removing empty ID gave ids=%v changes=%d, want [a] 1", ids.Peek(), changes)
 	}
 }

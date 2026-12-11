@@ -1,155 +1,173 @@
 package picker_test
 
 import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/picker"
 	"slices"
 	"testing"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/picker"
 )
 
 func pickerChoices() []picker.SelectOption {
 	return []picker.SelectOption{
-		{ID: "a", Label: "Same", Group: "Group A"}, {ID: "locked", Label: "Locked", Group: "Group A", Disabled: true},
-		{ID: "b", Label: "Same", Group: "Group B"}, {ID: "c", Label: "Gamma", Group: "Group B", Description: "A detailed choice"},
+		{ID: "a", Label: "Same", Group: "Group A"},
+		{ID: "locked", Label: "Locked", Group: "Group A", Disabled: true},
+		{ID: "b", Label: "Same", Group: "Group B"},
+		{ID: "c", Label: "Gamma", Group: "Group B", Description: "A detailed choice"},
 	}
 }
-func pickerClickRole(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
+
+func pickerClickRole(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) {
 	t.Helper()
 	a, ok := tt.AccessByRole(role, name)
 	if !ok {
 		t.Fatalf("missing role %v %q", role, name)
 	}
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 }
+
 func TestSelectNativeSingleGroupsAndClear(t *testing.T) {
-	selected := "a"
-	disabled := false
+	selected := ui.NewSignal("a")
+	disabled := ui.NewSignal(false)
 	changes := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(280).Children(func() {
-			c.Key("select")
-			picker.Select(c, &selected, pickerChoices(), picker.SelectOptions{Label: "Choice", Clearable: true, Disabled: disabled, OnChange: func() { changes++ }})
-			ui.Button(c, "Next")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(280)).Children(func() {
+			picker.Select(selected, pickerChoices(), picker.SelectOptions{
+				Label:        "Choice",
+				Clearable:    true,
+				DisabledFunc: disabled.Get,
+				OnChange:     func() { changes++ },
+			})
+			ui.Button("Next")
 		})
-	}, 320, 400)
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	if selected != "b" || changes != 1 {
-		t.Fatalf("skip disabled/duplicate labels selected=%s changes=%d", selected, changes)
+	}, testkit.WithSize(320, 400))
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "b" || changes != 1 {
+		t.Fatalf("skip disabled/duplicate labels selected=%s changes=%d", selected.Peek(), changes)
 	}
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEscape)
-	if selected != "b" || changes != 1 {
+
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEscape)
+	if selected.Peek() != "b" || changes != 1 {
 		t.Fatal("highlight/cancel committed")
 	}
-	if err := tt.Click("清空选择"); err != nil {
-		t.Fatal(err)
+
+	h.MustClick("清空选择")
+	if selected.Peek() != "" || changes != 2 {
+		t.Fatalf("clear %q %d", selected.Peek(), changes)
 	}
-	if selected != "" || changes != 2 {
-		t.Fatalf("clear %q %d", selected, changes)
-	}
-	disabled = true
-	tt.Frame()
-	pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	if selected != "" || changes != 2 {
+
+	disabled.Set(true)
+	h.Frame()
+	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "" || changes != 2 {
 		t.Fatal("disabled changed value")
 	}
 }
+
 func TestSelectSearchDraftAndMultiConfirmation(t *testing.T) {
 	for _, multi := range []bool{false, true} {
-		single := "a"
-		ids := []string{"a"}
-		query := ""
+		single := ui.NewSignal("a")
+		ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+		query := ui.NewSignal("")
 		changes := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Width(280).Children(func() {
-				c.Key("select")
-				o := picker.SelectOptions{Label: "Choice", Query: &query, Clearable: true, OnChange: func() { changes++ }}
-				var field ui.Element
-				if multi {
-					field = picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: o, Removable: true})
-				} else {
-					field = picker.Select(c, &single, pickerChoices(), o)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(280)).Children(func() {
+				o := picker.SelectOptions{
+					Label:     "Choice",
+					Query:     query,
+					Clearable: true,
+					OnChange:  func() { changes++ },
 				}
-				_ = field
+				if multi {
+					picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: o, Removable: true})
+				} else {
+					picker.Select(single, pickerChoices(), o)
+				}
 			})
-		}, 320, 440)
-		pickerClickRole(t, tt, ui.RoleGroup, "Choice")
-		tt.Type("Gamma")
-		if single != "a" || !slices.Equal(ids, []string{"a"}) || changes != 0 {
+		}, testkit.WithSize(320, 440))
+
+		pickerClickRole(t, h.Tester, ui.RoleGroup, "Choice")
+		h.Type("Gamma")
+		if single.Peek() != "a" || !slices.Equal(ids.Peek(), []string{"a"}) || changes != 0 {
 			t.Fatal("typing chose a value")
 		}
-		tt.Key(0, ui.KeyEscape)
-		if query != "" || single != "a" || !slices.Equal(ids, []string{"a"}) || changes != 0 {
-			t.Fatalf("multi=%v: dismiss query=%q single=%q ids=%v changes=%d", multi, query, single, ids, changes)
+		h.Key(0, ui.KeyEscape)
+		if query.Peek() != "" || single.Peek() != "a" || !slices.Equal(ids.Peek(), []string{"a"}) || changes != 0 {
+			t.Fatalf("multi=%v: dismiss query=%q single=%q ids=%v changes=%d", multi, query.Peek(), single.Peek(), ids.Peek(), changes)
 		}
-		tt.Type("Gamma")
-		tt.Key(0, ui.KeyEnter)
+		h.Type("Gamma")
+		h.Key(0, ui.KeyEnter)
 		if multi {
-			if !slices.Equal(ids, []string{"a", "c"}) || changes != 1 {
-				t.Fatalf("multi %+v changes%d", ids, changes)
+			if !slices.Equal(ids.Peek(), []string{"a", "c"}) || changes != 1 {
+				t.Fatalf("multi %+v changes=%d", ids.Peek(), changes)
 			}
-			if a, _ := tt.AccessByRole(ui.RoleComboBox, "Choice"); !a.Expanded {
+			if a, _ := h.AccessByRole(ui.RoleComboBox, "Choice"); !a.Expanded {
 				t.Fatal("multi closed after choice")
 			}
-			if _, hasSingleRemove := tt.AccessByRole(ui.RoleButton, "移除 Same"); hasSingleRemove {
+			if _, hasSingleRemove := h.AccessByRole(ui.RoleButton, "移除 Same"); hasSingleRemove {
 				t.Fatal("trigger tag unexpectedly exposed per-chip remove button")
 			}
-			tt.Key(0, ui.KeyEscape)
-			if err := tt.Click("清空选择"); err != nil {
-				t.Fatal(err)
+			h.Key(0, ui.KeyEscape)
+			h.MustClick("清空选择")
+			if len(ids.Peek()) != 0 || changes != 2 {
+				t.Fatalf("clear ids=%v changes=%d", ids.Peek(), changes)
 			}
-			if len(ids) != 0 || changes != 2 {
-				t.Fatalf("clear ids=%v changes=%d", ids, changes)
-			}
-		} else if single != "c" || changes != 1 {
-			t.Fatalf("single=%s changes=%d", single, changes)
+		} else if single.Peek() != "c" || changes != 1 {
+			t.Fatalf("single=%s changes=%d", single.Peek(), changes)
 		}
 	}
 }
+
 func TestSearchableSelectClearsQueryOnDismiss(t *testing.T) {
 	for _, mode := range []string{"escape", "outside", "arrow", "tab"} {
 		t.Run(mode, func(t *testing.T) {
-			ids := []string{"a"}
-			query := ""
+			ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+			query := ui.NewSignal("")
 			changes := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(12).Children(func() {
-					ui.Button(c, "Outside")
-					picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{
-						SelectOptions: picker.SelectOptions{Label: "Choice", Query: &query, Clearable: true, OnChange: func() { changes++ }},
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+					ui.Button("Outside")
+					picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{
+							Label:     "Choice",
+							Query:     query,
+							Clearable: true,
+							OnChange:  func() { changes++ },
+						},
 					})
 				})
-			}, 440, 400)
-			pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
-			tt.Type("no-match")
-			if query != "no-match" || !tt.HasText("没有匹配项") {
-				t.Fatalf("search did not filter the open list: %q", query)
+			}, testkit.WithSize(440, 400))
+
+			pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+			h.Type("no-match")
+			if query.Peek() != "no-match" || !h.HasText("没有匹配项") {
+				t.Fatalf("search did not filter the open list: %q", query.Peek())
 			}
 			switch mode {
 			case "escape":
-				tt.Key(0, ui.KeyEscape)
+				h.Key(0, ui.KeyEscape)
 			case "tab":
-				tt.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
 			case "outside":
-				if err := tt.Click("Outside"); err != nil {
-					t.Fatal(err)
-				}
+				h.MustClick("Outside")
 			case "arrow":
-				if err := tt.Click("展开或收起选项"); err != nil {
-					t.Fatal(err)
-				}
+				h.MustClick("展开或收起选项")
 			}
-			field, _ := tt.AccessByRole(ui.RoleComboBox, "Choice")
-			if field.Expanded || query != "" || !tt.HasText("Same") || !slices.Equal(ids, []string{"a"}) || changes != 0 {
-				t.Fatalf("dismiss expanded=%v query=%q ids=%v changes=%d", field.Expanded, query, ids, changes)
+			field, _ := h.AccessByRole(ui.RoleComboBox, "Choice")
+			if field.Expanded || query.Peek() != "" || !h.HasText("Same") || !slices.Equal(ids.Peek(), []string{"a"}) || changes != 0 {
+				t.Fatalf("dismiss expanded=%v query=%q ids=%v changes=%d", field.Expanded, query.Peek(), ids.Peek(), changes)
 			}
-			pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
-			if !tt.HasText("Gamma") || tt.HasText("没有匹配项") {
+			pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+			if !h.HasText("Gamma") || h.HasText("没有匹配项") {
 				t.Fatal("reopened popup did not show the full list")
 			}
 		})
@@ -157,32 +175,41 @@ func TestSearchableSelectClearsQueryOnDismiss(t *testing.T) {
 }
 
 func TestSelectRetainsUnknownAndUnavailableSelections(t *testing.T) {
-	ids := []string{"missing", "locked"}
-	query := ""
-	loading := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		picker.MultiSelect(c, &ids, pickerChoices(), picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: "Choice", Query: &query, Loading: loading, MissingLabels: map[string]string{"missing": "Original name"}}, Removable: true})
-	}, 320, 400)
-	if !tt.HasText("Original name") {
+	ids := ui.NewSignalFunc([]string{"missing", "locked"}, slices.Equal)
+	query := ui.NewSignal("")
+	loading := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
+			SelectOptions: picker.SelectOptions{
+				Label:         "Choice",
+				Query:         query,
+				LoadingFunc:   loading.Get,
+				MissingLabels: map[string]string{"missing": "Original name"},
+			},
+			Removable: true,
+		})
+	}, testkit.WithSize(320, 400))
+
+	if !h.HasText("Original name") {
 		t.Fatal("lost out-of-catalog label")
 	}
-	pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
-	tt.Key(0, ui.KeyDown)
-	tt.Key(0, ui.KeyEnter)
-	if !slices.Equal(ids, []string{"missing", "locked"}) {
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+	h.Key(0, ui.KeyDown)
+	h.Key(0, ui.KeyEnter)
+	if !slices.Equal(ids.Peek(), []string{"missing", "locked"}) {
 		t.Fatal("loading changed selection")
 	}
-	loading = false
-	tt.Frame()
-	tt.Key(0, ui.KeyEscape)
-	pickerClickRole(t, tt, ui.RoleComboBox, "Choice")
-	tt.Type("no-match")
-	if !tt.HasText("没有匹配项") {
+	loading.Set(false)
+	h.Frame()
+	h.Key(0, ui.KeyEscape)
+	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
+	h.Type("no-match")
+	if !h.HasText("没有匹配项") {
 		t.Fatal("missing empty status")
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Key(0, ui.KeyEscape)
-	if !slices.Equal(ids, []string{"missing", "locked"}) {
+	h.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEscape)
+	if !slices.Equal(ids.Peek(), []string{"missing", "locked"}) {
 		t.Fatal("unmatched query created/replaced a value")
 	}
 }
@@ -190,33 +217,26 @@ func TestSelectRetainsUnknownAndUnavailableSelections(t *testing.T) {
 func TestSelectClearAndSearchShareValueAnchor(t *testing.T) {
 	var anchors []float32
 	for _, search := range []bool{false, true} {
-		selected, query := "openai", ""
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Fill().Padding(12).Children(func() {
+		selected := ui.NewSignal("openai")
+		query := ui.NewSignal("")
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
 				o := picker.SelectOptions{Label: "Choice", Clearable: true}
 				if search {
-					o.Query = &query
+					o.Query = query
 				}
-				picker.Select(c, &selected, []picker.SelectOption{{ID: "openai", Label: "OpenAI"}}, o)
+				picker.Select(selected, []picker.SelectOption{{ID: "openai", Label: "OpenAI"}}, o)
 			})
-		}, 520, 120)
-		text, ok := tt.Find("OpenAI")
-		if !ok {
-			t.Fatal("value missing")
-		}
+		}, testkit.WithSize(520, 120))
+		text := h.MustFind("OpenAI")
 		anchors = append(anchors, text.X)
-		clear, ok := tt.Find("清空选择")
-		if !ok {
-			t.Fatal("clear missing")
+		clearBtn := h.MustFind("清空选择")
+		arrow := h.MustFind("展开或收起选项")
+		if arrow.X <= clearBtn.X {
+			t.Fatalf("search=%v: clear=%v arrow=%v", search, clearBtn, arrow)
 		}
-		arrow, ok := tt.Find("展开或收起选项")
-		if !ok || arrow.X <= clear.X {
-			t.Fatalf("search=%v: clear=%v arrow=%v", search, clear, arrow)
-		}
-		if err := tt.Click("清空选择"); err != nil {
-			t.Fatal(err)
-		}
-		if selected != "" {
+		h.MustClick("清空选择")
+		if selected.Peek() != "" {
 			t.Fatal("clear did not clear original value")
 		}
 	}
@@ -228,40 +248,47 @@ func TestSelectClearAndSearchShareValueAnchor(t *testing.T) {
 func TestSelectRejectsStaleKeyboardConfirmation(t *testing.T) {
 	for _, replacement := range []string{"removed", "disabled", "loading", "error"} {
 		t.Run(replacement, func(t *testing.T) {
-			selected, changes := "a", 0
+			selected := ui.NewSignal("a")
+			changes := 0
 			choices := pickerChoices()
-			options := picker.SelectOptions{Label: "Choice", OnChange: func() { changes++ }}
-			tt := ui.NewTester(func(c *ui.Context) {
-				picker.Select(c, &selected, choices, options)
-			}, 320, 400)
+			loading := ui.NewSignal(false)
+			errText := ui.NewSignal("")
+			h := testkit.New(t, func() {
+				picker.Select(selected, func() []picker.SelectOption { return choices }, picker.SelectOptions{
+					Label:       "Choice",
+					LoadingFunc: loading.Get,
+					ErrorFunc:   errText.Get,
+					OnChange:    func() { changes++ },
+				})
+			}, testkit.WithSize(320, 400))
 
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-			tt.Key(0, ui.KeyDown) // Highlight b, skipping the disabled row.
-			// Replace host data before the same build that receives Enter.
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+			h.Key(0, ui.KeyDown) // Highlight b, skipping the disabled row.
 			switch replacement {
 			case "removed":
 				choices = choices[:2]
 			case "disabled":
 				choices[2].Disabled = true
 			case "loading":
-				options.Loading = true
+				loading.Set(true)
 			case "error":
-				options.Error = "Unavailable"
+				errText.Set("Unavailable")
 			}
-			tt.Key(0, ui.KeyEnter)
-			if selected != "a" || changes != 0 {
-				t.Fatalf("stale confirmation selected %q (%d callbacks)", selected, changes)
+			h.Key(0, ui.KeyEnter)
+			if selected.Peek() != "a" || changes != 0 {
+				t.Fatalf("stale confirmation selected %q (%d callbacks)", selected.Peek(), changes)
 			}
 
 			choices = pickerChoices()
-			options.Loading, options.Error = false, ""
-			tt.Frame()
-			pickerClickRole(t, tt, ui.RolePopUpButton, "Choice")
-			tt.Key(0, ui.KeyDown)
+			loading.Set(false)
+			errText.Set("")
+			h.Frame()
+			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
+			h.Key(0, ui.KeyDown)
 			choices[0], choices[2] = choices[2], choices[0]
-			tt.Key(0, ui.KeyEnter)
-			if selected != "b" || changes != 1 {
-				t.Fatalf("current candidate selected %q (%d callbacks), want b once", selected, changes)
+			h.Key(0, ui.KeyEnter)
+			if selected.Peek() != "b" || changes != 1 {
+				t.Fatalf("current candidate selected %q (%d callbacks), want b once", selected.Peek(), changes)
 			}
 		})
 	}

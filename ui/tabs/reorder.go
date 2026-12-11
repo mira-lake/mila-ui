@@ -3,6 +3,7 @@ package tabs
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,242 +16,739 @@ var (
 		Spring: ui.SpringOptions{Duration: 210 * time.Millisecond, Bounce: .03},
 	}
 	tabSettleSpring = ui.Animation{
-		Spring: ui.SpringOptions{Duration: 190 * time.Millisecond, Bounce: .02},
+		Spring: ui.SpringOptions{Duration: 140 * time.Millisecond, Bounce: .02},
 	}
 )
 
 type tabDragHost struct {
-	core         tabscore.DragState
-	observeInput func(ui.InputEvent)
+	core tabscore.DragState
+
+	activeIDSig *ui.Signal[string]
+	zIndexID    string
+	activeIdx   int
+	targetIdx   int
+	activeSlots []tabscore.Slot
+
+	lastWinX    float32
+	lastWinY    float32
+	hasLastWin  bool
+	prevLocalX  float32
+	hasPrevLocX bool
+	pressTicket uint64
+	activeTick  uint64
+
+	autoScrollCancel func()
+	settleCancel     func()
+	clearSupQueued   bool
 }
 
-// The viewport receives the release only when it is hit. A later hover can
-// already be elsewhere by the time DragEnded is delivered to the source tab.
-func (d *tabDragHost) observeRelease(ev ui.InputEvent) {
+func newTabDragHost() tabDragHost {
+	return tabDragHost{
+		activeIDSig: ui.NewSignal("").OwnedWrite(),
+		activeIdx:   -1,
+		targetIdx:   -1,
+	}
+}
+
+func (d *tabDragHost) hasActiveWork() bool {
+	return d.core.PressID() != "" ||
+		d.core.IsLifted() ||
+		(d.activeIDSig != nil && d.activeIDSig.Peek() != "") ||
+		d.zIndexID != "" ||
+		d.autoScrollCancel != nil ||
+		d.settleCancel != nil
+}
+
+func (d *tabDragHost) cancelTimers() {
+	if d.autoScrollCancel != nil {
+		d.autoScrollCancel()
+		d.autoScrollCancel = nil
+	}
+	if d.settleCancel != nil {
+		d.settleCancel()
+		d.settleCancel = nil
+	}
+}
+
+func (d *tabDragHost) dispose(st *tabsState) {
+	d.cancelTimers()
+	d.core.ResetAll()
+	d.activeIdx = -1
+	d.targetIdx = -1
+	d.activeSlots = nil
+	d.hasLastWin = false
+	d.hasPrevLocX = false
+	d.activeTick = 0
+	if st != nil {
+		d.snapAllPoses(st)
+	}
+}
+
+func (d *tabDragHost) setActiveDragID(id string) {
+	if d.activeIDSig != nil && d.activeIDSig.Peek() != id {
+		d.activeIDSig.Set(id)
+	}
+}
+
+func (d *tabDragHost) isMotionAllowed(st *tabsState) bool {
+	if st == nil || !st.alive {
+		return false
+	}
+	if st.reduced.Peek() || st.isDisabledPeek() {
+		return false
+	}
+	if st.c.WindowHidden().Peek() || !st.c.WindowActive().Peek() {
+		return false
+	}
+	if st.stripInView != nil && !st.stripInView.Peek() {
+		return false
+	}
+	return true
+}
+
+func (d *tabDragHost) snapAllPoses(st *tabsState) {
+	if st == nil {
+		return
+	}
+	for _, row := range st.tabRows {
+		if row == nil {
+			continue
+		}
+		if row.animX != nil {
+			row.animX.Jump(0)
+			row.animX.Stop()
+		}
+		if row.animY != nil {
+			row.animY.Jump(0)
+			row.animY.Stop()
+		}
+	}
+	if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() != "" {
+		st.zIndexIDSig.Set("")
+	}
+}
+
+func (d *tabDragHost) handleCutoff(st *tabsState) {
+	if st == nil || !st.alive {
+		return
+	}
+	d.cancelTimers()
+	if d.core.PressID() != "" {
+		d.core.CancelPress()
+		d.setActiveDragID("")
+		d.activeIdx = -1
+		d.targetIdx = -1
+		d.activeSlots = nil
+		d.hasLastWin = false
+		d.hasPrevLocX = false
+		if st.listEl.Valid() {
+			st.listEl.Repaint()
+		}
+		st.plucked.markDirty(st)
+	}
+	d.snapAllPoses(st)
+}
+
+func (d *tabDragHost) cancelByHostOrBlur(st *tabsState, settle bool) {
+	if st == nil || !st.alive {
+		return
+	}
+	if d.autoScrollCancel != nil {
+		d.autoScrollCancel()
+		d.autoScrollCancel = nil
+	}
+	wasLifted := d.core.IsLifted()
+	pressID := d.core.PressID()
+	if pressID == "" {
+		return
+	}
+	reduced := !d.isMotionAllowed(st)
+	if settle && wasLifted {
+		items := st.liveItemsPeek()
+		cur := tabscore.IndexByID(tabItemList(items), pressID)
+		d.core.CancelByEscape(cur, reduced)
+	} else {
+		d.core.CancelPress()
+	}
+	d.setActiveDragID("")
+	d.activeIdx = -1
+	d.targetIdx = -1
+	d.activeSlots = nil
+	d.hasLastWin = false
+	d.hasPrevLocX = false
+	d.applyIdleSettle(st, reduced)
+	if st.listEl.Valid() {
+		st.listEl.Repaint()
+	}
+	st.plucked.markDirty(st)
+}
+
+func (d *tabDragHost) canReorderNow(st *tabsState) bool {
+	if st == nil || !st.alive {
+		return false
+	}
+	if st.onReorder == nil || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
+		return false
+	}
+	return len(st.liveItemsPeek()) > 1
+}
+
+func (d *tabDragHost) observeViewportInput(st *tabsState, ev ui.InputEvent) {
 	switch ev.Kind {
 	case ui.InputPointerDown:
-		d.core.ObservePointerDown(int(ev.Button))
+		if ev.Button != 0 {
+			if d.core.PressID() != "" {
+				d.cancelByHostOrBlur(st, false)
+			}
+			return
+		}
+		d.core.ObservePointerDown(ev.Button)
 	case ui.InputPointerUp:
-		d.core.ObservePointerUp(int(ev.Button), ev.Canceled, ev.X, ev.Y)
+		d.core.ObservePointerUp(ev.Button, ev.Canceled, ev.X, ev.Y)
 	}
 }
 
-func (d *tabDragHost) pointerX(list, viewport ui.Element) (float32, bool) {
-	if rx, ry, inside := d.core.ReleasePoint(); inside {
-		wx, wy := viewport.LocalToWindow(rx, ry)
-		x, _, ok := list.WindowToLocal(wx, wy)
-		return x, ok
+func (d *tabDragHost) consumeClickSuppressed(st *tabsState, id string) bool {
+	if id == "" {
+		return false
 	}
-	x, _, _ := list.PointerPosition()
-	return x, false
+	items := st.liveItemsPeek()
+	_, suppressed := tabscore.ApplyDragSelectionSuppression(&d.core, tabItemList(items), 0, 0)
+	return suppressed == id
 }
 
-type tabDragCommitEnv struct {
-	local      *tabsLocal
-	items      []Item
-	selectedID string
-	disabled   bool
-	onReorder  func(string, int)
+func (d *tabDragHost) scheduleClearSuppression(st *tabsState) {
+	if d.clearSupQueued || st == nil || !st.alive {
+		return
+	}
+	d.clearSupQueued = true
+	st.c.Post(func() {
+		d.clearSupQueued = false
+		if !st.alive {
+			return
+		}
+		if !d.core.IsLifted() && d.core.PressID() == "" {
+			items := st.liveItemsPeek()
+			_, _ = tabscore.ApplyDragSelectionSuppression(&d.core, tabItemList(items), 0, 0)
+		}
+	})
 }
 
-func stepTabDrag(
-	c *ui.Context,
-	local *tabsLocal,
-	list, viewport ui.Element,
-	elements, shells []ui.Element,
-	items []Item,
-	selectedID string,
-	o Options,
-	canReorder, rtl, reduced bool,
-) (activeIdx, targetIdx int) {
-	d := &local.drag
-	itemList := tabItemList(items)
-	if !canReorder {
-		// A pointer can stay down across hide/disable and then resume sending
-		// moves. Keep the original press canceled until that press is gone.
-		if pressID := d.core.PressID(); pressID != "" {
-			if idx := tabscore.IndexByID(itemList, pressID); idx >= 0 {
-				if _, _, held := elements[idx].Dragged(); held {
-					d.core.CancelPress()
-					return -1, -1
-				}
-			}
-		}
-		d.core.ResetAll()
-		return -1, -1
+func (d *tabDragHost) refreshSlots(st *tabsState, items []Item) bool {
+	if !st.listEl.Valid() {
+		return false
 	}
+	lb := toCoreRect(st.listEl.LayoutBounds())
+	for i, it := range items {
+		row := st.rowByID(it.ID)
+		if row == nil || !row.shell.Valid() {
+			d.core.AbortUnmeasuredTrack()
+			return false
+		}
+		if !d.core.UpdateSlotBounds(i, toCoreRect(row.shell.LayoutBounds()), lb) {
+			d.core.AbortUnmeasuredTrack()
+			return false
+		}
+	}
+	return true
+}
 
-	if d.observeInput == nil {
-		d.observeInput = d.observeRelease
+func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent) {
+	if st == nil || !st.alive {
+		return
 	}
-	viewport.ObserveInput(d.observeInput)
-	cur := -1
-	if pressID := d.core.PressID(); pressID != "" {
-		cur = tabscore.IndexByID(itemList, pressID)
-		if cur < 0 {
-			d.core.ResetActive()
-		}
-	} else if !d.core.AwaitingCommit() {
-		for i, item := range items {
-			if item.Disabled {
-				continue
+	switch ev.Kind {
+	case ui.PointerPress:
+		if ev.Button != 0 {
+			if d.core.PressID() != "" {
+				d.cancelByHostOrBlur(st, false)
 			}
-			// Poll every enabled tab so it can receive the next native press.
-			if _, _, held := elements[i].Dragged(); held && cur < 0 {
-				cur = i
-			}
+			return
 		}
-	}
+		// Cancel any stale drag on a different tab (sibling capture transfer).
+		if prev := d.core.PressID(); prev != "" && prev != id {
+			d.cancelByHostOrBlur(st, false)
+		}
+		ui.Flush()
+		if !d.canReorderNow(st) {
+			return
+		}
+		items := st.liveItemsPeek()
+		cur := tabscore.IndexByID(tabItemList(items), id)
+		if cur < 0 || items[cur].Disabled {
+			return
+		}
+		row := st.rowByID(id)
+		if row == nil || !row.shell.Valid() || !st.listEl.Valid() {
+			return
+		}
+		// Cancel any in-flight settle timer so a rapid consecutive drag starts cleanly
+		// from current resting layout bounds instead of stale residual animations.
+		if d.settleCancel != nil {
+			d.settleCancel()
+			d.settleCancel = nil
+		}
+		d.snapAllPoses(st)
 
-	if cur >= 0 {
-		el := elements[cur]
-		dx, _, held := el.Dragged()
-		sysCanceled := el.PressCanceled()
-		ptrX, releasedInside := d.pointerX(list, viewport)
-		if d.core.PressID() == "" {
-			box := shells[cur].LayoutBounds()
-			tabscore.BeginDragPress(&d.core, itemList, cur, ptrX, dx, box.X, box.W, list.LayoutBounds().X)
+		ptrX, _, ok := st.listEl.WindowToLocal(ev.Window.X, ev.Window.Y)
+		if !ok {
+			return
 		}
-		lb := toCoreRect(list.LayoutBounds())
-		if tabscore.BeginDragTrack(&d.core, itemList, cur, lb, dx, held) {
-			// LayoutBounds excludes drag and spring translations. Keep the original
-			// IDs and grab point while updating the list-relative slots in place.
-			allMeasured := true
-			for i, sh := range shells {
-				if !d.core.UpdateSlotBounds(i, toCoreRect(sh.LayoutBounds()), lb) {
-					d.core.AbortUnmeasuredTrack()
-					allMeasured = false
-					break
-				}
-			}
-			if allMeasured {
+		box := row.shell.LayoutBounds()
+		listBox := st.listEl.LayoutBounds()
+		d.pressTicket++
+		d.activeTick = d.pressTicket
+		d.lastWinX, d.lastWinY, d.hasLastWin = ev.Window.X, ev.Window.Y, true
+		d.prevLocalX, d.hasPrevLocX = ptrX, true
+		tabscore.BeginDragPress(&d.core, tabItemList(items), cur, ptrX, 0, box.X, box.W, listBox.X)
+
+	case ui.PointerMove:
+		if ev.Button != 0 || d.core.PressID() != id || d.activeTick == 0 {
+			return
+		}
+		ui.Flush()
+		if !d.canReorderNow(st) {
+			d.cancelByHostOrBlur(st, false)
+			return
+		}
+		items := st.liveItemsPeek()
+		cur := tabscore.IndexByID(tabItemList(items), id)
+		if cur < 0 || items[cur].Disabled || !st.listEl.Valid() {
+			d.cancelByHostOrBlur(st, false)
+			return
+		}
+		ptrX, _, ok := st.listEl.WindowToLocal(ev.Window.X, ev.Window.Y)
+		if !ok {
+			return
+		}
+		dx := float32(0)
+		if d.hasPrevLocX {
+			dx = ptrX - d.prevLocalX
+		}
+		d.prevLocalX, d.hasPrevLocX = ptrX, true
+		d.lastWinX, d.lastWinY, d.hasLastWin = ev.Window.X, ev.Window.Y, true
+
+		lb := toCoreRect(st.listEl.LayoutBounds())
+		if tabscore.BeginDragTrack(&d.core, tabItemList(items), cur, lb, dx, true) {
+			if d.refreshSlots(st, items) {
+				wasLifted := d.core.IsLifted()
 				d.core.MarkLifted()
-			}
-		}
-		if held {
-			if d.core.IsLifted() {
-				if list.Shortcut(0, ui.KeyEscape) {
-					d.core.CancelByEscape(cur, reduced)
-				} else {
-					autoScrollStripOnDrag(c, &local.strip, viewport, &d.core, rtl)
-					d.core.UpdatePosition(ptrX, cur, rtl)
+				if !wasLifted && d.core.IsLifted() {
+					d.setActiveDragID(id)
+					st.plucked.markDirty(st)
 				}
 			}
-		} else {
-			_, _, ended := el.DragEnded()
-			if commitID, shouldCommit := d.core.FinishRelease(cur, ended, releasedInside, sysCanceled, ptrX, rtl, reduced); shouldCommit {
-				commitEnv := &tabDragCommitEnv{
-					local:      local,
-					items:      items,
-					selectedID: selectedID,
-					disabled:   o.Disabled,
-					onReorder:  o.OnReorder,
-				}
-				list.SetChanged().OnChange(func() {
-					to, valid := tabscore.ValidateCommitDrag(&commitEnv.local.drag.core, tabItemList(commitEnv.items), commitID, commitEnv.disabled, commitEnv.onReorder != nil)
-					if !valid {
-						commitEnv.local.stripState.SuppressRevealOnce = false
-						return
-					}
-					commitEnv.local.stripState.SuppressRevealOnce = commitID != commitEnv.selectedID
-					commitEnv.onReorder(commitID, to)
-				})
-			}
 		}
-	}
+		if d.core.IsLifted() {
+			rtl := st.dirReader.Peek() == ui.RightToLeft
+			d.core.UpdatePosition(ptrX, cur, rtl)
+			d.applyActiveDragPoses(st, items, cur, rtl)
+			d.stepAutoScroll(st)
+		}
 
-	var dragOffsetX float32
-	var slots []tabscore.Slot
-	activeIdx, targetIdx, dragOffsetX, slots = d.core.ActiveDragPose(cur)
-	applyTabPoses(c, list, elements, shells, items, &d.core, activeIdx, targetIdx, dragOffsetX, slots, rtl, reduced, o)
-	return activeIdx, targetIdx
+	case ui.PointerRelease:
+		if ev.Button != 0 {
+			return
+		}
+		if d.core.PressID() != id {
+			return
+		}
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
+		ui.Flush()
+		d.activeTick = 0
+		d.hasLastWin = false
+		d.hasPrevLocX = false
+		items := st.liveItemsPeek()
+		cur := tabscore.IndexByID(tabItemList(items), id)
+		rtl := st.dirReader.Peek() == ui.RightToLeft
+		reduced := !d.isMotionAllowed(st)
+
+		if d.core.IsLifted() && cur >= 0 && st.listEl.Valid() {
+			// Refresh slot bounds before evaluating drop position in case a neighbor
+			// resized while the pointer was stationary before release.
+			lb := toCoreRect(st.listEl.LayoutBounds())
+			if tabscore.BeginDragTrack(&d.core, tabItemList(items), cur, lb, 0, false) {
+				_ = d.refreshSlots(st, items)
+			}
+		}
+
+		ptrX, releasedInside := d.releasePointerX(st, ev.Window)
+		if !d.canReorderNow(st) {
+			releasedInside = false
+		}
+		commitID, shouldCommit := d.core.FinishRelease(cur, true, releasedInside, false, ptrX, rtl, reduced)
+		d.setActiveDragID("")
+		d.activeIdx = -1
+		d.targetIdx = -1
+		d.activeSlots = nil
+		d.scheduleClearSuppression(st)
+
+		if shouldCommit {
+			liveItems := st.liveItemsPeek()
+			to, valid := tabscore.ValidateCommitDrag(&d.core, tabItemList(liveItems), commitID, st.isDisabledPeek(), st.onReorder != nil)
+			if valid {
+				st.stripState.SuppressRevealOnce = commitID != st.activeIDPeek()
+				st.onReorder(commitID, to)
+				ui.Flush()
+				st.stripState.SuppressRevealOnce = false
+			} else {
+				st.stripState.SuppressRevealOnce = false
+			}
+			afterItems := st.liveItemsPeek()
+			tabscore.ResolvePostCommitDrag(&d.core, tabItemList(afterItems), rtl, reduced)
+		}
+		d.applyIdleSettle(st, reduced)
+		if st.listEl.Valid() {
+			st.listEl.Repaint()
+		}
+		st.plucked.markDirty(st)
+
+	case ui.PointerCancel:
+		if d.core.PressID() != id {
+			return
+		}
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
+		d.activeTick = 0
+		d.hasLastWin = false
+		d.hasPrevLocX = false
+		items := st.liveItemsPeek()
+		cur := tabscore.IndexByID(tabItemList(items), id)
+		rtl := st.dirReader.Peek() == ui.RightToLeft
+		reduced := !d.isMotionAllowed(st)
+		_, _ = d.core.FinishRelease(cur, false, false, true, 0, rtl, reduced)
+		d.setActiveDragID("")
+		d.activeIdx = -1
+		d.targetIdx = -1
+		d.activeSlots = nil
+		d.scheduleClearSuppression(st)
+		d.applyIdleSettle(st, reduced)
+		if st.listEl.Valid() {
+			st.listEl.Repaint()
+		}
+		st.plucked.markDirty(st)
+	}
 }
 
-func applyTabPoses(
-	c *ui.Context,
-	list ui.Element,
-	elements, shells []ui.Element,
-	items []Item,
-	d *tabscore.DragState,
-	activeIdx, targetIdx int,
-	dragOffsetX float32,
-	slots []tabscore.Slot,
-	rtl, reduced bool,
-	o Options,
-) {
-	if activeIdx >= 0 {
-		liftY := float32(0)
-		if o.Variant == Deck {
-			liftY = -1.5
+func (d *tabDragHost) releasePointerX(st *tabsState, winPt ui.Point) (float32, bool) {
+	if rx, ry, inside := d.core.ReleasePoint(); inside && st.scrollEl.Valid() && st.listEl.Valid() {
+		vpBox := st.scrollEl.LayoutBounds()
+		if vpBox.W > 0 && vpBox.H > 0 && rx >= 0 && rx <= vpBox.W && ry >= 0 && ry <= vpBox.H {
+			wx, wy := st.scrollEl.LocalToWindow(rx, ry)
+			x, _, ok := st.listEl.WindowToLocal(wx, wy)
+			return x, ok
 		}
-		shells[activeIdx].Translate(dragOffsetX, liftY).ZIndex(10)
-		elements[activeIdx].Cursor(ui.CursorGrabbing)
-		tok := theme.TokensOf(c)
-		mark := tabMark(tok, o.Accent)
-		styleDraggedTab(elements[activeIdx], o, tok, mark)
+	}
+	if st.scrollEl.Valid() && st.listEl.Valid() {
+		vx, vy, okVP := st.scrollEl.WindowToLocal(winPt.X, winPt.Y)
+		vpBox := st.scrollEl.LayoutBounds()
+		inside := okVP && vpBox.W > 0 && vpBox.H > 0 && vx >= 0 && vx <= vpBox.W && vy >= 0 && vy <= vpBox.H
+		lx, _, okList := st.listEl.WindowToLocal(winPt.X, winPt.Y)
+		return lx, inside && okList
+	}
+	return 0, false
+}
 
-		step := slots[activeIdx].W + theme.SpaceMicro
-		for i := range shells {
-			if i == activeIdx {
-				continue
-			}
-			shift := tabscore.NeighborShiftX(i, activeIdx, targetIdx, step, rtl)
-			if reduced {
-				if shift != 0 {
-					shells[i].Translate(shift, 0)
-				}
-			} else {
-				shells[i].AnimatePose(ui.Pose{X: shift}, tabNeighborSpring)
-			}
-		}
+func (d *tabDragHost) onEscape(st *tabsState) bool {
+	if !d.core.IsLifted() {
+		return false
+	}
+	d.cancelByHostOrBlur(st, true)
+	return true
+}
 
-		// Paint a sculpted recessed cavity plus a floor-gutter magnetic landing bar
-		// so the target slot reads clearly both mid-cross and immediately before drop,
-		// without a perimeter dashed stroke colliding parallel to the card's border.
-		isDeck := o.Variant == Deck
-		fill, rim := tok.Surface.Inset, tok.Border.Subtle
-		wellRadius := theme.NestedRadius(tok.Radius.Control, 1)
-		list.Draw(func(p *ui.Painter, r ui.Rect) {
-			spec := tabscore.DragWellGeometry(toCoreRect(r), slots, activeIdx, targetIdx, rtl, isDeck)
-			if !spec.Show {
-				return
-			}
-			well := fromCoreRect(spec.Well)
-			p.Fill(well, fill, wellRadius)
-			p.Stroke(well, rim, wellRadius, 1)
-			p.Fill(fromCoreRect(spec.Bar), mark, 1)
-		})
+func (d *tabDragHost) onItemsChanged(st *tabsState, items []Item) {
+	pressID := d.core.PressID()
+	if pressID == "" {
 		return
 	}
-
-	if !d.BeginIdleSettle(reduced) {
+	cur := tabscore.IndexByID(tabItemList(items), pressID)
+	if cur < 0 || items[cur].Disabled || !d.canReorderNow(st) {
+		d.cancelByHostOrBlur(st, false)
 		return
 	}
-	for i, item := range items {
-		action, residual := d.StepSettleItem(item.ID)
+	if !st.listEl.Valid() {
+		return
+	}
+	lb := toCoreRect(st.listEl.LayoutBounds())
+	// Check whether host changed the ID sequence (reordered/replaced/inserted/removed).
+	// Label/subtitle/attention edits keep identical IDs and stay valid.
+	if !tabscore.BeginDragTrack(&d.core, tabItemList(items), cur, lb, 0, true) && d.core.PressID() != "" {
+		// If BeginDragTrack canceled the press because the ID list changed, reflect it cleanly.
+		if !d.core.IsLifted() && d.activeIDSig.Peek() != "" {
+			d.setActiveDragID("")
+			d.activeIdx = -1
+			d.targetIdx = -1
+			d.activeSlots = nil
+			d.snapAllPoses(st)
+			if st.listEl.Valid() {
+				st.listEl.Repaint()
+			}
+			st.plucked.markDirty(st)
+		}
+	}
+}
+
+func (d *tabDragHost) applyActiveDragPoses(st *tabsState, items []Item, cur int, rtl bool) {
+	activeIdx, targetIdx, dragOffsetX, slots := d.core.ActiveDragPose(cur)
+	d.activeIdx = activeIdx
+	d.targetIdx = targetIdx
+	d.activeSlots = slots
+	if activeIdx < 0 || activeIdx >= len(items) || activeIdx >= len(slots) {
+		return
+	}
+	liftY := float32(0)
+	if ui.Untrack(st.readVariant) == Deck {
+		liftY = -1.5
+	}
+	activeRow := st.rowByID(items[activeIdx].ID)
+	if activeRow != nil {
+		if activeRow.animX != nil {
+			activeRow.animX.Jump(dragOffsetX)
+			activeRow.animX.Stop()
+		}
+		if activeRow.animY != nil {
+			activeRow.animY.Jump(liftY)
+			activeRow.animY.Stop()
+		}
+	}
+	if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() != items[activeIdx].ID {
+		st.zIndexIDSig.Set(items[activeIdx].ID)
+	}
+
+	step := slots[activeIdx].W + theme.SpaceMicro
+	reduced := !d.isMotionAllowed(st)
+	for i, it := range items {
+		if i == activeIdx {
+			continue
+		}
+		row := st.rowByID(it.ID)
+		if row == nil || row.animX == nil {
+			continue
+		}
+		shift := tabscore.NeighborShiftX(i, activeIdx, targetIdx, step, rtl)
+		if reduced {
+			row.animX.Jump(shift)
+			row.animX.Stop()
+		} else if row.animX.Target() != shift {
+			row.animX.Animate(shift, tabNeighborSpring)
+		}
+		if row.animY != nil && row.animY.Peek() != 0 {
+			row.animY.Jump(0)
+			row.animY.Stop()
+		}
+	}
+	if st.listEl.Valid() {
+		st.listEl.Repaint()
+	}
+}
+
+func (d *tabDragHost) applyIdleSettle(st *tabsState, reduced bool) {
+	if d.settleCancel != nil {
+		d.settleCancel()
+		d.settleCancel = nil
+	}
+	if !d.core.BeginIdleSettle(reduced) {
+		d.snapAllPoses(st)
+		return
+	}
+	items := st.liveItemsPeek()
+	var seededRow *tabRowRuntime
+	seededID := ""
+	for _, it := range items {
+		row := st.rowByID(it.ID)
+		action, residual := d.core.StepSettleItem(it.ID)
+		if row == nil || row.animX == nil {
+			continue
+		}
 		switch action {
 		case tabscore.SettleSeed:
-			shells[i].ZIndex(5).AnimatePose(ui.Pose{X: residual}, tabSettleSpring)
-			c.Invalidate()
+			row.animX.Jump(residual)
+			row.animX.Stop()
+			if row.animY != nil {
+				if row.animY.Peek() != 0 {
+					row.animY.Animate(0, tabSettleSpring)
+				}
+			}
+			seededRow = row
+			seededID = it.ID
 		case tabscore.SettleFinish:
-			shells[i].AnimatePose(ui.Pose{}, tabSettleSpring)
+			row.animX.Animate(0, tabSettleSpring)
+			if row.animY != nil && row.animY.Peek() != 0 {
+				row.animY.Animate(0, tabSettleSpring)
+			}
 		case tabscore.SettleNeighborReset:
-			shells[i].AnimatePose(ui.Pose{}, tabNeighborSpring)
+			if row.animX.Peek() != 0 || row.animX.Target() != 0 {
+				row.animX.Animate(0, tabNeighborSpring)
+			}
+			if row.animY != nil && row.animY.Peek() != 0 {
+				row.animY.Jump(0)
+				row.animY.Stop()
+			}
+		case tabscore.SettleNone:
+			// Neighbors already shifted by the new layout order snap immediately
+			// to 0 so they do not double-shift during the dropped tab's settle.
+			row.animX.Jump(0)
+			row.animX.Stop()
+			if row.animY != nil {
+				row.animY.Jump(0)
+				row.animY.Stop()
+			}
 		}
 	}
-	d.EndIdleSettle()
+	d.core.EndIdleSettle()
+
+	if seededRow != nil {
+		if st.zIndexIDSig != nil {
+			st.zIndexIDSig.Set(seededID)
+		}
+		targetRow := seededRow
+		d.settleCancel = st.c.After(0, func() {
+			d.settleCancel = nil
+			if !st.alive || !d.isMotionAllowed(st) {
+				d.snapAllPoses(st)
+				return
+			}
+			// Clear kernel settle state and animate smoothly from the seeded
+			// residual back to 0 at this frame's timestamp so release frame
+			// holds the exact drop X and subsequent frames spring smoothly.
+			_, _ = d.core.StepSettleItem(seededID)
+			if targetRow.animX != nil {
+				targetRow.animX.Animate(0, tabSettleSpring)
+			}
+			if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() == seededID {
+				st.zIndexIDSig.Set("")
+			}
+		})
+	} else {
+		if st.zIndexIDSig != nil && st.zIndexIDSig.Peek() != "" {
+			st.zIndexIDSig.Set("")
+		}
+	}
 }
 
-func autoScrollStripOnDrag(c *ui.Context, strip *ui.ScrollState, viewport ui.Element, d *tabscore.DragState, rtl bool) {
-	if strip.MaxX <= 0 {
+func (d *tabDragHost) stepAutoScroll(st *tabsState) {
+	if !st.alive || !d.core.IsLifted() || !d.hasLastWin || !st.scrollEl.Valid() || !st.listEl.Valid() {
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
 		return
 	}
-	ptrX, _, inside := viewport.PointerPosition()
-	next, scrolled, schedule := d.StepAutoScroll(ptrX, inside, viewport.LayoutBounds().W, strip.X, strip.MaxX, rtl, c.Now(), tabAutoScrollStep)
-	if scrolled {
-		strip.X = next
+	if !d.canReorderNow(st) || st.c.WindowHidden().Peek() || !st.c.WindowActive().Peek() {
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
+		return
 	}
-	if schedule {
-		c.After(16 * time.Millisecond)
+	maxX := ui.Untrack(st.scrollState.MaxX)
+	if maxX <= 0 {
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
+		return
+	}
+	vpBox := st.scrollEl.LayoutBounds()
+	vx, vy, okVP := st.scrollEl.WindowToLocal(d.lastWinX, d.lastWinY)
+	inside := okVP && vpBox.W > 0 && vpBox.H > 0 && vx >= 0 && vx <= vpBox.W && vy >= 0 && vy <= vpBox.H
+	scrollX := ui.Untrack(st.scrollState.X)
+	rtl := st.dirReader.Peek() == ui.RightToLeft
+
+	next, scrolled, schedule := d.core.StepAutoScroll(vx, inside, vpBox.W, scrollX, maxX, rtl, st.c.Now(), tabAutoScrollStep)
+	if scrolled {
+		st.scrollState.ScrollTo(next, 0)
+	}
+	if !schedule {
+		if d.autoScrollCancel != nil {
+			d.autoScrollCancel()
+			d.autoScrollCancel = nil
+		}
+		return
+	}
+	if d.autoScrollCancel == nil {
+		d.autoScrollCancel = st.c.After(16*time.Millisecond, func() {
+			d.autoScrollCancel = nil
+			if !st.alive || !d.core.IsLifted() {
+				return
+			}
+			// Re-project the held pointer against the newly scrolled list.
+			items := st.liveItemsPeek()
+			cur := tabscore.IndexByID(tabItemList(items), d.core.PressID())
+			if cur >= 0 && d.hasLastWin && st.listEl.Valid() {
+				if lx, _, ok := st.listEl.WindowToLocal(d.lastWinX, d.lastWinY); ok {
+					rtlNow := st.dirReader.Peek() == ui.RightToLeft
+					d.core.UpdatePosition(lx, cur, rtlNow)
+					d.applyActiveDragPoses(st, items, cur, rtlNow)
+				}
+			}
+			d.stepAutoScroll(st)
+		})
+	}
+}
+
+func attachDragWellPaint(st *tabsState, list ui.Element) {
+	list.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !st.alive {
+			return
+		}
+		d := &st.drag
+		if d.activeIdx < 0 || len(d.activeSlots) == 0 {
+			return
+		}
+		rtl := st.dirReader.Peek() == ui.RightToLeft
+		variant := ui.Untrack(st.readVariant)
+		isDeck := variant == Deck
+		spec := tabscore.DragWellGeometry(toCoreRect(r), d.activeSlots, d.activeIdx, d.targetIdx, rtl, isDeck)
+		if !spec.Show {
+			return
+		}
+		tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
+		accent := resolveColor(p.Theme(), ui.Untrack(st.readAccent))
+		mark := resolveColor(p.Theme(), tabMark(*tok, accent))
+		fill := resolveColor(p.Theme(), tok.Surface.Inset)
+		rim := resolveColor(p.Theme(), tok.Border.Subtle)
+		wellRadius := theme.NestedRadius(tok.Radius.Control, 1)
+		well := fromCoreRect(spec.Well)
+		p.Fill(well, fill, wellRadius)
+		p.Border(well, rim, 1, wellRadius)
+		p.Fill(fromCoreRect(spec.Bar), mark, 1)
+	})
+}
+
+func styleDraggedTabAttr(v Variant, tok theme.Tokens, accent, mark s.Color) s.Attr {
+	radius := tok.Radius.Control
+	face, edge := tok.Surface.Raised, selectedTabEdge(tok, accent)
+	switch v {
+	case Card:
+		return s.Of(
+			s.Radius(radius, radius, 0, 0),
+			s.Background(face),
+			s.BorderColor(mark),
+			s.BorderWidth(1, 1, 2, 1),
+			tok.Shadow.Card.Attr(),
+		)
+	case Line, Plucked:
+		return s.Of(
+			s.Radius(radius),
+			s.Background(face),
+			s.BorderColor(edge),
+			s.BorderWidth(1, 1, 2, 1),
+			tok.Shadow.Card.Attr(),
+		)
+	default:
+		return s.Of(
+			s.Radius(radius),
+			s.Background(face),
+			s.BorderColor(edge),
+			s.BorderWidth(1),
+			tok.Shadow.Card.Attr(),
+		)
 	}
 }

@@ -2,146 +2,182 @@ package tabs_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
 func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
-	selected := "one"
-	ids := []string{"one", "two", "three"}
+	selected := ui.NewSignal("one")
+	ids := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
 	closed := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(ids))
-		for i, id := range ids {
-			items[i] = tabs.Item{ID: id, Label: id, Disabled: id == "two", Closable: true, Content: func() { ui.Text(c, "panel "+id) }}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) { closed = id }})
-	}, 390, 300)
-	if selected != "one" {
-		t.Fatal(selected)
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := ids.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				id := id
+				items[i] = tabs.Item{
+					ID:       id,
+					Label:    id,
+					Disabled: id == "two",
+					Closable: true,
+					Content:  func() { ui.Text("panel " + id) },
+				}
+			}
+			return items
+		}, tabs.Options{
+			OnClose: func(id string) { closed = id },
+		})
+	}, testkit.WithSize(390, 300))
+
+	if selected.Peek() != "one" {
+		t.Fatal(selected.Peek())
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("one") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("one") {
 		t.Fatal("Tab entry")
 	}
-	tt.Key(0, ui.KeyRight)
-	if selected != "three" || !tt.Focused("three") {
-		t.Fatalf("native arrow: %q", selected)
+	h.Key(0, ui.KeyRight)
+	if selected.Peek() != "three" || !h.Focused("three") {
+		t.Fatalf("native arrow: %q", selected.Peek())
 	}
-	tt.Key(0, ui.KeyHome)
-	if selected != "one" {
+	h.Key(0, ui.KeyHome)
+	if selected.Peek() != "one" {
 		t.Fatal("Home")
 	}
-	if err := tt.Click("关闭three"); err != nil {
+	if err := h.Click("关闭three"); err != nil {
 		t.Fatal(err)
 	}
-	if closed != "three" || selected != "one" {
-		t.Fatalf("close selected inactive tab: %q %q", closed, selected)
+	if closed != "three" || selected.Peek() != "one" {
+		t.Fatalf("close selected inactive tab: %q %q", closed, selected.Peek())
 	}
-	selected = "three"
-	tt.Frame()
-	if !tt.HasText("panel three") || tt.HasText("panel one") {
+	selected.Set("three")
+	h.Frame()
+	if !h.HasText("panel three") || h.HasText("panel one") {
 		t.Fatal("host selection")
 	}
-	if !tt.Focused("one") {
+	if !h.Focused("one") {
 		t.Fatal("host selection moved keyboard focus")
 	}
 }
 
 func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
-	selected := "one"
-	order := []string{"one", "two", "three"}
-	drafts := [3]string{}
-	notice := ""
-	renamed := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(order))
-		for i, id := range order {
-			idx := map[string]int{"one": 0, "two": 1, "three": 2}[id]
-			label := id
-			if renamed {
-				label = "renamed " + id
+	selected := ui.NewSignal("one")
+	order := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
+	drafts := [3]*ui.Signal[string]{
+		ui.NewSignal(""),
+		ui.NewSignal(""),
+		ui.NewSignal(""),
+	}
+	panels := map[string]func(){
+		"one":   func() { input.Input(drafts[0], input.Options{Label: "notes one"}) },
+		"two":   func() { input.Input(drafts[1], input.Options{Label: "notes two"}) },
+		"three": func() { input.Input(drafts[2], input.Options{Label: "notes three"}) },
+	}
+	notice := ui.NewSignal("")
+	renamed := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			curOrder := order.Get()
+			curNotice := notice.Get()
+			curRenamed := renamed.Get()
+			items := make([]tabs.Item, len(curOrder))
+			for i, id := range curOrder {
+				label := id
+				if curRenamed {
+					label = "renamed " + id
+				}
+				items[i] = tabs.Item{
+					ID:      id,
+					Label:   label,
+					Content: panels[id],
+				}
+				if id == "two" {
+					items[i].Attention = curNotice
+				}
 			}
-			items[i] = tabs.Item{ID: id, Label: label, Content: func() { input.Input(c, &drafts[idx], input.Options{Label: "notes " + id}) }}
-			if id == "two" {
-				items[i].Attention = notice
-			}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{})
-	}, 390, 260)
-	if err := tt.Click("notes one"); err != nil {
+			return items
+		}, tabs.Options{})
+	}, testkit.WithSize(390, 260))
+
+	if err := h.Click("notes one"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("first draft")
-	if err := tt.Click("two"); err != nil {
+	h.Type("first draft")
+	if err := h.Click("two"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("notes two"); err != nil {
+	if err := h.Click("notes two"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("second draft")
-	tt.Click("one")
-	tt.Click("notes one")
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if drafts[0] != "" || drafts[1] != "second draft" {
-		t.Fatalf("switch discarded native undo: %#v", drafts)
+	h.Type("second draft")
+	_ = h.Click("one")
+	_ = h.Click("notes one")
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if drafts[0].Peek() != "" || drafts[1].Peek() != "second draft" {
+		t.Fatalf("switch discarded native undo: %q %q", drafts[0].Peek(), drafts[1].Peek())
 	}
-	tt.Type("retained")
-	notice = "Plan updated"
-	tt.Frame()
-	if selected != "one" || !tt.Focused("notes one") {
+	h.Type("retained")
+	notice.Set("Plan updated")
+	h.Frame()
+	if selected.Peek() != "one" || !h.Focused("notes one") {
 		t.Fatal("attention stole selection/focus")
 	}
-	a, ok := tt.AccessByRole(ui.RoleTab, "two")
-	if !ok || !strings.Contains(a.Description, notice) || a.Checked {
+	a, ok := h.AccessByRole(ui.RoleTab, "two")
+	if !ok || !strings.Contains(a.Description, "Plan updated") || a.Selected {
 		t.Fatalf("attention metadata or selection: ok=%t tab=%+v", ok, a)
 	}
-	order = []string{"three", "two", "one"}
-	renamed = true
-	tt.Frame()
-	tt.SetLocale("en")
-	if selected != "one" || drafts[0] != "retained" || !tt.Focused("notes one") {
+	order.Set([]string{"three", "two", "one"})
+	renamed.Set(true)
+	h.Frame()
+	h.SetLocale("en")
+	if selected.Peek() != "one" || drafts[0].Peek() != "retained" || !h.Focused("notes one") {
 		t.Fatal("reorder/rename/locale replaced original editor")
 	}
-	tt.Key(ui.Ctrl, ui.KeyZ)
-	if drafts[0] != "" {
+	h.Key(ui.Ctrl, ui.KeyZ)
+	if drafts[0].Peek() != "" {
 		t.Fatal("reorder or locale discarded undo")
 	}
-	selected = "two"
-	tt.Frame()
-	if !tt.HasText("notes two") || tt.HasText("notes one") || drafts[1] != "second draft" {
+	selected.Set("two")
+	h.Frame()
+	if !h.HasText("notes two") || h.HasText("notes one") || drafts[1].Peek() != "second draft" {
 		t.Fatal("host selection lost original panel")
 	}
 }
 
 func TestTabsRevealStaysInsideHorizontalStrip(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		selected := "0"
-		var outer ui.ScrollState
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Scroll(c).Fill().TrackScroll(&outer).Children(func() {
-				ui.Box(c).Height(600)
-				items := make([]tabs.Item, 12)
-				for i := range items {
-					items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
-				}
-				tabs.Tabs(c, &selected, items, tabs.Options{})
-				ui.Box(c).Height(600)
-			})
-		}, 390, 300)
-		tt.SetDirection(direction)
-		selected = "11"
-		tt.Frame()
-		tt.Advance(time.Second)
-		if outer.Y != 0 {
-			t.Fatalf("programmatic selection scrolled the outer page: %v", outer.Y)
+		selected := ui.NewSignal("0")
+		outer := ui.NewScrollState()
+		items := make([]tabs.Item, 12)
+		for i := range items {
+			items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
 		}
-		a, ok := tt.AccessByRole(ui.RoleTab, "Document 11")
+		h := testkit.New(t, func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).Children(func() {
+				ui.Box().Style(s.Height(600))
+				tabs.Tabs(selected, items, tabs.Options{})
+				ui.Box().Style(s.Height(600))
+			})
+		}, testkit.WithSize(390, 300))
+		h.SetDirection(direction)
+		selected.Set("11")
+		h.Frame()
+		h.Advance(time.Second)
+		if y := ui.Untrack(outer.Y); y != 0 {
+			t.Fatalf("programmatic selection scrolled the outer page: %v", y)
+		}
+		a, ok := h.AccessByRole(ui.RoleTab, "Document 11")
 		if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 391 {
 			t.Fatalf("programmatic selection did not reveal inside the strip: %+v", a)
 		}
@@ -149,224 +185,268 @@ func TestTabsRevealStaysInsideHorizontalStrip(t *testing.T) {
 }
 
 func TestTabsCloseActiveInactiveLastAndAdd(t *testing.T) {
-	selected := "two"
-	ids := []string{"one", "two", "three"}
+	selected := ui.NewSignal("two")
+	ids := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
 	closed := []string{}
 	next := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			items := make([]tabs.Item, len(ids))
-			for i, id := range ids {
-				items[i] = tabs.Item{ID: id, Label: id, Closable: true}
-			}
-			tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
-				closed = append(closed, id)
-				for i, x := range ids {
-					if x == id {
-						ids = append(ids[:i], ids[i+1:]...)
-						break
-					}
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			tabs.Tabs(selected, func() []tabs.Item {
+				cur := ids.Get()
+				items := make([]tabs.Item, len(cur))
+				for i, id := range cur {
+					items[i] = tabs.Item{ID: id, Label: id, Closable: true}
 				}
-			}, OnAdd: func() { next++; id := fmt.Sprintf("extra-%d", next); ids = append(ids, id); selected = id }})
-			ui.Button(c, "Outside")
+				return items
+			}, tabs.Options{
+				OnClose: func(id string) {
+					closed = append(closed, id)
+					cur := slices.Clone(ids.Peek())
+					for i, x := range cur {
+						if x == id {
+							cur = append(cur[:i], cur[i+1:]...)
+							break
+						}
+					}
+					ids.Set(cur)
+				},
+				OnAdd: func() {
+					next++
+					id := fmt.Sprintf("extra-%d", next)
+					ids.Set(append(slices.Clone(ids.Peek()), id))
+					selected.Set(id)
+				},
+			})
+			ui.Button("Outside")
 		})
-	}, 390, 240)
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("two") {
+	}, testkit.WithSize(390, 240))
+
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("two") {
 		t.Fatal("native group did not enter selected tab")
 	}
-	tt.Key(0, ui.KeyDelete)
-	if selected != "three" || len(ids) != 2 || closed[0] != "two" || !tt.Focused("three") {
-		t.Fatalf("active close fallback/focus: %q %v", selected, ids)
+	h.Key(0, ui.KeyDelete)
+	if selected.Peek() != "three" || len(ids.Peek()) != 2 || closed[0] != "two" || !h.Focused("three") {
+		t.Fatalf("active close fallback/focus: %q %v focused=%t", selected.Peek(), ids.Peek(), h.Focused("three"))
 	}
-	if err := tt.Click("关闭one"); err != nil {
+	if err := h.Click("关闭one"); err != nil {
 		t.Fatal(err)
 	}
-	if selected != "three" || closed[1] != "one" || !tt.Focused("three") {
+	if selected.Peek() != "three" || closed[1] != "one" || !h.Focused("three") {
 		t.Fatal("inactive close changed page")
 	}
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("新增标签页") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("新增标签页") {
 		t.Fatal("close buttons added unwanted Tab stops")
 	}
-	tt.Click("关闭three")
-	if selected != "" || len(ids) != 0 || !tt.Focused("新增标签页") {
-		t.Fatal("last close did not return to add")
+	_ = h.Click("关闭three")
+	if selected.Peek() != "" || len(ids.Peek()) != 0 || !h.Focused("新增标签页") {
+		t.Fatalf("last close did not return to add: selected=%q len=%d focused=%t", selected.Peek(), len(ids.Peek()), h.Focused("新增标签页"))
 	}
-	tt.Key(0, ui.KeyEnter)
-	if selected != "extra-1" || len(ids) != 1 {
+	h.Key(0, ui.KeyEnter)
+	if selected.Peek() != "extra-1" || len(ids.Peek()) != 1 {
 		t.Fatal("host add not reflected")
 	}
 }
 
 func TestTabsDisabledMissingSelectionAndOverflow(t *testing.T) {
-	for _, width := range []int{180, 390, 1440} {
-		selected := "missing"
-		disabled, allDisabled := false, false
+	for _, width := range []float32{180, 390, 1440} {
+		selected := ui.NewSignal("missing")
+		disabled := ui.NewSignal(false)
+		allDisabled := ui.NewSignal(false)
 		closes := 0
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			builds++
-			ui.Column(c).Fill().Padding(12).Children(func() {
-				items := make([]tabs.Item, 10)
-				for i := range items {
-					items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Page %d long label", i), Disabled: allDisabled || i == 1, Closable: true, Content: func() { ui.Text(c, fmt.Sprintf("body %d", i)) }}
-				}
-				tabs.Tabs(c, &selected, items, tabs.Options{MaxTabWidth: float32(width) - 24, Disabled: disabled, OnClose: func(string) { closes++ }})
+
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+				tabs.Tabs(selected, func() []tabs.Item {
+					allDis := allDisabled.Get()
+					items := make([]tabs.Item, 10)
+					for i := range items {
+						i := i
+						items[i] = tabs.Item{
+							ID:       fmt.Sprint(i),
+							Label:    fmt.Sprintf("Page %d long label", i),
+							Disabled: allDis || i == 1,
+							Closable: true,
+							Content:  func() { ui.Text(fmt.Sprintf("body %d", i)) },
+						}
+					}
+					return items
+				}, tabs.Options{
+					MaxTabWidth:  width - 24,
+					DisabledFunc: disabled.Get,
+					OnClose:      func(string) { closes++ },
+				})
 			})
-		}, width, 300)
-		if selected != "0" {
-			t.Fatal("unknown selection was not normalized")
+		}, testkit.WithSize(width, 300))
+
+		if selected.Peek() != "0" {
+			t.Fatalf("unknown selection was not normalized: got %q", selected.Peek())
 		}
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyRight)
-		if selected != "2" {
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyRight)
+		if selected.Peek() != "2" {
 			t.Fatal("did not skip disabled tab")
 		}
-		tt.Key(0, ui.KeyEnd)
-		tt.Advance(time.Second)
-		a, ok := tt.AccessByRole(ui.RoleTab, "Page 9 long label")
-		if selected != "9" || !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) {
-			t.Fatalf("selected tab not scrolled into host %d: %+v", width, a)
+		h.Key(0, ui.KeyEnd)
+		h.Advance(time.Second)
+		a, ok := h.AccessByRole(ui.RoleTab, "Page 9 long label")
+		if selected.Peek() != "9" || !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > width {
+			t.Fatalf("selected tab not scrolled into host %v: %+v", width, a)
 		}
-		disabled = true
-		tt.Frame()
-		tt.Key(0, ui.KeyHome)
-		tt.Key(0, ui.KeyDelete)
-		if selected != "9" || closes != 0 {
+		disabled.Set(true)
+		h.Frame()
+		h.Key(0, ui.KeyHome)
+		h.Key(0, ui.KeyDelete)
+		if selected.Peek() != "9" || closes != 0 {
 			t.Fatal("disabled component handled navigation/close")
 		}
-		disabled = false
-		allDisabled = true
-		tt.Frame()
-		if selected != "" || tt.HasText("body 0") || tt.HasText("body 9") {
+		disabled.Set(false)
+		allDisabled.Set(true)
+		h.Frame()
+		if selected.Peek() != "" || h.HasText("body 0") || h.HasText("body 9") {
 			t.Fatal("all-disabled tabs exposed an active page")
 		}
-		allDisabled = false
-		tt.Frame()
-		tt.SetDirection(ui.RightToLeft)
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyHome)
-		tt.Key(0, ui.KeyLeft)
-		if selected != "2" {
-			t.Fatal("RTL native navigation")
+		allDisabled.Set(false)
+		h.Frame()
+		h.SetDirection(ui.RightToLeft)
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyHome)
+		h.Key(0, ui.KeyLeft)
+		if selected.Peek() != "2" {
+			t.Fatalf("RTL native navigation: got %q, want 2", selected.Peek())
 		}
-		tt.Advance(time.Second)
-		before := builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		h.Advance(time.Second)
+		before := h.Stats().Frames
+		h.Advance(time.Second)
+		if h.Stats().Frames != before || framePending(h) {
 			t.Fatal("idle tabs keep rebuilding")
 		}
 	}
 }
 
 func TestTabsCloseRequestPreservesHostSelectionAndCanBeDeclined(t *testing.T) {
-	selected := "two"
-	ids := []string{"one", "two", "three"}
+	selected := ui.NewSignal("two")
+	ids := ui.NewSignalFunc([]string{"one", "two", "three"}, slices.Equal)
 	accept := false
 	requests := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		items := make([]tabs.Item, len(ids))
-		for i, id := range ids {
-			items[i] = tabs.Item{ID: id, Label: id, Closable: true}
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
-			requests++
-			if accept {
-				for i, x := range ids {
-					if x == id {
-						ids = append(ids[:i], ids[i+1:]...)
-						break
-					}
-				}
-				selected = "one"
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			cur := ids.Get()
+			items := make([]tabs.Item, len(cur))
+			for i, id := range cur {
+				items[i] = tabs.Item{ID: id, Label: id, Closable: true}
 			}
-		}})
-	}, 390, 200)
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyDelete)
-	if requests != 1 || selected != "two" || len(ids) != 3 {
+			return items
+		}, tabs.Options{
+			OnClose: func(id string) {
+				requests++
+				if accept {
+					cur := slices.Clone(ids.Peek())
+					for i, x := range cur {
+						if x == id {
+							cur = append(cur[:i], cur[i+1:]...)
+							break
+						}
+					}
+					ids.Set(cur)
+					selected.Set("one")
+				}
+			},
+		})
+	}, testkit.WithSize(390, 200))
+
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyDelete)
+	if requests != 1 || selected.Peek() != "two" || len(ids.Peek()) != 3 {
 		t.Fatal("component removed a declined page")
 	}
 	accept = true
-	tt.Key(0, ui.KeyDelete)
-	if requests != 2 || selected != "one" || len(ids) != 2 || !tt.Focused("one") {
-		t.Fatal("component overwrote host-selected close destination")
+	h.Key(0, ui.KeyDelete)
+	if requests != 2 || selected.Peek() != "one" || len(ids.Peek()) != 2 || !h.Focused("one") {
+		t.Fatalf("component overwrote host-selected close destination: req=%d sel=%q len=%d foc=%t", requests, selected.Peek(), len(ids.Peek()), h.Focused("one"))
 	}
 }
 
 func TestTabsInactivePointerCloseKeepsEditorFocus(t *testing.T) {
-	selected, draft, request := "one", "", ""
+	selected := ui.NewSignal("one")
+	draft := ui.NewSignal("")
+	request := ""
 	accept := false
-	items := []tabs.Item{
-		{ID: "one", Label: "One"},
+	items := ui.NewSignalFunc([]tabs.Item{
+		{ID: "one", Label: "One", Content: func() {
+			input.Input(draft, input.Options{Label: "Draft"})
+		}},
 		{ID: "two", Label: "Two", Closable: true},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		items[0].Content = func() {
-			input.Input(c, &draft, input.Options{Label: "Draft"})
-		}
-		tabs.Tabs(c, &selected, items, tabs.Options{OnClose: func(id string) {
-			request = id
-			if accept {
-				items = items[:1]
-			}
-		}})
-	}, 390, 260)
-	if err := tt.Click("Draft"); err != nil {
+	}, nil)
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
+			OnClose: func(id string) {
+				request = id
+				if accept {
+					items.Set(slices.Clone(items.Peek()[:1]))
+				}
+			},
+		})
+	}, testkit.WithSize(390, 260))
+
+	if err := h.Click("Draft"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("first")
-	if err := tt.Click("关闭Two"); err != nil {
+	h.Type("first")
+	if err := h.Click("关闭Two"); err != nil {
 		t.Fatal(err)
 	}
-	if request != "two" || selected != "one" || !tt.Focused("Draft") {
-		t.Fatalf("declined close interrupted active editing: request=%q, selected=%q, editor focused=%t", request, selected, tt.Focused("Draft"))
+	if request != "two" || selected.Peek() != "one" || !h.Focused("Draft") {
+		t.Fatalf("declined close interrupted active editing: request=%q, selected=%q, editor focused=%t", request, selected.Peek(), h.Focused("Draft"))
 	}
-	tt.Type(" second")
-	if draft != "first second" {
-		t.Fatalf("typing after a declined close wrote %q", draft)
+	h.Type(" second")
+	if draft.Peek() != "first second" {
+		t.Fatalf("typing after a declined close wrote %q", draft.Peek())
 	}
 	accept = true
 	request = ""
-	if err := tt.Click("关闭Two"); err != nil {
+	if err := h.Click("关闭Two"); err != nil {
 		t.Fatal(err)
 	}
-	if request != "two" || len(items) != 1 || selected != "one" || !tt.Focused("Draft") {
-		t.Fatalf("approved inactive close interrupted editing: request=%q, pages=%d, selected=%q, editor focused=%t", request, len(items), selected, tt.Focused("Draft"))
+	if request != "two" || len(items.Peek()) != 1 || selected.Peek() != "one" || !h.Focused("Draft") {
+		t.Fatalf("approved inactive close interrupted editing: request=%q, pages=%d, selected=%q, editor focused=%t", request, len(items.Peek()), selected.Peek(), h.Focused("Draft"))
 	}
 }
 
 func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
 	const title = "A long tab document title with useful context"
 	const notice = "Plan updated"
-	selected := "short"
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(30).Children(func() {
-			tabs.Tabs(c, &selected, []tabs.Item{
+	selected := ui.NewSignal("short")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(30)).Children(func() {
+			tabs.Tabs(selected, []tabs.Item{
 				{ID: "short", Label: "Overview"},
 				{ID: "attention", Label: "Plan", Attention: notice},
 				{ID: "long", Label: title},
 			}, tabs.Options{MaxTabWidth: 110, ReduceMotion: true})
 		})
-	}, 390, 300)
+	}, testkit.WithSize(390, 300))
 
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Overview") {
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Overview") {
 		t.Fatal("keyboard entry did not focus the first tab")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Overview"); ok {
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Overview"); ok {
 		t.Fatal("a fully visible tab repeated its name on focus")
 	}
-	tt.Key(0, ui.KeyRight)
-	if !tt.Focused("Plan") {
+	h.Key(0, ui.KeyRight)
+	if !h.Focused("Plan") {
 		t.Fatal("arrow key did not move native focus")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, "Plan\n"+notice); !ok {
+	if _, ok := h.AccessByRole(ui.RoleTooltip, "Plan\n"+notice); !ok {
 		t.Fatal("attention tooltip did not show its reason")
 	}
-	tt.Key(0, ui.KeyRight)
-	if _, ok := tt.AccessByRole(ui.RoleTooltip, title); !ok {
+	h.Key(0, ui.KeyRight)
+	if _, ok := h.AccessByRole(ui.RoleTooltip, title); !ok {
 		t.Fatal("clipped label lost its full-title tooltip")
 	}
 }
@@ -374,34 +454,32 @@ func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
 func TestTabsHostRemovalRecoversLostTabOrPanelFocus(t *testing.T) {
 	for _, editorFocused := range []bool{false, true} {
 		t.Run(fmt.Sprint(editorFocused), func(t *testing.T) {
-			selected := "active"
-			var draft string
-			items := []tabs.Item{
+			selected := ui.NewSignal("active")
+			draft := ui.NewSignal("")
+			items := ui.NewSignalFunc([]tabs.Item{
 				{ID: "left", Label: "Left"},
-				{ID: "active", Label: "Active"},
+				{ID: "active", Label: "Active", Content: func() {
+					input.Input(draft, input.Options{Label: "Draft"})
+				}},
 				{ID: "right", Label: "Right"},
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				for i := range items {
-					if items[i].ID == "active" {
-						items[i].Content = func() {
-							input.Input(c, &draft, input.Options{Label: "Draft"})
-						}
-					}
-				}
-				tabs.Tabs(c, &selected, items, tabs.Options{})
-			}, 440, 240)
+			}, nil)
+
+			h := testkit.New(t, func() {
+				tabs.Tabs(selected, items, tabs.Options{})
+			}, testkit.WithSize(440, 240))
+
 			if editorFocused {
-				if err := tt.Click("Draft"); err != nil {
+				if err := h.Click("Draft"); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := tt.Click("Active"); err != nil {
+			} else if err := h.Click("Active"); err != nil {
 				t.Fatal(err)
 			}
-			items = append(items[:1], items[2:]...)
-			tt.Frame()
-			if selected != "right" || !tt.Focused("Right") {
-				t.Fatalf("selected=%q, right focused=%v after removal", selected, tt.Focused("Right"))
+			cur := slices.Clone(items.Peek())
+			items.Set(append(cur[:1], cur[2:]...))
+			h.Frame()
+			if selected.Peek() != "right" || !h.Focused("Right") {
+				t.Fatalf("selected=%q, right focused=%v after removal", selected.Peek(), h.Focused("Right"))
 			}
 		})
 	}
