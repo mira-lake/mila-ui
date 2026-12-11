@@ -1,14 +1,14 @@
 package imageviewer
 
 import (
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,18 +17,8 @@ import (
 // Key before calling when rendering multiple independent triggers. A nil state
 // renders the trigger card without opening a viewer on activation.
 func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.Element {
-	styleTokens := theme.TokensOf(c)
-	w, h := o.Width, o.Height
-	if !uimath.FinitePositive(w) {
-		w = 240
-	}
-	if !uimath.FinitePositive(h) {
-		h = 156
-	}
-	radius := o.Radius
-	if !uimath.FinitePositive(radius) {
-		radius = styleTokens.Radius.Panel
-	}
+	tok := theme.TokensOf(c)
+	w, h, radius := imagecore.ThumbnailMetrics(o.Width, o.Height, o.Radius, tok.Radius.Panel)
 	label := o.Label
 	if label == "" {
 		if item.Title != "" {
@@ -38,7 +28,6 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		}
 	}
 
-	tok := theme.TokensOf(c)
 	btn := ui.ButtonBase(c).
 		Size(w, h).
 		Padding(0).
@@ -81,8 +70,11 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		btn.Transition(ui.ElementTransition{Colors: true, Duration: 140 * time.Millisecond})
 	}
 
-	isLifted := state != nil && state.open && state.paintedOpen && state.item.Image != nil &&
-		(state.item.Trigger == trigger || (item.Origin != (Origin{}) && state.item.Origin == item.Origin))
+	isLifted := state != nil && state.core.IsThumbnailLifted(
+		state.item.Image != nil,
+		state.item.Trigger == trigger,
+		toCoreOrigin(item.Origin),
+	)
 
 	btn.Children(func() {
 		if item.Image != nil {
@@ -92,7 +84,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 			}
 		} else {
 			ui.Text(c, i18n.Text(c, "imageViewerUnavailable", nil)).
-				FontSize(styleTokens.Typography.Caption).
+				FontSize(tok.Typography.Caption).
 				TextColor(tok.Text.Muted)
 		}
 		if !disabled && !isLifted {
@@ -103,7 +95,7 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 			}
 			ui.Box(c).
 				Absolute().End(8).Bottom(8).
-				Size(26, 26).Radius(styleTokens.Radius.Control).Center().
+				Size(26, 26).Radius(tok.Radius.Control).Center().
 				Background(badgeBg).
 				Border(1, media.Border.Control).
 				IgnoreInput(true).
@@ -118,6 +110,13 @@ func Thumbnail(c *ui.Context, state *State, item Item, o ThumbnailOptions) ui.El
 		openItem := item
 		openItem.Trigger = trigger
 		btn.OnClick(func() {
+			if c.WindowHidden() {
+				return
+			}
+			control := c.Resolve(*trigger)
+			if !control.Valid() || control.IsDisabled() {
+				return
+			}
 			req := state.Open(openItem)
 			if o.OnOpen != nil {
 				o.OnOpen(req)

@@ -67,6 +67,7 @@ var responsibilityLayer = map[string]int{
 	"internal/uikernel/statuscore":        0,
 	"internal/uikernel/treetablecore":     0,
 	"internal/uikernel/envcore":           0,
+	"internal/uikernel/imagecore":         0,
 	"internal/uikernel/keybindingscore":   0,
 	"internal/uikernel/backdropcore":      0,
 	"internal/uikernel/bellcore":          0,

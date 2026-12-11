@@ -1,30 +1,21 @@
 package imageviewer
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func fittedScale(imageWidth, imageHeight, stageWidth, stageHeight float32) float32 {
-	if imageWidth > 0 && imageHeight > 0 {
-		scale := min(float32(1), stageWidth/imageWidth, stageHeight/imageHeight)
-		if uimath.FinitePositive(scale) {
-			return scale
-		}
+func renderViewerFooter(c *ui.Context, layout imagecore.StageLayout, item Item, hideCaption bool, tok *theme.Tokens) {
+	title, caption, metadata := item.Title, item.Caption, item.Metadata
+	if hideCaption {
+		title, caption, metadata = "", "", ""
 	}
-	return 1
-}
-
-func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, metadata string, hasImage bool, tok *theme.Tokens) {
-	padX, padY := viewerChromePadding(w)
 	c.Key("viewer-footer")
 	pill := ui.Column(c).
-		Absolute().Bottom(padY).Left(w*0.5).TranslatePercent(-50, 0).
-		MaxWidth(min(float32(640), max(float32(180), w-2*padX))).
+		Absolute().Bottom(layout.FooterPadY).Left(layout.WindowW*0.5).TranslatePercent(-50, 0).
+		MaxWidth(layout.FooterMaxW).
 		MinWidth(0).
 		Padding(6, 12).Gap(2).
 		AlignItems(ui.Center).
@@ -51,9 +42,9 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 			})
 		}
 		sub := caption
-		if hasImage && item.Error != "" {
+		if layout.HasImage && item.Error != "" {
 			sub = item.Error
-		} else if item.Loading && hasImage {
+		} else if item.Loading && layout.HasImage {
 			if sub != "" {
 				sub += " · " + i18n.Text(c, "imageViewerLoading", nil)
 			} else {
@@ -62,7 +53,7 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 		}
 		if sub != "" {
 			col := tok.Text.Muted
-			if hasImage && item.Error != "" {
+			if layout.HasImage && item.Error != "" {
 				col = tok.Status.Danger.Text
 			}
 			ui.Text(c, sub).
@@ -74,55 +65,99 @@ func renderViewerFooter(c *ui.Context, w float32, item Item, title, caption, met
 	})
 }
 
-type stageViewport struct {
-	state                           *State
-	width, height, centerX, centerY float32
+func bindViewerPanShortcuts(c *ui.Context, panel ui.Element, opening viewerOpening, state *State, layout imagecore.StageLayout) {
+	if !layout.CanPan {
+		return
+	}
+	panBy := func(dir imagecore.PanDirection, fast bool) func() {
+		dx, dy := imagecore.PanStepDelta(dir, fast)
+		return opening.action(c, panel, func() {
+			if state.item.Image == nil {
+				return
+			}
+			iw, ih := ui.ImageSize(state.item.Image)
+			state.core.PanBy(dx, dy, iw, ih, layout, false)
+		})
+	}
+	for _, mod := range []ui.Modifiers{0, ui.Shift} {
+		fast := mod == ui.Shift
+		panel.OnShortcut(mod, ui.KeyLeft, panBy(imagecore.PanLeft, fast))
+		panel.OnShortcut(mod, ui.KeyRight, panBy(imagecore.PanRight, fast))
+		panel.OnShortcut(mod, ui.KeyUp, panBy(imagecore.PanUp, fast))
+		panel.OnShortcut(mod, ui.KeyDown, panBy(imagecore.PanDown, fast))
+	}
 }
 
-func (v stageViewport) zoomAround(px, py, next float32, relative bool) {
-	// An Apply can replace the source before the next input-driven build.
-	// Resolve the scale and bounds together against the current source.
-	width, height := ui.ImageSize(v.state.item.Image)
-	if width <= 0 || height <= 0 {
-		return
+func bindViewerStageGestures(
+	c *ui.Context,
+	opening viewerOpening,
+	state *State,
+	layout imagecore.StageLayout,
+	imgRect imagecore.Rect,
+	hidden bool,
+	dismiss func(),
+) {
+	c.Key("stage-surface")
+	stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).KeepFocus()
+	if state.core.BackdropTap() {
+		stage.OnClick(dismiss)
 	}
-	cur := v.state.currentScale(fittedScale(width, height, v.width, v.height))
-	if relative {
-		next *= cur
+	if state.core.DragActive() && layout.CanPan {
+		stage.Cursor(ui.CursorGrabbing)
+	} else if layout.CanPan {
+		stage.Cursor(ui.CursorGrab)
 	}
-	if !uimath.FinitePositive(next) {
-		return
-	}
-	next = clampZoom(next, cur)
-	if next == cur {
-		return
-	}
-	// Direct wheel and pinch inputs track the device without easing.
-	v.state.setScale(cur, next, px-v.centerX, py-v.centerY, relative)
-	nw, nh := width*next, height*next
-	v.state.panX = clampPanAxis(v.state.panX, nw, v.width)
-	v.state.panY = clampPanAxis(v.state.panY, nh, v.height)
-}
 
-func (v stageViewport) liveTargetSpan() (float32, float32, bool) {
-	width, height := ui.ImageSize(v.state.item.Image)
-	if width <= 0 || height <= 0 {
-		return 0, 0, false
-	}
-	cur := v.state.currentScale(fittedScale(width, height, v.width, v.height))
-	tw, th := width*cur, height*cur
-	return tw, th, tw > v.width+0.5 || th > v.height+0.5
-}
+	stage.HandleInput(func(ev ui.InputEvent) bool {
+		if hidden || c.WindowHidden() || !opening.current() {
+			return false
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button != 0 {
+				return false
+			}
+			iw, ih := ui.ImageSize(state.item.Image)
+			onImage := state.item.Image != nil && imagecore.ValidImageSize(iw, ih) && imgRect.Contains(ev.X, ev.Y)
+			switch state.core.PointerDown(ev.X, ev.Y, ev.Clicks, onImage) {
+			case imagecore.PointerDownToggleZoom:
+				state.core.TogglePointZoom(ev.X, ev.Y, iw, ih, layout)
+				return true
+			case imagecore.PointerDownDrag:
+				return true
+			case imagecore.PointerDownNone:
+				return false
+			}
 
-func (v stageViewport) togglePointZoom(px, py float32) {
-	width, height := ui.ImageSize(v.state.item.Image)
-	if width <= 0 || height <= 0 {
-		return
-	}
-	fit := fittedScale(width, height, v.width, v.height)
-	if math.Abs(float64(v.state.currentScale(fit)-fit)) > 0.01 || math.Abs(float64(v.state.panX)) > 1 || math.Abs(float64(v.state.panY)) > 1 {
-		v.state.Fit()
-		return
-	}
-	v.zoomAround(px, py, max(float32(1), fit*2), false)
+		case ui.InputPointerMove:
+			iw, ih := ui.ImageSize(state.item.Image)
+			return state.core.PointerMove(ev.X, ev.Y, iw, ih, layout)
+
+		case ui.InputPointerUp:
+			if ev.Button != 0 {
+				return false
+			}
+			return state.core.PointerUp(ev.X, ev.Y, ev.Canceled)
+
+		case ui.InputZoom:
+			iw, ih := ui.ImageSize(state.item.Image)
+			if state.item.Image == nil || !imagecore.ValidImageSize(iw, ih) || !(ev.Scale > 0) {
+				return false
+			}
+			state.core.ZoomAround(ev.X, ev.Y, ev.Scale, true, iw, ih, layout)
+			return true
+
+		case ui.InputScroll:
+			if state.item.Image == nil {
+				return false
+			}
+			iw, ih := ui.ImageSize(state.item.Image)
+			return state.core.HandleScroll(
+				ev.X, ev.Y, ev.DX, ev.DY,
+				ev.Mods&(ui.Ctrl|ui.Super) != 0, ev.Precise,
+				iw, ih, layout,
+			)
+		}
+		return false
+	})
 }

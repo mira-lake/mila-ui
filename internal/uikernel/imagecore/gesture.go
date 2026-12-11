@@ -1,0 +1,97 @@
+package imagecore
+
+const dragMoveThresholdSq = float32(16)
+
+type stageDrag struct {
+	active, moved, onImage bool
+	startX, startY         float32
+	lastX, lastY           float32
+}
+
+type stageGesture struct {
+	drag        stageDrag
+	backdropTap bool
+}
+
+// PointerDownAction classifies the outcome of a primary pointer press on the
+// modal stage surface.
+type PointerDownAction uint8
+
+const (
+	// PointerDownNone indicates the press was ignored (closed or non-finite coordinates).
+	PointerDownNone PointerDownAction = iota
+	// PointerDownDrag indicates a drag or potential backdrop-tap gesture started.
+	PointerDownDrag
+	// PointerDownToggleZoom indicates a double-click on the image should toggle
+	// point-anchored zoom.
+	PointerDownToggleZoom
+)
+
+// DragActive reports whether a primary pointer drag gesture is currently active.
+func (s *State) DragActive() bool { return s.gesture.drag.active }
+
+// BackdropTap reports whether the most recent completed press was a clean tap
+// on empty backdrop margin outside the image.
+func (s *State) BackdropTap() bool { return s.gesture.backdropTap }
+
+func (s *State) resetGesture() {
+	s.gesture = stageGesture{}
+}
+
+// PointerDown starts a drag/backdrop-tap gesture or recognizes a double-click
+// zoom toggle when pressing on the image.
+func (s *State) PointerDown(x, y float32, clicks int, onImage bool) PointerDownAction {
+	if !s.open || !isFinite(x) || !isFinite(y) {
+		return PointerDownNone
+	}
+	s.gesture.backdropTap = false
+	if clicks >= 2 && onImage {
+		s.gesture.drag = stageDrag{}
+		return PointerDownToggleZoom
+	}
+	s.gesture.drag = stageDrag{
+		active:  true,
+		onImage: onImage,
+		startX:  x,
+		startY:  y,
+		lastX:   x,
+		lastY:   y,
+	}
+	return PointerDownDrag
+}
+
+// PointerMove advances an active drag gesture, marking movement past the tap
+// threshold and applying incremental pan deltas against the live image size.
+func (s *State) PointerMove(x, y, imgW, imgH float32, layout StageLayout) bool {
+	if !s.open || !s.gesture.drag.active || !isFinite(x) || !isFinite(y) {
+		return false
+	}
+	drag := &s.gesture.drag
+	dx, dy := x-drag.startX, y-drag.startY
+	if dx*dx+dy*dy > dragMoveThresholdSq {
+		drag.moved = true
+	}
+	// Another input can zoom or move the image while the button is held.
+	// Apply only this move to the live viewport.
+	s.PanBy(x-drag.lastX, y-drag.lastY, imgW, imgH, layout, true)
+	drag.lastX, drag.lastY = x, y
+	return true
+}
+
+// PointerUp finishes an active drag gesture and sets BackdropTap when the
+// press ended cleanly without canceling, dragging, or starting on the image.
+func (s *State) PointerUp(x, y float32, canceled bool) bool {
+	if !s.gesture.drag.active {
+		return false
+	}
+	moved := s.gesture.drag.moved
+	if !moved && isFinite(x) && isFinite(y) {
+		dx, dy := x-s.gesture.drag.startX, y-s.gesture.drag.startY
+		if dx*dx+dy*dy > dragMoveThresholdSq {
+			moved = true
+		}
+	}
+	s.gesture.backdropTap = !canceled && !moved && !s.gesture.drag.onImage
+	s.gesture.drag = stageDrag{}
+	return true
+}

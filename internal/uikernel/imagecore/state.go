@@ -1,0 +1,670 @@
+package imagecore
+
+import (
+	"math"
+	"strconv"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	minManualScale = float32(0.1)
+	maxManualScale = float32(8.0)
+	zoomStepFactor = float32(1.5)
+
+	scrollDiscreteFactor = float32(1.2)
+	scrollPreciseBase    = 1.0022
+	maxPreciseScrollDY   = 10000.0
+
+	maxPendingActions = 64
+)
+
+var (
+	requestGeneration atomic.Uint64
+	nextImageViewerID atomic.Uint64
+)
+
+// Origin identifies one original image occurrence in a specific window
+// incarnation so focus return, flight geometry, and invalidation never
+// cross-wire slots.
+type Origin struct {
+	Window string
+	Source string
+	Item   string
+}
+
+// Request freezes one opening incarnation so late asynchronous image updates
+// are rejected after close, replacement, or occurrence invalidation.
+type Request struct {
+	Origin     Origin
+	Generation uint64
+}
+
+type zoomMode uint8
+
+const (
+	zoomFit zoomMode = iota
+	zoomCustom
+)
+
+type stageAction uint8
+
+const (
+	actionStepIn stageAction = iota
+	actionStepOut
+	actionSetActual
+)
+
+// PaintAction identifies what the window-scope paint overlay should render on
+// the current build pass.
+type PaintAction uint8
+
+const (
+	// PaintNone indicates the viewer is settled closed and builds no paint layer.
+	PaintNone PaintAction = iota
+	// PaintExitFlight retains the closing generation's flight container until its
+	// exit duration finishes.
+	PaintExitFlight
+	// PaintOpen renders the active modal scrim, image flight layer, and dialog.
+	PaintOpen
+)
+
+// PaintStep summarizes the resolved paint lifecycle transition for one frame.
+type PaintStep struct {
+	Action         PaintAction
+	Generation     uint64
+	ReduceMotion   bool
+	NeedInvalidate bool
+}
+
+// State owns toolkit-independent presentation, lifecycle, viewport zoom/pan,
+// paint exit timing, and pointer gesture state for one single-image viewer.
+// The zero value is closed and ready to use without a constructor.
+type State struct {
+	instanceID  uint64
+	instanceKey string
+
+	paintedOpen       bool
+	paintedGeneration uint64
+	exitActive        bool
+	exitStart         time.Time
+
+	open          bool
+	req           Request
+	mode          zoomMode
+	scale         float32
+	panX          float32
+	panY          float32
+	immediate     bool
+	lastFitScale  float32
+	lastEffective float32
+
+	pending    [maxPendingActions]stageAction
+	pendingLen uint8
+
+	cachedPctValid bool
+	cachedPctScale float32
+	cachedPctText  string
+
+	gesture stageGesture
+}
+
+// InstanceKey returns a stable per-state hexadecimal identifier used to scope
+// overlay owners, modal dialogs, and toolbar keys within a window.
+func (s *State) InstanceKey() string {
+	if s.instanceID == 0 {
+		s.instanceID = nextImageViewerID.Add(1)
+		s.instanceKey = strconv.FormatUint(s.instanceID, 16)
+	}
+	return s.instanceKey
+}
+
+// Open freezes origin's occurrence identity, increments the global request
+// generation, resets zoom, pan, queued commands, and gestures, and opens the
+// viewer.
+func (s *State) Open(origin Origin) Request {
+	s.req = Request{
+		Origin:     origin,
+		Generation: requestGeneration.Add(1),
+	}
+	s.open = true
+	s.resetViewport()
+	s.lastFitScale = 0
+	s.lastEffective = 0
+	s.clearScalePercentCache()
+	s.resetGesture()
+	return s.req
+}
+
+// Close dismisses the viewer, advances the request generation so late updates
+// fail, releases retained origin strings, and clears active gestures and queued
+// commands.
+func (s *State) Close() {
+	s.open = false
+	s.req = Request{Generation: requestGeneration.Add(1)}
+	s.clearScalePercentCache()
+	s.resetGesture()
+	s.clearPending()
+}
+
+// Invalidate closes the viewer and rejects pending updates only when the
+// currently open occurrence matches origin. It reports whether it closed.
+func (s *State) Invalidate(origin Origin) bool {
+	if !s.open || s.req.Origin != origin {
+		return false
+	}
+	s.Close()
+	return true
+}
+
+// ApplyUpgrade validates that req matches the live opening and origin matches
+// req.Origin, then updates viewport bookkeeping for a source replacement. If a
+// higher-resolution image replaces an earlier preview while zoomed manually,
+// ApplyUpgrade preserves the on-screen DIP scale so the viewport does not jump
+// unexpectedly.
+func (s *State) ApplyUpgrade(req Request, origin Origin, oldW, oldH, newW, newH float32) bool {
+	if !s.open || req != s.req || origin != req.Origin {
+		return false
+	}
+	validOld := ValidImageSize(oldW, oldH)
+	validNew := ValidImageSize(newW, newH)
+	if !validNew || (s.mode == zoomFit && (!validOld || oldW != newW || oldH != newH)) {
+		// A zoom command before the next layout must use the new fit scale.
+		s.lastFitScale = 0
+	} else if s.mode == zoomCustom && validOld && validNew && oldW != newW {
+		adjusted := float32(float64(s.scale) * (float64(oldW) / float64(newW)))
+		if finitePositive(adjusted) {
+			s.scale = adjusted
+		}
+	}
+	return true
+}
+
+// IsOpen reports whether the viewer is currently open.
+func (s *State) IsOpen() bool { return s.open }
+
+// Request returns the active or most recent request token.
+func (s *State) Request() Request { return s.req }
+
+// IsCurrent reports whether the viewer is open on generation.
+func (s *State) IsCurrent(generation uint64) bool {
+	return s.open && s.req.Generation == generation
+}
+
+// PaintedOpen reports whether the viewer has already painted its open state on
+// a prior frame.
+func (s *State) PaintedOpen() bool { return s.paintedOpen }
+
+// IsThumbnailLifted reports whether a thumbnail trigger's image is currently
+// lifted into the painted open viewer stage so the resting slot stays hidden.
+func (s *State) IsThumbnailLifted(hasActiveImage, sameTrigger bool, itemOrigin Origin) bool {
+	return s.open && s.paintedOpen && hasActiveImage &&
+		(sameTrigger || (itemOrigin != (Origin{}) && s.req.Origin == itemOrigin))
+}
+
+// IsFitted reports whether the viewer is resting in fit-to-stage mode with zero
+// pan offset.
+func (s *State) IsFitted() bool {
+	return s.mode == zoomFit && s.panX == 0 && s.panY == 0
+}
+
+// EffectiveScale returns the most recently resolved DIP scale factor, or 1 when
+// not yet laid out.
+func (s *State) EffectiveScale() float32 {
+	if s.mode == zoomCustom && finitePositive(s.scale) {
+		return s.scale
+	}
+	if finitePositive(s.lastEffective) {
+		return s.lastEffective
+	}
+	return 1
+}
+
+// Pan returns the current stage center offset in DIPs.
+func (s *State) Pan() (x, y float32) {
+	return s.panX, s.panY
+}
+
+// Immediate reports whether the latest viewport change should apply without
+// zoom/pan easing on the next paint pass.
+func (s *State) Immediate() bool { return s.immediate }
+
+// ClearImmediate resets the one-frame immediate-paint flag after rendering.
+func (s *State) ClearImmediate() { s.immediate = false }
+
+// Fit returns the image to the available stage bounds and centers the viewport.
+func (s *State) Fit() {
+	if !s.open {
+		return
+	}
+	s.resetViewport()
+}
+
+// ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
+// centers or clamps the viewport on the next layout pass.
+func (s *State) ActualSize() {
+	s.zoom(actionSetActual)
+}
+
+// ZoomIn steps magnification up around the stage center without reversing when
+// the fitted scale lies outside manual limits.
+func (s *State) ZoomIn() {
+	s.zoom(actionStepIn)
+}
+
+// ZoomOut steps magnification down around the stage center without reversing
+// when the fitted scale lies outside manual limits.
+func (s *State) ZoomOut() {
+	s.zoom(actionStepOut)
+}
+
+// NeedsPaintLayer reports whether the viewer currently requires an active
+// layout-watched paint overlay (open, painted open, or mid-exit flight).
+func (s *State) NeedsPaintLayer(now time.Time, exitDuration time.Duration) bool {
+	return s.open || s.paintedOpen || s.exitFlightActive(now, exitDuration)
+}
+
+// SuspendPaint suspends the open overlay while the retained owner has no usable
+// layout or is disabled. It resets gestures, cancels any exit flight timer, and
+// reports whether thumbnails outside the hidden route need an invalidation.
+func (s *State) SuspendPaint() (needInvalidate bool) {
+	s.resetGesture()
+	s.exitActive = false
+	s.exitStart = time.Time{}
+	if s.paintedOpen {
+		s.paintedOpen = false
+		return true
+	}
+	return false
+}
+
+// AdvancePaint steps the open/closing paint lifecycle for one frame. It guards
+// against non-monotonic clocks by expiring an active exit flight whenever now
+// precedes the recorded exit start or reaches exitDuration.
+func (s *State) AdvancePaint(now time.Time, reduceMotion, windowHidden bool, exitDuration time.Duration) PaintStep {
+	if !s.open {
+		if s.paintedOpen {
+			s.paintedOpen = false
+			if !reduceMotion && exitDuration > 0 {
+				s.exitActive = true
+				s.exitStart = now
+			} else {
+				s.exitActive = false
+				s.exitStart = time.Time{}
+			}
+		}
+		if reduceMotion {
+			s.exitActive = false
+			s.exitStart = time.Time{}
+		}
+		if s.exitFlightActive(now, exitDuration) {
+			return PaintStep{
+				Action:       PaintExitFlight,
+				Generation:   s.paintedGeneration,
+				ReduceMotion: reduceMotion,
+			}
+		}
+		return PaintStep{Action: PaintNone, ReduceMotion: reduceMotion}
+	}
+
+	s.exitActive = false
+	s.exitStart = time.Time{}
+	// Returning to the same open image does not start another opening flight.
+	reduceMotion = reduceMotion || (!s.paintedOpen && s.paintedGeneration == s.req.Generation)
+	needInvalidate := false
+	if !s.paintedOpen {
+		s.paintedOpen = true
+		needInvalidate = true
+	}
+	s.paintedGeneration = s.req.Generation
+	if windowHidden {
+		s.resetGesture()
+	}
+	return PaintStep{
+		Action:         PaintOpen,
+		Generation:     s.paintedGeneration,
+		ReduceMotion:   reduceMotion,
+		NeedInvalidate: needInvalidate,
+	}
+}
+
+func (s *State) exitFlightActive(now time.Time, exitDuration time.Duration) bool {
+	if !s.exitActive || exitDuration <= 0 {
+		s.exitActive = false
+		s.exitStart = time.Time{}
+		return false
+	}
+	elapsed := now.Sub(s.exitStart)
+	if elapsed < 0 || elapsed >= exitDuration {
+		s.exitActive = false
+		s.exitStart = time.Time{}
+		return false
+	}
+	return true
+}
+
+// ResolveStage computes the stage and caption-clearance geometry, replays any
+// queued pre-layout zoom commands against the fresh fit scale, resolves the
+// effective scale, and clamps pan bounds for the current frame.
+func (s *State) ResolveStage(in StageInput) StageLayout {
+	w := finitePositiveOr(in.WindowW, 1)
+	h := finitePositiveOr(in.WindowH, 1)
+
+	hasTitle := !in.HideCaption && in.HasTitle
+	hasCaption := !in.HideCaption && in.HasCaption
+	hasMetadata := !in.HideCaption && in.HasMetadata
+
+	hasImage := in.HasImage && ValidImageSize(in.ImageW, in.ImageH)
+	var iw, ih float32
+	if hasImage {
+		iw, ih = in.ImageW, in.ImageH
+	}
+
+	hasTopLine := hasTitle || hasMetadata
+	hasSubLine := hasCaption || (hasImage && (in.Loading || in.HasError))
+	hasFooter := hasTopLine || hasSubLine
+
+	sidePad := float32(24)
+	if w < narrowStageSideWidth {
+		sidePad = 12
+	}
+	chromePadX, chromePadY := chromePadding(w)
+	topPad := stageTopPadding
+	bottomPad := stageBottomPadding
+	if hasFooter {
+		footerH := footerSingleLineH
+		if hasTopLine && hasSubLine {
+			footerH = footerTwoLineH
+		}
+		bottomPad = chromePadY + footerH + footerClearanceGap
+	}
+
+	stageW := max(float32(1), w-2*sidePad)
+	stageH := max(float32(1), h-topPad-bottomPad)
+	stage := Rect{X: sidePad, Y: topPad, W: stageW, H: stageH}
+	stageCX := stage.X + stageW*0.5
+	stageCY := stage.Y + stageH*0.5
+
+	fit := fittedScale(iw, ih, stageW, stageH)
+	s.lastFitScale = 0
+	if hasImage {
+		s.lastFitScale = fit
+		if s.pendingLen > 0 {
+			queued := s.pending
+			count := int(s.pendingLen)
+			s.clearPending()
+			for i := range count {
+				s.zoom(queued[i])
+			}
+		}
+	}
+
+	scale := s.currentScale(fit)
+	s.lastEffective = scale
+
+	var fitW, fitH, targetW, targetH float32
+	if hasImage {
+		fitW = finiteNonNegative(iw * fit)
+		fitH = finiteNonNegative(ih * fit)
+		targetW = finiteNonNegative(iw * scale)
+		targetH = finiteNonNegative(ih * scale)
+	}
+	s.panX = clampPanAxis(s.panX, targetW, stageW)
+	s.panY = clampPanAxis(s.panY, targetH, stageH)
+
+	canPan := hasImage && (targetW > stageW+0.5 || targetH > stageH+0.5)
+	return StageLayout{
+		WindowW:    w,
+		WindowH:    h,
+		ImageW:     iw,
+		ImageH:     ih,
+		HasImage:   hasImage,
+		HasFooter:  hasFooter,
+		stage:      stage,
+		CenterX:    stageCX,
+		CenterY:    stageCY,
+		FitScale:   fit,
+		Scale:      scale,
+		FitW:       fitW,
+		FitH:       fitH,
+		TargetW:    targetW,
+		TargetH:    targetH,
+		CanPan:     canPan,
+		EmptyMaxW:  min(float32(360), max(float32(160), w-32)),
+		FooterMaxW: min(float32(640), max(float32(180), w-2*chromePadX)),
+		FooterPadY: chromePadY,
+	}
+}
+
+// ZoomAround magnifies or shrinks around the window point (px, py) against the
+// live image size and stage bounds, keeping the pixel under the pointer
+// anchored while clamping scale and pan bounds.
+func (s *State) ZoomAround(px, py, next float32, relative bool, imgW, imgH float32, layout StageLayout) bool {
+	// An Apply can replace the source before the next input-driven build.
+	// Resolve the scale and bounds together against the current source.
+	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(px) || !isFinite(py) || !layout.stage.valid() || !isFinite(layout.CenterX) || !isFinite(layout.CenterY) {
+		return false
+	}
+	cur := s.currentScale(fittedScale(imgW, imgH, layout.stage.W, layout.stage.H))
+	if relative {
+		if !finitePositive(next) {
+			return false
+		}
+		next = float32(float64(next) * float64(cur))
+	}
+	if !finitePositive(next) {
+		return false
+	}
+	next = clampZoom(next, cur)
+	if next == cur {
+		return false
+	}
+	// Direct wheel and pinch inputs track the device without easing.
+	s.setScale(cur, next, px-layout.CenterX, py-layout.CenterY, relative)
+	nw, nh := finiteNonNegative(imgW*next), finiteNonNegative(imgH*next)
+	s.panX = clampPanAxis(s.panX, nw, layout.stage.W)
+	s.panY = clampPanAxis(s.panY, nh, layout.stage.H)
+	return true
+}
+
+// TogglePointZoom switches between the fitted view and a magnified view
+// anchored at (px, py) on double-click.
+func (s *State) TogglePointZoom(px, py, imgW, imgH float32, layout StageLayout) bool {
+	if !s.open || !ValidImageSize(imgW, imgH) || !isFinite(px) || !isFinite(py) || !layout.stage.valid() {
+		return false
+	}
+	fit := fittedScale(imgW, imgH, layout.stage.W, layout.stage.H)
+	if math.Abs(float64(s.currentScale(fit)-fit)) > 0.01 || math.Abs(float64(s.panX)) > 1 || math.Abs(float64(s.panY)) > 1 {
+		s.Fit()
+		return true
+	}
+	return s.ZoomAround(px, py, max(float32(1), fit*2), false, imgW, imgH, layout)
+}
+
+// PanBy translates the viewport by (dx, dy) DIPs against the live image size
+// and clamps to legal stage pan bounds.
+func (s *State) PanBy(dx, dy, imgW, imgH float32, layout StageLayout, immediate bool) bool {
+	if !s.open || !isFinite(dx) || !isFinite(dy) || !layout.stage.valid() {
+		return false
+	}
+	tw, th, panable := s.liveTargetSpan(imgW, imgH, layout.stage.W, layout.stage.H)
+	if !panable {
+		return false
+	}
+	s.panX = clampPanAxis(s.panX+dx, tw, layout.stage.W)
+	s.panY = clampPanAxis(s.panY+dy, th, layout.stage.H)
+	s.immediate = immediate
+	return true
+}
+
+// HandleScroll applies wheel zoom (discrete notch or modifier-held precise
+// scroll) or 2D precise trackpad panning against the live image dimensions.
+// It reports whether the scroll event was consumed.
+func (s *State) HandleScroll(px, py, dx, dy float32, zoomMod, precise bool, imgW, imgH float32, layout StageLayout) bool {
+	if !s.open || !ValidImageSize(imgW, imgH) || !layout.stage.valid() {
+		return false
+	}
+	if zoomMod || !precise {
+		if !isFinite(dy) || dy == 0 {
+			return true
+		}
+		var factor float32
+		if !precise {
+			if dy < 0 {
+				factor = scrollDiscreteFactor
+			} else {
+				factor = 1 / scrollDiscreteFactor
+			}
+		} else {
+			clampedDY := max(-maxPreciseScrollDY, min(maxPreciseScrollDY, float64(-dy)))
+			factor = float32(math.Pow(scrollPreciseBase, clampedDY))
+		}
+		s.ZoomAround(px, py, factor, true, imgW, imgH, layout)
+		return true
+	}
+	s.PanBy(-dx, -dy, imgW, imgH, layout, true)
+	return true
+}
+
+func (s *State) liveTargetSpan(imgW, imgH, stageW, stageH float32) (float32, float32, bool) {
+	if !ValidImageSize(imgW, imgH) || !finitePositive(stageW) || !finitePositive(stageH) {
+		return 0, 0, false
+	}
+	cur := s.currentScale(fittedScale(imgW, imgH, stageW, stageH))
+	tw, th := imgW*cur, imgH*cur
+	if !finitePositive(tw) || !finitePositive(th) {
+		return 0, 0, false
+	}
+	return tw, th, tw > stageW+0.5 || th > stageH+0.5
+}
+
+func (s *State) zoom(action stageAction) {
+	if !s.open {
+		return
+	}
+	if !finitePositive(s.lastFitScale) {
+		s.enqueuePending(action)
+		return
+	}
+	cur := s.currentScale(s.lastFitScale)
+	next := float32(1)
+	switch action {
+	case actionStepIn:
+		next = clampZoom(cur*zoomStepFactor, cur)
+	case actionStepOut:
+		next = clampZoom(cur/zoomStepFactor, cur)
+	}
+	// Choosing 1:1 is explicit even when the fitted image already has that scale.
+	if next != cur || action == actionSetActual {
+		s.setScale(cur, next, 0, 0, false)
+	}
+}
+
+// enqueuePending records pre-layout zoom actions in a bounded FIFO buffer so
+// queued commands before the first stage pass never allocate or grow without
+// bound. Once full, ActualSize supersedes earlier zoom steps (because 1:1
+// resets scale regardless of prior relative steps), while relative steps use a
+// pure FIFO shift-and-append policy so nonlinear manual clamp saturation
+// preserves the final replay result.
+func (s *State) enqueuePending(action stageAction) {
+	if int(s.pendingLen) < len(s.pending) {
+		s.pending[s.pendingLen] = action
+		s.pendingLen++
+		return
+	}
+	if action == actionSetActual {
+		s.pending[0] = actionSetActual
+		s.pendingLen = 1
+		return
+	}
+	copy(s.pending[:], s.pending[1:])
+	s.pending[len(s.pending)-1] = action
+}
+
+func (s *State) clearScalePercentCache() {
+	s.cachedPctValid = false
+	s.cachedPctScale = 0
+	s.cachedPctText = ""
+}
+
+func (s *State) clearPending() {
+	for i := range int(s.pendingLen) {
+		s.pending[i] = 0
+	}
+	s.pendingLen = 0
+}
+
+func (s *State) resetViewport() {
+	s.mode = zoomFit
+	s.scale = 0
+	s.panX = 0
+	s.panY = 0
+	s.immediate = false
+	s.clearPending()
+}
+
+func (s *State) currentScale(fit float32) float32 {
+	if s.mode == zoomCustom && finitePositive(s.scale) {
+		return s.scale
+	}
+	if finitePositive(fit) {
+		return fit
+	}
+	return 1
+}
+
+func (s *State) setScale(cur, next, anchorX, anchorY float32, immediate bool) {
+	if !finitePositive(cur) || !finitePositive(next) {
+		return
+	}
+	ratio := float64(next) / float64(cur)
+	if !isFinite64(ratio) || ratio <= 0 {
+		return
+	}
+	ax := float64(finiteOrZero(anchorX))
+	ay := float64(finiteOrZero(anchorY))
+	px := float64(finiteOrZero(s.panX)) + (ax-float64(finiteOrZero(s.panX)))*(1-ratio)
+	py := float64(finiteOrZero(s.panY)) + (ay-float64(finiteOrZero(s.panY)))*(1-ratio)
+	s.panX = finiteOrZero(float32(px))
+	s.panY = finiteOrZero(float32(py))
+	s.mode = zoomCustom
+	s.scale = next
+	s.immediate = immediate
+}
+
+// A fitted or resolution-preserving scale can lie outside manual limits.
+// Allow steps back toward those limits without jumping to the nearest limit.
+func clampZoom(next, current float32) float32 {
+	if !finitePositive(current) {
+		current = 1
+	}
+	if math.IsNaN(float64(next)) {
+		return current
+	}
+	lo := min(minManualScale, current)
+	hi := max(maxManualScale, current)
+	if next < lo {
+		return lo
+	}
+	if next > hi {
+		return hi
+	}
+	return next
+}
+
+func clampPanAxis(pan, imgSpan, stageSpan float32) float32 {
+	if math.IsNaN(float64(pan)) || !finitePositive(imgSpan) || !finitePositive(stageSpan) || imgSpan <= stageSpan {
+		return 0
+	}
+	limit := (imgSpan - stageSpan) * 0.5
+	if !finitePositive(limit) {
+		return 0
+	}
+	if pan < -limit {
+		return -limit
+	}
+	if pan > limit {
+		return limit
+	}
+	return pan
+}

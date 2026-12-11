@@ -1,23 +1,8 @@
 package imageviewer
 
 import (
-	"strconv"
-	"sync/atomic"
-	"time"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-)
-
-const (
-	minManualScale = float32(0.1)
-	maxManualScale = float32(8.0)
-	zoomStepFactor = float32(1.5)
-)
-
-var (
-	requestGeneration atomic.Uint64
-	nextImageViewerID atomic.Uint64
+	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 )
 
 // Origin identifies one original image occurrence in a specific window
@@ -51,57 +36,40 @@ type Item struct {
 	Error    string
 }
 
-type zoomMode uint8
-
-const (
-	zoomFit zoomMode = iota
-	zoomCustom
-)
-
-type stageAction uint8
-
-const (
-	actionStepIn stageAction = iota
-	actionStepOut
-	actionSetActual
-)
-
-type stageDrag struct {
-	active, moved, onImage bool
-	startX, startY         float32
-	lastX, lastY           float32
-}
-
 // State owns single-image viewer presentation and viewport state for one
 // window. Retain State on the caller's window model; never store Elements or
 // Contexts in it. Mutate on the UI thread or inside Window.Update.
 type State struct {
-	instanceID        uint64
-	paintedOpen       bool
-	paintedGeneration uint64
-	paintUntil        time.Time
-	open              bool
-	req               Request
-	item              Item
-	mode              zoomMode
-	scale             float32
-	panX              float32
-	panY              float32
-	immediate         bool
-
-	pending       []stageAction
-	lastFitScale  float32
-	lastEffective float32
-
-	drag        stageDrag
-	backdropTap bool
+	core imagecore.State
+	item Item
 }
 
-func (s *State) stateID() string {
-	if s.instanceID == 0 {
-		s.instanceID = nextImageViewerID.Add(1)
+func toCoreOrigin(o Origin) imagecore.Origin {
+	return imagecore.Origin{Window: o.Window, Source: o.Source, Item: o.Item}
+}
+
+func fromCoreOrigin(o imagecore.Origin) Origin {
+	return Origin{Window: o.Window, Source: o.Source, Item: o.Item}
+}
+
+func toCoreRequest(r Request) imagecore.Request {
+	return imagecore.Request{Origin: toCoreOrigin(r.Origin), Generation: r.Generation}
+}
+
+func fromCoreRequest(r imagecore.Request) Request {
+	return Request{Origin: fromCoreOrigin(r.Origin), Generation: r.Generation}
+}
+
+func toCoreRect(r ui.Rect) imagecore.Rect {
+	return imagecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func (s *State) hasLiveImage() bool {
+	if s == nil || s.item.Image == nil {
+		return false
 	}
-	return strconv.FormatUint(s.instanceID, 16)
+	iw, ih := ui.ImageSize(s.item.Image)
+	return imagecore.ValidImageSize(iw, ih)
 }
 
 // Open freezes item's occurrence identity, increments the request generation,
@@ -110,16 +78,9 @@ func (s *State) Open(item Item) Request {
 	if s == nil {
 		return Request{}
 	}
-
-	s.req.Generation = requestGeneration.Add(1)
-	s.req.Origin = item.Origin
+	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
-	s.open = true
-	s.resetViewport()
-	s.lastFitScale = 0
-	s.lastEffective = 0
-	s.resetGesture()
-	return s.req
+	return fromCoreRequest(req)
 }
 
 // Close dismisses the viewer, advances the request generation so late updates
@@ -128,21 +89,17 @@ func (s *State) Close() {
 	if s == nil {
 		return
 	}
-
-	s.open = false
-	s.req.Generation = requestGeneration.Add(1)
+	s.core.Close()
 	s.item = Item{}
-	s.resetGesture()
-	s.pending = nil
 }
 
 // Invalidate closes the viewer and rejects pending updates only when the
 // currently open occurrence matches origin. It reports whether it closed.
 func (s *State) Invalidate(origin Origin) bool {
-	if s == nil || !s.open || s.req.Origin != origin {
+	if s == nil || !s.core.Invalidate(toCoreOrigin(origin)) {
 		return false
 	}
-	s.Close()
+	s.item = Item{}
 	return true
 }
 
@@ -151,42 +108,36 @@ func (s *State) Invalidate(origin Origin) bool {
 // earlier preview while zoomed manually, Apply preserves the on-screen DIP
 // scale so the viewport does not jump unexpectedly.
 func (s *State) Apply(req Request, item Item) bool {
-	if s == nil || !s.open || req != s.req || item.Origin != req.Origin {
+	if s == nil {
 		return false
 	}
 	oldW, oldH := ui.ImageSize(s.item.Image)
 	newW, newH := ui.ImageSize(item.Image)
+	if !s.core.ApplyUpgrade(toCoreRequest(req), toCoreOrigin(item.Origin), oldW, oldH, newW, newH) {
+		return false
+	}
 	if item.Trigger == nil {
 		item.Trigger = s.item.Trigger
-	}
-	if newW <= 0 || newH <= 0 || s.mode == zoomFit && (oldW != newW || oldH != newH) {
-		// A zoom command before the next layout must use the new fit scale.
-		s.lastFitScale = 0
-	} else if s.mode == zoomCustom && oldW > 0 && newW > 0 && oldW != newW {
-		adjusted := s.scale * (oldW / newW)
-		if uimath.FinitePositive(adjusted) {
-			s.scale = adjusted
-		}
 	}
 	s.item = item
 	return true
 }
 
 // IsOpen reports whether the viewer is currently open.
-func (s *State) IsOpen() bool { return s != nil && s.open }
+func (s *State) IsOpen() bool { return s != nil && s.core.IsOpen() }
 
 // Request returns the active or most recent request token.
 func (s *State) Request() Request {
 	if s == nil {
 		return Request{}
 	}
-	return s.req
+	return fromCoreRequest(s.core.Request())
 }
 
 // Current returns a snapshot of the currently displayed item, or a zero Item
 // when closed.
 func (s *State) Current() Item {
-	if s == nil || !s.open {
+	if s == nil || !s.core.IsOpen() {
 		return Item{}
 	}
 	return s.item
@@ -195,7 +146,7 @@ func (s *State) Current() Item {
 // IsFitted reports whether the viewer is resting in fit-to-stage mode with zero
 // pan offset.
 func (s *State) IsFitted() bool {
-	return s != nil && s.mode == zoomFit && s.panX == 0 && s.panY == 0
+	return s != nil && s.core.IsFitted()
 }
 
 // EffectiveScale returns the most recently resolved DIP scale factor, or 1 when
@@ -204,13 +155,7 @@ func (s *State) EffectiveScale() float32 {
 	if s == nil {
 		return 1
 	}
-	if s.mode == zoomCustom && s.scale > 0 {
-		return s.scale
-	}
-	if s.lastEffective > 0 {
-		return s.lastEffective
-	}
-	return 1
+	return s.core.EffectiveScale()
 }
 
 // Pan returns the current stage center offset in DIPs.
@@ -218,15 +163,15 @@ func (s *State) Pan() (x, y float32) {
 	if s == nil {
 		return 0, 0
 	}
-	return s.panX, s.panY
+	return s.core.Pan()
 }
 
 // Fit returns the image to the available stage bounds and centers the viewport.
 func (s *State) Fit() {
-	if s == nil || !s.open {
+	if s == nil {
 		return
 	}
-	s.resetViewport()
+	s.core.Fit()
 }
 
 // Reset is an alias for Fit, restoring the fitted stage scale and centered pan.
@@ -235,86 +180,26 @@ func (s *State) Reset() { s.Fit() }
 // ActualSize sets zoom to 1:1 (one source pixel or SVG unit per DIP) and
 // centers or clamps the viewport on the next layout pass.
 func (s *State) ActualSize() {
-	s.zoom(actionSetActual)
+	if s == nil {
+		return
+	}
+	s.core.ActualSize()
 }
 
 // ZoomIn steps magnification up around the stage center without reversing when
 // the fitted scale lies outside manual limits.
 func (s *State) ZoomIn() {
-	s.zoom(actionStepIn)
+	if s == nil {
+		return
+	}
+	s.core.ZoomIn()
 }
 
 // ZoomOut steps magnification down around the stage center without reversing
 // when the fitted scale lies outside manual limits.
 func (s *State) ZoomOut() {
-	s.zoom(actionStepOut)
-}
-
-func (s *State) zoom(action stageAction) {
-	if s == nil || !s.open {
+	if s == nil {
 		return
 	}
-	if s.lastFitScale <= 0 {
-		s.pending = append(s.pending, action)
-		return
-	}
-	cur := s.currentScale(s.lastFitScale)
-	next := float32(1)
-	switch action {
-	case actionStepIn:
-		next = clampZoom(cur*zoomStepFactor, cur)
-	case actionStepOut:
-		next = clampZoom(cur/zoomStepFactor, cur)
-	}
-	// Choosing 1:1 is explicit even when the fitted image already has that scale.
-	if next != cur || action == actionSetActual {
-		s.setScale(cur, next, 0, 0, false)
-	}
-}
-
-func (s *State) resetViewport() {
-	s.mode = zoomFit
-	s.scale = 0
-	s.panX = 0
-	s.panY = 0
-	s.immediate = false
-	s.pending = nil
-}
-
-func (s *State) resetGesture() {
-	s.drag = stageDrag{}
-	s.backdropTap = false
-}
-
-func (s *State) currentScale(fit float32) float32 {
-	if s.mode == zoomCustom && uimath.FinitePositive(s.scale) {
-		return s.scale
-	}
-	if uimath.FinitePositive(fit) {
-		return fit
-	}
-	return 1
-}
-
-func (s *State) setScale(cur, next, anchorX, anchorY float32, immediate bool) {
-	ratio := next / cur
-	s.panX += (anchorX - s.panX) * (1 - ratio)
-	s.panY += (anchorY - s.panY) * (1 - ratio)
-	s.mode = zoomCustom
-	s.scale = next
-	s.immediate = immediate
-}
-
-// A fitted or resolution-preserving scale can lie outside manual limits.
-// Allow steps back toward those limits without jumping to the nearest limit.
-func clampZoom(next, current float32) float32 {
-	return max(min(minManualScale, current), min(max(maxManualScale, current), next))
-}
-
-func clampPanAxis(pan, imgSpan, stageSpan float32) float32 {
-	if imgSpan <= stageSpan || stageSpan <= 0 {
-		return 0
-	}
-	limit := (imgSpan - stageSpan) * 0.5
-	return max(-limit, min(limit, pan))
+	s.core.ZoomOut()
 }
