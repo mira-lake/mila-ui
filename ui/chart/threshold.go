@@ -1,13 +1,11 @@
 package chart
 
 import (
-	"cmp"
 	"math"
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,29 +26,56 @@ func thresholdBadgeKey(index int, label string) string {
 	return "threshold-" + strconv.Itoa(index) + "-" + label
 }
 
-func trendThresholds(thresholds []LineChartThreshold, scale chart.Linear, format func(float64) string, t theme.Tokens) []trendThreshold {
-	var visible []trendThreshold
-	for _, v := range thresholds {
-		if !lineFinite(v.Value) || v.Value < scale.Lo || v.Value > scale.Hi {
-			continue
-		}
-		label := v.Label + " · " + format(v.Value)
-		rule, ink := v.Color, v.Color
+type thresholdScratch struct {
+	values   []float64
+	labels   []string
+	filtered []chartcore.VisibleThreshold
+	widths   []float32
+	heights  []float32
+	tops     []float32
+}
+
+func (s *thresholdScratch) fillValues(thresholds []LineChartThreshold) []float64 {
+	if len(thresholds) == 0 {
+		return nil
+	}
+	s.values = chartcore.ResizeSlice(s.values, len(thresholds))
+	for i, th := range thresholds {
+		s.values[i] = th.Value
+	}
+	return s.values
+}
+
+func (s *thresholdScratch) filter(thresholds []LineChartThreshold, scale chartcore.Linear, format func(float64) string, t theme.Tokens) []trendThreshold {
+	if len(thresholds) == 0 {
+		return nil
+	}
+	n := len(thresholds)
+	s.values = chartcore.ResizeSlice(s.values, n)
+	s.labels = chartcore.ResizeSlice(s.labels, n)
+	for i, v := range thresholds {
+		s.values[i], s.labels[i] = v.Value, v.Label
+	}
+	s.filtered = chartcore.FilterThresholds(s.filtered, s.values, s.labels, scale, format)
+	if len(s.filtered) == 0 {
+		return nil
+	}
+	visible := make([]trendThreshold, len(s.filtered))
+	for i, f := range s.filtered {
+		src := thresholds[f.Index]
+		rule, ink := src.Color, src.Color
 		if rule == (ui.Color{}) {
 			rule, ink = t.Chart.Threshold, t.Status.Warning.Text
 		}
-		visible = append(visible, trendThreshold{
-			value: v.Value, label: label, rule: rule, ink: ink,
-		})
+		visible[i] = trendThreshold{value: f.Value, label: f.Label, rule: rule, ink: ink}
 	}
-	slices.SortStableFunc(visible, func(a, b trendThreshold) int { return cmp.Compare(b.value, a.value) })
 	return visible
 }
 
 // placeThresholds keeps badges above their rules where possible. In descending
 // value order, push collisions down, then pack back from the bottom edge.
 // The returned strip stays clear for labels even while inspecting the last point.
-func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear, t theme.Tokens) (strip float32, below bool) {
+func placeThresholds(c *ui.Context, scratch *thresholdScratch, labels []trendThreshold, scale chartcore.Linear, t theme.Tokens) (strip float32, below bool) {
 	if len(labels) == 0 {
 		return 0, false
 	}
@@ -60,34 +85,26 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 	layer.Children(func() {
 		// Only these unwrapped badges feed the fit calculation. Keep their
 		// native layout when the wrapping key below the plot is visible.
-		ready := true
-		var next, widest float32
+		n := len(labels)
+		scratch.values = chartcore.ResizeSlice(scratch.values, n)
+		scratch.widths = chartcore.ResizeSlice(scratch.widths, n)
+		scratch.heights = chartcore.ResizeSlice(scratch.heights, n)
+		scratch.tops = chartcore.ResizeSlice(scratch.tops, n)
 		for i := range labels {
 			b := &labels[i]
 			badges[i] = b.badge(c.Key(thresholdBadgeKey(i, b.label)), t).
 				Absolute().Right(thresholdInset).Top(0).NoWrap()
 			bounds := badges[i].LayoutBounds()
 			b.width, b.height = bounds.W, bounds.H
-			ready = ready && b.height > 0
-			b.top = max(next, (1-scale.At(b.value))*plot.H-b.height)
-			next = b.top + b.height + thresholdGap
-			widest = max(widest, b.width)
+			scratch.values[i], scratch.widths[i], scratch.heights[i] = b.value, b.width, b.height
 		}
-		bottom := plot.H
-		for i := len(labels) - 1; i >= 0; i-- {
-			b := &labels[i]
-			b.top = min(b.top, bottom-b.height)
-			bottom = b.top - thresholdGap
-		}
-		strip = widest + 2*thresholdInset
-		// Use a wrapping key below the axes if the column is too tall or
-		// would take the space for an ordinary reading. Hover won't move it.
-		below = !ready || labels[0].top < 0 || plot.W-strip < readoutMinWidth+2*trendReadoutInset
-		for i, b := range labels {
+		strip, below = chartcore.LayoutThresholds(scratch.tops, scratch.values, scratch.widths, scratch.heights, scale, plot.W, plot.H, thresholdGap, thresholdInset, readoutMinWidth, trendReadoutInset)
+		for i := range labels {
+			labels[i].top = scratch.tops[i]
 			if below {
 				badges[i].Invisible()
 			} else {
-				badges[i].Top(b.top)
+				badges[i].Top(labels[i].top)
 			}
 		}
 	})
@@ -109,9 +126,6 @@ func placeThresholds(c *ui.Context, labels []trendThreshold, scale chart.Linear,
 			}
 		}
 	})
-	if below {
-		strip = 0
-	}
 	return strip, below
 }
 

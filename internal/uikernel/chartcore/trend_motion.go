@@ -1,0 +1,265 @@
+package chartcore
+
+import (
+	"math"
+	"time"
+)
+
+const (
+	lineDimAmount      float32 = 0.75
+	lineDimAmountBlack float32 = 0.48
+)
+
+// LineDimFactor returns the canvas mix attenuation factor for non-highlighted trend series.
+func LineDimFactor(black bool) float32 {
+	if black {
+		return lineDimAmountBlack
+	}
+	return lineDimAmount
+}
+
+// LineMarkerBounds expands plot rectangle r by the marker overhang margin so
+// edge markers remain visible when checking paint clip overlap.
+func LineMarkerBounds(r Rect) Rect {
+	if r.W <= 0 || r.H <= 0 {
+		return Rect{}
+	}
+	return Rect{X: r.X - 8, Y: r.Y - 8, W: r.W + 16, H: r.H + 16}
+}
+
+// TrendMotionSeries retains per-series interpolation endpoints, reusable sampled
+// coordinate buffers, isolated-point indices, and path cache metadata.
+type TrendMotionSeries struct {
+	ID                          string
+	Hidden                      bool
+	From, To                    []TrendPaintPoint
+	Xs, Ys                      []float32
+	Lows                        []float32
+	Wide                        []*WideOrdinates
+	Isolated                    []int
+	GradientTop, GradientBottom float32
+	PathRect                    Rect
+	PathCurve                   Curve
+	PathScale                   float32
+	PathSettled                 bool
+}
+
+func (v *TrendMotionSeries) reset(n int, area bool) {
+	v.From = ResizeSlice(v.From, n)
+	v.To = ResizeSlice(v.To, n)
+	v.Xs = ResizeSlice(v.Xs, n)
+	v.Ys = ResizeSlice(v.Ys, n)
+	if area {
+		v.Lows = ResizeSlice(v.Lows, n)
+	} else {
+		v.Lows = nil
+	}
+	v.PathSettled = false
+}
+
+// MarkerVisible reports whether point i has a sampled Y coordinate inside [0, 1].
+func (v *TrendMotionSeries) MarkerVisible(i int) bool {
+	return i >= 0 && i < len(v.Ys) && v.Ys[i] >= 0 && v.Ys[i] <= 1
+}
+
+// IsolatedAt reports whether point i has no defined immediate neighbor.
+func (v *TrendMotionSeries) IsolatedAt(i int) bool {
+	if i < 0 || i >= len(v.Ys) {
+		return false
+	}
+	return (i == 0 || math.IsNaN(float64(v.Ys[i-1]))) &&
+		(i == len(v.Ys)-1 || math.IsNaN(float64(v.Ys[i+1])))
+}
+
+// Sample interpolates series coordinates at progress q in place, returning whether
+// any point exceeds the safe unclipped render radius for plotH and scale.
+func (v *TrendMotionSeries) Sample(q, plotH, scale float32) bool {
+	// Path masks snap to quarter pixels and accept spans up to 2^22 device pixels.
+	// A radius of 2^20 retains sub-quarter-pixel precision and leaves room for
+	// both tails and the boundary stroke.
+	limit := float32(math.Inf(1))
+	if plotH > 0 && scale > 0 {
+		limit = float32(1<<20) / (scale * plotH)
+	}
+	clip := false
+	for i := range v.To {
+		point := MixTrendPoint(v.From[i], v.To[i], q)
+		v.Xs[i], v.Ys[i] = point.X, point.Y
+		if v.Lows != nil {
+			v.Lows[i] = point.Base
+		}
+		if v.Wide != nil {
+			v.Wide[i] = point.Outside
+		}
+		clip = clip || point.Y < 0.5-limit || point.Y > 0.5+limit ||
+			(v.Lows != nil && (point.Base < 0.5-limit || point.Base > 0.5+limit))
+	}
+	return clip
+}
+
+// UpdateIsolated recomputes the indices of isolated visible points in place without allocating.
+func (v *TrendMotionSeries) UpdateIsolated() {
+	v.Isolated = v.Isolated[:0]
+	for i, y := range v.Ys {
+		if y >= 0 && y <= 1 && v.IsolatedAt(i) {
+			v.Isolated = append(v.Isolated, i)
+		}
+	}
+}
+
+// TrendMotionState manages finite paint-time transitions across trend snapshots.
+type TrendMotionState struct {
+	Owner      any
+	Revision   uint64
+	Visibility uint64
+	Kind       uint8
+	Lo, Hi     float64
+	Started    time.Time
+	Enter      bool
+	Series     []*TrendMotionSeries
+
+	pointIndex map[string]int
+	oldSeries  map[string]*TrendMotionSeries
+	previous   []TrendPaintPoint
+}
+
+// Progress returns cubic ease-out transition progress in [0, 1].
+func (m *TrendMotionState) Progress(now time.Time, duration time.Duration) float32 {
+	if m.Started.IsZero() || duration <= 0 {
+		return 1
+	}
+	p := min(1, max(0, float32(now.Sub(m.Started))/float32(duration)))
+	return 1 - (1-p)*(1-p)*(1-p)
+}
+
+// StopMotion settles any in-flight transition immediately.
+func (m *TrendMotionState) StopMotion() {
+	m.Started = time.Time{}
+}
+
+// Prepare retargets per-series endpoints whenever owner, mode, visibility,
+// snapshot revision, or Y domain changes.
+func (m *TrendMotionState) Prepare(now time.Time, duration time.Duration, owner any, s *TrendState, xs []float32, y Linear, reduced bool, geometry *AreaGeometry) {
+	kind, visibility := uint8(0), uint64(0)
+	if geometry != nil {
+		kind = uint8(geometry.Mode) + 1
+		visibility = geometry.Visibility
+	}
+	if m.Owner != owner || (geometry == nil) != (m.Kind == 0) {
+		// A new state or a switch between a line and a filled band
+		// starts its own motion, even when the point IDs match.
+		*m = TrendMotionState{}
+	}
+	// Equal revisions can belong to different host states at the same plot.
+	if m.Owner != owner || m.Kind != kind || m.Visibility != visibility || m.Revision != s.Revision() || m.Lo != y.Lo || m.Hi != y.Hi {
+		q := m.Progress(now, duration)
+		m.Enter = m.Revision == 0
+		m.Owner, m.Kind, m.Visibility = owner, kind, visibility
+		m.Revision, m.Lo, m.Hi, m.Started = s.Revision(), y.Lo, y.Hi, now
+		m.retarget(s.data, xs, y, geometry, q, reduced)
+	}
+	if reduced {
+		m.Started = time.Time{}
+	}
+}
+
+// Retain each series' buffers by ID. All rows share the same point order,
+// so one index and one row of scratch suffice even when both axes reorder.
+func (m *TrendMotionState) retarget(data TrendSnapshot, xs []float32, y Linear, geometry *AreaGeometry, q float32, reduced bool) {
+	if m.oldSeries == nil {
+		m.oldSeries = make(map[string]*TrendMotionSeries, len(data.Series))
+		m.pointIndex = make(map[string]int, len(xs))
+	}
+	for _, v := range m.Series {
+		m.oldSeries[v.ID] = v
+	}
+	m.Series = ResizeSlice(m.Series, len(data.Series))
+	for k, series := range data.Series {
+		v := m.oldSeries[series.ID]
+		var previous []TrendPaintPoint
+		if v == nil {
+			v = &TrendMotionSeries{ID: series.ID}
+		} else if !reduced {
+			m.previous = ResizeSlice(m.previous, len(v.To))
+			previous = m.previous
+			for i := range v.To {
+				previous[i] = MixTrendPoint(v.From[i], v.To[i], q)
+			}
+		}
+		m.Series[k] = v
+		v.reset(len(xs), geometry != nil)
+		wide := false
+		for i, value := range series.Values {
+			var base *float64
+			if geometry != nil {
+				value, base = geometry.High[k][i], &geometry.Low[k][i]
+			}
+			target := ProjectTrendPoint(xs[i], value, base, y)
+			from := target
+			if len(previous) != 0 {
+				if j, ok := m.pointIndex[data.Points[i].ID]; ok {
+					from = previous[j]
+				}
+			}
+			v.From[i], v.To[i] = from, target
+			wide = wide || from.Outside != nil || target.Outside != nil
+		}
+		if wide {
+			v.Wide = ResizeSlice(v.Wide, len(xs))
+			clear(v.Wide)
+		} else {
+			v.Wide = nil
+		}
+	}
+	clear(m.previous)
+	m.previous = m.previous[:0]
+	clear(m.oldSeries)
+	clear(m.pointIndex)
+	for i, point := range data.Points {
+		m.pointIndex[point.ID] = i
+	}
+}
+
+// CollectTrendReadoutPoints populates caller-provided scratch slices with visible
+// curve samples in plot-local coordinates and active anchor Y positions at selected.
+func CollectTrendReadoutPoints(
+	anchorsDst []float32,
+	curveDst []Point2D,
+	s *TrendState,
+	g *AreaGeometry,
+	xs []float32,
+	y Linear,
+	selected int,
+	plotW, plotH float32,
+) ([]float32, []Point2D) {
+	anchorsDst = anchorsDst[:0]
+	curveDst = curveDst[:0]
+	if plotW <= 0 || plotH <= 0 {
+		return anchorsDst, curveDst
+	}
+	for k, series := range s.data.Series {
+		if s.hidden[series.ID] {
+			continue
+		}
+		n := min(len(series.Values), len(xs))
+		for i := range n {
+			val := series.Values[i]
+			if g != nil && k < len(g.High) && i < len(g.High[k]) {
+				val = g.High[k][i]
+			}
+			if math.IsNaN(val) {
+				continue
+			}
+			yf := y.At(val)
+			if yf < 0 || yf > 1 {
+				continue
+			}
+			py := (1 - yf) * plotH
+			curveDst = append(curveDst, Point2D{X: xs[i] * plotW, Y: py})
+			if i == selected {
+				anchorsDst = append(anchorsDst, py)
+			}
+		}
+	}
+	return anchorsDst, curveDst
+}

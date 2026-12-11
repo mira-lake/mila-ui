@@ -1,12 +1,9 @@
 package chart
 
 import (
-	"fmt"
-	"math"
-	"slices"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,19 +66,23 @@ type barMarkCoord struct {
 // BarChartState retains a detached category snapshot and local inspection.
 // Keep one zero-initialized state per chart/window and update on the UI thread.
 type BarChartState struct {
-	trend         LineChartState
-	revision      uint64
-	categoriesRev uint64
-	targets       []BarChartTarget
-	targetIndex   map[string]int
-	seriesIndex   map[string]int
-	geometry      *areaChartGeometry
-	stackEnds     []barStackEnds
-	categories    barCategoryLayout
+	core          chartcore.BarState
+	seriesColors  []ui.Color
+	uiCatRev      uint64
+	uiCatLeft     []chart.Tick
+	uiCatBottom   []chart.Tick
 	barCacheRev   uint64
 	barKeyCache   map[barMarkCoord]any
 	barLabelCache map[barMarkCoord]string
-	barTops       []barFootprint
+}
+
+func (s *BarChartState) uiCategoryTicks() (left, bottom []chart.Tick) {
+	if s.uiCatRev != s.core.CategoriesRev {
+		s.uiCatLeft = toUITicks(s.core.Categories.Left)
+		s.uiCatBottom = toUITicks(s.core.Categories.Bottom)
+		s.uiCatRev = s.core.CategoriesRev
+	}
+	return s.uiCatLeft, s.uiCatBottom
 }
 
 func (s *BarChartState) clearBarCache(release bool) {
@@ -89,7 +90,6 @@ func (s *BarChartState) clearBarCache(release bool) {
 	if release {
 		s.barKeyCache = nil
 		s.barLabelCache = nil
-		s.barTops = nil
 		return
 	}
 	if len(s.barKeyCache) > 0 {
@@ -98,18 +98,14 @@ func (s *BarChartState) clearBarCache(release bool) {
 	if len(s.barLabelCache) > 0 {
 		clear(s.barLabelCache)
 	}
-	if len(s.barTops) > 0 {
-		clear(s.barTops)
-		s.barTops = s.barTops[:0]
-	}
 }
 
 func (s *BarChartState) syncBarCacheRevision() {
-	rev := s.trend.revision
+	rev := s.core.Trend.Revision()
 	if s.barCacheRev == rev {
 		return
 	}
-	total := len(s.trend.data.Series) * len(s.trend.data.Points)
+	total := len(s.core.Trend.Series()) * len(s.core.Trend.Points())
 	release := total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2)
 	s.clearBarCache(release)
 	s.barCacheRev = rev
@@ -136,36 +132,32 @@ func (s *BarChartState) barMarkDefaultLabelFor(seriesIdx, pointIdx int, pointLab
 	if s.barLabelCache == nil {
 		s.barLabelCache = make(map[barMarkCoord]string)
 	}
-	label := pointLabel + ", " + seriesLabel + ": " + lineFormatValue(value)
+	label := pointLabel + ", " + seriesLabel + ": " + chartcore.FormatValue(value)
 	s.barLabelCache[coord] = label
 	return label
 }
 
-type barCategoryLayout struct {
-	band         chart.Band
-	centers      []float32
-	bottom, left []chart.Tick
-}
-
-func barCategories(points []LineChartPoint) barCategoryLayout {
-	labels := make([]string, len(points))
-	for i, p := range points {
-		labels[i] = p.Label
+func (s *BarChartState) sameSnapshot(data BarChartSnapshot) bool {
+	if len(data.Targets) != len(s.core.Targets) || !sameSeriesColors(data.Series, s.seriesColors) {
+		return false
 	}
-	band := chart.NewBand(labels...).Padding(.3, .18)
-	ticks := band.Ticks()
-	left := slices.Clone(ticks)
-	centers := make([]float32, len(ticks))
-	for i, tick := range ticks {
-		centers[i] = tick.At
-		left[i].At = 1 - tick.At
+	if !s.core.Trend.SamePoints(len(data.Categories), func(i int) (string, string, float64) {
+		c := data.Categories[i]
+		return c.ID, c.Label, float64(i)
+	}) {
+		return false
 	}
-	return barCategoryLayout{band: band, centers: centers, bottom: ticks, left: left}
+	for i, t := range data.Targets {
+		cur := s.core.Targets[i]
+		if t.CategoryID != cur.CategoryID || t.Label != cur.Label || !chartcore.SameValue(t.Value, cur.Value) {
+			return false
+		}
+	}
+	return s.core.Trend.SameSeriesValues(len(data.Series), func(i int) (string, string, []float64) {
+		ser := data.Series[i]
+		return ser.ID, ser.Label, ser.Values
+	})
 }
-
-// A zero end means that side has no nonempty segment. Other ends are
-// one-based series indices, so a fresh slice also describes stack gaps.
-type barStackEnds struct{ positive, negative int }
 
 // Replace validates the whole update before adopting it. Reordering preserves
 // inspection and legend visibility by original IDs, never by rank or label.
@@ -174,115 +166,36 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	if s == nil {
 		return nil
 	}
-	points := s.trend.data.Points
-	revision := s.trend.revision
-	sameCategories := revision != 0 && slices.EqualFunc(data.Categories, points, func(c BarChartCategory, p LineChartPoint) bool {
-		return c.ID == p.ID && c.Label == p.Label
-	})
-	if !sameCategories {
-		points = make([]LineChartPoint, len(data.Categories))
-		for i, p := range data.Categories {
-			points[i] = LineChartPoint{ID: p.ID, Label: p.Label, X: float64(i)}
-		}
-	}
-	sameTargets := slices.EqualFunc(data.Targets, s.targets, func(a, b BarChartTarget) bool {
-		return a.CategoryID == b.CategoryID && a.Label == b.Label && sameChartValue(a.Value, b.Value)
-	})
-	index := s.targetIndex
-	if !sameCategories || !sameTargets {
-		var err error
-		index, err = barTargetIndex(points, data.Targets)
-		if err != nil {
-			return err
-		}
-	}
-	if err := s.trend.Replace(LineChartSnapshot{Points: points, Series: data.Series}); err != nil {
-		return fmt.Errorf("bar chart: %w", err)
-	}
-	if revision == s.trend.revision && sameTargets {
+	if s.core.Revision != 0 && s.sameSnapshot(data) {
 		return nil
 	}
-	s.revision++
-	s.targetIndex = index
-	if !sameTargets {
-		s.targets = slices.Clone(data.Targets)
+	sameColors := sameSeriesColors(data.Series, s.seriesColors)
+	cats := make([]chartcore.BarCategory, len(data.Categories))
+	for i, c := range data.Categories {
+		cats[i] = chartcore.BarCategory{ID: c.ID, Label: c.Label}
 	}
-	if !sameCategories || s.categoriesRev == 0 {
-		s.categories = barCategories(points)
-		s.categoriesRev++
+	series := make([]chartcore.TrendSeries, len(data.Series))
+	for i, ser := range data.Series {
+		series[i] = chartcore.TrendSeries{ID: ser.ID, Label: ser.Label, Values: ser.Values}
 	}
-	if s.trend.revision != revision {
-		s.geometry = nil
-		s.stackEnds = nil
-		total := len(s.trend.data.Series) * len(s.trend.data.Points)
-		release := total == 0 || (len(s.barKeyCache) > 256 && len(s.barKeyCache) > total*2) || (cap(s.barTops) > 256 && len(s.trend.data.Points) < cap(s.barTops)/4)
-		s.clearBarCache(release)
-		idx := make(map[string]int, len(s.trend.data.Series))
-		for i, series := range s.trend.data.Series {
-			idx[series.ID] = i
+	targets := make([]chartcore.BarTarget, len(data.Targets))
+	for i, t := range data.Targets {
+		targets[i] = chartcore.BarTarget{CategoryID: t.CategoryID, Label: t.Label, Value: t.Value}
+	}
+	prevTrendRev := s.core.Trend.Revision()
+	changed, err := s.core.Replace(cats, series, targets, !sameColors)
+	if err != nil {
+		return err
+	}
+	if changed && s.core.Trend.Revision() != prevTrendRev {
+		colors := make([]ui.Color, len(data.Series))
+		for i, ser := range data.Series {
+			colors[i] = ser.Color
 		}
-		s.seriesIndex = idx
+		s.seriesColors = colors
+		s.syncBarCacheRevision()
 	}
 	return nil
-}
-
-func barTargetIndex(points []LineChartPoint, targets []BarChartTarget) (map[string]int, error) {
-	if len(targets) == 0 {
-		return nil, nil
-	}
-	ids := make(map[string]bool, len(points))
-	for _, p := range points {
-		ids[p.ID] = true
-	}
-	index := make(map[string]int, len(targets))
-	for i, t := range targets {
-		_, duplicate := index[t.CategoryID]
-		if !ids[t.CategoryID] || duplicate || !lineFinite(t.Value) || math.Abs(t.Value) > math.MaxFloat64/8 {
-			return nil, fmt.Errorf("bar chart: invalid target for %q", t.CategoryID)
-		}
-		index[t.CategoryID] = i
-	}
-	return index, nil
-}
-
-func (s *BarChartState) target(id string) (BarChartTarget, bool) {
-	i, ok := s.targetIndex[id]
-	if !ok {
-		return BarChartTarget{}, false
-	}
-	return s.targets[i], true
-}
-
-func (s *BarChartState) barGeometry(mode BarChartMode) *areaChartGeometry {
-	g := s.trend.areaGeometry(AreaChartMode(mode))
-	if s.geometry == g {
-		return g
-	}
-	s.geometry = g
-	s.stackEnds = nil
-	if mode == BarGrouped || !g.valid {
-		return g
-	}
-	// Only the outermost nonempty segment on each side gets a rounded cap.
-	// The shared bounds run from the baseline side toward the outside edge.
-	s.stackEnds = make([]barStackEnds, len(g.complete))
-	for k, series := range s.trend.data.Series {
-		if s.trend.hidden[series.ID] {
-			continue
-		}
-		for i, base := range g.low[k] {
-			if !g.complete[i] {
-				continue
-			}
-			edge := g.high[k][i]
-			if edge > base {
-				s.stackEnds[i].positive = k + 1
-			} else if edge < base {
-				s.stackEnds[i].negative = k + 1
-			}
-		}
-	}
-	return g
 }
 
 // SelectedID returns the original ID of the category under inspection, or an
@@ -291,7 +204,7 @@ func (s *BarChartState) SelectedID() string {
 	if s == nil {
 		return ""
 	}
-	return s.trend.SelectedID()
+	return s.core.Trend.SelectedID()
 }
 
 // Inspect sets the category under inspection by its original ID. An empty ID
@@ -301,7 +214,7 @@ func (s *BarChartState) Inspect(id string) bool {
 	if s == nil {
 		return false
 	}
-	return s.trend.Inspect(id)
+	return s.core.Trend.Inspect(id)
 }
 
 // SetSeriesVisible shows or hides a series by its original ID. It returns
@@ -310,7 +223,7 @@ func (s *BarChartState) SetSeriesVisible(id string, visible bool) bool {
 	if s == nil {
 		return false
 	}
-	return s.trend.SetSeriesVisible(id, visible)
+	return s.core.Trend.SetSeriesVisible(id, visible)
 }
 
 // SeriesVisible reports whether id names a series in the current snapshot
@@ -319,7 +232,7 @@ func (s *BarChartState) SeriesVisible(id string) bool {
 	if s == nil {
 		return false
 	}
-	return s.trend.SeriesVisible(id)
+	return s.core.Trend.SeriesVisible(id)
 }
 
 // SeriesColor returns the base display color BarChart resolves for id under t,
@@ -330,10 +243,10 @@ func (s *BarChartState) SeriesColor(t *ui.Theme, id string) ui.Color {
 	if s == nil {
 		return ui.Color{}
 	}
-	i, ok := s.seriesIndex[id]
-	if !ok || i < 0 || i >= len(s.trend.data.Series) {
+	i, ok := s.core.SeriesIndexOf(id)
+	if !ok {
 		return ui.Color{}
 	}
 	tok := theme.TokensFor(t)
-	return s.trend.lineColor(tok, s.trend.data.Series[i])
+	return seriesColorAt(&s.core.Trend, s.seriesColors, tok, i)
 }

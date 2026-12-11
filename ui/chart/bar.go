@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -21,6 +22,15 @@ const (
 	BarGrouped BarChartMode = iota
 	BarStacked
 	BarNormalized
+)
+
+const (
+	_ uint = uint(BarGrouped) - uint(chartcore.BarGrouped)
+	_ uint = uint(chartcore.BarGrouped) - uint(BarGrouped)
+	_ uint = uint(BarStacked) - uint(chartcore.BarStacked)
+	_ uint = uint(chartcore.BarStacked) - uint(BarStacked)
+	_ uint = uint(BarNormalized) - uint(chartcore.BarNormalized)
+	_ uint = uint(chartcore.BarNormalized) - uint(BarNormalized)
 )
 
 // BarChartOptions configures chart presentation and caller callbacks.
@@ -59,12 +69,9 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	if state == nil {
 		return ui.Element{}
 	}
-	s := &state.trend
-	if !s.ready {
-		s.ready = true
-		s.selected = -1
-	}
-	if !chartFinitePositive(o.Height) {
+	s := &state.core.Trend
+	s.EnsureReady()
+	if !chartcore.FinitePositive(o.Height) {
 		o.Height = 250
 	}
 	if o.Mode == BarNormalized {
@@ -72,16 +79,18 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 	}
 	format := o.FormatValue
 	if format == nil {
-		format = lineFormatValue
+		format = chartcore.FormatValue
 	}
 	t := theme.TokensOf(c)
 	reduceMotion := motion.Reduced(c, o.ReduceMotion)
-	before := s.SelectedID()
+	before := state.SelectedID()
 	activated := ""
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(10).Disabled(o.Disabled)
 	axisFit := ui.Local(root, "bar-axis-fit", func() plotAxisFit { return plotAxisFit{} })
 	root.Children(func() {
-		hasData := len(s.data.Points) > 0 && len(s.data.Series) > 0
+		points := s.Points()
+		seriesList := s.Series()
+		hasData := len(points) > 0 && len(seriesList) > 0
 		headerLabel, headerUnit := o.Label, o.Unit
 		if o.HideLabel {
 			headerLabel, headerUnit = "", ""
@@ -89,12 +98,12 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 		highlighted := ""
 		if hasData {
 			targetLegend := ""
-			if len(state.targets) > 0 && o.Mode != BarNormalized {
-				targetLegend = barTargetsLegendLabel(c, state.targets)
+			if len(state.core.Targets) > 0 && o.Mode != BarNormalized {
+				targetLegend = chartcore.TargetsLegendLabel(state.core.Targets, i18n.Text(c, "barTarget", nil))
 			}
-			highlighted = chartHeaderWithTarget(c, s, headerLabel, headerUnit, o.HideLegend, o.Disabled, reduceMotion, targetLegend, o.OnVisibilityChange)
+			highlighted = chartHeaderWithTarget(c, s, state.seriesColors, headerLabel, headerUnit, o.HideLegend, o.Disabled, reduceMotion, targetLegend, o.OnVisibilityChange)
 		} else if headerLabel != "" || headerUnit != "" {
-			chartHeaderWithCallback(c, s, headerLabel, headerUnit, true, o.Disabled, reduceMotion, nil)
+			chartHeader(c, s, state.seriesColors, headerLabel, headerUnit, true, o.Disabled, reduceMotion)
 		}
 		if highlighted == "" && o.HighlightSeriesID != "" && s.SeriesVisible(o.HighlightSeriesID) {
 			highlighted = o.HighlightSeriesID
@@ -105,36 +114,40 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			chartEmpty(c, t, o.Height, o.Loading, o.Error)
 			return
 		}
-		if !validChartRange(o.Range) {
+		rng, hasRange := coreRange(o.Range)
+		if !chartcore.ValidRange(rng, hasRange) {
 			ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
-		g := state.barGeometry(o.Mode)
-		if !g.valid || (o.Mode == BarNormalized && len(state.targets) > 0) {
+		mode := chartcore.BarMode(o.Mode)
+		g := state.core.BarGeometry(mode)
+		if !g.Valid || (o.Mode == BarNormalized && len(state.core.Targets) > 0) {
 			ui.Text(c, i18n.Text(c, "barInvalidData", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).Height(o.Height)
 			return
 		}
-		value, ticks := state.barScale(g, o)
-		categories := state.categories
-		band := categories.band
+		value, ticks := state.core.BarScale(g, mode, o.HideValueAxis, rng, hasRange, o.FormatValue)
+		categories := state.core.Categories
+		uiCatLeft, uiCatBottom := state.uiCategoryTicks()
+		band := categories.Band
 		plotW := axisFit.estimatedWidth(c, root, o.Horizontal)
-		var sourceBottomTicks, bottomTicks []chart.Tick
+		var sourceBottomTicks, bottomTicks []chartcore.Tick
+		var bottomUITicks []chart.Tick
 		var bottomWidths []float32
 		var axis chart.Axes
 		if o.Horizontal {
 			if !o.HideValueAxis {
 				sourceBottomTicks = ticks
-				bottomTicks, bottomWidths = axisFit.fitNumericBottom(c, state, ticks, plotW)
+				bottomTicks, bottomUITicks, bottomWidths = axisFit.fitNumericBottom(c, state, ticks, plotW)
 			}
-			axis = chart.Axes{Left: categories.left, Bottom: bottomTicks}
+			axis = chart.Axes{Left: uiCatLeft, Bottom: bottomUITicks}
 		} else {
-			sourceBottomTicks = categories.bottom
-			bottomTicks, bottomWidths = axisFit.fitCategories(c, state, state.categoriesRev, categories.bottom, plotW)
+			sourceBottomTicks = categories.Bottom
+			bottomTicks, bottomUITicks, bottomWidths = axisFit.fitCategories(c, state, state.core.CategoriesRev, categories.Bottom, uiCatBottom, plotW)
 			var leftTicks []chart.Tick
 			if !o.HideValueAxis {
-				leftTicks = ticks
+				leftTicks = axisFit.cachedUITicks(ticks)
 			}
-			axis = chart.Axes{Left: leftTicks, Bottom: bottomTicks}
+			axis = chart.Axes{Left: leftTicks, Bottom: bottomUITicks}
 		}
 		axisFontSize, axisColor := t.Typography.Micro, t.Chart.Axis
 		axis.Label = func(side chart.Side, tick chart.Tick) {
@@ -156,32 +169,31 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				plotDescription = plotDescription + ". " + hint
 			}
 		}
-		reverseStack := !o.Horizontal && g != nil && g.mode != AreaOverlay
+		reverseStack := !o.Horizontal && g != nil && g.Mode != chartcore.AreaOverlay
 		c.Key("plot")
 		var dockReadout *chartReadout
 		plot := chart.Plot(c, axis, func(area ui.Element) {
 			area.Key("bar-plot").Role(ui.RoleGroup).Label(o.Label).Description(plotDescription).Disabled(o.Disabled)
 			guard, still := bindPlotMotion(c, area)
 			segmentedStacked := o.Segmented && o.Mode != BarGrouped
-			segLayout := ui.Local(area, "bar-seg-layout", func() barSegmentedLayout { return barSegmentedLayout{} })
-			snapLayout := segLayout.snapNext
-			segLayout.snapNext = false
+			segLayout := ui.Local(area, "bar-seg-layout", func() chartcore.BarSegmentedLayout { return chartcore.BarSegmentedLayout{} })
+			snapLayout := segLayout.ConsumeSnap()
 			if !segmentedStacked {
-				segLayout.clearCache()
+				segLayout.ClearCache()
 			}
-			motion := ui.Local(area, "bar-mark-motion", func() barMarkMotion { return barMarkMotion{} })
-			motion.prepare(c, guard, barMotionKey{
-				owner:      state,
-				revision:   state.revision,
-				visibility: state.trend.visibility,
-				mode:       o.Mode,
-				horizontal: o.Horizontal,
-				segmented:  segmentedStacked,
-				domLo:      value.Lo,
-				domHi:      value.Hi,
+			markMotion := ui.Local(area, "bar-mark-motion", func() barMarkMotion { return barMarkMotion{} })
+			markMotion.prepare(c, guard, chartcore.BarMotionKey{
+				Owner:      state,
+				Revision:   state.core.Revision,
+				Visibility: s.Visibility(),
+				Mode:       mode,
+				Horizontal: o.Horizontal,
+				Segmented:  segmentedStacked,
+				DomLo:      value.Lo,
+				DomHi:      value.Hi,
 			}, reduceMotion || still, snapLayout)
-			orderCache := ui.Local(area, "bar-readout-order", func() barReadoutOrderCache { return barReadoutOrderCache{} })
-			readoutLayout := ui.Local(area, "bar.readout-layout", func() barReadoutLayoutState { return barReadoutLayoutState{} })
+			orderCache := ui.Local(area, "bar-readout-order", func() chartcore.BarReadoutOrderCache { return chartcore.BarReadoutOrderCache{} })
+			readoutLayout := ui.Local(area, "bar.readout-layout", func() chartcore.BarReadoutLayoutState { return chartcore.BarReadoutLayoutState{} })
 			cachedReadoutIdx := -1
 			var cachedReadout chartReadout
 			thresholdColor := t.Chart.Threshold
@@ -189,27 +201,31 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				if cachedReadoutIdx == i {
 					return cachedReadout
 				}
-				var targetRow *readoutRow
-				if target, ok := state.target(s.data.Points[i].ID); ok {
-					targetRow = &readoutRow{label: barTargetLabel(c, target), value: format(target.Value), color: thresholdColor}
+				var targetRow chartcore.ReadoutRowMetrics
+				var targetColor ui.Color
+				var hasTarget bool
+				if target, ok := state.core.Target(points[i].ID); ok {
+					targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(c, target), Value: format(target.Value)}
+					targetColor = thresholdColor
+					hasTarget = true
 				}
 				cachedReadoutIdx = i
-				cachedReadout = buildBarReadoutModel(c, state, orderCache, g, i, format, o, targetRow, reverseStack)
+				cachedReadout = buildBarReadoutModel(c, state, orderCache, g, i, format, o, targetRow, targetColor, hasTarget, reverseStack)
 				return cachedReadout
 			}
 			reading := func(i int) string {
 				return readoutFor(i).accessibleText()
 			}
 			var pointer barPointerState
-			activated, pointer = barSelect(c, area, state, categories.centers, reading, o.Horizontal, o.OnActivate != nil)
-			selected := s.selected
+			activated, pointer = barSelect(c, area, state, categories.Centers, reading, o.Horizontal, o.OnActivate != nil)
+			selected := s.SelectedIndex()
 			drawBarPlotBackdrop(
 				c, area, axisFit, segLayout, readoutLayout, guard,
 				ticks, sourceBottomTicks, bottomTicks, bottomWidths,
-				value, band, s, selected, segmentedStacked, o.Horizontal, o.HideValueAxis, t,
+				value, band, len(points), selected, segmentedStacked, o.Horizontal, o.HideValueAxis, t,
 			)
 			emphasizedSeriesID, barTops := renderBarMarksAndFootprints(
-				c, area, state, s, g, value, band, segLayout, motion,
+				c, area, state, s, g, value, band, segLayout, markMotion,
 				selected, highlighted, segmentedStacked, pointer, format, o, t,
 			)
 			dockReadout = renderBarReadout(
@@ -233,19 +249,7 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 				dockReadout.render(c, panel)
 			})
 		}
-		visible, known := false, false
-		for _, series := range s.data.Series {
-			if s.hidden[series.ID] {
-				continue
-			}
-			visible = true
-			for _, v := range series.Values {
-				if !math.IsNaN(v) {
-					known = true
-					break
-				}
-			}
-		}
+		visible, known := s.HasVisibleAndKnown()
 		if !visible {
 			ui.Text(c, i18n.Text(c, "lineAllHidden", nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary).AlignSelf(ui.Center)
 		} else if !known {
@@ -254,8 +258,8 @@ func BarChart(c *ui.Context, state *BarChartState, o BarChartOptions) ui.Element
 			ui.Text(c, i18n.Text(c, helpKey, nil)).FontSize(t.Typography.Caption).TextColor(t.Text.Secondary)
 		}
 	})
-	if before != s.SelectedID() && o.OnInspect != nil {
-		o.OnInspect(s.SelectedID())
+	if before != state.SelectedID() && o.OnInspect != nil {
+		o.OnInspect(state.SelectedID())
 	}
 	if activated != "" {
 		o.OnActivate(activated)
@@ -267,15 +271,14 @@ func drawBarPlotBackdrop(
 	c *ui.Context,
 	area ui.Element,
 	axisFit *plotAxisFit,
-	segLayout *barSegmentedLayout,
-	readoutLayout *barReadoutLayoutState,
+	segLayout *chartcore.BarSegmentedLayout,
+	readoutLayout *chartcore.BarReadoutLayoutState,
 	guard *plotMotion,
-	ticks, sourceBottomTicks, bottomTicks []chart.Tick,
+	ticks, sourceBottomTicks, bottomTicks []chartcore.Tick,
 	bottomWidths []float32,
-	value chart.Linear,
-	band chart.Band,
-	s *LineChartState,
-	selected int,
+	value chartcore.Linear,
+	band chartcore.Band,
+	numPoints, selected int,
 	segmentedStacked, horizontal, hideValueAxis bool,
 	t theme.Tokens,
 ) {
@@ -292,8 +295,8 @@ func drawBarPlotBackdrop(
 		needsInvalidate := false
 		if !c.WindowHidden() {
 			if len(sourceBottomTicks) > 0 &&
-				axisFit.observePlotWidth(r, winW, horizontal, bottomTicks, func(w float32) []chart.Tick {
-					return selectCategoryTicks(sourceBottomTicks, bottomWidths, w)
+				axisFit.observePlotWidth(r, winW, horizontal, bottomTicks, func(w float32) []chartcore.Tick {
+					return chartcore.SelectCategoryTicks(sourceBottomTicks, bottomWidths, w)
 				}) {
 				needsInvalidate = true
 			}
@@ -302,11 +305,11 @@ func drawBarPlotBackdrop(
 				if horizontal {
 					actualExtent = r.W
 				}
-				if segLayout.observe(actualExtent, horizontal) {
+				if segLayout.Observe(actualExtent, horizontal) {
 					needsInvalidate = true
 				}
 			}
-			if readoutLayout.observe(r) {
+			if readoutLayout.Observe(coreRect(r)) {
 				needsInvalidate = true
 			}
 		}
@@ -331,18 +334,8 @@ func drawBarPlotBackdrop(
 				}
 			}
 			// Subtle hover/focus highlight band behind the inspected category.
-			if selected >= 0 && selected < len(s.data.Points) {
-				cat := band.Band(selected)
-				pad := (cat.Hi - cat.Lo) * .16
-				if horizontal {
-					y0 := chart.Y(r, min(1, 1-cat.Lo+pad))
-					y1 := chart.Y(r, max(0, 1-cat.Hi-pad))
-					p.Fill(ui.Rect{X: r.X, Y: y0, W: r.W, H: max(0, y1-y0)}, hoverColor, 6)
-				} else {
-					x0 := chart.X(r, max(0, cat.Lo-pad))
-					x1 := chart.X(r, min(1, cat.Hi+pad))
-					p.Fill(ui.Rect{X: x0, Y: r.Y, W: max(0, x1-x0), H: r.H}, hoverColor, 6)
-				}
+			if selected >= 0 && selected < numPoints {
+				p.Fill(uiRect(chartcore.BarHighlightBand(coreRect(r), band.Band(selected), horizontal)), hoverColor, 6)
 			}
 		})
 	})
@@ -352,11 +345,11 @@ func renderBarMarksAndFootprints(
 	c *ui.Context,
 	area ui.Element,
 	state *BarChartState,
-	s *LineChartState,
-	g *areaChartGeometry,
-	value chart.Linear,
-	band chart.Band,
-	segLayout *barSegmentedLayout,
+	s *chartcore.TrendState,
+	g *chartcore.AreaGeometry,
+	value chartcore.Linear,
+	band chartcore.Band,
+	segLayout *chartcore.BarSegmentedLayout,
 	markMotion *barMarkMotion,
 	selected int,
 	highlighted string,
@@ -365,52 +358,34 @@ func renderBarMarksAndFootprints(
 	format func(float64) string,
 	o BarChartOptions,
 	t theme.Tokens,
-) (emphasizedSeriesID string, barTops []barFootprint) {
-	visible := 0
-	for _, series := range s.data.Series {
-		if !s.hidden[series.ID] {
-			visible++
-		}
-	}
+) (emphasizedSeriesID string, barTops []chartcore.BarFootprint) {
+	points := s.Points()
+	seriesList := s.Series()
+	visible := s.VisibleCount()
+	mode := chartcore.BarMode(o.Mode)
 
-	var segCategories []segmentedCategorySpans
+	var segCategories []chartcore.SegmentedCategorySpans
 	if segmentedStacked {
-		segCategories = segLayout.categories(state, g, o.Mode, o.Horizontal, value)
+		segCategories = segLayout.Categories(state, &state.core, g, mode, o.Horizontal, value)
 	}
 
 	bounds := area.LayoutBounds()
-	settlingRemain := markMotion.settlingRemaining(c.Now())
+	settlingRemain := markMotion.core.SettlingRemaining(c.Now())
 	if pointer.owned && settlingRemain > 0 {
 		// Schedule one bounded wakeup when a stationary pointer is over
 		// a transitioning bar so segment emphasis recovers upon settle.
 		c.After(settlingRemain)
 	}
-	canEmphasize := pointer.owned && selected >= 0 && selected < len(s.data.Points) &&
+	canEmphasize := pointer.owned && selected >= 0 && selected < len(points) &&
 		bounds.W > 0 && bounds.H > 0 && settlingRemain == 0
 	var ptrCat, ptrVal float32
 	if canEmphasize {
-		if o.Horizontal {
-			ptrCat = pointer.y / bounds.H
-			ptrVal = pointer.x / bounds.W
-		} else {
-			ptrCat = pointer.x / bounds.W
-			ptrVal = 1 - pointer.y/bounds.H
-		}
+		ptrCat, ptrVal = chartcore.BarPointerCoords(pointer.x, pointer.y, bounds.W, bounds.H, o.Horizontal)
 	}
 
-	numPoints := len(s.data.Points)
-	trackFootprints := !o.Horizontal && selected >= 0 && selected < numPoints
+	trackFootprints := !o.Horizontal && selected >= 0 && selected < len(points)
 	if trackFootprints {
-		if cap(state.barTops) < numPoints {
-			state.barTops = make([]barFootprint, numPoints)
-		} else {
-			state.barTops = state.barTops[:numPoints]
-		}
-		for i := range numPoints {
-			cat := band.Band(i)
-			state.barTops[i] = barFootprint{xLo: cat.Lo, xHi: cat.Hi}
-		}
-		barTops = state.barTops
+		barTops = state.core.ResetBarTops()
 	}
 
 	state.syncBarCacheRevision()
@@ -421,33 +396,33 @@ func renderBarMarksAndFootprints(
 	c.Key("bar-marks")
 	ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Clip().IgnoreInput(true).Children(func() {
 		slot := 0
-		for k, series := range s.data.Series {
-			if s.hidden[series.ID] {
+		for k, series := range seriesList {
+			if s.SeriesHidden(series.ID) {
 				continue
 			}
-			for i, p := range s.data.Points {
-				var numeric chart.Span
+			for i, p := range points {
+				var numeric chartcore.Span
 				isZeroHairline := false
 				if segmentedStacked {
 					sc := segCategories[i]
-					if !sc.visible[k] {
+					if !sc.Visible[k] {
 						continue
 					}
-					numeric = sc.spans[k]
+					numeric = sc.Spans[k]
 					if trackFootprints {
-						barTops[i].yHi = max(barTops[i].yHi, numeric.Hi)
+						barTops[i].YHi = max(barTops[i].YHi, numeric.Hi)
 					}
 				} else {
-					lo, hi := g.low[k][i], g.high[k][i]
-					if !lineFinite(lo) || !lineFinite(hi) {
+					lo, hi := g.Low[k][i], g.High[k][i]
+					if !chartcore.IsFinite(lo) || !chartcore.IsFinite(hi) {
 						continue
 					}
 					numeric = value.Span(lo, hi)
 					// Clip numeric geometry before construction; inspection keeps raw values.
-					numeric.Lo = max(0, min(1, numeric.Lo))
-					numeric.Hi = max(0, min(1, numeric.Hi))
+					numeric.Lo = chartcore.Clamp01(numeric.Lo)
+					numeric.Hi = chartcore.Clamp01(numeric.Hi)
 					if trackFootprints {
-						barTops[i].yHi = max(barTops[i].yHi, numeric.Hi)
+						barTops[i].YHi = max(barTops[i].YHi, numeric.Hi)
 					}
 					if series.Values[i] == 0 && zeroOutside {
 						continue
@@ -456,20 +431,13 @@ func renderBarMarksAndFootprints(
 				}
 				category := band.Band(i)
 				if o.Mode == BarGrouped && visible > 1 {
-					width := (category.Hi - category.Lo) / float32(visible)
-					gap := .06 * width
-					category = chart.Span{Lo: category.Lo + float32(slot)*width + gap, Hi: category.Lo + float32(slot+1)*width - gap}
+					category = chartcore.GroupedCategorySpan(category, slot, visible)
 				}
-				if canEmphasize && i == selected && !isZeroHairline && numeric.Hi > numeric.Lo &&
-					ptrCat >= category.Lo && ptrCat <= category.Hi &&
-					ptrVal >= numeric.Lo && ptrVal <= numeric.Hi {
+				if canEmphasize && i == selected && chartcore.HitTestBarMark(ptrCat, ptrVal, category, numeric, isZeroHairline) {
 					emphasizedSeriesID = series.ID
 				}
-				x, y := category, numeric
-				if o.Horizontal {
-					x, y = numeric, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}
-				}
-				color := barSeriesColor(s, t, series, series.Values[i], o.NegativeColor)
+				x, y := chartcore.ProjectBarMarkSpans(category, numeric, o.Horizontal)
+				color := barSeriesColor(s, state.seriesColors, t, k, series.Values[i], o.NegativeColor)
 				if highlighted != "" && highlighted != series.ID {
 					color = color.Mix(t.Surface.Canvas, .78)
 				}
@@ -483,26 +451,31 @@ func renderBarMarksAndFootprints(
 				} else {
 					barLabel = p.Label + ", " + series.Label + ": " + format(series.Values[i])
 				}
-				mark := chart.Rect(c, x, y).Background(color).Label(barLabel)
+				mark := chart.Rect(c, uiSpan(x), uiSpan(y)).Background(color).Label(barLabel)
 				barRadius := t.Radius.Control
-				if segmentedStacked && series.Values[i] != 0 {
+				var ends chartcore.BarStackEnds
+				if i < len(state.core.StackEnds) {
+					ends = state.core.StackEnds[i]
+				}
+				corners := chartcore.BarMarkCorners(mode, o.Horizontal, segmentedStacked, series.Values[i], k, ends)
+				switch {
+				case corners.TopLeft && corners.TopRight && corners.BottomRight && corners.BottomLeft:
 					mark.Radius(barRadius)
-				} else if series.Values[i] != 0 {
-					roundPos := o.Mode == BarGrouped || state.stackEnds[i].positive == k+1
-					roundNeg := o.Mode == BarGrouped || state.stackEnds[i].negative == k+1
-					if series.Values[i] > 0 && roundPos {
-						if o.Horizontal {
-							mark.Radius(0, barRadius, barRadius, 0)
-						} else {
-							mark.Radius(barRadius, barRadius, 0, 0)
-						}
-					} else if series.Values[i] < 0 && roundNeg {
-						if o.Horizontal {
-							mark.Radius(barRadius, 0, 0, barRadius)
-						} else {
-							mark.Radius(0, 0, barRadius, barRadius)
-						}
+				case corners.TopLeft || corners.TopRight || corners.BottomRight || corners.BottomLeft:
+					var tl, tr, br, bl float32
+					if corners.TopLeft {
+						tl = barRadius
 					}
+					if corners.TopRight {
+						tr = barRadius
+					}
+					if corners.BottomRight {
+						br = barRadius
+					}
+					if corners.BottomLeft {
+						bl = barRadius
+					}
+					mark.Radius(tl, tr, br, bl)
 				}
 				markMotion.apply(mark, 280*time.Millisecond)
 				if isZeroHairline {
@@ -517,28 +490,24 @@ func renderBarMarksAndFootprints(
 			slot++
 		}
 		if segmentedStacked {
-			for i, p := range s.data.Points {
+			for i, p := range points {
 				sc := segCategories[i]
-				if !sc.zeroSlot {
+				if !sc.ZeroSlot {
 					continue
 				}
-				category := band.Band(i)
-				x, y := category, sc.zeroSpan
-				if o.Horizontal {
-					x, y = sc.zeroSpan, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}
-				}
+				x, y := chartcore.ProjectBarMarkSpans(band.Band(i), sc.ZeroSpan, o.Horizontal)
 				slotColor := t.Chart.Grid
 				if selected >= 0 && selected != i {
 					slotColor = slotColor.Mix(t.Surface.Canvas, .24)
 				}
 				c.Key(barEmptyKey{pointID: p.ID})
-				zeroMark := chart.Rect(c, x, y).Background(slotColor).Radius(theme.RadiusPill).
+				zeroMark := chart.Rect(c, uiSpan(x), uiSpan(y)).Background(slotColor).Radius(theme.RadiusPill).
 					Label(p.Label + ": " + format(0))
 				markMotion.apply(zeroMark, theme.DurationSlow)
 			}
 		}
-		for i, point := range s.data.Points {
-			target, ok := state.target(point.ID)
+		for i, point := range points {
+			target, ok := state.core.Target(point.ID)
 			if !ok {
 				continue
 			}
@@ -546,13 +515,13 @@ func renderBarMarksAndFootprints(
 			if at < 0 || at > 1 {
 				continue
 			}
-			category := band.Band(i)
+			x, y := chartcore.ProjectBarMarkSpans(band.Band(i), chartcore.Span{Lo: at, Hi: at}, o.Horizontal)
 			c.Key(barTargetKey{pointID: point.ID})
 			var mark ui.Element
 			if o.Horizontal {
-				mark = chart.Rect(c, chart.Span{Lo: at, Hi: at}, chart.Span{Lo: 1 - category.Hi, Hi: 1 - category.Lo}).Width(2).Margin(0, 0, 0, -1)
+				mark = chart.Rect(c, uiSpan(x), uiSpan(y)).Width(2).Margin(0, 0, 0, -1)
 			} else {
-				mark = chart.Rect(c, category, chart.Span{Lo: at, Hi: at}).Height(2).Margin(-1, 0, 0, 0)
+				mark = chart.Rect(c, uiSpan(x), uiSpan(y)).Height(2).Margin(-1, 0, 0, 0)
 			}
 			isHoriz := o.Horizontal
 			mark.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -576,64 +545,44 @@ func renderBarMarksAndFootprints(
 func renderBarReadout(
 	c *ui.Context,
 	area ui.Element,
-	readoutLayout *barReadoutLayoutState,
-	orderCache *barReadoutOrderCache,
-	band chart.Band,
-	s *LineChartState,
+	readoutLayout *chartcore.BarReadoutLayoutState,
+	orderCache *chartcore.BarReadoutOrderCache,
+	band chartcore.Band,
+	s *chartcore.TrendState,
 	emphasizedSeriesID string,
-	barTops []barFootprint,
+	barTops []chartcore.BarFootprint,
 	readoutFor func(int) chartReadout,
 	horizontal bool,
 ) *chartReadout {
-	if s.selected < 0 || s.selected >= len(s.data.Points) {
-		readoutLayout.active = false
-		orderCache.clear()
+	selected := s.SelectedIndex()
+	if selected < 0 || selected >= len(s.Points()) {
+		readoutLayout.Active = false
+		orderCache.Clear()
 		return nil
 	}
-	readout := readoutFor(s.selected)
+	readout := readoutFor(selected)
 	readout.applyEmphasis(emphasizedSeriesID)
 	minW := float32(readoutMinWidth)
 	if readout.compact {
 		minW = readoutCompactMinWidth
 	}
 	readout.measure(c, minW)
-	if !barFloatingReadout(c, area, readoutLayout, band.Band(s.selected), horizontal, readout, barTops) {
+	if !barFloatingReadout(c, area, readoutLayout, band.Band(selected), horizontal, readout, barTops) {
 		return &readout
 	}
 	return nil
 }
 
-func barTargetLabel(c *ui.Context, t BarChartTarget) string {
+func barTargetLabel(c *ui.Context, t chartcore.BarTarget) string {
 	if t.Label != "" {
 		return t.Label
 	}
 	return i18n.Text(c, "barTarget", nil)
 }
 
-func barTargetsLegendLabel(c *ui.Context, targets []BarChartTarget) string {
-	if len(targets) == 0 {
-		return ""
-	}
-	shared := targets[0].Label
-	if shared != "" {
-		for _, target := range targets[1:] {
-			if target.Label != shared {
-				shared = ""
-				break
-			}
-		}
-	}
-	if shared != "" {
-		return shared
-	}
-	return i18n.Text(c, "barTarget", nil)
-}
-
 type barSelectionState struct {
-	plotPointer
-	categoriesRev uint64
-	horizontal    bool
-	ready         bool
+	core   chartcore.BarSelectState
+	retire func(plotInspection)
 }
 
 // Reuse native focus/commands and nearest-point lookup for either orientation,
@@ -645,144 +594,61 @@ func barSelect(c *ui.Context, area ui.Element, state *BarChartState, positions [
 	// only through a pointer click or Enter, not button-style Space presses.
 	area.Shortcut(0, ui.KeySpace)
 	st := ui.Local(area, "bar.selection", func() barSelectionState { return barSelectionState{} })
-	s := &state.trend
-	rebound := st.bind(c, area, s)
-	x, y, over, moved := st.position(area)
+	rebound, x, y, over, moved, bounds := bindPlotPointer(c, area, &st.core.PlotPointer, &st.retire, state)
 	_, _, held := area.PressedPointer()
-	if !rebound && st.ready && (st.categoriesRev != state.categoriesRev || st.horizontal != horizontal) {
-		// Category additions/removals/reorders or orientation flips reassign
-		// coordinates, so an in-flight pointer capture must not activate a
-		// different category on release.
-		st.canceled = st.canceled || st.held || held
-	}
-	st.categoriesRev = state.categoriesRev
-	st.horizontal = horizontal
-	st.ready = true
 	interactive := plotInteractive(c, area)
-	allowPress := st.allowPress(held, interactive)
-	if !interactive {
-		if st.clear(s.SelectedID()) {
-			s.selected = -1
+
+	var key chartcore.KeyAction
+	if interactive {
+		next, previous := ui.KeyRight, ui.KeyLeft
+		if horizontal {
+			next, previous = ui.KeyDown, ui.KeyUp
 		}
-		if s.selected >= 0 {
-			area.Value(describe(s.selected))
-		}
-		return "", barPointerState{}
-	}
-	old := s.selected
-	keyboard := false
-	move := func(i int) {
-		s.selected = max(0, min(len(positions)-1, i))
-		keyboard = true
-	}
-	next, previous := ui.KeyRight, ui.KeyLeft
-	if horizontal {
-		next, previous = ui.KeyDown, ui.KeyUp
-	}
-	switch {
-	case area.Shortcut(0, next):
-		if s.selected < 0 {
-			move(0)
-		} else {
-			move(s.selected + 1)
-		}
-	case area.Shortcut(0, previous):
-		if s.selected < 0 {
-			move(len(positions) - 1)
-		} else {
-			move(s.selected - 1)
-		}
-	case area.Shortcut(0, ui.KeyHome):
-		move(0)
-	case area.Shortcut(0, ui.KeyEnd):
-		move(len(positions) - 1)
-	case s.selected >= 0 && area.Shortcut(0, ui.KeyEscape):
-		s.selected = -1
-		keyboard = true
-	}
-	bounds := area.LayoutBounds()
-	position, extent := x, bounds.W
-	if horizontal {
-		position, extent = y, bounds.H
-	}
-	pressed := area.Pressed() && area.PressedInside()
-	clicked := area.Clicked() && allowPress
-	pointer := -1
-	if allowPress && over && extent > 0 && (moved || pressed || clicked) {
-		pointer = chart.Nearest(positions, position/extent)
-	}
-	switch {
-	case keyboard:
-		st.inspected = ""
-	case pointer >= 0 && (moved || pressed):
-		s.selected = pointer
-		st.inspect(s.SelectedID())
-	case !over:
-		if st.clear(s.SelectedID()) {
-			s.selected = -1
+		switch {
+		case area.Shortcut(0, next):
+			key = chartcore.KeyNext
+		case area.Shortcut(0, previous):
+			key = chartcore.KeyPrev
+		case area.Shortcut(0, ui.KeyHome):
+			key = chartcore.KeyHome
+		case area.Shortcut(0, ui.KeyEnd):
+			key = chartcore.KeyEnd
+		case state.core.Trend.SelectedIndex() >= 0 && area.Shortcut(0, ui.KeyEscape):
+			key = chartcore.KeyEscape
 		}
 	}
-	if s.selected >= 0 {
-		reading := describe(s.selected)
+	points := state.core.Trend.Points()
+	res := chartcore.StepBarSelection(&st.core, state.core.Trend.SelectedIndex(), positions, func(i int) string {
+		return points[i].ID
+	}, chartcore.BarSelectInput{
+		Rebound:       rebound,
+		CategoriesRev: state.core.CategoriesRev,
+		Horizontal:    horizontal,
+		Interactive:   interactive,
+		Over:          over,
+		Moved:         moved,
+		Held:          held,
+		Pressed:       area.Pressed(),
+		PressedInside: area.PressedInside(),
+		Clicked:       area.Clicked(),
+		LocalX:        x,
+		LocalY:        y,
+		BoundsW:       bounds.W,
+		BoundsH:       bounds.H,
+		Key:           key,
+		Activatable:   activatable,
+	})
+	state.core.Trend.SetSelectedIndex(res.Selected)
+	if res.Selected >= 0 {
+		reading := describe(res.Selected)
 		area.Value(reading)
-		if keyboard && old != s.selected {
+		if res.Announce {
 			c.Announce(reading)
 		}
 	}
-	if clicked {
-		st.commit(s.SelectedID())
+	ptrState := barPointerState{owned: res.PointerOwned, x: x, y: y}
+	if interactive && activatable && res.Selected >= 0 && area.Shortcut(0, ui.KeyEnter) {
+		return state.SelectedID(), ptrState
 	}
-	ptrState := barPointerState{
-		owned: allowPress && over && st.inspected != "" && st.inspected == s.SelectedID(),
-		x:     x,
-		y:     y,
-	}
-	if activatable && s.selected >= 0 && area.Shortcut(0, ui.KeyEnter) {
-		return s.SelectedID(), ptrState
-	}
-	if activatable && clicked {
-		// A key can move inspection while the pointer is held. Activation
-		// still follows the category at the pointer when the click completes.
-		if pointer >= 0 {
-			return s.data.Points[pointer].ID, ptrState
-		}
-		return s.SelectedID(), ptrState
-	}
-	return "", ptrState
-}
-
-func (s *BarChartState) barScale(g *areaChartGeometry, o BarChartOptions) (chart.Linear, []chart.Tick) {
-	if o.Mode == BarNormalized {
-		return normalizedScale()
-	}
-	lo, hi := g.lo, g.hi
-	for _, target := range s.targets {
-		lo, hi = min(lo, target.Value), max(hi, target.Value)
-	}
-	if o.HideValueAxis && o.Range == nil {
-		if lo == hi {
-			hi = lo + 1
-		} else {
-			pad := (hi - lo) * .04
-			if lo < 0 && !math.IsInf(lo-pad, 0) {
-				lo -= pad
-			}
-			if hi > 0 && !math.IsInf(hi+pad, 0) {
-				hi += pad
-			}
-		}
-		return chart.NewLinear(lo, hi), nil
-	}
-	if lo == hi {
-		hi = lo + 1
-	} else {
-		pad := (hi - lo) * .1
-		if lo < 0 {
-			lo -= pad
-		}
-		if hi > 0 {
-			hi += pad
-		}
-	}
-	return finishLinearScale(lo, hi, o.Range, o.FormatValue)
+	return res.Activated, ptrState
 }

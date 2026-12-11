@@ -1,0 +1,306 @@
+package chartcore
+
+import (
+	"fmt"
+	"math"
+	"strings"
+)
+
+// ReadoutStyleMetrics captures the spacing and typography metrics used to size
+// and wrap floating or docked chart readout panels.
+type ReadoutStyleMetrics struct {
+	PadY, PadX, Gap     float32
+	RowGap, DotSize     float32
+	TitleSize, FontSize float32
+	EmphPadX, EmphPadY  float32
+}
+
+// ReadoutRowMetrics holds the text and measured dimensions of one readout row.
+type ReadoutRowMetrics struct {
+	SeriesID        string
+	Label, Value    string
+	AccessibleValue string
+	Total           bool
+	Emphasized      bool
+	LabelWidth      float32
+	LabelHeight     float32
+	ValueWidth      float32
+	ValueHeight     float32
+}
+
+// ReadoutAccessibleText formats the title and all readout rows into one spoken summary.
+func ReadoutAccessibleText(title string, rows []ReadoutRowMetrics) string {
+	var b strings.Builder
+	b.WriteString(title)
+	for _, row := range rows {
+		val := row.AccessibleValue
+		if val == "" {
+			val = row.Value
+		}
+		fmt.Fprintf(&b, ", %s: %s", row.Label, val)
+	}
+	return b.String()
+}
+
+// ReadoutPreferredWidth calculates the desired panel width from measured title
+// and row widths while respecting minWidth and emphasis padding.
+func ReadoutPreferredWidth(titleWidth float32, rows []ReadoutRowMetrics, st ReadoutStyleMetrics, hasEmphasis bool, minWidth float32) float32 {
+	width := titleWidth
+	extraRowW := float32(0)
+	if hasEmphasis {
+		extraRowW = 2 * st.EmphPadX
+	}
+	for _, row := range rows {
+		dotWidth := st.DotSize + st.RowGap
+		if row.Total {
+			dotWidth = 0
+		}
+		width = max(width, dotWidth+row.LabelWidth+st.RowGap+row.ValueWidth+extraRowW)
+	}
+	return max(minWidth, width+2*st.PadX+4)
+}
+
+// ReadoutHeightForWidth calculates the panel height at width, accounting for
+// rows whose label and value wrap onto two lines.
+func ReadoutHeightForWidth(titleHeight float32, rows []ReadoutRowMetrics, width float32, st ReadoutStyleMetrics, hasEmphasis bool) float32 {
+	innerW := max(0, width-2*st.PadX-2)
+	extraRowW := float32(0)
+	extraRowH := float32(0)
+	if hasEmphasis {
+		extraRowW = 2 * st.EmphPadX
+		extraRowH = 2 * st.EmphPadY
+	}
+	titleH := max(titleHeight, st.TitleSize)
+	h := 2*st.PadY + 2 + titleH + st.Gap + 1
+	for i, row := range rows {
+		if row.Total && i > 0 {
+			h += st.Gap + 1
+		}
+		dotW := st.DotSize + st.RowGap
+		if row.Total {
+			dotW = 0
+		}
+		lblH := max(row.LabelHeight, st.FontSize)
+		valH := max(row.ValueHeight, st.FontSize)
+		rowH := max(lblH, valH, st.DotSize)
+		if innerW > 0 && dotW+row.LabelWidth+st.RowGap+row.ValueWidth+extraRowW > innerW {
+			rowH = max(lblH, st.DotSize) + valH
+		}
+		h += st.Gap + rowH + extraRowH
+	}
+	return h
+}
+
+// PlaceTrendReadout positions a floating readout strictly inside avail while
+// minimizing overlap with hovered anchor markers, the vertical crosshair, and
+// visible curve samples. Uses stack-only storage for zero heap allocations.
+func PlaceTrendReadout(
+	avail Rect,
+	panelW, panelH float32,
+	anchorX float32,
+	anchors []float32,
+	curvePoints []Point2D,
+) Rect {
+	w := min(panelW, max(0, avail.W))
+	h := min(panelH, max(0, avail.H))
+	if !FinitePositive(w) || !FinitePositive(h) || !IsFinite(float64(avail.X)) || !IsFinite(float64(avail.Y)) ||
+		!IsFinite(float64(avail.W)) || !IsFinite(float64(avail.H)) || !IsFinite(float64(anchorX)) {
+		return Rect{X: avail.X, Y: avail.Y, W: max(0, w), H: max(0, h)}
+	}
+	clamp := func(x, y float32) Rect {
+		return Rect{
+			X: max(avail.X, min(avail.X+avail.W-w, x)),
+			Y: max(avail.Y, min(avail.Y+avail.H-h, y)),
+			W: w,
+			H: h,
+		}
+	}
+
+	gapX := max(float32(12), avail.W*0.028)
+	rightX := anchorX + gapX
+	leftX := anchorX - gapX - w
+	centerX := anchorX - w/2
+	topY := avail.Y
+	bottomY := avail.Y + avail.H - h
+
+	preferLeft := anchorX >= avail.X+avail.W/2
+	side1, side2 := rightX, leftX
+	if preferLeft {
+		side1, side2 = leftX, rightX
+	}
+
+	type candidateSpec struct {
+		x, y     float32
+		sideRank int
+	}
+	var candidates [14]candidateSpec
+	nCand := 0
+	addCand := func(x, y float32, sideRank int) {
+		if nCand < len(candidates) {
+			candidates[nCand] = candidateSpec{x: x, y: y, sideRank: sideRank}
+			nCand++
+		}
+	}
+	addCand(side1, topY, 0)
+	addCand(side1, bottomY, 0)
+	addCand(side2, topY, 2)
+	addCand(side2, bottomY, 2)
+
+	if len(anchors) > 0 {
+		minAY, maxAY := anchors[0], anchors[0]
+		for _, ay := range anchors[1:] {
+			minAY = min(minAY, ay)
+			maxAY = max(maxAY, ay)
+		}
+		const gapY = float32(14)
+		aboveY := minAY - gapY - h
+		belowY := maxAY + gapY
+		addCand(side1, aboveY, 1)
+		addCand(side1, belowY, 1)
+		addCand(centerX, aboveY, 1)
+		addCand(centerX, belowY, 1)
+		addCand(side2, aboveY, 2)
+		addCand(side2, belowY, 2)
+	}
+	addCand(avail.X, topY, 2)
+	addCand(avail.X, bottomY, 2)
+	addCand(avail.X+avail.W-w, topY, 2)
+	addCand(avail.X+avail.W-w, bottomY, 2)
+
+	best := clamp(side1, topY)
+	bestAnchor := float32(math.Inf(1))
+	bestCross := float32(math.Inf(1))
+	bestSide := 99
+	bestCurve := float32(math.Inf(1))
+
+	for i := range nCand {
+		spec := candidates[i]
+		cand := clamp(spec.x, spec.y)
+		var anchorPen float32
+		for _, ay := range anchors {
+			marker := Rect{X: anchorX - 10, Y: ay - 10, W: 20, H: 20}
+			anchorPen += RectOverlapArea(cand, marker)
+		}
+		var crossPen float32
+		if cand.X < anchorX+4 && cand.X+cand.W > anchorX-4 {
+			crossPen = 1
+		}
+		var curvePen float32
+		for _, pt := range curvePoints {
+			if pt.X >= cand.X-4 && pt.X <= cand.X+cand.W+4 && pt.Y >= cand.Y-4 && pt.Y <= cand.Y+cand.H+4 {
+				curvePen += 1
+			}
+		}
+		better := anchorPen < bestAnchor ||
+			(anchorPen == bestAnchor && crossPen < bestCross) ||
+			(anchorPen == bestAnchor && crossPen == bestCross && curvePen < bestCurve) ||
+			(anchorPen == bestAnchor && crossPen == bestCross && curvePen == bestCurve && spec.sideRank < bestSide)
+		if better {
+			best, bestAnchor, bestCross, bestSide, bestCurve = cand, anchorPen, crossPen, spec.sideRank, curvePen
+			if bestAnchor == 0 && bestCross == 0 && bestSide == 0 && bestCurve == 0 {
+				return best
+			}
+		}
+	}
+	return best
+}
+
+// BarFloatingPlacement describes whether a bar readout fits floating inside the
+// plot and, when Fits is true, its normalized anchor coordinates and width.
+type BarFloatingPlacement struct {
+	Fits           bool
+	X, Y           float32
+	Width          float32
+	HAlign, VAlign Align
+}
+
+// PlaceBarFloatingReadout decides whether a bar readout floats inside plot or
+// docks below it, selecting the side with lower bar overlap when both fit.
+func PlaceBarFloatingReadout(
+	plot Rect,
+	winW float32,
+	band Span,
+	horizontal bool,
+	preferredWidth float32,
+	heightForWidth func(float32) float32,
+	barTops []BarFootprint,
+) BarFloatingPlacement {
+	const minWidth = float32(120)
+	plotW := plot.W
+	plotH := plot.H
+	if plot == (Rect{}) {
+		plotW = winW
+	}
+	width := min(preferredWidth, plotW*0.97)
+	x, y, hAlign, vAlign := float32(0.98), float32(0.96), AlignEnd, AlignStart
+	if horizontal {
+		width = min(width, plotW*0.96)
+		if width < minWidth {
+			return BarFloatingPlacement{}
+		}
+		panelH := heightForWidth(width)
+		if plotH > 0 {
+			const vMargin = float32(0.04)
+			spaceAbove := max(0, band.Lo-vMargin) * plotH
+			spaceBelow := max(0, (1-vMargin)-band.Hi) * plotH
+			if max(spaceAbove, spaceBelow) < panelH {
+				return BarFloatingPlacement{}
+			}
+			if spaceBelow > spaceAbove {
+				y, vAlign = vMargin, AlignEnd
+			}
+		} else if band.Mid() < 0.5 {
+			y, vAlign = 0.04, AlignEnd
+		}
+	} else {
+		const gap, margin = float32(0.02), float32(0.015)
+		left, right := band.Lo-gap, band.Hi+gap
+		leftSpace, rightSpace := left-margin, 1-margin-right
+		width = min(width, max(leftSpace, rightSpace)*plotW)
+		if width < minWidth {
+			return BarFloatingPlacement{}
+		}
+		var panelH float32
+		if plotH > 0 {
+			const vMargin = float32(0.04)
+			panelH = heightForWidth(width)
+			if panelH > plotH*(1-vMargin) {
+				return BarFloatingPlacement{}
+			}
+		}
+		chooseRight := rightSpace >= leftSpace
+		if plotW > 0 && plotH > 0 && leftSpace*plotW >= width && rightSpace*plotW >= width && len(barTops) > 0 {
+			wFrac := width / plotW
+			hFrac := panelH / plotH
+			panelLoY := max(float32(0), 0.96-hFrac)
+			scoreSide := func(loX, hiX float32) float32 {
+				var pen float32
+				for _, b := range barTops {
+					if b.XHi > loX && b.XLo < hiX && b.YHi > panelLoY {
+						pen += min(b.XHi, hiX) - max(b.XLo, loX)
+					}
+				}
+				return pen
+			}
+			leftPen := scoreSide(left-wFrac, left)
+			rightPen := scoreSide(right, right+wFrac)
+			if rightPen < leftPen {
+				chooseRight = true
+			} else if leftPen < rightPen {
+				chooseRight = false
+			}
+		}
+		x = left
+		if chooseRight {
+			x, hAlign = right, AlignStart
+		}
+	}
+	return BarFloatingPlacement{
+		Fits:   true,
+		X:      x,
+		Y:      y,
+		Width:  width,
+		HAlign: hAlign,
+		VAlign: vAlign,
+	}
+}

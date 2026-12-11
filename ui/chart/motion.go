@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -34,83 +35,28 @@ func (m *plotMotion) active(c *ui.Context, r, clip ui.Rect) bool {
 	return !m.disabledAtPaint(c) && paintutil.PaintActive(c, r, clip)
 }
 
-type barMotionKey struct {
-	owner      *BarChartState
-	revision   uint64
-	visibility uint64
-	mode       BarChartMode
-	horizontal bool
-	segmented  bool
-	domLo      float64
-	domHi      float64
-}
-
 type barMarkMotion struct {
-	key      barMotionKey
-	paused   bool
-	stop     bool
-	snap     bool
-	settling time.Time
+	core chartcore.BarMarkMotionState
 }
 
-func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, key barMotionKey, still, snapLayout bool) {
-	mounted := m.key.owner != nil
-	geomChanged := m.key != key
-	if geomChanged {
-		m.key = key
+func (m *barMarkMotion) prepare(c *ui.Context, guard *plotMotion, key chartcore.BarMotionKey, still, snapLayout bool) {
+	geomChanged, needsInvalidate := m.core.Prepare(c.Now(), theme.DurationSpring, key, still, snapLayout, guard.disabled)
+	if geomChanged && !still {
 		// A new value or domain can arrive in the same build that enables the
 		// chart. The paint watch checks the completed ancestor tree again.
-		if !still {
-			guard.disabled = false
-		}
-		if mounted && !still && !snapLayout {
-			m.settling = c.Now().Add(theme.DurationSpring)
-		} else {
-			m.settling = time.Time{}
-		}
+		guard.disabled = false
 	}
-	paused := still || guard.disabled
-	if paused {
-		m.settling = time.Time{}
-	}
-	m.stop = mounted && paused && !m.paused
-	m.paused = paused
-	m.snap = snapLayout && !geomChanged
-	if m.stop {
+	if needsInvalidate {
 		// Removing a native transition cancels its in-flight channels.
 		// Reattach it at rest to retain the origin of the next update.
 		c.Invalidate()
 	}
 }
 
-func (m *barMarkMotion) settlingRemaining(now time.Time) time.Duration {
-	if m.paused || m.settling.IsZero() {
-		return 0
-	}
-	if remain := m.settling.Sub(now); remain > 0 {
-		return remain
-	}
-	m.settling = time.Time{}
-	return 0
-}
-
 func (m *barMarkMotion) apply(mark ui.Element, duration time.Duration) {
-	if m.stop {
+	d, ok := m.core.TransitionDuration(duration)
+	if !ok {
 		return
 	}
-	if m.paused || m.snap {
-		duration = -1
-	}
-	mark.Transition(ui.ElementTransition{Duration: duration})
-}
-
-// resizeSamples reuses storage for samples that will all be overwritten.
-func resizeSamples[T any](s []T, n int) []T {
-	if n > cap(s) {
-		return make([]T, n, max(n, cap(s)+cap(s)/2))
-	}
-	if n < len(s) {
-		clear(s[n:])
-	}
-	return s[:n]
+	mark.Transition(ui.ElementTransition{Duration: d})
 }

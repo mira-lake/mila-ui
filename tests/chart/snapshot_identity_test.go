@@ -129,3 +129,18 @@ func TestOverlaySnapshotRetainsRawObservations(t *testing.T) {
 		}
 	}
 }
+
+func TestChartEnumOrdinals(t *testing.T) {
+	if chart.BarGrouped != 0 || chart.BarStacked != 1 || chart.BarNormalized != 2 {
+		t.Fatalf("unexpected BarChartMode ordinals: %d %d %d", chart.BarGrouped, chart.BarStacked, chart.BarNormalized)
+	}
+	if chart.AreaOverlay != 0 || chart.AreaStacked != 1 || chart.AreaNormalized != 2 {
+		t.Fatalf("unexpected AreaChartMode ordinals: %d %d %d", chart.AreaOverlay, chart.AreaStacked, chart.AreaNormalized)
+	}
+	if chart.SparklineLine != 0 || chart.SparklineBar != 1 {
+		t.Fatalf("unexpected SparklineKind ordinals: %d %d", chart.SparklineLine, chart.SparklineBar)
+	}
+	if chart.SparklineSmooth != 0 || chart.SparklineLinear != 1 || chart.SparklineStep != 2 {
+		t.Fatalf("unexpected SparklineCurve ordinals: %d %d %d", chart.SparklineSmooth, chart.SparklineLinear, chart.SparklineStep)
+	}
+}

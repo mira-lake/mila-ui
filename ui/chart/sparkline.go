@@ -1,12 +1,8 @@
 package chart
 
 import (
-	"math"
-	"slices"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,6 +28,19 @@ const (
 	SparklineLinear
 	// SparklineStep holds each sample level horizontally until the next observation.
 	SparklineStep
+)
+
+const (
+	_ uint = uint(SparklineLine) - uint(chartcore.SparklineLine)
+	_ uint = uint(chartcore.SparklineLine) - uint(SparklineLine)
+	_ uint = uint(SparklineBar) - uint(chartcore.SparklineBar)
+	_ uint = uint(chartcore.SparklineBar) - uint(SparklineBar)
+	_ uint = uint(SparklineSmooth) - uint(chartcore.SparklineSmooth)
+	_ uint = uint(chartcore.SparklineSmooth) - uint(SparklineSmooth)
+	_ uint = uint(SparklineLinear) - uint(chartcore.SparklineLinear)
+	_ uint = uint(chartcore.SparklineLinear) - uint(SparklineLinear)
+	_ uint = uint(SparklineStep) - uint(chartcore.SparklineStep)
+	_ uint = uint(chartcore.SparklineStep) - uint(SparklineStep)
 )
 
 // SparklineTone maps semantic status intent to theme-aware stroke and delta colors.
@@ -77,12 +86,8 @@ type SparklineOptions struct {
 }
 
 type sparklineInputState struct {
-	plotPointer
-	hovering    bool
-	touchActive bool
-	keyboard    bool
-	waiting     bool
-	last        int
+	core   chartcore.SparklineSelectState
+	retire func(plotInspection)
 }
 
 // Sparkline renders a compact trend graphic with optional rolling numeric
@@ -93,7 +98,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	format := o.FormatValue
 	if format == nil {
-		format = lineFormatValue
+		format = chartcore.FormatValue
 	}
 	t := theme.TokensOf(c)
 	reduced := motion.Reduced(c, o.ReduceMotion)
@@ -102,32 +107,10 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 
 	showReadout := o.ShowValue || o.Value != "" || o.Change != ""
 	showHeader := !o.Inline && (o.Label != "" || showReadout)
+	plotW, plotH, readoutW := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, o.Inline, showHeader)
 
-	plotH := o.Height
-	if !chartFinitePositive(plotH) {
-		switch {
-		case o.Inline:
-			plotH = 24
-		case showHeader:
-			plotH = 48
-		default:
-			plotH = 32
-		}
-	}
-	plotW := o.Width
-	if !chartFinitePositive(plotW) {
-		if o.Inline {
-			plotW = 88
-		} else {
-			plotW = 0
-		}
-	}
-	readoutW := o.ReadoutWidth
-	if !chartFinitePositive(readoutW) {
-		readoutW = 0
-	}
-
-	invalidRange := !validChartRange(o.Range)
+	rng, hasRange := coreRange(o.Range)
+	invalidRange := !chartcore.ValidRange(rng, hasRange)
 
 	primaryColor := sparklineColor(t, o)
 	var lineWash ui.Color
@@ -135,18 +118,28 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		lineWash = chartDataTone(t, primaryColor).SurfacePressed
 	}
 	negColor := o.NegativeColor
-	curve := sparklineNativeCurve(o.Curve)
+	curve := chartcore.SparklineCurveToCore(chartcore.SparklineCurve(o.Curve))
 
 	initState := func(root ui.Element) {
 		if s == nil {
 			s = ui.Local(root, "mila.sparkline.fallback", func() SparklineState { return SparklineState{} })
 		}
-		if !s.ready {
-			s.selected, s.ready = -1, true
-		}
+		s.core.EnsureReady()
 		before = s.SelectedID()
-		if invalidRange && s.selected >= 0 {
-			s.selected = -1
+		if invalidRange && s.core.SelectedIndex() >= 0 {
+			s.core.SetSelectedIndex(-1)
+		}
+	}
+
+	readoutCfg := func() chartcore.SparklineReadoutConfig {
+		return chartcore.SparklineReadoutConfig{
+			Label:       o.Label,
+			Value:       o.Value,
+			Change:      o.Change,
+			Unit:        o.Unit,
+			ShowValue:   o.ShowValue,
+			MissingText: i18n.Text(c, "lineMissing", nil),
+			EmptyText:   i18n.Text(c, "sparklineEmpty", nil),
 		}
 	}
 
@@ -154,7 +147,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		area.Disabled(o.Disabled)
 		plotDisabled := o.Disabled || area.IsDisabled()
 		if invalidRange {
-			s.selected = -1
+			s.core.SetSelectedIndex(-1)
 			area.Children(func() {
 				ui.Text(c, i18n.Text(c, "lineInvalidRange", nil)).FontSize(t.Typography.Caption).TextColor(t.Status.Danger.Text).SingleLine()
 			})
@@ -164,25 +157,27 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		paint := ui.Local(area, "mila.sparkline.paint", newSparklinePaint)
 		guard, still := bindPlotMotion(c, area)
 		plotReduced := reduced || still
-		if paint.owner != s {
+		if paint.core.Owner != s {
 			*paint = newSparklinePaint()
-			paint.owner = s
+			paint.core.Owner = s
 		}
 		xs, yScale, base, hasDiverging := paint.geometry(s, o)
-		interactive := !o.Static && !plotDisabled && len(s.points) > 0
+		points := s.core.Points()
+		interactive := !o.Static && !plotDisabled && len(points) > 0
 		a11yLabel := o.Label
 		if a11yLabel == "" {
 			a11yLabel = "Sparkline"
 		}
-		restingSummary := sparklineSummaryReading(c, s, o, format)
+		cfg := readoutCfg()
+		restingSummary := chartcore.SparklineSummaryReading(points, cfg, format)
 
 		if interactive {
 			area.Role(ui.RoleGroup).Orientation(ui.Horizontal).Label(a11yLabel).Description(o.Description)
 			activated = sparklineSelect(c, area, s, xs, o.Kind, o.Inline, func(i int) string {
-				return sparklinePointReading(c, s.points[i], format, o.Unit)
+				return chartcore.SparklinePointReading(points[i], format, o.Unit, cfg.MissingText)
 			}, restingSummary, o.OnActivate != nil)
 		} else {
-			s.selected = -1
+			s.core.SetSelectedIndex(-1)
 			summary := a11yLabel
 			if restingSummary != "" {
 				summary = a11yLabel + ": " + restingSummary
@@ -191,12 +186,9 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 		}
 
 		paint.prepare(c.Now(), s, xs, yScale, base, o.Kind, curve, plotReduced)
-		selected := s.selected
-		if selected >= len(s.points) {
-			selected = -1
-		}
+		selected := s.core.SelectedIndex()
 		paint.syncCursor(c.Now(), selected, plotReduced)
-		if len(s.points) == 0 && !o.Inline && plotH >= 32 {
+		if len(points) == 0 && !o.Inline && plotH >= 32 {
 			area.Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.Text(c, "sparklineEmpty", nil)).FontSize(t.Typography.Caption - 0.5).TextColor(t.Text.Muted).SingleLine()
 			})
@@ -246,7 +238,7 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				readoutRow.MinWidth(minW)
 			}
 			readoutRow.Children(func() {
-				sparklineRenderReadout(c, s, o, format, primaryColor, reduced, true, t)
+				sparklineRenderReadout(c, s, readoutCfg(), format, reduced, true, t)
 			})
 		})
 
@@ -279,9 +271,9 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 				if o.Label != "" {
 					ui.Text(c, o.Label).FontSize(t.Typography.Caption).FontWeight(500).TextColor(t.Text.Secondary).SingleLine()
 				}
-				if showReadout || o.Label != "" || len(s.points) > 0 {
+				if showReadout || o.Label != "" || len(s.core.Points()) > 0 {
 					ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
-						sparklineRenderReadout(c, s, o, format, primaryColor, reduced, false, t)
+						sparklineRenderReadout(c, s, readoutCfg(), format, reduced, false, t)
 					})
 				}
 			})
@@ -309,8 +301,8 @@ func Sparkline(c *ui.Context, s *SparklineState, o SparklineOptions) ui.Element 
 	return root
 }
 
-func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string, toneColor ui.Color, reduced, inline bool, t theme.Tokens) {
-	primaryText, secondaryText, numericVal, isMissing, inspecting := sparklineReadoutStrings(c, s, o, format)
+func sparklineRenderReadout(c *ui.Context, s *SparklineState, cfg chartcore.SparklineReadoutConfig, format func(float64) string, reduced, inline bool, t theme.Tokens) {
+	primaryText, secondaryText, numericVal, isMissing, inspecting := chartcore.SparklineReadoutStrings(&s.core, cfg, format)
 
 	valSize := float32(21)
 	subSize := t.Typography.Caption
@@ -338,389 +330,84 @@ func sparklineRenderReadout(c *ui.Context, s *SparklineState, o SparklineOptions
 	if secondaryText != "" {
 		subColor := t.Text.Secondary
 		if !inspecting {
-			subColor = sparklineDeltaColor(t, secondaryText)
+			switch chartcore.SparklineDeltaSign(secondaryText) {
+			case 1:
+				subColor = t.Status.Success.Text
+			case -1:
+				subColor = t.Status.Danger.Text
+			}
 		}
 		ui.Text(c.Key("sparkline-aside"), secondaryText).FontSize(subSize).FontWeight(500).FontFeatures("tnum").NoWrap().TextColor(subColor)
 	}
 }
 
-func sparklineDeltaColor(t theme.Tokens, change string) ui.Color {
-	s := strings.TrimSpace(change)
-	if s == "" {
-		return t.Text.Secondary
-	}
-	hasNonZero := false
-	for _, r := range s {
-		if r >= '1' && r <= '9' {
-			hasNonZero = true
-			break
-		}
-	}
-	if !hasNonZero {
-		return t.Text.Secondary
-	}
-	switch {
-	case strings.HasPrefix(s, "+"), strings.HasPrefix(s, "↑"), strings.HasPrefix(s, "▲"):
-		return t.Status.Success.Text
-	case strings.HasPrefix(s, "-"), strings.HasPrefix(s, "−"), strings.HasPrefix(s, "↓"), strings.HasPrefix(s, "▼"):
-		return t.Status.Danger.Text
-	default:
-		return t.Text.Secondary
-	}
-}
-
-func sparklineReadoutStrings(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string) (primary, secondary string, numeric float64, missing, inspecting bool) {
-	numeric = math.NaN()
-	if s.selected >= 0 && s.selected < len(s.points) {
-		p := s.points[s.selected]
-		inspecting = true
-		secondary = p.Label
-		if math.IsNaN(p.Value) {
-			primary = i18n.Text(c, "lineMissing", nil)
-			missing = true
-		} else {
-			primary = sparklineFormatWithUnit(format(p.Value), o.Unit)
-			numeric = p.Value
-		}
-		return
-	}
-
-	if val, ok := sparklineLatestFinite(s.points); ok {
-		numeric = val
-	}
-	if o.Value != "" {
-		primary = o.Value
-		secondary = o.Change
-		return
-	}
-	if !math.IsNaN(numeric) {
-		primary = sparklineFormatWithUnit(format(numeric), o.Unit)
-		secondary = o.Change
-		return
-	}
-	if len(s.points) > 0 {
-		primary = i18n.Text(c, "lineMissing", nil)
-		missing = true
-		return
-	}
-	if o.ShowValue || o.Label != "" || o.Change != "" {
-		primary = "—"
-		missing = true
-	}
-	return
-}
-
-func sparklineLatestFinite(points []SparklinePoint) (float64, bool) {
-	for i := len(points) - 1; i >= 0; i-- {
-		if !math.IsNaN(points[i].Value) {
-			return points[i].Value, true
-		}
-	}
-	return 0, false
-}
-
-func sparklineFormatWithUnit(val, unit string) string {
-	if unit == "" {
-		return val
-	}
-	if unit == "%" || strings.HasPrefix(unit, "/") {
-		return val + unit
-	}
-	return val + " " + unit
-}
-
-func sparklinePointReading(c *ui.Context, p SparklinePoint, format func(float64) string, unit string) string {
-	val := i18n.Text(c, "lineMissing", nil)
-	if !math.IsNaN(p.Value) {
-		val = sparklineFormatWithUnit(format(p.Value), unit)
-	}
-	if p.Label != "" {
-		return p.Label + ": " + val
-	}
-	return val
-}
-
-func sparklineSummaryReading(c *ui.Context, s *SparklineState, o SparklineOptions, format func(float64) string) string {
-	if o.Value != "" {
-		if o.Change != "" {
-			return o.Value + " (" + o.Change + ")"
-		}
-		return o.Value
-	}
-	if v, ok := sparklineLatestFinite(s.points); ok {
-		out := sparklineFormatWithUnit(format(v), o.Unit)
-		if o.Change != "" {
-			out += " (" + o.Change + ")"
-		}
-		return out
-	}
-	if len(s.points) == 0 {
-		return i18n.Text(c, "sparklineEmpty", nil)
-	}
-	return i18n.Text(c, "lineMissing", nil)
-}
-
 func sparklineSelect(c *ui.Context, area ui.Element, s *SparklineState, xs []float32, kind SparklineKind, inline bool, describe func(int) string, resting string, activatable bool) string {
 	area.Focusable()
 	st := ui.Local(area, "mila.sparkline.select", func() sparklineInputState {
-		return sparklineInputState{last: -1}
+		return sparklineInputState{core: chartcore.NewSparklineSelectState()}
 	})
-	if st.bind(c, area, s) {
-		st.hovering, st.touchActive, st.keyboard, st.last = false, false, false, -1
-		st.waiting = st.known
-	}
-	x, _, over, moved := st.position(area)
+	rebound, x, _, over, moved, bounds := bindPlotPointer(c, area, &st.core.PlotPointer, &st.retire, s)
 	ptype, _, pressed := area.PressedPointer()
 	interactive := plotInteractive(c, area)
-	allowPress := st.allowPress(pressed, interactive)
-	if !interactive {
-		if st.clear(s.SelectedID()) || st.touchActive || area.FocusLeft() || area.IsDisabled() {
-			s.selected = -1
-		}
-		st.hovering, st.touchActive, st.keyboard, st.last = false, false, false, -1
-		st.waiting = st.known
-		if s.selected >= 0 {
-			area.Value(describe(s.selected))
-		} else if resting != "" {
-			area.Value(resting)
-		}
-		return ""
-	}
 
-	n := len(xs)
-	if s.selected >= n {
-		s.selected = -1
-	}
-	if s.selected < 0 && st.last >= 0 {
-		st.keyboard = false
-		st.touchActive = false
-		st.last = -1
-	}
-	if area.FocusLeft() {
-		st.keyboard = false
-		if !st.hovering && !st.touchActive {
-			s.selected = -1
-		}
-	}
-
-	keyboardActed := false
-	move := func(i int) {
-		s.selected = max(0, min(n-1, i))
-		keyboardActed = true
-		st.keyboard = true
-	}
-	step := max(1, (n+5)/6)
-
-	switch {
-	case n == 0:
-	case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyUp):
-		if s.selected < 0 {
-			move(0)
-		} else {
-			move(s.selected + 1)
-		}
-	case area.Shortcut(0, ui.KeyLeft), area.Shortcut(0, ui.KeyDown):
-		if s.selected < 0 {
-			move(n - 1)
-		} else {
-			move(s.selected - 1)
-		}
-	case area.Shortcut(0, ui.KeyPageUp):
-		if s.selected < 0 {
-			move(min(n-1, step))
-		} else {
-			move(s.selected + step)
-		}
-	case area.Shortcut(0, ui.KeyPageDown):
-		if s.selected < 0 {
-			move(max(0, n-1-step))
-		} else {
-			move(s.selected - step)
-		}
-	case area.Shortcut(0, ui.KeyHome):
-		move(0)
-	case area.Shortcut(0, ui.KeyEnd):
-		move(n - 1)
-	case s.selected >= 0 && area.Shortcut(0, ui.KeyEscape):
-		s.selected = -1
-		st.keyboard = false
-		keyboardActed = true
-	}
-	if keyboardActed {
-		st.inspected = ""
-	}
-
-	tapTarget := ""
-	keyActivation := activatable && (area.Shortcut(0, ui.KeyEnter) || area.Shortcut(0, ui.KeySpace))
-	clicked := area.Clicked() && allowPress && !keyActivation
-	canceled := area.PressCanceled() || !allowPress
-	bounds := area.LayoutBounds()
-	if moved {
-		st.waiting = false
-	}
-
-	nearestAt := func(localX float32) int {
-		plot := sparklinePlotRect(ui.Rect{X: 0, Y: 0, W: bounds.W, H: bounds.H}, kind, inline)
-		if plot.W <= 0 {
-			return 0
-		}
-		frac := max(0, min(1, (localX-plot.X)/plot.W))
-		return chart.Nearest(xs, frac)
-	}
-
-	switch {
-	case canceled:
-		owned := st.clear(s.SelectedID()) || st.touchActive
-		st.touchActive = false
-		st.hovering = over
-		if owned && !st.keyboard {
-			s.selected = -1
-		}
-	case pressed && ptype == ui.PointerTouch:
-		st.touchActive = true
-		st.keyboard = false
-		if bounds.W > 0 && n > 0 {
-			s.selected = nearestAt(x)
-			st.inspect(s.SelectedID())
-		}
-	case st.touchActive && !pressed:
-		st.touchActive = false
-		st.hovering = over
-		tapTarget = s.SelectedID()
-		if !st.keyboard {
-			s.selected = -1
-		}
-		st.inspected = ""
-	default:
-		if over && ptype != ui.PointerTouch {
-			if bounds.W > 0 && n > 0 && !keyboardActed && (clicked || moved || (!st.waiting && !st.hovering && !st.keyboard)) {
-				s.selected = nearestAt(x)
-				st.inspect(s.SelectedID())
-				st.keyboard = false
-			}
-			st.hovering = true
-		} else if st.hovering {
-			st.hovering = false
-			if st.clear(s.SelectedID()) {
-				s.selected = -1
+	var key chartcore.KeyAction
+	var keyActivation bool
+	if interactive {
+		if len(xs) > 0 {
+			switch {
+			case area.Shortcut(0, ui.KeyRight), area.Shortcut(0, ui.KeyUp):
+				key = chartcore.KeyNext
+			case area.Shortcut(0, ui.KeyLeft), area.Shortcut(0, ui.KeyDown):
+				key = chartcore.KeyPrev
+			case area.Shortcut(0, ui.KeyPageUp):
+				key = chartcore.KeyPageUp
+			case area.Shortcut(0, ui.KeyPageDown):
+				key = chartcore.KeyPageDown
+			case area.Shortcut(0, ui.KeyHome):
+				key = chartcore.KeyHome
+			case area.Shortcut(0, ui.KeyEnd):
+				key = chartcore.KeyEnd
+			case s.core.SelectedIndex() >= 0 && area.Shortcut(0, ui.KeyEscape):
+				key = chartcore.KeyEscape
 			}
 		}
+		keyActivation = activatable && (area.Shortcut(0, ui.KeyEnter) || area.Shortcut(0, ui.KeySpace))
 	}
 
-	if s.selected >= 0 && describe != nil {
-		desc := describe(s.selected)
+	points := s.core.Points()
+	res := chartcore.StepSparklineSelection(&st.core, s.core.SelectedIndex(), xs, func(i int) string {
+		return points[i].ID
+	}, chartcore.SparklineSelectInput{
+		Rebound:       rebound,
+		Interactive:   interactive,
+		Disabled:      area.IsDisabled(),
+		FocusLeft:     area.FocusLeft(),
+		Over:          over,
+		Moved:         moved,
+		Pressed:       pressed,
+		IsTouch:       ptype == ui.PointerTouch,
+		PressCanceled: area.PressCanceled(),
+		Clicked:       area.Clicked(),
+		LocalX:        x,
+		BoundsW:       bounds.W,
+		BoundsH:       bounds.H,
+		Kind:          chartcore.SparklineKind(kind),
+		Inline:        inline,
+		Key:           key,
+		KeyActivation: keyActivation,
+		Activatable:   activatable,
+	})
+	s.core.SetSelectedIndex(res.Selected)
+	if res.Selected >= 0 && describe != nil {
+		desc := describe(res.Selected)
 		area.Value(desc)
-		if keyboardActed && s.selected != st.last {
+		if res.Announce {
 			c.Announce(desc)
 		}
 	} else if resting != "" {
 		area.Value(resting)
 	}
-	st.last = s.selected
-	if clicked {
-		st.commit(s.SelectedID())
-	}
-	if activatable && (keyActivation || clicked) {
-		if id := s.SelectedID(); id != "" {
-			return id
-		}
-		return tapTarget
-	}
-	return ""
-}
-
-func (m *sparklinePaint) geometry(s *SparklineState, o SparklineOptions) ([]float32, chart.Linear, float32, bool) {
-	hasRange := o.Range != nil
-	var rMin, rMax float64
-	if hasRange {
-		rMin, rMax = o.Range.Min, o.Range.Max
-	}
-	includeZero := o.IncludeZero || o.Kind == SparklineBar
-	if m.geom.valid &&
-		m.geom.revision == s.revision &&
-		m.geom.kind == o.Kind &&
-		m.geom.includeZero == includeZero &&
-		m.geom.hasRange == hasRange &&
-		(!hasRange || (m.geom.rangeMin == rMin && m.geom.rangeMax == rMax)) &&
-		len(m.geom.xs) == len(s.points) {
-		return m.geom.xs, m.geom.yScale, m.geom.base, m.geom.diverging
-	}
-
-	n := len(s.points)
-	xs := slices.Grow(m.geom.xs[:0], n)[:n]
-	if n == 1 {
-		xs[0] = 0.5
-	} else if o.Kind == SparklineBar {
-		for i := range n {
-			xs[i] = (float32(i) + 0.5) / float32(n)
-		}
-	} else if n > 1 {
-		for i := range n {
-			xs[i] = float32(i) / float32(n-1)
-		}
-	}
-
-	lo, hi, known := 0.0, 0.0, false
-	for _, p := range s.points {
-		if !lineFinite(p.Value) {
-			continue
-		}
-		if !known {
-			lo, hi, known = p.Value, p.Value, true
-		} else {
-			lo, hi = min(lo, p.Value), max(hi, p.Value)
-		}
-	}
-
-	switch {
-	case hasRange:
-		lo, hi = rMin, rMax
-	case !known:
-		lo, hi = 0, 1
-	case lo == hi:
-		if lo == 0 {
-			lo, hi = 0, 1
-		} else if includeZero {
-			if lo > 0 {
-				lo, hi = 0, lo*1.12
-			} else {
-				lo, hi = lo*1.12, 0
-			}
-		} else {
-			pad := max(1.0, math.Abs(lo)*0.15)
-			lo, hi = lo-pad, hi+pad
-		}
-	default:
-		if includeZero {
-			lo = min(lo, 0)
-			hi = max(hi, 0)
-		}
-		pad := (hi - lo) * 0.08
-		if !(includeZero && lo == 0) {
-			lo -= pad
-		}
-		if !(includeZero && hi == 0) {
-			hi += pad
-		}
-	}
-
-	y := chart.NewLinear(lo, hi)
-	base := max(float32(0), min(float32(1), y.At(0)))
-	hasDiverging := known && y.Lo < 0 && y.Hi > 0
-	m.geom = sparklineGeomCache{
-		valid:       true,
-		revision:    s.revision,
-		kind:        o.Kind,
-		includeZero: includeZero,
-		hasRange:    hasRange,
-		rangeMin:    rMin,
-		rangeMax:    rMax,
-		xs:          xs,
-		yScale:      y,
-		base:        base,
-		diverging:   hasDiverging,
-	}
-	return xs, y, base, hasDiverging
+	return res.Activated
 }
 
 func sparklineColor(t theme.Tokens, o SparklineOptions) ui.Color {
@@ -741,16 +428,5 @@ func sparklineColor(t theme.Tokens, o SparklineOptions) ui.Color {
 			return t.Chart.Series[0]
 		}
 		return t.Accent.Blue.Mark
-	}
-}
-
-func sparklineNativeCurve(c SparklineCurve) chart.Curve {
-	switch c {
-	case SparklineLinear:
-		return chart.CurveLinear
-	case SparklineStep:
-		return chart.CurveStepAfter
-	default:
-		return chart.CurveMonotone
 	}
 }
