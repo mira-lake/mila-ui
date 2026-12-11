@@ -1,124 +1,456 @@
 package hold
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
+func assertClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads: %v", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("owned signal writes: %v", got)
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static effects: %v", got)
+	}
+	if got := tt.StoreWrites(); len(got) > 0 {
+		t.Errorf("store writes: %v", got)
+	}
+}
+
 func TestPointerHoldDeadlineAndRearm(t *testing.T) {
+	ui.TakeTurn(t)
 	const duration = time.Second
 	var fired int
-	var start time.Time
-	tt := ui.NewTester(func(c *ui.Context) {
-		b := ui.ButtonBase(c).Size(80, 40)
-		if Input(c, b, b, b.Focused(), duration) {
-			fired++
-		}
-		start = Start(b)
-	}, 120, 60)
+	var binding *Binding
 
-	tt.PressButton(1, 20, 20)
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		binding = Bind(b, Options{
+			Duration:  func() time.Duration { return duration },
+			OnConfirm: func() { fired++ },
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Idle state must schedule zero timers and zero idle frames.
+	if tt.Timers() != 0 || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("idle hold scheduled work: timers=%d frameReq=%t anim=%t", tt.Timers(), tt.FrameRequested(), tt.Animating())
+	}
+
+	// Secondary button press must not start a hold.
+	tt.PressButton(ui.Point{X: 20, Y: 20}, 1, 1)
 	tt.Advance(duration)
-	tt.ReleaseButton(1, 20, 20)
-	if !start.IsZero() || fired != 0 {
+	tt.ReleaseButton(ui.Point{X: 20, Y: 20}, 1)
+	if !binding.Start().Peek().IsZero() || fired != 0 {
 		t.Fatal("secondary press started a hold")
 	}
-	tt.Press(20, 20)
+
+	// Early release cancels cleanly and leaves zero pending timers.
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
 	tt.Advance(duration / 2)
-	tt.Release(20, 20)
-	if !start.IsZero() || fired != 0 {
-		t.Fatal("early release left an active or completed hold")
+	tt.Release(ui.Point{X: 20, Y: 20})
+	if !binding.Start().Peek().IsZero() || fired != 0 || tt.Timers() != 0 {
+		t.Fatalf("early release left active hold or timer: start=%v fired=%d timers=%d", binding.Start().Peek(), fired, tt.Timers())
 	}
+
+	// Moving pointer off button mid-hold cancels and requires fresh press.
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
+	tt.MoveTo(ui.Point{X: 100, Y: 20})
+	tt.Advance(duration)
+	tt.Release(ui.Point{X: 100, Y: 20})
+	if !binding.Start().Peek().IsZero() || fired != 0 {
+		t.Fatalf("leaving bounds did not cancel hold: start=%v fired=%d", binding.Start().Peek(), fired)
+	}
+
+	// Two complete hold cycles fire once per uninterrupted hold and rearm after release.
 	for want := 1; want <= 2; want++ {
-		tt.Press(20, 20)
-		tt.Advance(duration - time.Millisecond)
-		if start.IsZero() || fired != want-1 {
-			t.Fatalf("before deadline: start=%v fired=%d", start, fired)
+		tt.Press(ui.Point{X: 20, Y: 20}, 0)
+		// Tester.Advance adds a trailing 16ms frame; stop 50ms before deadline.
+		tt.Advance(duration - 50*time.Millisecond)
+		if binding.Start().Peek().IsZero() || fired != want-1 {
+			t.Fatalf("before deadline: start=%v fired=%d", binding.Start().Peek(), fired)
 		}
-		tt.Advance(time.Millisecond)
-		if !start.IsZero() || fired != want {
-			t.Fatalf("at deadline: start=%v fired=%d, want %d", start, fired, want)
+		tt.Advance(50 * time.Millisecond)
+		if !binding.Start().Peek().IsZero() || fired != want {
+			t.Fatalf("at deadline: start=%v fired=%d, want %d", binding.Start().Peek(), fired, want)
 		}
+		// Continuous hold after completion must not fire again.
 		tt.Advance(2 * duration)
-		if fired != want {
-			t.Fatalf("continuous hold fired %d times, want %d", fired, want)
+		if fired != want || tt.Timers() != 0 {
+			t.Fatalf("continuous hold fired %d times (timers=%d), want %d", fired, tt.Timers(), want)
 		}
-		tt.Release(20, 20)
+		tt.Release(ui.Point{X: 20, Y: 20})
 	}
 }
 
 func TestInterruptedKeyboardHoldNeedsFreshPress(t *testing.T) {
 	for _, cause := range []string{"cancel", "disabled ancestor", "inactive", "duration changed", "Escape", "menu navigation"} {
 		t.Run(cause, func(t *testing.T) {
-			duration, active := time.Second, true
-			var disabled, cancel bool
-			var start time.Time
+			ui.TakeTurn(t)
+			durationSig := ui.NewSignal(time.Second)
+			activeSig := ui.NewSignal(true)
+			disabledSig := ui.NewSignal(false)
+			var binding *Binding
 			var fired int
-			tt := ui.NewTester(func(c *ui.Context) {
-				panel := ui.Column(c).Disabled(disabled)
-				menu := cause == "menu navigation"
+			menu := cause == "menu navigation"
+
+			tt := ui.NewTester(func() {
+				panel := ui.Column().Disabled(disabledSig)
 				if menu {
 					panel.Focusable()
 				}
 				panel.Children(func() {
-					b := ui.ButtonBase(c).Size(80, 40)
-					keyboardTarget := b
+					b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+					kb := b
 					if menu {
-						keyboardTarget = panel
+						kb = panel
 					}
-					if cancel {
-						Cancel(b)
-						cancel = false
-					}
-					if Input(c, b, keyboardTarget, active && keyboardTarget.Focused(), duration) {
-						fired++
-					}
-					start = Start(b)
+					binding = Bind(b, Options{
+						KeyboardTarget: kb,
+						Active:         func() bool { return activeSig.Get() && kb.Focused() },
+						Duration:       durationSig.Get,
+						OnConfirm:      func() { fired++ },
+					})
 				})
 			}, 120, 60)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
 			tt.Key(0, ui.KeyTab)
-			tt.KeyDown(ui.KeySpace)
-			tt.Advance(duration / 2)
-			if start.IsZero() {
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance(time.Second / 2)
+			if binding.Start().Peek().IsZero() {
 				t.Fatal("Space did not start the hold")
 			}
+
 			switch cause {
 			case "cancel":
-				cancel = true
+				binding.Cancel()
 			case "disabled ancestor":
-				disabled = true
+				disabledSig.Set(true)
 			case "inactive":
-				active = false
+				activeSig.Set(false)
 			case "duration changed":
-				duration *= 2
+				durationSig.Set(2 * time.Second)
 			case "Escape":
 				tt.Key(0, ui.KeyEscape)
 			case "menu navigation":
 				tt.Key(0, ui.KeyDown)
 			}
 			tt.Frame()
-			active, disabled = true, false
+			activeSig.Set(true)
+			disabledSig.Set(false)
 			tt.Frame()
 			tt.KeyRepeat(0, ui.KeySpace)
-			tt.Advance(2 * duration)
-			if !start.IsZero() || fired != 0 {
-				t.Fatalf("interrupted hold: start=%v fired=%d", start, fired)
+			tt.Advance(2 * durationSig.Peek())
+			if !binding.Start().Peek().IsZero() || fired != 0 {
+				t.Fatalf("interrupted hold: start=%v fired=%d", binding.Start().Peek(), fired)
 			}
-			tt.KeyUp(ui.KeySpace)
-			// Disabling the original target can clear its focus.
-			if cause == "disabled ancestor" {
+
+			tt.KeyRelease(0, ui.KeySpace)
+			// Disabling the target or pressing Escape can clear focus.
+			if cause == "disabled ancestor" || cause == "Escape" {
 				tt.Key(0, ui.KeyTab)
 			}
-			tt.KeyDown(ui.KeyEnter)
-			tt.Advance(duration)
+			tt.KeyPress(0, ui.KeyEnter)
+			tt.Advance(durationSig.Peek())
 			tt.KeyRepeat(0, ui.KeyEnter)
-			tt.Advance(duration)
+			tt.Advance(durationSig.Peek())
 			if fired != 1 {
 				t.Fatalf("fresh held Enter fired %d times, want once", fired)
 			}
-			tt.KeyUp(ui.KeyEnter)
+			tt.KeyRelease(0, ui.KeyEnter)
 		})
+	}
+}
+
+func TestUnmountMidHoldCancelsTimerWithoutConfirm(t *testing.T) {
+	ui.TakeTurn(t)
+	mounted := ui.NewSignal(true)
+	fired := 0
+	var binding *Binding
+
+	tt := ui.NewTester(func() {
+		ui.Show(mounted, func() {
+			b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+			binding = Bind(b, Options{
+				Duration:  func() time.Duration { return time.Second },
+				OnConfirm: func() { fired++ },
+			})
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
+	tt.Advance(300 * time.Millisecond)
+	if binding.Start().Peek().IsZero() || binding.Duration() != time.Second {
+		t.Fatalf("active hold before unmount: start=%v duration=%v", binding.Start().Peek(), binding.Duration())
+	}
+	mounted.Set(false)
+	tt.Frame()
+	if !binding.Start().Peek().IsZero() || binding.Duration() != 0 {
+		t.Fatalf("unmount mid-hold left non-zero state: start=%v duration=%v", binding.Start().Peek(), binding.Duration())
+	}
+	if tt.Timers() != 0 {
+		t.Fatalf("unmount mid-hold left %d active timers", tt.Timers())
+	}
+	tt.Advance(2 * time.Second)
+	if fired != 0 {
+		t.Fatalf("unmounted hold fired %d times, want 0", fired)
+	}
+}
+
+func TestSharedPanelMultipleHoldItems(t *testing.T) {
+	ui.TakeTurn(t)
+	const duration = time.Second
+	active := ui.NewSignal(1)
+	show1 := ui.NewSignal(true)
+	show2 := ui.NewSignal(true)
+	show3 := ui.NewSignal(false)
+	var fired1, fired2, fired3, panelSpaces int
+	var b1, b2, b3 *Binding
+
+	tt := ui.NewTester(func() {
+		panel := ui.Column().Focusable().Style(s.Width(s.Fill), s.Height(s.Fill))
+		panel.OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key == ui.KeySpace && ev.Mods == 0 {
+				panelSpaces++
+				return true
+			}
+			return false
+		})
+		panel.Children(func() {
+			ui.Show(show1, func() {
+				item := ui.ButtonBase().Style(s.Width(100), s.Height(24))
+				b1 = Bind(item, Options{
+					KeyboardTarget: panel,
+					Active:         func() bool { return active.Get() == 1 && panel.Focused() },
+					Duration:       func() time.Duration { return duration },
+					OnConfirm:      func() { fired1++ },
+				})
+			})
+			ui.Show(show2, func() {
+				item := ui.ButtonBase().Style(s.Width(100), s.Height(24))
+				b2 = Bind(item, Options{
+					KeyboardTarget: panel,
+					Active:         func() bool { return active.Get() == 2 && panel.Focused() },
+					Duration:       func() time.Duration { return duration },
+					OnConfirm:      func() { fired2++ },
+				})
+			})
+			ui.Show(show3, func() {
+				item := ui.ButtonBase().Style(s.Width(100), s.Height(24))
+				b3 = Bind(item, Options{
+					KeyboardTarget: panel,
+					Active:         func() bool { return active.Get() == 3 && panel.Focused() },
+					Duration:       func() time.Duration { return duration },
+					OnConfirm:      func() { fired3++ },
+				})
+			})
+		})
+	}, 160, 100)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	tt.Key(0, ui.KeyTab)
+
+	// Item 1 starts holding while item 2 is also bound to the same panel.
+	// A non-matching character must interrupt item 1 even though item 2 bound last.
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(400 * time.Millisecond)
+	if b1.Start().Peek().IsZero() {
+		t.Fatal("item 1 did not start holding")
+	}
+	tt.Key(0, ui.KeyX)
+	tt.Advance(2 * duration)
+	if !b1.Start().Peek().IsZero() || fired1 != 0 {
+		t.Fatalf("non-matching character failed to interrupt item 1: start=%v fired1=%d", b1.Start().Peek(), fired1)
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+
+	// Fresh hold on item 1 completes cleanly.
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(duration)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired1 != 1 || fired2 != 0 {
+		t.Fatalf("after item 1 hold: fired1=%d fired2=%d", fired1, fired2)
+	}
+
+	// Unmounting item 1 while item 2 remains mounted must preserve item 2's
+	// key handling and input observation without stale handlers firing.
+	active.Set(2)
+	show1.Set(false)
+	tt.Frame()
+
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(400 * time.Millisecond)
+	if b2.Start().Peek().IsZero() {
+		t.Fatal("item 2 did not start holding after item 1 unmounted")
+	}
+	tt.Key(0, ui.KeyX)
+	tt.Advance(2 * duration)
+	if !b2.Start().Peek().IsZero() || fired2 != 0 {
+		t.Fatalf("non-matching character failed to interrupt item 2 after item 1 unmounted: start=%v fired2=%d", b2.Start().Peek(), fired2)
+	}
+	tt.KeyRelease(0, ui.KeySpace)
+
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(duration)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired1 != 1 || fired2 != 1 {
+		t.Fatalf("after item 2 hold: fired1=%d fired2=%d", fired1, fired2)
+	}
+
+	// Unmounting the last item releases the panel's Space key back to the panel.
+	show2.Set(false)
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	if panelSpaces != 1 {
+		t.Fatalf("panel received %d Space keys after all hold items unmounted, want 1", panelSpaces)
+	}
+
+	// Remounting a new item on the same panel reuses the hub cleanly.
+	active.Set(3)
+	show3.Set(true)
+	tt.Frame()
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(duration)
+	tt.KeyRelease(0, ui.KeySpace)
+	if fired3 != 1 || !b3.Start().Peek().IsZero() || panelSpaces != 1 {
+		t.Fatalf("remounted item 3: fired3=%d start=%v panelSpaces=%d", fired3, b3.Start().Peek(), panelSpaces)
+	}
+}
+
+func TestAncestorDisabledPreservesCallerDrawOver(t *testing.T) {
+	for _, drawOverBeforeBind := range []bool{true, false} {
+		name := "drawOver-after-bind"
+		if drawOverBeforeBind {
+			name = "drawOver-before-bind"
+		}
+		t.Run(name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			const duration = time.Second
+			groupDisabled := ui.NewSignal(false)
+			borderCol := s.RGB(240, 60, 60)
+			bgCol := s.RGB(20, 20, 20)
+			fired := 0
+			var binding *Binding
+			var item ui.Element
+
+			tt := ui.NewTester(func() {
+				panel := ui.Column().Focusable().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bgCol))
+				panel.Children(func() {
+					ui.Box().Disabled(groupDisabled).Style(s.Width(100), s.Height(40)).Children(func() {
+						item = ui.Box().Style(s.Width(80), s.Height(30), s.Background(bgCol))
+						installBorder := func() {
+							item.DrawOver(func(p *ui.Painter, r ui.Rect) {
+								p.Border(r, borderCol, 1, 0)
+							})
+						}
+						if drawOverBeforeBind {
+							installBorder()
+						}
+						binding = Bind(item, Options{
+							KeyboardTarget: panel,
+							Active:         func() bool { return panel.Focused() },
+							Duration:       func() time.Duration { return duration },
+							OnConfirm:      func() { fired++ },
+						})
+						if !drawOverBeforeBind {
+							installBorder()
+						}
+					})
+				})
+			}, 120, 60)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
+
+			// Caller DrawOver border must still paint regardless of call order.
+			r := item.Bounds()
+			if got := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y)); got != (color.RGBA{R: 240, G: 60, B: 60, A: 255}) {
+				t.Fatalf("caller DrawOver border pixel = %v, want red border", got)
+			}
+
+			// Start keyboard hold via focused panel, then disable only the item's
+			// ancestor group while panel remains focused and Active remains true.
+			tt.Key(0, ui.KeyTab)
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance(400 * time.Millisecond)
+			if binding.Start().Peek().IsZero() {
+				t.Fatal("hold did not start before ancestor disable")
+			}
+
+			groupDisabled.Set(true)
+			tt.Frame()
+			tt.Advance(2 * duration)
+			tt.KeyRelease(0, ui.KeySpace)
+			if fired != 0 || !binding.Start().Peek().IsZero() {
+				t.Fatalf("disabled ancestor allowed confirm: fired=%d start=%v", fired, binding.Start().Peek())
+			}
+		})
+	}
+}
+
+func TestPointerHoldRequiresActiveAtPressStart(t *testing.T) {
+	ui.TakeTurn(t)
+	const duration = time.Second
+	activeSig := ui.NewSignal(false)
+	fired := 0
+	var binding *Binding
+
+	tt := ui.NewTester(func() {
+		b := ui.ButtonBase().Style(s.Width(80), s.Height(40))
+		binding = Bind(b, Options{
+			Active:    activeSig.Get,
+			Duration:  func() time.Duration { return duration },
+			OnConfirm: func() { fired++ },
+		})
+	}, 120, 60)
+	t.Cleanup(func() {
+		assertClean(t, tt)
+		tt.Close()
+	})
+
+	// Pressing while ineligible must not start a hold; flipping Active true
+	// mid-press must not confirm when the original threshold passes.
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
+	tt.Advance(400 * time.Millisecond)
+	if !binding.Start().Peek().IsZero() {
+		t.Fatalf("press while inactive started hold: %v", binding.Start().Peek())
+	}
+	activeSig.Set(true)
+	tt.Frame()
+	tt.Advance(2 * duration)
+	tt.Release(ui.Point{X: 20, Y: 20})
+	if fired != 0 || !binding.Start().Peek().IsZero() {
+		t.Fatalf("mid-press activation confirmed: fired=%d start=%v", fired, binding.Start().Peek())
+	}
+
+	// A fresh press while Active is true confirms once after full duration.
+	tt.Press(ui.Point{X: 20, Y: 20}, 0)
+	tt.Advance(duration)
+	tt.Release(ui.Point{X: 20, Y: 20})
+	if fired != 1 {
+		t.Fatalf("fresh active press fired %d times, want 1", fired)
 	}
 }

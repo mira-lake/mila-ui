@@ -1,6 +1,10 @@
 package divider
 
 import (
+	"reflect"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,9 +37,15 @@ const (
 // plain full-width horizontal hairline.
 type Options struct {
 	Variant Variant
-	Align   Alignment
+	// VariantReader optionally supplies a reactive Variant so presentation
+	// changes update in place without remounting Content or Actions slots.
+	VariantReader ui.Reader[Variant]
+	Align         Alignment
+	// AlignReader optionally supplies a reactive Alignment so alignment changes
+	// update in place without remounting Content or Actions slots.
+	AlignReader ui.Reader[Alignment]
 	// Orientation defaults to ui.Horizontal. Setting ui.Vertical renders a
-	// plain 1-DIP vertical separator (Text, Content, and Action are ignored).
+	// plain 1-DIP vertical separator (Text, Content, and Actions are ignored).
 	Orientation ui.Orientation
 	// Hairline selects the lighter tok.Border.Hairline tone instead of
 	// tok.Border.Subtle. High contrast promotes both to tok.Border.Base.
@@ -52,9 +62,12 @@ type Options struct {
 	// Text is an optional compact label. Long text is visually ellipsized;
 	// its full value remains in native accessibility metadata.
 	Text string
+	// TextReader optionally supplies a reactive compact label. When set, the
+	// divider stays populated and updates its text in place.
+	TextReader ui.Reader[string]
 	// Content builds native children synchronously in a bounded row. When set,
-	// it replaces Text. Keep interactive state and stable keys with the caller;
-	// size custom children to fit the available width.
+	// it replaces Text and TextReader. Keep interactive state and stable keys
+	// with the caller; size custom children to fit the available width.
 	Content func()
 	// Actions builds a native action slot opposite Start or End content. With
 	// Center it follows the trailing rule; content centers in the remaining
@@ -65,27 +78,117 @@ type Options struct {
 	Label string
 }
 
-// Divider renders a horizontal or vertical section break using the current
-// theme. Plain breaks expose a nonfocusable separator unless Decorative is set;
-// populated horizontal breaks expose a group so native controls in Content
-// remain accessible. It retains no state and returns an element valid only for
-// the current build.
-func Divider(c *ui.Context, o Options) ui.Element {
-	tok := theme.TokensOf(c)
-	edge := tok.Border.Subtle
-	if o.Hairline {
-		edge = tok.Border.Hairline
+func isNilReader[T any](r ui.Reader[T]) bool {
+	if r == nil {
+		return true
 	}
-	if tok.HighContrast {
-		edge = tok.Border.Base
+	switch x := any(r).(type) {
+	case *ui.Signal[T]:
+		return x == nil
+	case *ui.Memo[T]:
+		return x == nil
 	}
-	if o.Orientation == ui.Vertical {
-		rule := ui.Box(c).Width(theme.BorderWidthBase).Shrink(0).Background(edge)
-		if o.Length > 0 {
-			rule.Height(o.Length)
-		} else {
-			rule.FillHeight()
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+func normalizeVariant(v Variant) Variant {
+	if v > Filled {
+		return Single
+	}
+	return v
+}
+
+func normalizeAlign(a Alignment) Alignment {
+	if a > End {
+		return Center
+	}
+	return a
+}
+
+type dividerSlot uint8
+
+const (
+	slotStartPad dividerSlot = iota + 1
+	slotAction
+	slotActionGap
+	slotBefore
+	slotBeforeGap
+	slotContent
+	slotAfterGap
+	slotAfter
+	slotEndPad
+)
+
+func dividerSlots(variant Variant, align Alignment, inset, hasActions bool) []dividerSlot {
+	slots := make([]dividerSlot, 0, 9)
+	if variant != Single {
+		slots = append(slots, slotStartPad)
+	}
+	if hasActions && align == End {
+		slots = append(slots, slotAction)
+		if variant == Single {
+			slots = append(slots, slotActionGap)
 		}
+	}
+	showInset := inset && variant == Single
+	if align != Start || showInset {
+		slots = append(slots, slotBefore)
+		if variant == Single {
+			slots = append(slots, slotBeforeGap)
+		}
+	}
+	slots = append(slots, slotContent)
+	if align != End || showInset {
+		if variant == Single {
+			slots = append(slots, slotAfterGap)
+		}
+		slots = append(slots, slotAfter)
+	}
+	if hasActions && align != End {
+		if variant == Single {
+			slots = append(slots, slotActionGap)
+		}
+		slots = append(slots, slotAction)
+	}
+	if variant != Single {
+		slots = append(slots, slotEndPad)
+	}
+	return slots
+}
+
+// Divider renders a horizontal or vertical section break following the active
+// theme reactively. Plain breaks expose a nonfocusable separator unless
+// Decorative is set; populated horizontal breaks expose a group so native
+// controls in Content and Actions remain accessible.
+func Divider(o Options) ui.Element {
+	tokens := theme.TokensOf()
+	edgeColor := func(t *theme.Tokens) s.Color {
+		if t.HighContrast {
+			return t.Border.Base
+		}
+		if o.Hairline {
+			return t.Border.Hairline
+		}
+		return t.Border.Subtle
+	}
+
+	if o.Orientation == ui.Vertical {
+		height := s.Fill
+		if o.Length > 0 {
+			height = s.Px(o.Length)
+		}
+		rule := ui.Box().Style(
+			s.Width(theme.BorderWidthBase),
+			s.Height(height),
+			s.NoShrink(true),
+			s.Background(func() s.Color { return edgeColor(tokens.Get()) }),
+		)
 		if o.Decorative {
 			return rule.AccessHidden(true)
 		}
@@ -95,21 +198,39 @@ func Divider(c *ui.Context, o Options) ui.Element {
 		}
 		return rule
 	}
-	variant := o.Variant
-	if variant > Filled {
-		variant = Single
+
+	hasVariantReader := !isNilReader(o.VariantReader)
+	hasAlignReader := !isNilReader(o.AlignReader)
+	hasTextReader := !isNilReader(o.TextReader)
+
+	staticVariant := normalizeVariant(o.Variant)
+	staticAlign := normalizeAlign(o.Align)
+
+	currentVariant := func() Variant {
+		if hasVariantReader {
+			return normalizeVariant(o.VariantReader.Get())
+		}
+		return staticVariant
 	}
-	align := o.Align
-	if align > End {
-		align = Center
+	currentAlign := func() Alignment {
+		if hasAlignReader {
+			return normalizeAlign(o.AlignReader.Get())
+		}
+		return staticAlign
 	}
-	populated := o.Text != "" || o.Content != nil || o.Actions != nil
-	row := ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center)
+
+	populated := o.Text != "" || hasTextReader || o.Content != nil || o.Actions != nil
+
+	width := s.Fill
 	if !populated && o.Length > 0 {
-		row.Width(o.Length)
-	} else {
-		row.FillWidth()
+		width = s.Px(o.Length)
 	}
+	row := ui.Row().Style(
+		s.Width(width),
+		s.MinWidth(0),
+		s.NoShrink(true),
+		s.Align(s.Center),
+	)
 	if populated {
 		row.Role(ui.RoleGroup)
 	} else if o.Decorative {
@@ -120,86 +241,239 @@ func Divider(c *ui.Context, o Options) ui.Element {
 	if o.Label != "" && (populated || !o.Decorative) {
 		row.Label(o.Label)
 	}
-	switch variant {
-	case Double:
-		row.BorderWidth(theme.BorderWidthBase, 0).BorderColor(edge)
-	case Filled:
-		row.Background(tok.Surface.Base).Radius(tok.Radius.Small)
-		if tok.Traits.StrokeElevation {
-			row.Border(theme.BorderWidthBase, edge)
+
+	row.Style(s.Dynamic(func() s.Attr {
+		t := tokens.Get()
+		v := currentVariant()
+		edge := edgeColor(t)
+		if !populated {
+			switch v {
+			case Double:
+				return s.Of(
+					s.Height(8),
+					s.Background(s.Transparent),
+					s.Radius(0),
+					s.BorderWidth(theme.BorderWidthBase, 0),
+					s.BorderColor(edge),
+				)
+			case Filled:
+				bw := float32(0)
+				bc := s.Transparent
+				if t.Traits.StrokeElevation {
+					bw = theme.BorderWidthBase
+					bc = edge
+				}
+				return s.Of(
+					s.Height(8),
+					s.Background(t.Surface.Base),
+					s.Radius(t.Radius.Small),
+					s.BorderWidth(bw),
+					s.BorderColor(bc),
+				)
+			default:
+				return s.Of(
+					s.Height(theme.BorderWidthBase),
+					s.Background(edge),
+					s.Radius(0),
+					s.BorderWidth(0),
+					s.BorderColor(s.Transparent),
+				)
+			}
 		}
-	}
+		switch v {
+		case Double:
+			return s.Of(
+				s.MinHeight(32),
+				s.Padding(theme.SpaceInline, 0),
+				s.Background(s.Transparent),
+				s.Radius(0),
+				s.BorderWidth(theme.BorderWidthBase, 0),
+				s.BorderColor(edge),
+			)
+		case Filled:
+			bw := float32(0)
+			bc := s.Transparent
+			if t.Traits.StrokeElevation {
+				bw = theme.BorderWidthBase
+				bc = edge
+			}
+			return s.Of(
+				s.MinHeight(32),
+				s.Padding(theme.SpaceInline, 0),
+				s.Background(t.Surface.Base),
+				s.Radius(t.Radius.Small),
+				s.BorderWidth(bw),
+				s.BorderColor(bc),
+			)
+		default:
+			return s.Of(
+				s.MinHeight(24),
+				s.Padding(0),
+				s.Background(s.Transparent),
+				s.Radius(0),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+			)
+		}
+	}))
+
 	if !populated {
-		if variant == Single {
-			return row.Height(theme.BorderWidthBase).Background(edge)
-		}
-		return row.Height(8)
+		return row
 	}
-	if variant == Single {
-		row.MinHeight(24)
-	} else {
-		row.MinHeight(32).Padding(theme.SpaceInline, 0)
-	}
-	row.Children(func() {
-		action := func() {
-			c.Key("action")
-			ui.Row(c).MinWidth(0).Shrink(0).AlignItems(ui.Center).Children(o.Actions)
-		}
-		// Fixed gaps and padding would overflow even when the action itself fits.
-		spacing := func(key string) {
-			ui.Box(c.Key(key)).Width(theme.SpaceControl).MinWidth(0).Shrink(1).AccessHidden(true)
-		}
-		space := func(key string, outer bool) {
-			c.Key(key)
-			e := ui.Box(c).Width(0).MinWidth(0).Grow(1).AccessHidden(true)
-			if outer {
-				e.Width(16).Basis(16).Grow(0).Shrink(1)
-			}
-			if variant == Single {
-				e.Height(theme.BorderWidthBase).Background(edge)
-			}
-		}
-		if variant != Single {
-			spacing("start-padding")
-		}
-		if o.Actions != nil && align == End {
-			action()
-			if variant == Single {
-				spacing("action-gap")
-			}
-		}
-		inset := o.Inset && variant == Single
-		if align != Start || inset {
-			space("before", align == Start)
-			if variant == Single {
-				spacing("before-gap")
-			}
-		}
-		c.Key("content")
-		ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.SpaceInline).AlignItems(ui.Center).
-			FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Children(func() {
+
+	buildContent := func() {
+		el := ui.Row().Key("content").Style(
+			s.MinWidth(0),
+			s.Shrink(1),
+			s.Gap(theme.SpaceInline),
+			s.Align(s.Center),
+			s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+			s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+		)
+		el.Children(func() {
 			if o.Content != nil {
 				o.Content()
+			} else if hasTextReader {
+				ui.Text(o.TextReader.Get).Style(
+					s.MinWidth(0),
+					s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+				)
 			} else {
-				ui.Text(c, o.Text).MinWidth(0).FontSize(tok.Typography.Caption).
-					SingleLine().Ellipsis("…")
+				ui.Text(o.Text).Style(
+					s.MinWidth(0),
+					s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+				)
 			}
 		})
-		if align != End || inset {
-			if variant == Single {
-				spacing("after-gap")
+	}
+
+	if !hasVariantReader && !hasAlignReader {
+		variant := staticVariant
+		align := staticAlign
+		row.Children(func() {
+			action := func() {
+				ui.Row().Key("action").Style(s.MinWidth(0), s.NoShrink(true), s.Align(s.Center)).Children(o.Actions)
 			}
-			space("after", align == End)
-		}
-		if o.Actions != nil && align != End {
-			if variant == Single {
-				spacing("action-gap")
+			// Fixed gaps and padding would overflow even when the action itself fits.
+			spacing := func(key string) {
+				ui.Box().Key(key).Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
 			}
-			action()
-		}
-		if variant != Single {
-			spacing("end-padding")
-		}
+			space := func(key string, outer bool) {
+				e := ui.Box().Key(key).AccessHidden(true)
+				if outer {
+					e.Style(s.Width(16), s.MinWidth(0), s.Basis(16), s.Grow(0), s.Shrink(1))
+				} else {
+					e.Style(s.Width(0), s.MinWidth(0), s.Grow(1))
+				}
+				if variant == Single {
+					e.Style(
+						s.Height(theme.BorderWidthBase),
+						s.Background(func() s.Color { return edgeColor(tokens.Get()) }),
+					)
+				}
+			}
+			if variant != Single {
+				spacing("start-padding")
+			}
+			if o.Actions != nil && align == End {
+				action()
+				if variant == Single {
+					spacing("action-gap")
+				}
+			}
+			inset := o.Inset && variant == Single
+			if align != Start || inset {
+				space("before", align == Start)
+				if variant == Single {
+					spacing("before-gap")
+				}
+			}
+			buildContent()
+			if align != End || inset {
+				if variant == Single {
+					spacing("after-gap")
+				}
+				space("after", align == End)
+			}
+			if o.Actions != nil && align != End {
+				if variant == Single {
+					spacing("action-gap")
+				}
+				action()
+			}
+			if variant != Single {
+				spacing("end-padding")
+			}
+		})
+		return row
+	}
+
+	// Reactive variant/alignment path reorders keyed slots via ui.For so real
+	// sibling (Tab) order always matches visual order while keeping Content and
+	// Actions mounted with their keyboard focus intact.
+	slots := ui.NewMemoFunc(func() []dividerSlot {
+		return dividerSlots(currentVariant(), currentAlign(), o.Inset, o.Actions != nil)
+	}, slices.Equal)
+
+	row.Children(func() {
+		ui.For(slots, func(slot dividerSlot) dividerSlot { return slot }, func(slot dividerSlot) {
+			switch slot {
+			case slotStartPad:
+				ui.Box().Key("start-padding").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
+			case slotAction:
+				ui.Row().Key("action").Style(s.MinWidth(0), s.NoShrink(true), s.Align(s.Center)).Children(o.Actions)
+			case slotActionGap:
+				ui.Box().Key("action-gap").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
+			case slotBefore:
+				ui.Box().Key("before").Style(
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						t := tokens.Get()
+						v, a := currentVariant(), currentAlign()
+						var geom s.Attr
+						if a == Start {
+							geom = s.Of(s.Width(16), s.Basis(16), s.Grow(0), s.Shrink(1))
+						} else {
+							geom = s.Of(s.Width(0), s.Basis(s.Auto), s.Grow(1), s.Shrink(1))
+						}
+						if v == Single {
+							return s.Of(geom, s.Height(theme.BorderWidthBase), s.Background(edgeColor(t)))
+						}
+						return s.Of(geom, s.Height(0), s.Background(s.Transparent))
+					}),
+				).AccessHidden(true)
+			case slotBeforeGap:
+				ui.Box().Key("before-gap").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
+			case slotContent:
+				buildContent()
+			case slotAfterGap:
+				ui.Box().Key("after-gap").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
+			case slotAfter:
+				ui.Box().Key("after").Style(
+					s.MinWidth(0),
+					s.Dynamic(func() s.Attr {
+						t := tokens.Get()
+						v, a := currentVariant(), currentAlign()
+						var geom s.Attr
+						if a == End {
+							geom = s.Of(s.Width(16), s.Basis(16), s.Grow(0), s.Shrink(1))
+						} else {
+							geom = s.Of(s.Width(0), s.Basis(s.Auto), s.Grow(1), s.Shrink(1))
+						}
+						if v == Single {
+							return s.Of(geom, s.Height(theme.BorderWidthBase), s.Background(edgeColor(t)))
+						}
+						return s.Of(geom, s.Height(0), s.Background(s.Transparent))
+					}),
+				).AccessHidden(true)
+			case slotEndPad:
+				ui.Box().Key("end-padding").Style(s.Width(theme.SpaceControl), s.MinWidth(0), s.Shrink(1)).AccessHidden(true)
+			}
+		})
 	})
 	return row
 }

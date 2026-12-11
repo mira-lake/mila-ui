@@ -6,10 +6,27 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func assertClean(t *testing.T, tt *ui.Tester) {
+	t.Helper()
+	if got := tt.Untracked(); len(got) > 0 {
+		t.Errorf("untracked signal reads: %v", got)
+	}
+	if got := tt.OwnedWrites(); len(got) > 0 {
+		t.Errorf("owned signal writes: %v", got)
+	}
+	if got := tt.StaticEffects(); len(got) > 0 {
+		t.Errorf("static effects: %v", got)
+	}
+	if got := tt.StoreWrites(); len(got) > 0 {
+		t.Errorf("store writes: %v", got)
+	}
+}
 
 type spanSpec struct {
 	text    string
@@ -227,29 +244,43 @@ func TestLinearOverlappingMatchScale(t *testing.T) {
 func TestTextRenderingAcrossModes(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			query := ""
-			style := searchmatch.HighlightDefault
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(12).Background(tok.Surface.Canvas).Children(func() {
-					searchmatch.Text(c, "Open Appearance Settings", query, searchmatch.Options{
-						Color: tok.Text.Secondary,
-						Style: style,
+			ui.TakeTurn(t)
+			modeSig := ui.NewSignal(mode)
+			querySig := ui.NewSignal("")
+			styleSig := ui.NewSignal(searchmatch.HighlightDefault)
+
+			tt := ui.NewTester(func() {
+				tok := theme.Adopt(modeSig)
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.Height(s.Fill),
+					s.Padding(12),
+					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+				).Children(func() {
+					searchmatch.TextFunc(func() (string, searchmatch.Query, searchmatch.Options) {
+						return "Open Appearance Settings",
+							searchmatch.Compile(querySig.Get(), searchmatch.ModeTokens),
+							searchmatch.Options{
+								Color: tok.Get().Text.Secondary,
+								Style: styleSig.Get(),
+							}
 					})
 				})
 			}, 320, 60)
+			t.Cleanup(func() {
+				assertClean(t, tt)
+				tt.Close()
+			})
 
 			if !tt.HasText("Open Appearance Settings") {
 				t.Fatalf("missing plain text: %v", tt.Texts())
 			}
 			plainImg := tt.Image()
 
-			query = "appear"
+			querySig.Set("appear")
 			tt.Frame()
 			if !tt.HasText("Open Appearance Settings") {
-				t.Fatalf("highlighted RichText broke accessible text: %v", tt.Texts())
+				t.Fatalf("highlighted spans broke accessible text: %v", tt.Texts())
 			}
 			hiImg := tt.Image()
 
@@ -267,10 +298,22 @@ func TestTextRenderingAcrossModes(t *testing.T) {
 			}
 
 			// HighlightWeightOnly must also render distinctly without background wash.
-			style = searchmatch.HighlightWeightOnly
+			styleSig.Set(searchmatch.HighlightWeightOnly)
 			tt.Frame()
 			if !tt.HasText("Open Appearance Settings") {
-				t.Fatalf("weight-only RichText broke accessible text: %v", tt.Texts())
+				t.Fatalf("weight-only spans broke accessible text: %v", tt.Texts())
+			}
+			weightImg := tt.Image()
+			weightDiff := 0
+			for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+				for x := bounds.Min.X; x < bounds.Max.X; x++ {
+					if hiImg.RGBAAt(x, y) != weightImg.RGBAAt(x, y) {
+						weightDiff++
+					}
+				}
+			}
+			if weightDiff == 0 {
+				t.Fatalf("HighlightWeightOnly rendered identically to HighlightDefault in %s mode", mode)
 			}
 		})
 	}
@@ -280,18 +323,21 @@ func TestWrapAndMaxLinesPrecedencePlainAndRich(t *testing.T) {
 	longText := "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau"
 	measureHeight := func(query string, wrap bool, maxLines int) float32 {
 		t.Helper()
-		var h ui.Handle
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Width(140).Children(func() {
-				searchmatch.Text(c, longText, query, searchmatch.Options{
+		ui.TakeTurn(t)
+		modeSig := ui.NewSignal(theme.AppearanceDark)
+		tt := ui.NewTester(func() {
+			theme.Adopt(modeSig)
+			ui.Column().Style(s.Width(140)).Children(func() {
+				searchmatch.Text(longText, query, searchmatch.Options{
 					Wrap:     wrap,
 					MaxLines: maxLines,
-				}).Bind(&h)
+				})
 			})
 		}, 160, 400)
-		tt.Frame()
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
 		r, ok := tt.Find(longText)
 		if !ok || r.H <= 0 {
 			t.Fatalf("missing rendered text (query=%q wrap=%v maxLines=%d): %+v", query, wrap, maxLines, r)
@@ -340,31 +386,32 @@ func TestBuildSpansRespectsStyleAndThemeMicroRadius(t *testing.T) {
 		{"soft", theme.RadiusSoft},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: tc.radius})
-			wantRadius := app.Tokens().Radius.Micro
-			var defaultSpans, weightOnlySpans []ui.Span
-			ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				defaultSpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{})
-				weightOnlySpans = searchmatch.BuildSpans(c, "Filter files", "file", searchmatch.Options{
-					Style: searchmatch.HighlightWeightOnly,
-				})
-			}, 200, 60)
+			tok := theme.ResolveOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: tc.radius}, false)
+			wantRadius := tok.Radius.Micro
+			defaultSpans := searchmatch.BuildSpans(tok, "Filter files", "file", searchmatch.Options{})
+			weightOnlySpans := searchmatch.BuildSpans(tok, "Filter files", "file", searchmatch.Options{
+				Style: searchmatch.HighlightWeightOnly,
+			})
 
 			if len(defaultSpans) != 3 || defaultSpans[1].Text != "file" {
 				t.Fatalf("unexpected default spans: %+v", defaultSpans)
 			}
-			if defaultSpans[1].Weight <= defaultSpans[0].Weight {
-				t.Fatalf("matched span weight (%d) should exceed base weight (%d)", defaultSpans[1].Weight, defaultSpans[0].Weight)
+			baseRes := s.Resolve(defaultSpans[0].Style)
+			matchRes := s.Resolve(defaultSpans[1].Style)
+			if matchRes.FontWeight() <= baseRes.FontWeight() {
+				t.Fatalf("matched span weight (%d) should exceed base weight (%d)", matchRes.FontWeight(), baseRes.FontWeight())
 			}
-			if defaultSpans[1].Background.A == 0 {
+			if matchRes.Background().A == 0 {
 				t.Fatal("HighlightDefault should apply a subtle selection surface background")
 			}
-			if defaultSpans[1].Radius != wantRadius {
-				t.Fatalf("matched span radius = %g, want tok.Radius.Micro (%g)", defaultSpans[1].Radius, wantRadius)
+			if got := matchRes.Radius(); got != wantRadius {
+				t.Fatalf("matched span radius = %g, want tok.Radius.Micro (%g)", got, wantRadius)
 			}
-			if len(weightOnlySpans) != 3 || weightOnlySpans[1].Background.A != 0 {
-				t.Fatalf("HighlightWeightOnly should omit background fill: %+v", weightOnlySpans)
+			if len(weightOnlySpans) != 3 {
+				t.Fatalf("unexpected weight-only spans: %+v", weightOnlySpans)
+			}
+			if got := s.Resolve(weightOnlySpans[1].Style).Background(); got.A != 0 {
+				t.Fatalf("HighlightWeightOnly should omit background fill: %+v", got)
 			}
 		})
 	}

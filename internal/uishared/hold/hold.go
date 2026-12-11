@@ -1,44 +1,26 @@
+// Package hold provides deliberate hold-to-confirm gesture handling, damped
+// retract tracking, and progress fill painting.
 package hold
 
 import (
 	"math"
+	"runtime"
+	"slices"
+	"sync"
 	"time"
+	"weak"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
-	DefaultRetractBase  = 210 * time.Millisecond
+	// DefaultRetractBase is the minimum duration of a damped hold retract animation.
+	DefaultRetractBase = 210 * time.Millisecond
+	// DefaultRetractExtra is the additional retract duration scaled by reached progress.
 	DefaultRetractExtra = 90 * time.Millisecond
 )
-
-type gesture struct {
-	start       time.Time
-	duration    time.Duration
-	key         ui.Key
-	pointer     bool
-	blocked     bool
-	interrupted bool
-}
-
-func (g *gesture) cancel() { g.start = time.Time{} }
-
-func (g *gesture) begin(at time.Time, duration time.Duration, key ui.Key) {
-	g.start, g.duration, g.key = at, duration, key
-	g.pointer, g.interrupted = key == ui.KeyUnknown, false
-}
-
-func localGesture(b ui.Element) *gesture {
-	return ui.Local(b, "mila-hold", func() gesture { return gesture{} })
-}
-
-// Cancel discards the current hold and requires a fresh press after release.
-func Cancel(b ui.Element) {
-	g := localGesture(b)
-	g.cancel()
-	g.blocked, g.interrupted = true, true
-}
 
 func scaledRetractDuration(from float32, base, extra time.Duration) time.Duration {
 	f := min(max(from, 0), 1)
@@ -116,17 +98,45 @@ func Smoothstep(u float32) float32 {
 	return x * x * (3 - 2*x)
 }
 
+// PaintOptions configures hold progress painting including an optional
+// perimeter border drawn over the advancing wash.
+type PaintOptions struct {
+	Fill        s.Color
+	Edge        s.Color
+	EdgeBack    s.Color
+	Border      s.Color
+	BorderWidth float32
+	ShowEdge    bool
+	Feathered   bool
+}
+
+// PaintProgress paints a continuous left-to-right hold wash via PaintFill
+// (automatically suppressing feathering under p.ReduceMotion()) and optionally
+// draws a perimeter border on top using p.Border.
+func PaintProgress(p *ui.Painter, bounds ui.Rect, radius, fraction float32, opts PaintOptions) {
+	PaintFill(p, bounds, radius, fraction, opts.Fill, opts.Edge, opts.EdgeBack, opts.ShowEdge, opts.Feathered && !p.ReduceMotion())
+	if opts.Border.A > 0 && bounds.W > 0 && bounds.H > 0 {
+		bw := opts.BorderWidth
+		if bw <= 0 {
+			bw = theme.BorderWidthBase
+		}
+		p.Border(bounds, opts.Border, bw, radius)
+	}
+}
+
 // PaintFill paints a continuous subpixel left-to-right hold fill inside bounds
-// clipped to radius. When feathered is true:
+// clipped to radius. When feathered is true and ReduceMotion is off:
 //   - with an explicit leading edge, the edge fades smoothly into and out of
 //     the row boundaries and carries a tight 2-stop optical trailing sheen
-//     directly behind it (preserving >= 3:1 edge contrast across the active
-//     middle span with zero scene.Stops growth);
-//   - without a leading edge, the wash itself advances with a 4-stop C1
-//     smoothstep feathered wave front in a single gradient op (zero hard cut).
-func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack ui.Color, showEdge, feathered bool) {
+//     directly behind it;
+//   - without a leading edge, the wash advances with a 4-stop C1 smoothstep
+//     feathered wave front in a single gradient op.
+func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, edge, edgeBack s.Color, showEdge, feathered bool) {
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 {
 		return
+	}
+	if p.ReduceMotion() {
+		feathered = false
 	}
 	f := min(max(fraction, 0), 1)
 	p.Clip(bounds, radius, func() {
@@ -136,10 +146,6 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 			}
 			return
 		}
-		// Edge-less holds (e.g. Neutral/Primary HoldButton) use a single
-		// continuous 4-stop C1 smoothstep gradient when motion is enabled so
-		// there is no harsh vertical cut or subpixel seam. Both GPU and CPU
-		// renderers clamp t <= stops[0].At to stops[0].Color.
 		if (!showEdge || edge.A == 0) && feathered && fill.A > 0 && f < 1 {
 			feather := min(max(bounds.W*0.09, 6), 14)
 			totalW := bounds.W + feather
@@ -151,7 +157,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 				{At: 1 - (1.0/3.0)*pStop, Color: scaleAlpha(fill, Smoothstep(1.0/3.0))},
 				{At: 1, Color: scaleAlpha(fill, 0)},
 			}
-			p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+			p.Transform(ui.Translation(dx, 0), func() {
 				p.FillGradient(
 					ui.Rect{X: bounds.X, Y: bounds.Y, W: totalW, H: bounds.H},
 					ui.LinearGradient{Angle: 90, Stops: stops[:]},
@@ -170,11 +176,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 		paintedBack := scaleAlpha(edgeBack, edgeEnv)
 
 		dx := -bounds.W * (1 - f)
-		// Translate the full-width wash, tight trailing sheen, and leading edge
-		// together by continuous floating-point dx so GPU/CPU OpFill applies
-		// exact subpixel antialiasing without Painter.snap integer stepping
-		// or 1px fill/edge seam shimmer.
-		p.Transform(ui.Translation(dx, 0), 0, 0, func() {
+		p.Transform(ui.Translation(dx, 0), func() {
 			if fill.A > 0 {
 				fillRect := bounds
 				if showEdge && paintedEdge.A == 255 && fillRect.W > 1 {
@@ -192,9 +194,6 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 							if paintedEdge.A == 255 {
 								overlap = 0.5
 							}
-							// Use a 2-stop From/To linear gradient (PaintLinear)
-							// so Danger holds append zero entries to scene.Stops
-							// during retained repaintParts() frames.
 							p.FillGradient(
 								ui.Rect{X: edgeX - sheenW, Y: bounds.Y, W: sheenW + overlap, H: bounds.H},
 								ui.LinearGradient{
@@ -220,7 +219,7 @@ func PaintFill(p *ui.Painter, bounds ui.Rect, radius, fraction float32, fill, ed
 	})
 }
 
-func scaleAlpha(c ui.Color, factor float32) ui.Color {
+func scaleAlpha(c s.Color, factor float32) s.Color {
 	if factor <= 0 || c.A == 0 {
 		return theme.WithAlpha8(c, 0)
 	}
@@ -231,81 +230,490 @@ func scaleAlpha(c ui.Color, factor float32) ui.Color {
 	return theme.WithAlpha8(c, a)
 }
 
-// Input adds a deadline to native capture/focus. Menu items pass the focused
-// panel as keyboardTarget, keeping the menu's roving highlight and dismissal.
-func Input(c *ui.Context, b, keyboardTarget ui.Element, active bool, duration time.Duration) bool {
-	g := localGesture(b)
-	menuKeys := keyboardTarget != b
-	disabled := b.IsDisabled()
-	button, pressed := b.PressedButton()
-	pointerDown := pressed && button == 0
-	// A disabled frame masks pointer capture. Check it again before accepting
-	// a shortcut on the rebound button, until a fresh down starts a gesture.
-	if g.interrupted && pointerDown {
-		g.blocked = true
+// Options configures a mounted hold-to-confirm gesture binding.
+type Options struct {
+	// KeyboardTarget optionally specifies the element that owns keyboard focus
+	// while the hold item is active (for example, a menu panel). When zero,
+	// keyboard input binds to the target element itself.
+	KeyboardTarget ui.Element
+	// Active optionally reports whether the hold target is currently eligible
+	// (for example, item highlighted and menu panel focused). When nil,
+	// eligibility tracks KeyboardTarget.Focused().
+	Active func() bool
+	// Duration returns the required continuous hold duration. Non-positive
+	// values cancel any active hold and prevent confirmation.
+	Duration func() time.Duration
+	// Disabled optionally reports whether the target is explicitly disabled.
+	// Ancestor disabled states are also tracked automatically at paint time.
+	Disabled ui.Reader[bool]
+	// OnConfirm runs once when a continuous hold reaches Duration.
+	OnConfirm func()
+}
+
+type holdEnv struct {
+	active    bool
+	duration  time.Duration
+	disabled  bool
+	hidden    bool
+	inView    bool
+	spaceDown bool
+	enterDown bool
+}
+
+// Binding owns the mounted hold-to-confirm gesture state, deadline timer, and
+// reactive Start reader for one element.
+type Binding struct {
+	startSig      *ui.Signal[time.Time]
+	c             *ui.Context
+	b             ui.Element
+	kb            ui.Element
+	menuKeys      bool
+	activeFn      func() bool
+	durationFn    func() time.Duration
+	disabledSrc   ui.Reader[bool]
+	inViewSrc     ui.Reader[bool]
+	hiddenSrc     ui.Reader[bool]
+	onConfirm     func()
+	duration      time.Duration
+	key           ui.Key
+	pointer       bool
+	pointerDown   bool
+	blocked       bool
+	interrupted   bool
+	paintDisabled bool
+	unmounted     bool
+	seenInView    bool
+	env           holdEnv
+	cancelTimer   func()
+	attempt       uint64
+}
+
+// Start returns a reactive reader of the active hold start timestamp, or zero
+// while idle.
+func (h *Binding) Start() ui.Reader[time.Time] {
+	return h.startSig
+}
+
+// Duration returns the duration captured for the active hold, or zero when idle.
+func (h *Binding) Duration() time.Duration {
+	if h.startSig.Peek().IsZero() {
+		return 0
 	}
-	if !disabled && (!menuKeys || active) {
-		// Claim the action keys at the button's focus scope so a host shortcut
-		// cannot fire during the hold. Menu items consume the panel's shortcuts
-		// before MenuBase turns them into clicks.
-		for _, key := range []ui.Key{ui.KeySpace, ui.KeyEnter} {
-			if keyboardTarget.Shortcut(0, key) && active && !c.ShortcutRepeated() && !g.blocked && g.start.IsZero() {
-				g.begin(c.Now(), duration, key)
-			}
+	return h.duration
+}
+
+// Cancel discards any in-flight hold, cancels its deadline timer, and requires
+// a fresh press after release before another hold can begin.
+func (h *Binding) Cancel() {
+	if h == nil || h.unmounted {
+		return
+	}
+	h.interrupt()
+}
+
+func (h *Binding) stopTimer() {
+	if h.cancelTimer != nil {
+		h.cancelTimer()
+		h.cancelTimer = nil
+	}
+}
+
+func (h *Binding) cancelHold() {
+	h.attempt++
+	h.stopTimer()
+	h.duration = 0
+	if !h.startSig.Peek().IsZero() {
+		h.startSig.Set(time.Time{})
+	}
+}
+
+func (h *Binding) interrupt() {
+	h.cancelHold()
+	h.blocked = true
+	h.interrupted = true
+	h.rearmIfReleased()
+}
+
+func (h *Binding) rearmIfReleased() {
+	if !h.blocked {
+		return
+	}
+	keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && h.env.spaceDown) || (h.key == ui.KeyEnter && h.env.enterDown))
+	if !h.pointerDown && !keyHeld {
+		h.blocked = h.interrupted && (h.env.spaceDown || h.env.enterDown)
+		if !h.blocked {
+			h.interrupted = false
+			h.key = ui.KeyUnknown
 		}
 	}
-	if menuKeys && active && !disabled {
-		keyboardTarget.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputKeyDown && (ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter)) {
-				g.cancel()
-				g.blocked = true
+}
+
+func (h *Binding) isDisabledNow() bool {
+	if h.paintDisabled {
+		return true
+	}
+	if h.disabledSrc != nil && h.disabledSrc.Peek() {
+		return true
+	}
+	return false
+}
+
+func (h *Binding) isActiveNow() bool {
+	if h.activeFn != nil {
+		return h.activeFn()
+	}
+	return h.kb.Focused()
+}
+
+func (h *Binding) readDurationNow() time.Duration {
+	if h.durationFn != nil {
+		return h.durationFn()
+	}
+	return 0
+}
+
+func (h *Binding) begin(at time.Time, dur time.Duration, key ui.Key) {
+	if dur <= 0 || h.unmounted {
+		return
+	}
+	h.stopTimer()
+	h.attempt++
+	myAttempt := h.attempt
+	h.duration = dur
+	h.key = key
+	h.pointer = key == ui.KeyUnknown
+	h.interrupted = false
+	h.startSig.Set(at)
+	h.cancelTimer = h.c.After(dur, func() {
+		h.cancelTimer = nil
+		if h.unmounted || myAttempt != h.attempt || h.startSig.Peek().IsZero() {
+			return
+		}
+		if h.isDisabledNow() || !h.isActiveNow() || h.hiddenSrc.Peek() || (h.seenInView && !h.inViewSrc.Peek()) || h.readDurationNow() != dur {
+			h.interrupt()
+			return
+		}
+		h.duration = 0
+		h.startSig.Set(time.Time{})
+		h.blocked = true
+		h.interrupted = false
+		h.rearmIfReleased()
+		if h.onConfirm != nil {
+			h.onConfirm()
+		}
+	})
+}
+
+type ctxHubs struct {
+	byID map[uint64]*panelHub
+}
+
+type panelHub struct {
+	entries []*Binding
+}
+
+var (
+	hubsMu      sync.Mutex
+	contextHubs = map[weak.Pointer[ui.Context]]*ctxHubs{}
+)
+
+func deleteCtxHubs(key weak.Pointer[ui.Context]) {
+	hubsMu.Lock()
+	delete(contextHubs, key)
+	hubsMu.Unlock()
+}
+
+func getCtxHubs(c *ui.Context, create bool) *ctxHubs {
+	wp := weak.Make(c)
+	hubsMu.Lock()
+	ch := contextHubs[wp]
+	if ch == nil && create {
+		ch = &ctxHubs{byID: map[uint64]*panelHub{}}
+		contextHubs[wp] = ch
+		runtime.AddCleanup(c, deleteCtxHubs, wp)
+	}
+	hubsMu.Unlock()
+	return ch
+}
+
+func (hub *panelHub) onKey(ev ui.KeyEvent) bool {
+	if len(hub.entries) == 0 {
+		return false
+	}
+	var buf [8]*Binding
+	entries := append(buf[:0], hub.entries...)
+	for _, h := range entries {
+		if h.handleKey(ev) {
+			return true
+		}
+	}
+	return false
+}
+
+func (hub *panelHub) onObserve(ev ui.InputEvent) {
+	if len(hub.entries) == 0 {
+		return
+	}
+	var buf [8]*Binding
+	entries := append(buf[:0], hub.entries...)
+	for _, h := range entries {
+		h.handleObserve(ev)
+	}
+}
+
+func registerHub(c *ui.Context, kb ui.Element, h *Binding) {
+	ch := getCtxHubs(c, true)
+	id := kb.ID()
+	hub := ch.byID[id]
+	if hub == nil {
+		hub = &panelHub{}
+		ch.byID[id] = hub
+		kb.OnKey(hub.onKey)
+	}
+	hub.entries = append(hub.entries, h)
+	// Attach ObserveInput under each mounted binding's owner so the SDK's
+	// observer refcount stays > 0 while any binding on kb remains mounted,
+	// while every slot routes to the shared panelHub dispatcher.
+	kb.ObserveInput(hub.onObserve)
+}
+
+func unregisterHub(c *ui.Context, kb ui.Element, h *Binding) {
+	ch := getCtxHubs(c, false)
+	if ch == nil {
+		return
+	}
+	id := kb.ID()
+	hub := ch.byID[id]
+	if hub == nil {
+		return
+	}
+	for i, cur := range hub.entries {
+		if cur == h {
+			copy(hub.entries[i:], hub.entries[i+1:])
+			hub.entries[len(hub.entries)-1] = nil
+			hub.entries = hub.entries[:len(hub.entries)-1]
+			break
+		}
+	}
+	if len(hub.entries) == 0 {
+		hub.entries = nil
+		if !kb.Valid() {
+			delete(ch.byID, id)
+			return
+		}
+		// If kb is being retired in the same pass, prune once retire finishes
+		// without storing kb inside panelHub (which would pin Context).
+		c.Post(func() {
+			if ch.byID[id] == hub && len(hub.entries) == 0 && !kb.Valid() {
+				delete(ch.byID, id)
 			}
 		})
 	}
-	keyDown := g.key != ui.KeyUnknown && c.KeyDown(g.key)
-	if g.blocked && !pointerDown && !keyDown {
-		g.blocked = g.interrupted && (c.KeyDown(ui.KeySpace) || c.KeyDown(ui.KeyEnter))
+}
+
+func (h *Binding) handleKey(ev ui.KeyEvent) bool {
+	if h.unmounted {
+		return false
 	}
-	if disabled || !b.InView() || !active || c.WindowHidden() ||
-		(g.pointer && !b.Pressed()) || (!g.pointer && !keyDown) || g.duration != duration {
-		g.cancel()
+	if ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter) {
+		return false
 	}
-	fired := false
-	if !g.start.IsZero() {
-		remaining := duration - c.Now().Sub(g.start)
-		if remaining <= 0 {
-			g.cancel()
-			g.blocked, fired = true, true
-		} else {
-			c.After(remaining)
+	if h.isDisabledNow() {
+		return false
+	}
+	active := h.isActiveNow()
+	if h.menuKeys && !active {
+		return false
+	}
+	if active && !ev.Repeat && !h.blocked && h.startSig.Peek().IsZero() && !h.hiddenSrc.Peek() && (!h.seenInView || h.inViewSrc.Peek()) {
+		if dur := h.readDurationNow(); dur > 0 {
+			h.begin(h.c.Now(), dur, ev.Key)
 		}
 	}
-	b.ObserveInput(func(ev ui.InputEvent) {
+	return true
+}
+
+func (h *Binding) handleObserve(ev ui.InputEvent) {
+	if h.unmounted {
+		return
+	}
+	if h.menuKeys {
 		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 && !g.blocked && !disabled && g.start.IsZero() {
-				g.begin(ev.Time, duration, ui.KeyUnknown)
-			}
-		case ui.InputPointerUp:
-			if g.pointer && ev.Button == 0 {
-				g.cancel()
-			}
 		case ui.InputKeyDown:
-			if !menuKeys && ev.Key == ui.KeyEscape {
-				// Observe Escape even when a host shortcut owns it.
-				g.cancel()
-				g.blocked = true
+			if (h.isActiveNow() || !h.startSig.Peek().IsZero()) && !h.isDisabledNow() {
+				if ev.Mods != 0 || (ev.Key != ui.KeySpace && ev.Key != ui.KeyEnter) {
+					h.interrupt()
+				}
 			}
 		case ui.InputKeyUp:
-			if !menuKeys && !g.pointer && ev.Key == g.key {
-				g.cancel()
+			if !h.pointer && h.key != ui.KeyUnknown && ev.Key == h.key {
+				h.cancelHold()
+				h.rearmIfReleased()
+			}
+		}
+		return
+	}
+	switch ev.Kind {
+	case ui.InputKeyDown:
+		if ev.Key == ui.KeyEscape && !h.startSig.Peek().IsZero() {
+			h.interrupt()
+		}
+	case ui.InputKeyUp:
+		if !h.pointer && h.key != ui.KeyUnknown && ev.Key == h.key {
+			h.cancelHold()
+			h.rearmIfReleased()
+		}
+	}
+}
+
+// Bind attaches pointer and keyboard hold-to-confirm gesture handling to b.
+// Menu items pass the focused menu panel as opts.KeyboardTarget so the panel
+// keeps roving highlight and dismissal. Timers are cleaned up automatically on
+// release, interruption, or unmount, and zero idle frames are scheduled.
+func Bind(b ui.Element, opts Options) *Binding {
+	startSig := ui.NewSignal(time.Time{})
+	if !b.Valid() {
+		return &Binding{startSig: startSig}
+	}
+	c := ui.Current()
+	kb := opts.KeyboardTarget
+	if !kb.Valid() {
+		kb = b
+	}
+	hidden := c.WindowHidden()
+	inView := b.InView(ui.InViewOptions{})
+	h := &Binding{
+		startSig:    startSig,
+		c:           c,
+		b:           b,
+		kb:          kb,
+		menuKeys:    kb != b,
+		activeFn:    opts.Active,
+		durationFn:  opts.Duration,
+		disabledSrc: opts.Disabled,
+		inViewSrc:   inView,
+		hiddenSrc:   hidden,
+		onConfirm:   opts.OnConfirm,
+	}
+
+	ui.OnCleanup(func() {
+		h.unmounted = true
+		h.cancelHold()
+		unregisterHub(c, kb, h)
+	})
+
+	ui.Watch(func() holdEnv {
+		keys := c.KeysDown()
+		active := kb.Focused()
+		if opts.Active != nil {
+			active = opts.Active()
+		}
+		var dur time.Duration
+		if opts.Duration != nil {
+			dur = opts.Duration()
+		}
+		var dis bool
+		if opts.Disabled != nil {
+			dis = opts.Disabled.Get()
+		}
+		return holdEnv{
+			active:    active,
+			duration:  dur,
+			disabled:  dis,
+			hidden:    hidden.Get(),
+			inView:    inView.Get(),
+			spaceDown: slices.Contains(keys, ui.KeySpace),
+			enterDown: slices.Contains(keys, ui.KeyEnter),
+		}
+	}, func(next, _ holdEnv) {
+		h.env = next
+		if next.inView {
+			h.seenInView = true
+		}
+		if !h.startSig.Peek().IsZero() {
+			keyHeld := h.key != ui.KeyUnknown && ((h.key == ui.KeySpace && next.spaceDown) || (h.key == ui.KeyEnter && next.enterDown))
+			if !h.pointer && !keyHeld {
+				h.cancelHold()
+				h.rearmIfReleased()
+				return
+			}
+			if next.disabled || h.paintDisabled || (h.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != h.duration {
+				h.interrupt()
+				return
+			}
+			return
+		}
+		h.rearmIfReleased()
+	})
+
+	// Detect ancestor Disabled transitions via a zero-impact child probe so we
+	// never overwrite the caller's Draw or DrawOver callbacks on b.
+	b.Children(func() {
+		ui.Box().
+			Style(
+				s.Position(s.Absolute),
+				s.Insets(0),
+				s.MinWidth(1),
+				s.MinHeight(1),
+			).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false).
+			Draw(func(p *ui.Painter, _ ui.Rect) {
+				if h.unmounted {
+					return
+				}
+				d := p.Disabled()
+				if d == h.paintDisabled {
+					return
+				}
+				h.paintDisabled = d
+				if d && !h.startSig.Peek().IsZero() {
+					h.stopTimer()
+					c.Post(func() {
+						if !h.unmounted && h.paintDisabled {
+							h.interrupt()
+						}
+					})
+				}
+			})
+	})
+
+	// Register on the panel-level hub so multiple hold items sharing kb share
+	// one OnKey hook and one ObserveInput dispatcher without clobbering or leaking.
+	registerHub(c, kb, h)
+
+	b.OnPointer(func(ev ui.PointerEvent) {
+		if h.unmounted {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			h.pointerDown = true
+			if !h.blocked && !h.isDisabledNow() && h.isActiveNow() && h.startSig.Peek().IsZero() && !hidden.Peek() && (!h.seenInView || inView.Peek()) {
+				if dur := h.readDurationNow(); dur > 0 {
+					h.begin(c.Now(), dur, ui.KeyUnknown)
+				}
+			}
+		case ui.PointerMove:
+			if h.pointerDown && h.pointer && !h.startSig.Peek().IsZero() {
+				if r := b.LayoutBounds(); r.W > 0 && r.H > 0 && (ev.X < 0 || ev.Y < 0 || ev.X > r.W || ev.Y > r.H) {
+					h.interrupt()
+				}
+			}
+		case ui.PointerRelease, ui.PointerCancel:
+			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
+				h.pointerDown = false
+				if h.pointer && !h.startSig.Peek().IsZero() {
+					h.cancelHold()
+				}
+				h.rearmIfReleased()
 			}
 		}
 	})
-	return fired
-}
 
-// Start returns the active hold start timestamp on element b, or zero when idle.
-func Start(b ui.Element) time.Time {
-	return localGesture(b).start
+	return h
 }

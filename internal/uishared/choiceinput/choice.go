@@ -1,57 +1,184 @@
-// Package choiceinput builds native selection controls from the current availability
-// of their host bindings. An absent binding presents an unchecked control.
+// Package choiceinput builds native selection controls from reactive bindings
+// while guarding unavailable or read-only states. An absent binding presents an
+// unchecked read-only control.
 package choiceinput
 
-import "github.com/egoist/mygo/ui"
+import (
+	"reflect"
 
-// MyGo applies pending value input as a native constructor returns, before
-// the caller can set Disabled or Busy. For an unavailable choice, present
-// its actual state without attaching a value input handler. The caller
-// applies its usual disabled or busy appearance and accessibility state.
-func readOnlyRow(c *ui.Context, role ui.Role, checked bool) ui.Element {
-	return ui.Row(c).Focusable().Shrink(0).Role(role).Checked(checked)
-}
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
 
-// Checkbox builds a native checkbox, or presents its unavailable value.
-func Checkbox(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable || value == nil {
-		return readOnlyRow(c, ui.RoleCheckBox, value != nil && *value)
+var (
+	choiceRowStyle       = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.NoShrink(true))
+	choiceToggleRowStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+)
+
+type staticBool bool
+
+func (b staticBool) Get() bool  { return bool(b) }
+func (b staticBool) Peek() bool { return bool(b) }
+
+// Static returns a constant ui.Reader[bool] for callers with a fixed
+// availability flag. Passing nil for unavailable is equivalent to Static(false).
+func Static(v bool) ui.Reader[bool] {
+	if v {
+		return staticBool(true)
 	}
-	return ui.CheckboxBase(c, value)
+	return staticBool(false)
 }
 
-// CheckboxState preserves the mixed state when a checkbox becomes unavailable.
-func CheckboxState(c *ui.Context, value *ui.CheckState, unavailable bool) ui.Element {
-	if unavailable || value == nil {
-		row := readOnlyRow(c, ui.RoleCheckBox, value != nil && *value == ui.CheckOn)
-		if value != nil && *value == ui.CheckMixed {
-			row.Mixed()
+func isNilReader[T any](r ui.Reader[T]) bool {
+	if r == nil {
+		return true
+	}
+	switch x := any(r).(type) {
+	case *ui.Signal[T]:
+		return x == nil
+	case *ui.Memo[T]:
+		return x == nil
+	case staticBool:
+		return false
+	}
+	v := reflect.ValueOf(r)
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
+		return v.IsNil()
+	default:
+		return false
+	}
+}
+
+func readOnlyRow(role ui.AccessRole, centered bool) ui.Element {
+	base := choiceRowStyle
+	if centered {
+		base = choiceToggleRowStyle
+	}
+	return ui.Row().BaseStyle(base).Focusable().Role(role)
+}
+
+// Checkbox builds a native checkbox from a writable *ui.Signal[bool], or
+// presents a read-only checkbox when value is nil or read-only. When
+// unavailable reports true at activation time, writes and OnChange are blocked.
+func Checkbox(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
+	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
+		el := ui.CheckboxBase(sig)
+		if !isNilReader(unavailable) {
+			el.OnClick(func() {
+				if unavailable.Peek() {
+					return
+				}
+				sig.Set(!sig.Peek())
+				el.SetChanged()
+			})
 		}
-		return row
+		return el
 	}
-	return ui.CheckboxStateBase(c, value)
+	row := readOnlyRow(ui.RoleCheckBox, false)
+	if isNilReader(value) {
+		return row.Checked(false)
+	}
+	return row.Checked(value.Get)
 }
 
-// Switch builds a native switch, or presents its unavailable value.
-func Switch(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable || value == nil {
-		return readOnlyRow(c, ui.RoleSwitch, value != nil && *value)
+// CheckboxState builds a native tri-state checkbox from a writable
+// *ui.Signal[ui.CheckState], preserving the mixed state when read-only or
+// unavailable.
+func CheckboxState(value ui.Reader[ui.CheckState], unavailable ui.Reader[bool]) ui.Element {
+	if sig, ok := value.(*ui.Signal[ui.CheckState]); ok && sig != nil {
+		el := ui.CheckboxStateBase(sig)
+		if !isNilReader(unavailable) {
+			el.OnClick(func() {
+				if unavailable.Peek() {
+					return
+				}
+				if sig.Peek() == ui.CheckOn {
+					sig.Set(ui.CheckOff)
+				} else {
+					sig.Set(ui.CheckOn)
+				}
+				el.SetChanged()
+			})
+		}
+		return el
 	}
-	return ui.SwitchBase(c, value)
+	row := readOnlyRow(ui.RoleCheckBox, false)
+	if isNilReader(value) {
+		return row.Checked(false)
+	}
+	return row.Checked(func() bool { return value.Get() == ui.CheckOn }).
+		AccessMixed(func() bool { return value.Get() == ui.CheckMixed })
 }
 
-// Toggle builds a native toggle button, or presents its unavailable value.
-func Toggle(c *ui.Context, value *bool, unavailable bool) ui.Element {
-	if unavailable || value == nil {
-		return readOnlyRow(c, ui.RoleToggleButton, value != nil && *value).Center()
+// Switch builds a native switch from a writable *ui.Signal[bool], or presents
+// a read-only switch when value is nil or read-only.
+func Switch(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
+	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
+		el := ui.SwitchBase(sig)
+		if !isNilReader(unavailable) {
+			el.OnClick(func() {
+				if unavailable.Peek() {
+					return
+				}
+				sig.Set(!sig.Peek())
+				el.SetChanged()
+			})
+		}
+		return el
 	}
-	return ui.ToggleBase(c, value)
+	row := readOnlyRow(ui.RoleSwitch, false)
+	if isNilReader(value) {
+		return row.Checked(false)
+	}
+	return row.Checked(value.Get)
 }
 
-// Radio builds a native radio choice, or presents its unavailable selection.
-func Radio[T comparable](c *ui.Context, selected *T, option T, unavailable bool) ui.Element {
-	if unavailable || selected == nil {
-		return readOnlyRow(c, ui.RoleRadio, selected != nil && *selected == option)
+// Toggle builds a native toggle button from a writable *ui.Signal[bool], or
+// presents a read-only toggle button when value is nil or read-only.
+func Toggle(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
+	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
+		el := ui.ToggleBase(sig)
+		if !isNilReader(unavailable) {
+			el.OnClick(func() {
+				if unavailable.Peek() {
+					return
+				}
+				sig.Set(!sig.Peek())
+				el.SetChanged()
+			})
+		}
+		return el
 	}
-	return ui.RadioBase(c, selected, option)
+	row := readOnlyRow(ui.RoleToggleButton, true)
+	if isNilReader(value) {
+		return row.Checked(false)
+	}
+	return row.Checked(value.Get)
+}
+
+// Radio builds a native radio choice from a writable *ui.Signal[T], or
+// presents a read-only radio choice when selected is nil or read-only.
+func Radio[T comparable](selected ui.Reader[T], option T, unavailable ui.Reader[bool]) ui.Element {
+	if sig, ok := selected.(*ui.Signal[T]); ok && sig != nil {
+		el := ui.RadioBase(sig, option)
+		if !isNilReader(unavailable) {
+			el.OnClick(func() {
+				if unavailable.Peek() {
+					return
+				}
+				if sig.Peek() == option {
+					return
+				}
+				sig.Set(option)
+				el.SetChanged()
+			})
+		}
+		return el
+	}
+	row := readOnlyRow(ui.RoleRadio, false)
+	if isNilReader(selected) {
+		return row.Checked(false)
+	}
+	return row.Checked(func() bool { return selected.Get() == option })
 }
