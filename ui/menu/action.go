@@ -482,7 +482,7 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 		onAnchorRetired func(),
 	) {
 		sizeReader := c.Size()
-		mountPopup := func(pl ui.Placement) {
+		mountPopup := func(pl ui.Placement, placement *actionPlacement) {
 			m.Popup(func(panel ui.Element) {
 				panel.FocusRing(false)
 				if popupDir != nil {
@@ -669,6 +669,9 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 								item.KeepOpen()
 							}
 							item.Disabled(disMemo)
+							if placement != nil && parts == m {
+								placement.track(item, actionFocus{section: secID, slot: sl})
+							}
 							pressedSig := trackItemPressed(item)
 
 							renderSnap := ui.NewMemoFunc(func() entryRenderSnap {
@@ -763,6 +766,9 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 								subParts.Popup(func(subPanel ui.Element) {
 									subPanel.FocusRing(false)
 									subOpen.Set(true)
+									if placement != nil && parts == m {
+										placement.trackSubmenu(subPanel)
+									}
 									ui.OnCleanup(func() { subOpen.Set(false) })
 									subPanel.Direction(panelDir.Peek())
 									ui.Watch(panelDir.Get, func(next, _ ui.Direction) {
@@ -887,6 +893,9 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 				})
 				ui.Show(isArmed, func() {
 					cancelItem := m.Item().KeepOpen()
+					if placement != nil {
+						placement.track(cancelItem, actionFocus{section: -1})
+					}
 					cancelPressed := trackItemPressed(cancelItem)
 					cancelSnap := ui.NewMemoFunc(func() entryRenderSnap {
 						sum := summarizeActionList(readActions())
@@ -920,36 +929,23 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 		}
 
 		if !isButton {
-			mountPopup(ui.Placement{EdgeMargin: 12})
+			mountPopup(ui.Placement{EdgeMargin: 12}, nil)
 			return
 		}
-		placeMemo := ui.NewMemo(func() ui.Placement {
-			sz := sizeReader.Get()
-			acts := ui.Untrack(readActions)
-			sum := summarizeActionList(acts)
-			estH := menucore.ActionMenuEstimatedHeight(
-				ui.Untrack(readTitle) != "", ui.Untrack(readDetail) != "",
-				false, false,
+		estimate := ui.NewMemo(func() float32 {
+			sum := summarizeActionList(readActions())
+			st := liveState()
+			return menucore.ActionMenuEstimatedHeight(
+				readTitle() != "", readDetail() != "",
+				st != nil && st.ArmedID() != "", readOutcome() != "",
 				sum.SectionMask, sum.ItemCount, sum.ReasonCount,
 			)
-			var trigRect ui.Rect
-			if m.Trigger.Valid() {
-				trigRect = m.Trigger.Bounds()
-			}
-			pl := MenuBelowStart
-			if menucore.ShouldAttachActionMenuAfter(sz.Height, toCoreRect(trigRect), ui.Untrack(readMaxHeight), estH) {
-				pl = MenuAfter
-			}
-			rtl := popupDir != nil && popupDir.Get() == ui.RightToLeft
-			return toUIPlacement(pl, rtl, 4, 12)
 		})
-		ui.Watch(placeMemo.Get, func(pl, _ ui.Placement) {
-			mountPopup(pl)
-		})
+		watchActionPlacement(m.Trigger, sizeReader, popupDir, readMaxHeight, estimate, mountPopup)
 	}
 
 	var btnAvail func() bool
-	// Mount button trigger & popup once (stable across StateFunc swaps) unless statically ContextOnly.
+	// Keep the button stable across StateFunc swaps. Each opening owns its placement.
 	if !staticContextOnly {
 		m := ui.MenuBase(btnPopupOpen)
 		trigger = m.Trigger
@@ -1001,11 +997,10 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 		styleBlackMenuTrigger(trigger, btnTokens, func() button.Variant { return button.Quiet }, btnPopupOpen, btnUnavail)
 		trigger.Children(func() { ui.Text("⋯") })
 
-		buildActionPopup(m, true, btnDirReader, btnAvail, func() {
-			btnClosedByAction = true
-		}, onBtnAnchorRetired)
-
 		ui.Show(btnPopupOpen, func() {
+			buildActionPopup(m, true, btnDirReader, btnAvail, func() {
+				btnClosedByAction = true
+			}, onBtnAnchorRetired)
 			overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{
 				Open:     btnPopupOpen,
 				Disabled: btnUnavail,
