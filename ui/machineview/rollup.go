@@ -21,13 +21,13 @@ type rollupDict struct {
 func buildRollupDict(c *ui.Context, custom []status.BarStatus) rollupDict {
 	source := custom
 	if len(source) == 0 {
-		source = status.DefaultBarStatuses(c)
+		source = status.DefaultBarStatusesIn(c)
 	}
 	d := rollupDict{
 		entries: make(map[status.BarStatusID]status.BarStatus, len(source)),
 		unknown: status.BarStatus{
 			ID:       status.BarUnknown,
-			Label:    i18n.Text(c, "statusBarUnknown", nil),
+			Label:    i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarUnknown", nil),
 			Tone:     status.BarToneNeutral,
 			Severity: 10,
 		},
@@ -171,15 +171,22 @@ func machineLiveHealth(m Machine, dict rollupDict) (worst resolvedRollupStatus, 
 }
 
 // RollupMachine synthesizes a single collapsed history bar for m by taking the
-// highest-severity status across aligned service periods. Host-supplied
-// SummarySegments take precedence (returning a copy with Aligned: true).
-// Otherwise alignment requires at least one service, identical non-zero segment
-// counts across all services, and identical non-empty segment Labels at each
-// index (empty labels are tolerated). Unaligned service slices return
-// RollupResult{Aligned: false} rather than fabricating mismatched time buckets.
-// Passing a nil c is safe; synthesized labels and descriptions use the default
-// source catalog locale.
-func RollupMachine(c *ui.Context, m Machine, statuses []status.BarStatus) RollupResult {
+// highest-severity status across aligned service periods, localized using the
+// active window's locale (or the library default outside a window).
+//
+// Host-supplied SummarySegments take precedence (returning a copy with
+// Aligned: true). Otherwise alignment requires at least one service, identical
+// non-zero segment counts across all services, and identical non-empty segment
+// Labels at each index (empty labels are tolerated). Unaligned service slices
+// return RollupResult{Aligned: false} rather than fabricating mismatched time
+// buckets.
+func RollupMachine(m Machine, statuses []status.BarStatus) RollupResult {
+	return RollupMachineIn(currentContextOrNil(), m, statuses)
+}
+
+// RollupMachineIn synthesizes a single collapsed history bar for m using c's
+// locale (or the library default when c is nil).
+func RollupMachineIn(c *ui.Context, m Machine, statuses []status.BarStatus) RollupResult {
 	dict := buildRollupDict(c, statuses)
 	return rollupMachineWithDict(c, m, dict)
 }
@@ -220,6 +227,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 	}
 
 	out := make([]status.BarSegment, n)
+	locale := i18n.ResolveLocaleIn(c)
 
 	type affectedEntry struct {
 		name     string
@@ -269,7 +277,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 		switch len(affected) {
 		case 0:
 			if len(m.Services) > 1 {
-				desc = i18n.Text(c, "machineViewAllServicesOperational", map[string]any{"count": len(m.Services)})
+				desc = i18n.TextFor(locale, "machineViewAllServicesOperational", map[string]any{"count": len(m.Services)})
 			} else if m.Services[0].Segments[i].Description != "" {
 				desc = m.Services[0].Segments[i].Description
 			}
@@ -290,7 +298,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 				parts = append(parts, fmt.Sprintf("%s (%s)", a.name, a.resolved.status.Label))
 			}
 			if len(affected) > limit {
-				parts = append(parts, i18n.Text(c, "machineViewMoreAffected", map[string]any{"count": len(affected) - limit}))
+				parts = append(parts, i18n.TextFor(locale, "machineViewMoreAffected", map[string]any{"count": len(affected) - limit}))
 			}
 			desc = strings.Join(parts, " · ")
 		}
@@ -310,16 +318,23 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 }
 
 // Summarize aggregates live machine health, service counts, worst live status,
-// and total per-status segment counts across machines.
+// and total per-status segment counts across machines, using the active
+// window's locale (or the library default outside a window).
 //
 // Each service's live status uses Service.Current when non-empty, otherwise the
 // last entry of Service.Segments, or [status.BarUnknown] when empty. Machines
 // with zero services count toward AffectedMachines and contribute
 // [status.BarUnknown] to WorstStatus. SegmentCounts aggregates every segment
 // across all services under its resolved status ID (unknown IDs map to
-// [status.BarUnknown]). Passing a nil c is safe; default status labels fall
-// back to the source catalog locale.
-func Summarize(c *ui.Context, machines []Machine, statuses []status.BarStatus) Summary {
+// [status.BarUnknown]).
+func Summarize(machines []Machine, statuses []status.BarStatus) Summary {
+	return SummarizeIn(currentContextOrNil(), machines, statuses)
+}
+
+// SummarizeIn aggregates live machine health, service counts, worst live
+// status, and total per-status segment counts using c's locale (or the library
+// default when c is nil).
+func SummarizeIn(c *ui.Context, machines []Machine, statuses []status.BarStatus) Summary {
 	dict := buildRollupDict(c, statuses)
 	return summarizeWithDict(machines, dict, true)
 }

@@ -2,9 +2,11 @@ package filetree_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/filetree"
 	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
 func BenchmarkFileRetainWide(b *testing.B) {
@@ -41,12 +43,12 @@ func BenchmarkFileTreeSearch10000(b *testing.B) {
 		{"All", [2]string{"fil", "file"}},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			s := filetree.State{Nodes: []*filetree.FileNode{root}}
-			s.Selection()
+			st := filetree.State{Nodes: []*filetree.FileNode{root}}
+			st.Selection()
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				s.Query = tc.queries[i%2]
-				s.Selection()
+				st.Query = tc.queries[i%2]
+				st.Selection()
 			}
 		})
 	}
@@ -57,8 +59,8 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 	other := &filetree.FileNode{ID: "same", Name: "other", Path: "/b"}
 	parent := &filetree.FileNode{ID: "root", Directory: true, Children: []*filetree.FileNode{leaf, other}}
 	state := filetree.State{Query: "needle", Nodes: []*filetree.FileNode{parent}}
-	tt := ui.NewTester(func(c *ui.Context) { filetree.FileTree(c, &state, filetree.Options{}) }, 500, 400)
-	if !tt.HasText("needle") || tt.HasText("other") || parent.Expanded {
+	h := testkit.New(t, func() { filetree.FileTree(&state, filetree.Options{}) }, testkit.WithSize(500, 400))
+	if !h.HasText("needle") || h.HasText("other") || parent.Expanded {
 		t.Fatal("match/expansion/identity changed")
 	}
 	next := []*filetree.FileNode{{ID: "same", Path: "/b"}, {ID: "same", Path: "/a"}}
@@ -70,42 +72,42 @@ func TestFileTreeMatchingAndRetentionIdentity(t *testing.T) {
 }
 
 func TestFileTreeSearchProjectsMatchingRootsAndAncestors(t *testing.T) {
-	s := outlineTestTree()
-	docs := s.Nodes[1]
+	st := outlineTestTree()
+	docs := st.Nodes[1]
 	match := &filetree.FileNode{ID: "readme", Name: "one.md", Path: "/docs/readme"}
 	docs.Children = []*filetree.FileNode{match}
-	s.Nodes = append(s.Nodes, &filetree.FileNode{ID: "remote", Name: "one-remote", Directory: true})
+	st.Nodes = append(st.Nodes, &filetree.FileNode{ID: "remote", Name: "one-remote", Directory: true})
 	for _, name := range []string{".cache", "ignored"} {
-		s.Nodes = append(s.Nodes, &filetree.FileNode{
+		st.Nodes = append(st.Nodes, &filetree.FileNode{
 			ID: name, Name: name, Directory: true, Loaded: true, Ignored: name == "ignored",
 			Children: []*filetree.FileNode{{ID: name + "-child", Name: "one.txt"}},
 		})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{HideDotFiles: true, HideIgnored: true})
-	}, 500, 460)
-	clickFileControl(t, tt, "two.go")
-	s.Query = "one"
-	tt.Frame()
-	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "one-remote"); !ok || !row.Expandable {
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{HideDotFiles: true, HideIgnored: true})
+	}, testkit.WithSize(500, 460))
+	clickControl(t, h, "two.go")
+	st.SetQuery("one")
+	h.Frame()
+	if row, ok := h.AccessByRole(ui.RoleTreeItem, "one-remote"); !ok || !row.Expandable {
 		t.Fatal("matching unloaded directory lost its disclosure")
 	}
-	if !tt.HasText("src") || !tt.HasText("one.go") || !tt.HasText("docs") || !tt.HasText("one.md") ||
-		tt.HasText("two.go") || tt.HasText(".cache") || tt.HasText("ignored") || tt.HasText("one.txt") {
-		t.Fatalf("filtered tree shows %v", tt.Texts())
+	if !h.HasText("src") || !h.HasText("one.go") || !h.HasText("docs") || !h.HasText("one.md") ||
+		h.HasText("two.go") || h.HasText(".cache") || h.HasText("ignored") || h.HasText("one.txt") {
+		t.Fatalf("filtered tree shows %v", h.Texts())
 	}
 	match.Name = "guide.md"
-	s.Invalidate()
-	tt.Frame()
-	if tt.HasText("docs") || tt.HasText("one.md") || !tt.HasText("one.go") {
-		t.Fatalf("filtered tree after rename shows %v", tt.Texts())
+	st.Invalidate()
+	h.Frame()
+	if h.HasText("docs") || h.HasText("one.md") || !h.HasText("one.go") {
+		t.Fatalf("filtered tree after rename shows %v", h.Texts())
 	}
-	s.Query = ""
-	tt.Frame()
-	if !tt.HasText("docs") || !tt.HasText("two.go") || tt.HasText("guide.md") || docs.Expanded {
-		t.Fatalf("cleared search changed directory expansion: %v", tt.Texts())
+	st.SetQuery("")
+	h.Frame()
+	if !h.HasText("docs") || !h.HasText("two.go") || h.HasText("guide.md") || docs.Expanded {
+		t.Fatalf("cleared search changed directory expansion: %v", h.Texts())
 	}
-	if chosen := s.Selection(); len(chosen) != 1 || chosen[0].ID != "two" {
+	if chosen := st.Selection(); len(chosen) != 1 || chosen[0].ID != "two" {
 		t.Fatalf("cleared search restored selection %v", chosen)
 	}
 }
@@ -126,33 +128,33 @@ func TestFileTreeReplaceUsesSnapshotSource(t *testing.T) {
 			root := filetree.FileNode{ID: "root", Name: "work", Path: "/work", Directory: true}
 			next := root
 			root.Loaded, root.Expanded, root.Children = true, true, []*filetree.FileNode{leaf}
-			s := filetree.State{Ref: filetree.FileRef{Source: "A"}, Nodes: []*filetree.FileNode{&root}}
-			sub := s.Subscription(true, true, false, "")
-			if sub.Ref != s.Ref || len(sub.Directories) != 1 || sub.Directories[0] != root.Path {
+			st := filetree.State{Ref: filetree.FileRef{Source: "A"}, Nodes: []*filetree.FileNode{&root}}
+			sub := st.Subscription(true, true, false, "")
+			if sub.Ref != st.Ref || len(sub.Directories) != 1 || sub.Directories[0] != root.Path {
 				t.Fatalf("initial subscription = %+v", sub)
 			}
-			view := func(c *ui.Context) { filetree.FileTree(c, &s, filetree.Options{}) }
-			var tt *ui.Tester
+			view := func() { filetree.FileTree(&st, filetree.Options{}) }
+			var h *testkit.Harness
 			if tc.renderFirst {
-				tt = ui.NewTester(view, 400, 300)
-				if _, ok := tt.AccessByRole(ui.RoleTreeItem, leaf.Name); !ok {
+				h = testkit.New(t, view, testkit.WithSize(400, 300))
+				if _, ok := h.AccessByRole(ui.RoleTreeItem, leaf.Name); !ok {
 					t.Fatal("initial tree is missing A-only.txt")
 				}
 			}
 
-			s.Ref.Source = tc.nextSource
-			s.Replace([]*filetree.FileNode{&next})
+			st.Ref.Source = tc.nextSource
+			st.Replace([]*filetree.FileNode{&next})
 			wantRetained := tc.nextSource == sub.Ref.Source
 			if next.Loaded != wantRetained || next.Expanded != wantRetained || (len(next.Children) != 0) != wantRetained {
 				t.Errorf("replacement loaded=%t expanded=%t children=%d, want retained=%t", next.Loaded, next.Expanded, len(next.Children), wantRetained)
 			}
-			if tt == nil {
-				tt = ui.NewTester(view, 400, 300)
+			if h == nil {
+				h = testkit.New(t, view, testkit.WithSize(400, 300))
 			} else {
-				tt.Frame()
+				h.Frame()
 			}
-			row, hasRoot := tt.AccessByRole(ui.RoleTreeItem, root.Name)
-			_, hasLeaf := tt.AccessByRole(ui.RoleTreeItem, leaf.Name)
+			row, hasRoot := h.AccessByRole(ui.RoleTreeItem, root.Name)
+			_, hasLeaf := h.AccessByRole(ui.RoleTreeItem, leaf.Name)
 			if !hasRoot || !row.Expandable || row.Expanded != wantRetained || hasLeaf != wantRetained {
 				t.Errorf("tree root present=%t expandable=%t expanded=%t, A-only.txt visible=%t", hasRoot, row.Expandable, row.Expanded, hasLeaf)
 			}
@@ -161,15 +163,15 @@ func TestFileTreeReplaceUsesSnapshotSource(t *testing.T) {
 }
 
 func TestFileTreeReplaceAfterReadingItemFromZeroSource(t *testing.T) {
-	var s filetree.State
+	var st filetree.State
 	old := &filetree.FileNode{ID: "root", Path: "/work", Directory: true, Loaded: true, Expanded: true}
-	s.Nodes = []*filetree.FileNode{old}
-	if got := s.Item(old); got.Ref != (filetree.FileRef{Path: old.Path}) {
+	st.Nodes = []*filetree.FileNode{old}
+	if got := st.Item(old); got.Ref != (filetree.FileRef{Path: old.Path}) {
 		t.Fatalf("initial item = %+v", got)
 	}
-	s.Ref.Source = "other"
+	st.Ref.Source = "other"
 	next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true}
-	s.Replace([]*filetree.FileNode{next})
+	st.Replace([]*filetree.FileNode{next})
 	if next.Loaded || next.Expanded {
 		t.Fatalf("new source retained the zero source's directory: %+v", next)
 	}
@@ -182,13 +184,13 @@ func TestFileTreeRefreshMatchesMixedSources(t *testing.T) {
 	local.Children = []*filetree.FileNode{{ID: "local-file", Path: "/dir/local"}}
 	mount.Ref, mount.Loaded = filetree.FileRef{Source: "mount"}, true
 	mount.Children = []*filetree.FileNode{{ID: "mounted-file", Path: "/dir/mounted"}}
-	s := filetree.State{Ref: fileTestRef()}
-	s.Replace([]*filetree.FileNode{&local, &mount})
+	st := filetree.State{Ref: fileTestRef()}
+	st.Replace([]*filetree.FileNode{&local, &mount})
 
-	s.Ref.Path = "/another/file"
+	st.Ref.Path = "/another/file"
 	nextLocal, nextMount := root, root
-	nextLocal.Ref, nextMount.Ref = s.Ref, mount.Ref
-	s.Replace([]*filetree.FileNode{&nextMount, &nextLocal})
+	nextLocal.Ref, nextMount.Ref = st.Ref, mount.Ref
+	st.Replace([]*filetree.FileNode{&nextMount, &nextLocal})
 	if !nextLocal.Loaded || !nextLocal.Expanded || len(nextLocal.Children) != 1 || nextLocal.Children[0].ID != "local-file" {
 		t.Fatalf("explicit default source lost its matching directory: %+v", nextLocal)
 	}
@@ -204,18 +206,18 @@ func TestFileTreeReplacementReadAuthority(t *testing.T) {
 	for _, kind := range []string{"complete", "complete-empty", "unloaded", "partial"} {
 		t.Run(kind, func(t *testing.T) {
 			old := &filetree.FileNode{ID: "dir", Path: "/work", Directory: true, Expanded: true}
-			s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old}}
-			read := s.Begin(old)
+			st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old}}
+			read := st.Begin(old)
 			next := &filetree.FileNode{ID: old.ID, Path: old.Path, Directory: true, Loaded: kind != "unloaded", Partial: kind == "partial"}
 			if kind != "complete-empty" {
 				next.Children = []*filetree.FileNode{{ID: "new", Path: "/work/new"}}
 			}
-			s.Replace([]*filetree.FileNode{next})
+			st.Replace([]*filetree.FileNode{next})
 			if !next.Expanded {
 				t.Fatal("replacement lost expansion")
 			}
 			authoritative := kind == "complete" || kind == "complete-empty"
-			accepted := s.Apply(read, []*filetree.FileNode{{ID: "old", Path: "/work/old"}}, "")
+			accepted := st.Apply(read, []*filetree.FileNode{{ID: "old", Path: "/work/old"}}, "")
 			if accepted == authoritative {
 				t.Fatalf("old read accepted=%t for %s replacement", accepted, kind)
 			}
@@ -223,7 +225,7 @@ func TestFileTreeReplacementReadAuthority(t *testing.T) {
 				if next.Loading || next.Request != 0 || (kind == "complete" && next.Children[0].ID != "new") || (kind == "complete-empty" && len(next.Children) != 0) {
 					t.Fatal("complete replacement inherited stale read state or children")
 				}
-				if !s.Apply(s.Begin(next), nil, "") {
+				if !st.Apply(st.Begin(next), nil, "") {
 					t.Fatal("new read after replacement was rejected")
 				}
 			} else if next.Children[0].ID != "old" {
@@ -239,11 +241,11 @@ func TestFileTreeReplacementReadAuthority(t *testing.T) {
 func TestFileTreeCompleteParentRetainsUnloadedChildRead(t *testing.T) {
 	child := &filetree.FileNode{ID: "child", Path: "/work/child", Directory: true}
 	root := &filetree.FileNode{ID: "root", Path: "/work", Directory: true, Loaded: true, Children: []*filetree.FileNode{child}}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
-	rootRead, childRead := s.Begin(root), s.Begin(child)
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
+	rootRead, childRead := st.Begin(root), st.Begin(child)
 	nextChild := &filetree.FileNode{ID: child.ID, Path: child.Path, Directory: true}
-	s.Replace([]*filetree.FileNode{{ID: root.ID, Path: root.Path, Directory: true, Loaded: true, Children: []*filetree.FileNode{nextChild}}})
-	if s.Apply(rootRead, nil, "") || !s.Apply(childRead, nil, "") {
+	st.Replace([]*filetree.FileNode{{ID: root.ID, Path: root.Path, Directory: true, Loaded: true, Children: []*filetree.FileNode{nextChild}}})
+	if st.Apply(rootRead, nil, "") || !st.Apply(childRead, nil, "") {
 		t.Fatal("complete parent must invalidate its read without canceling an unread child")
 	}
 }
@@ -257,13 +259,13 @@ func TestFileTreeSourceReplacementDoesNotInheritAnotherSourcesRead(t *testing.T)
 		ID: "mount", Path: "/mount", Ref: filetree.FileRef{Source: "mount"}, Directory: true, Loaded: true,
 		Children: []*filetree.FileNode{{ID: "inherited", Path: "/mount/inherited"}},
 	}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old, explicit}}
-	late := s.Begin(old)
-	s.Ref.Source = "other"
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{old, explicit}}
+	late := st.Begin(old)
+	st.Ref.Source = "other"
 	next := &filetree.FileNode{ID: old.ID, Name: old.Name, Path: old.Path, Directory: true}
 	nextExplicit := &filetree.FileNode{ID: explicit.ID, Path: explicit.Path, Ref: explicit.Ref, Directory: true}
-	s.Replace([]*filetree.FileNode{next, nextExplicit})
-	if s.Apply(late, nil, "") {
+	st.Replace([]*filetree.FileNode{next, nextExplicit})
+	if st.Apply(late, nil, "") {
 		t.Fatal("old source's result was accepted")
 	}
 	if next.Loaded || next.Loading || next.Expanded || len(next.Children) != 0 || next.Request != 0 {
@@ -275,53 +277,53 @@ func TestFileTreeSourceReplacementDoesNotInheritAnotherSourcesRead(t *testing.T)
 	if !old.Loading || len(old.Children) != 1 {
 		t.Fatal("replacement modified the distinct previous snapshot")
 	}
-	if !s.Apply(s.Begin(next), nil, "") {
+	if !st.Apply(st.Begin(next), nil, "") {
 		t.Fatal("new source could not finish a new read")
 	}
 }
 
 func TestFileTreeMovedDirectoryCanReadAgainAfterLateResult(t *testing.T) {
 	dir := &filetree.FileNode{ID: "dir", Name: "dir", Path: "/work/dir", Directory: true}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
 	var reads []filetree.FileTreeRead
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Read: func(q filetree.FileTreeRead) { reads = append(reads, q) }})
-	}, 500, 400)
-	if err := tt.Click("dir"); err != nil {
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Read: func(q filetree.FileTreeRead) { reads = append(reads, q) }})
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("dir"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(0, ui.KeyRight)
+	h.Key(0, ui.KeyRight)
 	if len(reads) != 1 {
 		t.Fatalf("expected one original read, got %v", reads)
 	}
 	dir.Name, dir.Path = "moved", "/work/moved"
 	rewritten := reads[0]
-	rewritten.Item = s.Item(dir)
-	if s.Apply(rewritten, nil, "") {
+	rewritten.Item = st.Item(dir)
+	if st.Apply(rewritten, nil, "") {
 		t.Fatal("rewriting the original item let a stale read settle")
 	}
-	s.Invalidate()
-	tt.Frame()
-	if s.Apply(reads[0], []*filetree.FileNode{{ID: "late", Path: "/work/dir/late"}}, "") {
+	st.Invalidate()
+	h.Frame()
+	if st.Apply(reads[0], []*filetree.FileNode{{ID: "late", Path: "/work/dir/late"}}, "") {
 		t.Fatal("late result published children from the original path")
 	}
-	tt.Key(0, ui.KeyLeft)
-	tt.Key(0, ui.KeyRight)
-	if len(reads) != 2 || reads[1].Item != s.Item(dir) || reads[1].Request == reads[0].Request {
+	h.Key(0, ui.KeyLeft)
+	h.Key(0, ui.KeyRight)
+	if len(reads) != 2 || reads[1].Item != st.Item(dir) || reads[1].Request == reads[0].Request {
 		t.Fatalf("moved directory could not start its own read: %v", reads)
 	}
-	if !s.Apply(reads[1], nil, "") {
+	if !st.Apply(reads[1], nil, "") {
 		t.Fatal("moved directory could not finish its new read")
 	}
 }
 
 func TestFileTreeReadCannotTurnReplacementFileIntoDirectory(t *testing.T) {
 	dir := &filetree.FileNode{ID: "object", Name: "object", Path: "/work/object", Directory: true}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
-	late := s.Begin(dir)
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	late := st.Begin(dir)
 	file := &filetree.FileNode{ID: dir.ID, Name: dir.Name, Path: dir.Path}
-	s.Replace([]*filetree.FileNode{file})
-	if s.Apply(late, []*filetree.FileNode{{ID: "late", Path: "/work/object/late"}}, "") {
+	st.Replace([]*filetree.FileNode{file})
+	if st.Apply(late, []*filetree.FileNode{{ID: "late", Path: "/work/object/late"}}, "") {
 		t.Fatal("directory read settled on a replacement file")
 	}
 	if file.Loading || file.Loaded || len(file.Children) != 0 {

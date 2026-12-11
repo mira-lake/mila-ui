@@ -4,7 +4,6 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 )
 
 // FileNode is a caller-owned file or directory snapshot. IDs are stable within
@@ -46,10 +45,11 @@ type FileSubscription struct {
 }
 
 // State retains one window's source, snapshot, selection and name draft.
-// Mutate it on the owning UI thread; use Replace, Apply or Invalidate to publish
-// snapshot changes before rendering FileTree again. Initial nodes take their
-// default source from Ref on first use. To switch sources, set Ref and call
-// Replace with that source's roots.
+// Mutate it on the owning UI thread; use Replace, Apply, Invalidate, SetQuery,
+// or SetSelected to publish changes to mounted FileTree views. Initial nodes
+// take their default source from Ref on first use. To switch sources, set Ref
+// and call Replace with that source's roots. All methods are nil-safe and
+// window-free safe. Snapshot nesting beyond 256 levels is pruned at depth 256.
 type State struct {
 	Ref                  FileRef
 	CWD, Query, Selected string
@@ -58,10 +58,77 @@ type State struct {
 	hasNodesSource       bool
 	reads                map[uint64]FileTreeRead
 	view                 *fileTreeModel
+	rev                  *ui.Signal[uint64]
+}
+
+func (s *State) ensureRev() *ui.Signal[uint64] {
+	if s == nil {
+		return nil
+	}
+	if s.rev == nil {
+		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.rev
+}
+
+func (s *State) trackRev() {
+	if r := s.ensureRev(); r != nil {
+		_ = r.Get()
+	}
+}
+
+func (s *State) bumpRev() {
+	if r := s.ensureRev(); r != nil {
+		r.Set(r.Peek() + 1)
+	}
+}
+
+// QueryValue returns the current search query and subscribes reactive readers
+// to State updates. A nil receiver returns "".
+func (s *State) QueryValue() string {
+	if s == nil {
+		return ""
+	}
+	s.trackRev()
+	return s.Query
+}
+
+// SetQuery updates Query and notifies mounted FileTree views when it changes.
+func (s *State) SetQuery(q string) {
+	if s == nil || s.Query == q {
+		return
+	}
+	s.Query = q
+	if s.view != nil {
+		s.view.projectionDirty = true
+	}
+	s.bumpRev()
+}
+
+// SelectedValue returns the current selected node ID and subscribes reactive
+// readers to State updates. A nil receiver returns "".
+func (s *State) SelectedValue() string {
+	if s == nil {
+		return ""
+	}
+	s.trackRev()
+	return s.Selected
+}
+
+// SetSelected updates Selected and notifies mounted FileTree views when it changes.
+func (s *State) SetSelected(id string) {
+	if s == nil || s.Selected == id {
+		return
+	}
+	s.Selected = id
+	s.bumpRev()
 }
 
 // An empty State has no nodes to bind yet. A populated one can have a zero Ref.
 func (s *State) observeRef() FileRef {
+	if s == nil {
+		return FileRef{}
+	}
 	if !s.hasNodesSource && len(s.Nodes) != 0 {
 		s.nodesSource = fileTreeSource(s.Ref)
 		s.hasNodesSource = true
@@ -74,6 +141,9 @@ func (s *State) observeRef() FileRef {
 // pending read; unloaded/partial nodes retain pending attempts. This does not
 // complete any write operation.
 func (s *State) Replace(nodes []*FileNode) {
+	if s == nil {
+		return
+	}
 	source := fileTreeSource(s.observeRef())
 	// Even an explicitly sourced root can contain children that inherited
 	// the previous default source.
@@ -95,9 +165,13 @@ func (s *State) Replace(nodes []*FileNode) {
 // children in place. Replace and Apply do this themselves. No per-frame deep
 // content hashing or unbounded query cache is needed.
 func (s *State) Invalidate() {
+	if s == nil {
+		return
+	}
 	s.observeRef()
 	s.reconcileReads()
 	s.invalidateView()
+	s.bumpRev()
 }
 
 // Two independent trees can present the same source and literal paths.
@@ -108,13 +182,16 @@ var fileTreeAttempts atomic.Uint64
 // Call on the owning UI thread; Apply rejects canceled or superseded attempts.
 // A nil, detached or non-directory node returns a zero attempt.
 func (s *State) Begin(n *FileNode) FileTreeRead {
-	if n == nil || !n.Directory || findFileNode(s.Nodes, func(node *FileNode) bool { return node == n }) == nil {
+	if s == nil || n == nil || !n.Directory || findFileNode(s.Nodes, func(node *FileNode) bool { return node == n }) == nil {
 		return FileTreeRead{}
 	}
 	return s.beginRead(n)
 }
 
 func (s *State) beginRead(n *FileNode) FileTreeRead {
+	if s == nil || n == nil {
+		return FileTreeRead{}
+	}
 	if s.reads == nil {
 		s.reads = make(map[uint64]FileTreeRead)
 	}
@@ -123,23 +200,35 @@ func (s *State) beginRead(n *FileNode) FileTreeRead {
 	read := FileTreeRead{Ref: s.Ref, Node: n.ID, Request: n.Request, Item: s.Item(n)}
 	s.reads[read.Request] = read
 	s.invalidateView()
+	s.bumpRev()
 	return read
 }
 
-func fileChildren(n *FileNode) []*FileNode { return n.Children }
+func fileChildren(n *FileNode) []*FileNode {
+	if n == nil {
+		return nil
+	}
+	return n.Children
+}
 
 func findFileNode(nodes []*FileNode, match func(*FileNode) bool) *FileNode {
-	for n := range filetreecore.Preorder(nodes, fileChildren) {
+	var found *FileNode
+	walkFileNodes(nodes, fileChildren, func(n *FileNode) bool {
 		if match(n) {
-			return n
+			found = n
+			return false
 		}
-	}
-	return nil
+		return true
+	})
+	return found
 }
 
 // Apply accepts only the original source, node, literal path and read attempt.
 // A failed refresh retains its loaded children. Call on the owning UI thread.
 func (s *State) Apply(t FileTreeRead, children []*FileNode, detail string) bool {
+	if s == nil {
+		return false
+	}
 	if original, ok := s.reads[t.Request]; !ok || original != t || t.Ref != s.Ref {
 		return false
 	}
@@ -162,22 +251,26 @@ func (s *State) Apply(t FileTreeRead, children []*FileNode, detail string) bool 
 // Subscription is invoked by host visibility/connection/expansion actions, never
 // by rendering. False cancels reads only; execution and file drafts are untouched.
 func (s *State) Subscription(visible, connected, paused bool, current string) FileSubscription {
+	if s == nil {
+		return FileSubscription{}
+	}
 	q := FileSubscription{Ref: s.observeRef(), Active: visible && connected && !paused}
 	if !q.Active {
 		s.CancelReads()
 	}
 	if q.Active {
 		q.CurrentPath = current
-		for n := range filetreecore.Preorder(s.Nodes, func(n *FileNode) []*FileNode {
+		walkFileNodes(s.Nodes, func(n *FileNode) []*FileNode {
 			if n.Directory && n.Expanded {
 				return n.Children
 			}
 			return nil
-		}) {
+		}, func(n *FileNode) bool {
 			if n.Directory && n.Expanded {
 				q.Directories = append(q.Directories, n.Path)
 			}
-		}
+			return true
+		})
 	}
 	return q
 }
@@ -185,30 +278,18 @@ func (s *State) Subscription(visible, connected, paused bool, current string) Fi
 // RetainFileNodes retains expansion and loaded subtrees by original source, ID
 // and literal path. Complete next children (Loaded and not Partial) supersede
 // that directory's pending read; unloaded or partial nodes retain it. Unloaded
-// descendants keep their own reads. It updates next, not a distinct old snapshot.
+// descendants keep their own reads. It updates next, not a distinct old snapshot,
+// and bounds traversal to 256 nesting levels.
 func RetainFileNodes(old, next []*FileNode) {
 	retainFileNodes(old, next, FileRef{})
 }
 
-func retainFileNodes(old, next []*FileNode, source FileRef) {
-	filetreecore.Retain(old, next, func(n *FileNode) Item { return fileNodeItem(n, source) },
-		func(n *FileNode) filetreecore.Snapshot[FileNode] {
-			return filetreecore.Snapshot[FileNode]{
-				Directory: n.Directory, Expanded: n.Expanded, Loaded: n.Loaded, Partial: n.Partial,
-				Request: n.Request, Loading: n.Loading, Children: n.Children,
-			}
-		}, func(n *FileNode, state filetreecore.Snapshot[FileNode]) {
-			n.Expanded, n.Loaded, n.Partial = state.Expanded, state.Loaded, state.Partial
-			n.Request, n.Loading, n.Children = state.Request, state.Loading, state.Children
-		})
-}
-
 func (s *State) reconcileReads() {
-	if len(s.reads) == 0 {
+	if s == nil || len(s.reads) == 0 {
 		return
 	}
 	live := make(map[uint64]FileTreeRead, len(s.reads))
-	for n := range filetreecore.Preorder(s.Nodes, fileChildren) {
+	walkFileNodes(s.Nodes, fileChildren, func(n *FileNode) bool {
 		if read, ok := s.reads[n.Request]; ok && n.Loading {
 			if n.Directory && read.Ref == s.Ref && read.Item == s.Item(n) {
 				live[n.Request] = read
@@ -216,15 +297,20 @@ func (s *State) reconcileReads() {
 				n.Request, n.Loading = 0, false
 			}
 		}
-	}
+		return true
+	})
 	s.reads = live
 }
 
 // CancelReads rejects pending directory results but preserves loaded rows/expansion.
 func (s *State) CancelReads() {
-	for n := range filetreecore.Preorder(s.Nodes, fileChildren) {
-		n.Loading, n.Request = false, 0
+	if s == nil {
+		return
 	}
+	walkFileNodes(s.Nodes, fileChildren, func(n *FileNode) bool {
+		n.Loading, n.Request = false, 0
+		return true
+	})
 	clear(s.reads)
 	s.Invalidate()
 }

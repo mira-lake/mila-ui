@@ -4,7 +4,7 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,20 +23,19 @@ func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 	}
 	state.Query = "  themetok  "
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, oled)
-		filetree.FileTree(c, &state, filetree.Options{Height: 160})
-	}, 360, 180)
-	tt.Frame()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&state, filetree.Options{Height: 160})
+	}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceBlack))
+	h.Frame()
 
-	if !tt.HasText("ThemeTokens.go") {
+	if !h.HasText("ThemeTokens.go") {
 		t.Fatal("case-insensitive trimmed substring query did not keep ThemeTokens.go")
 	}
-	if tt.HasText("button.go") {
+	if h.HasText("button.go") {
 		t.Fatal("non-matching sibling button.go was not filtered out")
 	}
 	// Verify OLED search highlight painted a crisp visible blue-tinted match box.
-	img := tt.Image()
+	img := h.Image()
 	painted := 0
 	for y := 0; y < img.Bounds().Dy(); y++ {
 		for x := 0; x < img.Bounds().Dx(); x++ {
@@ -50,9 +49,9 @@ func TestFileTreeSearchMatchSubstringAndOLEDBrightHighlight(t *testing.T) {
 	}
 
 	// Query spanning artificial "Name + space + Path" boundary must not match.
-	state.Query = "go /workspace"
-	tt.Frame()
-	if tt.HasText("ThemeTokens.go") {
+	state.SetQuery("go /workspace")
+	h.Frame()
+	if h.HasText("ThemeTokens.go") {
 		t.Fatal("substring filter matched across artificial name/path boundary")
 	}
 }

@@ -1,36 +1,44 @@
 package filetree
 
-func (v *treeView) applyDirectoryOpen(key Item, open bool) FileTreeRead {
-	if v.m.ApplyOpen(key, open) && v.o.Read != nil {
-		return v.s.beginRead(v.m.Nodes[key])
+import "github.com/egoist/mygo/ui"
+
+func (rt *treeRuntime) applyDirectoryOpen(s *State, m *fileTreeModel, key Item, open bool) FileTreeRead {
+	if m == nil || s == nil {
+		return FileTreeRead{}
+	}
+	if m.ApplyOpen(key, open) && rt.o.Read != nil {
+		return s.beginRead(m.Nodes[key])
 	}
 	return FileTreeRead{}
 }
 
-func (v *treeView) syncExpansion(docked bool) {
-	m := v.m
+func (rt *treeRuntime) syncExpansion(s *State, m *fileTreeModel) {
+	if s == nil || m == nil || !rt.canActFor(s, m) {
+		return
+	}
 	var reads []FileTreeRead
-	for key := range m.Visible(&m.Outline.Open) {
-		if docked && key == m.Edit {
-			continue
-		}
-		if read := v.applyDirectoryOpen(key, m.Outline.Open.Has(key)); read.Request != 0 {
+	for key := range m.Visible(&m.open) {
+		if read := rt.applyDirectoryOpen(s, m, key, m.open.Has(key)); read.Request != 0 {
 			reads = append(reads, read)
 		}
 	}
 	for _, read := range reads {
-		if v.canAct() && v.s.reads[read.Request] == read {
-			v.o.Read(read)
+		if rt.canActFor(s, m) && s.reads[read.Request] == read {
+			rt.o.Read(read)
 		}
 	}
 }
 
-func (v *treeView) toggleDirectory(key Item) {
-	if !v.canAct() {
+func (rt *treeRuntime) toggleDirectory(s *State, m *fileTreeModel, key Item) {
+	rt.setDirectoryOpen(s, m, key, !m.open.Has(key), false)
+}
+
+func (rt *treeRuntime) setDirectoryOpen(s *State, m *fileTreeModel, key Item, open, all bool) {
+	if !rt.canActFor(s, m) {
 		return
 	}
-	m, s := v.m, v.s
-	s.prepare(v.o.Compact)
+	compact := ui.Untrack(rt.readCompact)
+	s.prepare(compact)
 	row, ok := m.Rows[key]
 	n := m.Nodes[key]
 	if !ok || n == nil || !n.Directory || row.Children == nil {
@@ -39,16 +47,47 @@ func (v *treeView) toggleDirectory(key Item) {
 	if m.Edit == key && m.editAction == FileTreeRename {
 		return
 	}
-	open := !m.Outline.Open.Has(key)
-	if open {
-		m.Outline.Open.Add(key)
-	} else {
-		m.Outline.Open.Remove(key)
-	}
-	if m.query == "" {
-		m.RememberOpen(&m.Outline.Open)
-		if read := v.applyDirectoryOpen(key, open); read.Request != 0 && v.canAct() && s.reads[read.Request] == read {
-			v.o.Read(read)
+	targets := []Item{key}
+	if all {
+		// Iteratively collect all expandable descendants in preorder within the projected rows.
+		stack := make([]Item, 0, len(row.Children))
+		for i := len(row.Children) - 1; i >= 0; i-- {
+			stack = append(stack, row.Children[i])
+		}
+		for len(stack) > 0 {
+			cur := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			cr, ok := m.Rows[cur]
+			cn := m.Nodes[cur]
+			if !ok || cn == nil || !cn.Directory || cr.Children == nil {
+				continue
+			}
+			targets = append(targets, cur)
+			for i := len(cr.Children) - 1; i >= 0; i-- {
+				stack = append(stack, cr.Children[i])
+			}
 		}
 	}
+	for _, k := range targets {
+		if open {
+			m.open.Add(k)
+		} else {
+			m.open.Remove(k)
+		}
+	}
+	if m.query == "" {
+		m.RememberOpen(&m.open)
+		var reads []FileTreeRead
+		for _, k := range targets {
+			if read := rt.applyDirectoryOpen(s, m, k, open); read.Request != 0 {
+				reads = append(reads, read)
+			}
+		}
+		for _, read := range reads {
+			if rt.canActFor(s, m) && s.reads[read.Request] == read {
+				rt.o.Read(read)
+			}
+		}
+	}
+	s.bumpRev()
 }

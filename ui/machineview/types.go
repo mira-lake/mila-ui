@@ -1,6 +1,7 @@
 package machineview
 
 import (
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -92,19 +93,55 @@ type Summary struct {
 // State retains per-machine disclosure overrides and the shared
 // [status.BarInspection] coordinating the fleet legend with every collapsed
 // and expanded status bar. Retain one State per independent view and window;
-// its zero value is ready to use.
+// its zero value is ready to use and all methods are nil-safe and safe to call
+// outside a window.
 //
 // Recorded per-machine overrides (from user clicks, [State.SetExpanded],
 // [State.ExpandAll], [State.CollapseAll], or [State.CollapseHealthy]) are sticky
-// and take precedence over [Options.DefaultCollapsed] on subsequent builds.
+// and take precedence over [Options.DefaultCollapsed] on subsequent updates.
+// [State.Expanded] subscribes reactively when called inside MyGo reactive
+// scopes (memos, watches, styles).
 type State struct {
 	expanded   map[string]bool
+	rev        *ui.Signal[uint64]
 	inspection status.BarInspection
+}
+
+func (s *State) ensureRev() *ui.Signal[uint64] {
+	if s.rev == nil {
+		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.rev
+}
+
+func (s *State) track() {
+	if s == nil {
+		return
+	}
+	_ = s.ensureRev().Get()
+}
+
+func (s *State) bump() {
+	if s == nil {
+		return
+	}
+	r := s.ensureRev()
+	r.Set(r.Peek() + 1)
 }
 
 // Expanded reports whether machineID is currently expanded, falling back to
 // defaultExpanded when s is nil or no explicit override has been recorded.
+// Reading Expanded inside a reactive scope subscribes to future disclosure
+// updates even on a zero-value State.
 func (s *State) Expanded(machineID string, defaultExpanded bool) bool {
+	if s == nil {
+		return defaultExpanded
+	}
+	s.track()
+	return s.expandedPeek(machineID, defaultExpanded)
+}
+
+func (s *State) expandedPeek(machineID string, defaultExpanded bool) bool {
 	if s == nil || s.expanded == nil {
 		return defaultExpanded
 	}
@@ -123,7 +160,11 @@ func (s *State) SetExpanded(machineID string, open bool) {
 	if s.expanded == nil {
 		s.expanded = make(map[string]bool)
 	}
+	if prev, ok := s.expanded[machineID]; ok && prev == open {
+		return
+	}
 	s.expanded[machineID] = open
+	s.bump()
 }
 
 // ExpandAll records a sticky expanded override for every supplied machine,
@@ -136,8 +177,16 @@ func (s *State) ExpandAll(machines []Machine) {
 	if s.expanded == nil {
 		s.expanded = make(map[string]bool, len(machines))
 	}
+	changed := false
 	for i, m := range machines {
-		s.expanded[machineIdentity(m, i)] = true
+		id := machineIdentity(m, i)
+		if prev, ok := s.expanded[id]; !ok || !prev {
+			s.expanded[id] = true
+			changed = true
+		}
+	}
+	if changed {
+		s.bump()
 	}
 }
 
@@ -151,8 +200,16 @@ func (s *State) CollapseAll(machines []Machine) {
 	if s.expanded == nil {
 		s.expanded = make(map[string]bool, len(machines))
 	}
+	changed := false
 	for i, m := range machines {
-		s.expanded[machineIdentity(m, i)] = false
+		id := machineIdentity(m, i)
+		if prev, ok := s.expanded[id]; !ok || prev {
+			s.expanded[id] = false
+			changed = true
+		}
+	}
+	if changed {
+		s.bump()
 	}
 }
 
@@ -170,8 +227,17 @@ func (s *State) CollapseHealthy(machines []Machine, statuses []status.BarStatus)
 		s.expanded = make(map[string]bool, len(machines))
 	}
 	dict := buildRollupDict(nil, statuses)
+	changed := false
 	for i, m := range machines {
-		s.expanded[machineIdentity(m, i)] = !machineAllHealthy(m, dict)
+		id := machineIdentity(m, i)
+		want := !machineAllHealthy(m, dict)
+		if prev, ok := s.expanded[id]; !ok || prev != want {
+			s.expanded[id] = want
+			changed = true
+		}
+	}
+	if changed {
+		s.bump()
 	}
 }
 
@@ -185,50 +251,73 @@ func (s *State) Inspection() *status.BarInspection {
 	return &s.inspection
 }
 
-// Options configures a multi-machine service status [View].
+// Options configures a multi-machine service status [View]. Optional *Func
+// fields override their static counterparts reactively when non-nil.
 type Options struct {
 	// Title sets the fleet header title and accessible group label. When empty,
 	// a localized default title is used.
-	Title string
+	Title     string
+	TitleFunc func() string
 	// Subtitle optionally renders secondary context text beneath Title.
-	Subtitle string
+	Subtitle     string
+	SubtitleFunc func() string
 	// Machines lists the machine groups to render in caller-supplied order.
-	Machines []Machine
+	Machines     []Machine
+	MachinesFunc func() []Machine
 	// Statuses optionally supplies a custom status dictionary. The supplied
 	// slice order is preserved for legend display, while
 	// [status.BarStatus.Severity] is used for health evaluation and worst-case
 	// rollup comparisons (the lowest Severity among valid entries defines the
 	// healthy baseline; higher Severity values represent more severe states).
 	// If empty, [status.DefaultBarStatuses] is used.
-	Statuses []status.BarStatus
+	Statuses     []status.BarStatus
+	StatusesFunc func() []status.BarStatus
 	// StartLabel optionally renders the leading time-range caption below the
 	// machine list.
-	StartLabel string
+	StartLabel     string
+	StartLabelFunc func() string
 	// EndLabel optionally renders the trailing time-range caption below the
 	// machine list.
-	EndLabel string
+	EndLabel     string
+	EndLabelFunc func() string
 	// BarStyle selects [status.BarStyleStrip] (default) or
 	// [status.BarStyleBlock] for the shared legend, collapsed rollups, and
 	// expanded service rows.
-	BarStyle status.BarStyle
+	BarStyle     status.BarStyle
+	BarStyleFunc func() status.BarStyle
 	// DefaultCollapsed sets the fallback disclosure state for machines without a
 	// sticky override in [State].
-	DefaultCollapsed bool
+	DefaultCollapsed     bool
+	DefaultCollapsedFunc func() bool
 	// HideHeader omits the fleet header row (title, subtitle, health pill, and
 	// HeaderActions).
-	HideHeader bool
+	HideHeader     bool
+	HideHeaderFunc func() bool
 	// HideLegend omits the shared interactive [status.BarLegend].
-	HideLegend bool
+	HideLegend     bool
+	HideLegendFunc func() bool
 	// Flat omits the surrounding panel frame and reduces horizontal row padding
 	// for embedding inside existing cards or tabbed layouts.
-	Flat bool
+	Flat     bool
+	FlatFunc func() bool
 	// HeaderActions optionally renders custom trailing controls beside the fleet
-	// health pill when HideHeader is false.
+	// health pill when HideHeader is false. When StateFunc swaps the bound state,
+	// HeaderActions remounts cleanly to isolate per-state controls, and the slot
+	// guards caller buttons against secondary/middle capture steal, StateFunc
+	// swaps, and zero-frame Options.DisabledFunc flips. If an external ancestor
+	// above View toggles Disabled(true) with zero intervening frames between
+	// PointerPress and PointerRelease, verify host authority inside the button
+	// callback because MyGo suppresses descendant input observers beneath a
+	// disabled ancestor.
 	HeaderActions func()
+	// StateFunc optionally swaps the bound *State reactively while mounted.
+	StateFunc func() *State
 	// Disabled makes disclosure triggers, shared legend items, and status bars
 	// non-interactive.
-	Disabled bool
+	Disabled     bool
+	DisabledFunc func() bool
 	// ReduceMotion skips disclosure height/chevron animations and forwards
 	// reduced motion to child bars and the shared legend.
-	ReduceMotion bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }

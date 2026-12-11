@@ -21,7 +21,7 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 		m.drag.active = false
 	}
 	// Selection and other state queries can prepare several projections
-	// before the native outline rebuilds with the remapped cursor.
+	// before the native tree reconciles with the remapped cursor.
 	previous := m.projectedCursor()
 	if changed {
 		previous = s.rebuildIndex(m, previous)
@@ -33,19 +33,28 @@ func (s *State) prepare(compact bool) *fileTreeModel {
 	return m
 }
 
-func describeNode(n *FileNode) filetreecore.Node[FileNode] {
+func (m *fileTreeModel) describeNode(n *FileNode) filetreecore.Node[FileNode] {
+	kids := n.Children
+	if m.prunedChildren != nil {
+		if ch, ok := m.prunedChildren[n]; ok {
+			kids = ch
+		}
+	}
 	return filetreecore.Node[FileNode]{
-		Name: n.Name, Path: n.Path, Children: n.Children, Expanded: &n.Expanded,
+		Name: n.Name, Path: n.Path, Children: kids, Expanded: &n.Expanded,
 		Directory: n.Directory, Incomplete: !n.Loaded || n.Partial, Loading: n.Loading, Failed: n.Error != "",
 		ReadOnly: n.ReadOnly, Ignored: n.Ignored, Linked: n.LinkTarget != "",
 		Marked:            n.Status != "" || n.Modified || n.ContainsChanges,
-		SingleSourceChild: len(n.Children) == 1 && n.Children[0] != nil && n.Ref == n.Children[0].Ref,
+		SingleSourceChild: len(kids) == 1 && kids[0] != nil && n.Ref == kids[0].Ref,
 	}
 }
 
 func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 	s.reconcileReads()
-	next := m.Reindex(s.Nodes, func(n *FileNode) {
+	safeRoots, pruned := buildCycleGuard(s.Nodes)
+	m.prunedChildren = pruned
+	defer func() { m.prunedChildren = nil }()
+	next := m.Reindex(safeRoots, func(n *FileNode) {
 		if n.ID == "" {
 			panic("mila: FileTree needs a stable nonempty node ID")
 		}
@@ -53,44 +62,58 @@ func (s *State) rebuildIndex(m *fileTreeModel, previous Item) Item {
 			// A previously detached snapshot can carry an obsolete token.
 			n.Request, n.Loading = 0, false
 		}
-	}, &m.Chosen, previous)
+	}, &m.chosen, previous)
 	clear(m.rootsInput)
 	m.rootsInput = append(m.rootsInput[:0], s.Nodes...)
 	if next != (Item{}) {
 		return next
 	}
 	if previous != (Item{}) && s.Selected == m.selected && m.reveal == (Item{}) {
-		// Prevent the native list from following the old numeric cursor.
-		m.cursor = -1
+		m.cursor = Item{}
 		s.Selected, m.selected = "", ""
 	}
 	return previous
 }
 
 func (s *State) projectRows(m *fileTreeModel, query string, compact bool) {
+	safeRoots, pruned := buildCycleGuard(s.Nodes)
+	m.prunedChildren = pruned
+	defer func() { m.prunedChildren = nil }()
 	var match func(string) bool
 	if query != "" {
 		match = m.compiledQuery.MatchAll
 	}
-	m.Project(s.Nodes, filetreecore.Options{
+	m.Project(safeRoots, filetreecore.Options{
 		Compact: compact, SortByName: m.sort == FileTreeSortName,
 		HideIgnored: m.hideIgnored, HideDotFiles: m.hideDotFiles,
-	}, match, &m.Chosen, &m.Outline.Open)
-	m.Outline.Generation++
-	clear(m.dockedRoots)
-	m.dockedRoots = m.dockedRoots[:0]
+	}, match, &m.chosen, &m.open)
 }
 
 func (s *State) restoreSelection(m *fileTreeModel, previous Item) {
 	if previous == (Item{}) || s.Selected != m.selected || m.reveal != (Item{}) {
 		return
 	}
-	m.restore = m.Restore(previous, &m.Chosen, &m.Outline.Open)
+	m.restore = m.Restore(previous, &m.chosen, &m.open)
 	if m.restore != previous {
 		s.Selected, m.selected = m.restore.ID, m.restore.ID
 	}
 	if m.restore == (Item{}) {
 		// A filtered cursor can be outside the native multiple selection.
-		m.cursor = -1
+		m.cursor = Item{}
 	}
 }
+
+// flatItems returns the visible row sequence matching ui.TreeBase's flattened order.
+func (m *fileTreeModel) flatItems() []Item {
+	var out []Item
+	for k := range m.Visible(&m.open) {
+		out = append(out, k)
+	}
+	return out
+}
+
+// flatRowList implements filetreecore.RowList[Item] over a flattened slice.
+type flatRowList []Item
+
+func (f flatRowList) Rows() int       { return len(f) }
+func (f flatRowList) Item(i int) Item { return f[i] }

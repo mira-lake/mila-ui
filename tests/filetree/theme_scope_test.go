@@ -5,7 +5,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -39,90 +41,75 @@ func TestFileTreeNestedWithAppearanceIsolatesWindowAndRestoresTrailing(t *testin
 	}
 
 	var (
-		siblingApp      *theme.Appearance
-		siblingTheme    *ui.Theme
-		siblingMode     theme.AppearanceMode
-		trailingApp     *theme.Appearance
-		trailingAccent  ui.Color
-		trailingOptions theme.AppearanceOptions
-		trailingCalls   int
+		siblingMode    theme.AppearanceMode
+		siblingHC      bool
+		trailingMode   theme.AppearanceMode
+		trailingHC     bool
+		trailingAccent s.Color
+		trailingCalls  int
 	)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, lightA)
-		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
-			theme.WithAppearance(c, darkB, func() {
-				filetree.FileTree(c, &state, filetree.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+			theme.WithAppearance(darkB, func() {
+				filetree.FileTree(&state, filetree.Options{
 					HideHeader:    true,
 					Height:        140,
 					TrailingWidth: 64,
 					Trailing: func(item filetree.Item) {
 						trailingCalls++
-						trailingApp = theme.AppearanceOf(c)
-						trailingAccent = theme.TokensOf(c).AccentSeed()
-						if trailingApp != nil {
-							trailingOptions = trailingApp.Options
-						}
-						badge.Badge(c, badge.Options{
+						tok := theme.TokensOf().Peek()
+						trailingMode = tok.Mode
+						trailingHC = tok.HighContrast
+						trailingAccent = tok.AccentSeed()
+						badge.Badge(badge.Options{
 							Label: item.ID,
 							Tone:  badge.BadgeAccent,
 						})
 					},
 				})
 			})
-			ui.Row(c).FillWidth().Height(28).Children(func() {
-				siblingApp = theme.AppearanceOf(c)
-				siblingTheme = c.Theme()
-				siblingMode = theme.TokensOf(c).Mode
-				ui.Text(c, "After tree")
+			ui.Row().Style(s.Width(s.Fill), s.Height(28)).Children(func() {
+				tok := theme.TokensOf().Peek()
+				siblingMode = tok.Mode
+				siblingHC = tok.HighContrast
+				ui.Text("After tree")
 			})
 		})
-	}, 420, 240)
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(420, 240), testkit.WithAppearanceOptions(lightA.Options))
+	h.Frame()
+	h.Frame()
 
 	if trailingCalls == 0 {
 		t.Fatal("expected FileTree Trailing callback to run for visible rows")
 	}
-	if siblingApp != lightA {
-		t.Fatalf("sibling AppearanceOf = %p, want root lightA %p", siblingApp, lightA)
+	if siblingMode != theme.AppearanceLight || siblingHC {
+		t.Fatalf("sibling tokens leaked darkB: mode=%v hc=%t", siblingMode, siblingHC)
 	}
-	if siblingTheme != lightA.Theme {
-		t.Fatalf("sibling c.Theme() = %p, want root lightA.Theme %p", siblingTheme, lightA.Theme)
-	}
-	if siblingMode != theme.AppearanceLight {
-		t.Fatalf("sibling theme mode = %v, want %v", siblingMode, theme.AppearanceLight)
-	}
-	if trailingApp != darkB {
-		t.Fatalf("Trailing AppearanceOf = %p, want nested darkB %p", trailingApp, darkB)
-	}
-	if trailingOptions != darkB.Options {
-		t.Fatalf("Trailing Appearance.Options = %+v, want %+v", trailingOptions, darkB.Options)
+	if trailingMode != theme.AppearanceDark || !trailingHC {
+		t.Fatalf("Trailing tokens lost nested darkB: mode=%v hc=%t", trailingMode, trailingHC)
 	}
 	if trailingAccent != wantDarkAccent {
 		t.Fatalf("Trailing AccentSeed = %v, want darkB AccentSeed %v", trailingAccent, wantDarkAccent)
 	}
 
 	// Verify the window root background pixel remained lightA (not mutated to darkB).
-	gotPixel := tt.Image().RGBAAt(2, 2)
+	gotPixel := h.Image().RGBAAt(2, 2)
 	wantPixel := color.RGBA{R: wantLightBg.R, G: wantLightBg.G, B: wantLightBg.B, A: 255}
 	if gotPixel != wantPixel {
 		t.Fatalf("root corner pixel = %v, want lightA background %v", gotPixel, wantPixel)
 	}
 
-	// Scroll to trigger late/deferred row construction and re-verify Trailing & sibling.
+	// Scroll to trigger deferred row construction and re-verify Trailing & sibling.
 	trailingCalls = 0
-	tt.Wheel(120, 80, 0, 260)
-	tt.Frame()
+	h.Scroll(ui.Point{X: 120, Y: 80}, 0, 260)
+	h.Frame()
 	if trailingCalls == 0 {
 		t.Fatal("expected scrolled FileTree rows to invoke Trailing")
 	}
-	if siblingApp != lightA || siblingTheme != lightA.Theme {
-		t.Fatalf("after scroll: sibling leaked theme app=%p theme=%p", siblingApp, siblingTheme)
-	}
-	if trailingApp != darkB || trailingAccent != wantDarkAccent || trailingOptions != darkB.Options {
-		t.Fatalf("after scroll: deferred Trailing lost nested appearance: app=%p accent=%v opts=%+v",
-			trailingApp, trailingAccent, trailingOptions)
+	if trailingMode != theme.AppearanceDark || !trailingHC || trailingAccent != wantDarkAccent {
+		t.Fatalf("after scroll: deferred Trailing lost nested appearance: mode=%v hc=%t accent=%v",
+			trailingMode, trailingHC, trailingAccent)
 	}
 }
 
@@ -143,28 +130,22 @@ func TestFileTreeRootLevelTrailingPreservesAccentAndOverlay(t *testing.T) {
 						{ID: "b", Name: "beta.go", Path: "/beta.go"},
 					},
 				}
-				var gotApp *theme.Appearance
-				var gotAccent ui.Color
+				var gotAccent s.Color
 				var gotMode theme.AppearanceMode
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					filetree.FileTree(c, &state, filetree.Options{
+				h := testkit.New(t, func() {
+					filetree.FileTree(&state, filetree.Options{
 						HideHeader:    true,
 						Height:        120,
 						TrailingWidth: 48,
 						Trailing: func(item filetree.Item) {
-							gotApp = theme.AppearanceOf(c)
-							tok := theme.TokensOf(c)
+							tok := theme.TokensOf().Peek()
 							gotAccent = tok.AccentSeed()
 							gotMode = tok.Mode
-							badge.Badge(c, badge.Options{Label: item.ID, Tone: badge.BadgeAccent})
+							badge.Badge(badge.Options{Label: item.ID, Tone: badge.BadgeAccent})
 						},
 					})
-				}, 320, 160)
-				tt.Frame()
-				if gotApp != app {
-					t.Fatalf("root Trailing AppearanceOf = %p, want %p", gotApp, app)
-				}
+				}, testkit.WithSize(320, 160), testkit.WithMode(mode))
+				h.Frame()
 				if gotAccent != wantAccent {
 					t.Fatalf("root Trailing AccentSeed = %v, want %v", gotAccent, wantAccent)
 				}
@@ -182,24 +163,24 @@ func TestFileTreeRootLevelTrailingPreservesAccentAndOverlay(t *testing.T) {
 				{ID: "a", Name: "alpha.go", Path: "/alpha.go"},
 			},
 		}
-		var rootAccent, rootOverlay, trailingAccent, trailingOverlay ui.Color
-		tt := ui.NewTester(func(c *ui.Context) {
-			rootTok := theme.TokensOf(c)
+		var rootAccent, rootOverlay, trailingAccent, trailingOverlay s.Color
+		h := testkit.New(t, func() {
+			rootTok := theme.TokensOf().Peek()
 			rootAccent = rootTok.AccentSeed()
 			rootOverlay = rootTok.Surface.Overlay
-			filetree.FileTree(c, &state, filetree.Options{
+			filetree.FileTree(&state, filetree.Options{
 				HideHeader:    true,
 				Height:        120,
 				TrailingWidth: 48,
 				Trailing: func(item filetree.Item) {
-					tok := theme.TokensOf(c)
+					tok := theme.TokensOf().Peek()
 					trailingAccent = tok.AccentSeed()
 					trailingOverlay = tok.Surface.Overlay
-					ui.Text(c, item.ID)
+					ui.Text(item.ID)
 				},
 			})
-		}, 320, 160)
-		tt.Frame()
+		}, testkit.WithSize(320, 160), testkit.WithoutTheme())
+		h.Frame()
 		if trailingAccent != rootAccent {
 			t.Fatalf("unadopted Trailing AccentSeed = %v, want root %v", trailingAccent, rootAccent)
 		}
@@ -218,39 +199,30 @@ func TestFileTreeRootLevelTrailingPreservesAccentAndOverlay(t *testing.T) {
 						{ID: "b", Name: "beta.go", Path: "/beta.go"},
 					},
 				}
-				var listState ui.ListState
+				items := []int{0, 1, 2, 3, 4, 5}
 				var (
-					rootOverlay    ui.Color
-					siblingApp     *theme.Appearance
-					siblingOverlay ui.Color
+					rootOverlay    s.Color
+					siblingOverlay s.Color
 					siblingCalls   int
 				)
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					rootOverlay = theme.TokensOf(c).Surface.Overlay
-					ui.Column(c).Fill().Gap(8).Children(func() {
-						filetree.FileTree(c, &treeState, filetree.Options{
+				h := testkit.New(t, func() {
+					rootOverlay = theme.TokensOf().Peek().Surface.Overlay
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+						filetree.FileTree(&treeState, filetree.Options{
 							HideHeader: true,
 							Height:     90,
 						})
-						// Build a native List after FileTree so its deferred rows lay
-						// out in the same pass after FileTree's own rows.
-						ui.List(c, &listState, 6, func(i int) {
+						ui.List(items, func(i int) int { return i }, func(i int, _ ui.ListRow) {
 							siblingCalls++
-							siblingApp = theme.AppearanceOf(c)
-							siblingOverlay = theme.TokensOf(c).Surface.Overlay
-							ui.Text(c, fmt.Sprintf("item-%d", i)).Height(24)
-						}).Height(100).FillWidth()
+							siblingOverlay = theme.TokensOf().Peek().Surface.Overlay
+							ui.Text(fmt.Sprintf("item-%d", i)).Style(s.Height(24))
+						}).Style(s.Height(100), s.Width(s.Fill))
 					})
-				}, 320, 220, ui.TesterOptions{
-					Preferences: ui.Preferences{ReduceTransparency: reduceTransparency},
-				})
-				tt.Frame()
-				tt.Frame()
+				}, testkit.WithSize(320, 220), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceTransparency: reduceTransparency}))
+				h.Frame()
+				h.Frame()
 				if siblingCalls == 0 {
 					t.Fatal("expected deferred sibling list rows to build")
-				}
-				if siblingApp != nil {
-					t.Fatalf("unadopted sibling list row leaked AppearanceOf = %p, want nil", siblingApp)
 				}
 				if siblingOverlay != rootOverlay {
 					t.Fatalf("unadopted sibling list row Overlay = %v, want native %v", siblingOverlay, rootOverlay)

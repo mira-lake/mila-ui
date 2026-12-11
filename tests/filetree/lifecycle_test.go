@@ -2,93 +2,96 @@ package filetree_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
 func TestFileTreeDockedDraftIsNotAFileRow(t *testing.T) {
-	s := outlineTestTree()
+	st := outlineTestTree()
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
 			Multiple:   true,
 			OnAction:   func(filetree.FileTreeActionRequest) {},
 			OnActivate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
-	}, 500, 400)
-	target := s.Item(s.Nodes[0].Children[0])
-	if !s.Edit(target, filetree.FileTreeRename) {
+	}, testkit.WithSize(500, 400))
+	target := st.Item(st.Nodes[0].Children[0])
+	if !st.Edit(target, filetree.FileTreeRename) {
 		t.Fatal("could not edit one.go")
 	}
-	s.Query = "two.go"
-	tt.Frame()
-	if err := tt.Click("two.go"); err != nil {
+	st.SetQuery("two.go")
+	h.Frame()
+	if err := h.Click("two.go"); err != nil {
 		t.Fatal(err)
 	}
 	activated = nil
-	tt.Key(0, ui.KeyHome)
-	tt.Key(ui.Cmd, ui.KeyA)
-	if slices.Contains(s.Selection(), target) || slices.Contains(activated, target.ID) {
-		t.Fatalf("docked editor was chosen as a file: selected=%q choices=%v activated=%v", s.Selected, s.Selection(), activated)
+	h.Key(0, ui.KeyHome)
+	h.Key(ui.Cmd, ui.KeyA)
+	if slices.Contains(st.Selection(), target) || slices.Contains(activated, target.ID) {
+		t.Fatalf("docked editor was chosen as a file: selected=%q choices=%v activated=%v", st.Selected, st.Selection(), activated)
 	}
 }
 
 func TestFileTreeUnknownSelectedClearsOldCursor(t *testing.T) {
-	s := outlineTestTree()
+	st := outlineTestTree()
 	var activated []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
 			OnActivate: func(item filetree.Item, _ bool) { activated = append(activated, item.ID) },
 		})
-	}, 500, 400)
-	if err := tt.Click("one.go"); err != nil {
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("one.go"); err != nil {
 		t.Fatal(err)
 	}
 	activated = nil
-	s.Selected = "unknown"
-	tt.Frame()
-	tt.Key(0, ui.KeyEnter)
-	if len(activated) != 0 || len(s.Selection()) != 0 {
-		t.Fatalf("unresolved selection kept the old file current: choices=%v activated=%v", s.Selection(), activated)
+	st.SetSelected("unknown")
+	h.Frame()
+	h.Key(0, ui.KeyEnter)
+	if len(activated) != 0 || len(st.Selection()) != 0 {
+		t.Fatalf("unresolved selection kept the old file current: choices=%v activated=%v", st.Selection(), activated)
 	}
 }
 
 func TestFileTreeFinishingDraftReturnsOutlineFocus(t *testing.T) {
 	for _, finish := range []string{"cancel", "confirm"} {
 		t.Run(finish, func(t *testing.T) {
-			s := outlineTestTree()
+			st := outlineTestTree()
 			var request filetree.FileTreeActionRequest
-			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{
 					Label: "Files", OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 				})
-				ui.Button(c, "Outside")
-			}, 500, 400)
-			if err := tt.Click("one.go"); err != nil {
+				ui.Button("Outside")
+			}, testkit.WithSize(500, 400))
+			if err := h.Click("one.go"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Key(0, ui.KeyF2)
-			if active, _ := tt.TextInputActive(); !active {
+			h.Key(0, ui.KeyF2)
+			h.Frame()
+			if active, _ := h.TextInputActive(); !active {
 				t.Fatal("rename did not focus the input")
 			}
 			if finish == "confirm" {
-				tt.Key(0, ui.KeyEnter)
-				if !s.ResolveAction(request, "") {
+				h.Key(0, ui.KeyEnter)
+				if !st.ResolveAction(request, "") {
 					t.Fatal("could not resolve rename")
 				}
-				tt.Frame()
+				h.Frame()
 			} else {
-				tt.Key(0, ui.KeyEscape)
+				h.Key(0, ui.KeyEscape)
 			}
-			if !tt.Focused("Files") {
-				t.Fatal("finishing the focused edit lost the outline's keyboard focus")
+			if !h.Focused("Files") {
+				t.Fatal("finishing the focused edit lost the tree's keyboard focus")
 			}
-			tt.Key(0, ui.KeyDown)
-			if s.Selected != "two" {
-				t.Fatalf("Down after editing selected %q, want two", s.Selected)
+			h.Key(0, ui.KeyDown)
+			if st.Selected != "two" {
+				t.Fatalf("Down after editing selected %q, want two", st.Selected)
 			}
 		})
 	}
@@ -97,27 +100,27 @@ func TestFileTreeFinishingDraftReturnsOutlineFocus(t *testing.T) {
 func TestFileTreeMenusCloseWhenHidden(t *testing.T) {
 	for _, entry := range []string{"toolbar", "embedded", "row"} {
 		t.Run(entry, func(t *testing.T) {
-			s := outlineTestTree()
-			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{HideHeader: entry == "embedded"})
-			}, 500, 400)
-			if err := tt.Click("one.go"); err != nil {
+			st := outlineTestTree()
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{HideHeader: entry == "embedded"})
+			}, testkit.WithSize(500, 400))
+			if err := h.Click("one.go"); err != nil {
 				t.Fatal(err)
 			}
 			if entry == "row" {
-				if err := tt.RightClick("one.go"); err != nil {
+				if err := h.RightClick("one.go"); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				tt.Key(ui.Shift, ui.KeyF10)
+				h.Key(ui.Shift, ui.KeyF10)
 			}
-			if !tt.HasText("复制") {
+			if !h.HasText("复制") {
 				t.Fatal("could not open the file menu")
 			}
-			tt.SetWindowHidden(true)
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			if tt.HasText("复制") {
+			h.SetWindowHidden(true)
+			h.SetWindowHidden(false)
+			h.Frame()
+			if h.HasText("复制") {
 				t.Fatal("file menu reopened after the window was shown")
 			}
 		})
@@ -131,25 +134,25 @@ func TestFileTreeKeyboardMenuClosesOnUnmount(t *testing.T) {
 			name = "embedded"
 		}
 		t.Run(name, func(t *testing.T) {
-			s := outlineTestTree()
-			shown := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				if shown {
-					filetree.FileTree(c, &s, filetree.Options{HideHeader: embedded})
-				}
-			}, 500, 400)
-			if err := tt.Click("one.go"); err != nil {
+			st := outlineTestTree()
+			shown := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Show(shown.Get, func() {
+					filetree.FileTree(&st, filetree.Options{HideHeader: embedded})
+				})
+			}, testkit.WithSize(500, 400))
+			if err := h.Click("one.go"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Key(ui.Shift, ui.KeyF10)
-			if !tt.HasText("复制") {
+			h.Key(ui.Shift, ui.KeyF10)
+			if !h.HasText("复制") {
 				t.Fatal("could not open the keyboard menu")
 			}
-			shown = false
-			tt.Frame()
-			shown = true
-			tt.Frame()
-			if tt.HasText("复制") {
+			shown.Set(false)
+			h.Frame()
+			shown.Set(true)
+			h.Frame()
+			if h.HasText("复制") {
 				t.Fatal("keyboard menu survived unmount and remount")
 			}
 		})
@@ -157,64 +160,65 @@ func TestFileTreeKeyboardMenuClosesOnUnmount(t *testing.T) {
 }
 
 func TestFileTreeKeyboardMenuClosesOnTargetRemoval(t *testing.T) {
-	s := outlineTestTree()
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{})
-	}, 500, 400)
-	if err := tt.Click("one.go"); err != nil {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{})
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("one.go"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Shift, ui.KeyF10)
-	if !tt.HasText("复制") {
+	h.Key(ui.Shift, ui.KeyF10)
+	if !h.HasText("复制") {
 		t.Fatal("could not open the keyboard menu")
 	}
-	s.Replace([]*filetree.FileNode{s.Nodes[1]})
-	tt.Frame()
-	if tt.HasText("复制") {
+	st.Replace([]*filetree.FileNode{st.Nodes[1]})
+	h.Frame()
+	if h.HasText("复制") {
 		t.Fatal("menu outlived its original target")
 	}
 }
 
 func TestFileTreeUnrelatedWriteReceiptKeepsDraft(t *testing.T) {
-	s := outlineTestTree()
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
-	}, 500, 400)
-	one, two := s.Item(s.Nodes[0].Children[0]), s.Item(s.Nodes[0].Children[1])
-	if !s.Edit(one, filetree.FileTreeRename) {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(500, 400))
+	one, two := st.Item(st.Nodes[0].Children[0]), st.Item(st.Nodes[0].Children[1])
+	if !st.Edit(one, filetree.FileTreeRename) {
 		t.Fatal("could not begin rename")
 	}
-	tt.Frame()
-	tt.Type("draft")
-	req, ok := s.Request(filetree.FileTreeDelete, two, []filetree.Item{two}, "")
+	h.Frame()
+	h.Frame()
+	h.Type("draft")
+	req, ok := st.Request(filetree.FileTreeDelete, two, []filetree.Item{two}, "")
 	if !ok {
 		t.Fatal("could not request deletion of the other file")
 	}
-	s.Nodes[0].Children = s.Nodes[0].Children[:1]
-	s.Invalidate()
-	if !s.ResolveAction(req, "") {
+	st.Nodes[0].Children = st.Nodes[0].Children[:1]
+	st.Invalidate()
+	if !st.ResolveAction(req, "") {
 		t.Fatal("could not resolve deletion")
 	}
-	tt.Frame()
-	if got := fileTreeDraft(t, tt); got != "draft.go" {
+	h.Frame()
+	if got := fileTreeDraft(t, h); got != "draft.go" {
 		t.Fatalf("deleting another file changed the draft to %q", got)
 	}
 }
 
 func TestFileTreePublicStateObservesReplacementBeforeNextFrame(t *testing.T) {
-	s := outlineTestTree()
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{})
-	}, 500, 400)
-	if err := tt.Click("one.go"); err != nil {
+	st := outlineTestTree()
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{})
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("one.go"); err != nil {
 		t.Fatal(err)
 	}
-	target := s.Item(s.Nodes[0].Children[0])
-	s.Replace([]*filetree.FileNode{s.Nodes[1]})
-	if s.Edit(target, filetree.FileTreeRename) {
+	target := st.Item(st.Nodes[0].Children[0])
+	st.Replace([]*filetree.FileNode{st.Nodes[1]})
+	if st.Edit(target, filetree.FileTreeRename) {
 		t.Error("started a draft for a removed item")
 	}
-	if got := s.Selection(); len(got) != 0 {
+	if got := st.Selection(); len(got) != 0 {
 		t.Errorf("replacement left stale choices available before the next frame: %v", got)
 	}
 }
@@ -231,10 +235,10 @@ func TestFileTreeReceiptsBelongToOriginalTree(t *testing.T) {
 		}
 	})
 	t.Run("write", func(t *testing.T) {
-		open := func(s *filetree.State) *ui.Tester {
-			return ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, s, filetree.Options{})
-			}, 500, 400)
+		open := func(st *filetree.State) *testkit.Harness {
+			return testkit.New(t, func() {
+				filetree.FileTree(st, filetree.Options{})
+			}, testkit.WithSize(500, 400))
 		}
 		a, b := outlineTestTree(), outlineTestTree()
 		open(&a)
@@ -255,60 +259,61 @@ func TestFileTreeReceiptsBelongToOriginalTree(t *testing.T) {
 }
 
 func TestFileTreeDetachedNodeCannotSupersedeRetainedRead(t *testing.T) {
-	s := outlineTestTree()
-	old := s.Nodes[0]
-	read := s.Begin(old)
+	st := outlineTestTree()
+	old := st.Nodes[0]
+	read := st.Begin(old)
 	next := &filetree.FileNode{ID: old.ID, Name: old.Name, Path: old.Path, Directory: true}
-	s.Replace([]*filetree.FileNode{next})
+	st.Replace([]*filetree.FileNode{next})
 	if !next.Loading {
 		t.Fatal("replacement did not retain the pending read")
 	}
-	s.Begin(old)
-	if !s.Apply(read, nil, "") {
+	st.Begin(old)
+	if !st.Apply(read, nil, "") {
 		t.Fatal("starting a read on the detached node superseded the live node's read")
 	}
 }
 
 func TestFileTreeOffscreenRenameRevealsEditor(t *testing.T) {
-	s := filetree.State{Ref: fileTestRef()}
+	st := filetree.State{Ref: fileTestRef()}
 	for i := range 300 {
 		name := fmt.Sprintf("file-%03d.go", i)
-		s.Nodes = append(s.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
+		st.Nodes = append(st.Nodes, &filetree.FileNode{ID: name, Name: name, Path: "/" + name})
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
-	}, 500, 400)
-	target := s.Nodes[len(s.Nodes)-1]
-	if tt.HasText(target.Name) || !s.Edit(s.Item(target), filetree.FileTreeRename) {
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{OnAction: func(filetree.FileTreeActionRequest) {}})
+	}, testkit.WithSize(500, 400))
+	target := st.Nodes[len(st.Nodes)-1]
+	if h.HasText(target.Name) || !st.Edit(st.Item(target), filetree.FileTreeRename) {
 		t.Fatal("could not start rename for the offscreen file")
 	}
-	tt.Frame()
-	if active, _ := tt.TextInputActive(); !active || s.Selected != "" {
-		t.Fatalf("offscreen rename did not focus the name editor independently of selection: selected=%q", s.Selected)
+	h.Frame()
+	h.Frame()
+	if active, _ := h.TextInputActive(); !active || st.Selected != "" {
+		t.Fatalf("offscreen rename did not focus the name editor independently of selection: selected=%q", st.Selected)
 	}
-	if got := fileTreeDraft(t, tt); got != target.Name {
+	if got := fileTreeDraft(t, h); got != target.Name {
 		t.Fatalf("offscreen editor name=%q, want %q", got, target.Name)
 	}
 }
 
 func TestFileTreeRowMenuClosesWhenOwnerChanges(t *testing.T) {
 	original, replacement := outlineTestTree(), outlineTestTree()
-	current := &original
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, current, filetree.Options{})
-	}, 500, 400)
-	if err := tt.RightClick("one.go"); err != nil {
+	current := ui.NewSignal(&original)
+	h := testkit.New(t, func() {
+		filetree.FileTree(nil, filetree.Options{StateFunc: current.Get})
+	}, testkit.WithSize(500, 400))
+	if err := h.RightClick("one.go"); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText("复制") {
+	if !h.HasText("复制") {
 		t.Fatal("could not open the object menu")
 	}
-	current = &replacement
-	tt.Frame()
-	if tt.HasText("复制") {
+	current.Set(&replacement)
+	h.Frame()
+	if h.HasText("复制") {
 		t.Fatal("row menu survived replacement with another original tree")
 	}
-	if err := tt.RightClick("one.go"); err != nil || !tt.HasText("复制") {
+	if err := h.RightClick("one.go"); err != nil || !h.HasText("复制") {
 		t.Fatalf("replacement tree could not open its own menu: %v", err)
 	}
 }
@@ -318,21 +323,25 @@ func TestFileTreeRecursiveExpansionSkipsReadsCancelledByHost(t *testing.T) {
 		{ID: "first", Name: "First", Path: "/root/first", Directory: true},
 		{ID: "second", Name: "Second", Path: "/root/second", Directory: true},
 	}}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{root}}
 	var reads []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
 			Read: func(read filetree.FileTreeRead) {
 				reads = append(reads, read.Node)
-				s.Replace(nil)
+				st.Replace(nil)
 			},
 		})
-	}, 500, 400)
-	r, ok := tt.AccessByRole(ui.RoleTreeItem, "Root")
+	}, testkit.WithSize(500, 400))
+	r, ok := h.AccessByRole(ui.RoleTreeItem, "Root")
 	if !ok {
 		t.Fatal("missing Root")
 	}
-	tt.ClickAtWith(ui.Alt, r.Bounds.X+12, r.Bounds.Y+r.Bounds.H/2)
+	allMod := ui.Shift
+	if runtime.GOOS == "darwin" {
+		allMod = ui.Alt
+	}
+	clickAtWith(h, allMod, r.Bounds.X+12, r.Bounds.Y+r.Bounds.H/2)
 	if !slices.Equal(reads, []string{"first"}) {
 		t.Fatalf("recursive expansion dispatched invalidated reads: %v", reads)
 	}
@@ -341,33 +350,34 @@ func TestFileTreeRecursiveExpansionSkipsReadsCancelledByHost(t *testing.T) {
 func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 	for _, action := range []string{"confirm", "cancel"} {
 		t.Run(action, func(t *testing.T) {
-			s := outlineTestTree()
+			st := outlineTestTree()
 			var request filetree.FileTreeActionRequest
-			tt := ui.NewTester(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{
 					HideHeader: true,
 					OnAction:   func(q filetree.FileTreeActionRequest) { request = q },
 				})
-			}, 500, 400)
-			if err := tt.Click("one.go"); err != nil {
+			}, testkit.WithSize(500, 400))
+			if err := h.Click("one.go"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Key(0, ui.KeyF2)
-			tt.Type("draft")
-			tt.Key(0, ui.KeyTab)
+			h.Key(0, ui.KeyF2)
+			h.Frame()
+			h.Type("draft")
+			h.Key(0, ui.KeyTab)
 			label := "确认"
 			if action == "cancel" {
-				tt.Key(0, ui.KeyTab)
+				h.Key(0, ui.KeyTab)
 				label = "取消"
 			}
-			if !tt.Focused(label) {
+			if !h.Focused(label) {
 				t.Fatalf("Tab did not reach %s", label)
 			}
-			tt.Key(0, ui.KeyEnter)
+			h.Key(0, ui.KeyEnter)
 			if action == "confirm" && request.Name != "draft.go" {
 				t.Errorf("Enter on Confirm did not submit the name: %+v", request)
 			}
-			if action == "cancel" && (tt.HasText("名称") || request.Request != 0) {
+			if action == "cancel" && (h.HasText("名称") || request.Request != 0) {
 				t.Error("Enter on Cancel did not discard the draft")
 			}
 		})
@@ -376,35 +386,35 @@ func TestFileTreeRenameButtonsAcceptEnter(t *testing.T) {
 
 func TestFileTreeFocusedRetryAcceptsEnter(t *testing.T) {
 	dir := &filetree.FileNode{ID: "src", Name: "Source", Path: "/src", Directory: true, Error: "Offline"}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{dir}}
 	var reads []filetree.FileTreeRead
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
 			HideHeader: true,
 			Read:       func(read filetree.FileTreeRead) { reads = append(reads, read) },
 		})
-	}, 500, 400)
-	if err := tt.Click("Source"); err != nil {
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("Source"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if len(reads) != 1 || reads[0].Item != s.Item(dir) {
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyEnter)
+	if len(reads) != 1 || reads[0].Item != st.Item(dir) {
 		t.Fatalf("Enter on focused retry dispatched %v", reads)
 	}
 }
 
 func TestFileTreeFileErrorDoesNotOfferDirectoryRetry(t *testing.T) {
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
 		{ID: "file", Name: "report.go", Path: "/report.go", Error: "Offline"},
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{Read: func(filetree.FileTreeRead) {}})
-	}, 500, 400)
-	if !tt.HasText("Offline") {
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{Read: func(filetree.FileTreeRead) {}})
+	}, testkit.WithSize(500, 400))
+	if !h.HasText("Offline") {
 		t.Fatal("file read error was not shown")
 	}
-	if _, ok := tt.Find("重试"); ok {
+	if _, ok := h.Find("重试"); ok {
 		t.Fatal("a file offered a retry that can only read directories")
 	}
 }

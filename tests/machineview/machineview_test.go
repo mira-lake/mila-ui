@@ -4,7 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/machineview"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -65,11 +67,15 @@ func sampleMachines() []machineview.Machine {
 func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 	machines := sampleMachines()
 	var rollup machineview.RollupResult
-	tt := ui.NewTester(func(c *ui.Context) {
-		rollup = machineview.RollupMachine(c, machines[0], nil)
-	}, 400, 100)
-	tt.SetLocale("en")
-	tt.Frame()
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Effect(func() {
+			_ = c.Locale()
+			rollup = machineview.RollupMachine(machines[0], nil)
+		})
+	}, testkit.WithSize(400, 100))
+	h.SetLocale("en")
+	h.Frame()
 
 	if !rollup.Aligned || len(rollup.Segments) != 3 {
 		t.Fatalf("expected 3 aligned rollup segments, got aligned=%v len=%d", rollup.Aligned, len(rollup.Segments))
@@ -96,7 +102,7 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 			{ID: "b", Name: "Svc B", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarUnknown}}},
 		},
 	}
-	uRollup := machineview.RollupMachine(nil, unknownMachine, nil)
+	uRollup := machineview.RollupMachine(unknownMachine, nil)
 	if !uRollup.Aligned || len(uRollup.Segments) != 1 || uRollup.Segments[0].Status != status.BarUnknown {
 		t.Fatalf("expected unknown to bubble above operational, got %+v", uRollup)
 	}
@@ -110,13 +116,13 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 			{ID: "b", Name: "Svc B", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}, {ID: "t2", Label: "10:10", Status: status.BarOutage}}},
 		},
 	}
-	if res := machineview.RollupMachine(nil, unaligned, nil); res.Aligned {
+	if res := machineview.RollupMachine(unaligned, nil); res.Aligned {
 		t.Fatalf("expected unaligned machine to report Aligned=false, got %+v", res)
 	}
 
 	// Host-supplied SummarySegments take precedence even if services are unaligned.
 	unaligned.SummarySegments = []status.BarSegment{{ID: "custom", Label: "Now", Status: status.BarMaintenance}}
-	if res := machineview.RollupMachine(nil, unaligned, nil); !res.Aligned || len(res.Segments) != 1 || res.Segments[0].Status != status.BarMaintenance {
+	if res := machineview.RollupMachine(unaligned, nil); !res.Aligned || len(res.Segments) != 1 || res.Segments[0].Status != status.BarMaintenance {
 		t.Fatalf("expected host SummarySegments override, got %+v", res)
 	}
 }
@@ -125,9 +131,9 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 	machines := sampleMachines()
 	var state machineview.State
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			machineview.View(c, &state, machineview.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			machineview.View(&state, machineview.Options{
 				Title:        "Cluster Fleet",
 				Subtitle:     "Last 30 minutes",
 				Machines:     machines,
@@ -136,35 +142,31 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 				ReduceMotion: true,
 			})
 		})
-	}, 760, 560)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(760, 560))
+	h.SetLocale("en")
+	h.Frame()
 
-	if !tt.HasText("Cluster Fleet") || !tt.HasText("Node Alpha") || !tt.HasText("Terminal Pool") {
-		t.Fatalf("expected expanded fleet header and service rows; texts=%v", tt.Texts())
+	if !h.HasText("Cluster Fleet") || !h.HasText("Node Alpha") || !h.HasText("Terminal Pool") {
+		t.Fatalf("expected expanded fleet header and service rows; texts=%v", h.Texts())
 	}
 
 	// Pin Outage on the shared top legend.
-	if err := tt.Click("Outage 1"); err != nil {
-		t.Fatalf("click shared legend Outage 1: %v", err)
-	}
-	tt.Frame()
+	h.MustClick("Outage 1")
+	h.Frame()
 	if state.Inspection().Pinned() != status.BarOutage {
 		t.Fatalf("expected shared inspection pinned to Outage, got %q", state.Inspection().Pinned())
 	}
 
 	// Collapse Node Alpha via its disclosure trigger.
-	if err := tt.Click("Collapse Node Alpha"); err != nil {
-		t.Fatalf("click Collapse Node Alpha: %v", err)
-	}
-	tt.Frame()
+	h.MustClick("Collapse Node Alpha")
+	h.Frame()
 	if state.Expanded("node-alpha", true) {
 		t.Fatal("expected Node Alpha to be collapsed after click")
 	}
 
 	// CollapseHealthy should collapse all-green Node Beta and expand abnormal Node Alpha.
 	state.CollapseHealthy(machines, nil)
-	tt.Frame()
+	h.Frame()
 	if !state.Expanded("node-alpha", true) {
 		t.Fatal("expected abnormal Node Alpha to be expanded by CollapseHealthy")
 	}
@@ -173,8 +175,8 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 	}
 
 	// Escape clears the shared legend pin.
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
 	if state.Inspection().Pinned() != "" {
 		t.Fatalf("expected Escape to clear shared legend pin, got %q", state.Inspection().Pinned())
 	}
@@ -182,32 +184,43 @@ func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 
 func TestCollapsedMachineUsesCurrentSummaryOverride(t *testing.T) {
 	machines := sampleMachines()[:1]
-	m := &machines[0]
-	m.SummarySegments = []status.BarSegment{
+	machines[0].SummarySegments = []status.BarSegment{
 		{ID: "t3", Label: "10:20", Status: status.BarMaintenance, Description: "Planned maintenance"},
 	}
+	machinesSig := ui.NewSignalFunc(machines, nil)
 	var state machineview.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		machineview.View(c, &state, machineview.Options{
-			Machines: machines, DefaultCollapsed: true, HideHeader: true, HideLegend: true, ReduceMotion: true,
+
+	h := testkit.New(t, func() {
+		machineview.View(&state, machineview.Options{
+			MachinesFunc:     machinesSig.Get,
+			DefaultCollapsed: true,
+			HideHeader:       true,
+			HideLegend:       true,
+			ReduceMotion:     true,
 		})
-	}, 760, 480)
-	tt.SetLocale("en")
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyTab)
+	}, testkit.WithSize(760, 480))
+	h.SetLocale("en")
+	h.Frame()
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+
 	checkDetail := func(want string) {
 		t.Helper()
-		tt.Frame()
-		if !tt.HasText(want) || tt.HasText("Unrelated history") {
-			t.Fatalf("expected override detail %q, texts=%v", want, tt.Texts())
+		h.Frame()
+		if !h.HasText(want) || h.HasText("Unrelated history") {
+			t.Fatalf("expected override detail %q, texts=%v", want, h.Texts())
 		}
 	}
 	checkDetail("Planned maintenance")
-	m.Services[0].Segments[2].Description = "Unrelated history"
-	m.Services[0].Segments[2].Status = status.BarOutage
+
+	machines[0].Services[0].Segments[2].Description = "Unrelated history"
+	machines[0].Services[0].Segments[2].Status = status.BarOutage
+	machinesSig.Notify()
 	checkDetail("Planned maintenance")
-	m.SummarySegments[0].Description = "Service restored"
-	m.SummarySegments[0].Status = status.BarOperational
+
+	machines[0].SummarySegments[0].Description = "Service restored"
+	machines[0].SummarySegments[0].Status = status.BarOperational
+	machinesSig.Notify()
 	checkDetail("Service restored")
 }
 
@@ -220,28 +233,23 @@ func TestMachineViewEmptyFlatAndOLEDAppearances(t *testing.T) {
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	}
 	for _, mode := range modes {
-		app := theme.NewAppearance(mode)
 		var state machineview.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).FillWidth().Padding(12).Gap(12).Children(func() {
-				c.Key("empty")
-				machineview.View(c, nil, machineview.Options{})
-				c.Key("flat-collapsed")
-				machineview.View(c, &state, machineview.Options{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+				machineview.View(nil, machineview.Options{})
+				machineview.View(&state, machineview.Options{
 					Machines:         machines,
 					DefaultCollapsed: true,
 					Flat:             true,
 					HideHeader:       true,
-
-					ReduceMotion: true,
+					ReduceMotion:     true,
 				})
 			})
-		}, 420, 480)
-		tt.SetLocale("en")
-		tt.Frame()
-		if !tt.HasText("No machines available") || !tt.HasText("Node Alpha") {
-			t.Fatalf("mode %v: missing expected machine view content; texts=%v", mode, tt.Texts())
+		}, testkit.WithSize(420, 480), testkit.WithAppearanceOptions(mode))
+		h.SetLocale("en")
+		h.Frame()
+		if !h.HasText("No machines available") || !h.HasText("Node Alpha") {
+			t.Fatalf("mode %v: missing expected machine view content; texts=%v", mode, h.Texts())
 		}
 	}
 }
@@ -250,14 +258,14 @@ func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 	// 1. Empty-service machine alone and mixed with a healthy machine must report
 	// WorstStatus=BarUnknown (never healthy BarOperational).
 	emptyOnly := []machineview.Machine{{ID: "empty-1", Name: "Empty Node"}}
-	sumEmpty := machineview.Summarize(nil, emptyOnly, nil)
+	sumEmpty := machineview.Summarize(emptyOnly, nil)
 	if sumEmpty.TotalMachines != 1 || sumEmpty.HealthyMachines != 0 || sumEmpty.AffectedMachines != 1 || sumEmpty.WorstStatus != status.BarUnknown {
 		t.Fatalf("empty-only summary mismatch: %+v", sumEmpty)
 	}
 
 	healthy := sampleMachines()[1]
 	mixed := []machineview.Machine{healthy, {ID: "empty-2", Name: "Unconfigured Node"}}
-	sumMixed := machineview.Summarize(nil, mixed, nil)
+	sumMixed := machineview.Summarize(mixed, nil)
 	if sumMixed.TotalMachines != 2 || sumMixed.HealthyMachines != 1 || sumMixed.AffectedMachines != 1 || sumMixed.WorstStatus != status.BarUnknown {
 		t.Fatalf("healthy+empty summary should report WorstStatus=BarUnknown, got %+v", sumMixed)
 	}
@@ -301,17 +309,17 @@ func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 			},
 		}
 
-		rUnk := machineview.RollupMachine(nil, mUnknown, custom)
+		rUnk := machineview.RollupMachine(mUnknown, custom)
 		if !rUnk.Aligned || len(rUnk.Segments) != 1 || rUnk.Segments[0].Status != status.BarUnknown {
 			t.Fatalf("case %d: expected BarUnknown to bubble above ok(100), got %+v", idx, rUnk)
 		}
-		rFail := machineview.RollupMachine(nil, mFail, custom)
+		rFail := machineview.RollupMachine(mFail, custom)
 		if !rFail.Aligned || len(rFail.Segments) != 1 || rFail.Segments[0].Status != "fail" {
 			t.Fatalf("case %d: expected fail to override fallback BarUnknown, got %+v", idx, rFail)
 		}
 
 		fleet := []machineview.Machine{mHealthy, mUnknown}
-		sum := machineview.Summarize(nil, fleet, custom)
+		sum := machineview.Summarize(fleet, custom)
 		if sum.HealthyMachines != 1 || sum.AffectedMachines != 1 || sum.WorstStatus != status.BarUnknown {
 			t.Fatalf("case %d: Summarize with ok(100)+BarUnknown mismatch: %+v", idx, sum)
 		}
@@ -329,58 +337,59 @@ func TestSummarizeEmptyMachineAndCustomSeverityBases(t *testing.T) {
 
 func TestMachineViewBidirectionalFocusTransferAndStableServiceKeys(t *testing.T) {
 	machines := sampleMachines()[:1]
+	machinesSig := ui.NewSignalFunc(machines, nil)
 	var state machineview.State
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Children(func() {
-			machineview.View(c, &state, machineview.Options{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			machineview.View(&state, machineview.Options{
 				Title:            "Focus Fleet",
-				Machines:         machines,
+				MachinesFunc:     machinesSig.Get,
 				DefaultCollapsed: true,
 				HideLegend:       true,
 				ReduceMotion:     true,
 			})
 		})
-	}, 760, 480)
-	tt.SetLocale("en")
-	tt.Move(2, 2)
-	tt.Frame()
+	}, testkit.WithSize(760, 480))
+	h.SetLocale("en")
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	h.Frame()
 
 	// Tab to the collapsed disclosure trigger, then Tab into its collapsed rollup bar.
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	if !tt.Focused("Expand Node Alpha") {
-		t.Fatalf("expected Tab 1 on Expand Node Alpha; texts=%v", tt.Texts())
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if !h.Focused("Expand Node Alpha") {
+		t.Fatalf("expected Tab 1 on Expand Node Alpha; texts=%v", h.Texts())
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Frame()
-	if !tt.HasText("Slow attach") {
-		t.Fatalf("expected Tab 2 to focus collapsed rollup bar and inspect latest slot; texts=%v", tt.Texts())
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if !h.HasText("Slow attach") {
+		t.Fatalf("expected Tab 2 to focus collapsed rollup bar and inspect latest slot; texts=%v", h.Texts())
 	}
 
 	// Expanding from host while rollup bar is focused must transfer focus cleanly to disclosure trigger.
 	state.ExpandAll(machines)
-	tt.Frame()
-	tt.Frame()
-	if !tt.Focused("Collapse Node Alpha") {
-		t.Fatalf("expected expanding machine to move focus from unmounted rollup bar to Collapse Node Alpha; texts=%v", tt.Texts())
+	h.Frame()
+	h.Frame()
+	if !h.Focused("Collapse Node Alpha") {
+		t.Fatalf("expected expanding machine to move focus from unmounted rollup bar to Collapse Node Alpha; texts=%v", h.Texts())
 	}
 
 	// Tab into the second service ("Terminal Pool", ID="pty") and inspect its 10:10 Outage slot.
-	for i := 0; i < 6; i++ {
-		tt.Key(0, ui.KeyTab)
-		tt.Frame()
-		if tt.HasText("Slow attach") {
+	for range 6 {
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		if h.HasText("Slow attach") {
 			break
 		}
 	}
-	if !tt.HasText("Slow attach") {
-		t.Fatalf("expected keyboard focus on Terminal Pool bar; texts=%v", tt.Texts())
+	if !h.HasText("Slow attach") {
+		t.Fatalf("expected keyboard focus on Terminal Pool bar; texts=%v", h.Texts())
 	}
-	tt.Key(0, ui.KeyLeft)
-	tt.Frame()
-	if !tt.HasText("Socket reset") {
-		t.Fatalf("expected Left arrow on Terminal Pool to show Socket reset; texts=%v", tt.Texts())
+	h.Key(0, ui.KeyLeft)
+	h.Frame()
+	if !h.HasText("Socket reset") {
+		t.Fatalf("expected Left arrow on Terminal Pool to show Socket reset; texts=%v", h.Texts())
 	}
 
 	// Prepend a new service before Coordinator and Terminal Pool: stable svc.ID keys
@@ -395,18 +404,19 @@ func TestMachineViewBidirectionalFocusTransferAndStableServiceKeys(t *testing.T)
 		},
 	}
 	machines[0].Services = append([]machineview.Service{prepended}, machines[0].Services...)
-	tt.Frame()
-	tt.Frame()
-	if !tt.HasText("Socket reset") || tt.HasText("Cache warmup") {
-		t.Fatalf("prepending a service shifted or dropped focus on Terminal Pool; texts=%v", tt.Texts())
+	machinesSig.Notify()
+	h.Frame()
+	h.Frame()
+	if !h.HasText("Socket reset") || h.HasText("Cache warmup") {
+		t.Fatalf("prepending a service shifted or dropped focus on Terminal Pool; texts=%v", h.Texts())
 	}
 
 	// Collapsing while a service row bar is focused must transfer focus back to disclosure trigger.
 	state.SetExpanded("node-alpha", false)
-	tt.Frame()
-	tt.Frame()
-	if !tt.Focused("Expand Node Alpha") {
-		t.Fatalf("expected collapsing machine to move focus from service bar to Expand Node Alpha; texts=%v", tt.Texts())
+	h.Frame()
+	h.Frame()
+	if !h.Focused("Expand Node Alpha") {
+		t.Fatalf("expected collapsing machine to move focus from service bar to Expand Node Alpha; texts=%v", h.Texts())
 	}
 }
 
@@ -415,51 +425,52 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 	var stateA, stateB machineview.State
 	hostEscapes := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
-			c.OnShortcut(0, ui.KeyEscape, func() {
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).OnKey(func(ev ui.KeyEvent) bool {
+			if ev.Key == ui.KeyEscape && ev.Mods == 0 {
 				hostEscapes++
-			})
-			c.Key("fleet-a")
-			machineview.View(c, &stateA, machineview.Options{
+				return true
+			}
+			return false
+		}).Children(func() {
+			machineview.View(&stateA, machineview.Options{
 				Title:            "Fleet A",
 				Machines:         machines,
 				DefaultCollapsed: true,
 				ReduceMotion:     true,
 			})
-			c.Key("fleet-b")
-			machineview.View(c, &stateB, machineview.Options{
+			machineview.View(&stateB, machineview.Options{
 				Title:            "Fleet B",
 				Machines:         machines,
 				DefaultCollapsed: true,
 				ReduceMotion:     true,
 			})
 		})
-	}, 760, 560)
-	tt.SetLocale("en")
-	tt.Move(2, 2)
-	tt.Frame()
+	}, testkit.WithSize(760, 560))
+	h.SetLocale("en")
+	h.MoveTo(ui.Point{X: 2, Y: 2})
+	h.Frame()
 
 	// Pin Outage in both sibling fleets independently.
 	stateA.Inspection().SetPinned(status.BarOutage)
 	stateB.Inspection().SetPinned(status.BarOutage)
-	tt.Frame()
+	h.Frame()
 
 	// Focus inside Fleet A's disclosure trigger (first disclosure in tree).
-	for i := 0; i < 8; i++ {
-		tt.Key(0, ui.KeyTab)
-		tt.Frame()
-		if tt.Focused("Expand Node Alpha") {
+	for range 8 {
+		h.Key(0, ui.KeyTab)
+		h.Frame()
+		if h.Focused("Expand Node Alpha") {
 			break
 		}
 	}
-	if !tt.Focused("Expand Node Alpha") {
+	if !h.Focused("Expand Node Alpha") {
 		t.Fatal("failed to focus Fleet A disclosure trigger")
 	}
 
 	// 1st Escape inside Fleet A clears Fleet A's pin only; Fleet B and host stay untouched.
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
 	if stateA.Inspection().Pinned() != "" {
 		t.Fatalf("expected 1st Escape to clear Fleet A pin, got %q", stateA.Inspection().Pinned())
 	}
@@ -471,8 +482,8 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 	}
 
 	// 2nd Escape inside Fleet A has nothing left to dismiss and passes through to host.
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	h.Key(0, ui.KeyEscape)
+	h.Frame()
 	if hostEscapes != 1 {
 		t.Fatalf("2nd Escape should reach host container, got hostEscapes=%d", hostEscapes)
 	}
@@ -485,9 +496,9 @@ func TestMachineViewServiceRowRTLIndentation(t *testing.T) {
 	machines := sampleMachines()[:1]
 	measureGaps := func(dir ui.Direction) (leftGap, rightGap float32) {
 		var state machineview.State
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Padding(16).Children(func() {
-				machineview.View(c, &state, machineview.Options{
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+				machineview.View(&state, machineview.Options{
 					Title:            "RTL Fleet",
 					Machines:         machines,
 					DefaultCollapsed: false,
@@ -495,20 +506,14 @@ func TestMachineViewServiceRowRTLIndentation(t *testing.T) {
 					ReduceMotion:     true,
 				})
 			})
-		}, 640, 360)
-		tt.SetLocale("en")
-		tt.SetDirection(dir)
-		tt.Move(2, 2)
-		tt.Frame()
+		}, testkit.WithSize(640, 360))
+		h.SetLocale("en")
+		h.SetDirection(dir)
+		h.MoveTo(ui.Point{X: 2, Y: 2})
+		h.Frame()
 
-		card, ok := tt.AccessByRole(ui.RoleGroup, "Node Alpha")
-		if !ok {
-			t.Fatalf("dir=%v: missing Node Alpha card group", dir)
-		}
-		bar, ok := tt.AccessByRole(ui.RoleGroup, "Coordinator")
-		if !ok {
-			t.Fatalf("dir=%v: missing Coordinator service bar", dir)
-		}
+		card := h.MustAccessByRole(ui.RoleGroup, "Node Alpha")
+		bar := h.MustAccessByRole(ui.RoleGroup, "Coordinator")
 		return bar.Bounds.X - card.Bounds.X, (card.Bounds.X + card.Bounds.W) - (bar.Bounds.X + bar.Bounds.W)
 	}
 

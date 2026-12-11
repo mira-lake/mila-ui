@@ -3,9 +3,6 @@ package filetree_test
 import (
 	"bytes"
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/filetree"
-	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"image/color"
 	"image/png"
 	"math"
@@ -13,24 +10,30 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/filetree"
+	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestFileTreeLoadingHonorsSystemReducedMotion(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
-			s := filetree.State{Nodes: []*filetree.FileNode{
+			st := filetree.State{Nodes: []*filetree.FileNode{
 				{ID: "folder", Name: "Folder", Path: "/folder", Directory: true, Loading: true},
 			}}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				filetree.FileTree(c, &s, filetree.Options{HideHeader: true, Height: 120})
-			}, 240, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
-			tt.SetLocale("en")
-			if r, ok := tt.Find("Loading"); !ok || r.W != 12 || r.H != 12 {
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{HideHeader: true, Height: 120})
+			}, testkit.WithSize(240, 140), testkit.WithPreferences(ui.Preferences{ReduceMotion: reduced}))
+			h.SetLocale("en")
+			if r, ok := h.Find("Loading"); !ok || r.W != 12 || r.H != 12 {
 				t.Fatalf("missing labeled 12-DIP loading indicator: %+v", r)
 			}
-			first := bytes.Clone(tt.Image().Pix)
-			tt.Advance(250 * time.Millisecond)
-			if moved := !bytes.Equal(first, tt.Image().Pix); moved == reduced {
+			first := bytes.Clone(h.Image().Pix)
+			h.Advance(250 * time.Millisecond)
+			if moved := !bytes.Equal(first, h.Image().Pix); moved == reduced {
 				t.Fatalf("loading indicator animated=%t", moved)
 			}
 		})
@@ -38,10 +41,10 @@ func TestFileTreeLoadingHonorsSystemReducedMotion(t *testing.T) {
 }
 
 func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
-	for _, width := range []int{280, 390, 620} {
+	for _, width := range []float32{280, 390, 620} {
 		for _, density := range []filetree.FileTreeDensity{filetree.FileTreeDensityCompact, filetree.FileTreeDensityComfortable} {
-			t.Run(fmt.Sprintf("%d/%d", width, density), func(t *testing.T) {
-				s := filetree.State{Nodes: []*filetree.FileNode{
+			t.Run(fmt.Sprintf("%.0f/%d", width, density), func(t *testing.T) {
+				st := filetree.State{Nodes: []*filetree.FileNode{
 					{ID: "modified", Name: "modified.go", Path: "/modified.go", Status: "M", StatusLabel: "changed", StatusTone: filetree.FileTreeStatusWarning},
 					{ID: "added", Name: "added.go", Path: "/added.go", Status: "A", StatusLabel: "added", StatusTone: filetree.FileTreeStatusSuccess},
 					{ID: "problem", Name: "problem.go", Path: "/problem.go", Status: "!", StatusLabel: "problem", StatusTone: filetree.FileTreeStatusDanger},
@@ -50,12 +53,16 @@ func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 					{ID: "unsaved", Name: "unsaved.go", Path: "/unsaved.go", Modified: true},
 					{ID: "directory", Name: "directory", Path: "/directory", Directory: true, Loaded: true, ContainsChanges: true},
 				}}
-				tt := ui.NewTester(func(c *ui.Context) {
-					filetree.FileTree(c, &s, filetree.Options{Label: "A long project name", Height: 400, Density: density, OnAction: func(filetree.FileTreeActionRequest) {}, OnRefresh: func(filetree.FileRef) {}})
-				}, width, 440)
+				h := testkit.New(t, func() {
+					filetree.FileTree(&st, filetree.Options{
+						Label: "A long project name", Height: 400, Density: density,
+						OnAction:  func(filetree.FileTreeActionRequest) {},
+						OnRefresh: func(filetree.FileRef) {},
+					})
+				}, testkit.WithSize(width, 440))
 				find := func(label string) ui.Rect {
 					t.Helper()
-					r, ok := tt.Find(label)
+					r, ok := h.Find(label)
 					if !ok {
 						t.Fatalf("missing %q", label)
 					}
@@ -81,32 +88,31 @@ func TestFileTreeToolbarAndDecorationAlignment(t *testing.T) {
 }
 
 func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			theme := themeui.Theme(dark)
-			tok := themeui.TokensFor(theme)
+	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark} {
+		t.Run(string(mode), func(t *testing.T) {
+			app := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode})
+			tok := app.Tokens()
 			wantInk := tok.TintColor(tok.Accent.Amber.Mark, tok.Text.Muted, themeui.Tint{})
-			s := filetree.State{Nodes: []*filetree.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme)
-				filetree.FileTree(c, &s, filetree.Options{})
-			}, 320, 380)
-			glyph, ok := tt.Find("JS")
+			st := filetree.State{Nodes: []*filetree.FileNode{{ID: "js", Name: "sample.js", Path: "/sample.js"}}}
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, filetree.Options{})
+			}, testkit.WithSize(320, 380), testkit.WithMode(mode))
+			glyph, ok := h.Find("JS")
 			if !ok {
 				t.Fatal("missing type letters")
 			}
-			name, _ := tt.Find("sample.js")
+			name, _ := h.Find("sample.js")
 			minY, maxY := 10000, -1
 			for y := int(math.Floor(float64(glyph.Y))); y < int(math.Ceil(float64(glyph.Y+glyph.H))); y++ {
 				for x := int(glyph.X); x < int(glyph.X+glyph.W); x++ {
-					p := tt.Image().RGBAAt(x, y)
+					p := h.Image().RGBAAt(x, y)
 					distance := math.Abs(float64(p.R)-float64(wantInk.R)) + math.Abs(float64(p.G)-float64(wantInk.G)) + math.Abs(float64(p.B)-float64(wantInk.B))
 					if distance < 80 {
 						minY, maxY = min(minY, y), max(maxY, y)
 					}
 				}
 			}
-			fileTreeVisualSample(t, tt, "type-letters-"+fmt.Sprint(dark))
+			fileTreeVisualSample(t, h, "type-letters-"+string(mode))
 			if maxY < minY || math.Abs(float64(minY+maxY+1)/2-float64(name.Y+name.H/2)) > 1.5 {
 				t.Fatalf("type letter ink sits off the row center: ink=%d..%d, filename=%v", minY, maxY, name)
 			}
@@ -116,19 +122,17 @@ func TestFileTreeTypeLetterInkIsCentered(t *testing.T) {
 
 func TestFileTreeIconTintAndIgnoredMonochrome(t *testing.T) {
 	for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark, themeui.AppearanceBlack} {
-		app := themeui.NewAppearance(themeui.AppearanceOptions{Mode: mode})
 		renderTree := func(o filetree.Options, ignored bool) []byte {
-			s := filetree.State{Nodes: []*filetree.FileNode{
+			st := filetree.State{Nodes: []*filetree.FileNode{
 				{ID: "dir", Name: "src", Path: "/src", Directory: true, Loaded: true, Expanded: true, Ignored: ignored, Children: []*filetree.FileNode{
 					{ID: "go", Name: "main.go", Path: "/src/main.go", Ignored: ignored},
 				}},
 			}}
 			o.HideHeader = true
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				filetree.FileTree(c, &s, o)
-			}, 300, 120)
-			return bytes.Clone(tt.Image().Pix)
+			h := testkit.New(t, func() {
+				filetree.FileTree(&st, o)
+			}, testkit.WithSize(300, 120), testkit.WithMode(mode))
+			return bytes.Clone(h.Image().Pix)
 		}
 
 		mono := renderTree(filetree.Options{IconTint: themeui.TintPercent(0)}, false)
@@ -147,24 +151,28 @@ func TestFileTreeIconTintAndIgnoredMonochrome(t *testing.T) {
 }
 
 func TestFileTreeVisualStates(t *testing.T) {
-	for _, width := range []int{320, 620} {
-		for _, dark := range []bool{false, true} {
+	for _, width := range []float32{320, 620} {
+		for _, mode := range []themeui.AppearanceMode{themeui.AppearanceLight, themeui.AppearanceDark} {
 			for _, state := range []string{"selected", "inactive", "menu", "search", "rename", "loading", "comfortable"} {
-				t.Run(fmt.Sprintf("%s/%d/%t", state, width, dark), func(t *testing.T) {
-					s := outlineTestTree()
-					o := filetree.Options{Label: "A project with a long name", Height: 400, Multiple: true, OnAction: func(filetree.FileTreeActionRequest) {}, OnRefresh: func(filetree.FileRef) {}}
-					s.Nodes[0].Children[0].Modified = true
-					s.Nodes[0].Children[0].Status, s.Nodes[0].Children[0].StatusLabel = "M", "changed"
-					s.Nodes[0].Children[0].StatusTone = filetree.FileTreeStatusWarning
+				t.Run(fmt.Sprintf("%s/%.0f/%s", state, width, mode), func(t *testing.T) {
+					st := outlineTestTree()
+					o := filetree.Options{
+						Label: "A project with a long name", Height: 400, Multiple: true,
+						OnAction:  func(filetree.FileTreeActionRequest) {},
+						OnRefresh: func(filetree.FileRef) {},
+					}
+					st.Nodes[0].Children[0].Modified = true
+					st.Nodes[0].Children[0].Status, st.Nodes[0].Children[0].StatusLabel = "M", "changed"
+					st.Nodes[0].Children[0].StatusTone = filetree.FileTreeStatusWarning
 					if state == "search" {
-						s.Query, o.Search = "one", true
-						s.Nodes[0].Children[0].Name = "one-很长的文件名称-with-details.tsx"
+						st.Query, o.Search = "one", true
+						st.Nodes[0].Children[0].Name = "one-很长的文件名称-with-details.tsx"
 					}
 					if state == "comfortable" {
 						o.Density, o.IconTint, o.HideGuides = filetree.FileTreeDensityComfortable, themeui.TintPercent(0), true
 					}
 					if state == "loading" {
-						s.Nodes = []*filetree.FileNode{
+						st.Nodes = []*filetree.FileNode{
 							{ID: "unread", Name: "unread", Path: "/unread", Directory: true},
 							{ID: "loading", Name: "loading", Path: "/loading", Directory: true, Loading: true},
 							{ID: "partial", Name: "partial", Path: "/partial", Directory: true, Loaded: true, Partial: true},
@@ -172,51 +180,50 @@ func TestFileTreeVisualStates(t *testing.T) {
 						}
 						o.Read = func(filetree.FileTreeRead) {}
 					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(themeui.Theme(dark))
-						filetree.FileTree(c, &s, o)
-					}, width, 440)
+					h := testkit.New(t, func() {
+						filetree.FileTree(&st, o)
+					}, testkit.WithSize(width, 440), testkit.WithMode(mode))
 					switch state {
 					case "selected", "inactive", "menu", "rename":
-						if err := tt.Click("one.go"); err != nil {
+						if err := h.Click("one.go"); err != nil {
 							t.Fatal(err)
 						}
 						if state == "selected" || state == "inactive" {
-							tt.Key(ui.Shift, ui.KeyDown)
+							h.Key(ui.Shift, ui.KeyDown)
 						}
 						if state == "inactive" {
-							tt.SetWindowActive(false)
+							h.SetWindowActive(false)
 						}
 						if state == "menu" {
-							tt.Click("文件操作")
-							copy, ok := tt.Find("复制")
-							if !ok || copy.X < 0 || copy.X+copy.W > float32(width) {
+							h.Click("文件操作")
+							cp, ok := h.Find("复制")
+							if !ok || cp.X < 0 || cp.X+cp.W > width {
 								t.Fatal("toolbar popup exceeds the narrow window")
 							}
 						}
 						if state == "rename" {
-							tt.Key(0, ui.KeyF2)
-							tt.Type("draft")
+							h.Key(0, ui.KeyF2)
+							h.Frame()
+							h.Type("draft")
 						}
 					}
 					if state == "loading" {
-						more, _ := tt.Find("文件操作")
+						more, _ := h.Find("文件操作")
 						for _, label := range []string{"读取中", "重试"} {
-							r, ok := tt.Find(label)
+							r, ok := h.Find(label)
 							if !ok || math.Abs(float64(r.X+r.W/2-more.X-more.W/2)) > .5 {
 								t.Fatalf("%s differs from the trailing centerline: %v vs %v", label, r, more)
 							}
 						}
 					}
-					fileTreeVisualSample(t, tt, fmt.Sprintf("%s-%d-dark-%t", state, width, dark))
+					fileTreeVisualSample(t, h, fmt.Sprintf("%s-%.0f-%s", state, width, mode))
 				})
 			}
 		}
 	}
 }
 
-// Optional native samples let a review inspect actual ink as well as boxes.
-func fileTreeVisualSample(t *testing.T, tt *ui.Tester, name string) {
+func fileTreeVisualSample(t *testing.T, h *testkit.Harness, name string) {
 	t.Helper()
 	dir := os.Getenv("MILA_FILE_TREE_EVIDENCE")
 	if dir == "" {
@@ -230,7 +237,7 @@ func fileTreeVisualSample(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
+	if err := png.Encode(f, h.Image()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -238,26 +245,26 @@ func fileTreeVisualSample(t *testing.T, tt *ui.Tester, name string) {
 func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 	for _, highContrast := range []bool{false, true} {
 		t.Run(fmt.Sprintf("highContrast=%t", highContrast), func(t *testing.T) {
-			appearance := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: highContrast})
+			opts := themeui.AppearanceOptions{Mode: themeui.AppearanceBlack, HighContrast: highContrast}
+			appearance := themeui.NewAppearance(opts)
 			tok := appearance.Tokens()
-			s := outlineTestTree()
-			host := ui.RGB(56, 52, 48)
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(appearance.Theme)
-				ui.Column(c).Fill().Background(host).Padding(12).Children(func() {
-					filetree.FileTree(c, &s, filetree.Options{HideHeader: true, Multiple: true})
+			st := outlineTestTree()
+			host := s.RGB(56, 52, 48)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(12)).Children(func() {
+					filetree.FileTree(&st, filetree.Options{HideHeader: true, Multiple: true})
 				})
-			}, 400, 260)
-			if err := tt.Click("one.go"); err != nil {
+			}, testkit.WithSize(400, 260), testkit.WithAppearanceOptions(opts))
+			if err := h.Click("one.go"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Key(ui.Shift, ui.KeyDown)
-			tt.Move(1, 1)
-			tt.SetWindowActive(false)
-			img := tt.Image()
+			h.Key(ui.Shift, ui.KeyDown)
+			moveAt(h, 1, 1)
+			h.SetWindowActive(false)
+			img := h.Image()
 			wantSel := color.RGBA{R: tok.Selection.Surface.R, G: tok.Selection.Surface.G, B: tok.Selection.Surface.B, A: 255}
 			for _, label := range []string{"one.go", "two.go"} {
-				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+				row, ok := h.AccessByRole(ui.RoleTreeItem, label)
 				if !ok || !row.Selected {
 					t.Fatalf("missing selected row %q: %+v", label, row)
 				}
@@ -266,7 +273,6 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 				if got := img.RGBAAt(x, y+int(r.H/2)); got != wantSel {
 					t.Errorf("%s OLED face = %v, want %v", label, got, wantSel)
 				}
-				// The accessory body may be inset inside the native tree row.
 				var borderVisible bool
 				for offset := range 4 {
 					got, want := img.RGBAAt(x, y+offset), tok.Selection.Border
@@ -283,8 +289,8 @@ func TestFileTreeInactiveOLEDSelectionHasBlackFaceAndVisibleEdge(t *testing.T) {
 func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 	const depth = 12
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		for _, width := range []int{156, 360} {
-			t.Run(fmt.Sprintf("direction=%d/width=%d", direction, width), func(t *testing.T) {
+		for _, width := range []float32{156, 360} {
+			t.Run(fmt.Sprintf("direction=%d/width=%.0f", direction, width), func(t *testing.T) {
 				a := themeui.NewAppearance(themeui.AppearanceOptions{Mode: themeui.AppearanceBlack})
 				edge := a.Tokens().Selection.Border
 				want := color.RGBA{R: edge.R, G: edge.G, B: edge.B, A: edge.A}
@@ -295,16 +301,16 @@ func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 					root = &filetree.FileNode{ID: name, Name: name, Path: "/" + name,
 						Directory: true, Loaded: true, Expanded: true, Children: []*filetree.FileNode{root}}
 				}
-				s := filetree.State{Nodes: []*filetree.FileNode{root}, Selected: leaf.ID}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(a.Theme)
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						filetree.FileTree(c, &s, filetree.Options{HideHeader: true, Height: 470,
+				st := filetree.State{Nodes: []*filetree.FileNode{root}, Selected: leaf.ID}
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+						filetree.FileTree(&st, filetree.Options{HideHeader: true, Height: 470,
 							Density: filetree.FileTreeDensityComfortable})
 					})
-				}, width, 520)
-				tt.SetDirection(direction)
-				row, ok := tt.AccessByRole(ui.RoleTreeItem, leaf.Name)
+				}, testkit.WithSize(width, 520), testkit.WithMode(themeui.AppearanceBlack))
+				h.SetDirection(direction)
+				h.Frame()
+				row, ok := h.AccessByRole(ui.RoleTreeItem, leaf.Name)
 				if !ok || !row.Selected || row.Level != depth+1 {
 					t.Fatalf("could not read the selected depth-%d tree row: %+v", depth, row)
 				}
@@ -312,7 +318,7 @@ func TestFileTreeDeepSelectionOutlineFollowsNativeRow(t *testing.T) {
 				left, right := int(r.X), int(r.X+r.W)-1
 				top, bottom := int(r.Y), int(r.Y+r.H)-1
 				middleX, middleY := (left+right)/2, (top+bottom)/2
-				img := tt.Image()
+				img := h.Image()
 				for _, sample := range []struct {
 					side string
 					x, y int

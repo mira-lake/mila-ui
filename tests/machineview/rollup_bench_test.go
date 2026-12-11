@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/machineview"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -20,13 +22,13 @@ func benchmarkCollapsedFleet(machines, services, segments int) []machineview.Mac
 	}
 	for m := range machines {
 		svcs := make([]machineview.Service, services)
-		for s := range services {
+		for idx := range services {
 			segs := make([]status.BarSegment, segments)
 			for k := range segments {
-				st := statuses[(m+s+k)%len(statuses)]
+				st := statuses[(m+idx+k)%len(statuses)]
 				desc := ""
 				if st != status.BarOperational {
-					desc = fmt.Sprintf("Event %d on svc %d", k, s)
+					desc = fmt.Sprintf("Event %d on svc %d", k, idx)
 				}
 				segs[k] = status.BarSegment{
 					ID:          fmt.Sprintf("slot-%03d", k),
@@ -35,9 +37,9 @@ func benchmarkCollapsedFleet(machines, services, segments int) []machineview.Mac
 					Description: desc,
 				}
 			}
-			svcs[s] = machineview.Service{
-				ID:       fmt.Sprintf("svc-%d", s),
-				Name:     fmt.Sprintf("Service %d", s),
+			svcs[idx] = machineview.Service{
+				ID:       fmt.Sprintf("svc-%d", idx),
+				Name:     fmt.Sprintf("Service %d", idx),
 				Role:     "Worker",
 				Uptime:   "99.5%",
 				Segments: segs,
@@ -57,9 +59,9 @@ func benchmarkCollapsedFleet(machines, services, segments int) []machineview.Mac
 func BenchmarkCollapsedFleetFrame(b *testing.B) {
 	machines := benchmarkCollapsedFleet(20, 5, 90)
 	var state machineview.State
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			machineview.View(c, &state, machineview.Options{
+	h := testkit.New(b, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			machineview.View(&state, machineview.Options{
 				Title:            "Fleet",
 				Machines:         machines,
 				DefaultCollapsed: true,
@@ -67,12 +69,12 @@ func BenchmarkCollapsedFleetFrame(b *testing.B) {
 				ReduceMotion:     true,
 			})
 		})
-	}, 960, 1400)
-	tt.SetLocale("en")
-	tt.Frame()
+	}, testkit.WithSize(960, 1400))
+	h.SetLocale("en")
+	h.Frame()
 
 	b.ReportAllocs()
 	for b.Loop() {
-		tt.Frame()
+		h.Frame()
 	}
 }

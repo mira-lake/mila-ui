@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 )
 
@@ -15,32 +16,32 @@ func TestFileTreeSelectionAcrossSourcesFilterAndRemount(t *testing.T) {
 		ID: "dir", Name: "files", Path: "/files", Directory: true, Expanded: true, Loaded: true,
 		Children: []*filetree.FileNode{ten, two},
 	}
-	s := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
+	st := filetree.State{Ref: fileTestRef(), Nodes: []*filetree.FileNode{
 		dir, {ID: "readme", Name: "README", Path: "/README"},
 	}}
 	var callback []filetree.Item
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			filetree.FileTree(c, &s, filetree.Options{
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted.Get, func() {
+			filetree.FileTree(&st, filetree.Options{
 				Multiple: true, Sort: filetree.FileTreeSortName,
 				OnSelection: func(items []filetree.Item) { callback = items },
 			})
-		}
-	}, 500, 400)
-	if got := s.Selection(); got != nil {
+		})
+	}, testkit.WithSize(500, 400))
+	if got := st.Selection(); got != nil {
 		t.Fatalf("initial selection = %v, want nil", got)
 	}
-	if err := tt.Click("part2.go"); err != nil {
+	if err := h.Click("part2.go"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Shift, ui.KeyDown)
-	want := []filetree.Item{s.Item(ten), s.Item(two)}
+	h.Key(ui.Shift, ui.KeyDown)
+	want := []filetree.Item{st.Item(ten), st.Item(two)}
 	if !slices.Equal(callback, want) {
 		t.Fatalf("OnSelection = %v, want %v", callback, want)
 	}
-	first := s.Selection()
-	second := s.Selection()
+	first := st.Selection()
+	second := st.Selection()
 	if !slices.Equal(second, want) {
 		t.Fatalf("selection = %v, want %v", second, want)
 	}
@@ -49,65 +50,66 @@ func TestFileTreeSelectionAcrossSourcesFilterAndRemount(t *testing.T) {
 		t.Fatalf("editing other results changed the first read to %v, want %v", first, want)
 	}
 
-	s.Query = "README"
-	tt.Frame()
-	if s.Selected != "" || tt.HasText("part10.go") || tt.HasText("part2.go") {
+	st.SetQuery("README")
+	h.Frame()
+	if st.Selected != "" || h.HasText("part10.go") || h.HasText("part2.go") {
 		t.Fatal("filter kept a hidden row or cursor")
 	}
-	if got := s.Selection(); !slices.Equal(got, want) {
+	if got := st.Selection(); !slices.Equal(got, want) {
 		t.Fatalf("hidden selection = %v, want %v", got, want)
 	}
-	mounted = false
-	tt.Frame()
+	mounted.Set(false)
+	h.Frame()
 	dir.Children = []*filetree.FileNode{two, ten}
-	s.Invalidate()
+	st.Invalidate()
 	slices.Reverse(want)
-	if got := s.Selection(); !slices.Equal(got, want) {
+	if got := st.Selection(); !slices.Equal(got, want) {
 		t.Fatalf("selection after unmounted reorder = %v, want %v", got, want)
 	}
-	mounted, s.Query = true, ""
-	tt.Frame()
+	st.SetQuery("")
+	mounted.Set(true)
+	h.Frame()
 	for _, name := range []string{two.Name, ten.Name} {
-		if row, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok || !row.Selected {
+		if row, ok := h.AccessByRole(ui.RoleTreeItem, name); !ok || !row.Selected {
 			t.Fatalf("remounted row %q is not selected: %+v", name, row)
 		}
 	}
-	if got := s.Selection(); !slices.Equal(got, want) {
+	if got := st.Selection(); !slices.Equal(got, want) {
 		t.Fatalf("remounted selection = %v, want %v", got, want)
 	}
-	s.Replace(s.Nodes[1:])
-	if got := s.Selection(); got != nil {
+	st.Replace(st.Nodes[1:])
+	if got := st.Selection(); got != nil {
 		t.Fatalf("selection after removing the chosen files = %v, want nil", got)
 	}
 }
 
 func TestFileTreeSelectAllAndDeleteInSourceOrder(t *testing.T) {
-	s := outlineTestTree()
+	st := outlineTestTree()
 	var request filetree.FileTreeActionRequest
-	tt := ui.NewTester(func(c *ui.Context) {
-		filetree.FileTree(c, &s, filetree.Options{
+	h := testkit.New(t, func() {
+		filetree.FileTree(&st, filetree.Options{
 			Multiple: true, Sort: filetree.FileTreeSortName,
 			OnAction: func(q filetree.FileTreeActionRequest) { request = q },
 		})
-	}, 500, 400)
-	if err := tt.Click("one.go"); err != nil {
+	}, testkit.WithSize(500, 400))
+	if err := h.Click("one.go"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Cmd, ui.KeyA)
-	src, docs := s.Nodes[0], s.Nodes[1]
-	want := []filetree.Item{s.Item(src), s.Item(src.Children[0]), s.Item(src.Children[1]), s.Item(docs)}
-	chosen := s.Selection()
+	h.Key(ui.Cmd, ui.KeyA)
+	src, docs := st.Nodes[0], st.Nodes[1]
+	want := []filetree.Item{st.Item(src), st.Item(src.Children[0]), st.Item(src.Children[1]), st.Item(docs)}
+	chosen := st.Selection()
 	if !slices.Equal(chosen, want) {
 		t.Fatalf("Select All = %v, want %v", chosen, want)
 	}
 	clear(chosen)
-	if err := tt.Click("文件操作"); err != nil {
+	if err := h.Click("文件操作"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.Click("删除…"); err != nil {
+	if err := h.Click("删除…"); err != nil {
 		t.Fatal(err)
 	}
-	roots := []filetree.Item{s.Item(src), s.Item(docs)}
+	roots := []filetree.Item{st.Item(src), st.Item(docs)}
 	if request.Action != filetree.FileTreeDelete || !slices.Equal(request.Items, roots) {
 		t.Fatalf("delete = %+v, want roots %v", request, roots)
 	}

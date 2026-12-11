@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
@@ -19,122 +18,113 @@ const (
 )
 
 func (s *State) fileName(key Item) string {
-	if n := s.model().Nodes[key]; n != nil {
-		return n.Name
+	if s == nil || key == (Item{}) {
+		return ""
+	}
+	if m := s.model(); m != nil {
+		if n := m.Nodes[key]; n != nil {
+			return n.Name
+		}
 	}
 	return ""
 }
 
-func (v *treeView) contextMenu(c *ui.Context, target ui.Element, open *bool, key Item) {
-	if !v.canAct() || target.IsDisabled() || !target.InView() || v.m.Nodes[key] == nil {
-		*open = false
-		return
+func (rt *treeRuntime) fileMenuGroups(key Item) []menu.MenuGroup {
+	_ = rt.viewTick.Get()
+	s, m := rt.boundState, rt.boundModel
+	readOnly := rt.readReadOnly()
+	if s == nil || m == nil {
+		return nil
 	}
-	m := ui.ContextMenuBase(c, target, open)
-	if !m.Open() {
-		return
-	}
-	available := overlay.WatchAnchor(c, target, nil, func() { *open = false })
-	if available == nil {
-		return
-	}
-	services := c.Services()
-	menu.BuildPopup(c, m, v.fileMenu(c, key), menu.Options{
-		Title: v.s.fileName(key), Label: fileTreeText(c, "Actions"),
-		OnAction: func(action string) {
-			if available() {
-				v.fileAction(services, key, action)
-			}
-		},
-	}, false)
-}
-
-func (v *treeView) fileMenu(c *ui.Context, key Item) []menu.MenuGroup {
-	m, o := v.m, v.o
 	n := m.Nodes[key]
-	writable := n != nil && !n.ReadOnly && !o.ReadOnly && o.OnAction != nil && m.pending == nil
+	writable := n != nil && !n.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
 	parent := m.Nodes[m.Directory(key)]
-	create := parent != nil && !parent.ReadOnly && !o.ReadOnly && o.OnAction != nil && m.pending == nil
+	create := parent != nil && !parent.ReadOnly && !readOnly && rt.o.OnAction != nil && m.pending == nil
 	var groups []menu.MenuGroup
-	if o.OnOpenInTab != nil && n != nil && !n.Directory {
+	if rt.o.OnOpenInTab != nil && n != nil && !n.Directory {
 		groups = append(groups, menu.MenuGroup{
 			ID: "open",
 			Items: []menu.Entry{
-				{ID: fileTreeOpenInTabID, Label: fileTreeText(c, "OpenInTab"), Icon: icons.SquareArrowOutUpLeft()},
+				{ID: fileTreeOpenInTabID, Label: rt.text("OpenInTab"), Icon: icons.SquareArrowOutUpLeft()},
 			},
 		})
 	}
 	groups = append(groups, menu.MenuGroup{ID: "files", Items: []menu.Entry{
-		{ID: string(FileTreeNewFile), Label: fileTreeText(c, "NewFile"), Icon: icons.FilePlus(), Disabled: !create},
-		{ID: string(FileTreeNewDirectory), Label: fileTreeText(c, "NewDirectory"), Icon: icons.FolderPlus(), Disabled: !create},
-		{ID: string(FileTreeRename), Label: fileTreeText(c, "Rename"), Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, Disabled: !writable},
+		{ID: string(FileTreeNewFile), Label: rt.text("NewFile"), Icon: icons.FilePlus(), Disabled: !create},
+		{ID: string(FileTreeNewDirectory), Label: rt.text("NewDirectory"), Icon: icons.FolderPlus(), Disabled: !create},
+		{ID: string(FileTreeRename), Label: rt.text("Rename"), Icon: icons.Pencil(), Shortcut: &menu.MenuShortcut{Hint: "F2", Key: ui.KeyF2}, Disabled: !writable},
 		{
 			ID:       fileTreeCopyMenuID,
-			Label:    fileTreeText(c, "Copy"),
+			Label:    rt.text("Copy"),
 			Icon:     icons.Copy(),
 			Disabled: n == nil,
 			Children: []menu.MenuGroup{
 				{
 					ID: "copy-path-options",
 					Items: []menu.Entry{
-						{ID: fileTreeCopyAbsID, Label: fileTreeText(c, "CopyAbsPath")},
-						{ID: fileTreeCopyRelID, Label: fileTreeText(c, "CopyRelPath")},
-						{ID: fileTreeCopyNameID, Label: fileTreeText(c, "CopyFileName")},
+						{ID: fileTreeCopyAbsID, Label: rt.text("CopyAbsPath")},
+						{ID: fileTreeCopyRelID, Label: rt.text("CopyRelPath")},
+						{ID: fileTreeCopyNameID, Label: rt.text("CopyFileName")},
 					},
 				},
 			},
 		},
-		{ID: string(FileTreeDelete), Label: fileTreeText(c, "Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
+		{ID: string(FileTreeDelete), Label: rt.text("Delete"), Icon: icons.Trash2(), Danger: true, Disabled: !writable},
 	}})
 	return groups
 }
 
-func (v *treeView) fileAction(services ui.Services, key Item, action string) {
-	v.queueInput(func(current *treeView) { current.applyMenuAction(services, key, action) })
-}
-
-func (v *treeView) applyMenuAction(services ui.Services, key Item, action string) {
-	s, o := v.s, v.o
-	if !v.canAct() || s.prepare(o.Compact).Nodes[key] == nil {
+func (rt *treeRuntime) applyMenuAction(expectedGen uint64, key Item, action string) {
+	if !rt.alive || rt.ownerGen.Peek() != expectedGen {
 		return
 	}
+	s, m := rt.boundState, rt.boundModel
+	if !rt.canActFor(s, m) {
+		return
+	}
+	compact := ui.Untrack(rt.readCompact)
+	if s.prepare(compact).Nodes[key] == nil {
+		return
+	}
+	rootPath := ui.Untrack(rt.readRootPath)
 	switch action {
 	case fileTreeOpenInTabID:
-		if o.OnOpenInTab != nil && !s.IsDirectory(key) {
-			o.OnOpenInTab(key)
+		if rt.o.OnOpenInTab != nil && !m.Nodes[key].Directory {
+			rt.o.OnOpenInTab(key)
 		}
 		return
 	case fileTreeCopyAbsID:
-		services.WriteClipboard(joinFileTreeRootPath(o.RootPath, key.Ref.Path))
+		rt.c.Clipboard().SetText(joinFileTreeRootPath(rootPath, key.Ref.Path))
 		return
 	case fileTreeCopyRelID:
-		services.WriteClipboard(relativeFileTreePath(o.RootPath, key.Ref.Path))
+		rt.c.Clipboard().SetText(relativeFileTreePath(rootPath, key.Ref.Path))
 		return
 	case fileTreeCopyNameID:
 		if key.Ref.Path != "" {
-			services.WriteClipboard(pathcore.LiteralBase(key.Ref.Path))
+			rt.c.Clipboard().SetText(pathcore.LiteralBase(key.Ref.Path))
 		}
 		return
 	case "copy-path":
-		services.WriteClipboard(key.Ref.Path)
+		rt.c.Clipboard().SetText(key.Ref.Path)
 		return
 	}
-	if o.ReadOnly || o.OnAction == nil {
+	if rt.liveReadOnly() || rt.o.OnAction == nil {
 		return
 	}
 	if FileTreeAction(action) != FileTreeDelete {
+		target := key
 		if FileTreeAction(action) == FileTreeNewFile || FileTreeAction(action) == FileTreeNewDirectory {
-			key = s.model().Directory(key)
+			target = m.Directory(key)
 		}
-		s.Edit(key, FileTreeAction(action))
+		s.Edit(target, FileTreeAction(action))
 		return
 	}
 	items := []Item{key}
-	if s.model().Chosen.Has(key) {
-		items = s.model().TopItems(s.Selection())
+	if m.chosen.Has(key) {
+		items = m.TopItems(s.Selection())
 	}
 	if q, ok := s.Request(FileTreeDelete, key, items, ""); ok {
-		o.OnAction(q)
+		rt.o.OnAction(q)
 	}
 }
 
