@@ -1,11 +1,10 @@
 package slider
 
 import (
-	"math"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
@@ -41,7 +40,7 @@ type sliderInputState struct {
 func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputOptions) ui.Element {
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	state := ui.Local(root, "number-draft", func() sliderInputState {
-		return sliderInputState{source: value, ownerGen: 1, text: sliderNumber(*value), last: *value}
+		return sliderInputState{source: value, ownerGen: 1, text: slidercore.FormatNumber(*value), last: *value}
 	})
 	rebound := state.source != value
 	if rebound || state.last != *value {
@@ -55,7 +54,7 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 		if !state.dirty {
 			return
 		}
-		v, valid := parseSliderNumber(state.text, min, max, o.Step)
+		v, valid := slidercore.ParseNumber(state.text, min, max, o.Step)
 		state.bad = !valid
 		if !valid {
 			return
@@ -124,8 +123,11 @@ func SliderInput(c *ui.Context, value *float64, min, max float64, o SliderInputO
 				message = "sliderNumberStepInvalid"
 			}
 			tok := theme.TokensOf(c)
-			errorText := ui.Text(c, i18n.Text(c, message, map[string]any{"min": sliderNumber(min), "max": sliderNumber(max), "step": sliderNumber(o.Step)})).
-				FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).LineHeight(1.5)
+			errorText := ui.Text(c, i18n.Text(c, message, map[string]any{
+				"min":  slidercore.FormatNumber(min),
+				"max":  slidercore.FormatNumber(max),
+				"step": slidercore.FormatNumber(o.Step),
+			})).FontSize(tok.Typography.Caption).TextColor(tok.Status.Danger.Text).LineHeight(1.5)
 			editor.ErrorMessage(errorText)
 		}
 	})
@@ -136,35 +138,11 @@ func (s *sliderInputState) observeSlider(e ui.InputEvent) {
 	if e.Kind == ui.InputPointerDown && e.Button == 0 {
 		s.sliderIntent = true
 	}
-	if e.Kind == ui.InputKeyDown && e.Mods == 0 {
-		switch e.Key {
-		case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown, ui.KeyHome, ui.KeyEnd, ui.KeyPageUp, ui.KeyPageDown:
-			s.sliderIntent = true
-		}
+	if isSliderStepKey(e) {
+		s.sliderIntent = true
 	}
 }
 
 func (s *sliderInputState) replace(v float64) {
-	s.text, s.last, s.dirty, s.bad = sliderNumber(v), v, false, false
+	s.text, s.last, s.dirty, s.bad = slidercore.FormatNumber(v), v, false, false
 }
-
-func parseSliderNumber(text string, min, max, step float64) (float64, bool) {
-	v, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-	if err != nil || math.IsNaN(v) || v < min || v > max {
-		return 0, false
-	}
-	if step > 0 {
-		steps := (v - min) / step
-		nearest := math.Round(steps)
-		if math.Abs(steps-nearest) > 1e-8 {
-			return 0, false
-		}
-		v = snapSliderValue(min+nearest*step, min, max, step)
-	}
-	if v == 0 {
-		v = 0
-	}
-	return v, true
-}
-
-func sliderNumber(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

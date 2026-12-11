@@ -1,24 +1,28 @@
 package slider
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+)
 
 type elasticCommit struct {
-	value       *float64
-	start, last float64
-	onCancel    func()
-	services    ui.Services
+	core     slidercore.ElasticCommit
+	value    *float64
+	onCancel func()
+	services ui.Services
 }
 
 // Close discards an unfinished preview while preserving external value edits.
 func (s *elasticCommit) Close() error {
 	if s.value == nil {
+		s.core.Clear()
 		s.onCancel = nil
 		return nil
 	}
 	cancel := s.onCancel
-	changed := *s.value == s.last && s.last != s.start
+	restore, changed := s.core.Abort(*s.value)
 	if changed {
-		*s.value = s.start
+		*s.value = restore
 	}
 	s.value = nil
 	s.onCancel = nil
@@ -38,6 +42,7 @@ func bindElasticCommit(c *ui.Context, scope, control ui.Element, value *float64,
 	if o.OnCommit == nil {
 		// The binding resumes live-only edits. Retire the pending commit so
 		// reinstalling a callback can only observe subsequent gestures.
+		edit.core.Clear()
 		edit.value = nil
 		edit.onCancel = nil
 		control.OnChange(o.OnChange)
@@ -50,9 +55,10 @@ func bindElasticCommit(c *ui.Context, scope, control ui.Element, value *float64,
 		edit.Close()
 	}
 	if !pressed && edit.value != nil {
+		shouldCommit := edit.core.Release(*value)
 		edit.value = nil
 		edit.onCancel = nil
-		if edit.last != edit.start && *value == edit.last {
+		if shouldCommit {
 			// Deliver after bound input and view construction, like a native
 			// change action. The separate scope preserves the slider's notice.
 			scope.SetChanged().OnChange(o.OnCommit)
@@ -62,11 +68,12 @@ func bindElasticCommit(c *ui.Context, scope, control ui.Element, value *float64,
 		// The native binding can process the initial step before the
 		// next build. Record its starting value before that input.
 		if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-			edit.value, edit.start, edit.last, edit.onCancel = value, *value, *value, o.OnCancel
+			edit.core.Begin(*value)
+			edit.value, edit.onCancel = value, o.OnCancel
 		}
 	}).OnChange(func() {
 		if edit.value != nil {
-			edit.last = *value
+			edit.core.Preview(*value)
 			edit.onCancel = o.OnCancel
 		}
 		if o.OnChange != nil {

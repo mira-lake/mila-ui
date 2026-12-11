@@ -1,10 +1,10 @@
 package slider
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,13 +48,7 @@ type ReasoningSliderOptions struct {
 }
 
 func (o ReasoningSliderOptions) effectiveSpeed() ReasoningSpeed {
-	if o.Speed != ReasoningSpeedStandard {
-		return o.Speed
-	}
-	if o.Fast {
-		return ReasoningSpeedFast
-	}
-	return ReasoningSpeedStandard
+	return ReasoningSpeed(slidercore.EffectiveReasoningSpeed(int(o.Speed), o.Fast))
 }
 
 // Unified vertical geometry contract shared by every reasoning bar
@@ -67,15 +61,6 @@ const (
 	ReasoningBarGap           float32 = 6
 	ReasoningBarLabelHeight   float32 = 18
 	ReasoningBarTotalHeight   float32 = ReasoningBarControlHeight + ReasoningBarGap + ReasoningBarLabelHeight
-)
-
-const (
-	reasoningTrackHeight float32 = ReasoningBarTrackHeight
-	reasoningInset       float32 = 16
-	reasoningTrackMargin float32 = 2
-	reasoningThumbRest   float32 = 28
-	reasoningThumbDrag   float32 = 32
-	reasoningTickSize    float32 = 4
 )
 
 var (
@@ -111,7 +96,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		return reasoningStreamState{}
 	})
 	root.Children(func() {
-		e := selection.track(c, root, o.Label, o.Disabled, reasoningInset)
+		e := selection.track(c, root, o.Label, o.Disabled, slidercore.ReasoningInset)
 		control = e
 
 		watch := paintutil.BindDisabledWatch(c, e)
@@ -129,9 +114,9 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		hasSpeed := speed != ReasoningSpeedStandard
 
 		targetFrac := selection.fraction()
-		targetThumb := reasoningThumbRest
+		targetThumb := slidercore.ReasoningThumbRest
 		if dragging {
-			targetThumb = reasoningThumbDrag
+			targetThumb = slidercore.ReasoningThumbDrag
 		}
 		targetUltra := float32(0)
 		if isUltra {
@@ -161,7 +146,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		tok := theme.TokensOf(c)
 		rtl := c.Direction() == ui.RightToLeft
 		if !hasSpeed || !hasSelection || snap {
-			stream.ticking = false
+			stream.core.Stop()
 		}
 		var pace motion.FramePace
 		if !still && hasSelection && (isUltra || hasSpeed) {
@@ -173,7 +158,7 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &stream.disabled)
 			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
-				stream.ticking = false
+				stream.core.Stop()
 				return
 			}
 			trackFill, tickOnFill, thumb := style.blue.Fill, style.blue.OnFill, style.blue.OnFill
@@ -182,62 +167,39 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				trackFill, tickOnFill, thumb = style.disabledIcon, style.disabledSurface, style.disabledSurface
 				tickFade = 1
 			}
-			trackY := r.Y + (r.H-reasoningTrackHeight)/2
-			trackRect := ui.Rect{
-				X: r.X + reasoningTrackMargin,
-				Y: trackY,
-				W: max(reasoningTrackHeight, r.W-2*reasoningTrackMargin),
-				H: reasoningTrackHeight,
-			}
-			trackRadius := reasoningTrackHeight / 2
+			geom := slidercore.ComputeReasoningTrack(
+				toCoreRect(r),
+				ReasoningBarTrackHeight,
+				slidercore.ReasoningTrackMargin,
+				slidercore.ReasoningInset,
+				frac,
+				rtl, hasSelection, false,
+			)
+			trackRect := fromCoreRect(geom.TrackRect)
+			trackRadius := geom.TrackRadius
 
 			// 1. Recessed 24-DIP capsule track.
 			p.Fill(trackRect, style.trackSurface, trackRadius)
 			p.Stroke(trackRect, style.trackRim, trackRadius, 1)
 
-			// 2. Inset center geometry (16 DIP from each edge so 28-32 DIP thumb + shadow never clip).
-			inset := min(reasoningInset, r.W/2)
-			centerLeft := r.X + inset
-			centerSpan := max(0, r.W-2*inset)
-			logicalFrac := frac
-			if rtl {
-				logicalFrac = 1 - frac
-			}
-			thumbCX := centerLeft + logicalFrac*centerSpan
-			thumbCY := r.Y + r.H/2
-
-			// 3. Filled track clipped cleanly inside the 24-DIP capsule.
+			// 2. Filled track clipped cleanly inside the 24-DIP capsule.
 			if hasSelection {
-				var fillRect ui.Rect
-				atFull := frac >= 0.995
-				if rtl {
-					leftEdge := thumbCX
-					if atFull {
-						leftEdge = r.X
-					}
-					fillRect = ui.Rect{X: leftEdge, Y: trackY, W: max(0, (r.X+r.W)-leftEdge), H: reasoningTrackHeight}
-				} else {
-					rightEdge := thumbCX
-					if atFull {
-						rightEdge = r.X + r.W
-					}
-					fillRect = ui.Rect{X: r.X, Y: trackY, W: max(0, rightEdge-r.X), H: reasoningTrackHeight}
-				}
-				if fillRect.W <= 0 {
-					stream.ticking = false
+				fillRect := fromCoreRect(geom.FillRect)
+				if !geom.HasFill {
+					stream.core.Stop()
 				} else {
 					p.Clip(trackRect, trackRadius, func() {
 						p.Clip(fillRect, 0, func() {
 							if !paintutil.VisibleOverlap(fillRect, p.Visible()) {
-								stream.ticking = false
+								stream.core.Stop()
 								return
 							}
 							effects := !reduceMotion && !paintDisabled
 							active := effects && c.WindowActive()
 							if active && (ultraBlend > 0.01 || particleAlpha > 0.01) {
-								stream.advance(p.Now(), hasSpeed && particleAlpha > 0.01, ultrafastBlend)
+								stream.core.Advance(p.Now(), hasSpeed && particleAlpha > 0.01, ultrafastBlend)
 							} else {
-								stream.ticking = false
+								stream.core.Stop()
 							}
 							p.Fill(trackRect, trackFill, trackRadius)
 
@@ -257,18 +219,14 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 								}
 								paintReasoningGradient(p, trackRect, angle, .64, ultraBlend, startColor, style.indigoStop, style.purpleStop)
 
-								drift := float32(0)
-								if effects {
-									phase := paintutil.CyclePhase(stream.lastTick, 6*time.Second)
-									drift = float32(math.Sin(phase * 2 * math.Pi))
-								}
 								glow := style.purple.Text
 								if ultrafastBlend > 0.5 {
 									glow = style.teal.Text
 								}
-								paintReasoningGlow(p, trackRect, rtl, 0.16+0.04*drift, -14, 42, 52, glow.Alpha(0.45*ultraBlend))
-								paintReasoningGlow(p, trackRect, rtl, 0.66-0.05*drift, -10, 48, 46, style.indigo.Mark.Alpha(0.42*ultraBlend))
-								paintReasoningGlow(p, trackRect, rtl, 0.88+0.03*drift, -6, 36, 40, style.purple.Mark.Alpha(0.38*ultraBlend))
+								glows := stream.core.SampleUltraGlows(geom.TrackRect, rtl, effects, ultraBlend)
+								paintReasoningGlow(p, glows[0], glow)
+								paintReasoningGlow(p, glows[1], style.indigo.Mark)
+								paintReasoningGlow(p, glows[2], style.purple.Mark)
 							}
 
 							if particleAlpha > 0.01 && effects {
@@ -282,47 +240,32 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 				}
 			}
 
-			// 5. 4-DIP stop ticks sharing the exact 16-DIP inset range.
-			tickR := reasoningTickSize / 2
-			for i := range nStops {
-				stopFrac := float32(0)
-				if nStops == 1 {
-					stopFrac = 1
-				} else {
-					stopFrac = float32(i) / float32(nStops-1)
-				}
-				visFrac := stopFrac
-				if rtl {
-					visFrac = 1 - stopFrac
-				}
-				tx := centerLeft + visFrac*centerSpan
-				covered := hasSelection && stopFrac <= frac+0.001
+			// 3. 4-DIP stop ticks sharing the exact 16-DIP inset range.
+			stream.ticks = slidercore.AppendReasoningTicks(stream.ticks[:0], geom, nStops, slidercore.ReasoningTickSize, frac, rtl, hasSelection)
+			for _, tk := range stream.ticks {
 				var tickColor ui.Color
-				if covered {
+				if tk.Covered {
 					if tickFade <= 0.02 {
 						continue
 					}
 					tickColor = tickOnFill.Alpha(tickFade)
-				} else {
-					if isUltra && !hasSpeed && !reduceMotion && !paintDisabled {
-						if tickFade <= 0.02 {
-							continue
-						}
-						tickColor = theme.ScaleAlpha(style.controlBorder, tickFade)
-					} else {
-						tickColor = style.controlBorder
+				} else if isUltra && !hasSpeed && !reduceMotion && !paintDisabled {
+					if tickFade <= 0.02 {
+						continue
 					}
+					tickColor = theme.ScaleAlpha(style.controlBorder, tickFade)
+				} else {
+					tickColor = style.controlBorder
 				}
-				dot := ui.Rect{X: tx - tickR, Y: thumbCY - tickR, W: reasoningTickSize, H: reasoningTickSize}
-				p.Fill(dot, tickColor, tickR)
+				p.Fill(fromCoreRect(tk.Rect), tickColor, tk.Radius)
 			}
 
-			// 6. White circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
+			// 4. White circular thumb (28 DIP resting -> 32 DIP pressed/dragging).
 			if hasSelection {
 				half := thumbSize / 2
 				thumbRect := ui.Rect{
-					X: thumbCX - half,
-					Y: thumbCY - half,
+					X: geom.ThumbCX - half,
+					Y: geom.ThumbCY - half,
 					W: thumbSize,
 					H: thumbSize,
 				}
@@ -338,10 +281,10 @@ func ReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLevel, o
 			}
 		})
 
-		// 7. Adaptive clickable stop labels / compact active readout below the track.
-		renderReasoningLabels(c, reasoningLabelStyle{
+		// 5. Adaptive clickable stop labels / compact active readout below the track.
+		renderReasoningLabels(c, root, reasoningLabelStyle{
 			key:         "reasoning-slider-labels",
-			inset:       reasoningInset,
+			inset:       slidercore.ReasoningInset,
 			edgePull:    12,
 			ultraAccent: true,
 		}, selection, e.LayoutBounds().W, disabled, tok)

@@ -1,6 +1,7 @@
 package slider_test
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
@@ -90,4 +91,76 @@ func BenchmarkReasoningSliderUltrafastRepaint(b *testing.B) {
 		tt.Advance(reasoningFrameInterval)
 	}
 	b.ReportMetric(float64(wholePaints-before)*1000/float64(b.N), "full-paints/kframes")
+}
+
+func makeManyReasoningLevels(count int) []slider.ReasoningLevel {
+	levels := make([]slider.ReasoningLevel, count)
+	for i := range count {
+		id := "s" + strconv.Itoa(i)
+		levels[i] = slider.ReasoningLevel{
+			ID:         id,
+			Label:      "Stop " + strconv.Itoa(i),
+			ShortLabel: id,
+		}
+	}
+	return levels
+}
+
+func TestReasoningSlidersLargeStopCountRepaintAndLabels(t *testing.T) {
+	measureRepaintAllocs := func(t *testing.T, style string, count int) float64 {
+		t.Helper()
+		levels := makeManyReasoningLevels(count)
+		selected := levels[count-1].ID
+		wholePaints := 0
+		view := func(c *ui.Context) {
+			ui.Column(c).FillWidth().DrawOver(func(*ui.Painter, ui.Rect) {
+				wholePaints++
+			}).Children(func() {
+				c.Key("many")
+				if style == "basic" {
+					slider.BasicReasoningSlider(c, &selected, levels, slider.BasicReasoningSliderOptions{
+						Label: "Effort",
+					})
+				} else {
+					slider.ReasoningSlider(c, &selected, levels, slider.ReasoningSliderOptions{
+						Label: "Effort", Speed: slider.ReasoningSpeedFast,
+					})
+				}
+			})
+		}
+		tt := ui.NewTester(view, 320, 100)
+		// Warm initial layout, label scratch, and root-local tick scratch buffers.
+		tt.Frame()
+		tt.Frame()
+		tt.Advance(30 * reasoningFrameInterval)
+		if count <= 9 {
+			for _, lvl := range levels {
+				if _, ok := tt.AccessByRole(ui.RoleButton, lvl.Label); !ok {
+					t.Fatalf("%s/%d: missing stop button %q", style, count, lvl.Label)
+				}
+			}
+		} else if !tt.HasText(strconv.Itoa(count) + " / " + strconv.Itoa(count)) {
+			t.Fatalf("%s/%d: expected compact readout %d / %d, texts=%q", style, count, count, count, tt.Texts())
+		}
+		before := wholePaints
+		tt.Advance(10 * reasoningFrameInterval)
+		if wholePaints != before {
+			t.Fatalf("%s/%d: steady-state animation caused %d whole-window repaints", style, count, wholePaints-before)
+		}
+		return testing.AllocsPerRun(50, func() {
+			tt.Advance(reasoningFrameInterval)
+		})
+	}
+
+	for _, style := range []string{"capsule", "basic"} {
+		base4 := measureRepaintAllocs(t, style, 4)
+		for _, count := range []int{9, 17, 100} {
+			t.Run(style+"/"+strconv.Itoa(count), func(t *testing.T) {
+				got := measureRepaintAllocs(t, style, count)
+				if got > base4 {
+					t.Fatalf("%s/%d steady-state repaint allocs = %.2f > 4-stop baseline %.2f", style, count, got, base4)
+				}
+			})
+		}
+	}
 }

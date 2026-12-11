@@ -1,27 +1,13 @@
 package slider
 
 import (
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type rangeDragState struct {
-	knob        int
-	keyClaimed  bool
-	pending     bool
-	overlapGrab bool
-	startValue  float64
-	startFrac   float32
-}
-
-func (d *rangeDragState) reset() {
-	*d = rangeDragState{knob: -1}
-}
 
 // RangeSlider edits ordered low/high values with two independently focusable
 // native slider thumbs inside a group, styled with a precision monochrome
@@ -35,17 +21,7 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 	checkSliderBounds(minVal, maxVal, o)
 	// Clamp and order both inputs before building so the first frame never
 	// exposes NaN, inverted, or out-of-range endpoints.
-	if math.IsNaN(*low) {
-		*low = minVal
-	}
-	if math.IsNaN(*high) {
-		*high = maxVal
-	}
-	*low = math.Max(minVal, math.Min(maxVal, *low))
-	*high = math.Max(minVal, math.Min(maxVal, *high))
-	if *low > *high {
-		*low, *high = *high, *low
-	}
+	*low, *high = slidercore.NormalizeRange(*low, *high, minVal, maxVal)
 
 	var control ui.Element
 	sliderLayout(c, minVal, maxVal, o, func(track ui.Element) {
@@ -53,19 +29,12 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 		kw := c.Theme().Space(5)
 		inset := c.Theme().Space(2.5)
 		cyOffset := inset
-		ticks := sliderTickCount(minVal, maxVal, o.Step)
+		ticks := slidercore.TickCount(minVal, maxVal, o.Step)
 		height := c.Theme().Space(5)
 		if ticks > 0 {
 			height = c.Theme().Space(7)
 		}
-		keyStep := o.Step
-		if keyStep <= 0 {
-			keyStep = (maxVal - minVal) / 100
-		}
-		pageStep := (maxVal - minVal) / 10
-		if o.Step > 0 {
-			pageStep = max(o.Step, math.Round(pageStep/o.Step)*o.Step)
-		}
+		keyStep, _ := slidercore.StepSizes(minVal, maxVal, o.Step)
 
 		control = ui.Box(c).
 			Height(height).
@@ -79,17 +48,17 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 			DimDisabled(false).
 			OnChange(o.OnChange)
 
-		drag := ui.Local(control, "range-drag", func() rangeDragState { return rangeDragState{knob: -1} })
+		drag := ui.Local(control, "range-drag", func() slidercore.RangeDrag { return slidercore.RangeDrag{} })
 		bs := ui.Local(track, "range-bubble", func() sliderBubbleState { return sliderBubbleState{} })
 		watch := paintutil.BindDisabledWatch(c, control)
 
 		rtl := c.Direction() == ui.RightToLeft
 		disabled := control.IsDisabled() || state.cut || bs.paintDisabled
 		if rotated || disabled {
-			drag.reset()
+			drag.Reset()
 		}
 
-		input := stepRangeSliderInput(c, control, track, low, high, minVal, maxVal, kw, inset, keyStep, pageStep, o, drag, disabled, rtl)
+		input := stepRangeSliderInput(c, control, track, low, high, minVal, maxVal, kw, inset, keyStep, o, drag, disabled, rtl)
 		state.hasPair, state.lastLow, state.lastHigh = true, *low, *high
 		state.pressed = input.pressed && !disabled && !state.cut
 
@@ -98,25 +67,17 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 		focusVisible := input.focus0 || input.focus1
 		bf := bs.resolveFrame(c, o, disabled, visible, rotated, input.pressed, focusVisible, hasFocus, input.keyStepFired, input.keyStepAt)
 
-		activeThumb := bs.lastThumbIdx
-		switch {
-		case input.pressed && drag.knob >= 0:
-			activeThumb = drag.knob
-		case input.focused0:
-			activeThumb = 0
-		case input.focused1:
-			activeThumb = 1
-		}
+		activeThumb := slidercore.RangeActiveThumb(bs.core.LastThumbIdx(), input.pressed, drag.Knob(), input.focused0, input.focused1)
 
 		tok := theme.TokensOf(c)
 		pal := resolvePrecisionPalette(tok, disabled)
-		f0 := sliderVisualFraction(*low, minVal, maxVal, rtl)
-		f1 := sliderVisualFraction(*high, minVal, maxVal, rtl)
-		paintRangeSlider(c, track, control, watch, bs, tok, pal, input, activeThumb, ticks, inset, cyOffset, f0, f1, disabled, bf.still || rotated)
+		f0 := slidercore.VisualFraction(*low, minVal, maxVal, rtl)
+		f1 := slidercore.VisualFraction(*high, minVal, maxVal, rtl)
+		paintRangeSlider(c, track, control, watch, bs, tok, pal, input, activeThumb, ticks, inset, cyOffset, f0, f1, disabled, bf.Still || rotated)
 
 		layout := control.LayoutBounds()
-		x0Local := sliderThumbCenterX(0, layout.W, inset, f0)
-		x1Local := sliderThumbCenterX(0, layout.W, inset, f1)
+		x0Local := slidercore.ThumbCenterX(0, layout.W, inset, f0)
+		x1Local := slidercore.ThumbCenterX(0, layout.W, inset, f1)
 		activeVal, activeLocalX := *high, x1Local
 		if activeThumb == 0 {
 			activeVal, activeLocalX = *low, x0Local
@@ -129,10 +90,10 @@ func RangeSlider(c *ui.Context, low, high *float64, minVal, maxVal float64, o Op
 			thumbIdx: activeThumb,
 			localX:   activeLocalX,
 			cy:       cyOffset,
-			active:   bf.bubbleActive,
+			active:   bf.BubbleActive,
 			dragging: input.pressed,
-			still:    bf.still,
-			hardCut:  bf.hardCut,
+			still:    bf.Still,
+			hardCut:  bf.HardCut,
 			palette:  pal,
 			format:   o.FormatBubble,
 		})
@@ -155,27 +116,11 @@ func stepRangeSliderInput(
 	low, high *float64,
 	minVal, maxVal float64,
 	kw, inset float32,
-	keyStep, pageStep float64,
+	keyStep float64,
 	o Options,
-	drag *rangeDragState,
+	drag *slidercore.RangeDrag,
 	disabled, rtl bool,
 ) rangeSliderInputState {
-	setEndpoint := func(v *float64, to, from, until float64) {
-		if math.IsNaN(to) {
-			return
-		}
-		snapped := snapSliderValue(math.Max(from, math.Min(until, to)), minVal, maxVal, o.Step)
-		if snapped < from {
-			snapped = from
-		} else if snapped > until {
-			snapped = until
-		}
-		if !sameSliderFloat(snapped, *v) {
-			*v = snapped
-			control.SetChanged()
-		}
-	}
-
 	var out rangeSliderInputState
 	control.Children(func() {
 		var knobs [2]ui.Element
@@ -188,7 +133,7 @@ func stepRangeSliderInput(
 				Focusable().
 				FocusRing(false).
 				Role(ui.RoleSlider).
-				Label(rangeKnobLabel(o.Label, k)).
+				Label(slidercore.RangeKnobLabel(o.Label, k)).
 				Step(keyStep)
 		}
 
@@ -202,41 +147,40 @@ func stepRangeSliderInput(
 		k1Click := knobs[1].Clicked()
 
 		if !disabled && !c.WindowHidden() && c.WindowActive() {
-			// Keyboard edits on the focused thumb.
 			back, forth := ui.KeyLeft, ui.KeyRight
 			if rtl {
 				back, forth = ui.KeyRight, ui.KeyLeft
 			}
-			vals := [2]*float64{low, high}
 			for k := range 2 {
-				from, to := minVal, *high
-				if k == 1 {
-					from, to = *low, maxVal
-				}
 				knob := knobs[k]
+				var action slidercore.KeyAction
+				fired := true
 				switch {
 				case knob.Shortcut(0, back), knob.Shortcut(0, ui.KeyDown):
-					setEndpoint(vals[k], *vals[k]-keyStep, from, to)
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					action = slidercore.KeyStepBack
 				case knob.Shortcut(0, forth), knob.Shortcut(0, ui.KeyUp):
-					setEndpoint(vals[k], *vals[k]+keyStep, from, to)
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					action = slidercore.KeyStepForward
 				case knob.Shortcut(0, ui.KeyPageDown):
-					setEndpoint(vals[k], *vals[k]-pageStep, from, to)
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					action = slidercore.KeyPageBack
 				case knob.Shortcut(0, ui.KeyPageUp):
-					setEndpoint(vals[k], *vals[k]+pageStep, from, to)
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					action = slidercore.KeyPageForward
 				case knob.Shortcut(0, ui.KeyHome):
-					setEndpoint(vals[k], from, from, to)
-					out.keyStepFired, out.keyStepAt = true, c.Now()
+					action = slidercore.KeyHome
 				case knob.Shortcut(0, ui.KeyEnd):
-					setEndpoint(vals[k], to, from, to)
+					action = slidercore.KeyEnd
+				default:
+					fired = false
+				}
+				if fired {
+					nextLow, nextHigh, changed := slidercore.RangeApplyKey(*low, *high, minVal, maxVal, o.Step, k, action)
+					if changed {
+						*low, *high = nextLow, nextHigh
+						control.SetChanged()
+					}
 					out.keyStepFired, out.keyStepAt = true, c.Now()
 				}
 			}
 
-			// Pointer capture on a child knob or the track.
 			hit := -1
 			dragDX := trackDX
 			switch {
@@ -247,86 +191,57 @@ func stepRangeSliderInput(
 			}
 			rawPressed := trackDrag || hit >= 0
 			if rawPressed && out.keyStepFired {
-				drag.keyClaimed = true
+				drag.MarkKeyClaimed()
 			}
-			out.pressed = rawPressed && !drag.keyClaimed
+			out.pressed = rawPressed && !drag.KeyClaimed()
 
 			layoutW := control.LayoutBounds().W
 			if out.pressed {
 				px := rangePointerLocalX(control, knobs, hit)
-				f := rangeRawFraction(px, layoutW, inset, rtl)
-				xVal := minVal + float64(max(0, min(1, f)))*(maxVal-minVal)
-				if drag.knob < 0 {
-					drag.knob = hit
-					if hit < 0 {
-						drag.knob = 0
-						if math.Abs(xVal-*high) < math.Abs(xVal-*low) || xVal > *high {
-							drag.knob = 1
-						}
-					}
-					drag.pending = *low == *high
-					drag.overlapGrab = drag.pending && hit >= 0
-					drag.startValue = *low
-					drag.startFrac = rangeRawFraction(px-dragDX, layoutW, inset, rtl)
+				res := drag.Update(slidercore.RangeDragInput{
+					Hit:    hit,
+					LocalX: px,
+					DragDX: dragDX,
+					Width:  layoutW,
+					Inset:  inset,
+					RTL:    rtl,
+					Low:    *low,
+					High:   *high,
+					MinVal: minVal,
+					MaxVal: maxVal,
+					Step:   o.Step,
+				})
+				if res.Changed {
+					*low, *high = res.Low, res.High
+					control.SetChanged()
 				}
-				if drag.overlapGrab {
-					xVal = drag.startValue + (float64(f)-float64(drag.startFrac))*(maxVal-minVal)
-				}
-				apply := true
-				if drag.pending {
-					to := snapSliderValue(xVal, minVal, maxVal, o.Step)
-					switch {
-					case xVal < *low && to < *low:
-						drag.knob = 0
-						drag.pending = false
-					case xVal > *high && to > *high:
-						drag.knob = 1
-						drag.pending = false
-					default:
-						apply = false
-					}
-				}
-				if apply {
-					if drag.knob == 0 {
-						setEndpoint(low, xVal, minVal, *high)
-					} else {
-						setEndpoint(high, xVal, *low, maxVal)
-					}
-				}
-				knobs[drag.knob].Focus(ui.FocusOptions{PreventScroll: true})
+				knobs[res.ActiveKnob].Focus(ui.FocusOptions{PreventScroll: true})
 			} else if !rawPressed {
-				// Single-frame press+release without a preceding Dragged frame.
-				if drag.knob < 0 && !drag.keyClaimed && !out.keyStepFired {
+				if drag.Knob() < 0 && !drag.KeyClaimed() && !out.keyStepFired {
 					switch {
 					case trackClick:
 						px, _, _ := control.PointerPosition()
-						f := rangeRawFraction(px, layoutW, inset, rtl)
-						xVal := minVal + float64(max(0, min(1, f)))*(maxVal-minVal)
-						chosen := 0
-						if math.Abs(xVal-*high) < math.Abs(xVal-*low) || xVal > *high {
-							chosen = 1
+						res := slidercore.ClickTrack(px, layoutW, inset, rtl, *low, *high, minVal, maxVal, o.Step)
+						if res.Changed {
+							*low, *high = res.Low, res.High
+							control.SetChanged()
 						}
-						if chosen == 0 {
-							setEndpoint(low, xVal, minVal, *high)
-						} else {
-							setEndpoint(high, xVal, *low, maxVal)
-						}
-						knobs[chosen].Focus(ui.FocusOptions{PreventScroll: true})
+						knobs[res.ActiveKnob].Focus(ui.FocusOptions{PreventScroll: true})
 					case k1Click:
 						knobs[1].Focus(ui.FocusOptions{PreventScroll: true})
 					case k0Click:
 						knobs[0].Focus(ui.FocusOptions{PreventScroll: true})
 					}
 				}
-				drag.reset()
+				drag.Reset()
 			}
 		} else {
-			drag.reset()
+			drag.Reset()
 		}
 
 		// Position knobs and update accessibility ranges from final values.
 		for k, v := range [2]*float64{low, high} {
-			frac := sliderFraction(*v, minVal, maxVal)
+			frac := slidercore.Fraction(*v, minVal, maxVal)
 			knobs[k].Range(minVal, maxVal, *v).StartPercent(frac * 100).MarginStart(-frac * kw)
 		}
 
@@ -340,11 +255,11 @@ func stepRangeSliderInput(
 		out.focused1 = knobs[1].Focused() && !disabled && visible && winActive
 	})
 
-	if drag.keyClaimed {
+	if drag.KeyClaimed() {
 		// A release and the next press can both arrive before another build.
 		track.ObserveInput(func(ev ui.InputEvent) {
 			if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
-				drag.reset()
+				drag.Reset()
 			}
 		})
 	}
@@ -383,7 +298,7 @@ func paintRangeSlider(
 	a1Level := animatePrecisionLevel(track, "range-active-1", active1Target, still)
 
 	disabledPal := resolvePrecisionPalette(tok, true)
-	lowOnTop := (activeThumb == 0 && (input.pressed || input.focused0)) || input.hover0
+	lowOnTop := slidercore.RangeLowOnTop(activeThumb, input.pressed, input.focused0, input.hover0)
 	control.Draw(func(p *ui.Painter, r ui.Rect) {
 		paintDisabled, _ := watch.Sample(c, &bs.paintDisabled)
 		if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -399,8 +314,8 @@ func paintRangeSlider(
 			df0, df1 = false, false
 		}
 		cy := r.Y + cyOffset
-		x0 := sliderThumbCenterX(r.X, r.W, inset, f0)
-		x1 := sliderThumbCenterX(r.X, r.W, inset, f1)
+		x0 := slidercore.ThumbCenterX(r.X, r.W, inset, f0)
+		x1 := slidercore.ThumbCenterX(r.X, r.W, inset, f1)
 		paintPrecisionTrack(p, r, inset, cy, drawPal, ticks, x0, x1)
 		if lowOnTop {
 			paintPrecisionThumb(p, x1, cy, dh1, da1, df1, drawPal)
@@ -410,17 +325,6 @@ func paintRangeSlider(
 			paintPrecisionThumb(p, x1, cy, dh1, da1, df1, drawPal)
 		}
 	})
-}
-
-func rangeKnobLabel(groupLabel string, idx int) string {
-	suffix := "minimum"
-	if idx == 1 {
-		suffix = "maximum"
-	}
-	if groupLabel == "" {
-		return suffix
-	}
-	return groupLabel + " " + suffix
 }
 
 func rangePointerLocalX(control ui.Element, knobs [2]ui.Element, hit int) float32 {
@@ -433,39 +337,4 @@ func rangePointerLocalX(control ui.Element, knobs [2]ui.Element, hit int) float3
 	}
 	cx, _, _ := control.PointerPosition()
 	return cx
-}
-
-func rangeRawFraction(localX, width, inset float32, rtl bool) float32 {
-	spanW := max(width-2*inset, 1)
-	f := (localX - inset) / spanW
-	if rtl {
-		f = 1 - f
-	}
-	return f
-}
-
-func snapSliderValue(v, minVal, maxVal, step float64) float64 {
-	v = math.Max(minVal, math.Min(maxVal, v))
-	if step <= 0 {
-		return v
-	}
-	v = minVal + math.Round((v-minVal)/step)*step
-	if v > maxVal {
-		v -= step
-	}
-	if v < minVal {
-		v = minVal
-	}
-	d := max(floatDecimals(step), floatDecimals(minVal))
-	if d >= 15 {
-		return v
-	}
-	r, err := strconv.ParseFloat(strconv.FormatFloat(v, 'f', d, 64), 64)
-	if err != nil {
-		return v
-	}
-	if r == 0 {
-		r = 0
-	}
-	return r
 }

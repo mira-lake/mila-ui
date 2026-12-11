@@ -1,11 +1,8 @@
 package slider
 
 import (
-	"math"
-	"strconv"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 )
 
 type reasoningSelection struct {
@@ -16,13 +13,7 @@ type reasoningSelection struct {
 }
 
 func bindReasoningSelection(selected *string, levels []ReasoningLevel, onChange func(string)) reasoningSelection {
-	index := -1
-	for i, level := range levels {
-		if level.ID != "" && level.ID == *selected {
-			index = i
-			break
-		}
-	}
+	index := slidercore.FindReasoningIndex(len(levels), func(i int) string { return levels[i].ID }, *selected)
 	return reasoningSelection{selected: selected, levels: levels, index: index, onChange: onChange}
 }
 
@@ -37,13 +28,7 @@ func (s reasoningSelection) selectID(id string) {
 }
 
 func (s reasoningSelection) fraction() float32 {
-	if s.index < 0 {
-		return 0
-	}
-	if len(s.levels) == 1 {
-		return 1
-	}
-	return float32(s.index) / float32(len(s.levels)-1)
+	return slidercore.ReasoningSelectionFraction(s.index, len(s.levels))
 }
 
 type reasoningControlSource struct {
@@ -52,14 +37,8 @@ type reasoningControlSource struct {
 }
 
 func reasoningLevelSignature(levels []ReasoningLevel) string {
-	var b strings.Builder
-	for _, level := range levels {
-		// A byte count keeps boundaries distinct even when an ID contains NUL.
-		b.WriteString(strconv.Itoa(len(level.ID)))
-		b.WriteByte(':')
-		b.WriteString(level.ID)
-	}
-	return b.String()
+	var buf [128]byte
+	return string(slidercore.AppendReasoningSignature(buf[:0], len(levels), func(i int) string { return levels[i].ID }))
 }
 
 func (s reasoningSelection) track(c *ui.Context, root ui.Element, label string, disabled bool, inset float32) ui.Element {
@@ -88,7 +67,7 @@ func (s reasoningSelection) track(c *ui.Context, root ui.Element, label string, 
 			*stepKey = true
 		}
 	})
-	index := max(0, min(int(math.Round(*numeric)), last))
+	index := slidercore.ReasoningClampIndex(*numeric, len(s.levels))
 	id := s.levels[index].ID
 	if s.index < 0 && !e.IsDisabled() {
 		if (e.Clicked() || *stepKey && e.Focused()) && id != *s.selected {

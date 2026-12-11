@@ -1,10 +1,10 @@
 package slider
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -42,6 +42,12 @@ var (
 	elasticWaveRest   = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0, Precision: .005}}
 	elasticPullSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: .18, Precision: .05}}
 )
+
+type elasticWakeState struct {
+	core          slidercore.ElasticWake
+	lastSource    *float64
+	paintDisabled bool
+}
 
 func elasticQuietColor(tok *theme.Tokens) ui.Color {
 	if tok.HighContrast {
@@ -108,7 +114,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	// itself the element the caller sizes and places in the parent.
 	scope := ui.Box(c).Absolute().Size(1, 1).PassThrough().AccessHidden(true)
 	ctrlState, cut, rotated := keySliderControlState(c, scope, value, o.Disabled)
-	if !rotated && ctrlState.pressed && ctrlState.hasValue && !sameSliderFloat(*value, ctrlState.lastValue) {
+	if !rotated && ctrlState.pressed && ctrlState.hasValue && !slidercore.SameFloat(*value, ctrlState.lastValue) {
 		// An external host assignment while primary pointer capture is held
 		// supersedes the in-flight drag; rotate the key before native input
 		// runs so the old capture cannot overwrite the host's new value.
@@ -142,7 +148,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	over := inside && e.Hovered() && !disabled && windowActive
 	width := e.LayoutBounds().W
 	rtl := c.Direction() == ui.RightToLeft
-	at := sliderVisualFraction(*value, lo, hi, rtl)
+	at := slidercore.VisualFraction(*value, lo, hi, rtl)
 	followPointer := over || pressed
 	lastPointer := ui.Local(e, "elastic-last-pointer", func() float32 { return at })
 	if width > 0 && followPointer {
@@ -150,10 +156,7 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	}
 	pull := float32(0)
 	if pressed && !reduced && width > 0 {
-		outside := float64(x) - float64(max(0, min(width, x)))
-		// A finite window coordinate can become infinite in local space
-		// under a scale transform. The limiting stretch is still 12 DIP.
-		pull = float32(math.Copysign(12*(1-48/(48+math.Abs(outside))), outside))
+		pull = slidercore.ElasticRubberBandPull(x, width)
 	}
 	waveAnim := elasticWaveRest
 	if followPointer {
@@ -190,24 +193,13 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 	pal, disabledPal := resolveElasticPalette(tok, o.Color, disabled), resolveElasticPalette(tok, o.Color, true)
 	focus := tok.Focus
 
-	segments := elasticResolveSegments(o.Slim, o.Segments)
-	emptyH, filledH, cursorBoost := float32(16), float32(22), float32(4)
-	hoverPeakH, wakeMaxBoost, maxBarH := float32(29), float32(9), float32(33)
-	markerH, markerHoverBoost, pressBoost := float32(40), float32(2), float32(2)
-	maxBarW, minBarW, widthRatio, minPitch := float32(4.2), float32(1.5), float32(.40), float32(3.6)
-	markerExtraW := float32(.6)
-	cursorSigma2, hoverSigma2 := 3.6, 11.5
-	if o.Slim {
-		emptyH, filledH, cursorBoost = 13, 18, 3.5
-		hoverPeakH, wakeMaxBoost, maxBarH = 25, 7.5, 28
-		markerH, markerHoverBoost, pressBoost = 36, 2, 2
-		maxBarW, minBarW, widthRatio, minPitch = 3.0, 1.1, .38, 3.0
-		markerExtraW = .5
-		cursorSigma2, hoverSigma2 = 4.2, 16.5
-	}
+	segments := slidercore.ElasticResolveSegments(o.Slim, o.Segments)
+	metrics := slidercore.ElasticPresetMetrics(o.Slim)
 
 	userEdited := e.Changed() || pressed
-	wakeState.prepare(c.Now(), value, segments, rtl, userEdited, pressed, e.PressCanceled() || rotated, reduced, at)
+	rebound := wakeState.lastSource != value
+	wakeState.lastSource = value
+	wakeState.core.Prepare(c.Now(), rebound, segments, rtl, userEdited, pressed, e.PressCanceled() || rotated, reduced, at)
 	var pace motion.FramePace
 	if !reduced {
 		pace = motion.PaceOf(c, motion.CadenceInteractive)
@@ -227,104 +219,43 @@ func ElasticSlider(c *ui.Context, value *float64, lo, hi float64, o ElasticSlide
 		}
 		drawStill := reduced || drawDisabled || !paintutil.PaintActive(c, r, p.Visible())
 
-		drawSegments := elasticDrawSegments(segments, r.W, minPitch)
-		count := float32(drawSegments)
-		restPitch := r.W / count
-		barW := min(maxBarW, max(minBarW, restPitch*widthRatio))
-		if maxAllowed := restPitch - 1; maxAllowed < barW {
-			barW = max(0, maxAllowed)
+		var barBuf [slidercore.ElasticMaxSegments]slidercore.ElasticBar
+		frame, bars := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
+			Now:      p.Now(),
+			Rect:     toCoreRect(r),
+			Segments: segments,
+			Metrics:  metrics,
+			At:       at,
+			Pointer:  pointer,
+			Bloom:    drawBloom,
+			Hold:     drawHold,
+			Pull:     drawPull,
+			RTL:      rtl,
+			Disabled: drawDisabled,
+			Still:    drawStill,
+		}, &wakeState.core, barBuf[:0])
+		if !frame.Valid {
+			return
 		}
-		rounding := barW / 2
-		// Pull stretches toward the active edge while anchoring the opposite
-		// edge; the value indicator shares the exact same stretched coordinate.
-		trackX := r.X + min(0, drawPull)
-		trackW := r.W + max(drawPull, -drawPull)
-		pitch := trackW / count
-		markerW := min(r.W, barW+markerExtraW)
-		markerX := trackX + max(markerW/2, min(trackW-markerW/2, at*trackW))
-		midY := r.Y + float32(math.Floor(float64(r.H/2)))
-		densityScale := float64(drawSegments) / float64(segments)
-		scaledCursorSigma2 := max(1.0, cursorSigma2*densityScale*densityScale)
-		scaledHoverSigma2 := max(1.5, hoverSigma2*densityScale*densityScale)
-		cursorIdx := at*count - .5
-		pointerIdx := pointer*count - .5
-		snapCenter := drawPull == 0 && pitch >= barW+1.5
-		// Keep every grid tick at its uniform stroke width barW and smoothly
-		// dissolve ticks only inside the marker's clearance zone so dragging
-		// across ticks never produces thin hairline slivers.
-		touchDist := (markerW + barW) / 2
-		fullGap := min(float32(.4), max(float32(.15), (pitch-markerW-barW)*.45))
-		hideGap := float32(-.5)
+		if frame.Animating {
+			motion.RequestFrame(p, pace)
+		}
 
-		wakeState.advancePaint(p, drawSegments, trackX, trackW, pitch, markerW, markerX, rtl, drawStill, pace)
-
-		if barW > 0 {
-			for i := range drawSegments {
-				rawCX := trackX + (float32(i)+.5)*pitch
-				// Evaluate clearance from the unsnapped grid center so ticks on
-				// opposite sides of the value indicator dissolve symmetrically.
-				edgeGap := max(rawCX-markerX, markerX-rawCX) - touchDist
-				if edgeGap <= hideGap {
-					continue
-				}
-				cx := rawCX
-				if snapCenter && edgeGap >= fullGap {
-					cx = float32(math.Round(float64(rawCX)))
-				}
-				vis := float32(1)
-				if edgeGap < fullGap {
-					t := (edgeGap - hideGap) / (fullGap - hideGap)
-					vis = t * t * (3 - 2*t)
-				}
-				cDist := float64(float32(i) - cursorIdx)
-				restCrest := float32(math.Exp(-cDist * cDist / scaledCursorSigma2))
-				hDist := float64(float32(i) - pointerIdx)
-				hoverWave := drawBloom * float32(math.Exp(-hDist*hDist/scaledHoverSigma2))
-				glow := float32(0)
-				if hoverWave > 0 && !drawDisabled {
-					glow = float32(math.Pow(float64(max(0, min(1, hoverWave))), 1.3))
-				}
-
-				litFrac := wakeState.lit[i]
-				wakeAmt := wakeState.wake[i]
-				if drawDisabled {
-					wakeAmt = 0
-				}
-
-				unfilledInk := drawPal.quietInk.Mix(drawPal.neighborInk, .30*restCrest)
-				unfilledGlow := max(glow, wakeAmt*.32)
-				if unfilledGlow > 0 && !drawDisabled {
-					unfilledInk = unfilledInk.Mix(drawPal.waveHighlight, min(1, unfilledGlow)*.70)
-				}
-				filledGlow := max(glow, wakeAmt*.55)
-				filledInk := drawPal.filledBase.Mix(drawPal.active, min(1, restCrest*.65+filledGlow))
-				ink := unfilledInk.Mix(filledInk, litFrac)
-				if vis < 1 {
-					ink = ink.Alpha(vis)
-				}
-
-				baseH := emptyH + (filledH-emptyH)*litFrac
-				restH := baseH + cursorBoost*restCrest
-				hoverLift := max(float32(0), hoverPeakH-restH) * hoverWave
-				wakeLift := wakeMaxBoost * wakeAmt
-				lift := max(hoverLift, wakeLift) + .35*min(hoverLift, wakeLift) + pressBoost*drawHold
-				targetH := min(maxBarH, restH+lift)
-				bar := ui.Rect{
-					X: cx - barW/2,
-					Y: midY - targetH/2,
-					W: barW,
-					H: targetH,
-				}
-				p.Fill(bar, ink, rounding)
+		for _, bar := range bars {
+			unfilledInk := drawPal.quietInk.Mix(drawPal.neighborInk, .30*bar.RestCrest)
+			if bar.UnfilledGlow > 0 && !drawDisabled {
+				unfilledInk = unfilledInk.Mix(drawPal.waveHighlight, min(1, bar.UnfilledGlow)*.70)
 			}
+			filledInk := drawPal.filledBase.Mix(drawPal.active, min(1, bar.RestCrest*.65+bar.FilledGlow))
+			ink := unfilledInk.Mix(filledInk, bar.LitFrac)
+			if bar.Alpha < 1 {
+				ink = ink.Alpha(bar.Alpha)
+			}
+			p.Fill(fromCoreRect(bar.Rect), ink, bar.Rounding)
 		}
-		mDist := float64(cursorIdx - pointerIdx)
-		markerWave := drawBloom * float32(math.Exp(-mDist*mDist/scaledHoverSigma2))
-		valueH := markerH + markerHoverBoost*markerWave + pressBoost*drawHold
-		p.Fill(ui.Rect{X: markerX - markerW/2, Y: midY - valueH/2, W: markerW, H: valueH}, drawPal.active, markerW/2)
+		p.Fill(fromCoreRect(frame.MarkerRect), drawPal.active, frame.MarkerRadius)
 		if drawFocused {
-			r.X, r.W = trackX, trackW
-			paintSliderFocus(p, r, 0, focus)
+			paintSliderFocus(p, fromCoreRect(frame.FocusRect), 0, focus)
 		}
 	})
 	return e

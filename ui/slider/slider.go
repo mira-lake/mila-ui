@@ -1,12 +1,12 @@
 package slider
 
 import (
-	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,7 +58,7 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 	var control ui.Element
 	sliderLayout(c, min, max, o, func(track ui.Element) {
 		state, rotated := keySliderSingleControl(c, track, value, o.Disabled)
-		ticks := sliderTickCount(min, max, o.Step)
+		ticks := slidercore.TickCount(min, max, o.Step)
 		inset := c.Theme().Space(2.5)
 		height := c.Theme().Space(5)
 		if ticks > 0 {
@@ -102,12 +102,12 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 		if pressed || focused {
 			activeTarget = 1
 		}
-		hoverLevel := animatePrecisionLevel(track, "slider-thumb-hover", hoverTarget, bf.still || rotated)
-		activeLevel := animatePrecisionLevel(track, "slider-thumb-active", activeTarget, bf.still || rotated)
+		hoverLevel := animatePrecisionLevel(track, "slider-thumb-hover", hoverTarget, bf.Still || rotated)
+		activeLevel := animatePrecisionLevel(track, "slider-thumb-active", activeTarget, bf.Still || rotated)
 
 		tok := theme.TokensOf(c)
 		pal, disabledPal := resolvePrecisionPalette(tok, disabled), resolvePrecisionPalette(tok, true)
-		visualFrac := sliderVisualFraction(*value, min, max, rtl)
+		visualFrac := slidercore.VisualFraction(*value, min, max, rtl)
 		cyOffset := c.Theme().Space(2.5)
 		control.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &bs.paintDisabled)
@@ -121,14 +121,14 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 				drawHover, drawActive, drawFocused = 0, 0, false
 			}
 			cy := r.Y + cyOffset
-			thumbX := sliderThumbCenterX(r.X, r.W, inset, visualFrac)
-			fillStart := precisionFillStart(r, inset, rtl)
+			thumbX := slidercore.ThumbCenterX(r.X, r.W, inset, visualFrac)
+			fillStart := slidercore.PrecisionFillStart(r.X, r.W, inset, rtl)
 			paintPrecisionTrack(p, r, inset, cy, drawPal, ticks, fillStart, thumbX)
 			paintPrecisionThumb(p, thumbX, cy, drawHover, drawActive, drawFocused, drawPal)
 		})
 
 		layout := control.LayoutBounds()
-		localX := sliderThumbCenterX(0, layout.W, inset, visualFrac)
+		localX := slidercore.ThumbCenterX(0, layout.W, inset, visualFrac)
 		renderSliderBubble(c, track, control, bs, bubbleRenderParams{
 			value:    *value,
 			minVal:   min,
@@ -137,10 +137,10 @@ func Slider(c *ui.Context, value *float64, min, max float64, o Options) ui.Eleme
 			thumbIdx: 0,
 			localX:   localX,
 			cy:       cyOffset,
-			active:   bf.bubbleActive,
+			active:   bf.BubbleActive,
 			dragging: pressed,
-			still:    bf.still,
-			hardCut:  bf.hardCut,
+			still:    bf.Still,
+			hardCut:  bf.HardCut,
 			palette:  pal,
 			format:   o.FormatBubble,
 		})
@@ -195,10 +195,6 @@ func sliderControlKeyString(gen uint64) string {
 	return "slider-ctrl-" + strconv.FormatUint(gen, 10)
 }
 
-func sameSliderFloat(a, b float64) bool {
-	return a == b || (math.IsNaN(a) && math.IsNaN(b))
-}
-
 func isSliderStepKey(ev ui.InputEvent) bool {
 	if ev.Kind != ui.InputKeyDown || ev.Mods != 0 {
 		return false
@@ -247,7 +243,7 @@ func keySliderControl[T comparable](c *ui.Context, scope ui.Element, source T, d
 func keySliderSingleControl(c *ui.Context, scope ui.Element, value *float64, disabled bool) (*sliderControlState[*float64], bool) {
 	s, _, rotated := keySliderControlState(c, scope, value, disabled)
 	if !rotated {
-		externalWrite := s.hasValue && !sameSliderFloat(*value, s.lastValue)
+		externalWrite := s.hasValue && !slidercore.SameFloat(*value, s.lastValue)
 		switch {
 		case s.retireNext:
 			s.keyGen = nextSliderControlKeyGen()
@@ -308,7 +304,7 @@ func recordSliderSingleControl(c *ui.Context, scope, control ui.Element, s *slid
 func keySliderRangeControl(c *ui.Context, scope ui.Element, low, high *float64, disabled bool) (*sliderControlState[[2]*float64], bool) {
 	s, _, rotated := keySliderControlState(c, scope, [2]*float64{low, high}, disabled)
 	if !rotated {
-		externalWrite := s.hasPair && (!sameSliderFloat(*low, s.lastLow) || !sameSliderFloat(*high, s.lastHigh))
+		externalWrite := s.hasPair && (!slidercore.SameFloat(*low, s.lastLow) || !slidercore.SameFloat(*high, s.lastHigh))
 		if s.pressed && externalWrite {
 			s.keyGen = nextSliderControlKeyGen()
 			s.pressed = false
@@ -326,36 +322,45 @@ func sliderMarks(c *ui.Context, min, max float64, marks []SliderMark) {
 		ui.Box(c).FillWidth().Height(20).Children(func() {
 			for i, mark := range marks {
 				c.Key(i)
-				at := float32((mark.Value - min) / (max - min))
-				label := ui.Text(c, mark.Label).Absolute().Top(0).StartPercent(at * 100).
-					Width(48).MarginStart(-24).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().TextAlign(ui.Center)
-				if at == 0 {
-					label.MarginStart(0).TextAlign(ui.Start)
-				} else if at == 1 {
-					label.MarginStart(-48).TextAlign(ui.End)
-				}
+				place := slidercore.ComputeMarkPlacement(mark.Value, min, max, 48)
+				ui.Text(c, mark.Label).Absolute().Top(0).StartPercent(place.StartPercent).
+					Width(48).MarginStart(place.MarginStart).FontSize(tok.Typography.Caption).
+					TextColor(tok.Text.Muted).SingleLine().TextAlign(toUIAlign(place.Align))
 			}
 		})
 	})
 }
 
+func toUIAlign(a slidercore.Align) ui.Align {
+	switch a {
+	case slidercore.AlignStart:
+		return ui.Start
+	case slidercore.AlignEnd:
+		return ui.End
+	default:
+		return ui.Center
+	}
+}
+
+func toCoreRect(r ui.Rect) slidercore.Rect {
+	return slidercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func fromCoreRect(r slidercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
 func checkSliderBounds(min, max float64, o Options) {
-	span := max - min
-	if math.IsNaN(min) || math.IsNaN(max) || math.IsInf(min, 0) || math.IsInf(max, 0) || span <= 0 || math.IsInf(span, 0) {
+	switch slidercore.ValidateScale(min, max, o.Step) {
+	case slidercore.ScaleInvalidBounds:
 		panic("mila: slider requires finite increasing bounds")
-	}
-	if math.IsNaN(o.Step) || math.IsInf(o.Step, 0) || o.Step < 0 {
+	case slidercore.ScaleInvalidStep:
 		panic("mila: slider step must be finite and nonnegative")
-	}
-	if o.Step > 0 {
-		intervals := span / o.Step
-		// Native tick painting assumes that the final stop reaches the endpoint.
-		if math.IsInf(intervals, 0) || intervals < 1 || math.Abs(intervals-math.Round(intervals)) > 1e-8 {
-			panic("mila: slider step must divide its range into equal intervals")
-		}
+	case slidercore.ScaleIndivisibleStep:
+		panic("mila: slider step must divide its range into equal intervals")
 	}
 	for _, mark := range o.Marks {
-		if math.IsNaN(mark.Value) || mark.Value < min || mark.Value > max {
+		if !slidercore.ValidateMark(mark.Value, min, max) {
 			panic("mila: slider mark must be within its range")
 		}
 	}
@@ -364,13 +369,8 @@ func checkSliderBounds(min, max float64, o Options) {
 // paintSliderFocus follows the native outer ring geometry at the painted
 // thumb or track bounds rather than the enclosing slider hit box.
 func paintSliderFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.FocusTokens) {
-	width := focus.Width
-	if width <= 0 {
-		width = theme.BorderWidthStrong
-	}
-	d := focus.Offset + width
-	r = ui.Rect{X: r.X - d, Y: r.Y - d, W: r.W + 2*d, H: r.H + 2*d}
-	if r.W > 0 && r.H > 0 {
-		p.Stroke(r, focus.Ring, max(0, radius+d), width)
+	ring, ringRadius, width, ok := slidercore.FocusRingGeometry(toCoreRect(r), radius, focus.Offset, focus.Width, theme.BorderWidthStrong)
+	if ok {
+		p.Stroke(fromCoreRect(ring), focus.Ring, ringRadius, width)
 	}
 }

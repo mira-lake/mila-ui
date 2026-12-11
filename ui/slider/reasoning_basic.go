@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -18,16 +19,6 @@ type BasicReasoningSliderOptions struct {
 	OnChange     func(id string)
 }
 
-const (
-	basicReasoningTrackHeight float32 = ReasoningBarTrackHeight
-	basicReasoningTrackInset  float32 = 10
-	basicReasoningTickSize    float32 = 4
-	basicReasoningHandleWidth float32 = 4
-	basicReasoningHandleRest  float32 = 15
-	basicReasoningHandleDrag  float32 = 19
-	basicReasoningEdgePull    float32 = 8
-)
-
 var (
 	// Use a bounded ease-out duration rather than a velocity-carrying spring so
 	// fast flick-and-release drags snap smoothly without flinging the handle
@@ -35,6 +26,10 @@ var (
 	basicReasoningGlideAnim  = ui.Animation{Duration: theme.DurationNormal}
 	basicReasoningHandleAnim = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.28}}
 )
+
+type basicReasoningPaintScratch struct {
+	ticks []slidercore.ReasoningTick
+}
 
 // BasicReasoningSlider selects one discrete reasoning effort stop from levels
 // using native SliderBase input, keyboard navigation (ArrowLeft/ArrowRight/
@@ -65,8 +60,11 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 	hasSelection := selection.index >= 0
 
 	var control ui.Element
+	paintScratch := ui.Local(root, "basic-reasoning-ticks", func() basicReasoningPaintScratch {
+		return basicReasoningPaintScratch{}
+	})
 	root.Children(func() {
-		e := selection.track(c, root, o.Label, o.Disabled, basicReasoningTrackInset)
+		e := selection.track(c, root, o.Label, o.Disabled, slidercore.BasicReasoningTrackInset)
 		control = e
 
 		pixels := ui.Local(e, basicReasoningPixelKey{}, func() basicReasoningPixelField {
@@ -87,16 +85,8 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		layoutW := e.LayoutBounds().W
 		px, _, _ := e.PointerPosition()
 		var frac float32
-		if dragging && len(levels) > 1 && layoutW > 2*basicReasoningTrackInset {
-			raw := (px - basicReasoningTrackInset) / (layoutW - 2*basicReasoningTrackInset)
-			if raw < 0 {
-				raw = 0
-			} else if raw > 1 {
-				raw = 1
-			}
-			if rtl {
-				raw = 1 - raw
-			}
+		if dragging && len(levels) > 1 && layoutW > 2*slidercore.BasicReasoningTrackInset {
+			raw := slidercore.BasicReasoningDragFraction(px, layoutW, slidercore.BasicReasoningTrackInset, rtl)
 			frac = e.Jump("basic-reasoning-frac", raw)
 		} else if snap {
 			frac = e.Jump("basic-reasoning-frac", targetFrac)
@@ -105,13 +95,13 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		}
 		frac = max(float32(0), min(float32(1), frac))
 
-		targetHandleH := basicReasoningHandleRest
+		targetHandleH := slidercore.BasicReasoningHandleRest
 		if dragging && !snap {
-			targetHandleH = basicReasoningHandleDrag
+			targetHandleH = slidercore.BasicReasoningHandleDrag
 		}
 		var handleH float32
 		if snap {
-			handleH = e.Jump("basic-reasoning-handle-h", basicReasoningHandleRest)
+			handleH = e.Jump("basic-reasoning-handle-h", slidercore.BasicReasoningHandleRest)
 		} else {
 			handleH = e.AnimateTo("basic-reasoning-handle-h", targetHandleH, basicReasoningHandleAnim)
 		}
@@ -128,7 +118,7 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 
 		baseStyle := resolveBasicReasoningStyle(tok, false)
 		disabledStyle := resolveBasicReasoningStyle(tok, true)
-		trackRadius := min(tok.Radius.Panel, basicReasoningTrackHeight/2)
+		trackRadius := min(tok.Radius.Panel, ReasoningBarTrackHeight/2)
 		e.Draw(func(p *ui.Painter, r ui.Rect) {
 			paintDisabled, _ := watch.Sample(c, &pixels.disabled)
 			if c.WindowHidden() || !paintutil.VisibleOverlap(r, p.Visible()) {
@@ -138,94 +128,51 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 			if paintDisabled {
 				style = disabledStyle
 			}
-			trackY := r.Y + (r.H-basicReasoningTrackHeight)/2
-			trackRect := ui.Rect{
-				X: r.X,
-				Y: trackY,
-				W: r.W,
-				H: basicReasoningTrackHeight,
-			}
+			geom := slidercore.ComputeReasoningTrack(
+				toCoreRect(r),
+				ReasoningBarTrackHeight,
+				0,
+				slidercore.BasicReasoningTrackInset,
+				frac,
+				rtl, hasSelection, true,
+			)
+			trackRect := fromCoreRect(geom.TrackRect)
 
 			// 1. Neutral rounded track surface.
 			p.Fill(trackRect, style.trackSurface, trackRadius)
 
-			// 2. Inset stop geometry (10 DIP from each edge, matching the 4-DIP handle).
-			inset := min(basicReasoningTrackInset, r.W/2)
-			centerLeft := trackRect.X + inset
-			centerSpan := max(0, trackRect.W-2*inset)
-			logicalFrac := frac
-			if rtl {
-				logicalFrac = 1 - frac
-			}
-			handleCX := centerLeft + logicalFrac*centerSpan
-			trackCY := trackRect.Y + trackRect.H/2
-
-			// 3. Flush tonal progress fill + maxed-out neutral pixel-field effect,
+			// 2. Flush tonal progress fill + maxed-out neutral pixel-field effect,
 			//    both clipped cleanly inside the rounded track.
-			var fillRect ui.Rect
-			if hasSelection {
-				if rtl {
-					leftEdge := max(trackRect.X, handleCX-inset)
-					if frac >= 0.995 {
-						leftEdge = trackRect.X
+			if hasSelection && geom.HasFill {
+				fillRect := fromCoreRect(geom.FillRect)
+				p.Clip(trackRect, trackRadius, func() {
+					fillRadius := min(trackRadius, fillRect.W/2)
+					p.Fill(fillRect, style.fillColor, fillRadius)
+					if pixels.shouldPaint() {
+						pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled)
+						pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
 					}
-					fillRect = ui.Rect{X: leftEdge, Y: trackRect.Y, W: max(0, trackRect.X+trackRect.W-leftEdge), H: trackRect.H}
-				} else {
-					rightEdge := min(trackRect.X+trackRect.W, handleCX+inset)
-					if frac >= 0.995 {
-						rightEdge = trackRect.X + trackRect.W
-					}
-					fillRect = ui.Rect{X: trackRect.X, Y: trackRect.Y, W: max(0, rightEdge-trackRect.X), H: trackRect.H}
-				}
-				if fillRect.W > 0 {
-					p.Clip(trackRect, trackRadius, func() {
-						fillRadius := min(trackRadius, fillRect.W/2)
-						p.Fill(fillRect, style.fillColor, fillRadius)
-						if pixels.shouldPaint() {
-							pixels.baseInk, pixels.litInk, pixels.intensity, pixels.maxAlpha = basicPixelPalette(style.light, style.flatResting, style.secondary, style.primary, style.disabledIcon, paintDisabled)
-							pixels.paint(p, trackRect, fillRect, r.Y, paintDisabled || !c.WindowActive(), pixelPace)
-						}
-					})
-				}
+				})
 			}
 
-			// 3b. Theme-aware outer rim drawn over the flush fill.
+			// 3. Theme-aware outer rim drawn over the flush fill.
 			p.Stroke(trackRect, style.trackRim, trackRadius, theme.BorderWidthBase)
 
 			// 4. Circular stop ticks along the exact inset stop centers, using
 			//    distinct filled/unfilled tokens so dots remain legible even in HC.
-			tickR := basicReasoningTickSize / 2
-			for i := range nStops {
-				stopFrac := float32(0)
-				if nStops == 1 {
-					stopFrac = 1
-				} else {
-					stopFrac = float32(i) / float32(nStops-1)
-				}
-				visFrac := stopFrac
-				if rtl {
-					visFrac = 1 - stopFrac
-				}
-				tx := centerLeft + visFrac*centerSpan
-				inFill := hasSelection && fillRect.W > 0 && tx >= fillRect.X && tx <= fillRect.X+fillRect.W
+			paintScratch.ticks = slidercore.AppendReasoningTicks(paintScratch.ticks[:0], geom, nStops, slidercore.BasicReasoningTickSize, frac, rtl, hasSelection)
+			for _, tk := range paintScratch.ticks {
 				dotColor := style.tickUnfilled
-				if inFill {
+				if tk.InFill {
 					dotColor = style.tickFilled
 				}
-				dot := ui.Rect{X: tx - tickR, Y: trackCY - tickR, W: basicReasoningTickSize, H: basicReasoningTickSize}
-				p.Fill(dot, dotColor, tickR)
+				p.Fill(fromCoreRect(tk.Rect), dotColor, tk.Radius)
 			}
 
 			// 5. Prominent narrow vertical pill handle (4 DIP wide, 15->19 DIP tall inside the 24 DIP track).
 			if hasSelection {
-				clampedH := min(handleH, max(4, trackRect.H-4))
-				handleRect := ui.Rect{
-					X: handleCX - basicReasoningHandleWidth/2,
-					Y: trackCY - clampedH/2,
-					W: basicReasoningHandleWidth,
-					H: clampedH,
-				}
-				p.Fill(handleRect, style.handleColor, basicReasoningHandleWidth/2)
+				handleRect := fromCoreRect(slidercore.BasicReasoningHandleRect(geom, slidercore.BasicReasoningHandleWidth, handleH))
+				p.Fill(handleRect, style.handleColor, slidercore.BasicReasoningHandleWidth/2)
 			}
 
 			// 6. Keyboard focus outline around the rounded track.
@@ -235,10 +182,10 @@ func BasicReasoningSlider(c *ui.Context, selected *string, levels []ReasoningLev
 		})
 
 		// 7. Adaptive stop labels / compact active readout below the track.
-		renderReasoningLabels(c, reasoningLabelStyle{
+		renderReasoningLabels(c, root, reasoningLabelStyle{
 			key:      "basic-reasoning-labels",
-			inset:    basicReasoningTrackInset,
-			edgePull: basicReasoningEdgePull,
+			inset:    slidercore.BasicReasoningTrackInset,
+			edgePull: slidercore.BasicReasoningEdgePull,
 		}, selection, layoutW, disabled, tok)
 	})
 	return control
