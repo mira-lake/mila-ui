@@ -3,9 +3,10 @@ package segmented_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSegmentedHorizontalShrinksInColumnUnlessBlock(t *testing.T) {
@@ -15,32 +16,21 @@ func TestSegmentedHorizontalShrinksInColumnUnlessBlock(t *testing.T) {
 		{ID: "month", Label: "Month"},
 	}
 
-	selCompact, selBlock, selVert := "day", "day", "day"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Gap(16).Children(func() {
-			c.Key("compact")
-			segmented.Segmented(c, &selCompact, options, segmented.Options{Label: "Compact"})
-			c.Key("block")
-			segmented.Segmented(c, &selBlock, options, segmented.Options{Label: "Block", Block: true})
-			c.Key("vertical")
-			segmented.Segmented(c, &selVert, options, segmented.Options{Label: "Vertical", Vertical: true})
+	selCompact := ui.NewSignal("day")
+	selBlock := ui.NewSignal("day")
+	selVert := ui.NewSignal("day")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(16)).Children(func() {
+			segmented.Segmented(selCompact, options, segmented.Options{Label: "Compact"})
+			segmented.Segmented(selBlock, options, segmented.Options{Label: "Block", Block: true})
+			segmented.Segmented(selVert, options, segmented.Options{Label: "Vertical", Vertical: true})
 		})
-	}, 680, 420)
+	}, testkit.WithSize(680, 420))
 	tt.Frame()
 
-	compact, ok := tt.AccessByRole(ui.RoleRadioGroup, "Compact")
-	if !ok {
-		t.Fatal("missing Compact segmented group")
-	}
-	block, ok := tt.AccessByRole(ui.RoleRadioGroup, "Block")
-	if !ok {
-		t.Fatal("missing Block segmented group")
-	}
-	vertical, ok := tt.AccessByRole(ui.RoleRadioGroup, "Vertical")
-	if !ok {
-		t.Fatal("missing Vertical segmented group")
-	}
+	compact := tt.MustAccessByRole(ui.RoleRadioGroup, "Compact")
+	block := tt.MustAccessByRole(ui.RoleRadioGroup, "Block")
+	vertical := tt.MustAccessByRole(ui.RoleRadioGroup, "Vertical")
 
 	if compact.Bounds.W >= block.Bounds.W-120 {
 		t.Fatalf("non-block horizontal segmented stretched in column: compact=%+v block=%+v", compact.Bounds, block.Bounds)

@@ -4,7 +4,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -13,62 +15,76 @@ import (
 func TestSpinningIconPaintAvailability(t *testing.T) {
 	for _, kind := range []string{"tag", "checkable"} {
 		t.Run(kind, func(t *testing.T) {
-			on := true
-			var paused string
-			build := func(c *ui.Context) ui.Element {
-				o := tag.Options{Icon: icons.ArrowRight(), Spin: true, Disabled: paused == "explicit"}
-				if kind == "tag" {
-					return tag.Tag(c, "Active", o)
-				}
-				return tag.CheckableTag(c, &on, "Active", o)
-			}
-			const clipW, clipH = 160, 64
-			var left, top float32
-			paints := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				// Participate in paint-only frames without waking the window
-				// during the observation interval.
-				ui.Box(c).Fill().DrawOver(func(p *ui.Painter, _ ui.Rect) {
-					paints++
-					p.After(time.Hour)
-				}).Children(func() {
-					scroll := ui.ScrollBoth(c).Size(clipW, clipH).Scrollbars(false).Disabled(paused == "ancestor")
+			on := ui.NewSignal(true)
+			paused := ui.NewSignal("")
+			left := ui.NewSignal(float32(0))
+			top := ui.NewSignal(float32(0))
+			const clipW, clipH = float32(160), float32(64)
+
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+					scroll := ui.ScrollView().
+						Style(s.Size(s.Px(clipW), s.Px(clipH)), s.Overflow(s.ScrollBoth)).
+						Scrollbars(false)
+					scroll.Disabled(func() bool { return paused.Get() == "ancestor" || paused.Get() == "late ancestor" })
 					scroll.Children(func() {
-						el := build(c).Absolute().Left(left).Top(top)
-						if paused == "chained" {
-							el.Disabled(true)
+						o := tag.Options{
+							Icon:         icons.ArrowRight(),
+							Spin:         true,
+							DisabledFunc: func() bool { return paused.Get() == "explicit" },
+						}
+						var el ui.Element
+						if kind == "tag" {
+							el = tag.Tag("Active", o)
+						} else {
+							el = tag.CheckableTag(on, "Active", o)
+						}
+						el.Style(
+							s.Position(s.Absolute),
+							s.Dynamic(func() s.Attr { return s.Of(s.Left(left.Get()), s.Top(top.Get())) }),
+						)
+						if kind == "tag" {
+							// Chained disabled applied after construction.
+							el.Disabled(func() bool { return paused.Get() == "explicit" || paused.Get() == "chained" })
+						} else {
+							el.Disabled(func() bool { return paused.Get() == "explicit" || paused.Get() == "chained" })
 						}
 					})
-					if paused == "late ancestor" {
-						scroll.Disabled(true)
-					}
 				})
-			}, clipW+20, clipH+24)
+			}, testkit.WithSize(clipW+20, clipH+24))
+
 			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "explicit", "ancestor", "chained", "late ancestor"} {
-				paused = reason
+				paused.Set(reason)
 				switch reason {
 				case "inactive":
 					tt.SetWindowActive(false)
 				case "hidden":
 					tt.SetWindowHidden(true)
 				case "past right":
-					left = clipW + 2
+					left.Set(clipW + 2)
 				case "past bottom":
-					top = clipH + 2
+					top.Set(clipH + 2)
 				}
-				tt.Frame()
-				before := paints
+				tt.SettleFrames(2)
+				if tt.Timers() != 0 || tt.FrameRequested() || tt.Animating() {
+					t.Fatalf("%s: expected zero timers/frames when paused, got timers=%d frameRequested=%v animating=%v",
+						reason, tt.Timers(), tt.FrameRequested(), tt.Animating())
+				}
+				beforePainted := tt.Stats().Painted
 				tt.Advance(250 * time.Millisecond)
-				if paints != before || tt.FramePending() {
-					t.Fatalf("%s: %d further paints, pending=%t", reason, paints-before, tt.FramePending())
+				if got := tt.Stats().Painted - beforePainted; got != 0 {
+					t.Fatalf("%s: %d extra painted nodes while paused", reason, got)
 				}
-				paused, left, top = "", 0, 0
+
+				paused.Set("")
+				left.Set(0)
+				top.Set(0)
 				tt.SetWindowActive(true)
 				tt.SetWindowHidden(false)
 				tt.Frame()
-				before = paints
+				beforePainted = tt.Stats().Painted
 				tt.Advance(250 * time.Millisecond)
-				if paints == before {
+				if tt.Stats().Painted == beforePainted {
 					t.Fatalf("%s: visible indicator did not resume", reason)
 				}
 			}
@@ -78,26 +94,27 @@ func TestSpinningIconPaintAvailability(t *testing.T) {
 
 func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 	for _, fps := range []float32{2, 30, 60} {
-
-		paints := 0
-		tt := ui.NewTester(func(c *ui.Context) {
-			motion.Adopt(c, motion.Policy{MaxFPS: fps})
-			ui.Box(c).Fill().Children(func() {
-				tag.Tag(c, "Spin", tag.Options{Icon: icons.ArrowRight(), Spin: true})
-			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
-				paints++
-				p.After(time.Hour)
+		tt := testkit.New(t, func() {
+			motion.Adopt(ui.NewSignal(motion.Policy{MaxFPS: fps}))
+			ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+				tag.Tag("Spin", tag.Options{Icon: icons.ArrowRight(), Spin: true})
 			})
-		}, 400, 250)
+		}, testkit.WithSize(400, 250))
+
 		tt.Advance(time.Second)
-		before := paints
-		tt.Advance(time.Second)
+		// Pure paint budget during a full second of spinning: zero Made, zero Measured.
+		delta := tt.AssertBudget("spinning tag 1s budget", testkit.Budget{
+			Made:     testkit.Zero,
+			Measured: testkit.Zero,
+		}, func() {
+			tt.Advance(time.Second)
+		})
 		want := 20
 		if fps == 2 {
 			want = 2
 		}
-		if got := paints - before; got != want {
-			t.Errorf("MaxFPS=%v: got %d paints in one second, want %d", fps, got, want)
+		if delta.Frames != want {
+			t.Errorf("MaxFPS=%v: got %d wakeups in one second, want %d", fps, delta.Frames, want)
 		}
 	}
 }

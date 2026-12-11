@@ -4,189 +4,257 @@ import (
 	"slices"
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderAnimatedSelectedZone(
-	c *ui.Context,
-	tok theme.Tokens,
-	st *animatedTagsState,
-	pool *handlepool.Pool,
-	part animatedPartition,
-	selected *[]string,
-	labels animatedZoneLabels,
-	o AnimatedTagsOptions,
-	trans animatedTagTransitions,
-	disabled, reduced bool,
-) {
-	c.Key("animated-tags-selected-zone")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-		c.Key("selected-header")
-		ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, labels.selTitle).FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(tok.Text.Secondary).SingleLine()
-			c.Key("selected-count")
-			animatedCountBadge(c, tok, len(part.selectedItems), len(part.selectedItems) > 0, disabled, reduced)
-			ui.Box(c).Grow(1)
-			if o.ShowClear && len(part.selectedItems) > 0 {
-				renderAnimatedClearButton(c, tok, st, labels.clearLabel, trans.clear, disabled, part.hasRemovableSelected, reduced, part, selected, o)
-			}
+func renderAnimatedSelectedZone(rt *animatedTagsRuntime) {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(22), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
+			ui.Text(rt.labels.selTitle).Style(s.Dynamic(func() s.Attr {
+				tok := rt.tokens.Get()
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.FontWeight(s.Semibold),
+					s.TextColor(tok.Text.Secondary),
+					s.NoWrap(true),
+					s.MaxLines(1),
+				)
+			}))
+			animatedCountBadge(
+				rt,
+				func() int { return len(rt.part.Get().selectedItems) },
+				func() bool { return len(rt.part.Get().selectedItems) > 0 },
+			)
+			ui.Box().Style(s.Grow(1))
+
+			showClear := ui.NewMemo(func() bool {
+				return rt.readShowClr() && len(rt.part.Get().selectedItems) > 0
+			})
+			ui.Show(showClear, func() {
+				renderAnimatedClearButton(rt)
+			})
 		})
 
-		trayBg, trayEdge := tok.Surface.Inset, tok.Border.Subtle
-		if tok.Traits.FlatRestingSurfaces {
-			trayBg, trayEdge = tok.Surface.Canvas, tok.Border.Base
-		}
-		if disabled {
-			trayEdge = tok.Disabled.Border
-		}
-		c.Key("selected-tray")
-		ui.Column(c).FillWidth().MinWidth(0).MinHeight(animatedTagTrayMinH).
-			Padding(animatedTagTrayPad, animatedTagTrayPad).
-			Radius(tok.Radius.Panel).
-			Background(trayBg).Border(theme.BorderWidthBase, trayEdge).
-			Transition(trans.tray).
-			Children(func() {
-				renderAnimatedZoneGrid(c, tok, "selected-grid", "selected-empty", "selected-list", labels.selEmpty, trans.empty, len(part.selectedItems) == 0, func() {
-					for i, item := range part.selectedItems {
-						idx := i
-						it := item
-						c.Key(it.ID)
-						handle := st.handleFor(pool, zoneSelected, it.ID)
-						itemDisabled := disabled || it.Disabled
-						btn := renderAnimatedSelectedPill(c, tok, it, o, itemDisabled, reduced, trans.selectedItem, handle)
-						removeFn := func() {
-							if itemDisabled || !slices.Contains(*selected, it.ID) {
-								return
-							}
-							*selected = slices.DeleteFunc(*selected, func(id string) bool { return id == it.ID })
-							st.pendingFocus = nextNeighborFocus(part.selectedItems, idx, zoneSelected, zoneAvailable, it.ID)
-							if o.OnChange != nil {
-								o.OnChange(slices.Clone(*selected))
-							}
+		ui.Column().Style(s.Dynamic(func() s.Attr {
+			tok := *rt.tokens.Get()
+			trayBg, trayEdge := tok.Surface.Inset, tok.Border.Subtle
+			if tok.Traits.FlatRestingSurfaces {
+				trayBg, trayEdge = tok.Surface.Canvas, tok.Border.Base
+			}
+			if rt.readDisabled() {
+				trayEdge = tok.Disabled.Border
+			}
+			return s.Of(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.MinHeight(animatedTagTrayMinH),
+				s.Padding(animatedTagTrayPad, animatedTagTrayPad),
+				s.Radius(tok.Radius.Panel),
+				s.Background(trayBg),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(trayEdge),
+				s.Disabled(s.BorderColor(tok.Disabled.Border)),
+				animatedMotionAttr(rt.readReduced(), animatedTrayTransition, s.Attr{}, s.Attr{}),
+			)
+		})).Children(func() {
+			isEmpty := ui.NewMemo(func() bool { return len(rt.part.Get().selectedItems) == 0 })
+			renderAnimatedZoneGrid(rt, rt.labels.selEmpty, isEmpty, func() {
+				ui.For(rt.selectedIDs, func(id string) string { return id }, func(id string) {
+					lastItem := rt.part.Peek().byID[id]
+					readItem := func() AnimatedItem {
+						if it, ok := rt.part.Get().byID[id]; ok {
+							lastItem = it
+							return it
 						}
-						btn.OnClick(removeFn)
-						btn.OnShortcut(0, ui.KeyDelete, removeFn)
-						btn.OnShortcut(0, ui.KeyBackspace, removeFn)
+						return lastItem
 					}
+					btn, isBlocked := renderAnimatedSelectedPill(rt, id, readItem)
+					removeFn := func() {
+						if rt.selected == nil || isBlocked() {
+							return
+						}
+						cur := rt.selected.Peek()
+						if !slices.Contains(cur, id) {
+							return
+						}
+						p := rt.part.Peek()
+						idx, ok := p.selectedIndex[id]
+						if !ok {
+							return
+						}
+						next := slices.DeleteFunc(slices.Clone(cur), func(x string) bool { return x == id })
+						rt.selected.Set(next)
+						rt.focus.request(nextNeighborFocus(p.selectedItems, idx, zoneSelected, zoneAvailable, id))
+						if rt.opts.OnChange != nil {
+							rt.opts.OnChange(slices.Clone(next))
+						}
+					}
+					btn.OnClick(removeFn)
+					btn.OnShortcut(0, ui.KeyDelete, removeFn)
+					btn.OnShortcut(0, ui.KeyBackspace, removeFn)
 				})
 			})
+		})
 	})
 }
 
-func renderAnimatedAvailableZone(
-	c *ui.Context,
-	tok theme.Tokens,
-	st *animatedTagsState,
-	pool *handlepool.Pool,
-	part animatedPartition,
-	selected *[]string,
-	labels animatedZoneLabels,
-	o AnimatedTagsOptions,
-	trans animatedTagTransitions,
-	disabled, reduced bool,
-) {
+func renderAnimatedAvailableZone(rt *animatedTagsRuntime) {
 	// Available zone glides synchronously with Selected tray height changes.
-	c.Key("animated-tags-available-zone")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Transition(trans.availZone).Children(func() {
-		c.Key("available-header")
-		ui.Row(c).FillWidth().MinWidth(0).MinHeight(20).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, labels.availTitle).FontSize(tok.Typography.Caption).FontWeight(600).
-				TextColor(tok.Text.Secondary).SingleLine()
-			c.Key("available-count")
-			animatedCountBadge(c, tok, len(part.availableItems), false, disabled, reduced)
+	ui.Column().Style(s.Dynamic(func() s.Attr {
+		return s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(theme.SpaceTight),
+			animatedMotionAttr(rt.readReduced(), animatedAvailZoneTransition, s.Attr{}, s.Attr{}),
+		)
+	})).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(20), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
+			ui.Text(rt.labels.availTitle).Style(s.Dynamic(func() s.Attr {
+				tok := rt.tokens.Get()
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.FontWeight(s.Semibold),
+					s.TextColor(tok.Text.Secondary),
+					s.NoWrap(true),
+					s.MaxLines(1),
+				)
+			}))
+			animatedCountBadge(
+				rt,
+				func() int { return len(rt.part.Get().availableItems) },
+				constFalse,
+			)
 		})
 
-		renderAnimatedZoneGrid(c, tok, "available-grid", "available-empty", "available-list", labels.availEmpty, trans.empty, len(part.availableItems) == 0, func() {
-			for i, item := range part.availableItems {
-				idx := i
-				it := item
-				c.Key(it.ID)
-				handle := st.handleFor(pool, zoneAvailable, it.ID)
-				itemDisabled := disabled || it.Disabled
-				btn := renderAnimatedAvailablePill(c, tok, it, itemDisabled, reduced, trans.availableItem, handle)
+		isEmpty := ui.NewMemo(func() bool { return len(rt.part.Get().availableItems) == 0 })
+		renderAnimatedZoneGrid(rt, rt.labels.availEmpty, isEmpty, func() {
+			ui.For(rt.availableIDs, func(id string) string { return id }, func(id string) {
+				lastItem := rt.part.Peek().byID[id]
+				readItem := func() AnimatedItem {
+					if it, ok := rt.part.Get().byID[id]; ok {
+						lastItem = it
+						return it
+					}
+					return lastItem
+				}
+				btn, isBlocked := renderAnimatedAvailablePill(rt, id, readItem)
 				btn.OnClick(func() {
-					if itemDisabled || slices.Contains(*selected, it.ID) {
+					if rt.selected == nil || isBlocked() {
 						return
 					}
-					*selected = append(*selected, it.ID)
-					st.pendingFocus = nextNeighborFocus(part.availableItems, idx, zoneAvailable, zoneSelected, it.ID)
-					if o.OnChange != nil {
-						o.OnChange(slices.Clone(*selected))
+					cur := rt.selected.Peek()
+					if slices.Contains(cur, id) {
+						return
+					}
+					p := rt.part.Peek()
+					idx, ok := p.availableIndex[id]
+					if !ok {
+						return
+					}
+					next := append(slices.Clone(cur), id)
+					rt.selected.Set(next)
+					rt.focus.request(nextNeighborFocus(p.availableItems, idx, zoneAvailable, zoneSelected, id))
+					if rt.opts.OnChange != nil {
+						rt.opts.OnChange(slices.Clone(next))
 					}
 				})
-			}
+			})
 		})
 	})
 }
 
-// Keep the wrapping row continuously mounted in cell (1, 1) so even the first
-// entering item plays its full soft-focus entrance without remount snapping.
+// Keep the wrapping row continuously mounted in grid cell (1, 1) so even the
+// first entering item plays its full soft-focus entrance without remount snapping.
 func renderAnimatedZoneGrid(
-	c *ui.Context,
-	tok theme.Tokens,
-	gridKey, emptyKey, listKey, emptyText string,
-	emptyTrans ui.ElementTransition,
-	empty bool,
+	rt *animatedTagsRuntime,
+	readEmptyText func() string,
+	isEmpty *ui.Memo[bool],
 	renderItems func(),
 ) {
-	c.Key(gridKey)
-	ui.Grid(c).Columns(1).FillWidth().MinWidth(0).Children(func() {
-		if empty {
-			c.Key(emptyKey)
-			ui.Row(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).
-				MinHeight(animatedTagHeight).AlignItems(ui.Center).
-				Transition(emptyTrans).Children(func() {
-				ui.Text(c, emptyText).FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Muted).MinWidth(0)
+	ui.Box().Style(
+		s.Columns(s.Tracks(s.Fr(1))),
+		s.Width(s.Fill),
+		s.MinWidth(0),
+	).Children(func() {
+		ui.Show(isEmpty, func() {
+			ui.Row().Style(s.Dynamic(func() s.Attr {
+				return s.Of(
+					s.ColumnStart(1),
+					s.RowStart(1),
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(animatedTagHeight),
+					s.Align(s.Center),
+					animatedMotionAttr(rt.readReduced(), animatedEmptyTransition, animatedEmptyEnterAttr, animatedEmptyExitAttr),
+				)
+			})).Children(func() {
+				ui.Text(readEmptyText).Style(s.Dynamic(func() s.Attr {
+					tok := rt.tokens.Get()
+					return s.Of(
+						s.FontSize(tok.Typography.Caption),
+						s.TextColor(tok.Text.Muted),
+						s.MinWidth(0),
+					)
+				}))
 			})
-		}
-		c.Key(listKey)
-		ui.Row(c).ColumnStart(1).RowStart(1).FillWidth().MinWidth(0).
-			Wrap().Gap(animatedTagGap).AlignItems(ui.Center).Children(renderItems)
+		})
+		ui.Row().Style(
+			s.ColumnStart(1),
+			s.RowStart(1),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Wrap(true),
+			s.Gap(animatedTagGap),
+			s.Align(s.Center),
+		).Children(renderItems)
 	})
 }
 
-func renderAnimatedClearButton(
-	c *ui.Context,
-	tok theme.Tokens,
-	st *animatedTagsState,
-	clearLabel string,
-	clearTrans ui.ElementTransition,
-	disabled, hasRemovableSelected, reduced bool,
-	part animatedPartition,
-	selected *[]string,
-	o AnimatedTagsOptions,
-) {
-	c.Key("animated-tags-clear")
-	clearDisabled := disabled || (o.OnClear == nil && !hasRemovableSelected)
-	// The clear zone spans the animated pill body and follows its current bounds.
-	btn := button.Button(c, clearLabel, button.Options{
+func renderAnimatedClearButton(rt *animatedTagsRuntime) {
+	clearDisabled := ui.NewMemo(func() bool {
+		if rt.readDisabled() {
+			return true
+		}
+		return rt.opts.OnClear == nil && !rt.part.Get().hasRemovableSelected
+	})
+	btn := button.Button(rt.labels.clearLabel, button.Options{
 		Icon: icons.RotateCcw(),
 		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Compact,
-			Disabled:     clearDisabled,
-			ReduceMotion: reduced,
+			Variant:          button.Quiet,
+			Size:             button.Compact,
+			DisabledFunc:     clearDisabled.Get,
+			ReduceMotionFunc: rt.readReduced,
 		},
-	}).Bind(&st.clearHandle).Height(22).Transition(clearTrans)
+	})
+	rt.focus.clear.Bind(btn)
+	clearGuard := attachReleaseGuard(btn, func() bool {
+		return ui.Untrack(clearDisabled.Get) || rt.probe.DisabledPeek()
+	})
+	btn.Style(s.Dynamic(func() s.Attr {
+		return s.Of(
+			s.Height(22),
+			animatedMotionAttr(rt.readReduced(), animatedClearTransition, animatedClearEnterAttr, animatedClearExitAttr),
+		)
+	}))
 	btn.OnClick(func() {
-		if disabled {
+		if rt.selected == nil || ui.Untrack(clearDisabled.Get) || clearGuard.consumeBlocked() {
 			return
 		}
-		if o.OnClear != nil {
-			o.OnClear()
+		if rt.opts.OnClear != nil {
+			rt.opts.OnClear()
 			return
 		}
-		next := make([]string, 0, len(*selected))
+		p := rt.part.Peek()
+		cur := rt.selected.Peek()
+		next := make([]string, 0, len(cur))
 		changed := false
-		for _, id := range *selected {
-			if it, ok := part.byID[id]; ok && it.Disabled {
+		for _, id := range cur {
+			if it, ok := p.byID[id]; ok && it.Disabled {
 				next = append(next, id)
 			} else {
 				changed = true
@@ -195,29 +263,64 @@ func renderAnimatedClearButton(
 		if !changed {
 			return
 		}
-		*selected = next
-		if firstID := firstEnabledCatalogID(part.catalog, next); firstID != "" {
-			st.pendingFocus = pendingTagFocus{zone: zoneAvailable, id: firstID}
+		rt.selected.Set(next)
+		if firstID := firstEnabledCatalogID(p.catalog, next); firstID != "" {
+			rt.focus.request(pendingTagFocus{zone: zoneAvailable, id: firstID})
 		}
-		if o.OnChange != nil {
-			o.OnChange(slices.Clone(*selected))
+		if rt.opts.OnChange != nil {
+			rt.opts.OnChange(slices.Clone(next))
 		}
 	})
 }
 
-func animatedCountBadge(c *ui.Context, tok theme.Tokens, count int, emphasized, disabled, reduced bool) {
-	bg, edge, fg := tok.RestingSurface(tok.Surface.Base), tok.Border.Subtle, tok.Text.Muted
-	if emphasized && !disabled {
-		bg, edge, fg = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
-	} else if disabled {
-		bg, edge, fg = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text
-	}
-	ui.Row(c).MinHeight(18).Padding(0, 6).AlignItems(ui.Center).Justify(ui.Center).
-		Radius(theme.RadiusPill).Background(bg).Border(theme.BorderWidthBase, edge).
-		Children(func() {
-			motion.NumericText(c, strconv.Itoa(count), float64(count), motion.NumericOptions{
-				Tempo:        motion.NumericCompact,
-				ReduceMotion: reduced,
-			}).FontSize(tok.Typography.Micro).FontWeight(600).TextColor(fg).SingleLine()
+func animatedCountBadge(rt *animatedTagsRuntime, readCount func() int, readEmphasized func() bool) {
+	ui.Row().Style(s.Dynamic(func() s.Attr {
+		tok := *rt.tokens.Get()
+		dis := rt.readDisabled()
+		bg, edge, fg := tok.RestingSurface(tok.Surface.Base), tok.Border.Subtle, tok.Text.Muted
+		if readEmphasized() && !dis {
+			bg, edge, fg = tok.Selection.Surface, tok.Selection.Border, tok.Selection.Text
+		} else if dis {
+			bg, edge, fg = tok.Disabled.Surface, tok.Disabled.Border, tok.Disabled.Text
+		}
+		return s.Of(
+			s.MinHeight(18),
+			s.Padding(0, 6),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Radius(theme.RadiusPill),
+			s.Background(bg),
+			s.TextColor(fg),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(edge),
+			s.Disabled(
+				s.Background(tok.Disabled.Surface),
+				s.BorderColor(tok.Disabled.Border),
+				s.TextColor(tok.Disabled.Text),
+			),
+		)
+	})).DimDisabled(false).Children(func() {
+		countStyle := s.Dynamic(func() s.Attr {
+			tok := rt.tokens.Get()
+			return s.Of(
+				s.FontSize(tok.Typography.Micro),
+				s.FontWeight(s.Semibold),
+				s.NoWrap(true),
+				s.MaxLines(1),
+			)
 		})
+		readCountText := func() string { return strconv.Itoa(readCount()) }
+		ui.Show(rt.readReduced, func() {
+			ui.Text(readCountText).Style(s.FontFeatures("tnum"), countStyle)
+		}, func() {
+			motion.NumericText(
+				readCountText,
+				func() float64 { return float64(readCount()) },
+				motion.NumericOptions{
+					Tempo:            motion.NumericCompact,
+					ReduceMotionFunc: rt.readReduced,
+				},
+			).Style(countStyle)
+		})
+	})
 }

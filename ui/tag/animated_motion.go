@@ -1,6 +1,7 @@
 package tag
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,73 +24,53 @@ var (
 	animatedTagReflowSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.14}}
 	animatedTagTraySpring   = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.08}}
 	animatedTagExitEase     = ui.CubicBezier(.22, 1, .36, 1)
-	animatedTagInstant      = ui.ElementTransition{Duration: -1, ExitDuration: -1}
+
+	animatedTrayTransition = &ui.Transition{
+		Animation: animatedTagTraySpring,
+		Height:    true,
+		Colors:    true,
+	}
+	animatedAvailZoneTransition = &ui.Transition{
+		Animation: animatedTagTraySpring,
+		Position:  true,
+	}
+	animatedEmptyTransition = &ui.Transition{
+		Animation:    ui.Animation{Duration: theme.DurationNormal, Ease: animatedTagExitEase},
+		Opacity:      true,
+		ExitDuration: theme.DurationFast,
+		ExitEase:     animatedTagExitEase,
+	}
+	animatedClearTransition = &ui.Transition{
+		Animation:    ui.Animation{Duration: theme.DurationNormal, Ease: animatedTagExitEase},
+		Colors:       true,
+		Opacity:      true,
+		Pose:         true,
+		ExitDuration: theme.DurationFast,
+		ExitEase:     animatedTagExitEase,
+	}
+	animatedItemTransition = &ui.Transition{
+		Animation:    animatedTagReflowSpring,
+		Position:     true,
+		Colors:       true,
+		Opacity:      true,
+		Pose:         true,
+		ExitDuration: theme.DurationNormal,
+		ExitEase:     animatedTagExitEase,
+	}
+
+	animatedEmptyEnterAttr    = s.Enter(s.Opacity(0), s.Blur(3))
+	animatedEmptyExitAttr     = s.Exit(s.Opacity(0), s.Blur(3))
+	animatedClearEnterAttr    = s.Enter(s.Opacity(0), s.Scale(0.92), s.Blur(2.5))
+	animatedClearExitAttr     = s.Exit(s.Opacity(0), s.Scale(0.92), s.Blur(2.5))
+	animatedSelectedEnterAttr = s.Enter(s.Y(8), s.Scale(0.90), s.Opacity(0), s.Blur(animatedTagBlurSigma))
+	animatedSelectedExitAttr  = s.Exit(s.Y(6), s.Scale(0.90), s.Opacity(0), s.Blur(animatedTagBlurSigma))
+	animatedAvailEnterAttr    = s.Enter(s.Y(-8), s.Scale(0.90), s.Opacity(0), s.Blur(animatedTagBlurSigma))
+	animatedAvailExitAttr     = s.Exit(s.Y(-6), s.Scale(0.90), s.Opacity(0), s.Blur(animatedTagBlurSigma))
 )
 
-type animatedTagTransitions struct {
-	tray          ui.ElementTransition
-	availZone     ui.ElementTransition
-	empty         ui.ElementTransition
-	clear         ui.ElementTransition
-	selectedItem  ui.ElementTransition
-	availableItem ui.ElementTransition
-}
-
-func buildAnimatedTagTransitions(reduced bool) animatedTagTransitions {
+func animatedMotionAttr(reduced bool, trans *ui.Transition, enterAttr, exitAttr s.Attr) s.Attr {
 	if reduced {
-		return animatedTagTransitions{
-			tray:          animatedTagInstant,
-			availZone:     animatedTagInstant,
-			empty:         animatedTagInstant,
-			clear:         animatedTagInstant,
-			selectedItem:  animatedTagInstant,
-			availableItem: animatedTagInstant,
-		}
+		return s.Of(ui.Animate(nil), s.Enter(), s.Exit())
 	}
-	return animatedTagTransitions{
-		tray: ui.ElementTransition{
-			Height:    true,
-			Colors:    true,
-			Animation: &animatedTagTraySpring,
-		},
-		availZone: ui.ElementTransition{
-			Position:  true,
-			Animation: &animatedTagTraySpring,
-		},
-		empty: ui.ElementTransition{
-			Duration:     theme.DurationNormal,
-			Ease:         animatedTagExitEase,
-			ExitDuration: theme.DurationFast,
-			ExitEase:     animatedTagExitEase,
-			Enter:        &ui.Motion{Opacity: 0, Blur: 3},
-			Exit:         &ui.Motion{Opacity: 0, Blur: 3},
-		},
-		clear: ui.ElementTransition{
-			Colors:       true,
-			Duration:     theme.DurationNormal,
-			Ease:         animatedTagExitEase,
-			ExitDuration: theme.DurationFast,
-			ExitEase:     animatedTagExitEase,
-			Enter:        &ui.Motion{Opacity: 0, Scale: 0.92, Blur: 2.5},
-			Exit:         &ui.Motion{Opacity: 0, Scale: 0.92, Blur: 2.5},
-		},
-		selectedItem: ui.ElementTransition{
-			Position:     true,
-			Colors:       true,
-			Animation:    &animatedTagReflowSpring,
-			ExitDuration: theme.DurationNormal,
-			ExitEase:     animatedTagExitEase,
-			Enter:        &ui.Motion{Y: 8, Scale: 0.90, Opacity: 0, Blur: animatedTagBlurSigma},
-			Exit:         &ui.Motion{Y: 6, Scale: 0.90, Opacity: 0, Blur: animatedTagBlurSigma},
-		},
-		availableItem: ui.ElementTransition{
-			Position:     true,
-			Colors:       true,
-			Animation:    &animatedTagReflowSpring,
-			ExitDuration: theme.DurationNormal,
-			ExitEase:     animatedTagExitEase,
-			Enter:        &ui.Motion{Y: -8, Scale: 0.90, Opacity: 0, Blur: animatedTagBlurSigma},
-			Exit:         &ui.Motion{Y: -6, Scale: 0.90, Opacity: 0, Blur: animatedTagBlurSigma},
-		},
-	}
+	return s.Of(ui.Animate(trans), enterAttr, exitAttr)
 }

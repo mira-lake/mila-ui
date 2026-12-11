@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -15,36 +17,30 @@ func TestBannerTonesBorderlessAndActions(t *testing.T) {
 	clicked := 0
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				ui.Column(c).Fill().Padding(16).Gap(10).Children(func() {
-					c.Key("warn")
-					surface.Banner(c, surface.BannerOptions{
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+					surface.Banner(surface.BannerOptions{
 						Tone:    surface.BannerWarning,
 						Message: "Branch differs across nodes",
 						Actions: func() {
-							c.Key("switch")
-							button.Button(c, "Switch node", button.Options{
+							button.Button("Switch node", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: true},
 							}).OnClick(func() { clicked++ })
 						},
 					})
-					c.Key("danger")
-					surface.Banner(c, surface.BannerOptions{
+					surface.Banner(surface.BannerOptions{
 						Tone:    surface.BannerDanger,
 						Title:   "Validation error",
 						Message: "Path cannot be empty",
 					}).Label("Validation error")
-					c.Key("quiet")
-					surface.Banner(c, surface.BannerOptions{
+					surface.Banner(surface.BannerOptions{
 						Tone:       surface.BannerNeutral,
 						Icon:       icons.Globe(),
 						Message:    "First launch auto-clones repository",
 						Borderless: true,
 					})
 				})
-			}, 640, 320)
+			}, testkit.WithSize(640, 320), testkit.WithMode(mode))
 
 			if !tt.HasText("Branch differs across nodes") || !tt.HasText("Path cannot be empty") || !tt.HasText("First launch auto-clones repository") {
 				t.Fatalf("missing banner texts: %v", tt.Texts())
@@ -53,9 +49,7 @@ func TestBannerTonesBorderlessAndActions(t *testing.T) {
 				t.Fatal("danger banner must expose RoleAlert in accessibility tree")
 			}
 			before := clicked
-			if err := tt.Click("Switch node"); err != nil {
-				t.Fatalf("click banner action: %v", err)
-			}
+			tt.MustClick("Switch node")
 			if clicked != before+1 {
 				t.Fatalf("banner action did not fire: clicked=%d", clicked)
 			}
@@ -67,41 +61,41 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 	const longMsg = "A deliberately long borderless hint message that wraps across multiple lines when Wrap is enabled"
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
 			actions := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Gap(10).Children(func() {
-					c.Key("with-icon")
-					surface.Banner(c, surface.BannerOptions{
+			var tok theme.Tokens
+			tt := testkit.New(t, func() {
+				tokens := theme.TokensOf()
+				tok = *tokens.Peek()
+				ui.Column().Style(
+					s.Size(s.Fill, s.Fill),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+					s.Padding(12),
+					s.Gap(10),
+				).Children(func() {
+					surface.Banner(surface.BannerOptions{
 						Tone:    surface.BannerDanger,
 						Icon:    icons.Globe(),
 						Message: "With icon",
 					}).Label("Alert with icon")
-					c.Key("hide-icon")
-					surface.Banner(c, surface.BannerOptions{
+					surface.Banner(surface.BannerOptions{
 						Tone:     surface.BannerDanger,
 						Icon:     icons.Globe(),
 						HideIcon: true,
 						Message:  "No icon",
 					}).Label("Alert without icon")
-					c.Key("status-no-icon")
-					surface.Banner(c, surface.BannerOptions{
+					surface.Banner(surface.BannerOptions{
 						Tone:     surface.BannerInfo,
 						HideIcon: true,
 						Message:  "Status no icon",
 					}).Label("Status without icon")
-					ui.Column(c).Width(180).Gap(6).Children(func() {
-						c.Key("borderless-single")
-						surface.Banner(c, surface.BannerOptions{
+					ui.Column().Style(s.Width(180), s.Gap(6)).Children(func() {
+						surface.Banner(surface.BannerOptions{
 							Tone:       surface.BannerNeutral,
 							HideIcon:   true,
 							Borderless: true,
 							Message:    longMsg,
 						}).Label("Borderless single")
-						c.Key("borderless-wrap")
-						surface.Banner(c, surface.BannerOptions{
+						surface.Banner(surface.BannerOptions{
 							Tone:       surface.BannerNeutral,
 							HideIcon:   true,
 							Borderless: true,
@@ -109,20 +103,18 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 							Message:    longMsg,
 						}).Label("Borderless wrap")
 					})
-					c.Key("flush")
-					surface.Banner(c, surface.BannerOptions{
+					surface.Banner(surface.BannerOptions{
 						Tone:    surface.BannerInfo,
 						Flush:   true,
 						Message: "Flush strip",
 						Actions: func() {
-							c.Key("retry")
-							button.Button(c, "Retry", button.Options{
+							button.Button("Retry", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: true},
 							}).OnClick(func() { actions++ })
 						},
 					}).Label("Flush banner")
 				})
-			}, 420, 380)
+			}, testkit.WithSize(420, 380), testkit.WithMode(mode))
 
 			// HideIcon suppresses both default and custom icons without leaving a leading gap,
 			// while preserving RoleAlert (Danger) and RoleStatus (Info).
@@ -132,31 +124,22 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleStatus, "Status without icon"); !ok {
 				t.Fatal("HideIcon info banner lost RoleStatus")
 			}
-			withText, ok1 := tt.Find("With icon")
-			noIconText, ok2 := tt.Find("No icon")
-			if !ok1 || !ok2 {
-				t.Fatalf("missing HideIcon texts: with=%v without=%v", ok1, ok2)
-			}
+			withText := tt.MustFind("With icon")
+			noIconText := tt.MustFind("No icon")
 			if noIconText.X >= withText.X-8 {
 				t.Fatalf("HideIcon left icon placeholder gap: withText.X=%.1f noIconText.X=%.1f", withText.X, noIconText.X)
 			}
 
 			// Borderless+Wrap allows multi-line wrapping unlike single-line borderless.
-			singleBox, ok1 := tt.AccessByRole(ui.RoleStatus, "Borderless single")
-			wrapBox, ok2 := tt.AccessByRole(ui.RoleStatus, "Borderless wrap")
-			if !ok1 || !ok2 {
-				t.Fatalf("missing borderless banners: single=%v wrap=%v", ok1, ok2)
-			}
+			singleBox := tt.MustAccessByRole(ui.RoleStatus, "Borderless single")
+			wrapBox := tt.MustAccessByRole(ui.RoleStatus, "Borderless wrap")
 			if wrapBox.Bounds.H <= singleBox.Bounds.H*1.5 {
 				t.Fatalf("Borderless+Wrap did not wrap: singleH=%.1f wrapH=%.1f", singleBox.Bounds.H, wrapBox.Bounds.H)
 			}
 
 			// Flush removes rounded outer corners/top border and keeps semantic fill,
 			// bottom 1px Border.Subtle hairline, and interactive Actions.
-			flushBox, ok := tt.AccessByRole(ui.RoleStatus, "Flush banner")
-			if !ok {
-				t.Fatal("missing flush banner")
-			}
+			flushBox := tt.MustAccessByRole(ui.RoleStatus, "Flush banner")
 			img := tt.Image()
 			wantBg := theme.Composite(tok.Status.Info.Surface, tok.Surface.Canvas)
 			wantBgRGBA := color.RGBA{R: wantBg.R, G: wantBg.G, B: wantBg.B, A: 255}
@@ -176,12 +159,48 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 			if !within1(bottomMid, wantBottomRGBA) {
 				t.Fatalf("flush bottom edge = %v, want Border.Subtle %v", bottomMid, wantBottomRGBA)
 			}
-			if err := tt.Click("Retry"); err != nil {
-				t.Fatalf("click flush banner action: %v", err)
-			}
+			tt.MustClick("Retry")
 			if actions != 1 {
 				t.Fatalf("flush banner action count = %d, want 1", actions)
 			}
 		})
+	}
+}
+
+func TestBannerReactiveToneAndLiveThemeSwitch(t *testing.T) {
+	tone := ui.NewSignal(surface.BannerInfo)
+	msg := ui.NewSignal("Initial status")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+			surface.Banner(surface.BannerOptions{
+				ToneFunc:    tone.Get,
+				MessageFunc: msg.Get,
+			}).Label("Live banner")
+		})
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceLight))
+
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Live banner"); !ok {
+		t.Fatal("expected RoleStatus for info banner")
+	}
+	tone.Set(surface.BannerDanger)
+	msg.Set("Escalated alert")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleAlert, "Live banner"); !ok {
+		t.Fatal("expected RoleAlert after switching tone to BannerDanger")
+	}
+	if !tt.HasText("Escalated alert") {
+		t.Fatal("reactive message did not update")
+	}
+
+	lightPx := tt.Image().RGBAAt(24, 24)
+	tt.SetMode(theme.AppearanceDark)
+	darkPx := tt.Image().RGBAAt(24, 24)
+	tt.SetMode(theme.AppearanceBlack)
+	blackPx := tt.Image().RGBAAt(24, 24)
+	if lightPx == darkPx {
+		t.Fatalf("live Light->Dark switch did not repaint banner: both %v", lightPx)
+	}
+	if blackPx == lightPx {
+		t.Fatalf("live Dark->Black switch did not repaint banner: both %v", blackPx)
 	}
 }

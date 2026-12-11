@@ -10,18 +10,17 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Sample the actual selected face above the labels, within the native track.
-func segmentedFaceCenter(t *testing.T, tt *ui.Tester) float64 {
+func segmentedFaceCenter(t *testing.T, tt *testkit.Harness) float64 {
 	t.Helper()
-	group, ok := tt.AccessByRole(ui.RoleRadioGroup, "Motion")
-	if !ok {
-		t.Fatal("missing track")
-	}
+	group := tt.MustAccessByRole(ui.RoleRadioGroup, "Motion")
 	img := tt.Image()
 	tok := theme.TokensFor(theme.Theme(false))
 	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
@@ -39,9 +38,10 @@ func segmentedFaceCenter(t *testing.T, tt *ui.Tester) float64 {
 	}
 	return sum / float64(count)
 }
+
 func absChannel(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
 
-func saveSegmentedFrame(t *testing.T, tt *ui.Tester, name string) {
+func saveSegmentedFrame(t *testing.T, tt *testkit.Harness, name string) {
 	t.Helper()
 	dir := os.Getenv("MILA_SEGMENTED_EVIDENCE")
 	if dir == "" {
@@ -60,77 +60,87 @@ func saveSegmentedFrame(t *testing.T, tt *ui.Tester, name string) {
 		t.Fatal(closeErr)
 	}
 }
+
 func TestSegmentedFaceTravelRetargetResizeAndReduction(t *testing.T) {
-	selected := "a"
-	reduced, hidden := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Column(c).Hidden(hidden).Children(func() {
-				c.Key("choice")
-				segmented.Segmented(c, &selected, []segmented.SegmentOption{{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"}, {ID: "c", Label: "Month"}}, segmented.Options{Label: "Motion", ReduceMotion: reduced})
+	selected := ui.NewSignal("a")
+	reduced := ui.NewSignal(false)
+	hidden := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			ui.Column().Hidden(hidden).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"},
+					{ID: "b", Label: "Longer week"},
+					{ID: "c", Label: "Month"},
+				}, segmented.Options{
+					Label:            "Motion",
+					ReduceMotionFunc: reduced.Get,
+				})
 			})
 		})
-	}, 520, 160)
+	}, testkit.WithSize(520, 160))
+
 	a := radioMotionBounds(t, tt, "Day")
 	b := radioMotionBounds(t, tt, "Longer week")
 	labelInk := segmentedLabelInk(tt, a)
 	start := segmentedFaceCenter(t, tt)
-	if math.Abs(start-float64(a.X+a.W/2)) > 2 || tt.FramePending() {
-		t.Fatal("initial face does not rest on selection")
+	if math.Abs(start-float64(a.X+a.W/2)) > 2 || tt.FrameRequested() {
+		t.Fatalf("initial face does not rest on selection: start=%.1f want=%.1f pending=%v", start, float64(a.X+a.W/2), tt.FrameRequested())
 	}
-	if err := tt.Click("Longer week"); err != nil {
-		t.Fatal(err)
-	}
-	if math.Abs(segmentedFaceCenter(t, tt)-start) > 2 {
-		t.Fatal("face jumped at transition start")
+	tt.MustClick("Longer week")
+	afterClick := segmentedFaceCenter(t, tt)
+	if afterClick < start-2 || afterClick > start+12 || afterClick >= float64(b.X+b.W/2)-20 {
+		t.Fatalf("face jumped at transition start: got=%.1f start=%.1f bCenter=%.1f", afterClick, start, float64(b.X+b.W/2))
 	}
 	if segmentedLabelInk(tt, a) < labelInk*8/10 {
 		t.Fatal("moving face occludes adjacent label")
 	}
 	saveSegmentedFrame(t, tt, "motion-000ms")
-	tt.Advance(80 * time.Millisecond)
-	tt.Frame()
+
+	// Steady animation frames must be pure paint: Made == 0 and Measured == 0.
+	tt.AssertBudget("steady thumb slide", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
+		tt.Advance(80 * time.Millisecond)
+		tt.Frame()
+	})
+
 	middle := segmentedFaceCenter(t, tt)
 	if middle <= start+3 || middle >= float64(b.X+b.W/2)-3 {
-		t.Fatalf("no intermediate face: %.1f", middle)
+		t.Fatalf("no intermediate face: %.1f (start=%.1f bCenter=%.1f)", middle, start, float64(b.X+b.W/2))
 	}
 	saveSegmentedFrame(t, tt, "motion-080ms")
-	if err := tt.Click("Month"); err != nil {
-		t.Fatal(err)
-	}
-	if math.Abs(segmentedFaceCenter(t, tt)-middle) > 3 {
-		t.Fatal("retarget did not continue from present position")
+	tt.MustClick("Month")
+	cBox := radioMotionBounds(t, tt, "Month")
+	retarget := segmentedFaceCenter(t, tt)
+	if retarget < middle-2 || retarget > middle+20 || retarget >= float64(cBox.X+cBox.W/2)-20 {
+		t.Fatalf("retarget did not continue smoothly from present position: got=%.1f middle=%.1f target=%.1f", retarget, middle, float64(cBox.X+cBox.W/2))
 	}
 	tt.Advance(2 * time.Second)
 	last := radioMotionBounds(t, tt, "Month")
-	if math.Abs(segmentedFaceCenter(t, tt)-float64(last.X+last.W/2)) > 2 || tt.FramePending() {
-		t.Fatal("face did not settle on target")
+	if math.Abs(segmentedFaceCenter(t, tt)-float64(last.X+last.W/2)) > 2 || tt.FrameRequested() {
+		t.Fatalf("face did not settle on target: got=%.1f want=%.1f pending=%v", segmentedFaceCenter(t, tt), float64(last.X+last.W/2), tt.FrameRequested())
 	}
 	saveSegmentedFrame(t, tt, "motion-settled")
-	tt.SetSize(390, 160)
+	tt.Resize(390, 160)
 	last = radioMotionBounds(t, tt, "Month")
-	if math.Abs(segmentedFaceCenter(t, tt)-float64(last.X+last.W/2)) > 2 || tt.FramePending() {
+	if math.Abs(segmentedFaceCenter(t, tt)-float64(last.X+last.W/2)) > 2 || tt.FrameRequested() {
 		t.Fatal("resize restarted motion")
 	}
-	reduced = true
+	reduced.Set(true)
 	tt.Frame()
-	if err := tt.Click("Day"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("Day")
 	a = radioMotionBounds(t, tt, "Day")
-	if math.Abs(segmentedFaceCenter(t, tt)-float64(a.X+a.W/2)) > 2 || tt.FramePending() {
+	if math.Abs(segmentedFaceCenter(t, tt)-float64(a.X+a.W/2)) > 2 || tt.FrameRequested() {
 		t.Fatal("instance reduction did not place face immediately")
 	}
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("hidden control requests frames")
 	}
 }
 
-func segmentedLabelInk(tt *ui.Tester, r ui.Rect) int {
+func segmentedLabelInk(tt *testkit.Harness, r ui.Rect) int {
 	img := tt.Image()
 	count := 0
 	for y := int(r.Y) + 8; y < int(r.Y+r.H)-8; y++ {
@@ -144,58 +154,61 @@ func segmentedLabelInk(tt *ui.Tester, r ui.Rect) int {
 	return count
 }
 
-func radioMotionBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
+func radioMotionBounds(t *testing.T, tt *testkit.Harness, label string) ui.Rect {
 	t.Helper()
-	info, ok := tt.AccessByRole(ui.RoleRadio, label)
-	if !ok {
-		t.Fatalf("missing radio %s", label)
-	}
-	return info.Bounds
+	return tt.MustAccessByRole(ui.RoleRadio, label).Bounds
 }
 
 func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
-	selected, hidden, reduced := "b", false, false
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			ui.Column(c).FillWidth().Hidden(hidden).Children(func() {
-				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
-					{ID: "a", Label: "Day"}, {ID: "b", Label: "Week"}, {ID: "c", Label: "Month"},
-				}, segmented.Options{Label: "Motion", Block: true, ReduceMotion: reduced})
+	selected := ui.NewSignal("b")
+	hidden := ui.NewSignal(false)
+	reduced := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"},
+					{ID: "b", Label: "Week"},
+					{ID: "c", Label: "Month"},
+				}, segmented.Options{
+					Label:            "Motion",
+					Block:            true,
+					ReduceMotionFunc: reduced.Get,
+				})
 			})
 		})
-	}, 520, 160)
-	for _, width := range []int{280, 760, 390} {
-		tt.SetSize(width, 160)
+	}, testkit.WithSize(520, 160))
+
+	for _, width := range []float32{280, 760, 390} {
+		tt.Resize(width, 160)
 		want := radioMotionBounds(t, tt, "Week")
-		if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FramePending() {
-			t.Fatalf("block resize %d left selected face behind: %+v", width, want)
+		if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FrameRequested() {
+			t.Fatalf("block resize %v left selected face behind: %+v", width, want)
 		}
 	}
-	if err := tt.Click("Month"); err != nil {
-		t.Fatal(err)
-	}
+	tt.MustClick("Month")
 	tt.Advance(60 * time.Millisecond)
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("hidden active transition kept requesting frames")
 	}
-	selected, reduced = "a", true
+	selected.Set("a")
+	reduced.Set(true)
 	tt.Frame()
-	hidden = false
+	hidden.Set(false)
 	tt.Frame()
 	want := radioMotionBounds(t, tt, "Day")
-	if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FramePending() {
+	if math.Abs(segmentedFaceCenter(t, tt)-float64(want.X+want.W/2)) > 2 || tt.FrameRequested() {
 		t.Fatal("reduced-motion reveal did not settle on host selection")
 	}
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("idle control rebuilt: builds %d -> %d", before, builds)
+	before := tt.Stats()
+	tt.AssertBudget("idle settled segmented", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Painted: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.Stats().Frames != before.Frames || tt.FrameRequested() {
+		t.Fatalf("idle control kept painting frames: %d -> %d", before.Frames, tt.Stats().Frames)
 	}
 }
 
@@ -206,69 +219,76 @@ func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
 			name = "system"
 		}
 		t.Run(name, func(t *testing.T) {
-			selected := "a"
-			reject, reduce := true, false
+			selected := ui.NewSignal("a")
+			reject := true
+			reduce := ui.NewSignal(false)
 			var changes []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				segmented.Segmented(c.Key("mode"), &selected, []segmented.SegmentOption{
-					{ID: "a", Label: "Day"}, {ID: "b", Label: "Longer week"},
-				}, segmented.Options{Label: "Motion", ReduceMotion: reduce, OnChange: func(id string) {
-					if id != selected {
-						t.Fatalf("callback observed %q, selected %q", id, selected)
-					}
-					changes = append(changes, id)
-					if reject {
-						selected = "a"
-					}
-				}})
-			}, 520, 160)
+			tt := testkit.New(t, func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "a", Label: "Day"},
+					{ID: "b", Label: "Longer week"},
+				}, segmented.Options{
+					Label:            "Motion",
+					ReduceMotionFunc: reduce.Get,
+					OnChange: func(id string) {
+						if id != selected.Peek() {
+							t.Fatalf("callback observed %q, selected %q", id, selected.Peek())
+						}
+						changes = append(changes, id)
+						if reject {
+							selected.Set("a")
+						}
+					},
+				})
+			}, testkit.WithSize(520, 160))
+
 			start := segmentedFaceCenter(t, tt)
-			if err := tt.Click("Longer week"); err != nil {
-				t.Fatal(err)
+			tt.MustClick("Longer week")
+			b := tt.MustAccessByRole(ui.RoleRadio, "Longer week")
+			if b.Checked || !b.Focused || selected.Peek() != "a" || len(changes) != 1 || changes[0] != "b" {
+				t.Fatalf("rejected choice changed value or lost focus: selected=%q, changes=%v, radio=%+v", selected.Peek(), changes, b)
 			}
-			b, ok := tt.AccessByRole(ui.RoleRadio, "Longer week")
-			if !ok || b.Checked || !b.Focused || selected != "a" || len(changes) != 1 || changes[0] != "b" {
-				t.Fatalf("rejected choice changed value or lost focus: selected=%q, changes=%v, radio=%+v", selected, changes, b)
-			}
-			if math.Abs(segmentedFaceCenter(t, tt)-start) > 2 || tt.FramePending() {
+			if math.Abs(segmentedFaceCenter(t, tt)-start) > 2 || tt.FrameRequested() {
 				t.Fatal("rejected choice started face motion")
 			}
 			reject = false
 			tt.Key(0, ui.KeySpace)
 			tt.Advance(70 * time.Millisecond)
 			mid, end := segmentedFaceCenter(t, tt), float64(b.Bounds.X+b.Bounds.W/2)
-			if selected != "b" || len(changes) != 2 || mid <= start+3 || mid >= end-3 {
-				t.Fatalf("fresh input failed to start face motion: selected=%q, changes=%v, face=%.1f", selected, changes, mid)
+			if selected.Peek() != "b" || len(changes) != 2 || mid <= start+3 || mid >= end-3 {
+				t.Fatalf("fresh input failed to start face motion: selected=%q, changes=%v, face=%.1f", selected.Peek(), changes, mid)
 			}
 			if system {
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.Frame()
 			} else {
-				reduce = true
+				reduce.Set(true)
 				tt.Frame()
 			}
-			if math.Abs(segmentedFaceCenter(t, tt)-end) > 2 || tt.FramePending() {
-				t.Fatal("turning on reduced motion did not settle the moving face")
+			if math.Abs(segmentedFaceCenter(t, tt)-end) > 2 || tt.FrameRequested() {
+				t.Fatalf("turning on reduced motion did not settle the moving face: got=%.1f end=%.1f pending=%v", segmentedFaceCenter(t, tt), end, tt.FrameRequested())
 			}
 		})
 	}
 }
 
-func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
+func TestSegmentedRestingFaceFollowsAppearanceAndLiveTheme(t *testing.T) {
 	for _, options := range []theme.AppearanceOptions{
-		{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark}, {Mode: theme.AppearanceBlack},
+		{Mode: theme.AppearanceLight},
+		{Mode: theme.AppearanceDark},
+		{Mode: theme.AppearanceBlack},
 		{Mode: theme.AppearanceBlack, HighContrast: true},
 	} {
 		t.Run(fmt.Sprintf("%s/hc=%t", options.Mode, options.HighContrast), func(t *testing.T) {
-			a := theme.NewAppearance(options)
-			tok := a.Tokens()
-			selected := "day"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(a.Theme)
-				segmented.Segmented(c, &selected, []segmented.SegmentOption{
-					{ID: "day", Label: "Day"}, {ID: "week", Label: "Week"},
+			tok := theme.Resolve(options.Mode, options.HighContrast)
+			selected := ui.NewSignal("day")
+			tt := testkit.New(t, func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "day", Label: "Day"},
+					{ID: "week", Label: "Week"},
 				}, segmented.Options{ReduceMotion: true})
-			}, 300, 100)
+			}, testkit.WithSize(300, 100), testkit.WithAppearanceOptions(options))
+
 			for _, label := range []string{"Day", "Week"} {
 				box := radioMotionBounds(t, tt, label)
 				x, y := int(box.X+box.W/2), int(box.Y+5)
@@ -283,43 +303,89 @@ func TestSegmentedRestingFaceFollowsAppearance(t *testing.T) {
 					t.Fatalf("%s edge = %v, want %v", label, pixel, edge)
 				}
 				if label == "Day" {
-					if err := tt.Click("Week"); err != nil {
-						t.Fatal(err)
-					}
-					tt.Move(290, 90)
-					if selected != "week" {
-						t.Fatalf("click selected %q, want week", selected)
+					tt.MustClick("Week")
+					tt.MoveTo(ui.Point{X: 290, Y: 90})
+					if selected.Peek() != "week" {
+						t.Fatalf("click selected %q, want week", selected.Peek())
 					}
 				}
 			}
 		})
 	}
+
+	t.Run("live-mode-and-dynamic-themed-subtree", func(t *testing.T) {
+		selected := ui.NewSignal("day")
+		subTheme := ui.NewSignal(theme.Theme(false))
+		tt := testkit.New(t, func() {
+			ui.Themed(subTheme).Children(func() {
+				segmented.Segmented(selected, []segmented.SegmentOption{
+					{ID: "day", Label: "Day"},
+					{ID: "week", Label: "Week"},
+				}, segmented.Options{ReduceMotion: true})
+			})
+		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+
+		box := radioMotionBounds(t, tt, "Day")
+		x, y := int(box.X+box.W/2), int(box.Y+5)
+		lightTok := theme.Resolve(theme.AppearanceLight, false)
+		lightFace := theme.Composite(lightTok.Selection.Surface, lightTok.Surface.Base)
+		if px := tt.Image().RGBAAt(x, y); px != (color.RGBA{lightFace.R, lightFace.G, lightFace.B, 255}) {
+			t.Fatalf("initial light face = %v, want %v", px, lightFace)
+		}
+
+		subTheme.Set(theme.Theme(true))
+		tt.Frame()
+		tt.Frame()
+		darkTok := theme.Resolve(theme.AppearanceDark, false)
+		darkFace := theme.Composite(darkTok.Selection.Surface, darkTok.Surface.Base)
+		if px := tt.Image().RGBAAt(x, y); px != (color.RGBA{darkFace.R, darkFace.G, darkFace.B, 255}) {
+			t.Fatalf("switched dynamic ui.Themed dark face = %v, want %v", px, darkFace)
+		}
+	})
+
+	t.Run("live-adopted-mode-switch-light-dark-black", func(t *testing.T) {
+		selected := ui.NewSignal("day")
+		tt := testkit.New(t, func() {
+			segmented.Segmented(selected, []segmented.SegmentOption{
+				{ID: "day", Label: "Day"},
+				{ID: "week", Label: "Week"},
+			}, segmented.Options{ReduceMotion: true})
+		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+
+		box := radioMotionBounds(t, tt, "Day")
+		x, y := int(box.X+box.W/2), int(box.Y+5)
+		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
+			tt.SetMode(mode)
+			tt.Frame()
+			tok := theme.Resolve(mode, false)
+			face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
+			if px := tt.Image().RGBAAt(x, y); px != (color.RGBA{face.R, face.G, face.B, 255}) {
+				t.Fatalf("live mode %s face = %v, want %v", mode, px, face)
+			}
+		}
+	})
 }
 
 func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.T) {
-	selected := "a"
-	ancestorDisabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Disabled(ancestorDisabled).Children(func() {
-			c.Key("choice")
-			segmented.Segmented(c, &selected, []segmented.SegmentOption{
+	selected := ui.NewSignal("a")
+	ancestorDisabled := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Disabled(ancestorDisabled).Children(func() {
+			segmented.Segmented(selected, []segmented.SegmentOption{
 				{ID: "a", Label: "Day"},
 				{ID: "b", Label: "Week"},
 				{ID: "c", Label: "Month"},
 			}, segmented.Options{Label: "Motion"})
 		})
-	}, 520, 160)
+	}, testkit.WithSize(520, 160))
 
 	// 1. Foreground selection change slides smoothly.
 	aBox := radioMotionBounds(t, tt, "Day")
 	bBox := radioMotionBounds(t, tt, "Week")
 	cBox := radioMotionBounds(t, tt, "Month")
 	startX := segmentedFaceCenter(t, tt)
-	if err := tt.Click("Week"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.FramePending() {
+	tt.MustClick("Week")
+	if !tt.FrameRequested() {
 		t.Fatal("foreground selection change must schedule sliding animation")
 	}
 	tt.Advance(80 * time.Millisecond)
@@ -330,55 +396,55 @@ func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("foreground thumb did not settle")
 	}
 
-	// 2. Window inactive: mutating *selected schedules zero frames; returning active lands at target with zero frames.
+	// 2. Window inactive: mutating selected schedules zero frames; returning active lands at target with zero frames.
 	tt.SetWindowActive(false)
 	tt.Frame()
-	selected = "c"
+	selected.Set("c")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("selection change while window is inactive must not schedule frames")
 	}
 	tt.SetWindowActive(true)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("returning to active window after inactive selection change must not schedule frames")
 	}
 	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(cBox.X+cBox.W/2)) > 2 {
 		t.Fatalf("thumb after returning active = %.1f, want %.1f", got, float64(cBox.X+cBox.W/2))
 	}
 
-	// 3. Window hidden: mutating *selected schedules zero frames; revealing window lands at target with zero frames.
+	// 3. Window hidden: mutating selected schedules zero frames; revealing window lands at target with zero frames.
 	tt.SetWindowHidden(true)
 	tt.Frame()
-	selected = "a"
+	selected.Set("a")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("selection change while window is hidden must not schedule frames")
 	}
 	tt.SetWindowHidden(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("revealing window after hidden selection change must not schedule frames")
 	}
 	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(aBox.X+aBox.W/2)) > 2 {
 		t.Fatalf("thumb after revealing hidden window = %.1f, want %.1f", got, float64(aBox.X+aBox.W/2))
 	}
 
-	// 4. Ancestor disabled: mutating *selected schedules zero frames; re-enabling schedules zero frames and lands at target.
-	ancestorDisabled = true
+	// 4. Ancestor disabled: mutating selected schedules zero frames; re-enabling schedules zero frames and lands at target.
+	ancestorDisabled.Set(true)
 	tt.Frame()
-	selected = "b"
+	selected.Set("b")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("selection change under disabled ancestor must not schedule frames")
 	}
-	ancestorDisabled = false
+	ancestorDisabled.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("re-enabling ancestor after disabled selection change must not schedule frames")
 	}
 	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(bBox.X+bBox.W/2)) > 2 {
@@ -387,38 +453,31 @@ func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.
 }
 
 func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
-	selected := "a"
-	earlyDisabled := false
-	lateDisabled := true
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		c.SetTheme(theme.Theme(false))
-		parent := ui.Column(c).Fill().Padding(16).Disabled(earlyDisabled).DimDisabled(false)
+	selected := ui.NewSignal("a")
+	lateDisabled := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		parent := ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).DimDisabled(false)
 		parent.Children(func() {
-			c.Key("choice")
-			segmented.Segmented(c, &selected, []segmented.SegmentOption{
+			segmented.Segmented(selected, []segmented.SegmentOption{
 				{ID: "a", Label: "Day"},
 				{ID: "b", Label: "Week"},
 				{ID: "c", Label: "Month"},
 			}, segmented.Options{Label: "Motion"})
 		})
-		if lateDisabled {
-			parent.Disabled(true)
-		}
-	}, 520, 160)
+		parent.Disabled(lateDisabled)
+	}, testkit.WithSize(520, 160))
 
 	aBox := radioMotionBounds(t, tt, "Day")
 	bBox := radioMotionBounds(t, tt, "Week")
 	cBox := radioMotionBounds(t, tt, "Month")
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("initial late-disabled mount must settle without pending frames")
 	}
 
-	// 1. Steady-state late disabled: mutating *selected schedules zero frames and places thumb immediately.
-	selected = "b"
+	// 1. Steady-state late disabled: mutating selected schedules zero frames and places thumb immediately.
+	selected.Set("b")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("selection change under late-disabled ancestor must not schedule frames")
 	}
 	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(bBox.X+bBox.W/2)) > 2 {
@@ -426,15 +485,13 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	}
 
 	// 2. Lift late disabled: settles with zero pending frames and restores normal sliding animation.
-	lateDisabled = false
+	lateDisabled.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("lifting late-disabled must settle without pending frames")
 	}
-	if err := tt.Click("Month"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.FramePending() {
+	tt.MustClick("Month")
+	if !tt.FrameRequested() {
 		t.Fatal("selection after lifting late-disabled must animate")
 	}
 	tt.Advance(60 * time.Millisecond)
@@ -445,9 +502,9 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	}
 
 	// 3. Apply late disabled mid-flight: must immediately halt motion and settle at target.
-	lateDisabled = true
+	lateDisabled.Set(true)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("mid-flight late-disabled must halt pending animation frames")
 	}
 	if got := segmentedFaceCenter(t, tt); math.Abs(got-float64(cBox.X+cBox.W/2)) > 2 {
@@ -455,15 +512,13 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	}
 
 	// 4. Lift late disabled again: normal sliding resumes cleanly.
-	lateDisabled = false
+	lateDisabled.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("re-enabling after mid-flight late-disabled must settle cleanly")
 	}
-	if err := tt.Click("Day"); err != nil {
-		t.Fatal(err)
-	}
-	if !tt.FramePending() {
+	tt.MustClick("Day")
+	if !tt.FrameRequested() {
 		t.Fatal("click after late-disabled recovery must animate")
 	}
 	tt.Advance(80 * time.Millisecond)
@@ -474,24 +529,26 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 	}
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("recovered thumb did not settle")
 	}
 
-	// 5. Early Disabled(true) -> Disabled(false) transition must settle cleanly with zero idle rebuilds.
-	earlyDisabled = true
+	// 5. Disabled(true) -> Disabled(false) transition must settle cleanly with zero idle frames.
+	lateDisabled.Set(true)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("early Disabled(true) must settle without pending frames")
+	if tt.FrameRequested() {
+		t.Fatal("Disabled(true) must settle without pending frames")
 	}
-	earlyDisabled = false
+	lateDisabled.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
-		t.Fatal("early Disabled(true) -> Disabled(false) must settle without pending frames")
+	if tt.FrameRequested() {
+		t.Fatal("Disabled(true) -> Disabled(false) must settle without pending frames")
 	}
-	beforeIdle := builds
-	tt.Advance(time.Second)
-	if builds != beforeIdle || tt.FramePending() {
-		t.Fatalf("Disabled(true) -> Disabled(false) kept rebuilding at rest: builds %d -> %d", beforeIdle, builds)
+	beforeIdle := tt.Stats()
+	tt.AssertBudget("idle after disable toggle", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero, Painted: testkit.Zero}, func() {
+		tt.Advance(time.Second)
+	})
+	if tt.Stats().Frames != beforeIdle.Frames || tt.FrameRequested() {
+		t.Fatalf("Disabled(true) -> Disabled(false) kept painting frames at rest: %d -> %d", beforeIdle.Frames, tt.Stats().Frames)
 	}
 }

@@ -1,23 +1,14 @@
 package segmented
 
 import (
-	"math"
-	"unicode"
-	"unicode/utf8"
+	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-const (
-	segmentedTrackGap       float32 = 2
-	segmentedFontWeight     int     = 500
-	segmentedMenuContentGap float32 = 2
 )
 
 // SegmentOption is one exclusive choice. IDs must be nonempty and unique;
@@ -38,779 +29,1275 @@ type SegmentOption struct {
 	Icon                   *ui.SVG
 	Disabled               bool
 	Width                  float32
-	MenuOpen               *bool
+	MenuOpen               *ui.Signal[bool]
 	MenuLabel              string
-	RenderMenu             func(parts ui.MenuParts)
+	RenderMenu             func(parts *ui.MenuParts)
 }
 
 func (opt SegmentOption) hasMenu() bool {
 	return opt.MenuOpen != nil && opt.RenderMenu != nil
 }
 
-type segmentedMenuSlotState struct {
-	prevMenuOpen          bool
-	suppressNextRadioOpen bool
-}
-
 // Options configures a short, finite single-choice control.
 // Block distributes horizontal items equally across the actual parent width.
 // Vertical stacks them; IconOnly hides labels only where an Icon is available.
 // OnChange observes the updated caller-owned ID after native input.
+// When a reactive *Func field is set, it overrides the corresponding static field.
 type Options struct {
-	Label        string
-	Size         theme.ControlSize
-	Block        bool
-	Vertical     bool
-	Round        bool
-	IconOnly     bool
-	Disabled     bool
-	ReduceMotion bool
-	OnChange     func(id string)
+	Label            string
+	LabelFunc        func() string
+	Size             theme.ControlSize
+	SizeFunc         func() theme.ControlSize
+	Block            bool
+	BlockFunc        func() bool
+	Vertical         bool
+	VerticalFunc     func() bool
+	Round            bool
+	RoundFunc        func() bool
+	IconOnly         bool
+	IconOnlyFunc     func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	OnChange         func(id string)
 }
 
-// Segmented selects an original ID using the same native radio primitives as
-// MyGo SegmentedBase. Keep selected non-nil on the window model, and key the
-// group before calling. Unknown, removed and disabled values are preserved;
-// neither rendering nor reordering invents a replacement selection.
+type optionLookup struct {
+	list  []SegmentOption
+	byID  map[string]int
+	order []string
+	gen   uint64
+}
+
+type itemStructureKey struct {
+	hasMenu  bool
+	menuOpen *ui.Signal[bool]
+	menuSize theme.ControlSize
+}
+
+// Segmented selects an original ID using native radio primitives. Pass a
+// writable *ui.Signal[T] for interactive selection; nil, typed-nil, or
+// read-only ui.Reader[T] values render safely disabled without allowing
+// mutation. Unknown, removed, and disabled values are preserved; neither
+// rendering nor reordering invents a replacement selection.
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
-func Segmented[T ~string](c *ui.Context, selected *T, options []SegmentOption, o Options) ui.Element {
-	t := c.Theme()
-	tok := theme.TokensOf(c)
-	innerRadius := tok.Radius.Control
-	if o.Size == button.Compact || o.Size == button.Mini {
-		innerRadius = tok.Radius.Small
+func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], options V, o Options) ui.Element {
+	c := ui.Current()
+
+	var selectedSig *ui.Signal[T]
+	if sig, ok := any(selected).(*ui.Signal[T]); ok && sig != nil {
+		selectedSig = sig
 	}
-	if o.Round {
-		innerRadius = o.Size.Height() / 2
+	writable := selectedSig != nil
+	hasReader := !isNilReader(selected)
+
+	readSelectedID := constEmptyString
+	if hasReader {
+		readSelectedID = func() string { return string(selected.Get()) }
 	}
-	outerRadius := theme.OuterRadius(innerRadius, theme.SpaceMicro)
-	group := ui.RadioGroup(c, func() {}).Label(o.Label).Column().MinWidth(0).MaxWidthPercent(100).
-		Gap(0).Padding(theme.SpaceMicro).Radius(outerRadius).
-		Background(tok.Surface.Base).Disabled(o.Disabled).DimDisabled(false)
-	groupDisabled := o.Disabled || group.IsDisabled()
-	if tok.Traits.StrongBorders {
-		border := tok.Border.Control
-		group.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			p.Stroke(r, border, outerRadius, 1)
+	peekSelectedID := constEmptyString
+	if hasReader {
+		peekSelectedID = func() string { return string(selected.Peek()) }
+	}
+
+	readOptions, _ := optionListVal(options)
+	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
+	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
+	readBlock, _, _ := boolOpt(o.Block, o.BlockFunc)
+	readVertical, verticalDyn, initVertical := boolOpt(o.Vertical, o.VerticalFunc)
+	readRound, _, _ := boolOpt(o.Round, o.RoundFunc)
+	readIconOnly, _, _ := boolOpt(o.IconOnly, o.IconOnlyFunc)
+	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	var optGen uint64
+	optTable := ui.NewMemoFunc(func() optionLookup {
+		raw := readOptions()
+		optGen++
+		if len(raw) == 0 {
+			return optionLookup{gen: optGen}
+		}
+		list := slices.Clone(raw)
+		byID := make(map[string]int, len(list))
+		order := make([]string, 0, len(list))
+		for i, opt := range list {
+			if _, exists := byID[opt.ID]; exists {
+				continue
+			}
+			byID[opt.ID] = i
+			order = append(order, opt.ID)
+		}
+		return optionLookup{list: list, byID: byID, order: order, gen: optGen}
+	}, func(a, b optionLookup) bool {
+		return segmentOptionsEqual(a.list, b.list)
+	})
+
+	optionOrder := ui.NewMemoFunc(func() []string {
+		return optTable.Get().order
+	}, slices.Equal)
+
+	lookupOption := func(id string) (SegmentOption, int, bool) {
+		tbl := optTable.Get()
+		idx, ok := tbl.byID[id]
+		if !ok || idx < 0 || idx >= len(tbl.list) {
+			return SegmentOption{}, -1, false
+		}
+		return tbl.list[idx], idx, true
+	}
+
+	lookupOptionPeek := func(id string) (SegmentOption, int, bool) {
+		tbl := optTable.Peek()
+		idx, ok := tbl.byID[id]
+		if !ok || idx < 0 || idx >= len(tbl.list) {
+			return SegmentOption{}, -1, false
+		}
+		return tbl.list[idx], idx, true
+	}
+
+	group := ui.Column().
+		Role(ui.RoleRadioGroup).
+		DimDisabled(false)
+
+	if labelDyn {
+		group.Label(readLabel)
+	} else if initLabel != "" {
+		group.Label(initLabel)
+	}
+
+	// Preserve caller-owned group.Disabled(...) unless Segmented itself disables
+	// the control via read-only/nil selected, DisabledFunc, or Disabled: true.
+	if !writable {
+		group.Disabled(true)
+	} else if disabledDyn {
+		group.Disabled(readDisabled)
+	} else if initDisabled {
+		group.Disabled(true)
+	}
+
+	dirReader := watchElementDirection(c, group)
+	inView := group.InView(ui.InViewOptions{})
+
+	innerRadiusFor := func(tok *theme.Tokens, sz theme.ControlSize, round bool) float32 {
+		r := tok.Radius.Control
+		if sz == button.Compact || sz == button.Mini {
+			r = tok.Radius.Small
+		}
+		if round {
+			r = sz.Height() / 2
+		}
+		return r
+	}
+
+	probe, borderOverlay := attachOverlayProbe(group, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
+		if !tok.Traits.StrongBorders {
+			return
+		}
+		sz := ui.Untrack(readSize)
+		round := ui.Untrack(readRound)
+		outerRadius := theme.OuterRadius(innerRadiusFor(tok, sz, round), theme.SpaceMicro)
+		border := p.Theme().Resolve(tok.Border.Control)
+		p.Border(r, border, 1, outerRadius)
+	})
+	tokens := probe.Tokens()
+
+	group.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		sz := readSize()
+		round := readRound()
+		block := readBlock()
+		vertical := readVertical()
+		outerRadius := theme.OuterRadius(innerRadiusFor(tok, sz, round), theme.SpaceMicro)
+		alignAttr := s.Attr{}
+		widthAttr := s.Attr{}
+		if block {
+			widthAttr = s.Width(s.Fill)
+		} else if !vertical {
+			alignAttr = s.AlignSelf(s.Start)
+		}
+		return s.Of(
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.Gap(0),
+			s.Padding(theme.SpaceMicro),
+			s.Radius(outerRadius),
+			s.Background(tok.Surface.Base),
+			widthAttr,
+			alignAttr,
+		)
+	}))
+
+	// Repaint the passive strong-border overlay when theme or radius geometry changes.
+	if borderOverlay.Valid() {
+		type borderKey struct {
+			tok   *theme.Tokens
+			size  theme.ControlSize
+			round bool
+		}
+		initialized := false
+		ui.Watch(func() borderKey {
+			return borderKey{tok: tokens.Get(), size: readSize(), round: readRound()}
+		}, func(_, _ borderKey) {
+			if initialized && borderOverlay.Valid() {
+				borderOverlay.Repaint()
+			}
+			initialized = true
 		})
 	}
-	orientation := ui.Horizontal
-	if o.Vertical {
-		orientation = ui.Vertical
+
+	// Keep FocusGroup & ARIA orientation synced with Vertical.
+	if verticalDyn {
+		ui.Effect(func() {
+			ori := ui.Horizontal
+			if readVertical() {
+				ori = ui.Vertical
+			}
+			group.FocusGroup(ori).Orientation(ori)
+		})
+	} else {
+		ori := ui.Horizontal
+		if initVertical {
+			ori = ui.Vertical
+		}
+		group.FocusGroup(ori).Orientation(ori)
 	}
-	group.FocusGroup(orientation).Orientation(orientation)
-	if o.Block {
-		group.FillWidth()
-	} else if !o.Vertical {
-		group.AlignSelf(ui.Start)
-	}
-	owner := ui.Local(group, "mila-segmented-motion", func() segmentedMotionOwner { return segmentedMotionOwner{} })
-	groupWatch := paintutil.BindDisabledWatch(c, group)
-	group.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		groupWatch.Sample(c, &owner.lateDisabled)
+
+	measureStyleMemo := ui.NewMemo(func() segmentedMeasureStyle {
+		tok := tokens.Get()
+		sz := readSize()
+		padding, fontSize := segmentedItemMetrics(*tok, sz)
+		family := ""
+		if nt := c.Theme(); nt != nil {
+			family = nt.Font
+		}
+		if family == "" && tok.Native != nil {
+			family = tok.Native.Font
+		}
+		return segmentedMeasureStyle{
+			font: segmentedFontKey{
+				family: family,
+				size:   fontSize,
+				lang:   c.Locale(),
+			},
+			size:     sz,
+			padding:  padding,
+			iconSize: sz.IconSize(),
+			iconOnly: readIconOnly(),
+			vertical: readVertical(),
+			block:    readBlock(),
+		}
 	})
-	padding, fontSize := segmentedItemMetrics(tok, o.Size)
-	style := segmentedMeasureStyle{
-		font:     ui.Font{Family: t.Font, Size: fontSize, Weight: segmentedFontWeight, Lang: c.Locale()},
-		size:     o.Size,
-		padding:  padding,
-		iconSize: o.Size.IconSize(),
-		iconOnly: o.IconOnly,
-		vertical: o.Vertical,
-		block:    o.Block,
+
+	metricsMemo := ui.NewMemoFunc(func() segmentedMetrics {
+		return computeSegmentedMetrics(c, measureStyleMemo.Get(), optTable.Get().list)
+	}, func(_, _ segmentedMetrics) bool {
+		return false
+	})
+
+	groupSize := group.Size()
+	layoutPlanMemo := ui.NewMemoFunc(func() segmentedLayoutPlan {
+		gw := groupSize.Get().Width
+		availW := float32(0)
+		if gw > 0 {
+			availW = max(0, gw-2*theme.SpaceMicro)
+		}
+		opts := segmentedPlanOptions{
+			size:     readSize(),
+			block:    readBlock(),
+			vertical: readVertical(),
+			round:    readRound(),
+			iconOnly: readIconOnly(),
+		}
+		return metricsMemo.Get().plan(availW, opts)
+	}, segmentedLayoutPlanEqual)
+
+	slots := make(map[string]ui.Element)
+	radios := make(map[string]ui.Element)
+
+	motionState := newThumbMotion(group, slots)
+	motionState.probe = probe
+
+	stillReader := ui.NewMemo(func() bool {
+		return reducedReader.Get() ||
+			!writable ||
+			readDisabled() ||
+			c.WindowHidden().Get() ||
+			!c.WindowActive().Get() ||
+			!inView.Get()
+	})
+
+	groupUnavailableNow := func() bool {
+		return !writable || ui.Untrack(readDisabled)
 	}
-	availW := float32(0)
-	if gw := group.LayoutBounds().W; gw > 0 {
-		availW = max(0, gw-2*theme.SpaceMicro)
-	}
-	wordWidths := owner.itemWordWidths(style, options)
-	planOpts := segmentedPlanOptions{
-		size:     o.Size,
-		block:    o.Block,
-		vertical: o.Vertical,
-		round:    o.Round,
-		iconOnly: o.IconOnly,
-	}
-	minWidths := owner.planMinWidths(wordWidths, availW, planOpts)
-	wrap := owner.shouldWrap(availW, planOpts)
-	services := c.Services()
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	still := reduced || groupDisabled || owner.lateDisabled || c.WindowHidden() || !c.WindowActive()
+
+	// Arrow / Home / End navigation moves focus AND selects the target radio
+	// in live option order, honoring RTL and skipping disabled options.
+	group.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || groupUnavailableNow() {
+			return false
+		}
+		tbl := optTable.Peek()
+		n := len(tbl.list)
+		if n == 0 {
+			return false
+		}
+		at := -1
+		for i, opt := range tbl.list {
+			if r, ok := radios[opt.ID]; ok && r.Valid() && ui.Untrack(r.Focused) {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			return false
+		}
+		vertical := ui.Untrack(readVertical)
+		rtl := dirReader.Peek() == ui.RightToLeft
+
+		var start, step int
+		var wrapAround bool
+		switch k.Key {
+		case ui.KeyRight:
+			if vertical {
+				return false
+			}
+			if rtl {
+				start, step, wrapAround = at-1, -1, true
+			} else {
+				start, step, wrapAround = at+1, 1, true
+			}
+		case ui.KeyLeft:
+			if vertical {
+				return false
+			}
+			if rtl {
+				start, step, wrapAround = at+1, 1, true
+			} else {
+				start, step, wrapAround = at-1, -1, true
+			}
+		case ui.KeyDown:
+			if !vertical {
+				return false
+			}
+			start, step, wrapAround = at+1, 1, true
+		case ui.KeyUp:
+			if !vertical {
+				return false
+			}
+			start, step, wrapAround = at-1, -1, true
+		case ui.KeyHome:
+			start, step, wrapAround = 0, 1, false
+		case ui.KeyEnd:
+			start, step, wrapAround = n-1, -1, false
+		default:
+			return false
+		}
+
+		for offset := 0; offset < n; offset++ {
+			idx := start + offset*step
+			if wrapAround {
+				idx = (idx%n + n) % n
+			} else if idx < 0 || idx >= n {
+				break
+			}
+			opt := tbl.list[idx]
+			if opt.Disabled {
+				continue
+			}
+			radioEl, ok := radios[opt.ID]
+			if !ok || !radioEl.Valid() {
+				continue
+			}
+			radioEl.Focus()
+			if !ui.Untrack(radioEl.Focused) {
+				continue
+			}
+			if selectedSig.Peek() != T(opt.ID) {
+				selectedSig.Set(T(opt.ID))
+				if o.OnChange != nil {
+					o.OnChange(opt.ID)
+				}
+			}
+			return true
+		}
+		return true
+	})
+
+	thumbDimmed := ui.NewMemo(func() bool {
+		if !writable || readDisabled() {
+			return true
+		}
+		if opt, _, ok := lookupOption(readSelectedID()); ok && opt.Disabled {
+			return true
+		}
+		return false
+	})
+
 	group.Children(func() {
-		c.Key("choices")
-		choices := segmentedTrack(c, o, wrap)
-		choices.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			if !group.Valid() {
+		thumbCanvas := ui.Box().
+			Style(thumbCanvasStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+		motionState.canvas = thumbCanvas
+
+		thumbCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			sz := ui.Untrack(readSize)
+			round := ui.Untrack(readRound)
+			radius := innerRadiusFor(tok, sz, round)
+			stillNow := stillReader.Peek()
+			motionState.paintThumb(p, r, tok, peekSelectedID(), radius, stillNow, thumbDimmed.Peek())
+		})
+
+		choices := ui.Row()
+		choices.Style(s.Dynamic(func() s.Attr {
+			vertical := readVertical()
+			plan := layoutPlanMemo.Get()
+			dirAttr := s.Direction(s.Horizontal)
+			wrapAttr := s.Wrap(plan.wrap)
+			if vertical {
+				dirAttr = s.Direction(s.Vertical)
+				wrapAttr = s.Wrap(false)
+			}
+			return s.Of(
+				dirAttr,
+				wrapAttr,
+				s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)),
+				s.Gap(segmentedTrackGap),
+				s.Align(s.Stretch),
+			)
+		}))
+
+		choices.Children(func() {
+			ui.For(optionOrder, func(id string) string { return id }, func(id string) {
+				structKey := ui.NewMemo(func() itemStructureKey {
+					opt, _, ok := lookupOption(id)
+					if !ok {
+						return itemStructureKey{}
+					}
+					if !opt.hasMenu() {
+						return itemStructureKey{}
+					}
+					return itemStructureKey{hasMenu: true, menuOpen: opt.MenuOpen, menuSize: readSize()}
+				})
+
+				ui.DynamicOn(structKey.Get, func(sk itemStructureKey) {
+					readOpt := func() SegmentOption {
+						opt, _, _ := lookupOption(id)
+						return opt
+					}
+					peekOpt := func() SegmentOption {
+						opt, _, _ := lookupOptionPeek(id)
+						return opt
+					}
+					readMinWidth := func() float32 {
+						_, idx, ok := lookupOption(id)
+						if !ok {
+							return 0
+						}
+						plan := layoutPlanMemo.Get()
+						if idx >= 0 && idx < len(plan.minWidths) {
+							return plan.minWidths[idx]
+						}
+						return 0
+					}
+
+					if sk.hasMenu {
+						slotEl, radioEl := renderSegmentedMenuOption(
+							c,
+							id,
+							selected,
+							selectedSig,
+							writable,
+							readSelectedID,
+							peekSelectedID,
+							readOpt,
+							peekOpt,
+							sk.menuOpen,
+							readMinWidth,
+							readSize,
+							readBlock,
+							readVertical,
+							readRound,
+							readIconOnly,
+							readDisabled,
+							measureStyleMemo,
+							tokens,
+							probe,
+							innerRadiusFor,
+							o.OnChange,
+						)
+						slots[id] = slotEl
+						radios[id] = radioEl
+						ui.OnCleanup(func() {
+							if slots[id] == slotEl {
+								delete(slots, id)
+							}
+							if radios[id] == radioEl {
+								delete(radios, id)
+							}
+						})
+						return
+					}
+
+					itemEl := renderSegmentedPlainOption(
+						id,
+						selected,
+						selectedSig,
+						writable,
+						readSelectedID,
+						readOpt,
+						peekOpt,
+						readMinWidth,
+						readSize,
+						readBlock,
+						readVertical,
+						readRound,
+						readIconOnly,
+						readDisabled,
+						measureStyleMemo,
+						tokens,
+						probe,
+						innerRadiusFor,
+						o.OnChange,
+					)
+					slots[id] = itemEl
+					radios[id] = itemEl
+					ui.OnCleanup(func() {
+						if slots[id] == itemEl {
+							delete(slots, id)
+						}
+						if radios[id] == itemEl {
+							delete(radios, id)
+						}
+					})
+				})
+			})
+		})
+	})
+
+	// Drive pure-paint thumb repaints ONLY while springs advance.
+	type animPose struct {
+		x, y, w, h float32
+		settled    bool
+	}
+	animInit := false
+	ui.Watch(func() animPose {
+		return animPose{
+			x:       motionState.animX.Get(),
+			y:       motionState.animY.Get(),
+			w:       motionState.animW.Get(),
+			h:       motionState.animH.Get(),
+			settled: motionState.animX.Settled() && motionState.animY.Settled() && motionState.animW.Settled() && motionState.animH.Settled(),
+		}
+	}, func(cur, _ animPose) {
+		if !animInit {
+			animInit = true
+			return
+		}
+		if motionState.suppressTick {
+			return
+		}
+		if cur.settled {
+			motionState.animating = false
+		}
+		if motionState.canvas.Valid() {
+			motionState.canvas.Repaint()
+		}
+	})
+
+	// Coordinate selection changes, mid-flight still interrupts, option table
+	// changes, and appearance changes without causing extra layout/measure frames.
+	type thumbWatchKey struct {
+		selID  string
+		still  bool
+		tok    *theme.Tokens
+		size   theme.ControlSize
+		round  bool
+		dim    bool
+		optGen uint64
+	}
+	watchInit := false
+	ui.Watch(func() thumbWatchKey {
+		return thumbWatchKey{
+			selID:  readSelectedID(),
+			still:  stillReader.Get(),
+			tok:    tokens.Get(),
+			size:   readSize(),
+			round:  readRound(),
+			dim:    thumbDimmed.Get(),
+			optGen: optTable.Get().gen,
+		}
+	}, func(cur, prev thumbWatchKey) {
+		if !watchInit {
+			watchInit = true
+			motionState.lastID = cur.selID
+			return
+		}
+		effectiveStill := cur.still || probe.DisabledPeek()
+		target, hasTarget := motionState.targetRect(cur.selID)
+
+		if effectiveStill {
+			if motionState.animating {
+				if hasTarget {
+					motionState.snapValues(target)
+				} else {
+					motionState.stopNow()
+				}
+				if inView.Peek() && !c.WindowHidden().Peek() {
+					if motionState.canvas.Valid() {
+						motionState.canvas.Repaint()
+					}
+				} else {
+					motionState.pendingPaint = true
+				}
+			} else if cur.selID != motionState.lastID || cur.tok != prev.tok || cur.size != prev.size || cur.round != prev.round || cur.dim != prev.dim || cur.optGen != prev.optGen {
+				if hasTarget {
+					motionState.lastRect = target
+				}
+				motionState.animsSynced = false
+				if inView.Peek() && !c.WindowHidden().Peek() {
+					if motionState.canvas.Valid() {
+						motionState.canvas.Repaint()
+					}
+				} else {
+					motionState.pendingPaint = true
+				}
+			}
+			motionState.lastID = cur.selID
+			return
+		}
+
+		// Flush deferred resting repaint when returning from hidden/offscreen state.
+		if motionState.pendingPaint {
+			motionState.pendingPaint = false
+			if hasTarget {
+				motionState.lastRect = target
+			}
+			motionState.animsSynced = false
+			if motionState.canvas.Valid() {
+				motionState.canvas.Repaint()
+			}
+		}
+
+		// Selection changed while foreground & active: slide from current pose!
+		if cur.selID != motionState.lastID {
+			motionState.lastID = cur.selID
+			if !hasTarget {
+				motionState.stopNow()
+				motionState.hasPos = false
+				motionState.animsSynced = false
+				if motionState.canvas.Valid() {
+					motionState.canvas.Repaint()
+				}
 				return
 			}
-			if gw := group.LayoutBounds().W; gw > 0 {
-				observed := max(0, gw-2*theme.SpaceMicro)
-				if owner.planNeedsUpdate(observed, planOpts) || owner.shouldWrap(observed, planOpts) != wrap {
-					services.Invalidate()
+			if !motionState.hasPos {
+				motionState.hasPos = true
+				motionState.lastRect = target
+				motionState.animsSynced = false
+				if motionState.canvas.Valid() {
+					motionState.canvas.Repaint()
 				}
+				return
 			}
-		})
-		choices.Children(func() {
-			for i, option := range options {
-				c.Key(option.ID)
-				if option.hasMenu() {
-					renderSegmentedMenuOption(c, selected, option, o, style, tok, innerRadius, minWidths[i], groupDisabled)
-					continue
-				}
-				pinnedW := segmentedPinnedWidth(option, o)
-				item := segmentedItemGeometry(choiceinput.Radio(c, selected, T(option.ID), groupDisabled || option.Disabled), o, style, innerRadius, minWidths[i], pinnedW).
-					Label(option.Label).Description(option.Description).Disabled(groupDisabled || option.Disabled)
-				if o.IconOnly || pinnedW > 0 {
-					item.Tooltip(option.Label)
-				}
-				tok.ConfigureFocusRing(item, false).FocusRingOffset(-3)
-				item.TextColor(tok.Text.Muted)
-				if string(*selected) == option.ID {
-					item.TextColor(tok.Text.Primary)
-				} else if !tok.Traits.StrokeElevation && !item.IsDisabled() && item.Hovered() {
-					item.Background(tok.Surface.Hover)
-				}
-				if !item.IsDisabled() {
-					item.Cursor(ui.CursorPointer)
-					if tok.Traits.StrokeElevation && (item.Hovered() || item.Pressed()) {
-						underline := tok.Border.Strong
-						item.TextColor(tok.Text.Primary).DrawOver(func(p *ui.Painter, r ui.Rect) {
-							p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
-						})
-					} else if item.Pressed() {
-						item.TextColor(tok.Text.Primary).Background(tok.Surface.Pressed)
-					}
-				}
-				if o.OnChange != nil {
-					item.OnChange(func() { o.OnChange(string(*selected)) })
-				}
-				item.Children(func() { segmentedContent(c, option, o, style, pinnedW > 0) })
+			motionState.animateTo(motionState.lastRect, target)
+			if motionState.canvas.Valid() {
+				motionState.canvas.Repaint()
 			}
-		})
-		// A noninteractive underlay gives the native matched face its target box.
-		// The real radios paint above the entire underlay, so a moving opaque
-		// face never covers a neighboring label. Both layers share geometry.
-		c.Key("underlay")
-		track := segmentedTrack(c, o, wrap).Absolute().Top(theme.SpaceMicro).Left(theme.SpaceMicro).Right(theme.SpaceMicro).Bottom(theme.SpaceMicro).ZIndex(-1).AccessHidden(true).HitTest(segmentedDecorationHitTest)
-		track.Children(func() {
-			for i, option := range options {
-				c.Key(option.ID)
-				pinnedW := segmentedPinnedWidth(option, o)
-				if option.hasMenu() {
-					padY := segmentedItemPadY(o.Size)
-					leadPad := segmentedMenuLeadPad(o, style, padY)
-					slot := segmentedSlotGeometry(ui.Row(c), o, style, innerRadius, minWidths[i], pinnedW).
-						AlignItems(ui.Stretch).Gap(0).Disabled(groupDisabled || option.Disabled)
-					slot.Children(func() {
-						if string(*selected) == option.ID {
-							segmentedThumb(c, owner, innerRadius, still, tok)
-						}
-						styleSegmentedMenuBody(ui.Row(c), o, padY, leadPad).Opacity(0).Children(func() {
-							segmentedContent(c, option, o, style, pinnedW > 0)
-						})
-						styleSegmentedMenuTrigger(ui.Box(c), o, style).Opacity(0)
-					})
-					continue
-				}
-				slot := segmentedItemGeometry(ui.Box(c), o, style, innerRadius, minWidths[i], pinnedW).Disabled(groupDisabled || option.Disabled)
-				slot.Children(func() {
-					if string(*selected) == option.ID {
-						segmentedThumb(c, owner, innerRadius, still, tok)
-					}
-					segmentedContent(c, option, o, style, pinnedW > 0).Opacity(0)
-				})
+			return
+		}
+
+		// Visual-only property or option order changed: repaint thumb so paintThumb
+		// realigns (or snaps any in-flight glide whose target moved).
+		if cur.tok != prev.tok || cur.size != prev.size || cur.round != prev.round || cur.dim != prev.dim || cur.optGen != prev.optGen {
+			if motionState.canvas.Valid() {
+				motionState.canvas.Repaint()
 			}
-		})
+		}
 	})
+
 	return group
+}
+
+func renderSegmentedPlainOption[T ~string](
+	id string,
+	selected ui.Reader[T],
+	selectedSig *ui.Signal[T],
+	writable bool,
+	readSelectedID func() string,
+	readOpt func() SegmentOption,
+	peekOpt func() SegmentOption,
+	readMinWidth func() float32,
+	readSize func() theme.ControlSize,
+	readBlock func() bool,
+	readVertical func() bool,
+	readRound func() bool,
+	readIconOnly func() bool,
+	readDisabled func() bool,
+	measureStyle *ui.Memo[segmentedMeasureStyle],
+	tokens ui.Reader[*theme.Tokens],
+	groupProbe *hostProbe,
+	innerRadiusFor func(*theme.Tokens, theme.ControlSize, bool) float32,
+	onChange func(string),
+) ui.Element {
+	var guard *releaseGuard
+	unavailable := funcBoolReader(func() bool {
+		if !writable || readDisabled() || readOpt().Disabled {
+			return true
+		}
+		if guard != nil && guard.consumeBlocked() {
+			return true
+		}
+		return false
+	})
+
+	item := choiceinput.Radio(selected, T(id), unavailable)
+	guard = attachReleaseGuard(item, func() bool {
+		return !writable || ui.Untrack(readDisabled) || ui.Untrack(readOpt).Disabled || groupProbe.DisabledPeek()
+	})
+
+	item.Disabled(func() bool {
+		return !writable || readDisabled() || readOpt().Disabled
+	}).DimDisabled(false)
+
+	item.Label(func() string { return readOpt().Label })
+	item.Description(func() string { return readOpt().Description })
+	item.Tooltip(func() string {
+		opt := readOpt()
+		if readIconOnly() || segmentedPinnedWidth(opt, readVertical(), readBlock()) > 0 {
+			return opt.Label
+		}
+		return ""
+	})
+
+	if writable && onChange != nil {
+		item.OnChange(func() {
+			onChange(string(selectedSig.Peek()))
+		})
+	}
+
+	ui.Effect(func() {
+		tok := tokens.Get()
+		tok.ConfigureFocusRing(item, false).FocusRingOffset(-3)
+	})
+
+	// Passive OLED hover/press underline overlay (only draws when StrokeElevation is active).
+	var hovered, pressed bool
+	if underlineCanvas, ok := tryMountPassiveCanvas(item, passiveOverlayStyle); ok {
+		underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			if !tok.Traits.StrokeElevation || p.Disabled() || (!hovered && !pressed) {
+				return
+			}
+			underline := p.Theme().Resolve(tok.Border.Strong)
+			p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
+		})
+		item.OnPointer(func(ev ui.PointerEvent) {
+			tok := tokens.Peek()
+			if !tok.Traits.StrokeElevation {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					pressed = true
+					underlineCanvas.Repaint()
+				}
+			case ui.PointerRelease, ui.PointerCancel:
+				if pressed {
+					pressed = false
+					underlineCanvas.Repaint()
+				}
+			}
+		})
+		item.OnHover(func(in bool) {
+			hovered = in
+			if tokens.Peek().Traits.StrokeElevation {
+				underlineCanvas.Repaint()
+			}
+		})
+	}
+
+	item.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		opt := readOpt()
+		sz := readSize()
+		block := readBlock()
+		vertical := readVertical()
+		round := readRound()
+		iconOnly := readIconOnly()
+		st := measureStyle.Get()
+		minW := readMinWidth()
+		pinnedW := segmentedPinnedWidth(opt, vertical, block)
+		innerRadius := innerRadiusFor(tok, sz, round)
+		padY := segmentedItemPadY(sz)
+		isSelected := readSelectedID() == id
+		optDisabled := !writable || readDisabled() || opt.Disabled
+
+		geom := segmentedSlotStyle(sz, st, innerRadius, minW, pinnedW, block, vertical)
+		padAttr := s.Padding(padY, st.padding)
+		if iconOnly {
+			padAttr = s.Padding(padY)
+		}
+
+		textCol := tok.Text.Muted
+		if isSelected {
+			textCol = tok.Text.Primary
+		}
+
+		var hoverAttr, pressAttr, cursorAttr s.Attr
+		if !optDisabled {
+			cursorAttr = s.Cursor(s.CursorPointer)
+			if tok.Traits.StrokeElevation {
+				hoverAttr = s.Hover(s.TextColor(tok.Text.Primary))
+				pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+			} else {
+				if !isSelected {
+					hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
+				}
+				pressAttr = s.Pressed(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary))
+			}
+		}
+
+		return s.Of(
+			geom,
+			padAttr,
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.Background(s.Transparent),
+			s.TextColor(textCol),
+			s.Checked(s.Background(s.Transparent), s.TextColor(textCol)),
+			cursorAttr,
+			hoverAttr,
+			pressAttr,
+			s.Disabled(s.Background(s.Transparent), s.TextColor(textCol)),
+		)
+	}))
+
+	item.Children(func() {
+		segmentedContent(readOpt, readIconOnly, readVertical, readBlock, measureStyle)
+	})
+
+	_ = peekOpt
+	return item
 }
 
 func renderSegmentedMenuOption[T ~string](
 	c *ui.Context,
-	selected *T,
-	option SegmentOption,
-	o Options,
-	style segmentedMeasureStyle,
-	tok theme.Tokens,
-	innerRadius, minWidth float32,
-	groupDisabled bool,
-) {
-	optDisabled := groupDisabled || option.Disabled
-	pinnedW := segmentedPinnedWidth(option, o)
-	padY := segmentedItemPadY(o.Size)
-	leadPad := segmentedMenuLeadPad(o, style, padY)
-	slot := segmentedSlotGeometry(ui.Row(c), o, style, innerRadius, minWidth, pinnedW).
-		AlignItems(ui.Stretch).Gap(0).Disabled(optDisabled).DimDisabled(false)
-	slotState := ui.Local(slot, "mila-seg-menu", func() segmentedMenuSlotState { return segmentedMenuSlotState{} })
-	wasSelected := string(*selected) == option.ID
-	wasMenuOpen := slotState.prevMenuOpen
-	if (optDisabled || c.WindowHidden()) && *option.MenuOpen {
-		*option.MenuOpen = false
-	}
+	id string,
+	selected ui.Reader[T],
+	selectedSig *ui.Signal[T],
+	writable bool,
+	readSelectedID func() string,
+	peekSelectedID func() string,
+	readOpt func() SegmentOption,
+	peekOpt func() SegmentOption,
+	menuOpen *ui.Signal[bool],
+	readMinWidth func() float32,
+	readSize func() theme.ControlSize,
+	readBlock func() bool,
+	readVertical func() bool,
+	readRound func() bool,
+	readIconOnly func() bool,
+	readDisabled func() bool,
+	measureStyle *ui.Memo[segmentedMeasureStyle],
+	tokens ui.Reader[*theme.Tokens],
+	groupProbe *hostProbe,
+	innerRadiusFor func(*theme.Tokens, theme.ControlSize, bool) float32,
+	onChange func(string),
+) (slot ui.Element, radio ui.Element) {
+	optDisabledReader := ui.NewMemo(func() bool {
+		return !writable || readDisabled() || readOpt().Disabled
+	})
 
-	var radio ui.Element
-	var parts ui.MenuParts
-	slot.Children(func() {
-		c.Key("choice")
-		radio = styleSegmentedMenuBody(choiceinput.Radio(c, selected, T(option.ID), optDisabled), o, padY, leadPad).
-			Radius(innerRadius).
-			Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight).
-			Label(option.Label).Description(option.Description).
-			Disabled(optDisabled).DimDisabled(false)
-		if o.IconOnly || pinnedW > 0 {
-			radio.Tooltip(option.Label)
+	// Close menu when option becomes disabled or window hides.
+	ui.Watch(func() [3]bool {
+		return [3]bool{menuOpen.Get(), optDisabledReader.Get(), c.WindowHidden().Get()}
+	}, func(cur, _ [3]bool) {
+		if cur[0] && (cur[1] || cur[2]) {
+			menuOpen.Set(false)
 		}
-		tok.ConfigureFocusRing(radio, false).FocusRingOffset(-3)
-		if !optDisabled {
-			radio.Cursor(ui.CursorPointer)
-		}
-		if o.OnChange != nil {
-			radio.OnChange(func() { o.OnChange(string(*selected)) })
-		}
-		if !optDisabled && !c.WindowHidden() {
-			if wasMenuOpen && radio.Pressed() {
-				slotState.suppressNextRadioOpen = true
-			}
-			radio.OnClick(func() {
-				if slotState.suppressNextRadioOpen {
-					slotState.suppressNextRadioOpen = false
-					return
-				}
-				if wasSelected && !wasMenuOpen && !radio.Changed() {
-					*option.MenuOpen = true
+	})
+
+	// Track whether the menu was open before PointerPress so clicking the
+	// already-selected radio body while the menu is open lets outside-press
+	// dismiss it without immediately reopening on PointerRelease/OnClick.
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	wasMenuOpen := menuOpen.Peek()
+	justClosed := false
+	ui.Watch(menuOpen.Get, func(cur, prev bool) {
+		wasMenuOpen = cur
+		if prev && !cur {
+			justClosed = true
+			c.Post(func() {
+				if alive {
+					justClosed = false
 				}
 			})
-			if !radio.Pressed() && !radio.Clicked() {
-				slotState.suppressNextRadioOpen = false
-			}
-		} else {
-			slotState.suppressNextRadioOpen = false
 		}
-		radio.Children(func() { segmentedContent(c, option, o, style, pinnedW > 0) })
+	})
 
-		c.Key("menu")
-		menuLabel := option.MenuLabel
-		if menuLabel == "" {
-			menuLabel = option.Label
+	slot = ui.Row().
+		Disabled(optDisabledReader).
+		DimDisabled(false)
+
+	var guard *releaseGuard
+	var suppressNextRadioOpen bool
+
+	slot.Children(func() {
+		unavailable := funcBoolReader(func() bool {
+			if !writable || optDisabledReader.Get() {
+				return true
+			}
+			if guard != nil && guard.consumeBlocked() {
+				return true
+			}
+			return false
+		})
+
+		radio = choiceinput.Radio(selected, T(id), unavailable)
+		guard = attachReleaseGuard(radio, func() bool {
+			return !writable || optDisabledReader.Peek() || groupProbe.DisabledPeek()
+		})
+
+		radio.Disabled(optDisabledReader).DimDisabled(false)
+		radio.Label(func() string { return readOpt().Label })
+		radio.Description(func() string { return readOpt().Description })
+		radio.Tooltip(func() string {
+			opt := readOpt()
+			if readIconOnly() || segmentedPinnedWidth(opt, readVertical(), readBlock()) > 0 {
+				return opt.Label
+			}
+			return ""
+		})
+
+		radio.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 && (menuOpen.Peek() || wasMenuOpen || justClosed) {
+					suppressNextRadioOpen = true
+				}
+			case ui.PointerRelease:
+				if ev.Button == 0 && suppressNextRadioOpen {
+					r := radio.LayoutBounds()
+					inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
+					if !inBounds {
+						suppressNextRadioOpen = false
+						return
+					}
+					c.Post(func() {
+						if alive {
+							suppressNextRadioOpen = false
+						}
+					})
+				}
+			case ui.PointerCancel:
+				suppressNextRadioOpen = false
+			}
+		})
+		radio.OnKey(func(ui.KeyEvent) bool {
+			suppressNextRadioOpen = false
+			return false
+		})
+
+		if writable {
+			if onChange != nil {
+				radio.OnChange(func() {
+					onChange(string(selectedSig.Peek()))
+				})
+			}
+			radio.OnClick(func() {
+				if unavailable.Peek() {
+					suppressNextRadioOpen = false
+					return
+				}
+				if suppressNextRadioOpen {
+					suppressNextRadioOpen = false
+					return
+				}
+				if selectedSig.Peek() == T(id) {
+					if !c.WindowHidden().Peek() && !menuOpen.Peek() {
+						menuOpen.Set(true)
+					}
+					return
+				}
+				selectedSig.Set(T(id))
+				radio.SetChanged()
+			})
 		}
-		parts = button.MenuButton(c, option.MenuOpen, menuLabel, button.Options{
+
+		ui.Effect(func() {
+			tok := tokens.Get()
+			tok.ConfigureFocusRing(radio, false).FocusRingOffset(-3)
+		})
+
+		radio.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			sz := readSize()
+			round := readRound()
+			iconOnly := readIconOnly()
+			st := measureStyle.Get()
+			padY := segmentedItemPadY(sz)
+			leadPad := segmentedMenuLeadPad(iconOnly, st.padding, padY)
+			innerRadius := innerRadiusFor(tok, sz, round)
+			optDis := optDisabledReader.Get()
+			isSelected := readSelectedID() == id
+			openNow := menuOpen.Get()
+			ink := tok.Text.Muted
+			if isSelected || (!optDis && openNow) {
+				ink = tok.Text.Primary
+			}
+			var cursorAttr, pressAttr s.Attr
+			if !optDis {
+				cursorAttr = s.Cursor(s.CursorPointer)
+				if tok.Traits.StrokeElevation {
+					pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+				} else {
+					pressAttr = s.Pressed(s.TextColor(tok.Text.Primary))
+				}
+			}
+			return s.Of(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.MinHeight(sz.Height()),
+				s.Padding(padY, 0),
+				s.PaddingStart(leadPad),
+				s.PaddingEnd(segmentedMenuContentGap),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+				s.Radius(innerRadius),
+				s.Font(st.font.family),
+				s.FontSize(st.font.size),
+				s.FontWeight(segmentedFontWeight),
+				s.Background(s.Transparent),
+				s.TextColor(ink),
+				s.Checked(s.Background(s.Transparent), s.TextColor(ink)),
+				cursorAttr,
+				pressAttr,
+				s.Disabled(s.Background(s.Transparent), s.TextColor(ink)),
+			)
+		}))
+
+		radio.Children(func() {
+			segmentedContent(readOpt, readIconOnly, readVertical, readBlock, measureStyle)
+		})
+
+		menuLabelFn := func() string {
+			opt := readOpt()
+			if opt.MenuLabel != "" {
+				return opt.MenuLabel
+			}
+			return opt.Label
+		}
+		parts := button.MenuButton(menuOpen, menuLabelFn, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
-				Size:         o.Size,
+				Size:         ui.Untrack(readSize),
 				IconOnly:     true,
-				Disabled:     optDisabled,
+				DisabledFunc: optDisabledReader.Get,
 				ReduceMotion: true,
 			},
 			Icon: icons.ChevronDown(),
 		})
-		if *option.MenuOpen && (optDisabled || c.WindowHidden()) {
-			*option.MenuOpen = false
-			parts.Trigger.Expanded(false)
-		}
-		styleSegmentedMenuTrigger(parts.Trigger, o, style).
-			Background(ui.Transparent).Gradient(ui.Transparent, ui.Transparent, 0).
-			Border(0, ui.Transparent).Radius(innerRadius).DimDisabled(false)
-		tok.ConfigureFocusRing(parts.Trigger, false).FocusRingOffset(-3)
-		if !optDisabled {
-			parts.Trigger.Cursor(ui.CursorPointer)
-		}
-		option.RenderMenu(parts)
+		parts.Trigger.DimDisabled(false)
+
+		ui.Effect(func() {
+			tok := tokens.Get()
+			tok.ConfigureFocusRing(parts.Trigger, false).FocusRingOffset(-3)
+		})
+
+		parts.Trigger.Style(s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			sz := readSize()
+			round := readRound()
+			st := measureStyle.Get()
+			innerRadius := innerRadiusFor(tok, sz, round)
+			trigW := segmentedMenuTriggerWidth(sz)
+			trigPadEnd := max(float32(2), st.padding-2)
+			optDis := optDisabledReader.Get()
+			isSelected := readSelectedID() == id
+			openNow := menuOpen.Get()
+			ink := tok.Text.Muted
+			if isSelected || (!optDis && openNow) {
+				ink = tok.Text.Primary
+			}
+			var cursorAttr s.Attr
+			if !optDis {
+				cursorAttr = s.Cursor(s.CursorPointer)
+			}
+			return s.Of(
+				s.Width(trigW),
+				s.Height(sz.Height()),
+				s.MinWidth(0),
+				s.MinHeight(0),
+				s.NoShrink(true),
+				s.Padding(0, 0),
+				s.PaddingEnd(trigPadEnd),
+				s.Background(s.Transparent),
+				s.BorderWidth(0),
+				s.BorderColor(s.Transparent),
+				s.Radius(innerRadius),
+				s.TextColor(ink),
+				cursorAttr,
+				s.Hover(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				s.Pressed(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(tok.Text.Primary)),
+				s.FocusVisible(s.Background(s.Transparent), s.BorderColor(s.Transparent)),
+				s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.TextColor(ink)),
+			)
+		}))
+
+		var menuGen uint64
+		menuRev := ui.NewMemo(func() uint64 {
+			_ = readOpt()
+			menuGen++
+			return menuGen
+		})
+		ui.Watch(menuRev.Get, func(_, _ uint64) {
+			if renderMenu := peekOpt().RenderMenu; renderMenu != nil {
+				renderMenu(parts)
+			}
+		})
 	})
 
-	selectedNow := string(*selected) == option.ID
-	menuOpenNow := *option.MenuOpen
-	slotHovered := !optDisabled && (slot.Hovered() || radio.Hovered() || parts.Trigger.Hovered())
-	slotPressed := !optDisabled && (slot.Pressed() || radio.Pressed() || parts.Trigger.Pressed())
+	// Passive OLED hover/press underline on the unified capsule slot.
+	var slotHovered bool
+	if underlineCanvas, ok := tryMountPassiveCanvas(slot, passiveOverlayStyle); ok {
+		underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			if !tok.Traits.StrokeElevation || p.Disabled() || !slotHovered {
+				return
+			}
+			underline := p.Theme().Resolve(tok.Border.Strong)
+			p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
+		})
+		slot.OnHover(func(in bool) {
+			slotHovered = in
+			if tokens.Peek().Traits.StrokeElevation {
+				underlineCanvas.Repaint()
+			}
+		})
+	}
 
-	ink := tok.Text.Muted
-	if selectedNow || (!optDisabled && (menuOpenNow || slotPressed)) {
-		ink = tok.Text.Primary
-	}
-	if !selectedNow && !tok.Traits.StrokeElevation && slotHovered && !slotPressed {
-		slot.Background(tok.Surface.Hover)
-	}
-	if !optDisabled {
-		if tok.Traits.StrokeElevation && (slotHovered || slotPressed) {
-			underline := tok.Border.Strong
-			ink = tok.Text.Primary
-			slot.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				p.Fill(ui.Rect{X: r.X + 8, Y: r.Y + r.H - 3, W: max(0, r.W-16), H: 1}, underline, 0)
-			})
-		} else if slotPressed {
-			slot.Background(tok.Surface.Pressed)
+	slot.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		opt := readOpt()
+		sz := readSize()
+		block := readBlock()
+		vertical := readVertical()
+		round := readRound()
+		st := measureStyle.Get()
+		minW := readMinWidth()
+		pinnedW := segmentedPinnedWidth(opt, vertical, block)
+		innerRadius := innerRadiusFor(tok, sz, round)
+		isSelected := readSelectedID() == id
+		optDis := optDisabledReader.Get()
+
+		geom := segmentedSlotStyle(sz, st, innerRadius, minW, pinnedW, block, vertical)
+		var hoverAttr, pressAttr s.Attr
+		if !optDis && !tok.Traits.StrokeElevation {
+			if !isSelected {
+				hoverAttr = s.Hover(s.Background(tok.Surface.Hover))
+			}
+			pressAttr = s.Pressed(s.Background(tok.Surface.Pressed))
 		}
-	}
-	radio.TextColor(ink)
-	parts.Trigger.TextColor(ink)
-	slotState.prevMenuOpen = menuOpenNow
+		return s.Of(
+			geom,
+			s.Align(s.Stretch),
+			s.Gap(0),
+			s.Background(s.Transparent),
+			hoverAttr,
+			pressAttr,
+		)
+	}))
+
+	_ = peekSelectedID
+	return slot, radio
 }
 
-func segmentedTrack(c *ui.Context, o Options, wrap bool) ui.Element {
-	track := ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(segmentedTrackGap).AlignItems(ui.Stretch)
-	if o.Vertical {
-		track.Column().NoWrap()
-	} else if wrap {
-		track.Wrap()
-	} else {
-		track.NoWrap()
-	}
-	return track
-}
-
-func segmentedItemMetrics(tok theme.Tokens, size theme.ControlSize) (padding, fontSize float32) {
-	switch size {
-	case theme.ControlMini:
-		return 4, tok.Typography.Caption
-	case theme.ControlCompact:
-		return 5, tok.Typography.Caption
-	case theme.ControlSmall:
-		return 6, tok.Typography.Caption
-	case theme.ControlLarge:
-		return 16, tok.Typography.Body
-	default:
-		return theme.SpaceControl, tok.Typography.Body
-	}
-}
-
-func segmentedItemPadY(size theme.ControlSize) float32 {
-	switch size {
-	case theme.ControlCompact:
-		return 2
-	case theme.ControlMini:
-		return 1
-	default:
-		return theme.SpaceMicro
-	}
-}
-
-func segmentedMenuTriggerWidth(size theme.ControlSize) float32 {
-	switch size {
-	case theme.ControlMini:
-		return 16
-	case theme.ControlCompact:
-		return 18
-	case theme.ControlSmall:
-		return 20
-	case theme.ControlLarge:
-		return 28
-	default:
-		return 24
-	}
-}
-
-func segmentedMenuLeadPad(o Options, style segmentedMeasureStyle, padY float32) float32 {
-	if o.IconOnly {
-		return padY
-	}
-	return max(style.padding, 6)
-}
-
-func styleSegmentedMenuBody(el ui.Element, o Options, padY, leadPad float32) ui.Element {
-	return el.Grow(1).MinWidth(0).MinHeight(o.Size.Height()).
-		Padding(padY, 0).PaddingStart(leadPad).PaddingEnd(segmentedMenuContentGap).Center()
-}
-
-func styleSegmentedMenuTrigger(el ui.Element, o Options, style segmentedMeasureStyle) ui.Element {
-	trigW := segmentedMenuTriggerWidth(o.Size)
-	trigPadEnd := max(float32(2), style.padding-2)
-	return el.Width(trigW).Height(o.Size.Height()).Shrink(0).Padding(0, 0).PaddingEnd(trigPadEnd)
-}
-
-func segmentedPinnedWidth(option SegmentOption, o Options) float32 {
-	if option.Width > 0 && !o.Vertical && !o.Block {
-		return option.Width
-	}
-	return 0
-}
-
-func segmentedSlotGeometry(slot ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth, pinnedWidth float32) ui.Element {
-	slot.Shrink(0).MaxWidthPercent(100).MinHeight(o.Size.Height()).Radius(radius).
-		Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight)
+func segmentedSlotStyle(
+	sz theme.ControlSize,
+	st segmentedMeasureStyle,
+	radius, minWidth, pinnedWidth float32,
+	block, vertical bool,
+) s.Attr {
+	var widthAttr s.Attr
 	if pinnedWidth > 0 {
-		slot.Width(pinnedWidth).MinWidth(0)
+		widthAttr = s.Of(s.Width(pinnedWidth), s.MinWidth(0))
 	} else {
-		slot.MinWidth(minWidth)
+		widthAttr = s.MinWidth(minWidth)
 	}
-	if o.Block && !o.Vertical {
-		slot.Basis(0).Grow(1).Shrink(1)
+	var flexAttr s.Attr
+	if block && !vertical {
+		flexAttr = s.Of(s.Basis(s.Px(0)), s.Grow(1), s.Shrink(1))
+	} else {
+		flexAttr = s.NoShrink(true)
 	}
-	return slot
+	return s.Of(
+		s.MaxWidth(s.Percent(100)),
+		s.MinHeight(sz.Height()),
+		s.Radius(radius),
+		s.Font(st.font.family),
+		s.FontSize(st.font.size),
+		s.FontWeight(segmentedFontWeight),
+		widthAttr,
+		flexAttr,
+	)
 }
 
-func segmentedItemGeometry(item ui.Element, o Options, style segmentedMeasureStyle, radius, minWidth, pinnedWidth float32) ui.Element {
-	padY := segmentedItemPadY(o.Size)
-	segmentedSlotGeometry(item, o, style, radius, minWidth, pinnedWidth).Padding(padY, style.padding).Center()
-	if o.IconOnly {
-		item.Padding(padY)
-	}
-	return item
-}
-
-func segmentedContent(c *ui.Context, option SegmentOption, o Options, style segmentedMeasureStyle, clip bool) ui.Element {
-	return ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(theme.SpaceInline).Center().AccessHidden(true).Children(func() {
-		if option.Icon != nil {
-			ui.Icon(c, option.Icon).Size(style.iconSize, style.iconSize).Shrink(0)
-		}
-		if !o.IconOnly || option.Icon == nil {
-			txt := ui.Text(c, option.Label).
-				Font(style.font.Family).FontSize(style.font.Size).FontWeight(style.font.Weight).Lang(style.font.Lang).
-				MinWidth(0).Shrink(1).TextAlign(ui.Center)
-			if clip {
-				txt.SingleLine().Ellipsis("…")
-			}
-		}
+func segmentedContent(
+	readOpt func() SegmentOption,
+	readIconOnly func() bool,
+	readVertical func() bool,
+	readBlock func() bool,
+	measureStyle *ui.Memo[segmentedMeasureStyle],
+) {
+	iconMemo := ui.NewMemo(func() *ui.SVG { return readOpt().Icon })
+	showTextMemo := ui.NewMemo(func() bool {
+		return !readIconOnly() || iconMemo.Get() == nil
 	})
+	ui.Row().
+		AccessHidden(true).
+		Style(s.Of(
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.Gap(theme.SpaceInline),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+		)).
+		Children(func() {
+			ui.DynamicOn(iconMemo.Get, func(svg *ui.SVG) {
+				if svg == nil {
+					return
+				}
+				ui.Icon(svg).Style(s.Dynamic(func() s.Attr {
+					sz := measureStyle.Get().iconSize
+					return s.Of(s.Size(s.Px(sz), s.Px(sz)), s.NoShrink(true))
+				}))
+			})
+			ui.Show(showTextMemo, func() {
+				ui.Text(func() string { return readOpt().Label }).Style(s.Dynamic(func() s.Attr {
+					st := measureStyle.Get()
+					opt := readOpt()
+					clip := segmentedPinnedWidth(opt, readVertical(), readBlock()) > 0
+					var clipAttr s.Attr
+					if clip {
+						clipAttr = s.Of(s.SingleLine(true), s.Ellipsis("…"))
+					}
+					return s.Of(
+						s.Font(st.font.family),
+						s.FontSize(st.font.size),
+						s.FontWeight(segmentedFontWeight),
+						s.MinWidth(0),
+						s.Shrink(1),
+						s.TextAlign(s.Center),
+						clipAttr,
+					)
+				}))
+			})
+		})
 }
-
-type segmentedMinWidthItem struct {
-	label      string
-	hasIcon    bool
-	hasMenu    bool
-	fixedWidth float32
-}
-
-type segmentedMeasureStyle struct {
-	font     ui.Font
-	size     theme.ControlSize
-	padding  float32
-	iconSize float32
-	iconOnly bool
-	vertical bool
-	block    bool
-}
-
-type segmentedPlanOptions struct {
-	size     theme.ControlSize
-	block    bool
-	vertical bool
-	round    bool
-	iconOnly bool
-}
-
-type segmentedMotionOwner struct {
-	lateDisabled     bool
-	hasStyle         bool
-	style            segmentedMeasureStyle
-	items            []segmentedMinWidthItem
-	wordWidths       []float32
-	naturalWidths    []float32
-	maxWordWidth     float32
-	cachedTrackValid bool
-	cachedTrackOpts  segmentedPlanOptions
-	cachedTrackW     float32
-	planned          []float32
-}
-
-func (owner *segmentedMotionOwner) itemWordWidths(style segmentedMeasureStyle, options []SegmentOption) []float32 {
-	n := len(options)
-	if n == 0 {
-		clear(owner.items)
-		clear(owner.wordWidths)
-		clear(owner.naturalWidths)
-		clear(owner.planned)
-		owner.items = owner.items[:0]
-		owner.wordWidths = owner.wordWidths[:0]
-		owner.naturalWidths = owner.naturalWidths[:0]
-		owner.planned = owner.planned[:0]
-		owner.maxWordWidth = 0
-		owner.cachedTrackValid = false
-		return nil
-	}
-	styleChanged := !owner.hasStyle || owner.style != style
-	oldLen := len(owner.items)
-	changed := styleChanged || n != oldLen
-	if n < oldLen {
-		clear(owner.items[n:])
-		clear(owner.wordWidths[n:])
-		clear(owner.naturalWidths[n:])
-		owner.items = owner.items[:n]
-		owner.wordWidths = owner.wordWidths[:n]
-		owner.naturalWidths = owner.naturalWidths[:n]
-	} else if n > oldLen {
-		if cap(owner.items) < n {
-			nextItems := make([]segmentedMinWidthItem, n)
-			copy(nextItems, owner.items)
-			owner.items = nextItems
-		} else {
-			owner.items = owner.items[:n]
-		}
-		if cap(owner.wordWidths) < n {
-			nextWidths := make([]float32, n)
-			copy(nextWidths, owner.wordWidths)
-			owner.wordWidths = nextWidths
-		} else {
-			owner.wordWidths = owner.wordWidths[:n]
-		}
-		if cap(owner.naturalWidths) < n {
-			nextNatural := make([]float32, n)
-			copy(nextNatural, owner.naturalWidths)
-			owner.naturalWidths = nextNatural
-		} else {
-			owner.naturalWidths = owner.naturalWidths[:n]
-		}
-	}
-	pad := style.padding
-	if style.iconOnly {
-		pad = theme.SpaceMicro
-	}
-	for i, opt := range options {
-		hasIcon := opt.Icon != nil
-		hasMenu := opt.hasMenu()
-		fixedW := float32(0)
-		if opt.Width > 0 && !style.vertical && !style.block {
-			fixedW = opt.Width
-		}
-		if !styleChanged && i < oldLen &&
-			owner.items[i].label == opt.Label &&
-			owner.items[i].hasIcon == hasIcon &&
-			owner.items[i].hasMenu == hasMenu &&
-			owner.items[i].fixedWidth == fixedW {
-			continue
-		}
-		changed = true
-		owner.items[i] = segmentedMinWidthItem{label: opt.Label, hasIcon: hasIcon, hasMenu: hasMenu, fixedWidth: fixedW}
-		if style.vertical {
-			owner.wordWidths[i] = 0
-			owner.naturalWidths[i] = 0
-			continue
-		}
-		if fixedW > 0 {
-			owner.wordWidths[i] = fixedW
-			owner.naturalWidths[i] = fixedW
-			continue
-		}
-		horizChrome := 2 * pad
-		if hasMenu {
-			lead := pad
-			if !style.iconOnly {
-				lead = max(pad, 6)
-			}
-			horizChrome = lead + segmentedMenuContentGap + segmentedMenuTriggerWidth(style.size)
-		}
-		if style.iconOnly && hasIcon {
-			owner.wordWidths[i] = 0
-			owner.naturalWidths[i] = style.iconSize + horizChrome
-			continue
-		}
-		if opt.Label == "" {
-			owner.wordWidths[i] = 0
-			natW := horizChrome
-			if hasIcon {
-				natW += style.iconSize + theme.SpaceInline
-			}
-			owner.naturalWidths[i] = natW
-			continue
-		}
-		fullW, _ := ui.ShapeText(opt.Label, style.font, 0).Size()
-		natW := fullW + horizChrome
-		if hasIcon {
-			natW += style.iconSize + theme.SpaceInline
-		}
-		owner.naturalWidths[i] = natW
-		wordW := segmentedWidestUnit(style.font, opt.Label)
-		if wordW <= 0 {
-			owner.wordWidths[i] = 0
-			continue
-		}
-		minW := float32(math.Ceil(float64(wordW))) + 1 + horizChrome
-		if hasIcon {
-			minW += style.iconSize + theme.SpaceInline
-		}
-		owner.wordWidths[i] = minW
-	}
-	if changed {
-		var maxW float32
-		for _, w := range owner.wordWidths {
-			maxW = max(maxW, w)
-		}
-		owner.maxWordWidth = maxW
-		owner.cachedTrackValid = false
-	}
-	owner.style = style
-	owner.hasStyle = true
-	return owner.wordWidths
-}
-
-func (owner *segmentedMotionOwner) naturalTrackWidth(o segmentedPlanOptions) float32 {
-	n := len(owner.naturalWidths)
-	if o.vertical || n == 0 {
-		return 0
-	}
-	if owner.cachedTrackValid && owner.cachedTrackOpts == o {
-		return owner.cachedTrackW
-	}
-	var sum float32
-	for i, w := range owner.naturalWidths {
-		effMin := segmentedPlannedWidthAt(owner.wordWidths, owner.maxWordWidth, owner.items, i, 0, o)
-		sum += max(w, effMin)
-	}
-	if n > 1 {
-		sum += segmentedTrackGap * float32(n-1)
-	}
-	owner.cachedTrackValid = true
-	owner.cachedTrackOpts = o
-	owner.cachedTrackW = sum
-	return sum
-}
-
-func (owner *segmentedMotionOwner) shouldWrap(availW float32, o segmentedPlanOptions) bool {
-	if o.vertical {
-		return false
-	}
-	if o.block {
-		return true
-	}
-	if availW <= 0 {
-		return false
-	}
-	// Only enable flex wrapping when the observed track is genuinely narrower
-	// than the natural single-line width of all items. Auto-sized tracks add
-	// and subtract outer padding in float32, which can lose 1 ULP across
-	// power-of-two boundaries (e.g. 64 DIP) and trigger a spurious wrap.
-	return availW+0.5 < owner.naturalTrackWidth(o)
-}
-
-func (owner *segmentedMotionOwner) planMinWidths(wordWidths []float32, availW float32, opts segmentedPlanOptions) []float32 {
-	n := len(wordWidths)
-	if n == 0 {
-		return nil
-	}
-	if len(owner.planned) > n {
-		clear(owner.planned[n:])
-		owner.planned = owner.planned[:n]
-	} else if cap(owner.planned) < n {
-		owner.planned = make([]float32, n)
-	} else {
-		owner.planned = owner.planned[:n]
-	}
-	for i := range n {
-		owner.planned[i] = segmentedPlannedWidthAt(wordWidths, owner.maxWordWidth, owner.items, i, availW, opts)
-	}
-	return owner.planned
-}
-
-func (owner *segmentedMotionOwner) planNeedsUpdate(availW float32, opts segmentedPlanOptions) bool {
-	if len(owner.planned) != len(owner.wordWidths) || len(owner.wordWidths) == 0 {
-		return false
-	}
-	for i, cur := range owner.planned {
-		next := segmentedPlannedWidthAt(owner.wordWidths, owner.maxWordWidth, owner.items, i, availW, opts)
-		if math.Abs(float64(next-cur)) > 0.5 {
-			return true
-		}
-	}
-	return false
-}
-
-// segmentedPlannedWidthAt computes the MinWidth for item i given the track's
-// observed available width. Both the interactive radio track and the underlay
-// share this plan so selection motion and layout stay aligned while preventing
-// narrow-container overflow and preserving equal-width Block tracks.
-func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segmentedMinWidthItem, i int, availW float32, o segmentedPlanOptions) float32 {
-	if o.vertical {
-		return 0
-	}
-	if o.iconOnly {
-		want := o.size.Height()
-		if i < len(items) && !items[i].hasIcon && wordWidths[i] > want {
-			want = wordWidths[i]
-		}
-		if availW > 0 && want > availW {
-			return availW
-		}
-		return want
-	}
-	floor := float32(0)
-	if o.round {
-		floor = o.size.Height() + 8
-	}
-	if o.block {
-		if availW <= 0 {
-			return 0
-		}
-		uniform := max(maxWord, floor)
-		equalW := (availW - float32(len(wordWidths)-1)*segmentedTrackGap) / float32(len(wordWidths))
-		if uniform <= equalW || uniform > availW {
-			return 0
-		}
-		return uniform
-	}
-	// Natural-width horizontal items use Shrink(0) so words stay intact on wide
-	// tracks without forcing an explicit MinWidth that would defeat
-	// MaxWidthPercent(100) in narrow containers. Only Round enforces a floor,
-	// capped to the observed track width.
-	if floor > 0 && availW > 0 && floor > availW {
-		return 0
-	}
-	return floor
-}
-
-// segmentedWidestUnit measures the widest indivisible text unit in label so
-// Latin words stay intact on wide viewports while CJK phrases still wrap
-// naturally across characters in narrow containers.
-func segmentedWidestUnit(font ui.Font, label string) float32 {
-	var widest float32
-	measure := func(token string) {
-		if token == "" {
-			return
-		}
-		w, _ := ui.ShapeText(token, font, 0).Size()
-		widest = max(widest, w)
-	}
-	start := -1
-	for i, r := range label {
-		if unicode.IsSpace(r) {
-			if start >= 0 {
-				measure(label[start:i])
-				start = -1
-			}
-			continue
-		}
-		if isBreakableIdeograph(r) {
-			if start >= 0 {
-				measure(label[start:i])
-				start = -1
-			}
-			measure(label[i : i+utf8.RuneLen(r)])
-			continue
-		}
-		if start < 0 {
-			start = i
-		}
-	}
-	if start >= 0 {
-		measure(label[start:])
-	}
-	return widest
-}
-
-func isBreakableIdeograph(r rune) bool {
-	return unicode.Is(unicode.Han, r) ||
-		unicode.Is(unicode.Hiragana, r) ||
-		unicode.Is(unicode.Katakana, r) ||
-		unicode.Is(unicode.Hangul, r)
-}
-
-type segmentedThumbMatch struct{ owner *segmentedMotionOwner }
-
-var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
-
-func segmentedThumb(c *ui.Context, owner *segmentedMotionOwner, radius float32, still bool, tok theme.Tokens) {
-	// The moving thumb is opaque so its face stays legible over the track.
-	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
-	c.Key("selected-face")
-	thumb := ui.Box(c).Absolute().Top(0).Right(0).Bottom(0).Left(0).
-		Radius(radius).Background(face).Border(1, tok.Selection.Border).
-		AccessHidden(true).HitTest(segmentedDecorationHitTest)
-	if tok.Mode == theme.AppearanceLight {
-		tok.Shadow.Subtle.Apply(thumb)
-	}
-	transition := ui.ElementTransition{Match: segmentedThumbMatch{owner}, Animation: &segmentedSpring}
-	if still {
-		transition.Animation = nil
-		transition.Duration = -1
-	}
-	thumb.Transition(transition)
-}
-
-func segmentedDecorationHitTest(float32, float32, ui.Rect) bool { return false }

@@ -3,6 +3,7 @@ package tag
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -22,6 +23,11 @@ const (
 	tagClosePad      float32 = 3
 	tagGap           float32 = 4
 )
+
+var tagPressTransition = &ui.Transition{
+	Animation: ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: 0.12}},
+	Pose:      true,
+}
 
 // Variant selects a tag's surface treatment without changing its behavior.
 type Variant uint8
@@ -65,43 +71,68 @@ const (
 // Pill rounds the tag into a full capsule (theme.RadiusPill).
 // Dot renders a 6x6 semantic status indicator before the label when neither
 // Spin nor Icon is set (precedence: Spin > Icon > Dot).
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Tone         Tone
-	Variant      Variant
-	Size         Size
-	Pill         bool
-	Dot          bool
-	Monospace    bool
-	Color        ui.Color
-	Borderless   bool
-	Icon         *ui.SVG
-	Spin         bool
-	OnClose      func()
-	CloseIcon    *ui.SVG
-	CloseLabel   string
-	Disabled     bool
-	ReduceMotion bool
+	Tone             Tone
+	ToneFunc         func() Tone
+	Variant          Variant
+	VariantFunc      func() Variant
+	Size             Size
+	SizeFunc         func() Size
+	Pill             bool
+	PillFunc         func() bool
+	Dot              bool
+	DotFunc          func() bool
+	Monospace        bool
+	MonospaceFunc    func() bool
+	Color            s.Color
+	ColorFunc        func() s.Color
+	Borderless       bool
+	BorderlessFunc   func() bool
+	Icon             *ui.SVG
+	IconFunc         func() *ui.SVG
+	Spin             bool
+	SpinFunc         func() bool
+	OnClose          func()
+	CloseIcon        *ui.SVG
+	CloseIconFunc    func() *ui.SVG
+	CloseLabel       string
+	CloseLabelFunc   func() string
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }
 
 // LinkTagOptions configures a navigable tag backed by native ui.Link.
 // External announces an off-app destination without forcing browser tabs or
 // bypassing the host's URL service.
+// Optional *Func fields override their static counterparts reactively when non-nil.
 type LinkTagOptions struct {
-	Tone         Tone
-	Variant      Variant
-	Color        ui.Color
-	Borderless   bool
-	Icon         *ui.SVG
-	External     bool
-	Disabled     bool
-	ReduceMotion bool
+	Tone             Tone
+	ToneFunc         func() Tone
+	Variant          Variant
+	VariantFunc      func() Variant
+	Color            s.Color
+	ColorFunc        func() s.Color
+	Borderless       bool
+	BorderlessFunc   func() bool
+	Icon             *ui.SVG
+	IconFunc         func() *ui.SVG
+	External         bool
+	ExternalFunc     func() bool
+	Disabled         bool
+	DisabledFunc     func() bool
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
 }
 
 type tagFaceColors struct {
-	bg, fg, edge, hoverBg, pressBg ui.Color
+	bg, fg, edge, hoverBg, pressBg s.Color
 }
 
-func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Color) theme.Tone {
+func resolveTagTone(tok theme.Tokens, accent s.Color, tone Tone, custom s.Color) theme.Tone {
+	custom = resolveColorSeed(tok, custom)
 	if custom.A != 0 {
 		return tok.ToneFromSeed(custom)
 	}
@@ -109,6 +140,7 @@ func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Colo
 	case TagBrand:
 		return tok.Accent.Brand
 	case TagProcessing:
+		accent = resolveColorSeed(tok, accent)
 		if accent.A != 0 {
 			return tok.ToneFromSeed(accent)
 		}
@@ -124,7 +156,8 @@ func resolveTagTone(tok theme.Tokens, accent ui.Color, tone Tone, custom ui.Colo
 	}
 }
 
-func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom ui.Color, variant Variant, borderless bool) tagFaceColors {
+func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s.Color, variant Variant, borderless bool) tagFaceColors {
+	custom = resolveColorSeed(tok, custom)
 	colors := tagFaceColors{
 		bg: tone.Surface, fg: tone.Text, edge: tone.Border,
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
@@ -148,21 +181,21 @@ func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom u
 			}
 		}
 	case Outline:
-		colors.bg = ui.Transparent
+		colors.bg = s.Transparent
 		colors.fg = outlineTagInk(tok, colors.fg, colors.hoverBg, colors.pressBg)
 	}
 	if borderless && variant != Outline {
-		colors.edge = ui.Transparent
+		colors.edge = s.Transparent
 	}
 	return colors
 }
 
-func outlineTagInk(tok theme.Tokens, ink ui.Color, hover, press ui.Color) ui.Color {
+func outlineTagInk(tok theme.Tokens, ink s.Color, hover, press s.Color) s.Color {
 	// An outline tag can sit inside an interactive parent. Check its own
 	// states on the parent surfaces as well as on the resting canvas.
-	s := tok.Surface
-	rawBackdrops := [...]ui.Color{s.Canvas, s.Base, s.Inset, s.Raised, s.Hover, s.Pressed}
-	var backdrops [6]ui.Color
+	surf := tok.Surface
+	rawBackdrops := [...]s.Color{surf.Canvas, surf.Base, surf.Inset, surf.Raised, surf.Hover, surf.Pressed}
+	var backdrops [6]s.Color
 	nBackdrops := 0
 	for _, b := range rawBackdrops {
 		dup := false
@@ -178,19 +211,19 @@ func outlineTagInk(tok theme.Tokens, ink ui.Color, hover, press ui.Color) ui.Col
 		}
 	}
 
-	var fills [3]ui.Color
-	fills[0] = ui.Transparent
+	var fills [3]s.Color
+	fills[0] = s.Transparent
 	nFills := 1
-	if hover != ui.Transparent {
+	if hover != s.Transparent {
 		fills[nFills] = hover
 		nFills++
 	}
-	if press != ui.Transparent && press != hover {
+	if press != s.Transparent && press != hover {
 		fills[nFills] = press
 		nFills++
 	}
 
-	candidates := [...]ui.Color{ink, tok.Text.Secondary, tok.Text.Primary, tok.Text.OnAccent}
+	candidates := [...]s.Color{ink, tok.Text.Secondary, tok.Text.Primary, tok.Text.OnAccent}
 	for _, candidate := range candidates {
 		ok := true
 		for _, backdrop := range backdrops[:nBackdrops] {
@@ -229,7 +262,7 @@ func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) 
 	// role on the disabled face and keep outline and borderless treatments.
 	colors.fg = tok.Text.Muted
 	if variant == Outline {
-		colors.fg = outlineTagInk(tok, colors.fg, ui.Transparent, ui.Transparent)
+		colors.fg = outlineTagInk(tok, colors.fg, s.Transparent, s.Transparent)
 	} else {
 		colors.bg = tok.Disabled.Surface
 	}
@@ -237,70 +270,6 @@ func disabledTagColors(tok theme.Tokens, colors tagFaceColors, variant Variant) 
 		colors.edge = tok.Disabled.Border
 	}
 	return colors
-}
-
-func tagPressMotion(c *ui.Context, e ui.Element, reduceMotion bool) {
-	if motion.Reduced(c, reduceMotion) || c.WindowHidden() || !c.WindowActive() || !e.InView() {
-		e.Jump("mila-tag-press", 1)
-		return
-	}
-	target := float32(1)
-	anim := ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationRelease, Bounce: .12}}
-	if e.Pressed() && !e.IsDisabled() {
-		target = .975
-		anim = ui.Animation{Duration: theme.DurationPress}
-	}
-	scale := e.AnimateTo("mila-tag-press", target, anim)
-	e.Scale(scale, scale)
-}
-
-func tagLeadingIcon(c *ui.Context, glyph *ui.SVG, color ui.Color, spin bool) {
-	if glyph == nil {
-		return
-	}
-	c.Key("tag-icon")
-	if !spin {
-		ui.Icon(c, glyph).Size(tagIconSize, tagIconSize).TextColor(color).Shrink(0).AccessHidden(true)
-		return
-	}
-	icon := ui.Box(c).Size(tagIconSize, tagIconSize).Shrink(0).AccessHidden(true)
-	watch := paintutil.BindDisabledWatch(c, icon)
-	lastDisabled := ui.Local(icon, "tag-icon-disabled", func() bool { return false })
-	pace := motion.PaceOf(c, motion.CadenceAmbient)
-	icon.Draw(func(p *ui.Painter, r ui.Rect) {
-		clip := p.Visible()
-		if !paintutil.VisibleOverlap(r, clip) {
-			return
-		}
-		if disabled, _ := watch.Sample(c, lastDisabled); disabled || !paintutil.PaintActive(c, r, clip) {
-			p.Icon(glyph, r, color)
-			return
-		}
-		const turn = 1200 * time.Millisecond
-		const step = turn / 24
-		now := p.Now()
-		sample := now.Truncate(step)
-		if fps := pace.EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-			if delay := float64(time.Second) / float64(fps); delay < 1<<63 {
-				p.After(time.Duration(delay))
-			}
-		} else {
-			p.After(sample.Add(step).Sub(now))
-		}
-		angle := float32(360 * paintutil.CyclePhase(sample, turn))
-		p.Transform(ui.Rotation(angle), r.X+r.W/2, r.Y+r.H/2, func() {
-			p.Icon(glyph, r, color)
-		})
-	})
-}
-
-func tagShowsDot(o Options) bool {
-	return o.Dot && o.Icon == nil && !o.Spin
-}
-
-func tagLeadingDot(c *ui.Context, color ui.Color) {
-	c.Key("tag-dot")
-	ui.Box(c).Size(6, 6).Shrink(0).Radius(theme.RadiusPill).Background(color).AccessHidden(true)
 }
 
 func tagRadius(tok theme.Tokens, pill bool) float32 {
@@ -317,19 +286,19 @@ type tagMetrics struct {
 	padStart   float32
 	padEnd     float32
 	fontSize   float32
-	fontWeight int
+	fontWeight s.Weight
 }
 
-func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
+func resolveTagMetrics(tok theme.Tokens, sz Size, hasIcon, hasDot, closable bool) tagMetrics {
 	m := tagMetrics{
-		micro:      o.Size == TagMicro,
+		micro:      sz == TagMicro,
 		minH:       tagHeight,
 		padStart:   tagPadX,
 		padEnd:     tagPadX,
 		fontSize:   tok.Typography.Caption,
-		fontWeight: 500,
+		fontWeight: s.Medium,
 	}
-	if o.Icon != nil || tagShowsDot(o) {
+	if hasIcon || hasDot {
 		m.padStart = tagIconPad
 	}
 	if closable {
@@ -341,7 +310,7 @@ func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
 		m.padStart = 5
 		m.padEnd = 5
 		m.fontSize = tok.Typography.Micro
-		m.fontWeight = 400
+		m.fontWeight = s.Regular
 		if closable {
 			m.padEnd = 2
 		}
@@ -349,90 +318,421 @@ func resolveTagMetrics(tok theme.Tokens, o Options, closable bool) tagMetrics {
 	return m
 }
 
+func tagLeadingIcon(
+	readGlyph func() *ui.SVG,
+	glyphDyn bool,
+	initGlyph *ui.SVG,
+	readSpin func() bool,
+	reduced ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+	resolveInk func(tok theme.Tokens, disabled bool) s.Color,
+	spinStaticFalse bool,
+) {
+	if spinStaticFalse {
+		if glyphDyn {
+			hasGlyph := ui.NewMemo(func() bool { return readGlyph() != nil })
+			ui.Show(hasGlyph, func() {
+				ui.Icon(readGlyph).
+					Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).
+					AccessHidden(true)
+			})
+		} else if initGlyph != nil {
+			ui.Icon(initGlyph).
+				Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).
+				AccessHidden(true)
+		}
+		return
+	}
+
+	c := ui.Current()
+	paceReader := motion.PaceOf(motion.CadenceAmbient)
+	activeReader := c.WindowActive()
+	hiddenReader := c.WindowHidden()
+
+	mountSpinBox := func() {
+		icon := ui.Box().
+			Style(s.Size(s.Px(tagIconSize), s.Px(tagIconSize)), s.NoShrink(true)).
+			AccessHidden(true).
+			DimDisabled(false)
+		inView := icon.InView(ui.InViewOptions{})
+
+		alive := true
+		paintedVisibly := false
+		var cancelTimer func()
+		stopTimer := func() {
+			if cancelTimer != nil {
+				cancelTimer()
+				cancelTimer = nil
+			}
+		}
+		ui.OnCleanup(func() {
+			alive = false
+			stopTimer()
+		})
+
+		type spinEnv struct {
+			glyph   *ui.SVG
+			spin    bool
+			reduced bool
+			active  bool
+			hidden  bool
+			inView  bool
+			pace    motion.FramePace
+			tok     *theme.Tokens
+		}
+		initialized := false
+		ui.Watch(func() spinEnv {
+			return spinEnv{
+				glyph:   readGlyph(),
+				spin:    readSpin(),
+				reduced: reduced.Get(),
+				active:  activeReader.Get(),
+				hidden:  hiddenReader.Get(),
+				inView:  inView.Get(),
+				pace:    paceReader.Get(),
+				tok:     tokens.Get(),
+			}
+		}, func(next, prev spinEnv) {
+			if !alive {
+				return
+			}
+			if !initialized {
+				initialized = true
+				return
+			}
+			// On Frame 1 settlement, inView transitions false -> true after
+			// Draw already painted visibly and scheduled its cadence timer.
+			onlyFirstInView := !prev.inView && next.inView && paintedVisibly &&
+				next.glyph == prev.glyph &&
+				next.spin == prev.spin &&
+				next.reduced == prev.reduced &&
+				next.active == prev.active &&
+				next.hidden == prev.hidden &&
+				next.pace == prev.pace &&
+				next.tok == prev.tok
+			if onlyFirstInView {
+				return
+			}
+			stopTimer()
+			if !next.inView {
+				paintedVisibly = false
+				return
+			}
+			if icon.Valid() {
+				icon.Repaint()
+			}
+		})
+
+		icon.Draw(func(p *ui.Painter, r ui.Rect) {
+			if !alive {
+				return
+			}
+			stopTimer()
+			glyph := ui.Untrack(readGlyph)
+			if glyph == nil {
+				paintedVisibly = false
+				return
+			}
+			clip := p.Visible()
+			if !paintutil.VisibleOverlap(r, clip) {
+				paintedVisibly = false
+				return
+			}
+			dis := p.Disabled()
+			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			fg := p.Theme().Resolve(resolveInk(*tok, dis))
+			canSpin := ui.Untrack(readSpin) && !dis && !reduced.Peek() && paintutil.PaintActive(c, r, clip)
+			if !canSpin {
+				paintedVisibly = false
+				p.Icon(glyph, r, fg)
+				return
+			}
+			paintedVisibly = true
+
+			const turn = 1200 * time.Millisecond
+			const step = turn / 24
+			now := p.Now()
+			sample := now.Truncate(step)
+			delay := sample.Add(step).Sub(now)
+			if fps := paceReader.Peek().EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
+				if d := float64(time.Second) / float64(fps); d < 1<<63 {
+					delay = time.Duration(d)
+				}
+			}
+			if delay < time.Millisecond {
+				delay = time.Millisecond
+			}
+			cancelTimer = c.After(delay, func() {
+				cancelTimer = nil
+				if alive && icon.Valid() {
+					icon.Repaint()
+				}
+			})
+
+			angle := float32(360 * paintutil.CyclePhase(sample, turn))
+			p.Transform(ui.Rotation(angle).Around(r.X+r.W/2, r.Y+r.H/2), func() {
+				p.Icon(glyph, r, fg)
+			})
+		})
+	}
+
+	if glyphDyn {
+		hasGlyph := ui.NewMemo(func() bool { return readGlyph() != nil })
+		ui.Show(hasGlyph, mountSpinBox)
+	} else if initGlyph != nil {
+		mountSpinBox()
+	}
+}
+
+func tagLeadingDot(tokens ui.Reader[*theme.Tokens], readDotColor func(tok theme.Tokens) s.Color) {
+	ui.Box().
+		Style(
+			s.Size(6, 6),
+			s.NoShrink(true),
+			s.Radius(theme.RadiusPill),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(
+					s.Background(readDotColor(*tok)),
+					s.Disabled(s.Background(tok.Disabled.Icon)),
+				)
+			}),
+		).
+		AccessHidden(true).
+		DimDisabled(false)
+}
+
 // Tag renders a compact metadata chip. Set OnClose to add a keyboard-accessible
-// dismiss button. Set c.Key before construction when rendering dynamic lists.
-// Returned elements expire after this build pass.
-func Tag(c *ui.Context, label string, o Options) ui.Element {
-	tok := theme.TokensOf(c)
-	tone := resolveTagTone(tok, tok.AccentSeed(), o.Tone, o.Color)
-	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
-	m := resolveTagMetrics(tok, o, o.OnClose != nil)
-	radius := tagRadius(tok, o.Pill)
-	row := ui.Row(c).MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
-		Padding(m.padY, m.padStart).PaddingStart(m.padStart).PaddingEnd(m.padEnd).
-		Gap(tagGap).AlignItems(ui.Center).Radius(radius).Disabled(o.Disabled).DimDisabled(false)
-	if o.Pill && o.OnClose == nil {
-		row.Clip()
+// dismiss button. Existing native disabled state is preserved when Options.Disabled
+// and Options.DisabledFunc are unset.
+func Tag[S ui.StringValue](label S, o Options) ui.Element {
+	c := ui.Current()
+	readLabel, labelDyn, initLabel := stringVal(label)
+	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
+	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
+	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
+	readPill, _, _ := boolOpt(o.Pill, o.PillFunc)
+	readDot, _, _ := boolOpt(o.Dot, o.DotFunc)
+	readMono, _, _ := boolOpt(o.Monospace, o.MonospaceFunc)
+	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
+	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
+	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
+	readSpin, spinDyn, initSpin := boolOpt(o.Spin, o.SpinFunc)
+	readCloseIcon, closeIconDyn, initCloseIcon := svgOpt(o.CloseIcon, o.CloseIconFunc)
+	readCloseLabel, closeLabelDyn, initCloseLabel := stringOpt(o.CloseLabel, o.CloseLabelFunc)
+	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	row := ui.Row().DimDisabled(false)
+	if disDyn {
+		row.Disabled(readDisabled)
+	} else if initDis {
+		row.Disabled(true)
 	}
-	if m.micro {
-		row.Shrink(0)
+	probe := attachHostProbe(row, true)
+	tokens := probe.Tokens()
+
+	showDot := func() bool {
+		return readDot() && readIcon() == nil && !readSpin()
 	}
-	if row.IsDisabled() {
-		colors = disabledTagColors(tok, colors, o.Variant)
+
+	resolveColors := func(tok theme.Tokens) (theme.Tone, tagFaceColors, tagFaceColors, Variant) {
+		tk := readTone()
+		vr := readVariant()
+		custom := resolveColorSeed(tok, readColor())
+		bl := readBorderless()
+		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
+		colors := resolveTagColors(tok, tone, tk, custom, vr, bl)
+		disColors := disabledTagColors(tok, colors, vr)
+		return tone, colors, disColors, vr
 	}
-	dotColor := tone.Mark
-	if o.Variant == Solid {
-		dotColor = colors.fg
-	}
-	if row.IsDisabled() {
-		dotColor = tok.Disabled.Icon
-	}
-	row.Background(colors.bg).Border(theme.BorderWidthBase, colors.edge)
+
+	row.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		_, colors, disColors, _ := resolveColors(tok)
+		pill := readPill()
+		hasIcon := readIcon() != nil
+		hasDot := !hasIcon && showDot()
+		m := resolveTagMetrics(tok, readSize(), hasIcon, hasDot, o.OnClose != nil)
+		radius := tagRadius(tok, pill)
+		var clipAttr s.Attr
+		if pill && o.OnClose == nil {
+			clipAttr = s.Overflow(s.Clip)
+		}
+		var shrinkAttr s.Attr
+		if m.micro {
+			shrinkAttr = s.NoShrink(true)
+		}
+		return s.Of(
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.MinHeight(m.minH),
+			s.Padding(m.padY, m.padEnd, m.padY, m.padStart),
+			s.Gap(tagGap),
+			s.Align(s.Center),
+			s.Radius(radius),
+			s.Background(colors.bg),
+			s.TextColor(colors.fg),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(colors.edge),
+			s.Disabled(
+				s.Background(disColors.bg),
+				s.TextColor(disColors.fg),
+				s.BorderColor(disColors.edge),
+			),
+			clipAttr,
+			shrinkAttr,
+		)
+	}))
 
 	row.Children(func() {
-		hasDot := tagShowsDot(o)
 		renderLabel := func() {
-			spin := o.Spin && !row.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
-			if o.Icon != nil {
-				tagLeadingIcon(c, o.Icon, colors.fg, spin)
-			} else if hasDot {
-				tagLeadingDot(c, dotColor)
+			spinStaticFalse := !spinDyn && !initSpin
+			tagLeadingIcon(
+				readIcon, iconDyn, initIcon,
+				readSpin, reduced, tokens,
+				func(tok theme.Tokens, disabled bool) s.Color {
+					_, colors, disColors, _ := resolveColors(tok)
+					if disabled {
+						return disColors.fg
+					}
+					return colors.fg
+				},
+				spinStaticFalse,
+			)
+
+			if iconDyn || spinDyn || o.DotFunc != nil {
+				hasDotMemo := ui.NewMemo(showDot)
+				ui.Show(hasDotMemo, func() {
+					tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
+						tone, colors, _, vr := resolveColors(tok)
+						if vr == Solid {
+							return colors.fg
+						}
+						return tone.Mark
+					})
+				})
+			} else if o.Dot && initIcon == nil && !initSpin {
+				tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
+					tone, colors, _, vr := resolveColors(tok)
+					if vr == Solid {
+						return colors.fg
+					}
+					return tone.Mark
+				})
 			}
-			txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
-				TextColor(colors.fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1)
-			if o.Monospace {
-				txt.Font(tok.Typography.MonoFont)
+
+			textStyle := s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				m := resolveTagMetrics(tok, readSize(), readIcon() != nil, showDot(), o.OnClose != nil)
+				var fontAttr s.Attr
+				if readMono() {
+					fontAttr = s.Font(tok.Typography.MonoFont)
+				}
+				return s.Of(
+					s.FontSize(m.fontSize),
+					s.FontWeight(m.fontWeight),
+					s.LineHeight(1.33),
+					s.MinWidth(0),
+					s.NoWrap(true),
+					s.MaxLines(1),
+					s.Ellipsis("…"),
+					s.Shrink(1),
+					fontAttr,
+				)
+			})
+			if labelDyn {
+				ui.Text(readLabel).Style(textStyle)
+			} else {
+				ui.Text(initLabel).Style(textStyle)
 			}
 		}
-		if (o.Icon != nil || hasDot) && o.OnClose != nil {
-			// Shrink the label group first to keep the close button reachable.
-			ui.Row(c).MinWidth(0).Shrink(1).Gap(tagGap).AlignItems(ui.Center).ClipX().Children(renderLabel)
+
+		if o.OnClose != nil {
+			// Shrink the label group first so the close button stays reachable in narrow containers.
+			ui.Row().
+				Style(s.MinWidth(0), s.Shrink(1), s.Gap(tagGap), s.Align(s.Center), s.Overflow(s.ClipX)).
+				Children(renderLabel)
+
+			closeBtn := ui.ButtonBase().DimDisabled(false)
+			if disDyn {
+				closeBtn.Disabled(readDisabled)
+			} else if initDis {
+				closeBtn.Disabled(true)
+			}
+			closeGuard := attachReleaseGuard(closeBtn, func() bool {
+				return ui.Untrack(readDisabled) || probe.DisabledPeek()
+			})
+
+			resolveCloseLabel := func() string {
+				if lbl := readCloseLabel(); lbl != "" {
+					return lbl
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagClose", map[string]any{"label": readLabel()})
+			}
+			if closeLabelDyn || labelDyn || initCloseLabel == "" {
+				closeBtn.Label(resolveCloseLabel).Tooltip(resolveCloseLabel)
+			} else {
+				closeBtn.Label(initCloseLabel).Tooltip(initCloseLabel)
+			}
+
+			initTok := tokens.Peek()
+			initTok.ConfigureFocusRing(closeBtn, false)
+			ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+				if closeBtn.Valid() && next != nil {
+					next.ConfigureFocusRing(closeBtn, false)
+				}
+			})
+
+			closeBtn.Style(s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				_, colors, disColors, _ := resolveColors(tok)
+				radius := tagRadius(tok, readPill())
+				return s.Of(
+					s.Size(s.Px(tagCloseSize), s.Px(tagCloseSize)),
+					s.NoShrink(true),
+					s.Radius(theme.NestedRadius(radius, 2)),
+					s.Cursor(s.CursorPointer),
+					s.Background(s.Transparent),
+					s.TextColor(colors.fg),
+					s.Hover(s.Background(colors.hoverBg)),
+					s.Pressed(s.Background(colors.pressBg)),
+					s.Disabled(
+						s.Cursor(s.CursorDefault),
+						s.Background(s.Transparent),
+						s.TextColor(disColors.fg),
+					),
+				)
+			}))
+
+			closeBtn.Children(func() {
+				if closeIconDyn {
+					ui.Icon(func() *ui.SVG {
+						if g := readCloseIcon(); g != nil {
+							return g
+						}
+						return icons.X()
+					}).Style(s.Size(s.Px(tagCloseIconSize), s.Px(tagCloseIconSize))).AccessHidden(true)
+				} else {
+					glyph := initCloseIcon
+					if glyph == nil {
+						glyph = icons.X()
+					}
+					ui.Icon(glyph).Style(s.Size(s.Px(tagCloseIconSize), s.Px(tagCloseIconSize))).AccessHidden(true)
+				}
+			})
+
+			closeFn := func() {
+				if o.OnClose == nil || ui.Untrack(readDisabled) || closeGuard.consumeBlocked() {
+					return
+				}
+				o.OnClose()
+			}
+			closeBtn.OnClick(closeFn)
+			closeBtn.OnShortcut(0, ui.KeyDelete, closeFn)
+			closeBtn.OnShortcut(0, ui.KeyBackspace, closeFn)
 		} else {
 			renderLabel()
-		}
-		if o.OnClose != nil {
-			closeLabel := o.CloseLabel
-			if closeLabel == "" {
-				closeLabel = i18n.Text(c, "tagClose", map[string]any{"label": label})
-			}
-			closeGlyph := o.CloseIcon
-			if closeGlyph == nil {
-				closeGlyph = icons.X()
-			}
-			closeFn := func() {
-				if o.OnClose != nil && !o.Disabled {
-					o.OnClose()
-				}
-			}
-			// The nested target shares the tag palette and fits inside the compact row.
-			c.Key("close")
-			btn := ui.ButtonBase(c).Size(tagCloseSize, tagCloseSize).Shrink(0).Radius(theme.NestedRadius(radius, 2)).
-				Label(closeLabel).Tooltip(closeLabel).Disabled(o.Disabled)
-			tok.ConfigureFocusRing(btn, false)
-			if !btn.IsDisabled() {
-				btn.Cursor(ui.CursorPointer)
-				if btn.Pressed() {
-					btn.Background(colors.pressBg)
-				} else if btn.Hovered() {
-					btn.Background(colors.hoverBg)
-				}
-			}
-			btn.Children(func() {
-				ui.Icon(c, closeGlyph).Size(tagCloseIconSize, tagCloseIconSize).TextColor(colors.fg).AccessHidden(true)
-			})
-			btn.OnClick(closeFn)
-			btn.OnShortcut(0, ui.KeyDelete, closeFn)
-			btn.OnShortcut(0, ui.KeyBackspace, closeFn)
 		}
 	})
 	return row
@@ -441,169 +741,478 @@ func Tag(c *ui.Context, label string, o Options) ui.Element {
 // LinkTag renders a compact tag backed by native ui.Link navigation.
 // Relative paths push to an enclosing Router; full URLs open via host services.
 // Click and Enter activate; Space retains native page scrolling.
-func LinkTag(c *ui.Context, label, url string, o LinkTagOptions) ui.Element {
-	disabled := o.Disabled || url == ""
-	tok := theme.TokensOf(c)
-	tone := resolveTagTone(tok, tok.AccentSeed(), o.Tone, o.Color)
-	colors := resolveTagColors(tok, tone, o.Tone, o.Color, o.Variant, o.Borderless)
-	link := ui.Link(c, label, url).Label(label).Disabled(disabled).DimDisabled(false).
-		MinWidth(0).MaxWidthPercent(100).MinHeight(tagHeight).
-		Padding(3, tagPadX).Radius(tok.Radius.Small).
-		FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(1.34).
-		SingleLine().Ellipsis("…")
+// Passing an empty url disables the link safely.
+func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element {
+	c := ui.Current()
+	readLabel, labelDyn, initLabel := stringVal(label)
+	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
+	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
+	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
+	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
+	readIcon, _, _ := svgOpt(o.Icon, o.IconFunc)
+	readExternal, extDyn, initExt := boolOpt(o.External, o.ExternalFunc)
+	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
-	bg, fg, edge := colors.bg, colors.fg, colors.edge
-	switch {
-	case link.IsDisabled():
-		disabledColors := disabledTagColors(tok, colors, o.Variant)
-		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
-		link.Cursor(ui.CursorDefault)
-	case link.Pressed():
-		bg = colors.pressBg
-	case link.Hovered():
-		bg = colors.hoverBg
-	}
-	tok.ConfigureFocusRing(link, false)
-	link.Background(bg).TextColor(fg).Border(theme.BorderWidthBase, edge)
-	if o.External {
-		link.Description(i18n.Text(c, "linkExternal", nil))
-	}
-	tagPressMotion(c, link, o.ReduceMotion)
+	box := ui.Row().
+		Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Stretch)).
+		DimDisabled(false)
+	probe := attachHostProbe(box, true)
+	tokens := probe.Tokens()
+	dirReader := watchElementDirection(c, box)
 
-	if o.Icon == nil && !o.External {
-		return link
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	tempBlock := ui.NewSignal(false).OwnedWrite()
+
+	resolveLinkColors := func(tok theme.Tokens) (tagFaceColors, tagFaceColors) {
+		tk := readTone()
+		vr := readVariant()
+		custom := resolveColorSeed(tok, readColor())
+		bl := readBorderless()
+		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
+		colors := resolveTagColors(tok, tone, tk, custom, vr, bl)
+		disColors := disabledTagColors(tok, colors, vr)
+		return colors, disColors
 	}
-	if o.Icon != nil {
-		link.PaddingStart(tagIconPad + tagIconSize + tagGap)
-	}
-	if o.External {
-		link.PaddingEnd(tagIconPad + tagCloseIconSize + tagGap)
-	}
-	rtl := c.Direction() == ui.RightToLeft
-	startIcon := o.Icon
-	var endIcon *ui.SVG
-	if o.External {
-		endIcon = icons.ExternalLink()
-	}
-	// Paint decorations over the native Link so the single link node retains
-	// focus, accessible naming, disabled semantics and URL/Router dispatch.
-	link.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if startIcon != nil {
-			x := r.X + tagIconPad
-			if rtl {
-				x = r.X + r.W - tagIconPad - tagIconSize
-			}
-			p.Icon(startIcon, ui.Rect{X: x, Y: r.Y + (r.H-tagIconSize)/2, W: tagIconSize, H: tagIconSize}, fg)
+
+	var obsEnabledRelease bool
+	box.Children(func() {
+		var link ui.Element
+		if labelDyn {
+			link = ui.Link(readLabel, url).Label(readLabel)
+		} else {
+			link = ui.Link(initLabel, url).Label(initLabel)
 		}
-		if endIcon != nil {
-			x := r.X + r.W - tagIconPad - tagCloseIconSize
-			if rtl {
-				x = r.X + tagIconPad
-			}
-			p.Icon(endIcon, ui.Rect{X: x, Y: r.Y + (r.H-tagCloseIconSize)/2, W: tagCloseIconSize, H: tagCloseIconSize}, fg)
+		link.DimDisabled(false)
+		if url == "" {
+			link.Disabled(true)
+		} else if disDyn {
+			link.Disabled(func() bool { return readDisabled() || tempBlock.Get() })
+		} else if initDis {
+			link.Disabled(true)
+		} else {
+			link.Disabled(tempBlock)
 		}
+
+		var pointerPressed bool
+		link.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				if ev.Button == 0 {
+					pointerPressed = true
+					obsEnabledRelease = false
+				}
+			case ui.PointerRelease:
+				if ev.Button != 0 {
+					return
+				}
+				wasPressed := pointerPressed
+				pointerPressed = false
+				r := link.LayoutBounds()
+				inBounds := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
+				if !wasPressed || !inBounds {
+					obsEnabledRelease = false
+					return
+				}
+				blocked := !obsEnabledRelease
+				obsEnabledRelease = false
+				if blocked {
+					tempBlock.Set(true)
+					c.Post(func() {
+						if alive {
+							tempBlock.Set(false)
+						}
+					})
+				}
+			case ui.PointerCancel:
+				pointerPressed = false
+				obsEnabledRelease = false
+			}
+		})
+		link.OnKey(func(ui.KeyEvent) bool {
+			obsEnabledRelease = false
+			if tempBlock.Peek() {
+				tempBlock.Set(false)
+			}
+			return false
+		})
+
+		initTok := tokens.Peek()
+		initTok.ConfigureFocusRing(link, false)
+		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+			if link.Valid() && next != nil {
+				next.ConfigureFocusRing(link, false)
+			}
+		})
+
+		if extDyn {
+			link.Description(func() string {
+				if !readExternal() {
+					return ""
+				}
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
+			})
+		} else if initExt {
+			link.Description(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
+			})
+		}
+
+		link.Style(s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			colors, disColors := resolveLinkColors(tok)
+			red := reduced.Get()
+
+			padStart := tagPadX
+			if readIcon() != nil {
+				padStart = tagIconPad + tagIconSize + tagGap
+			}
+			padEnd := tagPadX
+			if readExternal() {
+				padEnd = tagIconPad + tagCloseIconSize + tagGap
+			}
+
+			pressAttr := s.Pressed(s.Background(colors.pressBg), s.Underline(false))
+			var animAttr s.Attr
+			if !red {
+				pressAttr = s.Pressed(s.Background(colors.pressBg), s.Underline(false), s.Scale(0.975))
+				animAttr = ui.Animate(tagPressTransition)
+			}
+
+			return s.Of(
+				s.MinWidth(0),
+				s.MaxWidth(s.Percent(100)),
+				s.Shrink(1),
+				s.MinHeight(tagHeight),
+				s.Padding(3, padEnd, 3, padStart),
+				s.Radius(tok.Radius.Small),
+				s.FontSize(tok.Typography.Caption),
+				s.FontWeight(s.Medium),
+				s.LineHeight(1.34),
+				s.NoWrap(true),
+				s.MaxLines(1),
+				s.Ellipsis("…"),
+				s.Underline(false),
+				s.Background(colors.bg),
+				s.TextColor(colors.fg),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(colors.edge),
+				s.Hover(s.Background(colors.hoverBg), s.Underline(false)),
+				pressAttr,
+				s.Disabled(
+					s.Background(disColors.bg),
+					s.TextColor(disColors.fg),
+					s.BorderColor(disColors.edge),
+					s.Underline(false),
+					s.Cursor(s.CursorDefault),
+					s.Scale(1),
+				),
+				animAttr,
+			)
+		}))
+
+		// Paint leading and external icons over the native ui.Link so the link
+		// retains RoleLink, keyboard Enter navigation, and Router/URL dispatch.
+		link.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			startIcon := ui.Untrack(readIcon)
+			ext := ui.Untrack(readExternal)
+			if startIcon == nil && !ext {
+				return
+			}
+			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			pair := ui.Untrack(func() [2]tagFaceColors {
+				c1, c2 := resolveLinkColors(*tok)
+				return [2]tagFaceColors{c1, c2}
+			})
+			fg := pair[0].fg
+			if p.Disabled() {
+				fg = pair[1].fg
+			}
+			fg = p.Theme().Resolve(fg)
+			rtl := dirReader.Peek() == ui.RightToLeft
+			if startIcon != nil {
+				x := r.X + tagIconPad
+				if rtl {
+					x = r.X + r.W - tagIconPad - tagIconSize
+				}
+				p.Icon(startIcon, ui.Rect{X: x, Y: r.Y + (r.H-tagIconSize)/2, W: tagIconSize, H: tagIconSize}, fg)
+			}
+			if ext {
+				x := r.X + r.W - tagIconPad - tagCloseIconSize
+				if rtl {
+					x = r.X + tagIconPad
+				}
+				p.Icon(icons.ExternalLink(), ui.Rect{X: x, Y: r.Y + (r.H-tagCloseIconSize)/2, W: tagCloseIconSize, H: tagCloseIconSize}, fg)
+			}
+		})
+
+		// Passive sibling observer detects ancestor/box Disabled(true) synchronously
+		// at PointerRelease without touching caller-owned box.Disabled.
+		ui.Box().
+			Style(releaseObserverStyle).
+			AccessHidden(true).
+			DimDisabled(false).
+			ObserveInput(func(ev ui.InputEvent) {
+				if !alive {
+					return
+				}
+				switch ev.Kind {
+				case ui.InputPointerDown:
+					if ev.Button == 0 {
+						obsEnabledRelease = false
+						if tempBlock.Peek() {
+							tempBlock.Set(false)
+						}
+					}
+				case ui.InputPointerUp:
+					if ev.Button == 0 && !ev.Canceled {
+						obsEnabledRelease = true
+					}
+				}
+			})
 	})
-	return link
+
+	return box
 }
 
 // CheckableTag edits a boolean filter or category selection with native checkbox
-// semantics (RoleCheckBox, Space and pointer toggle, Changed/OnChange notices).
+// semantics (RoleCheckBox, Space and pointer toggle, OnChange notices).
 // Unchecked tags rest in a quiet neutral state; checked tags adopt Tone or Color
 // (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
-func CheckableTag(c *ui.Context, checked *bool, label string, o Options) ui.Element {
-	fallback := false
-	disabled := o.Disabled
-	if checked == nil {
-		checked = &fallback
-		disabled = true
+// Passing a nil or read-only ui.Reader[bool] renders disabled safely without panicking.
+func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options) ui.Element {
+	readLabel, labelDyn, initLabel := stringVal(label)
+	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
+	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
+	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
+	readPill, _, _ := boolOpt(o.Pill, o.PillFunc)
+	readDot, _, _ := boolOpt(o.Dot, o.DotFunc)
+	readMono, _, _ := boolOpt(o.Monospace, o.MonospaceFunc)
+	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
+	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
+	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
+	readSpin, spinDyn, initSpin := boolOpt(o.Spin, o.SpinFunc)
+	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
+	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+
+	sig, writable := checked.(*ui.Signal[bool])
+	writable = writable && sig != nil
+	readChecked := constFalse
+	if !isNilReader(checked) {
+		readChecked = checked.Get
 	}
-	on := *checked
-	activeTone := o.Tone
-	if activeTone == TagNeutral && o.Color.A == 0 {
-		activeTone = TagProcessing
-	}
-	tok := theme.TokensOf(c)
-	tone := tok.Status.Neutral
-	var colors tagFaceColors
-	if on {
-		tone = resolveTagTone(tok, tok.AccentSeed(), activeTone, o.Color)
-		colors = resolveTagColors(tok, tone, activeTone, o.Color, o.Variant, o.Borderless)
-		if tok.Traits.FlatRestingSurfaces && o.Variant == Subtle {
-			// Elevate selected OLED checkable tags above resting black pills so
-			// selected state stays clearly crisper and brighter than unselected.
-			colors.bg = tone.SurfacePressed
-			colors.fg = tone.Text.Mix(tok.Text.Primary, .28)
-			colors.hoverBg = tone.SurfacePressed.Mix(tone.Mark, .14)
-			colors.pressBg = tone.SurfacePressed.Mix(tone.Mark, .24)
-			if !o.Borderless {
-				colors.edge = tone.Border.Mix(tone.Text, .45)
-			}
+
+	var probe *hostProbe
+	var guard *releaseGuard
+	unavailable := funcBoolReader(func() bool {
+		if !writable || readDisabled() {
+			return true
 		}
+		if guard != nil && guard.consumeBlocked() {
+			return true
+		}
+		return false
+	})
+
+	cb := choiceinput.Checkbox(checked, unavailable).DimDisabled(false)
+	if labelDyn {
+		cb.Label(readLabel)
 	} else {
-		// Unchecked tags use the same quiet face regardless of solid emphasis.
-		variant := Subtle
-		if o.Variant == Outline {
-			variant = Outline
+		cb.Label(initLabel)
+	}
+	if !writable {
+		cb.Disabled(true)
+	} else if disDyn {
+		cb.Disabled(readDisabled)
+	} else if initDis {
+		cb.Disabled(true)
+	}
+
+	probe = attachHostProbe(cb, true)
+	tokens := probe.Tokens()
+	if writable {
+		guard = attachReleaseGuard(cb, func() bool {
+			return ui.Untrack(readDisabled) || probe.DisabledPeek()
+		})
+	}
+
+	initTok := tokens.Peek()
+	initTok.ConfigureFocusRing(cb, false)
+	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+		if cb.Valid() && next != nil {
+			next.ConfigureFocusRing(cb, false)
 		}
-		colors = resolveTagColors(tok, tone, TagNeutral, ui.Color{}, variant, o.Borderless)
-		if tok.Traits.FlatRestingSurfaces && variant != Outline {
-			colors.fg = tok.Text.Secondary
-			if colors.edge.A != 0 {
-				colors.edge = tok.Border.Subtle
+	})
+
+	showDot := func() bool {
+		return readDot() && readIcon() == nil && !readSpin()
+	}
+
+	resolveCheckColors := func(tok theme.Tokens, on bool) (theme.Tone, tagFaceColors, tagFaceColors, s.Color, Variant) {
+		tk := readTone()
+		vr := readVariant()
+		custom := resolveColorSeed(tok, readColor())
+		bl := readBorderless()
+		activeTone := tk
+		if activeTone == TagNeutral && custom.A == 0 {
+			activeTone = TagProcessing
+		}
+		tone := tok.Status.Neutral
+		var colors tagFaceColors
+		if on {
+			tone = resolveTagTone(tok, tok.AccentSeed(), activeTone, custom)
+			colors = resolveTagColors(tok, tone, activeTone, custom, vr, bl)
+			if tok.Traits.FlatRestingSurfaces && vr == Subtle {
+				// Elevate selected OLED checkable tags above resting black pills so
+				// selected state stays clearly crisper and brighter than unselected.
+				colors.bg = tone.SurfacePressed
+				colors.fg = tone.Text.Mix(tok.Text.Primary, .28)
+				colors.hoverBg = tone.SurfacePressed.Mix(tone.Mark, .14)
+				colors.pressBg = tone.SurfacePressed.Mix(tone.Mark, .24)
+				if !bl {
+					colors.edge = tone.Border.Mix(tone.Text, .45)
+				}
 			}
-		} else if colors.edge.A != 0 {
-			colors.edge = tok.Border.Control
+		} else {
+			// Unchecked tags use the same quiet face regardless of solid emphasis.
+			variant := Subtle
+			if vr == Outline {
+				variant = Outline
+			}
+			colors = resolveTagColors(tok, tone, TagNeutral, s.Color{}, variant, bl)
+			if tok.Traits.FlatRestingSurfaces && variant != Outline {
+				colors.fg = tok.Text.Secondary
+				if colors.edge.A != 0 {
+					colors.edge = tok.Border.Subtle
+				}
+			} else if colors.edge.A != 0 {
+				colors.edge = tok.Border.Control
+			}
 		}
-	}
-
-	m := resolveTagMetrics(tok, o, false)
-	radius := tagRadius(tok, o.Pill)
-	cb := choiceinput.Checkbox(c, checked, disabled).Label(label).Disabled(disabled).DimDisabled(false).
-		MinWidth(0).MaxWidthPercent(100).MinHeight(m.minH).
-		Gap(tagGap).AlignItems(ui.Center).Radius(radius)
-	if m.micro {
-		cb.Shrink(0)
-	}
-	tok.ConfigureFocusRing(cb, false)
-	cb.Padding(m.padY, m.padEnd).PaddingStart(m.padStart).PaddingEnd(m.padEnd)
-
-	bg, fg, edge := colors.bg, colors.fg, colors.edge
-	switch {
-	case cb.IsDisabled():
-		disabledColors := disabledTagColors(tok, colors, o.Variant)
-		bg, fg, edge = disabledColors.bg, disabledColors.fg, disabledColors.edge
-	case cb.Pressed():
-		bg = colors.pressBg
-	case cb.Hovered():
-		bg = colors.hoverBg
+		hoverFg := colors.fg
 		if !on {
-			fg = tok.Text.Primary
-			if o.Variant == Outline {
-				fg = outlineTagInk(tok, fg, colors.hoverBg, colors.pressBg)
+			hoverFg = tok.Text.Primary
+			if vr == Outline {
+				hoverFg = outlineTagInk(tok, hoverFg, colors.hoverBg, colors.pressBg)
 			}
 		}
+		disColors := disabledTagColors(tok, colors, vr)
+		return tone, colors, disColors, hoverFg, vr
 	}
-	dotColor := tone.Mark
-	if on && o.Variant == Solid {
-		dotColor = fg
-	}
-	if cb.IsDisabled() {
-		dotColor = tok.Disabled.Icon
-	}
-	cb.Background(bg).Border(theme.BorderWidthBase, edge)
-	tagPressMotion(c, cb, o.ReduceMotion)
+
+	cb.Style(s.Dynamic(func() s.Attr {
+		tok := *tokens.Get()
+		on := readChecked()
+		_, colors, disColors, hoverFg, _ := resolveCheckColors(tok, on)
+		pill := readPill()
+		hasIcon := readIcon() != nil
+		hasDot := !hasIcon && showDot()
+		m := resolveTagMetrics(tok, readSize(), hasIcon, hasDot, false)
+		radius := tagRadius(tok, pill)
+		red := reduced.Get()
+
+		var shrinkAttr s.Attr
+		if m.micro {
+			shrinkAttr = s.NoShrink(true)
+		}
+		pressAttr := s.Pressed(s.Background(colors.pressBg), s.TextColor(colors.fg))
+		var animAttr s.Attr
+		if !red {
+			pressAttr = s.Pressed(s.Background(colors.pressBg), s.TextColor(colors.fg), s.Scale(0.975))
+			animAttr = ui.Animate(tagPressTransition)
+		}
+
+		return s.Of(
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			s.MinHeight(m.minH),
+			s.Padding(m.padY, m.padEnd, m.padY, m.padStart),
+			s.Gap(tagGap),
+			s.Align(s.Center),
+			s.Radius(radius),
+			s.Cursor(s.CursorPointer),
+			s.Background(colors.bg),
+			s.TextColor(colors.fg),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(colors.edge),
+			s.Hover(s.Background(colors.hoverBg), s.TextColor(hoverFg)),
+			pressAttr,
+			s.Disabled(
+				s.Cursor(s.CursorDefault),
+				s.Background(disColors.bg),
+				s.TextColor(disColors.fg),
+				s.BorderColor(disColors.edge),
+				s.Scale(1),
+			),
+			shrinkAttr,
+			animAttr,
+		)
+	}))
 
 	cb.Children(func() {
-		spin := o.Spin && on && !cb.IsDisabled() && !motion.Reduced(c, o.ReduceMotion)
-		if o.Icon != nil {
-			tagLeadingIcon(c, o.Icon, fg, spin)
-		} else if tagShowsDot(o) {
-			tagLeadingDot(c, dotColor)
+		spinStaticFalse := !spinDyn && !initSpin
+		tagLeadingIcon(
+			readIcon, iconDyn, initIcon,
+			func() bool { return readSpin() && readChecked() },
+			reduced, tokens,
+			func(tok theme.Tokens, disabled bool) s.Color {
+				on := ui.Untrack(readChecked)
+				_, colors, disColors, _, _ := resolveCheckColors(tok, on)
+				if disabled {
+					return disColors.fg
+				}
+				return colors.fg
+			},
+			spinStaticFalse,
+		)
+
+		if iconDyn || spinDyn || o.DotFunc != nil {
+			hasDotMemo := ui.NewMemo(showDot)
+			ui.Show(hasDotMemo, func() {
+				tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
+					on := readChecked()
+					tone, colors, _, _, vr := resolveCheckColors(tok, on)
+					if on && vr == Solid {
+						return colors.fg
+					}
+					return tone.Mark
+				})
+			})
+		} else if o.Dot && initIcon == nil && !initSpin {
+			tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
+				on := readChecked()
+				tone, colors, _, _, vr := resolveCheckColors(tok, on)
+				if on && vr == Solid {
+					return colors.fg
+				}
+				return tone.Mark
+			})
 		}
-		txt := ui.Text(c, label).FontSize(m.fontSize).FontWeight(m.fontWeight).LineHeight(1.33).
-			TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Shrink(1).AccessHidden(true)
-		if o.Monospace {
-			txt.Font(tok.Typography.MonoFont)
+
+		textStyle := s.Dynamic(func() s.Attr {
+			tok := *tokens.Get()
+			m := resolveTagMetrics(tok, readSize(), readIcon() != nil, showDot(), false)
+			var fontAttr s.Attr
+			if readMono() {
+				fontAttr = s.Font(tok.Typography.MonoFont)
+			}
+			return s.Of(
+				s.FontSize(m.fontSize),
+				s.FontWeight(m.fontWeight),
+				s.LineHeight(1.33),
+				s.MinWidth(0),
+				s.NoWrap(true),
+				s.MaxLines(1),
+				s.Ellipsis("…"),
+				s.Shrink(1),
+				fontAttr,
+			)
+		})
+		if labelDyn {
+			ui.Text(readLabel).Style(textStyle).AccessHidden(true)
+		} else {
+			ui.Text(initLabel).Style(textStyle).AccessHidden(true)
 		}
 	})
 	return cb

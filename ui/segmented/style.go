@@ -1,24 +1,86 @@
 package segmented
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // StyleChoice styles one native SegmentedBase segment or TabsBase tab.
-// It preserves the primitive's distinct radio/tab semantics and keyboard model.
+// It preserves the primitive's radio/tab semantics, keyboard model, and any
+// caller-installed Draw, DrawOver, OnHover, OnPointer, or Disabled bindings.
 // Wrap the native track/list for narrow containers; labels can wrap within items.
-func StyleChoice(c *ui.Context, item ui.Element, selected bool) ui.Element {
-	tok := theme.TokensOf(c)
-	item.MinHeight(button.Medium.Height()).Padding(8, 12).Radius(tok.Radius.Control).MinWidth(0).MaxWidthPercent(100)
-	hovered, pressed := !item.IsDisabled() && item.Hovered(), !item.IsDisabled() && item.Pressed()
-	tok.ApplyInteractiveIn(c, item, selected, hovered, pressed).Radius(tok.Radius.Control)
-	tok.ConfigureFocusRing(item, false)
-	if selected {
-		item.TextColor(tok.Selection.Text).FontWeight(600)
-	} else {
-		item.TextColor(tok.Text.Muted)
+func StyleChoice[S ui.BoolValue](item ui.Element, selected S) ui.Element {
+	if !item.Valid() {
+		return item
+	}
+	c := ui.Current()
+	readSel, _, _ := boolVal(selected)
+	dirReader := watchElementDirection(c, item)
+
+	probe, overlay := attachOverlayProbe(item, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
+		if !ui.Untrack(readSel) {
+			return
+		}
+		tok.PaintSelectionMark(p, r, dirReader.Peek())
+	})
+	tokens := probe.Tokens()
+
+	item.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		sel := readSel()
+		textCol := tok.Text.Muted
+		weight := s.Regular
+		if sel {
+			textCol = tok.Selection.Text
+			weight = s.Semibold
+		}
+		rest := tok.InteractiveSurface(sel, false, false)
+		hover := tok.InteractiveSurface(sel, true, false)
+		press := tok.InteractiveSurface(sel, false, true)
+		return s.Of(
+			s.MinHeight(button.Medium.Height()),
+			s.Padding(8, 12),
+			s.MinWidth(0),
+			s.MaxWidth(s.Percent(100)),
+			tok.InteractiveStyle(sel, false, false),
+			s.TextColor(textCol),
+			s.FontWeight(weight),
+			s.Checked(
+				s.Background(rest),
+				s.TextColor(textCol),
+			),
+			s.Hover(s.Background(hover)),
+			s.Pressed(s.Background(press)),
+			s.Disabled(s.Background(rest)),
+		)
+	}))
+
+	ui.Effect(func() {
+		tok := tokens.Get()
+		tok.ConfigureFocusRing(item, false)
+	})
+
+	if overlay.Valid() {
+		type markKey struct {
+			tok *theme.Tokens
+			sel bool
+			dir ui.Direction
+		}
+		initialized := false
+		ui.Watch(func() markKey {
+			return markKey{
+				tok: tokens.Get(),
+				sel: readSel(),
+				dir: dirReader.Get(),
+			}
+		}, func(_, _ markKey) {
+			if initialized && overlay.Valid() {
+				overlay.Repaint()
+			}
+			initialized = true
+		})
 	}
 	return item
 }

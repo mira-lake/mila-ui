@@ -3,44 +3,42 @@ package tag_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTagMicroDensityAndMonospace(t *testing.T) {
-	var mediumH, microH, checkMedH, checkMicroH float32
-	checkedMed, checkedMicro := true, true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Row(c).Fill().Padding(16).Gap(8).AlignItems(ui.Center).Children(func() {
-			c.Key("med")
-			m := tag.Tag(c, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
-			mediumH = m.LayoutBounds().H
-			c.Key("micro")
-			s := tag.Tag(c, "usw1", tag.Options{
+	checkedMed := ui.NewSignal(true)
+	checkedMicro := ui.NewSignal(true)
+	var mEl, sEl, cmEl, csEl ui.Element
+
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			mEl = tag.Tag("usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
+			sEl = tag.Tag("usw1", tag.Options{
 				Tone:       tag.TagNeutral,
 				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,
 			})
-			microH = s.LayoutBounds().H
-			c.Key("check-med")
-			cm := tag.CheckableTag(c, &checkedMed, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
-			checkMedH = cm.LayoutBounds().H
-			c.Key("check-micro")
-			cs := tag.CheckableTag(c, &checkedMicro, "usw1", tag.Options{
+			cmEl = tag.CheckableTag(checkedMed, "usw1", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
+			csEl = tag.CheckableTag(checkedMicro, "usw1", tag.Options{
 				Tone:       tag.TagNeutral,
 				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
 				Borderless: true,
 			})
-			checkMicroH = cs.LayoutBounds().H
 		})
-	}, 420, 120)
+	}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark))
+
 	tt.Frame()
+	mediumH, microH := mEl.LayoutBounds().H, sEl.LayoutBounds().H
+	checkMedH, checkMicroH := cmEl.LayoutBounds().H, csEl.LayoutBounds().H
 	if mediumH < 23 || microH <= 0 || microH >= mediumH {
 		t.Fatalf("expected TagMicro shorter than TagMedium: micro=%.1f medium=%.1f", microH, mediumH)
 	}

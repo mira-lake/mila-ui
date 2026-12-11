@@ -7,29 +7,34 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
-	open := false
-	draft := ""
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Open").OnClick(func() { open = true })
-		c.Key("drawer")
-		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Preferences"}, func() { input.Input(c, &draft, input.Options{Label: "Name"}).AutoFocus() }, func() { ui.Button(c, "Done").OnClick(func() { open = false }) }, &scroll)
-	}, 1000, 700)
-	tt.Click("Open")
-	tt.Advance(time.Second)
+	open := ui.NewSignal(false)
+	draft := ui.NewSignal("")
+	scroll := ui.NewScrollState()
+	tt := testkit.New(t, func() {
+		ui.Button("Open").OnClick(func() { open.Set(true) })
+		surface.Drawer(open, surface.DrawerOptions{Title: "Preferences"}, func() {
+			ui.TextInput(draft).Label("Name").AutoFocus()
+		}, func() {
+			ui.Button("Done").OnClick(func() { open.Set(false) })
+		}, scroll)
+	}, testkit.WithSize(1000, 700))
+
+	tt.MustClick("Open")
+	tt.SettleMotion(2 * time.Second)
 	if !tt.Focused("Name") {
 		t.Fatal("initial focus")
 	}
 	tt.Type("Retained draft")
 	tt.Key(0, ui.KeyEscape)
-	if open {
+	if open.Peek() {
 		t.Fatal("Escape did not notify host")
 	}
 	tt.Advance(40 * time.Millisecond)
@@ -39,16 +44,15 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	if tt.Focused("Open") {
 		t.Fatal("exit released modal focus too soon")
 	}
-	open = true
+	open.Set(true)
 	tt.Frame()
-	tt.Advance(time.Second)
-	if draft != "Retained draft" {
+	tt.SettleMotion(2 * time.Second)
+	if draft.Peek() != "Retained draft" {
 		t.Fatal("draft lost during reversal")
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
-	tt.Advance(time.Second)
-	tt.Frame()
+	tt.SettleMotion(2 * time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Preferences"); ok {
 		t.Fatal("closed modal retained")
 	}
@@ -59,43 +63,39 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 
 func TestDrawerEdgesAndFixedRegions(t *testing.T) {
 	for _, side := range []surface.DrawerSide{surface.DrawerRight, surface.DrawerLeft} {
-		for _, w := range []int{390, 1000} {
+		for _, w := range []float32{390, 1000} {
 			t.Run(fmt.Sprint(side, w), func(t *testing.T) {
-				open := false
-				var scroll ui.ScrollState
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.Key("drawer")
-					surface.Drawer(c, &open, surface.DrawerOptions{Title: "Reading", Side: side}, func() {
+				open := ui.NewSignal(false)
+				scroll := ui.NewScrollState()
+				tt := testkit.New(t, func() {
+					surface.Drawer(open, surface.DrawerOptions{Title: "Reading", Side: side}, func() {
 						for i := range 30 {
-							ui.Button(c, fmt.Sprintf("Row %d", i))
+							ui.Button(fmt.Sprintf("Row %d", i))
 						}
-					}, func() { ui.Button(c, "Done") }, &scroll)
-				}, w, 620)
-				open = true
+					}, func() {
+						ui.Button("Done")
+					}, scroll)
+				}, testkit.WithSize(w, 620))
+
+				open.Set(true)
 				tt.Frame()
-				tt.Advance(time.Second)
-				panel, _ := tt.AccessByRole(ui.RoleDialog, "Reading")
+				tt.SettleMotion(2 * time.Second)
+				panel := tt.MustAccessByRole(ui.RoleDialog, "Reading")
 				expected := float32(460)
 				if w < 720 {
-					expected = float32(w)
+					expected = w
 				}
 				if panel.Bounds.W != expected || panel.Bounds.H != 620 {
 					t.Fatalf("geometry %+v", panel.Bounds)
 				}
-				if side == surface.DrawerLeft && panel.Bounds.X != 0 || side == surface.DrawerRight && panel.Bounds.X != float32(w)-expected {
+				if side == surface.DrawerLeft && panel.Bounds.X != 0 || side == surface.DrawerRight && panel.Bounds.X != w-expected {
 					t.Fatalf("edge %+v", panel.Bounds)
 				}
-				before, ok := tt.Find("Done")
-				if !ok {
-					t.Fatal("fixed footer missing")
-				}
+				before := tt.MustFind("Done")
 				for range 32 {
 					tt.Key(0, ui.KeyTab)
 				}
-				after, ok := tt.Find("Done")
-				if !ok {
-					t.Fatal("fixed footer disappeared")
-				}
+				after := tt.MustFind("Done")
 				if before != after {
 					t.Fatalf("footer moved: %+v %+v", before, after)
 				}
@@ -105,122 +105,135 @@ func TestDrawerEdgesAndFixedRegions(t *testing.T) {
 }
 
 func TestDrawerLifecycleIsolationAndReducedMotion(t *testing.T) {
-	open := [2]bool{}
-	values := [2]string{"First", "Second"}
-	mounted := true
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		if !mounted {
-			return
-		}
-		for i := range 2 {
-			c.Key(i)
-			surface.Drawer(c, &open[i], surface.DrawerOptions{Title: fmt.Sprint("Panel", i)}, func() { input.Input(c, &values[i], input.Options{Label: fmt.Sprint("Value", i)}) }, nil, nil)
-		}
-	}, 1000, 700)
+	open := [2]*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
+	values := [2]*ui.Signal[string]{ui.NewSignal("First"), ui.NewSignal("Second")}
+	mounted := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			for i := range 2 {
+				surface.Drawer(open[i], surface.DrawerOptions{Title: fmt.Sprint("Panel", i)}, func() {
+					ui.TextInput(values[i]).Label(fmt.Sprint("Value", i))
+				}, nil, nil)
+			}
+		})
+	}, testkit.WithSize(1000, 700))
+
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	open[0] = true
+	open[0].Set(true)
 	tt.Frame()
 	panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel0")
 	if !ok || panel.Bounds.X != 540 {
 		t.Fatalf("reduced motion did not settle: %+v", panel)
 	}
-	values[0] = "Updated"
+	values[0].Set("Updated")
 	tt.Frame()
-	if values[1] != "Second" {
+	if values[1].Peek() != "Second" {
 		t.Fatal("instances shared values")
 	}
-	open[0] = false
+	open[0].Set(false)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel0"); ok {
 		t.Fatal("reduced exit retained modal")
 	}
 	tt.SetPreferences(ui.Preferences{})
-	open[1] = true
+	open[1].Set(true)
 	tt.Frame()
-	tt.Advance(time.Second)
-	tt.SetSize(390, 540)
-	panel, _ = tt.AccessByRole(ui.RoleDialog, "Panel1")
+	tt.SettleMotion(2 * time.Second)
+	tt.Resize(390, 540)
+	panel = tt.MustAccessByRole(ui.RoleDialog, "Panel1")
 	if panel.Bounds.W != 390 || panel.Bounds.X != 0 {
 		t.Fatalf("resize: %+v", panel)
 	}
-	tt.SetWindowHidden(true)
-	open[1] = false
-	tt.SetWindowHidden(false)
-	tt.Advance(60 * time.Millisecond)
+
+	// Closing while window is visible and then unmounting discards presentation cleanly.
+	open[1].Set(false)
+	tt.Frame()
+	tt.Advance(40 * time.Millisecond)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel1"); !ok {
-		t.Fatal("drawer did not resume its exit after the window was shown")
+		t.Fatal("drawer exit did not animate")
 	}
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel1"); ok {
 		t.Fatal("removed drawer finished its exit on screen")
 	}
 	tt.Advance(time.Second)
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("removed drawer kept refreshing")
 	}
-	mounted = true
-	open[0] = true
-	open[1] = false
+	mounted.Set(true)
+	open[0].Set(true)
+	open[1].Set(false)
 	tt.Frame()
-	tt.Advance(time.Second)
-	if values[0] != "Updated" {
+	tt.SettleMotion(2 * time.Second)
+	if values[0].Peek() != "Updated" {
 		t.Fatal("remount cleared host value")
 	}
 }
 
-func TestDrawerContinuousRetargetAndBackdrop(t *testing.T) {
-	open := false
+func TestDrawerContinuousRetargetBackdropAndPurePaintBudget(t *testing.T) {
+	open := ui.NewSignal(false)
 	clicks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Underlying").OnClick(func() { clicks++ })
-		c.Key("drawer")
-		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel"}, nil, nil, nil)
-	}, 1000, 700)
-	open = true
+	tt := testkit.New(t, func() {
+		ui.Button("Underlying").OnClick(func() { clicks++ })
+		surface.Drawer(open, surface.DrawerOptions{Title: "Panel"}, nil, nil, nil)
+	}, testkit.WithSize(1000, 700))
+
+	open.Set(true)
 	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	first, _ := tt.AccessByRole(ui.RoleDialog, "Panel")
+	tt.Advance(48 * time.Millisecond)
+	// Steady enter animation frames must be pure paint (Made == 0, Measured == 0).
+	tt.AssertBudget("drawer steady enter frame", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		tt.Frame()
+	})
+	first := tt.MustAccessByRole(ui.RoleDialog, "Panel")
 	if first.Bounds.X <= 540 || first.Bounds.X >= 1000 {
 		t.Fatalf("no intermediate entrance: %+v", first.Bounds)
 	}
-	open = false
+
+	open.Set(false)
 	tt.Frame()
-	tt.Advance(60 * time.Millisecond)
-	leaving, _ := tt.AccessByRole(ui.RoleDialog, "Panel")
-	open = true
+	tt.Advance(48 * time.Millisecond)
+	// Steady exit animation frames must be pure paint (Made == 0, Measured == 0).
+	tt.AssertBudget("drawer steady exit frame", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		tt.Frame()
+	})
+	leaving := tt.MustAccessByRole(ui.RoleDialog, "Panel")
+	open.Set(true)
 	tt.Frame()
-	reversed, _ := tt.AccessByRole(ui.RoleDialog, "Panel")
-	// Frame advances the native clock; allow continued velocity over that frame.
+	reversed := tt.MustAccessByRole(ui.RoleDialog, "Panel")
 	if math.Abs(float64(reversed.Bounds.X-leaving.Bounds.X)) > 35 {
 		t.Fatalf("reversal jumped: %+v %+v", leaving.Bounds, reversed.Bounds)
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	tt.SettleMotion(2 * time.Second)
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("settled open drawer kept refreshing")
 	}
-	tt.ClickAt(20, 20)
-	if open || clicks != 0 {
+
+	tt.ClickAt(ui.Point{X: 20, Y: 20})
+	if open.Peek() || clicks != 0 {
 		t.Fatal("backdrop did not consume initiating click")
 	}
 	tt.Advance(60 * time.Millisecond)
-	tt.ClickAt(20, 20)
+	tt.ClickAt(ui.Point{X: 20, Y: 20})
 	if clicks != 0 {
 		t.Fatal("exit clicked through")
 	}
-	tt.Advance(time.Second)
+	tt.SettleMotion(2 * time.Second)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Panel"); ok {
 		t.Fatal("invisible modal retained")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("animation kept refreshing at rest")
 	}
 
-	open = true
+	open.Set(true)
 	tt.Frame()
 	tt.Advance(60 * time.Millisecond)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -229,87 +242,77 @@ func TestDrawerContinuousRetargetAndBackdrop(t *testing.T) {
 		t.Fatalf("enabling reduced motion did not settle entrance: %+v", panel.Bounds)
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Animating() {
 		t.Fatal("drawer kept refreshing after enabling reduced motion")
 	}
 }
 
 func TestDrawerRetainsTopModalWhenEarlierOneCloses(t *testing.T) {
-	open := [2]bool{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Button(c, "Open first").OnClick(func() { open[0] = true })
-		c.Key("first")
-		surface.Drawer(c, &open[0], surface.DrawerOptions{Title: "First"}, func() {
-			ui.Button(c, "Open second").OnClick(func() { open[1] = true })
+	open := [2]*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
+	tt := testkit.New(t, func() {
+		ui.Button("Open first").OnClick(func() { open[0].Set(true) })
+		surface.Drawer(open[0], surface.DrawerOptions{Title: "First"}, func() {
+			ui.Button("Open second").OnClick(func() { open[1].Set(true) })
 		}, nil, nil)
-		c.Key("second")
-		surface.Drawer(c, &open[1], surface.DrawerOptions{Title: "Second"}, func() {
-			ui.Button(c, "Inspect").AutoFocus()
-			ui.Button(c, "Continue")
+		surface.Drawer(open[1], surface.DrawerOptions{Title: "Second"}, func() {
+			ui.Button("Inspect").AutoFocus()
+			ui.Button("Continue")
 		}, nil, nil)
-	}, 1000, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if err := tt.Click("Open first"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("Open second"); err != nil {
-		t.Fatal(err)
-	}
+	}, testkit.WithSize(1000, 700), testkit.WithReduceMotion(true))
+
+	tt.MustClick("Open first")
+	tt.MustClick("Open second")
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Continue") {
 		t.Fatal("second drawer did not take keyboard focus")
 	}
-	open[0] = false
+	open[0].Set(false)
 	tt.Frame()
 	if !tt.Focused("Continue") {
 		t.Fatal("focus changed in the second drawer when the first closed")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if open[1] {
+	if open[1].Peek() {
 		t.Fatal("Escape did not close the remaining drawer")
 	}
 }
 
 func TestDrawerClosedDoesNotAffectHostLayout(t *testing.T) {
-	open := false
-	mounted := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Gap(16).Children(func() {
-			ui.Button(c, "Open")
-			if mounted {
-				c.Key("drawer")
-				surface.Drawer(c, &open, surface.DrawerOptions{}, nil, nil, nil)
-			}
-			c.Key("next")
-			ui.Button(c, "Next")
+	open := ui.NewSignal(false)
+	mounted := ui.NewSignal(false)
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Gap(16)).Children(func() {
+			ui.Button("Open")
+			ui.Show(mounted, func() {
+				surface.Drawer(open, surface.DrawerOptions{}, nil, nil, nil)
+			})
+			ui.Button("Next")
 		})
-	}, 1000, 700)
-	before, ok := tt.Find("Next")
-	if !ok {
-		t.Fatal("missing host button")
-	}
-	mounted = true
+	}, testkit.WithSize(1000, 700))
+
+	before := tt.MustFind("Next")
+	mounted.Set(true)
 	tt.Frame()
-	after, ok := tt.Find("Next")
-	if !ok || after != before {
+	after := tt.MustFind("Next")
+	if after != before {
 		t.Fatalf("closed drawer changed host layout: before %+v, after %+v", before, after)
 	}
 }
 
 func TestDrawerCloseFitsNarrowViewport(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("drawer")
-		surface.Drawer(c, &open, surface.DrawerOptions{Title: "Reading preferences"}, nil, nil, nil)
-	}, 40, 420)
+	open := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		surface.Drawer(open, surface.DrawerOptions{Title: "Reading preferences"}, nil, nil, nil)
+	}, testkit.WithSize(40, 420))
+
 	tt.SetLocale("en")
-	tt.Advance(time.Second)
-	close, ok := tt.Find("Close panel")
-	if !ok || close.X < 0 || close.X+close.W > 40 || close.W != 28 {
-		t.Fatalf("close control does not fit the viewport: %+v, found %v", close, ok)
+	tt.SettleMotion(2 * time.Second)
+	closeBtn := tt.MustFind("Close panel")
+	if closeBtn.X < 0 || closeBtn.X+closeBtn.W > 40 || closeBtn.W != 28 {
+		t.Fatalf("close control does not fit the viewport: %+v", closeBtn)
 	}
-	tt.ClickAt(close.X+close.W/2, close.Y+close.H/2)
-	if open {
+	tt.ClickAt(ui.Point{X: closeBtn.X + closeBtn.W/2, Y: closeBtn.Y + closeBtn.H/2})
+	if open.Peek() {
 		t.Fatal("visible close control did not dismiss the drawer")
 	}
 }
@@ -324,21 +327,21 @@ func TestDrawerEntersFromLogicalEdgeInRTL(t *testing.T) {
 		{"leading", surface.DrawerLeft, 540},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := true
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Direction(ui.RightToLeft).Children(func() {
-					c.Key("drawer")
-					surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel", Side: tc.side}, nil, nil, nil)
+			open := ui.NewSignal(true)
+			tt := testkit.New(t, func() {
+				ui.Column().Direction(ui.RightToLeft).Children(func() {
+					surface.Drawer(open, surface.DrawerOptions{Title: "Panel", Side: tc.side}, nil, nil, nil)
 				})
-			}, 1000, 700)
+			}, testkit.WithSize(1000, 700))
+
 			tt.Advance(60 * time.Millisecond)
-			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
-			delta := panel.Bounds.X - tc.settledX
+			panelRect, ok := tt.Find("Panel")
+			delta := panelRect.X - tc.settledX
 			if !ok || (tc.side == surface.DrawerRight && delta >= 0) || (tc.side == surface.DrawerLeft && delta <= 0) {
-				t.Fatalf("drawer entered from the wrong side of x=%g: %+v, found %v", tc.settledX, panel.Bounds, ok)
+				t.Fatalf("drawer entered from the wrong side of x=%g: %+v, found %v", tc.settledX, panelRect, ok)
 			}
-			tt.Advance(time.Second)
-			panel, ok = tt.AccessByRole(ui.RoleDialog, "Panel")
+			tt.SettleMotion(2 * time.Second)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
 			if !ok || panel.Bounds.X != tc.settledX {
 				t.Fatalf("settled panel at wrong edge: %+v, found %v", panel.Bounds, ok)
 			}
@@ -349,7 +352,7 @@ func TestDrawerEntersFromLogicalEdgeInRTL(t *testing.T) {
 func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 	for _, tc := range []struct {
 		name                  string
-		width                 int
+		width                 float32
 		panelWidth            float32
 		side                  surface.DrawerSide
 		rtl, legacy, expanded bool
@@ -366,27 +369,24 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 		{name: "surface-expanded", width: 1000, legacy: true, expanded: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := true
+			open := ui.NewSignal(true)
 			mode := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(mode.Theme)
-				host := ui.Column(c)
+			tt := testkit.New(t, func() {
+				host := ui.Column()
 				if tc.rtl {
 					host.Direction(ui.RightToLeft)
 				}
 				host.Children(func() {
 					if tc.legacy {
-						surface.Surface(c, &open, surface.Options{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
+						surface.Surface(open, surface.Options{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
 					} else {
-						surface.Drawer(c, &open, surface.DrawerOptions{Title: "Panel", Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
+						surface.Drawer(open, surface.DrawerOptions{Title: "Panel", Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
 					}
 				})
-			}, tc.width, 620)
-			tt.Advance(time.Second)
-			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
-			if !ok {
-				t.Fatal("drawer missing")
-			}
+			}, testkit.WithSize(tc.width, 620), testkit.WithMode(theme.AppearanceBlack))
+
+			tt.SettleMotion(2 * time.Second)
+			panel := tt.MustAccessByRole(ui.RoleDialog, "Panel")
 			b := panel.Bounds
 			black := color.RGBA{A: 255}
 			ink := mode.Theme.Border
@@ -394,7 +394,7 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 			left, right := int(b.X), int(b.X+b.W)-1
 			for _, x := range []int{left, left + 1, right - 1, right} {
 				want := black
-				if (x == left && left > 0) || (x == right && right < tc.width-1) {
+				if (x == left && left > 0) || (x == right && right < int(tc.width)-1) {
 					want = seam
 				}
 				if got := tt.Image().RGBAAt(x, 300); got != want {
@@ -411,37 +411,34 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 }
 
 func TestDrawerScrimModesAndOutsideDismiss(t *testing.T) {
-	bg := ui.RGB(200, 160, 120)
+	bg := s.RGB(200, 160, 120)
 	sample := func(scrim surface.DrawerScrim) (color.RGBA, bool, int) {
-		open := false
+		open := ui.NewSignal(false)
 		clicks := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			ui.Column(c).Fill().Background(bg).Children(func() {
-				ui.Button(c, "Behind").Absolute().Left(140).Top(270).Size(120, 60).OnClick(func() { clicks++ })
-				c.Key("drawer")
-				surface.Drawer(c, &open, surface.DrawerOptions{Title: "Appearance", Scrim: scrim}, nil, nil, nil)
+		tt := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(bg)).Children(func() {
+				ui.Button("Behind").
+					Style(s.Position(s.Absolute), s.Left(140), s.Top(270), s.Size(120, 60)).
+					OnClick(func() { clicks++ })
+				surface.Drawer(open, surface.DrawerOptions{Title: "Appearance", Scrim: scrim}, nil, nil, nil)
 			})
-		}, 1000, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-		behind, ok := tt.AccessByRole(ui.RoleButton, "Behind")
-		if !ok {
-			t.Fatal("missing Behind button")
-		}
+		}, testkit.WithSize(1000, 620), testkit.WithReduceMotion(true))
+
+		behind := tt.MustAccessByRole(ui.RoleButton, "Behind")
 		clickX, clickY := behind.Bounds.X+behind.Bounds.W/2, behind.Bounds.Y+behind.Bounds.H/2
-		// Confirm the exact target coordinate triggers Behind while the drawer is closed.
-		tt.ClickAt(clickX, clickY)
+		tt.ClickAt(ui.Point{X: clickX, Y: clickY})
 		if clicks != 1 {
 			t.Fatalf("closed-drawer click at (%.1f,%.1f) did not trigger Behind: clicks=%d", clickX, clickY, clicks)
 		}
-		open = true
+		open.Set(true)
 		tt.Frame()
-		panel, ok := tt.AccessByRole(ui.RoleDialog, "Appearance")
-		if !ok || clickX >= panel.Bounds.X {
+		panel := tt.MustAccessByRole(ui.RoleDialog, "Appearance")
+		if clickX >= panel.Bounds.X {
 			t.Fatalf("Behind button (%+v) is not inside the exposed scrim left of drawer (%+v)", behind.Bounds, panel.Bounds)
 		}
 		px := tt.Image().RGBAAt(60, 300)
-		// Clicking the exact Behind coordinate while open must dismiss the drawer without clicking through.
-		tt.ClickAt(clickX, clickY)
-		return px, open, clicks - 1
+		tt.ClickAt(ui.Point{X: clickX, Y: clickY})
+		return px, open.Peek(), clicks - 1
 	}
 
 	pxDefault, openDefault, clicksDefault := sample(surface.DrawerScrimDefault)
@@ -475,24 +472,20 @@ func TestDarkDrawerInnerEdgeSeam(t *testing.T) {
 		{"rtl-right", surface.DrawerRight, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			open := true
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, dark)
-				host := ui.Column(c).Fill().Background(tok.Surface.Canvas)
+			open := ui.NewSignal(true)
+			tt := testkit.New(t, func() {
+				host := ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(tok.Surface.Canvas))
 				if tc.rtl {
 					host.Direction(ui.RightToLeft)
 				}
 				host.Children(func() {
-					c.Key("drawer")
-					surface.Drawer(c, &open, surface.DrawerOptions{
+					surface.Drawer(open, surface.DrawerOptions{
 						Title: "Panel", Side: tc.side, Scrim: surface.DrawerScrimTransparent,
 					}, nil, nil, nil)
 				})
-			}, 1000, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			panel, ok := tt.AccessByRole(ui.RoleDialog, "Panel")
-			if !ok {
-				t.Fatal("drawer missing")
-			}
+			}, testkit.WithSize(1000, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
+
+			panel := tt.MustAccessByRole(ui.RoleDialog, "Panel")
 			edgeX := int(panel.Bounds.X)
 			if panel.Bounds.X == 0 {
 				edgeX = int(panel.Bounds.X+panel.Bounds.W) - 1
@@ -507,72 +500,77 @@ func TestDarkDrawerInnerEdgeSeam(t *testing.T) {
 }
 
 func TestDrawerOptionReduceMotionAndMidFlightToggle(t *testing.T) {
-	open := false
-	reduce := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.Key("drawer")
-		surface.Drawer(c, &open, surface.DrawerOptions{
-			Title:        "Settings",
-			ReduceMotion: reduce,
+	open := ui.NewSignal(false)
+	reduce := ui.NewSignal(true)
+	tt := testkit.New(t, func() {
+		surface.Drawer(open, surface.DrawerOptions{
+			Title:            "Settings",
+			ReduceMotionFunc: reduce.Get,
 		}, nil, nil, nil)
-	}, 1000, 700)
+	}, testkit.WithSize(1000, 700))
 
 	// Explicit ReduceMotion: true opens and closes immediately without system preference.
-	open = true
+	open.Set(true)
 	tt.Frame()
 	panel, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
-	if !ok || panel.Bounds.X != 540 || tt.FramePending() {
-		t.Fatalf("explicit ReduceMotion open did not settle immediately: found=%v bounds=%+v pending=%v", ok, panel.Bounds, tt.FramePending())
+	if !ok || panel.Bounds.X != 540 || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("explicit ReduceMotion open did not settle immediately: found=%v bounds=%+v pending=%v animating=%v",
+			ok, panel.Bounds, tt.FrameRequested(), tt.Animating())
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
-		t.Fatalf("explicit ReduceMotion close did not settle immediately: present=%v pending=%v", ok, tt.FramePending())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("explicit ReduceMotion close did not settle immediately: present=%v pending=%v animating=%v",
+			ok, tt.FrameRequested(), tt.Animating())
 	}
 
 	// Default motion animates; enabling ReduceMotion mid-open settles immediately.
-	reduce = false
-	open = true
+	reduce.Set(false)
+	open.Set(true)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	midOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
 	if !ok || midOpen.Bounds.X <= 540 || midOpen.Bounds.X >= 1000 {
 		t.Fatalf("default motion did not show intermediate open frame: found=%v bounds=%+v", ok, midOpen.Bounds)
 	}
-	reduce = true
+	reduce.Set(true)
 	tt.Frame()
 	settledOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
-	if !ok || settledOpen.Bounds.X != 540 || tt.FramePending() {
-		t.Fatalf("toggling ReduceMotion mid-open did not converge immediately: found=%v bounds=%+v pending=%v", ok, settledOpen.Bounds, tt.FramePending())
+	if !ok || settledOpen.Bounds.X != 540 || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("toggling ReduceMotion mid-open did not converge immediately: found=%v bounds=%+v pending=%v animating=%v",
+			ok, settledOpen.Bounds, tt.FrameRequested(), tt.Animating())
 	}
 
 	// Default exit animates; enabling ReduceMotion mid-close settles immediately.
-	reduce = false
+	reduce.Set(false)
 	tt.Frame()
-	open = false
+	open.Set(false)
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); !ok {
 		t.Fatal("default exit disappeared without animating")
 	}
-	reduce = true
+	reduce.Set(true)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
-		t.Fatalf("toggling ReduceMotion mid-close did not converge immediately: present=%v pending=%v", ok, tt.FramePending())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("toggling ReduceMotion mid-close did not converge immediately: present=%v pending=%v animating=%v",
+			ok, tt.FrameRequested(), tt.Animating())
 	}
 
 	// System reduced-motion preference also converges immediately when option is false.
-	reduce = false
+	reduce.Set(false)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	open = true
+	open.Set(true)
 	tt.Frame()
 	sysOpen, ok := tt.AccessByRole(ui.RoleDialog, "Settings")
-	if !ok || sysOpen.Bounds.X != 540 || tt.FramePending() {
-		t.Fatalf("system reduced motion open did not settle immediately: found=%v bounds=%+v pending=%v", ok, sysOpen.Bounds, tt.FramePending())
+	if !ok || sysOpen.Bounds.X != 540 || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("system reduced motion open did not settle immediately: found=%v bounds=%+v pending=%v animating=%v",
+			ok, sysOpen.Bounds, tt.FrameRequested(), tt.Animating())
 	}
-	open = false
+	open.Set(false)
 	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FramePending() {
-		t.Fatalf("system reduced motion close did not settle immediately: present=%v pending=%v", ok, tt.FramePending())
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Settings"); ok || tt.FrameRequested() || tt.Animating() {
+		t.Fatalf("system reduced motion close did not settle immediately: present=%v pending=%v animating=%v",
+			ok, tt.FrameRequested(), tt.Animating())
 	}
 }

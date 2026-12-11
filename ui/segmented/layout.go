@@ -1,0 +1,345 @@
+package segmented
+
+import (
+	"math"
+	"unicode"
+	"unicode/utf8"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+const (
+	segmentedTrackGap       float32 = 2
+	segmentedFontWeight             = s.Medium
+	segmentedMenuContentGap float32 = 2
+)
+
+type segmentedMinWidthItem struct {
+	label      string
+	hasIcon    bool
+	hasMenu    bool
+	fixedWidth float32
+}
+
+type segmentedFontKey struct {
+	family string
+	size   float32
+	lang   string
+}
+
+type segmentedMeasureStyle struct {
+	font     segmentedFontKey
+	size     theme.ControlSize
+	padding  float32
+	iconSize float32
+	iconOnly bool
+	vertical bool
+	block    bool
+}
+
+type segmentedPlanOptions struct {
+	size     theme.ControlSize
+	block    bool
+	vertical bool
+	round    bool
+	iconOnly bool
+}
+
+type segmentedMetrics struct {
+	items         []segmentedMinWidthItem
+	wordWidths    []float32
+	naturalWidths []float32
+	maxWordWidth  float32
+}
+
+type segmentedLayoutPlan struct {
+	wrap      bool
+	minWidths []float32
+}
+
+func segmentedLayoutPlanEqual(a, b segmentedLayoutPlan) bool {
+	if a.wrap != b.wrap || len(a.minWidths) != len(b.minWidths) {
+		return false
+	}
+	for i := range a.minWidths {
+		if math.Abs(float64(a.minWidths[i]-b.minWidths[i])) > 0.5 {
+			return false
+		}
+	}
+	return true
+}
+
+func segmentedItemMetrics(tok theme.Tokens, size theme.ControlSize) (padding, fontSize float32) {
+	switch size {
+	case theme.ControlMini:
+		return 4, tok.Typography.Caption
+	case theme.ControlCompact:
+		return 5, tok.Typography.Caption
+	case theme.ControlSmall:
+		return 6, tok.Typography.Caption
+	case theme.ControlLarge:
+		return 16, tok.Typography.Body
+	default:
+		return theme.SpaceControl, tok.Typography.Body
+	}
+}
+
+func segmentedItemPadY(size theme.ControlSize) float32 {
+	switch size {
+	case theme.ControlCompact:
+		return 2
+	case theme.ControlMini:
+		return 1
+	default:
+		return theme.SpaceMicro
+	}
+}
+
+func segmentedMenuTriggerWidth(size theme.ControlSize) float32 {
+	switch size {
+	case theme.ControlMini:
+		return 16
+	case theme.ControlCompact:
+		return 18
+	case theme.ControlSmall:
+		return 20
+	case theme.ControlLarge:
+		return 28
+	default:
+		return 24
+	}
+}
+
+func segmentedMenuLeadPad(iconOnly bool, padding, padY float32) float32 {
+	if iconOnly {
+		return padY
+	}
+	return max(padding, 6)
+}
+
+func segmentedPinnedWidth(option SegmentOption, vertical, block bool) float32 {
+	if option.Width > 0 && !vertical && !block {
+		return option.Width
+	}
+	return 0
+}
+
+func computeSegmentedMetrics(c *ui.Context, style segmentedMeasureStyle, options []SegmentOption) segmentedMetrics {
+	n := len(options)
+	if n == 0 {
+		return segmentedMetrics{}
+	}
+	items := make([]segmentedMinWidthItem, n)
+	wordWidths := make([]float32, n)
+	naturalWidths := make([]float32, n)
+	pad := style.padding
+	if style.iconOnly {
+		pad = theme.SpaceMicro
+	}
+	fontAttr := s.Of(
+		s.Font(style.font.family),
+		s.FontSize(style.font.size),
+		s.FontWeight(segmentedFontWeight),
+	)
+	var maxW float32
+	for i, opt := range options {
+		hasIcon := opt.Icon != nil
+		hasMenu := opt.hasMenu()
+		fixedW := segmentedPinnedWidth(opt, style.vertical, style.block)
+		items[i] = segmentedMinWidthItem{
+			label:      opt.Label,
+			hasIcon:    hasIcon,
+			hasMenu:    hasMenu,
+			fixedWidth: fixedW,
+		}
+		if style.vertical {
+			continue
+		}
+		if fixedW > 0 {
+			wordWidths[i] = fixedW
+			naturalWidths[i] = fixedW
+			maxW = max(maxW, fixedW)
+			continue
+		}
+		horizChrome := 2 * pad
+		if hasMenu {
+			lead := pad
+			if !style.iconOnly {
+				lead = max(pad, 6)
+			}
+			horizChrome = lead + segmentedMenuContentGap + segmentedMenuTriggerWidth(style.size)
+		}
+		if style.iconOnly && hasIcon {
+			naturalWidths[i] = style.iconSize + horizChrome
+			continue
+		}
+		if opt.Label == "" {
+			natW := horizChrome
+			if hasIcon {
+				natW += style.iconSize + theme.SpaceInline
+			}
+			naturalWidths[i] = natW
+			continue
+		}
+		fullW := c.ShapeText(opt.Label, fontAttr, 0).Width
+		natW := fullW + horizChrome
+		if hasIcon {
+			natW += style.iconSize + theme.SpaceInline
+		}
+		naturalWidths[i] = natW
+		wordW := segmentedWidestUnit(c, fontAttr, opt.Label)
+		if wordW <= 0 {
+			continue
+		}
+		minW := float32(math.Ceil(float64(wordW))) + 1 + horizChrome
+		if hasIcon {
+			minW += style.iconSize + theme.SpaceInline
+		}
+		wordWidths[i] = minW
+		maxW = max(maxW, minW)
+	}
+	return segmentedMetrics{
+		items:         items,
+		wordWidths:    wordWidths,
+		naturalWidths: naturalWidths,
+		maxWordWidth:  maxW,
+	}
+}
+
+func (m segmentedMetrics) naturalTrackWidth(o segmentedPlanOptions) float32 {
+	n := len(m.naturalWidths)
+	if o.vertical || n == 0 {
+		return 0
+	}
+	var sum float32
+	for i, w := range m.naturalWidths {
+		effMin := segmentedPlannedWidthAt(m.wordWidths, m.maxWordWidth, m.items, i, 0, o)
+		sum += max(w, effMin)
+	}
+	if n > 1 {
+		sum += segmentedTrackGap * float32(n-1)
+	}
+	return sum
+}
+
+func (m segmentedMetrics) shouldWrap(availW float32, o segmentedPlanOptions) bool {
+	if o.vertical {
+		return false
+	}
+	if o.block {
+		return true
+	}
+	if availW <= 0 {
+		return false
+	}
+	// Only enable flex wrapping when the observed track is genuinely narrower
+	// than the natural single-line width of all items. Auto-sized tracks add
+	// and subtract outer padding in float32, which can lose 1 ULP across
+	// power-of-two boundaries (e.g. 64 DIP) and trigger a spurious wrap.
+	return availW+0.5 < m.naturalTrackWidth(o)
+}
+
+func (m segmentedMetrics) plan(availW float32, o segmentedPlanOptions) segmentedLayoutPlan {
+	n := len(m.wordWidths)
+	if n == 0 {
+		return segmentedLayoutPlan{wrap: m.shouldWrap(availW, o)}
+	}
+	planned := make([]float32, n)
+	for i := range n {
+		planned[i] = segmentedPlannedWidthAt(m.wordWidths, m.maxWordWidth, m.items, i, availW, o)
+	}
+	return segmentedLayoutPlan{
+		wrap:      m.shouldWrap(availW, o),
+		minWidths: planned,
+	}
+}
+
+// segmentedPlannedWidthAt computes the MinWidth for item i given the track's
+// observed available width so selection motion and layout stay aligned while
+// preventing narrow-container overflow and preserving equal-width Block tracks.
+func segmentedPlannedWidthAt(wordWidths []float32, maxWord float32, items []segmentedMinWidthItem, i int, availW float32, o segmentedPlanOptions) float32 {
+	if o.vertical {
+		return 0
+	}
+	if o.iconOnly {
+		want := o.size.Height()
+		if i < len(items) && !items[i].hasIcon && wordWidths[i] > want {
+			want = wordWidths[i]
+		}
+		if availW > 0 && want > availW {
+			return availW
+		}
+		return want
+	}
+	floor := float32(0)
+	if o.round {
+		floor = o.size.Height() + 8
+	}
+	if o.block {
+		if availW <= 0 {
+			return 0
+		}
+		uniform := max(maxWord, floor)
+		equalW := (availW - float32(len(wordWidths)-1)*segmentedTrackGap) / float32(len(wordWidths))
+		if uniform <= equalW || uniform > availW {
+			return 0
+		}
+		return uniform
+	}
+	// Natural-width horizontal items use NoShrink so words stay intact on wide
+	// tracks without forcing an explicit MinWidth that would defeat
+	// MaxWidth(Percent(100)) in narrow containers. Only Round enforces a floor,
+	// capped to the observed track width.
+	if floor > 0 && availW > 0 && floor > availW {
+		return 0
+	}
+	return floor
+}
+
+// segmentedWidestUnit measures the widest indivisible text unit in label so
+// Latin words stay intact on wide viewports while CJK phrases still wrap
+// naturally across characters in narrow containers.
+func segmentedWidestUnit(c *ui.Context, fontAttr s.Attr, label string) float32 {
+	var widest float32
+	measure := func(token string) {
+		if token == "" {
+			return
+		}
+		w := c.ShapeText(token, fontAttr, 0).Width
+		widest = max(widest, w)
+	}
+	start := -1
+	for i, r := range label {
+		if unicode.IsSpace(r) {
+			if start >= 0 {
+				measure(label[start:i])
+				start = -1
+			}
+			continue
+		}
+		if isBreakableIdeograph(r) {
+			if start >= 0 {
+				measure(label[start:i])
+				start = -1
+			}
+			measure(label[i : i+utf8.RuneLen(r)])
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
+	}
+	if start >= 0 {
+		measure(label[start:])
+	}
+	return widest
+}
+
+func isBreakableIdeograph(r rune) bool {
+	return unicode.Is(unicode.Han, r) ||
+		unicode.Is(unicode.Hiragana, r) ||
+		unicode.Is(unicode.Katakana, r) ||
+		unicode.Is(unicode.Hangul, r)
+}
