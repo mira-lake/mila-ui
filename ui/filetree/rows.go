@@ -655,25 +655,10 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		all := arrowPressMods&fileTreeAllMod() != 0 || rt.c.Modifiers()&fileTreeAllMod() != 0
 		rt.setDirectoryOpen(st, m, key, !m.open.Has(key), all)
 	})
-	arrow.Children(func() {
-		ui.Show(func() bool {
-			_ = rt.viewTick.Get()
-			return r.HasChildren()
-		}, func() {
-			ui.Icon(func() *ui.SVG {
-				if r.Expanded() {
-					return icons.ChevronDown()
-				}
-				if rt.rtlReader.Get() {
-					return icons.ChevronLeft()
-				}
-				return icons.ChevronRight()
-			}).Style(
-				s.Width(14), s.Height(14),
-				s.TextColor(func() s.Color { return rt.tokens().Text.Muted }),
-			).AccessHidden(true)
-		})
-	})
+	// TreeBase remounts the row when HasChildren changes.
+	if r.HasChildren() {
+		arrow.Children(func() { rt.mountDisclosure(r) })
+	}
 
 	// Row content area.
 	content := ui.Row().Style(
