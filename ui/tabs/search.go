@@ -2,9 +2,9 @@ package tabs
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -39,58 +39,45 @@ type TabSearchOptions struct {
 	OnRestoreClosed func(id string)
 }
 
-type tabSearchState struct {
-	trigger         *ui.Handle
-	input           *ui.Handle
-	open            bool
-	justOpened      bool
-	recentExpanded  bool
-	query           string
-	closedID        string
-	refocusOnClose  bool
-	focusSelectedID string
+type tabSearchHost struct {
+	core    tabscore.SearchState
+	trigger *ui.Handle
+	input   *ui.Handle
 }
 
-func tabSearchRecentDupKey(id string, index int) string {
-	return "tab-recent-" + strconv.Itoa(index) + "-" + id
-}
+type recentEntryList []TabSearchEntry
 
-func openTabSearch(local *tabsLocal) {
-	if !local.search.open {
-		local.search.open = true
-		local.search.justOpened = true
-		local.search.query = ""
-	} else {
-		local.search.justOpened = true
+// Len returns the number of recently closed entries in the slice.
+func (l recentEntryList) Len() int { return len(l) }
+
+// EntryAt projects the i-th recently closed entry into UI-independent metadata.
+func (l recentEntryList) EntryAt(i int) tabscore.SearchEntryMeta {
+	e := &l[i]
+	return tabscore.SearchEntryMeta{
+		ID:       e.ID,
+		Label:    e.Label,
+		Subtitle: e.Subtitle,
+		HasIcon:  e.Icon != nil,
 	}
 }
 
+func openTabSearch(local *tabsLocal) {
+	local.search.core.OpenPopover()
+}
+
 func closeTabSearch(c *ui.Context, local *tabsLocal, focusTrigger bool) {
-	local.search.open = false
-	local.search.justOpened = false
-	local.search.query = ""
-	local.search.closedID = ""
-	local.search.refocusOnClose = false
+	local.search.core.ClosePopover()
 	if focusTrigger && local.search.trigger != nil {
 		local.search.trigger.Focus(c)
 	}
 }
 
-func toggleTabSearch(c *ui.Context, local *tabsLocal) {
-	if local.search.open {
-		closeTabSearch(c, local, false)
-		return
-	}
-	openTabSearch(local)
+func toggleTabSearch(local *tabsLocal) {
+	local.search.core.TogglePopover()
 }
 
 func resetTabSearch(local *tabsLocal) {
-	local.search.open = false
-	local.search.justOpened = false
-	local.search.query = ""
-	local.search.closedID = ""
-	local.search.refocusOnClose = false
-	local.search.focusSelectedID = ""
+	local.search.core.Reset()
 }
 
 func tabSearchLabel(c *ui.Context, so *TabSearchOptions) string {
@@ -107,14 +94,6 @@ func tabSearchPlaceholder(c *ui.Context, so *TabSearchOptions) string {
 	return i18n.Text(c, "tabsSearchPlaceholder", nil)
 }
 
-func matchesTabSearch(query, label, subtitle string) bool {
-	if query == "" {
-		return true
-	}
-	return strings.Contains(strings.ToLower(label), query) ||
-		strings.Contains(strings.ToLower(subtitle), query)
-}
-
 func renderTabSearchTrigger(c *ui.Context, local *tabsLocal, o Options, rtl bool) ui.Element {
 	size := button.Small
 	if o.Compact {
@@ -125,13 +104,13 @@ func renderTabSearchTrigger(c *ui.Context, local *tabsLocal, o Options, rtl bool
 	btn := button.IconButton(c, label, icons.ChevronDown(), button.Style{
 		Variant:      button.Quiet,
 		Size:         size,
-		Selected:     local.search.open,
+		Selected:     local.search.core.Open,
 		ReduceMotion: true,
 	}).Bind(local.search.trigger).
 		Shrink(0).
 		HasPopup(ui.PopupDialog).
-		Expanded(local.search.open).
-		OnClick(func() { toggleTabSearch(c, local) })
+		Expanded(local.search.core.Open).
+		OnClick(func() { toggleTabSearch(local) })
 	if o.Search.EnableShortcut {
 		btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
 	}
@@ -153,6 +132,69 @@ func bindTabSearchShortcut(scope ui.Element, fn func()) {
 		OnShortcut(ui.Super|ui.Shift, ui.KeyA, fn)
 }
 
+// tabSearchActionEnv is allocated once per open popover frame so row closures
+// capture only an immutable string ID and re-validate live items, live search
+// options (RecentlyClosed and OnRestoreClosed), and the active search query on
+// dispatch.
+type tabSearchActionEnv struct {
+	local      *tabsLocal
+	selectedID *string
+	items      []Item
+	search     *TabSearchOptions
+	disabled   bool
+	onSelect   func(string)
+	onClose    func(string)
+}
+
+func (e *tabSearchActionEnv) selectOpen(id string) {
+	if !tabscore.CanSelectSearchOpen(&e.local.search.core, tabItemList(e.items), id, e.disabled) {
+		return
+	}
+	*e.selectedID = id
+	e.local.stripState.MarkRevealForID(id, true)
+	e.local.search.core.RecordFocusSelected(id)
+	e.local.search.core.ClosePopover()
+	if e.onSelect != nil {
+		e.onSelect(id)
+	}
+}
+
+func (e *tabSearchActionEnv) closeOpen(id string, refocus bool) {
+	if !tabscore.CanCloseSearchOpen(&e.local.search.core, tabItemList(e.items), id, e.disabled, e.onClose != nil) {
+		return
+	}
+	e.local.search.core.RecordCloseAttempt(id, refocus)
+	e.onClose(id)
+}
+
+func (e *tabSearchActionEnv) restoreRecent(id string) {
+	if e.search == nil {
+		return
+	}
+	restore := e.search.OnRestoreClosed
+	if !tabscore.CanRestoreSearchRecent(&e.local.search.core, recentEntryList(e.search.RecentlyClosed), id, e.disabled, restore != nil) {
+		return
+	}
+	e.local.search.core.ClosePopover()
+	restore(id)
+}
+
+func (e *tabSearchActionEnv) submit() {
+	var recent []TabSearchEntry
+	hasRestore := false
+	if e.search != nil {
+		recent = e.search.RecentlyClosed
+		hasRestore = e.search.OnRestoreClosed != nil
+	}
+	kind, id := tabscore.ResolveSearchSubmit(&e.local.search.core, tabItemList(e.items), recentEntryList(recent), e.disabled, hasRestore)
+	switch kind {
+	case tabscore.SearchSubmitOpen:
+		e.selectOpen(id)
+	case tabscore.SearchSubmitRecent:
+		e.restoreRecent(id)
+	}
+}
+
 func renderTabSearchPopover(
 	c *ui.Context,
 	anchor ui.Element,
@@ -169,11 +211,11 @@ func renderTabSearchPopover(
 		return
 	}
 	so := o.Search
-	wasOpen := local.search.open
+	wasOpen := local.search.core.Open
 	searchLabel := tabSearchLabel(c, so)
 	placeholder := tabSearchPlaceholder(c, so)
 
-	panel := surface.PopoverWith(c.Key("tab-search-popover"), anchor, &local.search.open, surface.PopoverOptions{
+	panel := surface.PopoverWith(c.Key("tab-search-popover"), anchor, &local.search.core.Open, surface.PopoverOptions{
 		Placement: surface.PlacementAuto,
 		Width:     tabSearchPopoverWidth,
 		MaxHeight: tabSearchPopoverMaxHeight,
@@ -186,12 +228,13 @@ func renderTabSearchPopover(
 		c.Key("search-body")
 		body := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight)
 		body.OnShortcut(0, ui.KeyEscape, func() {
-			if local.search.query != "" {
-				local.search.query = ""
+			if local.search.core.HandleEscape() {
 				local.search.input.Focus(c)
 				return
 			}
-			closeTabSearch(c, local, true)
+			if local.search.trigger != nil {
+				local.search.trigger.Focus(c)
+			}
 		})
 		if so.EnableShortcut {
 			bindTabSearchShortcut(body, func() {
@@ -199,56 +242,19 @@ func renderTabSearchPopover(
 			})
 		}
 
-		query := strings.ToLower(strings.TrimSpace(local.search.query))
-		openMatches := make([]Item, 0, len(items))
-		openHasIcon := false
-		for _, item := range items {
-			if matchesTabSearch(query, item.Label, item.Subtitle) {
-				openMatches = append(openMatches, item)
-				if item.Icon != nil {
-					openHasIcon = true
-				}
-			}
-		}
+		itemList := tabItemList(items)
+		recentList := recentEntryList(so.RecentlyClosed)
+		openMatches, openHasIcon := tabscore.FilterOpenTabs(&local.search.core, itemList)
+		recentMatches, recentHasIcon := tabscore.FilterRecentEntries(&local.search.core, recentList)
 
-		var recentMatches []TabSearchEntry
-		recentHasIcon := false
-		if len(so.RecentlyClosed) > 0 {
-			recentMatches = make([]TabSearchEntry, 0, len(so.RecentlyClosed))
-			for _, entry := range so.RecentlyClosed {
-				if matchesTabSearch(query, entry.Label, entry.Subtitle) {
-					recentMatches = append(recentMatches, entry)
-					if entry.Icon != nil {
-						recentHasIcon = true
-					}
-				}
-			}
-		}
-
-		selectOpen := func(id string) {
-			idx := tabIndexByID(items, id)
-			if idx < 0 || items[idx].Disabled || o.Disabled {
-				return
-			}
-			*selectedID = id
-			local.reveal = true
-			local.revealID = id
-			local.search.focusSelectedID = id
-			closeTabSearch(c, local, false)
-			if o.OnSelect != nil {
-				o.OnSelect(id)
-			}
-		}
-
-		restoreRecent := func(id string) {
-			if o.Disabled {
-				return
-			}
-			restore := so.OnRestoreClosed
-			closeTabSearch(c, local, false)
-			if restore != nil {
-				restore(id)
-			}
+		env := &tabSearchActionEnv{
+			local:      local,
+			selectedID: selectedID,
+			items:      items,
+			search:     so,
+			disabled:   o.Disabled,
+			onSelect:   o.OnSelect,
+			onClose:    o.OnClose,
 		}
 
 		body.Children(func() {
@@ -257,26 +263,15 @@ func renderTabSearchPopover(
 				c.Key("search-field")
 				ui.Box(c).Grow(1).MinWidth(0).Children(func() {
 					c.Key("search-input")
-					ed := input.SearchInput(c, &local.search.query, input.SearchOptions{
+					ed := input.SearchInput(c, &local.search.core.Query, input.SearchOptions{
 						Label:        searchLabel,
 						Placeholder:  placeholder,
 						Size:         button.Small,
 						Disabled:     o.Disabled,
 						ReduceMotion: true,
-					}).Bind(local.search.input).AutoFocus().OnSubmit(func() {
-						for _, item := range openMatches {
-							if !item.Disabled {
-								selectOpen(item.ID)
-								return
-							}
-						}
-						if local.search.recentExpanded && len(recentMatches) > 0 && so.OnRestoreClosed != nil {
-							restoreRecent(recentMatches[0].ID)
-						}
-					})
-					if local.search.justOpened {
+					}).Bind(local.search.input).AutoFocus().OnSubmit(env.submit)
+					if local.search.core.ConsumeJustOpened() {
 						ed.Focus()
-						local.search.justOpened = false
 					}
 				})
 				if so.ShortcutHint != "" {
@@ -316,9 +311,10 @@ func renderTabSearchPopover(
 					})
 					c.Key("open-list")
 					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
-						for _, item := range openMatches {
+						for _, idx := range openMatches {
+							item := items[idx]
 							isActive := activeID != "" && item.ID == activeID && !item.Disabled
-							renderTabSearchOpenRow(c, local, item, isActive, openHasIcon, o, tok, mark, selectOpen)
+							renderTabSearchOpenRow(c, item, isActive, openHasIcon, o, tok, mark, env)
 						}
 					})
 				})
@@ -333,11 +329,12 @@ func renderTabSearchPopover(
 				c.Key("recent-section")
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
 					recentTitle := i18n.Text(c, "tabsSearchRecentlyClosed", nil)
+					expanded := local.search.core.RecentExpanded()
 					chevron := icons.ChevronRight()
 					if rtl {
 						chevron = icons.ChevronLeft()
 					}
-					if local.search.recentExpanded {
+					if expanded {
 						chevron = icons.ChevronDown()
 					}
 					c.Key("recent-toggle")
@@ -354,62 +351,52 @@ func renderTabSearchPopover(
 								TextColor(tok.Text.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
 							ui.Text(c, strconv.Itoa(len(recentMatches))).
 								FontSize(tok.Typography.Micro).FontFeatures("tnum").
-								TextColor(tok.Text.Muted).Shrink(0).SingleLine().AccessHidden(true)
+								TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
 						},
 					}).FillWidth().MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceInline).
-						Expanded(local.search.recentExpanded).
-						OnClick(func() { local.search.recentExpanded = !local.search.recentExpanded })
+						Expanded(expanded).
+						OnClick(func() { local.search.core.ToggleRecentExpanded() })
 
-					if local.search.recentExpanded {
+					if expanded {
 						c.Key("recent-list")
+						recentDisabled := o.Disabled || so.OnRestoreClosed == nil
 						ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
-							seen := make(map[string]bool, len(recentMatches))
-							for i, entry := range recentMatches {
-								if seen[entry.ID] {
-									c.Key(tabSearchRecentDupKey(entry.ID, i))
-								} else {
-									seen[entry.ID] = true
-									c.Key(entry.ID)
-								}
-								renderTabSearchRecentRow(c, entry, recentHasIcon, o.Disabled, tok, restoreRecent)
+							local.search.core.PrepareRecentKeys(len(recentMatches))
+							for pos, idx := range recentMatches {
+								c.Key(tabscore.RecentRowKey(&local.search.core, recentList, recentMatches, pos))
+								renderTabSearchRecentRow(c, so.RecentlyClosed[idx], recentHasIcon, recentDisabled, tok, env)
 							}
+							local.search.core.FinishRecentKeys()
 						})
 					}
 				})
 			}
 		})
 
-		if local.search.closedID != "" {
-			removed := tabIndexByID(items, local.search.closedID) < 0
-			refocus := local.search.refocusOnClose
-			local.search.closedID = ""
-			local.search.refocusOnClose = false
-			if removed && refocus {
-				local.search.input.Focus(c)
-			}
+		if tabscore.ReconcileSearchCloseFocus(&local.search.core, itemList) {
+			local.search.input.Focus(c)
 		}
 	})
 
 	if panel.Valid() {
 		panel.Role(ui.RoleDialog).Label(searchLabel)
 	}
-	if wasOpen && !local.search.open {
+	if wasOpen && !local.search.core.Open {
 		dismissedByKey := panel.Valid() && panel.Dismissed() && !panel.PressedOutside()
 		closeTabSearch(c, local, dismissedByKey)
-	} else if !local.search.open && local.search.query != "" {
-		local.search.query = ""
+	} else {
+		local.search.core.ClearQueryIfClosed()
 	}
 }
 
 func renderTabSearchOpenRow(
 	c *ui.Context,
-	local *tabsLocal,
 	item Item,
 	isActive, reserveIcon bool,
 	o Options,
 	tok theme.Tokens,
 	mark ui.Color,
-	onSelect func(string),
+	env *tabSearchActionEnv,
 ) {
 	disabled := item.Disabled || o.Disabled
 	rowH := tabSearchRowHeight
@@ -427,7 +414,7 @@ func renderTabSearchOpenRow(
 		iconInk = tok.Disabled.Icon
 		subInk = tok.Disabled.Text
 	}
-	desc := tabSearchRowDescription(item.Subtitle, item.Attention)
+	desc := tabscore.RowDescription(item.Subtitle, item.Attention)
 
 	c.Key(item.ID)
 	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
@@ -463,12 +450,11 @@ func renderTabSearchOpenRow(
 		rowFocused := rowBtn.Focused()
 		id := item.ID
 		if !disabled {
-			rowBtn.OnClick(func() { onSelect(id) })
+			rowBtn.OnClick(func() { env.selectOpen(id) })
 		}
 
 		if item.Closable && o.OnClose != nil {
 			closeLabel := i18n.Text(c, "tabsClose", map[string]any{"label": item.Label})
-			onClose := o.OnClose
 			c.Key("close")
 			closeBtn := button.IconButton(c, closeLabel, icons.X(), button.Style{
 				Variant:      button.Quiet,
@@ -478,11 +464,8 @@ func renderTabSearchOpenRow(
 			}).KeepFocus()
 			closeFocused := closeBtn.Focused()
 			if !disabled {
-				closeBtn.OnClick(func() {
-					local.search.closedID = id
-					local.search.refocusOnClose = closeFocused || rowFocused
-					onClose(id)
-				})
+				refocus := closeFocused || rowFocused
+				closeBtn.OnClick(func() { env.closeOpen(id, refocus) })
 			}
 		}
 	})
@@ -493,7 +476,7 @@ func renderTabSearchRecentRow(
 	entry TabSearchEntry,
 	reserveIcon, disabled bool,
 	tok theme.Tokens,
-	onRestore func(string),
+	env *tabSearchActionEnv,
 ) {
 	rowH := tabSearchRowHeight
 	if entry.Subtitle != "" {
@@ -530,7 +513,7 @@ func renderTabSearchRecentRow(
 		rowBtn.Description(entry.Subtitle)
 	}
 	if !disabled {
-		rowBtn.OnClick(func() { onRestore(id) })
+		rowBtn.OnClick(func() { env.restoreRecent(id) })
 	}
 }
 
@@ -543,15 +526,4 @@ func renderTabSearchLeadingIcon(c *ui.Context, icon *ui.SVG, reserve bool, ink u
 			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).TextColor(ink).AccessHidden(true)
 		}
 	})
-}
-
-func tabSearchRowDescription(subtitle, attention string) string {
-	switch {
-	case subtitle != "" && attention != "":
-		return subtitle + " · " + attention
-	case subtitle != "":
-		return subtitle
-	default:
-		return attention
-	}
 }

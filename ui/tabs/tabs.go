@@ -1,9 +1,8 @@
 package tabs
 
 import (
-	"math"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -109,22 +108,110 @@ type Options struct {
 	OnReorder func(id string, toIndex int)
 }
 
+var tabStripMetrics = tabscore.StripMetrics{
+	SpaceHairline:   theme.SpaceHairline,
+	SpaceMicro:      theme.SpaceMicro,
+	SpaceInline:     theme.SpaceInline,
+	SpaceTight:      theme.SpaceTight,
+	SpaceControl:    theme.SpaceControl,
+	BorderWidthBase: theme.BorderWidthBase,
+}
+
+type tabItemList []Item
+
+// Len returns the number of tabs in the slice.
+func (l tabItemList) Len() int { return len(l) }
+
+// TabAt projects the i-th tab into UI-independent metadata.
+func (l tabItemList) TabAt(i int) tabscore.TabMeta {
+	it := &l[i]
+	return tabscore.TabMeta{
+		ID:       it.ID,
+		Label:    it.Label,
+		Subtitle: it.Subtitle,
+		Disabled: it.Disabled,
+		Closable: it.Closable,
+		HasIcon:  it.Icon != nil,
+	}
+}
+
+func toCoreVariant(v Variant) tabscore.Variant {
+	switch v {
+	case Card:
+		return tabscore.VariantCard
+	case Deck:
+		return tabscore.VariantDeck
+	case Plucked:
+		return tabscore.VariantPlucked
+	default:
+		return tabscore.VariantLine
+	}
+}
+
+func toStripOptions(o Options) tabscore.StripOptions {
+	overflow := tabscore.OverflowScroll
+	if o.Overflow == TabOverflowCompress {
+		overflow = tabscore.OverflowCompress
+	}
+	return tabscore.StripOptions{
+		Variant:     toCoreVariant(o.Variant),
+		Overflow:    overflow,
+		Compact:     o.Compact,
+		MaxTabWidth: o.MaxTabWidth,
+		StripInset:  o.StripInset,
+	}
+}
+
 type tabsLocal struct {
-	add                *ui.Handle
-	activePanel        *ui.Handle
-	shownID            string
-	revealID           string
-	index              int
-	selected           *ui.Handle
-	revealTarget       *ui.Handle
-	strip              ui.ScrollState
-	reveal             bool
-	suppressRevealOnce bool
-	closeFocusID       string
-	drag               tabDragState
-	overflow           tabOverflow
-	plucked            tabsPluckedState
-	search             tabSearchState
+	add          *ui.Handle
+	activePanel  *ui.Handle
+	selected     *ui.Handle
+	revealTarget *ui.Handle
+	list         *ui.Handle
+	strip        ui.ScrollState
+	stripState   tabscore.StripState
+	overflow     tabscore.OverflowState
+	drag         tabDragHost
+	plucked      tabsPluckedHost
+	search       tabSearchHost
+}
+
+// Close releases retained drag, plucked, and search scratch buffers when MyGo
+// retires this tab strip instance.
+func (l *tabsLocal) Close() error {
+	l.drag.core.ResetAll()
+	l.plucked.core.Reset()
+	l.search.core.Reset()
+	return nil
+}
+
+// tabActionEnv is allocated at most once per frame when close or keyboard
+// reorder callbacks are wired, so per-tab closures capture only an immutable
+// string tab ID and re-validate live items on dispatch.
+type tabActionEnv struct {
+	local     *tabsLocal
+	items     []Item
+	disabled  bool
+	focusedID string
+	onClose   func(string)
+	onReorder func(string, int)
+}
+
+func (e *tabActionEnv) closeByID(id string) {
+	if !tabscore.CanCloseTab(tabItemList(e.items), id, e.disabled, e.onClose != nil) {
+		return
+	}
+	e.local.stripState.RecordCloseFocus(id, e.focusedID == id)
+	e.onClose(id)
+}
+
+func (e *tabActionEnv) reorderByID(id string, delta int) {
+	to, ok := tabscore.ResolveKeyboardReorder(tabItemList(e.items), id, delta, e.disabled, e.onReorder != nil)
+	if !ok {
+		return
+	}
+	e.local.stripState.MarkRevealForID(id, false)
+	e.onReorder(id, to)
 }
 
 // Tabs composes native TabsBase, scrolling, buttons and keyed content regions.
@@ -154,13 +241,11 @@ func Tabs(c *ui.Context, selectedID *string, items []Item, o Options) ui.Element
 			activePanel:  handlepool.Local(c, root, "panel-handle"),
 			selected:     handlepool.Local(c, root, "selected-handle"),
 			revealTarget: handlepool.Local(c, root, "reveal-target-handle"),
-			overflow: tabOverflow{
-				list: handlepool.Local(c, root, "list-handle"),
-			},
-			search: tabSearchState{
-				trigger:        handlepool.Local(c, root, "search-trigger-handle"),
-				input:          handlepool.Local(c, root, "search-input-handle"),
-				recentExpanded: true,
+			list:         handlepool.Local(c, root, "list-handle"),
+			search: tabSearchHost{
+				core:    tabscore.NewSearchState(),
+				trigger: handlepool.Local(c, root, "search-trigger-handle"),
+				input:   handlepool.Local(c, root, "search-input-handle"),
 			},
 		}
 	})
@@ -172,27 +257,14 @@ func Tabs(c *ui.Context, selectedID *string, items []Item, o Options) ui.Element
 	if o.Search != nil && o.Search.EnableShortcut && !o.Disabled && !windowHidden {
 		bindTabSearchShortcut(root, func() { openTabSearch(local) })
 	}
-	hadListFocus := local.overflow.list.FocusWithin(c)
+	hadListFocus := local.list.FocusWithin(c)
 	hadPanelFocus := local.activePanel.FocusWithin(c)
 	rtl := c.Direction() == ui.RightToLeft
 	reduced := motion.Reduced(c, o.ReduceMotion)
-	resolvePostCommitDrag(&local.drag, items, rtl, reduced)
+	itemList := tabItemList(items)
+	tabscore.ResolvePostCommitDrag(&local.drag.core, itemList, rtl, reduced)
 
-	previousIndex := local.index
-	index := -1
-	for i, item := range items {
-		if item.ID == *selectedID && !item.Disabled {
-			index = i
-			break
-		}
-	}
-	if index < 0 {
-		index = enabledTabIndex(items, local.index)
-	}
-	selected := index
-	if index < 0 {
-		index = 0
-	}
+	index, selected, previousIndex := tabscore.ResolveInitialSelection(&local.stripState, itemList, *selectedID)
 	indexBeforeInput := index
 	var elementsBuf, shellsBuf [16]ui.Element
 	elements := elementsBuf[:min(len(items), len(elementsBuf))]
@@ -206,45 +278,35 @@ func Tabs(c *ui.Context, selectedID *string, items []Item, o Options) ui.Element
 	tok := theme.TokensOf(c)
 	mark := tabMark(tok, o.Accent)
 	divColor := tok.Border.Subtle
+	stripOpts := toStripOptions(o)
 
 	compress := o.Overflow == TabOverflowCompress
 	if len(items) == 0 {
-		local.overflow.listWidth = 0
+		local.overflow.ListWidth = 0
 		local.strip.X = 0
 		if compress {
-			local.drag.resetAll()
+			local.drag.core.ResetAll()
 		}
 	}
 
 	root.Children(func() {
 		stripRow, listEl, searchTriggerEl, dragFrom, listFocused := buildTabStrip(
 			c, local, selectedID, &index, &selected, elements, shells, items,
-			o, tok, mark, divColor, compress, canReorder, rtl, reduced,
+			o, stripOpts, tok, mark, divColor, compress, canReorder, rtl, reduced,
 		)
 		retainedListFocus = listFocused
 
-		suppressedID := local.drag.suppressID
-		if local.drag.suppressID != "" {
-			if index >= 0 && index < len(items) && items[index].ID == local.drag.suppressID {
-				index = indexBeforeInput
-			}
-			if !local.drag.lifted && local.drag.pressID == "" {
-				local.drag.suppressID = ""
-			}
-		}
-
-		selected = -1
-		if len(items) > 0 && index >= 0 && index < len(items) && !items[index].Disabled {
-			selected = index
-			*selectedID = items[index].ID
-			local.index = index
-			if o.OnSelect != nil && !o.Disabled && items[selected].ID != suppressedID &&
-				(index != indexBeforeInput || elements[selected].Clicked()) {
-				o.OnSelect(items[selected].ID)
-				c.Invalidate()
-			}
-		} else {
-			*selectedID = ""
+		var suppressedID string
+		index, suppressedID = tabscore.ApplyDragSelectionSuppression(&local.drag.core, itemList, index, indexBeforeInput)
+		clicked := o.OnSelect != nil && !o.Disabled && index == indexBeforeInput &&
+			index >= 0 && index < len(items) && !items[index].Disabled && elements[index].Clicked()
+		var finalID string
+		var fireOnSelect bool
+		selected, finalID, fireOnSelect = tabscore.FinalizeSelection(&local.stripState, itemList, index, indexBeforeInput, suppressedID, clicked, o.Disabled)
+		*selectedID = finalID
+		if fireOnSelect && o.OnSelect != nil {
+			o.OnSelect(finalID)
+			c.Invalidate()
 		}
 
 		if o.Search != nil {
@@ -284,35 +346,37 @@ func buildTabStrip(
 	elements, shells []ui.Element,
 	items []Item,
 	o Options,
+	stripOpts tabscore.StripOptions,
 	tok theme.Tokens,
 	mark, divColor ui.Color,
 	compress, canReorder, rtl, reduced bool,
 ) (stripRow, listEl, searchTriggerEl ui.Element, dragFrom int, retainedListFocus bool) {
 	c.Key("strip")
-	stripRow = styleTabStrip(c, o, tok)
+	stripRow = styleTabStrip(c, o, stripOpts, tok)
 	dragFrom = -1
-	showNavigation := false
-	if !compress && o.Variant != Deck && len(items) > 0 {
-		showNavigation = local.overflow.needsNavigation(o, o.OnAdd != nil)
-	}
 	hasLeading := o.Search != nil
 	hasAdd := o.OnAdd != nil
 	hasTrailing := o.Trailing != nil
+	showNavigation := false
+	if !compress && o.Variant != Deck && len(items) > 0 {
+		showNavigation = local.overflow.NeedsNavigation(stripOpts, tabStripMetrics, hasAdd)
+	}
 	hasScroll := !compress || len(items) > 0
 	var availViewportW, availTabW float32
 	var compressMeasured bool
 	var tabW float32
 	if compress {
-		availViewportW, availTabW, compressMeasured = local.overflow.compressBudget(o, hasLeading, hasAdd, hasTrailing)
-		tabW = compressTabWidth(availTabW, len(items), o, compressMeasured)
+		availViewportW, availTabW, compressMeasured = local.overflow.CompressBudget(stripOpts, tabStripMetrics, hasLeading, hasAdd, hasTrailing)
+		tabW = tabscore.CompressTabWidth(availTabW, len(items), stripOpts, tabStripMetrics, compressMeasured)
 	}
 	var scrollEl, addEl, trailingEl ui.Element
+	rowH := tabscore.RowHeight(stripOpts)
 	wrapPluckedSlot := func(key string, fn func()) {
 		if o.Variant != Plucked {
 			fn()
 			return
 		}
-		ui.Row(c.Key(key)).Height(tabRowHeight(o)).Shrink(0).AlignItems(ui.Center).Children(fn)
+		ui.Row(c.Key(key)).Height(rowH).Shrink(0).AlignItems(ui.Center).Children(fn)
 	}
 	stripRow.Children(func() {
 		if hasLeading {
@@ -355,15 +419,26 @@ func buildTabStrip(
 						list.Padding(3)
 					}
 				} else if o.Variant == Plucked {
-					list.AlignItems(ui.Start).Padding(0, 0, pluckedSwingRoomFor(o), 0)
+					list.AlignItems(ui.Start).Padding(0, 0, tabscore.PluckedSwingRoom(o.Compact), 0)
 				}
-				list.Bind(local.overflow.list)
+				list.Bind(local.list)
 				listEl = list
 				list.Children(func() {
-					tabOptions := cappedScrollTabOptions(o, local, compress, len(items))
+					tabStripOpts := stripOpts
+					tabStripOpts.MaxTabWidth = local.overflow.CappedScrollMaxTabWidth(stripOpts, tabStripMetrics, len(items), hasAdd)
+					var actionEnv *tabActionEnv
+					if (o.OnClose != nil || canReorder) && !o.Disabled {
+						actionEnv = &tabActionEnv{
+							local:     local,
+							items:     items,
+							disabled:  o.Disabled,
+							onClose:   o.OnClose,
+							onReorder: o.OnReorder,
+						}
+					}
 					for i, item := range items {
 						on := *selected >= 0 && *index == i
-						tab, shell, focused := renderTabItem(c, tabs, local, i, item, len(items), on, compress, tabW, canReorder && !item.Disabled, rtl, tabOptions, tok, mark)
+						tab, shell, focused := renderTabItem(c, tabs, actionEnv, i, item, on, compress, tabW, canReorder && !item.Disabled, rtl, o, tabStripOpts, tok, mark)
 						elements[i] = tab
 						shells[i] = shell
 						retainedListFocus = retainedListFocus || (focused && !tab.IsDisabled())
@@ -372,37 +447,20 @@ func buildTabStrip(
 					var dragTo int
 					dragFrom, dragTo = stepTabDrag(c, local, list, scrollView, elements, shells, items, *selectedID, o, canReorder, rtl, reduced)
 					if o.Variant == Deck {
-						paintDeckDividers(elements, shells, items, *selected, *index, dragFrom, dragTo, rtl, divColor)
+						paintDeckDividers(elements, shells, len(items), *selected, *index, dragFrom, dragTo, rtl, divColor)
 					}
 				})
 				// Flush composite tab input so drag suppression can inspect index cleanly.
 				_ = list.Changed()
 			})
 			if o.Variant == Deck {
-				radius := theme.OuterRadius(tok.Radius.Control, 2)
-				if o.Compact {
-					radius = 0
-				}
-				leftRadius, rightRadius := radius, radius
-				if hasLeading {
-					if rtl {
-						rightRadius = 0
-					} else {
-						leftRadius = 0
-					}
-				}
-				if hasAdd || hasTrailing {
-					if rtl {
-						leftRadius = 0
-					} else {
-						rightRadius = 0
-					}
-				}
+				baseRadius := theme.OuterRadius(tok.Radius.Control, 2)
+				leftRadius, rightRadius := tabscore.DeckOverflowRadii(baseRadius, o.Compact, hasLeading, hasAdd, hasTrailing, rtl)
 				drawTabOverflow(scrollView, listEl, tok.Surface.Inset, true, leftRadius, rightRadius)
 			} else {
 				seamH := float32(0)
 				if o.Variant == Plucked {
-					seamH = tabRowHeight(o)
+					seamH = rowH
 				}
 				drawTabOverflowSeam(scrollView, listEl, pluckedOverflowSeamColor(o, tok), seamH)
 				if showNavigation {
@@ -438,14 +496,9 @@ func buildTabStrip(
 					}
 					if len(items) > 0 || hasLeading {
 						addBtn.Draw(func(p *ui.Painter, r ui.Rect) {
-							if r.W <= 0 || r.H <= 0 {
-								return
+							if line, ok := tabscore.DeckAddDividerRect(toCoreRect(r), theme.SpaceMicro, divH, rtl); ok {
+								p.Fill(fromCoreRect(line), divColor, .5)
 							}
-							x := r.X - theme.SpaceMicro/2 - .5
-							if rtl {
-								x = r.X + r.W + theme.SpaceMicro/2 - .5
-							}
-							p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-divH)/2, W: 1, H: divH}, divColor, .5)
 						})
 					}
 				}
@@ -458,17 +511,17 @@ func buildTabStrip(
 			c.Key("trailing")
 			trailingEl = ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro)
 			if o.Variant == Plucked {
-				trailingEl.Height(tabRowHeight(o))
+				trailingEl.Height(rowH)
 			}
 			trailingEl.Children(func() {
 				o.Trailing()
 			})
 		}
 	})
-	leadingMargin := tabLeadingMarginH(o)
-	addMargin := tabAddMarginH(o)
+	leadingMargin := tabscore.LeadingMarginH(o.Compact)
+	addMargin := tabscore.AddMarginH(stripOpts.Variant)
 	drawPluckedSeam := o.Variant == Plucked
-	pluckedSeamY := tabRowHeight(o)
+	pluckedSeamY := rowH
 	pluckedSeamCol := pluckedSeamColor(o, tok)
 	services := c.Services()
 	stripRow.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -478,45 +531,37 @@ func buildTabStrip(
 		if !stripRow.Valid() {
 			return
 		}
-		s := &local.overflow
-		width := r.W
-		var vpW, content, leadingW, addW, trailingW float32
+		m := tabscore.OverflowState{Width: r.W}
 		if hasScroll {
 			if scrollEl.Valid() {
-				vpW = scrollEl.LayoutBounds().W
+				m.ViewportWidth = scrollEl.LayoutBounds().W
 			}
 			if listEl.Valid() {
-				content = listEl.LayoutBounds().W
+				m.ListWidth = listEl.LayoutBounds().W
 			}
 		}
 		if hasLeading && searchTriggerEl.Valid() {
 			if lw := searchTriggerEl.LayoutBounds().W; lw > 0 {
-				leadingW = lw + leadingMargin
+				m.LeadingWidth = lw + leadingMargin
 			}
 		}
 		if hasAdd && addEl.Valid() {
 			if aw := addEl.LayoutBounds().W; aw > 0 {
-				addW = aw + addMargin
+				m.AddWidth = aw + addMargin
 			}
 		}
 		if hasTrailing && trailingEl.Valid() {
 			if tw := trailingEl.LayoutBounds().W; tw > 0 {
-				trailingW = tw
+				m.TrailingWidth = tw
 			}
 		}
-		if math.Abs(float64(s.width-width)) <= 0.5 &&
-			math.Abs(float64(s.viewportWidth-vpW)) <= 0.5 &&
-			math.Abs(float64(s.listWidth-content)) <= 0.5 &&
-			math.Abs(float64(s.leadingWidth-leadingW)) <= 0.5 &&
-			math.Abs(float64(s.addWidth-addW)) <= 0.5 &&
-			math.Abs(float64(s.trailingWidth-trailingW)) <= 0.5 {
+		changed, vpChanged := local.overflow.UpdateMeasurements(m)
+		if !changed {
 			return
 		}
-		if s.viewportWidth > 0 && vpW > 0 && math.Abs(float64(s.viewportWidth-vpW)) > 0.5 {
-			local.reveal = true
+		if vpChanged {
+			local.stripState.Reveal = true
 		}
-		s.width, s.viewportWidth, s.listWidth = width, vpW, content
-		s.leadingWidth, s.addWidth, s.trailingWidth = leadingW, addW, trailingW
 		services.Invalidate()
 	})
 	return stripRow, listEl, searchTriggerEl, dragFrom, retainedListFocus
@@ -535,123 +580,51 @@ func reconcileTabRevealAndFocus(
 	if selected >= 0 {
 		elements[selected].Bind(local.selected)
 	}
+	itemList := tabItemList(items)
 	hasRevealTarget := false
-	if local.revealID != "" {
-		if idx := tabIndexByID(items, local.revealID); idx >= 0 {
-			elements[idx].Bind(local.revealTarget)
-			hasRevealTarget = true
-		} else {
-			local.revealID = ""
-		}
+	if idx, ok := tabscore.ResolveRevealTarget(&local.stripState, itemList); ok {
+		elements[idx].Bind(local.revealTarget)
+		hasRevealTarget = true
 	}
 
-	suppressReveal := local.suppressRevealOnce
-	local.suppressRevealOnce = false
-	if hasRevealTarget && !local.reveal {
-		local.reveal = true
-		c.After(0)
-	} else if selected >= 0 && (local.shownID != *selectedID || previousIndex != selected) {
-		if !suppressReveal || local.shownID != *selectedID {
-			// Wait for committed geometry, then reveal only inside this strip.
-			// ScrollIntoView would also move an enclosing page on first mount.
-			local.reveal = true
-			c.After(0)
-		}
-	} else if local.reveal && (hasRevealTarget || selected >= 0) {
-		viewport := local.strip.Bounds(c)
-		tab := local.selected.Bounds(c)
+	var viewport, targetBounds tabscore.Rect
+	if local.stripState.WillMeasureReveal(selected, *selectedID, previousIndex, hasRevealTarget) {
+		viewport = toCoreRect(local.strip.Bounds(c))
 		if hasRevealTarget {
-			tab = local.revealTarget.Bounds(c)
-		}
-		if viewport.W > 0 && tab.W > 0 {
-			delta := float32(0)
-			if tab.X < viewport.X {
-				delta = tab.X - viewport.X
-			} else if tab.X+tab.W > viewport.X+viewport.W {
-				delta = tab.X + tab.W - viewport.X - viewport.W
-			}
-			if rtl {
-				delta = -delta
-			}
-			local.strip.X += delta
-			local.reveal = false
-			local.revealID = ""
-			if delta != 0 {
-				c.After(0)
-			}
-		}
-	} else if selected < 0 && !hasRevealTarget {
-		local.reveal = false
-		local.revealID = ""
-	}
-	closeRemoved := local.closeFocusID != "" && tabIndexByID(items, local.closeFocusID) < 0
-	local.closeFocusID = ""
-	lostPanelFocus := false
-	if hadPanelFocus && local.shownID != *selectedID {
-		prev := tabIndexByID(items, local.shownID)
-		lostPanelFocus = prev < 0 || items[prev].Disabled
-	}
-	searchFocusSelected := local.search.focusSelectedID != "" && selected >= 0 && items[selected].ID == local.search.focusSelectedID
-	local.search.focusSelectedID = ""
-	if !o.Disabled && !windowHidden && (searchFocusSelected || closeRemoved || lostPanelFocus || hadListFocus && !retainedListFocus) {
-		if selected >= 0 {
-			local.selected.Focus(c)
-		} else if o.OnAdd != nil {
-			local.add.Focus(c)
+			targetBounds = toCoreRect(local.revealTarget.Bounds(c))
+		} else {
+			targetBounds = toCoreRect(local.selected.Bounds(c))
 		}
 	}
-	local.shownID = *selectedID
-}
 
-func enabledTabIndex(items []Item, from int) int {
-	if len(items) == 0 {
-		return -1
+	res := tabscore.ReconcileRevealAndFocus(&local.stripState, itemList, tabscore.ReconcileInput{
+		Selected:              selected,
+		SelectedID:            *selectedID,
+		PreviousIndex:         previousIndex,
+		HasRevealTarget:       hasRevealTarget,
+		Viewport:              viewport,
+		TargetBounds:          targetBounds,
+		SearchFocusSelectedID: local.search.core.TakeFocusSelectedID(),
+		StripDisabled:         o.Disabled,
+		WindowHidden:          windowHidden,
+		HasAdd:                o.OnAdd != nil,
+		HadListFocus:          hadListFocus,
+		RetainedListFocus:     retainedListFocus,
+		HadPanelFocus:         hadPanelFocus,
+		RTL:                   rtl,
+	})
+	if res.ScrollDelta != 0 {
+		local.strip.X += res.ScrollDelta
 	}
-	from = max(0, min(from, len(items)-1))
-	for i := from; i < len(items); i++ {
-		if !items[i].Disabled {
-			return i
-		}
+	if res.ScheduleFrame {
+		c.After(0)
 	}
-	for i := from - 1; i >= 0; i-- {
-		if !items[i].Disabled {
-			return i
-		}
+	switch res.FocusTarget {
+	case tabscore.FocusSelectedTab:
+		local.selected.Focus(c)
+	case tabscore.FocusAddButton:
+		local.add.Focus(c)
 	}
-	return -1
-}
-
-func tabRowHeight(o Options) float32 {
-	switch o.Variant {
-	case Deck:
-		if o.Compact {
-			return 28
-		}
-		return 34
-	case Plucked:
-		if o.Compact {
-			return pluckedCompactVisibleHeight
-		}
-		return pluckedVisibleHeight
-	default:
-		if o.Compact {
-			return 35
-		}
-		return 38
-	}
-}
-
-func tabStripMinHeight(o Options) float32 {
-	if o.Variant == Plucked {
-		return tabRowHeight(o) + pluckedSwingRoomFor(o)
-	}
-	if o.Compact {
-		return 36
-	}
-	if o.Variant == Deck {
-		return tabRowHeight(o) + 6 // 3 DIP vertical list padding on each side.
-	}
-	return tabRowHeight(o)
 }
 
 func pluckedOverflowSeamColor(o Options, tok theme.Tokens) ui.Color {
@@ -661,15 +634,16 @@ func pluckedOverflowSeamColor(o Options, tok theme.Tokens) ui.Color {
 	return tok.Border.Subtle
 }
 
-func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
+func styleTabStrip(c *ui.Context, o Options, stripOpts tabscore.StripOptions, tok theme.Tokens) ui.Element {
 	align := ui.Center
 	if o.Variant == Plucked {
 		align = ui.Start
 	}
-	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).MinHeight(tabStripMinHeight(o)).AlignItems(align).Gap(theme.SpaceMicro)
+	minH := tabscore.StripMinHeight(stripOpts)
+	row := ui.Row(c).FillWidth().MinWidth(0).Shrink(0).MinHeight(minH).AlignItems(align).Gap(theme.SpaceMicro)
 	if o.Variant == Plucked {
 		if o.Compact {
-			return row.Height(tabStripMinHeight(o)).Shrink(0).Padding(0, theme.SpaceTight)
+			return row.Height(minH).Shrink(0).Padding(0, theme.SpaceTight)
 		}
 		if o.StripInset > 0 {
 			row.Padding(0, o.StripInset)
@@ -697,27 +671,6 @@ func styleTabStrip(c *ui.Context, o Options, tok theme.Tokens) ui.Element {
 	return row
 }
 
-func cappedScrollTabOptions(o Options, local *tabsLocal, compress bool, count int) Options {
-	if compress || o.Variant == Deck || local.overflow.width <= 0 {
-		return o
-	}
-	// Use a stable cap independent of arrow visibility to avoid
-	// fit/overflow oscillation with a few very long labels.
-	limit := local.overflow.width - tabStripInsetH(o) - reserveWithGap(local.overflow.leadingWidth) - reserveWithGap(local.overflow.trailingWidth)
-	if count > 1 {
-		limit -= 64
-	}
-	limit = max(float32(40), limit)
-	if o.OnAdd != nil {
-		limit = max(float32(40), limit-tabAddReserve(o.Compact))
-	}
-	if o.MaxTabWidth <= 0 {
-		o.MaxTabWidth = 260
-	}
-	o.MaxTabWidth = min(o.MaxTabWidth, limit)
-	return o
-}
-
 func renderTabPanel(c *ui.Context, item Item, tabEl ui.Element, active bool, o Options, activeHandle *ui.Handle) {
 	c.Key(item.ID)
 	panel := ui.Column(c).FillWidth().MinWidth(0).MinHeight(0).Shrink(1).Role(ui.RoleRegion).Label(item.Label).LabelledBy(tabEl)
@@ -736,29 +689,21 @@ func renderTabPanel(c *ui.Context, item Item, tabEl ui.Element, active bool, o O
 	}
 }
 
-func paintDeckDividers(elements, shells []ui.Element, items []Item, selected, index, dragFrom, dragTo int, rtl bool, divColor ui.Color) {
-	for k := 0; k+1 < len(items); k++ {
-		leftIdx, rightIdx := tabAtSlot(k, dragFrom, dragTo), tabAtSlot(k+1, dragFrom, dragTo)
-		if leftIdx < 0 || rightIdx < 0 {
+func paintDeckDividers(elements, shells []ui.Element, itemCount, selected, index, dragFrom, dragTo int, rtl bool, divColor ui.Color) {
+	for k := 0; k+1 < itemCount; k++ {
+		leftIdx, rightIdx, ok := tabscore.DeckDividerPair(k, itemCount, dragFrom, dragTo)
+		if !ok {
 			continue
 		}
-		onLeft := selected >= 0 && index == leftIdx
-		onRight := selected >= 0 && index == rightIdx
 		left, right := elements[leftIdx], elements[rightIdx]
 		leftShell, rightShell := shells[leftIdx], shells[rightIdx]
-		if onLeft || onRight || (!left.IsDisabled() && leftShell.Hovered()) || (!right.IsDisabled() && rightShell.Hovered()) {
+		if !tabscore.ShouldDrawDeckDivider(leftIdx, rightIdx, selected, index, left.IsDisabled(), leftShell.Hovered(), right.IsDisabled(), rightShell.Hovered()) {
 			continue
 		}
 		leftShell.Draw(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
-				return
+			if line, ok := tabscore.DeckTabDividerRect(toCoreRect(r), theme.SpaceMicro, rtl); ok {
+				p.Fill(fromCoreRect(line), divColor, .5)
 			}
-			x := r.X + r.W + theme.SpaceMicro/2 - .5
-			if rtl {
-				x = r.X - theme.SpaceMicro/2 - .5
-			}
-			h := min(float32(14), max(8, r.H-18))
-			p.Fill(ui.Rect{X: x, Y: r.Y + (r.H-h)/2, W: 1, H: h}, divColor, .5)
 		})
 	}
 }
@@ -770,81 +715,62 @@ func paintDeckDividers(elements, shells []ui.Element, items []Item, selected, in
 func renderTabItem(
 	c *ui.Context,
 	tabs ui.TabsParts,
-	local *tabsLocal,
+	actionEnv *tabActionEnv,
 	i int,
 	item Item,
-	count int,
 	on, compress bool,
 	tabW float32,
 	reorderable, rtl bool,
 	o Options,
+	stripOpts tabscore.StripOptions,
 	tok theme.Tokens,
 	mark ui.Color,
 ) (tab, shell ui.Element, focused bool) {
-	showClose := item.Closable
-	showLabel := true
-	if compress {
-		showClose = item.Closable && (tabW >= compressCloseAllWidth || (on && tabW >= compressActiveCloseMinW))
-		showLabel = tabW >= compressLabelMinWidth
-	}
+	layout := tabscore.ResolveTabLayout(stripOpts, tabStripMetrics, item.Closable, on, tabW)
 	closeLabel := ""
 	if item.Closable {
 		closeLabel = i18n.Text(c, "tabsClose", map[string]any{"label": item.Label})
 	}
-	controlSize := tabCloseButtonSize(o, compress, tabW)
-	_, _, closePad, _ := resolveTabSpacing(o, showClose, showLabel, compress, tabW)
+	controlSize := toButtonSize(layout.CloseSize)
+	id := item.ID
+	var closeFn func()
+	if item.Closable && actionEnv != nil && o.OnClose != nil && !item.Disabled && !o.Disabled {
+		closeFn = func() { actionEnv.closeByID(id) }
+	}
 
 	buildTab := func(hoverEl ui.Element) ui.Element {
 		t := tabs.Tab(i).Label(item.Label).Description(item.Attention).Disabled(item.Disabled)
 		focused = t.Focused()
-		closeTab := func() {
-			if o.OnClose != nil && !item.Disabled && !o.Disabled {
-				if focused || item.ID == local.shownID {
-					local.closeFocusID = item.ID
-				}
-				o.OnClose(item.ID)
-			}
-		}
-		reorderByStep := func(delta int) {
-			if o.OnReorder == nil || item.Disabled || o.Disabled {
-				return
-			}
-			to := i + delta
-			if to >= 0 && to < count {
-				local.revealID = item.ID
-				o.OnReorder(item.ID, to)
-			}
+		if focused && actionEnv != nil {
+			actionEnv.focusedID = id
 		}
 		hovered := !t.IsDisabled() && (t.Hovered() || (hoverEl.Valid() && hoverEl.Hovered()))
 		pressed := !t.IsDisabled() && t.Pressed()
-		styleTab(c, t, on, hovered, pressed, showClose, showLabel, compress, tabW, reorderable, o, tok, mark)
+		styleTab(c, t, on, hovered, pressed, layout, compress, tabW, reorderable, o, stripOpts, tok, mark)
 		t.Checked(on)
 		if reorderable {
 			t.KeyShortcuts(ui.Alt|ui.Shift, ui.KeyLeft).KeyShortcuts(ui.Alt|ui.Shift, ui.KeyRight)
 		}
 		t.Children(func() {
-			renderTabLabel(c, local, t, item, on, showLabel, compress, rtl, o, tok, mark)
-			if showClose {
+			renderTabLabel(c, t, item, on, layout.ShowLabel, compress, rtl, o, tok, mark)
+			if layout.ShowClose {
 				// Reserve exact space for the sibling close button so labels
 				// ellipsize before the × without colliding.
 				ui.Box(c).Size(controlSize.Height(), 1).Shrink(0).AccessHidden(true)
 			}
-			if item.Closable && o.OnClose != nil {
-				c.OnShortcut(0, ui.KeyDelete, closeTab)
+			if closeFn != nil {
+				c.OnShortcut(0, ui.KeyDelete, closeFn)
 			}
-			if reorderable {
-				leftStep, rightStep := -1, 1
-				if rtl {
-					leftStep, rightStep = 1, -1
-				}
-				c.OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { reorderByStep(leftStep) })
-				c.OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { reorderByStep(rightStep) })
+			if reorderable && actionEnv != nil {
+				leftStep, rightStep := tabscore.KeyboardReorderSteps(rtl)
+				c.OnShortcut(ui.Alt|ui.Shift, ui.KeyLeft, func() { actionEnv.reorderByID(id, leftStep) })
+				c.OnShortcut(ui.Alt|ui.Shift, ui.KeyRight, func() { actionEnv.reorderByID(id, rightStep) })
 			}
 		})
 		return t
 	}
 
-	if !showClose {
+	if !layout.ShowClose {
 		c.Key(item.ID)
 		tab = buildTab(ui.Element{})
 		return tab, tab, focused
@@ -855,16 +781,8 @@ func renderTabItem(
 	shell.Children(func() {
 		c.Key("tab")
 		tab = buildTab(shell)
-		closeTab := func() {
-			if o.OnClose != nil && !item.Disabled && !o.Disabled {
-				if focused || item.ID == local.shownID {
-					local.closeFocusID = item.ID
-				}
-				o.OnClose(item.ID)
-			}
-		}
 		closeSize := controlSize.Height()
-		tabH := tabRowHeight(o)
+		tabH := tabscore.RowHeight(stripOpts)
 		topOffset := max(float32(0), (tabH-closeSize)/2)
 		c.Key("close")
 		closeBtn := button.IconButton(c, closeLabel, icons.X(), button.Style{
@@ -872,11 +790,14 @@ func renderTabItem(
 			Size:         controlSize,
 			Disabled:     o.OnClose == nil || item.Disabled || o.Disabled,
 			ReduceMotion: true,
-		}).Absolute().Top(topOffset).TabStop(false).KeepFocus().OnClick(closeTab)
+		}).Absolute().Top(topOffset).TabStop(false).KeepFocus()
+		if closeFn != nil {
+			closeBtn.OnClick(closeFn)
+		}
 		if rtl {
-			closeBtn.Left(closePad)
+			closeBtn.Left(layout.ClosePad)
 		} else {
-			closeBtn.Right(closePad)
+			closeBtn.Right(layout.ClosePad)
 		}
 	})
 	return tab, shell, focused
@@ -889,56 +810,19 @@ func tabFontSize(tok theme.Tokens, compact bool) float32 {
 	return tok.Typography.Body
 }
 
-func resolveTabSpacing(o Options, closable, showLabel, compress bool, tabW float32) (gap, sidePad, closePad, underlineInset float32) {
-	gap = theme.SpaceInline
-	sidePad = theme.SpaceControl
-	closePad = 4
-	if o.Compact {
-		gap = theme.SpaceMicro
-		sidePad = theme.SpaceTight
-		closePad = theme.SpaceHairline
-	}
-	underlineInset = sidePad
-	if compress {
-		if !showLabel {
-			if closable {
-				gap = theme.SpaceHairline
-				sidePad = theme.SpaceMicro
-			} else {
-				gap = 0
-				sidePad = theme.SpaceHairline
-			}
-			closePad = theme.SpaceHairline
-			underlineInset = theme.SpaceMicro
-		} else if tabW < compressCloseAllWidth {
-			gap = theme.SpaceMicro
-			sidePad = theme.SpaceInline
-			closePad = theme.SpaceHairline
-			underlineInset = sidePad
-		}
-	}
-	return gap, sidePad, closePad, underlineInset
-}
-
-func styleTab(c *ui.Context, tab ui.Element, on, hovered, pressed, closable, showLabel, compress bool, tabW float32, reorderable bool, o Options, tok theme.Tokens, mark ui.Color) {
+func styleTab(c *ui.Context, tab ui.Element, on, hovered, pressed bool, layout tabscore.TabItemLayout, compress bool, tabW float32, reorderable bool, o Options, stripOpts tabscore.StripOptions, tok theme.Tokens, mark ui.Color) {
 	radius := tok.Radius.Control
-	maxWidth := o.MaxTabWidth
-	if maxWidth <= 0 {
-		maxWidth = 260
-	}
 	disabled := tab.IsDisabled()
 	if reorderable && !disabled {
 		tab.Cursor(ui.CursorPointer)
 	}
-	gap, sidePad, closePad, underlineInset := resolveTabSpacing(o, closable, showLabel, compress, tabW)
 	if compress {
-		maxWidth = tabW
 		tab.Width(tabW)
-		if !showLabel {
+		if !layout.ShowLabel {
 			tab.Justify(ui.Center)
 		}
 	}
-	tab.Gap(gap).MinWidth(0).MaxWidth(maxWidth).Shrink(0).
+	tab.Gap(layout.Gap).MinWidth(0).MaxWidth(layout.MaxWidth).Shrink(0).
 		FontSize(tabFontSize(tok, o.Compact)).FontWeight(500).TextColor(tok.Text.Muted).DimDisabled(false)
 	tok.ConfigureFocusRing(tab, false)
 
@@ -947,15 +831,15 @@ func styleTab(c *ui.Context, tab ui.Element, on, hovered, pressed, closable, sho
 		mark = tok.Disabled.Icon
 	}
 
-	if closable && c.Direction() == ui.RightToLeft {
-		tab.Padding(0, sidePad, 0, closePad)
-	} else if closable {
-		tab.Padding(0, closePad, 0, sidePad)
+	if layout.ShowClose && c.Direction() == ui.RightToLeft {
+		tab.Padding(0, layout.SidePad, 0, layout.ClosePad)
+	} else if layout.ShowClose {
+		tab.Padding(0, layout.ClosePad, 0, layout.SidePad)
 	} else {
-		tab.Padding(0, sidePad, 0, sidePad)
+		tab.Padding(0, layout.SidePad, 0, layout.SidePad)
 	}
 
-	applyTabVariantChrome(tab, o, tok, mark, on, hovered, pressed, disabled, radius, underlineInset)
+	applyTabVariantChrome(tab, o, stripOpts, tok, mark, on, hovered, pressed, disabled, radius, layout.UnderlineInset)
 }
 
 func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, pressed, disabled bool) {
@@ -1001,8 +885,8 @@ func applyTabSurface(tab ui.Element, o Options, tok theme.Tokens, on, hovered, p
 	}
 }
 
-func applyTabVariantChrome(tab ui.Element, o Options, tok theme.Tokens, mark ui.Color, on, hovered, pressed, disabled bool, radius, underlineInset float32) {
-	h := tabRowHeight(o)
+func applyTabVariantChrome(tab ui.Element, o Options, stripOpts tabscore.StripOptions, tok theme.Tokens, mark ui.Color, on, hovered, pressed, disabled bool, radius, underlineInset float32) {
+	h := tabscore.RowHeight(stripOpts)
 	switch o.Variant {
 	case Deck:
 		edge := ui.Transparent
@@ -1044,7 +928,7 @@ func applyTabVariantChrome(tab ui.Element, o Options, tok theme.Tokens, mark ui.
 	}
 }
 
-func styleDraggedTab(c *ui.Context, tab ui.Element, o Options, tok theme.Tokens, mark ui.Color) {
+func styleDraggedTab(tab ui.Element, o Options, tok theme.Tokens, mark ui.Color) {
 	radius := tok.Radius.Control
 	face, edge := tok.Surface.Raised, selectedTabEdge(tok, o.Accent)
 	switch o.Variant {
@@ -1075,25 +959,7 @@ func selectedTabEdge(tok theme.Tokens, accent ui.Color) ui.Color {
 	return tok.Border.Base
 }
 
-// tabAtSlot returns the original tab index at a visual slot. The dragged
-// tab leaves a gap at the destination while the other tabs keep their order.
-func tabAtSlot(slot, from, to int) int {
-	if from < 0 {
-		return slot
-	}
-	if slot == to {
-		return -1
-	}
-	if slot > to {
-		slot--
-	}
-	if slot >= from {
-		slot++
-	}
-	return slot
-}
-
-func renderTabLabel(c *ui.Context, local *tabsLocal, tab ui.Element, item Item, on, showLabel, compress, rtl bool, o Options, tok theme.Tokens, mark ui.Color) {
+func renderTabLabel(c *ui.Context, tab ui.Element, item Item, on, showLabel, compress, rtl bool, o Options, tok theme.Tokens, mark ui.Color) {
 	if !showLabel {
 		if item.Icon != nil {
 			ic := ui.Icon(c, item.Icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).AccessHidden(true)
@@ -1102,11 +968,10 @@ func renderTabLabel(c *ui.Context, local *tabsLocal, tab ui.Element, item Item, 
 			}
 		} else {
 			ui.Box(c).MinWidth(theme.IconSmall).Center().Shrink(0).AccessHidden(true).Children(func() {
-				ui.Text(c, firstVisibleRune(item.Label)).SingleLine().Shrink(0).AccessHidden(true)
+				ui.Text(c, tabscore.FirstVisibleRune(item.Label)).SingleLine().Shrink(0).AccessHidden(true)
 			})
 		}
-		tip := tabTooltipText(item, true)
-		if tip != "" {
+		if tip := tabscore.TooltipText(item.Label, item.Subtitle, item.Attention, true); tip != "" {
 			tab.Tooltip(tip)
 			// The full name is already supplied by Label.
 			tab.Description(item.Attention)
@@ -1117,15 +982,9 @@ func renderTabLabel(c *ui.Context, local *tabsLocal, tab ui.Element, item Item, 
 				dotInk = tok.Disabled.Icon
 			}
 			tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if r.W < 12 || r.H < 12 {
-					return
+				if dot, ok := tabscore.AttentionDotRect(toCoreRect(r), rtl); ok {
+					p.Fill(fromCoreRect(dot), dotInk, dot.W/2)
 				}
-				const dot = float32(4)
-				x := r.X + r.W - dot - 3
-				if rtl {
-					x = r.X + 3
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y + 4, W: dot, H: dot}, dotInk, dot/2)
 			})
 		}
 		return
@@ -1149,7 +1008,7 @@ func renderTabLabel(c *ui.Context, local *tabsLocal, tab ui.Element, item Item, 
 		width, _ := c.MeasureText(0, ui.Span{Text: item.Label, Font: tok.Typography.UIFont, Size: tabFontSize(tok, o.Compact), Weight: weight})
 		clipped = width > label.LayoutBounds().W+.5
 	}
-	if tip := tabTooltipText(item, clipped); tip != "" {
+	if tip := tabscore.TooltipText(item.Label, item.Subtitle, item.Attention, clipped); tip != "" {
 		tab.Tooltip(tip)
 		// The full name is already supplied by Label.
 		tab.Description(item.Attention)
@@ -1161,18 +1020,4 @@ func renderTabLabel(c *ui.Context, local *tabsLocal, tab ui.Element, item Item, 
 		}
 		ui.Text(c, "\u2022").TextColor(ink).Shrink(0).AccessHidden(true)
 	}
-}
-
-func tabTooltipText(item Item, forceLabel bool) string {
-	if !forceLabel && item.Subtitle == "" && item.Attention == "" {
-		return ""
-	}
-	tip := item.Label
-	if item.Subtitle != "" {
-		tip += "\n" + item.Subtitle
-	}
-	if item.Attention != "" {
-		tip += "\n" + item.Attention
-	}
-	return tip
 }
