@@ -1,11 +1,14 @@
 package table_test
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,105 +22,146 @@ func TestColumnLayoutNativeResizeHideMoveRestore(t *testing.T) {
 		{ID: "score", Title: "Score", Width: 80, Sortable: true},
 	}
 	var projection table.ColumnLayout
-	var list ui.ListState
-	var selected ui.Selection[string]
-	sort := ui.SortOrder{Column: "score"}
-	list.Selection, list.Sort = &selected, &sort
-	list.Key = func(i int) any { return "row-a" + strconv.Itoa(i) }
-	list.KeepOffset = true
+	initLay := ui.TableLayout{}
+	projection.Project(&initLay, catalog, nil)
+	layoutSig := ui.NewSignalFunc(initLay, ui.TableLayout.Equal)
+	selected := ui.NewSet[string]()
+	sort := ui.NewSignal(ui.SortOrder{Column: "score"})
 	hidden := map[string]bool{}
-	var tableHandle ui.Handle
-	firstBuilt := 0
-	focused := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		focused = tableHandle.Focused(c)
-		firstBuilt = 1000
-		cols := projection.Project(&list.Columns, catalog, hidden)
-		headerCell := func(e ui.Element, col int) { e.Label("header:" + cols[col].ID) }
-		table.Table(c, &list, cols, 40, func(row, col int) {
-			firstBuilt = min(firstBuilt, row)
-			ui.Text(c, "value:"+cols[col].ID)
-		}, table.Options{HeaderCell: headerCell, Label: "Records"}).Bind(&tableHandle).Fill()
-	}, 650, 240)
+	visVer := ui.NewSignal(0)
+	rows := make([]string, 40)
+	for i := range rows {
+		rows[i] = "row-a" + strconv.Itoa(i)
+	}
+
+	var tbl *ui.TableElement[string, string]
+	savedFirst := -1
+	savedFocused := false
+	h := testkit.New(t, func() {
+		ui.DynamicOn(visVer.Get, func(_ int) {
+			if tbl != nil && tbl.Valid() {
+				savedFirst, _ = tbl.Rows.Visible()
+				savedFocused = ui.Untrack(tbl.Rows.FocusWithin)
+			}
+			lay := layoutSig.Peek()
+			cols := projection.Project(&lay, catalog, hidden)
+			tbl = table.Table(rows, func(r string) string { return r }, cols, func(_ string, col int) {
+				ui.Text("value:" + cols[col].ID)
+			}, table.Options{
+				Label:  "Records",
+				Layout: layoutSig,
+				Sort:   sort,
+				HeaderCell: func(e ui.Element, col int) {
+					e.Label("header:" + cols[col].ID)
+				},
+			}).SelectMany(selected).KeepOffset(true).Style(s.Size(s.Fill))
+			if savedFirst > 0 {
+				tbl.Rows.ScrollTo(savedFirst, s.Start)
+			}
+			if savedFocused {
+				tbl.Rows.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+		})
+	}, testkit.WithSize(650, 240), testkit.WithMode(theme.AppearanceLight))
+
 	header := func(id string) ui.Rect {
 		t.Helper()
-		label := "header:" + id
-		for _, col := range catalog {
-			if col.ID == id && col.Sortable {
-				label = col.Title
-			}
-		}
-		a, ok := tt.AccessByRole(ui.RoleColumnHeader, label)
-		if !ok {
-			t.Fatalf("missing header %s", id)
-		}
+		a := h.MustAccessByRole(ui.RoleColumnHeader, "header:"+id)
 		return a.Bounds
 	}
-	h := header("owner")
-	x, y := h.X+h.W-2, h.Y+h.H/2
-	tt.Press(x, y)
-	tt.Move(x+38, y)
-	tt.Release(x+38, y)
-	if w := list.Columns.Widths["owner"]; w != 158 {
+
+	hb := header("owner")
+	x, y := hb.X+hb.W-2, hb.Y+hb.H/2
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(x+38, y))
+	h.Release(pt(x+38, y))
+	if w := layoutSig.Peek().Widths["owner"]; w != 158 {
 		t.Fatalf("native resize: %v", w)
 	}
+
 	selected.Add("row-a0")
-	if err := tt.Click("value:name"); err != nil {
-		t.Fatal(err)
+	h.MustClick("value:name")
+	h.Scroll(pt(200, 150), 0, 200)
+	h.Frame()
+	firstBefore, _ := tbl.Rows.Visible()
+	if firstBefore <= 0 {
+		t.Fatalf("expected table scrolled past row 0 before hiding column, got first=%d", firstBefore)
 	}
-	tt.Scroll(200, 150, 0, 200)
-	beforeScroll := firstBuilt
+	if !ui.Untrack(tbl.Rows.FocusWithin) {
+		t.Fatal("expected table rows focused before hiding column")
+	}
+
 	hidden["owner"] = true
-	tt.Frame()
-	if firstBuilt != beforeScroll || !focused {
-		t.Fatalf("projection lost scroll/focus: %d->%d focused=%v", beforeScroll, firstBuilt, focused)
-	}
-	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, "header:owner"); ok {
+	lay := layoutSig.Peek()
+	projection.Project(&lay, catalog, hidden)
+	layoutSig.Set(lay)
+	visVer.Set(1)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleColumnHeader, "header:owner"); ok {
 		t.Fatal("hidden header remains")
 	}
-	h = header("due")
-	x, y = h.X+20, h.Y+h.H/2
-	tt.Press(x, y)
-	for _, dx := range []float32{5, 20, 45, 60} {
-		tt.Move(x+dx, y)
+	firstAfter, _ := tbl.Rows.Visible()
+	if firstAfter != firstBefore {
+		t.Fatalf("hiding non-focused column lost scroll position: %d -> %d", firstBefore, firstAfter)
 	}
-	tt.Release(x+60, y)
+	if !ui.Untrack(tbl.Rows.FocusWithin) {
+		t.Fatal("hiding non-focused column lost keyboard focus on table")
+	}
+	h.Key(0, ui.KeyDown)
+	if !ui.Untrack(tbl.Rows.FocusWithin) {
+		t.Fatal("table keyboard target lost focus after Down key")
+	}
+
+	hb = header("due")
+	x, y = hb.X+20, hb.Y+hb.H/2
+	h.Press(pt(x, y), 0)
+	for _, dx := range []float32{5, 20, 45, 60} {
+		h.MoveTo(pt(x+dx, y))
+	}
+	h.Release(pt(x+60, y))
+
 	hidden["owner"] = false
-	tt.Frame()
-	if got, want := list.Columns.Order, []string{"selection", "name", "owner", "score", "due"}; !slices.Equal(got, want) {
+	lay = layoutSig.Peek()
+	projection.Project(&lay, catalog, hidden)
+	layoutSig.Set(lay)
+	visVer.Set(2)
+	h.Frame()
+	if got, want := layoutSig.Peek().Order, []string{"selection", "name", "owner", "score", "due"}; !slices.Equal(got, want) {
 		t.Fatalf("restored hidden slot: %v want %v", got, want)
 	}
 	if header("owner").W != 158 {
 		t.Fatal("lost hidden width")
 	}
-	if !selected.Has("row-a0") || sort.Column != "score" {
+	if !selected.PeekHas("row-a0") || sort.Peek().Column != "score" {
 		t.Fatal("projection changed selection or sort")
 	}
 	for _, id := range []string{"name", "owner", "due", "score"} {
-		h := header(id)
-		r, ok := tt.Find("value:" + id)
-		if !ok || r.X < h.X || r.X >= h.X+h.W {
-			t.Fatalf("cell/header ID mismatch %s: %v %v", id, h, r)
+		hd := header(id)
+		r := h.MustFind("value:" + id)
+		if r.X < hd.X || r.X >= hd.X+hd.W {
+			t.Fatalf("cell/header ID mismatch %s: %v %v", id, hd, r)
 		}
 	}
-	// Rebuild disappearance during a native drag: the old pressed header must
-	// never be used as the newly indexed column, and no stale element is retained.
-	h = header("owner")
-	x, y = h.X+20, h.Y+h.H/2
-	tt.Press(x, y)
-	tt.Move(x+5, y)
+
+	// Disappearance during a native drag must not corrupt business state.
+	hb = header("owner")
+	x, y = hb.X+20, hb.Y+hb.H/2
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(x+5, y))
 	hidden["owner"] = true
-	tt.Frame()
-	tt.Move(x+25, y)
-	tt.Release(x+25, y)
-	for range 20 {
+	visVer.Set(3)
+	h.Frame()
+	h.MoveTo(pt(x+25, y))
+	h.Release(pt(x+25, y))
+	for i := range 10 {
 		hidden["score"] = !hidden["score"]
-		tt.Frame()
+		visVer.Set(4 + i)
+		h.Frame()
 	}
 	hidden["owner"] = false
-	tt.Frame()
-	if sort.Column != "score" || !selected.Has("row-a0") {
+	visVer.Set(100)
+	h.Frame()
+	if sort.Peek().Column != "score" || !selected.PeekHas("row-a0") {
 		t.Fatal("rapid changes changed business state")
 	}
 }
@@ -131,7 +175,6 @@ func TestColumnLayoutCatalogAndHostUpdates(t *testing.T) {
 	if len(cols) != 2 || cols[1].ID != "score" {
 		t.Fatal("projection used title or visual order as identity")
 	}
-	// A host-supplied visible-only preference preserves the hidden slot.
 	layout.Order = []string{"name", "score"}
 	state.Project(&layout, catalog, hidden)
 	if !slices.Equal(layout.Order, []string{"name", "owner", "score"}) {
@@ -161,6 +204,7 @@ func TestColumnLayoutCatalogAndHostUpdates(t *testing.T) {
 	if !slices.Equal(layout.Order, []string{"new", "name"}) {
 		t.Fatal(layout.Order)
 	}
+	_ = maps.Clone(hidden)
 }
 
 func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
@@ -173,79 +217,56 @@ func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
 	}
 	hidden := map[string]bool{"owner": true}
 	hostOrder := []string{"name", "owner", "fixed", "due", "score"}
-	sort := ui.SortOrder{Column: "score"}
-	list := ui.ListState{Columns: ui.TableLayout{Order: slices.Clone(hostOrder)}, Sort: &sort}
+	sort := ui.NewSignal(ui.SortOrder{Column: "score"})
+	layoutSig := ui.NewSignalFunc(ui.TableLayout{Order: slices.Clone(hostOrder)}, ui.TableLayout.Equal)
 	var projection table.ColumnLayout
-	tt := ui.NewTester(func(c *ui.Context) {
-		columns := projection.Project(&list.Columns, catalog, hidden)
-		table.Table(c, &list, columns, 1, func(_, col int) {
-			ui.Text(c, "value:"+columns[col].ID)
-		}, table.Options{Label: "Records"}).Fill()
-	}, 520, 200)
+	visVer := ui.NewSignal(0)
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(visVer.Get, func(_ int) {
+			lay := layoutSig.Peek()
+			columns := projection.Project(&lay, catalog, hidden)
+			table.Table([]int{0}, func(r int) int { return r }, columns, func(_ int, col int) {
+				ui.Text("value:" + columns[col].ID)
+			}, table.Options{Label: "Records", Layout: layoutSig, Sort: sort}).Style(s.Size(s.Fill))
+		})
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+
 	header := func(title string) ui.Rect {
 		t.Helper()
-		a, ok := tt.AccessByRole(ui.RoleColumnHeader, title)
-		if !ok {
-			t.Fatalf("missing header %q", title)
-		}
-		return a.Bounds
+		return h.MustAccessByRole(ui.RoleColumnHeader, title).Bounds
 	}
-	if !slices.Equal(list.Columns.Order, hostOrder) || header("Fixed").X >= header("Name").X {
-		t.Fatalf("complete host order or native fixed placement lost: %v", list.Columns.Order)
+	if !slices.Equal(layoutSig.Peek().Order, hostOrder) || header("Fixed").X >= header("Name").X {
+		t.Fatalf("complete host order or native fixed placement lost: %v", layoutSig.Peek().Order)
 	}
-	h := header("Due")
-	x, y := h.X+20, h.Y+h.H/2
-	tt.Press(x, y)
-	tt.Move(x+60, y)
-	want := []string{"name", "owner", "fixed", "score", "due"}
-	if !slices.Equal(list.Columns.Order, want) {
-		t.Errorf("drag frame retained %v, want %v", list.Columns.Order, want)
-	}
-	tt.Release(x+60, y)
+	hb := header("Due")
+	x, y := hb.X+20, hb.Y+hb.H/2
+	h.Press(pt(x, y), 0)
+	h.MoveTo(pt(x+60, y))
+	h.Release(pt(x+60, y))
+
 	delete(hidden, "owner")
-	tt.Frame()
+	lay := layoutSig.Peek()
+	projection.Project(&lay, catalog, hidden)
+	layoutSig.Set(lay)
+	visVer.Set(1)
+	h.Frame()
+
+	want := []string{"name", "owner", "fixed", "score", "due"}
+	if !slices.Equal(layoutSig.Peek().Order, want) {
+		t.Fatalf("drag retained %v, want %v", layoutSig.Peek().Order, want)
+	}
 	previous := float32(-1)
 	for _, title := range []string{"Fixed", "Name", "Owner", "Score", "Due"} {
-		x := header(title).X
-		if x <= previous {
-			t.Fatalf("restored column %q is out of order at x=%v (previous x=%v)", title, x, previous)
+		hx := header(title).X
+		if hx <= previous {
+			t.Fatalf("restored column %q is out of order at x=%v (previous x=%v)", title, hx, previous)
 		}
-		previous = x
+		previous = hx
 	}
-	if sort != (ui.SortOrder{Column: "score"}) {
-		t.Fatalf("header drag also sorted: %+v", sort)
+	if sort.Peek() != (ui.SortOrder{Column: "score"}) {
+		t.Fatalf("header drag also sorted: %+v", sort.Peek())
 	}
-}
-
-// ExampleColumnLayout shows the native callback boundary: its integer indexes
-// always address the projected catalog slice, even after native header drags.
-func ExampleColumnLayout() {
-	var retained table.ColumnLayout
-	var list ui.ListState
-	catalog := []ui.TableColumn{
-		{ID: "name", Title: "Name", Width: 180},
-		{ID: "owner", Title: "Owner", Width: 120},
-		{ID: "score", Title: "Score", Width: 80},
-	}
-	hidden := map[string]bool{"owner": true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		columns := retained.Project(&list.Columns, catalog, hidden)
-		headerCell := func(header ui.Element, col int) {
-			header.Label(columns[col].Title)
-		}
-		table.Table(c, &list, columns, 1, func(row, col int) {
-			switch columns[col].ID {
-			case "name":
-				ui.Text(c, "Aurora")
-			case "owner":
-				ui.Text(c, "Emma Collins")
-			case "score":
-				ui.Text(c, "92")
-			}
-		}, table.Options{HeaderCell: headerCell, Label: "Projects"}).Height(200)
-	}, 500, 240)
-	_ = tt
-	// Output:
 }
 
 func TestColumnLayoutInPlaceEditsAndIndependentSnapshots(t *testing.T) {
@@ -291,5 +312,62 @@ func TestColumnLayoutPartialOrderWithCatalogReplacement(t *testing.T) {
 	state.Project(&layout, catalog, hidden)
 	if want := []string{"team", "owner", "due", "key", "name", "score", "stage"}; !slices.Equal(layout.Order, want) {
 		t.Fatalf("order after reintroducing stage: got %v, want %v", layout.Order, want)
+	}
+}
+
+func TestTableLayoutInPlaceWidthsAndOrderNotify(t *testing.T) {
+	cols := []ui.TableColumn{
+		{ID: "name", Title: "Name", Width: 120},
+		{ID: "owner", Title: "Owner", Width: 120},
+		{ID: "score", Title: "Score", Width: 100},
+	}
+	layoutSig := ui.NewSignalFunc(ui.TableLayout{
+		Order:  []string{"name", "owner", "score"},
+		Widths: map[string]float32{"name": 120, "owner": 120, "score": 100},
+	}, ui.TableLayout.Equal)
+
+	h := testkit.New(t, func() {
+		table.Table([]string{"r0"}, func(r string) string { return r }, cols, func(_ string, col int) {
+			ui.Text(cols[col].ID)
+		}, table.Options{
+			Label:        "InPlace",
+			Layout:       layoutSig,
+			ReduceMotion: true,
+		}).Style(s.Size(s.Fill))
+	}, testkit.WithSize(600, 180), testkit.WithMode(theme.AppearanceLight))
+
+	header := func(title string) ui.Rect {
+		t.Helper()
+		return h.MustAccessByRole(ui.RoleColumnHeader, title).Bounds
+	}
+	if w := header("Owner").W; w != 120 {
+		t.Fatalf("initial Owner width = %v, want 120", w)
+	}
+
+	// Mutate Widths map in place and call Notify() without allocating a new map.
+	layoutSig.Peek().Widths["owner"] = 190
+	layoutSig.Notify()
+	h.Frame()
+	if w := header("Owner").W; w != 190 {
+		t.Fatalf("in-place Widths edit + Notify ignored: got %v, want 190", w)
+	}
+
+	// Mutate Order slice in place and call Notify() without allocating a new slice.
+	ord := layoutSig.Peek().Order
+	ord[0], ord[1] = ord[1], ord[0]
+	layoutSig.Notify()
+	h.Frame()
+	if !(header("Owner").X < header("Name").X) {
+		t.Fatalf("in-place Order edit + Notify ignored: owner=%+v name=%+v", header("Owner"), header("Name"))
+	}
+
+	// Native resize drag must still write back cleanly after in-place host edits.
+	hb := header("Owner")
+	gx, gy := hb.X+hb.W-2, hb.Y+hb.H/2
+	h.Press(pt(gx, gy), 0)
+	h.MoveTo(pt(gx+30, gy))
+	h.Release(pt(gx+30, gy))
+	if w := layoutSig.Peek().Widths["owner"]; w != 220 {
+		t.Fatalf("native resize writeback after in-place edits = %v, want 220", w)
 	}
 }

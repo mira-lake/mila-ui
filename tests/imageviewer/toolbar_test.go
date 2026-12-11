@@ -4,7 +4,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
@@ -61,7 +63,7 @@ func testToolbarPress(t *testing.T, cmd toolbarCommand, change string, redraw bo
 			req = open()
 		}
 	}
-	tt := releaseToolbarPress(t, &state, cmd.label, update, redraw)
+	h := releaseToolbarPress(t, &state, cmd.label, update, redraw)
 	if change == "replace" || change == "reopen" {
 		wantFit := cmd.key != ui.Key0
 		wantScale := fit
@@ -71,8 +73,8 @@ func testToolbarPress(t *testing.T, cmd toolbarCommand, change string, redraw bo
 		checkToolbarViewport(t, &state, req, wantFit, wantScale)
 
 		if change == "reopen" {
-			tt.Key(0, cmd.key)
-		} else if err := tt.Click(cmd.label); err != nil {
+			h.Key(0, cmd.key)
+		} else if err := h.Click(cmd.label); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,40 +96,34 @@ func testToolbarPress(t *testing.T, cmd toolbarCommand, change string, redraw bo
 	checkToolbarViewport(t, &state, req, cmd.key == ui.Key0, wantScale)
 }
 
-func checkToolbarViewport(t *testing.T, s *imageviewer.State, req imageviewer.Request, fitted bool, scale float32) {
+func checkToolbarViewport(t *testing.T, st *imageviewer.State, req imageviewer.Request, fitted bool, scale float32) {
 	t.Helper()
-	if !s.IsOpen() || s.Request() != req || s.IsFitted() != fitted || s.EffectiveScale() != scale {
+	if !st.IsOpen() || st.Request() != req || st.IsFitted() != fitted || st.EffectiveScale() != scale {
 		t.Fatalf("open=%v request=%v fitted=%v scale=%v, want open request=%v fitted=%v scale=%v",
-			s.IsOpen(), s.Request(), s.IsFitted(), s.EffectiveScale(), req, fitted, scale)
+			st.IsOpen(), st.Request(), st.IsFitted(), st.EffectiveScale(), req, fitted, scale)
 	}
 }
 
-func releaseToolbarPress(t *testing.T, state *imageviewer.State, label string, update func(), redraw bool) *ui.Tester {
+func releaseToolbarPress(t *testing.T, state *imageviewer.State, label string, update func(), redraw bool) *testkit.Harness {
 	t.Helper()
-	var afterViewer func()
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, state, imageviewer.Options{ReduceMotion: true})
-		if afterViewer != nil {
-			fn := afterViewer
-			afterViewer = nil
-			fn()
-		}
-	}, 648, 500)
-	tt.SetLocale("en")
-	button, ok := tt.AccessByRole(ui.RoleButton, label)
-	if !ok || button.Disabled || !button.Focusable || button.Bounds.W <= 0 {
-		t.Fatalf("expected enabled toolbar button %q, got %+v", label, button)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(648, 500))
+	h.SetLocale("en")
+	btn, ok := h.AccessByRole(ui.RoleButton, label)
+	if !ok || btn.Disabled || !btn.Focusable || btn.Bounds.W <= 0 {
+		t.Fatalf("expected enabled toolbar button %q, got %+v", label, btn)
 	}
-	x, y := button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2
-	tt.Press(x, y)
-	afterViewer = update
+	pt := btn.Bounds.Center()
+	h.Press(pt, 0)
+	update()
 	if redraw {
-		tt.Frame() // The host updates after the viewer has built.
-		tt.Frame() // Commit the updated toolbar before releasing.
+		h.Frame()
+		h.Frame()
 	}
-	tt.Release(x, y)
-	tt.Frame()
-	return tt
+	h.Release(pt)
+	h.Frame()
+	return h
 }
 
 func TestToolbarKeyboardActivationDuringUpdate(t *testing.T) {
@@ -138,52 +134,58 @@ func TestToolbarKeyboardActivationDuringUpdate(t *testing.T) {
 	}{{"shortcut", ui.KeyEqual}, {"enter", ui.KeyEnter}, {"space", ui.KeySpace}} {
 		for _, change := range []string{"apply", "replace", "reopen"} {
 			t.Run(input.name+"/"+change, func(t *testing.T) {
-				var s imageviewer.State
+				var st imageviewer.State
 				item := imageviewer.Item{Origin: imageviewer.Origin{Item: "first"}, Image: preview}
-				req := s.Open(item)
-				var update func()
-				tt := ui.NewTester(func(c *ui.Context) {
-					imageviewer.Viewer(c, &s, imageviewer.Options{ReduceMotion: true})
-					if update != nil {
-						update()
-						update = nil
-					}
-				}, 648, 500)
-				tt.SetLocale("en")
-				focusZoomIn(t, tt)
-				update = func() {
+				req := st.Open(item)
+				h := testkit.New(t, func() {
+					imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
+				}, testkit.WithSize(648, 500))
+				h.SetLocale("en")
+				focusZoomIn(t, h)
+				applyChange := func() {
 					item.Image = full
 					switch change {
 					case "apply":
-						if !s.Apply(req, item) {
+						if !st.Apply(req, item) {
 							t.Fatal("image upgrade rejected")
 						}
 					case "replace", "reopen":
 						if change == "replace" {
 							item.Origin.Item = "second"
 						}
-						req = s.Open(item)
+						req = st.Open(item)
 					}
 				}
-				tt.Key(0, input.key)
-				if change != "apply" {
-					checkToolbarViewport(t, &s, req, true, 0.5)
-					focusZoomIn(t, tt)
-					tt.Key(0, input.key)
+				switch input.key {
+				case ui.KeySpace:
+					h.KeyPress(0, ui.KeySpace)
+					applyChange()
+					h.KeyRelease(0, ui.KeySpace)
+				default:
+					applyChange()
+					if change == "apply" {
+						h.Key(0, input.key)
+					}
 				}
-				checkToolbarViewport(t, &s, req, false, 0.75)
+				h.Frame()
+				if change != "apply" {
+					checkToolbarViewport(t, &st, req, true, 0.5)
+					focusZoomIn(t, h)
+					h.Key(0, input.key)
+				}
+				checkToolbarViewport(t, &st, req, false, 0.75)
 			})
 		}
 	}
 }
 
-func focusZoomIn(t *testing.T, tt *ui.Tester) {
+func focusZoomIn(t *testing.T, h *testkit.Harness) {
 	t.Helper()
-	for range 6 {
-		if tt.Focused("Zoom in") {
+	for range 8 {
+		if h.Focused("Zoom in") {
 			return
 		}
-		tt.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 	}
 	t.Fatal("Zoom in was unreachable by Tab")
 }
@@ -194,27 +196,27 @@ func TestToolbarRTLWideWithActionsDoesNotWrap(t *testing.T) {
 		Origin: imageviewer.Origin{Item: "rtl-wide"},
 		Image:  solidBitmap(800, 600),
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Direction(ui.RightToLeft).Children(func() {
-			imageviewer.Viewer(c, &state, imageviewer.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill)).Direction(ui.RightToLeft).Children(func() {
+			imageviewer.Viewer(&state, imageviewer.Options{
 				ReduceMotion: true,
 				Actions: func() {
-					button.Button(c.Key("dl"), "Download", button.Options{
+					button.Button("Download", button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
-					})
+					}).Key("dl")
 				},
 			})
 		})
-	}, 800, 500)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(800, 500))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
 
-	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	closeBtn, ok := h.AccessByRole(ui.RoleButton, "Close image viewer")
 	if !ok {
 		t.Fatal("missing close button")
 	}
-	dlBtn, ok := tt.AccessByRole(ui.RoleButton, "Download")
+	dlBtn, ok := h.AccessByRole(ui.RoleButton, "Download")
 	if !ok {
 		t.Fatal("missing Download action button")
 	}
@@ -235,35 +237,35 @@ func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
 		Origin: imageviewer.Origin{Item: "rtl-narrow"},
 		Image:  solidBitmap(800, 600),
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Direction(ui.RightToLeft).Children(func() {
-			imageviewer.Viewer(c, &state, imageviewer.Options{
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill)).Direction(ui.RightToLeft).Children(func() {
+			imageviewer.Viewer(&state, imageviewer.Options{
 				ReduceMotion: true,
 				Actions: func() {
-					button.Button(c.Key("act1"), "Export PNG", button.Options{
+					button.Button("Export PNG", button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
-					}).Width(130)
-					button.Button(c.Key("act2"), "Copy Link", button.Options{
+					}).Key("act1").Style(s.Width(130))
+					button.Button("Copy Link", button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true},
-					}).Width(130)
+					}).Key("act2").Style(s.Width(130))
 				},
 			})
 		})
-	}, 480, 500)
-	tt.SetLocale("en")
-	tt.Frame()
-	tt.Frame()
-	tt.Frame()
+	}, testkit.WithSize(480, 500))
+	h.SetLocale("en")
+	h.Frame()
+	h.Frame()
+	h.Frame()
 
-	closeBtn, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	closeBtn, ok := h.AccessByRole(ui.RoleButton, "Close image viewer")
 	if !ok {
 		t.Fatal("missing close button")
 	}
-	act1, ok := tt.AccessByRole(ui.RoleButton, "Export PNG")
+	act1, ok := h.AccessByRole(ui.RoleButton, "Export PNG")
 	if !ok {
 		t.Fatal("missing Export PNG button")
 	}
-	act2, ok := tt.AccessByRole(ui.RoleButton, "Copy Link")
+	act2, ok := h.AccessByRole(ui.RoleButton, "Copy Link")
 	if !ok {
 		t.Fatal("missing Copy Link button")
 	}
@@ -279,19 +281,19 @@ func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
 	}
 
 	// Widening past stackedAtW+24 must recover onto a single row in RTL order.
-	tt.SetSize(800, 500)
-	tt.Frame()
-	tt.Frame()
+	h.Resize(800, 500)
+	h.Frame()
+	h.Frame()
 
-	closeWide, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer")
+	closeWide, ok := h.AccessByRole(ui.RoleButton, "Close image viewer")
 	if !ok {
 		t.Fatal("missing close button after widen")
 	}
-	act1Wide, ok := tt.AccessByRole(ui.RoleButton, "Export PNG")
+	act1Wide, ok := h.AccessByRole(ui.RoleButton, "Export PNG")
 	if !ok {
 		t.Fatal("missing Export PNG button after widen")
 	}
-	act2Wide, ok := tt.AccessByRole(ui.RoleButton, "Copy Link")
+	act2Wide, ok := h.AccessByRole(ui.RoleButton, "Copy Link")
 	if !ok {
 		t.Fatal("missing Copy Link button after widen")
 	}

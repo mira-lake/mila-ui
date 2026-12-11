@@ -4,42 +4,45 @@ import (
 	"fmt"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/table"
 )
 
 func BenchmarkTableUnadoptedScroll(b *testing.B) {
-	const rowCount = 1000
-	rows := make([]struct {
+	type benchRow struct {
 		id, name, status, metric string
-	}, rowCount)
+	}
+	const rowCount = 1000
+	rows := make([]benchRow, rowCount)
 	for i := range rows {
-		rows[i].id = fmt.Sprintf("row-%04d", i)
-		rows[i].name = fmt.Sprintf("Service %04d", i)
-		rows[i].status = "Healthy"
-		rows[i].metric = fmt.Sprintf("%d ms", 12+i%80)
+		rows[i] = benchRow{
+			id:     fmt.Sprintf("row-%04d", i),
+			name:   fmt.Sprintf("Service %04d", i),
+			status: "Healthy",
+			metric: fmt.Sprintf("%d ms", 12+i%80),
+		}
 	}
 	columns := []ui.TableColumn{
 		{ID: "name", Title: "Name", Width: 200},
 		{ID: "status", Title: "Status", Width: 110},
 		{ID: "metric", Title: "Latency", Width: 110},
 	}
-	state := ui.ListState{
-		Key:   func(i int) any { return rows[i].id },
-		Label: func(i int) string { return rows[i].name },
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		table.Table(c, &state, columns, len(rows), func(row, col int) {
+	tt := ui.NewTester(func() {
+		table.Table(rows, func(r benchRow) string { return r.id }, columns, func(r benchRow, col int) {
 			switch col {
 			case 0:
-				ui.Text(c, rows[row].name)
+				ui.Text(r.name)
 			case 1:
-				ui.Text(c, rows[row].status)
+				ui.Text(r.status)
 			default:
-				ui.Text(c, rows[row].metric)
+				ui.Text(r.metric)
 			}
-		}, table.Options{Label: "Services", ReduceMotion: true}).Fill()
+		}, table.Options{Label: "Services", ReduceMotion: true}).
+			RowLabel(func(r benchRow) string { return r.name }).
+			Style(s.Size(s.Fill))
 	}, 480, 260)
+	defer tt.Close()
 
 	delta := float32(360)
 	b.ReportAllocs()
@@ -50,7 +53,7 @@ func BenchmarkTableUnadoptedScroll(b *testing.B) {
 		} else if i%64 == 0 {
 			delta = 360
 		}
-		tt.Scroll(200, 140, 0, delta)
+		tt.Scroll(pt(200, 140), 0, delta)
 	}
 }
 
@@ -64,11 +67,12 @@ func BenchmarkPaginationRepeatedRender(b *testing.B) {
 		OnPrevious: func() {},
 		OnNext:     func() {},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			table.Pagination(c.Key("pagination"), opts)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			table.Pagination(opts)
 		})
 	}, 640, 120)
+	defer tt.Close()
 	for range 4 {
 		tt.Frame()
 	}
@@ -86,11 +90,12 @@ func BenchmarkPageNavRepeatedRender(b *testing.B) {
 		ReduceMotion: true,
 		OnPageChange: func(int) {},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			table.PageNav(c.Key("pager"), opts)
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			table.PageNav(opts)
 		})
 	}, 480, 120)
+	defer tt.Close()
 	for range 4 {
 		tt.Frame()
 	}

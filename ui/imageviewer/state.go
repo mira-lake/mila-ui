@@ -3,6 +3,7 @@ package imageviewer
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 )
 
 // Origin identifies one original image occurrence in a specific window
@@ -21,14 +22,70 @@ type Request struct {
 	Generation uint64
 }
 
+// Trigger tracks a live native trigger control for continuous open/close flight
+// geometry and focus return on dismissal. Its zero value is ready to use on the
+// UI thread and clears automatically when the bound control unmounts.
+type Trigger struct {
+	slot handlepool.Slot
+}
+
+// Bind attaches el to t for the active reactive owner's lifetime and returns el.
+func (t *Trigger) Bind(el ui.Element) ui.Element {
+	if t == nil {
+		return el
+	}
+	return t.slot.Bind(el)
+}
+
+// Valid reports whether t currently holds a mounted element.
+func (t *Trigger) Valid() bool {
+	if t == nil {
+		return false
+	}
+	return t.slot.Valid()
+}
+
+// Bounds returns the visual window bounds of the bound element, or the zero
+// rect when unbound.
+func (t *Trigger) Bounds() ui.Rect {
+	if t == nil {
+		return ui.Rect{}
+	}
+	return t.slot.Bounds()
+}
+
+// Release detaches the bound element and cancels any pending focus request.
+func (t *Trigger) Release() {
+	if t == nil {
+		return
+	}
+	t.slot.Release()
+}
+
+func (t *Trigger) releaseIf(el ui.Element) {
+	if t == nil {
+		return
+	}
+	if t.slot.Element() == el {
+		t.slot.Release()
+	}
+}
+
+func (t *Trigger) focusLive() bool {
+	if t == nil {
+		return false
+	}
+	return t.slot.Focus(ui.FocusOptions{PreventScroll: true})
+}
+
 // Item describes caller-owned decoded image content and optional readable
 // metadata for one occurrence. Image accepts *ui.Bitmap or *ui.SVG; Trigger
-// optionally points to a live ui.Handle bound to the activating control so open
+// optionally points to a live *Trigger bound to the activating control so open
 // and close transitions align with its current window bounds.
 type Item struct {
 	Origin   Origin
 	Image    ui.ImageSource
-	Trigger  *ui.Handle
+	Trigger  *Trigger
 	Title    string
 	Caption  string
 	Metadata string
@@ -38,10 +95,45 @@ type Item struct {
 
 // State owns single-image viewer presentation and viewport state for one
 // window. Retain State on the caller's window model; never store Elements or
-// Contexts in it. Mutate on the UI thread or inside Window.Update.
+// Contexts in it. Mutate on the UI thread.
 type State struct {
-	core imagecore.State
-	item Item
+	core      imagecore.State
+	item      Item
+	rev       *ui.Signal[uint64]
+	liftedRev *ui.Signal[uint64]
+}
+
+func (s *State) signal() *ui.Signal[uint64] {
+	if s.rev == nil {
+		s.rev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.rev
+}
+
+func (s *State) liftedSignal() *ui.Signal[uint64] {
+	if s.liftedRev == nil {
+		s.liftedRev = ui.NewSignal[uint64](0).OwnedWrite()
+	}
+	return s.liftedRev
+}
+
+func (s *State) bumpLifted() {
+	if s == nil || s.liftedRev == nil {
+		return
+	}
+	s.liftedRev.Set(s.liftedRev.Peek() + 1)
+}
+
+func (s *State) bump() {
+	if s == nil {
+		return
+	}
+	if s.rev != nil {
+		s.rev.Set(s.rev.Peek() + 1)
+	}
+	if s.liftedRev != nil {
+		s.liftedRev.Set(s.liftedRev.Peek() + 1)
+	}
 }
 
 func toCoreOrigin(o Origin) imagecore.Origin {
@@ -60,10 +152,6 @@ func fromCoreRequest(r imagecore.Request) Request {
 	return Request{Origin: fromCoreOrigin(r.Origin), Generation: r.Generation}
 }
 
-func toCoreRect(r ui.Rect) imagecore.Rect {
-	return imagecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
-}
-
 func (s *State) hasLiveImage() bool {
 	if s == nil || s.item.Image == nil {
 		return false
@@ -80,6 +168,7 @@ func (s *State) Open(item Item) Request {
 	}
 	req := s.core.Open(toCoreOrigin(item.Origin))
 	s.item = item
+	s.bump()
 	return fromCoreRequest(req)
 }
 
@@ -91,6 +180,7 @@ func (s *State) Close() {
 	}
 	s.core.Close()
 	s.item = Item{}
+	s.bump()
 }
 
 // Invalidate closes the viewer and rejects pending updates only when the
@@ -100,6 +190,7 @@ func (s *State) Invalidate(origin Origin) bool {
 		return false
 	}
 	s.item = Item{}
+	s.bump()
 	return true
 }
 
@@ -120,6 +211,7 @@ func (s *State) Apply(req Request, item Item) bool {
 		item.Trigger = s.item.Trigger
 	}
 	s.item = item
+	s.bump()
 	return true
 }
 
@@ -172,6 +264,7 @@ func (s *State) Fit() {
 		return
 	}
 	s.core.Fit()
+	s.bump()
 }
 
 // Reset is an alias for Fit, restoring the fitted stage scale and centered pan.
@@ -184,6 +277,7 @@ func (s *State) ActualSize() {
 		return
 	}
 	s.core.ActualSize()
+	s.bump()
 }
 
 // ZoomIn steps magnification up around the stage center without reversing when
@@ -193,6 +287,7 @@ func (s *State) ZoomIn() {
 		return
 	}
 	s.core.ZoomIn()
+	s.bump()
 }
 
 // ZoomOut steps magnification down around the stage center without reversing
@@ -202,4 +297,5 @@ func (s *State) ZoomOut() {
 		return
 	}
 	s.core.ZoomOut()
+	s.bump()
 }

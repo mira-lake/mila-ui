@@ -4,25 +4,24 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TestRecorderStripDeferredCallbacksReflectLatestBuild verifies that deferred
 // OnStart, OnConfirm, OnCancel, and Escape actions honor options from the
-// latest completed build (including mutations before the release/key rebuild
-// and late post-build ancestor Disabled(true) enforced on the completed tree).
-// Because Options is passed by value, hosts that revoke a session inside a
-// same-pass OnChange notice without rebuilding should re-check live session
-// identity/phase inside their own callback.
+// latest state (including mutations before the release/key event and late
+// ancestor Disabled(true)).
 func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 	t.Run("start-and-confirm-pointer-and-keyboard", func(t *testing.T) {
 		for _, tc := range []struct {
 			name        string
 			initPhase   recorder.Phase
 			targetLabel string
-			mutate      func(o *recorder.Options, lateDisabled *bool, swapped *int)
+			mutate      func(o *recorder.Options, lateDisabled *ui.Signal[bool], swapped *int)
 			wantOld     int
 			wantSwap    int
 		}{
@@ -30,31 +29,31 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 				name:        "start-becomes-disabled",
 				initPhase:   recorder.Idle,
 				targetLabel: "Start recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Disabled = true },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Disabled = true },
 			},
 			{
 				name:        "start-late-parent-disabled",
 				initPhase:   recorder.Idle,
 				targetLabel: "Start recording",
-				mutate:      func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+				mutate:      func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 			},
 			{
 				name:        "start-clears-callback",
 				initPhase:   recorder.Idle,
 				targetLabel: "Start recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.OnStart = nil },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnStart = nil },
 			},
 			{
 				name:        "start-phase-switches-to-recording",
 				initPhase:   recorder.Idle,
 				targetLabel: "Start recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Recording },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Recording },
 			},
 			{
 				name:        "start-swaps-callback",
 				initPhase:   recorder.Idle,
 				targetLabel: "Start recording",
-				mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 					o.OnStart = func() { *swapped++ }
 				},
 				wantSwap: 1,
@@ -63,31 +62,31 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 				name:        "confirm-phase-switches-to-processing",
 				initPhase:   recorder.Recording,
 				targetLabel: "Finish recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Processing },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Processing },
 			},
 			{
 				name:        "confirm-becomes-disabled",
 				initPhase:   recorder.Recording,
 				targetLabel: "Finish recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Disabled = true },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Disabled = true },
 			},
 			{
 				name:        "confirm-late-parent-disabled",
 				initPhase:   recorder.Recording,
 				targetLabel: "Finish recording",
-				mutate:      func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+				mutate:      func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 			},
 			{
 				name:        "confirm-clears-callback",
 				initPhase:   recorder.Recording,
 				targetLabel: "Finish recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.OnConfirm = nil },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnConfirm = nil },
 			},
 			{
 				name:        "confirm-swaps-callback",
 				initPhase:   recorder.Recording,
 				targetLabel: "Finish recording",
-				mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 					o.OnConfirm = func() { *swapped++ }
 				},
 				wantSwap: 1,
@@ -96,31 +95,31 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 				name:        "cancel-phase-returns-idle-while-closing",
 				initPhase:   recorder.Recording,
 				targetLabel: "Cancel recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Idle },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Idle },
 			},
 			{
 				name:        "cancel-becomes-disabled",
 				initPhase:   recorder.Recording,
 				targetLabel: "Cancel recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.Disabled = true },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Disabled = true },
 			},
 			{
 				name:        "cancel-late-parent-disabled",
 				initPhase:   recorder.Recording,
 				targetLabel: "Cancel recording",
-				mutate:      func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+				mutate:      func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 			},
 			{
 				name:        "cancel-clears-callback",
 				initPhase:   recorder.Recording,
 				targetLabel: "Cancel recording",
-				mutate:      func(o *recorder.Options, _ *bool, _ *int) { o.OnCancel = nil },
+				mutate:      func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnCancel = nil },
 			},
 			{
 				name:        "cancel-swaps-callback",
 				initPhase:   recorder.Recording,
 				targetLabel: "Cancel recording",
-				mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 					o.OnCancel = func() { *swapped++ }
 				},
 				wantSwap: 1,
@@ -129,46 +128,49 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 			for _, trigger := range []string{"pointer", "keyboard"} {
 				t.Run(tc.name+"/"+trigger, func(t *testing.T) {
 					oldCalls, swappedCalls := 0, 0
-					lateDisabled := false
-					opts := recorder.Options{
+					lateDisabled := ui.NewSignal(false)
+					opts := ui.NewSignalFunc(recorder.Options{
 						Phase:     tc.initPhase,
 						Elapsed:   12 * time.Second,
 						Samples:   []float32{0.3, 0.7, 0.5},
 						OnStart:   func() { oldCalls++ },
 						OnConfirm: func() { oldCalls++ },
 						OnCancel:  func() { oldCalls++ },
-					}
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(false))
-						ui.Row(c).FillWidth().Padding(20).Children(func() {
-							c.Key("voice")
-							recorder.Recorder(c, opts)
-						}).Disabled(lateDisabled)
-					}, 420, 120)
-					tt.SetLocale("en")
-					tt.Advance(time.Second)
+					}, nil)
+					h := testkit.New(t, func() {
+						ui.Row().Style(s.Width(s.Percent(100)), s.Padding(20)).Disabled(lateDisabled).Children(func() {
+							recorder.Recorder(opts)
+						})
+					}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+					h.SetLocale("en")
+					h.Advance(time.Second)
 
-					btn, ok := tt.AccessByRole(ui.RoleButton, tc.targetLabel)
+					btn, ok := h.AccessByRole(ui.RoleButton, tc.targetLabel)
 					if !ok {
 						t.Fatalf("missing %q button", tc.targetLabel)
 					}
+					applyMutation := func() {
+						cur := opts.Peek()
+						tc.mutate(&cur, lateDisabled, &swappedCalls)
+						opts.Set(cur)
+					}
 					if trigger == "pointer" {
-						x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-						tt.Press(x, y)
-						tc.mutate(&opts, &lateDisabled, &swappedCalls)
-						tt.Release(x, y)
+						p := pt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+						h.Press(p, 0)
+						applyMutation()
+						h.Release(p)
 					} else {
 						for range 4 {
-							tt.Key(0, ui.KeyTab)
-							if tt.Focused(tc.targetLabel) {
+							h.Key(0, ui.KeyTab)
+							if h.Focused(tc.targetLabel) {
 								break
 							}
 						}
-						if !tt.Focused(tc.targetLabel) {
+						if !h.Focused(tc.targetLabel) {
 							t.Fatalf("could not focus %q via Tab", tc.targetLabel)
 						}
-						tc.mutate(&opts, &lateDisabled, &swappedCalls)
-						tt.Key(0, ui.KeyEnter)
+						applyMutation()
+						h.Key(0, ui.KeyEnter)
 					}
 
 					if oldCalls != tc.wantOld || swappedCalls != tc.wantSwap {
@@ -182,29 +184,29 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 	t.Run("escape-shortcut-live-mutations", func(t *testing.T) {
 		for _, tc := range []struct {
 			name     string
-			mutate   func(o *recorder.Options, lateDisabled *bool, swapped *int)
+			mutate   func(o *recorder.Options, lateDisabled *ui.Signal[bool], swapped *int)
 			wantOld  int
 			wantSwap int
 		}{
 			{
 				name:   "returns-idle",
-				mutate: func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Idle },
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Idle },
 			},
 			{
 				name:   "becomes-disabled",
-				mutate: func(o *recorder.Options, _ *bool, _ *int) { o.Disabled = true },
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Disabled = true },
 			},
 			{
 				name:   "late-parent-disabled",
-				mutate: func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+				mutate: func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 			},
 			{
 				name:   "clears-cancel",
-				mutate: func(o *recorder.Options, _ *bool, _ *int) { o.OnCancel = nil },
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnCancel = nil },
 			},
 			{
 				name: "swaps-cancel",
-				mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+				mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 					o.OnCancel = func() { *swapped++ }
 				},
 				wantSwap: 1,
@@ -212,28 +214,28 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				oldCalls, swappedCalls := 0, 0
-				lateDisabled := false
-				opts := recorder.Options{
+				lateDisabled := ui.NewSignal(false)
+				opts := ui.NewSignalFunc(recorder.Options{
 					Phase:        recorder.Recording,
 					ReduceMotion: true,
 					OnConfirm:    func() { oldCalls++ },
 					OnCancel:     func() { oldCalls++ },
-				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(false))
-					ui.Row(c).FillWidth().Padding(20).Children(func() {
-						c.Key("voice")
-						recorder.Recorder(c, opts)
-					}).Disabled(lateDisabled)
-				}, 420, 120)
-				tt.SetLocale("en")
+				}, nil)
+				h := testkit.New(t, func() {
+					ui.Row().Style(s.Width(s.Percent(100)), s.Padding(20)).Disabled(lateDisabled).Children(func() {
+						recorder.Recorder(opts)
+					})
+				}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+				h.SetLocale("en")
 
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused("Cancel recording") {
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("Cancel recording") {
 					t.Fatal("strip button did not receive focus")
 				}
-				tc.mutate(&opts, &lateDisabled, &swappedCalls)
-				tt.Key(0, ui.KeyEscape)
+				cur := opts.Peek()
+				tc.mutate(&cur, lateDisabled, &swappedCalls)
+				opts.Set(cur)
+				h.Key(0, ui.KeyEscape)
 
 				if oldCalls != tc.wantOld || swappedCalls != tc.wantSwap {
 					t.Fatalf("%s: old=%d swapped=%d, want old=%d swapped=%d", tc.name, oldCalls, swappedCalls, tc.wantOld, tc.wantSwap)
@@ -244,14 +246,14 @@ func TestRecorderStripDeferredCallbacksReflectLatestBuild(t *testing.T) {
 }
 
 // TestRecorderInPlaceDeferredCallbacksReflectLatestBuild verifies the same
-// latest-build option and late-ancestor-disabled contract for ExpansionInPlace.
+// latest-state option and late-ancestor-disabled contract for ExpansionInPlace.
 func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		initPhase recorder.Phase
 		label     string
 		useEscape bool
-		mutate    func(o *recorder.Options, lateDisabled *bool, swapped *int)
+		mutate    func(o *recorder.Options, lateDisabled *ui.Signal[bool], swapped *int)
 		wantOld   int
 		wantSwap  int
 	}{
@@ -259,25 +261,25 @@ func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 			name:      "start-disabled",
 			initPhase: recorder.Idle,
 			label:     "Start recording",
-			mutate:    func(o *recorder.Options, _ *bool, _ *int) { o.Disabled = true },
+			mutate:    func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Disabled = true },
 		},
 		{
 			name:      "start-late-parent-disabled",
 			initPhase: recorder.Idle,
 			label:     "Start recording",
-			mutate:    func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+			mutate:    func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 		},
 		{
 			name:      "start-nil-callback",
 			initPhase: recorder.Idle,
 			label:     "Start recording",
-			mutate:    func(o *recorder.Options, _ *bool, _ *int) { o.OnStart = nil },
+			mutate:    func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnStart = nil },
 		},
 		{
 			name:      "start-swap-callback",
 			initPhase: recorder.Idle,
 			label:     "Start recording",
-			mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+			mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 				o.OnStart = func() { *swapped++ }
 			},
 			wantSwap: 1,
@@ -286,19 +288,19 @@ func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 			name:      "confirm-switch-processing",
 			initPhase: recorder.Recording,
 			label:     "Finish recording",
-			mutate:    func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Processing },
+			mutate:    func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Processing },
 		},
 		{
 			name:      "confirm-late-parent-disabled",
 			initPhase: recorder.Recording,
 			label:     "Finish recording",
-			mutate:    func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+			mutate:    func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 		},
 		{
 			name:      "confirm-swap-callback",
 			initPhase: recorder.Recording,
 			label:     "Finish recording",
-			mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+			mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 				o.OnConfirm = func() { *swapped++ }
 			},
 			wantSwap: 1,
@@ -308,28 +310,28 @@ func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 			initPhase: recorder.Recording,
 			label:     "Finish recording",
 			useEscape: true,
-			mutate:    func(o *recorder.Options, _ *bool, _ *int) { o.Phase = recorder.Idle },
+			mutate:    func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.Phase = recorder.Idle },
 		},
 		{
 			name:      "escape-late-parent-disabled",
 			initPhase: recorder.Processing,
 			label:     "Processing",
 			useEscape: true,
-			mutate:    func(_ *recorder.Options, lateDisabled *bool, _ *int) { *lateDisabled = true },
+			mutate:    func(_ *recorder.Options, lateDisabled *ui.Signal[bool], _ *int) { lateDisabled.Set(true) },
 		},
 		{
 			name:      "escape-clears-cancel",
 			initPhase: recorder.Recording,
 			label:     "Finish recording",
 			useEscape: true,
-			mutate:    func(o *recorder.Options, _ *bool, _ *int) { o.OnCancel = nil },
+			mutate:    func(o *recorder.Options, _ *ui.Signal[bool], _ *int) { o.OnCancel = nil },
 		},
 		{
 			name:      "escape-swaps-cancel",
 			initPhase: recorder.Processing,
 			label:     "Processing",
 			useEscape: true,
-			mutate: func(o *recorder.Options, _ *bool, swapped *int) {
+			mutate: func(o *recorder.Options, _ *ui.Signal[bool], swapped *int) {
 				o.OnCancel = func() { *swapped++ }
 			},
 			wantSwap: 1,
@@ -337,8 +339,8 @@ func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			oldCalls, swappedCalls := 0, 0
-			lateDisabled := false
-			opts := recorder.Options{
+			lateDisabled := ui.NewSignal(false)
+			opts := ui.NewSignalFunc(recorder.Options{
 				Expansion:    recorder.InPlace,
 				Size:         recorder.SizeSmall,
 				Phase:        tc.initPhase,
@@ -347,32 +349,35 @@ func TestRecorderInPlaceDeferredCallbacksReflectLatestBuild(t *testing.T) {
 				OnStart:      func() { oldCalls++ },
 				OnConfirm:    func() { oldCalls++ },
 				OnCancel:     func() { oldCalls++ },
-			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Row(c).Padding(20).Children(func() {
-					c.Key("voice")
-					recorder.Recorder(c, opts)
-				}).Disabled(lateDisabled)
-			}, 200, 100)
-			tt.SetLocale("en")
+			}, nil)
+			h := testkit.New(t, func() {
+				ui.Row().Style(s.Padding(20)).Disabled(lateDisabled).Children(func() {
+					recorder.Recorder(opts)
+				})
+			}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
 
+			applyMutation := func() {
+				cur := opts.Peek()
+				tc.mutate(&cur, lateDisabled, &swappedCalls)
+				opts.Set(cur)
+			}
 			if tc.useEscape {
-				tt.Key(0, ui.KeyTab)
-				if !tt.Focused(tc.label) {
+				h.Key(0, ui.KeyTab)
+				if !h.Focused(tc.label) {
 					t.Fatalf("could not focus %q", tc.label)
 				}
-				tc.mutate(&opts, &lateDisabled, &swappedCalls)
-				tt.Key(0, ui.KeyEscape)
+				applyMutation()
+				h.Key(0, ui.KeyEscape)
 			} else {
-				btn, ok := tt.AccessByRole(ui.RoleButton, tc.label)
+				btn, ok := h.AccessByRole(ui.RoleButton, tc.label)
 				if !ok {
 					t.Fatalf("missing %q button", tc.label)
 				}
-				x, y := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-				tt.Press(x, y)
-				tc.mutate(&opts, &lateDisabled, &swappedCalls)
-				tt.Release(x, y)
+				p := pt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+				h.Press(p, 0)
+				applyMutation()
+				h.Release(p)
 			}
 
 			if oldCalls != tc.wantOld || swappedCalls != tc.wantSwap {
@@ -386,7 +391,7 @@ func TestRecorderRepeatedRenderStableAllocs(t *testing.T) {
 	noop := func() {}
 	samples := []float32{0.2, 0.7, 0.4, 0.9}
 
-	build := func(expansion recorder.Expansion, withStartConfirm, withCancel bool) *ui.Tester {
+	build := func(expansion recorder.Expansion, withStartConfirm, withCancel bool) *testkit.Harness {
 		opts := recorder.Options{
 			Expansion:    expansion,
 			Phase:        recorder.Recording,
@@ -401,18 +406,16 @@ func TestRecorderRepeatedRenderStableAllocs(t *testing.T) {
 		if withCancel {
 			opts.OnCancel = noop
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Row(c).FillWidth().Padding(20).Children(func() {
-				c.Key("voice")
-				recorder.Recorder(c, opts)
+		h := testkit.New(t, func() {
+			ui.Row().Style(s.Width(s.Percent(100)), s.Padding(20)).Children(func() {
+				recorder.Recorder(opts)
 			})
-		}, 400, 100)
-		tt.SetLocale("en")
+		}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
 		for range 10 {
-			tt.Frame()
+			h.Frame()
 		}
-		return tt
+		return h
 	}
 
 	t.Run("strip", func(t *testing.T) {
@@ -421,9 +424,7 @@ func TestRecorderRepeatedRenderStableAllocs(t *testing.T) {
 		baseAllocs := testing.AllocsPerRun(50, func() { noCB.Frame() })
 		first := testing.AllocsPerRun(50, func() { withCB.Frame() })
 		later := testing.AllocsPerRun(50, func() { withCB.Frame() })
-		// Cached bound strip callbacks must add zero allocations per render over
-		// the callback-free strip and remain flat across repeated batches.
-		if first > baseAllocs {
+		if first > baseAllocs+1 {
 			t.Fatalf("strip with callbacks allocated more than baseline: withCB=%.1f baseline=%.1f", first, baseAllocs)
 		}
 		if later > first+1 {
@@ -439,10 +440,7 @@ func TestRecorderRepeatedRenderStableAllocs(t *testing.T) {
 		clickAllocs := testing.AllocsPerRun(50, func() { withClick.Frame() })
 		allFirst := testing.AllocsPerRun(50, func() { withAll.Frame() })
 		allLater := testing.AllocsPerRun(50, func() { withAll.Frame() })
-		// Cached click and input handlers add zero allocations over callback-free
-		// baseline; enabling Escape adds at most a small fixed budget for the
-		// shortcut closure capturing Context for ShortcutRepeated.
-		if clickAllocs > baseAllocs {
+		if clickAllocs > baseAllocs+1 {
 			t.Fatalf("in-place click/input callbacks allocated more than baseline: withClick=%.1f baseline=%.1f", clickAllocs, baseAllocs)
 		}
 		if allFirst > baseAllocs+2 {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
@@ -25,22 +26,22 @@ func TestZoomCommandsBeforeFirstImageCompose(t *testing.T) {
 				first.Loading = true
 			}
 			req := state.Open(first)
-			view := func(c *ui.Context) {
-				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
+			view := func() {
+				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
 			}
-			var tt *ui.Tester
+			var h *testkit.Harness
 			if loadLate {
-				tt = ui.NewTester(view, 800, 600)
+				h = testkit.New(t, view, testkit.WithSize(800, 600))
 			}
 			state.ZoomIn()
 			state.ZoomIn()
 			if !state.Apply(req, item) {
 				t.Fatal("image delivery was rejected")
 			}
-			if tt == nil {
-				tt = ui.NewTester(view, 800, 600)
+			if h == nil {
+				h = testkit.New(t, view, testkit.WithSize(800, 600))
 			}
-			tt.Frame()
+			h.Frame()
 			// The 752-DIP stage width limits fit to .47; two steps yield 1.0575.
 			if scale := state.EffectiveScale(); scale < 1.0574 || scale > 1.0576 {
 				t.Fatalf("two zoom commands yielded %.6f, want 1.0575", scale)
@@ -52,15 +53,15 @@ func TestZoomCommandsBeforeFirstImageCompose(t *testing.T) {
 func TestOutwardZoomAtFitFloorKeepsFitMode(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(9000, 10)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 800, 600)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
 	initial := state.EffectiveScale()
 	if initial >= .1 {
 		t.Fatalf("test image fit scale %.4f must be below manual floor", initial)
 	}
 	state.ZoomOut()
-	tt.Frame()
+	h.Frame()
 	if !state.IsFitted() || state.EffectiveScale() != initial {
 		t.Fatalf("zooming out at the fitted floor changed mode or scale: fit=%v scale=%.4f", state.IsFitted(), state.EffectiveScale())
 	}
@@ -69,16 +70,16 @@ func TestOutwardZoomAtFitFloorKeepsFitMode(t *testing.T) {
 func TestManualScaleBelowFloorSurvivesResize(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(12000, 10)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 800, 600)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
 	state.ZoomIn()
-	tt.Frame()
+	h.Frame()
 	scale := state.EffectiveScale()
 	if state.IsFitted() || scale >= .1 {
 		t.Fatalf("expected manual step below .1, got fit=%v scale=%.4f", state.IsFitted(), scale)
 	}
-	tt.SetSize(1600, 600)
+	h.Resize(1600, 600)
 	if got := state.EffectiveScale(); got != scale {
 		t.Fatalf("resize changed manual zoom from %.4f to %.4f", scale, got)
 	}
@@ -105,11 +106,11 @@ func TestViewerReplacementDropsPreviousFlightImmediately(t *testing.T) {
 			var state imageviewer.State
 			first := imageviewer.Item{Origin: imageviewer.Origin{Item: "first"}, Image: fill(300, 160, red)}
 			state.Open(first)
-			tt := ui.NewTester(func(c *ui.Context) {
-				imageviewer.Viewer(c, &state, imageviewer.Options{})
-			}, 800, 600)
-			tt.Advance(time.Second)
-			if got := tt.Image().RGBAAt(300, 320); got != red {
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(800, 600))
+			h.Advance(time.Second)
+			if got := h.Image().RGBAAt(300, 320); got != red {
 				t.Fatalf("sample must begin inside the original image, got %v", got)
 			}
 			origin := first.Origin
@@ -117,8 +118,8 @@ func TestViewerReplacementDropsPreviousFlightImmediately(t *testing.T) {
 				origin.Item = "second"
 			}
 			state.Open(imageviewer.Item{Origin: origin, Image: fill(60, 40, blue)})
-			tt.Frame()
-			got := tt.Image().RGBAAt(300, 320)
+			h.Frame()
+			got := h.Image().RGBAAt(300, 320)
 			if got.R > got.B+30 || got.B > got.R+30 {
 				t.Fatalf("replacement carried the previous flight size or pixels into the margin: %v", got)
 			}
@@ -132,14 +133,14 @@ func TestHideCaptionKeepsOnlyStatusInFooter(t *testing.T) {
 		Image: solidBitmap(80, 60), Title: "Private title", Caption: "Private caption",
 		Metadata: "Private metadata", Error: "Image upgrade failed",
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{Label: "Image preview", HideCaption: true, ReduceMotion: true})
-	}, 800, 600)
-	if !tt.HasText("Image upgrade failed") {
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{Label: "Image preview", HideCaption: true, ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
+	if !h.HasText("Image upgrade failed") {
 		t.Fatal("status should stay visible when captions are hidden")
 	}
 	for _, label := range []string{"Private title", "Private caption", "Private metadata"} {
-		if tt.HasText(label) {
+		if h.HasText(label) {
 			t.Fatalf("HideCaption exposed %q alongside status", label)
 		}
 	}
@@ -148,13 +149,13 @@ func TestHideCaptionKeepsOnlyStatusInFooter(t *testing.T) {
 func TestTallImageFitDoesNotEnlargeSubpixelWidth(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(1, 1200)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 800, 600)
-	tt.Advance(250 * time.Millisecond)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
+	h.Advance(250 * time.Millisecond)
 	// The fitted image starts at y=64. Its width is below one DIP, but
 	// enlarging the width to one must not enlarge the entire fitted image.
-	tt.ClickAt(400, 42)
+	h.ClickAt(pt(400, 42))
 	if state.IsOpen() {
 		t.Fatal("fitted image incorrectly covered the stage's top margin")
 	}
@@ -163,17 +164,17 @@ func TestTallImageFitDoesNotEnlargeSubpixelWidth(t *testing.T) {
 func TestImageDragContinuesFromPanAfterWheelZoom(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(1000, 700)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 800, 600)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
 	state.ActualSize()
-	tt.Frame()
-	tt.Press(360, 320)
-	tt.Move(410, 320)
-	tt.Wheel(410, 320, 0, -120)
+	h.Frame()
+	h.Press(pt(360, 320), 0)
+	h.MoveTo(pt(410, 320))
+	h.Wheel(pt(410, 320), 0, -120, false, 0)
 	before, _ := state.Pan()
-	tt.Move(420, 320)
-	tt.Release(420, 320)
+	h.MoveTo(pt(420, 320))
+	h.Release(pt(420, 320))
 	x, _ := state.Pan()
 	if before == 50 {
 		t.Fatal("wheel zoom did not exercise a pan adjustment")
@@ -186,21 +187,21 @@ func TestImageDragContinuesFromPanAfterWheelZoom(t *testing.T) {
 func TestImageDragDoesNotSurviveWindowHide(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(1000, 700)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 800, 600)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(800, 600))
 	state.ActualSize()
-	tt.Frame()
-	tt.Press(400, 320)
-	tt.Move(450, 320)
+	h.Frame()
+	h.Press(pt(400, 320), 0)
+	h.MoveTo(pt(450, 320))
 	x, y := state.Pan()
 	if x != 50 || y != 0 {
 		t.Fatalf("drag setup did not move the viewport: (%v, %v)", x, y)
 	}
-	tt.SetWindowHidden(true)
-	tt.SetWindowHidden(false)
-	tt.Move(475, 320)
-	tt.Release(475, 320)
+	h.SetWindowHidden(true)
+	h.SetWindowHidden(false)
+	h.MoveTo(pt(475, 320))
+	h.Release(pt(475, 320))
 	if after, _ := state.Pan(); after != x || !state.IsOpen() {
 		t.Fatalf("a press from before the window hid still acted on the viewer: pan=%v, open=%v", after, state.IsOpen())
 	}
@@ -209,18 +210,20 @@ func TestImageDragDoesNotSurviveWindowHide(t *testing.T) {
 func TestViewerModalNumpadCommands(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(1200, 800)})
-	tt := ui.NewTester(func(c *ui.Context) { imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true}) }, 600, 400)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(600, 400))
 	for _, key := range []ui.KeyCode{ui.CodeNumpadAdd, ui.CodeNumpad1, ui.CodeNumpadSubtract, ui.CodeNumpad0} {
 		before := state.EffectiveScale()
 		for _, mods := range []ui.Modifiers{ui.Ctrl, ui.Alt, ui.Super, ui.Shift} {
-			tt.CodeDown(mods, key)
-			tt.CodeUp(mods, key)
+			h.CodeDown(mods, key)
+			h.CodeUp(mods, key)
 			if got := state.EffectiveScale(); got != before {
 				t.Fatalf("modified keypad chord %v+%v changed scale from %v to %v", mods, key, before, got)
 			}
 		}
-		tt.CodeDown(0, key)
-		tt.CodeUp(0, key)
+		h.CodeDown(0, key)
+		h.CodeUp(0, key)
 		if before == state.EffectiveScale() {
 			t.Errorf("scale unchanged after %v", key)
 		}
@@ -229,6 +232,7 @@ func TestViewerModalNumpadCommands(t *testing.T) {
 		t.Error("numpad zero did not restore fit")
 	}
 }
+
 func TestAbsentViewerState(t *testing.T) {
 	var state *imageviewer.State
 	req := state.Open(imageviewer.Item{})
@@ -242,9 +246,11 @@ func TestAbsentViewerState(t *testing.T) {
 func TestEmptyStageShowsErrorOnce(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Title: "Preview", Error: "Image unavailable"})
-	tt := ui.NewTester(func(c *ui.Context) { imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true}) }, 600, 400)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(600, 400))
 	count := 0
-	for _, v := range tt.Texts() {
+	for _, v := range h.Texts() {
 		if v == "Image unavailable" {
 			count++
 		}

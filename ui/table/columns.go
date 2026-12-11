@@ -6,9 +6,9 @@ import (
 )
 
 // ColumnLayout preserves the complete column order while native Table receives
-// only visible columns. Retain one per table/window alongside its ListState.
-// The zero value is ready to use. It owns no visibility, widths, rows or elements.
-// Do not copy a ColumnLayout after first use.
+// only visible columns. Retain one per table/window alongside its TableLayout
+// signal. The zero value is ready to use. It owns no visibility, widths, rows,
+// or elements. Do not copy a ColumnLayout after first use.
 type ColumnLayout struct {
 	core tablecore.ColumnOrder
 }
@@ -18,17 +18,17 @@ type ColumnLayout struct {
 // must be nonempty and unique; titles are presentation only. Use the returned
 // slice's columns[col].ID in native cell and HeaderCell callbacks.
 //
-// Call before every Table build, including while all columns are visible. Native
-// drags report a visible-only order. A partial order permutes only the slots
-// of the movable IDs it names. Host changes to layout.Order use the same rule.
-// A complete order replaces all retained slots. Fixed columns retain native
-// placement on screen. Existing catalog IDs keep their order, removed IDs are
-// forgotten, and new IDs append in catalog order. Widths and the host's hidden
-// map are never modified, including entries for removed IDs. Prune those
-// explicitly if needed.
+// Call before every Table build or layout update, including while all columns
+// are visible. Native drags report a visible-only order. A partial order
+// permutes only the slots of the movable IDs it names. Host changes to
+// layout.Order use the same rule. A complete order replaces all retained slots.
+// Fixed columns retain native placement on screen. Existing catalog IDs keep
+// their order, removed IDs are forgotten, and new IDs append in catalog order.
+// Widths and the host's hidden map are never modified, including entries for
+// removed IDs. Prune those explicitly if needed.
 // Required columns and defaults are host policy: omit required IDs from hidden.
 func (s *ColumnLayout) Project(layout *ui.TableLayout, catalog []ui.TableColumn, hidden map[string]bool) []ui.TableColumn {
-	if layout != nil {
+	if s != nil && layout != nil {
 		if next, changed := s.core.Reconcile(layout.Order, len(catalog), func(i int) (string, bool) {
 			return catalog[i].ID, catalog[i].Fixed
 		}); changed {

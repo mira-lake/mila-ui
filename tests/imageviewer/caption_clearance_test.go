@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
@@ -24,19 +25,19 @@ func TestImageViewerBottomCaptionClearsFittedImage(t *testing.T) {
 		Metadata: "800 × 1200",
 		Caption:  "Detailed caption describing the lower axis ticks.",
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 900, 640)
-	tt.SetLocale("en")
-	tt.Frame()
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(900, 640))
+	h.SetLocale("en")
+	h.Frame()
 
-	captionRect, ok := tt.Find("Detailed caption describing the lower axis ticks.")
+	captionRect, ok := h.Find("Detailed caption describing the lower axis ticks.")
 	if !ok {
 		t.Fatal("missing footer caption")
 	}
 	// Sample the vertical center column from top to bottom: the fitted blue
 	// chart pixels must end cleanly above the two-line caption pill.
-	img := tt.Image()
+	img := h.Image()
 	bottomImageY := -1
 	for y := 0; y < 640; y++ {
 		p := img.RGBAAt(450, y)

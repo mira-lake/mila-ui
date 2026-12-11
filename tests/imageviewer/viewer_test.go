@@ -8,11 +8,15 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
 
 func solidBitmap(w, h int) *ui.Bitmap {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
@@ -40,16 +44,16 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 					mediaMode = theme.AppearanceDark
 				}
 				tok := theme.NewAppearance(theme.AppearanceOptions{Mode: mediaMode, HighContrast: highContrast}).Tokens()
-				backdrop := ui.Hex("#c0c0c0")
+				backdrop := s.Hex("#c0c0c0")
 				var state imageviewer.State
 				state.Open(imageviewer.Item{Image: solidBitmap(80, 60)})
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					ui.Box(c).Fill().Background(backdrop)
-					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-				}, 480, 320)
-				tt.Advance(time.Second)
-				img := tt.Image()
+				h := testkit.New(t, func() {
+					theme.AdoptAppearance(app)
+					ui.Box().Style(s.Size(s.Fill), s.Background(backdrop))
+					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+				}, testkit.WithSize(480, 320), testkit.WithoutTheme())
+				h.Advance(time.Second)
+				img := h.Image()
 				// The transparent center of the fitted image exposes the matte.
 				if got, want := img.RGBAAt(240, 180), tok.Surface.Base; got.R != want.R || got.G != want.G || got.B != want.B || got.A != 255 {
 					t.Errorf("media matte = %v, want %v", got, want)
@@ -60,7 +64,7 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 					}
 				}
 				scrim := img.RGBAAt(4, 4)
-				want := tok.Surface.Scrim.Over(backdrop)
+				want := theme.Composite(tok.Surface.Scrim, backdrop)
 				for _, pair := range [][2]uint8{{scrim.R, want.R}, {scrim.G, want.G}, {scrim.B, want.B}} {
 					if math.Abs(float64(pair[0])-float64(pair[1])) > 1 {
 						t.Fatalf("scrim = %v, want %v", scrim, want)
@@ -96,17 +100,16 @@ func TestOriginIdentityAndStaleUpdates(t *testing.T) {
 		t.Fatalf("unexpected initial request: open=%v req=%+v", state.IsOpen(), state.Request())
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 1000, 720)
-	tt.Advance(400 * time.Millisecond)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(400 * time.Millisecond)
 
 	// Zoom in manually before the async full-resolution image arrives.
 	state.ActualSize()
-	tt.Frame()
+	h.Frame()
 	state.ZoomIn()
-	tt.Frame()
+	h.Frame()
 	beforeScale := state.EffectiveScale()
 	beforeOnScreenW := float32(400) * beforeScale
 
@@ -136,7 +139,7 @@ func TestOriginIdentityAndStaleUpdates(t *testing.T) {
 	}) {
 		t.Fatal("rejected live high-resolution upgrade")
 	}
-	tt.Frame()
+	h.Frame()
 	afterOnScreenW := float32(1600) * state.EffectiveScale()
 	if math.Abs(float64(afterOnScreenW-beforeOnScreenW)) > 1.5 {
 		t.Fatalf("high-res upgrade jumped on-screen width: before=%.1f after=%.1f", beforeOnScreenW, afterOnScreenW)
@@ -173,61 +176,57 @@ func TestModalDismissalAndFocusReturn(t *testing.T) {
 	var opened []imageviewer.Request
 	var downloads int
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Row(c).Gap(16).Padding(24).Children(func() {
-			c.Key("first")
-			imageviewer.Thumbnail(c, &state, itemA, imageviewer.ThumbnailOptions{
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(16), s.Padding(24)).Children(func() {
+			imageviewer.Thumbnail(&state, itemA, imageviewer.ThumbnailOptions{
 				OnOpen: func(r imageviewer.Request) { opened = append(opened, r) },
-			})
-			c.Key("second")
-			imageviewer.Thumbnail(c, &state, itemB, imageviewer.ThumbnailOptions{})
+			}).Key("first")
+			imageviewer.Thumbnail(&state, itemB, imageviewer.ThumbnailOptions{}).Key("second")
 		})
-		imageviewer.Viewer(c, &state, imageviewer.Options{
+		imageviewer.Viewer(&state, imageviewer.Options{
 			ReduceMotion: true,
 			Actions: func() {
-				c.Key("download")
-				button.StyleButton(c, ui.Button(c, "Save"), button.Style{Variant: button.Quiet, Size: button.Small}).
-					OnClick(func() { downloads++ })
+				button.StyleButton(ui.Button("Save"), button.Style{Variant: button.Quiet, Size: button.Small}).
+					Key("download").OnClick(func() { downloads++ })
 			},
 		})
-	}, 1080, 760)
-	tt.SetLocale("en")
+	}, testkit.WithSize(1080, 760), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
 
 	// Focus second thumbnail via keyboard Tab twice and open it with Enter.
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyTab)
-	if !tt.Focused("Inspect image: Latency Profile") {
+	h.Key(0, ui.KeyTab)
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Inspect image: Latency Profile") {
 		t.Fatal("expected second thumbnail focused before opening")
 	}
-	tt.Key(0, ui.KeyEnter)
-	tt.Advance(250 * time.Millisecond)
+	h.Key(0, ui.KeyEnter)
+	h.Advance(250 * time.Millisecond)
 	if !state.IsOpen() || state.Current().Origin != itemB.Origin {
 		t.Fatalf("expected second item open, got %+v", state.Current())
 	}
-	if !tt.Focused("Close image viewer") {
+	if !h.Focused("Close image viewer") {
 		t.Fatal("expected modal AutoFocus on close button")
 	}
 
 	// Escape dismisses and returns focus to the second thumbnail (not the first).
-	tt.Key(0, ui.KeyEscape)
-	tt.Advance(250 * time.Millisecond)
+	h.Key(0, ui.KeyEscape)
+	h.Advance(250 * time.Millisecond)
 	if state.IsOpen() {
 		t.Fatal("Escape did not dismiss viewer")
 	}
-	if !tt.Focused("Inspect image: Latency Profile") {
+	if !h.Focused("Inspect image: Latency Profile") {
 		t.Fatal("Escape did not restore focus to activating second thumbnail")
 	}
 
 	// Open first thumbnail via click, invoke caller toolbar action, then test drag vs backdrop dismissal.
-	if err := tt.Click("Inspect image: Architecture Diagram"); err != nil {
+	if err := h.Click("Inspect image: Architecture Diagram"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(250 * time.Millisecond)
+	h.Advance(250 * time.Millisecond)
 	if len(opened) != 1 || opened[0].Origin != itemA.Origin {
 		t.Fatalf("unexpected OnOpen receipts: %+v", opened)
 	}
-	if err := tt.Click("Save"); err != nil {
+	if err := h.Click("Save"); err != nil {
 		t.Fatal(err)
 	}
 	if downloads != 1 {
@@ -235,23 +234,23 @@ func TestModalDismissalAndFocusReturn(t *testing.T) {
 	}
 
 	// Clicking on the centered image itself must not dismiss.
-	tt.ClickAt(540, 380)
-	tt.Advance(50 * time.Millisecond)
+	h.ClickAt(pt(540, 380))
+	h.Advance(50 * time.Millisecond)
 	if !state.IsOpen() {
 		t.Fatal("clicking the stage image dismissed viewer")
 	}
 
 	// Dragging from empty space (or across margins) must not dismiss on release.
-	tt.Press(24, 380)
-	tt.Move(60, 410)
-	tt.Release(60, 410)
+	h.Press(pt(24, 380), 0)
+	h.MoveTo(pt(60, 410))
+	h.Release(pt(60, 410))
 	if !state.IsOpen() {
 		t.Fatal("pointer drag release misfired as backdrop dismissal")
 	}
 
 	// A clean tap on empty backdrop margin dismisses cleanly.
-	tt.ClickAt(12, 380)
-	tt.Advance(250 * time.Millisecond)
+	h.ClickAt(pt(12, 380))
+	h.Advance(250 * time.Millisecond)
 	if state.IsOpen() {
 		t.Fatal("backdrop click did not dismiss viewer")
 	}
@@ -270,7 +269,7 @@ func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state imageviewer.State
-			var replacementTrigger ui.Handle
+			var replacementTrigger imageviewer.Trigger
 			first := imageviewer.Item{
 				Origin: imageviewer.Origin{Window: "w", Source: "page", Item: "first"},
 				Image:  solidBitmap(64, 64),
@@ -282,48 +281,51 @@ func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
 				Title:   "Replacement image",
 				Trigger: &replacementTrigger,
 			}
-			hide, disable := false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-				ui.Row(c).Gap(16).Padding(24).Children(func() {
-					c.Key("first")
-					imageviewer.Thumbnail(c, &state, first, imageviewer.ThumbnailOptions{})
-					if !hide {
-						c.Key("second")
-						imageviewer.Thumbnail(c, &state, replacement, imageviewer.ThumbnailOptions{Disabled: disable})
-					}
+			showSecond := ui.NewSignal(true)
+			disableSecond := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+				ui.Row().Style(s.Gap(16), s.Padding(24)).Children(func() {
+					imageviewer.Thumbnail(&state, first, imageviewer.ThumbnailOptions{}).Key("first")
+					ui.Show(showSecond, func() {
+						imageviewer.Thumbnail(&state, replacement, func() imageviewer.ThumbnailOptions {
+							return imageviewer.ThumbnailOptions{Disabled: disableSecond.Get()}
+						}).Key("second")
+					})
 				})
-			}, 800, 600)
-			tt.SetLocale("en")
-			if err := tt.Click("Inspect image: First image"); err != nil {
+			}, testkit.WithSize(800, 600))
+			h.SetLocale("en")
+			if err := h.Click("Inspect image: First image"); err != nil {
 				t.Fatal(err)
 			}
 
 			state.Open(replacement)
-			hide, disable = tc.hide, tc.disable
-			tt.Frame()
-			tt.Advance(250 * time.Millisecond)
+			showSecond.Set(!tc.hide)
+			disableSecond.Set(tc.disable)
+			h.Frame()
+			h.Advance(250 * time.Millisecond)
 			switch tc.method {
 			case "escape":
-				tt.Key(0, ui.KeyEscape)
+				h.Key(0, ui.KeyEscape)
 			case "close":
-				if err := tt.Click("Close image viewer"); err != nil {
+				if err := h.Click("Close image viewer"); err != nil {
 					t.Fatal(err)
 				}
 			case "backdrop":
-				tt.ClickAt(12, 320)
+				h.ClickAt(pt(12, 320))
 			}
-			tt.Advance(250 * time.Millisecond)
-			hide, disable = false, false
-			tt.Frame()
+			h.Advance(250 * time.Millisecond)
+			showSecond.Set(true)
+			disableSecond.Set(false)
+			h.Frame()
 			wantFocus := "Inspect image: Replacement image"
 			if tc.hide || tc.disable {
 				wantFocus = "Inspect image: First image"
 			}
-			if state.IsOpen() || !tt.Focused(wantFocus) {
+			if state.IsOpen() || !h.Focused(wantFocus) {
 				t.Fatalf("after dismissal: open=%v, want closed and focus on %q", state.IsOpen(), wantFocus)
 			}
-			if tt.FramePending() {
+			if h.FrameRequested() {
 				t.Fatal("dismissed viewer did not settle")
 			}
 		})
@@ -333,36 +335,36 @@ func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
 func TestStageDismissalAfterCanceledPressAndRemount(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(64, 64)})
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		if mounted {
-			imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-		}
-	}, 800, 600)
-	tt.Advance(250 * time.Millisecond)
+	mounted := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+		})
+	}, testkit.WithSize(800, 600))
+	h.Advance(250 * time.Millisecond)
 
-	tt.Press(12, 320)
-	tt.Release(400, 320)
+	h.Press(pt(12, 320), 0)
+	h.Release(pt(400, 320))
 	if !state.IsOpen() {
 		t.Fatal("release far from the press was treated as a backdrop tap")
 	}
-	tt.Press(12, 320)
-	tt.CancelPress()
+	h.Press(pt(12, 320), 0)
+	h.CancelPress()
 	if !state.IsOpen() {
 		t.Fatal("canceled press dismissed viewer")
 	}
-	tt.Press(12, 320)
-	mounted = false
-	tt.Frame()
-	mounted = true
-	tt.Frame()
-	tt.Release(12, 320)
+	h.Press(pt(12, 320), 0)
+	mounted.Set(false)
+	h.Frame()
+	mounted.Set(true)
+	h.Frame()
+	h.Release(pt(12, 320))
 	if !state.IsOpen() {
 		t.Fatal("press from the previous mount dismissed viewer")
 	}
-	tt.ClickAt(12, 320)
-	tt.Advance(250 * time.Millisecond)
-	if state.IsOpen() || tt.FramePending() {
+	h.ClickAt(pt(12, 320))
+	h.Advance(250 * time.Millisecond)
+	if state.IsOpen() || h.FrameRequested() {
 		t.Fatal("fresh backdrop tap after remount did not close and settle viewer")
 	}
 }
@@ -372,27 +374,27 @@ func TestActualSizeAtFullFitSurvivesResize(t *testing.T) {
 		t.Run(input, func(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{Image: solidBitmap(600, 320), Title: "Diagram"})
-			tt := ui.NewTester(func(c *ui.Context) {
-				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-			}, 900, 700)
-			tt.SetLocale("en")
-			tt.Advance(250 * time.Millisecond)
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+			}, testkit.WithSize(900, 700))
+			h.SetLocale("en")
+			h.Advance(250 * time.Millisecond)
 			if !state.IsFitted() || state.EffectiveScale() != 1 {
 				t.Fatal("expected the diagram to open at 100% fit")
 			}
 
 			if input == "pointer" {
-				if err := tt.Click("Actual size"); err != nil {
+				if err := h.Click("Actual size"); err != nil {
 					t.Fatal(err)
 				}
 			} else {
-				tt.Key(0, ui.Key1)
+				h.Key(0, ui.Key1)
 			}
-			tt.SetSize(390, 560)
+			h.Resize(390, 560)
 			if state.IsFitted() || state.EffectiveScale() != 1 {
 				t.Fatalf("after choosing 1:1 and resizing: fitted=%v scale=%v", state.IsFitted(), state.EffectiveScale())
 			}
-			if err := tt.Click("Fit to window"); err != nil {
+			if err := h.Click("Fit to window"); err != nil {
 				t.Fatal(err)
 			}
 			if !state.IsFitted() || state.EffectiveScale() >= 1 {
@@ -405,16 +407,16 @@ func TestActualSizeAtFullFitSurvivesResize(t *testing.T) {
 func TestActualSizeRemainsAvailableAtRounded100Percent(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(600, 320)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 900, 700)
-	tt.SetLocale("en")
-	tt.Advance(250 * time.Millisecond)
-	tt.Pinch(450, 350, 0.998)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(900, 700))
+	h.SetLocale("en")
+	h.Advance(250 * time.Millisecond)
+	h.Pinch(pt(450, 350), 0.998)
 	if scale := state.EffectiveScale(); scale >= 1 || scale <= 0.995 {
 		t.Fatalf("expected a scale that rounds to 100%%, got %v", scale)
 	}
-	if err := tt.Click("Actual size"); err != nil {
+	if err := h.Click("Actual size"); err != nil {
 		t.Fatal(err)
 	}
 	if scale := state.EffectiveScale(); scale != 1 {
@@ -436,8 +438,8 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 
 	for _, tc := range cases {
 		bitmap := solidBitmap(tc.iw, tc.ih)
-		for _, width := range []int{390, 1280} {
-			t.Run(fmt.Sprintf("%dw-%s", width, tc.name), func(t *testing.T) {
+		for _, width := range []float32{390, 1280} {
+			t.Run(fmt.Sprintf("%.0fw-%s", width, tc.name), func(t *testing.T) {
 				var state imageviewer.State
 				state.Open(imageviewer.Item{
 					Origin:   imageviewer.Origin{Window: "w", Source: tc.name, Item: "0"},
@@ -445,13 +447,16 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 					Title:    tc.name,
 					Metadata: fmt.Sprintf("%d × %d", tc.iw, tc.ih),
 				})
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(width == 1280))
-					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-				}, width, 760)
-				tt.SetScale(0.5)
-				tt.SetLocale("en")
-				tt.Advance(250 * time.Millisecond)
+				mode := theme.AppearanceLight
+				if width == 1280 {
+					mode = theme.AppearanceDark
+				}
+				h := testkit.New(t, func() {
+					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+				}, testkit.WithSize(width, 760), testkit.WithMode(mode))
+				h.SetScale(0.5)
+				h.SetLocale("en")
+				h.Advance(250 * time.Millisecond)
 
 				fitScale := state.EffectiveScale()
 				if tc.small {
@@ -463,7 +468,7 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 				}
 
 				// Toolbar Zoom in / Zoom out / 1:1 / Fit.
-				if err := tt.Click("Zoom in"); err != nil {
+				if err := h.Click("Zoom in"); err != nil {
 					t.Fatal(err)
 				}
 				zoomedScale := state.EffectiveScale()
@@ -472,35 +477,35 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 				}
 
 				// Keyboard =, -, 1, 0 shortcuts.
-				tt.Key(0, ui.KeyEqual)
+				h.Key(0, ui.KeyEqual)
 				if state.EffectiveScale() <= zoomedScale {
 					t.Fatalf("KeyEqual did not zoom in further: %v", state.EffectiveScale())
 				}
-				tt.Key(0, ui.Key1)
+				h.Key(0, ui.Key1)
 				if math.Abs(float64(state.EffectiveScale()-1)) > 1e-3 {
 					t.Fatalf("Key1 did not set 1:1 actual size: got %v", state.EffectiveScale())
 				}
 
 				// Zoom deep enough to guarantee overflow in both viewport widths, then drag pan.
 				for range 4 {
-					tt.Key(0, ui.KeyEqual)
+					h.Key(0, ui.KeyEqual)
 				}
 				deepScale := state.EffectiveScale()
-				if float32(tc.iw)*deepScale > float32(width) || float32(tc.ih)*deepScale > 700 {
-					cx, cy := float32(width)*0.5, float32(380)
-					tt.Press(cx, cy)
-					tt.Move(cx-90, cy-110)
-					tt.Release(cx-90, cy-110)
+				if float32(tc.iw)*deepScale > width || float32(tc.ih)*deepScale > 700 {
+					cx, cy := width*0.5, float32(380)
+					h.Press(pt(cx, cy), 0)
+					h.MoveTo(pt(cx-90, cy-110))
+					h.Release(pt(cx-90, cy-110))
 					px, py := state.Pan()
 					if px == 0 && py == 0 {
 						t.Fatalf("pointer drag while overflowing did not pan: scale=%v", deepScale)
 					}
 					// Clamp check: extreme drag cannot push pan unboundedly.
-					tt.Press(cx, cy)
-					tt.Move(cx+50000, cy+50000)
-					tt.Release(cx+50000, cy+50000)
+					h.Press(pt(cx, cy), 0)
+					h.MoveTo(pt(cx+50000, cy+50000))
+					h.Release(pt(cx+50000, cy+50000))
 					clampedX, clampedY := state.Pan()
-					maxBoundX := float32(tc.iw)*deepScale*0.5 + float32(width)
+					maxBoundX := float32(tc.iw)*deepScale*0.5 + width
 					maxBoundY := float32(tc.ih)*deepScale*0.5 + 760
 					if math.Abs(float64(clampedX)) > float64(maxBoundX) || math.Abs(float64(clampedY)) > float64(maxBoundY) {
 						t.Fatalf("pan escaped bounds: (%v, %v)", clampedX, clampedY)
@@ -509,12 +514,12 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 
 				// Wheel zoom around off-center point and Reset back to Fit.
 				beforeWheel := state.EffectiveScale()
-				tt.Wheel(float32(width)*0.35, 300, 0, -120)
+				h.Wheel(pt(width*0.35, 300), 0, -120, false, 0)
 				if state.EffectiveScale() < beforeWheel && beforeWheel < 8 {
 					t.Fatalf("upward wheel unexpectedly zoomed out: before=%v after=%v", beforeWheel, state.EffectiveScale())
 				}
 
-				if err := tt.Click("Fit to window"); err != nil {
+				if err := h.Click("Fit to window"); err != nil {
 					t.Fatal(err)
 				}
 				px, py := state.Pan()
@@ -532,11 +537,10 @@ func TestReopenQueuesZoomAgainstNewImageBounds(t *testing.T) {
 		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "large"},
 		Image:  solidBitmap(2400, 1200),
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 1000, 720)
-	tt.Advance(250 * time.Millisecond)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(250 * time.Millisecond)
 	if fit := state.EffectiveScale(); fit >= 0.5 {
 		t.Fatalf("large image fit scale=%v, want below 0.5", fit)
 	}
@@ -546,7 +550,7 @@ func TestReopenQueuesZoomAgainstNewImageBounds(t *testing.T) {
 		Image:  solidBitmap(64, 64),
 	})
 	state.ZoomOut()
-	tt.Frame()
+	h.Frame()
 
 	want := float32(1) / 1.5
 	if got := state.EffectiveScale(); math.Abs(float64(got-want)) > 1e-4 {
@@ -560,16 +564,15 @@ func TestOpenDuringDragDiscardsPreviousGesture(t *testing.T) {
 		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "first"},
 		Image:  solidBitmap(1800, 1200),
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 1000, 720)
-	tt.Advance(250 * time.Millisecond)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(250 * time.Millisecond)
 	state.ActualSize()
-	tt.Frame()
+	h.Frame()
 
-	tt.Press(500, 360)
-	tt.Move(560, 400)
+	h.Press(pt(500, 360), 0)
+	h.MoveTo(pt(560, 400))
 	if x, y := state.Pan(); x == 0 && y == 0 {
 		t.Fatal("expected initial drag to pan")
 	}
@@ -578,14 +581,14 @@ func TestOpenDuringDragDiscardsPreviousGesture(t *testing.T) {
 		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "replacement"},
 		Image:  solidBitmap(2400, 1200),
 	})
-	tt.Frame()
+	h.Frame()
 	state.ActualSize()
-	tt.Frame()
-	tt.Move(680, 500)
+	h.Frame()
+	h.MoveTo(pt(680, 500))
 	if x, y := state.Pan(); x != 0 || y != 0 {
 		t.Fatalf("replacement inherited previous drag: pan=(%v,%v)", x, y)
 	}
-	tt.Release(680, 500)
+	h.Release(pt(680, 500))
 }
 
 func TestDoubleClickPointZoomToggle(t *testing.T) {
@@ -595,18 +598,17 @@ func TestDoubleClickPointZoomToggle(t *testing.T) {
 		Image:  solidBitmap(1800, 1200),
 		Title:  "Double Click Specimen",
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-	}, 1000, 720)
-	tt.Advance(250 * time.Millisecond)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(250 * time.Millisecond)
 
 	fit := state.EffectiveScale()
 	// Double-click off-center on the fitted image: zooms in and shifts pan toward pointer.
-	px, py := float32(620), float32(430)
-	tt.ClickAt(px, py)
-	tt.Advance(40 * time.Millisecond)
-	tt.ClickAt(px, py)
+	target := pt(620, 430)
+	h.ClickAt(target)
+	h.Advance(40 * time.Millisecond)
+	h.ClickCount(target, 2)
 	if state.EffectiveScale() <= fit {
 		t.Fatalf("double-click did not zoom in: fit=%v got=%v", fit, state.EffectiveScale())
 	}
@@ -616,10 +618,10 @@ func TestDoubleClickPointZoomToggle(t *testing.T) {
 	}
 
 	// Wait past double-click window, then double-click again to reset back to Fit.
-	tt.Advance(700 * time.Millisecond)
-	tt.ClickAt(500, 360)
-	tt.Advance(40 * time.Millisecond)
-	tt.ClickAt(500, 360)
+	h.Advance(700 * time.Millisecond)
+	h.ClickAt(pt(500, 360))
+	h.Advance(40 * time.Millisecond)
+	h.ClickCount(pt(500, 360), 2)
 	if !state.IsFitted() || math.Abs(float64(state.EffectiveScale()-fit)) > 1e-4 {
 		t.Fatalf("second double-click did not reset to fit: scale=%v fit=%v", state.EffectiveScale(), fit)
 	}
@@ -631,17 +633,16 @@ func TestZoomSettlesWithoutSpringTail(t *testing.T) {
 		Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "zoom"},
 		Image:  solidBitmap(1600, 1000),
 	})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{})
-	}, 1440, 1000)
-	tt.SetScale(0.5)
-	tt.Advance(time.Second)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(1440, 1000), testkit.WithMode(theme.AppearanceDark))
+	h.SetScale(0.5)
+	h.Advance(time.Second)
 
 	state.ZoomIn()
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	if tt.FramePending() {
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	if h.FrameRequested() {
 		t.Fatal("zoom retained a spring tail after its visible transition")
 	}
 }
@@ -652,95 +653,89 @@ func TestFiniteMotionReduceMotionAndDisappearingTrigger(t *testing.T) {
 
 	t.Run("normal-motion-settles-and-handles-missing-trigger", func(t *testing.T) {
 		var state imageviewer.State
-		showTriggers := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			if showTriggers {
-				ui.Row(c).Gap(16).Padding(32).Children(func() {
-					c.Key("a")
-					imageviewer.Thumbnail(c, &state, imageviewer.Item{
+		showTriggers := ui.NewSignal(true)
+		h := testkit.New(t, func() {
+			ui.Show(showTriggers, func() {
+				ui.Row().Style(s.Gap(16), s.Padding(32)).Children(func() {
+					imageviewer.Thumbnail(&state, imageviewer.Item{
 						Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "a"},
 						Image:  picA,
 						Title:  "Slot A",
-					}, imageviewer.ThumbnailOptions{})
-					c.Key("b")
-					imageviewer.Thumbnail(c, &state, imageviewer.Item{
+					}, imageviewer.ThumbnailOptions{}).Key("a")
+					imageviewer.Thumbnail(&state, imageviewer.Item{
 						Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "b"},
 						Image:  picB,
 						Title:  "Slot B",
-					}, imageviewer.ThumbnailOptions{})
+					}, imageviewer.ThumbnailOptions{}).Key("b")
 				})
-			}
-			imageviewer.Viewer(c, &state, imageviewer.Options{})
-		}, 1024, 720)
-		tt.SetLocale("en")
+			})
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(1024, 720), testkit.WithMode(theme.AppearanceDark))
+		h.SetLocale("en")
 
-		if tt.FramePending() {
+		if h.FrameRequested() {
 			t.Fatal("idle closed viewer should not request frames")
 		}
 
 		// Open Slot A and verify finite open flight settles to zero pending frames.
-		if err := tt.Click("Inspect image: Slot A"); err != nil {
+		if err := h.Click("Inspect image: Slot A"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Advance(80 * time.Millisecond)
+		h.Advance(80 * time.Millisecond)
 		// Rapidly switch to Slot B mid-flight without closing first.
 		state.Open(imageviewer.Item{
 			Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "b"},
 			Image:  picB,
 			Title:  "Slot B",
 		})
-		tt.Frame()
+		h.Frame()
 		if state.Current().Title != "Slot B" {
 			t.Fatalf("mid-flight switch cross-wired item: %+v", state.Current())
 		}
-		tt.Advance(1200 * time.Millisecond)
-		if tt.FramePending() {
+		h.Advance(1200 * time.Millisecond)
+		if h.FrameRequested() {
 			t.Fatal("settled open viewer still requests animation frames")
 		}
 
 		state.ZoomIn()
-		tt.Frame()
-		tt.Advance(200 * time.Millisecond)
+		h.Frame()
+		h.Advance(200 * time.Millisecond)
 
 		// Unmount triggers while the transformed image is zoomed, then dismiss safely.
-		showTriggers = false
-		tt.Frame()
-		tt.Key(0, ui.KeyEscape)
-		tt.Advance(800 * time.Millisecond)
+		showTriggers.Set(false)
+		h.Frame()
+		h.Key(0, ui.KeyEscape)
+		h.Advance(800 * time.Millisecond)
 		if state.IsOpen() {
 			t.Fatal("viewer remained open after Escape")
 		}
-		if tt.FramePending() {
+		if h.FrameRequested() {
 			t.Fatal("closed viewer still requests frames after exit transition")
 		}
 	})
 
 	t.Run("system-reduce-motion", func(t *testing.T) {
 		var state imageviewer.State
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			imageviewer.Thumbnail(c, &state, imageviewer.Item{
+		h := testkit.New(t, func() {
+			imageviewer.Thumbnail(&state, imageviewer.Item{
 				Origin: imageviewer.Origin{Window: "w", Source: "s", Item: "rm"},
 				Image:  picA,
 				Title:  "Calm Diagram",
 			}, imageviewer.ThumbnailOptions{})
-			imageviewer.Viewer(c, &state, imageviewer.Options{})
-		}, 960, 680, ui.TesterOptions{
-			Preferences: ui.Preferences{ReduceMotion: true},
-		})
-		tt.SetLocale("en")
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(960, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
+		h.SetLocale("en")
 
-		if err := tt.Click("Inspect image: Calm Diagram"); err != nil {
+		if err := h.Click("Inspect image: Calm Diagram"); err != nil {
 			t.Fatal(err)
 		}
-		tt.Advance(500 * time.Millisecond)
-		if tt.FramePending() {
+		h.Advance(500 * time.Millisecond)
+		if h.FrameRequested() {
 			t.Fatal("reduced-motion open did not settle")
 		}
-		tt.Key(0, ui.KeyEscape)
-		tt.Advance(500 * time.Millisecond)
-		if state.IsOpen() || tt.FramePending() {
+		h.Key(0, ui.KeyEscape)
+		h.Advance(500 * time.Millisecond)
+		if state.IsOpen() || h.FrameRequested() {
 			t.Fatal("reduced-motion close did not settle cleanly")
 		}
 	})
@@ -757,14 +752,13 @@ func TestZoomPreservesRoundedImageCorners(t *testing.T) {
 	}
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: ui.NewBitmap(img)})
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		imageviewer.Viewer(c, &state, imageviewer.Options{})
-	}, 640, 480)
-	tt.Advance(time.Second)
+	h := testkit.New(t, func() {
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
+	h.Advance(time.Second)
 	check := func(corner, inside image.Point) {
 		t.Helper()
-		pixels := tt.Image()
+		pixels := h.Image()
 		if got := pixels.RGBAAt(corner.X, corner.Y); got.R > 100 {
 			t.Errorf("square image corner at %v: %v", corner, got)
 		}
@@ -774,15 +768,15 @@ func TestZoomPreservesRoundedImageCorners(t *testing.T) {
 	}
 	check(image.Pt(121, 136), image.Pt(132, 147))
 	state.ZoomIn()
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
 	// At 150%, the 600-DIP picture crosses the 592-DIP stage width.
 	check(image.Pt(22, 74), image.Pt(32, 85))
 }
 
 func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
-	for _, width := range []int{360, 390, 420} {
-		t.Run(fmt.Sprintf("%dw", width), func(t *testing.T) {
+	for _, width := range []float32{360, 390, 420} {
+		t.Run(fmt.Sprintf("%.0fw", width), func(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{
 				Origin:   imageviewer.Origin{Window: "w", Source: "composer", Item: "img-1"},
@@ -793,38 +787,35 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 			})
 
 			copied, removed := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				imageviewer.Viewer(c, &state, imageviewer.Options{
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{
 					ReduceMotion: true,
 					Actions: func() {
-						c.Key("copy")
-						button.StyleButton(c, ui.Button(c, "Copy"), button.Style{
+						button.StyleButton(ui.Button("Copy"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
-						}).OnClick(func() { copied++ })
-						c.Key("remove")
-						button.StyleButton(c, ui.Button(c, "Remove"), button.Style{
+						}).Key("copy").OnClick(func() { copied++ })
+						button.StyleButton(ui.Button("Remove"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
-						}).OnClick(func() { removed++ })
+						}).Key("remove").OnClick(func() { removed++ })
 					},
 				})
-			}, width, 640)
-			tt.SetLocale("en")
-			tt.Advance(250 * time.Millisecond)
+			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+			h.Advance(250 * time.Millisecond)
 
 			const padX = float32(10)
-			maxRight := float32(width) - padX + 0.5
+			maxRight := width - padX + 0.5
 			controls := []string{"Zoom out", "Zoom in", "Fit to window", "Actual size", "Copy", "Remove", "Close image viewer"}
 			boxes := make(map[string]ui.Rect, len(controls))
 			for _, label := range controls {
-				box, ok := tt.Find(label)
+				box, ok := h.Find(label)
 				if !ok {
-					t.Fatalf("toolbar control %q missing at width=%d", label, width)
+					t.Fatalf("toolbar control %q missing at width=%.0f", label, width)
 				}
 				if box.X < padX-0.5 || box.X+box.W > maxRight {
-					t.Fatalf("toolbar control %q out of viewport bounds at width=%d: box=%+v (allowed [%.1f, %.1f])",
+					t.Fatalf("toolbar control %q out of viewport bounds at width=%.0f: box=%+v (allowed [%.1f, %.1f])",
 						label, width, box, padX, maxRight)
 				}
 				boxes[label] = box
@@ -833,38 +824,38 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 				for j := i + 1; j < len(controls); j++ {
 					a, b := boxes[controls[i]], boxes[controls[j]]
 					if rectsOverlap(a, b) {
-						t.Fatalf("toolbar controls %q and %q overlap at width=%d: a=%+v b=%+v",
+						t.Fatalf("toolbar controls %q and %q overlap at width=%.0f: a=%+v b=%+v",
 							controls[i], controls[j], width, a, b)
 					}
 				}
 			}
 
 			// Footer metadata and title must stay inside the viewport margins too.
-			metaBox, ok := tt.Find("1200 × 800")
+			metaBox, ok := h.Find("1200 × 800")
 			if !ok {
-				t.Fatalf("footer metadata missing at width=%d", width)
+				t.Fatalf("footer metadata missing at width=%.0f", width)
 			}
 			if metaBox.X < padX-0.5 || metaBox.X+metaBox.W > maxRight {
-				t.Fatalf("footer metadata escaped narrow viewport %d: box=%+v", width, metaBox)
+				t.Fatalf("footer metadata escaped narrow viewport %.0f: box=%+v", width, metaBox)
 			}
 
 			// Caller actions and Fit/1:1 presets remain interactive via pointer.
-			if err := tt.Click("Actual size"); err != nil {
+			if err := h.Click("Actual size"); err != nil {
 				t.Fatal(err)
 			}
 			if state.IsFitted() {
-				t.Fatalf("Actual size (1:1) button did not zoom to 1:1 at width=%d", width)
+				t.Fatalf("Actual size (1:1) button did not zoom to 1:1 at width=%.0f", width)
 			}
-			if err := tt.Click("Fit to window"); err != nil {
+			if err := h.Click("Fit to window"); err != nil {
 				t.Fatal(err)
 			}
 			if !state.IsFitted() {
-				t.Fatalf("Fit to window button did not reset viewport at width=%d", width)
+				t.Fatalf("Fit to window button did not reset viewport at width=%.0f", width)
 			}
-			if err := tt.Click("Copy"); err != nil {
+			if err := h.Click("Copy"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("Remove"); err != nil {
+			if err := h.Click("Remove"); err != nil {
 				t.Fatal(err)
 			}
 			if copied != 1 || removed != 1 {
@@ -875,8 +866,8 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 }
 
 func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
-	for _, width := range []int{360, 480} {
-		t.Run(fmt.Sprintf("%dw", width), func(t *testing.T) {
+	for _, width := range []float32{360, 480} {
+		t.Run(fmt.Sprintf("%.0fw", width), func(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{
 				Origin: imageviewer.Origin{Window: "w", Source: "wide-actions", Item: "img-1"},
@@ -884,67 +875,64 @@ func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
 				Title:  "Wide actions specimen",
 			})
 			actionA, actionB := 0, 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				imageviewer.Viewer(c, &state, imageviewer.Options{
+			h := testkit.New(t, func() {
+				imageviewer.Viewer(&state, imageviewer.Options{
 					ReduceMotion: true,
 					Actions: func() {
-						c.Key("act-a")
-						button.StyleButton(c, ui.Button(c, "Download Full"), button.Style{
+						button.StyleButton(ui.Button("Download Full"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
-						}).Width(144).Shrink(0).OnClick(func() { actionA++ })
-						c.Key("act-b")
-						button.StyleButton(c, ui.Button(c, "Copy Markdown"), button.Style{
+						}).Key("act-a").Style(s.Width(144), s.NoShrink(true)).OnClick(func() { actionA++ })
+						button.StyleButton(ui.Button("Copy Markdown"), button.Style{
 							Variant: button.Quiet,
 							Size:    button.Small,
-						}).Width(144).Shrink(0).OnClick(func() { actionB++ })
+						}).Key("act-b").Style(s.Width(144), s.NoShrink(true)).OnClick(func() { actionB++ })
 					},
 				})
-			}, width, 640)
-			tt.SetLocale("en")
-			tt.Advance(250 * time.Millisecond)
+			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+			h.Advance(250 * time.Millisecond)
 
 			const padX = float32(10)
-			maxRight := float32(width) - padX + 0.5
+			maxRight := width - padX + 0.5
 			labels := []string{"Zoom out", "Zoom in", "Fit to window", "Actual size", "Download Full", "Copy Markdown", "Close image viewer"}
 			boxes := make(map[string]ui.Rect, len(labels))
 			for _, label := range labels {
-				box, ok := tt.Find(label)
+				box, ok := h.Find(label)
 				if !ok {
-					t.Fatalf("width=%d: missing control %q", width, label)
+					t.Fatalf("width=%.0f: missing control %q", width, label)
 				}
 				if box.X < padX-0.5 || box.X+box.W > maxRight || box.W <= 0 || box.H <= 0 {
-					t.Fatalf("width=%d: control %q out of bounds: box=%+v", width, label, box)
+					t.Fatalf("width=%.0f: control %q out of bounds: box=%+v", width, label, box)
 				}
 				boxes[label] = box
 			}
 			for i := 0; i < len(labels); i++ {
 				for j := i + 1; j < len(labels); j++ {
 					if rectsOverlap(boxes[labels[i]], boxes[labels[j]]) {
-						t.Fatalf("width=%d: controls %q (%+v) and %q (%+v) overlap",
+						t.Fatalf("width=%.0f: controls %q (%+v) and %q (%+v) overlap",
 							width, labels[i], boxes[labels[i]], labels[j], boxes[labels[j]])
 					}
 				}
 			}
-			if tt.FramePending() {
-				t.Fatalf("width=%d: stacked toolbar did not settle", width)
+			if h.FrameRequested() {
+				t.Fatalf("width=%.0f: stacked toolbar did not settle", width)
 			}
-			if err := tt.Click("Download Full"); err != nil {
+			if err := h.Click("Download Full"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.Click("Copy Markdown"); err != nil {
+			if err := h.Click("Copy Markdown"); err != nil {
 				t.Fatal(err)
 			}
 			if actionA != 1 || actionB != 1 {
-				t.Fatalf("width=%d: wide actions did not fire: a=%d b=%d", width, actionA, actionB)
+				t.Fatalf("width=%.0f: wide actions did not fire: a=%d b=%d", width, actionA, actionB)
 			}
-			if err := tt.Click("Close image viewer"); err != nil {
+			if err := h.Click("Close image viewer"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Advance(250 * time.Millisecond)
+			h.Advance(250 * time.Millisecond)
 			if state.IsOpen() {
-				t.Fatalf("width=%d: Close button did not dismiss viewer", width)
+				t.Fatalf("width=%.0f: Close button did not dismiss viewer", width)
 			}
 		})
 	}
@@ -962,14 +950,14 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{Image: bmp})
 			window := theme.NewAppearance(theme.AppearanceOptions{Mode: mode}).Theme
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(window)
-				ui.Box(c).Fill().Background(window.Background)
-				imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: true})
-			}, 640, 480)
-			tt.Advance(250 * time.Millisecond)
+			h := testkit.New(t, func() {
+				ui.Current().SetTheme(window)
+				ui.Box().Style(s.Size(s.Fill), s.Background(window.Background))
+				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+			}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+			h.Advance(250 * time.Millisecond)
 
-			pixels := tt.Image()
+			pixels := h.Image()
 			scrimPx := pixels.RGBAAt(40, 240)
 			if mode == theme.AppearanceBlack && (scrimPx.R != 0 || scrimPx.G != 0 || scrimPx.B != 0) {
 				t.Errorf("scrim lifts the OLED canvas to %v", scrimPx)
@@ -1001,18 +989,21 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 func TestInitiallyHiddenRouteWaitsForLayoutBeforeMountingDialog(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Title: "Photo", Image: solidBitmap(48, 48)})
-	hidden := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Hidden(hidden).Children(func() {
-			panel := imageviewer.Viewer(c, &state, imageviewer.Options{})
-			if hidden && panel.Valid() {
-				t.Fatal("modal was constructed before the hidden owner had layout")
-			}
+	hidden := ui.NewSignal(true)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
 		})
-	}, 560, 450)
-	hidden = false
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Photo"); !ok {
+	}, testkit.WithSize(560, 450))
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); ok {
+		t.Fatal("modal was exposed before the hidden owner became visible")
+	}
+	if h.FrameRequested() {
+		t.Fatal("initially hidden route requested animation frames")
+	}
+	hidden.Set(false)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); !ok {
 		t.Fatal("first visible layout did not present the requested image")
 	}
 }
@@ -1021,77 +1012,79 @@ func TestRetainedRouteSuspendsViewerAndRestoresSameRequest(t *testing.T) {
 	var state imageviewer.State
 	var req imageviewer.Request
 	item := imageviewer.Item{Title: "Image", Image: solidBitmap(1, 1)}
-	hidden := false
+	hidden := ui.NewSignal(false)
 	visits := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			imageviewer.Thumbnail(c, &state, item, imageviewer.ThumbnailOptions{
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{
 				Label: "Show image", Width: 96, Height: 80, ReduceMotion: true,
 				OnOpen: func(r imageviewer.Request) { req = r },
 			})
-			ui.Column(c).Grow(1).Hidden(hidden).Children(func() {
-				imageviewer.Viewer(c, &state, imageviewer.Options{})
+			ui.Column().Style(s.Grow(1)).Hidden(hidden).Children(func() {
+				imageviewer.Viewer(&state, imageviewer.Options{})
 			})
-			ui.Button(c, "Other route").OnClick(func() { visits++ })
+			ui.Button("Other route").OnClick(func() { visits++ })
 		})
-	}, 640, 480)
-	r, ok := tt.Find("Show image")
+	}, testkit.WithSize(640, 480))
+	r, ok := h.Find("Show image")
 	if !ok {
 		t.Fatal("missing thumbnail")
 	}
 	x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
-	thumbnailPixel := tt.Image().RGBAAt(x, y)
-	if err := tt.Click("Show image"); err != nil {
+	thumbnailPixel := h.Image().RGBAAt(x, y)
+	if err := h.Click("Show image"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image"); !ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Image"); !ok {
 		t.Fatal("missing open image")
 	}
-	hidden = true
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Image"); ok {
+	hidden.Set(true)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Image"); ok {
 		t.Fatal("hidden route retained its modal")
 	}
-	if got := tt.Image().RGBAAt(x, y); got != thumbnailPixel {
+	h.Frame()
+	if got := h.Image().RGBAAt(x, y); got != thumbnailPixel {
 		t.Fatalf("suspended viewer obscured the visible thumbnail: %v, want %v", got, thumbnailPixel)
 	}
-	if err := tt.Click("Other route"); err != nil || visits != 1 {
+	if err := h.Click("Other route"); err != nil || visits != 1 {
 		t.Fatalf("active route click: %v, calls %d", err, visits)
 	}
 	if !state.Apply(req, imageviewer.Item{Title: "Full resolution", Image: solidBitmap(80, 80)}) {
 		t.Fatal("suspending the surface invalidated the host request")
 	}
-	hidden = false
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Full resolution"); !ok || tt.FramePending() {
-		t.Fatalf("returning to the image: dialog visible %t, animation pending %t", ok, tt.FramePending())
+	hidden.Set(false)
+	h.Frame()
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Full resolution"); !ok || h.FrameRequested() {
+		t.Fatalf("returning to the image: dialog visible %t, animation pending %t", ok, h.FrameRequested())
 	}
 }
 
 func TestUnmountViewerDropsPaintedFlightAndModal(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(28, 20), Title: "Photo"})
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Background(ui.Hex("#ccddee"))
-		if mounted {
-			imageviewer.Viewer(c, &state, imageviewer.Options{})
-		}
-	}, 400, 300)
-	tt.Advance(time.Second)
-	canvas := ui.Hex("#ccddee")
-	r, g, b, a := tt.Image().At(4, 4).RGBA()
+	mounted := ui.NewSignal(true)
+	canvas := s.Hex("#ccddee")
+	h := testkit.New(t, func() {
+		ui.Box().Style(s.Size(s.Fill), s.Background(canvas))
+		ui.Show(mounted, func() {
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		})
+	}, testkit.WithSize(400, 300))
+	h.Advance(time.Second)
+	r, g, b, a := h.Image().At(4, 4).RGBA()
 	if r>>8 == uint32(canvas.R) && g>>8 == uint32(canvas.G) && b>>8 == uint32(canvas.B) && a>>8 == uint32(canvas.A) {
 		t.Fatal("viewer scrim did not paint")
 	}
-	mounted = false
-	tt.Frame()
-	img := tt.Image()
+	mounted.Set(false)
+	h.Frame()
+	img := h.Image()
 	outside := img.RGBAAt(4, 4)
 	if outside.R != canvas.R || outside.G != canvas.G || outside.B != canvas.B || outside.A != canvas.A || img.RGBAAt(200, 150) != outside {
 		t.Fatal("unmounted viewer kept its scrim or image flight painted")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleDialog, "Photo"); ok {
+	if _, ok := h.AccessByRole(ui.RoleDialog, "Photo"); ok {
 		t.Fatal("unmounted viewer retained its dialog")
 	}
 }
@@ -1100,44 +1093,50 @@ func TestViewerReducedMotionIsInstant(t *testing.T) {
 	for _, cause := range []string{"option", "system", "disabled", "window"} {
 		t.Run(cause, func(t *testing.T) {
 			var state imageviewer.State
-			disabled := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Box(c).Fill().Disabled(disabled).Children(func() {
-					imageviewer.Viewer(c, &state, imageviewer.Options{ReduceMotion: cause == "option"})
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Box().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
+					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: cause == "option"})
 				})
-			}, 640, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: cause == "system"}})
+			}, testkit.WithSize(640, 480), testkit.WithPreferences(ui.Preferences{ReduceMotion: cause == "system"}))
 			state.Open(imageviewer.Item{Image: solidBitmap(1000, 700)})
-			tt.Frame()
+			h.Frame()
 			if cause == "disabled" || cause == "window" {
-				tt.Advance(time.Second)
+				h.Advance(time.Second)
 				state.ZoomIn()
-				tt.Frame()
-				if !tt.FramePending() {
+				h.Frame()
+				if !h.FrameRequested() {
 					t.Fatal("zoom did not start")
 				}
-				disabled = cause == "disabled"
-				if cause == "window" {
-					tt.SetWindowHidden(true)
+				if cause == "disabled" {
+					disabled.Set(true)
+					h.Frame()
+					h.Frame()
 				}
-				tt.Frame()
+				if cause == "window" {
+					h.SetWindowHidden(true)
+					h.Frame()
+				}
 			}
-			if !state.IsOpen() || tt.FramePending() {
+			if !state.IsOpen() || h.FrameRequested() {
 				t.Fatal("viewer retained motion while open")
 			}
-			if disabled {
-				disabled = false
-				tt.Frame()
-				if tt.FramePending() {
+			if cause == "disabled" {
+				disabled.Set(false)
+				h.Frame()
+				h.Frame()
+				if h.FrameRequested() {
 					t.Fatal("enabling the owner resumed obsolete zoom")
 				}
 				return
 			}
 			state.Close()
-			tt.Frame()
+			h.Frame()
 			if cause == "window" {
-				tt.SetWindowHidden(false)
+				h.SetWindowHidden(false)
+				h.Frame()
 			}
-			if state.IsOpen() || tt.FramePending() {
+			if state.IsOpen() || h.FrameRequested() {
 				t.Fatal("viewer retained a timed reduced-motion exit")
 			}
 		})
@@ -1145,18 +1144,21 @@ func TestViewerReducedMotionIsInstant(t *testing.T) {
 }
 
 func TestThumbnailNonFiniteDimensionsUseDefaults(t *testing.T) {
-	var value float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		imageviewer.Thumbnail(c, new(imageviewer.State), imageviewer.Item{}, imageviewer.ThumbnailOptions{
-			Label: "Inspect", Width: value, Height: value, Radius: value,
+	value := ui.NewSignal[float32](0)
+	h := testkit.New(t, func() {
+		imageviewer.Thumbnail(new(imageviewer.State), imageviewer.Item{}, func() imageviewer.ThumbnailOptions {
+			v := value.Get()
+			return imageviewer.ThumbnailOptions{
+				Label: "Inspect", Width: v, Height: v, Radius: v,
+			}
 		})
-	}, 480, 320)
+	}, testkit.WithSize(480, 320))
 	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		value = float32(invalid)
-		tt.Frame()
-		got, ok := tt.Find("Inspect")
+		value.Set(float32(invalid))
+		h.Frame()
+		got, ok := h.Find("Inspect")
 		if !ok || got.W != 240 || got.H != 156 {
-			t.Fatalf("invalid dimensions %v: %+v", value, got)
+			t.Fatalf("invalid dimensions %v: %+v", invalid, got)
 		}
 	}
 }

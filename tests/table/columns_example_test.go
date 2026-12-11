@@ -4,21 +4,22 @@ import (
 	"fmt"
 	"maps"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/table"
 )
 
 func ExampleColumnLayout_columnsMenu() {
-	// All model fields belong to this table/window, outside its view.
-	var list ui.ListState
+	type projectRow struct{ ID, Name, Owner, Score string }
 	var layout table.ColumnLayout
-	var selected ui.Selection[string]
-	open := false
+	layoutSig := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+	selected := ui.NewSet[string]()
+	open := ui.NewSignal(false)
 	defaults := map[string]bool{"score": true}
 	hidden := maps.Clone(defaults)
-	rows := []struct{ ID, Name, Owner, Score string }{
+	visVer := ui.NewSignal(0)
+	rows := []projectRow{
 		{"aurora", "Aurora", "Emma Collins", "92"},
 		{"billing", "Billing", "Noah Williams", "86"},
 	}
@@ -27,61 +28,63 @@ func ExampleColumnLayout_columnsMenu() {
 		{ID: "owner", Title: "Owner", Width: 140},
 		{ID: "score", Title: "Score", Width: 90},
 	}
-	view := func(c *ui.Context) {
-		list.Key = func(row int) any { return rows[row].ID }
-		list.Selection, list.KeepOffset = &selected, true
-		columns := layout.Project(&list.Columns, catalog, hidden)
-		ui.Column(c).Fill().Gap(12).Children(func() {
-			checked := map[string]*bool{}
-			items := []menu.Entry{}
-			for _, col := range catalog {
-				on := !hidden[col.ID]
-				checked[col.ID] = &on
-				description := ""
-				if col.ID == "name" {
-					description = "Required, always visible"
-				}
-				items = append(items, menu.Entry{
-					ID: col.ID, Label: col.Title, Description: description,
-					Checked: &on, Disabled: col.ID == "name", KeepOpen: true,
-				})
-			}
-			c.Key("columns")
-			menu.DropdownMenu(c, &open, []menu.MenuGroup{
-				{ID: "fields", Items: items},
-				{ID: "defaults", Items: []menu.Entry{{ID: "restore", Label: "Restore default visible columns", KeepOpen: true}}},
-			}, menu.Options{
-				Label: "Columns", Trigger: button.Options{Style: button.Style{Size: button.Small}},
-				OnAction: func(id string) {
-					if id == "restore" {
-						hidden = maps.Clone(defaults)
-					} else if id != "name" {
-						hidden[id] = !*checked[id]
-					}
-				},
+
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(12)).Children(func() {
+			parts := button.MenuButton(open, "Columns", button.Options{
+				Style: button.Style{Size: button.Small},
 			})
-			c.Key("projects")
-			table.Table(c, &list, columns, len(rows), func(row, col int) {
-				project := rows[row]
-				switch columns[col].ID {
-				case "name":
-					ui.Text(c, project.Name)
-				case "owner":
-					ui.Text(c, project.Owner)
-				case "score":
-					ui.Text(c, project.Score)
+			parts.Popup(func(panel ui.Element) {
+				for _, col := range catalog {
+					colID := col.ID
+					on := ui.NewSignal(!hidden[colID])
+					item := parts.CheckItem(on).KeepOpen()
+					if colID == "name" {
+						item.Disabled(true)
+					}
+					item.OnClick(func() {
+						if colID != "name" {
+							hidden[colID] = !on.Peek()
+							visVer.Set(visVer.Peek() + 1)
+						}
+					}).Children(func() {
+						ui.Text(col.Title)
+					})
 				}
-			}, table.Options{Label: "Projects"}).Height(200)
+				parts.Item().KeepOpen().OnClick(func() {
+					hidden = maps.Clone(defaults)
+					visVer.Set(visVer.Peek() + 1)
+				}).Children(func() {
+					ui.Text("Restore default visible columns")
+				})
+			})
+
+			ui.DynamicOn(visVer.Get, func(_ int) {
+				lay := layoutSig.Peek()
+				columns := layout.Project(&lay, catalog, hidden)
+				table.Table(rows, func(r projectRow) string { return r.ID }, columns, func(project projectRow, col int) {
+					switch columns[col].ID {
+					case "name":
+						ui.Text(project.Name)
+					case "owner":
+						ui.Text(project.Owner)
+					case "score":
+						ui.Text(project.Score)
+					}
+				}, table.Options{Label: "Projects", Layout: layoutSig}).
+					SelectMany(selected).KeepOffset(true).Style(s.Height(200))
+			})
 		})
-	}
-	tt := ui.NewTester(view, 600, 420)
+	}, 600, 420)
+	defer tt.Close()
+
 	_ = tt.Click("Aurora")
 	_ = tt.Click("Columns")
 	owner, _ := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Owner")
-	tt.ClickAt(owner.Bounds.X+20, owner.Bounds.Y+owner.Bounds.H/2)
-	fmt.Println(hidden["owner"], open, selected.Has("aurora"))
+	tt.ClickAt(pt(owner.Bounds.X+20, owner.Bounds.Y+owner.Bounds.H/2))
+	fmt.Println(hidden["owner"], open.Peek(), selected.PeekHas("aurora"))
 	_ = tt.Click("Restore default visible columns")
-	fmt.Println(hidden["owner"], hidden["score"], selected.Has("aurora"))
+	fmt.Println(hidden["owner"], hidden["score"], selected.PeekHas("aurora"))
 	// Output:
 	// true true true
 	// false true true

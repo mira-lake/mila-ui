@@ -5,29 +5,38 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderViewerAppearance(t *testing.T, window *ui.Theme, appearance *theme.Appearance, item imageviewer.Item, width int) *ui.Tester {
+func renderViewerAppearance(t *testing.T, window *ui.Theme, appearance *theme.Appearance, item imageviewer.Item, width float32) *testkit.Harness {
 	t.Helper()
 	var state imageviewer.State
 	state.Open(item)
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, appearance)
-		c.SetTheme(window)
-		ui.Box(c).Fill().Background(ui.RGB(188, 180, 172))
-		imageviewer.Viewer(c, &state, imageviewer.Options{
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		if appearance != nil {
+			theme.AdoptAppearance(appearance)
+			if window != nil && window != appearance.Theme {
+				c.SetTheme(window)
+			}
+		} else if window != nil {
+			c.SetTheme(window)
+		}
+		ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(188, 180, 172)))
+		imageviewer.Viewer(&state, imageviewer.Options{
 			ReduceMotion: true,
-			Actions:      func() { ui.Button(c, "Save") },
+			Actions:      func() { ui.Button("Save") },
 		})
-	}, width, 400)
-	tt.SetLocale("en")
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Close image viewer"); !ok || !tt.HasText(item.Metadata) {
+	}, testkit.WithSize(width, 400), testkit.WithoutTheme())
+	h.SetLocale("en")
+	if _, ok := h.AccessByRole(ui.RoleButton, "Close image viewer"); !ok || !h.HasText(item.Metadata) {
 		t.Fatal("missing viewer toolbar or metadata")
 	}
-	return tt
+	return h
 }
 
 func TestViewerIgnoresForeignAppearance(t *testing.T) {
@@ -40,11 +49,11 @@ func TestViewerIgnoresForeignAppearance(t *testing.T) {
 	} {
 		window := theme.NewAppearance(theme.AppearanceOptions{Mode: pair.window}).Theme
 		foreign := theme.NewAppearance(theme.AppearanceOptions{Mode: pair.foreign, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
-		foreign.Overlay = ui.RGB(208, 67, 150).Alpha(float32(foreign.Overlay.A) / 255)
+		foreign.Overlay = s.RGB(208, 67, 150).Alpha(float32(foreign.Overlay.A) / 255)
 		for _, tc := range []struct {
 			name  string
 			item  imageviewer.Item
-			width int
+			width float32
 			text  string
 		}{
 			{"image", imageviewer.Item{Image: bitmap, Caption: "Figure caption"}, 640, "Figure caption"},
@@ -78,13 +87,13 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, PanelMaterial: theme.PanelTranslucent})
-			app.Overlay = ui.RGB(208, 67, 150).Alpha(float32(app.Overlay.A) / 255)
+			app.Overlay = s.RGB(208, 67, 150).Alpha(float32(app.Overlay.A) / 255)
 			// The appearance retains its explicit contrast setting with a custom native focus width.
 			app.Theme.FocusRingWidth = 2
-			tt := renderViewerAppearance(t, app.Theme, app, imageviewer.Item{Caption: "Figure caption", Metadata: "Figure metadata"}, 640)
+			h := renderViewerAppearance(t, app.Theme, app, imageviewer.Item{Caption: "Figure caption", Metadata: "Figure metadata"}, 640)
 			bounds := func(label string) ui.Rect {
 				t.Helper()
-				r, ok := tt.Find(label)
+				r, ok := h.Find(label)
 				if !ok {
 					t.Fatalf("missing %q", label)
 				}
@@ -102,14 +111,14 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 				{"status", image.Pt(int(status.X-4), int(status.Y+status.H/2)), image.Pt(int(status.X)-21, int(status.Y+status.H/2))},
 				{"caption", image.Pt(int(caption.X+caption.W/2), int(caption.Y+caption.H)+2), image.Pt(int(caption.X+caption.W/2), int(caption.Y+caption.H)+6)},
 			}
-			normal := tt.Image()
-			tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
-			opaque := tt.Image()
+			normal := h.Image()
+			h.SetPreferences(ui.Preferences{ReduceTransparency: true})
+			opaque := h.Image()
 			tok := app.Tokens()
 			face, edge := app.Overlay, tok.Border.Control
 			if mode == theme.AppearanceBlack {
 				edge = tok.OLEDFrameBorder(theme.OLEDFrameRest)
-				face = ui.RGB(0, 0, 0)
+				face = s.RGB(0, 0, 0)
 				if got := opaque.RGBAAt(640-16-14, 12); got != opaquePixel(edge) {
 					t.Errorf("OLED toolbar near-corner border = %v, want %v", got, edge)
 				}
@@ -134,6 +143,6 @@ func TestViewerMatchingAppearanceMaterial(t *testing.T) {
 	}
 }
 
-func opaquePixel(c ui.Color) color.RGBA {
+func opaquePixel(c s.Color) color.RGBA {
 	return color.RGBA{R: c.R, G: c.G, B: c.B, A: 255}
 }

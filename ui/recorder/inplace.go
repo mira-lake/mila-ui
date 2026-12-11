@@ -3,6 +3,7 @@ package recorder
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -17,192 +18,558 @@ const (
 	inPlacePulsePeriod = 1500 * time.Millisecond
 )
 
-type inPlaceStateKey struct{}
-
 type inPlaceState struct {
-	core         recordercore.InPlaceState
-	lateDisabled bool
+	core recordercore.InPlaceState
 	recordercore.ActionSlots
-	inputFn func(ui.InputEvent) bool
 }
 
-// handleInput remembers the action presented at pointer-down and consumes
-// key auto-repeat on Enter/Space so holding a key never crosses phases.
-func (s *inPlaceState) handleInput(ev ui.InputEvent) bool {
-	if ev.Kind == ui.InputKeyDown {
-		return s.core.ObserveKeyDown(ev.Mods == 0, ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace, ev.Repeat)
-	}
-	s.core.ObservePointer(ev.Button == 0, ev.Kind == ui.InputPointerDown, ev.Kind == ui.InputPointerUp, ev.Canceled)
-	return false
-}
-
-func (s *inPlaceState) inputHandler() func(ui.InputEvent) bool {
-	if s.inputFn == nil {
-		s.inputFn = s.handleInput
-	}
-	return s.inputFn
-}
-
-func (s *inPlaceState) actionCallback(action recordercore.InPlaceAction) func() {
+func (st *inPlaceState) actionCallback(action recordercore.InPlaceAction) func() {
 	switch action {
 	case recordercore.InPlaceStart:
-		if s.CanDispatch(recordercore.ActionStart) {
-			return s.StartAction()
+		if st.CanDispatch(recordercore.ActionStart) {
+			return st.StartAction()
 		}
 	case recordercore.InPlaceConfirm:
-		if s.CanDispatch(recordercore.ActionConfirm) {
-			return s.ConfirmAction()
+		if st.CanDispatch(recordercore.ActionConfirm) {
+			return st.ConfirmAction()
 		}
 	}
 	return nil
 }
 
-func inPlaceRecorder(c *ui.Context, o Options, phase Phase, metrics recorderMetrics, reduced, paused bool) ui.Element {
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	corePhase := recordercore.Phase(phase)
-	active := corePhase != recordercore.PhaseIdle
-	signal := recordercore.RecentInPlaceSamples(o.Samples)
+func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpts Options, focusOnMount bool) ui.Element {
+	ambientPace := motion.PaceOf(motion.CadenceAmbient)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	reduced := combineReduce(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 
-	root := ui.Row(c).Size(metrics.Slot, metrics.Slot).Shrink(0).
-		AlignItems(ui.Center).Justify(ui.Center).Role(ui.RoleGroup).
-		Label(recorderLabel(c, o.Label, "recorderLabel")).
-		Disabled(o.Disabled).Busy(phase == Processing)
-	watch := paintutil.BindDisabledWatch(c, root)
+	initPhase := recordercore.NormalizePhase(recordercore.Phase(initOpts.Phase))
+	root := ui.Row().Role(ui.RoleGroup)
+	if optsDyn {
+		root.Busy(func() bool {
+			return recordercore.NormalizePhase(recordercore.Phase(readOpts().Phase)) == recordercore.PhaseProcessing
+		})
+	} else {
+		root.Busy(initPhase == recordercore.PhaseProcessing)
+	}
+	bindLabel(root, c, optsDyn, initOpts.Label, "recorderLabel", func() string { return readOpts().Label })
 
-	tok := theme.TokensOf(c)
+	var ownDisFn func() bool
+	if !optsDyn {
+		if initOpts.Disabled {
+			root.Disabled(true)
+			ownDisFn = func() bool { return true }
+		}
+	} else {
+		root.AccessDisabled(func() bool { return readOpts().Disabled })
+	}
+
+	var (
+		pulseStop func()
+		glyphStop func()
+		pulseBox  ui.Element
+		glyphEl   ui.Element
+		b         ui.Element
+		st        inPlaceState
+	)
+
+	stopAllPacers := func() {
+		if pulseStop != nil {
+			pulseStop()
+		}
+		if glyphStop != nil {
+			glyphStop()
+		}
+	}
+
+	var probe *disabledProbe
+	probe = attachDisabledProbe(root, true, ownDisFn, func(dis bool) {
+		if dis {
+			stopAllPacers()
+		}
+		o := initOpts
+		if optsDyn {
+			o = ui.Untrack(readOpts)
+		}
+		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+		st.Refresh(recordercore.ActionAvailability{
+			Phase:       ph,
+			Unavailable: o.Disabled || dis || winHidden.Peek(),
+			HasStart:    o.OnStart != nil,
+			HasConfirm:  o.OnConfirm != nil,
+			HasCancel:   o.OnCancel != nil,
+		}, o.OnStart, o.OnConfirm, o.OnCancel)
+	}, nil, nil, nil)
+	tokens := probe.Tokens()
+
+	readMetrics := func() recorderMetrics {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		return metricsFor(o.Size, tokens.Get().Typography)
+	}
+	readCorePhase := func() recordercore.Phase {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		return recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+	}
+	readPlan := func() recordercore.InPlaceActionPlan {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		return recordercore.ResolveInPlaceAction(recordercore.Phase(o.Phase), o.Disabled, o.OnStart != nil, o.OnConfirm != nil)
+	}
+	readEffectiveDisabled := func() bool {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		plan := recordercore.ResolveInPlaceAction(recordercore.Phase(o.Phase), o.Disabled, o.OnStart != nil, o.OnConfirm != nil)
+		return o.Disabled || plan.NativeDisabled || probe.Get()
+	}
+	readControlDisabled := func() bool {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		return o.Disabled || probe.Get()
+	}
+	readEffectiveAction := func() recordercore.InPlaceAction {
+		if readControlDisabled() {
+			return recordercore.InPlaceNoAction
+		}
+		return readPlan().Action
+	}
+
+	root.Style(
+		s.NoShrink(true),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Dynamic(func() s.Attr {
+			m := readMetrics()
+			return s.Of(s.Width(m.Slot), s.Height(m.Slot))
+		}),
+	)
+
+	initPlan := recordercore.ResolveInPlaceAction(initPhase, initOpts.Disabled, initOpts.OnStart != nil, initOpts.OnConfirm != nil)
+	initPaused := winHidden.Peek() || !winActive.Peek() || initOpts.Disabled || initPlan.NativeDisabled
+	initSignal := recordercore.RecentInPlaceSamples(initOpts.Samples)
+	initSnap := st.core.SyncPhase(initPhase, initPlan.Action, c.Now(), reduced.Peek(), initPaused)
+	st.Refresh(recordercore.ActionAvailability{
+		Phase:       initPhase,
+		Unavailable: initOpts.Disabled || winHidden.Peek(),
+		HasStart:    initOpts.OnStart != nil,
+		HasConfirm:  initOpts.OnConfirm != nil,
+		HasCancel:   initOpts.OnCancel != nil,
+	}, initOpts.OnStart, initOpts.OnConfirm, initOpts.OnCancel)
+
+	curGlyphState := inPlaceGlyphState{
+		phase:      initPhase,
+		appearance: initOpts.Appearance,
+		snap:       initSnap,
+		signal:     initSignal,
+		metrics:    metricsFor(initOpts.Size, tokens.Peek().Typography),
+		disabled:   initOpts.Disabled || initPlan.NativeDisabled,
+		reduced:    reduced.Peek(),
+		paused:     initPaused,
+	}
+
+	var buttonHovered bool
+	wantInitFocus := focusOnMount && !initOpts.Disabled && !initPlan.NativeDisabled && !probe.DisabledNow()
+	showTooltipSig := ui.NewSignal(!wantInitFocus).OwnedWrite()
+
+	readReading := func() string {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		if recordercore.NormalizePhase(recordercore.Phase(o.Phase)) == recordercore.PhaseIdle {
+			return ""
+		}
+		return st.core.FormatElapsed(o.Elapsed)
+	}
+	if optsDyn {
+		root.Value(readReading)
+	} else if initPhase != recordercore.PhaseIdle {
+		root.Value(st.core.FormatElapsed(initOpts.Elapsed))
+	}
+
+	readLabelAndTip := func() (string, string) {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+		reading := ""
+		if ph != recordercore.PhaseIdle {
+			reading = st.core.FormatElapsed(o.Elapsed)
+		}
+		return inPlaceLabels(i18n.ResolveLocaleIn(c), o, ph, reading)
+	}
+
+	initMetrics := curGlyphState.metrics
 	root.Children(func() {
-		plan := recordercore.ResolveInPlaceAction(corePhase, o.Disabled, o.OnStart != nil, o.OnConfirm != nil)
+		btnStyle := button.Style{
+			Variant:          button.Quiet,
+			Size:             initMetrics.buttonSize,
+			IconOnly:         true,
+			ReduceMotionFunc: func() bool { return reduced.Get() || !readPlan().Interactive || readControlDisabled() },
+		}
+		if optsDyn {
+			btnStyle.DisabledFunc = func() bool { return readPlan().NativeDisabled }
+		} else {
+			btnStyle.Disabled = initPlan.NativeDisabled
+		}
+		b = button.StyleButton(ui.ButtonBase(), btnStyle)
+
+		initTok := tokens.Peek()
+		initTok.ConfigureFocusRing(b, false)
+		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+			if b.Valid() && next != nil {
+				next.ConfigureFocusRing(b, false)
+			}
+		})
+
+		b.DimDisabled(false)
+		if optsDyn {
+			b.Busy(func() bool { return readCorePhase() == recordercore.PhaseProcessing }).
+				Value(readReading)
+		} else {
+			b.Busy(initPhase == recordercore.PhaseProcessing)
+			if initPhase != recordercore.PhaseIdle {
+				b.Value(st.core.FormatElapsed(initOpts.Elapsed))
+			}
+		}
+		b.AccessDisabled(func() bool {
+			plan := readPlan()
+			return !readEffectiveDisabled() && plan.Action == recordercore.InPlaceNoAction
+		}).
+			Label(func() string {
+				lbl, _ := readLabelAndTip()
+				return lbl
+			}).
+			Tooltip(func() string {
+				if showTooltipSig.Get() {
+					_, tip := readLabelAndTip()
+					return tip
+				}
+				return ""
+			}).
+			Description(func() string {
+				if !showTooltipSig.Get() {
+					_, tip := readLabelAndTip()
+					return tip
+				}
+				return ""
+			})
+
+		b.Style(
+			s.Padding(0),
+			s.Align(s.Center),
+			s.Justify(s.Center),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.Dynamic(func() s.Attr {
+				o := initOpts
+				if optsDyn {
+					o = readOpts()
+				}
+				tok := *tokens.Get()
+				m := metricsFor(o.Size, tok.Typography)
+				ph := Phase(recordercore.NormalizePhase(recordercore.Phase(o.Phase)))
+				plan := readPlan()
+				effDis := o.Disabled || plan.NativeDisabled || probe.Get()
+				interactive := plan.Interactive && !o.Disabled && !probe.Get()
+
+				restBg, restEdge, restInk := inPlaceFaceColors(tok, o.Appearance, ph, effDis, false, false, false)
+				hoverBg, hoverEdge, hoverInk := inPlaceFaceColors(tok, o.Appearance, ph, effDis, interactive, false, false)
+				pressBg, pressEdge, pressInk := inPlaceFaceColors(tok, o.Appearance, ph, effDis, interactive, interactive, false)
+				_, _, focusInk := inPlaceFaceColors(tok, o.Appearance, ph, effDis, false, false, !effDis)
+				disBg, disEdge, disInk := inPlaceFaceColors(tok, o.Appearance, ph, true, false, false, false)
+
+				pressAttr := s.Pressed(s.Background(pressBg), s.BorderColor(pressEdge), s.TextColor(pressInk))
+				if !interactive {
+					pressAttr = s.Pressed(s.Background(restBg), s.BorderColor(restEdge), s.TextColor(restInk), s.Scale(1))
+				}
+				return s.Of(
+					s.Width(m.Slot),
+					s.Height(m.Slot),
+					s.Radius(m.Slot/2),
+					s.Background(restBg),
+					s.BorderColor(restEdge),
+					s.TextColor(restInk),
+					s.Hover(s.Background(hoverBg), s.BorderColor(hoverEdge), s.TextColor(hoverInk)),
+					pressAttr,
+					s.Focused(s.TextColor(focusInk)),
+					s.Disabled(s.Background(disBg), s.BorderColor(disEdge), s.TextColor(disInk), s.Scale(1)),
+				)
+			}),
+		)
+
+		// Guard against press-across-phase, press-then-ancestor-disable, and
+		// keyboard auto-repeat without writing b.Disabled.
+		var (
+			pressedAction   recordercore.InPlaceAction
+			hadFocusOnPress bool
+			rejectRelease   bool
+		)
+		ui.Watch(func() [2]int {
+			dis := 0
+			if readControlDisabled() {
+				dis = 1
+			}
+			return [2]int{int(readEffectiveAction()), dis}
+		}, func(next, _ [2]int) {
+			if pressedAction != recordercore.InPlaceNoAction && (recordercore.InPlaceAction(next[0]) != pressedAction || next[1] != 0) {
+				pressedAction = recordercore.InPlaceNoAction
+			}
+		})
+
+		readLiveControlDisabled := func() bool {
+			o := initOpts
+			if optsDyn {
+				o = ui.Untrack(readOpts)
+			}
+			return o.Disabled || probe.DisabledNow()
+		}
+		readLiveAction := func() recordercore.InPlaceAction {
+			if readLiveControlDisabled() {
+				return recordercore.InPlaceNoAction
+			}
+			return ui.Untrack(readPlan).Action
+		}
+		dispatchPrimary := func() {
+			if readLiveControlDisabled() || winHidden.Peek() {
+				return
+			}
+			act := readLiveAction()
+			if cb := st.actionCallback(act); cb != nil {
+				cb()
+			}
+		}
+
+		b.OnHover(func(in bool) {
+			buttonHovered = in
+			showTooltipSig.Set(st.core.SyncTooltip(false, b.Bounds().W > 0, in))
+		})
+		b.OnFocus(func(focused bool) {
+			if !focused && !showTooltipSig.Peek() {
+				showTooltipSig.Set(st.core.SyncTooltip(false, b.Bounds().W > 0, buttonHovered))
+			}
+		})
+		b.OnKey(func(ev ui.KeyEvent) bool {
+			rejectRelease = false
+			if ev.Mods == 0 && ev.Key == ui.KeyEscape {
+				if readLiveControlDisabled() || winHidden.Peek() || !st.CanDispatch(recordercore.ActionCancel) {
+					return false
+				}
+				if !ev.Repeat {
+					st.TriggerCancel()
+				}
+				return true
+			}
+			if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
+				if st.core.ObserveKeyDown(true, true, ev.Repeat) {
+					return true
+				}
+				if !ev.Repeat {
+					dispatchPrimary()
+				}
+				return true
+			}
+			return false
+		})
+		b.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerCancel {
+				st.core.ObservePointer(true, false, true, true)
+				pressedAction = recordercore.InPlaceNoAction
+				hadFocusOnPress = false
+				rejectRelease = false
+				return
+			}
+			if ev.Button != 0 {
+				return
+			}
+			switch ev.Kind {
+			case ui.PointerPress:
+				st.core.ObservePointer(true, true, false, false)
+				pressedAction = readLiveAction()
+				hadFocusOnPress = ui.Untrack(b.Focused)
+				rejectRelease = false
+			case ui.PointerRelease:
+				st.core.ObservePointer(true, false, true, false)
+				cur := readLiveAction()
+				lostFocus := hadFocusOnPress && !ui.Untrack(b.Focused)
+				rejectRelease = pressedAction == recordercore.InPlaceNoAction ||
+					pressedAction != cur ||
+					lostFocus ||
+					readLiveControlDisabled()
+				pressedAction = recordercore.InPlaceNoAction
+				hadFocusOnPress = false
+			}
+		})
+		b.OnClick(func() {
+			if rejectRelease {
+				rejectRelease = false
+				return
+			}
+			dispatchPrimary()
+		})
+
+		b.Children(func() {
+			// Passive inner acoustic breath ring painted strictly inside the fixed circle.
+			pulsePacer := newPaintPacer(c, func() ui.Element { return pulseBox })
+			pulseStop = pulsePacer.stop
+			pulseBox = ui.Box().
+				Style(absoluteFillStyle).
+				PassThrough(true).
+				IgnoreInput(true).
+				AccessHidden(true).
+				DimDisabled(false)
+			paintutil.RepaintOnWindowState(pulseBox)
+			pulseBox.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !rectVisible(p, r) {
+					pulsePacer.stop()
+					return
+				}
+				dis := curGlyphState.disabled || p.Disabled()
+				red := curGlyphState.reduced || p.ReduceMotion()
+				if curGlyphState.phase != recordercore.PhaseRecording || dis || red {
+					pulsePacer.stop()
+					return
+				}
+				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				paused := curGlyphState.paused || dis || winHidden.Peek() || !winActive.Peek()
+				pf := recordercore.SampleInPlacePulse(
+					toCoreRect(r), p.Now(), curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
+					curGlyphState.signal, paused, tok.Traits.StrokeElevation,
+				)
+				if !pf.Visible {
+					pulsePacer.stop()
+					return
+				}
+				if pf.NeedsFrame {
+					pulsePacer.request(p, ambientPace.Peek())
+				} else {
+					pulsePacer.stop()
+				}
+				blueMark := resolveColor(p.Theme(), tok.Accent.Blue.Mark)
+				p.Border(fromCoreRect(pf.Ring), blueMark.Alpha(pf.Alpha), 2.0, pf.Ring.H/2)
+			})
+
+			glyphEl, glyphStop = mountInPlaceGlyphs(c, b, tokens, func() inPlaceGlyphState {
+				return curGlyphState
+			})
+		})
+	})
+
+	type inPlaceSnap struct {
+		opts      Options
+		tok       *theme.Tokens
+		reduced   bool
+		winHidden bool
+		winActive bool
+		ancDis    bool
+	}
+	firstWatch := true
+	ui.WatchFunc(func() inPlaceSnap {
+		o := initOpts
+		if optsDyn {
+			o = readOpts()
+		}
+		return inPlaceSnap{
+			opts:      o,
+			tok:       tokens.Get(),
+			reduced:   reduced.Get(),
+			winHidden: winHidden.Get(),
+			winActive: winActive.Get(),
+			ancDis:    probe.Get(),
+		}
+	}, func(next, _ inPlaceSnap) {
+		o := next.opts
+		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+		plan := recordercore.ResolveInPlaceAction(ph, o.Disabled, o.OnStart != nil, o.OnConfirm != nil)
+		controlDis := o.Disabled || next.ancDis
+		effDis := o.Disabled || plan.NativeDisabled || next.ancDis
 		action := plan.Action
-		interactive := plan.Interactive
-
-		c.Key("inplace-action")
-		b := button.StyleButton(c, ui.ButtonBase(c), button.Style{
-			Variant:      button.Quiet,
-			Size:         metrics.buttonSize,
-			IconOnly:     true,
-			Disabled:     plan.NativeDisabled,
-			ReduceMotion: reduced || !interactive,
-		}).Size(metrics.Slot, metrics.Slot).Radius(metrics.Slot / 2).Padding(0).Center().
-			Busy(phase == Processing).DimDisabled(false)
-		tok.ConfigureFocusRing(b, false)
-
-		s := ui.Local(b, inPlaceStateKey{}, func() inPlaceState { return inPlaceState{} })
-		root.Draw(func(*ui.Painter, ui.Rect) { watch.Sample(c, &s.lateDisabled) })
-
-		var reading string
-		if active {
-			reading = s.core.FormatElapsed(o.Elapsed)
-			root.Value(reading)
-			b.Value(reading)
-		}
-		label, tip := inPlaceLabels(c, o, corePhase, reading)
-		b.Label(label).Description(tip)
-
-		// Respect ancestor Disabled(true) containers in addition to o.Disabled.
-		effectiveDisabled := o.Disabled || b.IsDisabled() || s.lateDisabled
-		controlDisabled := o.Disabled || root.IsDisabled() || s.lateDisabled
-		if controlDisabled {
+		if controlDis {
 			action = recordercore.InPlaceNoAction
-			interactive = false
 		}
-		if !effectiveDisabled && action == recordercore.InPlaceNoAction {
-			// Keep focus on the button during Processing (or confirm-less Recording)
-			// so Escape continues to cancel and assistive tech sees it as unavailable.
-			b.AccessDisabled(true).Scale(1, 1)
-		}
-
-		s.Refresh(recordercore.ActionAvailability{
-			Phase:       corePhase,
-			Unavailable: controlDisabled || c.WindowHidden(),
+		st.Refresh(recordercore.ActionAvailability{
+			Phase:       ph,
+			Unavailable: controlDis || next.winHidden,
 			HasStart:    o.OnStart != nil,
 			HasConfirm:  o.OnConfirm != nil,
 			HasCancel:   o.OnCancel != nil,
 		}, o.OnStart, o.OnConfirm, o.OnCancel)
 
-		animPaused := paused || effectiveDisabled
-		snap := s.core.SyncPhase(corePhase, action, c.Now(), reduced, animPaused)
+		animPaused := next.winHidden || !next.winActive || effDis
+		signal := recordercore.RecentInPlaceSamples(o.Samples)
+		metrics := metricsFor(o.Size, next.tok.Typography)
 
-		// Suppress the visual tooltip when the phase changes under a stationary pointer;
-		// restore it after the pointer leaves and returns. Accessible description remains.
-		_, _, over := b.PointerPosition()
-		if s.core.SyncTooltip(snap.PhaseChanged, b.Bounds().W > 0, over) {
-			b.Tooltip(tip)
+		if firstWatch {
+			firstWatch = false
+			return
 		}
 
-		if s.CanDispatch(recordercore.ActionCancel) {
-			b.OnShortcut(0, ui.KeyEscape, func() {
-				if !c.ShortcutRepeated() {
-					s.TriggerCancel()
-				}
-			})
+		snap := st.core.SyncPhase(ph, action, c.Now(), next.reduced, animPaused)
+		curGlyphState = inPlaceGlyphState{
+			phase:      ph,
+			appearance: o.Appearance,
+			snap:       snap,
+			signal:     signal,
+			metrics:    metrics,
+			disabled:   effDis,
+			reduced:    next.reduced,
+			paused:     animPaused,
 		}
 
-		hovered := interactive && b.Hovered()
-		pressed := interactive && b.Pressed()
-		focused := !effectiveDisabled && b.Focused()
-		bg, edge, ink := inPlaceFaceColors(tok, o.Appearance, phase, effectiveDisabled, hovered, pressed, focused)
-		b.Background(bg).Border(theme.BorderWidthBase, edge).TextColor(ink)
-
-		// Paint a restrained inner acoustic breath strictly inside the fixed circle.
-		if phase == Recording && !effectiveDisabled && !reduced {
-			blueMark := tok.Accent.Blue.Mark
-			strokeElevation := tok.Traits.StrokeElevation
-			started := snap.RecordingAt
-			snapSignal := signal
-			b.Draw(func(p *ui.Painter, r ui.Rect) {
-				if !rectVisible(p, r) {
-					return
-				}
-				pf := recordercore.SampleInPlacePulse(toCoreRect(r), p.Now(), started, inPlacePulsePeriod, snapSignal, animPaused || watch.Disabled(c), strokeElevation)
-				if !pf.Visible {
-					return
-				}
-				if pf.NeedsFrame {
-					motion.RequestFrame(p, ambientPace)
-				}
-				p.Stroke(fromCoreRect(pf.Ring), blueMark.Alpha(pf.Alpha), pf.Ring.H/2, 2.0)
-			})
+		if snap.PhaseChanged {
+			showTooltipSig.Set(st.core.SyncTooltip(true, b.Bounds().W > 0, buttonHovered))
 		}
-
-		inPlaceGlyphs(
-			c, b, tok, corePhase, snap,
-			ink, effectiveDisabled, reduced, animPaused, watch,
-			signal, metrics,
-		)
-
-		b.HandleInput(s.inputHandler())
-		_, held := b.PressedButton()
-		allow := s.core.AllowClick(action, held)
-		if cb := s.actionCallback(action); cb != nil && (allow || !b.Clicked()) {
-			b.OnClick(cb)
+		if animPaused || next.reduced {
+			stopAllPacers()
 		}
-	})
+		if pulseBox.Valid() {
+			pulseBox.Repaint()
+		}
+		if glyphEl.Valid() {
+			glyphEl.Repaint()
+		}
+	}, nil)
+
+	if wantInitFocus && b.Valid() {
+		b.Focus(ui.FocusOptions{PreventScroll: true})
+	}
 
 	return root
 }
 
-func inPlaceLabels(c *ui.Context, o Options, phase recordercore.Phase, reading string) (label, tip string) {
+func inPlaceLabels(locale string, o Options, phase recordercore.Phase, reading string) (label, tip string) {
 	switch phase {
 	case recordercore.PhaseRecording:
-		label = recorderLabel(c, o.ConfirmLabel, "recorderConfirm")
+		label = recorderLabelFor(locale, o.ConfirmLabel, "recorderConfirm")
 	case recordercore.PhaseProcessing:
-		label = recorderLabel(c, o.BusyLabel, "recorderBusy")
+		label = recorderLabelFor(locale, o.BusyLabel, "recorderBusy")
 	default:
-		label = recorderLabel(c, o.StartLabel, "recorderStart")
+		label = recorderLabelFor(locale, o.StartLabel, "recorderStart")
 	}
 	switch recordercore.ResolveInPlaceHint(phase, o.OnCancel != nil) {
 	case recordercore.InPlaceHintRecordingWithCancel:
-		tip = i18n.Text(c, "recorderInPlaceRecordingHint", map[string]any{
+		tip = i18n.TextFor(locale, "recorderInPlaceRecordingHint", map[string]any{
 			"label":   label,
 			"elapsed": reading,
 		})
 	case recordercore.InPlaceHintRecordingNoCancel:
-		tip = i18n.Text(c, "recorderInPlaceRecordingNoCancelHint", map[string]any{
+		tip = i18n.TextFor(locale, "recorderInPlaceRecordingNoCancelHint", map[string]any{
 			"label":   label,
 			"elapsed": reading,
 		})
 	case recordercore.InPlaceHintBusyWithCancel:
-		tip = i18n.Text(c, "recorderInPlaceBusyCancelHint", map[string]any{
+		tip = i18n.TextFor(locale, "recorderInPlaceBusyCancelHint", map[string]any{
 			"label": label,
 		})
 	default:

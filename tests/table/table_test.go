@@ -7,334 +7,332 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTableHostRowsColumnsAndCellState(t *testing.T) {
-	rows := []string{"a", "b", "c"}
-	columns := []ui.TableColumn{
+	rows := ui.NewSignalFunc([]string{"a", "b", "c"}, nil)
+	colsSig := ui.NewSignalFunc([]ui.TableColumn{
 		{ID: "name", Title: "Name", Width: 160, Sortable: true},
 		{ID: "note", Title: "Note", Width: 140, Sortable: true},
+	}, nil)
+	selected := ui.NewSet[string]()
+	sort := ui.NewSignal(ui.SortOrder{})
+	layout := ui.NewSignalFunc(ui.TableLayout{
+		Order:  []string{"note", "name"},
+		Widths: map[string]float32{"name": 190},
+	}, ui.TableLayout.Equal)
+	colVer := ui.NewSignal(0)
+	checkedMap := map[string]*ui.Signal[bool]{}
+	checkSig := func(id string) *ui.Signal[bool] {
+		if sig, ok := checkedMap[id]; ok {
+			return sig
+		}
+		sig := ui.NewSignal(false)
+		checkedMap[id] = sig
+		return sig
 	}
-	var selected ui.Selection[string]
-	var sort ui.SortOrder
-	cursor := -1
-	state := ui.ListState{
-		Key: func(i int) any { return rows[i] }, Label: func(i int) string { return "Row " + rows[i] },
-		Selected: &cursor, Selection: &selected, Sort: &sort, KeepOffset: true,
-		Columns: ui.TableLayout{Order: []string{"note", "name"}, Widths: map[string]float32{"name": 190}},
-	}
-	var handle ui.Handle
+
 	headerAction := ""
 	headerCalls := map[string]int{}
-	tt := ui.NewTester(func(c *ui.Context) {
-		headerCalls = map[string]int{}
-		state.HeaderCell = func(header ui.Element, col int) {
-			if !header.Valid() {
-				t.Fatal("header callback received an expired element")
-			}
-			id := columns[col].ID
-			headerCalls[id] = col
-			ui.Button(c, "Header action "+id).OnClick(func() { headerAction = id })
-		}
-		table.Table(c, &state, columns, len(rows), func(row, col int) {
-			id := rows[row] + "/" + columns[col].ID
-			box := ui.Column(c)
-			checked := ui.Local(box, "checked", func() bool { return false })
-			box.Children(func() {
-				ui.Text(c, id)
-				ui.Checkbox(c, checked, "Check "+id)
-			})
-		}, table.Options{Label: "Records", ReduceMotion: true}).Height(260).Bind(&handle)
-		state.HeaderCell = nil
-	}, 640, 360)
-	if a, ok := tt.AccessByRole(ui.RoleTable, "Records"); !ok || a.Bounds.H != 260 || !a.Multiselectable {
-		t.Fatalf("returned element lost native table configuration: %+v, present=%v", a, ok)
+	h := testkit.New(t, func() {
+		ui.DynamicOn(colVer.Get, func(_ int) {
+			cols := colsSig.Peek()
+			headerCalls = map[string]int{}
+			table.Table(rows, func(r string) string { return r }, cols, func(row string, col int) {
+				id := row + "/" + cols[col].ID
+				ui.Column().Children(func() {
+					ui.Text(id)
+					ui.Checkbox(checkSig(id), "Check "+id)
+				})
+			}, table.Options{
+				Label:        "Records",
+				ReduceMotion: true,
+				Layout:       layout,
+				Sort:         sort,
+				HeaderCell: func(header ui.Element, col int) {
+					if !header.Valid() {
+						t.Fatal("header callback received an expired element")
+					}
+					id := cols[col].ID
+					headerCalls[id] = col
+					ui.Button("Header action " + id).OnClick(func() { headerAction = id })
+				},
+			}).SelectMany(selected).KeepOffset(true).Style(s.Height(260))
+		})
+	}, testkit.WithSize(640, 360), testkit.WithMode(theme.AppearanceLight))
+
+	a := h.MustAccessByRole(ui.RoleTable, "Records")
+	if a.Bounds.H != 260 || !a.Multiselectable {
+		t.Fatalf("returned element lost native table configuration: %+v", a)
 	}
-	if err := tt.Click("b/name"); err != nil {
-		t.Fatal(err)
+	h.MustClick("b/name")
+	h.MustClick("Check b/note")
+	if selected.PeekLen() != 1 || !selected.PeekHas("b") {
+		t.Fatalf("cell action changed native selection: len=%d hasB=%v", selected.PeekLen(), selected.PeekHas("b"))
 	}
-	if err := tt.Click("Check b/note"); err != nil {
-		t.Fatal(err)
+
+	// Replace and reorder rows and columns. Retained state follows row and column IDs.
+	rows.Set([]string{"c", "a", "b", "d"})
+	oldCols := colsSig.Peek()
+	nextCols := []ui.TableColumn{oldCols[1], oldCols[0]}
+	nextCols[1].Title = "Renamed"
+	nextCols[1].Width = 90
+	colsSig.Set(nextCols)
+	colVer.Set(1)
+	h.Frame()
+
+	if selected.PeekLen() != 1 || !selected.PeekHas("b") {
+		t.Fatalf("replacement lost selected identity: len=%d", selected.PeekLen())
 	}
-	if cursor != 1 || selected.Len() != 1 || !selected.Has("b") {
-		t.Fatalf("cell action changed native selection: cursor=%d selection=%v", cursor, selected)
-	}
-	// Replace and reorder both caller slices. Retained state follows row and
-	// column IDs, while callbacks still receive indexes into the supplied slices.
-	rows = []string{"c", "a", "b", "d"}
-	columns = []ui.TableColumn{columns[1], columns[0]}
-	columns[1].Title = "Renamed"
-	columns[1].Width = 90
-	tt.Frame()
-	if cursor != 2 || selected.Len() != 1 || !selected.Has("b") {
-		t.Fatalf("replacement lost selected identity: cursor=%d selection=%v", cursor, selected)
-	}
-	if a, ok := tt.AccessByRole(ui.RoleCheckBox, "Check b/note"); !ok || !a.Checked {
-		t.Fatalf("cell-local state did not follow both stable IDs: %+v, present=%v", a, ok)
+	if cb, ok := h.AccessByRole(ui.RoleCheckBox, "Check b/note"); !ok || !cb.Checked {
+		t.Fatalf("cell-local state did not follow both stable IDs: %+v, present=%v", cb, ok)
 	}
 	for id, want := range map[string]int{"note": 0, "name": 1} {
 		if got, ok := headerCalls[id]; !ok || got != want {
 			t.Fatalf("header %q received supplied index %d, want %d (present=%v)", id, got, want, ok)
 		}
 	}
-	name, nameOK := tt.AccessByRole(ui.RoleColumnHeader, "Renamed")
-	note, noteOK := tt.AccessByRole(ui.RoleColumnHeader, "Note")
-	if !nameOK || !noteOK || name.Bounds.W != 190 || note.Bounds.X >= name.Bounds.X {
+	name := h.MustAccessByRole(ui.RoleColumnHeader, "Renamed")
+	note := h.MustAccessByRole(ui.RoleColumnHeader, "Note")
+	if name.Bounds.W != 190 || note.Bounds.X >= name.Bounds.X {
 		t.Fatalf("native persisted layout no longer follows IDs: name=%+v note=%+v", name, note)
 	}
-	if err := tt.Click("Header action note"); err != nil {
-		t.Fatal(err)
+
+	h.MustClick("Header action note")
+	if headerAction != "note" || sort.Peek() != (ui.SortOrder{}) {
+		t.Fatalf("independent header action also sorted: action=%q sort=%+v", headerAction, sort.Peek())
 	}
-	if headerAction != "note" || sort != (ui.SortOrder{}) {
-		t.Fatalf("independent header action also sorted: action=%q sort=%+v", headerAction, sort)
+	h.ClickAt(pt(name.Bounds.X+4, name.Bounds.Y+name.Bounds.H/2))
+	if sort.Peek() != (ui.SortOrder{Column: "name"}) || !slices.Equal(rows.Peek(), []string{"c", "a", "b", "d"}) {
+		t.Fatalf("header must request sort without reordering host data: sort=%+v rows=%v", sort.Peek(), rows.Peek())
 	}
-	// The header's center belongs to its independent button; press its
-	// title-side padding to request the native header sort.
-	tt.ClickAt(name.Bounds.X+4, name.Bounds.Y+name.Bounds.H/2)
-	if sort != (ui.SortOrder{Column: "name"}) || !slices.Equal(rows, []string{"c", "a", "b", "d"}) {
-		t.Fatalf("header must request sort without reordering host data: sort=%+v rows=%v", sort, rows)
+	if renamed := h.MustAccessByRole(ui.RoleColumnHeader, "Renamed"); renamed.Sort != ui.SortAscending {
+		t.Fatalf("native sort accessibility lost: %+v", renamed)
 	}
-	if a, ok := tt.AccessByRole(ui.RoleColumnHeader, "Renamed"); !ok || a.Sort != ui.SortAscending {
-		t.Fatalf("native sort accessibility lost: %+v, present=%v", a, ok)
+
+	// Replacing a column's identity renders the new column cleanly.
+	cols2 := slices.Clone(colsSig.Peek())
+	cols2[0] = ui.TableColumn{ID: "extra", Title: "Extra", Width: 120}
+	colsSig.Set(cols2)
+	colVer.Set(2)
+	h.Frame()
+	if !h.HasText("b/extra") || h.HasText("b/note") {
+		t.Fatal("column replacement was not reflected")
 	}
-	// Mutating the same column backing array must take effect without a
-	// pointer/length-based cache, including replacing a column's identity.
-	columns[0] = ui.TableColumn{ID: "extra", Title: "Extra", Width: 120}
-	tt.Frame()
-	if !tt.HasText("b/extra") || tt.HasText("b/note") {
-		t.Fatal("in-place column replacement was not reflected")
+	if cb, ok := h.AccessByRole(ui.RoleCheckBox, "Check b/extra"); !ok || cb.Checked {
+		t.Fatalf("new column inherited removed column state: %+v, present=%v", cb, ok)
 	}
-	if a, ok := tt.AccessByRole(ui.RoleCheckBox, "Check b/extra"); !ok || a.Checked {
-		t.Fatalf("new column inherited removed column state: %+v, present=%v", a, ok)
-	}
-	rows = []string{"b", "e"}
-	tt.Frame()
-	if cursor != 0 || !selected.Has("b") || !tt.HasText("e/extra") || state.HeaderCell != nil {
-		t.Fatal("row replacement or caller-owned callback cleanup was lost")
+	rows.Set([]string{"b", "e"})
+	h.Frame()
+	if !selected.PeekHas("b") || !h.HasText("e/extra") {
+		t.Fatal("row replacement lost selection or new row")
 	}
 }
 
 func TestTableParentDisabledAndIndependentActions(t *testing.T) {
 	rows := []string{"Alpha", "Beta"}
-	var selection ui.Selection[string]
-	var sort ui.SortOrder
-	state := ui.ListState{
-		Key: func(i int) any { return rows[i] }, Selection: &selection, Sort: &sort,
-	}
-	disabled, checked, actions := true, false, 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Disabled(disabled).Children(func() {
-			table.Table(c, &state, []ui.TableColumn{{ID: "name", Title: "Name", Width: 300, Sortable: true}}, len(rows), func(row, col int) {
-				ui.Text(c, rows[row])
-				if row == 0 {
-					ui.Button(c, "Open").OnClick(func() { actions++ })
-					ui.Checkbox(c, &checked, "Check Alpha")
+	selection := ui.NewSet[string]()
+	sort := ui.NewSignal(ui.SortOrder{})
+	disabled := ui.NewSignal(true)
+	checked := ui.NewSignal(false)
+	actions := 0
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
+			table.Table(rows, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 300, Sortable: true},
+			}, func(row string, _ int) {
+				ui.Text(row)
+				if row == "Alpha" {
+					ui.Button("Open").OnClick(func() { actions++ })
+					ui.Checkbox(checked, "Check Alpha")
 				}
-			}, table.Options{Label: "Records", ReduceMotion: true}).Height(200)
+			}, table.Options{Label: "Records", ReduceMotion: true, Sort: sort}).
+				SelectMany(selection).
+				Style(s.Height(200))
 		})
-	}, 480, 300)
+	}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
+
 	for _, label := range []string{"Name", "Alpha", "Open", "Check Alpha"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
+		h.Click(label)
 	}
-	if actions != 0 || checked || selection.Len() != 0 || sort != (ui.SortOrder{}) {
-		t.Fatalf("disabled parent accepted input: actions=%d checked=%v selection=%v sort=%+v", actions, checked, selection, sort)
+	if actions != 0 || checked.Peek() || selection.PeekLen() != 0 || sort.Peek() != (ui.SortOrder{}) {
+		t.Fatalf("disabled parent accepted input: actions=%d checked=%v selection=%d sort=%+v", actions, checked.Peek(), selection.PeekLen(), sort.Peek())
 	}
-	if a, ok := tt.AccessByRole(ui.RoleButton, "Open"); !ok || !a.Disabled {
-		t.Fatalf("disabled action accessibility lost: %+v, present=%v", a, ok)
+	if a := h.MustAccessByRole(ui.RoleButton, "Open"); !a.Disabled {
+		t.Fatalf("disabled action accessibility lost: %+v", a)
 	}
-	disabled = false
-	tt.Frame()
-	for _, label := range []string{"Open", "Check Alpha"} {
-		if err := tt.Click(label); err != nil {
-			t.Fatal(err)
-		}
+
+	disabled.Set(false)
+	h.Frame()
+	h.MustClick("Open")
+	h.MustClick("Check Alpha")
+	if actions != 1 || !checked.Peek() || selection.PeekLen() != 0 {
+		t.Fatalf("cell actions also chose their row: actions=%d checked=%v selection=%d", actions, checked.Peek(), selection.PeekLen())
 	}
-	if actions != 1 || !checked || selection.Len() != 0 {
-		t.Fatalf("cell actions also chose their row: actions=%d checked=%v selection=%v", actions, checked, selection)
+	h.MustClick("Beta")
+	h.Key(0, ui.KeyHome)
+	if selection.PeekLen() != 1 || !selection.PeekHas("Alpha") || actions != 1 {
+		t.Fatalf("native row keyboard ownership lost: actions=%d hasAlpha=%v", actions, selection.PeekHas("Alpha"))
 	}
-	if err := tt.Click("Beta"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Key(0, ui.KeyHome)
-	if selection.Len() != 1 || !selection.Has("Alpha") || actions != 1 {
-		t.Fatalf("native row keyboard ownership lost: actions=%d selection=%v", actions, selection)
-	}
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
-		t.Fatal(err)
-	}
-	if selection.Len() != 2 || !selection.Has("Alpha") || !selection.Has("Beta") {
-		t.Fatal("native modifier selection replaced the first row")
+	h.HoldModifiers(ui.Cmd)
+	h.MustClick("Beta")
+	h.HoldModifiers(0)
+	if selection.PeekLen() != 2 || !selection.PeekHas("Alpha") || !selection.PeekHas("Beta") {
+		t.Fatalf("native modifier selection replaced the first row: len=%d", selection.PeekLen())
 	}
 }
 
 func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
-	rows := []string{"a", "b"}
-	columns := []ui.TableColumn{
+	rows := ui.NewSignalFunc([]string{"a", "b"}, nil)
+	colsSig := ui.NewSignalFunc([]ui.TableColumn{
 		{ID: "name", Title: "Name", Width: 160},
 		{ID: "note", Title: "Note", Width: 160},
-	}
+	}, nil)
+	colVer := ui.NewSignal(0)
+	layout := ui.NewSignalFunc(ui.TableLayout{Order: []string{"note", "name"}}, ui.TableLayout.Equal)
 	header, cell := "", ""
-	state := ui.ListState{
-		Key:     func(i int) any { return rows[i] },
-		Columns: ui.TableLayout{Order: []string{"note", "name"}},
-	}
-	state.HeaderMenu = func(m *ui.Menu, col int) {
-		if col == -1 {
-			if m.Item("Inspect header area").Chosen() {
-				header = "blank"
-			}
-			return
-		}
-		if m.Item("Inspect column").Chosen() {
-			header = columns[col].ID
-		}
-	}
-	state.CellMenu = func(m *ui.Menu, row, col int) {
-		if m.Item("Inspect record").Chosen() {
-			cell = rows[row] + "/" + columns[col].ID
-		}
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		table.Table(c, &state, columns, len(rows), func(row, col int) {
-			ui.Text(c, rows[row]+"/"+columns[col].ID)
-		}, table.Options{Label: "Records", ReduceMotion: true}).Height(200)
-	}, 400, 280)
-	rows = []string{"b", "a"}
-	columns = []ui.TableColumn{columns[1], columns[0]}
-	tt.Frame()
-	if err := tt.RightClick("Name"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("Inspect column"); err != nil {
-		t.Fatal(err)
-	}
+
+	h := testkit.New(t, func() {
+		ui.DynamicOn(colVer.Get, func(_ int) {
+			cols := colsSig.Peek()
+			table.Table(rows, func(r string) string { return r }, cols, func(row string, col int) {
+				ui.Text(row + "/" + cols[col].ID)
+			}, table.Options{Label: "Records", ReduceMotion: true, Layout: layout}).
+				HeaderMenu(func(m *ui.Menu, col int) {
+					if col == -1 {
+						m.Item("Inspect header area").OnClick(func() { header = "blank" })
+						return
+					}
+					id := cols[col].ID
+					m.Item("Inspect column").OnClick(func() { header = id })
+				}).
+				CellMenu(func(m *ui.Menu, row string, col int) {
+					id := row + "/" + cols[col].ID
+					m.Item("Inspect record").OnClick(func() { cell = id })
+				}).
+				Style(s.Height(200))
+		})
+	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceLight))
+
+	rows.Set([]string{"b", "a"})
+	oldCols := colsSig.Peek()
+	colsSig.Set([]ui.TableColumn{oldCols[1], oldCols[0]})
+	colVer.Set(1)
+	h.Frame()
+
+	h.RightClick("Name")
+	h.ChooseMenuItem("Inspect column")
 	if header != "name" {
 		t.Fatalf("header menu used visual or obsolete supplied index: %q", header)
 	}
-	name, ok := tt.Find("Name")
-	if !ok {
-		t.Fatal("missing Name header")
-	}
-	tt.RightClickAt(370, name.Y+name.H/2)
-	if err := tt.ChooseMenuItem("Inspect header area"); err != nil {
-		t.Fatal(err)
-	}
+	name := h.MustFind("Name")
+	h.RightClickAt(pt(370, name.Y+name.H/2))
+	h.ChooseMenuItem("Inspect header area")
 	if header != "blank" {
 		t.Fatalf("blank header menu did not receive its own action: %q", header)
 	}
-	if err := tt.RightClick("b/note"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.ChooseMenuItem("Inspect record"); err != nil {
-		t.Fatal(err)
-	}
+	h.RightClick("b/note")
+	h.ChooseMenuItem("Inspect record")
 	if cell != "b/note" {
 		t.Fatalf("cell menu used visual or obsolete supplied indexes: %q", cell)
 	}
 }
 
 func TestTableEmptyHeaderAndRemount(t *testing.T) {
-	for _, retained := range []bool{false, true} {
-		t.Run(fmt.Sprintf("retained=%v", retained), func(t *testing.T) {
-			var list ui.ListState
-			var state *ui.ListState
-			if retained {
-				state = &list
-			}
-			count, shown, cells := 0, true, 0
-			message := "No records"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				if !shown {
-					return
-				}
-				table.Table(c, state, []ui.TableColumn{{ID: "name", Title: "Name"}}, count, func(row, col int) {
-					cells++
-					ui.Text(c, "Alpha")
-				}, table.Options{Label: "Records", EmptyMessage: message}).Height(180)
-			}, 400, 260)
-			head, headOK := tt.AccessByRole(ui.RoleColumnHeader, "Name")
-			empty, emptyOK := tt.AccessByRole(ui.RoleStatus, message)
-			if !headOK || !emptyOK || cells != 0 || empty.Bounds.Y <= head.Bounds.Y+head.Bounds.H || empty.Bounds.Y+empty.Bounds.H > 180 {
-				t.Fatalf("empty table obscured its native header/viewport: head=%+v empty=%+v cells=%d", head, empty, cells)
-			}
-			count = 1
-			tt.Frame()
-			if !tt.HasText("Alpha") || tt.HasText(message) || cells == 0 {
-				t.Fatal("empty overlay survived host data replacement")
-			}
-			shown = false
-			tt.Frame()
-			tt.Advance(time.Second)
-			if tt.FramePending() {
-				t.Fatal("unmounted table requests idle frames")
-			}
-			count, shown, message = 0, true, ""
-			tt.Frame()
-			if _, ok := tt.AccessByRole(ui.RoleStatus, "暂无数据"); !ok || !tt.HasText("Name") {
-				t.Fatal("remounted table lost its default empty state or header")
-			}
+	items := ui.NewSignalFunc([]string{}, nil)
+	shown := ui.NewSignal(true)
+	message := ui.NewSignal("No records")
+	cells := 0
+
+	h := testkit.New(t, func() {
+		ui.Show(shown, func() {
+			table.Table(items, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name"},
+			}, func(row string, _ int) {
+				cells++
+				ui.Text(row)
+			}, table.Options{
+				Label:            "Records",
+				EmptyMessageFunc: message.Get,
+			}).Style(s.Height(180))
 		})
+	}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceLight))
+
+	head := h.MustAccessByRole(ui.RoleColumnHeader, "Name")
+	empty := h.MustAccessByRole(ui.RoleStatus, "No records")
+	if cells != 0 || empty.Bounds.Y <= head.Bounds.Y+head.Bounds.H || empty.Bounds.Y+empty.Bounds.H > 180 {
+		t.Fatalf("empty table obscured its native header/viewport: head=%+v empty=%+v cells=%d", head, empty, cells)
+	}
+
+	items.Set([]string{"Alpha"})
+	h.Frame()
+	if !h.HasText("Alpha") || h.HasText("No records") || cells == 0 {
+		t.Fatal("empty overlay survived host data replacement")
+	}
+
+	shown.Set(false)
+	h.Frame()
+	h.Advance(time.Second)
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+		t.Fatalf("unmounted table requests idle frames/timers: req=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
+	}
+
+	items.Set(nil)
+	message.Set("")
+	shown.Set(true)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleStatus, "暂无数据"); !ok || !h.HasText("Name") {
+		t.Fatalf("remounted table lost its default empty state or header: texts=%v", h.Texts())
 	}
 }
 
 func TestTableViewportWorkAndIdle(t *testing.T) {
 	const count = 10000
+	items := make([]int, count)
+	for i := range items {
+		items[i] = i
+	}
 	columns := make([]ui.TableColumn, 12)
 	for col := range columns {
 		columns[col] = ui.TableColumn{ID: fmt.Sprint(col), Title: fmt.Sprintf("Field %d", col), Width: 120}
 	}
-	state := ui.ListState{Key: func(i int) any { return i }, KeepOffset: true}
 	built := map[int]int{}
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		built = map[int]int{}
-		table.Table(c, &state, columns, count, func(row, col int) {
+	var tbl *ui.TableElement[int, int]
+
+	h := testkit.New(t, func() {
+		tbl = table.Table(items, func(r int) int { return r }, columns, func(row, col int) {
 			built[row]++
-			ui.Text(c, fmt.Sprintf("%d/%d", row, col)).Height(30)
-		}, table.Options{Label: "Records"}).Height(240)
-	}, 390, 320)
+			ui.Text(fmt.Sprintf("%d/%d", row, col)).Style(s.Height(30))
+		}, table.Options{Label: "Records"}).KeepOffset(true).Style(s.Height(240))
+	}, testkit.WithSize(390, 320), testkit.WithMode(theme.AppearanceLight))
+
 	for _, target := range []int{0, 5000, 9990} {
-		state.ScrollTo(target, ui.Start)
-		tt.Frame()
-		if len(built) == 0 || len(built) > 24 {
-			t.Fatalf("target %d materialized %d/%d rows", target, len(built), count)
+		built = map[int]int{}
+		tbl.Rows.ScrollTo(target, s.Start)
+		h.Frame()
+		first, last := tbl.Rows.Visible()
+		if last <= first || last-first > 24 {
+			t.Fatalf("target %d materialized %d..%d rows", target, first, last)
 		}
-		if built[target] != len(columns) {
+		if target > 0 && built[target] != len(columns) {
 			t.Fatalf("target %d built %d cells, want all %d supplied fields", target, built[target], len(columns))
 		}
-		t.Logf("target=%d materialized rows=%d columns/row=%d", target, len(built), len(columns))
 	}
-	tt.Scroll(180, 120, 1500, 0)
-	last, ok := tt.AccessByRole(ui.RoleColumnHeader, "Field 11")
-	if !ok || last.Bounds.W == 0 || last.Bounds.X < 0 || last.Bounds.X+last.Bounds.W > 390 {
-		t.Fatalf("last supplied column is not reachable: %+v, present=%v", last, ok)
+	h.Scroll(pt(180, 120), 1500, 0)
+	h.Frame()
+	last := h.MustAccessByRole(ui.RoleColumnHeader, "Field 11")
+	if last.Bounds.W == 0 || last.Bounds.X < 0 || last.Bounds.X+last.Bounds.W > 390 {
+		t.Fatalf("last supplied column is not reachable: %+v", last)
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
-		t.Fatal("stationary table keeps requesting frames")
-	}
-	before := builds
-	tt.Advance(time.Second)
-	if builds != before {
-		t.Fatalf("idle table rebuilt %d times", builds-before)
-	}
-}
-
-func TestTableNegativeCountShowsEmptyState(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		table.Table(c, nil, []ui.TableColumn{{ID: "name", Title: "Name"}}, -1, func(int, int) {
-			t.Fatal("negative row count called cell builder")
-		}, table.Options{Label: "Records", EmptyMessage: "Nothing here"}).Height(160)
-	}, 300, 200)
-	if !tt.HasText("Nothing here") || !tt.HasText("Name") {
-		t.Fatal("negative count did not render the empty table and its header")
+	h.Advance(time.Second)
+	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+		t.Fatalf("stationary table keeps requesting frames/timers: req=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
 	}
 }
 
@@ -352,72 +350,49 @@ func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
 			col := test.column
 			col.ID, col.Title = "name", "Name"
 			columns := []ui.TableColumn{col, {ID: "note", Title: "Note", Width: 110}}
-			state := ui.ListState{Columns: ui.TableLayout{Widths: test.widths}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				table.Table(c, &state, columns, 1, func(_ int, col int) {
-					ui.Text(c, []string{"Alpha", "Ready"}[col])
-				}, table.Options{Label: "Records"}).Height(160)
-			}, 310, 200)
-			header, ok := tt.AccessByRole(ui.RoleColumnHeader, "Name")
-			if !ok || !(header.Bounds.W >= 16 && header.Bounds.W <= 200) || !tt.HasText("Alpha") || !tt.HasText("Ready") {
-				t.Fatalf("nonfinite width stranded content: header=%+v, text=%v", header.Bounds, tt.Texts())
+			layout := ui.NewSignalFunc(ui.TableLayout{Widths: test.widths}, ui.TableLayout.Equal)
+			h := testkit.New(t, func() {
+				table.Table([]int{0}, func(r int) int { return r }, columns, func(_ int, col int) {
+					ui.Text([]string{"Alpha", "Ready"}[col])
+				}, table.Options{Label: "Records", Layout: layout}).Style(s.Height(160))
+			}, testkit.WithSize(310, 200), testkit.WithMode(theme.AppearanceLight))
+
+			header := h.MustAccessByRole(ui.RoleColumnHeader, "Name")
+			if !(header.Bounds.W >= 16 && header.Bounds.W <= 200) || !h.HasText("Alpha") || !h.HasText("Ready") {
+				t.Fatalf("nonfinite width stranded content: header=%+v, text=%v", header.Bounds, h.Texts())
 			}
-			if test.widths != nil && (!math.IsNaN(float64(test.widths["name"])) || state.Columns.Widths["note"] != 110) {
-				t.Fatal("repair changed the original width map or lost an unrelated saved width")
+			if test.widths != nil {
+				if !math.IsNaN(float64(test.widths["name"])) || layout.Peek().Widths["note"] != 110 {
+					t.Fatal("repair changed the original width map or lost an unrelated saved width")
+				}
 			}
 		})
 	}
 }
 
-func TestHeaderCellNestedOverrides(t *testing.T) {
-	cols := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "note", Title: "Note"}}
-	var state ui.ListState
-	var calls []string
-	state.HeaderCell = func(ui.Element, int) { calls = append(calls, "original") }
-	tt := ui.NewTester(func(c *ui.Context) {
-		calls = nil
-		outer := func(_ ui.Element, col int) {
-			calls = append(calls, "outer "+cols[col].ID)
-			if col == 0 {
-				// A ListState may appear only once per native window build.
-				innerCalled := false
-				ui.NewTester(func(inner *ui.Context) {
-					table.Table(inner, &state, cols[:1], 0, nil, table.Options{
-						HeaderCell: func(ui.Element, int) { innerCalled = true },
-					})
-				}, 300, 200)
-				if innerCalled {
-					calls = append(calls, "inner")
-				}
-			} else {
-				ui.Text(c, "Custom note")
-			}
-		}
-		table.Table(c.Key("outer"), &state, cols, 0, nil, table.Options{HeaderCell: outer})
-		state.HeaderCell(ui.Element{}, 0)
-		table.Table(c.Key("local"), nil, cols, 0, nil, table.Options{HeaderCell: func(ui.Element, int) { t.Fatal("nil state used override") }})
-	}, 700, 500)
-	if !slices.Equal(calls, []string{"outer name", "inner", "outer note", "original"}) || !tt.HasText("Custom note") || !tt.HasText("Name") {
-		t.Fatalf("nested table headers = %v", calls)
-	}
-}
+func TestTableNilAndConstantClosureInputs(t *testing.T) {
+	var nilItemsSig *ui.Signal[[]string]
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(8)).Children(func() {
+			table.Table[string, string](nilItemsSig, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 120},
+			}, nil, table.Options{
+				LabelFunc:             func() string { return "NilSignal" },
+				EmptyMessageFunc:      func() string { return "Empty" },
+				ReduceMotionFunc:      func() bool { return true },
+				SubtleSelectionFunc:   func() bool { return true },
+				HideSortColumnSurface: true,
+			}).Style(s.Height(100))
 
-func TestHeaderCellRestoredAfterPanic(t *testing.T) {
-	restored := false
-	state := ui.ListState{HeaderCell: func(ui.Element, int) { restored = true }}
-	func() {
-		defer func() {
-			if got := recover(); got != "header" {
-				t.Fatalf("unexpected panic: %v", got)
-			}
-		}()
-		ui.NewTester(func(c *ui.Context) {
-			cols := []ui.TableColumn{{ID: "name", Title: "Name"}}
-			table.Table(c, &state, cols, 0, nil, table.Options{HeaderCell: func(ui.Element, int) { panic("header") }})
-		}, 300, 200)
-	}()
-	state.HeaderCell(ui.Element{}, 0)
-	if !restored {
-		t.Fatal("lost previous header after panic")
+			table.Table[string, string](func() []string { return []string{"One"} }, func(r string) string { return r }, []ui.TableColumn{
+				{ID: "name", Title: "Name", Width: 120},
+			}, func(row string, _ int) { ui.Text(row) }, table.Options{
+				Label: "ConstClosure",
+			}).Style(s.Height(100))
+		})
+	}, testkit.WithSize(320, 240), testkit.WithMode(theme.AppearanceDark))
+
+	if !h.HasText("Empty") || !h.HasText("One") {
+		t.Fatalf("missing expected texts: %v", h.Texts())
 	}
 }

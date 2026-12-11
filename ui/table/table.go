@@ -1,252 +1,669 @@
 package table
 
 import (
+	"maps"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options configures native table presentation. The host owns rows,
-// ordering, selection, stable keys and the lifetime of its ListState.
-// ReduceMotion disables row position animation. ValueBarCell uses its own option.
-// EmptyMessage overrides the localized message shown for zero rows.
+// Options configures native table presentation. The host owns rows, ordering,
+// selection, stable keys, and signal lifetimes. ReduceMotion disables row
+// position animation; ValueBarCell uses its own option. EmptyMessage overrides
+// the localized message shown for zero rows.
 type Options struct {
-	// HeaderCell overrides state.HeaderCell for this build of a non-nil state.
-	// Table restores the previous handler on return, including nested calls and panic.
-	// A nil handler preserves the state's handler. A nil state uses native headers.
-	HeaderCell   func(ui.Element, int)
-	Label        string
-	ReduceMotion bool
-	EmptyMessage string
+	// HeaderCell adds custom content to each column header after its title and
+	// sort indicator.
+	HeaderCell func(ui.Element, int)
+	// Label names the table for assistive technology. LabelFunc overrides Label.
+	Label     string
+	LabelFunc func() string
+	// ReduceMotion disables row position animation. ReduceMotionFunc overrides
+	// ReduceMotion before combining with window policy and system ReduceMotion.
+	ReduceMotion     bool
+	ReduceMotionFunc func() bool
+	// EmptyMessage overrides the localized message shown for zero rows.
+	// EmptyMessageFunc overrides EmptyMessage.
+	EmptyMessage     string
+	EmptyMessageFunc func() string
 	// SubtleSelection uses a quiet semantic row fill across appearances so
-	// inline tags and checkboxes remain legible, plus an OLED outline in the
-	// enhanced SDK.
-	SubtleSelection bool
+	// inline tags and checkboxes remain legible, plus a 1px inset outline in
+	// pure-black OLED mode. SubtleSelectionFunc overrides SubtleSelection.
+	SubtleSelection     bool
+	SubtleSelectionFunc func() bool
 	// HideSortColumnSurface omits the sorted column's vertical background tint
-	// in the enhanced SDK so inline cell visuals (such as ValueBarCell bars)
-	// sit directly on the table canvas while keeping the native sort indicator.
-	// The official SDK has no sorted-column surface tint and is unaffected.
-	HideSortColumnSurface bool
+	// so inline cell visuals (such as ValueBarCell bars) sit directly on the
+	// table canvas while keeping the native sort indicator.
+	// HideSortColumnSurfaceFunc overrides HideSortColumnSurface.
+	HideSortColumnSurface     bool
+	HideSortColumnSurfaceFunc func() bool
+	// Layout optionally supplies the reactive TableLayout signal so header
+	// resize-grip masking tracks live column order and widths and non-finite
+	// saved widths are sanitized without mutating the caller's original map.
+	// When non-nil, Table binds the sanitized layout to tbl.Columns automatically.
+	Layout *ui.Signal[ui.TableLayout]
+	// Sort optionally binds single-column sorting to tbl.Sort and enables
+	// sorted-column surface tinting unless HideSortColumnSurface is true.
+	Sort *ui.Signal[ui.SortOrder]
+	// SortBy optionally binds multi-column sorting to tbl.SortBy and enables
+	// sorted-column surface tinting unless HideSortColumnSurface is true.
+	SortBy *ui.Signal[[]ui.SortOrder]
+	// CellSelect disables row-wide subtle selection fill so native CellSelect
+	// block styling remains intact.
+	CellSelect bool
+	// Borderless omits the outer card border or OLED frame so full-page
+	// collection tables sit directly on the surrounding canvas.
+	Borderless bool
 }
 
-type subtleTableScope struct {
-	subtleTheme ui.Theme
-	subtleApp   theme.Appearance
-	fallbackApp theme.Appearance
+func cloneTableLayout(l ui.TableLayout) ui.TableLayout {
+	return ui.TableLayout{
+		Widths: maps.Clone(l.Widths),
+		Order:  slices.Clone(l.Order),
+	}
 }
 
-// Table styles a native virtualized MyGo table and enables shared row motion
-// where the explicit enhanced SDK is available. Sort/SortBy report the desired
-// order; the host supplies rows in that order. All native column resizing,
-// horizontal scrolling, selection and keyboard behavior remain available.
-// Table applies SubtleSelection and shows EmptyMessage for zero rows.
-// Set a bounded Height or Grow on the returned table in its host layout.
-func Table(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, count int, cell func(row, col int), o Options) ui.Element {
-	motion.SetRowMotion(state, motion.Reduced(c, o.ReduceMotion))
-	tok := theme.TokensOf(c)
-	sortedSurface := tok.Surface.Base
-	if o.HideSortColumnSurface {
-		sortedSurface = ui.Transparent
+func tableColumnID(col *ui.TableColumn) string {
+	if col.ID != "" {
+		return col.ID
 	}
-	motion.SetTableSurfaces(state, tok.Surface.Canvas, sortedSurface)
-	subtleEnhanced := ApplySelectionStyle(state, tok, o.SubtleSelection)
-	subtleOfficial := o.SubtleSelection && !subtleEnhanced && (state == nil || !state.CellSelect)
-
-	origTheme := c.Theme()
-	origApp := theme.AppearanceOf(c)
-	sanitized := tablecolumns.Sanitize(state, columns)
-
-	var scope *subtleTableScope
-	var shell ui.Element
-	if subtleOfficial && origTheme != nil {
-		// Retain stable Theme/Appearance pointers in ui.Local so theme.WithAppearance
-		// reuses one appearance slot across frames instead of growing overflow.
-		shell = ui.Box(c).FillWidth().MinWidth(0)
-		scope = ui.Local(shell, "mila-table-subtle-scope", func() subtleTableScope { return subtleTableScope{} })
-		if origApp == nil {
-			scope.fallbackApp = theme.Appearance{
-				Options: theme.AppearanceOptions{
-					Mode:         tok.Mode,
-					LightPreset:  tok.Preset,
-					DarkPreset:   tok.Preset,
-					HighContrast: tok.HighContrast,
-				},
-				Theme:   origTheme,
-				Overlay: tok.Surface.Overlay,
-			}
-			origApp = &scope.fallbackApp
-		}
-		scope.subtleTheme = *origTheme
-		selFill := theme.Composite(tok.Selection.Surface, tok.Surface.Canvas)
-		scope.subtleTheme.Accent = selFill
-		scope.subtleTheme.InactiveAccent = selFill
-		scope.subtleTheme.AccentText = tok.Selection.Text
-		scope.subtleApp = *origApp
-		scope.subtleApp.Theme = &scope.subtleTheme
-	}
-
-	if state != nil {
-		previous := state.HeaderCell
-		activeHeader := o.HeaderCell
-		if activeHeader == nil {
-			activeHeader = previous
-		}
-		lastCol := tablecolumns.LastDisplayedColumn(state, sanitized)
-		grip := float32(8)
-		gripAccent := tok.Action.Primary
-		if origTheme != nil {
-			grip = origTheme.Space(2)
-			gripAccent = origTheme.Accent
-		}
-		preserveAccent := subtleOfficial && scope != nil
-		restFill := tok.Surface.Canvas
-		hoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
-		state.HeaderCell = func(el ui.Element, col int) {
-			if activeHeader != nil {
-				if preserveAccent {
-					theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().AlignItems(ui.Center).Children(func() {
-						activeHeader(el, col)
-					})
-				} else {
-					activeHeader(el, col)
-				}
-			}
-			if tablecolumns.HasResizeGrip(state, sanitized, col, lastCol) {
-				tablecolumns.StyleHeaderResizeGrip(c, el, tablecolumns.HeaderResizeGripStyle{
-					GripWidth:      grip,
-					Accent:         gripAccent,
-					RestFill:       restFill,
-					HoverFill:      hoverFill,
-					MaskTrailing:   col == lastCol,
-					PreserveAccent: preserveAccent,
-					Hoverable:      tableHeaderHoverable(state, sanitized, col),
-				})
-			}
-		}
-		defer func() { state.HeaderCell = previous }()
-	}
-
-	wrappedCell := cell
-	if cell != nil {
-		baseCell := cell
-		if state != nil {
-			baseCell = func(row, col int) {
-				withActiveTableEntranceClock(c, c.Resolve(state.Handle), func() {
-					cell(row, col)
-				})
-			}
-		}
-		if subtleOfficial && origApp != nil {
-			wrappedCell = func(row, col int) {
-				cellHost := theme.WithAppearance(c, origApp, nil).Background(ui.Transparent).Row().Grow(1).MinWidth(0).AlignItems(ui.Center)
-				if col >= 0 && col < len(sanitized) {
-					switch sanitized[col].Align {
-					case ui.Center:
-						cellHost.Justify(ui.Center)
-					case ui.End:
-						cellHost.Justify(ui.End)
-					}
-				}
-				cellHost.Children(func() {
-					baseCell(row, col)
-				})
-			}
-		} else {
-			wrappedCell = baseCell
-		}
-	}
-
-	var tbl ui.Element
-	if subtleOfficial && scope != nil {
-		shell.Children(func() {
-			theme.WithAppearance(c, &scope.subtleApp, nil).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-				tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
-			})
-		})
-	} else {
-		tbl = ui.Table(c, state, sanitized, max(count, 0), wrappedCell)
-	}
-	table := ApplyStyle(c, tbl, o.Label)
-	if count <= 0 {
-		EmptyState(c, table, o.EmptyMessage)
-	}
-	return table
+	return col.Title
 }
 
-func tableHeaderHoverable(state *ui.ListState, columns []ui.TableColumn, col int) bool {
-	if state == nil || col < 0 || col >= len(columns) {
+// lastDisplayedColumn computes the original column index rendered last under
+// MyGo's native TableLayout ordering in O(len(columns) + len(order)), matching
+// tablecolumns.LastDisplayedColumn semantics.
+func lastDisplayedColumn(order []string, columns []ui.TableColumn, firstByID map[string]int) int {
+	if len(columns) == 0 {
+		return -1
+	}
+	lastSlot := len(columns) - 1
+	if columns[lastSlot].Fixed || len(order) == 0 {
+		return lastSlot
+	}
+	orderPos := make(map[string]int, len(order))
+	for i, id := range order {
+		if _, exists := orderPos[id]; !exists {
+			orderPos[id] = i
+		}
+	}
+	bestCol := lastSlot
+	bestPos := -1
+	for j := lastSlot; j >= 0; j-- {
+		if columns[j].Fixed {
+			continue
+		}
+		id := tableColumnID(&columns[j])
+		if firstByID[id] != j {
+			return j
+		}
+		pos, ok := orderPos[id]
+		if !ok {
+			return j
+		}
+		if pos > bestPos {
+			bestPos = pos
+			bestCol = j
+		}
+	}
+	return bestCol
+}
+
+func pointInHeaderGrip(localX, width, grip float32, rtl bool) bool {
+	if !(width > 0) || !(grip > 0) {
 		return false
 	}
-	c := &columns[col]
-	sorts := (state.Sort != nil || state.SortBy != nil) && c.Sortable
-	choosesAll := c.RowHeader && state.CellSelect
+	if rtl {
+		return localX >= 0 && localX <= grip
+	}
+	return localX >= width-grip && localX <= width
+}
+
+func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
+	if col == nil {
+		return false
+	}
+	sorts := hasSort && col.Sortable && !col.RowHeader
+	choosesAll := col.RowHeader && cellSelect
 	return sorts || choosesAll
 }
 
-// ApplySelectionStyle configures the shared Table and TreeTable row appearance
-// before building either collection. Subtle selection uses an OLED outline in
-// the enhanced SDK. The official SDK keeps native selection colors.
-// It reports whether subtle selection is in use. Table calls it automatically.
-func ApplySelectionStyle(state *ui.ListState, tok theme.Tokens, subtle bool) bool {
+// Table styles a native virtualized MyGo table and wires reactive row motion,
+// table surfaces, header resize-grip masking, subtle selection styling, shared
+// ValueBarCell entrance timing, and zero-row empty states. Sort/SortBy report
+// the desired order; the host supplies items in that order. All native column
+// resizing, horizontal scrolling, selection, and keyboard behavior remain
+// available on the returned *ui.TableElement. Set a bounded Height or Grow on
+// the returned table in its host layout.
+func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, K] {
+	c := ui.Current()
+	readItems, itemsDyn, initItems := listSource[T](items)
+
+	// Sanitize columns and optional TableLayout without mutating or aliasing
+	// caller maps/slices so subsequent in-place caller edits + Notify are seen.
+	var sanitizedLayout *ui.Signal[ui.TableLayout]
+	var lastSanitized ui.TableLayout
+	var sanitized []ui.TableColumn
+	if o.Layout != nil {
+		initial := cloneTableLayout(o.Layout.Peek())
+		sanitized = tablecolumns.Sanitize(&initial, columns)
+		lastSanitized = cloneTableLayout(initial)
+		sanitizedLayout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
+	} else {
+		sanitized = tablecolumns.Sanitize(nil, columns)
+	}
+
+	hasSort := o.Sort != nil || o.SortBy != nil
+	readHideSort, hideSortDyn, initHideSort := boolOverride(o.HideSortColumnSurface, o.HideSortColumnSurfaceFunc)
+	readSubtle, subtleDyn, initSubtle := boolOverride(o.SubtleSelection, o.SubtleSelectionFunc)
+	readReduce, _, _ := boolOverride(o.ReduceMotion, o.ReduceMotionFunc)
+
+	isSortedCol := func(colID string) bool {
+		if !hasSort || colID == "" {
+			return false
+		}
+		if o.SortBy != nil {
+			orders := o.SortBy.Get()
+			if len(orders) > 0 {
+				return orders[0].Column == colID
+			}
+			return false
+		}
+		if o.Sort != nil {
+			return o.Sort.Get().Column == colID
+		}
+		return false
+	}
+
+	showSortSurface := hasSort && (hideSortDyn || !initHideSort)
+
+	// Per-table shared entrance clock for ValueBarCell and ValueBarEntranceProgress.
+	tableClock := &tableEntranceClock{createdAt: c.Now()}
+
+	var tbl *ui.TableElement[T, K]
+	var tokens ui.Reader[*theme.Tokens] = theme.TokensOf()
+
+	wrappedCell := func(item T, col int) {
+		if showSortSurface && col >= 0 && col < len(sanitized) {
+			colID := tableColumnID(&sanitized[col])
+			rowKey := key(item)
+			motion.TableCellSurface(
+				func() bool {
+					if readHideSort() {
+						return false
+					}
+					return isSortedCol(colID)
+				},
+				func() bool {
+					if tbl == nil {
+						return false
+					}
+					return tbl.CellSelected(rowKey, col)
+				},
+				func() s.Color {
+					return tokens.Get().Surface.Base
+				},
+			)
+		}
+		if cell == nil {
+			return
+		}
+		withActiveTableEntranceClock(c, tableClock, func() {
+			cell(item, col)
+		})
+	}
+
+	if itemsDyn {
+		tbl = ui.Table(readItems, key, sanitized, wrappedCell)
+	} else {
+		tbl = ui.Table(initItems, key, sanitized, wrappedCell)
+	}
+
+	probe := attachDisabledProbe(tbl.Element, false, nil, nil)
+	tokens = probe.Tokens()
+
+	if o.Sort != nil {
+		tbl.Sort(o.Sort)
+	}
+	if o.SortBy != nil {
+		tbl.SortBy(o.SortBy)
+	}
+	if sanitizedLayout != nil {
+		tbl.Columns(sanitizedLayout)
+		// Two-way sync between caller o.Layout and sanitizedLayout using cloned
+		// independent snapshots and nil watch equality so in-place caller edits
+		// to Widths/Order followed by Notify are never swallowed by aliasing.
+		syncing := false
+		ui.WatchFunc(o.Layout.Get, func(next, _ ui.TableLayout) {
+			if syncing {
+				return
+			}
+			clean := cloneTableLayout(next)
+			tablecolumns.Sanitize(&clean, sanitized)
+			if !lastSanitized.Equal(clean) {
+				lastSanitized = cloneTableLayout(clean)
+				syncing = true
+				sanitizedLayout.Set(clean)
+				syncing = false
+			}
+		}, nil)
+		ui.WatchFunc(sanitizedLayout.Get, func(next, _ ui.TableLayout) {
+			if syncing || next.Equal(lastSanitized) {
+				return
+			}
+			clean := cloneTableLayout(next)
+			lastSanitized = cloneTableLayout(clean)
+			syncing = true
+			o.Layout.Set(clean)
+			syncing = false
+		}, nil)
+	}
+
+	if o.ReduceMotionFunc == nil {
+		motion.ApplyTableRowMotion(tbl, o.ReduceMotion)
+	} else {
+		sysReduced := motion.Reduced(false)
+		motion.ApplyTableRowMotion(tbl, func() bool {
+			// Read system preference first so constant ReduceMotionFunc
+			// closures never register a static watch inside ApplyRowMotion.
+			sys := sysReduced.Get()
+			return readReduce() || sys
+		})
+	}
+	motion.ApplyTableRowSurface(tbl, func() s.Color { return tokens.Get().Surface.Canvas })
+
+	if !o.CellSelect {
+		// Apply initial subtle/native selection synchronously before the first
+		// layout pass materializes rows, and keep it synchronized with live
+		// theme or SubtleSelectionFunc changes.
+		ApplySelectionStyle(tbl.Rows, *tokens.Peek(), initSubtle)
+		type selKey struct {
+			subtle  bool
+			mode    theme.AppearanceMode
+			hc      bool
+			surface s.Color
+			text    s.Color
+			border  s.Color
+		}
+		first := true
+		ui.Watch(func() selKey {
+			tok := tokens.Get()
+			sub := readSubtle()
+			if !sub {
+				return selKey{subtle: false}
+			}
+			return selKey{
+				subtle:  true,
+				mode:    tok.Mode,
+				hc:      tok.HighContrast,
+				surface: tok.Selection.Surface,
+				text:    tok.Selection.Text,
+				border:  tok.Selection.Border,
+			}
+		}, func(next, _ selKey) {
+			if first {
+				first = false
+				return
+			}
+			ApplySelectionStyle(tbl.Rows, *tokens.Peek(), next.subtle)
+		})
+	} else {
+		_ = subtleDyn
+	}
+
+	// Share one last-displayed-column calculation and one RTL direction watcher
+	// across all header cells so theme switches and single-column width edits
+	// stay O(1) per cell and never recompute column order per header.
+	firstByID := make(map[string]int, len(sanitized))
+	for i := range sanitized {
+		id := tableColumnID(&sanitized[i])
+		if _, exists := firstByID[id]; !exists {
+			firstByID[id] = i
+		}
+	}
+	staticLastCol := lastDisplayedColumn(nil, sanitized, firstByID)
+	var lastColMemo ui.Reader[int]
+	if sanitizedLayout != nil {
+		orderMemo := ui.NewMemoFunc(func() []string {
+			return sanitizedLayout.Get().Order
+		}, slices.Equal)
+		lastColMemo = ui.NewMemo(func() int {
+			return lastDisplayedColumn(orderMemo.Get(), sanitized, firstByID)
+		})
+	}
+	rtlReader := watchElementRTL(c, tbl.Element)
+
+	tbl.HeaderCell(func(el ui.Element, col int) {
+		if o.HeaderCell != nil {
+			o.HeaderCell(el, col)
+		}
+		if col < 0 || col >= len(sanitized) {
+			return
+		}
+		colSpec := &sanitized[col]
+		colID := tableColumnID(colSpec)
+		hoverable := tableHeaderHoverable(hasSort, o.CellSelect, colSpec)
+
+		if showSortSurface {
+			el.Style(s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				sorted := !readHideSort() && isSortedCol(colID)
+				if !sorted {
+					return s.Attr{}
+				}
+				if hoverable {
+					return s.Of(s.Background(tok.Surface.Base), s.Hover(s.Background(s.Palette.SurfaceHover)))
+				}
+				return s.Background(tok.Surface.Base)
+			}))
+		}
+
+		if colSpec.Fixed {
+			return
+		}
+
+		// Host trailing resize-grip masking on dedicated passive child elements
+		// inside el so caller HeaderCell ObserveInput, OnPointerMove, OnHover,
+		// Draw, and DrawOver hooks on el remain untouched.
+		el.Group()
+		maskTrailing := ui.NewMemo(func() bool {
+			lastCol := staticLastCol
+			var layPtr *ui.TableLayout
+			if lastColMemo != nil {
+				lastCol = lastColMemo.Get()
+			}
+			if col != lastCol {
+				return false
+			}
+			if sanitizedLayout != nil {
+				l := sanitizedLayout.Get()
+				layPtr = &l
+			}
+			return tablecolumns.HasResizeGrip(layPtr, sanitized, col, lastCol)
+		})
+
+		el.Children(func() {
+			ui.Show(maskTrailing, func() {
+				overGripSig := ui.NewSignal(false).OwnedWrite()
+				overGrip := false
+				overPosted := false
+				maskAlive := true
+				ui.OnCleanup(func() { maskAlive = false })
+
+				// Transparent full-header hit-test sensor observes whether the
+				// pointer sits inside the trailing resize grip while always
+				// returning false so native edge resizing and caller hooks run.
+				ui.Box().
+					Style(
+						s.Position(s.Absolute),
+						s.Insets(0),
+						s.Hover(s.Background(s.Transparent)),
+					).
+					AccessHidden(true).
+					DimDisabled(false).
+					HitTest(func(x, _ float32, r ui.Rect) bool {
+						if !maskAlive {
+							return false
+						}
+						nextOver := pointInHeaderGrip(x-r.X, r.W, nativeThemeSpace(tokens.Peek(), 2), rtlReader.Peek())
+						if nextOver != overGrip {
+							overGrip = nextOver
+							if !overPosted {
+								overPosted = true
+								c.Post(func() {
+									overPosted = false
+									if maskAlive {
+										overGripSig.Set(overGrip)
+									}
+								})
+							}
+						}
+						return false
+					})
+
+				// Passive trailing mask covers the native 1px resting separator
+				// on the last displayed column and clears via GroupHover /
+				// GroupPressed whenever the pointer activates the resize grip.
+				ui.Box().
+					Style(
+						s.Position(s.Absolute),
+						s.InsetEnd(0),
+						s.Top(s.Percent(20)),
+						s.Bottom(s.Percent(20)),
+						s.Width(1.5),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							over := overGripSig.Get()
+							restFill := tok.Surface.Canvas
+							if showSortSurface && !readHideSort() && isSortedCol(colID) {
+								restFill = tok.Surface.Base
+							}
+							hoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
+							if tok.Native != nil {
+								hoverFill = theme.Composite(tok.Native.SurfaceHover, tok.Surface.Canvas)
+							}
+							activeFill := restFill
+							if hoverable {
+								activeFill = hoverFill
+							}
+							if over {
+								activeFill = s.Transparent
+							}
+							return s.Of(
+								s.Background(restFill),
+								s.GroupHover(s.Background(activeFill)),
+								s.GroupPressed(s.Background(activeFill)),
+								s.Disabled(s.Background(restFill)),
+							)
+						}),
+					).
+					PassThrough(true).
+					IgnoreInput(true).
+					AccessHidden(true).
+					DimDisabled(false)
+			})
+		})
+	})
+
+	readLabel, labelDyn, initLabel := stringOverride(o.Label, o.LabelFunc)
+	if o.Borderless {
+		if labelDyn {
+			applyBorderlessStyleWithTokens(tbl.Element, tokens, readLabel, true, initLabel)
+		} else {
+			applyBorderlessStyleWithTokens(tbl.Element, tokens, nil, false, initLabel)
+		}
+	} else {
+		if labelDyn {
+			applyStyleWithTokens(tbl.Element, tbl.Rows.Element, tokens, readLabel, true, initLabel)
+		} else {
+			applyStyleWithTokens(tbl.Element, tbl.Rows.Element, tokens, nil, false, initLabel)
+		}
+	}
+
+	readEmpty, emptyDyn, initEmpty := stringOverride(o.EmptyMessage, o.EmptyMessageFunc)
+	if itemsDyn {
+		isEmpty := ui.NewMemo(func() bool { return len(readItems()) == 0 })
+		if emptyDyn {
+			emptyStateWithTokens(tbl.Element, tokens, isEmpty, readEmpty, true, initEmpty)
+		} else {
+			emptyStateWithTokens(tbl.Element, tokens, isEmpty, nil, false, initEmpty)
+		}
+	} else if len(initItems) == 0 {
+		if emptyDyn {
+			emptyStateWithTokens(tbl.Element, tokens, true, readEmpty, true, initEmpty)
+		} else {
+			emptyStateWithTokens(tbl.Element, tokens, true, nil, false, initEmpty)
+		}
+	}
+
+	return tbl
+}
+
+// ApplySelectionStyle configures selected-row colors and OLED inset borders on
+// a native ListElement (such as TableElement.Rows or TreeElement.Rows). When
+// subtle is true, it applies tok.Selection.Surface and tok.Selection.Text plus
+// a 1px tok.Selection.Border inset outline in pure-black OLED mode; when false,
+// it restores native accent selection styling. Passing a nil list is safe and
+// returns subtle. Table calls it automatically unless CellSelect is set.
+func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok theme.Tokens, subtle bool) bool {
+	if list == nil {
+		return subtle
+	}
+	if !subtle {
+		motion.ApplyListSelectionColors(list, s.Color{}, s.Color{})
+		return false
+	}
 	traits := tok.Traits
 	if tok.Mode != "" {
 		traits = theme.TraitsFor(tok.Mode, tok.HighContrast)
 	}
-	border, width := ui.Transparent, float32(0)
-	if subtle && traits.StrokeElevation {
-		border, width = tok.Selection.Border, 1
+	motion.ApplyListSelectionColors(list, tok.Selection.Surface, tok.Selection.Text)
+	if traits.StrokeElevation && tok.Selection.Border.A > 0 {
+		list.RowStyle(s.Checked(paintutil.InsideStrokeStyle(1, tok.Selection.Border)))
 	}
-	motion.SetTableSelectionBorder(state, border, width)
-	if !subtle {
-		motion.SetTableSelectionColors(state, ui.Transparent, ui.Transparent)
-		return false
-	}
-	return motion.SetTableSelectionColors(state, tok.Selection.Surface, tok.Selection.Text)
+	return true
 }
 
-// EmptyState adds a centered status overlay inside this build's table.
-// An empty message uses the localized default. Table calls it for zero rows.
-// When composing a native collection directly, check the row count before calling.
-func EmptyState(c *ui.Context, table ui.Element, message string) {
-	tok := theme.TokensOf(c)
-	if message == "" {
-		message = i18n.Text(c, "tableEmpty", nil)
+// EmptyState mounts a centered status overlay inside table whenever show is
+// true. An empty message falls back to the localized default. Table calls it
+// automatically when items is empty.
+func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, message S) ui.Element {
+	if !table.Valid() {
+		return ui.Element{}
 	}
+	readShow, showDyn, initShow := boolSource(show)
+	readMsg, msgDyn, initMsg := stringSource(message)
+	probe := attachDisabledProbe(table, false, nil, nil)
+	if showDyn {
+		emptyStateWithTokens(table, probe.Tokens(), readShow, readMsg, msgDyn, initMsg)
+	} else if initShow {
+		emptyStateWithTokens(table, probe.Tokens(), true, readMsg, msgDyn, initMsg)
+	}
+	return table
+}
+
+func emptyStateWithTokens[B ui.BoolValue](table ui.Element, tokens ui.Reader[*theme.Tokens], show B, readMsg func() string, msgDyn bool, initMsg string) {
+	c := ui.Current()
 	table.Children(func() {
-		c.Key("mila-table-empty")
-		ui.Column(c).Absolute().Top(c.Theme().Space(8)).Left(0).Right(0).Bottom(0).
-			Padding(theme.SpaceControl).Center().Children(func() {
-			ui.Text(c, message).FontSize(tok.Typography.Body).TextColor(theme.TokensOf(c).Text.Muted).Role(ui.RoleStatus)
+		ui.Show(show, func() {
+			ui.Column().Style(
+				s.Position(s.Absolute),
+				s.Top(func() float32 { return nativeThemeSpace(tokens.Get(), 8) }),
+				s.Left(0), s.Right(0), s.Bottom(0),
+				s.Padding(theme.SpaceControl),
+				s.Align(s.Center),
+				s.Justify(s.Center),
+			).PassThrough(true).Children(func() {
+				msgFn := func() string {
+					_ = c.Locale()
+					msg := initMsg
+					if msgDyn {
+						msg = readMsg()
+					}
+					if msg == "" {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "tableEmpty", nil)
+					}
+					return msg
+				}
+				ui.Text(msgFn).Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
+				})).Role(ui.RoleStatus)
+			})
 		})
 	})
 }
 
-// ApplyStyle applies shared table width, typography, surface, border and label
-// to this build's table without changing its rows, selection or ordering.
-func ApplyStyle(c *ui.Context, table ui.Element, label string) ui.Element {
-	tok := theme.TokensOf(c)
-	styled := table.
-		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
-		FocusRingColor(tok.Focus.Ring).Label(label)
-	if tok.Traits.StrokeElevation {
-		frameState := theme.OLEDFrameRest
-		if table.FocusVisible() {
-			frameState = theme.OLEDFrameFocus
-		}
-		return tok.ApplyOLEDFrame(styled, tok.Radius.Card, frameState)
+// ApplyStyle applies shared table width, typography, canvas surface, border or
+// OLED frame, focus ring, and optional accessible label to table without
+// changing its rows, selection, or ordering.
+func ApplyStyle[S ui.StringValue](table ui.Element, label S) ui.Element {
+	if !table.Valid() {
+		return table
 	}
-	return styled.Background(tok.Surface.Canvas).Border(1, tok.Border.Base).Radius(tok.Radius.Card)
+	readLabel, labelDyn, initLabel := stringSource(label)
+	probe := attachDisabledProbe(table, false, nil, nil)
+	return applyStyleWithTokens(table, table, probe.Tokens(), readLabel, labelDyn, initLabel)
+}
+
+func applyStyleWithTokens(table, focusTarget ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {
+	ui.Watch(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
+		if table.Valid() {
+			table.FocusRingColor(ring)
+		}
+	})
+	table.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		base := s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.FontSize(tok.Typography.Body),
+		)
+		if tok.Traits.StrokeElevation {
+			frameState := theme.OLEDFrameRest
+			if table.FocusVisible() || (focusTarget.Valid() && focusTarget.FocusVisible()) {
+				frameState = theme.OLEDFrameFocus
+			}
+			return s.Of(base, tok.OLEDFrameStyle(tok.Radius.Card, frameState))
+		}
+		return s.Of(
+			base,
+			s.Background(tok.Surface.Canvas),
+			s.BorderWidth(1),
+			s.BorderColor(tok.Border.Base),
+			s.Radius(tok.Radius.Card),
+			s.Shadow(s.BoxShadow{}),
+		)
+	}))
+	if labelDyn {
+		table.Label(readLabel)
+	} else if initLabel != "" {
+		table.Label(initLabel)
+	}
+	return table
 }
 
 // ApplyBorderlessStyle applies shared table width, typography, canvas surface,
-// focus ring and label without an outer box border or frame, so full-page
-// directory and collection tables sit directly on the surrounding canvas.
-func ApplyBorderlessStyle(c *ui.Context, table ui.Element, label string) ui.Element {
-	tok := theme.TokensOf(c)
-	return table.
-		FillWidth().MinWidth(0).FontSize(tok.Typography.Body).
-		Background(tok.Surface.Canvas).Border(0, ui.Transparent).
-		FocusRingColor(tok.Focus.Ring).Radius(0).NoShadow().Label(label)
+// focus ring, and optional accessible label without an outer box border or
+// frame, so full-page collection tables sit directly on the surrounding canvas.
+func ApplyBorderlessStyle[S ui.StringValue](table ui.Element, label S) ui.Element {
+	if !table.Valid() {
+		return table
+	}
+	readLabel, labelDyn, initLabel := stringSource(label)
+	probe := attachDisabledProbe(table, false, nil, nil)
+	return applyBorderlessStyleWithTokens(table, probe.Tokens(), readLabel, labelDyn, initLabel)
+}
+
+func applyBorderlessStyleWithTokens(table ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {
+	ui.Watch(func() s.Color { return tokens.Get().Focus.Ring }, func(ring, _ s.Color) {
+		if table.Valid() {
+			table.FocusRingColor(ring)
+		}
+	})
+	table.Style(s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		return s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.FontSize(tok.Typography.Body),
+			s.Background(tok.Surface.Canvas),
+			s.BorderWidth(0),
+			s.BorderColor(s.Transparent),
+			s.Radius(0),
+			s.Shadow(s.BoxShadow{}),
+		)
+	}))
+	if labelDyn {
+		table.Label(readLabel)
+	} else if initLabel != "" {
+		table.Label(initLabel)
+	}
+	return table
 }

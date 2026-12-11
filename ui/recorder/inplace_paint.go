@@ -3,6 +3,7 @@ package recorder
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -20,7 +21,7 @@ var inPlaceEqBars = [recordercore.InPlaceEqBarCount]recordercore.InPlaceEqSpec{
 	{Peak: 0.90, StaticH: 0.82, Period: 760 * time.Millisecond, Phase: 0.29, Inner: false},
 }
 
-func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, disabled, hovered, pressed, focused bool) (bg, edge, ink ui.Color) {
+func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, disabled, hovered, pressed, focused bool) (bg, edge, ink s.Color) {
 	switch phase {
 	case Recording:
 		if disabled {
@@ -54,13 +55,13 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 		switch appearance {
 		case Quiet:
 			if disabled {
-				return ui.Transparent, ui.Transparent, tok.Disabled.Icon
+				return s.Transparent, s.Transparent, tok.Disabled.Icon
 			}
 			ink = tok.Text.Secondary
 			if hovered || pressed || focused {
 				ink = tok.Text.Primary
 			}
-			hoverEdge, pressEdge := ui.Transparent, ui.Transparent
+			hoverEdge, pressEdge := s.Transparent, s.Transparent
 			if tok.Traits.StrongBorders {
 				hoverEdge, pressEdge = tok.Action.GhostBorderHover, tok.Action.GhostBorderPressed
 			}
@@ -71,7 +72,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 				case hovered:
 					return tok.Surface.Canvas, hoverEdge, ink
 				default:
-					return ui.Transparent, ui.Transparent, ink
+					return s.Transparent, s.Transparent, ink
 				}
 			}
 			switch {
@@ -80,12 +81,12 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			case hovered:
 				return tok.Action.GhostHover, hoverEdge, ink
 			default:
-				return ui.Transparent, ui.Transparent, ink
+				return s.Transparent, s.Transparent, ink
 			}
 
 		case Soft:
 			if disabled {
-				edge = ui.Transparent
+				edge = s.Transparent
 				if tok.Traits.StrokeElevation {
 					edge = tok.Disabled.Border
 				}
@@ -100,7 +101,7 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 			case hovered:
 				bg = tok.Surface.Hover
 			}
-			edge = ui.Transparent
+			edge = s.Transparent
 			if tok.Traits.StrokeElevation {
 				switch {
 				case pressed:
@@ -141,93 +142,135 @@ func inPlaceFaceColors(tok theme.Tokens, appearance Appearance, phase Phase, dis
 	}
 }
 
-func inPlaceGlyphs(
+type inPlaceGlyphState struct {
+	phase      recordercore.Phase
+	appearance Appearance
+	snap       recordercore.InPlacePhaseSnapshot
+	signal     recordercore.InPlaceSignal
+	metrics    recorderMetrics
+	disabled   bool
+	reduced    bool
+	paused     bool
+}
+
+func mountInPlaceGlyphs(
 	c *ui.Context,
 	b ui.Element,
-	tok theme.Tokens,
-	phase recordercore.Phase,
-	snap recordercore.InPlacePhaseSnapshot,
-	ink ui.Color,
-	disabled, reduced, paused bool,
-	watch paintutil.DisabledWatch,
-	signal recordercore.InPlaceSignal,
-	metrics recorderMetrics,
-) {
-	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
-	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
-	barPrimary, barSecondary := tok.Accent.Blue.Text, tok.Accent.Blue.Mark
-	if disabled {
-		barPrimary, barSecondary = tok.Disabled.Icon, tok.Disabled.Icon
-	}
-	ringTrack := tok.Progress.Track
+	tokens ui.Reader[*theme.Tokens],
+	readState func() inPlaceGlyphState,
+) (glyphEl ui.Element, stopPacer func()) {
+	interactivePace := motion.PaceOf(motion.CadenceInteractive)
+	ambientPace := motion.PaceOf(motion.CadenceAmbient)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
-	b.Children(func() {
-		c.Key("inplace-glyph")
-		ui.Box(c).Size(metrics.GlyphBox, metrics.GlyphBox).Shrink(0).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
-			if !rectVisible(p, r) {
-				return
-			}
-			paused := paused || watch.Disabled(c)
-			now := p.Now()
-			drawPhase := func(target recordercore.Phase, alpha float32) {
-				switch target {
-				case recordercore.PhaseRecording:
-					reveal := alpha
-					if reduced {
-						reveal = 1
-					}
-					drawInPlaceEqualizer(p, interactivePace, r, barPrimary, barSecondary, reveal, alpha, reduced, paused, now, snap.RecordingAt, signal, metrics)
-				case recordercore.PhaseProcessing:
-					ringInk := ink
-					track := ringTrack
-					if alpha < .999 {
-						ringInk = ringInk.Alpha(alpha)
-						track = track.Alpha(alpha)
-					}
-					drawProcessingRing(p, ambientPace, r, ringInk, track, reduced, paused, snap.ProcessingAt, metrics)
-				default:
-					micInk := ink
-					if alpha < .999 {
-						micInk = micInk.Alpha(alpha)
-					}
-					iconRect := fromCoreRect(recordercore.InPlaceMicRect(toCoreRect(r), metrics.iconSize, alpha, reduced))
-					p.Icon(icons.Mic(), iconRect, micInk)
+	pacer := newPaintPacer(c, func() ui.Element { return glyphEl })
+
+	glyphEl = ui.Box().Style(s.Dynamic(func() s.Attr {
+		m := readState().metrics
+		return s.Of(s.Width(m.GlyphBox), s.Height(m.GlyphBox), s.NoShrink(true))
+	})).AccessHidden(true)
+
+	paintutil.RepaintOnWindowState(glyphEl)
+
+	glyphEl.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !rectVisible(p, r) {
+			pacer.stop()
+			return
+		}
+		st := readState()
+		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		dis := st.disabled || p.Disabled()
+		red := st.reduced || p.ReduceMotion()
+		paused := st.paused || dis || winHidden.Peek() || !winActive.Peek()
+		hovered := !dis && p.Hovered()
+		pressed := !dis && p.Pressed()
+		focused := !dis && ui.Untrack(b.Focused)
+
+		barPrimary := resolveColor(p.Theme(), tok.Accent.Blue.Text)
+		barSecondary := resolveColor(p.Theme(), tok.Accent.Blue.Mark)
+		if dis {
+			barPrimary = resolveColor(p.Theme(), tok.Disabled.Icon)
+			barSecondary = barPrimary
+		}
+		ringTrack := resolveColor(p.Theme(), tok.Progress.Track)
+
+		now := p.Now()
+		needInteractive := false
+		needAmbient := false
+
+		drawPhase := func(target recordercore.Phase, alpha float32) {
+			_, _, rawInk := inPlaceFaceColors(*tok, st.appearance, Phase(target), dis, hovered, pressed, focused)
+			ink := resolveColor(p.Theme(), rawInk)
+			switch target {
+			case recordercore.PhaseRecording:
+				reveal := alpha
+				if red {
+					reveal = 1
 				}
+				if drawInPlaceEqualizer(p, r, barPrimary, barSecondary, reveal, alpha, red, paused, now, st.snap.RecordingAt, st.signal, st.metrics) {
+					needInteractive = true
+				}
+			case recordercore.PhaseProcessing:
+				ringInk := ink
+				track := ringTrack
+				if alpha < .999 {
+					ringInk = ringInk.Alpha(alpha)
+					track = track.Alpha(alpha)
+				}
+				if drawProcessingRing(p, r, ringInk, track, red, paused, st.snap.ProcessingAt, st.metrics) {
+					needAmbient = true
+				}
+			default:
+				micInk := ink
+				if alpha < .999 {
+					micInk = micInk.Alpha(alpha)
+				}
+				iconRect := fromCoreRect(recordercore.InPlaceMicRect(toCoreRect(r), st.metrics.iconSize, alpha, red))
+				p.Icon(icons.Mic(), iconRect, micInk)
 			}
+		}
 
-			tf := recordercore.SampleInPlaceTransition(phase, snap.FromPhase, snap.Transitioning, snap.TransitionAt, now, inPlaceTransition, reduced, paused)
-			if tf.NeedsFrame {
-				motion.RequestFrame(p, interactivePace)
-			}
-			if tf.HasFrom {
-				drawPhase(tf.FromPhase, tf.FromAlpha)
-			}
-			if tf.HasTo {
-				drawPhase(tf.ToPhase, tf.ToAlpha)
-			}
-		})
+		tf := recordercore.SampleInPlaceTransition(st.phase, st.snap.FromPhase, st.snap.Transitioning, st.snap.TransitionAt, now, inPlaceTransition, red, paused)
+		if tf.NeedsFrame {
+			needInteractive = true
+		}
+		if tf.HasFrom {
+			drawPhase(tf.FromPhase, tf.FromAlpha)
+		}
+		if tf.HasTo {
+			drawPhase(tf.ToPhase, tf.ToAlpha)
+		}
+
+		switch {
+		case needInteractive:
+			pacer.request(p, interactivePace.Peek())
+		case needAmbient:
+			pacer.request(p, ambientPace.Peek())
+		default:
+			pacer.stop()
+		}
 	})
+
+	return glyphEl, pacer.stop
 }
 
 func drawInPlaceEqualizer(
-	p *ui.Painter, pace motion.FramePace,
+	p *ui.Painter,
 	r ui.Rect,
-	barPrimary, barSecondary ui.Color,
+	barPrimary, barSecondary s.Color,
 	reveal, alpha float32,
 	reduced, paused bool,
 	now, started time.Time,
 	signal recordercore.InPlaceSignal,
 	metrics recorderMetrics,
-) {
+) (needsFrame bool) {
 	if !rectVisible(p, r) {
-		return
+		return false
 	}
 	eq := recordercore.SampleInPlaceEqualizer(toCoreRect(r), inPlaceEqBars, signal, reveal, reduced, paused, now, started, metrics.Metrics)
 	if !eq.Valid {
-		return
-	}
-	if eq.NeedsFrame {
-		motion.RequestFrame(p, pace)
+		return false
 	}
 	for i := range eq.Bars {
 		bar := eq.Bars[i]
@@ -237,4 +280,5 @@ func drawInPlaceEqualizer(
 		}
 		p.Fill(fromCoreRect(bar.Rect), fill, eq.Radius)
 	}
+	return eq.NeedsFrame
 }

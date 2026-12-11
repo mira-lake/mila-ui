@@ -10,100 +10,127 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
+
+func tableFrameActive(h *testkit.Harness) bool {
+	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
 func TestPaginationIntentsAndAvailability(t *testing.T) {
 	next, previous := 0, 0
-	o := table.PageOptions{Page: 1, PageSize: 5, Loaded: 5, Total: -1, HasMore: true, OnNext: func() { next++ }, OnPrevious: func() { previous++ }}
-	status := table.CollectionStatus{Count: 5, Error: "offline"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() { table.Pagination(c, o); table.CollectionNotice(c, status); ui.Text(c, "retained row") })
-	}, 390, 844)
-	_ = tt.Click("上一页")
+	pageOpts := ui.NewSignalFunc(table.PageOptions{
+		Page: 1, PageSize: 5, Loaded: 5, Total: -1, HasMore: true,
+		OnNext:     func() { next++ },
+		OnPrevious: func() { previous++ },
+	}, nil)
+	status := ui.NewSignal(table.CollectionStatus{Count: 5, Error: "offline"})
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			table.Pagination(pageOpts)
+			table.CollectionNotice(status)
+			ui.Text("retained row")
+		})
+	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("zh-Hans")
+
+	_ = h.Click("上一页")
 	if previous != 0 {
 		t.Fatal("previous on first page")
 	}
-	if err := tt.Click("下一页"); err != nil {
+	if err := h.Click("下一页"); err != nil {
 		t.Fatal(err)
 	}
 	if next != 1 {
 		t.Fatal("no next intent")
 	}
 	found := false
-	for _, x := range tt.Texts() {
+	for _, x := range h.Texts() {
 		if strings.Contains(x, "已载入 5 · 总量未知") {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatal("positive unknown rendered as zero")
+		t.Fatalf("positive unknown rendered as zero: %v", h.Texts())
 	}
-	o.Busy = true
-	tt.Frame()
-	_ = tt.Click("下一页")
+
+	cur := pageOpts.Peek()
+	cur.Busy = true
+	pageOpts.Set(cur)
+	h.Frame()
+	_ = h.Click("下一页")
 	if next != 1 {
 		t.Fatal("busy executed")
 	}
-	o.Busy = false
-	o.More = true
-	tt.Frame()
-	if err := tt.Click("加载更多"); err != nil {
+
+	cur.Busy = false
+	cur.More = true
+	pageOpts.Set(cur)
+	h.Frame()
+	if err := h.Click("加载更多"); err != nil {
 		t.Fatal(err)
 	}
-	o.HasMore = false
-	tt.Frame()
-	_ = tt.Click("加载更多")
+
+	cur.HasMore = false
+	pageOpts.Set(cur)
+	h.Frame()
+	_ = h.Click("加载更多")
 	if next != 2 {
 		t.Fatal("exhausted executed")
 	}
-	tt.SetLocale("en")
-	tt.Frame()
-	if !tt.HasText("Load more") {
+
+	h.SetLocale("en")
+	h.Frame()
+	if !h.HasText("Load more") {
 		t.Fatal("expected localized English Load more button")
 	}
-	for _, s := range []table.CollectionStatus{{Unknown: true}, {Loading: true}, {Count: 0}} {
-		status = s
-		tt.Frame()
-		if _, ok := tt.Find("retained row"); !ok {
+	for _, st := range []table.CollectionStatus{{Unknown: true}, {Loading: true}, {Count: 0}} {
+		status.Set(st)
+		h.Frame()
+		if _, ok := h.Find("retained row"); !ok {
 			t.Fatal("notice hid retained content")
 		}
 	}
 }
 
 func TestCollectionNoticeAndQueryBarFollowLocale(t *testing.T) {
-	status := table.CollectionStatus{Count: 2, Error: "host service offline"}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			table.QueryBar(c, func() { ui.Text(c, "Caller filter") })
-			table.CollectionNotice(c, status)
+	status := ui.NewSignal(table.CollectionStatus{Count: 2, Error: "host service offline"})
+	h := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			table.QueryBar(func() { ui.Text("Caller filter") })
+			table.CollectionNotice(status)
 		})
-	}, 700, 280)
-	if _, ok := tt.AccessByRole(ui.RoleToolbar, "查询工具条"); !ok {
+	}, testkit.WithSize(700, 280), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
+
+	if _, ok := h.AccessByRole(ui.RoleToolbar, "查询工具条"); !ok {
 		t.Fatal("missing Chinese query toolbar name")
 	}
-	tt.SetLocale("en-GB")
-	if _, ok := tt.AccessByRole(ui.RoleToolbar, "Query toolbar"); !ok {
+	h.SetLocale("en-GB")
+	if _, ok := h.AccessByRole(ui.RoleToolbar, "Query toolbar"); !ok {
 		t.Fatal("missing English query toolbar name")
 	}
 	for _, tc := range []struct {
 		status table.CollectionStatus
 		text   string
 	}{
-		{status, "Couldn’t refresh results: host service offline. Previous results are still available."},
+		{table.CollectionStatus{Count: 2, Error: "host service offline"}, "Couldn’t refresh results: host service offline. Previous results are still available."},
 		{table.CollectionStatus{Error: "offline"}, "Couldn’t load results: offline. There are no results to display."},
 		{table.CollectionStatus{Loading: true, Count: 2}, "Refreshing results. Previous results are still available."},
 		{table.CollectionStatus{Loading: true}, "Loading results…"},
 		{table.CollectionStatus{Unknown: true}, "Results haven’t been loaded. The total is unknown."},
 		{table.CollectionStatus{}, "No matches"},
 	} {
-		status = tc.status
-		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleStatus, tc.text); !ok || !tt.HasText("Caller filter") {
-			t.Errorf("status %+v missing %q in %v", status, tc.text, tt.Texts())
+		status.Set(tc.status)
+		h.Frame()
+		if _, ok := h.AccessByRole(ui.RoleStatus, tc.text); !ok || !h.HasText("Caller filter") {
+			t.Errorf("status %+v missing %q in %v", tc.status, tc.text, h.Texts())
 		}
 	}
 }
@@ -111,24 +138,28 @@ func TestCollectionNoticeAndQueryBarFollowLocale(t *testing.T) {
 func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
 	for _, width := range []float32{380, 733, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
-			page, loaded := 9, 9
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(24).Children(func() {
-					table.Pagination(c, table.PageOptions{
-						Page: page, PageSize: 1, Loaded: loaded, Total: 100,
-						HasMore: true, OnPrevious: func() {}, OnNext: func() {},
+			page := ui.NewSignal(9)
+			loaded := ui.NewSignal(9)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+					table.Pagination(func() table.PageOptions {
+						return table.PageOptions{
+							Page: page.Get(), PageSize: 1, Loaded: loaded.Get(), Total: 100,
+							HasMore: true, OnPrevious: func() {}, OnNext: func() {},
+						}
 					})
 				})
-			}, int(width), 240)
-			tt.SetLocale("en")
-			before, ok := tt.Find("Next page")
+			}, testkit.WithSize(width, 240), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("en")
+			before, ok := h.Find("Next page")
 			if !ok {
 				t.Fatal("missing next action")
 			}
-			page, loaded = 10, 10
-			tt.Frame()
-			after, _ := tt.Find("Next page")
-			previous, _ := tt.Find("Previous page")
+			page.Set(10)
+			loaded.Set(10)
+			h.Frame()
+			after, _ := h.Find("Next page")
+			previous, _ := h.Find("Previous page")
 			if before != after {
 				t.Fatalf("digit count moved action: before=%+v after=%+v", before, after)
 			}
@@ -140,55 +171,57 @@ func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
 }
 
 func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
-	page, pageCount := 1, 0
+	page := ui.NewSignal(1)
+	pageCount := ui.NewSignal(0)
 	var intents []int
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:      page,
-				PageCount: pageCount,
-				OnPageChange: func(next int) {
-					intents = append(intents, next)
-					page = next
-				},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page:      page.Get(),
+					PageCount: pageCount.Get(),
+					OnPageChange: func(next int) {
+						intents = append(intents, next)
+						page.Set(next)
+					},
+				}
 			})
 		})
-	}, 480, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	h.SetLocale("zh-Hans")
 
-	nav, ok := tt.AccessByRole(ui.RoleNavigation, "分页导航")
+	nav, ok := h.AccessByRole(ui.RoleNavigation, "分页导航")
 	if !ok {
 		t.Fatal("missing navigation landmark when PageCount <= 0")
 	}
-	if nav.Disabled || len(pageNumerals(tt.Texts())) != 0 || tt.FramePending() {
-		t.Fatalf("empty PageNav invented pages or pending frames: texts=%v pending=%v", tt.Texts(), tt.FramePending())
+	if nav.Disabled || len(pageNumerals(h.Texts())) != 0 || tableFrameActive(h) {
+		t.Fatalf("empty PageNav invented pages or pending frames: texts=%v active=%v", h.Texts(), tableFrameActive(h))
 	}
 
-	pageCount = 1
-	tt.Frame()
-	if !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"1"}) {
-		t.Fatalf("PageCount=1 numerals = %v, want [1]", pageNumerals(tt.Texts()))
+	pageCount.Set(1)
+	h.Frame()
+	if !reflect.DeepEqual(pageNumerals(h.Texts()), []string{"1"}) {
+		t.Fatalf("PageCount=1 numerals = %v, want [1]", pageNumerals(h.Texts()))
 	}
-	prevBtn, _ := tt.AccessByRole(ui.RoleButton, "上一页")
-	nextBtn, _ := tt.AccessByRole(ui.RoleButton, "下一页")
-	curBtn, _ := tt.AccessByRole(ui.RoleButton, "第 1 页")
+	prevBtn, _ := h.AccessByRole(ui.RoleButton, "上一页")
+	nextBtn, _ := h.AccessByRole(ui.RoleButton, "下一页")
+	curBtn, _ := h.AccessByRole(ui.RoleButton, "第 1 页")
 	if !prevBtn.Disabled || !nextBtn.Disabled || curBtn.Current != ui.CurrentPage {
 		t.Fatalf("PageCount=1 boundary/current mismatch: prev=%+v next=%+v cur=%+v", prevBtn, nextBtn, curBtn)
 	}
-	_ = tt.Click("1")
+	_ = h.Click("1")
 	if len(intents) != 0 {
 		t.Fatalf("clicking already active page emitted duplicate intent: %v", intents)
 	}
 
-	pageCount = 3
-	page = 2
-	tt.Frame()
-	if !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"1", "2", "3"}) {
-		t.Fatalf("PageCount=3 numerals = %v, want [1 2 3]", pageNumerals(tt.Texts()))
+	pageCount.Set(3)
+	page.Set(2)
+	h.Frame()
+	if !reflect.DeepEqual(pageNumerals(h.Texts()), []string{"1", "2", "3"}) {
+		t.Fatalf("PageCount=3 numerals = %v, want [1 2 3]", pageNumerals(h.Texts()))
 	}
 
-	pageCount = 12
+	pageCount.Set(12)
 	wantWindows := map[int][]string{
 		1:  {"1", "2", "3", "4", "5"},
 		2:  {"1", "2", "3", "4", "5"},
@@ -201,12 +234,12 @@ func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
 		12: {"8", "9", "10", "11", "12"},
 	}
 	for _, p := range []int{1, 2, 3, 4, 5, 8, 10, 11, 12, 10, 8, 4, 3, 1} {
-		page = p
-		tt.Frame()
-		if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, wantWindows[p]) {
+		page.Set(p)
+		h.Frame()
+		if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, wantWindows[p]) {
 			t.Fatalf("page=%d window = %v, want %v", p, got, wantWindows[p])
 		}
-		info, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", p))
+		info, ok := h.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", p))
 		if !ok || info.Current != ui.CurrentPage {
 			t.Fatalf("page=%d missing CurrentPage: %+v", p, info)
 		}
@@ -214,233 +247,241 @@ func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
 }
 
 func TestPageNavClickFiveSlidesOutSixAndSettles(t *testing.T) {
-	page := 1
+	page := ui.NewSignal(1)
 	var intents []int
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:      page,
-				PageCount: 6,
-				OnPageChange: func(next int) {
-					intents = append(intents, next)
-					page = next
-				},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page:      page.Get(),
+					PageCount: 6,
+					OnPageChange: func(next int) {
+						intents = append(intents, next)
+						page.Set(next)
+					},
+				}
 			})
 		})
-	}, 480, 200)
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
 
-	if tt.FramePending() {
+	if tableFrameActive(h) {
 		t.Fatal("initial mount must start at rest without requesting frames")
 	}
-	r5Initial, ok := tt.Find("第 5 页")
+	r5Initial, ok := h.Find("第 5 页")
 	if !ok {
 		t.Fatal("missing page 5 before click")
 	}
 
-	if err := tt.Click("5"); err != nil {
+	if err := h.Click("5"); err != nil {
 		t.Fatalf("click 5: %v", err)
 	}
-	if !reflect.DeepEqual(intents, []int{5}) || page != 5 {
-		t.Fatalf("after click 5: intents=%v page=%d", intents, page)
+	if !reflect.DeepEqual(intents, []int{5}) || page.Peek() != 5 {
+		t.Fatalf("after click 5: intents=%v page=%d", intents, page.Peek())
 	}
-	if !tt.FramePending() {
+	if !tableFrameActive(h) {
 		t.Fatal("expected spring animation frames after clicking 5")
 	}
 
-	tt.Advance(70 * time.Millisecond)
-	if _, ok := tt.AccessByRole(ui.RoleButton, "第 1 页"); ok {
+	h.Advance(70 * time.Millisecond)
+	if _, ok := h.AccessByRole(ui.RoleButton, "第 1 页"); ok {
 		t.Fatal("outgoing page 1 must not remain an accessible button once window targets 2..6")
 	}
-	if !tt.HasText("1") || !tt.HasText("6") {
-		t.Fatalf("expected mid-flight conveyor to carry outgoing 1 and incoming 6; got texts %v", tt.Texts())
+	if !h.HasText("1") || !h.HasText("6") {
+		t.Fatalf("expected mid-flight conveyor to carry outgoing 1 and incoming 6; got texts %v", h.Texts())
 	}
-	r6Early, ok := tt.Find("第 6 页")
+	r6Early, ok := h.Find("第 6 页")
 	if !ok {
 		t.Fatal("incoming page 6 button missing mid-flight")
 	}
 
-	tt.Advance(90 * time.Millisecond)
-	r6Mid, _ := tt.Find("第 6 页")
+	// Steady spring motion frame must be pure paint (Made==0, Measured==0).
+	h.AssertBudget("pagenav-steady-slide", testkit.Budget{
+		Made:     testkit.Zero,
+		Measured: testkit.Zero,
+	}, func() {
+		h.Advance(90 * time.Millisecond)
+	})
+
+	r6Mid, _ := h.Find("第 6 页")
 	if !(r6Mid.X < r6Early.X) {
 		t.Fatalf("expected page 6 to slide left from right edge: early=%v mid=%v", r6Early.X, r6Mid.X)
 	}
 
-	tt.Advance(800 * time.Millisecond)
-	if tt.FramePending() {
+	h.SettleMotion(2 * time.Second)
+	if tableFrameActive(h) {
 		t.Fatal("animation must stop requesting frames once settled")
 	}
-	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
+	if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
 		t.Fatalf("settled numerals = %v, want [2 3 4 5 6]", got)
 	}
-	r6Settled, _ := tt.Find("第 6 页")
-	r5Settled, _ := tt.Find("第 5 页")
+	r6Settled, _ := h.Find("第 6 页")
+	r5Settled, _ := h.Find("第 5 页")
 	if pageNavTestAbs(r6Settled.X-r5Initial.X) > 0.5 {
 		t.Fatalf("page 6 settled X = %v, want slot-4 X %v", r6Settled.X, r5Initial.X)
 	}
 	if !(r5Settled.X < r6Settled.X) {
 		t.Fatalf("page 5 settled X = %v should sit one slot left of page 6 (%v)", r5Settled.X, r6Settled.X)
 	}
-	p5Info, _ := tt.AccessByRole(ui.RoleButton, "第 5 页")
+	p5Info, _ := h.AccessByRole(ui.RoleButton, "第 5 页")
 	if p5Info.Current != ui.CurrentPage {
 		t.Fatalf("settled page 5 lost CurrentPage: %+v", p5Info)
 	}
 }
 
 func TestPageNavRapidConsecutiveAndReverseClicks(t *testing.T) {
-	page := 1
+	page := ui.NewSignal(1)
 	var intents []int
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:      page,
-				PageCount: 12,
-				OnPageChange: func(next int) {
-					intents = append(intents, next)
-					page = next
-				},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page:      page.Get(),
+					PageCount: 12,
+					OnPageChange: func(next int) {
+						intents = append(intents, next)
+						page.Set(next)
+					},
+				}
 			})
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("zh-Hans")
 
-	// Rapid forward sequence while mid-flight: 1 -> click 5 -> Next (6) -> Next (7).
-	if err := tt.Click("5"); err != nil {
+	if err := h.Click("5"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(50 * time.Millisecond)
-	if err := tt.Click("下一页"); err != nil {
+	h.Advance(50 * time.Millisecond)
+	if err := h.Click("下一页"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(50 * time.Millisecond)
-	if err := tt.Click("下一页"); err != nil {
+	h.Advance(50 * time.Millisecond)
+	if err := h.Click("下一页"); err != nil {
 		t.Fatal(err)
 	}
 
-	// Immediately reverse mid-flight toward page 4 while belt is still sliding right.
-	tt.Advance(40 * time.Millisecond)
-	r5BeforeReverse, _ := tt.Find("第 5 页")
-	if err := tt.Click("第 5 页"); err != nil {
+	h.Advance(40 * time.Millisecond)
+	r5BeforeReverse, _ := h.Find("第 5 页")
+	if err := h.Click("第 5 页"); err != nil {
 		t.Fatalf("mid-flight reverse click on page 5: %v", err)
 	}
-	tt.Advance(40 * time.Millisecond)
-	if err := tt.Click("上一页"); err != nil {
+	h.Advance(40 * time.Millisecond)
+	if err := h.Click("上一页"); err != nil {
 		t.Fatalf("mid-flight reverse previous click: %v", err)
 	}
-	r5AfterReverse, _ := tt.Find("第 5 页")
-	if r5AfterReverse.X == r5BeforeReverse.X && !tt.FramePending() {
+	r5AfterReverse, _ := h.Find("第 5 页")
+	if r5AfterReverse.X == r5BeforeReverse.X && !tableFrameActive(h) {
 		t.Fatal("expected continuous mid-flight retargeting on reversal")
 	}
 
 	wantIntents := []int{5, 6, 7, 5, 4}
-	if !reflect.DeepEqual(intents, wantIntents) || page != 4 {
-		t.Fatalf("rapid+reverse intents = %v (page=%d), want %v (page=4)", intents, page, wantIntents)
+	if !reflect.DeepEqual(intents, wantIntents) || page.Peek() != 4 {
+		t.Fatalf("rapid+reverse intents = %v (page=%d), want %v (page=4)", intents, page.Peek(), wantIntents)
 	}
 
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.SettleMotion(2 * time.Second)
+	if tableFrameActive(h) {
 		t.Fatal("frame still pending after mid-flight reversal settled")
 	}
-	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
+	if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"2", "3", "4", "5", "6"}) {
 		t.Fatalf("settled window after reversal = %v, want [2 3 4 5 6]", got)
 	}
-	info, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	info, ok := h.AccessByRole(ui.RoleButton, "第 4 页")
 	if !ok || info.Current != ui.CurrentPage {
 		t.Fatalf("page 4 missing CurrentPage after reversal: %+v", info)
 	}
 }
 
 func TestPageNavExternalUpdatesKeyboardFocusAndReduceMotion(t *testing.T) {
-	callerPage, pageCount := 99, 12
-	reduceMotion := false
+	callerPage := ui.NewSignal(99)
+	pageCount := ui.NewSignal(12)
+	reduceMotion := ui.NewSignal(false)
 	callbacks := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:         callerPage,
-				PageCount:    pageCount,
-				ReduceMotion: reduceMotion,
-				OnPageChange: func(next int) {
-					callbacks++
-					callerPage = next
-				},
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page:         callerPage.Get(),
+					PageCount:    pageCount.Get(),
+					ReduceMotion: reduceMotion.Get(),
+					OnPageChange: func(next int) {
+						callbacks++
+						callerPage.Set(next)
+					},
+				}
 			})
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
 
-	// Out-of-bounds callerPage clamps display without mutating callerPage or invoking callback.
-	if callerPage != 99 || callbacks != 0 {
-		t.Fatalf("render mutated caller state: callerPage=%d callbacks=%d", callerPage, callbacks)
+	if callerPage.Peek() != 99 || callbacks != 0 {
+		t.Fatalf("render mutated caller state: callerPage=%d callbacks=%d", callerPage.Peek(), callbacks)
 	}
-	if info, ok := tt.AccessByRole(ui.RoleButton, "第 12 页"); !ok || info.Current != ui.CurrentPage {
+	if info, ok := h.AccessByRole(ui.RoleButton, "第 12 页"); !ok || info.Current != ui.CurrentPage {
 		t.Fatalf("clamped page 12 not marked current: %+v", info)
 	}
 
-	// External PageCount shrink while animating must drop stale high pages immediately.
-	callerPage = 10
-	tt.Frame()
-	tt.Advance(40 * time.Millisecond)
-	callerPage, pageCount = 2, 3
-	tt.Frame()
-	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
+	callerPage.Set(10)
+	h.Frame()
+	h.Advance(40 * time.Millisecond)
+	callerPage.Set(2)
+	pageCount.Set(3)
+	h.Frame()
+	if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"1", "2", "3"}) {
 		t.Fatalf("after external PageCount shrink, numerals = %v, want [1 2 3]", got)
 	}
-	if tt.FramePending() {
+	if tableFrameActive(h) {
 		t.Fatal("PageCount shrink must snap cleanly without stale ghost frames")
 	}
 
-	// Keyboard traversal and focus retention when window shifts (Page 3 -> Enter on Page 4 shifts 1..5 to 2..6).
-	callerPage, pageCount = 3, 8
-	tt.Frame()
-	// Tab order: Previous -> Page 1 -> Page 2 -> Page 3 -> Page 4.
+	callerPage.Set(3)
+	pageCount.Set(8)
+	h.Frame()
 	for range 5 {
-		tt.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 	}
-	p4Before, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	p4Before, ok := h.AccessByRole(ui.RoleButton, "第 4 页")
 	if !ok || !p4Before.Focused {
 		t.Fatalf("expected Tab to focus page 4; got %+v", p4Before)
 	}
-	tt.Key(0, ui.KeyEnter)
-	if callerPage != 4 || callbacks != 1 {
-		t.Fatalf("Enter on focused page 4 did not emit intent: callerPage=%d callbacks=%d", callerPage, callbacks)
+	h.Key(0, ui.KeyEnter)
+	if callerPage.Peek() != 4 || callbacks != 1 {
+		t.Fatalf("Enter on focused page 4 did not emit intent: callerPage=%d callbacks=%d", callerPage.Peek(), callbacks)
 	}
-	p4After, ok := tt.AccessByRole(ui.RoleButton, "第 4 页")
+	p4After, ok := h.AccessByRole(ui.RoleButton, "第 4 页")
 	if !ok || !p4After.Focused || p4After.Current != ui.CurrentPage {
 		t.Fatalf("page 4 lost focus or CurrentPage when window shifted 1..5 -> 2..6: %+v", p4After)
 	}
-	tt.Advance(time.Second)
+	h.SettleMotion(2 * time.Second)
 
-	// Component-level ReduceMotion jumps immediately with zero pending animation frames.
-	reduceMotion = true
-	tt.Frame()
-	if err := tt.Click("第 6 页"); err != nil {
+	reduceMotion.Set(true)
+	h.Frame()
+	if err := h.Click("第 6 页"); err != nil {
 		t.Fatal(err)
 	}
-	if callerPage != 6 || tt.FramePending() {
-		t.Fatalf("ReduceMotion jump left pending frames or wrong page: page=%d pending=%v", callerPage, tt.FramePending())
+	if callerPage.Peek() != 6 || tableFrameActive(h) {
+		t.Fatalf("ReduceMotion jump left pending frames or wrong page: page=%d active=%v", callerPage.Peek(), tableFrameActive(h))
 	}
-	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"4", "5", "6", "7", "8"}) {
+	if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"4", "5", "6", "7", "8"}) {
 		t.Fatalf("ReduceMotion window = %v, want [4 5 6 7 8]", got)
 	}
 }
 
 func TestPageNavFarJumpEntersNearDestination(t *testing.T) {
-	page := 2
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			table.PageNav(c.Key("pager"), table.PageNavOptions{
-				Page: page, PageCount: 50,
-				OnPageChange: func(next int) { page = next },
+	page := ui.NewSignal(2)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page: page.Get(), PageCount: 50,
+					OnPageChange: func(next int) { page.Set(next) },
+				}
 			})
-			ui.Button(c, "Last page").OnClick(func() { page = 50 })
-			ui.Button(c, "First page").OnClick(func() { page = 1 })
+			ui.Button("Last page").OnClick(func() { page.Set(50) })
+			ui.Button("First page").OnClick(func() { page.Set(1) })
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceDark))
+	h.SetLocale("zh-Hans")
 
 	for _, jump := range []struct {
 		label string
@@ -449,55 +490,55 @@ func TestPageNavFarJumpEntersNearDestination(t *testing.T) {
 		{"Last page", 50},
 		{"First page", 1},
 	} {
-		if err := tt.Click(jump.label); err != nil {
+		if err := h.Click(jump.label); err != nil {
 			t.Fatal(err)
 		}
-		if !tt.FramePending() {
+		if !tableFrameActive(h) {
 			t.Fatal("far jump must retain a short directional spring")
 		}
 		for range 24 {
 			for p := 20; p <= 30; p++ {
-				if tt.HasText(fmt.Sprint(p)) {
+				if h.HasText(fmt.Sprint(p)) {
 					t.Fatalf("far jump toward %d swept unrelated page %d", jump.page, p)
 				}
 			}
-			tt.Advance(20 * time.Millisecond)
+			h.Advance(20 * time.Millisecond)
 		}
-		tt.Advance(time.Second)
-		info, ok := tt.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", jump.page))
-		if !ok || info.Current != ui.CurrentPage || page != jump.page || tt.FramePending() {
-			t.Fatalf("far jump did not settle on %d: info=%+v page=%d pending=%v", jump.page, info, page, tt.FramePending())
+		h.SettleMotion(2 * time.Second)
+		info, ok := h.AccessByRole(ui.RoleButton, fmt.Sprintf("第 %d 页", jump.page))
+		if !ok || info.Current != ui.CurrentPage || page.Peek() != jump.page || tableFrameActive(h) {
+			t.Fatalf("far jump did not settle on %d: info=%+v page=%d active=%v", jump.page, info, page.Peek(), tableFrameActive(h))
 		}
 	}
 }
 
 func TestPageNavLargeRangeStaysBounded(t *testing.T) {
-	page := 1
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:         page,
-				PageCount:    1000,
-				OnPageChange: func(next int) { page = next },
+	page := ui.NewSignal(1)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page:         page.Get(),
+					PageCount:    1000,
+					OnPageChange: func(next int) { page.Set(next) },
+				}
 			})
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
 
-	page = 998
-	tt.Frame()
+	page.Set(998)
+	h.Frame()
 	for range 20 {
-		tt.Advance(30 * time.Millisecond)
-		if n := len(pageNumerals(tt.Texts())); n > 11 {
+		h.Advance(30 * time.Millisecond)
+		if n := len(pageNumerals(h.Texts())); n > 11 {
 			t.Fatalf("unbounded transit elements built on 1000-page jump: %d numerals", n)
 		}
 	}
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.SettleMotion(2 * time.Second)
+	if tableFrameActive(h) {
 		t.Fatal("large jump failed to settle")
 	}
-	if got := pageNumerals(tt.Texts()); !reflect.DeepEqual(got, []string{"996", "997", "998", "999", "1000"}) {
+	if got := pageNumerals(h.Texts()); !reflect.DeepEqual(got, []string{"996", "997", "998", "999", "1000"}) {
 		t.Fatalf("settled 1000-page window = %v, want [996 997 998 999 1000]", got)
 	}
 }
@@ -509,12 +550,13 @@ func TestPageNavLargePageGeometry(t *testing.T) {
 			if page < int(^uint(0)>>1)-10 {
 				count += 10
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				table.PageNav(c, table.PageNavOptions{Page: page, PageCount: count, ReduceMotion: true, OnPageChange: func(int) {}})
-			}, 500, 100)
+			h := testkit.New(t, func() {
+				table.PageNav(table.PageNavOptions{Page: page, PageCount: count, ReduceMotion: true, OnPageChange: func(int) {}})
+			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("zh-Hans")
 			start := min(page-2, count-4)
-			assertPageNavPitch(t, tt, start, 5)
-			if tt.FramePending() {
+			assertPageNavPitch(t, h, start, 5)
+			if tableFrameActive(h) {
 				t.Fatal("reduced-motion geometry left a pending frame")
 			}
 		})
@@ -524,31 +566,37 @@ func TestPageNavLargePageGeometry(t *testing.T) {
 func TestPageNavLargePageMotionGeometry(t *testing.T) {
 	for _, base := range []int{100, 10_000_000, 1_000_000_000, int(^uint(0)>>1) - 10} {
 		t.Run(fmt.Sprint(base), func(t *testing.T) {
-			page := base
-			tt := ui.NewTester(func(c *ui.Context) {
-				table.PageNav(c.Key("pager"), table.PageNavOptions{Page: page, PageCount: base + 10, OnPageChange: func(next int) { page = next }})
-			}, 500, 100)
-			// One/two-slot shifts, reversals before rest, then far jumps both
-			// locally and across the entire page range.
+			page := ui.NewSignal(base)
+			h := testkit.New(t, func() {
+				table.PageNav(func() table.PageNavOptions {
+					return table.PageNavOptions{
+						Page:         page.Get(),
+						PageCount:    base + 10,
+						OnPageChange: func(next int) { page.Set(next) },
+					}
+				})
+			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("zh-Hans")
+
 			for _, next := range []int{base + 1, base, base + 2, base, base + 8, base + 10, base - 8, 1, base} {
-				old := page
-				page = next
-				tt.Frame()
-				if !tt.FramePending() {
+				old := page.Peek()
+				page.Set(next)
+				h.Frame()
+				if !tableFrameActive(h) {
 					t.Fatalf("%d -> %d did not animate", old, next)
 				}
 				var earlyX float32
 				for frame := range 4 {
-					tt.Advance(20 * time.Millisecond)
-					start := min(max(page-2, 1), base+6)
-					assertPageNavPitch(t, tt, start, 5)
-					middle, _ := tt.Find("第 " + groupPageDigits(start+2) + " 页")
+					h.Frame()
+					start := min(max(page.Peek()-2, 1), base+6)
+					assertPageNavPitch(t, h, start, 5)
+					middle, _ := h.Find("第 " + groupPageDigits(start+2) + " 页")
 					if frame == 0 {
 						earlyX = middle.X
 					} else if frame == 3 && pageNavTestAbs(middle.X-earlyX) < .1 {
 						t.Fatalf("%d -> %d belt did not move between frames", old, next)
 					}
-					numerals := pageNumerals(tt.Texts())
+					numerals := pageNumerals(h.Texts())
 					if len(numerals) > 11 {
 						t.Fatalf("unbounded numeral count: %v", numerals)
 					}
@@ -558,12 +606,10 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 							t.Fatal(err)
 						}
 						if p < start-3 || p-start > 7 {
-							t.Fatalf("jump to %d swept unrelated page %d", page, p)
+							t.Fatalf("jump to %d swept unrelated page %d", page.Peek(), p)
 						}
-						// Includes transient outgoing numerals, whose geometry must
-						// share the same local reference as interactive buttons.
-						r, ok := tt.Find(text)
-						anchor, found := tt.Find(fmt.Sprint(start + 2))
+						r, ok := h.Find(text)
+						anchor, found := h.Find(fmt.Sprint(start + 2))
 						if !ok || !found {
 							t.Fatalf("missing numeral %d or anchor", p)
 						}
@@ -572,31 +618,31 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 						}
 					}
 				}
-				if old == base && next == base+1 && !tt.HasText(fmt.Sprint(base-2)) {
+				if old == base && next == base+1 && !h.HasText(fmt.Sprint(base-2)) {
 					t.Fatal("near jump lost the outgoing numeral")
 				}
 			}
-			tt.Advance(time.Second)
-			assertPageNavPitch(t, tt, base-2, 5)
-			info, ok := tt.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(base)+" 页")
-			if !ok || info.Current != ui.CurrentPage || tt.FramePending() || len(pageNumerals(tt.Texts())) != 5 {
-				t.Fatalf("failed to converge: current=%+v texts=%v pending=%v", info, tt.Texts(), tt.FramePending())
+			h.SettleMotion(2 * time.Second)
+			assertPageNavPitch(t, h, base-2, 5)
+			info, ok := h.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(base)+" 页")
+			if !ok || info.Current != ui.CurrentPage || tableFrameActive(h) || len(pageNumerals(h.Texts())) != 5 {
+				t.Fatalf("failed to converge: current=%+v texts=%v active=%v", info, h.Texts(), tableFrameActive(h))
 			}
 		})
 	}
 }
 
-func assertPageNavPitch(t *testing.T, tt *ui.Tester, start, count int) {
+func assertPageNavPitch(t *testing.T, h *testkit.Harness, start, count int) {
 	t.Helper()
 	var previous float32
 	previousIndex, pairs := -1, 0
 	for i := range count {
 		page := start + i
-		r, ok := tt.Find("第 " + groupPageDigits(page) + " 页")
+		r, ok := h.Find("第 " + groupPageDigits(page) + " 页")
 		if !ok {
 			t.Fatalf("missing page %d", page)
 		}
-		if r.W < 33.99 { // Find returns clipped bounds for entering/leaving slots.
+		if r.W < 33.99 {
 			continue
 		}
 		center := r.X + r.W/2
@@ -614,28 +660,28 @@ func assertPageNavPitch(t *testing.T, tt *ui.Tester, start, count int) {
 }
 
 func groupPageDigits(page int) string {
-	s := strconv.Itoa(page)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
+	str := strconv.Itoa(page)
+	for i := len(str) - 3; i > 0; i -= 3 {
+		str = str[:i] + "," + str[i:]
 	}
-	return s
+	return str
 }
 
 func pageNumerals(texts []string) []string {
 	var out []string
-	for _, s := range texts {
-		if s == "" {
+	for _, str := range texts {
+		if str == "" {
 			continue
 		}
 		digits := true
-		for i := 0; i < len(s); i++ {
-			if s[i] < '0' || s[i] > '9' {
+		for i := 0; i < len(str); i++ {
+			if str[i] < '0' || str[i] > '9' {
 				digits = false
 				break
 			}
 		}
 		if digits {
-			out = append(out, s)
+			out = append(out, str)
 		}
 	}
 	return out
@@ -649,81 +695,89 @@ func pageNavTestAbs(v float32) float32 {
 }
 
 func TestPageNavSkipsFadedPagesInKeyboardOrder(t *testing.T) {
-	page := 1
+	page := ui.NewSignal(1)
 	var intents []int
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(24).Children(func() {
-			table.PageNav(c.Key("pager"), table.PageNavOptions{
-				Page: page, PageCount: 100,
-				OnPageChange: func(next int) { intents = append(intents, next) },
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page: page.Get(), PageCount: 100,
+					OnPageChange: func(next int) { intents = append(intents, next) },
+				}
 			})
 		})
-	}, 520, 200)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
 
-	page = 50
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleButton, "第 52 页"); ok {
+	page.Set(50)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleButton, "第 52 页"); ok {
 		t.Error("fully faded page 52 exposed as a button during far-jump entry")
 	}
-	// The forward arrow follows Previous and the four incoming visible pages.
 	for range 6 {
-		tt.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyTab)
 	}
-	tt.Key(0, ui.KeyEnter)
+	h.Key(0, ui.KeyEnter)
 	if !reflect.DeepEqual(intents, []int{51}) {
 		t.Fatalf("Tab and Enter activated %v, want the forward arrow (51)", intents)
 	}
 
-	tt.Advance(time.Second)
-	if tt.FramePending() {
+	h.SettleMotion(2 * time.Second)
+	if tableFrameActive(h) {
 		t.Fatal("far jump left pending frames after settling")
 	}
-	tt.Key(ui.Shift, ui.KeyTab)
-	last, ok := tt.AccessByRole(ui.RoleButton, "第 52 页")
+	h.Key(ui.Shift, ui.KeyTab)
+	last, ok := h.AccessByRole(ui.RoleButton, "第 52 页")
 	if !ok || !last.Focused {
 		t.Fatalf("page 52 did not join the tab order after entry: %+v", last)
 	}
-	tt.Key(0, ui.KeySpace)
+	h.Key(0, ui.KeySpace)
 	if !reflect.DeepEqual(intents, []int{51, 52}) {
 		t.Fatalf("visible incoming page did not activate: %v", intents)
 	}
-	current, _ := tt.AccessByRole(ui.RoleButton, "第 50 页")
-	if current.Current != ui.CurrentPage || tt.FramePending() {
+	current, _ := h.AccessByRole(ui.RoleButton, "第 50 页")
+	if current.Current != ui.CurrentPage || tableFrameActive(h) {
 		t.Fatal("host rejection changed the current page or started motion")
 	}
 
-	page = 100
-	tt.Frame()
-	current, ok = tt.AccessByRole(ui.RoleButton, "第 100 页")
+	page.Set(100)
+	h.Frame()
+	current, ok = h.AccessByRole(ui.RoleButton, "第 100 页")
 	if !ok || current.Current != ui.CurrentPage {
 		t.Fatalf("host's current page was hidden during entry: %+v", current)
 	}
 }
 
 func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
-	o := table.PageNavOptions{Page: math.MaxInt - 1, PageCount: math.MaxInt, ReduceMotion: true}
+	opts := ui.NewSignalFunc(table.PageNavOptions{Page: math.MaxInt - 1, PageCount: math.MaxInt, ReduceMotion: true}, nil)
 	var intents []int
 	accept := false
 	onChange := func(next int) {
 		intents = append(intents, next)
 		if accept {
-			o.Page = next
+			cur := opts.Peek()
+			cur.Page = next
+			opts.Set(cur)
 		}
 	}
-	o.OnPageChange = onChange
-	tt := ui.NewTester(func(c *ui.Context) {
-		table.PageNav(c.Key("pager"), o)
-	}, 520, 200)
+	cur := opts.Peek()
+	cur.OnPageChange = onChange
+	opts.Set(cur)
+
+	h := testkit.New(t, func() {
+		table.PageNav(opts)
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("zh-Hans")
 
 	click := func(label string) {
 		t.Helper()
-		if err := tt.Click(label); err != nil {
+		if err := h.Click(label); err != nil {
 			t.Fatal(err)
 		}
 	}
 	current := func(page int) {
 		t.Helper()
-		info, ok := tt.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(page)+" 页")
+		info, ok := h.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(page)+" 页")
 		if !ok || info.Current != ui.CurrentPage {
 			t.Fatalf("page %d is not current: %+v", page, info)
 		}
@@ -742,35 +796,41 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 		{false, true, onChange},
 		{false, false, nil},
 	} {
-		o.Busy, o.Disabled, o.OnPageChange = state.busy, state.disabled, state.callback
-		tt.Frame()
-		nav, ok := tt.AccessByRole(ui.RoleNavigation, "分页导航")
-		next, hasNext := tt.AccessByRole(ui.RoleButton, "下一页")
+		cur := opts.Peek()
+		cur.Busy, cur.Disabled, cur.OnPageChange = state.busy, state.disabled, state.callback
+		opts.Set(cur)
+		h.Frame()
+		nav, ok := h.AccessByRole(ui.RoleNavigation, "分页导航")
+		next, hasNext := h.AccessByRole(ui.RoleButton, "下一页")
 		if !ok || nav.Busy != state.busy || nav.Disabled != state.disabled || !hasNext || !next.Disabled {
 			t.Fatalf("availability state mismatch: nav=%+v next=%+v", nav, next)
 		}
-		tt.ClickAt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2)
-		tt.Key(0, ui.KeyTab)
-		tt.Key(0, ui.KeyEnter)
+		h.ClickAt(pt(next.Bounds.X+next.Bounds.W/2, next.Bounds.Y+next.Bounds.H/2))
+		h.Key(0, ui.KeyTab)
+		h.Key(0, ui.KeyEnter)
 		if len(intents) != 1 {
 			t.Fatalf("unavailable navigation emitted extra intents: %v", intents)
 		}
 	}
 
 	accept = true
-	o.OnPageChange = onChange
-	tt.Frame()
+	cur = opts.Peek()
+	cur.Busy, cur.Disabled, cur.OnPageChange = false, false, onChange
+	opts.Set(cur)
+	h.Frame()
 	click("下一页")
 	current(math.MaxInt)
-	last, ok := tt.AccessByRole(ui.RoleButton, "下一页")
+	last, ok := h.AccessByRole(ui.RoleButton, "下一页")
 	if !ok || !last.Disabled || !reflect.DeepEqual(intents, []int{math.MaxInt, math.MaxInt}) {
 		t.Fatalf("MaxInt boundary: next=%+v intents=%v", last, intents)
 	}
 
-	o.Page = math.MinInt
-	tt.Frame()
+	cur = opts.Peek()
+	cur.Page = math.MinInt
+	opts.Set(cur)
+	h.Frame()
 	current(1)
-	if o.Page != math.MinInt || len(intents) != 2 || tt.FramePending() {
+	if opts.Peek().Page != math.MinInt || len(intents) != 2 || tableFrameActive(h) {
 		t.Fatal("clamping MinInt mutated the host, emitted an intent, or left pending motion")
 	}
 }
@@ -778,56 +838,63 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 func TestPageNavMotionRestartsFromRest(t *testing.T) {
 	for _, reset := range []string{"option", "preference", "empty", "unmount", "page count"} {
 		t.Run(reset, func(t *testing.T) {
-			page, count := 2, 12
-			reduced, mounted := false, true
-			tt := ui.NewTester(func(c *ui.Context) {
-				if mounted {
-					table.PageNav(c.Key("pager"), table.PageNavOptions{
-						Page: page, PageCount: count, ReduceMotion: reduced,
+			page := ui.NewSignal(2)
+			count := ui.NewSignal(12)
+			reduced := ui.NewSignal(false)
+			mounted := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Show(mounted, func() {
+					table.PageNav(func() table.PageNavOptions {
+						return table.PageNavOptions{
+							Page: page.Get(), PageCount: count.Get(), ReduceMotion: reduced.Get(),
+						}
 					})
-				}
-			}, 520, 200)
-			page = 5
-			tt.Frame()
-			tt.Advance(50 * time.Millisecond)
-			if !tt.FramePending() {
+				})
+			}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+
+			page.Set(5)
+			h.Frame()
+			h.Advance(50 * time.Millisecond)
+			if !tableFrameActive(h) {
 				t.Fatal("fixture did not start a spring")
 			}
 
 			switch reset {
 			case "option":
-				reduced = true
+				reduced.Set(true)
 			case "preference":
-				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				h.SetPreferences(ui.Preferences{ReduceMotion: true})
 			case "empty":
-				count = 0
+				count.Set(0)
 			case "unmount":
-				mounted = false
+				mounted.Set(false)
 			case "page count":
-				count = 10
+				count.Set(10)
 			}
-			tt.Frame()
-			if tt.FramePending() {
+			h.Frame()
+			if tableFrameActive(h) {
 				t.Fatalf("%s kept the old spring running", reset)
 			}
-			tt.Advance(16 * time.Millisecond)
+			h.Advance(16 * time.Millisecond)
 
-			page = 7
-			count, reduced, mounted = 12, false, true
+			page.Set(7)
+			count.Set(12)
+			reduced.Set(false)
+			mounted.Set(true)
 			if reset == "preference" {
-				tt.SetPreferences(ui.Preferences{})
+				h.SetPreferences(ui.Preferences{})
 			}
-			tt.Frame()
-			if tt.FramePending() || !reflect.DeepEqual(pageNumerals(tt.Texts()), []string{"5", "6", "7", "8", "9"}) {
-				t.Fatalf("restart replayed old motion: pending=%v texts=%v", tt.FramePending(), tt.Texts())
+			h.Frame()
+			if tableFrameActive(h) || !reflect.DeepEqual(pageNumerals(h.Texts()), []string{"5", "6", "7", "8", "9"}) {
+				t.Fatalf("restart replayed old motion: active=%v texts=%v", tableFrameActive(h), h.Texts())
 			}
-			page = 8
-			tt.Frame()
-			if !tt.FramePending() {
+			page.Set(8)
+			h.Frame()
+			if !tableFrameActive(h) {
 				t.Fatal("ordinary navigation stopped animating after restart")
 			}
-			tt.Advance(time.Second)
-			if tt.FramePending() {
+			h.SettleMotion(2 * time.Second)
+			if tableFrameActive(h) {
 				t.Fatal("restarted spring did not return to idle")
 			}
 		})
@@ -837,33 +904,42 @@ func TestPageNavMotionRestartsFromRest(t *testing.T) {
 func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 	for _, interrupt := range []string{"window", "route", "disabled"} {
 		t.Run(interrupt, func(t *testing.T) {
-			page, hidden, disabled := 3, false, false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Hidden(hidden).Disabled(disabled).Children(func() {
-					table.PageNav(c, table.PageNavOptions{Page: page, PageCount: 20, OnPageChange: func(int) {}})
+			page := ui.NewSignal(3)
+			hidden := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
+					table.PageNav(func() table.PageNavOptions {
+						return table.PageNavOptions{
+							Page: page.Get(), PageCount: 20, OnPageChange: func(int) {},
+						}
+					})
 				})
-			}, 380, 160)
-			page = 4
-			tt.Frame()
+			}, testkit.WithSize(380, 160), testkit.WithMode(theme.AppearanceLight))
+			h.SetLocale("zh-Hans")
+
+			page.Set(4)
+			h.Frame()
 			switch interrupt {
 			case "window":
-				tt.SetWindowHidden(true)
+				h.SetWindowHidden(true)
 			case "route":
-				hidden = true
+				hidden.Set(true)
 			case "disabled":
-				disabled = true
+				disabled.Set(true)
 			}
-			tt.Frame()
-			tt.Advance(32 * time.Millisecond)
-			page = 8
-			tt.Frame()
-			hidden, disabled = false, false
-			tt.SetWindowHidden(false)
-			tt.Frame()
-			if tt.FramePending() {
+			h.Frame()
+			h.Advance(32 * time.Millisecond)
+			page.Set(8)
+			h.Frame()
+			hidden.Set(false)
+			disabled.Set(false)
+			h.SetWindowHidden(false)
+			h.Frame()
+			if tableFrameActive(h) {
 				t.Fatal("unavailable page navigation resumed obsolete motion")
 			}
-			if got, ok := tt.AccessByRole(ui.RoleButton, "第 8 页"); !ok || got.Current != ui.CurrentPage {
+			if got, ok := h.AccessByRole(ui.RoleButton, "第 8 页"); !ok || got.Current != ui.CurrentPage {
 				t.Fatalf("current page after interruption: %+v, present=%t", got, ok)
 			}
 		})
@@ -871,60 +947,60 @@ func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 }
 
 func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
-	o := table.PageOptions{
+	opts := ui.NewSignalFunc(table.PageOptions{
 		Page: 1, PageSize: 10, Loaded: 10, Total: -1,
 		HasMore: true, More: true, Busy: true,
 		OnNext: func() {},
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			table.Pagination(c, o)
+	}, nil)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+			table.Pagination(opts)
 		})
-	}, 640, 140)
-	tt.SetLocale("en")
+	}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceLight))
+	h.SetLocale("en")
 
-	busyBtn, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+	busyBtn, ok := h.AccessByRole(ui.RoleButton, "Load more")
 	if !ok || !busyBtn.Disabled || !busyBtn.Busy {
 		t.Fatalf("busy Load more semantics = %+v (found=%v), want disabled+busy", busyBtn, ok)
 	}
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Loading…"); !ok {
-		t.Fatalf("busy pagination missing Loading… status: %v", tt.Texts())
+	if _, ok := h.AccessByRole(ui.RoleStatus, "Loading…"); !ok {
+		t.Fatalf("busy pagination missing Loading… status: %v", h.Texts())
 	}
-	busyImg := tt.Image()
+	busyImg := h.Image()
 
-	// Chinese locale uses localized loading copy.
-	tt.SetLocale("zh-Hans")
-	tt.Frame()
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "加载中…"); !ok {
-		t.Fatalf("busy pagination missing Chinese loading status: %v", tt.Texts())
+	h.SetLocale("zh-Hans")
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleStatus, "加载中…"); !ok {
+		t.Fatalf("busy pagination missing Chinese loading status: %v", h.Texts())
 	}
 
-	// Exhausted disabled state (not busy) drops loading indicator and looks distinct.
-	tt.SetLocale("en")
-	o.Busy = false
-	o.HasMore = false
-	tt.Frame()
-	exhaustedBtn, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+	h.SetLocale("en")
+	cur := opts.Peek()
+	cur.Busy = false
+	cur.HasMore = false
+	opts.Set(cur)
+	h.Frame()
+	exhaustedBtn, ok := h.AccessByRole(ui.RoleButton, "Load more")
 	if !ok || !exhaustedBtn.Disabled || exhaustedBtn.Busy {
 		t.Fatalf("exhausted Load more semantics = %+v (found=%v), want disabled+not busy", exhaustedBtn, ok)
 	}
-	if tt.HasText("Loading…") {
+	if h.HasText("Loading…") {
 		t.Fatal("exhausted pagination retained Loading… indicator")
 	}
-	exhaustedImg := tt.Image()
+	exhaustedImg := h.Image()
 	if string(busyImg.Pix) == string(exhaustedImg.Pix) {
 		t.Fatal("busy and exhausted disabled pagination rendered identical pixels")
 	}
 
-	// Transitioning Busy -> idle leaves no pending animation frames.
-	o.HasMore = true
-	o.Busy = true
-	tt.Frame()
-	o.Busy = false
-	tt.Frame()
-	tt.Advance(200 * time.Millisecond)
-	if tt.FramePending() {
+	cur.HasMore = true
+	cur.Busy = true
+	opts.Set(cur)
+	h.Frame()
+	cur.Busy = false
+	opts.Set(cur)
+	h.Frame()
+	h.Advance(200 * time.Millisecond)
+	if tableFrameActive(h) {
 		t.Fatal("Busy -> idle transition left pending animation frames")
 	}
 }
@@ -940,37 +1016,36 @@ func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) 
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			nextCalls := 0
-			o := table.PageOptions{
+			opts := table.PageOptions{
 				Page: 1, PageSize: 10, Loaded: 10, Total: -1,
 				HasMore: true, More: true, Busy: true,
 				OnNext: func() { nextCalls++ },
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				ui.Column(c).Fill().Padding(16).Disabled(tc.disabledAncestor).Children(func() {
-					table.Pagination(c, o)
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Disabled(tc.disabledAncestor).Children(func() {
+					table.Pagination(opts)
 				})
-			}, 640, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduceMotion}})
-			tt.SetLocale("en")
-			tt.Frame()
-			tt.Advance(200 * time.Millisecond)
-			settled := tt.Image()
+			}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(tc.reduceMotion))
+			h.SetLocale("en")
+			h.Frame()
+			h.Advance(200 * time.Millisecond)
+			settled := h.Image()
 
-			tt.Advance(200 * time.Millisecond)
-			tt.Advance(200 * time.Millisecond)
-			if tt.FramePending() {
+			h.Advance(200 * time.Millisecond)
+			h.Advance(200 * time.Millisecond)
+			if tableFrameActive(h) {
 				t.Fatalf("%s left pending animation frames while busy", tc.name)
 			}
-			after := tt.Image()
+			after := h.Image()
 			if string(settled.Pix) != string(after.Pix) {
 				t.Fatalf("%s changed pixels across idle Advance ticks", tc.name)
 			}
 
-			load, ok := tt.AccessByRole(ui.RoleButton, "Load more")
+			load, ok := h.AccessByRole(ui.RoleButton, "Load more")
 			if !ok || !load.Disabled || !load.Busy {
 				t.Fatalf("%s Load more semantics = %+v (found=%v)", tc.name, load, ok)
 			}
-			tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
+			h.ClickAt(pt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2))
 			if nextCalls != 0 {
 				t.Fatalf("%s fired Next callback %d times while busy", tc.name, nextCalls)
 			}
@@ -981,36 +1056,38 @@ func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) 
 func TestPageNavDisabledActivePageContrastIsDimmed(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
-			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-			tok := app.Tokens()
-			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Box(c).Fill().Center().Background(tok.Surface.Canvas).Children(func() {
-					c.Key("nav")
-					table.PageNav(c, table.PageNavOptions{
-						Page:         2,
-						PageCount:    6,
-						Disabled:     disabled,
-						ReduceMotion: true,
-						OnPageChange: func(int) {},
+			disabled := ui.NewSignal(false)
+			h := testkit.New(t, func() {
+				tok := theme.TokensOf()
+				ui.Box().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
+					return s.Background(tok.Get().Surface.Canvas)
+				})).Children(func() {
+					table.PageNav(func() table.PageNavOptions {
+						return table.PageNavOptions{
+							Page:         2,
+							PageCount:    6,
+							Disabled:     disabled.Get(),
+							ReduceMotion: true,
+							OnPageChange: func(int) {},
+						}
 					})
 				})
-			}, 320, 80)
-			tt.SetLocale("en")
-			enabledPix := string(tt.Image().Pix)
-			disabled = true
-			tt.Frame()
-			disabledPix := string(tt.Image().Pix)
+			}, testkit.WithSize(320, 80), testkit.WithMode(mode))
+			h.SetLocale("en")
+			tok := h.Tokens().Peek()
+
+			enabledPix := string(h.Image().Pix)
+			disabled.Set(true)
+			h.Frame()
+			disabledPix := string(h.Image().Pix)
 			if enabledPix == disabledPix {
 				t.Fatalf("%s: disabled PageNav active page painted identically to enabled", mode)
 			}
-			// Sample active page button area and verify no primary-contrast pixel remains.
-			cur, ok := tt.AccessByRole(ui.RoleButton, "Page 2")
+			cur, ok := h.AccessByRole(ui.RoleButton, "Page 2")
 			if !ok || !cur.Disabled {
 				t.Fatalf("%s: disabled current page button missing or not disabled: %+v", mode, cur)
 			}
-			img := tt.Image()
+			img := h.Image()
 			primary := color.RGBA{R: tok.Text.Primary.R, G: tok.Text.Primary.G, B: tok.Text.Primary.B, A: 255}
 			for y := int(cur.Bounds.Y); y < int(cur.Bounds.Y+cur.Bounds.H); y++ {
 				for x := int(cur.Bounds.X); x < int(cur.Bounds.X+cur.Bounds.W); x++ {
@@ -1021,4 +1098,118 @@ func TestPageNavDisabledActivePageContrastIsDimmed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTableStaticNilConstantClosuresAndStyleTreeRow(t *testing.T) {
+	var nilPageOpts *ui.Signal[table.PageOptions]
+	var nilNavOpts *ui.Signal[table.PageNavOptions]
+	var nilStatus *ui.Signal[table.CollectionStatus]
+	var nilValBar *ui.Signal[table.ValueBarOptions]
+	var nilEntrance *ui.Signal[table.ValueBarEntranceOptions]
+
+	treeSelected := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Gap(4)).Children(func() {
+			table.Pagination(nilPageOpts)
+			table.Pagination(func() table.PageOptions { return table.PageOptions{Page: 1, Loaded: 1, Total: 1} })
+			table.PageNav(nilNavOpts)
+			table.PageNav(func() table.PageNavOptions { return table.PageNavOptions{Page: 1, PageCount: 3, ReduceMotion: true} })
+			table.CollectionNotice(nilStatus)
+			table.CollectionNotice(func() table.CollectionStatus { return table.CollectionStatus{Count: 0} })
+			table.ValueBarCell(nilValBar)
+			table.ValueBarCell(func() table.ValueBarOptions {
+				return table.ValueBarOptions{Value: 10, Scale: 20, Text: "10", ReduceMotion: true}
+			})
+			_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), nilEntrance)
+			_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), func() table.ValueBarEntranceOptions {
+				return table.ValueBarEntranceOptions{ReduceMotion: true}
+			})
+			table.Table([]string{"a"}, func(v string) string { return v }, []ui.TableColumn{{ID: "c", Title: "Col", Width: 100}},
+				func(v string, _ int) { ui.Text(v) }, table.Options{}).Style(s.Height(80))
+			table.Table([]string{"b"}, func(v string) string { return v }, []ui.TableColumn{{ID: "c", Title: "Col", Width: 100}},
+				func(v string, _ int) { ui.Text(v) }, table.Options{
+					ReduceMotionFunc:          func() bool { return true },
+					HideSortColumnSurfaceFunc: func() bool { return false },
+					SubtleSelectionFunc:       func() bool { return true },
+				}).Style(s.Height(80))
+			row := ui.Row().Children(func() { ui.Text("tree-node") })
+			table.StyleTreeRow(row, 1, treeSelected)
+		})
+	}, testkit.WithSize(420, 400), testkit.WithMode(theme.AppearanceLight))
+
+	treeSelected.Set(true)
+	h.Frame()
+	h.SetMode(theme.AppearanceDark)
+	h.SetMode(theme.AppearanceBlack)
+	if !h.HasText("tree-node") {
+		t.Fatal("StyleTreeRow node missing")
+	}
+}
+
+func TestPaginationAndPageNavOffElementReleaseDoesNotSwallowKeyboard(t *testing.T) {
+	t.Run("pagination next button", func(t *testing.T) {
+		nextCalls := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				table.Pagination(table.PageOptions{
+					Page: 1, PageSize: 10, Loaded: 10, Total: 30, HasMore: true,
+					OnNext: func() { nextCalls++ },
+				})
+			})
+		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+
+		nextBtn := h.MustAccessByRole(ui.RoleButton, "Next page")
+		if nextBtn.Disabled {
+			t.Fatalf("expected enabled Next page button: %+v", nextBtn)
+		}
+		center := nextBtn.Bounds.Center()
+		// Press on button (focusing it), drag outside bounds, release outside.
+		h.Press(center, 0)
+		h.MoveTo(pt(2, 2))
+		h.Release(pt(2, 2))
+		if nextCalls != 0 {
+			t.Fatalf("off-element release should not click: got %d", nextCalls)
+		}
+		// Immediately send Enter without inserting a Frame/Post pump.
+		h.Key(0, ui.KeyEnter)
+		if nextCalls != 1 {
+			t.Fatalf("Enter immediately after off-element release was swallowed: calls=%d, want 1", nextCalls)
+		}
+
+		// Repeat with Space press/release.
+		h.Press(center, 0)
+		h.MoveTo(pt(2, 2))
+		h.Release(pt(2, 2))
+		h.Key(0, ui.KeySpace)
+		if nextCalls != 2 {
+			t.Fatalf("Space immediately after off-element release was swallowed: calls=%d, want 2", nextCalls)
+		}
+	})
+
+	t.Run("pagenav arrow button", func(t *testing.T) {
+		var intents []int
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
+				table.PageNav(table.PageNavOptions{
+					Page: 2, PageCount: 8, ReduceMotion: true,
+					OnPageChange: func(p int) { intents = append(intents, p) },
+				})
+			})
+		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+		h.SetLocale("en")
+
+		nextBtn := h.MustAccessByRole(ui.RoleButton, "Next page")
+		center := nextBtn.Bounds.Center()
+		h.Press(center, 0)
+		h.MoveTo(pt(2, 2))
+		h.Release(pt(2, 2))
+		if len(intents) != 0 {
+			t.Fatalf("off-element release should not emit intent: %v", intents)
+		}
+		h.Key(0, ui.KeyEnter)
+		if len(intents) != 1 || intents[0] != 3 {
+			t.Fatalf("Enter immediately after off-element release was swallowed: intents=%v", intents)
+		}
+	})
 }

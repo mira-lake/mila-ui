@@ -1,163 +1,288 @@
 package imageviewer
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderViewerFooter(c *ui.Context, layout imagecore.StageLayout, item Item, hideCaption bool, tok *theme.Tokens) {
-	title, caption, metadata := item.Title, item.Caption, item.Metadata
-	if hideCaption {
-		title, caption, metadata = "", "", ""
-	}
-	c.Key("viewer-footer")
-	pill := ui.Column(c).
-		Absolute().Bottom(layout.FooterPadY).Left(layout.WindowW*0.5).TranslatePercent(-50, 0).
-		MaxWidth(layout.FooterMaxW).
-		MinWidth(0).
-		Padding(6, 12).Gap(2).
-		AlignItems(ui.Center).
-		IgnoreInput(true)
-	styleViewerFloating(pill, tok)
-	pill.Children(func() {
-		if title != "" || metadata != "" {
-			ui.Row(c).MaxWidthPercent(100).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				if title != "" {
-					ui.Text(c, title).
-						FontSize(tok.Typography.Caption).
-						FontWeight(600).
-						TextColor(tok.Text.Primary).
-						SingleLine().Ellipsis("…").MinWidth(0)
-				}
-				if metadata != "" {
-					ui.Text(c, metadata).
-						Shrink(0).
-						FontSize(tok.Typography.Caption).
-						FontFeatures("tnum").
-						TextColor(tok.Text.Muted).
-						SingleLine()
-				}
-			})
+func (vc *viewerController) mountViewerFooter() {
+	pill := ui.Column().Key("viewer-footer").Style(
+		s.Position(s.Absolute),
+		s.Dynamic(func() s.Attr {
+			l := vc.layoutSig.Get()
+			return s.Of(
+				s.Bottom(l.FooterPadY),
+				s.Left(l.WindowW*0.5),
+				s.MaxWidth(l.FooterMaxW),
+			)
+		}),
+		s.Pose(s.Transform{XPercent: -50}),
+		s.MinWidth(0),
+		s.Padding(6, 12),
+		s.Gap(2),
+		s.Align(s.Center),
+	).IgnoreInput(true)
+	styleViewerFloating(pill, vc.tokens)
+
+	footerSnap := ui.NewMemo(func() struct {
+		title, metadata, sub string
+		isError              bool
+	} {
+		item := vc.itemSig.Get()
+		layout := vc.layoutSig.Get()
+		opt := vc.currentOpts()
+		if vc.optsDyn {
+			opt = vc.readOpts()
+		}
+		title, caption, metadata := item.Title, item.Caption, item.Metadata
+		if opt.HideCaption {
+			title, caption, metadata = "", "", ""
 		}
 		sub := caption
+		isError := false
 		if layout.HasImage && item.Error != "" {
 			sub = item.Error
+			isError = true
 		} else if item.Loading && layout.HasImage {
+			loading := i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerLoading", nil)
 			if sub != "" {
-				sub += " · " + i18n.Text(c, "imageViewerLoading", nil)
+				sub += " · " + loading
 			} else {
-				sub = i18n.Text(c, "imageViewerLoading", nil)
+				sub = loading
 			}
 		}
-		if sub != "" {
-			col := tok.Text.Muted
-			if layout.HasImage && item.Error != "" {
-				col = tok.Status.Danger.Text
-			}
-			ui.Text(c, sub).
-				FontSize(tok.Typography.Caption).
-				TextColor(col).
-				MaxWidthPercent(100).
-				SingleLine().Ellipsis("…").MinWidth(0)
-		}
+		return struct {
+			title, metadata, sub string
+			isError              bool
+		}{title: title, metadata: metadata, sub: sub, isError: isError}
+	})
+
+	hasTopLine := ui.NewMemo(func() bool {
+		f := footerSnap.Get()
+		return f.title != "" || f.metadata != ""
+	})
+	hasTitle := ui.NewMemo(func() bool { return footerSnap.Get().title != "" })
+	hasMetadata := ui.NewMemo(func() bool { return footerSnap.Get().metadata != "" })
+	hasSub := ui.NewMemo(func() bool { return footerSnap.Get().sub != "" })
+
+	pill.Children(func() {
+		ui.Show(hasTopLine, func() {
+			ui.Row().Style(
+				s.MaxWidth(s.Percent(100)),
+				s.MinWidth(0),
+				s.Gap(8),
+				s.Align(s.Center),
+			).Children(func() {
+				ui.Show(hasTitle, func() {
+					ui.Text(func() string { return footerSnap.Get().title }).Style(
+						s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+						s.FontWeight(s.Semibold),
+						s.TextColor(func() s.Color { return vc.tokens.Get().Text.Primary }),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.MinWidth(0),
+					)
+				})
+				ui.Show(hasMetadata, func() {
+					ui.Text(func() string { return footerSnap.Get().metadata }).Style(
+						s.NoShrink(true),
+						s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+						s.FontFeatures("tnum"),
+						s.TextColor(func() s.Color { return vc.tokens.Get().Text.Muted }),
+						s.SingleLine(true),
+					)
+				})
+			})
+		})
+		ui.Show(hasSub, func() {
+			ui.Text(func() string { return footerSnap.Get().sub }).Style(
+				s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+				s.TextColor(func() s.Color {
+					tok := vc.tokens.Get()
+					if footerSnap.Get().isError {
+						return tok.Status.Danger.Text
+					}
+					return tok.Text.Muted
+				}),
+				s.MaxWidth(s.Percent(100)),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.MinWidth(0),
+			)
+		})
 	})
 }
 
-func bindViewerPanShortcuts(c *ui.Context, panel ui.Element, opening viewerOpening, state *State, layout imagecore.StageLayout) {
-	if !layout.CanPan {
-		return
+func (vc *viewerController) mountStageGestures() {
+	stage := ui.Box().Key("stage-surface").Style(
+		absoluteFillStyle,
+		s.Cursor(func() s.CursorShape {
+			_ = vc.stateRev.Get()
+			l := vc.layoutSig.Get()
+			if !l.CanPan {
+				return 0
+			}
+			if vc.state.core.DragActive() {
+				return s.CursorGrabbing
+			}
+			return s.CursorGrab
+		}),
+	).KeepFocus()
+
+	dragOwned := false
+	dragGen := uint64(0)
+	cancelDrag := func() {
+		if dragOwned && vc.state.core.DragActive() {
+			vc.state.core.PointerUp(0, 0, true)
+			vc.state.bump()
+		}
+		dragOwned = false
+		dragGen = 0
 	}
-	panBy := func(dir imagecore.PanDirection, fast bool) func() {
-		dx, dy := imagecore.PanStepDelta(dir, fast)
-		return opening.action(c, panel, func() {
-			if state.item.Image == nil {
+
+	vc.cancelStageDrag = cancelDrag
+	ui.OnCleanup(func() {
+		cancelDrag()
+		vc.cancelStageDrag = nil
+	})
+
+	// Cancel any active drag gesture cleanly if the window hides, owner disables,
+	// or the active opening generation changes.
+	type dragGuardKey struct {
+		hidden, disabled bool
+		gen              uint64
+	}
+	ui.Watch(func() dragGuardKey {
+		return dragGuardKey{
+			hidden:   vc.winHidden.Get(),
+			disabled: vc.ownerProbe.Get(),
+			gen:      vc.flightGenSig.Get(),
+		}
+	}, func(next, prev dragGuardKey) {
+		if next.hidden || next.disabled || (prev.gen != 0 && next.gen != prev.gen) {
+			cancelDrag()
+		}
+	})
+
+	stagePoint := func(ev ui.PointerEvent) (float32, float32) {
+		if lx, ly, ok := stage.WindowToLocal(ev.Window.X, ev.Window.Y); ok {
+			return lx, ly
+		}
+		return ev.X, ev.Y
+	}
+
+	stage.OnPointer(func(ev ui.PointerEvent) {
+		if !vc.alive || vc.winHidden.Peek() {
+			cancelDrag()
+			return
+		}
+		curGen := vc.flightGenSig.Peek()
+		lx, ly := stagePoint(ev)
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				cancelDrag()
 				return
 			}
-			iw, ih := ui.ImageSize(state.item.Image)
-			state.core.PanBy(dx, dy, iw, ih, layout, false)
-		})
-	}
-	for _, mod := range []ui.Modifiers{0, ui.Shift} {
-		fast := mod == ui.Shift
-		panel.OnShortcut(mod, ui.KeyLeft, panBy(imagecore.PanLeft, fast))
-		panel.OnShortcut(mod, ui.KeyRight, panBy(imagecore.PanRight, fast))
-		panel.OnShortcut(mod, ui.KeyUp, panBy(imagecore.PanUp, fast))
-		panel.OnShortcut(mod, ui.KeyDown, panBy(imagecore.PanDown, fast))
-	}
-}
+			if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
+				cancelDrag()
+				return
+			}
+			iw, ih := ui.ImageSize(vc.state.item.Image)
+			imgRect := vc.currentImageRect()
+			onImage := vc.state.item.Image != nil && imagecore.ValidImageSize(iw, ih) && imgRect.Contains(lx, ly)
+			switch vc.state.core.PointerDown(lx, ly, ev.Clicks, onImage) {
+			case imagecore.PointerDownToggleZoom:
+				dragOwned = false
+				dragGen = 0
+				if vc.state.core.TogglePointZoom(lx, ly, iw, ih, vc.layoutSig.Peek()) {
+					vc.state.bump()
+				}
+			case imagecore.PointerDownDrag:
+				dragOwned = true
+				dragGen = curGen
+				vc.state.bump()
+			default:
+				dragOwned = false
+				dragGen = 0
+			}
 
-func bindViewerStageGestures(
-	c *ui.Context,
-	opening viewerOpening,
-	state *State,
-	layout imagecore.StageLayout,
-	imgRect imagecore.Rect,
-	hidden bool,
-	dismiss func(),
-) {
-	c.Key("stage-surface")
-	stage := ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).KeepFocus()
-	if state.core.BackdropTap() {
-		stage.OnClick(dismiss)
-	}
-	if state.core.DragActive() && layout.CanPan {
-		stage.Cursor(ui.CursorGrabbing)
-	} else if layout.CanPan {
-		stage.Cursor(ui.CursorGrab)
-	}
+		case ui.PointerMove:
+			if !dragOwned || dragGen != curGen || !vc.state.core.IsCurrent(curGen) {
+				cancelDrag()
+				return
+			}
+			if !vc.ownerAvailableNow() {
+				cancelDrag()
+				return
+			}
+			iw, ih := ui.ImageSize(vc.state.item.Image)
+			if vc.state.core.PointerMove(lx, ly, iw, ih, vc.layoutSig.Peek()) {
+				vc.state.bump()
+			}
 
-	stage.HandleInput(func(ev ui.InputEvent) bool {
-		if hidden || c.WindowHidden() || !opening.current() {
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				cancelDrag()
+				return
+			}
+			if !dragOwned || dragGen != curGen {
+				cancelDrag()
+				return
+			}
+			dragOwned = false
+			dragGen = 0
+			if !vc.state.core.IsCurrent(curGen) {
+				return
+			}
+			if vc.state.core.PointerUp(lx, ly, false) {
+				vc.state.bump()
+				if vc.state.core.BackdropTap() && vc.ownerAvailableNow() {
+					vc.dismissOpening(curGen)
+				}
+			}
+
+		case ui.PointerCancel:
+			cancelDrag()
+		}
+	})
+
+	stage.OnScroll(func(ev ui.ScrollEvent) bool {
+		if !vc.alive || vc.winHidden.Peek() || vc.state.item.Image == nil {
 			return false
 		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button != 0 {
-				return false
-			}
-			iw, ih := ui.ImageSize(state.item.Image)
-			onImage := state.item.Image != nil && imagecore.ValidImageSize(iw, ih) && imgRect.Contains(ev.X, ev.Y)
-			switch state.core.PointerDown(ev.X, ev.Y, ev.Clicks, onImage) {
-			case imagecore.PointerDownToggleZoom:
-				state.core.TogglePointZoom(ev.X, ev.Y, iw, ih, layout)
-				return true
-			case imagecore.PointerDownDrag:
-				return true
-			case imagecore.PointerDownNone:
-				return false
-			}
-
-		case ui.InputPointerMove:
-			iw, ih := ui.ImageSize(state.item.Image)
-			return state.core.PointerMove(ev.X, ev.Y, iw, ih, layout)
-
-		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return false
-			}
-			return state.core.PointerUp(ev.X, ev.Y, ev.Canceled)
-
-		case ui.InputZoom:
-			iw, ih := ui.ImageSize(state.item.Image)
-			if state.item.Image == nil || !imagecore.ValidImageSize(iw, ih) || !(ev.Scale > 0) {
-				return false
-			}
-			state.core.ZoomAround(ev.X, ev.Y, ev.Scale, true, iw, ih, layout)
+		curGen := vc.flightGenSig.Peek()
+		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
+			return false
+		}
+		iw, ih := ui.ImageSize(vc.state.item.Image)
+		if vc.state.core.HandleScroll(
+			ev.X, ev.Y, ev.DX, ev.DY,
+			ev.Mods&(ui.Ctrl|ui.Super) != 0, ev.Precise,
+			iw, ih, vc.layoutSig.Peek(),
+		) {
+			vc.state.bump()
 			return true
-
-		case ui.InputScroll:
-			if state.item.Image == nil {
-				return false
-			}
-			iw, ih := ui.ImageSize(state.item.Image)
-			return state.core.HandleScroll(
-				ev.X, ev.Y, ev.DX, ev.DY,
-				ev.Mods&(ui.Ctrl|ui.Super) != 0, ev.Precise,
-				iw, ih, layout,
-			)
 		}
 		return false
+	})
+
+	stage.OnPinch(func(p ui.Pinch) {
+		if !vc.alive || vc.winHidden.Peek() || vc.state.item.Image == nil || !(p.Scale > 0) {
+			return
+		}
+		curGen := vc.flightGenSig.Peek()
+		if !vc.state.core.IsCurrent(curGen) || !vc.ownerAvailableNow() {
+			return
+		}
+		iw, ih := ui.ImageSize(vc.state.item.Image)
+		if !imagecore.ValidImageSize(iw, ih) {
+			return
+		}
+		if vc.state.core.ZoomAround(p.X, p.Y, p.Scale, true, iw, ih, vc.layoutSig.Peek()) {
+			vc.state.bump()
+		}
 	})
 }
