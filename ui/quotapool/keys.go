@@ -3,6 +3,7 @@ package quotapool
 import (
 	"strconv"
 
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
@@ -18,11 +19,10 @@ func occurrenceKey(prefix string, explicit bool, id string, occ int) string {
 	return prefix + "-x-" + strconv.Itoa(occ) + "-" + keyutil.KeyPart(id)
 }
 
-// String formats the pool element key as a short printable string.
-func (k poolItemKey) String() string { return occurrenceKey("pool", k.explicit, k.id, k.occ) }
+func poolItemKeyString(k metercore.PoolItemKey) string {
+	return occurrenceKey("pool", k.Explicit, k.ID, k.Occ)
+}
 
-// String formats the detail-card group element key as a short printable string.
-func (k cardGroupKey) String() string { return occurrenceKey("group", k.explicit, k.id, k.occ) }
-
-// String formats the detail-card window element key as a short printable string.
-func (k cardWindowKey) String() string { return occurrenceKey("window", k.explicit, k.id, k.occ) }
+func cardOccurrenceKeyString(prefix string, k metercore.OccurrenceKey) string {
+	return occurrenceKey(prefix, k.Explicit, k.ID, k.Occ)
+}

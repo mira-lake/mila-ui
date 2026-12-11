@@ -1,16 +1,15 @@
 package quotapool
 
 import (
-	"fmt"
 	"math"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -23,16 +22,12 @@ import (
 
 const defaultCardWidth float32 = 316
 
-type cardGroupKey struct {
-	explicit bool
-	id       string
-	occ      int
-}
-
-type cardWindowKey struct {
-	explicit bool
-	id       string
-	occ      int
+type cardKeyScratch struct {
+	ids       []string
+	groupKeys []metercore.OccurrenceKey
+	groupSeen map[string]int
+	winKeys   []metercore.OccurrenceKey
+	winSeen   map[string]int
 }
 
 // DetailCard renders the full multi-window breakdown for a subscription [Pool]
@@ -47,14 +42,8 @@ type cardWindowKey struct {
 func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	tok := theme.TokensOf(c)
-	width := o.Width
-	if width <= 0 || math.IsNaN(float64(width)) || math.IsInf(float64(width), 0) {
-		width = defaultCardWidth
-	}
-	maxH := o.MaxHeight
-	if maxH <= 0 || math.IsNaN(float64(maxH)) || math.IsInf(float64(maxH), 0) {
-		maxH = 0
-	}
+	width := metercore.PositiveOr(o.Width, defaultCardWidth)
+	maxH := metercore.PositiveOrZero(o.MaxHeight)
 	reduced := motion.Reduced(c, o.ReduceMotion)
 	refreshing := pool.Refreshing
 	refreshTone := refreshAccentTone(tok, pool.Color)
@@ -63,6 +52,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	card := ui.Column(c).Width(width).MinWidth(0).
 		Padding(14, 16).Gap(11)
 	tok.ApplyFloating(card)
+	keyScratch := ui.Local(card, "quotapool-card-keys", func() cardKeyScratch { return cardKeyScratch{} })
 	disabled := pool.Disabled || card.IsDisabled()
 	rowReduced := reduced || disabled || !motionInView(c, card)
 	if maxH > 0 {
@@ -82,7 +72,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 			if owner.disabledAtPaint(c) || refreshOwner == nil || !paintutil.VisibleOverlap(strip, p.Visible()) {
 				return
 			}
-			prog := float32(paintutil.CyclePhase(p.Now(), 950*time.Millisecond))
+			prog := float32(metercore.CyclePhase(p.Now(), 950*time.Millisecond))
 			p.Clip(r, radius, func() {
 				segW := r.W * 0.38
 				x0 := r.X - segW + (r.W+segW)*prog
@@ -104,20 +94,16 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 	renderGroups := func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(13).Children(func() {
 			multiGroup := len(groups) > 1
-			groupOcc := make(map[string]int, len(groups))
+			keyScratch.ids = keyScratch.ids[:0]
+			for i := range groups {
+				keyScratch.ids = append(keyScratch.ids, groups[i].ID)
+			}
+			keyScratch.groupKeys, keyScratch.groupSeen = metercore.ResolveOccurrenceKeys(keyScratch.groupKeys, keyScratch.groupSeen, keyScratch.ids)
 			for gi, grp := range groups {
 				if gi > 0 {
 					divider.Divider(c, divider.Options{Hairline: true, Decorative: true})
 				}
-				var gKey cardGroupKey
-				if grp.ID != "" {
-					occ := groupOcc[grp.ID]
-					groupOcc[grp.ID] = occ + 1
-					gKey = cardGroupKey{explicit: true, id: grp.ID, occ: occ}
-				} else {
-					gKey = cardGroupKey{explicit: false, occ: gi}
-				}
-				c.Key(gKey.String())
+				c.Key(cardOccurrenceKeyString("group", keyScratch.groupKeys[gi]))
 				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
 					if multiGroup || grp.Title != "" || grp.Subtitle != "" {
 						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(6).Children(func() {
@@ -131,17 +117,13 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 							}
 						})
 					}
-					winOcc := make(map[string]int, len(grp.Windows))
+					keyScratch.ids = keyScratch.ids[:0]
+					for i := range grp.Windows {
+						keyScratch.ids = append(keyScratch.ids, grp.Windows[i].ID)
+					}
+					keyScratch.winKeys, keyScratch.winSeen = metercore.ResolveOccurrenceKeys(keyScratch.winKeys, keyScratch.winSeen, keyScratch.ids)
 					for wi, w := range grp.Windows {
-						var wKey cardWindowKey
-						if w.ID != "" {
-							occ := winOcc[w.ID]
-							winOcc[w.ID] = occ + 1
-							wKey = cardWindowKey{explicit: true, id: w.ID, occ: occ}
-						} else {
-							wKey = cardWindowKey{explicit: false, occ: wi}
-						}
-						c.Key(wKey.String())
+						c.Key(cardOccurrenceKeyString("window", keyScratch.winKeys[wi]))
 						renderWindowRow(c, pool, w, o.DisplayMode, rowReduced)
 					}
 				})
@@ -169,7 +151,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 					}
 					ui.Text(c, title).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
 						FontSize(tok.Typography.Body).FontWeight(600).LineHeight(1.25)
-					if badgeText := shortBadgeText(pool.Badge); badgeText != "" {
+					if badgeText := metercore.ShortBadgeText(pool.Badge); badgeText != "" {
 						tag.Tag(c, badgeText, tag.Options{
 							Size:       tag.TagMicro,
 							Borderless: true,
@@ -180,15 +162,7 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 				if refreshing {
 					statusMeta = i18n.Text(c, "quotaPoolRefreshing", nil)
 				}
-				if pool.Account != "" || statusMeta != "" {
-					sub := pool.Account
-					if statusMeta != "" {
-						if sub != "" {
-							sub += " · " + statusMeta
-						} else {
-							sub = statusMeta
-						}
-					}
+				if sub := metercore.JoinNonEmpty(" · ", pool.Account, statusMeta); sub != "" {
 					subColor := tok.Text.Muted
 					if refreshing {
 						subColor = refreshTone
@@ -252,15 +226,14 @@ func DetailCard(c *ui.Context, pool Pool, o DetailCardOptions) ui.Element {
 
 func renderCardDisplayModeTag(c *ui.Context, tok theme.Tokens, mode DisplayMode, disabled, reduced bool, onChange func(DisplayMode)) {
 	isRemaining := mode == DisplayRemaining
+	nextMode := DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode)))
 	shortKey := "quotaPoolModeUsed"
 	actionKey := "quotaPoolModeSwitchToRemaining"
-	nextMode := DisplayRemaining
 	tone := tok.Status.Neutral
 	dotColor := tok.Text.Muted
 	if isRemaining {
 		shortKey = "quotaPoolModeRemaining"
 		actionKey = "quotaPoolModeSwitchToUsed"
-		nextMode = DisplayUsed
 		tone = tok.Status.Info
 		dotColor = tone.Fill
 	}
@@ -341,7 +314,7 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 		}
 		head := -math.Pi / 2
 		if owner != nil && !owner.disabledAtPaint(c) {
-			head += paintutil.CyclePhase(p.Now(), 720*time.Millisecond) * 2 * math.Pi
+			head += metercore.CyclePhase(p.Now(), 720*time.Millisecond) * 2 * math.Pi
 			motion.RequestFrame(p, pace)
 		}
 		spinnerpaint.PaintArc(p, arc, refreshTone, track, head)
@@ -350,92 +323,67 @@ func renderCardRefreshButton(c *ui.Context, tok theme.Tokens, refreshTone ui.Col
 
 func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduced bool) {
 	tok := theme.TokensOf(c)
-	warnAt := w.WarnAt
-	if warnAt <= 0 || !uimath.IsFinite(warnAt) {
-		warnAt = pool.WarnAt
-	}
-	dangerAt := w.DangerAt
-	if dangerAt <= 0 || !uimath.IsFinite(dangerAt) {
-		dangerAt = pool.DangerAt
-	}
-	rem, tier := classifyHealth(w.Remaining, w.Unknown, warnAt, dangerAt)
-	used := uimath.ClampPercent(100 - rem)
-	isRemaining := mode == DisplayRemaining
+	proj := metercore.ProjectWindow(metercore.WindowInput{
+		ID:         w.ID,
+		Label:      w.Label,
+		Remaining:  w.Remaining,
+		Unknown:    w.Unknown,
+		ValueText:  w.ValueText,
+		ValueLabel: w.ValueLabel,
+		Elapsed:    w.Elapsed,
+		Detail:     w.Detail,
+		Meta:       w.Meta,
+		WarnAt:     w.WarnAt,
+		DangerAt:   w.DangerAt,
+	}, pool.WarnAt, pool.DangerAt, metercore.DisplayMode(mode))
 
-	barColor := detailBarTone(tok, tier, w.Color)
-	barValue := used
-	if isRemaining {
-		barValue = rem
-	}
-	if tier == healthUnknown {
-		barValue = 0
-	}
-
-	var elapsedPct float64
-	hasElapsed := w.Elapsed != nil && uimath.IsFinite(*w.Elapsed)
+	barColor := detailBarTone(tok, proj.Tier, w.Color)
 	var ref *float64
 	var elapsedText string
-	if hasElapsed {
-		elapsedPct = uimath.ClampPercent(*w.Elapsed)
-		marker := elapsedPct
-		if isRemaining {
-			marker = uimath.ClampPercent(100 - elapsedPct)
-		}
+	if proj.HasElapsed {
+		marker := proj.ReferenceMarker
 		ref = &marker
-		elapsedText = i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": int(math.Round(elapsedPct))})
+		elapsedText = i18n.Text(c, "quotaPoolCycleElapsed", map[string]any{"percent": proj.ElapsedRounded})
 	}
 
-	var (
-		valText     = w.ValueText
-		activeTip   string
-		otherTip    string
-		activeScale string
-	)
-	if tier == healthUnknown {
-		if valText == "" {
-			valText = "—"
-		}
-	} else {
-		activeStr := formatWindowPercent(barValue)
-		if valText == "" {
-			valText = activeStr
-		}
-		if isRemaining {
+	var activeTip, otherTip, activeScale string
+	if proj.Tier != metercore.HealthUnknown {
+		if proj.IsRemaining {
 			activeScale = i18n.Text(c, "quotaPoolLeft", nil)
-			activeTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": activeStr})
-			otherTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": formatWindowPercent(used)})
+			activeTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": proj.ActivePercentText})
+			otherTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": proj.UsedPercentText})
 		} else {
 			activeScale = i18n.Text(c, "quotaPoolUsed", nil)
-			activeTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": activeStr})
-			otherTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": formatWindowPercent(rem)})
+			activeTip = i18n.Text(c, "quotaPoolUsedTip", map[string]any{"value": proj.ActivePercentText})
+			otherTip = i18n.Text(c, "quotaPoolRemainingTip", map[string]any{"value": proj.RemainingPercentText})
 		}
 	}
 
 	// Explicit semantic reading for CapacityBar so screen readers unambiguously
 	// match the plotted scale (used vs remaining) with its complement and cycle elapsed.
-	readingParts := make([]string, 0, 3)
-	if tier == healthUnknown {
+	var readingBuf [3]string
+	readingParts := readingBuf[:0]
+	if proj.Tier == metercore.HealthUnknown {
 		readingParts = append(readingParts, i18n.Text(c, "quotaPoolUnknown", nil))
 	} else {
 		readingParts = append(readingParts, activeScale, otherTip)
 	}
-	if hasElapsed {
+	if proj.HasElapsed {
 		readingParts = append(readingParts, elapsedText)
 	}
 	barText := strings.Join(readingParts, " · ")
 
-	// Single consolidated hover tooltip on the bar itself (preserving full
-	// label, active metric and complement, cycle elapsed, detail, and reset meta).
-	tipParts := make([]string, 0, 6)
+	var tipBuf [6]string
+	tipParts := tipBuf[:0]
 	if w.Label != "" {
 		tipParts = append(tipParts, w.Label)
 	}
-	if tier == healthUnknown {
+	if proj.Tier == metercore.HealthUnknown {
 		tipParts = append(tipParts, i18n.Text(c, "quotaPoolUnknown", nil))
 	} else {
 		tipParts = append(tipParts, activeTip, otherTip)
 	}
-	if hasElapsed {
+	if proj.HasElapsed {
 		tipParts = append(tipParts, elapsedText)
 	}
 	if w.Detail != "" {
@@ -446,23 +394,16 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 	}
 	barTip := strings.Join(tipParts, " · ")
 
-	inlineNote := w.Meta
-	if inlineNote == "" {
-		inlineNote = w.Detail
-	} else if w.Detail != "" {
-		inlineNote = w.Detail + " · " + w.Meta
-	}
-
 	ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
 		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceControl).Children(func() {
 			ui.Row(c).Grow(1).Basis(0).MinWidth(0).Clip().AlignItems(ui.Baseline).Gap(5).Children(func() {
 				ui.Text(c, w.Label).MinWidth(0).Shrink(2).SingleLine().Ellipsis("…").
 					FontSize(tok.Typography.Caption).FontWeight(500).LineHeight(theme.LineHeightCaption)
-				if inlineNote != "" {
+				if proj.InlineNote != "" {
 					ui.Text(c, "·").Shrink(0).SingleLine().
 						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption).
 						AccessHidden(true)
-					ui.Text(c, inlineNote).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
+					ui.Text(c, proj.InlineNote).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").
 						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
 				}
 			})
@@ -471,7 +412,7 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 					ui.Text(c, w.ValueLabel).SingleLine().
 						FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(theme.LineHeightCaption)
 				}
-				ui.Text(c, valText).SingleLine().
+				ui.Text(c, proj.ValueText).SingleLine().
 					FontSize(tok.Typography.Caption).FontWeight(600).FontFeatures("tnum").LineHeight(theme.LineHeightCaption)
 			})
 		})
@@ -480,17 +421,17 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 			bar := meter.CapacityBar(c, meter.CapacityBarOptions{
 				Label:        w.Label,
 				Text:         barText,
-				Value:        barValue,
+				Value:        proj.BarValue,
 				Capacity:     100,
-				Unknown:      tier == healthUnknown,
+				Unknown:      proj.Tier == metercore.HealthUnknown,
 				Reference:    ref,
 				Color:        barColor,
 				Size:         meter.CapacityBarCompact,
 				ReduceMotion: reduced,
 			})
 			bar.Tooltip(barTip)
-			if hasElapsed {
-				tickTip := i18n.Text(c, "quotaPoolCycleElapsedTip", map[string]any{"percent": int(math.Round(elapsedPct))})
+			if proj.HasElapsed {
+				tickTip := i18n.Text(c, "quotaPoolCycleElapsedTip", map[string]any{"percent": proj.ElapsedRounded})
 				const tickHitW float32 = 12
 				barW := bar.LayoutBounds().W
 				if barW <= 0 {
@@ -499,22 +440,14 @@ func renderWindowRow(c *ui.Context, pool Pool, w Window, mode DisplayMode, reduc
 				c.Key("elapsed-tick")
 				tick := ui.Box(c).Absolute().Top(0).Bottom(0).Width(tickHitW).
 					Tooltip(tickTip).AccessHidden(true)
-				if barW > 0 {
-					left := min(max(float32(0), barW*float32(*ref/100)-tickHitW/2), max(float32(0), barW-tickHitW))
+				if left, ok := metercore.ElapsedTickLeft(barW, proj.ReferenceMarker, tickHitW); ok {
 					tick.Left(left)
 				} else {
-					tick.LeftPercent(float32(*ref)).Translate(-tickHitW/2, 0)
+					tick.LeftPercent(float32(proj.ReferenceMarker)).Translate(-tickHitW/2, 0)
 				}
 			}
 		})
 	})
-}
-
-func formatWindowPercent(v float64) string {
-	v = uimath.ClampPercent(v)
-	s := fmt.Sprintf("%.1f", v)
-	s = strings.TrimSuffix(s, ".0")
-	return s + "%"
 }
 
 func resolvedGroups(c *ui.Context, pool Pool) []Group {

@@ -1,51 +1,24 @@
 package quotapool
 
 import (
-	"fmt"
 	"math"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type healthTier uint8
-
-const (
-	healthNormal healthTier = iota
-	healthWarn
-	healthDanger
-	healthUnknown
-)
-
-func classifyHealth(remaining float64, unknown bool, warnAt, dangerAt float64) (float64, healthTier) {
-	if unknown || !uimath.IsFinite(remaining) {
-		return 0, healthUnknown
-	}
-	v := uimath.ClampPercent(remaining)
-	warn, danger := resolveThresholds(warnAt, dangerAt)
-	switch {
-	case v <= danger:
-		return v, healthDanger
-	case v <= warn:
-		return v, healthWarn
-	default:
-		return v, healthNormal
-	}
-}
 
 // semanticToneSpec resolves V3 semantic tokens for a quota health tier:
 // exception-based quiet Neutral tokens for healthy reserves (or WCAG-verified
 // ToneFromSeed when a custom brand tint is supplied), reserving Warning amber
 // and Danger coral for alert thresholds.
-func semanticToneSpec(tok theme.Tokens, tier healthTier, custom ui.Color) theme.Tone {
+func semanticToneSpec(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color) theme.Tone {
 	switch tier {
-	case healthDanger:
+	case metercore.HealthDanger:
 		return tok.Status.Danger
-	case healthWarn:
+	case metercore.HealthWarn:
 		return tok.Status.Warning
-	case healthUnknown:
+	case metercore.HealthUnknown:
 		return theme.Tone{
 			Text:           tok.Disabled.Text,
 			Mark:           tok.Disabled.Icon,
@@ -66,13 +39,13 @@ func semanticToneSpec(tok theme.Tokens, tier healthTier, custom ui.Color) theme.
 	}
 }
 
-func detailBarTone(tok theme.Tokens, tier healthTier, custom ui.Color) ui.Color {
+func detailBarTone(tok theme.Tokens, tier metercore.HealthTier, custom ui.Color) ui.Color {
 	switch tier {
-	case healthUnknown:
+	case metercore.HealthUnknown:
 		return tok.Disabled.Border
-	case healthDanger:
+	case metercore.HealthDanger:
 		return tok.Status.Danger.Mark
-	case healthWarn:
+	case metercore.HealthWarn:
 		return tok.Status.Warning.Mark
 	default:
 		if custom.A > 0 {
@@ -98,8 +71,8 @@ type poolPaintParams struct {
 	variant        Variant
 	primaryFrac    float32
 	secondaryFrac  float32
-	primaryTier    healthTier
-	secondaryTier  healthTier
+	primaryTier    metercore.HealthTier
+	secondaryTier  metercore.HealthTier
 	wavePhase      float64
 	waveEnergy     float32
 	hovered        bool
@@ -107,7 +80,10 @@ type poolPaintParams struct {
 	hasCenterText  bool
 }
 
-type wavePaths struct{ front, back, crest ui.Path }
+type wavePaths struct {
+	front, back, crest, ringArc ui.Path
+	arcBuf                      [][2]float32
+}
 
 type poolColors struct {
 	primary                                                               theme.Tone
@@ -120,116 +96,70 @@ type poolColors struct {
 }
 
 func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
-	side := min(r.W, r.H)
-	if side < 16 {
+	hasCornerBadge := params.variant == VariantCornerBadge && params.icon != nil
+	g := metercore.ComputePoolGeometry(toCoreRect(r), hasCornerBadge)
+	if !g.Valid {
 		return
 	}
-	cx := r.X + r.W/2
-	cy := r.Y + r.H/2
-	half := side / 2
-
-	// Sleek, instrument-weight outer ring with clean air before the inner basin.
-	ringStroke := clampFloat32(side*0.052, 1.5, 3.0)
-	ringR := half - ringStroke/2 - 0.5
-	if ringR <= 4 {
-		return
-	}
-	innerGap := clampFloat32(side*0.058, 1.8, 3.4)
-	innerR := ringR - ringStroke/2 - innerGap
-	if innerR <= 3 {
-		return
-	}
-	innerRect := ui.Rect{X: cx - innerR, Y: cy - innerR, W: innerR * 2, H: innerR * 2}
-	ringRect := ui.Rect{X: cx - half + 0.5, Y: cy - half + 0.5, W: side - 1, H: side - 1}
+	innerRect := fromCoreRect(g.InnerRect)
+	ringRect := fromCoreRect(g.RingRect)
 
 	priTone := colors.primary
-	customPrimary := params.primaryTier == healthNormal && params.color.A > 0
-	customSecondary := params.secondaryTier == healthNormal && params.secondaryColor.A > 0
-
-	// Corner badge geometry (VariantCornerBadge) reserves an explicit arc gap
-	// around -45 deg so the secondary cycle ring stays 100% readable from 0..100%.
-	var badgeCX, badgeCY, badgeR float32
-	hasCornerBadge := params.variant == VariantCornerBadge && params.icon != nil
-	arcStart := -math.Pi / 2
-	arcSpan := 2 * math.Pi
-
-	if hasCornerBadge {
-		badgeR = clampFloat32(side*0.215, 5.8, 17.5)
-		maxDist := (half - badgeR - 0.35) / float32(math.Sqrt2*0.5)
-		dist := min(ringR*0.92, maxDist)
-		badgeCX = cx + dist*float32(math.Cos(-math.Pi/4))
-		badgeCY = cy + dist*float32(math.Sin(-math.Pi/4))
-
-		clearance := float64(badgeR + ringStroke*0.5 + clampFloat32(side*0.05, 1.6, 3.2))
-		gapHalf := math.Asin(min(0.82, clearance/max(1.0, float64(ringR))))
-		gapHalf = max(0.56, min(0.84, gapHalf))
-		arcStart = -math.Pi/4 + gapHalf
-		arcSpan = 2*math.Pi - 2*gapHalf
-	}
+	customPrimary := params.primaryTier == metercore.HealthNormal && params.color.A > 0
+	customSecondary := params.secondaryTier == metercore.HealthNormal && params.secondaryColor.A > 0
 
 	// 1. Outer cycle ring (or quiet hairline rim for single-pool subscriptions).
-	// Keep the empty cycle track recessed so the filled secondary arc stays
-	// immediately legible even on resting, inactive indicators across all modes.
 	trackColor := colors.borderSubtle
 	if colors.black {
 		trackColor = colors.borderHairline
 	}
 
 	ringFill := colors.secondaryMark
-	if params.secondaryTier == healthNormal && !customSecondary && (params.hovered || params.selected || params.active) {
+	if params.secondaryTier == metercore.HealthNormal && !customSecondary && (params.hovered || params.selected || params.active) {
 		ringFill = colors.secondaryMark.Mix(colors.textPrimary, 0.38)
 	}
 
 	switch {
-	case params.primaryTier == healthUnknown && (!params.hasSecondary || params.secondaryTier == healthUnknown):
-		// Unknown / sync-error state: delicate fine dashed outer ring.
+	case params.primaryTier == metercore.HealthUnknown && (!params.hasSecondary || params.secondaryTier == metercore.HealthUnknown):
 		dashColor := colors.borderBase
 		if params.hovered || params.selected {
 			dashColor = colors.borderStrong
 		}
-		if hasCornerBadge {
-			strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), arcStart, arcStart+arcSpan, dashColor, true)
-		} else {
-			strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.72), -math.Pi/2, 1.5*math.Pi, dashColor, true)
+		start, end := -math.Pi/2, 1.5*math.Pi
+		if g.HasCornerBadge {
+			start, end = g.ArcStart, g.ArcStart+g.ArcSpan
 		}
+		strokeArc(p, paths, g.CX, g.CY, g.RingR, max(1.2, g.RingStroke*0.72), start, end, dashColor, true)
 	case params.hasSecondary:
-		if hasCornerBadge {
-			strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+arcSpan, trackColor, false)
-			if params.secondaryTier == healthUnknown {
-				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), arcStart, arcStart+arcSpan, colors.disabledBorder, true)
-			} else if params.secondaryFrac > 0.004 {
-				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
-			} else if params.secondaryTier == healthDanger {
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.24, colors.secondaryMark, false)
-			}
+		if g.HasCornerBadge {
+			strokeArc(p, paths, g.CX, g.CY, g.RingR, g.RingStroke, g.ArcStart, g.ArcStart+g.ArcSpan, trackColor, false)
 		} else {
-			p.Stroke(ringRect, trackColor, (side-1)/2, ringStroke)
-			if params.secondaryTier == healthUnknown {
-				strokeArc(p, cx, cy, ringR, max(1.2, ringStroke*0.76), -math.Pi/2, 1.5*math.Pi, colors.disabledBorder, true)
-			} else if params.secondaryFrac >= 0.996 {
-				p.Stroke(ringRect, ringFill, (side-1)/2, ringStroke)
-			} else if params.secondaryFrac > 0.004 {
-				end := arcStart + arcSpan*float64(min(1, max(0, params.secondaryFrac)))
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, end, ringFill, false)
-			} else if params.secondaryTier == healthDanger {
-				strokeArc(p, cx, cy, ringR, ringStroke, arcStart, arcStart+0.26, colors.secondaryMark, false)
-			}
+			p.Stroke(ringRect, trackColor, (g.Side-1)/2, g.RingStroke)
+		}
+		spec := metercore.ResolveSecondaryArc(g.ArcStart, g.ArcSpan, params.secondaryFrac, params.secondaryTier, g.HasCornerBadge)
+		switch spec.Kind {
+		case metercore.SecondaryArcDashedUnknown:
+			strokeArc(p, paths, g.CX, g.CY, g.RingR, max(1.2, g.RingStroke*0.76), spec.StartAngle, spec.EndAngle, colors.disabledBorder, true)
+		case metercore.SecondaryArcFullCircle:
+			p.Stroke(ringRect, ringFill, (g.Side-1)/2, g.RingStroke)
+		case metercore.SecondaryArcPartial:
+			strokeArc(p, paths, g.CX, g.CY, g.RingR, g.RingStroke, spec.StartAngle, spec.EndAngle, ringFill, false)
+		case metercore.SecondaryArcDepletedDanger:
+			strokeArc(p, paths, g.CX, g.CY, g.RingR, g.RingStroke, spec.StartAngle, spec.EndAngle, colors.secondaryMark, false)
 		}
 	default:
-		// Single-pool subscription: uniform outer diameter with a quiet hairline rim.
-		rimStroke := max(float32(1.1), ringStroke*0.60)
+		rimStroke := max(float32(1.1), g.RingStroke*0.60)
 		rimColor := trackColor
-		if params.selected || params.hovered || (params.active && params.primaryTier == healthNormal) {
+		if params.selected || params.hovered || (params.active && params.primaryTier == metercore.HealthNormal) {
 			rimColor = colors.borderControl
 		}
-		if params.primaryTier == healthDanger && params.primaryFrac <= 0.004 {
+		if params.primaryTier == metercore.HealthDanger && params.primaryFrac <= 0.004 {
 			rimColor = priTone.Mark
 		}
-		if hasCornerBadge {
-			strokeArc(p, cx, cy, ringR, rimStroke, arcStart, arcStart+arcSpan, rimColor, false)
+		if g.HasCornerBadge {
+			strokeArc(p, paths, g.CX, g.CY, g.RingR, rimStroke, g.ArcStart, g.ArcStart+g.ArcSpan, rimColor, false)
 		} else {
-			p.Stroke(ringRect, rimColor, (side-1)/2, rimStroke)
+			p.Stroke(ringRect, rimColor, (g.Side-1)/2, rimStroke)
 		}
 	}
 
@@ -238,41 +168,32 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 	if params.selected {
 		basinBg = priTone.Surface
 	}
-	p.Fill(innerRect, basinBg, innerR)
+	p.Fill(innerRect, basinBg, g.InnerR)
 
 	frontWave, backWave, crest := &paths.front, &paths.back, &paths.crest
 	frontWave.Reset()
 	backWave.Reset()
 	crest.Reset()
 	hasWave := false
-	if params.primaryTier != healthUnknown && params.primaryFrac > 0.001 {
-		visualFrac := params.primaryFrac
-		// Keep tiny non-zero reserves visibly distinct from known 0%.
-		if visualFrac < 0.09 {
-			visualFrac = 0.09
-		}
-		envelope := float32(math.Sin(math.Pi * float64(min(1, max(0, visualFrac)))))
-		baseAmp := clampFloat32(innerR*0.095, 0.9, 2.8) * envelope
-		dynAmp := baseAmp * (0.65 + 0.55*params.waveEnergy)
+	if params.primaryTier != metercore.HealthUnknown && params.primaryFrac > 0.001 {
+		visualFrac, partial := metercore.VisualLiquidFraction(params.primaryFrac)
+		dynAmp := metercore.WaveAmplitude(g.InnerR, visualFrac, params.waveEnergy)
 
-		partial := visualFrac < 0.985
 		hasWave = true
 		if partial {
-			var samples [29][2]float32
-			sampleWave(&samples, innerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
+			var samples [metercore.WaveSampleCount][2]float32
+			metercore.SampleWave(&samples, g.InnerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
 			traceWave(backWave, &samples)
-			closeWave(backWave, innerRect)
-			sampleWave(&samples, innerRect, visualFrac, params.wavePhase, dynAmp)
+			closeWave(backWave, g.InnerRect)
+			metercore.SampleWave(&samples, g.InnerRect, visualFrac, params.wavePhase, dynAmp)
 			traceWave(frontWave, &samples)
-			closeWave(frontWave, innerRect)
+			closeWave(frontWave, g.InnerRect)
 			traceWave(crest, &samples)
 		} else {
-			frontWave.Circle(cx, cy, innerR+1)
+			frontWave.Circle(g.CX, g.CY, g.InnerR+1)
 		}
 
-		// Translucent smoked-glass liquid fill driven entirely by V3 Tone roles:
-		// calm Neutral mist when healthy, calibrated Warning/Danger glass on alerts.
-		isAlert := params.primaryTier == healthWarn || params.primaryTier == healthDanger
+		isAlert := params.primaryTier == metercore.HealthWarn || params.primaryTier == metercore.HealthDanger
 		backColor := priTone.Surface
 		topColor := priTone.SurfaceHover
 		botColor := priTone.Border
@@ -286,8 +207,6 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 				botColor = priTone.Border
 			}
 		} else if colors.light && params.variant == VariantSubmergedLogo {
-			// Light warm paper basins need slightly deeper neutral liquid shades
-			// and a delicate meniscus rule so 64%–100% levels read clearly at a glance.
 			backColor = priTone.SurfacePressed.Mix(colors.borderControl, 0.25)
 			topColor = priTone.SurfacePressed.Mix(colors.borderControl, 0.42)
 			botColor = colors.borderControl.Mix(priTone.Mark, 0.28)
@@ -313,11 +232,11 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 			{At: 1, Color: botColor},
 		}
 		waterGrad := ui.LinearGradient{Angle: 180, Stops: stops[:]}
-		crestStroke := clampFloat32(side*0.022, 0.75, 1.25)
+		crestStroke := g.CrestStroke
 		if colors.light && !isAlert && !customPrimary && params.variant == VariantSubmergedLogo {
 			crestStroke = max(1.0, crestStroke)
 		}
-		p.Clip(innerRect, innerR, func() {
+		p.Clip(innerRect, g.InnerR, func() {
 			if partial {
 				p.FillPath(backWave, backColor)
 			}
@@ -326,34 +245,25 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 				p.StrokePath(crest, crestStroke, crestColor)
 			}
 		})
-	} else if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {
-		// Known 0% depleted pool: subtle bottom alert meniscus + delicate rim.
-		p.Clip(innerRect, innerR, func() {
-			barH := clampFloat32(innerR*0.18, 2.0, 3.8)
-			p.Fill(ui.Rect{X: innerRect.X, Y: innerRect.Y + innerRect.H - barH, W: innerRect.W, H: barH}, priTone.Mark, 0)
+	} else if params.primaryTier == metercore.HealthDanger && params.primaryFrac <= 0.001 {
+		p.Clip(innerRect, g.InnerR, func() {
+			p.Fill(ui.Rect{X: innerRect.X, Y: innerRect.Y + innerRect.H - g.DepletedBarH, W: innerRect.W, H: g.DepletedBarH}, priTone.Mark, 0)
 		})
-		p.Stroke(innerRect, priTone.Border, innerR, 0.9)
+		p.Stroke(innerRect, priTone.Border, g.InnerR, 0.9)
 	}
 
 	// 3. Variant B: centered brand mark with crisp wet/dry dual-tone cut along the wave.
 	if params.variant == VariantSubmergedLogo && params.icon != nil {
-		iconSide := clampFloat32(innerR*1.12, 11, 36)
-		iconRect := ui.Rect{
-			X: cx - iconSide/2,
-			Y: cy - iconSide/2,
-			W: iconSide,
-			H: iconSide,
-		}
+		iconRect := fromCoreRect(g.LogoIconRect)
 		aboveColor := colors.disabledIcon
-		if params.primaryTier == healthDanger && params.primaryFrac <= 0.001 {
+		if params.primaryTier == metercore.HealthDanger && params.primaryFrac <= 0.001 {
 			aboveColor = priTone.Text
 		} else if params.hovered || params.selected {
 			aboveColor = colors.textMuted
 		}
-
 		belowColor := colors.textPrimary
 
-		p.Clip(innerRect, innerR, func() {
+		p.Clip(innerRect, g.InnerR, func() {
 			p.Icon(params.icon, iconRect, aboveColor)
 			if hasWave {
 				p.ClipPath(frontWave, func() {
@@ -364,103 +274,41 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 	}
 
 	// 4. Variant A: upper-right provider corner badge sitting inside the reserved arc gap.
-	if hasCornerBadge {
-		isoStroke := clampFloat32(side*0.042, 1.2, 2.2)
-		badgeRect := ui.Rect{X: badgeCX - badgeR, Y: badgeCY - badgeR, W: badgeR * 2, H: badgeR * 2}
-		haloR := badgeR + isoStroke
-		p.Fill(ui.Rect{X: badgeCX - haloR, Y: badgeCY - haloR, W: haloR * 2, H: haloR * 2}, colors.surfaceCanvas, haloR)
-		p.Fill(badgeRect, colors.surfaceRaised, badgeR)
-		p.Stroke(badgeRect, colors.borderBase, badgeR, 0.85)
-
-		iconSide := badgeR * 1.24
-		iconRect := ui.Rect{
-			X: badgeCX - iconSide/2,
-			Y: badgeCY - iconSide/2,
-			W: iconSide,
-			H: iconSide,
-		}
-		p.Icon(params.icon, iconRect, colors.textPrimary)
+	if g.HasCornerBadge {
+		p.Fill(fromCoreRect(g.BadgeHaloRect), colors.surfaceCanvas, g.BadgeHaloR)
+		badgeRect := fromCoreRect(g.BadgeRect)
+		p.Fill(badgeRect, colors.surfaceRaised, g.BadgeR)
+		p.Stroke(badgeRect, colors.borderBase, g.BadgeR, 0.85)
+		p.Icon(params.icon, fromCoreRect(g.BadgeIconRect), colors.textPrimary)
 	}
 }
 
-func formatCenterPercent(val float64, tier healthTier, size float32) string {
-	if tier == healthUnknown {
-		return "—"
-	}
-	pct := int(math.Round(val))
-	if pct >= 100 && size <= 44 {
-		return "100"
-	}
-	return fmt.Sprintf("%d%%", pct)
-}
-
-func shortBadgeText(badge string) string {
-	s := strings.TrimSpace(badge)
-	if s == "" {
-		return ""
-	}
-	runes := []rune(s)
-	if len(runes) > 2 {
-		return string(runes[:2])
-	}
-	return s
-}
-
-func sampleWave(samples *[29][2]float32, box ui.Rect, frac float32, phase float64, amp float32) {
-	waterY := box.Y + box.H*(1-frac)
-	left, width := box.X-2, box.W+4
-	for i := range samples {
-		u := float64(i) / float64(len(samples)-1)
-		x := left + width*float32(u)
-		wave := math.Sin(u*2*math.Pi+phase)*0.78 + math.Sin(u*4*math.Pi-phase*0.7+0.6)*0.22
-		samples[i] = [2]float32{x, waterY + amp*float32(wave)}
-	}
-}
-
-func traceWave(path *ui.Path, samples *[29][2]float32) {
+func traceWave(path *ui.Path, samples *[metercore.WaveSampleCount][2]float32) {
 	path.MoveTo(samples[0][0], samples[0][1])
 	for _, point := range samples[1:] {
 		path.LineTo(point[0], point[1])
 	}
 }
 
-func closeWave(path *ui.Path, box ui.Rect) {
-	left, width, bottom := box.X-2, box.W+4, box.Y+box.H+2
-	path.LineTo(left+width, bottom).LineTo(left, bottom).Close()
+func closeWave(path *ui.Path, box metercore.Rect) {
+	br, bl := metercore.WaveClosePoints(box)
+	path.LineTo(br[0], br[1]).LineTo(bl[0], bl[1]).Close()
 }
 
-func strokeArc(p *ui.Painter, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color, dashed bool) {
-	span := endAngle - startAngle
-	if span <= 0 {
+func strokeArc(p *ui.Painter, paths *wavePaths, cx, cy, radius, stroke float32, startAngle, endAngle float64, color ui.Color, dashed bool) {
+	paths.arcBuf = metercore.SampleArc(paths.arcBuf, cx, cy, radius, startAngle, endAngle, dashed)
+	if len(paths.arcBuf) == 0 {
 		return
 	}
-	var path ui.Path
+	path := &paths.ringArc
+	path.Reset()
 	path.Cap(ui.RoundCap)
-	minSteps := 6
 	if dashed {
-		minSteps = 8
 		path.Dash(0, stroke*1.9, stroke*2.4)
 	}
-	steps := max(minSteps, int(math.Ceil(span/(2*math.Pi)*96)))
-	for i := 0; i <= steps; i++ {
-		angle := startAngle + span*float64(i)/float64(steps)
-		x := cx + radius*float32(math.Cos(angle))
-		y := cy + radius*float32(math.Sin(angle))
-		if i == 0 {
-			path.MoveTo(x, y)
-		} else {
-			path.LineTo(x, y)
-		}
+	path.MoveTo(paths.arcBuf[0][0], paths.arcBuf[0][1])
+	for _, pt := range paths.arcBuf[1:] {
+		path.LineTo(pt[0], pt[1])
 	}
-	p.StrokePath(&path, stroke, color)
-}
-
-func clampFloat32(v, lo, hi float32) float32 {
-	if v < lo {
-		return lo
-	}
-	if v > hi {
-		return hi
-	}
-	return v
+	p.StrokePath(path, stroke, color)
 }

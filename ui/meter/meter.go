@@ -2,9 +2,9 @@ package meter
 
 import (
 	"fmt"
-	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -59,54 +59,19 @@ func UsageColorFor(t *ui.Theme, index int) ui.Color {
 
 func usageColor(accent theme.AccentTokens, index int) ui.Color {
 	colors := usageColors(accent)
-	return colors[max(0, index)%len(colors)]
+	return colors[metercore.ColorSlotIndex(index, len(colors))]
 }
 
 func usageColors(accent theme.AccentTokens) [7]ui.Color {
 	return [...]ui.Color{accent.Brand.Mark, accent.Amber.Mark, accent.Blue.Mark, accent.Green.Mark, accent.Purple.Mark, accent.Teal.Mark, accent.Indigo.Mark}
 }
 
-func usageNumber(value float64) string {
-	if value >= 1000 {
-		return fmt.Sprintf("%.1fk", value/1000)
-	}
-	return fmt.Sprintf("%.1f", value)
-}
-
-func usageQuantity(value float64, unit string) string {
-	s := usageNumber(value)
-	if unit != "" {
-		s += " " + unit
-	}
-	return s
-}
-
-func usageValid(used, limit float64) bool {
-	return contextFinite(used) && contextFinite(limit) && used >= 0 && limit > 0 && contextFinite(used/limit*100)
-}
-
-const usageRelativeTolerance = 1e-9
-
-func usageSegmentIDsValid(segments []UsageSegment) bool {
-	seen := make(map[string]struct{}, len(segments))
-	for _, segment := range segments {
-		if _, exists := seen[segment.ID]; segment.ID == "" || exists {
-			return false
-		}
-		seen[segment.ID] = struct{}{}
-	}
-	return true
-}
-
-func usageSegmentTotal(o UsageMeterOptions) (float64, bool) {
-	sum := 0.0
-	for _, segment := range o.Segments {
-		if !contextFinite(segment.Value) || segment.Value < 0 {
-			return 0, false
-		}
-		sum += segment.Value
-	}
-	return sum, contextFinite(sum) && math.Abs(sum-o.Used) <= usageRelativeTolerance*o.Used
+type usageMeterLocal struct {
+	inspection metercore.InspectionState
+	segBuf     []metercore.UsageSegmentInput
+	itemBuf    []metercore.TrackItem
+	colorBuf   []ui.Color
+	seen       map[string]struct{}
 }
 
 // UsageMeter shows the actual used/limit pair with optional colored categories.
@@ -117,14 +82,26 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 	muted, caption := tok.Text.Tertiary, tok.Typography.Caption
 	ink, radius := tok.Border.Control, tok.Radius.Control
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-	state := ui.Local(root, "usage-inspection", func() usageInspection { return usageInspection{} })
+	local := ui.Local(root, "usage-inspection", func() usageMeterLocal {
+		return usageMeterLocal{seen: make(map[string]struct{})}
+	})
 	return root.Children(func() {
 		label := func() {
 			if o.Label != "" {
 				ui.Text(c, o.Label).FontWeight(500).MinWidth(0)
 			}
 		}
-		if o.Unknown || !usageValid(o.Used, o.Limit) {
+		local.segBuf = local.segBuf[:0]
+		for i := range o.Segments {
+			s := o.Segments[i]
+			local.segBuf = append(local.segBuf, metercore.UsageSegmentInput{ID: s.ID, Label: s.Label, Value: s.Value})
+		}
+		plan := metercore.PlanUsageMeter(
+			local.itemBuf, local.seen, o.Used, o.Limit, o.WarnAt, o.Unknown,
+			local.segBuf, i18n.Text(c, "usageUsed", nil), i18n.Text(c, "usageFree", nil),
+		)
+		local.itemBuf = plan.Items
+		if !plan.Classification.Valid {
 			overview := func() {
 				label()
 				ui.Text(c, i18n.Text(c, "usageUnknown", nil)).TextColor(muted)
@@ -139,36 +116,31 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			}
 			return
 		}
-		ratio := o.Used / o.Limit
-		status := i18n.Text(c, "usageRemaining", map[string]any{"amount": usageQuantity(math.Max(0, o.Limit-o.Used), o.Unit)})
+		cls := plan.Classification
+		status := i18n.Text(c, "usageRemaining", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Remaining, o.Unit)})
 		tone := tok.Text.Tertiary
-		warnAt := o.WarnAt
-		if !contextFinite(warnAt) || warnAt <= 0 || warnAt > 1 {
-			warnAt = .9
-		}
-		if ratio > 1 {
-			status = i18n.Text(c, "usageOver", map[string]any{"amount": usageQuantity(o.Used-o.Limit, o.Unit)})
+		switch cls.Severity {
+		case metercore.UsageOver:
+			status = i18n.Text(c, "usageOver", map[string]any{"amount": metercore.FormatUsageQuantity(cls.Overage, o.Unit)})
 			tone = tok.Status.Danger.Text
-		} else if ratio >= warnAt {
+		case metercore.UsageNear:
 			status = i18n.Text(c, "usageNear", nil)
 			tone = tok.Status.Warning.Text
 		}
-		sum, aligned := usageSegmentTotal(o)
-		comparable := aligned && usageSegmentIDsValid(o.Segments)
-		denominator := math.Max(o.Limit, o.Used)
-		if comparable {
-			denominator = math.Max(denominator, sum)
-		}
-		items := usageTrackItems(c, o, comparable)
-		state.reconcile(items)
+		comparable := plan.Validation.Comparable
+		items := plan.Items
+		local.colorBuf = resolveUsageTrackColors(local.colorBuf, tok, o.Segments, items)
+		itemColors := local.colorBuf
+		state := &local.inspection
+		state.Reconcile(items)
 		disabled, observe := watchDisabled(c, root)
 		defer observe()
 		reduced := motion.Reduced(c, o.ReduceMotion) || disabled || motionPaused(c, root)
 		clearInspection := func() {
-			if o.Layout != nil && !state.hasPinned {
+			if o.Layout != nil && !state.HasPinned() {
 				return
 			}
-			c.OnShortcut(0, ui.KeyEscape, func() { state.hasPinned = false; state.suppressFocus = true })
+			c.OnShortcut(0, ui.KeyEscape, func() { state.ClearPinned() })
 		}
 		hovered, focused := -1, -1
 		// Both regions build in this pass; apply inspection after both queried input.
@@ -186,16 +158,16 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 				headline = ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Baseline).Gap(theme.SpaceInline)
 			}
 			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				_, cells = usageTrack(c, items, denominator, state, &hovered, &focused, usageTrackOptions{
+				_, cells = usageTrack(c, items, itemColors, plan.Denominator, state, &hovered, &focused, usageTrackOptions{
 					Height: usageTrackHeight, Gap: usageTrackGap, Used: o.Used, Limit: o.Limit,
-					Label: o.Label + " · " + fmt.Sprintf("%.1f%%", ratio*100) + " · " + status,
+					Label: o.Label + " · " + fmt.Sprintf("%.1f%%", cls.Ratio*100) + " · " + status,
 					Unit:  o.Unit, Keyboard: o.Compact || o.Layout != nil || len(o.Segments) == 0 || !comparable,
 					WatchWidth: true, ReduceMotion: reduced,
 				})
 				ui.Text(c, status).FontSize(caption).TextColor(tone).Role(ui.RoleStatus)
 				if len(o.Segments) > 0 && !comparable {
 					key := "usageMismatch"
-					if aligned {
+					if plan.Validation.Aligned {
 						key = "usageUnidentifiedSegments"
 					}
 					ui.Text(c, i18n.Text(c, key, nil)).FontSize(caption).TextColor(muted)
@@ -211,14 +183,14 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 				clearInspection()
 			}
 			if comparable {
-				legends, backgrounds = usageInteractiveLegend(c, items, o, state, &hovered, &focused)
+				legends, backgrounds = usageInteractiveLegend(c, items, itemColors, o, state, &hovered, &focused)
 			} else {
 				// Invalid estimates stay readable; they cannot select fabricated geometry.
 				for i, segment := range o.Segments {
-					c.Key(usageItemKey{fallback: i + 1}.String())
+					c.Key(itemKeyString(metercore.ItemKey{Fallback: i + 1}))
 					value := i18n.Text(c, "usageUnknown", nil)
-					if contextFinite(segment.Value) && segment.Value >= 0 {
-						value = usageQuantity(segment.Value, o.Unit)
+					if metercore.IsFinite(segment.Value) && segment.Value >= 0 {
+						value = metercore.FormatUsageQuantity(segment.Value, o.Unit)
 					}
 					color := segment.Color
 					if color == ui.Transparent {
@@ -234,7 +206,7 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 		} else {
 			o.Layout(overview, breakdown)
 		}
-		active := state.active(items, hovered, focused)
+		active := state.Active(items, hovered, focused)
 		usageInspectionHeadline(c, headline, o, items, active, reduced)
 		for i, cell := range cells {
 			usageHighlight(cell, active >= 0 && i != active, reduced)
@@ -248,6 +220,29 @@ func UsageMeter(c *ui.Context, o UsageMeterOptions) ui.Element {
 			usageFade(backgrounds[i], fade, reduced)
 		}
 	})
+}
+
+func resolveUsageTrackColors(dst []ui.Color, tok theme.Tokens, segments []UsageSegment, items []metercore.TrackItem) []ui.Color {
+	dst = dst[:0]
+	for i := range items {
+		item := items[i]
+		switch item.Key.Kind {
+		case metercore.ItemUsed:
+			dst = append(dst, tok.Accent.Blue.Mark)
+		case metercore.ItemFree:
+			dst = append(dst, meterEmptyTrackColor(tok, false))
+		default:
+			color := ui.Transparent
+			if item.SourceIndex >= 0 && item.SourceIndex < len(segments) {
+				color = segments[item.SourceIndex].Color
+			}
+			if color == ui.Transparent {
+				color = usageColor(tok.Accent, item.ColorSlot)
+			}
+			dst = append(dst, color)
+		}
+	}
+	return dst
 }
 
 func usageLegend(c *ui.Context, label, value string, color ui.Color) {

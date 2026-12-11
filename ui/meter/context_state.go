@@ -2,10 +2,9 @@ package meter
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
 
 // ContextRef identifies the original program, session, window incarnation and
@@ -67,17 +66,19 @@ type ContextRead struct {
 // hidden. Updates preserve category disclosure; disposal belongs to the host.
 // No Context or Element is retained.
 type ContextCapacityState struct {
-	snapshot       ContextSnapshot
-	open, expanded bool
-	anchor         ui.Handle
-	focusedRead    ui.Handle
-	refGen         uint64 // Advances whenever the displayed reference changes.
+	snapshot    ContextSnapshot
+	core        metercore.ContextStateCore
+	anchor      ui.Handle
+	focusedRead ui.Handle
 }
 
 // NewContextCapacityState initializes once outside rendering.
 func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState {
 	snapshot.Categories = slices.Clone(snapshot.Categories)
-	return &ContextCapacityState{snapshot: snapshot}
+	return &ContextCapacityState{
+		snapshot: snapshot,
+		core:     metercore.ContextStateCore{Ref: toCoreRef(snapshot.Ref)},
+	}
 }
 
 // Snapshot returns a detached value, including detached categories.
@@ -92,12 +93,8 @@ func (s *ContextCapacityState) Snapshot() ContextSnapshot {
 // program/session/window cannot change. The host additionally rejects obsolete
 // source revisions and requests before publishing. No selection is consulted.
 func (s *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool {
-	old := s.snapshot.Ref
-	if expected != old || next.Ref.Program != old.Program || next.Ref.Session != old.Session || next.Ref.Window != old.Window {
+	if !s.core.Update(toCoreRef(expected), toCoreRef(next.Ref)) {
 		return false
-	}
-	if next.Ref != old {
-		s.refGen++
 	}
 	next.Categories = slices.Clone(next.Categories)
 	s.snapshot = next
@@ -105,36 +102,95 @@ func (s *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot)
 }
 
 // Close dismisses only local presentation, preserving disclosure preference.
-func (s *ContextCapacityState) Close() { s.open = false }
+func (s *ContextCapacityState) Close() { s.core.Close() }
 
 // ContextRatio returns used capacity divided by the window capacity.
 // The boolean is false for unknown, non-finite or invalid amounts. Valid ratios
 // may exceed one; this function does not clamp over-capacity observations.
 func ContextRatio(v ContextSnapshot) (float64, bool) {
-	if !v.Used.Known || !v.Window.Known || !contextFinite(v.Used.Amount) || !contextFinite(v.Window.Amount) || v.Used.Amount < 0 || v.Window.Amount <= 0 {
-		return 0, false
-	}
-	ratio := v.Used.Amount / v.Window.Amount
-	return ratio, contextFinite(ratio)
+	return metercore.ContextRatio(toCoreAmount(v.Used), toCoreAmount(v.Window))
 }
-func contextFinite(v float64) bool { return uimath.IsFinite(v) }
 
 // Open reports whether the capacity popover is currently open.
-func (s *ContextCapacityState) Open() bool { return s.open }
+func (s *ContextCapacityState) Open() bool { return s.core.Open }
 
 // Expanded reports whether category details are currently expanded inside the popover.
-func (s *ContextCapacityState) Expanded() bool { return s.expanded }
+func (s *ContextCapacityState) Expanded() bool { return s.core.Expanded }
 
 // AnchorFocused reports whether focus currently resides on the capacity trigger button.
 func (s *ContextCapacityState) AnchorFocused(c *ui.Context) bool { return s.anchor.Focused(c) }
 
-// An unformatted quantity must not acquire the integer precision of token counts.
-func contextCapacityAmount(v ContextAmount) string {
-	if !contextWindowAmountValid(v) {
-		return "—"
+func toCoreRef(r ContextRef) metercore.ContextRef {
+	return metercore.ContextRef{
+		Program:  r.Program,
+		Session:  r.Session,
+		Window:   r.Window,
+		Snapshot: r.Snapshot,
+		Request:  r.Request,
+		Source:   r.Source,
 	}
-	if v.Text != "" {
-		return v.Text
+}
+
+func toCoreAmount(v ContextAmount) metercore.Amount {
+	return metercore.Amount{Known: v.Known, Amount: v.Amount, Text: v.Text, Quality: v.Quality}
+}
+
+func toCoreAmountPtr(v *ContextAmount) *metercore.Amount {
+	if v == nil {
+		return nil
 	}
-	return strconv.FormatFloat(v.Amount, 'g', -1, 64)
+	amt := toCoreAmount(*v)
+	return &amt
+}
+
+func fromCoreAmount(v metercore.Amount) ContextAmount {
+	return ContextAmount{Known: v.Known, Amount: v.Amount, Text: v.Text, Quality: v.Quality}
+}
+
+func toCoreRect(r ui.Rect) metercore.Rect {
+	return metercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func fromCoreRect(r metercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+}
+
+func toCoreSnapshot(v ContextSnapshot, catBuf []metercore.ContextCategoryInput) (metercore.ContextSnapshotInput, []metercore.ContextCategoryInput) {
+	catBuf = catBuf[:0]
+	if cap(catBuf) < len(v.Categories) {
+		catBuf = make([]metercore.ContextCategoryInput, 0, len(v.Categories))
+	}
+	for i := range v.Categories {
+		cat := v.Categories[i]
+		catBuf = append(catBuf, metercore.ContextCategoryInput{
+			ID:       cat.ID,
+			Name:     cat.Name,
+			Percent:  cat.Percent,
+			Value:    toCoreAmount(cat.Value),
+			Readable: cat.Readable,
+		})
+	}
+	return metercore.ContextSnapshotInput{
+		Used:                 toCoreAmount(v.Used),
+		Window:               toCoreAmount(v.Window),
+		Remaining:            toCoreAmount(v.Remaining),
+		Detail:               v.Detail,
+		Categories:           catBuf,
+		CategoriesComparable: v.CategoriesComparable,
+		CategoriesEstimated:  v.CategoriesEstimated,
+	}, catBuf
+}
+
+func toCoreCompactionTargets(targets []ContextCompactionTarget, dst []metercore.CompactionTarget) []metercore.CompactionTarget {
+	dst = dst[:0]
+	if cap(dst) < len(targets) {
+		dst = make([]metercore.CompactionTarget, 0, len(targets))
+	}
+	for i := range targets {
+		dst = append(dst, metercore.CompactionTarget{
+			CategoryID: targets[i].CategoryID,
+			Amount:     targets[i].Amount,
+		})
+	}
+	return dst
 }

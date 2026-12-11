@@ -468,3 +468,44 @@ func TestRailUncontrolledMountUnmountRemount(t *testing.T) {
 		t.Fatal("fallback rail mutated caller-owned Scroll.Handle")
 	}
 }
+
+func TestRailSnapshotProtectsFrameOnOpenChangePoolMutation(t *testing.T) {
+	t.Run("in-place mutation", func(t *testing.T) {
+		first := quotapool.Pool{ID: "pool-a", Label: "Alpha", Primary: 72}
+		second := quotapool.Pool{ID: "pool-b", Label: "Beta", Primary: 41}
+		f := newRailFixture(first, second)
+		mutated := false
+		f.options.OnOpenChange = func(id string, _ bool) {
+			if id == "pool-a" && !mutated {
+				mutated = true
+				f.pools[0] = quotapool.Pool{ID: "pool-a", Label: "Overwritten", Primary: 5}
+			}
+		}
+		f.click(t, "Alpha")
+		// The click's immediate refresh must receive the snapshotted Alpha pool,
+		// not the mutated slice entry written mid-frame inside OnOpenChange.
+		f.checkRefreshes(t, first)
+		if !mutated {
+			t.Fatal("expected OnOpenChange mutation callback to run")
+		}
+	})
+
+	t.Run("slice truncation", func(t *testing.T) {
+		first := quotapool.Pool{ID: "pool-a", Label: "Alpha", Primary: 72}
+		second := quotapool.Pool{ID: "pool-b", Label: "Beta", Primary: 41}
+		f := newRailFixture(first, second)
+		f.options.OnOpenChange = func(id string, _ bool) {
+			if id == "pool-b" {
+				f.pools = f.pools[:0]
+			}
+		}
+		// Must not panic when OnOpenChange truncates the caller's slice mid-frame;
+		// the click still refreshes the snapshotted pool, and the next frame retires it.
+		f.click(t, "Beta")
+		f.checkRefreshes(t, second)
+		f.tt.Frame()
+		if f.state.OpenID != "" {
+			t.Fatalf("OpenID = %q after pools truncated, want empty", f.state.OpenID)
+		}
+	})
+}

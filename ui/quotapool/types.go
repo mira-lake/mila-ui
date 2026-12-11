@@ -2,7 +2,7 @@ package quotapool
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 )
 
 // Variant selects the visual presentation of a compact quota pool indicator.
@@ -187,24 +187,10 @@ type RailOptions struct {
 	RenderCardFooter    func(pool Pool)
 }
 
-func resolveThresholds(warnAt, dangerAt float64) (float64, float64) {
-	warn := DefaultWarnAt
-	if uimath.IsFinite(warnAt) && warnAt > 0 && warnAt <= 100 {
-		warn = warnAt
-	}
-	danger := DefaultDangerAt
-	if uimath.IsFinite(dangerAt) && dangerAt > 0 && dangerAt <= 100 {
-		danger = dangerAt
-	}
-	if danger > warn {
-		danger = warn
-	}
-	return warn, danger
+func toCoreRect(r ui.Rect) metercore.Rect {
+	return metercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
 
-func clampSize(size float32) float32 {
-	if !uimath.FinitePositive(size) {
-		return DefaultSize
-	}
-	return min(max(size, 24), 96)
+func fromCoreRect(r metercore.Rect) ui.Rect {
+	return ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }

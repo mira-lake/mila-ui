@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -25,8 +26,12 @@ const (
 
 type contextCapacityLocal struct {
 	owner      *ContextCapacityState
-	inspection usageInspection
+	inspection metercore.InspectionState
 	compaction contextCompactionStatus
+	catBuf     []metercore.ContextCategoryInput
+	scratch    metercore.CapacityScratch
+	colors     []ui.Color
+	targets    []metercore.CompactionTarget
 }
 
 // ContextCapacityOptions configures ContextCapacityWith. Compact renders a
@@ -55,9 +60,7 @@ type ContextCapacityOptions struct {
 
 func contextCapacityCompaction(o ContextCapacityOptions) ContextCompaction {
 	comp := o.Compaction
-	if comp.Phase == ContextCompactionIdle && o.Compacting {
-		comp.Phase = ContextCompactionRunning
-	}
+	comp.Phase = ContextCompactionPhase(metercore.NormalizeCompactionPhase(metercore.CompactionPhase(comp.Phase), o.Compacting))
 	return comp
 }
 
@@ -69,196 +72,6 @@ func ContextCapacity(c *ui.Context, s *ContextCapacityState, read func(ContextRe
 		panic("meter: ContextCapacity requires a non-nil *ContextCapacityState")
 	}
 	return ContextCapacityWith(c, s, ContextCapacityOptions{Read: read})
-}
-
-type contextCapacityCatRow struct {
-	key         usageItemKey
-	trackIndex  int
-	cat         ContextCategory
-	addressable bool
-	color       ui.Color
-	amount      string
-	share       string
-}
-
-type contextCapacityBudgetRow struct {
-	key        usageItemKey
-	trackIndex int
-	label      string
-	amount     string
-	share      string
-	isReserve  bool
-}
-
-type contextCapacityLayoutData struct {
-	items       []usageTrackItem
-	denominator float64
-	catRows     []contextCapacityCatRow
-	bufRow      *contextCapacityBudgetRow
-	remRow      *contextCapacityBudgetRow
-	hasDetails  bool
-}
-
-func buildContextCapacityData(c *ui.Context, v ContextSnapshot, o ContextCapacityOptions, ratio float64, known bool) contextCapacityLayoutData {
-	tok := theme.TokensOf(c)
-	tone := contextPercentTone(tok, ratio, known).Mark
-	counts := contextCategoryIDCounts(v.Categories)
-
-	catRows := make([]contextCapacityCatRow, 0, len(v.Categories))
-	catTrackItems := make([]usageTrackItem, 0, len(v.Categories))
-	catsValid := len(v.Categories) > 0 && v.CategoriesComparable
-	catSum := 0.0
-
-	for i, cat := range v.Categories {
-		key, addressable := contextCategoryKey(i, cat.ID, counts)
-		color := contextCapacityCategoryColor(tok.Accent, i, cat)
-		amt := contextCapacityAmount(cat.Value)
-		share := "—"
-		if cat.Percent != "" && v.Window.Known && contextFinite(v.Window.Amount) && v.Window.Amount > 0 && cat.Value.Known && contextFinite(cat.Value.Amount) && cat.Value.Amount >= 0 {
-			share = cat.Percent
-		} else if v.CategoriesComparable {
-			share = contextUsagePercent(cat.Value, v.Window)
-		}
-		catRows = append(catRows, contextCapacityCatRow{
-			key:         key,
-			trackIndex:  -1,
-			cat:         cat,
-			addressable: addressable,
-			color:       color,
-			amount:      amt,
-			share:       share,
-		})
-		if !contextWindowAmountValid(cat.Value) {
-			catsValid = false
-		} else {
-			catSum += cat.Value.Amount
-			catTrackItems = append(catTrackItems, usageTrackItem{
-				key:         key,
-				label:       cat.Name,
-				value:       cat.Value.Amount,
-				color:       color,
-				amountLabel: amt,
-			})
-		}
-	}
-
-	var items []usageTrackItem
-	denominator := 0.0
-	if known {
-		denominator = v.Window.Amount
-		if ratio > 1 {
-			items = []usageTrackItem{{
-				key:         usageItemKey{kind: 2},
-				label:       i18n.Text(c, "capacityUsed", nil),
-				value:       v.Window.Amount,
-				color:       tone,
-				amountLabel: contextCapacityAmount(v.Used),
-			}}
-		} else {
-			useCatTrack := false
-			if catsValid && contextFinite(catSum) && catSum <= v.Window.Amount*(1+usageRelativeTolerance) {
-				if v.CategoriesEstimated {
-					useCatTrack = true
-				} else if contextUsageMatches(catSum, v.Used.Amount) {
-					useCatTrack = true
-				}
-			}
-			if useCatTrack {
-				for i := range catTrackItems {
-					catRows[i].trackIndex = len(items)
-					items = append(items, catTrackItems[i])
-				}
-			} else if v.Used.Amount > 0 {
-				items = append(items, usageTrackItem{
-					key:         usageItemKey{kind: 2},
-					label:       i18n.Text(c, "capacityUsed", nil),
-					value:       v.Used.Amount,
-					color:       tone,
-					amountLabel: contextCapacityAmount(v.Used),
-				})
-			}
-		}
-	}
-
-	var bufRow *contextCapacityBudgetRow
-	var reserveValid, budgetComplete bool
-	if known && ratio <= 1 {
-		reserveValid, budgetComplete = contextUsageBudget(v, o.Buffer)
-	}
-	bufKey := usageItemKey{kind: 3}
-	bufLabel := ""
-	bufAmt := ""
-	bufTrackValid := false
-	if o.Buffer != nil {
-		bufLabel = o.ReserveLabel
-		if bufLabel == "" {
-			bufLabel = i18n.Text(c, "usageBuffer", nil)
-		}
-		bufAmt = contextCapacityAmount(*o.Buffer)
-		bufTrackValid = reserveValid && o.Buffer.Amount > 0
-		if bufTrackValid && v.CategoriesEstimated {
-			// Estimates use an independent scope. Draw a reserve only when it
-			// also fits beside the portions actually plotted.
-			total := o.Buffer.Amount
-			for _, item := range items {
-				total += item.value
-			}
-			bufTrackValid = total-v.Window.Amount <= usageRelativeTolerance*v.Window.Amount
-		}
-		bufRow = &contextCapacityBudgetRow{
-			key:        bufKey,
-			trackIndex: -1,
-			label:      bufLabel,
-			amount:     bufAmt,
-			share:      contextUsagePercent(*o.Buffer, v.Window),
-			isReserve:  true,
-		}
-	}
-
-	var remRow *contextCapacityBudgetRow
-	remKey := usageItemKey{kind: 1}
-	if contextWindowAmountValid(v.Remaining) {
-		remLabel := i18n.Text(c, "capacityAvailable", nil)
-		remAmt := contextCapacityAmount(v.Remaining)
-		remRow = &contextCapacityBudgetRow{
-			key:        remKey,
-			trackIndex: -1,
-			label:      remLabel,
-			amount:     remAmt,
-			share:      contextUsagePercent(v.Remaining, v.Window),
-		}
-		if budgetComplete && !v.CategoriesEstimated {
-			remRow.trackIndex = len(items)
-			items = append(items, usageTrackItem{
-				key:         remKey,
-				label:       remLabel,
-				value:       v.Remaining.Amount,
-				color:       meterEmptyTrackColor(tok, true),
-				amountLabel: remAmt,
-			})
-		}
-	}
-
-	if bufRow != nil && bufTrackValid {
-		bufRow.trackIndex = len(items)
-		items = append(items, usageTrackItem{
-			key:         bufKey,
-			label:       bufLabel,
-			value:       o.Buffer.Amount,
-			color:       tok.Text.Tertiary,
-			amountLabel: bufAmt,
-		})
-	}
-
-	hasDetails := len(catRows) > 0 || bufRow != nil || remRow != nil || v.Detail != ""
-	return contextCapacityLayoutData{
-		items:       items,
-		denominator: denominator,
-		catRows:     catRows,
-		bufRow:      bufRow,
-		remRow:      remRow,
-		hasDetails:  hasDetails,
-	}
 }
 
 // ContextCapacityWith builds a native focusable capacity trigger and anchored
@@ -285,8 +98,8 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 	if local.owner != s {
 		*local = contextCapacityLocal{owner: s}
 	}
-	if !s.open {
-		local.inspection = usageInspection{}
+	if !s.core.Open {
+		local.inspection.Reset()
 	}
 	local.compaction.observe(c.Now(), comp)
 
@@ -301,17 +114,17 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 					contextPercent(c, v, !reduced)
 				}
 			},
-		}).Bind(&s.anchor).HasPopup(ui.PopupDialog).Expanded(s.open)
+		}).Bind(&s.anchor).HasPopup(ui.PopupDialog).Expanded(s.core.Open)
 		if o.Compact {
 			b.Width(button.Small.Height()).Padding(0)
 			if b.IsDisabled() {
 				b.TextColor(tok.Disabled.Icon)
 			}
 		}
-		if s.open && !b.IsDisabled() {
+		if s.core.Open && !b.IsDisabled() {
 			b.Background(tok.Surface.Pressed)
 		}
-		if o.Compact && !s.open {
+		if o.Compact && !s.core.Open {
 			tip := label
 			if running {
 				tip = i18n.Text(c, "capacityCompactingTooltip", nil)
@@ -320,14 +133,14 @@ func ContextCapacityWith(c *ui.Context, s *ContextCapacityState, o ContextCapaci
 			}
 			b.Tooltip(tip)
 		}
-		b.OnClick(func() { s.open = !s.open })
+		b.OnClick(func() { s.core.Open = !s.core.Open })
 
 		if comp.Phase != ContextCompactionIdle || comp.Detail != "" {
 			contextWindowStatus(c, comp)
 		}
 
 		c.Key("capacity-popover-" + strconv.FormatUint(ownerGeneration(root, s), 10))
-		surface.PopoverWith(c, b, &s.open, surface.PopoverOptions{
+		surface.PopoverWith(c, b, &s.core.Open, surface.PopoverOptions{
 			Placement: o.Placement,
 			Width:     contextCapacityPopoverWidth,
 			Padding:   14,
@@ -350,33 +163,47 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 	inspect := &local.inspection
 	running := comp.Phase == ContextCompactionRunning
 	reduced := motion.Reduced(c, o.ReduceMotion) || paused
-	data := buildContextCapacityData(c, v, o, ratio, known)
-	inspect.reconcile(data.items)
+
+	snap, catBuf := toCoreSnapshot(v, local.catBuf)
+	local.catBuf = catBuf
+	resLabel := o.ReserveLabel
+	if resLabel == "" {
+		resLabel = i18n.Text(c, "usageBuffer", nil)
+	}
+	plan := metercore.PlanContextCapacity(&local.scratch, snap, toCoreAmountPtr(o.Buffer), ratio, known, metercore.CapacityLabels{
+		Used:      i18n.Text(c, "capacityUsed", nil),
+		Available: i18n.Text(c, "capacityAvailable", nil),
+		Reserve:   resLabel,
+	})
+	tone := contextPercentTone(tok, ratio, known).Mark
+	local.colors = resolveContextItemColors(local.colors, tok, v.Categories, plan.Items, tone, true)
+	inspect.Reconcile(plan.Items)
 
 	inspection := capacityInspection{hovered: -1, focused: -1}
-	ratioText := contextCapacityAmount(v.Used) + " / " + contextCapacityAmount(v.Window)
+	ratioText := metercore.FormatContextCapacityAmount(snap.Used) + " / " + metercore.FormatContextCapacityAmount(snap.Window)
 	inspectionSlot := renderCapacityHero(c, v, ratioText, ratio, known, running, reduced, tok)
-	cells := renderCapacityPopoverTrack(c, v, data, local, comp, &inspection, ratioText, ratio, known, reduced, tok)
-	rowIndices, rowMarks, rowBackgrounds := renderCapacityDetails(c, s, v, data, local, o.Read, &inspection, tok)
+	cells := renderCapacityPopoverTrack(c, v, plan, local, comp, &inspection, ratioText, ratio, known, reduced, tok)
+	rowIndices, rowMarks, rowBackgrounds := renderCapacityDetails(c, s, v, plan, local, o.Read, &inspection, tok)
 	// Resolve the highlight and update the header without moving the track or actions.
-	active := inspect.active(data.items, inspection.hovered, inspection.focused)
-	if !s.expanded && active >= 0 && active < len(data.items) {
-		item := data.items[active]
+	active := inspect.Active(plan.Items, inspection.hovered, inspection.focused)
+	if !s.core.Expanded && active >= 0 && active < len(plan.Items) {
+		item := plan.Items[active]
+		color := local.colors[active]
 		inspectionSlot.Children(func() {
 			dot := ui.Box(c).Size(6, 6).Radius(tok.Radius.Micro).Shrink(0).AccessHidden(true)
-			if item.key.kind == 3 {
+			if item.Key.Kind == metercore.ItemReserve {
 				surf := tok.Surface.Subtle
 				ink := tok.Text.Tertiary
 				dot.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
 			} else {
-				dot.Background(item.color)
+				dot.Background(color)
 			}
-			caption := item.label + " · " + item.amountLabel
-			reading := ContextAmount{Known: true, Amount: item.value}
-			if item.key.kind == 2 {
-				reading = v.Used
+			caption := item.Label + " · " + item.AmountLabel
+			reading := metercore.Amount{Known: true, Amount: item.Value}
+			if item.Key.Kind == metercore.ItemUsed {
+				reading = snap.Used
 			}
-			if share := contextUsagePercent(reading, v.Window); share != "—" {
+			if share := metercore.FormatContextPercent(reading, snap.Window); share != "—" {
 				caption += " · " + share
 			}
 			ui.Text(c, caption).MinWidth(0).SingleLine().
@@ -396,7 +223,7 @@ func renderContextCapacityPopover(c *ui.Context, s *ContextCapacityState, v Cont
 		usageFade(rowBackgrounds[i], fade, reduced)
 	}
 
-	renderCapacityFooter(c, s, v, o, local, comp, data.hasDetails, known, reduced, paused, tok)
+	renderCapacityFooter(c, s, v, o, local, comp, plan.HasDetails, known, reduced, paused, tok)
 }
 
 func renderCapacityHero(c *ui.Context, v ContextSnapshot, ratioText string, ratio float64, known, running, reduced bool, tok theme.Tokens) (inspectionSlot ui.Element) {
@@ -428,7 +255,7 @@ func renderCapacityHero(c *ui.Context, v ContextSnapshot, ratioText string, rati
 	return inspectionSlot
 }
 
-func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCapacityLayoutData, local *contextCapacityLocal, comp ContextCompaction, inspection *capacityInspection, ratioText string, ratio float64, known, reduced bool, tok theme.Tokens) (cells []ui.Element) {
+func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, plan metercore.CapacityPlan, local *contextCapacityLocal, comp ContextCompaction, inspection *capacityInspection, ratioText string, ratio float64, known, reduced bool, tok theme.Tokens) (cells []ui.Element) {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	running := comp.Phase == ContextCompactionRunning
 	inspect := &local.inspection
@@ -439,15 +266,15 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 			capacityTrack(c, contextCapacityTrackHeight).Background(meterEmptyTrackColor(tok, false)).
 				Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
 			ui.Text(c, i18n.Text(c, "capacityUnknown", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
-		} else if len(data.items) == 0 {
+		} else if len(plan.Items) == 0 {
 			capacityTrack(c, contextCapacityTrackHeight).Background(meterEmptyTrackColor(tok, false)).
-				Role(ui.RoleMeter).Range(0, data.denominator, 0).Label(meterLabel)
+				Role(ui.RoleMeter).Range(0, plan.Denominator, 0).Label(meterLabel)
 		} else {
 			trackOpts := usageTrackOptions{
 				Height:             contextCapacityTrackHeight,
 				Gap:                1.5,
 				Used:               v.Used.Amount,
-				Limit:              data.denominator,
+				Limit:              plan.Denominator,
 				Label:              meterLabel,
 				Keyboard:           false,
 				Saturate:           true,
@@ -455,24 +282,25 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 				TransitionDuration: 1100 * time.Millisecond,
 			}
 			if running {
-				epoch, surfaceCol, outline := local.compaction.phaseAt, tok.Surface.Base, tok.Border.Strong
-				targets := comp.Targets
-				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem, still bool) {
-					if item.key.kind == 1 || item.key.kind == 3 {
+				epoch, surfaceCol, outline := local.compaction.core.PhaseAt, tok.Surface.Base, tok.Border.Strong
+				local.targets = toCoreCompactionTargets(comp.Targets, local.targets)
+				targets := local.targets
+				trackOpts.decorate = func(p *ui.Painter, box ui.Rect, item metercore.TrackItem, color ui.Color, still bool) {
+					if item.Key.Kind == metercore.ItemFree || item.Key.Kind == metercore.ItemReserve {
 						return
 					}
 					if len(targets) > 0 {
-						amount := contextWindowTarget(item, targets)
+						amount := metercore.CompactionTargetAmount(item.Key, item.Value, targets)
 						if amount == 0 {
 							return
 						}
-						box.W *= float32(amount / item.value)
+						box.W *= float32(amount / item.Value)
 					}
-					paintCompactionStrip(p, ambientPace, box, item.color, surfaceCol, outline, epoch, still)
+					paintCompactionStrip(p, ambientPace, box, color, surfaceCol, outline, epoch, still)
 				}
 			}
-			track, parts := usageTrack(c, data.items, data.denominator, inspect, &inspection.hovered, &inspection.focused, trackOpts)
-			track.Background(meterEmptyTrackColor(tok, true)).Radius(capacityTrackRadius(contextCapacityTrackHeight, tok.Radius.Control))
+			track, parts := usageTrack(c, plan.Items, local.colors, plan.Denominator, inspect, &inspection.hovered, &inspection.focused, trackOpts)
+			track.Background(meterEmptyTrackColor(tok, true)).Radius(metercore.TrackRadius(contextCapacityTrackHeight, tok.Radius.Control))
 			cells = parts
 		}
 	})
@@ -480,8 +308,8 @@ func renderCapacityPopoverTrack(c *ui.Context, v ContextSnapshot, data contextCa
 	return cells
 }
 
-func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, data contextCapacityLayoutData, local *contextCapacityLocal, read func(ContextRead), inspection *capacityInspection, tok theme.Tokens) (rowIndices []int, rowMarks, rowBackgrounds []ui.Element) {
-	if !s.expanded || !data.hasDetails {
+func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnapshot, plan metercore.CapacityPlan, local *contextCapacityLocal, read func(ContextRead), inspection *capacityInspection, tok theme.Tokens) (rowIndices []int, rowMarks, rowBackgrounds []ui.Element) {
+	if !s.core.Expanded || !plan.HasDetails {
 		return nil, nil, nil
 	}
 	c.Key("details-sep")
@@ -489,21 +317,23 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 
 	c.Key("details")
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).Children(func() {
-		for _, row := range data.catRows {
+		for _, row := range plan.CatRows {
 			r := row
-			rowEl, clickable := contextCategoryReadRow(c, s, v.Ref, r, read)
-			if r.trackIndex >= 0 {
+			cat := v.Categories[r.SourceIndex]
+			color := contextCapacityCategoryColor(tok.Accent, r.SourceIndex, cat)
+			rowEl, clickable := contextCategoryReadRow(c, s, v.Ref, cat, r, read)
+			if r.TrackIndex >= 0 {
 				if rowEl.Hovered() {
-					inspection.hovered = r.trackIndex
+					inspection.hovered = r.TrackIndex
 				}
 				if clickable && rowEl.Focused() {
-					inspection.focused = r.trackIndex
+					inspection.focused = r.TrackIndex
 				}
 			}
 			rowEl.Children(func() {
 				bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
 					Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
-				if r.trackIndex < 0 {
+				if r.TrackIndex < 0 {
 					if clickable && (rowEl.Hovered() || rowEl.Focused()) {
 						bg.Opacity(1)
 					} else {
@@ -511,66 +341,66 @@ func renderCapacityDetails(c *ui.Context, s *ContextCapacityState, v ContextSnap
 					}
 				}
 				ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
-					mark := ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Shrink(0).Background(r.color).AccessHidden(true)
-					if r.trackIndex >= 0 {
-						rowIndices = append(rowIndices, r.trackIndex)
+					mark := ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Shrink(0).Background(color).AccessHidden(true)
+					if r.TrackIndex >= 0 {
+						rowIndices = append(rowIndices, r.TrackIndex)
 						rowMarks = append(rowMarks, mark)
 						rowBackgrounds = append(rowBackgrounds, bg)
 					}
-					ui.Text(c, r.cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).AccessHidden(clickable)
-					amtEl := ui.Text(c, r.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
+					ui.Text(c, cat.Name).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).AccessHidden(clickable)
+					amtEl := ui.Text(c, r.Amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
 						FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary).AccessHidden(clickable)
-					if r.cat.Value.Quality != "" && !strings.Contains(r.amount, r.cat.Value.Quality) {
-						amtEl.Tooltip(r.amount + " · " + r.cat.Value.Quality)
+					if cat.Value.Quality != "" && !strings.Contains(r.Amount, cat.Value.Quality) {
+						amtEl.Tooltip(r.Amount + " · " + cat.Value.Quality)
 					}
-					ui.Text(c, r.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
+					ui.Text(c, r.Share).Width(44).MinWidth(0).Shrink(0).SingleLine().
 						FontSize(tok.Typography.Caption - 0.5).FontWeight(500).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Primary).AccessHidden(clickable)
 				})
 			})
 		}
 
-		if data.bufRow != nil || data.remRow != nil {
-			if len(data.catRows) > 0 {
+		if plan.BufRow.Present || plan.RemRow.Present {
+			if len(plan.CatRows) > 0 {
 				c.Key("budget-sep")
 				divider.Divider(c, divider.Options{Hairline: true, Decorative: true}).Margin(3, 0)
 			}
-			for _, brow := range []*contextCapacityBudgetRow{data.bufRow, data.remRow} {
-				if brow == nil {
+			for _, brow := range [...]metercore.CapacityBudgetRow{plan.BufRow, plan.RemRow} {
+				if !brow.Present {
 					continue
 				}
 				br := brow
-				c.Key(br.key.String())
+				c.Key(itemKeyString(br.Key))
 				rowEl := ui.Row(c).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control)
-				if !br.isReserve {
+				if !br.IsReserve {
 					local.compaction.describeLastReceipt(c, rowEl)
 				}
-				if br.trackIndex >= 0 && rowEl.Hovered() {
-					inspection.hovered = br.trackIndex
+				if br.TrackIndex >= 0 && rowEl.Hovered() {
+					inspection.hovered = br.TrackIndex
 				}
 				rowEl.Children(func() {
 					bg := ui.Box(c).Absolute().Left(0).Top(0).WidthPercent(100).HeightPercent(100).
 						Radius(tok.Radius.Control).Background(tok.Surface.Hover).AccessHidden(true)
-					if br.trackIndex < 0 {
+					if br.TrackIndex < 0 {
 						bg.Opacity(0)
 					}
 					ui.Row(c).FillWidth().MinWidth(0).Padding(2, 6).Gap(7).AlignItems(ui.Center).ZIndex(1).Children(func() {
 						mark := ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Shrink(0).AccessHidden(true)
-						if br.isReserve {
+						if br.IsReserve {
 							surf := tok.Surface.Subtle
 							ink := tok.Text.Tertiary
 							mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, ink, surf, 2) })
 						} else {
 							mark.Background(meterEmptyTrackColor(tok, false))
 						}
-						if br.trackIndex >= 0 {
-							rowIndices = append(rowIndices, br.trackIndex)
+						if br.TrackIndex >= 0 {
+							rowIndices = append(rowIndices, br.TrackIndex)
 							rowMarks = append(rowMarks, mark)
 							rowBackgrounds = append(rowBackgrounds, bg)
 						}
-						ui.Text(c, br.label).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-						ui.Text(c, br.amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
+						ui.Text(c, br.Label).Grow(1).MinWidth(0).SingleLine().FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+						ui.Text(c, br.Amount).Width(52).MinWidth(0).Shrink(0).SingleLine().
 							FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
-						ui.Text(c, br.share).Width(44).MinWidth(0).Shrink(0).SingleLine().
+						ui.Text(c, br.Share).Width(44).MinWidth(0).Shrink(0).SingleLine().
 							FontSize(tok.Typography.Caption - 0.5).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 					})
 				})
@@ -600,12 +430,12 @@ func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnaps
 					if hasDetails {
 						c.Key("toggle-details")
 						toggleLabel := i18n.Text(c, "capacityExpandDetails", nil)
-						if s.expanded {
+						if s.core.Expanded {
 							toggleLabel = i18n.Text(c, "capacityCollapseDetails", nil)
 						}
 						button.IconButton(c, toggleLabel, icons.List(), button.Style{
-							Variant: button.Quiet, Size: button.Small, Selected: s.expanded, ReduceMotion: reduced,
-						}).Expanded(s.expanded).OnClick(func() { s.expanded = !s.expanded })
+							Variant: button.Quiet, Size: button.Small, Selected: s.core.Expanded, ReduceMotion: reduced,
+						}).Expanded(s.core.Expanded).OnClick(func() { s.core.Expanded = !s.core.Expanded })
 					}
 
 					if canReadFull {
@@ -624,7 +454,7 @@ func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnaps
 					if running || compactDisabled {
 						return
 					}
-					s.open = false
+					s.core.Open = false
 					onCompact()
 				})
 				if comp.Phase == ContextCompactionFailed && comp.Detail != "" {
@@ -641,40 +471,34 @@ func renderCapacityFooter(c *ui.Context, s *ContextCapacityState, v ContextSnaps
 // unknown/invalid observations keep an empty rail and an unavailable reading.
 // Invalid comparable compositions retain CompositionTrack's fallback.
 func ContextCapacityTrack(c *ui.Context, v ContextSnapshot) {
-	ratio, known := contextPercentRatio(v)
-	total := v.Window.Amount
+	plan := metercore.PlanContextCapacityTrack(toCoreAmount(v.Used), toCoreAmount(v.Window), len(v.Categories) > 0 && v.CategoriesComparable)
 	tok := theme.TokensOf(c)
-	tone := contextPercentTone(tok, ratio, known).Mark
+	tone := contextPercentTone(tok, plan.Ratio, plan.Known).Mark
 	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-		unknown := !v.Window.Known || !contextFinite(total) || total <= 0
-		categories := len(v.Categories) > 0 && v.CategoriesComparable
-		if !known && !categories {
-			unknown = true
-		}
-		if unknown {
+		switch plan.Mode {
+		case metercore.CapacityTrackUnknown:
 			capacityTrack(c, 8).Background(meterEmptyTrackColor(tok, true)).Role(ui.RoleGroup).Label(i18n.Text(c, "capacityUnknown", nil))
-		} else if known && ratio > 1 {
+		case metercore.CapacityTrackOver:
 			// This is observed overage, not an invalid category decomposition.
-			status.CompositionTrack(c, total, []status.CompositionPart{{Amount: total, Color: tone}}, "")
-		} else {
-			parts := make([]status.CompositionPart, 0, len(v.Categories)+1)
-			if categories {
-				for i, cat := range v.Categories {
-					amount := math.NaN()
-					if cat.Value.Known {
-						amount = cat.Value.Amount
-					}
-					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(tok.Accent, i, cat)})
+			status.CompositionTrack(c, plan.Total, []status.CompositionPart{{Amount: plan.Total, Color: tone}}, "")
+		case metercore.CapacityTrackCategories:
+			parts := make([]status.CompositionPart, 0, len(v.Categories))
+			for i, cat := range v.Categories {
+				amount := math.NaN()
+				if cat.Value.Known {
+					amount = cat.Value.Amount
 				}
-			} else {
-				parts = append(parts, status.CompositionPart{Amount: v.Used.Amount, Color: tone})
+				parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(tok.Accent, i, cat)})
 			}
-			status.CompositionTrack(c, total, parts, i18n.Text(c, "capacityCompositionUnknown", nil))
+			status.CompositionTrack(c, plan.Total, parts, i18n.Text(c, "capacityCompositionUnknown", nil))
+		default:
+			status.CompositionTrack(c, plan.Total, []status.CompositionPart{{Amount: v.Used.Amount, Color: tone}}, i18n.Text(c, "capacityCompositionUnknown", nil))
 		}
 		notice := ""
-		if !known {
+		switch plan.Notice {
+		case metercore.NoticeContextUnknown:
 			notice = i18n.Text(c, "capacityUnknown", nil)
-		} else if ratio > 1 {
+		case metercore.NoticeOver:
 			notice = i18n.Text(c, "capacityOver", nil)
 		}
 		if notice != "" {

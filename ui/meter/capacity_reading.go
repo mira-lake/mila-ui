@@ -2,6 +2,7 @@ package meter
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,14 +25,8 @@ type CapacityReadingOptions struct {
 func CapacityReading(c *ui.Context, o CapacityReadingOptions) ui.Element {
 	tok := theme.TokensOf(c)
 	bar := o.Bar
-	value := o.ValueText
-	if _, known := capacityRatio(bar); !known {
-		value = "—"
-	}
-	reading := value
-	if o.ValueLabel != "" {
-		reading = o.ValueLabel + " " + value
-	}
+	_, known := capacityRatio(bar)
+	value, reading := metercore.FormatReadingValue(o.ValueText, o.ValueLabel, known)
 	bar.Label = o.Label
 	if bar.Text == "" {
 		bar.Text = reading

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -15,7 +16,6 @@ import (
 const (
 	levelAnimDuration = 220 * time.Millisecond
 	rippleDuration    = 720 * time.Millisecond
-	restingWavePhase  = 0.55
 )
 
 var (
@@ -24,42 +24,20 @@ var (
 )
 
 type indicatorAnimState struct {
-	initialized   bool
-	lastPrimary   float32
-	lastSecondary float32
-	wasHovered    bool
-	rippleStart   time.Time
+	core metercore.RippleState
 }
 
 func (s *indicatorAnimState) settle(primary, secondary float32, hovered bool) {
-	*s = indicatorAnimState{initialized: true, lastPrimary: primary, lastSecondary: secondary, wasHovered: hovered}
+	s.core.Settle(primary, secondary, hovered)
 }
 
 func (s *indicatorAnimState) ripple(p *ui.Painter, pace motion.FramePace, paint *poolPaintParams, primary, secondary float32) {
-	if !s.initialized {
-		s.settle(primary, secondary, paint.hovered)
+	phaseDelta, energy, active := s.core.Step(p.Now(), rippleDuration, primary, secondary, paint.hovered, paint.primaryTier == metercore.HealthUnknown)
+	if !active {
 		return
 	}
-	changed := math.Abs(float64(primary-s.lastPrimary)) > 0.002 || math.Abs(float64(secondary-s.lastSecondary)) > 0.002
-	entered := paint.hovered && !s.wasHovered && paint.primaryTier != healthUnknown && primary > 0.001 && primary < 0.99
-	if changed || entered {
-		s.rippleStart = p.Now()
-	}
-	if changed {
-		s.lastPrimary, s.lastSecondary = primary, secondary
-	}
-	s.wasHovered = paint.hovered
-	if s.rippleStart.IsZero() {
-		return
-	}
-	elapsed := p.Now().Sub(s.rippleStart)
-	if elapsed >= rippleDuration {
-		s.rippleStart = time.Time{}
-		return
-	}
-	remain := 1 - elapsed.Seconds()/rippleDuration.Seconds()
-	paint.wavePhase += elapsed.Seconds() * 5.2
-	paint.waveEnergy = float32(remain * remain)
+	paint.wavePhase += phaseDelta
+	paint.waveEnergy = energy
 	motion.RequestFrame(p, pace)
 }
 
@@ -76,21 +54,20 @@ func (s *indicatorAnimState) ripple(p *ui.Painter, pace motion.FramePace, paint 
 // enters the control.
 func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
-	size := clampSize(o.Size)
-	primaryVal, primaryTier := classifyHealth(pool.Primary, pool.PrimaryUnknown, pool.WarnAt, pool.DangerAt)
-	secondaryVal, secondaryTier := classifyHealth(pool.Secondary, pool.SecondaryUnknown || !pool.HasSecondary, pool.WarnAt, pool.DangerAt)
-	if !pool.HasSecondary {
-		secondaryTier = healthNormal
-	}
-
-	primaryTarget := float32(primaryVal / 100)
-	if primaryTier == healthUnknown {
-		primaryTarget = 0
-	}
-	secondaryTarget := float32(secondaryVal / 100)
-	if !pool.HasSecondary || secondaryTier == healthUnknown {
-		secondaryTarget = 0
-	}
+	size := metercore.ClampPoolSize(o.Size, DefaultSize)
+	proj := metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
+		Primary:          pool.Primary,
+		PrimaryUnknown:   pool.PrimaryUnknown,
+		HasSecondary:     pool.HasSecondary,
+		Secondary:        pool.Secondary,
+		SecondaryUnknown: pool.SecondaryUnknown,
+		WarnAt:           pool.WarnAt,
+		DangerAt:         pool.DangerAt,
+		Badge:            pool.Badge,
+		Size:             size,
+		CornerBadge:      o.Variant == VariantCornerBadge,
+		HidePercent:      o.HidePercent,
+	})
 
 	label := o.Label
 	if label == "" {
@@ -99,11 +76,11 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	if label == "" {
 		label = i18n.Text(c, "quotaPoolLabel", nil)
 	}
-	if badge := shortBadgeText(pool.Badge); badge != "" {
-		label = label + " · " + badge
+	if proj.Badge != "" {
+		label = label + " · " + proj.Badge
 	}
 
-	valueText := accessiblePoolValue(c, pool, primaryVal, primaryTier, secondaryVal, secondaryTier)
+	valueText := accessiblePoolValue(c, pool, proj.PrimaryVal, proj.PrimaryTier, proj.SecondaryVal, proj.SecondaryTier)
 	interactive := o.Interactive || o.OnClick != nil
 
 	poolDisabled := pool.Disabled || o.Disabled
@@ -121,8 +98,8 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	} else {
 		root = ui.Box(c).Size(size, size).Shrink(0).Center().Radius(size / 2).
 			Label(label).Value(valueText).Disabled(poolDisabled)
-		if primaryTier != healthUnknown {
-			root.Role(ui.RoleMeter).Range(0, 100, primaryVal)
+		if proj.PrimaryTier != metercore.HealthUnknown {
+			root.Role(ui.RoleMeter).Range(0, 100, proj.PrimaryVal)
 		} else {
 			root.Role(ui.RoleGroup)
 		}
@@ -139,37 +116,23 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	still := reduced || disabled || !motionInView(c, root)
 	hovered := !disabled && root.Hovered()
 
-	centerText := ""
-	if o.Variant == VariantCornerBadge && !o.HidePercent {
-		centerText = formatCenterPercent(primaryVal, primaryTier, size)
-	}
 	if still {
-		anim.settle(primaryTarget, secondaryTarget, hovered)
+		anim.settle(proj.PrimaryTarget, proj.SecondaryTarget, hovered)
 	}
 
 	var primaryFrac, secondaryFrac float32
 	if still {
-		primaryFrac = root.Jump("qp-primary", primaryTarget)
-		secondaryFrac = root.Jump("qp-secondary", secondaryTarget)
+		primaryFrac = root.Jump("qp-primary", proj.PrimaryTarget)
+		secondaryFrac = root.Jump("qp-secondary", proj.SecondaryTarget)
 	} else {
-		primaryFrac = root.AnimateTo("qp-primary", primaryTarget, ui.Animation{Duration: levelAnimDuration})
-		secondaryFrac = root.AnimateTo("qp-secondary", secondaryTarget, ui.Animation{Duration: levelAnimDuration})
+		primaryFrac = root.AnimateTo("qp-primary", proj.PrimaryTarget, ui.Animation{Duration: levelAnimDuration})
+		secondaryFrac = root.AnimateTo("qp-secondary", proj.SecondaryTarget, ui.Animation{Duration: levelAnimDuration})
 	}
 
 	if interactive {
-		targetScale := float32(1)
 		pressed := !disabled && root.Pressed()
 		focusVisible := !disabled && root.FocusVisible()
-		if !disabled && !reduced {
-			switch {
-			case pressed:
-				targetScale = 0.90
-			case hovered || focusVisible:
-				targetScale = 1.15
-			case o.Selected:
-				targetScale = 1.06
-			}
-		}
+		targetScale := metercore.IndicatorTargetScale(interactive, disabled, reduced, pressed, hovered, focusVisible, o.Selected)
 		var scale float32
 		if still {
 			scale = root.Jump("qp-scale", targetScale)
@@ -179,11 +142,8 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		if math.Abs(float64(scale-1)) > 0.0005 {
 			root.Scale(scale, scale)
 		}
-		switch {
-		case hovered || focusVisible || pressed || scale > 1.02:
-			root.ZIndex(2)
-		case o.Selected && !disabled:
-			root.ZIndex(1)
+		if z := metercore.IndicatorZIndex(hovered, focusVisible, pressed, o.Selected, disabled, scale); z > 0 {
+			root.ZIndex(z)
 		}
 	}
 
@@ -197,17 +157,17 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 		variant:        o.Variant,
 		primaryFrac:    primaryFrac,
 		secondaryFrac:  secondaryFrac,
-		primaryTier:    primaryTier,
-		secondaryTier:  secondaryTier,
+		primaryTier:    proj.PrimaryTier,
+		secondaryTier:  proj.SecondaryTier,
 		hovered:        hovered,
 		selected:       o.Selected && !disabled,
-		hasCenterText:  centerText != "",
-		wavePhase:      restingWavePhase,
+		hasCenterText:  proj.CenterText != "",
+		wavePhase:      metercore.RestingWavePhase,
 	}
 	paths := ui.Local(root, "wave-paths", func() wavePaths { return wavePaths{} })
-	secondaryTone := semanticToneSpec(tok, secondaryTier, pool.SecondaryColor)
+	secondaryTone := semanticToneSpec(tok, proj.SecondaryTier, pool.SecondaryColor)
 	colors := poolColors{
-		primary:        semanticToneSpec(tok, primaryTier, pool.Color),
+		primary:        semanticToneSpec(tok, proj.PrimaryTier, pool.Color),
 		secondaryMark:  secondaryTone.Mark,
 		light:          tok.Mode == theme.AppearanceLight,
 		black:          tok.Traits.StrokeElevation,
@@ -226,57 +186,47 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	}
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
-			anim.settle(primaryTarget, secondaryTarget, hovered)
+			anim.settle(proj.PrimaryTarget, proj.SecondaryTarget, hovered)
 			return
 		}
 		paint := params
 		if owner != nil && owner.disabledAtPaint(c) {
-			paint.primaryFrac, paint.secondaryFrac = primaryTarget, secondaryTarget
-			anim.settle(primaryTarget, secondaryTarget, hovered)
+			paint.primaryFrac, paint.secondaryFrac = proj.PrimaryTarget, proj.SecondaryTarget
+			anim.settle(proj.PrimaryTarget, proj.SecondaryTarget, hovered)
 		} else if !still {
-			anim.ripple(p, interactivePace, &paint, primaryTarget, secondaryTarget)
+			anim.ripple(p, interactivePace, &paint, proj.PrimaryTarget, proj.SecondaryTarget)
 		}
 		paintPool(p, r, paint, colors, paths)
 	})
 
-	badge := shortBadgeText(pool.Badge)
-	hasCenterText := centerText != ""
-	if hasCenterText || badge != "" {
+	hasCenterText := proj.CenterText != ""
+	if hasCenterText || proj.Badge != "" {
 		root.Children(func() {
 			if hasCenterText {
-				fontSize := clampFloat32(size*0.285, 8.5, 22)
-				if len(centerText) >= 4 {
-					fontSize *= 0.84
-				} else if len(centerText) == 3 && size <= 42 {
-					fontSize *= 0.88
-				}
-				txtColor := centerNumeralColor(tok, primaryTier, primaryFrac)
+				txtColor := centerNumeralColor(tok, proj.PrimaryTier, primaryFrac)
 				centerVal := math.NaN()
-				if primaryTier != healthUnknown {
-					centerVal = primaryVal
+				if proj.PrimaryTier != metercore.HealthUnknown {
+					centerVal = proj.PrimaryVal
 				}
-				motion.NumericText(c, centerText, centerVal, motion.NumericOptions{
+				motion.NumericText(c, proj.CenterText, centerVal, motion.NumericOptions{
 					Animation:    &centerNumAnim,
 					ReduceMotion: still,
 				}).
-					FontSize(fontSize).
+					FontSize(proj.CenterFontSize).
 					FontWeight(600).
 					TextColor(txtColor).
 					SingleLine().
 					AccessHidden(true)
 			}
-			if badge != "" {
-				badgeFont := clampFloat32(size*0.195, 6.8, 11.5)
-				badgeH := clampFloat32(size*0.30, 10.5, 18.0)
-				padH := clampFloat32(size*0.085, 2.2, 5.0)
+			if proj.Badge != "" {
 				ui.Box(c).Absolute().Bottom(-1).End(-1).
-					Height(badgeH).MinWidth(badgeH).Padding(0, padH).
-					Radius(badgeH/2).Center().
+					Height(proj.BadgeHeight).MinWidth(proj.BadgeHeight).Padding(0, proj.BadgePadH).
+					Radius(proj.BadgeHeight/2).Center().
 					Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Base).
 					AccessHidden(true).
 					Children(func() {
-						ui.Text(c, badge).
-							FontSize(badgeFont).
+						ui.Text(c, proj.Badge).
+							FontSize(proj.BadgeFontSize).
 							FontWeight(650).
 							TextColor(tok.Text.Secondary).
 							SingleLine().
@@ -289,16 +239,16 @@ func Indicator(c *ui.Context, pool Pool, o IndicatorOptions) ui.Element {
 	return root
 }
 
-func centerNumeralColor(tok theme.Tokens, tier healthTier, primaryFrac float32) ui.Color {
+func centerNumeralColor(tok theme.Tokens, tier metercore.HealthTier, primaryFrac float32) ui.Color {
 	switch tier {
-	case healthUnknown:
+	case metercore.HealthUnknown:
 		return tok.Text.Muted
-	case healthDanger:
+	case metercore.HealthDanger:
 		if primaryFrac <= 0.45 {
 			return tok.Status.Danger.Text
 		}
 		return tok.Text.Primary
-	case healthWarn:
+	case metercore.HealthWarn:
 		if primaryFrac <= 0.45 && tok.Mode != theme.AppearanceLight {
 			return tok.Status.Warning.Text
 		}
@@ -308,10 +258,10 @@ func centerNumeralColor(tok theme.Tokens, tier healthTier, primaryFrac float32) 
 	}
 }
 
-func accessiblePoolValue(c *ui.Context, pool Pool, primaryVal float64, primaryTier healthTier, secondaryVal float64, secondaryTier healthTier) string {
+func accessiblePoolValue(c *ui.Context, pool Pool, primaryVal float64, primaryTier metercore.HealthTier, secondaryVal float64, secondaryTier metercore.HealthTier) string {
 	var primaryText string
 	switch {
-	case primaryTier == healthUnknown:
+	case primaryTier == metercore.HealthUnknown:
 		primaryText = i18n.Text(c, "quotaPoolUnknown", nil)
 	case primaryVal <= 0:
 		primaryText = i18n.Text(c, "quotaPoolDepleted", nil)
@@ -322,7 +272,7 @@ func accessiblePoolValue(c *ui.Context, pool Pool, primaryVal float64, primaryTi
 		return primaryText
 	}
 	var secondaryText string
-	if secondaryTier == healthUnknown {
+	if secondaryTier == metercore.HealthUnknown {
 		secondaryText = i18n.Text(c, "quotaPoolUnknown", nil)
 	} else {
 		secondaryText = fmt.Sprintf("%s %d%%", i18n.Text(c, "quotaPoolSecondaryWindow", nil), int(math.Round(secondaryVal)))

@@ -1,12 +1,12 @@
 package meter
 
 import (
-	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,31 +20,28 @@ func ContextPercentColor(c *ui.Context, v ContextSnapshot) ui.Color {
 }
 
 func contextPercentRatio(v ContextSnapshot) (float64, bool) {
-	ratio, known := ContextRatio(v)
-	return ratio, known && contextFinite(ratio*100)
+	return metercore.ContextPercentRatio(toCoreAmount(v.Used), toCoreAmount(v.Window))
 }
 
 func contextPercentTone(tok theme.Tokens, ratio float64, known bool) theme.Tone {
-	if !known {
+	return occupancyTone(tok, metercore.ClassifyOccupancy(ratio, known))
+}
+
+func occupancyTone(tok theme.Tokens, severity metercore.OccupancySeverity) theme.Tone {
+	switch severity {
+	case metercore.OccupancyDanger:
+		return tok.Status.Danger
+	case metercore.OccupancyWarning:
+		return tok.Status.Warning
+	case metercore.OccupancyNormal:
+		return tok.Status.Success
+	default:
 		return tok.Status.Neutral
 	}
-	if ratio >= .9 {
-		return tok.Status.Danger
-	}
-	if ratio >= .7 {
-		return tok.Status.Warning
-	}
-	return tok.Status.Success
 }
 
 func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known bool) string {
-	if !known {
-		return i18n.Text(c, "usageUnknownValue", nil)
-	}
-	if v.Percent != "" {
-		return v.Percent
-	}
-	return fmt.Sprintf("%.1f%%", ratio*100)
+	return metercore.FormatOccupancyPercent(ratio, known, v.Percent, i18n.Text(c, "usageUnknownValue", nil))
 }
 
 // ContextPercent is the reusable, unboxed context occupancy reading. Used and
@@ -64,5 +61,5 @@ func contextPercent(c *ui.Context, v ContextSnapshot, animate bool) ui.Element {
 		val = ratio
 	}
 	return metricText(c, contextPercentText(c, v, ratio, known), val, !animate).
-		FontSize(tok.Typography.Body).FontWeight(500).TextColor(contextPercentTone(theme.TokensOf(c), ratio, known).Text)
+		FontSize(tok.Typography.Body).FontWeight(500).TextColor(contextPercentTone(tok, ratio, known).Text)
 }

@@ -1,14 +1,12 @@
 package meter
 
 import (
-	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,16 +21,10 @@ type ContextUsageOptions struct {
 }
 
 type contextUsageLocal struct {
-	inspection usageInspection
-}
-
-type contextUsageRow struct {
-	key        usageItemKey
-	label      string
-	value      ContextAmount
-	color      ui.Color
-	percent    string
-	trackIndex int // -1 when this reading has no matching track segment
+	inspection metercore.InspectionState
+	scratch    contextUsageViewScratch
+	budgetRows []metercore.ContextUsageRow
+	budgetCols []ui.Color
 }
 
 // ContextUsage preserves the simple panel entry. Use ContextUsagePanel to also
@@ -49,7 +41,7 @@ func ContextUsage(c *ui.Context, v ContextSnapshot, expanded *bool) ui.Element {
 // perform no I/O, model request, compression or file read.
 func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), capacityTrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control)
+	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), metercore.TrackRadius(theme.CapacityTrackCompactHeight, tok.Radius.Control)
 	panel := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
 	local := ui.Local(panel, "context-usage", func() contextUsageLocal { return contextUsageLocal{} })
 	disabled, observe := watchDisabled(c, panel)
@@ -57,19 +49,17 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 	reduced := motion.Reduced(c, o.ReduceMotion) || disabled || motionPaused(c, panel)
 	return panel.Children(func() {
 		title := i18n.Text(c, "usageContext", nil)
-		rows, items, notices := contextUsageData(c, v, o)
-		local.inspection.reconcile(items)
-		used, limit, known := contextUsageTrackReading(v, items)
+		plan, itemColors, rowColors, notices := contextUsagePlanFor(c, &local.scratch, v, o, "", "usageContextMismatch", "usageContextOver")
+		rows, items := plan.Rows, plan.Items
+		local.inspection.Reconcile(items)
+		used, limit, known := plan.Used, plan.Limit, plan.Known
 		hovered, focused := -1, -1
 		var estimate ui.Element
 		var cells, marks, backgrounds []ui.Element
 		var indices []int
 		clearInspection := func() {
-			if local.inspection.hasPinned {
-				c.OnShortcut(0, ui.KeyEscape, func() {
-					local.inspection.hasPinned = false
-					local.inspection.suppressFocus = true
-				})
+			if local.inspection.HasPinned() {
+				c.OnShortcut(0, ui.KeyEscape, func() { local.inspection.ClearPinned() })
 			}
 		}
 		card.ExpandableCard(c, o.Expanded, card.ExpandableCardOptions{Title: title, Icon: icons.CircleDot(), OverviewStyle: card.OverviewStrip, Overview: func() {
@@ -79,11 +69,11 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 				estimate = ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center)
 			}
 			if known {
-				label := title + " · " + contextUsagePercent(v.Used, v.Window) + " · " + contextUsageAmount(v.Used) + " / " + contextUsageAmount(v.Window)
+				label := title + " · " + metercore.FormatContextPercent(toCoreAmount(v.Used), toCoreAmount(v.Window)) + " · " + metercore.FormatContextUsageAmount(toCoreAmount(v.Used)) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(v.Window))
 				if v.CategoriesEstimated {
-					label = i18n.Text(c, "usageReadableComposition", nil) + " · " + contextUsageAmount(ContextAmount{Known: true, Amount: used, Quality: "≈"}) + " / " + contextUsageAmount(v.Window)
+					label = i18n.Text(c, "usageReadableComposition", nil) + " · " + metercore.FormatContextUsageAmount(metercore.Amount{Known: true, Amount: used, Quality: "≈"}) + " / " + metercore.FormatContextUsageAmount(toCoreAmount(v.Window))
 				}
-				track, parts := usageTrack(c, items, limit, &local.inspection, &hovered, &focused, usageTrackOptions{
+				track, parts := usageTrack(c, items, itemColors, limit, &local.inspection, &hovered, &focused, usageTrackOptions{
 					Height: theme.CapacityTrackCompactHeight, Gap: 1, Used: used, Limit: v.Window.Amount, Label: label, Keyboard: true, ReduceMotion: reduced,
 				})
 				if v.CategoriesEstimated {
@@ -96,23 +86,28 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			notices.render(c)
 		}}, func() {
 			clearInspection()
-			marks, backgrounds, indices = contextUsageTable(c, rows, &local.inspection, &hovered, &focused)
+			marks, backgrounds, indices = contextUsageTable(c, rows, rowColors, &local.inspection, &hovered, &focused)
 			if v.CategoriesEstimated && (v.Remaining.Known || o.Buffer != nil) {
 				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Padding(theme.SpaceInline, 0, 0).Children(func() {
 					ui.Text(c, i18n.Text(c, "usageObservedBudget", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-					contextUsageTable(c, appendContextUsageBudgetRows(c, nil, v, o), &local.inspection, &hovered, &focused)
+					local.budgetRows = metercore.AppendContextBudgetRows(local.budgetRows[:0], toCoreAmount(v.Remaining), toCoreAmount(v.Window), toCoreAmountPtr(o.Buffer), metercore.ContextUsageLabels{
+						Free:    i18n.Text(c, "usageFree", nil),
+						Reserve: i18n.Text(c, "usageBuffer", nil),
+					})
+					local.budgetCols = resolveContextRowColors(local.budgetCols, tok, v.Categories, local.budgetRows)
+					contextUsageTable(c, local.budgetRows, local.budgetCols, &local.inspection, &hovered, &focused)
 				})
 			}
 		})
-		active := local.inspection.active(items, hovered, focused)
+		active := local.inspection.Active(items, hovered, focused)
 		if v.CategoriesEstimated {
 			label := i18n.Text(c, "usageReadableCompositionCaption", nil)
 			value := i18n.Text(c, "usageUnknownValue", nil)
 			if active >= 0 {
 				// The estimated track and its rows have the same category order.
-				label, value = rows[active].label, contextUsageAmount(rows[active].value)
+				label, value = rows[active].Label, metercore.FormatContextUsageAmount(rows[active].Value)
 			} else if known {
-				share := contextUsagePercent(ContextAmount{Known: true, Amount: used}, v.Window)
+				share := metercore.FormatContextPercent(metercore.Amount{Known: true, Amount: used}, toCoreAmount(v.Window))
 				value = i18n.Text(c, "usageReadableWindowShare", map[string]any{"percent": share})
 			}
 			contextUsageInspectionCaption(c, estimate, label, value)
@@ -132,9 +127,8 @@ func ContextUsagePanel(c *ui.Context, v ContextSnapshot, o ContextUsageOptions) 
 			}
 			usageFade(backgrounds[i], fade, reduced)
 		}
-		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
-		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
+		if meta := metercore.JoinNonEmpty(" · ", v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail); meta != "" {
+			ui.Text(c, meta).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
 		}
 	})
 }
@@ -178,56 +172,30 @@ func contextUsageSummary(c *ui.Context, v ContextSnapshot, reduced bool) {
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
 		contextPercent(c, v, !reduced).Shrink(0).FontSize(tok.Typography.Section).FontWeight(600)
 		ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-		ui.Text(c, contextUsageAmount(v.Used)+" / "+contextUsageAmount(v.Window)).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
+		ui.Text(c, metercore.FormatContextUsageAmount(toCoreAmount(v.Used))+" / "+metercore.FormatContextUsageAmount(toCoreAmount(v.Window))).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 	})
 }
 
-func contextUsageAmount(v ContextAmount) string {
-	if !v.Known || !contextFinite(v.Amount) || v.Amount < 0 {
-		return "—"
-	}
-	value := v.Text
-	if value == "" {
-		if v.Amount >= 1000 {
-			value = fmt.Sprintf("%.1fk", v.Amount/1000)
-		} else {
-			value = fmt.Sprintf("%.0f", v.Amount)
-		}
-	}
-	if v.Quality != "" {
-		value = v.Quality + " " + value
-	}
-	return value
-}
-func contextUsagePercent(v, window ContextAmount) string {
-	if !v.Known || !window.Known || !usageValid(v.Amount, window.Amount) {
-		return "—"
-	}
-	p := v.Amount / window.Amount * 100
-	if p > 0 && p < .05 {
-		return "<0.1%"
-	}
-	return fmt.Sprintf("%.1f%%", p)
-}
-func contextUsageNumbers(c *ui.Context, value ContextAmount, percent string) {
+func contextUsageNumbers(c *ui.Context, value metercore.Amount, percent string) {
 	tok := theme.TokensOf(c)
-	ui.Text(c, contextUsageAmount(value)).Width(64).MinWidth(0).Shrink(0).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
+	ui.Text(c, metercore.FormatContextUsageAmount(value)).Width(64).MinWidth(0).Shrink(0).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextAlign(ui.End).TextColor(tok.Text.Tertiary)
 	ui.Text(c, percent).Width(50).MinWidth(0).Shrink(0).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextAlign(ui.End)
 }
 
-func contextUsageTable(c *ui.Context, rows []contextUsageRow, s *usageInspection, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
+func contextUsageTable(c *ui.Context, rows []metercore.ContextUsageRow, rowColors []ui.Color, s *metercore.InspectionState, hovered, focused *int) ([]ui.Element, []ui.Element, []int) {
 	tok := theme.TokensOf(c)
 	var marks, backgrounds []ui.Element
 	var indices []int
 	ui.Column(c).FillWidth().MinWidth(0).Gap(2).FocusGroup(ui.Vertical | ui.Horizontal).Children(func() {
-		for _, row := range rows {
-			index := row.trackIndex
-			c.Key(row.key.String())
+		for i, row := range rows {
+			index := row.TrackIndex
+			color := rowColors[i]
+			c.Key(itemKeyString(row.Key))
 			var root ui.Element
 			if index >= 0 {
-				chosen := s.hasPinned && s.pinned == row.key
-				root = ui.ToggleBase(c, &chosen).Padding(0).Radius(tok.Radius.Control).Label(row.label + ", " + contextUsageAmount(row.value) + ", " + row.percent).
-					Cursor(ui.CursorPointer).OnClick(func() { s.toggle(row.key) })
+				chosen := s.IsPinned(row.Key)
+				root = ui.ToggleBase(c, &chosen).Padding(0).Radius(tok.Radius.Control).Label(row.Label + ", " + metercore.FormatContextUsageAmount(row.Value) + ", " + row.Percent).
+					Cursor(ui.CursorPointer).OnClick(func() { s.Toggle(row.Key) })
 				if root.Hovered() {
 					*hovered = index
 				}
@@ -246,28 +214,18 @@ func contextUsageTable(c *ui.Context, rows []contextUsageRow, s *usageInspection
 				ui.Row(c).FillWidth().MinWidth(0).MinHeight(22).Gap(theme.SpaceInline).AlignItems(ui.Center).ZIndex(1).Children(func() {
 					mark := ui.Box(c).Size(7, 7).Radius(tok.Radius.Micro).Shrink(0)
 					marks = append(marks, mark)
-					if row.key.kind == 3 {
+					if row.Key.Kind == metercore.ItemReserve {
 						surface := tok.Surface.Subtle
-						mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, row.color, surface, 2) })
+						mark.Draw(func(p *ui.Painter, r ui.Rect) { usageReservePaint(p, r, color, surface, 2) })
 					} else {
-						mark.Background(row.color)
+						mark.Background(color)
 					}
-					ui.Text(c, row.label).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-					contextUsageNumbers(c, row.value, row.percent)
+					ui.Text(c, row.Label).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
+					contextUsageNumbers(c, row.Value, row.Percent)
 				})
 			})
 			indices = append(indices, index)
 		}
 	})
 	return marks, backgrounds, indices
-}
-
-func nonemptyStrings(items ...string) []string {
-	var out []string
-	for _, s := range items {
-		if s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }

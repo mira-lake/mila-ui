@@ -1,24 +1,20 @@
 package meter
 
 import (
-	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type contextRingLocal struct {
-	initialized    bool
-	lastKnown      bool
-	lastRatio      float64
-	lastCompacting bool
-	fromColor      ui.Color
-	lastColor      ui.Color
-	settleAt       time.Time
-	settleColor    ui.Color
+	core        metercore.RingState
+	fromColor   ui.Color
+	lastColor   ui.Color
+	settleColor ui.Color
 }
 
 // ContextRing draws a small capacity ring with its fill clamped to one turn.
@@ -35,31 +31,26 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 	interactivePace := motion.PaceOf(c, motion.CadenceInteractive)
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	ratio, known := contextPercentRatio(v)
-	clamped := float64(0)
-	if known {
-		clamped = min(1, max(0, ratio))
-	}
+	severity := metercore.ClassifyOccupancy(ratio, known)
 	tok := theme.TokensOf(c)
-	base, accent := tok.Border.Control, contextPercentTone(tok, ratio, known).Mark
+	base, accent := tok.Border.Control, occupancyTone(tok, severity).Mark
 	box.Size(theme.IconSmall, theme.IconSmall).Shrink(0)
 	reduced := motion.Reduced(c, reduceMotion) || motionPaused(c, box)
 	rl := ui.Local(box, "context-ring", func() contextRingLocal { return contextRingLocal{} })
 
-	if !rl.initialized {
-		rl.initialized = true
-		rl.lastKnown = known
-		rl.lastRatio = clamped
-		rl.lastCompacting = compacting
+	wasInit := rl.core.Initialized
+	step := rl.core.Step(c.Now(), ratio, known, compacting, reduced)
+	clamped := float32(step.ClampedRatio)
+	if !wasInit {
 		rl.fromColor = accent
 		rl.lastColor = accent
-		box.Jump("ring-ratio", float32(clamped))
+		box.Jump("ring-ratio", clamped)
 		box.Jump("ring-color", 1)
 	} else {
-		if rl.lastKnown != known {
-			box.Jump("ring-ratio", float32(clamped))
+		if step.JumpRatio {
+			box.Jump("ring-ratio", clamped)
 		}
-		if known && !reduced && !compacting && ((rl.lastKnown && clamped <= rl.lastRatio-0.05) || (rl.lastCompacting && clamped < rl.lastRatio)) {
-			rl.settleAt = c.Now()
+		if step.TriggerSettle {
 			rl.settleColor = accent
 		}
 		if accent != rl.lastColor {
@@ -71,17 +62,13 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 				box.Jump("ring-color", 0)
 			}
 		}
-		rl.lastKnown = known
-		rl.lastRatio = clamped
-		rl.lastCompacting = compacting
 	}
 
 	var displayRatio float32
 	if reduced {
-		rl.settleAt = time.Time{}
-		displayRatio = box.Jump("ring-ratio", float32(clamped))
+		displayRatio = box.Jump("ring-ratio", clamped)
 	} else {
-		displayRatio = box.AnimateTo("ring-ratio", float32(clamped), ui.Animation{Spring: ui.SpringOptions{Duration: 1300 * time.Millisecond}})
+		displayRatio = box.AnimateTo("ring-ratio", clamped, ui.Animation{Spring: ui.SpringOptions{Duration: 1300 * time.Millisecond}})
 	}
 	var colorT float32
 	if reduced {
@@ -94,14 +81,14 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 	// keeps hue and luminance contrast against every occupancy tone in each
 	// appearance, while the ring itself dims underneath.
 	sweepColor := tok.Accent.Blue.Text
-	settleAt, settleColor := rl.settleAt, rl.settleColor
+	settleAt, settleColor := rl.core.SettleAt, rl.settleColor
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		const k float32 = .55228475
-		x, y, rad := r.X+r.W/2, r.Y+r.H/2, (r.W-2)/2
+		x, y, rad := metercore.RingGeometry(toCoreRect(r))
 		var path ui.Path
 		path.MoveTo(x, y-rad).CubeTo(x+k*rad, y-rad, x+rad, y-k*rad, x+rad, y).
 			CubeTo(x+rad, y+k*rad, x+k*rad, y+rad, x, y+rad).
@@ -109,14 +96,12 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			CubeTo(x-rad, y-k*rad, x-k*rad, y-rad, x, y-rad)
 
 		if compacting {
-			pulse := 0.55
-			head := -math.Pi / 2
+			var now time.Time
 			if !reduced {
-				now := p.Now()
+				now = p.Now()
 				motion.RequestFrame(p, ambientPace)
-				pulse = 0.5 + 0.5*math.Sin(2*math.Pi*paintutil.CyclePhase(now, 1600*time.Millisecond))
-				head = -math.Pi/2 + 2*math.Pi*paintutil.CyclePhase(now, 1450*time.Millisecond)
 			}
+			pulse, head := metercore.RingCompactionAngles(now, 1600*time.Millisecond, 1450*time.Millisecond, reduced)
 
 			// Soft breathing halo around the ring while compaction runs.
 			haloR := rad + 0.4
@@ -129,29 +114,21 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 			} else {
 				p.StrokePath(&path, 1.8, base)
 				if displayRatio > 0 {
-					path.Trim(0, min(1, max(0, displayRatio)))
+					path.Trim(0, metercore.Clamp01Float32(displayRatio))
 					p.StrokePath(&path, 2, strokeColor.Alpha(float32(0.28+0.22*pulse)))
 				}
 			}
 
 			// Orbiting luminous sweep indicating active compaction progress;
 			// stays fixed at twelve o'clock under reduced motion with zero frames.
-			const pieces = 18
-			const sweep = 0.78 * math.Pi
-			cx, cy, fr := float64(x), float64(y), float64(rad)
-			var vertices [pieces + 1][2]float32
-			for i := range vertices {
-				u := float64(i) / pieces
-				a := head - sweep*(1-u)
-				sin, cos := math.Sincos(a)
-				vertices[i] = [2]float32{float32(cx + fr*cos), float32(cy + fr*sin)}
-			}
+			var vertices [metercore.RingSweepPieces + 1][2]float32
+			metercore.RingSweepVertices(x, y, rad, head, metercore.RingSweepArcRadians, &vertices)
 			for _, layer := range [...]struct{ width, alpha float32 }{
 				{3.2, 0.16},
 				{2.0, 0.96},
 			} {
-				for i := range pieces {
-					u := float64(i+1) / pieces
+				for i := range metercore.RingSweepPieces {
+					u := float64(i+1) / metercore.RingSweepPieces
 					p.StrokePolyline(vertices[i:i+2], layer.width, sweepColor.Alpha(layer.alpha*float32(u*u)))
 				}
 			}
@@ -161,14 +138,10 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 		// Optional 1-shot completion ripple when occupancy retracts significantly.
 		if !settleAt.IsZero() && !reduced {
 			elapsed := p.Now().Sub(settleAt).Seconds()
-			const settleDuration = 1.35
-			if elapsed >= 0 && elapsed < settleDuration {
+			if hr, alpha, strokeW, active := metercore.RingSettleRipple(elapsed, metercore.RingSettleDurationSeconds, rad); active {
 				motion.RequestFrame(p, interactivePace)
-				u := float32(elapsed / settleDuration)
-				ease := 1 - (1-u)*(1-u)
-				hr := rad + 1.3*ease
 				halo := ui.Rect{X: x - hr, Y: y - hr, W: hr * 2, H: hr * 2}
-				p.Stroke(halo, settleColor.Alpha(0.38*(1-u)), halo.W/2, 1.6*(1-0.4*u))
+				p.Stroke(halo, settleColor.Alpha(alpha), halo.W/2, strokeW)
 			}
 		}
 
@@ -179,7 +152,7 @@ func contextRingRender(c *ui.Context, box ui.Element, v ContextSnapshot, compact
 		}
 		p.StrokePath(&path, 2, base)
 		if displayRatio > 0 {
-			path.Trim(0, min(1, max(0, displayRatio)))
+			path.Trim(0, metercore.Clamp01Float32(displayRatio))
 			p.StrokePath(&path, 2, strokeColor)
 		}
 	})

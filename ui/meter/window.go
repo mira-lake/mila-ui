@@ -1,7 +1,10 @@
 package meter
 
 import (
+	"time"
+
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -10,8 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"strings"
-	"time"
 )
 
 // ContextCompactionPhase is a host-reported operation fact. Rendering and time
@@ -69,24 +70,21 @@ type ContextWindowOptions struct {
 	CompactDisabled, ReduceMotion bool
 }
 
-type contextWindowMetric struct {
-	amount float64
-	known  bool
-}
-type contextWindowMetrics [4]contextWindowMetric
-
 type contextWindowLocal struct {
-	inspection      usageInspection
+	inspection      metercore.InspectionState
+	scratch         contextUsageViewScratch
+	cellSlots       [metercore.WindowCells]metercore.WindowCellSlot
+	targetsBuf      []metercore.CompactionTarget
 	initialized     bool
 	categoriesOpen  bool
 	categoryTrigger *ui.Handle
 	categoryPanel   *ui.Handle
-	from, target    contextWindowMetrics
-	fromColors      [contextWindowCells]ui.Color
-	cells           [contextWindowCells]contextWindowCell
-	grid            contextWindowGeometry
+	from, target    metercore.WindowMetrics
+	fromColors      [metercore.WindowCells]ui.Color
+	cells           [metercore.WindowCells]contextWindowCell
+	grid            metercore.WindowGridGeometry
 	progress        float32
-	active          usageItemKey
+	active          metercore.ItemKey
 	hasActive       bool
 	compaction      contextCompactionStatus
 	receiptReveal   bool
@@ -99,7 +97,7 @@ type contextWindowLocal struct {
 func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.Element {
 	ambientPace := motion.PaceOf(c, motion.CadenceAmbient)
 	tok := theme.TokensOf(c)
-	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), capacityTrackRadius(4, tok.Radius.Control)
+	emptyTrack, trackRadius := meterEmptyTrackColor(tok, false), metercore.TrackRadius(4, tok.Radius.Control)
 	trackSurface, trackOutline := tok.Surface.Base, tok.Border.Strong
 	caption, muted, summarySurface := tok.Typography.Caption, tok.Text.Tertiary, tok.Surface.Subtle
 	root := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline)
@@ -113,22 +111,11 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	defer observe()
 	paused := disabled || motionPaused(c, root)
 	reduced := motion.Reduced(c, o.ReduceMotion) || paused
-	rows, items, notices := contextUsageDataFor(c, v, o.Usage, "windowMismatch", "windowOver")
-	if o.ReserveLabel != "" {
-		for i := range rows {
-			if rows[i].key.kind == 3 {
-				rows[i].label = o.ReserveLabel
-			}
-		}
-		for i := range items {
-			if items[i].key.kind == 3 {
-				items[i].label = o.ReserveLabel
-			}
-		}
-	}
-	s.inspection.reconcile(items)
-	cells := contextWindowMap(c, v, items)
-	target := contextWindowValues(v, o.Usage.Buffer)
+	plan, itemColors, rowColors, notices := contextUsagePlanFor(c, &s.scratch, v, o.Usage, o.ReserveLabel, "windowMismatch", "windowOver")
+	rows, items := plan.Rows, plan.Items
+	s.inspection.Reconcile(items)
+	cells := contextWindowMap(c, v, items, itemColors, &s.cellSlots)
+	target := metercore.ExtractWindowMetrics(toCoreAmount(v.Used), toCoreAmount(v.Window), toCoreAmount(v.Remaining), toCoreAmountPtr(o.Usage.Buffer))
 	if !s.initialized {
 		s.initialized = true
 		s.categoriesOpen = true
@@ -142,13 +129,13 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 		root.Jump("snapshot", 1)
 	} else if target != s.target || cells != s.cells {
 		s.receiptReveal = false
-		s.from = contextWindowLerp(s.from, s.target, s.progress)
+		s.from = metercore.LerpWindowMetrics(s.from, s.target, s.progress)
 		for i := range cells {
-			s.fromColors[i] = s.fromColors[i].Mix(s.cells[i].color, contextWindowCellProgress(i, s.progress))
+			s.fromColors[i] = s.fromColors[i].Mix(s.cells[i].color, metercore.WindowCellProgress(i, s.progress))
 		}
 		s.target = target
 		s.cells = cells
-		if reduced || !contextWindowSameKnown(s.from, target) {
+		if reduced || !metercore.SameKnownMetrics(s.from, target) {
 			s.from = target
 			root.Jump("snapshot", 1)
 		} else {
@@ -160,15 +147,15 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 	} else {
 		s.progress = root.AnimateTo("snapshot", 1, ui.Animation{Duration: 620 * time.Millisecond})
 	}
-	display := contextWindowLerp(s.from, s.target, s.progress)
+	display := metercore.LerpWindowMetrics(s.from, s.target, s.progress)
 	if s.compaction.observe(c.Now(), o.Compaction) {
 		s.receiptReveal = o.Compaction.Phase == ContextCompactionDone
 	}
 	open := o.Usage.Expanded == nil || *o.Usage.Expanded
 	hovered, focused := -1, -1
 	clearInspection := func() {
-		if s.inspection.hasPinned {
-			c.OnShortcut(0, ui.KeyEscape, func() { s.inspection.hasPinned = false; s.inspection.suppressFocus = true })
+		if s.inspection.HasPinned() {
+			c.OnShortcut(0, ui.KeyEscape, func() { s.inspection.ClearPinned() })
 		}
 	}
 	var summary func()
@@ -194,21 +181,23 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			if v.CategoriesEstimated {
 				contextUsageEstimateCaption(c)
 			}
-			used, limit, known := contextUsageTrackReading(v, items)
+			used, limit, known := plan.Used, plan.Limit, plan.Known
 			if !open && known {
 				options := usageTrackOptions{Height: 4, Gap: 1, Used: used, Limit: v.Window.Amount, ReduceMotion: reduced}
-				if o.Compaction.Phase == ContextCompactionRunning && contextWindowAmountValid(v.Window) && v.Window.Amount > 0 {
-					epoch := s.compaction.phaseAt
-					options.decorate = func(p *ui.Painter, box ui.Rect, item usageTrackItem, still bool) {
-						amount := contextWindowTarget(item, o.Compaction.Targets)
+				if o.Compaction.Phase == ContextCompactionRunning && metercore.AmountValid(toCoreAmount(v.Window)) && v.Window.Amount > 0 {
+					epoch := s.compaction.core.PhaseAt
+					s.targetsBuf = toCoreCompactionTargets(o.Compaction.Targets, s.targetsBuf)
+					targets := s.targetsBuf
+					options.decorate = func(p *ui.Painter, box ui.Rect, item metercore.TrackItem, color ui.Color, still bool) {
+						amount := metercore.CompactionTargetAmount(item.Key, item.Value, targets)
 						if amount == 0 {
 							return
 						}
-						box.W *= float32(amount / item.value)
-						paintCompactionStrip(p, ambientPace, box, item.color, trackSurface, trackOutline, epoch, still)
+						box.W *= float32(amount / item.Value)
+						paintCompactionStrip(p, ambientPace, box, color, trackSurface, trackOutline, epoch, still)
 					}
 				}
-				track, _ := usageTrack(c, items, limit, &s.inspection, &hovered, &focused, options)
+				track, _ := usageTrack(c, items, itemColors, limit, &s.inspection, &hovered, &focused, options)
 				if v.CategoriesEstimated {
 					track.Background(emptyTrack).Radius(trackRadius)
 				}
@@ -218,21 +207,21 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			}
 		}}, func() {
 			clearInspection()
-			contextWindowGrid(c, v, o, s, items, &hovered, reduced, disabled)
-			contextWindowCategories(c, v, rows, items, o, s, &hovered, &focused, reduced)
+			contextWindowGrid(c, v, o, s, plan, &hovered, reduced, disabled)
+			contextWindowCategories(c, v, rows, rowColors, items, o, s, &hovered, &focused, reduced)
 			if !v.CategoriesEstimated {
 				notices.render(c)
 			}
 			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Center).Padding(theme.SpaceInline, 0, 0).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": contextWindowDisplayed(v.Remaining, display[2], s.progress)})).FontSize(caption).FontFeatures("tnum")
+					available := ui.Text(c, i18n.Text(c, "windowAvailable", map[string]any{"amount": metercore.DisplayedWindowAmount(toCoreAmount(v.Remaining), display[2], s.progress)})).FontSize(caption).FontFeatures("tnum")
 					s.compaction.describeLastReceipt(c, available)
 					if o.Usage.Buffer != nil {
 						label := o.ReserveLabel
 						if label == "" {
 							label = i18n.Text(c, "usageBuffer", nil)
 						}
-						ui.Text(c, label+" · "+contextWindowDisplayed(*o.Usage.Buffer, display[3], s.progress)).FontSize(caption).TextColor(muted).FontFeatures("tnum")
+						ui.Text(c, label+" · "+metercore.DisplayedWindowAmount(toCoreAmount(*o.Usage.Buffer), display[3], s.progress)).FontSize(caption).TextColor(muted).FontFeatures("tnum")
 					}
 				})
 				if o.OnCompact != nil {
@@ -244,77 +233,20 @@ func ContextWindow(c *ui.Context, v ContextSnapshot, o ContextWindowOptions) ui.
 			contextWindowStatus(c, o.Compaction)
 		}
 
-		meta := nonemptyStrings(v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail)
-		if len(meta) > 0 {
-			ui.Text(c, strings.Join(meta, " · ")).FontSize(caption).TextColor(muted).Selectable()
+		if meta := metercore.JoinNonEmpty(" · ", v.Scope, v.Basis, v.At, v.SourceLabel, v.Detail); meta != "" {
+			ui.Text(c, meta).FontSize(caption).TextColor(muted).Selectable()
 		}
 	})
 }
 
-func contextWindowAmountValid(v ContextAmount) bool {
-	return v.Known && contextFinite(v.Amount) && v.Amount >= 0
-}
-func contextWindowValues(v ContextSnapshot, buffer *ContextAmount) contextWindowMetrics {
-	values := [4]ContextAmount{v.Used, v.Window, v.Remaining, {Known: true}}
-	if buffer != nil {
-		values[3] = *buffer
-	}
-	var out contextWindowMetrics
-	for i, v := range values {
-		if contextWindowAmountValid(v) {
-			out[i] = contextWindowMetric{v.Amount, true}
-		}
-	}
-	return out
-}
-func contextWindowSameKnown(a, b contextWindowMetrics) bool {
-	for i := range a {
-		if a[i].known != b[i].known {
-			return false
-		}
-	}
-	return true
-}
-func contextWindowLerp(a, b contextWindowMetrics, p float32) contextWindowMetrics {
-	var out contextWindowMetrics
-	for i := range a {
-		out[i] = b[i]
-		if a[i].known && b[i].known {
-			out[i].amount = a[i].amount + (b[i].amount-a[i].amount)*float64(p)
-		}
-	}
-	return out
-}
-func contextWindowDisplayed(v ContextAmount, m contextWindowMetric, p float32) string {
-	if p < 1 && m.known {
-		v.Amount = m.amount
-		v.Text = ""
-	}
-	return contextUsageAmount(v)
-}
-func contextWindowThreshold(v float64) bool { return contextFinite(v) && v > 0 && v <= 1 }
-
-func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetrics, expanded bool) {
+func contextWindowSummary(c *ui.Context, v ContextSnapshot, m metercore.WindowMetrics, expanded bool) {
 	tok := theme.TokensOf(c)
 	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceInline).AlignItems(ui.Baseline).Children(func() {
 		// All headline/budget readouts use one native transition progress.
-		used := v.Used
-		if m[0].known {
-			used.Amount = m[0].amount
-			if used.Amount != v.Used.Amount {
-				used.Text = ""
-			}
-		}
-		window := v.Window
-		if m[1].known {
-			window.Amount = m[1].amount
-			if window.Amount != v.Window.Amount {
-				window.Text = ""
-			}
-		}
+		usedCore, winCore, clearPct := metercore.InterpolatedSnapshotReading(toCoreAmount(v.Used), toCoreAmount(v.Window), m)
 		reading := v
-		reading.Used, reading.Window = used, window
-		if used.Amount != v.Used.Amount || window.Amount != v.Window.Amount {
+		reading.Used, reading.Window = fromCoreAmount(usedCore), fromCoreAmount(winCore)
+		if clearPct {
 			reading.Percent = ""
 		}
 		if !expanded {
@@ -322,10 +254,10 @@ func contextWindowSummary(c *ui.Context, v ContextSnapshot, m contextWindowMetri
 			// The shared numeric progress already interpolates this reading.
 			contextWindowPercent(c, reading).FontSize(tok.Typography.Section).FontWeight(600)
 			ui.Text(c, i18n.Text(c, "usageUsed", nil)).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary)
-			ui.Text(c, contextUsageAmount(used)+" / "+contextUsageAmount(window)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+			ui.Text(c, metercore.FormatContextUsageAmount(usedCore)+" / "+metercore.FormatContextUsageAmount(winCore)).Grow(1).MinWidth(0).TextAlign(ui.End).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 		} else {
-			ui.Text(c, contextUsageAmount(used)).FontSize(tok.Typography.Title).FontWeight(600).FontFeatures("tnum")
-			ui.Text(c, "/ "+contextUsageAmount(window)).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
+			ui.Text(c, metercore.FormatContextUsageAmount(usedCore)).FontSize(tok.Typography.Title).FontWeight(600).FontFeatures("tnum")
+			ui.Text(c, "/ "+metercore.FormatContextUsageAmount(winCore)).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Tertiary).FontFeatures("tnum")
 			c.Key("context-percent")
 			contextWindowPercent(c, reading)
 		}
@@ -340,27 +272,27 @@ func contextWindowPercent(c *ui.Context, v ContextSnapshot) ui.Element {
 }
 
 type contextCompactionStatus struct {
-	operationID string
-	phase       ContextCompactionPhase
-	phaseAt     time.Time
-	lastReceipt ContextCompaction
+	core metercore.CompactionStatus
 }
 
 func (s *contextCompactionStatus) observe(now time.Time, o ContextCompaction) bool {
-	changed := s.operationID != o.ID || s.phase != o.Phase
-	if changed {
-		s.operationID, s.phase, s.phaseAt = o.ID, o.Phase, now
-	}
-	switch o.Phase {
-	case ContextCompactionDone, ContextCompactionFailed, ContextCompactionCancelled:
-		s.lastReceipt = ContextCompaction{Phase: o.Phase, Detail: o.Detail, Released: o.Released}
-	}
-	return changed
+	return s.core.Observe(now, metercore.CompactionFact{
+		ID:                o.ID,
+		Phase:             metercore.CompactionPhase(o.Phase),
+		SummaryCategoryID: o.SummaryCategoryID,
+		Released:          toCoreAmount(o.Released),
+		Detail:            o.Detail,
+	})
 }
 
 func (s *contextCompactionStatus) describeLastReceipt(c *ui.Context, e ui.Element) {
-	if s.lastReceipt.Phase != ContextCompactionIdle {
-		receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, s.lastReceipt)})
+	if s.core.LastReceipt.Phase != metercore.CompactionIdle {
+		last := ContextCompaction{
+			Phase:    ContextCompactionPhase(s.core.LastReceipt.Phase),
+			Detail:   s.core.LastReceipt.Detail,
+			Released: fromCoreAmount(s.core.LastReceipt.Released),
+		}
+		receipt := i18n.Text(c, "windowLastCompaction", map[string]any{"receipt": contextWindowReceiptText(c, last)})
 		e.Focusable().TabStop(true).Description(receipt).Tooltip(receipt)
 	}
 }
@@ -368,20 +300,20 @@ func (s *contextCompactionStatus) describeLastReceipt(c *ui.Context, e ui.Elemen
 func (s *contextCompactionStatus) button(c *ui.Context, disabled, reduced, paused bool) ui.Element {
 	label, glyph := "windowCompact", icons.Minimize2()
 	var remaining time.Duration
-	switch s.phase {
-	case ContextCompactionRunning:
+	switch s.core.Phase {
+	case metercore.CompactionRunning:
 		label = "windowSummarizing"
-	case ContextCompactionDone:
-		remaining = s.phaseAt.Add(850 * time.Millisecond).Sub(c.Now())
+	case metercore.CompactionDone:
+		remaining = s.core.DoneGlyphRemaining(c.Now(), 850*time.Millisecond)
 		if remaining > 0 {
 			glyph = icons.Check()
 		}
-	case ContextCompactionFailed:
+	case metercore.CompactionFailed:
 		glyph = icons.CircleAlert()
 	}
 	action := button.PixelButton(c, i18n.Text(c, label, nil), button.PixelButtonOptions{
 		SummaryGlyph: true, Icon: glyph, Style: button.Style{
-			Variant: button.Neutral, Size: button.Small, Busy: s.phase == ContextCompactionRunning,
+			Variant: button.Neutral, Size: button.Small, Busy: s.core.Phase == metercore.CompactionRunning,
 			Disabled: disabled, ReduceMotion: reduced || paused,
 		},
 	})
@@ -403,8 +335,9 @@ func contextWindowReceiptText(c *ui.Context, o ContextCompaction) string {
 		label = i18n.Text(c, "windowRunning", nil)
 	case ContextCompactionDone:
 		label = i18n.Text(c, "windowCompleted", nil)
-		if contextWindowAmountValid(o.Released) {
-			label = i18n.Text(c, "windowReleased", map[string]any{"amount": contextUsageAmount(o.Released)})
+		released := toCoreAmount(o.Released)
+		if metercore.AmountValid(released) {
+			label = i18n.Text(c, "windowReleased", map[string]any{"amount": metercore.FormatContextUsageAmount(released)})
 		}
 	case ContextCompactionFailed:
 		label = i18n.Text(c, "windowFailed", nil)

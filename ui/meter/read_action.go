@@ -1,9 +1,8 @@
 package meter
 
 import (
-	"strings"
-
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,40 +24,22 @@ func (s *ContextCapacityState) readButton(c *ui.Context, target ContextRead, rea
 }
 
 func (s *ContextCapacityState) canRead(target ContextRead) bool {
-	if !s.open || s.snapshot.Ref != target.Ref {
-		return false
-	}
-	if target.Category == "" {
-		return s.snapshot.Readable
-	}
-	if !s.expanded {
-		return false
-	}
-	found := false
-	for _, cat := range s.snapshot.Categories {
-		if cat.ID == target.Category {
-			if found || !cat.Readable {
-				return false
-			}
-			found = true
-		}
-	}
-	return found
+	cats := s.snapshot.Categories
+	return s.core.CanRead(
+		metercore.ContextRead{Ref: toCoreRef(target.Ref), Category: target.Category},
+		s.snapshot.Readable,
+		len(cats),
+		func(i int) (string, bool) { return cats[i].ID, cats[i].Readable },
+	)
 }
 
-func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextRef, row contextCapacityCatRow, read func(ContextRead)) (ui.Element, bool) {
+func contextCategoryReadRow(c *ui.Context, s *ContextCapacityState, ref ContextRef, cat ContextCategory, row metercore.CapacityCategoryRow, read func(ContextRead)) (ui.Element, bool) {
 	tok := theme.TokensOf(c)
-	if !row.addressable || !row.cat.Readable || read == nil {
-		return ui.Row(c.Key(row.key.String())).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
+	if !row.Addressable || !cat.Readable || read == nil {
+		return ui.Row(c.Key(itemKeyString(row.Key))).FillWidth().MinWidth(0).MinHeight(24).Radius(tok.Radius.Control), false
 	}
-	label := row.cat.Name + ", " + row.amount
-	if quality := row.cat.Value.Quality; quality != "" && !strings.Contains(row.amount, quality) {
-		label += ", " + quality
-	}
-	if row.share != "—" {
-		label += ", " + row.share
-	}
-	return s.readButton(c, ContextRead{Ref: ref, Category: row.cat.ID}, read).
+	label := metercore.CategoryReadLabel(cat.Name, row.Amount, cat.Value.Quality, row.Share)
+	return s.readButton(c, ContextRead{Ref: ref, Category: cat.ID}, read).
 		FillWidth().MinWidth(0).MinHeight(24).Padding(0).Radius(tok.Radius.Control).Label(label).Cursor(ui.CursorPointer), true
 }
 

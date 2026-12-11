@@ -1,12 +1,12 @@
 package meter
 
 import (
-	"fmt"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +40,7 @@ type CapacityBarOptions struct {
 }
 
 func capacityRatio(o CapacityBarOptions) (float64, bool) {
-	return o.Value / o.Capacity, !o.Unknown && usageValid(o.Value, o.Capacity)
+	return metercore.CapacityRatio(o.Value, o.Capacity, o.Unknown)
 }
 
 // CapacityBar draws a standalone track, regular by default. Regular size uses
@@ -59,22 +59,11 @@ func CapacityBar(c *ui.Context, o CapacityBarOptions) ui.Element {
 func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlighted bool) ui.Element {
 	tok := theme.TokensOf(c)
 	geometry := capacityGeometry(o.Size)
-	trackTop := (geometry.lane - geometry.track) / 2
-	radius := capacityTrackRadius(geometry.track, tok.Radius.Control)
+	trackTop := (geometry.Lane - geometry.Track) / 2
+	radius := metercore.TrackRadius(geometry.Track, tok.Radius.Control)
 	ratio, known := capacityRatio(o)
-	label := o.Label
-	if label != "" {
-		label += " · "
-	}
-	if known {
-		label += fmt.Sprintf("%.1f%%", ratio*100)
-	} else {
-		label += "—"
-	}
-	if o.Text != "" {
-		label += " · " + o.Text
-	}
-	root.FillWidth().MinWidth(0).Height(geometry.lane).Role(ui.RoleGroup).Label(label)
+	label := metercore.FormatCapacityBarLabel(o.Label, ratio, known, o.Text)
+	root.FillWidth().MinWidth(0).Height(geometry.Lane).Role(ui.RoleGroup).Label(label)
 	if known {
 		root.Role(ui.RoleMeter).Range(0, math.Max(o.Capacity, o.Value), o.Value)
 	}
@@ -89,21 +78,21 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 	}
 	share := float32(0)
 	if known {
-		share = float32(math.Min(1, ratio))
+		share = float32(metercore.Clamp01(ratio))
 	}
 	reduced := motion.Reduced(c, o.ReduceMotion) || motionPaused(c, root)
 	root.Children(func() {
-		track := capacityTrack(c, geometry.track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
+		track := capacityTrack(c, geometry.Track).Absolute().Left(0).Top(trackTop).WidthPercent(100).AccessHidden(true)
 		if known {
 			track.Background(meterEmptyTrackColor(tok, false)).Children(func() {
-				fill := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink)
+				fill := ui.Box(c).FillWidth().Height(geometry.Track).Radius(radius).Background(ink)
 				if reduced {
 					fill.TranslatePercent((share-1)*100, 0)
 				} else {
 					fill.AnimatePose(ui.Pose{XPercent: (share - 1) * 100}, ui.Animation{Duration: 220 * time.Millisecond})
 				}
 				fill.Children(func() {
-					hl := ui.Box(c).FillWidth().Height(geometry.track).Radius(radius).Background(ink.Mix(tok.Text.Primary, .12)).IgnoreInput(true)
+					hl := ui.Box(c).FillWidth().Height(geometry.Track).Radius(radius).Background(ink.Mix(tok.Text.Primary, .12)).IgnoreInput(true)
 					if reduced {
 						hl.Opacity(1 - fade)
 					} else {
@@ -118,11 +107,10 @@ func capacityBar(c *ui.Context, root ui.Element, o CapacityBarOptions, highlight
 			})
 		}
 	})
-	if o.Reference != nil && contextFinite(*o.Reference) && contextFinite(o.Capacity) && o.Capacity > 0 && *o.Reference >= 0 && *o.Reference <= o.Capacity {
-		ref := *o.Reference / o.Capacity
+	if ref, ok := metercore.ReferenceRatio(o.Reference, o.Capacity); ok {
 		border, text := tok.Surface.Canvas, tok.Text.Primary
 		root.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geometry.track}, ref, geometry.mark, border, text)
+			capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geometry.Track}, ref, geometry.Mark, border, text)
 		})
 	}
 	root.Tooltip(label)
@@ -147,24 +135,14 @@ type ReadingRowOptions struct {
 // Unknown or invalid observations replace ValueText with a dash, preserving zero.
 func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 	tok := theme.TokensOf(c)
-	lw, vw := o.LabelWidth, o.ValueWidth
-	if !contextFinite(float64(lw)) || lw <= 0 {
-		lw = 96
-	}
-	if !contextFinite(float64(vw)) || vw <= 0 {
-		vw = 104
-		if o.Bar.Size == CapacityBarCompact {
-			vw = 88
-		}
-	}
-	text := o.ValueText
+	compact := o.Bar.Size == CapacityBarCompact
+	lw, vw := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact)
 	fontSize := tok.Typography.Body
-	if o.Bar.Size == CapacityBarCompact {
+	if compact {
 		fontSize = tok.Typography.Caption
 	}
-	if _, known := capacityRatio(o.Bar); !known {
-		text = "—"
-	}
+	_, known := capacityRatio(o.Bar)
+	text, reading := metercore.FormatReadingValue(o.ValueText, o.ValueLabel, known)
 	root := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).PaddingY(theme.SpaceMicro)
 	hovered := root.Hovered()
 	fade := float32(1)
@@ -188,10 +166,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 			bar.ReduceMotion = reduced
 			bar.Label = o.Label
 			if bar.Text == "" {
-				bar.Text = text
-				if o.ValueLabel != "" {
-					bar.Text = o.ValueLabel + " " + text
-				}
+				bar.Text = reading
 			}
 			capacityBar(c, ui.Box(c), bar, hovered)
 		})
@@ -200,7 +175,7 @@ func ReadingRow(c *ui.Context, o ReadingRowOptions) ui.Element {
 		} else {
 			ui.Row(c).Width(vw).MinWidth(0).Shrink(1).Margin(0, 0, 0, theme.SpaceInline).AlignItems(ui.Baseline).Gap(theme.SpaceInline).Children(func() {
 				ui.Text(c, o.ValueLabel).MaxWidth(vw / 2).MinWidth(0).Shrink(1).SingleLine().Tooltip(o.ValueLabel).FontSize(tok.Typography.Caption).LineHeight(theme.LineHeightCaption).TextColor(tok.Text.Tertiary)
-				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(o.ValueLabel + " " + text).TextAlign(ui.End).FontSize(tok.Typography.Body).FixedLineHeight(fontSize * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
+				ui.Text(c, text).Grow(1).Basis(0).MinWidth(0).SingleLine().Tooltip(reading).TextAlign(ui.End).FontSize(tok.Typography.Body).FixedLineHeight(fontSize * theme.LineHeightCaption).FontWeight(500).FontFeatures("tnum")
 			})
 		}
 	})
