@@ -1,0 +1,193 @@
+package messagenav
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func (p *railPreview) mountAnchor() ui.Element {
+	// Invisible zero-input anchor positioned at the active/hovered tick band
+	// so MyGo's native AttachTo layout computes clamped coordinates before frame 1.
+	return ui.Box().
+		Style(
+			s.Position(s.Absolute),
+			s.Left(0),
+			s.Width(s.Fill),
+			s.Dynamic(func() s.Attr {
+				band := p.anchor.Get()
+				return s.Of(s.Top(band.top), s.Height(band.height))
+			}),
+		).
+		PassThrough(true).
+		IgnoreInput(true).
+		AccessHidden(true)
+}
+
+func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], readActiveID func() string, escape func()) {
+	winSize := ui.Current().Size()
+	fading := func() bool { return p.phase.Get() == previewFading }
+	ui.Show(func() bool { return p.phase.Get() != previewHidden }, func() {
+		mountPreview := func(isReduced bool) {
+			const edge, gap = 12, 8
+			sz := winSize.Peek()
+			rb := root.Bounds()
+			_, _, attachBeside := messagenavcore.PreviewGeometry(sz.Width, sz.Height, rb.X, rb.W, edge, gap)
+
+			side := ui.SideRight
+			if rtlReader.Peek() {
+				side = ui.SideLeft
+			}
+			place := ui.Placement{
+				Side:       side,
+				Align:      s.Center,
+				Offset:     gap,
+				EdgeMargin: edge,
+			}
+			if !attachBeside {
+				place = ui.Placement{
+					Side:       ui.SideBottom,
+					Align:      s.Start,
+					Offset:     0,
+					EdgeMargin: edge,
+				}
+			}
+
+			ui.AttachTo(anchor, place, func(tip ui.Element) {
+				tip.Role(ui.RoleTooltip).
+					IgnoreInput(true).
+					AccessHidden(fading)
+
+				styleFloatingCard(tip, tokens, true)
+				tip.Style(s.Dynamic(func() s.Attr {
+					sz := winSize.Get()
+					ab := root.Bounds()
+					width, maxHeight, _ := messagenavcore.PreviewGeometry(sz.Width, sz.Height, ab.X, ab.W, edge, gap)
+					attrs := []s.Attr{
+						s.Width(width),
+						s.MaxHeight(maxHeight),
+						s.Padding(10, 13),
+						s.Gap(5),
+						s.Overflow(s.Clip),
+					}
+					if !isReduced {
+						attrs = append(attrs,
+							ui.Animate(previewGlideTransition),
+							s.Enter(s.Opacity(0), s.X(-6), s.Scale(0.965)),
+						)
+						if fading() {
+							fade := p.fade.Get()
+							shiftX := float32(-4) * (1 - fade)
+							if rtlReader.Get() {
+								shiftX = -shiftX
+							}
+							attrs = append(attrs,
+								s.Opacity(fade),
+								s.Pose(s.Transform{X: shiftX, Scale: 1 - 0.015*(1-fade)}),
+							)
+						}
+					}
+					return s.Of(attrs...)
+				}))
+
+				// Claim Escape only while logically open (never during fade-out).
+				ui.Show(func() bool { return p.phase.Get() == previewOpen }, func() {
+					ui.Box().
+						Style(s.Position(s.Absolute), s.Width(0), s.Height(0)).
+						PassThrough(true).
+						IgnoreInput(true).
+						AccessHidden(true).
+						OverlayShortcut(0, ui.KeyEscape, escape)
+				})
+				p.content(tokens, readActiveID)
+			})
+		}
+		if p.reducedDyn {
+			ui.DynamicOn(p.reduced.Get, mountPreview)
+		} else {
+			mountPreview(p.reduced.Peek())
+		}
+	})
+}
+
+func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], readActiveID func() string) {
+	// Preview content updates reactively on warm handoff without remounting tip.
+	ui.Show(func() bool { return p.entry.Get().Meta != "" }, func() {
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(6),
+			s.Align(s.Center),
+		).Children(func() {
+			ui.Show(func() bool { return p.entry.Get().Kind == Chapter }, func() {
+				ui.Box().Style(
+					s.Size(s.Px(5), s.Px(5)),
+					s.NoShrink(true),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						return s.Of(s.Radius(tok.Radius.Micro), s.Background(tok.Action.InlineText))
+					}),
+				)
+			})
+			ui.Show(func() bool {
+				e := p.entry.Get()
+				aid := readActiveID()
+				return e.Kind != Chapter && aid != "" && e.ID == aid
+			}, func() {
+				ui.Box().Style(
+					s.Size(s.Px(4), s.Px(4)),
+					s.Radius(theme.RadiusPill),
+					s.NoShrink(true),
+					s.Dynamic(func() s.Attr {
+						return s.Background(tokens.Get().Selection.Mark)
+					}),
+				)
+			})
+			ui.Text(func() string { return p.entry.Get().Meta }).Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					e := p.entry.Get()
+					col := tok.Text.Muted
+					weight := s.Regular
+					if e.Kind == Chapter {
+						col = tok.Action.InlineText
+						weight = s.Medium
+					}
+					return s.Of(s.FontSize(tok.Typography.Micro), s.FontWeight(weight), s.TextColor(col))
+				}),
+			)
+		})
+	})
+
+	ui.Text(func() string { return p.entry.Get().Label }).Style(
+		s.FontWeight(s.Semibold),
+		s.LineHeight(1.38),
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.MaxLines(3),
+		s.Ellipsis("…"),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+		}),
+	)
+
+	ui.Show(func() bool { return p.entry.Get().Detail != "" }, func() {
+		ui.Text(func() string { return p.entry.Get().Detail }).Style(
+			s.LineHeight(1.5),
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.MaxLines(6),
+			s.Ellipsis("…"),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			}),
+		)
+	})
+}
