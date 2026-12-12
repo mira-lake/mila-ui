@@ -106,10 +106,7 @@ func MediaCard(item MediaItem) ui.Element {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaFile", nil)
 				}).Style(
 					s.Width(48),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(tokens),
 				)
 			}
 
@@ -134,22 +131,14 @@ func MediaCard(item MediaItem) ui.Element {
 				surfacepkg.Popover(nameBtn, fullOpen, func() {
 					ui.Text(item.Name).Selectable()
 				})
-				ui.Text(item.Metadata).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}))
+				ui.Text(item.Metadata).Style(paintutil.Caption(tokens))
 			})
 		})
 
-		ui.Text(item.Source).Selectable().Style(s.Dynamic(func() s.Attr {
-			return s.FontSize(tokens.Get().Typography.Caption)
-		}))
+		ui.Text(item.Source).Selectable().Style(paintutil.CaptionSize(tokens))
 		ui.Text(func() string {
 			return mediaStatusText(c, item)
-		}).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-		}))
+		}).Style(paintutil.Caption(tokens))
 
 		button.ActionGroup().Children(func() {
 			previewBtn := button.Button(
@@ -697,9 +686,7 @@ func mountImagePreviewDialog(
 				return ""
 			}
 			return p.item.Source
-		}).Selectable().Style(s.Dynamic(func() s.Attr {
-			return s.FontSize(tokens.Get().Typography.Caption)
-		}))
+		}).Selectable().Style(paintutil.CaptionSize(tokens))
 
 		ui.Text(func() string {
 			_ = revSig.Get()
@@ -707,9 +694,7 @@ func mountImagePreviewDialog(
 				return ""
 			}
 			return p.item.Metadata
-		}).Style(s.Dynamic(func() s.Attr {
-			return s.FontSize(tokens.Get().Typography.Caption)
-		}))
+		}).Style(paintutil.CaptionSize(tokens))
 
 		ui.Text(func() string {
 			_ = revSig.Get()
@@ -717,9 +702,7 @@ func mountImagePreviewDialog(
 				return ""
 			}
 			return mediaStatusText(c, p.item)
-		}).Style(s.Dynamic(func() s.Attr {
-			return s.FontSize(tokens.Get().Typography.Caption)
-		}))
+		}).Style(paintutil.CaptionSize(tokens))
 
 		for idx, build := range actions {
 			if build != nil {
@@ -851,9 +834,7 @@ func mountImagePreviewDialog(
 				})
 			}).Style(
 				s.FontFeatures("tnum"),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Caption)
-				}),
+				paintutil.CaptionSize(tokens),
 			)
 
 			// Native two-axis scroll viewport for the zoomed/fitted picture.

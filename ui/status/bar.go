@@ -602,10 +602,7 @@ func Bar(o BarOptions) ui.Element {
 				).Children(func() {
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarEmpty", nil)
-					}).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}))
+					}).Style(paintutil.Caption(tokens))
 				})
 				return
 			}
@@ -979,10 +976,7 @@ func Bar(o BarOptions) ui.Element {
 					s.FontFeatures("tnum"),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.MicroCaption(tokens),
 				)
 				if startDyn {
 					ui.Text(curStart).Style(endpointStyle)

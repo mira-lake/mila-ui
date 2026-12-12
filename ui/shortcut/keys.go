@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -388,13 +389,7 @@ func renderKeys(
 		}, func() {
 			ui.Text(resolveEmptyLabel).Style(
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokReader.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Text.Muted),
-					)
-				}),
+				paintutil.Caption(tokReader),
 			).AccessHidden(true)
 		})
 

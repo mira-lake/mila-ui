@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -587,7 +588,7 @@ func (v *archiveView) cell(id string, col int) {
 			renderArchivedNameCell(*tok.Get(), meta, icon)
 		})
 	case 1:
-		ui.Text(func() string { v.changed.Get(); return s.rows[id].TimeLabel }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(func() style.Color {
+		ui.Text(func() string { v.changed.Get(); return s.rows[id].TimeLabel }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(func() style.Color {
 			v.changed.Get()
 			if s.rows[id].Kind != sidebarcore.ArchivedRowSession {
 				return tok.Get().Text.Tertiary

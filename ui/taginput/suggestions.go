@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -215,7 +216,7 @@ func wireSuggestionPopup(
 						s.Width(s.Percent(100)),
 						s.MinWidth(0),
 						s.Padding(7, 11),
-						s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+						paintutil.ControlRadius(tokens),
 						s.BorderWidth(1),
 						s.BorderColor(s.Transparent),
 						s.Dynamic(func() s.Attr {
@@ -242,7 +243,7 @@ func wireSuggestionPopup(
 				item.Children(func() {
 					ui.Text(label).
 						Style(
-							s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+							paintutil.BodySize(tokens),
 							s.MinWidth(0),
 							s.LineHeight(1.5),
 						).
@@ -253,9 +254,9 @@ func wireSuggestionPopup(
 				ui.Text(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
 				}).Style(
-					s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+					paintutil.BodySize(tokens),
 					s.Padding(8, 12),
-					s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+					paintutil.MutedText(tokens),
 				)
 			})
 		})

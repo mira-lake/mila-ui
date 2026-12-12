@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -350,19 +351,13 @@ func renderAddDialog(env *panelEnv, st *State) {
 					})
 				})
 				ui.Text(func() string { return kbTextIn(c, "ShortcutHint") }).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(env.tokens),
 				)
 			})
 
 			ui.Show(hasAddErrorMemo, func() {
 				ui.Text(addErrorTextMemo).Role(ui.RoleAlert).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
-					}),
+					paintutil.DangerCaption(env.tokens),
 				)
 			})
 		})
@@ -433,10 +428,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
 			ui.Show(showEmptyHintMemo, func() {
 				ui.Text(func() string { return kbTextIn(c, "JSONEmptyHint") }).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(env.tokens),
 				)
 			})
 			ui.Column().Style(

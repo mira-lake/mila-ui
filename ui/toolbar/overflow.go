@@ -481,10 +481,7 @@ func (m *overflowMenu) groupHeading(readLabel func() string, readSep func() bool
 	ui.Show(showLabel, func() {
 		ui.Text(readLabel).Style(
 			s.Padding(6, 10),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }

@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -130,10 +131,7 @@ func ReadingMarkdown() nativemd.Options {
 			tokens := probe.palette.WithPreferences(c)
 			col.Children(func() {
 				if b.Language != "" {
-					ui.Text(b.Language).Unselectable().Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}))
+					ui.Text(b.Language).Unselectable().Style(paintutil.Caption(tokens))
 				}
 				b.Body()
 			})

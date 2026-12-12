@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -250,7 +251,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 					style.Gap(8), style.Align(style.Center), style.BorderColor(func() style.Color { return tokens.Get().Border.Subtle }), style.BorderWidth(0, 0, 1, 0)).
 				Children(func() {
 					ui.Icon(icons.Goal()).Style(style.Width(14), style.Height(14), style.TextColor(accentCol), style.NoShrink(true)).AccessHidden(true)
-					ui.Text(goalLabel).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
+					ui.Text(goalLabel).Style(paintutil.BodySize(tokens), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 					tag.Tag(statusText, tag.Options{
 						Tone: tag.TagNeutral, Size: tag.TagMicro, Pill: true,
 						ColorFunc: func() style.Color { return tagMark(tokens.Get(), tone()) },
@@ -276,7 +277,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 			// Body: goal text + optional summary + optional metrics & budget bar
 			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(10)).Children(func() {
 				ui.Show(func() bool { return title() != "" }, func() {
-					ui.Text(title).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(500), style.TextColor(func() style.Color { return tokens.Get().Text.Primary })).Selectable()
+					ui.Text(title).Style(paintutil.BodySize(tokens), style.FontWeight(500), paintutil.PrimaryText(tokens)).Selectable()
 				})
 				summary := func() string { return strings.TrimSpace(cfg.Get().Summary) }
 				ui.Show(func() bool { return summary() != "" }, func() {
@@ -312,7 +313,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 							tok := tokens.Get()
 							return style.Of(style.Radius(tok.Radius.Micro), style.Background(tok.Border.Subtle))
 						})).Children(func() {
-							ui.Box().Style(style.Dynamic(func() style.Attr { return style.Width(style.Percent(ratio() * 100)) }), style.Height(4), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Micro) }), style.Background(color))
+							ui.Box().Style(style.Dynamic(func() style.Attr { return style.Width(style.Percent(ratio() * 100)) }), style.Height(4), paintutil.MicroRadius(tokens), style.Background(color))
 						})
 					})
 				})
@@ -429,7 +430,7 @@ func renderGoalMetric(tokens ui.Reader[*theme.Tokens], label string, value func(
 	ui.Show(func() bool { return value() != "" }, func() {
 		ui.Column().Style(style.Gap(2), style.NoShrink(true)).Children(func() {
 			ui.Text(label).Style(style.Dynamic(func() style.Attr { return microMuted(tokens.Get()) }), style.SingleLine(true))
-			ui.Text(value).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.FontWeight(500), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }), style.SingleLine(true))
+			ui.Text(value).Style(paintutil.CaptionSize(tokens), style.FontWeight(500), style.FontFeatures("tnum"), paintutil.PrimaryText(tokens), style.SingleLine(true))
 		})
 	})
 }

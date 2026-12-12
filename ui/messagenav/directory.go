@@ -425,10 +425,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 						s.MinWidth(0),
 						s.SingleLine(true),
 						s.Ellipsis("…"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					)
 				ui.Show(func() bool { return normQuerySig.Get() != "" }, func() {
 					tag.Tag(func() string {
@@ -451,10 +448,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			}).Role(ui.RoleStatus).Style(
 				s.Height(28),
 				s.Padding(6, 2, 4, 2),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(tokens),
 			)
 		})
 
@@ -685,10 +679,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 								s.MinWidth(0),
 								s.SingleLine(true),
 								s.Ellipsis("…"),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-								}),
+								paintutil.MicroCaption(tokens),
 							)
 						})
 
@@ -701,10 +692,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 							s.MinWidth(0),
 							s.SingleLine(true),
 							s.Ellipsis("…"),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-							}),
+							paintutil.PrimaryLabel(tokens),
 						)
 
 						highlightSpans(&st.core.TextScratch, tokens, func() string {
@@ -715,10 +703,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 							s.MinWidth(0),
 							s.SingleLine(true),
 							s.Ellipsis("…"),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-							}),
+							paintutil.Caption(tokens),
 						)
 					})
 				}
@@ -1014,10 +999,7 @@ func renderSourceRow(
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNavReverted", nil)
 				}).Style(
 					s.SingleLine(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.MicroCaption(tokens),
 				)
 			})
 		})

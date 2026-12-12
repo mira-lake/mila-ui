@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -49,10 +50,7 @@ func StableValue(o ValueOptions) ui.Element {
 
 	displayDyn := knownDyn || valueDyn || missingDyn
 	col.Children(func() {
-		labelStyle := s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-		})
+		labelStyle := paintutil.Caption(tokens)
 		if labelDyn {
 			ui.Text(readLabel).Style(labelStyle)
 		} else {
@@ -90,16 +88,10 @@ func StableValue(o ValueOptions) ui.Element {
 		if qualityDyn {
 			hasQuality := ui.NewMemo(func() bool { return readQuality() != "" })
 			ui.Show(hasQuality, func() {
-				ui.Text(readQuality).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}))
+				ui.Text(readQuality).Style(paintutil.Caption(tokens))
 			})
 		} else if initQuality != "" {
-			ui.Text(initQuality).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}))
+			ui.Text(initQuality).Style(paintutil.Caption(tokens))
 		}
 
 		if detailDyn {

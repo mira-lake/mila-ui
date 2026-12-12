@@ -263,7 +263,7 @@ func (l *toolHeaderLayout) mountPill(
 			nil,
 			func(text string, ink s.Color, _ bool) ui.Element {
 				return ui.Text(text).Style(
-					s.FontSize(func() float32 { return tokens.Get().Typography.Micro }),
+					paintutil.MicroSize(tokens),
 					s.FontWeight(s.Medium),
 					s.TextColor(ink),
 					s.MinWidth(0),
@@ -411,7 +411,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 				nil,
 				func(text string, col s.Color, _ bool) ui.Element {
 					return ui.Text(text).Style(
-						s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+						paintutil.CaptionSize(tokens),
 						s.TextColor(col),
 						s.MinWidth(0),
 						s.SingleLine(true),
@@ -454,10 +454,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 		// Failure summary suffix.
 		ui.Text("·").Style(
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.Caption(tokens),
 		).IgnoreInput(l.split).Hidden(func() bool {
 			hs := l.state.Get()
 			return !hs.ShowFailure || (hs.Summary == "" && !hs.HasDiffStats)
@@ -466,10 +463,7 @@ func (l *toolHeaderLayout) mountCallSummary(
 			s.FontWeight(s.Medium),
 			s.NoShrink(true),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
-			}),
+			paintutil.DangerCaption(tokens),
 		).IgnoreInput(l.split).Hidden(func() bool { return !l.state.Get().ShowFailure })
 	})
 }
@@ -516,18 +510,12 @@ func (l *toolHeaderLayout) mountGroupSummary(
 			s.MinWidth(0),
 			s.SingleLine(true),
 			s.Ellipsis("…"),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.MicroCaption(tokens),
 		).Hidden(func() bool { return l.state.Get().Summary == "" })
 
 		ui.Text("·").Style(
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.MicroCaption(tokens),
 		).Hidden(func() bool {
 			hs := l.state.Get()
 			return !hs.ShowFailure || hs.Summary == ""

@@ -242,13 +242,7 @@ func Summary(o SummaryOptions) ui.Element {
 							}),
 						).Selectable()
 						ui.Text(m.Label).Style(
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Caption),
-									s.TextColor(tok.Text.Muted),
-								)
-							}),
+							paintutil.Caption(tokens),
 						)
 					})
 				}
@@ -271,9 +265,7 @@ func Summary(o SummaryOptions) ui.Element {
 						s.Width(13),
 						s.Height(13),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							return s.TextColor(tokens.Get().Text.Muted)
-						}),
+						paintutil.MutedText(tokens),
 					)
 				}
 				ui.Text(o.Footer).Style(
@@ -282,13 +274,7 @@ func Summary(o SummaryOptions) ui.Element {
 					s.FontFeatures("tnum"),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Muted),
-						)
-					}),
+					paintutil.Caption(tokens),
 				)
 			})
 		}

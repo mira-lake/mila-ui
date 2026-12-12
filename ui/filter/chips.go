@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -84,9 +85,7 @@ func renderFilterChips(env *filterEnv) {
 				ui.Icon(icons.ListFilter()).Style(
 					s.Size(s.Px(13), s.Px(13)),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(env.tokens.Get().Text.Muted)
-					}),
+					paintutil.MutedText(env.tokens),
 				).AccessHidden(true)
 				ui.Text(func() string {
 					return env.resolvedLabels().Empty
@@ -198,9 +197,7 @@ func renderFilterChips(env *filterEnv) {
 						ui.Icon(g.icon).Style(
 							s.Size(s.Px(13), s.Px(13)),
 							s.NoShrink(true),
-							s.Dynamic(func() s.Attr {
-								return s.TextColor(env.tokens.Get().Text.Muted)
-							}),
+							paintutil.MutedText(env.tokens),
 						).AccessHidden(true)
 					}
 				})
@@ -225,9 +222,7 @@ func renderFilterChips(env *filterEnv) {
 					s.MinWidth(0),
 					s.Shrink(1),
 					s.LineHeight(1.3),
-					s.Dynamic(func() s.Attr {
-						return s.FontSize(env.tokens.Get().Typography.Label)
-					}),
+					paintutil.LabelSize(env.tokens),
 				)
 
 				removeLabel := func() string {

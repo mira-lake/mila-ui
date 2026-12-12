@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -210,7 +211,7 @@ func (a *toolHeaderActions) mountSummaryLink(state ui.Reader[cardcore.HeaderStat
 	btn.Children(func() {
 		renderToolCallRollText(summarySwap, linkColor, false, nil, func(text string, col s.Color, ghost bool) ui.Element {
 			txt := ui.Text(text).Style(
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+				paintutil.CaptionSize(tokens),
 				s.TextColor(col),
 				s.MinWidth(0),
 				s.SingleLine(true),

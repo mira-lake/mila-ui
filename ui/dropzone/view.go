@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -583,13 +584,13 @@ func (v *dropzoneView) mountErrorRow() {
 			ui.Box().BaseStyle(dropzoneErrorIconWrapBase).Children(func() {
 				ui.Icon(icons.CircleAlert()).Style(
 					s.Size(14, 14),
-					s.TextColor(func() s.Color { return v.tokReader.Get().Status.Danger.Text }),
+					paintutil.DangerText(v.tokReader),
 				).AccessHidden(true)
 			})
 			ui.Text(v.errorMsg).Style(
 				dropzoneErrorTextBase,
-				s.FontSize(func() float32 { return v.tokReader.Get().Typography.Body }),
-				s.TextColor(func() s.Color { return v.tokReader.Get().Status.Danger.Text }),
+				paintutil.BodySize(v.tokReader),
+				paintutil.DangerText(v.tokReader),
 			)
 		})
 	})

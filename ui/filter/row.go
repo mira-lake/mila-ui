@@ -3,6 +3,7 @@ package filter
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -44,9 +45,7 @@ func facetRowChildren(
 		s.Grow(1),
 		s.MinWidth(0),
 		s.SingleLine(true),
-		s.Dynamic(func() s.Attr {
-			return s.FontSize(tokens.Get().Typography.Label)
-		}),
+		paintutil.LabelSize(tokens),
 	)
 	if hint != "" {
 		if activeBranch {
@@ -83,10 +82,7 @@ func facetRowChildren(
 				s.MaxWidth(104),
 				s.MinWidth(0),
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(tokens),
 			)
 		}
 	}
@@ -100,9 +96,7 @@ func facetRowChildren(
 		}).Style(
 			s.Size(s.Px(12), s.Px(12)),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				return s.TextColor(tokens.Get().Text.Muted)
-			}),
+			paintutil.MutedText(tokens),
 		).AccessHidden(true)
 	case checked:
 		ui.Icon(icons.Check()).Style(

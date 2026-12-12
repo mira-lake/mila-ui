@@ -239,7 +239,7 @@ func (f *field) mountTrigger() ui.Element {
 					return placeholder()
 				}).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1)).AccessHidden(true)
 				ui.Icon(icons.ChevronsUpDown()).Style(s.Width(14), s.Height(14),
-					s.TextColor(func() s.Color { return f.tokens.Get().Text.Muted })).AccessHidden(true)
+					paintutil.MutedText(f.tokens)).AccessHidden(true)
 			})
 		},
 	}).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {

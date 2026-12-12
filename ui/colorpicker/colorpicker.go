@@ -223,9 +223,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			s.Width(32),
 			s.Height(32),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				return s.Radius(tokens.Get().Radius.Control)
-			}),
+			paintutil.ControlRadius(tokens),
 		).AccessHidden(true)
 		type wellPaintKey struct {
 			tok  *theme.Tokens
@@ -901,13 +899,7 @@ func formatAndInputSection(
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
 			}).Style(
 				s.LineHeight(1.35),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption-0.5),
-						s.TextColor(tok.Text.Muted),
-					)
-				}),
+				paintutil.Caption(tokens),
 			)
 			if ed != nil && ed.Valid() {
 				ed.Element.DescribedBy(noteNode)
@@ -967,9 +959,7 @@ func contrastSection(
 							s.Width(14),
 							s.Height(14),
 							s.NoShrink(true),
-							s.Dynamic(func() s.Attr {
-								return s.Radius(tokens.Get().Radius.Control)
-							}),
+							paintutil.ControlRadius(tokens),
 						).AccessHidden(true)
 						type contrastSwatchKey struct {
 							tok  *theme.Tokens
@@ -1004,10 +994,7 @@ func contrastSection(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastLabel", nil)
 					}).Style(
 						s.SingleLine(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					)
 				})
 
@@ -1064,10 +1051,7 @@ func contrastSection(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastUnknown", nil)
 					}).Style(
 						s.SingleLine(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					)
 				})
 			})

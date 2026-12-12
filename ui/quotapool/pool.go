@@ -242,7 +242,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 					proj, tok := projection.Get(), h.tokens.Get()
 					return s.Of(s.Height(proj.BadgeHeight), s.MinWidth(proj.BadgeHeight), s.Padding(0, proj.BadgePadH), s.Radius(proj.BadgeHeight/2), s.Background(tok.Surface.Raised), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base))
 				})).AccessHidden(true).Children(func() {
-				ui.Text(func() string { return projection.Get().Badge }).Style(s.FontSize(func() float32 { return projection.Get().BadgeFontSize }), s.FontWeight(650), s.TextColor(func() s.Color { return h.tokens.Get().Text.Secondary }), s.SingleLine(true)).AccessHidden(true)
+				ui.Text(func() string { return projection.Get().Badge }).Style(s.FontSize(func() float32 { return projection.Get().BadgeFontSize }), s.FontWeight(650), paintutil.SecondaryText(h.tokens), s.SingleLine(true)).AccessHidden(true)
 			})
 		})
 	})

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -21,7 +22,7 @@ func (v *view) header() {
 	ui.Row().ObserveInput(v.observeTools).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.FileCode()).Style(s.Size(14), s.TextColor(s.Palette.TextMuted), s.Shrink(0)).AccessHidden(true)
 		truncate := s.Of(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Overflow(s.Clip))
-		ui.Text(v.title).Style(truncate, s.FontSize(func() float32 { return tok.Get().Typography.Body }), s.FontWeight(s.Medium), s.Grow(1)).Tooltip(v.title)
+		ui.Text(v.title).Style(truncate, paintutil.BodySize(tok), s.FontWeight(s.Medium), s.Grow(1)).Tooltip(v.title)
 		language := func() string {
 			v.revision()
 			if b := v.st.Buffer; b != nil {
@@ -31,7 +32,7 @@ func (v *view) header() {
 			}
 			return v.text("codeBlockPlain")
 		}
-		ui.Text(language).Style(truncate, s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.TextColor(s.Palette.TextMuted), s.MaxWidth(90)).Tooltip(language)
+		ui.Text(language).Style(truncate, paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted), s.MaxWidth(90)).Tooltip(language)
 		if v.o.Actions != nil {
 			ui.Row().Style(s.Gap(2), s.Shrink(0)).Children(v.o.Actions)
 		}
@@ -185,7 +186,7 @@ func (v *view) copyTool() {
 
 func (v *view) status() {
 	tok := theme.TokensOf()
-	caption := s.Of(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.TextColor(s.Palette.TextMuted))
+	caption := s.Of(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(26), s.Padding(3, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Text(func() string {
 			if v.readOnly() {

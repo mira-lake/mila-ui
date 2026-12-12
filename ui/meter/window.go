@@ -426,10 +426,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 					}).Style(
 						s.SingleLine(true),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-						}),
+						paintutil.Caption(tokens),
 					).Hidden(func() bool { return readReasoning() == "" })
 				})
 			})
@@ -572,7 +569,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 							return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowAvailable", map[string]any{"amount": amt})
 						}).Style(
 							s.FontFeatures("tnum"),
-							s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+							paintutil.CaptionSize(tokens),
 						)
 						compCtrl.attachReceiptSemantics(c, avail)
 
@@ -589,10 +586,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 							return lbl + " · " + metercore.DisplayedWindowAmount(toCoreAmount(*buf), dm.m[3], dm.p)
 						}).Style(
 							s.FontFeatures("tnum"),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}),
+							paintutil.Caption(tokens),
 						).Hidden(func() bool { return readBuffer() == nil })
 					})
 
@@ -668,10 +662,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 				return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
 			})
 			ui.Text(metaMemo.Get).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 		})
 	})
@@ -726,19 +717,13 @@ func mountContextWindowSummary(
 				s.Grow(1),
 				s.MinWidth(0),
 				s.FontFeatures("tnum"),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			)
 			mountContextWindowPercent(c, func() ContextSnapshot { return interpMemo.Get().reading }, tokens, false)
 		}, func() {
 			mountContextWindowPercent(c, func() ContextSnapshot { return interpMemo.Get().reading }, tokens, true)
 			ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUsed", nil) }).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			)
 			ui.Text(func() string {
 				im := interpMemo.Get()
@@ -748,10 +733,7 @@ func mountContextWindowSummary(
 				s.MinWidth(0),
 				s.TextAlign(s.End),
 				s.FontFeatures("tnum"),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			)
 		})
 	})

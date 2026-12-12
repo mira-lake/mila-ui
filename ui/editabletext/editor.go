@@ -1010,10 +1010,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 					}
 					return cur.errorSig.Get()
 				}).
-					Style(s.Dynamic(func() s.Attr {
-						tok := activeTok.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
-					})).
+					Style(paintutil.DangerCaption(activeTok)).
 					Role(ui.RoleAlert)
 			})
 		})

@@ -146,12 +146,12 @@ func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query)
 	face.Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
 			v.fileIcon(r.document.iconName)
-			v.rich(r.document.title, r.titleRanges).Style(s.Grow(1), s.FontSize(func() float32 { return v.tokens.Get().Typography.Label }), s.FontWeight(500))
+			v.rich(r.document.title, r.titleRanges).Style(s.Grow(1), paintutil.LabelSize(v.tokens), s.FontWeight(500))
 			ui.Text(fmt.Sprintf("%d:%d", r.line, r.column)).Style(v.positionStyle())
 		})
 		indent := s.Of(s.Width(s.Fill), s.MinWidth(0), s.PaddingStart(20))
 		ui.Box().Style(indent).Children(func() {
-			v.rich(r.document.path, r.pathRanges).Style(s.Width(s.Fill), s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted)).Tooltip(r.document.path)
+			v.rich(r.document.path, r.pathRanges).Style(s.Width(s.Fill), paintutil.CaptionSize(v.tokens), s.TextColor(v.muted)).Tooltip(r.document.path)
 		})
 		ui.Box().Style(indent).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(3, 6), v.style(func(t *theme.Tokens) s.Attr {
@@ -262,7 +262,7 @@ func (v *panelView) emptyState() {
 						return v.text("Ready")
 					}
 					return v.text("Empty")
-				}).Style(s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted), s.LineHeight(1.5))
+				}).Style(paintutil.CaptionSize(v.tokens), s.TextColor(v.muted), s.LineHeight(1.5))
 			})
 		})
 	})

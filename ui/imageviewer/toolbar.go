@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -269,10 +270,10 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 					l := vc.layoutSig.Get()
 					return vc.state.core.ScalePercent(l.HasImage, l.Scale)
 				}).Style(
-					s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+					paintutil.CaptionSize(vc.tokens),
 					s.FontWeight(s.Medium),
 					s.FontFeatures("tnum"),
-					s.TextColor(func() s.Color { return vc.tokens.Get().Text.Primary }),
+					paintutil.PrimaryText(vc.tokens),
 					s.SingleLine(true),
 				)
 			})

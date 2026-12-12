@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -441,7 +442,7 @@ func renderReadings(items *ui.Memo[[]reading], round bool, stale func() bool) {
 				}
 				return 400
 			}))
-			micro := s.FontSize(func() float32 { return tokens.Get().Typography.Micro })
+			micro := paintutil.MicroSize(tokens)
 			ui.Show(func() bool { m := read(); return m.Known && m.Unit != "" }, func() {
 				metricText(func() string { return read().Unit }).Style(micro, labelInk)
 			})

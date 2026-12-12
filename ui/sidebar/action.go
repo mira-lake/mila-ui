@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -70,7 +71,7 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 					return t.Text.Secondary
 				})).AccessHidden(true)
 			}
-			ui.Text(label).Style(s.Grow(1), s.MinWidth(0), s.FontSize(func() float32 { return tok.Get().Typography.Label }), s.FontWeight(500), s.TextColor(func() s.Color {
+			ui.Text(label).Style(s.Grow(1), s.MinWidth(0), paintutil.LabelSize(tok), s.FontWeight(500), s.TextColor(func() s.Color {
 				t := tok.Get()
 				if disabled() {
 					return t.Disabled.Text
@@ -83,7 +84,7 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 			if o.Trailing != nil {
 				o.Trailing()
 			} else if count != "" {
-				ui.Text(count).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.FontFeatures("tnum"), s.TextColor(func() s.Color {
+				ui.Text(count).Style(paintutil.CaptionSize(tok), s.FontFeatures("tnum"), s.TextColor(func() s.Color {
 					t := tok.Get()
 					if disabled() {
 						return t.Disabled.Text

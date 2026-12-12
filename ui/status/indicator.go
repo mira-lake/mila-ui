@@ -127,18 +127,14 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 				s.MinWidth(0),
 				s.Grow(1),
 				s.LineHeight(1.6),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Body)
-				}),
+				paintutil.BodySize(tokens),
 			).AccessHidden(true)
 		} else if initLabel != "" {
 			ui.Text(initLabel).Style(
 				s.MinWidth(0),
 				s.Grow(1),
 				s.LineHeight(1.6),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Body)
-				}),
+				paintutil.BodySize(tokens),
 			).AccessHidden(true)
 		} else {
 			ui.Text(func() string {
@@ -147,9 +143,7 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 				s.MinWidth(0),
 				s.Grow(1),
 				s.LineHeight(1.6),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Body)
-				}),
+				paintutil.BodySize(tokens),
 			).AccessHidden(true)
 		}
 	})

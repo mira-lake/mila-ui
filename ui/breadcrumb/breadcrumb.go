@@ -900,7 +900,7 @@ func breadcrumbSeparator(readSep func() string, tokens ui.Reader[*theme.Tokens],
 			ui.Text(readSep).Style(
 				s.NoShrink(true),
 				s.MarginEnd(theme.SpaceMicro),
-				s.Dynamic(func() s.Attr { return s.TextColor(tokens.Get().Text.Muted) }),
+				paintutil.MutedText(tokens),
 			)
 		})
 		ui.Show(noText, func() {
@@ -914,7 +914,7 @@ func breadcrumbSeparator(readSep func() string, tokens ui.Reader[*theme.Tokens],
 					s.Height(theme.IconSmall),
 					s.NoShrink(true),
 					s.MarginEnd(theme.SpaceMicro),
-					s.Dynamic(func() s.Attr { return s.TextColor(tokens.Get().Text.Muted) }),
+					paintutil.MutedText(tokens),
 				)
 			})
 		})

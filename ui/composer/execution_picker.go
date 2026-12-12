@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -171,7 +172,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 								if pt == "" {
 									pt = activePerm.Label
 								}
-								ui.Text(pt).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(permColor), s.SingleLine(true)).AccessHidden(true)
+								ui.Text(pt).Style(paintutil.CaptionSize(tokens), s.TextColor(permColor), s.SingleLine(true)).AccessHidden(true)
 							}
 						})
 					}

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -163,9 +164,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						}
 						st.searchIn = searchIn
 						searchIn.AutoFocus()
-						searchIn.Style(s.Dynamic(func() s.Attr {
-							return s.FontSize(st.tokens.Get().Typography.Label)
-						}))
+						searchIn.Style(paintutil.LabelSize(st.tokens))
 
 						keys = overlay.TrackPreedit(searchIn, hub)
 

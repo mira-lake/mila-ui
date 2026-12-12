@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -135,7 +136,7 @@ func (card *detail) header() {
 				return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Inset))
 			})).
 			Hidden(func() bool { return pool().Icon == nil }).AccessHidden(true).Children(func() {
-			ui.Icon(func() *ui.SVG { return pool().Icon }).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color { return tokens.Get().Text.Primary })).AccessHidden(true)
+			ui.Icon(func() *ui.SVG { return pool().Icon }).Style(s.Width(14), s.Height(14), paintutil.PrimaryText(tokens)).AccessHidden(true)
 		})
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -144,7 +145,7 @@ func (card *detail) header() {
 						return title
 					}
 					return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolLabel", nil)
-				}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontSize(func() float32 { return tokens.Get().Typography.Body }), s.FontWeight(600), s.LineHeight(1.25))
+				}).Style(s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), paintutil.BodySize(tokens), s.FontWeight(600), s.LineHeight(1.25))
 				badge := func() string { return metercore.ShortBadgeText(pool().Badge) }
 				ui.Show(func() bool { return badge() != "" }, func() { tag.Tag(badge, tag.Options{Size: tag.TagMicro, Borderless: true}) })
 			})
@@ -158,7 +159,7 @@ func (card *detail) header() {
 			}
 			sub := ui.Text(status).Hidden(func() bool { return status() == "" }).Style(
 				s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.LineHeight(1.25),
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(func() s.Color {
+				paintutil.CaptionSize(tokens), s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					if p := pool(); p.Refreshing {
 						return refreshAccentTone(tok, tok.Native.Resolve(p.Color))

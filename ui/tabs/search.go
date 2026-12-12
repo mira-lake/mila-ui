@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -620,13 +621,7 @@ func mountTabSearchPopover(st *tabsState) {
 					).AccessHidden(true).Children(func() {
 						ui.Text(hintMemo).Style(
 							s.SingleLine(true),
-							s.Dynamic(func() s.Attr {
-								tok := st.tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Micro),
-									s.TextColor(tok.Text.Muted),
-								)
-							}),
+							paintutil.MicroCaption(st.tokens),
 						)
 					})
 				})
@@ -646,13 +641,7 @@ func mountTabSearchPopover(st *tabsState) {
 				).Children(func() {
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchNoMatches", nil)
-					}).Role(ui.RoleStatus).Style(s.Dynamic(func() s.Attr {
-						tok := st.tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Muted),
-						)
-					}))
+					}).Role(ui.RoleStatus).Style(paintutil.Caption(st.tokens))
 				})
 			})
 
@@ -689,10 +678,7 @@ func mountTabSearchPopover(st *tabsState) {
 							s.SingleLine(true),
 							s.Ellipsis("…"),
 							s.FontWeight(s.Semibold),
-							s.Dynamic(func() s.Attr {
-								tok := st.tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-							}),
+							paintutil.Caption(st.tokens),
 						)
 						ui.Text(func() string {
 							return strconv.Itoa(len(filteredMemo.Get().openRows))
@@ -700,10 +686,7 @@ func mountTabSearchPopover(st *tabsState) {
 							s.NoShrink(true),
 							s.SingleLine(true),
 							s.FontFeatures("tnum"),
-							s.Dynamic(func() s.Attr {
-								tok := st.tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-							}),
+							paintutil.MicroCaption(st.tokens),
 						).AccessHidden(true)
 					})
 
@@ -766,9 +749,7 @@ func mountTabSearchPopover(st *tabsState) {
 									s.Width(theme.IconMicro),
 									s.Height(theme.IconMicro),
 									s.NoShrink(true),
-									s.Dynamic(func() s.Attr {
-										return s.TextColor(st.tokens.Get().Text.Muted)
-									}),
+									paintutil.MutedText(st.tokens),
 								).AccessHidden(true)
 							})
 							ui.Text(recentTitleFn).Style(
@@ -777,20 +758,14 @@ func mountTabSearchPopover(st *tabsState) {
 								s.SingleLine(true),
 								s.Ellipsis("…"),
 								s.FontWeight(s.Semibold),
-								s.Dynamic(func() s.Attr {
-									tok := st.tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-								}),
+								paintutil.Caption(st.tokens),
 							).AccessHidden(true)
 							ui.Text(func() string {
 								return strconv.Itoa(len(filteredMemo.Get().recentRows))
 							}).Style(
 								s.NoShrink(true),
 								s.FontFeatures("tnum"),
-								s.Dynamic(func() s.Attr {
-									tok := st.tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-								}),
+								paintutil.MicroCaption(st.tokens),
 							).AccessHidden(true)
 						},
 					}).Style(
@@ -1009,9 +984,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo *ui.Memo[searchFiltere
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 					s.FontWeight(s.Medium),
-					s.Dynamic(func() s.Attr {
-						return s.FontSize(st.tokens.Get().Typography.Label)
-					}),
+					paintutil.LabelSize(st.tokens),
 				)
 				ui.Show(func() bool { return entryMemo.Get().Subtitle != "" }, func() {
 					ui.Text(func() string { return entryMemo.Get().Subtitle }).Style(

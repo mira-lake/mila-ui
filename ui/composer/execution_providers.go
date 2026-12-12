@@ -3,6 +3,7 @@ package composer
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -91,7 +92,7 @@ func renderExecutionProviderRail(
 							}), style.Align(style.Center), style.Justify(style.Center)).
 						AccessHidden(true).
 						Children(func() {
-							ui.Text(badge).Style(style.FontSize(7.5), style.FontWeight(700), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }), style.SingleLine(true)).AccessHidden(true)
+							ui.Text(badge).Style(style.FontSize(7.5), style.FontWeight(700), paintutil.PrimaryText(tokens), style.SingleLine(true)).AccessHidden(true)
 						})
 				}
 
@@ -131,8 +132,8 @@ func renderExecutionProviderRail(
 			content := func(tip ui.Element) {
 				tip.Style(style.Dynamic(func() style.Attr { return tokens.Get().FloatingStyle() }),
 					style.MaxWidth(220), style.Padding(4, 9)).Children(func() {
-					ui.Text(label).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-						style.FontWeight(500), style.TextColor(func() style.Color { return tokens.Get().Text.Primary }), style.SingleLine(true))
+					ui.Text(label).Style(paintutil.CaptionSize(tokens),
+						style.FontWeight(500), paintutil.PrimaryText(tokens), style.SingleLine(true))
 				})
 			}
 			ui.TooltipBase(btn, label, func(tip ui.Element) {
@@ -313,7 +314,7 @@ func executionProviderNudgeButton(tokens ui.Reader[*theme.Tokens], label string,
 	}))
 	bindOLEDControl(tokens, btn, true, false)
 	return btn.Children(func() {
-		ui.Icon(icon).Style(style.Width(10), style.Height(10), style.TextColor(func() style.Color { return tokens.Get().Text.Muted })).AccessHidden(true)
+		ui.Icon(icon).Style(style.Width(10), style.Height(10), paintutil.MutedText(tokens)).AccessHidden(true)
 	})
 }
 

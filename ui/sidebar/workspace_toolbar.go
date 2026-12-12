@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -157,7 +158,7 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 	}
 	root.Children(func() {
 		var trigger ui.Element
-		row := ui.Box().Key("ws-bar-header").Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.Radius(func() float32 { return tok.Get().Radius.Control }))
+		row := ui.Box().Key("ws-bar-header").Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Width(s.Fill), s.MinWidth(0), s.Height(30), paintutil.ControlRadius(tok))
 		hovered := ui.NewSignal(false)
 		row.OnHover(hovered.Set)
 		collapsed := func() bool { state.Track(); return prefs.SectionCollapsed }
@@ -335,7 +336,7 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 		ui.Show(func() bool { return active.Get() > 0 }, func() {
 			surface.Banner(surface.BannerOptions{Tone: surface.BannerNeutral, Icon: icons.ListFilter(), Borderless: true, MessageFunc: func() string { return i18n.Text("workspaceNavActiveFilter", map[string]any{"count": active.Get()}) }, Actions: func() {
 				ui.Spacer().Style(s.MinWidth(0))
-				button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: o.ReduceMotion}}).Style(s.Padding(0, theme.SpaceMicro), s.FontSize(func() float32 { return tok.Get().Typography.Micro })).OnClick(func() {
+				button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini, ReduceMotion: o.ReduceMotion}}).Style(s.Padding(0, theme.SpaceMicro), paintutil.MicroSize(tok)).OnClick(func() {
 					state.ClearSearch()
 					prefs.ClearFilters()
 					notify()
@@ -391,7 +392,7 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 		return i18n.Text("workspaceNavClearFilter", nil)
 	}
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
-		ui.Text(msg).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.TextColor(func() s.Color { return tok.Get().Text.Secondary }))
+		ui.Text(msg).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
 
 		button.Button(btnLabel, button.Options{
 			Icon:  icons.RotateCcw(),

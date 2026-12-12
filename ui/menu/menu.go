@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -1037,10 +1038,7 @@ func buildPopupInternal(
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuNoMatches", nil)
 					}).Style(
 						s.Padding(8, 10),
-						s.Dynamic(func() s.Attr {
-							tok := levelTokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(levelTokens),
 					)
 				})
 
@@ -1411,17 +1409,14 @@ func menuHeader(
 							s.FontWeight(s.Semibold),
 							s.SingleLine(true),
 							s.MinWidth(0),
-							s.Dynamic(func() s.Attr { return s.FontSize(tokens.Get().Typography.Body) }),
+							paintutil.BodySize(tokens),
 						)
 					})
 					hasDetail := ui.NewMemo(func() bool { return readDetail() != "" })
 					ui.Show(hasDetail, func() {
 						ui.Text(readDetail).Style(
 							s.LineHeight(1.5),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-							}),
+							paintutil.Caption(tokens),
 						)
 					})
 				})

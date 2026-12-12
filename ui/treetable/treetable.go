@@ -502,13 +502,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 								s.SingleLine(true),
 								s.Ellipsis("…"),
 								s.MaxWidth(180),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(
-										s.FontSize(tok.Typography.Caption),
-										s.TextColor(tok.Status.Danger.Text),
-									)
-								}),
+								paintutil.DangerCaption(tokens),
 							).Tooltip(loadErrFn)
 							mountNoticeLoadButton(c, st, rowID, "treeTableRetry", readDisabled, initReduce, reduceDyn, readReduce, readOnLoad, probe, dispatchLoad)
 						default:

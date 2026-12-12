@@ -693,7 +693,7 @@ func mountContextCapacityPopover(
 				s.Width(6),
 				s.Height(6),
 				s.NoShrink(true),
-				s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+				paintutil.MicroRadius(tokens),
 				s.Background(func() s.Color {
 					hi := heroInspMemo.Get()
 					if !hi.show || hi.isReserve {
@@ -719,10 +719,7 @@ func mountContextCapacityPopover(
 				s.MinWidth(0),
 				s.SingleLine(true),
 				s.FontFeatures("tnum"),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.MicroCaption(tokens),
 			).Hidden(func() bool { return !heroInspMemo.Get().show })
 		})
 
@@ -731,10 +728,7 @@ func mountContextCapacityPopover(
 			s.FontFeatures("tnum"),
 			s.TextAlign(s.End),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption-0.5), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		).Tooltip(func() string { return planMemo.Get().ratioText }).Selectable()
 	})
 
@@ -767,10 +761,7 @@ func mountContextCapacityPopover(
 					s.Background(func() s.Color { return meterEmptyTrackColor(*tokens.Get(), false) }),
 				).Role(ui.RoleGroup).Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityUnknown", nil) })
 				ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityUnknown", nil) }).Style(
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.MicroCaption(tokens),
 				).Role(ui.RoleStatus)
 			case 1:
 				capacityTrack(func() float32 { return contextCapacityTrackHeight }, tokens).Style(
@@ -941,7 +932,7 @@ func mountContextCapacityPopover(
 							s.Width(s.Fill),
 							s.MinWidth(0),
 							s.MinHeight(24),
-							s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+							paintutil.ControlRadius(tokens),
 						)
 					}
 					rowEl.OnHover(func(in bool) {
@@ -1018,7 +1009,7 @@ func mountContextCapacityPopover(
 								s.Width(7),
 								s.Height(7),
 								s.NoShrink(true),
-								s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+								paintutil.MicroRadius(tokens),
 								s.Background(func() s.Color { return entryMemo.Get().color }),
 								ui.LiveOpacity(func() float32 { return 1 - markDim.Get() }),
 							).AccessHidden(true)
@@ -1040,10 +1031,7 @@ func mountContextCapacityPopover(
 								s.SingleLine(true),
 								s.FontFeatures("tnum"),
 								s.TextAlign(s.End),
-								s.Dynamic(func() s.Attr {
-									t := tokens.Get()
-									return s.Of(s.FontSize(t.Typography.Caption-0.5), s.TextColor(t.Text.Tertiary))
-								}),
+								paintutil.Caption(tokens),
 							).Tooltip(func() string {
 								e := entryMemo.Get()
 								if e.cat.Value.Quality != "" && !strings.Contains(e.row.Amount, e.cat.Value.Quality) {
@@ -1092,7 +1080,7 @@ func mountContextCapacityPopover(
 								s.Width(s.Fill),
 								s.MinWidth(0),
 								s.MinHeight(24),
-								s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+								paintutil.ControlRadius(tokens),
 							)
 							if !br.IsReserve {
 								compCtrl.attachReceiptSemantics(c, rowEl)
@@ -1167,7 +1155,7 @@ func mountContextCapacityPopover(
 										s.Width(7),
 										s.Height(7),
 										s.NoShrink(true),
-										s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+										paintutil.MicroRadius(tokens),
 										s.Background(func() s.Color {
 											if br.IsReserve {
 												return s.Transparent
@@ -1191,10 +1179,7 @@ func mountContextCapacityPopover(
 										s.Grow(1),
 										s.MinWidth(0),
 										s.SingleLine(true),
-										s.Dynamic(func() s.Attr {
-											t := tokens.Get()
-											return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Tertiary))
-										}),
+										paintutil.Caption(tokens),
 									)
 									ui.Text(br.Amount).Style(
 										s.Width(52),
@@ -1203,10 +1188,7 @@ func mountContextCapacityPopover(
 										s.SingleLine(true),
 										s.FontFeatures("tnum"),
 										s.TextAlign(s.End),
-										s.Dynamic(func() s.Attr {
-											t := tokens.Get()
-											return s.Of(s.FontSize(t.Typography.Caption-0.5), s.TextColor(t.Text.Tertiary))
-										}),
+										paintutil.Caption(tokens),
 									)
 									ui.Text(br.Share).Style(
 										s.Width(44),
@@ -1215,10 +1197,7 @@ func mountContextCapacityPopover(
 										s.SingleLine(true),
 										s.FontFeatures("tnum"),
 										s.TextAlign(s.End),
-										s.Dynamic(func() s.Attr {
-											t := tokens.Get()
-											return s.Of(s.FontSize(t.Typography.Caption-0.5), s.TextColor(t.Text.Tertiary))
-										}),
+										paintutil.Caption(tokens),
 									)
 								})
 							})
@@ -1228,10 +1207,7 @@ func mountContextCapacityPopover(
 
 				ui.Text(func() string { return readSnap().Detail }).Style(
 					s.Padding(4, 0, 0, 0),
-					s.Dynamic(func() s.Attr {
-						t := tokens.Get()
-						return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Tertiary))
-					}),
+					paintutil.MicroCaption(tokens),
 				).Selectable().Hidden(func() bool { return readSnap().Detail == "" })
 			})
 		})
@@ -1447,10 +1423,7 @@ func ContextCapacityTrack[V ContextSnapshotSource](v V) ui.Element {
 		})
 		ui.Text(noticeMemo.Get).Style(
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		).Tooltip(noticeMemo.Get).Role(ui.RoleStatus).Hidden(func() bool { return noticeMemo.Get() == "" })
 	})
 

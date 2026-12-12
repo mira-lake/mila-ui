@@ -1723,13 +1723,7 @@ func renderPanelHeader(
 					s.LineHeight(1.35),
 					s.SingleLine(true),
 					s.MinWidth(0),
-					s.Dynamic(func() s.Attr {
-						tok := d.tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Muted),
-						)
-					}),
+					paintutil.Caption(d.tokens),
 				)
 			})
 		})
@@ -1746,9 +1740,7 @@ func renderPanelHeader(
 			}).Key("fp-header-close").Style(
 				s.Width(28),
 				s.Height(28),
-				s.Dynamic(func() s.Attr {
-					return s.Radius(d.tokens.Get().Radius.Control)
-				}),
+				paintutil.ControlRadius(d.tokens),
 			)
 			attachGuardedClick(b, isUnavailableNow, currentSession, false, nil, dismiss)
 		})

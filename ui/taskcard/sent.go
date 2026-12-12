@@ -268,9 +268,7 @@ func sentCall(state *State, o Options) ui.Element {
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.FontWeight(500),
-					s.Dynamic(func() s.Attr {
-						return s.FontSize(tokens.Get().Typography.Body)
-					}),
+					paintutil.BodySize(tokens),
 				)
 			})
 			mountDispatchBody(tokens, readState, stateDyn, readAttempt, labelsMemo.Get, readBodyHeight, readContent, contentDyn)

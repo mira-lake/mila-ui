@@ -1330,13 +1330,7 @@ func renderHeatmapGrid(ctrl *heatmapController) {
 								s.Left(label.left),
 								s.Top(0),
 								s.NoWrap(true),
-								s.Dynamic(func() s.Attr {
-									tok := ctrl.tokens.Get()
-									return s.Of(
-										s.FontSize(tok.Typography.Caption),
-										s.TextColor(tok.Text.Muted),
-									)
-								}),
+								paintutil.Caption(ctrl.tokens),
 							)
 					})
 				})

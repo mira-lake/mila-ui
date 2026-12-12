@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -208,7 +209,7 @@ func (v *view) frontmatterButton() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				ui.Icon(icons.Braces()).Style(s.Size(theme.IconSmall), s.TextColor(s.Palette.TextMuted), s.NoShrink(true)).AccessHidden(true)
-				ui.Text(label).Style(s.Dynamic(func() s.Attr { return s.FontSize(v.tokens.Get().Typography.Caption) }),
+				ui.Text(label).Style(paintutil.CaptionSize(v.tokens),
 					s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			})
 			ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.BorderWidth(theme.BorderWidthBase),
@@ -222,7 +223,7 @@ func (v *view) frontmatterButton() {
 				}))
 			})
 			ui.Text(v.label("FrontmatterClickHint")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
-				s.Dynamic(func() s.Attr { return s.FontSize(v.tokens.Get().Typography.Micro) }))
+				paintutil.MicroSize(v.tokens))
 		})
 	})
 }

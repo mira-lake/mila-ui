@@ -271,9 +271,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func
 						s.Grow(1),
 						s.MinWidth(0),
 						s.LineHeight(theme.LineHeightCaption),
-						s.Dynamic(func() s.Attr {
-							return s.FontSize(tokens.Get().Typography.Caption)
-						}),
+						paintutil.CaptionSize(tokens),
 					)
 				})
 			default:
@@ -283,9 +281,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.LineHeight(theme.LineHeightCaption),
-					s.Dynamic(func() s.Attr {
-						return s.FontSize(tokens.Get().Typography.Caption)
-					}),
+					paintutil.CaptionSize(tokens),
 				)
 			}
 		}
@@ -427,9 +423,7 @@ func renderShortcutNote(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 			s.MinWidth(0),
 			s.Shrink(1),
 			s.LineHeight(theme.LineHeightCaption),
-			s.Dynamic(func() s.Attr {
-				return s.FontSize(tokens.Get().Typography.Caption)
-			}),
+			paintutil.CaptionSize(tokens),
 		)
 	})
 }
@@ -453,13 +447,7 @@ func renderFooterAction(
 			s.LineHeight(theme.LineHeightCaption),
 			s.NoShrink(true),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Caption),
-					s.TextColor(tok.Text.Muted),
-				)
-			}),
+			paintutil.Caption(tokens),
 		)
 		return
 	}
@@ -530,9 +518,7 @@ func renderFooterAction(
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 				s.LineHeight(theme.LineHeightCaption),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Caption)
-				}),
+				paintutil.CaptionSize(tokens),
 			).AccessHidden(true)
 			ui.Icon(icons.ExternalLink()).Style(
 				s.Width(theme.IconSmall),

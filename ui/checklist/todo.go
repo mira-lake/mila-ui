@@ -873,10 +873,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 					motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
 						Tempo:            motion.NumericDefault,
 						ReduceMotionFunc: readReduceOpt,
-					}).Style(s.Dynamic(func() s.Attr {
-						tok := panelTokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					})).Description(summaryText.Get)
+					}).Style(paintutil.Caption(panelTokens)).Description(summaryText.Get)
 
 					closeBtn := button.IconButton(
 						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoClose", nil) },
@@ -1140,10 +1137,7 @@ func buildTodoListWithTokens(
 			}).Style(
 				s.PaddingTop(4),
 				s.PaddingBottom(8),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(tokens),
 			).Role(ui.RoleStatus)
 		})
 
@@ -1271,10 +1265,7 @@ func todoRow(
 			ui.Show(hasDetail, func() {
 				ui.Text(readDetail.Get).Style(
 					s.LineHeight(1.55),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(tokens),
 				)
 			})
 		})

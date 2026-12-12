@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -308,8 +309,7 @@ func Divider(o Options) ui.Element {
 			s.Shrink(1),
 			s.Gap(theme.SpaceInline),
 			s.Align(s.Center),
-			s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-			s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+			paintutil.Caption(tokens),
 		)
 		el.Children(func() {
 			if o.Content != nil {
@@ -317,14 +317,14 @@ func Divider(o Options) ui.Element {
 			} else if hasTextReader {
 				ui.Text(o.TextReader.Get).Style(
 					s.MinWidth(0),
-					s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+					paintutil.CaptionSize(tokens),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 				)
 			} else {
 				ui.Text(o.Text).Style(
 					s.MinWidth(0),
-					s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+					paintutil.CaptionSize(tokens),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 				)

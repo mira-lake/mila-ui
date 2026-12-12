@@ -424,9 +424,7 @@ func plainCard(state *State, o Options) ui.Element {
 							s.SingleLine(true),
 							s.Ellipsis("…"),
 							s.FontWeight(500),
-							s.Dynamic(func() s.Attr {
-								return s.FontSize(tokens.Get().Typography.Body)
-							}),
+							paintutil.BodySize(tokens),
 						)
 
 					ui.Show(showUnread.Get, func() {
@@ -829,9 +827,7 @@ func mountSessionAction(
 					s.Width(14),
 					s.Height(14),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(tokens.Get().Text.Muted)
-					}),
+					paintutil.MutedText(tokens),
 				)
 				ui.Text(func() string {
 					att := readAttempt()
@@ -1037,9 +1033,7 @@ func mountDispatchBody(
 				s.MinWidth(0),
 				s.NoShrink(true),
 				s.LineHeight(1.6),
-				s.Dynamic(func() s.Attr {
-					return s.FontSize(tokens.Get().Typography.Body)
-				}),
+				paintutil.BodySize(tokens),
 			).Children(func() {
 				if contentDyn {
 					ui.DynamicOn(func() uint64 { return readContent().Version }, func(ver uint64) {

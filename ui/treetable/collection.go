@@ -233,10 +233,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						s.FontFeatures("tnum"),
 						s.SingleLine(true),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					)
 					if subtitleDyn {
 						ui.Show(func() bool { return readSubtitle() != "" }, func() {
@@ -557,9 +554,7 @@ func renderCollectionEmpty(
 	).Children(func() {
 		iconStyle := s.Of(
 			s.Size(s.Px(24), s.Px(24)),
-			s.Dynamic(func() s.Attr {
-				return s.TextColor(tokens.Get().Text.Muted)
-			}),
+			paintutil.MutedText(tokens),
 		)
 		if o.EmptyIconFunc != nil {
 			ui.Show(func() bool { return o.EmptyIconFunc() != nil }, func() {
@@ -588,10 +583,7 @@ func renderCollectionEmpty(
 		detailStyle := s.Of(
 			s.TextAlign(s.Center),
 			s.MaxWidth(360),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.Caption(tokens),
 		)
 		if detailDyn {
 			ui.Show(func() bool { return readDetail() != "" }, func() {

@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -125,10 +126,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		ui.Show(empty, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Text(label(o.EmptyText, o.EmptyTextFunc, "iconPickerEmpty")).Role(ui.RoleStatus).
-					Style(s.Dynamic(func() s.Attr {
-						tok := f.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}))
+					Style(paintutil.Caption(f.tokens))
 			})
 		})
 		p.mountFooter()
@@ -168,10 +166,7 @@ func measurePanel(window float32, bounds ui.Rect, rowHeight, notice float32, emp
 }
 
 func (p *popup) captionStyle() s.Attr {
-	return s.Dynamic(func() s.Attr {
-		t := p.tokens.Get()
-		return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
-	})
+	return paintutil.MicroCaption(p.tokens)
 }
 
 func (p *popup) mountSearch() {

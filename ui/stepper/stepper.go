@@ -211,7 +211,7 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 				case layoutEmpty:
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "stepperEmpty", nil)
-					}).Style(s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+					}).Style(paintutil.MutedText(tokens))
 				case layoutVertical:
 					buildSteps(env, mode)
 				default:
@@ -577,10 +577,7 @@ func stepDetail(env *stepperEnv, entryMemo *ui.Memo[stepEntry], stateNameMemo *u
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.TextAlign(textAlign),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(env.tokens),
 				)
 			})
 			ui.Show(showDotStateMemo, func() {

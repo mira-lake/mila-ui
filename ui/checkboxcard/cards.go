@@ -452,9 +452,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 				}).Style(s.MarginTop(2), s.AlignSelf(s.Start))
 
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					titleStyle := s.Dynamic(func() s.Attr {
-						return s.FontSize(tokens.Get().Typography.Body)
-					})
+					titleStyle := paintutil.BodySize(tokens)
 					supportStyle := s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						return s.Of(

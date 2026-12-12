@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -211,7 +212,7 @@ func unreadBadge(m bellMetrics, count ui.Reader[int], visual ui.Reader[pose], in
 	).Hidden(func() bool { return count.Get() == 0 }).IgnoreInput(true)
 	pill.Children(func() {
 		motion.NumericText(text, func() float64 { return float64(count.Get()) }, motion.NumericOptions{Tempo: motion.NumericCompact, ReduceMotionFunc: instant.Get}).
-			Style(s.FontSize(func() float32 { return tokens.Get().Typography.Micro }), s.FontWeight(600), s.LineHeight(1),
+			Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.LineHeight(1),
 				s.TextColor(func() s.Color { return tokens.Get().Surface.Canvas }), s.SingleLine(true)).AccessHidden(true)
 	})
 	return pill

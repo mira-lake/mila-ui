@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -126,7 +127,7 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 		if active {
 			check := ui.Icon(icons.Check()).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
 			if p.Tone == PermissionToneMuted {
-				check.Style(s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+				check.Style(paintutil.MutedText(tokens))
 			}
 		}
 	})

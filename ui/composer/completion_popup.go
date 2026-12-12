@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -237,7 +238,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 	box.Style(s.Dynamic(func() s.Attr { return tokens.Get().ControlStyle() }))
 	overlay.ApplySearchRowFocus(box, 0)
 	box.Children(func() {
-		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }), s.NoShrink(true)).AccessHidden(true)
+		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 
 		inp := input.SearchInput(value, input.SearchOptions{
 			PlaceholderFunc:    placeholder,

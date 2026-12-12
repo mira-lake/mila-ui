@@ -762,13 +762,7 @@ func renderRecorderTriggerBody(
 		ui.Show(func() bool { return !readRecording() && readCurrent().IsZero() }, func() {
 			ui.Text(st.readPlaceholder).Key("empty-body").Style(
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := st.tokReader.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Text.Muted),
-					)
-				}),
+				paintutil.Caption(st.tokReader),
 			).AccessHidden(true)
 		})
 

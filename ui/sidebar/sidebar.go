@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -520,8 +521,8 @@ func (v *navView) mount(id string) {
 				}
 				return s.Margin(it.top, 0, it.bottom, 0)
 			}),
-			s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.FontWeight(600),
-			s.TextColor(func() s.Color { return v.tokens.Get().Text.Tertiary }), s.Padding(2, 12), s.SingleLine(true), s.Ellipsis("…"))
+			paintutil.CaptionSize(v.tokens), s.FontWeight(600),
+			paintutil.TertiaryText(v.tokens), s.Padding(2, 12), s.SingleLine(true), s.Ellipsis("…"))
 		return
 	}
 	// Animate the sibling that moves in the list. The disclosure row stays

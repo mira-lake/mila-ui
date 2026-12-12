@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -446,14 +447,14 @@ func buildIconSlot(o Options, tokens ui.Reader[*theme.Tokens], readIcon func() *
 				ui.Icon(readIcon).Style(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
-					s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+					paintutil.MutedText(tokens),
 				).AccessHidden(true)
 			})
 		} else if icon := readIcon(); icon != nil {
 			ui.Icon(icon).Style(
 				s.Width(theme.IconSmall),
 				s.Height(theme.IconSmall),
-				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				paintutil.MutedText(tokens),
 			).AccessHidden(true)
 		}
 	})
@@ -701,16 +702,14 @@ func buildValueColumn(
 				ui.Text(readDetail).Style(
 					s.MinWidth(0),
 					s.LineHeight(1.5),
-					s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-					s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+					paintutil.Caption(tokens),
 				).Selectable()
 			})
 		} else if d := readDetail(); d != "" {
 			ui.Text(d).Style(
 				s.MinWidth(0),
 				s.LineHeight(1.5),
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				paintutil.Caption(tokens),
 			).Selectable()
 		}
 	})

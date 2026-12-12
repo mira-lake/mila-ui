@@ -155,10 +155,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 					}).Style(
 						s.MinWidth(0),
 						s.LineHeight(1.6),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					)
 				})
 			})
@@ -181,9 +178,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 			ui.Show(isEmpty, func() {
 				ui.Text(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "checklistEmpty", nil)
-				}).Style(s.Dynamic(func() s.Attr {
-					return s.TextColor(tokens.Get().Text.Muted)
-				}))
+				}).Style(paintutil.MutedText(tokens))
 			})
 
 			ui.For(keysMemo, func(k string) string { return k }, func(rowKey string) {
@@ -347,10 +342,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 					detailEl := ui.Text(func() string { return readItem.Get().Detail }).Style(
 						s.LineHeight(1.6),
 						s.PaddingStart(statuspkg.TaskMarkerSize+theme.SpaceControl),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(tokens),
 					).Hidden(func() bool { return !hasDetail.Get() })
 					statusEl.DescribedBy(detailEl)
 				})

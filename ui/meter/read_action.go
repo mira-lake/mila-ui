@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,7 +58,7 @@ func mountContextCategoryReadButton(
 		s.MinHeight(24),
 		s.Padding(0),
 		s.Cursor(s.CursorPointer),
-		s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+		paintutil.ControlRadius(tokens),
 	).Label(labelFn)
 	btn.OnFocus(func(in bool) {
 		btnFocused = in

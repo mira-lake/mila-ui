@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -94,9 +95,9 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(19), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.MinWidth(0), s.Grow(1), s.Align(s.Center), s.Gap(7)).Children(func() {
 				if activeModel.Icon != nil {
-					ui.Icon(activeModel.Icon).Style(s.Width(17), s.Height(17), s.TextColor(func() s.Color { return tokens.Get().Text.Primary }), s.NoShrink(true)).AccessHidden(true)
+					ui.Icon(activeModel.Icon).Style(s.Width(17), s.Height(17), paintutil.PrimaryText(tokens), s.NoShrink(true)).AccessHidden(true)
 				}
-				ui.Text(activeModel.Label).Style(s.MinWidth(0), s.FontSize(func() float32 { return tokens.Get().Typography.Body }), s.FontWeight(600), s.TextColor(func() s.Color { return tokens.Get().Text.Primary }), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Text(activeModel.Label).Style(s.MinWidth(0), paintutil.BodySize(tokens), s.FontWeight(600), paintutil.PrimaryText(tokens), s.SingleLine(true), s.Ellipsis("…"))
 				if heroMeta != "" {
 					ui.Text(heroMeta).Style(s.Dynamic(func() s.Attr { return microMuted(tokens.Get()) }), s.FontWeight(500), s.SingleLine(true), s.NoShrink(true))
 				}
@@ -258,7 +259,7 @@ func renderExecutionEffortUnsupported() {
 				return s.Of(s.Radius(tok.Radius.Card), s.Background(tok.Surface.Base), s.BorderColor(tok.Border.Subtle))
 			})).
 		Children(func() {
-			ui.Icon(icons.Sparkles()).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }), s.NoShrink(true)).AccessHidden(true)
+			ui.Icon(icons.Sparkles()).Style(s.Width(14), s.Height(14), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
 			ui.Text(i18n.Text("composerExecEffortUnsupported", nil)).
 				Style(s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) }), s.SingleLine(true))
 		})

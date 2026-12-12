@@ -836,7 +836,7 @@ func mountUsageInteractiveLegend(
 					s.Shrink(1),
 					s.Padding(0),
 					s.Cursor(s.CursorPointer),
-					s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+					paintutil.ControlRadius(tokens),
 					ui.LiveOpacity(func() float32 { return 1 - dimAnim.Get() }),
 				)
 
@@ -887,17 +887,14 @@ func mountUsageInteractiveLegend(
 							s.Width(7),
 							s.Height(7),
 							s.NoShrink(true),
-							s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+							paintutil.MicroRadius(tokens),
 							s.Background(func() s.Color { return entryMemo.Get().color }),
 						)
 						ui.Text(func() string { return entryMemo.Get().item.Label }).Style(
 							s.MinWidth(0),
 							s.Grow(1),
 							s.SingleLine(true),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}),
+							paintutil.Caption(tokens),
 						)
 					})
 					ui.Text(func() string {
@@ -907,7 +904,7 @@ func mountUsageInteractiveLegend(
 						s.MinWidth(0),
 						s.FontFeatures("tnum"),
 						s.FontWeight(s.Medium),
-						s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+						paintutil.BodySize(tokens),
 					)
 				})
 			})
@@ -977,20 +974,14 @@ func mountUsageInspectionHeadline(
 
 		ui.Text(readUnit).Style(
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		).Hidden(func() bool { return readUnit() == "" })
 
 		ui.Text(func() string { return headlineMemo.Get().caption }).Style(
 			s.MinWidth(0),
 			s.Grow(1),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }

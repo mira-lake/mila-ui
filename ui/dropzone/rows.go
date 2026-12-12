@@ -508,7 +508,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					ui.Box().BaseStyle(rowIconBoxBase).Children(func() {
 						ui.Icon(func() *ui.SVG { return categoryIcon(rowMemo.Get().category) }).Style(
 							s.Size(20, 20),
-							s.TextColor(func() s.Color { return v.tokReader.Get().Text.Secondary }),
+							paintutil.SecondaryText(v.tokReader),
 						).AccessHidden(true)
 					})
 				})
@@ -519,22 +519,20 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 				nameRead := func() string { return rowMemo.Get().name }
 				ui.Text(nameRead).Style(
 					rowNameBase,
-					s.FontSize(func() float32 { return v.tokReader.Get().Typography.Body }),
-					s.TextColor(func() s.Color { return v.tokReader.Get().Text.Primary }),
+					paintutil.BodySize(v.tokReader),
+					paintutil.PrimaryText(v.tokReader),
 				).Tooltip(nameRead)
 
 				ui.Row().BaseStyle(rowMetaBase).Children(func() {
 					ui.Text(func() string { return FormatFileSize(rowMemo.Get().size) }).Style(
 						rowSizeBase,
-						s.FontSize(func() float32 { return v.tokReader.Get().Typography.Caption }),
-						s.TextColor(func() s.Color { return v.tokReader.Get().Text.Muted }),
+						paintutil.Caption(v.tokReader),
 					)
 
 					ui.Show(func() bool { return displayPhase.Get() != dropzonecore.StatusNone }, func() {
 						ui.Text("\u00b7").Style(
 							rowDotBase,
-							s.FontSize(func() float32 { return v.tokReader.Get().Typography.Caption }),
-							s.TextColor(func() s.Color { return v.tokReader.Get().Text.Muted }),
+							paintutil.Caption(v.tokReader),
 						).AccessHidden(true)
 
 						ui.Show(func() bool { return displayPhase.Get() == dropzonecore.StatusUploading }, func() {
@@ -543,8 +541,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneUploading", map[string]any{"percent": pctInt})
 							}).Style(
 								rowUploadingBase,
-								s.FontSize(func() float32 { return v.tokReader.Get().Typography.Caption }),
-								s.TextColor(func() s.Color { return v.tokReader.Get().Text.Muted }),
+								paintutil.Caption(v.tokReader),
 							)
 						})
 
@@ -559,8 +556,8 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 									return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneUploaded", nil)
 								}).Style(
 									rowCaptionEllipsisBase,
-									s.FontSize(func() float32 { return v.tokReader.Get().Typography.Caption }),
-									s.TextColor(func() s.Color { return v.tokReader.Get().Text.Secondary }),
+									paintutil.CaptionSize(v.tokReader),
+									paintutil.SecondaryText(v.tokReader),
 								)
 							})
 						})
@@ -579,12 +576,11 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								ui.Icon(icons.CircleAlert()).Style(
 									s.Size(14, 14),
 									s.NoShrink(true),
-									s.TextColor(func() s.Color { return v.tokReader.Get().Status.Danger.Text }),
+									paintutil.DangerText(v.tokReader),
 								).AccessHidden(true)
 								ui.Text(reasonRead).Style(
 									rowFailedReasonBase,
-									s.FontSize(func() float32 { return v.tokReader.Get().Typography.Caption }),
-									s.TextColor(func() s.Color { return v.tokReader.Get().Status.Danger.Text }),
+									paintutil.DangerCaption(v.tokReader),
 								).Tooltip(reasonRead).AccessHidden(true)
 							})
 						})

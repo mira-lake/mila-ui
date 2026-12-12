@@ -939,10 +939,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 												s.MinWidth(0),
 												s.SingleLine(true),
 												s.Ellipsis("…"),
-												s.Dynamic(func() s.Attr {
-													tok := fenceTokens.Get()
-													return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-												}),
+												paintutil.Caption(fenceTokens),
 											)
 											renderFenceCopy := func() {
 												fenceToken := func() any {

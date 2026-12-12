@@ -1465,9 +1465,7 @@ func buildReaderFindBar(d findBarDeps) {
 					field.Style(
 						s.Grow(1),
 						s.Padding(0, 6),
-						s.Dynamic(func() s.Attr {
-							return s.FontSize(d.tokens.Get().Typography.Label)
-						}),
+						paintutil.LabelSize(d.tokens),
 					)
 				})
 				preedit := overlay.TrackPreedit(field, inputHub)
@@ -1521,10 +1519,7 @@ func buildReaderFindBar(d findBarDeps) {
 					Label(statusText).
 					Style(
 						s.Grow(1),
-						s.Dynamic(func() s.Attr {
-							tok := d.tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.Caption(d.tokens),
 					)
 
 				noHits := func() bool { return d.countSig.Get() == 0 }

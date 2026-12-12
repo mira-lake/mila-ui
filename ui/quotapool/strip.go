@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -194,6 +195,6 @@ func (r *rail) nudge(start bool, run func()) {
 				return icons.ChevronUp()
 			}
 			return icons.ChevronDown()
-		}).Style(s.Width(10), s.Height(10), s.TextColor(func() s.Color { return r.host.tokens.Get().Text.Muted })).AccessHidden(true)
+		}).Style(s.Width(10), s.Height(10), paintutil.MutedText(r.host.tokens)).AccessHidden(true)
 	})
 }

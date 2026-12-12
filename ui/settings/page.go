@@ -516,10 +516,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 							ui.Text("·").AccessHidden(true).Style(
 								s.NoShrink(true),
 								s.SingleLine(true),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-								}),
+								paintutil.Caption(tokens),
 							)
 						})
 						ui.Show(hasStatusMemo, func() {

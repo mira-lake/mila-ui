@@ -197,9 +197,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					ReduceMotionFunc: o.ReduceMotionFunc,
 				}).AccessHidden(true)
 			case markerRunningStatic:
-				ui.Icon(StatusRunning.Glyph()).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-					return s.TextColor(tokens.Get().Text.Primary)
-				})).AccessHidden(true)
+				ui.Icon(StatusRunning.Glyph()).Style(s.Size(12, 12), paintutil.PrimaryText(tokens)).AccessHidden(true)
 			case markerFailed:
 				ui.Icon(icons.X()).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
 					return s.TextColor(tokens.Get().Status.Danger.Mark)
@@ -208,15 +206,11 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 				if iconDyn {
 					ui.DynamicOn(curIcon, func(svg *ui.SVG) {
 						if svg != nil {
-							ui.Icon(svg).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-								return s.TextColor(tokens.Get().Text.Muted)
-							}))
+							ui.Icon(svg).Style(s.Size(12, 12), paintutil.MutedText(tokens))
 						}
 					})
 				} else if initIcon != nil {
-					ui.Icon(initIcon).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-						return s.TextColor(tokens.Get().Text.Muted)
-					}))
+					ui.Icon(initIcon).Style(s.Size(12, 12), paintutil.MutedText(tokens))
 				}
 			case markerIdleText:
 				txtStyle := s.Dynamic(func() s.Attr {
@@ -234,9 +228,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					ui.Text(initText).Style(txtStyle)
 				}
 			case markerIdleMinus:
-				ui.Icon(icons.Minus()).Style(s.Size(10, 10), s.Dynamic(func() s.Attr {
-					return s.TextColor(tokens.Get().Text.Muted)
-				}))
+				ui.Icon(icons.Minus()).Style(s.Size(10, 10), paintutil.MutedText(tokens))
 			case markerIdleEmpty:
 				// Hollow ring only.
 			}

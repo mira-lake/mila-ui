@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -266,7 +267,7 @@ func (v *panelView) statusBar() {
 		})
 		ui.Text(status).Style(
 			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
-			s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted),
+			paintutil.CaptionSize(v.tokens), s.TextColor(v.muted),
 		).Tooltip(status).Role(ui.RoleStatus)
 	})
 }
@@ -299,7 +300,7 @@ func (v *panelView) hint(key string, keys ...string) {
 		for _, k := range keys {
 			shortcut.Kbd(k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 		}
-		ui.Text(v.label(key)).Style(s.MinWidth(0), s.FontSize(func() float32 { return v.tokens.Get().Typography.Micro }), s.TextColor(v.muted), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+		ui.Text(v.label(key)).Style(s.MinWidth(0), paintutil.MicroSize(v.tokens), s.TextColor(v.muted), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 	})
 }
 

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -206,18 +207,12 @@ func renderSelectionInput(
 			}).Style(
 				s.Grow(1),
 				s.FontWeight(600),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-				}),
+				paintutil.PrimaryLabel(tokens),
 			)
 			ui.Text(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationShortcut", nil)
 			}).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.MicroCaption(tokens),
 			)
 		})
 

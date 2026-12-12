@@ -285,7 +285,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		ui.Show(func() bool { return o.label() != "" }, func() {
 			labelEl = ui.Text(o.label).Style(
 				s.AlignSelf(s.Start),
-				s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+				paintutil.BodySize(tokens),
 				s.FontWeight(500),
 			)
 			ui.OnCleanup(func() { labelEl = ui.Element{} })
@@ -357,7 +357,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 						s.Grow(1),
 						s.Height(24),
 						s.Padding(0, 2),
-						s.FontSize(func() float32 { return tokens.Get().Typography.Body }),
+						paintutil.BodySize(tokens),
 					)
 				if labelEl.Valid() {
 					kb.input.LabelledBy(labelEl)
@@ -411,14 +411,12 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			ui.Text(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputDuplicate", map[string]any{"label": duplicateSig.Get()})
 			}).Role(ui.RoleStatus).Style(
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				paintutil.Caption(tokens),
 			)
 		})
 		ui.Show(func() bool { return duplicateSig.Get() == "" && o.description() != "" }, func() {
 			ui.Text(o.description).Style(
-				s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				paintutil.Caption(tokens),
 			)
 		})
 	})

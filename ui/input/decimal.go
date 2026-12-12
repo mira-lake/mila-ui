@@ -504,13 +504,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			t := ui.Text(faultMsgMemo).Style(
 				s.Padding(theme.SpaceMicro, 0, 0, 0),
 				s.LineHeight(theme.LineHeightCaption),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Status.Danger.Text),
-					)
-				}),
+				paintutil.DangerCaption(tokens),
 			)
 			errTextEl = t
 			if activeEd != nil && activeEd.Valid() {

@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -191,9 +192,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									return icons.ChevronLeft()
 								}).Style(
 									s.Size(s.Px(13), s.Px(13)),
-									s.Dynamic(func() s.Attr {
-										return s.TextColor(env.tokens.Get().Text.Muted)
-									}),
+									paintutil.MutedText(env.tokens),
 								).AccessHidden(true)
 								ui.Show(func() bool {
 									f, ok := readStageField()
@@ -204,9 +203,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 										return f.Icon
 									}).Style(
 										s.Size(s.Px(13), s.Px(13)),
-										s.Dynamic(func() s.Attr {
-											return s.TextColor(env.tokens.Get().Text.Muted)
-										}),
+										paintutil.MutedText(env.tokens),
 									).AccessHidden(true)
 								})
 								ui.Text(func() string {
@@ -214,9 +211,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									return f.Label
 								}).Style(
 									s.FontWeight(s.Medium),
-									s.Dynamic(func() s.Attr {
-										return s.FontSize(env.tokens.Get().Typography.Label)
-									}),
+									paintutil.LabelSize(env.tokens),
 								)
 							},
 						}).Style(
@@ -225,9 +220,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							s.Justify(s.Start),
 							s.Padding(0, 6),
 							s.Gap(5),
-							s.Dynamic(func() s.Attr {
-								return s.Radius(env.tokens.Get().Radius.Control)
-							}),
+							paintutil.ControlRadius(env.tokens),
 						)
 						backBlocked := mount.GuardSelfRelease(backBtn, env.probe)
 						backBtn.OnClick(func() {

@@ -218,7 +218,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 		s.PaddingEnd(eyeInset),
 		s.MinHeight(eyeSize),
 		s.Overflow(s.ClipX),
-		s.Radius(func() float32 { return effectiveTokens.Get().Radius.Control }),
+		paintutil.ControlRadius(effectiveTokens),
 		s.Cursor(s.CursorPointer),
 		s.Disabled(s.Cursor(s.CursorDefault)),
 	).
@@ -333,7 +333,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			s.MinWidth(0),
 			s.Shrink(1),
 			s.Padding(4, 8),
-			s.Radius(func() float32 { return effectiveTokens.Get().Radius.Control }),
+			paintutil.ControlRadius(effectiveTokens),
 			s.Overflow(s.Clip),
 		).Unselectable()
 
@@ -357,7 +357,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			ui.Text(valueMemo).Key("text").Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
-				s.FontSize(func() float32 { return effectiveTokens.Get().Typography.Body }),
+				paintutil.BodySize(effectiveTokens),
 				s.LineHeight(spoilerBodyLineH),
 				s.TextColor(func() s.Color { return primaryInkColor(effectiveTokens.Get()) }),
 				// Invisible preserves native shaping and wrapping while excluding

@@ -312,9 +312,7 @@ func mountReviewState(d reviewStateDeps) {
 			ui.Icon(icons.MessageSquare()).Style(
 				s.Width(16),
 				s.Height(16),
-				s.Dynamic(func() s.Attr {
-					return s.TextColor(d.tokens.Get().Text.Muted)
-				}),
+				paintutil.MutedText(d.tokens),
 			)
 			ui.Text(titleText).Style(
 				s.Grow(1),
@@ -325,10 +323,7 @@ func mountReviewState(d reviewStateDeps) {
 				}),
 			)
 			ui.Text(countText).Style(
-				s.Dynamic(func() s.Attr {
-					tok := d.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(d.tokens),
 			)
 		})
 
@@ -365,10 +360,7 @@ func mountReviewState(d reviewStateDeps) {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverall", nil)
 			}).Style(
 				s.FontWeight(600),
-				s.Dynamic(func() s.Attr {
-					tok := d.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-				}),
+				paintutil.PrimaryLabel(d.tokens),
 			)
 			overallTA := textarea.TextArea(messageSig, textarea.Options{
 				LabelFunc: func() string {
@@ -621,10 +613,7 @@ func mountReviewCard(
 							s.Grow(1),
 							s.MinWidth(0),
 							s.Padding(2, 0),
-							s.Dynamic(func() s.Attr {
-								tok := d.tokens.Get()
-								return s.Radius(tok.Radius.Control)
-							}),
+							paintutil.ControlRadius(d.tokens),
 						)
 					styleReviewAction(quoteBtn, d.tokens)
 					quoteBtn.Children(renderQuoteInner)
@@ -659,9 +648,7 @@ func mountReviewCard(
 							s.Grow(1),
 							s.MinWidth(0),
 							s.Padding(2, 0),
-							s.Dynamic(func() s.Attr {
-								return s.Radius(d.tokens.Get().Radius.Control)
-							}),
+							paintutil.ControlRadius(d.tokens),
 						).
 						Children(renderQuoteInner)
 				})
@@ -805,9 +792,7 @@ func mountReviewCard(
 					s.Width(s.Fill),
 					s.MinWidth(0),
 					s.Padding(4, 0),
-					s.Dynamic(func() s.Attr {
-						return s.Radius(d.tokens.Get().Radius.Control)
-					}),
+					paintutil.ControlRadius(d.tokens),
 				)
 			styleReviewAction(reading, d.tokens)
 			u.reading.Bind(reading)

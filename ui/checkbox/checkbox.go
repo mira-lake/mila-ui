@@ -649,7 +649,7 @@ func buildCheckbox(
 			s.NoShrink(true),
 			s.Align(s.Center),
 			s.Justify(s.Center),
-			s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+			paintutil.ControlRadius(tokens),
 		)
 		e.Children(func() {
 			mountProbeAndHover()
@@ -674,7 +674,7 @@ func buildCheckbox(
 		s.Gap(theme.SpaceControl),
 		s.Align(s.Start),
 		s.MinHeight(36),
-		s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+		paintutil.ControlRadius(tokens),
 	)
 	e.Children(func() {
 		mountProbeAndHover()

@@ -682,13 +682,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 							)
 						}),
 					).Children(func() {
-						ui.Text(emptyText).Style(s.Dynamic(func() s.Attr {
-							tok := ctrl.tokens.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Caption),
-								s.TextColor(tok.Text.Muted),
-							)
-						}))
+						ui.Text(emptyText).Style(paintutil.Caption(ctrl.tokens))
 					})
 				})
 		})

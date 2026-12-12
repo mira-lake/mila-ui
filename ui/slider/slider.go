@@ -605,9 +605,7 @@ func sliderLayout(
 				ui.Icon(icon).AccessHidden(true).Style(
 					s.Width(theme.IconLarge),
 					s.Height(theme.IconLarge),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(tokens.Get().Text.Muted)
-					}),
+					paintutil.MutedText(tokens),
 				)
 			})
 			return
@@ -623,9 +621,7 @@ func sliderLayout(
 				ui.Icon(read).AccessHidden(true).Style(
 					s.Width(theme.IconLarge),
 					s.Height(theme.IconLarge),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(tokens.Get().Text.Muted)
-					}),
+					paintutil.MutedText(tokens),
 				)
 			})
 		})

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -308,7 +309,7 @@ func (r *workspaceRow) project(init *workspaceData) {
 			return t.Text.Secondary
 		})).AccessHidden(true)
 	})
-	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), s.FontSize(func() float32 { return tok.Get().Typography.Label }), s.FontWeight(600), s.TextColor(func() s.Color {
+	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), paintutil.LabelSize(tok), s.FontWeight(600), s.TextColor(func() s.Color {
 		t := tok.Get()
 		if r.data.Get().disabled {
 			return t.Disabled.Text

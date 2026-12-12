@@ -179,7 +179,7 @@ func mountContextWindowCategories(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
 					s.NoShrink(true),
-					s.TextColor(func() s.Color { return tokens.Get().Text.Tertiary }),
+					paintutil.TertiaryText(tokens),
 					ui.LivePose(func() s.Transform {
 						return s.Transform{Rotate: 90 * progressAnim.Get()}
 					}),
@@ -293,10 +293,7 @@ func mountContextWindowCategoryCaption(
 
 	ui.Text(captionFn).Style(
 		s.MinWidth(0),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-		}),
+		paintutil.Caption(tokens),
 	)
 
 	ui.Text(func() string {
@@ -309,10 +306,7 @@ func mountContextWindowCategoryCaption(
 		s.Grow(1),
 		s.MinWidth(0),
 		s.TextAlign(s.End),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-		}),
+		paintutil.Caption(tokens),
 	).Hidden(func() bool { return !metercore.ThresholdValid(readThreshold()) })
 }
 
@@ -462,7 +456,7 @@ func mountContextWindowLegend(
 							s.MinWidth(0),
 							s.Padding(0),
 							s.Cursor(s.CursorPointer),
-							s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+							paintutil.ControlRadius(tokens),
 							ui.LiveOpacity(func() float32 { return 1 - dimAnim.Get() }),
 						)
 					rowEl.OnHover(func(in bool) {
@@ -488,7 +482,7 @@ func mountContextWindowLegend(
 						s.Width(s.Fill),
 						s.MinWidth(0),
 						s.Padding(0),
-						s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+						paintutil.ControlRadius(tokens),
 					).Label(func() string {
 						r := entryMemo.Get().row
 						return r.Label + ", " + metercore.FormatContextUsageAmount(r.Value) + ", " + r.Percent
@@ -528,16 +522,13 @@ func mountContextWindowLegendInner(
 			s.Width(7),
 			s.Height(7),
 			s.NoShrink(true),
-			s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+			paintutil.MicroRadius(tokens),
 			s.Background(func() s.Color { return entryMemo.Get().color }),
 		)
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
 			ui.Text(func() string { return entryMemo.Get().row.Label }).Style(
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			)
 		})
 		mountContextUsageNumbers(

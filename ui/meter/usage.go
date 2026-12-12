@@ -182,10 +182,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				)
 				ui.Text(func() string { return estCaption.Get()[1] }).Style(
 					s.MinWidth(0),
@@ -193,10 +190,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 					s.SingleLine(true),
 					s.TextAlign(s.End),
 					s.FontFeatures("tnum"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				)
 			})
 
@@ -285,10 +279,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 						s.Padding(theme.SpaceInline, 0, 0),
 					).Children(func() {
 						ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageObservedBudget", nil) }).Style(
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}),
+							paintutil.Caption(tokens),
 						)
 						mountContextUsageTable(
 							c, &alive, probe,
@@ -305,10 +296,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 				return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
 			})
 			ui.Text(metaMemo.Get).Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-				}),
+				paintutil.Caption(tokens),
 			).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 		})
 	})
@@ -318,17 +306,11 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 
 func mountContextUsageNotices(readNotices func() contextUsageNotices, tokens ui.Reader[*theme.Tokens]) {
 	ui.Text(func() string { return readNotices().overflow }).Style(
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text))
-		}),
+		paintutil.DangerCaption(tokens),
 	).Role(ui.RoleStatus).Hidden(func() bool { return readNotices().overflow == "" })
 
 	ui.Text(func() string { return readNotices().detail }).Style(
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-		}),
+		paintutil.Caption(tokens),
 	).Role(ui.RoleStatus).Hidden(func() bool { return readNotices().detail == "" })
 }
 
@@ -340,19 +322,13 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
 		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageReadableComposition", nil) }).Style(
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageWindowShare", nil) }).Style(
 			s.Grow(1),
 			s.MinWidth(0),
 			s.TextAlign(s.End),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }
@@ -376,10 +352,7 @@ func mountContextUsageSummary(c *ui.Context, alive *bool, probe *hostProbe, read
 			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
 		)
 		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUsed", nil) }).Style(
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 		ui.Text(func() string {
 			snap := readSnap()
@@ -389,10 +362,7 @@ func mountContextUsageSummary(c *ui.Context, alive *bool, probe *hostProbe, read
 			s.MinWidth(0),
 			s.FontFeatures("tnum"),
 			s.TextAlign(s.End),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }
@@ -404,10 +374,7 @@ func mountContextUsageNumbers(readValue func() metercore.Amount, readPercent fun
 		s.NoShrink(true),
 		s.FontFeatures("tnum"),
 		s.TextAlign(s.End),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-		}),
+		paintutil.Caption(tokens),
 	)
 	ui.Text(readPercent).Style(
 		s.Width(50),
@@ -415,7 +382,7 @@ func mountContextUsageNumbers(readValue func() metercore.Amount, readPercent fun
 		s.NoShrink(true),
 		s.FontFeatures("tnum"),
 		s.TextAlign(s.End),
-		s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
+		paintutil.CaptionSize(tokens),
 	)
 }
 
@@ -568,7 +535,7 @@ func mountContextUsageTable(
 						s.MinWidth(0),
 						s.Padding(0),
 						s.Cursor(s.CursorPointer),
-						s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+						paintutil.ControlRadius(tokens),
 					)
 				rowBtn.OnHover(func(in bool) {
 					if rowAlive && *alive {
@@ -629,7 +596,7 @@ func mountContextUsageTableRowInner(
 			s.Width(7),
 			s.Height(7),
 			s.NoShrink(true),
-			s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+			paintutil.MicroRadius(tokens),
 			s.Background(func() s.Color {
 				e := entryMemo.Get()
 				if e.row.Key.Kind == metercore.ItemReserve {
@@ -656,10 +623,7 @@ func mountContextUsageTableRowInner(
 		ui.Text(func() string { return entryMemo.Get().row.Label }).Style(
 			s.Grow(1),
 			s.MinWidth(0),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 		mountContextUsageNumbers(
 			func() metercore.Amount { return entryMemo.Get().row.Value },

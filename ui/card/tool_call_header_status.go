@@ -221,7 +221,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 			ui.Icon(icons.CircleDashed()).Style(
 				s.Width(13),
 				s.Height(13),
-				s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+				paintutil.MutedText(tokens),
 			).AccessHidden(true)
 		case cardcore.SettledMarkSessionWaiting:
 			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionWaiting, LabelFunc: st.text}).AccessHidden(true)

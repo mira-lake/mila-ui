@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -400,10 +401,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 		ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
 			ui.Text(summaryMemo).Style(
 				s.SingleLine(true),
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(env.tokens),
 			)
 			ui.Show(showResetMemo, func() {
 				ui.DynamicOn(env.isNarrow.Get, func(narrow bool) {
@@ -598,9 +596,7 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot
 			ui.Icon(icons.Keyboard()).AccessHidden(true).Style(
 				s.Width(24),
 				s.Height(24),
-				s.Dynamic(func() s.Attr {
-					return s.TextColor(env.tokens.Get().Text.Muted)
-				}),
+				paintutil.MutedText(env.tokens),
 			)
 			ui.Text(func() string { return kbTextIn(c, "EmptyTitle") }).Style(
 				s.Dynamic(func() s.Attr {
@@ -609,10 +605,7 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot
 				}),
 			)
 			ui.Text(func() string { return kbTextIn(c, "EmptyHint") }).Style(
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(env.tokens),
 			)
 			ui.Show(hasQueryMemo, func() {
 				clearBtn := button.Button(func() string { return kbTextIn(c, "ClearSearch") }, button.Options{
@@ -706,10 +699,7 @@ func renderGroup(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapsho
 					}),
 				)
 				ui.Text(countTextMemo).Style(
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.Caption(env.tokens),
 				)
 			})
 		})
@@ -935,10 +925,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 			).Children(func() {
 				ui.Text(func() string { return kbTextIn(c, "CustomBadge") }).Style(
 					s.SingleLine(true),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.MicroCaption(env.tokens),
 				)
 			})
 		})

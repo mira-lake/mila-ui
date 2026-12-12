@@ -471,9 +471,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 					ui.Box().Style(s.Dynamic(func() s.Attr {
 						return s.Width(labelWidthMemo.Get())
 					})).Children(func() {
-						labelStyle := s.Dynamic(func() s.Attr {
-							return s.FontSize(tokens.Get().Typography.Label)
-						})
+						labelStyle := paintutil.LabelSize(tokens)
 						// Reserve the wider label; only the button exposes a name.
 						ui.Text(moreMemo.Get).Style(
 							labelStyle,

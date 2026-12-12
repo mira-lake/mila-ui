@@ -572,10 +572,7 @@ func renderFleetHeader(
 				ui.Text(readSubtitle).Style(
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				)
 			})
 		})
@@ -959,10 +956,7 @@ func renderMachineGroup(
 							s.Ellipsis("…"),
 							s.MinWidth(0),
 							s.Shrink(3),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}),
+							paintutil.Caption(tokens),
 						).AccessHidden(true)
 					})
 
@@ -974,10 +968,7 @@ func renderMachineGroup(
 						ui.Text(countTextMemo.Get).Style(
 							s.FontFeatures("tnum"),
 							s.NoWrap(true),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}),
+							paintutil.Caption(tokens),
 						)
 						ui.Icon(func() *ui.SVG {
 							if rtlReader.Get() {
@@ -987,7 +978,7 @@ func renderMachineGroup(
 						}).Style(
 							s.Size(12, 12),
 							s.NoShrink(true),
-							s.TextColor(func() s.Color { return tokens.Get().Text.Tertiary }),
+							paintutil.TertiaryText(tokens),
 							ui.LivePose(ui.AnimatedPose{Rotate: chevronAnim}),
 						)
 					})
@@ -1204,10 +1195,7 @@ func renderMachineGroup(
 						).Children(func() {
 							ui.Text(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewNoServices", nil)
-							}).Style(s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-							}))
+							}).Style(paintutil.Caption(tokens))
 						})
 					})
 
@@ -1340,10 +1328,7 @@ func renderServiceRow(
 				s.Ellipsis("…"),
 				s.MinWidth(48),
 				s.Shrink(1),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-				}),
+				paintutil.PrimaryLabel(tokens),
 			)
 
 			ui.Show(hasRoleMemo.Get, func() {
@@ -1352,10 +1337,7 @@ func renderServiceRow(
 					s.Ellipsis("…"),
 					s.MinWidth(0),
 					s.Shrink(3),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				).AccessHidden(true)
 			})
 

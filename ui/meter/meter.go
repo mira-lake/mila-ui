@@ -286,16 +286,13 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 					}
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), k, nil)
 				}).Style(
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				).Hidden(func() bool { return mismatchKey.Get() == "" })
 			})
 		}, func() {
 			renderLabel()
 			ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUnknown", nil) }).Style(
-				s.TextColor(func() s.Color { return tokens.Get().Text.Tertiary }),
+				paintutil.TertiaryText(tokens),
 			)
 			unkTrack := capacityTrack(func() float32 { return usageTrackHeight }, tokens)
 			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -401,25 +398,19 @@ func usageLegend(label, value string, color s.Color, tokens ui.Reader[*theme.Tok
 			s.Width(7),
 			s.Height(7),
 			s.NoShrink(true),
-			s.Radius(func() float32 { return tokens.Get().Radius.Micro }),
+			paintutil.MicroRadius(tokens),
 			s.Background(color),
 		)
 		ui.Text(label).Style(
 			s.MinWidth(0),
 			s.Grow(1),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 		ui.Text(value).Style(
 			s.MinWidth(0),
 			s.MaxWidth(140),
 			s.FontFeatures("tnum"),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }

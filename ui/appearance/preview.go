@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -116,7 +117,7 @@ func (u controls) sidebar(stacked ui.Reader[bool]) {
 				}
 				return s.Of(s.Radius(t.Radius.Control), s.Background(t.RestingSurface(t.Surface.Hover)), s.BorderWidth(border), s.BorderColor(t.Border.Subtle))
 			})).Children(func() {
-				ui.Text(u.label("appearanceNavHover")).Style(textStyle, s.TextColor(func() s.Color { return tokens.Get().Text.Secondary }))
+				ui.Text(u.label("appearanceNavHover")).Style(textStyle, paintutil.SecondaryText(tokens))
 			})
 			row().Children(func() { ui.Text(u.label("appearanceNavRest")).Style(textStyle, muted) })
 		})
@@ -147,7 +148,7 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[SettingsValue]) 
 					return u.locale.Get().text("appearanceMaterialTranslucent")
 				}
 				return u.locale.Get().text("appearanceMaterialSolid")
-			}).Style(microFont(), s.SingleLine(true), s.TextColor(func() s.Color { return tokens.Get().Text.Secondary }))
+			}).Style(microFont(), s.SingleLine(true), paintutil.SecondaryText(tokens))
 		})
 	})
 	ui.Row().Style(row).Children(func() {

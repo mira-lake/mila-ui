@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -131,7 +132,7 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 			return v
 		}
 		return label()
-	}).Style(s.Size(m.triggerSize), s.Radius(func() float32 { return t.Get().Radius.Control }))
+	}).Style(s.Size(m.triggerSize), paintutil.ControlRadius(t))
 	if o.Variant == button.Neutral {
 		anchor.Style(s.Dynamic(func() s.Attr {
 			tok := t.Get()

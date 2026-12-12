@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -607,10 +608,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						s.MinWidth(0),
 						s.SingleLine(true),
 						s.Ellipsis("…"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-						}),
+						paintutil.PrimaryLabel(tokens),
 					)
 
 					iconBtnStyle := button.Style{
@@ -627,7 +625,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						refreshBtn := button.IconButton(func() string { return text("Refresh") }, icons.RefreshCw(), refreshStyle).
 							Style(
 								s.Size(s.Px(26), s.Px(26)),
-								s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+								paintutil.ControlRadius(tokens),
 							)
 						refreshBlocked := attachSelfReleaseGuard(refreshBtn, probe)
 						refreshBtn.OnClick(func() {
@@ -653,7 +651,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						},
 					}).Style(
 						s.Size(s.Px(26), s.Px(26)),
-						s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+						paintutil.ControlRadius(tokens),
 					)
 					_ = pinBtn
 					ui.Watch(pinnedSig.Get, func(nextVal, prevVal bool) {
@@ -674,7 +672,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					closeBtn := button.IconButton(func() string { return text("Close") }, icons.X(), iconBtnStyle).
 						Style(
 							s.Size(s.Px(26), s.Px(26)),
-							s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Control) }),
+							paintutil.ControlRadius(tokens),
 						)
 					closeBlocked := attachSelfReleaseGuard(closeBtn, probe)
 					closeBtn.OnClick(func() {
@@ -798,9 +796,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 								s.MinWidth(0),
 								s.SingleLine(true),
 								s.Ellipsis("…"),
-								s.Dynamic(func() s.Attr {
-									return s.FontSize(tokens.Get().Typography.Label)
-								}),
+								paintutil.LabelSize(tokens),
 							)
 							ui.Icon(func() *ui.SVG {
 								if rtlReader.Get() {
@@ -815,9 +811,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 						s.Justify(s.Start),
 						s.Padding(0, 6),
 						s.Gap(8),
-						s.Dynamic(func() s.Attr {
-							return s.Radius(tokens.Get().Radius.Control)
-						}),
+						paintutil.ControlRadius(tokens),
 					)
 					latestBlocked := attachSelfReleaseGuard(latest, probe)
 					latest.OnClick(func() {

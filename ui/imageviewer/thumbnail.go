@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -252,8 +253,7 @@ func mountThumbnail(
 		ui.Text(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "imageViewerUnavailable", nil)
 		}).Style(
-			s.FontSize(func() float32 { return tokens.Get().Typography.Caption }),
-			s.TextColor(func() s.Color { return tokens.Get().Text.Muted }),
+			paintutil.Caption(tokens),
 		)
 	}
 

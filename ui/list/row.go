@@ -721,7 +721,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 								s.SingleLine(true),
 								s.Ellipsis("…"),
 								s.MinWidth(0),
-								s.Dynamic(func() s.Attr { return s.FontSize(tokMemo.Get().Typography.Label) }),
+								paintutil.LabelSize(tokMemo),
 							)
 					})
 				} else {
@@ -753,10 +753,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 							ui.Text("·").
 								Style(
 									s.Shrink(0),
-									s.Dynamic(func() s.Attr {
-										tok := tokMemo.Get()
-										return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-									}),
+									paintutil.Caption(tokMemo),
 								).
 								AccessHidden(true)
 							ctxEl := ui.Text(func() string { return readItem().Context }).

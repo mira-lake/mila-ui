@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -133,10 +134,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		area.Disabled(disabled)
 		area.Children(func() {
 			ui.Show(invalid, func() {
-				ui.Text(i18n.Text("lineInvalidRange", nil)).Style(style.SingleLine(true), style.Dynamic(func() style.Attr {
-					t := tokens.Get()
-					return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Status.Danger.Text))
-				}))
+				ui.Text(i18n.Text("lineInvalidRange", nil)).Style(style.SingleLine(true), paintutil.DangerCaption(tokens))
 			})
 		})
 		label := o.Label

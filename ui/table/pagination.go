@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -84,9 +85,9 @@ func CollectionNotice[V CollectionStatusValue](status V) ui.Element {
 		el := ui.Text(func() string { return noticeText(initStatus, kind) }).Role(ui.RoleStatus)
 		switch kind {
 		case tablecore.NoticeError, tablecore.NoticeErrorRetained:
-			el.Style(s.TextColor(func() s.Color { return tokens.Get().Status.Danger.Text }))
+			el.Style(paintutil.DangerText(tokens))
 		case tablecore.NoticeEmpty:
-			el.Style(s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+			el.Style(paintutil.MutedText(tokens))
 		}
 		return el
 	}

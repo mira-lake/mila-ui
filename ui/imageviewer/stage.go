@@ -79,9 +79,9 @@ func (vc *viewerController) mountViewerFooter() {
 			).Children(func() {
 				ui.Show(hasTitle, func() {
 					ui.Text(func() string { return footerSnap.Get().title }).Style(
-						s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+						paintutil.CaptionSize(vc.tokens),
 						s.FontWeight(s.Semibold),
-						s.TextColor(func() s.Color { return vc.tokens.Get().Text.Primary }),
+						paintutil.PrimaryText(vc.tokens),
 						s.SingleLine(true),
 						s.Ellipsis("…"),
 						s.MinWidth(0),
@@ -90,9 +90,9 @@ func (vc *viewerController) mountViewerFooter() {
 				ui.Show(hasMetadata, func() {
 					ui.Text(func() string { return footerSnap.Get().metadata }).Style(
 						s.NoShrink(true),
-						s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+						paintutil.CaptionSize(vc.tokens),
 						s.FontFeatures("tnum"),
-						s.TextColor(func() s.Color { return vc.tokens.Get().Text.Muted }),
+						paintutil.MutedText(vc.tokens),
 						s.SingleLine(true),
 					)
 				})
@@ -100,7 +100,7 @@ func (vc *viewerController) mountViewerFooter() {
 		})
 		ui.Show(hasSub, func() {
 			ui.Text(func() string { return footerSnap.Get().sub }).Style(
-				s.FontSize(func() float32 { return vc.tokens.Get().Typography.Caption }),
+				paintutil.CaptionSize(vc.tokens),
 				s.TextColor(func() s.Color {
 					tok := vc.tokens.Get()
 					if footerSnap.Get().isError {

@@ -152,7 +152,7 @@ func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholde
 	searchRow := overlay.SearchRow(execModelHeaderHeight, 6).Style(style.Width(style.Fill)).Style(style.Padding(0, 8, 0, 10))
 	overlay.ApplySearchRowFocus(searchRow, 0)
 	searchRow.Children(func() {
-		ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tokens.Get().Text.Muted }), style.NoShrink(true)).AccessHidden(true)
+		ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), paintutil.MutedText(tokens), style.NoShrink(true)).AccessHidden(true)
 
 		c := ui.Current()
 		clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) }
@@ -315,7 +315,7 @@ func renderExecutionModelList(
 			highlighted := id == state.highlightID && !selected
 			disabled := o.Disabled || model.Disabled
 
-			rowWrap := ui.Row().Key("model-"+keyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Control) }), style.Align(style.Center))
+			rowWrap := ui.Row().Key("model-"+keyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), paintutil.ControlRadius(tokens), style.Align(style.Center))
 			if state.revealHighlight && id == state.highlightID {
 				rowWrap.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				state.revealHighlight = false
@@ -355,7 +355,7 @@ func renderExecutionModelList(
 			rowWrap.Children(func() {
 				// The model row groups metadata alongside the independent favorite action.
 				row := ui.ButtonBase().
-					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(7), style.Dynamic(func() style.Attr { return style.Radius(tokens.Get().Radius.Control) }), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
+					Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill), style.Gap(7), paintutil.ControlRadius(tokens), style.Background(style.Transparent), style.Align(style.Center), style.Justify(style.Start)).
 					Disabled(disabled).
 					Role(ui.RoleOption).
 					AccessSelected(selected).

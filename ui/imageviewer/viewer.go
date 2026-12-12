@@ -978,7 +978,7 @@ func (vc *viewerController) mountEmptyCard() {
 	card.Children(func() {
 		ui.Icon(icons.Image()).Style(
 			s.Size(20),
-			s.TextColor(func() s.Color { return vc.tokens.Get().Text.Muted }),
+			paintutil.MutedText(vc.tokens),
 		)
 		ui.Text(func() string {
 			item := vc.itemSig.Get()
@@ -990,8 +990,8 @@ func (vc *viewerController) mountEmptyCard() {
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerUnavailable", nil)
 		}).Style(
-			s.FontSize(func() float32 { return vc.tokens.Get().Typography.Body }),
-			s.TextColor(func() s.Color { return vc.tokens.Get().Text.Primary }),
+			paintutil.BodySize(vc.tokens),
+			paintutil.PrimaryText(vc.tokens),
 			s.LineHeight(1.5),
 		)
 	})

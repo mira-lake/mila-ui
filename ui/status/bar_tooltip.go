@@ -417,10 +417,7 @@ func (ctrl *barTooltipController) mountOverlay(
 						s.FontFeatures("tnum"),
 						s.SingleLine(true),
 						s.Ellipsis("…"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-						}),
+						paintutil.Caption(tokens),
 					)
 				})
 

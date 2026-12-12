@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -338,9 +339,7 @@ func renderTextPanelBody(
 							s.Width(13),
 							s.Height(13),
 							s.Shrink(0),
-							s.Dynamic(func() s.Attr {
-								return s.TextColor(d.tokens.Get().Status.Danger.Text)
-							}),
+							paintutil.DangerText(d.tokens),
 						).
 						AccessHidden(true)
 					errMsgEl = ui.Text(errMemo).
@@ -348,13 +347,7 @@ func renderTextPanelBody(
 							s.Grow(1),
 							s.MinWidth(0),
 							s.LineHeight(1.4),
-							s.Dynamic(func() s.Attr {
-								tok := d.tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Caption),
-									s.TextColor(tok.Status.Danger.Text),
-								)
-							}),
+							paintutil.DangerCaption(d.tokens),
 						).
 						Role(ui.RoleAlert)
 				})
@@ -383,13 +376,7 @@ func renderTextPanelBody(
 			ui.Text(t.readBusyText).Style(
 				s.SingleLine(true),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := d.tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Text.Muted),
-					)
-				}),
+				paintutil.Caption(d.tokens),
 			)
 		})
 	})

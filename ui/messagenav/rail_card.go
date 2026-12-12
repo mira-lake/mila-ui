@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -171,10 +172,7 @@ func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], readActiveID func
 		s.MinWidth(0),
 		s.MaxLines(3),
 		s.Ellipsis("…"),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-		}),
+		paintutil.PrimaryLabel(tokens),
 	)
 
 	ui.Show(func() bool { return p.entry.Get().Detail != "" }, func() {
@@ -184,10 +182,7 @@ func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], readActiveID func
 			s.MinWidth(0),
 			s.MaxLines(6),
 			s.Ellipsis("…"),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.Caption(tokens),
 		)
 	})
 }

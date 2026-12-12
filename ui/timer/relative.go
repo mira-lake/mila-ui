@@ -281,10 +281,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 	}
 
 	surface.PopoverWith(root, open, popOpts, func() {
-		ui.Text(func() string { return snapMemo.Get().label }).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-		}))
+		ui.Text(func() string { return snapMemo.Get().label }).Style(paintutil.Caption(tokens))
 		ui.Text(func() string { return snapMemo.Get().detail }).Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontFeatures("tnum"))

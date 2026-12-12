@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -174,10 +175,10 @@ func (card *detail) groups() {
 					Hidden(func() bool { return len(groups.Get()) == 1 && group().Title == "" && group().Subtitle == "" }).Children(func() {
 					ui.Text(func() string { return group().Title }).Hidden(func() bool { return group().Title == "" }).Style(
 						s.MinWidth(0), s.Shrink(1), s.SingleLine(true), s.Ellipsis("…"), s.FontWeight(600),
-						s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(func() s.Color { return tokens.Get().Text.Primary }))
+						paintutil.CaptionSize(tokens), paintutil.PrimaryText(tokens))
 					ui.Text(func() string { return group().Subtitle }).Hidden(func() bool { return group().Subtitle == "" }).Style(
 						s.Grow(1), s.Basis(0), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextAlign(s.End),
-						s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+						paintutil.Caption(tokens))
 				})
 				eachOccurrence("window", func() []Window { return group().Windows }, func(w Window) string { return w.ID }, func(key string, win func() Window, _ func() bool) {
 					card.window(key, win)
@@ -194,8 +195,8 @@ func (card *detail) window(key string, win func() Window) {
 	})
 	label := func() string { return win().Label }
 	note := func() string { return data.Get().proj.InlineNote }
-	caption := s.Of(s.SingleLine(true), s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.LineHeight(theme.LineHeightCaption))
-	muted := s.Of(caption, s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
+	caption := s.Of(s.SingleLine(true), paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption))
+	muted := s.Of(caption, paintutil.MutedText(tokens))
 	ui.Column().Key(key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Baseline), s.Gap(theme.SpaceControl)).Children(func() {
 			ui.Row().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Overflow(s.Clip), s.Align(s.Baseline), s.Gap(5)).Children(func() {

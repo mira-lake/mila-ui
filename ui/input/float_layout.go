@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -119,7 +120,7 @@ func (l floatLabel) overlay(insets func() s.Attr, pose func() inputcore.FloatLab
 		label.BaseStyle(floatLabelTextBase).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Style(
-				s.Dynamic(func() s.Attr { return s.FontSize(l.state.tokens.Get().Typography.Body) }),
+				paintutil.BodySize(l.state.tokens),
 				s.Dynamic(l.color),
 				ui.LivePose(func() s.Transform {
 					tr := pose()

@@ -343,7 +343,7 @@ func (v *view) status() {
 			case "Unsaved":
 				ui.Row().Style(s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 					ui.Box().Style(s.Size(6), s.Radius(theme.RadiusPill), s.Dynamic(func() s.Attr { return s.Background(v.tokens.Get().Status.Warning.Mark) })).AccessHidden(true)
-					ui.Text(v.label(key)).Style(s.SingleLine(true), s.Dynamic(func() s.Attr { return s.TextColor(v.tokens.Get().Text.Secondary) }))
+					ui.Text(v.label(key)).Style(s.SingleLine(true), paintutil.SecondaryText(v.tokens))
 				})
 			default:
 				ui.Text("·").AccessHidden(true)

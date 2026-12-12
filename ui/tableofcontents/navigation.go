@@ -156,10 +156,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 		headerStyle := []s.Attr{
 			s.FontWeight(s.Semibold),
 			s.MarginBottom(10),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.Caption(tokens),
 		}
 		switch {
 		case labelR != nil:

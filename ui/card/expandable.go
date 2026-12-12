@@ -509,10 +509,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 						ui.Text(readDesc).Style(
 							s.MinWidth(0),
 							s.SingleLine(true),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-							}),
+							paintutil.Caption(tokens),
 						).Hidden(func() bool { return readDesc() == "" })
 					})
 

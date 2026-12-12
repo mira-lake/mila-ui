@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -153,10 +154,7 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 						s.MinWidth(0),
 						s.Shrink(1),
 						s.SingleLine(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-						}),
+						paintutil.Caption(tokens),
 					).Tooltip(func() string { return formattedMemo.Get()[1] }).Hidden(func() bool { return readValueLabel() == "" })
 
 					ui.Text(func() string { return formattedMemo.Get()[0] }).Style(
@@ -186,10 +184,7 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 					s.MinWidth(0),
 					s.SingleLine(true),
 					s.FontFeatures("tnum"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Tertiary))
-					}),
+					paintutil.Caption(tokens),
 				).Tooltip(readDetail).Hidden(func() bool { return readDetail() == "" })
 
 				ui.Text(readMeta).Style(

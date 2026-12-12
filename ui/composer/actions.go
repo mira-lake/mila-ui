@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -235,16 +236,13 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 					if active {
 						labelWeight = 500
 					}
-					ui.Text(a.Label).Style(s.Grow(1), s.MinWidth(0), s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
-					}), s.FontWeight(s.Weight(labelWeight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+					ui.Text(a.Label).Style(s.Grow(1), s.MinWidth(0), paintutil.PrimaryLabel(tokens), s.FontWeight(s.Weight(labelWeight)), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 					if a.Shortcut != "" {
-						ui.Text(a.Shortcut).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Micro }), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
+						ui.Text(a.Shortcut).Style(paintutil.MicroSize(tokens), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
 					}
 				})
 				if a.Description != "" {
-					ui.Text(a.Description).Style(s.FontSize(func() float32 { return tokens.Get().Typography.Caption }), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+					ui.Text(a.Description).Style(paintutil.CaptionSize(tokens), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 				}
 			})
 			if active {

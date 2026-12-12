@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -73,19 +74,14 @@ func menuIdentityContent(
 			s.FontWeight(s.Semibold),
 			s.SingleLine(true),
 			s.MinWidth(0),
-			s.Dynamic(func() s.Attr {
-				return s.FontSize(tokens.Get().Typography.Body)
-			}),
+			paintutil.BodySize(tokens),
 		)
 		hasDetail := ui.NewMemo(func() bool { return readIdentity().Detail != "" })
 		ui.Show(hasDetail, func() {
 			ui.Text(func() string { return readIdentity().Detail }).Style(
 				s.SingleLine(true),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.Caption(tokens),
 			)
 		})
 	})
@@ -133,9 +129,7 @@ func styleIdentityTrigger(
 			s.Width(14),
 			s.Height(14),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				return s.TextColor(tokens.Get().Text.Muted)
-			}),
+			paintutil.MutedText(tokens),
 		).AccessHidden(true)
 	})
 }

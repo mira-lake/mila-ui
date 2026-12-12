@@ -420,10 +420,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			}
 			ui.Text(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "switchNotLoaded", nil)
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			})).Role(ui.RoleStatus)
+			}).Style(paintutil.Caption(tokens)).Role(ui.RoleStatus)
 		})
 
 		ui.Show(fieldKnown, func() {

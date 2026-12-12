@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -481,13 +482,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		ui.Show(func() bool { return faultMsgMemo.Get() != "" }, func() {
 			t := ui.Text(faultMsgMemo).Style(
 				s.LineHeight(1.5),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Status.Danger.Text),
-					)
-				}),
+				paintutil.DangerCaption(tokens),
 			)
 			errTextEl = t
 			if primaryEl.Valid() {
