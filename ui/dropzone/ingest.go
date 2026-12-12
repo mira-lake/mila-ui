@@ -17,7 +17,7 @@ func (s *State) AddPaths(paths []string) []Item {
 	if s == nil || s.core.Closed() || len(paths) == 0 {
 		return nil
 	}
-	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), s.rules, nil)
+	cands, skippedDirs := preparePathsWithStats(paths, s.effectiveLocale(), s.rules, pathPreparation{})
 	if len(cands) == 0 && skippedDirs > 0 {
 		s.SetError(s.msg("dropzoneFoldersUnsupported", nil))
 		return nil
@@ -48,21 +48,17 @@ func (s *State) AddPNGBytes(name string, pngData []byte) (Item, bool) {
 // assigns unique item identities, decodes bounded image thumbnails, and starts uploads when configured.
 // Call AddCandidates on the State's owning UI thread (or single-threaded headlessly).
 func (s *State) AddCandidates(incoming []Candidate) []Item {
-	return s.addCandidates(incoming, false)
+	out, _ := s.addCandidates(incoming, false)
+	return out
 }
 
-func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) []Item {
-	if s == nil || s.core.Closed() || len(incoming) == 0 {
-		releasePreparedCandidates(incoming)
-		return nil
-	}
-	single := s.rules.SingleFile
-	upload := s.rules.OnUpload
+// Copy validation rules and disk identities before a batch leaves the UI thread.
+func (s *State) batchAdmitter() *dropzonecore.BatchAdmitter {
 	existing := s.core.LiveItems()
-	admitter := dropzonecore.NewBatchAdmitter(
+	return dropzonecore.NewBatchAdmitter(
 		dropzonecore.ValidationPolicy{
 			Accept:     s.rules.Accept,
-			SingleFile: single,
+			SingleFile: s.rules.SingleFile,
 			MaxFiles:   s.rules.MaxFiles,
 			MaxSize:    s.rules.MaxSize,
 		},
@@ -75,6 +71,29 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 			return dropzonecore.PathIdentity{Path: it.Path, Size: it.Size, ModNano: it.ModNano}, true
 		},
 	)
+}
+
+func (cand Candidate) validationInput() dropzonecore.CandidateInput {
+	return dropzonecore.CandidateInput{
+		Name:      cand.Name,
+		Path:      cand.Path,
+		MIMEType:  cand.MIMEType,
+		Size:      cand.Size,
+		DataLen:   int64(len(cand.Data)),
+		ModNano:   cand.modNano,
+		Source:    dropzonecore.SourceKind(cand.Source),
+		ReadError: cand.ReadError,
+	}
+}
+
+func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) ([]Item, int) {
+	if s == nil || s.core.Closed() || len(incoming) == 0 {
+		releasePreparedCandidates(incoming)
+		return nil, 0
+	}
+	single := s.rules.SingleFile
+	upload := s.rules.OnUpload
+	admitter := s.batchAdmitter()
 	added := make([]dropzonecore.Entry[*ui.Bitmap], 0, min(len(incoming), admitter.Room()))
 	offered := make(map[*ui.Bitmap]*candidatePreparation)
 	for _, cand := range incoming {
@@ -82,16 +101,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		if s.core.Closed() {
 			continue
 		}
-		admitted, decision := admitter.Evaluate(dropzonecore.CandidateInput{
-			Name:      cand.Name,
-			Path:      cand.Path,
-			MIMEType:  cand.MIMEType,
-			Size:      cand.Size,
-			DataLen:   int64(len(cand.Data)),
-			ModNano:   cand.modNano,
-			Source:    dropzonecore.SourceKind(cand.Source),
-			ReadError: cand.ReadError,
-		})
+		admitted, decision := admitter.Evaluate(cand.validationInput())
 		if decision != dropzonecore.AdmitOK {
 			continue
 		}
@@ -166,7 +176,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 		}
 	}
 	if s.core.Closed() {
-		return nil
+		return nil, 0
 	}
 
 	switch {
@@ -187,7 +197,7 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	}
 
 	if len(added) == 0 {
-		return nil
+		return nil, 0
 	}
 
 	if single && !fromPreparationQueue {
@@ -227,12 +237,12 @@ func (s *State) addCandidates(incoming []Candidate, fromPreparationQueue bool) [
 	}
 	s.bump()
 	if fromPreparationQueue {
-		return nil // The view observes State directly and needs no extra data copies.
+		return nil, len(added) // Report the accepted count without cloning payloads.
 	}
 
 	out := make([]Item, len(added))
 	for i := range added {
 		out[i] = itemFromEntry(added[i].Clone())
 	}
-	return out
+	return out, len(added)
 }

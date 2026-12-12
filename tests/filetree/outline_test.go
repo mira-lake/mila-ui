@@ -58,6 +58,52 @@ func TestFileTreeReadsRejectMovedAndOtherSourceNodes(t *testing.T) {
 	}
 }
 
+func TestCancelReadsOnlyPublishesChanges(t *testing.T) {
+	st := outlineTestTree()
+	st.SetSelected("one")
+	runs := 0
+	h := testkit.New(t, func() {
+		ui.Effect(func() {
+			_ = st.SelectedValue()
+			runs++
+		})
+		filetree.FileTree(&st, filetree.Options{})
+	}, testkit.WithSize(500, 400))
+	dir := st.Nodes[1]
+	read := st.Begin(dir)
+	h.Frame()
+	if runs == 0 || !dir.Loading || read.Request == 0 {
+		t.Fatal("directory read did not start with a mounted subscriber")
+	}
+	before := runs
+	st.CancelReads()
+	h.Frame()
+	if dir.Loading || dir.Request != 0 || runs == before || st.Apply(read, nil, "") {
+		t.Fatal("cancel did not publish the reset and reject the old result")
+	}
+	before = runs
+	st.CancelReads()
+	st.Subscription(false, true, false, "")
+	h.Frame()
+	if runs != before {
+		t.Errorf("idle cancellation reran subscribers %d times", runs-before)
+	}
+	if st.Selected != "one" || !st.Nodes[0].Expanded || !h.HasText("one.go") {
+		t.Fatal("cancellation discarded loaded rows or selection")
+	}
+
+	// A host snapshot can have a loading indicator without a local attempt.
+	dir.Loading = true
+	st.Invalidate()
+	h.Frame()
+	before = runs
+	st.CancelReads()
+	h.Frame()
+	if dir.Loading || runs == before {
+		t.Fatal("cancellation overlooked a host-supplied loading indicator")
+	}
+}
+
 func TestFileTreeActionReceiptsAndOriginalDraft(t *testing.T) {
 	st := outlineTestTree()
 	var q filetree.FileTreeActionRequest

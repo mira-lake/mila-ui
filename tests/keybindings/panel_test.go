@@ -504,6 +504,62 @@ func TestJSONDialogResetAndFormatEdgeCases(t *testing.T) {
 	}
 }
 
+func TestPanelRecorderAcrossBreakpoint(t *testing.T) {
+	for _, recordFirst := range []bool{false, true} {
+		name := "start after resize"
+		if recordFirst {
+			name = "resize while recording"
+		}
+		t.Run(name, func(t *testing.T) {
+			host := newTestHost()
+			defer host.state.Close()
+			item := host.items[0]
+			host.state.SetQuery(item.Title)
+			tt := testkit.New(t, func() {
+				keybindings.Panel(&host.state, host.dataSig, host.options())
+			}, testkit.WithSize(800, 600))
+			tt.SetLocale("en")
+			tt.Frame()
+
+			rec := host.state.Recorder(item.ID)
+			label := item.Title + ": " + item.Chord.Spoken(shortcut.PlatformAuto)
+			start := func() {
+				t.Helper()
+				node, ok := tt.AccessByRole(ui.RoleButton, label)
+				if !ok || node.Disabled || !node.Focusable {
+					t.Fatalf("recorder present=%v disabled=%v focusable=%v", ok, node.Disabled, node.Focusable)
+				}
+				clickControl(t, tt, ui.RoleButton, label)
+				if !rec.Recording() {
+					t.Fatal("click did not start recording")
+				}
+			}
+			if recordFirst {
+				start()
+			}
+			for _, width := range []float32{560, 559, 560, 559} {
+				tt.Resize(width, 600)
+				tt.Frame()
+				if host.state.Recorder(item.ID) != rec || rec.Recording() != recordFirst {
+					t.Fatalf("recorder changed at width %v, recording=%v", width, rec.Recording())
+				}
+				if !recordFirst {
+					start()
+					tt.Key(0, ui.KeyEscape)
+				}
+			}
+			if !recordFirst {
+				start()
+			}
+			tt.Key(ui.Cmd, ui.KeyU)
+			tt.Frame()
+			if rec.Recording() || !host.items[0].Chord.Equal(shortcut.NewChord(ui.Cmd, ui.KeyU)) {
+				t.Fatalf("failed to update %s after resizing, got %v", item.ID, host.items[0].Chord)
+			}
+		})
+	}
+}
+
 func TestNarrowLayoutTouchActionsCloseAndIdleSettle(t *testing.T) {
 	host := newTestHost()
 	defer host.state.Close()

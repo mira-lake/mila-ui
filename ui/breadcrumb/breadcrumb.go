@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -806,7 +807,7 @@ func breadcrumbNativeLink(
 				return
 			}
 			tok := tokens.Peek()
-			if nt := p.Theme(); nt != nil && !nativeThemeMatchesTokens(nt, tok) {
+			if nt := p.Theme(); nt != nil && !paintutil.MatchesNativeTheme(nt, tok) {
 				tok = theme.TokensPtrFor(nt)
 			}
 			ink := tok.Text.Muted

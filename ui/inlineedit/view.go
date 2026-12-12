@@ -55,13 +55,14 @@ type Options struct {
 	OnCancel             func(Request)
 	OnAccept             func(Change)
 	// Non-nil Func fields override the corresponding values reactively.
-	StateFunc     func() *State
-	TextFunc      func() string
-	ReadOnlyFunc  func() bool
-	PresetsFunc   func() []Preset
-	OnRequestFunc func() func(Request)
-	OnAcceptFunc  func() func(Change)
-	OnCancelFunc  func() func(Request)
+	StateFunc       func() *State
+	TextFunc        func() string
+	DescriptionFunc func() string
+	ReadOnlyFunc    func() bool
+	PresetsFunc     func() []Preset
+	OnRequestFunc   func() func(Request)
+	OnAcceptFunc    func() func(Change)
+	OnCancelFunc    func() func(Request)
 }
 
 var full = st.Of(st.Width(st.Fill), st.MinWidth(0))
@@ -83,6 +84,13 @@ func (o Options) text() string {
 		return o.TextFunc()
 	}
 	return o.Text
+}
+
+func (o Options) description() string {
+	if o.DescriptionFunc != nil {
+		return o.DescriptionFunc()
+	}
+	return o.Description
 }
 
 func (o Options) readOnly() bool {
@@ -174,7 +182,7 @@ func View(state *State, o Options) ui.Element {
 		ui.DynamicOn(owner, func(s *State) {
 			reading := theme.Style(o.readingStyle)
 			if s == nil {
-				ui.Text(o.text).Style(full, reading).Selectable().Description(o.Description)
+				ui.Text(o.text).Style(full, reading).Selectable().Description(o.description)
 				return
 			}
 			v := &documentView{Options: o, state: s, owner: owner, root: root, locale: c.Locale, hidden: c.WindowHidden(), suspended: ui.NewSignal(false), reduced: motion.Reduced(o.ReduceMotion)}

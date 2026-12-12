@@ -3,7 +3,6 @@ package filetree
 import (
 	"math"
 	"runtime"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -247,7 +246,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		m := rt.boundModel
 		stop := cur.reduced || !cur.highlight || !cur.winActive || cur.winHidden ||
 			cur.ownDis || cur.ancDis || (seenRowInView && !cur.inView) ||
-			m == nil || m.revealSweepKey != key
+			m == nil || rt.revealSweepKey != key
 		if stop {
 			hadActive := cancelSweepTimer != nil || sweepPainted
 			stopSweepTimer()
@@ -272,13 +271,13 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		// cleanly on disabled/hidden/inactive/offscreen/reduced.
 		sweepContinued := false
 		if m != nil && !rt.reduced.Peek() && ui.Untrack(rt.readRevealHighlight) &&
-			m.revealSweepKey == key && !rt.probe.SyncDisabled() && !rt.liveDisabled() &&
+			rt.revealSweepKey == key && !rt.probe.SyncDisabled() && !rt.liveDisabled() &&
 			paintutil.PaintActive(rt.c, bounds, p.Visible()) {
-			if m.revealSweepArmed {
-				m.revealSweepArmed = false
-				m.revealSweep.Trigger(key.ID, p.Now())
+			if rt.revealSweepArmed {
+				rt.revealSweepArmed = false
+				rt.revealSweep.Trigger(key.ID, p.Now())
 			}
-			if elapsed, ok := m.revealSweep.ActiveFor(key.ID, p.Now(), paintutil.RevealSweepDuration); ok {
+			if elapsed, ok := rt.revealSweep.ActiveFor(key.ID, p.Now(), paintutil.RevealSweepDuration); ok {
 				ink := tok.Selection.Mark
 				if pt := p.Theme(); pt != nil {
 					ink = pt.Resolve(ink)
@@ -287,8 +286,9 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 					sweepContinued = true
 					sweepPainted = true
 					if cancelSweepTimer == nil {
-						d := fileTreeSweepInterval(pace.Peek(), p.Accelerated())
-						cancelSweepTimer = rt.c.After(d, func() {
+						fps := pace.Peek().EffectiveFPS(p.Accelerated())
+						d, _ := motion.FrameInterval(float64(fps))
+						cancelSweepTimer = rt.c.After(motion.FrameDelayOrDefault(d), func() {
 							cancelSweepTimer = nil
 							if !rowAlive || !rt.alive || !rowEl.Valid() {
 								return
@@ -428,7 +428,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				m.dirPress = nil
 				rt.multiHeldKey = Item{}
 				rt.multiHeldState = nil
-				if m.drag != nil {
+				if m.drag != nil && m.drag.rt == rt {
 					m.drag.pressed = false
 					m.drag.active = false
 				}
@@ -479,15 +479,14 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 				m.dirPress = nil
 				return
 			}
-			m.dirPressGen++
-			m.dirPress = &dirClickCandidate{key: key, gen: m.dirPressGen}
+			m.dirPress = &dirClickCandidate{key: key, owner: rt}
 		case ui.PointerCancel:
 			rowPrimaryPressed = false
 			m.dirPress = nil
 			rt.multiHeldKey = Item{}
 			rt.multiHeldState = nil
 			rt.rejectNextTreeChange = false
-			if m.drag != nil {
+			if m.drag != nil && m.drag.rt == rt {
 				m.drag.pressed = false
 				m.drag.active = false
 			}
@@ -510,8 +509,8 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 					rt.rejectNextTreeChange = false
 				})
 			}
-			wasDragged := m.drag != nil && m.drag.active
-			if m.drag != nil {
+			wasDragged := m.drag != nil && m.drag.rt == rt && m.drag.active
+			if m.drag != nil && m.drag.rt == rt {
 				m.drag.pressed = false
 				m.drag.active = false
 			}
@@ -536,7 +535,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			if validPrimary && inBounds && ev.Clicks == 2 && ev.Mods == 0 && !rt.c.FocusTakesText() {
 				rt.submitRow(st, m, key, false)
 			}
-			if cand == nil || cand.key != key || cand.dragged || ev.Mods != 0 {
+			if cand == nil || cand.owner != rt || cand.key != key || ev.Mods != 0 {
 				return
 			}
 			if !rt.canActFor(st, m) || ui.Untrack(rt.readFolderClick) == FileTreeFolderClickSelectOnly {
@@ -1229,16 +1228,6 @@ func (rt *treeRuntime) mountRowAccessories(key Item, supportingInk func() s.Colo
 			}
 		})
 	})
-}
-
-func fileTreeSweepInterval(pace motion.FramePace, accelerated bool) time.Duration {
-	if fps := pace.EffectiveFPS(accelerated); fps > 0 {
-		d := time.Duration(float64(time.Second) / float64(fps))
-		if d > 0 {
-			return d
-		}
-	}
-	return 16 * time.Millisecond
 }
 
 func fileTreeAllMod() ui.Modifiers {

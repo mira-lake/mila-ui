@@ -42,7 +42,22 @@ func releasePreparedBatch(batch *asyncPreparedBatch) {
 // It reports whether the batch was admitted; busy or oversized batches surface
 // a localized error on State and return false.
 func (s *State) EnqueuePaths(c *ui.Context, paths []string) bool {
-	if s == nil || s.core.Closed() || len(paths) == 0 {
+	return s.EnqueuePickedPaths(c, paths, nil, nil, nil)
+}
+
+// EnqueuePickedPaths queues a file dialog result with the same admission and
+// ordering guarantees as EnqueuePaths. Preview decoding is limited by the
+// available slots at admission. Delivery validates metadata against live rules.
+//
+// Close done to cancel just this request. A pure valid predicate runs on the UI
+// thread before admission and again before delivery. After delivery applied
+// receives the number of rows added, including zero for a refused selection.
+// Requests canceled or refused at admission skip applied. The done, valid and
+// applied arguments are optional. With nil c, call DrainAsync or FlushAsync
+// on the owning thread for delivery.
+func (s *State) EnqueuePickedPaths(c *ui.Context, paths []string, done <-chan struct{}, valid func() bool, applied func(int)) bool {
+	pick := pickerGuard{done: done, valid: valid, applied: applied}
+	if s == nil || s.core.Closed() || len(paths) == 0 || !pick.current() {
 		return false
 	}
 	if len(paths) > maxPreparationPaths {
@@ -63,9 +78,9 @@ func (s *State) EnqueuePaths(c *ui.Context, paths []string) bool {
 		copied[i] = strings.Clone(path)
 	}
 	locale := s.effectiveLocale()
-	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(c, lease, func() ([]Candidate, string) {
-		cands, skippedDirs := preparePathsWithStats(copied, locale, rules, lease)
+	plan := pathPreparation{lease: lease, done: done, admitter: s.batchAdmitter()}
+	s.startPreparation(c, lease, pick, func() ([]Candidate, string) {
+		cands, skippedDirs := preparePathsWithStats(copied, locale, Rules{}, plan)
 		if len(cands) == 0 && skippedDirs > 0 {
 			return cands, "dropzoneFoldersUnsupported"
 		}
@@ -93,7 +108,7 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) boo
 	copied := bytes.Clone(pngBytes)
 	locale := s.effectiveLocale()
 	rules := Rules{Accept: s.rules.Accept, MaxSize: s.rules.MaxSize}
-	s.startPreparation(c, lease, func() ([]Candidate, string) {
+	s.startPreparation(c, lease, pickerGuard{}, func() ([]Candidate, string) {
 		cand, ok, invalid := preparePNGBytes(copiedName, copied, locale, rules, lease)
 		if ok {
 			return []Candidate{cand}, ""
@@ -160,13 +175,32 @@ func (s *State) PasteClipboard(c *ui.Context, allowWithText bool) bool {
 	return false
 }
 
-func (s *State) startPreparation(c *ui.Context, lease *preparationLease, prepare func() ([]Candidate, string)) {
+type pickerGuard struct {
+	done    <-chan struct{}
+	valid   func() bool
+	applied func(int)
+}
+
+func pickerCanceled(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p pickerGuard) current() bool {
+	return !pickerCanceled(p.done) && (p.valid == nil || p.valid())
+}
+
+func (s *State) startPreparation(c *ui.Context, lease *preparationLease, pick pickerGuard, prepare func() ([]Candidate, string)) {
 	s.asyncMu.Lock()
 	if s.asyncCancel == nil {
 		s.asyncCancel = make(chan struct{})
 	}
 	lease.SetCancel(s.asyncCancel)
-	batch := &asyncPreparedBatch{lease: lease}
+	batch := &asyncPreparedBatch{lease: lease, pick: pick}
 	s.asyncBatches = append(s.asyncBatches, batch)
 	s.asyncInFlight++
 	_ = s.condLocked()
@@ -179,17 +213,19 @@ func (s *State) startPreparation(c *ui.Context, lease *preparationLease, prepare
 		var errorKey string
 		select {
 		case prepareWorkerSem <- struct{}{}:
-			if !lease.Canceled() {
+			if !lease.Canceled() && !pickerCanceled(pick.done) {
 				prepared, errorKey = prepare()
 			}
 			<-prepareWorkerSem
 		case <-lease.CancelChannel():
+		case <-pick.done:
 		}
 		s.finishAsyncBatch(c, batch, prepared, errorKey)
 	}()
 }
 
 type asyncPreparedBatch struct {
+	pick       pickerGuard
 	candidates []Candidate
 	lease      *preparationLease
 	ready      bool
@@ -298,13 +334,21 @@ func (s *State) drainAsync() bool {
 		}
 		s.asyncMu.Unlock()
 
+		if !batch.pick.current() || batch.lease.Canceled() {
+			releasePreparedBatch(batch)
+			continue
+		}
+		var count int
 		if len(batch.candidates) > 0 {
-			s.addCandidates(batch.candidates, true)
+			_, count = s.addCandidates(batch.candidates, true)
 			applied = true
 		} else if batch.errorKey != "" {
 			s.SetError(s.msg(batch.errorKey, nil))
 			applied = true
 		}
 		batch.lease.Release()
+		if batch.pick.applied != nil && !batch.lease.Canceled() && !pickerCanceled(batch.pick.done) {
+			batch.pick.applied(count)
+		}
 	}
 }

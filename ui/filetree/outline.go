@@ -2,10 +2,12 @@ package filetree
 
 import (
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
@@ -147,11 +149,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 		rt.multiHeldState = nil
 		rt.rejectNextTreeChange = false
 		if m := rt.boundModel; m != nil {
-			m.dirPress = nil
-			if m.drag != nil {
-				m.drag.active = false
-				m.drag.pressed = false
-			}
+			m.cancelPress(rt)
 		}
 		syncSignal(rt.dragActiveSig, false)
 	})
@@ -215,7 +213,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 			rt.multiHeldKey = Item{}
 			rt.multiHeldState = nil
 			rt.rejectNextTreeChange = false
-			if m.drag != nil {
+			if m.drag != nil && m.drag.rt == rt {
 				m.drag.active = false
 				m.drag.pressed = false
 			}
@@ -347,6 +345,14 @@ type hoverCandidate struct {
 	guardVer uint64
 }
 
+// String returns the compact key shown in the automation tree.
+func (c hoverCandidate) String() string {
+	ref := c.key.Ref
+	return keyutil.HashKey("filetree-hover-", c.key.ID,
+		ref.Server, ref.Session, ref.Root, ref.Source, ref.Window, ref.Path,
+		strconv.FormatUint(c.ver, 10), strconv.FormatUint(c.gen, 10), strconv.FormatUint(c.guardVer, 10))
+}
+
 func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 	hoverLayer := ui.Box().Style(
 		s.Position(s.Absolute), s.Insets(0),
@@ -422,12 +428,11 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 						return s.Of(s.Opacity(0))
 					}
 					top := rb.Y - hb.Y
+					gap := (hb.X + hb.W) - (rb.X + rb.W)
 					if rtl {
-						left := max(float32(0), (rb.X-hb.X)+endInset)
-						return s.Of(s.Top(top), s.Height(rb.H), s.Left(left))
+						gap = rb.X - hb.X
 					}
-					right := max(float32(0), (hb.X+hb.W)-(rb.X+rb.W)+endInset)
-					return s.Of(s.Top(top), s.Height(rb.H), s.Right(right))
+					return s.Of(s.Top(top), s.Height(rb.H), s.InsetEnd(max(0, gap+endInset)))
 				}),
 			).Role(ui.RoleNone)
 
@@ -587,14 +592,20 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 					lb = slot.LayoutBounds()
 				}
 				if hb.W > 0 && lb.W > 0 && lb.H > 0 {
+					// Convert the committed slot to a logical inset. A direction
+					// change alone mirrors that inset before new bounds exist.
+					start := lb.X - hb.X
+					if rt.rtlReader.Peek() {
+						start = hb.X + hb.W - (lb.X + lb.W)
+					}
 					return s.Of(
-						s.Top(lb.Y-hb.Y), s.Left(lb.X-hb.X),
+						s.Top(lb.Y-hb.Y), s.InsetStart(start),
 						s.Width(lb.W), s.MinHeight(lb.H),
 						s.Justify(s.Center),
 					)
 				}
 				return s.Of(
-					s.Top(0), s.Left(fileTreeIndent), s.Right(fileTreeEdge),
+					s.Top(0), s.InsetStart(fileTreeIndent), s.InsetEnd(fileTreeEdge),
 					s.MinHeight(max(fileTreeRowHeight(rt.readDensity()), 28)),
 					s.Justify(s.Center),
 				)
@@ -643,13 +654,16 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 	tr := rt.tr
 	flat := flatRowList(m.flatItems())
 
-	if m.resumeTop != (Item{}) {
-		if tr != nil && tr.Valid() {
-			if i := filetreecore.RowIndex(flat, 0, m.resumeTop); i >= 0 {
-				tr.ScrollTo(i, s.Start)
-			}
+	// Initial selection is reconciled before TreeBase exists. Defer the
+	// scroll until mount, giving explicit navigation priority over resuming.
+	if m.scrollReveal != (Item{}) || m.reveal != (Item{}) || st.Selected != m.selected {
+		rt.scrollRequested = true
+		rt.resumeTop = Item{}
+	} else if rt.resumeTop != (Item{}) && tr != nil && tr.Valid() {
+		if i := filetreecore.RowIndex(flat, 0, rt.resumeTop); i >= 0 {
+			tr.ScrollTo(i, s.Start)
 		}
-		m.resumeTop = Item{}
+		rt.resumeTop = Item{}
 	}
 
 	if m.restore != (Item{}) {
@@ -680,14 +694,11 @@ func (rt *treeRuntime) reconcileScrollAndSelection(st *State, m *fileTreeModel) 
 		m.selected, m.reveal = st.Selected, Item{}
 	}
 
-	if m.scrollReveal != (Item{}) {
-		target := m.scrollReveal
-		m.scrollReveal = Item{}
-		if tr != nil && tr.Valid() {
-			if i := filetreecore.RowIndex(flat, 0, target); i >= 0 {
-				tr.ScrollTo(i, 0)
-			}
+	if m.scrollReveal != (Item{}) && tr != nil && tr.Valid() {
+		if i := filetreecore.RowIndex(flat, 0, m.scrollReveal); i >= 0 {
+			tr.ScrollTo(i, 0)
 		}
+		m.scrollReveal = Item{}
 	}
 
 	if rt.isAvailableNow() && m.focusEdit && m.editAction == FileTreeRename && m.scrolledDraft != m.editGen {

@@ -134,6 +134,7 @@ func sentinelDisabledNow(host, sentinel ui.Element) bool {
 	return !ok
 }
 
+// DisabledNow checks the current disabled state before dispatch.
 func (p *disabledProbe) DisabledNow() bool {
 	if p == nil {
 		return false
@@ -233,6 +234,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -242,6 +244,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -274,6 +277,7 @@ func (p *disabledProbe) sampleTheme(wantTheme *ui.Theme, post func(func())) {
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -281,6 +285,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil {
 		return false
@@ -291,6 +296,7 @@ func (p *disabledProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false

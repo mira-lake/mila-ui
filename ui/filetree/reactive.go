@@ -32,6 +32,7 @@ type itemSet struct {
 	items map[Item]struct{}
 }
 
+// Has reports whether the set contains the item.
 func (set *itemSet) Has(k Item) bool {
 	if set == nil || len(set.items) == 0 {
 		return false
@@ -40,6 +41,7 @@ func (set *itemSet) Has(k Item) bool {
 	return ok
 }
 
+// Len returns the number of items in the set.
 func (set *itemSet) Len() int {
 	if set == nil {
 		return 0
@@ -47,6 +49,7 @@ func (set *itemSet) Len() int {
 	return len(set.items)
 }
 
+// All iterates over the items in the set.
 func (set *itemSet) All() iter.Seq[Item] {
 	return func(yield func(Item) bool) {
 		if set == nil || len(set.items) == 0 {
@@ -60,6 +63,7 @@ func (set *itemSet) All() iter.Seq[Item] {
 	}
 }
 
+// Add adds an item to the set.
 func (set *itemSet) Add(k Item) {
 	if set.items == nil {
 		set.items = make(map[Item]struct{})
@@ -67,18 +71,21 @@ func (set *itemSet) Add(k Item) {
 	set.items[k] = struct{}{}
 }
 
+// Remove removes an item from the set.
 func (set *itemSet) Remove(k Item) {
 	if set != nil && set.items != nil {
 		delete(set.items, k)
 	}
 }
 
+// Clear removes every item from the set.
 func (set *itemSet) Clear() {
 	if set != nil && set.items != nil {
 		clear(set.items)
 	}
 }
 
+// Slice returns the set members as a slice.
 func (set *itemSet) Slice() []Item {
 	if set == nil || len(set.items) == 0 {
 		return nil
@@ -90,6 +97,7 @@ func (set *itemSet) Slice() []Item {
 	return out
 }
 
+// EqualSet reports whether the reactive set has the same members.
 func (set *itemSet) EqualSet(other *ui.Set[Item]) bool {
 	if other == nil {
 		return set.Len() == 0
@@ -105,6 +113,7 @@ func (set *itemSet) EqualSet(other *ui.Set[Item]) bool {
 	return true
 }
 
+// CopyFromReactive replaces the selection with the current items from the reactive set.
 func (set *itemSet) CopyFromReactive(src *ui.Set[Item]) {
 	set.Clear()
 	if src == nil || src.PeekLen() == 0 {
@@ -524,6 +533,7 @@ type hostProbe struct {
 	lastNativeTok  *theme.Tokens
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	if p == nil {
 		return ui.NewSignal(false)
@@ -531,6 +541,7 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 	return p.disabled
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil || !p.alive || !p.syncEl.Valid() {
 		return false
@@ -539,6 +550,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return !ok
 }
 
+// Tokens returns the effective tokens for this subtree.
 func (p *hostProbe) Tokens(base *theme.Tokens) *theme.Tokens {
 	if p == nil || p.themeToks == nil {
 		return base
@@ -705,7 +717,7 @@ func watchElementRTL(c *ui.Context, el ui.Element) ui.Reader[bool] {
 		probe = ui.Row().
 			Style(
 				s.Position(s.Absolute),
-				s.Top(0), s.Left(0),
+				s.Top(0), s.InsetStart(0),
 				s.Width(2), s.Height(1),
 			).
 			PassThrough(true).

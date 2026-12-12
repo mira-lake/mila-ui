@@ -384,6 +384,9 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 			var dirRow, dirProbe ui.Element
 
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
+				if !dirRow.Valid() || !dirProbe.Valid() || !viewport.Valid() {
+					return
+				}
 				if !lane.disposed {
 					tok := paintTokens(p, tokens.Peek(), winActive.Peek())
 					lane.base, lane.accent = tok.Border.Hairline, tok.Selection.Mark
@@ -470,7 +473,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 				// Out-of-flow 2x1 probe resolves the effective subtree direction
 				// (honoring both window SetDirection and ancestor Direction overrides).
 				dirRow = ui.Row().Style(
-					s.Position(s.Absolute), s.Top(0), s.Left(0),
+					s.Position(s.Absolute), s.Top(0), s.InsetStart(0),
 					s.Width(2), s.Height(1),
 				).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				dirRow.Children(func() {
@@ -513,6 +516,75 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					})
 				}
 
+				mountRow := func(rowKey string, item rowView, view *ui.Memo[rowView]) {
+					get := func() rowView {
+						if view != nil {
+							return view.Get()
+						}
+						return item
+					}
+					b := ui.ButtonBase().Style(rowBaseStyle...).Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						v := get()
+						color := tok.Text.Muted
+						if v.isActive {
+							color = tok.Text.Primary
+						} else if v.isRead {
+							color = tok.Text.Secondary
+						}
+						return s.Of(
+							s.PaddingStart(24+v.indent),
+							s.TextColor(color),
+							s.Background(tok.RestingSurface(s.Transparent)),
+							s.Radius(tok.Radius.Control),
+							s.Hover(s.Background(tok.Surface.Hover)),
+							s.Pressed(s.Background(tok.Surface.Pressed)),
+						)
+					}))
+					st.rowSlots.Bind(rowKey, b)
+					ui.Effect(func() { tokens.Get().ConfigureFocusRing(b, false) })
+					if view != nil {
+						b.Label(func() string { return view.Get().label })
+						ui.Effect(func() {
+							if view.Get().isActive {
+								b.Current(ui.CurrentLocation)
+							} else {
+								b.Current(ui.CurrentNone)
+							}
+						})
+					} else {
+						b.Label(item.label)
+						if item.isActive {
+							b.Current(ui.CurrentLocation)
+						}
+					}
+					b.Children(func() {
+						var text ui.Element
+						if view == nil {
+							text = ui.Text(item.label)
+						} else {
+							text = ui.Text(func() string { return view.Get().label })
+						}
+						text.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
+							weight := s.Regular
+							if get().isActive {
+								weight = s.Semibold
+							}
+							return s.Of(s.FontSize(tokens.Get().Typography.Caption), s.FontWeight(weight))
+						}))
+					})
+					b.OnClick(func() {
+						if o.OnNavigate == nil {
+							return
+						}
+						id := item.id
+						if view != nil {
+							id = view.Peek().id
+						}
+						o.OnNavigate(id)
+					})
+					attachKeyNav(b, rowKey)
+				}
 				if snapMemo != nil {
 					keysMemo := ui.NewMemoFunc(func() []string {
 						return snapMemo.Get().keys
@@ -535,125 +607,14 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 							}
 						})
 
-						b := ui.ButtonBase().Style(append(slices.Clone(rowBaseStyle), s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							v := view.Get()
-							color := tok.Text.Muted
-							if v.isRead {
-								color = tok.Text.Secondary
-							}
-							if v.isActive {
-								color = tok.Text.Primary
-							}
-							return s.Of(
-								s.PaddingStart(24+v.indent),
-								s.TextColor(color),
-								s.Background(tok.RestingSurface(s.Transparent)),
-								s.Radius(tok.Radius.Control),
-								s.Hover(s.Background(tok.Surface.Hover)),
-								s.Pressed(s.Background(tok.Surface.Pressed)),
-							)
-						}))...).Label(func() string {
-							return view.Get().label
-						})
-
-						st.rowSlots.Bind(rowKey, b)
-						ui.Effect(func() {
-							tokens.Get().ConfigureFocusRing(b, false)
-						})
-						ui.Effect(func() {
-							if view.Get().isActive {
-								b.Current(ui.CurrentLocation)
-							} else {
-								b.Current(ui.CurrentNone)
-							}
-						})
-
-						b.Children(func() {
-							ui.Text(func() string {
-								return view.Get().label
-							}).Style(
-								s.Width(s.Fill),
-								s.MinWidth(0),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									weight := s.Regular
-									if view.Get().isActive {
-										weight = s.Semibold
-									}
-									return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(weight))
-								}),
-							)
-						})
-
-						b.OnClick(func() {
-							if o.OnNavigate != nil {
-								o.OnNavigate(view.Peek().id)
-							}
-						})
-						attachKeyNav(b, rowKey)
+						mountRow(rowKey, rowView{}, view)
 					})
 					return
 				}
-
 				for i, item := range staticSnap.items {
-					rowKey := staticSnap.keys[i]
-					indent := rowIndent(item.Level)
-					isActive := i == staticSnap.active
-					isRead := i < staticSnap.active
-					itemID := item.ID
-					itemLabel := item.Label
-
-					b := ui.ButtonBase().Style(append(slices.Clone(rowBaseStyle),
-						s.PaddingStart(24+indent),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							color := tok.Text.Muted
-							if isRead {
-								color = tok.Text.Secondary
-							}
-							if isActive {
-								color = tok.Text.Primary
-							}
-							return s.Of(
-								s.TextColor(color),
-								s.Background(tok.RestingSurface(s.Transparent)),
-								s.Radius(tok.Radius.Control),
-								s.Hover(s.Background(tok.Surface.Hover)),
-								s.Pressed(s.Background(tok.Surface.Pressed)),
-							)
-						}),
-					)...).Label(itemLabel)
-
-					st.rowSlots.Bind(rowKey, b)
-					ui.Effect(func() {
-						tokens.Get().ConfigureFocusRing(b, false)
-					})
-					if isActive {
-						b.Current(ui.CurrentLocation)
-					}
-
-					b.Children(func() {
-						weight := s.Regular
-						if isActive {
-							weight = s.Semibold
-						}
-						ui.Text(itemLabel).Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.FontWeight(weight),
-							s.Dynamic(func() s.Attr {
-								return s.FontSize(tokens.Get().Typography.Caption)
-							}),
-						)
-					})
-
-					b.OnClick(func() {
-						if o.OnNavigate != nil {
-							o.OnNavigate(itemID)
-						}
-					})
-					attachKeyNav(b, rowKey)
+					mountRow(staticSnap.keys[i], rowView{
+						id: item.ID, label: item.Label, indent: rowIndent(item.Level), isActive: i == staticSnap.active, isRead: i < staticSnap.active,
+					}, nil)
 				}
 			})
 		})

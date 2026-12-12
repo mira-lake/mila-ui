@@ -63,10 +63,11 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 	modeOptions := func() []radiocard.Option {
 		m := u.locale.Get()
 		v := selected.Get()
+		black := theme.AppearanceBlack
 		return []radiocard.Option{
 			{ID: string(theme.AppearanceLight), Label: m.modeLabel(theme.AppearanceLight), Description: m.presetLabel(resolvePresetInfo(theme.AppearanceLight, v.light))},
 			{ID: string(theme.AppearanceDark), Label: m.modeLabel(theme.AppearanceDark), Description: m.presetLabel(resolvePresetInfo(theme.AppearanceDark, v.dark))},
-			{ID: string(theme.AppearanceBlack), Label: m.modeLabel(theme.AppearanceBlack), Description: m.text("appearanceModeBlackSubtitle")},
+			{ID: string(black), Label: m.modeLabel(black), Description: m.text("appearanceModeBlackSubtitle")},
 		}
 	}
 	radiocard.RadioCards(modeVal, modeOptions, radiocard.Options{

@@ -744,7 +744,6 @@ type staleConflictKey struct {
 
 func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot], rowKey string) {
 	c := env.c
-	ownerCheck := func() any { return env.activeState.Peek() }
 
 	entryMemo := ui.NewMemoFunc(func() rowEntry {
 		return filteredMemo.Get().byRowKey[rowKey]
@@ -1019,270 +1018,129 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	rowHovered := ui.NewSignal(false)
 	row.OnHover(func(in bool) { rowHovered.Set(in) })
 
-	renderControl := func() {
-		shortcut.Recorder(rec.chordSig, &rec.state, recOpts)
-	}
-
-	showDesktopResetMemo := ui.NewMemo(func() bool {
-		if chordReadOnlyMemo.Get() || rec.state.Recording() {
-			return false
-		}
+	showReset := ui.NewMemo(func() bool {
 		it := entryMemo.Get().item
 		return !it.Custom && !it.Chord.Equal(it.Default)
 	})
-	showDesktopClearMemo := ui.NewMemo(func() bool {
-		if chordReadOnlyMemo.Get() || rec.state.Recording() {
-			return false
-		}
-		if entryMemo.Get().item.Chord.IsZero() {
-			return false
-		}
-		return rowHovered.Get() || row.FocusWithin()
+	showClear := ui.NewMemo(func() bool {
+		return !entryMemo.Get().item.Chord.IsZero()
 	})
+	editable := ui.NewMemo(func() bool {
+		return !chordReadOnlyMemo.Get() && !rec.state.Recording()
+	})
+	showDesktopReset := ui.NewMemo(func() bool {
+		return !env.isNarrow.Get() && editable.Get() && showReset.Get()
+	})
+	showDesktopClear := ui.NewMemo(func() bool {
+		return !env.isNarrow.Get() && editable.Get() && showClear.Get() && (rowHovered.Get() || row.FocusWithin())
+	})
+	showNarrowActions := ui.NewMemo(func() bool {
+		return editable.Get() && (showReset.Get() || showClear.Get())
+	})
+	hasConflict := ui.NewMemo(rec.state.HasConflict)
 
-	renderDesktopControl := func() {
-		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
-			ui.Show(showDesktopResetMemo, func() {
-				resetLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil) }
-				btn := button.Button(resetLabel, button.Options{
-					Icon: icons.RotateCcw(),
-					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						IconOnly:         true,
-						DisabledFunc:     chordReadOnlyMemo.Get,
-						ReduceMotionFunc: env.reduced.Get,
-					},
-				}).Tooltip(resetLabel).Style(
-					s.NoShrink(true),
-					s.Width(26),
-					s.Height(26),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(
-							s.TextColor(tok.Text.Muted),
-							s.Hover(s.TextColor(tok.Text.Primary)),
-							s.Focused(s.TextColor(tok.Text.Primary)),
-						)
-					}),
+	renderAction := func(label func() string, icon *ui.SVG, size float32, reason shortcut.ChangeReason) {
+		btn := button.Button(label, button.Options{
+			Icon: icon,
+			Style: button.Style{
+				Variant:          button.Quiet,
+				Size:             button.Small,
+				IconOnly:         true,
+				DisabledFunc:     chordReadOnlyMemo.Get,
+				ReduceMotionFunc: env.reduced.Get,
+			},
+		}).Tooltip(label).Style(
+			s.NoShrink(true),
+			s.Width(size),
+			s.Height(size),
+			s.Dynamic(func() s.Attr {
+				tok := env.tokens.Get()
+				return s.Of(
+					s.TextColor(tok.Text.Muted),
+					s.Hover(s.TextColor(tok.Text.Primary)),
+					s.Focused(s.TextColor(tok.Text.Primary)),
 				)
-				guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, env.readStateOwner)
-				btn.OnClick(func() {
-					if !guard.AllowClick() || ui.Untrack(env.activeState.Get) != st {
-						return
-					}
-					curItem := entryMemo.Peek().item
-					rec.state.Cancel()
-					handleChordChange(shortcut.ChangeDetail{
-						ID:       curItem.ID,
-						Scope:    curItem.Scope,
-						Previous: curItem.Chord,
-						Current:  curItem.Default,
-						Reason:   shortcut.ChangeReset,
-					})
-				})
-			})
-			ui.Show(showDesktopClearMemo, func() {
-				clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
-				btn := button.Button(clearLabel, button.Options{
-					Icon: icons.X(),
-					Style: button.Style{
-						Variant:          button.Quiet,
-						Size:             button.Small,
-						IconOnly:         true,
-						DisabledFunc:     chordReadOnlyMemo.Get,
-						ReduceMotionFunc: env.reduced.Get,
-					},
-				}).Tooltip(clearLabel).Style(
-					s.NoShrink(true),
-					s.Width(26),
-					s.Height(26),
-					s.Dynamic(func() s.Attr {
-						tok := env.tokens.Get()
-						return s.Of(
-							s.TextColor(tok.Text.Muted),
-							s.Hover(s.TextColor(tok.Text.Primary)),
-							s.Focused(s.TextColor(tok.Text.Primary)),
-						)
-					}),
-				)
-				guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, env.readStateOwner)
-				btn.OnClick(func() {
-					if !guard.AllowClick() || ui.Untrack(env.activeState.Get) != st {
-						return
-					}
-					curItem := entryMemo.Peek().item
-					rec.state.Cancel()
-					handleChordChange(shortcut.ChangeDetail{
-						ID:       curItem.ID,
-						Scope:    curItem.Scope,
-						Previous: curItem.Chord,
-						Reason:   shortcut.ChangeCleared,
-					})
-				})
-			})
-			renderControl()
+			}),
+		)
+		guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, env.readStateOwner)
+		btn.OnClick(func() {
+			if !guard.AllowClick() || env.activeState.Peek() != st {
+				return
+			}
+			it := entryMemo.Peek().item
+			rec.state.Cancel()
+			detail := shortcut.ChangeDetail{
+				ID:       it.ID,
+				Scope:    it.Scope,
+				Previous: it.Chord,
+				Reason:   reason,
+			}
+			if reason == shortcut.ChangeReset {
+				detail.Current = it.Default
+			}
+			handleChordChange(detail)
 		})
 	}
 
-	showNarrowActionsMemo := ui.NewMemo(func() bool {
-		if chordReadOnlyMemo.Get() || rec.state.Recording() {
-			return false
-		}
-		it := entryMemo.Get().item
-		return (!it.Custom && !it.Chord.Equal(it.Default)) || !it.Chord.IsZero()
-	})
-	showNarrowResetMemo := ui.NewMemo(func() bool {
-		it := entryMemo.Get().item
-		return !it.Custom && !it.Chord.Equal(it.Default)
-	})
-	showNarrowClearMemo := ui.NewMemo(func() bool {
-		return !entryMemo.Get().item.Chord.IsZero()
-	})
-	hasConflictMemo := ui.NewMemo(rec.state.HasConflict)
-
 	row.Children(func() {
-		ui.DynamicOn(env.isNarrow.Get, func(narrow bool) {
-			if narrow {
+		// Keep a single recorder mounted while the title, scope and actions
+		// move between lines. The recorder owns focus and any active capture.
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Justify(s.SpaceBetween),
+			s.Align(s.Center),
+			s.Dynamic(func() s.Attr {
+				if env.isNarrow.Get() {
+					return s.Gap(8)
+				}
+				return s.Gap(12)
+			}),
+		).Children(func() {
+			ui.Show(env.isNarrow, func() {
 				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Justify(s.SpaceBetween),
-					s.Align(s.Center),
-					s.Gap(8),
+					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
+				).Children(renderTitleContent)
+			}, func() {
+				ui.Row().Style(
+					s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8),
 				).Children(func() {
-					ui.Row().Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.Wrap(true),
-						s.Align(s.Center),
-						s.Gap(6),
-					).Children(renderTitleContent)
-					renderControl()
+					ui.Row().Style(s.MinWidth(176), s.Align(s.Center), s.Gap(6)).Children(renderTitleContent)
+					renderWhenSelect()
 				})
-
+			})
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+				ui.Show(showDesktopReset, func() {
+					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutReset", nil) }
+					renderAction(label, icons.RotateCcw(), 26, shortcut.ChangeReset)
+				})
+				ui.Show(showDesktopClear, func() {
+					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
+					renderAction(label, icons.X(), 26, shortcut.ChangeCleared)
+				})
+				shortcut.Recorder(rec.chordSig, &rec.state, recOpts)
+			})
+		})
+		ui.Show(env.isNarrow, func() {
+			ui.Row().Style(
+				s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(8),
+			).Children(func() {
 				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Justify(s.SpaceBetween),
-					s.Align(s.Center),
-					s.Gap(8),
-				).Children(func() {
-					ui.Row().Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.Wrap(true),
-						s.Align(s.Center),
-						s.Gap(6),
-					).Children(renderWhenSelect)
-
-					ui.Show(showNarrowActionsMemo, func() {
-						ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
-							ui.Show(showNarrowResetMemo, func() {
-								resetLabel := func() string { return kbTextIn(c, "ResetModified") }
-								btn := button.Button(resetLabel, button.Options{
-									Icon: icons.RotateCcw(),
-									Style: button.Style{
-										Variant:          button.Quiet,
-										Size:             button.Small,
-										IconOnly:         true,
-										DisabledFunc:     chordReadOnlyMemo.Get,
-										ReduceMotionFunc: env.reduced.Get,
-									},
-								}).Tooltip(resetLabel).Style(
-									s.Width(28),
-									s.Height(28),
-									s.Dynamic(func() s.Attr {
-										tok := env.tokens.Get()
-										return s.Of(
-											s.TextColor(tok.Text.Muted),
-											s.Hover(s.TextColor(tok.Text.Primary)),
-											s.Focused(s.TextColor(tok.Text.Primary)),
-										)
-									}),
-								)
-								guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, ownerCheck)
-								btn.OnClick(func() {
-									if !guard.AllowClick() || env.activeState.Peek() != st {
-										return
-									}
-									curItem := entryMemo.Peek().item
-									rec.state.Cancel()
-									handleChordChange(shortcut.ChangeDetail{
-										ID:       curItem.ID,
-										Scope:    curItem.Scope,
-										Previous: curItem.Chord,
-										Current:  curItem.Default,
-										Reason:   shortcut.ChangeReset,
-									})
-								})
-							})
-							ui.Show(showNarrowClearMemo, func() {
-								clearLabel := func() string { return kbTextIn(c, "ClearBinding") }
-								btn := button.Button(clearLabel, button.Options{
-									Icon: icons.X(),
-									Style: button.Style{
-										Variant:          button.Quiet,
-										Size:             button.Small,
-										IconOnly:         true,
-										DisabledFunc:     chordReadOnlyMemo.Get,
-										ReduceMotionFunc: env.reduced.Get,
-									},
-								}).Tooltip(clearLabel).Style(
-									s.Width(28),
-									s.Height(28),
-									s.Dynamic(func() s.Attr {
-										tok := env.tokens.Get()
-										return s.Of(
-											s.TextColor(tok.Text.Muted),
-											s.Hover(s.TextColor(tok.Text.Primary)),
-											s.Focused(s.TextColor(tok.Text.Primary)),
-										)
-									}),
-								)
-								guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, ownerCheck)
-								btn.OnClick(func() {
-									if !guard.AllowClick() || env.activeState.Peek() != st {
-										return
-									}
-									curItem := entryMemo.Peek().item
-									rec.state.Cancel()
-									handleChordChange(shortcut.ChangeDetail{
-										ID:       curItem.ID,
-										Scope:    curItem.Scope,
-										Previous: curItem.Chord,
-										Reason:   shortcut.ChangeCleared,
-									})
-								})
-							})
+					s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(6),
+				).Children(renderWhenSelect)
+				ui.Show(showNarrowActions, func() {
+					ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Children(func() {
+						ui.Show(showReset, func() {
+							renderAction(func() string { return kbTextIn(c, "ResetModified") }, icons.RotateCcw(), 28, shortcut.ChangeReset)
+						})
+						ui.Show(showClear, func() {
+							renderAction(func() string { return kbTextIn(c, "ClearBinding") }, icons.X(), 28, shortcut.ChangeCleared)
 						})
 					})
 				})
-			} else {
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Justify(s.SpaceBetween),
-					s.Align(s.Center),
-					s.Gap(12),
-				).Children(func() {
-					ui.Row().Style(
-						s.Grow(1),
-						s.Basis(0),
-						s.MinWidth(0),
-						s.Wrap(true),
-						s.Align(s.Center),
-						s.Gap(8),
-					).Children(func() {
-						ui.Row().Style(s.MinWidth(176), s.Align(s.Center), s.Gap(6)).Children(renderTitleContent)
-						renderWhenSelect()
-					})
-					renderDesktopControl()
-				})
-			}
+			})
 		})
-
-		ui.Show(hasConflictMemo, func() {
+		ui.Show(hasConflict, func() {
 			shortcut.ConflictBanner(rec.chordSig, &rec.state, recOpts)
 		})
 	})

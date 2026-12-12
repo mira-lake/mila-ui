@@ -21,8 +21,10 @@ type rangeLayout struct {
 	boxes              []ui.Rect
 }
 
+// ContentSize leaves the intrinsic size to the underlying text.
 func (*rangeLayout) ContentSize() (float32, float32) { return 0, 0 }
 
+// Place positions the inline change markers within the text bounds.
 func (p *rangeLayout) Place(w, h float32) {
 	b, r := p.layer.LayoutBounds(), p.run.LayoutBounds()
 	x, y := r.X-b.X, r.Y-b.Y
@@ -131,12 +133,12 @@ func (v *documentView) prose(reading st.Attr) *rangeLayout {
 				t := tokens.Get()
 				ink, surface := t.Text.Primary, t.Selection.TextSurface
 				if a.dim {
-					ink, surface = ink.Alpha(.55), surface.Alpha(.55)
+					ink, surface = theme.MutedDiffColor(ink), theme.MutedDiffColor(surface)
 				}
 				return []ui.Span{{Text: a.selected, Style: st.Of(st.TextColor(ink), st.Background(surface))}}
 			})
 			ui.Text(func() string { return part.Get().after })
-		}).Style(full, reading).Description(v.Description)
+		}).Style(full, reading).Description(v.description)
 		p.layer = ui.Box().Style(st.Position(st.Absolute), st.Insets(0)).IgnoreInput(true).Placer(p)
 		p.layer.Children(func() {
 			p.anchor = ui.Box().AccessHidden(true).IgnoreInput(true)
@@ -169,9 +171,9 @@ func diffSpans(cmp *textdiff.Comparison, t *theme.Tokens, before, after string, 
 	}
 	ink := t.Text.Primary
 	if dim {
-		ink = ink.Alpha(.55)
-		colors.DeletedText, colors.DeletedSurface = colors.DeletedText.Alpha(.55), colors.DeletedSurface.Alpha(.55)
-		colors.AddedText, colors.AddedSurface = colors.AddedText.Alpha(.55), colors.AddedSurface.Alpha(.55)
+		ink = theme.MutedDiffColor(ink)
+		colors.DeletedText, colors.DeletedSurface = theme.MutedDiffColor(colors.DeletedText), theme.MutedDiffColor(colors.DeletedSurface)
+		colors.AddedText, colors.AddedSurface = theme.MutedDiffColor(colors.AddedText), theme.MutedDiffColor(colors.AddedSurface)
 	}
 	plain := st.TextColor(ink)
 	tag := st.Of(st.Padding(0, 2), st.Radius(t.Radius.Micro))

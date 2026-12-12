@@ -35,8 +35,8 @@ type PickerRequest struct {
 }
 
 // PickerFunc opens a platform file picker for req.
-// Selected local file paths should be prepared via PreparePaths off the UI thread
-// (or delivered via State.AddPaths on the UI thread).
+// Return selected paths to the UI thread and call State.EnqueuePickedPaths
+// to prepare them under the shared budget while the request remains current.
 type PickerFunc func(req PickerRequest)
 
 // Options configures the visual presentation, constraints, and host hooks of a FileDropzone.

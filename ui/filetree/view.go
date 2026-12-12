@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -197,6 +198,16 @@ type treeRuntime struct {
 	inViewSeen    *ui.Signal[bool]
 	availableMemo *ui.Memo[bool]
 
+	hover             Item
+	hoverCancel       func()
+	revealSweep       paintutil.RevealSweep
+	revealSweepKey    Item
+	revealSweepActive Item
+	revealSweepArmed  bool
+	resumeTop         Item
+	scrollRequested   bool
+	receivedViewport  bool
+
 	boundState *State
 	boundModel *fileTreeModel
 	ownerGen   *ui.Signal[uint64]
@@ -354,7 +365,7 @@ func (rt *treeRuntime) suspendSyncDisabled() {
 	rt.multiHeldState = nil
 	syncSignal(rt.dragActiveSig, false)
 	if m := rt.boundModel; m != nil {
-		if m.suspend(false) && rt.boundState != nil {
+		if m.suspend(rt, false) && rt.boundState != nil {
 			rt.boundState.bumpRev()
 		}
 	}
@@ -410,7 +421,7 @@ func (rt *treeRuntime) blurOwnedInputs() {
 
 // FileTree composes a virtualized native Tree and original-object actions.
 // Retain State and use Replace/Apply/Invalidate/SetQuery/SetSelected when host
-// snapshots change. Passing nil s (or a StateFunc returning nil) falls back to
+// snapshots change. Passing nil state (or a StateFunc returning nil) falls back to
 // an isolated empty state.
 func FileTree(st *State, o Options) ui.Element {
 	c := ui.Current()
@@ -625,9 +636,6 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		m := rt.boundModel
-		if m != nil {
-			m.available = cur.avail
-		}
 		if !cur.avail || !cur.enabled {
 			rt.closeAllMenus()
 			rt.clearDropHover()
@@ -635,7 +643,7 @@ func FileTree(st *State, o Options) ui.Element {
 			if m != nil {
 				enabled := cur.enabled && !rt.probe.SyncDisabled()
 				keepRename := enabled && m.editAction == FileTreeRename && m.visibleDraft == m.editGen
-				if m.suspend(keepRename) {
+				if m.suspend(rt, keepRename) {
 					if rt.boundState != nil {
 						rt.boundState.bumpRev()
 					}
@@ -645,8 +653,9 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		if m != nil && !prev.avail {
+			// Visibility has its own bindings. Publishing another model tick
+			// here would repaint every row ahead of the reveal's first tick.
 			rt.reconcileScrollAndSelection(rt.boundState, m)
-			rt.viewTick.Set(rt.viewTick.Peek() + 1)
 		}
 	})
 
@@ -656,11 +665,7 @@ func FileTree(st *State, o Options) ui.Element {
 			return
 		}
 		if m := rt.boundModel; m != nil {
-			m.dirPress = nil
-			if m.drag != nil {
-				m.drag.active = false
-				m.drag.pressed = false
-			}
+			m.cancelPress(rt)
 		}
 		syncSignal(rt.dragActiveSig, false)
 	})
@@ -741,7 +746,8 @@ func FileTree(st *State, o Options) ui.Element {
 		// Detect State pointer or Ref-source model swaps (including A -> nil -> A).
 		swapped := rt.boundState != nil && (rt.boundState != st || rt.boundModel != m)
 		if swapped {
-			prevM := rt.boundModel
+			rt.boundModel.retireMount(rt)
+			rt.clearRevealSweep()
 			rt.closeAllMenus()
 			rt.clearDropHover()
 			rt.blurOwnedInputs()
@@ -753,12 +759,12 @@ func FileTree(st *State, o Options) ui.Element {
 				clear(rt.hoverActionSet)
 				rt.hoverActionVer.Set(rt.hoverActionVer.Peek() + 1)
 			}
-			if prevM != nil {
-				prevM.retireMount(rt.firstVisibleItem())
-			}
 			rt.editorHadFocus = false
 			rt.lastSyncedEdit = Item{}
 			rt.ownerGen.Set(rt.ownerGen.Peek() + 1)
+		}
+		if initial || swapped {
+			m.attach(rt)
 		}
 		prevEdit := rt.lastSyncedEdit
 		rt.boundState = st
@@ -786,30 +792,29 @@ func FileTree(st *State, o Options) ui.Element {
 		// Manage reveal sweep lifecycle.
 		effDisabled := in.disabled || in.probeDis || rt.probe.SyncDisabled()
 		if !in.revealHighlight || in.reduced || effDisabled || in.winHidden || in.revealSeq == 0 {
-			if m.revealSweepKey != (Item{}) {
-				m.clearRevealSweep()
+			if rt.revealSweepKey != (Item{}) {
+				rt.clearRevealSweep()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 			}
 		} else if didReveal {
 			if revealedItem != (Item{}) {
-				m.revealSweepKey = revealedItem
-				m.revealSweepActive = in.active
-				m.revealSweepArmed = true
-				m.revealSweep.Clear()
+				rt.revealSweepKey = revealedItem
+				rt.revealSweepActive = in.active
+				rt.revealSweepArmed = true
+				rt.revealSweep.Clear()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
-			} else if m.revealSweepKey != (Item{}) {
-				m.clearRevealSweep()
+			} else if rt.revealSweepKey != (Item{}) {
+				rt.clearRevealSweep()
 				rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 			}
-		} else if m.revealSweepKey != (Item{}) && (in.active != m.revealSweepActive || m.Aliases[m.revealSweepKey] == (Item{})) {
-			m.clearRevealSweep()
+		} else if rt.revealSweepKey != (Item{}) && (in.active != rt.revealSweepActive || m.Aliases[rt.revealSweepKey] == (Item{})) {
+			rt.clearRevealSweep()
 			rt.sweepTick.Set(rt.sweepTick.Peek() + 1)
 		}
 
 		roots := m.Roots
 
 		rt.reconcileScrollAndSelection(st, m)
-
 		// Return keyboard focus to the tree when a focused draft finishes.
 		if !initial && !swapped && prevEdit != (Item{}) && m.Edit == (Item{}) && rt.editorHadFocus {
 			rt.editorHadFocus = false
@@ -848,7 +853,7 @@ func FileTree(st *State, o Options) ui.Element {
 	// frames requested; when hidden/clipped/disabled, step 1 suspends the draft.
 	if m := rt.boundModel; m != nil && m.Edit != (Item{}) {
 		if rt.winHidden.Peek() || ui.Untrack(rt.readDisabled) || rt.probe.SyncDisabled() {
-			if m.suspend(false) && rt.boundState != nil {
+			if m.suspend(rt, false) && rt.boundState != nil {
 				rt.boundState.bumpRev()
 			}
 		} else {
@@ -870,7 +875,7 @@ func FileTree(st *State, o Options) ui.Element {
 				}
 				if !rt.isAvailableNow() {
 					if bm := rt.boundModel; bm != nil {
-						if bm.suspend(false) && rt.boundState != nil {
+						if bm.suspend(rt, false) && rt.boundState != nil {
 							rt.boundState.bumpRev()
 						}
 					}
@@ -1005,6 +1010,9 @@ func FileTree(st *State, o Options) ui.Element {
 		})
 
 		rt.mountOutlineHost()
+		if m := rt.boundModel; m.scrollReveal != (Item{}) || rt.resumeTop != (Item{}) {
+			rt.reconcileScrollAndSelection(rt.boundState, m)
+		}
 
 		// Empty state caption.
 		ui.Show(func() bool {
@@ -1059,10 +1067,9 @@ func FileTree(st *State, o Options) ui.Element {
 			rt.firstFrameLoop = nil
 		}
 		rt.closeAllMenus()
-		rt.clearDropHover()
 		rt.blurOwnedInputs()
-		if m := rt.boundModel; m != nil {
-			m.retireMount(rt.firstVisibleItem())
+		if rt.boundModel != nil {
+			rt.boundModel.retireMount(rt)
 		}
 	})
 
@@ -1177,11 +1184,13 @@ func (rt *treeRuntime) firstVisibleItem() Item {
 	if first < 0 {
 		return Item{}
 	}
-	flat := m.flatItems()
-	if first >= len(flat) {
-		return Item{}
+	for item := range m.Visible(&m.open) {
+		if first == 0 {
+			return item
+		}
+		first--
 	}
-	return flat[first]
+	return Item{}
 }
 
 func positiveSize(value, fallback float32) float32 {

@@ -271,6 +271,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -280,6 +281,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -348,6 +350,7 @@ func newHostProbe(ownDisabled func() bool, onChange func(bool)) *hostProbe {
 	return p
 }
 
+// Attach connects the probe to its host element.
 func (p *hostProbe) Attach(host ui.Element) {
 	if p == nil || !host.Valid() {
 		return
@@ -453,6 +456,7 @@ func (p *hostProbe) Attach(host ui.Element) {
 	})
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -460,6 +464,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the host disabled state and tracks dependencies.
 func (p *hostProbe) Get() bool {
 	if p == nil {
 		return false
@@ -467,6 +472,7 @@ func (p *hostProbe) Get() bool {
 	return p.disSig.Get()
 }
 
+// Peek reads the host disabled state without subscribing.
 func (p *hostProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -494,6 +500,7 @@ func (p *hostProbe) IsDisabledSync() bool {
 	return p.disabled
 }
 
+// DisabledEdges returns the generation used to invalidate presses across disabled changes.
 func (p *hostProbe) DisabledEdges() uint64 {
 	if p == nil {
 		return 0
@@ -501,6 +508,7 @@ func (p *hostProbe) DisabledEdges() uint64 {
 	return p.disabledEdges
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *hostProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()
@@ -629,6 +637,7 @@ func attachPressReleaseGuard(el ui.Element, probe *hostProbe, isDisabled func() 
 	return g
 }
 
+// AllowClick checks whether the current activation can still reach the action.
 func (g *pressReleaseGuard) AllowClick() bool {
 	if g == nil || !g.alive {
 		return false

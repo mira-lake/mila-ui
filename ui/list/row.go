@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -491,8 +492,19 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			Disabled(readDisabled).
 			OnHover(hoverHub.Dispatch)
 
-		var paintSnap rowPaintSnap
+		readPaint := paintutil.Bind(func() rowPaintSnap {
+			return rowPaintSnap{
+				selected:    readSelected(),
+				hovered:     isHovered(),
+				timeline:    readTimeline(),
+				flush:       readFlush(),
+				interactive: isInteractive(),
+				rtl:         rtlReader.Get(),
+				tok:         tokMemo.Get(),
+			}
+		}, row)
 		row.Draw(func(painter *ui.Painter, r ui.Rect) {
+			paintSnap := readPaint()
 			if !paintSnap.selected || paintSnap.timeline || paintSnap.flush || r.W <= 0 || r.H <= 0 {
 				return
 			}
@@ -511,6 +523,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			painter.Fill(ui.Rect{X: x, Y: r.Y + vPad, W: width, H: r.H - 2*vPad}, mark, width/2)
 		})
 		row.DrawOver(func(painter *ui.Painter, r ui.Rect) {
+			paintSnap := readPaint()
 			if paintSnap.selected || !paintSnap.hovered || r.W <= 0 || r.H <= 0 {
 				return
 			}
@@ -520,25 +533,6 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			}
 			edge := painter.Theme().Resolve(ptok.Border.Strong)
 			painter.Border(r, edge, theme.BorderWidthBase, ptok.Radius.Control)
-		})
-
-		paintInit := false
-		ui.Watch(func() rowPaintSnap {
-			return rowPaintSnap{
-				selected:    readSelected(),
-				hovered:     isHovered(),
-				timeline:    readTimeline(),
-				flush:       readFlush(),
-				interactive: isInteractive(),
-				rtl:         rtlReader.Get(),
-				tok:         tokMemo.Get(),
-			}
-		}, func(next, _ rowPaintSnap) {
-			paintSnap = next
-			if paintInit {
-				row.Repaint()
-			}
-			paintInit = true
 		})
 
 		iconColor := func() s.Color {
@@ -574,9 +568,19 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			}, func(k leadingKey) {
 				switch k.kind {
 				case leadingTimeline:
-					var tlSnap timelinePaintSnap
 					box := ui.Box().Style(s.Width(leadingWidth), s.Height(rowHeight), s.Shrink(0)).AccessHidden(true)
+					readTl := paintutil.Bind(func() timelinePaintSnap {
+						return timelinePaintSnap{
+							selected:    readSelected(),
+							first:       readFirst(),
+							last:        readLast(),
+							hovered:     isHovered(),
+							interactive: isInteractive(),
+							tok:         tokMemo.Get(),
+						}
+					}, box)
 					box.Draw(func(painter *ui.Painter, r ui.Rect) {
+						tlSnap := readTl()
 						if r.W <= 0 || r.H <= 0 {
 							return
 						}
@@ -630,23 +634,6 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						} else {
 							painter.Border(ui.Rect{X: x - 3.5, Y: y - 3.5, W: 7, H: 7}, marker, 1.5, 3.5)
 						}
-					})
-					tlInit := false
-					ui.Watch(func() timelinePaintSnap {
-						return timelinePaintSnap{
-							selected:    readSelected(),
-							first:       readFirst(),
-							last:        readLast(),
-							hovered:     isHovered(),
-							interactive: isInteractive(),
-							tok:         tokMemo.Get(),
-						}
-					}, func(next, _ timelinePaintSnap) {
-						tlSnap = next
-						if tlInit {
-							box.Repaint()
-						}
-						tlInit = true
 					})
 				case leadingCustom:
 					ui.Row().

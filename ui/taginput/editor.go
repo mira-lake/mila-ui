@@ -53,6 +53,7 @@ type chipTextClient struct {
 	caret     func() ui.Rect
 }
 
+// Command queries or executes an editor command.
 func (tc *chipTextClient) Command(name string, run bool) bool {
 	if tc.onCommand != nil {
 		return tc.onCommand(name, run)
@@ -60,24 +61,28 @@ func (tc *chipTextClient) Command(name string, run bool) bool {
 	return false
 }
 
+// InsertText forwards committed text to the editor.
 func (tc *chipTextClient) InsertText(str string, _ bool, _, _ int) {
 	if tc.onInsert != nil {
 		tc.onInsert(str)
 	}
 }
 
+// Compose forwards the current preedit text.
 func (tc *chipTextClient) Compose(str string, _ int, _ bool, _, _ int) {
 	if tc.onCompose != nil {
 		tc.onCompose(str)
 	}
 }
 
+// EndComposition reports the end of preedit to the editor.
 func (tc *chipTextClient) EndComposition() {
 	if tc.onEnd != nil {
 		tc.onEnd()
 	}
 }
 
+// TextInputState reports the caret bounds to the input method.
 func (tc *chipTextClient) TextInputState() ui.TextInputState {
 	var r ui.Rect
 	if tc.caret != nil {

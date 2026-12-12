@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
@@ -77,9 +76,8 @@ func fileTreeSource(ref FileRef) FileRef {
 }
 
 type dirClickCandidate struct {
-	key     Item
-	gen     uint64
-	dragged bool
+	key   Item
+	owner *treeRuntime
 }
 
 type fileTreeModel struct {
@@ -104,16 +102,10 @@ type fileTreeModel struct {
 	scrollReveal      Item
 	restore           Item
 	lastRevealSeq     uint64
-	revealSweep       paintutil.RevealSweep
-	revealSweepKey    Item
-	revealSweepActive Item
-	revealSweepArmed  bool
 	lastActive        Item
 	followPending     Item
 	autoReveal        bool
 	activeDir         Item
-	hover             Item
-	hoverCancel       func()
 	hoverOverlayKey   Item
 	hoverOverlayHover Item
 	focusOverlayKey   Item
@@ -123,15 +115,13 @@ type fileTreeModel struct {
 	errorText         string
 	focusEdit         bool
 	pending           *FileTreeActionRequest
-	available         bool
-	resumeTop         Item
-	editGen           uint64
-	visibleDraft      uint64
-	scrolledDraft     uint64
-	drag              *rowDragSource
-	enterSubmitted    bool
-	dirPress          *dirClickCandidate
-	dirPressGen       uint64
+	treeMounts
+	editGen        uint64
+	visibleDraft   uint64
+	scrolledDraft  uint64
+	drag           *rowDragSource
+	enterSubmitted bool
+	dirPress       *dirClickCandidate
 }
 
 func (m *fileTreeModel) modelID() string {
@@ -144,13 +134,6 @@ func (m *fileTreeModel) modelID() string {
 func (m *fileTreeModel) clearPointerInput() {
 	m.enterSubmitted = false
 	m.dirPress = nil
-}
-
-func (m *fileTreeModel) clearRevealSweep() {
-	m.revealSweep.Clear()
-	m.revealSweepKey = Item{}
-	m.revealSweepActive = Item{}
-	m.revealSweepArmed = false
 }
 
 func (m *fileTreeModel) clearHoverTrailing() {

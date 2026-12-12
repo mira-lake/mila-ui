@@ -3,11 +3,13 @@ package inlineedit
 import (
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -196,6 +198,16 @@ func (a *controls) working() {
 	})
 }
 
+type option struct {
+	Preset
+	index int
+}
+
+// String returns the compact key shown in the automation tree.
+func (p option) String() string {
+	return keyutil.HashKey("inlineedit-preset-", p.Label, p.Instruction, strconv.Itoa(p.index))
+}
+
 func (a *controls) prompt() {
 	s := a.state
 	ui.Row().Style(full, st.Align(st.Center), st.Gap(8)).Children(func() {
@@ -232,10 +244,6 @@ func (a *controls) prompt() {
 	a.focus(a.field.Element)
 	presets := ui.NewMemoFunc(a.presets, slices.Equal)
 	ui.Row().Style(st.Wrap(true), st.Gap(4)).Children(func() {
-		type option struct {
-			Preset
-			index int
-		}
 		ui.For(func() []option {
 			list := presets.Get()
 			out := make([]option, len(list))

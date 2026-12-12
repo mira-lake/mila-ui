@@ -307,10 +307,18 @@ func (s *State) CancelReads() {
 	if s == nil {
 		return
 	}
+	s.observeRef()
+	// Snapshots can carry loading flags even without a local read attempt.
+	changed := len(s.reads) != 0
 	walkFileNodes(s.Nodes, fileChildren, func(n *FileNode) bool {
-		n.Loading, n.Request = false, 0
+		if n.Loading || n.Request != 0 {
+			n.Loading, n.Request = false, 0
+			changed = true
+		}
 		return true
 	})
-	clear(s.reads)
-	s.Invalidate()
+	if changed {
+		clear(s.reads)
+		s.Invalidate()
+	}
 }

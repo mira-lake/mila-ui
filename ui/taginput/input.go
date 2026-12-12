@@ -2,11 +2,13 @@ package taginput
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -16,6 +18,11 @@ import (
 type tagKey struct {
 	value string
 	occ   int
+}
+
+// String returns the compact key shown in the automation tree.
+func (k tagKey) String() string {
+	return keyutil.HashKey("tag-input-", k.value) + "-" + strconv.Itoa(k.occ)
 }
 
 func (key tagKey) index(values []string) int {
@@ -190,17 +197,12 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		values = ui.NewSignalFunc([]string(nil), slices.Equal)
 	}
 
-	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
 	overrideTheme := ui.NewSignal[*ui.Theme](nil)
 	tokens := ui.NewMemo(func() *theme.Tokens {
 		if nt := overrideTheme.Get(); nt != nil {
 			return theme.TokensPtrFor(nt)
 		}
-		base := baseTokens.Get()
-		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
-			return theme.TokensPtrFor(curWin)
-		}
-		return base
+		return baseTokens.Get()
 	})
 
 	ancestorDisabled := ui.NewSignal(false)

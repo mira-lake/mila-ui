@@ -131,7 +131,7 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 	}, func(_, _ geometry) { st.stopIndicator() })
 
 	list.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if !st.alive || m.id == "" {
+		if !st.alive || m.id == "" || !st.scrollEl.Valid() || !list.Valid() {
 			return
 		}
 		vp := st.scrollEl.LayoutBounds()

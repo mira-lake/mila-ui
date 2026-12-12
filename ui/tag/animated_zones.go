@@ -48,7 +48,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 		s.Padding(animatedTagInset, animatedTagInset, 0), s.Gap(animatedTagGap),
 	)
 	flow.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !heading.Valid() {
+		if !heading.Valid() || !flow.Valid() {
 			return
 		}
 		_, y, ok := flow.WindowToLocal(heading.LocalToWindow(0, 0))

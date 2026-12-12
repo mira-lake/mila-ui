@@ -101,7 +101,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 
 		if variant == Deck {
 			hasLeading := ui.Untrack(st.readSearch) != nil
-			hasAdd := st.onAdd != nil
+			hasAdd := ui.Untrack(st.hasAdd)
 			hasTrailing := ui.Untrack(st.readTrailing).fn != nil
 			rtl := st.dirReader.Peek() == ui.RightToLeft
 			baseRadius := theme.OuterRadius(tok.Radius.Control, 2)

@@ -43,47 +43,28 @@ type cardPanelHost struct {
 
 var (
 	cardHostMu sync.Mutex
-	cardHosts  = map[*ui.Context][]cardPanelHost{}
+	cardHosts  = map[*ui.Context]cardPanelHost{}
 )
 
-func pushCardPanelHost(c *ui.Context, bounded ui.Reader[bool], maxPanelH ui.Reader[float32], insetH float32, sheetBg ui.Reader[s.Color]) func() {
-	if c == nil {
-		return func() {}
-	}
+// Panel content is built synchronously. Save the enclosing panel on the
+// caller's stack so nested builders restore it even when content panics.
+func swapCardPanelHost(c *ui.Context, next cardPanelHost) cardPanelHost {
 	cardHostMu.Lock()
-	cardHosts[c] = append(cardHosts[c], cardPanelHost{
-		active:    true,
-		bounded:   bounded,
-		maxPanelH: maxPanelH,
-		insetH:    insetH,
-		sheetBg:   sheetBg,
-	})
-	cardHostMu.Unlock()
-	return func() {
-		cardHostMu.Lock()
-		stack := cardHosts[c]
-		if len(stack) > 1 {
-			cardHosts[c] = stack[:len(stack)-1]
-		} else {
-			delete(cardHosts, c)
-		}
-		cardHostMu.Unlock()
+	defer cardHostMu.Unlock()
+	prev := cardHosts[c]
+	if next.active {
+		cardHosts[c] = next
+	} else {
+		delete(cardHosts, c)
 	}
+	return prev
 }
 
 func activeCardPanelHost(c *ui.Context) (cardPanelHost, bool) {
-	if c == nil {
-		return cardPanelHost{}, false
-	}
 	cardHostMu.Lock()
-	stack := cardHosts[c]
-	if len(stack) == 0 {
-		cardHostMu.Unlock()
-		return cardPanelHost{}, false
-	}
-	top := stack[len(stack)-1]
-	cardHostMu.Unlock()
-	return top, top.active
+	defer cardHostMu.Unlock()
+	host, ok := cardHosts[c]
+	return host, ok
 }
 
 func renderCardSubNav(
@@ -413,8 +394,14 @@ func renderCardSubNavPanel(
 		})
 		col.Children(func() {
 			if content != nil && currentID != "" {
-				pop := pushCardPanelHost(c, boundedMemo, panelClampH, cardSubNavInsetH, sheetBgMemo)
-				defer pop()
+				prev := swapCardPanelHost(c, cardPanelHost{
+					active:    true,
+					bounded:   boundedMemo,
+					maxPanelH: panelClampH,
+					insetH:    cardSubNavInsetH,
+					sheetBg:   sheetBgMemo,
+				})
+				defer swapCardPanelHost(c, prev)
 				content(currentID)
 			}
 		})

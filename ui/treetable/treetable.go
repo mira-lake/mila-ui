@@ -5,7 +5,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	tablepkg "github.com/mira-lake/mila-ui/ui/table"
 	tagpkg "github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,11 +25,6 @@ const (
 	treeCheckboxWidth float32 = 28
 	treeBodyGap       float32 = 8
 )
-
-var chevronTurnAnim = ui.Animation{
-	Duration: 150 * time.Millisecond,
-	Ease:     ui.EaseOut,
-}
 
 // RowExpandMode selects how pointer clicks on a branch row toggle expansion.
 // Zero value is ExpandOnRowClick for compatibility.
@@ -1010,7 +1005,7 @@ func mountDisclosureChevron(
 	if st.isExpandedPeek(rowID) {
 		initOpen = 1
 	}
-	turn := ui.NewAnimated(initOpen, chevronTurnAnim)
+	turn := ui.NewAnimated(initOpen, motion.DisclosureTurn())
 	arrowInView := arrow.InView(ui.InViewOptions{})
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -1051,7 +1046,7 @@ func mountDisclosureChevron(
 			return
 		}
 		if next.open != prev.open {
-			turn.Animate(target, chevronTurnAnim)
+			turn.Set(target)
 		}
 	})
 	ui.Watch(turn.Get, func(_, _ float32) {

@@ -24,11 +24,21 @@ const maxThumbnailDecodeBytes = dropzonecore.MaxThumbnailDecodeBytes
 // empty locale defaults to "zh-Hans". If discarding the candidates before
 // handoff, call ReleasePixels on each non-nil prepared Thumbnail.
 func PreparePaths(paths []string, locale string) []Candidate {
-	cands, _ := preparePathsWithStats(paths, locale, Rules{}, nil)
+	cands, _ := preparePathsWithStats(paths, locale, Rules{}, pathPreparation{})
 	return cands
 }
 
-func preparePathsWithStats(paths []string, locale string, rules Rules, lease *preparationLease) ([]Candidate, int) {
+type pathPreparation struct {
+	lease    *preparationLease
+	done     <-chan struct{}
+	admitter *dropzonecore.BatchAdmitter
+}
+
+func (p pathPreparation) canceled() bool {
+	return p.lease.Canceled() || pickerCanceled(p.done)
+}
+
+func preparePathsWithStats(paths []string, locale string, rules Rules, plan pathPreparation) ([]Candidate, int) {
 	if len(paths) == 0 {
 		return nil, 0
 	}
@@ -37,47 +47,40 @@ func preparePathsWithStats(paths []string, locale string, rules Rules, lease *pr
 	candidates := make([]Candidate, 0, len(paths))
 	skippedDirs := 0
 	for _, path := range paths {
-		if lease.Canceled() {
+		if plan.canceled() {
 			break
 		}
 		if path == "" {
 			continue
 		}
-		base := filepath.Base(path)
+		cand := Candidate{Path: path, Source: SourcePath, thumbChecked: true}
 		info, err := os.Stat(path)
 		if err != nil {
-			candidates = append(candidates, Candidate{
-				Name:         base,
-				Path:         path,
-				MIMEType:     InferMIMEType(base),
-				Source:       SourcePath,
-				ReadError:    unreadableMsg,
-				thumbChecked: true,
-			})
-			continue
-		}
-		if info.IsDir() {
+			cand.Name = filepath.Base(path)
+			cand.ReadError = unreadableMsg
+		} else if info.IsDir() {
 			skippedDirs++
 			continue
+		} else {
+			cand.Name = info.Name()
+			cand.Size = info.Size()
+			cand.modNano = info.ModTime().UnixNano()
 		}
-		mime := InferMIMEType(info.Name())
-		var bmp *ui.Bitmap
-		if !lease.Canceled() && MatchesAccept(rules.Accept, info.Name(), mime) &&
-			(rules.MaxSize <= 0 || info.Size() <= rules.MaxSize) &&
-			decodableBitmapExtension(info.Name(), mime) && info.Size() > 0 && info.Size() <= maxThumbnailDecodeBytes {
-			bmp = decodeFileBitmapReserved(path, lease)
+		cand.MIMEType = InferMIMEType(cand.Name)
+		// Keep even rejected metadata for live validation and error feedback.
+		// Only spend the preview budget on files that can take a slot.
+		var preview bool
+		if plan.admitter != nil {
+			admitted, decision := plan.admitter.Evaluate(cand.validationInput())
+			preview = decision == dropzonecore.AdmitOK && !admitted.TooLarge && !admitted.Unreadable
+		} else {
+			preview = MatchesAccept(rules.Accept, cand.Name, cand.MIMEType) && (rules.MaxSize <= 0 || cand.Size <= rules.MaxSize)
 		}
-		candidates = append(candidates, Candidate{
-			Name:         info.Name(),
-			Size:         info.Size(),
-			MIMEType:     mime,
-			Path:         path,
-			Source:       SourcePath,
-			Thumbnail:    bmp,
-			prepared:     newCandidatePreparation(bmp, nil),
-			thumbChecked: true,
-			modNano:      info.ModTime().UnixNano(),
-		})
+		if preview && cand.Size > 0 && cand.Size <= maxThumbnailDecodeBytes && decodableBitmapExtension(cand.Name, cand.MIMEType) {
+			cand.Thumbnail = plan.decodeFile(path)
+			cand.prepared = newCandidatePreparation(cand.Thumbnail, nil)
+		}
+		candidates = append(candidates, cand)
 	}
 	return candidates, skippedDirs
 }
@@ -154,11 +157,11 @@ func decodeCandidateBytes(path string, clonedData []byte) *ui.Bitmap {
 }
 
 func decodeFileBitmap(path string) *ui.Bitmap {
-	return decodeFileBitmapReserved(path, nil)
+	return pathPreparation{}.decodeFile(path)
 }
 
-func decodeFileBitmapReserved(path string, lease *preparationLease) *ui.Bitmap {
-	if lease.Canceled() {
+func (p pathPreparation) decodeFile(path string) *ui.Bitmap {
+	if p.canceled() {
 		return nil
 	}
 	f, err := os.Open(path)
@@ -171,22 +174,22 @@ func decodeFileBitmapReserved(path string, lease *preparationLease) *ui.Bitmap {
 	if err != nil || info.IsDir() || info.Size() <= 0 || info.Size() > maxThumbnailDecodeBytes {
 		return nil
 	}
-	if lease.Canceled() || !lease.Reserve(info.Size()) {
+	if p.canceled() || !p.lease.Reserve(info.Size()) {
 		return nil
 	}
 	// Do not let a file growing after Stat exceed its encoded-byte reservation.
 	raw, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-	if err != nil || len(raw) == 0 || int64(len(raw)) > info.Size() || lease.Canceled() {
+	if err != nil || len(raw) == 0 || int64(len(raw)) > info.Size() || p.canceled() {
 		return nil
 	}
-	return decodeBoundedBitmapReserved(raw, lease)
+	return p.decodeBytes(raw)
 }
 
 func decodeBoundedBitmap(clonedData []byte) *ui.Bitmap {
-	return decodeBoundedBitmapReserved(clonedData, nil)
+	return pathPreparation{}.decodeBytes(clonedData)
 }
 
-func decodeBoundedBitmapReserved(clonedData []byte, lease *preparationLease) *ui.Bitmap {
+func (p pathPreparation) decodeBytes(clonedData []byte) *ui.Bitmap {
 	if len(clonedData) == 0 || len(clonedData) > maxThumbnailDecodeBytes {
 		return nil
 	}
@@ -194,7 +197,7 @@ func decodeBoundedBitmapReserved(clonedData []byte, lease *preparationLease) *ui
 	if err != nil || !dropzonecore.ValidBitmapDimensions(cfg.Width, cfg.Height) {
 		return nil
 	}
-	if lease.Canceled() || !lease.Reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
+	if p.canceled() || !p.lease.Reserve(int64(cfg.Width)*int64(cfg.Height)*4) {
 		return nil
 	}
 	bmp, err := ui.DecodeBitmap(clonedData)

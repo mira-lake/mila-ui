@@ -12,10 +12,6 @@ import (
 const (
 	valueBarEntranceDuration = 2100 * time.Millisecond
 	valueBarStaggerStep      = 200 * time.Millisecond
-	// firstFrameOriginSlack distinguishes an immediate first frame after mount
-	// or generation change (<= 1 refresh tick) from a host that sat hidden or
-	// offscreen for an extended period before its first paint.
-	firstFrameOriginSlack = 20 * time.Millisecond
 )
 
 // ValueBarEntranceOptions configures one-shot entrance progress for ValueBarCell
@@ -100,9 +96,13 @@ func (tc *tableEntranceClock) sample(shared bool, cell *tablecore.EntranceCellSt
 	return p, d
 }
 
+type entranceStack struct {
+	clocks []*tableEntranceClock
+}
+
 var (
 	activeTableClocksMu sync.Mutex
-	activeTableClocks   = map[*ui.Context][]*tableEntranceClock{}
+	activeTableClocks   = map[*ui.Context]*entranceStack{}
 )
 
 func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn func()) {
@@ -111,15 +111,19 @@ func withActiveTableEntranceClock(c *ui.Context, clock *tableEntranceClock, fn f
 		return
 	}
 	activeTableClocksMu.Lock()
-	activeTableClocks[c] = append(activeTableClocks[c], clock)
+	stack := activeTableClocks[c]
+	if stack == nil {
+		stack = &entranceStack{}
+		activeTableClocks[c] = stack
+	}
+	stack.clocks = append(stack.clocks, clock)
 	activeTableClocksMu.Unlock()
 	defer func() {
 		activeTableClocksMu.Lock()
-		stack := activeTableClocks[c]
-		if n := len(stack); n > 1 {
-			stack[n-1] = nil
-			activeTableClocks[c] = stack[:n-1]
-		} else {
+		top := len(stack.clocks) - 1
+		stack.clocks[top] = nil
+		stack.clocks = stack.clocks[:top]
+		if top == 0 {
 			delete(activeTableClocks, c)
 		}
 		activeTableClocksMu.Unlock()
@@ -133,8 +137,8 @@ func activeTableEntranceClock(c *ui.Context) (clock *tableEntranceClock, shared 
 	}
 	activeTableClocksMu.Lock()
 	stack := activeTableClocks[c]
-	if n := len(stack); n > 0 {
-		clock = stack[n-1]
+	if stack != nil {
+		clock = stack.clocks[len(stack.clocks)-1]
 		shared = true
 	}
 	activeTableClocksMu.Unlock()
@@ -170,6 +174,7 @@ type entranceProgressReader struct {
 	peek func() float32
 }
 
+// Get reads the current entrance progress and tracks dependencies.
 func (r entranceProgressReader) Get() float32 {
 	if r.sig != nil {
 		return r.sig.Get()
@@ -180,6 +185,7 @@ func (r entranceProgressReader) Get() float32 {
 	return 1
 }
 
+// Peek reads the current entrance progress without subscribing.
 func (r entranceProgressReader) Peek() float32 {
 	if r.peek != nil {
 		return r.peek()
@@ -265,7 +271,7 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 			now := c.Now()
 			if !stamped {
 				stamped = true
-				if now.Sub(pendingAnchor) > firstFrameOriginSlack {
+				if motion.EntranceDelayed(pendingAnchor, now) {
 					_ = sampleAt(pendingAnchor)
 				}
 			}
@@ -294,7 +300,7 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 	if initWinInst || initCellInst || (shared && clock.started && clock.key == initOpts.EntranceKey) {
 		initP, _ = clock.sample(shared, cell, c.Now(), normalizeEntranceInput(initOpts, initCellInst, initWinInst))
 		needOriginStamp = false
-	} else if shared && !clock.started && !clock.createdAt.IsZero() && c.Now().Sub(clock.createdAt) > firstFrameOriginSlack {
+	} else if shared && !clock.started && !clock.createdAt.IsZero() && motion.EntranceDelayed(clock.createdAt, c.Now()) {
 		_, _ = clock.sample(shared, cell, clock.createdAt, normalizeEntranceInput(initOpts, false, false))
 		initP, _ = clock.sample(shared, cell, c.Now(), normalizeEntranceInput(initOpts, initCellInst, initWinInst))
 		needOriginStamp = false
@@ -348,7 +354,7 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 	sampleClock := func(now time.Time, cellInst, winInst bool) (float32, time.Duration) {
 		if needOriginStamp && !winInst && !cellInst {
 			needOriginStamp = false
-			if now.Sub(pendingOrigin) > firstFrameOriginSlack {
+			if motion.EntranceDelayed(pendingOrigin, now) {
 				_, _ = clock.sample(shared, cell, pendingOrigin, normalizeEntranceInput(curSnap.opts, false, false))
 			}
 		} else if winInst || cellInst {

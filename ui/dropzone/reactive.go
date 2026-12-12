@@ -13,15 +13,14 @@ var (
 	probeOverlayStyle = s.Of(
 		s.Position(s.Absolute),
 		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
+		s.Overflow(s.Clip),
 	)
 	probeDisabledStyle = s.Of(
 		s.Position(s.Absolute),
 		s.Top(0),
-		s.Left(0),
-		s.Width(1),
-		s.Disabled(s.Width(2)),
+		s.InsetStart(0),
+		s.Size(0),
+		s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
 	)
 )
 
@@ -77,6 +76,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -86,6 +86,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -96,17 +97,12 @@ func (r scopedTokensReader) Peek() *theme.Tokens {
 }
 
 type disabledProbe struct {
-	box               ui.Element
-	sampledDisabled   bool
-	publishedDisabled bool
-	sampledTheme      *ui.Theme
-	hasSampledTheme   bool
-	disSig            *ui.Signal[bool]
-	baseTokens        ui.Reader[*theme.Tokens]
-	overrideTheme     *ui.Signal[*ui.Theme]
-	alive             bool
-	gen               uint64
-	flushScheduled    bool
+	box           ui.Element
+	sentinel      ui.Element
+	disabled      ui.Reader[bool]
+	baseTokens    ui.Reader[*theme.Tokens]
+	overrideTheme *ui.Signal[*ui.Theme]
+	alive         bool
 }
 
 func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Element, ok bool) {
@@ -132,10 +128,7 @@ func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Ele
 
 // attachDisabledProbe observes inherited or caller-chained native Disabled state
 // and dynamic native ui.Themed(signal) subtree overrides via passive child
-// canvases without occupying host Draw or DrawOver slots. Measure and Draw
-// callbacks only sample plain state and schedule a deduplicated, generation-gated
-// c.Post flush so reactive subscribers never execute synchronously during layout
-// or paint.
+// canvases without occupying host Draw or DrawOver slots.
 func attachDisabledProbe(
 	host ui.Element,
 	ownDisabled func() bool,
@@ -145,104 +138,63 @@ func attachDisabledProbe(
 	p := &disabledProbe{
 		baseTokens:    theme.TokensOf(),
 		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		disSig:        ui.NewSignal(false).OwnedWrite(),
 		alive:         true,
-		gen:           1,
 	}
 	if !host.Valid() {
 		return p
 	}
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.gen++
-	})
+	ui.OnCleanup(func() { p.alive = false })
 	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
 	if !ok {
 		return p
 	}
 	p.box = probeBox
 
-	scheduleFlush := func() {
-		if p.flushScheduled || !p.alive {
-			return
+	// Keep the zero-height sentinel inside the clipped host bounds. Its width
+	// publishes changes after layout and its pose guards input before layout.
+	if sentinel, ok := tryMountPassiveCanvas(probeBox, probeDisabledStyle); ok {
+		p.sentinel = sentinel
+		size := sentinel.Size()
+		p.disabled = ui.NewMemo(func() bool {
+			return size.Get().Width > 0 && (ownDisabled == nil || !ownDisabled())
+		})
+	}
+
+	// The scoped theme can change again before the posted update runs.
+	readOverride := func() *ui.Theme {
+		var nt *ui.Theme
+		probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
+		base := p.baseTokens.Peek()
+		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
+			return nil
 		}
-		p.flushScheduled = true
-		gen := p.gen
-		c.Post(func() {
-			p.flushScheduled = false
-			if !p.alive || p.gen != gen {
-				return
-			}
-			if p.hasSampledTheme {
-				p.hasSampledTheme = false
-				baseTok := p.baseTokens.Peek()
-				nt := p.sampledTheme
-				if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-					if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-						cp := *nt
-						p.overrideTheme.Set(&cp)
-					}
-				} else if p.overrideTheme.Peek() != nil {
-					p.overrideTheme.Set(nil)
-				}
-			}
-			d := p.sampledDisabled
-			if ownDisabled != nil && ui.Untrack(ownDisabled) {
-				d = false
-			}
-			if d != p.publishedDisabled {
-				p.publishedDisabled = d
-				p.disSig.Set(d)
-			}
-		})
+		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
+			return prev
+		}
+		return nt
 	}
-
-	if disBox, ok := tryMountPassiveCanvas(host, probeDisabledStyle); ok {
-		disBox.Measure(func(maxW, _ float32) (float32, float32) {
-			if p.alive && maxW < 1e20 {
-				d := maxW > 1.5 && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-				p.sampledDisabled = d
-				if d != p.publishedDisabled {
-					scheduleFlush()
-				}
-			}
-			return 1, 1
-		})
-	}
-
+	var queued bool
 	probeBox.Draw(func(painter *ui.Painter, r ui.Rect) {
 		if !p.alive {
 			return
 		}
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() {
-				nt = ui.Untrack(c.Theme)
+		if !queued && readOverride() != p.overrideTheme.Peek() {
+			queued = true
+			c.Post(func() {
+				queued = false
+				if !p.alive || !probeBox.Valid() {
+					return
+				}
+				if nt := readOverride(); nt != p.overrideTheme.Peek() {
+					if nt != nil {
+						cp := *nt
+						nt = &cp
+					}
+					p.overrideTheme.Set(nt)
+				}
 			})
 		}
-		needFlush := false
-		baseTok := p.baseTokens.Peek()
-		if nt != nil && (baseTok == nil || baseTok.Native == nil || *nt != *baseTok.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				p.sampledTheme = &cp
-				p.hasSampledTheme = true
-				needFlush = true
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			p.sampledTheme = nil
-			p.hasSampledTheme = true
-			needFlush = true
-		}
-
 		d := painter.Disabled() && (ownDisabled == nil || !ui.Untrack(ownDisabled))
-		p.sampledDisabled = d
-		if d != p.publishedDisabled {
-			needFlush = true
-		}
-		if needFlush {
-			scheduleFlush()
-		}
 		if onSample != nil {
 			onSample(painter, r, d)
 		}
@@ -250,12 +202,14 @@ func attachDisabledProbe(
 	return p
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *disabledProbe) Repaint() {
 	if p != nil && p.alive && p.box.Valid() {
 		p.box.Repaint()
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -263,18 +217,24 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
-	if p == nil || p.disSig == nil {
+	if p == nil || p.disabled == nil {
 		return false
 	}
-	return p.disSig.Get()
+	return p.disabled.Get()
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false
 	}
-	return p.sampledDisabled
+	if !p.sentinel.Valid() {
+		return true
+	}
+	_, _, ok := p.sentinel.WindowToLocal(0, 0)
+	return !ok
 }
 
 // bindGuardedClick attaches a synchronous zero-frame ancestor-disabled release

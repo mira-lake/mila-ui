@@ -4,11 +4,13 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,6 +19,11 @@ import (
 type rowKey struct {
 	ownerGen uint64
 	id       string
+}
+
+// String returns the compact key shown in the automation tree.
+func (k rowKey) String() string {
+	return keyutil.HashKey("dropzone-row-", k.id, strconv.FormatUint(k.ownerGen, 10))
 }
 
 type rowSnap struct {

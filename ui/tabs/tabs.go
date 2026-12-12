@@ -116,6 +116,10 @@ type Options struct {
 	DisabledFunc     func() bool
 	ReduceMotion     bool
 	ReduceMotionFunc func() bool
+	// HideAddButton omits the built-in add control while keeping the strip
+	// and its pages mounted. The button always requires OnAdd.
+	HideAddButton     bool
+	HideAddButtonFunc func() bool
 	// SelectedIDFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
 	SelectedIDFunc func() *ui.Signal[string]
 	// OnSelect runs when the user explicitly activates a tab via pointer click,
@@ -241,6 +245,7 @@ type tabsState struct {
 	readTrailing        func() funcSlot
 	trailingDyn         bool
 	initTrailing        funcSlot
+	readHideAdd         func() bool
 	readOwnDisabled     func() bool
 	ownDisabledDyn      bool
 	initOwnDisabled     bool
@@ -303,6 +308,10 @@ func (st *tabsState) activeSelSigPeek() *ui.Signal[string] {
 		return sig
 	}
 	return st.fallbackSel
+}
+
+func (st *tabsState) hasAdd() bool {
+	return st.onAdd != nil && !st.readHideAdd()
 }
 
 func (st *tabsState) isDisabled() bool {
@@ -609,7 +618,7 @@ func (st *tabsState) reconcileRevealAndFocus(items []Item, selected int, selecte
 		SearchFocusSelectedID: searchFocusID,
 		StripDisabled:         st.isDisabledPeek(),
 		WindowHidden:          st.c.WindowHidden().Peek(),
-		HasAdd:                st.onAdd != nil,
+		HasAdd:                ui.Untrack(st.hasAdd),
 		HadListFocus:          hadListFocus,
 		RetainedListFocus:     retainedListFocus,
 		HadPanelFocus:         hadPanelFocus,
@@ -676,6 +685,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 	readStripInset, _, _ := float32Opt(o.StripInset, o.StripInsetFunc)
 	readFillContent, _, _ := boolOpt(o.FillContent, o.FillContentFunc)
 	readTrailing, trailingDyn, initTrailing := funcOpt(o.Trailing, o.TrailingFunc)
+	readHideAdd, _, _ := boolOpt(o.HideAddButton, o.HideAddButtonFunc)
 	readOwnDis, ownDisDyn, initOwnDis := boolOpt(o.Disabled, o.DisabledFunc)
 	readSelSig, _, _ := signalPtrOpt(selectedID, o.SelectedIDFunc)
 	snapMemo, readRaw, itemsDyn := newTabSnapshotMemo(items)
@@ -707,6 +717,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 		readTrailing:        readTrailing,
 		trailingDyn:         trailingDyn,
 		initTrailing:        initTrailing,
+		readHideAdd:         readHideAdd,
 		readOwnDisabled:     readOwnDis,
 		ownDisabledDyn:      ownDisDyn,
 		initOwnDisabled:     initOwnDis,
@@ -810,7 +821,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 			return false
 		}
 		ov := st.overflowSig.Get()
-		return ov.NeedsNavigation(st.stripOptions(), tabStripMetrics, st.onAdd != nil)
+		return ov.NeedsNavigation(st.stripOptions(), tabStripMetrics, st.hasAdd())
 	})
 	st.compressMemo = ui.NewMemo(func() compressGeom {
 		if st.readOverflow() != TabOverflowCompress {
@@ -820,7 +831,7 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 		ov := st.overflowSig.Get()
 		so := st.stripOptions()
 		hasLeading := st.readSearch() != nil
-		hasAdd := st.onAdd != nil
+		hasAdd := st.hasAdd()
 		hasTrailing := st.readTrailing().fn != nil
 		availVP, availTab, measured := ov.CompressBudget(so, tabStripMetrics, hasLeading, hasAdd, hasTrailing)
 		tabW := tabscore.CompressTabWidth(availTab, len(snap.list), so, tabStripMetrics, measured)
@@ -1349,10 +1360,9 @@ func buildTabStrip(st *tabsState) {
 			})
 		})
 
-		// Trailing add button when OnAdd is provided.
 		if st.onAdd != nil {
-			wrapPluckedSlot(func() {
-				renderTabAddButton(st)
+			ui.Show(st.hasAdd, func() {
+				wrapPluckedSlot(func() { renderTabAddButton(st) })
 			})
 		}
 
@@ -1426,7 +1436,7 @@ func buildTabStrip(st *tabsState) {
 				m.LeadingWidth = lw + tabscore.LeadingMarginH(compact)
 			}
 		}
-		if st.onAdd != nil && st.addEl.Valid() {
+		if st.addEl.Valid() && ui.Untrack(st.hasAdd) {
 			if aw := st.addEl.LayoutBounds().W; aw > 0 {
 				m.AddWidth = aw + tabscore.AddMarginH(so.Variant)
 			}
@@ -1533,7 +1543,7 @@ func renderTabAddButton(st *tabsState) {
 			if !guard.AllowClick() {
 				return
 			}
-			if st.onAdd != nil {
+			if st.addEl == btn && ui.Untrack(st.hasAdd) {
 				st.onAdd()
 			}
 		})
@@ -1584,7 +1594,7 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 		so := st.stripOptions()
 		ov := st.overflowSig.Get()
 		count := len(st.snapMemo.Get().list)
-		so.MaxTabWidth = ov.CappedScrollMaxTabWidth(so, tabStripMetrics, count, st.onAdd != nil)
+		so.MaxTabWidth = ov.CappedScrollMaxTabWidth(so, tabStripMetrics, count, st.hasAdd())
 		tabW := st.compressMemo.Get().tabW
 		return tabscore.ResolveTabLayout(so, tabStripMetrics, it.Closable, on, tabW)
 	})
@@ -2147,10 +2157,7 @@ func renderTabRow(st *tabsState, ref tabRowRef) {
 						lay := layoutMemo.Get()
 						tabH := tabscore.RowHeight(st.stripOptions())
 						topOff := max(float32(0), (tabH-ctrlSize.Height())/2)
-						if st.dirReader.Get() == ui.RightToLeft {
-							return s.Of(s.Top(topOff), s.Left(lay.ClosePad))
-						}
-						return s.Of(s.Top(topOff), s.Right(lay.ClosePad))
+						return s.Of(s.Top(topOff), s.InsetEnd(lay.ClosePad))
 					}),
 				)
 				closeGuard := attachPressReleaseGuard(closeBtn, st.probe, func() bool {

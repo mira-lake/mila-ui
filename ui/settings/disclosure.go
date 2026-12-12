@@ -1,15 +1,59 @@
 package settings
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var disclosureRevealAnim = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
+// The row and tab strip own their feedback and sizing. Keep the shared
+// action stationary so pressing it never scales the content or the focus ring.
+func settingsAction(label func() string, disabled func() bool, content func()) ui.Element {
+	return button.Button(label, button.Options{
+		Style:   button.Style{Variant: button.Quiet, DisabledFunc: disabled, ReduceMotion: true},
+		Content: content,
+	}).Style(
+		s.Height(s.Auto),
+		s.BorderWidth(0),
+		s.Radius(0),
+		s.FontWeight(s.Regular),
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Transparent)),
+		s.Pressed(s.Background(s.Transparent)),
+		s.Disabled(s.Background(s.Transparent)),
+	)
+}
+
+// Raw subtree theme changes reach the host and button through independent
+// posts. Restore the inset after both have applied the new theme.
+func bindActionRing(el ui.Element, probe *hostProbe, tokens ui.Reader[*theme.Tokens], offset func(*theme.Tokens) float32) {
+	apply := func() {
+		if el.Valid() {
+			tok := tokens.Peek()
+			tok.ConfigureFocusRing(el, false).FocusRingOffset(offset(tok))
+		}
+	}
+	previous := probe.overrideSig.Peek()
+	pending := false
+	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+		apply()
+		current := probe.overrideSig.Peek()
+		if current == previous {
+			return
+		}
+		previous = current
+		if !pending {
+			pending = true
+			probe.c.Post(func() {
+				pending = false
+				apply()
+			})
+		}
+	})
+}
 
 func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
 	c := ui.Current()
@@ -61,7 +105,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 	if ui.Untrack(isOpenMemo.Get) {
 		initTarget = 1
 	}
-	progress := ui.NewAnimated(initTarget, disclosureRevealAnim)
+	progress := ui.NewAnimated(initTarget, motion.DisclosureReveal())
 
 	// Drive open/close progress, checking live SyncDisabled so same-frame
 	// enable + open animates smoothly while guarded states snap cleanly.
@@ -207,13 +251,56 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 		var leadingSize ui.Reader[ui.Size]
 
 		header.Children(func() {
+			renderTrigger := func() {
+				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
+				ui.Row().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(20),
+					s.Gap(10),
+					s.Align(s.Center),
+					s.Justify(s.SpaceBetween),
+				).Children(func() {
+					ui.Row().Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.Gap(10),
+						s.Align(s.Center),
+					).Children(func() {
+						if o.Leading != nil {
+							leading := ui.Row().
+								AccessHidden(true).
+								Disabled(ownDisabled).
+								Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+								Children(o.Leading)
+							leadingSize = leading.Size()
+						}
+						renderTitleLine(c, probe, tokens, readTitle, func() string { return "" }, func() Tone { return ToneNeutral }, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActiveMemo, true, nested)
+					})
+					renderTrailingMeta(false)
+				})
+
+				ui.Show(hasDescMemo, func() {
+					ui.Text(readDesc).Style(
+						s.Width(s.Fill),
+						s.LineHeight(1.45),
+						s.Dynamic(func() s.Attr {
+							tok := tokens.Get()
+							return s.Of(
+								s.FontSize(tok.Typography.Caption),
+								s.TextColor(tok.Text.Tertiary),
+								s.Disabled(s.TextColor(tok.Disabled.Text)),
+							)
+						}),
+					)
+				})
+			}
+
 			// Primary flow child: trigger owns full-row sizing, click/hover/focus ring,
 			// and comes FIRST in keyboard Tab order.
-			trigger = ui.ButtonBase().
+			trigger = settingsAction(readTitle, ownDisabled.Get, renderTrigger).
 				Role(ui.RoleDisclosure).
 				Expanded(isOpenMemo).
-				DimDisabled(false).
-				Disabled(ownDisabled).
 				Style(
 					s.Direction(s.Vertical),
 					s.Width(s.Fill),
@@ -227,14 +314,9 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 						return s.Of(s.PaddingY(pv), s.PaddingStart(phStart), s.PaddingEnd(phEnd))
 					}),
 				)
-			if o.Title != "" || o.TitleFunc != nil {
-				trigger.Label(readTitle)
-			}
 
-			ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-				if trigger.Valid() && tok != nil {
-					tok.ConfigureFocusRing(trigger, false).FocusRingOffset(-max(tok.Focus.Width, theme.BorderWidthStrong) - 2)
-				}
+			bindActionRing(trigger, probe, tokens, func(tok *theme.Tokens) float32 {
+				return -max(tok.Focus.Width, theme.BorderWidthStrong) - 2
 			})
 
 			// On OLED black, paint a subtle leading hover bar when hovered & unmodified.
@@ -287,51 +369,6 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				}
 				sig := activeExpandedMemo.Peek()
 				sig.Set(!sig.Peek())
-			})
-
-			trigger.Children(func() {
-				// Top line: [Leading + Title (+ invisible reset spacer if Modified)] ... [Summary + Chevron].
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.MinHeight(20),
-					s.Gap(10),
-					s.Align(s.Center),
-					s.Justify(s.SpaceBetween),
-				).Children(func() {
-					ui.Row().Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.Gap(10),
-						s.Align(s.Center),
-					).Children(func() {
-						if o.Leading != nil {
-							leading := ui.Row().
-								AccessHidden(true).
-								Disabled(ownDisabled).
-								Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
-								Children(o.Leading)
-							leadingSize = leading.Size()
-						}
-						renderTitleLine(c, probe, tokens, readTitle, func() string { return "" }, func() Tone { return ToneNeutral }, readModified, readResetLabel, o.OnReset, nil, ownDisabled, hostDisabled, reduced, rowActiveMemo, true, nested)
-					})
-					renderTrailingMeta(false)
-				})
-
-				ui.Show(hasDescMemo, func() {
-					ui.Text(readDesc).Style(
-						s.Width(s.Fill),
-						s.LineHeight(1.45),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Caption),
-								s.TextColor(tok.Text.Tertiary),
-								s.Disabled(s.TextColor(tok.Disabled.Text)),
-							)
-						}),
-					)
-				})
 			})
 
 			// Sibling overlay (mounted only when Modified): places the interactive

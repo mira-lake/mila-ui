@@ -366,3 +366,95 @@ func TestImperativeIngestionSkipsPreviewsForOversizedFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestPickedPathsBudgetBeforeDecode(t *testing.T) {
+	p := blockPreparation(t)
+	close(p.release)
+	dir := t.TempDir()
+	s := dropzone.NewState()
+	defer s.Close()
+	s.Configure(dropzone.Rules{MaxFiles: 2, Accept: ".png"})
+	first := writeTempFile(t, dir, "first.png", []byte("mila-dz-test"))
+	second := writeTempFile(t, dir, "second.png", []byte("mila-dz-test"))
+	extra := writeTempFile(t, dir, "extra.png", []byte("mila-dz-test"))
+	if len(s.AddPaths([]string{first})) != 1 || p.decoded.Load() != 1 {
+		t.Fatal("failed to seed existing preview")
+	}
+	var counts []int
+	applied := func(n int) { counts = append(counts, n) }
+	if !s.EnqueuePickedPaths(nil, []string{first, second, second, extra}, nil, nil, applied) || !s.FlushAsync() {
+		t.Fatal("failed to deliver a partially accepted batch")
+	}
+	if !slices.Equal(counts, []int{1}) || s.Len() != 2 || s.Items()[1].Path != second || s.Error() == "" || s.OwnedThumbnailCount() != 2 || p.decoded.Load() != 2 {
+		t.Fatalf("one free slot: counts %v items %v error %q decodes %d", counts, s.Summaries(), s.Error(), p.decoded.Load())
+	}
+	if !s.EnqueuePickedPaths(nil, []string{extra}, nil, nil, applied) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0}) || p.decoded.Load() != 2 || s.Error() == "" {
+		t.Fatalf("full selection: counts %v error %q decodes %d", counts, s.Error(), p.decoded.Load())
+	}
+	s.Clear()
+	p.size = 4096
+	if !s.EnqueuePickedPaths(nil, []string{second}, nil, nil, applied) || !s.FlushAsync() || !slices.Equal(counts, []int{1, 0, 1}) || p.decoded.Load() != 2 || s.Len() != 1 || s.OwnedThumbnailCount() != 0 {
+		t.Fatal("byte budget must omit a costly preview without losing its row")
+	}
+}
+
+func TestPickedPathsCancelIsLocalToRequest(t *testing.T) {
+	p := blockPreparation(t)
+	release := sync.OnceFunc(func() { close(p.release) })
+	s := dropzone.NewState()
+	defer func() { release(); s.Close(); s.FlushAsync() }()
+	dir := t.TempDir()
+	a := writeTempFile(t, dir, "first.png", []byte("mila-dz-test"))
+	b := writeTempFile(t, dir, "second.png", []byte("mila-dz-test"))
+	c := writeTempFile(t, dir, "other.txt", []byte("other"))
+	done := make(chan struct{})
+	unexpected := func(int) { t.Error("obsolete picker delivered") }
+	if !s.EnqueuePickedPaths(nil, []string{a, b}, done, nil, unexpected) {
+		t.Fatal("picker refused")
+	}
+	waitForDecoders(t, p, 1)
+	received := 0
+	if !s.EnqueuePickedPaths(nil, []string{c}, nil, nil, func(n int) { received += n }) {
+		t.Fatal("second picker refused")
+	}
+	close(done)
+	release()
+	s.FlushAsync()
+	if p.calls.Load() != 1 || p.decoded.Load() != 0 || s.PendingAsync() || s.Len() != 1 || s.Items()[0].Path != c || received != 1 || s.Error() != "" || s.OwnedThumbnailCount() != 0 {
+		t.Fatalf("cancellation affected queue: %v calls=%d decodes=%d received=%d", s.Summaries(), p.calls.Load(), p.decoded.Load(), received)
+	}
+	if s.EnqueuePickedPaths(nil, []string{a}, done, nil, unexpected) || s.PendingAsync() {
+		t.Fatal("admitted a canceled request")
+	}
+}
+
+func TestPickedPathsRevalidateBeforeDelivery(t *testing.T) {
+	p := blockPreparation(t)
+	close(p.release)
+	path := writeTempFile(t, t.TempDir(), "pick.png", []byte("mila-dz-test"))
+	s := dropzone.NewState()
+	defer s.Close()
+	active := false
+	current := func() bool { return active }
+	count := -1
+	applied := func(n int) { count = n }
+	if s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) || s.PendingAsync() {
+		t.Fatal("admitted an invalid request")
+	}
+	active = true
+	if !s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) {
+		t.Fatal("picker refused")
+	}
+	active = false
+	if s.FlushAsync() || s.Len() != 0 || s.OwnedThumbnailCount() != 0 || count != -1 || s.Error() != "" || p.decoded.Load() != 1 {
+		t.Fatal("stale picker delivered its prepared image")
+	}
+	active = true
+	if !s.EnqueuePickedPaths(nil, []string{path}, nil, current, applied) {
+		t.Fatal("retry refused")
+	}
+	s.Configure(dropzone.Rules{Accept: ".pdf"})
+	if !s.FlushAsync() || count != 0 || s.Len() != 0 || s.OwnedThumbnailCount() != 0 || s.Error() == "" {
+		t.Fatal("delivery bypassed current file filter")
+	}
+}

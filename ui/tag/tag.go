@@ -455,14 +455,11 @@ func tagLeadingIcon(
 			sample := now.Truncate(step)
 			delay := sample.Add(step).Sub(now)
 			if fps := paceReader.Peek().EffectiveFPS(p.Accelerated()); fps > 0 && float64(fps) < 1/step.Seconds() {
-				if d := float64(time.Second) / float64(fps); d < 1<<63 {
-					delay = time.Duration(d)
+				if d, ok := motion.FrameInterval(float64(fps)); ok {
+					delay = d
 				}
 			}
-			if delay < time.Millisecond {
-				delay = time.Millisecond
-			}
-			cancelTimer = c.After(delay, func() {
+			cancelTimer = c.After(motion.ClampFrameDelay(delay), func() {
 				cancelTimer = nil
 				if alive && icon.Valid() {
 					icon.Repaint()

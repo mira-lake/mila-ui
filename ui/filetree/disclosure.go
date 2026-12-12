@@ -1,11 +1,10 @@
 package filetree
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 // Keep the spring local to the mounted glyph. TreeBase owns the hit area,
@@ -19,9 +18,7 @@ func (rt *treeRuntime) mountDisclosure(row ui.TreeRow) {
 		}
 		return 0
 	}
-	turn := ui.NewAnimated(ui.Untrack(target), ui.Animation{Spring: ui.SpringOptions{
-		Duration: 170 * time.Millisecond, Bounce: .3, Precision: .005,
-	}})
+	turn := ui.NewAnimated(ui.Untrack(target), motion.DisclosureTurnSpring())
 
 	type state struct {
 		owner  uint64

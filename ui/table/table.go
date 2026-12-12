@@ -7,7 +7,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -525,7 +524,7 @@ func ApplySelectionStyle[T any, K comparable](list *ui.ListElement[T, K], tok th
 	}
 	motion.ApplyListSelectionColors(list, tok.Selection.Surface, tok.Selection.Text)
 	if traits.StrokeElevation && tok.Selection.Border.A > 0 {
-		list.RowStyle(s.Checked(paintutil.InsideStrokeStyle(1, tok.Selection.Border)))
+		list.RowStyle(s.Checked(theme.InsideStrokeStyle(1, tok.Selection.Border)))
 	}
 	return true
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -75,13 +76,13 @@ type availabilitySnap struct {
 }
 
 type scopeProbeState struct {
-	disSig        *ui.Signal[bool]
+	sentinel      ui.Element
+	disabledSize  ui.Reader[ui.Size]
 	overrideTheme *ui.Signal[*ui.Theme]
 }
 
 func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopeProbeState {
 	p := &scopeProbeState{
-		disSig:        ui.NewSignal(false).OwnedWrite(),
 		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
 	}
 	alive := true
@@ -92,37 +93,49 @@ func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopePr
 		IgnoreInput(true).
 		AccessHidden(true).
 		DimDisabled(false)
-	box.Draw(func(pr *ui.Painter, _ ui.Rect) {
-		if !alive {
-			return
-		}
-		dis := pr.Disabled()
-		if dis != p.disSig.Peek() {
-			p.disSig.Set(dis)
-		}
+	// Size publishes inherited availability after layout. The singular
+	// pose also answers input that arrives before the next layout.
+	box.Children(func() {
+		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	p.disabledSize = p.sentinel.Size()
+
+	// Recheck the live scope at delivery so a theme change and reversal
+	// between paints cannot publish an obsolete override.
+	readOverride := func() *ui.Theme {
 		var nt *ui.Theme
 		if box.Valid() {
-			box.Children(func() {
-				nt = ui.Untrack(c.Theme)
-			})
+			box.Children(func() { nt = ui.Untrack(c.Theme) })
 		}
 		base := tokReader.Peek()
-		if nt != nil && (base == nil || base.Native == nil || *nt != *base.Native) {
-			if prev := p.overrideTheme.Peek(); prev == nil || *prev != *nt {
-				cp := *nt
-				c.Post(func() {
-					if alive {
-						p.overrideTheme.Set(&cp)
-					}
-				})
-			}
-		} else if p.overrideTheme.Peek() != nil {
-			c.Post(func() {
-				if alive {
-					p.overrideTheme.Set(nil)
-				}
-			})
+		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
+			return nil
 		}
+		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
+			return prev
+		}
+		return nt
+	}
+	var queued bool
+	box.Draw(func(*ui.Painter, ui.Rect) {
+		if !alive || queued || readOverride() == p.overrideTheme.Peek() {
+			return
+		}
+		queued = true
+		c.Post(func() {
+			queued = false
+			if alive && box.Valid() {
+				if nt := readOverride(); nt != p.overrideTheme.Peek() {
+					if nt != nil {
+						cp := *nt
+						nt = &cp
+					}
+					p.overrideTheme.Set(nt)
+				}
+			}
+		})
 	})
 	return p
 }
@@ -386,13 +399,19 @@ func Text(st *State, source Source, o Options) ui.Element {
 		return sanitizeFontSize(o.FontSize, tok.Typography.Body)
 	}
 
-	isUnavailable := func() bool {
-		dis := readOptDisabled() || winHidden.Get()
-		if probe != nil && probe.disSig.Get() {
-			dis = true
+	disabledNow := func() bool {
+		if !alive || !probe.sentinel.Valid() {
+			return true
 		}
-		return dis
+		_, _, ok := probe.sentinel.WindowToLocal(0, 0)
+		return !ok
 	}
+	isUnavailable := func() bool {
+		// Size wakes bindings after layout. A reader can be clicked again
+		// as soon as the host enables it, before that notification.
+		return readOptDisabled() || winHidden.Get() || (probe != nil && probe.disabledSize.Get().Width > 0 && disabledNow())
+	}
+	var rejectRelease bool
 	isWritable := func() bool {
 		src := readSource()
 		return src.ID != "" && !readReadOnly() && !isUnavailable() && o.OnConfirm != nil
@@ -417,6 +436,24 @@ func Text(st *State, source Source, o Options) ui.Element {
 				return readOptDisabled() || winHidden.Get()
 			})
 
+		// Keep the primary press with its original field or action, including
+		// the confirmation button that retains the editor's focus.
+		var secondaryPress bool
+		body.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				secondaryPress = ev.Button != 0
+				rejectRelease = false
+			case ui.InputPointerUp:
+				rejectRelease = secondaryPress && ev.Button == 0
+				secondaryPress = false
+				if rejectRelease {
+					c.Post(func() { rejectRelease = false })
+				}
+			case ui.InputKeyDown:
+				rejectRelease = false
+			}
+		})
 		body.Children(func() {
 			groupRow = ui.Row().
 				Style(
@@ -481,7 +518,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 							return alive && ui.Untrack(stateMemo.Get) == cur && cur.epoch == epoch && cur.source == ui.Untrack(readSource)
 						}
 						begin := func() {
-							if !current() || !ui.Untrack(isWritable) || cur.editing {
+							if !current() || rejectRelease || disabledNow() || !ui.Untrack(isWritable) || cur.editing {
 								return
 							}
 							src := ui.Untrack(readSource)
@@ -491,7 +528,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 							cur.publish(true)
 						}
 						cancel := func(keyboard bool) {
-							if !current() || !cur.editing {
+							if !current() || rejectRelease || disabledNow() || !cur.editing {
 								return
 							}
 							cur.Cancel()
@@ -500,7 +537,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 							cur.publish(true)
 						}
 						confirm := func(value string, keyboard bool) {
-							if !current() || !cur.editing || !ui.Untrack(isWritable) {
+							if !current() || rejectRelease || disabledNow() || !cur.editing || !ui.Untrack(isWritable) {
 								return
 							}
 							cur.inConfirm = true
@@ -798,32 +835,15 @@ func Text(st *State, source Source, o Options) ui.Element {
 
 				// Paint read-mode keyboard focus ring on the outer field slot so
 				// clipped text or leaf ui.Text never cuts or rejects the outer ring.
-				var focusCueSnap struct {
-					show    bool
-					invalid bool
-					tok     *theme.Tokens
+				type focusCueState struct {
+					show, invalid bool
+					tok           *theme.Tokens
 				}
-				fieldSlot.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if !focusCueSnap.show || r.W <= 0 || r.H <= 0 {
-						return
-					}
-					ptok := resolvePaintTokens(p.Theme(), focusCueSnap.tok)
-					ptok.PaintFocusRing(p, r, ptok.Radius.Control, focusCueSnap.invalid)
-				})
-				focusCueInit := false
-				ui.Watch(func() struct {
-					show    bool
-					invalid bool
-					tok     *theme.Tokens
-				} {
+				readFocusCue := paintutil.Bind(func() focusCueState {
 					cur := stateMemo.Get()
 					tok := activeTok.Get()
 					if cur == nil {
-						return struct {
-							show    bool
-							invalid bool
-							tok     *theme.Tokens
-						}{tok: tok}
+						return focusCueState{tok: tok}
 					}
 					editing := cur.editingSig.Get()
 					_ = cur.epochSig.Get()
@@ -834,21 +854,15 @@ func Text(st *State, source Source, o Options) ui.Element {
 					sf := cur.showFocusSg.Get()
 					show := !editing && !unavail && (fv || (sf && (foc || cur.focus || cur.focusPend)))
 					inv := cur.errorSig.Get() != ""
-					return struct {
-						show    bool
-						invalid bool
-						tok     *theme.Tokens
-					}{show: show, invalid: inv, tok: tok}
-				}, func(next, _ struct {
-					show    bool
-					invalid bool
-					tok     *theme.Tokens
-				}) {
-					focusCueSnap = next
-					if focusCueInit {
-						fieldSlot.Repaint()
+					return focusCueState{show: show, invalid: inv, tok: tok}
+				}, fieldSlot)
+				fieldSlot.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					focusCueSnap := readFocusCue()
+					if !focusCueSnap.show || r.W <= 0 || r.H <= 0 {
+						return
 					}
-					focusCueInit = true
+					ptok := resolvePaintTokens(p.Theme(), focusCueSnap.tok)
+					ptok.PaintFocusRing(p, r, ptok.Radius.Control, focusCueSnap.invalid)
 				})
 
 				// Reserve two 28 DIP action slots in both modes so wrapping never
@@ -887,7 +901,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 								return alive && ui.Untrack(stateMemo.Get) == cur && cur.epoch == epoch && cur.source == ui.Untrack(readSource)
 							}
 							begin := func() {
-								if !current() || !ui.Untrack(isWritable) || cur.editing {
+								if !current() || rejectRelease || disabledNow() || !ui.Untrack(isWritable) || cur.editing {
 									return
 								}
 								src := ui.Untrack(readSource)
@@ -897,7 +911,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 								cur.publish(true)
 							}
 							cancel := func(keyboard bool) {
-								if !current() || !cur.editing {
+								if !current() || rejectRelease || disabledNow() || !cur.editing {
 									return
 								}
 								cur.Cancel()
@@ -906,7 +920,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 								cur.publish(true)
 							}
 							confirm := func(keyboard bool) {
-								if !current() || !cur.editing || !ui.Untrack(isWritable) {
+								if !current() || rejectRelease || disabledNow() || !cur.editing || !ui.Untrack(isWritable) {
 									return
 								}
 								cur.inConfirm = true

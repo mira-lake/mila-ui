@@ -38,24 +38,32 @@ func elementDirection(el ui.Element) *ui.Memo[ui.Direction] {
 	})
 }
 
+// A miniature can deliberately preview a different theme than the window.
+type miniaturePalette struct {
+	options theme.AppearanceOptions
+	tokens  *theme.Tokens
+}
+
+func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Theme) *theme.Tokens {
+	opts.Accent = native.Resolve(opts.Accent)
+	if m.tokens == nil || opts != m.options {
+		m.options = opts
+		m.tokens = theme.ResolveOptions(opts, false)
+	}
+	return m.tokens
+}
+
 func illustration(height float32, candidate *ui.Memo[theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
 	el := ui.Box().Style(s.Width(s.Fill), s.Height(height), s.Overflow(s.Clip)).AccessHidden(true)
 	dir := elementDirection(el)
 	ui.Watch(candidate.Get, func(_, _ theme.AppearanceOptions) { el.Repaint() })
 	ui.Watch(dir.Get, func(_, _ ui.Direction) { el.Repaint() })
-	var last theme.AppearanceOptions
-	var tokens *theme.Tokens
+	palette := &miniaturePalette{}
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		opts := candidate.Peek()
-		opts.Accent = p.Theme().Resolve(opts.Accent)
-		if tokens == nil || opts != last {
-			last = opts
-			tokens = theme.ResolveOptions(opts, false)
-		}
-		paint(p, r, tokens, dir.Peek() == ui.RightToLeft)
+		paint(p, r, palette.resolve(candidate.Peek(), p.Theme()), dir.Peek() == ui.RightToLeft)
 	})
 }
 

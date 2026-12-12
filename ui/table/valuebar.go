@@ -241,7 +241,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	// Defer stamping a fresh entrance origin until the first painted frame so
 	// Frame 0 renders at progress 0 even when mount ran before the frame tick,
 	// while still advancing elapsed time if the cell or its enclosing Table sat
-	// hidden for >20ms before first paint.
+	// hidden past the first frame before it was painted.
 	pendingOrigin := c.Now()
 	if shared && !clock.started && !clock.createdAt.IsZero() {
 		pendingOrigin = clock.createdAt
@@ -259,7 +259,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 			}, curCellInst, curWinInst,
 		))
 		needOriginStamp = false
-	} else if shared && !clock.started && !clock.createdAt.IsZero() && c.Now().Sub(clock.createdAt) > firstFrameOriginSlack {
+	} else if shared && !clock.started && !clock.createdAt.IsZero() && motion.EntranceDelayed(clock.createdAt, c.Now()) {
 		// The table mounted while hidden (for example inside Hidden(true)) and
 		// virtualized rows materialized only after the entrance window elapsed.
 		_, _ = clock.sample(shared, cellState, clock.createdAt, normalizeEntranceInput(
@@ -344,7 +344,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		cellInst := curOpts.ReduceMotion || paintDisabled || probe.DisabledNow() || offAfterSeen
 		if needOriginStamp && !winInst && !cellInst {
 			needOriginStamp = false
-			if now.Sub(pendingOrigin) > firstFrameOriginSlack {
+			if motion.EntranceDelayed(pendingOrigin, now) {
 				_, _ = clock.sample(shared, cellState, pendingOrigin, normalizeEntranceInput(
 					ValueBarEntranceOptions{
 						RowIndex:     curOpts.RowIndex,
@@ -420,7 +420,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		if cancelPace != nil {
 			return
 		}
-		interval := max(time.Duration(float32(time.Second)/fps), time.Millisecond)
+		interval := motion.FrameTimerDelay(fps)
 		cancelPace = c.After(interval, func() {
 			cancelPace = nil
 			if alive {

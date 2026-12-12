@@ -115,5 +115,8 @@ func (m *fileTreeModel) flatItems() []Item {
 // flatRowList implements filetreecore.RowList[Item] over a flattened slice.
 type flatRowList []Item
 
-func (f flatRowList) Rows() int       { return len(f) }
+// Rows returns the number of visible rows in the projection.
+func (f flatRowList) Rows() int { return len(f) }
+
+// Item returns the item at the requested row.
 func (f flatRowList) Item(i int) Item { return f[i] }

@@ -15,14 +15,13 @@ const (
 	// Plucked string reveal and pointer velocity sampling windows.
 	pluckedOpenDuration  = 138 * time.Millisecond
 	pluckedCloseDuration = 108 * time.Millisecond
-	pluckedTouchGuard    = 120 * time.Millisecond
 	pluckedVelWindow     = 90 * time.Millisecond
 )
 
 var pluckedTimings = tabscore.PluckedTimings{
 	OpenDuration:  pluckedOpenDuration,
 	CloseDuration: pluckedCloseDuration,
-	TouchGuard:    pluckedTouchGuard,
+	TouchGuard:    theme.DurationFast,
 	VelWindow:     pluckedVelWindow,
 }
 
@@ -139,16 +138,10 @@ func (p *tabsPluckedHost) scheduleStep(st *tabsState, now time.Time, pace motion
 	}
 	fps := pace.EffectiveFPS(accelerated)
 	var delay time.Duration
-	switch {
-	case fps <= 0 || fps == 60:
-		delay = 16 * time.Millisecond
-	default:
-		d := float64(time.Second) / float64(fps)
-		if d >= float64(1<<62) {
-			delay = time.Second
-		} else {
-			delay = max(time.Millisecond, time.Duration(d))
-		}
+	if fps <= 0 || fps == motion.FPS60 {
+		delay = motion.FrameDelayOrDefault(0)
+	} else {
+		delay = motion.BoundedFrameDelay(fps, time.Second)
 	}
 	at := now.Add(delay)
 	if p.stepCancel != nil && !at.Before(p.stepAt) {

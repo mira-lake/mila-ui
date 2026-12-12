@@ -1142,161 +1142,13 @@ func renderSubNavTab(
 		return itemMemo.Get().Label
 	})
 
-	tab := ui.ButtonBase().
-		Role(ui.RoleTab).
-		Label(labelMemo).
-		Checked(activeMemo).
-		TabStop(ui.Untrack(tabStopMemo.Get)).
-		Disabled(itemDisabledMemo).
-		DimDisabled(false).
-		Style(
-			s.Direction(s.Horizontal),
-			s.Align(s.Center),
-			s.MinWidth(0),
-			s.MinHeight(34),
-			s.Background(s.Transparent),
-			s.Cursor(s.CursorPointer),
-			s.Disabled(s.Cursor(s.CursorDefault)),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				vert := verticalMemo.Get()
-				active := activeMemo.Get()
-				rad := tok.Radius.Control
-				if vert {
-					rad = tok.Radius.Card
-				}
-				attrs := []s.Attr{s.Radius(rad)}
-				if vert {
-					attrs = append(attrs,
-						s.Width(s.Fill),
-						s.MaxWidth(s.Auto),
-						s.Shrink(0),
-						s.Padding(7, 10),
-						s.PaddingStart(12),
-						s.Gap(8),
-						s.Justify(s.Start),
-					)
-				} else {
-					attrs = append(attrs,
-						s.Width(s.Auto),
-						s.Shrink(1),
-						s.MaxWidth(s.Percent(100)),
-						s.Padding(6, 13),
-						s.Gap(7),
-						s.Justify(s.Center),
-					)
-				}
-				if !tok.Traits.StrokeElevation && !active {
-					if vert {
-						attrs = append(attrs,
-							s.Hover(s.Background(tok.Action.GhostHover)),
-							s.Pressed(s.Background(tok.Action.GhostPressed)),
-						)
-					} else {
-						attrs = append(attrs,
-							s.Hover(s.Background(tok.Surface.Hover)),
-							s.Pressed(s.Background(tok.Surface.Pressed)),
-						)
-					}
-				}
-				attrs = append(attrs, s.Disabled(s.Background(s.Transparent), s.Cursor(s.CursorDefault)))
-				return s.Of(attrs...)
-			}),
-		)
-
-	tabEls[itemID] = tab
-	ui.OnCleanup(func() {
-		if cur, ok := tabEls[itemID]; ok && cur == tab {
-			delete(tabEls, itemID)
-		}
-	})
-
-	ui.Watch(tabStopMemo.Get, func(on, _ bool) {
-		if tab.Valid() {
-			tab.TabStop(on)
-		}
-	})
-
-	ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-		if tab.Valid() && tok != nil {
-			tok.ConfigureFocusRing(tab, false).FocusRingOffset(-2)
-		}
-	})
-
-	guard := attachPressReleaseGuard(tab, probe, effItemDisabledMemo.Peek, readActiveOwner)
-	tabHovered := ui.NewSignal(false)
-	tab.OnHover(func(in bool) { tabHovered.Set(in) })
-
-	// Repaint DrawOver when hover, press, modified, active, or direction changes.
-	ui.Watch(func() tabOverlayKey {
-		it := itemMemo.Get()
-		return tabOverlayKey{
-			hovered:  tabHovered.Get(),
-			pressed:  guard.Pressed(),
-			active:   activeMemo.Get(),
-			modified: it.Modified,
-			disabled: it.Disabled,
-			vert:     verticalMemo.Get(),
-			dir:      dirMemo.Get(),
-		}
-	}, func(_, _ tabOverlayKey) {
-		if tab.Valid() {
-			tab.Repaint()
-		}
-	})
-
-	tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := paintTokens(p, tokens)
-		it := itemMemo.Peek()
-		vert := verticalMemo.Peek()
-		rtl := dirMemo.Peek() == ui.RightToLeft
-		active := activeMemo.Peek()
-		dis := p.Disabled() || ownDisabled.Peek() || it.Disabled
-
-		tabRadius := tok.Radius.Control
-		if vert {
-			tabRadius = tok.Radius.Card
-		}
-
-		var perimeter s.Color
-		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
-			if ui.Untrack(guard.Pressed) {
-				perimeter = tok.Action.GhostBorderPressed
-			} else if tabHovered.Peek() {
-				perimeter = tok.Action.GhostBorderHover
-			}
-		}
-		if perimeter.A != 0 {
-			p.Border(r, resolveColor(p, perimeter), theme.BorderWidthBase, tabRadius)
-		}
-
-		if it.Modified && !vert {
-			dotInk := tok.Selection.Mark
-			if dis {
-				dotInk = tok.Disabled.Icon
-			}
-			x := r.X + r.W - 8
-			if rtl {
-				x = r.X + 3
-			}
-			p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 5, H: 5}, resolveColor(p, dotInk), 2.5)
-		}
-	})
-
-	tab.OnClick(func() {
-		if !guard.AllowClick() {
-			return
-		}
-		onActivate()
-	})
-
 	hasIconMemo := ui.NewMemo(func() bool { return itemMemo.Get().Icon != nil })
 	iconMemo := ui.NewMemo(func() *ui.SVG { return itemMemo.Get().Icon })
 	showVertModMemo := ui.NewMemo(func() bool { return itemMemo.Get().Modified && verticalMemo.Get() })
 	hasBadgeMemo := ui.NewMemo(func() bool { return itemMemo.Get().Badge != "" })
 	flatRestingMemo := ui.NewMemo(func() bool { return tokens.Get().Traits.FlatRestingSurfaces })
 
-	tab.Children(func() {
+	renderContent := func() {
 		ui.Show(hasIconMemo, func() {
 			ui.Icon(iconMemo).AccessHidden(true).Style(
 				s.Width(14),
@@ -1412,6 +1264,146 @@ func renderSubNavTab(
 				})
 			})
 		})
+	}
+
+	tab := settingsAction(labelMemo.Get, itemDisabledMemo.Get, renderContent).
+		Role(ui.RoleTab).
+		Checked(activeMemo).
+		TabStop(ui.Untrack(tabStopMemo.Get)).
+		Style(
+			s.Direction(s.Horizontal),
+			s.Align(s.Center),
+			s.MinWidth(0),
+			s.MinHeight(34),
+			s.Cursor(s.CursorPointer),
+			s.Disabled(s.Cursor(s.CursorDefault)),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				vert := verticalMemo.Get()
+				active := activeMemo.Get()
+				rad := tok.Radius.Control
+				if vert {
+					rad = tok.Radius.Card
+				}
+				attrs := []s.Attr{s.Radius(rad)}
+				if vert {
+					attrs = append(attrs,
+						s.Width(s.Fill),
+						s.MaxWidth(s.Auto),
+						s.Shrink(0),
+						s.Padding(7, 10),
+						s.PaddingStart(12),
+						s.Gap(8),
+						s.Justify(s.Start),
+					)
+				} else {
+					attrs = append(attrs,
+						s.Width(s.Auto),
+						s.Shrink(1),
+						s.MaxWidth(s.Percent(100)),
+						s.Padding(6, 13),
+						s.Gap(7),
+						s.Justify(s.Center),
+					)
+				}
+				if !tok.Traits.StrokeElevation && !active {
+					if vert {
+						attrs = append(attrs,
+							s.Hover(s.Background(tok.Action.GhostHover)),
+							s.Pressed(s.Background(tok.Action.GhostPressed)),
+						)
+					} else {
+						attrs = append(attrs,
+							s.Hover(s.Background(tok.Surface.Hover)),
+							s.Pressed(s.Background(tok.Surface.Pressed)),
+						)
+					}
+				}
+				attrs = append(attrs, s.Disabled(s.Background(s.Transparent), s.Cursor(s.CursorDefault)))
+				return s.Of(attrs...)
+			}),
+		)
+
+	tabEls[itemID] = tab
+	ui.OnCleanup(func() {
+		if cur, ok := tabEls[itemID]; ok && cur == tab {
+			delete(tabEls, itemID)
+		}
+	})
+
+	ui.Watch(tabStopMemo.Get, func(on, _ bool) {
+		if tab.Valid() {
+			tab.TabStop(on)
+		}
+	})
+
+	bindActionRing(tab, probe, tokens, func(*theme.Tokens) float32 { return -2 })
+
+	guard := attachPressReleaseGuard(tab, probe, effItemDisabledMemo.Peek, readActiveOwner)
+	tabHovered := ui.NewSignal(false)
+	tab.OnHover(func(in bool) { tabHovered.Set(in) })
+
+	// Repaint DrawOver when hover, press, modified, active, or direction changes.
+	ui.Watch(func() tabOverlayKey {
+		it := itemMemo.Get()
+		return tabOverlayKey{
+			hovered:  tabHovered.Get(),
+			pressed:  guard.Pressed(),
+			active:   activeMemo.Get(),
+			modified: it.Modified,
+			disabled: it.Disabled,
+			vert:     verticalMemo.Get(),
+			dir:      dirMemo.Get(),
+		}
+	}, func(_, _ tabOverlayKey) {
+		if tab.Valid() {
+			tab.Repaint()
+		}
+	})
+
+	tab.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		tok := paintTokens(p, tokens)
+		it := itemMemo.Peek()
+		vert := verticalMemo.Peek()
+		rtl := dirMemo.Peek() == ui.RightToLeft
+		active := activeMemo.Peek()
+		dis := p.Disabled() || ownDisabled.Peek() || it.Disabled
+
+		tabRadius := tok.Radius.Control
+		if vert {
+			tabRadius = tok.Radius.Card
+		}
+
+		var perimeter s.Color
+		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
+			if ui.Untrack(guard.Pressed) {
+				perimeter = tok.Action.GhostBorderPressed
+			} else if tabHovered.Peek() {
+				perimeter = tok.Action.GhostBorderHover
+			}
+		}
+		if perimeter.A != 0 {
+			p.Border(r, resolveColor(p, perimeter), theme.BorderWidthBase, tabRadius)
+		}
+
+		if it.Modified && !vert {
+			dotInk := tok.Selection.Mark
+			if dis {
+				dotInk = tok.Disabled.Icon
+			}
+			x := r.X + r.W - 8
+			if rtl {
+				x = r.X + 3
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y + 5, W: 5, H: 5}, resolveColor(p, dotInk), 2.5)
+		}
+	})
+
+	tab.OnClick(func() {
+		if !guard.AllowClick() {
+			return
+		}
+		onActivate()
 	})
 }
 

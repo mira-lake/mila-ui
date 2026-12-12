@@ -13,15 +13,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func headerLine(value string, read func() string, attrs ...s.Attr) {
+	if read == nil {
+		if value != "" {
+			ui.Text(value).Style(attrs...)
+		}
+		return
+	}
+	line := ui.NewMemo(read)
+	ui.Text(line).Style(attrs...).Hidden(func() bool { return line.Get() == "" })
+}
+
 func (e *editor) header() {
 	ui.Row().Style(full, s.Wrap(true), s.Align(s.Center), s.Gap(12), s.Padding(12, 16)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-			if e.Title != "" {
-				ui.Text(e.Title).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(s.Semibold))
-			}
-			if e.Description != "" {
-				ui.Text(e.Description).Style(caption())
-			}
+			headerLine(e.Title, e.TitleFunc, theme.TextRoleStyle(theme.TextBody), s.FontWeight(s.Semibold))
+			headerLine(e.Description, e.DescriptionFunc, caption())
 		})
 		ui.Show(e.environment, e.copyActions)
 	})

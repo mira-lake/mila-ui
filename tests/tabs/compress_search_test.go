@@ -16,6 +16,56 @@ import (
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
+func TestTabAddVisibilityRetainsContentAndCancelsPress(t *testing.T) {
+	selected := ui.NewSignal("a")
+	hide := ui.NewSignal(false)
+	var builds, added int
+	items := []tabs.Item{
+		{ID: "a", Label: "Alpha", Content: func() { builds++; ui.Text("Draft") }},
+		{ID: "b", Label: "Beta"},
+		{ID: "c", Label: "Gamma"},
+	}
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, items, tabs.Options{
+			Variant:           tabs.Deck,
+			Overflow:          tabs.TabOverflowCompress,
+			Compact:           true,
+			HideAddButton:     true,
+			HideAddButtonFunc: hide.Get,
+			OnAdd:             func() { added++ },
+			ReduceMotion:      true,
+		})
+	}, testkit.WithSize(480, 200))
+	h.SetLocale("en")
+	layout := func(visible bool) (float32, ui.Point) {
+		t.Helper()
+		h.SettleFrames(3)
+		add, found := h.AccessByRole(ui.RoleButton, "Add tab")
+		tab, ok := h.AccessByRole(ui.RoleTab, "Alpha")
+		if !ok || tab.Bounds.W <= 0 || found != visible || found && (add.Disabled || add.Offscreen) {
+			t.Fatalf("tab bounds=%v, add present=%v want %v", tab.Bounds, found, visible)
+		}
+		if selected.Peek() != "a" || builds != 1 || !h.HasText("Draft") {
+			t.Fatalf("lost active content, selection=%q builds=%d", selected.Peek(), builds)
+		}
+		return tab.Bounds.W, add.Bounds.Center()
+	}
+	shownWidth, target := layout(true)
+	h.Press(target, 0)
+	hide.Set(true)
+	hiddenWidth, _ := layout(false)
+	hide.Set(false)
+	restoredWidth, restored := layout(true)
+	h.Release(restored)
+	if hiddenWidth <= shownWidth || restoredWidth != shownWidth || added != 0 {
+		t.Fatalf("widths %.1f, %.1f, %.1f, stale presses=%d", shownWidth, hiddenWidth, restoredWidth, added)
+	}
+	h.ClickAt(restored)
+	if added != 1 {
+		t.Fatalf("expected one fresh add request, got %d", added)
+	}
+}
+
 func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 	for _, variant := range []tabs.Variant{tabs.Line, tabs.Deck} {
 		for _, compact := range []bool{false, true} {

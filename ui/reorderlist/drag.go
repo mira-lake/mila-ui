@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 const (
@@ -163,13 +164,13 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		dx := lx - ctrl.ptr.lastLocalX
 		dy := ly - ctrl.ptr.lastLocalY
 		now := ctrl.c.Now()
-		dt := now.Sub(ctrl.ptr.lastMoveTime).Seconds()
-		if dt > 0 && dt <= 0.1 {
-			inst := float32(float64(dy) / dt)
+		dt := now.Sub(ctrl.ptr.lastMoveTime)
+		if dt > 0 && dt <= motion.DragVelocityWindow {
+			inst := float32(float64(dy) / dt.Seconds())
 			if !math.IsNaN(float64(inst)) && !math.IsInf(float64(inst), 0) {
 				ctrl.ptr.velY = inst
 			}
-		} else if dt > 0.1 {
+		} else if dt > motion.DragVelocityWindow {
 			ctrl.ptr.velY = 0
 		}
 		ctrl.ptr.lastWinPt = ev.Window
@@ -207,7 +208,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		ctrl.ptr.rootHasPointer = inWin
 
 		endVelY := float32(0)
-		if ctrl.c.Now().Sub(ctrl.ptr.lastMoveTime) <= 100*time.Millisecond {
+		if ctrl.c.Now().Sub(ctrl.ptr.lastMoveTime) <= motion.DragVelocityWindow {
 			endVelY = ctrl.ptr.velY
 		}
 		insideSource := false

@@ -16,9 +16,7 @@ var (
 	illSpacerBase = s.Of(s.Height(10))
 	illStageBase  = s.Of(s.Size(76, 44))
 	illSheetBase  = s.Of(
-		s.Position(s.Absolute),
-		s.Left(20),
-		s.Top(0),
+		s.Attach(s.AnchorTop, s.AnchorTop),
 		s.Size(36, 44),
 		s.BorderWidth(1),
 		s.Origin(0.5, 1.0),

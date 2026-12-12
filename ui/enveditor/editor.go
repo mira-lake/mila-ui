@@ -25,6 +25,7 @@ type Options struct {
 	Environment, ReadOnly, Disabled             bool
 	OnChange                                    func([]Variable)
 	StateFunc                                   func() *State
+	TitleFunc, DescriptionFunc                  func() string
 	EnvironmentFunc, ReadOnlyFunc, DisabledFunc func() bool
 	OnChangeFunc                                func() func([]Variable)
 }
@@ -96,7 +97,11 @@ func danger() s.Attr {
 // Editor mounts keyed native fields for values. Publish changes with Set or
 // Notify, using unique, nonempty Variable IDs. Surviving fields keep selection,
 // composition and undo. Use a separate State per mount. A nil reader supplies no rows.
+// StateFunc takes precedence over state. A nil effective state panics.
 func Editor(state *State, values ui.Reader[[]Variable], o Options) ui.Element {
+	if state == nil && o.StateFunc == nil {
+		panic("enveditor: Editor requires a non-nil *State")
+	}
 	if values == nil {
 		values = ui.NewSignalFunc([]Variable(nil), nil)
 	}

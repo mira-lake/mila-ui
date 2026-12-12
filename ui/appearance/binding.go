@@ -1,7 +1,9 @@
 package appearance
 
 import (
+	"hash/maphash"
 	"reflect"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -61,6 +63,20 @@ func (u controls) enabled() bool {
 	return ok
 }
 
+type bindingSource[S any, T comparable] struct {
+	state *S
+	value ui.Reader[T]
+}
+
+// Source identity is process-local. Hash the pointers without reading the
+// state or subscribing to the reader when automation inspects the tree.
+var sourceSeed = maphash.MakeSeed()
+
+// String returns the compact key shown in the automation tree.
+func (src bindingSource[S, T]) String() string {
+	return "appearance-source-" + strconv.FormatUint(maphash.Comparable(sourceSeed, src), 16)
+}
+
 // Only an owner change replaces a subtree. The old subtree may finish a
 // gesture during disposal, after the new owner's controls already exist.
 func mount[S any, T comparable](
@@ -70,10 +86,7 @@ func mount[S any, T comparable](
 	c := ui.Current()
 	locale := ui.NewMemo(func() messages { return messages(i18n.ResolveLocaleIn(c)) })
 	fallback := new(S)
-	type source struct {
-		state *S
-		value ui.Reader[T]
-	}
+	type source = bindingSource[S, T]
 	read := func() source {
 		st, v := state, value
 		if stateFn != nil {

@@ -269,6 +269,14 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachScopeProbe(c, root, tokReader)
+	// Row bindings must see re-enablement before the first key is sent.
+	var sentinel ui.Element
+	root.Children(func() {
+		sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+	disabledSize := sentinel.Size()
 	const focusScrollMargin = float32(1e9)
 	rootInFocusView := root.InView(ui.InViewOptions{Margin: s.Pad(focusScrollMargin)})
 
@@ -280,11 +288,19 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 		return base
 	})
 	isUnavailable := func() bool {
-		return readOptDisabled() || probe.disSig.Get() || winHidden.Get()
+		return readOptDisabled() || disabledSize.Get().Width > 0 || winHidden.Get()
 	}
 
 	store := &listStore{}
 	alive := true
+	var rejectRelease bool
+	canActivate := func() bool {
+		if !alive || rejectRelease || !sentinel.Valid() || winHidden.Peek() || ui.Untrack(readOptDisabled) {
+			return false
+		}
+		_, _, ok := sentinel.WindowToLocal(0, 0)
+		return ok
+	}
 	ui.OnCleanup(func() {
 		alive = false
 		store.set(nil, 0)
@@ -433,7 +449,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 		if !alive || next == hostKnownSel {
 			return
 		}
-		if next != "" && !ui.Untrack(isUnavailable) && o.OnSelect != nil {
+		if next != "" && o.OnSelect != nil && canActivate() {
 			o.OnSelect(next)
 		}
 		hostSel := ui.Untrack(readSelectedID)
@@ -478,6 +494,23 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 			).
 			Disabled(func() bool { return readOptDisabled() || winHidden.Get() })
 
+		// Capture transfers can deliver a primary release to another row.
+		var secondaryPress bool
+		frame.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				secondaryPress = ev.Button != 0
+				rejectRelease = false
+			case ui.InputPointerUp:
+				rejectRelease = secondaryPress && ev.Button == 0
+				secondaryPress = false
+				if rejectRelease {
+					c.Post(func() { rejectRelease = false })
+				}
+			case ui.InputKeyDown:
+				rejectRelease = false
+			}
+		})
 		frame.Children(func() {
 			ui.Show(func() bool { return countSig.Get() == 0 }, func() {
 				ui.Text(readEmptyMessage).
@@ -586,7 +619,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 						var activate func()
 						if o.OnActivate != nil {
 							activate = func() {
-								if ui.Untrack(isUnavailable) {
+								if !canActivate() || activeNative != native {
 									return
 								}
 								it := ui.Untrack(readRowItem)
@@ -628,7 +661,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 							return ""
 						}).
 						OnActivate(func(id string) {
-							if ui.Untrack(isUnavailable) || !ui.Untrack(native.Element.Focused) || o.OnActivate == nil {
+							if !canActivate() || activeNative != native || !native.Element.Valid() || !ui.Untrack(native.Element.Focused) || o.OnActivate == nil {
 								return
 							}
 							it, ok := store.find(id)
@@ -663,7 +696,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 						anchor := ui.Box().
 							Style(
 								s.Position(s.Absolute),
-								s.Left(0),
+								s.InsetStart(0),
 								s.Top(float32(idx)*rowHeight),
 								s.Width(1),
 								s.Height(rowHeight),
@@ -694,12 +727,10 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 					}
 				})
 
-				// Deliver focus immediately only when focus was already pending across
-				// an empty list reload while the host remained visible in focus view
-				// (for example reloading an empty list scrolled below the fold).
-				if state.focusPending && !ui.Untrack(isUnavailable) && rootInFocusView.Peek() {
-					state.clearFocusPending()
-					native.Element.Focus()
+				// A reload below the fold needs scrolling in this layout pass.
+				// Leave focus pending until the new mount reports visibility.
+				if state.focusPending && rootInFocusView.Peek() && !ui.Untrack(isUnavailable) && native.Element.Valid() {
+					native.Element.ScrollIntoView(ui.ScrollIntoViewOptions{})
 				}
 
 				// Observe native viewport visibility/size changes so reveal requests
@@ -830,60 +861,39 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 				// Hidden/Invisible changes) and tears down immediately once delivered.
 				ui.Show(state.focusPendingSig.Get, func() {
 					focusProbe := ui.Box().
-						Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+						Style(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Size(0))).
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true).
 						DimDisabled(false)
+					probeInView := focusProbe.InView(ui.InViewOptions{Margin: s.Pad(focusScrollMargin)})
+					// An Invisible change alone moves no boxes. Register the
+					// unexpanded viewport on first paint to refresh visibility
+					// even when the scroll-margin observer last saw a hidden list.
 					focusProbe.Draw(func(pr *ui.Painter, _ ui.Rect) {
-						if !alive || !state.focusPending || activeNative != native {
+						if !pr.Disabled() && focusProbe.Valid() && !probeInView.Peek() {
+							focusProbe.InView(ui.InViewOptions{})
+						}
+					})
+					// InView publishes after paint, before the next input event.
+					// A disabled probe has no area and wakes again on enable.
+					ui.Watch(func() uint64 {
+						if !probeInView.Get() || winHidden.Get() || readOptDisabled() {
+							return 0
+						}
+						return state.focusSig.Get()
+					}, func(req, _ uint64) {
+						if req == 0 || !alive || !state.focusPending || state.focusSig.Peek() != req ||
+							activeNative != native || !native.Element.Valid() || state.listSlot.Element() != native.Element {
 							return
 						}
-						if pr.Disabled() || winHidden.Peek() || ui.Untrack(readOptDisabled) {
-							return
-						}
-						state.focusPending = false
 						if !ui.Untrack(native.Element.Focused) {
 							native.Element.Focus()
 						}
-						c.Post(func() {
-							if alive && !state.focusPending {
-								state.clearFocusPending()
-							}
-						})
-					})
-					probeInView := focusProbe.InView(ui.InViewOptions{Margin: s.Pad(focusScrollMargin)})
-					ui.Watch(func() struct {
-						inView    bool
-						winHidden bool
-						disabled  bool
-						req       uint64
-					} {
-						return struct {
-							inView    bool
-							winHidden bool
-							disabled  bool
-							req       uint64
-						}{
-							inView:    probeInView.Get(),
-							winHidden: winHidden.Get(),
-							disabled:  isUnavailable(),
-							req:       state.focusSig.Get(),
-						}
-					}, func(next, _ struct {
-						inView    bool
-						winHidden bool
-						disabled  bool
-						req       uint64
-					}) {
-						if !alive || !state.focusPending || activeNative != native {
-							return
-						}
-						if next.inView && !next.winHidden && !next.disabled {
+						// Blur handlers may replace the list or issue another request.
+						if alive && activeNative == native && state.focusSig.Peek() == req &&
+							native.Element.Valid() && ui.Untrack(native.Element.Focused) {
 							state.clearFocusPending()
-							if !ui.Untrack(native.Element.Focused) {
-								native.Element.Focus()
-							}
 						}
 					})
 				})
@@ -972,7 +982,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 				if o.OnExpandedChange != nil {
 					expBlocked := attachReleaseGuard(control)
 					control.OnClick(func() {
-						if !expBlocked() && !ui.Untrack(isUnavailable) {
+						if !expBlocked() && canActivate() {
 							o.OnExpandedChange(!ui.Untrack(readExpanded))
 						}
 					})
