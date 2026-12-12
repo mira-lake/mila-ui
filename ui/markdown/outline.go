@@ -62,12 +62,22 @@ func outlineRevision(source string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// resetOutlineMount separates the two sets of markers while a previous
+// reader exits. Keep IDs monotonic so its cleanup cannot remove new entries.
+func (st *State) resetOutlineMount() {
+	st.stopHeadingScroll()
+	o := &st.outline
+	*o = outlineState{nextMarkerID: o.nextMarkerID, postGen: o.postGen + 1, stopGen: o.stopGen + 1}
+}
+
 func (st *State) resetOutlineSource(source string) {
 	o := &st.outline
 	if o.source == source {
 		return
 	}
-	st.stopHeadingJump()
+	if o.pinned != "" || o.jumpPending {
+		st.stopHeadingJump()
+	}
 	o.source = source
 	o.revision = outlineRevision(source)
 	o.committed = nil
@@ -228,6 +238,10 @@ func (st *State) pauseOutline() {
 	o.dirtyPost = false
 	o.tracking = false
 	o.committed = nil
+	st.clearOutlineSignals()
+}
+
+func (st *State) clearOutlineSignals() {
 	if st.headingsSig != nil && len(st.headingsSig.Peek()) > 0 {
 		st.headingsSig.Set(nil)
 	}
@@ -237,17 +251,8 @@ func (st *State) pauseOutline() {
 }
 
 func (st *State) releaseOutline() {
-	st.pauseOutline()
-	o := &st.outline
-	o.c = nil
-	o.reducedPeek = nil
-	o.source = ""
-	o.revision = ""
-	o.markers = nil
-	o.viewEl = ui.Element{}
-	o.viewportEl = ui.Element{}
-	o.boundedH = 0
-	o.jumpPending = false
+	st.resetOutlineMount()
+	st.clearOutlineSignals()
 }
 
 // Headings returns a detached snapshot from the last committed native layout.
@@ -340,12 +345,16 @@ func (st *State) stopHeadingJump() {
 	if st == nil {
 		return
 	}
+	st.stopHeadingScroll()
+	st.clearHeadingPin()
+}
+
+func (st *State) stopHeadingScroll() {
 	o := &st.outline
 	wasPending := o.jumpPending
 	if (o.pinned != "" || wasPending) && st.scroll != nil && (wasPending || ui.Untrack(st.scroll.Scrolling)) {
 		st.scroll.ScrollTo(ui.Untrack(st.scroll.X), ui.Untrack(st.scroll.Y))
 	}
-	st.clearHeadingPin()
 }
 
 func (st *State) stopHeadingJumpDeferred(c *ui.Context) {

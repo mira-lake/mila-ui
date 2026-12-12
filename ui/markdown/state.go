@@ -103,7 +103,7 @@ type State struct {
 
 	copyRetires   map[uint64]func()
 	nextCopyRetID uint64
-	activeCleanup func()
+	activeCleanup func(*readerHandoff)
 	keyDispatches int
 }
 
@@ -485,7 +485,7 @@ func (st *State) Close() {
 	}
 	if fn := st.activeCleanup; fn != nil {
 		st.activeCleanup = nil
-		fn()
+		fn(nil)
 	}
 	st.retire()
 }

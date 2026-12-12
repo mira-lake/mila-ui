@@ -195,3 +195,28 @@ func TestFindButtonsAfterComposition(t *testing.T) {
 		})
 	}
 }
+
+func TestFindReplacementDoesNotCommitPreedit(t *testing.T) {
+	var state markdown.State
+	var changes []string
+	source := ui.NewSignal("hit hit")
+	h := testkit.New(t, func() {
+		ui.Watch(state.FindQuery, func(query, _ string) { changes = append(changes, query) })
+		markdown.MarkdownReader(&state, source, markdown.MarkdownReaderOptions{Find: true, Height: 160})
+	}, testkit.WithSize(440, 280))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Type("hit")
+	changes = nil
+	h.Compose("ab", 2)
+	source.Set("Only hitX")
+	h.SettleFrames(2)
+	if state.FindQuery() != "hit" || !h.Focused("Find text") || state.FindCount() != 1 {
+		t.Fatalf("replacement changed the unconfirmed query: query=%q, results=%v", state.FindQuery(), h.Texts())
+	}
+	h.Type("X")
+	if state.FindQuery() != "hitX" || state.FindCount() != 1 || len(changes) != 1 || changes[0] != "hitX" {
+		t.Fatalf("query updates=%q, committed query=%q, results=%v", changes, state.FindQuery(), h.Texts())
+	}
+}

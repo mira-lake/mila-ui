@@ -1,0 +1,251 @@
+package markdown
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+)
+
+// mountedFind connects one reader's field and viewport to the retained index.
+// The field belongs to the current bar, never to State.
+type mountedFind struct {
+	st             *State
+	isCurrentOwner func() bool
+	enabled        ui.Reader[bool]
+	enabledNow     func() bool
+	canFocus       func() bool
+	dir            ui.Reader[ui.Direction]
+	viewport       func() (ui.Element, float32)
+
+	field        *ui.TextInputElement
+	resetPending bool
+	complete     bool
+}
+
+func (f *mountedFind) active() bool {
+	return f.st.findOpenSignal().Peek() && f.enabledNow()
+}
+
+func (f *mountedFind) barKey() uint64 {
+	if !f.enabled.Get() || !f.st.FindOpen() || !f.isCurrentOwner() {
+		return 0
+	}
+	return max(1, f.st.findSessionSignal().Get())
+}
+
+func (f *mountedFind) collapseSelection() {
+	if f.field != nil && f.field.Valid() {
+		f.field.SetTextSelection(0, 0)
+	}
+}
+
+func (f *mountedFind) close(restoreFocus bool) {
+	if !f.isCurrentOwner() || !f.st.findOpenSignal().Peek() {
+		return
+	}
+	f.collapseSelection()
+	f.st.SetFindOpen(false)
+	if v := f.st.viewSignal().Peek(); v != nil && restoreFocus && f.canFocus() {
+		v.Element.Focus()
+	}
+}
+
+func (f *mountedFind) toggle() {
+	if f.st.findOpenSignal().Peek() {
+		f.close(true)
+	} else if f.enabledNow() {
+		f.st.SetFindOpen(true)
+	}
+}
+
+func (f *mountedFind) handleKey(c *ui.Context, k ui.KeyEvent) bool {
+	switch {
+	case k.Key == ui.KeyF && k.Mods == ui.Cmd:
+		if !f.enabledNow() {
+			return false
+		}
+		field := f.field
+		inField := field != nil && field.Valid() && ui.Untrack(field.Focused)
+		if !inField && c.FocusTakesText() {
+			return false
+		}
+		if !f.st.findOpenSignal().Peek() {
+			f.st.SetFindOpen(true)
+		} else if field != nil && field.Valid() {
+			field.Focus()
+			field.SetTextSelection(0, len([]rune(f.st.findQuerySignal().Peek())))
+		}
+		return true
+	case k.Key == ui.KeyEscape && k.Mods == 0 && f.st.findOpenSignal().Peek():
+		if f.field != nil && f.field.Valid() && ui.Untrack(f.field.Composing) {
+			return true
+		}
+		f.close(true)
+		return true
+	}
+	return false
+}
+
+func (f *mountedFind) sourceChanged(c *ui.Context, source string, replaced bool) {
+	// Setting the selection would commit a pending IME composition.
+	if replaced && f.field != nil && f.field.Valid() && !ui.Untrack(f.field.Composing) {
+		f.field.SetTextSelection(0, 0)
+	}
+	f.st.find.lastSource = source
+	f.st.find.hasScrolled = false
+	if f.st.findOpenSignal().Peek() {
+		f.resetPending = true
+		f.schedule(c)
+	}
+}
+
+// Block registration, removal and in-place source edits share one refresh
+// after the native view has updated. A replacement invalidates the old post.
+func (f *mountedFind) schedule(c *ui.Context) {
+	index := &f.st.find
+	if index.dirtyPost || !f.isCurrentOwner() {
+		return
+	}
+	index.postGen++
+	gen := index.postGen
+	index.dirtyPost = true
+	c.Post(func() {
+		if gen != index.postGen {
+			return
+		}
+		index.dirtyPost = false
+		rev := index.revSignal()
+		rev.Set(rev.Peek() + 1)
+	})
+}
+
+func (f *mountedFind) watch(deactivate func()) {
+	// Watch compares the whole value. A close or block change matters even
+	// when the query itself stays the same.
+	type inputs struct {
+		enabled, open bool
+		query         string
+		revision      uint64
+	}
+	st := f.st
+	rev := st.find.revSignal()
+	ui.Watch(func() inputs {
+		return inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
+	}, func(next, prev inputs) {
+		if next.open && !next.enabled {
+			deactivate()
+			return
+		}
+		if !next.open || !f.enabledNow() {
+			if (prev.open || st.findCountSignal().Peek() != 0) && f.isCurrentOwner() {
+				f.clearResults()
+			}
+			return
+		}
+		reset := !prev.open
+		if next.revision != prev.revision && f.resetPending {
+			f.resetPending = false
+			reset = true
+		}
+		f.update(reset, 0)
+	})
+}
+
+func (f *mountedFind) clearResults() {
+	st := f.st
+	f.resetPending = false
+	f.complete = false
+	st.find.lastQuery = ""
+	st.find.matches = nil
+	clear(st.find.matchesByEntry)
+	clear(st.find.overlayEntries)
+	st.find.overlayEntries = st.find.overlayEntries[:0]
+	f.publish(nil, nil, 0)
+}
+
+func (f *mountedFind) move(delta int) {
+	if f.active() {
+		f.update(false, delta)
+	}
+}
+
+// A refresh clamps an ordinal after block removal. Navigation wraps from
+// the first match if the previous ordinal no longer belongs to the query.
+func (f *mountedFind) update(reset bool, delta int) {
+	st := f.st
+	query := st.findQuerySignal().Peek()
+	if query == "" {
+		if len(st.find.matches) > 0 || st.findCountSignal().Peek() != 0 {
+			f.clearResults()
+		}
+		return
+	}
+	// Navigation can reuse a fully revealed document. A source edit may
+	// change text in place before the pending block refresh is delivered.
+	index := &st.find
+	entries, matches := index.sorted, index.matches
+	if delta == 0 || !f.complete || query != index.lastQuery || index.dirtyPost || index.entriesDirty {
+		index.refreshEntries(st.Native.Theme)
+		entries, matches = index.commitMatches(query)
+		f.complete = ui.Untrack(st.Revealed)
+	}
+	total := len(matches)
+	current := st.findCurrentSignal().Peek()
+	if reset || query != st.find.lastQuery || current < 1 || (delta != 0 && current > total) {
+		current = 1
+	}
+	current = min(current, total)
+	if delta != 0 && total > 0 {
+		current = (current-1+delta%total+total)%total + 1
+	}
+	st.find.lastQuery = query
+	f.publish(entries, matches, current)
+}
+
+func (f *mountedFind) publish(entries []*findBlockEntry, matches []findMatch, current int) {
+	st := f.st
+	st.findCountSignal().Set(len(matches))
+	st.findCurrentSignal().Set(current)
+	if current > 0 {
+		m := matches[current-1]
+		f.scrollToMatch(entries[m.entryIdx], m, current)
+	} else {
+		st.find.hasScrolled = false
+	}
+	if v := st.viewSignal().Peek(); v != nil {
+		st.find.repaintEntries(v.Element)
+	}
+}
+
+func (f *mountedFind) scrollToMatch(e *findBlockEntry, m findMatch, ordinal int) {
+	st := f.st
+	key := findScrollKey{query: st.find.lastQuery, ordinal: ordinal, entryID: e.id, byteStart: m.byteStart}
+	if st.find.hasScrolled && st.find.lastScrolled == key {
+		return
+	}
+	v := st.viewSignal().Peek()
+	if v == nil || !v.Element.Valid() {
+		return
+	}
+	viewport, height := f.viewport()
+	height = uimath.FiniteNonNegative(height)
+	if height <= 0 || !viewport.Valid() {
+		return
+	}
+	vpH := viewport.Bounds().H
+	if vpH <= 0 {
+		vpH = height
+	}
+	topY, matchH, ok := st.find.matchTopY(e, m, v.Element.Bounds().Y, st.Native.Theme, f.dir.Peek() == ui.RightToLeft, st.wrapSignal().Peek())
+	if !ok {
+		return
+	}
+	scroll := st.Scroll()
+	curY := ui.Untrack(scroll.Y)
+	st.find.lastScrolled = key
+	st.find.hasScrolled = true
+	if topY >= curY+8 && topY+matchH <= curY+vpH-8 {
+		return
+	}
+	targetY := max(0, min(ui.Untrack(scroll.MaxY), topY-vpH*0.3))
+	scroll.ScrollTo(ui.Untrack(scroll.X), targetY)
+}

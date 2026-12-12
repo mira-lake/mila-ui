@@ -123,6 +123,67 @@ func TestFindDocumentNavigationAndReplacement(t *testing.T) {
 	}
 }
 
+func TestFindRemountWithPendingSourceChange(t *testing.T) {
+	var state markdownui.State
+	oldSource := ui.NewSignal("hit one and hit two")
+	newSource := ui.NewSignal("")
+	page := ui.NewSignal("first")
+	pauseFirst := ui.NewSignal(false)
+	exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
+	h := testkit.New(t, func() {
+		ui.For(func() []string { return []string{page.Get()} }, func(id string) string { return id }, func(id string) {
+			source := newSource
+			opts := markdownui.MarkdownReaderOptions{Find: true, Height: 180}
+			if id == "first" {
+				source = oldSource
+				opts.PausedFunc = pauseFirst.Get
+			}
+			markdownui.MarkdownReader(&state, source, opts).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
+		})
+	}, testkit.WithSize(480, 320))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Type("hit")
+	h.Key(0, ui.KeyEnter)
+	if !h.HasText("2/2") {
+		t.Fatalf("initial navigation failed: %v", h.Texts())
+	}
+
+	// Mount an empty document before the old document's posted refresh runs.
+	oldView := state.View()
+	h.Compose("ab", 2)
+	oldSource.Set(oldSource.Peek() + " and hit three")
+	page.Set("second")
+	h.SettleFrames(2)
+	if !oldView.Element.Valid() || state.View() == oldView {
+		t.Fatal("expected the old view to be exiting while its replacement is live")
+	}
+	if !h.HasText("0/0") || state.FindQuery() != "hit" || !h.Focused("Find text") {
+		t.Fatalf("replacement kept old hits or lost the query: %v, query %q", h.Texts(), state.FindQuery())
+	}
+	pauseFirst.Set(true)
+	oldSource.Set("late hit")
+	newSource.Set("hit four and hit five")
+	h.SettleFrames(2)
+	if !state.FindOpen() || !h.HasText("1/2") {
+		t.Fatalf("new document failed to index: %v", h.Texts())
+	}
+	h.Advance(time.Second)
+	if oldView.Element.Valid() || !state.FindOpen() || state.FindCount() != 2 {
+		t.Fatalf("old exit cleanup disturbed the new reader: open=%v, count=%d", state.FindOpen(), state.FindCount())
+	}
+	h.Key(0, ui.KeyEnter)
+	if !h.HasText("2/2") {
+		t.Fatalf("navigation failed after remount: %v", h.Texts())
+	}
+	newSource.Set("hit six and hit seven")
+	h.SettleFrames(2)
+	if !h.HasText("1/2") {
+		t.Fatalf("source replacement kept the old ordinal: %v", h.Texts())
+	}
+}
+
 func TestFindScopesAndLongParagraph(t *testing.T) {
 	var a, b markdownui.State
 	source := "开头 " + strings.Repeat("阅读文字 ", 500) + "压缩 结束"
@@ -510,4 +571,67 @@ func cloneImage(src *image.RGBA) *image.RGBA {
 	cp := image.NewRGBA(src.Rect)
 	copy(cp.Pix, src.Pix)
 	return cp
+}
+
+func TestFindSameQueryAfterClearingRevealsAgain(t *testing.T) {
+	var state markdownui.State
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, strings.Repeat("Paragraph.\n\n", 40)+"hit", markdownui.MarkdownReaderOptions{Height: 160, Find: true})
+	}, testkit.WithSize(480, 320))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	for attempt := range 2 {
+		h.Type("hit")
+		h.SettleFrames(2)
+		if state.FindCount() != 1 || state.Scroll().Y() < 100 {
+			t.Fatalf("search %d: count=%d, scroll=%g", attempt+1, state.FindCount(), state.Scroll().Y())
+		}
+		state.Scroll().ScrollTo(0, 0)
+		h.SettleFrames(3)
+		if state.Scroll().Y() != 0 {
+			t.Fatal("idle search overrode a manual scroll")
+		}
+		h.Key(ui.Cmd, ui.KeyA)
+		h.Key(0, ui.KeyBackspace)
+		if state.FindCount() != 0 {
+			t.Fatal("cleared search kept matches")
+		}
+	}
+}
+
+func TestFindNavigationDuringSourceReplacement(t *testing.T) {
+	var state markdownui.State
+	doc := ui.NewSignal("~~~text\nhit hit\n~~~")
+	var ordinals []int
+	h := testkit.New(t, func() {
+		markdownui.MarkdownReader(&state, doc, markdownui.MarkdownReaderOptions{Find: true, Height: 180})
+		ui.Watch(state.FindCurrent, func(current, _ int) { ordinals = append(ordinals, current) })
+	}, testkit.WithSize(480, 320))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustClick("Find in document")
+	h.Type("hit")
+	h.SettleFrames(2)
+	if state.FindCount() != 2 {
+		t.Fatal("expected two initial matches")
+	}
+	ordinals = nil
+	// Navigate before the posted refresh of this equal-length edit.
+	doc.Set("~~~text\nhit new\n~~~")
+	h.Key(0, ui.KeyEnter)
+	if state.FindCount() != 1 || state.FindCurrent() != 1 {
+		t.Fatalf("result after edit: %v", h.Texts())
+	}
+	for _, n := range ordinals {
+		if n > 1 {
+			t.Fatalf("navigation published a removed hit: %v", ordinals)
+		}
+	}
+	doc.Set("~~~text\nhit new hit\n~~~")
+	h.SettleFrames(2)
+	h.Key(ui.Shift, ui.KeyEnter)
+	if state.FindCount() != 2 || state.FindCurrent() != 2 {
+		t.Fatalf("previous after edit: %v", h.Texts())
+	}
 }

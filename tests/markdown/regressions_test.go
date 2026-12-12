@@ -535,6 +535,9 @@ func TestMarkdownPublicSetFindOpenPreAndPostMount(t *testing.T) {
 			if _, ok := h.AccessByRole(ui.RoleTextField, "Find text"); ok {
 				t.Fatalf("%s: SetFindOpen(false) kept find input mounted", timing)
 			}
+			if st.FindCurrent() != 0 || st.FindCount() != 0 {
+				t.Fatalf("SetFindOpen(false) left results at %d/%d, want 0/0", st.FindCurrent(), st.FindCount())
+			}
 			st.SetFindOpen(true)
 			h.Frame()
 			if _, ok := h.AccessByRole(ui.RoleTextField, "Find text"); !ok {
