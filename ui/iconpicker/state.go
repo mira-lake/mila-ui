@@ -2,9 +2,11 @@ package iconpicker
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
 // State retains presentation for one picker in one window. Query and Category
@@ -53,6 +55,11 @@ func (r iconRow) header() bool { return r.heading != "" }
 type rowKey struct {
 	headerGroup int
 	first       string
+}
+
+// String encodes the group and first icon as a compact automation key.
+func (k rowKey) String() string {
+	return keyutil.HashKey("icon-row-", strconv.Itoa(k.headerGroup), k.first)
 }
 
 func (r iconRow) key() rowKey {

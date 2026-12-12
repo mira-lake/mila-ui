@@ -8,8 +8,14 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
 )
+
+func tester(t testing.TB, view func(), width, height float32, reduced ...bool) *ui.Tester {
+	t.Helper()
+	return testkit.New(t, view, testkit.WithoutTheme(), testkit.WithSize(width, height), testkit.WithReduceMotion(len(reduced) > 0 && reduced[0])).Tester
+}
 
 func buttonPoint(t *testing.T, tt *ui.Tester, name string) ui.Point {
 	t.Helper()

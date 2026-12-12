@@ -3,6 +3,7 @@ package commandpalette
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -46,6 +47,11 @@ func (p *paletteDialog) bind(el ui.Element, action func()) {
 		}
 		blocked = false
 	})
+}
+
+// String returns the compact key shown in the automation tree.
+func (r row) String() string {
+	return keyutil.HashKey("palette-row-", r.id, r.heading)
 }
 
 func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() string, choose func(string)) {

@@ -721,3 +721,63 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		})
 	}
 }
+
+func TestSameIDCountdownTracksDurationChanges(t *testing.T) {
+	for name, stack := range appearanceStacks {
+		t.Run(name, func(t *testing.T) {
+			var state notification.State
+			closed := 0
+			h := testkit.New(t, func() {
+				notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{Stack: stack})
+			}, testkit.WithSize(640, 440))
+			show := func(duration time.Duration) {
+				state.Show(notification.Options{
+					ID: "sync", Title: "Sync", ShowProgress: true, Duration: duration,
+					NoPauseOnHover: true, OnClose: func() { closed++ },
+				})
+				h.Frame()
+			}
+			// Read two strips along the bottom edge, clear of the rounded corners.
+			sample := func() (left, right []byte) {
+				t.Helper()
+				r := notificationBounds(t, h)
+				if r.W < 80 || r.H < 8 {
+					t.Fatalf("invalid card bounds %+v", r)
+				}
+				frame := h.Image()
+				strip := func(part float32) []byte {
+					return cropRectPixels(frame, ui.Rect{X: r.X + part*r.W, Y: r.Y + r.H - 6, W: 8, H: 6})
+				}
+				return strip(.25), strip(.75)
+			}
+			show(-1)
+			h.Advance(time.Second)
+			baseL, baseR := sample()
+			for i := range 2 {
+				show(4 * time.Second)
+				h.Advance(800 * time.Millisecond)
+				left, right := sample()
+				if bytes.Equal(left, baseL) || bytes.Equal(right, baseR) {
+					t.Fatalf("update %d did not paint a countdown", i)
+				}
+				h.Advance(1500 * time.Millisecond)
+				midL, midR := sample()
+				if !bytes.Equal(left, midL) || bytes.Equal(right, midR) {
+					t.Fatalf("update %d did not shrink the countdown from the end", i)
+				}
+				if i == 0 {
+					show(-1)
+					h.Advance(4 * time.Second)
+					stickyL, stickyR := sample()
+					if !bytes.Equal(baseL, stickyL) || !bytes.Equal(baseR, stickyR) || closed != 0 || h.Timers() != 0 {
+						t.Fatal("persistent replacement kept the countdown")
+					}
+				}
+			}
+			h.Advance(4 * time.Second)
+			if closed != 1 || h.HasText("Sync") || h.Timers() != 0 {
+				t.Fatalf("replacement did not expire cleanly: closed=%d timers=%d", closed, h.Timers())
+			}
+		})
+	}
+}

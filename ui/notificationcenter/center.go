@@ -2,6 +2,7 @@ package notificationcenter
 
 import (
 	"fmt"
+	"hash/maphash"
 	"slices"
 	"strings"
 
@@ -312,6 +313,17 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 	return b
 }
 
+type rowKey struct{ row *rowState }
+
+// Keep the automation token stable for the row's lifetime, even when
+// different centers use the same host ID.
+var rowKeySeed = maphash.MakeSeed()
+
+// String returns the compact key shown in the automation tree.
+func (k rowKey) String() string {
+	return fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, k.row))
+}
+
 func (v *inbox) renderRows() {
 	st := v.state
 	type projection struct {
@@ -352,7 +364,7 @@ func (v *inbox) renderRows() {
 			}
 		}
 	})
-	ui.For(func() []*rowState { return visible.Get().rows }, func(r *rowState) *rowState { return r }, func(r *rowState) {
+	ui.For(func() []*rowState { return visible.Get().rows }, func(r *rowState) rowKey { return rowKey{r} }, func(r *rowState) {
 		heading := func() string { return visible.Get().headings[r] }
 		ui.Show(func() bool { return heading() != "" }, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(10, 12, 4, 12), s.PaddingTop(func() float32 {

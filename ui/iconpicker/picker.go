@@ -159,7 +159,7 @@ func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal
 		probe = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true).
 			Draw(func(p *ui.Painter, _ ui.Rect) {
 				latest = ui.Rect{}
-				if f.state.Open.Peek() {
+				if f.state.Open.Peek() && f.trigger.Valid() {
 					latest = f.trigger.Bounds()
 				}
 				native = p.Theme()

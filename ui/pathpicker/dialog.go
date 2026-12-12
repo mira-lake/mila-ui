@@ -5,17 +5,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // PathPickerDialog presents a modal browser while open is true. Confirmation,
 // Cancel, Escape and backdrop dismissal close the signal. Programmatic
 // closure and loss of the anchor do not invoke OnCancel.
+// A nil state without StateFunc returns an empty element.
 func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.Element {
 	if open == nil && o.OpenFunc == nil || state == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	host := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Size(1)).PassThrough(true)
+	host := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.InsetStart(0), s.Size(1)).PassThrough(true)
 	g := mountGate(host)
 	key, current := trackOwner(func() owner { return owner{state: source(state, o.StateFunc), open: source(open, o.OpenFunc)} })
 	host.Children(func() {
@@ -94,7 +94,7 @@ func mountPickerDialog(g *gate, id owner, current func() owner, o DialogOptions,
 			size := c.Size().Get()
 			w := min(uimath.FinitePositiveOr(v.Width, defaultDialogWidth), max(0, size.Width-24))
 			height := min(uimath.FinitePositiveOr(source(o.MaxHeight, o.MaxHeightFunc), defaultDialogHeight), max(0, size.Height-24))
-			return s.Of(v.tok.FloatingStyle(), s.Width(w), s.Height(height), s.MinWidth(0), s.MinHeight(0), s.Padding(0), s.Radius(v.tok.Radius.Panel), s.BorderWidth(theme.BorderWidthBase), s.Overflow(s.Clip))
+			return s.Of(v.tok.FloatingStyle(), s.Width(w), s.Height(height), s.MinWidth(0), s.MinHeight(0), s.Padding(0), s.Overflow(s.Clip))
 		})).MaterialFunc(func() ui.Material { return h.view.Get().tok.FloatingMaterial() })
 		panel.ObserveInput(func(ui.InputEvent) {
 			if !available() && current() == id {

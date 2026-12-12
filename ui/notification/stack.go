@@ -452,12 +452,11 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 			} else {
 				anchorV = s.Top(viewportOuterGutter + margin.Top)
 			}
-			var anchorH s.Attr
+			end := margin.Right
 			if rtl {
-				anchorH = s.Left(viewportOuterGutter + margin.Left)
-			} else {
-				anchorH = s.Right(viewportOuterGutter + margin.Right)
+				end = margin.Left
 			}
+			anchorH := s.InsetEnd(viewportOuterGutter + end)
 
 			if n == 0 {
 				return s.Of(

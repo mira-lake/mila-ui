@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -186,18 +187,6 @@ func projectMenuLevel(
 	}
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 type hostProbe struct {
 	c            *ui.Context
 	tokensBase   ui.Reader[*theme.Tokens]
@@ -217,13 +206,7 @@ type hostProbe struct {
 func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 	c := ui.Current()
 	base := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if curBase := base.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
 		tokensBase:  base,
@@ -282,7 +265,7 @@ func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -330,6 +313,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -341,10 +325,12 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	return p.disSig
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()

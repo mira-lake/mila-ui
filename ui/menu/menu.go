@@ -1,10 +1,13 @@
 package menu
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
@@ -638,6 +641,11 @@ type menuItemSlot struct {
 	widgetKey string
 	kind      menucore.EntryKind
 	keepOpen  bool
+}
+
+// String returns the compact key shown in the automation tree.
+func (sl menuItemSlot) String() string {
+	return keyutil.HashKey("menu-item-", sl.widgetKey, strconv.Itoa(int(sl.kind)), strconv.FormatBool(sl.keepOpen))
 }
 
 type menuItemData struct {

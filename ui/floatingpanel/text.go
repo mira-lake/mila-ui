@@ -1,6 +1,7 @@
 package floatingpanel
 
 import (
+	"fmt"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -108,6 +109,11 @@ type textEditorKey struct {
 	gen       uint64
 	epoch     uint64
 	multiline bool
+}
+
+// String returns the compact key shown in the automation tree.
+func (k textEditorKey) String() string {
+	return fmt.Sprintf("fp-editor-%d-%d-%t", k.gen, k.epoch, k.multiline)
 }
 
 func renderTextPanelBody(

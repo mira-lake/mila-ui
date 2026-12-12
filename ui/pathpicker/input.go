@@ -25,6 +25,7 @@ import (
 // cancelling never mutates value; only explicit confirmation writes back.
 // ValueFunc and StateFunc take precedence, including when they return nil.
 // A missing source leaves the picker unmounted.
+// A nil state without StateFunc returns an empty element.
 func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Element {
 	if state == nil && o.StateFunc == nil || value == nil && o.ValueFunc == nil {
 		return ui.Element{}

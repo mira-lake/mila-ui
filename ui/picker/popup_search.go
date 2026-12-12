@@ -295,16 +295,24 @@ func selectPopupSearch(
 			return len(summaryMemo.Get().ids) > 0
 		})
 
-		// While the popup is open, remove frame and trigger from Tab order so
-		// Tab advances directly past the picker and Shift+Tab moves before it.
-		ui.Watch(st.openSig.Get, func(open, _ bool) {
-			if !st.alive {
-				return
-			}
-			if st.trigger.Valid() {
-				st.trigger.TabStop(!open)
-			}
-		})
+		bindTrigger := func(trigger ui.Element) {
+			st.trigger = trigger
+			// A replacement trigger must also stay out of the tab order while open.
+			ui.Watch(st.openSig.Get, func(open, _ bool) {
+				if trigger.Valid() {
+					trigger.TabStop(!open)
+				}
+			})
+			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return st.disReader.Peek() })
+			trigger.OnClick(func() {
+				if !trigGuard.AllowClick() {
+					return
+				}
+				st.togglePopup()
+			})
+			trigger.OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
+			trigger.OnShortcut(0, ui.KeyUp, func() { st.openPopup() })
+		}
 
 		frame.Children(func() {
 			chipMode := ui.NewMemo(func() bool {
@@ -387,28 +395,17 @@ func selectPopupSearch(
 							styleSelectChip(chip, tokens)
 						})
 
-						trigger := ui.ButtonBase().
-							Role(ui.RolePopUpButton).
-							HasPopup(ui.PopupListBox).
-							Expanded(st.openSig).
-							DimDisabled(false).
-							FocusRing(false)
-						st.trigger = trigger
-						if ro.labelDyn {
-							trigger.Label(ro.readLabel)
-						} else if ro.initLabel != "" {
-							trigger.Label(ro.initLabel)
-						}
-						trigger.Value(func() string { return summaryMemo.Get().summary.text }).
-							Invalid(ro.effectiveInvalid).
-							Busy(ro.readLoading)
-						if !writable {
-							trigger.Disabled(true)
-						} else if ro.disabledDyn {
-							trigger.Disabled(ro.readDisabled)
-						} else if ro.initDisabled {
-							trigger.Disabled(true)
-						}
+						trigger := selectTrigger(ro, st.openSig, ui.PopupListBox, tokens, func() {
+							noSel := ui.NewMemo(func() bool { return !hasSelection.Get() })
+							ui.Show(noSel, func() {
+								ui.Text(func() string { return ro.placeholder(c) }).
+									Style(s.Dynamic(func() s.Attr {
+										return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(tokens.Get().Text.Muted))
+									})).
+									AccessHidden(true)
+							})
+						})
+						trigger.Value(func() string { return summaryMemo.Get().summary.text })
 						trigger.Style(s.Dynamic(func() s.Attr {
 							tok := *tokens.Get()
 							h := button.Medium.Height() - 2
@@ -426,123 +423,19 @@ func selectPopupSearch(
 								s.FontSize(fontSize),
 							)
 						}))
-						trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return st.disReader.Peek() })
-						trigger.OnClick(func() {
-							if !trigGuard.AllowClick() {
-								return
-							}
-							st.togglePopup()
-						})
-						trigger.OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
-						trigger.OnShortcut(0, ui.KeyUp, func() { st.openPopup() })
-						trigger.Children(func() {
-							noSel := ui.NewMemo(func() bool { return !hasSelection.Get() })
-							ui.Show(noSel, func() {
-								ui.Text(func() string { return ro.placeholder(c) }).
-									Style(s.Dynamic(func() s.Attr {
-										return s.Of(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(tokens.Get().Text.Muted))
-									})).
-									AccessHidden(true)
-							})
-						})
+						bindTrigger(trigger)
 					})
 					return
 				}
 
-				trigger := ui.ButtonBase().
-					Role(ui.RolePopUpButton).
-					HasPopup(ui.PopupListBox).
-					Expanded(st.openSig).
-					DimDisabled(false).
-					FocusRing(false)
-				st.trigger = trigger
-				if ro.labelDyn {
-					trigger.Label(ro.readLabel)
-				} else if ro.initLabel != "" {
-					trigger.Label(ro.initLabel)
-				}
-				trigger.Value(func() string { return summaryMemo.Get().summary.text }).
-					Tooltip(func() string { return summaryMemo.Get().summary.text }).
-					Invalid(ro.effectiveInvalid).
-					Busy(ro.readLoading)
-				if !writable {
-					trigger.Disabled(true)
-				} else if ro.disabledDyn {
-					trigger.Disabled(ro.readDisabled)
-				} else if ro.initDisabled {
-					trigger.Disabled(true)
-				}
-				trigger.Style(s.Dynamic(func() s.Attr {
-					tok := *tokens.Get()
-					variant := ro.readVariant()
-					height := button.Medium.Height() - 2
-					insetStart, insetEnd, gap := float32(12), float32(12), float32(6)
-					fontSize := tok.Typography.Body
-					if variant == SelectMinimal {
-						height, insetStart, insetEnd, gap = 24, 8, 6, 6
-						if ro.readFlushLeading() {
-							insetStart = 0
-						}
-						fontSize = tok.Typography.Label
+				trigger := selectValueTrigger(ro, st.openSig, tokens, hasSelection, func() selectValueLabel {
+					value := summaryMemo.Get().summary
+					if st.multi {
+						value.icon = nil
 					}
-					return s.Of(
-						s.Direction(s.Horizontal),
-						s.MinWidth(0),
-						s.Grow(1),
-						s.Height(height),
-						s.Padding(0),
-						s.PaddingStart(insetStart),
-						s.PaddingEnd(insetEnd),
-						s.Gap(gap),
-						s.Align(s.Center),
-						s.FontSize(fontSize),
-						s.TextColor(tok.Text.Primary),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
-				}))
-				trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return st.disReader.Peek() })
-				trigger.OnClick(func() {
-					if !trigGuard.AllowClick() {
-						return
-					}
-					st.togglePopup()
+					return value
 				})
-				trigger.OnShortcut(0, ui.KeyDown, func() { st.openPopup() })
-				trigger.OnShortcut(0, ui.KeyUp, func() { st.openPopup() })
-				trigger.Children(func() {
-					hasGlyph := ui.NewMemo(func() bool { return !st.multi && summaryMemo.Get().summary.icon != nil })
-					ui.Show(hasGlyph, func() {
-						ui.Icon(func() *ui.SVG { return summaryMemo.Get().summary.icon }).
-							Style(s.Dynamic(func() s.Attr {
-								sz := float32(16)
-								if ro.readVariant() == SelectMinimal {
-									sz = 14
-								}
-								return s.Of(s.Size(s.Px(sz), s.Px(sz)), s.NoShrink(true))
-							})).
-							AccessHidden(true)
-					})
-					ui.Text(func() string {
-						if !hasSelection.Get() {
-							return ro.placeholder(c)
-						}
-						return summaryMemo.Get().summary.text
-					}).Style(s.Dynamic(func() s.Attr {
-						tok := *tokens.Get()
-						col := tok.Text.Primary
-						if !hasSelection.Get() {
-							col = tok.Text.Muted
-						}
-						return s.Of(
-							s.Grow(1),
-							s.MinWidth(0),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-							s.TextColor(col),
-							s.Disabled(s.TextColor(tok.Disabled.Text)),
-						)
-					})).AccessHidden(true)
-				})
+				bindTrigger(trigger)
 			})
 
 			mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {

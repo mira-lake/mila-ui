@@ -7,11 +7,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
@@ -313,29 +312,6 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 	}
 }
 
-// projectLevel builds a projected SubmenuSource mirroring host callers that
-// lazily supply submenu groups while keeping Children intact for live validation.
-func projectLevel(groups []menu.MenuGroup) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-	projected := make([]menu.MenuGroup, len(groups))
-	for gi := range groups {
-		projected[gi] = groups[gi]
-		projected[gi].Items = make([]menu.Entry, len(groups[gi].Items))
-		copy(projected[gi].Items, groups[gi].Items)
-	}
-	var src overlay.SubmenuSource[menu.MenuGroup]
-	src = func(group, row int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-		if group < 0 || group >= len(groups) || row < 0 || row >= len(groups[group].Items) {
-			return nil, nil
-		}
-		sub := groups[group].Items[row].Children
-		if len(sub) == 0 {
-			return nil, nil
-		}
-		return projectLevel(sub)
-	}
-	return projected, src
-}
-
 func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
 	for _, mutation := range []string{
 		"none",
@@ -346,7 +322,6 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 		"replace-region-children",
 	} {
 		t.Run(mutation, func(t *testing.T) {
-			open := ui.NewSignal(false)
 			regionChecked := ui.NewSignal(false)
 			var actions []string
 			children := []menu.MenuGroup{{
@@ -380,15 +355,12 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					m := button.MenuButton(open, "View", button.Options{Style: button.Style{ReduceMotion: true}})
-					_, src := projectLevel(children)
-					overlay.WithSubmenuSource(m.Trigger, src, func() {
-						menu.BuildPopup(m, children, menu.Options{
-							Label:        "View",
-							Width:        260,
-							ReduceMotion: true,
-							OnAction:     func(id string) { actions = append(actions, id) },
-						}, true)
+					toolbar.Toolbar(nil, []toolbar.Group{{
+						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
+					}}, toolbar.Options{
+						MenuWidth:    260,
+						ReduceMotion: true,
+						OnAction:     func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))

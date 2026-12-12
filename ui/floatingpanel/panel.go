@@ -540,6 +540,11 @@ type overlaySessionKey struct {
 	openGen  uint64
 }
 
+// String returns the compact key shown in the automation tree.
+func (k overlaySessionKey) String() string {
+	return "fp-session-" + strconv.FormatUint(k.keyToken, 10) + "-" + strconv.FormatUint(k.openGen, 10)
+}
+
 func deliverCloses(st *State, readOnClose func() func()) {
 	if st == nil {
 		return
@@ -1373,12 +1378,12 @@ func mountPanelOverlay(
 					IgnoreInput(closedForSession.Get).
 					AccessHidden(closedForSession.Get).
 					Style(
-						s.Position(s.Absolute),
+						// ResolveLayout already places the panel in window coordinates.
+						s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
 						s.Dynamic(func() s.Attr {
 							l := layoutMemo.Get()
 							return s.Of(
-								s.Left(l.PanelX),
-								s.Top(l.EdgeMarginY),
+								s.Margin(l.EdgeMarginY, 0, 0, l.PanelX),
 								s.Width(l.PanelW),
 								s.Height(l.MaxAvailH),
 							)

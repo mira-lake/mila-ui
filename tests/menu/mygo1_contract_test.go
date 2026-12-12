@@ -7,10 +7,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/menubar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -471,6 +471,26 @@ func TestMenuSearchIMEAndShortcutIsolation(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	if !tt.HasText("beta") || !open.Peek() {
 		t.Fatalf("first Escape should clear search query while keeping submenu open: open=%v texts=%v", open.Peek(), tt.Texts())
+	}
+
+	// An empty query gives Escape to the submenu's focus handler after preedit.
+	tt.Compose("ni", 2)
+	client := tt.TextInputState().Client
+	if client == nil || !tt.Focused("Search...") {
+		t.Fatal("submenu search lost text input focus")
+	}
+	if _, marked := client.MarkedRange(); !marked {
+		t.Fatal("submenu search did not receive preedit")
+	}
+	tt.KeyPress(0, ui.KeyEscape)
+	tt.KeyRelease(0, ui.KeyEscape)
+	if !open.Peek() || !tt.Focused("Search...") || !tt.HasText("beta") {
+		t.Fatal("Escape during preedit moved focus out of the empty submenu search")
+	}
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyEscape)
+	if !open.Peek() || !menuAccess(t, tt, ui.RoleMenu, "Filter").Focused {
+		t.Fatal("Escape after preedit cancellation did not return focus to the submenu")
 	}
 }
 
@@ -1101,7 +1121,7 @@ func TestStyleMenuItemSafeOnLeafAndInvalidElements(t *testing.T) {
 func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 	for _, backingMode := range []string{"shared-backing", "independent-backing"} {
 		t.Run(backingMode, func(t *testing.T) {
-			open := ui.NewSignal(false)
+			open := ui.NewSignal("")
 			chkA := ui.NewSignal(false)
 			chkX := ui.NewSignal(false)
 			deepChkA := ui.NewSignal(false)
@@ -1150,34 +1170,13 @@ func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 				Items: []menu.Entry{entryA},
 			}}, nil)
 
-			var projectLive func([]menu.MenuGroup) overlay.SubmenuSource[menu.MenuGroup]
-			projectLive = func(level []menu.MenuGroup) overlay.SubmenuSource[menu.MenuGroup] {
-				return func(gi, ii int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-					if gi < 0 || gi >= len(level) || ii < 0 || ii >= len(level[gi].Items) {
-						return nil, nil
-					}
-					sub := level[gi].Items[ii].Children
-					if len(sub) == 0 {
-						return nil, nil
-					}
-					return sub, projectLive(sub)
-				}
-			}
-			rootSrc := func(gi, ii int) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
-				live := groupsSig.Peek()
-				return projectLive(live)(gi, ii)
-			}
-
 			h := testkit.New(t, func() {
-				ui.Column().Style(s.Padding(16)).Children(func() {
-					m := button.MenuButton(open, "ProjectedRoot", button.Options{Style: button.Style{ReduceMotion: true}})
-					overlay.WithSubmenuSource(m.Trigger, rootSrc, func() {
-						menu.BuildPopup(m, groupsSig, menu.Options{
-							Label:        "ProjectedRoot",
-							Width:        240,
-							ReduceMotion: true,
-							OnAction:     func(id string) { actions = append(actions, id) },
-						}, true)
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+					menubar.MenuBar(open, func() []menubar.MenuBarMenu {
+						return []menubar.MenuBarMenu{{ID: "root", Label: "ProjectedRoot", Groups: groupsSig.Get()}}
+					}, menubar.Options{
+						Width:    240,
+						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(720, 460), testkit.WithReduceMotion(true))
@@ -1203,6 +1202,11 @@ func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 				Items: []menu.Entry{entryX, nextA},
 			}})
 			tt.Frame()
+			rowX := menuAccess(t, tt, ui.RoleMenuItem, "Branch X").Bounds
+			rowA = menuAccess(t, tt, ui.RoleMenuItem, "Branch A").Bounds
+			if rowX.Y >= rowA.Y {
+				t.Fatal("Branch X was not inserted before Branch A")
+			}
 
 			// 1) Activate direct leaf in Branch A: must toggle ONLY chkA, never chkX.
 			menuClick(t, tt, "A-Leaf")
@@ -1222,6 +1226,20 @@ func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 			menuClick(t, tt, "TargetZone")
 			if !deepChkA.Peek() || deepChkX.Peek() {
 				t.Fatalf("promoted search leaf routed to wrong branch: deepChkA=%v deepChkX=%v", deepChkA.Peek(), deepChkX.Peek())
+			}
+			if !slices.Equal(actions, []string{"leaf", "deep-leaf"}) {
+				t.Fatalf("actions after reorder = %v, want [leaf deep-leaf]", actions)
+			}
+
+			// The menu bar forwards writable checkboxes. A disabled intermediate
+			// row must prevent both the write and the callback at release.
+			target := menuAccess(t, tt, ui.RoleMenuItemCheckBox, "TargetZone").Bounds
+			pt := ui.Point{X: target.X + target.W/2, Y: target.Y + target.H/2}
+			tt.Press(pt, 0)
+			nextA.Children[0].Items[1].Disabled = true
+			tt.Release(pt)
+			if !deepChkA.Peek() || deepChkX.Peek() || len(actions) != 2 {
+				t.Fatalf("disabled branch changed promoted leaf: A=%v X=%v actions=%v", deepChkA.Peek(), deepChkX.Peek(), actions)
 			}
 		})
 	}
@@ -1296,20 +1314,18 @@ func TestSubmenuSearchDoesNotStealOtherEditorShortcutsAndGuardsIME(t *testing.T)
 
 	t.Run("DirectInputHubIMEPreeditGuardReceivesEscape", func(t *testing.T) {
 		val := ui.NewSignal("")
-		hub := overlay.NewInputHub()
-		var keys *overlay.PreeditTracker
 		var in *ui.TextInputElement
-		escCalls := 0
+		escCalls, escPresses := 0, 0
 
 		h := testkit.New(t, func() {
-			ui.Column().Style(s.Padding(12)).Children(func() {
-				hub.Wrap(func() {
-					in = ui.TextInputBase(val)
-					in.Label("IMEField").Style(s.Width(180), s.Height(32))
-					keys = overlay.TrackPreedit(in, hub)
-					keys.OnShortcut(in.Element, 0, ui.KeyEscape, func() {
-						escCalls++
-					})
+			ui.Column().Style(s.Padding(12)).ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeyEscape {
+					escPresses++
+				}
+			}).Children(func() {
+				in = input.SearchInput(val, input.SearchOptions{
+					Label:   "IMEField",
+					OnClear: func() { escCalls++ },
 				})
 			})
 		}, testkit.WithSize(320, 140))
@@ -1317,24 +1333,31 @@ func TestSubmenuSearchDoesNotStealOtherEditorShortcutsAndGuardsIME(t *testing.T)
 
 		in.Focus()
 		tt.Frame()
-
-		// Directly drive the InputHub with InputCompose so Escape reaches the
-		// component's preedit guard directly (bypassing tester-level IME filtering).
-		hub.Dispatch(ui.InputEvent{Kind: ui.InputCompose, Text: "ni", Caret: 2})
-		if !keys.Marked() {
-			t.Fatal("preedit tracker did not mark active composition")
+		// A non-empty query arms the same Escape shortcut used in submenu search.
+		tt.Type("a")
+		tt.Compose("ni", 2)
+		if !in.Composing() {
+			t.Fatal("search editor did not mark active composition")
 		}
-		tt.Key(0, ui.KeyEscape)
+		// KeyPress delivers the key even when the input method would filter Key.
+		tt.KeyPress(0, ui.KeyEscape)
+		tt.KeyRelease(0, ui.KeyEscape)
+		if escPresses != 1 || val.Peek() != "a" {
+			t.Fatalf("preedit Escape presses=%d query=%q, want 1 and %q", escPresses, val.Peek(), "a")
+		}
 		if escCalls != 0 {
 			t.Fatalf("Escape shortcut fired during active IME preedit (calls=%d)", escCalls)
 		}
 
 		// Commit composition text and verify Escape shortcut fires normally afterward.
-		hub.Dispatch(ui.InputEvent{Kind: ui.InputText, Text: "你"})
-		if keys.Marked() {
-			t.Fatal("preedit tracker stayed marked after commit")
+		tt.Type("你")
+		if in.Composing() || val.Peek() != "a你" {
+			t.Fatalf("after commit composing=%v query=%q, want false and %q", in.Composing(), val.Peek(), "a你")
 		}
 		tt.Key(0, ui.KeyEscape)
+		if escPresses != 2 || val.Peek() != "" {
+			t.Fatalf("after Escape presses=%d query=%q, want 2 and an empty query", escPresses, val.Peek())
+		}
 		if escCalls != 1 {
 			t.Fatalf("Escape shortcut after composition commit calls = %d, want 1", escCalls)
 		}

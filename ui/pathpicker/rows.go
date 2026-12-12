@@ -52,7 +52,7 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 			state.changed()
 		}
 	})
-	styleSelectableRow(c, tok, row, active.Get, pressed.Get, disabled)
+	styleSelectableRow(o.host, row, active.Get, pressed.Get, disabled)
 	ui.Watch(active.Get, func(on, _ bool) {
 		if on && state.scrollToActive {
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -67,6 +67,7 @@ func renderEntryRow(v *view, iconPalette icons.FileTypePalette, index int, kind 
 				return
 			}
 			ui.DynamicOn(active.Get, func(isActive bool) {
+				tok := *o.host.view.Peek().tok
 				// Context rows are non-selectable, so disabled covers both disabled
 				// and context rows and keeps their icons at 0% neutral monochrome.
 				iconTint := o.IconTint

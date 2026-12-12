@@ -34,7 +34,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 func isNilReader[T any](r ui.Reader[T]) bool {
@@ -446,6 +449,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	base := r.base.Get()
 	if r.override != nil {
@@ -456,6 +460,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return base
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if ov := r.override.Peek(); ov != nil {
@@ -680,6 +685,7 @@ func attachDisabledProbe(host, sentinelHost ui.Element, withSignal bool, ownDisa
 	return p
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -687,6 +693,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.themeSync.override}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil {
 		return false
@@ -702,6 +709,7 @@ func (p *disabledProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -714,6 +722,7 @@ func (p *disabledProbe) Peek() bool {
 	return p.disabled
 }
 
+// DisabledEdges returns the generation used to invalidate presses across disabled changes.
 func (p *disabledProbe) DisabledEdges() uint64 {
 	if p == nil {
 		return 0
@@ -721,6 +730,7 @@ func (p *disabledProbe) DisabledEdges() uint64 {
 	return p.disabledEdges
 }
 
+// IsDisabledSync checks effective availability at the time of the event.
 func (p *disabledProbe) IsDisabledSync() bool {
 	if p == nil {
 		return false
@@ -965,6 +975,7 @@ func attachPressReleaseGuardNoPointer(btn ui.Element, probe *disabledProbe, isDi
 	return g
 }
 
+// AllowClick checks whether the current activation can still reach the action.
 func (g *pressReleaseGuard) AllowClick() bool {
 	if g == nil || !g.alive {
 		return false

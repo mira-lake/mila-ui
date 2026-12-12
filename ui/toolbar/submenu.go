@@ -50,6 +50,7 @@ type readOnlyBoolReader struct {
 	src *ui.Signal[bool]
 }
 
+// Get reads the current flag and tracks dependencies.
 func (r readOnlyBoolReader) Get() bool {
 	if r.src == nil {
 		return false
@@ -57,6 +58,7 @@ func (r readOnlyBoolReader) Get() bool {
 	return r.src.Get()
 }
 
+// Peek reads the current flag without subscribing.
 func (r readOnlyBoolReader) Peek() bool {
 	if r.src == nil {
 		return false

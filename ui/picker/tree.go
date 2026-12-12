@@ -481,70 +481,6 @@ func mountTreeSelect(
 
 		var getClearEl func() ui.Element
 		frame.Children(func() {
-			trigger := ui.ButtonBase().
-				Role(ui.RolePopUpButton).
-				HasPopup(ui.PopupTree).
-				Expanded(openSig).
-				DimDisabled(false).
-				FocusRing(false)
-			triggerEl = trigger
-
-			if ro.labelDyn {
-				trigger.Label(ro.readLabel)
-			} else if ro.initLabel != "" {
-				trigger.Label(ro.initLabel)
-			}
-			trigger.Value(func() string { return summaryMemo.Get().label }).
-				Invalid(ro.effectiveInvalid).
-				Busy(ro.readLoading)
-			if !writable {
-				trigger.Disabled(true)
-			} else if ro.disabledDyn {
-				trigger.Disabled(ro.readDisabled)
-			} else if ro.initDisabled {
-				trigger.Disabled(true)
-			}
-
-			trigger.Style(s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				hasChip := multi && hasSelection.Get()
-				base := s.Of(
-					s.Direction(s.Horizontal),
-					s.MinWidth(0),
-					s.Grow(1),
-					s.Height(button.Medium.Height()-2),
-					s.Align(s.Center),
-					s.TextColor(tok.Text.Primary),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-				if hasChip {
-					return s.Of(base, s.Padding(3, 0, 3, 0), s.PaddingStart(4), s.PaddingEnd(2))
-				}
-				return s.Of(base, s.Padding(0, 12), s.Gap(8))
-			}))
-
-			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
-			trigger.OnClick(func() {
-				if !trigGuard.AllowClick() {
-					return
-				}
-				togglePopup()
-				if trigger.Valid() && !openSig.Peek() {
-					trigger.Focus()
-				}
-			})
-			trigger.OnFocus(func(on bool) {
-				if !alive || on || !openSig.Peek() || pressedInFrame {
-					return
-				}
-				if panelEl.Valid() && ui.Untrack(panelEl.FocusWithin) {
-					return
-				}
-				closePopup(false)
-			})
-			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
-			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
-
 			renderValueContent := func() {
 				hasGlyph := ui.NewMemo(func() bool { return summaryMemo.Get().glyph != nil })
 				ui.Show(hasGlyph, func() {
@@ -587,7 +523,7 @@ func mountTreeSelect(
 				})
 			}
 
-			trigger.Children(func() {
+			trigger := selectTrigger(ro, openSig, ui.PopupTree, tokens, func() {
 				hasChipMemo := ui.NewMemo(func() bool { return multi && hasSelection.Get() })
 				ui.DynamicOn(hasChipMemo.Get, func(hasChip bool) {
 					if hasChip {
@@ -609,6 +545,48 @@ func mountTreeSelect(
 					renderValueContent()
 				})
 			})
+
+			triggerEl = trigger
+			trigger.Value(func() string { return summaryMemo.Get().label })
+			trigger.Style(s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				hasChip := multi && hasSelection.Get()
+				base := s.Of(
+					s.Direction(s.Horizontal),
+					s.MinWidth(0),
+					s.Grow(1),
+					s.Height(button.Medium.Height()-2),
+					s.Align(s.Center),
+					s.TextColor(tok.Text.Primary),
+					s.Disabled(s.TextColor(tok.Disabled.Text)),
+				)
+				if hasChip {
+					return s.Of(base, s.Padding(3, 0, 3, 0), s.PaddingStart(4), s.PaddingEnd(2))
+				}
+				return s.Of(base, s.Padding(0, 12), s.Gap(8))
+			}))
+
+			trigGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
+			trigger.OnClick(func() {
+				if !trigGuard.AllowClick() {
+					return
+				}
+				togglePopup()
+				if trigger.Valid() && !openSig.Peek() {
+					trigger.Focus()
+				}
+			})
+			trigger.OnFocus(func(on bool) {
+				if !alive || on || !openSig.Peek() || pressedInFrame {
+					return
+				}
+				if panelEl.Valid() && ui.Untrack(panelEl.FocusWithin) {
+					return
+				}
+				closePopup(false)
+			})
+			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
+			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
 			getClearEl = mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {
 				if multi {

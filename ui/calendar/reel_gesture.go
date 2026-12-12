@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,62 +18,25 @@ var reelSnapSpring = ui.Animation{
 	},
 }
 
-type reelDragSample struct {
-	at time.Time
-	y  float32
-}
-
-// reelDragTracker tracks pointer samples over a short trailing window so fling
-// release velocity matches native drag trackers without heap allocations.
 type reelDragTracker struct {
-	samples [8]reelDragSample
-	count   int
-	head    int
-	lastY   float32
+	samples motion.DragSamples
 }
 
 func (t *reelDragTracker) reset(at time.Time, y float32) {
-	t.samples[0] = reelDragSample{at: at, y: y}
-	t.count = 1
-	t.head = 1
-	t.lastY = y
+	t.samples = motion.DragSamples{}
+	t.samples.Push(at, y)
 }
 
 func (t *reelDragTracker) push(at time.Time, y float32) float32 {
-	dy := y - t.lastY
-	t.lastY = y
-	t.samples[t.head] = reelDragSample{at: at, y: y}
-	t.head = (t.head + 1) % len(t.samples)
-	if t.count < len(t.samples) {
-		t.count++
-	}
-	return dy
+	return t.samples.Push(at, y)
 }
 
-func (t *reelDragTracker) velocity(now time.Time) (vy float32, ok bool) {
-	if t.count < 2 {
-		return 0, false
-	}
-	latestIdx := (t.head - 1 + len(t.samples)) % len(t.samples)
-	latest := t.samples[latestIdx]
-	const window = 100 * time.Millisecond
-	if now.Sub(latest.at) > window {
-		return 0, false
-	}
-	oldest := latest
-	for i := 1; i < t.count; i++ {
-		idx := (latestIdx - i + len(t.samples)) % len(t.samples)
-		s := t.samples[idx]
-		if latest.at.Sub(s.at) > window {
-			break
-		}
-		oldest = s
-	}
-	dt := latest.at.Sub(oldest.at).Seconds()
+func (t *reelDragTracker) velocity(now time.Time) (float32, bool) {
+	dy, dt := t.samples.Travel(now)
 	if dt <= 1e-4 {
 		return 0, false
 	}
-	v := float32(float64(latest.y-oldest.y) / dt)
+	v := float32(float64(dy) / dt)
 	if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 		return 0, false
 	}

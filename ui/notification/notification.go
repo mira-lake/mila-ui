@@ -664,14 +664,12 @@ func notificationCard(c *ui.Context, vp *viewportController, st *State, parts ui
 	}
 
 	hasProgress := func() bool {
-		if clock == nil || !clock.active || clock.life <= 0 {
+		if clock == nil {
 			return false
 		}
-		face := readFace()
-		if face.tucked {
-			return false
-		}
-		return clock.optsSig.Get().ShowProgress
+		// A same-ID update can give a persistent notification a deadline.
+		opts := clock.optsSig.Get()
+		return opts.ShowProgress && clock.active && clock.life > 0 && !readFace().tucked
 	}
 
 	// Keep card hover connected to the viewport hover counter without clobbering

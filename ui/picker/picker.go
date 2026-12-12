@@ -476,12 +476,22 @@ func selectAction(
 	probe *disabledProbe,
 	onClick func(),
 ) ui.Element {
-	btn := ui.ButtonBase().
-		Label(label).
-		Tooltip(label).
-		Disabled(disabled).
-		DimDisabled(false).
-		KeepFocus()
+	btn := button.Button(label, button.Options{
+		Style: button.Style{
+			Variant: button.Quiet, IconOnly: true, DisabledFunc: disabled, ReduceMotion: true,
+		},
+		Content: func() {
+			icon().
+				Style(s.Dynamic(func() s.Attr {
+					iconSz := float32(14)
+					if readVariant() == SelectMinimal {
+						iconSz = 12
+					}
+					return s.Of(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true))
+				})).
+				AccessHidden(true)
+		},
+	}).KeepFocus()
 
 	guard := attachPressReleaseGuard(btn, probe, func() bool { return ui.Untrack(disabled) })
 
@@ -514,18 +524,6 @@ func selectAction(
 			),
 		)
 	}))
-
-	btn.Children(func() {
-		icon().
-			Style(s.Dynamic(func() s.Attr {
-				iconSz := float32(14)
-				if readVariant() == SelectMinimal {
-					iconSz = 12
-				}
-				return s.Of(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true))
-			})).
-			AccessHidden(true)
-	})
 
 	btn.OnClick(func() {
 		if !guard.AllowClick() {

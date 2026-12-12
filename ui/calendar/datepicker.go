@@ -2,6 +2,7 @@ package calendar
 
 import (
 	"fmt"
+	"hash/maphash"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -297,6 +298,15 @@ type dateFieldSession struct {
 	st    *DateFieldState
 	valID any
 	gen   uint64
+}
+
+// Session keys contain state and signal pointers. A process-local seed
+// distinguishes live bindings without printing or retaining their addresses.
+var pickerSessionSeed = maphash.MakeSeed()
+
+// String returns the compact key shown in the automation tree.
+func (k dateFieldSession) String() string {
+	return fmt.Sprintf("date-field-%016x", maphash.Comparable(pickerSessionSeed, k))
 }
 
 func dateField(

@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -152,6 +151,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -161,6 +161,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -175,7 +176,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Element, ok bool) {
@@ -240,6 +244,7 @@ func newHostProbe(withSignal bool, ownDisabled func() bool, onChange func(bool))
 	return p
 }
 
+// Attach connects the probe to its host element.
 func (p *hostProbe) Attach(host ui.Element) {
 	if p == nil || !host.Valid() {
 		return
@@ -345,12 +350,14 @@ func (p *hostProbe) Attach(host ui.Element) {
 	})
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *hostProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()
 	}
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -358,6 +365,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the host disabled state and tracks dependencies.
 func (p *hostProbe) Get() bool {
 	if p == nil {
 		return false
@@ -368,6 +376,7 @@ func (p *hostProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the host disabled state without subscribing.
 func (p *hostProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -395,6 +404,7 @@ func (p *hostProbe) IsDisabledSync() bool {
 	return p.disabled
 }
 
+// DisabledEdges returns the generation used to invalidate presses across disabled changes.
 func (p *hostProbe) DisabledEdges() uint64 {
 	if p == nil {
 		return 0
@@ -501,6 +511,7 @@ func attachPressReleaseGuard(btn ui.Element, currentGen func() uint64, probe *ho
 	return g
 }
 
+// AllowClick checks whether the current activation can still reach the action.
 func (g *pressReleaseGuard) AllowClick() bool {
 	if g == nil || !g.alive {
 		return false
@@ -525,17 +536,17 @@ func oledStrokeAttr(tok theme.Tokens, framed, active bool) s.Attr {
 	}
 	restShadow := s.Shadow(s.BoxShadow{})
 	if active {
-		restShadow = paintutil.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
+		restShadow = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
 	} else if framed {
-		restShadow = paintutil.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Control)
+		restShadow = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Control)
 	}
 	focusWidth := theme.BorderWidthBase
 	if tok.Focus.Width > theme.BorderWidthStrong {
 		focusWidth = tok.Focus.Width
 	}
-	hoverStroke := paintutil.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
+	hoverStroke := theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Border.Strong)
 	if active {
-		hoverStroke = paintutil.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
+		hoverStroke = theme.InsideStrokeStyle(theme.BorderWidthBase, tok.Selection.Border)
 	}
 	return s.Of(
 		s.Background(tok.Surface.Canvas),
@@ -544,7 +555,7 @@ func oledStrokeAttr(tok theme.Tokens, framed, active bool) s.Attr {
 		s.Hover(s.Background(tok.Surface.Canvas), hoverStroke),
 		s.Pressed(s.Background(tok.Surface.Canvas), hoverStroke),
 		s.Focused(hoverStroke),
-		s.FocusVisible(paintutil.InsideStrokeStyle(focusWidth, tok.Focus.Ring)),
+		s.FocusVisible(theme.InsideStrokeStyle(focusWidth, tok.Focus.Ring)),
 		s.Disabled(s.Background(s.Transparent), s.BorderColor(s.Transparent), s.Shadow(s.BoxShadow{})),
 	)
 }

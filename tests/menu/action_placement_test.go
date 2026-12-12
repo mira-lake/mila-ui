@@ -224,3 +224,85 @@ func TestActionMenuPlacementNarrowWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestTallContextMenuKeepsLastActionVisible(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			state := menu.NewActionMenuState()
+			var target ui.Element
+			actions := placementActions(14)
+			invoked := 0
+			actions[13].OnInvoke = func(string) { invoked++ }
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					target = ui.Box().Style(s.Width(150), s.Height(40))
+					if rtl {
+						target.Direction(ui.RightToLeft)
+					}
+					target.Children(func() {
+						menu.ActionMenu(state, menu.ActionMenuOptions{
+							ContextOnly: true, ObjectID: "project", Title: "Workspace", Detail: "Available commands",
+							ActionsFunc: func() []menu.ActionItem {
+								if !state.IsContextOpen() {
+									return nil
+								}
+								return actions
+							},
+						}, target)
+					})
+				})
+			}, testkit.WithSize(1200, 800), testkit.WithReduceMotion(true)).Tester
+			tt.RightClickAt(target.Bounds().Center())
+			tt.Frame()
+			last := menuAccess(t, tt, ui.RoleMenuItem, "Command 14").Bounds
+			if last.W <= 0 || last.H < 30 || last.Y+last.H > 788.5 {
+				t.Fatalf("last action clipped: %v", last)
+			}
+			tt.ClickAt(last.Center())
+			if invoked != 1 || state.IsContextOpen() {
+				t.Fatalf("last action invoked %d times, menu open=%v", invoked, state.IsContextOpen())
+			}
+			state.Close()
+		})
+	}
+}
+
+func TestTallContextMenuUsesPointOnWideTarget(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rtl=%t", rtl), func(t *testing.T) {
+			state := menu.NewActionMenuState()
+			defer state.Close()
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					target := ui.Box().Style(s.Width(1080), s.Height(50))
+					if rtl {
+						target.Direction(ui.RightToLeft)
+					}
+					target.Children(func() {
+						menu.ActionMenu(state, menu.ActionMenuOptions{
+							ContextOnly: true, ObjectID: "project", Title: "Workspace",
+							Actions: placementActions(14),
+						}, target)
+					})
+				})
+			}, testkit.WithSize(1200, 800), testkit.WithReduceMotion(true)).Tester
+
+			at := ui.Point{X: 210, Y: 400}
+			if rtl {
+				at.X = 990
+			}
+			tt.RightClickAt(at)
+			for frame := range 3 {
+				panel := menuAccess(t, tt, ui.RoleMenu, "").Bounds
+				edge := panel.X
+				if rtl {
+					edge += panel.W
+				}
+				if panel.W <= 0 || math.Abs(float64(edge-at.X)) > 1 {
+					t.Fatalf("frame %d: context panel %+v missed pointer %+v", frame, panel, at)
+				}
+				tt.Frame()
+			}
+		})
+	}
+}

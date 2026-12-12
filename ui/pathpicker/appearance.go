@@ -61,7 +61,8 @@ func (h *binding) control(frame ui.Element) {
 	overlay.ApplySearchRowFocus(frame, 0)
 }
 
-func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active, pressed func() bool, disabled bool) {
+func styleSelectableRow(h *binding, row ui.Element, active, pressed func() bool, disabled bool) {
+	tok := h.view.Peek().tok
 	row.Style(s.Radius(tok.Radius.Control))
 	if disabled {
 		return
@@ -70,8 +71,9 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 		row.Style(s.Background(tok.Surface.Canvas), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Transparent), s.Hover(s.BorderColor(tok.Border.Strong)), s.When(pressed, s.BorderColor(tok.Text.Primary)))
 		row.Children(func() {
 			ui.Show(active, func() {
+				tok := h.view.Peek().tok
 				marker := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border), s.Radius(tok.Radius.Control)).PassThrough(true).AccessHidden(true)
-				rtl := ui.Untrack(c.Direction) == ui.RightToLeft
+				rtl := ui.Untrack(h.c.Direction) == ui.RightToLeft
 				marker.Draw(func(p *ui.Painter, r ui.Rect) {
 					nt := p.Theme()
 					x := r.X + 3
@@ -85,6 +87,7 @@ func styleSelectableRow(c *ui.Context, tok theme.Tokens, row ui.Element, active,
 		return
 	}
 	row.Style(s.Dynamic(func() s.Attr {
+		tok := h.view.Get().tok
 		on, down := active(), pressed()
 		return s.Of(tok.InteractiveStyle(on, false, down), s.Hover(tok.InteractiveStyle(on, true, down)))
 	}))

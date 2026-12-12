@@ -15,6 +15,7 @@ import (
 )
 
 // Browser mounts a path browser. Retain one State per picker.
+// A nil state without StateFunc returns an empty element.
 func Browser(state *State, o Options) ui.Element {
 	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
@@ -105,7 +106,6 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 		mode                                                        Mode
 		policy                                                      CreatePolicy
 		status                                                      pathcore.LoadStatus
-		tok                                                         *theme.Tokens
 		direction                                                   ui.Direction
 		disabled, reduced, high, creating, hidden, filtered, reveal bool
 	}
@@ -116,13 +116,13 @@ func browserNavigation(h *binding) ui.Reader[*view] {
 		next := navigation{
 			dir: v.sess.parts.Dir, home: v.HomePath, title: v.Title, subtitle: v.ContextSubtitle, locale: h.c.Locale(),
 			style: v.sess.style, mode: v.Mode, policy: v.CreatePolicy, status: h.state.dir.Status,
-			tok: v.tok, direction: h.c.Direction(), disabled: v.Disabled, reduced: v.reduced, high: v.high,
+			direction: h.c.Direction(), disabled: v.Disabled, reduced: v.reduced, high: v.high,
 			creating: h.state.create.Open, hidden: h.state.showHidden, filtered: v.sess.parts.Query != "",
 			reveal: pathcore.ShouldRevealHidden(false, v.sess.parts.Query),
 		}
 		// Hosts may edit lists in place. Keep an independent copy, but
 		// don't allocate new lists on every change of selection.
-		if previous != nil && next == last && slices.Equal(previous.Shortcuts, v.Shortcuts) &&
+		if previous != nil && previous.tok == v.tok && next == last && slices.Equal(previous.Shortcuts, v.Shortcuts) &&
 			slices.Equal(previous.Favorites, v.Favorites) && slices.Equal(previous.Recent, v.Recent) {
 			return previous
 		}

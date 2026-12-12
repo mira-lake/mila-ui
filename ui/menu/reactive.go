@@ -67,7 +67,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (f boolReaderFunc) Get() bool  { return f.get() }
+// Get reads the boolean value and tracks dependencies.
+func (f boolReaderFunc) Get() bool { return f.get() }
+
+// Peek reads the boolean value without subscribing.
 func (f boolReaderFunc) Peek() bool { return f.peek() }
 
 type colorReaderFunc struct {
@@ -75,7 +78,10 @@ type colorReaderFunc struct {
 	peek func() s.Color
 }
 
-func (f colorReaderFunc) Get() s.Color  { return f.get() }
+// Get reads the current color and tracks dependencies.
+func (f colorReaderFunc) Get() s.Color { return f.get() }
+
+// Peek reads the current color without subscribing.
 func (f colorReaderFunc) Peek() s.Color { return f.peek() }
 
 func optString(static string, fn func() string) (read func() string, dynamic bool) {
@@ -345,6 +351,8 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 		return p
 	}
 	p.mounted = tryMountChild(el, func() {
+		// A hit predicate keeps both probes inert without refreshing hover
+		// during a dynamic replacement under a stationary pointer.
 		// Zero-focus singular-transform disabled probe allows synchronous
 		// own-or-ancestor disabled checks with zero frames via WindowToLocal.
 		p.syncDisProbe = ui.Box().
@@ -354,15 +362,13 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 				s.Height(1),
 				s.Disabled(s.Skew(45, 45)),
 			).
-			PassThrough(true).
-			IgnoreInput(true).
+			HitTest(func(float32, float32, ui.Rect) bool { return false }).
 			AccessHidden(true).
 			DimDisabled(false)
 
 		paintProbe = ui.Box().
 			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
-			PassThrough(true).
-			IgnoreInput(true).
+			HitTest(func(float32, float32, ui.Rect) bool { return false }).
 			AccessHidden(true).
 			DimDisabled(false).
 			Draw(func(pt *ui.Painter, _ ui.Rect) {
@@ -430,6 +436,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme, enqueue fun
 	})
 }
 
+// Mounted reports whether the host probe is still mounted.
 func (p *hostProbe) Mounted() bool {
 	return p != nil && p.mounted
 }
@@ -447,6 +454,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()
@@ -457,6 +465,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	})
 }
 
+// Disabled returns the disabled state observed by the host.
 func (p *hostProbe) Disabled() ui.Reader[bool] {
 	if p.disSig != nil {
 		return p.disSig
@@ -467,6 +476,7 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 	}
 }
 
+// PeekDisabled reads the disabled flag without subscribing.
 func (p *hostProbe) PeekDisabled() bool {
 	return p.disabled
 }

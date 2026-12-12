@@ -1,11 +1,13 @@
 package menu
 
 import (
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -224,6 +226,11 @@ type actionRowSlot struct {
 	widgetKey string
 	kind      actionKind
 	keepOpen  bool
+}
+
+// String returns the compact key shown in the automation tree.
+func (sl actionRowSlot) String() string {
+	return keyutil.HashKey("menu-action-", sl.widgetKey, strconv.Itoa(int(sl.kind)), strconv.FormatBool(sl.keepOpen))
 }
 
 type actionRowData struct {
@@ -534,7 +541,9 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 						attrs = append(attrs, s.Width(clampedW), s.MinWidth(minW), s.MaxWidth(clampedW))
 					}
 					dx := panelClampDX.Get()
-					if dx == 0 && clampedW > 0 && (pl.Side == ui.SideRight || pl.Side == ui.SideLeft) && m.Trigger.Valid() {
+					// Context menus use a point inside the target. Only button
+					// menus share their anchor's bounds and four-DIP gap.
+					if isButton && dx == 0 && clampedW > 0 && (pl.Side == ui.SideRight || pl.Side == ui.SideLeft) && m.Trigger.Valid() {
 						dx = sideClampShift(sz.Width, 12, 4, clampedW, m.Trigger.Bounds(), pl.Side)
 					}
 					if dx != 0 {
@@ -928,10 +937,6 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 			}, pl)
 		}
 
-		if !isButton {
-			mountPopup(ui.Placement{EdgeMargin: 12}, nil)
-			return
-		}
 		estimate := ui.NewMemo(func() float32 {
 			sum := summarizeActionList(readActions())
 			st := liveState()
@@ -941,6 +946,17 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 				sum.SectionMask, sum.ItemCount, sum.ReasonCount,
 			)
 		})
+		if !isButton {
+			// A context menu is anchored at a point. When the row leaves too
+			// little vertical room, let the native menu slide alongside that
+			// point so it can use the window's full height.
+			pl := ui.Placement{EdgeMargin: 12}
+			if menucore.ShouldAttachActionMenuAfter(sizeReader.Peek().Height, toCoreRect(m.Trigger.Bounds()), ui.Untrack(readMaxHeight), estimate.Peek()) {
+				pl = toUIPlacement(MenuAfter, popupDir != nil && popupDir.Peek() == ui.RightToLeft, 0, 12)
+			}
+			mountPopup(pl, nil)
+			return
+		}
 		watchActionPlacement(m.Trigger, sizeReader, popupDir, readMaxHeight, estimate, mountPopup)
 	}
 
@@ -1082,43 +1098,7 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 			}
 		}
 
-		if catcher, ok := tryMountDisposableCatcher(tg, gen.unavail); ok {
-			cm := ui.ContextMenuBase(catcher, gen.popupOpen)
-			buildActionPopup(cm, false, gen.dirReader, gen.avail, func() {
-				gen.closedByAct = true
-			}, onGenRetired)
-
-			canKeyOpen := ui.NewMemo(func() bool {
-				return gen.alive && tg.Valid() && tg.FocusWithin() && !gen.unavail.Get()
-			})
-			ui.Show(canKeyOpen, func() {
-				openByKey := func() {
-					if !gen.avail() {
-						return
-					}
-					if !gen.popupOpen.Peek() {
-						gen.popupOpen.Set(true)
-					}
-				}
-				ui.Shortcut(0, ui.KeyContextMenu, openByKey)
-				ui.Shortcut(ui.Shift, ui.KeyF10, openByKey)
-			})
-		}
-
-		ui.Show(gen.popupOpen, func() {
-			overlay.WatchAnchorWith(tg, overlay.WatchAnchorOptions{
-				Open:     gen.popupOpen,
-				Disabled: gen.unavail,
-				Discard:  onGenRetired,
-			})
-		})
-
-		ui.Watch(gen.unavail.Get, func(_, _ bool) {
-			if alive && gen.alive && activeCtx == gen {
-				reconcile()
-			}
-		})
-
+		// Publish the open state before resolving actions supplied lazily by the host.
 		ui.Watch(gen.popupOpen.Get, func(cur, prev bool) {
 			if !alive || !gen.alive || activeCtx != gen || cur == gen.desiredOpen {
 				return
@@ -1150,6 +1130,45 @@ func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o
 				if curSt := peekState(); curSt != nil && curSt.ContextOpen.Peek() && gen.avail() {
 					syncCoreIntent()
 				}
+			}
+		})
+
+		if catcher, ok := tryMountDisposableCatcher(tg, gen.unavail); ok {
+			cm := ui.ContextMenuBase(catcher, gen.popupOpen)
+			ui.Show(gen.popupOpen, func() {
+				buildActionPopup(cm, false, gen.dirReader, gen.avail, func() {
+					gen.closedByAct = true
+				}, onGenRetired)
+			})
+
+			canKeyOpen := ui.NewMemo(func() bool {
+				return gen.alive && tg.Valid() && tg.FocusWithin() && !gen.unavail.Get()
+			})
+			ui.Show(canKeyOpen, func() {
+				openByKey := func() {
+					if !gen.avail() {
+						return
+					}
+					if !gen.popupOpen.Peek() {
+						gen.popupOpen.Set(true)
+					}
+				}
+				ui.Shortcut(0, ui.KeyContextMenu, openByKey)
+				ui.Shortcut(ui.Shift, ui.KeyF10, openByKey)
+			})
+		}
+
+		ui.Show(gen.popupOpen, func() {
+			overlay.WatchAnchorWith(tg, overlay.WatchAnchorOptions{
+				Open:     gen.popupOpen,
+				Disabled: gen.unavail,
+				Discard:  onGenRetired,
+			})
+		})
+
+		ui.Watch(gen.unavail.Get, func(_, _ bool) {
+			if alive && gen.alive && activeCtx == gen {
+				reconcile()
 			}
 		})
 	}

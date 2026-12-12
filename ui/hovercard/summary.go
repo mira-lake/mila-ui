@@ -58,17 +58,12 @@ func Summary(o SummaryOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
 	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
 	tokens := ui.NewMemo(func() *theme.Tokens {
 		if nt := overrideTheme.Get(); nt != nil {
 			return theme.TokensPtrFor(nt)
 		}
-		base := baseTokens.Get()
-		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
-			return theme.TokensPtrFor(curWin)
-		}
-		return base
+		return baseTokens.Get()
 	})
 
 	root := ui.Column().Style(

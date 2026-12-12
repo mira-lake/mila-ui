@@ -413,7 +413,7 @@ func (st *cardController) openDelay(o Options) time.Duration {
 	if o.OpenDelay > 0 {
 		return o.OpenDelay
 	}
-	return overlay.HoverDelayFor(st.c.Theme().TooltipDelay, DefaultOpenDelay, overlay.HoverOpenFloor)
+	return overlay.HoverDelayIn(st.c, DefaultOpenDelay, overlay.HoverOpenFloor)
 }
 
 func (st *cardController) closeDelay(o Options) time.Duration {
@@ -835,17 +835,12 @@ func HoverCard[V OptionsValue](anchor ui.Element, o V, content func()) ui.Reader
 
 	// Track dynamic native ui.Themed(signal) overrides and window c.SetTheme
 	// switches on the anchor subtree without touching caller Draw/DrawOver/OnHover slots.
-	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
 	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
 	tokens := ui.NewMemo(func() *theme.Tokens {
 		if nt := overrideTheme.Get(); nt != nil {
 			return theme.TokensPtrFor(nt)
 		}
-		base := baseTokens.Get()
-		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
-			return theme.TokensPtrFor(curWin)
-		}
-		return base
+		return baseTokens.Get()
 	})
 	anchorBoundsSig := ui.NewSignal(anchor.Bounds()).OwnedWrite()
 
@@ -1410,9 +1405,8 @@ func HoverCard[V OptionsValue](anchor ui.Element, o V, content func()) ui.Reader
 			if k.overlap {
 				overlay.Owner(st.token, func(_ ui.Element) {
 					panel := ui.Box().Style(
-						s.Position(s.Absolute),
-						s.Left(k.edge),
-						s.Top(k.edge),
+						s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
+						s.Margin(k.edge, 0, 0, k.edge),
 					)
 					buildPanel(panel)
 				})

@@ -1,6 +1,8 @@
 package calendar
 
 import (
+	"fmt"
+	"hash/maphash"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -136,6 +138,17 @@ func (st *DateReelFieldState) discardPopup() {
 	st.reel.publishDraft()
 }
 
+type reelPickerSession struct {
+	st     *DateReelFieldState
+	valSig *ui.Signal[time.Time]
+	gen    uint64
+}
+
+// String returns the compact key shown in the automation tree.
+func (k reelPickerSession) String() string {
+	return fmt.Sprintf("date-reel-%016x", maphash.Comparable(pickerSessionSeed, k))
+}
+
 var reelPickerTriggerBase = s.Of(
 	s.MinWidth(240),
 	s.MaxWidth(380),
@@ -183,11 +196,6 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 	popupOpenSig := ui.NewSignal(false).OwnedWrite()
 
-	type reelPickerSession struct {
-		st     *DateReelFieldState
-		valSig *ui.Signal[time.Time]
-		gen    uint64
-	}
 	activeSessionSig := ui.NewSignal(reelPickerSession{}).OwnedWrite()
 	var activeSession reelPickerSession
 	var sessionSeq uint64

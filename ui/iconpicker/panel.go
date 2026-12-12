@@ -93,7 +93,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 	}))
 	// A native anchored layer is capped at the room on its side. When
 	// neither side fits, let the panel extend back over the trigger.
-	body := ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Dynamic(func() s.Attr { return s.Top(metrics.Get().top) }))
+	body := ui.Column().Style(s.Position(s.Absolute), s.InsetStart(0), s.Dynamic(func() s.Attr { return s.Top(metrics.Get().top) }))
 	body.MaterialFunc(func() ui.Material { return f.tokens.Get().FloatingMaterial() }).
 		Style(s.Dynamic(func() s.Attr {
 			return s.Of(f.tokens.Get().FloatingStyle(), s.Direction(s.Vertical), s.Padding(panelPadding),

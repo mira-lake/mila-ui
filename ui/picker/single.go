@@ -3,14 +3,13 @@ package picker
 import (
 	"slices"
 	"strings"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -112,8 +111,7 @@ func selectNative(
 		var hoveredOptID string
 		var lastPtrX, lastPtrY float32
 		var hasPtr, ptrMoved bool
-		var typePrefix string
-		var typeLast time.Time
+		var typeahead motion.Typeahead
 		var available func() bool
 
 		frame.ObserveInput(func(ev ui.InputEvent) {
@@ -130,7 +128,7 @@ func selectNative(
 			hoveredOptID = ""
 			ptrMoved = false
 			hasPtr = false
-			typePrefix = ""
+			typeahead = motion.Typeahead{}
 			if wasOpen {
 				openSig.Set(false)
 				activeIDSig.Set("")
@@ -153,7 +151,7 @@ func selectNative(
 			hoveredOptID = ""
 			ptrMoved = false
 			hasPtr = false
-			typePrefix = ""
+			typeahead = motion.Typeahead{}
 			if !ui.Untrack(ro.readLoading) && ui.Untrack(ro.readError) == "" {
 				snap := snapMemo.Peek()
 				cat := ps.bind(snap.list)
@@ -214,59 +212,7 @@ func selectNative(
 		})
 
 		frame.Children(func() {
-			trigger = ui.ButtonBase().
-				Role(ui.RolePopUpButton).
-				HasPopup(ui.PopupListBox).
-				Expanded(openSig).
-				DimDisabled(false).
-				FocusRing(false)
-			if ro.labelDyn {
-				trigger.Label(ro.readLabel)
-			} else if ro.initLabel != "" {
-				trigger.Label(ro.initLabel)
-			}
-			trigger.
-				Value(func() string { return valueMemo.Get().text }).
-				Tooltip(func() string { return valueMemo.Get().text }).
-				Invalid(ro.effectiveInvalid).
-				Busy(ro.readLoading)
-			if !writable {
-				trigger.Disabled(true)
-			} else if ro.disabledDyn {
-				trigger.Disabled(ro.readDisabled)
-			} else if ro.initDisabled {
-				trigger.Disabled(true)
-			}
-
-			trigger.Style(s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				variant := ro.readVariant()
-				height := button.Medium.Height() - 2
-				insetStart, insetEnd, gap := float32(12), float32(12), float32(6)
-				fontSize := tok.Typography.Body
-				if variant == SelectMinimal {
-					height, insetStart, insetEnd, gap = 24, 8, 6, 6
-					if ro.readFlushLeading() {
-						insetStart = 0
-					}
-					fontSize = tok.Typography.Label
-				}
-				return s.Of(
-					s.Direction(s.Horizontal),
-					s.MinWidth(0),
-					s.Grow(1),
-					s.Height(height),
-					s.Padding(0),
-					s.PaddingStart(insetStart),
-					s.PaddingEnd(insetEnd),
-					s.Gap(gap),
-					s.Align(s.Center),
-					s.FontSize(fontSize),
-					s.TextColor(tok.Text.Primary),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-			}))
-
+			trigger = selectValueTrigger(ro, openSig, tokens, hasSelection, valueMemo.Get)
 			triggerGuard := attachPressReleaseGuard(trigger, probe, func() bool { return disReader.Peek() })
 			togglePopup := func() {
 				if !alive || disReader.Peek() {
@@ -295,42 +241,6 @@ func selectNative(
 					return true
 				}
 				return false
-			})
-
-			trigger.Children(func() {
-				hasGlyph := ui.NewMemo(func() bool { return valueMemo.Get().icon != nil })
-				ui.Show(hasGlyph, func() {
-					ui.Icon(func() *ui.SVG { return valueMemo.Get().icon }).
-						Style(s.Dynamic(func() s.Attr {
-							sz := float32(16)
-							if ro.readVariant() == SelectMinimal {
-								sz = 14
-							}
-							return s.Of(s.Size(s.Px(sz), s.Px(sz)), s.NoShrink(true))
-						})).
-						AccessHidden(true)
-				})
-
-				ui.Text(func() string {
-					if readSelected() == "" {
-						return ro.placeholder(c)
-					}
-					return valueMemo.Get().text
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := *tokens.Get()
-					col := tok.Text.Primary
-					if readSelected() == "" {
-						col = tok.Text.Muted
-					}
-					return s.Of(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
-						s.TextColor(col),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
-				})).AccessHidden(true)
 			})
 
 			mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {
@@ -519,12 +429,7 @@ func selectNative(
 							}
 						default:
 							if r := typeaheadRune(k.Key); r != 0 {
-								now := time.Now()
-								if now.Sub(typeLast) > 700*time.Millisecond {
-									typePrefix = ""
-								}
-								typeLast = now
-								typePrefix += string(r)
+								typePrefix := typeahead.Append(c.Now(), r)
 								snap := snapMemo.Peek()
 								start := 0
 								if curPos >= 0 && len(typePrefix) == 1 {
