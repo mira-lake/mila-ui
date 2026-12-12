@@ -29,57 +29,68 @@ var (
 	}, nil).Complete()
 )
 
-func isKeyCall(call *ast.CallExpr, sel *ast.SelectorExpr, info *types.Info) (keyArg ast.Expr, kind string) {
+func isKeyCall(f productionFile, call *ast.CallExpr, sel *ast.SelectorExpr) (ast.Expr, string) {
 	switch sel.Sel.Name {
 	case "Key":
-		if len(call.Args) != 1 {
+		if f.info != nil && !sdkMethod(f, sel, "Element") {
 			return nil, ""
 		}
-		if info != nil {
-			if selection := info.Selections[sel]; selection != nil {
-				if !sdkType(selection.Recv(), "Context") {
-					return nil, ""
-				}
-			} else if fn, ok := calledObject(call.Fun, info).(*types.Func); ok {
-				sig, _ := fn.Type().(*types.Signature)
-				if sig == nil || sig.Recv() == nil || !sdkType(sig.Recv().Type(), "Context") {
-					return nil, ""
-				}
-			} else {
-				return nil, ""
-			}
+		index := 0
+		if sdkMethodExpression(f, sel, "Element") {
+			index++
 		}
-		return ast.Unparen(call.Args[0]), "c.Key"
+		if len(call.Args) == index+1 {
+			return ast.Unparen(call.Args[index]), "Element.Key"
+		}
 	case "Owner":
-		if len(call.Args) != 2 {
-			return nil, ""
+		if len(call.Args) > 0 && gateMember(f, sel, modulePath+"/internal/uishared/overlay") == "Owner" {
+			return ast.Unparen(call.Args[0]), "overlay.Owner"
 		}
-		if info != nil {
-			if !packageFunction(calledObject(call.Fun, info), modulePath+"/internal/uishared/overlay", "Owner") {
-				return nil, ""
-			}
-		} else {
-			id, ok := ast.Unparen(sel.X).(*ast.Ident)
-			if !ok || id.Name != "overlay" {
-				return nil, ""
-			}
-		}
-		return ast.Unparen(call.Args[1]), "overlay.Owner"
 	}
 	return nil, ""
 }
 
-func isItemKeyCall(call *ast.CallExpr, sel *ast.SelectorExpr, info *types.Info) (*ast.FuncLit, bool) {
-	if sel.Sel.Name != "ItemKey" || len(call.Args) != 1 {
-		return nil, false
-	}
-	if info != nil {
-		if selection := info.Selections[sel]; selection == nil || !sdkType(selection.Recv(), "Element") {
-			return nil, false
+// A collection may take a named function, a local alias, or a callback
+// supplied by the caller. Its signature constrains every return path,
+// including naked returns. Inspect a local body as well for unsafe strings.
+func collectionKeyBody(expr ast.Expr) *ast.BlockStmt {
+	for range 16 {
+		switch fn := ast.Unparen(expr).(type) {
+		case *ast.FuncLit:
+			return fn.Body
+		case *ast.Ident:
+			if fn.Obj == nil {
+				return nil
+			}
+			if decl, ok := fn.Obj.Decl.(*ast.FuncDecl); ok {
+				return decl.Body
+			}
+			expr = syntaxBindingValue(fn)
+		case *ast.IndexExpr:
+			expr = fn.X
+		case *ast.IndexListExpr:
+			expr = fn.X
+		default:
+			return nil
 		}
 	}
-	fn, ok := ast.Unparen(call.Args[0]).(*ast.FuncLit)
-	return fn, ok
+	return nil
+}
+
+func keyTypeProblem(typ types.Type) string {
+	if typ == nil {
+		return ""
+	}
+	u := types.Unalias(typ)
+	switch u.Underlying().(type) {
+	case *types.Pointer:
+		return fmt.Sprintf("pointer type %s passed as element key", types.TypeString(u, nil))
+	case *types.Struct:
+		if !types.Implements(u, goTypesStringer) {
+			return fmt.Sprintf("struct type %s (missing fmt.Stringer) passed as element key", types.TypeString(u, nil))
+		}
+	}
+	return ""
 }
 
 func checkKeyExpr(fset *token.FileSet, rel, kind string, keyArg ast.Expr, info *types.Info, violations *[]string) {
@@ -96,18 +107,9 @@ func checkKeyExpr(fset *token.FileSet, rel, kind string, keyArg ast.Expr, info *
 	// helper returns, and non-fmt.Stringer structs behind identifiers.
 	typedRejected := false
 	if info != nil {
-		if typ := info.TypeOf(keyArg); typ != nil {
-			u := types.Unalias(typ)
-			switch u.Underlying().(type) {
-			case *types.Pointer:
-				report(fmt.Sprintf("pointer type %s passed as element key", types.TypeString(u, nil)))
-				typedRejected = true
-			case *types.Struct:
-				if !types.Implements(u, goTypesStringer) {
-					report(fmt.Sprintf("struct type %s (missing fmt.Stringer) passed as element key", types.TypeString(u, nil)))
-					typedRejected = true
-				}
-			}
+		if problem := keyTypeProblem(info.TypeOf(keyArg)); problem != "" {
+			report(problem)
+			typedRejected = true
 		}
 	}
 
@@ -172,27 +174,54 @@ func checkKeyExpr(fset *token.FileSet, rel, kind string, keyArg ast.Expr, info *
 
 func scanKeyHygieneFile(fset *token.FileSet, rel string, file *ast.File, info *types.Info) []string {
 	var violations []string
+	f := newProductionFile(file, info)
 	ast.Inspect(file, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		sel, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok {
+		target := ast.Unparen(call.Fun)
+		switch f := target.(type) {
+		case *ast.IndexExpr:
+			target = f.X
+		case *ast.IndexListExpr:
+			target = f.X
+		}
+		sel, _ := target.(*ast.SelectorExpr)
+		if sel != nil {
+			if keyArg, kind := isKeyCall(f, call, sel); keyArg != nil {
+				checkKeyExpr(fset, rel, kind, keyArg, info, &violations)
+				return true
+			}
+		}
+		if len(call.Args) < 3 {
 			return true
 		}
-		if keyArg, kind := isKeyCall(call, sel, info); keyArg != nil {
-			checkKeyExpr(fset, rel, kind, keyArg, info, &violations)
+		name := gateMember(f, target, mygoUIImportPath)
+		switch name {
+		case "For", "ForStore", "List", "GridView", "Tree", "TreeBase":
+		default:
 			return true
 		}
-		if fn, ok := isItemKeyCall(call, sel, info); ok {
-			ast.Inspect(fn.Body, func(inner ast.Node) bool {
-				if _, nested := inner.(*ast.FuncLit); nested {
+		if info != nil && !packageFunction(calledObject(target, info), mygoUIImportPath, name) {
+			return true
+		}
+		key := ast.Unparen(call.Args[1])
+		kind := "ui." + name
+		if sig, ok := gateUnderlying(f, key).(*types.Signature); ok && sig.Results().Len() == 1 {
+			if reason := keyTypeProblem(sig.Results().At(0).Type()); reason != "" {
+				violations = append(violations, fmt.Sprintf("%s:%d: %s: %s", rel, fset.Position(key.Pos()).Line, kind, reason))
+				return true
+			}
+		}
+		if body := collectionKeyBody(key); body != nil {
+			ast.Inspect(body, func(inner ast.Node) bool {
+				switch v := inner.(type) {
+				case *ast.FuncLit:
 					return false
-				}
-				if ret, ok := inner.(*ast.ReturnStmt); ok {
-					for _, res := range ret.Results {
-						checkKeyExpr(fset, rel, "ItemKey", res, info, &violations)
+				case *ast.ReturnStmt:
+					for _, res := range v.Results {
+						checkKeyExpr(fset, rel, kind, res, info, &violations)
 					}
 				}
 				return true
@@ -234,6 +263,15 @@ func TestUIKeyHygieneStaticAST(t *testing.T) {
 	}
 }
 
+type keyFixtureImports map[string]*types.Package
+
+func (imports keyFixtureImports) Import(path string) (*types.Package, error) {
+	if pkg := imports[path]; pkg != nil {
+		return pkg, nil
+	}
+	return nil, fmt.Errorf("unknown fixture package %q", path)
+}
+
 func TestUIKeyHygieneStaticCheckerCases(t *testing.T) {
 	fset := token.NewFileSet()
 	_, exports := listGoPackages(t, repoRoot(t))
@@ -241,7 +279,7 @@ func TestUIKeyHygieneStaticCheckerCases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	imports := fixtureImports{"fmt": fmtPkg}
+	imports := keyFixtureImports{"fmt": fmtPkg}
 	checkPkg := func(pkgPath, src string) (*ast.File, *types.Info, *types.Package) {
 		t.Helper()
 		file, err := parser.ParseFile(fset, "fixture.go", src, 0)
@@ -257,14 +295,13 @@ func TestUIKeyHygieneStaticCheckerCases(t *testing.T) {
 		return file, info, pkg
 	}
 	_, _, imports[mygoUIImportPath] = checkPkg(mygoUIImportPath, `package ui
-type Context struct{}
-func (*Context) Key(any) *Context { return nil }
 type Element struct{}
-func (Element) ItemKey(func(int) any) Element { return Element{} }
+func (Element) Key(any) Element { return Element{} }
+func For[T any, K comparable](items []T, key func(T) K, row func(T)) {}
 `)
 	_, _, imports[modulePath+"/internal/uishared/overlay"] = checkPkg(modulePath+"/internal/uishared/overlay", `package overlay
 import "github.com/egoist/mygo/ui"
-func Owner(*ui.Context, any) ui.Element { return ui.Element{} }
+func Owner(any, ...func(ui.Element)) ui.Element { return ui.Element{} }
 `)
 
 	cases := []struct {
@@ -274,42 +311,67 @@ func Owner(*ui.Context, any) ui.Element { return ui.Element{} }
 	}{
 		{
 			name:      "valid string, int, stringer, hex-in-string, and overlay string",
-			body:      `var k goodKey; c.Key("bar:0x2a"); c.Key(idx); c.Key(k); c.Key(goodKey{id: "a"}); overlay.Owner(c, "pop-1"); el.ItemKey(func(i int) any { return "row-1" })`,
+			body:      `var k goodKey; el.Key("bar:0x2a"); el.Key(idx); el.Key(k); el.Key(goodKey{id: "a"}); overlay.Owner("pop-1"); ui.For([]int{1}, func(i int) string { return "row-1" }, func(int){})`,
 			wantCount: 0,
 		},
 		{
-			name:      "rejects pointer variable to Context.Key",
-			body:      `c.Key(s)`,
+			name:      "rejects pointer variable to Element.Key",
+			body:      `el.Key(s)`,
 			wantCount: 1,
 		},
 		{
 			name:      "rejects pointer variable to overlay.Owner",
-			body:      `overlay.Owner(c, s)`,
+			body:      `overlay.Owner(s)`,
 			wantCount: 1,
 		},
 		{
 			name:      "rejects pointer address literal",
-			body:      `c.Key(&st)`,
+			body:      `el.Key(&st)`,
 			wantCount: 1,
 		},
 		{
 			name:      "rejects non-Stringer struct variable",
-			body:      `var b badKey; c.Key(b)`,
+			body:      `var b badKey; el.Key(b)`,
 			wantCount: 1,
 		},
 		{
-			name:      "rejects non-Stringer struct returned from ItemKey",
-			body:      `el.ItemKey(func(i int) any { return badKey{id: i} })`,
+			name:      "rejects non-Stringer struct returned from a collection key function",
+			body:      `ui.For[int, badKey]([]int{1}, func(i int) badKey { return badKey{id: i} }, func(int){})`,
 			wantCount: 1,
+		},
+		{
+			name:      "checks method expressions",
+			body:      `ui.Element.Key(el, s); (*ui.Element).Key(&el, badKey{}); ui.Element.Key(el, goodKey{})`,
+			wantCount: 2,
+		},
+		{
+			name:      "checks local function results including naked returns",
+			body:      `key := func(int) (out badKey) { return }; ui.For([]int{1}, key, func(int){})`,
+			wantCount: 1,
+		},
+		{
+			name:      "checks named functions and opaque callbacks",
+			body:      `ui.For([]int{1}, stateKey, func(int){}); var key func(int)*State; ui.For([]int{1}, key, func(int){})`,
+			wantCount: 2,
+		},
+		{
+			name:      "checks strings in local and top level functions",
+			body:      `key := func(i int) string {return fmt.Sprintf("k=%v",i)}; ui.For([]int{1}, key, func(int){}); ui.For([]int{1}, reserved, func(int){})`,
+			wantCount: 2,
+		},
+		{
+			name:      "accepts stringer callbacks",
+			body:      `key := func(int) (out goodKey) { return }; ui.For([]int{1}, key, func(int){})`,
+			wantCount: 0,
 		},
 		{
 			name:      "rejects pointer-receiver Stringer passed by value",
-			body:      `var p ptrStringerKey; c.Key(p)`,
+			body:      `var p ptrStringerKey; el.Key(p)`,
 			wantCount: 1,
 		},
 		{
 			name:      "rejects bare editor, NUL byte, and fmt.Sprintf %v",
-			body:      `c.Key("editor"); c.Key("a\x00b"); c.Key(fmt.Sprintf("k-%v", idx))`,
+			body:      `el.Key("editor"); el.Key("a\x00b"); el.Key(fmt.Sprintf("k-%v", idx))`,
 			wantCount: 3,
 		},
 	}
@@ -326,8 +388,10 @@ func (g goodKey) String() string { return g.id }
 type badKey struct{ id int }
 type ptrStringerKey struct{ id string }
 func (p *ptrStringerKey) String() string { return p.id }
-func sample(c *ui.Context, el ui.Element, s *State, st State, idx int) {
-	_, _, _, _, _ = c, el, s, st, idx
+func stateKey(int) *State { return nil }
+func reserved(int) string { return "editor" }
+func sample(el ui.Element, s *State, st State, idx int) {
+	_, _, _, _ = el, s, st, idx
 	_ = fmt.Sprint
 	_ = overlay.Owner
 `
@@ -342,88 +406,103 @@ func sample(c *ui.Context, el ui.Element, s *State, st State, idx int) {
 	}
 }
 
-var stringerType = reflect.TypeOf((*fmt.Stringer)(nil)).Elem()
-
-func inspectElementTreeKeys(t *testing.T, root reflect.Value, route string, bareEditors *int, inspected *int) {
-	t.Helper()
-	var walk func(v reflect.Value)
-	walk = func(v reflect.Value) {
-		for v.IsValid() {
-			if v.Kind() == reflect.Pointer {
-				if v.IsNil() {
-					return
-				}
-				v = v.Elem()
-			}
-			if v.Kind() != reflect.Struct {
-				return
-			}
-			if kf := v.FieldByName("key"); kf.IsValid() && !kf.IsZero() {
-				*inspected++
-				var rendered string
-				if kf.Kind() == reflect.Interface && !kf.IsNil() {
-					elem := kf.Elem()
-					switch elem.Kind() {
-					case reflect.Pointer:
-						// MyGo SDK primitives (e.g. ui.Checkbox/Switch/Collapsible/MenuBase)
-						// default to *bool when the caller leaves key implicit; flag any
-						// non-bool pointer key passed by library/gallery code.
-						if elem.Type().Elem().Kind() != reflect.Bool {
-							t.Errorf("%s: pointer element key %s", route, elem.Type().String())
-						}
-					case reflect.Struct:
-						if !elem.Type().Implements(stringerType) {
-							t.Errorf("%s: raw struct element key %s (missing fmt.Stringer)", route, elem.Type().String())
-						}
-					case reflect.String:
-						rendered = elem.String()
-					}
-				}
-				if rendered != "" {
-					if rendered == "editor" {
-						*bareEditors++
-					}
-					for _, bad := range []string{"%v", "\x00", "\n", "\r"} {
-						if strings.Contains(rendered, bad) {
-							t.Errorf("%s: forbidden substring %q in element key %q", route, bad, rendered)
-						}
-					}
-					if len(rendered) > 160 {
-						t.Errorf("%s: oversized element key (%d bytes > 160): %q", route, len(rendered), rendered)
-					}
-				}
-			}
-			if first := v.FieldByName("first"); first.IsValid() && first.Kind() == reflect.Pointer && !first.IsNil() {
-				walk(first)
-			}
-			next := v.FieldByName("next")
-			if !next.IsValid() || next.Kind() != reflect.Pointer || next.IsNil() {
-				return
-			}
-			v = next
-		}
+func TestUIKeyHygieneSyntaxAliases(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "sample.go", `package sample
+import sdk "github.com/egoist/mygo/ui"
+func render(el sdk.Element) {
+	key := func(i int) *int { return &i }
+	sdk.For([]int{1}, key, func(int){})
+	sdk.Element.Key(el, "editor")
+	(*sdk.Element).Key(&el, &el)
+	sdk.Element.Key(el, "safe")
+}`, 0)
+	if err != nil {
+		t.Fatal(err)
 	}
-	walk(root)
+	if got := scanKeyHygieneFile(fset, "sample.go", file, nil); len(got) != 3 {
+		t.Fatalf("got %v, want three unsafe keys", got)
+	}
 }
 
+var stringerType = reflect.TypeOf((*fmt.Stringer)(nil)).Elem()
+
+// Native editor rows are keyed by private SDK identities. These exact types
+// cannot be constructed by the library. Count them separately so new native
+// dumps and all application keys remain visible to the sweep.
+func nativeEditorKey(typ reflect.Type) bool {
+	if typ.Kind() == reflect.Pointer {
+		row := typ.Elem()
+		return row.PkgPath() == "github.com/egoist/mygo/ui/markdown" && row.Name() == "blockRow"
+	}
+	return typ.Kind() == reflect.Struct && typ.PkgPath() == "github.com/egoist/mygo/ui/richtext" && typ.Name() == "rowKey"
+}
+
+// Element.Key and collection row keys are stored in the window's node
+// extensions. A Tester exposes the accessibility tree without those keys.
+// Inspect the extensions after a frame so regular rows and overlays are
+// both covered. Fail explicitly if the SDK moves this storage.
 func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
 	t.Helper()
-	rt := reflect.ValueOf(c).Elem().FieldByName("rt")
-	if !rt.IsValid() || rt.IsNil() {
-		return 0
+	engine := reflect.ValueOf(c).Elem().FieldByName("e")
+	if !engine.IsValid() || engine.Kind() != reflect.Pointer || engine.IsNil() {
+		t.Fatal("cannot inspect window engine")
 	}
-	ctx := rt.Elem().FieldByName("c")
-	if !ctx.IsValid() {
-		return 0
+	table := engine.Elem().FieldByName("ext")
+	if !table.IsValid() || table.Kind() != reflect.Slice {
+		t.Fatal("cannot inspect node extensions")
 	}
-	bareEditors := 0
-	inspected := 0
-	for _, field := range []string{"root", "overlay"} {
-		f := ctx.FieldByName(field)
-		if !f.IsValid() || f.IsNil() {
+	inspected, bareEditors, nativeRows := 0, 0, 0
+	for i := 0; i < table.Len(); i++ {
+		entry := table.Index(i)
+		if entry.IsNil() {
 			continue
 		}
-		inspectElementTreeKeys(t, f, route, &bareEditors, &inspected)
+		key := entry.Elem().FieldByName("key")
+		if !key.IsValid() || key.Kind() != reflect.Interface {
+			t.Fatal("cannot inspect element key")
+		}
+		if key.IsNil() {
+			continue
+		}
+		value := key.Elem()
+		if nativeEditorKey(value.Type()) && !value.Type().Implements(stringerType) {
+			nativeRows++
+			continue
+		}
+		inspected++
+		switch value.Kind() {
+		case reflect.Pointer:
+			t.Errorf("%s: pointer element key %s", route, value.Type())
+		case reflect.Struct:
+			if !value.Type().Implements(stringerType) {
+				t.Errorf("%s: raw struct element key %s (missing fmt.Stringer)", route, value.Type())
+			}
+		case reflect.String:
+			rendered := value.String()
+			if rendered == "editor" {
+				bareEditors++
+			}
+			for _, bad := range []string{"%v", "\x00", "\n", "\r"} {
+				if strings.Contains(rendered, bad) {
+					t.Errorf("%s: forbidden substring %q in element key %q", route, bad, rendered)
+				}
+			}
+			if len(rendered) > 160 {
+				t.Errorf("%s: oversized element key (%d bytes > 160): %q", route, len(rendered), rendered)
+			}
+		}
+	}
+	if nativeRows != 0 {
+		limit := map[string]int{
+			"#components/DesignFoundation-01": 8,
+			"#components/MarkdownReader-01":   6,
+			"#components/MarkdownEditor-01":   7,
+		}[route]
+		if nativeRows > limit {
+			t.Errorf("%s: %d private SDK editor keys without a string form, limit %d", route, nativeRows, limit)
+		}
+		t.Logf("%s: %d private SDK editor keys without a string form", route, nativeRows)
 	}
 	if bareEditors > 1 {
 		t.Errorf("%s: duplicate bare \"editor\" key collision (%d occurrences)", route, bareEditors)
@@ -432,7 +511,7 @@ func sweepContextKeys(t *testing.T, c *ui.Context, route string) int {
 }
 
 // TestGalleryRuntimeKeyHygieneSweep renders representative gallery modules and
-// verifies rendered element keys contain zero pointer/struct dumps, control
+// verifies library-owned element keys contain zero pointer/struct dumps, control
 // characters, oversized values, or duplicate bare "editor" collisions.
 func TestGalleryRuntimeKeyHygieneSweep(t *testing.T) {
 	routes := []string{
@@ -487,36 +566,60 @@ func TestGalleryRuntimeKeyHygieneSweep(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 
-	var activeRoute string
-	totalInspected := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		s.View(c)
-		if activeRoute != "" {
-			totalInspected += sweepContextKeys(t, c, activeRoute)
-		}
+	ui.TakeTurn(t)
+	var window *ui.Context
+	tt := ui.NewTesterWith(func() {
+		window = ui.Current()
+		s.View()
 	}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-
-	for _, route := range routes {
-		activeRoute = route
-		s.RestoreBrowserLocation(route)
+	defer tt.Close()
+	tt.SetLocale("en")
+	totalInspected := 0
+	inspect := func(route string) {
+		t.Helper()
 		tt.Frame()
 		tt.Frame()
+		want, _, _ := strings.Cut(route, "+")
+		if got := s.BrowserLocation(); got != want {
+			t.Fatalf("key sweep for %s opened %q, want %q", route, got, want)
+		}
+		totalInspected += sweepContextKeys(t, window, route)
 	}
-
-	// Also sweep with the top-bar Appearance Drawer open.
-	activeRoute = "#components+appearance-drawer"
+	for _, route := range routes {
+		s.RestoreBrowserLocation(route)
+		inspect(route)
+	}
+	const pickerRoute = "#components/IconPicker-01"
+	s.RestoreBrowserLocation(pickerRoute)
+	inspect(pickerRoute)
+	picker, ok := tt.AccessByRole(ui.RolePopUpButton, "Project icon")
+	if !ok || picker.Offscreen || picker.Bounds.Empty() {
+		t.Fatal("icon picker trigger missing")
+	}
+	tt.ClickAt(picker.Bounds.Center())
+	inspect(pickerRoute + "+grid")
+	if tile, ok := tt.AccessByRole(ui.RoleButton, "folder"); !ok || tile.Offscreen || tile.Bounds.Empty() {
+		t.Fatal("icon grid did not show the selected tile")
+	}
+	tt.Key(0, ui.KeyEscape)
 	s.RestoreBrowserLocation("#components")
-	s.Browser.AppearanceDrawerOpen = true
 	tt.Frame()
+	button, ok := tt.AccessByRole(ui.RoleButton, "Appearance & Display")
+	if !ok || button.Offscreen {
+		t.Fatal("appearance drawer trigger missing")
+	}
+	tt.ClickAt(button.Bounds.Center())
+	inspect("#components+appearance-drawer")
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Appearance & Display"); !ok {
+		t.Fatal("appearance drawer did not open")
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	s.Browser.AppearanceDrawerOpen = false
-
-	// Also sweep with the gallery Command Palette open.
-	activeRoute = "#components+command-palette"
-	s.Browser.Palette.Open = true
-	tt.Frame()
-	tt.Frame()
-	s.Browser.Palette.Open = false
+	tt.Key(ui.Cmd, ui.KeyK)
+	inspect("#components+command-palette")
+	if s.Browser.Palette.Open == nil || !s.Browser.Palette.Open.Peek() {
+		t.Fatal("command palette did not open")
+	}
 
 	if totalInspected < 500 {
 		t.Fatalf("runtime key sweep inspected too few keys (%d); check runtime tree traversal", totalInspected)

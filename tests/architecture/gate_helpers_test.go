@@ -77,21 +77,25 @@ func gateBinding(f productionFile, expr ast.Expr) any {
 
 func gatePairs(root ast.Node, visit func(ast.Expr, ast.Expr)) {
 	for n := range ast.Preorder(root) {
-		switch s := n.(type) {
-		case *ast.AssignStmt:
-			if s.Tok != token.ASSIGN && s.Tok != token.DEFINE {
-				continue
+		gatePairsAt(n, visit)
+	}
+}
+
+func gatePairsAt(n ast.Node, visit func(ast.Expr, ast.Expr)) {
+	switch s := n.(type) {
+	case *ast.AssignStmt:
+		if s.Tok != token.ASSIGN && s.Tok != token.DEFINE {
+			return
+		}
+		if len(s.Lhs) == len(s.Rhs) {
+			for i, lhs := range s.Lhs {
+				visit(lhs, s.Rhs[i])
 			}
-			if len(s.Lhs) == len(s.Rhs) {
-				for i, lhs := range s.Lhs {
-					visit(lhs, s.Rhs[i])
-				}
-			}
-		case *ast.ValueSpec:
-			if len(s.Names) == len(s.Values) {
-				for i, lhs := range s.Names {
-					visit(lhs, s.Values[i])
-				}
+		}
+	case *ast.ValueSpec:
+		if len(s.Names) == len(s.Values) {
+			for i, lhs := range s.Names {
+				visit(lhs, s.Values[i])
 			}
 		}
 	}

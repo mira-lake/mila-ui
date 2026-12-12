@@ -282,6 +282,18 @@ func TestMirrorTestsAndNoTestsInUI(t *testing.T) {
 
 const testkitDir = "tests/internal/testkit"
 
+func standardLibraryImports(t *testing.T, root string, env ...string) []string {
+	t.Helper()
+	cmd := exec.Command("go", "list", "std")
+	cmd.Dir = root
+	cmd.Env = append(cmd.Environ(), env...)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("list standard library for %v: %v", env, err)
+	}
+	return strings.Fields(string(out))
+}
+
 func checkTestkit(t *testing.T, root string) {
 	t.Helper()
 	dir := filepath.Join(root, testkitDir)
@@ -299,15 +311,7 @@ func checkTestkit(t *testing.T, root string) {
 		t.Fatal(err)
 	}
 
-	// Use the Wasm target so the standard library list includes syscall/js.
-	cmd := exec.Command("go", "list", "std")
-	cmd.Dir = root
-	cmd.Env = append(cmd.Environ(), "GOOS=js", "GOARCH=wasm")
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("list Wasm standard library packages: %v", err)
-	}
-	std := strings.Fields(string(out))
+	std := standardLibraryImports(t, root, "GOOS=js", "GOARCH=wasm")
 	fset := token.NewFileSet()
 	for _, file := range files {
 		if file.IsDir() {
@@ -324,9 +328,39 @@ func checkTestkit(t *testing.T, root string) {
 			continue
 		}
 		for _, dependency := range fileImports(parsed) {
-			if dependency != "github.com/egoist/mygo/ui" &&
-				(!slices.Contains(std, dependency) || strings.HasPrefix(dependency, "vendor/")) {
+			if !allowedTestkitImport(dependency, parsed.Name.Name == "testkit_test" && strings.HasSuffix(file.Name(), "_test.go"), std) {
 				t.Errorf("%s: testkit cannot import %q", path, dependency)
+			}
+		}
+	}
+}
+
+// The harness installs the public theme before the first frame. Only its
+// external tests need the harness import and native style primitives.
+func allowedTestkitImport(dep string, externalTest bool, std []string) bool {
+	switch dep {
+	case "github.com/egoist/mygo/ui", modulePath + "/ui/theme":
+		return true
+	case "github.com/egoist/mygo/style", modulePath + "/" + testkitDir:
+		return externalTest
+	}
+	return !strings.HasPrefix(dep, "vendor/") && slices.Contains(std, dep)
+}
+
+func TestTestkitImportBoundaries(t *testing.T) {
+	for dep, want := range map[string][2]bool{
+		"testing":                                   {true, true},
+		"vendor/extra":                              {},
+		"github.com/egoist/mygo/ui":                 {true, true},
+		"github.com/egoist/mygo/style":              {false, true},
+		modulePath + "/ui/theme":                    {true, true},
+		modulePath + "/" + testkitDir:               {false, true},
+		modulePath + "/ui/button":                   {},
+		modulePath + "/internal/uishared/paintutil": {},
+	} {
+		for i, external := range []bool{false, true} {
+			if allowedTestkitImport(dep, external, []string{"testing", "vendor/extra"}) != want[i] {
+				t.Errorf("unexpected import policy for %q (external test %t)", dep, external)
 			}
 		}
 	}

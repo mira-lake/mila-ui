@@ -3,9 +3,7 @@ package architecture_test
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"go/types"
+	"go/constant"
 	"path"
 	"sort"
 	"strings"
@@ -23,9 +21,9 @@ type customPatternBudget struct {
 var customPatternBudgets = map[string]customPatternBudget{
 	"chart":        {directShadow: 0, numericFontSize: 1}, // numericFontSize: pie.go donut-center KPI figure bounded by ring hole geometry
 	"composer":     {directShadow: 1, numericFontSize: 1}, // directShadow: appearance.go inset ring stroke; numericFontSize: execution_providers.go 16x16 emblem corner badge
-	"reorderlist":  {directShadow: 1, numericFontSize: 0}, // directShadow: pose.go 1px dark-mode top hairline divider
+	"reorderlist":  {directShadow: 1, numericFontSize: 0}, // directShadow: row.go 1px dark-mode top hairline divider
 	"speechbubble": {directShadow: 0, numericFontSize: 1}, // numericFontSize: attachment.go format label inside fixed 40x40 thumbnail tile
-	"terrain":      {directShadow: 0, numericFontSize: 1}, // numericFontSize: terrain.go hero KPI figure
+	"terrain":      {directShadow: 0, numericFontSize: 1}, // numericFontSize: summary.go hero KPI figure
 }
 
 func TestCustomPatternRatchet(t *testing.T) {
@@ -47,7 +45,7 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 			if pkg == "theme" || pkg == "motion" || pkg == "icons/brands" {
 				continue
 			}
-			got := scanFileCustomPatterns(f.file, f.info)
+			got := scanFileCustomPatterns(f, f.file)
 			sum := counts[pkg]
 			sum.directShadow += got.directShadow
 			sum.numericFontSize += got.numericFontSize
@@ -68,7 +66,6 @@ func scanUICustomPatterns(t *testing.T) map[string]customPatternBudget {
 		"internal/uishared/overlay/timing.go ActionRevealDuration":          {rawMillis: 1},
 		"internal/uishared/overlay/timing.go HoldConfirmDuration":           {rawMillis: 1},
 		"internal/uishared/overlay/timing.go NumericPillTransition":         {rawMillis: 1},
-		"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchor":   {rawMillis: 1},
 		"internal/uishared/dragmotion/dragmotion.go DropGlowHold":           {rawMillis: 1},
 		"internal/uishared/dragmotion/dragmotion.go AutoScrollMaxDelta":     {rawMillis: 1},
 		"internal/uishared/dragmotion/dragmotion.go TimerTickPad":           {rawMillis: 1},
@@ -97,7 +94,7 @@ func sharedCustomPatternProblems(files map[string]productionFile, allowed map[st
 		declarationNodes(f.file, func(name string, decl ast.Decl) {
 			key := filename + " " + name
 			sum := actual[key]
-			got := scanFileCustomPatterns(decl, f.info)
+			got := scanFileCustomPatterns(f, decl)
 			sum.directShadow += got.directShadow
 			sum.numericFontSize += got.numericFontSize
 			sum.rawMillis += rawMillisReferences(f, decl)
@@ -106,49 +103,141 @@ func sharedCustomPatternProblems(files map[string]productionFile, allowed map[st
 	}
 	return symbolDifferences(actual, allowed)
 }
-func scanFileCustomPatterns(file ast.Node, info *types.Info) customPatternBudget {
+
+const customStylePath = "github.com/egoist/mygo/style"
+
+func scanFileCustomPatterns(f productionFile, root ast.Node) customPatternBudget {
 	var b customPatternBudget
-	ast.Inspect(file, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.CallExpr:
-			if sel, ok := x.Fun.(*ast.SelectorExpr); ok {
-				switch sel.Sel.Name {
-				case "Shadow", "InsetShadow":
+	for n := range ast.Preorder(root) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			continue
+		}
+		fn := ast.Unparen(call.Fun)
+		if sel, ok := fn.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Shadow" || sel.Sel.Name == "InsetShadow") && sdkMethod(f, sel, "Painter") {
+			b.directShadow++
+			continue
+		}
+		switch customStyleFunction(f, fn) {
+		case "Shadow":
+			for _, arg := range call.Args {
+				if styleValueMatches(arg, func(v ast.Expr) bool { return !standardShadow(f, v) }) {
 					b.directShadow++
-				case "FontSize":
-					if len(x.Args) == 1 && (isNumericFontSizeLit(x.Args[0]) || namedFontConstant(info, sel, x.Args[0])) {
-						b.numericFontSize++
-					}
+					break
 				}
 			}
+		case "FontSize":
+			if styleValueMatches(call.Args[0], func(v ast.Expr) bool { return numericFontSize(f, v) }) {
+				b.numericFontSize++
+			}
 		}
-		return true
-	})
+	}
 	return b
 }
 
-func namedFontConstant(info *types.Info, sel *ast.SelectorExpr, arg ast.Expr) bool {
-	if info == nil || !methodOn(info, sel, mygoUIImportPath, "Element") {
-		return false
+// Follow explicit instantiations and local function values in inactive files too.
+func customStyleFunction(f productionFile, expr ast.Expr) string {
+	for range 16 {
+		switch x := ast.Unparen(expr).(type) {
+		case *ast.IndexExpr:
+			expr = x.X
+			continue
+		case *ast.Ident:
+			if value := syntaxBindingValue(x); value != nil {
+				expr = value
+				continue
+			}
+		}
+		return gateMember(f, expr, customStylePath)
 	}
-	obj, ok := calledObject(arg, info).(*types.Const)
-	return ok && obj.Pkg() != nil && obj.Pkg().Path() != milaThemeImportPath
+	return ""
 }
 
-func isNumericFontSizeLit(expr ast.Expr) bool {
-	switch e := expr.(type) {
-	case *ast.BasicLit:
-		return e.Kind == token.INT || e.Kind == token.FLOAT
-	case *ast.UnaryExpr:
-		return isNumericFontSizeLit(e.X)
-	case *ast.ParenExpr:
-		return isNumericFontSizeLit(e.X)
-	case *ast.CallExpr:
-		if id, ok := e.Fun.(*ast.Ident); ok && (id.Name == "float32" || id.Name == "float64") && len(e.Args) == 1 {
-			return isNumericFontSizeLit(e.Args[0])
+// A reactive attribute may return a different value on each branch. Inspect
+// only its own returns, not values produced by helpers nested inside it.
+func styleValueMatches(arg ast.Expr, match func(ast.Expr) bool) bool {
+	fn, ok := ast.Unparen(arg).(*ast.FuncLit)
+	if !ok {
+		return match(arg)
+	}
+	found := false
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return false
+		case *ast.ReturnStmt:
+			if len(x.Results) == 1 && match(x.Results[0]) {
+				found = true
+			}
 		}
+		return !found
+	})
+	return found
+}
+
+// Empty layers clear elevation. Theme layers may also be supplied in a
+// reactive list, optionally alongside a custom inset or drop shadow.
+func standardShadow(f productionFile, expr ast.Expr) bool {
+	switch x := ast.Unparen(expr).(type) {
+	case *ast.Ident:
+		return x.Name == "nil" && x.Obj == nil
+	case *ast.CompositeLit:
+		if len(x.Elts) == 0 {
+			return true
+		}
+		if _, slice := x.Type.(*ast.ArrayType); slice {
+			for _, item := range x.Elts {
+				if !standardShadow(f, item) {
+					return false
+				}
+			}
+			return true
+		}
+	case *ast.CallExpr:
+		sel := gateSelector(x.Fun, "BoxShadow")
+		if sel == nil {
+			return false
+		}
+		if _, literal := ast.Unparen(sel.X).(*ast.CompositeLit); literal {
+			return false
+		}
+		if f.info != nil {
+			return methodOn(f.info, sel, milaThemeImportPath, "ShadowSpec")
+		}
+		themeType := func(expr ast.Expr) string {
+			typ := syntaxDeclType(syntaxReceiverType(expr, 0))
+			if ptr, ok := typ.(*ast.StarExpr); ok {
+				typ = syntaxDeclType(ptr.X)
+			}
+			return syntaxImportMember(typ, f.importNames(), milaThemeImportPath)
+		}
+		if themeType(sel.X) == "ShadowSpec" {
+			return true
+		}
+		layer, ok := ast.Unparen(sel.X).(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		if themeType(layer.X) == "ShadowTokens" {
+			return true
+		}
+		shadow := gateSelector(layer.X, "Shadow")
+		return shadow != nil && themeType(shadow.X) == "Tokens"
 	}
 	return false
+}
+
+func numericFontSize(f productionFile, arg ast.Expr) bool {
+	if gateMember(f, arg, milaThemeImportPath) != "" {
+		return false
+	}
+	var value constant.Value
+	if f.info != nil {
+		value = f.info.Types[arg].Value
+	} else {
+		value = syntaxGateConstant(arg, f.importNames(), -1, 0)
+	}
+	return value != nil && (value.Kind() == constant.Int || value.Kind() == constant.Float)
 }
 
 func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) []string {
@@ -156,7 +245,7 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 	checkMetric := func(pkg, name string, got, limit int, hint string) {
 		if got > limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s = %d exceeds custom-pattern ceiling %d; %s (or explain the local design and update customPatternBudgets)",
+				"ui/%s: %s = %d exceeds custom-pattern ceiling %d; %s",
 				pkg, name, got, limit, hint))
 		} else if got < limit {
 			errs = append(errs, fmt.Sprintf(
@@ -173,7 +262,7 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 	for _, pkg := range pkgs {
 		got := actual[pkg]
 		limit := budgets[pkg]
-		checkMetric(pkg, "directShadow", got.directShadow, limit.directShadow, "consume tok.Shadow.*.Apply or theme recipes")
+		checkMetric(pkg, "directShadow", got.directShadow, limit.directShadow, "consume theme shadow attributes or paint recipes")
 		checkMetric(pkg, "numericFontSize", got.numericFontSize, limit.numericFontSize, "consume scoped typography tokens")
 	}
 
@@ -195,42 +284,43 @@ func checkCustomPatternBudgets(actual, budgets map[string]customPatternBudget) [
 	return errs
 }
 
-// TestCustomPatternScannerDetectsMultilineAndAllowsTokens verifies AST matching
-// across multiline fluent chains, literal casts, and standard token usage.
 func TestCustomPatternScannerDetectsMultilineAndAllowsTokens(t *testing.T) {
-	const src = `package sample
-
-import "time"
-
-func render(el any, tok any) {
-	_ = el.
-		FontSize(11.5).
-		FontSize(float32(10)).
-		FontSize(theme.TokensFor(nil).Typography.Label).
-		Shadow(0, 2, 4, 0, col).
-		InsetShadow(0, 0, 0, 1, col)
-	tok.Shadow.Card.Apply(el)
-	_ = 120 * time.Millisecond
-	_ = theme.DurationFast
-}
-`
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "sample.go", src, 0)
-	if err != nil {
-		t.Fatalf("parse sample: %v", err)
-	}
-	got := scanFileCustomPatterns(file, nil)
-	got.rawMillis = rawMillisReferences(newProductionFile(file, nil), file)
-	want := customPatternBudget{directShadow: 2, numericFontSize: 2, rawMillis: 1}
-	if got != want {
-		t.Fatalf("scanFileCustomPatterns = %+v, want %+v", got, want)
-	}
+	fixtureTracks(t, `import (
+		"time"
+		s "github.com/egoist/mygo/style"
+		"github.com/egoist/mygo/ui"
+		"github.com/mira-lake/mila-ui/ui/theme"
+	)
+	func render(el ui.Element, tok *theme.Tokens, active bool) {
+		el.Style(
+			s.FontSize(11.5),
+			s.FontSize(float32(10)),
+			s.FontSize(tok.Typography.Label),
+			s.Shadow(s.BoxShadow{Blur: 4}),
+			s.Shadow(tok.Shadow.Card.BoxShadow(), s.BoxShadow{Inset: true, Spread: 1}),
+			s.Shadow(s.BoxShadow{}),
+			s.Shadow(func() []s.BoxShadow {
+				if !active { return nil }
+				return []s.BoxShadow{tok.Shadow.Card.BoxShadow()}
+			}),
+			tok.Shadow.Card.Attr(),
+		)
+		_ = 120 * time.Millisecond
+		_ = theme.DurationFast
+	}`, func(t *testing.T, f productionFile) {
+		got := scanFileCustomPatterns(f, f.file)
+		got.rawMillis = rawMillisReferences(f, f.file)
+		want := customPatternBudget{directShadow: 2, numericFontSize: 2, rawMillis: 1}
+		if got != want {
+			t.Errorf("scanFileCustomPatterns = %+v, want %+v", got, want)
+		}
+	})
 
 	if errs := checkCustomPatternBudgets(
-		map[string]customPatternBudget{"newpkg": {directShadow: 1}},
-		map[string]customPatternBudget{"stale": {directShadow: 1}},
-	); len(errs) != 2 {
-		t.Fatalf("expected regression + stale errors, got %d: %v", len(errs), errs)
+		map[string]customPatternBudget{"newpkg": {directShadow: 1}, "shrunk": {}},
+		map[string]customPatternBudget{"stale": {directShadow: 1}, "shrunk": {numericFontSize: 1}},
+	); len(errs) != 3 {
+		t.Fatalf("expected regression, stale and reduced ceiling errors, got %v", errs)
 	}
 }
 
@@ -240,13 +330,52 @@ func TestTypedCustomPatternFixtures(t *testing.T) {
 		if imp[0] != '.' {
 			ref = "clock." + ref
 		}
-		f := appearanceFixture(t, `import (`+imp+`; sdk "github.com/egoist/mygo/ui")
- type other struct{};func(other) FontSize(float32){}
- func check(e sdk.Element,v float32){const size=12;e.FontSize(size);e.FontSize(v);other{}.FontSize(size);_=`+ref+`}`)
-		got := scanFileCustomPatterns(f.file, f.info)
-		got.rawMillis = rawMillisReferences(f, f.file)
-		if got != (customPatternBudget{rawMillis: 1, numericFontSize: 1}) {
-			t.Fatal(got)
-		}
+		fixtureTracks(t, `import (`+imp+`
+			. "github.com/egoist/mygo/style"
+			sdk "github.com/egoist/mygo/ui"
+		)
+		type other struct{}
+		func(other) FontSize(float32){}
+		func(other) Shadow(){}
+		func check(p *sdk.Painter, v float32) {
+			const size = 12
+			set := FontSize[float32]
+			set(size)
+			FontSize(v)
+			FontSize(func() float32 { return size+2 })
+			other{}.FontSize(10)
+			other{}.Shadow()
+			p.Shadow(sdk.Rect{}, 1, 0, 1, 2, 0, Transparent)
+			p.InsetShadow(sdk.Rect{}, 1, 0, 1, 2, 0, Transparent)
+			Shadow(func() []BoxShadow { return []BoxShadow{{Blur: 2}} })
+			_ = `+ref+`
+		}`, func(t *testing.T, f productionFile) {
+			got := scanFileCustomPatterns(f, f.file)
+			got.rawMillis = rawMillisReferences(f, f.file)
+			if got != (customPatternBudget{directShadow: 3, rawMillis: 1, numericFontSize: 2}) {
+				t.Fatal(got)
+			}
+		})
 	}
+}
+
+func TestCustomShadowReceiver(t *testing.T) {
+	fixtureTracks(t, `import (
+		s "github.com/egoist/mygo/style"
+		design "github.com/mira-lake/mila-ui/ui/theme"
+	)
+	type layer struct{}
+	func (layer) BoxShadow() s.BoxShadow { return s.BoxShadow{Blur: 4} }
+	type unrelated struct { Shadow struct{ Card layer } }
+	func render(other unrelated, tok *design.Tokens, sh design.ShadowSpec, levels design.ShadowTokens) {
+		s.Shadow(other.Shadow.Card.BoxShadow())
+		s.Shadow(tok.Shadow.Card.BoxShadow())
+		s.Shadow(sh.BoxShadow())
+		s.Shadow(levels.Modal.BoxShadow())
+	}`, func(t *testing.T, f productionFile) {
+		got := scanFileCustomPatterns(f, f.file)
+		if got.directShadow != 1 {
+			t.Fatalf("got %d custom shadows, want one", got.directShadow)
+		}
+	})
 }

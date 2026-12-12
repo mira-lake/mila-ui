@@ -13,21 +13,23 @@ func appearanceFixture(t *testing.T, src string) productionFile {
 func TestRadiusAndFrameBypasses(t *testing.T) {
 	f := appearanceFixture(t, `import (
  sdk "github.com/egoist/mygo/ui"
+ s "github.com/egoist/mygo/style"
  th "github.com/mira-lake/mila-ui/ui/theme"
  )
  type other struct{}
  func(other) Radius(float32){}
  func check(e sdk.Element, c *sdk.Context, p *sdk.Painter, tok th.Tokens, n float32) {
  const bad=2+2
- e.Radius(0,bad,n,0);e.Radius(999);e.Radius(th.RadiusPill);e.Radius(0,0,n,n)
- tok.ApplyPanel(e).Radius(n);tok.ApplyFloating(e).Radius(n)
- tok.ApplyFloatingMaterial(e).Radius(n);other{}.Radius(4)
- el:=tok.ApplyPanel(e);el.Radius(n)
- el=tok.ApplyFloatingMaterial(e);el.Radius(n)
- el=tok.ApplyFloating(el);el.Radius(n)
- _ = func(){el=e;el.Radius(n)};el.Radius(n)
- var view=tok.ApplyPanel(e);view.Radius(n)
- _=p.AnimationFrameRate;_=(*sdk.Painter).AnimationFrame; c.AnimationFrame()
+ e.Style(s.Radius(0,bad,n,0),s.Radius(999),s.Radius(th.RadiusPill),s.Radius(0,0,n,n))
+ sdk.Box().Style(tok.PanelStyle()).Style(s.Radius(n))
+ sdk.Box().Style(tok.FloatingStyle(),s.Radius(n))
+ e.Style(tok.FloatingElevationStyle(),s.Radius(n));other{}.Radius(4)
+ el:=sdk.Box().Style(tok.PanelStyle());el.Style(s.Radius(n))
+ el=e.Style(tok.FloatingElevationStyle());el.Style(s.Radius(n))
+ el=el.Style(tok.FloatingStyle());el.Style(s.Radius(n))
+ _ = func(){el=e;el.Style(s.Radius(n))};el.Style(s.Radius(n))
+ var view=sdk.Box().Style(tok.PanelStyle());view.Style(s.Radius(n))
+ _=p.AnimationFrameRate;_=(*sdk.Painter).AnimationFrame; p.AnimationFrame()
  prefs:=c.Preferences();_=prefs.ReduceMotion
  }`)
 	if got := len(radiusViolations(f)); got != 8 {
@@ -37,7 +39,7 @@ func TestRadiusAndFrameBypasses(t *testing.T) {
 	if frames, reduced := motionUses(raw.file, raw); frames != 3 || reduced != 1 {
 		t.Errorf("inactive motion diagnostics %d, %d", frames, reduced)
 	}
-	if got := len(radiusViolations(raw)); got != 9 {
+	if got := len(radiusViolations(raw)); got != 8 {
 		t.Errorf("inactive radius diagnostics %d", got)
 	}
 	frames, reduced := motionUses(f.file, f)
@@ -46,13 +48,47 @@ func TestRadiusAndFrameBypasses(t *testing.T) {
 	}
 }
 
+func TestRadiusStyleBindings(t *testing.T) {
+	fixtureTracks(t, `import (
+ . "github.com/egoist/mygo/style"
+ sdk "github.com/egoist/mygo/ui"
+ th "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ type corners = Corners
+ func f(tok *th.Tokens, e sdk.Element, n float32) {
+ const bad = 1 << 2
+ r := Radius[float32]
+ alias := r
+ _ = alias(bad)
+ _ = Radius(bad-bad)
+ _ = Radius(func() float32 { return bad })
+ _ = Radius(func() float32 { return n })
+ _ = Radius(th.RadiusPill, 0)
+ _ = Round(0, bad)
+ _ = corners{TopLeft: bad, BottomRight: n}
+ fixed := float32(4)
+ _ = Radius(fixed)
+ panel := tok.PanelStyle
+ attr := panel()
+ _ = Of(attr, alias(n))
+ e.Style(tok.FloatingStyle())
+ e.Style(Radius(n))
+ _ = Of(Dynamic(func() Attr { return tok.PanelStyle() }), Radius(0))
+ }`, func(t *testing.T, f productionFile) {
+		if bad := radiusViolations(f); len(bad) != 9 {
+			t.Errorf("radius diagnostics = %v, want 9", bad)
+		}
+	})
+}
+
 func TestAppearanceContractFixtures(t *testing.T) {
 	f := appearanceFixture(t, `import (
  sdk "github.com/egoist/mygo/ui"
  th "github.com/mira-lake/mila-ui/ui/theme"
+ s "github.com/egoist/mygo/style"
  )
  type App=th.Appearance
- type Options struct{ Appearance *App; BorderTint sdk.Color; IconTint th.Tint; Saturation uint8; Monochrome bool }
+ type Options struct{ Appearance *App; BorderTint s.Color; IconTint th.Tint; Saturation uint8; Monochrome bool }
  func F()*th.Appearance{return nil}
 func SetTint(float32){}
 func SetMonochrome(bool){}
@@ -87,12 +123,123 @@ func UpdateTint(amount float32,app *App){}
 	}
 }
 
+func TestAppearanceSnapshotSources(t *testing.T) {
+	fixtureTracks(t, `import (
+ sdk "github.com/egoist/mygo/ui"
+ th "github.com/mira-lake/mila-ui/ui/theme"
+ )
+ var lookup = th.TokensPtrFor
+ func draw(c *sdk.Context,p *sdk.Painter) {
+  _ = th.TokensPtrFor(p.Theme())
+  _ = th.TokensFor(p.Theme())
+  _ = th.TokensPtrFor(sdk.Untrack(p.Theme))
+  _ = th.TokensOf().Peek()
+  _ = th.TokensFor(c.Theme())
+  native := c.Theme()
+  other := native
+  _ = lookup(other)
+  _ = lookup(sdk.Untrack(c.Theme))
+  _ = lookup(sdk.Untrack(func() *sdk.Theme {return c.Theme()}))
+  _ = th.TokensPtrFor(nil)
+  func(){_ = th.TokensFor}()
+ }
+ func mount() {
+  _ = th.TokensPtrFor(sdk.Current().Theme())
+  ctx := sdk.Current()
+  get := ctx.Theme
+  _ = lookup(get())
+ }
+ func pure(t *sdk.Theme) { _ = th.TokensFor(t); _ = th.TokensPtrFor(t) }
+ `, func(t *testing.T, f productionFile) {
+		check := scopedSnapshots(f)
+		declarationNodes(f.file, func(symbol string, d ast.Decl) {
+			want := map[string]int{"draw": 6, "mount": 2}[symbol]
+			if got := check(d); len(got) != want {
+				t.Errorf("%s: scoped lookups = %v, want %d", symbol, got, want)
+			}
+		})
+	})
+}
+
+func TestAppearanceReactiveFields(t *testing.T) {
+	fixtureTracks(t, `import (
+ s "github.com/egoist/mygo/style"
+ status "github.com/mira-lake/mila-ui/ui/status"
+ )
+ type ink = s.Color
+ type Options struct {
+   BorderTint ink
+   SaturationFunc func() status.SessionDotSaturation
+   InvalidSaturationFunc func() byte
+   BadTint float32
+ }
+ `, func(t *testing.T, f productionFile) {
+		declarationNodes(f.file, func(symbol string, d ast.Decl) {
+			if got := appearanceAPI(f, d); symbol == "Options" && (len(got) != 2 || got[0] != "InvalidSaturationFunc" || got[1] != "BadTint") {
+				t.Errorf("unexpected tint diagnostics: %v", got)
+			}
+		})
+	})
+}
+
+func TestAppearancePresetFixtures(t *testing.T) {
+	fixtureTracks(t, `import th "github.com/mira-lake/mila-ui/ui/theme"
+ type tokens = th.Tokens
+ type local struct { Preset string }
+ func check(tok *tokens, value local) {
+  const paper = "paper-" + "ink"
+  _ = tok.Preset == paper
+  _ = th.PresetMoon != tok.Preset
+  alias := tok.Preset
+  again := alias
+  name := string(again)
+  _ = name == paper
+  switch again { case th.PresetMistSlate: }
+  reader := th.TokensOf()
+  key := string(reader.Get().Preset)
+  _ = key == paper
+  _ = string(th.TokensOf().Peek().Preset) == paper
+  read := th.TokensPtrFor
+  snapshot := read(nil)
+  _ = snapshot.Preset != th.PresetMoon
+  _ = value.Preset == paper
+  _ = th.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)
+ }`, func(t *testing.T, f productionFile) {
+		if got := presetBranches(f); len(got) != 7 {
+			t.Errorf("preset branches = %v, want 7", got)
+		}
+	})
+
+	fixtureTracks(t, `import . "github.com/mira-lake/mila-ui/ui/theme"
+ func read() {
+  const dark = "bl" + "ack"
+  lookup := TokensPtrFor
+  snap := lookup(nil)
+  _ = snap.Mode == dark
+  _ = TokensOf().Get().Mode == dark
+  reader := TokensOf()
+  mode := string(reader.Peek().Mode)
+  again := mode
+  switch again { case dark: }
+  _ = TokensPtrFor(nil).Mode == dark
+ }`, func(t *testing.T, f productionFile) {
+		if got := rawBlackModeRefs(f, f.file); got != 4 {
+			t.Errorf("snapshot black mode references = %d, want 4", got)
+		}
+	})
+}
+
 func TestPalettePurityFixtures(t *testing.T) {
 	for _, tc := range []struct {
 		src string
 		ok  bool
 	}{
-		{`import u "github.com/egoist/mygo/ui";var color=u.RGB(1,2,3)`, true},
+		{`import u "github.com/egoist/mygo/style";const v=1;var color=u.RGB(v,2,3)`, true},
+		{`import . "github.com/egoist/mygo/style";var inks=[]Color{Hex("#333"),RGBA(1,2,3,.5),Transparent}`, true},
+		{`import s "github.com/egoist/mygo/style";var ctor=s.RGB`, false},
+		{`import s "github.com/egoist/mygo/style";var ink=s.Color{A:255}`, false},
+		{`import s "github.com/egoist/mygo/style";var v byte;var ink=s.RGB(v,1,2)`, false},
+		{`import s "github.com/egoist/mygo/style";var ink=s.Palette.Text.Alpha(.5)`, false},
 		{`import _ "time"`, false}, {`func init(){}`, false}, {`var ink=func()int{return 1}()`, false},
 		{`import "time";var when=time.Now()`, false},
 		{`import "time";var clock=time.Now`, false},
@@ -104,7 +251,7 @@ func TestPalettePurityFixtures(t *testing.T) {
 }
 
 func TestColorChannelUpdates(t *testing.T) {
-	f := appearanceFixture(t, `import sdk "github.com/egoist/mygo/ui"
+	f := appearanceFixture(t, `import sdk "github.com/egoist/mygo/style"
  func update(c sdk.Color,n uint8){
  c.R++;c.G--;c.B++;c.A++;c.R=uint8(1);c.G=byte(255);c.B=n
  }`)

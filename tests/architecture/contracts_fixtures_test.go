@@ -21,51 +21,84 @@ func parseFixture(t *testing.T, source string) *ast.File {
 	return f
 }
 
-func TestDualTrackPairFixtures(t *testing.T) {
-	const official = "ui/example/layout_official.go"
-	const enhanced = "ui/example/layout_enhanced.go"
-	const officialHeader = "//go:build !mila_enhanced\n\npackage example\n"
-	const enhancedHeader = "//go:build mila_enhanced\n\npackage example\n"
-	const officialAPI = `import "example.org/tool"
+func TestSDKModuleManifestFixtures(t *testing.T) {
+	ui := goListPkg{ImportPath: sdkModulePath + "/ui", Module: &goListModule{Path: sdkModulePath, Version: "v1.0.0"}}
+	style := goListPkg{ImportPath: sdkModulePath + "/style", Module: ui.Module}
+	if problem := sdkModuleProblem([]goListPkg{ui, style}); problem != "" {
+		t.Fatal(problem)
+	}
+	if sdkModuleProblem([]goListPkg{{ImportPath: "example.org/tool"}}) == "" {
+		t.Fatal("missing SDK accepted")
+	}
+	for _, m := range []*goListModule{
+		nil,
+		{Path: sdkModulePath, Version: "v0.1.0"},
+		{Path: sdkModulePath, Version: "v1.0.1"},
+		{Path: style.ImportPath, Version: "v1.0.0"},
+		{Path: sdkModulePath, Version: "v1.0.0", Replace: &goListModule{Path: "example.org/tool"}},
+	} {
+		style.Module = m
+		if sdkModuleProblem([]goListPkg{ui, style}) == "" {
+			t.Errorf("unexpected SDK module accepted: %+v", m)
+		}
+	}
+}
+
+func TestPlatformManifestFixtures(t *testing.T) {
+	const native = nativePlatform
+	const web = webPlatform
+	const entry = "\nfunc hostEnv() int { return 0 }\n"
+	const nativeHeader = "//go:build !js\n\npackage example\n"
+	const webHeader = "//go:build js\n\npackage example\n"
+	const nativeAPI = `import "example.org/tool"
 func Apply(a, b tool.Value, fn func(x, y int) (z bool)) (out bool) { return false }
 func (*State[T]) update(T) {}
 func Pick[T any](T) T { panic("unused") }
 `
-	const enhancedAPI = `import sdk "example.org/tool"
+	const webAPI = `import sdk "example.org/tool"
 func Apply(_, _ sdk.Value, _ func(int, int) bool) bool { return true }
 func (s *State[V]) update(value V) {}
 func Pick[V any](value V) V { return value }
-func trackHelper() {}
+func webHelper() {}
 func (engine) paint() {}
 `
 	for _, tc := range []struct {
-		name, officialSource, enhancedSource, want string
+		name, nativeSource, webSource, want string
 	}{
-		{"matching", officialHeader + officialAPI, enhancedHeader + enhancedAPI, ""},
-		{"only official", officialHeader, "", "missing counterpart " + enhanced},
-		{"only enhanced", "", enhancedHeader, "missing counterpart " + official},
-		{"wrong official tag", enhancedHeader, enhancedHeader, official + ": want //go:build !mila_enhanced"},
-		{"wrong enhanced tag", officialHeader, officialHeader, enhanced + ": want //go:build mila_enhanced"},
-		{"missing tag", officialHeader, "package example", enhanced + ": want //go:build mila_enhanced"},
-		{"misplaced tag", officialHeader, "package example\n//go:build mila_enhanced", enhanced + ": want //go:build mila_enhanced"},
-		{"inline tag", officialHeader, "/* comment */ " + enhancedHeader, enhanced + ": want //go:build mila_enhanced"},
-		{"extra tag", officialHeader, "//go:build mila_enhanced && linux\n\npackage example", enhanced + ": want //go:build mila_enhanced"},
-		{"missing exported method", officialHeader + "func (State) Apply() {}", enhancedHeader, "State.Apply is missing"},
-		{"missing exported function", officialHeader, enhancedHeader + "func Apply() {}", "Apply is missing"},
-		{"shared private parameter", officialHeader + "func update(string) {}", enhancedHeader + "func update(int) {}", "update signature differs"},
-		{"shared private result", officialHeader + "func (*State) update() bool { return true }", enhancedHeader + "func (*State) update() int { return 1 }", "State.update signature differs"},
-		{"receiver form", officialHeader + "func (*State) update() {}", enhancedHeader + "func (State) update() {}", "State.update signature differs"},
-		{"variadic", officialHeader + "func apply(...int) {}", enhancedHeader + "func apply([]int) {}", "apply signature differs"},
-		{"different import", officialHeader + officialAPI, enhancedHeader + strings.Replace(enhancedAPI, "example.org/tool", "example.org/other", 1), "Apply signature differs"},
+		{"matching", nativeHeader + nativeAPI + entry, webHeader + webAPI + entry, ""},
+		{"byte order mark", "\ufeff" + nativeHeader + entry, webHeader + entry, ""},
+		{"only native", nativeHeader, "", "missing platform source " + web},
+		{"only web", "", webHeader, "missing platform source " + native},
+		{"wrong native tag", webHeader, webHeader, native + ": want //go:build !js"},
+		{"wrong web tag", nativeHeader, nativeHeader, web + ": want //go:build js"},
+		{"missing tag", nativeHeader, "package example", web + ": want //go:build js"},
+		{"misplaced tag", nativeHeader, "package example\n//go:build js", web + ": want //go:build js"},
+		{"inline tag", nativeHeader, "/* comment */ " + webHeader, web + ": want //go:build js"},
+		{"extra tag", nativeHeader, "//go:build js && linux\n\npackage example", web + ": want //go:build js"},
+		{"duplicate tag", nativeHeader, "//go:build js\n" + webHeader, web + ": want //go:build js"},
+		{"invalid tag", nativeHeader, "//go:build js &&\n\npackage example", web + ": want //go:build js"},
+		{"mixed tags", nativeHeader, "// +build js\n" + webHeader, web + ": want //go:build js"},
+		{"trailing tag", nativeHeader + "//go:build !js\n", webHeader, native + ": want //go:build !js"},
+		{"different package", nativeHeader + entry, strings.Replace(webHeader+entry, "example", "other", 1), "package names differ"},
+		{"missing native entry", nativeHeader, webHeader + entry, "hostEnv is missing from the native"},
+		{"missing web entry", nativeHeader + entry, webHeader, "hostEnv is missing from the web"},
+		{"entry signature", nativeHeader + entry, webHeader + "func hostEnv() bool { return false }", "hostEnv signature differs"},
+		{"missing exported method", nativeHeader + entry + "func (State) Apply() {}", webHeader + entry, "State.Apply is missing"},
+		{"missing exported function", nativeHeader + entry, webHeader + entry + "func Apply() {}", "Apply is missing"},
+		{"shared private parameter", nativeHeader + entry + "func update(string) {}", webHeader + entry + "func update(int) {}", "update signature differs"},
+		{"shared private result", nativeHeader + entry + "func (*State) update() bool { return true }", webHeader + entry + "func (*State) update() int { return 1 }", "State.update signature differs"},
+		{"receiver form", nativeHeader + entry + "func (*State) update() {}", webHeader + entry + "func (State) update() {}", "State.update signature differs"},
+		{"variadic", nativeHeader + entry + "func apply(...int) {}", webHeader + entry + "func apply([]int) {}", "apply signature differs"},
+		{"different import", nativeHeader + nativeAPI + entry, webHeader + strings.Replace(webAPI, "example.org/tool", "example.org/other", 1) + entry, "Apply signature differs"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := map[string]uiSource{}
-			for name, source := range map[string]string{official: tc.officialSource, enhanced: tc.enhancedSource} {
+			for name, source := range map[string]string{native: tc.nativeSource, web: tc.webSource} {
 				if source != "" {
 					files[name] = uiSource{parseFixture(t, source), []byte(source)}
 				}
 			}
-			problems := dualTrackProblems(files)
+			problems := platformPairProblems(files)
 			if tc.want == "" {
 				if len(problems) != 0 {
 					t.Fatalf("matching pair rejected: %v", problems)
@@ -74,6 +107,27 @@ func (engine) paint() {}
 				t.Fatalf("got %v, want one problem containing %q", problems, tc.want)
 			}
 		})
+	}
+}
+
+func TestPortableSourceManifestFixtures(t *testing.T) {
+	const src = "package example\n"
+	for _, tc := range []struct {
+		name, source, want string
+	}{
+		{"ui/example/view.go", src, ""},
+		{"ui/example/view.go", "//go:build custom\n\n" + src, "unexpected build constraint"},
+		{"ui/example/view.go", "//go:build !custom\n\n" + src, "unexpected build constraint"},
+		{"ui/example/view.go", "//go:build js && wasm\n\n" + src, "unexpected build constraint"},
+		{"internal/uishared/example/view.go", "// +build custom\n\n" + src, "unexpected build constraint"},
+		{"internal/uikernel/example/view.go", src + "//go:build js", "unexpected build constraint"},
+		{"ui/example/view_offi" + "cial.go", src, "single implementation"},
+		{"ui/example/view_enhan" + "ced.go", src, "single implementation"},
+	} {
+		got := portableSourceProblem(tc.name, parseFixture(t, tc.source))
+		if (tc.want == "" && got != "") || !strings.Contains(got, tc.want) {
+			t.Errorf("%s (%q): got %q, want %q", tc.name, tc.source, got, tc.want)
+		}
 	}
 }
 

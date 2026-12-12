@@ -36,6 +36,7 @@ func fieldType(f productionFile, expr ast.Expr, path, name string) bool {
 		}
 		return namedType(t, path, name)
 	}
+	expr = syntaxAliasTarget(expr)
 	if path != "" {
 		return syntaxImportMember(expr, f.importNames(), path) == name
 	}
@@ -48,8 +49,17 @@ func appearancePointer(f productionFile, expr ast.Expr) bool {
 		ptr, ok := types.Unalias(f.info.TypeOf(expr)).(*types.Pointer)
 		return ok && namedType(ptr.Elem(), milaThemeImportPath, "Appearance")
 	}
-	ptr, ok := expr.(*ast.StarExpr)
+	ptr, ok := syntaxDeclType(expr).(*ast.StarExpr)
 	return ok && fieldType(f, ptr.X, milaThemeImportPath, "Appearance")
+}
+
+func tintField(f productionFile, expr ast.Expr) bool {
+	if fn, ok := syntaxDeclType(expr).(*ast.FuncType); ok && fn.Params.NumFields() == 0 && fn.Results.NumFields() == 1 {
+		expr = fn.Results.List[0].Type
+	}
+	return fieldType(f, expr, tokenStylePath, "Color") ||
+		fieldType(f, expr, milaThemeImportPath, "Tint") ||
+		fieldType(f, expr, milaUIPrefix+"status", "SessionDotSaturation")
 }
 
 func appearanceAPI(f productionFile, d ast.Decl) []string {
@@ -82,7 +92,7 @@ func appearanceAPI(f productionFile, d ast.Decl) []string {
 				if mono && fieldType(f, field.Type, "", "bool") {
 					bad = append(bad, id.Name)
 				}
-				if tintName(low) && !fieldType(f, field.Type, mygoUIImportPath, "Color") && !fieldType(f, field.Type, milaThemeImportPath, "Tint") && !fieldType(f, field.Type, milaUIPrefix+"status", "SessionDotSaturation") {
+				if tintName(low) && !tintField(f, field.Type) {
 					bad = append(bad, id.Name)
 				}
 			}
@@ -112,13 +122,87 @@ func appearanceAPI(f productionFile, d ast.Decl) []string {
 	return bad
 }
 
+func singleAppearanceResult(fn *ast.FuncLit) ast.Expr {
+	if len(fn.Body.List) == 1 {
+		if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
+			return ast.Unparen(ret.Results[0])
+		}
+	}
+	return nil
+}
+
+func snapshotResolver(f productionFile, e ast.Expr) bool {
+	switch gateMember(f, e, milaThemeImportPath) {
+	case "TokensFor", "TokensPtrFor":
+		return true
+	}
+	return false
+}
+
+// A native theme supplied by a painter or an explicit override is independent
+// of the window scope. Reconstructing tokens from Context.Theme loses adopted
+// roles, even when the resolver or the theme was saved under another name.
+func scopedSnapshots(f productionFile) func(ast.Decl) []ast.Expr {
+	resolve := appearanceAliases(f, func(e ast.Expr) bool { return snapshotResolver(f, e) })
+	current := appearanceAliases(f, func(e ast.Expr) bool {
+		call, ok := ast.Unparen(e).(*ast.CallExpr)
+		return ok && gateMember(f, call.Fun, mygoUIImportPath) == "Current"
+	})
+	windowTheme := appearanceAliases(f, func(e ast.Expr) bool {
+		sel := gateSelector(e, "Theme")
+		return sel != nil && (current(sel.X) || sdkMethod(f, sel, "Context"))
+	})
+	window := appearanceAliases(f, func(e ast.Expr) bool {
+		call, ok := ast.Unparen(e).(*ast.CallExpr)
+		if !ok {
+			return false
+		}
+		if gateMember(f, call.Fun, mygoUIImportPath) == "Untrack" && len(call.Args) == 1 {
+			arg := ast.Unparen(call.Args[0])
+			if fn, ok := arg.(*ast.FuncLit); ok {
+				result, ok := singleAppearanceResult(fn).(*ast.CallExpr)
+				return ok && windowTheme(result.Fun)
+			}
+			return windowTheme(arg)
+		}
+		return windowTheme(call.Fun)
+	})
+	return func(d ast.Decl) []ast.Expr {
+		inScope := func(e ast.Expr) bool {
+			if f.info == nil {
+				return syntaxContext(d, e.Pos(), f.importNames())
+			}
+			return hasContextInScope(f, e.Pos())
+		}
+		var bad []ast.Expr
+		called := map[ast.Expr]bool{}
+		for n := range ast.Preorder(d) {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 1 || !resolve(call.Fun) {
+				continue
+			}
+			called[ast.Unparen(call.Fun)] = true
+			arg := ast.Unparen(call.Args[0])
+			id, _ := arg.(*ast.Ident)
+			if window(arg) || id != nil && id.Obj == nil && id.Name == "nil" && inScope(arg) {
+				bad = append(bad, call)
+			}
+		}
+		for e := range referenceExpressions(d) {
+			if !called[e] && snapshotResolver(f, e) && inScope(e) {
+				bad = append(bad, e)
+			}
+		}
+		return bad
+	}
+}
+
 func TestAppearanceOwnership(t *testing.T) {
-	actual := map[string]int{}
 	for path, f := range libraryFiles(t) {
 		if strings.HasPrefix(path, "ui/theme/") {
 			continue
 		}
-		imports := f.importNames()
+		snapshots := scopedSnapshots(f)
 		declarationNodes(f.file, func(symbol string, d ast.Decl) {
 			key := path + " " + symbol
 			if strings.HasPrefix(path, "ui/") {
@@ -126,41 +210,15 @@ func TestAppearanceOwnership(t *testing.T) {
 					t.Errorf("%s: %s", key, bad)
 				}
 			}
-			for n := range ast.Preorder(d) {
-				if f.info == nil {
-					expr, ok := n.(ast.Expr)
-					if !ok {
-						continue
-					}
-					if syntaxImportMember(expr, imports, mygoUIImportPath) == "Themed" {
-						actual[key]++
-					}
-					if syntaxImportMember(expr, imports, milaThemeImportPath) == "TokensFor" && syntaxContext(d, expr.Pos(), imports) {
-						t.Errorf("%s: check scoped token lookup", key)
-					}
-					continue
-				}
-				id, ok := n.(*ast.Ident)
-				if !ok {
-					continue
-				}
-				obj := f.info.Uses[id]
-				if packageFunction(obj, mygoUIImportPath, "Themed") {
-					actual[key]++
-				}
-				if packageFunction(obj, milaThemeImportPath, "TokensFor") && hasContextInScope(f, id.Pos()) {
-					t.Errorf("%s: use TokensOf", key)
+			for _, e := range snapshots(d) {
+				t.Errorf("%s: use TokensOf for scoped tokens: %s", key, types.ExprString(e))
+			}
+			for e := range referenceExpressions(d) {
+				if gateMember(f, e, mygoUIImportPath) == "Themed" {
+					t.Errorf("%s: use a scoped theme provider", key)
 				}
 			}
 		})
-	}
-	for _, err := range symbolDifferences(actual, map[string]int{
-		"ui/input/group.go DecimalInput": 1, "ui/list/list.go List": 2,
-		"ui/messagenav/rail.go rail": 2, "ui/messagenav/directory.go Directory": 2,
-		"ui/searchresults/view.go Panel": 1, "ui/searchresults/matches.go (*panelView).matches": 1,
-		"ui/filter/click_menu.go renderClickMenu": 2,
-	}) {
-		t.Error(err)
 	}
 }
 
@@ -173,9 +231,8 @@ var rawBlackModeAllowlist = map[string]int{
 	"ui/appearance/summary.go":      6,
 	"ui/appearance/theme_picker.go": 2,
 	"ui/appearance/types.go":        2,
-	"ui/checkbox/checkbox.go":       1,
 	"ui/codeblock/theme.go":         1,
-	"ui/radiocard/appearance.go":    5,
+	"ui/radiocard/appearance.go":    1,
 }
 
 func isBlackStringConst(tv types.TypeAndValue) bool {
@@ -215,96 +272,105 @@ func isStringConvertedAppearanceMode(info *types.Info, expr ast.Expr) bool {
 	return namedType(info.TypeOf(call.Args[0]), milaThemeImportPath, "AppearanceMode")
 }
 
-func collectModeStringVars(info *types.Info, root ast.Node) map[*types.Var]bool {
-	vars := map[*types.Var]bool{}
-	invalid := map[*types.Var]bool{}
-	record := func(v *types.Var, rhs ast.Expr) {
-		if v == nil || invalid[v] {
-			return
-		}
-		if isStringConvertedAppearanceMode(info, rhs) {
-			vars[v] = true
-			return
-		}
-		delete(vars, v)
-		invalid[v] = true
-	}
-	ast.Inspect(root, func(n ast.Node) bool {
-		switch stmt := n.(type) {
-		case *ast.AssignStmt:
-			if len(stmt.Lhs) == len(stmt.Rhs) {
-				for i, lhs := range stmt.Lhs {
-					if id, ok := ast.Unparen(lhs).(*ast.Ident); ok {
-						if obj, ok := info.ObjectOf(id).(*types.Var); ok {
-							record(obj, stmt.Rhs[i])
-						}
-					}
-				}
-			}
-		case *ast.ValueSpec:
-			if len(stmt.Names) == len(stmt.Values) {
-				for i, name := range stmt.Names {
-					if obj, ok := info.Defs[name].(*types.Var); ok {
-						record(obj, stmt.Values[i])
-					}
-				}
-			}
-		}
-		return true
-	})
-	return vars
-}
-
-func isAppearanceModeStringExpr(info *types.Info, modeVars map[*types.Var]bool, expr ast.Expr) bool {
-	if isStringConvertedAppearanceMode(info, expr) {
-		return true
-	}
-	if id, ok := ast.Unparen(expr).(*ast.Ident); ok {
-		if v, ok := info.Uses[id].(*types.Var); ok && modeVars[v] {
-			return true
-		}
-	}
-	return false
-}
-
 func isSyntaxBlackStringConst(expr ast.Expr, imports map[string]string) bool {
 	v := syntaxGateConstant(expr, imports, -1, 0)
 	return v != nil && v.Kind() == constant.String && constant.StringVal(v) == "black"
 }
 
-func isSyntaxModeOperand(expr ast.Expr, imports map[string]string, modeVars, tokenVars map[string]bool) bool {
-	e := ast.Unparen(expr)
-	switch x := e.(type) {
-	case *ast.CallExpr:
-		if len(x.Args) == 1 {
-			if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && id.Name == "string" {
-				return isSyntaxModeOperand(x.Args[0], imports, modeVars, tokenVars)
+// tokenField recognizes reads through the reactive reader as well as native
+// snapshots. Unrelated models can also have fields named Mode or Preset.
+func tokenField(f productionFile, field string) func(ast.Expr) bool {
+	if f.info != nil {
+		return func(e ast.Expr) bool {
+			sel := gateSelector(e, field)
+			if sel == nil {
+				return false
 			}
-			if syntaxImportMember(syntaxAliasTarget(x.Fun), imports, milaThemeImportPath) == "ModeOf" {
-				return true
+			typ := f.info.TypeOf(sel.X)
+			if p, ok := types.Unalias(typ).(*types.Pointer); ok {
+				typ = p.Elem()
 			}
+			return namedType(typ, milaThemeImportPath, "Tokens")
 		}
-	case *ast.SelectorExpr:
-		if x.Sel.Name == "Mode" {
-			if id, ok := ast.Unparen(x.X).(*ast.Ident); ok && tokenVars[id.Name] {
-				return true
-			}
-			if call, ok := ast.Unparen(x.X).(*ast.CallExpr); ok {
-				member := syntaxImportMember(syntaxAliasTarget(call.Fun), imports, milaThemeImportPath)
-				if member == "TokensOf" || member == "TokensPtrOf" || member == "TokensFor" {
-					return true
-				}
-			}
-		}
-	case *ast.Ident:
-		return modeVars[x.Name]
 	}
-	return false
+	resolver := appearanceAliases(f, func(e ast.Expr) bool {
+		switch gateMember(f, e, milaThemeImportPath) {
+		case "TokensFor", "TokensPtrFor", "Resolve", "ResolveOptions":
+			return true
+		}
+		return false
+	})
+	reader := appearanceAliases(f, func(e ast.Expr) bool {
+		call, ok := ast.Unparen(e).(*ast.CallExpr)
+		return ok && gateMember(f, call.Fun, milaThemeImportPath) == "TokensOf"
+	})
+	tokens := appearanceAliases(f, func(e ast.Expr) bool {
+		if call, ok := ast.Unparen(e).(*ast.CallExpr); ok {
+			sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+			return resolver(call.Fun) || ok && (sel.Sel.Name == "Get" || sel.Sel.Name == "Peek") && reader(sel.X)
+		}
+		typ := syntaxReceiverType(e, 0)
+		if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+			typ = ptr.X
+		}
+		return fieldType(f, typ, milaThemeImportPath, "Tokens")
+	})
+	return func(e ast.Expr) bool {
+		sel := gateSelector(e, field)
+		return sel != nil && tokens(sel.X)
+	}
+}
+
+func appearanceStringSource(e ast.Expr) ast.Expr {
+	if call, ok := ast.Unparen(e).(*ast.CallExpr); ok && len(call.Args) == 1 {
+		if id, ok := syntaxAliasTarget(call.Fun).(*ast.Ident); ok && id.Name == "string" && id.Obj == nil {
+			return call.Args[0]
+		}
+	}
+	return e
+}
+
+func presetBranches(f productionFile) []ast.Expr {
+	preset := tokenField(f, "Preset")
+	source := appearanceAliases(f, func(e ast.Expr) bool {
+		return preset(appearanceStringSource(e))
+	})
+	usesPreset := func(e ast.Expr) bool { return source(appearanceStringSource(e)) }
+	var bad []ast.Expr
+	for n := range ast.Preorder(f.file) {
+		switch x := n.(type) {
+		case *ast.BinaryExpr:
+			switch x.Op {
+			case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+				if !usesPreset(x.X) && !usesPreset(x.Y) {
+					continue
+				}
+				bad = append(bad, x)
+			}
+		case *ast.SwitchStmt:
+			if x.Tag != nil && usesPreset(x.Tag) {
+				bad = append(bad, x.Tag)
+			}
+		}
+	}
+	return bad
+}
+
+func TestAppearancePresetBranches(t *testing.T) {
+	for path, f := range libraryFiles(t) {
+		if !strings.HasPrefix(path, "ui/theme/") {
+			for _, expr := range presetBranches(f) {
+				t.Errorf("%s: use a semantic token instead of branching on %s", path, types.ExprString(expr))
+			}
+		}
+	}
 }
 
 func rawBlackModeRefs(f productionFile, root ast.Node) int {
 	if f.info != nil {
-		modeVars := collectModeStringVars(f.info, root)
+		modeString := appearanceAliases(f, func(e ast.Expr) bool {
+			return isStringConvertedAppearanceMode(f.info, e)
+		})
 		count := 0
 		ast.Inspect(root, func(n ast.Node) bool {
 			if expr, ok := n.(ast.Expr); ok && isBlackAppearanceConst(f.info.Types[expr]) {
@@ -316,14 +382,14 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 				if node.Op != token.EQL && node.Op != token.NEQ {
 					return true
 				}
-				if isAppearanceModeStringExpr(f.info, modeVars, node.X) && isBlackStringConst(f.info.Types[node.Y]) && !containsBlackAppearanceConst(f.info, node.Y) {
+				if modeString(node.X) && isBlackStringConst(f.info.Types[node.Y]) && !containsBlackAppearanceConst(f.info, node.Y) {
 					count++
 				}
-				if isAppearanceModeStringExpr(f.info, modeVars, node.Y) && isBlackStringConst(f.info.Types[node.X]) && !containsBlackAppearanceConst(f.info, node.X) {
+				if modeString(node.Y) && isBlackStringConst(f.info.Types[node.X]) && !containsBlackAppearanceConst(f.info, node.X) {
 					count++
 				}
 			case *ast.SwitchStmt:
-				if node.Tag == nil || !isAppearanceModeStringExpr(f.info, modeVars, node.Tag) {
+				if node.Tag == nil || !modeString(node.Tag) {
 					return true
 				}
 				for _, stmt := range node.Body.List {
@@ -345,52 +411,31 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 
 	imports := f.importNames()
 	namedMapOrArray := map[string]bool{}
-	tokenVars := map[string]bool{}
-	modeVars := map[string]bool{}
-	ast.Inspect(root, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.TypeSpec:
+	mode := tokenField(f, "Mode")
+	modeSource := appearanceAliases(f, func(e ast.Expr) bool {
+		e = appearanceStringSource(e)
+		if mode(e) || fieldType(f, syntaxReceiverType(e, 0), milaThemeImportPath, "AppearanceMode") {
+			return true
+		}
+		if sel := gateSelector(e, "Mode"); sel != nil {
+			typ := syntaxReceiverType(sel.X, 0)
+			if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+				typ = ptr.X
+			}
+			return fieldType(f, typ, milaThemeImportPath, "AppearanceOptions")
+		}
+		call, ok := ast.Unparen(e).(*ast.CallExpr)
+		return ok && gateMember(f, call.Fun, milaThemeImportPath) == "ModeOf"
+	})
+	isMode := func(e ast.Expr) bool { return modeSource(appearanceStringSource(e)) }
+	for n := range ast.Preorder(root) {
+		if x, ok := n.(*ast.TypeSpec); ok {
 			switch ast.Unparen(x.Type).(type) {
 			case *ast.MapType, *ast.ArrayType:
 				namedMapOrArray[x.Name.Name] = true
 			}
-		case *ast.Field:
-			t := ast.Unparen(x.Type)
-			if star, ok := t.(*ast.StarExpr); ok {
-				t = ast.Unparen(star.X)
-			}
-			member := syntaxImportMember(t, imports, milaThemeImportPath)
-			for _, name := range x.Names {
-				if member == "Tokens" || member == "AppearanceOptions" {
-					tokenVars[name.Name] = true
-				} else if member == "AppearanceMode" {
-					modeVars[name.Name] = true
-				}
-			}
-		case *ast.AssignStmt:
-			if len(x.Lhs) == len(x.Rhs) {
-				for i, lhs := range x.Lhs {
-					id, ok := ast.Unparen(lhs).(*ast.Ident)
-					if !ok {
-						continue
-					}
-					rhs := ast.Unparen(x.Rhs[i])
-					if call, ok := rhs.(*ast.CallExpr); ok {
-						member := syntaxImportMember(syntaxAliasTarget(call.Fun), imports, milaThemeImportPath)
-						if member == "TokensOf" || member == "TokensPtrOf" || member == "TokensFor" {
-							tokenVars[id.Name] = true
-						} else if member == "ModeOf" {
-							modeVars[id.Name] = true
-						}
-					}
-					if isSyntaxModeOperand(rhs, imports, modeVars, tokenVars) {
-						modeVars[id.Name] = true
-					}
-				}
-			}
 		}
-		return true
-	})
+	}
 
 	count := 0
 	skipped := map[*ast.Ident]bool{}
@@ -441,15 +486,15 @@ func rawBlackModeRefs(f productionFile, root ast.Node) int {
 			}
 		case *ast.BinaryExpr:
 			if x.Op == token.EQL || x.Op == token.NEQ {
-				if isSyntaxModeOperand(x.X, imports, modeVars, tokenVars) && isSyntaxBlackStringConst(x.Y, imports) {
+				if isMode(x.X) && isSyntaxBlackStringConst(x.Y, imports) {
 					count++
 				}
-				if isSyntaxModeOperand(x.Y, imports, modeVars, tokenVars) && isSyntaxBlackStringConst(x.X, imports) {
+				if isMode(x.Y) && isSyntaxBlackStringConst(x.X, imports) {
 					count++
 				}
 			}
 		case *ast.SwitchStmt:
-			if x.Tag != nil && isSyntaxModeOperand(x.Tag, imports, modeVars, tokenVars) {
+			if x.Tag != nil && isMode(x.Tag) {
 				for _, stmt := range x.Body.List {
 					cc, ok := stmt.(*ast.CaseClause)
 					if !ok {
@@ -520,8 +565,8 @@ func syntaxContext(d ast.Decl, pos token.Pos, imports map[string]string) bool {
 				continue
 			}
 			for _, field := range list.List {
-				ptr, ok := field.Type.(*ast.StarExpr)
-				if ok && len(field.Names) > 0 && syntaxImportMember(ptr.X, imports, mygoUIImportPath) == "Context" {
+				ptr, ok := syntaxDeclType(field.Type).(*ast.StarExpr)
+				if ok && len(field.Names) > 0 && syntaxImportMember(syntaxAliasTarget(ptr.X), imports, mygoUIImportPath) == "Context" {
 					return true
 				}
 			}

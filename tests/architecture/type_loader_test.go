@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,13 @@ type goListPkg struct {
 	Dir        string
 	Export     string
 	GoFiles    []string
+	Module     *goListModule
+}
+
+type goListModule struct {
+	Path    string
+	Version string
+	Replace *goListModule
 }
 
 type packageIndex struct {
@@ -46,9 +54,12 @@ func listGoPackages(t *testing.T, _ string) ([]goListPkg, map[string]string) {
 }
 
 var loadPackages = sync.OnceValues(func() (packageIndex, error) {
-	root := "../.."
 	cmd := exec.Command("go", "list", "-deps", "-export", "-json", "./ui/...", "./internal/uishared/...", "./internal/uikernel/...", "./internal/gallery", "./internal/showcase/...")
-	cmd.Dir = root
+	return readPackageIndex(cmd)
+})
+
+func readPackageIndex(cmd *exec.Cmd) (packageIndex, error) {
+	cmd.Dir = "../.."
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -70,7 +81,7 @@ var loadPackages = sync.OnceValues(func() (packageIndex, error) {
 		packages = append(packages, p)
 	}
 	return packageIndex{packages, exports}, nil
-})
+}
 
 func newExportImporter(fset *token.FileSet, exports map[string]string) types.Importer {
 	return importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) {
@@ -139,7 +150,7 @@ var uiSourceFiles = sync.OnceValues(func() (uiSources, error) {
 		if err != nil {
 			return err
 		}
-		if !strings.HasSuffix(name, officialSuffix) && !strings.HasSuffix(name, enhancedSuffix) {
+		if name != nativePlatform && name != webPlatform {
 			data = nil
 		}
 		sources.files[name] = uiSource{file, data}
@@ -199,7 +210,7 @@ var internalLibrarySyntax = sync.OnceValues(func() ([]namedSyntax, error) {
 			if strings.HasSuffix(name, "_test.go") {
 				return nil
 			}
-			file, err := parser.ParseFile(fset, filename, nil, parser.SkipObjectResolution)
+			file, err := parser.ParseFile(fset, filename, nil, parser.ParseComments|parser.SkipObjectResolution)
 			if err == nil {
 				files = append(files, namedSyntax{name, file})
 			}
@@ -380,15 +391,15 @@ func symbolDifferences[T comparable](actual, allowed map[string]T) []string {
 func TestSharedSymbolBudgets(t *testing.T) {
 	const path = "internal/uishared/fixture/sample.go"
 	const src = `package sample
- import("time";"github.com/egoist/mygo/ui")
+ import("time";"github.com/egoist/mygo/style")
  const (short=time.Millisecond; long=time.Millisecond)
  var alpha=float32(.5)
- var color ui.Color
+ var color style.Color
  var fade=color.Alpha
  type T struct{}
  func (*T) M(){fade(alpha)}
- func init(){_=ui.Color{A:1};_=time.Millisecond}
- func init(){_=ui.Color{A:2};_=time.Millisecond}
+ func init(){_=style.Color{A:1};_=time.Millisecond}
+ func init(){_=style.Color{A:2};_=time.Millisecond}
  `
 	file, info := runtimeFixture(t, "sample", src)
 	files := map[string]productionFile{path: newProductionFile(file, info)}
@@ -423,74 +434,106 @@ func checkSymbolFixtures[T comparable](t *testing.T, allowed map[string]T, key s
 	}
 }
 
-// Each prefix has both an official and enhanced implementation.
-var variantPrefixes = []string{
-	"ui/markdown/find",
-	"ui/markdown/layout",
-	"ui/markdown/preview_scroll",
-	"ui/markdown/reveal",
-	"ui/markdown/tracking",
-	"ui/motion/blur",
-	"ui/motion/row",
-	"ui/motion/shimmer",
-	"ui/tableofcontents/layout",
-	"ui/toolbar/layout",
-	"ui/treetable/hook",
-	"ui/working/text",
+const sdkModulePath = "github.com/egoist/mygo"
+
+func TestSDKModuleManifest(t *testing.T) {
+	packages, _ := listGoPackages(t, repoRoot(t))
+	if problem := sdkModuleProblem(packages); problem != "" {
+		t.Error(problem)
+	}
 }
 
-func inactiveManifest(enhanced, js bool) []string {
-	suffix := enhancedSuffix
-	if enhanced {
-		suffix = officialSuffix
-	}
-	platform := "ui/shortcut/platform_js.go"
-	if js {
-		platform = "ui/shortcut/platform_native.go"
-	}
-	names := []string{platform}
-	for _, prefix := range variantPrefixes {
-		names = append(names, prefix+suffix)
-	}
-	slices.Sort(names)
-	return names
-}
-
-func TestInactiveManifestVariants(t *testing.T) {
-	for _, enhanced := range []bool{false, true} {
-		for _, js := range []bool{false, true} {
-			got := inactiveManifest(enhanced, js)
-			for _, prefix := range variantPrefixes {
-				if slices.Contains(got, prefix+officialSuffix) != enhanced || slices.Contains(got, prefix+enhancedSuffix) == enhanced {
-					t.Fatalf("incorrect track for %s", prefix)
-				}
-			}
-			if slices.Contains(got, "ui/shortcut/platform_native.go") != js || slices.Contains(got, "ui/shortcut/platform_js.go") == js {
-				t.Fatal("incorrect platform")
-			}
+// go list reports the resolved dependency, including workspace replacements.
+// The exact release is pinned in go.mod.
+func sdkModuleProblem(packages []goListPkg) string {
+	var version string
+	for _, pkg := range packages {
+		if pkg.ImportPath != sdkModulePath && !strings.HasPrefix(pkg.ImportPath, sdkModulePath+"/") {
+			continue
 		}
+		m := pkg.Module
+		if m == nil || m.Path != sdkModulePath || !strings.HasPrefix(m.Version, "v1.") || m.Replace != nil {
+			return fmt.Sprintf("%s: expected an unreplaced v1 SDK module, got %+v", pkg.ImportPath, m)
+		}
+		if version != "" && m.Version != version {
+			return fmt.Sprintf("%s: resolved multiple SDK versions %s and %s", pkg.ImportPath, version, m.Version)
+		}
+		version = m.Version
 	}
+	if version == "" {
+		return "missing dependency " + sdkModulePath
+	}
+	return ""
 }
 
 func TestInactiveProductionManifest(t *testing.T) {
-	files := libraryFiles(t)
-	enhanced := files["ui/markdown/find_enhanced.go"].info != nil
-	js := files["ui/shortcut/platform_js.go"].info != nil
-	want := inactiveManifest(enhanced, js)
-	for _, path := range inactiveManifest(!enhanced, !js) {
-		if files[path].info == nil {
-			t.Errorf("%s: missing active partner", path)
+	files := productionFiles(t)
+	// Use the typed host build and ask Go for the other target's file
+	// selection. Listing without export data avoids a cross-compilation.
+	hostWeb := runtime.GOOS == "js" && runtime.GOARCH == "wasm"
+	goos, goarch := "js", "wasm"
+	if hostWeb {
+		goos, goarch = "linux", "amd64"
+	}
+	cmd := exec.Command("go", "list", "-json=ImportPath,GoFiles", "./ui/...", "./internal/uishared/...", "./internal/uikernel/...")
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch, "CGO_ENABLED=0")
+	index, err := readPackageIndex(cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected := map[string]bool{}
+	for _, pkg := range index.packages {
+		rel := strings.TrimPrefix(pkg.ImportPath, modulePath+"/")
+		for _, name := range pkg.GoFiles {
+			selected[rel+"/"+name] = true
 		}
 	}
-	var got []string
-	for path, f := range files {
-		if f.info == nil {
-			got = append(got, path)
+
+	// Walk independently of go list so even files ignored on both targets
+	// and files lost by the syntax-only fallback must be accounted for.
+	walkLibrarySources(t, func(name string, _ *ast.File) {
+		f, ok := files[name]
+		if !ok || f.file == nil {
+			t.Errorf("%s: missing production syntax", name)
+			return
 		}
+		native, web := f.info != nil, selected[name]
+		if hostWeb {
+			native, web = web, native
+		}
+		if problem := selectionProblem(name, native, web); problem != "" {
+			t.Error(problem)
+		}
+	})
+}
+
+func selectionProblem(name string, native, web bool) string {
+	wantNative, wantWeb := name != webPlatform, name != nativePlatform
+	if native != wantNative || web != wantWeb {
+		return fmt.Sprintf("%s: selected on native=%t js/wasm=%t, want native=%t js/wasm=%t", name, native, web, wantNative, wantWeb)
 	}
-	slices.Sort(got)
-	if !slices.Equal(got, want) {
-		t.Errorf("inactive production files %v, want %v", got, want)
+	return ""
+}
+
+func TestInactiveManifestVariants(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		native, web bool
+	}{
+		{"ui/example/view.go", true, true},
+		{"internal/uishared/example/view.go", true, true},
+		{"internal/uikernel/example/core.go", true, true},
+		{nativePlatform, true, false},
+		{webPlatform, false, true},
+	} {
+		for _, native := range []bool{false, true} {
+			for _, web := range []bool{false, true} {
+				problem := selectionProblem(tc.name, native, web)
+				if (problem == "") != (native == tc.native && web == tc.web) {
+					t.Errorf("%s: native=%t js/wasm=%t, unexpected diagnostic %q", tc.name, native, web, problem)
+				}
+			}
+		}
 	}
 }
 

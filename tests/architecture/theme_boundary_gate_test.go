@@ -5,87 +5,77 @@ import (
 	"go/constant"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"path"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-// fromCoreRGBA copies an eight-bit native color across the color-model boundary.
-var directAlphaWriteBudget = map[string]int{"ui/colorpicker/state.go fromCoreRGBA": 1}
+// Only native bridges and scope resolution may sample the window theme at
+// construction. Live bindings read the theme when the SDK invokes them.
+var mountThemeReads = map[string]int{
+	"internal/uishared/paintutil/native_theme.go InitialThemeOverride": 1,
+	// Root resolution tracks unadopted windows and restores the host theme
+	// when the last adoption is cleared.
+	"ui/theme/scope.go (*rootTokensReader).Get":                       1,
+	"ui/theme/scope.go (*rootTokensReader).Peek":                      1,
+	"ui/theme/scope.go adoptTokens":                                   1,
+	"internal/uishared/overlay/timing.go HoverDelayIn":                1,
+	"internal/uishared/textmeasure/textmeasure.go resolveMeasurement": 1,
+	"ui/theme/scope.go enclosingRegisteredReader":                     2,
+}
 
-// Native theme reads are limited to scoped appearance resolution, native
-// widget bridges, and metrics that follow the native control layout.
-var legacyThemeReads = map[string]int{
-	"internal/uishared/codechrome/chrome.go FindSurface":            1,
-	"internal/uishared/codechrome/chrome.go OverlayFindBar":         1,
-	"internal/uishared/codechrome/chrome.go StyleActiveTool":        1,
-	"internal/uishared/codechrome/chrome.go buildFindBar":           1,
-	"internal/uishared/codechrome/input.go panelField":              1,
-	"internal/uishared/codechrome/line.go GoToLine":                 1,
-	"internal/uishared/codechrome/line.go ReaderGoToLine":           1,
-	"internal/uishared/overlay/timing.go HoverDelay":                2,
-	"internal/uishared/seamdivider/seamdivider.go Render":           1,
-	"internal/uishared/textmeasure/textmeasure.go contextEnv":       1,
-	"ui/actioncluster/cluster.go attachClusterTooltip":              1,
-	"ui/button/button.go sizeButton":                                1,
-	"ui/button/choice.go ModeButton":                                2,
-	"ui/button/copy.go CopyButton":                                  1,
-	"ui/button/expand.go buttonLabelWidth":                          1,
-	"ui/button/expand.go expandingButtonContent":                    1,
-	"ui/button/undo.go UndoButton":                                  1,
-	"ui/calendar/datepicker.go dateField":                           1,
-	"ui/calendar/reel_picker.go DateReelPicker":                     1,
-	"ui/checkbox/checkbox.go iconCheckboxTooltip":                   1,
-	"ui/codeblock/theme.go (*AppearanceState).Resolve":              1,
-	"ui/diffviewer/viewer.go diffSeparator":                         1,
-	"ui/diffviewer/viewer.go diffSeparatorWithScope":                1,
-	"ui/filetree/outline.go (*treeView).outline":                    1,
-	"ui/filter/click_menu.go renderClickMenu":                       1,
-	"ui/heatmap/heatmap.go ActivityHeatmap":                         1,
-	"ui/input/autovalue.go buildAutoValueFrame":                     2,
-	"ui/input/group.go DecimalInput":                                1,
-	"ui/input/number.go buildNumberFrame":                           1,
-	"ui/list/list.go List":                                          1,
-	"ui/markdown/preview_scroll.go (*previewViewport).bind":         1,
-	"ui/markdown/reader.go (*State).presentation":                   1,
-	"ui/messagenav/directory.go Directory":                          1,
-	"ui/messagenav/rail.go rail":                                    1,
-	"ui/motion/blur_enhanced.go (*blurMotionState).rebuildSegments": 2,
-	"ui/motion/shimmer.go TextShimmer":                              1,
-	"ui/searchresults/view.go Panel":                                1,
-	"ui/segmented/segmented.go Segmented":                           1,
-	"ui/slider/range.go RangeSlider":                                4,
-	"ui/slider/slider.go Slider":                                    4,
-	"ui/slider/slider.go sliderMarks":                               1,
-	"ui/split/shell.go ShellLayout":                                 1,
-	"ui/split/split.go SplitLayout":                                 1,
-	"ui/split/split.go nativeDivider":                               1,
-	"ui/split/workbench.go WorkbenchLayout":                         1,
-	"ui/table/table.go EmptyState":                                  1,
-	"ui/table/table.go Table":                                       1,
-	"ui/theme/scope.go AppearanceOf":                                1,
-	"ui/theme/scope.go TokensPtrOf":                                 1,
-	"ui/toggle/toggle.go switchWidth":                               1,
-	"ui/toolbar/filter.go measureTrailingBadge":                     1,
-	"ui/toolbar/fit.go measureInlineItemWidth":                      1,
-	"ui/toolbar/fit.go measureSmallBadgeWidth":                      1,
-	"ui/toolbar/items.go renderInlineSwitch":                        1,
-	"ui/toolbar/overflow.go childMenuDimensions":                    1,
-	"ui/toolbar/overflow.go measureOverflowPanelWidth":              1,
-	"ui/treetable/treetable.go TreeTable":                           3,
-	"ui/treetable/treetable.go treeTableGuides":                     1,
-	"ui/working/details.go metricDetails":                           1,
+func themeColorReceiver(f productionFile, expr ast.Expr) bool {
+	if f.info != nil {
+		typ := types.Unalias(f.info.TypeOf(expr))
+		if p, ok := typ.(*types.Pointer); ok {
+			typ = p.Elem()
+		}
+		return namedType(typ, themeStylePath, "Color")
+	}
+	imports := f.importNames()
+	for range 16 {
+		expr = themeBinding(expr)
+		// ParseHex returns (Color, error). A short declaration with two
+		// names has no one-to-one binding for syntaxBindingValue.
+		if id, ok := expr.(*ast.Ident); ok && id.Obj != nil {
+			decl, pair := id.Obj.Decl.(*ast.AssignStmt)
+			if pair && len(decl.Lhs) == 2 && len(decl.Rhs) == 1 && gateBinding(f, decl.Lhs[0]) == id.Obj {
+				call, ok := ast.Unparen(decl.Rhs[0]).(*ast.CallExpr)
+				return ok && syntaxImportMember(themeBinding(call.Fun), imports, themeStylePath) == "ParseHex"
+			}
+		}
+		switch x := expr.(type) {
+		case *ast.StarExpr:
+			expr = x.X
+		case *ast.UnaryExpr:
+			expr = x.X
+		case *ast.CallExpr:
+			name := syntaxImportMember(themeBinding(x.Fun), imports, themeStylePath)
+			if colorConstructor(name) || name == "LightDark" {
+				return true
+			}
+			expr = x.Fun
+		default:
+			typ := syntaxReceiverType(expr, 0)
+			if typ == nil {
+				typ = expr
+			}
+			if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+				typ = ptr.X
+			}
+			return syntaxImportMember(syntaxAliasTarget(typ), imports, themeStylePath) == "Color"
+		}
+	}
+	return false
 }
 
 func directAlphaWrites(f productionFile, root ast.Node) int {
-	imports := f.importNames()
 	total := 0
 	check := func(expr ast.Expr) {
-		if s := gateSelector(expr, "A"); s != nil {
-			if f.info != nil && sdkType(f.info.TypeOf(s.X), "Color") || f.info == nil && syntaxSDKType(s.X, imports, "Color", 0) {
-				total++
-			}
+		if s := gateSelector(expr, "A"); s != nil && themeColorReceiver(f, s.X) {
+			total++
 		}
 	}
 	for n := range ast.Preorder(root) {
@@ -105,13 +95,79 @@ func contextThemeReads(f productionFile, root ast.Node) int {
 	return contextThemeReadsInPackage(f, nil, root)
 }
 
-func contextThemeReadsInPackage(f productionFile, indexes []*syntaxPackageIndex, root ast.Node) int {
-	count := 0
-	for n := range ast.Preorder(root) {
-		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "Theme" && sdkMethodInPackage(f, indexes, sel, "Context") {
-			count++
+func themeContextMethod(f productionFile, indexes []*syntaxPackageIndex, sel *ast.SelectorExpr) bool {
+	if f.info == nil {
+		if call, ok := themeBinding(sel.X).(*ast.CallExpr); ok && gateMember(f, themeBinding(call.Fun), mygoUIImportPath) == "Current" {
+			return true
 		}
 	}
+	return sdkMethodInPackage(f, indexes, sel, "Context")
+}
+
+// Only an actual callback argument defers a read. In particular, a call
+// producing an argument (e.g. Themed(c.Theme())) runs in the caller.
+func liveThemeRead(f productionFile, child ast.Node, parents []ast.Node, live map[ast.Expr]bool) bool {
+	for i := len(parents) - 1; i >= 0; i-- {
+		switch parent := parents[i].(type) {
+		case *ast.CallExpr:
+			for j, arg := range parent.Args {
+				if ast.Unparen(arg) == child {
+					switch themeCallback(f, parent, j) {
+					case liveThemeCallback:
+						return true
+					case deferredThemeBuild:
+						return false
+					}
+				}
+			}
+		case *ast.FuncLit:
+			if live[parent] {
+				return true
+			}
+			child = parent
+		}
+	}
+	return false
+}
+
+// A local closure can serve both a binding and a synchronous initializer.
+// Treat it as live only when every use runs inside a known callback.
+func liveThemeLocals(f productionFile, root ast.Node) map[ast.Expr]bool {
+	locals, defs := themeCallbackBindings(f, root)
+	live := map[ast.Expr]bool{}
+	ast.PreorderStack(root, nil, func(n ast.Node, parents []ast.Node) bool {
+		id, ok := n.(*ast.Ident)
+		if !ok || defs[id] || id.Obj != nil && id.Obj.Pos() == id.Pos() {
+			return true
+		}
+		if values := locals[id]; len(values) != 0 {
+			ok := liveThemeRead(f, id, parents, nil)
+			for _, v := range values {
+				previous, seen := live[v]
+				live[v] = ok && (!seen || previous)
+			}
+		}
+		return true
+	})
+	return live
+}
+
+func contextThemeReadsInPackage(f productionFile, indexes []*syntaxPackageIndex, root ast.Node) int {
+	count := 0
+	var live map[ast.Expr]bool
+	ast.PreorderStack(root, nil, func(n ast.Node, parents []ast.Node) bool {
+		sel, ok := n.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Theme" || !themeContextMethod(f, indexes, sel) {
+			return true
+		}
+		if live == nil {
+			live = liveThemeLocals(f, root)
+		}
+		if !live[sel] && !liveThemeRead(f, sel, parents, live) {
+			count++
+		}
+		return true
+	})
 	return count
 }
 
@@ -122,7 +178,7 @@ func contextSetThemeCalls(f productionFile, root ast.Node) int {
 func contextSetThemeCallsInPackage(f productionFile, indexes []*syntaxPackageIndex, root ast.Node) int {
 	count := 0
 	for n := range ast.Preorder(root) {
-		if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "SetTheme" && sdkMethodInPackage(f, indexes, sel, "Context") {
+		if sel, ok := n.(*ast.SelectorExpr); ok && (sel.Sel.Name == "SetTheme" || sel.Sel.Name == "SetThemes") && themeContextMethod(f, indexes, sel) {
 			count++
 		}
 	}
@@ -137,7 +193,7 @@ func TestThemeColorAndNativeThemeBoundaries(t *testing.T) {
 		packages[dir] = append(packages[dir], f)
 	}
 
-	alpha, legacy, setTheme := map[string]int{}, map[string]int{}, map[string]int{}
+	alpha, mount, setTheme := map[string]int{}, map[string]int{}, map[string]int{}
 	for name, f := range files {
 		var indexes []*syntaxPackageIndex
 		if f.info == nil {
@@ -156,12 +212,12 @@ func TestThemeColorAndNativeThemeBoundaries(t *testing.T) {
 				}
 			}
 			if n := contextThemeReadsInPackage(f, indexes, d); n > 0 {
-				legacy[key] += n
+				mount[key] += n
 			}
 		})
 	}
-	t.Run("alpha", func(t *testing.T) { checkGateBudget(t, alpha, directAlphaWriteBudget) })
-	t.Run("theme", func(t *testing.T) { checkGateBudget(t, legacy, legacyThemeReads) })
+	t.Run("alpha", func(t *testing.T) { checkGateBudget(t, alpha, map[string]int{}) })
+	t.Run("theme", func(t *testing.T) { checkGateBudget(t, mount, mountThemeReads) })
 	t.Run("setTheme", func(t *testing.T) { checkGateBudget(t, setTheme, map[string]int{}) })
 }
 
@@ -191,33 +247,43 @@ func withStaticAlphaByte(f productionFile, call *ast.CallExpr, refs, constVars m
 	}
 	arg := call.Args[1]
 	return alphaByteConstant(gateValue(f, arg)) || constVars[gateBinding(f, arg)]
-
 }
 
 func TestThemeBoundaryFixtures(t *testing.T) {
-	fixtureTracks(t, `import (sdk "github.com/egoist/mygo/ui"; th "github.com/mira-lake/mila-ui/ui/theme")
- type ink = sdk.Color
+	fixtureTracks(t, `import (sdk "github.com/egoist/mygo/ui"; s "github.com/egoist/mygo/style"; th "github.com/mira-lake/mila-ui/ui/theme")
+ type ink = s.Color
  type other struct{A uint8}
  func (other) Theme(){}
  func (other) SetTheme(*sdk.Theme){}
- func (o other) Key(any) other {return o}
+ func (o other) Current() other {return o}
  func f(c *sdk.Context, col *ink, custom other, dynamic uint8, dark bool){
   (*col).A += 1
   col.A--
   _,col.A = 0,200
   _=col.A==0
+  makeInk:=s.RGB
+  local:=makeInk(0,1,2)
+  local.A=dynamic
+  parsed,_:=s.ParseHex("#123")
+  parsed.A=dynamic
+  var named,_=s.ParseHex("#456")
+  named.A++
+  _,problem:=s.ParseHex("#789")
+  _=problem
   custom.A++
   custom.Theme()
   custom.SetTheme(nil)
-  custom.Key("tree").SetTheme(nil)
+  custom.Current().SetTheme(nil)
   shadow:=c
   _=shadow.Theme
   _=(*sdk.Context).Theme(c)
   shadow.SetTheme(nil)
   (*sdk.Context).SetTheme(c,nil)
-  c.Key("tree").SetTheme(nil)
-  keyed:=c.Key("a").Key("b")
-  keyed.SetTheme(nil)
+  sdk.Current().SetTheme(nil)
+  current:=sdk.Current
+  root:=current()
+  alias:=root
+  alias.SetTheme(nil)
   const half=127
   _=th.WithAlpha8(*col,half)
   bytes:=th.WithAlpha8
@@ -238,8 +304,8 @@ func TestThemeBoundaryFixtures(t *testing.T) {
   mutated++
   _=th.WithAlpha8(*col,mutated)
  }`, func(t *testing.T, f productionFile) {
-		if got := directAlphaWrites(f, f.file); got != 3 {
-			t.Errorf("direct alpha writes = %d, want 3", got)
+		if got := directAlphaWrites(f, f.file); got != 6 {
+			t.Errorf("direct alpha writes = %d, want 6", got)
 		}
 		if got := contextThemeReads(f, f.file); got != 2 {
 			t.Errorf("theme reads = %d, want 2", got)
@@ -256,7 +322,7 @@ func TestThemeBoundaryFixtures(t *testing.T) {
 func TestPromotedContextThemeFixture(t *testing.T) {
 	fixtureTracks(t, `import . "github.com/egoist/mygo/ui"
  type wrapper struct {*Context}
- func f(w wrapper){_=w.Theme;_=wrapper.Theme;w.SetTheme(nil);_=wrapper.SetTheme;w.Key("tree").SetTheme(nil)}
+ func f(w wrapper){_=w.Theme;_=wrapper.Theme;w.SetTheme(nil);_=wrapper.SetTheme;Current().SetTheme(nil)}
  `, func(t *testing.T, f productionFile) {
 		if got := contextThemeReads(f, f.file); got != 2 {
 			t.Errorf("promoted theme reads = %d, want 2", got)
@@ -274,13 +340,14 @@ func TestCrossFileWrapperSetThemeFixture(t *testing.T) {
  type exposed struct {*sdk.Context}`,
 		`import sdk "github.com/egoist/mygo/ui"
  func (shadowed) SetTheme(*sdk.Theme) {}
- func f(s shadowed, e exposed, c *sdk.Context) {
+ func f(s shadowed, e exposed) {
   s.SetTheme(nil)
   shadowed.SetTheme(s, nil)
   e.SetTheme(nil)
   exposed.SetTheme(e, nil)
-  c.Key("tree").SetTheme(nil)
-  e.Key("tree").SetTheme(nil)
+  sdk.Current().SetTheme(nil)
+  alias:=e
+  alias.SetTheme(nil)
  }`,
 	)
 	syntax := make([]productionFile, len(typed))
@@ -321,33 +388,33 @@ func parseSyntaxPackageFixtures(t *testing.T, sources ...string) []productionFil
 	return out
 }
 
-func TestMutuallyExclusiveBuildTrackSetThemeFixture(t *testing.T) {
+func TestMutuallyExclusiveBuildSetThemeFixture(t *testing.T) {
 	files := parseSyntaxPackageFixtures(t,
 		`package fixture
 import sdk "github.com/egoist/mygo/ui"
 type W struct { *sdk.Context }`,
-		`//go:build !mila_enhanced
+		`//go:build !js
 
 package fixture
 import sdk "github.com/egoist/mygo/ui"
 func (W) SetTheme(*sdk.Theme) {}
-func officialCall(w W) { w.SetTheme(nil) }`,
-		`//go:build mila_enhanced
+func nativeCall(w W) { w.SetTheme(nil) }`,
+		`//go:build js
 
 package fixture
-func enhancedCall(w W) { w.SetTheme(nil) }`,
+func webCall(w W) { w.SetTheme(nil) }`,
 	)
-	official := files[1]
-	enhanced := files[2]
+	native := files[1]
+	web := files[2]
 
-	// On the !mila_enhanced track, W.SetTheme shadows (*ui.Context).SetTheme.
-	if got := contextSetThemeCallsInPackage(official, syntaxPackageIndexesForFile(official, files), official.file); got != 0 {
-		t.Errorf("!mila_enhanced track SetTheme calls = %d, want 0", got)
+	// On the !js build, W.SetTheme shadows (*ui.Context).SetTheme.
+	if got := contextSetThemeCallsInPackage(native, syntaxPackageIndexesForFile(native, files), native.file); got != 0 {
+		t.Errorf("!js build SetTheme calls = %d, want 0", got)
 	}
-	// On the mutually exclusive mila_enhanced track, the !mila_enhanced method
+	// On the mutually exclusive js build, the !js method
 	// does not exist, so w.SetTheme(nil) invokes (*ui.Context).SetTheme.
-	if got := contextSetThemeCallsInPackage(enhanced, syntaxPackageIndexesForFile(enhanced, files), enhanced.file); got != 1 {
-		t.Errorf("mila_enhanced track SetTheme calls = %d, want 1", got)
+	if got := contextSetThemeCallsInPackage(web, syntaxPackageIndexesForFile(web, files), web.file); got != 1 {
+		t.Errorf("js build SetTheme calls = %d, want 1", got)
 	}
 }
 
@@ -356,7 +423,7 @@ func TestCrossFileTypeAliasImportSetThemeFixture(t *testing.T) {
 		`import native "github.com/egoist/mygo/ui"
  type C = native.Context`,
 		`type W struct { *C }
- func f(w W) { w.Key("t").SetTheme(nil) }`,
+ func f(w W) { alias:=w;alias.SetTheme(nil) }`,
 	)
 	syntax := make([]productionFile, len(typed))
 	for i, f := range typed {
@@ -432,4 +499,81 @@ func f(c Conflict) { c.SetTheme(nil) }`,
 	if got := contextSetThemeCallsInPackage(conflictFiles[0], syntaxPackageIndexesForFile(conflictFiles[0], conflictFiles), conflictFiles[0].file); got != 0 {
 		t.Errorf("same-depth conflict SetTheme calls = %d, want 0", got)
 	}
+}
+
+func TestThemeCallbackBoundaries(t *testing.T) {
+	fixtureTracks(t, `import (
+ sdk "github.com/egoist/mygo/ui"
+ s "github.com/egoist/mygo/style"
+ )
+ type other struct{}
+ func (other) Draw(fn func(*sdk.Painter, sdk.Rect)) {fn(nil,sdk.Rect{})}
+ func mount(e sdk.Element){
+  c:=sdk.Current()
+  _=c.Theme()
+  _=sdk.Untrack(c.Theme)
+  _=sdk.Untrack(func()*sdk.Theme{return c.Theme()})
+  sdk.Themed(c.Theme())
+  e.Children(func(){_=sdk.Current().Theme()})
+  func(){_=c.Theme()}()
+  other{}.Draw(func(*sdk.Painter,sdk.Rect){_=c.Theme()})
+  sdk.Show(sdk.NewSignal(true),func(){_=c.Theme()})
+  mixed:=func(){_=c.Theme()}
+  c.Post(mixed)
+  mixed()
+ }
+ func chained(c *sdk.Context){
+  method:=c.Theme
+  alias:=method
+  copy:=alias
+  sdk.NewMemo(copy)
+  read:=func()*sdk.Theme{return c.Theme()}
+  indirect:=read
+  sdk.NewMemo(indirect)
+ }
+ func alsoSync(c *sdk.Context){
+  method:=c.Theme
+  alias:=method
+  _=sdk.Untrack(method)
+  sdk.NewMemo(alias)
+  read:=func()*sdk.Theme{return c.Theme()}
+  indirect:=read
+  sdk.NewMemo(read)
+  _=sdk.Untrack(indirect)
+ }
+ func live(e sdk.Element){
+  c:=sdk.Current()
+  var posted func()
+  posted=func(){e.Children(func(){_=sdk.Untrack(c.Theme)})}
+  c.Post(posted)
+  onHover:=func(){_=c.Theme()}
+  e.OnHover(func(bool){onHover()})
+  read:=c.Theme
+  sdk.NewMemo(read)
+  sdk.NewMemo(c.Theme)
+  sdk.NewMemo[*sdk.Theme](func()*sdk.Theme{return c.Theme()})
+  sdk.Watch(func()*sdk.Theme{return c.Theme()},func(_, _ *sdk.Theme){_=c.Theme()})
+  sdk.Effect(func(){_=c.Theme()})
+  e.Style(s.Dynamic(func()s.Attr{return s.Font(c.Theme().Font)}))
+  e.Draw(func(p *sdk.Painter,r sdk.Rect){
+   _=p.Theme()
+   e.Children(func(){_=sdk.Untrack(c.Theme)})
+  })
+  e.OnClick(func(){_=c.Theme(); c.SetTheme(nil); c.SetThemes(nil,nil)})
+ }`, func(t *testing.T, f productionFile) {
+		declarationNodes(f.file, func(name string, d ast.Decl) {
+			want := 0
+			if name == "mount" {
+				want = 9
+			} else if name == "alsoSync" {
+				want = 2
+			}
+			if got := contextThemeReads(f, d); got != want {
+				t.Errorf("%s: mount reads = %d, want %d", name, got, want)
+			}
+		})
+		if got := contextSetThemeCalls(f, f.file); got != 2 {
+			t.Errorf("window theme writes in callback = %d, want 2", got)
+		}
+	})
 }

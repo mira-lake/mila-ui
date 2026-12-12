@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,7 +22,7 @@ func drawCallbacks(f productionFile) []*ast.FuncLit {
 			continue
 		}
 		switch sel.Sel.Name {
-		case "Draw", "DrawOver", "DrawObjects":
+		case "Draw", "DrawOver":
 		default:
 			continue
 		}
@@ -54,7 +55,33 @@ func drawCallbacks(f productionFile) []*ast.FuncLit {
 	return out
 }
 
-func guardedReceiver(f productionFile, expr ast.Expr, method string, key any, positive bool) bool {
+// Distinguish fields of the same owner and locals shadowing an outer binding.
+type drawTarget struct {
+	root   any
+	fields string
+}
+
+func drawReceiver(f productionFile, call *ast.CallExpr, sel *ast.SelectorExpr) ast.Expr {
+	if sdkMethodExpression(f, sel, "Element") && len(call.Args) > 0 {
+		return call.Args[0]
+	}
+	return sel.X
+}
+
+func drawBinding(f productionFile, expr ast.Expr) drawTarget {
+	var key drawTarget
+	for {
+		sel, ok := ast.Unparen(expr).(*ast.SelectorExpr)
+		if !ok {
+			key.root = gateBinding(f, expr)
+			return key
+		}
+		key.fields = "." + sel.Sel.Name + key.fields
+		expr = sel.X
+	}
+}
+
+func guardedReceiver(f productionFile, expr ast.Expr, method string, key drawTarget, positive bool) bool {
 	switch cond := ast.Unparen(expr).(type) {
 	case *ast.UnaryExpr:
 		return cond.Op == token.NOT && guardedReceiver(f, cond.X, method, key, !positive)
@@ -64,7 +91,7 @@ func guardedReceiver(f productionFile, expr ast.Expr, method string, key any, po
 		}
 	case *ast.CallExpr:
 		if sel := gateSelector(cond.Fun, method); sel != nil {
-			return positive && gateBinding(f, sel.X) == key && sdkMethod(f, sel, "Element")
+			return positive && drawBinding(f, drawReceiver(f, cond, sel)) == key && sdkMethod(f, sel, "Element")
 		}
 	}
 	return false
@@ -78,7 +105,7 @@ func blockReturns(body *ast.BlockStmt) bool {
 	return ok
 }
 
-func validityGuard(f productionFile, node ast.Node, parents []ast.Node, key any) bool {
+func validityGuard(f productionFile, node ast.Node, parents []ast.Node, key drawTarget) bool {
 	child := node
 	for i := len(parents) - 1; i >= 0; i-- {
 		parent := parents[i]
@@ -120,13 +147,105 @@ func enclosingBindingPos(key any) token.Pos {
 	return token.NoPos
 }
 
+// In inactive files, follow inferred receivers made by SDK constructors.
+func drawConstructor(f productionFile, expr ast.Expr) string {
+	for range 16 {
+		switch x := ast.Unparen(expr).(type) {
+		case *ast.Ident:
+			expr = syntaxBindingValue(x)
+		case *ast.CallExpr:
+			if owned := gateSelector(x.Fun, "OwnedWrite"); owned != nil {
+				expr = owned.X
+				continue
+			}
+			fn := x.Fun
+			if idx, ok := ast.Unparen(fn).(*ast.IndexExpr); ok {
+				fn = idx.X
+			}
+			return gateMember(f, fn, mygoUIImportPath)
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
+func drawContext(f productionFile, sel *ast.SelectorExpr) bool {
+	return sdkMethod(f, sel, "Context") || f.info == nil && drawConstructor(f, sel.X) == "Current"
+}
+
+// Signal and Memo are public aliases of the reactive package's types.
+func drawReactiveWrite(f productionFile, sel *ast.SelectorExpr) bool {
+	switch sel.Sel.Name {
+	case "Set", "Update", "Notify":
+	default:
+		return false
+	}
+	if f.info != nil {
+		const reactive = "github.com/egoist/mygo/internal/reactive"
+		return methodOn(f.info, sel, reactive, "Signal") || methodOn(f.info, sel, reactive, "Memo")
+	}
+	switch drawConstructor(f, sel.X) {
+	case "NewSignal", "NewSignalFunc", "NewMemo", "NewMemoFunc":
+		return true
+	}
+	typ := syntaxDeclType(syntaxReceiverType(sel.X, 0))
+	if ptr, ok := typ.(*ast.StarExpr); ok {
+		typ = syntaxDeclType(ptr.X)
+	}
+	if idx, ok := typ.(*ast.IndexExpr); ok {
+		name := gateMember(f, idx.X, mygoUIImportPath)
+		return name == "Signal" || name == "Memo"
+	}
+	return false
+}
+
+func drawAnimationWrite(f productionFile, sel *ast.SelectorExpr) bool {
+	switch sel.Sel.Name {
+	case "Set", "Stop", "Jump", "Animate", "Play":
+		if sdkMethod(f, sel, "Animated") || sdkMethod(f, sel, "AnimatedColor") {
+			return true
+		}
+		if f.info == nil {
+			name := drawConstructor(f, sel.X)
+			return name == "NewAnimated" || name == "NewAnimatedColor"
+		}
+	}
+	return false
+}
+
+// A posted callback executes after painting. Its arguments are still evaluated
+// here, as are immediately invoked closures.
+func deferredDrawBody(f productionFile, lit *ast.FuncLit, parents []ast.Node) bool {
+	for i := len(parents) - 1; i >= 0; i-- {
+		switch x := parents[i].(type) {
+		case *ast.ParenExpr:
+			continue
+		case *ast.CallExpr:
+			sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr)
+			return ok && (sel.Sel.Name == "Post" || sel.Sel.Name == "After") &&
+				len(x.Args) != 0 && ast.Unparen(x.Args[len(x.Args)-1]) == lit && drawContext(f, sel)
+		}
+		break
+	}
+	return false
+}
+
 func drawProblems(f productionFile) []string {
 	var out []string
 	seen := map[*ast.CallExpr]bool{}
 	for _, lit := range drawCallbacks(f) {
 		ast.PreorderStack(lit.Body, nil, func(n ast.Node, parents []ast.Node) bool {
+			if nested, ok := n.(*ast.FuncLit); ok && deferredDrawBody(f, nested, parents) {
+				return false
+			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok || seen[call] {
+				return true
+			}
+			seen[call] = true
+			if gateMember(f, call.Fun, mygoUIImportPath) == "OnFrame" {
+				out = append(out, "draw callback starts a frame loop")
 				return true
 			}
 			sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
@@ -135,15 +254,19 @@ func drawProblems(f productionFile) []string {
 			}
 			name := sel.Sel.Name
 			switch {
-			case (name == "Invalidate" || name == "Services" || name == "AnimationFrame") && sdkMethod(f, sel, "Context"):
+			case (name == "WriteClipboard" || name == "OpenURL" || name == "SetTheme") && drawContext(f, sel):
 				out = append(out, "draw callback calls Context."+name)
+			case drawReactiveWrite(f, sel):
+				out = append(out, "draw callback writes reactive state via "+name)
+			case drawAnimationWrite(f, sel):
+				out = append(out, "draw callback changes animation via "+name)
 			case name != "Valid" && sdkMethod(f, sel, "Element"):
-				recv := sel.X
-				if sdkMethodExpression(f, sel, "Element") && len(call.Args) > 0 {
-					recv = call.Args[0]
+				if name == "Focus" || name == "Repaint" {
+					out = append(out, "draw callback calls Element."+name)
 				}
-				key := gateBinding(f, recv)
-				if pos := enclosingBindingPos(key); pos.IsValid() && pos < lit.Pos() && !validityGuard(f, n, parents, key) {
+				recv := drawReceiver(f, call, sel)
+				key := drawBinding(f, recv)
+				if pos := enclosingBindingPos(key.root); pos.IsValid() && pos < lit.Pos() && !validityGuard(f, n, parents, key) {
 					out = append(out, "draw callback uses captured "+types.ExprString(recv)+"."+name+" without Valid")
 				}
 			case eventField(name):
@@ -159,7 +282,6 @@ func drawProblems(f productionFile) []string {
 					}
 				}
 			}
-			seen[call] = true
 			return true
 		})
 	}
@@ -182,24 +304,92 @@ func TestDrawBoundaryFixtures(t *testing.T) {
  type opts struct {OnPaint func()}
  type other struct{}
  func (other) Draw(func(*Painter,Rect)){}
- func f(c *Context, s Services, output, child Element, ref Handle, o opts){
-  other{}.Draw(func(*Painter,Rect){c.Invalidate()})
-  output.Draw(func(*Painter,Rect){
-   func(){c.Invalidate()}()
+ func f(c *Context, output, child Element, o opts, state *Signal[int], anim *Animated){
+  other{}.Draw(func(*Painter,Rect){c.WriteClipboard("copy")})
+  output.Draw(func(p *Painter, _ Rect){
+   func(){c.WriteClipboard("copy")}()
    o.OnPaint()
    child.Bounds()
    if child.Valid(){child.Bounds()}
    if !child.Valid(){return}
    child.Bounds()
-   child:=c.Resolve(ref)
+   child:=Element{}
    child.Bounds()
-   s.Invalidate()
+   p.RepaintNext()
+   c.Post(func(){state.Set(1); anim.Stop(); o.OnPaint()})
   })
-  output.DrawObjects(func(*Painter,int,Rect){_ = c.Services()})
-  output.DrawOver(func(*Painter,Rect){c.AnimationFrame()})
+  paint := func(*Painter,Rect){
+   state.Set(1)
+   anim.Stop()
+   if output.Valid(){output.Focus(); output.Repaint()}
+  }
+  output.DrawOver(paint)
+  RichText(func(){Box().Draw(func(*Painter,Rect){OnFrame(func(Frame)bool{return false})})})
  }`, func(t *testing.T, f productionFile) {
-		if got := drawProblems(f); len(got) != 5 {
-			t.Errorf("draw diagnostics = %v, want 5", got)
+		want := []string{
+			"draw callback calls Context.WriteClipboard",
+			"draw callback calls option OnPaint",
+			"draw callback uses captured child.Bounds without Valid",
+			"draw callback writes reactive state via Set",
+			"draw callback changes animation via Stop",
+			"draw callback calls Element.Focus",
+			"draw callback calls Element.Repaint",
+			"draw callback starts a frame loop",
+		}
+		if got := drawProblems(f); !slices.Equal(got, want) {
+			t.Errorf("draw diagnostics = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDrawBoundaryValidity(t *testing.T) {
+	fixtureTracks(t, `import sdk "github.com/egoist/mygo/ui"
+	type pair struct { left, right sdk.Element }
+	func build(out sdk.Element, items pair, other sdk.Element, enabled bool) {
+		out.DrawOver(func(*sdk.Painter, sdk.Rect) {
+			if items.left.Valid() && items.left.FocusVisible() {
+				items.right.LayoutBounds()
+			}
+			if !other.Valid() || !other.FocusVisible() { return }
+			sdk.Element.Bounds(other)
+			if enabled || items.left.Valid() { items.left.Bounds() }
+			if !sdk.Element.Valid(items.right) { return }
+			sdk.Element.LayoutBounds(items.right)
+		})
+	}`, func(t *testing.T, f productionFile) {
+		want := []string{
+			"draw callback uses captured items.right.LayoutBounds without Valid",
+			"draw callback uses captured items.left.Bounds without Valid",
+		}
+		if got := drawProblems(f); !slices.Equal(got, want) {
+			t.Errorf("draw diagnostics = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDrawBoundaryReactiveBindings(t *testing.T) {
+	fixtureTracks(t, `import sdk "github.com/egoist/mygo/ui"
+	type local struct{}
+	func(local) Set(int){}
+	func(local) Post(run func()){run()}
+	func render() {
+		c := sdk.Current()
+		s := sdk.NewSignal[int](0).OwnedWrite()
+		a := sdk.NewAnimated(0, sdk.Animation{})
+		sdk.Box().Draw(func(*sdk.Painter, sdk.Rect) {
+			c.Post(func(){s.Set(1); a.Stop()})
+			sdk.Current().After(0, func(){s.Notify()})
+			local{}.Set(2)
+			local{}.Post(func(){s.Update(func(n int) int {return n+1})})
+			a.Jump(1)
+		})
+	}`, func(t *testing.T, f productionFile) {
+		want := []string{
+			"draw callback writes reactive state via Update",
+			"draw callback changes animation via Jump",
+		}
+		if got := drawProblems(f); !slices.Equal(got, want) {
+			t.Errorf("draw diagnostics = %v, want %v", got, want)
 		}
 	})
 }

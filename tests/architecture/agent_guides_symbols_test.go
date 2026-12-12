@@ -55,6 +55,7 @@ var cachedPublicUITypeIndex = sync.OnceValues(func() (*publicUITypeIndex, error)
 
 	for alias, importPath := range map[string]string{
 		"ui":     "github.com/egoist/mygo/ui",
+		"style":  "github.com/egoist/mygo/style",
 		"editor": "github.com/egoist/mygo/ui/editor",
 	} {
 		if pkgIndex.exports[importPath] != "" {
@@ -632,6 +633,11 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 			body:     "Populate `chart.AreaChartSeries.Values`, `AreaChartPoint.Label`, and `chart.AreaChartSeries{ID: \"cpu\", Label: \"CPU\", Values: vals}`.",
 		},
 		{
+			name:     "SDK color signal",
+			packages: []string{"ui/colorpicker"},
+			body:     "Bind `*ui.Signal[style.Color]`.",
+		},
+		{
 			name:     "valid keyed composite literal with nested struct",
 			packages: []string{"ui/button"},
 			body:     "Pass `button.Options{Style: button.Style{Variant: button.Primary}}` to `button.Button(c, \"Save\", button.Options{Style: button.Style{Variant: button.Primary}})`.",
@@ -692,6 +698,12 @@ func TestAgentGuidesSymbolValidation(t *testing.T) {
 			packages:  []string{"ui/helptip"},
 			body:      "Use `helptip.Trigger*`.",
 			wantError: "wildcard symbol",
+		},
+		{
+			name:      "invalid SDK style type",
+			packages:  []string{"ui/colorpicker"},
+			body:      "Bind `*ui.Signal[style.NotAColor]`.",
+			wantError: "unknown exported symbol style.NotAColor",
 		},
 		{
 			name:      "unknown package qualifier rejected",

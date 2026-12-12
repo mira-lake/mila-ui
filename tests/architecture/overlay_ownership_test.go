@@ -3,7 +3,6 @@ package architecture_test
 import (
 	"go/ast"
 	"go/types"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -60,37 +59,10 @@ func typedOverlayUses(node ast.Node, info *types.Info) int {
 // Count the SDK function itself so assigning or passing it still requires
 // ownership. Parse with object resolution to distinguish a shadowing local.
 func rawOverlayUses(file *ast.File) int {
-	names := map[string]bool{}
-	for _, spec := range file.Imports {
-		path, _ := strconv.Unquote(spec.Path.Value)
-		if path == mygoUIImportPath {
-			name := "ui"
-			if spec.Name != nil {
-				name = spec.Name.Name
-			}
-			if name != "_" {
-				names[name] = true
-			}
-		}
-	}
-	if len(names) == 0 {
-		return 0
-	}
+	imports := importedNames(file)
 	var count int
-	if names["."] {
-		for _, id := range file.Unresolved {
-			if id.Name == "Overlay" {
-				count++
-			}
-		}
-	}
-	for n := range ast.Preorder(file) {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != "Overlay" {
-			continue
-		}
-		pkg, ok := ast.Unparen(sel.X).(*ast.Ident)
-		if ok && pkg.Obj == nil && names[pkg.Name] {
+	for ref := range controlReferences(file) {
+		if syntaxImportMember(ref, imports, mygoUIImportPath) == "Overlay" {
 			count++
 		}
 	}
@@ -102,17 +74,18 @@ func TestRawOverlayUses(t *testing.T) {
 		name, imports, body string
 		want                int
 	}{
-		{"direct", `import "github.com/egoist/mygo/ui"`, `ui.Overlay(c, build)`, 1},
-		{"alias", `import sdk "github.com/egoist/mygo/ui"`, `(sdk.Overlay)(c, build)`, 1},
-		{"function value", `import sdk "github.com/egoist/mygo/ui"`, `show := sdk.Overlay; show(c, build)`, 1},
-		{"multiple uses", `import "github.com/egoist/mygo/ui"`, `ui.Overlay(c, build); register(ui.Overlay)`, 2},
-		{"dot", `import . "github.com/egoist/mygo/ui"`, `Overlay(c, build)`, 1},
-		{"dot function value", `import . "github.com/egoist/mygo/ui"`, `register(Overlay); widgets.Overlay(c, build)`, 1},
+		{"direct", `import "github.com/egoist/mygo/ui"`, `ui.Overlay(build)`, 1},
+		{"alias", `import sdk "github.com/egoist/mygo/ui"`, `(sdk.Overlay)(build)`, 1},
+		{"function value", `import sdk "github.com/egoist/mygo/ui"`, `show := sdk.Overlay; show(build)`, 1},
+		{"multiple uses", `import "github.com/egoist/mygo/ui"`, `ui.Overlay(build); register(ui.Overlay)`, 2},
+		{"dot", `import . "github.com/egoist/mygo/ui"`, `Overlay(build)`, 1},
+		{"dot function value", `import . "github.com/egoist/mygo/ui"`, `register(Overlay); widgets.Overlay(build)`, 1},
 		{"field", `import _ "github.com/egoist/mygo/ui"`, `w:=struct{Overlay func()}{build};w.Overlay()`, 0},
 		{"local function", `import _ "github.com/egoist/mygo/ui"`, `Overlay()`, 0},
-		{"other package", `import "example.org/ui"`, `ui.Overlay(c, build)`, 0},
-		{"blank import", `import _ "github.com/egoist/mygo/ui"`, `widgets.Overlay(c, build)`, 0},
-		{"shadowed", `import "github.com/egoist/mygo/ui"`, `ui := widgets; ui.Overlay(c, build)`, 0},
+		{"dot field key", `import . "github.com/egoist/mygo/ui"`, `_ = Element{}; _ = struct{Overlay func()}{Overlay: build}`, 0},
+		{"shared owner", `import "github.com/mira-lake/mila-ui/internal/uishared/overlay"`, `overlay.Owner(nil, nil)`, 0},
+		{"blank import", `import _ "github.com/egoist/mygo/ui"`, `widgets.Overlay(build)`, 0},
+		{"shadowed", `import "github.com/egoist/mygo/ui"`, `ui := widgets; ui.Overlay(build)`, 0},
 		{"dot shadowed", `import . "github.com/egoist/mygo/ui"`, `Overlay := build; Overlay()`, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,35 +100,42 @@ func TestRawOverlayUses(t *testing.T) {
 			if tc.name == "local function" {
 				use = "func Overlay(){}"
 			}
-			src := "package sample\n" + imports + "\n" + use + `
+			src := imports + "\n" + use + `
 // The widget method has the same name as the imported function.
 type widget struct{}
-func(widget) Overlay(int,func()){}
+func(widget) Overlay(func()){}
 var widgets widget
-var c int
 func build(){}
-func register(func(int,func())){}
+func register(func(func())){}
 func draw(){` + tc.body + "}"
-			file, info := runtimeFixture(t, "fixture", src)
-			if got := typedOverlayUses(file, info); got != tc.want {
+			f := packageFixture(t, src)[0]
+			if got := typedOverlayUses(f.file, f.info); got != tc.want {
 				t.Errorf("typed overlay uses = %d, want %d", got, tc.want)
 			}
-			if got := rawOverlayUses(file); got != tc.want {
+			if got := rawOverlayUses(f.file); got != tc.want {
 				t.Fatalf("raw overlay uses = %d, want %d", got, tc.want)
 			}
 		})
 	}
 }
 
+func TestRawOverlayOtherPackage(t *testing.T) {
+	file, info := runtimeFixture(t, "fixture", `package sample
+import "example.org/ui"
+var show = ui.Overlay`)
+	if typedOverlayUses(file, info) != 0 || rawOverlayUses(file) != 0 {
+		t.Fatal("counted another package's Overlay")
+	}
+}
+
 func TestOverlayOwnerReferenceCount(t *testing.T) {
 	const path = "internal/uishared/overlay/owner.go"
 	for count := 0; count <= 2; count++ {
-		src := `package overlay
-import "github.com/egoist/mygo/ui"
+		src := `import "github.com/egoist/mygo/ui"
 var _ ui.Element
 func Owner(){` + strings.Repeat("_=ui.Overlay;", count) + "}"
-		file, info := runtimeFixture(t, "fixture", src)
-		problems := overlayProblems(map[string]productionFile{path: newProductionFile(file, info)})
+		f := packageFixture(t, src)[0]
+		problems := overlayProblems(map[string]productionFile{path: f})
 		if (len(problems) == 0) != (count == 1) {
 			t.Errorf("%d owner references: %v", count, problems)
 		}
@@ -163,10 +143,9 @@ func Owner(){` + strings.Repeat("_=ui.Overlay;", count) + "}"
 }
 
 func TestOverlayOwnerMustBeFunction(t *testing.T) {
-	file, info := runtimeFixture(t, "fixture", `package overlay
-import "github.com/egoist/mygo/ui"
-var Owner = ui.Overlay`)
-	if len(overlayProblems(map[string]productionFile{"internal/uishared/overlay/owner.go": newProductionFile(file, info)})) == 0 {
+	f := packageFixture(t, `import "github.com/egoist/mygo/ui"
+var Owner = ui.Overlay`)[0]
+	if len(overlayProblems(map[string]productionFile{"internal/uishared/overlay/owner.go": f})) == 0 {
 		t.Fatal("variable received the function exemption")
 	}
 }
@@ -179,5 +158,16 @@ func TestOverlayInactiveFile(t *testing.T) {
 	issues := overlayProblems(files)
 	if len(issues) != 2 || !strings.Contains(strings.Join(issues, "\n"), "other_js.go") {
 		t.Fatal(issues)
+	}
+}
+
+func TestOverlayOwnershipOutsideOwner(t *testing.T) {
+	const path = "internal/uishared/overlay/owner.go"
+	f := packageFixture(t, `import sdk "github.com/egoist/mygo/ui"
+func Owner(){ sdk.Overlay(func(){}) }
+func popover(){ sdk.Overlay(func(){}) }`)[0]
+	issues := overlayProblems(map[string]productionFile{path: f})
+	if len(issues) != 1 || !strings.Contains(issues[0], path+" popover") {
+		t.Errorf("expected only the bypass in popover, got %v", issues)
 	}
 }

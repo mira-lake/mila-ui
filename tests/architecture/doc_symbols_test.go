@@ -15,6 +15,8 @@ import (
 	"testing"
 )
 
+var documentMemberReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)+)(\*)?`)
+
 var skillSymbolReference = regexp.MustCompile(`(?:^|[^A-Za-z0-9_./])([a-z][a-z0-9_]*)\.([A-Z][A-Za-z0-9_]*)(\*)?`)
 
 func TestPublicDocumentSymbols(t *testing.T) {
@@ -39,12 +41,16 @@ func TestPublicDocumentSymbols(t *testing.T) {
 	}
 }
 
-// These prose spans describe a migration's old spelling and native MyGo
-// members that share a package name with a Mila UI package.
+// Only the exact previous spellings being explained in the migration
+// guide can refer to removed APIs. Check the replacement like any other text.
 var otherDocumentAPIs = map[string][]string{
-	"docs/architecture/migration.md": {"`button.ButtonOptions{Style: button.ButtonStyle{}}`"},
-	"docs/architecture/sdk-enhancements.md": {
-		"`markdown.CodeBlockView.CopyButton`", "`markdown.Options.Find`", "`markdown.Reveal.Blur`",
+	"docs/architecture/migration.md": {
+		"`button.ButtonOptions{Style: button.ButtonStyle{}}`",
+		"`notification.State.Close(c, id)`",
+		"`menu.ActionMenuState.Armed`",
+		"`card.ToolCallOptions.PixelOutline`",
+		"`messagenav.Options.ReducedMotion`",
+		"`tableofcontents.Options.ReducedMotion`",
 	},
 }
 
@@ -92,8 +98,8 @@ func unknownDocumentSymbols(filename, text string, exports map[string]map[string
 			if !ok || !sel.Sel.IsExported() {
 				return true
 			}
-			id, ok := sel.X.(*ast.Ident)
-			if !ok || id.Obj != nil {
+			id, chain := documentSelector(sel)
+			if id == nil || id.Obj != nil {
 				return true // A field or method on a value declared in the example.
 			}
 			pkg := id.Name
@@ -105,11 +111,61 @@ func unknownDocumentSymbols(filename, text string, exports map[string]map[string
 			} else if explicit || imports.hasLibrary {
 				return true // A host binding outside the documented imports.
 			}
-			fmt.Fprintf(&references, "\n%s.%s", pkg, sel.Sel.Name)
+			fmt.Fprintf(&references, "\n%s.%s", pkg, strings.Join(chain, "."))
 			return true
 		})
 	}
-	return unknownSkillSymbols(filename, references.String(), exports)
+	text = references.String()
+	errs := unknownSkillSymbols(filename, text, exports)
+	seen := map[string]bool{}
+	for _, m := range documentMemberReference.FindAllStringSubmatch(text, -1) {
+		name, chain := m[1], strings.Split(m[2], ".")
+		if m[3] != "" || !exports[name][chain[0]] {
+			continue
+		}
+		idx, err := cachedPublicUITypeIndex()
+		if err != nil {
+			return append(errs, err.Error())
+		}
+		pkg := idx.byPath["ui/"+name]
+		if pkg == nil {
+			continue
+		}
+		obj := pkg.Scope().Lookup(chain[0])
+		if obj == nil {
+			continue
+		}
+		_, problem := walkTypeMemberChain(name+"."+chain[0], obj.Type(), chain[1:])
+		if problem != "" && !seen[problem] {
+			seen[problem] = true
+			errs = append(errs, filename+": "+problem)
+		}
+	}
+	return errs
+}
+
+// Unwrap method expressions such as (*pkg.State).Close. A local receiver
+// or a call result belongs to the example, outside the package namespace.
+func documentSelector(expr ast.Expr) (*ast.Ident, []string) {
+	var chain []string
+	for {
+		switch x := ast.Unparen(expr).(type) {
+		case *ast.Ident:
+			slices.Reverse(chain)
+			return x, chain
+		case *ast.SelectorExpr:
+			chain = append(chain, x.Sel.Name)
+			expr = x.X
+		case *ast.StarExpr:
+			expr = x.X
+		case *ast.IndexExpr:
+			expr = x.X
+		case *ast.IndexListExpr:
+			expr = x.X
+		default:
+			return nil, nil
+		}
+	}
 }
 
 func isImportBlock(file *ast.File) bool {
@@ -367,6 +423,29 @@ func draw() {
 			got := unknownDocumentSymbols("sample.md", tc.text, exports)
 			if len(got) != 1 || !strings.Contains(got[0], "chart.Missing") {
 				t.Errorf("symbol errors = %v, want only chart.Missing", got)
+			}
+		})
+	}
+}
+
+func TestDocumentSymbolMembers(t *testing.T) {
+	exports := loadPublicUIExports(t)
+	for _, tc := range []struct{ name, text string }{
+		{"prose", "Use `motion.FramePace.Cap` and `motion.FramePace.NoSuchMethod`."},
+		{"alias", `~~~go
+import pace "github.com/mira-lake/mila-ui/ui/motion"
+~~~
+~~~go
+_ = pace.FramePace.NoSuchMethod
+_ = pace.FramePace.EffectiveFPS
+~~~
+`},
+		{"pointer expression", "~~~go\n_ = (*motion.FramePace).NoSuchMethod\n~~~\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := unknownDocumentSymbols("sample.md", tc.text, exports)
+			if len(got) != 1 || !strings.Contains(got[0], "motion.FramePace") || !strings.Contains(got[0], "NoSuchMethod") {
+				t.Fatalf("expected one missing method, got %v", got)
 			}
 		})
 	}

@@ -6,7 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
-	"maps"
+	"iter"
 	"os"
 	"path"
 	"path/filepath"
@@ -21,17 +21,13 @@ const choiceInputImportPath = modulePath + "/internal/uishared/choiceinput"
 // baseControlReuseBudget records the per-package ceiling of direct native
 // control-primitive references outside their owning L1 packages:
 //
-//   - rawButton:    references to ui.Button (hard-locked to 0 everywhere)
+//   - rawButton:    native styled buttons (hard-locked to 0 everywhere)
 //   - buttonBase:   references to ui.ButtonBase outside ui/button (structural
 //     rows, cells, triggers, and bespoke geometric surfaces only)
-//   - rawTextInput: references to ui.TextInputBase, ui.TextInput,
-//     ui.TextAreaBase, or ui.TextArea outside ui/input and ui/textarea
-//   - rawChoice:    references to native single-choice constructors
-//     (ui.CheckboxBase, ui.SwitchBase, ui.ToggleBase, ui.RadioBase,
-//     ui.Checkbox, ui.Switch, ui.Toggle, ui.Radio), internal/uishared/choiceinput
-//     helpers (Checkbox, CheckboxState, Switch, Toggle, Radio), or choice roles
-//     (ui.RoleCheckBox, ui.RoleSwitch, ui.RoleRadio, ui.RoleToggleButton)
-//     outside owning choice packages
+//   - rawTextInput: signal- and buffer-backed native editors outside
+//     ui/input and ui/textarea
+//   - rawChoice: native choice controls, choiceinput helpers and choice
+//     roles outside their owning packages
 type baseControlReuseBudget struct {
 	rawButton    int
 	buttonBase   int
@@ -59,7 +55,6 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
 	"composer":           {buttonBase: 5, rawChoice: 5},    // structural rows/cards; permission radio tile, speed/fast pill switches, and choiceface-backed scope checkbox rows
-	"diffviewer":         {buttonBase: 2},                  // collapsible section header and file row trigger
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
 	"filter":             {buttonBase: 1},                  // click-menu option row container
@@ -71,20 +66,17 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"messagenav":         {buttonBase: 2},                  // directory and rail row targets
 	"meter":              {buttonBase: 2, rawChoice: 4},    // category read row/disclosure and stacked-bar / legend inspection toggle cells
 	"notificationcenter": {buttonBase: 2},                  // animated vector bell trigger and disclosure row (StyleFace)
-	"pathpicker":         {buttonBase: 1},                  // multi-column directory entry row container
 	"picker":             {buttonBase: 3},                  // popup search and tree dropdown triggers
 	"quotapool":          {buttonBase: 2},                  // circular water pool surface and rail scroll capsule
 	"recorder":           {buttonBase: 2},                  // animated anchor and inline recording controls
 	"reorderlist":        {buttonBase: 1},                  // drag-handle grip target
 	"scrollprogress":     {buttonBase: 1},                  // circular scroll-to-top ring control
-	"searchresults":      {buttonBase: 1},                  // result match row container
 	"sidebar":            {buttonBase: 2},                  // action row and workspace tree row
 	"slider":             {buttonBase: 1},                  // reasoning scale tick anchor
-	"speechbubble":       {buttonBase: 1},                  // attachment tile
 	"split":              {buttonBase: 1},                  // native window caption control buttons
 	"spoiler":            {buttonBase: 1},                  // click-to-reveal masked text span
 	"tableofcontents":    {buttonBase: 1},                  // outline navigation item row
-	"tag":                {buttonBase: 3, rawChoice: 1},    // L1 peer package: close target, animated pill surfaces, and checkable tag
+	"tag":                {buttonBase: 2, rawChoice: 1},    // close target, animated pill and checkable tag
 	"taginput":           {buttonBase: 1, rawTextInput: 1}, // embedded tag chip-bar container and inline draft input
 	"taskcard":           {buttonBase: 1},                  // collapsible card disclosure header
 	"terrain":            {buttonBase: 1},                  // interactive 3D terrain canvas surface
@@ -119,7 +111,8 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 	files := productionFiles(t)
 	uiActual := map[string]baseControlReuseBudget{}
 	showcaseActual := map[string]baseControlReuseBudget{}
-	checkedShell := map[string]bool{}
+	const usagePath = "internal/gallery/browser_usage.go"
+	usageFile := files[usagePath].file
 
 	for filename, f := range files {
 		switch {
@@ -147,7 +140,6 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 			sum.rawChoice += got.rawChoice
 			showcaseActual[pkg] = sum
 		case isGalleryShellFile(filename):
-			checkedShell[filename] = true
 			if got := scanFileBaseControlPrimitives(f, ""); got != (baseControlReuseBudget{}) {
 				t.Errorf("%s: direct native control primitives %+v must be zero in gallery shell; compose public ui/* components instead", filename, got)
 			}
@@ -173,13 +165,16 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 	// Also scan any non-active build variants in gallery shell file families via
 	// syntax-only parsing when they were not already covered with type info.
 	for _, rel := range galleryShellDiskFiles(t) {
-		if checkedShell[rel] {
+		if _, checked := files[rel]; checked {
 			continue
 		}
 		fset := token.NewFileSet()
 		parsed, err := parser.ParseFile(fset, filepath.Join("../..", filepath.FromSlash(rel)), nil, 0)
 		if err != nil {
 			t.Fatalf("parse %s: %v", rel, err)
+		}
+		if rel == usagePath {
+			usageFile = parsed
 		}
 		if got := scanFileBaseControlPrimitives(productionFile{file: parsed}, ""); got != (baseControlReuseBudget{}) {
 			t.Errorf("%s: direct native control primitives %+v must be zero in gallery shell; compose public ui/* components instead", rel, got)
@@ -188,11 +183,10 @@ func TestBaseControlReuseRatchet(t *testing.T) {
 
 	// Check displayed Go usage snippets in internal/gallery/browser_usage.go so
 	// documented examples never regress back to legacy raw control primitives.
-	usageFile, ok := files["internal/gallery/browser_usage.go"]
-	if !ok {
+	if usageFile == nil {
 		t.Fatal("missing internal/gallery/browser_usage.go in production files")
 	}
-	for _, msg := range checkGalleryUsageSnippets(usageFile.file) {
+	for _, msg := range checkGalleryUsageSnippets(usageFile) {
 		t.Error(msg)
 	}
 }
@@ -227,6 +221,25 @@ func galleryShellDiskFiles(t *testing.T) []string {
 	return out
 }
 
+// Only unresolved identifiers can refer to dot imports. Method declarations
+// may also have a nil Obj, and struct literal keys are not imported names.
+func controlReferences(file *ast.File) iter.Seq[ast.Expr] {
+	return func(yield func(ast.Expr) bool) {
+		unresolved := make(map[*ast.Ident]bool, len(file.Unresolved))
+		for _, id := range file.Unresolved {
+			unresolved[id] = true
+		}
+		for ref := range referenceExpressions(file) {
+			if id, ok := ref.(*ast.Ident); ok && !unresolved[id] {
+				continue
+			}
+			if !yield(ref) {
+				return
+			}
+		}
+	}
+}
+
 func scanFileBaseControlPrimitives(f productionFile, uiPkg string) baseControlReuseBudget {
 	var b baseControlReuseBudget
 	if f.info != nil {
@@ -254,83 +267,36 @@ func scanFileBaseControlPrimitives(f productionFile, uiPkg string) baseControlRe
 		return b
 	}
 
-	imports := maps.Collect(fileImports(f.file))
-	dotUI, dotChoice := fileDotImports(f.file)
-	scanSyntaxNode(f.file, imports, dotUI, dotChoice, uiPkg, &b)
+	imports := f.importNames()
+	for ref := range controlReferences(f.file) {
+		if name := syntaxImportMember(ref, imports, mygoUIImportPath); name != "" {
+			recordPrimitiveRef(&b, mygoUIImportPath, name, uiPkg)
+			recordRoleRef(&b, mygoUIImportPath, name, uiPkg)
+		} else if name := syntaxImportMember(ref, imports, choiceInputImportPath); name != "" {
+			recordPrimitiveRef(&b, choiceInputImportPath, name, uiPkg)
+		}
+	}
 	return b
-}
-
-func scanSyntaxNode(root ast.Node, imports map[string]string, dotUI, dotChoice bool, uiPkg string, b *baseControlReuseBudget) {
-	if root == nil {
-		return
-	}
-	ast.Inspect(root, func(n ast.Node) bool {
-		switch x := n.(type) {
-		case *ast.SelectorExpr:
-			if id, ok := x.X.(*ast.Ident); ok {
-				if pkgPath, ok := imports[id.Name]; ok {
-					recordPrimitiveRef(b, pkgPath, x.Sel.Name, uiPkg)
-					recordRoleRef(b, pkgPath, x.Sel.Name, uiPkg)
-					return false
-				}
-			}
-			// Recurse into receiver expression x.X (e.g. ButtonBase(c).Role(...))
-			// while skipping x.Sel so field/method names never collide with dot imports.
-			scanSyntaxNode(x.X, imports, dotUI, dotChoice, uiPkg, b)
-			return false
-		case *ast.KeyValueExpr:
-			// Struct field keys like Options{Button: ...} are not value references.
-			scanSyntaxNode(x.Value, imports, dotUI, dotChoice, uiPkg, b)
-			return false
-		case *ast.Ident:
-			before := *b
-			if dotUI {
-				recordPrimitiveRef(b, mygoUIImportPath, x.Name, uiPkg)
-				recordRoleRef(b, mygoUIImportPath, x.Name, uiPkg)
-			}
-			if dotChoice && *b == before {
-				recordPrimitiveRef(b, choiceInputImportPath, x.Name, uiPkg)
-			}
-		}
-		return true
-	})
-}
-
-func fileDotImports(file *ast.File) (dotUI, dotChoice bool) {
-	for _, imp := range file.Imports {
-		if imp.Name == nil || imp.Name.Name != "." {
-			continue
-		}
-		pkgPath, err := strconv.Unquote(imp.Path.Value)
-		if err != nil {
-			continue
-		}
-		switch pkgPath {
-		case mygoUIImportPath:
-			dotUI = true
-		case choiceInputImportPath:
-			dotChoice = true
-		}
-	}
-	return dotUI, dotChoice
 }
 
 func recordPrimitiveRef(b *baseControlReuseBudget, pkgPath, name, uiPkg string) {
 	switch pkgPath {
 	case mygoUIImportPath:
 		switch name {
-		case "Button":
+		case "Button", "PrimaryButton", "SplitButton", "PrimarySplitButton", "MenuButton", "PopoverMenuButton":
 			b.rawButton++
 		case "ButtonBase":
 			if !buttonBaseOwners[uiPkg] {
 				b.buttonBase++
 			}
-		case "TextInputBase", "TextInput", "TextAreaBase", "TextArea":
+		case "TextInputBase", "TextInput", "TextInputBuffer", "TextInputBufferBase",
+			"TextAreaBase", "TextArea", "TextAreaBuffer", "TextAreaBufferBase",
+			"SearchField", "Autocomplete", "Combobox":
 			if !rawTextInputOwners[uiPkg] {
 				b.rawTextInput++
 			}
 		case "CheckboxBase", "SwitchBase", "ToggleBase", "RadioBase",
-			"Checkbox", "Switch", "Toggle", "Radio":
+			"Checkbox", "CheckboxState", "CheckboxStateBase", "Switch", "Toggle", "Radio", "Segmented", "SegmentedBase":
 			if !rawChoiceOwners[uiPkg] {
 				b.rawChoice++
 			}
@@ -403,7 +369,7 @@ func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBud
 	checkMetric := func(pkg, name string, got, limit int, hint string) {
 		if got > limit {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: %s = %d exceeds base-control reuse ceiling %d; %s (if this is a verified structural container or trigger, document it beside the call and update baseControlReuseBudgets)",
+				"ui/%s: %s = %d exceeds base-control reuse ceiling %d; %s",
 				pkg, name, got, limit, hint))
 		} else if got < limit {
 			errs = append(errs, fmt.Sprintf(
@@ -422,7 +388,7 @@ func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBud
 		limit := budgets[pkg]
 		if got.rawButton > 0 {
 			errs = append(errs, fmt.Sprintf(
-				"ui/%s: rawButton = %d; ui.Button is permanently disallowed outside tests (use button.Button or button.IconButton instead)",
+				"ui/%s: rawButton = %d; native styled buttons are permanently disallowed outside tests (use button.Button or button.IconButton instead)",
 				pkg, got.rawButton))
 		}
 		checkMetric(pkg, "buttonBase", got.buttonBase, limit.buttonBase, "reuse or extend ui/button instead of hand-drawing ui.ButtonBase")
@@ -456,67 +422,49 @@ func checkBaseControlReuseBudgets(actual, budgets map[string]baseControlReuseBud
 // constructors, usage snippets, shell file family matching) and downward-only /
 // anti-stale budget enforcement.
 func TestBaseControlReuseScannerAndChecker(t *testing.T) {
-	const aliasedSrc = `package sample
-
-import (
+	fixtureTracks(t, `import (
 	myui "github.com/egoist/mygo/ui"
 	ci "github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 )
 
 func pass(fn any) {}
 
-func build(c *myui.Context, text *string, on *bool, sel *int) {
-	_ = myui.Button(c, "Legacy")
-	_ = myui.ButtonBase(c).Role(myui.RoleCheckBox)
+func build(text *myui.Signal[string], on *myui.Signal[bool], sel *myui.Signal[int]) {
+	_ = myui.Button("Save")
+	_ = myui.ButtonBase().Role(myui.RoleCheckBox)
 	makeField := myui.TextInputBase
-	_ = makeField(c, text)
+	_ = makeField(text)
 	pass(myui.TextArea)
-	_ = myui.ToggleBase(c, on)
-	_ = myui.RadioBase(c, sel, 1)
-	_ = ci.Switch(c, on, false)
-	_ = ci.CheckboxState(c, nil, false)
-	_ = ci.Radio[int](c, sel, 1, false)
-}
-`
-	fset := token.NewFileSet()
-	aliasedFile, err := parser.ParseFile(fset, "sample.go", aliasedSrc, 0)
-	if err != nil {
-		t.Fatalf("parse aliased fixture: %v", err)
-	}
+	_ = myui.ToggleBase(on)
+	_ = myui.RadioBase(sel, 1)
+	_ = ci.Switch(on, nil)
+	_ = ci.CheckboxState(nil, nil)
+	_ = ci.Radio[int](sel, 1, nil)
+}`, func(t *testing.T, f productionFile) {
+		for pkg, want := range map[string]baseControlReuseBudget{
+			"sample": {rawButton: 1, buttonBase: 1, rawTextInput: 2, rawChoice: 6},
+			"button": {rawButton: 1, rawTextInput: 2},
+			"input":  {rawButton: 1, buttonBase: 1, rawChoice: 6},
+		} {
+			if got := scanFileBaseControlPrimitives(f, pkg); got != want {
+				t.Errorf("scan(%s) = %+v, want %+v", pkg, got, want)
+			}
+		}
+	})
 
-	got := scanFileBaseControlPrimitives(productionFile{file: aliasedFile}, "sample")
-	want := baseControlReuseBudget{rawButton: 1, buttonBase: 1, rawTextInput: 2, rawChoice: 6}
-	if got != want {
-		t.Fatalf("scanFileBaseControlPrimitives(sample) = %+v, want %+v", got, want)
-	}
-	// Owning packages exempt their own native primitive while still rejecting ui.Button.
-	if gotBtn := scanFileBaseControlPrimitives(productionFile{file: aliasedFile}, "button"); gotBtn != (baseControlReuseBudget{rawButton: 1, rawTextInput: 2}) {
-		t.Fatalf("scanFileBaseControlPrimitives(button) = %+v, want rawButton=1 rawTextInput=2", gotBtn)
-	}
-	if gotInp := scanFileBaseControlPrimitives(productionFile{file: aliasedFile}, "input"); gotInp != (baseControlReuseBudget{rawButton: 1, buttonBase: 1, rawChoice: 6}) {
-		t.Fatalf("scanFileBaseControlPrimitives(input) = %+v, want rawButton=1 buttonBase=1 rawChoice=6", gotInp)
-	}
-
-	// Dot-imported constructors and role constants must still be detected cleanly.
-	const dotSrc = `package dotsample
-
-import (
-	. "github.com/egoist/mygo/ui"
-	. "github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
-)
-
-func build(c *Context, sel *int) {
-	_ = ButtonBase(c).Role(RoleToggleButton)
-	_ = Radio[int](c, sel, 1, false)
-}
-`
-	dotFile, err := parser.ParseFile(fset, "dotsample.go", dotSrc, 0)
-	if err != nil {
-		t.Fatalf("parse dot fixture: %v", err)
-	}
-	if gotDot := scanFileBaseControlPrimitives(productionFile{file: dotFile}, "dotsample"); gotDot != (baseControlReuseBudget{buttonBase: 1, rawChoice: 2}) {
-		t.Fatalf("scanFileBaseControlPrimitives(dot) = %+v, want buttonBase=1 rawChoice=2", gotDot)
-	}
+	fixtureTracks(t, `import . "github.com/egoist/mygo/ui"
+type custom struct{}
+func (custom) ButtonBase(){}
+func build(sel *Signal[int]) {
+	_ = ButtonBase().Role(RoleToggleButton)
+	_ = Radio[int](sel, 1, "One")
+	ButtonBase := func(){}
+	ButtonBase()
+}`, func(t *testing.T, f productionFile) {
+		if got := scanFileBaseControlPrimitives(f, "sample"); got != (baseControlReuseBudget{buttonBase: 1, rawChoice: 2}) {
+			t.Errorf("dot import = %+v", got)
+		}
+	})
 
 	// Gallery shell family matcher must cover split shell files and exclude tests.
 	for _, tc := range []struct {
@@ -538,13 +486,11 @@ func build(c *Context, sel *int) {
 	}
 
 	// Usage snippet checker must reject legacy raw primitives (former surface snippet regression).
-	legacySurface := `c.Key("draft")
-input.StyleInput(c, ui.TextInput(c, &state.Draft)).Label("Note")`
-	if got := scanUsageSnippet(legacySurface); got.rawTextInput != 1 {
-		t.Fatalf("scanUsageSnippet(legacySurface) = %+v, want rawTextInput=1", got)
+	rawSurface := `input.StyleInput(ui.TextInput(state.Draft)).Label("Note")`
+	if got := scanUsageSnippet(rawSurface); got.rawTextInput != 1 {
+		t.Fatalf("scanUsageSnippet(rawSurface) = %+v, want rawTextInput=1", got)
 	}
-	cleanSurface := `c.Key("draft")
-input.Input(c, &state.Draft, input.Options{Label: "Note"})`
+	cleanSurface := `input.Input(state.Draft, input.Options{Label: "Note"})`
 	if got := scanUsageSnippet(cleanSurface); got != (baseControlReuseBudget{}) {
 		t.Fatalf("scanUsageSnippet(cleanSurface) = %+v, want zero", got)
 	}
@@ -566,4 +512,56 @@ input.Input(c, &state.Draft, input.Options{Label: "Note"})`
 	if len(errs) != 6 {
 		t.Fatalf("checkBaseControlReuseBudgets returned %d errors (%v), want 6", len(errs), errs)
 	}
+}
+
+func TestBaseControlReuseReactiveControls(t *testing.T) {
+	fixtureTracks(t, `import (
+		sdk "github.com/egoist/mygo/ui"
+		. "github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+		"github.com/mira-lake/mila-ui/ui/button"
+		"github.com/mira-lake/mila-ui/ui/input"
+	)
+	func build() {
+		_ = sdk.PrimaryButton[string]
+		_ = sdk.SplitButton
+		_ = sdk.PrimarySplitButton
+		_ = sdk.MenuButton
+		_ = sdk.PopoverMenuButton
+		_ = button.StyleButton(sdk.ButtonBase(), button.Style{})
+		_ = input.StyleInput(sdk.TextInputBufferBase(nil))
+		_ = sdk.TextInputBuffer
+		_ = sdk.TextAreaBuffer
+		_ = sdk.TextAreaBufferBase
+		_ = sdk.SearchField
+		_ = sdk.Autocomplete[[]string]
+		_ = sdk.Combobox[[]string]
+		_ = sdk.CheckboxState
+		_ = sdk.CheckboxStateBase
+		_ = sdk.SegmentedBase
+		_ = sdk.Segmented
+		_ = Radio[int]
+	}`, func(t *testing.T, f productionFile) {
+		want := baseControlReuseBudget{rawButton: 5, buttonBase: 1, rawTextInput: 7, rawChoice: 5}
+		if got := scanFileBaseControlPrimitives(f, ""); got != want {
+			t.Errorf("scan = %+v, want %+v", got, want)
+		}
+	})
+	fixtureTracks(t, `import (
+		ui "github.com/mira-lake/mila-ui/ui/button"
+		"github.com/mira-lake/mila-ui/ui/input"
+		"github.com/mira-lake/mila-ui/ui/textarea"
+		"github.com/mira-lake/mila-ui/ui/checkbox"
+		"github.com/mira-lake/mila-ui/ui/toggle"
+	)
+	func build() {
+		ui.Button("Save", ui.Options{})
+		input.Input(nil, input.Options{})
+		textarea.TextArea(nil, textarea.Options{})
+		checkbox.Checkbox(nil, checkbox.Options{})
+		toggle.Switch(nil, toggle.SwitchOptions{})
+	}`, func(t *testing.T, f productionFile) {
+		if got := scanFileBaseControlPrimitives(f, ""); got != (baseControlReuseBudget{}) {
+			t.Errorf("public controls counted as native primitives: %+v", got)
+		}
+	})
 }

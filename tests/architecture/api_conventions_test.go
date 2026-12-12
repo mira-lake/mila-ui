@@ -75,7 +75,11 @@ func unclosedResourceFields(typ *types.TypeName) []*types.Var {
 
 func TestResourceOwnerFixtures(t *testing.T) {
 	const source = `package fixture
-import "time"
+import (
+ "time"
+ "github.com/egoist/mygo/ui"
+ "github.com/egoist/mygo/ui/editor"
+)
 type buffer struct{}
 func (*buffer) Close() error { return nil }
 type resources struct { events map[int][]chan int }
@@ -90,6 +94,15 @@ type Alias = Owner
 type Clock = time.Ticker
 type ClockOwner struct { clock *Clock }
 type Node struct { next *Node }
+type Listener struct { Done <-chan struct{} }
+type Producer struct { send chan<- int; done <-chan struct{} }
+type Mixed struct { events chan int; reader ui.Reader[bool]; active *ui.Signal[int] }
+type View struct { picture *ui.Bitmap; ticks []*time.Timer }
+type Invalid struct { events chan int }
+func (*Invalid) Close() bool { return true }
+type Controls struct { find *editor.FindBar; jump *editor.GoToLineBar; cache *buffer }
+type Container struct { nested *Owner }
+type AliasOwner struct { nested Alias }
 `
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "fixture.go", source, parser.SkipObjectResolution)
@@ -105,6 +118,8 @@ type Node struct { next *Node }
 	for name, want := range map[string][]string{
 		"Document": {"cache"}, "Preview": {"images"}, "Controller": {"buffer"}, "Scope": {"events"},
 		"Owner": nil, "Alias": nil, "Clock": nil, "ClockOwner": {"clock"}, "Node": nil,
+		"Listener": nil, "Producer": {"send"}, "Mixed": {"events"}, "View": {"picture", "ticks"},
+		"Invalid": {"events"}, "Controls": {"cache"}, "Container": {"nested"}, "AliasOwner": {"nested"},
 	} {
 		var got []string
 		for _, field := range unclosedResourceFields(pkg.Scope().Lookup(name).(*types.TypeName)) {
@@ -199,7 +214,8 @@ func isResourceClose(obj types.Object) bool {
 
 // Options borrow their host's state, snapshots share images, and request
 // tokens refer back to the owner that validates them. Other fields of these
-// structs still participate in the cleanup contract.
+// structs still participate in the cleanup contract. Mount scopes and
+// previews borrow the host binding or state that created them.
 var borrowedResourceFields = map[string]string{
 	"badge.PresenceAvatarOptions.Image":                 "*" + mygoUIImportPath + ".Bitmap",
 	"composer.AttachmentOptions.Files":                  "*" + milaUIPrefix + "dropzone.State",
@@ -212,6 +228,9 @@ var borrowedResourceFields = map[string]string{
 	"floatingpanel.DraftToken.owner":                    "*" + milaUIPrefix + "floatingpanel.State",
 	"helptip.Options.Scope":                             "*" + milaUIPrefix + "hovercard.Scope",
 	"hovercard.Options.Scope":                           "*" + milaUIPrefix + "hovercard.Scope",
+	"markdown.FocusRailScope.state":                     "*" + milaUIPrefix + "markdown.FocusRailState",
+	"pathpicker.Options.host":                           "*" + milaUIPrefix + "pathpicker.binding",
+	"searchresults.Preview.state":                       "*" + milaUIPrefix + "searchresults.State",
 	"markdown.MediaItem.Picture":                        "*" + mygoUIImportPath + ".Bitmap",
 	"sidebar.SessionHoverCardOptions.Scope":             "*" + milaUIPrefix + "hovercard.Scope",
 	"sidebar.WorktreeHoverCardOptions.Scope":            "*" + milaUIPrefix + "hovercard.Scope",
@@ -220,7 +239,7 @@ var borrowedResourceFields = map[string]string{
 }
 
 func TestBorrowedResourceFieldsExist(t *testing.T) {
-	// A field may only be declared on one SDK track.
+	lookup := compiledUITypeLookup(t)
 	missing := maps.Clone(borrowedResourceFields)
 	uiRoot := filepath.Join(repoRoot(t), "ui")
 	forEachPublicUIType(t, func(_ string, decl *ast.TypeSpec, pos token.Position) {
@@ -235,7 +254,20 @@ func TestBorrowedResourceFieldsExist(t *testing.T) {
 		owner := filepath.ToSlash(dir) + "." + decl.Name.Name + "."
 		for _, field := range fields.Fields.List {
 			for _, name := range field.Names {
-				delete(missing, owner+name.Name)
+				key := owner + name.Name
+				if _, ok := missing[key]; !ok {
+					continue
+				}
+				if typ := lookup(pos.Filename, decl.Name.Name); typ != nil {
+					obj, _, _ := types.LookupFieldOrMethod(typ.Type(), false, typ.Pkg(), name.Name)
+					v, ok := obj.(*types.Var)
+					if !ok || !borrowsResource(typ.Type(), v) {
+						t.Errorf("borrowed resource %s must still have type %s", key, missing[key])
+					} else if !holdsResource(v.Type(), make(map[types.Type]bool)) {
+						t.Errorf("remove the borrowed resource entry for %s: field no longer contains a resource", key)
+					}
+				}
+				delete(missing, key)
 			}
 		}
 	})
@@ -273,9 +305,17 @@ func holdsResource(typ types.Type, seen map[types.Type]bool) bool {
 		return false
 	}
 	seen[typ] = true
+	if ptr, ok := typ.(*types.Pointer); ok {
+		return holdsResource(ptr.Elem(), seen)
+	}
 	if named, ok := typ.(*types.Named); ok {
 		obj := named.Obj()
 		if pkg := obj.Pkg(); pkg != nil {
+			// These editor parts use Close to dismiss a bar and restore
+			// keyboard focus. The editor owns their lifetime.
+			if pkg.Path() == mygoUIImportPath+"/editor" && (obj.Name() == "FindBar" || obj.Name() == "GoToLineBar") {
+				return false
+			}
 			if pkg.Path() == "time" && (obj.Name() == "Timer" || obj.Name() == "Ticker") ||
 				pkg.Path() == mygoUIImportPath && obj.Name() == "Bitmap" {
 				return true
@@ -288,7 +328,8 @@ func holdsResource(typ types.Type, seen map[types.Type]bool) bool {
 	}
 	switch underlying := typ.Underlying().(type) {
 	case *types.Chan:
-		return true
+		// Only the sending side can close a channel.
+		return underlying.Dir() != types.RecvOnly
 	case *types.Pointer:
 		return holdsResource(underlying.Elem(), seen)
 	case *types.Array:

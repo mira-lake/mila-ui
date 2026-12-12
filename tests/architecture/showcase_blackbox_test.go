@@ -13,9 +13,14 @@ import (
 	"testing"
 )
 
-func isStdlibImport(impPath string) bool {
-	first, _, _ := strings.Cut(impPath, "/")
-	return first != "" && !strings.Contains(first, ".")
+func showcaseImportAllowed(path, self string, externalTest bool, std []string) bool {
+	if externalTest && path == self {
+		return true
+	}
+	if strings.Contains("/"+path+"/", "/internal/") || strings.Contains("/"+path+"/", "/vendor/") {
+		return false
+	}
+	return slices.Contains(std, path) || path == sdkRuntimePath || strings.HasPrefix(path, sdkRuntimePath+"/") || strings.HasPrefix(path, milaUIPrefix)
 }
 
 // TestShowcaseBlackBoxImports verifies that standalone showcase packages under
@@ -31,6 +36,8 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 		return
 	}
 
+	std := standardLibraryImports(t, root)
+	std = append(std, standardLibraryImports(t, root, "GOOS=js", "GOARCH=wasm")...)
 	fset := token.NewFileSet()
 	err := filepath.WalkDir(showcaseRoot, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -48,7 +55,7 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 		rel = filepath.ToSlash(rel)
 		pkgRelDir := filepath.ToSlash(filepath.Dir(rel))
 		selfPkg := modulePath + "/" + pkgRelDir
-		isTestFile := strings.HasSuffix(d.Name(), "_test.go")
+		externalTest := strings.HasSuffix(d.Name(), "_test.go") && strings.HasSuffix(file.Name.Name, "_test")
 
 		for _, imp := range file.Imports {
 			impPath, unquoteErr := strconv.Unquote(imp.Path.Value)
@@ -56,12 +63,7 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 				t.Errorf("%s: invalid import literal %s: %v", rel, imp.Path.Value, unquoteErr)
 				continue
 			}
-			switch {
-			case isStdlibImport(impPath):
-			case impPath == "github.com/egoist/mygo" || strings.HasPrefix(impPath, "github.com/egoist/mygo/"):
-			case strings.HasPrefix(impPath, modulePath+"/ui/"):
-			case isTestFile && impPath == selfPkg:
-			default:
+			if !showcaseImportAllowed(impPath, selfPkg, externalTest, std) {
 				t.Errorf("%s: black-box showcase must not import %s (only stdlib, MyGo, and public ui/* APIs are allowed)", rel, impPath)
 			}
 		}
@@ -69,6 +71,33 @@ func TestShowcaseBlackBoxImports(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walk %s: %v", showcaseRoot, err)
+	}
+}
+
+func TestShowcaseImportFixtures(t *testing.T) {
+	const self = modulePath + "/internal/showcase/sample"
+	for _, tc := range []struct {
+		path           string
+		external, want bool
+	}{
+		{"time", false, true},
+		{"vendor/extra", false, false},
+		{"example/module", false, false},
+		{sdkRuntimePath + "/style", false, true},
+		{mygoUIImportPath, true, true},
+		{milaUIPrefix + "theme", false, true},
+		{self, true, true},
+		{self, false, false},
+		{self + "/peer", true, false},
+		{modulePath + "/internal/uishared", true, false},
+		{milaUIPrefix + "sample/internal/private", false, false},
+		{sdkRuntimePath + "/internal/reactive", false, false},
+		{sdkRuntimePath + "extra", false, false},
+		{"example.org/ui", true, false},
+	} {
+		if got := showcaseImportAllowed(tc.path, self, tc.external, []string{"time", "vendor/extra"}); got != tc.want {
+			t.Errorf("allow %q (external test %t) = %t, want %t", tc.path, tc.external, got, tc.want)
+		}
 	}
 }
 
@@ -89,22 +118,37 @@ func showcaseProblems(f productionFile) []string {
 			problems = append(problems, "literal monospace font")
 		}
 	}
+	imports := f.importNames()
 	for _, decl := range f.file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if ok && fn.Recv == nil && fn.Name.Name == "New" && fn.Type.Params.NumFields() == 0 {
-			// Callbacks installed by a constructor still run after initialization.
+			// Only immediate Now calls can seed initial data. A callback, a
+			// saved clock function or a timer outlives the constructor.
+			remaining := wallClockUses(decl, f.info, imports)
+			if remaining == 0 {
+				continue
+			}
 			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				if lit, ok := n.(*ast.FuncLit); ok {
-					if wallClockUses(lit, f.info, nil) > 0 {
+				switch v := n.(type) {
+				case *ast.FuncLit, *ast.GoStmt, *ast.DeferStmt:
+					if count := wallClockUses(n, f.info, imports); count > 0 {
 						problems = append(problems, "wall clock in constructor callback")
+						remaining -= count
 					}
 					return false
+				case *ast.CallExpr:
+					if gateMember(f, v.Fun, "time") == "Now" {
+						remaining--
+					}
 				}
 				return true
 			})
+			if remaining > 0 {
+				problems = append(problems, "non-seed wall clock in constructor")
+			}
 			continue
 		}
-		if wallClockUses(decl, f.info, nil) > 0 {
+		if wallClockUses(decl, f.info, imports) > 0 {
 			problems = append(problems, "wall clock outside seed constructor")
 		}
 	}
@@ -122,20 +166,27 @@ func TestShowcaseConsumerContracts(t *testing.T) {
 }
 
 func TestShowcaseConsumerFixtures(t *testing.T) {
-	const imports = `import (u "github.com/egoist/mygo/ui";"time")`
+	const imports = `import (u "github.com/egoist/mygo/ui";s "github.com/egoist/mygo/style";"time")`
 	for _, tc := range []struct {
-		body string
-		want []string
+		name, body string
+		want       []string
 	}{
-		{`func New()time.Time{return time.Now()};func draw(e u.Element,n float32){e.Radius(n)}`, nil},
-		{`func draw(e u.Element,c u.Color){_=u.Color{A:255};_=c.Alpha(.5);e.Radius(4);_="monospace";_=time.Now()}`, []string{"hardcoded color", "literal monospace font", "radius 4", "static alpha", "wall clock outside seed constructor"}},
-		{`var _ u.Element;func New(){go func(){_=time.Now()}()}`, []string{"wall clock in constructor callback"}},
+		{"seed and binding", `func New()time.Time{return time.Now()};func draw(e u.Element,n float32){e.Style(s.Radius(n))}`, nil},
+		{"style", `func draw(e u.Element,c s.Color){_=s.Color{A:255};_=c.Alpha(.5);e.Style(s.Radius(4));_="monospace";_=time.Now()}`, []string{"hardcoded color", "literal monospace font", "radius 4", "static alpha", "wall clock outside seed constructor"}},
+		{"worker", `var _ u.Element;var _ s.Color;func New(){go func(){_=time.Now()}()}`, []string{"wall clock in constructor callback"}},
+		{"saved clock", `var _ u.Element;var _ s.Color;func New()func()time.Time{return time.Now}`, []string{"non-seed wall clock in constructor"}},
+		{"constructor timer", `var _ u.Element;var _ s.Color;func New(){_=time.After(time.Second)}`, []string{"non-seed wall clock in constructor"}},
+		{"posted callback", `var _ s.Color;func New(){u.Current().Post(func(){_=time.Now()})}`, []string{"wall clock in constructor callback"}},
+		{"window time", `func draw(c *u.Context){_=s.Color{};_=c.Now().Add(time.Second)}`, nil},
+		{"method", `type view struct{el u.Element;ink s.Color};func(view) New(){_=time.Now()}`, []string{"wall clock outside seed constructor"}},
 	} {
-		f := appearanceFixture(t, imports+"\n"+tc.body)
-		p := showcaseProblems(f)
-		slices.Sort(p)
-		if !slices.Equal(p, tc.want) {
-			t.Fatalf("got %v, want %v", p, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			f := appearanceFixture(t, imports+"\n"+tc.body)
+			got := showcaseProblems(f)
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
 	}
 }

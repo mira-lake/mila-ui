@@ -15,66 +15,95 @@ import (
 	"testing"
 )
 
-const officialSuffix = "_official.go"
-const enhancedSuffix = "_enhanced.go"
+const (
+	nativePlatform = "ui/shortcut/platform_native.go"
+	webPlatform    = "ui/shortcut/platform_js.go"
+)
 
 type uiSource struct {
 	syntax *ast.File
 	text   []byte
 }
 
-// TestDualTrackPairContracts checks both SDK variants directly from source.
-func TestDualTrackPairContracts(t *testing.T) {
-	files := map[string]uiSource{}
-	walkPublicUIPackages(t, func(name string, _ *token.FileSet, src uiSource) {
-		if src.text == nil {
+// Check declarations on disk even when the current build excludes the file.
+func TestLibraryBuildManifest(t *testing.T) {
+	walkLibrarySources(t, func(name string, f *ast.File) {
+		if name == nativePlatform || name == webPlatform {
 			return
+		}
+		if problem := portableSourceProblem(name, f); problem != "" {
+			t.Errorf("%s: %s", name, problem)
+		}
+	})
+
+	sources, err := uiSourceFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair := map[string]uiSource{}
+	for _, name := range []string{nativePlatform, webPlatform} {
+		src, ok := sources.files[name]
+		if !ok {
+			continue
 		}
 		// Signature normalization edits its input, so give it a private tree.
 		file, err := parser.ParseFile(token.NewFileSet(), name, src.text, parser.ParseComments|parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
 		}
-		files[name] = uiSource{file, src.text}
-	})
-	for _, problem := range dualTrackProblems(files) {
+		pair[name] = uiSource{file, src.text}
+	}
+	for _, problem := range platformPairProblems(pair) {
 		t.Error(problem)
 	}
 }
 
-func dualTrackProblems(files map[string]uiSource) []string {
-	var problems []string
-	for name, f := range files {
-		suffix, peerSuffix, tag := officialSuffix, enhancedSuffix, "!mila_enhanced"
-		if strings.HasSuffix(name, enhancedSuffix) {
-			suffix, peerSuffix, tag = enhancedSuffix, officialSuffix, "mila_enhanced"
+func portableSourceProblem(name string, f *ast.File) string {
+	// SDK-specific filenames are reserved even without a build directive.
+	if strings.HasSuffix(name, "_offi"+"cial.go") || strings.HasSuffix(name, "_enhan"+"ced.go") {
+		return "use a single implementation for the module SDK"
+	}
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			if constraint.IsGoBuild(c.Text) || constraint.IsPlusBuild(c.Text) {
+				return "unexpected build constraint " + c.Text
+			}
 		}
-		if !hasTrackBuildConstraint(f, tag) {
+	}
+	return ""
+}
+
+func platformPairProblems(files map[string]uiSource) []string {
+	var problems []string
+	for name, tag := range map[string]string{nativePlatform: "!js", webPlatform: "js"} {
+		f, ok := files[name]
+		switch {
+		case !ok:
+			problems = append(problems, "missing platform source "+name)
+		case !hasPlatformConstraint(f, tag):
 			problems = append(problems, fmt.Sprintf("%s: want //go:build %s", name, tag))
 		}
-		peerName := strings.TrimSuffix(name, suffix) + peerSuffix
-		peer, ok := files[peerName]
-		if !ok {
-			problems = append(problems, fmt.Sprintf("%s: missing counterpart %s", name, peerName))
-			continue
+	}
+	if len(problems) == 0 {
+		a, b := files[nativePlatform].syntax, files[webPlatform].syntax
+		if a.Name.Name != b.Name.Name {
+			problems = append(problems, "platform package names differ")
 		}
-		if suffix == officialSuffix {
-			for _, problem := range trackSignatureProblems(f.syntax, peer.syntax) {
-				problems = append(problems, fmt.Sprintf("%s and %s: %s", name, peerName, problem))
-			}
+		for _, problem := range platformSignatureProblems(a, b) {
+			problems = append(problems, fmt.Sprintf("%s and %s: %s", nativePlatform, webPlatform, problem))
 		}
 	}
 	sort.Strings(problems)
 	return problems
 }
 
-func hasTrackBuildConstraint(f uiSource, want string) bool {
+func hasPlatformConstraint(f uiSource, want string) bool {
 	found := false
 	for _, group := range f.syntax.Comments {
-		if group.Pos() > f.syntax.Package {
-			break
-		}
 		for _, comment := range group.List {
+			if constraint.IsPlusBuild(comment.Text) {
+				return false
+			}
 			if !constraint.IsGoBuild(comment.Text) {
 				continue
 			}
@@ -82,10 +111,10 @@ func hasTrackBuildConstraint(f uiSource, want string) bool {
 			prefix := f.text[:comment.Slash-f.syntax.FileStart]
 			line := prefix[bytes.LastIndexByte(prefix, '\n')+1:]
 			if len(bytes.TrimSpace(bytes.TrimPrefix(line, []byte("\ufeff")))) != 0 {
-				continue
+				return false
 			}
 			expr, err := constraint.Parse(comment.Text)
-			if found || err != nil || expr.String() != want {
+			if found || comment.Pos() > f.syntax.Package || err != nil || expr.String() != want {
 				return false
 			}
 			found = true
@@ -94,30 +123,34 @@ func hasTrackBuildConstraint(f uiSource, want string) bool {
 	return found
 }
 
-type trackSignature struct {
+type platformSignature struct {
 	text     string
 	exported bool
 }
 
-// The paired files share every exported function and method, plus every
-// private declaration with the same name and receiver base type on both
-// tracks. A private declaration present on just one track is implementation
-// detail, as in working/text_enhanced.go. Init hooks have no callable name.
-func trackSignatureProblems(official, enhanced *ast.File) []string {
-	a, b := trackSignatures(official), trackSignatures(enhanced)
+// Both platforms provide hostEnv and the same public API. Private helpers
+// may be platform-specific, but shared names must have matching signatures.
+func platformSignatureProblems(native, web *ast.File) []string {
+	a, b := platformSignatures(native), platformSignatures(web)
 	var problems []string
+	if _, ok := a["hostEnv"]; !ok {
+		problems = append(problems, "hostEnv is missing from the native implementation")
+	}
+	if _, ok := b["hostEnv"]; !ok {
+		problems = append(problems, "hostEnv is missing from the web implementation")
+	}
 	for name, sig := range a {
 		peer, shared := b[name]
 		switch {
 		case !shared && sig.exported:
-			problems = append(problems, name+" is missing from the enhanced track")
+			problems = append(problems, name+" is missing from the web implementation")
 		case shared && sig.text != peer.text:
 			problems = append(problems, fmt.Sprintf("%s signature differs (%s vs %s)", name, sig.text, peer.text))
 		}
 	}
 	for name, sig := range b {
 		if _, shared := a[name]; !shared && sig.exported {
-			problems = append(problems, name+" is missing from the official track")
+			problems = append(problems, name+" is missing from the native implementation")
 		}
 	}
 	return problems
@@ -125,8 +158,8 @@ func trackSignatureProblems(official, enhanced *ast.File) []string {
 
 // Compare source types with parameter and result names erased, including
 // names in nested function types. Grouped names still count individually.
-func trackSignatures(f *ast.File) map[string]trackSignature {
-	signatures := map[string]trackSignature{}
+func platformSignatures(f *ast.File) map[string]platformSignature {
+	signatures := map[string]platformSignature{}
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Name.Name == "_" || (fn.Recv == nil && fn.Name.Name == "init") {
@@ -138,12 +171,12 @@ func trackSignatures(f *ast.File) map[string]trackSignature {
 			receiver = fn.Recv.List[0].Type
 			name = embeddedTypeName(receiver) + "." + name
 		}
-		signatures[name] = trackSignature{formatTrackSignature(f, fn.Type, receiver), fn.Name.IsExported()}
+		signatures[name] = platformSignature{formatPlatformSignature(f, fn.Type, receiver), fn.Name.IsExported()}
 	}
 	return signatures
 }
 
-func formatTrackSignature(f *ast.File, signature *ast.FuncType, receiver ast.Expr) string {
+func formatPlatformSignature(f *ast.File, signature *ast.FuncType, receiver ast.Expr) string {
 	qualifiers := maps.Collect(fileImports(f))
 
 	typeParams := map[string]string{}

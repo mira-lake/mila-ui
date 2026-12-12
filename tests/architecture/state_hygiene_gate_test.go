@@ -251,9 +251,30 @@ func callerEditorWrites(f productionFile, fn *ast.FuncDecl) []string {
 	return problems
 }
 
+// Fixed catalogs cannot grow with the number of windows or mounted views.
 var boundedGlobalMaps = map[string]int{
-	"ui/icons/icons.go:cache":         1, // Keys are names from the embedded icon set.
-	"ui/icons/brands/brands.go:cache": 1, // Keys are names from the embedded brand set.
+	"ui/icons/animated_recipes.go:animatedByName": 1, // Built once from the embedded animation registry.
+	"ui/icons/icons.go:cache":                     1, // Keys are names from the embedded icon set.
+	"ui/icons/brands/brands.go:cache":             1, // Keys are names from the embedded brand set.
+}
+
+// Each entry names the declaration that owns the single insertion site.
+// Registries tied to live objects also need a matching removal site.
+var transientGlobalMaps = map[string]int{
+	"internal/uishared/overlay/hub.go:winTables":              1, // Both references are weak. The final slot removes the window.
+	"internal/uishared/codechrome/chrome.go:panelDispatchers": 1, // The active mount restores the editor hooks.
+	"internal/uishared/handlepool/pool.go:heldFocusByWin":     1, // Consuming a ticket or retiring the window drops it.
+	"internal/uishared/hold/hold.go:contextHubs":              1, // Window cleanup drops the weak key.
+	"internal/uishared/mount/mount.go:windows":                1, // The last binding prunes the window.
+	"ui/codeeditor/panel_bindings.go:mounted":                 1, // A new owner retires the old hooks before installing its own.
+	"ui/diffviewer/panel_bindings.go:mounted":                 1, // The active viewer releases its hooks on cleanup.
+	"ui/menu/hold.go:menuHoldHubs":                            1, // Window cleanup drops the weak key.
+	"ui/motion/policy.go:scopes":                              1, // Released by the last reader or provider.
+	"ui/settings/subnav_card.go:cardHosts":                    1, // The synchronous builder defers a matching pop.
+	"ui/status/bar_state.go:barWinTips":                       1, // Weak keys and values with generation-checked cleanup.
+	"ui/table/valuebar_entrance.go:activeTableClocks":         1, // Popped when the table builder returns.
+	"ui/table/valuebar_entrance.go:entranceHosts":             1, // Each mounted reader removes itself on cleanup.
+	"ui/theme/scope.go:scopes":                                1, // The final provider releases the scoped theme.
 }
 
 type globalMap struct {
@@ -419,7 +440,45 @@ func TestNoUnrestoredCallerStateOrUnboundedGlobals(t *testing.T) {
 	for _, global := range syncMaps {
 		t.Errorf("%s uses a package-level sync.Map", global)
 	}
-	checkGateBudget(t, writes, boundedGlobalMaps)
+	limits := maps.Clone(boundedGlobalMaps)
+	maps.Copy(limits, transientGlobalMaps)
+	checkGateBudget(t, writes, limits)
+	for key := range transientGlobalMaps {
+		name, target, _ := strings.Cut(key, ":")
+		f, ok := files[name]
+		if !ok || !hasRegistryRemoval(f, target) {
+			t.Errorf("%s needs a matching delete for retired owners", key)
+		}
+	}
+}
+
+func hasRegistryRemoval(f productionFile, target string) bool {
+	m, ok := globalMapDeclarations("", f)[target]
+	if !ok {
+		return false
+	}
+	for n := range ast.Preorder(f.file) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 2 || !identifierIs(call.Fun, "delete") {
+			continue
+		}
+		id, ok := ast.Unparen(call.Args[0]).(*ast.Ident)
+		if ok && id.Name == target && gateBinding(f, id) == m.object {
+			return true
+		}
+	}
+	return false
+}
+
+func TestRegistryRemovalMatchesOwner(t *testing.T) {
+	fixtureTracks(t, `var slots, stale map[int]int
+ func release(k int){delete(slots,k)}
+ func shadow(stale map[int]int){delete(stale,0)}
+ `, func(t *testing.T, f productionFile) {
+		if !hasRegistryRemoval(f, "slots") || hasRegistryRemoval(f, "stale") {
+			t.Error("deletion must target the registered map")
+		}
+	})
 }
 
 func TestStateHygieneFixtures(t *testing.T) {

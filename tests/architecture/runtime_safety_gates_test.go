@@ -19,18 +19,56 @@ func namedType(typ types.Type, path, name string) bool {
 }
 
 func sdkType(typ types.Type, name string) bool {
+	return runtimeNamed(typ, mygoUIImportPath, name)
+}
+
+const (
+	sdkRuntimePath = "github.com/egoist/mygo"
+	reactivePath   = sdkRuntimePath + "/internal/reactive"
+)
+
+func runtimeNamed(typ types.Type, path, name string) bool {
 	if typ == nil {
 		return false
 	}
 	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
 		typ = ptr.Elem()
 	}
-	return namedType(typ, mygoUIImportPath, name)
+	return namedType(typ, path, name)
 }
 
-// The SDK permits Context.Invalidate on workers. Library workers use saved Services handles for invalidation.
+// Concrete widgets embed Element. Signal and Memo are aliases exported by ui.
 func handleType(typ types.Type) bool {
-	return sdkType(typ, "Element") || sdkType(typ, "Painter") || sdkType(typ, "Context")
+	if typ == nil {
+		return false
+	}
+	if ptr, ok := types.Unalias(typ).(*types.Pointer); ok {
+		typ = ptr.Elem()
+	}
+	n, ok := types.Unalias(typ).(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	switch n.Obj().Pkg().Path() {
+	case reactivePath:
+		switch n.Obj().Name() {
+		case "Signal", "Memo", "Reader", "Store", "Selector":
+			return true
+		}
+	case mygoUIImportPath:
+		switch n.Obj().Name() {
+		case "Element", "Painter", "Context", "Async", "TextKey":
+			return true
+		}
+		if st, ok := n.Underlying().(*types.Struct); ok {
+			for field := range st.Fields() {
+				if field.Embedded() && sdkType(field.Type(), "Element") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func exprObject(expr ast.Expr, info *types.Info) types.Object {
@@ -134,9 +172,12 @@ func (f *runtimeFlow) checkKeySwitch(v *ast.TypeSwitchStmt) {
 
 // flowValue tracks an expression’s origin across assignments and callback captures.
 type flowValue struct {
-	kind         string
-	editor       editorRef
-	slot, origin types.Object
+	kind     string
+	editor   editorRef
+	slot     editorRef
+	origin   types.Object
+	callback *ast.FuncLit
+	decl     *ast.FuncDecl
 }
 type flowBindings struct {
 	locals            map[types.Object]flowValue
@@ -148,6 +189,8 @@ type runtimeFlow struct {
 	matched map[flowValue]bool
 	runtimeIssues
 	worker *ast.BlockStmt
+	decls  runtimeDecls
+	active map[*ast.BlockStmt]bool
 }
 type runtimeIssues struct {
 	clocks, handles []token.Pos
@@ -167,6 +210,8 @@ func calledObject(expr ast.Expr, info *types.Info) types.Object {
 	switch e := ast.Unparen(expr).(type) {
 	case *ast.IndexExpr:
 		return calledObject(e.X, info)
+	case *ast.IndexListExpr:
+		return calledObject(e.X, info)
 	case *ast.SelectorExpr:
 		return info.Uses[e.Sel]
 	default:
@@ -175,37 +220,93 @@ func calledObject(expr ast.Expr, info *types.Info) types.Object {
 }
 
 func composerReceiver(sel *ast.SelectorExpr, info *types.Info) bool {
-	selection := info.Selections[sel]
-	if selection == nil {
+	return methodOn(info, sel, milaUIPrefix+"composer", "State")
+}
+
+func (f *runtimeFlow) deadline(sel *ast.SelectorExpr) bool {
+	if sel.Sel.Name != "lastEscapeStopAt" {
 		return false
 	}
-	typ := types.Unalias(selection.Recv())
-	if ptr, ok := typ.(*types.Pointer); ok {
-		typ = ptr.Elem()
+	m := f.info.Selections[sel]
+	return m != nil && m.Kind() == types.FieldVal && (runtimeNamed(m.Recv(), milaUIPrefix+"composer", "trayState") || runtimeNamed(m.Recv(), milaUIPrefix+"composer", "State"))
+}
+
+// Pair a sample and a write by both the storage location and the editor.
+// A write invalidates subsequent reads of the previous composition state.
+func (f *runtimeFlow) sample(expr ast.Expr) flowValue {
+	slot := editorIdentity(expr, f.info)
+	if _, ok := slot.root.(*types.Var); ok && !f.written[flowValue{slot: slot}] {
+		return flowValue{kind: "previous", slot: slot}
 	}
-	return namedType(typ, milaUIPrefix+"composer", "State")
+	return flowValue{}
+}
+
+func (f *runtimeFlow) store(expr ast.Expr, value flowValue) {
+	if value.kind != "current" {
+		return
+	}
+	slot := editorIdentity(expr, f.info)
+	if slot.root == nil {
+		return
+	}
+	f.written[flowValue{slot: slot}] = true
+	pair := flowValue{slot: slot, editor: value.editor}
+	f.written[pair] = true
+	if f.combined[pair] {
+		f.matched[pair] = true
+	}
 }
 
 func (f *runtimeFlow) value(expr ast.Expr) flowValue {
-	if sdkType(f.info.TypeOf(expr), "TextKey") {
-		return flowValue{kind: "textKey"}
+	if expr == nil {
+		return flowValue{}
 	}
-	if handleType(f.info.TypeOf(expr)) {
+	obj := calledObject(expr, f.info)
+	switch {
+	case packageFunction(obj, sdkRuntimePath, "RunOnMain"):
+		return flowValue{kind: "dispatch"}
+	case packageFunction(obj, mygoUIImportPath, "NewAsync"), packageFunction(obj, mygoUIImportPath, "NewAsyncFunc"), packageFunction(obj, "time", "AfterFunc"):
+		return flowValue{kind: "async"}
+	case packageFunction(obj, mygoUIImportPath, "Current"):
+		return flowValue{kind: "currentContext"}
+	case packageFunction(obj, "time", "Now"):
+		return flowValue{kind: "wallFunc"}
+	}
+	if fn, ok := obj.(*types.Func); ok {
+		if decl := f.decls[fn.Origin()]; decl != nil {
+			return flowValue{kind: "namedCallback", decl: decl}
+		}
+	}
+	if typ := f.info.TypeOf(expr); handleType(typ) {
+		kind := "handle"
+		if sdkType(typ, "TextKey") {
+			kind = "textKey"
+		}
 		origin := referenceRoot(expr, f.info)
-		if alias := f.locals[origin]; alias.kind == "handle" {
+		if alias := f.locals[origin]; alias.kind == kind {
 			origin = alias.origin
 		}
-		return flowValue{kind: "handle", origin: origin}
+		return flowValue{kind: kind, origin: origin}
 	}
 	switch e := ast.Unparen(expr).(type) {
+	case *ast.FuncLit:
+		return flowValue{kind: "callback", callback: e}
 	case *ast.Ident:
-		return f.locals[f.info.ObjectOf(e)]
+		if v := f.locals[f.info.ObjectOf(e)]; v.kind != "" {
+			return v
+		}
+		if types.Identical(f.info.TypeOf(e), types.Typ[types.Bool]) {
+			return f.sample(e)
+		}
 	case *ast.StarExpr:
-		if slot := f.value(e.X); slot.kind == "slot" && !f.written[slot] {
-			slot.kind = "previous"
-			return slot
+		if types.Identical(f.info.TypeOf(e), types.Typ[types.Bool]) {
+			return f.sample(e)
 		}
 	case *ast.SelectorExpr:
+		if (e.Sel.Name == "Post" && methodOn(f.info, e, mygoUIImportPath, "Context")) ||
+			(e.Sel.Name == "Update" && methodOn(f.info, e, sdkRuntimePath, "Window")) {
+			return flowValue{kind: "dispatch"}
+		}
 		if m := f.info.Selections[e]; m != nil && handleType(m.Recv()) {
 			switch m.Kind() {
 			case types.MethodVal:
@@ -214,8 +315,11 @@ func (f *runtimeFlow) value(expr ast.Expr) flowValue {
 				return flowValue{kind: "handleMethodExpr"}
 			}
 		}
-		if e.Sel.Name == "lastEscapeStopAt" && composerReceiver(e, f.info) {
+		if f.deadline(e) {
 			return flowValue{kind: "deadline"}
+		}
+		if types.Identical(f.info.TypeOf(e), types.Typ[types.Bool]) {
+			return f.sample(e)
 		}
 	case *ast.CallExpr:
 		if len(e.Args) == 1 && f.info.Types[e.Fun].IsType() {
@@ -223,23 +327,28 @@ func (f *runtimeFlow) value(expr ast.Expr) flowValue {
 				return f.value(e.Args[0])
 			}
 		}
-		obj := calledObject(e.Fun, f.info)
-		if packageFunction(obj, "time", "Now") {
-			return flowValue{kind: "wall"}
+		if packageFunction(calledObject(e.Fun, f.info), mygoUIImportPath, "Untrack") && len(e.Args) == 1 {
+			return f.callValue(e.Args[0], f.info.TypeOf(e))
 		}
-		if packageFunction(obj, mygoUIImportPath, "Local") && len(e.Args) > 0 && types.Identical(f.info.TypeOf(e), types.NewPointer(types.Typ[types.Bool])) {
-			if owner := editorIdentity(e.Args[0], f.info); owner.root != nil && namedType(f.info.TypeOf(e.Args[0]), mygoUIImportPath, "Element") {
-				return flowValue{kind: "slot", editor: owner}
-			}
+		return f.callValue(e.Fun, f.info.TypeOf(e))
+	}
+	return flowValue{}
+}
+
+func (f *runtimeFlow) callValue(fun ast.Expr, result types.Type) flowValue {
+	if f.value(fun).kind == "wallFunc" {
+		return flowValue{kind: "wall"}
+	}
+	if sel, ok := ast.Unparen(fun).(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
+		if sel.Sel.Name == "Add" && namedType(f.info.TypeOf(sel.X), "time", "Time") {
+			return f.value(sel.X)
 		}
-		if sel, ok := ast.Unparen(e.Fun).(*ast.SelectorExpr); ok && f.info.Selections[sel] != nil {
-			if sel.Sel.Name == "Add" && namedType(f.info.TypeOf(sel.X), "time", "Time") {
-				return f.value(sel.X)
-			}
-			if sel.Sel.Name == "Composing" && namedType(f.info.TypeOf(sel.X), mygoUIImportPath, "Element") {
-				if owner := editorIdentity(sel.X, f.info); owner.root != nil {
-					return flowValue{kind: "current", editor: owner}
-				}
+		if (sel.Sel.Name == "Get" || sel.Sel.Name == "Peek") && reactiveSlot(f.info, sel) && types.Identical(result, types.Typ[types.Bool]) {
+			return f.sample(sel.X)
+		}
+		if sel.Sel.Name == "Composing" && (methodOn(f.info, sel, mygoUIImportPath, "TextInputElement") || methodOn(f.info, sel, mygoUIImportPath, "TextAreaElement")) {
+			if owner := editorIdentity(sel.X, f.info); owner.root != nil {
+				return flowValue{kind: "current", editor: owner}
 			}
 		}
 	}
@@ -257,7 +366,7 @@ func (f *runtimeFlow) checkClock(c *ast.CallExpr) {
 		switch sel.Sel.Name {
 		case "EscapeStopArmed":
 			bad = arg == "wall" && composerReceiver(sel, f.info)
-		case "Before", "After", "Equal", "Sub":
+		case "Before", "After", "Equal", "Sub", "Compare":
 			recv := f.value(sel.X).kind
 			bad = (recv == "wall" && arg == "deadline" || recv == "deadline" && arg == "wall") && namedType(f.info.TypeOf(sel.X), "time", "Time")
 		}
@@ -268,19 +377,10 @@ func (f *runtimeFlow) checkClock(c *ast.CallExpr) {
 }
 
 func (f *runtimeFlow) assign(lhs ast.Expr, value flowValue) {
-	if ptr, ok := lhs.(*ast.StarExpr); ok {
-		if slot := f.value(ptr.X); slot.kind == "slot" && value.kind == "current" && slot.editor == value.editor {
-			f.written[slot] = true
-			if f.combined[slot] {
-				f.matched[slot] = true
-			}
-		}
-	} else if obj := exprObject(lhs, f.info); obj != nil {
-		if value.kind == "handle" && value.origin == nil {
+	f.store(lhs, value)
+	if obj := exprObject(lhs, f.info); obj != nil {
+		if (value.kind == "handle" || value.kind == "textKey") && value.origin == nil {
 			value.origin = obj
-		}
-		if value.kind == "slot" && value.slot == nil {
-			value.slot = obj
 		}
 		f.locals[obj] = value
 	} else if f.value(lhs).kind == "deadline" && value.kind == "wall" {
@@ -291,6 +391,11 @@ func (f *runtimeFlow) assign(lhs ast.Expr, value flowValue) {
 func (f *runtimeFlow) checkHandle(call *ast.CallExpr, direct bool) {
 	method := f.value(call.Fun)
 	switch method.kind {
+	case "currentContext":
+		if direct || f.worker != nil {
+			f.handles = append(f.handles, call.Pos())
+		}
+		return
 	case "handleMethodExpr":
 		if len(call.Args) == 0 {
 			return
@@ -348,14 +453,15 @@ func (f *runtimeFlow) closure(lit *ast.FuncLit, background bool) {
 	f.flowBindings, f.worker = outer, worker
 }
 
-// UI dispatch evaluates the receiver on the caller and executes the callback on main.
-func (f *runtimeFlow) mainCallback(call *ast.CallExpr) bool {
-	const sdk = "github.com/egoist/mygo"
-	if packageFunction(calledObject(call.Fun, f.info), sdk, "RunOnMain") {
-		return true
+func (f *runtimeFlow) background(expr ast.Expr, args []ast.Expr) {
+	v := f.value(expr)
+	if lit, ok := ast.Unparen(expr).(*ast.FuncLit); ok && len(args) == 0 {
+		f.closure(lit, true)
+	} else if v.decl != nil || v.callback != nil {
+		f.invokeWorker(expr, v, args)
+	} else {
+		f.scan(expr)
 	}
-	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-	return ok && sel.Sel.Name == "Update" && methodOn(f.info, sel, sdk, "Window")
 }
 
 func (f *runtimeFlow) scan(root ast.Node) {
@@ -376,13 +482,18 @@ func (f *runtimeFlow) scan(root ast.Node) {
 			f.closure(n, false)
 			return false
 		case *ast.GoStmt:
+			method := f.value(n.Call.Fun)
+			if method.kind == "dispatch" || method.kind == "async" {
+				f.scan(n.Call)
+				return false
+			}
 			f.checkClock(n.Call)
 			// Arguments run on the caller. Only the invoked method or closure starts on the worker.
 			for _, arg := range n.Call.Args {
-				f.scan(arg)
+				f.scanValue(arg)
 			}
-			if lit, ok := ast.Unparen(n.Call.Fun).(*ast.FuncLit); ok {
-				f.closure(lit, true)
+			if method.kind == "callback" || method.decl != nil {
+				f.background(n.Call.Fun, n.Call.Args)
 			} else {
 				f.scan(n.Call.Fun)
 				f.checkHandle(n.Call, true)
@@ -423,19 +534,37 @@ func (f *runtimeFlow) scan(root ast.Node) {
 			return false
 		case *ast.CallExpr:
 			f.checkClock(n)
+			f.slotWrite(n)
+			method := f.value(n.Fun)
+			// Only the fetch (or timer callback) runs in the background.
+			// The source and equality callbacks are evaluated on the UI thread.
+			if method.kind == "async" {
+				f.scan(n.Fun)
+				for i, arg := range n.Args {
+					if i == 1 {
+						f.background(arg, nil)
+					} else {
+						f.scan(arg)
+					}
+				}
+				return false
+			}
 			if f.worker != nil {
+				if method.decl != nil || method.callback != nil {
+					if _, inline := ast.Unparen(n.Fun).(*ast.FuncLit); !inline {
+						f.scan(n.Fun)
+					}
+					for _, arg := range n.Args {
+						f.scanValue(arg)
+					}
+					f.invokeWorker(n.Fun, method, n.Args)
+					return false
+				}
 				f.checkHandle(n, false)
-				if f.mainCallback(n) {
+				if method.kind == "dispatch" {
 					f.scan(n.Fun)
 					for _, arg := range n.Args {
-						if lit, ok := ast.Unparen(arg).(*ast.FuncLit); ok {
-							worker := f.worker
-							f.worker = nil
-							f.closure(lit, false)
-							f.worker = worker
-						} else {
-							f.scan(arg)
-						}
+						f.scanValue(arg)
 					}
 					return false
 				}
@@ -446,19 +575,26 @@ func (f *runtimeFlow) scan(root ast.Node) {
 				if a.kind == "previous" {
 					a, b = b, a
 				}
-				if a.kind == "current" && b.kind == "previous" && a.editor == b.editor {
-					b.kind = "slot"
-					f.combined[b] = true
-					if f.written[b] {
-						f.matched[b] = true
+				if a.kind == "current" && b.kind == "previous" {
+					pair := flowValue{editor: a.editor, slot: b.slot}
+					f.combined[pair] = true
+					if f.written[pair] {
+						f.matched[pair] = true
 					}
 				}
 			}
 		case *ast.AssignStmt:
+			for _, lhs := range n.Lhs {
+				f.scan(lhs)
+			}
 			if len(n.Lhs) == len(n.Rhs) {
 				values := make([]flowValue, len(n.Rhs))
 				for i, r := range n.Rhs {
-					f.scan(r)
+					if exprObject(n.Lhs[i], f.info) != nil {
+						f.scanValue(r)
+					} else {
+						f.scan(r)
+					}
 					values[i] = f.value(r)
 				}
 				for i, l := range n.Lhs {
@@ -476,8 +612,10 @@ func (f *runtimeFlow) scan(root ast.Node) {
 		case *ast.ValueSpec:
 			if len(n.Names) == len(n.Values) {
 				for i, id := range n.Names {
+					f.scanValue(n.Values[i])
 					f.assign(id, f.value(n.Values[i]))
 				}
+				return false
 			}
 		}
 		return true
@@ -489,17 +627,30 @@ var libraryRuntime = sync.OnceValues(func() (map[string]runtimeIssues, error) {
 	if err != nil {
 		return nil, err
 	}
+	decls := runtimeDecls{}
+	for _, file := range files {
+		if file.info != nil {
+			decls.index(file.file, file.info)
+		}
+	}
 	results := map[string]runtimeIssues{}
 	for path, f := range files {
 		if f.info != nil {
-			results[path] = scanRuntime(f.file, f.info)
+			results[path] = decls.scan(f.file, f.info)
 		}
 	}
 	return results, nil
 })
 
 func scanRuntime(node ast.Node, info *types.Info) runtimeIssues {
+	decls := runtimeDecls{}
+	decls.index(node, info)
+	return decls.scan(node, info)
+}
+
+func (decls runtimeDecls) scan(node ast.Node, info *types.Info) runtimeIssues {
 	f := runtimeFlow{
+		decls: decls, active: map[*ast.BlockStmt]bool{},
 		info: info, matched: map[flowValue]bool{},
 		flowBindings: flowBindings{
 			locals:   map[types.Object]flowValue{},
@@ -542,7 +693,11 @@ var allowedWallClockUses = map[string]int{
 }
 
 func isWallClockFuncName(name string) bool {
-	return name == "Now" || name == "Since" || name == "Until"
+	switch name {
+	case "Now", "Since", "Until", "After", "AfterFunc", "NewTimer", "NewTicker", "Tick", "Sleep":
+		return true
+	}
+	return false
 }
 
 func wallClockUses(node ast.Node, info *types.Info, imports map[string]string) int {
@@ -553,8 +708,7 @@ func wallClockUses(node ast.Node, info *types.Info, imports map[string]string) i
 			if !ok {
 				continue
 			}
-			obj := info.Uses[id]
-			if packageFunction(obj, "time", "Now") || packageFunction(obj, "time", "Since") || packageFunction(obj, "time", "Until") {
+			if isWallClockFuncName(id.Name) && packageFunction(info.Uses[id], "time", id.Name) {
 				count++
 			}
 		}

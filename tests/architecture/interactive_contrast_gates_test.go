@@ -2,44 +2,100 @@ package architecture_test
 
 import (
 	"go/ast"
+	"go/parser"
 	"go/token"
 	"image/color"
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestStraightColorMixAvoidsTransparentSentinels(t *testing.T) {
-	walkLibrarySources(t, func(name string, file *ast.File) {
-		if strings.HasPrefix(name, "internal/uikernel/") {
-			return
+	for name, file := range libraryFiles(t) {
+		if n := transparentMixes(file); n != 0 {
+			t.Errorf("%s: %d transparent endpoints need a hue-preserving fade or premultiplied mix", name, n)
 		}
-		for alias, path := range fileImports(file) {
-			if path != "github.com/egoist/mygo/ui" || alias == "_" {
-				continue
-			}
-			ast.Inspect(file, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				method, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-				if ok && method.Sel.Name == "Mix" && transparentSentinel(method.X, alias) {
-					t.Errorf("%s: use a hue-preserving fade or premultiplied mix for a transparent endpoint", name)
-				}
-				return true
-			})
-		}
-	})
+	}
 }
 
-func transparentSentinel(expr ast.Expr, alias string) bool {
-	if literal, ok := ast.Unparen(expr).(*ast.CompositeLit); ok {
-		return len(literal.Elts) == 0 && importedName(literal.Type, alias, "Color")
+func transparentMixes(f productionFile) int {
+	total := 0
+	for n := range ast.Preorder(f.file) {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		method := gateSelector(call.Fun, "Mix")
+		if method == nil {
+			continue
+		}
+		if transparentSentinel(f, method.X) ||
+			len(call.Args) == 2 && transparentSentinel(f, call.Args[0]) && colorOperand(f, method.X) {
+			total++
+		}
 	}
-	return importedName(expr, alias, "Transparent")
+	return total
+}
+
+func TestTransparentMixIndexAndShadow(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		want int
+	}{
+		{"_=m.from[0].Mix(s.Transparent,.4)", 1},
+		{"_=m.from[0].Mix(m.from[1],.4)", 0},
+		{"s:=struct{Transparent s.Color}{m.from[0]};_=s.Transparent.Mix(m.from[1],.4)", 0},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			fixtureTracks(t, `import s "github.com/egoist/mygo/style"
+ type state struct{from [2]s.Color}
+ func f(m *state){`+tc.body+"}", func(t *testing.T, f productionFile) {
+				if got := transparentMixes(f); got != tc.want {
+					t.Fatalf("transparent mixes = %d, want %d", got, tc.want)
+				}
+			})
+		})
+	}
+}
+
+func TestTransparentMixFixtures(t *testing.T) {
+	for _, src := range []string{
+		`import s "github.com/egoist/mygo/style"
+		func f(c s.Color){
+			_=s.Transparent.Mix(c,.2)
+			_=s.Color{}.Mix(c,.2)
+			_=s.RGB(10,20,30).Mix(s.Transparent,.2)
+			_=s.RGB(10,20,30).Mix(c,.2)
+			_=s.Color{A:255}.Mix(c,.2)
+			s:=struct{Transparent s.Color}{c}
+			_=s.Transparent.Mix(c,.2)
+		}`,
+		`import . "github.com/egoist/mygo/style"
+		func f(c Color){
+			_=Transparent.Mix(c,.2)
+			_=(Color{}).Mix(c,.2)
+			_=RGB(10,20,30).Mix(Color{},.2)
+			_=RGB(10,20,30).Mix(c,.2)
+			Transparent:=c
+			_=Transparent.Mix(c,.2)
+		}`,
+	} {
+		fixtureTracks(t, src, func(t *testing.T, f productionFile) {
+			if got := transparentMixes(f); got != 3 {
+				t.Errorf("transparent mixes = %d, want 3", got)
+			}
+		})
+	}
+}
+
+func transparentSentinel(f productionFile, expr ast.Expr) bool {
+	if literal, ok := ast.Unparen(expr).(*ast.CompositeLit); ok {
+		return len(literal.Elts) == 0 && gateMember(f, literal.Type, tokenStylePath) == "Color"
+	}
+	return gateMember(f, expr, tokenStylePath) == "Transparent"
 }
 
 func importedName(expr ast.Expr, alias, name string) bool {
@@ -56,14 +112,15 @@ func identifierIs(expr ast.Expr, name string) bool {
 }
 
 func TestTransparentGradientStopsStayWhiteOverWhite(t *testing.T) {
-	white := ui.RGB(255, 255, 255)
+	white := style.RGB(255, 255, 255)
 	for _, kind := range []string{"linear", "radial", "path"} {
 		t.Run(kind, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Row(c).Fill().Background(white).Children(func() {
-					for _, end := range []ui.Color{ui.Transparent, paintutil.TransparentOf(white), ui.RGB(255, 0, 0)} {
+			ui.TakeTurn(t)
+			tt := ui.NewTester(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(white)).Children(func() {
+					for _, end := range []style.Color{style.Transparent, paintutil.TransparentOf(white), style.RGB(255, 0, 0)} {
 						stops := []ui.GradientStop{{Color: white, At: 0}, {Color: end, At: 1}}
-						ui.Box(c).Size(48, 48).Draw(func(p *ui.Painter, r ui.Rect) {
+						ui.Box().Style(style.Size(48)).Draw(func(p *ui.Painter, r ui.Rect) {
 							linear := ui.LinearGradient{Angle: 90, Stops: stops}
 							switch kind {
 							case "linear":
@@ -80,6 +137,7 @@ func TestTransparentGradientStopsStayWhiteOverWhite(t *testing.T) {
 					}
 				})
 			}, 144, 48)
+			defer tt.Close()
 			img := tt.Image()
 			want := color.RGBA{R: 255, G: 255, B: 255, A: 255}
 			painted := false
@@ -101,9 +159,9 @@ func TestTransparentGradientStopsStayWhiteOverWhite(t *testing.T) {
 
 func TestPopupSearchEditorsKeepRowFocus(t *testing.T) {
 	searchBuilders := map[string]string{
-		"renderPopupSearchHeader":  "ui/picker/",
-		"renderExecutionSearch":    "ui/composer/",
-		"renderChooserFilterInput": "ui/composer/",
+		"mountPopupSearchOverlay": "ui/picker/",
+		"renderExecutionSearch":   "ui/composer/",
+		"chooser":                 "ui/composer/",
 	}
 	walkPublicUIPackages(t, func(path string, fset *token.FileSet, source uiSource) {
 		for name, pkg := range searchBuilders {
@@ -115,39 +173,112 @@ func TestPopupSearchEditorsKeepRowFocus(t *testing.T) {
 				continue
 			}
 			delete(searchBuilders, name)
-
-			guarded := make(map[*ast.CallExpr]bool)
-			for _, stmt := range decl.Body.List {
-				expr, ok := stmt.(*ast.ExprStmt)
-				if !ok {
-					continue
-				}
-				call, ok := expr.X.(*ast.CallExpr)
-				if !ok || len(call.Args) != 1 {
-					continue
-				}
-				method, ok := call.Fun.(*ast.SelectorExpr)
-				children, childBlock := call.Args[0].(*ast.FuncLit)
-				if !ok || method.Sel.Name != "Children" || !childBlock || !searchRowHasFocusCue(source.syntax, decl, method.X) {
-					continue
-				}
-				ast.Inspect(children.Body, func(n ast.Node) bool {
-					if input := nativeRingDisabled(n); input != nil {
-						guarded[input] = true
-					}
-					return true
-				})
+			total, missing := searchRowFocus(source.syntax, decl)
+			if total == 0 {
+				t.Errorf("%s: no search editor detected in %s", path, name)
 			}
-			ast.Inspect(decl.Body, func(n ast.Node) bool {
-				if input := nativeRingDisabled(n); input != nil && !guarded[input] {
-					t.Errorf("%s: a search editor with its native ring disabled needs a focus-within cue on its row", fset.Position(input.Pos()))
-				}
-				return true
-			})
+			for _, pos := range missing {
+				t.Errorf("%s: a search editor needs a focus-within cue on its row", fset.Position(pos))
+			}
 		}
 	})
 	for name, pkg := range searchBuilders {
 		t.Errorf("%s: update the search focus check for the moved search builder %s", pkg, name)
+	}
+}
+
+// Search inputs can live inside a dynamic panel and several input handlers.
+// Match the row and its child builder in the same lexical block.
+func searchRowFocus(file *ast.File, fn *ast.FuncDecl) (int, []token.Pos) {
+	var inputPkg, overlayPkg string
+	for alias, pkg := range fileImports(file) {
+		switch pkg {
+		case modulePath + "/ui/input":
+			inputPkg = alias
+		case modulePath + "/internal/uishared/overlay":
+			overlayPkg = alias
+		}
+	}
+	isEditor := func(call *ast.CallExpr) bool {
+		return inputPkg != "" && (importedName(call.Fun, inputPkg, "Input") || importedName(call.Fun, inputPkg, "SearchInput"))
+	}
+	guarded := make(map[*ast.CallExpr]bool)
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		block, ok := n.(*ast.BlockStmt)
+		if !ok {
+			return true
+		}
+		rows := make(map[string]bool)
+		for _, stmt := range block.List {
+			expr, ok := stmt.(*ast.ExprStmt)
+			if !ok {
+				continue
+			}
+			call, ok := expr.X.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			if overlayPkg != "" && importedName(call.Fun, overlayPkg, "ApplySearchRowFocus") && len(call.Args) == 2 {
+				if id, ok := ast.Unparen(call.Args[0]).(*ast.Ident); ok {
+					rows[id.Name] = true
+				}
+				continue
+			}
+			method, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || method.Sel.Name != "Children" || len(call.Args) != 1 {
+				continue
+			}
+			id, ok := ast.Unparen(method.X).(*ast.Ident)
+			if !ok || !rows[id.Name] {
+				continue
+			}
+			ast.Inspect(call.Args[0], func(child ast.Node) bool {
+				if c, ok := child.(*ast.CallExpr); ok {
+					guarded[c] = true
+				}
+				return true
+			})
+		}
+		return true
+	})
+	var total int
+	var missing []token.Pos
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if call, ok := n.(*ast.CallExpr); ok {
+			if isEditor(call) {
+				total++
+			} else if nativeRingDisabled(call) == nil {
+				return true
+			}
+			if !guarded[call] {
+				missing = append(missing, call.Pos())
+			}
+		}
+		return true
+	})
+	return total, missing
+}
+
+func TestSearchRowFocusFixtures(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"nested", "layer.Children(func(){o.ApplySearchRowFocus(r, radius); r.Children(func(){hub.Wrap(func(){i.Input(value,opts)})})})", 0},
+		{"different row", "o.ApplySearchRowFocus(other,radius); r.Children(func(){i.Input(value,opts)})", 1},
+		{"missing cue", "r.Children(func(){i.SearchInput(value,opts)})", 1},
+		{"unguarded sibling", "o.ApplySearchRowFocus(r,radius); r.Children(func(){i.Input(value,opts)}); editor.FocusRing(false)", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := parser.ParseFile(token.NewFileSet(), "search.go", "package sample\nimport i \""+modulePath+"/ui/input\"\nimport o \""+modulePath+"/internal/uishared/overlay\"\nfunc build(){"+tc.body+"}", 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			total, missing := searchRowFocus(f, contrastFunction(f, "build"))
+			if total != 1 || len(missing) != tc.want {
+				t.Fatalf("found %d inputs and %d missing cues, want 1 and %d", total, len(missing), tc.want)
+			}
+		})
 	}
 }
 
@@ -160,29 +291,6 @@ func nativeRingDisabled(n ast.Node) *ast.CallExpr {
 		return call
 	}
 	return nil
-}
-
-func searchRowHasFocusCue(file *ast.File, decl *ast.FuncDecl, row ast.Expr) bool {
-	id, ok := ast.Unparen(row).(*ast.Ident)
-	if !ok {
-		return false
-	}
-	for alias, path := range fileImports(file) {
-		if path != modulePath+"/internal/uishared/overlay" {
-			continue
-		}
-		for _, stmt := range decl.Body.List {
-			expr, ok := stmt.(*ast.ExprStmt)
-			if !ok {
-				continue
-			}
-			call, ok := expr.X.(*ast.CallExpr)
-			if ok && importedName(call.Fun, alias, "ApplySearchRowFocus") && len(call.Args) == 3 && identifierIs(call.Args[1], id.Name) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func TestGenericAccentVariantsFollowAppearance(t *testing.T) {
