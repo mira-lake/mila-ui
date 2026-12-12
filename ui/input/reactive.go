@@ -19,7 +19,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 func isNilReader[T any](r ui.Reader[T]) bool {
@@ -149,6 +152,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -158,6 +162,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {

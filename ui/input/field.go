@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -267,23 +268,15 @@ func SettingsGroup[S1, S2 ui.StringValue](title S1, description S2, build func()
 			}),
 		)
 		borderCanvas, _ := tryMountPassiveCanvas(panel, fullCanvasStyle)
-		var borderTok *theme.Tokens
+		borderTokens := paintutil.Bind(tokens.Get, borderCanvas)
 		if borderCanvas.Valid() {
 			borderCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				tok := resolvePaintTokens(borderTok, p.Theme())
+				tok := resolvePaintTokens(borderTokens(), p.Theme())
 				if tok.Traits.StrongBorders {
 					p.Border(r, tok.Border.Base, theme.BorderWidthBase, tok.Radius.Card)
 				}
 			})
 		}
-		initWatch := false
-		ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
-			borderTok = tok
-			if initWatch && borderCanvas.Valid() {
-				borderCanvas.Repaint()
-			}
-			initWatch = true
-		})
 		if build != nil {
 			panel.Children(build)
 		}

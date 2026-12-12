@@ -203,7 +203,7 @@ func recorderAnchor(d anchorDeps) ui.Element {
 		return false
 	})
 	b.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerCancel {
+		if ev.Kind == ui.PointerCancel || (ev.Kind == ui.PointerPress && ev.Button != 0) {
 			pressedKind = recordercore.ActionNone
 			hadFocusOnPress = false
 			rejectRelease = false

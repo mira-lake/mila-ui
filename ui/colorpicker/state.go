@@ -478,5 +478,5 @@ func formatResolvedColor(native *ui.Theme, c s.Color, format Format) string {
 }
 
 func fromCoreRGBA(c colorcore.RGBA8) s.Color {
-	return theme.WithAlpha8(s.RGB(c.R, c.G, c.B), c.A)
+	return theme.SRGBA8(c.R, c.G, c.B, c.A)
 }

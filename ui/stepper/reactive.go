@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -126,18 +127,6 @@ func stepSnapshotsEqual(a, b stepSnapshot) bool {
 	return slices.Equal(a.items, b.items)
 }
 
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
 type hostProbe struct {
 	c             *ui.Context
 	tokensBase    ui.Reader[*theme.Tokens]
@@ -157,13 +146,7 @@ type hostProbe struct {
 func attachHostProbe(el ui.Element, _ func() bool) *hostProbe {
 	c := ui.Current()
 	base := theme.TokensOf()
-	var initOv *ui.Theme
-	if nt := ui.Untrack(c.Theme); nt != nil {
-		if curBase := base.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
-			cp := *nt
-			initOv = &cp
-		}
-	}
+	initOv := paintutil.InitialThemeOverride(base.Peek())
 	p := &hostProbe{
 		c:           c,
 		tokensBase:  base,
@@ -221,7 +204,7 @@ func attachHostProbe(el ui.Element, _ func() bool) *hostProbe {
 				hasOv := false
 				var ovVal ui.Theme
 				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(nt, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
 						hasOv = true
 						ovVal = *nt
 					}
@@ -272,6 +255,7 @@ func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
 	})
 }
 
+// SyncDisabled checks the current disabled state of the host and its ancestors.
 func (p *hostProbe) SyncDisabled() bool {
 	if p == nil {
 		return false
@@ -283,6 +267,7 @@ func (p *hostProbe) SyncDisabled() bool {
 	return p.disabled
 }
 
+// DisabledEdges returns the generation used to invalidate presses across disabled changes.
 func (p *hostProbe) DisabledEdges() uint64 {
 	if p == nil {
 		return 0
@@ -290,10 +275,12 @@ func (p *hostProbe) DisabledEdges() uint64 {
 	return p.disabledEdges
 }
 
+// AncestorDisabled returns the signal for inherited disabled state.
 func (p *hostProbe) AncestorDisabled() *ui.Signal[bool] {
 	return p.disSig
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return ui.NewMemo(func() *theme.Tokens {
 		base := p.tokensBase.Get()
@@ -428,6 +415,7 @@ func attachPressReleaseGuardNoPointer(btn ui.Element, probe *hostProbe, isDisabl
 	return g
 }
 
+// AllowClick checks whether the current activation can still reach the action.
 func (g *pressReleaseGuard) AllowClick() bool {
 	if g == nil || !g.alive {
 		return false

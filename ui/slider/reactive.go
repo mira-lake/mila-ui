@@ -436,6 +436,7 @@ func attachPaintStateProbeWith(c *ui.Context, host ui.Element, optDisabled func(
 	return p
 }
 
+// PaintDisabled returns the disabled flag observed during painting.
 func (p *paintStateProbe) PaintDisabled() bool {
 	return p.disabledSig.Get()
 }
@@ -453,10 +454,12 @@ func (p *paintStateProbe) DisabledNow() bool {
 	return p.sampledDis
 }
 
+// PeekPaintDisabled reads the painted disabled flag without subscribing.
 func (p *paintStateProbe) PeekPaintDisabled() bool {
 	return p.DisabledNow()
 }
 
+// Tokens returns the effective tokens for this subtree.
 func (p *paintStateProbe) Tokens() *theme.Tokens {
 	base := p.baseTokens.Get()
 	if nt := p.themeSig.Get(); nt != nil {
@@ -465,6 +468,7 @@ func (p *paintStateProbe) Tokens() *theme.Tokens {
 	return base
 }
 
+// PeekTokens reads the effective tokens without subscribing.
 func (p *paintStateProbe) PeekTokens() *theme.Tokens {
 	base := p.baseTokens.Peek()
 	if nt := p.themeSig.Peek(); nt != nil {
@@ -473,6 +477,7 @@ func (p *paintStateProbe) PeekTokens() *theme.Tokens {
 	return base
 }
 
+// ForPainter resolves the tokens for this paint pass.
 func (p *paintStateProbe) ForPainter(painter *ui.Painter) *theme.Tokens {
 	base := p.baseTokens.Peek()
 	if painter != nil {
@@ -532,13 +537,7 @@ func (ap *ambientPacer) request(p *ui.Painter, pace motion.FramePace) {
 		p.AnimationFrame()
 		return
 	}
-	ns := float64(time.Second) / float64(fps)
-	var delay time.Duration
-	if ns >= float64(1<<62) {
-		delay = time.Hour
-	} else {
-		delay = max(time.Millisecond, time.Duration(ns))
-	}
+	delay := motion.BoundedFrameDelay(fps, time.Hour)
 	now := p.Now()
 	at := now.Add(delay)
 	if ap.cancel != nil && !at.Before(ap.dueAt) {

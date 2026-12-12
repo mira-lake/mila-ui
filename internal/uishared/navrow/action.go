@@ -49,8 +49,8 @@ type RowActionOptions struct {
 
 // RowAction builds a quiet icon button that appears while its row is hovered
 // or keyboard-focused, or while the action itself has focus. It retains its
-// 28-DIP layout slot at rest without intercepting row presses. Tab enters it
-// from the focused row; Shift+Tab returns focus to the row.
+// 28-DIP layout slot at rest without intercepting row presses. Tab visits
+// actions in reading order from the focused row. Shift+Tab retraces it.
 func RowAction[S ui.StringValue](row ui.Element, label S, icon *ui.SVG, opts ...RowActionOptions) ui.Element {
 	action := button.IconButton(label, icon, button.Style{Variant: button.Quiet, Size: button.Small})
 	return StyleRowAction(row, action, false, opts...)
@@ -84,55 +84,45 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	ui.OnCleanup(func() { alive = false })
 
 	var hoveredReader ui.Reader[bool]
+	var actionProbe ui.Element
 	switch {
 	case !isNilReader(o.Hovered):
 		hoveredReader = o.Hovered
 	case o.HoverHub != nil:
 		hoveredReader = o.HoverHub.Hovered()
 	default:
-		rowHov := ui.NewSignal(false)
-		actionHov := ui.NewSignal(false)
-		attachHoverProbe(row, func(in bool) {
+		// Only the topmost probe receives hover. Share that observation
+		// across all the row's actions, including their own hit areas.
+		hub := overlay.RowHover(row)
+		observe := func(in bool) {
 			if alive {
-				rowHov.Set(in)
+				hub.Dispatch(in)
 			}
-		})
-		attachHoverProbe(action, func(in bool) {
-			if alive {
-				actionHov.Set(in)
-			}
-		})
-		hoveredReader = ui.NewMemo(func() bool {
-			return rowHov.Get() || actionHov.Get()
-		})
+		}
+		attachHoverProbe(row, observe)
+		actionProbe = attachHoverProbe(action, observe)
+		hoveredReader = hub.Hovered()
 	}
 
-	var paintedDisabled bool
-	if probe, ok := tryMountPassiveCanvas(action, actionDisabledProbeStyle); ok {
-		probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-			if alive {
-				paintedDisabled = p.Disabled()
-			}
-		})
+	disabled := o.Disabled
+	if isNilReader(disabled) {
+		disabled = nil
 	}
-	actionUnavailable := func() bool {
-		if paintedDisabled {
-			return true
-		}
-		if !isNilReader(o.Disabled) && o.Disabled.Peek() {
-			return true
-		}
-		return false
-	}
-
 	if o.OnClick != nil {
-		guard := attachActionReleaseGuard(action, func() bool { return actionUnavailable() })
-		fn := o.OnClick
+		var paintedDisabled bool
+		if probe, ok := tryMountPassiveCanvas(action, actionDisabledProbeStyle); ok {
+			probe.Draw(func(p *ui.Painter, _ ui.Rect) {
+				if alive {
+					paintedDisabled = p.Disabled()
+				}
+			})
+		}
+		unavailable := func() bool { return paintedDisabled || disabled != nil && disabled.Peek() }
+		guard := attachActionReleaseGuard(action, unavailable)
 		action.OnClick(func() {
-			if guard.consumeBlocked() || actionUnavailable() {
-				return
+			if alive && !guard.consumeBlocked() && !unavailable() {
+				o.OnClick()
 			}
-			fn()
 		})
 	}
 
@@ -153,28 +143,34 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	})
 
 	inputEnabled := ui.NewSignal(visible.Peek())
-	initialized := false
+	returning := ui.NewSignal(false)
+	var group *rowActions
+	pending := false
 	ui.Watch(visible.Get, func(vis, _ bool) {
-		if !alive {
+		if !alive || pending || vis == inputEnabled.Peek() {
 			return
 		}
-		if !initialized {
-			initialized = true
-			inputEnabled.Set(vis)
-			return
-		}
-		// Defer toggling pointer input via c.Post so:
-		// 1) a direct unhovered click over the concealed slot still hits row;
-		// 2) moving pointer from row probe onto action probe in the same
-		//    moveHover pass never transiently disables action mid-click.
+		// An unhovered press still belongs to the row. Settle both
+		// hover probes before changing the pointer target.
+		pending = true
 		c.Post(func() {
+			pending = false
 			if alive {
 				inputEnabled.Set(visible.Peek())
+				if inputEnabled.Peek() && returning.Peek() {
+					returning.Set(false)
+					group.resumeReverse()
+				}
 			}
 		})
 	})
 
-	action.IgnoreInput(func() bool { return !inputEnabled.Get() })
+	action.IgnoreInput(func() bool {
+		return disabled != nil && disabled.Get() || !inputEnabled.Get() && !returning.Get()
+	})
+	concealed := func() bool { return !inputEnabled.Get() }
+	action.PassThrough(concealed)
+	actionProbe.IgnoreInput(concealed)
 	action.Style(s.Opacity(func() float32 {
 		if visible.Get() {
 			return 1
@@ -183,37 +179,8 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	}))
 
 	if row.Valid() {
-		row.OnKey(func(ev ui.KeyEvent) bool {
-			if ev.Mods != 0 || ev.Key != ui.KeyTab {
-				return false
-			}
-			if !ui.Untrack(row.Focused) || !action.Valid() || actionUnavailable() {
-				return false
-			}
-			prevInput := inputEnabled.Peek()
-			inputEnabled.Set(true)
-			action.IgnoreInput(false)
-			action.Focus()
-			if !ui.Untrack(action.Focused) {
-				inputEnabled.Set(prevInput)
-				if !prevInput {
-					action.IgnoreInput(true)
-				}
-				return false
-			}
-			return true
-		})
+		group = bindActionKeys(row, &rowAction{el: action, disabled: disabled, input: inputEnabled, returning: returning})
 	}
-	action.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Mods != ui.Shift || ev.Key != ui.KeyTab {
-			return false
-		}
-		if !row.Valid() {
-			return false
-		}
-		row.Focus()
-		return ui.Untrack(row.Focused)
-	})
 
 	return action
 }
@@ -334,16 +301,18 @@ func (g *actionReleaseGuard) consumeBlocked() bool {
 	return false
 }
 
-func attachHoverProbe(target ui.Element, onHover func(bool)) {
+func attachHoverProbe(target ui.Element, onHover func(bool)) (probe ui.Element) {
 	if !target.Valid() {
 		return
 	}
 	defer func() { _ = recover() }()
 	target.Children(func() {
-		ui.Box().
+		probe = ui.Box().
 			Style(rowHoverProbeStyle).
 			AccessHidden(true).
 			DimDisabled(false).
 			OnHover(onHover)
 	})
+	ui.OnCleanup(probe.Remove)
+	return probe
 }

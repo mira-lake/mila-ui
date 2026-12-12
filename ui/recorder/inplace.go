@@ -383,7 +383,7 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 			return false
 		})
 		b.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerCancel {
+			if ev.Kind == ui.PointerCancel || (ev.Kind == ui.PointerPress && ev.Button != 0) {
 				st.core.ObservePointer(true, false, true, true)
 				pressedAction = recordercore.InPlaceNoAction
 				hadFocusOnPress = false

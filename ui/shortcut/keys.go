@@ -119,9 +119,6 @@ func renderKbd(
 
 	capBox.Style(s.Dynamic(func() s.Attr {
 		tok := tokReader.Get()
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
 		sz := readSize()
 		pressed := readPressed()
 		muted := readMuted()
@@ -187,9 +184,6 @@ func renderKbd(
 			s.SingleLine(true),
 			s.Dynamic(func() s.Attr {
 				tok := tokReader.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				sz := readSize()
 				fg := tok.Text.Primary
 				if readMuted() {
@@ -395,9 +389,6 @@ func renderKeys(
 				s.SingleLine(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokReader.Get()
-					if tok == nil {
-						tok = theme.TokensPtrFor(nil)
-					}
 					return s.Of(
 						s.FontSize(tok.Typography.Caption),
 						s.TextColor(tok.Text.Muted),

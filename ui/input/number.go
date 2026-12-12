@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -593,12 +594,23 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 			)
 		}))
 
-		var chromeSnap inputChromeSnap
 		bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
 		focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-
+		readChrome := paintutil.Bind(func() inputChromeSnap {
+			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
+			return inputChromeSnap{
+				tok:         tok,
+				app:         app,
+				radius:      radius,
+				focusWithin: foc,
+				disabled:    dis,
+				invalid:     inv,
+				filledQuiet: filledQuiet,
+			}
+		}, bgCanvas, focusCanvas)
 		if bgCanvas.Valid() {
 			bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 					return
 				}
@@ -610,6 +622,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 		}
 		if focusCanvas.Valid() {
 			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 					return
 				}
@@ -618,34 +631,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 					return
 				}
-				tok.PaintFocusRing(p, r, chromeSnap.radius, chromeSnap.invalid)
+				if outer, ok := outerFocusRect(frame, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outer, chromeSnap.radius, chromeSnap.invalid)
+				}
 			})
 		}
-
-		chromeInit := false
-		ui.Watch(func() inputChromeSnap {
-			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-			return inputChromeSnap{
-				tok:         tok,
-				app:         app,
-				radius:      radius,
-				focusWithin: foc,
-				disabled:    dis,
-				invalid:     inv,
-				filledQuiet: filledQuiet,
-			}
-		}, func(next, _ inputChromeSnap) {
-			chromeSnap = next
-			if chromeInit {
-				if bgCanvas.Valid() {
-					bgCanvas.Repaint()
-				}
-				if focusCanvas.Valid() {
-					focusCanvas.Repaint()
-				}
-			}
-			chromeInit = true
-		})
 
 		renderEditor := func() {
 			ui.DynamicOn(editGenSig.Get, func(gen uint64) {
@@ -653,6 +643,7 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 				var ed *ui.TextInputElement
 				wrap := hub.Wrap(func() {
 					ed = ui.TextInputBase(draftSig)
+					stopCaretOnCleanup(ed)
 					if labelDyn {
 						ed.Element.Label(readLabel)
 					} else if o.Label != "" {
@@ -742,14 +733,11 @@ func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 					ed.OnSubmit(func() {
 						submitEdit(ed, gen)
 					})
-					ed.Element.OnChange(func() {
-						if !liveActive() || core.EditorGeneration() != gen {
+					watchNumericDraft(ed, draftSig, &core, func(draft string) {
+						if !liveActive() || core.EditorGeneration() != gen || readOrigValue() != curOwner {
 							return
 						}
-						if !checkFocusedEnabled(ed.Element, probe) {
-							return
-						}
-						core.Draft = draftSig.Peek()
+						core.Draft = draft
 						if !core.Editing() {
 							core.BeginEditFromInvalid(ui.Untrack(readValue).Peek())
 						}

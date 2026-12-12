@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ShellLayoutPrefs stores persistent desktop workbench pane widths and
@@ -345,9 +344,6 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 					s.BorderWidth(0, 0, 1, 0),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						if tok == nil {
-							tok = theme.TokensPtrFor(nil)
-						}
 						return s.Of(
 							s.Height(layoutMemo.Get().plan.TitleBarHeight),
 							s.BorderColor(shellSeamColor(*tok)),
@@ -380,9 +376,6 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 						s.Dynamic(func() s.Attr {
 							p := layoutMemo.Get().plan
 							tok := tokens.Get()
-							if tok == nil {
-								tok = theme.TokensPtrFor(nil)
-							}
 							return s.Of(
 								s.Width(p.RailWidth),
 								s.BorderWidth(0, p.A1BorderRight, 0, p.A1BorderLeft),
@@ -550,9 +543,6 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 									p := layoutMemo.Get().plan
 									pl := placeMemo.Get()
 									tok := tokens.Get()
-									if tok == nil {
-										tok = theme.TokensPtrFor(nil)
-									}
 									return s.Of(
 										s.InsetStart(pl.C2Start),
 										s.Height(p.HeaderHeight),

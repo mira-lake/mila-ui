@@ -41,7 +41,7 @@ type clusterLifecycleSnap struct {
 	reduced    bool
 	winHidden  bool
 	winActive  bool
-	ownDis     bool
+	disabled   bool
 	inView     bool
 	bounds     ui.Rect
 	hoverOpen  bool
@@ -86,17 +86,12 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 	st := &clusterState{}
 	alive := true
 
-	mountTheme := ui.Untrack(func() *ui.Theme { return c.Theme() })
 	overrideTheme := ui.NewSignal[*ui.Theme](nil)
 	tokens := ui.NewMemo(func() *theme.Tokens {
 		if nt := overrideTheme.Get(); nt != nil {
 			return theme.TokensPtrFor(nt)
 		}
-		base := baseTokens.Get()
-		if curWin := c.Theme(); curWin != nil && curWin != mountTheme && (base == nil || base.Native == nil || *curWin != *base.Native) {
-			return theme.TokensPtrFor(curWin)
-		}
-		return base
+		return baseTokens.Get()
 	})
 	palette := ui.NewMemo(func() clusterPalette {
 		return resolvePalette(tokens.Get(), c.Preferences().HighContrast)
@@ -147,13 +142,21 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 	openedByHoverSig := ui.NewSignal(false)
 
 	var guard func() bool
-	var host, trigger, probeFocus, closeBtn, restingFace, liquidCanvas ui.Element
+	var host, trigger, disabledProbe, probeFocus, closeBtn, restingFace, liquidCanvas ui.Element
 	itemButtons := make(map[string]ui.Element)
-	var trigPointerPressed bool
-	var trigReleaseSeen bool
+
+	// Floating actions are outside the trigger's disabled subtree. Check it
+	// before moving focus or dispatching an action, even between paints.
+	triggerDisabled := func() bool {
+		if !alive || ownUnavailable.Peek() || !disabledProbe.Valid() {
+			return true
+		}
+		_, _, ok := disabledProbe.WindowToLocal(0, 0)
+		return !ok
+	}
 
 	hoverEnabledNow := func() bool {
-		if !o.hoverOpen() || ownUnavailable.Peek() || st.paintDisabled || ancestorDisabled.Peek() {
+		if !o.hoverOpen() || triggerDisabled() {
 			return false
 		}
 		if st.wasVisible && host.Valid() && !host.InView(ui.InViewOptions{}).Peek() {
@@ -208,7 +211,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 			return
 		}
 		delay := overlay.HoverDelayFor(ui.Untrack(func() *ui.Theme { return c.Theme() }).TooltipDelay, overlay.HoverOpenDelay, overlay.HoverOpenFloor)
-		st.hoverDwell.StartOnWith(host, delay, overlay.HoverDwellOptions{Disabled: unavailableMemo}, func() {
+		st.hoverDwell.StartOnWith(trigger, delay, overlay.HoverDwellOptions{Disabled: unavailableMemo}, func() {
 			if !alive || !hoverEnabledNow() || st.hoverSuppress || open.Peek() || !st.hostHovered {
 				return
 			}
@@ -250,11 +253,23 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		}
 	}
 
+	checkOpenTrigger := func() bool {
+		if !alive || !open.Peek() {
+			return false
+		}
+		if triggerDisabled() {
+			st.returnFocus = false
+			dismiss(false)
+			return false
+		}
+		return true
+	}
+
 	// hostAvailableNow synchronously verifies that host and every ancestor are
 	// enabled, shown, and not inert before executing floating-layer activations,
 	// even if an ancestor became disabled earlier in the same turn before paint.
 	hostAvailableNow := func(keepOpen bool, targetBtn ui.Element) bool {
-		if !alive || !host.Valid() || !trigger.Valid() || effectiveDisabledNow() {
+		if !checkOpenTrigger() {
 			return false
 		}
 		if guard != nil && !guard() {
@@ -283,9 +298,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 				}
 				return false
 			}
-			return true
-		}
-		if probeFocus.Valid() {
+		} else if probeFocus.Valid() {
 			probeFocus.Focus(ui.FocusOptions{PreventScroll: true})
 			ok := ui.Untrack(probeFocus.Focused)
 			switch {
@@ -304,10 +317,13 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 				return false
 			}
 		}
-		return true
+		// Apply bindings changed by focus handlers before checking the host.
+		ui.Flush()
+		return checkOpenTrigger()
 	}
 
 	activateItemByKey := func(key string) {
+		rev := preparedRev.Peek()
 		_, ri, ok := latestPrepared.lookup(key)
 		if !ok {
 			return
@@ -316,7 +332,8 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		if it.Disabled {
 			return
 		}
-		if !hostAvailableNow(it.KeepOpen, itemButtons[key]) {
+		// Moving focus can replace the items, even with the same keys.
+		if !hostAvailableNow(it.KeepOpen, itemButtons[key]) || preparedRev.Peek() != rev {
 			return
 		}
 		if !it.KeepOpen {
@@ -340,13 +357,13 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		}
 	}
 
-	host = ui.Box().Style(
+	// Keep the option binding independent of Disabled on the returned button.
+	host = ui.Box().Disabled(ownUnavailable).Style(
 		s.Shrink(0),
 		s.Position(s.Relative),
 		s.Width(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
 		s.Height(func() s.Length { return s.Px(sizeMemo.Get().TriggerDiameter()) }),
 	)
-	overlay.BindAnchorLifecycle(host)
 
 	host.OnHover(func(in bool) {
 		if !alive {
@@ -368,29 +385,6 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 			return
 		}
 		startHoverDwell()
-	})
-
-	host.ObserveInput(func(ev ui.InputEvent) {
-		if !alive {
-			return
-		}
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 && !ownUnavailable.Peek() {
-				trigPointerPressed = true
-				trigReleaseSeen = false
-				trigPressedSig.Set(true)
-			}
-		case ui.InputPointerUp:
-			if ev.Button == 0 {
-				if trigPointerPressed && !ev.Canceled {
-					trigReleaseSeen = true
-				}
-				if trigPressedSig.Peek() {
-					trigPressedSig.Set(false)
-				}
-			}
-		}
 	})
 
 	host.Children(func() {
@@ -432,8 +426,8 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 			Role(ui.RoleMenuButton).
 			HasPopup(ui.PopupMenu).
 			Expanded(open).
-			Label(curTriggerLabel).
-			Disabled(ownUnavailable)
+			Label(curTriggerLabel)
+		overlay.BindAnchorLifecycle(trigger)
 
 		ui.Watch(tokens.Get, func(tok, _ *theme.Tokens) {
 			if alive && trigger.Valid() && tok != nil {
@@ -449,9 +443,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		}, tokens)
 
 		trigger.OnKey(func(k ui.KeyEvent) bool {
-			trigPointerPressed = false
-			trigReleaseSeen = false
-			if k.Mods != 0 || effectiveDisabledNow() {
+			if k.Mods != 0 || triggerDisabled() {
 				return false
 			}
 			if !open.Peek() {
@@ -481,43 +473,8 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 			return false
 		})
 
-		trigger.OnPointer(func(ev ui.PointerEvent) {
-			if !alive || ev.Button != 0 {
-				return
-			}
-			switch ev.Kind {
-			case ui.PointerPress:
-				trigPointerPressed = true
-				trigReleaseSeen = false
-			case ui.PointerRelease:
-				if trigPressedSig.Peek() {
-					trigPressedSig.Set(false)
-				}
-				c.Post(func() {
-					trigPointerPressed = false
-					trigReleaseSeen = false
-				})
-			case ui.PointerCancel:
-				trigPointerPressed = false
-				trigReleaseSeen = false
-				if trigPressedSig.Peek() {
-					trigPressedSig.Set(false)
-				}
-			}
-		})
-
-		trigger.OnClick(func() {
-			wasPointer := trigPointerPressed
-			releaseOK := trigReleaseSeen
-			trigPointerPressed = false
-			trigReleaseSeen = false
-			if wasPointer && !releaseOK {
-				return
-			}
-			if ownUnavailable.Peek() {
-				return
-			}
-			if !(wasPointer && releaseOK) && !ui.Untrack(trigger.Focused) && effectiveDisabledNow() {
+		bindClusterClick(trigger, host, trigPressedSig, func() {
+			if triggerDisabled() {
 				return
 			}
 			next := !open.Peek()
@@ -537,6 +494,13 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		// Internal resting trigger foreground keeps trigger's Draw/DrawOver
 		// slots untouched for callers.
 		trigger.Children(func() {
+			// The inherited disabled style makes the transform singular
+			// immediately. Its width also wakes the lifecycle after layout
+			// when no input arrives, without taking any button handler slots.
+			disabledProbe = ui.Box().Style(
+				s.Position(s.Absolute), s.Size(0),
+				s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
+			).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			restingFace = ui.Box().
 				Style(s.Position(s.Absolute), s.Insets(0)).
 				PassThrough(true).
@@ -590,7 +554,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 			AccessHidden(true).
 			DimDisabled(false)
 		probe.Draw(func(p *ui.Painter, _ ui.Rect) {
-			if !alive {
+			if !alive || !trigger.Valid() {
 				return
 			}
 			ancDis := p.Disabled() && !ownUnavailable.Peek()
@@ -633,6 +597,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 
 	hostInView := host.InView(ui.InViewOptions{})
 	triggerSize := trigger.Size()
+	disabledSize := disabledProbe.Size()
 
 	// Synchronize visual anchor bounds on layout and viewport resize without
 	// leaving extra pending frames.
@@ -650,7 +615,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 	// Watch anchor availability only while logically open so reopening after a
 	// late ancestor re-enable starts from a fresh paint probe.
 	ui.Show(open.Get, func() {
-		g := overlay.WatchAnchorWith(host, overlay.WatchAnchorOptions{
+		g := overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{
 			Open:     open,
 			Disabled: ownUnavailable,
 			Discard: func() {
@@ -673,13 +638,16 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 
 	// Central lifecycle and motion state synchronization.
 	ui.Watch(func() clusterLifecycleSnap {
+		// Re-enabling and reopening can precede the next layout. Use the
+		// live transform for the decision, the last size only for notification.
+		_ = disabledSize.Get()
 		return clusterLifecycleSnap{
 			open:       open.Get(),
 			rev:        preparedRev.Get(),
 			reduced:    reduceMotionMemo.Get(),
 			winHidden:  winHidden.Get(),
 			winActive:  winActive.Get(),
-			ownDis:     ownDisabled.Get(),
+			disabled:   ownDisabled.Get() || triggerDisabled(),
 			inView:     hostInView.Get(),
 			bounds:     anchorBoundsSig.Get(),
 			hoverOpen:  o.hoverOpen(),
@@ -691,15 +659,17 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		}
 		st.wasVisible = st.wasVisible || next.inView
 		anchorLost := st.wasVisible && !next.inView
-		unavail := next.ownDis || next.winHidden
+		unavail := next.disabled || next.winHidden
 		isOpen := next.open
 
-		if (unavail || anchorLost) && isOpen {
-			st.resetHover()
-			openedByHoverSig.Set(false)
+		if unavail || anchorLost {
+			trigPressedSig.Set(false)
+			st.focusFirst = false
 			st.returnFocus = false
-			open.Set(false)
-			isOpen = false
+			if isOpen {
+				open.Set(false)
+				isOpen = false
+			}
 		}
 		if anchorLost {
 			st.lastAnchor = ui.Rect{}
@@ -738,7 +708,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 		}
 		if isOpen && st.focusFirst && !unavail && !anchorLost {
 			c.Post(func() {
-				if alive && st.focusFirst && open.Peek() {
+				if st.focusFirst && checkOpenTrigger() {
 					st.focusFirst = false
 					focusItemAt(firstEnabledIndex(latestPrepared.items))
 				}
@@ -844,16 +814,23 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 
 	// Floating liquid overlay layer.
 	ui.Show(overlayActiveSig.Get, func() {
-		overlay.Owner(clusterOverlayKey(host.ID()), func(_ ui.Element) {
+		overlay.Owner(clusterOverlayKey(host.ID()), func(layer ui.Element) {
+			// Retire disabled actions before overlay navigation can move focus.
+			// Direct activation and shortcuts still check at dispatch.
+			layer.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputPointerUp {
+					checkOpenTrigger()
+				}
+			})
+
 			// Outside-click backdrop for explicit click/keyboard expansion.
 			ui.Show(func() bool {
 				return open.Get() && !(o.hoverOpen() && openedByHoverSig.Get())
 			}, func() {
-				ui.Box().
-					Style(s.Position(s.Absolute), s.Insets(0)).
-					OnClick(func() {
-						dismiss(false)
-					})
+				backdrop := ui.Box().Style(s.Position(s.Absolute), s.Insets(0))
+				bindClusterClick(backdrop, backdrop, nil, func() {
+					dismiss(false)
+				})
 			})
 
 			// Non-blocking corridor hover sensor for HoverOpen clusters:
@@ -1147,16 +1124,6 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 							suppressTip.Set(false)
 						}
 					})
-					closeBtn.ObserveInput(func(ev ui.InputEvent) {
-						switch ev.Kind {
-						case ui.InputPointerDown:
-							closeBtnPressed.Set(true)
-						case ui.InputPointerUp:
-							if closeBtnPressed.Peek() {
-								closeBtnPressed.Set(false)
-							}
-						}
-					})
 					ui.OnCleanup(func() {
 						st.closeBtnHovered = false
 					})
@@ -1168,8 +1135,8 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 						return closeLabelFn()
 					}, tokens)
 
-					closeBtn.OnClick(func() {
-						if effectiveDisabledNow() {
+					bindClusterClick(closeBtn, closeBtn, closeBtnPressed, func() {
+						if !checkOpenTrigger() {
 							return
 						}
 						armHoverSuppress()
@@ -1302,19 +1269,7 @@ func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui
 								st.setItemHovered(key, in)
 								syncHoverLeave()
 							})
-							btn.ObserveInput(func(ev ui.InputEvent) {
-								switch ev.Kind {
-								case ui.InputPointerDown:
-									if !peekItem().item.Disabled && !effectiveDisabledNow() {
-										btnPressed.Set(true)
-									}
-								case ui.InputPointerUp:
-									if btnPressed.Peek() {
-										btnPressed.Set(false)
-									}
-								}
-							})
-							btn.OnClick(func() {
+							bindClusterClick(btn, btn, btnPressed, func() {
 								activateItemByKey(key)
 							})
 

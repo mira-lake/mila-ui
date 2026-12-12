@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -74,6 +75,21 @@ type Options struct {
 func Input(value *ui.Signal[string], o Options) *ui.TextInputElement {
 	_, editor := inputControl(value, o, inputControlCfg{})
 	return editor
+}
+
+// stopCaretOnCleanup cancels the native editor's pending blink when its
+// owner goes away. A live editor keeps its ReadOnly bindings across blur
+// and changes of value source.
+func stopCaretOnCleanup(ed *ui.TextInputElement) {
+	c := ui.Current()
+	ui.OnCleanup(func() {
+		// A row can retire its nodes before cleanup. An editor removed
+		// earlier can also have its slot reused by the focused input.
+		if !ed.Valid() && c.FocusTakesText() {
+			return
+		}
+		ed.ReadOnly(true)
+	})
 }
 
 // PasswordInput edits a local secret, optionally revealing it through o.Reveal
@@ -400,12 +416,23 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	// Mount passive chrome canvases for filled bottom rule and outer/underlined focus rings
 	// so caller Draw/DrawOver on returned elements are never clobbered.
-	var chromeSnap inputChromeSnap
 	bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
 	focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-
+	readChrome := paintutil.Bind(func() inputChromeSnap {
+		tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
+		return inputChromeSnap{
+			tok:         tok,
+			app:         app,
+			radius:      radius,
+			focusWithin: foc,
+			disabled:    dis,
+			invalid:     inv,
+			filledQuiet: filledQuiet,
+		}
+	}, bgCanvas, focusCanvas)
 	if bgCanvas.Valid() {
 		bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+			chromeSnap := readChrome()
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 				return
 			}
@@ -417,6 +444,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 	}
 	if focusCanvas.Valid() {
 		focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			chromeSnap := readChrome()
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 				return
 			}
@@ -425,34 +453,18 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 				paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 				return
 			}
+			if !frame.Valid() || !focusCanvas.Valid() {
+				return
+			}
+			// The canvas sits inside the border. Measure the ring from the
+			// frame's outer edge, including when grouped edges differ.
+			outer, inner := frame.LayoutBounds(), focusCanvas.LayoutBounds()
+			r.X += outer.X - inner.X
+			r.Y += outer.Y - inner.Y
+			r.W, r.H = outer.W, outer.H
 			tok.PaintFocusRing(p, r, chromeSnap.radius, chromeSnap.invalid)
 		})
 	}
-
-	chromeInit := false
-	ui.Watch(func() inputChromeSnap {
-		tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-		return inputChromeSnap{
-			tok:         tok,
-			app:         app,
-			radius:      radius,
-			focusWithin: foc,
-			disabled:    dis,
-			invalid:     inv,
-			filledQuiet: filledQuiet,
-		}
-	}, func(next, _ inputChromeSnap) {
-		chromeSnap = next
-		if chromeInit {
-			if bgCanvas.Valid() {
-				bgCanvas.Repaint()
-			}
-			if focusCanvas.Valid() {
-				focusCanvas.Repaint()
-			}
-		}
-		chromeInit = true
-	})
 
 	hasLeadingStatic := o.Icon != nil || o.Prefix != ""
 	leadingDyn := iconDyn || prefixDyn
@@ -494,6 +506,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			} else {
 				ed = ui.TextInputBase(ui.Untrack(readValue))
 			}
+			stopCaretOnCleanup(ed)
 			if labelDyn {
 				ed.Element.Label(readLabel)
 			} else if o.Label != "" {

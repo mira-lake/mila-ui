@@ -1,0 +1,161 @@
+package actioncluster_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/actioncluster"
+)
+
+func TestClusterChainedDisableBeforeActivation(t *testing.T) {
+	for _, via := range []string{"pointer", "enter", "space", "shortcut", "idle"} {
+		t.Run(via, func(t *testing.T) {
+			open := ui.NewSignal(true)
+			disabled := ui.NewSignal(false)
+			var calls []string
+			var blurs int
+			h := testkit.New(t, func() {
+				ui.Row().Style(fillCenter()).Children(func() {
+					ui.Button("Other").OnFocus(func(focused bool) {
+						if !focused {
+							blurs++
+						}
+					})
+					items := sampleItems(&calls)
+					items[0].KeepOpen = via == "shortcut"
+					actioncluster.Cluster(open, items, actioncluster.Options{
+						Label: "Open", ReduceMotion: true,
+						OnSelect: func(id string) { calls = append(calls, id) },
+					}).Disabled(disabled)
+				})
+			}, testkit.WithSize(480, 360))
+			h.Frame()
+			item, ok := h.AccessNamed("Quick note")
+			if !ok {
+				t.Fatal("missing item")
+			}
+			at := item.Bounds.Center()
+			switch via {
+			case "pointer":
+				h.Press(at, 0)
+			case "shortcut":
+				if err := h.Focus("Other"); err != nil {
+					t.Fatal(err)
+				}
+			case "enter", "space":
+				if err := h.Focus("Quick note"); err != nil {
+					t.Fatal(err)
+				}
+				if via == "space" {
+					h.KeyPress(0, ui.KeySpace)
+				}
+			}
+			disabled.Set(true)
+			// Deliver the activation before a paint can observe the change.
+			switch via {
+			case "pointer":
+				h.Release(at)
+			case "enter":
+				h.Key(0, ui.KeyEnter)
+			case "space":
+				h.KeyRelease(0, ui.KeySpace)
+			case "shortcut":
+				h.Key(0, ui.Key1)
+			case "idle":
+				h.Frame()
+			}
+			if open.Peek() || len(calls) != 0 || h.Focused("Open") {
+				t.Fatalf("disabled trigger: open=%v, calls=%v, focused=%v", open.Peek(), calls, h.Focused("Open"))
+			}
+			if via == "shortcut" && (blurs != 0 || !h.Focused("Other")) {
+				t.Fatalf("disabled shortcut moved focus away from the other control %d times", blurs)
+			}
+			disabled.Set(false)
+			if err := h.Click("Open"); err != nil {
+				t.Fatal(err)
+			}
+			if !open.Peek() {
+				t.Fatal("re-enabled trigger did not reopen")
+			}
+			h.Key(0, ui.KeyDown)
+			if !h.Focused("Quick note") {
+				t.Fatal("first enabled item did not receive focus")
+			}
+			h.Key(0, ui.KeyEnter)
+			if via == "shortcut" {
+				if !open.Peek() || !h.Focused("Quick note") {
+					t.Fatal("KeepOpen item lost focus after activation")
+				}
+				h.Key(0, ui.KeyEscape)
+			}
+			if open.Peek() || !h.Focused("Open") || len(calls) != 2 || calls[0] != "note" || calls[1] != "action:note" {
+				t.Fatalf("after reopening: open=%v, focused=%v, calls=%v", open.Peek(), h.Focused("Open"), calls)
+			}
+		})
+	}
+}
+
+func TestClusterDisabledLayers(t *testing.T) {
+	open := ui.NewSignal(false)
+	own, chain, ancestor := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	var calls []string
+	h := testkit.New(t, func() {
+		ui.Box().Style(fillCenter()).Disabled(ancestor).Children(func() {
+			actioncluster.Cluster(open, sampleItems(&calls), actioncluster.Options{
+				Label: "Open", HoverOpen: true, ReduceMotion: true, DisabledFunc: own.Get,
+			}).Disabled(chain)
+		})
+	}, testkit.WithSize(480, 360))
+	checkDisabled := func() {
+		t.Helper()
+		h.Frame()
+		trigger, ok := h.AccessNamed("Open")
+		if !ok || !trigger.Disabled {
+			t.Fatal("disabled trigger is not exposed as disabled")
+		}
+		h.MoveTo(trigger.Bounds.Center())
+		h.Advance(250 * time.Millisecond)
+		h.ClickAt(trigger.Bounds.Center())
+		if open.Peek() || h.Focused("Open") {
+			t.Fatal("disabled trigger opened or received focus")
+		}
+		h.MoveTo(ui.Point{X: 8, Y: 8})
+	}
+	chain.Set(true)
+	own.Set(true)
+	chain.Set(false)
+	checkDisabled()
+	chain.Set(true)
+	own.Set(false)
+	checkDisabled()
+	ancestor.Set(true)
+	chain.Set(false)
+	checkDisabled()
+	ancestor.Set(false)
+	h.Frame()
+	trigger, ok := h.AccessNamed("Open")
+	if !ok {
+		t.Fatal("missing trigger")
+	}
+	h.Press(trigger.Bounds.Center(), 0)
+	chain.Set(true)
+	h.Release(trigger.Bounds.Center())
+	if open.Peek() || h.Focused("Open") {
+		t.Fatal("trigger activated or retained focus after disable during press")
+	}
+	chain.Set(false)
+	if err := h.Click("Open"); err != nil {
+		t.Fatal(err)
+	}
+	item, ok := h.AccessNamed("Unavailable")
+	if !ok || !item.Disabled {
+		t.Fatal("disabled item did not retain its own disabled state")
+	}
+	h.ClickAt(item.Bounds.Center())
+	h.Key(0, ui.Key2)
+	if !open.Peek() || len(calls) > 0 {
+		t.Fatalf("disabled item acted: open=%v, calls=%v", open.Peek(), calls)
+	}
+}

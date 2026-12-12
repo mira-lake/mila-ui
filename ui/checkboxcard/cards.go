@@ -130,7 +130,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (b boolReaderFunc) Get() bool  { return b.get() }
+// Get reads the boolean value and tracks dependencies.
+func (b boolReaderFunc) Get() bool { return b.get() }
+
+// Peek reads the boolean value without subscribing.
 func (b boolReaderFunc) Peek() bool { return b.peek() }
 
 type checkStateReaderFunc struct {
@@ -138,7 +141,10 @@ type checkStateReaderFunc struct {
 	peek func() ui.CheckState
 }
 
-func (r checkStateReaderFunc) Get() ui.CheckState  { return r.get() }
+// Get reads the check state and tracks dependencies.
+func (r checkStateReaderFunc) Get() ui.CheckState { return r.get() }
+
+// Peek reads the check state without subscribing.
 func (r checkStateReaderFunc) Peek() ui.CheckState { return r.peek() }
 
 type cardTitleKey struct {

@@ -3,6 +3,7 @@ package textarea
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -292,7 +293,6 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	}))
 
 	if !o.Borderless || borderlessDyn {
-		var chromeSnap textareaChromeSnap
 		var overlayCanvas ui.Element
 		ta.Element.Children(func() {
 			overlayCanvas = ui.Box().
@@ -311,9 +311,26 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 				overlayCanvas.Style(borderedCanvasStyle)
 			}
 		})
+		readChrome := paintutil.Bind(func() textareaChromeSnap {
+			tok := tokens.Get()
+			borderless := readBorderless()
+			sz := readSize()
+			fillHeight := readFillHeight()
+			gutter, inlinePadding, _, _ := borderedMetrics(sz, fillHeight)
+			return textareaChromeSnap{
+				tok:           tok,
+				borderless:    borderless,
+				focused:       focusedMemo.Get(),
+				disabled:      disabledMemo.Get(),
+				readOnly:      readOnlyMemo.Get(),
+				invalid:       invalidMemo.Get(),
+				gutter:        gutter,
+				inlinePadding: inlinePadding,
+			}
+		}, overlayCanvas)
 		if overlayCanvas.Valid() {
 			overlayCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				snap := chromeSnap
+				snap := readChrome()
 				if snap.borderless || r.W <= 0 || r.H <= 0 {
 					return
 				}
@@ -337,31 +354,6 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 				}
 			})
 		}
-
-		chromeInit := false
-		ui.Watch(func() textareaChromeSnap {
-			tok := tokens.Get()
-			borderless := readBorderless()
-			sz := readSize()
-			fillHeight := readFillHeight()
-			gutter, inlinePadding, _, _ := borderedMetrics(sz, fillHeight)
-			return textareaChromeSnap{
-				tok:           tok,
-				borderless:    borderless,
-				focused:       focusedMemo.Get(),
-				disabled:      disabledMemo.Get(),
-				readOnly:      readOnlyMemo.Get(),
-				invalid:       invalidMemo.Get(),
-				gutter:        gutter,
-				inlinePadding: inlinePadding,
-			}
-		}, func(next, _ textareaChromeSnap) {
-			chromeSnap = next
-			if chromeInit && overlayCanvas.Valid() {
-				overlayCanvas.Repaint()
-			}
-			chromeInit = true
-		})
 	}
 
 	return ta
@@ -609,6 +601,7 @@ func sameThemePtr(a, b *ui.Theme) bool {
 	return *a == *b
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -616,6 +609,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil || p.disSig == nil {
 		return false
@@ -628,6 +622,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -637,6 +632,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {

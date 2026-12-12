@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -70,6 +71,11 @@ const (
 	layoutHorizontalBelow
 	layoutHorizontalInline
 )
+
+// String returns the compact key shown in the automation tree.
+func (k stepKey) String() string {
+	return keyutil.HashKey("stepper-step-", k.id) + "-" + strconv.Itoa(k.occ)
+}
 
 type stepperEnv struct {
 	c                 *ui.Context

@@ -1014,18 +1014,15 @@ func recorderButton(
 	} else {
 		btnStyle.Disabled = !initHasHandler
 	}
-	b := button.StyleButton(ui.ButtonBase(), btnStyle)
-	button.RenderContent(b, labelFn, button.Options{
-		Style: btnStyle,
-		Icon:  icon,
-	})
+	// Icon-only buttons use the label for their tooltip. Keep the accessible
+	// name available while automatic focus handoff suppresses that tooltip.
+	b := button.Button(func() string {
+		if showTooltip.Get() {
+			return labelFn()
+		}
+		return ""
+	}, button.Options{Style: btnStyle, Icon: icon})
 	b.Label(labelFn).
-		Tooltip(func() string {
-			if showTooltip.Get() {
-				return labelFn()
-			}
-			return ""
-		}).
 		Description(func() string {
 			if !showTooltip.Get() {
 				return labelFn()
@@ -1075,7 +1072,7 @@ func recorderButton(
 		return false
 	})
 	b.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerCancel {
+		if ev.Kind == ui.PointerCancel || (ev.Kind == ui.PointerPress && ev.Button != 0) {
 			pressed = false
 			hadFocusOnPress = false
 			rejectRelease = false

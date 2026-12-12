@@ -196,6 +196,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	base := r.base.Get()
 	if r.override != nil {
@@ -206,6 +207,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return base
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if ov := r.override.Peek(); ov != nil {
@@ -300,6 +302,7 @@ func attachOverlayProbe(
 	return p, canvas
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -307,6 +310,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// DisabledPeek reads the disabled flag without subscribing.
 func (p *hostProbe) DisabledPeek() bool {
 	if p == nil {
 		return false
@@ -439,7 +443,10 @@ func (g *releaseGuard) consumeBlocked() bool {
 
 type funcBoolReader func() bool
 
-func (f funcBoolReader) Get() bool  { return f() }
+// Get reads the boolean value and tracks dependencies.
+func (f funcBoolReader) Get() bool { return f() }
+
+// Peek reads the boolean value without subscribing.
 func (f funcBoolReader) Peek() bool { return ui.Untrack(f) }
 
 func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {

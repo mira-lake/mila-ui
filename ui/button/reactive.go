@@ -19,7 +19,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (r boolReaderFunc) Get() bool  { return r.get() }
+// Get reads the boolean value and tracks dependencies.
+func (r boolReaderFunc) Get() bool { return r.get() }
+
+// Peek reads the boolean value without subscribing.
 func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 type stringReaderFunc struct {
@@ -27,7 +30,10 @@ type stringReaderFunc struct {
 	peek func() string
 }
 
-func (r stringReaderFunc) Get() string  { return r.get() }
+// Get reads the current string and tracks dependencies.
+func (r stringReaderFunc) Get() string { return r.get() }
+
+// Peek reads the current string without subscribing.
 func (r stringReaderFunc) Peek() string { return r.peek() }
 
 func isNilReader[T any](r ui.Reader[T]) bool {
@@ -180,6 +186,7 @@ type scopedTokensReader struct {
 	override *ui.Signal[*ui.Theme]
 }
 
+// Get reads the nearest theme tokens and tracks dependencies.
 func (r scopedTokensReader) Get() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Get(); nt != nil {
@@ -189,6 +196,7 @@ func (r scopedTokensReader) Get() *theme.Tokens {
 	return r.base.Get()
 }
 
+// Peek reads the nearest theme tokens without subscribing.
 func (r scopedTokensReader) Peek() *theme.Tokens {
 	if r.override != nil {
 		if nt := r.override.Peek(); nt != nil {
@@ -212,10 +220,11 @@ func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Ele
 		}
 	}()
 	target.Children(func() {
+		// This leaf has no input handlers or focus target. Setting input
+		// flags here would synchronously recompute hover while its host
+		// is still being built, potentially opening another row's tooltip.
 		canvas = ui.Box().
 			Style(canvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 	})

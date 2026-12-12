@@ -120,6 +120,7 @@ func renderWindowCaptionButton(
 	disabled ui.Reader[bool],
 	onClick func(),
 ) {
+	hidePress := ui.NewSignal(false)
 	btn := ui.ButtonBase().
 		Key(key).
 		Style(
@@ -146,7 +147,7 @@ func renderWindowCaptionButton(
 					s.Background(s.Transparent),
 					s.TextColor(tok.Text.Secondary),
 					s.Hover(s.Background(hoverBG), s.TextColor(activeIcon)),
-					s.Pressed(s.Background(pressBG), s.TextColor(activeIcon)),
+					s.When(!hidePress.Get(), s.Pressed(s.Background(pressBG), s.TextColor(activeIcon))),
 					s.Disabled(
 						s.Cursor(s.CursorDefault),
 						s.Background(s.Transparent),
@@ -168,15 +169,8 @@ func renderWindowCaptionButton(
 		tok.ConfigureFocusRing(btn, false)
 	})
 
-	btnProbe := attachDisabledProbe(btn, false, nil)
-	guard := attachSelfReleaseGuard(btn, btnProbe)
 	if onClick != nil {
-		btn.OnClick(func() {
-			if disabled.Peek() || !guard.allowClick() {
-				return
-			}
-			onClick()
-		})
+		bindCaptionInput(btn, hidePress, disabled, onClick)
 	}
 
 	btn.Children(func() {
@@ -186,5 +180,81 @@ func renderWindowCaptionButton(
 				s.Height(defaultWindowCaptionIconSize),
 			).
 			AccessHidden(true)
+	})
+}
+
+func bindCaptionInput(btn ui.Element, hidePress *ui.Signal[bool], disabled ui.Reader[bool], onClick func()) {
+	// A release can change hover and disable an ancestor after ObserveInput.
+	// A singular disabled pose lets the click see that change before paint.
+	var probe ui.Element
+	btn.Children(func() {
+		probe = ui.Box().
+			Style(probeOverlayStyle, s.Disabled(s.Skew(45, 45))).
+			PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
+
+	var primary, matched, reject bool
+	// Capture can move without a cancel or a change in native pressed state.
+	cancel := func() {
+		if primary {
+			hidePress.Set(true)
+		}
+		primary, matched = false, false
+	}
+	btn.OnPressOutside(cancel).OnFocus(func(focused bool) {
+		if !focused {
+			cancel()
+		}
+	})
+	btn.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerUp:
+			// Only an enabled button under the pointer observes the release.
+			matched = primary && ev.Button == 0 && !ev.Canceled
+		case ui.InputKeyDown, ui.InputKeyUp:
+			reject = false
+			if ev.Kind == ui.InputKeyDown && ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
+				hidePress.Set(false)
+			}
+		}
+	})
+	btn.OnPress(func(down bool) {
+		// Disabling the button ends its press even in a keep-focus host.
+		// A normal release has already been matched in the capture phase.
+		if !down {
+			primary = false
+		}
+	})
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			cancel()
+			reject = false
+			if ev.Button == 0 {
+				primary = true
+				hidePress.Set(false)
+			}
+		case ui.PointerCancel:
+			primary, matched, reject = false, false, false
+		case ui.PointerRelease:
+			reject = ev.Button == 0 && !matched
+			primary, matched = false, false
+			if reject {
+				// A release outside produces no click to consume the rejection.
+				ui.Current().Post(func() { reject = false })
+			}
+		}
+	})
+	btn.OnClick(func() {
+		if reject {
+			reject = false
+			return
+		}
+		if !probe.Valid() || disabled.Peek() {
+			return
+		}
+		if _, _, enabled := probe.WindowToLocal(0, 0); enabled {
+			onClick()
+		}
 	})
 }

@@ -663,9 +663,6 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			s.BorderWidth(theme.BorderWidthBase),
 			s.Dynamic(func() s.Attr {
 				tok := r.tokReader.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				padY, padX := float32(8), float32(12)
 				if r.readSize() == button.Small {
 					padY, padX = 6, 10
@@ -768,9 +765,6 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					s.NoShrink(true),
 					s.Dynamic(func() s.Attr {
 						tok := r.tokReader.Get()
-						if tok == nil {
-							tok = theme.TokensPtrFor(nil)
-						}
 						return s.TextColor(tok.Status.Warning.Text)
 					}),
 				).AccessHidden(true)
@@ -796,9 +790,6 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 				s.MinWidth(0),
 				s.Dynamic(func() s.Attr {
 					tok := r.tokReader.Get()
-					if tok == nil {
-						tok = theme.TokensPtrFor(nil)
-					}
 					return s.Of(
 						s.FontSize(tok.Typography.Caption),
 						s.TextColor(tok.Status.Warning.Text),
@@ -931,9 +922,6 @@ func renderActiveConflictBadge(
 			s.BorderWidth(theme.BorderWidthBase),
 			s.Dynamic(func() s.Attr {
 				tok := tokReader.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				sz := float32(22)
 				if readSmall() {
 					sz = 20
@@ -962,9 +950,6 @@ func renderActiveConflictBadge(
 			s.NoShrink(true),
 			s.Dynamic(func() s.Attr {
 				tok := tokReader.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				iconSize := float32(13)
 				if readSmall() {
 					iconSize = 12

@@ -839,7 +839,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		// hostProbe's coalesced Post commits tokens.
 		track.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			pt := p.Theme()
-			if pt == nil || r.W <= 0 || r.H <= 0 || nativeThemeMatchesTokens(pt, core.tokens.Peek()) {
+			if pt == nil || r.W <= 0 || r.H <= 0 || paintutil.MatchesNativeTheme(pt, core.tokens.Peek()) {
 				return
 			}
 			liveTok := theme.TokensPtrFor(pt)
@@ -895,7 +895,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 							return
 						}
 						tok := core.tokens.Peek()
-						if pt := p.Theme(); pt != nil && !nativeThemeMatchesTokens(pt, tok) {
+						if pt := p.Theme(); pt != nil && !paintutil.MatchesNativeTheme(pt, tok) {
 							tok = theme.TokensPtrFor(pt)
 						}
 						tok.PaintFocusRing(p, r, switchTrackRadius, ui.Untrack(core.readInvalid))

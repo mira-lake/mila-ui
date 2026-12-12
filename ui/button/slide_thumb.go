@@ -40,9 +40,7 @@ func (ctrl *slideController) drawThumb(p *ui.Painter, r ui.Rect) {
 		p.Border(circle(outer), theme.ScaleAlpha(f.Mark, pulse), 1.5, outer)
 	}
 	grip := circle(rad)
-	if f.shadow.A != 0 {
-		p.Shadow(grip, rad, 0, 2, 4, 0, f.shadow)
-	}
+	theme.ShadowSpec{Y: 2, Blur: 4, Color: f.shadow}.Paint(p, grip, rad)
 	top, bottom, ink := f.gripColors()
 	p.FillGradient(grip, ui.LinearGradient{From: top, To: bottom, Angle: 165}, rad)
 	p.Border(grip, bottom.Mix(f.Mark, .35), 1, rad)

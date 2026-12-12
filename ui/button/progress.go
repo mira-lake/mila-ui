@@ -17,6 +17,18 @@ var progressCanvasStyle = s.Of(
 	s.ZIndex(50),
 )
 
+// drawPacedButtonCanvas keeps a paint scheduled only while draw reports motion.
+func drawPacedButtonCanvas(canvas ui.Element, pace ui.Reader[motion.FramePace], draw func(*ui.Painter, ui.Rect) bool) {
+	timer := paintutil.NewRepaintTimer(canvas)
+	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+		if draw(p, bounds) {
+			timer.Request(p, motion.BoundedFrameDelay(pace.Peek().EffectiveFPS(p.Accelerated()), 0))
+		} else {
+			timer.Cancel()
+		}
+	})
+}
+
 // attachButtonProgress paints a busy outline sweep on an internal child canvas
 // without touching button's Draw or DrawOver slots or changing layout geometry.
 func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens) [4]float32) {
@@ -43,12 +55,12 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		}
 	})
 
-	paintutil.RepaintOnWindowState(canvas)
 	type progressWatchSnap struct {
 		tok     *theme.Tokens
 		busy    bool
 		variant Variant
 		reduced bool
+		pace    motion.FramePace
 	}
 	initWatch := false
 	ui.Watch(func() progressWatchSnap {
@@ -57,6 +69,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 			busy:    sr.busy(),
 			variant: sr.variant(),
 			reduced: sr.reduced.Get(),
+			pace:    pace.Get(),
 		}
 	}, func(_, _ progressWatchSnap) {
 		if initWatch && canvas.Valid() {
@@ -65,10 +78,10 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		initWatch = true
 	})
 
-	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+	drawPacedButtonCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		const stroke = float32(1.5)
 		if !ui.Untrack(sr.busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
-			return
+			return false
 		}
 		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
 		var radii [4]float32
@@ -80,7 +93,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		}
 		if p.Disabled() || ui.Untrack(sr.disabled) {
 			strokeOutlineRadii(p, bounds, radii, stroke, tok.Disabled.Icon)
-			return
+			return false
 		}
 		color := tok.Action.InlineText
 		switch ui.Untrack(sr.variant) {
@@ -92,18 +105,18 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		color = resolveColor(p.Theme(), color)
 		if sr.reduced.Peek() || winHidden.Peek() || !winActive.Peek() {
 			strokeDashedOutlineRadii(p, bounds, radii, stroke, color)
-			return
+			return false
 		}
 		// Keep the entire stroke on the existing edge, outside the content's layout.
 		inset := stroke / 2
 		r := ui.Rect{X: bounds.X + inset, Y: bounds.Y + inset, W: bounds.W - stroke, H: bounds.H - stroke}
 		if r.W <= 0 || r.H <= 0 {
-			return
+			return false
 		}
 		rad := clampedProgressRadii(r, radii, inset)
 		perimeter := 2*float64(r.W+r.H) + (math.Pi/2-2)*(rad[0]+rad[1]+rad[2]+rad[3])
 		if perimeter <= 0 {
-			return
+			return false
 		}
 		const period = 2600 * time.Millisecond
 		head := paintutil.CyclePhase(p.Now(), period) * perimeter
@@ -117,7 +130,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 			p.StrokePolyline(points[:], stroke, color.Alpha(float32(fraction*fraction)))
 			previous = next
 		}
-		motion.RequestFrame(p, pace.Peek())
+		return true
 	})
 }
 

@@ -5,9 +5,79 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 )
+
+// bindClusterClick pairs a captured primary press with a release over the
+// same control. Capture can move to another button on a secondary press,
+// and the native click follows the button released. The trigger observes
+// releases on its host to leave its own ObserveInput available to callers.
+func bindClusterClick(target, region ui.Element, pressed *ui.Signal[bool], click func()) {
+	c := ui.Current()
+	var primary, matched, reject bool
+	var pressProbe ui.Element
+	if target != region {
+		// The public trigger's OnPress can be replaced by its caller. Its
+		// native pressed state still reaches a passive child before release.
+		target.Group().Children(func() {
+			pressProbe = ui.Box().Style(
+				s.Position(s.Absolute), s.Size(0),
+				s.GroupPressed(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
+			).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		})
+	} else {
+		target.OnPress(func(down bool) {
+			// A disable can end the press while the pointer is still captured.
+			if !down {
+				primary = false
+				if pressed != nil {
+					pressed.Set(false)
+				}
+			}
+		})
+	}
+	region.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputPointerUp {
+			// Capture runs before a normal release clears native pressed state.
+			matched = primary && ev.Button == 0 && !ev.Canceled
+			if matched && pressProbe.Valid() {
+				_, _, invertible := pressProbe.WindowToLocal(0, 0)
+				matched = !invertible
+			}
+		}
+	})
+	target.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			primary = ev.Button == 0
+			matched, reject = false, false
+		case ui.PointerRelease:
+			reject = ev.Button == 0 && !matched
+			primary, matched = false, false
+			if reject {
+				// A release outside can have no click. Never carry the
+				// rejection into keyboard or assistive activation.
+				c.Post(func() { reject = false })
+			}
+		case ui.PointerCancel:
+			primary, matched, reject = false, false, false
+		default:
+			return
+		}
+		if pressed != nil {
+			pressed.Set(primary)
+		}
+	})
+	target.OnClick(func() {
+		if reject {
+			reject = false
+			return
+		}
+		click()
+	})
+}
 
 type resolvedItem struct {
 	item        Item

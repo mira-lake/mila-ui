@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -492,12 +493,35 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		}))
 
 		// Passive paint canvases for notched border / filled bottom rule and focus ring.
-		var paintSnap floatPaintSnap
 		borderCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
 		focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-
+		readPaint := paintutil.Bind(func() floatPaintSnap {
+			tok, app, notched, borderless, radius, _, edge, filledQuiet, dis, _, inv, foc := computeFrameColors()
+			m := computeMetrics()
+			fp := floatAnim.Get()
+			fcp := focusAnim.Get()
+			return floatPaintSnap{
+				tok:         tok,
+				app:         app,
+				notched:     notched,
+				borderless:  borderless,
+				radius:      radius,
+				edge:        edge,
+				focusWithin: foc,
+				disabled:    dis,
+				invalid:     inv,
+				filledQuiet: filledQuiet,
+				raisedStart: m.raisedStart,
+				raisedEnd:   m.raisedEnd,
+				hasLabel:    hasLabelMemo.Get(),
+				rtl:         rtlReader.Get(),
+				floatProg:   fp,
+				focusProg:   fcp,
+			}
+		}, borderCanvas, focusCanvas)
 		if borderCanvas.Valid() {
 			borderCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				paintSnap := readPaint()
 				tok := resolvePaintTokens(paintSnap.tok, p.Theme())
 				if !p.Disabled() && !paintSnap.disabled && paintSnap.filledQuiet && tok.Traits.StrokeElevation {
 					drawFilledBottomRule(p, r, tok.Border.Control, paintSnap.radius)
@@ -528,6 +552,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 		if focusCanvas.Valid() {
 			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				paintSnap := readPaint()
 				if p.Disabled() || paintSnap.disabled || !paintSnap.focusWithin || paintSnap.app == Borderless {
 					return
 				}
@@ -553,47 +578,11 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 					paintFloatNotchedFocusRing(p, r, resolveFloatFocusStyle(tok, paintSnap.invalid), spec, &notchPath)
 					return
 				}
-				tok.PaintFocusRing(p, r, paintSnap.radius, paintSnap.invalid)
+				if outer, ok := outerFocusRect(frame, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outer, paintSnap.radius, paintSnap.invalid)
+				}
 			})
 		}
-
-		// Keep passive border & focus canvases repainted in sync with progress and theme.
-		paintInit := false
-		ui.Watch(func() floatPaintSnap {
-			tok, app, notched, borderless, radius, _, edge, filledQuiet, dis, _, inv, foc := computeFrameColors()
-			m := computeMetrics()
-			fp := floatAnim.Get()
-			fcp := focusAnim.Get()
-			return floatPaintSnap{
-				tok:         tok,
-				app:         app,
-				notched:     notched,
-				borderless:  borderless,
-				radius:      radius,
-				edge:        edge,
-				focusWithin: foc,
-				disabled:    dis,
-				invalid:     inv,
-				filledQuiet: filledQuiet,
-				raisedStart: m.raisedStart,
-				raisedEnd:   m.raisedEnd,
-				hasLabel:    hasLabelMemo.Get(),
-				rtl:         rtlReader.Get(),
-				floatProg:   fp,
-				focusProg:   fcp,
-			}
-		}, func(next, _ floatPaintSnap) {
-			paintSnap = next
-			if paintInit {
-				if borderCanvas.Valid() {
-					borderCanvas.Repaint()
-				}
-				if focusCanvas.Valid() {
-					focusCanvas.Repaint()
-				}
-			}
-			paintInit = true
-		})
 
 		renderLabelColor := func() s.Attr {
 			tok := tokens.Get()
@@ -668,6 +657,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 			} else {
 				ed = ui.TextInputBase(ui.Untrack(readValue))
 			}
+			stopCaretOnCleanup(ed)
 			if labelDyn {
 				ed.Element.Label(readLabel)
 			} else if o.Label != "" {

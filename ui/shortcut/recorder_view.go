@@ -107,9 +107,6 @@ func renderRecorderView(st *recorderController) {
 					s.Gap(theme.SpaceMicro),
 					s.Dynamic(func() s.Attr {
 						tok := st.tokReader.Get()
-						if tok == nil {
-							tok = theme.TokensPtrFor(nil)
-						}
 						if st.readCompact() {
 							return s.Of(
 								s.Width(s.Auto),
@@ -185,9 +182,6 @@ func renderRecorderView(st *recorderController) {
 							attrs := []s.Attr{s.Width(sz), s.Height(sz)}
 							if !hoveredSig.Get() && !focusedSig.Get() {
 								tok := st.tokReader.Get()
-								if tok == nil {
-									tok = theme.TokensPtrFor(nil)
-								}
 								attrs = append(attrs, s.TextColor(tok.Text.Muted))
 							}
 							return s.Of(attrs...)
@@ -299,9 +293,6 @@ func renderRecorderView(st *recorderController) {
 						s.Gap(theme.SpaceInline),
 						s.Dynamic(func() s.Attr {
 							tok := st.tokReader.Get()
-							if tok == nil {
-								tok = theme.TokensPtrFor(nil)
-							}
 							dis := readEffectiveDisabled()
 							cursor := s.CursorPointer
 							if dis {
@@ -536,9 +527,6 @@ func renderRecorderView(st *recorderController) {
 						s.NoShrink(true),
 						s.Dynamic(func() s.Attr {
 							tok := st.tokReader.Get()
-							if tok == nil {
-								tok = theme.TokensPtrFor(nil)
-							}
 							return s.TextColor(readToneColor(tok))
 						}),
 					).AccessHidden(true)
@@ -546,9 +534,6 @@ func renderRecorderView(st *recorderController) {
 						s.MinWidth(0),
 						s.Dynamic(func() s.Attr {
 							tok := st.tokReader.Get()
-							if tok == nil {
-								tok = theme.TokensPtrFor(nil)
-							}
 							return s.Of(
 								s.FontSize(tok.Typography.Caption),
 								s.TextColor(readToneColor(tok)),
@@ -675,15 +660,10 @@ func renderRecorderTriggerBody(
 							wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
 							alpha = 0.42 + 0.58*wave
 							if !timerArmed {
-								interval := 16 * time.Millisecond
-								if fps := pulsePace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 {
-									d := time.Duration(float32(time.Second) / fps)
-									if d > 0 {
-										interval = d
-									}
-								}
+								fps := pulsePace.Peek().EffectiveFPS(p.Accelerated())
+								interval, _ := motion.FrameInterval(fps)
 								timerArmed = true
-								stopTimer = c.After(interval, func() {
+								stopTimer = c.After(motion.FrameDelayOrDefault(interval), func() {
 									timerArmed = false
 									stopTimer = nil
 									if dotAlive && dot.Valid() {
@@ -752,9 +732,6 @@ func renderRecorderTriggerBody(
 								s.SingleLine(true),
 								s.Dynamic(func() s.Attr {
 									tok := st.tokReader.Get()
-									if tok == nil {
-										tok = theme.TokensPtrFor(nil)
-									}
 									return s.Of(
 										s.FontSize(tok.Typography.Caption),
 										s.TextColor(tok.Action.InlineText),
@@ -770,9 +747,6 @@ func renderRecorderTriggerBody(
 							s.FontWeight(s.Medium),
 							s.Dynamic(func() s.Attr {
 								tok := st.tokReader.Get()
-								if tok == nil {
-									tok = theme.TokensPtrFor(nil)
-								}
 								return s.Of(
 									s.FontSize(tok.Typography.Caption),
 									s.TextColor(tok.Action.InlineText),
@@ -788,9 +762,6 @@ func renderRecorderTriggerBody(
 				s.SingleLine(true),
 				s.Dynamic(func() s.Attr {
 					tok := st.tokReader.Get()
-					if tok == nil {
-						tok = theme.TokensPtrFor(nil)
-					}
 					return s.Of(
 						s.FontSize(tok.Typography.Caption),
 						s.TextColor(tok.Text.Muted),

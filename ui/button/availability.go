@@ -173,6 +173,7 @@ func (p *disabledProbe) mountSentinel(host ui.Element) ui.Element {
 	return p.sentinel
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -180,6 +181,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil {
 		return false
@@ -190,6 +192,7 @@ func (p *disabledProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false

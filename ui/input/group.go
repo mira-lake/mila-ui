@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,6 +26,11 @@ type InputSegment struct {
 type segmentKey struct {
 	id  string
 	occ int
+}
+
+// String returns the compact key shown in the automation tree.
+func (k segmentKey) String() string {
+	return keyutil.HashKey("input-segment-", k.id) + "-" + strconv.Itoa(k.occ)
 }
 
 type indexedSegment struct {

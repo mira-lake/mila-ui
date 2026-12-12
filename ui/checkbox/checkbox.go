@@ -84,7 +84,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (b boolReaderFunc) Get() bool  { return b.get() }
+// Get reads the boolean value and tracks dependencies.
+func (b boolReaderFunc) Get() bool { return b.get() }
+
+// Peek reads the boolean value without subscribing.
 func (b boolReaderFunc) Peek() bool { return b.peek() }
 
 type checkStateReaderFunc struct {
@@ -92,7 +95,10 @@ type checkStateReaderFunc struct {
 	peek func() ui.CheckState
 }
 
-func (r checkStateReaderFunc) Get() ui.CheckState  { return r.get() }
+// Get reads the check state and tracks dependencies.
+func (r checkStateReaderFunc) Get() ui.CheckState { return r.get() }
+
+// Peek reads the check state without subscribing.
 func (r checkStateReaderFunc) Peek() ui.CheckState { return r.peek() }
 
 func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
@@ -110,14 +116,9 @@ func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
 }
 
 // The public custom-color contract uses absolute light and dark ink endpoints.
-var (
-	checkLightInk = s.RGB(255, 255, 255)
-	checkDarkInk  = s.RGB(0, 0, 0)
-)
-
 func opaqueCheckColors(color s.Color) (s.Color, s.Color) {
 	color = theme.WithAlpha8(color, 255)
-	return color, theme.ContrastInk(color, checkLightInk, checkDarkInk)
+	return color, theme.ContrastPole(color)
 }
 
 func resolveColor(tok *theme.Tokens, color s.Color) s.Color {

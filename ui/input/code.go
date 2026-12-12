@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -440,6 +441,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 			// without touching caller ObserveInput.
 			hubWrap := hub.Wrap(func() {
 				cellIn = StyleInput(ui.TextInputBase(cellSig))
+				stopCaretOnCleanup(cellIn)
 				cellIn.Element.Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codePosition", map[string]any{
 						"label":    readLabel(),
@@ -728,10 +730,16 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					tok     *theme.Tokens
 					focused bool
 				}
-				var ringSnap cellRingSnap
 				ringCanvas, _ := tryMountPassiveCanvas(hubWrap, fullCanvasStyle)
+				readRing := paintutil.Bind(func() cellRingSnap {
+					return cellRingSnap{
+						tok:     tokens.Get(),
+						focused: !disabledMemo.Get() && cellIn.Element.Focused(),
+					}
+				}, ringCanvas)
 				if ringCanvas.Valid() {
 					ringCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						ringSnap := readRing()
 						if p.Disabled() || !ringSnap.focused {
 							return
 						}
@@ -739,19 +747,6 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 						tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 					})
 				}
-				ringInit := false
-				ui.Watch(func() cellRingSnap {
-					return cellRingSnap{
-						tok:     tokens.Get(),
-						focused: !disabledMemo.Get() && cellIn.Element.Focused(),
-					}
-				}, func(next, _ cellRingSnap) {
-					ringSnap = next
-					if ringInit && ringCanvas.Valid() {
-						ringCanvas.Repaint()
-					}
-					ringInit = true
-				})
 			}
 		})
 	}

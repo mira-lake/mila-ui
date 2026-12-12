@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,6 +49,23 @@ var (
 		s.Align(s.Center),
 	)
 )
+
+// Native undo and redo update the draft without necessarily sending OnChange.
+// Follow the editor through composition, ignoring drafts already applied by
+// the host, a step, or blur normalization.
+func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *inputcore.NumberState, apply func(string)) {
+	type edit struct {
+		text      string
+		composing bool
+	}
+	ui.Watch(func() edit {
+		return edit{draft.Get(), ed.Composing()}
+	}, func(next, _ edit) {
+		if !next.composing && next.text != core.Draft && ed.Valid() && ed.Focused() {
+			apply(next.text)
+		}
+	})
+}
 
 // DecimalInput uses an exact-decimal editor with shared vector minus/plus
 // stepper icons. Its contract retains invalid typed text separately, formats
@@ -249,32 +267,27 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			disabled    bool
 			invalid     bool
 		}
-		var chromeSnap decChromeSnap
 		focusCanvas, _ := tryMountPassiveCanvas(field, fullCanvasStyle)
-		if focusCanvas.Valid() {
-			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin {
-					return
-				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
-				tok.PaintFocusRing(p, r, tok.Radius.Control, chromeSnap.invalid)
-			})
-		}
-		chromeInit := false
-		ui.Watch(func() decChromeSnap {
+		readChrome := paintutil.Bind(func() decChromeSnap {
 			return decChromeSnap{
 				tok:         tokens.Get(),
 				focusWithin: focusWithinMemo.Get(),
 				disabled:    disabledMemo.Get(),
 				invalid:     invalidMemo.Get(),
 			}
-		}, func(next, _ decChromeSnap) {
-			chromeSnap = next
-			if chromeInit && focusCanvas.Valid() {
-				focusCanvas.Repaint()
-			}
-			chromeInit = true
-		})
+		}, focusCanvas)
+		if focusCanvas.Valid() {
+			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
+				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin {
+					return
+				}
+				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+				if outer, ok := outerFocusRect(field, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outer, tok.Radius.Control, chromeSnap.invalid)
+				}
+			})
+		}
 
 		notifyUserChange := func(next string) {
 			if field.Valid() {
@@ -318,6 +331,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			var ed *ui.TextInputElement
 			hub.Wrap(func() {
 				ed = ui.TextInputBase(draftSig)
+				stopCaretOnCleanup(ed)
 				// Only set explicit Label when caller supplied one, so an
 				// enclosing ui.Field("Amount", ...) names ed automatically.
 				if labelDyn {
@@ -374,15 +388,12 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 					stepBy(-1, gen, ed.Element)
 				})
 
-				ed.Element.OnChange(func() {
-					if !alive || isDisabledNow() || ownerGenSig.Peek() != gen {
+				watchNumericDraft(ed, draftSig, &core, func(draft string) {
+					if !alive || isDisabledNow() || ownerGenSig.Peek() != gen || readOrigValue() != curOwner {
 						return
 					}
-					if !checkFocusedEnabled(ed.Element, probe) {
-						return
-					}
-					sig := ui.Untrack(readValue)
-					core.Draft = draftSig.Peek()
+					sig := readValue()
+					core.Draft = draft
 					if next, changed := core.ApplyDecimalDraft(sig.Peek()); changed {
 						sig.Set(next)
 						bumpState()

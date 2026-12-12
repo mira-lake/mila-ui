@@ -110,6 +110,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 	st := &nativeDividerState{}
 
 	specMemo := ui.NewMemoFunc(specFn, nil)
+	// The divider core mirrors both positions into physical rail coordinates.
 	geomMemo := ui.NewMemo(func() splitcore.DividerGeometry {
 		sp := specMemo.Get()
 		return splitcore.ComputeDividerGeometry(sp.saved, sp.widthSig != nil, sp.reset, sp.minPane, sp.room, sp.grip, sp.rtl)
@@ -173,12 +174,10 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 		disabledLine := ui.Box().
 			Key(railKey+"-disabled-line").
 			Style(
-				s.Position(s.Absolute),
-				s.Top(0),
-				s.Bottom(0),
+				s.Attach(s.AnchorTopLeft, s.AnchorTopLeft), s.Height(s.Fill),
 				s.Width(1),
 				s.Dynamic(func() s.Attr {
-					return s.Left(geomMemo.Get().LineX)
+					return s.MarginLeft(geomMemo.Get().LineX)
 				}),
 			).
 			PassThrough(true).
@@ -208,12 +207,10 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 			div = ui.Box().
 				Key("line").
 				Style(
-					s.Position(s.Absolute),
-					s.Top(0),
-					s.Bottom(0),
+					s.Attach(s.AnchorTopLeft, s.AnchorTopLeft), s.Height(s.Fill),
 					s.Width(1),
 					s.Dynamic(func() s.Attr {
-						return s.Left(geomMemo.Get().LineX)
+						return s.MarginLeft(geomMemo.Get().LineX)
 					}),
 					s.Opacity(func() float32 {
 						if specMemo.Get().hideVisual {
@@ -232,13 +229,11 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 			handle = ui.Box().
 				Key("handle").
 				Style(
-					s.Position(s.Absolute),
-					s.Top(0),
-					s.Bottom(0),
+					s.Attach(s.AnchorTopLeft, s.AnchorTopLeft), s.Height(s.Fill),
 					s.Cursor(s.CursorResizeEW),
 					s.Dynamic(func() s.Attr {
 						g := geomMemo.Get()
-						return s.Of(s.Left(g.HandleLeft), s.Width(g.Grip))
+						return s.Of(s.MarginLeft(g.HandleLeft), s.Width(g.Grip))
 					}),
 					s.Opacity(func() float32 {
 						if specMemo.Get().hideVisual {

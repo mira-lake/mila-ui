@@ -18,21 +18,16 @@ var busyShieldStyle = s.Of(
 )
 
 func mountBusyShield(readBusy func() bool, busyDyn, staticBusy bool) {
-	if staticBusy {
-		ui.ButtonBase().
-			Style(busyShieldStyle).
-			Disabled(true).
-			AccessHidden(true)
+	if !staticBusy && !busyDyn {
 		return
 	}
-	if !busyDyn {
-		return
-	}
-	ui.ButtonBase().
+	shield := ui.ButtonBase().
 		Style(busyShieldStyle).
 		Disabled(true).
-		AccessHidden(true).
-		Hidden(func() bool { return !readBusy() })
+		AccessHidden(true)
+	if !staticBusy {
+		shield.Hidden(func() bool { return !readBusy() })
+	}
 }
 
 func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool]) ui.Element {

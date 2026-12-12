@@ -129,7 +129,10 @@ type boolReaderFunc struct {
 	peek func() bool
 }
 
-func (b boolReaderFunc) Get() bool  { return b.get() }
+// Get reads the boolean value and tracks dependencies.
+func (b boolReaderFunc) Get() bool { return b.get() }
+
+// Peek reads the boolean value without subscribing.
 func (b boolReaderFunc) Peek() bool { return b.peek() }
 
 // RadioCards selects one original ID using native radio group roving-tab and

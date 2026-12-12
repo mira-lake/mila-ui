@@ -1,13 +1,17 @@
 package colorpicker
 
 import (
+	"fmt"
+	"hash/maphash"
 	"slices"
+	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -26,6 +30,24 @@ var (
 	}
 	swatchHoverAnimSpec = ui.Animation{Duration: 90 * time.Millisecond}
 )
+
+var swatchPairSeed = maphash.MakeSeed()
+
+// String returns the compact key shown in the automation tree.
+func (k swatchItemKey) String() string {
+	c := k.id.rgba
+	token := 0
+	if k.id.themed {
+		raw := k.id.raw
+		token = raw.Token()
+		if token == 0 {
+			// LightDark pairs have opaque, process-local identities.
+			return fmt.Sprintf("swatch-pair-%016x-%d", maphash.Comparable(swatchPairSeed, raw), k.ord)
+		}
+		c = toCoreRGBA(raw)
+	}
+	return keyutil.HashKey("swatch-", string([]byte{byte(token), c.R, c.G, c.B, c.A})) + "-" + strconv.Itoa(k.ord)
+}
 
 type swatchRenderEntry struct {
 	key   swatchItemKey
@@ -428,13 +450,12 @@ func swatchesStrip(
 								edge = tok.Border.Control
 							}
 							return s.Of(
-								tok.FloatingStyle(),
+								tok.FloatingCardStyle(),
 								s.BorderColor(edge),
 								s.Direction(s.Vertical),
 								s.MinWidth(164),
 								s.Padding(4),
 								s.Gap(2),
-								s.Radius(tok.Radius.Card),
 							)
 						}))
 						rtl := dirReader.Peek() == ui.RightToLeft

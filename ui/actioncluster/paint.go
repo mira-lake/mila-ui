@@ -8,10 +8,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const actionClusterPulsePeriod = 10 * theme.DurationNormal
+const actionClusterPulsePeriod = motion.ShimmerPeriodDefault
 
 var pathPool = sync.Pool{
 	New: func() any { return new(ui.Path) },

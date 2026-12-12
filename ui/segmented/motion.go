@@ -190,10 +190,7 @@ func paintThumbBox(p *ui.Painter, box ui.Rect, radius float32, tok *theme.Tokens
 		face = face.Mix(base, 0.5)
 		edge = edge.Mix(base, 0.5)
 	} else if tok.Mode == theme.AppearanceLight {
-		sh := tok.Shadow.Subtle
-		if sh.Color.A > 0 {
-			p.Shadow(box, radius, sh.X, sh.Y, sh.Blur, sh.Spread, sh.Color)
-		}
+		tok.Shadow.Subtle.Paint(p, box, radius)
 	}
 	p.Fill(box, face, radius)
 	p.Border(box, edge, 1, radius)

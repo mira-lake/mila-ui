@@ -85,7 +85,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	c := ui.Current()
 
 	fallbackState := &State{}
-	fallbackColor := ui.NewSignal(s.RGB(0, 0, 0))
+	fallbackColor := ui.NewSignal(spectrumBlack)
 
 	readRawState, _, _ := statePtrOpt(state, o.StateFunc)
 	readRawColor, _, _ := colorSigOpt(color, o.ColorFunc)

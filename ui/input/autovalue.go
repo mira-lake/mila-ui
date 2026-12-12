@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -435,12 +436,23 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 			)
 		}))
 
-		var chromeSnap inputChromeSnap
 		bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
 		focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-
+		readChrome := paintutil.Bind(func() inputChromeSnap {
+			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
+			return inputChromeSnap{
+				tok:         tok,
+				app:         app,
+				radius:      radius,
+				focusWithin: foc,
+				disabled:    dis,
+				invalid:     inv,
+				filledQuiet: filledQuiet,
+			}
+		}, bgCanvas, focusCanvas)
 		if bgCanvas.Valid() {
 			bgCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 					return
 				}
@@ -452,6 +464,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		}
 		if focusCanvas.Valid() {
 			focusCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				chromeSnap := readChrome()
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 					return
 				}
@@ -460,34 +473,11 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 					paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 					return
 				}
-				tok.PaintFocusRing(p, r, chromeSnap.radius, chromeSnap.invalid)
+				if outer, ok := outerFocusRect(frame, focusCanvas, r); ok {
+					tok.PaintFocusRing(p, outer, chromeSnap.radius, chromeSnap.invalid)
+				}
 			})
 		}
-
-		chromeInit := false
-		ui.Watch(func() inputChromeSnap {
-			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
-			return inputChromeSnap{
-				tok:         tok,
-				app:         app,
-				radius:      radius,
-				focusWithin: foc,
-				disabled:    dis,
-				invalid:     inv,
-				filledQuiet: filledQuiet,
-			}
-		}, func(next, _ inputChromeSnap) {
-			chromeSnap = next
-			if chromeInit {
-				if bgCanvas.Valid() {
-					bgCanvas.Repaint()
-				}
-				if focusCanvas.Valid() {
-					focusCanvas.Repaint()
-				}
-			}
-			chromeInit = true
-		})
 
 		renderLeading := func() {
 			ui.Row().Style(
@@ -537,6 +527,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				var ed *ui.TextInputElement
 				wrap := hub.Wrap(func() {
 					ed = ui.TextInputBase(draftSig)
+					stopCaretOnCleanup(ed)
 					if labelDyn {
 						ed.Element.Label(readLabel)
 					} else if o.Label != "" {

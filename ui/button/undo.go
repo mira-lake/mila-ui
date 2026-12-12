@@ -540,7 +540,6 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			AccessHidden(true).
 			DimDisabled(false)
 	})
-	paintutil.RepaintOnWindowState(canvas)
 
 	cancelPending := func(st *UndoButtonState, clearDrain bool) {
 		m.stopTimers()
@@ -671,6 +670,7 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 		winHidden bool
 		winActive bool
 		reduced   bool
+		pace      motion.FramePace
 		hovered   bool
 		variant   Variant
 	}
@@ -693,6 +693,7 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			winHidden: winHidden.Get(),
 			winActive: winActive.Get(),
 			reduced:   sr.reduced.Get(),
+			pace:      pace.Get(),
 			hovered:   hoveredSig.Get(),
 			variant:   sr.variant(),
 		}
@@ -776,9 +777,9 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 		repaintCanvas()
 	})
 
-	canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+	drawPacedButtonCanvas(canvas, pace, func(p *ui.Painter, bounds ui.Rect) bool {
 		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
-			return
+			return false
 		}
 		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
 		vStyle := o.Style
@@ -792,7 +793,7 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			fraction := float32(1)
 			if phase == UndoPending {
 				if p.Disabled() || st == nil || st.duration <= 0 {
-					return
+					return false
 				}
 				fraction = min(max(float32(p.Now().Sub(st.start))/float32(st.duration), 0), 1)
 			}
@@ -807,22 +808,19 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 			if strokeBorder.A > 0 {
 				p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
 			}
-			if phase == UndoPending && fraction < 1 && !winHidden.Peek() && winActive.Peek() {
-				motion.RequestFrame(p, pace.Peek())
-			}
+			return phase == UndoPending && fraction < 1 && !winHidden.Peek() && winActive.Peek()
 
 		case UndoIdle:
 			drainStart, drainDur, drainFrom := m.drain.RetractTiming()
 			if drainStart.IsZero() || drainDur <= 0 {
-				return
+				return false
 			}
 			if !paintutil.PaintActive(c, bounds, p.Visible()) || p.Disabled() || sr.reduced.Peek() {
-				return
+				return false
 			}
 			t := min(max(float32(p.Now().Sub(drainStart))/float32(drainDur), 0), 1)
 			if t >= 1 {
-				m.drain.Clear()
-				return
+				return false
 			}
 			fraction, fillFade, wellFade := hold.RetractSample(drainFrom, t)
 			hovered := hoveredSig.Peek() && !p.Disabled()
@@ -855,8 +853,9 @@ func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonO
 					p.Border(bounds, wb, theme.BorderWidthBase, radius)
 				}
 			}
-			motion.RequestFrame(p, pace.Peek())
+			return true
 		}
+		return false
 	})
 
 	return b
@@ -916,10 +915,13 @@ func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, 
 			})
 			return
 		}
-		dy := bounds.H * (1 - f)
-		p.Transform(ui.Translation(0, dy), func() {
-			p.Fill(bounds, color, 0)
-		})
+		// A translated solid edge can quantize consecutive frames to the
+		// same coverage. Antialias just the pixel crossed by the waterline.
+		halfPixel := 0.5 / max(bounds.H*p.Scale(), 1)
+		p.FillGradient(bounds, ui.LinearGradient{
+			Angle: 180, From: paintutil.TransparentOf(color), To: color,
+			Start: 1 - f - halfPixel, End: 1 - f + halfPixel,
+		}, 0)
 	})
 }
 

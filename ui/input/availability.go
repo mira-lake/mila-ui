@@ -125,6 +125,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 	return p
 }
 
+// Tokens returns the token reader for this subtree.
 func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
@@ -132,6 +133,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
 }
 
+// Get reads the disabled state and tracks dependencies.
 func (p *disabledProbe) Get() bool {
 	if p == nil {
 		return false
@@ -142,6 +144,7 @@ func (p *disabledProbe) Get() bool {
 	return p.disabled
 }
 
+// Peek reads the disabled state without subscribing.
 func (p *disabledProbe) Peek() bool {
 	if p == nil {
 		return false
@@ -158,12 +161,14 @@ func (p *disabledProbe) DisabledEdges() uint64 {
 	return p.disabledEdges
 }
 
+// Repaint requests a repaint of the mounted host.
 func (p *disabledProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()
 	}
 }
 
+// SetOnPaint sets the callback that observes the painted disabled state.
 func (p *disabledProbe) SetOnPaint(fn func(disabled bool)) {
 	if p != nil {
 		p.onPaint = fn
