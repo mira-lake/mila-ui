@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -70,9 +71,7 @@ type EnvironmentCardOptions struct {
 // session's execution environment, node, branch, active model, and working
 // directory using card.ExpandableCard, descriptions.Descriptions, and
 // descriptions.PathValue.
-func EnvironmentCard(c *ui.Context, expanded *bool, o EnvironmentCardOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	captionSize := tok.Typography.Caption
+func EnvironmentCard(expanded *bool, o EnvironmentCardOptions) ui.Element {
 	labels := o.Labels.resolved()
 
 	icon := o.Icon
@@ -105,11 +104,11 @@ func EnvironmentCard(c *ui.Context, expanded *bool, o EnvironmentCardOptions) ui
 	var summaryFn func()
 	if summary != "" {
 		summaryFn = func() {
-			ui.Text(c, summary).FontSize(captionSize).SingleLine().Ellipsis("…")
+			ui.Text(summary).Style(style.SingleLine(true), style.Ellipsis("…"))
 		}
 	}
 
-	return card.ExpandableCard(c, expanded, card.ExpandableCardOptions{
+	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
 		Title:   labels.Title,
 		Icon:    icon,
 		Summary: summaryFn,
@@ -154,16 +153,16 @@ func EnvironmentCard(c *ui.Context, expanded *bool, o EnvironmentCardOptions) ui
 				Label:      labels.Directory,
 				SingleLine: true,
 				Content: func() {
-					descriptions.PathValue(c, dir, descriptions.PathValueOptions{
+					descriptions.PathValue(dir, descriptions.PathValueOptions{
 						Compact: true,
 						Mono:    true,
-					}).FillWidth().MinWidth(0)
+					}).Style(style.Width(style.Fill)).Style(style.MinWidth(0))
 				},
 			})
 		}
 		items = append(items, o.ExtraItems...)
 
-		descriptions.Descriptions(c, descriptions.Options{
+		descriptions.Descriptions(descriptions.Options{
 			Label:      labels.Title,
 			Compact:    true,
 			LabelWidth: labelWidth,
@@ -249,15 +248,14 @@ func (s *companionLocalHoverScope) Close() error {
 // active-only elapsed duration + trailing quiet CircleCheck or SessionStatusDot]
 // on the right, attaching a slow left-opening hovercard.HoverCard when secondary
 // metadata is present.
-func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	captionSize := tok.Typography.Caption
-	labelSize := tok.Typography.Label
-	primaryInk := tok.Text.Primary
-	secondaryInk := tok.Text.Secondary
-	mutedInk := tok.Text.Muted
-	faintInk := tok.Text.Faint
+func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Element {
+	tokens := theme.TokensOf()
+	reduced := motion.Reduced(o.ReduceMotion).Peek()
+	captionSize := func() float32 { return tokens.Get().Typography.Caption }
+	labelSize := func() float32 { return tokens.Get().Typography.Label }
+	primaryInk := func() style.Color { return tokens.Get().Text.Primary }
+	secondaryInk := func() style.Color { return tokens.Get().Text.Secondary }
+	mutedInk := func() style.Color { return tokens.Get().Text.Muted }
 	labels := o.Labels.resolved()
 
 	icon := o.Icon
@@ -292,20 +290,18 @@ func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOpt
 	if o.OnOpenPanel != nil {
 		openLabel := labels.OpenPanel
 		actions = func() {
-			b := button.IconButton(c.Key("companion-collab-open"), openLabel, icons.ArrowUpRight(), button.Style{
+			b := onPanelClick(button.IconButton(openLabel, icons.ArrowUpRight(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
 				ReduceMotion: reduced,
-			}).Tooltip(openLabel).OnClick(o.OnOpenPanel)
-			if !b.Hovered() && !b.Pressed() && !b.Focused() && !b.FocusVisible() {
-				b.TextColor(faintInk)
-			} else {
-				b.TextColor(primaryInk)
-			}
+			}).Key("companion-collab-open").Tooltip(openLabel), o.OnOpenPanel)
+			b.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+				return style.Of(style.TextColor(tok.Text.Faint), style.Hover(style.TextColor(tok.Text.Primary)), style.FocusVisible(style.TextColor(tok.Text.Primary)))
+			}))
 		}
 	}
 
-	return card.ExpandableCard(c, expanded, card.ExpandableCardOptions{
+	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
 		Title: labels.Title,
 		Icon:  icon,
 		Summary: func() {
@@ -314,11 +310,11 @@ func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOpt
 				if text == "" {
 					text = fmt.Sprintf("%d active", activeCount)
 				}
-				ui.Text(c, text).FontSize(captionSize).FontFeatures("tnum").SingleLine()
+				ui.Text(text).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 			} else if o.TotalWorkers > 0 {
-				ui.Text(c, fmt.Sprintf("%d", o.TotalWorkers)).FontSize(captionSize).FontFeatures("tnum").SingleLine()
+				ui.Textf("%d", o.TotalWorkers).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 			} else if len(entries) > 0 {
-				ui.Text(c, fmt.Sprintf("%d", len(entries))).FontSize(captionSize).FontFeatures("tnum").SingleLine()
+				ui.Textf("%d", len(entries)).Style(style.FontFeatures("tnum"), style.SingleLine(true))
 			}
 		},
 		Actions: actions,
@@ -332,18 +328,15 @@ func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOpt
 					msg = fmt.Sprintf("All settled (%d total related workers)", o.TotalWorkers)
 				}
 			}
-			ui.Text(c, msg).FontSize(captionSize).TextColor(mutedInk)
+			ui.Text(msg).Style(style.FontSize(captionSize), style.TextColor(mutedInk))
 			return
 		}
 
-		listCol := ui.Column(c.Key("companion-collab-workers")).FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
+		listCol := ui.Column().Key("companion-collab-workers").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceHairline))
 		hoverScope := o.HoverScope
 		if hoverScope == nil {
-			if local := ui.Local(listCol, "companion-collab-hover-scope", func() companionLocalHoverScope {
-				return companionLocalHoverScope{}
-			}); local != nil {
-				hoverScope = &local.scope
-			}
+			hoverScope = &hovercard.Scope{}
+			ui.OnCleanup(hoverScope.Close)
 		}
 
 		listCol.Children(func() {
@@ -364,73 +357,67 @@ func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOpt
 				}
 				completedLabel := ""
 				if completedCheck {
-					completedLabel = panelText(c, "threadPanelCollabStatusCompleted", nil)
+					completedLabel = panelText("threadPanelCollabStatusCompleted", nil)
 				}
 
-				c.Key(threadPanelSafeKey("companion-worker-", rowKey))
-				rowBtn := button.Button(c, worker.Title, button.Options{
+				rowBtn := button.Button(worker.Title, button.Options{
 					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Small,
 						ReduceMotion: reduced,
 					},
 					Content: func() {
-						ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-							ui.Icon(c.Key("provider"), leadIcon).
-								Size(theme.IconSmall, theme.IconSmall).
-								TextColor(mutedInk).Shrink(0).AccessHidden(true)
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
+							ui.Icon(leadIcon).Key("provider").
+								Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.TextColor(mutedInk), style.NoShrink(true)).AccessHidden(true)
 
-							ui.Text(c.Key("title"), worker.Title).
-								FontSize(labelSize).TextColor(titleInk).
-								SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+							ui.Text(worker.Title).Key("title").
+								Style(style.FontSize(labelSize), style.TextColor(titleInk), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 
 							if o.ShowRuntimeTags {
 								if runtimeKind != "" {
-									c.Key("runtime")
-									status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
+									status.SessionRuntimeTag(status.SessionRuntimeOptions{
 										Kind: runtimeKind,
-									})
+									}).Key("runtime")
 								} else if kindText != "" {
-									renderCompanionKindTag(c, kindText, tok)
+									renderCompanionKindTag(kindText)
 								}
 							}
 
 							if !worker.Completed && worker.Duration != "" {
-								ui.Text(c.Key("duration"), worker.Duration).
-									FontSize(captionSize).FontFeatures("tnum").
-									TextColor(mutedInk).SingleLine().Shrink(0)
+								ui.Text(worker.Duration).Key("duration").
+									Style(style.FontSize(captionSize), style.FontFeatures("tnum"), style.TextColor(mutedInk), style.SingleLine(true), style.NoShrink(true))
 							}
 
 							if completedCheck {
-								ui.Box(c.Key("status")).Size(14, 14).Shrink(0).Center().
+								ui.Box().Key("status").Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).
 									Role(ui.RoleStatus).Label(completedLabel).Children(func() {
-									ui.Icon(c, icons.CircleCheck()).Size(13, 13).TextColor(mutedInk).AccessHidden(true)
+									ui.Icon(icons.CircleCheck()).Style(style.Width(13), style.Height(13), style.TextColor(mutedInk)).AccessHidden(true)
 								})
 							} else {
-								c.Key("status")
-								status.SessionStatusDot(c, status.SessionStatusOptions{
+								status.SessionStatusDot(status.SessionStatusOptions{
 									Tone:         effectiveTone,
 									Unread:       false,
 									QueuePaused:  worker.QueuePaused,
 									ReduceMotion: reduced,
-								})
+								}).Key("status")
 							}
 						})
 					},
-				}).FillWidth().Padding(0, theme.SpaceMicro)
+				}).Key(threadPanelSafeKey("companion-worker-", rowKey)).Style(style.Width(style.Fill)).Style(style.Padding(0, theme.SpaceMicro))
 
 				switch {
 				case worker.OnClick != nil:
-					rowBtn.OnClick(worker.OnClick)
+					onPanelClick(rowBtn, worker.OnClick)
 				case worker.ID != "" && o.OnClickWorker != nil:
 					id := worker.ID
-					rowBtn.OnClick(func() { o.OnClickWorker(id) })
+					onPanelClick(rowBtn, func() { o.OnClickWorker(id) })
 				case o.OnOpenPanel != nil:
-					rowBtn.OnClick(o.OnOpenPanel)
+					onPanelClick(rowBtn, o.OnOpenPanel)
 				}
 
 				if companionWorkerHasHoverMeta(worker, runtimeKind, kindText) {
-					hovercard.HoverCard(c, rowBtn, hovercard.Options{
+					hovercard.HoverCard(rowBtn, hovercard.Options{
 						ID:           rowKey,
 						Scope:        hoverScope,
 						Placement:    hovercard.StartStart,
@@ -439,7 +426,10 @@ func CompanionCollabCard(c *ui.Context, expanded *bool, o CompanionCollabCardOpt
 						WarmDelay:    hovercard.SlowWarmDelay,
 						ReduceMotion: reduced,
 					}, func() {
-						renderCompanionWorkerHoverCard(c, worker, leadIcon, effectiveTone, runtimeKind, kindText, completedCheck, reduced)
+						// The shared preview resolves its metadata styles when mounted.
+						ui.DynamicOn(tokens.Get, func(*theme.Tokens) {
+							renderCompanionWorkerHoverCard(worker, leadIcon, effectiveTone, runtimeKind, kindText, completedCheck, reduced)
+						})
 					})
 				}
 			}
@@ -480,7 +470,6 @@ func companionWorkerHasHoverMeta(w WorkerItem, runtimeKind status.SessionRuntime
 }
 
 func renderCompanionWorkerHoverCard(
-	c *ui.Context,
 	w WorkerItem,
 	leadIcon *ui.SVG,
 	effectiveTone status.SessionTone,
@@ -489,26 +478,26 @@ func renderCompanionWorkerHoverCard(
 	completedCheck bool,
 	reduced bool,
 ) {
-	statusText := status.SessionStatusText(c, effectiveTone)
+	statusText := status.SessionStatusText(effectiveTone)
 	if completedCheck {
-		statusText = panelText(c, "threadPanelCollabStatusCompleted", nil)
+		statusText = panelText("threadPanelCollabStatusCompleted", nil)
 	}
 
 	dur := strings.TrimSpace(w.TotalDuration)
 	if dur == "" && !w.Completed {
 		dur = strings.TrimSpace(w.Duration)
 	}
-	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
+	fields := buildCollabHoverFields(collabHoverMetaSpec{
 		relation:     w.Relation,
-		subscription: formatCollabSubscriptionSummary(c, w.Relation, w.Subscription, w.DeliveryMode, true),
-		originText:   collabOriginLabel(c, w.Origin),
+		subscription: formatCollabSubscriptionSummary(w.Relation, w.Subscription, w.DeliveryMode, true),
+		originText:   collabOriginLabel(w.Origin),
 		runtimeKind:  runtimeKind,
 		kindLabel:    kindText,
 		worktree:     w.Worktree,
 		duration:     dur,
 	})
 
-	renderCollabHoverCardBody(c, collabHoverCardData{
+	renderCollabHoverCardBody(collabHoverCardData{
 		icon:        leadIcon,
 		title:       w.Title,
 		statusText:  statusText,
@@ -522,12 +511,12 @@ func renderCompanionWorkerHoverCard(
 	})
 }
 
-func renderCompanionKindTag(c *ui.Context, text string, tok theme.Tokens) {
-	tag.Tag(c.Key("kind"), text, tag.Options{
+func renderCompanionKindTag(text string) {
+	tag.Tag(text, tag.Options{
 		Tone: tag.TagNeutral,
 		Size: tag.TagMicro,
-	}).MinHeight(18).MaxWidth(72).Padding(0, theme.SpaceInline).
-		Radius(tok.Radius.Control).Role(ui.RoleGroup).Label(text)
+	}).Key("kind").Style(style.MinHeight(18)).Style(style.MaxWidth(72)).Style(style.Padding(0, theme.SpaceInline)).
+		Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) })).Role(ui.RoleGroup).Label(text)
 }
 
 // CompanionPlanCardLabels supplies optional caller-localized labels for
@@ -556,8 +545,7 @@ type CompanionPlanCardOptions struct {
 // CompanionPlanCard renders an expandable companion card summarizing a
 // session's execution plan using card.ExpandableCard, progressring.Ring, and
 // checklist.TodoList.
-func CompanionPlanCard(c *ui.Context, expanded *bool, items []checklist.TodoItem, o CompanionPlanCardOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func CompanionPlanCard(expanded *bool, items []checklist.TodoItem, o CompanionPlanCardOptions) ui.Element {
 	labels := o.Labels.resolved()
 	done, active := 0, 0
 	for _, item := range items {
@@ -569,10 +557,10 @@ func CompanionPlanCard(c *ui.Context, expanded *bool, items []checklist.TodoItem
 		}
 	}
 	total := len(items)
-	return card.ExpandableCard(c, expanded, card.ExpandableCardOptions{
+	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
 		Title: labels.Title,
 		Leading: func() {
-			progressring.Ring(c, progressring.Options{
+			progressring.Ring(progressring.Options{
 				Total:      total,
 				Completed:  done,
 				InProgress: active,
@@ -581,20 +569,20 @@ func CompanionPlanCard(c *ui.Context, expanded *bool, items []checklist.TodoItem
 			})
 		},
 		Summary: func() {
-			ui.Text(c, fmt.Sprintf("%d / %d", done, total)).
-				FontSize(tok.Typography.Caption).FontFeatures("tnum").SingleLine()
+			ui.Textf("%d / %d", done, total).
+				Style(style.FontFeatures("tnum"), style.SingleLine(true))
 		},
 	}, func() {
 		if total == 0 {
-			ui.Text(c, labels.Empty).
-				FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+			ui.Text(labels.Empty).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+			}))
 			return
 		}
-		c.Key("plan-list")
-		checklist.TodoList(c, checklist.TodoOptions{
+		checklist.TodoList(checklist.TodoOptions{
 			Title:        labels.Title,
 			Items:        items,
 			ReduceMotion: o.ReduceMotion,
-		})
+		}).Key("plan-list")
 	})
 }

@@ -106,7 +106,7 @@ func sampleArtifactsData() threadpanel.ArtifactsData {
 	}
 }
 
-func newArtifactsTester(
+func newArtifactsTester(t testing.TB,
 	state *threadpanel.ArtifactsState,
 	data *threadpanel.ArtifactsData,
 	opts *threadpanel.ArtifactsOptions,
@@ -115,10 +115,10 @@ func newArtifactsTester(
 	locale string,
 ) *ui.Tester {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		threadpanel.ArtifactsPanel(c, state, *data, *opts)
-	}, width, height, ui.TesterOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(app)
+		threadpanel.ArtifactsPanel(state, *data, threadpanel.ArtifactsOptions{Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) { return *data, *opts }})
+	}, float32(width), float32(height), ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale(locale)
@@ -165,7 +165,7 @@ func TestArtifactsPanelNarrowDrillDownAndWideSplit(t *testing.T) {
 		},
 	}
 
-	tt := newArtifactsTester(state, &data, &opts, theme.AppearanceDark, 340, 680, "en")
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 340, 680, "en")
 	if !tt.HasText("Verification report") || !tt.HasText("Metrics snapshot") {
 		t.Fatalf("expected deliverable list in narrow mode, texts=%v", tt.Texts())
 	}
@@ -196,7 +196,7 @@ func TestArtifactsPanelNarrowDrillDownAndWideSplit(t *testing.T) {
 	if !found {
 		t.Fatal("missing Verification report title button")
 	}
-	tt.ClickAt(titleBtn.Bounds.X+titleBtn.Bounds.W/2, titleBtn.Bounds.Y+titleBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: titleBtn.Bounds.X + titleBtn.Bounds.W/2, Y: titleBtn.Bounds.Y + titleBtn.Bounds.H/2})
 	tt.Frame()
 	if !state.DetailOpen || state.SelectedID != "doc-1" {
 		t.Fatalf("expected DetailOpen=true SelectedID=doc-1, got detail=%v id=%q", state.DetailOpen, state.SelectedID)
@@ -228,7 +228,7 @@ func TestArtifactsPanelNarrowDrillDownAndWideSplit(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing title activation button for Verification report")
 	}
-	tt.ClickAt(titleBtn.Bounds.X+titleBtn.Bounds.W/2, titleBtn.Bounds.Y+titleBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: titleBtn.Bounds.X + titleBtn.Bounds.W/2, Y: titleBtn.Bounds.Y + titleBtn.Bounds.H/2})
 	tt.Frame()
 	if !state.DetailOpen || state.SelectedID != "doc-1" {
 		t.Fatalf("expected re-opening selected artifact via title button, got detail=%v id=%q", state.DetailOpen, state.SelectedID)
@@ -243,7 +243,7 @@ func TestArtifactsPanelNarrowDrillDownAndWideSplit(t *testing.T) {
 	if !foundMetrics {
 		t.Fatal("missing Metrics snapshot title button")
 	}
-	tt.ClickAt(metricsBtn.Bounds.X+metricsBtn.Bounds.W/2, metricsBtn.Bounds.Y+metricsBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: metricsBtn.Bounds.X + metricsBtn.Bounds.W/2, Y: metricsBtn.Bounds.Y + metricsBtn.Bounds.H/2})
 	tt.Frame()
 	if !state.DetailOpen || state.SelectedID != "data-1" {
 		t.Fatalf("expected drill-down into data-1, got detail=%v id=%q", state.DetailOpen, state.SelectedID)
@@ -259,7 +259,7 @@ func TestArtifactsPanelNarrowDrillDownAndWideSplit(t *testing.T) {
 	// Wide split (760 DIP) shows empty selection prompt beside list when SelectedID is empty.
 	wideState := &threadpanel.ArtifactsState{}
 	wideOpts := threadpanel.ArtifactsOptions{Width: 760}
-	wtt := newArtifactsTester(wideState, &data, &wideOpts, theme.AppearanceLight, 760, 680, "en")
+	wtt := newArtifactsTester(t, wideState, &data, &wideOpts, theme.AppearanceLight, 760, 680, "en")
 	if wideState.ProvenanceOpen == nil || !*wideState.ProvenanceOpen {
 		t.Fatalf("expected wide ProvenanceOpen initialized to true, got %v", wideState.ProvenanceOpen)
 	}
@@ -294,7 +294,7 @@ func TestArtifactsPanelKindFilterSearchAndDeduplication(t *testing.T) {
 
 	state := &threadpanel.ArtifactsState{}
 	opts := threadpanel.ArtifactsOptions{Width: 340}
-	tt := newArtifactsTester(state, &data, &opts, theme.AppearanceDark, 340, 680, "en")
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 340, 680, "en")
 
 	if tt.HasText("Stale duplicate report") {
 		t.Fatalf("expected duplicate Artifact.ID to be deduplicated in favor of newer revision")
@@ -343,18 +343,21 @@ func TestArtifactsPanelKindFilterSearchAndDeduplication(t *testing.T) {
 	tt.Frame()
 
 	state.Query = "metrics.json"
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("Metrics snapshot") || tt.HasText("Verification report") {
 		t.Fatalf("search by path mismatch, texts=%v", tt.Texts())
 	}
 
 	state.Query = "review agent"
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("Verification report") || tt.HasText("Metrics snapshot") {
 		t.Fatalf("search by agent mismatch, texts=%v", tt.Texts())
 	}
 
 	state.Query = "no-such-deliverable-xyz"
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("No artifacts yet") {
 		t.Fatalf("expected empty message on unmatched query, texts=%v", tt.Texts())
@@ -373,17 +376,17 @@ func TestArtifactsPanelVersionSwitcherAndOlderBanner(t *testing.T) {
 		},
 	}
 
-	tt := newArtifactsTester(state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceDark, 760, 680, "en")
 	if !tt.HasText("Final Report") || tt.HasText("Viewing v1 of 2") {
 		t.Fatalf("expected latest revision without older banner initially, texts=%v", tt.Texts())
 	}
 
 	// Open version picker and choose v1.
-	trigger, ok := tt.Access("Version")
+	trigger, ok := tt.AccessNamed("Version")
 	if !ok {
 		t.Fatalf("missing Version select trigger")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 	tt.Frame()
 	if err := tt.Click("v1"); err != nil {
 		t.Fatalf("click v1 option: %v (texts=%v)", err, tt.Texts())
@@ -453,7 +456,7 @@ func TestArtifactsPanelProvenanceActionsAndSiblingChips(t *testing.T) {
 		},
 	}
 
-	tt := newArtifactsTester(state, &data, &opts, theme.AppearanceLight, 760, 760, "en")
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceLight, 760, 760, "en")
 
 	// Copy path via preview header CopyButton.
 	if err := tt.Click("Copy path"); err != nil {
@@ -488,7 +491,7 @@ func TestArtifactsPanelProvenanceActionsAndSiblingChips(t *testing.T) {
 	if chip.Bounds.X < 240 {
 		t.Fatalf("expected sibling chip in right preview pane, got %+v", chip.Bounds)
 	}
-	tt.ClickAt(chip.Bounds.X+chip.Bounds.W/2, chip.Bounds.Y+chip.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: chip.Bounds.X + chip.Bounds.W/2, Y: chip.Bounds.Y + chip.Bounds.H/2})
 	tt.Frame()
 
 	if state.SelectedID != "data-1" {
@@ -503,6 +506,7 @@ func TestArtifactsPanelProvenanceActionsAndSiblingChips(t *testing.T) {
 
 	// Verify image media preview card CTA invokes OnOpenInWorkspace.
 	state.SelectedID = "img-1"
+	state.Refresh()
 	tt.Frame()
 	openedArtifact, openedPath = "", ""
 	if err := tt.Click("Open in main tab"); err != nil {
@@ -533,7 +537,7 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 				emptyState := &threadpanel.ArtifactsState{}
 				emptyData := threadpanel.ArtifactsData{}
 				emptyOpts := threadpanel.ArtifactsOptions{Width: float32(width)}
-				ett := newArtifactsTester(emptyState, &emptyData, &emptyOpts, mode, width, 640, "en")
+				ett := newArtifactsTester(t, emptyState, &emptyData, &emptyOpts, mode, width, 640, "en")
 				if !ett.HasText("No artifacts yet") {
 					t.Fatalf("expected empty panel message for %s-%d", mode, width)
 				}
@@ -570,11 +574,12 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 					OnOpenInWorkspace: func(string, string) {},
 					OnJumpToTurn:      func(string, string) {},
 				}
-				tt := newArtifactsTester(state, &data, &opts, mode, width, 680, "en")
+				tt := newArtifactsTester(t, state, &data, &opts, mode, width, 680, "en")
 
 				for _, id := range []string{"doc-1", "data-1", "img-1", "page-1", "bin-1", "large-data", "empty-doc", "no-rev"} {
 					state.SelectedID = id
 					state.DetailOpen = true
+					state.Refresh()
 					tt.Frame()
 					if id == "bin-1" || id == "empty-doc" || id == "no-rev" {
 						if !tt.HasText("Preview unavailable for this file type") {
@@ -622,12 +627,12 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 	narrowData := sampleArtifactsData()
 	narrowState := &threadpanel.ArtifactsState{}
 	narrowOpts := threadpanel.ArtifactsOptions{Width: 340}
-	narrowTT := newArtifactsTester(narrowState, &narrowData, &narrowOpts, theme.AppearanceDark, 340, 680, "en")
+	narrowTT := newArtifactsTester(t, narrowState, &narrowData, &narrowOpts, theme.AppearanceDark, 340, 680, "en")
 	row, ok := narrowTT.AccessByRole(ui.RoleListItem, "Verification report")
 	if !ok {
 		t.Fatal("missing Verification report list item")
 	}
-	narrowTT.ClickAt(row.Bounds.X+4, row.Bounds.Y+row.Bounds.H/2)
+	narrowTT.ClickAt(ui.Point{X: row.Bounds.X + 4, Y: row.Bounds.Y + row.Bounds.H/2})
 	narrowTT.Key(0, ui.KeyDown)
 	if narrowState.DetailOpen {
 		t.Fatal("narrow ArrowDown must move selection without opening detail")
@@ -641,7 +646,7 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 	rtlData := sampleArtifactsData()
 	rtlState := &threadpanel.ArtifactsState{SelectedID: "doc-1", DetailOpen: true}
 	rtlOpts := threadpanel.ArtifactsOptions{Width: 760}
-	rtlTT := newArtifactsTester(rtlState, &rtlData, &rtlOpts, theme.AppearanceDark, 760, 640, "en")
+	rtlTT := newArtifactsTester(t, rtlState, &rtlData, &rtlOpts, theme.AppearanceDark, 760, 640, "en")
 	rtlTT.SetDirection(ui.RightToLeft)
 	rtlTT.Frame()
 	if !rtlTT.HasText("Verification report") {
@@ -650,9 +655,9 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 
 	// Nil state must panic with the standard contract message.
 	var panicked any
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := panelTester(t, func() {
 		defer func() { panicked = recover() }()
-		threadpanel.ArtifactsPanel(c, nil, sampleArtifactsData(), threadpanel.ArtifactsOptions{Width: 760})
+		threadpanel.ArtifactsPanel(nil, sampleArtifactsData(), threadpanel.ArtifactsOptions{Width: 760})
 	}, 760, 400)
 	tt.Frame()
 	if panicked != "threadpanel: ArtifactsPanel requires a non-nil *ArtifactsState" {

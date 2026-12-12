@@ -1,10 +1,11 @@
 package threadpanel
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
+
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,6 +26,8 @@ type PanelTab struct {
 // PanelHeaderOptions configures PanelHeader interaction, trailing controls,
 // accessibility metadata, and motion reduction.
 type PanelHeaderOptions struct {
+	// ActiveFunc overrides the initial active tab ID.
+	ActiveFunc func() string
 	// ReduceMotion additionally disables tab-expansion transitions.
 	ReduceMotion bool
 	// CollapseKey optionally overrides the collapse button key (defaults to "panel-collapse").
@@ -43,30 +46,31 @@ type PanelHeaderOptions struct {
 // use button.ExpandingIconButton: the active tab stays smoothly expanded to
 // show icon + label, while inactive tabs collapse smoothly to icon-only and
 // reveal their label on hover or focus.
-func PanelHeader(c *ui.Context, activeID string, tabs []PanelTab, o PanelHeaderOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	reduced := motion.Reduced(c, o.ReduceMotion)
+func PanelHeader(activeID string, tabs []PanelTab, o PanelHeaderOptions) ui.Element {
+	edge := theme.Color(func(t *theme.Tokens) s.Color { return seamColor(*t) })
 
-	return ui.Row(c).FillWidth().Height(panelHeaderHeight).Shrink(0).
-		Padding(0, theme.SpaceTight).AlignItems(ui.Center).Gap(theme.SpaceHairline).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		ui.Row(c.Key("panel-tabs")).Grow(1).MinWidth(0).ClipX().AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
+	return ui.Row().Style(s.Width(s.Fill), s.Height(panelHeaderHeight), s.NoShrink(true), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Gap(theme.SpaceHairline), s.BorderColor(edge), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		ui.Row().Key("panel-tabs").Style(s.Grow(1), s.MinWidth(0), s.Overflow(s.ClipX), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 			for _, tab := range tabs {
 				key := tab.Key
 				if key == "" {
 					key = tab.ID
 				}
 				tabID := tab.ID
-				c.Key(threadPanelSafeKey("tab-", key))
-				btn := button.ExpandingIconButton(c, tab.Label, tab.Icon, button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					Selected:     tabID == activeID,
-					ReduceMotion: reduced,
-				}).AlignSelf(ui.Center).Shrink(0)
+				btn := button.ExpandingIconButton(tab.Label, tab.Icon, button.Style{
+					Variant: button.Quiet,
+					Size:    button.Compact,
+					SelectedFunc: func() bool {
+						if o.ActiveFunc != nil {
+							return tabID == o.ActiveFunc()
+						}
+						return tabID == activeID
+					},
+					ReduceMotion: o.ReduceMotion,
+				}).Key(threadPanelSafeKey("tab-", key)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 				if o.OnSelect != nil {
 					onSelect := o.OnSelect
-					btn.OnClick(func() {
+					onPanelClick(btn, func() {
 						onSelect(tabID)
 					})
 				}
@@ -84,14 +88,13 @@ func PanelHeader(c *ui.Context, activeID string, tabs []PanelTab, o PanelHeaderO
 			}
 			collapseLabel := o.CollapseLabel
 			if collapseLabel == "" {
-				collapseLabel = panelText(c, "threadPanelCollapse", nil)
+				collapseLabel = panelText("threadPanelCollapse", nil)
 			}
-			c.Key(threadPanelSafeKey("hdr-", collapseKey))
-			button.IconButton(c, collapseLabel, icons.PanelRight(), button.Style{
+			onPanelClick(button.IconButton(collapseLabel, icons.PanelRight(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
-				ReduceMotion: reduced,
-			}).Tooltip(collapseLabel).OnClick(o.OnCollapse)
+				ReduceMotion: o.ReduceMotion,
+			}).Key(threadPanelSafeKey("hdr-", collapseKey)).Tooltip(collapseLabel), o.OnCollapse)
 		}
 	})
 }

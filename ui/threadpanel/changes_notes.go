@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
@@ -96,7 +97,7 @@ func buildDraftNote(state *ChangesState, body string) ChangeReviewNote {
 	return note
 }
 
-func formatLineRangeLabel(c *ui.Context, side editor.DiffSide, startLine, endLine int) string {
+func formatLineRangeLabel(side editor.DiffSide, startLine, endLine int) string {
 	if startLine <= 0 {
 		return ""
 	}
@@ -105,7 +106,7 @@ func formatLineRangeLabel(c *ui.Context, side editor.DiffSide, startLine, endLin
 		rng = fmt.Sprintf("L%d–L%d", startLine, endLine)
 	}
 	if side == editor.DiffOld {
-		return panelText(c, "threadPanelChangesOldSideTag", nil) + " " + rng
+		return panelText("threadPanelChangesOldSideTag", nil) + " " + rng
 	}
 	return rng
 }
@@ -138,7 +139,6 @@ func clampAnnotationLine(buf *editor.Buffer, line int) int {
 }
 
 func renderLineSelectionBar(
-	c *ui.Context,
 	state *ChangesState,
 	data ChangesData,
 	o ChangesOptions,
@@ -148,32 +148,25 @@ func renderLineSelectionBar(
 	sel editor.DiffLineRange,
 	reduced bool,
 ) {
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	lo, hi := threadcore.NormalizeLineRange(sel.Start, sel.End)
-	rangeLabel := formatLineRangeLabel(c, sel.Side, lo+1, hi+1)
+	rangeLabel := formatLineRangeLabel(sel.Side, lo+1, hi+1)
 
-	ui.Row(c.Key("selection-bar")).FillWidth().Height(changesSelectionBarHeight).MinWidth(0).
-		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-		Background(tok.Surface.Raised).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		ui.Text(c.Key("sel-range"), rangeLabel).Font(tok.Typography.MonoFont).
-			FontSize(tok.Typography.Micro).FontFeatures("tnum").
-			TextColor(tok.Text.Secondary).
-			Padding(1, theme.SpaceMicro).Radius(tok.Radius.Micro).
-			Background(tok.Surface.Subtle).
-			Border(theme.BorderWidthBase, seamColor(tok)).SingleLine().Shrink(0)
+	ui.Row().Key("selection-bar").Style(s.Width(s.Fill), s.Height(changesSelectionBarHeight), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(tok.Surface.Raised), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		ui.Text(rangeLabel).Key("sel-range").Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Secondary), s.Padding(1, theme.SpaceMicro), s.Radius(tok.Radius.Micro), s.Background(tok.Surface.Subtle), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(seamColor(tok)), s.SingleLine(true), s.NoShrink(true))
 
 		if o.OnAttachToChat != nil {
-			attachLabel := panelText(c, "threadPanelChangesAttachToChat", nil)
+			attachLabel := panelText("threadPanelChangesAttachToChat", nil)
 			onAttach := o.OnAttachToChat
-			button.Button(c.Key("sel-attach"), attachLabel, button.Options{
+			onPanelClick(button.Button(attachLabel, button.Options{
 				Icon: icons.Paperclip(),
 				Style: button.Style{
 					Variant:      button.Neutral,
 					Size:         button.Mini,
 					ReduceMotion: reduced,
 				},
-			}).OnClick(func() {
+			}).Key("sel-attach"), func() {
+				defer state.Refresh()
 				buf := entry.state.New
 				if sel.Side == editor.DiffOld {
 					buf = entry.state.Old
@@ -190,28 +183,30 @@ func renderLineSelectionBar(
 		}
 
 		if o.OnAddNote != nil || o.OnSendNoteNow != nil {
-			addNoteLabel := panelText(c, "threadPanelChangesAddNote", nil)
-			button.Button(c.Key("sel-add-note"), addNoteLabel, button.Options{
+			addNoteLabel := panelText("threadPanelChangesAddNote", nil)
+			onPanelClick(button.Button(addNoteLabel, button.Options{
 				Icon: icons.MessageSquarePlus(),
 				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Mini,
 					ReduceMotion: reduced,
 				},
-			}).OnClick(func() {
+			}).Key("sel-add-note"), func() {
+				defer state.Refresh()
 				openInlineDraft(state, data.Scope, file, fileKey, data.AllowStaging, sel.Side, lo, hi)
 				entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 			})
 		}
 
-		ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+		ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
-		clearLabel := panelText(c, "threadPanelChangesClearSelection", nil)
-		button.IconButton(c.Key("sel-clear"), clearLabel, icons.X(), button.Style{
+		clearLabel := panelText("threadPanelChangesClearSelection", nil)
+		onPanelClick(button.IconButton(clearLabel, icons.X(), button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Mini,
 			ReduceMotion: reduced,
-		}).OnClick(func() {
+		}).Key("sel-clear"), func() {
+			defer state.Refresh()
 			entry.state.SetSelectedLines(editor.DiffLineRange{}, false)
 		})
 	})
@@ -229,15 +224,21 @@ func configureDiffAnnotations(
 ) {
 	canComment := o.OnAddNote != nil || o.OnSendNoteNow != nil
 	if canComment {
+		entry.state.RenderGutterButton = func(btn ui.Element, line editor.DiffLineRange) {
+			editor.DefaultGutterButton(btn, line)
+			btn.Role(ui.RoleButton)
+		}
 		capturedFile := file
 		capturedKey := fileKey
 		capturedScope := data.Scope
 		capturedStaging := data.AllowStaging
 		entry.state.OnGutterButton = func(r editor.DiffLineRange) {
+			defer state.Refresh()
 			openInlineDraft(state, capturedScope, capturedFile, capturedKey, capturedStaging, r.Side, r.Start, r.End)
 		}
 	} else {
 		entry.state.OnGutterButton = nil
+		entry.state.RenderGutterButton = nil
 	}
 
 	var anns []editor.DiffAnnotation
@@ -296,68 +297,63 @@ func configureDiffAnnotations(
 		return
 	}
 
-	entry.state.RenderAnnotation = func(c *ui.Context, a editor.DiffAnnotation) {
+	entry.state.RenderAnnotation = func(a editor.DiffAnnotation) {
 		k, _ := a.Key.(string)
 		if k == "draft" {
-			renderInlineDraftCard(c, state, o, reduced)
+			renderInlineDraftCard(state, o, reduced)
 			return
 		}
 		if note, ok := savedByKey[k]; ok {
-			renderInlineSavedNote(c, note, o.OnDeleteNote, reduced)
+			renderInlineSavedNote(note, o.OnDeleteNote, reduced)
 		}
 	}
 }
 
-func renderInlineSavedNote(c *ui.Context, note ChangeReviewNote, onDelete func(string), reduced bool) {
-	tok := theme.TokensOf(c)
+func renderInlineSavedNote(note ChangeReviewNote, onDelete func(string), reduced bool) {
+	tok := *theme.TokensOf().Peek()
 	side := editor.DiffNew
 	if note.OldSide {
 		side = editor.DiffOld
 	}
-	rangeLabel := formatLineRangeLabel(c, side, note.Line, note.EndLine)
+	rangeLabel := formatLineRangeLabel(side, note.Line, note.EndLine)
 
-	ui.Box(c).Fill().Padding(theme.SpaceHairline, theme.SpaceTight).Children(func() {
-		ui.Column(c).Fill().MinWidth(0).Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceHairline).
-			Background(tok.Surface.Raised).
-			Border(theme.BorderWidthBase, tok.Border.Base).
-			Radius(tok.Radius.Control).Clip().Children(func() {
-			ui.Row(c.Key("note-head")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Background(tok.Surface.Raised), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Control), s.Overflow(s.Clip)).Children(func() {
+			ui.Row().Key("note-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				if rangeLabel != "" {
-					ui.Text(c.Key("note-range"), rangeLabel).Font(tok.Typography.MonoFont).
-						FontSize(tok.Typography.Micro).FontFeatures("tnum").
-						TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					ui.Text(rangeLabel).Key("note-range").Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
 				}
-				ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 				if onDelete != nil && note.ID != "" {
-					delLabel := panelText(c, "threadPanelChangesDeleteNote", nil)
+					delLabel := panelText("threadPanelChangesDeleteNote", nil)
 					id := note.ID
-					button.IconButton(c.Key("note-delete"), delLabel, icons.Trash2(), button.Style{
+					onPanelClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Mini,
 						ReduceMotion: reduced,
-					}).OnClick(func() {
+					}).Key("note-delete"), func() {
 						onDelete(id)
 					})
 				}
 			})
-			ui.Text(c.Key("note-body"), note.Body).FontSize(tok.Typography.Caption).
-				TextColor(tok.Text.Primary).Selectable().FillWidth().MinWidth(0)
+			ui.Text(note.Body).Key("note-body").Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Width(s.Fill), s.MinWidth(0)).Selectable()
 		})
 	})
 }
 
-func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions, reduced bool) {
-	tok := theme.TokensOf(c)
-	rangeLabel := formatLineRangeLabel(c, state.draftSide, state.draftStart+1, state.draftEnd+1)
-	placeholder := panelText(c, "threadPanelChangesNotePlaceholder", nil)
-	trimmed := strings.TrimSpace(state.draftText)
-	emptyDraft := trimmed == ""
+func renderInlineDraftCard(state *ChangesState, o ChangesOptions, reduced bool) {
+	tok := *theme.TokensOf().Peek()
+	rangeLabel := formatLineRangeLabel(state.draftSide, state.draftStart+1, state.draftEnd+1)
+	placeholder := panelText("threadPanelChangesNotePlaceholder", nil)
+	draft := fieldSignal(&state.draftText)
+	emptyDraft := func() bool { return strings.TrimSpace(draft.Get()) == "" }
 
 	submitDefault := func() {
+		defer state.Refresh()
 		if !state.draftActive {
 			return
 		}
-		body := strings.TrimSpace(state.draftText)
+		body := strings.TrimSpace(draft.Peek())
 		if body == "" {
 			return
 		}
@@ -370,20 +366,18 @@ func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions,
 		}
 	}
 
-	ui.Box(c).Fill().Padding(theme.SpaceHairline, theme.SpaceTight).Children(func() {
-		ui.Column(c.Key("draft-card")).Fill().MinWidth(0).Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceMicro).
-			Background(tok.Surface.Raised).
-			Border(theme.BorderWidthBase, tok.Border.Base).
-			Radius(tok.Radius.Control).Children(func() {
-			ed := textarea.TextArea(c.Key("draft-input"), &state.draftText, textarea.Options{
-				Label:       panelText(c, "threadPanelChangesAddNote", nil),
+	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
+		ui.Column().Key("draft-card").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Background(tok.Surface.Raised), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Control)).Children(func() {
+			ed := textarea.TextArea(draft, textarea.Options{
+				Label:       panelText("threadPanelChangesAddNote", nil),
 				Placeholder: placeholder,
 				MinLines:    2,
 				MaxLines:    2,
 				FillHeight:  true,
-			}).Bind(&state.draftInputHandle)
+			})
+			ed.Key("draft-input").Ref(&state.draftInputHandle)
 
-			preedit := overlay.TrackPreedit(ed)
+			preedit := overlay.TrackPreedit(ed, nil)
 			ed.OnTextKey(func(k ui.TextKey) bool {
 				composing := overlay.TextKeyComposing(k, preedit.Marked())
 				if k.Key == ui.KeyEnter && k.Mods&(ui.Ctrl|ui.Super) != 0 && k.Mods&(ui.Alt|ui.Shift) == 0 {
@@ -398,46 +392,47 @@ func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions,
 						return false
 					}
 					clearInlineDraft(state)
+					state.Refresh()
 					return true
 				}
 				return false
 			})
 
 			if state.draftFocusPending {
-				ed.Focus()
+				focusWhenMounted(ed.Element)
 				state.draftFocusPending = false
 			}
 
-			ui.Row(c.Key("draft-footer")).FillWidth().Shrink(0).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-				ui.Text(c.Key("draft-range"), rangeLabel).Font(tok.Typography.MonoFont).
-					FontSize(tok.Typography.Micro).FontFeatures("tnum").
-					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
-				ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+			ui.Row().Key("draft-footer").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+				ui.Text(rangeLabel).Key("draft-range").Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
+				ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
-				button.Button(c.Key("draft-cancel"), panelText(c, "threadPanelChangesCancel", nil), button.Options{
+				onPanelClick(button.Button(panelText("threadPanelChangesCancel", nil), button.Options{
 					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Mini,
 						ReduceMotion: reduced,
 					},
-				}).OnClick(func() {
+				}).Key("draft-cancel"), func() {
+					defer state.Refresh()
 					clearInlineDraft(state)
 				})
 
 				if o.OnAddNote != nil {
 					onAdd := o.OnAddNote
-					button.Button(c.Key("draft-add"), panelText(c, "threadPanelChangesAddToQueue", nil), button.Options{
+					onPanelClick(button.Button(panelText("threadPanelChangesAddToQueue", nil), button.Options{
 						Style: button.Style{
 							Variant:      button.Neutral,
 							Size:         button.Mini,
-							Disabled:     emptyDraft,
+							DisabledFunc: emptyDraft,
 							ReduceMotion: reduced,
 						},
-					}).OnClick(func() {
+					}).Key("draft-add"), func() {
+						defer state.Refresh()
 						if !state.draftActive {
 							return
 						}
-						body := strings.TrimSpace(state.draftText)
+						body := strings.TrimSpace(draft.Peek())
 						if body == "" {
 							return
 						}
@@ -449,18 +444,19 @@ func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions,
 
 				if o.OnSendNoteNow != nil {
 					onSendNow := o.OnSendNoteNow
-					button.Button(c.Key("draft-send-now"), panelText(c, "threadPanelChangesSendNow", nil), button.Options{
+					onPanelClick(button.Button(panelText("threadPanelChangesSendNow", nil), button.Options{
 						Style: button.Style{
 							Variant:      button.Primary,
 							Size:         button.Mini,
-							Disabled:     emptyDraft,
+							DisabledFunc: emptyDraft,
 							ReduceMotion: reduced,
 						},
-					}).OnClick(func() {
+					}).Key("draft-send-now"), func() {
+						defer state.Refresh()
 						if !state.draftActive {
 							return
 						}
-						body := strings.TrimSpace(state.draftText)
+						body := strings.TrimSpace(draft.Peek())
 						if body == "" {
 							return
 						}
@@ -475,7 +471,6 @@ func renderInlineDraftCard(c *ui.Context, state *ChangesState, o ChangesOptions,
 }
 
 func renderChangesNotesTray(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
@@ -487,10 +482,10 @@ func renderChangesNotesTray(
 	if total == 0 {
 		return
 	}
-	tok := theme.TokensOf(c)
-	title := panelText(c, "threadPanelChangesNotes", map[string]any{"count": total})
-	copyLabel := panelText(c, "threadPanelChangesCopyNotes", nil)
-	sendLabel := panelText(c, "threadPanelChangesSendNotesCount", map[string]any{"count": total})
+	tok := *theme.TokensOf().Peek()
+	title := panelText("threadPanelChangesNotes", map[string]any{"count": total})
+	copyLabel := panelText("threadPanelChangesCopyNotes", nil)
+	sendLabel := panelText("threadPanelChangesSendNotesCount", map[string]any{"count": total})
 	formatted := formatReviewNotes(data.Notes)
 	activeIdx := clampNoteIndex(state.ActiveNoteIndex, total)
 	navDisabled := total <= 1
@@ -500,56 +495,55 @@ func renderChangesNotesTray(
 		chevron = icons.ChevronDown()
 	}
 
-	ui.Column(c.Key("notes-tray")).FillWidth().Shrink(0).MinWidth(0).
-		Background(tok.Surface.Subtle).
-		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(seamColor(tok)).Children(func() {
-		ui.Row(c.Key("notes-bar")).FillWidth().Height(changesNotesTrayHeight).MinWidth(0).
-			Padding(0, theme.SpaceTight).Gap(theme.SpaceHairline).AlignItems(ui.Center).Children(func() {
-			button.Button(c.Key("notes-toggle"), title, button.Options{
+	ui.Column().Key("notes-tray").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Children(func() {
+		ui.Row().Key("notes-bar").Style(s.Width(s.Fill), s.Height(changesNotesTrayHeight), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(func() {
+			onPanelClick(button.Button(title, button.Options{
 				Icon: chevron,
 				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					ReduceMotion: reduced,
 				},
-			}).MinWidth(0).Shrink(1).Expanded(state.NotesOpen).OnClick(func() {
+			}).Key("notes-toggle").Style(s.MinWidth(0)).Style(s.Shrink(1)).Expanded(state.NotesOpen), func() {
+				defer state.Refresh()
 				state.NotesOpen = !state.NotesOpen
 			})
 
-			ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
-			button.IconButton(c.Key("note-prev"), title+" ↑", icons.ChevronUp(), button.Style{
+			onPanelClick(button.IconButton(title+" ↑", icons.ChevronUp(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
 				Disabled:     navDisabled,
 				ReduceMotion: reduced,
-			}).OnClick(func() {
+			}).Key("note-prev"), func() {
+				defer state.Refresh()
 				stepReviewNote(state, prefs, data, dupPaths, -1, o.OnSelectFile)
 			})
 			if wide {
-				ui.Text(c.Key("note-counter"), fmt.Sprintf("%d/%d", activeIdx+1, total)).
-					FontSize(tok.Typography.Caption).FontFeatures("tnum").
-					TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+				ui.Textf("%d/%d", activeIdx+1, total).Key("note-counter").
+					Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
 			}
-			button.IconButton(c.Key("note-next"), title+" ↓", icons.ChevronDown(), button.Style{
+			onPanelClick(button.IconButton(title+" ↓", icons.ChevronDown(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
 				Disabled:     navDisabled,
 				ReduceMotion: reduced,
-			}).OnClick(func() {
+			}).Key("note-next"), func() {
+				defer state.Refresh()
 				stepReviewNote(state, prefs, data, dupPaths, 1, o.OnSelectFile)
 			})
 
-			button.CopyButton(c.Key("copy-notes"), copyLabel, formatted, button.CopyButtonOptions{
+			button.CopyButton(copyLabel, formatted, button.CopyButtonOptions{
 				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					IconOnly:     !wide,
 					ReduceMotion: reduced,
 				},
-			}).AlignSelf(ui.Center)
+			}).Key("copy-notes").Style(s.AlignSelf(s.Center))
 
-			button.Button(c.Key("send-notes"), sendLabel, button.Options{
+			onPanelClick(button.Button(sendLabel, button.Options{
 				Icon: icons.Send(),
 				Style: button.Style{
 					Variant:      button.Primary,
@@ -557,7 +551,7 @@ func renderChangesNotesTray(
 					Disabled:     o.OnSendNotes == nil,
 					ReduceMotion: reduced,
 				},
-			}).OnClick(func() {
+			}).Key("send-notes"), func() {
 				if o.OnSendNotes != nil {
 					o.OnSendNotes(slices.Clone(data.Notes))
 				}
@@ -568,11 +562,9 @@ func renderChangesNotesTray(
 			return
 		}
 
-		ui.Scroll(c.Key("notes-scroll")).TrackScroll(&state.notesScroll).
-			FillWidth().MaxHeight(changesNotesMaxHeight).MinWidth(0).
-			BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(seamColor(tok)).Children(func() {
-			ui.Column(c.Key("notes-items")).FillWidth().MinWidth(0).
-				Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceMicro).Children(func() {
+		ui.ScrollView().Key("notes-scroll").TrackScroll(scrollState(&state.notesScroll)).
+			Style(s.Width(s.Fill), s.MaxHeight(changesNotesMaxHeight), s.MinWidth(0), s.BorderColor(seamColor(tok)), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Children(func() {
+			ui.Column().Key("notes-items").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceMicro)).Children(func() {
 				seenIDs := make(map[string]int, len(data.Notes))
 				for i, note := range data.Notes {
 					base := fmt.Sprintf("idx:%d", i)
@@ -588,45 +580,43 @@ func renderChangesNotesTray(
 					idx := i
 					current := note
 					isActive := idx == activeIdx
-					row := ui.Column(c.Key(threadPanelSafeKey("note-row-", key))).FillWidth().MinWidth(0).
-						Padding(theme.SpaceMicro, theme.SpaceTight).Gap(theme.SpaceHairline).
-						Radius(tok.Radius.Control)
+					row := ui.Column().Key(threadPanelSafeKey("note-row-", key)).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceHairline), s.Radius(tok.Radius.Control))
 					if isActive {
-						row.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, tok.Selection.Border)
+						row.Style(s.Background(tok.Selection.Surface)).Style(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border))
 					} else {
-						row.Background(tok.Surface.Canvas).Border(theme.BorderWidthBase, seamColor(tok))
+						row.Style(s.Background(tok.Surface.Canvas)).Style(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(seamColor(tok)))
 					}
 					row.Children(func() {
 						loc := formatNoteLocation(current)
-						ui.Row(c.Key("row-head")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+						ui.Row().Key("row-head").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 							if loc != "" {
-								button.Button(c.Key("jump"), loc, button.Options{
+								onPanelClick(button.Button(loc, button.Options{
 									Icon: icons.MessageSquare(),
 									Style: button.Style{
 										Variant:      button.Quiet,
 										Size:         button.Mini,
 										ReduceMotion: reduced,
 									},
-								}).Padding(0, theme.SpaceHairline).Font(tok.Typography.MonoFont).OnClick(func() {
+								}).Key("jump").Style(s.Padding(0, theme.SpaceHairline)).Style(s.Font(tok.Typography.MonoFont)), func() {
+									defer state.Refresh()
 									jumpToReviewNote(state, prefs, data, dupPaths, idx, o.OnSelectFile)
 								})
 							}
-							ui.Box(c).Grow(1).MinWidth(0).AccessHidden(true)
+							ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 							if o.OnDeleteNote != nil && current.ID != "" {
-								delLabel := panelText(c, "threadPanelChangesDeleteNote", nil)
+								delLabel := panelText("threadPanelChangesDeleteNote", nil)
 								id := current.ID
-								button.IconButton(c.Key("delete"), delLabel, icons.Trash2(), button.Style{
+								onPanelClick(button.IconButton(delLabel, icons.Trash2(), button.Style{
 									Variant:      button.Quiet,
 									Size:         button.Mini,
 									ReduceMotion: reduced,
-								}).OnClick(func() {
+								}).Key("delete"), func() {
 									o.OnDeleteNote(id)
 								})
 							}
 						})
 						if current.Body != "" {
-							ui.Text(c, current.Body).FontSize(tok.Typography.Caption).
-								TextColor(tok.Text.Primary).FillWidth().MinWidth(0)
+							ui.Text(current.Body).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Width(s.Fill), s.MinWidth(0))
 						}
 					})
 				}

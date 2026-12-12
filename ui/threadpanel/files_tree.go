@@ -3,6 +3,7 @@ package threadpanel
 import (
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
@@ -15,7 +16,6 @@ import (
 )
 
 func renderFilesTreePane(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	data FilesData,
@@ -29,9 +29,9 @@ func renderFilesTreePane(
 		changedCount = state.syncedChangedCount
 	}
 
-	tok := theme.TokensOf(c)
-	searchLabel := panelText(c, "threadPanelFilesSearch", nil)
-	filterLabel := panelText(c, "threadPanelFilesFilterLabel", nil)
+	tok := *theme.TokensOf().Peek()
+	searchLabel := panelText("threadPanelFilesSearch", nil)
+	filterLabel := panelText("threadPanelFilesFilterLabel", nil)
 
 	if prefs.FilterChangedOnly {
 		state.treeFilterMode = filesFilterModeChanged
@@ -39,45 +39,46 @@ func renderFilesTreePane(
 		state.treeFilterMode = filesFilterModeAll
 	}
 
-	ui.Column(c.Key("tree-controls")).FillWidth().Shrink(0).MinWidth(0).
-		Padding(theme.SpaceMicro).Gap(theme.SpaceMicro).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		searchEl := input.SearchInput(c.Key("files-search"), &state.Tree.Query, input.SearchOptions{
+	ui.Column().Key("tree-controls").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Padding(theme.SpaceMicro), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		query := ui.NewSignal(state.Tree.Query)
+		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
+		searchEl := input.SearchInput(query, input.SearchOptions{
 			Label:        searchLabel,
 			Placeholder:  searchLabel,
 			Size:         button.Small,
 			ReduceMotion: reduced,
-		}).FillWidth().MinWidth(0).Bind(&state.searchHandle)
+		}).Key("files-search").Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Ref(&state.searchHandle)
 		if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
-			searchEl.Focus(ui.FocusOptions{PreventScroll: true})
+			focusWhenMounted(searchEl)
 			state.narrowTreeJustOpened = false
 			state.focusSearchPending = false
 		}
 
-		allLabel := panelText(c, "threadPanelFilesFilterAll", nil)
-		changedLabel := panelText(c, "threadPanelFilesFilterChanged", map[string]any{"count": changedCount})
+		allLabel := panelText("threadPanelFilesFilterAll", nil)
+		changedLabel := panelText("threadPanelFilesFilterChanged", map[string]any{"count": changedCount})
 		filterOpts := []segmented.SegmentOption{
 			{ID: filesFilterModeAll, Label: allLabel},
 			{ID: filesFilterModeChanged, Label: changedLabel},
 		}
-		segmented.Segmented(c.Key("files-filter"), &state.treeFilterMode, filterOpts, segmented.Options{
+		segmented.Segmented(ui.NewSignal(state.treeFilterMode), filterOpts, segmented.Options{
 			Label:        filterLabel,
 			Size:         button.Compact,
 			Block:        true,
 			ReduceMotion: reduced,
 			OnChange: func(id string) {
+				defer state.Refresh()
 				next := id == filesFilterModeChanged
 				if prefs.FilterChangedOnly != next {
 					prefs.FilterChangedOnly = next
 					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 				}
 			},
-		})
+		}).Key("files-filter")
 	})
 
 	if prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0 {
-		ui.Column(c.Key("tree-empty-changed")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			renderEmptyPanelState(c, icons.Filter(), panelText(c, "threadPanelFilesNoChanged", nil), "")
+		ui.Column().Key("tree-empty-changed").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+			renderEmptyPanelState(icons.Filter(), panelText("threadPanelFilesNoChanged", nil), "")
 		})
 		return
 	}
@@ -112,12 +113,12 @@ func renderFilesTreePane(
 				return false
 			}
 			filePath := item.Ref.Path
-			openLabel := panelText(c, "threadPanelFilesOpenInTab", nil)
-			button.IconButton(c.Key("row-open-in-tab"), openLabel+": "+pathcore.LiteralBase(filePath), icons.SquareArrowOutUpLeft(), button.Style{
+			openLabel := panelText("threadPanelFilesOpenInTab", nil)
+			onPanelClick(button.IconButton(openLabel+": "+pathcore.LiteralBase(filePath), icons.SquareArrowOutUpLeft(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Mini,
 				ReduceMotion: reduced,
-			}).Tooltip(openLabel).OnClick(func() {
+			}).Key("row-open-in-tab").Tooltip(openLabel), func() {
 				onOpen(filePath)
 			})
 			return true
@@ -130,8 +131,8 @@ func renderFilesTreePane(
 		state.appliedRevealSeq = o.RevealSeq
 	}
 
-	filetree.FileTree(c.Key("files-tree"), &state.Tree, filetree.Options{
-		Label:           panelText(c, "threadPanelFilesTreeLabel", nil),
+	filetree.FileTree(&state.Tree, filetree.Options{
+		Label:           panelText("threadPanelFilesTreeLabel", nil),
 		RootPath:        data.RootPath,
 		Frameless:       true,
 		FillHeight:      true,
@@ -146,13 +147,14 @@ func renderFilesTreePane(
 		OnOpenInTab:     openInTab,
 		HoverTrailing:   hoverTrailing,
 		OnActivate: func(item filetree.Item, open bool) {
+			defer state.Refresh()
 			if item.Ref.Path == "" {
 				return
 			}
 			target := item.Ref.Path
 			state.SelectedPath = target
 			if isNarrowSwap {
-				closeNarrowFilesTree(c, state, false)
+				closeNarrowFilesTree(state, false)
 			}
 			if state.PreviewTab {
 				if open {
@@ -174,7 +176,7 @@ func renderFilesTreePane(
 		Read:      o.OnReadDir,
 		OnRefresh: o.OnRefresh,
 		OnAction:  o.OnTreeAction,
-	})
+	}).Key("files-tree")
 }
 
 func syncFilesTree(state *FilesState, prefs *FilesPrefs, data FilesData) {

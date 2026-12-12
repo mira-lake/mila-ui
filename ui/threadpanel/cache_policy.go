@@ -1,6 +1,7 @@
 package threadpanel
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -29,6 +30,7 @@ const (
 // per mounted session and window. Call DismissTransient when switching sessions
 // or hiding the host canvas.
 type CachePolicyState struct {
+	panelUpdates
 	MenuOpen bool
 
 	preferred CachePolicyMode
@@ -40,7 +42,10 @@ func (s *CachePolicyState) DismissTransient() {
 	if s == nil {
 		return
 	}
-	s.MenuOpen = false
+	if s.MenuOpen {
+		s.MenuOpen = false
+		s.Refresh()
+	}
 }
 
 // CachePolicyLabels supplies optional caller-localized strings for
@@ -84,6 +89,11 @@ func (l CachePolicyLabels) resolved() CachePolicyLabels {
 // CachePolicyOptions configures a compact icon-only split toggle for session
 // cache policies. Mode is host-owned; OnChange receives requested mode updates.
 type CachePolicyOptions struct {
+	// ModeFunc overrides Mode.
+	ModeFunc func() CachePolicyMode
+	// DisabledFunc overrides Disabled.
+	DisabledFunc func() bool
+
 	Mode         CachePolicyMode
 	Labels       CachePolicyLabels
 	Disabled     bool
@@ -105,15 +115,33 @@ const (
 //
 // Retain one CachePolicyState per mounted session and window; CachePolicyControl
 // panics if state is nil. It performs no timers, I/O, or background work.
-func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOptions) ui.Element {
+func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: CachePolicyControl requires a non-nil *CachePolicyState")
 	}
+	mount.Bind(state, func(s *CachePolicyState) { s.MenuOpen = false })
+	root := ui.Row()
+	return root.Children(func() {
+		mountSnapshot(&state.panelUpdates, struct{}{}, o, func() (struct{}, CachePolicyOptions) {
+			live := o
+			if o.ModeFunc != nil {
+				live.Mode = o.ModeFunc()
+			}
+			if o.DisabledFunc != nil {
+				live.Disabled = o.DisabledFunc()
+			}
+			return struct{}{}, live
+		}, func(_ struct{}, live CachePolicyOptions) { renderCachePolicyControl(state, live) })
+	})
+}
 
-	tok := theme.TokensOf(c)
+func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Element {
+	c := ui.Current()
+
+	tok := *theme.TokensOf().Peek()
 	labels := o.Labels.resolved()
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	rtl := c.Direction() == ui.RightToLeft
+	reduced := motion.Reduced(o.ReduceMotion).Peek()
+	rtl := ui.Untrack(c.Direction) == ui.RightToLeft
 	flatSurface := tok.Traits.FlatRestingSurfaces
 	strokeElevation := tok.Traits.StrokeElevation
 
@@ -134,14 +162,12 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 	innerOuterR := theme.NestedRadius(outerR, theme.BorderWidthBase)
 	innerSeamR := tok.Radius.Small
 
-	root := ui.Row(c).
-		Height(h).AlignItems(ui.Center).Gap(0).Shrink(0).
-		Radius(outerR).Role(ui.RoleGroup).Label(labels.Control).
+	root := ui.Row().
+		Style(style.Height(h), style.Align(style.Center), style.Gap(0), style.NoShrink(true), style.Radius(outerR)).Role(ui.RoleGroup).Label(labels.Control).
 		Disabled(o.Disabled).DimDisabled(false)
-	mount.Bind(c, root, "cache-policy-mount", state, (*CachePolicyState).DismissTransient)
 
-	disabled := o.Disabled || root.IsDisabled()
-	if (disabled || c.WindowHidden()) && state.MenuOpen {
+	disabled := o.Disabled
+	if (disabled || c.WindowHidden().Peek()) && state.MenuOpen {
 		state.MenuOpen = false
 	}
 
@@ -157,17 +183,17 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 
 	switch {
 	case disabled || !active:
-		root.Background(ui.Transparent).Border(theme.BorderWidthBase, ui.Transparent)
+		root.Style(style.Background(style.Transparent)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(style.Transparent))
 	default:
 		bg := tone.Surface
 		if flatSurface {
 			bg = tok.Surface.Canvas
 		}
-		edge := ui.Transparent
+		edge := style.Transparent
 		if strokeElevation {
 			edge = tone.Border
 		}
-		root.Background(bg).Border(theme.BorderWidthBase, edge)
+		root.Style(style.Background(bg)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(edge))
 	}
 
 	toggleIcon := icons.FoldVertical()
@@ -189,85 +215,59 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 	}
 
 	styleSplitPart := func(el ui.Element, partOpen bool, isToggle bool) {
-		el.Height(innerH).Padding(0).BorderWidth(0)
+		el.Style(style.Height(innerH)).Style(style.Padding(0)).Style(style.BorderWidth(0))
 		if isToggle {
-			el.Width(cachePolicyToggleWidth)
+			el.Style(style.Width(cachePolicyToggleWidth))
 			if rtl {
-				el.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR)
+				el.Style(style.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR))
 			} else {
-				el.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR)
+				el.Style(style.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR))
 			}
 		} else {
-			el.Width(cachePolicyCaretWidth)
+			el.Style(style.Width(cachePolicyCaretWidth))
 			if rtl {
-				el.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR)
+				el.Style(style.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR))
 			} else {
-				el.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR)
+				el.Style(style.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR))
 			}
 		}
 
 		if disabled {
-			el.Background(ui.Transparent).TextColor(tok.Disabled.Icon)
+			el.Style(style.Background(style.Transparent)).Style(style.TextColor(tok.Disabled.Icon))
 			return
 		}
-		hovered := el.Hovered()
-		pressed := el.Pressed() || partOpen
-		focused := el.Focused() || el.FocusVisible()
-
-		if active && tone != nil {
-			el.TextColor(tone.Text)
-			switch {
-			case flatSurface:
-				bg := tok.Surface.Canvas
-				if hovered || pressed {
-					el.Background(bg).Gradient(bg, bg, 0)
-				} else {
-					el.Background(ui.Transparent).LinearGradient(ui.LinearGradient{})
-				}
-			case pressed:
-				el.Background(tone.SurfacePressed)
-			case hovered:
-				el.Background(tone.SurfaceHover)
-			default:
-				el.Background(ui.Transparent)
-			}
-			return
+		base, hover, pressed, ink := style.Transparent, tok.Action.GhostHover, tok.Action.GhostPressed, tok.Text.Faint
+		if active {
+			ink = tone.Text
+			hover = tone.SurfaceHover
+			pressed = tone.SurfacePressed
 		}
-
-		switch {
-		case pressed:
-			if flatSurface {
-				bg := tok.Surface.Canvas
-				el.Background(bg).Gradient(bg, bg, 0).TextColor(tok.Text.Primary)
-			} else {
-				el.Background(tok.Action.GhostPressed).TextColor(tok.Text.Primary)
-			}
-		case hovered || focused:
-			if flatSurface {
-				bg := tok.Surface.Canvas
-				el.Background(bg).Gradient(bg, bg, 0).TextColor(tok.Text.Primary)
-			} else {
-				el.Background(tok.Action.GhostHover).TextColor(tok.Text.Primary)
-			}
-		case root.Hovered():
-			el.Background(ui.Transparent).TextColor(tok.Text.Muted)
-		default:
-			el.Background(ui.Transparent).TextColor(tok.Text.Faint)
+		if flatSurface {
+			hover = tok.Surface.Canvas
+			pressed = hover
 		}
+		if partOpen {
+			base = pressed
+		}
+		hot := tok.Text.Primary
+		if active {
+			hot = ink
+		}
+		el.Style(style.Background(base), style.TextColor(ink), style.Hover(style.Background(hover), style.TextColor(hot)), style.Focused(style.TextColor(hot)), style.Pressed(style.Background(pressed), style.TextColor(hot)))
 	}
 
 	return root.Children(func() {
-		c.Key("toggle")
-		toggleBtn := button.IconButton(c, toggleLabel, toggleIcon, button.Style{
+		toggleBtn := button.IconButton(toggleLabel, toggleIcon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			Pill:         true,
 			Selected:     active,
 			Disabled:     disabled,
 			ReduceMotion: reduced,
-		}).Tooltip(toggleTooltip)
+		}).Key("toggle").Tooltip(toggleTooltip)
 		styleSplitPart(toggleBtn, false, true)
-		toggleBtn.OnClick(func() {
+		onPanelClick(toggleBtn, func() {
+			defer state.Refresh()
 			state.MenuOpen = false
 			if o.OnChange == nil {
 				return
@@ -279,12 +279,8 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 			o.OnChange(preferred)
 		})
 
-		c.Key("menu")
-		angle := float32(0)
-		if state.MenuOpen {
-			angle = 180
-		}
-		parts := button.MenuButton(c, &state.MenuOpen, labels.MenuTooltip, button.Options{
+		open := fieldSignal(&state.MenuOpen)
+		parts := button.MenuButton(open, labels.MenuTooltip, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
@@ -292,18 +288,25 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 				Disabled:     disabled,
 				ReduceMotion: reduced,
 			},
-			Icon:      icons.ChevronDown(),
-			IconAngle: angle,
+			Icon: icons.ChevronDown(),
+			IconAngleFunc: func() float32 {
+				if open.Get() {
+					return 180
+				}
+				return 0
+			},
 		})
-		if state.MenuOpen && (disabled || c.WindowHidden()) {
-			state.MenuOpen = false
-			parts.Trigger.Expanded(false)
-		}
+		available := acceptsClick(parts.Trigger)
+		ui.Watch(open.Get, func(v, _ bool) {
+			if v && !available() {
+				open.Set(false)
+			}
+		})
 		styleSplitPart(parts.Trigger, state.MenuOpen, false)
 
 		compactSel := preferred == CachePolicyAutoCompact
 		keepWarmSel := preferred == CachePolicyKeepWarm
-		menu.BuildPopup(c, parts, []menu.MenuGroup{
+		menu.BuildPopup(parts, []menu.MenuGroup{
 			{
 				ID: "cache-policy",
 				Items: []menu.Entry{
@@ -311,13 +314,13 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 						ID:       string(CachePolicyAutoCompact),
 						Label:    labels.AutoCompact,
 						Icon:     icons.FoldVertical(),
-						Selected: &compactSel,
+						Selected: ui.NewSignal(compactSel),
 					},
 					{
 						ID:       string(CachePolicyKeepWarm),
 						Label:    labels.KeepWarm,
 						Icon:     icons.Flame(),
-						Selected: &keepWarmSel,
+						Selected: ui.NewSignal(keepWarmSel),
 					},
 				},
 			},
@@ -326,6 +329,10 @@ func CachePolicyControl(c *ui.Context, state *CachePolicyState, o CachePolicyOpt
 			Placement:    menu.MenuBelowEnd,
 			ReduceMotion: reduced,
 			OnAction: func(id string) {
+				if !available() {
+					return
+				}
+				defer state.Refresh()
 				next := CachePolicyMode(id)
 				state.MenuOpen = false
 				if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {

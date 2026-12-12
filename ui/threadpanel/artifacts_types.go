@@ -86,6 +86,7 @@ type ArtifactsData struct {
 // ArtifactsState holds caller-owned interactive state for one mounted ArtifactsPanel.
 // Its zero value is ready to use; do not copy after first use.
 type ArtifactsState struct {
+	panelUpdates
 	// SelectedID identifies the currently inspected Artifact.ID.
 	SelectedID string
 	// SelectedVersions maps Artifact.ID to the chosen ArtifactRevision.ID.
@@ -104,9 +105,9 @@ type ArtifactsState struct {
 	// List retains native focus, scroll, and item identity for the deliverable list.
 	List list.State
 	// ListScroll retains the scroll offset of the deliverable list pane.
-	ListScroll ui.ScrollState
+	ListScroll *ui.ScrollState
 	// PreviewScroll retains the scroll offset of the preview pane.
-	PreviewScroll ui.ScrollState
+	PreviewScroll *ui.ScrollState
 	// CodeState retains read-only editor presentation state for ArtifactKindData previews.
 	CodeState codeblock.State
 
@@ -116,6 +117,14 @@ type ArtifactsState struct {
 	activeCodeKey     artifactRevisionKey
 	relTimeWidthCache textmeasure.Table
 	preparedCache     artifactsPreparedCache
+}
+
+// Close dismisses the Markdown preview and releases its resources.
+// It is safe to call on a nil receiver or more than once.
+func (s *ArtifactsState) Close() {
+	if s != nil {
+		s.markdownState.Close()
+	}
 }
 
 type artifactsPreparedCache struct {
@@ -134,6 +143,10 @@ type artifactRevisionKey struct {
 // ArtifactsOptions configures layout mode, accessibility label, motion, and
 // host intent callbacks for ArtifactsPanel.
 type ArtifactsOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (ArtifactsData, ArtifactsOptions)
+
 	// Width is the panel width in DIPs used to select narrow drill-down
 	// (< WideSplitThreshold) versus wide master-detail split (>= WideSplitThreshold).
 	// When <= 0, ArtifactsPanel falls back to the active context width.

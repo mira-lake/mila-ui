@@ -3,6 +3,7 @@ package threadpanel
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
@@ -25,18 +26,22 @@ type diffViewKey struct {
 // for one mounted standalone DiffView tab. Its zero value is ready to use and
 // requires no Close call.
 type DiffViewState struct {
+	panelUpdates
 	// Diff retains the underlying DiffViewer buffer and scroll position.
 	Diff editor.DiffState
 
 	diffKey    diffViewKey
 	hasDiffKey bool
-	bodyHandle ui.Handle
+	bodyHandle ui.Element
 	lastBodyW  float32
 	lastBodyH  float32
 }
 
 // DiffViewOptions configures layout thresholds and metadata for DiffView.
 type DiffViewOptions struct {
+	// Snapshot reads the current document and its display options.
+	Snapshot func() (*ChangeFile, DiffViewOptions)
+
 	// ScopeKey optionally disambiguates snapshots of the same path across scopes
 	// (such as uncommitted vs a specific commit SHA).
 	ScopeKey string
@@ -52,41 +57,53 @@ type DiffViewOptions struct {
 // DiffView renders a standalone workspace diff tab for a single ChangeFile:
 // a 36-DIP header showing file icon, path, and DiffStats above a frameless
 // DiffViewer that automatically switches between Split and Unified layouts.
-func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
+func DiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: DiffView requires a non-nil *DiffViewState")
 	}
-	tok := theme.TokensOf(c)
 
-	if file == nil {
-		return ui.Column(c.Key("diff-view-missing")).Fill().Center().
-			Padding(theme.SpaceSection).Gap(theme.SpaceMicro).Children(func() {
-			ui.Icon(c, icons.FileDiff()).Size(theme.IconDefault, theme.IconDefault).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, panelText(c, "threadPanelDiffNotFound", nil)).
-				FontSize(tok.Typography.Body).TextColor(tok.Text.Secondary)
-			if o.MissingPath != "" {
-				ui.Text(c, o.MissingPath).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
+	root := panelFrame()
+	return root.Children(func() {
+		mountSnapshot(&state.panelUpdates, file, o, o.Snapshot, func(d *ChangeFile, options DiffViewOptions) { renderDiffView(state, d, options) }, func(file *ChangeFile, o DiffViewOptions) {
+			if file == nil {
+				return
+			}
+			key := diffViewKey{
+				scope: o.ScopeKey,
+				diff:  makeChangesDiffKey(*file, false),
+			}
+			if !state.hasDiffKey || state.diffKey != key || state.Diff.Old == nil || state.Diff.New == nil {
+				oldBuf := editor.NewBuffer(file.OldText)
+				newBuf := editor.NewBuffer(file.NewText)
+				if lang := resolveCodeLanguage(file.Path, file.Language); lang != nil {
+					oldBuf.SetLanguage(lang)
+					newBuf.SetLanguage(lang)
+				}
+				state.Diff.Old = oldBuf
+				state.Diff.New = newBuf
+				state.Diff.Editable = false
+				state.Diff.SetScrollY(0)
+				state.diffKey = key
+				state.hasDiffKey = true
 			}
 		})
-	}
+	})
+}
 
-	key := diffViewKey{
-		scope: o.ScopeKey,
-		diff:  makeChangesDiffKey(*file, false),
-	}
-	if !state.hasDiffKey || state.diffKey != key || state.Diff.Old == nil || state.Diff.New == nil {
-		oldBuf := editor.NewBuffer(file.OldText)
-		newBuf := editor.NewBuffer(file.NewText)
-		if lang := resolveCodeLanguage(file.Path, file.Language); lang != nil {
-			oldBuf.SetLanguage(lang)
-			newBuf.SetLanguage(lang)
-		}
-		state.Diff.Old = oldBuf
-		state.Diff.New = newBuf
-		state.Diff.Editable = false
-		state.Diff.SetScrollY(0)
-		state.diffKey = key
-		state.hasDiffKey = true
+func renderDiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
+	c := ui.Current()
+
+	tok := *theme.TokensOf().Peek()
+
+	if file == nil {
+		return ui.Column().Key("diff-view-missing").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Icon(icons.FileDiff()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+			ui.Text(panelText("threadPanelDiffNotFound", nil)).
+				Style(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
+			if o.MissingPath != "" {
+				ui.Text(o.MissingPath).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+			}
+		})
 	}
 
 	splitMinW := o.SplitThreshold
@@ -95,46 +112,41 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 	}
 	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 
-	return ui.Column(c.Key("diff-view")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-		ui.Row(c.Key("diff-view-bar")).FillWidth().Height(fileViewSubHeaderHeight).Shrink(0).MinWidth(0).
-			Padding(0, theme.SpaceControl).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-			Background(tok.Surface.Subtle).
-			BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-			palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
-			ui.Text(c, file.Path).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).
-				SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(file.Path)
-			diffviewer.DiffStats(c.Key("stats"), diffviewer.DiffStatsOptions{
+	return ui.Column().Key("diff-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+		ui.Row().Key("diff-view-bar").Style(s.Width(s.Fill), s.Height(fileViewSubHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+			palette.DrawFile(file.Path, theme.IconSmall, theme.Tint{})
+			ui.Text(file.Path).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(file.Path)
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 				Added:    file.Added,
 				Deleted:  file.Deleted,
 				Status:   diffviewer.StatsComplete,
 				Variant:  diffviewer.StatsNumbers,
 				OmitZero: true,
-			}).Shrink(0)
+			}).Key("stats").Style(s.NoShrink(true))
 		})
 
-		body := ui.Column(c.Key("diff-view-body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Bind(&state.bodyHandle)
-		services := c.Services()
-		body.Draw(func(_ *ui.Painter, r ui.Rect) {
-			hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastBodyH)) > 0.5
-			wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastBodyW)) > 0.5
+		body := ui.Column().Key("diff-view-body").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.bodyHandle)
+		ui.Watch(body.Size().Get, func(v, _ ui.Size) {
+			hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastBodyH)) > 0.5
+			wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastBodyW)) > 0.5
 			if hChanged || wChanged {
-				if isFinitePositive(r.H) {
-					state.lastBodyH = r.H
+				if isFinitePositive(v.Height) {
+					state.lastBodyH = v.Height
 				}
-				if isFinitePositive(r.W) {
-					state.lastBodyW = r.W
+				if isFinitePositive(v.Width) {
+					state.lastBodyW = v.Width
 				}
-				services.Invalidate()
+				state.Refresh()
 			}
 		})
 
-		bodyH := state.bodyHandle.Bounds(c).H
-		bodyW := state.bodyHandle.Bounds(c).W
+		bodyH := state.bodyHandle.Bounds().H
+		bodyW := state.bodyHandle.Bounds().W
 		if !isFinitePositive(bodyH) {
 			bodyH = state.lastBodyH
 		}
 		if !isFinitePositive(bodyH) {
-			_, winH := c.Size()
+			_, winH := c.Size().Peek().Width, c.Size().Peek().Height
 			if winH > 108 {
 				bodyH = winH - 108
 			} else {
@@ -145,16 +157,16 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 			bodyW = state.lastBodyW
 		}
 		if !isFinitePositive(bodyW) {
-			bodyW, _ = c.Size()
+			bodyW, _ = c.Size().Peek().Width, c.Size().Peek().Height
 		}
 		if bodyW >= splitMinW {
 			state.Diff.Layout = editor.DiffSplit
 		} else {
 			state.Diff.Layout = editor.DiffUnified
 		}
-		reduced := motion.Reduced(c, o.ReduceMotion)
+		reduced := motion.Reduced(o.ReduceMotion).Peek()
 		body.Children(func() {
-			diffviewer.DiffViewer(c.Key("diff-viewer"), &state.Diff, diffviewer.Options{
+			diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
 				Title:            file.Path,
 				Height:           max(fileViewMinBodyH, bodyH),
 				HideHeader:       true,
@@ -162,7 +174,7 @@ func DiffView(c *ui.Context, state *DiffViewState, file *ChangeFile, o DiffViewO
 				Frameless:        true,
 				ShowScopeContext: true,
 				ReduceMotion:     reduced,
-			})
+			}).Key("diff-viewer")
 		})
 	})
 }

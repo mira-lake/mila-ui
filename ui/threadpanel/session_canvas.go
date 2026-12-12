@@ -1,8 +1,7 @@
 package threadpanel
 
 import (
-	"math"
-
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -33,11 +32,10 @@ const (
 // zero value is ready to use; retain one instance per mounted session and
 // window. Call DismissTransient when switching sessions or hiding the canvas.
 type SessionCanvasState struct {
-	Scroll    ui.ScrollState
+	panelUpdates
+	Scroll    *ui.ScrollState
+	track     ui.Element
 	Companion CompanionState
-
-	lastViewportW float32
-	lastViewportH float32
 }
 
 // DismissTransient closes open companion popovers and cancels any active
@@ -52,11 +50,11 @@ func (s *SessionCanvasState) DismissTransient() {
 // SessionCanvasOptions configures a mechanism-agnostic SessionCanvas.
 //
 // In standard scrollable reading mode (FullBleed == false), Body is centered
-// inside a full-width ui.Scroll so the vertical scrollbar always pins to the
+// inside a full-width ui.ScrollView so the vertical scrollbar always pins to the
 // far-right edge of the canvas while Body and BottomDock shift left and
 // re-center together whenever CompanionPane docks on the right.
 //
-// In FullBleed mode (FullBleed == true), the outer ui.Scroll is omitted so
+// In FullBleed mode (FullBleed == true), the outer ui.ScrollView is omitted so
 // custom-scrolling or terminal viewports fill the canvas directly while still
 // reserving right-side clearance for a docked CompanionPane and supporting the
 // companion overlay and LeftRail slot.
@@ -85,7 +83,8 @@ type SessionCanvasOptions struct {
 //
 // Retain one SessionCanvasState per mounted session and window; SessionCanvas
 // panics if state is nil. It performs no I/O and starts no goroutines.
-func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOptions) ui.Element {
+func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element {
+	c := ui.Current()
 	if state == nil {
 		panic("threadpanel: SessionCanvas requires a non-nil *SessionCanvasState")
 	}
@@ -131,180 +130,128 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 		leftRailClearance = SessionCanvasDefaultLeftRailClearance
 	}
 
-	root := ui.Box(c).Fill().MinWidth(0).MinHeight(0).
+	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		Role(ui.RoleRegion).Label(label)
-	mount.Bind(c, root, "session-canvas-mount", state, (*SessionCanvasState).DismissTransient)
+	mount.Bind(state, (*SessionCanvasState).DismissTransient)
 
-	measuredW, measuredH := state.lastViewportW, state.lastViewportH
-	if b := root.LayoutBounds(); b.W > 0 && b.H > 0 {
-		measuredW, measuredH = b.W, b.H
-	}
-	if measuredW <= 0 || measuredH <= 0 {
-		winW, winH := c.Size()
-		if measuredW <= 0 {
-			measuredW = winW
+	size := root.Size()
+	viewport := ui.NewMemo(func() ui.Size {
+		v := size.Get()
+		if v.Width <= 0 || v.Height <= 0 {
+			v = c.Size().Get()
 		}
-		if measuredH <= 0 {
-			measuredH = winH
+		w, h := o.Companion.AvailableWidth, o.Companion.AvailableHeight
+		if o.Companion.AvailableWidthFunc != nil {
+			w = o.Companion.AvailableWidthFunc()
 		}
-	}
-
+		if o.Companion.AvailableHeightFunc != nil {
+			h = o.Companion.AvailableHeightFunc()
+		}
+		if w > 0 {
+			v.Width = w
+		}
+		if h > 0 {
+			v.Height = h
+		}
+		return v
+	})
 	hasCompanion := len(o.Companion.Cards) > 0
-	explicitW := hasCompanion && o.Companion.AvailableWidth > 0
-	explicitH := hasCompanion && o.Companion.AvailableHeight > 0
-	availW := measuredW
-	if explicitW {
-		availW = o.Companion.AvailableWidth
+	prefs := o.Companion.Prefs
+	if prefs == nil {
+		prefs = &state.Companion.fallbackPrefs
 	}
-	availH := measuredH
-	if explicitH {
-		availH = o.Companion.AvailableHeight
-	}
-
-	var prefs *CompanionPrefs
-	var metrics CompanionMetrics
 	if hasCompanion {
-		prefs = o.Companion.Prefs
-		if prefs == nil {
-			prefs = &state.Companion.fallbackPrefs
-		}
 		prefs.Normalize(o.Companion.Cards)
-		metrics = ResolveCompanionMetrics(availW, prefs, o.Companion)
 	}
-
-	primaryW := max(float32(0), availW-metrics.ReserveWidth)
-	showLeftRail := o.LeftRail != nil && primaryW >= leftRailMinW
-
-	// Re-layout cleanly on viewport size changes or docking/rail breakpoint crossings
-	// for axes not explicitly supplied by the host.
-	needMeasureW := !explicitW
-	needMeasureH := !explicitH
-	if needMeasureW || needMeasureH {
-		renderedCanDock := metrics.CanDock
-		renderedShowRail := showLeftRail
-		hasLeftRail := o.LeftRail != nil
-		dockMinW := o.Companion.effectiveDockMinWidth()
-		globalDisabled := prefs != nil && prefs.GlobalDisabled
-		userOpen := prefs.IsUserOpen()
-		reserveWhenDocked := o.Companion.effectiveWidth() + o.Companion.effectiveRightInset()
-		explicitAvailW := o.Companion.AvailableWidth
-		svc := c.Services()
-		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			if r.W <= 0 || r.H <= 0 {
-				return
-			}
-			effW := explicitAvailW
-			if needMeasureW {
-				effW = r.W
-			}
-			nextCanDock := hasCompanion && effW >= dockMinW && !globalDisabled
-			nextDocked := nextCanDock && userOpen
-			nextPrimaryW := effW
-			if nextDocked {
-				nextPrimaryW = max(float32(0), effW-reserveWhenDocked)
-			}
-			nextShowRail := hasLeftRail && nextPrimaryW >= leftRailMinW
-			sizeChanged := false
-			if needMeasureW && (state.lastViewportW <= 0 || math.Abs(float64(r.W-state.lastViewportW)) > 1) {
-				sizeChanged = true
-			}
-			if needMeasureH && (state.lastViewportH <= 0 || math.Abs(float64(r.H-state.lastViewportH)) > 1) {
-				sizeChanged = true
-			}
-			if sizeChanged || nextCanDock != renderedCanDock || nextShowRail != renderedShowRail {
-				if needMeasureW {
-					state.lastViewportW = r.W
-				}
-				if needMeasureH {
-					state.lastViewportH = r.H
-				}
-				svc.Invalidate()
-			}
-		})
+	reserve := func() float32 {
+		state.changes()
+		if !hasCompanion {
+			return 0
+		}
+		state.Companion.changes()
+		state.Companion.content.changes()
+		return ResolveCompanionMetrics(viewport.Get().Width, prefs, o.Companion).ReserveWidth
 	}
-
-	bodyPadLeft := bodyPadX
-	if showLeftRail {
-		bodyPadLeft = max(bodyPadLeft, leftRailLeft+leftRailClearance)
+	showLeftRail := func() bool { return o.LeftRail != nil && viewport.Get().Width-reserve() >= leftRailMinW }
+	bodyPadLeft := func() float32 {
+		if showLeftRail() {
+			return max(bodyPadX, leftRailLeft+leftRailClearance)
+		}
+		return bodyPadX
 	}
-	bodyPadRight := bodyPadX + metrics.ReserveWidth
-
+	bodyPadRight := func() float32 { return bodyPadX + reserve() }
 	return root.Children(func() {
-		ui.Column(c.Key("session-canvas-main")).Fill().MinWidth(0).MinHeight(0).Children(func() {
+		ui.Column().Key("session-canvas-main").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 			if o.FullBleed {
-				ui.Box(c.Key("session-canvas-fullbleed")).
-					FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-					PaddingEnd(metrics.ReserveWidth).
+				ui.Box().Key("session-canvas-fullbleed").
+					Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.PaddingEnd(reserve)).
 					Children(func() {
 						if o.Body != nil {
 							o.Body()
 						}
 					})
 				if o.BottomDock != nil {
-					ui.Box(c.Key("session-canvas-dock-fullbleed")).
-						FillWidth().Shrink(0).MinWidth(0).
-						PaddingEnd(metrics.ReserveWidth).
+					ui.Box().Key("session-canvas-dock-fullbleed").
+						Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0), style.PaddingEnd(reserve)).
 						Children(func() {
 							o.BottomDock()
 						})
 				}
 			} else {
-				// Full-width ui.Scroll pins the vertical scrollbar to the far-right
-				// canvas edge regardless of whether the floating CompanionPane is open.
-				scrollEl := ui.Scroll(c.Key("session-canvas-scroll")).
-					TrackScroll(&state.Scroll).
-					FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-					ScrollbarInsets(4, 0, 4, 0)
-				if o.BottomDock != nil {
-					fadeBg := theme.TokensOf(c).Surface.Canvas
-					rtl := c.Direction() == ui.RightToLeft
-					scroll := &state.Scroll
-					scrollEl.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						if scroll.MaxY <= 2 || scroll.Y >= scroll.MaxY-2 || r.W <= 0 || r.H <= 0 {
-							return
-						}
-						fadeH := min(float32(24), r.H*0.20)
-						const scrollbarGutter float32 = 12
-						x := r.X
-						w := r.W - scrollbarGutter
-						if rtl {
-							x = r.X + scrollbarGutter
-						}
-						if fadeH <= 0 || w <= 0 {
-							return
-						}
-						pt.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - fadeH, W: w, H: fadeH}, ui.LinearGradient{
-							From:  paintutil.TransparentOf(fadeBg),
-							To:    fadeBg,
-							Angle: 180,
-							End:   0.92,
-						}, 0)
-					})
-				}
-				scrollEl.Children(func() {
-					ui.Column(c.Key("session-canvas-body-wrap")).
-						FillWidth().MinWidth(0).AlignItems(ui.Center).
-						Padding(bodyPadTop, 0, bodyPadBottom, 0).
-						PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
-						Children(func() {
-							ui.Column(c.Key("session-canvas-body")).
-								FillWidth().MaxWidth(maxW).MinWidth(0).
-								Children(func() {
-									if o.Body != nil {
-										o.Body()
-									}
-								})
-						})
-				})
+				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+					// Full-width ui.ScrollView pins the vertical scrollbar to the far-right
+					// canvas edge regardless of whether the floating CompanionPane is open.
+					scrollEl := ui.ScrollView().Key("session-canvas-scroll").
+						TrackScroll(scrollState(&state.Scroll)).Ref(&state.track).
+						Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
+						ScrollbarInsets(style.Pad(4, 0, 4, 0))
+					if o.BottomDock != nil {
+						scroll := state.Scroll
+						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true).Draw(func(pt *ui.Painter, r ui.Rect) {
+							if scroll.MaxY() <= 2 || scroll.Y() >= scroll.MaxY()-2 || r.W <= 0 || r.H <= 0 {
+								return
+							}
+							fadeH := min(float32(24), r.H*0.20)
+							const scrollbarGutter float32 = 12
+							x := r.X
+							w := r.W - scrollbarGutter
+							if ui.Untrack(c.Direction) == ui.RightToLeft {
+								x = r.X + scrollbarGutter
+							}
+							if fadeH <= 0 || w <= 0 {
+								return
+							}
+							fadeBg := pt.Theme().Resolve(theme.TokensPtrFor(pt.Theme()).Surface.Canvas)
 
+							pt.FillGradient(ui.Rect{X: x, Y: r.Y + r.H - fadeH, W: w, H: fadeH}, ui.LinearGradient{
+								From:  paintutil.TransparentOf(fadeBg),
+								To:    fadeBg,
+								Angle: 180,
+								End:   0.92,
+							}, 0)
+						})
+						ui.Watch(func() bool { return scroll.MaxY() > 2 && scroll.Y() < scroll.MaxY()-2 }, func(bool, bool) { fade.Repaint() })
+					}
+					scrollEl.Children(func() {
+						ui.Column().Key("session-canvas-body-wrap").
+							Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(bodyPadTop, 0, bodyPadBottom, 0), style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight)).
+							Children(func() {
+								ui.Column().Key("session-canvas-body").
+									Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0)).
+									Children(func() {
+										if o.Body != nil {
+											o.Body()
+										}
+									})
+							})
+					})
+				})
 				if o.BottomDock != nil {
-					ui.Column(c.Key("session-canvas-dock-wrap")).
-						FillWidth().MinWidth(0).Shrink(0).AlignItems(ui.Center).
-						Padding(theme.SpaceTight, 0, theme.SpaceGroup, 0).
-						PaddingStart(bodyPadLeft).PaddingEnd(bodyPadRight).
+					ui.Column().Key("session-canvas-dock-wrap").
+						Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true), style.Align(style.Center), style.Padding(theme.SpaceTight, 0, theme.SpaceGroup, 0), style.PaddingStart(bodyPadLeft), style.PaddingEnd(bodyPadRight)).
 						Children(func() {
-							ui.Column(c.Key("session-canvas-dock")).
-								FillWidth().MaxWidth(maxW).MinWidth(0).Gap(theme.SpaceTight).
+							ui.Column().Key("session-canvas-dock").
+								Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0), style.Gap(theme.SpaceTight)).
 								Children(func() {
 									o.BottomDock()
 								})
@@ -313,25 +260,28 @@ func SessionCanvas(c *ui.Context, state *SessionCanvasState, o SessionCanvasOpti
 			}
 		})
 
-		if showLeftRail {
-			ui.Box(c.Key("session-canvas-left-rail")).
-				Absolute().Top(leftRailTop).Start(leftRailLeft).ZIndex(5).
-				PassThrough().
+		ui.Show(showLeftRail, func() {
+			ui.Box().Key("session-canvas-left-rail").
+				Style(style.Position(style.Absolute), style.Top(leftRailTop), style.InsetStart(leftRailLeft), style.ZIndex(5)).
+				PassThrough(true).
 				Children(func() {
 					o.LeftRail()
 				})
-		}
+		})
 
 		if hasCompanion {
 			compOpts := o.Companion
 			compOpts.Prefs = prefs
-			compOpts.AvailableWidth = availW
-			compOpts.AvailableHeight = availH
+			compOpts.AvailableWidthFunc = func() float32 { return viewport.Get().Width }
+			compOpts.AvailableHeightFunc = func() float32 { return viewport.Get().Height }
+
 			if o.ReduceMotion {
 				compOpts.ReduceMotion = true
 			}
-			c.Key("session-canvas-companion")
-			renderCompanionPane(c, &state.Companion, compOpts, true)
+			CompanionPane(&state.Companion, compOpts).Key("session-canvas-companion")
 		}
 	})
 }
+
+// ScrollBounds returns the committed reading viewport, empty in FullBleed.
+func (s *SessionCanvasState) ScrollBounds() ui.Rect { return s.track.Bounds() }

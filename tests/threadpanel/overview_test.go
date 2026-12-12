@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -101,9 +102,9 @@ func TestOverviewThemesAndLocales(t *testing.T) {
 			t.Run(fmt.Sprintf("mode-%v-%s", mode, locale), func(t *testing.T) {
 				var state threadpanel.OverviewState
 				data := sampleOverviewData()
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 				}, 340, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale(locale)
 				tt.Frame()
@@ -122,9 +123,9 @@ func TestOverviewThemesAndLocales(t *testing.T) {
 func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
 	var state threadpanel.OverviewState
 	data := sampleOverviewData()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
 			FitViewport:  true,
 			ReduceMotion: true,
 		})
@@ -137,11 +138,11 @@ func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
 		t.Fatalf("expected secondary sections folded in sync at 830 DIP: commits=%v files=%v artifacts=%v",
 			*state.Open["commits"], *state.Open["files"], *state.Open["artifacts"])
 	}
-	if state.Scroll.MaxY > 1 {
-		t.Fatalf("expected zero scroll overflow at 830 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	if state.Scroll.MaxY() > 1 {
+		t.Fatalf("expected zero scroll overflow at 830 DIP, got MaxY=%.1f", state.Scroll.MaxY())
 	}
 
-	tt.SetSize(340, 1010)
+	tt.Resize(340, 1010)
 	tt.Frame()
 	tt.Frame()
 	cLim, fLim, aLim := state.OverviewAutoLimits()
@@ -151,23 +152,23 @@ func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
 	if cLim < 2 || cLim != fLim || fLim != aLim {
 		t.Fatalf("expected synchronized equal quotas >=2 at 1010 DIP: commits=%d files=%d artifacts=%d", cLim, fLim, aLim)
 	}
-	if state.Scroll.MaxY > 1 {
-		t.Fatalf("expected zero scroll overflow at 1010 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	if state.Scroll.MaxY() > 1 {
+		t.Fatalf("expected zero scroll overflow at 1010 DIP, got MaxY=%.1f", state.Scroll.MaxY())
 	}
 
-	tt.SetSize(340, 1360)
+	tt.Resize(340, 1360)
 	tt.Frame()
 	tt.Frame()
 	cLim, fLim, aLim = state.OverviewAutoLimits()
 	if !*state.Open["commits"] || cLim != 0 || !*state.Open["files"] || fLim != 0 || !*state.Open["artifacts"] || aLim != 0 {
 		t.Fatalf("expected full expansion at 1360 DIP: limits=(%d,%d,%d)", cLim, fLim, aLim)
 	}
-	if state.Scroll.MaxY > 1 {
-		t.Fatalf("expected zero scroll overflow at 1360 DIP, got MaxY=%.1f", state.Scroll.MaxY)
+	if state.Scroll.MaxY() > 1 {
+		t.Fatalf("expected zero scroll overflow at 1360 DIP, got MaxY=%.1f", state.Scroll.MaxY())
 	}
 
 	// Shrink back, then click Files changed -> user takes control and sees all files.
-	tt.SetSize(340, 830)
+	tt.Resize(340, 830)
 	tt.Frame()
 	tt.Frame()
 	if *state.Open["files"] {
@@ -191,9 +192,9 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 	data := sampleOverviewData()
 	var opened []string
 	var openedArtifact string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
 			ReduceMotion:        true,
 			OnOpenCollaboration: func() { opened = append(opened, "collaboration") },
 			OnOpenGit:           func() { opened = append(opened, "git") },
@@ -248,7 +249,7 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing drill-down button %q", tc.label)
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	}
 	if fmt.Sprint(opened) != "[collaboration git changes artifacts]" {
 		t.Fatalf("unexpected drill-down order: %v", opened)
@@ -259,7 +260,7 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 	if !ok {
 		t.Fatal("missing artifact row button")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	if openedArtifact != "specification@v2" {
 		t.Fatalf("OnOpenArtifact got %q, want specification@v2", openedArtifact)
 	}
@@ -268,9 +269,9 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 func TestOverviewArtifactPopoverAndCollaboratorReveal(t *testing.T) {
 	var state threadpanel.OverviewState
 	data := sampleOverviewData()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -279,7 +280,7 @@ func TestOverviewArtifactPopoverAndCollaboratorReveal(t *testing.T) {
 	if !ok {
 		t.Fatal("missing artifact button")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	if !state.ArtifactDetailsOpen("verification") {
 		t.Fatal("clicking artifact did not open inline details popover")
 	}
@@ -300,16 +301,18 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	var state threadpanel.OverviewState
 	data := sampleOverviewData()
 	var openedVer string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
-			ReduceMotion: true,
-			OnOpenArtifact: func(id, ver string) {
-				if id == "specification" {
-					openedVer = ver
-				}
-			},
-		})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			return data, threadpanel.OverviewOptions{
+				ReduceMotion: true,
+				OnOpenArtifact: func(id, ver string) {
+					if id == "specification" {
+						openedVer = ver
+					}
+				},
+			}
+		}})
 	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -319,9 +322,10 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	state.OpenArtifactDetails("specification")
 	tt.Frame()
 	data.Artifacts[0].Revisions = data.Artifacts[0].Revisions[1:] // only v2 remains
+	state.Refresh()
 	tt.Frame()
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "Review specification"); ok {
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	}
 	if openedVer != "2" {
 		t.Fatalf("stale revision leaked to OnOpenArtifact: got %q, want 2", openedVer)
@@ -330,11 +334,13 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	// Remove artifact while popover open, then re-add same ID -> must NOT reopen stale popover.
 	savedSpec := data.Artifacts[0]
 	data.Artifacts = data.Artifacts[1:]
+	state.Refresh()
 	tt.Frame()
 	if state.ArtifactDetailsOpen("specification") {
 		t.Fatal("removed artifact retained open popover state")
 	}
 	data.Artifacts = append([]threadpanel.Artifact{savedSpec}, data.Artifacts...)
+	state.Refresh()
 	tt.Frame()
 	if state.ArtifactDetailsOpen("specification") {
 		t.Fatal("re-added artifact reopened stale popover")
@@ -347,17 +353,20 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	}
 	state.RevealCollaborator(cyclic, "a")
 	data.Collaborators = append(data.Collaborators, cyclic...)
+	state.Refresh()
 	tt.Frame()
 
 	// Optional sections (Automations/Forks/Uncommitted) count toward FitViewport budget.
 	var fitState threadpanel.OverviewState
 	fitData := sampleOverviewData()
-	fitTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &fitState, fitData, threadpanel.OverviewOptions{
-			FitViewport:  true,
-			ReduceMotion: true,
-		})
+	fitTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&fitState, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			return fitData, threadpanel.OverviewOptions{
+				FitViewport:  true,
+				ReduceMotion: true,
+			}
+		}})
 	}, 340, 1010, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fitTT.SetLocale("en")
 	fitTT.Frame()
@@ -368,6 +377,7 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	fitData.Automations = []threadpanel.OverviewAutomation{{ID: "a1", Title: "Nightly check", Schedule: "02:00"}}
 	fitData.Forks = []threadpanel.OverviewFork{{ID: "f1", Title: "Compare markers", UpdatedAt: fitData.Now.Add(-5 * time.Minute)}}
 	fitData.UncommittedFiles = []threadpanel.GitCommitFile{{Path: "docs/review.md", Added: 4, Deleted: 1}}
+	fitState.Refresh()
 	fitTT.Frame()
 	fitTT.Frame()
 	if *fitState.Open["commits"] || *fitState.Open["files"] || *fitState.Open["artifacts"] {
@@ -388,14 +398,16 @@ func TestOverviewTrailingGitDividerOnlyWhenArtifactsPresent(t *testing.T) {
 		if withOpenArtifacts {
 			onOpenArtifacts = func() {}
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			ui.Box(c).Fill().Background(theme.TokensOf(c).Surface.Canvas).Children(func() {
-				threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
-					FitViewport:     true,
-					ReduceMotion:    true,
-					OnOpenArtifacts: onOpenArtifacts,
-				})
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.TokensOf().Peek().Surface.Canvas)).Children(func() {
+				threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+					return data, threadpanel.OverviewOptions{
+						FitViewport:     true,
+						ReduceMotion:    true,
+						OnOpenArtifacts: onOpenArtifacts,
+					}
+				}})
 			})
 		}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
@@ -447,9 +459,9 @@ func TestOverviewMetadataLabelWidthMeasuredForLocales(t *testing.T) {
 		t.Helper()
 		var state threadpanel.OverviewState
 		data := sampleOverviewData()
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 		}, 380, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale(locale)
 		tt.Frame()
@@ -514,10 +526,10 @@ func TestOverviewNarrowPanelWrapsLongMetadataLabels(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%d", locale, panelW), func(t *testing.T) {
 				var state threadpanel.OverviewState
 				data := sampleOverviewData()
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
-				}, panelW, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				}, float32(panelW), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale(locale)
 				tt.Frame()
 				tt.Frame()
@@ -548,16 +560,16 @@ func TestOverviewArtifactDetailsPopoverScrollsInShortWindowAndReturnsFocus(t *te
 		Collaborators: sampleOverviewData().Collaborators,
 		Artifacts:     sampleOverviewData().Artifacts[:1],
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 400, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
 
 	// Scroll Overview down in the 180-DIP short window until the artifact trigger is in view.
-	tt.Wheel(200, 90, 0, 400)
+	tt.Wheel(ui.Point{X: 200, Y: 90}, 0, 400, false, 0)
 	tt.Frame()
 	tt.Frame()
 
@@ -573,8 +585,8 @@ func TestOverviewArtifactDetailsPopoverScrollsInShortWindowAndReturnsFocus(t *te
 		t.Fatal("missing Copy artifact path button inside popover")
 	}
 	// Scroll the popover content down so the trailing location/copy row enters the visible viewport.
-	if copyBtn.Bounds.Y+copyBtn.Bounds.H > 174 {
-		tt.Wheel(200, 80, 0, 260)
+	if copyBtn.Offscreen || copyBtn.Bounds.Y+copyBtn.Bounds.H > 174 {
+		tt.Wheel(ui.Point{X: 200, Y: 80}, 0, 260, false, 0)
 		tt.Frame()
 		copyBtn, ok = tt.AccessByRole(ui.RoleButton, "Copy artifact path")
 		if !ok {
@@ -584,7 +596,7 @@ func TestOverviewArtifactDetailsPopoverScrollsInShortWindowAndReturnsFocus(t *te
 	if copyBtn.Bounds.Y < 0 || copyBtn.Bounds.Y+copyBtn.Bounds.H > 180 {
 		t.Fatalf("Copy artifact path remains clipped outside short window after scroll: %+v", copyBtn.Bounds)
 	}
-	tt.ClickAt(copyBtn.Bounds.X+copyBtn.Bounds.W/2, copyBtn.Bounds.Y+copyBtn.Bounds.H/2)
+	tt.ClickAt(copyBtn.Bounds.Center())
 	tt.Frame()
 	if got := tt.Clipboard(); got != "/workspace/atlas/deliverables/review-spec-v2.md" {
 		t.Fatalf("copied artifact path = %q, want /workspace/atlas/deliverables/review-spec-v2.md", got)
@@ -638,9 +650,9 @@ func TestOverviewGitFileDirReplacementNoPanicAndTrailingIsolated(t *testing.T) {
 				RootPath:       "/workspace/repo",
 				CommittedFiles: tc.files,
 			}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 			}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -704,12 +716,14 @@ func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
 		CommittedFiles: sameFiles,
 	}
 	var selectedPaths []string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
-			ReduceMotion: true,
-			OnSelectFile: func(p string) { selectedPaths = append(selectedPaths, p) },
-		})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			return data, threadpanel.OverviewOptions{
+				ReduceMotion: true,
+				OnSelectFile: func(p string) { selectedPaths = append(selectedPaths, p) },
+			}
+		}})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -719,14 +733,14 @@ func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing a.go row under /repo-a")
 	}
-	tt.ClickAt(rowA.Bounds.X+40, rowA.Bounds.Y+rowA.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: rowA.Bounds.X + 40, Y: rowA.Bounds.Y + rowA.Bounds.H/2})
 	tt.Frame()
 	if state.Selected["files"] != "src/a.go" {
 		t.Fatalf("selected under /repo-a = %q, want src/a.go", state.Selected["files"])
 	}
 
 	// Copy absolute path under /repo-a.
-	tt.RightClickAt(rowA.Bounds.X+40, rowA.Bounds.Y+rowA.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: rowA.Bounds.X + 40, Y: rowA.Bounds.Y + rowA.Bounds.H/2})
 	tt.Frame()
 	if err := tt.Click("Copy"); err != nil {
 		t.Fatalf("open Copy submenu under /repo-a: %v", err)
@@ -742,6 +756,7 @@ func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
 
 	// Switch the same OverviewState to /repo-b with identical relative paths.
 	data.RootPath = "/repo-b"
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 
@@ -757,7 +772,7 @@ func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
 	}
 
 	// Copy absolute path under /repo-b must use the new RootPath.
-	tt.RightClickAt(rowB.Bounds.X+40, rowB.Bounds.Y+rowB.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: rowB.Bounds.X + 40, Y: rowB.Bounds.Y + rowB.Bounds.H/2})
 	tt.Frame()
 	if err := tt.Click("Copy"); err != nil {
 		t.Fatalf("open Copy submenu under /repo-b: %v", err)
@@ -791,9 +806,11 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 		CommittedFiles:   []threadpanel.GitCommitFile{{Path: "README.md", Added: 1, Deleted: 0}},
 		UncommittedFiles: uncommittedA,
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			return data, threadpanel.OverviewOptions{ReduceMotion: true}
+		}})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -804,7 +821,7 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatal("missing uncommitted draft.go row under /repo-a")
 	}
-	tt.ClickAt(draftRow.Bounds.X+40, draftRow.Bounds.Y+draftRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: draftRow.Bounds.X + 40, Y: draftRow.Bounds.Y + draftRow.Bounds.H/2})
 	tt.Frame()
 	if state.Selected["uncommitted"] != "src/draft.go" {
 		t.Fatalf("uncommitted selection under /repo-a = %q, want src/draft.go", state.Selected["uncommitted"])
@@ -813,7 +830,7 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatal("missing uncommitted src directory row under /repo-a")
 	}
-	tt.ClickAt(srcDir.Bounds.X+40, srcDir.Bounds.Y+srcDir.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: srcDir.Bounds.X + 40, Y: srcDir.Bounds.Y + srcDir.Bounds.H/2})
 	tt.Frame()
 	if _, visible := tt.AccessByRole(ui.RoleTreeItem, "draft.go · +7 −2"); visible {
 		t.Fatal("expected draft.go to collapse under src in /repo-a")
@@ -822,6 +839,7 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 	// Switch to /repo-b where UncommittedFiles is empty (section omitted).
 	data.RootPath = "/repo-b"
 	data.UncommittedFiles = nil
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 	if state.Selected["uncommitted"] != "" {
@@ -831,6 +849,7 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 	// Switch back to /repo-a: old uncommitted selection and collapsed folder state must be gone.
 	data.RootPath = "/repo-a"
 	data.UncommittedFiles = uncommittedA
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 	if state.Selected["uncommitted"] != "" {
@@ -862,9 +881,9 @@ func TestOverviewGitPathPreservesLiteralBackslashFilename(t *testing.T) {
 			{Path: "a/b.go", Added: 9, Deleted: 3},
 		},
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -902,10 +921,10 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 		},
 	}
 	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := panelTester(t, func() {
 		builds++
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -915,7 +934,7 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Files changed disclosure in Overview")
 	}
-	tt.ClickAt(disc.Bounds.X+40, disc.Bounds.Y+disc.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: disc.Bounds.X + 40, Y: disc.Bounds.Y + disc.Bounds.H/2})
 	tt.Frame()
 	if !openFiles {
 		t.Fatal("clicking Files changed did not expand section")
@@ -923,7 +942,7 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "app.go · +5 −2"); !ok {
 		t.Fatal("Overview file tree was not immediately visible on toggle under explicit ReduceMotion")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("Overview section toggle scheduled animation frames under explicit ReduceMotion")
 	}
 	before := builds
@@ -975,9 +994,9 @@ func TestOverviewCollaborationSlimRowsAndHoverCard(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1024,11 +1043,61 @@ func TestOverviewCollaborationSlimRowsAndHoverCard(t *testing.T) {
 	}
 
 	// 3. Slow left-opening hover card surfaces secondary metadata without cluttering the main row.
-	tt.Move(titleRect.X+20, titleRect.Y+titleRect.H/2)
+	tt.MoveTo(ui.Point{X: titleRect.X + 20, Y: titleRect.Y + titleRect.H/2})
 	tt.Frame()
 	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
 	tt.Frame()
 	if !tt.HasText("Checking trailing alignment across panels.") || !tt.HasText("Started · 1m") {
 		t.Fatalf("expected slow hover card summary and footer on Overview collaborator; texts=%v", tt.Texts())
+	}
+}
+
+func TestOverviewArtifactOutsideClickKeepsTargetFocus(t *testing.T) {
+	var state threadpanel.OverviewState
+	data := threadpanel.OverviewData{Artifacts: sampleOverviewData().Artifacts[:1]}
+	clicks := 0
+	tt := panelTester(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Children(func() {
+			ui.Button("Outside").OnClick(func() { clicks++ })
+			threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		})
+	}, 440, 540)
+	tt.SetLocale("en")
+	tt.Frame()
+	if err := tt.Click("Artifact details: Review specification"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !state.ArtifactDetailsOpen("specification") {
+		t.Fatal("artifact details did not open")
+	}
+	if err := tt.Click("Outside"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if state.ArtifactDetailsOpen("specification") || clicks != 1 || !tt.Focused("Outside") {
+		t.Fatalf("outside press left open=%v clicks=%d focus=%v", state.ArtifactDetailsOpen("specification"), clicks, tt.Focused("Outside"))
+	}
+}
+
+func TestOverviewVisibilityDoesNotReplayExpandedGroups(t *testing.T) {
+	state := threadpanel.OverviewState{CollaborationOpen: map[string]*bool{"parent": new(true)}}
+	data := threadpanel.OverviewData{Collaborators: []threadpanel.OverviewCollaborator{
+		{ID: "parent", Title: "Parent", Tone: status.SessionIdle},
+		{ID: "child", Title: "Child", ParentID: "parent", Tone: status.SessionIdle},
+	}}
+	tt := panelTester(t, func() {
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{})
+	}, 440, 540)
+	tt.Advance(time.Second)
+	if !tt.HasText("Child") || tt.Animating() {
+		t.Fatal("expected an idle expanded group")
+	}
+	for _, hidden := range []bool{true, false} {
+		tt.SetWindowHidden(hidden)
+		tt.Frame()
+		if tt.Animating() || (!hidden && !tt.HasText("Child")) {
+			t.Fatalf("hidden=%v animating=%v child=%v", hidden, tt.Animating(), tt.HasText("Child"))
+		}
 	}
 }

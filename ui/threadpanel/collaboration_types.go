@@ -182,6 +182,8 @@ type CollaborationData struct {
 // Call Close when discarding state early; CollaborationPanel also wires Close
 // via mount.Bind so transient search and hover-order-hold state resets on unmount.
 type CollaborationState struct {
+	panelUpdates
+	overList bool
 	// SearchOpen toggles the inline search strip directly below the panel header.
 	SearchOpen bool
 	// Query holds the case-insensitive substring applied to Title, Worktree, and Summary.
@@ -198,11 +200,11 @@ type CollaborationState struct {
 	// "subagents") have been explicitly expanded past their FitViewport row quota.
 	SectionExpanded map[string]bool
 	// Scroll retains the vertical and horizontal scroll position of the panel body.
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 
 	fallbackPrefs        CollaborationPrefs
 	filterSel            CollabFilter
-	viewportHandle       ui.Handle
+	viewportHandle       ui.Element
 	autoContextLimit     int
 	autoChildLimit       int
 	autoSubagentLimit    int
@@ -214,8 +216,8 @@ type CollaborationState struct {
 	stopHoldCurrentID    string
 	stopHoldCurrentIDSet bool
 	stopHolds            map[threadcore.CollabKey]*bool
-	searchInput          ui.Handle
-	searchButton         ui.Handle
+	searchInput          ui.Element
+	searchButton         ui.Element
 	hoverScope           hovercard.Scope
 }
 
@@ -345,6 +347,10 @@ func (s *CollaborationState) completedDisclosure(searching bool) *bool {
 // labeling, motion preference, header actions, and host intent callbacks for
 // CollaborationPanel.
 type CollaborationOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (CollaborationData, CollaborationOptions)
+
 	// Prefs optionally supplies caller-owned persistent filter and runtime-tag
 	// visibility preferences. When nil, CollaborationPanel uses an internal
 	// per-state fallback.

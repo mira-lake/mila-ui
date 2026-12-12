@@ -3,6 +3,7 @@ package threadpanel_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
-	hidden := false
+	hidden := ui.NewSignal(false)
 	planOpen := true
 	feedback := "Saved internal/app.go"
 	items := []checklist.TodoItem{
@@ -19,23 +20,21 @@ func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
 		{ID: "2", Title: "Extract shared widgets", Status: checklist.TodoInProgress},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := panelTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(12).Gap(12).Children(func() {
-			c.Key("plan")
-			threadpanel.CompanionPlanCard(c, &planOpen, items, threadpanel.CompanionPlanCardOptions{
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
+			threadpanel.CompanionPlanCard(&planOpen, items, threadpanel.CompanionPlanCardOptions{
 				ReduceMotion: true,
-			})
-			if hidden {
-				c.Key("restore")
-				threadpanel.SessionEnvRestoreButton(c, threadpanel.SessionEnvRestoreOptions{
+			}).Key("plan")
+			ui.Show(hidden.Get, func() {
+				threadpanel.SessionEnvRestoreButton(threadpanel.SessionEnvRestoreOptions{
 					Label:        "Show environment bar",
 					ReduceMotion: true,
-					OnRestore:    func() { hidden = false },
-				})
-			} else {
-				c.Key("env-footer")
-				threadpanel.SessionEnvFooter(c, threadpanel.SessionEnvFooterOptions{
+					OnRestore:    func() { hidden.Set(false) },
+				}).Key("restore")
+			}, func() {
+				threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
 					Label:        "Bottom environment bar",
 					Node:         "usw1",
 					NodeIcon:     icons.Server(),
@@ -44,15 +43,14 @@ func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
 					Branch:       "main",
 					HideLabel:    "Hide environment bar",
 					ReduceMotion: true,
-					OnHide:       func() { hidden = true },
-				})
-			}
-			c.Key("feedback")
-			threadpanel.PanelFeedbackBar(c, feedback, threadpanel.PanelFeedbackBarOptions{
+					OnHide:       func() { hidden.Set(true) },
+				}).Key("env-footer")
+			})
+			threadpanel.PanelFeedbackBar(feedback, threadpanel.PanelFeedbackBarOptions{
 				DismissLabel: "Dismiss notice",
 				ReduceMotion: true,
 				OnDismiss:    func() { feedback = "" },
-			})
+			}).Key("feedback")
 		})
 	}, 640, 480)
 
@@ -63,13 +61,13 @@ func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
 	if err := tt.Click("Hide environment bar"); err != nil {
 		t.Fatalf("click hide env bar: %v", err)
 	}
-	if !hidden {
+	if !hidden.Peek() {
 		t.Fatal("expected hidden=true after hide click")
 	}
 	if err := tt.Click("Show environment bar"); err != nil {
 		t.Fatalf("click restore env bar: %v", err)
 	}
-	if hidden {
+	if hidden.Peek() {
 		t.Fatal("expected hidden=false after restore click")
 	}
 
@@ -83,24 +81,24 @@ func TestSessionEnvFooterPlanCardAndFeedbackBar(t *testing.T) {
 
 func TestSessionEnvFooterLongNodeKeepsHideButtonInBounds(t *testing.T) {
 	hidden := false
-	var barBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
+	var bar ui.Element
+	tt := panelTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			c.Key("env")
-			bar := threadpanel.SessionEnvFooter(c, threadpanel.SessionEnvFooterOptions{
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
+			bar = threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
 				Node:         "very-long-worker-node-name-for-narrow-footer-truncation-check",
 				Project:      "studio-app",
 				Branch:       "feature/very-long-branch-name",
 				HideLabel:    "Hide bar",
 				ReduceMotion: true,
 				OnHide:       func() { hidden = true },
-			})
-			barBounds = bar.LayoutBounds()
+			}).Key("env")
 		})
 	}, 280, 100)
 	tt.Frame()
 
+	barBounds := bar.LayoutBounds()
 	hideBtn, ok := tt.AccessByRole(ui.RoleButton, "Hide bar")
 	if !ok {
 		t.Fatal("missing Hide bar button")

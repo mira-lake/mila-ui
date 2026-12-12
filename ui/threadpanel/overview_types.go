@@ -146,6 +146,8 @@ type OverviewData struct {
 // OverviewState holds caller-owned interactive state for one mounted Overview
 // panel. Its zero value is ready to use; keep one instance per panel and window.
 type OverviewState struct {
+	pendingSearch *ui.Element
+	panelUpdates
 	// Parent holds the selected parent option ID.
 	Parent string
 	// ParentQuery holds the live search query inside the parent picker.
@@ -157,7 +159,7 @@ type OverviewState struct {
 	// BaseQuery holds the live search query inside the comparison base picker.
 	BaseQuery string
 	// Scroll retains the panel vertical scroll state.
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 	// Open maps section IDs ("collaboration", "commits", "files", "artifacts",
 	// "automations", "forks", "uncommitted") to disclosure flags.
 	Open map[string]*bool
@@ -199,16 +201,16 @@ type OverviewState struct {
 	artifactPopovers      map[string]*overviewArtifactPopover
 	collabFilterKey       string
 	collabReveal          string
-	collabQueryField      ui.Handle
-	collabSearchButton    ui.Handle
-	artQueryField         ui.Handle
-	artSearchButton       ui.Handle
+	collabQueryField      ui.Element
+	collabSearchButton    ui.Element
+	artQueryField         ui.Element
+	artSearchButton       ui.Element
 	userToggled           map[string]bool
 	lastOpen              map[string]bool
 	autoCommitsLimit      int
 	autoFilesLimit        int
 	autoArtifactsLimit    int
-	viewportHandle        ui.Handle
+	viewportHandle        ui.Element
 	metaLabelWidthCache   textmeasure.Table
 	collabTitleWidthCache textmeasure.Table
 	timestampWidthCache   textmeasure.Table
@@ -217,6 +219,10 @@ type OverviewState struct {
 // OverviewOptions configures presentation and callbacks for Overview.
 // Its zero value is safe for standalone card rendering.
 type OverviewOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (OverviewData, OverviewOptions)
+
 	// FitViewport adapts Commits, Files changed, and Artifacts in sync to fit
 	// within the container height on initial load until the user explicitly
 	// toggles or expands a section.
@@ -263,7 +269,7 @@ type overviewFileTree struct {
 type overviewArtifactPopover struct {
 	open   bool
 	focus  bool
-	anchor ui.Handle
+	anchor ui.Element
 }
 
 // EnsureInitialized prepares internal maps on s and applies defaults from data
@@ -354,6 +360,7 @@ func (s *OverviewState) RevealCollaborator(collaborators []OverviewCollaborator,
 	if s == nil || id == "" {
 		return
 	}
+	defer s.Refresh()
 	if s.Open == nil {
 		s.Open = make(map[string]*bool)
 	}
@@ -384,6 +391,7 @@ func (s *OverviewState) OpenArtifactDetails(id string) {
 	if s == nil {
 		return
 	}
+	defer s.Refresh()
 	if s.artifactPopovers == nil {
 		s.artifactPopovers = make(map[string]*overviewArtifactPopover)
 	}

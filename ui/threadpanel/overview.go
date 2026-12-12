@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -27,13 +28,27 @@ const (
 // Overview renders the session summary inspector panel showing thread metadata,
 // optional automations, collaboration tree, Git commits and changed file tree,
 // and deliverables. It performs no I/O and renders full-bleed inside its parent.
-func Overview(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions) ui.Element {
+func Overview(state *OverviewState, data OverviewData, o OverviewOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: Overview requires a non-nil *OverviewState")
 	}
+
+	root := panelFrame().Ref(&state.viewportHandle)
+	size := root.Size()
+	ui.Watch(size.Get, func(next, old ui.Size) {
+		if next.Height > 0 && old != next {
+			state.Refresh()
+		}
+	})
+	return root.Children(func() {
+		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d OverviewData, options OverviewOptions) { renderOverview(state, d, options) })
+	})
+}
+
+func renderOverview(state *OverviewState, data OverviewData, o OverviewOptions) ui.Element {
 	state.EnsureInitialized(data)
 	syncOverviewFileTreeRoot(state, data)
-	reduced := motion.Reduced(c, o.ReduceMotion)
+	reduced := motion.Reduced(o.ReduceMotion).Peek()
 
 	var collabIdx threadcore.OverviewCollabIndex
 	var hasCollabIdx bool
@@ -48,23 +63,23 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 	hasArtifacts := len(data.Artifacts) > 0 || o.OnOpenArtifacts != nil
 	if o.FitViewport {
 		detectOverviewUserToggles(state)
-		applyOverviewViewportFit(c, state, data, hasArtifacts, getCollabIdx)
+		applyOverviewViewportFit(state, data, hasArtifacts, getCollabIdx)
 		recordOverviewOpenSnapshot(state)
 	}
 
-	root := ui.Column(c).Fill().MinWidth(0).MinHeight(0).Bind(&state.viewportHandle).
-		Role(ui.RoleGroup).Label(panelText(c, "threadPanelOverviewTitle", nil))
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).
+		Role(ui.RoleGroup).Label(panelText("threadPanelOverviewTitle", nil))
 	root.Children(func() {
-		ui.Scroll(c).TrackScroll(&state.Scroll).Fill().Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(8, overviewScrollPadX, 12).Children(func() {
-				renderOverviewMetadata(c, state, data, o, reduced)
+		ui.ScrollView().TrackScroll(scrollState(&state.Scroll)).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Style(s.Padding(8, overviewScrollPadX, 12)).Children(func() {
+				renderOverviewMetadata(state, data, o, reduced)
 				if len(data.Automations) > 0 {
-					renderOverviewAutomations(c, state, data, reduced)
+					renderOverviewAutomations(state, data, reduced)
 				}
-				renderOverviewCollaboration(c, state, data, o, reduced, getCollabIdx)
-				renderOverviewGit(c, state, data, o, reduced, hasArtifacts)
+				renderOverviewCollaboration(state, data, o, reduced, getCollabIdx)
+				renderOverviewGit(state, data, o, reduced, hasArtifacts)
 				if hasArtifacts {
-					renderOverviewArtifacts(c, state, data, o, reduced)
+					renderOverviewArtifacts(state, data, o, reduced)
 				}
 			})
 		})
@@ -72,7 +87,6 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 
 	if o.FitViewport && detectOverviewUserToggles(state) {
 		recordOverviewOpenSnapshot(state)
-		c.Invalidate()
 	}
 	return root
 }
@@ -80,58 +94,57 @@ func Overview(c *ui.Context, state *OverviewState, data OverviewData, o Overview
 // renderOverviewTrailingSlot aligns a section header or row metric against a
 // shared trailing action slot so Collaboration counts, Commit timestamps,
 // Files changed totals, and FileTree rows share one right-column edge.
-func renderOverviewTrailingSlot(c *ui.Context, content, action func()) {
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(overviewRowActionGap).Children(func() {
+func renderOverviewTrailingSlot(content, action func()) {
+	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(overviewRowActionGap)).Children(func() {
 		if content != nil {
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Justify(ui.End).Children(content)
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(content)
 		}
 		if action != nil {
 			action()
 		} else {
-			ui.Box(c).Size(overviewRowActionWidth, overviewRowActionWidth).Shrink(0).AccessHidden(true)
+			ui.Box().Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth), s.NoShrink(true)).AccessHidden(true)
 		}
 	})
 }
 
-func overviewCopyButton(c *ui.Context, label, value string, reduced bool) ui.Element {
-	tok := theme.TokensOf(c)
-	b := button.CopyButton(c, label, value, button.CopyButtonOptions{
+func overviewCopyButton(label, value string, reduced bool) ui.Element {
+	tok := *theme.TokensOf().Peek()
+	b := button.CopyButton(label, value, button.CopyButtonOptions{
+		RetainFocus: true,
 		Style: button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Small,
 			IconOnly:     true,
 			ReduceMotion: reduced,
 		},
-	}).Size(overviewRowActionWidth, overviewRowActionWidth).Shrink(0)
-	if !b.Hovered() && !b.FocusVisible() {
-		b.TextColor(tok.Text.Muted)
-	}
+	}).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)).Style(s.NoShrink(true))
+	b.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
 	return b
 }
 
-func overviewDrillButton(c *ui.Context, label string, onClick func(), reduced bool) ui.Element {
-	tok := theme.TokensOf(c)
-	b := button.IconButton(c, label, icons.ArrowUpRight(), button.Style{
+func overviewDrillButton(label string, onClick func(), reduced bool) ui.Element {
+	tok := *theme.TokensOf().Peek()
+	b := onPanelClick(button.IconButton(label, icons.ArrowUpRight(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: reduced,
-	}).Size(overviewRowActionWidth, overviewRowActionWidth).Shrink(0).Tooltip(label).OnClick(onClick)
-	if !b.Hovered() && !b.FocusVisible() {
-		b.TextColor(tok.Text.Muted)
-	}
+	}).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)).Style(s.NoShrink(true)).Tooltip(label), onClick)
+	b.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
 	return b
 }
 
-func overviewPath(c *ui.Context, value, label string, reduced bool) {
-	row := ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center)
+func overviewPath(value, label string, reduced bool) {
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center))
 	row.Children(func() {
-		descriptions.PathValue(c, value, descriptions.PathValueOptions{Compact: true, Mono: true}).Grow(1).MinWidth(0)
-		action := overviewCopyButton(c.Key("copy"), label, value, reduced)
-		if !row.Hovered() && !row.FocusWithin() {
-			// Unlike a navigation row, this read-only field has no keyboard
-			// stop that can reveal the action first. Keep the button tabbable.
-			action.Opacity(0)
-		}
+		descriptions.PathValue(value, descriptions.PathValueOptions{Compact: true, Mono: true}).Style(s.Grow(1)).Style(s.MinWidth(0))
+		action := overviewCopyButton(label, value, reduced)
+		over := hoverOf(row)
+		action.Style(ui.LiveOpacity(func() float32 {
+			if over.Get() || row.FocusWithin() {
+				return 1
+			}
+			return 0
+		}))
 	})
 }
 
@@ -147,7 +160,7 @@ func overviewSelectChoices(opts []OverviewSelectOption) []picker.SelectOption {
 	return out
 }
 
-func overviewComparisonLabel(c *ui.Context, base string, data OverviewData) string {
+func overviewComparisonLabel(base string, data OverviewData) string {
 	ref := base
 	if data.BaseRevision != "" {
 		if ref != "" {
@@ -156,68 +169,86 @@ func overviewComparisonLabel(c *ui.Context, base string, data OverviewData) stri
 			ref = data.BaseRevision
 		}
 	}
-	return panelText(c, "threadPanelOverviewAheadBehind", map[string]any{
+	return panelText("threadPanelOverviewAheadBehind", map[string]any{
 		"ahead":  data.Ahead,
 		"behind": data.Behind,
 		"ref":    ref,
 	})
 }
 
-func overviewSearchAction(c *ui.Context, sectionOpen, open *bool, query *string, target, trigger *ui.Handle, label, closeLabel string, reduced bool) {
+func overviewSearchAction(state *OverviewState, sectionOpen, open *bool, query *string, target, trigger *ui.Element, label, closeLabel string, reduced bool) {
 	glyph := icons.Search()
 	if *open {
 		glyph, label = icons.X(), closeLabel
 	}
-	button.IconButton(c, label, glyph, button.Style{
+	btn := button.IconButton(label, glyph, button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Small,
 		ReduceMotion: reduced,
-	}).Bind(trigger).Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() {
+	}).Ref(trigger).Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth))
+	if *open {
+		// A new close action can appear under the pointer during search.
+		// Its first layout must finish before a warm tooltip can take over.
+		size := btn.Size()
+		btn.Tooltip(func() string {
+			if size.Get().Width == 0 {
+				return ""
+			}
+			return label
+		})
+	}
+	onPanelClick(btn, func() {
+		defer state.Refresh()
 		*open = !*open
 		if !*open {
 			*query = ""
 		} else {
 			*sectionOpen = true
-			target.Focus(c)
+			state.pendingSearch = target
 		}
 	})
 }
 
-func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
-	tok := theme.TokensOf(c)
+func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
+	c := ui.Current()
+	tok := *theme.TokensOf().Peek()
 	var items []descriptions.DescriptionItem
 
 	if len(data.ParentOptions) > 0 {
-		parentLabel := panelText(c, "threadPanelOverviewParent", nil)
+		parentLabel := panelText("threadPanelOverviewParent", nil)
 		parentChoices := overviewSelectChoices(data.ParentOptions)
 		items = append(items, descriptions.DescriptionItem{
 			ID:         "parent",
 			Label:      parentLabel,
 			SingleLine: true,
 			Content: func() {
-				field := picker.Select(c, &state.Parent, parentChoices, picker.SelectOptions{
+				choice := ui.NewSignal(state.Parent)
+
+				field := picker.Select(choice, parentChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
 					Label:        parentLabel,
-					Query:        &state.ParentQuery,
+					Query:        fieldSignal(&state.ParentQuery),
 					OnChange: func() {
+						state.Parent = choice.Peek()
+						defer state.Refresh()
 						if o.OnParentChange != nil {
 							o.OnParentChange(state.Parent)
 						}
 					},
 				})
 				if state.Parent == "none" || state.Parent == "" {
-					field.TextColor(tok.Text.Muted)
+					field.Style(s.TextColor(tok.Text.Muted))
 				}
 			},
 		})
 		if state.Parent != "" && state.Parent != "none" {
-			notifyLabel := panelText(c, "threadPanelOverviewNotify", nil)
+			notifyLabel := panelText("threadPanelOverviewNotify", nil)
 			notifyChoices := overviewSelectChoices(data.NotifyOptions)
 			if len(notifyChoices) == 0 {
 				notifyChoices = []picker.SelectOption{
-					{ID: "changes", Label: panelText(c, "threadPanelOverviewOnChanges", nil)},
-					{ID: "off", Label: panelText(c, "threadPanelOverviewOff", nil)},
+					{ID: "changes", Label: panelText("threadPanelOverviewOnChanges", nil)},
+					{ID: "off", Label: panelText("threadPanelOverviewOff", nil)},
 				}
 			}
 			items = append(items, descriptions.DescriptionItem{
@@ -225,11 +256,15 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 				Label:      notifyLabel,
 				SingleLine: true,
 				Content: func() {
-					picker.Select(c, &state.Notify, notifyChoices, picker.SelectOptions{
+					choice := ui.NewSignal(state.Notify)
+
+					picker.Select(choice, notifyChoices, picker.SelectOptions{
 						Variant:      picker.SelectMinimal,
 						FlushLeading: true,
 						Label:        notifyLabel,
 						OnChange: func() {
+							state.Notify = choice.Peek()
+							defer state.Refresh()
 							if o.OnNotifyChange != nil {
 								o.OnNotifyChange(state.Notify)
 							}
@@ -242,71 +277,75 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 
 	if data.Project != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "project", Label: panelText(c, "threadPanelOverviewProject", nil), SingleLine: true, Value: data.Project,
+			ID: "project", Label: panelText("threadPanelOverviewProject", nil), SingleLine: true, Value: data.Project,
 		})
 	}
 	if data.Environment != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "environment", Label: panelText(c, "threadPanelOverviewEnvironment", nil), SingleLine: true, Value: data.Environment,
+			ID: "environment", Label: panelText("threadPanelOverviewEnvironment", nil), SingleLine: true, Value: data.Environment,
 		})
 	}
 	if data.Machine != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "machine", Label: panelText(c, "threadPanelOverviewMachine", nil), SingleLine: true, Value: data.Machine,
+			ID: "machine", Label: panelText("threadPanelOverviewMachine", nil), SingleLine: true, Value: data.Machine,
 		})
 	}
 	if data.Directory != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "directory", Label: panelText(c, "threadPanelOverviewDirectory", nil), SingleLine: true,
+			ID: "directory", Label: panelText("threadPanelOverviewDirectory", nil), SingleLine: true,
 			Content: func() {
-				overviewPath(c, data.Directory, panelText(c, "threadPanelOverviewCopyDirectory", nil), reduced)
+				overviewPath(data.Directory, panelText("threadPanelOverviewCopyDirectory", nil), reduced)
 			},
 		})
 	}
 	if data.Branch != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "branch", Label: panelText(c, "threadPanelGitBranch", nil), SingleLine: true,
+			ID: "branch", Label: panelText("threadPanelGitBranch", nil), SingleLine: true,
 			Content: func() {
-				overviewPath(c, data.Branch, panelText(c, "threadPanelOverviewCopyBranch", nil), reduced)
+				overviewPath(data.Branch, panelText("threadPanelOverviewCopyBranch", nil), reduced)
 			},
 		})
 	}
 	if len(data.BaseOptions) > 0 {
-		baseLabel := panelText(c, "threadPanelOverviewBase", nil)
+		baseLabel := panelText("threadPanelOverviewBase", nil)
 		baseChoices := overviewSelectChoices(data.BaseOptions)
 		items = append(items, descriptions.DescriptionItem{
 			ID:         "base",
 			Label:      baseLabel,
 			SingleLine: true,
 			Content: func() {
-				picker.Select(c, &state.Base, baseChoices, picker.SelectOptions{
+				choice := ui.NewSignal(state.Base)
+
+				picker.Select(choice, baseChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
 					Label:        baseLabel,
-					Query:        &state.BaseQuery,
+					Query:        fieldSignal(&state.BaseQuery),
 					OnChange: func() {
+						state.Base = choice.Peek()
+						defer state.Refresh()
 						if o.OnBaseChange != nil {
 							o.OnBaseChange(state.Base)
 						}
 					},
-				}).Font(tok.Typography.MonoFont)
+				}).Style(s.Font(tok.Typography.MonoFont))
 			},
 		})
 	}
 	if data.Branch != "" || len(data.BaseOptions) > 0 || data.Ahead > 0 || data.Behind > 0 {
-		statusDesc := overviewComparisonLabel(c, state.Base, data)
+		statusDesc := overviewComparisonLabel(state.Base, data)
 		items = append(items, descriptions.DescriptionItem{
-			ID: "git", Label: panelText(c, "threadPanelOverviewGitStatus", nil), SingleLine: true,
+			ID: "git", Label: panelText("threadPanelOverviewGitStatus", nil), SingleLine: true,
 			Content: func() {
-				ui.Text(c, fmt.Sprintf("↑ %d   ↓ %d", data.Ahead, data.Behind)).
-					FontSize(tok.Typography.Label).FontFeatures("tnum").
+				ui.Textf("↑ %d   ↓ %d", data.Ahead, data.Behind).
+					Style(s.FontSize(tok.Typography.Label), s.FontFeatures("tnum")).
 					Tooltip(statusDesc).Label(statusDesc)
 			},
 		})
 	}
 	if data.PullRequest != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "pr", Label: panelText(c, "threadPanelOverviewPullRequest", nil), SingleLine: true, Value: data.PullRequest,
+			ID: "pr", Label: panelText("threadPanelOverviewPullRequest", nil), SingleLine: true, Value: data.PullRequest,
 		})
 	}
 	if len(items) == 0 {
@@ -316,10 +355,12 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 	labelWidth := float32(76)
 	var labelWidths [12]float32
 	for i, item := range items {
-		w := state.metaLabelWidthCache.Measure(c, textmeasure.Key{
-			Text: item.Label,
-			Font: tok.Typography.UIFont,
-			Size: tok.Typography.Label,
+		w := ui.Untrack(func() float32 {
+			return state.metaLabelWidthCache.Measure(textmeasure.Key{
+				Text: item.Label,
+				Font: tok.Typography.UIFont,
+				Size: tok.Typography.Label,
+			})
 		})
 		if i < len(labelWidths) {
 			labelWidths[i] = w
@@ -329,9 +370,9 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 		}
 	}
 	labelWidth = min(float32(132), max(float32(76), labelWidth))
-	panelW := state.viewportHandle.Bounds(c).W
+	panelW := state.viewportHandle.Bounds().W
 	if panelW <= 0 {
-		panelW, _ = c.Size()
+		panelW, _ = c.Size().Peek().Width, c.Size().Peek().Height
 	}
 	rowW := max(float32(0), panelW-2*overviewScrollPadX-24)
 	effectiveLabelCol := labelWidth
@@ -346,41 +387,40 @@ func renderOverviewMetadata(c *ui.Context, state *OverviewState, data OverviewDa
 		}
 		items[i].SingleLine = w <= textBudget
 	}
-	descriptions.Descriptions(c, descriptions.Options{
-		Label:      panelText(c, "threadPanelOverviewMetadata", nil),
+	descriptions.Descriptions(descriptions.Options{
+		Label:      panelText("threadPanelOverviewMetadata", nil),
 		Compact:    true,
 		LabelWidth: labelWidth,
 		Items:      items,
-	}).Padding(0, 12, 12).BorderWidth(0, 0, 1, 0).BorderColor(seamColor(tok))
+	}).Style(s.Padding(0, 12, 12)).Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(seamColor(tok)))
 }
 
-func renderOverviewSection(c *ui.Context, state *OverviewState, id, title string, count int, revealActions bool, actions, body func(), reduced bool) ui.Element {
-	tok := theme.TokensOf(c)
+func renderOverviewSection(state *OverviewState, id, title string, count int, revealActions bool, actions, body func(), reduced bool) ui.Element {
+	tok := *theme.TokensOf().Peek()
 	open := state.Open[id]
 	if open == nil {
 		v := true
 		state.Open[id] = &v
 		open = &v
 	}
-	c.Key(id)
-	section := card.ExpandableCard(c, open, card.ExpandableCardOptions{
+	section := card.ExpandableCard(fieldSignal(open, state.Refresh), card.ExpandableCardOptions{
 		Title:             title,
 		Flat:              true,
 		LeadingDisclosure: true,
 		RevealActions:     revealActions,
 		ReduceMotion:      reduced,
 		Summary: func() {
-			ui.Text(c, fmt.Sprint(count)).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+			ui.Text(fmt.Sprint(count)).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
 		},
 		Actions: actions,
-	}, body)
+	}, body).Key(id)
 	if id == "artifacts" {
-		section.BorderWidth(0)
+		section.Style(s.BorderWidth(0))
 	}
 	return section
 }
 
-func renderOverviewListRows(c *ui.Context, state *OverviewState, id, label string, items []list.Item, timeline bool, trailing float32, fitViewport bool, onSelect func(string)) {
+func renderOverviewListRows(state *OverviewState, id, label string, items []list.Item, timeline bool, trailing float32, fitViewport bool, onSelect func(string)) {
 	lState := state.lists[id]
 	if lState == nil {
 		lState = &list.State{}
@@ -393,11 +433,10 @@ func renderOverviewListRows(c *ui.Context, state *OverviewState, id, label strin
 	if fitViewport && id == "commits" && state.autoCommitsLimit > 0 && state.autoCommitsLimit < len(items) && !state.Expanded[id] {
 		limit = state.autoCommitsLimit
 	}
-	c.Key(id)
 	// Omit FillWidth so the stretched column absorbs both -6 DIP horizontal
 	// margins and keeps list.Row's 6-DIP insets aligned with both edges of the section.
-	ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceInline).Children(func() {
-		list.List(c, lState, items, list.Options{
+	ui.Column().Style(s.MinWidth(0), s.Margin(0, -theme.SpaceInline)).Children(func() {
+		list.List(lState, items, list.Options{
 			Label:         label,
 			SelectedID:    state.Selected[id],
 			Timeline:      timeline,
@@ -406,9 +445,10 @@ func renderOverviewListRows(c *ui.Context, state *OverviewState, id, label strin
 			TrailingWidth: trailing,
 			ActionsWidth:  overviewRowActionWidth,
 			RevealActions: true,
-			MoreLabel:     panelText(c, "threadPanelMoreItems", map[string]any{"count": max(0, len(items)-limit)}),
-			LessLabel:     panelText(c, "threadPanelLessItems", nil),
+			MoreLabel:     panelText("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-limit)}),
+			LessLabel:     panelText("threadPanelLessItems", nil),
 			OnSelect: func(key string) {
+				defer state.Refresh()
 				state.Selected[id] = key
 				if onSelect != nil {
 					onSelect(key)
@@ -517,8 +557,8 @@ func overviewMetadataRowCount(state *OverviewState, data OverviewData) int {
 	})
 }
 
-func applyOverviewViewportFit(c *ui.Context, state *OverviewState, data OverviewData, includeArtifacts bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
-	availH := resolveViewportFitHeight(c, state.viewportHandle)
+func applyOverviewViewportFit(state *OverviewState, data OverviewData, includeArtifacts bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
+	availH := resolveViewportFitHeight(state.viewportHandle)
 	if availH <= 0 {
 		return
 	}

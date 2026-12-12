@@ -3,7 +3,9 @@ package threadpanel
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
@@ -15,7 +17,6 @@ import (
 )
 
 func renderFilesViewerPane(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	data FilesData,
@@ -24,80 +25,82 @@ func renderFilesViewerPane(
 	readOnly, hasRow2, reduced bool,
 ) {
 	doc := data.Document
-	viewer := ui.Column(c.Key("viewer-pane")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Bind(&state.viewerHandle)
-	services := c.Services()
-	viewer.Draw(func(_ *ui.Painter, r ui.Rect) {
-		hChanged := isFinitePositive(r.H) && math.Abs(float64(r.H-state.lastViewerH)) > 0.5
-		wChanged := isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastViewerW)) > 0.5
+	viewer := ui.Column().Key("viewer-pane").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.viewerHandle)
+	ui.Watch(viewer.Size().Get, func(v, _ ui.Size) {
+		hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastViewerH)) > 0.5
+		wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastViewerW)) > 0.5
 		if hChanged || wChanged {
-			if isFinitePositive(r.H) {
-				state.lastViewerH = r.H
+			if isFinitePositive(v.Height) {
+				state.lastViewerH = v.Height
 			}
-			if isFinitePositive(r.W) {
-				state.lastViewerW = r.W
+			if isFinitePositive(v.Width) {
+				state.lastViewerW = v.Width
 			}
-			services.Invalidate()
+			if hChanged && kind == FileKindImage && prefs.PreviewMode() {
+				state.Refresh()
+			}
 		}
 	})
 
-	viewerH := resolveFilesViewerHeight(c, state, hasRow2)
-	viewerW := resolveFilesViewerWidth(c, state)
+	viewerH := resolveFilesViewerHeight(state, hasRow2)
+	viewerW := resolveFilesViewerWidth(state)
 
 	viewer.Children(func() {
 		if doc == nil {
-			renderEmptyPanelState(c, icons.FileText(),
-				panelText(c, "threadPanelFilesEmptyTitle", nil),
-				panelText(c, "threadPanelFilesEmptyDetail", nil))
+			renderEmptyPanelState(icons.FileText(),
+				panelText("threadPanelFilesEmptyTitle", nil),
+				panelText("threadPanelFilesEmptyDetail", nil))
 			return
 		}
 		if doc.Loading {
-			renderFilesLoadingState(c, reduced)
+			renderFilesLoadingState(reduced)
 			return
 		}
 		if doc.Error != "" {
-			renderFilesErrorState(c, doc.Error)
+			renderFilesErrorState(doc.Error)
 			return
 		}
 		if doc.TooLarge {
-			renderFilesNoticeCard(c, icons.FileWarning(),
-				panelText(c, "threadPanelFilesTooLargeTitle", nil),
+			renderFilesNoticeCard(icons.FileWarning(),
+				panelText("threadPanelFilesTooLargeTitle", nil),
 				joinMiddleDot(pathcore.LiteralBase(doc.Path), doc.SizeLabel),
-				panelText(c, "threadPanelFilesTooLargeDetail", nil),
+				panelText("threadPanelFilesTooLargeDetail", nil),
 				doc.Path, o.OnOpenInTab, nil, "", reduced)
 			return
 		}
 		if kind == FileKindBinary {
-			renderFilesNoticeCard(c, icons.Binary(),
-				panelText(c, "threadPanelFilesBinaryTitle", nil),
+			renderFilesNoticeCard(icons.Binary(),
+				panelText("threadPanelFilesBinaryTitle", nil),
 				joinMiddleDot(pathcore.LiteralBase(doc.Path), doc.SizeLabel),
-				panelText(c, "threadPanelFilesBinaryDetail", nil),
+				panelText("threadPanelFilesBinaryDetail", nil),
 				doc.Path, o.OnOpenInTab, nil, "", reduced)
 			return
 		}
 
 		switch kind {
 		case FileKindMarkdown:
-			renderFilesMarkdownViewer(c, state, prefs, data, o, viewerH, readOnly, reduced)
+			renderFilesMarkdownViewer(state, prefs, data, o, viewerH, readOnly, reduced)
 		case FileKindImage:
 			if prefs.PreviewMode() || doc.Content == "" {
-				renderFilesImageViewer(c, state, prefs, doc, o.OnPrefsChange, viewerW, viewerH, reduced)
+				renderFilesImageViewer(state, prefs, doc, o.OnPrefsChange, viewerW, viewerH, reduced)
 			} else {
-				renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
+				renderFilesCodeViewer(state, prefs, doc, o, kind, viewerH, readOnly)
 			}
 		case FileKindHTML:
 			if prefs.PreviewMode() || doc.Content == "" {
-				renderFilesHTMLViewer(c, state, prefs, doc, o, reduced)
+				renderFilesHTMLViewer(state, prefs, doc, o, reduced)
 			} else {
-				renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
+				renderFilesCodeViewer(state, prefs, doc, o, kind, viewerH, readOnly)
 			}
 		default:
-			renderFilesCodeViewer(c, state, prefs, doc, o, kind, viewerH, readOnly)
+			renderFilesCodeViewer(state, prefs, doc, o, kind, viewerH, readOnly)
 		}
 	})
 }
 
-func resolveFilesViewerHeight(c *ui.Context, state *FilesState, hasRow2 bool) float32 {
-	if b := state.viewerHandle.Bounds(c); isFinitePositive(b.H) {
+func resolveFilesViewerHeight(state *FilesState, hasRow2 bool) float32 {
+	c := ui.Current()
+	if b := state.viewerHandle.Bounds(); isFinitePositive(b.H) {
 		return max(filesMinViewerH, b.H)
 	}
 	if isFinitePositive(state.lastViewerH) {
@@ -107,31 +110,31 @@ func resolveFilesViewerHeight(c *ui.Context, state *FilesState, hasRow2 bool) fl
 	if hasRow2 {
 		inset += filesHeaderRowHeight
 	}
-	if rb := state.rootHandle.Bounds(c); isFinitePositive(rb.H) && rb.H > inset {
+	if rb := state.rootHandle.Bounds(); isFinitePositive(rb.H) && rb.H > inset {
 		return max(filesMinViewerH, rb.H-inset)
 	}
-	if _, winH := c.Size(); isFinitePositive(winH) && winH > inset {
+	if _, winH := c.Size().Peek().Width, c.Size().Peek().Height; isFinitePositive(winH) && winH > inset {
 		return max(filesMinViewerH, winH-inset)
 	}
 	return filesDefaultViewerH
 }
 
-func resolveFilesViewerWidth(c *ui.Context, state *FilesState) float32 {
-	if b := state.viewerHandle.Bounds(c); isFinitePositive(b.W) {
+func resolveFilesViewerWidth(state *FilesState) float32 {
+	c := ui.Current()
+	if b := state.viewerHandle.Bounds(); isFinitePositive(b.W) {
 		return b.W
 	}
 	if isFinitePositive(state.lastViewerW) {
 		return state.lastViewerW
 	}
-	if rb := state.rootHandle.Bounds(c); isFinitePositive(rb.W) {
+	if rb := state.rootHandle.Bounds(); isFinitePositive(rb.W) {
 		return rb.W
 	}
-	winW, _ := c.Size()
+	winW, _ := c.Size().Peek().Width, c.Size().Peek().Height
 	return winW
 }
 
 func renderFilesMarkdownViewer(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	data FilesData,
@@ -141,35 +144,38 @@ func renderFilesMarkdownViewer(
 ) {
 	doc := data.Document
 	docPath := doc.Path
+	changed := func(md string, edited bool) {
+		if readOnly || state.marked != nil || !state.hasMDSynced || state.mdSyncedKey.path != docPath {
+			return
+		}
+		if edited && state.PreviewPath == docPath {
+			state.PreviewPath = ""
+		}
+		if prefs.AutoSave && o.OnSave != nil {
+			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
+		}
+		if edited && o.OnChange != nil {
+			o.OnChange(docPath, md)
+		}
+	}
 	var onChange, onSave func(string)
 	if !readOnly && (o.OnChange != nil || (prefs.AutoSave && o.OnSave != nil) || (state.PreviewTab && state.PreviewPath == docPath)) {
-		cb := o.OnChange
-		onChange = func(md string) {
-			if state.PreviewPath == docPath {
-				state.PreviewPath = ""
-			}
-			if prefs.AutoSave && o.OnSave != nil {
-				state.scheduleAutoSave(c, prefs.AutoSave, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
-			}
-			if cb != nil {
-				cb(docPath, md)
-			}
-		}
+		onChange = func(md string) { changed(md, true) }
 	}
 	if !readOnly && o.OnSave != nil {
 		cb := o.OnSave
 		onSave = func(md string) {
-			state.cancelAutoSave()
-			cb(docPath, md)
+			state.saveDocument(state.mdSyncedKey, md, cb)
 		}
 	}
 
-	markdowneditor.MarkdownEditor(c.Key("file-md"), &state.Markdown, markdowneditor.Options{
+	handle := markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
 		Label:        docPath,
 		Frameless:    true,
 		HideToolbar:  true,
+		OnLink:       markdownLink(o.OnLink),
 		HideStatus:   true,
-		Height:       viewerH,
+		HeightFunc:   viewerHeight(state.viewerHandle, viewerH),
 		ReadOnly:     readOnly,
 		CodeStyle:    o.CodeStyle,
 		ColorMode:    o.ColorMode,
@@ -177,11 +183,13 @@ func renderFilesMarkdownViewer(
 		AutoSave:     prefs.AutoSave && !readOnly && o.OnSave != nil,
 		OnChange:     onChange,
 		OnSave:       onSave,
+	}).Key("file-md")
+	state.watchComposition(state.Markdown.SourceState(), handle, state.cancelAutoSave, func(edited bool) {
+		changed(state.Markdown.Markdown(), edited)
 	})
 }
 
 func renderFilesCodeViewer(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	doc *FileDocument,
@@ -200,46 +208,46 @@ func renderFilesCodeViewer(
 
 	var saveFn func()
 	if !readOnly && o.OnSave != nil {
-		docPath := doc.Path
 		onSave := o.OnSave
 		saveFn = func() {
-			if state.Code.Buffer != nil {
-				state.cancelAutoSave()
-				onSave(docPath, state.Code.Buffer.String())
+			if state.marked == nil && state.Code.Buffer != nil {
+				state.saveDocument(key, state.Code.Buffer.String(), onSave)
 			}
 		}
 	}
 
-	codeeditor.CodeEditor(c.Key("file-code"), &state.Code, codeeditor.Options{
+	codeeditor.CodeEditor(&state.Code, codeeditor.Options{
 		Label:      doc.Path,
 		Frameless:  true,
 		HideHeader: true,
 		HideStatus: true,
-		Height:     viewerH,
+		HeightFunc: viewerHeight(state.viewerHandle, viewerH),
 		Style:      o.CodeStyle,
 		ColorMode:  o.ColorMode,
 		OnSave:     saveFn,
-	})
+	}).Key("file-code").Ref(&state.codeHandle)
 
-	if state.Code.Buffer != nil && (state.Code.Buffer != state.lastCodeBuf || state.Code.Buffer.Version() != state.lastCodeVer) {
-		state.lastCodeBuf = state.Code.Buffer
-		state.lastCodeVer = state.Code.Buffer.Version()
+	if state.focusCode {
+		focusWhenMounted(state.codeHandle)
+		state.focusCode = false
+	}
+
+	state.watchCode(&state.Code, state.codeHandle, state.cancelAutoSave, func(buf *editor.Buffer, edited bool) {
 		if !readOnly {
-			if state.PreviewPath == doc.Path {
+			if edited && state.PreviewPath == doc.Path {
 				state.PreviewPath = ""
 			}
 			if prefs.AutoSave && o.OnSave != nil {
-				state.scheduleAutoSave(c, prefs.AutoSave, doc.Path, kind, state.Code.Buffer.Modified(), readOnly)
+				state.scheduleAutoSave(prefs.AutoSave, doc.Path, kind, buf.Modified(), readOnly)
 			}
-			if o.OnChange != nil {
-				o.OnChange(doc.Path, state.Code.Buffer.String())
+			if edited && o.OnChange != nil {
+				o.OnChange(doc.Path, buf.String())
 			}
 		}
-	}
+	})
 }
 
 func renderFilesImageViewer(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	doc *FileDocument,
@@ -247,7 +255,7 @@ func renderFilesImageViewer(
 	viewerW, viewerH float32,
 	reduced bool,
 ) {
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	name := pathcore.LiteralBase(doc.Path)
 	meta := joinMiddleDot(doc.ImageMetadata, doc.SizeLabel)
 
@@ -255,7 +263,7 @@ func renderFilesImageViewer(
 		var viewSource func()
 		actionLabel := ""
 		if doc.Content != "" {
-			actionLabel = panelText(c, "threadPanelFilesViewSource", nil)
+			actionLabel = panelText("threadPanelFilesViewSource", nil)
 			viewSource = func() {
 				if !prefs.DisablePreview {
 					prefs.DisablePreview = true
@@ -263,8 +271,8 @@ func renderFilesImageViewer(
 				}
 			}
 		}
-		renderFilesNoticeCard(c, icons.Image(),
-			panelText(c, "threadPanelFilesImageUnavailable", nil),
+		renderFilesNoticeCard(icons.Image(),
+			panelText("threadPanelFilesImageUnavailable", nil),
 			joinMiddleDot(name, meta),
 			"", "", nil, viewSource, actionLabel, reduced)
 		return
@@ -281,10 +289,9 @@ func renderFilesImageViewer(
 
 	stageBg := tok.RestingSurface(tok.Surface.Inset)
 
-	ui.Scroll(c.Key("image-scroll")).TrackScroll(&state.Scroll).
-		Fill().MinWidth(0).MinHeight(0).Background(stageBg).Children(func() {
-		ui.Column(c.Key("image-stage")).FillWidth().MinHeight(viewerH).Center().
-			Padding(theme.SpaceSection).Gap(theme.SpaceTight).Children(func() {
+	ui.ScrollView().Key("image-scroll").TrackScroll(scrollState(&state.Scroll)).
+		Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(stageBg)).Children(func() {
+		ui.Column().Key("image-stage").Style(s.Width(s.Fill), s.MinHeight(viewerH), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceTight)).Children(func() {
 			item := imageviewer.Item{
 				Origin:   imageviewer.Origin{Source: "threadpanel-files", Item: doc.Path},
 				Image:    doc.Image,
@@ -292,30 +299,27 @@ func renderFilesImageViewer(
 				Caption:  doc.ImageCaption,
 				Metadata: meta,
 			}
-			imageviewer.Thumbnail(c.Key("file-image-thumb"), &state.ImageViewer, item, imageviewer.ThumbnailOptions{
+			imageviewer.Thumbnail(&state.ImageViewer, item, imageviewer.ThumbnailOptions{
 				Width:        thumbW,
 				Height:       thumbH,
 				Fit:          ui.Contain,
 				ReduceMotion: reduced,
-			})
+			}).Key("file-image-thumb")
 			if doc.ImageCaption != "" {
-				ui.Text(c, doc.ImageCaption).FontSize(tok.Typography.Caption).FontWeight(500).
-					TextColor(tok.Text.Secondary).TextAlign(ui.Center)
+				ui.Text(doc.ImageCaption).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Secondary), s.TextAlign(s.Center))
 			}
 			if meta != "" {
-				ui.Text(c, meta).FontSize(tok.Typography.Micro).
-					TextColor(tok.Text.Muted).FontFeatures("tnum").TextAlign(ui.Center)
+				ui.Text(meta).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.FontFeatures("tnum"), s.TextAlign(s.Center))
 			}
 		})
 	})
 
-	imageviewer.Viewer(c.Key("file-image-lightbox"), &state.ImageViewer, imageviewer.Options{
+	imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{
 		ReduceMotion: reduced,
-	})
+	}).Key("file-image-lightbox")
 }
 
 func renderFilesHTMLViewer(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	doc *FileDocument,
@@ -323,7 +327,7 @@ func renderFilesHTMLViewer(
 	reduced bool,
 ) {
 	if doc.RenderPreview != nil {
-		ui.Column(c.Key("file-html-preview")).Fill().MinWidth(0).MinHeight(0).Clip().Children(func() {
+		ui.Column().Key("file-html-preview").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
 			doc.RenderPreview()
 		})
 		return
@@ -331,7 +335,7 @@ func renderFilesHTMLViewer(
 	var viewSource func()
 	actionLabel := ""
 	if doc.Content != "" {
-		actionLabel = panelText(c, "threadPanelFilesViewSource", nil)
+		actionLabel = panelText("threadPanelFilesViewSource", nil)
 		viewSource = func() {
 			if !prefs.DisablePreview {
 				prefs.DisablePreview = true
@@ -339,41 +343,36 @@ func renderFilesHTMLViewer(
 			}
 		}
 	}
-	renderFilesNoticeCard(c, icons.Globe(),
-		panelText(c, "threadPanelFilesHTMLNoticeTitle", nil),
+	renderFilesNoticeCard(icons.Globe(),
+		panelText("threadPanelFilesHTMLNoticeTitle", nil),
 		joinMiddleDot(pathcore.LiteralBase(doc.Path), doc.SizeLabel),
-		panelText(c, "threadPanelFilesHTMLNoticeDetail", nil),
+		panelText("threadPanelFilesHTMLNoticeDetail", nil),
 		doc.Path, o.OnOpenInTab, viewSource, actionLabel, reduced)
 }
 
-func renderFilesLoadingState(c *ui.Context, reduced bool) {
-	tok := theme.TokensOf(c)
-	ui.Column(c.Key("files-loading")).Fill().MinWidth(0).MinHeight(0).Center().
-		Padding(theme.SpaceSection).Gap(theme.SpaceTight).Children(func() {
-		spinner.Spinner(c.Key("spinner"), spinner.Options{
+func renderFilesLoadingState(reduced bool) {
+	tok := *theme.TokensOf().Peek()
+	ui.Column().Key("files-loading").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceTight)).Children(func() {
+		spinner.Spinner(spinner.Options{
 			Size:         spinner.Medium,
 			ReduceMotion: reduced,
-		}).AccessHidden(true)
-		ui.Text(c, panelText(c, "threadPanelFilesLoading", nil)).
-			FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+		}).Key("spinner").AccessHidden(true)
+		ui.Text(panelText("threadPanelFilesLoading", nil)).
+			Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted)).Role(ui.RoleStatus)
 	})
 }
 
-func renderFilesErrorState(c *ui.Context, detail string) {
-	tok := theme.TokensOf(c)
-	ui.Column(c.Key("files-error")).Fill().MinWidth(0).MinHeight(0).Center().
-		Padding(theme.SpaceSection).Gap(theme.SpaceMicro).Children(func() {
-		ui.Icon(c, icons.CircleAlert()).Size(theme.IconDefault, theme.IconDefault).
-			TextColor(tok.Status.Danger.Mark).AccessHidden(true)
-		ui.Text(c, panelText(c, "threadPanelFilesErrorTitle", nil)).
-			FontSize(tok.Typography.Body).FontWeight(500).TextColor(tok.Text.Primary)
-		ui.Text(c, detail).FontSize(tok.Typography.Caption).
-			TextColor(tok.Status.Danger.Text).TextAlign(ui.Center).Role(ui.RoleStatus)
+func renderFilesErrorState(detail string) {
+	tok := *theme.TokensOf().Peek()
+	ui.Column().Key("files-error").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceMicro)).Children(func() {
+		ui.Icon(icons.CircleAlert()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.TextColor(tok.Status.Danger.Mark)).AccessHidden(true)
+		ui.Text(panelText("threadPanelFilesErrorTitle", nil)).
+			Style(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.TextColor(tok.Text.Primary))
+		ui.Text(detail).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Status.Danger.Text), s.TextAlign(s.Center)).Role(ui.RoleStatus)
 	})
 }
 
 func renderFilesNoticeCard(
-	c *ui.Context,
 	icon *ui.SVG,
 	title, meta, detail, docPath string,
 	onOpenInTab func(string),
@@ -381,53 +380,65 @@ func renderFilesNoticeCard(
 	secondaryLabel string,
 	reduced bool,
 ) {
-	tok := theme.TokensOf(c)
-	ui.Column(c.Key("files-notice-stage")).Fill().MinWidth(0).MinHeight(0).Center().
-		Padding(theme.SpaceSection).Children(func() {
-		box := ui.Column(c.Key("files-notice-card")).MaxWidth(360).MinWidth(0).Center().
-			Padding(theme.SpacePanel).Gap(theme.SpaceTight).Radius(tok.Radius.Card).
-			Border(theme.BorderWidthBase, tok.Border.Subtle).Background(tok.RestingSurface(tok.Surface.Subtle))
+	tok := *theme.TokensOf().Peek()
+	ui.Column().Key("files-notice-stage").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection)).Children(func() {
+		box := ui.Column().Key("files-notice-card").Style(s.MaxWidth(360), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpacePanel), s.Gap(theme.SpaceTight), s.Radius(tok.Radius.Card), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle), s.Background(tok.RestingSurface(tok.Surface.Subtle)))
 		box.Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).
-					TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Icon(icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.TextColor(tok.Text.Muted)).AccessHidden(true)
 			}
-			ui.Text(c, title).FontSize(tok.Typography.Body).FontWeight(600).
-				TextColor(tok.Text.Primary).TextAlign(ui.Center)
+			ui.Text(title).Style(s.FontSize(tok.Typography.Body), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.TextAlign(s.Center))
 			if meta != "" {
-				ui.Text(c, meta).FontSize(tok.Typography.Micro).FontFeatures("tnum").
-					TextColor(tok.Text.Muted).TextAlign(ui.Center)
+				ui.Text(meta).Style(s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.TextAlign(s.Center))
 			}
 			if detail != "" {
-				ui.Text(c, detail).FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Secondary).TextAlign(ui.Center)
+				ui.Text(detail).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.TextAlign(s.Center))
 			}
 			if secondaryAction != nil || (onOpenInTab != nil && docPath != "") {
-				ui.Row(c.Key("notice-actions")).Wrap().Center().Gap(theme.SpaceTight).Padding(theme.SpaceMicro, 0, 0, 0).Children(func() {
+				ui.Row().Key("notice-actions").Style(s.Wrap(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
 					if secondaryAction != nil && secondaryLabel != "" {
-						button.Button(c.Key("notice-secondary"), secondaryLabel, button.Options{
+						onPanelClick(button.Button(secondaryLabel, button.Options{
 							Icon: icons.Code(),
 							Style: button.Style{
 								Variant:      button.Neutral,
 								Size:         button.Small,
 								ReduceMotion: reduced,
 							},
-						}).OnClick(secondaryAction)
+						}).Key("notice-secondary"), secondaryAction)
 					}
 					if onOpenInTab != nil && docPath != "" {
 						target := docPath
 						cb := onOpenInTab
-						button.Button(c.Key("notice-open-tab"), panelText(c, "threadPanelOpenInWorkspace", nil), button.Options{
+						onPanelClick(button.Button(panelText("threadPanelOpenInWorkspace", nil), button.Options{
 							Icon: icons.SquareArrowOutUpLeft(),
 							Style: button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Small,
 								ReduceMotion: reduced,
 							},
-						}).OnClick(func() { cb(target) })
+						}).Key("notice-open-tab"), func() { cb(target) })
 					}
 				})
 			}
 		})
 	})
+}
+
+func viewerHeight(viewer ui.Element, fallback float32) func() float32 {
+	size := viewer.Size()
+	return func() float32 {
+		if h := size.Get().Height; isFinitePositive(h) {
+			return max(filesMinViewerH, h)
+		}
+		return fallback
+	}
+}
+
+// Supply a handler even when navigation is disabled so the editor never
+// falls back to opening an external URL itself.
+func markdownLink(open func(string)) func(string) {
+	if open != nil {
+		return open
+	}
+	return func(string) {}
 }

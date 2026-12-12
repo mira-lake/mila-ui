@@ -1,11 +1,11 @@
 package threadpanel
 
 import (
-	"math"
 	"slices"
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -36,6 +36,7 @@ func canCloseFiles(o FilesOptions) bool {
 }
 
 func closeFilesBatch(state *FilesState, o FilesOptions, paths []string) {
+	defer state.Refresh()
 	if len(paths) == 0 {
 		return
 	}
@@ -57,7 +58,7 @@ func computeVisibleFileTabs(widths []float32, activeIdx int, availW float32, dst
 	return threadcore.ComputeVisibleFileTabs(widths, activeIdx, availW, filesTabGap, filesTabOverflowBtnW, dst)
 }
 
-func measureFileTabTextWidth(c *ui.Context, cache *filesTabWidthCache, tok theme.Tokens, name string, isActive, isPreview bool) float32 {
+func measureFileTabTextWidth(cache *filesTabWidthCache, tok theme.Tokens, name string, isActive, isPreview bool) float32 {
 	weight := 400
 	if isActive {
 		weight = 600
@@ -66,17 +67,18 @@ func measureFileTabTextWidth(c *ui.Context, cache *filesTabWidthCache, tok theme
 	if cache != nil {
 		widths = &cache.textWidths
 	}
-	return widths.Measure(c, textmeasure.Key{
-		Text:   name,
-		Font:   tok.Typography.UIFont,
-		Size:   tok.Typography.Caption,
-		Weight: weight,
-		Italic: isPreview,
+	return ui.Untrack(func() float32 {
+		return widths.Measure(textmeasure.Key{
+			Text:   name,
+			Font:   tok.Typography.UIFont,
+			Size:   tok.Typography.Caption,
+			Weight: s.Weight(weight),
+			Italic: isPreview,
+		})
 	})
 }
 
 func measureFileTabWidth(
-	c *ui.Context,
 	state *FilesState,
 	tok theme.Tokens,
 	name string,
@@ -86,7 +88,7 @@ func measureFileTabWidth(
 	if state != nil {
 		cache = &state.tabWidthCache
 	}
-	textW := measureFileTabTextWidth(c, cache, tok, name, isActive, isPreview)
+	textW := measureFileTabTextWidth(cache, tok, name, isActive, isPreview)
 	// Horizontal padding + file icon + text gap + text.
 	w := float32(12) + theme.IconSmall + theme.SpaceMicro + textW + 4
 	if showDirty {
@@ -99,7 +101,6 @@ func measureFileTabWidth(
 }
 
 func renderFilesRow1Header(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	data FilesData,
@@ -110,7 +111,7 @@ func renderFilesRow1Header(
 	palette icons.FileTypePalette,
 	panelWidth float32,
 ) {
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	activePath := ""
 	if data.Document != nil {
 		activePath = data.Document.Path
@@ -125,108 +126,93 @@ func renderFilesRow1Header(
 	}
 	trailingEstW := float32(trailingCount)*button.Compact.Height() + float32(trailingCount-1)*theme.SpaceHairline + 2*theme.SpaceTight + theme.SpaceMicro
 
-	stripW := state.tabStripHandle.Bounds(c).W
-	if !isFinitePositive(stripW) {
-		if isFinitePositive(state.lastTabStripW) {
-			stripW = state.lastTabStripW
-		} else if isFinitePositive(panelWidth) {
-			stripW = max(0, panelWidth-trailingEstW)
-		}
-	}
-
-	ui.Row(c.Key("top-bar")).FillWidth().Height(filesHeaderRowHeight).Shrink(0).MinWidth(0).
-		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		leading := ui.Row(c.Key("tabs-strip")).Grow(1).FillHeight().MinWidth(0).
-			AlignItems(ui.Center).Gap(filesTabGap).Bind(&state.tabStripHandle)
-		services := c.Services()
-		leading.Draw(func(_ *ui.Painter, r ui.Rect) {
-			if isFinitePositive(r.W) && math.Abs(float64(r.W-state.lastTabStripW)) > 0.5 {
-				state.lastTabStripW = r.W
-				services.Invalidate()
-			}
-		})
-
+	ui.Row().Key("top-bar").Style(s.Width(s.Fill), s.Height(filesHeaderRowHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		leading := ui.Row().Key("tabs-strip").Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(filesTabGap)).Ref(&state.tabStripHandle)
 		leading.Children(func() {
-			if len(openFiles) == 0 {
-				state.overflowMenuOpen = false
-				ui.Row(c.Key("header-empty-title")).Shrink(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, icons.FolderOpen()).Size(theme.IconSmall, theme.IconSmall).
-						TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					ui.Text(c, panelLabel).FontSize(tok.Typography.Caption).FontWeight(600).
-						TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…").MinWidth(0)
+			size := leading.Size()
+			ui.DynamicOn(func() float32 {
+				if w := size.Get().Width; isFinitePositive(w) {
+					return w
+				}
+				return max(0, panelWidth-trailingEstW)
+			}, func(stripW float32) {
+				tok := *theme.TokensOf().Peek()
+				if len(openFiles) == 0 {
+					state.overflowMenuOpen = false
+					ui.Row().Key("header-empty-title").Style(s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+						ui.Icon(icons.FolderOpen()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+						ui.Text(panelLabel).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+					})
+					return
+				}
+
+				widths := state.tabWidthCache.widths[:0]
+				if cap(widths) < len(openFiles) {
+					widths = make([]float32, len(openFiles))
+				} else {
+					widths = widths[:len(openFiles)]
+				}
+				activeIdx := -1
+				for i, p := range openFiles {
+					name := pathcore.LiteralBase(p)
+					if name == "" {
+						name = p
+					}
+					isActive := p == activePath
+					if isActive {
+						activeIdx = i
+					}
+					isPreview := state.PreviewTab && state.PreviewPath == p
+					showDirty := isActive && activeDirty && !autoSaveActive
+					widths[i] = measureFileTabWidth(state, tok, name, isActive, isPreview, showDirty, closable)
+				}
+				state.tabWidthCache.widths = widths
+
+				visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW, state.tabWidthCache.visibleIdx[:0])
+				state.tabWidthCache.visibleIdx = visibleIdx
+				if !overflow {
+					state.overflowMenuOpen = false
+				}
+
+				tabsRow := ui.Row().Key("open-tabs").Style(s.Height(s.Fill), s.Shrink(1), s.MinWidth(0), s.Align(s.Center), s.Gap(filesTabGap)).Role(ui.RoleTabList).Label(panelLabel)
+				tabsRow.Children(func() {
+					for _, idx := range visibleIdx {
+						tabPath := openFiles[idx]
+						renderFilesTabItem(state, data, o, openFiles, idx, tabPath,
+							tabPath == activePath,
+							state.PreviewTab && state.PreviewPath == tabPath,
+							tabPath == activePath && activeDirty && !autoSaveActive,
+							closable,
+							widths[idx],
+							len(visibleIdx) == 1,
+							palette, reduced)
+					}
 				})
-				return
-			}
 
-			widths := state.tabWidthCache.widths[:0]
-			if cap(widths) < len(openFiles) {
-				widths = make([]float32, len(openFiles))
-			} else {
-				widths = widths[:len(openFiles)]
-			}
-			activeIdx := -1
-			for i, p := range openFiles {
-				name := pathcore.LiteralBase(p)
-				if name == "" {
-					name = p
-				}
-				isActive := p == activePath
-				if isActive {
-					activeIdx = i
-				}
-				isPreview := state.PreviewTab && state.PreviewPath == p
-				showDirty := isActive && activeDirty && !autoSaveActive
-				widths[i] = measureFileTabWidth(c, state, tok, name, isActive, isPreview, showDirty, closable)
-			}
-			state.tabWidthCache.widths = widths
-
-			visibleIdx, overflow := computeVisibleFileTabs(widths, activeIdx, stripW, state.tabWidthCache.visibleIdx[:0])
-			state.tabWidthCache.visibleIdx = visibleIdx
-			if !overflow {
-				state.overflowMenuOpen = false
-			}
-
-			tabsRow := ui.Row(c.Key("open-tabs")).FillHeight().Shrink(1).MinWidth(0).
-				AlignItems(ui.Center).Gap(filesTabGap).Role(ui.RoleTabList).Label(panelLabel)
-			tabsRow.Children(func() {
-				for _, idx := range visibleIdx {
-					tabPath := openFiles[idx]
-					renderFilesTabItem(c, state, data, o, openFiles, idx, tabPath,
-						tabPath == activePath,
-						state.PreviewTab && state.PreviewPath == tabPath,
-						tabPath == activePath && activeDirty && !autoSaveActive,
-						closable,
-						widths[idx],
-						len(visibleIdx) == 1,
-						palette, reduced)
+				if overflow {
+					renderFilesTabOverflow(state, o, openFiles, activePath, activeDirty && !autoSaveActive, closable, palette, panelWidth, reduced)
 				}
 			})
-
-			if overflow {
-				renderFilesTabOverflow(c, state, o, openFiles, activePath, activeDirty && !autoSaveActive, closable, palette, panelWidth, reduced)
-			}
 		})
-
-		ui.Row(c.Key("header-actions")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
+		ui.Row().Key("header-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 			if showCollapse {
-				collapseLabel := panelText(c, "threadPanelFilesCollapseAll", nil)
-				button.IconButton(c.Key("tree-collapse-all"), collapseLabel, icons.ChevronsDownUp(), button.Style{
+				collapseLabel := panelText("threadPanelFilesCollapseAll", nil)
+				onPanelClick(button.IconButton(collapseLabel, icons.ChevronsDownUp(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					ReduceMotion: reduced,
-				}).Tooltip(collapseLabel).OnClick(func() {
+				}).Key("tree-collapse-all").Tooltip(collapseLabel), func() {
+					defer state.Refresh()
 					state.Tree.CollapseAll()
 				})
 			}
-			renderFilesTreeToggleButton(c, state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible, reduced)
-			renderFilesOptionsMenu(c, state, prefs, data, o, readOnly, wide, inlineNarrowTree, treeVisible, reduced)
+			renderFilesTreeToggleButton(state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible, reduced)
+			renderFilesOptionsMenu(state, prefs, data, o, readOnly, wide, inlineNarrowTree, treeVisible, reduced)
 		})
 	})
 }
 
 func renderFilesTabItem(
-	c *ui.Context,
 	state *FilesState,
 	data FilesData,
 	o FilesOptions,
@@ -239,7 +225,7 @@ func renderFilesTabItem(
 	palette icons.FileTypePalette,
 	reduced bool,
 ) {
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	name := pathcore.LiteralBase(tabPath)
 	if name == "" {
 		name = tabPath
@@ -249,13 +235,12 @@ func renderFilesTabItem(
 	if closable {
 		padEnd = 2
 	}
-	tabBox := ui.Row(c.Key(threadPanelSafeKey("file-tab-", tabPath))).
-		Height(26).MinWidth(0).MaxWidth(tabW).Radius(tok.Radius.Control).
-		Padding(0, padEnd, 0, 6).Gap(0).AlignItems(ui.Center).Tooltip(tabPath)
+	tabBox := ui.Row().Key(threadPanelSafeKey("file-tab-", tabPath)).
+		Style(s.Height(26), s.MinWidth(0), s.MaxWidth(tabW), s.Radius(tok.Radius.Control), s.Padding(0, padEnd, 0, 6), s.Gap(0), s.Align(s.Center)).Tooltip(tabPath)
 	if allowShrink {
-		tabBox.Shrink(1)
+		tabBox.Style(s.Shrink(1))
 	} else {
-		tabBox.Width(tabW).Shrink(0)
+		tabBox.Style(s.Width(tabW)).Style(s.NoShrink(true))
 	}
 	if isActive {
 		bg := tok.Surface.Raised
@@ -266,12 +251,12 @@ func renderFilesTabItem(
 		if tok.Traits.StrokeElevation {
 			edge = tok.Border.Control
 		}
-		tabBox.Background(bg).Border(theme.BorderWidthBase, edge)
+		tabBox.Style(s.Background(bg)).Style(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(edge))
 	} else {
-		tabBox.Border(theme.BorderWidthBase, ui.Transparent)
+		tabBox.Style(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Transparent))
 	}
 
-	midArmed := ui.Local(tabBox, "mid-armed", func() bool { return false })
+	midArmed := new(bool)
 	tabBox.ObserveInput(func(ev ui.InputEvent) {
 		if !closable || ev.Button != 2 {
 			return
@@ -297,30 +282,32 @@ func renderFilesTabItem(
 	}
 
 	tabBox.Children(func() {
-		tabBtn := button.Button(c.Key("select"), name, button.Options{
+		tabBtn := onPanelClick(button.Button(name, button.Options{
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Mini,
 				ReduceMotion: reduced,
 			},
 			Content: func() {
-				palette.DrawFile(c, tabPath, theme.IconSmall, theme.Tint{})
-				txt := ui.Text(c, name).FontSize(captionSize).FontWeight(weight).
-					TextColor(ink).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+				palette.DrawFile(tabPath, theme.IconSmall, theme.Tint{})
+				txt := ui.Text(name).Style(s.FontSize(captionSize), s.FontWeight(s.Weight(weight)), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				if isPreview {
-					txt.Italic()
+					txt.Style(s.Italic(true))
 				}
 				if showDirty {
-					unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-					badge.Badge(c.Key("dirty-dot"), badge.Options{
+					unsavedLabel := panelText("threadPanelFilesUnsaved", nil)
+					badge.Badge(badge.Options{
 						Dot:   true,
 						Tone:  badge.BadgeWarning,
 						Label: unsavedLabel,
-					}).Size(6, 6)
+					}).Key("dirty-dot").Style(s.Width(6), s.Height(6))
 				}
 			},
-		}).Role(ui.RoleTab).Checked(isActive).Grow(1).MinWidth(0).Shrink(1).
-			Justify(ui.Start).Padding(0, 2).Tooltip(tabPath).OnClick(func() {
+		}).Key("select").Role(ui.RoleTab).Checked(isActive).Style(s.Grow(1)).Style(s.MinWidth(0)).Style(s.Shrink(1)).
+			Style(s.Justify(s.Start)).Style(s.Padding(0, 2)).Tooltip(tabPath), func() {
+			if !isActive || state.narrowTreeView {
+				defer state.Refresh()
+			}
 			state.SelectedPath = tabPath
 			if state.narrowTreeView {
 				state.narrowTreeView = false
@@ -330,17 +317,21 @@ func renderFilesTabItem(
 				o.OnSelectFile(tabPath)
 			}
 		})
-		if tabBtn.DoubleClicked() && isPreview {
-			state.PreviewPath = ""
+		if isPreview {
+			tabBtn.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown && ev.Button == 0 && ev.Clicks == 2 {
+					state.PreviewPath = ""
+					state.Refresh()
+				}
+			})
 		}
-
 		if closable {
-			closeLabel := panelText(c, "threadPanelFilesCloseTab", nil)
-			button.IconButton(c.Key("close"), closeLabel+": "+name, icons.X(), button.Style{
+			closeLabel := panelText("threadPanelFilesCloseTab", nil)
+			onPanelClick(button.IconButton(closeLabel+": "+name, icons.X(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Mini,
 				ReduceMotion: reduced,
-			}).Tooltip(closeLabel).Shrink(0).OnClick(func() {
+			}).Key("close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
 				closeFilesBatch(state, o, []string{tabPath})
 			})
 		}
@@ -352,22 +343,22 @@ func renderFilesTabItem(
 		Items: []menu.Entry{
 			{
 				ID:       "close-tab",
-				Label:    panelText(c, "threadPanelFilesCloseTab", nil),
+				Label:    panelText("threadPanelFilesCloseTab", nil),
 				Disabled: !closable,
 			},
 			{
 				ID:       "close-others",
-				Label:    panelText(c, "threadPanelFilesCloseOthers", nil),
+				Label:    panelText("threadPanelFilesCloseOthers", nil),
 				Disabled: !closable || len(openFiles) <= 1,
 			},
 			{
 				ID:       "close-right",
-				Label:    panelText(c, "threadPanelFilesCloseRight", nil),
+				Label:    panelText("threadPanelFilesCloseRight", nil),
 				Disabled: !closable || tabIdx >= len(openFiles)-1,
 			},
 			{
 				ID:       "close-all",
-				Label:    panelText(c, "threadPanelFilesCloseAll", nil),
+				Label:    panelText("threadPanelFilesCloseAll", nil),
 				Disabled: !closable,
 			},
 		},
@@ -379,7 +370,7 @@ func renderFilesTabItem(
 			Items: []menu.Entry{
 				{
 					ID:    "open-in-tab",
-					Label: panelText(c, "threadPanelFilesOpenInTab", nil),
+					Label: panelText("threadPanelFilesOpenInTab", nil),
 					Icon:  icons.SquareArrowOutUpLeft(),
 				},
 			},
@@ -387,15 +378,14 @@ func renderFilesTabItem(
 	}
 	groups = append(groups, menu.MenuGroup{
 		ID:    "tab-copy",
-		Items: []menu.Entry{copyPathMenuEntry(c, tabPath, isActive)},
+		Items: []menu.Entry{copyPathMenuEntry(tabPath, isActive)},
 	})
 
-	services := c.Services()
 	rootPath := data.RootPath
-	menu.ContextMenu(c.Key(threadPanelSafeKey("tab-ctx-", tabPath)), tabBox, state.tabMenuFlag(tabPath), groups, menu.ContextMenuOptions{
+	menu.ContextMenu(tabBox, fieldSignal(state.tabMenuFlag(tabPath)), groups, menu.ContextMenuOptions{
 		Label: name,
 		OnAction: func(id string) {
-			if handleCopyPathAction(services, id, rootPath, tabPath, o.OnCopyPath) {
+			if handleCopyPathAction(id, rootPath, tabPath, o.OnCopyPath) {
 				return
 			}
 			switch id {
@@ -425,7 +415,6 @@ func renderFilesTabItem(
 }
 
 func renderFilesTabOverflow(
-	c *ui.Context,
 	state *FilesState,
 	o FilesOptions,
 	openFiles []string,
@@ -435,27 +424,28 @@ func renderFilesTabOverflow(
 	panelWidth float32,
 	reduced bool,
 ) {
-	overflowLabel := panelText(c, "threadPanelFilesAllOpenTabs", nil)
-	anchor := button.IconButton(c.Key("tabs-overflow"), overflowLabel, icons.ChevronDown(), button.Style{
+	overflowLabel := panelText("threadPanelFilesAllOpenTabs", nil)
+	anchor := onPanelClick(button.IconButton(overflowLabel, icons.ChevronDown(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		Selected:     state.overflowMenuOpen,
 		ReduceMotion: reduced,
-	}).Expanded(state.overflowMenuOpen).Tooltip(overflowLabel).Shrink(0).OnClick(func() {
+	}).Key("tabs-overflow").Expanded(state.overflowMenuOpen).Tooltip(overflowLabel).Style(s.NoShrink(true)), func() {
+		defer state.Refresh()
 		state.overflowMenuOpen = !state.overflowMenuOpen
 	})
 
 	popW := min(float32(300), max(float32(200), panelWidth-24))
-	surface.PopoverWith(c.Key("tabs-overflow-popover"), anchor, &state.overflowMenuOpen, surface.PopoverOptions{
+	surface.PopoverWith(anchor, fieldSignal(&state.overflowMenuOpen), surface.PopoverOptions{
 		Placement: surface.PlacementBelowStart,
 		Width:     popW,
 		Padding:   theme.SpaceMicro,
 		Gap:       theme.SpaceHairline,
 	}, func() {
-		tok := theme.TokensOf(c)
-		closeLabel := panelText(c, "threadPanelFilesCloseTab", nil)
-		ui.Scroll(c.Key("overflow-scroll")).FillWidth().MaxHeight(280).MinWidth(0).Children(func() {
-			ui.Column(c.Key("overflow-list")).FillWidth().MinWidth(0).Gap(2).Children(func() {
+		tok := *theme.TokensOf().Peek()
+		closeLabel := panelText("threadPanelFilesCloseTab", nil)
+		ui.ScrollView().Key("overflow-scroll").Style(s.Width(s.Fill), s.MaxHeight(280), s.MinWidth(0)).Children(func() {
+			ui.Column().Key("overflow-list").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).Children(func() {
 				for _, p := range openFiles {
 					filePath := p
 					name, dir := pathcore.SplitDisplayPath(filePath)
@@ -464,15 +454,14 @@ func renderFilesTabOverflow(
 					}
 					isActive := filePath == activePath
 					isPreview := state.PreviewTab && state.PreviewPath == filePath
-					row := ui.Row(c.Key(threadPanelSafeKey("ov-", filePath))).FillWidth().MinWidth(0).
-						AlignItems(ui.Center).Gap(theme.SpaceHairline)
+					row := ui.Row().Key(threadPanelSafeKey("ov-", filePath)).Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceHairline))
 					row.Children(func() {
 						weight := 400
 						ink := tok.Text.Primary
 						if isActive {
 							weight = 600
 						}
-						button.Button(c.Key("pick"), filePath, button.Options{
+						onPanelClick(button.Button(filePath, button.Options{
 							Style: button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Compact,
@@ -480,31 +469,29 @@ func renderFilesTabOverflow(
 								ReduceMotion: reduced,
 							},
 							Content: func() {
-								ui.Box(c).Size(14, 14).Shrink(0).Center().AccessHidden(true).Children(func() {
+								ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
 									if isActive {
-										ui.Icon(c, icons.Check()).Size(theme.IconSmall-2, theme.IconSmall-2).
-											TextColor(tok.Brand.Primary)
+										ui.Icon(icons.Check()).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Brand.Primary))
 									}
 								})
-								palette.DrawFile(c, filePath, theme.IconSmall, theme.Tint{})
-								nameEl := ui.Text(c, name).FontSize(tok.Typography.Caption).FontWeight(weight).
-									TextColor(ink).SingleLine().Ellipsis("…").MinWidth(0).Shrink(0)
+								palette.DrawFile(filePath, theme.IconSmall, theme.Tint{})
+								nameEl := ui.Text(name).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(s.Weight(weight)), s.TextColor(ink), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
 								if isPreview {
-									nameEl.Italic()
+									nameEl.Style(s.Italic(true))
 								}
 								if dir != "" {
-									ui.Text(c, dir).FontSize(tok.Typography.Micro).
-										TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+									ui.Text(dir).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 								}
 								if isActive && activeDirty {
-									badge.Badge(c, badge.Options{
+									badge.Badge(badge.Options{
 										Dot:        true,
 										Tone:       badge.BadgeWarning,
 										Decorative: true,
-									}).Size(6, 6)
+									}).Style(s.Width(6), s.Height(6))
 								}
 							},
-						}).Grow(1).MinWidth(0).Justify(ui.Start).Tooltip(filePath).OnClick(func() {
+						}).Key("pick").Style(s.Grow(1)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Tooltip(filePath), func() {
+							defer state.Refresh()
 							state.overflowMenuOpen = false
 							state.SelectedPath = filePath
 							if state.narrowTreeView {
@@ -517,11 +504,12 @@ func renderFilesTabOverflow(
 						})
 						if closable {
 							remaining := len(openFiles) - 1
-							button.IconButton(c.Key("ov-close"), closeLabel+": "+filePath, icons.X(), button.Style{
+							onPanelClick(button.IconButton(closeLabel+": "+filePath, icons.X(), button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Mini,
 								ReduceMotion: reduced,
-							}).Tooltip(closeLabel).Shrink(0).OnClick(func() {
+							}).Key("ov-close").Tooltip(closeLabel).Style(s.NoShrink(true)), func() {
+								defer state.Refresh()
 								if remaining <= 1 {
 									state.overflowMenuOpen = false
 								}
@@ -536,7 +524,6 @@ func renderFilesTabOverflow(
 }
 
 func renderFilesRow2Header(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	data FilesData,
@@ -551,9 +538,9 @@ func renderFilesRow2Header(
 	if doc == nil {
 		return
 	}
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	docPath := doc.Path
-	dirty := filesDocDirty(state, prefs, doc, kind, readOnly)
+	dirty := ui.Untrack(func() bool { return filesDocDirty(state, prefs, doc, kind, readOnly) })
 	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
 	docReady := !doc.Loading && doc.Error == "" && !doc.TooLarge && kind != FileKindBinary
 	isMarkdown := docReady && kind == FileKindMarkdown
@@ -564,108 +551,80 @@ func renderFilesRow2Header(
 		state.Code.Buffer != nil && state.Code.Buffer.Modified()
 	compactSwitch := isFinitePositive(panelWidth) && panelWidth < filesCompactSwitchW
 
-	ui.Row(c.Key("doc-bar")).FillWidth().Height(filesHeaderRowHeight).Shrink(0).MinWidth(0).
-		Padding(0, theme.SpaceTight).Gap(theme.SpaceMicro).AlignItems(ui.Center).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		ui.Row(c.Key("doc-leading")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-			renderFilesOpenInTabButton(c, doc, o.OnOpenInTab, reduced)
+	ui.Row().Key("doc-bar").Style(s.Width(s.Fill), s.Height(filesHeaderRowHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		ui.Row().Key("doc-leading").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+			renderFilesOpenInTabButton(doc, o.OnOpenInTab, o.ReduceMotion)
 
 			displayPath := joinRootPath(data.RootPath, docPath)
-			services := c.Services()
 			rootPath := data.RootPath
 			onCopy := o.OnCopyPath
 
-			type headerPathIdentity struct {
-				root string
-				doc  string
-			}
-			pathID := headerPathIdentity{root: rootPath, doc: docPath}
-			type headerPathCopyCache struct {
-				id     headerPathIdentity
-				status clipboard.Status
-			}
-			pathSlot := ui.Row(c.Key("header-path-slot")).Shrink(1).MinWidth(0).AlignItems(ui.Center)
-			copyCache := ui.Local(pathSlot, "header-path-copy-status", func() headerPathCopyCache { return headerPathCopyCache{} })
-			if copyCache.id != pathID {
-				copyCache.id = pathID
-				copyCache.status = clipboard.Idle
-			}
-			pathHighlighted := pathSlot.Hovered() || pathSlot.FocusWithin()
-			renderedStatus := copyCache.status
-
+			pathSlot := ui.Row().Key("header-path-slot").Style(s.Shrink(1), s.MinWidth(0), s.Align(s.Center))
+			over := hoverOf(pathSlot)
+			pathHighlighted := func() bool { return over.Get() || pathSlot.FocusWithin() }
+			receipt := ui.NewSignal(clipboard.Idle)
 			var pathBtn ui.Element
 			pathSlot.Children(func() {
-				pathBtn = button.Button(c.Key(threadPanelHashKey("header-path-", rootPath, docPath)), displayPath, button.Options{
+				pathBtn = button.Button(displayPath, button.Options{
 					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,
 						ReduceMotion: reduced,
 					},
 					Content: func() {
-						palette.DrawFile(c, docPath, theme.IconSmall, theme.Tint{})
-						pathInk := tok.Text.Secondary
-						if pathHighlighted {
-							pathInk = tok.Text.Primary
-						}
-						ui.Text(c, displayPath).FontSize(tok.Typography.Caption).FontWeight(500).
-							TextColor(pathInk).SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
+						palette.DrawFile(docPath, theme.IconSmall, theme.Tint{})
+						pathInk := theme.Color(func(tok *theme.Tokens) s.Color {
+							if pathHighlighted() {
+								return tok.Text.Primary
+							}
+							return tok.Text.Secondary
+						})
+						ui.Text(displayPath).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(pathInk), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 						if dirty && !autoSaveActive {
-							unsavedLabel := panelText(c, "threadPanelFilesUnsaved", nil)
-							badge.Badge(c.Key("dirty-dot"), badge.Options{
+							unsavedLabel := panelText("threadPanelFilesUnsaved", nil)
+							badge.Badge(badge.Options{
 								Dot:   true,
 								Tone:  badge.BadgeWarning,
 								Label: unsavedLabel,
-							}).Size(6, 6).Tooltip(unsavedLabel)
+							}).Key("dirty-dot").Style(s.Width(6), s.Height(6)).Tooltip(unsavedLabel)
 						}
-						switch renderedStatus {
-						case clipboard.Succeeded:
-							ui.Icon(c, icons.Check()).Size(theme.IconMicro, theme.IconMicro).
-								TextColor(tok.Status.Success.Text).Shrink(0).AccessHidden(true)
-						case clipboard.Failed:
-							ui.Icon(c, icons.TriangleAlert()).Size(theme.IconMicro, theme.IconMicro).
-								TextColor(tok.Status.Warning.Text).Shrink(0).AccessHidden(true)
-						default:
-							if pathHighlighted && displayPath != "" {
-								ui.Icon(c, icons.Copy()).Size(theme.IconMicro, theme.IconMicro).
-									TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+						ui.Dynamic(func() {
+							switch receipt.Get() {
+							case clipboard.Succeeded:
+								ui.Icon(icons.Check()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Success.Text })), s.NoShrink(true)).AccessHidden(true)
+							case clipboard.Failed:
+								ui.Icon(icons.TriangleAlert()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Warning.Text })), s.NoShrink(true)).AccessHidden(true)
+							default:
+								if pathHighlighted() && displayPath != "" {
+									ui.Icon(icons.Copy()).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted })), s.NoShrink(true)).AccessHidden(true)
+								}
 							}
-						}
+						})
 					},
-				}).KeepFocus().Shrink(1).MinWidth(0).Justify(ui.Start).Padding(0, theme.SpaceMicro)
+				}).Key(threadPanelHashKey("header-path-", rootPath, docPath)).KeepFocus().Style(s.Shrink(1)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.Padding(0, theme.SpaceMicro))
 
-				nextStatus := clipboard.BindWhenNotify(c, pathBtn, pathID, func() string {
-					return displayPath
-				}, 2*time.Second, func() bool {
-					return displayPath != ""
-				}, onCopy)
-				if nextStatus != copyCache.status {
-					copyCache.status = nextStatus
-					services.Invalidate()
-				}
-				copyTip := displayPath
-				if copyTip != "" {
-					switch nextStatus {
+				status := clipboard.Bind(pathBtn, func() string { return displayPath }, clipboard.Options[string]{Duration: 2 * time.Second, Allow: func() bool { return displayPath != "" }, OnCopied: onCopy})
+				ui.Watch(status.Get, func(v, _ clipboard.Status) { receipt.Set(v) })
+				hint := func() string {
+					switch status.Get() {
 					case clipboard.Succeeded:
-						copiedText := panelText(c, "copyCopied", nil)
-						copyTip = copiedText + ": " + displayPath
-						pathBtn.Description(copiedText)
+						return panelText("copyCopied", nil)
 					case clipboard.Failed:
-						failedText := panelText(c, "copyFailed", nil)
-						copyTip = failedText + ": " + displayPath
-						pathBtn.Description(failedText)
-					default:
-						hint := panelText(c, "threadPanelCopyPath", nil)
-						copyTip = displayPath + " — " + hint
-						pathBtn.Description(hint)
+						return panelText("copyFailed", nil)
 					}
+					return panelText("threadPanelCopyPath", nil)
 				}
-				pathBtn.Tooltip(copyTip)
+				pathBtn.Description(hint).Tooltip(func() string {
+					if status.Get() == clipboard.Idle {
+						return displayPath + " — " + hint()
+					}
+					return hint() + ": " + displayPath
+				})
 			})
-
 			var pathGroups []menu.MenuGroup
 			pathGroups = append(pathGroups, menu.MenuGroup{
 				ID:    "path-copy",
-				Items: []menu.Entry{copyPathMenuEntry(c, docPath, true)},
+				Items: []menu.Entry{copyPathMenuEntry(docPath, true)},
 			})
 			if o.OnOpenInTab != nil && docPath != "" {
 				pathGroups = append(pathGroups, menu.MenuGroup{
@@ -673,16 +632,16 @@ func renderFilesRow2Header(
 					Items: []menu.Entry{
 						{
 							ID:    "open-in-tab",
-							Label: panelText(c, "threadPanelFilesOpenInTab", nil),
+							Label: panelText("threadPanelFilesOpenInTab", nil),
 							Icon:  icons.SquareArrowOutUpLeft(),
 						},
 					},
 				})
 			}
-			menu.ContextMenu(c.Key("path-ctx"), pathBtn, &state.pathMenuOpen, pathGroups, menu.ContextMenuOptions{
+			menu.ContextMenu(pathBtn, fieldSignal(&state.pathMenuOpen), pathGroups, menu.ContextMenuOptions{
 				Label: displayPath,
 				OnAction: func(id string) {
-					if handleCopyPathAction(services, id, rootPath, docPath, onCopy) {
+					if handleCopyPathAction(id, rootPath, docPath, onCopy) {
 						return
 					}
 					if id == "open-in-tab" && o.OnOpenInTab != nil {
@@ -692,86 +651,88 @@ func renderFilesRow2Header(
 			})
 
 			if isMarkdown {
-				renderFilesFrontmatterTrigger(c, state, reduced)
+				renderFilesFrontmatterTrigger(state, reduced)
 			}
 		})
 
-		ui.Row(c.Key("doc-actions")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceHairline).Children(func() {
+		ui.Row().Key("doc-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 			if isMarkdown {
-				renderFilesMarkdownRow2Actions(c, state, prefs, docPath, o, readOnly, autoSaveActive, compactSwitch, reduced)
+				renderFilesMarkdownRow2Actions(state, prefs, docPath, o, readOnly, autoSaveActive, compactSwitch, reduced)
 				return
 			}
 
 			if editableCode {
 				canUndo := state.Code.Buffer != nil && state.Code.Buffer.CanUndo()
 				canRedo := state.Code.Buffer != nil && state.Code.Buffer.CanRedo()
-				undoLabel := panelText(c, "markdownEditorUndo", nil)
+				undoLabel := panelText("markdownEditorUndo", nil)
 				undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
-				button.IconButton(c.Key("code-undo"), undoLabel, icons.Undo2(), button.Style{
+				onPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					Disabled:     !canUndo,
 					ReduceMotion: reduced,
-				}).KeepFocus().Tooltip(undoTip).Description(undoTip).
-					KeyShortcuts(ui.Cmd, ui.KeyZ).
-					OnClick(func() {
-						if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
-							state.Code.Buffer.Undo()
-						}
-					})
+				}).Key("code-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+					KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
+					defer state.Refresh()
+					if !state.Code.Run(editor.Undo) && state.Code.Buffer != nil {
+						state.Code.Buffer.Undo()
+					}
+					state.focusCode = true
+				})
 
-				redoLabel := panelText(c, "markdownEditorRedo", nil)
+				redoLabel := panelText("markdownEditorRedo", nil)
 				redoTip := redoLabel + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
-				button.IconButton(c.Key("code-redo"), redoLabel, icons.Redo2(), button.Style{
+				onPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					Disabled:     !canRedo,
 					ReduceMotion: reduced,
-				}).KeepFocus().Tooltip(redoTip).Description(redoTip).
-					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ).
-					OnClick(func() {
-						if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
-							state.Code.Buffer.Redo()
-						}
-					})
+				}).Key("code-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+					KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
+					defer state.Refresh()
+					if !state.Code.Run(editor.Redo) && state.Code.Buffer != nil {
+						state.Code.Buffer.Redo()
+					}
+					state.focusCode = true
+				})
 
 				if showCodeSave || showDualToggle {
-					renderFilesHeaderDivider(c, "code-edit-divider")
+					renderFilesHeaderDivider("code-edit-divider")
 				}
 			}
 
 			if showCodeSave {
 				onSave := o.OnSave
-				saveLabel := panelText(c, "threadPanelFilesSave", nil)
+				saveLabel := panelText("threadPanelFilesSave", nil)
 				saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
-				button.IconButton(c.Key("save-file"), saveLabel, icons.Save(), button.Style{
+				onPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
 					Variant:      button.Primary,
 					Size:         button.Compact,
 					ReduceMotion: reduced,
-				}).KeepFocus().Tooltip(saveTip).Description(saveTip).
-					KeyShortcuts(ui.Cmd, ui.KeyS).
-					OnClick(func() {
-						if state.Code.Buffer != nil {
-							state.cancelAutoSave()
-							onSave(docPath, state.Code.Buffer.String())
-						}
-					})
+				}).Key("save-file").KeepFocus().Tooltip(saveTip).Description(saveTip).
+					KeyShortcuts(ui.Cmd, ui.KeyS), func() {
+					if state.marked == nil && state.Code.Buffer != nil {
+						state.saveDocument(state.codeSyncedKey, state.Code.Buffer.String(), onSave)
+						state.Refresh()
+					}
+				})
 			}
 
 			if showDualToggle {
 				if compactSwitch {
-					toggleLabel := panelText(c, "threadPanelFilesViewSource", nil)
+					toggleLabel := panelText("threadPanelFilesViewSource", nil)
 					toggleIcon := icons.Code()
 					if !previewMode {
-						toggleLabel = panelText(c, "threadPanelFilesViewPreview", nil)
+						toggleLabel = panelText("threadPanelFilesViewPreview", nil)
 						toggleIcon = icons.Eye()
 					}
-					button.IconButton(c.Key("preview-toggle"), toggleLabel, toggleIcon, button.Style{
+					onPanelClick(button.IconButton(toggleLabel, toggleIcon, button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,
 						Selected:     !previewMode,
 						ReduceMotion: reduced,
-					}).KeepFocus().Tooltip(toggleLabel).OnClick(func() {
+					}).Key("preview-toggle").KeepFocus().Tooltip(toggleLabel), func() {
+						defer state.Refresh()
 						prefs.DisablePreview = !prefs.DisablePreview
 						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 					})
@@ -781,216 +742,215 @@ func renderFilesRow2Header(
 					} else {
 						state.dualModeSel = "source"
 					}
-					segmented.Segmented(c.Key("preview-toggle"), &state.dualModeSel, []segmented.SegmentOption{
-						{ID: "preview", Label: panelText(c, "threadPanelFilesViewPreview", nil)},
-						{ID: "source", Label: panelText(c, "markdownEditorModeSource", nil)},
+					segmented.Segmented(fieldSignal(&state.dualModeSel), []segmented.SegmentOption{
+						{ID: "preview", Label: panelText("threadPanelFilesViewPreview", nil)},
+						{ID: "source", Label: panelText("markdownEditorModeSource", nil)},
 					}, segmented.Options{
-						Label:        panelText(c, "markdownEditorModeLabel", nil),
+						Label:        panelText("markdownEditorModeLabel", nil),
 						Size:         button.Compact,
 						ReduceMotion: reduced,
 						OnChange: func(id string) {
+							defer state.Refresh()
 							nextDisable := id != "preview"
 							if prefs.DisablePreview != nextDisable {
 								prefs.DisablePreview = nextDisable
 								notifyFilesPrefsChange(o.OnPrefsChange, prefs)
 							}
 						},
-					}).Shrink(0)
+					}).Key("preview-toggle").Style(s.NoShrink(true))
 				}
 			}
 		})
 	})
 }
 
-func renderFilesFrontmatterTrigger(c *ui.Context, state *FilesState, reduced bool) {
-	fm := state.Markdown.Frontmatter()
+func renderFilesFrontmatterTrigger(state *FilesState, reduced bool) {
+	fm := ui.Untrack(state.Markdown.Frontmatter)
 	if fm == "" {
 		return
 	}
-	lines := state.Markdown.Info().FrontmatterLines
+	lines := ui.Untrack(state.Markdown.Info).FrontmatterLines
 	trimmed := strings.TrimSpace(fm)
 	if lines <= 0 && trimmed != "" {
 		lines = strings.Count(trimmed, "\n") + 1
 	}
-	pillLabel := panelText(c, "markdownEditorFrontmatterPill", map[string]any{"count": lines})
-	hintLabel := panelText(c, "markdownEditorFrontmatterClickHint", nil)
+	pillLabel := panelText("markdownEditorFrontmatterPill", map[string]any{"count": lines})
+	hintLabel := panelText("markdownEditorFrontmatterClickHint", nil)
 
 	sz := button.Compact.Height()
-	btn := button.Button(c.Key("frontmatter-trigger"), pillLabel, button.Options{
+	btn := onPanelClick(button.Button(pillLabel, button.Options{
 		Style: button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
 		},
 		Content: func() {
-			ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).AccessHidden(true)
+			ui.Icon(icons.Braces()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall)).AccessHidden(true)
 		},
-	}).Size(sz, sz).Padding(0).KeepFocus().Shrink(0).OnClick(func() {
-		if state.Markdown.Mode() != markdowneditor.ModeSource {
+	}).Key("frontmatter-trigger").Style(s.Width(sz), s.Height(sz)).Style(s.Padding(0)).KeepFocus().Style(s.NoShrink(true)), func() {
+		defer state.Refresh()
+		if ui.Untrack(state.Markdown.Mode) != markdowneditor.ModeSource {
 			state.Markdown.SetMode(markdowneditor.ModeSource)
 		}
 	})
 
-	hovercard.HoverCard(c, btn, hovercard.Options{
+	hovercard.HoverCard(btn, hovercard.Options{
 		Placement:    hovercard.BottomStart,
 		Width:        280,
 		MaxHeight:    240,
 		Interactive:  false,
 		ReduceMotion: reduced,
 	}, func() {
-		ctok := theme.TokensOf(c)
+		ctok := *theme.TokensOf().Peek()
 		previewBg := ctok.RestingSurface(ctok.Surface.Inset)
-		ui.Column(c.Key("frontmatter-card")).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-			ui.Row(c.Key("frontmatter-card-header")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-				ui.Icon(c, icons.Braces()).Size(theme.IconSmall, theme.IconSmall).
-					TextColor(ctok.Text.Muted).Shrink(0).AccessHidden(true)
-				ui.Text(c, pillLabel).FontSize(ctok.Typography.Caption).FontWeight(600).
-					TextColor(ctok.Text.Primary).SingleLine().Ellipsis("…").MinWidth(0)
+		ui.Column().Key("frontmatter-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+			ui.Row().Key("frontmatter-card-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+				ui.Icon(icons.Braces()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(ctok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+				ui.Text(pillLabel).Style(s.FontSize(ctok.Typography.Caption), s.FontWeight(600), s.TextColor(ctok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			})
-			ui.Box(c.Key("frontmatter-card-body")).FillWidth().MinWidth(0).
-				Padding(theme.SpaceTight).Background(previewBg).
-				Border(theme.BorderWidthBase, ctok.Border.Hairline).
-				Radius(ctok.Radius.Control).Children(func() {
-				ui.Text(c, trimmed).Font(ctok.Typography.MonoFont).
-					FontSize(ctok.Typography.Micro).TextColor(ctok.Text.Secondary)
+			ui.Box().Key("frontmatter-card-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.Background(previewBg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(ctok.Border.Hairline), s.Radius(ctok.Radius.Control)).Children(func() {
+				ui.Text(trimmed).Style(s.Font(ctok.Typography.MonoFont), s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Secondary))
 			})
-			ui.Text(c, hintLabel).FontSize(ctok.Typography.Micro).
-				TextColor(ctok.Text.Muted).SingleLine()
+			ui.Text(hintLabel).Style(s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Muted), s.SingleLine(true))
 		})
 	})
 }
 
 func renderFilesMarkdownRow2Actions(
-	c *ui.Context,
 	state *FilesState,
 	prefs *FilesPrefs,
 	docPath string,
 	o FilesOptions,
 	readOnly, autoSaveActive, compactMode, reduced bool,
 ) {
-	isRich := state.Markdown.Mode() == markdowneditor.ModeRich
-	fmtVisible := isRich && state.Markdown.FormattingOpen()
-	canUndo := !readOnly && state.Markdown.CanUndo()
-	canRedo := !readOnly && state.Markdown.CanRedo()
+	isRich := ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeRich
+	fmtVisible := isRich && ui.Untrack(state.Markdown.FormattingOpen)
+	canUndo := !readOnly && ui.Untrack(state.Markdown.CanUndo)
+	canRedo := !readOnly && ui.Untrack(state.Markdown.CanRedo)
 
 	notifyMDChange := func() {
+		if state.marked != nil {
+			return
+		}
 		if state.PreviewPath == docPath {
 			state.PreviewPath = ""
 		}
 		if autoSaveActive {
-			state.scheduleAutoSave(c, prefs.AutoSave, docPath, FileKindMarkdown, state.Markdown.Dirty(), readOnly)
+			state.scheduleAutoSave(prefs.AutoSave, docPath, FileKindMarkdown, ui.Untrack(state.Markdown.Dirty), readOnly)
 		}
 		if o.OnChange != nil {
 			o.OnChange(docPath, state.Markdown.Markdown())
 		}
 	}
 
-	undoLabel := panelText(c, "markdownEditorUndo", nil)
+	undoLabel := panelText("markdownEditorUndo", nil)
 	undoTip := undoLabel + " (" + filesShortcutHint("⌘Z", "Ctrl+Z") + ")"
-	button.IconButton(c.Key("md-undo"), undoLabel, icons.Undo2(), button.Style{
+	onPanelClick(button.IconButton(undoLabel, icons.Undo2(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		Disabled:     !canUndo,
 		ReduceMotion: reduced,
-	}).KeepFocus().Tooltip(undoTip).Description(undoTip).
-		KeyShortcuts(ui.Cmd, ui.KeyZ).
-		OnClick(func() {
-			if !readOnly && state.Markdown.CanUndo() {
-				state.Markdown.Undo()
-				notifyMDChange()
-			}
-		})
+	}).Key("md-undo").KeepFocus().Tooltip(undoTip).Description(undoTip).
+		KeyShortcuts(ui.Cmd, ui.KeyZ), func() {
+		defer state.Refresh()
+		if !readOnly && ui.Untrack(state.Markdown.CanUndo) {
+			state.Markdown.Undo()
+			notifyMDChange()
+		}
+	})
 
-	redoLabel := panelText(c, "markdownEditorRedo", nil)
+	redoLabel := panelText("markdownEditorRedo", nil)
 	redoTip := redoLabel + " (" + filesShortcutHint("⇧⌘Z", "Ctrl+Shift+Z") + ")"
-	button.IconButton(c.Key("md-redo"), redoLabel, icons.Redo2(), button.Style{
+	onPanelClick(button.IconButton(redoLabel, icons.Redo2(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		Disabled:     !canRedo,
 		ReduceMotion: reduced,
-	}).KeepFocus().Tooltip(redoTip).Description(redoTip).
-		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ).
-		OnClick(func() {
-			if !readOnly && state.Markdown.CanRedo() {
-				state.Markdown.Redo()
-				notifyMDChange()
-			}
-		})
+	}).Key("md-redo").KeepFocus().Tooltip(redoTip).Description(redoTip).
+		KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyZ), func() {
+		defer state.Refresh()
+		if !readOnly && ui.Untrack(state.Markdown.CanRedo) {
+			state.Markdown.Redo()
+			notifyMDChange()
+		}
+	})
 
-	formatLabel := panelText(c, "markdownEditorFormatToggle", nil)
-	formatTip := panelText(c, "markdownEditorFormatToggleTip", nil)
-	button.IconButton(c.Key("md-format-toggle"), formatLabel, icons.Type(), button.Style{
+	formatLabel := panelText("markdownEditorFormatToggle", nil)
+	formatTip := panelText("markdownEditorFormatToggleTip", nil)
+	onPanelClick(button.IconButton(formatLabel, icons.Type(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		Selected:     fmtVisible,
 		Disabled:     !isRich,
 		ReduceMotion: reduced,
-	}).KeepFocus().Tooltip(formatTip).Expanded(fmtVisible).OnClick(func() {
-		if state.Markdown.Mode() == markdowneditor.ModeRich {
-			state.Markdown.SetFormattingOpen(!state.Markdown.FormattingOpen())
+	}).Key("md-format-toggle").KeepFocus().Tooltip(formatTip).Expanded(fmtVisible), func() {
+		defer state.Refresh()
+		if ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeRich {
+			state.Markdown.SetFormattingOpen(!ui.Untrack(state.Markdown.FormattingOpen))
 		}
 	})
 
-	renderFilesHeaderDivider(c, "md-edit-divider")
+	renderFilesHeaderDivider("md-edit-divider")
 
-	dirty := !readOnly && state.Markdown.Dirty()
+	dirty := !readOnly && ui.Untrack(state.Markdown.Dirty)
 	if o.OnSave != nil && !prefs.AutoSave && dirty {
 		onSave := o.OnSave
-		saveLabel := panelText(c, "markdownEditorSave", nil)
+		saveLabel := panelText("markdownEditorSave", nil)
 		saveTip := saveLabel + " (" + filesShortcutHint("⌘S", "Ctrl+S") + ")"
-		button.IconButton(c.Key("md-save"), saveLabel, icons.Save(), button.Style{
+		onPanelClick(button.IconButton(saveLabel, icons.Save(), button.Style{
 			Variant:      button.Primary,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
-		}).KeepFocus().Tooltip(saveTip).Description(saveTip).
-			KeyShortcuts(ui.Cmd, ui.KeyS).
-			OnClick(func() {
-				if !readOnly && state.Markdown.Dirty() {
-					state.cancelAutoSave()
-					onSave(docPath, state.Markdown.Markdown())
-				}
-			})
+		}).Key("md-save").KeepFocus().Tooltip(saveTip).Description(saveTip).
+			KeyShortcuts(ui.Cmd, ui.KeyS), func() {
+			defer state.Refresh()
+			if !readOnly && state.marked == nil && ui.Untrack(state.Markdown.Dirty) {
+				state.saveDocument(state.mdSyncedKey, state.Markdown.Markdown(), onSave)
+			}
+		})
 	}
 
 	if compactMode {
-		isSource := state.Markdown.Mode() == markdowneditor.ModeSource
+		isSource := ui.Untrack(state.Markdown.Mode) == markdowneditor.ModeSource
 		icon := icons.CodeXml()
-		label := panelText(c, "markdownEditorSwitchToSource", nil)
+		label := panelText("markdownEditorSwitchToSource", nil)
 		nextMode := markdowneditor.ModeSource
 		if isSource {
 			icon = icons.BookOpen()
-			label = panelText(c, "markdownEditorSwitchToRich", nil)
+			label = panelText("markdownEditorSwitchToRich", nil)
 			nextMode = markdowneditor.ModeRich
 		}
-		button.IconButton(c.Key("md-mode-switch"), label, icon, button.Style{
+		onPanelClick(button.IconButton(label, icon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			Selected:     isSource,
 			ReduceMotion: reduced,
-		}).KeepFocus().Shrink(0).Tooltip(label).OnClick(func() {
-			if nextMode != state.Markdown.Mode() {
+		}).Key("md-mode-switch").KeepFocus().Style(s.NoShrink(true)).Tooltip(label), func() {
+			defer state.Refresh()
+			if nextMode != ui.Untrack(state.Markdown.Mode) {
 				state.Markdown.SetMode(nextMode)
 			}
 		})
 		return
 	}
 
-	state.mdModeSel = string(state.Markdown.Mode())
-	segmented.Segmented(c.Key("md-mode-switch"), &state.mdModeSel, []segmented.SegmentOption{
-		{ID: string(markdowneditor.ModeRich), Label: panelText(c, "markdownEditorModeRich", nil)},
-		{ID: string(markdowneditor.ModeSource), Label: panelText(c, "markdownEditorModeSource", nil)},
+	state.mdModeSel = string(ui.Untrack(state.Markdown.Mode))
+	segmented.Segmented(fieldSignal(&state.mdModeSel), []segmented.SegmentOption{
+		{ID: string(markdowneditor.ModeRich), Label: panelText("markdownEditorModeRich", nil)},
+		{ID: string(markdowneditor.ModeSource), Label: panelText("markdownEditorModeSource", nil)},
 	}, segmented.Options{
-		Label:        panelText(c, "markdownEditorModeLabel", nil),
+		Label:        panelText("markdownEditorModeLabel", nil),
 		Size:         button.Compact,
 		ReduceMotion: reduced,
 		OnChange: func(id string) {
+			defer state.Refresh()
 			next := markdowneditor.ModeRich
 			if id == string(markdowneditor.ModeSource) {
 				next = markdowneditor.ModeSource
 			}
-			if next != state.Markdown.Mode() {
+			if next != ui.Untrack(state.Markdown.Mode) {
 				state.Markdown.SetMode(next)
 			}
 		},
-	}).Shrink(0)
+	}).Key("md-mode-switch").Style(s.NoShrink(true))
 }

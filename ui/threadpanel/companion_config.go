@@ -1,8 +1,7 @@
 package threadpanel
 
 import (
-	"fmt"
-
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
@@ -47,7 +46,6 @@ func (s *CompanionState) resetSwitchSlots() {
 }
 
 func renderCompanionConfigPopover(
-	c *ui.Context,
 	anchor ui.Element,
 	state *CompanionState,
 	prefs *CompanionPrefs,
@@ -58,25 +56,24 @@ func renderCompanionConfigPopover(
 	available func() bool,
 	onPrefsChange func(CompanionPrefs),
 ) {
-	if !state.ConfigOpen || available == nil {
-		if state.wasConfigOpen {
-			state.wasConfigOpen = false
-			state.reorder.Cancel()
-			state.resetSwitchSlots()
-		}
-		return
-	}
-	state.wasConfigOpen = true
-	ordered := getOrdered()
-
-	c.Key(fmt.Sprintf("companion-cfg-%d", anchor.ID()))
-	popup := surface.PopoverWith(c, anchor, &state.ConfigOpen, surface.PopoverOptions{
+	surface.PopoverWith(anchor, state.config, surface.PopoverOptions{
 		Placement: surface.PlacementBelowEnd,
 		Width:     overlayW,
-		NoPadding: true,
+		NoPadding: true, Label: labels.SettingsTitle, Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() {
+			if state.configOpenedBySettings {
+				state.settingsHandle.Focus()
+			} else {
+				state.anchorHandle.Focus()
+			}
+			state.configOpenedBySettings = false
+			state.reorder.Cancel()
+			state.resetSwitchSlots()
+		},
 	}, func() {
-		ui.Column(c.Key("companion-cfg-body")).FillWidth().MinWidth(0).Children(func() {
-			ptok := theme.TokensOf(c)
+		state.wasConfigOpen = true
+		ordered := getOrdered()
+		ui.Column().Key("companion-cfg-body").Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+			ptok := *theme.TokensOf().Peek()
 			captionSize := ptok.Typography.Caption
 			labelSize := ptok.Typography.Label
 			primaryInk := ptok.Text.Primary
@@ -84,15 +81,12 @@ func renderCompanionConfigPopover(
 			faintInk := ptok.Text.Faint
 			hairline := ptok.Border.Hairline
 
-			ui.Row(c.Key("companion-cfg-header")).
-				FillWidth().MinWidth(0).AlignItems(ui.Center).
-				Padding(theme.SpaceControl, theme.SpaceControl, theme.SpaceMicro, theme.SpaceControl).
-				Gap(theme.SpaceTight).Children(func() {
-				ui.Text(c, labels.CardsHeading).
-					FontSize(captionSize).FontWeight(600).TextColor(mutedInk).
-					SingleLine().Grow(1).MinWidth(0)
-				ui.Text(c, labels.DragHint).
-					FontSize(captionSize).TextColor(faintInk).SingleLine().Shrink(0)
+			ui.Row().Key("companion-cfg-header").
+				Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(theme.SpaceControl, theme.SpaceControl, theme.SpaceMicro, theme.SpaceControl), style.Gap(theme.SpaceTight)).Children(func() {
+				ui.Text(labels.CardsHeading).
+					Style(style.FontSize(captionSize), style.FontWeight(600), style.TextColor(mutedInk), style.SingleLine(true), style.Grow(1), style.MinWidth(0))
+				ui.Text(labels.DragHint).
+					Style(style.FontSize(captionSize), style.TextColor(faintInk), style.SingleLine(true), style.NoShrink(true))
 			})
 
 			items := make([]reorderlist.Item, 0, len(ordered))
@@ -113,15 +107,17 @@ func renderCompanionConfigPopover(
 					Title: cardTitle,
 					Icon:  cardIcon,
 					Actions: func() {
-						c.Key(threadPanelSafeKey("companion-cfg-sw-", cardID))
-						toggle.Switch(c, &slot.val, toggle.SwitchOptions{
+						value := ui.NewSignal(slot.val)
+						toggle.Switch(value, toggle.SwitchOptions{
 							Label:        cardTitle,
 							ReduceMotion: reduced,
-						}).OnChange(func() {
+						}).Key(threadPanelSafeKey("companion-cfg-sw-", cardID)).OnChange(func() {
 							if !available() {
 								slot.reset()
 								return
 							}
+							defer state.content.Refresh()
+							slot.val = value.Peek()
 							if slot.val != prefs.IsVisible(cardID) {
 								prefs.SetVisible(cardID, slot.val)
 								slot.lastHost = slot.val
@@ -134,9 +130,8 @@ func renderCompanionConfigPopover(
 				})
 			}
 
-			ui.Box(c.Key("companion-cfg-list-wrap")).FillWidth().MinWidth(0).Padding(0, theme.SpaceMicro).Children(func() {
-				c.Key("companion-cfg-reorder")
-				reorderlist.List(c, &state.reorder, items, reorderlist.Options{
+			ui.Box().Key("companion-cfg-list-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, theme.SpaceMicro)).Children(func() {
+				reorderlist.List(&state.reorder, items, reorderlist.Options{
 					Surface:      reorderlist.SurfaceFlush,
 					DragHandle:   reorderlist.HandleRow,
 					Compact:      true,
@@ -144,6 +139,7 @@ func renderCompanionConfigPopover(
 					Label:        labels.OrderListLabel,
 					ReduceMotion: reduced,
 					OnReorder: func(move reorderlist.Move) {
+						defer state.Refresh()
 						if !available() {
 							return
 						}
@@ -152,28 +148,26 @@ func renderCompanionConfigPopover(
 							onPrefsChange(prefs.Clone())
 						}
 					},
-				})
+				}).Key("companion-cfg-reorder")
 			})
 
 			state.globalSwitch.syncHost(prefs.GlobalDisabled)
-			ui.Row(c.Key("companion-cfg-global-row")).
-				FillWidth().MinWidth(0).AlignItems(ui.Center).
-				Padding(theme.SpaceTight, theme.SpaceControl, theme.SpaceTight, theme.SpaceControl).
-				Gap(theme.SpaceTight).
-				BorderWidth(1, 0, 0, 0).BorderColor(hairline).
+			ui.Row().Key("companion-cfg-global-row").
+				Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Padding(theme.SpaceTight, theme.SpaceControl, theme.SpaceTight, theme.SpaceControl), style.Gap(theme.SpaceTight), style.BorderColor(hairline), style.BorderWidth(1, 0, 0, 0)).
 				Children(func() {
-					ui.Icon(c, icons.EyeOff()).Size(theme.IconSmall, theme.IconSmall).TextColor(mutedInk).Shrink(0).AccessHidden(true)
-					ui.Text(c, labels.GlobalDisable).FontSize(labelSize).TextColor(primaryInk).
-						SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-					c.Key("companion-cfg-sw-global")
-					toggle.Switch(c, &state.globalSwitch.val, toggle.SwitchOptions{
+					ui.Icon(icons.EyeOff()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.TextColor(mutedInk), style.NoShrink(true)).AccessHidden(true)
+					ui.Text(labels.GlobalDisable).Style(style.FontSize(labelSize), style.TextColor(primaryInk), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
+					value := ui.NewSignal(state.globalSwitch.val)
+					toggle.Switch(value, toggle.SwitchOptions{
 						Label:        labels.GlobalDisable,
 						ReduceMotion: reduced,
-					}).OnChange(func() {
+					}).Key("companion-cfg-sw-global").OnChange(func() {
 						if !available() {
 							state.globalSwitch.reset()
 							return
 						}
+						defer state.content.Refresh()
+						state.globalSwitch.val = value.Peek()
 						if state.globalSwitch.val != prefs.GlobalDisabled {
 							prefs.GlobalDisabled = state.globalSwitch.val
 							state.globalSwitch.lastHost = state.globalSwitch.val
@@ -188,23 +182,4 @@ func renderCompanionConfigPopover(
 				})
 		})
 	})
-	if popup.Valid() {
-		ptok := theme.TokensOf(c)
-		popup.Gap(4).MaxWidthPercent(90).Radius(ptok.Radius.Card).
-			Label(labels.SettingsTitle).TabStop(true).FocusRing(false)
-	}
-	if popup.Dismissed() {
-		fromSettings := state.configOpenedBySettings
-		state.configOpenedBySettings = false
-		state.wasConfigOpen = false
-		state.reorder.Cancel()
-		state.resetSwitchSlots()
-		if !popup.PressedOutside() && available() {
-			if fromSettings {
-				state.settingsHandle.Focus(c)
-			} else {
-				state.anchorHandle.Focus(c)
-			}
-		}
-	}
 }

@@ -83,13 +83,17 @@ func isPreviewableKind(kind FileKind) bool {
 type FileDocument struct {
 	// Path is the literal workspace path displayed in the header and reported in callbacks.
 	Path string
-	// Revision identifies the current content version. Updating Revision (or Path)
-	// reloads the internal Markdown or Code editor buffers; leaving both unchanged
-	// preserves in-progress edits and undo history across repaints.
+	// Revision identifies the current content version. Changing Path or Revision
+	// reloads the document. In FilesPanel, a new revision confirming the last
+	// OnSave on the same path and kind keeps the editor and undo history.
 	Revision string
 	// Content holds the UTF-8 document text for Markdown, Code, HTML, or text-backed
 	// image files (such as SVG).
 	Content string
+	// Draft optionally restores unsaved editor text against Content, including
+	// an empty draft. Supply an immutable value. It is read only when loading
+	// a document, never to replace live edits or acknowledge a save.
+	Draft *string
 	// Language optionally names the syntax language for CodeEditor; when empty,
 	// language is inferred from Path.
 	Language string
@@ -141,6 +145,11 @@ type FilesData struct {
 // Its zero value is ready to use; keep one instance per mounted panel and
 // window, and call Close when discarding it. Do not copy after first use.
 type FilesState struct {
+	panelUpdates
+	documentRoot string
+	codeHandle   ui.Element
+	focusCode    bool
+	cancelSave   func()
 	// Tree retains virtualized outline state, search query, expansion, and reads.
 	Tree filetree.State
 	// SelectedPath records the literal path of the most recently selected file.
@@ -161,17 +170,17 @@ type FilesState struct {
 	// ImageViewer retains modal lightbox state for FileKindImage previews.
 	ImageViewer imageviewer.State
 	// Scroll retains scroll position for non-editor preview surfaces.
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 
 	fallbackPrefs     FilesPrefs
 	editorMenu        filesEditorMenuBools
-	rootHandle        ui.Handle
-	viewerHandle      ui.Handle
-	dockedTreeHandle  ui.Handle
-	treeToggleHandle  ui.Handle
-	treeDividerHandle ui.Handle
-	searchHandle      ui.Handle
-	tabStripHandle    ui.Handle
+	rootHandle        ui.Element
+	viewerHandle      ui.Element
+	dockedTreeHandle  ui.Element
+	treeToggleHandle  ui.Element
+	treeDividerHandle ui.Element
+	searchHandle      ui.Element
+	tabStripHandle    ui.Element
 	lastPanelW        float32
 	lastViewerH       float32
 	lastViewerW       float32
@@ -193,6 +202,7 @@ type FilesState struct {
 	mdModeSel            string
 	dualModeSel          string
 
+	submitted           *filesSave
 	autoSavePending     bool
 	autoSavePath        string
 	autoSaveKind        FileKind
@@ -210,14 +220,13 @@ type FilesState struct {
 	savedExpanded      map[string]bool
 	hasSyncedTree      bool
 
-	lastDocPath      string
-	hasLastDocPath   bool
-	mdSyncedKey      filesDocSyncKey
-	hasMDSynced      bool
-	codeSyncedKey    filesDocSyncKey
-	hasCodeSynced    bool
-	lastCodeBuf      *editor.Buffer
-	lastCodeVer      uint64
+	lastDocPath    string
+	hasLastDocPath bool
+	mdSyncedKey    filesDocSyncKey
+	hasMDSynced    bool
+	codeSyncedKey  filesDocSyncKey
+	hasCodeSynced  bool
+	fileEdits
 	lastImagePath    string
 	hasLastImageRev  bool
 	seenRevealSeq    uint64
@@ -234,6 +243,10 @@ type filesTabWidthCache struct {
 // FilesOptions configures layout width, persistent preferences, read-only
 // behavior, syntax styling, motion reduction, and host callbacks for FilesPanel.
 type FilesOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (FilesData, FilesOptions)
+
 	// Prefs optionally supplies caller-owned persistent layout and editor
 	// preferences shared across FilesPanel and FileView. When nil, FilesPanel
 	// uses an internal per-state fallback.
@@ -285,6 +298,8 @@ type FilesOptions struct {
 	OnOpenInTab func(path string)
 	// OnChange reports user edits to Markdown or Code documents with the current text.
 	OnChange func(path, content string)
+	// OnLink receives Markdown links for host navigation. With no handler they are inert.
+	OnLink func(target string)
 	// OnSave reports a save intent for editable Markdown or Code documents.
 	OnSave func(path, content string)
 	// OnReadDir forwards lazy directory expansion requests from the embedded FileTree.
@@ -308,7 +323,11 @@ func (s *FilesState) Close() {
 	if s == nil {
 		return
 	}
+	s.discardComposition()
+	s.submitted = nil
 	s.Tree.CancelReads()
+	s.hasSyncedTree = false
+	retireEditor(s.codeHandle)
 	s.Markdown.Close()
 	s.ImageViewer.Close()
 	s.narrowTreeView = false
@@ -372,7 +391,59 @@ func applyEditorStatePrefs(ed *editor.State, p FilesEditorPrefs) {
 	ed.TabSize = normalizeFilesTabSize(p.TabSize)
 }
 
+type filesSave struct {
+	key     filesDocSyncKey
+	content string
+}
+
+func (s *FilesState) saveDocument(key filesDocSyncKey, content string, send func(string, string)) {
+	s.cancelAutoSave()
+	if s.marked != nil {
+		return
+	}
+	// The host can publish the new revision from inside OnSave.
+	s.submitted = &filesSave{key, content}
+	send(key.path, content)
+}
+
+// Only the next revision of this document can confirm the submitted text.
+// An edit made while waiting for confirmation remains dirty.
+func (s *FilesState) acceptSave(doc *FileDocument) {
+	save := s.submitted
+	if save == nil {
+		return
+	}
+	if doc == nil || doc.Loading || doc.Error != "" || doc.TooLarge || save.key.path != doc.Path || save.key.kind != resolveDocumentKind(doc) {
+		s.submitted = nil
+		return
+	}
+	if doc.Revision == save.key.revision {
+		return
+	}
+	s.submitted = nil
+	if doc.Content != save.content {
+		return
+	}
+	if save.key.kind == FileKindMarkdown {
+		if s.hasMDSynced && s.mdSyncedKey == save.key {
+			s.mdSyncedKey.revision = doc.Revision
+			if s.marked == nil && s.Markdown.Markdown() == save.content {
+				s.Markdown.MarkSaved()
+			}
+		}
+	} else if buf := s.Code.Buffer; s.hasCodeSynced && s.codeSyncedKey == save.key && buf != nil {
+		s.codeSyncedKey.revision = doc.Revision
+		if s.marked == nil && buf.String() == save.content {
+			buf.MarkSaved()
+		}
+	}
+}
+
 func (s *FilesState) cancelAutoSave() {
+	if s.cancelSave != nil {
+		s.cancelSave()
+		s.cancelSave = nil
+	}
 	s.autoSavePending = false
 	s.autoSavePath = ""
 	s.autoSaveKind = FileKindAuto
@@ -380,8 +451,9 @@ func (s *FilesState) cancelAutoSave() {
 	s.autoSaveDue = time.Time{}
 }
 
-func (s *FilesState) scheduleAutoSave(c *ui.Context, autoSave bool, docPath string, kind FileKind, dirty, readOnly bool) {
-	if !autoSave || readOnly || docPath == "" || !dirty {
+func (s *FilesState) scheduleAutoSave(autoSave bool, docPath string, kind FileKind, dirty, readOnly bool) {
+	c := ui.Current()
+	if c.WindowHidden().Peek() || s.marked != nil || !autoSave || readOnly || docPath == "" || !dirty {
 		s.cancelAutoSave()
 		return
 	}
@@ -390,11 +462,14 @@ func (s *FilesState) scheduleAutoSave(c *ui.Context, autoSave bool, docPath stri
 	s.autoSaveKind = kind
 	s.autoSaveReadOnly = false
 	s.autoSaveDue = c.Now().Add(filesAutoSaveDelay)
-	c.After(filesAutoSaveDelay)
+	if s.cancelSave != nil {
+		s.cancelSave()
+	}
+	s.cancelSave = c.After(filesAutoSaveDelay, s.Refresh)
 }
 
 func (s *FilesState) pendingAutoSaveContent() (string, bool) {
-	if !s.autoSavePending || s.autoSavePath == "" || s.autoSaveReadOnly {
+	if s.marked != nil || !s.autoSavePending || s.autoSavePath == "" || s.autoSaveReadOnly {
 		return "", false
 	}
 	if s.autoSaveKind == FileKindMarkdown {
@@ -465,7 +540,8 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) 
 	}
 	if kind == FileKindMarkdown {
 		if !state.hasMDSynced || state.mdSyncedKey != key {
-			state.Markdown.SetMarkdown(doc.Content)
+			state.marked = nil
+			doc.loadMarkdown(&state.Markdown)
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
 		}
@@ -484,20 +560,34 @@ func showsCodeEditor(doc *FileDocument, kind FileKind, previewMode bool) bool {
 	return threadcore.ShowsCodeEditor(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary, previewMode)
 }
 
+func (doc *FileDocument) loadMarkdown(state *markdowneditor.State) {
+	if doc.Draft == nil {
+		state.SetMarkdown(doc.Content)
+		return
+	}
+	state.RestoreDraft(doc.Content, *doc.Draft)
+}
+
+func (doc *FileDocument) newCodeBuffer() *editor.Buffer {
+	buf := editor.NewBuffer(doc.Content)
+	if doc.Draft != nil && *doc.Draft != doc.Content {
+		buf.Set(*doc.Draft)
+	}
+	if lang := resolveCodeLanguage(doc.Path, doc.Language); lang != nil {
+		buf.SetLanguage(lang)
+	}
+	return buf
+}
+
 func ensureFilesCodeBuffer(state *FilesState, doc *FileDocument, key filesDocSyncKey) {
 	if state.hasCodeSynced && state.codeSyncedKey == key && state.Code.Buffer != nil {
 		return
 	}
-	buf := editor.NewBuffer(doc.Content)
-	if lang := resolveCodeLanguage(doc.Path, doc.Language); lang != nil {
-		buf.SetLanguage(lang)
-	}
-	buf.MarkSaved()
+	buf := doc.newCodeBuffer()
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
-	state.lastCodeBuf = buf
-	state.lastCodeVer = buf.Version()
+	state.fileEdits = fileEdits{lastCodeBuf: buf, lastCodeVer: buf.Version()}
 }
 
 func resolveCodeLanguage(filePath, explicit string) *editor.Language {

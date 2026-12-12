@@ -1,6 +1,7 @@
 package threadpanel
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -22,11 +23,11 @@ type PanelFeedbackBarOptions struct {
 // theme-aware top seam divider, single-line RoleStatus text, and an optional
 // mini dismiss button. Returns a zero-height hidden placeholder when message is
 // empty.
-func PanelFeedbackBar(c *ui.Context, message string, o PanelFeedbackBarOptions) ui.Element {
+func PanelFeedbackBar(message string, o PanelFeedbackBarOptions) ui.Element {
 	if message == "" {
-		return ui.Box(c).Size(0, 0).Hidden(true).AccessHidden(true)
+		return ui.Box().Style(s.Width(0), s.Height(0)).Hidden(true).AccessHidden(true)
 	}
-	tok := theme.TokensOf(c)
+	edge := theme.Color(func(t *theme.Tokens) s.Color { return seamdivider.SeamColor(*t) })
 	var actions func()
 	if o.OnDismiss != nil {
 		actions = func() {
@@ -34,21 +35,19 @@ func PanelFeedbackBar(c *ui.Context, message string, o PanelFeedbackBarOptions) 
 			if dismissLabel == "" {
 				dismissLabel = "Dismiss"
 			}
-			button.IconButton(c.Key("dismiss"), dismissLabel, icons.X(), button.Style{
+			onPanelClick(button.IconButton(dismissLabel, icons.X(), button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Mini,
 				ReduceMotion: o.ReduceMotion,
-			}).OnClick(o.OnDismiss)
+			}).Key("dismiss"), o.OnDismiss)
 		}
 	}
-	return surface.Banner(c, surface.BannerOptions{
+	return surface.Banner(surface.BannerOptions{
 		Tone:       surface.BannerNeutral,
 		HideIcon:   true,
 		Borderless: true,
 		Message:    message,
 		Actions:    actions,
 		Role:       ui.RoleStatus,
-	}).FillWidth().Height(26).Shrink(0).Justify(ui.SpaceBetween).
-		Padding(0, theme.SpaceTight).Background(tok.Surface.Subtle).
-		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(seamdivider.SeamColor(tok))
+	}).Style(s.Width(s.Fill)).Style(s.Height(26)).Style(s.NoShrink(true)).Style(s.Justify(s.SpaceBetween)).Style(s.Padding(0, theme.SpaceTight)).Style(s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle }))).Style(s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Style(s.BorderColor(edge))
 }

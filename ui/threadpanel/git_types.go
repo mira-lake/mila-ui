@@ -197,8 +197,9 @@ type GitData struct {
 }
 
 // GitState holds caller-owned interactive state for one mounted GitPanel
-// instance. Its zero value is ready to use and requires no Close call.
+// instance. Its zero value is ready to use.
 type GitState struct {
+	panelUpdates
 	// SelectedSHA identifies the currently inspected commit.
 	SelectedSHA string
 	// CommitMessage binds the commit message editor when ShowCommitBox is true.
@@ -214,16 +215,16 @@ type GitState struct {
 	// List retains native selection and focus state for the commit timeline rail.
 	List list.State
 	// Scroll retains the vertical scroll offset of the summary and commit pane.
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 	// DetailScroll retains the vertical scroll offset of the commit detail pane.
-	DetailScroll ui.ScrollState
+	DetailScroll *ui.ScrollState
 	// DetailOpen tracks narrow-mode drill-down into the selected commit detail.
 	DetailOpen bool
 
 	baseSelected      string
 	actionMenu        menu.ActionMenuState
-	viewportHandle    ui.Handle
-	commitsListHandle ui.Handle
+	viewportHandle    ui.Element
+	commitsListHandle ui.Element
 	autoCommitsLimit  int
 	previewSHA        string
 	previewFile       string
@@ -232,6 +233,14 @@ type GitState struct {
 	previewDiff       editor.DiffState
 	relTimeWidthCache textmeasure.Table
 	tnumMetrics       gitTnumMetricsCache
+}
+
+// Close dismisses the Git actions menu and releases its resources.
+// It is safe to call on a nil receiver or more than once.
+func (s *GitState) Close() {
+	if s != nil {
+		s.actionMenu.Close()
+	}
 }
 
 type gitTnumMetricsCache struct {
@@ -266,6 +275,10 @@ type gitPreviewKey struct {
 // GitOptions configures layout mode, accessibility metadata, motion preference,
 // and intent callbacks for GitPanel.
 type GitOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (GitData, GitOptions)
+
 	// Width is the bounded container width in DIPs. Values at or above
 	// WideSplitThreshold enable the side-by-side master-detail layout.
 	Width float32
@@ -281,6 +294,10 @@ type GitOptions struct {
 	FitViewport bool
 	// OnSelectBase fires when the user picks a different comparison base ID.
 	OnSelectBase func(id string)
+	// ValidateCommitMessage returns the reason that blocks the primary
+	// action, or an empty string to allow it. It runs on committed text
+	// when ShowCommitBox is true and the action is available.
+	ValidateCommitMessage func(string) string
 	// OnPrimaryAction fires when the primary button is clicked, supplying
 	// PrimaryAction.ID and the current GitState.CommitMessage.
 	OnPrimaryAction func(actionID, message string)

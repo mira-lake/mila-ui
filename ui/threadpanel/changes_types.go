@@ -158,6 +158,7 @@ type ChangesData struct {
 // ChangesState retains caller-owned interactive state for one ChangesPanel instance.
 // Its zero value is ready to use; keep one instance per mounted panel and window.
 type ChangesState struct {
+	panelUpdates
 	// SelectedPath is the literal path of the currently focused or navigated file.
 	SelectedPath string
 	// FilterQuery is the case-insensitive path substring query entered in the file index search box.
@@ -181,9 +182,9 @@ type ChangesState struct {
 	// DiffState is retained for compatibility with callers inspecting layout state.
 	DiffState editor.DiffState
 	// Scroll retains scroll position for the continuous multi-file diff stream.
-	Scroll ui.ScrollState
+	Scroll *ui.ScrollState
 	// ListScroll retains scroll position for the right-side file index container.
-	ListScroll ui.ScrollState
+	ListScroll *ui.ScrollState
 
 	fallbackPrefs        ChangesPrefs
 	selectedStaged       bool
@@ -202,9 +203,9 @@ type ChangesState struct {
 	jumpQuery            string
 	jumpSelectedID       string
 	jumpList             list.State
-	jumpInputHandle      ui.Handle
-	indexToggleHandle    ui.Handle
-	indexDividerHandle   ui.Handle
+	jumpInputHandle      ui.Element
+	indexToggleHandle    ui.Element
+	indexDividerHandle   ui.Element
 	groupByFolderChecked bool
 	separateNoiseChecked bool
 	lastPanelW           float32
@@ -214,8 +215,8 @@ type ChangesState struct {
 	stagedList           list.State
 	unstagedList         list.State
 	noiseList            list.State
-	notesScroll          ui.ScrollState
-	rootHandle           ui.Handle
+	notesScroll          *ui.ScrollState
+	rootHandle           ui.Element
 	pendingJumpKey       threadcore.ChangeEntryKey
 	pendingScrollFileKey threadcore.ChangeEntryKey
 	pendingScrollLine    int
@@ -232,12 +233,16 @@ type ChangesState struct {
 	draftEnd             int
 	draftText            string
 	draftFocusPending    bool
-	draftInputHandle     ui.Handle
+	draftInputHandle     ui.Element
 }
 
 // ChangesOptions configures layout width, persistent preferences, accessible
 // labeling, motion reduction, and host callbacks for ChangesPanel.
 type ChangesOptions struct {
+	// Snapshot optionally reads live host data and options. Its result replaces
+	// both static arguments. Publish in-place changes through a signal.
+	Snapshot func() (ChangesData, ChangesOptions)
+
 	// Prefs optionally supplies caller-owned persistent diff and file-index view
 	// preferences. When nil, ChangesPanel uses an internal per-state fallback.
 	Prefs *ChangesPrefs
@@ -325,6 +330,7 @@ func (s *ChangesState) SetViewed(path, revision string, viewed bool) {
 	if s == nil {
 		return
 	}
+	defer s.Refresh()
 	s.reviewTracker.SetViewed(&s.ViewedRevisions, path, revision, viewed)
 }
 
@@ -354,6 +360,7 @@ func (s *ChangesState) SetExpanded(path string, expanded bool) {
 	if s == nil {
 		return
 	}
+	defer s.Refresh()
 	s.reviewTracker.SetExpanded(&s.Expanded, path, expanded)
 }
 
@@ -362,9 +369,10 @@ func (s *ChangesState) ExpandAll(files []ChangeFile) {
 	if s == nil {
 		return
 	}
+	defer s.Refresh()
 	for i := range files {
 		if files[i].Path != "" {
-			s.SetExpanded(files[i].Path, true)
+			s.reviewTracker.SetExpanded(&s.Expanded, files[i].Path, true)
 		}
 	}
 }
@@ -374,9 +382,10 @@ func (s *ChangesState) CollapseAll(files []ChangeFile) {
 	if s == nil {
 		return
 	}
+	defer s.Refresh()
 	for i := range files {
 		if files[i].Path != "" {
-			s.SetExpanded(files[i].Path, false)
+			s.reviewTracker.SetExpanded(&s.Expanded, files[i].Path, false)
 		}
 	}
 }

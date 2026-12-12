@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
@@ -22,7 +23,6 @@ import (
 )
 
 func renderChangesJumpPopover(
-	c *ui.Context,
 	anchor ui.Element,
 	state *ChangesState,
 	prefs *ChangesPrefs,
@@ -37,177 +37,190 @@ func renderChangesJumpPopover(
 		closeQuickJump(state)
 	}
 	popW := min(float32(320), max(float32(220), panelWidth-24))
-	surface.PopoverWith(c.Key("jump-popover"), anchor, &state.jumpOpen, surface.PopoverOptions{
+	surface.PopoverWith(anchor, fieldSignal(&state.jumpOpen), surface.PopoverOptions{
 		Placement: surface.PlacementBelowEnd,
 		Width:     popW,
 		Padding:   theme.SpaceTight,
 		Gap:       theme.SpaceMicro,
 	}, func() {
-		matches := filterChangeFiles(data.Files, prefs.HideTests, state.jumpQuery)
-		items := make([]list.Item, 0, len(matches))
-		fileByID := make(map[string]ChangeFile, len(matches))
-		seen := make(map[string]bool, len(matches))
-		for _, f := range matches {
-			if f.Path == "" {
-				continue
-			}
-			id := threadPanelSafeKey("jump-", threadcore.ChangeFileElementKey(changeFileKey(f, data.AllowStaging, dupPaths)))
-			if seen[id] {
-				continue
-			}
-			seen[id] = true
-			file := f
-			fileByID[id] = file
-			name, dir := pathcore.SplitDisplayPath(file.Path)
-			if name == "" {
-				name = file.Path
-			}
-			viewed := state.isFileViewed(file)
-			items = append(items, list.Item{
-				ID:      id,
-				Title:   name,
-				Context: dir,
-				Leading: func() {
-					palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
-				},
-				Trailing: func() {
-					renderIndexTrailing(c, file, viewed)
-				},
-			})
-		}
-
-		jumpTo := func(id string) {
-			if file, ok := fileByID[id]; ok {
-				state.jumpOpen = false
-				jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
-			}
-		}
-
-		placeholder := panelText(c, "threadPanelChangesJumpPlaceholder", nil)
-		searchEl := input.SearchInput(c.Key("jump-search"), &state.jumpQuery, input.SearchOptions{
-			Label:        panelText(c, "threadPanelChangesJumpToFile", nil),
+		query := fieldSignal(&state.jumpQuery)
+		var submit func()
+		placeholder := panelText("threadPanelChangesJumpPlaceholder", nil)
+		searchEl := input.SearchInput(query, input.SearchOptions{
+			Label:        panelText("threadPanelChangesJumpToFile", nil),
 			Placeholder:  placeholder,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
-		}).Bind(&state.jumpInputHandle).OnSubmit(func() {
-			if len(items) == 0 {
-				return
+		})
+		searchEl.Key("jump-search").Ref(&state.jumpInputHandle)
+		searchEl.OnSubmit(func() {
+			if submit != nil {
+				submit()
 			}
-			targetID := items[0].ID
-			if state.jumpSelectedID != "" {
-				if _, ok := fileByID[state.jumpSelectedID]; ok {
-					targetID = state.jumpSelectedID
-				}
-			}
-			jumpTo(targetID)
 		})
 		if state.jumpJustOpened {
-			searchEl.Focus()
+			focusWhenMounted(searchEl.Element)
 			state.jumpJustOpened = false
 		}
 
-		selectedID := state.jumpSelectedID
-		if _, ok := fileByID[selectedID]; !ok && len(items) > 0 {
-			selectedID = items[0].ID
-		}
-		listEl := list.List(c.Key("jump-list"), &state.jumpList, items, list.Options{
-			Label:         panelText(c, "threadPanelChangesJumpToFile", nil),
-			SelectedID:    selectedID,
-			EmptyMessage:  panelText(c, "threadPanelChangesEmpty", nil),
-			TrailingWidth: changesJumpStatsSlotWidth,
-			OnSelect: func(id string) {
-				state.jumpSelectedID = id
-			},
-			OnActivate: jumpTo,
+		ui.DynamicOn(query.Get, func(q string) {
+			matches := filterChangeFiles(data.Files, prefs.HideTests, q)
+			items := make([]list.Item, 0, len(matches))
+			fileByID := make(map[string]ChangeFile, len(matches))
+			seen := make(map[string]bool, len(matches))
+			for _, f := range matches {
+				if f.Path == "" {
+					continue
+				}
+				id := threadPanelSafeKey("jump-", threadcore.ChangeFileElementKey(changeFileKey(f, data.AllowStaging, dupPaths)))
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				file := f
+				fileByID[id] = file
+				name, dir := pathcore.SplitDisplayPath(file.Path)
+				if name == "" {
+					name = file.Path
+				}
+				viewed := state.isFileViewed(file)
+				items = append(items, list.Item{
+					ID:      id,
+					Title:   name,
+					Context: dir,
+					Leading: func() {
+						palette.DrawFile(file.Path, theme.IconSmall, theme.Tint{})
+					},
+					Trailing: func() {
+						renderIndexTrailing(file, viewed)
+					},
+				})
+			}
+
+			jumpTo := func(id string) {
+				if file, ok := fileByID[id]; ok {
+					defer state.Refresh()
+					state.jumpOpen = false
+					jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
+				}
+			}
+
+			submit = func() {
+				if len(items) == 0 {
+					return
+				}
+				targetID := items[0].ID
+				if state.jumpSelectedID != "" {
+					if _, ok := fileByID[state.jumpSelectedID]; ok {
+						targetID = state.jumpSelectedID
+					}
+				}
+				jumpTo(targetID)
+			}
+			selectedID := state.jumpSelectedID
+			if _, ok := fileByID[selectedID]; !ok && len(items) > 0 {
+				selectedID = items[0].ID
+			}
+			listEl := list.List(&state.jumpList, items, list.Options{
+				Label:         panelText("threadPanelChangesJumpToFile", nil),
+				SelectedID:    selectedID,
+				EmptyMessage:  panelText("threadPanelChangesEmpty", nil),
+				TrailingWidth: changesJumpStatsSlotWidth,
+				OnSelect: func(id string) {
+					state.jumpSelectedID = id
+				},
+				OnActivate: jumpTo,
+			}).Key("jump-list")
+			listEl.Style(s.MaxHeight(changesJumpListMaxHeight))
 		})
-		listEl.MaxHeight(changesJumpListMaxHeight)
 	})
 }
 
 func renderChangesIndexPane(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
 	o ChangesOptions,
-	filtered []ChangeFile,
+	query *ui.Signal[string],
+	matches ui.Reader[[]ChangeFile],
 	dupPaths map[string]bool,
 	palette icons.FileTypePalette,
 	reduced bool,
 ) {
-	tok := theme.TokensOf(c)
-	filterLabel := panelText(c, "threadPanelChangesFilter", nil)
-	modeLabel := panelText(c, "threadPanelChangesListMode", nil)
+	tok := *theme.TokensOf().Peek()
+	filterLabel := panelText("threadPanelChangesFilter", nil)
+	modeLabel := panelText("threadPanelChangesListMode", nil)
 	modeIcon := icons.List()
 	if prefs.ListMode {
-		modeLabel = panelText(c, "threadPanelChangesTreeMode", nil)
+		modeLabel = panelText("threadPanelChangesTreeMode", nil)
 		modeIcon = icons.FolderTree()
 	}
 
-	ui.Row(c.Key("index-header")).FillWidth().Height(changesIndexHeaderHeight).Shrink(0).MinWidth(0).
-		Padding(0, theme.SpaceMicro).Gap(theme.SpaceHairline).AlignItems(ui.Center).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		input.SearchInput(c.Key("index-filter"), &state.FilterQuery, input.SearchOptions{
+	ui.Row().Key("index-header").Style(s.Width(s.Fill), s.Height(changesIndexHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		input.SearchInput(query, input.SearchOptions{
 			Label:        filterLabel,
 			Placeholder:  filterLabel,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
-		}).Grow(1).MinWidth(0)
-		button.IconButton(c.Key("index-mode"), modeLabel, modeIcon, button.Style{
+		}).Key("index-filter").Style(s.Grow(1)).Style(s.MinWidth(0))
+		onPanelClick(button.IconButton(modeLabel, modeIcon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			ReduceMotion: reduced,
-		}).Tooltip(modeLabel).OnClick(func() {
+		}).Key("index-mode").Tooltip(modeLabel), func() {
+			defer state.Refresh()
 			prefs.ListMode = !prefs.ListMode
 			notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 		})
 	})
 
-	if len(filtered) == 0 {
-		ui.Column(c.Key("index-empty")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-			renderEmptyPanelState(c, icons.Filter(), panelText(c, "threadPanelChangesEmpty", nil), "")
-		})
-		return
-	}
+	ui.DynamicOn(query.Get, func(_ string) {
+		filtered := matches.Peek()
+		if len(filtered) == 0 {
+			ui.Column().Key("index-empty").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				renderEmptyPanelState(icons.Filter(), panelText("threadPanelChangesEmpty", nil), "")
+			})
+			return
+		}
 
-	separateNoise := prefs.SeparateNoiseFiles()
-	normalFiles, noiseFiles := splitNoiseChangeFiles(filtered, separateNoise)
-	staged, unstaged := partitionChangeFiles(normalFiles)
-	hasNoise := separateNoise && len(noiseFiles) > 0
+		separateNoise := prefs.SeparateNoiseFiles()
+		normalFiles, noiseFiles := splitNoiseChangeFiles(filtered, separateNoise)
+		staged, unstaged := partitionChangeFiles(normalFiles)
+		hasNoise := separateNoise && len(noiseFiles) > 0
 
-	ui.Scroll(c.Key("index-scroll")).TrackScroll(&state.ListScroll).
-		FillWidth().Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c.Key("index-content")).FillWidth().MinWidth(0).Padding(theme.SpaceMicro, 0).Children(func() {
-			if data.AllowStaging && len(staged) > 0 {
-				renderIndexGroup(c, state, prefs, data, o, "staged", panelText(c, "threadPanelChangesStaged", nil),
-					state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise, reduced)
-				if len(unstaged) > 0 {
-					renderIndexGroup(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesUnstaged", nil),
-						state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise, reduced)
+		ui.ScrollView().Key("index-scroll").TrackScroll(scrollState(&state.ListScroll)).
+			Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+			ui.Column().Key("index-content").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, 0)).Children(func() {
+				if data.AllowStaging && len(staged) > 0 {
+					renderIndexGroup(state, prefs, data, o, "staged", panelText("threadPanelChangesStaged", nil),
+						state.StagedOpen, staged, &state.stagedTree, &state.stagedList, dupPaths, palette, len(unstaged) == 0 && !hasNoise, reduced)
+					if len(unstaged) > 0 {
+						renderIndexGroup(state, prefs, data, o, "unstaged", panelText("threadPanelChangesUnstaged", nil),
+							state.UnstagedOpen, unstaged, &state.unstagedTree, &state.unstagedList, dupPaths, palette, !hasNoise, reduced)
+					}
+				} else {
+					if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
+						state.stagedTree.sync("staged", nil)
+					}
+					if len(normalFiles) > 0 {
+						renderIndexCollection(state, prefs, data, o, "unstaged", panelText("threadPanelChangesIndexLabel", nil),
+							normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false, reduced)
+					}
 				}
-			} else {
-				if state.stagedTree.initialized && len(state.stagedTree.snapshot) > 0 {
-					state.stagedTree.sync("staged", nil)
-				}
-				if len(normalFiles) > 0 {
-					renderIndexCollection(c, state, prefs, data, o, "unstaged", panelText(c, "threadPanelChangesIndexLabel", nil),
-						normalFiles, &state.unstagedTree, &state.unstagedList, dupPaths, palette, false, reduced)
-				}
-			}
 
-			if hasNoise {
-				noiseTitle := panelText(c, "threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
-				renderIndexGroup(c, state, prefs, data, o, "noise", noiseTitle,
-					&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true, reduced)
-			} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
-				state.noiseTree.sync("noise", nil)
-			}
+				if hasNoise {
+					noiseTitle := panelText("threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
+					renderIndexGroup(state, prefs, data, o, "noise", noiseTitle,
+						&state.NoiseGroupOpen, noiseFiles, &state.noiseTree, &state.noiseList, dupPaths, palette, true, reduced)
+				} else if state.noiseTree.initialized && len(state.noiseTree.snapshot) > 0 {
+					state.noiseTree.sync("noise", nil)
+				}
+			})
 		})
 	})
 }
 
 func renderIndexGroup(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
@@ -221,30 +234,29 @@ func renderIndexGroup(
 	palette icons.FileTypePalette,
 	isLast, reduced bool,
 ) {
-	tok := theme.TokensOf(c)
+	tok := *theme.TokensOf().Peek()
 	countText := strconv.Itoa(len(files))
-	section := card.ExpandableCard(c.Key("idx-group-"+groupID), open, card.ExpandableCardOptions{
+	section := card.ExpandableCard(fieldSignal(open), card.ExpandableCardOptions{
 		Title:             title,
 		Flat:              true,
 		LeadingDisclosure: true,
 		ReduceMotion:      reduced,
 		Summary: func() {
 			if groupID != "noise" {
-				ui.Text(c, countText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+				ui.Text(countText).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
 			}
 		},
 	}, func() {
-		ui.Column(c).MinWidth(0).Margin(0, -theme.SpaceTight).Children(func() {
-			renderIndexCollection(c, state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true, reduced)
+		ui.Column().Style(s.MinWidth(0), s.Margin(0, -theme.SpaceTight)).Children(func() {
+			renderIndexCollection(state, prefs, data, o, groupID, title, files, tree, listState, dupPaths, palette, true, reduced)
 		})
-	})
+	}).Key("idx-group-" + groupID)
 	if isLast {
-		section.BorderWidth(0)
+		section.Style(s.BorderWidth(0))
 	}
 }
 
 func renderIndexCollection(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
@@ -258,25 +270,23 @@ func renderIndexCollection(
 	inGroup, reduced bool,
 ) {
 	if prefs.ListMode {
-		renderIndexFlatList(c, state, prefs, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
+		renderIndexFlatList(state, prefs, data, o, groupID, label, files, listState, dupPaths, palette, inGroup)
 		return
 	}
-	renderIndexTree(c, state, prefs, data, o, groupID, label, files, tree, dupPaths, reduced)
+	renderIndexTree(state, prefs, data, o, groupID, label, files, tree, dupPaths, reduced)
 }
 
-func renderIndexTrailing(c *ui.Context, file ChangeFile, viewed bool) {
-	tok := theme.TokensOf(c)
-	ui.Row(c.Key("trailing")).AlignItems(ui.Center).Justify(ui.End).Gap(theme.SpaceHairline).Children(func() {
-		diffviewer.DiffStats(c.Key("stats"), changeFileStatsOptions(file)).Shrink(0)
+func renderIndexTrailing(file ChangeFile, viewed bool) {
+	tok := *theme.TokensOf().Peek()
+	ui.Row().Key("trailing").Style(s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceHairline)).Children(func() {
+		diffviewer.DiffStats(changeFileStatsOptions(file)).Key("stats").Style(s.NoShrink(true))
 		if viewed {
-			ui.Icon(c, icons.Check()).Size(theme.IconSmall-2, theme.IconSmall-2).
-				TextColor(tok.Status.Success.Text).Shrink(0).AccessHidden(true)
+			ui.Icon(icons.Check()).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Status.Success.Text), s.NoShrink(true)).AccessHidden(true)
 		}
 	})
 }
 
 func renderIndexTree(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
@@ -308,7 +318,7 @@ func renderIndexTree(
 		}
 	}
 
-	filetree.FileTree(c.Key("tree-"+groupID), &tree.state, filetree.Options{
+	filetree.FileTree(&tree.state, filetree.Options{
 		Label:         label,
 		RootPath:      data.RootPath,
 		HideHeader:    true,
@@ -321,26 +331,25 @@ func renderIndexTree(
 		TrailingWidth: changesIndexStatsSlotWidth,
 		OnOpenInTab:   openInTab,
 		OnActivate: func(item filetree.Item, _ bool) {
+			defer state.Refresh()
 			if file, ok := tree.files[item.ID]; ok {
 				jumpToChangeFile(state, prefs, file, data.AllowStaging, dupPaths, o.OnSelectFile)
 			}
 		},
 		Trailing: func(item filetree.Item) {
 			if file, ok := tree.files[item.ID]; ok {
-				renderIndexTrailing(c, file, state.isFileViewed(file))
+				renderIndexTrailing(file, state.isFileViewed(file))
 				return
 			}
 			if count, ok := tree.counts[item.ID]; ok {
-				rowTok := theme.TokensOf(c)
-				ui.Text(c, strconv.Itoa(count)).FontSize(rowTok.Typography.Caption).
-					FontFeatures("tnum").TextColor(rowTok.Text.Muted).SingleLine()
+				rowTok := *theme.TokensOf().Peek()
+				ui.Text(strconv.Itoa(count)).Style(s.FontSize(rowTok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(rowTok.Text.Muted), s.SingleLine(true))
 			}
 		},
-	}).BorderWidth(0).Radius(0)
+	}).Key("tree-" + groupID).Style(s.BorderWidth(0)).Style(s.Radius(0))
 }
 
 func renderIndexFlatList(
-	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	data ChangesData,
@@ -372,10 +381,10 @@ func renderIndexFlatList(
 			Title:   name,
 			Context: dir,
 			Leading: func() {
-				palette.DrawFile(c, file.Path, theme.IconSmall, theme.Tint{})
+				palette.DrawFile(file.Path, theme.IconSmall, theme.Tint{})
 			},
 			Trailing: func() {
-				renderIndexTrailing(c, file, viewed)
+				renderIndexTrailing(file, viewed)
 			},
 		})
 	}
@@ -389,23 +398,25 @@ func renderIndexFlatList(
 	if inGroup {
 		padX = 0
 	}
-	ui.Column(c.Key("list-wrap-"+groupID)).FillWidth().MinWidth(0).Padding(0, padX).Children(func() {
-		list.List(c.Key("list-"+groupID), listState, items, list.Options{
+	ui.Column().Key("list-wrap-"+groupID).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, padX)).Children(func() {
+		list.List(listState, items, list.Options{
 			Label:         label,
 			SelectedID:    selectedID,
-			EmptyMessage:  panelText(c, "threadPanelChangesEmpty", nil),
+			EmptyMessage:  panelText("threadPanelChangesEmpty", nil),
 			TrailingWidth: changesIndexStatsSlotWidth,
 			OnSelect: func(id string) {
+				defer state.Refresh()
 				if f, ok := fileByPath[id]; ok {
 					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
 			OnActivate: func(id string) {
+				defer state.Refresh()
 				if f, ok := fileByPath[id]; ok {
 					jumpToChangeFile(state, prefs, f, data.AllowStaging, dupPaths, o.OnSelectFile)
 				}
 			},
-		})
+		}).Key("list-" + groupID)
 	})
 }
 

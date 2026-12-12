@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -27,9 +27,9 @@ func TestOverviewRightColumnAlignmentAcrossModesAndNoDrill(t *testing.T) {
 				if withDrill {
 					opts.OnOpenChanges = func() {}
 				}
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.Overview(c, &state, data, opts)
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) { return data, opts }})
 				}, 360, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
 				tt.Frame()
@@ -66,9 +66,9 @@ func TestOverviewRightColumnAlignmentAcrossModesAndNoDrill(t *testing.T) {
 func TestOverviewFlushLeadingMetadataAlignment(t *testing.T) {
 	var state threadpanel.OverviewState
 	data := sampleOverviewData()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
 	}, 380, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -131,9 +131,9 @@ func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(c, &state, data, opts)
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.ChangesPanel(&state, data, opts)
 	}, 760, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -144,13 +144,13 @@ func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing scope menu button")
 	}
-	tt.ClickAt(scopeBtn.Bounds.X+scopeBtn.Bounds.W/2, scopeBtn.Bounds.Y+scopeBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: scopeBtn.Bounds.X + scopeBtn.Bounds.W/2, Y: scopeBtn.Bounds.Y + scopeBtn.Bounds.H/2})
 	tt.Frame()
 	branchItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Branch vs base")
 	if !ok {
 		t.Fatal("scope menu did not populate Branch vs base item on open")
 	}
-	tt.ClickAt(branchItem.Bounds.X+branchItem.Bounds.W/2, branchItem.Bounds.Y+branchItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: branchItem.Bounds.X + branchItem.Bounds.W/2, Y: branchItem.Bounds.Y + branchItem.Bounds.H/2})
 	tt.Frame()
 	if selectedScope != threadpanel.ChangeScopeBranch {
 		t.Fatalf("OnScopeChange got %q, want %q", selectedScope, threadpanel.ChangeScopeBranch)
@@ -161,13 +161,13 @@ func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing options menu button")
 	}
-	tt.ClickAt(optBtn.Bounds.X+optBtn.Bounds.W/2, optBtn.Bounds.Y+optBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: optBtn.Bounds.X + optBtn.Bounds.W/2, Y: optBtn.Bounds.Y + optBtn.Bounds.H/2})
 	tt.Frame()
 	hideTestsItem, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Hide tests")
 	if !ok {
 		t.Fatal("options menu did not populate Hide tests switch on open")
 	}
-	tt.ClickAt(hideTestsItem.Bounds.X+hideTestsItem.Bounds.W/2, hideTestsItem.Bounds.Y+hideTestsItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: hideTestsItem.Bounds.X + hideTestsItem.Bounds.W/2, Y: hideTestsItem.Bounds.Y + hideTestsItem.Bounds.H/2})
 	tt.Frame()
 	if !prefs.HideTests || prefsChanges == 0 {
 		t.Fatalf("toggling Hide test files failed: HideTests=%v prefsChanges=%d", prefs.HideTests, prefsChanges)
@@ -199,12 +199,14 @@ func TestArtifactsPanelPreparedCacheDetectsInPlaceUpdates(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ArtifactsPanel(c, &state, data, threadpanel.ArtifactsOptions{
-			Width:        760,
-			ReduceMotion: true,
-		})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.ArtifactsPanel(&state, threadpanel.ArtifactsData{}, threadpanel.ArtifactsOptions{Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) {
+			return data, threadpanel.ArtifactsOptions{
+				Width:        760,
+				ReduceMotion: true,
+			}
+		}})
 	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -225,6 +227,7 @@ func TestArtifactsPanelPreparedCacheDetectsInPlaceUpdates(t *testing.T) {
 	// Mutate revision timestamp and title in-place; cache must detect and re-sort.
 	data.Items[0].Title = "Promoted Plan"
 	data.Items[0].Revisions[0].UpdatedAt = now.Add(-1 * time.Minute)
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 
@@ -285,7 +288,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	}
 	var state threadpanel.FilesState
 	prefs := threadpanel.FilesPrefs{TreeClosed: true}
-	baseSize := float32(14)
+	baseSize := ui.NewSignal(float32(14))
 	data := threadpanel.FilesData{
 		RootPath:  "/workspace",
 		OpenFiles: openFiles,
@@ -303,12 +306,11 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 		OnCloseFile:  func(string) {},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{
-			Mode:       theme.AppearanceDark,
-			Typography: theme.TypographyOptions{BaseSize: baseSize},
+	tt := panelTester(t, func() {
+		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
+			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.FilesPanel(c, &state, data, opts)
+		threadpanel.FilesPanel(&state, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) { return data, opts }})
 	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -328,6 +330,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	// distinct width cache entries and produce consistent geometry when toggled.
 	state.PreviewTab = true
 	state.PreviewPath = openFiles[1]
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 	previewSecond, ok := findTabAccess(visibleFileTabAccess(tt), "router_01.go")
@@ -336,6 +339,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	}
 	data.Document.Path = openFiles[1]
 	state.PreviewPath = ""
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 	activeSecond, ok := findTabAccess(visibleFileTabAccess(tt), "router_01.go")
@@ -349,11 +353,12 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	// Restore active tab to index 0 before font-size invalidation check.
 	data.Document.Path = openFiles[0]
 	state.PreviewTab = false
+	state.Refresh()
 	tt.Frame()
 	tt.Frame()
 
 	// Enlarging typography size must invalidate tabWidthCache and widen tab geometry / shrink visible count.
-	baseSize = 20
+	baseSize.Set(20)
 	tt.Frame()
 	tt.Frame()
 	largeTabs := visibleFileTabAccess(tt)
@@ -367,7 +372,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	}
 
 	// Restoring BaseSize=14 must invalidate back to the exact original layout.
-	baseSize = 14
+	baseSize.Set(14)
 	tt.Frame()
 	tt.Frame()
 	restoredTabs := visibleFileTabAccess(tt)
@@ -410,18 +415,17 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 
 	// Close() clears cached widths; rebuilding after Close() + typography change must match a fresh state.
 	state.Close()
-	baseSize = 18
+	baseSize.Set(18)
 	tt.Frame()
 	tt.Frame()
 	afterCloseTabs := visibleFileTabAccess(tt)
 
 	var freshState threadpanel.FilesState
-	freshTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{
-			Mode:       theme.AppearanceDark,
-			Typography: theme.TypographyOptions{BaseSize: baseSize},
+	freshTT := panelTester(t, func() {
+		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
+			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.FilesPanel(c, &freshState, data, opts)
+		threadpanel.FilesPanel(&freshState, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) { return data, opts }})
 	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	freshTT.SetLocale("zh-Hans")
 	freshTT.Frame()
@@ -442,7 +446,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 func collabRowShowsOverflowTooltip(t *testing.T, tt *ui.Tester, title string) bool {
 	t.Helper()
 	// Reset pointer outside rows so any previous tooltip dismisses cleanly.
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Advance(time.Second)
 
 	row, ok := tt.AccessByRole(ui.RoleTreeItem, title)
@@ -452,17 +456,22 @@ func collabRowShowsOverflowTooltip(t *testing.T, tt *ui.Tester, title string) bo
 	// Hover over the title region inside the row (past disclosure arrow + status dot).
 	hoverX := row.Bounds.X + min(float32(56), row.Bounds.W*0.45)
 	hoverY := row.Bounds.Y + row.Bounds.H/2
-	tt.Move(hoverX, hoverY)
+	tt.MoveTo(ui.Point{X: hoverX, Y: hoverY})
 	tt.Advance(800 * time.Millisecond)
 
 	shown := false
 	for _, info := range tt.AccessAll() {
-		if info.Role == ui.RoleTooltip && strings.Contains(info.Name, title) {
-			shown = true
-			break
+		if info.Role != ui.RoleTooltip {
+			continue
+		}
+		// The native tooltip exposes its label as a child text node.
+		for _, child := range tt.AccessAll() {
+			if child.Role == ui.RoleText && child.Name == title && info.Bounds.Contains(child.Bounds.Center()) {
+				shown = true
+			}
 		}
 	}
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Advance(time.Second)
 	return shown
 }
@@ -478,13 +487,14 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 			Tone:  status.SessionRunning,
 		},
 	}
-	baseSize := float32(14)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{
-			Mode:       theme.AppearanceDark,
-			Typography: theme.TypographyOptions{BaseSize: baseSize},
+	baseSize := ui.NewSignal(float32(14))
+	tt := panelTester(t, func() {
+		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
+			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			return data, threadpanel.OverviewOptions{ReduceMotion: true}
+		}})
 	}, 220, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -496,7 +506,7 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 	}
 
 	// Wide width: title fits without truncation and tooltip must disappear.
-	tt.SetSize(520, 800)
+	tt.Resize(520, 800)
 	tt.Frame()
 	tt.Frame()
 	if collabRowShowsOverflowTooltip(t, tt, title) {
@@ -504,8 +514,8 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 	}
 
 	// Borderline width where BaseSize=12 fits cleanly while BaseSize=20 overflows.
-	baseSize = 12
-	tt.SetSize(400, 800)
+	baseSize.Set(12)
+	tt.Resize(400, 800)
 	tt.Frame()
 	tt.Frame()
 	if collabRowShowsOverflowTooltip(t, tt, title) {
@@ -514,7 +524,7 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 
 	// Increase font size at the exact same panel width: cache must invalidate on size,
 	// causing the title to overflow and the tooltip to appear.
-	baseSize = 20
+	baseSize.Set(20)
 	tt.Frame()
 	tt.Frame()
 	if !collabRowShowsOverflowTooltip(t, tt, title) {
@@ -531,7 +541,7 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 	}
 
 	tt.SetZoom(1.0)
-	baseSize = 12
+	baseSize.Set(12)
 	tt.Frame()
 	tt.Frame()
 	if collabRowShowsOverflowTooltip(t, tt, title) {
@@ -585,10 +595,10 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 			Commits: makeCommits(total),
 			Now:     now,
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			ui.Box(c).Width(360).Height(900).Children(func() {
-				threadpanel.GitPanel(c, &st, data, threadpanel.GitOptions{
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box().Style(s.Width(360), s.Height(900)).Children(func() {
+				threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
 					Width:        360,
 					FitViewport:  true,
 					ReduceMotion: true,
@@ -615,10 +625,10 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 					Commits: makeCommits(total),
 					Now:     now,
 				}
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					ui.Box(c).Width(360).Height(boxH).Children(func() {
-						threadpanel.GitPanel(c, &st, data, threadpanel.GitOptions{
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+						threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
 							Width:        360,
 							FitViewport:  true,
 							ReduceMotion: true,
@@ -671,10 +681,10 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 					Commits: makeCommits(total),
 					Now:     now,
 				}
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					ui.Box(c).Width(360).Height(boxH).Children(func() {
-						threadpanel.GitPanel(c, &st, data, threadpanel.GitOptions{
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+						threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
 							Width:        360,
 							FitViewport:  true,
 							ReduceMotion: true,
@@ -744,10 +754,10 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var st threadpanel.CollaborationState
 			boxH := tc.boxH
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				ui.Box(c).Width(360).Height(boxH).Children(func() {
-					threadpanel.CollaborationPanel(c, &st, data, threadpanel.CollaborationOptions{
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+					threadpanel.CollaborationPanel(&st, data, threadpanel.CollaborationOptions{
 						FitViewport:  true,
 						ReduceMotion: true,
 					})
@@ -776,10 +786,10 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 	for _, remaining := range []float32{-20, 0, 28} {
 		var st threadpanel.CollaborationState
 		boxH := fixedUsed + remaining
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			ui.Box(c).Width(360).Height(boxH).Children(func() {
-				threadpanel.CollaborationPanel(c, &st, smallData, threadpanel.CollaborationOptions{
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+				threadpanel.CollaborationPanel(&st, smallData, threadpanel.CollaborationOptions{
 					FitViewport:  true,
 					ReduceMotion: true,
 				})
@@ -852,10 +862,10 @@ func TestViewportFitOverviewExactBoundaries(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var st threadpanel.OverviewState
 			boxH := tc.boxH
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				ui.Box(c).Width(360).Height(boxH).Children(func() {
-					threadpanel.Overview(c, &st, data5, threadpanel.OverviewOptions{
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+					threadpanel.Overview(&st, data5, threadpanel.OverviewOptions{
 						FitViewport:  true,
 						ReduceMotion: true,
 					})
@@ -892,10 +902,10 @@ func TestViewportFitOverviewExactBoundaries(t *testing.T) {
 			t.Run(fmt.Sprintf("small-total-%d-%s", n, tc.label), func(t *testing.T) {
 				var st threadpanel.OverviewState
 				boxH := tc.boxH
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					ui.Box(c).Width(360).Height(boxH).Children(func() {
-						threadpanel.Overview(c, &st, dataN, threadpanel.OverviewOptions{
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
+						threadpanel.Overview(&st, dataN, threadpanel.OverviewOptions{
 							FitViewport:  true,
 							ReduceMotion: true,
 						})

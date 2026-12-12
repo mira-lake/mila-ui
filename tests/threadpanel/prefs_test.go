@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -214,12 +215,11 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	envOpen, collabOpen := false, false
 	var history []threadpanel.CompanionPrefs
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		cards := sampleCompanionCards(c, &envOpen, &collabOpen, nil, nil)
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Box(c.Key("host")).Fill().Children(func() {
-			c.Key("comp")
-			threadpanel.CompanionPane(c, &state, threadpanel.CompanionOptions{
+	tt := panelTester(t, func() {
+		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Box().Key("host").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			threadpanel.CompanionPane(&state, threadpanel.CompanionOptions{
 				Prefs:        &prefs,
 				Cards:        cards,
 				ReduceMotion: true,
@@ -233,7 +233,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 						next.Hidden["tampered"] = true
 					}
 				},
-			})
+			}).Key("comp")
 		})
 	}, 960, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
@@ -273,7 +273,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Environment switch")
 	}
-	tt.ClickAt(envSw.Bounds.X+envSw.Bounds.W/2, envSw.Bounds.Y+envSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: envSw.Bounds.X + envSw.Bounds.W/2, Y: envSw.Bounds.Y + envSw.Bounds.H/2})
 	tt.Frame()
 	if len(history) != 3 || !history[2].Hidden["env"] {
 		t.Fatalf("expected 3rd OnPrefsChange hiding env, got %+v", history)
@@ -286,7 +286,7 @@ func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	if !ok {
 		t.Fatal("missing global disable switch")
 	}
-	tt.ClickAt(globalSw.Bounds.X+globalSw.Bounds.W/2, globalSw.Bounds.Y+globalSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: globalSw.Bounds.X + globalSw.Bounds.W/2, Y: globalSw.Bounds.Y + globalSw.Bounds.H/2})
 	tt.Frame()
 	if len(history) != 4 || !history[3].GlobalDisabled {
 		t.Fatalf("expected 4th OnPrefsChange with GlobalDisabled=true, got %+v", history)
@@ -319,7 +319,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		ReduceMotion:  true,
 		OnSave:        func(string, string) {},
 	}
-	tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
 
 	if len(events) != 0 {
 		t.Fatalf("initial render must not fire OnPrefsChange, got %d", len(events))
@@ -332,10 +332,10 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	}
 	sx := splitter.Bounds.X + splitter.Bounds.W/2
 	sy := splitter.Bounds.Y + 180
-	tt.Press(sx, sy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
 	tt.Frame()
 	for _, dx := range []float32{-20, -40, -60} {
-		tt.Move(sx+dx, sy)
+		tt.MoveTo(ui.Point{X: sx + dx, Y: sy})
 		tt.Frame()
 		if len(events) != 0 {
 			t.Fatalf("OnPrefsChange must NOT fire mid-drag (dx=%.0f), got %d calls", dx, len(events))
@@ -344,7 +344,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	if math.Abs(float64(prefs.TreeWidth-280)) > 2 {
 		t.Fatalf("live TreeWidth during drag = %.1f, want ~280", prefs.TreeWidth)
 	}
-	tt.Release(sx-60, sy)
+	tt.Release(ui.Point{X: sx - 60, Y: sy})
 	tt.Frame()
 	if len(events) != 1 || math.Abs(float64(events[0].TreeWidth-280)) > 2 {
 		t.Fatalf("expected exactly 1 OnPrefsChange on drag release (~280), got %+v", events)
@@ -353,8 +353,8 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	// Double-click splitter resets to 220 and fires OnPrefsChange ONCE.
 	splitter, _ = tt.AccessByRole(ui.RoleSplitter, "File tree divider")
 	sx = splitter.Bounds.X + splitter.Bounds.W/2
-	tt.ClickAt(sx, sy)
-	tt.ClickAt(sx, sy)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 1)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 2)
 	tt.Frame()
 	if len(events) != 2 || math.Abs(float64(events[1].TreeWidth-220)) > 0.5 {
 		t.Fatalf("expected 1 OnPrefsChange on double-click reset (220), got %+v", events)
@@ -366,7 +366,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		t.Fatal("missing File tree divider after reset")
 	}
 	sx = splitter.Bounds.X + splitter.Bounds.W/2
-	tt.ClickAt(sx, sy)
+	tt.ClickAt(ui.Point{X: sx, Y: sy})
 	tt.Frame()
 	tt.Key(0, ui.KeyLeft)
 	tt.Frame()
@@ -435,7 +435,7 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		t.Fatalf("expected TreeClosed=true event on wide toggle, got %+v", events)
 	}
 	opts.Width = 360
-	tt.SetSize(360, 560)
+	tt.Resize(360, 560)
 	tt.Frame()
 	if err := tt.Click("Show or hide file tree"); err != nil {
 		t.Fatal(err)
@@ -455,15 +455,16 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		Content:  testSampleSVG,
 		Image:    svgImg,
 	}
-	fvTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		c.Key("fv-shared")
-		threadpanel.FileView(c, &fvState, fvDoc, threadpanel.FileViewOptions{
-			Prefs:         &prefs,
-			OnPrefsChange: func(next threadpanel.FilesPrefs) { fvEvents = append(fvEvents, next) },
-			ReduceMotion:  true,
-			OnSave:        func(string, string) {},
-		})
+	fvTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.FileView(&fvState, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
+			return fvDoc, threadpanel.FileViewOptions{
+				Prefs:         &prefs,
+				OnPrefsChange: func(next threadpanel.FilesPrefs) { fvEvents = append(fvEvents, next) },
+				ReduceMotion:  true,
+				OnSave:        func(string, string) {},
+			}
+		}}).Key("fv-shared")
 	}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fvTT.SetLocale("en")
 	fvTT.Frame()
@@ -490,7 +491,7 @@ func TestChangesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		Width:         880,
 		ReduceMotion:  true,
 	}
-	tt := newChangesTester(state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
 
 	if len(events) != 0 {
 		t.Fatalf("initial render must not fire OnPrefsChange, got %d", len(events))
@@ -503,10 +504,10 @@ func TestChangesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	}
 	sx := splitter.Bounds.X + splitter.Bounds.W/2
 	sy := splitter.Bounds.Y + 140
-	tt.Press(sx, sy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
 	tt.Frame()
 	for _, dx := range []float32{-20, -40, -60} {
-		tt.Move(sx+dx, sy)
+		tt.MoveTo(ui.Point{X: sx + dx, Y: sy})
 		tt.Frame()
 		if len(events) != 0 {
 			t.Fatalf("OnPrefsChange must NOT fire mid-drag (dx=%.0f), got %d calls", dx, len(events))
@@ -515,7 +516,7 @@ func TestChangesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	if prefs.IndexWidth < 276 || prefs.IndexWidth > 284 {
 		t.Fatalf("live IndexWidth during drag = %.1f, want ~280", prefs.IndexWidth)
 	}
-	tt.Release(sx-60, sy)
+	tt.Release(ui.Point{X: sx - 60, Y: sy})
 	tt.Frame()
 	if len(events) != 1 || events[0].IndexWidth < 276 || events[0].IndexWidth > 284 {
 		t.Fatalf("expected exactly 1 OnPrefsChange on drag release (~280), got %+v", events)
@@ -524,8 +525,8 @@ func TestChangesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	// Double-click resets IndexWidth to 220 and fires OnPrefsChange ONCE.
 	splitter, _ = tt.AccessByRole(ui.RoleSplitter, "File index divider")
 	sx = splitter.Bounds.X + splitter.Bounds.W/2
-	tt.ClickAt(sx, sy)
-	tt.ClickAt(sx, sy)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 1)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 2)
 	tt.Frame()
 	if len(events) != 2 || events[1].IndexWidth < 219 || events[1].IndexWidth > 221 {
 		t.Fatalf("expected 1 OnPrefsChange on double-click reset (220), got %+v", events)
@@ -598,9 +599,9 @@ func TestCollaborationPrefsOnPrefsChangeAndCleanZeroJSON(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
 			Prefs:         &prefs,
 			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { events = append(events, next) },
 			ReduceMotion:  true,
@@ -626,7 +627,7 @@ func TestCollaborationPrefsOnPrefsChangeAndCleanZeroJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("missing All 2 segment")
 	}
-	tt.ClickAt(allRadio.Bounds.X+allRadio.Bounds.W/2, allRadio.Bounds.Y+allRadio.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: allRadio.Bounds.X + allRadio.Bounds.W/2, Y: allRadio.Bounds.Y + allRadio.Bounds.H/2})
 	tt.Frame()
 	if len(events) != 1 || events[0].Filter != threadpanel.CollabFilterAll {
 		t.Fatalf("expected Filter=all event, got %+v", events)
@@ -635,7 +636,7 @@ func TestCollaborationPrefsOnPrefsChangeAndCleanZeroJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Active 1 segment")
 	}
-	tt.ClickAt(activeRadio.Bounds.X+activeRadio.Bounds.W/2, activeRadio.Bounds.Y+activeRadio.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: activeRadio.Bounds.X + activeRadio.Bounds.W/2, Y: activeRadio.Bounds.Y + activeRadio.Bounds.H/2})
 	tt.Frame()
 	if len(events) != 2 || events[1].Filter != threadpanel.CollabFilterActive {
 		t.Fatalf("expected Filter=active event, got %+v", events)
@@ -646,12 +647,12 @@ func TestCollaborationPrefsOnPrefsChangeAndCleanZeroJSON(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Show runtime tags button")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
 	tt.Frame()
 	if len(events) != 3 || !events[2].ShowRuntimeTags {
 		t.Fatalf("expected ShowRuntimeTags=true event, got %+v", events)
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
 	tt.Frame()
 	if len(events) != 4 || events[3].ShowRuntimeTags {
 		t.Fatalf("expected ShowRuntimeTags=false event, got %+v", events)
@@ -749,7 +750,7 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 			Width:         760,
 			ReduceMotion:  true,
 		}
-		tt := newFilesTester(state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
 
 		dragStart := func() (float32, float32) {
 			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File tree divider")
@@ -761,8 +762,8 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 
 		// CancelPress restores TreeWidth and fires 0 OnPrefsChange.
 		sx, sy := dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		if math.Abs(float64(prefsA.TreeWidth-280)) > 2 {
 			t.Fatalf("mid-drag TreeWidth = %.1f, want ~280", prefsA.TreeWidth)
@@ -776,13 +777,13 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		// Escape while dragging restores TreeWidth and ignores subsequent move/release.
 		tt.Advance(time.Second)
 		sx, sy = dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
-		tt.Move(sx-60, sy)
-		tt.Release(sx-60, sy)
+		tt.MoveTo(ui.Point{X: sx - 60, Y: sy})
+		tt.Release(ui.Point{X: sx - 60, Y: sy})
 		tt.Frame()
 		if prefsA.TreeWidth != 240 || len(events) != 0 {
 			t.Fatalf("Files Escape rollback failed: width=%v events=%+v", prefsA.TreeWidth, events)
@@ -791,13 +792,14 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		// Source swap mid-drag restores prefsA and leaves prefsB untouched with 0 callbacks.
 		tt.Advance(time.Second)
 		sx, sy = dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		opts.Prefs = &prefsB
+		state.Refresh()
 		tt.Frame()
-		tt.Move(sx-70, sy)
-		tt.Release(sx-70, sy)
+		tt.MoveTo(ui.Point{X: sx - 70, Y: sy})
+		tt.Release(ui.Point{X: sx - 70, Y: sy})
 		tt.Frame()
 		if prefsA.TreeWidth != 240 || prefsB.TreeWidth != 260 || len(events) != 0 {
 			t.Fatalf("Files source-swap rollback failed: prefsA=%v prefsB=%v events=%+v", prefsA.TreeWidth, prefsB.TreeWidth, events)
@@ -806,16 +808,16 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		// Switching narrow mid-drag unmounts splitter -> Close() restores prefsB with 0 callbacks.
 		tt.Advance(time.Second)
 		sx, sy = dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		if math.Abs(float64(prefsB.TreeWidth-300)) > 2 {
 			t.Fatalf("mid-drag prefsB.TreeWidth = %.1f, want ~300", prefsB.TreeWidth)
 		}
 		opts.Width = 360
-		tt.SetSize(360, 560)
+		tt.Resize(360, 560)
 		tt.Frame()
-		tt.Release(sx-40, sy)
+		tt.Release(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		if prefsB.TreeWidth != 260 || len(events) != 0 {
 			t.Fatalf("Files unmount rollback failed: prefsB=%v events=%+v", prefsB.TreeWidth, events)
@@ -834,7 +836,7 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 			Width:         880,
 			ReduceMotion:  true,
 		}
-		tt := newChangesTester(state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
+		tt := newChangesTester(t, state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
 
 		dragStart := func() (float32, float32) {
 			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File index divider")
@@ -846,8 +848,8 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 
 		// CancelPress restores IndexWidth with 0 callbacks.
 		sx, sy := dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		if math.Abs(float64(prefsA.IndexWidth-280)) > 2 {
 			t.Fatalf("mid-drag IndexWidth = %.1f, want ~280", prefsA.IndexWidth)
@@ -861,13 +863,14 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		// Source swap mid-drag restores prefsA and leaves prefsB untouched with 0 callbacks.
 		tt.Advance(time.Second)
 		sx, sy = dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		opts.Prefs = &prefsB
+		state.Refresh()
 		tt.Frame()
-		tt.Move(sx-70, sy)
-		tt.Release(sx-70, sy)
+		tt.MoveTo(ui.Point{X: sx - 70, Y: sy})
+		tt.Release(ui.Point{X: sx - 70, Y: sy})
 		tt.Frame()
 		if prefsA.IndexWidth != 240 || prefsB.IndexWidth != 260 || len(events) != 0 {
 			t.Fatalf("Changes source-swap rollback failed: prefsA=%v prefsB=%v events=%+v", prefsA.IndexWidth, prefsB.IndexWidth, events)
@@ -876,13 +879,13 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		// Narrow width unmounts docked index mid-drag -> Close() restores prefsB with 0 callbacks.
 		tt.Advance(time.Second)
 		sx, sy = dragStart()
-		tt.Press(sx, sy)
-		tt.Move(sx-40, sy)
+		tt.Press(ui.Point{X: sx, Y: sy}, 0)
+		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		opts.Width = 480
-		tt.SetSize(480, 640)
+		tt.Resize(480, 640)
 		tt.Frame()
-		tt.Release(sx-40, sy)
+		tt.Release(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
 		if prefsB.IndexWidth != 260 || len(events) != 0 {
 			t.Fatalf("Changes unmount rollback failed: prefsB=%v events=%+v", prefsB.IndexWidth, events)

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -38,40 +39,39 @@ func nonBackgroundPixels(img *image.RGBA) int {
 
 func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 	var state threadpanel.LaunchState
-	var composerH, titleH ui.Handle
+	var composerH, titleH ui.Element
 	draft := ""
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			c.Key("launch")
-			threadpanel.LaunchCanvas(c, &state, threadpanel.LaunchCanvasOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
 				Active:   false,
 				Mode:     threadpanel.LaunchModeChat,
 				MaxWidth: 760,
 				Header: func() {
-					ui.Text(c, "Mode Header")
+					ui.Text("Mode Header")
 				},
 				Title: func() {
-					ui.Text(c, "Start a new session").Bind(&titleH)
+					ui.Text("Start a new session").Ref(&titleH)
 				},
 				ContextBar: func() {
-					ui.Text(c, "main · worktree")
+					ui.Text("main · worktree")
 				},
 				Composer: func() {
-					ui.TextInput(c.Key("prompt-input"), &draft).FillWidth().Height(88).Bind(&composerH)
+					ui.TextInput(ui.NewSignal(draft)).Key("prompt-input").Style(s.Width(s.Fill), s.Height(88)).Ref(&composerH)
 				},
 				Notice: func() {
-					ui.Text(c, "Node version notice")
+					ui.Text("Node version notice")
 				},
 				Footer: func() {
-					ui.Text(c, "Press Enter to send")
+					ui.Text("Press Enter to send")
 				},
 				SessionView: func() {
-					ui.Text(c, "Active session body")
+					ui.Text("Active session body")
 				},
-			})
+			}).Key("launch")
 		})
 	}, 1000, 720)
 
@@ -83,7 +83,7 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 	if tt.HasText("Active session body") {
 		t.Fatal("SessionView must not render while Active is false")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("resting LaunchCanvas must request zero idle animation frames")
 	}
 
@@ -128,18 +128,17 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 	}
 
 	// Verify narrow pane keeps horizontal margin and never clips outside container width.
-	ttNarrow := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
+	ttNarrow := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			var narrowState threadpanel.LaunchState
-			c.Key("launch-narrow")
-			threadpanel.LaunchCanvas(c, &narrowState, threadpanel.LaunchCanvasOptions{
+			threadpanel.LaunchCanvas(&narrowState, threadpanel.LaunchCanvasOptions{
 				MaxWidth: 760,
 				Composer: func() {
-					ui.Box(c.Key("narrow-comp")).FillWidth().Height(80).Label("NarrowComposer")
+					ui.Box().Key("narrow-comp").Style(s.Width(s.Fill), s.Height(80)).Label("NarrowComposer")
 				},
-			})
+			}).Key("launch-narrow")
 		})
 	}, 420, 500)
 	compBox, ok := ttNarrow.Find("NarrowComposer")
@@ -166,48 +165,47 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 		for _, style := range styles {
 			t.Run(string(mode)+"/"+string(style), func(t *testing.T) {
 				var state threadpanel.LaunchState
-				active := false
+				active := ui.NewSignal(false)
 				draft := "Start session"
 				ended := 0
 				sessionClicks := 0
 
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					tok := theme.TokensOf(c)
-					ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-						c.Key("launch-dissolve")
-						threadpanel.LaunchCanvas(c, &state, threadpanel.LaunchCanvasOptions{
-							Active:       active,
+				tt := panelTester(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					tok := *theme.TokensOf().Peek()
+					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+						threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
+							ActiveFunc:   active.Get,
 							Mode:         mode,
 							ExitStyle:    style,
 							ExitDuration: 340 * time.Millisecond,
 							MaxWidth:     760,
 							Header: func() {
-								ui.Text(c, "Launch Header")
+								ui.Text("Launch Header")
 							},
 							Title: func() {
-								ui.Text(c, "New Session")
+								ui.Text("New Session")
 							},
 							ContextBar: func() {
-								ui.Text(c, "Workspace · main")
+								ui.Text("Workspace · main")
 							},
 							Composer: func() {
-								ui.TextInput(c.Key("launch-input"), &draft).
-									FillWidth().Height(92).Label("LaunchPrompt")
+								ui.TextInput(ui.NewSignal(draft)).Key("launch-input").
+									Style(s.Width(s.Fill), s.Height(92)).Label("LaunchPrompt")
 							},
 							Notice: func() {
-								ui.Text(c, "Optional drift notice")
+								ui.Text("Optional drift notice")
 							},
 							Footer: func() {
-								ui.Text(c, "Shift+Enter for newline")
+								ui.Text("Shift+Enter for newline")
 							},
 							SessionView: func() {
-								ui.Column(c.Key("session-body")).Fill().Label("SessionBody").Children(func() {
-									ui.Box(c).FillWidth().Height(36).Label("SessionTabBar").Children(func() {
-										ui.Text(c, "Active Tab")
+								ui.Column().Key("session-body").Style(s.Width(s.Fill), s.Height(s.Fill)).Label("SessionBody").Children(func() {
+									ui.Box().Style(s.Width(s.Fill), s.Height(36)).Label("SessionTabBar").Children(func() {
+										ui.Text("Active Tab")
 									})
-									ui.Box(c).FillWidth().Grow(1).Children(func() {
-										ui.Button(c.Key("session-cta"), "Inspect Session").OnClick(func() {
+									ui.Box().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+										ui.Button("Inspect Session").Key("session-cta").OnClick(func() {
 											sessionClicks++
 										})
 									})
@@ -216,11 +214,11 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 							OnTransitionEnd: func() {
 								ended++
 							},
-						})
+						}).Key("launch-dissolve")
 					})
 				}, 1000, 720)
 
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatal("resting launch canvas must be idle")
 				}
 				compLaunch, ok := tt.Find("LaunchPrompt")
@@ -229,9 +227,9 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 				}
 
 				// Trigger launch -> active full-canvas dissolve.
-				active = true
+				active.Set(true)
 				tt.Frame()
-				if !tt.FramePending() {
+				if !tt.FrameRequested() {
 					t.Fatal("launch dissolve transition must animate")
 				}
 				if ended != 0 {
@@ -241,7 +239,7 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 				// Early crossfade (~80ms, p~0.24): both outgoing launch stack and incoming SessionView coexist.
 				// Outgoing composer dissolves upward in place (NEVER glides downward) and stays inert/access-hidden.
 				tt.Advance(80 * time.Millisecond)
-				if !tt.FramePending() {
+				if !tt.FrameRequested() {
 					t.Fatal("transition should still be running at 80ms")
 				}
 				compMid, ok := tt.Find("LaunchPrompt")
@@ -266,10 +264,14 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 					t.Fatal("incoming SessionView must already be mounted mid-transition")
 				}
 				if !almostEqual(sessionMid.X, 0, 0.25) || !almostEqual(sessionMid.W, 1000, 1) ||
-					!(sessionMid.Y > 0 && sessionMid.Y <= 6.1) || !almostEqual(sessionMid.Y+sessionMid.H, 720, 1) {
-					t.Fatalf("incoming SessionView mid-transition bounds = %+v, want X=0 W=1000 subtle settle Y in (0, 6] bottom=720", sessionMid)
+					!(sessionMid.Y > 0 && sessionMid.Y <= 6.1) || !almostEqual(sessionMid.H, 720, 1) {
+					t.Fatalf("incoming SessionView mid-transition bounds = %+v, want X=0 W=1000 full layout height 720 and subtle settle Y in (0, 6]", sessionMid)
 				}
 
+				visible, ok := tt.AccessNamed("SessionBody")
+				if !ok || !almostEqual(visible.Bounds.Y+visible.Bounds.H, 720, 1) {
+					t.Fatalf("incoming session must clip at the canvas bottom, got %+v", visible.Bounds)
+				}
 				// Past 58% of 340ms (~220ms): outgoing launch layer has completely unmounted.
 				tt.Advance(140 * time.Millisecond)
 				if _, stillMounted := tt.Find("LaunchPrompt"); stillMounted {
@@ -292,8 +294,8 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 
 				// Settle completely past 340ms.
 				tt.Advance(85 * time.Millisecond)
-				if tt.FramePending() {
-					t.Fatal("settled LaunchCanvas must converge to FramePending() == false")
+				if tt.FrameRequested() {
+					t.Fatal("settled LaunchCanvas must converge to FrameRequested() == false")
 				}
 				if ended != 1 {
 					t.Fatalf("OnTransitionEnd count = %d, want 1", ended)
@@ -329,45 +331,45 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 
 func TestLaunchCanvasMidTransitionCancelRestoresRestingState(t *testing.T) {
 	var state threadpanel.LaunchState
-	active := false
+	active := ui.NewSignal(false)
 	ended := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			threadpanel.LaunchCanvas(c.Key("cancel-test"), &state, threadpanel.LaunchCanvasOptions{
-				Active:       active,
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
+				ActiveFunc:   active.Get,
 				Mode:         threadpanel.LaunchModeCLI,
 				ExitStyle:    backdrop.HexagonExitZoomFade,
 				ExitDuration: 340 * time.Millisecond,
 				Title: func() {
-					ui.Text(c, "Launch Title")
+					ui.Text("Launch Title")
 				},
 				Composer: func() {
-					ui.Box(c.Key("cancel-comp")).FillWidth().Height(84).Label("CancelComposer")
+					ui.Box().Key("cancel-comp").Style(s.Width(s.Fill), s.Height(84)).Label("CancelComposer")
 				},
 				SessionView: func() {
-					ui.Box(c.Key("cancel-session")).Fill().Label("CancelSession")
+					ui.Box().Key("cancel-session").Style(s.Width(s.Fill), s.Height(s.Fill)).Label("CancelSession")
 				},
 				OnTransitionEnd: func() {
 					ended++
 				},
-			})
+			}).Key("cancel-test")
 		})
 	}, 900, 600)
 
-	active = true
+	active.Set(true)
 	tt.Frame()
 	tt.Advance(100 * time.Millisecond)
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("expected active animation at 100ms")
 	}
 
 	// Flip Active back to false mid-dissolve: restores resting launch immediately without firing OnTransitionEnd.
-	active = false
+	active.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("cancelling mid-dissolve must stop animation frames immediately")
 	}
 	if ended != 0 {
@@ -385,24 +387,24 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 	// 1. Initial Active=true settles immediately without firing OnTransitionEnd.
 	var initState threadpanel.LaunchState
 	initEnded := 0
-	ttInit := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			threadpanel.LaunchCanvas(c.Key("init-active"), &initState, threadpanel.LaunchCanvasOptions{
+	ttInit := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			threadpanel.LaunchCanvas(&initState, threadpanel.LaunchCanvasOptions{
 				Active: true,
 				Mode:   threadpanel.LaunchModeCLI,
 				SessionView: func() {
-					ui.Box(c.Key("existing")).Fill().Label("ExistingSession")
+					ui.Box().Key("existing").Style(s.Width(s.Fill), s.Height(s.Fill)).Label("ExistingSession")
 				},
 				OnTransitionEnd: func() {
 					initEnded++
 				},
-			})
+			}).Key("init-active")
 		})
 	}, 640, 400)
-	if ttInit.FramePending() || initEnded != 0 {
-		t.Fatalf("initial Active=true: pending=%v ended=%d, want false and 0", ttInit.FramePending(), initEnded)
+	if ttInit.FrameRequested() || initEnded != 0 {
+		t.Fatalf("initial Active=true: pending=%v ended=%d, want false and 0", ttInit.FrameRequested(), initEnded)
 	}
 	if nonBackgroundPixels(ttInit.Image()) != 0 {
 		t.Fatal("initial Active=true should not paint honeycomb backdrop")
@@ -413,37 +415,37 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 
 	// 2. Window motion.Policy{ReduceMotion: true} settles false->true immediately with zero extra frames.
 	var rmState threadpanel.LaunchState
-	active := false
+	active := ui.NewSignal(false)
 	rmEnded := 0
-	ttRM := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		motion.Adopt(c, motion.Policy{ReduceMotion: true})
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			threadpanel.LaunchCanvas(c.Key("rm-launch"), &rmState, threadpanel.LaunchCanvasOptions{
-				Active: active,
-				Mode:   threadpanel.LaunchModeChat,
+	ttRM := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			threadpanel.LaunchCanvas(&rmState, threadpanel.LaunchCanvasOptions{
+				ActiveFunc: active.Get,
+				Mode:       threadpanel.LaunchModeChat,
 				Title: func() {
-					ui.Text(c, "Reduced Launch")
+					ui.Text("Reduced Launch")
 				},
 				Composer: func() {
-					ui.Box(c.Key("rm-comp")).FillWidth().Height(80).Label("RMComposer")
+					ui.Box().Key("rm-comp").Style(s.Width(s.Fill), s.Height(80)).Label("RMComposer")
 				},
 				SessionView: func() {
-					ui.Box(c.Key("rm-session")).Fill().Label("RMSessionBox").Children(func() {
-						ui.Text(c, "RM Session")
+					ui.Box().Key("rm-session").Style(s.Width(s.Fill), s.Height(s.Fill)).Label("RMSessionBox").Children(func() {
+						ui.Text("RM Session")
 					})
 				},
 				OnTransitionEnd: func() {
 					rmEnded++
 				},
-			})
+			}).Key("rm-launch")
 		})
 	}, 800, 540)
 
-	active = true
+	active.Set(true)
 	ttRM.Frame()
-	if ttRM.FramePending() {
+	if ttRM.FrameRequested() {
 		t.Fatal("ReduceMotion transition must settle with zero pending frames")
 	}
 	if rmEnded != 1 {
@@ -470,33 +472,35 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	state.Close()
 	state.Close()
 
-	mounted := true
-	active := false
+	mounted := ui.NewSignal(true)
+	active := ui.NewSignal(false)
 	ended := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		tok := theme.TokensOf(c)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			if !mounted {
-				ui.Text(c, "Unmounted")
-				return
-			}
-			threadpanel.LaunchCanvas(c.Key("lifecycle"), &state, threadpanel.LaunchCanvasOptions{
-				Active:       active,
-				Mode:         threadpanel.LaunchModeChat,
-				ExitDuration: 200 * time.Millisecond,
-				Title: func() {
-					ui.Text(c, "Fresh Launch")
-				},
-				Composer: func() {
-					ui.Box(c.Key("lc-comp")).FillWidth().Height(80).Label("LCComposer")
-				},
-				SessionView: func() {
-					ui.Text(c, "Live Session")
-				},
-				OnTransitionEnd: func() {
-					ended++
-				},
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		tok := *theme.TokensOf().Peek()
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			ui.Dynamic(func() {
+				if !mounted.Get() {
+					ui.Text("Unmounted")
+					return
+				}
+				threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
+					ActiveFunc:   active.Get,
+					Mode:         threadpanel.LaunchModeChat,
+					ExitDuration: 200 * time.Millisecond,
+					Title: func() {
+						ui.Text("Fresh Launch")
+					},
+					Composer: func() {
+						ui.Box().Key("lc-comp").Style(s.Width(s.Fill), s.Height(80)).Label("LCComposer")
+					},
+					SessionView: func() {
+						ui.Text("Live Session")
+					},
+					OnTransitionEnd: func() {
+						ended++
+					},
+				}).Key("lifecycle")
 			})
 		})
 	}, 800, 540)
@@ -504,19 +508,19 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	restImg := cloneRGBA(tt.Image())
 
 	// First transition completes.
-	active = true
+	active.Set(true)
 	tt.Frame()
 	tt.Advance(240 * time.Millisecond)
-	if tt.FramePending() || ended != 1 {
-		t.Fatalf("first launch: pending=%v ended=%d", tt.FramePending(), ended)
+	if tt.FrameRequested() || ended != 1 {
+		t.Fatalf("first launch: pending=%v ended=%d", tt.FrameRequested(), ended)
 	}
 
 	// Reset and switch back to Active=false re-arms cleanly with zero idle frames.
 	dismissedImg := cloneRGBA(tt.Image())
 	state.Reset()
-	active = false
+	active.Set(false)
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("re-armed LaunchCanvas after Reset must be idle")
 	}
 	if !tt.HasText("Fresh Launch") {
@@ -533,27 +537,27 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 	}
 
 	// Second transition after Reset animates and fires OnTransitionEnd again.
-	active = true
+	active.Set(true)
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("second launch after Reset must animate")
 	}
 	tt.Advance(240 * time.Millisecond)
-	if tt.FramePending() || ended != 2 {
-		t.Fatalf("second launch after Reset: pending=%v ended=%d", tt.FramePending(), ended)
+	if tt.FrameRequested() || ended != 2 {
+		t.Fatalf("second launch after Reset: pending=%v ended=%d", tt.FrameRequested(), ended)
 	}
 
 	// Unmounting fires mount.Bind -> state.Close safely, and remounting works cleanly.
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
-	if !tt.HasText("Unmounted") || tt.FramePending() {
-		t.Fatalf("unmount failed: texts=%v pending=%v", tt.Texts(), tt.FramePending())
+	if !tt.HasText("Unmounted") || tt.FrameRequested() {
+		t.Fatalf("unmount failed: texts=%v pending=%v", tt.Texts(), tt.FrameRequested())
 	}
-	active = false
-	mounted = true
+	active.Set(false)
+	mounted.Set(true)
 	tt.Frame()
-	if !tt.HasText("Fresh Launch") || tt.FramePending() {
-		t.Fatalf("remount after Close failed: texts=%v pending=%v", tt.Texts(), tt.FramePending())
+	if !tt.HasText("Fresh Launch") || tt.FrameRequested() {
+		t.Fatalf("remount after Close failed: texts=%v pending=%v", tt.Texts(), tt.FrameRequested())
 	}
 
 	// Nil state panics with a clear contract message.
@@ -562,8 +566,8 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 			t.Fatal("LaunchCanvas(nil state) should panic")
 		}
 	}()
-	ui.NewTester(func(c *ui.Context) {
-		threadpanel.LaunchCanvas(c, nil, threadpanel.LaunchCanvasOptions{})
+	panelTester(t, func() {
+		threadpanel.LaunchCanvas(nil, threadpanel.LaunchCanvasOptions{})
 	}, 200, 200)
 }
 
@@ -581,30 +585,30 @@ func diffCountInRect(a, b *image.RGBA, r image.Rectangle) int {
 
 func TestLaunchCanvasExitPreservesSurfaceIdentityAndDeferredNotify(t *testing.T) {
 	var state threadpanel.LaunchState
-	active := false
-	disabled := false
+	active := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	localInits := 0
 	ended := 0
 	var localVal *int
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Box(c).Fill().Disabled(disabled).Children(func() {
-			threadpanel.LaunchCanvas(c.Key("id-check"), &state, threadpanel.LaunchCanvasOptions{
-				Active:       active,
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
+			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
+				ActiveFunc:   active.Get,
 				ExitDuration: 240 * time.Millisecond,
 				Composer: func() {
-					box := ui.Box(c.Key("probe-composer")).FillWidth().Height(64)
-					localVal = ui.Local(box, "probe", func() int {
-						localInits++
-						return 42
-					})
+					box := ui.Box().Key("probe-composer").Style(s.Width(s.Fill), s.Height(64))
+					localInits++
+					localVal = new(int)
+					*localVal = 42
+					box.Label("Composer")
 				},
 				SessionView: func() {
-					ui.Text(c, "Session")
+					ui.Text("Session")
 				},
 				OnTransitionEnd: func() { ended++ },
-			})
+			}).Key("id-check")
 		})
 	}, 720, 480)
 
@@ -614,59 +618,58 @@ func TestLaunchCanvasExitPreservesSurfaceIdentityAndDeferredNotify(t *testing.T)
 	*localVal = 99
 
 	// First outgoing frame must reuse the same launch-surface identity without remounting Composer.
-	active = true
+	active.Set(true)
 	tt.Frame()
 	if localInits != 1 {
 		t.Fatalf("outgoing frame 1 remounted launch surface: localInits=%d, want 1", localInits)
 	}
 	if *localVal != 99 {
-		t.Fatalf("outgoing frame 1 lost ui.Local state: got %d, want 99", *localVal)
+		t.Fatalf("outgoing frame 1 lost composer state: got %d, want 99", *localVal)
 	}
 
 	// Disable ancestor mid-exit -> settles silently and holds OnTransitionEnd until re-enabled.
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	if ended != 0 {
 		t.Fatalf("OnTransitionEnd must not fire while ancestor disabled, got %d", ended)
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
-	if ended != 1 || tt.FramePending() {
-		t.Fatalf("after re-enable: ended=%d pending=%v, want 1 and false", ended, tt.FramePending())
+	if ended != 1 || tt.FrameRequested() {
+		t.Fatalf("after re-enable: ended=%d pending=%v, want 1 and false", ended, tt.FrameRequested())
 	}
 }
 
 func TestLaunchCanvasDynamicTallHeaderConvergesWithoutIdleFrames(t *testing.T) {
 	var state threadpanel.LaunchState
-	headerH := float32(40)
-	var titleY float32
+	headerH := ui.NewSignal(float32(40))
+	var titleEl ui.Element
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.LaunchCanvas(c.Key("tall-hdr"), &state, threadpanel.LaunchCanvasOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
 			Active:       false,
 			ReduceMotion: true,
 			Header: func() {
-				ui.Box(c.Key("hdr")).FillWidth().Height(headerH)
+				ui.Box().Key("hdr").Style(s.Width(s.Fill), s.Height(headerH))
 			},
 			Title: func() {
-				titleEl := ui.Box(c.Key("ttl")).FillWidth().Height(24).Label("LaunchTitle")
-				titleY = titleEl.LayoutBounds().Y
+				titleEl = ui.Box().Key("ttl").Style(s.Width(s.Fill), s.Height(24)).Label("LaunchTitle")
 			},
 			Composer: func() {
-				ui.Box(c.Key("cmp")).FillWidth().Height(80)
+				ui.Box().Key("cmp").Style(s.Width(s.Fill), s.Height(80))
 			},
-		})
+		}).Key("tall-hdr")
 	}, 640, 260)
 
 	// Grow header dynamically on a constrained viewport; canvas invalidates once and settles.
-	headerH = 110
+	headerH.Set(110)
 	tt.Frame()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("tall header convergence left idle frames pending")
 	}
-	if titleY < headerH {
-		t.Fatalf("title overlapped dynamic tall header: titleY=%.1f headerH=%.1f", titleY, headerH)
+	if titleY := titleEl.Bounds().Y; titleY < headerH.Peek() {
+		t.Fatalf("title overlapped dynamic tall header: titleY=%.1f headerH=%.1f", titleY, headerH.Peek())
 	}
 }

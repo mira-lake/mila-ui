@@ -47,9 +47,9 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 			Content:  "package main\n",
 		},
 	}
-	ftt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.FilesPanel(c, &filesState, filesData, threadpanel.FilesOptions{
+	ftt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.FilesPanel(&filesState, filesData, threadpanel.FilesOptions{
 			Prefs:        &filesPrefs,
 			Width:        nan,
 			ReduceMotion: true,
@@ -69,9 +69,9 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 			{Path: "pkg/a.go", Revision: "r1", Added: 2, Deleted: 1, OldText: "a\n", NewText: "b\n"},
 		},
 	}
-	ctt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-		threadpanel.ChangesPanel(c, &changesState, changesData, threadpanel.ChangesOptions{
+	ctt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+		threadpanel.ChangesPanel(&changesState, changesData, threadpanel.ChangesOptions{
 			Prefs:        &changesPrefs,
 			Width:        720,
 			ReduceMotion: true,
@@ -97,9 +97,9 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 			{ID: "w1", ParentID: "cur", Title: "Worker One Duplicate", Relation: threadpanel.CollabRelationChildSession, Tone: status.SessionError},
 		},
 	}
-	colTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &collabState, collabData, threadpanel.CollaborationOptions{
+	colTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{
 			FitViewport:  true,
 			ReduceMotion: true,
 		})
@@ -157,13 +157,15 @@ func TestFilesPanelRefServerAndSessionChangesInvalidateTreeSignature(t *testing.
 				},
 			}
 			var reads []filetree.FileTreeRead
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				threadpanel.FilesPanel(c, &state, data, threadpanel.FilesOptions{
-					Width:        760,
-					ReduceMotion: true,
-					OnReadDir:    func(read filetree.FileTreeRead) { reads = append(reads, read) },
-				})
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+				threadpanel.FilesPanel(&state, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
+					return data, threadpanel.FilesOptions{
+						Width:        760,
+						ReduceMotion: true,
+						OnReadDir:    func(read filetree.FileTreeRead) { reads = append(reads, read) },
+					}
+				}})
 			}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -180,6 +182,7 @@ func TestFilesPanelRefServerAndSessionChangesInvalidateTreeSignature(t *testing.
 					Ref:       nextRef,
 				},
 			}
+			state.Refresh()
 			tt.Frame()
 
 			if len(state.Tree.Nodes) != 1 {
@@ -226,9 +229,9 @@ func TestOverviewAnonymousArtifactsDoNotSharePersistentState(t *testing.T) {
 	openArt := true
 	state.Open = map[string]*bool{"artifacts": &openArt}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.Overview(c, &state, data, threadpanel.OverviewOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
 			ReduceMotion: true,
 		})
 	}, 420, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

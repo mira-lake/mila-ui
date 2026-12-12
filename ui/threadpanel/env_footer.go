@@ -1,6 +1,7 @@
 package threadpanel
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -27,17 +28,19 @@ type SessionEnvFooterOptions struct {
 // SessionEnvFooter renders a subtle single-line bar displaying active node,
 // project/worktree, and Git branch metadata with an optional trailing hide
 // button. Returns a zero-height hidden placeholder when all segments are empty.
-func SessionEnvFooter(c *ui.Context, o SessionEnvFooterOptions) ui.Element {
+func SessionEnvFooter(o SessionEnvFooterOptions) ui.Element {
 	if o.Node == "" && o.Project == "" && o.Branch == "" {
-		return ui.Box(c).Size(0, 0).Hidden(true).AccessHidden(true)
+		return ui.Box().Style(s.Width(0), s.Height(0)).Hidden(true).AccessHidden(true)
 	}
-	tok := theme.TokensOf(c)
+	muted := theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted })
+	primary := theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Primary })
+	tokens := theme.TokensOf()
+	caption := s.Dynamic(func() s.Attr { return tokens.Get().Typography.Style(theme.TextCaption).Attr() })
 	label := o.Label
 	if label == "" {
 		label = "Bottom environment bar"
 	}
-	return ui.Row(c).FillWidth().MinWidth(0).
-		AlignItems(ui.Center).Padding(0, theme.SpaceMicro).Gap(theme.SpaceControl).
+	return ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Padding(0, theme.SpaceMicro), s.Gap(theme.SpaceControl)).
 		Label(label).
 		Children(func() {
 			if o.Node != "" {
@@ -45,12 +48,9 @@ func SessionEnvFooter(c *ui.Context, o SessionEnvFooterOptions) ui.Element {
 				if nodeIcon == nil {
 					nodeIcon = icons.Server()
 				}
-				ui.Row(c.Key("node")).MinWidth(0).Shrink(1).
-					AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, nodeIcon).Size(theme.IconMicro, theme.IconMicro).
-						TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					tok.Typography.Apply(ui.Text(c, o.Node), theme.TextCaption).
-						TextColor(tok.Text.Muted).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+				ui.Row().Key("node").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(nodeIcon).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(o.Node).Style(caption).Style(s.TextColor(muted)).Style(s.MinWidth(0)).Style(s.Shrink(1)).Style(s.SingleLine(true)).Style(s.Ellipsis("…"))
 				})
 			}
 
@@ -59,12 +59,9 @@ func SessionEnvFooter(c *ui.Context, o SessionEnvFooterOptions) ui.Element {
 				if projIcon == nil {
 					projIcon = icons.Folder()
 				}
-				ui.Row(c.Key("project")).MinWidth(0).Shrink(1).
-					AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, projIcon).Size(theme.IconMicro, theme.IconMicro).
-						TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					tok.Typography.Apply(ui.Text(c, o.Project), theme.TextCaption).
-						TextColor(tok.Text.Muted).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+				ui.Row().Key("project").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(projIcon).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(o.Project).Style(caption).Style(s.TextColor(muted)).Style(s.MinWidth(0)).Style(s.Shrink(1)).Style(s.SingleLine(true)).Style(s.Ellipsis("…"))
 				})
 			}
 
@@ -73,31 +70,25 @@ func SessionEnvFooter(c *ui.Context, o SessionEnvFooterOptions) ui.Element {
 				if branchIcon == nil {
 					branchIcon = icons.GitBranch()
 				}
-				ui.Row(c.Key("branch")).MinWidth(0).Shrink(1).
-					AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Icon(c, branchIcon).Size(theme.IconMicro, theme.IconMicro).
-						TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-					tok.Typography.Apply(ui.Text(c, o.Branch), theme.TextCaption).
-						TextColor(tok.Text.Muted).MinWidth(0).Shrink(1).SingleLine().Ellipsis("…")
+				ui.Row().Key("branch").Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(branchIcon).Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.TextColor(muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(o.Branch).Style(caption).Style(s.TextColor(muted)).Style(s.MinWidth(0)).Style(s.Shrink(1)).Style(s.SingleLine(true)).Style(s.Ellipsis("…"))
 				})
 			}
 
-			ui.Box(c).Grow(1).MinWidth(0)
+			ui.Box().Style(s.Grow(1), s.MinWidth(0))
 
 			if o.OnHide != nil {
 				hideLabel := o.HideLabel
 				if hideLabel == "" {
 					hideLabel = "Hide environment bar"
 				}
-				c.Key("hide")
-				btn := button.IconButton(c, hideLabel, icons.EyeOff(), button.Style{
+				btn := onPanelClick(button.IconButton(hideLabel, icons.EyeOff(), button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					ReduceMotion: o.ReduceMotion,
-				}).Tooltip(hideLabel).OnClick(o.OnHide)
-				if !btn.Hovered() && !btn.Pressed() {
-					btn.TextColor(tok.Text.Muted)
-				}
+				}).Key("hide").Tooltip(hideLabel), o.OnHide)
+				btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
 			}
 		})
 }
@@ -112,22 +103,21 @@ type SessionEnvRestoreOptions struct {
 
 // SessionEnvRestoreButton renders a compact muted eye button for restoring a
 // hidden SessionEnvFooter (typically placed in a workspace tab or header bar).
-func SessionEnvRestoreButton(c *ui.Context, o SessionEnvRestoreOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func SessionEnvRestoreButton(o SessionEnvRestoreOptions) ui.Element {
+	muted := theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Muted })
+	primary := theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Primary })
 	label := o.Label
 	if label == "" {
 		label = "Show environment bar"
 	}
-	btn := button.IconButton(c, label, icons.Eye(), button.Style{
+	btn := button.IconButton(label, icons.Eye(), button.Style{
 		Variant:      button.Quiet,
 		Size:         button.Compact,
 		ReduceMotion: o.ReduceMotion,
 	}).Tooltip(label)
-	if !btn.Hovered() && !btn.Pressed() {
-		btn.TextColor(tok.Text.Muted)
-	}
+	btn.Style(s.TextColor(muted), s.Dynamic(func() s.Attr { hot := s.TextColor(primary()); return s.Of(s.Hover(hot), s.FocusVisible(hot)) }))
 	if o.OnRestore != nil {
-		btn.OnClick(o.OnRestore)
+		onPanelClick(btn, o.OnRestore)
 	}
 	return btn
 }

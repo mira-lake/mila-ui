@@ -3,6 +3,7 @@ package threadpanel
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -25,8 +26,8 @@ func resolveOverviewArtifactVersion(state *OverviewState, art Artifact) string {
 	}, selected)
 }
 
-func renderOverviewArtifactDetails(c *ui.Context, state *OverviewState, data OverviewData, art Artifact, pop *overviewArtifactPopover, reduced bool) {
-	tok := theme.TokensOf(c)
+func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art Artifact, pop *overviewArtifactPopover, open *ui.Signal[bool], reduced bool) {
+	tok := *theme.TokensOf().Peek()
 	activeVer := resolveOverviewArtifactVersion(state, art)
 	options := make([]picker.SelectOption, 0, len(art.Revisions))
 	var revision ArtifactRevision
@@ -40,297 +41,295 @@ func renderOverviewArtifactDetails(c *ui.Context, state *OverviewState, data Ove
 		state.ArtifactVersions[art.ID] = activeVer
 	}
 
-	ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-		ui.Icon(c, artifactKindIcon(art.Kind)).Size(16, 16).Shrink(0).TextColor(tok.Text.Muted)
-		ui.Text(c, art.Title).FontSize(tok.Typography.Body).FontWeight(500).MinWidth(0).Grow(1)
-		button.IconButton(c.Key("close-details"), panelText(c, "threadPanelOverviewCloseArtifactDetails", nil), icons.X(), button.Style{
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
+		ui.Icon(artifactKindIcon(art.Kind)).Style(s.Width(16), s.Height(16), s.NoShrink(true), s.TextColor(tok.Text.Muted))
+		ui.Text(art.Title).Style(s.FontSize(tok.Typography.Body), s.FontWeight(500), s.MinWidth(0), s.Grow(1))
+		onPanelClick(button.IconButton(panelText("threadPanelOverviewCloseArtifactDetails", nil), icons.X(), button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Small,
 			ReduceMotion: reduced,
-		}).Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() {
-			pop.open = false
-			pop.anchor.Focus(c)
+		}).Key("close-details").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)), func() {
+			open.Set(false)
+			pop.anchor.Focus()
 		})
 	})
 
-	versionID := activeVer
+	versionID := ui.NewSignal(activeVer)
 	updatedText := ""
 	if !revision.UpdatedAt.IsZero() {
 		updatedText = revision.UpdatedAt.Format("2006-01-02 15:04")
 	}
 	descItems := []descriptions.DescriptionItem{
 		{
-			ID: "version", Label: panelText(c, "threadPanelArtifactsVersion", nil), SingleLine: true,
+			ID: "version", Label: panelText("threadPanelArtifactsVersion", nil), SingleLine: true,
 			Content: func() {
-				picker.Select(c, &versionID, options, picker.SelectOptions{
-					Label:        panelText(c, "threadPanelArtifactsVersion", nil),
+				picker.Select(versionID, options, picker.SelectOptions{
+					Label:        panelText("threadPanelArtifactsVersion", nil),
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
 					OnChange: func() {
-						state.ArtifactVersions[art.ID] = versionID
+						defer state.Refresh()
+						state.ArtifactVersions[art.ID] = versionID.Peek()
 					},
 				})
 			},
 		},
 		{
-			ID: "source", Label: panelText(c, "threadPanelArtifactsSource", nil), SingleLine: true,
+			ID: "source", Label: panelText("threadPanelArtifactsSource", nil), SingleLine: true,
 			Content: func() {
 				if art.SourceAgent == "" {
-					ui.Text(c, panelText(c, "threadPanelOverviewCurrentThread", nil)).FontSize(tok.Typography.Label)
+					ui.Text(panelText("threadPanelOverviewCurrentThread", nil)).Style(s.FontSize(tok.Typography.Label))
 					return
 				}
 				if collab, ok := overviewFindCollaborator(data.Collaborators, art.SourceAgent); ok {
-					button.Button(c, collab.Title, button.Options{
+					onPanelClick(button.Button(collab.Title, button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
-					}).Padding(0).Height(overviewRowActionWidth).FillWidth().MinWidth(0).Justify(ui.Start).
-						TextColor(tok.Brand.Text).
-						Label(panelText(c, "threadPanelOverviewLocateArtifactSource", nil)).
-						Tooltip(collab.Title).
-						OnClick(func() {
-							pop.open = false
-							state.RevealCollaborator(data.Collaborators, collab.ID)
-						})
+					}).Style(s.Padding(0)).Style(s.Height(overviewRowActionWidth)).Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.TextColor(tok.Brand.Text)).
+						Label(panelText("threadPanelOverviewLocateArtifactSource", nil)).
+						Tooltip(collab.Title), func() {
+						defer state.Refresh()
+						pop.open = false
+						state.RevealCollaborator(data.Collaborators, collab.ID)
+					})
 					return
 				}
-				ui.Text(c, art.SourceAgent).FontSize(tok.Typography.Label)
+				ui.Text(art.SourceAgent).Style(s.FontSize(tok.Typography.Label))
 			},
 		},
 	}
 	if updatedText != "" {
 		descItems = append(descItems, descriptions.DescriptionItem{
-			ID: "updated", Label: panelText(c, "threadPanelOverviewUpdated", nil), SingleLine: true, Value: updatedText,
+			ID: "updated", Label: panelText("threadPanelOverviewUpdated", nil), SingleLine: true, Value: updatedText,
 		})
 	}
 	if revision.Path != "" {
 		descItems = append(descItems, descriptions.DescriptionItem{
-			ID: "path", Label: panelText(c, "threadPanelOverviewArtifactLocation", nil), SingleLine: true,
+			ID: "path", Label: panelText("threadPanelOverviewArtifactLocation", nil), SingleLine: true,
 			Content: func() {
-				overviewPath(c, revision.Path, panelText(c, "threadPanelOverviewCopyArtifactPath", nil), reduced)
+				overviewPath(revision.Path, panelText("threadPanelOverviewCopyArtifactPath", nil), reduced)
 			},
 		})
 	}
-	descriptions.Descriptions(c, descriptions.Options{
-		Label:      panelText(c, "threadPanelOverviewArtifactDetails", nil),
+	descriptions.Descriptions(descriptions.Options{
+		Label:      panelText("threadPanelOverviewArtifactDetails", nil),
 		Compact:    true,
 		LabelWidth: 76,
 		Items:      descItems,
 	})
 }
 
-func renderOverviewArtifacts(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
-	title := panelText(c, "threadPanelArtifactsTitle", nil)
-	detailsLabel := panelText(c, "threadPanelOverviewArtifactDetails", nil)
+func renderOverviewArtifacts(state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
+	title := panelText("threadPanelArtifactsTitle", nil)
+	detailsLabel := panelText("threadPanelOverviewArtifactDetails", nil)
 
 	var actions func()
 	revealActions := !state.ArtifactSearch
 	if o.OnOpenArtifacts != nil {
 		revealActions = false
 		actions = func() {
-			overviewDrillButton(c, panelText(c, "threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenArtifacts, reduced)
+			overviewDrillButton(panelText("threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenArtifacts, reduced)
 		}
 	} else {
 		actions = func() {
-			overviewSearchAction(
-				c,
+			overviewSearchAction(state,
+
 				state.Open["artifacts"],
 				&state.ArtifactSearch,
 				&state.ArtifactQuery,
 				&state.artQueryField,
 				&state.artSearchButton,
-				panelText(c, "threadPanelOverviewSearchArtifacts", nil),
-				panelText(c, "threadPanelOverviewCloseArtifactsSearch", nil),
+				panelText("threadPanelOverviewSearchArtifacts", nil),
+				panelText("threadPanelOverviewCloseArtifactsSearch", nil),
 				reduced,
 			)
 		}
 	}
 
-	renderOverviewSection(c, state, "artifacts", title, len(data.Artifacts), revealActions, actions, func() {
+	renderOverviewSection(state, "artifacts", title, len(data.Artifacts), revealActions, actions, func() {
+		query := fieldSignal(&state.ArtifactQuery)
 		if o.OnOpenArtifacts == nil && state.ArtifactSearch {
-			searchLabel := panelText(c, "threadPanelOverviewSearchArtifacts", nil)
-			ed := input.SearchInput(c.Key("artifact-query"), &state.ArtifactQuery, input.SearchOptions{
+			searchLabel := panelText("threadPanelOverviewSearchArtifacts", nil)
+			ed := input.SearchInput(query, input.SearchOptions{
 				Label:        searchLabel,
 				Placeholder:  searchLabel,
 				Size:         button.Small,
 				HideIcon:     true,
 				ReduceMotion: reduced,
-			}).Bind(&state.artQueryField)
-			if state.ArtifactQuery == "" {
-				ed.OnShortcut(0, ui.KeyEscape, func() {
-					state.ArtifactSearch = false
-					state.ArtifactQuery = ""
-					state.artSearchButton.Focus(c)
-				})
+			})
+			ed.Key("artifact-query").Ref(&state.artQueryField)
+			if state.pendingSearch == &state.artQueryField {
+				state.pendingSearch = nil
+				focusWhenMounted(ed.Element)
 			}
+			onEmptySearchEscape(ed, query, func() {
+				state.ArtifactSearch = false
+				state.artSearchButton.Focus()
+				state.Refresh()
+			})
 		}
-
-		needle := ""
-		if o.OnOpenArtifacts == nil {
-			needle = threadcore.NormalizeQuery(state.ArtifactQuery)
-		}
-		artifactByID := make(map[string]Artifact, len(data.Artifacts))
-		for _, artifact := range data.Artifacts {
-			if artifact.ID != "" {
-				artifactByID[artifact.ID] = artifact
+		ui.DynamicOn(query.Get, func(q string) {
+			needle := ""
+			if o.OnOpenArtifacts == nil {
+				needle = threadcore.NormalizeQuery(q)
 			}
-		}
-		var anonRows map[string]struct{}
-		items := make([]list.Item, 0, len(data.Artifacts))
-		for idx, artifact := range data.Artifacts {
-			art := artifact
-			if needle != "" {
-				matched := threadcore.ContainsFold(art.Title, needle)
-				for i := 0; !matched && i < len(art.Revisions); i++ {
-					matched = threadcore.ContainsFold(art.Revisions[i].Path, needle)
+			artifactByID := make(map[string]Artifact, len(data.Artifacts))
+			for _, artifact := range data.Artifacts {
+				if artifact.ID != "" {
+					artifactByID[artifact.ID] = artifact
 				}
-				if !matched {
+			}
+			var anonRows map[string]struct{}
+			items := make([]list.Item, 0, len(data.Artifacts))
+			for idx, artifact := range data.Artifacts {
+				art := artifact
+				if needle != "" {
+					matched := threadcore.ContainsFold(art.Title, needle)
+					for i := 0; !matched && i < len(art.Revisions); i++ {
+						matched = threadcore.ContainsFold(art.Revisions[i].Path, needle)
+					}
+					if !matched {
+						continue
+					}
+				}
+				ver := resolveOverviewArtifactVersion(state, art)
+				if art.ID == "" {
+					rowKey := "anon:" + strconv.Itoa(idx)
+					for _, exists := artifactByID[rowKey]; exists; _, exists = artifactByID[rowKey] {
+						rowKey += "_"
+					}
+					if anonRows == nil {
+						anonRows = make(map[string]struct{})
+					}
+					anonRows[rowKey] = struct{}{}
+					var trailing func()
+					if ver != "" {
+						verLabel := "v" + ver
+						trailing = func() {
+							itemTok := *theme.TokensOf().Peek()
+							ui.Text(verLabel).
+								Style(s.Padding(0, 6), s.Height(20), s.MinWidth(28), s.Font(itemTok.Typography.MonoFont), s.FontSize(itemTok.Typography.Micro), s.FontWeight(500), s.FontFeatures("tnum"), s.TextColor(itemTok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
+						}
+					}
+					items = append(items, list.Item{
+						ID:       rowKey,
+						Title:    art.Title,
+						Icon:     artifactKindIcon(art.Kind),
+						Trailing: trailing,
+					})
 					continue
 				}
-			}
-			ver := resolveOverviewArtifactVersion(state, art)
-			if art.ID == "" {
-				rowKey := "anon:" + strconv.Itoa(idx)
-				for _, exists := artifactByID[rowKey]; exists; _, exists = artifactByID[rowKey] {
-					rowKey += "_"
+				pop := state.popoverFor(art.ID)
+				if ver != "" {
+					state.ArtifactVersions[art.ID] = ver
+				} else {
+					delete(state.ArtifactVersions, art.ID)
 				}
-				if anonRows == nil {
-					anonRows = make(map[string]struct{})
-				}
-				anonRows[rowKey] = struct{}{}
 				var trailing func()
 				if ver != "" {
 					verLabel := "v" + ver
 					trailing = func() {
-						itemTok := theme.TokensOf(c)
-						ui.Text(c, verLabel).
-							Padding(0, 6).Height(20).MinWidth(28).
-							Font(itemTok.Typography.MonoFont).FontSize(itemTok.Typography.Micro).FontWeight(500).FontFeatures("tnum").
-							TextColor(itemTok.Text.Muted).SingleLine().Shrink(0)
+						toggle := func() {
+							defer state.Refresh()
+							if pop.open {
+								pop.open = false
+							} else {
+								state.OpenArtifactDetails(art.ID)
+							}
+						}
+						itemTok := *theme.TokensOf().Peek()
+						black := itemTok.Traits.StrokeElevation
+						anchor := onPanelClick(button.Button(verLabel, button.Options{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
+						}).Ref(&pop.anchor).
+							Label(detailsLabel+": "+art.Title).Description(detailsLabel).Style(s.Padding(0, 6)).Style(s.Height(20)).Style(s.MinWidth(28)).Style(s.Radius(itemTok.Radius.Small)).Style(s.Font(itemTok.Typography.MonoFont)).Style(s.FontSize(itemTok.Typography.Micro)).Style(s.FontWeight(500)).Style(s.FontFeatures("tnum")).Style(s.TextColor(itemTok.Text.Muted)), toggle).OnShortcut(0, ui.KeyEnter, toggle)
+						active := pop.open
+						anchor.Style(s.Hover(s.TextColor(itemTok.Text.Primary), s.BorderColor(itemTok.Border.Strong)))
+						if black {
+							edge := itemTok.Border.Subtle
+							if active {
+								edge = itemTok.Text.Muted
+								anchor.Style(s.TextColor(itemTok.Text.Primary))
+							}
+							anchor.Style(s.BorderWidth(1), s.BorderColor(edge)).Style(s.Background(s.Transparent))
+						} else if active {
+							anchor.Style(s.Background(itemTok.Surface.Hover)).Style(s.BorderWidth(1), s.BorderColor(itemTok.Border.Strong)).Style(s.TextColor(itemTok.Text.Primary))
+						} else {
+							anchor.Style(s.Background(itemTok.Surface.Subtle)).Style(s.BorderWidth(1), s.BorderColor(itemTok.Border.Hairline))
+						}
+						if !pop.open {
+							anchor.Tooltip(detailsLabel)
+						}
+						open := fieldSignal(&pop.open)
+						surface.PopoverWith(anchor, open, surface.PopoverOptions{
+							Label: detailsLabel, Configure: func(p ui.Element) {
+								p.Style(s.Radius(itemTok.Radius.Card)).TabStop(true).FocusRing(false)
+								if pop.focus {
+									p.AutoFocus()
+									pop.focus = false
+								}
+							}, OnDismiss: func() { pop.anchor.Focus() },
+							Width:   360,
+							Padding: theme.SpaceControl,
+							Gap:     theme.SpaceTight,
+						}, func() {
+							renderOverviewArtifactDetails(state, data, art, pop, open, reduced)
+						})
 					}
 				}
 				items = append(items, list.Item{
-					ID:       rowKey,
+					ID:       art.ID,
 					Title:    art.Title,
 					Icon:     artifactKindIcon(art.Kind),
 					Trailing: trailing,
 				})
-				continue
 			}
-			pop := state.popoverFor(art.ID)
-			if ver != "" {
-				state.ArtifactVersions[art.ID] = ver
-			} else {
-				delete(state.ArtifactVersions, art.ID)
-			}
-			var trailing func()
-			if ver != "" {
-				verLabel := "v" + ver
-				trailing = func() {
-					toggle := func() {
-						if pop.open {
-							pop.open = false
-						} else {
-							state.OpenArtifactDetails(art.ID)
-						}
-					}
-					itemTok := theme.TokensOf(c)
-					black := itemTok.Traits.StrokeElevation
-					anchor := button.Button(c, verLabel, button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced},
-					}).Bind(&pop.anchor).
-						Label(detailsLabel+": "+art.Title).Description(detailsLabel).
-						Padding(0, 6).Height(20).MinWidth(28).Radius(itemTok.Radius.Small).
-						Font(itemTok.Typography.MonoFont).FontSize(itemTok.Typography.Micro).FontWeight(500).FontFeatures("tnum").
-						TextColor(itemTok.Text.Muted).
-						OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-					active := pop.open || anchor.Hovered() || anchor.FocusVisible()
-					if black {
-						edge := itemTok.Border.Subtle
-						if active {
-							edge = itemTok.Text.Muted
-							anchor.TextColor(itemTok.Text.Primary)
-						}
-						anchor.Border(1, edge).Background(ui.Transparent)
-					} else if active {
-						anchor.Background(itemTok.Surface.Hover).Border(1, itemTok.Border.Strong).TextColor(itemTok.Text.Primary)
-					} else {
-						anchor.Background(itemTok.Surface.Subtle).Border(1, itemTok.Border.Hairline)
-					}
-					if !pop.open {
-						anchor.Tooltip(detailsLabel)
-					}
-					c.Key(threadPanelSafeKey("art-pop-", art.ID))
-					popup := surface.PopoverWith(c, anchor, &pop.open, surface.PopoverOptions{
-						Width:   360,
-						Padding: theme.SpaceControl,
-						Gap:     theme.SpaceTight,
-					}, func() {
-						renderOverviewArtifactDetails(c, state, data, art, pop, reduced)
-					})
-					if popup.Valid() {
-						popup.MaxWidthPercent(100).Radius(itemTok.Radius.Card).Label(detailsLabel).TabStop(true).FocusRing(false)
-						// Focus belongs to the open overlay, so Escape does not also
-						// reach the expandable section under the original title.
-						if pop.focus {
-							popup.Focus()
-							pop.focus = false
-						}
-					}
-					if popup.Dismissed() && !popup.PressedOutside() {
-						pop.anchor.Focus(c)
-					}
-				}
-			}
-			items = append(items, list.Item{
-				ID:       art.ID,
-				Title:    art.Title,
-				Icon:     artifactKindIcon(art.Kind),
-				Trailing: trailing,
-			})
-		}
 
-		artLimit := 0
-		if o.FitViewport && !state.ArtifactSearch && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(items) && !state.Expanded["artifacts"] {
-			artLimit = state.autoArtifactsLimit
-		}
-		ui.Column(c.Key("artifact-list")).MinWidth(0).Margin(0, -theme.SpaceInline).Children(func() {
-			list.List(c, &state.artifactList, items, list.Options{
-				Label:         title,
-				TrailingWidth: 36,
-				SelectedID:    state.ArtifactSelected,
-				EmptyMessage:  panelText(c, "threadPanelOverviewNoArtifacts", nil),
-				Limit:         artLimit,
-				Expanded:      state.Expanded["artifacts"],
-				MoreLabel:     panelText(c, "threadPanelMoreItems", map[string]any{"count": max(0, len(items)-artLimit)}),
-				LessLabel:     panelText(c, "threadPanelLessItems", nil),
-				OnSelect: func(id string) {
-					if _, isAnon := anonRows[id]; isAnon {
-						return
-					}
-					state.ArtifactSelected = id
-				},
-				OnActivate: func(id string) {
-					if _, isAnon := anonRows[id]; isAnon {
-						return
-					}
-					art, ok := artifactByID[id]
-					if !ok {
-						return
-					}
-					resolvedVer := resolveOverviewArtifactVersion(state, art)
-					if o.OnOpenArtifact != nil {
-						o.OnOpenArtifact(id, resolvedVer)
-						return
-					}
-					if resolvedVer != "" {
-						state.OpenArtifactDetails(id)
-					}
-				},
-				OnExpandedChange: func(value bool) {
-					state.Expanded["artifacts"] = value
-					if value {
-						state.userToggled["artifacts"] = true
-					}
-				},
+			artLimit := 0
+			if o.FitViewport && !state.ArtifactSearch && state.autoArtifactsLimit > 0 && state.autoArtifactsLimit < len(items) && !state.Expanded["artifacts"] {
+				artLimit = state.autoArtifactsLimit
+			}
+			ui.Column().Key("artifact-list").Style(s.MinWidth(0), s.Margin(0, -theme.SpaceInline)).Children(func() {
+				list.List(&state.artifactList, items, list.Options{
+					Label:         title,
+					TrailingWidth: 36,
+					SelectedID:    state.ArtifactSelected,
+					EmptyMessage:  panelText("threadPanelOverviewNoArtifacts", nil),
+					Limit:         artLimit,
+					Expanded:      state.Expanded["artifacts"],
+					MoreLabel:     panelText("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-artLimit)}),
+					LessLabel:     panelText("threadPanelLessItems", nil),
+					OnSelect: func(id string) {
+						defer state.Refresh()
+						if _, isAnon := anonRows[id]; isAnon {
+							return
+						}
+						state.ArtifactSelected = id
+					},
+					OnActivate: func(id string) {
+						defer state.Refresh()
+						if _, isAnon := anonRows[id]; isAnon {
+							return
+						}
+						art, ok := artifactByID[id]
+						if !ok {
+							return
+						}
+						resolvedVer := resolveOverviewArtifactVersion(state, art)
+						if o.OnOpenArtifact != nil {
+							o.OnOpenArtifact(id, resolvedVer)
+							return
+						}
+						if resolvedVer != "" {
+							state.OpenArtifactDetails(id)
+						}
+					},
+					OnExpandedChange: func(value bool) {
+						state.Expanded["artifacts"] = value
+						if value {
+							state.userToggled["artifacts"] = true
+						}
+					},
+				})
 			})
 		})
 	}, reduced)

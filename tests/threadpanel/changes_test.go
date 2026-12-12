@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -90,7 +91,7 @@ func sampleNotes() []threadpanel.ChangeReviewNote {
 	}
 }
 
-func newChangesTester(
+func newChangesTester(t testing.TB,
 	state *threadpanel.ChangesState,
 	data *threadpanel.ChangesData,
 	opts *threadpanel.ChangesOptions,
@@ -99,25 +100,29 @@ func newChangesTester(
 	locale string,
 ) *ui.Tester {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(app)
 		o := *opts
 		o.ReduceMotion = true
-		threadpanel.ChangesPanel(c, state, *data, o)
-	}, width, height, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		threadpanel.ChangesPanel(state, *data, threadpanel.ChangesOptions{Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) {
+			o = *opts
+			o.ReduceMotion = true
+			return *data, o
+		}})
+	}, float32(width), float32(height), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale(locale)
 	tt.Frame()
 	tt.Frame()
 	return tt
 }
 
-func clickCenter(t *testing.T, tt *ui.Tester, role ui.Role, label string) {
+func clickCenter(t *testing.T, tt *ui.Tester, role ui.AccessRole, label string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(role, label)
 	if !ok {
 		t.Fatalf("missing role=%v label=%q; access=%+v", role, label, formatAccess(tt))
 	}
-	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 	tt.Frame()
 }
 
@@ -160,7 +165,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		},
 	}
 
-	tt := newChangesTester(state, &data, &opts, 360, 760, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 360, 760, theme.AppearanceDark, "en")
 
 	// Zero-value ChangesPrefs enables SeparateNoiseFiles by default.
 	if !prefs.SeparateNoiseFiles() {
@@ -188,7 +193,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	// Narrow (360) and medium (540): continuous collapsed list, NO Back bar, NO docked index, and NO [☰] index toggle.
 	for _, w := range []int{360, 540} {
 		opts.Width = float32(w)
-		tt.SetSize(w, 760)
+		tt.Resize(float32(w), 760)
 		tt.Frame()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Back"); ok {
@@ -215,7 +220,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 
 	// At 360 DIP, Split menu item is disabled (streamWidth < 520).
 	opts.Width = 360
-	tt.SetSize(360, 760)
+	tt.Resize(360, 760)
 	tt.Frame()
 	openOptionsMenu(t, tt)
 	if splitItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Split"); !ok || !splitItem.Disabled {
@@ -232,7 +237,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		expandToggles++
 		opts.Expanded = !opts.Expanded
 	}
-	tt.SetSize(780, 760)
+	tt.Resize(780, 760)
 	tt.Frame()
 	tt.Frame()
 	streamHdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
@@ -255,7 +260,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing panel.go tree item in docked index; access=%v", formatAccess(tt))
 	}
-	tt.ClickAt(panelRow.Bounds.X+12, panelRow.Bounds.Y+panelRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: panelRow.Bounds.X + 12, Y: panelRow.Bounds.Y + panelRow.Bounds.H/2})
 	tt.Frame()
 	if state.SelectedPath != "ui/app/panel.go" || !state.IsExpanded("ui/app/panel.go") {
 		t.Fatalf("expected panel.go selected and expanded, got selected=%q expanded=%v", state.SelectedPath, state.IsExpanded("ui/app/panel.go"))
@@ -266,7 +271,7 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 
 	// Wide (1000 DIP): NO automatic Split when SplitMode is default (stays DiffUnified!).
 	opts.Width = 1000
-	tt.SetSize(1000, 760)
+	tt.Resize(1000, 760)
 	tt.Frame()
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffUnified {
@@ -283,18 +288,19 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 		t.Fatalf("expected Split preference active, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
 	opts.Width = 420
-	tt.SetSize(420, 760)
+	tt.Resize(420, 760)
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffUnified || prefs.SplitMode != threadpanel.DiffSplitSideBySide {
 		t.Fatalf("expected temporary Unified fallback preserving DiffSplitSideBySide at 420 DIP, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
 	opts.Width = 1000
-	tt.SetSize(1000, 760)
+	tt.Resize(1000, 760)
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffSplit {
 		t.Fatalf("expected Split restored after returning wide, got %v", state.DiffState.Layout)
 	}
 	prefs.SplitMode = threadpanel.DiffSplitUnified
+	state.Refresh()
 	tt.Frame()
 
 	// Close and reopen docked right-side index via [☰].
@@ -347,7 +353,7 @@ func TestChangesPanelQuickJumpPopover(t *testing.T) {
 		Width:        820,
 		OnSelectFile: func(p string) { selected = append(selected, p) },
 	}
-	tt := newChangesTester(state, &data, &opts, 820, 700, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 820, 700, theme.AppearanceDark, "en")
 
 	// Open jump popover via [🔍].
 	clickCenter(t, tt, ui.RoleButton, "Jump to file")
@@ -415,7 +421,7 @@ func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
 			events = append(events, viewedEvent{path, rev, viewed})
 		},
 	}
-	tt := newChangesTester(state, &data, &opts, 900, 720, theme.AppearanceLight, "en")
+	tt := newChangesTester(t, state, &data, &opts, 900, 720, theme.AppearanceLight, "en")
 
 	// Changed files start collapsed by default; expanding/collapsing header does NOT mark file Viewed.
 	hdr, ok := tt.AccessByRole(ui.RoleButton, "internal/core/engine.go")
@@ -468,6 +474,7 @@ func TestChangesPanelOrthogonalViewedAndRevisionLifecycle(t *testing.T) {
 
 	// Revision bump resets Viewed AND auto-re-expands the file!
 	data.Files[0].Revision = "rev-engine-2"
+	state.Refresh()
 	tt.Frame()
 	if state.IsViewed("internal/core/engine.go", "rev-engine-2") {
 		t.Fatal("revision bump must invalidate Viewed")
@@ -562,7 +569,7 @@ func TestChangesPanelNoiseGroupLargeAndBinaryFiles(t *testing.T) {
 		Width:             860,
 		OnOpenInWorkspace: func(p string) { opened = append(opened, p) },
 	}
-	tt := newChangesTester(state, &data, &opts, 860, 1200, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 860, 1200, theme.AppearanceDark, "en")
 
 	// All normal and large files start collapsed by default.
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "pkg/file_00.go"); !ok || btn.Expanded {
@@ -661,7 +668,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 		OnOpenExternal:    func(p string) { external = append(external, p) },
 		OnAttachToChat:    func(ref threadpanel.ChangeSelectionRef) { attached = append(attached, ref) },
 	}
-	tt := newChangesTester(state, &data, &opts, 960, 1100, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 960, 1100, theme.AppearanceDark, "en")
 
 	// Before IgnoreWhitespace, ws.go folds trailing unmodified lines ("14 unmodified lines" or similar).
 	if !tt.HasText("unmodified lines") {
@@ -693,6 +700,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 
 	// Disable IgnoreWhitespace, then enable ShowWholeFile on ws.go -> separator disappears because ContextLines covers full buffer.
 	prefs.IgnoreWhitespace = false
+	state.Refresh()
 	tt.Frame()
 	tt.Advance(50 * time.Millisecond)
 	if !tt.HasText("unmodified lines") {
@@ -794,6 +802,7 @@ func TestChangesPanelOptionsAndFileMenuActions(t *testing.T) {
 
 	// Disabling AllowStaging hides Stage/Unstage actions and Staged group.
 	data.AllowStaging = false
+	state.Refresh()
 	tt.Frame()
 	hoverChangeRow(t, tt, "ui/app/panel.go")
 	clickNamed(t, tt, "File actions: ui/app/panel.go")
@@ -872,7 +881,7 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 			sentBatch = notes
 		},
 	}
-	tt := newChangesTester(state, &data, &opts, 600, 760, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 600, 760, theme.AppearanceDark, "en")
 
 	// Zero-footprint: 0 notes => NO bottom tray rendered.
 	if tt.HasText("Review notes") || tt.HasText("Send to chat") {
@@ -900,9 +909,9 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 		textX, y := findLineCenterY("\treturn 1")
 		// Click the line-number gutter directly (to the right of the hover '+' area if needed).
 		gutterX := max(float32(4), textX-12)
-		tt.Move(textX+40, y)
+		tt.MoveTo(ui.Point{X: textX + 40, Y: y})
 		tt.Frame()
-		tt.ClickAt(gutterX, y)
+		tt.ClickAt(ui.Point{X: gutterX, Y: y})
 		tt.Frame()
 		if !tt.HasText("old L4") {
 			t.Fatalf("expected unified deleted line selection 'old L4' at (%.1f, %.1f); texts=%v", gutterX, y, tt.Texts())
@@ -965,12 +974,12 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 
 	// Track B: Gutter '+' button opens inline draft card; test "Send now".
 	_, newLineY := findLineCenterY("\treturn 2")
-	tt.Move(14, newLineY)
+	tt.MoveTo(ui.Point{X: 14, Y: newLineY})
 	tt.Frame()
 	openedViaGutter := false
 	for _, a := range tt.AccessAll() {
 		if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Line ") {
-			tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 			tt.Frame()
 			openedViaGutter = true
 			break
@@ -1029,11 +1038,12 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 	data.Notes = nil
 	opts.OnAddNote = nil
 	opts.OnSendNoteNow = nil
+	state.Refresh()
 	tt.Frame()
 	if tt.HasText("Review notes") {
 		t.Fatal("bottom tray must disappear when Notes becomes empty")
 	}
-	tt.Move(14, diffTop+12)
+	tt.MoveTo(ui.Point{X: 14, Y: diffTop + 12})
 	tt.Frame()
 	for _, a := range tt.AccessAll() {
 		if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Line ") {
@@ -1053,7 +1063,7 @@ func TestChangesPanelStagedUnstagedIndependentViewed(t *testing.T) {
 	}
 	state := &threadpanel.ChangesState{}
 	opts := threadpanel.ChangesOptions{Width: 780}
-	tt := newChangesTester(state, &data, &opts, 780, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 780, 640, theme.AppearanceDark, "en")
 
 	var btns []ui.AccessInfo
 	for _, n := range tt.AccessAll() {
@@ -1064,7 +1074,7 @@ func TestChangesPanelStagedUnstagedIndependentViewed(t *testing.T) {
 	if len(btns) != 2 {
 		t.Fatalf("expected 2 independent Viewed buttons for staged/unstaged pkg/shared.go, got %d", len(btns))
 	}
-	tt.ClickAt(btns[0].Bounds.X+btns[0].Bounds.W/2, btns[0].Bounds.Y+btns[0].Bounds.H/2)
+	tt.ClickAt(ui.Point{X: btns[0].Bounds.X + btns[0].Bounds.W/2, Y: btns[0].Bounds.Y + btns[0].Bounds.H/2})
 	tt.Frame()
 	if state.ReviewedCount(data.Files) != 1 || !tt.HasText("1/2") {
 		t.Fatalf("marking staged entry viewed gave count=%d, want 1", state.ReviewedCount(data.Files))
@@ -1105,13 +1115,13 @@ func TestChangesPanelModesLocalesAndEmptyScope(t *testing.T) {
 						NotesOpen:    true,
 					}
 					opts := threadpanel.ChangesOptions{Width: float32(width)}
-					tt := newChangesTester(state, &data, &opts, width, 720, m.mode, locale)
+					tt := newChangesTester(t, state, &data, &opts, width, 720, m.mode, locale)
 					_ = tt.Image()
 
 					// Empty scope renders cleanly without panic.
 					empty := threadpanel.ChangesData{Scope: threadpanel.ChangeScopeTurn}
 					emptyState := &threadpanel.ChangesState{}
-					ttEmpty := newChangesTester(emptyState, &empty, &opts, width, 720, m.mode, locale)
+					ttEmpty := newChangesTester(t, emptyState, &empty, &opts, width, 720, m.mode, locale)
 					_ = ttEmpty.Image()
 					wantEmpty := "No file changes in this scope"
 					if locale == "zh-Hans" {
@@ -1133,9 +1143,9 @@ func TestChangesPanelPanicsOnNilState(t *testing.T) {
 		}
 	}()
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	_ = ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		threadpanel.ChangesPanel(c, nil, threadpanel.ChangesData{}, threadpanel.ChangesOptions{Width: 600})
+	_ = panelTester(t, func() {
+		theme.AdoptAppearance(app)
+		threadpanel.ChangesPanel(nil, threadpanel.ChangesData{}, threadpanel.ChangesOptions{Width: 600})
 	}, 600, 400)
 }
 
@@ -1207,7 +1217,7 @@ func TestChangesPanelTwentySixExpandedFilesNoThrash(t *testing.T) {
 		Width:          760,
 		OnAttachToChat: func(threadpanel.ChangeSelectionRef) {},
 	}
-	tt := newChangesTester(state, &data, &opts, 760, 720, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 760, 720, theme.AppearanceDark, "en")
 
 	// Locate line 2 inside large file f00 and click its gutter to set SelectedLines.
 	var line2 ui.AccessInfo
@@ -1224,7 +1234,7 @@ func TestChangesPanelTwentySixExpandedFilesNoThrash(t *testing.T) {
 	}
 	gx := max(float32(4), line2.Bounds.X-12)
 	gy := line2.Bounds.Y + line2.Bounds.H/2
-	tt.ClickAt(gx, gy)
+	tt.ClickAt(ui.Point{X: gx, Y: gy})
 	tt.Frame()
 	if !tt.HasText("L2") {
 		t.Fatalf("expected selection bar 'L2' on f00_large.go; texts=%v", tt.Texts())
@@ -1261,6 +1271,7 @@ func TestChangesPanelTwentySixExpandedFilesNoThrash(t *testing.T) {
 		t.Fatal("collapsing sibling files must not disturb pinned expanded entry f00_large.go")
 	}
 	data.Files = data.Files[:6]
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("0/6") {
 		t.Fatalf("expected 0/6 after pruning snapshot, got %v", tt.Texts())
@@ -1302,7 +1313,7 @@ func TestChangesPanelInlineNotesSkipFileLevelAndEmptyBuffer(t *testing.T) {
 		Width:       760,
 		OnSendNotes: func(notes []threadpanel.ChangeReviewNote) { sent = notes },
 	}
-	tt := newChangesTester(state, &data, &opts, 760, 720, theme.AppearanceLight, "en")
+	tt := newChangesTester(t, state, &data, &opts, 760, 720, theme.AppearanceLight, "en")
 	tt.Frame()
 	tt.Frame()
 
@@ -1348,7 +1359,7 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		if !found {
 			t.Fatalf("missing diff line %q", lineSubstr)
 		}
-		tt.ClickAt(max(float32(4), line.Bounds.X-12), line.Bounds.Y+line.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: max(float32(4), line.Bounds.X-12), Y: line.Bounds.Y + line.Bounds.H/2})
 		tt.Frame()
 		clickCenter(t, tt, ui.RoleButton, "Add note")
 		tt.Type(draftBody)
@@ -1373,10 +1384,12 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 			Width:     760,
 			OnAddNote: func(n threadpanel.ChangeReviewNote) { added = append(added, n) },
 		}
-		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "stale draft")
 
 		data.Files[0].Revision = "rev-2"
+
+		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") || tt.HasText("stale draft") {
 			t.Fatal("revision bump must clear inline draft immediately")
@@ -1397,16 +1410,19 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		state := &threadpanel.ChangesState{}
 		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
-		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "scope draft")
 
 		data.Scope = threadpanel.ChangeScopeBranch
+
+		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") {
 			t.Fatal("scope switch must clear inline draft")
 		}
 		// Returning to the prior scope must NOT resurrect the cleared draft.
 		data.Scope = threadpanel.ChangeScopeUncommitted
+		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") || tt.HasText("scope draft") {
 			t.Fatal("returning to prior scope resurrected cleared draft")
@@ -1425,12 +1441,15 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		state := &threadpanel.ChangesState{}
 		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
-		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "deleted draft")
 
 		data.Files = nil
+
+		state.Refresh()
 		tt.Frame()
 		data.Files = []threadpanel.ChangeFile{orig}
+		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") || tt.HasText("deleted draft") {
 			t.Fatal("file delete followed by recreate resurrected stale draft")
@@ -1448,10 +1467,12 @@ func TestChangesPanelDraftBoundToRevisionScopeAndFileLifetime(t *testing.T) {
 		state := &threadpanel.ChangesState{}
 		state.ExpandAll(data.Files)
 		opts := threadpanel.ChangesOptions{Width: 760, OnAddNote: func(threadpanel.ChangeReviewNote) {}}
-		tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+		tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 		openDraftWithText(t, tt, "var v = 2", "empty rev draft")
 
 		data.Files[0].NewText = "package a\nvar v = 999\n"
+
+		state.Refresh()
 		tt.Frame()
 		if tt.HasText("Add to queue") || tt.HasText("empty rev draft") {
 			t.Fatal("content change under empty revision must clear inline draft")
@@ -1483,7 +1504,7 @@ func TestChangesPanelNoteStagedIdentityAndPendingScroll(t *testing.T) {
 			data.Notes = append(data.Notes, n)
 		},
 	}
-	tt := newChangesTester(state, &data, &opts, 780, 1400, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 780, 1400, theme.AppearanceDark, "en")
 
 	// Select line 2 on the UNSTAGED copy and submit a note.
 	var uLine ui.AccessInfo
@@ -1498,7 +1519,7 @@ func TestChangesPanelNoteStagedIdentityAndPendingScroll(t *testing.T) {
 	if !found {
 		t.Fatal("missing stageB new line 002")
 	}
-	tt.ClickAt(max(float32(4), uLine.Bounds.X-12), uLine.Bounds.Y+uLine.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: max(float32(4), uLine.Bounds.X-12), Y: uLine.Bounds.Y + uLine.Bounds.H/2})
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleButton, "Add note")
 	tt.Type("UNSTAGED_ONLY_COMMENT")
@@ -1523,6 +1544,7 @@ func TestChangesPanelNoteStagedIdentityAndPendingScroll(t *testing.T) {
 		Body:   "DEEP_UNSTAGED_NOTE",
 	})
 	state.NotesOpen = true
+	state.Refresh()
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleButton, "pkg/shared.go:250")
 	tt.Frame()
@@ -1557,7 +1579,7 @@ func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
 	state := &threadpanel.ChangesState{}
 	state.ExpandAll(data.Files)
 	opts := threadpanel.ChangesOptions{Width: 780}
-	tt := newChangesTester(state, &data, &opts, 780, 720, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 780, 720, theme.AppearanceDark, "en")
 
 	if !tt.HasText("0/2") {
 		t.Fatalf("expected 0/2 after deduplicating same-stage duplicates and empty path; texts=%v", tt.Texts())
@@ -1571,6 +1593,7 @@ func TestChangesPanelDeduplicatesSameStageDuplicatePaths(t *testing.T) {
 
 	// With AllowStaging=false, all entries sharing the same Path collapse to the first occurrence.
 	data.AllowStaging = false
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("0/1") {
 		t.Fatalf("expected 0/1 when AllowStaging=false; texts=%v", tt.Texts())
@@ -1585,7 +1608,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	state := &threadpanel.ChangesState{}
 	prefs := &threadpanel.ChangesPrefs{}
 	opts := threadpanel.ChangesOptions{Prefs: prefs, Width: 820, ReduceMotion: true}
-	tt := newChangesTester(state, &data, &opts, 820, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 820, 640, theme.AppearanceDark, "en")
 
 	// Wide (>= 620 DIP): docked index visible with draggable splitter.
 	splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File index divider")
@@ -1594,10 +1617,10 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	}
 	sx := splitter.Bounds.X + splitter.Bounds.W/2
 	sy := splitter.Bounds.Y + 120
-	tt.Press(sx, sy)
-	tt.Move(sx-60, sy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
+	tt.MoveTo(ui.Point{X: sx - 60, Y: sy})
 	tt.Frame()
-	tt.Release(sx-60, sy)
+	tt.Release(ui.Point{X: sx - 60, Y: sy})
 	tt.Frame()
 	if prefs.IndexWidth < 276 || prefs.IndexWidth > 284 {
 		t.Fatalf("IndexWidth after drag = %.1f, want ~280", prefs.IndexWidth)
@@ -1605,8 +1628,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	// Double-click splitter resets IndexWidth to 220 DIP.
 	splitter, _ = tt.AccessByRole(ui.RoleSplitter, "File index divider")
 	sx = splitter.Bounds.X + splitter.Bounds.W/2
-	tt.ClickAt(sx, sy)
-	tt.ClickAt(sx, sy)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 1)
+	tt.ClickCount(ui.Point{X: sx, Y: sy}, 2)
 	tt.Frame()
 	if prefs.IndexWidth < 219 || prefs.IndexWidth > 221 {
 		t.Fatalf("IndexWidth after double-click reset = %.1f, want 220", prefs.IndexWidth)
@@ -1639,7 +1662,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 
 	// Wide (open) -> narrow (480): hides docked index AND hides [☰] button; back wide restores open.
 	opts.Width = 480
-	tt.SetSize(480, 640)
+	tt.Resize(480, 640)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list"); ok {
 		t.Fatal("expected Toggle file list hidden at narrow width (< 620)")
@@ -1648,7 +1671,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatal("expected docked index hidden at narrow width")
 	}
 	opts.Width = 820
-	tt.SetSize(820, 640)
+	tt.Resize(820, 640)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); !ok {
 		t.Fatal("expected docked index restored after narrow -> wide resize")
@@ -1660,10 +1683,10 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 		t.Fatal("expected IndexClosed=true")
 	}
 	opts.Width = 480
-	tt.SetSize(480, 640)
+	tt.Resize(480, 640)
 	tt.Frame()
 	opts.Width = 820
-	tt.SetSize(820, 640)
+	tt.Resize(820, 640)
 	tt.Frame()
 	if !prefs.IndexClosed {
 		t.Fatal("expected IndexClosed preserved across narrow -> wide resize")
@@ -1678,14 +1701,14 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 	origFiles := data.Files
 	state := &threadpanel.ChangesState{}
 	opts := threadpanel.ChangesOptions{Width: 480}
-	mounted := true
+	mounted := ui.NewSignal(true)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Column(c).Fill().Children(func() {
-			if mounted {
-				threadpanel.ChangesPanel(c.Key("panel"), state, data, opts)
-			}
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Show(mounted.Get, func() {
+				threadpanel.ChangesPanel(state, threadpanel.ChangesData{}, threadpanel.ChangesOptions{Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) { return data, opts }}).Key("panel")
+			})
 		})
 	}, 480, 640)
 	tt.SetLocale("en")
@@ -1703,11 +1726,13 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 	// 1. Open -> empty files clears jumpOpen; restoring files keeps it closed until reopened.
 	openAndCheck("before-empty")
 	data.Files = nil
+	state.Refresh()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("quick-jump must close when data.Files becomes empty")
 	}
 	data.Files = origFiles
+	state.Refresh()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("quick-jump must stay closed after data.Files repopulates")
@@ -1716,6 +1741,7 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 	// 2. Reopen autofocuses again -> scope change closes quick-jump.
 	openAndCheck("before-scope")
 	data.Scope = threadpanel.ChangeScopeBranch
+	state.Refresh()
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("quick-jump must close on scope change")
@@ -1733,9 +1759,9 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 
 	// 4. Open quick-jump -> unmount -> remount resets cleanly.
 	openAndCheck("before-unmount")
-	mounted = false
+	mounted.Set(false)
 	tt.Frame()
-	mounted = true
+	mounted.Set(true)
 	tt.Frame()
 	if _, open := tt.AccessByRole(ui.RoleTextField, "Jump to file"); open {
 		t.Fatal("quick-jump must reset on panel unmount")
@@ -1746,7 +1772,7 @@ func TestChangesPanelQuickJumpShortcuts(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
 	opts := threadpanel.ChangesOptions{Width: 760}
-	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 
 	for _, tc := range []struct {
 		name string
@@ -1778,6 +1804,7 @@ func TestChangesPanelQuickJumpShortcuts(t *testing.T) {
 
 	// Empty snapshot ignores shortcut.
 	data.Files = nil
+	state.Refresh()
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyP)
 	tt.Frame()
@@ -1798,7 +1825,7 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 		OnOpenFileInTab:   func(p string) { tabOpened = append(tabOpened, p) },
 		OnOpenInWorkspace: func(p string) { wsOpened = append(wsOpened, p) },
 	}
-	tt := newChangesTester(state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+	tt := newChangesTester(t, state, &data, &opts, 760, 640, theme.AppearanceDark, "en")
 
 	// When both callbacks are wired, the file menu's open-file action matches header precedence (OnOpenFileInTab).
 	hoverChangeRow(t, tt, firstPath)
@@ -1813,6 +1840,7 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	// Falling back to OnOpenInWorkspace when OnOpenFileInTab is nil.
 	tabOpened = nil
 	opts.OnOpenFileInTab = nil
+	state.Refresh()
 	tt.Frame()
 	hoverChangeRow(t, tt, firstPath)
 	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
@@ -1829,7 +1857,7 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing file header button %q", firstPath)
 	}
-	tt.RightClickAt(rowBtn.Bounds.X+40, rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
+	tt.RightClickAt(ui.Point{X: rowBtn.Bounds.X + 40, Y: rowBtn.Bounds.Y + rowBtn.Bounds.H/2})
 	tt.Frame()
 	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
 	tt.Frame()
@@ -1862,7 +1890,7 @@ func TestChangesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
 				Prefs:        &prefs,
 				ReduceMotion: true,
 			}
-			tt := newChangesTester(state, &data, &opts, int(panelW), 600, theme.AppearanceDark, "en")
+			tt := newChangesTester(t, state, &data, &opts, int(panelW), 600, theme.AppearanceDark, "en")
 			tt.SetDirection(ui.RightToLeft)
 			tt.Frame()
 			tt.Frame()
@@ -1878,9 +1906,9 @@ func TestChangesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
 			}
 
 			// Dragging in the physical widening direction increases IndexWidth.
-			tt.Press(cx, cy)
-			tt.Move(cx+tc.dragDX, cy)
-			tt.Release(cx+tc.dragDX, cy)
+			tt.Press(ui.Point{X: cx, Y: cy}, 0)
+			tt.MoveTo(ui.Point{X: cx + tc.dragDX, Y: cy})
+			tt.Release(ui.Point{X: cx + tc.dragDX, Y: cy})
 			tt.Frame()
 			if diff := prefs.IndexWidth - 250; diff < -1 || diff > 1 {
 				t.Fatalf("RTL %s drag width=%.1f, want 250", tc.name, prefs.IndexWidth)
@@ -1889,7 +1917,7 @@ func TestChangesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
 			// Keyboard arrow in the physical widening direction increases IndexWidth further.
 			splitter, _ = tt.AccessByRole(ui.RoleSplitter, "")
 			beforeKey := prefs.IndexWidth
-			tt.ClickAt(splitter.Bounds.X+splitter.Bounds.W/2, splitter.Bounds.Y+splitter.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: splitter.Bounds.X + splitter.Bounds.W/2, Y: splitter.Bounds.Y + splitter.Bounds.H/2})
 			tt.Frame()
 			tt.Key(0, tc.widenKey)
 			tt.Frame()
@@ -1905,10 +1933,10 @@ func TestChangesIndexGroupCardExplicitReduceMotionInstant(t *testing.T) {
 	prefs := threadpanel.ChangesPrefs{}
 	data := sampleChangesData()
 	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := panelTester(t, func() {
 		builds++
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(c, state, data, threadpanel.ChangesOptions{
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.ChangesPanel(state, data, threadpanel.ChangesOptions{
 			Width:        760,
 			Prefs:        &prefs,
 			ReduceMotion: true,
@@ -1923,12 +1951,12 @@ func TestChangesIndexGroupCardExplicitReduceMotionInstant(t *testing.T) {
 		t.Fatal("missing Staged disclosure in ChangesPanel docked index")
 	}
 	// Toggle Staged closed: must settle immediately without scheduling frames.
-	tt.ClickAt(disc.Bounds.X+30, disc.Bounds.Y+disc.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: disc.Bounds.X + 30, Y: disc.Bounds.Y + disc.Bounds.H/2})
 	tt.Frame()
 	if state.StagedOpen == nil || *state.StagedOpen {
 		t.Fatal("clicking Staged did not collapse group")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ChangesPanel Staged group toggle scheduled animation frames under explicit ReduceMotion")
 	}
 	before := builds
@@ -1944,7 +1972,7 @@ func hoverChangeRow(t *testing.T, tt *ui.Tester, path string) {
 	if !ok {
 		t.Fatalf("missing change row button %q", path)
 	}
-	tt.Move(rowBtn.Bounds.X+min(float32(40), rowBtn.Bounds.W/2), rowBtn.Bounds.Y+rowBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: rowBtn.Bounds.X + min(float32(40), rowBtn.Bounds.W/2), Y: rowBtn.Bounds.Y + rowBtn.Bounds.H/2})
 	tt.Frame()
 }
 
@@ -1968,8 +1996,8 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 				OnOpenFileInTab:   func(string) {},
 				OnOpenInWorkspace: func(string) {},
 			}
-			tt := newChangesTester(state, &data, &opts, 560, 480, m.mode, "en")
-			tt.Move(555, 475)
+			tt := newChangesTester(t, state, &data, &opts, 560, 480, m.mode, "en")
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
 			tt.Frame()
 
 			// At rest, secondary row-tail actions hide while the viewed toggle stays visible.
@@ -2019,13 +2047,13 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 			// Toggle viewed on and move pointer away: secondary actions must re-hide
 			// (KeepFocus prevents mouse click from pinning FocusWithin on the row) and
 			// solid disc must differ distinctly from unviewed hollow disc.
-			tt.Move(555, 475)
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
 			tt.Frame()
 			beforeImg := tt.Image()
 			cx := int(viewedRest.Bounds.X + viewedRest.Bounds.W/2)
 			cy := int(viewedRest.Bounds.Y + viewedRest.Bounds.H/2)
 			clickCenter(t, tt, ui.RoleButton, "Mark as viewed: "+firstPath)
-			tt.Move(555, 475)
+			tt.MoveTo(ui.Point{X: 555, Y: 475})
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleButton, "Open in main tab: "+firstPath); ok {
 				t.Fatal("open-in-tab button must hide again after clicking viewed and moving pointer away")

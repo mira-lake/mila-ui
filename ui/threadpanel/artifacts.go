@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -55,15 +56,25 @@ var artifactFilterChoices = []artifactFilterChoice{
 // into the preview pane; wide widths (>= WideSplitThreshold) render a
 // side-by-side master-detail split. All state is caller-owned and no filesystem
 // or network I/O is performed.
-func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o ArtifactsOptions) ui.Element {
+func ArtifactsPanel(state *ArtifactsState, data ArtifactsData, o ArtifactsOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: ArtifactsPanel requires a non-nil *ArtifactsState")
 	}
-	tok := theme.TokensOf(c)
-	reduced := motion.Reduced(c, o.ReduceMotion)
+
+	root := panelFrame()
+	return root.Children(func() {
+		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d ArtifactsData, options ArtifactsOptions) { renderArtifactsPanel(state, d, options) })
+	})
+}
+
+func renderArtifactsPanel(state *ArtifactsState, data ArtifactsData, o ArtifactsOptions) ui.Element {
+	c := ui.Current()
+
+	tok := *theme.TokensOf().Peek()
+	reduced := motion.Reduced(o.ReduceMotion).Peek()
 	effectiveWidth := o.Width
 	if effectiveWidth <= 0 {
-		effectiveWidth, _ = c.Size()
+		effectiveWidth, _ = c.Size().Peek().Width, c.Size().Peek().Height
 	}
 	wide := effectiveWidth >= WideSplitThreshold
 	if state.ProvenanceOpen == nil {
@@ -73,18 +84,18 @@ func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o 
 
 	label := o.Label
 	if label == "" {
-		label = panelText(c, "threadPanelArtifactsTitle", nil)
+		label = panelText("threadPanelArtifactsTitle", nil)
 	}
-	currentSession := panelText(c, "threadPanelArtifactsCurrentSession", nil)
+	currentSession := panelText("threadPanelArtifactsCurrentSession", nil)
 
 	// Narrow detail fast path: avoid sorting or filtering the entire deliverable
 	// list when only the selected item and its siblings are rendered.
 	if !wide && state.DetailOpen && state.SelectedID != "" {
 		if selectedItem, byID, ok := resolveArtifactWithSiblings(data.Items, state.SelectedID); ok {
-			root := ui.Column(c).Fill().MinWidth(0).MinHeight(0).Role(ui.RoleRegion).Label(label)
+			root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Role(ui.RoleRegion).Label(label)
 			root.Children(func() {
-				ui.Column(c.Key("narrow-preview")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-					renderArtifactsPreviewPane(c, state, selectedItem, byID, data.Now, currentSession, false, reduced, o)
+				ui.Column().Key("narrow-preview").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+					renderArtifactsPreviewPane(state, selectedItem, byID, data.Now, currentSession, false, reduced, o)
 				})
 			})
 			return root
@@ -92,7 +103,6 @@ func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o 
 	}
 
 	ordered, byID := prepareArtifactsCached(state, data.Items)
-	filtered := filterArtifacts(ordered, state.KindFilter, state.Query, currentSession)
 
 	selectedItem, hasSelected := Artifact{}, false
 	if state.SelectedID != "" {
@@ -102,56 +112,53 @@ func ArtifactsPanel(c *ui.Context, state *ArtifactsState, data ArtifactsData, o 
 		state.activePreviewKey = artifactRevisionKey{}
 	}
 
-	root := ui.Column(c).Fill().MinWidth(0).MinHeight(0).Role(ui.RoleRegion).Label(label)
+	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Role(ui.RoleRegion).Label(label)
 	root.Children(func() {
 		if wide {
-			ui.Row(c.Key("wide-split")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-				listCol := ui.Column(c.Key("list-column")).Width(artifactsListPaneWidth).Shrink(0).FillHeight().MinHeight(0)
-				applyLeadingPaneDivider(c, tok, listCol).Children(func() {
-					renderArtifactsListPane(c, state, filtered, data.Now, currentSession, true, reduced, o)
+			ui.Row().Key("wide-split").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				listCol := ui.Column().Key("list-column").Style(s.Width(artifactsListPaneWidth), s.NoShrink(true), s.Height(s.Fill), s.MinHeight(0))
+				applyLeadingPaneDivider(tok, listCol).Children(func() {
+					renderArtifactsListPane(state, ordered, data.Now, currentSession, true, reduced, o)
 				})
-				ui.Column(c.Key("preview-column")).Grow(1).MinWidth(0).FillHeight().MinHeight(0).Children(func() {
+				ui.Column().Key("preview-column").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 					if hasSelected {
-						renderArtifactsPreviewPane(c, state, selectedItem, byID, data.Now, currentSession, true, reduced, o)
+						renderArtifactsPreviewPane(state, selectedItem, byID, data.Now, currentSession, true, reduced, o)
 					} else {
-						renderEmptyPanelState(c, icons.FileText(), panelText(c, "threadPanelArtifactsSelectItem", nil), "")
+						renderEmptyPanelState(icons.FileText(), panelText("threadPanelArtifactsSelectItem", nil), "")
 					}
 				})
 			})
 			return
 		}
-		ui.Column(c.Key("narrow-list")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-			renderArtifactsListPane(c, state, filtered, data.Now, currentSession, false, reduced, o)
+		ui.Column().Key("narrow-list").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+			renderArtifactsListPane(state, ordered, data.Now, currentSession, false, reduced, o)
 		})
 	})
 	return root
 }
 
-func renderArtifactsFilterHeader(c *ui.Context, state *ArtifactsState, reduced bool) {
-	tok := theme.TokensOf(c)
-	searchLabel := panelText(c, "threadPanelArtifactsSearch", nil)
-	ui.Column(c.Key("filter-header")).FillWidth().MinWidth(0).Shrink(0).
-		Padding(theme.SpaceTight).Gap(theme.SpaceInline).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		c.Key("search")
-		input.SearchInput(c, &state.Query, input.SearchOptions{
+func renderArtifactsFilterHeader(state *ArtifactsState, query *ui.Signal[string], reduced bool) {
+	tok := *theme.TokensOf().Peek()
+	searchLabel := panelText("threadPanelArtifactsSearch", nil)
+	ui.Column().Key("filter-header").Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(theme.SpaceTight), s.Gap(theme.SpaceInline), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		input.SearchInput(query, input.SearchOptions{
 			Label:        searchLabel,
 			Placeholder:  searchLabel,
 			Size:         button.Small,
 			ReduceMotion: reduced,
-		})
-		ui.Row(c.Key("kind-filters")).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+		}).Key("search")
+		ui.Row().Key("kind-filters").Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 			for _, choice := range artifactFilterChoices {
 				kind := choice.kind
-				c.Key(choice.key)
-				button.Button(c, panelText(c, choice.labelKey, nil), button.Options{
+				onPanelClick(button.Button(panelText(choice.labelKey, nil), button.Options{
 					Style: button.Style{
 						Variant:      button.Quiet,
 						Size:         button.Compact,
 						Selected:     state.KindFilter == kind,
 						ReduceMotion: reduced,
 					},
-				}).Padding(0, theme.SpaceTight).OnClick(func() {
+				}).Key(choice.key).Style(s.Padding(0, theme.SpaceTight)), func() {
+					defer state.Refresh()
 					state.KindFilter = kind
 				})
 			}
@@ -159,156 +166,159 @@ func renderArtifactsFilterHeader(c *ui.Context, state *ArtifactsState, reduced b
 	})
 }
 
-func renderArtifactsListPane(c *ui.Context, state *ArtifactsState, items []Artifact, now time.Time, currentSession string, wide, reduced bool, o ArtifactsOptions) {
-	renderArtifactsFilterHeader(c, state, reduced)
-	if len(items) == 0 {
-		renderEmptyPanelState(c, icons.Files(), panelText(c, "threadPanelArtifactsEmpty", nil), "")
-		return
-	}
-
-	copyLabel := panelText(c, "threadPanelCopyPath", nil)
-	openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
-	updatedLabel := panelText(c, "threadPanelArtifactsUpdated", nil)
-	listLabel := panelText(c, "threadPanelArtifactsTitle", nil)
-	locale := c.Locale()
-
-	tok := theme.TokensOf(c)
-	hasMultiVersion := false
-	hasTimestamps := false
-	var maxTimeWidth float32
-	listItems := make([]list.Item, 0, len(items))
-	for _, item := range items {
-		latestRev, latestIdx, hasRev := latestRevisionAt(item)
-		multi := len(item.Revisions) > 1
-		if multi {
-			hasMultiVersion = true
-		}
-		hasTime := hasRev && !latestRev.UpdatedAt.IsZero() && !now.IsZero()
-		if hasTime {
-			hasTimestamps = true
-		}
-		relTime := ""
-		if hasTime {
-			relTime = timer.FormatRelativeTime(latestRev.UpdatedAt, now, locale)
-			w := state.relTimeWidthCache.Measure(c, textmeasure.Key{
-				Text:     relTime,
-				Font:     tok.Typography.UIFont,
-				Size:     tok.Typography.Caption,
-				Features: "tnum",
-			})
-			maxTimeWidth = max(maxTimeWidth, float32(math.Ceil(float64(w)))+4)
-		}
-		sourceLabel := artifactSourceLabel(item, currentSession)
-		verTag := ""
-		if multi {
-			verTag = versionTag(latestRev.ID, latestIdx)
+func renderArtifactsListPane(state *ArtifactsState, ordered []Artifact, now time.Time, currentSession string, wide, reduced bool, o ArtifactsOptions) {
+	c := ui.Current()
+	query := fieldSignal(&state.Query)
+	renderArtifactsFilterHeader(state, query, reduced)
+	ui.DynamicOn(query.Get, func(q string) {
+		items := filterArtifacts(ordered, state.KindFilter, q, currentSession)
+		if len(items) == 0 {
+			renderEmptyPanelState(icons.Files(), panelText("threadPanelArtifactsEmpty", nil), "")
+			return
 		}
 
-		itemID := item.ID
-		itemTitle := item.Title
-		revPath := latestRev.Path
-		revTime := latestRev.UpdatedAt
+		copyLabel := panelText("threadPanelCopyPath", nil)
+		openLabel := panelText("threadPanelOpenInWorkspace", nil)
+		updatedLabel := panelText("threadPanelArtifactsUpdated", nil)
+		listLabel := panelText("threadPanelArtifactsTitle", nil)
+		locale := c.Locale()
 
-		var trailing func()
-		if multi || hasTime {
-			trailing = func() {
-				ui.Row(c).MinWidth(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					if multi {
-						renderVersionBadge(c, verTag, reduced)
-					}
-					if hasTime {
-						c.Key("reltime")
-						timer.RelativeTime(c, timer.RelativeTimeOptions{
-							Time:  revTime,
-							Now:   now,
-							Label: updatedLabel + ": " + itemTitle,
-						}).AlignSelf(ui.Center).Shrink(0)
-					}
-				})
+		tok := *theme.TokensOf().Peek()
+		hasMultiVersion := false
+		hasTimestamps := false
+		var maxTimeWidth float32
+		listItems := make([]list.Item, 0, len(items))
+		for _, item := range items {
+			latestRev, latestIdx, hasRev := latestRevisionAt(item)
+			multi := len(item.Revisions) > 1
+			if multi {
+				hasMultiVersion = true
 			}
-		}
-
-		listItems = append(listItems, list.Item{
-			ID:       itemID,
-			Title:    itemTitle,
-			Context:  sourceLabel,
-			Time:     relTime,
-			Icon:     artifactKindIcon(item.Kind),
-			Trailing: trailing,
-			Actions: func() {
-				ui.Row(c).Gap(theme.SpaceHairline).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-					c.Key(threadPanelSafeKey("copy-", itemID))
-					button.CopyButton(c, copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
-						Style: button.Style{
-							Variant:      button.Quiet,
-							Size:         button.Mini,
-							IconOnly:     true,
-							Disabled:     revPath == "",
-							ReduceMotion: reduced,
-						},
-					}).AlignSelf(ui.Center)
-					c.Key(threadPanelSafeKey("open-", itemID))
-					button.IconButton(c, openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
-						Variant:      button.Quiet,
-						Size:         button.Mini,
-						Disabled:     o.OnOpenInWorkspace == nil || revPath == "",
-						ReduceMotion: reduced,
-					}).Tooltip(openLabel).OnClick(func() {
-						if o.OnOpenInWorkspace != nil && revPath != "" {
-							o.OnOpenInWorkspace(itemID, revPath)
-						}
+			hasTime := hasRev && !latestRev.UpdatedAt.IsZero() && !now.IsZero()
+			if hasTime {
+				hasTimestamps = true
+			}
+			relTime := ""
+			if hasTime {
+				relTime = timer.FormatRelativeTime(latestRev.UpdatedAt, now, locale)
+				w := ui.Untrack(func() float32 {
+					return state.relTimeWidthCache.Measure(textmeasure.Key{
+						Text:     relTime,
+						Font:     tok.Typography.UIFont,
+						Size:     tok.Typography.Caption,
+						Features: "tnum",
 					})
 				})
-			},
-		})
-	}
+				maxTimeWidth = max(maxTimeWidth, float32(math.Ceil(float64(w)))+4)
+			}
+			sourceLabel := artifactSourceLabel(item, currentSession)
+			verTag := ""
+			if multi {
+				verTag = versionTag(latestRev.ID, latestIdx)
+			}
 
-	trailingWidth := listTrailingWidth(hasMultiVersion, hasTimestamps, maxTimeWidth)
-	selectArtifact := func(id string, openDetail bool) {
-		changed := state.SelectedID != id
-		state.SelectedID = id
-		if openDetail {
-			state.DetailOpen = true
+			itemID := item.ID
+			itemTitle := item.Title
+			revPath := latestRev.Path
+			revTime := latestRev.UpdatedAt
+
+			var trailing func()
+			if multi || hasTime {
+				trailing = func() {
+					ui.Row().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+						if multi {
+							renderVersionBadge(verTag, reduced)
+						}
+						if hasTime {
+							timer.RelativeTime(timer.RelativeTimeOptions{
+								Time:  revTime,
+								Now:   now,
+								Label: updatedLabel + ": " + itemTitle,
+							}).Key("reltime").Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+						}
+					})
+				}
+			}
+
+			listItems = append(listItems, list.Item{
+				ID:       itemID,
+				Title:    itemTitle,
+				Context:  sourceLabel,
+				Time:     relTime,
+				Icon:     artifactKindIcon(item.Kind),
+				Trailing: trailing,
+				Actions: func() {
+					ui.Row().Style(s.Gap(theme.SpaceHairline), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+						button.CopyButton(copyLabel+": "+itemTitle, revPath, button.CopyButtonOptions{
+							Style: button.Style{
+								Variant:      button.Quiet,
+								Size:         button.Mini,
+								IconOnly:     true,
+								Disabled:     revPath == "",
+								ReduceMotion: reduced,
+							},
+						}).Key(threadPanelSafeKey("copy-", itemID)).Style(s.AlignSelf(s.Center))
+						onPanelClick(button.IconButton(openLabel+": "+itemTitle, icons.ArrowUpRight(), button.Style{
+							Variant:      button.Quiet,
+							Size:         button.Mini,
+							Disabled:     o.OnOpenInWorkspace == nil || revPath == "",
+							ReduceMotion: reduced,
+						}).Key(threadPanelSafeKey("open-", itemID)).Tooltip(openLabel), func() {
+							if o.OnOpenInWorkspace != nil && revPath != "" {
+								o.OnOpenInWorkspace(itemID, revPath)
+							}
+						})
+					})
+				},
+			})
 		}
-		if changed {
-			state.PreviewScroll.X = 0
-			state.PreviewScroll.Y = 0
-			if o.OnSelect != nil {
-				o.OnSelect(id)
+
+		trailingWidth := listTrailingWidth(hasMultiVersion, hasTimestamps, maxTimeWidth)
+		selectArtifact := func(id string, openDetail bool) {
+			changed := state.SelectedID != id
+			state.SelectedID = id
+			if openDetail {
+				state.DetailOpen = true
+			}
+			if changed {
+				scrollState(&state.PreviewScroll).ScrollTo(0, 0)
+				if o.OnSelect != nil {
+					o.OnSelect(id)
+				}
 			}
 		}
-	}
 
-	ui.Scroll(c.Key("list-scroll")).TrackScroll(&state.ListScroll).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceMicro).Children(func() {
-			c.Key("artifacts-list")
-			list.List(c, &state.List, listItems, list.Options{
-				Label:         listLabel,
-				SelectedID:    state.SelectedID,
-				EmptyMessage:  panelText(c, "threadPanelArtifactsEmpty", nil),
-				RevealActions: true,
-				TrailingWidth: trailingWidth,
-				ActionsWidth:  artifactsRowActionsWidth,
-				OnSelect: func(id string) {
-					selectArtifact(id, false)
-				},
-				OnActivate: func(id string) {
-					selectArtifact(id, !wide)
-				},
+		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro)).Children(func() {
+				list.List(&state.List, listItems, list.Options{
+					Label:         listLabel,
+					SelectedID:    state.SelectedID,
+					EmptyMessage:  panelText("threadPanelArtifactsEmpty", nil),
+					RevealActions: true,
+					TrailingWidth: trailingWidth,
+					ActionsWidth:  artifactsRowActionsWidth,
+					OnSelect: func(id string) {
+						defer state.Refresh()
+						selectArtifact(id, false)
+					},
+					OnActivate: func(id string) {
+						defer state.Refresh()
+						selectArtifact(id, !wide)
+					},
+				}).Key("artifacts-list")
 			})
 		})
 	})
 }
 
-func renderVersionBadge(c *ui.Context, verTag string, reduced bool) {
-	c.Key("ver-badge")
-	badge.Badge(c, badge.Options{
+func renderVersionBadge(verTag string, reduced bool) {
+	badge.Badge(badge.Options{
 		Text:         verTag,
 		Tone:         badge.BadgeNeutral,
 		Size:         badge.BadgeSmall,
 		Decorative:   true,
 		ReduceMotion: reduced,
-	}).Shrink(0)
+	}).Key("ver-badge").Style(s.NoShrink(true))
 }
 
 func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
@@ -325,7 +335,7 @@ func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth fl
 	}
 }
 
-func renderArtifactsPreviewPane(c *ui.Context, state *ArtifactsState, item Artifact, byID map[string]Artifact, now time.Time, currentSession string, wide, reduced bool, o ArtifactsOptions) {
+func renderArtifactsPreviewPane(state *ArtifactsState, item Artifact, byID map[string]Artifact, now time.Time, currentSession string, wide, reduced bool, o ArtifactsOptions) {
 	activeRev, activeIdx, isLatest, hasRev := activeRevisionAt(state, item)
 	activeID := ""
 	if hasRev {
@@ -333,53 +343,48 @@ func renderArtifactsPreviewPane(c *ui.Context, state *ArtifactsState, item Artif
 	}
 	previewKey := artifactRevisionKey{artifactID: item.ID, revisionID: activeID, valid: true}
 	if state.activePreviewKey.valid && state.activePreviewKey != previewKey {
-		state.PreviewScroll.X = 0
-		state.PreviewScroll.Y = 0
+		scrollState(&state.PreviewScroll).ScrollTo(0, 0)
 	}
 	state.activePreviewKey = previewKey
 
 	if !wide {
-		renderDrillBackBar(c, panelText(c, "threadPanelArtifactsTitle", nil), func() {
+		renderDrillBackBar(panelText("threadPanelArtifactsTitle", nil), func() {
 			state.DetailOpen = false
+			state.Refresh()
 		}, nil, reduced)
 	}
 
-	renderArtifactsPreviewHeader(c, state, item, activeRev, activeID, hasRev, now, reduced, o)
+	renderArtifactsPreviewHeader(state, item, activeRev, activeID, hasRev, now, reduced, o)
 
 	if hasRev && len(item.Revisions) > 1 && !isLatest {
-		renderArtifactsOlderBanner(c, state, item, activeRev, activeIdx, reduced, o)
+		renderArtifactsOlderBanner(state, item, activeRev, activeIdx, reduced, o)
 	}
 
 	siblings := resolveSiblings(item, byID)
-	ui.Scroll(c.Key("preview-scroll")).TrackScroll(&state.PreviewScroll).FillWidth().MinWidth(0).MinHeight(0).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceGroup).Children(func() {
-			renderArtifactsPreviewBody(c, state, item, activeRev, activeID, hasRev, reduced, o)
-			renderArtifactsProvenance(c, state, item, activeRev, activeID, hasRev, siblings, now, currentSession, reduced, o)
+	ui.ScrollView().Key("preview-scroll").TrackScroll(scrollState(&state.PreviewScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceGroup)).Children(func() {
+			renderArtifactsPreviewBody(state, item, activeRev, activeID, hasRev, reduced, o)
+			renderArtifactsProvenance(state, item, activeRev, activeID, hasRev, siblings, now, currentSession, reduced, o)
 		})
 	})
 }
 
-func renderArtifactsPreviewHeader(c *ui.Context, state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeID string, hasRev bool, now time.Time, reduced bool, o ArtifactsOptions) {
-	tok := theme.TokensOf(c)
-	copyLabel := panelText(c, "threadPanelCopyPath", nil)
-	openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
+func renderArtifactsPreviewHeader(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeID string, hasRev bool, now time.Time, reduced bool, o ArtifactsOptions) {
+	tok := *theme.TokensOf().Peek()
+	copyLabel := panelText("threadPanelCopyPath", nil)
+	openLabel := panelText("threadPanelOpenInWorkspace", nil)
 	itemID := item.ID
 	revPath := activeRev.Path
 
-	ui.Row(c.Key("preview-header")).FillWidth().MinWidth(0).Height(artifactsHeaderHeight).Shrink(0).
-		Padding(0, theme.SpaceControl).AlignItems(ui.Center).Gap(theme.SpaceMicro).
-		BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seamColor(tok)).Children(func() {
-		ui.Icon(c, artifactKindIcon(item.Kind)).Size(theme.IconDefault, theme.IconDefault).Shrink(0).
-			TextColor(tok.Text.Muted).AccessHidden(true)
-		ui.Text(c, item.Title).FontSize(tok.Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).
-			SingleLine().Ellipsis("…").Tooltip(item.Title).MinWidth(artifactsTitleMinWidth).Grow(1)
+	ui.Row().Key("preview-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Height(artifactsHeaderHeight), s.NoShrink(true), s.Padding(0, theme.SpaceControl), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
+		ui.Icon(artifactKindIcon(item.Kind)).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+		ui.Text(item.Title).Style(s.FontSize(tok.Typography.Body), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(artifactsTitleMinWidth), s.Grow(1)).Tooltip(item.Title)
 
 		if len(item.Revisions) > 1 && hasRev {
-			renderVersionPicker(c, state, item, activeID, now, o)
+			renderVersionPicker(state, item, activeID, now, o)
 		}
 
-		c.Key(threadPanelHashKey("art-copy-header-", itemID, activeID))
-		button.CopyButton(c, copyLabel, revPath, button.CopyButtonOptions{
+		button.CopyButton(copyLabel, revPath, button.CopyButtonOptions{
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
@@ -387,15 +392,14 @@ func renderArtifactsPreviewHeader(c *ui.Context, state *ArtifactsState, item Art
 				Disabled:     !hasRev || revPath == "",
 				ReduceMotion: reduced,
 			},
-		}).AlignSelf(ui.Center).Shrink(0)
+		}).Key(threadPanelHashKey("art-copy-header-", itemID, activeID)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 
-		c.Key("preview-open")
-		button.IconButton(c, openLabel, icons.ArrowUpRight(), button.Style{
+		onPanelClick(button.IconButton(openLabel, icons.ArrowUpRight(), button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Compact,
 			Disabled:     !hasRev || revPath == "" || o.OnOpenInWorkspace == nil,
 			ReduceMotion: reduced,
-		}).Tooltip(openLabel).Shrink(0).OnClick(func() {
+		}).Key("preview-open").Tooltip(openLabel).Style(s.NoShrink(true)), func() {
 			if o.OnOpenInWorkspace != nil && revPath != "" {
 				o.OnOpenInWorkspace(itemID, revPath)
 			}
@@ -403,10 +407,11 @@ func renderArtifactsPreviewHeader(c *ui.Context, state *ArtifactsState, item Art
 	})
 }
 
-func renderVersionPicker(c *ui.Context, state *ArtifactsState, item Artifact, activeID string, now time.Time, o ArtifactsOptions) {
+func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, now time.Time, o ArtifactsOptions) {
+	c := ui.Current()
 	locale := c.Locale()
-	latestLabel := panelText(c, "threadPanelArtifactsLatest", nil)
-	versionLabel := panelText(c, "threadPanelArtifactsVersion", nil)
+	latestLabel := panelText("threadPanelArtifactsLatest", nil)
+	versionLabel := panelText("threadPanelArtifactsVersion", nil)
 	latestIdx := len(item.Revisions) - 1
 	choices := make([]picker.SelectOption, 0, len(item.Revisions))
 	for i := latestIdx; i >= 0; i-- {
@@ -428,24 +433,25 @@ func renderVersionPicker(c *ui.Context, state *ArtifactsState, item Artifact, ac
 	}
 	state.versionSelection = activeID
 	itemID := item.ID
-	c.Key(threadPanelSafeKey("art-ver-", itemID))
-	picker.Select(c, &state.versionSelection, choices, picker.SelectOptions{
+	selection := ui.NewSignal(activeID)
+	picker.Select(selection, choices, picker.SelectOptions{
 		Variant:    picker.SelectMinimal,
 		Placement:  picker.SelectBelowEnd,
 		PopupWidth: artifactsVersionPopupWidth,
 		Label:      versionLabel,
 		OnChange: func() {
-			chosen := state.versionSelection
+			defer state.Refresh()
+			chosen := selection.Peek()
 			if chosen == "" {
 				return
 			}
 			setSelectedVersion(state, itemID, chosen, o.OnSelectVersion)
 		},
-	}).Shrink(0)
+	}).Key(threadPanelSafeKey("art-ver-", itemID)).Style(s.NoShrink(true))
 }
 
-func renderArtifactsOlderBanner(c *ui.Context, state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeIdx int, reduced bool, o ArtifactsOptions) {
-	tok := theme.TokensOf(c)
+func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev ArtifactRevision, activeIdx int, reduced bool, o ArtifactsOptions) {
+	tok := *theme.TokensOf().Peek()
 	tone := tok.Status.Warning
 	latestRev, latestIdx, ok := latestRevisionAt(item)
 	if !ok {
@@ -453,30 +459,30 @@ func renderArtifactsOlderBanner(c *ui.Context, state *ArtifactsState, item Artif
 	}
 	latestID := revisionSelectID(latestRev, latestIdx)
 	itemID := item.ID
-	bannerText := panelText(c, "threadPanelArtifactsOlderBanner", map[string]any{
+	bannerText := panelText("threadPanelArtifactsOlderBanner", map[string]any{
 		"current": versionNumber(activeRev.ID, activeIdx),
 		"total":   len(item.Revisions),
 	})
-	latestLabel := panelText(c, "threadPanelArtifactsLatest", nil)
+	latestLabel := panelText("threadPanelArtifactsLatest", nil)
 
-	surface.Banner(c.Key("older-version-banner"), surface.BannerOptions{
+	surface.Banner(surface.BannerOptions{
 		Tone:    surface.BannerWarning,
 		Icon:    icons.History(),
 		Flush:   true,
 		Message: bannerText,
 		Actions: func() {
-			c.Key("restore-latest")
-			button.Button(c, latestLabel, button.Options{
+			onPanelClick(button.Button(latestLabel, button.Options{
 				Style: button.Style{
 					Variant:      button.Quiet,
 					Size:         button.Compact,
 					ReduceMotion: reduced,
 				},
-			}).TextColor(tone.Text).Shrink(0).OnClick(func() {
+			}).Key("restore-latest").Style(s.TextColor(tone.Text)).Style(s.NoShrink(true)), func() {
+				defer state.Refresh()
 				setSelectedVersion(state, itemID, latestID, o.OnSelectVersion)
 			})
 		},
-	}).Shrink(0).Padding(theme.SpaceInline, theme.SpaceControl).BorderColor(tone.Border)
+	}).Key("older-version-banner").Style(s.NoShrink(true)).Style(s.Padding(theme.SpaceInline, theme.SpaceControl)).Style(s.BorderColor(tone.Border))
 }
 
 func setSelectedVersion(state *ArtifactsState, artifactID, revisionID string, onSelectVersion func(artifactID, revisionID string)) {
@@ -492,44 +498,36 @@ func setSelectedVersion(state *ArtifactsState, artifactID, revisionID string, on
 	}
 }
 
-func renderArtifactsPreviewBody(c *ui.Context, state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev, reduced bool, o ArtifactsOptions) {
-	unsupportedText := panelText(c, "threadPanelArtifactsUnsupported", nil)
+func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev, reduced bool, o ArtifactsOptions) {
+	unsupportedText := panelText("threadPanelArtifactsUnsupported", nil)
 	if !hasRev {
-		renderUnsupportedPreview(c, icons.File(), unsupportedText)
+		renderUnsupportedPreview(icons.File(), unsupportedText)
 		return
 	}
 	switch normalizeArtifactKind(item.Kind) {
 	case ArtifactKindDoc:
 		if strings.TrimSpace(rev.Content) == "" {
-			renderUnsupportedPreview(c, icons.FileText(), unsupportedText)
+			renderUnsupportedPreview(icons.FileText(), unsupportedText)
 			return
 		}
 		source := truncatePreviewContent(rev.Content)
-		ui.Column(c.Key("doc-preview")).FillWidth().MinWidth(0).Children(func() {
-			c.Key("markdown-preview")
-			markdown.MarkdownReader(c, &state.markdownState, source, markdown.MarkdownReaderOptions{
+		ui.Column().Key("doc-preview").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+			markdown.MarkdownReader(&state.markdownState, source, markdown.MarkdownReaderOptions{
 				Label:        item.Title,
 				HideHeader:   true,
 				CopyCode:     true,
 				ReduceMotion: reduced,
-			})
+			}).Key("markdown-preview")
 		})
 	case ArtifactKindData:
 		if rev.Content == "" {
-			renderUnsupportedPreview(c, icons.FileJson(), unsupportedText)
+			renderUnsupportedPreview(icons.FileJson(), unsupportedText)
 			return
 		}
 		codeKey := artifactRevisionKey{artifactID: item.ID, revisionID: activeID, valid: true}
-		if state.activeCodeKey.valid && state.activeCodeKey != codeKey {
-			state.CodeState = codeblock.State{
-				Wrap:        state.CodeState.Wrap,
-				LineNumbers: state.CodeState.LineNumbers,
-			}
-		}
 		state.activeCodeKey = codeKey
 		source := truncatePreviewContent(rev.Content)
-		c.Key(threadPanelHashKey("art-code-", item.ID, activeID))
-		codeblock.CodeBlock(c, &state.CodeState, source, codeblock.Options{
+		codeblock.CodeBlock(&state.CodeState, source, codeblock.Options{
 			Title:     pathBaseOrTitle(rev.Path, item.Title),
 			Language:  rev.Language,
 			Label:     item.Title,
@@ -537,64 +535,55 @@ func renderArtifactsPreviewBody(c *ui.Context, state *ArtifactsState, item Artif
 			Compact:   true,
 			Controls:  true,
 			MaxHeight: artifactsCodeMaxHeight,
-		})
+		}).Key(threadPanelHashKey("art-code-", item.ID, activeID))
 	case ArtifactKindImage, ArtifactKindPage:
-		renderArtifactsMediaCard(c, item, rev, reduced, o)
+		renderArtifactsMediaCard(item, rev, reduced, o)
 	default:
-		renderUnsupportedPreview(c, icons.File(), unsupportedText)
+		renderUnsupportedPreview(icons.File(), unsupportedText)
 	}
 }
 
-func renderUnsupportedPreview(c *ui.Context, icon *ui.SVG, message string) {
-	ui.Column(c.Key("unsupported-preview")).FillWidth().MinWidth(0).MinHeight(artifactsUnsupportedMinHeight).Children(func() {
-		renderEmptyPanelState(c, icon, message, "")
+func renderUnsupportedPreview(icon *ui.SVG, message string) {
+	ui.Column().Key("unsupported-preview").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(artifactsUnsupportedMinHeight)).Children(func() {
+		renderEmptyPanelState(icon, message, "")
 	})
 }
 
-func renderArtifactsMediaCard(c *ui.Context, item Artifact, rev ArtifactRevision, reduced bool, o ArtifactsOptions) {
-	tok := theme.TokensOf(c)
+func renderArtifactsMediaCard(item Artifact, rev ArtifactRevision, reduced bool, o ArtifactsOptions) {
+	tok := *theme.TokensOf().Peek()
 	kind := normalizeArtifactKind(item.Kind)
 	tint := tok.Accent.Purple.Mark
 	if kind == ArtifactKindPage {
 		tint = tok.Accent.Teal.Mark
 	}
-	openLabel := panelText(c, "threadPanelOpenInWorkspace", nil)
+	openLabel := panelText("threadPanelOpenInWorkspace", nil)
 	itemID := item.ID
 	revPath := rev.Path
 
-	frame := ui.Column(c.Key("media-preview-card")).FillWidth().MinWidth(0).
-		Padding(theme.SpacePanel).Gap(theme.SpaceControl)
-	tok.ApplyPanel(frame).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
-			well := ui.Box(c).Size(artifactsMediaWellSize, artifactsMediaWellSize).Shrink(0).
-				Radius(tok.Radius.Card).Center().AccessHidden(true)
-			tok.ApplyIconWell(well, tint).Children(func() {
-				ui.Icon(c, artifactKindIcon(kind)).Size(theme.IconLarge, theme.IconLarge).
-					TextColor(tok.IconWellGlyph(tint))
+	frame := ui.Column().Key("media-preview-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpacePanel), s.Gap(theme.SpaceControl))
+	frame.Style(tok.PanelStyle()).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
+			well := ui.Box().Style(s.Width(artifactsMediaWellSize), s.Height(artifactsMediaWellSize), s.NoShrink(true), s.Radius(tok.Radius.Card), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
+			well.Style(tok.IconWellStyle(tint)).Children(func() {
+				ui.Icon(artifactKindIcon(kind)).Style(s.Width(theme.IconLarge), s.Height(theme.IconLarge), s.TextColor(tok.IconWellGlyph(tint)))
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
-				ui.Text(c, item.Title).FontSize(tok.Typography.Subheading).FontWeight(600).
-					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(item.Title)
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
+				ui.Text(item.Title).Style(s.FontSize(tok.Typography.Subheading), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Tooltip(item.Title)
 				if rev.SizeLabel != "" {
-					ui.Text(c, rev.SizeLabel).FontSize(tok.Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Text.Muted)
+					ui.Text(rev.SizeLabel).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted))
 				}
 			})
 		})
 		if rev.Summary != "" {
-			ui.Text(c, rev.Summary).FontSize(tok.Typography.Body).LineHeight(1.5).
-				TextColor(tok.Text.Secondary).MinWidth(0)
+			ui.Text(rev.Summary).Style(s.FontSize(tok.Typography.Body), s.LineHeight(1.5), s.TextColor(tok.Text.Secondary), s.MinWidth(0))
 		}
 		if revPath != "" {
-			pathBox := ui.Row(c).FillWidth().MinWidth(0).Padding(theme.SpaceInline, theme.SpaceTight).
-				AlignItems(ui.Center)
-			tok.ApplyInset(pathBox).Children(func() {
-				c.Key("media-path")
-				descriptions.PathValue(c, revPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
+			pathBox := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceInline, theme.SpaceTight), s.Align(s.Center))
+			pathBox.Style(tok.InsetStyle()).Children(func() {
+				descriptions.PathValue(revPath, descriptions.PathValueOptions{Compact: true}).Key("media-path").Style(s.Grow(1))
 			})
 		}
-		c.Key("media-open")
-		button.Button(c, openLabel, button.Options{
+		onPanelClick(button.Button(openLabel, button.Options{
 			Style: button.Style{
 				Variant:      button.Neutral,
 				Size:         button.Small,
@@ -602,7 +591,7 @@ func renderArtifactsMediaCard(c *ui.Context, item Artifact, rev ArtifactRevision
 				ReduceMotion: reduced,
 			},
 			Icon: icons.ArrowUpRight(),
-		}).AlignSelf(ui.Start).OnClick(func() {
+		}).Key("media-open").Style(s.AlignSelf(s.Start)), func() {
 			if o.OnOpenInWorkspace != nil && revPath != "" {
 				o.OnOpenInWorkspace(itemID, revPath)
 			}
@@ -610,16 +599,16 @@ func renderArtifactsMediaCard(c *ui.Context, item Artifact, rev ArtifactRevision
 	})
 }
 
-func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev bool, siblings []Artifact, now time.Time, currentSession string, reduced bool, o ArtifactsOptions) {
-	tok := theme.TokensOf(c)
-	sourceHeading := panelText(c, "threadPanelArtifactsSource", nil)
+func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev ArtifactRevision, activeID string, hasRev bool, siblings []Artifact, now time.Time, currentSession string, reduced bool, o ArtifactsOptions) {
+	tok := *theme.TokensOf().Peek()
+	sourceHeading := panelText("threadPanelArtifactsSource", nil)
 	sourceLabel := artifactSourceLabel(item, currentSession)
-	updatedLabel := panelText(c, "threadPanelArtifactsUpdated", nil)
-	sizeLabel := panelText(c, "threadPanelArtifactsSize", nil)
-	pathLabel := panelText(c, "threadPanelArtifactsPath", nil)
-	copyLabel := panelText(c, "threadPanelCopyPath", nil)
-	jumpLabel := panelText(c, "threadPanelArtifactsJumpToTurn", nil)
-	siblingsLabel := panelText(c, "threadPanelArtifactsSiblings", nil)
+	updatedLabel := panelText("threadPanelArtifactsUpdated", nil)
+	sizeLabel := panelText("threadPanelArtifactsSize", nil)
+	pathLabel := panelText("threadPanelArtifactsPath", nil)
+	copyLabel := panelText("threadPanelCopyPath", nil)
+	jumpLabel := panelText("threadPanelArtifactsJumpToTurn", nil)
+	siblingsLabel := panelText("threadPanelArtifactsSiblings", nil)
 
 	descItems := make([]descriptions.DescriptionItem, 0, 4)
 	descItems = append(descItems, descriptions.DescriptionItem{
@@ -636,16 +625,14 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 			Label:      updatedLabel,
 			SingleLine: true,
 			Content: func() {
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-					ui.Text(c, updatedAt.Format("2006-01-02 15:04")).FontSize(tok.Typography.Label).
-						FontFeatures("tnum").TextColor(tok.Text.Primary).SingleLine()
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
+					ui.Text(updatedAt.Format("2006-01-02 15:04")).Style(s.FontSize(tok.Typography.Label), s.FontFeatures("tnum"), s.TextColor(tok.Text.Primary), s.SingleLine(true))
 					if !now.IsZero() {
-						c.Key("prov-reltime")
-						timer.RelativeTime(c, timer.RelativeTimeOptions{
+						timer.RelativeTime(timer.RelativeTimeOptions{
 							Time:  updatedAt,
 							Now:   now,
 							Label: updatedLabel,
-						}).AlignSelf(ui.Center)
+						}).Key("prov-reltime").Style(s.AlignSelf(s.Center))
 					}
 				})
 			},
@@ -667,49 +654,42 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 			Label:      pathLabel,
 			SingleLine: true,
 			Content: func() {
-				ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					c.Key("prov-path")
-					descriptions.PathValue(c, revPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
-					c.Key(threadPanelHashKey("art-copy-prov-", itemID, activeID))
-					button.CopyButton(c, copyLabel+": "+revPath, revPath, button.CopyButtonOptions{
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					descriptions.PathValue(revPath, descriptions.PathValueOptions{Compact: true}).Key("prov-path").Style(s.Grow(1))
+					button.CopyButton(copyLabel+": "+revPath, revPath, button.CopyButtonOptions{
 						Style: button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Mini,
 							IconOnly:     true,
 							ReduceMotion: reduced,
 						},
-					}).AlignSelf(ui.Center).Shrink(0)
+					}).Key(threadPanelHashKey("art-copy-prov-", itemID, activeID)).Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 				})
 			},
 		})
 	}
 
-	frame := ui.Column(c.Key("provenance-card")).FillWidth().MinWidth(0).
-		Padding(theme.SpaceMicro, theme.SpaceTight)
-	tok.ApplyPanel(frame).Children(func() {
-		c.Key("provenance-disclosure")
-		card.ExpandableCard(c, state.ProvenanceOpen, card.ExpandableCardOptions{
+	frame := ui.Column().Key("provenance-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight))
+	frame.Style(tok.PanelStyle()).Children(func() {
+		card.ExpandableCard(fieldSignal(state.ProvenanceOpen), card.ExpandableCardOptions{
 			Title:             sourceHeading,
 			Flat:              true,
 			LeadingDisclosure: true,
 			Summary: func() {
-				ui.Text(c, sourceLabel).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).
-					SingleLine().Ellipsis("…")
+				ui.Text(sourceLabel).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"))
 			},
 		}, func() {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Padding(theme.SpaceMicro, 0).Children(func() {
-				c.Key("provenance-desc")
-				descriptions.Descriptions(c, descriptions.Options{
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0)).Children(func() {
+				descriptions.Descriptions(descriptions.Options{
 					Label:      sourceHeading,
 					Compact:    true,
 					LabelWidth: artifactsProvenanceLabelWidth,
 					Items:      descItems,
-				})
+				}).Key("provenance-desc")
 				if item.SourceTurnID != "" {
 					itemID := item.ID
 					turnID := item.SourceTurnID
-					c.Key("jump-to-turn")
-					button.Button(c, jumpLabel, button.Options{
+					onPanelClick(button.Button(jumpLabel, button.Options{
 						Style: button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Compact,
@@ -717,21 +697,19 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 							ReduceMotion: reduced,
 						},
 						Icon: icons.MessageSquare(),
-					}).AlignSelf(ui.Start).OnClick(func() {
+					}).Key("jump-to-turn").Style(s.AlignSelf(s.Start)), func() {
 						if o.OnJumpToTurn != nil {
 							o.OnJumpToTurn(itemID, turnID)
 						}
 					})
 				}
 				if len(siblings) > 0 {
-					ui.Column(c.Key("siblings")).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-						ui.Text(c, siblingsLabel).FontSize(tok.Typography.Caption).FontWeight(500).
-							TextColor(tok.Text.Muted)
-						ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
+					ui.Column().Key("siblings").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+						ui.Text(siblingsLabel).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted))
+						ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 							for _, sib := range siblings {
 								sibID := sib.ID
-								c.Key(threadPanelSafeKey("sibling-", sibID))
-								button.Button(c, sib.Title, button.Options{
+								onPanelClick(button.Button(sib.Title, button.Options{
 									Style: button.Style{
 										Variant:      button.Neutral,
 										Size:         button.Compact,
@@ -739,13 +717,13 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 										ReduceMotion: reduced,
 									},
 									Icon: artifactKindIcon(sib.Kind),
-								}).OnClick(func() {
+								}).Key(threadPanelSafeKey("sibling-", sibID)), func() {
+									defer state.Refresh()
 									changed := state.SelectedID != sibID
 									state.SelectedID = sibID
 									state.DetailOpen = true
 									if changed {
-										state.PreviewScroll.X = 0
-										state.PreviewScroll.Y = 0
+										scrollState(&state.PreviewScroll).ScrollTo(0, 0)
 										if o.OnSelect != nil {
 											o.OnSelect(sibID)
 										}
@@ -756,7 +734,7 @@ func renderArtifactsProvenance(c *ui.Context, state *ArtifactsState, item Artifa
 					})
 				}
 			})
-		}).BorderWidth(0)
+		}).Key("provenance-disclosure").Style(s.BorderWidth(0))
 	})
 }
 

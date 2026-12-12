@@ -4,10 +4,10 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -26,8 +26,6 @@ const (
 	launchSessionFadeFrom = float32(0.15)
 	launchSessionFadeTo   = float32(0.90)
 	launchAlphaCutoff     = float32(0.01)
-	launchOffsetEpsilon   = float32(0.25)
-	launchProgressKey     = "launch-canvas-progress"
 )
 
 // LaunchMode identifies the target session kind launched from LaunchCanvas.
@@ -49,20 +47,11 @@ const (
 // per mounted canvas and window. Call Reset to re-arm a fresh launch state, and
 // call Close when retiring the canvas early.
 type LaunchState struct {
-	initialized    bool
-	lastActive     bool
-	transitioning  bool
-	settledActive  bool
-	notifyPending  bool
-	notified       bool
-	notifySeq      uint64
-	exitDuration   time.Duration
+	reset          func()
 	exitOriginY    float32
 	canvasRect     ui.Rect
 	composerMidY   float32
 	hasComposerMid bool
-	launchHeaderH  float32
-	lastDisabled   bool
 }
 
 // Reset clears ephemeral transition progress and measured launch metrics so the
@@ -72,7 +61,11 @@ func (s *LaunchState) Reset() {
 	if s == nil {
 		return
 	}
-	*s = LaunchState{}
+	if s.reset != nil {
+		s.reset()
+	}
+	s.hasComposerMid = false
+	s.exitOriginY = launchDefaultOriginY
 }
 
 // Close releases ephemeral transition state for this LaunchCanvas. It is safe
@@ -110,6 +103,10 @@ func (s *LaunchState) prepareExitOrigin() {
 // mounts immediately at full final canvas geometry while fading gently into
 // place so handoff completes with zero layout jump.
 type LaunchCanvasOptions struct {
+	// ActiveFunc overrides Active and observes the host session signal.
+	ActiveFunc func() bool
+	// ReduceMotionFunc overrides ReduceMotion.
+	ReduceMotionFunc func() bool
 	// Label sets the accessible region label. Empty defaults to "Launch canvas".
 	Label string
 
@@ -184,9 +181,10 @@ type LaunchCanvasOptions struct {
 // full-canvas dissolve choreography into a mechanism-agnostic container.
 //
 // Retain one LaunchState per mounted canvas and window; LaunchCanvas panics if
-// state is nil. Unmounting automatically calls state.Close via mount.Bind.
+// state is nil. Unmounting releases the animation and resets the state.
 // LaunchCanvas performs no I/O and starts no goroutines.
-func LaunchCanvas(c *ui.Context, state *LaunchState, o LaunchCanvasOptions) ui.Element {
+func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
+	c := ui.Current()
 	if state == nil {
 		panic("threadpanel: LaunchCanvas requires a non-nil *LaunchState")
 	}
@@ -198,261 +196,157 @@ func LaunchCanvas(c *ui.Context, state *LaunchState, o LaunchCanvasOptions) ui.E
 	maxW := normalizeLaunchMaxWidth(o.MaxWidth)
 	pad := resolveLaunchPadding(o.DockPadding)
 	exitDur := backdropcore.NormalizeExitDuration(o.ExitDuration)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	windowHidden := c.WindowHidden()
-
-	root := ui.Box(c).Fill().MinWidth(0).MinHeight(0).Clip().
-		Role(ui.RoleRegion).Label(label)
-	services := c.Services()
-	mount.Bind(c, root, "launch-canvas-mount", state, (*LaunchState).Close)
-	watch := paintutil.BindDisabledWatch(c, root)
-
-	disabledNow := root.IsDisabled() || state.lastDisabled
-	instant := reduced || windowHidden || c.Instant() || disabledNow
-
-	if !state.initialized {
-		state.initialized = true
-		state.lastActive = o.Active
-		state.exitOriginY = launchDefaultOriginY
-		if o.Active {
-			state.transitioning = false
-			state.settledActive = true
-			state.notifyPending = false
-			state.notified = true
-			root.Jump(launchProgressKey, 1)
-		} else {
-			state.transitioning = false
-			state.settledActive = false
-			state.notifyPending = false
-			state.notified = false
-			root.Jump(launchProgressKey, 0)
+	root := ui.Box().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Role(ui.RoleRegion).Label(label)
+	active := ui.NewMemo(func() bool {
+		if o.ActiveFunc != nil {
+			return o.ActiveFunc()
 		}
-	} else if o.Active != state.lastActive {
-		state.lastActive = o.Active
-		if o.Active {
-			state.exitDuration = exitDur
+		return o.Active
+	})
+	reduced := motion.Reduced(func() bool {
+		if o.ReduceMotionFunc != nil {
+			return o.ReduceMotionFunc()
+		}
+		return o.ReduceMotion
+	})
+	disabled := disabledProbe(root)
+	origin := ui.NewSignal(float32(launchDefaultOriginY))
+	progress := ui.NewSignal(float32(0))
+	var started time.Time
+	var pending, wasActive bool
+	first := true
+	alive := true
+	finish := func() {
+		progress.Set(1)
+		if pending && !disabled.Peek() && active.Peek() && !c.WindowHidden().Peek() {
+			pending = false
+			if o.OnTransitionEnd != nil {
+				o.OnTransitionEnd()
+			}
+		}
+	}
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		if !active.Peek() {
+			return false
+		}
+		v := float32(f.Now.Sub(started)) / float32(exitDur)
+		if v >= 1 || disabled.Peek() || reduced.Peek() || c.WindowHidden().Peek() {
+			finish()
+			return false
+		}
+		progress.Set(clampLaunch01(v))
+		return true
+	})
+	loop.Stop()
+	state.reset = func() {
+		loop.Stop()
+		pending = false
+		wasActive = active.Peek()
+		progress.Set(0)
+	}
+	mount.Bind(state, func(s *LaunchState) { *s = LaunchState{} })
+	ui.OnCleanup(func() { alive = false; loop.Stop() })
+	type target struct{ active, instant, off, hidden bool }
+	ui.Watch(func() target { return target{active.Get(), reduced.Get(), disabled.Get(), c.WindowHidden().Get()} }, func(v, _ target) {
+		initial := first
+		first = false
+		changed := wasActive != v.active
+		wasActive = v.active
+		if !v.active {
+			loop.Stop()
+			pending = false
+			progress.Set(0)
+			return
+		}
+		if initial {
+			progress.Set(1)
+			return
+		}
+		if changed {
 			state.prepareExitOrigin()
-			if instant {
-				state.transitioning = false
-				state.settledActive = true
-				state.notifyPending = true
-				state.notified = false
-				root.Jump(launchProgressKey, 1)
-			} else {
-				state.transitioning = true
-				state.settledActive = false
-				state.notifyPending = false
-				state.notified = false
-				root.Jump(launchProgressKey, 0)
-			}
-		} else {
-			state.transitioning = false
-			state.settledActive = false
-			state.notifyPending = false
-			state.notified = false
-			root.Jump(launchProgressKey, 0)
+			origin.Set(state.exitOriginY)
+			pending = true
+			started = c.Now()
+			progress.Set(0)
 		}
-	} else if state.transitioning && instant {
-		state.transitioning = false
-		state.settledActive = true
-		root.Jump(launchProgressKey, 1)
-		if !state.notified {
-			state.notifyPending = true
-		}
-	}
-
-	var progress float32
-	if state.transitioning {
-		progress = clampLaunch01(root.AnimateTo(launchProgressKey, 1, ui.Animation{
-			Duration: state.exitDuration,
-			Ease:     ui.Linear,
-		}))
-		if root.Settled(launchProgressKey) || progress >= 1 {
-			state.transitioning = false
-			state.settledActive = true
-			progress = 1
-			if !state.notified {
-				state.notifyPending = true
+		if v.instant || v.off || v.hidden || c.Instant() || progress.Peek() >= 1 {
+			loop.Stop()
+			progress.Set(1)
+			if alive {
+				finish()
 			}
-		}
-	} else if o.Active {
-		progress = 1
-	}
-
-	var outAlpha, outLift, sessionAlpha, sessionSettleY float32
-	if state.transitioning {
-		outP := clampLaunch01(progress / launchOutFadeEnd)
-		outEased := launchEaseOutCubic(outP)
-		outAlpha = 1 - outEased
-		outLift = launchDissolveLift * outEased
-
-		sessionP := clampLaunch01((progress - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom))
-		sessionEased := launchEaseOutCubic(sessionP)
-		sessionAlpha = sessionEased
-		sessionSettleY = launchSessionSettle * (1 - sessionEased)
-	} else if o.Active {
-		sessionAlpha = 1
-	} else {
-		outAlpha = 1
-	}
-
-	hexOriginY := state.exitOriginY
-	if hexOriginY <= 0 || hexOriginY > 1 {
-		hexOriginY = launchDefaultOriginY
-	}
-	hexDur := exitDur
-	if state.transitioning && state.exitDuration > 0 {
-		hexDur = state.exitDuration
-	}
-
-	root.Children(func() {
-		c.Key("launch-backdrop")
-		backdrop.Hexagon(c, backdrop.HexagonOptions{
-			NoEdgeFade:   true,
-			Dismissed:    o.Active,
-			ExitStyle:    o.ExitStyle,
-			ExitOriginX:  0.5,
-			ExitOriginY:  hexOriginY,
-			ExitDuration: hexDur,
-			ReduceMotion: reduced,
-		}, func() {
-			ui.Box(c.Key("launch-stage")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-				if o.Active {
-					if o.SessionView != nil {
-						sessionWrap := ui.Box(c.Key("launch-session-view")).Fill().MinWidth(0).MinHeight(0)
-						if state.transitioning {
-							if sessionAlpha < 1 {
-								sessionWrap.Opacity(sessionAlpha)
-							}
-							if sessionSettleY > launchOffsetEpsilon {
-								sessionWrap.Translate(0, sessionSettleY)
-							}
-						}
-						sessionWrap.Children(func() {
-							o.SessionView()
-						})
-					}
-					if state.transitioning && outAlpha > launchAlphaCutoff {
-						renderLaunchSurface(c, services, state, o, maxW, pad, true, outAlpha, outLift)
-					}
-					return
-				}
-
-				renderLaunchSurface(c, services, state, o, maxW, pad, false, 1, 0)
-			})
-		})
-
-		if state.notifyPending && !state.notified && !root.IsDisabled() {
-			if o.OnTransitionEnd == nil {
-				if !disabledNow {
-					state.notifyPending = false
-					state.notified = true
-				}
-			} else {
-				state.notifySeq++
-				cb := o.OnTransitionEnd
-				mount.ScheduleAction(c, launchEndActionKey(state.notifySeq), func() {
-					if state.notifyPending && !state.notified {
-						state.notifyPending = false
-						state.notified = true
-						cb()
-					}
-				})
-			}
+		} else if changed {
+			loop.Start()
 		}
 	})
-
-	if !state.settledActive || state.notifyPending {
-		root.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-			state.canvasRect = r
-			watch.Sample(c, &state.lastDisabled)
-		})
-	}
-
-	return root
+	root.DrawOver(func(_ *ui.Painter, r ui.Rect) { state.canvasRect = r })
+	return root.Children(func() {
+		backdrop.Hexagon(backdrop.HexagonOptions{NoEdgeFade: true, DismissedReader: active, ExitStyle: o.ExitStyle, ExitOriginX: 0.5, ExitOriginYReader: origin, ExitDuration: exitDur, ReduceMotionReader: reduced}, func() {
+			ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+				if o.SessionView != nil {
+					ui.Show(active.Get, func() {
+						alpha := func() float32 {
+							return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
+						}
+						ui.Box().Key("launch-session-view").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} })).Children(o.SessionView)
+					})
+				}
+				alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
+				ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
+			})
+		}).Key("launch-backdrop")
+	})
 }
 
-type launchEndActionKey uint64
-
-func renderLaunchSurface(
-	c *ui.Context,
-	services ui.Services,
-	state *LaunchState,
-	o LaunchCanvasOptions,
-	maxW float32,
-	pad [4]float32,
-	outgoing bool,
-	alpha, lift float32,
-) {
-	if outgoing &&
-		o.Header == nil && o.Title == nil && o.ContextBar == nil &&
-		o.Composer == nil && o.Notice == nil && o.Footer == nil {
-		return
-	}
-
-	// Keep the same surface key across resting and outgoing frames so child
-	// ui.Local state and mount lifetimes stay intact until final unmount.
-	surface := ui.Box(c.Key("launch-surface")).MinWidth(0).MinHeight(0)
-	if outgoing {
-		surface.Absolute().Top(0).Left(0).Right(0).Bottom(0).ZIndex(2).
-			PassThrough().IgnoreInput(true).AccessHidden(true)
-		if alpha < 1 {
-			surface.Opacity(alpha)
-		}
-		if lift > launchOffsetEpsilon {
-			surface.Translate(0, -lift)
-		}
-	} else {
-		surface.Fill()
-	}
-
+func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32, pad [4]float32, active ui.Reader[bool], alpha func() float32) {
+	surface := ui.Box().Key("launch-surface").Style(style.Position(style.Absolute), style.Insets(0), style.ZIndex(2), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: -launchDissolveLift * (1 - alpha())} })).IgnoreInput(active.Get).AccessHidden(active.Get)
 	surface.Children(func() {
-		topPad := pad[0]
-		if o.Header != nil && state.launchHeaderH > 0 {
-			topPad = max(topPad, state.launchHeaderH+theme.SpaceControl)
-		}
 		bottomGap := float32(0)
 		if o.Composer != nil {
 			bottomGap = theme.SpaceGroup
 		}
 
-		ui.Column(c.Key("launch-stack")).Fill().MinWidth(0).MinHeight(0).Children(func() {
-			ui.Column(c.Key("launch-top-region")).
-				FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-				Justify(ui.End).AlignItems(ui.Center).
-				Padding(topPad, pad[1], bottomGap, pad[3]).
+		ui.Column().Key("launch-stack").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+			ui.Column().Key("launch-top-region").
+				Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Center), style.Padding(0, 0, bottomGap, 0)).
 				Children(func() {
+					if o.Header != nil {
+						ui.Box().Key("launch-header").Style(style.Width(style.Fill), style.NoShrink(true), style.ZIndex(4)).PassThrough(true).Children(o.Header)
+						ui.Box().Style(style.Grow(1), style.MinHeight(theme.SpaceControl)).AccessHidden(true)
+					} else {
+						ui.Box().Style(style.Grow(1), style.MinHeight(pad[0])).AccessHidden(true)
+					}
 					if o.Title == nil && o.ContextBar == nil {
 						return
 					}
-					ui.Column(c.Key("launch-top-chrome")).
-						FillWidth().MaxWidth(maxW).MinWidth(0).
-						AlignItems(ui.Center).Gap(theme.SpaceControl).
-						Children(func() {
-							if o.Title != nil {
-								ui.Column(c.Key("launch-title")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.Title()
-								})
-							}
-							if o.ContextBar != nil {
-								ui.Column(c.Key("launch-context-bar")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-									o.ContextBar()
-								})
-							}
-						})
+					ui.Column().Style(style.Width(style.Fill), style.NoShrink(true), style.Padding(0, pad[1], 0, pad[3]), style.Align(style.Center)).Children(func() {
+						ui.Column().Key("launch-top-chrome").
+							Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).
+							Children(func() {
+								if o.Title != nil {
+									ui.Column().Key("launch-title").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+										o.Title()
+									})
+								}
+								if o.ContextBar != nil {
+									ui.Column().Key("launch-context-bar").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+										o.ContextBar()
+									})
+								}
+							})
+					})
 				})
 
 			if o.Composer != nil {
-				ui.Column(c.Key("launch-composer-row")).
-					FillWidth().Shrink(0).MinWidth(0).AlignItems(ui.Center).
-					Padding(0, pad[1], 0, pad[3]).
+				ui.Column().Key("launch-composer-row").
+					Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0), style.Align(style.Center), style.Padding(0, pad[1], 0, pad[3])).
 					Children(func() {
-						composerSlot := ui.Column(c.Key("launch-composer")).
-							FillWidth().MaxWidth(maxW).MinWidth(0)
+						composerSlot := ui.Column().Key("launch-composer").
+							Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0))
 						composerSlot.Children(func() {
 							o.Composer()
 						})
-						if !outgoing {
+						{
 							composerSlot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
 								if r.H > 0 {
 									state.composerMidY = r.Y + r.H*0.5
@@ -463,53 +357,32 @@ func renderLaunchSurface(
 							})
 						}
 					})
-			} else if !outgoing {
+			} else {
 				state.hasComposerMid = false
 			}
 
-			ui.Column(c.Key("launch-bottom-region")).
-				FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-				AlignItems(ui.Center).
-				Padding(theme.SpaceTight, pad[1], pad[2], pad[3]).
+			ui.Column().Key("launch-bottom-region").
+				Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Align(style.Center), style.Padding(theme.SpaceTight, pad[1], pad[2], pad[3])).
 				Children(func() {
 					if o.Notice == nil && o.Footer == nil {
 						return
 					}
-					ui.Column(c.Key("launch-bottom-chrome")).
-						FillWidth().MaxWidth(maxW).MinWidth(0).
-						AlignItems(ui.Center).Gap(theme.SpaceControl).
+					ui.Column().Key("launch-bottom-chrome").
+						Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).
 						Children(func() {
 							if o.Notice != nil {
-								ui.Column(c.Key("launch-notice")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
+								ui.Column().Key("launch-notice").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 									o.Notice()
 								})
 							}
 							if o.Footer != nil {
-								ui.Column(c.Key("launch-footer")).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
+								ui.Column().Key("launch-footer").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 									o.Footer()
 								})
 							}
 						})
 				})
 		})
-
-		if o.Header != nil {
-			headerWrap := ui.Box(c.Key("launch-header")).
-				Absolute().Top(0).Left(0).Right(0).ZIndex(4).PassThrough()
-			headerWrap.Children(func() {
-				o.Header()
-			})
-			if !outgoing {
-				headerWrap.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-					if math.Abs(float64(r.H-state.launchHeaderH)) > 0.5 {
-						state.launchHeaderH = r.H
-						services.Invalidate()
-					}
-				})
-			}
-		} else if !outgoing {
-			state.launchHeaderH = 0
-		}
 	})
 }
 

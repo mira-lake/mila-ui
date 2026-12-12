@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -181,9 +182,9 @@ func TestCollaborationNilStatePanics(t *testing.T) {
 			t.Fatal("expected CollaborationPanel to panic when state is nil")
 		}
 	}()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, nil, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(nil, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{})
 	}, 360, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 }
@@ -193,9 +194,9 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	var prefs threadpanel.CollaborationPrefs
 	data := sampleCollabData()
 	var opened []string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
 			Prefs:        &prefs,
 			ReduceMotion: true,
 			OnOpen:       func(id string) { opened = append(opened, id) },
@@ -236,7 +237,7 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	}
 
 	// Switch to All: Completed section appears collapsed by default.
-	tt.ClickAt(allRadio.Bounds.X+allRadio.Bounds.W/2, allRadio.Bounds.Y+allRadio.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: allRadio.Bounds.X + allRadio.Bounds.W/2, Y: allRadio.Bounds.Y + allRadio.Bounds.H/2})
 	tt.Frame()
 	if prefs.Filter != threadpanel.CollabFilterAll {
 		t.Fatalf("expected Filter to switch to All, got %q", prefs.Filter)
@@ -253,7 +254,7 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	}
 
 	// Expand Completed section and click settled item.
-	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + toggle.Bounds.W/2, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
 	tt.Frame()
 	if !*state.CompletedOpen {
 		t.Fatal("expected CompletedOpen true after clicking header")
@@ -262,7 +263,7 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	if !ok {
 		t.Fatal("expected Finished unit sweep row after expanding Completed")
 	}
-	tt.ClickAt(doneRow.Bounds.X+doneRow.Bounds.W/2, doneRow.Bounds.Y+doneRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: doneRow.Bounds.X + doneRow.Bounds.W/2, Y: doneRow.Bounds.Y + doneRow.Bounds.H/2})
 	tt.Frame()
 	if fmt.Sprint(opened) != "[done-1]" {
 		t.Fatalf("expected OnOpen(done-1), got %v", opened)
@@ -309,9 +310,11 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 				threadpanel.CollabMember{ID: "cyc-b", ParentID: "cyc-a", Title: "Cycle B"},
 			)
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+				threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+					return data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true}
+				}})
 			}, 440, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -489,7 +492,7 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 				t.Fatalf("expected Layer-3 tree item level=2 inside child-sessions tree, got %d", l3Row.Level)
 			}
 			// Collapse Layer-2 via keyboard Left arrow and verify Layer-3 hides.
-			tt.ClickAt(l2Row.Bounds.X+l2Row.Bounds.W/2, l2Row.Bounds.Y+l2Row.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: l2Row.Bounds.X + l2Row.Bounds.W/2, Y: l2Row.Bounds.Y + l2Row.Bounds.H/2})
 			tt.Frame()
 			tt.Key(0, ui.KeyLeft)
 			tt.Frame()
@@ -507,9 +510,11 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 			{ID: "cur", Title: "Solo session", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionIdle},
 		},
 	}
-	emptySecTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &emptySecState, onlyContext, threadpanel.CollaborationOptions{ReduceMotion: true})
+	emptySecTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&emptySecState, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			return onlyContext, threadpanel.CollaborationOptions{ReduceMotion: true}
+		}})
 	}, 360, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	emptySecTT.SetLocale("en")
 	emptySecTT.Frame()
@@ -624,10 +629,10 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 			members = append(members, tc.children...)
 			data := threadpanel.CollaborationData{CurrentID: "cur", Now: now, Members: members}
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				wantStatusText = status.SessionStatusText(c, tc.wantTone)
-				threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				wantStatusText = status.SessionStatusText(tc.wantTone)
+				threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
 			}, 380, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -657,11 +662,11 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 			{ID: "l4", ParentID: "l3", Title: "L4 waiting", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionWaiting},
 		},
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		idleText = status.SessionStatusText(c, status.SessionIdle)
-		waitText = status.SessionStatusText(c, status.SessionWaiting)
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		idleText = status.SessionStatusText(status.SessionIdle)
+		waitText = status.SessionStatusText(status.SessionWaiting)
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
 	}, 380, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -693,10 +698,12 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 	}
 
 	var waitText string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		waitText = status.SessionStatusText(c, status.SessionWaiting)
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		waitText = status.SessionStatusText(status.SessionWaiting)
+		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			return data, threadpanel.CollaborationOptions{ReduceMotion: true}
+		}})
 	}, 380, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -723,7 +730,7 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 
 	// Hover inside list area over Worker Beta.
 	beta, _ := tt.AccessByRole(ui.RoleTreeItem, "Worker Beta")
-	tt.Move(beta.Bounds.X+beta.Bounds.W/2, beta.Bounds.Y+beta.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: beta.Bounds.X + beta.Bounds.W/2, Y: beta.Bounds.Y + beta.Bounds.H/2})
 	tt.Frame()
 
 	// Reorder roots & Layer-3 children and update Worker Beta status/elapsed in place.
@@ -736,6 +743,7 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 		{ID: "s2", ParentID: "w1", Title: "Sub Two", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
 		{ID: "s1", ParentID: "w1", Title: "Sub One", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
 	}
+	state.Refresh()
 	tt.Frame()
 
 	assertOrder("Worker Alpha", "Sub One", "Sub Two", "Worker Beta", "Worker Gamma")
@@ -755,6 +763,7 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 		{ID: "s2", ParentID: "w1", Title: "Sub Two", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
 		{ID: "s1", ParentID: "w1", Title: "Sub One", Relation: threadpanel.CollabRelationSubagent, Tone: status.SessionIdle},
 	}
+	state.Refresh()
 	tt.Frame()
 
 	if tt.HasText("Worker Beta") {
@@ -763,7 +772,7 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 	assertOrder("Worker Alpha", "Sub One", "Sub Two", "Worker Gamma", "Worker Delta")
 
 	// Move pointer out of list area (to header top corner): natural order resumes immediately.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tt.Frame()
 	assertOrder("Worker Delta", "Worker Gamma", "Worker Alpha", "Sub Two", "Sub One")
@@ -781,9 +790,9 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 
 	var opened, openedTab, stopped []string
 	var toggled []string
-	withStop := true
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+	withStop := ui.NewSignal(true)
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		opts := threadpanel.CollaborationOptions{
 			Prefs:        &prefs,
 			ReduceMotion: true,
@@ -793,10 +802,13 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 				toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
 			},
 		}
-		if withStop {
-			opts.OnStop = func(id string) { stopped = append(stopped, id) }
-		}
-		threadpanel.CollaborationPanel(c, &state, data, opts)
+		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			live := opts
+			if withStop.Get() {
+				live.OnStop = func(id string) { stopped = append(stopped, id) }
+			}
+			return data, live
+		}})
 	}, 420, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -816,7 +828,7 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing allowed row %q", allowed.rowLabel)
 		}
-		tt.Move(row.Bounds.X+24, row.Bounds.Y+row.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: row.Bounds.X + 24, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Frame()
 		if _, ok := tt.Find(allowed.stopName); !ok {
 			t.Fatalf("expected Stop button %q while hovering %q", allowed.stopName, allowed.rowLabel)
@@ -838,20 +850,20 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing disallowed row %q", disallowed.rowLabel)
 		}
-		tt.Move(row.Bounds.X+24, row.Bounds.Y+row.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: row.Bounds.X + 24, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Frame()
 		if _, ok := tt.Find(disallowed.stopName); ok {
 			t.Fatalf("Stop button %q must NOT be rendered even while hovering %q", disallowed.stopName, disallowed.rowLabel)
 		}
 	}
 	// Move away so the subsequent title-stability check enters hover from rest.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 
 	// Hovering API contract worker reveals Stop & Open-in-tab without shifting the title X position.
 	titleBefore, _ := tt.Find("API contract worker")
 	row, _ := tt.AccessByRole(ui.RoleTreeItem, "API contract worker")
-	tt.Move(row.Bounds.X+24, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 24, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
 	titleAfter, _ := tt.Find("API contract worker")
 	if titleBefore.X != titleAfter.X {
@@ -864,19 +876,19 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	}
 	stopX, stopY := stopRect.X+stopRect.W/2, stopRect.Y+stopRect.H/2
 	// A quick click or early release must NOT trigger OnStop.
-	tt.ClickAt(stopX, stopY)
+	tt.ClickAt(ui.Point{X: stopX, Y: stopY})
 	tt.Frame()
-	tt.Press(stopX, stopY)
+	tt.Press(ui.Point{X: stopX, Y: stopY}, 0)
 	tt.Advance(300 * time.Millisecond)
-	tt.Release(stopX, stopY)
+	tt.Release(ui.Point{X: stopX, Y: stopY})
 	tt.Frame()
 	if len(stopped) != 0 {
 		t.Fatalf("quick click or partial hold must not fire OnStop, got %v", stopped)
 	}
 	// A continuous 600ms hold confirms and fires OnStop exactly once.
-	tt.Press(stopX, stopY)
+	tt.Press(ui.Point{X: stopX, Y: stopY}, 0)
 	tt.Advance(600 * time.Millisecond)
-	tt.Release(stopX, stopY)
+	tt.Release(ui.Point{X: stopX, Y: stopY})
 	tt.Frame()
 	if fmt.Sprint(stopped) != "[child-sub]" {
 		t.Fatalf("expected OnStop only for child-sub after 600ms hold, got %v", stopped)
@@ -886,15 +898,15 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Open in tab button")
 	}
-	tt.ClickAt(tabRect.X+tabRect.W/2, tabRect.Y+tabRect.H/2)
+	tt.ClickAt(ui.Point{X: tabRect.X + tabRect.W/2, Y: tabRect.Y + tabRect.H/2})
 	tt.Frame()
 	if fmt.Sprint(openedTab) != "[child-sub]" {
 		t.Fatalf("expected OnOpenInTab only for child-sub, got %v", openedTab)
 	}
 
 	// Keyboard focus traverses Row -> Open in tab -> Unsubscribe -> Hold to stop -> Shift+Tab back to Row.
-	tt.Move(2, 2)
-	tt.ClickAt(row.Bounds.X+48, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 48, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Open in tab: API contract worker") {
@@ -919,9 +931,9 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	if fmt.Sprint(stopped) != "[child-sub]" {
 		t.Fatalf("quick Space tap must not trigger Stop, got %v", stopped)
 	}
-	tt.KeyDown(ui.KeySpace)
+	tt.KeyPress(0, ui.KeySpace)
 	tt.Advance(600 * time.Millisecond)
-	tt.KeyUp(ui.KeySpace)
+	tt.KeyRelease(0, ui.KeySpace)
 	tt.Frame()
 	if fmt.Sprint(stopped) != "[child-sub child-sub]" {
 		t.Fatalf("expected 600ms keyboard Space hold to confirm Stop, got %v", stopped)
@@ -942,19 +954,19 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 
 	// Unwatched fork child shows Subscribe action; Subagent and Current omit subscription toggle.
 	forkRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Release notes fork")
-	tt.Move(forkRow.Bounds.X+24, forkRow.Bounds.Y+forkRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: forkRow.Bounds.X + 24, Y: forkRow.Bounds.Y + forkRow.Bounds.H/2})
 	tt.Frame()
 	subRect, ok := tt.Find("Subscribe: Release notes fork")
 	if !ok {
 		t.Fatal("expected Subscribe button on unwatched child session")
 	}
-	tt.ClickAt(subRect.X+subRect.W/2, subRect.Y+subRect.H/2)
+	tt.ClickAt(ui.Point{X: subRect.X + subRect.W/2, Y: subRect.Y + subRect.H/2})
 	tt.Frame()
 	if fmt.Sprint(toggled) != "[child-sub=false child-fork=true]" {
 		t.Fatalf("expected OnToggleSubscription(child-fork, true), got %v", toggled)
 	}
 	lintRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Quick lint check")
-	tt.Move(lintRow.Bounds.X+24, lintRow.Bounds.Y+lintRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: lintRow.Bounds.X + 24, Y: lintRow.Bounds.Y + lintRow.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Unsubscribe: Quick lint check"); ok {
 		t.Fatal("subagent row must not render subscription toggle")
@@ -963,13 +975,13 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 		t.Fatal("subagent row must not render subscribe toggle")
 	}
 	curRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Refactor session layout")
-	tt.Move(curRow.Bounds.X+24, curRow.Bounds.Y+curRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: curRow.Bounds.X + 24, Y: curRow.Bounds.Y + curRow.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Subscribe: Refactor session layout"); ok {
 		t.Fatal("current session row must not render subscription toggle")
 	}
 	parRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Release coordinator")
-	tt.Move(parRow.Bounds.X+24, parRow.Bounds.Y+parRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: parRow.Bounds.X + 24, Y: parRow.Bounds.Y + parRow.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Subscribe: Release coordinator"); ok {
 		t.Fatal("parent row must not render subscription toggle")
@@ -978,7 +990,7 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 		t.Fatal("parent row must not render unsubscribe toggle")
 	}
 	doneRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Finished unit sweep")
-	tt.Move(doneRow.Bounds.X+24, doneRow.Bounds.Y+doneRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: doneRow.Bounds.X + 24, Y: doneRow.Bounds.Y + doneRow.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Unsubscribe: Finished unit sweep"); ok {
 		t.Fatal("completed row must not render subscription toggle")
@@ -986,7 +998,7 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 
 	// Row click and Enter trigger OnOpen and update SelectedID.
 	sibRow, _ := tt.AccessByRole(ui.RoleTreeItem, "Docs cleanup peer")
-	tt.ClickAt(sibRow.Bounds.X+24, sibRow.Bounds.Y+sibRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sibRow.Bounds.X + 24, Y: sibRow.Bounds.Y + sibRow.Bounds.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -995,8 +1007,8 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	}
 
 	// When OnStop is nil, zero Stop buttons render even while hovered.
-	withStop = false
-	tt.Move(row.Bounds.X+24, row.Bounds.Y+row.Bounds.H/2)
+	withStop.Set(false)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 24, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
 	if _, ok := tt.Find("Hold to stop: API contract worker"); ok {
 		t.Fatal("Hold to stop button must not render when OnStop is nil")
@@ -1084,9 +1096,9 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
 	}, 420, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1136,7 +1148,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 	if !ok {
 		t.Fatal("missing Show runtime tags header toggle")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
 	tt.Frame()
 	if !prefs.ShowRuntimeTags {
 		t.Fatal("expected ShowRuntimeTags=true after clicking header toggle")
@@ -1181,9 +1193,11 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 	// Start Layer-2 subscribed child collapsed to verify search auto-expansion without mutating state.Expanded.
 	data.Members[5].DefaultOpen = false
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			return data, threadpanel.CollaborationOptions{ReduceMotion: true}
+		}})
 	}, 400, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1197,7 +1211,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Search collaboration toggle button")
 	}
-	tt.ClickAt(searchBtn.Bounds.X+searchBtn.Bounds.W/2, searchBtn.Bounds.Y+searchBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: searchBtn.Bounds.X + searchBtn.Bounds.W/2, Y: searchBtn.Bounds.Y + searchBtn.Bounds.H/2})
 	tt.Frame()
 	if !state.SearchOpen {
 		t.Fatal("expected SearchOpen true")
@@ -1218,6 +1232,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 
 	// Match by worktree.
 	state.Query = "wt/api-contract"
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("API contract worker") || tt.HasText("Quick lint check") {
 		t.Fatal("expected worktree query to isolate API contract worker")
@@ -1225,6 +1240,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 
 	// Match completed item by summary while Filter is still Active!
 	state.Query = "42 assertions"
+	state.Refresh()
 	tt.Frame()
 	if !tt.HasText("Finished unit sweep") {
 		t.Fatal("expected completed item summary match visible even in Active filter")
@@ -1236,6 +1252,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 	// Descendants of Unwatched (including Fork/CrossModelFork) and Sibling must NEVER match search.
 	for _, hiddenNeedle := range []string{"Hidden fork", "Hidden unwatched", "Hidden sibling"} {
 		state.Query = hiddenNeedle
+		state.Refresh()
 		tt.Frame()
 		if !tt.HasText("No matching sessions") {
 			t.Fatalf("hidden descendant query %q must yield empty matches", hiddenNeedle)
@@ -1247,7 +1264,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 	if !ok {
 		t.Fatal("missing search text input")
 	}
-	tt.ClickAt(searchField.Bounds.X+searchField.Bounds.W/2, searchField.Bounds.Y+searchField.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: searchField.Bounds.X + searchField.Bounds.W/2, Y: searchField.Bounds.Y + searchField.Bounds.H/2})
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
@@ -1290,14 +1307,14 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 			t.Run(fmt.Sprintf("mode-%v-%s", mode, locale), func(t *testing.T) {
 				var state threadpanel.CollaborationState
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := panelTester(t, func() {
 					builds++
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.CollaborationPanel(c, &state, staticData, threadpanel.CollaborationOptions{
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+					threadpanel.CollaborationPanel(&state, staticData, threadpanel.CollaborationOptions{
 						Actions: func() {
-							button.Button(c.Key("extra"), "Refresh", button.Options{
+							button.Button("Refresh", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
-							})
+							}).Key("extra")
 						},
 					})
 				}, 400, 720, ui.TesterOptions{})
@@ -1311,13 +1328,13 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 					}
 				}
 				beforeIdle := builds
-				if tt.FramePending() {
+				if tt.FrameRequested() {
 					t.Fatalf("mode=%v locale=%s: static tones must schedule zero idle animation frames", mode, locale)
 				}
 				tt.Advance(2 * time.Second)
-				if builds != beforeIdle || tt.FramePending() {
+				if builds != beforeIdle || tt.FrameRequested() {
 					t.Fatalf("mode=%v locale=%s: unexpected idle rebuilds (%d -> %d) or pending frame (%v)",
-						mode, locale, beforeIdle, builds, tt.FramePending())
+						mode, locale, beforeIdle, builds, tt.FrameRequested())
 				}
 			})
 		}
@@ -1325,9 +1342,9 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 
 	// Empty state renders cleanly.
 	var emptyState threadpanel.CollaborationState
-	emptyTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &emptyState, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{ReduceMotion: true})
+	emptyTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&emptyState, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{ReduceMotion: true})
 	}, 360, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	emptyTT.SetLocale("en")
 	emptyTT.Frame()
@@ -1366,12 +1383,12 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 	exp := true
 	mountState.Expanded = map[string]*bool{"w1": &exp}
 	mounted := true
-	mountTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+	mountTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		if mounted {
-			threadpanel.CollaborationPanel(c.Key("panel"), &mountState, staticData, threadpanel.CollaborationOptions{Prefs: &mountPrefs, ReduceMotion: true})
+			threadpanel.CollaborationPanel(&mountState, staticData, threadpanel.CollaborationOptions{Prefs: &mountPrefs, ReduceMotion: true}).Key("panel")
 		} else {
-			ui.Box(c.Key("placeholder")).Fill()
+			ui.Box().Key("placeholder").Style(s.Width(s.Fill), s.Height(s.Fill))
 		}
 	}, 360, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	mountTT.SetLocale("en")
@@ -1402,12 +1419,14 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
-			ReduceMotion: true,
-			OnStop:       func(id string) { stopped = append(stopped, id) },
-		})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			return data, threadpanel.CollaborationOptions{
+				ReduceMotion: true,
+				OnStop:       func(id string) { stopped = append(stopped, id) },
+			}
+		}})
 	}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1416,7 +1435,7 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Shared worker row under cur-a")
 	}
-	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
 	stopRect, ok := tt.Find("Hold to stop: Shared worker")
 	if !ok {
@@ -1425,7 +1444,7 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 	sx, sy := stopRect.X+stopRect.W/2, stopRect.Y+stopRect.H/2
 
 	// Hold halfway (300ms), then switch CurrentID to a different snapshot reusing member ID "w1".
-	tt.Press(sx, sy)
+	tt.Press(ui.Point{X: sx, Y: sy}, 0)
 	tt.Advance(300 * time.Millisecond)
 
 	data = threadpanel.CollaborationData{
@@ -1436,9 +1455,10 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 			{ID: "w1", ParentID: "cur-b", Title: "Shared worker", Relation: threadpanel.CollabRelationChildSession, Tone: status.SessionRunning, CanStop: true},
 		},
 	}
+	state.Refresh()
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
-	tt.Release(sx, sy)
+	tt.Release(ui.Point{X: sx, Y: sy})
 	tt.Frame()
 
 	if len(stopped) != 0 {
@@ -1446,16 +1466,16 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 	}
 
 	// Starting a brand-new full hold under cur-b succeeds cleanly.
-	tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Frame()
 	stopRect2, ok := tt.Find("Hold to stop: Shared worker")
 	if !ok {
 		t.Fatal("missing Hold to stop button under cur-b")
 	}
 	sx2, sy2 := stopRect2.X+stopRect2.W/2, stopRect2.Y+stopRect2.H/2
-	tt.Press(sx2, sy2)
+	tt.Press(ui.Point{X: sx2, Y: sy2}, 0)
 	tt.Advance(650 * time.Millisecond)
-	tt.Release(sx2, sy2)
+	tt.Release(ui.Point{X: sx2, Y: sy2})
 	tt.Frame()
 	if len(stopped) != 1 || stopped[0] != "w1" {
 		t.Fatalf("fresh hold under cur-b: stopped=%v, want [w1]", stopped)
@@ -1479,9 +1499,9 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
 			ReduceMotion:         true,
 			OnOpen:               func(id string) { opened = append(opened, id) },
 			OnOpenInTab:          func(id string) { openedTab = append(openedTab, id) },
@@ -1507,7 +1527,7 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing anonymous row %q", title)
 		}
-		tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Frame()
 
 		for _, prefix := range []string{"Open in tab: ", "Subscribe: ", "Unsubscribe: ", "Hold to stop: "} {
@@ -1516,7 +1536,7 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 			}
 		}
 
-		tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Frame()
 	}
 
@@ -1599,13 +1619,13 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 	}
 
 	var idleLabel, unreadLabel, waitLabel, errLabel string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		idleLabel = status.SessionStatusText(c, status.SessionIdle)
-		unreadLabel = status.SessionStatusText(c, status.SessionUnread)
-		waitLabel = status.SessionStatusText(c, status.SessionWaiting)
-		errLabel = status.SessionStatusText(c, status.SessionError)
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		idleLabel = status.SessionStatusText(status.SessionIdle)
+		unreadLabel = status.SessionStatusText(status.SessionUnread)
+		waitLabel = status.SessionStatusText(status.SessionWaiting)
+		errLabel = status.SessionStatusText(status.SessionError)
+		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
 	}, 440, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1751,15 +1771,17 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
-			Prefs:        &prefs,
-			ReduceMotion: true,
-			OnToggleSubscription: func(id string, sub bool) {
-				toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
-			},
-		})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+			return data, threadpanel.CollaborationOptions{
+				Prefs:        &prefs,
+				ReduceMotion: true,
+				OnToggleSubscription: func(id string, sub bool) {
+					toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
+				},
+			}
+		}})
 	}, 460, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1788,7 +1810,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 		t.Fatal("expected ShowRuntimeTags default false and toggle button unchecked")
 	}
 	tagBgOff := tt.Image().RGBAAt(int(tagBtn.Bounds.X)+2, int(tagBtn.Bounds.Y)+2)
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
 	tt.Frame()
 	if !prefs.ShowRuntimeTags {
 		t.Fatal("expected ShowRuntimeTags=true after clicking header tag toggle")
@@ -1798,7 +1820,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 		t.Fatal("expected header tag toggle button checked when ShowRuntimeTags is true")
 	}
 	// Move pointer away so hover background doesn't mask selected-vs-resting face comparison.
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Frame()
 	tagBgOn := tt.Image().RGBAAt(int(tagBtn.Bounds.X)+2, int(tagBtn.Bounds.Y)+2)
 	if tagBgOn == tagBgOff {
@@ -1815,30 +1837,30 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 		t.Fatalf("expected sibling Description to keep Fork and Watched · Queued metadata, got %q", forkPeer.Description)
 	}
 	// Click tag button again to hide runtime tags.
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
 	tt.Frame()
 	if prefs.ShowRuntimeTags || tt.HasText("Agent") || tt.HasText("CLI") || tt.HasText("Exec") {
 		t.Fatalf("expected runtime tags hidden after second toggle click, texts=%v", tt.Texts())
 	}
 
 	// Hovering siblings exposes Subscribe / Unsubscribe callbacks.
-	tt.Move(forkPeer.Bounds.X+28, forkPeer.Bounds.Y+forkPeer.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: forkPeer.Bounds.X + 28, Y: forkPeer.Bounds.Y + forkPeer.Bounds.H/2})
 	tt.Frame()
 	unsubRect, ok := tt.Find("Unsubscribe: Forked peer")
 	if !ok {
 		t.Fatal("missing Unsubscribe action on subscribed sibling")
 	}
-	tt.ClickAt(unsubRect.X+unsubRect.W/2, unsubRect.Y+unsubRect.H/2)
+	tt.ClickAt(ui.Point{X: unsubRect.X + unsubRect.W/2, Y: unsubRect.Y + unsubRect.H/2})
 	tt.Frame()
 
 	quietPeer, _ := tt.AccessByRole(ui.RoleTreeItem, "Quiet peer")
-	tt.Move(quietPeer.Bounds.X+28, quietPeer.Bounds.Y+quietPeer.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: quietPeer.Bounds.X + 28, Y: quietPeer.Bounds.Y + quietPeer.Bounds.H/2})
 	tt.Frame()
 	subRect, ok := tt.Find("Subscribe: Quiet peer")
 	if !ok {
 		t.Fatal("missing Subscribe action on unwatched sibling")
 	}
-	tt.ClickAt(subRect.X+subRect.W/2, subRect.Y+subRect.H/2)
+	tt.ClickAt(ui.Point{X: subRect.X + subRect.W/2, Y: subRect.Y + subRect.H/2})
 	tt.Frame()
 	if fmt.Sprint(toggled) != "[sib-fork=false sib-plain=true]" {
 		t.Fatalf("unexpected sibling subscription callbacks: %v", toggled)
@@ -1846,6 +1868,7 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 
 	// Moving an active item to Completed decrements Active count while keeping All count stable.
 	data.Members[4].Completed = true
+	state.Refresh()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "Active 4"); !ok {
 		t.Fatalf("expected Active 4 after completing child, texts=%v", tt.Texts())
@@ -1947,12 +1970,12 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 			}
 
 			// Mount panel on the right side of an 860-DIP window so StartStart opens cleanly to the left.
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				ui.Row(c).Fill().Children(func() {
-					ui.Box(c.Key("left-space")).Grow(1).FillHeight()
-					ui.Box(c.Key("panel-slot")).Width(380).FillHeight().Children(func() {
-						threadpanel.CollaborationPanel(c, &state, data, threadpanel.CollaborationOptions{
+			tt := panelTester(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Box().Key("left-space").Style(s.Grow(1), s.Height(s.Fill))
+					ui.Box().Key("panel-slot").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
+						threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
 							Prefs:        &prefs,
 							ReduceMotion: true,
 						})
@@ -1967,7 +1990,7 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 			if !ok {
 				t.Fatal("missing API contract worker row")
 			}
-			tt.Move(childRow.Bounds.X+40, childRow.Bounds.Y+childRow.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: childRow.Bounds.X + 40, Y: childRow.Bounds.Y + childRow.Bounds.H/2})
 			tt.Advance(hovercard.SlowOpenDelay - 50*time.Millisecond)
 			if tt.HasText("Checking request schema invariants") {
 				t.Fatal("slow HoverCard opened before SlowOpenDelay elapsed")
@@ -1995,7 +2018,7 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 			if !ok {
 				t.Fatal("missing Native lint subagent row")
 			}
-			tt.Move(subRow.Bounds.X+40, subRow.Bounds.Y+subRow.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: subRow.Bounds.X + 40, Y: subRow.Bounds.Y + subRow.Bounds.H/2})
 			tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
 			for _, want := range []string{"Inspecting static rules", tc.wantSubSub, "1m 30s"} {
 				if !tt.HasText(want) {
@@ -2011,7 +2034,7 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 			if !ok {
 				t.Fatal("missing Headless vet sweep row")
 			}
-			tt.Move(doneRow.Bounds.X+40, doneRow.Bounds.Y+doneRow.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: doneRow.Bounds.X + 40, Y: doneRow.Bounds.Y + doneRow.Bounds.H/2})
 			tt.Advance(hovercard.SlowWarmDelay + 40*time.Millisecond)
 			for _, want := range []string{
 				"All 42 assertions passed",
@@ -2055,13 +2078,13 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &collabState, collabData, threadpanel.CollaborationOptions{Prefs: &collabPrefs})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{Prefs: &collabPrefs})
 	}, 400, 520, ui.TesterOptions{})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("CollaborationPanel with static tones must settle idle before toggle")
 	}
 
@@ -2070,13 +2093,15 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Parent worker row")
 	}
-	tt.ClickAt(pRow.Bounds.X+14, pRow.Bounds.Y+pRow.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pRow.Bounds.X + 14, Y: pRow.Bounds.Y + pRow.Bounds.H/2})
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("expected pending transition frame when collapsing Layer-2 group")
 	}
+	// Leave the row before the dwell delay so its hover card does not cover the next target.
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("Layer-2 collapse transition did not settle cleanly")
 	}
 
@@ -2085,13 +2110,13 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Completed · 1 toggle")
 	}
-	tt.ClickAt(doneToggle.Bounds.X+doneToggle.Bounds.W/2, doneToggle.Bounds.Y+doneToggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: doneToggle.Bounds.X + doneToggle.Bounds.W/2, Y: doneToggle.Bounds.Y + doneToggle.Bounds.H/2})
 	tt.Frame()
-	if !tt.FramePending() {
-		t.Fatal("expected pending transition frame when expanding Completed section")
+	if !tt.FrameRequested() {
+		t.Fatalf("expected pending transition frame when expanding Completed section, open=%v, done=%v bounds=%v", *collabState.CompletedOpen, tt.HasText("Done one"), doneToggle.Bounds)
 	}
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("Completed expand transition did not settle cleanly")
 	}
 
@@ -2129,9 +2154,9 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 		})
 	}
 	fitData := threadpanel.CollaborationData{Members: fitMembers, CurrentID: "cur", Now: now}
-	fitTT := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(c, &fitState, fitData, threadpanel.CollaborationOptions{
+	fitTT := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		threadpanel.CollaborationPanel(&fitState, fitData, threadpanel.CollaborationOptions{
 			FitViewport:  true,
 			ReduceMotion: true,
 		})
@@ -2246,9 +2271,9 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 				{ID: "cur", Title: "Focal session", Relation: threadpanel.CollabRelationCurrent, Tone: status.SessionIdle},
 			},
 		}
-		ztt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.CollaborationPanel(c, &zeroState, zeroData, threadpanel.CollaborationOptions{
+		ztt := panelTester(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			threadpanel.CollaborationPanel(&zeroState, zeroData, threadpanel.CollaborationOptions{
 				OnOpen:       func(id string) { zeroOpened = append(zeroOpened, id) },
 				ReduceMotion: true,
 			})
@@ -2278,12 +2303,12 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 		}
 	})
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Row(c).Fill().Children(func() {
-			ui.Box(c.Key("left")).Grow(1).FillHeight()
-			ui.Box(c.Key("panel")).Width(380).FillHeight().Children(func() {
-				threadpanel.CollaborationPanel(c, &state, makeData(), threadpanel.CollaborationOptions{
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Box().Key("left").Style(s.Grow(1), s.Height(s.Fill))
+			ui.Box().Key("panel").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
+				threadpanel.CollaborationPanel(&state, makeData(), threadpanel.CollaborationOptions{
 					OnOpen:       func(id string) { opened = append(opened, id) },
 					ReduceMotion: true,
 				})
@@ -2304,7 +2329,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 		t.Fatalf("expected 2 tree items with duplicate title and distinct IDs, got %d", len(dupRows))
 	}
 	for _, row := range dupRows {
-		tt.ClickAt(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Frame()
 	}
 	if !slices.Equal(opened, []string{"dup-a", "dup-b"}) {
@@ -2316,7 +2341,7 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Anon child row")
 	}
-	tt.Move(anonRow.Bounds.X+40, anonRow.Bounds.Y+anonRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: anonRow.Bounds.X + 40, Y: anonRow.Bounds.Y + anonRow.Bounds.H/2})
 	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
 	if !tt.HasText("Anonymous child summary") {
 		t.Fatalf("expected Anon child HoverCard open before deletion, texts=%v", tt.Texts())
@@ -2393,15 +2418,17 @@ func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
 	}
 	activeData := snapA
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Row(c).Fill().Children(func() {
-			ui.Box(c.Key("left")).Grow(1).FillHeight()
-			ui.Box(c.Key("panel")).Width(380).FillHeight().Children(func() {
-				threadpanel.CollaborationPanel(c, &state, activeData, threadpanel.CollaborationOptions{
-					Prefs:        &prefs,
-					ReduceMotion: true,
-				})
+	tt := panelTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Box().Key("left").Style(s.Grow(1), s.Height(s.Fill))
+			ui.Box().Key("panel").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
+				threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+					return activeData, threadpanel.CollaborationOptions{
+						Prefs:        &prefs,
+						ReduceMotion: true,
+					}
+				}})
 			})
 		})
 	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -2413,13 +2440,15 @@ func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Files worker row in snapA")
 	}
-	tt.Move(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Advance(hovercard.SlowOpenDelay - 100*time.Millisecond)
 	if tt.HasText("Summary from session A") {
 		t.Fatal("HoverCard opened before SlowOpenDelay elapsed")
 	}
 
 	activeData = snapB
+
+	state.Refresh()
 	tt.Frame()
 	tt.Advance(160 * time.Millisecond)
 	if tt.HasText("Summary from session A") || tt.HasText("Summary from session B") {
@@ -2427,19 +2456,21 @@ func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
 	}
 
 	// Case 2: Already-open HoverCard dismisses immediately when CurrentID switches.
-	tt.Move(10, 10)
+	tt.MoveTo(ui.Point{X: 10, Y: 10})
 	tt.Frame()
 	rowB, ok := tt.AccessByRole(ui.RoleTreeItem, "Files worker")
 	if !ok {
 		t.Fatal("missing Files worker row in snapB")
 	}
-	tt.Move(rowB.Bounds.X+40, rowB.Bounds.Y+rowB.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: rowB.Bounds.X + 40, Y: rowB.Bounds.Y + rowB.Bounds.H/2})
 	tt.Advance(hovercard.SlowOpenDelay + 40*time.Millisecond)
 	if !tt.HasText("Summary from session B") {
 		t.Fatalf("expected HoverCard to open on fresh dwell in snapB, texts=%v", tt.Texts())
 	}
 
 	activeData = snapA
+
+	state.Refresh()
 	tt.Frame()
 	if tt.HasText("Summary from session B") || tt.HasText("Summary from session A") {
 		t.Fatalf("already-open HoverCard must dismiss immediately on CurrentID switch, texts=%v", tt.Texts())

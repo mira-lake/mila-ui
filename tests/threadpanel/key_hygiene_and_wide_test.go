@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -134,7 +135,7 @@ func TestThreadPanelAdversarialKeysDoNotCollide(t *testing.T) {
 			},
 		}
 		opts := threadpanel.ArtifactsOptions{Width: 760}
-		tt := newArtifactsTester(state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
+		tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceLight, 760, 640, "en")
 		if !tt.HasText("Dirty artifact") || !tt.HasText("Editor collision candidate") || !tt.HasText("Hash lookalike") {
 			t.Fatalf("missing adversarial artifacts, texts=%v", tt.Texts())
 		}
@@ -196,22 +197,23 @@ func TestThreadPanelAdversarialKeysDoNotCollide(t *testing.T) {
 			{ID: hashLookalike, Label: "Hash Tab"},
 		}
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := panelTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Children(func() {
-				threadpanel.PanelHeader(c.Key("hdr"), "editor", tabs, threadpanel.PanelHeaderOptions{
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				threadpanel.PanelHeader("editor", tabs, threadpanel.PanelHeaderOptions{
 					CollapseKey: "editor",
 					OnCollapse:  func() {},
-				})
-				ui.Row(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-					ui.Column(c.Key("ov")).Width(320).FillHeight().Children(func() {
-						threadpanel.Overview(c, &ovState, ovData, threadpanel.OverviewOptions{})
+				}).Key("hdr")
+				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+					ui.Column().Key("ov").Style(s.Width(320), s.Height(s.Fill)).Children(func() {
+						threadpanel.Overview(&ovState, ovData, threadpanel.OverviewOptions{})
 					})
-					ui.Column(c.Key("col")).Width(320).FillHeight().Children(func() {
-						threadpanel.CollaborationPanel(c, &collabState, collabData, threadpanel.CollaborationOptions{})
+					ui.Column().Key("col").Style(s.Width(320), s.Height(s.Fill)).Children(func() {
+						threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{})
 					})
-					ui.Column(c.Key("chg")).Grow(1).FillHeight().Children(func() {
-						threadpanel.ChangesPanel(c, &changesState, changesData, threadpanel.ChangesOptions{Width: 420})
+					ui.Column().Key("chg").Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
+						threadpanel.ChangesPanel(&changesState, changesData, threadpanel.ChangesOptions{Width: 420})
 					})
 				})
 			})
@@ -229,7 +231,7 @@ func TestArtifactsPanelWideSplitPreservesRichListMetadata(t *testing.T) {
 	data := sampleArtifactsData()
 	state := &threadpanel.ArtifactsState{SelectedID: "doc-1"}
 	opts := threadpanel.ArtifactsOptions{Width: 780}
-	tt := newArtifactsTester(state, &data, &opts, theme.AppearanceLight, 780, 680, "en")
+	tt := newArtifactsTester(t, state, &data, &opts, theme.AppearanceLight, 780, 680, "en")
 
 	// Wide list column must retain source agent context and relative timestamps
 	// alongside the version badge (not strip metadata when switching to wide split).

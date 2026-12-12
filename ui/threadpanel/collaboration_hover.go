@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -13,7 +14,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func collabHoverTimeFooter(c *ui.Context, m CollabMember, now time.Time) string {
+func collabHoverTimeFooter(m CollabMember, now time.Time) string {
+	c := ui.Current()
 	if now.IsZero() {
 		return ""
 	}
@@ -33,7 +35,7 @@ func collabHoverTimeFooter(c *ui.Context, m CollabMember, now time.Time) string 
 	if rel == "" || rel == "—" {
 		return ""
 	}
-	return panelText(c, labelKey, nil) + " · " + rel
+	return panelText(labelKey, nil) + " · " + rel
 }
 
 type collabHoverField struct {
@@ -67,26 +69,26 @@ type collabHoverMetaSpec struct {
 	duration     string
 }
 
-func buildCollabHoverFields(c *ui.Context, spec collabHoverMetaSpec) []collabHoverField {
+func buildCollabHoverFields(spec collabHoverMetaSpec) []collabHoverField {
 	fields := make([]collabHoverField, 0, 6)
-	if role := collabRelationLabel(c, spec.relation); role != "" {
+	if role := collabRelationLabel(spec.relation); role != "" {
 		fields = append(fields, collabHoverField{
 			key:   "role",
-			label: panelText(c, "threadPanelCollabFieldRole", nil),
+			label: panelText("threadPanelCollabFieldRole", nil),
 			value: role,
 		})
 	}
 	if spec.subscription != "" {
 		fields = append(fields, collabHoverField{
 			key:   "subscription",
-			label: panelText(c, "threadPanelCollabFieldSubscription", nil),
+			label: panelText("threadPanelCollabFieldSubscription", nil),
 			value: spec.subscription,
 		})
 	}
 	if spec.originText != "" {
 		fields = append(fields, collabHoverField{
 			key:   "origin",
-			label: panelText(c, "threadPanelCollabFieldOrigin", nil),
+			label: panelText("threadPanelCollabFieldOrigin", nil),
 			value: spec.originText,
 		})
 	}
@@ -97,14 +99,14 @@ func buildCollabHoverFields(c *ui.Context, spec collabHoverMetaSpec) []collabHov
 	if rtText != "" {
 		fields = append(fields, collabHoverField{
 			key:   "runtime",
-			label: panelText(c, "threadPanelCollabFieldRuntime", nil),
+			label: panelText("threadPanelCollabFieldRuntime", nil),
 			value: rtText,
 		})
 	}
 	if wt := strings.TrimSpace(spec.worktree); wt != "" {
 		fields = append(fields, collabHoverField{
 			key:       "worktree",
-			label:     panelText(c, "threadPanelCollabFieldWorktree", nil),
+			label:     panelText("threadPanelCollabFieldWorktree", nil),
 			value:     wt,
 			monospace: true,
 		})
@@ -112,7 +114,7 @@ func buildCollabHoverFields(c *ui.Context, spec collabHoverMetaSpec) []collabHov
 	if dur := strings.TrimSpace(spec.duration); dur != "" {
 		fields = append(fields, collabHoverField{
 			key:     "duration",
-			label:   panelText(c, "threadPanelCollabFieldDuration", nil),
+			label:   panelText("threadPanelCollabFieldDuration", nil),
 			value:   dur,
 			tabular: true,
 		})
@@ -121,7 +123,6 @@ func buildCollabHoverFields(c *ui.Context, spec collabHoverMetaSpec) []collabHov
 }
 
 func renderCollabMemberHoverCard(
-	c *ui.Context,
 	spec collabRowSpec,
 	title, statusText string,
 	completedCheck bool,
@@ -136,7 +137,7 @@ func renderCollabMemberHoverCard(
 		leadIcon = collabFallbackIcon(rel, runtimeKind)
 	}
 
-	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
+	fields := buildCollabHoverFields(collabHoverMetaSpec{
 		relation:     rel,
 		subscription: subSummary,
 		originText:   originText,
@@ -145,7 +146,7 @@ func renderCollabMemberHoverCard(
 		duration:     collabHoverDuration(spec.entry, statusTone, spec.now),
 	})
 
-	renderCollabHoverCardBody(c, collabHoverCardData{
+	renderCollabHoverCardBody(collabHoverCardData{
 		icon:        leadIcon,
 		title:       title,
 		statusText:  statusText,
@@ -154,38 +155,35 @@ func renderCollabMemberHoverCard(
 		queuePaused: spec.status.QueuePaused,
 		summary:     strings.TrimSpace(m.Summary),
 		fields:      fields,
-		footer:      collabHoverTimeFooter(c, m, spec.now),
+		footer:      collabHoverTimeFooter(m, spec.now),
 		reduced:     spec.reduced,
 	})
 }
 
-func renderCollabHoverCardBody(c *ui.Context, d collabHoverCardData) {
-	tok := theme.TokensOf(c)
+func renderCollabHoverCardBody(d collabHoverCardData) {
+	tok := *theme.TokensOf().Peek()
 	subtitle := d.statusText
 	if !d.completed && d.queuePaused && subtitle != "" {
-		subtitle = panelText(c, "sessionWithQueuePaused", map[string]any{"status": subtitle})
+		subtitle = panelText("sessionWithQueuePaused", map[string]any{"status": subtitle})
 	}
 
 	var extra func()
 	if len(d.fields) > 0 {
 		extra = func() {
-			divider.Divider(c, divider.Options{Decorative: true})
-			ui.Column(c.Key("meta-fields")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
+			divider.Divider(divider.Options{Decorative: true})
+			ui.Column().Key("meta-fields").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 				for _, f := range d.fields {
 					if f.value == "" {
 						continue
 					}
-					ui.Row(c.Key("field-" + f.key)).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, f.label).FontSize(tok.Typography.Caption).
-							TextColor(tok.Text.Muted).SingleLine().Shrink(0)
-						val := ui.Text(c, f.value).Grow(1).MinWidth(0).
-							FontSize(tok.Typography.Caption).TextColor(tok.Text.Primary).
-							TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
+					ui.Row().Key("field-"+f.key).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
+						ui.Text(f.label).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
+						val := ui.Text(f.value).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable()
 						if f.monospace {
-							val.Font(tok.Typography.MonoFont)
+							val.Style(s.Font(tok.Typography.MonoFont))
 						}
 						if f.tabular {
-							val.FontFeatures("tnum")
+							val.Style(s.FontFeatures("tnum"))
 						}
 					})
 				}
@@ -198,23 +196,21 @@ func renderCollabHoverCardBody(c *ui.Context, d collabHoverCardData) {
 		footerIcon = icons.Clock()
 	}
 
-	hovercard.Summary(c, hovercard.SummaryOptions{
+	hovercard.Summary(hovercard.SummaryOptions{
 		Leading: func() {
-			well := ui.Row(c).Size(28, 28).Shrink(0).Radius(tok.Radius.Control).
-				AlignItems(ui.Center).Justify(ui.Center)
-			tok.ApplyIconWell(well, ui.Color{}).Children(func() {
-				ui.Icon(c, d.icon).Size(15, 15).TextColor(tok.IconWellGlyph(ui.Color{})).AccessHidden(true)
+			well := ui.Row().Style(s.Width(28), s.Height(28), s.NoShrink(true), s.Radius(tok.Radius.Control), s.Align(s.Center), s.Justify(s.Center))
+			well.Style(tok.IconWellStyle(s.Color{})).Children(func() {
+				ui.Icon(d.icon).Style(s.Width(15), s.Height(15), s.TextColor(tok.IconWellGlyph(s.Color{}))).AccessHidden(true)
 			})
 		},
 		Title:    d.title,
 		Subtitle: subtitle,
 		Status: func() {
 			if d.completed {
-				ui.Icon(c, icons.CircleCheck()).Size(13, 13).
-					TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
+				ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			status.SessionStatusDot(c, status.SessionStatusOptions{
+			status.SessionStatusDot(status.SessionStatusOptions{
 				Tone:         d.tone,
 				Unread:       false,
 				QueuePaused:  d.queuePaused,

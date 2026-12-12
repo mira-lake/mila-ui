@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
@@ -25,8 +26,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func renderOverviewAutomations(c *ui.Context, state *OverviewState, data OverviewData, reduced bool) {
-	label := panelText(c, "threadPanelOverviewAutomations", nil)
+func renderOverviewAutomations(state *OverviewState, data OverviewData, reduced bool) {
+	label := panelText("threadPanelOverviewAutomations", nil)
 	items := make([]list.Item, 0, len(data.Automations))
 	for _, auto := range data.Automations {
 		items = append(items, list.Item{
@@ -36,8 +37,8 @@ func renderOverviewAutomations(c *ui.Context, state *OverviewState, data Overvie
 			Icon:    icons.Clock(),
 		})
 	}
-	renderOverviewSection(c, state, "automations", label, len(items), true, nil, func() {
-		renderOverviewListRows(c, state, "automations", label, items, false, 0, false, nil)
+	renderOverviewSection(state, "automations", label, len(items), true, nil, func() {
+		renderOverviewListRows(state, "automations", label, items, false, 0, false, nil)
 	}, reduced)
 }
 
@@ -59,272 +60,266 @@ func overviewFindCollaborator(collaborators []OverviewCollaborator, ref string) 
 	return collaborators[idx], true
 }
 
-func renderOverviewCollaboration(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
-	tok := theme.TokensOf(c)
-	title := panelText(c, "threadPanelOverviewCollaboration", nil)
-	openSessionLabel := panelText(c, "threadPanelOverviewOpenSession", nil)
+func renderOverviewCollaboration(state *OverviewState, data OverviewData, o OverviewOptions, reduced bool, getCollabIdx func() threadcore.OverviewCollabIndex) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	title := panelText("threadPanelOverviewCollaboration", nil)
+	openSessionLabel := panelText("threadPanelOverviewOpenSession", nil)
 
 	var actions func()
 	revealActions := !state.CollaborationSearch
 	if o.OnOpenCollaboration != nil {
 		revealActions = false
 		actions = func() {
-			overviewDrillButton(c, panelText(c, "threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenCollaboration, reduced)
+			overviewDrillButton(panelText("threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenCollaboration, reduced)
 		}
 	} else {
 		actions = func() {
-			overviewSearchAction(
-				c,
+			overviewSearchAction(state,
+
 				state.Open["collaboration"],
 				&state.CollaborationSearch,
 				&state.CollaborationQuery,
 				&state.collabQueryField,
 				&state.collabSearchButton,
-				panelText(c, "threadPanelOverviewSearchCollaboration", nil),
-				panelText(c, "threadPanelOverviewCloseCollaborationSearch", nil),
+				panelText("threadPanelOverviewSearchCollaboration", nil),
+				panelText("threadPanelOverviewCloseCollaborationSearch", nil),
 				reduced,
 			)
 		}
 	}
 
-	renderOverviewSection(c, state, "collaboration", title, len(data.Collaborators), revealActions, actions, func() {
+	renderOverviewSection(state, "collaboration", title, len(data.Collaborators), revealActions, actions, func() {
+		query := fieldSignal(&state.CollaborationQuery)
 		if o.OnOpenCollaboration == nil && state.CollaborationSearch {
-			searchLabel := panelText(c, "threadPanelOverviewSearchCollaboration", nil)
-			ed := input.SearchInput(c.Key("collaboration-query"), &state.CollaborationQuery, input.SearchOptions{
+			searchLabel := panelText("threadPanelOverviewSearchCollaboration", nil)
+			ed := input.SearchInput(query, input.SearchOptions{
 				Label:        searchLabel,
 				Placeholder:  searchLabel,
 				Size:         button.Small,
 				HideIcon:     true,
 				ReduceMotion: reduced,
-			}).Bind(&state.collabQueryField)
-			if state.CollaborationQuery == "" {
-				ed.OnShortcut(0, ui.KeyEscape, func() {
-					state.CollaborationSearch = false
-					state.CollaborationQuery = ""
-					state.collabSearchButton.Focus(c)
-				})
-			}
-		}
-
-		idx := getCollabIdx()
-		roots := idx.Children[""]
-		children := func(id string) []string { return idx.Children[id] }
-		filtered := o.OnOpenCollaboration == nil && strings.TrimSpace(state.CollaborationQuery) != ""
-		if filtered {
-			needle := threadcore.NormalizeQuery(state.CollaborationQuery)
-			var projection map[string][]string
-			roots, projection = threadcore.ProjectOverviewCollab(idx, needle, func(id string) string {
-				if pos, ok := idx.IndexByID[id]; ok {
-					return data.Collaborators[pos].Title
-				}
-				return ""
 			})
-			children = func(id string) []string { return projection[id] }
-			key := threadcore.EncodeCompositeKey(c.Locale(), needle)
-			if state.collabFilterKey != key {
-				state.collabFilterKey = key
-				state.CollaborationFilterOpen = make(map[string]*bool)
-				for id := range projection {
-					*state.collabDisclosure(id, true) = true
-				}
+			ed.Key("collaboration-query").Ref(&state.collabQueryField)
+			if state.pendingSearch == &state.collabQueryField {
+				state.pendingSearch = nil
+				focusWhenMounted(ed.Element)
 			}
-		} else {
-			state.collabFilterKey = ""
+			onEmptySearchEscape(ed, query, func() {
+				state.CollaborationSearch = false
+				state.collabSearchButton.Focus()
+				state.Refresh()
+			})
 		}
-
-		if len(roots) == 0 {
-			ui.Text(c, panelText(c, "threadPanelOverviewNoCollaborators", nil)).
-				FontSize(tok.Typography.Label).TextColor(tok.Text.Muted).Padding(6, 0)
-			return
-		}
-
-		openCollab := func(id string) {
-			state.CollaborationRequested = id
-			if o.OnOpenSession != nil {
-				o.OnOpenSession(id)
-			}
-		}
-
-		treeKey := "collaboration-tree"
-		if filtered {
-			treeKey += "-search"
-		}
-		tree := ui.TreeBase(c.Key(treeKey))
-		var hoverScope *hovercard.Scope
-		if local := ui.Local(tree.Root, "overview-collab-hover-scope", func() companionLocalHoverScope {
-			return companionLocalHoverScope{}
-		}); local != nil {
-			hoverScope = &local.scope
-		}
-		openCollabAndCloseHover := func(id string) {
-			if hoverScope != nil {
-				hoverScope.Close()
-			}
-			openCollab(id)
-		}
-
-		tree.Root.Label(title).FillWidth().MinWidth(0).Gap(2).Children(func() {
-			visiting := make(map[string]bool)
-			var build func(string)
-			build = func(id string) {
-				if visiting[id] {
-					return
-				}
-				visiting[id] = true
-				defer delete(visiting, id)
-				var item OverviewCollaborator
-				if pos, ok := idx.IndexByID[id]; ok {
-					item = data.Collaborators[pos]
-				}
-				kids := children(id)
-				var open *bool
-				if len(kids) > 0 {
-					open = state.collabDisclosure(id, filtered)
-				}
-				part := tree.Item(open)
-				isCurrent := data.CurrentCollaboratorID != "" && data.CurrentCollaboratorID == id
-				effectiveTone := collabEffectiveTone(item.Tone)
-				runtimeKind := effectiveCollabRuntime(item.Relation, item.Runtime)
-				completedCheck := item.Completed && effectiveTone != status.SessionError
-				statusText := status.SessionStatusText(c, effectiveTone)
-				if completedCheck {
-					statusText = panelText(c, "threadPanelCollabStatusCompleted", nil)
-				}
-				leadIcon := item.ProviderIcon
-				if leadIcon == nil {
-					leadIcon = collabFallbackIcon(item.Relation, runtimeKind)
-				}
-
-				row := navrow.StyleNavigationRow(c, part.Row, 0, isCurrent).
-					Height(28).Padding(0).PaddingStart(float32(part.Depth()) * 16).
-					Gap(theme.SpaceMicro).Label(item.Title).TextColor(tok.Text.Primary).FontWeight(400).
-					OnClick(func() { openCollabAndCloseHover(id) })
-				count := idx.Descendants[id]
-				row.Description(statusText)
-				if isCurrent {
-					row.Background(tok.Surface.Hover)
-				}
-				if row.Focused() {
-					state.CollaborationSelected = id
-					// Source location also needs a visible focus cue after a
-					// pointer action, without asserting the host's current session.
-					if !row.FocusVisible() {
-						ink, radius := tok.Border.Subtle, tok.Radius.Small
-						row.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, ink, radius, 1) })
+		ui.DynamicOn(query.Get, func(q string) {
+			tok := *tokens.Peek()
+			idx := getCollabIdx()
+			roots := idx.Children[""]
+			children := func(id string) []string { return idx.Children[id] }
+			filtered := o.OnOpenCollaboration == nil && strings.TrimSpace(q) != ""
+			if filtered {
+				needle := threadcore.NormalizeQuery(q)
+				var projection map[string][]string
+				roots, projection = threadcore.ProjectOverviewCollab(idx, needle, func(id string) string {
+					if pos, ok := idx.IndexByID[id]; ok {
+						return data.Collaborators[pos].Title
+					}
+					return ""
+				})
+				children = func(id string) []string { return projection[id] }
+				key := threadcore.EncodeCompositeKey(c.Locale(), needle)
+				if state.collabFilterKey != key {
+					state.collabFilterKey = key
+					state.CollaborationFilterOpen = make(map[string]*bool)
+					for id := range projection {
+						*state.collabDisclosure(id, true) = true
 					}
 				}
-				hovered := row.Hovered()
-				iconColor := tok.Text.Secondary
-				titleColor := tok.Text.Primary
-				if item.Completed {
-					iconColor = tok.Text.Muted
-					titleColor = tok.Text.Secondary
-				}
-				if isCurrent || hovered {
-					iconColor = tok.Text.Primary
-				}
-				row.Children(func() {
-					arrow := ui.Box(c.Key("disclosure")).Size(14, 28).Shrink(0).Center().AccessHidden(true)
-					if open != nil {
-						arrow.Cursor(ui.CursorPointer).OnClick(func() { *open = !*open })
-						glyph := icons.ChevronRight()
-						if c.Direction() == ui.RightToLeft {
-							glyph = icons.ChevronLeft()
-						}
-						if *open {
-							glyph = icons.ChevronDown()
-						}
-						arrow.Children(func() { ui.Icon(c, glyph).Size(12, 12).TextColor(tok.Text.Muted) })
-					}
-					ui.Icon(c.Key("provider-icon"), leadIcon).
-						Size(collabProviderIconSize, collabProviderIconSize).
-						Shrink(0).TextColor(iconColor).AccessHidden(true)
+			} else {
+				state.collabFilterKey = ""
+			}
 
-					ui.Row(c.Key("title-wrap")).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-						titleEl := ui.Text(c.Key("title"), item.Title).
-							FontSize(tok.Typography.Label).FontWeight(400).TextColor(titleColor).
-							SingleLine().Ellipsis("…").MinWidth(0).Shrink(1)
-						if bounds := titleEl.Bounds(); bounds.W > 0 {
-							w := state.collabTitleWidthCache.Measure(c, textmeasure.Key{
-								Text:   item.Title,
-								Font:   tok.Typography.UIFont,
-								Size:   tok.Typography.Label,
-								Weight: 400,
-							})
-							if bounds.W < w {
-								titleEl.Tooltip(item.Title)
-							}
-						}
-						if wt := strings.TrimSpace(item.Worktree); wt != "" {
-							c.Key("worktree")
-							status.SessionWorktreeBadge(c, status.SessionWorktreeOptions{Branch: wt})
-						}
-						if count > 0 && open != nil && !*open {
-							direct := len(idx.Children[id])
-							tip := panelText(c, "threadPanelOverviewTreeCounts", map[string]any{"direct": direct, "total": count})
-							renderCollabMicroPill(c, "descendants", fmt.Sprintf("(+%d)", count), tip, true, tok.Status.Neutral, tok)
+			if len(roots) == 0 {
+				ui.Text(panelText("threadPanelOverviewNoCollaborators", nil)).
+					Style(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted), s.Padding(6, 0))
+				return
+			}
+
+			openCollab := func(id string) {
+				state.CollaborationRequested = id
+				if o.OnOpenSession != nil {
+					o.OnOpenSession(id)
+				}
+			}
+
+			treeKey := "collaboration-tree"
+			if filtered {
+				treeKey += "-search"
+			}
+			tree := ui.Column().Key(treeKey).Role(ui.RoleTree).FocusGroup(ui.Vertical)
+			var hoverScope *hovercard.Scope
+			hoverScope = &hovercard.Scope{}
+			ui.OnCleanup(hoverScope.Close)
+			openCollabAndCloseHover := func(id string) {
+				if hoverScope != nil {
+					hoverScope.Close()
+				}
+				openCollab(id)
+			}
+
+			tree.Label(title).Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Gap(2)).Children(func() {
+				var rows sessionRows
+				visiting := make(map[string]bool)
+				var build func(string)
+				build = func(id string) {
+					if visiting[id] {
+						return
+					}
+					visiting[id] = true
+					defer delete(visiting, id)
+					var item OverviewCollaborator
+					if pos, ok := idx.IndexByID[id]; ok {
+						item = data.Collaborators[pos]
+					}
+					kids := children(id)
+					var open *bool
+					if len(kids) > 0 {
+						open = state.collabDisclosure(id, filtered)
+					}
+					base := rows.row(rows.reserve(1), id, len(visiting)-1, open, state.Refresh)
+					isCurrent := data.CurrentCollaboratorID != "" && data.CurrentCollaboratorID == id
+					effectiveTone := collabEffectiveTone(item.Tone)
+					runtimeKind := effectiveCollabRuntime(item.Relation, item.Runtime)
+					completedCheck := item.Completed && effectiveTone != status.SessionError
+					statusText := status.SessionStatusText(effectiveTone)
+					if completedCheck {
+						statusText = panelText("threadPanelCollabStatusCompleted", nil)
+					}
+					leadIcon := item.ProviderIcon
+					if leadIcon == nil {
+						leadIcon = collabFallbackIcon(item.Relation, runtimeKind)
+					}
+
+					row := onPanelClick(navrow.StyleNavigationRow(base, 0, isCurrent).Style(s.Height(28)).Style(s.Padding(0)).Style(s.PaddingStart(float32(len(visiting)-1)*16)).Style(s.Gap(theme.SpaceMicro)).Label(item.Title).Style(s.TextColor(tok.Text.Primary)).Style(s.FontWeight(400)), func() { openCollabAndCloseHover(id) })
+					count := idx.Descendants[id]
+					row.Description(statusText)
+					if isCurrent {
+						row.Style(s.Background(tok.Surface.Hover))
+					}
+					row.OnFocus(func(on bool) {
+						if on {
+							state.CollaborationSelected = id
 						}
 					})
-
-					trailingContent := func() {
-						ui.Row(c.Key("collab-meta")).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-							if !item.Completed && item.Duration != "" {
-								ui.Text(c.Key("duration"), item.Duration).
-									FontSize(tok.Typography.Caption).FontFeatures("tnum").
-									TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+					hovered := hoverOf(row)
+					titleColor := tok.Text.Primary
+					if item.Completed {
+						titleColor = tok.Text.Secondary
+					}
+					row.Children(func() {
+						arrow := ui.Box().Key("disclosure").Style(s.Width(14), s.Height(28), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
+						if open != nil {
+							onPanelClick(arrow.Style(s.Cursor(s.CursorPointer)), func() {
+								*open = !*open
+								state.Refresh()
+							})
+							glyph := icons.ChevronRight()
+							if ui.Untrack(c.Direction) == ui.RightToLeft {
+								glyph = icons.ChevronLeft()
 							}
-							ui.Box(c.Key("status-slot")).Size(14, 14).Shrink(0).Center().Children(func() {
-								if completedCheck {
-									ui.Box(c.Key("status-completed")).Size(14, 14).Shrink(0).Center().
-										Role(ui.RoleStatus).Label(statusText).Children(func() {
-										ui.Icon(c, icons.CircleCheck()).Size(13, 13).TextColor(tok.Text.Muted).AccessHidden(true)
-									})
-									return
+							if *open {
+								glyph = icons.ChevronDown()
+							}
+							arrow.Children(func() {
+								ui.Icon(glyph).Style(s.Width(12), s.Height(12), s.TextColor(tok.Text.Muted))
+							})
+						}
+						renderCollabProviderIcon(leadIcon, hovered, isCurrent, item.Completed)
+
+						ui.Row().Key("title-wrap").Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+							titleEl := ui.Text(item.Title).Key("title").
+								Style(s.FontSize(tok.Typography.Label), s.FontWeight(400), s.TextColor(titleColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+							size := titleEl.Size()
+							row.Tooltip(func() string {
+								width := size.Get().Width
+								if width <= 0 {
+									return ""
 								}
-								c.Key("status")
-								status.SessionStatusDot(c, status.SessionStatusOptions{
-									Tone:         effectiveTone,
-									Unread:       false,
-									QueuePaused:  item.QueuePaused,
-									ReduceMotion: reduced,
+								typography := &tokens.Get().Typography
+								measured := state.collabTitleWidthCache.Measure(textmeasure.Key{Text: item.Title, Font: typography.UIFont, Size: typography.Label, Weight: 400})
+								if width < measured {
+									return item.Title
+								}
+								return ""
+							})
+							if wt := strings.TrimSpace(item.Worktree); wt != "" {
+								status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: wt}).Key("worktree")
+							}
+							if count > 0 && open != nil && !*open {
+								direct := len(idx.Children[id])
+								tip := panelText("threadPanelOverviewTreeCounts", map[string]any{"direct": direct, "total": count})
+								renderCollabMicroPill("descendants", fmt.Sprintf("(+%d)", count), tip, true, tok.Status.Neutral, tok)
+							}
+						})
+
+						trailingContent := func() {
+							ui.Row().Key("collab-meta").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+								if !item.Completed && item.Duration != "" {
+									ui.Text(item.Duration).Key("duration").
+										Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.NoShrink(true))
+								}
+								ui.Box().Key("status-slot").Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+									if completedCheck {
+										ui.Box().Key("status-completed").Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
+											Role(ui.RoleStatus).Label(statusText).Children(func() {
+											ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), s.TextColor(tok.Text.Muted)).AccessHidden(true)
+										})
+										return
+									}
+									status.SessionStatusDot(status.SessionStatusOptions{
+										Tone:         effectiveTone,
+										Unread:       false,
+										QueuePaused:  item.QueuePaused,
+										ReduceMotion: reduced,
+									}).Key("status")
 								})
 							})
+						}
+						renderOverviewTrailingSlot(trailingContent, func() {
+							onPanelClick(navrow.RowAction(row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).Key("open-session").Style(s.Width(overviewRowActionWidth), s.Height(overviewRowActionWidth)), func() { openCollabAndCloseHover(id) })
+						})
+					})
+					if overviewCollaboratorHasHoverMeta(item, runtimeKind) {
+						hovercard.HoverCard(row, hovercard.Options{
+							ID:           id,
+							Scope:        hoverScope,
+							Placement:    hovercard.StartStart,
+							Width:        268,
+							OpenDelay:    hovercard.SlowOpenDelay,
+							WarmDelay:    hovercard.SlowWarmDelay,
+							ReduceMotion: reduced,
+						}, func() {
+							renderOverviewCollaboratorHoverCard(item, leadIcon, effectiveTone, runtimeKind, completedCheck, statusText, reduced)
 						})
 					}
-					renderOverviewTrailingSlot(c, trailingContent, func() {
-						navrow.RowAction(c.Key("open-session"), row, openSessionLabel+": "+item.Title, icons.ArrowUpRight()).
-							Size(overviewRowActionWidth, overviewRowActionWidth).OnClick(func() { openCollabAndCloseHover(id) })
-					})
-				})
-				if overviewCollaboratorHasHoverMeta(item, runtimeKind) {
-					hovercard.HoverCard(c, row, hovercard.Options{
-						ID:           id,
-						Scope:        hoverScope,
-						Placement:    hovercard.StartStart,
-						Width:        268,
-						OpenDelay:    hovercard.SlowOpenDelay,
-						WarmDelay:    hovercard.SlowWarmDelay,
-						ReduceMotion: reduced,
-					}, func() {
-						renderOverviewCollaboratorHoverCard(c, item, leadIcon, effectiveTone, runtimeKind, completedCheck, statusText, reduced)
-					})
-				}
-				if state.collabReveal == id && !filtered {
-					row.Focus().ScrollIntoView()
-					state.CollaborationSelected = id
-					state.collabReveal = ""
-				}
-				part.Group(func() {
-					for _, child := range kids {
-						c.Key(threadPanelSafeKey("collab-", child))
-						build(child)
+					if state.collabReveal == id && !filtered {
+						row.AutoFocus()
+						state.CollaborationSelected = id
+						state.collabReveal = ""
 					}
-				}).Gap(2)
-			}
-			for _, root := range roots {
-				c.Key(threadPanelSafeKey("collab-", root))
-				build(root)
-			}
+					if open == nil || !*open {
+						return
+					}
+					ui.Column().Style(panelGroupTransition(reduced)).Children(func() {
+						for _, child := range kids {
+							build(child)
+						}
+					}).Style(s.Gap(2))
+				}
+				for _, root := range roots {
+					build(root)
+				}
+			})
 		})
 	}, reduced)
 }
@@ -342,7 +337,6 @@ func overviewCollaboratorHasHoverMeta(item OverviewCollaborator, runtimeKind sta
 }
 
 func renderOverviewCollaboratorHoverCard(
-	c *ui.Context,
 	item OverviewCollaborator,
 	leadIcon *ui.SVG,
 	effectiveTone status.SessionTone,
@@ -355,15 +349,15 @@ func renderOverviewCollaboratorHoverCard(
 	if dur == "" && !item.Completed {
 		dur = strings.TrimSpace(item.Duration)
 	}
-	fields := buildCollabHoverFields(c, collabHoverMetaSpec{
+	fields := buildCollabHoverFields(collabHoverMetaSpec{
 		relation:     item.Relation,
-		subscription: formatCollabSubscriptionSummary(c, item.Relation, item.Subscription, item.DeliveryMode, true),
-		originText:   collabOriginLabel(c, item.Origin),
+		subscription: formatCollabSubscriptionSummary(item.Relation, item.Subscription, item.DeliveryMode, true),
+		originText:   collabOriginLabel(item.Origin),
 		runtimeKind:  runtimeKind,
 		worktree:     item.Worktree,
 		duration:     dur,
 	})
-	renderCollabHoverCardBody(c, collabHoverCardData{
+	renderCollabHoverCardBody(collabHoverCardData{
 		icon:        leadIcon,
 		title:       item.Title,
 		statusText:  statusText,
@@ -377,70 +371,73 @@ func renderOverviewCollaboratorHoverCard(
 	})
 }
 
-func overviewTimestamp(c *ui.Context, ts, now time.Time) {
-	timer.RelativeTime(c, timer.RelativeTimeOptions{
+func overviewTimestamp(ts, now time.Time) {
+	timer.RelativeTime(timer.RelativeTimeOptions{
 		Time:  ts,
 		Now:   now,
-		Label: panelText(c, "threadPanelOverviewUpdated", nil),
+		Label: panelText("threadPanelOverviewUpdated", nil),
 	})
 }
 
-func overviewTimestampWidth(c *ui.Context, state *OverviewState, ts, now time.Time) float32 {
-	tok := theme.TokensOf(c)
+func overviewTimestampWidth(state *OverviewState, ts, now time.Time) float32 {
+	c := ui.Current()
+	tok := *theme.TokensOf().Peek()
 	value := timer.FormatRelativeTime(ts, now, c.Locale())
-	w := state.timestampWidthCache.Measure(c, textmeasure.Key{
-		Text:     value,
-		Font:     tok.Typography.UIFont,
-		Size:     tok.Typography.Caption,
-		Weight:   500,
-		Features: "tnum",
+	w := ui.Untrack(func() float32 {
+		return state.timestampWidthCache.Measure(textmeasure.Key{
+			Text:     value,
+			Font:     tok.Typography.UIFont,
+			Size:     tok.Typography.Caption,
+			Weight:   500,
+			Features: "tnum",
+		})
 	})
 	return float32(math.Ceil(float64(w))) + 2*theme.SpaceInline
 }
 
-func renderOverviewGit(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced, trailingDivider bool) {
-	tok := theme.TokensOf(c)
-	gitTitle := panelText(c, "threadPanelGitTitle", nil)
-	gitCol := ui.Column(c.Key("git")).FillWidth().MinWidth(0).
+func renderOverviewGit(state *OverviewState, data OverviewData, o OverviewOptions, reduced, trailingDivider bool) {
+	tok := *theme.TokensOf().Peek()
+	gitTitle := panelText("threadPanelGitTitle", nil)
+	gitCol := ui.Column().Key("git").Style(s.Width(s.Fill), s.MinWidth(0)).
 		Role(ui.RoleGroup).Label(gitTitle)
 	if trailingDivider {
-		gitCol.BorderWidth(0, 0, 1, 0).BorderColor(seamColor(tok))
+		gitCol.Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(seamColor(tok)))
 	}
 	gitCol.Children(func() {
-		ui.Text(c, gitTitle).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).Padding(10, 12, 0)
+		ui.Text(gitTitle).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted)).Style(s.Padding(10, 12, 0))
 		if len(data.Forks) > 0 {
-			renderOverviewForks(c, state, data, reduced)
+			renderOverviewForks(state, data, reduced)
 		}
-		renderOverviewCommits(c, state, data, o, reduced)
+		renderOverviewCommits(state, data, o, reduced)
 		renderOverviewFileSection(
-			c, state, "files",
-			panelText(c, "threadPanelOverviewFilesChanged", nil),
-			panelText(c, "threadPanelOverviewCommittedStats", nil),
+			state, "files",
+			panelText("threadPanelOverviewFilesChanged", nil),
+			panelText("threadPanelOverviewCommittedStats", nil),
 			data.CommittedFiles, data, o, reduced,
 		)
 		if len(data.UncommittedFiles) > 0 {
 			renderOverviewFileSection(
-				c, state, "uncommitted",
-				panelText(c, "threadPanelOverviewUncommitted", nil),
-				panelText(c, "threadPanelOverviewWorkingStats", nil),
+				state, "uncommitted",
+				panelText("threadPanelOverviewUncommitted", nil),
+				panelText("threadPanelOverviewWorkingStats", nil),
 				data.UncommittedFiles, data, o, reduced,
 			)
 		}
 	})
 }
 
-func renderOverviewForks(c *ui.Context, state *OverviewState, data OverviewData, reduced bool) {
-	title := panelText(c, "threadPanelOverviewForks", nil)
+func renderOverviewForks(state *OverviewState, data OverviewData, reduced bool) {
+	title := panelText("threadPanelOverviewForks", nil)
 	items := make([]list.Item, 0, len(data.Forks))
 	var timeWidth float32
 	for _, fork := range data.Forks {
 		f := fork
 		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
-			timeWidth = max(timeWidth, overviewTimestampWidth(c, state, f.UpdatedAt, data.Now))
+			timeWidth = max(timeWidth, overviewTimestampWidth(state, f.UpdatedAt, data.Now))
 		}
 		var trailing func()
 		if !f.UpdatedAt.IsZero() && !data.Now.IsZero() {
-			trailing = func() { overviewTimestamp(c, f.UpdatedAt, data.Now) }
+			trailing = func() { overviewTimestamp(f.UpdatedAt, data.Now) }
 		}
 		items = append(items, list.Item{
 			ID:       f.ID,
@@ -449,14 +446,14 @@ func renderOverviewForks(c *ui.Context, state *OverviewState, data OverviewData,
 			Trailing: trailing,
 		})
 	}
-	renderOverviewSection(c, state, "forks", title, len(items), true, nil, func() {
-		renderOverviewListRows(c, state, "forks", title, items, false, timeWidth, false, nil)
-	}, reduced).BorderWidth(0)
+	renderOverviewSection(state, "forks", title, len(items), true, nil, func() {
+		renderOverviewListRows(state, "forks", title, items, false, timeWidth, false, nil)
+	}, reduced).Style(s.BorderWidth(0))
 }
 
-func renderOverviewCommits(c *ui.Context, state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
-	title := panelText(c, "threadPanelOverviewCommits", nil)
-	copySHALabel := panelText(c, "threadPanelCopySHA", nil)
+func renderOverviewCommits(state *OverviewState, data OverviewData, o OverviewOptions, reduced bool) {
+	title := panelText("threadPanelOverviewCommits", nil)
+	copySHALabel := panelText("threadPanelCopySHA", nil)
 	items := make([]list.Item, 0, len(data.Commits))
 	var timeWidth float32
 	for _, commit := range data.Commits {
@@ -467,15 +464,15 @@ func renderOverviewCommits(c *ui.Context, state *OverviewState, data OverviewDat
 		}
 		var trailing func()
 		if !cm.Timestamp.IsZero() && !data.Now.IsZero() {
-			timeWidth = max(timeWidth, overviewTimestampWidth(c, state, cm.Timestamp, data.Now))
-			trailing = func() { overviewTimestamp(c, cm.Timestamp, data.Now) }
+			timeWidth = max(timeWidth, overviewTimestampWidth(state, cm.Timestamp, data.Now))
+			trailing = func() { overviewTimestamp(cm.Timestamp, data.Now) }
 		}
 		items = append(items, list.Item{
 			ID:       cm.SHA,
 			Title:    subject,
 			Trailing: trailing,
 			Actions: func() {
-				overviewCopyButton(c, copySHALabel, cm.SHA, reduced)
+				overviewCopyButton(copySHALabel, cm.SHA, reduced)
 			},
 		})
 	}
@@ -484,12 +481,12 @@ func renderOverviewCommits(c *ui.Context, state *OverviewState, data OverviewDat
 	if o.OnOpenGit != nil {
 		revealActions = false
 		actions = func() {
-			overviewDrillButton(c, panelText(c, "threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenGit, reduced)
+			overviewDrillButton(panelText("threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenGit, reduced)
 		}
 	}
-	renderOverviewSection(c, state, "commits", title, len(items), revealActions, actions, func() {
-		renderOverviewListRows(c, state, "commits", title, items, true, timeWidth, o.FitViewport, o.OnSelectCommit)
-	}, reduced).BorderWidth(0)
+	renderOverviewSection(state, "commits", title, len(items), revealActions, actions, func() {
+		renderOverviewListRows(state, "commits", title, items, true, timeWidth, o.FitViewport, o.OnSelectCommit)
+	}, reduced).Style(s.BorderWidth(0))
 }
 
 func gitCommitFileCounts(f GitCommitFile) (uint64, uint64) { return f.Added, f.Deleted }
@@ -498,39 +495,39 @@ func overviewFileTotals(files []GitCommitFile) (added, deleted uint64) {
 	return threadcore.OverviewFileTotals(files, gitCommitFileCounts)
 }
 
-func overviewFileStats(c *ui.Context, added, deleted uint64, label string, interactive bool) {
+func overviewFileStats(added, deleted uint64, label string, interactive bool) {
 	variant := diffviewer.StatsNumbers
 	if interactive {
 		variant = diffviewer.StatsCompact
 	}
-	stats := diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+	stats := diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 		Added:      added,
 		Deleted:    deleted,
 		Status:     diffviewer.StatsComplete,
 		Variant:    variant,
 		Label:      label,
 		CountWidth: 32,
-	}).Padding(0, theme.SpaceMicro).BorderWidth(0)
+	}).Style(s.Padding(0, theme.SpaceMicro)).Style(s.BorderWidth(0))
 	if interactive {
-		stats.Height(overviewRowActionWidth)
+		stats.Style(s.Height(overviewRowActionWidth))
 	}
 }
 
-func renderOverviewFileSection(c *ui.Context, state *OverviewState, id, title, statsLabel string, files []GitCommitFile, data OverviewData, o OverviewOptions, reduced bool) {
+func renderOverviewFileSection(state *OverviewState, id, title, statsLabel string, files []GitCommitFile, data OverviewData, o OverviewOptions, reduced bool) {
 	added, deleted := overviewFileTotals(files)
 	var drillAction func()
 	if o.OnOpenChanges != nil {
 		drillAction = func() {
-			overviewDrillButton(c, panelText(c, "threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenChanges, reduced)
+			overviewDrillButton(panelText("threadPanelOverviewOpenSection", map[string]any{"section": title}), o.OnOpenChanges, reduced)
 		}
 	}
-	renderOverviewSection(c, state, id, title, len(files), false, func() {
-		renderOverviewTrailingSlot(c, func() {
-			overviewFileStats(c, added, deleted, statsLabel, false)
+	renderOverviewSection(state, id, title, len(files), false, func() {
+		renderOverviewTrailingSlot(func() {
+			overviewFileStats(added, deleted, statsLabel, false)
 		}, drillAction)
 	}, func() {
-		renderOverviewFiles(c, state, id, files, data, o, reduced)
-	}, reduced).BorderWidth(0)
+		renderOverviewFiles(state, id, files, data, o, reduced)
+	}, reduced).Style(s.BorderWidth(0))
 }
 
 const (
@@ -604,8 +601,8 @@ func newOverviewFileTree(rootPath, id string, files []GitCommitFile) *overviewFi
 	return tree
 }
 
-func renderOverviewFiles(c *ui.Context, state *OverviewState, id string, files []GitCommitFile, data OverviewData, o OverviewOptions, reduced bool) {
-	tok := theme.TokensOf(c)
+func renderOverviewFiles(state *OverviewState, id string, files []GitCommitFile, data OverviewData, o OverviewOptions, reduced bool) {
+	tok := *theme.TokensOf().Peek()
 	shown := files
 	hiddenCount := 0
 	if o.FitViewport && id == "files" && state.autoFilesLimit > 0 && state.autoFilesLimit < len(files) && !state.FilesExpanded[id] {
@@ -631,13 +628,13 @@ func renderOverviewFiles(c *ui.Context, state *OverviewState, id string, files [
 	mutedInk := tok.Text.Muted
 	// Extend the trailing edge by FileTree's outer row inset so host-trailing
 	// shares the section right edge with list rows and header actions.
-	ui.Column(c).MinWidth(0).MarginEnd(-theme.SpaceTight).Children(func() {
+	ui.Column().Style(s.MinWidth(0), s.MarginEnd(-theme.SpaceTight)).Children(func() {
 		treeKey := id
 		if tree.gen > 0 {
 			treeKey = id + "#" + strconv.FormatUint(tree.gen, 10)
 		}
-		filetree.FileTree(c.Key(treeKey), &tree.state, filetree.Options{
-			Label:        panelText(c, "threadPanelOverviewFilesChanged", nil),
+		filetree.FileTree(&tree.state, filetree.Options{
+			Label:        panelText("threadPanelOverviewFilesChanged", nil),
 			RootPath:     rootPath,
 			HideHeader:   true,
 			FitContent:   true,
@@ -657,32 +654,31 @@ func renderOverviewFiles(c *ui.Context, state *OverviewState, id string, files [
 			TrailingWidth: overviewFileStatsWidth + overviewRowActionGap + overviewRowActionWidth,
 			Trailing: func(item filetree.Item) {
 				if file, ok := tree.files[item.ID]; ok {
-					renderOverviewTrailingSlot(c, func() {
-						overviewFileStats(c, file.Added, file.Deleted, file.Path, true)
+					renderOverviewTrailingSlot(func() {
+						overviewFileStats(file.Added, file.Deleted, file.Path, true)
 					}, nil)
 					return
 				}
 				count := tree.counts[item.ID]
-				renderOverviewTrailingSlot(c, func() {
-					ui.Text(c, fmt.Sprint(count)).FontSize(captionSize).FontFeatures("tnum").
-						TextColor(mutedInk).PaddingEnd(theme.SpaceMicro).
-						Tooltip(panelText(c, "threadPanelOverviewChangedFileCount", map[string]any{"count": count}))
+				renderOverviewTrailingSlot(func() {
+					ui.Text(fmt.Sprint(count)).Style(s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(mutedInk), s.PaddingEnd(theme.SpaceMicro)).
+						Tooltip(panelText("threadPanelOverviewChangedFileCount", map[string]any{"count": count}))
 				}, nil)
 			},
-		}).BorderWidth(0).Radius(0)
+		}).Key(treeKey).Style(s.BorderWidth(0)).Style(s.Radius(0))
 	})
 
 	if hiddenCount > 0 {
-		moreLabel := panelText(c, "threadPanelMoreItems", map[string]any{"count": hiddenCount})
-		c.Key("files-more-" + id)
-		button.Button(c, moreLabel, button.Options{
+		moreLabel := panelText("threadPanelMoreItems", map[string]any{"count": hiddenCount})
+		onPanelClick(button.Button(moreLabel, button.Options{
 			Icon: icons.ChevronDown(),
 			Style: button.Style{
 				Variant:      button.Quiet,
 				Size:         button.Compact,
 				ReduceMotion: reduced,
 			},
-		}).FillWidth().Justify(ui.Start).TextColor(mutedInk).OnClick(func() {
+		}).Key("files-more-"+id).Style(s.Width(s.Fill)).Style(s.Justify(s.Start)).Style(s.TextColor(mutedInk)), func() {
+			defer state.Refresh()
 			state.FilesExpanded[id] = true
 			state.userToggled[id] = true
 		})

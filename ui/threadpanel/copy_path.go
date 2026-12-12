@@ -62,40 +62,40 @@ func copyPathFileName(rawPath string) string {
 	return pathcore.LiteralBase(rawPath)
 }
 
-func copyPathValue(services ui.Services, value string, onCopy func(string)) {
+func copyPathValue(value string, onCopy func(string)) {
 	if value == "" {
 		return
 	}
-	services.WriteClipboard(value)
+	ui.Current().WriteClipboard(value)
 	if onCopy != nil {
 		onCopy(value)
 	}
 }
 
-func handleCopyPathAction(services ui.Services, actionID, rootPath, filePath string, onCopy func(string)) bool {
+func handleCopyPathAction(actionID, rootPath, filePath string, onCopy func(string)) bool {
 	switch actionID {
 	case copyPathAbsID:
-		copyPathValue(services, joinRootPath(rootPath, filePath), onCopy)
+		copyPathValue(joinRootPath(rootPath, filePath), onCopy)
 		return true
 	case copyPathRelID, "copy-path":
-		copyPathValue(services, relativeToRootPath(rootPath, filePath), onCopy)
+		copyPathValue(relativeToRootPath(rootPath, filePath), onCopy)
 		return true
 	case copyPathNameID:
-		copyPathValue(services, copyPathFileName(filePath), onCopy)
+		copyPathValue(copyPathFileName(filePath), onCopy)
 		return true
 	default:
 		return false
 	}
 }
 
-func copyPathMenuEntry(c *ui.Context, filePath string, includeShortcuts bool) menu.Entry {
+func copyPathMenuEntry(filePath string, includeShortcuts bool) menu.Entry {
 	absEntry := menu.Entry{
 		ID:    copyPathAbsID,
-		Label: panelText(c, "threadPanelCopyAbsPath", nil),
+		Label: panelText("threadPanelCopyAbsPath", nil),
 	}
 	relEntry := menu.Entry{
 		ID:    copyPathRelID,
-		Label: panelText(c, "threadPanelCopyRelPath", nil),
+		Label: panelText("threadPanelCopyRelPath", nil),
 	}
 	if includeShortcuts {
 		absEntry.Shortcut = &menu.MenuShortcut{
@@ -111,7 +111,7 @@ func copyPathMenuEntry(c *ui.Context, filePath string, includeShortcuts bool) me
 	}
 	return menu.Entry{
 		ID:       copyPathMenuID,
-		Label:    panelText(c, "threadPanelCopyMenu", nil),
+		Label:    panelText("threadPanelCopyMenu", nil),
 		Icon:     icons.Copy(),
 		Disabled: filePath == "",
 		Children: []menu.MenuGroup{
@@ -122,7 +122,7 @@ func copyPathMenuEntry(c *ui.Context, filePath string, includeShortcuts bool) me
 					relEntry,
 					{
 						ID:    copyPathNameID,
-						Label: panelText(c, "threadPanelCopyFileName", nil),
+						Label: panelText("threadPanelCopyFileName", nil),
 					},
 				},
 			},
