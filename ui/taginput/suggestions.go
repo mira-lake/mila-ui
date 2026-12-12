@@ -12,14 +12,38 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-const (
-	candidatePrefix = "candidate:"
-	createPrefix    = "create:"
-)
+// The combobox edits a private buffer. Choosing a row clears that buffer
+// before its click handler runs. The host query must survive until the
+// handler has checked the directory and committed the selected value.
+type suggestionBox struct {
+	*ui.ComboboxParts
+	text *ui.Signal[string]
+}
+
+func newSuggestionBox(draft *ui.Signal[string]) *suggestionBox {
+	text := ui.NewSignal(draft.Peek())
+	ui.Watch(draft.Get, func(v, _ string) { text.Set(v) })
+	// Follow native clears and history changes too. Watch sees the result
+	// of the complete action, including any host replacement in OnChange.
+	ui.Watch(text.Get, func(v, _ string) {
+		if draft.Peek() != v {
+			draft.Set(v)
+		}
+	})
+	return &suggestionBox{ComboboxParts: ui.ComboboxBase(text), text: text}
+}
 
 type suggestionRow struct {
-	choice string
+	value  string
 	label  string
+	create bool
+}
+
+func (r suggestionRow) key() string {
+	if r.create {
+		return "create:" + r.value
+	}
+	return "candidate:" + r.value
 }
 
 // fold returns a representative of each rune's EqualFold class. Using the
@@ -74,35 +98,29 @@ func suggestionValues(directory, selected []string, query string) (matches []str
 	return matches, query != "" && exact == ""
 }
 
-// suggestionChoice rechecks the action against current host values. A row
-// pressed before a directory change cannot change from choosing to creating.
-func suggestionChoice(choice string, directory, selected []string, draft string) (string, bool) {
+// A press cannot switch between choosing and creating when the directory changes.
+func (r suggestionRow) valid(directory, selected []string, draft string) bool {
+	if directory == nil {
+		return false
+	}
 	query := strings.TrimSpace(draft)
 	matches, create := suggestionValues(directory, selected, query)
-	if value, ok := strings.CutPrefix(choice, candidatePrefix); ok {
-		return value, slices.Contains(matches, value)
+	if r.create {
+		return create && r.value == query
 	}
-	return query, create && choice == createPrefix+query
+	return slices.Contains(matches, r.value)
 }
 
 func wireSuggestionPopup(
 	c *ui.Context,
-	cb *ui.ComboboxParts,
+	cb *suggestionBox,
 	field ui.Element,
 	fieldBounds ui.Reader[ui.Rect],
 	tokens ui.Reader[*theme.Tokens],
-	values *ui.Signal[[]string],
-	draft *ui.Signal[string],
-	o Options,
-	completionMemo ui.Reader[bool],
-	editableMemo ui.Reader[bool],
-	ownUnavailMemo ui.Reader[bool],
+	edits *tagEdits,
+	directory func() []string,
+	editableMemo, ownUnavailMemo ui.Reader[bool],
 	composingNow func() bool,
-	canChooseNow func() bool,
-	restoreDraft func(choice string),
-	origDraft func(choice string) string,
-	commit func(draft string, allowNew bool),
-	focusEditor func(),
 ) {
 	winSize := c.Size()
 
@@ -127,7 +145,7 @@ func wireSuggestionPopup(
 	ui.Watch(func() [4]bool {
 		return [4]bool{
 			cb.Open(),
-			completionMemo.Get(),
+			edits.completion.Get(),
 			editableMemo.Get(),
 			cb.Input.Composing(),
 		}
@@ -138,19 +156,19 @@ func wireSuggestionPopup(
 	})
 
 	rowsMemo := ui.NewMemoFunc(func() []suggestionRow {
-		if !completionMemo.Get() {
+		if !edits.completion.Get() {
 			return nil
 		}
-		query := strings.TrimSpace(draft.Get())
-		matches, create := suggestionValues(o.suggestions(), values.Get(), query)
+		query := strings.TrimSpace(edits.draft.Get())
+		matches, create := suggestionValues(directory(), edits.values.Get(), query)
 		rows := make([]suggestionRow, 0, len(matches)+1)
 		for _, v := range matches {
-			rows = append(rows, suggestionRow{choice: candidatePrefix + v, label: v})
+			rows = append(rows, suggestionRow{value: v, label: v})
 		}
 		if create {
 			rows = append(rows, suggestionRow{
-				choice: createPrefix + query,
-				label:  i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": query}),
+				value: query, create: true,
+				label: i18n.TextFor(i18n.ResolveLocaleIn(c), "tagInputCreate", map[string]any{"label": query}),
 			})
 		}
 		return rows
@@ -186,10 +204,11 @@ func wireSuggestionPopup(
 				return s.Px(min(float32(280), max(float32(64), h-40)))
 			}),
 		).Children(func() {
-			ui.For(rowsMemo, func(r suggestionRow) string { return r.choice }, func(row suggestionRow) {
-				choice := row.choice
+			ui.For(rowsMemo, suggestionRow.key, func(row suggestionRow) {
 				label := row.label
-				item := cb.Item(choice).
+				// A selection leaves an empty editor. Only the row carries
+				// the action identity, never the editable text.
+				item := cb.Item("").
 					Role(ui.RoleOption).
 					Label(label).
 					Style(
@@ -209,22 +228,16 @@ func wireSuggestionPopup(
 						}),
 					)
 				item.OnClick(func() {
-					// cb.choose already wrote choice into draft before OnClick ran.
-					// Revalidate against live host directory, values, and availability.
-					if !canChooseNow() || composingNow() || (popupGuard != nil && !popupGuard()) {
-						restoreDraft(choice)
+					// A rejected choice or a host restoring the same query need
+					// not change the draft signal. Reconcile the buffer either way.
+					defer func() { cb.text.Set(edits.draft.Peek()) }()
+					if !edits.canEdit() || composingNow() || (popupGuard != nil && !popupGuard()) {
 						cb.Close()
 						return
 					}
-					d := origDraft(choice)
-					val, valid := suggestionChoice(choice, o.suggestions(), values.Peek(), d)
-					if !valid {
-						restoreDraft(choice)
-						return
+					if row.valid(directory(), edits.values.Peek(), edits.draft.Peek()) {
+						edits.commit(row.value, true)
 					}
-					cb.Close()
-					commit(val, true)
-					focusEditor()
 				})
 				item.Children(func() {
 					ui.Text(label).
