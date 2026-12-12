@@ -180,11 +180,6 @@ func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dyn bool) {
 			return func() []T { return nil }, false
 		}
 		return x.Get, true
-	case ui.Reader[[]T]:
-		if readers.IsNil(x) {
-			return func() []T { return nil }, false
-		}
-		return x.Get, true
 	default:
 		return func() []T { return nil }, false
 	}

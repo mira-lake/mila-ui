@@ -117,11 +117,6 @@ func optionListVal[V ui.ListValue[SegmentOption]](v V) (read func() []SegmentOpt
 			return func() []SegmentOption { return nil }, false
 		}
 		return x.Get, true
-	case ui.Reader[[]SegmentOption]:
-		if readers.IsNil(x) {
-			return func() []SegmentOption { return nil }, false
-		}
-		return x.Get, true
 	default:
 		return func() []SegmentOption { return nil }, false
 	}
