@@ -77,8 +77,10 @@ while preserving the primitive's native radio or tab semantics.
 ## State, input and motion
 
 Pass a writable `*ui.Signal[T]` with a string or named string type for `T`.
-Nil and read-only readers disable selection. For a changing list, pass a
-signal of `[]segmented.SegmentOption`. The group binds each choice by ID.
+Nil and read-only readers disable selection. The group takes a shallow copy of
+a static slice at mount. For a changing list, pass `func() []segmented.SegmentOption`
+or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` that supplies `[]segmented.SegmentOption`.
+The group binds each choice by ID.
 Tab enters the current choice as one group stop. Horizontal arrows or vertical
 Up/Down choose and focus, skipping disabled items; Home/End go to the ends.
 Click/Space select. Selecting the current item does not clear it or emit change.

@@ -82,8 +82,9 @@ A separate localized **Create** row adds the trimmed draft. Enter confirms only
 the active row, never both a candidate and creation. In this mode commas remain
 literal even with `Comma: true`. An already-selected exact value produces the
 base duplicate feedback on Enter. Up/Down opens and navigates; Escape dismisses
-without changing the draft or selected tags. After selection the editor retains
-focus for continued typing. Blur closes the panel without creation.
+without changing the draft or selected tags. The editor keeps focus after
+selection unless the host moves it in `OnChange`. Blur closes the panel
+without creating a tag.
 
 For a changing directory, bind `SuggestionsFunc` to a slice signal’s `Get`
 method. Replacing the directory or selected values requires no reset. Host

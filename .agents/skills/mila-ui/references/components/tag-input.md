@@ -8,9 +8,9 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 
 ## Use / Do Not Use
 
-- Use `taginput.Input` when users enter arbitrary tags (`Options.Suggestions == nil`) or pick from and create new entries in a local directory (`Options.Suggestions != nil`, even if empty).
+- Use `taginput.Input` for free entry or local suggestions. `SuggestionsFunc` takes precedence over `Options.Suggestions`. A nil result enables free entry. Even an empty non-nil slice enables completion.
 - Use `ui/picker` when selection is restricted to a finite catalog without free-text creation, or `ui/tag` (`CheckableTag` / `AnimatedTags`) for fixed pill toggles.
-- Do not expect `taginput.Input` to bulk-parse comma-separated pastes into multiple tags; `Options.Comma` only commits a draft ending in a single trailing ASCII comma (and commas stay literal when `Suggestions` is non-nil).
+- In free entry, `Options.Comma` commits a draft ending in an ASCII comma. Interior commas stay literal. A paste creates at most one tag. Commas stay literal throughout completion mode.
 
 ## Entry Points & Forms
 
@@ -32,7 +32,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 - `OnChange` receives an independent cloned `[]string` snapshot once per user add or removal—never on draft edits, duplicate rejections, or host-side signal updates.
 - With an empty `Draft`, `Left` (or `Right` in RTL) or `Backspace` focuses the last tag without deleting it; on a focused tag, `Backspace`/`Delete` or click removes it, while typing printable text forwards into `State.Draft`.
 - Active IME composition suppresses `Enter` confirmation, trailing-comma auto-commit, tag deletion, and the suggestion popup until composition completes.
-- When `Options.Suggestions` (or `SuggestionsFunc`) is non-nil, typing filters case-insensitively after trimming (collapsing directory duplicates and omitting already-selected tags), `Up`/`Down` navigates suggestions, and `Enter` confirms either the active suggestion or the **Create** row—never both.
+- Completion mode trims the query, filters without regard to case and omits duplicates and selected tags. Use Up and Down to navigate. Enter confirms one row, either the active suggestion or **Create**.
 
 ## Related & Next Hop
 

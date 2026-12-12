@@ -11,7 +11,7 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 - Use `toolbar.Toolbar` for compact header strips, editor action bars, and session control bars where items must stay on one row and overflow cleanly into a trailing menu.
 - Use `button.ActionGroup` when short button sets should wrap across lines with separate Tab stops, or `ui/menubar` for top-level application menus (`File`, `Edit`, `View`).
 - Do not use `toolbar.Toolbar` for switchable view/document tab strips (`ui/tabs`).
-- Do not duplicate state mutations inside `Item.OnClick` / `Options.OnAction` when `Item.Checked` is a writable `*ui.Signal[bool]`; the toolbar toggles it once before firing callbacks.
+- For a leaf with a writable `Item.Checked` signal, the toolbar toggles it once before `Item.OnClick` and `Options.OnAction`. Let callbacks observe the new value.
 
 ## Entry Points & Forms
 
@@ -25,14 +25,14 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 
 - Give every `Item` and `Group` a stable, unique `ID` across dynamic edits (anonymous inline items fall back to source slot and label); while `More` is open, commands follow `Item.ID` across insertion, removal, locale changes, and badge updates. Set `Item.ID` to receive `Options.OnAction`; anonymous commands can use `Item.OnClick`.
 - Retain one `*toolbar.State` per toolbar and window (or pass `nil` for element-local fallback state when external `MoreOpen` inspection or programmatic dismissal is unnecessary; use `Options.StateFunc` to swap state dynamically).
-- Pass `Item.Checked` as a writable `*ui.Signal[bool]` to allow user edits (`Switch: true` renders an immediate pill switch inline or inside `More`), or a read-only `ui.Reader[bool]` for a live-synced disabled control. Both inline and overflow actions bind to the exact same signal.
+- On leaf items, pass a writable `*ui.Signal[bool]` as `Item.Checked` for a toggle or a read-only `ui.Reader[bool]` for a disabled display. `Switch: true` shows a switch. Inline and overflow controls share the signal.
 - Call `State.Close()` (nil-safe; also bound automatically on unmount or `StateFunc` swap) to dismiss open overflow and inline dropdown menus.
 - The host owns command execution (`Item.OnClick`, `Options.OnAction` / `OnActionFunc`), persistent preferences, and badge counts.
 
 ## Key Contracts & Pitfalls
 
 - Setting `Item.Pinned: true` keeps primary items inline while earlier unpinned items fold from the trailing edge into `More` (pinned labeled items hide labels to icon-only before overflowing if space runs out).
-- `Item.Children` (`[]menu.MenuGroup`) opens dropdown menus inline and automatically converts into cascading submenus inside `More`; `Item.KeepOpen: true` and `Item.Switch: true` keep `More` open after activation.
+- Nonempty `Item.Children` take precedence over `Checked`, opening a dropdown inline or a submenu in `More`. Set `Disabled` or `Busy` on the parent to block its children. `Item.KeepOpen` or `Item.Switch` keeps `More` open after leaf activation.
 - `OverflowSummaryDot` (default) places a single highest-severity semantic dot on `More` when hidden enabled items carry visible badges without summing counts; use `OverflowSummaryNone` or `Options.MoreBadge` / `MoreBadgeFunc` to customize.
 - Pressing `Escape` closes a cascading submenu first, then closes `More` and returns focus to the trigger; if narrowing moves a focused inline item into `More`, or removes/disables it, focus recovers automatically to `More` or the nearest surviving enabled item.
 - `Options.Disabled` / `DisabledFunc` (and disabled ancestors or hidden windows) dismisses open popups and blocks activation.

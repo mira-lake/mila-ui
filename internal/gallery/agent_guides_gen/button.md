@@ -36,7 +36,7 @@ Native action buttons, icon and toggle actions, split and menu triggers, hold-to
 - `button.Options.Content` accepts a `func()` child builder that replaces the default icon/text body inside `button.Button` while preserving native button chrome, activation, and accessible `label`. Always provide an accessible `label` for `button.IconButton` and `button.ExpandingIconButton`; icons inside buttons are decorative.
 - For `ToggleButton` and `ModeButton`, observe `OnChange` instead of inverting the signal again inside `OnClick`.
 - `button.UndoButton` cancels a pending window on second activation, focused `Escape`, disabling, hiding, changing `Duration`, or unmount; `UndoButtonState.Reset()` returns to `button.UndoIdle` without reversing already submitted host I/O.
-- `button.HoldButton`, `button.SlideConfirm`, and `button.UndoButton` deliver their confirmation (`Set(true)`, `OnConfirm`, `OnCommit`) only while mounted and enabled; reset `Set(false)` from host code when re-arming (a synchronous reset in `SlideConfirmOptions.OnConfirm` returns immediately to rest).
+- `button.HoldButton`, `button.SlideConfirm` and `button.UndoButton` confirm only while mounted and enabled. Call `Set(false)` on the host signal to rearm Hold or Slide. A synchronous reset in `SlideConfirmOptions.OnConfirm` returns the slider to rest.
 - `button.CopyButton` respects clipboard failures and updates receipt state only for the latest attempt (changing reactive `content` clears stale receipts).
 - Use `button.Style{ReduceMotion: true}` (or `ReduceMotionFunc`) only for local overrides; standard controls automatically honor `motion.Reduced(...)`.
 

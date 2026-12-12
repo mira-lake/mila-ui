@@ -13,12 +13,11 @@ a 260ms critically damped settle spring).
 The inspected source is the single wave peak, including beside longer chapter
 marks. Keyboard inspection takes preview precedence over a resting pointer.
 Chapters have longer theme-emphasis marks and their own source identities.
-Hover or keyboard inspection reveals one rail-owned elevated floating preview
-card that enters directly beside the inspected tick without downward jump,
-glides smoothly along the wave crest on a critically damped spring—animating
-position and height together so bottom-edge short-to-long handoffs never clip
-outside the viewport—and clears immediately on state swap, hidden/disabled
-ancestors, or while the anchored directory is open.
+Hover or keyboard inspection opens a preview beside the inspected tick.
+If neither side has 80 DIP of usable space, the card opens below the tick,
+aligned to its leading edge. A critically damped spring moves and resizes the
+card together as inspection moves between ticks. Changing state, hiding or
+disabling an ancestor, or opening the directory clears the preview immediately.
 Touch-only pointers activate sources by tapping. Keyboard inspection can still
 open a preview on those devices.
 Escape dismisses the preview without reopening a resting pointer's card; moving

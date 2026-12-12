@@ -22,7 +22,7 @@ Selectable radio option cards (`RadioCards`) supporting wrapping grids or full-w
 
 ## State, Identity & Host Ownership
 
-- Supply unique, nonempty `Option.ID` values across siblings (labels may repeat); pass a slice, function, or signal for `options`.
+- Use unique, nonempty sibling `Option.ID` values. Labels may repeat. A static slice is shallow-copied at mount. For a live list, pass `func() []radiocard.Option` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` of that slice.
 - Pass a writable `*ui.Signal[T]` (or `*ui.Signal[theme.AppearanceMode]`) to allow selection changes, or a read-only `ui.Reader[T]` (or `nil`) for a read-only display; no retained widget state struct or public `Close()` method exists on `ui/radiocard`.
 - Host owns persistence, theme adoption (`theme.Adopt`), and `OnChange` side effects (fired after native radio input updates the writable signal only when selection changes).
 

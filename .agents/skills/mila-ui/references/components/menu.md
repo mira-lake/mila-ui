@@ -29,6 +29,7 @@ Grouped dropdown menus, right-click context menus, object-scoped action menus wi
 - Give every `MenuGroup` a unique `ID` among sibling groups and every `Entry` / `ActionItem` a unique, stable `ID`.
 - Retain `*ui.Signal[bool]` open signals (`DropdownMenu`, `ContextMenu`), `ui.Reader[bool]` check/radio bindings (`Entry.Checked`, `Entry.Selected`), and one `*menu.ActionMenuState` per object and window (`ActionMenuState.ArmedID()` and `ActionMenuState.DispatchedID()` subscribe reactively and reset per opening). Passing `nil` for `open` without `OpenFunc` (or `nil` `st` without `StateFunc`) renders nothing / returns an empty `ui.Element`.
 - Call `menu.ActionMenuState.Close()` to dismiss both button and context openings and clear confirmation/dispatch guards when retiring the menu (also called automatically on unmount, state swap, or `ObjectID` change).
+- Replacing or removing the current `ActionMenuOptions.ContextTargetFunc` target clears `ContextOpen` and cancels pending confirmation without calling `OnDismiss`. Open the new target explicitly. The menu skips items outside `ActionItem.Section` 0 through 3.
 - Host owns business execution (`Options.OnAction`, `ActionItem.OnInvoke`, `MenuGroup.OnAction`), dismissal hooks (`OnDismiss`), availability (`Disabled`, `Outcome`), and real scoped shortcut handlers (`scope.OnShortcut`).
 
 ## Key Contracts & Pitfalls

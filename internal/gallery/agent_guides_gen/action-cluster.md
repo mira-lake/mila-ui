@@ -32,6 +32,7 @@ Floating circular trigger button that expands into a fan, 90-degree corner quadr
 - `Item.Shortcut` binds unmodified single ASCII letters or digits while expanded, suppresses shortcuts while text entry has focus, and skips disabled items or duplicate keys after the first enabled claimant.
 - Setting `Options.Disabled` (or `DisabledFunc`) closes any open expansion and blocks reopening; `Options.HoverOpen` opens after pointer dwell and retracts after leaving the cluster corridor unless toggled explicitly by click or keyboard.
 - Always supply a descriptive `Item.Label`; it serves as both the accessible name and the hover/focus tooltip.
+- `Item.KeepOpen` or `Item.Active` gives the item a checkbox role in the menu. `Item.Active` sets the accessible checked state.
 
 ## Related & Next Hop
 

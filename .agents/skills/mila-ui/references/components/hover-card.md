@@ -16,7 +16,7 @@ Anchored hover- and focus-triggered rich preview overlay (`HoverCard`) with stru
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/hovercard`.
-- Primary calls: `hovercard.HoverCard(anchor, o, content)` (returning `ui.Reader[ui.Element]` for the mounted panel element; `o` accepts `hovercard.Options`, `func() hovercard.Options`, `*ui.Signal[hovercard.Options]`, `*ui.Memo[hovercard.Options]`, or `*ui.Async[hovercard.Options]`) and `hovercard.Summary(o)`.
+- `hovercard.HoverCard(anchor, o, content)` returns a `ui.Reader[ui.Element]` for the open panel. Pass `hovercard.Options`, `func() hovercard.Options`, `*ui.Signal[hovercard.Options]`, `*ui.Memo[hovercard.Options]` or `*ui.Async[hovercard.Options]` for `o`. Use `hovercard.Summary(o)` for structured content.
 - State, options & timing constants: `hovercard.Scope`, `hovercard.Options` (including `Hovered ui.Reader[bool]` for composite rows), `hovercard.SummaryOptions`, `hovercard.Metric`, `hovercard.Placement` (`hovercard.PlacementAuto`, `hovercard.BottomStart`, `hovercard.Bottom`, `hovercard.BottomEnd`, `hovercard.TopStart`, `hovercard.Top`, `hovercard.TopEnd`, `hovercard.EndStart`, `hovercard.End`, `hovercard.StartStart`, `hovercard.Start`), `hovercard.DefaultOpenDelay`, `hovercard.SlowOpenDelay`, `hovercard.SlowWarmDelay`, `hovercard.DefaultCloseDelay`, `hovercard.DefaultWarmWindow`, and `hovercard.DefaultWarmDelay`.
 - Forms: `HoverCard-01..03` (inline reference preview, scoped list preview with warm handoff, placement and scrollable preview).
 
@@ -25,6 +25,7 @@ Anchored hover- and focus-triggered rich preview overlay (`HoverCard`) with stru
 - Call `hovercard.HoverCard(anchor, o, content)` immediately after creating `anchor`; in dynamic lists, key each row or trigger with `ui.For` using a stable item ID.
 - Retain one `hovercard.Scope` per window, list, or document region on the host view model (zero value is ready; never store in package-global state) to coordinate sibling exclusivity and warm handoff. Read `Scope.IsOpen()` and `Scope.ActiveID()` reactively inside bindings or memos.
 - Call `Scope.Close()` when retiring the owning container or dismissing active previews programmatically; it immediately closes any open card, cancels pending hover timers, and clears the warm handoff window.
+- `OnOpenChange(true)` precedes panel publication. If the callback disables the card or transfers ownership, it receives `false` even if no content was built. On close the reader clears immediately. Reopening during fade-out can reuse the mounted panel.
 - The host owns navigation clicks on `anchor` and any interactive actions inside `content`.
 
 ## Key Contracts & Pitfalls

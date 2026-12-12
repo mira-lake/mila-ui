@@ -16,7 +16,7 @@ Structured multi-select card group using native checkbox semantics with icons, d
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/checkboxcard`.
-- Primary call: `checkboxcard.CheckboxCards(options, o) ui.Element` with `ui.ListValue[checkboxcard.Option]` (`[]checkboxcard.Option`, `func() []checkboxcard.Option`, or `*ui.Signal[[]checkboxcard.Option]`), `checkboxcard.Options`, and `checkboxcard.Layout` (`checkboxcard.Grid`, `checkboxcard.List`).
+- `checkboxcard.CheckboxCards(options, o) ui.Element` takes `ui.ListValue[checkboxcard.Option]` and `checkboxcard.Options`. A static slice is shallow-copied at mount. For a live list, pass `func() []checkboxcard.Option` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` of that slice. `checkboxcard.Layout` supports `checkboxcard.Grid` and `checkboxcard.List`.
 - Static vs reactive options: `Options` pairs `Label`, `Disabled`, and `ReduceMotion` with reactive `*Func` counterparts (`LabelFunc`, `DisabledFunc`, `ReduceMotionFunc`).
 - Forms: `CheckboxCards-01..03` (icon cards grid, metadata cards, full-width list cards).
 

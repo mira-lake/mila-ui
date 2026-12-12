@@ -238,6 +238,13 @@ For a row with both a more button and right click, pass the mounted row
 as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
+When `ActionMenuOptions.ContextTargetFunc` replaces or removes an existing
+context target, the menu clears `ContextOpen` and cancels any pending
+confirmation, even if the button menu stays open. Changing targets does not
+call `OnDismiss`. Request a new opening for the new target.
+
+`ActionItem.Section` accepts 0 through 3. The menu omits other sections.
+
 Switching entries replaces the previous panel and clears old confirmation and
 dispatch state. `ActionMenuOptions.Disabled` closes any open panel and disables
 both the inline trigger and row context opening, while

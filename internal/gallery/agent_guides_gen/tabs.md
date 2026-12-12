@@ -4,7 +4,7 @@ packages: ["ui/tabs"]
 
 # Tabs (`ui/tabs`)
 
-Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, card, deck, and plucked-string underline variants, overflow paging arrows or uniform compression, tab search popover, close/add intents, attention markers, and drag/keyboard reordering.
+Horizontal tabbed switcher (`tabs.Tabs`) uses `ui.RoleTabList` and `ui.RoleTab`. It supports line, card, deck, and plucked-string underline variants, overflow paging arrows or uniform compression, tab search popover, close/add intents, attention markers, and drag/keyboard reordering.
 
 ## Use / Do Not Use
 
@@ -31,7 +31,7 @@ Horizontal tabbed switcher (`tabs.Tabs`) over MyGo `TabsBase` supporting line, c
 
 ## Key Contracts & Pitfalls
 
-- `Tabs` keeps a valid enabled selection. Otherwise it checks the previous index (clamped to the current list), then scans right and then left for an enabled page. It updates `*selectedID` (writes via `Set`) before building content.
+- `Tabs` preserves the requested ID while waiting for the first async list. If a selection becomes invalid, it checks the previous index clamped to the list, then scans right and left for an enabled page. Content can show that fallback before `Tabs` rechecks the current binding and writes the ID back.
 - Supply `Options.OnClose` when setting `Item.Closable: true` (omitting `OnClose` disables close controls); omitting `Options.OnAdd` hides the add button. Use `Options.HideAddButton` or its reactive override `Options.HideAddButtonFunc` to toggle the button without remounting the pages. `Options.Disabled` / `DisabledFunc` disables the entire component, including content, reordering, and add/close controls.
 - Supply `Options.OnReorder` to enable drag-and-drop (past a 5-DIP threshold) and `Alt+Shift+Left` / `Alt+Shift+Right` keyboard reordering; pressing `Escape`, losing capture, or host rejection glides tabs back without stealing `selectedID`.
 - Cap `Options.MaxTabWidth` (defaults to 260 DIP; 200/220 DIP under `TabOverflowCompress`) explicitly for narrow `Deck` strips so adjacent add buttons stay visible; `Item.Attention` shows a status dot and tooltip notice without selecting or focusing the tab.

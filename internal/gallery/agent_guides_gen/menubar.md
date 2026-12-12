@@ -23,7 +23,7 @@ Horizontal in-window application menu bar grouping top-level dropdown menus with
 ## State, Identity & Host Ownership
 
 - Give every `MenuBarMenu` a unique, stable `ID` (and unique `menu.Entry.ID`s within menus). Retain one `*ui.Signal[string]` `openID` per window (`""` means closed; setting a valid enabled `MenuBarMenu.ID` opens that menu, and removing or disabling it closes it). Passing `nil` for `openID` with `OpenIDFunc` unset renders nothing safely; `Options.OpenIDFunc` swaps the bound signal reactively (hiding the bar while `nil`).
-- No public `Close()` method exists on `ui/menubar`; popup dismissal, focus restoration, and clearing `openID` to `""` on unmount or `OpenIDFunc` swap run automatically.
+- The bar clears the old signal on unmount or `Options.OpenIDFunc` replacement. The new signal requests which menu to show. If it names the same enabled menu, the panel and its focus stay in place. Set the bound signal to `""` to close it.
 - Host owns top-level menu IDs, checked `ui.Reader[bool]` state (`menu.Entry.Checked`), command availability (`Disabled`), and `Options.OnAction(id)` / `OnActionFunc` execution.
 
 ## Key Contracts & Pitfalls

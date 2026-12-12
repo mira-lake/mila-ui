@@ -24,7 +24,7 @@ Individual native checkboxes, tri-state boxes, custom icon-mark checkboxes, and 
 ## State, Identity & Host Ownership
 
 - Keep every `Item.ID` nonempty and unique among siblings across reorders, locale changes, and theme updates, keeping each leaf's signal paired with its ID.
-- Caller owns every leaf `ui.Reader[bool]` (or `ui.Reader[ui.CheckState]`): pass a writable `*ui.Signal[bool]` / `*ui.Signal[ui.CheckState]` to allow user edits, a read-only reader (such as a memo) for live-synced disabled display (pair read-only `CheckboxState` with `OnClick` for custom aggregate control), or `nil` for an unchecked, disabled, non-tabbable box. `checkbox.CheckboxGroup` derives parent tri-state from enabled writable leaves rather than storing parent state separately.
+- Pass `*ui.Signal[bool]` or `*ui.Signal[ui.CheckState]` for automatic edits. A read-only boolean binding disables the control. `checkbox.CheckboxState` accepts a non-nil read-only state with `OnClick` for custom updates. A nil binding leaves the box unchecked, disabled and out of the tab order. `checkbox.CheckboxGroup` derives its parent state from enabled writable leaves.
 - No public `Close()` method exists on `ui/checkbox`.
 
 ## Key Contracts & Pitfalls

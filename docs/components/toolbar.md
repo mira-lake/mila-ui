@@ -106,8 +106,18 @@ func (h *Host) View() {
 - `Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element` builds the bar and coordinates inline submenu triggers with the trailing overflow menu so at most one popup is open per bar. Callers may pass `nil` for `state` when they do not need to inspect `state.IsMoreOpen()` or dismiss menus with `state.Close()`.
 - Mount `NewHost().View` once. Pass a slice for fixed groups or a signal or function for changing groups. Here `h.groups` reads `PendingCount` so a new count updates the badge and the space it needs. The toggle signals survive those updates.
 - Every `Item` carries a caller-owned stable `ID` and human-readable `Label`. Even when an item renders as an icon-only button inline (`Icon != nil` and `ShowLabel == false`), `Label` names the native accessible node, supplies the hover tooltip, and renders as the visible row title when the item moves into `More`.
-- **Shared state and single activation**. Set `Checked` to a writable `*ui.Signal[bool]` for a toggle or add `Switch: true` for an immediate switch. A read-only `ui.Reader[bool]` shows a disabled control that tracks the value. Inline and overflow actions share the same signal and callbacks. A click or Enter/Space activation updates the signal once and invokes `OnClick` and `Options.OnAction` once each when supplied. While `More` is open, commands follow `Item.ID` across insertion, removal, locale changes and badge updates.
-- **Pinned priority and cascading submenus**: Setting `Item.Pinned = true` keeps primary commands inline while earlier unpinned items fold into `More`. Only when available width cannot fit even the pinned items plus `More` do trailing pinned items fold so the bar never clips or wraps. Items with non-empty `Children` (`[]menu.MenuGroup`) open as dropdown menus inline and automatically convert into cascading submenus inside `More`.
+- **Leaf actions** share the same signal and callbacks inline and in `More`.
+  Set `Checked` to a writable `*ui.Signal[bool]` for a toggle. Add `Switch: true`
+  for an immediate switch. A read-only `ui.Reader[bool]` shows a disabled control
+  that tracks its value. A click, Enter or Space updates a writable signal once
+  and calls `OnClick` and `Options.OnAction` once each when supplied. Commands
+  in an open `More` menu follow `Item.ID` across list, locale and badge changes.
+- **Pinned commands** stay inline while unpinned items fold into `More`. If the
+  pinned items and `More` still need more width, trailing pinned items fold too.
+- **Parent commands** with nonempty `Children` (`[]menu.MenuGroup`) open a
+  dropdown inline or a submenu in `More`, even when `Checked` is read-only.
+  Set `Disabled` or `Busy` on the parent to block access. In `More` this also
+  closes its submenu and prevents a pending child action from firing.
 
 ## Badges inline and in overflow
 

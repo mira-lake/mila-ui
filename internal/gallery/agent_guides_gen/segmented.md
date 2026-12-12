@@ -16,13 +16,14 @@ Single-choice segmented control built on native radio semantics with animated se
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/segmented`.
-- Primary calls: `segmented.Segmented[T](selected, options, o) ui.Element` (`selected` is `ui.Reader[T]` where `T ~string`, `options` is `ui.ListValue[segmented.SegmentOption]`) and `segmented.StyleChoice(item, selected) ui.Element` (`selected` is `ui.BoolValue`: `bool`, `func() bool`, or `ui.Reader[bool]`).
+- `segmented.Segmented[T](selected, options, o) ui.Element` takes `ui.Reader[T]` for `T ~string` and `ui.ListValue[segmented.SegmentOption]`.
+- `segmented.StyleChoice(item, selected) ui.Element` requires `ui.BoolValue` (`~bool`, `func() bool`, `*ui.Signal[bool]`, `*ui.Memo[bool]` or `*ui.Async[bool]`). For a `ui.Reader[bool]` variable, pass its `Get` method as a function.
 - Types: `segmented.SegmentOption` (`ID`, `Label`, `Description`, `Icon`, `Disabled`, `Width`, `MenuOpen`, `MenuLabel`, `RenderMenu func(parts *ui.MenuParts)`) and `segmented.Options` (`Label`, `Size`, `Block`, `Vertical`, `Round`, `IconOnly`, `Disabled`, `ReduceMotion`, `OnChange`, plus reactive `*Func` overrides `LabelFunc`, `SizeFunc`, `BlockFunc`, `VerticalFunc`, `RoundFunc`, `IconOnlyFunc`, `DisabledFunc`, `ReduceMotionFunc`).
 - Forms: `Segmented-01..Segmented-08` (text, icon+text, icon-only, equal-width `Block`, `Size` Small/Medium/Large, `Round` capsule, `Vertical` stack, fixed-width integrated dropdown menu segment).
 
 ## State, Identity & Host Ownership
 
-- Supply unique, nonempty `SegmentOption.ID` values across siblings; pass a slice, function, or signal for `options`.
+- Supply unique, nonempty sibling `SegmentOption.ID` values. A static slice is shallow-copied at mount. For a live list, pass `func() []segmented.SegmentOption` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` of that slice.
 - Pass a writable `*ui.Signal[T]` (`T ~string`) for interactive selection, or a read-only `ui.Reader[T]` (or `nil`) for a disabled display; retain any `SegmentOption.MenuOpen` (`*ui.Signal[bool]`) on host state. No retained widget state struct or public `Close()` method exists on `ui/segmented`.
 - Host owns persistence, view switching, menu item selection (typically updating `selected`, option label, and calling `Set(false)` on `MenuOpen`), and `Options.OnChange(id)` side effects (called after native radio input updates the writable signal).
 

@@ -47,14 +47,13 @@ sections or messages at the host layer.
 
 ## Typography and code appearance
 
-The default uses the host's system/CJK font, 14 DIP body at
-`theme.LineHeightReading` (1.7), headings with weight 600 and a muted last heading.
-`BodySize` scales the heading, code and block-spacing ratios together; it does not
-change the window font. The native renderer accepts fractional DIPs, so scaling
-does not round each role independently or cap document headings at the surrounding
-application's title size.
+The reader uses `Typography.ReadingFont` and `Typography.ReadingSize` from the
+theme. The standard reading size is 16 DIP. The default line height is
+`theme.LineHeightReading` (1.7). Headings use weight 600 and the last level
+is muted. Set `BodySize` to scale headings, code and block spacing together
+without changing the window font. The native renderer accepts fractional DIPs.
 
-| Reading role | Compact default: body 14 | Gallery: body 16 (`Typography.ReadingSize`) |
+| Reading role | Compact example (`BodySize: 14`) | Standard theme (16 DIP) |
 | --- | --- | --- |
 | H1–H6 | 28 / 22 / 18 / 16 / 14 / 14 | 32 / 25.1 / 20.6 / 18.3 / 16 / 16 |
 | Paragraph spacing | 12 | 13.7 |
@@ -82,11 +81,12 @@ an immutable native theme snapshot; its zero fields use native defaults. Unless
 the supplied `Theme.TableMaxColumn` (`MarkdownReaderOptions.Theme`) is positive,
 `MarkdownReader` automatically tightens `TableMaxColumn` to fit the available
 reading width (after subtracting active `FocusRail` and scrollbar gutters), which
-reduces horizontal overflow where the columns fit at the readable minimum (7 em);
-setting a positive `TableMaxColumn` bypasses automatic tightening and honors the
-caller's cap. Replace
-custom theme/token snapshots when changing them. The component owns
-`reader.Native.Theme`; set visual overrides through the options.
+reduces overflow where the columns fit at the readable minimum (7 em).
+A positive `TableMaxColumn` sets the caller's cap. When only column widths
+change during streaming, a mounted view can keep its layout until the stream
+ends. The reader then checks whether the table needs a new layout.
+Replace custom theme or token snapshots when changing them. The component
+owns `reader.Native.Theme`. Set visual overrides through the options.
 
 Native `CodeBlockView.Body` preserves continuous selection through prose, lists,
 tables and code. Each code block retains the original parser's language token
@@ -252,16 +252,20 @@ descriptions and the text of HTML and math fallback blocks. Matches stay
 within one block or table cell.
 
 The status is `current/total`, with `0/0` for an empty query or no results.
-Enter/Shift+Enter and the arrow buttons advance/backtrack, wrapping at either
-end; a single result stays selected. Matches use blue and
+Enter and Shift+Enter move forward and backward, as do the arrow buttons.
+Navigation wraps at either end. During IME composition, the search field
+ignores these key combinations and Escape. A single result stays selected.
+Matches use blue and
 brand dual-hue backgrounds across light, dark and pure black: non-current hits
 use `tok.Accent.Blue.Surface` in light/dark (`tok.Accent.Blue.SurfacePressed` in
 pure black), while the current hit uses `tok.Accent.Brand.Border` in light/dark
 (blended 45% toward `tok.Accent.Brand.SurfacePressed` in pure black to preserve
-AA text contrast). Each explicit jump reveals the match using measured layout.
-Resizing or changing font size updates the highlight geometry. Manual
-scrolling remains free after the jump. Escape or close removes decorations and
-returns focus to the reading surface without replacing it or editing source.
+AA text contrast). With a positive `Height` and a mounted viewport, the reader
+scrolls to a new match. A repeated jump to the same match can leave manual
+scrolling intact. At zero height the reader leaves parent scrolling to the host.
+Resizing or changing font size updates the highlight geometry. Escape or close
+removes decorations and returns focus to the reading surface without replacing
+it or editing source.
 Original native selection, copy, links and heading anchors remain available.
 
 Use `SetFindOpen` and `SetFindQuery` to control search. Bind to `FindCurrent()`

@@ -107,7 +107,8 @@ field := input.FloatInput(email, input.FloatOptions{
 field.OnChange(updateLocalValidation)
 ```
 
-`FloatInput` builds a framed `ui.TextInputBase` with an animated floating label.
+`FloatInput` frames a native editor with an animated floating label. It uses
+`ui.TextInputBase` for a fixed signal and `ui.TextInputBufferBase` for `ValueFunc`.
 It returns the native `*ui.TextInputElement` so `Ref`, `OnChange`, `OnSubmit`,
 `OnTextKey`, `OnPaste`, selection and undo target the editor directly.
 
@@ -116,17 +117,18 @@ inside the input frame aligned with the text start edge. Focusing the editor,
 entering or binding a non-empty value, or composing text through a live input
 method (IME preedit) smoothly elevates the label to `0.85` scale over
 `theme.DurationSlow` using `ui.CubicBezier(0.4, 0, 0.2, 1)`. The focused label
-adopts `tok.Action.InlineText` (or `tok.Status.Danger.Text` when `Invalid` or `Error`
-is active); blurring with a value keeps the label elevated in
-`tok.Text.Secondary`, while blurring an empty field returns the label to center.
+uses `tok.Action.InlineText`. After blur, a nonempty field keeps the label
+raised in `tok.Text.Secondary`. An empty field returns it to the center.
+For enabled fields with `Invalid` or `Error`, the label uses
+`tok.Status.Danger.Text` even after blur.
 Placeholders appear only after the label lifts past the midpoint, preventing
 overlap in the resting state.
 
 `FloatOptions.Style` chooses between two layouts without changing editing
 semantics:
 
-- `FloatNotch` (default): keeps the standard `28` / `36` / `44` DIP height
-  shared with `Input` and `Button` with zero layout shift on sibling controls.
+- `FloatNotch` (default) follows the selected control height of 20, 24, 28,
+  36 or 44 DIP, keeping sibling controls in place.
   As the label crosses the top edge, both the 1 DIP border and the outer focus
   ring open a matching cutout sized to the label width, with a transparent
   outlined face so the notch blends cleanly over any surface. When a leading
@@ -158,7 +160,9 @@ input.PasswordInput(password, input.Options{
 The inline button toggles `visible` without replacing the text or remounting
 the editor. While masked, native clipboard and input-method protections apply.
 Revealed text follows normal text behavior. Omitting `Reveal` gives a masked
-field without an inline button.
+field without an inline button. In both `PasswordInput` and `FloatInput`,
+replacing the text or reveal signal through `ValueFunc` or `RevealFunc` while
+Space is held cancels the press. Releasing Space leaves the new signal alone.
 
 For an external button, use `input.Input` with
 `PasswordFunc: func() bool { return !visible.Get() }` and toggle the same
@@ -304,6 +308,11 @@ input.NumberInput(budget, input.NumberOptions{
   clicks the value without dragging or presses Enter/Space, preserving native
   caret, selection, IME, invalid draft feedback, Escape cancellation, and
   optional `ClampOnBlur`.
+
+In the `NumberInput` editor, Up and Down first commit a changed valid draft,
+then step from the value the host accepts. One keypress can therefore call
+`NumberOptions.OnChange` twice. Rebinding the field or moving focus out of it
+in the first callback cancels the step.
 
 `Step` defaults to `"1"` and must be a positive decimal; non-empty `Min` and
 `Max` must be valid decimals with at most `Step`'s decimal places.

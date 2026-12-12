@@ -144,7 +144,9 @@ ASCII letter or digit after trimming whitespace, folding letters to uppercase
 for both key binding and badge text. Only the first enabled item
 claiming a key receives the binding and badge. Shortcuts are active while
 expanded and yield to text entry. Keyboard navigation skips disabled items.
-`Active` highlights toggled items. `Status` (`StatusSuccess`, `StatusInfo`,
+`Active` highlights toggled items. Assistive technology treats an item with
+`KeepOpen` or `Active` as a checkable menu item. Only `Active` sets its checked state.
+`Status` (`StatusSuccess`, `StatusInfo`,
 `StatusWarning`, `StatusDanger`) with optional `Pulse` renders a semantic rim
 indicator. `Danger` applies destructive styling.
 

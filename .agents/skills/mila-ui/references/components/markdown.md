@@ -43,7 +43,7 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 - Positive `MarkdownReaderOptions.Height` creates a bounded scrollable reader viewport; zero `Height` flows inline inside parent message lists.
 - `MarkdownReaderOptions.BodySize` scales headings, code, and block spacing proportionally (`1.7` prose line height); `MarkdownReaderOptions.ColorMode` leaves automatic mode transparent over host surfaces.
-- Native tables automatically tighten column widths to fit the available reader width. A positive `MarkdownReaderOptions.Theme.TableMaxColumn` takes precedence over automatic fitting.
+- Native tables automatically tighten column widths to fit the available reader width. A positive `MarkdownReaderOptions.Theme.TableMaxColumn` takes precedence over automatic fitting. During streaming, a mounted reader can defer a column-only layout change until the stream ends.
 
 ## Related & Next Hop
 

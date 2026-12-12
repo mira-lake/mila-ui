@@ -29,7 +29,9 @@ radiocard.RadioCards(selected, []radiocard.Option{
 
 Use a writable `*ui.Signal[T]` for selection with a string or named string
 type for `T`. A read-only `ui.Reader[T]` displays the current choice without
-allowing edits. Pass a slice of options or a signal for a changing list.
+allowing edits. The group makes a shallow copy of a static slice at mount.
+For a live list, pass `func() []radiocard.Option` or a `*ui.Signal`, `*ui.Memo`
+or `*ui.Async` that supplies `[]radiocard.Option`.
 IDs must be unique and nonempty. Names may repeat. The host owns current availability and selection.
 Unknown, removed and newly disabled IDs remain untouched. Empty selection stays
 empty until an explicit choice. Reordering uses original IDs as native keys.

@@ -53,9 +53,10 @@ choice. A read-only reader follows external updates but leaves the card disabled
 and outside the Tab order. A nil binding is unchecked and disabled.
 
 Use nonempty, sibling-unique IDs. Keep each ID and signal with its original
-choice across sorting and translation. Labels may repeat. For a changing list,
-pass a function that reads signals and returns `[]checkboxcard.Option`, or
-pass a list signal created with `ui.NewSignalFunc(options, nil)`.
+choice across sorting and translation. Labels may repeat. The group makes a
+shallow copy of a static slice at mount. For a changing list, pass
+`func() []checkboxcard.Option` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async`
+that supplies `[]checkboxcard.Option`.
 
 Values remain with the host when choices are disabled or removed from the list.
 Rendering never chooses defaults or clears values. Use `Option.Disabled` to
