@@ -1,38 +1,17 @@
 package toolbar
 
 import (
-	"reflect"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
 
 func isWritableBoolReader(r ui.Reader[bool]) bool {
 	sig, ok := r.(*ui.Signal[bool])
@@ -40,14 +19,14 @@ func isWritableBoolReader(r ui.Reader[bool]) bool {
 }
 
 func readBoolReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
+	if readers.IsNil(r) {
 		return false
 	}
 	return r.Get()
 }
 
 func peekBoolReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
+	if readers.IsNil(r) {
 		return false
 	}
 	return r.Peek()
@@ -550,7 +529,7 @@ func sideClampShift(vw, margin, gap, w float32, anchor ui.Rect, side ui.Side) fl
 }
 
 func keepFocusWhileDisabled(dis ui.Reader[bool]) {
-	if isNilReader(dis) {
+	if readers.IsNil(dis) {
 		return
 	}
 	ui.Box().

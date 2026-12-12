@@ -1,7 +1,6 @@
 package menubar
 
 import (
-	"reflect"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -11,27 +10,6 @@ import (
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
 
 func isWritableBoolReader(r ui.Reader[bool]) bool {
 	sig, ok := r.(*ui.Signal[bool])

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -41,7 +42,7 @@ func menuEntryContent(
 	})
 	selectedReader := ui.NewMemo(func() bool {
 		sn := snap.Get()
-		if sn.disabled || !isNilReader(sn.entry.Checked) {
+		if sn.disabled || !readers.IsNil(sn.entry.Checked) {
 			return false
 		}
 		return readBoolReader(sn.entry.Selected)
@@ -55,11 +56,11 @@ func menuEntryContent(
 		pal := entryVisualPalette(tok)
 		sn := snap.Get()
 		dis := sn.disabled
-		sel := !dis && isNilReader(sn.entry.Checked) && readBoolReader(sn.entry.Selected)
+		sel := !dis && readers.IsNil(sn.entry.Checked) && readBoolReader(sn.entry.Selected)
 		hi := !dis && item.Focused()
 		pr := !dis && readBoolReader(pressed)
 		st := menucore.ResolveItemStyle(&uiColorOps, &pal.ItemStylePalette, sel, hi, pr, dis)
-		isVisHidden := sn.entry.Control == MenuControlVisibility && !isNilReader(sn.entry.Checked) && !readBoolReader(sn.entry.Checked)
+		isVisHidden := sn.entry.Control == MenuControlVisibility && !readers.IsNil(sn.entry.Checked) && !readBoolReader(sn.entry.Checked)
 		visIn := menucore.EntryVisualInput[s.Color]{
 			Selected:    sel,
 			Highlighted: hi,
@@ -163,7 +164,7 @@ func menuEntryContent(
 			e.Avatar != nil,
 			e.Icon != nil,
 			sn.legacyIcon != nil,
-			!isNilReader(e.Checked),
+			!readers.IsNil(e.Checked),
 			checkedValReader.Get(),
 		)
 	})
@@ -378,8 +379,8 @@ func menuEntryContent(
 		// Trailing inline control: Switch, Visibility, or Radio/Avatar Checkmark.
 		trailingCtrlMode := ui.NewMemo(func() uint8 {
 			e := snap.Get().entry
-			hasChk := !isNilReader(e.Checked)
-			hasSel := !isNilReader(e.Selected)
+			hasChk := !readers.IsNil(e.Checked)
+			hasSel := !readers.IsNil(e.Selected)
 			if hasChk && e.Control == MenuControlSwitch {
 				return 1
 			}
@@ -401,7 +402,7 @@ func menuEntryContent(
 		ui.Show(func() bool { return trailingCtrlMode.Get() == 3 }, func() {
 			showCheck := ui.NewMemo(func() bool {
 				e := snap.Get().entry
-				if !isNilReader(e.Checked) {
+				if !readers.IsNil(e.Checked) {
 					return e.Checked.Get()
 				}
 				return readBoolReader(e.Selected)
@@ -520,7 +521,7 @@ func renderEntryLeadingSlot(
 			slotKind := ui.NewMemo(func() uint8 {
 				sn := snap.Get()
 				e := sn.entry
-				hasChk := !isNilReader(e.Checked)
+				hasChk := !readers.IsNil(e.Checked)
 				switch {
 				case hasChk && e.Control == MenuControlCheckbox:
 					return 1
@@ -629,8 +630,8 @@ func menuCommandRowWidth(c *ui.Context, tok *theme.Tokens, e Entry, prefixWidth 
 		HasShortcut:         e.Shortcut != nil && e.Shortcut.Hint != "",
 		HasChildren:         len(e.Children) > 0,
 		HasTrailingIcon:     e.TrailingIcon != nil,
-		HasChecked:          !isNilReader(e.Checked),
-		HasSelected:         !isNilReader(e.Selected),
+		HasChecked:          !readers.IsNil(e.Checked),
+		HasSelected:         !readers.IsNil(e.Selected),
 		Control:             toCoreControl(e.Control),
 		TrailingMode:        toCoreTrailingMode(trailingMode),
 	})

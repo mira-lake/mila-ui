@@ -1,11 +1,9 @@
 package tableofcontents
 
 import (
-	"reflect"
 	"slices"
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
@@ -81,25 +79,4 @@ type rowView struct {
 	indent   float32
 	isActive bool
 	isRead   bool
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }

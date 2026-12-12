@@ -2,13 +2,13 @@ package radiocard
 
 import (
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -54,27 +54,6 @@ type Options struct {
 	ReduceMotionFunc func() bool
 	Preview          func(id string)
 	OnChange         func(id string)
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 type optionList struct {
@@ -159,7 +138,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 		groupGap = theme.SpaceTight
 	}
 
-	selectedValid := !isNilReader(selected)
+	selectedValid := !readers.IsNil(selected)
 	writableSig, _ := selected.(*ui.Signal[T])
 
 	readGroupDisabled := func() bool {

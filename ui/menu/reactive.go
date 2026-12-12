@@ -1,13 +1,13 @@
 package menu
 
 import (
-	"reflect"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -24,21 +24,8 @@ var uiColorOps = menucore.ColorOps[s.Color]{
 	Transparent:   s.Transparent,
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Ptr, reflect.Interface, reflect.Slice, reflect.Map, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func readBoolReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
+	if readers.IsNil(r) {
 		return false
 	}
 	return r.Get()
@@ -621,7 +608,7 @@ func sideClampShift(vw, margin, gap, w float32, anchor ui.Rect, side ui.Side) fl
 // keepFocusWhileDisabled overlays an inert KeepFocus shield on a disabled menu item
 // so clicking it never clears keyboard focus out of the open menu panel.
 func keepFocusWhileDisabled(dis ui.Reader[bool]) {
-	if isNilReader(dis) {
+	if readers.IsNil(dis) {
 		return
 	}
 	ui.Box().

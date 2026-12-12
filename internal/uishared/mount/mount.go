@@ -9,6 +9,7 @@ import (
 	"weak"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type windowOwners struct {
@@ -106,27 +107,6 @@ func windowRegistryCount() int {
 	return n
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 // Binding tracks one mounted owner registration within its window and retires
 // the active owner on replacement or unmount unless superseded by a newer
 // mount for the same owner.
@@ -166,7 +146,7 @@ func Bind[T comparable](owner T, retire func(T)) *Binding[T] {
 // watch.
 func BindReader[T comparable](owner ui.Reader[T], retire func(T)) *Binding[T] {
 	b := newBinding[T](ui.Current())
-	if isNilReader(owner) {
+	if readers.IsNil(owner) {
 		return b
 	}
 	ui.Watch(owner.Get, func(next, _ T) {

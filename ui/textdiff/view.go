@@ -2,7 +2,6 @@ package textdiff
 
 import (
 	"math"
-	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,25 +43,6 @@ type Options struct {
 	FontSize, LineHeight float32
 	FontSizeReader       ui.Reader[float32]
 	LineHeightReader     ui.Reader[float32]
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func resolveFontSize(size float32, tok *theme.Tokens) float32 {
@@ -428,10 +409,10 @@ func View(comparison *Comparison, o Options) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	hasDisplayReader := !isNilReader(o.DisplayReader)
-	hasComparisonReader := !isNilReader(o.ComparisonReader)
-	hasFontSizeReader := !isNilReader(o.FontSizeReader)
-	hasLineHeightReader := !isNilReader(o.LineHeightReader)
+	hasDisplayReader := !readers.IsNil(o.DisplayReader)
+	hasComparisonReader := !readers.IsNil(o.ComparisonReader)
+	hasFontSizeReader := !readers.IsNil(o.FontSizeReader)
+	hasLineHeightReader := !readers.IsNil(o.LineHeightReader)
 
 	readFontSize := func(tok *theme.Tokens) float32 {
 		if hasFontSizeReader {

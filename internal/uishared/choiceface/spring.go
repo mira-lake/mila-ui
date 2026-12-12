@@ -1,10 +1,9 @@
 package choiceface
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -281,56 +280,35 @@ func reduceReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
 	if static {
 		return motion.Reduced(true)
 	}
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return motion.Reduced(r.Get)
 	}
 	return motion.Reduced(false)
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func readBool(fallback bool, r ui.Reader[bool]) bool {
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return r.Get()
 	}
 	return fallback
 }
 
 func readUint8(fallback uint8, r ui.Reader[uint8]) uint8 {
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return r.Get()
 	}
 	return fallback
 }
 
 func readFloat32(fallback float32, r ui.Reader[float32]) float32 {
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return r.Get()
 	}
 	return fallback
 }
 
 func readCheckState(fallback ui.CheckState, r ui.Reader[ui.CheckState]) ui.CheckState {
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return r.Get()
 	}
 	return fallback

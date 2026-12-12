@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -69,10 +70,10 @@ func itemCallerDisabled(item Item, tracked bool) bool {
 }
 
 func sameBoolReader(a, b ui.Reader[bool]) bool {
-	if isNilReader(a) && isNilReader(b) {
+	if readers.IsNil(a) && readers.IsNil(b) {
 		return true
 	}
-	if isNilReader(a) || isNilReader(b) {
+	if readers.IsNil(a) || readers.IsNil(b) {
 		return false
 	}
 	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)

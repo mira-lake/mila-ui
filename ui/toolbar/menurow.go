@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -52,10 +53,10 @@ func (m *overflowMenu) row(
 		entry := readEntry()
 		return toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
 			HasChildren:      len(entry.Children) != 0,
-			HasChecked:       !isNilReader(entry.Checked),
+			HasChecked:       !readers.IsNil(entry.Checked),
 			CheckedValue:     readBoolReader(entry.Checked),
 			IsSwitch:         entry.isSwitch,
-			HasSelected:      !isNilReader(entry.Selected),
+			HasSelected:      !readers.IsNil(entry.Selected),
 			SelectedValue:    readBoolReader(entry.Selected),
 			HasIcon:          entry.Icon != nil,
 			HasAvatar:        entry.Avatar != nil,

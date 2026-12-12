@@ -14,40 +14,6 @@ func constEmptyString() string { return "" }
 func constFalse() bool         { return false }
 func constTrue() bool          { return true }
 
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (r boolReaderFunc) Get() bool { return r.get() }
-
-// Peek reads the boolean value without subscribing.
-func (r boolReaderFunc) Peek() bool { return r.peek() }
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	case boolReaderFunc:
-		return x.get == nil || x.peek == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
 	switch x := any(v).(type) {
 	case string:

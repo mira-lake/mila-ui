@@ -1,6 +1,9 @@
 package overlay
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
 
 // WatchAnchorOptions configures reactive anchor availability tracking for an
 // open overlay.
@@ -58,7 +61,7 @@ type watchAnchorEnv struct {
 func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	c := ui.Current()
 	hidden := c.WindowHidden()
-	hasSource := !isNilReader(opts.Source)
+	hasSource := !readers.IsNil(opts.Source)
 
 	alive := true
 	retired := false
@@ -228,9 +231,9 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			if hasSource {
 				el = opts.Source.Peek()
 			}
-			explicitDis := !isNilReader(opts.Disabled) && opts.Disabled.Peek()
+			explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
 			probeDis := curProbe != nil && curProbe.disabled
-			canVerifyDis := curProbe != nil || !isNilReader(opts.Disabled)
+			canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
 			iv := el.Valid() && el.InView(ui.InViewOptions{}).Peek()
 			lifeOK := true
 			if life := lookupAnchorLifecycle(c, el); life != nil {
@@ -274,7 +277,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			inView:        iv,
 			disabled:      eDis || pDis,
 			lifeAlive:     lifeAlive,
-			probeVerified: pOK || !isNilReader(opts.Disabled),
+			probeVerified: pOK || !readers.IsNil(opts.Disabled),
 		}
 	}, func(next, prev watchAnchorEnv) {
 		if !alive {
@@ -316,7 +319,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		probeDis := curProbe != nil && curProbe.disabled
-		canVerifyDis := next.probeVerified || curProbe != nil || !isNilReader(opts.Disabled)
+		canVerifyDis := next.probeVerified || curProbe != nil || !readers.IsNil(opts.Disabled)
 		if !next.lifeAlive || next.hidden || next.disabled || probeDis || !canVerifyDis {
 			retire()
 			return
@@ -339,9 +342,9 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		if hasSource {
 			el = opts.Source.Peek()
 		}
-		explicitDis := !isNilReader(opts.Disabled) && opts.Disabled.Peek()
+		explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
 		probeDis := curProbe != nil && curProbe.disabled
-		canVerifyDis := curProbe != nil || !isNilReader(opts.Disabled)
+		canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
 		lifeOK := true
 		if life := lookupAnchorLifecycle(c, el); life != nil {
 			lifeOK = life.Peek()
@@ -412,7 +415,7 @@ type layoutSourceSnap struct {
 func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool]) *AnchorLayout {
 	readySig := ui.NewSignal(false)
 	boundsSig := ui.NewSignal(ui.Rect{})
-	if isNilReader(source) {
+	if readers.IsNil(source) {
 		return &AnchorLayout{ready: readySig, bounds: boundsSig}
 	}
 
@@ -466,7 +469,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 						return
 					}
 					paintDisSig.Set(d)
-					if !d && el.Valid() && (isNilReader(disabled) || !disabled.Peek()) {
+					if !d && el.Valid() && (readers.IsNil(disabled) || !disabled.Peek()) {
 						boundsSig.Set(el.Bounds())
 					}
 				})
@@ -480,7 +483,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 		pOK := probeOKSig.Get()
 		eDis := readBoolOpt(false, disabled)
 		if !el.Valid() {
-			return layoutSourceSnap{dis: pDis || eDis, probeVerified: pOK || !isNilReader(disabled)}
+			return layoutSourceSnap{dis: pDis || eDis, probeVerified: pOK || !readers.IsNil(disabled)}
 		}
 		lifeAlive := true
 		if life := lookupAnchorLifecycle(c, el); life != nil {
@@ -495,7 +498,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 			size:          sz,
 			inView:        iv,
 			dis:           pDis || eDis,
-			probeVerified: pOK || !isNilReader(disabled),
+			probeVerified: pOK || !readers.IsNil(disabled),
 		}
 	}, func(next, _ layoutSourceSnap) {
 		if !alive {
@@ -507,7 +510,7 @@ func WatchAnchorLayoutWith(source ui.Reader[ui.Element], disabled ui.Reader[bool
 			boundsSig.Set(ui.Rect{})
 			return
 		}
-		canVerifyDis := next.probeVerified || curProbe != nil || !isNilReader(disabled)
+		canVerifyDis := next.probeVerified || curProbe != nil || !readers.IsNil(disabled)
 		if !canVerifyDis {
 			readySig.Set(false)
 			boundsSig.Set(ui.Rect{})

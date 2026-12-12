@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // AppearanceSource is what AdoptAppearance and WithAppearance accept: a static
@@ -129,21 +130,8 @@ func getOrCreateScope(c *ui.Context) *windowScope {
 	return sc
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func normalizeTokensReader(r ui.Reader[*Tokens]) ui.Reader[*Tokens] {
-	if isNilReader(r) {
+	if readers.IsNil(r) {
 		return nil
 	}
 	switch r.(type) {
@@ -225,7 +213,7 @@ func ResolveOptions(opts AppearanceOptions, reduceTransparency bool) *Tokens {
 // renders without flash, and keeps it synchronized on subsequent updates.
 func Adopt(mode ui.Reader[AppearanceMode]) *ui.Memo[*Tokens] {
 	c := ui.Current()
-	nilMode := isNilReader(mode)
+	nilMode := readers.IsNil(mode)
 	memo := ui.NewMemo(func() *Tokens {
 		m := AppearanceLight
 		if !nilMode {
@@ -247,7 +235,7 @@ func Adopt(mode ui.Reader[AppearanceMode]) *ui.Memo[*Tokens] {
 // ReduceTransparency makes floating overlays opaque).
 func AdoptOptions(opts ui.Reader[AppearanceOptions]) *ui.Memo[*Tokens] {
 	c := ui.Current()
-	nilOpts := isNilReader(opts)
+	nilOpts := readers.IsNil(opts)
 	memo := ui.NewMemo(func() *Tokens {
 		var o AppearanceOptions
 		if !nilOpts {
@@ -466,7 +454,7 @@ func WithAppearance[V AppearanceSource](app V, build func()) ui.Element {
 // and ReduceTransparency preference changes. Passing a nil (or typed-nil)
 // reader inherits the enclosing scope.
 func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
-	if isNilReader(opts) {
+	if readers.IsNil(opts) {
 		return WithTokens(nil, build)
 	}
 	c := ui.Current()

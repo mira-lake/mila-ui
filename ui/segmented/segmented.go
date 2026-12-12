@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -103,7 +104,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	writable := selectedSig != nil
 
 	readSelectedID, peekSelectedID := constEmptyString, constEmptyString
-	if !isNilReader(selected) {
+	if !readers.IsNil(selected) {
 		readSelectedID = func() string { return string(selected.Get()) }
 		peekSelectedID = func() string { return string(selected.Peek()) }
 	}

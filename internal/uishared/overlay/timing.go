@@ -1,11 +1,11 @@
 package overlay
 
 import (
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -137,7 +137,7 @@ func NewHoverDwell() *HoverDwell {
 		if hid || !st.anchor.Valid() {
 			return false
 		}
-		if !isNilReader(st.disabled) && st.disabled.Get() {
+		if !readers.IsNil(st.disabled) && st.disabled.Get() {
 			return false
 		}
 		if life := lookupAnchorLifecycle(c, st.anchor); life != nil && !life.Get() {
@@ -313,7 +313,7 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 		d.Reset()
 		return false
 	}
-	if !isNilReader(opts.Disabled) && opts.Disabled.Peek() {
+	if !readers.IsNil(opts.Disabled) && opts.Disabled.Peek() {
 		d.cancelAsSuppressed()
 		return false
 	}
@@ -328,7 +328,7 @@ func (d *HoverDwell) StartOnWith(anchor ui.Element, delay time.Duration, opts Ho
 	probe := ensureAnchorProbe(c, anchor)
 	// Fail closed on leaf anchors that cannot host a child probe unless an
 	// explicit effective Disabled reader was supplied.
-	if probe == nil && isNilReader(opts.Disabled) {
+	if probe == nil && readers.IsNil(opts.Disabled) {
 		d.cancelAsSuppressed()
 		return false
 	}
@@ -417,7 +417,7 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		d.Reset()
 		return false
 	}
-	if !isNilReader(opts.Disabled) && opts.Disabled.Peek() {
+	if !readers.IsNil(opts.Disabled) && opts.Disabled.Peek() {
 		d.cancelAsSuppressed()
 		return false
 	}
@@ -439,7 +439,7 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 	if probe == nil {
 		// Leaf anchor: fail closed unless the caller supplies an effective
 		// Disabled reader so disabled containers cannot open hover previews.
-		if isNilReader(opts.Disabled) {
+		if readers.IsNil(opts.Disabled) {
 			d.cancelAsSuppressed()
 			return false
 		}
@@ -487,7 +487,7 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 		}
 		d.stopTimers()
 		d.confirming = false
-		if disabled || !anchor.Valid() || c.WindowHidden().Peek() || (!isNilReader(opts.Disabled) && opts.Disabled.Peek()) {
+		if disabled || !anchor.Valid() || c.WindowHidden().Peek() || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
 			d.suppressed = true
 			return
 		}
@@ -499,7 +499,7 @@ func (d *HoverDwell) ConfirmAnchorWith(anchor ui.Element, opts HoverDwellOptions
 			if d.gen != myGen || d.suppressed {
 				return
 			}
-			if !anchor.Valid() || c.WindowHidden().Peek() || probe.disabled || (!isNilReader(opts.Disabled) && opts.Disabled.Peek()) {
+			if !anchor.Valid() || c.WindowHidden().Peek() || probe.disabled || (!readers.IsNil(opts.Disabled) && opts.Disabled.Peek()) {
 				d.suppressed = true
 				return
 			}
@@ -636,7 +636,7 @@ func ApplyActionReveal(host, actions ui.Element, opts ActionRevealOptions) ui.Re
 	}
 
 	var hoveredReader ui.Reader[bool]
-	if !isNilReader(opts.HoveredReader) {
+	if !readers.IsNil(opts.HoveredReader) {
 		hoveredReader = opts.HoveredReader
 	} else if opts.HoverHub != nil {
 		var hoveredSig *ui.Signal[bool]
@@ -900,29 +900,8 @@ func HoverDelayFor(nativeDelay, base, floor time.Duration) time.Duration {
 	return max(floor, time.Duration(float64(base)*scale))
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func readBoolOpt(fallback bool, r ui.Reader[bool]) bool {
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return r.Get()
 	}
 	return fallback
@@ -932,7 +911,7 @@ func reduceBoolReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
 	if static {
 		return motion.Reduced(true)
 	}
-	if !isNilReader(r) {
+	if !readers.IsNil(r) {
 		return motion.Reduced(r.Get)
 	}
 	return motion.Reduced(false)

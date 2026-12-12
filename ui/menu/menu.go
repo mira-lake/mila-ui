@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -945,8 +946,8 @@ func buildPopupInternal(
 								}
 								wKey := itemTracker.Next(ent.ID)
 								hasChildren := len(ent.Children) > 0
-								hasChk := !isNilReader(ent.Checked)
-								hasSel := !isNilReader(ent.Selected)
+								hasChk := !readers.IsNil(ent.Checked)
+								hasSel := !readers.IsNil(ent.Selected)
 								slot := menuItemSlot{
 									widgetKey: menucore.EncodeWidgetKey(wKey),
 									kind:      menucore.ClassifyEntry(hasChildren, hasChk, hasSel),
@@ -1001,8 +1002,8 @@ func buildPopupInternal(
 							eKey := itemTracker.Next(ent.ID)
 							path := menucore.EntryPath{Root: menucore.PathStep{Group: gKey, Entry: eKey}}
 							hasChildren := len(ent.Children) > 0
-							hasChk := !isNilReader(ent.Checked)
-							hasSel := !isNilReader(ent.Selected)
+							hasChk := !readers.IsNil(ent.Checked)
+							hasSel := !readers.IsNil(ent.Selected)
 							slot := menuItemSlot{
 								widgetKey: menucore.EncodeWidgetKey(eKey),
 								kind:      menucore.ClassifyEntry(hasChildren, hasChk, hasSel),

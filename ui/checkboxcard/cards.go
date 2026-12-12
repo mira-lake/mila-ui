@@ -2,7 +2,6 @@ package checkboxcard
 
 import (
 	"math"
-	"reflect"
 	"slices"
 	"strings"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,27 +53,6 @@ type Options struct {
 	ReduceMotion     bool
 	ReduceMotionFunc func() bool
 	OnChange         func(id string, checked bool)
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 type optionList struct {
@@ -249,7 +228,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 		}
 
 		checkedBinding := initOpt.Checked
-		nilChecked := isNilReader(checkedBinding)
+		nilChecked := readers.IsNil(checkedBinding)
 		isWritable := isWritableBoolReader(checkedBinding)
 
 		readChecked := func() bool {
@@ -257,7 +236,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			if dynamic {
 				r = readOpt().Checked
 			}
-			if isNilReader(r) {
+			if readers.IsNil(r) {
 				return false
 			}
 			return r.Get()
@@ -267,7 +246,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			if dynamic {
 				r = peekOpt().Checked
 			}
-			if isNilReader(r) {
+			if readers.IsNil(r) {
 				return false
 			}
 			return r.Peek()

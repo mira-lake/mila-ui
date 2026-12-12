@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
 
@@ -75,7 +76,7 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	}
 
 	readActive, _, _ := boolSource(active)
-	if !isNilReader(o.Active) {
+	if !readers.IsNil(o.Active) {
 		readActive = o.Active.Get
 	}
 
@@ -86,7 +87,7 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	var hoveredReader ui.Reader[bool]
 	var actionProbe ui.Element
 	switch {
-	case !isNilReader(o.Hovered):
+	case !readers.IsNil(o.Hovered):
 		hoveredReader = o.Hovered
 	case o.HoverHub != nil:
 		hoveredReader = o.HoverHub.Hovered()
@@ -105,7 +106,7 @@ func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B, opts ...Ro
 	}
 
 	disabled := o.Disabled
-	if isNilReader(disabled) {
+	if readers.IsNil(disabled) {
 		disabled = nil
 	}
 	if o.OnClick != nil {

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,7 +41,7 @@ func badgeHasDisplayText(bo badge.Options) bool {
 }
 
 func itemMeta(item Item) toolbarcore.ItemMeta {
-	hasChecked := !isNilReader(item.Checked)
+	hasChecked := !readers.IsNil(item.Checked)
 	readOnlyChecked := hasChecked && !isWritableBoolReader(item.Checked)
 	meta := toolbarcore.ItemMeta{
 		Variant:      coreVariant(item.Variant),

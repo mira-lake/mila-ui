@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -996,7 +997,7 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 	sig, writable := checked.(*ui.Signal[bool])
 	writable = writable && sig != nil
 	readChecked := constFalse
-	if !isNilReader(checked) {
+	if !readers.IsNil(checked) {
 		readChecked = checked.Get
 	}
 

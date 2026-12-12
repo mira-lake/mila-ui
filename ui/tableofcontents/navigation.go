@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -103,19 +104,19 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 		itemsR   ui.Reader[[]Item]
 		readingR ui.Reader[Reading]
 	)
-	if !isNilReader(o.LabelReader) {
+	if !readers.IsNil(o.LabelReader) {
 		labelR = o.LabelReader
 	}
-	if !isNilReader(o.HeightReader) {
+	if !readers.IsNil(o.HeightReader) {
 		heightR = o.HeightReader
 	}
-	if !isNilReader(o.ReduceMotionReader) {
+	if !readers.IsNil(o.ReduceMotionReader) {
 		reduceR = o.ReduceMotionReader
 	}
-	if !isNilReader(o.ItemsReader) {
+	if !readers.IsNil(o.ItemsReader) {
 		itemsR = o.ItemsReader
 	}
-	if !isNilReader(o.ReadingReader) {
+	if !readers.IsNil(o.ReadingReader) {
 		readingR = o.ReadingReader
 	}
 

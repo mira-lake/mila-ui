@@ -1,13 +1,13 @@
 package actioncluster
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // bindClusterClick pairs a captured primary press with a release over the
@@ -99,33 +99,12 @@ func normalizeItems[V ui.ListValue[Item]](v V) func() []Item {
 		}
 		return x
 	case ui.Reader[[]Item]:
-		if isNilListReader(x) {
+		if readers.IsNil(x) {
 			return func() []Item { return nil }
 		}
 		return x.Get
 	default:
 		return func() []Item { return nil }
-	}
-}
-
-func isNilListReader(r ui.Reader[[]Item]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[[]Item]:
-		return x == nil
-	case *ui.Memo[[]Item]:
-		return x == nil
-	case *ui.Async[[]Item]:
-		return x == nil
-	}
-	rv := reflect.ValueOf(r)
-	switch rv.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return rv.IsNil()
-	default:
-		return false
 	}
 }
 

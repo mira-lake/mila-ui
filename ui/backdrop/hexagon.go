@@ -1,7 +1,6 @@
 package backdrop
 
 import (
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -9,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,27 +48,6 @@ func toCoreExitStyle(style HexagonExitStyle) backdropcore.ExitStyle {
 		return backdropcore.ExitSweep
 	default:
 		return backdropcore.ExitRipple
-	}
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
 	}
 }
 
@@ -364,16 +343,16 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	hasCellSizeReader := !isNilReader(o.CellSizeReader)
-	hasCellGapReader := !isNilReader(o.CellGapReader)
-	hasNoEdgeFadeReader := !isNilReader(o.NoEdgeFadeReader)
-	hasFadeDurReader := !isNilReader(o.FadeDurationReader)
-	hasReduceReader := !isNilReader(o.ReduceMotionReader)
-	hasDismissedReader := !isNilReader(o.DismissedReader)
-	hasExitStyleReader := !isNilReader(o.ExitStyleReader)
-	hasExitOriginXReader := !isNilReader(o.ExitOriginXReader)
-	hasExitOriginYReader := !isNilReader(o.ExitOriginYReader)
-	hasExitDurReader := !isNilReader(o.ExitDurationReader)
+	hasCellSizeReader := !readers.IsNil(o.CellSizeReader)
+	hasCellGapReader := !readers.IsNil(o.CellGapReader)
+	hasNoEdgeFadeReader := !readers.IsNil(o.NoEdgeFadeReader)
+	hasFadeDurReader := !readers.IsNil(o.FadeDurationReader)
+	hasReduceReader := !readers.IsNil(o.ReduceMotionReader)
+	hasDismissedReader := !readers.IsNil(o.DismissedReader)
+	hasExitStyleReader := !readers.IsNil(o.ExitStyleReader)
+	hasExitOriginXReader := !readers.IsNil(o.ExitOriginXReader)
+	hasExitOriginYReader := !readers.IsNil(o.ExitOriginYReader)
+	hasExitDurReader := !readers.IsNil(o.ExitDurationReader)
 
 	var reduced ui.Reader[bool]
 	if hasReduceReader {

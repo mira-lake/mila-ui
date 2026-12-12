@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,27 +20,6 @@ var passiveOverlayStyle = s.Of(
 func constFalse() bool         { return false }
 func constTrue() bool          { return true }
 func constEmptyString() string { return "" }
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
 
 func boolVal[B ui.BoolValue](v B) (read func() bool, dyn bool, initial bool) {
 	switch x := any(v).(type) {
@@ -70,7 +50,7 @@ func boolVal[B ui.BoolValue](v B) (read func() bool, dyn bool, initial bool) {
 		}
 		return x.Get, true, x.Peek()
 	case ui.Reader[bool]:
-		if isNilReader(x) {
+		if readers.IsNil(x) {
 			return constFalse, false, false
 		}
 		return x.Get, true, x.Peek()
@@ -138,7 +118,7 @@ func optionListVal[V ui.ListValue[SegmentOption]](v V) (read func() []SegmentOpt
 		}
 		return x.Get, true
 	case ui.Reader[[]SegmentOption]:
-		if isNilReader(x) {
+		if readers.IsNil(x) {
 			return func() []SegmentOption { return nil }, false
 		}
 		return x.Get, true

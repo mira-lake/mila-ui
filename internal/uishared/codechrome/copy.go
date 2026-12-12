@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -28,7 +29,7 @@ func CopyTool[T comparable](source ui.Reader[T], text func() string, idleKey, co
 	sentinel := mountDisabledSentinel(b)
 
 	var src ui.Reader[T]
-	if !isNilReader(source) {
+	if !readers.IsNil(source) {
 		src = source
 	}
 	if text == nil {

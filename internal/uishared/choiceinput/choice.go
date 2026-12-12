@@ -4,10 +4,9 @@
 package choiceinput
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 var (
@@ -29,27 +28,6 @@ func Static(v bool) ui.Reader[bool] {
 	return staticBool(false)
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case staticBool:
-		return false
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func readOnlyRow(role ui.AccessRole, centered bool) ui.Element {
 	base := choiceRowStyle
 	if centered {
@@ -64,7 +42,7 @@ func readOnlyRow(role ui.AccessRole, centered bool) ui.Element {
 func Checkbox(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
 		el := ui.CheckboxBase(sig)
-		if !isNilReader(unavailable) {
+		if !readers.IsNil(unavailable) {
 			el.OnClick(func() {
 				if unavailable.Peek() {
 					return
@@ -76,7 +54,7 @@ func Checkbox(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 		return el
 	}
 	row := readOnlyRow(ui.RoleCheckBox, false)
-	if isNilReader(value) {
+	if readers.IsNil(value) {
 		return row.Checked(false)
 	}
 	return row.Checked(value.Get)
@@ -88,7 +66,7 @@ func Checkbox(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 func CheckboxState(value ui.Reader[ui.CheckState], unavailable ui.Reader[bool]) ui.Element {
 	if sig, ok := value.(*ui.Signal[ui.CheckState]); ok && sig != nil {
 		el := ui.CheckboxStateBase(sig)
-		if !isNilReader(unavailable) {
+		if !readers.IsNil(unavailable) {
 			el.OnClick(func() {
 				if unavailable.Peek() {
 					return
@@ -104,7 +82,7 @@ func CheckboxState(value ui.Reader[ui.CheckState], unavailable ui.Reader[bool]) 
 		return el
 	}
 	row := readOnlyRow(ui.RoleCheckBox, false)
-	if isNilReader(value) {
+	if readers.IsNil(value) {
 		return row.Checked(false)
 	}
 	return row.Checked(func() bool { return value.Get() == ui.CheckOn }).
@@ -116,7 +94,7 @@ func CheckboxState(value ui.Reader[ui.CheckState], unavailable ui.Reader[bool]) 
 func Switch(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
 		el := ui.SwitchBase(sig)
-		if !isNilReader(unavailable) {
+		if !readers.IsNil(unavailable) {
 			el.OnClick(func() {
 				if unavailable.Peek() {
 					return
@@ -128,7 +106,7 @@ func Switch(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 		return el
 	}
 	row := readOnlyRow(ui.RoleSwitch, false)
-	if isNilReader(value) {
+	if readers.IsNil(value) {
 		return row.Checked(false)
 	}
 	return row.Checked(value.Get)
@@ -139,7 +117,7 @@ func Switch(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 func Toggle(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 	if sig, ok := value.(*ui.Signal[bool]); ok && sig != nil {
 		el := ui.ToggleBase(sig)
-		if !isNilReader(unavailable) {
+		if !readers.IsNil(unavailable) {
 			el.OnClick(func() {
 				if unavailable.Peek() {
 					return
@@ -151,7 +129,7 @@ func Toggle(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 		return el
 	}
 	row := readOnlyRow(ui.RoleToggleButton, true)
-	if isNilReader(value) {
+	if readers.IsNil(value) {
 		return row.Checked(false)
 	}
 	return row.Checked(value.Get)
@@ -162,7 +140,7 @@ func Toggle(value ui.Reader[bool], unavailable ui.Reader[bool]) ui.Element {
 func Radio[T comparable](selected ui.Reader[T], option T, unavailable ui.Reader[bool]) ui.Element {
 	if sig, ok := selected.(*ui.Signal[T]); ok && sig != nil {
 		el := ui.RadioBase(sig, option)
-		if !isNilReader(unavailable) {
+		if !readers.IsNil(unavailable) {
 			el.OnClick(func() {
 				if unavailable.Peek() {
 					return
@@ -177,7 +155,7 @@ func Radio[T comparable](selected ui.Reader[T], option T, unavailable ui.Reader[
 		return el
 	}
 	row := readOnlyRow(ui.RoleRadio, false)
-	if isNilReader(selected) {
+	if readers.IsNil(selected) {
 		return row.Checked(false)
 	}
 	return row.Checked(func() bool { return selected.Get() == option })

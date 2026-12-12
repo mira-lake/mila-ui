@@ -3,6 +3,7 @@ package mount
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func noopCancel() {}
@@ -76,7 +77,7 @@ func NewScheduler(host ui.Element, opts ...SchedulerOptions) *Scheduler {
 	}
 	c := ui.Current()
 	sc := &Scheduler{c: c}
-	if len(opts) == 1 && !isNilReader(opts[0].Disabled) {
+	if len(opts) == 1 && !readers.IsNil(opts[0].Disabled) {
 		sc.disabledSrc = opts[0].Disabled
 	}
 	ui.OnCleanup(sc.Close)

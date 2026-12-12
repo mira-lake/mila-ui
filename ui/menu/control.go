@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -516,7 +517,7 @@ func filterMenuGroups(
 }
 
 func menuEntryHasLeadingSlot(item Entry) bool {
-	return menucore.EntryHasLeadingSlot(item.Icon != nil, item.Avatar != nil, !isNilReader(item.Checked), toCoreControl(item.Control))
+	return menucore.EntryHasLeadingSlot(item.Icon != nil, item.Avatar != nil, !readers.IsNil(item.Checked), toCoreControl(item.Control))
 }
 
 func menuHasFilteredLeadingSlot(scratch *menucore.SearchScratch, groups []menucore.FilteredGroup, levels []filteredSubmenuLevel) bool {

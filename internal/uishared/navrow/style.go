@@ -59,27 +59,6 @@ func boolSource[B ui.BoolValue](v B) (read func() bool, dynamic bool, initial bo
 	}
 }
 
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
-
 func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
 	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
 		return theme.TokensPtrFor(native)

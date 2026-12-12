@@ -1,11 +1,11 @@
 package divider
 
 import (
-	"reflect"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -76,25 +76,6 @@ type Options struct {
 	// Label optionally names the separator or content group for accessibility.
 	// Interactive children keep their own roles, names and focus behavior.
 	Label string
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func normalizeVariant(v Variant) Variant {
@@ -199,9 +180,9 @@ func Divider(o Options) ui.Element {
 		return rule
 	}
 
-	hasVariantReader := !isNilReader(o.VariantReader)
-	hasAlignReader := !isNilReader(o.AlignReader)
-	hasTextReader := !isNilReader(o.TextReader)
+	hasVariantReader := !readers.IsNil(o.VariantReader)
+	hasAlignReader := !readers.IsNil(o.AlignReader)
+	hasTextReader := !readers.IsNil(o.TextReader)
 
 	staticVariant := normalizeVariant(o.Variant)
 	staticAlign := normalizeAlign(o.Align)

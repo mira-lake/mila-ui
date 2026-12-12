@@ -1,11 +1,10 @@
 package tag
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,27 +19,6 @@ var passiveProbeStyle = s.Of(
 func constFalse() bool         { return false }
 func constTrue() bool          { return true }
 func constEmptyString() string { return "" }
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
-}
 
 func stringVal[S ui.StringValue](v S) (read func() string, dyn bool, initial string) {
 	switch x := any(v).(type) {
@@ -68,7 +46,7 @@ func stringVal[S ui.StringValue](v S) (read func() string, dyn bool, initial str
 		}
 		return x.Get, true, x.Peek()
 	case ui.Reader[string]:
-		if isNilReader(x) {
+		if readers.IsNil(x) {
 			return constEmptyString, false, ""
 		}
 		return x.Get, true, x.Peek()
@@ -114,7 +92,7 @@ func listVal[T comparable, V ui.ListValue[T]](v V) (read func() []T, dyn bool) {
 		}
 		return x.Get, true
 	case ui.Reader[[]T]:
-		if isNilReader(x) {
+		if readers.IsNil(x) {
 			return func() []T { return nil }, false
 		}
 		return x.Get, true

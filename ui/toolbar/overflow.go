@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -335,7 +336,7 @@ func measureOverflowPanelWidth(
 				HasFallbackIconBadge: hasFallback,
 				HasShortcutHint:      hasShortcut,
 				HasSubmenu:           meta.HasSubmenu(),
-				HasCheckedIcon:       !isNilReader(it.Checked) && peekBoolReader(it.Checked) && it.Icon != nil,
+				HasCheckedIcon:       !readers.IsNil(it.Checked) && peekBoolReader(it.Checked) && it.Icon != nil,
 				IconDefault:          theme.IconDefault,
 				IconSmall:            theme.IconSmall,
 				SpaceInline:          theme.SpaceInline,
@@ -695,8 +696,8 @@ func childMenuDimensions(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens
 				HasBadge:             e.Badge != nil,
 				HasValue:             e.Value != "",
 				HasShortcutHint:      e.Shortcut != nil && e.Shortcut.Hint != "",
-				HasChecked:           !isNilReader(e.Checked),
-				HasSelected:          !isNilReader(e.Selected),
+				HasChecked:           !readers.IsNil(e.Checked),
+				HasSelected:          !readers.IsNil(e.Selected),
 				HasChildren:          len(e.Children) > 0,
 				HasTrailingIcon:      e.TrailingIcon != nil,
 				Control:              ctrl,

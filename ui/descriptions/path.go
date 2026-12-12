@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,7 +51,7 @@ func bindPathStringValue[V ui.StringValue](v V) (read func() string, static stri
 		}
 		return x, "", true
 	case ui.Reader[string]:
-		if isNilReader(x) {
+		if readers.IsNil(x) {
 			return func() string { return "" }, "", false
 		}
 		return x.Get, "", true
@@ -78,8 +79,8 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	readValue, staticValue, reactiveValue := bindPathStringValue(value)
-	hasCompactReader := !isNilReader(o.CompactReader)
-	hasMonoReader := !isNilReader(o.MonoReader)
+	hasCompactReader := !readers.IsNil(o.CompactReader)
+	hasMonoReader := !readers.IsNil(o.MonoReader)
 
 	isCompact := func() bool {
 		if hasCompactReader {

@@ -1,14 +1,13 @@
 package checkbox
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,27 +55,6 @@ type IconCheckboxOptions struct {
 	DisabledFunc     func() bool
 	ReduceMotion     bool
 	ReduceMotionFunc func() bool
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 type boolReaderFunc struct {
@@ -156,7 +134,7 @@ func StateColorsFor(tok *theme.Tokens, color s.Color) (s.Color, s.Color) {
 // rather than toggling the value again. A nil or typed-nil checked reader
 // renders a disabled, non-tabbable unchecked control.
 func Checkbox(checked ui.Reader[bool], o Options) ui.Element {
-	nilBinding := isNilReader(checked)
+	nilBinding := readers.IsNil(checked)
 	_, writable := checked.(*ui.Signal[bool])
 	writable = writable && !nilBinding
 
@@ -203,7 +181,7 @@ func CheckboxState(state ui.Reader[ui.CheckState], o Options) ui.Element {
 }
 
 func buildCheckboxState(state ui.Reader[ui.CheckState], o Options) (ui.Element, func() bool) {
-	nilBinding := isNilReader(state)
+	nilBinding := readers.IsNil(state)
 
 	var stateReader ui.Reader[ui.CheckState]
 	if !nilBinding {
@@ -228,7 +206,7 @@ func buildCheckboxState(state ui.Reader[ui.CheckState], o Options) (ui.Element, 
 // ui.Reader[bool] to render a live-synced disabled, non-tabbable control. A nil
 // or typed-nil checked reader renders a disabled, non-tabbable unchecked control.
 func IconCheckbox(checked ui.Reader[bool], o IconCheckboxOptions) ui.Element {
-	nilBinding := isNilReader(checked)
+	nilBinding := readers.IsNil(checked)
 	_, writable := checked.(*ui.Signal[bool])
 	writable = writable && !nilBinding
 

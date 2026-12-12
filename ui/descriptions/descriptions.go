@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,27 +58,6 @@ type Options struct {
 	ItemsReader                           ui.Reader[[]DescriptionItem]
 	Compact, Bordered, Vertical, ValueEnd bool
 	LabelWidth, MinColumnWidth            float32
-}
-
-func isNilReader[T any](r ui.Reader[T]) bool {
-	if r == nil {
-		return true
-	}
-	switch x := any(r).(type) {
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	v := reflect.ValueOf(r)
-	switch v.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
-		return v.IsNil()
-	default:
-		return false
-	}
 }
 
 func dividerColor(tok *theme.Tokens) s.Color {
@@ -133,7 +113,7 @@ func anyLiveIcon(items []DescriptionItem) bool {
 		if item.Icon != nil {
 			return true
 		}
-		if !isNilReader(item.IconReader) && item.IconReader.Get() != nil {
+		if !readers.IsNil(item.IconReader) && item.IconReader.Get() != nil {
 			return true
 		}
 	}
@@ -189,7 +169,7 @@ func Descriptions(o Options) ui.Element {
 		)
 	}
 
-	if !isNilReader(o.ItemsReader) {
+	if !readers.IsNil(o.ItemsReader) {
 		snapMemo := ui.NewMemoFunc(func() itemsSnapshot {
 			items := o.ItemsReader.Get()
 			byID := make(map[string]int, len(items))
@@ -246,7 +226,7 @@ func Descriptions(o Options) ui.Element {
 			hasStaticIcon = true
 			break
 		}
-		if !isNilReader(item.IconReader) {
+		if !readers.IsNil(item.IconReader) {
 			hasIconReader = true
 		}
 	}
@@ -267,10 +247,10 @@ func Descriptions(o Options) ui.Element {
 }
 
 func buildStaticField(item DescriptionItem, isLast bool, readWithIcons func() bool, reactiveWithIcons bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
-	hasLabelReader := !isNilReader(item.LabelReader)
-	hasValueReader := !isNilReader(item.ValueReader)
-	hasDetailReader := !isNilReader(item.DetailReader)
-	hasIconReader := !isNilReader(item.IconReader)
+	hasLabelReader := !readers.IsNil(item.LabelReader)
+	hasValueReader := !readers.IsNil(item.ValueReader)
+	hasDetailReader := !readers.IsNil(item.DetailReader)
+	hasIconReader := !readers.IsNil(item.IconReader)
 
 	readLabel := func() string {
 		if hasLabelReader {
@@ -327,28 +307,28 @@ func buildStaticField(item DescriptionItem, isLast bool, readWithIcons func() bo
 func buildReactiveField(rowMemo *ui.Memo[rowSnapshot], initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
 	readLabel := func() string {
 		cur := rowMemo.Get().item
-		if !isNilReader(cur.LabelReader) {
+		if !readers.IsNil(cur.LabelReader) {
 			return cur.LabelReader.Get()
 		}
 		return cur.Label
 	}
 	readValue := func() string {
 		cur := rowMemo.Get().item
-		if !isNilReader(cur.ValueReader) {
+		if !readers.IsNil(cur.ValueReader) {
 			return cur.ValueReader.Get()
 		}
 		return cur.Value
 	}
 	readDetail := func() string {
 		cur := rowMemo.Get().item
-		if !isNilReader(cur.DetailReader) {
+		if !readers.IsNil(cur.DetailReader) {
 			return cur.DetailReader.Get()
 		}
 		return cur.Detail
 	}
 	readIcon := func() *ui.SVG {
 		cur := rowMemo.Get().item
-		if !isNilReader(cur.IconReader) {
+		if !readers.IsNil(cur.IconReader) {
 			return cur.IconReader.Get()
 		}
 		return cur.Icon

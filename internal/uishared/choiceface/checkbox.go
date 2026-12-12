@@ -3,6 +3,7 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -132,7 +133,7 @@ func CheckboxBox(owner ui.Element, o CheckboxBoxOptions) ui.Element {
 	inView := inViewTarget.InView(ui.InViewOptions{})
 
 	var tokenReader ui.Reader[uint8]
-	if !isNilReader(o.StateReader) {
+	if !readers.IsNil(o.StateReader) {
 		tokenReader = ui.NewMemo(func() uint8 { return uint8(o.StateReader.Get()) })
 	}
 	swell := newPressSwell(inViewTarget, PressSwellOptions{

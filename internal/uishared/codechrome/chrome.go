@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -287,7 +288,7 @@ func (p PanelRenderer) OverlayFindBar(bar ui.Element, f *editor.FindBar, hostWid
 	c := ui.Current()
 	winSize := c.Size()
 	var widthReader ui.Reader[float32]
-	if !isNilReader(hostWidth) {
+	if !readers.IsNil(hostWidth) {
 		widthReader = hostWidth
 	}
 	panel := FindSurface(ui.Column()).Style(s.Width(s.Fill))
