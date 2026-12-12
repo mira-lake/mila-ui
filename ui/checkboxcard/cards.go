@@ -76,34 +76,31 @@ func isNilReader[T any](r ui.Reader[T]) bool {
 	}
 }
 
-func listSource[V ui.ListValue[Option]](v V) (read func() []Option, dynamic bool, initial []Option) {
+type optionList struct {
+	static []Option
+	live   func() []Option
+}
+
+func listSource[V ui.ListValue[Option]](v V) optionList {
 	switch x := any(v).(type) {
 	case []Option:
-		cp := slices.Clone(x)
-		return func() []Option { return cp }, false, cp
+		return optionList{static: slices.Clone(x)}
 	case func() []Option:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
-		}
-		return x, true, ui.Untrack(x)
+		return optionList{live: x}
 	case *ui.Signal[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
 	case *ui.Memo[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
 	case *ui.Async[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() []Option { return nil }, false, nil
 	}
+	return optionList{}
 }
 
 func isWritableBoolReader(r ui.Reader[bool]) bool {
@@ -168,12 +165,14 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 	hidden := c.WindowHidden()
 	active := c.WindowActive()
 
+	return mountCards(c, baseTokens, reduced, hidden, active, listSource(options), o)
+}
+
+func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hidden, active ui.Reader[bool], list optionList, o Options) ui.Element {
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
 	}
-
-	readOpts, optsDyn, initOpts := listSource(options)
 
 	readGroupDisabled := func() bool {
 		if o.DisabledFunc != nil {
@@ -204,7 +203,7 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 	})
 
 	var optIndexMemo *ui.Memo[map[string]Option]
-	if optsDyn {
+	if readOpts := list.live; readOpts != nil {
 		optIndexMemo = ui.NewMemoFunc(func() map[string]Option {
 			list := readOpts()
 			idx := make(map[string]Option, len(list))
@@ -217,7 +216,9 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 		}, func(_, _ map[string]Option) bool { return false })
 	}
 
-	renderCard := func(id string, staticOpt Option, dynamic bool) {
+	renderCard := func(staticOpt Option) {
+		id := staticOpt.ID
+		dynamic := optIndexMemo != nil
 		initOpt := staticOpt
 		if dynamic {
 			initOpt = ui.Untrack(func() Option {
@@ -249,8 +250,7 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 
 		checkedBinding := initOpt.Checked
 		nilChecked := isNilReader(checkedBinding)
-		writableSig, isWritable := checkedBinding.(*ui.Signal[bool])
-		isWritable = isWritable && writableSig != nil
+		isWritable := isWritableBoolReader(checkedBinding)
 
 		readChecked := func() bool {
 			r := checkedBinding
@@ -729,7 +729,7 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 			}
 		})
 
-		if optsDyn {
+		if readOpts := list.live; readOpts != nil {
 			idsMemo := ui.NewMemoFunc(func() []string {
 				list := readOpts()
 				ids := make([]string, len(list))
@@ -739,11 +739,11 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 				return ids
 			}, slices.Equal)
 			ui.For(idsMemo, func(id string) string { return id }, func(id string) {
-				renderCard(id, Option{ID: id}, true)
+				renderCard(Option{ID: id})
 			})
 		} else {
-			for _, opt := range initOpts {
-				renderCard(opt.ID, opt, false)
+			for _, opt := range list.static {
+				renderCard(opt)
 			}
 		}
 	})

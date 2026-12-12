@@ -77,34 +77,31 @@ func isNilReader[T any](r ui.Reader[T]) bool {
 	}
 }
 
-func listSource[V ui.ListValue[Option]](v V) (read func() []Option, dynamic bool, initial []Option) {
+type optionList struct {
+	static []Option
+	live   func() []Option
+}
+
+func listSource[V ui.ListValue[Option]](v V) optionList {
 	switch x := any(v).(type) {
 	case []Option:
-		cp := slices.Clone(x)
-		return func() []Option { return cp }, false, cp
+		return optionList{static: slices.Clone(x)}
 	case func() []Option:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
-		}
-		return x, true, ui.Untrack(x)
+		return optionList{live: x}
 	case *ui.Signal[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
 	case *ui.Memo[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
 	case *ui.Async[[]Option]:
-		if x == nil {
-			return func() []Option { return nil }, false, nil
+		if x != nil {
+			return optionList{live: x.Get}
 		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() []Option { return nil }, false, nil
 	}
+	return optionList{}
 }
 
 func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
@@ -146,6 +143,10 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 	baseTokens := theme.TokensOf()
 	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
 
+	return mountCards(c, baseTokens, reduced, selected, listSource(options), o)
+}
+
+func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool], selected ui.Reader[T], list optionList, o Options) ui.Element {
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
@@ -158,25 +159,8 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 		groupGap = theme.SpaceTight
 	}
 
-	readOpts, optsDyn, initOpts := listSource(options)
 	selectedValid := !isNilReader(selected)
-	writableSig, isWritable := selected.(*ui.Signal[T])
-	isWritable = isWritable && writableSig != nil
-
-	readSelected := func() T {
-		if !selectedValid {
-			var zero T
-			return zero
-		}
-		return selected.Get()
-	}
-	peekSelected := func() T {
-		if !selectedValid {
-			var zero T
-			return zero
-		}
-		return selected.Peek()
-	}
+	writableSig, _ := selected.(*ui.Signal[T])
 
 	readGroupDisabled := func() bool {
 		if o.Disabled {
@@ -215,7 +199,7 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 	// Build one shared ID -> Option index per list change so each dynamic card
 	// resolves its Option in O(1) instead of scanning the full slice.
 	var optIndexMemo *ui.Memo[map[string]Option]
-	if optsDyn {
+	if readOpts := list.live; readOpts != nil {
 		optIndexMemo = ui.NewMemoFunc(func() map[string]Option {
 			list := readOpts()
 			idx := make(map[string]Option, len(list))
@@ -241,7 +225,9 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 
 	cardsByID := make(map[string]ui.Element)
 
-	renderCard := func(id string, staticOpt Option, dynamic bool) {
+	renderCard := func(staticOpt Option) {
+		id := staticOpt.ID
+		dynamic := optIndexMemo != nil
 		var optMemo *ui.Memo[Option]
 		if dynamic {
 			optMemo = ui.NewMemo(func() Option {
@@ -289,7 +275,7 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 		var chosenMemo *ui.Memo[bool]
 		var chosenReader ui.Reader[bool]
 		if selectedValid {
-			chosenMemo = ui.NewMemo(func() bool { return string(readSelected()) == id })
+			chosenMemo = ui.NewMemo(func() bool { return selected.Get() == T(id) })
 			chosenReader = chosenMemo
 		} else {
 			chosenReader = choiceinput.Static(false)
@@ -391,10 +377,10 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 			}
 		})
 
-		if o.OnChange != nil && isWritable {
+		if o.OnChange != nil && writableSig != nil {
 			onChange := o.OnChange
 			card.OnChange(func() {
-				onChange(string(peekSelected()))
+				onChange(string(writableSig.Peek()))
 			})
 		}
 
@@ -604,7 +590,7 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 			}
 		})
 
-		if optsDyn {
+		if readOpts := list.live; readOpts != nil {
 			idsMemo := ui.NewMemoFunc(func() []string {
 				list := readOpts()
 				ids := make([]string, len(list))
@@ -614,11 +600,11 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 				return ids
 			}, slices.Equal)
 			ui.For(idsMemo, func(id string) string { return id }, func(id string) {
-				renderCard(id, Option{ID: id}, true)
+				renderCard(Option{ID: id})
 			})
 		} else {
-			for _, opt := range initOpts {
-				renderCard(opt.ID, opt, false)
+			for _, opt := range list.static {
+				renderCard(opt)
 			}
 		}
 	})
@@ -648,7 +634,10 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 			return false
 		}
 
-		opts := ui.Untrack(readOpts)
+		opts := list.static
+		if list.live != nil {
+			opts = ui.Untrack(list.live)
+		}
 		type liveCard struct {
 			id string
 			el ui.Element
@@ -687,7 +676,7 @@ func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], option
 
 		target := live[to]
 		target.el.Focus()
-		if isWritable && writableSig.Peek() != T(target.id) {
+		if writableSig != nil && writableSig.Peek() != T(target.id) {
 			writableSig.Set(T(target.id))
 			target.el.SetChanged()
 		}

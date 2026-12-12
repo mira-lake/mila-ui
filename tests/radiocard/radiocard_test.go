@@ -1,11 +1,13 @@
 package radiocard_test
 
 import (
+	"context"
 	"fmt"
 	"image/color"
 	"math"
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -437,5 +439,110 @@ func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
 	}
 	if len(changes) < 3 {
 		t.Fatalf("expected dynamic arrow changes to fire OnChange, got %v", changes)
+	}
+}
+
+func TestRadioCardsNamedSelectionRemountFromReadOnly(t *testing.T) {
+	type plan string
+	backing := ui.NewSignal(plan("a"))
+	editable := ui.NewSignal(plan("b"))
+	readOnly := ui.NewSignal(true)
+	items := ui.NewSignalFunc([]radiocard.Option{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}, slices.Equal)
+	var changes []string
+	h := testkit.New(t, func() {
+		ui.DynamicOn(readOnly.Get, func(locked bool) {
+			var selected ui.Reader[plan] = editable
+			if locked {
+				selected = ui.NewMemo(backing.Get)
+			}
+			radiocard.RadioCards(selected, items.Get, radiocard.Options{
+				OnChange: func(id string) { changes = append(changes, id) },
+			})
+		})
+	})
+
+	h.MustClick("Beta")
+	h.Key(0, ui.KeyEnd)
+	if !h.MustAccessByRole(ui.RoleRadio, "Alpha").Checked || len(changes) != 0 {
+		t.Fatalf("read-only selection changed on input: %v", changes)
+	}
+	backing.Set("b")
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleRadio, "Beta").Checked {
+		t.Fatal("read-only selection did not follow the host")
+	}
+
+	readOnly.Set(false)
+	h.Frame()
+	backing.Set("a")
+	items.Set([]radiocard.Option{{ID: "b", Label: "Beta"}, {ID: "a", Label: "Alpha"}})
+	h.Frame()
+	if !h.MustAccessByRole(ui.RoleRadio, "Beta").Checked {
+		t.Fatal("remounted selection still followed the old reader")
+	}
+	h.MustFocus("Beta")
+	h.Key(0, ui.KeyEnd)
+	if editable.Peek() != "a" || !h.Focused("Alpha") || !slices.Equal(changes, []string{"a"}) {
+		t.Fatalf("End after remount selected %q, focused Alpha=%t, changes %v", editable.Peek(), h.Focused("Alpha"), changes)
+	}
+
+	items.Set(append(slices.Clone(items.Peek()), radiocard.Option{ID: "c", Label: "Gamma"}))
+	h.Frame()
+	h.MustAccessByRole(ui.RoleRadio, "Gamma")
+	h.Key(0, ui.KeyEnd)
+	if editable.Peek() != "c" || !h.Focused("Gamma") || !slices.Equal(changes, []string{"a", "c"}) {
+		t.Fatalf("End after append selected %q, focused Gamma=%t, changes %v", editable.Peek(), h.Focused("Gamma"), changes)
+	}
+	items.Set(nil)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleRadio, ""); ok || editable.Peek() != "c" || len(changes) != 2 {
+		t.Fatalf("clearing the list left cards or changed the host: selected %q, changes %v", editable.Peek(), changes)
+	}
+}
+
+func TestRadioCardsAsyncOptions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reply := make(chan []radiocard.Option, 1)
+		selected := ui.NewSignal("b")
+		var changes []string
+		h := testkit.New(t, func() {
+			items := ui.NewAsync(nil, func(context.Context, int) ([]radiocard.Option, error) {
+				return <-reply, nil
+			})
+			radiocard.RadioCards(selected, items, radiocard.Options{
+				OnChange: func(id string) { changes = append(changes, id) },
+			})
+		})
+
+		reply <- []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+		synctest.Wait()
+		h.Frame()
+		if !h.MustAccessByRole(ui.RoleRadio, "Beta").Checked || len(changes) != 0 {
+			t.Fatalf("loading changed the initial selection: %v", changes)
+		}
+		h.MustClick("Alpha")
+		if selected.Peek() != "a" || !slices.Equal(changes, []string{"a"}) {
+			t.Fatalf("first edit selected %q, changes %v", selected.Peek(), changes)
+		}
+	})
+}
+
+func TestRadioCardsKeyboardUsesMountedSliceOrder(t *testing.T) {
+	items := []radiocard.Option{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	selected := ui.NewSignal("a")
+	var changes []string
+	h := testkit.New(t, func() {
+		radiocard.RadioCards(selected, items, radiocard.Options{
+			OnChange: func(id string) { changes = append(changes, id) },
+		})
+	})
+	slices.Reverse(items)
+	h.MustFocus("Alpha")
+	h.Key(0, ui.KeyEnd)
+	if selected.Peek() != "b" || !h.Focused("Beta") || !slices.Equal(changes, []string{"b"}) {
+		t.Fatalf("End selected %q, focused Beta=%t, changes %v", selected.Peek(), h.Focused("Beta"), changes)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -699,4 +700,78 @@ func TestCheckboxCardsOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T
 	if !checked.Peek() || changes != 1 {
 		t.Fatalf("first Space after off-element aborted release failed: checked=%v changes=%d", checked.Peek(), changes)
 	}
+}
+
+func TestCheckboxCardsMemoFollowsEqualListSourceSwitch(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	items := []checkboxcard.Option{
+		{ID: "a", Label: "Alpha", Checked: a},
+		{ID: "b", Label: "Beta", Checked: b},
+	}
+	first := ui.NewSignalFunc(items, slices.Equal)
+	second := ui.NewSignalFunc(slices.Clone(items), slices.Equal)
+	source := ui.NewSignal(first)
+	var changes []string
+	h := testkit.New(t, func() {
+		options := ui.NewMemoFunc(func() []checkboxcard.Option { return source.Get().Get() }, slices.Equal)
+		checkboxcard.CheckboxCards(options, checkboxcard.Options{
+			OnChange: func(id string, checked bool) { changes = append(changes, id) },
+		})
+	})
+
+	click(t, h, "Alpha")
+	source.Set(second)
+	h.Frame()
+	first.Set(nil)
+	next := slices.Clone(items)
+	next[0].Label = "Renamed"
+	second.Set(next)
+	h.Frame()
+	if card := access(t, h, "Renamed"); !card.Checked || !card.Focused {
+		t.Fatalf("renamed card lost selection or focus after source switch: %+v", card)
+	}
+	click(t, h, "Beta")
+	if !a.Peek() || !b.Peek() || !slices.Equal(changes, []string{"a", "b"}) {
+		t.Fatalf("selection after source switch = %t, %t, changes %v", a.Peek(), b.Peek(), changes)
+	}
+
+	c := ui.NewSignal(false)
+	second.Set(append(next, checkboxcard.Option{ID: "c", Label: "Gamma", Checked: c}))
+	h.Frame()
+	click(t, h, "Gamma")
+	if !c.Peek() || !slices.Equal(changes, []string{"a", "b", "c"}) {
+		t.Fatalf("added card checked=%t, changes %v", c.Peek(), changes)
+	}
+	second.Set(nil)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleCheckBox, ""); ok || !a.Peek() || !b.Peek() || !c.Peek() || len(changes) != 3 {
+		t.Fatalf("clearing the new list left cards or changed the host: %t, %t, %t, changes %v", a.Peek(), b.Peek(), c.Peek(), changes)
+	}
+}
+
+func TestCheckboxCardsAsyncOptions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		reply := make(chan []checkboxcard.Option, 1)
+		checked := ui.NewSignal(true)
+		var changes []string
+		h := testkit.New(t, func() {
+			items := ui.NewAsync(nil, func(context.Context, int) ([]checkboxcard.Option, error) {
+				return <-reply, nil
+			})
+			checkboxcard.CheckboxCards(items, checkboxcard.Options{
+				OnChange: func(id string, checked bool) { changes = append(changes, id) },
+			})
+		})
+
+		reply <- []checkboxcard.Option{{ID: "a", Label: "Alpha", Checked: checked}}
+		synctest.Wait()
+		h.Frame()
+		if !access(t, h, "Alpha").Checked || len(changes) != 0 {
+			t.Fatalf("loading changed the initial selection: %v", changes)
+		}
+		click(t, h, "Alpha")
+		if checked.Peek() || !slices.Equal(changes, []string{"a"}) {
+			t.Fatalf("first edit checked=%t, changes %v", checked.Peek(), changes)
+		}
+	})
 }
