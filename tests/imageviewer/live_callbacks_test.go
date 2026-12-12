@@ -9,6 +9,70 @@ import (
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 )
 
+func TestThumbnailOpensSelectedPageWithLiveTrigger(t *testing.T) {
+	var state imageviewer.State
+	var first, second imageviewer.Trigger
+	img := solidBitmap(120, 80)
+	pages := []imageviewer.Item{
+		{Origin: imageviewer.Origin{Source: "book", Item: "1"}, Image: img, Trigger: &first, Caption: "First page"},
+		{Origin: imageviewer.Origin{Source: "book", Item: "2"}, Image: img, Trigger: &second, Caption: "Second page"},
+	}
+	selected := ui.NewSignal(0)
+	mounted := ui.NewSignal(true)
+	var opened []imageviewer.Request
+	h := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			item := ui.NewMemo(func() imageviewer.Item { return pages[selected.Get()] })
+			imageviewer.Thumbnail(&state, item, func() imageviewer.ThumbnailOptions {
+				index := selected.Get()
+				return imageviewer.ThumbnailOptions{
+					Label: "Preview", ReduceMotion: true,
+					OnOpen: func(req imageviewer.Request) {
+						page := pages[index]
+						opened = append(opened, req)
+						if got := state.Current(); got != page {
+							t.Errorf("OnOpen saw %+v, want %+v", got, page)
+						}
+						page.Caption += " updated"
+						page.Trigger = nil
+						if !state.Apply(req, page) {
+							t.Errorf("OnOpen could not update page %q for %+v", page.Origin.Item, req)
+						}
+					},
+				}
+			})
+		})
+		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+	})
+
+	btn, ok := h.AccessByRole(ui.RoleButton, "Preview")
+	if !ok || !first.Valid() || first.Bounds() != btn.Bounds || second.Valid() {
+		t.Fatalf("initial trigger bounds first=%v second=%v, want first on %v", first.Bounds(), second.Bounds(), btn.Bounds)
+	}
+	// Both pages use the same bitmap. Change the selection while the button is held.
+	h.Press(btn.Bounds.Center(), 0)
+	selected.Set(1)
+	h.Release(btn.Bounds.Center())
+	if first.Valid() || !second.Valid() || second.Bounds() != btn.Bounds {
+		t.Fatalf("after selection first=%v second=%v, want second on %v", first.Bounds(), second.Bounds(), btn.Bounds)
+	}
+	if len(opened) != 1 || opened[0] != state.Request() || opened[0].Origin != pages[1].Origin {
+		t.Fatalf("OnOpen requests = %+v, want one for page 2 matching %+v", opened, state.Request())
+	}
+	if got := state.Current(); got.Trigger != &second || got.Origin != pages[1].Origin || !h.HasText("Second page updated") {
+		t.Fatalf("viewer did not keep the second trigger and updated caption: %+v", got)
+	}
+	h.Key(0, ui.KeyEscape)
+	if state.IsOpen() || !h.Focused("Preview") {
+		t.Fatal("Escape did not return focus to the selected thumbnail")
+	}
+	mounted.Set(false)
+	h.Frame()
+	if second.Valid() {
+		t.Fatal("unmount left the selected page trigger bound")
+	}
+}
+
 func TestLateDisabledThumbnailAndViewerBlockDeferredActions(t *testing.T) {
 	t.Run("late disabled thumbnail blocks open", func(t *testing.T) {
 		var state imageviewer.State

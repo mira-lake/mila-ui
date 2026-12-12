@@ -24,25 +24,29 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 	c := ui.Current()
 	readItem, itemDyn, initItem := itemSource(item)
 	readOpts, optsDyn, initOpts := thumbOptionsSource(o)
+	return mountThumbnail(c, state, readItem, itemDyn, initItem, readOpts, optsDyn, initOpts)
+}
+
+func mountThumbnail(
+	c *ui.Context, state *State,
+	readItem func() Item, itemDyn bool, initItem Item,
+	readOpts func() ThumbnailOptions, optsDyn bool, initOpts ThumbnailOptions,
+) ui.Element {
 	winHidden := c.WindowHidden()
 
 	var localTrigger Trigger
-	resolveTrigger := func(it Item) *Trigger {
-		if it.Trigger != nil {
-			return it.Trigger
+	resolveTrigger := func(trigger *Trigger) *Trigger {
+		if trigger != nil {
+			return trigger
 		}
 		return &localTrigger
 	}
 
+	// The readers also cover static inputs. Keep the initial image and callback
+	// out of live bindings so a source change can release them.
 	ownDisabled := func() bool {
-		it := initItem
-		if itemDyn {
-			it = readItem()
-		}
-		opt := initOpts
-		if optsDyn {
-			opt = readOpts()
-		}
+		it := readItem()
+		opt := readOpts()
 		return opt.Disabled || state == nil || it.Image == nil
 	}
 
@@ -70,37 +74,36 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 		return dis || ownDisabled()
 	})
 
-	// Bind live Trigger (caller-supplied or component-local) and keep synced if
-	// reactive Item swaps its Trigger pointer.
-	boundTrigger := resolveTrigger(initItem)
-	boundTrigger.Bind(btn)
-	if itemDyn {
+	var readBoundTrigger func() *Trigger
+	if !itemDyn {
+		trigger := resolveTrigger(initItem.Trigger)
+		trigger.Bind(btn)
+		readBoundTrigger = func() *Trigger { return trigger }
+	} else {
+		// During an async retry Peek still has the previous item, but Get
+		// suspends. Give that first binding the same lifetime as each later
+		// one so changing triggers also drops the old slot's cleanup.
+		current := ui.NewSignal(resolveTrigger(initItem.Trigger))
+		ui.Watch(current.Get, func(trigger, _ *Trigger) {
+			trigger.Bind(btn)
+			// Cancel pending focus only while this button still owns the slot.
+			ui.OnCleanup(func() { trigger.releaseIf(btn) })
+		})
 		ui.Watch(func() *Trigger {
 			// Subscribe to a live signal first so constant-returning Item
 			// closures never register a static Watch.
 			_ = winHidden.Get()
-			return resolveTrigger(readItem())
-		}, func(next, prev *Trigger) {
-			if prev != nil && prev != next {
-				prev.releaseIf(btn)
-			}
-			boundTrigger = next
-			if next != nil && btn.Valid() {
-				next.Bind(btn)
-			}
+			return resolveTrigger(readItem().Trigger)
+		}, func(next, _ *Trigger) {
+			current.Set(next)
 		})
+		readBoundTrigger = current.Peek
 	}
 
 	// Label & description (locale-aware).
 	btn.Label(func() string {
-		opt := initOpts
-		if optsDyn {
-			opt = readOpts()
-		}
-		it := initItem
-		if itemDyn {
-			it = readItem()
-		}
+		opt := readOpts()
+		it := readItem()
 		if opt.Label != "" {
 			return opt.Label
 		}
@@ -134,10 +137,7 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 		s.BorderWidth(theme.BorderWidthBase),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			opt := initOpts
-			if optsDyn {
-				opt = readOpts()
-			}
+			opt := readOpts()
 			w, h, radius := imagecore.ThumbnailMetrics(opt.Width, opt.Height, opt.Radius, tok.Radius.Panel)
 			dis := effectiveDisabled.Get()
 			red := reduced.Get()
@@ -187,11 +187,8 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 		liftedRev := state.liftedSignal()
 		isLifted = ui.NewMemo(func() bool {
 			_ = liftedRev.Get()
-			it := initItem
-			if itemDyn {
-				it = readItem()
-			}
-			trig := resolveTrigger(it)
+			it := readItem()
+			trig := resolveTrigger(it.Trigger)
 			return state.core.IsThumbnailLifted(
 				state.item.Image != nil,
 				state.item.Trigger == trig,
@@ -206,20 +203,26 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 		return !dis && !lifted
 	})
 
+	var staticImage ui.ImageSource
+	if !itemDyn {
+		staticImage = initItem.Image
+	}
+	initialFit := initOpts.Fit
 	mountImage := func() {
 		var imgEl *ui.ImageElement
 		if itemDyn {
-			imgEl = ui.Image(func() ui.ImageSource { return readItem().Image }).Fit(initOpts.Fit)
+			imgEl = ui.Image(func() ui.ImageSource { return readItem().Image })
 		} else {
-			switch src := initItem.Image.(type) {
+			switch src := staticImage.(type) {
 			case *ui.Bitmap:
-				imgEl = ui.Image(src).Fit(initOpts.Fit)
+				imgEl = ui.Image(src)
 			case *ui.SVG:
-				imgEl = ui.Image(src).Fit(initOpts.Fit)
+				imgEl = ui.Image(src)
 			default:
-				imgEl = ui.Image(func() ui.ImageSource { return initItem.Image }).Fit(initOpts.Fit)
+				imgEl = ui.Image(func() ui.ImageSource { return staticImage })
 			}
 		}
+		imgEl.Fit(initialFit)
 		if optsDyn {
 			ui.Watch(func() ui.Fit {
 				_ = winHidden.Get()
@@ -258,7 +261,7 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 				return readItem().Image != nil
 			})
 			ui.Show(hasImage, mountImage, mountUnavailable)
-		} else if initItem.Image != nil {
+		} else if staticImage != nil {
 			mountImage()
 		} else {
 			mountUnavailable()
@@ -295,16 +298,9 @@ func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) 
 		if state == nil || winHidden.Peek() || ownDisabled() || probe.DisabledNow() {
 			return
 		}
-		it := initItem
-		if itemDyn {
-			it = readItem()
-		}
-		opt := initOpts
-		if optsDyn {
-			opt = readOpts()
-		}
-		openItem := it
-		openItem.Trigger = boundTrigger
+		openItem := readItem()
+		opt := readOpts()
+		openItem.Trigger = readBoundTrigger()
 		req := state.Open(openItem)
 		if opt.OnOpen != nil {
 			opt.OnOpen(req)
