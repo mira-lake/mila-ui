@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -108,31 +109,6 @@ func chordSource[V ChordSource](v V) (read func() Chord, dynamic bool, initial C
 	}
 }
 
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Get()
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Peek(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Peek()
-}
-
 // disabledProbe tracks inherited or caller-chained native Disabled state and
 // dynamic native ui.Themed(signal) overrides on a host element through one
 // passive child canvas without occupying host Draw or DrawOver slots.
@@ -225,7 +201,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
 	}
-	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
 }
 
 // Get reads the disabled state and tracks dependencies.

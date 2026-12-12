@@ -29,3 +29,30 @@ func InitialThemeOverride(base *theme.Tokens) *ui.Theme {
 	snapshot := *native
 	return &snapshot
 }
+
+// ScopedTokens reads the nearest native override, falling back to Base.
+// While an override is active, changes to Base do not invalidate the reader.
+type ScopedTokens struct {
+	Base     ui.Reader[*theme.Tokens]
+	Override *ui.Signal[*ui.Theme]
+}
+
+// Get subscribes to the active theme.
+func (r ScopedTokens) Get() *theme.Tokens {
+	if r.Override != nil {
+		if native := r.Override.Get(); native != nil {
+			return theme.TokensPtrFor(native)
+		}
+	}
+	return r.Base.Get()
+}
+
+// Peek samples the active theme without subscribing.
+func (r ScopedTokens) Peek() *theme.Tokens {
+	if r.Override != nil {
+		if native := r.Override.Peek(); native != nil {
+			return theme.TokensPtrFor(native)
+		}
+	}
+	return r.Base.Peek()
+}

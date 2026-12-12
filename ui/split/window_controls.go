@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -112,7 +113,7 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 
 func renderWindowCaptionButton(
 	key string,
-	tokens scopedTokensReader,
+	tokens paintutil.ScopedTokens,
 	width ui.Reader[float32],
 	label ui.Reader[string],
 	iconFn func() *ui.SVG,

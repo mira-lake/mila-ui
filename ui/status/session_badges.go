@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -133,7 +134,7 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 
 	baseTokens := theme.TokensOf()
 	overrideTheme := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	tokens := scopedTokensReader{base: baseTokens, override: overrideTheme}
+	tokens := paintutil.ScopedTokens{Base: baseTokens, Override: overrideTheme}
 	tagOpts := tag.Options{
 		Size: tag.TagMicro,
 		ColorFunc: func() s.Color {

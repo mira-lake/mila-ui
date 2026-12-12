@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -178,7 +179,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
 	}
-	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
 }
 
 // Get reads the disabled state and tracks dependencies.

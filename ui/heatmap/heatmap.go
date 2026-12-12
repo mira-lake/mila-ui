@@ -187,36 +187,11 @@ func heatmapDateLabel(c *ui.Context, tok *theme.Tokens, date time.Time, locale, 
 	return label, float32(math.Ceil(float64(width)))
 }
 
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Get()
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Peek(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Peek()
-}
-
 type scopeProbe struct {
 	sentinel      ui.Element
 	disabledSize  ui.Reader[ui.Size]
 	overrideTheme *ui.Signal[*ui.Theme]
-	tokens        scopedTokensReader
+	tokens        paintutil.ScopedTokens
 }
 
 func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
@@ -224,7 +199,7 @@ func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	override := ui.NewSignal[*ui.Theme](nil).OwnedWrite()
 	p := &scopeProbe{
 		overrideTheme: override,
-		tokens:        scopedTokensReader{base: baseTokens, override: override},
+		tokens:        paintutil.ScopedTokens{Base: baseTokens, Override: override},
 	}
 	alive := true
 	ui.OnCleanup(func() { alive = false })

@@ -606,7 +606,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
 	}
-	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
 }
 
 // Get reads the disabled state and tracks dependencies.
@@ -615,31 +615,6 @@ func (p *disabledProbe) Get() bool {
 		return false
 	}
 	return p.disSig.Get()
-}
-
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Get()
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Peek(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Peek()
 }
 
 func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {

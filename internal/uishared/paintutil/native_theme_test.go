@@ -1,0 +1,88 @@
+package paintutil_test
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type countedTokens struct {
+	source      *ui.Signal[*theme.Tokens]
+	gets, peeks int
+}
+
+func (r *countedTokens) Get() *theme.Tokens {
+	r.gets++
+	return r.source.Get()
+}
+
+func (r *countedTokens) Peek() *theme.Tokens {
+	r.peeks++
+	return r.source.Peek()
+}
+
+func TestScopedTokensSwitchesSubscriptions(t *testing.T) {
+	ui.TakeTurn(t)
+	light := theme.Resolve(theme.AppearanceLight, false)
+	dark := theme.Resolve(theme.AppearanceDark, false)
+	black := theme.Resolve(theme.AppearanceBlack, false)
+	base := &countedTokens{source: ui.NewSignal(light)}
+	override := ui.NewSignal[*ui.Theme](nil)
+	tokens := paintutil.ScopedTokens{Base: base, Override: override}
+	var got, sampled *theme.Tokens
+	reads, samples := 0, 0
+	tick := ui.NewSignal(0)
+	tt := ui.NewTester(func() {
+		ui.Watch(func() *theme.Tokens {
+			reads++
+			return tokens.Get()
+		}, func(next, _ *theme.Tokens) { got = next })
+		ui.Watch(func() int {
+			samples++
+			sampled = tokens.Peek()
+			return tick.Get()
+		}, func(int, int) {})
+	}, 32, 32)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if got != light || sampled != light {
+		t.Fatal("missing initial base tokens")
+	}
+
+	gets, peeks := base.gets, base.peeks
+	override.Set(dark.Native)
+	tt.Frame()
+	want := theme.TokensPtrFor(dark.Native)
+	if got != want || tokens.Peek() != want || samples != 1 {
+		t.Fatalf("override: tracked=%t sampled=%t evaluations=%d", got == want, tokens.Peek() == want, samples)
+	}
+	before := reads
+	base.source.Set(black)
+	tt.Frame()
+	if got != want || reads != before || samples != 1 {
+		t.Fatalf("inactive base triggered a read: reads=%d want %d, samples=%d", reads, before, samples)
+	}
+	tick.Set(1)
+	tt.Frame()
+	if samples != 2 || sampled != want {
+		t.Fatal("explicit sampling missed the override")
+	}
+	if base.gets != gets || base.peeks != peeks {
+		t.Fatalf("read inactive base: %d Get, %d Peek", base.gets-gets, base.peeks-peeks)
+	}
+	override.Set(nil)
+	tt.Frame()
+	if got != black || tokens.Peek() != black || samples != 2 {
+		t.Fatal("removing the override did not restore the latest base")
+	}
+	base.source.Set(light)
+	tt.Frame()
+	if got != light || samples != 2 {
+		t.Fatal("base subscription was not restored")
+	}
+	if plain := (paintutil.ScopedTokens{Base: base}); plain.Peek() != light {
+		t.Fatal("missing override signal should use the base")
+	}
+}

@@ -9,6 +9,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -266,31 +267,6 @@ func resolveColor(t *ui.Theme, c s.Color) s.Color {
 	return c
 }
 
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Get()
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Peek(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Peek()
-}
-
 func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Element, ok bool) {
 	if !target.Valid() {
 		return ui.Element{}, false
@@ -461,7 +437,7 @@ func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
 	}
-	return scopedTokensReader{base: p.baseTokens, override: p.overrideTheme}
+	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
 }
 
 // Get reads the host disabled state and tracks dependencies.

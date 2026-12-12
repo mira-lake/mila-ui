@@ -147,31 +147,6 @@ func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
 	return tok
 }
 
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Get(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Get()
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if nt := r.override.Peek(); nt != nil {
-			return theme.TokensPtrFor(nt)
-		}
-	}
-	return r.base.Peek()
-}
-
 // tryMountPassiveCanvas mounts an internal passive child canvas inside target.
 // When target is a leaf element (such as ui.Text) that cannot host children,
 // it recovers safely and returns (ui.Element{}, false).

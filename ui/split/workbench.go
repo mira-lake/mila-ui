@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -541,7 +542,7 @@ type workbenchGapFrame struct {
 
 func renderWorkbenchGap(
 	key string,
-	tokens scopedTokensReader,
+	tokens paintutil.ScopedTokens,
 	readUseShellSeam func() bool,
 	readGap func() workbenchGapFrame,
 ) {
@@ -605,7 +606,7 @@ func renderWorkbenchGap(
 
 func renderWorkbenchSidePane(
 	key string,
-	tokens scopedTokensReader,
+	tokens paintutil.ScopedTokens,
 	ctrl *motion.PanelRevealController,
 	isLeft bool,
 	readPlan func() splitcore.SidePanePlan,
