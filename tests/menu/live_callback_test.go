@@ -504,3 +504,98 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 		}
 	})
 }
+
+func TestDropdownMenuGroupMoveKeepsFocusedEntry(t *testing.T) {
+	open := ui.NewSignal(false)
+	groups := []menu.MenuGroup{
+		{ID: "first", Label: "Primary", Items: []menu.Entry{{ID: "same", Label: "Copy"}}},
+		{ID: "second", Items: []menu.Entry{{ID: "other", Label: "Copy"}}},
+	}
+	source := ui.NewSignalFunc(groups, nil)
+	var called string
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(open, source, menu.Options{
+			Label: "Actions", OnAction: func(id string) { called = id },
+		})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true)).Tester
+
+	menuClick(t, tt, "Actions")
+	tt.Key(0, ui.KeyHome)
+	menuAccess(t, tt, ui.RoleGroup, "Primary")
+	groups[0], groups[1] = groups[1], groups[0]
+	groups[1].Items[0].Label = "Copy link"
+	groups[1].Label = ""
+	source.Set(groups)
+	tt.Frame()
+	if !tt.Focused("Copy link") {
+		t.Fatal("focus lost when the group moved")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "Primary"); ok {
+		t.Fatal("cleared group name still exposed")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if called != "same" {
+		t.Fatalf("Enter invoked %q after group move", called)
+	}
+}
+
+func TestDropdownMenuRoleChangesAndReadOnlyBinding(t *testing.T) {
+	open := ui.NewSignal(true)
+	value := ui.NewSignal(true)
+	readOnly := ui.NewMemo(value.Get)
+	entry := menu.Entry{ID: "\x002:dup", Label: "Choice", Selected: value, KeepOpen: true}
+	groups := []menu.MenuGroup{{Items: []menu.Entry{entry}}}
+	source := ui.NewSignalFunc(groups, nil)
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(open, source, menu.Options{Label: "Actions"})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	if r := menuAccess(t, tt, ui.RoleMenuItemRadio, "Choice"); !r.Checked || !r.Disabled {
+		t.Fatal("expected selected, disabled radio without a handler")
+	}
+	update := func(checked ui.Reader[bool], disabled bool) ui.AccessInfo {
+		groups[0].Items[0].Checked = checked
+		groups[0].Items[0].Disabled = disabled
+		source.Set(groups)
+		tt.Frame()
+		return menuAccess(t, tt, ui.RoleMenuItemCheckBox, "Choice")
+	}
+	if r := update(readOnly, false); !r.Checked || !r.Disabled {
+		t.Fatal("read-only checkbox became writable")
+	}
+	if r := update(value, false); !r.Checked || r.Disabled {
+		t.Fatal("writable binding did not enable the same checkbox")
+	}
+	menuClick(t, tt, "Choice")
+	if r := update(value, true); r.Checked || !r.Disabled || value.Peek() {
+		t.Fatal("disabled checkbox did not retain the toggled value")
+	}
+}
+
+func TestDropdownMenuFooterOccurrenceUpdates(t *testing.T) {
+	actions := []menu.MenuFooterAction{
+		{ID: "dup", Label: "First", Disabled: true},
+		{ID: "dup", Label: "Second"},
+		{ID: "\x002:dup", Label: "Third"},
+	}
+	source := ui.NewSignalFunc(actions, nil)
+	var calls []string
+	tt := testkit.New(t, func() {
+		menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{ID: "body", Label: "Body"}}}}, menu.Options{
+			Label: "Actions", FooterFunc: source.Get,
+			OnAction: func(id string) { calls = append(calls, id) },
+		})
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	menuAccess(t, tt, ui.RoleMenuItem, "Second")
+	actions[1].Label, actions[1].Disabled = "Updated", true
+	source.Set(actions)
+	tt.Frame()
+	if !menuAccess(t, tt, ui.RoleMenuItem, "Updated").Disabled {
+		t.Fatal("second occurrence remained enabled")
+	}
+	menuClick(t, tt, "Third")
+	if !slices.Equal(calls, []string{"\x002:dup"}) {
+		t.Fatalf("footer calls = %q", calls)
+	}
+}

@@ -145,12 +145,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		bindLabelOpt(panel, p.label, p.dynamicLabel)
 		menuHeader(tokens, p.title, p.detail, p.headerIcon)
 	}
-	level := ui.NewMemoFunc(func() actionLevelSnap {
-		// A new action or callback need not change any measured width.
-		size := layout.Get()
-		return buildActionLevel(actions(), p.session.objectID(), prefix, size.summary, size.prefixWidth)
-	}, nil)
-	o.rows(m, panel, tokens, level, prefix)
+	o.rows(m, panel, tokens, actions, layout, prefix)
 	if root {
 		o.footer(m, tokens, layout)
 	}
@@ -165,7 +160,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 	ui.Show(isArmed, func() {
 		item := m.Item().KeepOpen()
 		if o.placement != nil {
-			o.placement.track(item, actionFocus{section: -1})
+			o.placement.track(item, rowSlot{action: true, section: -1})
 		}
 		pressed := trackItemPressed(item)
 		snap := ui.NewMemoFunc(func() entryRenderSnap {

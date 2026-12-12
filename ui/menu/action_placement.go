@@ -6,20 +6,15 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 )
 
-type actionFocus struct {
-	section int
-	slot    actionRowSlot
-}
-
 type actionPlacement struct {
 	submenu *ui.Signal[ui.Element]
 	current ui.Placement
 	next    ui.Reader[ui.Placement]
-	focused actionFocus
+	focused rowSlot
 	restore ui.Element
 }
 
-func (p *actionPlacement) track(item ui.Element, key actionFocus) {
+func (p *actionPlacement) track(item ui.Element, key rowSlot) {
 	if p.focused == key {
 		p.restore = item
 	}
@@ -89,7 +84,7 @@ func watchActionPlacement(
 			if p.restore.Valid() {
 				p.restore.Focus()
 			}
-			p.focused, p.restore = actionFocus{}, ui.Element{}
+			p.focused, p.restore = rowSlot{}, ui.Element{}
 		})
 	})
 }

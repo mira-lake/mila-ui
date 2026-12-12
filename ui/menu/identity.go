@@ -30,11 +30,6 @@ type MenuFooterAction struct {
 	Disabled  bool
 }
 
-type footerSlot struct {
-	widgetKey string
-	key       menucore.IdentityKey
-}
-
 func menuAvatar(
 	readAvatar func() badge.PresenceAvatarOptions,
 	size float32,
@@ -142,53 +137,27 @@ func menuFooter(
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
-	hasFooter := ui.NewMemo(func() bool { return len(readFooter()) > 0 })
-	ui.Show(hasFooter, func() {
-		slots := ui.NewMemoFunc(func() []footerSlot {
-			actions := readFooter()
-			var tracker menucore.OccurrenceTracker
-			defer tracker.Reset()
-			out := make([]footerSlot, len(actions))
-			for i := range actions {
-				k := tracker.Next(actions[i].ID)
-				out[i] = footerSlot{
-					widgetKey: menucore.EncodeWidgetKey(k),
-					key:       k,
-				}
-			}
-			return out
-		}, nil)
-
-		type footerActionSnap struct {
-			action MenuFooterAction
-			ok     bool
+	footer := ui.NewMemo(func() *menuRows[MenuFooterAction] {
+		actions := readFooter()
+		var tracker menucore.OccurrenceTracker
+		rows := newMenuRows[MenuFooterAction](len(actions))
+		for _, action := range actions {
+			rows.add(rowSlot{key: tracker.Next(action.ID)}, action)
 		}
-
+		return &rows
+	})
+	ui.Show(func() bool { return len(footer.Get().order) > 0 }, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Children(func() {
 			menuSeparator()
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Padding(4), s.Gap(8)).Children(func() {
-				ui.For(slots, func(sl footerSlot) string { return sl.widgetKey }, func(sl footerSlot) {
-					key := sl.key
-					curAction := ui.NewMemoFunc(func() footerActionSnap {
-						actions := readFooter()
-						idx := menucore.FindOccurrenceIndex(len(actions), key, func(i int) string { return actions[i].ID })
-						if idx < 0 {
-							return footerActionSnap{}
-						}
-						return footerActionSnap{action: actions[idx], ok: true}
-					}, nil)
-
+				mountRows(func() []rowSlot { return footer.Get().order }, func(sl rowSlot) {
+					action := ui.NewMemo(func() MenuFooterAction { return footer.Get().data[sl] })
 					disMemo := ui.NewMemo(func() bool {
-						st := curAction.Get()
-						return !st.ok || !menucore.CanDispatchFooterAction(st.action.Disabled, onAction != nil)
+						a, ok := footer.Get().data[sl]
+						return !ok || !menucore.CanDispatchFooterAction(a.Disabled, onAction != nil)
 					})
-
-					item := parts.Item().
-						Label(func() string {
-							return curAction.Get().action.Label
-						}).
-						Disabled(disMemo)
-
+					label := func() string { return action.Get().Label }
+					item := parts.Item().Label(label).Disabled(disMemo)
 					pressedSig := trackItemPressed(item)
 					styleMenuItemReactive(item, tokens, disMemo, pressedSig, nil, func(tok *theme.Tokens, _ menucore.ItemStyleResult[s.Color]) s.Attr {
 						return s.Of(
@@ -204,14 +173,8 @@ func menuFooter(
 					})
 
 					item.Children(func() {
-						hasIcon := ui.NewMemo(func() bool {
-							st := curAction.Get()
-							return st.ok && st.action.Icon != nil
-						})
-						ui.Show(hasIcon, func() {
-							iconReader := ui.NewMemo(func() *ui.SVG {
-								return curAction.Get().action.Icon
-							})
+						ui.Show(func() bool { return action.Get().Icon != nil }, func() {
+							iconReader := ui.NewMemo(func() *ui.SVG { return action.Get().Icon })
 							hiReader := ui.NewMemo(func() bool {
 								return item.Focused() && !disMemo.Get()
 							})
@@ -226,9 +189,7 @@ func menuFooter(
 							})
 							menuGlyph(iconReader, 14, inkReader, hiReader, tokens)
 						})
-						ui.Text(func() string {
-							return curAction.Get().action.Label
-						}).Style(s.SingleLine(true), s.MinWidth(0))
+						ui.Text(label).Style(s.SingleLine(true), s.MinWidth(0))
 						mount.KeepFocusWhileDisabled(disMemo)
 					})
 
@@ -243,7 +204,7 @@ func menuFooter(
 							return
 						}
 						actions := ui.Untrack(readFooter)
-						idx := menucore.FindOccurrenceIndex(len(actions), key, func(i int) string { return actions[i].ID })
+						idx := menucore.FindOccurrenceIndex(len(actions), sl.key, func(i int) string { return actions[i].ID })
 						if idx < 0 {
 							return
 						}

@@ -518,17 +518,6 @@ func menuEntryHasLeadingSlot(item Entry) bool {
 	return menucore.EntryHasLeadingSlot(item.Icon != nil, item.Avatar != nil, !readers.IsNil(item.Checked), toCoreControl(item.Control))
 }
 
-func menuHasFilteredLeadingSlot(scratch *menucore.SearchScratch, groups []menucore.FilteredGroup, levels []filteredSubmenuLevel) bool {
-	for _, fg := range groups {
-		for _, fe := range scratch.Items(fg) {
-			if menuEntryHasLeadingSlot(levels[fe.LevelIdx].groups[fe.GroupIdx].Items[fe.ItemIdx]) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func isControlSubmenu(groups []MenuGroup, searchPlaceholder string) bool {
 	if searchPlaceholder != "" {
 		return true

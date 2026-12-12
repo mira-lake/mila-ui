@@ -374,3 +374,79 @@ func TestActionMenuNestedDuplicatePathAtRelease(t *testing.T) {
 		})
 	}
 }
+
+func TestActionMenuHoldCannotCrossDismissAndReopen(t *testing.T) {
+	state := menu.NewActionMenuState()
+	calls, dismissals := 0, 0
+	items := []menu.ActionItem{{
+		ID: "run", Label: "Run", HoldDuration: 500 * time.Millisecond,
+		OnInvoke: func(string) { t.Error("retired action fired") },
+	}}
+	source := ui.NewSignalFunc(items, nil)
+	tt := testkit.New(t, func() {
+		menu.ActionMenu(state, menu.ActionMenuOptions{
+			TriggerLabel: "Actions", ActionsFunc: source.Get,
+			OnDismiss: func() {
+				dismissals++
+				items[0].Label = "Run again"
+				items[0].OnInvoke = func(string) { calls++ }
+				source.Set(items)
+				state.Open.Set(true)
+			},
+		}, ui.Element{})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+
+	menuClick(t, tt, "Actions")
+	tt.Key(0, ui.KeyHome)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(240 * time.Millisecond)
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	tt.KeyRelease(0, ui.KeySpace)
+	if calls != 0 || dismissals != 1 || !state.IsOpen() || !tt.HasText("Run again") {
+		t.Fatalf("after reopen calls=%d dismissals=%d open=%v", calls, dismissals, state.IsOpen())
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(600 * time.Millisecond)
+	tt.KeyRelease(0, ui.KeySpace)
+	if calls != 1 || dismissals != 1 || state.IsOpen() {
+		t.Fatalf("fresh hold calls=%d dismissals=%d open=%v", calls, dismissals, state.IsOpen())
+	}
+}
+
+func TestActionMenuSectionIdentity(t *testing.T) {
+	var called string
+	action := func(section int, label string) menu.ActionItem {
+		return menu.ActionItem{
+			ID: "copy:1", Section: section, Label: label,
+			OnInvoke: func(string) { called = label },
+		}
+	}
+	items := []menu.ActionItem{action(3, "Last"), action(0, "First"), action(3, "Another")}
+	source := ui.NewSignalFunc(items, nil)
+	tt := testkit.New(t, func() {
+		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
+			TriggerLabel: "Actions", ActionsFunc: source.Get,
+		}, ui.Element{})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+
+	menuClick(t, tt, "Actions")
+	first := menuAccess(t, tt, ui.RoleMenuItem, "First")
+	last := menuAccess(t, tt, ui.RoleMenuItem, "Last")
+	divider := menuAccess(t, tt, ui.RoleSeparator, "")
+	if !(first.Bounds.Y < divider.Bounds.Y && divider.Bounds.Y < last.Bounds.Y) {
+		t.Fatal("expected one break between the populated sections")
+	}
+	tt.Key(0, ui.KeyEnd)
+	items[2] = action(3, "Updated")
+	source.Set([]menu.ActionItem{items[0], items[2]})
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSeparator, ""); ok || !tt.Focused("Updated") {
+		t.Fatal("removing the first section left a separator or lost focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if called != "Updated" {
+		t.Fatalf("invoked %q, want updated second occurrence", called)
+	}
+}

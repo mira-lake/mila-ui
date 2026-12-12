@@ -1,13 +1,10 @@
 package menu
 
 import (
-	"strconv"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -636,50 +633,6 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
 	}
 }
 
-type menuGroupSlot struct {
-	widgetKey string
-	groupKey  menucore.IdentityKey
-	origGroup int
-}
-
-type menuItemSlot struct {
-	widgetKey string
-	kind      menucore.EntryKind
-	keepOpen  bool
-}
-
-// String returns the compact key shown in the automation tree.
-func (sl menuItemSlot) String() string {
-	return keyutil.HashKey("menu-item-", sl.widgetKey, strconv.Itoa(int(sl.kind)), strconv.FormatBool(sl.keepOpen))
-}
-
-type menuItemData struct {
-	entry          Entry
-	path           menucore.EntryPath
-	origGroup      int
-	origItem       int
-	searchCategory string
-	leadingSlot    bool
-	prefixWidth    float32
-}
-
-type menuGroupData struct {
-	groupKey   menucore.IdentityKey
-	header     groupHeaderSnap
-	separator  bool
-	itemSlots  []menuItemSlot
-	itemBySlot map[menuItemSlot]menuItemData
-}
-
-type menuLevelSnapshot struct {
-	groups      []MenuGroup
-	groupSlots  []menuGroupSlot
-	groupByKey  map[string]menuGroupData
-	noMatches   bool
-	leadingSlot bool
-	prefixWidth float32
-}
-
 func buildPopupInternal(
 	c *ui.Context,
 	m *ui.MenuParts,
@@ -893,147 +846,16 @@ func buildPopupInternal(
 				scratch := &menucore.SearchScratch{}
 				ui.OnCleanup(scratch.Reset)
 
-				snapMemo := ui.NewMemoFunc(func() menuLevelSnapshot {
-					tok := levelTokens.Get()
-					gs, curSrc, ok := env.resolveLiveLevel(true)
-					if !ok {
-						gs = nil
-						curSrc = nil
-					}
-					trailMode := readTrailing()
+				level := ui.NewMemo(func() *menuLevelSnapshot {
+					gs, source, _ := env.resolveLiveLevel(true)
 					q := ""
-					if queryReader != nil && (hasSearch == nil || hasSearch.Get()) {
+					if queryReader != nil && hasSearch.Get() {
 						q = menucore.NormalizeQuery(queryReader.Get())
 					}
-					prefixW := menuPrefixWidth(c, tok, gs)
-					var groupTracker, itemTracker menucore.OccurrenceTracker
-					defer groupTracker.Reset()
-					defer itemTracker.Reset()
+					return buildMenuLevel(gs, source, scratch, q, menuPrefixWidth(c, levelTokens.Get(), gs))
+				})
 
-					out := menuLevelSnapshot{
-						groups:      gs,
-						groupByKey:  map[string]menuGroupData{},
-						prefixWidth: prefixW,
-					}
-					if q != "" {
-						filtered, levels := filterMenuGroups(scratch, gs, curSrc, q)
-						if len(filtered) == 0 {
-							out.noMatches = true
-							return out
-						}
-						out.leadingSlot = menuHasFilteredLeadingSlot(scratch, filtered, levels)
-						shown := false
-						for _, fg := range filtered {
-							matched := scratch.Items(fg)
-							if len(matched) == 0 {
-								continue
-							}
-							grp := &gs[fg.OrigGroup]
-							gKey := fg.GroupKey
-							gWidget := menucore.EncodeWidgetKey(gKey)
-							gd := menuGroupData{
-								groupKey: gKey,
-								header: groupHeaderSnap{
-									label:       grp.Label,
-									actionLabel: grp.ActionLabel,
-									hasAction:   grp.OnAction != nil,
-								},
-								separator:  shown,
-								itemBySlot: map[menuItemSlot]menuItemData{},
-							}
-							shown = true
-							itemTracker.Reset()
-							for _, fe := range matched {
-								ent := levels[fe.LevelIdx].groups[fe.GroupIdx].Items[fe.ItemIdx]
-								if fe.Promoted {
-									ent.Disabled = fe.AncestorDisabled
-								}
-								wKey := itemTracker.Next(ent.ID)
-								hasChildren := len(ent.Children) > 0
-								hasChk := !readers.IsNil(ent.Checked)
-								hasSel := !readers.IsNil(ent.Selected)
-								slot := menuItemSlot{
-									widgetKey: menucore.EncodeWidgetKey(wKey),
-									kind:      menucore.ClassifyEntry(hasChildren, hasChk, hasSel),
-									keepOpen:  menucore.EntryKeepOpen(ent.KeepOpen, hasChk, toCoreControl(ent.Control)),
-								}
-								gd.itemSlots = append(gd.itemSlots, slot)
-								gd.itemBySlot[slot] = menuItemData{
-									entry:          ent,
-									path:           menucore.CloneEntryPath(fe.Path),
-									origGroup:      fe.OrigGroup,
-									origItem:       fe.OrigItem,
-									searchCategory: fe.Category,
-									leadingSlot:    out.leadingSlot,
-									prefixWidth:    prefixW,
-								}
-							}
-							out.groupSlots = append(out.groupSlots, menuGroupSlot{
-								widgetKey: gWidget,
-								groupKey:  gKey,
-								origGroup: fg.OrigGroup,
-							})
-							out.groupByKey[gWidget] = gd
-						}
-						_ = trailMode
-						return out
-					}
-
-					scratch.Reset()
-					out.leadingSlot = menuHasLeadingSlot(gs)
-					shown := false
-					for gi := range gs {
-						grp := &gs[gi]
-						gKey := groupTracker.Next(grp.ID)
-						if len(grp.Items) == 0 {
-							continue
-						}
-						gWidget := menucore.EncodeWidgetKey(gKey)
-						gd := menuGroupData{
-							groupKey: gKey,
-							header: groupHeaderSnap{
-								label:       grp.Label,
-								actionLabel: grp.ActionLabel,
-								hasAction:   grp.OnAction != nil,
-							},
-							separator:  shown,
-							itemBySlot: map[menuItemSlot]menuItemData{},
-						}
-						shown = true
-						itemTracker.Reset()
-						for ii := range grp.Items {
-							ent := grp.Items[ii]
-							eKey := itemTracker.Next(ent.ID)
-							path := menucore.EntryPath{Root: menucore.PathStep{Group: gKey, Entry: eKey}}
-							hasChildren := len(ent.Children) > 0
-							hasChk := !readers.IsNil(ent.Checked)
-							hasSel := !readers.IsNil(ent.Selected)
-							slot := menuItemSlot{
-								widgetKey: menucore.EncodeWidgetKey(eKey),
-								kind:      menucore.ClassifyEntry(hasChildren, hasChk, hasSel),
-								keepOpen:  menucore.EntryKeepOpen(ent.KeepOpen, hasChk, toCoreControl(ent.Control)),
-							}
-							gd.itemSlots = append(gd.itemSlots, slot)
-							gd.itemBySlot[slot] = menuItemData{
-								entry:       ent,
-								path:        path,
-								origGroup:   gi,
-								origItem:    ii,
-								leadingSlot: out.leadingSlot,
-								prefixWidth: prefixW,
-							}
-						}
-						out.groupSlots = append(out.groupSlots, menuGroupSlot{
-							widgetKey: gWidget,
-							groupKey:  gKey,
-							origGroup: gi,
-						})
-						out.groupByKey[gWidget] = gd
-					}
-					return out
-				}, nil)
-
-				ui.Show(func() bool { return snapMemo.Get().noMatches }, func() {
+				ui.Show(func() bool { return level.Get().noMatches }, func() {
 					ui.Text(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuNoMatches", nil)
 					}).Style(
@@ -1042,85 +864,58 @@ func buildPopupInternal(
 					)
 				})
 
-				groupSlotsReader := ui.NewMemoFunc(func() []menuGroupSlot {
-					return snapMemo.Get().groupSlots
-				}, nil)
-
-				ui.For(groupSlotsReader, func(gs menuGroupSlot) string { return gs.widgetKey }, func(gs menuGroupSlot) {
-					gWidget := gs.widgetKey
-					gKey := gs.groupKey
-
-					curGroup := ui.NewMemoFunc(func() menuGroupData {
-						return snapMemo.Get().groupByKey[gWidget]
-					}, nil)
-
+				mountRows(func() []rowSlot { return level.Get().groups.order }, func(gs rowSlot) {
+					group := func() menuGroupData { return level.Get().groups.data[gs] }
 					groupBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2))
-					ui.Watch(func() string { return curGroup.Get().header.label }, func(lbl, _ string) {
+					headerReader := ui.NewMemo(func() groupHeaderSnap { return group().header })
+					ui.Watch(func() string { return headerReader.Get().label }, func(lbl, _ string) {
 						if !groupBox.Valid() {
 							return
 						}
 						if lbl != "" {
 							groupBox.Role(ui.RoleGroup).Label(lbl)
+						} else {
+							groupBox.Role(ui.RoleNone).Label("")
 						}
 					})
 
 					groupBox.Children(func() {
-						ui.Show(func() bool { return curGroup.Get().separator }, func() {
-							menuSeparator()
-						})
-						headerReader := ui.NewMemo(func() groupHeaderSnap { return curGroup.Get().header })
+						ui.Show(func() bool { return group().separator }, menuSeparator)
 						renderMenuGroupHeader(parts, levelTokens, headerReader, func() {
-							env.dispatchGroupAction(gKey)
+							env.dispatchGroupAction(gs.key)
 						})
 
-						itemSlotsReader := ui.NewMemoFunc(func() []menuItemSlot {
-							return curGroup.Get().itemSlots
-						}, nil)
-
-						ui.For(itemSlotsReader, func(sl menuItemSlot) menuItemSlot { return sl }, func(sl menuItemSlot) {
-							curData := ui.NewMemoFunc(func() menuItemData {
-								return curGroup.Get().itemBySlot[sl]
-							}, nil)
-
+						mountRows(func() []rowSlot { return group().items.order }, func(sl rowSlot) {
+							data := func() menuItemData { return group().items.data[sl] }
 							isDisabled := ui.NewMemo(func() bool {
-								d := curData.Get()
+								d := data()
 								hasChildren := len(d.entry.Children) > 0
 								hasWritableChk := readers.Writable(d.entry.Checked)
 								return menucore.EntryDisabled(d.entry.Disabled, hasChildren, hasWritableChk, o.OnAction != nil)
 							})
 
-							var item ui.Element
-							var subParts *ui.MenuParts
+							item, subParts := sl.item(parts, isDisabled)
 							switch sl.kind {
-							case menucore.KindSubmenu:
-								subParts = parts.Submenu()
-								item = subParts.Trigger
 							case menucore.KindCheck:
-								item = parts.Item().Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
-									return readers.Flag(curData.Get().entry.Checked)
+								item.Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
+									return readers.Flag(data().entry.Checked)
 								})
 							case menucore.KindRadio:
-								item = parts.Item().Role(ui.RoleMenuItemRadio).Checked(func() bool {
-									return readers.Flag(curData.Get().entry.Selected)
+								item.Role(ui.RoleMenuItemRadio).Checked(func() bool {
+									return readers.Flag(data().entry.Selected)
 								})
-							default:
-								item = parts.Item()
 							}
-
-							item.Disabled(isDisabled)
 							kbGuard.watchItem(item)
-							if sl.keepOpen {
-								item.KeepOpen()
-							}
 							pressedSig := ui.NewSignal(false).OwnedWrite()
 
 							renderSnap := ui.NewMemoFunc(func() entryRenderSnap {
-								d := curData.Get()
+								snapshot := level.Get()
+								d := snapshot.groups.data[gs].items.data[sl]
 								return entryRenderSnap{
 									entry:          d.entry,
 									submenu:        sl.kind == menucore.KindSubmenu,
-									leadingSlot:    d.leadingSlot,
-									prefixWidth:    d.prefixWidth,
+									leadingSlot:    snapshot.leadingSlot,
+									prefixWidth:    snapshot.prefixWidth,
 									searchCategory: d.searchCategory,
 									trailingMode:   readTrailing(),
 									disabled:       isDisabled.Get(),
@@ -1130,7 +925,7 @@ func buildPopupInternal(
 							menuEntryContent(c, item, renderSnap, levelTokens, dirReader, pressedSig, reduced, nil)
 
 							click := func() {}
-							if sl.kind == menucore.KindSubmenu && subParts != nil {
+							if subParts != nil {
 								if root {
 									ui.Watch(func() bool { return item.Focused() && !isDisabled.Get() }, func(on, _ bool) {
 										if on {
@@ -1138,22 +933,8 @@ func buildPopupInternal(
 										}
 									})
 								}
-								// If an open submenu becomes disabled, close it and restore focus to its parent panel.
-								subOpen := ui.NewSignal(false).OwnedWrite()
-								ui.Watch(isDisabled.Get, func(dis, _ bool) {
-									if dis && subOpen.Peek() {
-										subParts.Close()
-										if levelPanel.Valid() {
-											levelPanel.Focus()
-										}
-									}
-								})
-
-								subParts.Popup(func(subPanel ui.Element) {
-									subPanel.FocusRing(false)
-									subOpen.Set(true)
-									ui.OnCleanup(func() { subOpen.Set(false) })
-
+								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
+								mountSubmenu(subParts, levelPanel, isDisabled, placement, func(subPanel ui.Element) {
 									subPanel.Direction(dirReader.Peek())
 									ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
 										if subPanel.Valid() {
@@ -1164,11 +945,11 @@ func buildPopupInternal(
 									subProbe := attachHostProbe(subPanel, false, nil)
 									subTokens := subProbe.palette
 									subClampDX := attachSideClamp(c, subPanel, 12)
-									subPlaceholderFn := func() string { return curData.Get().entry.SearchPlaceholder }
+									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
 
 									// Resolve live child groups from root by identity and CURRENT
 									// indices at every level so parent reorders never route to siblings.
-									initD := curData.Peek()
+									initD := ui.Untrack(data)
 									nextPrefix := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], initD.path.Root)
 									subStyleEnv := &popupLevelEnv{
 										rootReadGroups: readGroups,
@@ -1243,7 +1024,7 @@ func buildPopupInternal(
 										subParts, subPanel, item, subTokens,
 										false, subPlaceholderFn, nextPrefix,
 									)
-								}, ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12})
+								})
 							} else {
 								click = func() {
 									if env.anchorAvail != nil && !env.anchorAvail() {
@@ -1255,7 +1036,7 @@ func buildPopupInternal(
 									if !sl.keepOpen && env.onItemClose != nil {
 										env.onItemClose()
 									}
-									d := curData.Peek()
+									d := ui.Untrack(data)
 									env.dispatchEntry(d.path)
 								}
 							}
