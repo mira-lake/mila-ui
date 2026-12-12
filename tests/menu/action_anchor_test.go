@@ -1,0 +1,376 @@
+package menu_test
+
+import (
+	"slices"
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/menu"
+)
+
+func TestActionMenuDismissAfterDispatch(t *testing.T) {
+	for _, source := range []string{"button", "context"} {
+		t.Run(source, func(t *testing.T) {
+			state := menu.NewActionMenuState()
+			owner := ui.NewSignal(state)
+			var calls []string
+			dismissals := 0
+			tt := testkit.New(t, func() {
+				target := ui.Button("Target")
+				menu.ActionMenu(nil, menu.ActionMenuOptions{
+					StateFunc:    owner.Get,
+					TriggerLabel: "Actions",
+					Actions: []menu.ActionItem{
+						{ID: "copy", Label: "Copy", OnInvoke: func(string) { calls = append(calls, "copy") }},
+						{ID: "hold", Label: "Hold", HoldDuration: 500 * time.Millisecond, OnInvoke: func(string) { calls = append(calls, "hold") }},
+					},
+					OnDismiss: func() { dismissals++ },
+				}, target)
+			}, testkit.WithSize(600, 400)).Tester
+
+			open := func() {
+				t.Helper()
+				if source == "button" {
+					menuClick(t, tt, "Actions")
+				} else if err := tt.RightClick("Target"); err != nil {
+					t.Fatal(err)
+				}
+				if state.IsOpen() != (source == "button") || state.IsContextOpen() != (source == "context") || !tt.HasText("Copy") {
+					t.Fatal("failed to open the requested menu")
+				}
+			}
+			checkClosed := func(want int) {
+				t.Helper()
+				if state.IsOpen() || state.IsContextOpen() || tt.HasText("Copy") || dismissals != want {
+					t.Fatalf("button open=%t context open=%t dismissals=%d, want closed with %d dismissals", state.IsOpen(), state.IsContextOpen(), dismissals, want)
+				}
+			}
+
+			open()
+			menuClick(t, tt, "Copy")
+			checkClosed(0)
+			open()
+			tt.Key(0, ui.KeyEscape)
+			checkClosed(1)
+
+			open()
+			tt.Key(0, ui.KeyEnd)
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance(600 * time.Millisecond)
+			tt.KeyRelease(0, ui.KeySpace)
+			if !slices.Equal(calls, []string{"copy", "hold"}) {
+				t.Fatalf("actions = %v, want [copy hold]", calls)
+			}
+			checkClosed(1)
+			open()
+			tt.Key(0, ui.KeyEscape)
+			checkClosed(2)
+
+			open()
+			state.Close()
+			tt.Frame()
+			checkClosed(2)
+			open()
+			owner.Set(menu.NewActionMenuState())
+			tt.Frame()
+			checkClosed(2)
+			state = owner.Peek()
+			open()
+			tt.ClickAt(ui.Point{X: 580, Y: 380})
+			checkClosed(3)
+		})
+	}
+}
+
+func TestActionMenuContextReopenThenReplaceTarget(t *testing.T) {
+	state := menu.NewActionMenuState()
+	second := ui.NewSignal(false)
+	dismissals := 0
+	var calls []string
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(20), s.Gap(16)).Children(func() {
+			a, b := ui.Button("First"), ui.Button("Second")
+			menu.ActionMenu(state, menu.ActionMenuOptions{
+				ObjectID:    "row",
+				ContextOnly: true,
+				ContextTargetFunc: func() ui.Element {
+					if second.Get() {
+						return b
+					}
+					return a
+				},
+				ActionsFunc: func() []menu.ActionItem {
+					if !state.IsContextOpen() {
+						return nil
+					}
+					return []menu.ActionItem{
+						{ID: "copy", Label: "Copy", OnInvoke: func(id string) { calls = append(calls, id) }},
+						{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { t.Error("unexpected removal") }},
+					}
+				},
+				CancelLabel: "Cancel",
+				OnDismiss: func() {
+					dismissals++
+					if state.IsContextOpen() || state.ArmedID() != "" {
+						t.Error("dismissal ran before clearing the old opening")
+					}
+					state.ContextOpen.Set(true)
+				},
+			}, ui.Element{})
+		})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+
+	if err := tt.RightClick("First"); err != nil {
+		t.Fatal(err)
+	}
+	menuClick(t, tt, "Remove")
+	if state.ArmedID() != "remove" {
+		t.Fatal("context action did not arm")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if dismissals != 1 || !state.IsContextOpen() || !tt.HasText("Remove") || tt.HasText("Confirm") {
+		t.Fatalf("Escape and reopen: dismissals=%d open=%t armed=%q", dismissals, state.IsContextOpen(), state.ArmedID())
+	}
+	second.Set(true)
+	tt.Frame()
+	if dismissals != 1 || state.IsContextOpen() || tt.HasText("Copy") {
+		t.Fatalf("target replacement: dismissals=%d open=%t", dismissals, state.IsContextOpen())
+	}
+	if err := tt.Focus("Second"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyContextMenu)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(calls, []string{"row"}) || dismissals != 1 || state.IsContextOpen() || !tt.Focused("Second") {
+		t.Fatalf("keyboard action: calls=%v dismissals=%d open=%t focused=%t", calls, dismissals, state.IsContextOpen(), tt.Focused("Second"))
+	}
+}
+
+func TestActionMenuNewOpeningCancelsPress(t *testing.T) {
+	const hold = 500 * time.Millisecond
+	for _, tc := range []struct {
+		name     string
+		reopen   bool
+		duration time.Duration
+	}{
+		{"context reopen/click", true, 0},
+		{"context reopen/hold", true, hold},
+		{"state swap/click", false, 0},
+		{"state swap/hold", false, hold},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := menu.NewActionMenuState()
+			owner := ui.NewSignal(first)
+			var calls []*menu.ActionMenuState
+			dismissals := 0
+			tt := testkit.New(t, func() {
+				target := ui.Button("Target")
+				menu.ActionMenu(nil, menu.ActionMenuOptions{
+					StateFunc:    owner.Get,
+					ObjectID:     "row",
+					TriggerLabel: "Actions",
+					ContextOnly:  tc.reopen,
+					ActionsFunc: func() []menu.ActionItem {
+						st := owner.Get()
+						return []menu.ActionItem{{
+							ID: "copy", Label: "Copy", HoldDuration: tc.duration,
+							OnInvoke: func(string) { calls = append(calls, st) },
+						}}
+					},
+					OnDismiss: func() {
+						dismissals++
+						if tc.reopen {
+							first.ContextOpen.Set(true)
+						}
+					},
+				}, target)
+			}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+			if tc.reopen {
+				if err := tt.RightClick("Target"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				menuClick(t, tt, "Actions")
+			}
+
+			pt := menuAccess(t, tt, ui.RoleMenuItem, "Copy").Bounds.Center()
+			startHold := func() {
+				tt.Key(0, ui.KeyHome)
+				tt.KeyPress(0, ui.KeySpace)
+			}
+			if tc.duration > 0 {
+				startHold()
+				tt.Advance(240 * time.Millisecond)
+			} else {
+				tt.Press(pt, 0)
+			}
+			wantDismissals := 0
+			if tc.reopen {
+				tt.Key(0, ui.KeyEscape)
+				wantDismissals = 1
+			} else {
+				// The object, action key and open value stay the same.
+				second := menu.NewActionMenuState()
+				second.Open.Set(true)
+				owner.Set(second)
+				tt.Frame()
+				if first.IsOpen() {
+					t.Fatal("old owner remained open")
+				}
+			}
+			if tc.duration > 0 {
+				tt.Advance(420 * time.Millisecond)
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				tt.Release(pt)
+			}
+			st := owner.Peek()
+			wantButton := !tc.reopen
+			if len(calls) != 0 || dismissals != wantDismissals || st.IsContextOpen() != tc.reopen || st.IsOpen() != wantButton || !tt.HasText("Copy") {
+				t.Fatalf("old press: calls=%d dismissals=%d open=%t context=%t", len(calls), dismissals, st.IsOpen(), st.IsContextOpen())
+			}
+			if tc.duration > 0 {
+				startHold()
+				tt.Advance(400 * time.Millisecond)
+				if len(calls) != 0 {
+					t.Fatal("fresh hold inherited elapsed time")
+				}
+				tt.Advance(150 * time.Millisecond)
+				tt.KeyRelease(0, ui.KeySpace)
+			} else {
+				menuClick(t, tt, "Copy")
+			}
+			if len(calls) != 1 || calls[0] != st || dismissals != wantDismissals || st.IsOpen() || st.IsContextOpen() {
+				t.Fatalf("fresh press: calls=%v owner=%p dismissals=%d open=%t context=%t", calls, st, dismissals, st.IsOpen(), st.IsContextOpen())
+			}
+		})
+	}
+}
+
+func TestActionMenuDynamicContextCloseInInvoke(t *testing.T) {
+	state := menu.NewActionMenuState()
+	calls, dismissals := 0, 0
+	tt := testkit.New(t, func() {
+		target := ui.Button("Target")
+		menu.ActionMenu(state, menu.ActionMenuOptions{
+			ContextOnly:       true,
+			ContextTargetFunc: func() ui.Element { return target },
+			Actions: []menu.ActionItem{{
+				ID: "copy", Label: "Copy",
+				OnInvoke: func(string) {
+					calls++
+					state.Close()
+				},
+			}},
+			OnDismiss: func() { dismissals++ },
+		}, ui.Element{})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+	open := func() {
+		t.Helper()
+		if err := tt.RightClick("Target"); err != nil {
+			t.Fatal(err)
+		}
+		if !state.IsContextOpen() || !tt.HasText("Copy") {
+			t.Fatal("context menu did not open")
+		}
+	}
+	open()
+	menuClick(t, tt, "Copy")
+	if calls != 1 || dismissals != 0 || state.IsContextOpen() {
+		t.Fatalf("invoke and close: calls=%d dismissals=%d open=%t", calls, dismissals, state.IsContextOpen())
+	}
+	open()
+	tt.Key(0, ui.KeyEscape)
+	if calls != 1 || dismissals != 1 || state.IsContextOpen() {
+		t.Fatalf("Escape after reopen: calls=%d dismissals=%d open=%t", calls, dismissals, state.IsContextOpen())
+	}
+}
+
+func TestActionMenuCommandRefreshDuringHold(t *testing.T) {
+	calls := 0
+	items := []menu.ActionItem{
+		{ID: "copy", Command: "/copy", Label: "Copy", HoldDuration: 500 * time.Millisecond, OnInvoke: func(string) { t.Error("stale action") }},
+		{ID: "link", Command: "/link", Label: "Copy link to clipboard", OnInvoke: func(string) { t.Error("wrong action") }},
+	}
+	actions := ui.NewSignalFunc(items, nil)
+	tt := testkit.New(t, func() {
+		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
+			TriggerLabel: "Actions", ActionsFunc: actions.Get,
+		}, ui.Element{})
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
+
+	menuClick(t, tt, "Actions")
+	tt.Key(0, ui.KeyHome)
+	tt.KeyPress(0, ui.KeySpace)
+	tt.Advance(240 * time.Millisecond)
+	// The longer sibling still determines the panel width.
+	items[0].Label = "Copy name"
+	items[0].OnInvoke = func(string) { calls++ }
+	actions.Set(items)
+	tt.Frame()
+	if !tt.HasText("Copy name") || calls != 0 {
+		t.Fatalf("mid-hold label updated=%t calls=%d", tt.HasText("Copy name"), calls)
+	}
+	tt.Advance(300 * time.Millisecond)
+	tt.KeyRelease(0, ui.KeySpace)
+	if calls != 1 {
+		t.Fatalf("updated action fired %d times, want once", calls)
+	}
+}
+
+func TestActionMenuNestedDuplicatePathAtRelease(t *testing.T) {
+	for _, change := range []string{"replace callback", "disable parent", "remove duplicate"} {
+		t.Run(change, func(t *testing.T) {
+			var calls []string
+			leaf := func(label string) menu.ActionItem {
+				return menu.ActionItem{
+					ID: "copy", Section: 2, Label: label,
+					OnInvoke: func(id string) { calls = append(calls, label+" "+id) },
+				}
+			}
+			actions := []menu.ActionItem{
+				{ID: "tools", Label: "Other", Children: []menu.ActionItem{leaf("Other copy"), leaf("Other link")}},
+				{ID: "tools", Label: "Tools", Children: []menu.ActionItem{leaf("Copy name"), leaf("Copy link")}},
+			}
+			state := menu.NewActionMenuState()
+			dismissals := 0
+			tt := testkit.New(t, func() {
+				menu.ActionMenu(state, menu.ActionMenuOptions{
+					ObjectID: "row", TriggerLabel: "Actions", Actions: actions,
+					OnDismiss: func() { dismissals++ },
+				}, ui.Element{})
+			}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true)).Tester
+			menuClick(t, tt, "Actions")
+			menuClick(t, tt, "Tools")
+			pt := menuAccess(t, tt, ui.RoleMenuItem, "Copy link").Bounds.Center()
+			tt.Press(pt, 0)
+			// Mutate the live source without a render between press and release.
+			var want []string
+			switch change {
+			case "replace callback":
+				actions[1].Children[1].OnInvoke = leaf("New link").OnInvoke
+				want = []string{"New link row"}
+			case "disable parent":
+				actions[1].Disabled = true
+			case "remove duplicate":
+				actions[1].Children = actions[1].Children[:1]
+			}
+			tt.Release(pt)
+			if !slices.Equal(calls, want) {
+				t.Fatalf("nested action calls = %v, want %v", calls, want)
+			}
+			if state.IsOpen() || dismissals != 0 {
+				t.Fatalf("item release: open=%t dismissals=%d", state.IsOpen(), dismissals)
+			}
+			menuClick(t, tt, "Actions")
+			tt.Key(0, ui.KeyEscape)
+			if state.IsOpen() || dismissals != 1 {
+				t.Fatalf("Escape after reopen: open=%t dismissals=%d", state.IsOpen(), dismissals)
+			}
+		})
+	}
+}
