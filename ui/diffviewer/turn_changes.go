@@ -1,10 +1,13 @@
 package diffviewer
 
 import (
+	"maps"
+	"slices"
+
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -20,7 +23,6 @@ const (
 
 var (
 	turnChangesDisclosureMotion = ui.Animation{Duration: theme.DurationNormal, Ease: ui.CubicBezier(.22, .68, .28, 1)}
-	turnChangesHoverMotion      = ui.Animation{Duration: theme.DurationFast}
 )
 
 // FileChangeKind classifies how a file was affected during a turn.
@@ -65,6 +67,7 @@ type TurnChangesState struct {
 	Expanded     bool
 	ShowAll      bool
 	ExpandedFile map[string]bool
+	revision     *ui.Signal[uint64]
 }
 
 // FileExpanded reports whether the inline preview for file id is open.
@@ -80,7 +83,10 @@ func (s *TurnChangesState) SetFileExpanded(id string, open bool) {
 	if s == nil {
 		return
 	}
-	diffviewercore.SetFileExpanded(&s.ExpandedFile, id, open)
+	if s.FileExpanded(id) != open {
+		diffviewercore.SetFileExpanded(&s.ExpandedFile, id, open)
+		s.Refresh()
+	}
 }
 
 // ToggleFile flips the inline preview disclosure state for file id.
@@ -89,12 +95,14 @@ func (s *TurnChangesState) ToggleFile(id string) {
 		return
 	}
 	diffviewercore.ToggleFile(&s.ExpandedFile, id)
+	s.Refresh()
 }
 
 // CollapseFiles closes every open inline file preview in the card.
 func (s *TurnChangesState) CollapseFiles() {
 	if s != nil {
 		diffviewercore.CollapseFiles(s.ExpandedFile)
+		s.Refresh()
 	}
 }
 
@@ -130,31 +138,23 @@ type TurnChangesOptions struct {
 	OnOpenFile    func(FileChange)
 	OnOpenAll     func()
 	RenderPreview func(FileChange)
-}
-
-type turnChangesLocal struct {
-	initialized   bool
-	listWidth     float32
-	focusedRowKey string
-	countWidth    diffviewercore.CountWidthCache
-	identities    diffviewercore.IdentityCache
-}
-
-type turnChangesRowEnv struct {
-	state         *TurnChangesState
-	files         []FileChange
-	keys          []string
-	o             TurnChangesOptions
-	tok           theme.Tokens
-	iconPalette   icons.FileTypePalette
-	countWidth    float32
-	listWidth     float32
-	fontKey       diffviewercore.FontKey
-	hasKindColumn bool
-	trailingCount int
-	fallbackOpen  func(FileChange)
-	reduced       bool
-	disabled      bool
+	// Non-nil readers supply live values, taking precedence over static input.
+	FilesFunc                      func() []FileChange
+	TitleFunc                      func() string
+	TotalFunc                      func() *DiffStatsOptions
+	VisibleLimitFunc               func() int
+	PreviewHeightFunc              func() float32
+	StyleFunc                      func() codeblock.CodeStyle
+	ColorModeFunc                  func() codeblock.CodeColorMode
+	ThemeFunc                      func() *editor.Theme
+	ReduceMotionFunc, DisabledFunc func() bool
+	Disabled                       bool
+	// RevisionFunc signals changes to the presentation or buffers of a
+	// FileChange.Diff. It also retires outstanding presses.
+	RevisionFunc func() uint64
+	// OnStateChange receives an independent proposal. When supplied, the
+	// caller owns acceptance and calls Refresh after writing the shared state.
+	OnStateChange func(TurnChangesState)
 }
 
 func resolveTurnChangesTotal(files []FileChange, override *DiffStatsOptions) (DiffStatsOptions, bool) {
@@ -172,327 +172,308 @@ func resolveTurnChangesTotal(files []FileChange, override *DiffStatsOptions) (Di
 	return DiffStatsOptions{Added: added, Deleted: deleted, Status: StatsStatus(st), Variant: StatsNumbers}, true
 }
 
-func turnChangesTitle(c *ui.Context, count int, override string) string {
-	spec := diffviewercore.ResolveTurnTitle(count, override)
-	if spec.Literal != "" {
-		return spec.Literal
+// Refresh publishes direct field changes to mounted cards. The file
+// disclosure methods publish automatically.
+func (t *TurnChangesState) Refresh() {
+	if t != nil && t.revision != nil {
+		t.revision.Set(t.revision.Peek() + 1)
 	}
-	if spec.Key == "turnChangesTitle" {
-		return i18n.Text(c, spec.Key, map[string]any{"count": count})
-	}
-	return i18n.Text(c, spec.Key, nil)
 }
 
-// TurnChanges renders a compact, read-only turn changes summary card for the
-// end of a conversation turn. Key each card by its stable turn identity and
-// retain state outside View. A nil state renders all files open without a
-// card-level collapse or overflow toggle.
-func TurnChanges(c *ui.Context, state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	reduced := motion.Reduced(c, o.ReduceMotion)
-	hasState := state != nil
-	stateExpanded := hasState && state.Expanded
-	stateShowAll := hasState && state.ShowAll
-	preVis := diffviewercore.ResolveTurnVisibility(len(files), o.VisibleLimit, hasState, stateExpanded, stateShowAll, 0)
+type turnCard struct {
+	tokens                     ui.Reader[*theme.Tokens]
+	c                          *ui.Context
+	o                          TurnChangesOptions
+	state                      *TurnChangesState
+	files                      *ui.Memo[[]FileChange]
+	vis                        *ui.Memo[diffviewercore.TurnVisibility]
+	keys                       *ui.Memo[[]string]
+	index                      *ui.Memo[map[string]int]
+	title                      *ui.Memo[string]
+	countWidth                 *ui.Memo[float32]
+	kindColumn                 *ui.Memo[bool]
+	root, header, body, toggle ui.Element
+	disabled                   func() bool
+	focused                    string
+	trailing                   int
+	fallback                   func(FileChange)
+}
 
-	root := ui.Column(c).FillWidth().MinWidth(0).Gap(0).Clip().Role(ui.RoleGroup)
-	if tok.Traits.StrokeElevation {
-		frameState := theme.OLEDFrameRest
-		if preVis.Expanded && !root.IsDisabled() {
-			frameState = theme.OLEDFrameFocus
-		} else if root.Hovered() && !root.IsDisabled() {
-			frameState = theme.OLEDFrameHover
-		}
-		tok.ApplyOLEDFrame(root, tok.Radius.Card, frameState)
-	} else {
-		tok.ApplyPanel(root)
+func (t *turnCard) reduced() bool    { return value(t.o.ReduceMotion, t.o.ReduceMotionFunc) }
+func (t *turnCard) revision() uint64 { return value(0, t.o.RevisionFunc) }
+func (t *turnCard) expanded() bool   { return t.vis.Get().Expanded }
+func (t *turnCard) change(edit func(*TurnChangesState)) {
+	if t.state == nil || t.disabled() || value(t.o.Disabled, t.o.DisabledFunc) {
+		return
 	}
-	if tok.Traits.SuppressShadows {
-		root.NoShadow()
-	} else {
-		tok.Shadow.Subtle.Apply(root)
+	st := t.state
+	if t.o.OnStateChange != nil {
+		next := TurnChangesState{Expanded: st.Expanded, ShowAll: st.ShowAll, ExpandedFile: maps.Clone(st.ExpandedFile)}
+		edit(&next)
+		// Assigning the accepted proposal back to *state keeps the card's
+		// subscription, while the proposal's disclosure map stays separate.
+		next.revision = st.revision
+		t.o.OnStateChange(next)
+		return
 	}
+	edit(st)
+	st.Refresh()
+}
 
-	local := ui.Local(root, "turn-changes-local", func() turnChangesLocal { return turnChangesLocal{} })
-	headerHandle := handlepool.Local(c, root, "header-trigger")
-	toggleMoreHandle := handlepool.Local(c, root, "toggle-more")
-	title := turnChangesTitle(c, len(files), o.Title)
-	totalStats, hasTotal := resolveTurnChangesTotal(files, o.Total)
-	totalStats.Variant = StatsNumbers
-	if totalStats.Label == "" {
-		totalStats.Label = title
+// TurnChanges renders a retained summary. Use one state per turn and
+// window. Nil state displays all rows without disclosure controls.
+// FilesFunc supplies replacement snapshots. Rows retain identity across
+// reordering, count updates and equivalent snapshots.
+func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element {
+	c := ui.Current()
+	t := &turnCard{tokens: theme.TokensOf(), c: c, o: o, state: state, fallback: o.OnOpenDiff}
+	if t.fallback == nil {
+		t.fallback = o.OnOpenFile
 	}
-
-	target := float32(0)
-	if preVis.Expanded {
-		target = 1
+	if o.OnOpenDiff != nil {
+		t.trailing++
 	}
-	var progress float32
-	if !local.initialized || reduced || c.WindowHidden() {
-		progress = root.Jump("card-disclosure", target)
-		local.initialized = true
-	} else {
-		progress = root.AnimateTo("card-disclosure", target, turnChangesDisclosureMotion)
+	if o.OnOpenFile != nil {
+		t.trailing++
 	}
-	vis := diffviewercore.ResolveTurnVisibility(len(files), o.VisibleLimit, hasState, stateExpanded, stateShowAll, progress)
-
-	return root.Children(func() {
-		disabled := root.IsDisabled()
-		var header ui.Element
-		if vis.Disclosable {
-			// The section header discloses the whole group of file rows.
-			header = ui.ButtonBase(c.Key("header")).Bind(headerHandle).Expanded(vis.Expanded).Cursor(ui.CursorPointer)
-			tok.ConfigureFocusRing(header, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
-			header.OnClick(func() {
-				state.Expanded = !state.Expanded
-			})
-		} else {
-			header = ui.Row(c.Key("header")).Role(ui.RoleGroup)
+	if state != nil && state.revision == nil {
+		state.revision = ui.NewSignal(uint64(0))
+	}
+	if o.FilesFunc != nil {
+		files = nil
+	}
+	t.files = ui.NewMemoFunc(func() []FileChange { return slices.Clone(value(files, o.FilesFunc)) }, slices.Equal[[]FileChange])
+	t.vis = ui.NewMemo(func() diffviewercore.TurnVisibility {
+		expanded, all := false, false
+		if state != nil {
+			state.revision.Get()
+			expanded, all = state.Expanded, state.ShowAll
 		}
-		headerBg := tok.RestingSurface(tok.Surface.Base)
-		header.FillWidth().MinWidth(0).MinHeight(turnChangesHeaderMinHeight).
-			Padding(7, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
-			Background(headerBg).Label(title)
-		var totalStatusText string
-		var totalSummary diffviewercore.StatsValue
-		if hasTotal {
-			totalStatusText, totalSummary = resolveStatsValue(c, totalStats)
-			header.Value(totalSummary.PrefixedValue)
+		return diffviewercore.ResolveTurnVisibility(len(t.files.Get()), value(o.VisibleLimit, o.VisibleLimitFunc), state != nil, expanded, all, 0)
+	})
+	var ids diffviewercore.IdentityCache
+	t.keys = ui.NewMemoFunc(func() []string {
+		files := t.files.Get()
+		return slices.Clone(ids.Sync(len(files), func(i int) diffviewercore.IdentityInput {
+			f := files[i]
+			return diffviewercore.IdentityInput{ID: f.ID, Path: f.Path, PreviousPath: f.PreviousPath, Kind: diffviewercore.FileChangeKind(f.Kind)}
+		}))
+	}, slices.Equal[[]string])
+	t.index = ui.NewMemoFunc(func() map[string]int {
+		keys := t.keys.Get()
+		index := make(map[string]int, len(keys))
+		for i, key := range keys {
+			index[key] = i
 		}
-
-		if vis.Disclosable && !disabled && (header.Hovered() || header.Pressed()) {
-			fill := tok.Surface.Hover
-			if header.Pressed() {
-				fill = tok.Surface.Pressed
-			}
-			header.Background(fill)
+		return index
+	}, nil)
+	t.title = ui.NewMemo(func() string {
+		n := len(t.files.Get())
+		spec := diffviewercore.ResolveTurnTitle(n, value(o.Title, o.TitleFunc))
+		if spec.Literal != "" {
+			return spec.Literal
 		}
-		if reduced {
-			header.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-		} else {
-			header.Transition(ui.ElementTransition{Colors: true, Animation: &turnChangesHoverMotion})
-		}
-
-		header.Children(func() {
-			if vis.Disclosable {
-				arrow, rot := icons.ChevronRight(), 90*progress
-				if c.Direction() == ui.RightToLeft {
-					arrow, rot = icons.ChevronLeft(), -90*progress
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), spec.Key, map[string]any{"count": n})
+	})
+	t.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			if tok.Traits.StrokeElevation {
+				if t.expanded() {
+					return s.Of(tok.OLEDFrameStyle(tok.Radius.Card, theme.OLEDFrameFocus), s.Disabled(s.BorderColor(tok.OLEDFrameBorder(theme.OLEDFrameRest))))
 				}
-				chevronInk := tok.Text.Muted
-				if header.Hovered() || header.FocusVisible() || vis.Expanded {
-					chevronInk = tok.Text.Secondary
-				}
-				ui.Box(c.Key("card-chevron")).Size(14, 14).Shrink(0).Center().AccessHidden(true).Children(func() {
-					ui.Icon(c, arrow).Size(12, 12).TextColor(chevronInk).Rotate(rot).AccessHidden(true)
-				})
+				return s.Of(tok.OLEDFrameStyle(tok.Radius.Card, theme.OLEDFrameRest), s.Hover(s.BorderColor(tok.OLEDFrameBorder(theme.OLEDFrameHover))))
 			}
-			iconInk := tok.Text.Tertiary
-			if vis.Expanded || (vis.Disclosable && header.Hovered()) {
-				iconInk = tok.Text.Secondary
+			if tok.Traits.SuppressShadows {
+				return tok.PanelStyle()
 			}
-			ui.Icon(c.Key("card-icon"), icons.FileDiff()).Size(theme.IconSmall, theme.IconSmall).
-				Shrink(0).TextColor(iconInk).AccessHidden(true)
-
-			titleInk := tok.Text.Primary
-			if len(files) == 0 {
-				titleInk = tok.Text.Muted
-			}
-			ui.Text(c.Key("card-title"), title).FontSize(tok.Typography.Body).FontWeight(500).
-				TextColor(titleInk).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
-
-			if hasTotal {
-				ui.Row(c.Key("card-total")).Shrink(0).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					diffStatsWithValue(c.Key("stats"), totalStats, totalStatusText, totalSummary, &tok, tok.Diff)
-				})
-			}
-		})
-
-		clip := ui.Column(c.Key("body-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY()
-		bodyHadFocus := clip.FocusWithin()
-		if !vis.Expanded {
-			local.focusedRowKey = ""
-			if bodyHadFocus && vis.Disclosable && !disabled {
-				headerHandle.Focus(c)
-			}
-		}
-		if !vis.BodyVisible {
-			if len(files) == 0 {
-				local.identities.Sync(0, nil)
-			}
-			clip.Hidden(true)
-			return
-		}
-		clip.Disabled(!vis.Expanded).DimDisabled(false).AccessHidden(!vis.Expanded)
-
-		allKeys := local.identities.Sync(len(files), func(i int) diffviewercore.IdentityInput {
-			f := &files[i]
-			return diffviewercore.IdentityInput{
-				ID:           f.ID,
-				Path:         f.Path,
-				PreviousPath: f.PreviousPath,
-				Kind:         diffviewercore.FileChangeKind(f.Kind),
-			}
-		})
-		visibleFiles := files[:vis.VisibleCount]
-		visibleKeys := allKeys[:vis.VisibleCount]
-
-		fontKey := currentTurnChangesFontKey(c, &tok)
-		var bounds diffviewercore.CountBounds
-		for i := range visibleFiles {
-			bounds.Observe(visibleFiles[i].Stats.Added, visibleFiles[i].Stats.Deleted, diffviewercore.StatsStatus(visibleFiles[i].Stats.Status))
-		}
-		countWidth := local.countWidth.Resolve(fontKey, bounds, func(text string) float32 {
-			return measureCaptionText(c, &tok, text, 400, "tnum")
-		})
-		hasKindColumn := false
-		if !o.HideKindBadges {
-			for i := range visibleFiles {
-				if visibleFiles[i].Kind != FileModified {
-					hasKindColumn = true
-					break
-				}
-			}
-		}
-		trailingCount := 0
-		if o.OnOpenDiff != nil {
-			trailingCount++
-		}
-		if o.OnOpenFile != nil {
-			trailingCount++
-		}
-		fallbackOpen := o.OnOpenDiff
-		if fallbackOpen == nil {
-			fallbackOpen = o.OnOpenFile
-		}
-
-		// Share one per-frame environment pointer across all rows so row
-		// rendering and click closures never copy TurnChangesOptions or Tokens.
-		rowEnv := turnChangesRowEnv{
-			state:         state,
-			files:         visibleFiles,
-			keys:          visibleKeys,
-			o:             o,
-			tok:           tok,
-			iconPalette:   icons.NewFileTypePalette(tok, tok.Text.Muted),
-			countWidth:    countWidth,
-			listWidth:     local.listWidth,
-			fontKey:       fontKey,
-			hasKindColumn: hasKindColumn,
-			trailingCount: trailingCount,
-			fallbackOpen:  fallbackOpen,
-			reduced:       reduced,
-			disabled:      disabled || !vis.Expanded,
-		}
-
-		var inner ui.Element
-		clip.Children(func() {
-			if vis.Disclosable && vis.Expanded {
-				c.OnShortcut(0, ui.KeyEscape, func() {
-					state.Expanded = false
-					headerHandle.Focus(c)
-				})
-			}
-			bodyBg := tok.RestingSurface(tok.Surface.Subtle)
-			inner = ui.Column(c.Key("body-inner")).FillWidth().MinWidth(0).Shrink(0).Gap(0).
-				Background(bodyBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-			svc := c.Services()
-			inner.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-				if diffviewercore.ListWidthChanged(local.listWidth, r.W) {
-					local.listWidth = r.W
-					svc.Invalidate()
+			return s.Of(tok.PanelStyle(), tok.Shadow.Subtle.Attr())
+		}))
+	t.disabled = disabledProbe(t.root, nil)
+	hidden := c.WindowHidden()
+	t.root.Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(func() bool { return hidden.Get() || value(o.Disabled, o.DisabledFunc) }).Children(func() {
+			ui.DynamicOn(func() bool { return t.vis.Get().Disclosable }, t.mountHeader)
+			ui.Watch(t.expanded, func(on, was bool) {
+				if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.disabled() {
+					t.header.Focus()
 				}
 			})
-			inner.Children(func() {
-				nextFocusedRow := ""
-				for i := range visibleFiles {
-					if renderTurnChangesRow(c, &rowEnv, i) {
-						nextFocusedRow = visibleKeys[i]
+			ui.Show(t.expanded, t.mountBody)
+		})
+	})
+	return t.root
+}
+
+func (t *turnCard) mountHeader(disclosable bool) {
+	total := ui.NewMemo(func() statsReading {
+		o, ok := resolveTurnChangesTotal(t.files.Get(), value(t.o.Total, t.o.TotalFunc))
+		if !ok {
+			return statsReading{}
+		}
+		o.Variant = StatsNumbers
+		if o.Label == "" {
+			o.Label = t.title.Get()
+		}
+		return reading(o, i18n.ResolveLocaleIn(t.c))
+	})
+	if disclosable {
+		t.header = t.trigger(t.title.Get).Expanded(t.expanded)
+		bindAction(t.header, t.revision, func() { t.change(func(st *TurnChangesState) { st.Expanded = !st.Expanded }) })
+	} else {
+		t.header = ui.Row().Role(ui.RoleGroup).Label(t.title)
+	}
+	t.header.Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(turnChangesHeaderMinHeight), s.Padding(7, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			bg := s.Background(tok.RestingSurface(tok.Surface.Base))
+			if !disclosable {
+				return bg
+			}
+			return s.Of(bg, s.Hover(s.Background(tok.Surface.Hover)), s.Pressed(s.Background(tok.Surface.Pressed)), s.Disabled(bg))
+		}), motion.Animate(motion.ColorTransition(theme.DurationFast), t.reduced)).
+		Value(func() string { return total.Get().summary.PrefixedValue }).Children(func() {
+		if disclosable {
+			t.chevron(t.expanded)
+		}
+		ui.Icon(icons.FileDiff()).AccessHidden(true).Style(s.Size(theme.IconSmall), s.Shrink(0), theme.Style(func(tok *theme.Tokens) s.Attr {
+			if t.expanded() {
+				return s.TextColor(tok.Text.Secondary)
+			}
+			return s.TextColor(tok.Text.Tertiary)
+		}))
+		ui.Text(t.title).AccessHidden(true).Style(s.FontWeight(500), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
+			ink := tok.Text.Primary
+			if len(t.files.Get()) == 0 {
+				ink = tok.Text.Muted
+			}
+			return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(ink))
+		}))
+		ui.Show(func() bool { return total.Get().label != "" }, func() { statsView(total, false, nil).Style(s.Shrink(0)).AccessHidden(true) })
+	})
+}
+
+func (t *turnCard) trigger(name func() string) ui.Element {
+	return button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: t.reduced}, Content: func() {}}).
+		Style(s.Height(s.Auto), s.Direction(s.Horizontal), s.Justify(s.Start), s.BorderWidth(0), s.Radius(0), s.Padding(0), s.MinWidth(0)).FocusRingOffset(-3)
+}
+
+func (t *turnCard) chevron(on func() bool) {
+	ui.Box().Style(s.Size(14), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+		ui.Icon(func() *ui.SVG {
+			if t.c.Direction() == ui.RightToLeft {
+				return icons.ChevronLeft()
+			}
+			return icons.ChevronRight()
+		}).
+			Style(s.Size(12), s.Rotate(func() float32 {
+				if !on() {
+					return 0
+				}
+				if t.c.Direction() == ui.RightToLeft {
+					return -90
+				}
+				return 90
+			}),
+				motion.Animate(motion.PoseTransition(turnChangesDisclosureMotion), t.reduced),
+				theme.Style(func(tok *theme.Tokens) s.Attr {
+					if on() {
+						return s.TextColor(tok.Text.Secondary)
+					}
+					return s.TextColor(tok.Text.Muted)
+				}))
+	})
+}
+
+func (t *turnCard) disclosure(preview bool) ui.Element {
+	tr := &ui.Transition{Animation: turnChangesDisclosureMotion, Opacity: true, ClipInset: true}
+	cut := s.ClipInset(s.Inset{Bottom: 100, Percent: true})
+	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			bg := tok.Surface.Subtle
+			if preview {
+				bg = tok.Surface.Inset
+			}
+			return s.Of(s.Background(tok.RestingSurface(bg)), s.BorderColor(tok.Border.Hairline))
+		}), s.Enter(s.Opacity(0), cut), s.Exit(s.Opacity(0), cut), motion.Animate(tr, t.reduced))
+}
+
+func (t *turnCard) mountBody() {
+	t.body = t.disclosure(false)
+	t.focused = ""
+	t.body.OnKey(func(k ui.KeyEvent) bool {
+		if k.Mods != 0 || k.Key != ui.KeyEscape || !t.vis.Peek().Disclosable {
+			return false
+		}
+		t.change(func(st *TurnChangesState) { st.Expanded = false })
+		return true
+	})
+	t.body.Children(func() {
+		keys := ui.NewMemoFunc(func() []string {
+			all := t.keys.Get()
+			return all[:min(len(all), t.vis.Get().VisibleCount)]
+		}, slices.Equal[[]string])
+		var widths diffviewercore.CountWidthCache
+		tok := theme.TokensOf()
+		t.countWidth = ui.NewMemo(func() float32 {
+			var b diffviewercore.CountBounds
+			files := t.files.Get()
+			for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
+				b.Observe(f.Stats.Added, f.Stats.Deleted, diffviewercore.StatsStatus(f.Stats.Status))
+			}
+			ty := tok.Get().Typography
+			return widths.Resolve(t.fontKey(ty.Caption), b, func(text string) float32 { return t.measure(text, ty.Caption, 400, "tnum") })
+		})
+		t.kindColumn = ui.NewMemo(func() bool {
+			files := t.files.Get()
+			if !t.o.HideKindBadges {
+				for _, f := range files[:min(len(files), t.vis.Get().VisibleCount)] {
+					if f.Kind != FileModified {
+						return true
 					}
 				}
-
-				footerFocused := false
-				if (vis.HasOverflow && state != nil) || o.OnOpenAll != nil {
-					footerFocused = renderTurnChangesFooter(c, state, toggleMoreHandle, vis.HiddenCount, vis.HasOverflow, vis.ShowingAll, o.OnOpenAll, &tok, reduced)
-				}
-
-				switch diffviewercore.ResolveTurnFocusRecovery(
-					allKeys,
-					vis.VisibleCount,
-					local.focusedRowKey,
-					vis.Expanded,
-					disabled,
-					bodyHadFocus,
-					footerFocused,
-					vis.HasOverflow,
-					hasState,
-					vis.Disclosable,
-				) {
-				case diffviewercore.FocusRecoverToggleMore:
-					toggleMoreHandle.Focus(c)
-				case diffviewercore.FocusRecoverHeader:
-					headerHandle.Focus(c)
-				}
-				local.focusedRowKey = nextFocusedRow
-			})
+			}
+			return false
 		})
-		if progress < 1 {
-			clip.Height(progress * inner.LayoutBounds().H)
-		}
-		inner.Opacity(vis.BodyOpacity)
+		ui.WatchFunc(keys.Get, func(_, prev []string) {
+			if prev == nil || t.focused == "" || !t.body.FocusWithin() {
+				return
+			}
+			vis := t.vis.Peek()
+			switch diffviewercore.ResolveTurnFocusRecovery(t.keys.Peek(), vis.VisibleCount, t.focused, vis.Expanded, t.disabled(), true, false, vis.HasOverflow, t.state != nil, vis.Disclosable) {
+			case diffviewercore.FocusRecoverHeader:
+				t.header.Focus()
+			case diffviewercore.FocusRecoverToggleMore:
+				t.toggle.Focus()
+			}
+		}, slices.Equal[[]string])
+		ui.For(keys, func(key string) string { return key }, t.row)
+		ui.Show(func() bool { return t.vis.Get().HasOverflow || t.o.OnOpenAll != nil }, t.footer)
 	})
 }
 
-func renderTurnChangesFooter(
-	c *ui.Context,
-	state *TurnChangesState,
-	toggleMoreHandle *ui.Handle,
-	hiddenCount int,
-	hasOverflow bool,
-	showingAll bool,
-	onOpenAll func(),
-	tok *theme.Tokens,
-	reduced bool,
-) bool {
-	footer := ui.Row(c.Key("card-footer")).FillWidth().MinWidth(0).MinHeight(turnChangesFooterMinHeight).
-		Padding(theme.SpaceMicro, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
-		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-	footerFocused := footer.FocusWithin()
-	footer.Children(func() {
-		style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: reduced}
-		if hasOverflow && state != nil {
-			key := diffviewercore.ResolveShowMoreKey(showingAll, hiddenCount)
-			var label string
-			var icon *ui.SVG
-			if showingAll {
-				label = i18n.Text(c, key, nil)
-				icon = icons.ChevronUp()
-			} else {
-				if key == "turnChangesShowMore" {
-					label = i18n.Text(c, key, map[string]any{"count": hiddenCount})
-				} else {
-					label = i18n.Text(c, key, nil)
+func (t *turnCard) action(text func() string, icon func() *ui.SVG) ui.Element {
+	return button.Button(text, button.Options{IconFunc: icon, Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: t.reduced}}).
+		Style(s.Height(diffviewercore.RowActionSize), s.Padding(0, theme.SpaceInline), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) })).FocusRingOffset(-1)
+}
+
+func (t *turnCard) footer() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(turnChangesFooterMinHeight), s.Padding(theme.SpaceMicro, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center),
+		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), theme.Style(func(tok *theme.Tokens) s.Attr { return s.BorderColor(tok.Border.Hairline) })).Children(func() {
+		ui.Show(func() bool { return t.vis.Get().HasOverflow }, func() {
+			t.toggle = t.action(func() string {
+				vis := t.vis.Get()
+				key := diffviewercore.ResolveShowMoreKey(vis.ShowingAll, vis.HiddenCount)
+				return i18n.TextFor(i18n.ResolveLocaleIn(t.c), key, map[string]any{"count": vis.HiddenCount})
+			}, func() *ui.SVG {
+				if t.vis.Get().ShowingAll {
+					return icons.ChevronUp()
 				}
-				icon = icons.ChevronDown()
-			}
-			toggle := button.Button(c.Key("toggle-more"), label, button.Options{
-				Icon:  icon,
-				Style: style,
-			}).Bind(toggleMoreHandle).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
-			tok.ConfigureFocusRing(toggle, false).FocusRingOffset(-1)
-			toggle.OnClick(func() {
-				state.ShowAll = !state.ShowAll
+				return icons.ChevronDown()
 			})
-		}
-		ui.Spacer(c)
-		if onOpenAll != nil {
-			openAll := button.Button(c.Key("open-all"), i18n.Text(c, "turnChangesOpenAll", nil), button.Options{
-				Icon:  icons.FileDiff(),
-				Style: style,
-			}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption)
-			tok.ConfigureFocusRing(openAll, false).FocusRingOffset(-1)
-			openAll.OnClick(onOpenAll)
+			bindAction(t.toggle, t.revision, func() { t.change(func(st *TurnChangesState) { st.ShowAll = !st.ShowAll }) })
+		})
+		ui.Spacer()
+		if t.o.OnOpenAll != nil {
+			bindAction(t.action(label("turnChangesOpenAll"), icons.FileDiff), t.revision, t.o.OnOpenAll)
 		}
 	})
-	return footerFocused
 }

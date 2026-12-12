@@ -1,0 +1,214 @@
+package diffviewer
+
+import (
+	"reflect"
+	"slices"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+)
+
+type panelRenderers struct {
+	find      func(ui.Element, *editor.FindBar)
+	line      func(ui.Element, *editor.GoToLineBar)
+	separator func(ui.Element, *editor.DiffSeparator)
+}
+
+// A source may also be mounted in a full viewer. Unwrap only the hooks
+// still owned by that viewer, leaving later host replacements intact.
+func hostRenderers(d *editor.DiffState) panelRenderers {
+	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
+	if v := mounted[d]; v != nil {
+		p := &v.panels
+		if reflect.ValueOf(r.find) == reflect.ValueOf(p.installed.find) {
+			r.find = p.host.find
+		}
+		if reflect.ValueOf(r.line) == reflect.ValueOf(p.installed.line) {
+			r.line = p.host.line
+		}
+		if reflect.ValueOf(r.separator) == reflect.ValueOf(p.installed.separator) {
+			r.separator = p.host.separator
+		}
+	}
+	return r
+}
+
+// Each side has its own native panel. Keep only mounted parts, including
+// while their default controls are suspended out of view.
+type panels struct {
+	host, installed panelRenderers
+	find            *ui.Signal[[]*editor.FindBar]
+	line            *ui.Signal[[]*editor.GoToLineBar]
+	blocked         *ui.Signal[bool]
+	epoch           *ui.Signal[uint64]
+}
+
+func (p *panels) init() {
+	p.find = ui.NewSignalFunc[[]*editor.FindBar](nil, nil).OwnedWrite()
+	p.line = ui.NewSignalFunc[[]*editor.GoToLineBar](nil, nil).OwnedWrite()
+	p.blocked = ui.NewSignal(false)
+	p.epoch = ui.NewSignal(uint64(0))
+}
+
+func register[T comparable](list *ui.Signal[[]T], item T) {
+	list.Set(append(slices.Clone(list.Peek()), item))
+	ui.OnCleanup(func() {
+		list.Set(slices.DeleteFunc(slices.Clone(list.Peek()), func(i T) bool { return item == i }))
+	})
+}
+
+func (v *viewer) togglePanel(cmd editor.Command) {
+	find, line := v.panels.find.Peek(), v.panels.line.Peek()
+	for _, f := range find {
+		f.Close()
+	}
+	for _, g := range line {
+		g.Close()
+	}
+	if cmd == editor.Find && len(find) == 0 || cmd == editor.GoToLine && len(line) == 0 {
+		v.d.Run(cmd)
+	}
+}
+
+// Dynamic replacement can mount a new view before retiring the previous
+// one. Release its hooks before capturing the host callbacks again.
+var mounted = make(map[*editor.DiffState]*viewer)
+
+func (v *viewer) install() {
+	d := v.d
+	if old := mounted[d]; old != nil {
+		old.release()
+	}
+	v.panels.host = hostRenderers(d)
+	mounted[d] = v
+	hunk := d.RenderHunkActions
+	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
+		register(v.panels.find, f)
+		if find := v.panels.host.find; find != nil {
+			find(bar, f)
+			return
+		}
+		v.findBar(bar, f)
+	}
+	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
+		register(v.panels.line, g)
+		if line := v.panels.host.line; line != nil {
+			line(bar, g)
+			return
+		}
+		v.lineBar(bar, g)
+	}
+	if v.panels.host.separator == nil {
+		d.RenderSeparator = v.separator
+	}
+	v.hunk.render = hunk
+	d.RenderHunkActions = v.observeHunk
+	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
+	installedHunk := reflect.ValueOf(d.RenderHunkActions)
+	var installedFont string
+	v.release = func() {
+		if mounted[d] != v {
+			return
+		}
+		r := hostRenderers(d)
+		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
+		delete(mounted, d)
+		if reflect.ValueOf(d.RenderHunkActions) == installedHunk {
+			d.RenderHunkActions = hunk
+		}
+		if d.Font.Family == installedFont {
+			d.Font.Family = ""
+		}
+	}
+	ui.OnCleanup(v.release)
+	ui.Watch(v.app.Get, func(a, prev *appearance) {
+		if mounted[d] != v {
+			return
+		}
+		if d.Font.Family == "" || d.Font.Family == installedFont {
+			d.Font.Family = a.font
+			installedFont = a.font
+		}
+		d.Theme = a.syntax
+		if prev != nil {
+			d.Refresh()
+		}
+	})
+}
+
+func (v *viewer) findBar(bar ui.Element, f *editor.FindBar) {
+	v.panel(bar, "codeBlockFind", func() { codechrome.FindBar(bar, f) })
+}
+
+func (v *viewer) lineBar(bar ui.Element, g *editor.GoToLineBar) {
+	v.panel(bar, "codeEditorGoToLine", func() { codechrome.GoToLine(bar, g) })
+}
+
+func (v *viewer) panel(bar ui.Element, key string, build func()) {
+	bar.Role(ui.RoleToolbar).Label(label(key))
+	ui.Show(func() bool { return !v.panels.blocked.Get() }, func() {
+		ui.DynamicOn(v.panels.epoch.Get, func(uint64) { build() })
+	})
+}
+
+func (v *viewer) bindPanels(input ui.Element) {
+	p := &v.panels
+	visible := input.InView(ui.InViewOptions{})
+	hidden := v.c.WindowHidden()
+	var down, space, pending bool
+	ui.Watch(func() bool {
+		return hidden.Get() || v.inherited.Get() || value(v.o.Disabled, v.o.DisabledFunc) ||
+			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
+	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
+	ui.Watch(p.blocked.Get, func(next, prev bool) {
+		if !next && prev {
+			v.d.Refresh()
+		}
+	})
+	ui.Watch(v.config.Get, func(next, prev viewConfig) {
+		if prev.old != nil && (down || space || next.editable != prev.editable) {
+			down, space = false, false
+			p.epoch.Set(p.epoch.Peek() + 1)
+		}
+	})
+	input.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputCompose:
+			v.composing = ev.Text != ""
+		case ui.InputText:
+			v.composing = false
+		}
+		if len(p.line.Peek())+len(p.find.Peek()) == 0 {
+			down, space = false, false
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			down = ev.Button == 0
+		case ui.InputPointerUp:
+			down = false
+		case ui.InputKeyDown:
+			if ev.Key == ui.KeySpace && !ev.Repeat {
+				space = !v.c.FocusTakesText()
+			}
+			if ev.Key == ui.KeyEnter {
+				ui.Flush()
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				space = false
+			}
+		case ui.InputText:
+			if !pending {
+				pending = true
+				v.c.Post(func() {
+					pending = false
+					if input.Valid() {
+						ui.Flush()
+					}
+				})
+			}
+		}
+	})
+}

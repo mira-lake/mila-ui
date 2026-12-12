@@ -2,63 +2,36 @@ package diffviewer
 
 import (
 	"math"
+	"reflect"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type turnChangesRowLocal struct {
-	initialized bool
-	measure     diffviewercore.RowMeasureCache
+func (t *turnCard) fontKey(size float32) diffviewercore.FontKey {
+	return diffviewercore.FontKey{Font: t.tokens.Get().Typography.UIFont, FontSize: size, Zoom: t.c.Zoom()}
 }
 
-func currentTurnChangesFontKey(c *ui.Context, tok *theme.Tokens) diffviewercore.FontKey {
-	return diffviewercore.FontKey{
-		Font:     tok.Typography.UIFont,
-		FontSize: tok.Typography.Body,
-		Zoom:     c.Zoom(),
-	}
-}
-
-// measureCaptionText returns the rounded width in DIPs for a single-line caption.
-func measureCaptionText(c *ui.Context, tok *theme.Tokens, text string, weight int, features string) float32 {
+func (t *turnCard) measure(text string, size float32, weight s.Weight, features string) float32 {
 	if text == "" {
 		return 0
 	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:     text,
-		Size:     tok.Typography.Caption,
-		Weight:   weight,
-		Features: features,
-	})
-	return float32(math.Ceil(float64(w)))
+	l := t.c.ShapeText(text, s.Of(s.Font(t.tokens.Get().Typography.UIFont), s.FontSize(size), s.FontWeight(weight), s.FontFeatures(features)), 0)
+	return float32(math.Ceil(float64(l.Width)))
 }
 
-// measureLabelText returns the rounded width in DIPs for a single-line row label.
-func measureLabelText(c *ui.Context, tok *theme.Tokens, text string, weight int) float32 {
-	if text == "" {
-		return 0
-	}
-	w, _ := c.MeasureText(0, ui.Span{
-		Text:   text,
-		Size:   tok.Typography.Label,
-		Weight: weight,
-	})
-	return float32(math.Ceil(float64(w)))
-}
-
-func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink ui.Color, show bool) {
+func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint theme.Tint) (glyph, tip string, ink s.Color, show bool) {
 	spec := diffviewercore.ClassifyChangeKind(diffviewercore.FileChangeKind(f.Kind), f.PreviousPath)
 	if !spec.Show {
-		return "", "", ui.Color{}, false
+		return "", "", s.Color{}, false
 	}
 	var base theme.Tone
 	switch spec.Tone {
@@ -69,9 +42,9 @@ func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint t
 	case diffviewercore.KindToneInfo:
 		base = tok.Status.Info
 	}
-	tip = i18n.Text(c, spec.TipKey, nil)
+	tip = i18n.TextFor(i18n.ResolveLocaleIn(c), spec.TipKey, nil)
 	if spec.HasPreviousPath {
-		tip += " · " + i18n.Text(c, "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
+		tip += " · " + i18n.TextFor(i18n.ResolveLocaleIn(c), "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
 	}
 	return spec.Glyph, tip, tok.TintTone(base, tint).Text, true
 }
@@ -79,7 +52,7 @@ func changeKindBadgeInfo(c *ui.Context, f *FileChange, tok *theme.Tokens, tint t
 func fileChangeTooltip(c *ui.Context, f *FileChange) string {
 	lit, needsRenamedFrom := diffviewercore.ResolveFileTooltip(diffviewercore.FileChangeKind(f.Kind), f.Path, f.PreviousPath)
 	if needsRenamedFrom {
-		return i18n.Text(c, "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "turnChangesRenamedFrom", map[string]any{"path": f.PreviousPath})
 	}
 	return lit
 }
@@ -87,10 +60,53 @@ func fileChangeTooltip(c *ui.Context, f *FileChange) string {
 type readOnlyPreview struct {
 	diff           editor.DiffState
 	srcOld, srcNew *editor.Buffer
+	srcSplit       float32
+	renderers      panelRenderers
+	dirty          bool
+}
+
+// A native part may stay open across revisions. Replace just its contents
+// when the host changes the renderer, preserving the native editor, its
+// query and its scroll position. Isolate styles and handlers in a fresh box.
+func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), fallback func(*viewer, ui.Element, *T), fill bool) func(ui.Element, *T) {
+	return func(_ ui.Element, part *T) {
+		v := mounted[&p.diff]
+		if v == nil {
+			return
+		}
+		ui.DynamicOn(func() reflect.Value {
+			v.config.Get()
+			return reflect.ValueOf(*read)
+		}, func(reflect.Value) {
+			slot := ui.Box()
+			if fill {
+				slot.Style(s.Size(s.Fill))
+			}
+			slot.Children(func() {
+				if render := *read; render != nil {
+					render(slot, part)
+				} else {
+					fallback(v, slot, part)
+				}
+			})
+		})
+	}
+}
+
+func previewField[T comparable](p *readOnlyPreview, dst *T, value T) {
+	if *dst != value {
+		*dst = value
+		p.dirty = true
+	}
 }
 
 func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	dst := &p.diff
+	p.renderers = hostRenderers(src)
+	if p.srcSplit != src.SplitPercent || p.srcOld != src.Old || p.srcNew != src.New {
+		p.dirty = true
+		p.srcSplit, dst.SplitPercent = src.SplitPercent, src.SplitPercent
+	}
 	// DiffViewer owns the empty buffer for a missing side until the caller
 	// replaces that side. Reassigning nil would reset the reading position.
 	if p.srcOld != src.Old {
@@ -99,28 +115,34 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	if p.srcNew != src.New {
 		p.srcNew, dst.New = src.New, src.New
 	}
-	dst.Layout = src.Layout
-	dst.SplitPercent = src.SplitPercent
-	dst.Inline = src.Inline
-	dst.Indicators = src.Indicators
-	dst.ContextLines = src.ContextLines
-	dst.ExpansionLines = src.ExpansionLines
-	dst.ExpandUnchanged = src.ExpandUnchanged
-	dst.NoBackground = src.NoBackground
-	dst.NoLineNumbers = src.NoLineNumbers
-	dst.Wrap = src.Wrap
-	dst.FitContent = src.FitContent
-	dst.ScrollPastEnd = src.ScrollPastEnd
-	dst.KeepScrollbars = src.KeepScrollbars
-	dst.NoScrollbars = src.NoScrollbars
-	dst.Font = src.Font
-	dst.LineHeight = src.LineHeight
-	dst.TabSize = src.TabSize
+	previewField(p, &dst.Layout, src.Layout)
+	previewField(p, &dst.Inline, src.Inline)
+	previewField(p, &dst.Indicators, src.Indicators)
+	previewField(p, &dst.ContextLines, src.ContextLines)
+	previewField(p, &dst.ExpansionLines, src.ExpansionLines)
+	previewField(p, &dst.ExpandUnchanged, src.ExpandUnchanged)
+	previewField(p, &dst.NoBackground, src.NoBackground)
+	previewField(p, &dst.NoLineNumbers, src.NoLineNumbers)
+	previewField(p, &dst.Wrap, src.Wrap)
+	previewField(p, &dst.FitContent, src.FitContent)
+	previewField(p, &dst.ScrollPastEnd, src.ScrollPastEnd)
+	previewField(p, &dst.KeepScrollbars, src.KeepScrollbars)
+	previewField(p, &dst.NoScrollbars, src.NoScrollbars)
+	// Leave the resolved font family in place on unrelated revisions.
+	font := src.Font
+	if font.Family == "" {
+		if v := mounted[dst]; v != nil {
+			font.Family = v.app.Peek().font
+		}
+	}
+	previewField(p, &dst.Font, font)
+	previewField(p, &dst.LineHeight, src.LineHeight)
+	previewField(p, &dst.TabSize, src.TabSize)
+	// The host can edit the same annotation slice between revisions.
+	p.dirty = p.dirty || len(dst.Annotations) != 0 || len(src.Annotations) != 0
 	dst.Annotations = src.Annotations
 	dst.RenderAnnotation = src.RenderAnnotation
-	dst.RenderSeparator = src.RenderSeparator
-	dst.RenderFindBar = src.RenderFindBar
-	dst.RenderGoToLine = src.RenderGoToLine
+
 	dst.Editable = false
 	dst.HunkActions = false
 	dst.Bindings = nil
@@ -131,361 +153,287 @@ func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	dst.RenderGutterButton = nil
 }
 
-func renderTurnChangesRow(c *ui.Context, env *turnChangesRowEnv, index int) bool {
-	f := &env.files[index]
-	rowKey := env.keys[index]
-	tok := &env.tok
+type turnRow struct {
+	*turnCard
+	key             string
+	file            *ui.Memo[FileChange]
+	name, detail    *ui.Memo[string]
+	stats           *ui.Memo[statsReading]
+	canExpand, open *ui.Memo[bool]
+	trigger         ui.Element
+}
 
-	c.Key(keyutil.SafeKey("tc-row-", rowKey))
-	rowRoot := ui.Column(c).FillWidth().MinWidth(0).Gap(0)
-	if index > 0 {
-		rowRoot.BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-	}
-	rowFocused := rowRoot.FocusWithin()
-	local := ui.Local(rowRoot, "row-local", func() turnChangesRowLocal { return turnChangesRowLocal{} })
-	rowTriggerHandle := handlepool.Local(c, rowRoot, "row-trigger")
-
-	hasInline := env.o.RenderPreview != nil || f.Diff != nil
-	canExpand := hasInline && env.state != nil
-	rowOpen := canExpand && env.state.FileExpanded(rowKey)
-	target := float32(0)
-	if rowOpen {
-		target = 1
-	}
-	var progress float32
-	if !local.initialized || env.reduced || c.WindowHidden() {
-		progress = rowRoot.Jump("row-disclosure", target)
-		local.initialized = true
-	} else {
-		progress = rowRoot.AnimateTo("row-disclosure", target, turnChangesDisclosureMotion)
-	}
-
-	splitName, dir := diffviewercore.SplitChangePath(f.Path)
-	name := diffviewercore.ResolveRowDisplayName(splitName, f.ID, index)
-	tooltip := fileChangeTooltip(c, f)
-	var kindGlyph, kindTip string
-	var kindInk ui.Color
-	var showKind bool
-	if env.hasKindColumn {
-		kindGlyph, kindTip, kindInk, showKind = changeKindBadgeInfo(c, f, tok, env.o.BadgeTint)
-	}
-
-	rowInteractive := !env.disabled && (canExpand || env.fallbackOpen != nil)
-
-	nameW, dirW, displayDir, dirCut := local.measure.Resolve(
-		env.fontKey,
-		name,
-		dir,
-		env.listWidth,
-		env.countWidth,
-		theme.SpaceInline,
-		env.trailingCount,
-		env.o.HideFileIcons,
-		env.hasKindColumn,
-		func(s string) float32 { return measureLabelText(c, tok, s, 600) },
-		func(s string) float32 { return measureCaptionText(c, tok, s, 400, "") },
-	)
-
-	rowRoot.Children(func() {
-		restBg := tok.Surface.Subtle
-		if rowOpen {
-			restBg = tok.Surface.Base
+func (t *turnCard) row(key string) {
+	r := &turnRow{turnCard: t, key: key}
+	index := func() int {
+		if i, ok := t.index.Get()[key]; ok {
+			return i
 		}
-		restBg = tok.RestingSurface(restBg)
-		bar := ui.Row(c.Key("bar")).FillWidth().MinWidth(0).MinHeight(diffviewercore.RowMinHeight).
-			Padding(0, theme.SpaceControl).Gap(theme.SpaceInline).AlignItems(ui.Center).
-			Background(restBg)
-		barHovered := rowInteractive && bar.Hovered()
-		if env.reduced {
-			bar.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-		} else {
-			bar.Transition(ui.ElementTransition{Colors: true, Animation: &turnChangesHoverMotion})
+		return -1
+	}
+	r.file = ui.NewMemo(func() FileChange {
+		files, i := t.files.Get(), index()
+		if i < 0 || i >= len(files) {
+			return FileChange{}
 		}
-
-		triggerHovered, triggerPressed, actionHovered := false, false, false
-
-		bar.Children(func() {
-			var trigger ui.Element
-			if canExpand || env.fallbackOpen != nil {
-				// The row trigger spans the file summary while its actions stay separate.
-				trigger = ui.ButtonBase(c.Key("trigger")).Bind(rowTriggerHandle).Cursor(ui.CursorPointer)
-				if canExpand {
-					trigger.Expanded(rowOpen)
-				}
-				tok.ConfigureFocusRing(trigger, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 1)
-				triggerHovered = rowInteractive && trigger.Hovered()
-				triggerPressed = rowInteractive && trigger.Pressed()
-			} else {
-				trigger = ui.Row(c.Key("trigger")).Role(ui.RoleGroup)
-			}
-			rowHot := barHovered || triggerHovered
-			rowStatusText, rowSummary := resolveStatsValue(c, f.Stats)
-			trigger.Grow(1).MinWidth(0).MinHeight(diffviewercore.RowMinHeight).
-				Padding(theme.SpaceMicro, 0).Gap(theme.SpaceInline).
-				AlignItems(ui.Center).
-				Label(name).Value(rowSummary.PrefixedValue).Description(tooltip)
-
-			if canExpand {
-				state := env.state
-				keyCopy := rowKey
-				trigger.OnClick(func() {
-					state.ToggleFile(keyCopy)
-				})
-			} else if env.fallbackOpen != nil {
-				openFn := env.fallbackOpen
-				fileCopy := *f
-				trigger.OnClick(func() {
-					openFn(fileCopy)
-				})
-			}
-
-			var nameEl, dirEl ui.Element
-			trigger.Children(func() {
-				// Reserve a uniform leading marker slot so filenames and file-type
-				// icons remain vertically aligned across expandable and non-text rows.
-				ui.Box(c.Key("chevron-slot")).Size(14, 14).Shrink(0).Center().AccessHidden(true).Children(func() {
-					if canExpand {
-						arrow, rot := icons.ChevronRight(), 90*progress
-						if c.Direction() == ui.RightToLeft {
-							arrow, rot = icons.ChevronLeft(), -90*progress
-						}
-						ink := tok.Text.Muted
-						if rowHot || trigger.FocusVisible() || rowOpen {
-							ink = tok.Text.Primary
-						}
-						ui.Icon(c, arrow).Size(12, 12).TextColor(ink).Rotate(rot).AccessHidden(true)
-					} else {
-						ui.Box(c).Size(4, 4).Radius(theme.RadiusPill).Background(tok.Border.Strong).AccessHidden(true)
-					}
-				})
-
-				if !env.o.HideFileIcons {
-					ui.Box(c.Key("file-icon")).Size(16, 16).Shrink(0).Center().AccessHidden(true).Children(func() {
-						env.iconPalette.DrawFile(c, f.Path, 14, env.o.IconTint)
-					})
-				}
-
-				dirInk := tok.Text.Muted
-				if rowHot || rowOpen {
-					dirInk = tok.Text.Secondary
-				}
-				ui.Row(c.Key("identity")).Grow(1).MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-					nameEl = ui.Text(c.Key("name"), name).FontSize(tok.Typography.Label).FontWeight(600).
-						TextColor(tok.Text.Primary).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
-					if displayDir != "" {
-						nameEl.Shrink(0).MaxWidthPercent(70)
-						dirEl = ui.Text(c.Key("dir"), displayDir).FontSize(tok.Typography.Caption).
-							TextColor(dirInk).Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").AccessHidden(true)
-					} else {
-						nameEl.Grow(1).Shrink(1)
-					}
-				})
-
-				rowStats := f.Stats
-				rowStats.Variant = StatsNumbers
-				rowStats.CountWidth = env.countWidth
-				if rowStats.Label == "" {
-					rowStats.Label = name
-				}
-				ui.Row(c.Key("stats")).Shrink(0).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-					diffStatsWithValue(c.Key("diff-stats"), rowStats, rowStatusText, rowSummary, tok, tok.Diff)
-				})
-
-				if env.hasKindColumn {
-					// Fixed narrow borderless slot between statistics and trailing actions
-					// keeps both the left reading flow and right numeric columns straight.
-					slot := ui.Box(c.Key("kind")).Size(diffviewercore.KindSlotWidth, 18).Shrink(0).Center().AccessHidden(true)
-					if showKind {
-						slot.Tooltip(kindTip).Children(func() {
-							ui.Text(c, kindGlyph).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").
-								TextColor(kindInk).SingleLine().AccessHidden(true)
-						})
-					}
-				}
-			})
-
-			// Attach a path tooltip whenever the directory or filename is shortened
-			// (by compaction or visual ellipsis) or when renamed, avoiding noisy
-			// popups on already-complete rows.
-			if diffviewercore.ShouldShowRowTooltip(
-				tooltip,
-				dir,
-				dirCut,
-				nameW,
-				nameEl.LayoutBounds().W,
-				dirW,
-				dirEl.LayoutBounds().W,
-				diffviewercore.FileChangeKind(f.Kind),
-				f.PreviousPath,
-			) {
-				trigger.Tooltip(tooltip)
-			}
-
-			if env.trailingCount > 0 {
-				divider.Divider(c.Key("actions-divider"), divider.Options{
-					Orientation: ui.Vertical,
-					Hairline:    true,
-					Length:      12,
-					Decorative:  true,
-				})
-				ui.Row(c.Key("row-actions")).Shrink(0).Gap(2).AlignItems(ui.Center).Children(func() {
-					if openDiff := env.o.OnOpenDiff; openDiff != nil {
-						fileCopy := *f
-						label := i18n.Text(c, "turnChangesOpenDiff", nil)
-						if renderRowIconAction(c.Key("open-diff"), label+" · "+name, label, tooltip, icons.FileDiff(), tok, rowHot, env.reduced, func() {
-							openDiff(fileCopy)
-						}) {
-							actionHovered = true
-						}
-					}
-					if openFile := env.o.OnOpenFile; openFile != nil {
-						fileCopy := *f
-						label := i18n.Text(c, "turnChangesOpenFile", nil)
-						if renderRowIconAction(c.Key("open-file"), label+" · "+name, label, tooltip, icons.ArrowUpRight(), tok, rowHot, env.reduced, func() {
-							openFile(fileCopy)
-						}) {
-							actionHovered = true
-						}
-					}
-				})
+		return files[i]
+	})
+	r.name = ui.NewMemo(func() string {
+		f := r.file.Get()
+		name, _ := diffviewercore.SplitChangePath(f.Path)
+		return diffviewercore.ResolveRowDisplayName(name, f.ID, index())
+	})
+	r.detail = ui.NewMemo(func() string { f := r.file.Get(); return fileChangeTooltip(t.c, &f) })
+	r.stats = ui.NewMemo(func() statsReading {
+		o := r.file.Get().Stats
+		o.Variant, o.CountWidth = StatsNumbers, t.countWidth.Get()
+		if o.Label == "" {
+			o.Label = r.name.Get()
+		}
+		return reading(o, i18n.ResolveLocaleIn(t.c))
+	})
+	r.canExpand = ui.NewMemo(func() bool { return t.state != nil && (t.o.RenderPreview != nil || r.file.Get().Diff != nil) })
+	r.open = ui.NewMemo(func() bool {
+		if !r.canExpand.Get() {
+			return false
+		}
+		t.state.revision.Get()
+		return t.state.FileExpanded(key)
+	})
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), theme.Style(func(tok *theme.Tokens) s.Attr {
+		if index() <= 0 {
+			return s.Attr{}
+		}
+		return s.Of(s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), s.BorderColor(tok.Border.Hairline))
+	}))
+	ui.Watch(root.FocusWithin, func(has, _ bool) {
+		if has {
+			t.focused = key
+		} else if t.focused == key {
+			t.focused = ""
+		}
+	})
+	root.Children(func() {
+		ui.DynamicOn(r.canExpand.Get, r.bar)
+		var preview ui.Element
+		ui.Watch(r.open.Get, func(open, prev bool) {
+			if prev && !open && preview.Valid() && preview.FocusWithin() && !t.disabled() && r.trigger.Valid() {
+				r.trigger.Focus()
 			}
 		})
+		ui.Show(r.open, func() {
+			preview = t.disclosure(true).Style(s.Padding(theme.SpaceInline, theme.SpaceControl, theme.SpaceControl), s.Gap(theme.SpaceInline))
+			preview.OnKey(func(k ui.KeyEvent) bool {
+				if k.Mods != 0 || k.Key != ui.KeyEscape {
+					return false
+				}
+				t.change(func(st *TurnChangesState) { diffviewercore.SetFileExpanded(&st.ExpandedFile, key, false) })
+				return true
+			})
+			preview.Children(r.preview)
+		})
+	})
+}
 
-		// Apply full-bleed edge-to-edge hover/press styling on the entire row bar
-		// so trailing icons stay visually unified with the row between hairlines.
-		if barHovered || triggerHovered || actionHovered || triggerPressed {
-			fill := tok.Surface.Hover
-			if triggerPressed {
-				fill = tok.Surface.Pressed
-			}
-			bar.Background(fill)
-		}
+type rowOwner struct {
+	file     FileChange
+	revision uint64
+	index    int
+}
 
-		previewVisible := canExpand && (rowOpen || progress > 0)
-		clip := ui.Column(c.Key("preview-clip")).FillWidth().MinWidth(0).Shrink(0).Gap(0).ClipY()
-		if !rowOpen && clip.FocusWithin() {
-			rowTriggerHandle.Focus(c)
-		}
-		if !previewVisible {
-			clip.Hidden(true)
+func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
+	owner := func() rowOwner { return rowOwner{r.file.Peek(), r.revision(), r.index.Peek()[r.key]} }
+	bindAction(b, owner, func() {
+		i, ok := r.index.Peek()[r.key]
+		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.disabled() || value(r.o.Disabled, r.o.DisabledFunc) {
 			return
 		}
-		clip.Disabled(!rowOpen).DimDisabled(false).AccessHidden(!rowOpen)
-		var inner ui.Element
-		clip.Children(func() {
-			if rowOpen {
-				state := env.state
-				keyCopy := rowKey
-				c.OnShortcut(0, ui.KeyEscape, func() {
-					state.SetFileExpanded(keyCopy, false)
-					rowTriggerHandle.Focus(c)
+		fn(r.file.Peek())
+	})
+}
+
+func (r *turnRow) bar(canExpand bool) {
+	interactive := canExpand || r.fallback != nil
+	hot := ui.NewSignal(false)
+	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(diffviewercore.RowMinHeight), s.Align(s.Center), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceInline),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			fill := tok.Surface.Subtle
+			if r.open.Get() {
+				fill = tok.Surface.Base
+			}
+			rest := s.Background(tok.RestingSurface(fill))
+			if !interactive {
+				return rest
+			}
+			return s.Of(rest, s.Hover(s.Background(tok.Surface.Hover)), s.Pressed(s.Background(tok.Surface.Pressed)), s.Disabled(rest))
+		}), motion.Animate(motion.ColorTransition(theme.DurationFast), r.reduced))
+	if interactive {
+		bar.OnHover(hot.Set)
+	}
+	bar.Children(func() {
+		if interactive {
+			r.trigger = r.turnCard.trigger(r.name.Get).Style(s.Background(s.Color{}), s.Hover(s.Background(s.Color{})), s.Pressed(s.Background(s.Color{})))
+			if canExpand {
+				r.trigger.Expanded(r.open)
+				r.bind(r.trigger, func(FileChange) {
+					r.change(func(st *TurnChangesState) { diffviewercore.ToggleFile(&st.ExpandedFile, r.key) })
+				})
+			} else {
+				r.bind(r.trigger, r.fallback)
+			}
+		} else {
+			r.trigger = ui.Row().Role(ui.RoleGroup).Label(r.name)
+		}
+		r.trigger.Style(s.Grow(1), s.MinWidth(0), s.MinHeight(diffviewercore.RowMinHeight), s.Padding(theme.SpaceMicro, 0), s.Gap(theme.SpaceInline), s.Align(s.Center)).
+			Value(func() string { return r.stats.Get().summary.PrefixedValue }).Description(r.detail).Children(func() {
+			if canExpand {
+				r.chevron(r.open.Get)
+			} else {
+				ui.Box().Style(s.Size(14), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+					ui.Box().Style(s.Size(4), s.Radius(theme.RadiusPill), theme.Style(func(tok *theme.Tokens) s.Attr { return s.Background(tok.Border.Strong) }))
 				})
 			}
-			previewBg := tok.RestingSurface(tok.Surface.Inset)
-			inner = ui.Column(c.Key("preview-inner")).FillWidth().MinWidth(0).Shrink(0).
-				Padding(theme.SpaceInline, theme.SpaceControl, theme.SpaceControl).Gap(theme.SpaceInline).
-				Background(previewBg).BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-			inner.Children(func() {
-				renderTurnChangesInlinePreview(c, inner, f, env)
+			if !r.o.HideFileIcons {
+				ui.Box().Style(s.Size(16), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(func() {
+					icons.DrawFileType(func() string { return r.file.Get().Path }, 14, r.o.IconTint)
+				})
+			}
+			r.identity(hot)
+			statsView(r.stats, false, nil).AccessHidden(true).Style(s.Shrink(0))
+			ui.Show(r.kindColumn, r.badge)
+		})
+		if r.trailing > 0 {
+			divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 12, Decorative: true})
+			ui.Row().Style(s.Shrink(0), s.Gap(2)).Children(func() {
+				r.icon("turnChangesOpenDiff", icons.FileDiff(), hot, r.o.OnOpenDiff)
+				r.icon("turnChangesOpenFile", icons.ArrowUpRight(), hot, r.o.OnOpenFile)
 			})
-		})
-		if progress < 1 {
-			clip.Height(progress * inner.LayoutBounds().H)
 		}
-		inner.Opacity(diffviewercore.PreviewDisclosureOpacity(progress))
 	})
-	return rowFocused
 }
 
-func renderRowIconAction(c *ui.Context, accessLabel, tooltip, detail string, icon *ui.SVG, tok *theme.Tokens, rowHovered, reduced bool, onClick func()) bool {
-	b := button.IconButton(c, tooltip, icon, button.Style{
-		Variant: button.Quiet, Size: button.Compact, ReduceMotion: reduced,
-	}).Cursor(ui.CursorPointer).Label(accessLabel).FocusRingOffset(-1)
-	if detail != "" {
-		b.Description(detail)
+func (r *turnRow) identity(hot ui.Reader[bool]) {
+	var cache diffviewercore.RowMeasureCache
+	type dimensions struct {
+		nameW, dirW  float32
+		dir, display string
+		cut          bool
 	}
-	if reduced {
-		b.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-	} else {
-		b.Transition(ui.ElementTransition{Colors: true, Animation: &turnChangesHoverMotion})
-	}
-
-	active := !b.IsDisabled()
-	hovered := active && b.Hovered()
-	pressed := active && b.Pressed()
-	ink := tok.Text.Muted
-	if rowHovered {
-		ink = tok.Text.Secondary
-	}
-	switch {
-	case pressed:
-		b.Background(tok.Selection.Surface).Border(theme.BorderWidthBase, tok.Border.Control)
-		ink = tok.Text.Primary
-	case hovered:
-		// Step one surface tier above the full-bleed row hover fill so the icon
-		// target remains distinctly elevated inside a hovered row.
-		b.Background(tok.Surface.Pressed).Border(theme.BorderWidthBase, tok.InsetBorder())
-		ink = tok.Text.Primary
-	case b.FocusVisible():
-		ink = tok.Text.Primary
-	}
-	if active {
-		b.TextColor(ink)
-	}
-	b.OnClick(onClick)
-	return hovered || pressed
-}
-
-func renderTurnChangesInlinePreview(c *ui.Context, owner ui.Element, f *FileChange, env *turnChangesRowEnv) {
-	if env.o.RenderPreview != nil {
-		env.o.RenderPreview(*f)
-	} else {
-		preview := ui.Local(owner, "readonly-diff", func() readOnlyPreview { return readOnlyPreview{} })
-		preview.sync(f.Diff)
-		DiffViewer(c.Key("inline-diff"), &preview.diff, Options{
-			Height:     diffviewercore.ResolvePreviewHeight(env.o.PreviewHeight),
-			Style:      env.o.Style,
-			ColorMode:  env.o.ColorMode,
-			Theme:      env.o.Theme,
-			HideHeader: true,
-			HideStatus: true,
-			Controls:   false,
+	size := r.body.Size()
+	dim := ui.NewMemo(func() dimensions {
+		_, dir := diffviewercore.SplitChangePath(r.file.Get().Path)
+		ty := r.tokens.Get().Typography
+		nameW, dirW, display, cut := cache.Resolve(r.fontKey(ty.Body), r.name.Get(), dir, size.Get().Width, r.countWidth.Get(), theme.SpaceInline, r.trailing, r.o.HideFileIcons, r.kindColumn.Get(),
+			func(text string) float32 { return r.measure(text, ty.Label, 600, "") }, func(text string) float32 { return r.measure(text, ty.Caption, 400, "") })
+		return dimensions{nameW, dirW, dir, display, cut}
+	})
+	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+		name := ui.Text(r.name).Style(s.FontWeight(600), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
+			layout := s.Of(s.Grow(1), s.Shrink(1))
+			if dim.Get().display != "" {
+				layout = s.Of(s.Shrink(0), s.MaxWidth(s.Percent(70)))
+			}
+			return s.Of(layout, s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Primary))
+		})).AccessHidden(true)
+		dir := ui.Text(func() string { return dim.Get().display }).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
+			ink := tok.Text.Muted
+			if hot.Get() || r.open.Get() {
+				ink = tok.Text.Secondary
+			}
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
+		})).AccessHidden(true).Hidden(func() bool { return dim.Get().display == "" })
+		nw, dw := name.Size(), dir.Size()
+		r.trigger.Tooltip(func() string {
+			f, m, tip := r.file.Get(), dim.Get(), r.detail.Get()
+			if diffviewercore.ShouldShowRowTooltip(tip, m.dir, m.cut, m.nameW, nw.Get().Width, m.dirW, dw.Get().Width, diffviewercore.FileChangeKind(f.Kind), f.PreviousPath) {
+				return tip
+			}
+			return ""
 		})
-	}
+	})
+}
 
-	hasFooterActions := env.o.OnOpenFile != nil || env.o.OnOpenDiff != nil
-	caption := fileChangeTooltip(c, f)
-	if !hasFooterActions && caption == "" {
+func (r *turnRow) badge() {
+	type info struct {
+		glyph, tip string
+		ink        s.Color
+	}
+	data := ui.NewMemo(func() info {
+		f := r.file.Get()
+		glyph, tip, ink, _ := changeKindBadgeInfo(r.c, &f, r.tokens.Get(), r.o.BadgeTint)
+		return info{glyph, tip, ink}
+	})
+	ui.Box().Style(s.Width(diffviewercore.KindSlotWidth), s.Height(18), s.Shrink(0), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).
+		Tooltip(func() string { return data.Get().tip }).Children(func() {
+		ui.Text(func() string { return data.Get().glyph }).Style(s.SingleLine(true), s.FontWeight(600), s.FontFeatures("tnum"), theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(data.Get().ink))
+		})).AccessHidden(true)
+	})
+}
+
+func (r *turnRow) icon(key string, icon *ui.SVG, hot ui.Reader[bool], fn func(FileChange)) {
+	if fn == nil {
 		return
 	}
-	tok := &env.tok
-	ui.Row(c.Key("preview-footer")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).
-		Padding(theme.SpaceMicro, 0, 0).AlignItems(ui.Center).
-		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-		ui.Text(c.Key("full-path"), caption).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).
-			Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(caption)
-		if hasFooterActions {
-			ui.Row(c.Key("preview-actions")).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-				style := button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: env.reduced}
-				if openFile := env.o.OnOpenFile; openFile != nil {
-					fileCopy := *f
-					button.Button(c.Key("preview-open-file"), i18n.Text(c, "turnChangesOpenFile", nil), button.Options{
-						Icon:  icons.ArrowUpRight(),
-						Style: style,
-					}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
-						openFile(fileCopy)
-					})
-				}
-				if openDiff := env.o.OnOpenDiff; openDiff != nil {
-					fileCopy := *f
-					button.Button(c.Key("preview-open-diff"), i18n.Text(c, "turnChangesOpenDiff", nil), button.Options{
-						Icon:  icons.FileDiff(),
-						Style: style,
-					}).Height(diffviewercore.RowActionSize).Padding(0, theme.SpaceInline).FontSize(tok.Typography.Caption).OnClick(func() {
-						openDiff(fileCopy)
-					})
-				}
-			})
-		}
+	text := label(key)
+	b := button.IconButton(text, icon, button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: r.reduced}).
+		Label(func() string { return text() + " · " + r.name.Get() }).Description(r.detail).FocusRingOffset(-1).
+		Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+			ink := tok.Text.Muted
+			if hot.Get() {
+				ink = tok.Text.Secondary
+			}
+			return s.Of(s.TextColor(ink), s.Hover(s.Background(tok.Surface.Pressed), s.TextColor(tok.Text.Primary), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.InsetBorder())),
+				s.Pressed(s.Background(tok.Selection.Surface), s.TextColor(tok.Text.Primary), s.BorderColor(tok.Border.Control)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
+		}))
+	r.bind(b, fn)
+}
+
+func (r *turnRow) preview() {
+	o := r.o
+	if o.RenderPreview != nil {
+		ui.DynamicOn(r.file.Get, o.RenderPreview)
+	} else {
+		ui.DynamicOn(func() *editor.DiffState { return r.file.Get().Diff }, func(src *editor.DiffState) {
+			if src == nil {
+				return
+			}
+			var p readOnlyPreview
+			rev := ui.NewSignal(uint64(0))
+			if o.RevisionFunc != nil {
+				ui.Watch(o.RevisionFunc, func(n, _ uint64) { p.sync(src); rev.Set(n) })
+				p.diff.RenderSeparator = previewPart(&p, &p.renderers.separator, (*viewer).separator, true)
+				p.diff.RenderFindBar = previewPart(&p, &p.renderers.find, (*viewer).findBar, false)
+				p.diff.RenderGoToLine = previewPart(&p, &p.renderers.line, (*viewer).lineBar, false)
+			} else {
+				p.sync(src)
+				p.diff.RenderSeparator, p.diff.RenderFindBar, p.diff.RenderGoToLine = p.renderers.separator, p.renderers.find, p.renderers.line
+			}
+			mountViewer(&p.diff, Options{
+				HeightFunc: func() float32 {
+					return diffviewercore.ResolvePreviewHeight(value(o.PreviewHeight, o.PreviewHeightFunc))
+				},
+				Style: o.Style, StyleFunc: o.StyleFunc, ColorMode: o.ColorMode, ColorModeFunc: o.ColorModeFunc, Theme: o.Theme, ThemeFunc: o.ThemeFunc,
+				HideHeader: true, HideStatus: true, RevisionFunc: rev.Get, ReduceMotionFunc: r.reduced,
+			}, &p)
+		})
+	}
+	ui.Show(func() bool { return r.detail.Get() != "" || r.trailing > 0 }, func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Padding(theme.SpaceMicro, 0, 0), s.Align(s.Center), s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
+			theme.Style(func(tok *theme.Tokens) s.Attr { return s.BorderColor(tok.Border.Hairline) })).Children(func() {
+			ui.Text(r.detail).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+			})).Tooltip(r.detail)
+			if r.trailing > 0 {
+				ui.Row().Style(s.Shrink(0), s.Gap(theme.SpaceMicro)).Children(func() {
+					if o.OnOpenFile != nil {
+						r.bind(r.action(label("turnChangesOpenFile"), icons.ArrowUpRight), o.OnOpenFile)
+					}
+					if o.OnOpenDiff != nil {
+						r.bind(r.action(label("turnChangesOpenDiff"), icons.FileDiff), o.OnOpenDiff)
+					}
+				})
+			}
+		})
 	})
 }

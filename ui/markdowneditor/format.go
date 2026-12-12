@@ -1,0 +1,188 @@
+package markdowneditor
+
+import (
+	"runtime"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
+)
+
+func (v *view) collapse() {
+	restore := v.pill.Valid() && (v.pillFocus || ui.Untrack(v.pill.FocusWithin))
+	v.tools.Close()
+	if restore && v.available() {
+		if v.toggle.Valid() {
+			v.toggle.Focus()
+		} else if v.input.Valid() {
+			v.input.Focus()
+		}
+	}
+}
+
+func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
+	width := ui.NewMemo(func() float32 {
+		w := size.Get().Width
+		if w == 0 {
+			w = v.c.Size().Get().Width
+		}
+		return min(floatingFormatMaxW, max(floatingFormatMinW, w-2*theme.SpaceControl-floatingFormatChromeW))
+	})
+	v.pill = ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), s.InsetEnd(theme.SpaceControl), s.ZIndex(2),
+		s.Padding(theme.SpaceHairline, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center),
+		s.Dynamic(func() s.Attr { return v.tokens.Get().FloatingStyle() })).
+		MaterialFunc(func() ui.Material { return v.tokens.Get().FloatingMaterial() }).
+		KeepFocus().Role(ui.RoleToolbar)
+	// FocusWithin excludes menus. OnFocusLeave also follows their
+	// anchors, so a keyboard-opened menu still belongs to this toolbar.
+	pill := v.pill
+	v.pillFocus = false
+	ui.Watch(pill.FocusWithin, func(in, _ bool) {
+		if in && pill == v.pill {
+			v.pillFocus = true
+		}
+	})
+	pill.OnFocusLeave(func() {
+		if pill == v.pill {
+			v.pillFocus = false
+		}
+	})
+	v.pill.Children(func() {
+		ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }), s.NoShrink(true), s.MinWidth(0)).Children(func() {
+			v.formatTools(doc, width)
+		})
+		divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
+		b := button.IconButton(v.label("CloseFormatBar"), icons.X(), button.Style{
+			Variant: button.Quiet, Size: button.Compact, ReduceMotionFunc: v.reduced,
+		}).KeepFocus()
+		v.action(b, func() { v.SetFormattingOpen(false) })
+	})
+}
+
+type formatSummary struct {
+	heading int
+	link    bool
+	checked [9]bool
+}
+
+func summarize(f richtext.Formatting) formatSummary {
+	p := f.Paragraph
+	level := p.Heading
+	if f.ParagraphsMixed {
+		level = -1
+	}
+	return formatSummary{level, f.Link != "", [9]bool{
+		f.Bold == richtext.FormatOn, f.Italic == richtext.FormatOn,
+		f.Strikethrough == richtext.FormatOn, f.Code == richtext.FormatOn,
+		p.List == richtext.Bullets, p.List == richtext.Numbers, p.List == richtext.Tasks, p.Quote, p.CodeBlock,
+	}}
+}
+
+func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortcut {
+	return &menu.MenuShortcut{Hint: shortcutHint(mac, other), Modifiers: mods, Key: key}
+}
+
+func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
+	summary := ui.NewMemo(func() formatSummary { return summarize(doc.Formatting()) })
+	// Toolbar toggles are writable. Keep their signals stable and reflect
+	// the native selection after both keyboard and toolbar operations.
+	var checks [9]*ui.Signal[bool]
+	for i, checked := range summary.Peek().checked {
+		checks[i] = ui.NewSignal(checked)
+	}
+	ui.Watch(func() [9]bool { return summary.Get().checked }, func(next, _ [9]bool) {
+		for i, b := range next {
+			checks[i].Set(b)
+		}
+	})
+	var levels [4]*ui.Memo[bool]
+	for i := range levels {
+		levels[i] = ui.NewMemo(func() bool { return summary.Get().heading == i })
+	}
+	actions := map[string]func(*richtext.Document){
+		"heading-0":    func(d *richtext.Document) { d.SetHeading(0) },
+		"heading-1":    func(d *richtext.Document) { d.SetHeading(1) },
+		"heading-2":    func(d *richtext.Document) { d.SetHeading(2) },
+		"heading-3":    func(d *richtext.Document) { d.SetHeading(3) },
+		"bold":         (*richtext.Document).ToggleBold,
+		"italic":       (*richtext.Document).ToggleItalic,
+		"strike":       (*richtext.Document).ToggleStrikethrough,
+		"inline-code":  (*richtext.Document).ToggleCode,
+		"bullet-list":  func(d *richtext.Document) { d.ToggleList(richtext.Bullets) },
+		"ordered-list": func(d *richtext.Document) { d.ToggleList(richtext.Numbers) },
+		"task-list":    func(d *richtext.Document) { d.ToggleList(richtext.Tasks) },
+		"quote":        (*richtext.Document).ToggleQuote,
+		"code-block":   (*richtext.Document).ToggleCodeBlock,
+	}
+	codeMods := ui.Cmd
+	if runtime.GOOS != "darwin" {
+		codeMods |= ui.Shift
+	}
+	heading := ui.NewMemo(func() int { return summary.Get().heading })
+	link := ui.NewMemo(func() bool { return summary.Get().link })
+	groups := func() []toolbar.Group {
+		l := v.text
+		items := []menu.Entry{
+			{ID: "heading-0", Label: l("Body"), Icon: icons.Pilcrow(), Selected: levels[0], Shortcut: shortcut("⌥⌘0", "Ctrl+Alt+0", ui.Cmd|ui.Alt, ui.Key0)},
+			{ID: "heading-1", Label: l("Heading1"), Icon: icons.Heading1(), Selected: levels[1], Shortcut: shortcut("⌥⌘1", "Ctrl+Alt+1", ui.Cmd|ui.Alt, ui.Key1)},
+			{ID: "heading-2", Label: l("Heading2"), Icon: icons.Heading2(), Selected: levels[2], Shortcut: shortcut("⌥⌘2", "Ctrl+Alt+2", ui.Cmd|ui.Alt, ui.Key2)},
+			{ID: "heading-3", Label: l("Heading3"), Icon: icons.Heading3(), Selected: levels[3], Shortcut: shortcut("⌥⌘3", "Ctrl+Alt+3", ui.Cmd|ui.Alt, ui.Key3)},
+		}
+		label, icon := items[0].Label, items[0].Icon
+		if n := heading.Get(); n > 0 && n < len(items) {
+			label, icon = items[n].Label, items[n].Icon
+			switch n {
+			case 1:
+				label = l("Heading1Short")
+			case 2:
+				label = l("Heading2Short")
+			case 3:
+				label = l("Heading3Short")
+			}
+		}
+		variant := toolbar.VariantQuiet
+		if link.Get() {
+			variant = toolbar.VariantSubtle
+		}
+		return []toolbar.Group{
+			{ID: "heading", Label: l("GroupHeading"), Items: []toolbar.Item{
+				{ID: "heading-menu", Label: label, Tooltip: l("Heading"), Icon: icon, ShowLabel: heading.Get() <= 0,
+					Children: []menu.MenuGroup{{ID: "heading-levels", Items: items}}},
+			}},
+			{ID: "inline", Label: l("GroupInline"), Items: []toolbar.Item{
+				{ID: "bold", Label: l("Bold"), Icon: icons.Bold(), Checked: checks[0], Shortcut: shortcut("⌘B", "Ctrl+B", ui.Cmd, ui.KeyB)},
+				{ID: "italic", Label: l("Italic"), Icon: icons.Italic(), Checked: checks[1], Shortcut: shortcut("⌘I", "Ctrl+I", ui.Cmd, ui.KeyI)},
+				{ID: "strike", Label: l("Strikethrough"), Icon: icons.Strikethrough(), Checked: checks[2], Shortcut: shortcut("⇧⌘X", "Ctrl+Shift+X", ui.Cmd|ui.Shift, ui.KeyX)},
+				{ID: "inline-code", Label: l("InlineCode"), Icon: icons.Code(), Checked: checks[3], Shortcut: shortcut("⌘E", "Ctrl+Shift+E", codeMods, ui.KeyE)},
+				{ID: "link", Label: l("Link"), Icon: icons.Link(), Variant: variant, Shortcut: shortcut("⌘K", "Ctrl+K", ui.Cmd, ui.KeyK)},
+			}},
+			{ID: "blocks", Label: l("GroupBlocks"), Items: []toolbar.Item{
+				{ID: "bullet-list", Label: l("BulletList"), Icon: icons.List(), Checked: checks[4], Shortcut: shortcut("⇧⌘8", "Ctrl+Shift+8", ui.Cmd|ui.Shift, ui.Key8)},
+				{ID: "ordered-list", Label: l("OrderedList"), Icon: icons.ListOrdered(), Checked: checks[5], Shortcut: shortcut("⇧⌘7", "Ctrl+Shift+7", ui.Cmd|ui.Shift, ui.Key7)},
+				{ID: "task-list", Label: l("TaskList"), Icon: icons.ListTodo(), Checked: checks[6], Shortcut: shortcut("⇧⌘L", "Ctrl+Shift+L", ui.Cmd|ui.Shift, ui.KeyL)},
+				{ID: "quote", Label: l("Quote"), Icon: icons.Quote(), Checked: checks[7]},
+				{ID: "code-block", Label: l("CodeBlock"), Icon: icons.SquareCode(), Checked: checks[8]},
+			}},
+		}
+	}
+	toolbar.Toolbar(&v.tools, groups, toolbar.Options{
+		LabelFunc: v.label("ToolbarLabel"), Size: button.Compact, WidthFunc: width.Get, ReduceMotionFunc: v.reduced,
+		DisabledFunc: v.readOnly,
+		OnAction: func(id string) {
+			if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnly() {
+				return
+			}
+			if id == "link" {
+				v.openLink()
+			} else if fn := actions[id]; fn != nil {
+				v.edit(fn)
+			}
+		},
+	})
+}

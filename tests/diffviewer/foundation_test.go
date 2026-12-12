@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -19,10 +20,10 @@ func TestDiffViewerFramelessOmitsOuterBorder(t *testing.T) {
 			New:    editor.NewBuffer("alpha\ngamma\n"),
 			Layout: editor.DiffUnified,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			tok := theme.TokensOf(c)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{
+		tt := tester(t, func() {
+			tok := theme.TokensOf().Peek()
+			ui.Column().Style(st.Size(st.Fill)).Style(st.Background(tok.Surface.Canvas)).Style(st.Padding(12)).Children(func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{
 					HideHeader: true,
 					HideStatus: true,
 					Height:     120,
@@ -48,10 +49,10 @@ func TestDiffViewerFramelessOmitsOuterBorder(t *testing.T) {
 		New:    editor.NewBuffer("alpha\n"),
 		Layout: editor.DiffUnified,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		tok := theme.TokensOf(c)
-		ui.Column(c).Fill().Background(tok.Selection.Mark).Padding(12).Children(func() {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
+	tt := tester(t, func() {
+		tok := theme.TokensOf().Peek()
+		ui.Column().Style(st.Size(st.Fill)).Style(st.Background(tok.Selection.Mark)).Style(st.Padding(12)).Children(func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
 				HideHeader: true,
 				HideStatus: true,
 				Height:     120,
@@ -142,8 +143,8 @@ func TestDiffStatsOmitZero(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+			tt := tester(t, func() {
+				diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 					Label:    "File delta",
 					Added:    tc.added,
 					Deleted:  tc.deleted,
@@ -219,12 +220,13 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			Layout:     editor.DiffUnified,
 			FitContent: true,
 		}
-		showScope := true
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
-				HideHeader:       true,
-				HideStatus:       true,
-				ShowScopeContext: showScope,
+		showScope := ui.NewSignal(true)
+		rev := ui.NewSignal(uint64(0))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get,
+				HideHeader:           true,
+				HideStatus:           true,
+				ShowScopeContextFunc: showScope.Get,
 			})
 		}, 680, 600)
 		tt.SetLocale("en")
@@ -234,13 +236,13 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			t.Fatalf("expected separator scope hint %q when ShowScopeContext is true", wantScope)
 		}
 		// Toggling off on the same retained DiffState must hide the hint.
-		showScope = false
+		showScope.Set(false)
 		tt.Frame()
 		if tt.HasText(wantScope) {
 			t.Fatalf("unexpected scope hint %q after ShowScopeContext turned false", wantScope)
 		}
 		// Toggling back on restores it cleanly.
-		showScope = true
+		showScope.Set(true)
 		tt.Frame()
 		if !tt.HasText(wantScope) {
 			t.Fatalf("expected separator scope hint %q after toggling back on", wantScope)
@@ -248,6 +250,7 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 		// Partial expansion shrinks the gap so it no longer matches the
 		// unexpanded length and must omit the hint honestly.
 		d.ExpansionLines = 5
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if err := tt.Click("Expand down"); err != nil {
 			t.Fatalf("could not partially expand gap: %v", err)
@@ -280,8 +283,8 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			Layout:     editor.DiffUnified,
 			FitContent: true,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
 				HideHeader:       true,
 				HideStatus:       true,
 				ShowScopeContext: true,
@@ -312,8 +315,8 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			Layout:     editor.DiffUnified,
 			FitContent: true,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
 				HideHeader:       true,
 				HideStatus:       true,
 				ShowScopeContext: true,
@@ -344,13 +347,13 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			New:        editor.NewBuffer(strings.Join(newLines, "\n") + "\n"),
 			Layout:     editor.DiffUnified,
 			FitContent: true,
-			RenderSeparator: func(c *ui.Context, sep ui.Element, _ *editor.DiffSeparator) {
+			RenderSeparator: func(sep ui.Element, _ *editor.DiffSeparator) {
 				customCalled = true
-				sep.Children(func() { ui.Text(c, "CUSTOM_SEP") })
+				sep.Children(func() { ui.Text("CUSTOM_SEP") })
 			},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
 				HideHeader:       true,
 				HideStatus:       true,
 				ShowScopeContext: true,
@@ -401,8 +404,8 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			FitContent:     true,
 			ExpansionLines: 10,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{
 				HideHeader:       true,
 				HideStatus:       true,
 				ShowScopeContext: true,
@@ -429,7 +432,7 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 				topBtn = b
 			}
 		}
-		tt.ClickAt(topBtn.Bounds.X+topBtn.Bounds.W/2, topBtn.Bounds.Y+topBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: topBtn.Bounds.X + topBtn.Bounds.W/2, Y: topBtn.Bounds.Y + topBtn.Bounds.H/2})
 		tt.Frame()
 
 		// Both separators now collapse 10 unmodified lines; Gap A must NEVER show Beta's scope hint.
@@ -448,8 +451,8 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 			FitContent:     false,
 			ExpansionLines: 10,
 		}
-		ttScroll := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &dScroll, diffviewer.Options{
+		ttScroll := tester(t, func() {
+			diffviewer.DiffViewer(&dScroll, diffviewer.Options{
 				HideHeader:       true,
 				HideStatus:       true,
 				Height:           160,
@@ -501,13 +504,13 @@ func TestDiffViewerFitContentInsideOuterScroll(t *testing.T) {
 				Wrap:            true,
 				ExpandUnchanged: true,
 			}
-			var scroll ui.ScrollState
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Scroll(c).Fill().TrackScroll(&scroll).Children(func() {
-					ui.Column(c).FillWidth().Children(func() {
+			scroll := ui.NewScrollState()
+			tt := tester(t, func() {
+				ui.ScrollView().Style(st.Size(st.Fill)).TrackScroll(scroll).Children(func() {
+					ui.Column().Style(st.Width(st.Fill)).Children(func() {
 						// Spacer above tests completely off-screen early exit, then scrolled into view.
-						ui.Box(c).FillWidth().Height(400)
-						diffviewer.DiffViewer(c, &d, diffviewer.Options{
+						ui.Box().Style(st.Width(st.Fill)).Style(st.Height(400))
+						diffviewer.DiffViewer(&d, diffviewer.Options{
 							HideHeader: true,
 							HideStatus: true,
 							Frameless:  true,
@@ -521,14 +524,14 @@ func TestDiffViewerFitContentInsideOuterScroll(t *testing.T) {
 
 			// Scroll into middle and lower regions across multiple frames.
 			for _, dy := range []float32{600, 1200, 1800} {
-				tt.Scroll(280, 130, 0, dy)
+				tt.Scroll(ui.Point{X: 280, Y: 130}, 0, dy)
 				img := tt.Image()
 				if img.Bounds().Dx() != 560 || img.Bounds().Dy() != 260 {
 					t.Fatalf("unexpected image bounds after scroll %v: %v", dy, img.Bounds())
 				}
 			}
-			if scroll.Y <= 0 {
-				t.Fatalf("expected outer scroll offset to advance, got %.1f", scroll.Y)
+			if scroll.Y() <= 0 {
+				t.Fatalf("expected outer scroll offset to advance, got %.1f", scroll.Y())
 			}
 
 			// Verify visible left gutter edge (x=2, inside continuous gutter tint and clear of digits)

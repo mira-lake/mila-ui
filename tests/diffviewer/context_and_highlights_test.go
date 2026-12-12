@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -25,8 +26,8 @@ func TestDiffViewerUnifiedContextExpansionClearsStaleSeparator(t *testing.T) {
 		ContextLines:   2,
 		ExpansionLines: 10,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, d, diffviewer.Options{Title: "config.go", Controls: true, Height: 320})
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(d, diffviewer.Options{Title: "config.go", Controls: true, Height: 320})
 	}, 720, 420)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -47,7 +48,7 @@ func TestDiffViewerUnifiedContextExpansionClearsStaleSeparator(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Expand 5 unmodified lines button")
 	}
-	tt.ClickAt(expandBtn.Bounds.X+expandBtn.Bounds.W/2, expandBtn.Bounds.Y+expandBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: expandBtn.Bounds.X + expandBtn.Bounds.W/2, Y: expandBtn.Bounds.Y + expandBtn.Bounds.H/2})
 
 	// Immediately after clicking, the old separator must be cleared from the
 	// accessibility tree (no stale collapsed-hunk node).
@@ -58,7 +59,7 @@ func TestDiffViewerUnifiedContextExpansionClearsStaleSeparator(t *testing.T) {
 	if _, stale := findSepGroup("5 unmodified lines"); stale {
 		t.Fatal("collapsed separator survived after expansion settled")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("settled unified expansion left an animation frame pending")
 	}
 	// Verify the revealed first line is painted cleanly without an overpainted separator bar.
@@ -91,13 +92,15 @@ func TestDiffViewerReadOnlySuppressesMatchingBracket(t *testing.T) {
 		New:      editor.NewBuffer("func f() { return }\n"),
 		Editable: false,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, d, diffviewer.Options{Height: 120, HideHeader: true, HideStatus: true})
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Height: 120, HideHeader: true, HideStatus: true})
 	}, 480, 140)
-	if d.Theme.MatchingBracket.A != 0 || d.Theme.MatchingBracket == (ui.Color{}) {
+	if d.Theme.MatchingBracket.A != 0 || d.Theme.MatchingBracket == (st.Color{}) {
 		t.Fatalf("read-only diff MatchingBracket = %v, want transparent non-zero sentinel", d.Theme.MatchingBracket)
 	}
 	d.Editable = true
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if d.Theme.MatchingBracket.A == 0 {
 		t.Fatalf("editable diff MatchingBracket remained transparent: %v", d.Theme.MatchingBracket)
@@ -114,9 +117,9 @@ func TestDiffViewerClassicUnifiedWordHighlightUsesGreenTint(t *testing.T) {
 				Layout:     editor.DiffUnified,
 				Indicators: editor.DiffClassic,
 			}
-			ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				diffviewer.DiffViewer(c, d, diffviewer.Options{Height: 120, HideHeader: true, HideStatus: true})
+			tester(t, func() {
+				theme.AdoptAppearance(app)
+				diffviewer.DiffViewer(d, diffviewer.Options{Height: 120, HideHeader: true, HideStatus: true})
 			}, 480, 140)
 			occ := d.Theme.Occurrence
 			if occ.A == 0 || occ.G <= occ.R || occ.G <= occ.B {
@@ -149,13 +152,14 @@ func TestDiffViewerClassicSplitWordHighlightAlignsAfterCJKAndEmojiTabs(t *testin
 		Indicators: editor.DiffClassic,
 		TabSize:    4,
 	}
-	ttTab := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		diffviewer.DiffViewer(c, dTab, diffviewer.Options{Height: 140, HideHeader: true, HideStatus: true})
+	rev := ui.NewSignal(uint64(0))
+	ttTab := tester(t, func() {
+		theme.AdoptAppearance(app)
+		diffviewer.DiffViewer(dTab, diffviewer.Options{RevisionFunc: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
 	}, 760, 160)
-	ttSpace := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		diffviewer.DiffViewer(c, dSpace, diffviewer.Options{Height: 140, HideHeader: true, HideStatus: true})
+	ttSpace := tester(t, func() {
+		theme.AdoptAppearance(app)
+		diffviewer.DiffViewer(dSpace, diffviewer.Options{RevisionFunc: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
 	}, 760, 160)
 
 	assertImagesMatch := func(label string) {
@@ -190,6 +194,7 @@ func TestDiffViewerClassicSplitWordHighlightAlignsAfterCJKAndEmojiTabs(t *testin
 	// Changing TabSize to 8 must invalidate the split word cache and expand to 7 spaces.
 	dTab.TabSize = 8
 	dSpace.TabSize = 8
+	rev.Set(rev.Peek() + 1)
 	dSpace.Old.Reset("中       alpha\n🚀       gamma\n")
 	dSpace.New.Reset("中       beta\n🚀       delta\n")
 	ttTab.Frame()
@@ -207,6 +212,7 @@ func TestDiffViewerClassicSplitWordHighlightAlignsAfterCJKAndEmojiTabs(t *testin
 	// by comparing against DiffInlineNone.
 	tinted := ttTab.Image()
 	dTab.Inline = editor.DiffInlineNone
+	rev.Set(rev.Peek() + 1)
 	ttTab.Frame()
 	plain := ttTab.Image()
 	midX := tinted.Bounds().Dx() / 2

@@ -2,12 +2,6 @@ package diffviewer_test
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
-	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/diffviewer"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"image"
 	"image/png"
 	"math"
@@ -16,13 +10,22 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	st "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/codeeditor"
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDiffViewerNativeEditingLayoutAndCopy(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n"), Editable: true}
-	style := codeblock.CodeStyleMila
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Style: style, Height: 240})
+	style := ui.NewSignal(codeblock.CodeStyleMila)
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true, StyleFunc: style.Get, Height: 240})
 	}, 620, 420)
 	old, new := d.Old, d.New
 	focusNativeCode(t, tt, "Old text")
@@ -38,7 +41,7 @@ func TestDiffViewerNativeEditingLayoutAndCopy(t *testing.T) {
 		t.Fatal("new side did not use native buffer/undo")
 	}
 	tt.Click("统一视图")
-	style = codeblock.CodeStyleCatppuccin
+	style.Set(codeblock.CodeStyleCatppuccin)
 	tt.Frame()
 	if d.Layout != editor.DiffUnified || d.Old != old || d.New != new {
 		t.Fatal("presentation replaced original buffers")
@@ -55,6 +58,7 @@ func TestDiffViewerNativeEditingLayoutAndCopy(t *testing.T) {
 	tt.Advance(3 * time.Second)
 	tt.Click("统一视图")
 	d.Editable = false
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	focusNativeCode(t, tt, "New text")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -69,9 +73,9 @@ func TestDiffViewerToolbarPanelsBothSidesAndNarrow(t *testing.T) {
 		for _, side := range []string{"Old text", "New text"} {
 			t.Run(fmt.Sprintf("%d/%s", width, side), func(t *testing.T) {
 				d := editor.DiffState{Old: editor.NewBuffer("one\ntwo\n"), New: editor.NewBuffer("one\nthree\n")}
-				tt := ui.NewTester(func(c *ui.Context) {
-					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Height: 240})
-				}, width, 440)
+				tt := tester(t, func() {
+					diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 240})
+				}, float32(width), 440)
 				focusNativeCode(t, tt, side)
 				for _, panel := range []struct{ button, field string }{{"查找代码", "查找内容"}, {"跳转到行", "共 3 行"}} {
 					if err := tt.Click(panel.button); err != nil {
@@ -114,9 +118,9 @@ func TestDiffViewerHunksActionsAndHostRenderers(t *testing.T) {
 	new := strings.ReplaceAll(strings.ReplaceAll(old, "b\n", "B\n"), "k\n", "K\n")
 	d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(new), ContextLines: 1, HunkActions: true}
 	custom := 0
-	d.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) { custom++; editor.DefaultFindBar(c, bar, f) }
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
+	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) { custom++; editor.DefaultFindBar(bar, f) }
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260})
 	}, 620, 430)
 	if len(d.Hunks()) != 2 {
 		t.Fatal("fixture does not have two hunks")
@@ -164,16 +168,16 @@ func TestDiffViewerPatchOriginalCoordinatesAndSharedNew(t *testing.T) {
 	}
 	d := editor.DiffState{}
 	d.SetPatch(patches[0])
-	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true}) }, 620, 450)
+	tt := tester(t, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true}) }, 620, 450)
 	if !tt.HasText("@@ -41,2 +41,2 @@") {
 		t.Fatal("partial patch lost original coordinates")
 	}
 	d2 := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), Editable: true}
 	editing := editor.State{Buffer: d2.New}
-	tt = ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			diffviewer.DiffViewer(c.Key("diff"), &d2, diffviewer.Options{Height: 140})
-			codeeditor.CodeEditor(c.Key("editor"), &editing, codeeditor.Options{Title: "shared", Height: 140})
+	tt = tester(t, func() {
+		ui.Column().Style(st.Size(st.Fill)).Children(func() {
+			diffviewer.DiffViewer(&d2, diffviewer.Options{Height: 140})
+			codeeditor.CodeEditor(&editing, codeeditor.Options{Title: "shared", Height: 140})
 		})
 	}, 620, 460)
 	focusNativeCode(t, tt, "shared")
@@ -198,8 +202,8 @@ func BenchmarkDiffViewerReading(b *testing.B) {
 			}
 			old := text.String()
 			d := editor.DiffState{Old: editor.NewBuffer(old), New: editor.NewBuffer(strings.Replace(old, "item50 = 50", "item50 = 500", 1))}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
+			tt := tester(b, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260})
 			}, 620, 420)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -218,17 +222,17 @@ func TestDiffViewerPanelsStayAboveContextAndHideWithOwner(t *testing.T) {
 				fmt.Fprintf(&source, "var item%02d = %d\n", i, i)
 			}
 			d := editor.DiffState{Old: editor.NewBuffer(source.String()), New: editor.NewBuffer(strings.Replace(source.String(), "item50 = 50", "item50 = 500", 1)), Layout: layout, ContextLines: 2}
-			hidden := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c.Key("owner")).FillWidth().Hidden(hidden).Children(func() { diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260}) })
+			hidden := ui.NewSignal(false)
+			tt := tester(t, func() {
+				ui.Column().Style(st.Width(st.Fill)).Hidden(hidden).Children(func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260}) })
 			}, 620, 440)
 			tt.Click("查找代码")
 			query, ok := tt.AccessByRole(ui.RoleTextField, "查找内容")
 			if !ok {
 				t.Fatal("missing query")
 			}
-			tt.Press(query.Bounds.X+query.Bounds.W/2, query.Bounds.Y+query.Bounds.H/2)
-			tt.Release(query.Bounds.X+query.Bounds.W/2, query.Bounds.Y+query.Bounds.H/2)
+			tt.Press(ui.Point{X: query.Bounds.X + query.Bounds.W/2, Y: query.Bounds.Y + query.Bounds.H/2}, 0)
+			tt.Release(ui.Point{X: query.Bounds.X + query.Bounds.W/2, Y: query.Bounds.Y + query.Bounds.H/2})
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type("item50")
 			query, ok = tt.AccessByRole(ui.RoleTextField, "查找内容")
@@ -249,12 +253,12 @@ func TestDiffViewerPanelsStayAboveContextAndHideWithOwner(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			hidden = true
+			hidden.Set(true)
 			tt.Frame()
 			if _, ok := tt.Find("查找内容"); ok {
 				t.Fatal("hidden owner leaked a global tool overlay")
 			}
-			hidden = false
+			hidden.Set(false)
 			tt.Frame()
 			if _, ok := tt.Find("查找内容"); !ok {
 				t.Fatal("owner return lost native find state")
@@ -265,8 +269,8 @@ func TestDiffViewerPanelsStayAboveContextAndHideWithOwner(t *testing.T) {
 			if !ok {
 				t.Fatal("missing line input")
 			}
-			tt.Press(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-			tt.Release(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+			tt.Press(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2}, 0)
+			tt.Release(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type("51")
 			tt.Key(0, ui.KeyEnter)
@@ -283,18 +287,18 @@ func focusNativeCode(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("missing native editor %q", label)
 	}
-	tt.Press(a.Bounds.X+80, a.Bounds.Y+12)
-	tt.Release(a.Bounds.X+80, a.Bounds.Y+12)
+	tt.Press(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 12}, 0)
+	tt.Release(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 12})
 }
 
 func TestDiffViewerToolbarEnterInsideNativeList(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
 	selected, submitted := 0, 0
-	list := ui.ListState{Selected: &selected}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.List(c, &list, 1, func(int) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true, Height: 140})
-		}).Height(332).OnSubmit(func() { submitted++ })
+	sel := ui.NewSignal(selected)
+	tt := tester(t, func() {
+		ui.List(func() []int { return []int{0} }, func(i int) int { return i }, func(int, ui.ListRow) {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 140})
+		}).Style(st.Height(332)).Select(sel).OnActivate(func(int) { submitted++ })
 	}, 680, 350)
 	tt.SetLocale("en")
 	focusButton := func(label string) {
@@ -337,8 +341,8 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 	} {
 		t.Run(tool.trigger, func(t *testing.T) {
 			d := editor.DiffState{Old: editor.NewBuffer("old\n"), New: editor.NewBuffer("new\n")}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 140})
+			tt := tester(t, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 140})
 			}, 680, 350)
 			tt.SetLocale("en")
 			focusNativeCode(t, tt, tool.side)
@@ -366,22 +370,22 @@ func TestDiffViewerEscapeFromToolButton(t *testing.T) {
 
 func TestDiffViewerToolOverlaySuspendsWithDisabledAncestor(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("original"), New: editor.NewBuffer("updated")}
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Disabled(disabled).Children(func() {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 180})
+	disabled := ui.NewSignal(false)
+	tt := tester(t, func() {
+		ui.Column().Disabled(disabled).Children(func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180})
 		})
 	}, 520, 330)
 	if err := tt.Click("查找代码"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("original")
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
 	if node, ok := tt.AccessByRole(ui.RoleTextField, "查找内容"); ok && !node.Disabled {
 		t.Errorf("disabled ancestor left the overlay query interactive: %+v", node)
 	}
-	disabled = false
+	disabled.Set(false)
 	tt.Frame()
 	if node, ok := tt.AccessByRole(ui.RoleTextField, "查找内容"); !ok || node.Value != "original" {
 		t.Fatalf("reenabling lost native find state: %+v", node)
@@ -392,8 +396,8 @@ func TestDiffViewerInvalidHeightUsesDefaultViewport(t *testing.T) {
 	for _, height := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1))} {
 		t.Run(fmt.Sprint(height), func(t *testing.T) {
 			d := editor.DiffState{}
-			ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: height})
+			tester(t, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: height})
 			}, 440, 480)
 			if got := d.ViewportHeight(); got != 340 {
 				t.Fatalf("invalid height produced viewport %g", got)
@@ -415,13 +419,13 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 				HunkActions: true,
 			}
 			clicks := 0
-			d.RenderHunkActions = func(c *ui.Context, bar ui.Element, _ *editor.DiffHunkActions) {
-				bar.Row().Children(func() {
-					ui.Button(c.Key("review"), "Request review").Height(20).KeepFocus().OnClick(func() { clicks++ })
+			d.RenderHunkActions = func(bar ui.Element, _ *editor.DiffHunkActions) {
+				bar.Style(st.Direction(st.Horizontal)).Children(func() {
+					ui.Button("Request review").Style(st.Height(20)).KeepFocus().OnClick(func() { clicks++ })
 				})
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 340})
+			tt := tester(t, func() {
+				diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 340})
 			}, 740, 440)
 			tt.SetLocale("en")
 
@@ -436,14 +440,15 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 			initialCursor := d.CursorPos()
 
 			// Hover on the deletion line (Old side in split view), then move onto the floating button and click.
-			tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: delLine.Bounds.X + 40, Y: delLine.Bounds.Y + delLine.Bounds.H/2})
+			tt.Frame()
 			btn, ok := tt.AccessByRole(ui.RoleButton, "Request review")
 			if !ok || btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
 				t.Fatalf("floating hunk action did not appear on hover: %+v", btn)
 			}
 			beforeHover := tt.Image()
 			bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-			tt.Move(bx, by)
+			tt.MoveTo(ui.Point{X: bx, Y: by})
 			afterHover := tt.Image()
 			hoverDiff := 0
 			for y := int(btn.Bounds.Y); y < int(btn.Bounds.Y+btn.Bounds.H); y++ {
@@ -456,8 +461,8 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 			if hoverDiff == 0 {
 				t.Fatal("floating hunk action produced no visual hover feedback")
 			}
-			tt.Press(bx, by)
-			tt.Release(bx, by)
+			tt.Press(ui.Point{X: bx, Y: by}, 0)
+			tt.Release(ui.Point{X: bx, Y: by})
 			if clicks != 1 {
 				t.Fatalf("click after old-side hover triggered %d callbacks, want 1", clicks)
 			}
@@ -469,13 +474,13 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 			}
 
 			// Hover on the inserted line, drift 1 DIP onto the unchanged line below, then click within grace.
-			tt.Move(insLine.Bounds.X+40, insLine.Bounds.Y+insLine.Bounds.H/2)
-			tt.Move(insLine.Bounds.X+40, insLine.Bounds.Y+insLine.Bounds.H+1)
+			tt.MoveTo(ui.Point{X: insLine.Bounds.X + 40, Y: insLine.Bounds.Y + insLine.Bounds.H/2})
+			tt.MoveTo(ui.Point{X: insLine.Bounds.X + 40, Y: insLine.Bounds.Y + insLine.Bounds.H + 1})
 			btn, ok = tt.AccessByRole(ui.RoleButton, "Request review")
 			if !ok {
 				t.Fatal("floating hunk action vanished immediately on 1-DIP vertical drift")
 			}
-			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			if clicks != 2 {
 				t.Fatalf("click after brief drift triggered %d callbacks, want 2", clicks)
 			}
@@ -484,21 +489,22 @@ func TestDiffViewerHunkActionHoverAndClickNoPassThrough(t *testing.T) {
 			}
 
 			// Moving away from both hunk and button dismisses the bar once grace expires.
-			tt.Move(10, 10)
+			tt.MoveTo(ui.Point{X: 10, Y: 10})
 			tt.Advance(250 * time.Millisecond)
 			if _, stillOpen := tt.AccessByRole(ui.RoleButton, "Request review"); stillOpen {
 				t.Fatal("floating hunk action remained visible after pointer left and grace elapsed")
 			}
 
 			// Pressing inside a hunk button and releasing outside the viewer must not stick the bar open.
-			tt.Move(delLine.Bounds.X+40, delLine.Bounds.Y+delLine.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: delLine.Bounds.X + 40, Y: delLine.Bounds.Y + delLine.Bounds.H/2})
+			tt.Frame()
 			btn, ok = tt.AccessByRole(ui.RoleButton, "Request review")
 			if !ok {
 				t.Fatal("floating hunk action did not reappear for outside-release test")
 			}
-			tt.Press(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-			tt.Move(10, 10)
-			tt.Release(10, 10)
+			tt.Press(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}, 0)
+			tt.MoveTo(ui.Point{X: 10, Y: 10})
+			tt.Release(ui.Point{X: 10, Y: 10})
 			tt.Advance(250 * time.Millisecond)
 			if _, stuck := tt.AccessByRole(ui.RoleButton, "Request review"); stuck {
 				t.Fatal("floating hunk action remained stuck open after pointer release outside viewer")
@@ -519,9 +525,9 @@ func TestDiffViewerActiveHunkVisualHighlight(t *testing.T) {
 		for _, layout := range []editor.DiffLayout{editor.DiffSplit, editor.DiffUnified} {
 			t.Run(fmt.Sprintf("%s/%s/%v", opts.Mode, opts.LightPreset, layout), func(t *testing.T) {
 				d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, ContextLines: 2}
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 260})
+				tt := tester(t, func() {
+					theme.AdoptAppearance(app)
+					diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 260})
 				}, 680, 420)
 				tt.SetLocale("en")
 				before := tt.Image()
@@ -573,8 +579,9 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 			New:      editor.NewBuffer("a"),
 			Editable: false,
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 220})
+		rev := ui.NewSignal(uint64(0))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, Height: 220})
 		}, 600, 320)
 		tt.SetLocale("en")
 
@@ -584,6 +591,7 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 
 		// Toggle Editable without changing buffer versions; stats and toolbar count must refresh.
 		d.Editable = true
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		tt.Frame()
 		if d.Old.Version() != oldVer || d.New.Version() != newVer {
@@ -606,6 +614,7 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 
 		// Toggle Editable back to false with unchanged buffer versions; stats and hunks must refresh back.
 		d.Editable = false
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		tt.Frame()
 		if gotHunks := len(d.Hunks()); gotHunks != readOnlyHunks {
@@ -627,13 +636,14 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 			Editable:    true,
 			HunkActions: true,
 		}
-		d.RenderHunkActions = func(c *ui.Context, bar ui.Element, _ *editor.DiffHunkActions) {
-			bar.Row().Children(func() {
-				ui.Button(c.Key("act"), "HunkAction").Height(20).KeepFocus()
+		d.RenderHunkActions = func(bar ui.Element, _ *editor.DiffHunkActions) {
+			bar.Style(st.Direction(st.Horizontal)).Children(func() {
+				ui.Button("HunkAction").Style(st.Height(20)).KeepFocus()
 			})
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 240})
+		rev := ui.NewSignal(uint64(0))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, Height: 240})
 		}, 640, 340)
 		tt.SetLocale("en")
 
@@ -643,14 +653,15 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 			t.Fatal("missing deleted hunk line")
 		}
 		// Hover the hunk line and verify the floating action bar actually mounts.
-		tt.Move(delLine.Bounds.X+24, delLine.Bounds.Y+delLine.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: delLine.Bounds.X + 24, Y: delLine.Bounds.Y + delLine.Bounds.H/2})
+		tt.Frame()
 		btn, ok := tt.AccessByRole(ui.RoleButton, "HunkAction")
 		if !ok || btn.Bounds.W <= 0 || btn.Bounds.H <= 0 {
 			t.Fatalf("precondition: hunk action button did not mount on hover: %+v", btn)
 		}
 		// Move pointer onto the floating sibling bar itself so native diff stops
 		// supplying observed hunk actions while bar.Hovered() keeps the sticky bar alive.
-		tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 		tt.Frame()
 		if _, stillOpen := tt.AccessByRole(ui.RoleButton, "HunkAction"); !stillOpen {
 			t.Fatal("precondition: sticky hunk bar did not remain open while pointer hovered it")
@@ -658,6 +669,7 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 
 		// Toggle Editable with unchanged buffer versions; the cached sticky hunk bar must exit immediately.
 		d.Editable = false
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if d.Old.Version() != oldVer || d.New.Version() != newVer {
 			t.Fatal("test precondition: buffer versions changed")
@@ -671,8 +683,8 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 	longOld := strings.Repeat("oldword ", 30) + "\nunchanged\n"
 	longNew := strings.Repeat("newword ", 30) + "\nunchanged\n"
-	renderAnn := func(c *ui.Context, a editor.DiffAnnotation) {
-		ui.Text(c, fmt.Sprint(a.Key))
+	renderAnn := func(a editor.DiffAnnotation) {
+		ui.Text(fmt.Sprint(a.Key))
 	}
 	renderFresh := func(oldText, newText string, anns []editor.DiffAnnotation) (*image.RGBA, ui.Rect, ui.Rect) {
 		t.Helper()
@@ -683,8 +695,8 @@ func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 			Annotations:      anns,
 			RenderAnnotation: renderAnn,
 		}
-		ft := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, fresh, diffviewer.Options{Height: 260, HideHeader: true, HideStatus: true})
+		ft := tester(t, func() {
+			diffviewer.DiffViewer(fresh, diffviewer.Options{Height: 260, HideHeader: true, HideStatus: true})
 		}, 520, 320)
 		ft.SetLocale("en")
 		ft.Frame()
@@ -738,21 +750,26 @@ func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 		New:  editor.NewBuffer(secondNew),
 		Wrap: true,
 	}
-	active := first
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, active, diffviewer.Options{Height: 260, HideHeader: true, HideStatus: true})
+	active := ui.NewSignal(first)
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		ui.DynamicOn(active.Get, func(d *editor.DiffState) {
+			diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Height: 260, HideHeader: true, HideStatus: true})
+		})
 	}, 520, 320)
 	tt.SetLocale("en")
 	tt.Frame()
 
 	// 1. Reduce from 2 annotations to 1 on the same owner: wrapped gutter tint must match a fresh mount pixel-for-pixel.
 	first.Annotations = append([]editor.DiffAnnotation(nil), oneAnn...)
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	wantOne, oldPane, newPane := renderFresh(longOld, longNew, oneAnn)
 	assertGuttersMatch("after-reducing-to-one-annotation", tt.Image(), wantOne, oldPane, newPane)
 
 	// 2. Close all annotations on the same owner: wrapped gutter tint must match a fresh zero-annotation mount pixel-for-pixel.
 	first.Annotations = nil
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	wantNone, oldPane, newPane := renderFresh(longOld, longNew, nil)
 	assertGuttersMatch("after-closing-all-annotations", tt.Image(), wantNone, oldPane, newPane)
@@ -760,8 +777,9 @@ func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 	// 3. Repopulate annotations on first, then swap to a second owner with wrapped changed line 0 and no annotations:
 	//    stale annotation heights from first must not clip second's wrapped gutter tint.
 	first.Annotations = append([]editor.DiffAnnotation(nil), twoAnns...)
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
-	active = second
+	active.Set(second)
 	tt.Frame()
 	wantSecond, oldPane, newPane := renderFresh(secondOld, secondNew, nil)
 	assertGuttersMatch("after-owner-swap", tt.Image(), wantSecond, oldPane, newPane)
@@ -772,12 +790,14 @@ func TestDiffViewerRestoresInjectedRenderCallbacks(t *testing.T) {
 		Old: editor.NewBuffer("alpha\nbeta\n"),
 		New: editor.NewBuffer("alpha\ngamma\n"),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 180})
+	mounted := ui.NewSignal(true)
+	tt := tester(t, func() {
+		ui.Show(mounted, func() { diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 180}) })
 	}, 520, 320)
+	mounted.Set(false)
 	tt.Frame()
 	if d.RenderFindBar != nil || d.RenderGoToLine != nil || d.RenderHunkActions != nil {
-		t.Fatalf("normal return leaked injected callbacks: find=%v goto=%v hunk=%v",
+		t.Fatalf("unmount leaked injected callbacks: find=%v goto=%v hunk=%v",
 			d.RenderFindBar != nil, d.RenderGoToLine != nil, d.RenderHunkActions != nil)
 	}
 	if d.Theme == nil {
@@ -796,8 +816,8 @@ func TestDiffViewerRestoresInjectedRenderCallbacks(t *testing.T) {
 				recovered = true
 			}
 		}()
-		ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d2, diffviewer.Options{
+		tester(t, func() {
+			diffviewer.DiffViewer(&d2, diffviewer.Options{
 				Height: 180,
 				Actions: func() {
 					panic("abort build")
@@ -820,12 +840,12 @@ func TestDiffViewerRestoresInjectedRenderCallbacks(t *testing.T) {
 	}
 	installed := false
 	customFindCalled := false
-	customFind := func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	customFind := func(bar ui.Element, f *editor.FindBar) {
 		customFindCalled = true
-		bar.Children(func() { ui.Text(c, "host-dynamic-find") })
+		bar.Children(func() { ui.Text("host-dynamic-find") })
 	}
-	tt3 := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d3, diffviewer.Options{
+	tt3 := tester(t, func() {
+		diffviewer.DiffViewer(&d3, diffviewer.Options{
 			Height: 180,
 			Actions: func() {
 				if !installed {
@@ -862,13 +882,13 @@ func TestExpandUnchangedIdleZeroFrames(t *testing.T) {
 		New:             editor.NewBuffer(newLines.String()),
 		ExpandUnchanged: true,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, Height: 240})
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 240})
 	}, 640, 360)
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("ExpandUnchanged diff viewer kept scheduling layout frames while idle")
 	}
 }

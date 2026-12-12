@@ -1,6 +1,7 @@
 package diffviewer
 
 import (
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
@@ -8,59 +9,73 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *diffViewerLocal, face *ui.Theme, tok theme.Tokens) {
-	flags := diffviewercore.EvaluateRenderFlags(
-		toCoreLayout(s.Layout),
-		toCoreIndicators(s.Indicators),
-		toCoreInline(s.Inline),
-		s.NoBackground,
-		s.NoLineNumbers,
-		s.Wrap,
-		false,
-		true,
-		local.stats.Comparing,
-		bufferLen(s.Old),
-		bufferLen(s.New),
-	)
-	needGutter := flags.NeedGutter
-	needEmptyOldFiller := flags.NeedEmptyOldFiller
-	needClassicSplitWords := flags.NeedClassicSplitWords
-	if local.stats.Comparing || len(local.stats.Hunks) == 0 || (!needGutter && !needEmptyOldFiller && !needClassicSplitWords) {
-		return
-	}
-	def := editor.DefaultTheme(face)
-	bg, fg, added, deleted := def.Background, def.Text, def.Added, def.Deleted
-	if s.Theme != nil {
-		if s.Theme.Background != (ui.Color{}) {
-			bg = s.Theme.Background
+func (local *viewer) paintGutter(input ui.Element) {
+	s := local.d
+	ui.Watch(func() observation {
+		ob := local.observed.Get()
+		if !ob.comparing && (!local.config.Get().noBackground || local.controls() || !local.hideStatus()) {
+			local.statsNow()
 		}
-		if s.Theme.Text != (ui.Color{}) {
-			fg = s.Theme.Text
-		}
-		if s.Theme.Added != (ui.Color{}) {
-			added = s.Theme.Added
-		}
-		if s.Theme.Deleted != (ui.Color{}) {
-			deleted = s.Theme.Deleted
-		}
-	}
-	var addTint, delTint ui.Color
-	if needGutter {
-		dark := codechrome.IsDarkBackground(bg)
-		addTint = codechrome.SolveDiffGutterTint(bg, added, dark)
-		delTint = codechrome.SolveDiffGutterTint(bg, deleted, dark)
-		if addTint.A == 0 && delTint.A == 0 {
-			needGutter = false
-		}
-	}
-	if !needGutter && !needEmptyOldFiller && !needClassicSplitWords {
-		return
-	}
-	wordDelTint := diffWordOverlayTone(tok.Status.Danger, tok)
-	wordAddTint := diffWordOverlayTone(tok.Status.Success, tok)
-	font := codechrome.EditorFont(s.Font)
-	hunks := local.stats.Hunks
+		return ob
+	}, func(_, _ observation) { input.Repaint() })
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		face := p.Theme()
+		tok := theme.TokensPtrFor(face)
+		if s.Old == nil || s.New == nil || s.Comparing() {
+			return
+		}
+		flags := diffviewercore.EvaluateRenderFlags(
+			toCoreLayout(s.Layout),
+			toCoreIndicators(s.Indicators),
+			toCoreInline(s.Inline),
+			s.NoBackground,
+			s.NoLineNumbers,
+			s.Wrap,
+			false,
+			true,
+			local.stats.Comparing,
+			s.Old.Len(),
+			s.New.Len(),
+		)
+		needGutter := flags.NeedGutter
+		needEmptyOldFiller := flags.NeedEmptyOldFiller
+		needClassicSplitWords := flags.NeedClassicSplitWords
+		if local.stats.Comparing || len(local.stats.Hunks) == 0 || (!needGutter && !needEmptyOldFiller && !needClassicSplitWords) {
+			return
+		}
+		def := editor.DefaultTheme(face)
+		bg, fg, added, deleted := def.Background, def.Text, def.Added, def.Deleted
+		if s.Theme != nil {
+			if s.Theme.Background != (st.Color{}) {
+				bg = s.Theme.Background
+			}
+			if s.Theme.Text != (st.Color{}) {
+				fg = s.Theme.Text
+			}
+			if s.Theme.Added != (st.Color{}) {
+				added = s.Theme.Added
+			}
+			if s.Theme.Deleted != (st.Color{}) {
+				deleted = s.Theme.Deleted
+			}
+		}
+		var addTint, delTint st.Color
+		if needGutter {
+			dark := codechrome.IsDarkBackgroundInTheme(face, bg)
+			addTint = codechrome.SolveDiffGutterTintInTheme(face, bg, added, dark)
+			delTint = codechrome.SolveDiffGutterTintInTheme(face, bg, deleted, dark)
+			if addTint.A == 0 && delTint.A == 0 {
+				needGutter = false
+			}
+		}
+		if !needGutter && !needEmptyOldFiller && !needClassicSplitWords {
+			return
+		}
+		wordDelTint := diffWordOverlayTone(tok.Status.Danger, tok)
+		wordAddTint := diffWordOverlayTone(tok.Status.Success, tok)
+		font := codechrome.EditorFont(s.Font)
+		hunks := local.stats.Hunks
+
 		if r.W <= 0 || r.H <= 0 || len(hunks) == 0 {
 			return
 		}
@@ -153,14 +168,7 @@ func paintDiffGutterContinuity(input ui.Element, s *editor.DiffState, local *dif
 					return s.New.Line(line)
 				},
 				func(text string) float32 {
-					w, _ := p.MeasureText(0, ui.Span{
-						Text:   text,
-						Font:   font.Family,
-						Size:   font.Size,
-						Weight: font.Weight,
-						Italic: font.Italic,
-					})
-					return w
+					return p.ShapeText(text, fontAttr(font), 0).Width
 				},
 			)
 			for _, hl := range local.wordHighlights {
@@ -247,7 +255,7 @@ func bufferLangTabSize(buf *editor.Buffer) int {
 	return 0
 }
 
-func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, wrapW, oneH float32) int {
+func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font editor.Font, wrapW, oneH float32) int {
 	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) || !(oneH > 0) {
 		return 1
 	}
@@ -255,11 +263,14 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font ui.Font, 
 	if text == "" {
 		return 1
 	}
-	_, h := p.MeasureText(wrapW, ui.Span{Text: text, Font: font.Family, Size: font.Size, Weight: font.Weight, Italic: font.Italic})
-	return diffviewercore.WrappedRowCount(h, oneH)
+	return diffviewercore.WrappedRowCount(p.ShapeText(text, fontAttr(font), wrapW).Height, oneH)
 }
 
-func diffWordOverlayTone(tone theme.Tone, tok theme.Tokens) ui.Color {
+func fontAttr(font editor.Font) st.Attr {
+	return st.Of(st.Font(font.Family), st.FontSize(font.Size), st.FontWeight(st.Weight(font.Weight)), st.Italic(font.Italic), st.FontFeatures(font.Features))
+}
+
+func diffWordOverlayTone(tone theme.Tone, tok *theme.Tokens) st.Color {
 	if tok.Traits.FlatRestingSurfaces {
 		return theme.WithAlpha8(tone.Mark, 64)
 	}

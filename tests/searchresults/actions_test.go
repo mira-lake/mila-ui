@@ -3,14 +3,16 @@ package searchresults_test
 import (
 	"testing"
 
+	style "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 )
 
 type actionPanel struct {
 	state   searchresults.State
 	request searchresults.Request
-	tester  *ui.Tester
+	tester  *testkit.Harness
 	before  func()
 	after   func()
 	opened  []searchresults.Result
@@ -23,25 +25,29 @@ func newActionPanel(t *testing.T, width float32, rows []searchresults.Result) *a
 	if !p.state.Apply(p.request, searchresults.Batch{Results: rows}) || !p.state.Select(rows[1].ID()) {
 		t.Fatal("could not select the middle hit")
 	}
-	p.tester = ui.NewTester(func(c *ui.Context) {
-		if f := p.before; f != nil {
-			p.before = nil
-			f()
-		}
-		searchresults.Panel(c, &p.state, searchresults.Options{
-			Width: width, ReduceMotion: true,
-			OnOpen: func(r searchresults.Result) { p.opened = append(p.opened, r) },
-			Preview: func(_ searchresults.Preview) ui.Element {
-				return ui.Box(c).Fill().Label("Reader").TabStop(true)
-			},
+	p.tester = testkit.New(t, func() {
+		ui.Column().Style(style.Size(style.Fill)).ObserveInput(func(ui.InputEvent) {
+			if f := p.before; f != nil {
+				p.before = nil
+				f()
+			}
+		}).Children(func() {
+			searchresults.Panel(&p.state, searchresults.Options{
+				Width: width, ReduceMotion: true,
+				OnOpen: func(r searchresults.Result) { p.opened = append(p.opened, r) },
+				Preview: func(_ searchresults.Preview) ui.Element {
+					return ui.Box().Style(style.Size(style.Fill)).Label("Reader").TabStop(true)
+				},
+			}).ObserveInput(func(ui.InputEvent) {
+				// The host can adopt a receipt during input capture before
+				// MyGo runs the button or shortcut action.
+				if f := p.after; f != nil {
+					p.after = nil
+					f()
+				}
+			})
 		})
-		// The host can adopt a receipt after building the panel and before
-		// MyGo runs this pass's button or shortcut action.
-		if f := p.after; f != nil {
-			p.after = nil
-			f()
-		}
-	}, 900, 520)
+	}, testkit.WithSize(900, 520))
 	p.tester.SetLocale("en")
 	return p
 }
@@ -94,8 +100,8 @@ func (p *actionPanel) pressButton(t *testing.T, name string) func() {
 		t.Fatalf("button %q unavailable: %+v", name, b)
 	}
 	x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-	p.tester.Press(x, y)
-	return func() { p.tester.Release(x, y) }
+	p.tester.Press(ui.Point{X: x, Y: y}, 0)
+	return func() { p.tester.Release(ui.Point{X: x, Y: y}) }
 }
 
 func (p *actionPanel) tabTo(t *testing.T, name string) {
@@ -162,7 +168,7 @@ func TestPanelActionsAfterRefresh(t *testing.T) {
 		{"failure", func(p *actionPanel) bool {
 			return p.state.Apply(p.request, searchresults.Batch{Error: "Unavailable", Results: rows})
 		}, none, none, none, false},
-		{"edit", func(p *actionPanel) bool { p.state.Query = "changed"; return true }, none, none, none, false},
+		{"edit", func(p *actionPanel) bool { p.state.SetQuery("changed"); return true }, none, none, none, false},
 		{"begin", func(p *actionPanel) bool { p.state.Begin("hit"); return true }, none, none, none, false},
 		{"close", func(p *actionPanel) bool { p.state.Close(); return true }, none, none, none, false},
 		{"resubmit", func(p *actionPanel) bool {
@@ -239,7 +245,7 @@ func TestPanelActionsAfterRefresh(t *testing.T) {
 				}
 				if tc.name == "resubmit" && width < 700 && focus != "Search files" {
 					// Begin returns the narrow panel to its list.
-					if _, visible := p.tester.Access("Text matches"); !visible || p.tester.Focused("Reader") {
+					if _, visible := p.tester.AccessNamed("Text matches"); !visible || p.tester.Focused("Reader") {
 						t.Fatal("retired shortcut reentered the reader")
 					}
 				} else if !p.tester.Focused(focus) {
@@ -354,8 +360,8 @@ func TestPreviewEntryAfterReplacement(t *testing.T) {
 					t.Fatal("third row not found")
 				}
 				x, y := r.X+20, r.Y+20
-				p.tester.Press(x, y)
-				run = func() { p.tester.Release(x, y) }
+				p.tester.Press(ui.Point{X: x, Y: y}, 0)
+				run = func() { p.tester.Release(ui.Point{X: x, Y: y}) }
 			}
 			p.after = func() {
 				if !p.state.Apply(p.request, searchresults.Batch{Results: replacement}) {
@@ -413,7 +419,7 @@ func TestRowClickFollowsItsHitWithinTheSearch(t *testing.T) {
 				t.Fatal("third row not found")
 			}
 			x, y := r.X+20, r.Y+20
-			p.tester.Press(x, y)
+			p.tester.Press(ui.Point{X: x, Y: y}, 0)
 			p.after = func() {
 				if tc.restart {
 					p.request = p.state.Begin("hit")
@@ -422,7 +428,7 @@ func TestRowClickFollowsItsHitWithinTheSearch(t *testing.T) {
 					t.Fatal("replacement rejected")
 				}
 			}
-			p.tester.Release(x, y)
+			p.tester.Release(ui.Point{X: x, Y: y})
 			got, _ := p.state.Selected()
 			checkHit(t, got, tc.want)
 			if !p.tester.Focused(tc.focus) {

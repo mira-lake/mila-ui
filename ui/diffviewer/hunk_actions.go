@@ -1,147 +1,248 @@
 package diffviewer
 
 import (
-	"strconv"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func diffHunkActions(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions, reduced bool) {
-	bar.Row().Gap(4)
+func stateLineTop(d *editor.DiffState) func(diffviewercore.Side, int) float64 {
+	return func(side diffviewercore.Side, line int) float64 { return d.LineTop(fromCoreSide(side), line) }
+}
+
+type hunkOverlay struct {
+	render         func(ui.Element, *editor.DiffHunkActions)
+	observed       *editor.DiffHunkActions
+	state          diffviewercore.HunkBarState
+	target         *ui.Signal[*editor.DiffHunkActions]
+	geometry       *ui.Signal[diffviewercore.HunkBarGeometry]
+	grace          *overlay.LeaveGrace
+	bar            ui.Element
+	pending, hover bool
+	last           barSample
+}
+
+// Only a new anchor, a visibility change or a moved viewport requires
+// another placement. A stationary pointer schedules no additional frame.
+type barSample struct {
+	anchor                         *editor.DiffHunkActions
+	focused, hover, blocked, valid bool
+	top, bottom, scroll, viewport  float64
+}
+
+func (v *viewer) sampleBar(blocked bool) barSample {
+	h, d := &v.hunk, v.d
+	a := h.observed
+	if a == nil && h.target.Peek() == nil {
+		return barSample{}
+	}
+	b := barSample{anchor: a, blocked: blocked || !d.HunkActions, hover: h.hover, focused: h.bar.Valid() && h.bar.FocusWithin(), scroll: d.ScrollY(), viewport: d.ViewportHeight()}
+	hk := h.state.Hunk
+	if a != nil {
+		hk = toCoreHunk(a.Hunk)
+	}
+	b.top, b.bottom, b.valid = diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), hk, stateLineTop(d))
+	return b
+}
+
+// Native slots follow the pointer over either editor. The sibling bar
+// keeps its own capture and focus while the pointer crosses the gap.
+func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
+	el.Style(s.Size(0)).PassThrough(true).AccessHidden(true)
+	v.hunk.observed = a
+	ui.OnCleanup(func() {
+		if v.hunk.observed == a {
+			v.hunk.observed = nil
+		}
+	})
+}
+
+func (v *viewer) hunkBar() {
+	h := &v.hunk
+	h.target = ui.NewSignal[*editor.DiffHunkActions](nil)
+	h.geometry = ui.NewSignal(diffviewercore.HunkBarGeometry{})
+	h.grace = overlay.NewLeaveGrace()
+	h.state.Clear()
+	hidden := v.c.WindowHidden()
+	ui.Watch(func() bool {
+		return hidden.Get() || v.panels.blocked.Get() || !v.stage.InView(ui.InViewOptions{}).Get()
+	}, func(away, _ bool) {
+		if away {
+			h.clear()
+		}
+	})
+	type owner struct {
+		observation
+		revision uint64
+		layout   editor.DiffLayout
+	}
+	ui.Watch(func() owner {
+		cfg := v.config.Get()
+		return owner{v.observed.Get(), cfg.revision, cfg.layout}
+	}, func(_, _ owner) { h.clear() })
+	ui.DynamicOn(h.target.Get, func(a *editor.DiffHunkActions) {
+		if a == nil {
+			return
+		}
+		bar := ui.Row().Style(s.Position(s.Absolute), s.Cursor(s.CursorDefault), s.Gap(4), s.Dynamic(func() s.Attr {
+			g := h.geometry.Get()
+			return s.Of(s.Right(g.RightInset), s.Top(g.Y))
+		})).KeepFocus().OnPointer(func(ui.PointerEvent) {})
+		h.bar = bar
+		h.hover = false
+		bar.OnHover(func(in bool) {
+			h.hover = in
+			if in {
+				h.grace.Reset()
+			} else {
+				v.syncBar()
+			}
+		})
+		if h.render != nil {
+			// Render in the bar's scope, including renderers that add their
+			// controls directly to the current parent. A buffer edit can
+			// precede its native notification. Retire the whole group before
+			// an input reaches an action bound to an obsolete hunk index.
+			oldVersion, newVersion := v.d.Old.Version(), v.d.New.Version()
+			var auxiliary bool
+			bar.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerDown {
+					auxiliary = ev.Button != 0
+				}
+				stolen := ev.Kind == ui.InputPointerUp && ev.Button == 0 && auxiliary
+				if stolen || !v.live() || !v.d.HunkActions || v.d.Old.Version() != oldVersion || v.d.New.Version() != newVersion {
+					h.clear()
+					ui.Flush()
+				}
+			})
+			bar.Children(func() { h.render(bar, a) })
+		} else {
+			v.defaultHunk(bar, a)
+		}
+	})
+	v.stage.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		d := v.d
+		blocked := p.Disabled() || hidden.Peek()
+
+		// A completed comparison can have the same native notification key
+		// as the pending state. The native invalidation still paints this frame.
+		refresh := v.observed.Peek().comparing && !d.Comparing()
+		if ui.Untrack(v.controls) {
+			stats := &v.stats
+			idx, inside := -1, false
+			if stats.Count > 0 && !stats.Comparing {
+				idx, inside = d.CurrentHunk()
+				if inside {
+					v.highlight(p, r, idx)
+				}
+			}
+			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
+			refresh = refresh || v.nav.Peek() != nav
+		}
+		if h.pending || !refresh && h.last == ui.Untrack(func() barSample { return v.sampleBar(blocked) }) {
+			return
+		}
+		h.pending = true
+		v.c.Post(func() {
+			h.pending = false
+			if !v.stage.Valid() || mounted[d] != v {
+				return
+			}
+			if v.observed.Peek().comparing && !d.Comparing() {
+				v.publish()
+			}
+			if v.controls() {
+				v.nav.Set(v.navigation())
+			}
+			v.syncBar()
+		})
+	})
+}
+
+func (h *hunkOverlay) clear() {
+	h.last = barSample{}
+	h.state.Clear()
+	h.grace.Reset()
+	h.target.Set(nil)
+}
+
+func (v *viewer) syncBar() {
+	h, d := &v.hunk, v.d
+	blocked := !v.live() || !v.stage.InView(ui.InViewOptions{}).Peek()
+	sample := v.sampleBar(blocked)
+	defer func() { h.last = sample }()
+	a := h.observed
+	var idx int
+	var hk diffviewercore.Hunk
+	if a != nil {
+		idx, hk = a.Index, toCoreHunk(a.Hunk)
+	}
+	result := h.state.Sync(d.HunkActions, blocked, true,
+		d.Old.Version(), d.New.Version(), toCoreLayout(d.Layout), d.Editable, a != nil, idx, hk)
+	if !result.Keep {
+		h.clear()
+		return
+	}
+	g := diffviewercore.ComputeHunkBarGeometry(sample.top, sample.bottom, sample.scroll, float32(sample.viewport), v.height(), d.FitContent, d.NoScrollbars)
+	if !sample.valid || !g.Visible {
+		h.clear()
+		return
+	}
+	h.geometry.Set(g)
+	if a != nil {
+		h.grace.Reset()
+		if prev := h.target.Peek(); prev == nil || prev.Index != a.Index || prev.Hunk != a.Hunk {
+			h.target.Set(a)
+		}
+	} else if h.bar.Valid() && (h.bar.FocusWithin() || h.hover) {
+		h.grace.Reset()
+	} else if !h.grace.Active() {
+		h.grace.Start(overlay.HoverPanelCloseDelay, h.clear)
+	}
+}
+
+func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 	bar.Children(func() {
-		for _, action := range []struct {
-			key, text, hint string
-			run             func()
-		}{{"revert", "diffRevert", "diffRevertHint", a.Revert}, {"keep", "diffKeep", "diffKeepHint", a.Keep}} {
-			buttonpkg.Button(c.Key(action.key), i18n.Text(c, action.text, nil), buttonpkg.Options{Style: buttonpkg.Style{Variant: buttonpkg.Neutral, Size: buttonpkg.Small, ReduceMotion: reduced}}).Height(20).Padding(0, 6).FontSize(theme.TokensOf(c).Typography.Micro).KeepFocus().Tooltip(i18n.Text(c, action.hint, nil)).OnClick(action.run)
+		for _, item := range []struct {
+			text, hint string
+			run        func()
+		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
+			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: v.reduced}}).
+				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
+			bindAction(b, v.config.Peek, func() {
+				d, h := v.d, &v.hunk
+				if !v.live() || h.target.Peek() != a || !d.HunkActions || h.state.OldVer != d.Old.Version() || h.state.NewVer != d.New.Version() {
+					return
+				}
+				item.run()
+			})
 		}
 	})
 }
 
-// interceptHunkActions temporarily redirects s.RenderHunkActions while build
-// runs so the native inner action slot collapses and the observed hunk action
-// can be mounted in the sibling stage overlay above both diff panes.
-func interceptHunkActions(s *editor.DiffState, build func() ui.Element) (ui.Element, *editor.DiffHunkActions) {
-	hunk := s.RenderHunkActions
-	var observed *editor.DiffHunkActions
-	defer func() { s.RenderHunkActions = hunk }()
-	s.RenderHunkActions = func(_ *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
-		observed = a
-		bar.Size(0, 0).PassThrough().AccessHidden(true)
-	}
-	return build(), observed
-}
-
-func stateLineTop(s *editor.DiffState) func(diffviewercore.Side, int) float64 {
-	return func(side diffviewercore.Side, line int) float64 {
-		return s.LineTop(fromCoreSide(side), line)
-	}
-}
-
-// diffStickyHunkBar mounts floating hunk actions as a sibling above the native
-// diff editors so moving from either pane onto the action bar preserves hover,
-// press and click handling without leaking pointer events to the editable pane.
-func diffStickyHunkBar(c *ui.Context, s *editor.DiffState, local *diffViewerLocal, render func(*ui.Context, ui.Element, *editor.DiffHunkActions), observed *editor.DiffHunkActions, height float32, suppressed bool) {
-	oldVer, newVer := s.Old.Version(), s.New.Version()
-	var obsIdx int
-	var obsHunk diffviewercore.Hunk
-	if observed != nil {
-		obsIdx = observed.Index
-		obsHunk = toCoreHunk(observed.Hunk)
-	}
-	res := local.hunkBar.Sync(
-		s.HunkActions,
-		suppressed,
-		render != nil,
-		oldVer,
-		newVer,
-		toCoreLayout(s.Layout),
-		s.Editable,
-		observed != nil,
-		obsIdx,
-		obsHunk,
-	)
-	if res.Cleared {
-		local.hunkActions = nil
-		local.hunkGrace.Reset()
-	}
-	if observed != nil && res.Keep {
-		local.hunkActions = observed
-	}
-	if res.ResetGrace {
-		local.hunkGrace.Reset()
-	}
-	if !res.Keep || local.hunkActions == nil {
+func (v *viewer) highlight(p *ui.Painter, r ui.Rect, idx int) {
+	d := v.d
+	if idx < 0 || idx >= len(v.stats.Hunks) {
 		return
 	}
-	top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(s.Layout), local.hunkBar.Hunk, stateLineTop(s))
+	top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(d.Layout), v.stats.Hunks[idx], stateLineTop(d))
 	if !ok {
-		local.clearHunkBar()
 		return
 	}
-	geom := diffviewercore.ComputeHunkBarGeometry(
-		top,
-		bottom,
-		s.ScrollY(),
-		float32(s.ViewportHeight()),
-		height,
-		s.FitContent,
-		s.NoScrollbars,
-	)
-	if !geom.Visible {
-		local.clearHunkBar()
+	hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, d.ScrollY(), toCoreRect(r), ui.Untrack(v.c.Direction) == ui.RightToLeft)
+	if !ok {
 		return
 	}
-	bar := ui.Row(c.Key("dv-hunk-" + strconv.Itoa(local.hunkBar.Index)))
-	barActive := bar.Hovered() || bar.FocusWithin()
-	if observed != nil || barActive {
-		local.hunkGrace.Reset()
-	} else if !local.hunkGrace.Hold(c, c.Now(), overlay.HoverPanelCloseDelay) {
-		local.clearHunkBar()
-		bar.Absolute().Size(0, 0).Hidden(true).PassThrough().AccessHidden(true)
-		c.Invalidate()
-		return
+	tok := theme.TokensPtrFor(p.Theme())
+	if hl.ShowTopEdge {
+		p.Fill(ui.Rect{X: r.X, Y: hl.TopEdgeY, W: r.W, H: 1}, tok.Selection.Border, 0)
 	}
-	bar.Absolute().Right(geom.RightInset).Top(geom.Y).Cursor(ui.CursorDefault).KeepFocus().
-		HandleInput(func(ui.InputEvent) bool { return false })
-	render(c, bar, local.hunkActions)
-}
-
-func paintActiveHunkHighlight(c *ui.Context, stage ui.Element, s *editor.DiffState, local *diffViewerLocal, tok theme.Tokens) {
-	current, inside := s.CurrentHunk()
-	if !inside || current < 0 || current >= len(local.stats.Hunks) {
-		return
+	if hl.ShowBottomEdge {
+		p.Fill(ui.Rect{X: r.X, Y: hl.BottomEdgeY, W: r.W, H: 1}, tok.Selection.Border, 0)
 	}
-	hunk := local.stats.Hunks[current]
-	rtl := c.Direction() == ui.RightToLeft
-	mark := tok.Selection.Mark
-	edge := tok.Selection.Border
-	stage.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 0 || r.H <= 0 {
-			return
-		}
-		// Resolve hunk vertical bounds at paint time so GoToHunk and wheel
-		// scrolling reflect the post-layout scroll offset on the same frame.
-		top, bottom, ok := diffviewercore.HunkVerticalBand(toCoreLayout(s.Layout), hunk, stateLineTop(s))
-		if !ok {
-			return
-		}
-		hl, ok := diffviewercore.ComputeActiveHunkHighlight(top, bottom, s.ScrollY(), toCoreRect(r), rtl)
-		if !ok {
-			return
-		}
-		if hl.ShowTopEdge {
-			p.Fill(ui.Rect{X: r.X, Y: hl.TopEdgeY, W: r.W, H: 1}, edge, 0)
-		}
-		if hl.ShowBottomEdge {
-			p.Fill(ui.Rect{X: r.X, Y: hl.BottomEdgeY, W: r.W, H: 1}, edge, 0)
-		}
-		p.Fill(fromCoreRect(hl.Rail), mark, 0)
-	})
+	p.Fill(fromCoreRect(hl.Rail), tok.Selection.Mark, 0)
 }

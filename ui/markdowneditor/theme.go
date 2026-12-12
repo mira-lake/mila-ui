@@ -1,72 +1,95 @@
 package markdowneditor
 
 import (
-	"math"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func richBodyFont(tok theme.Tokens, bodySize float32) ui.Font {
-	size := bodySize
-	if !(size > 0 && size <= math.MaxFloat32) {
-		size = tok.Typography.ReadingSize
-	}
-	return ui.Font{
-		Family:     tok.Typography.ReadingFont,
-		Size:       size,
-		LineHeight: theme.LineHeightReading,
-	}
+// A raw Themed scope can change independently of the adopted tokens.
+// Coalesce paints and keep the final sample, including a return to base.
+func (v *view) watchTheme() ui.Reader[*theme.Tokens] {
+	base := theme.TokensOf()
+	override := ui.NewSignal[*ui.Theme](nil)
+	var latest *ui.Theme
+	pending := false
+	v.root.Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).AccessHidden(true).PassThrough(true).
+			Draw(func(p *ui.Painter, _ ui.Rect) {
+				latest = p.Theme()
+				if native := base.Peek().Native; latest != nil && native != nil && *native == *latest {
+					latest = nil
+				}
+				old := override.Peek()
+				if pending || latest == old || latest != nil && old != nil && *latest == *old {
+					return
+				}
+				pending = true
+				v.c.Post(func() {
+					pending = false
+					if v.root.Valid() {
+						override.Set(latest)
+					}
+				})
+			})
+	})
+	return ui.NewMemo(func() *theme.Tokens {
+		if raw := override.Get(); raw != nil {
+			return theme.TokensPtrFor(raw)
+		}
+		return base.Get()
+	})
 }
 
-// buildRichTheme maps semantic theme.Tokens onto a richtext.Theme matching
-// ui/markdown's heading ratios and reading rhythm without raw color literals or
-// ad-hoc alpha derivations.
-func buildRichTheme(tok theme.Tokens) *richtext.Theme {
-	const baseline float32 = 14
-
-	codeBg := tok.Surface.Inset
-	codeBlockBg := tok.Surface.Inset
+// The native editor retains its text layouts. Keep the colors symbolic
+// and scope the palette to the canvas so appearance changes preserve IME.
+func (v *view) canvasTokens() *theme.Tokens {
+	tok := *v.tokens.Get()
+	th := *tok.Native
+	th.Text, th.TextMuted = tok.Text.Primary, tok.Text.Muted
+	th.Focus, th.Selection = tok.Focus.Ring, tok.Selection.TextSurface
+	th.Accent, th.AccentText = tok.Action.Primary, tok.Action.OnPrimary
+	th.AccentHover = tok.Action.InlineText
+	th.SurfacePressed = tok.Text.Secondary
+	th.Surface = tok.Surface.Inset
 	switch {
 	case tok.Traits.FlatRestingSurfaces:
-		// OLED resting surfaces collapse to pure black; Selection.Surface
-		// gives inline code and code blocks restrained neutral separation.
-		codeBg = tok.Selection.Surface
-		codeBlockBg = tok.Selection.Surface
+		th.Surface = tok.Selection.Surface
 	case tok.Mode == theme.AppearanceLight:
-		// In Light mode Surface.Inset sits very close to Surface.Base;
-		// Surface.Hover gives inline code pills and code blocks crisp, calm
-		// contrast on both framed Raised paper and frameless Base panels.
-		codeBg = tok.Surface.Hover
-		codeBlockBg = tok.Surface.Hover
+		th.Surface = tok.Surface.Hover
 	}
-
-	quoteBar := tok.Border.Base
+	th.BorderStrong = tok.Border.Base
 	if tok.Traits.StrongBorders {
-		quoteBar = tok.Border.Control
+		th.BorderStrong = tok.Border.Control
 	}
+	tok.Native = &th
+	return &tok
+}
 
+func buildRichTheme(mono string) *richtext.Theme {
+	const baseline float32 = 14
+	p := s.Palette
 	th := &richtext.Theme{
-		Text:                tok.Text.Primary,
-		Muted:               tok.Text.Muted,
-		Link:                tok.Action.InlineText,
-		Caret:               tok.Focus.Ring,
-		Selection:           tok.Selection.TextSurface,
-		CodeFont:            tok.Typography.MonoFont,
+		Text:                p.Text,
+		Muted:               p.TextMuted,
+		Link:                p.AccentHover,
+		Caret:               p.Focus,
+		Selection:           p.Selection,
+		CodeFont:            mono,
 		CodeSize:            13 / baseline,
-		Code:                tok.Text.Primary,
-		CodeBackground:      codeBg,
-		CodeBlockBackground: codeBlockBg,
+		Code:                p.Text,
+		CodeBackground:      p.Surface,
+		CodeBlockBackground: p.Surface,
 		CodeBlockRadius:     0.4,
 		CodeBlockPadding:    [2]float32{0.85, 0.65},
 		ParagraphSpacing:    12 / baseline,
 		Indent:              24 / baseline,
-		Marker:              tok.Text.Secondary,
-		Checkbox:            tok.Action.Primary,
-		Checkmark:           tok.Action.OnPrimary,
-		QuoteBar:            quoteBar,
-		QuoteText:           tok.Text.Secondary,
+		Marker:              p.SurfacePressed,
+		Checkbox:            p.Accent,
+		Checkmark:           p.AccentText,
+		QuoteBar:            p.BorderStrong,
+		QuoteText:           p.SurfacePressed,
 		QuoteBarWidth:       3,
 	}
 
@@ -79,7 +102,7 @@ func buildRichTheme(tok theme.Tokens) *richtext.Theme {
 		th.Headings[i] = richtext.HeadingStyle{
 			Size:       size,
 			Weight:     600,
-			Color:      tok.Text.Primary,
+			Color:      p.Text,
 			Top:        (24 / baseline) / size,
 			Bottom:     8 / baseline,
 			LineHeight: leadings[i],

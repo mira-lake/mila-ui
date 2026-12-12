@@ -12,9 +12,10 @@ import (
 
 func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 	state := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("first document")}
-	copyNew := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &state, diffviewer.Options{Controls: true, CopyNew: copyNew})
+	copyNew := ui.NewSignal(true)
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&state, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNewFunc: copyNew.Get})
 	}, 620, 420)
 	tt.SetClipboard("previous")
 	tt.FailClipboard(errors.New("write refused"))
@@ -33,6 +34,7 @@ func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 	}
 	originalVersion := state.New.Version()
 	state.New = editor.NewBuffer("second document")
+	rev.Set(rev.Peek() + 1)
 	if state.New.Version() != originalVersion {
 		t.Fatal("fixture buffers must have the same version")
 	}
@@ -46,7 +48,8 @@ func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 	if tt.Clipboard() != "second document" || !tt.HasText("已复制新版本文本") {
 		t.Fatal("copying the replacement buffer did not provide fresh confirmation")
 	}
-	tt.Advance(1999 * time.Millisecond)
+	// Click and Advance each render a 16 ms frame.
+	tt.Advance((1999 - 32) * time.Millisecond)
 	if !tt.HasText("已复制新版本文本") {
 		t.Fatal("copy confirmation expired before two seconds")
 	}
@@ -57,12 +60,12 @@ func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 	if err := tt.Click("复制新版本文本"); err != nil {
 		t.Fatal(err)
 	}
-	copyNew = false
+	copyNew.Set(false)
 	tt.Frame()
 	if tt.HasText("已复制新版本文本") || tt.HasText("复制新版本文本") {
 		t.Fatal("disabling copy retained its action or confirmation")
 	}
-	copyNew = true
+	copyNew.Set(true)
 	tt.Frame()
 	if tt.HasText("已复制新版本文本") {
 		t.Fatal("re-enabling copy restored stale confirmation")
@@ -88,8 +91,9 @@ func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 
 func TestDiffViewerCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	state := editor.DiffState{Old: editor.NewBuffer("base"), New: editor.NewBuffer("original")}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &state, diffviewer.Options{Controls: true, CopyNew: true})
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&state, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true})
 	}, 480, 420)
 	const label = "复制新版本文本"
 	button, ok := tt.Find(label)
@@ -98,10 +102,11 @@ func TestDiffViewerCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	}
 	x, y := button.X+button.W/2, button.Y+button.H/2
 	tt.SetClipboard("previous")
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	state.New = editor.NewBuffer("replacement")
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	if got := tt.Clipboard(); got != "previous" {
 		t.Errorf("press on the original copy tool overwrote the clipboard with %q", got)
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -12,8 +13,9 @@ import (
 
 func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("base"), New: editor.NewBuffer("first\nsecond")}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true, CopyNew: true})
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true})
 	}, 620, 440)
 	assertCounts := func(added, deleted int) {
 		t.Helper()
@@ -31,6 +33,7 @@ func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 	assertCounts(2, 1)
 	version := d.New.Version()
 	d.New = editor.NewBuffer("base")
+	rev.Set(rev.Peek() + 1)
 	if d.New.Version() != version {
 		t.Fatal("replacement must have the same version")
 	}
@@ -38,6 +41,7 @@ func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 	assertCounts(0, 0)
 	version = d.Old.Version()
 	d.Old = editor.NewBuffer("old\nother\nthird")
+	rev.Set(rev.Peek() + 1)
 	if d.Old.Version() != version {
 		t.Fatal("replacement must have the same version")
 	}
@@ -63,6 +67,7 @@ func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 		t.Fatal("copy did not use the entire edited new document")
 	}
 	d.Old, d.New = nil, nil
+	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	assertCounts(0, 0)
 	if d.Old == nil || d.New == nil || d.Old.String() != "" || d.New.String() != "" {
@@ -80,18 +85,15 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 		{Old: editor.NewBuffer("first old"), New: editor.NewBuffer("first new")},
 		{Old: editor.NewBuffer("second old"), New: editor.NewBuffer("second new")},
 	}
-	hidden, reversed := false, false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			order := []int{0, 1}
-			if reversed {
-				order = []int{1, 0}
-			}
-			for _, i := range order {
-				ui.Column(c.Key(i)).FillWidth().Hidden(i == 0 && hidden).Children(func() {
-					diffviewer.DiffViewer(c, &states[i], diffviewer.Options{Title: fmt.Sprint(i), Controls: true, Height: 140})
+	hidden := ui.NewSignal(false)
+	order := ui.NewSignalFunc([]int{0, 1}, nil)
+	tt := tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill)).Children(func() {
+			ui.For(order, func(i int) int { return i }, func(i int) {
+				ui.Column().Style(st.Width(st.Fill)).Hidden(func() bool { return i == 0 && hidden.Get() }).Children(func() {
+					diffviewer.DiffViewer(&states[i], diffviewer.Options{Title: fmt.Sprint(i), Controls: true, Height: 140})
 				})
-			}
+			})
 		})
 	}, 700, 680)
 	states[0].Find("first")
@@ -106,10 +108,11 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 		return a.Bounds
 	}
 	first := query("first")
-	hidden = true
+	hidden.Set(true)
 	tt.Frame()
 	query("second")
-	hidden, reversed = false, true
+	hidden.Set(false)
+	order.Set([]int{1, 0})
 	tt.Frame()
 	if query("second").Y != first.Y {
 		t.Fatal("reordered overlay did not follow its original owner")
@@ -119,6 +122,7 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 	if err := tt.Click("查找代码"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
 	if query("first").Y <= first.Y {
 		t.Fatal("sibling overlay did not follow its lower native anchor")
 	}
@@ -129,8 +133,8 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 	if !ok {
 		t.Fatal("missing second document's go-to-line input")
 	}
-	tt.Press(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
-	tt.Release(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.Press(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2}, 0)
+	tt.Release(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 	tt.Key(0, ui.KeyEscape)
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "跳转到行"); ok {
 		t.Fatal("Escape did not close only the current go-to-line panel")
@@ -144,8 +148,8 @@ func TestDiffViewerDefaultHunkActionsMutateOnlyIntendedBuffer(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%s", layout, action), func(t *testing.T) {
 				oldText, newText := "a\nold\nz", "a\nnew\nextra\nz"
 				d := editor.DiffState{Old: editor.NewBuffer(oldText), New: editor.NewBuffer(newText), Layout: layout, HunkActions: true}
-				tt := ui.NewTester(func(c *ui.Context) {
-					diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: true})
+				tt := tester(t, func() {
+					diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true})
 				}, 700, 480)
 				old, new := d.Old, d.New
 				wantHunk := editor.DiffHunk{OldStart: 1, OldEnd: 2, NewStart: 1, NewEnd: 3}
@@ -154,6 +158,7 @@ func TestDiffViewerDefaultHunkActionsMutateOnlyIntendedBuffer(t *testing.T) {
 				}
 				focusNativeCode(t, tt, "New text")
 				d.GoToHunk(0)
+				tt.Frame()
 				tt.Frame()
 				if err := tt.Click(action); err != nil {
 					t.Fatal(err)
@@ -176,24 +181,26 @@ func TestDiffViewerDefaultHunkActionsMutateOnlyIntendedBuffer(t *testing.T) {
 func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("old"), New: editor.NewBuffer("new"), HunkActions: true}
 	var calls [3]int
-	d.RenderFindBar = func(c *ui.Context, bar ui.Element, f *editor.FindBar) {
+	d.RenderFindBar = func(bar ui.Element, f *editor.FindBar) {
 		calls[0]++
-		editor.DefaultFindBar(c, bar, f)
+		editor.DefaultFindBar(bar, f)
 	}
-	d.RenderGoToLine = func(c *ui.Context, bar ui.Element, g *editor.GoToLineBar) {
+	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
 		calls[1]++
-		editor.DefaultGoToLine(c, bar, g)
+		editor.DefaultGoToLine(bar, g)
 	}
-	d.RenderHunkActions = func(c *ui.Context, bar ui.Element, a *editor.DiffHunkActions) {
+	d.RenderHunkActions = func(bar ui.Element, a *editor.DiffHunkActions) {
 		calls[2]++
-		editor.DefaultHunkActions(c, bar, a)
+		editor.DefaultHunkActions(bar, a)
 	}
-	controls := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, &d, diffviewer.Options{Controls: controls})
+	controls := ui.NewSignal(true)
+	rev := ui.NewSignal(uint64(0))
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, ControlsFunc: controls.Get})
 	}, 700, 480)
 	for range 2 {
 		d.GoToHunk(0)
+		tt.Frame()
 		tt.Frame()
 		for _, label := range []string{"查找代码", "跳转到行"} {
 			if err := tt.Click(label); err != nil {
@@ -204,7 +211,9 @@ func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 			}
 		}
 		before := calls
-		controls = false
+		controls.Set(false)
+		d.HunkActions = false
+		rev.Set(rev.Peek() + 1)
 		d.Find("new")
 		tt.Frame()
 		if calls[0] <= before[0] {
@@ -212,11 +221,20 @@ func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 		}
 		d.Run(editor.GoToLine)
 		tt.Frame()
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		d.HunkActions = true
+		rev.Set(rev.Peek() + 1)
+		tt.Frame()
+		focusNativeCode(t, tt, "New text")
+		d.GoToHunk(0)
+		tt.Frame()
+		tt.Frame()
 		if calls[1] <= before[1] || calls[2] <= before[2] {
-			t.Fatal("host go-to-line or hunk renderer was replaced")
+			t.Fatalf("host go-to-line or hunk renderer was replaced: %v -> %v", before, calls)
 		}
 		tt.Key(0, ui.KeyEscape)
-		controls = true
+		controls.Set(true)
 		tt.Frame()
 	}
 }
@@ -226,8 +244,9 @@ func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
 		source := strings.Repeat("unchanged line\n", 100)
 		d := editor.DiffState{Old: editor.NewBuffer(source), New: editor.NewBuffer(source + "first"),
 			Layout: layout, ExpandUnchanged: true, LineSelection: true}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 180, Controls: true})
+		rev := ui.NewSignal(uint64(0))
+		tt := tester(t, func() {
+			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Height: 180, Controls: true})
 		}, 500, 320)
 		d.SetScrollY(800)
 		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 41, End: 42}, true)
@@ -236,6 +255,7 @@ func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
 			t.Fatalf("layout %v: scroll setup failed: %g", layout, d.ScrollY())
 		}
 		d.New = editor.NewBuffer(source + "replacement")
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if sel, ok := d.SelectedLines(); ok {
 			t.Errorf("layout %v: selection survived source replacement: %+v", layout, sel)

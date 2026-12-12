@@ -7,10 +7,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 )
 
-func searchSafeKey(prefix, raw string) string {
-	return keyutil.SafeKey(prefix, raw)
-}
-
 // Request identifies one explicit search in one original State. Its opaque
 // identity rejects previous instances, repeated submissions and closed owners.
 // Deliver host responses on the original window's update queue.
@@ -31,51 +27,88 @@ type Batch struct {
 	Error    string
 }
 
-// State retains one window's query, accepted batch, selection and native list.
-// Keep it at a stable key, separate for each window. Query is the editable input;
-// Begin submits it. Editing makes old results visibly stale and non-actionable.
-// Close invalidates receipts on permanent removal; hiding retains this owner.
+// State retains one window's editable query, accepted batch and selection.
+// Use a separate State for each panel. The zero value is ready for use.
+// Hiding a panel retains its owner. Call Close on permanent removal.
 type State struct {
-	Query         string
-	request       Request
-	searchID      *byte // Identifies the displayed search even after its final receipt.
-	searchGen     uint64
-	ran, observed string
-	results       []Result
-	selected      int
-	loading       bool
-	failure       string
-	preview       bool
-	narrow        bool
-	serial        uint64
-	batch         uint64
-	list          ui.ListState
-	input         ui.Handle
-	reader        ui.Handle
-	focusReader   bool
-	complete      bool
-	shown         string
+	query                   *ui.Signal[string]
+	revision                *ui.Signal[uint64]
+	request                 Request
+	searchID                *byte
+	ran                     string
+	results                 []Result
+	keys                    []hitKey
+	byID                    map[string]int
+	byDocument              map[string]int
+	selected                int
+	loading, complete       bool
+	failure                 string
+	serial, batch, revealed uint64
+	inputEpoch              uint64 // Invalidates held submit and retry gestures, even before the first search.
+	input                   ui.Element
+	focusQuery              bool
+}
+
+func (s *State) init() {
+	if s.query == nil {
+		s.query = ui.NewSignal("")
+		s.revision = ui.NewSignal(uint64(0))
+	}
+}
+
+func (s *State) track() {
+	s.init()
+	s.revision.Get()
+}
+
+func (s *State) publish() {
+	s.revision.Set(s.revision.Peek() + 1)
+}
+
+// Query reads the editable input, following changes in a binding.
+func (s *State) Query() string {
+	s.init()
+	return s.query.Get()
+}
+
+// SetQuery edits without submitting. Changing the text retires a pending
+// request even if the original text is restored in the same handler.
+func (s *State) SetQuery(query string) {
+	s.init()
+	if query != s.query.Peek() {
+		s.query.Set(query)
+		s.edited()
+	}
+}
+
+func (s *State) edited() {
+	s.inputEpoch++
+	if s.request.identity != nil && s.query.Peek() != s.ran {
+		s.request = Request{}
+		s.loading = false
+		s.publish()
+	}
 }
 
 // Begin starts a fresh search, even for the same query. It clears prior results,
 // invalidates previous receipts and records the query separately from input.
 // The host performs retrieval; this method launches no work.
 func (s *State) Begin(query string) Request {
-	s.Query, s.observed, s.ran = query, query, query
-	s.request = Request{query: query, identity: new(byte)}
-	s.searchID = s.request.identity
-	s.searchGen++
-	s.results = nil
-	s.resetList()
+	s.init()
+	s.inputEpoch++
+	request := Request{query: query, identity: new(byte)}
+	s.request, s.searchID, s.ran = request, request.identity, query
+	s.results, s.keys, s.byID = nil, nil, nil
+	s.byDocument = nil
 	s.selected = -1
 	s.failure = ""
-	s.preview = false
-	s.focusReader = false
 	s.loading = strings.TrimSpace(query) != ""
 	s.complete = !s.loading
 	s.serial++
 	s.batch++
-	return s.request
+	s.query.Set(query)
+	s.publish()
+	return request
 }
 
 // Apply adopts only the active request for unchanged input. Each hit must match
@@ -83,20 +116,30 @@ func (s *State) Begin(query string) Request {
 // one document and invalid hits reject the whole batch without altering state.
 // A completed or failed receipt cannot later be overwritten by that request.
 func (s *State) Apply(request Request, batch Batch) bool {
-	// A receipt can observe an edit before the next Panel build.
-	s.observeQuery()
 	if request.identity == nil || request != s.request {
 		return false
 	}
-	rows := make([]Result, 0, len(batch.Results))
-	ids := map[string]bool{}
+	if s.query.Peek() != request.query {
+		s.edited()
+		return false
+	}
+	var rows []Result
+	var keys []hitKey
+	var ids map[string]int
 	firstHit := map[string]int{}
 	if batch.Error == "" {
+		if len(batch.Results) > 0 && strings.TrimSpace(request.query) == "" {
+			return false
+		}
+		rows = make([]Result, 0, len(batch.Results))
+		keys = make([]hitKey, 0, len(batch.Results))
+		ids = make(map[string]int, len(batch.Results))
 		for _, r := range batch.Results {
-			if r.document == nil || r.id == "" || ids[r.id] || strings.TrimSpace(request.query) == "" || !strings.EqualFold(r.document.text[r.match.Start:r.match.End], request.query) {
+			_, duplicate := ids[r.id]
+			if r.document == nil || r.id == "" || duplicate || !strings.EqualFold(r.document.text[r.match.Start:r.match.End], request.query) {
 				return false
 			}
-			ids[r.id] = true
+			ids[r.id] = len(rows)
 			if i, seen := firstHit[r.document.id]; seen {
 				first := rows[i]
 				if first.document != r.document {
@@ -109,19 +152,17 @@ func (s *State) Apply(request Request, batch Batch) bool {
 				r.pathRanges = Find(r.document.path, request.query)
 			}
 			rows = append(rows, r)
+			keys = append(keys, r.hitKey(s.searchID))
 		}
 	}
-	old, _ := s.Selected()
+	old := s.selection()
 	index := s.selected
-	s.results = rows
+	s.results, s.keys, s.byID = rows, keys, ids
+	s.byDocument = firstHit
 	s.selected = -1
-	for i, r := range rows {
-		if r.id == old.id {
-			s.selected = i
-			break
-		}
-	}
-	if s.selected < 0 && len(rows) > 0 {
+	if i, ok := ids[old.hit.id]; ok {
+		s.selected = i
+	} else if len(rows) > 0 {
 		s.selected = min(max(index, 0), len(rows)-1)
 	}
 	s.loading = !batch.Complete && batch.Error == ""
@@ -131,30 +172,29 @@ func (s *State) Apply(request Request, batch Batch) bool {
 		s.request = Request{}
 	}
 	s.batch++
-	current, _ := s.Selected()
-	if current.hitKey(s.searchID) != old.hitKey(s.searchID) {
+	if s.selection().hit != old.hit {
 		s.serial++
 	}
-	if current.id != old.id || s.selected != index {
-		// The native list remembers its last cursor by key. Drop that cursor on
-		// replacement so it cannot override the adopted selection or fallback.
-		s.resetList()
-	}
+	s.publish()
 	return true
 }
 
 // Results returns a copy of the current batch; rendering does not search it.
-func (s *State) Results() []Result { return append([]Result(nil), s.results...) }
+func (s *State) Results() []Result {
+	s.track()
+	return append([]Result(nil), s.results...)
+}
 
 // RanQuery returns the query to which the displayed batch belongs.
-func (s *State) RanQuery() string { return s.ran }
+func (s *State) RanQuery() string { s.track(); return s.ran }
 
 // Loading reports whether the active request is awaiting completion.
-func (s *State) Loading() bool { return s.loading }
+func (s *State) Loading() bool { s.track(); return s.loading }
 
 // Selected returns the current hit only when its batch still matches the input.
 func (s *State) Selected() (Result, bool) {
-	if s.Query != s.ran || s.selected < 0 || s.selected >= len(s.results) || s.failure != "" {
+	s.track()
+	if s.Query() != s.ran || s.selected < 0 || s.selected >= len(s.results) || s.failure != "" {
 		return Result{}, false
 	}
 	return s.results[s.selected], true
@@ -167,6 +207,10 @@ type hitKey struct {
 	match    Range
 }
 
+// String identifies this result within its batch. Only key equality uses
+// the batch and snapshot pointers.
+func (k hitKey) String() string { return keyutil.HashKey("hit-", k.id) }
+
 func (r Result) hitKey(search *byte) hitKey {
 	return hitKey{search, r.id, r.document, r.match}
 }
@@ -176,69 +220,53 @@ type selectionKey struct {
 	serial uint64
 }
 
-func (s *State) selectionKey(r Result) selectionKey {
-	return selectionKey{r.hitKey(s.searchID), s.serial}
+func (s *State) selection() selectionKey {
+	if s.selected < 0 || s.selected >= len(s.keys) || s.query.Peek() != s.ran {
+		return selectionKey{}
+	}
+	return selectionKey{s.keys[s.selected], s.serial}
 }
 
 // Select chooses a stable hit without opening its object. An explicit choice
 // increments the reveal serial even when choosing the same row again.
 func (s *State) Select(id string) bool {
-	if i := s.resultIndex(id); i >= 0 {
+	if i, ok := s.byID[id]; ok && s.query.Peek() == s.ran {
 		s.selectIndex(i)
 		return true
 	}
 	return false
 }
 
-func (s *State) resultIndex(id string) int {
-	if s.Query != s.ran {
-		return -1
-	}
-	for i, r := range s.results {
-		if r.id == id {
-			return i
-		}
-	}
-	return -1
-}
-
 func (s *State) selectIndex(i int) {
 	s.selected = i
 	s.serial++
+	s.publish()
 }
 
-// Close retires the owner and releases the batch. Begin may reuse it later;
-// replies from its previous lifetime will still be rejected.
+// Close retires the owner and releases the batch. Begin may reuse it later.
+// Replies from its previous lifetime will still be rejected.
 func (s *State) Close() {
+	s.init()
+	s.inputEpoch++
 	s.request = Request{}
 	s.searchID = nil
-	s.searchGen++
-	s.results = nil
-	s.input.CancelFocus()
-	s.resetList()
+	s.results, s.keys, s.byID = nil, nil, nil
+	s.byDocument = nil
 	s.selected = -1
-	s.loading = false
-	s.preview = false
-	s.focusReader = false
+	s.loading, s.complete, s.focusQuery = false, false, false
+	s.failure, s.ran = "", ""
 	s.serial++
+	s.batch++
+	s.publish()
 }
 
-func (s *State) resetList() {
-	// Keep the native binding across searches while discarding the old cursor.
-	s.list.Handle.CancelFocus()
-	s.list = ui.ListState{Handle: s.list.Handle}
-	s.shown = ""
-}
-
-func (s *State) observeQuery() {
-	if s.observed != s.Query {
-		s.request = Request{}
-		s.loading = false
-		s.observed = s.Query
-		s.preview = false
+// FocusQuery focuses the native query field after a workspace handoff.
+// A request made before mount is applied when the field is created.
+func (s *State) FocusQuery() {
+	ui.Flush()
+	if s.input.Valid() {
+		s.input.Focus()
+	} else {
+		s.focusQuery = true
 	}
 }
-
-// FocusQuery requests focus for this instance's native search input. It can be
-// used after a dismissed CommandPalette hands its query to this workspace.
-func (s *State) FocusQuery(c *ui.Context) { s.input.Focus(c) }

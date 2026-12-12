@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,9 +35,9 @@ func BenchmarkTurnChangesWarmFrame(b *testing.B) {
 		}
 		state := diffviewer.TurnChangesState{Expanded: true, ShowAll: true}
 		app := theme.NewAppearance(theme.AppearanceOptions{})
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			diffviewer.TurnChanges(c.Key("bench-turn-changes"), &state, files, diffviewer.TurnChangesOptions{
+		tt := tester(b, func() {
+			theme.AdoptAppearance(app)
+			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 				ReduceMotion: true,
 			})
 		}, 680, 560)

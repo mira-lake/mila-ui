@@ -3,6 +3,7 @@ package markdowneditor
 import (
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
@@ -12,11 +13,29 @@ import (
 // cached exports, lossy-notice dismissal, and open transient overlays.
 // Before any edit, Markdown returns raw byte-for-byte.
 func (s *State) SetMarkdown(raw string) {
+	s.loadMarkdown(raw, raw)
+}
+
+// RestoreDraft loads draft as a fresh document with saved as its clean
+// baseline. Like SetMarkdown it clears the old document's undo history.
+// It preserves the exact draft bytes until editing, including an empty draft.
+func (s *State) RestoreDraft(saved, draft string) {
+	s.loadMarkdown(saved, draft)
+}
+
+func (s *State) loadMarkdown(saved, raw string) {
 	if s == nil {
 		return
 	}
 	s.Close()
-	s.savedRaw = raw
+	s.generation++
+	// A retained Document from an older load must never edit its successor.
+	s.doc = richtext.NewDocument(richtext.Text{})
+	s.richSnapshotText = richtext.Text{}
+	s.richSnapshotRaw = ""
+	s.sourceSnapshotRaw = ""
+	s.sourceSnapshotBuf = nil
+	s.savedRaw = saved
 	s.raw = raw
 	fm, body := mdroundtrip.SplitFrontmatter(raw)
 	s.frontmatter = fm
@@ -40,49 +59,34 @@ func (s *State) SetMarkdown(raw string) {
 		s.reportVersion = s.sourceState.Buffer.Version()
 	} else {
 		s.sourceLoaded = false
+		s.sourceState.Buffer = nil
 		s.loadRichBody(body, raw)
 		s.reportMode = ModeRich
 		s.reportVersion = s.doc.Version()
 	}
 	s.countsValid = false
 	s.ensureCounts()
+	s.publish()
 }
 
 // Markdown returns the current Markdown document. Before any edit (or after
 // undoing back to the loaded snapshot), it returns the exact unedited bytes.
-// After rich-mode edits, it re-injects preserved fenced code-block language
-// info strings and leading YAML frontmatter.
+// After rich-mode edits, it preserves fenced code-block info strings and
+// leading YAML frontmatter.
 func (s *State) Markdown() string {
 	if s == nil {
 		return ""
 	}
-	if normalizeMode(s.mode) == ModeSource {
-		s.flushPendingDocInSource()
+	if s.observe() == ModeSource {
 		return s.sourceMarkdown()
 	}
 	return s.exportRichMarkdown()
 }
 
 // Dirty reports whether the current Markdown differs from the baseline loaded
-// by SetMarkdown or confirmed by MarkSaved.
+// by SetMarkdown or RestoreDraft, or confirmed by MarkSaved.
 func (s *State) Dirty() bool {
-	if s == nil {
-		return false
-	}
-	if normalizeMode(s.mode) == ModeRich {
-		if !s.richLoaded || s.doc == nil {
-			return s.raw != s.savedRaw
-		}
-		if s.doc.Text().Same(s.richSnapshotText) {
-			return s.richSnapshotRaw != s.savedRaw
-		}
-		return s.exportRichMarkdown() != s.savedRaw
-	}
-	s.flushPendingDocInSource()
-	if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Version() == s.sourceSnapshotVer {
-		return s.sourceSnapshotRaw != s.savedRaw
-	}
-	return s.sourceMarkdown() != s.savedRaw
+	return s != nil && s.Markdown() != s.savedRaw
 }
 
 // MarkSaved records the current document state as clean without rewriting
@@ -91,44 +95,15 @@ func (s *State) MarkSaved() {
 	if s == nil {
 		return
 	}
-	cur := s.Markdown()
-	s.savedRaw = cur
-	s.raw = cur
+	s.savedRaw = s.Markdown()
 	if normalizeMode(s.mode) == ModeSource {
-		buf := s.sourceState.Buffer
-		if s.sourceLoaded && buf != nil {
+		if buf := s.sourceState.Buffer; s.sourceLoaded && buf != nil {
 			buf.MarkSaved()
-			s.sourceSnapshotRaw = cur
-			s.sourceSnapshotVer = buf.Version()
-			s.lastSourceVersion = s.sourceSnapshotVer
 		}
-		if s.richLoaded {
-			if s.doc != nil && buf != nil && buf == s.sourceDocSyncedBuf && buf.Version() == s.sourceDocSyncedVer {
-				s.richSnapshotRaw = cur
-				s.richSnapshotText = s.doc.Text()
-				s.richSyncedFromSourceVer = s.doc.Version()
-			} else if s.richSnapshotRaw != cur {
-				s.richLoaded = false
-				s.richSyncedFromSourceVer = 0
-				s.sourceDocSyncedBuf = nil
-				s.sourceDocSyncedVer = 0
-			}
-		}
-	} else {
-		if s.richLoaded && s.doc != nil {
-			s.doc.BreakUndoCoalescing()
-			s.richSnapshotRaw = cur
-			s.richSnapshotText = s.doc.Text()
-		}
-		if s.sourceLoaded && s.sourceSnapshotRaw != cur {
-			s.sourceLoaded = false
-			s.sourceDocSyncedBuf = nil
-			s.sourceDocSyncedVer = 0
-			s.cachedSourceBuf = nil
-			s.cachedSourceVer = 0
-			s.cachedSourceMD = ""
-		}
+	} else if s.richLoaded {
+		s.doc.BreakUndoCoalescing()
 	}
+	s.publish()
 }
 
 // Mode returns the active editing mode (ModeRich by default).
@@ -136,6 +111,7 @@ func (s *State) Mode() Mode {
 	if s == nil {
 		return ModeRich
 	}
+	s.revisionSignal().Get()
 	return normalizeMode(s.mode)
 }
 
@@ -147,58 +123,44 @@ func (s *State) SetMode(mode Mode) {
 		return
 	}
 	target := normalizeMode(mode)
-	curMode := normalizeMode(s.mode)
-	if target == curMode {
-		s.mode = target
-		s.modeSel = target
+	if target == normalizeMode(s.mode) {
 		return
 	}
-	s.closeOverlays()
+	s.Close()
 	if target == ModeSource {
 		cur := s.exportRichMarkdown()
 		s.raw = cur
-		if !s.sourceLoaded || s.sourceState.Buffer == nil || s.sourceSnapshotRaw != cur || s.sourceState.Buffer.Version() != s.sourceSnapshotVer {
+		if !s.sourceLoaded || s.sourceState.Buffer == nil || s.sourceMarkdown() != cur {
 			s.loadSource(cur)
 		}
-		if s.richLoaded && s.doc != nil {
-			s.richSyncedFromSourceVer = s.doc.Version()
-			s.sourceDocSyncedBuf = s.sourceState.Buffer
-			s.sourceDocSyncedVer = s.sourceState.Buffer.Version()
-		} else {
-			s.richSyncedFromSourceVer = 0
-			s.sourceDocSyncedBuf = nil
-			s.sourceDocSyncedVer = 0
+		if s.richLoaded {
+			s.recordSync()
+		} else if s.doc == nil {
+			s.doc = richtext.NewDocument(richtext.Text{})
 		}
-		s.mode = ModeSource
-		s.modeSel = ModeSource
 	} else {
 		s.flushPendingDocInSource()
-		if s.isSourceModified() {
-			cur := s.sourceMarkdown()
+		cur := s.sourceMarkdown()
+		if !s.richLoaded || s.exportRichMarkdown() != cur {
 			s.raw = cur
-			buf := s.sourceState.Buffer
-			if !s.richLoaded || s.doc == nil || buf != s.sourceDocSyncedBuf || buf.Version() != s.sourceDocSyncedVer {
-				fm, body := mdroundtrip.SplitFrontmatter(cur)
-				s.frontmatter = fm
-				s.hadTrailingNewline = strings.HasSuffix(cur, "\n")
-				s.loadRichBody(body, cur)
-			}
-			s.sourceSnapshotRaw = cur
-			s.sourceSnapshotVer = buf.Version()
-			s.lastSourceVersion = s.sourceSnapshotVer
-		} else if !s.richLoaded || s.doc == nil {
-			fm, body := mdroundtrip.SplitFrontmatter(s.raw)
-			s.frontmatter = fm
-			s.hadTrailingNewline = strings.HasSuffix(s.raw, "\n")
-			s.loadRichBody(body, s.raw)
+			s.richLoaded = false
+			s.ensureRichLoaded()
 		}
-		s.mode = ModeRich
-		s.modeSel = ModeRich
+		s.sourceSnapshotBuf = s.sourceState.Buffer
+		s.sourceSnapshotRaw = cur
+		s.sourceSnapshotVer = s.sourceState.Buffer.Version()
+		s.lastSourceVersion = s.sourceSnapshotVer
 	}
+	s.mode = target
 	s.reportValid = false
 	s.countsValid = false
-	s.ensureReport()
-	s.ensureCounts()
+	s.publish()
+}
+
+func (s *State) recordSync() {
+	s.richSyncedFromSourceVer = s.doc.Version()
+	s.sourceDocSyncedBuf = s.sourceState.Buffer
+	s.sourceDocSyncedVer = s.sourceState.Buffer.Version()
 }
 
 // FormattingOpen reports whether the inline formatting toolbar controls are
@@ -207,7 +169,10 @@ func (s *State) FormattingOpen() bool {
 	if s == nil {
 		return false
 	}
-	return s.formattingOpen
+	if s.formatting == nil {
+		s.formatting = ui.NewSignal(false).OwnedWrite()
+	}
+	return s.formatting.Get()
 }
 
 // SetFormattingOpen expands or collapses the inline formatting toolbar
@@ -219,10 +184,14 @@ func (s *State) SetFormattingOpen(open bool) {
 		return
 	}
 	s.formattingInited = true
-	if s.formattingOpen && !open {
-		s.toolbarState.Close()
+	if s.formatting == nil {
+		s.formatting = ui.NewSignal(open)
+		return
 	}
-	s.formattingOpen = open
+	if !open && s.formatting.Peek() && s.view != nil {
+		s.view.collapse()
+	}
+	s.formatting.Set(open)
 }
 
 // CanUndo reports whether the active mode has an edit step available to undo.
@@ -230,11 +199,10 @@ func (s *State) CanUndo() bool {
 	if s == nil {
 		return false
 	}
-	if normalizeMode(s.mode) == ModeSource {
-		s.flushPendingDocInSource()
-		return s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.CanUndo()
+	if s.observe() == ModeSource {
+		return s.sourceState.Buffer.CanUndo()
 	}
-	return s.richLoaded && s.doc != nil && s.doc.CanUndo()
+	return s.doc.CanUndo()
 }
 
 // CanRedo reports whether the active mode has an undone step available to redo.
@@ -242,11 +210,10 @@ func (s *State) CanRedo() bool {
 	if s == nil {
 		return false
 	}
-	if normalizeMode(s.mode) == ModeSource {
-		s.flushPendingDocInSource()
-		return s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.CanRedo()
+	if s.observe() == ModeSource {
+		return s.sourceState.Buffer.CanRedo()
 	}
-	return s.richLoaded && s.doc != nil && s.doc.CanRedo()
+	return s.doc.CanRedo()
 }
 
 // Undo reverts the last undo step in the active mode.
@@ -254,16 +221,16 @@ func (s *State) Undo() {
 	if s == nil {
 		return
 	}
-	if normalizeMode(s.mode) == ModeSource {
+	if s.Mode() == ModeSource {
 		s.flushPendingDocInSource()
 		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Undo() {
-			s.syncSourceState()
+			s.lastSourceVersion = s.sourceState.Buffer.Version()
+			s.publish()
 		}
 		return
 	}
 	if s.richLoaded && s.doc != nil && s.doc.CanUndo() {
 		s.doc.Undo()
-		s.syncRichState()
 	}
 }
 
@@ -272,16 +239,16 @@ func (s *State) Redo() {
 	if s == nil {
 		return
 	}
-	if normalizeMode(s.mode) == ModeSource {
+	if s.Mode() == ModeSource {
 		s.flushPendingDocInSource()
 		if s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Redo() {
-			s.syncSourceState()
+			s.lastSourceVersion = s.sourceState.Buffer.Version()
+			s.publish()
 		}
 		return
 	}
 	if s.richLoaded && s.doc != nil && s.doc.CanRedo() {
 		s.doc.Redo()
-		s.syncRichState()
 	}
 }
 
@@ -290,7 +257,7 @@ func (s *State) Info() RoundTripInfo {
 	if s == nil {
 		return RoundTripInfo{}
 	}
-	s.flushPendingDocInSource()
+	s.observe()
 	s.ensureReport()
 	return infoFromReport(s.report)
 }
@@ -302,7 +269,7 @@ func (s *State) WordCount() int {
 	if s == nil {
 		return 0
 	}
-	s.flushPendingDocInSource()
+	s.observe()
 	s.ensureCounts()
 	return s.wordCount
 }
@@ -313,7 +280,7 @@ func (s *State) CharCount() int {
 	if s == nil {
 		return 0
 	}
-	s.flushPendingDocInSource()
+	s.observe()
 	s.ensureCounts()
 	return s.charCount
 }
@@ -327,13 +294,8 @@ func (s *State) Document() *richtext.Document {
 	if s == nil {
 		return nil
 	}
-	if normalizeMode(s.mode) == ModeSource {
-		s.flushPendingDocInSource()
+	if s.observe() == ModeSource {
 		buf := s.sourceState.Buffer
-		if !s.sourceLoaded || buf == nil {
-			s.loadSource(s.raw)
-			buf = s.sourceState.Buffer
-		}
 		if !s.richLoaded || s.doc == nil || buf != s.sourceDocSyncedBuf || buf.Version() != s.sourceDocSyncedVer {
 			cur := s.sourceMarkdown()
 			s.raw = cur
@@ -341,13 +303,9 @@ func (s *State) Document() *richtext.Document {
 			s.frontmatter = fm
 			s.hadTrailingNewline = strings.HasSuffix(cur, "\n")
 			s.loadRichBody(body, cur)
-			s.richSyncedFromSourceVer = s.doc.Version()
-			s.sourceDocSyncedBuf = buf
-			s.sourceDocSyncedVer = buf.Version()
+			s.recordSync()
 		}
-		return s.doc
 	}
-	s.ensureRichLoaded()
 	return s.doc
 }
 
@@ -369,8 +327,7 @@ func (s *State) Frontmatter() string {
 	if s == nil {
 		return ""
 	}
-	s.flushPendingDocInSource()
-	if normalizeMode(s.mode) == ModeSource && s.isSourceModified() {
+	if s.observe() == ModeSource && s.isSourceModified() {
 		fm, _ := mdroundtrip.SplitFrontmatter(s.sourceMarkdown())
 		return fm
 	}
@@ -378,11 +335,14 @@ func (s *State) Frontmatter() string {
 }
 
 // Close dismisses open toolbar overflow and inline dropdown menus, the link
-// URL popover, and the slash-command popover. It is idempotent and safe to
-// call on a nil or zero-value State.
+// URL popover, and the slash-command popover. It also releases editing focus.
+// It is safe to call on a nil or zero-value State.
 func (s *State) Close() {
 	if s == nil {
 		return
 	}
-	s.closeOverlays()
+	s.resumeSlash = false
+	if s.view != nil {
+		s.view.close()
+	}
 }

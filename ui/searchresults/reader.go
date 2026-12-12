@@ -2,94 +2,257 @@ package searchresults
 
 import (
 	"fmt"
+	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (v *panelView) reader(c *ui.Context, root, list ui.Element, previewHeight float32, enter, back func()) {
-	s, o, tok, text, narrow, dividerColor := v.s, v.options, v.tokens, v.text, v.narrow, v.divider
-	// Native input targets the previously displayed selection. The host
-	// may refresh it before building this panel or before action dispatch.
-	r, ok := s.Selected()
-	target := s.selectionKey(r)
-	shown := ui.Local(root, "action-selection", func() selectionKey { return target })
-	wasShown := *shown == target
-	*shown = target
-	current := func() bool {
-		selected, valid := s.Selected()
-		return wasShown && valid && s.selectionKey(selected) == target
-	}
-	open := func() {
-		if o.OnOpen != nil && current() {
-			o.OnOpen(r)
+// Preview belongs to one immutable source snapshot. Height and Active are
+// reactive bindings. Reveal returns zero while inactive and otherwise the
+// current selection serial, suitable for FadePreview.
+type Preview struct {
+	Document *Document
+	Height   func() float32
+	Active   func() bool
+	Reveal   func() uint64
+	state    *State
+}
+
+// OnReveal registers the reader's selection handler. Call it once at mount.
+// It runs fn once per active selection, including an explicit choice
+// of the same hit. Returning to a hidden reader preserves manual selection
+// and scrolling. Use Result.Match for full-source byte offsets.
+func (p Preview) OnReveal(fn func(Result)) {
+	st := p.state
+	ui.Watch(p.Reveal, func(serial, _ uint64) {
+		if serial == 0 || serial == st.revealed {
+			return
 		}
-	}
-	list.OnShortcut(ui.Alt, ui.KeyEnter, open).OnSubmit(func() {
-		if current() {
-			enter()
+		if r, ok := st.Selected(); ok && r.document == p.Document && st.serial == serial {
+			st.revealed = serial
+			fn(r)
 		}
 	})
-	right := ui.Column(c.Key("reader")).Bind(&s.reader).Grow(1).MinWidth(0).FillHeight().Background(tok.Surface.Overlay).Clip().Hidden(narrow && !s.preview)
-	right.OnShortcut(0, ui.KeyEscape, back).OnShortcut(ui.Alt, ui.KeyEnter, open)
-	right.Children(func() {
-		var backButton ui.Element
-		ui.Row(c.Key("reader-tools")).Hidden(!ok).FillWidth().Height(readerToolsHeight).Shrink(0).Padding(0, 12).Gap(6).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
-			if narrow || o.Preview == nil {
-				c.Key("back")
-				backButton = button.Button(c, text("Back"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(back)
-				ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
+}
+
+func (v *panelView) current() bool {
+	return v.displayed != 0 && v.displayed == v.state.selection().serial && v.available()
+}
+
+func (v *panelView) open() {
+	if v.options.OnOpen != nil && v.current() {
+		v.options.OnOpen(v.state.results[v.state.selected])
+	}
+}
+
+func (v *panelView) enter() {
+	target := v.state.selection()
+	if target.hit.document == nil || !v.available() {
+		return
+	}
+	v.preview.Set(true)
+	ui.Flush()
+	if v.state.selection() != target || !v.available() {
+		return
+	}
+	if reader := v.readers[target.hit.document]; reader.Valid() {
+		reader.Focus()
+	} else {
+		v.backButton.Focus()
+	}
+}
+
+func (v *panelView) back() {
+	if !v.available() {
+		return
+	}
+	v.preview.Set(false)
+	ui.Flush()
+	if _, ok := v.state.Selected(); ok {
+		v.list.Focus()
+	} else {
+		v.state.input.Focus()
+	}
+}
+
+func (v *panelView) watchNavigation() {
+	type navigation struct {
+		narrow bool
+		search *byte
+		valid  bool
+	}
+	ui.Watch(func() navigation {
+		v.state.track()
+		return navigation{v.narrow(), v.state.searchID, v.hasHit()}
+	}, func(next, prev navigation) {
+		focused := v.right.Valid() && v.right.FocusWithin()
+		switch {
+		case !next.valid:
+			v.preview.Set(false)
+			if focused || v.list.Valid() && v.list.FocusWithin() {
+				v.state.input.Focus()
 			}
-			ui.Row(c.Key("source-identity")).Grow(1).MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-				if ok {
-					path := r.document.path
-					if path == "" {
-						path = r.document.title
-					}
-					v.iconPalette.DrawFile(c, r.document.iconName, 14, o.IconTint)
-					ui.Text(c.Key("source-path"), path).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Tooltip(path)
-				}
-			})
-			if ok {
-				ui.Text(c.Key("match-position"), fmt.Sprintf("%d / %d", s.selected+1, len(s.results))).Shrink(0).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).Padding(0, 4)
+		case next.search != prev.search:
+			v.preview.Set(false)
+		case next.narrow && !prev.narrow:
+			v.preview.Set(focused)
+		}
+	})
+}
+
+func (v *panelView) selectionAction() activation {
+	return activation{serial: v.displayed, blocked: !v.current()}
+}
+
+func (v *panelView) reader() {
+	v.right = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Hidden(func() bool { return v.narrow() && !v.preview.Get() })
+	v.right.OnShortcut(0, ui.KeyEscape, v.back).OnShortcut(ui.Alt, ui.KeyEnter, v.open)
+	v.right.Children(func() {
+		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(v.tools)
+		if v.options.Preview != nil {
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(readerPadding)).Children(v.previews)
+		}
+	})
+}
+
+func (v *panelView) tools() {
+	st := v.state
+	separator := func() { ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(v.divider)) }
+	hideBack := func() bool { return !v.narrow() && v.options.Preview != nil }
+	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack)
+	v.action(v.backButton, v.selectionAction, func(int) { v.back() })
+	ui.Show(func() bool { return !hideBack() }, separator)
+	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+		ui.DynamicOn(func() *Document { return v.selected.Get().hit.document }, func(d *Document) {
+			if d == nil {
+				return
 			}
-			for _, step := range []int{-1, 1} {
-				label, glyph := text("Next"), icons.ChevronDown()
-				if step < 0 {
-					label, glyph = text("Previous"), icons.ChevronUp()
-				}
-				b := button.IconButton(c.Key(step), label, glyph, button.Style{Variant: button.Quiet, Size: button.Small}).Size(24, 24).KeepFocus().Disabled(!ok || s.selected+step < 0 || s.selected+step >= len(s.results))
-				onSelectionClick(b, target, func() {
-					i := s.selected + step
-					if current() && i >= 0 && i < len(s.results) {
-						s.selectIndex(i)
-						s.focusReader = true
-					}
-				})
+			path := d.path
+			if path == "" {
+				path = d.title
 			}
-			if o.OnOpen != nil {
-				ui.Box(c).Size(1, 14).Shrink(0).Background(dividerColor)
-				c.Key("open")
-				b := button.Button(c, text("Open"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(!ok)
-				onSelectionClick(b, target, open)
+			v.fileIcon(d.iconName)
+			ui.Text(path).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), v.style(func(t *theme.Tokens) s.Attr {
+				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Primary))
+			})).Tooltip(path)
+		})
+	})
+	ui.Text(func() string {
+		st.track()
+		return fmt.Sprintf("%d / %d", st.selected+1, len(st.results))
+	}).Style(v.positionStyle(), s.Padding(0, 4))
+	for _, step := range []int{-1, 1} {
+		name, glyph := "Next", icons.ChevronDown()
+		if step < 0 {
+			name, glyph = "Previous", icons.ChevronUp()
+		}
+		disabled := func() bool {
+			st.track()
+			return !v.hasHit() || st.selected+step < 0 || st.selected+step >= len(st.results)
+		}
+		b := button.IconButton(v.label(name), glyph, v.buttonStyle(button.Quiet)).Style(s.Size(24)).KeepFocus().Disabled(disabled)
+		v.action(b, v.selectionAction, func(int) {
+			if !disabled() {
+				st.selectIndex(st.selected + step)
+				v.enter()
 			}
 		})
-		ui.Column(c.Key("content")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Padding(readerPadding).Children(func() {
-			var reader ui.Element
-			if ok && o.Preview != nil {
-				reader = o.Preview(Preview{r, s.serial, !narrow || s.preview, max(40, previewHeight)})
-			}
-			if s.focusReader && (!narrow || s.preview) {
-				if !reader.Valid() {
-					reader = backButton
+	}
+	if v.options.OnOpen != nil {
+		separator()
+		b := button.Button(v.label("Open"), button.Options{Style: v.buttonStyle(button.Neutral)})
+		v.action(b, v.selectionAction, func(int) { v.open() })
+	}
+}
+
+// The original snapshot distinguishes retained editors. Automation gets only
+// a bounded identifier, never the document's text, title or path.
+type previewKey struct{ document *Document }
+
+// String returns the compact key shown in the automation tree.
+func (k previewKey) String() string {
+	if k.document == nil {
+		return "preview-empty"
+	}
+	return keyutil.HashKey("preview-", k.document.id, k.document.version)
+}
+
+// Mount only visited documents. Keep their native nodes as the user moves
+// between hits, evicting snapshots when a new batch drops or replaces them.
+func (v *panelView) previews() {
+	var transfer *Document
+	visited := make(map[*Document]bool)
+	var order []*Document
+	docs := ui.NewSignalFunc([]*Document(nil), slices.Equal[[]*Document])
+	type location struct {
+		batch uint64
+		doc   *Document
+	}
+	ui.Watch(func() location { return location{v.batch.Get(), v.selected.Get().hit.document} }, func(now, prev location) {
+		// Transfer only direct reader focus, after the replacement is
+		// mounted and its Hidden binding has been applied.
+		transfer = nil
+		if now.doc != prev.doc && v.readers[prev.doc].Focused() {
+			transfer = now.doc
+		}
+		if now.batch != prev.batch {
+			// Only a new result batch can invalidate existing readers.
+			clear(visited)
+			old := order
+			order = nil
+			for _, d := range old {
+				if i, ok := v.state.byDocument[d.id]; ok && v.state.results[i].document == d {
+					order = append(order, d)
+					visited[d] = true
 				}
-				if reader.Valid() {
-					reader.Focus()
-				}
-				s.focusReader = false
 			}
+		} else if now.doc == nil || visited[now.doc] {
+			return
+		}
+		if now.doc != nil && !visited[now.doc] {
+			order = append(order, now.doc)
+			visited[now.doc] = true
+		}
+		// Within a batch only append past the end of the published prefix.
+		docs.Set(slices.Clip(order))
+	})
+	ui.For(docs, func(d *Document) previewKey { return previewKey{d} }, func(d *Document) {
+		selected := func() bool { return v.selected.Get().hit.document == d }
+		active := func() bool {
+			return selected() && (!v.narrow() || v.preview.Get()) && !v.hidden.Get() && v.visible.Get()
+		}
+		reveal := func() uint64 {
+			if !active() {
+				return 0
+			}
+			return v.selected.Get().serial
+		}
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(func() bool { return !selected() }).Children(func() {
+			reader := v.options.Preview(Preview{Document: d, Height: func() float32 { return v.geo.Get().content }, Active: active, Reveal: reveal, state: v.state})
+			v.readers[d] = reader
+			if reader.Valid() {
+				ui.Watch(selected, func(on, _ bool) {
+					if on && transfer == d && active() && v.available() {
+						transfer = nil
+						reader.Focus()
+					}
+				})
+				// The native editor otherwise collapses the highlighted range
+				// before Escape reaches the panel. Leave nested controls alone.
+				reader.OnKey(func(k ui.KeyEvent) bool {
+					if k.Key == ui.KeyEscape && k.Mods == 0 && reader.Focused() {
+						v.back()
+						return true
+					}
+					return false
+				})
+			}
+			ui.OnCleanup(func() { delete(v.readers, d) })
 		})
 	})
 }

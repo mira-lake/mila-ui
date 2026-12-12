@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,7 +17,8 @@ import (
 
 func TestStatisticsCopyReceiptFollowsCountSnapshot(t *testing.T) {
 	options := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 3, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact}
-	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c, options) }, 360, 180)
+	snapshot := ui.NewSignal(options)
+	tt := tester(t, func() { diffviewer.DiffStatsFunc(snapshot.Get) }, 360, 180)
 	tt.SetLocale("en")
 	for _, label := range []string{"Changes", "Copy exact counts"} {
 		if err := tt.Click(label); err != nil {
@@ -27,6 +29,7 @@ func TestStatisticsCopyReceiptFollowsCountSnapshot(t *testing.T) {
 		t.Fatalf("initial copy: button %+v, clipboard %q", copy, tt.Clipboard())
 	}
 	options.Status = diffviewer.StatsPartial
+	snapshot.Set(options)
 	tt.Frame()
 	if copy, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || copy.Description != "" {
 		t.Fatalf("changed snapshot inherited the previous receipt: %+v", copy)
@@ -57,9 +60,9 @@ func TestStandaloneStatisticsFactsAndIdle(t *testing.T) {
 		{diffviewer.StatsBinary, "Binary"}, {diffviewer.StatsUncountable, "Uncountable"}, {255, "Unknown"},
 	} {
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := tester(t, func() {
 			builds++
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Status: tc.status})
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: "Changes", Status: tc.status})
 		}, 280, 90)
 		tt.SetLocale("en")
 		a, ok := tt.AccessByRole(ui.RoleGroup, "Changes")
@@ -68,27 +71,22 @@ func TestStandaloneStatisticsFactsAndIdle(t *testing.T) {
 		}
 		before := builds
 		tt.Advance(time.Minute)
-		if builds != before || tt.FramePending() {
+		if builds != before || tt.FrameRequested() {
 			t.Fatal("statistics started work")
 		}
 	}
 }
 
 func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
-	shown, reversed := true, false
-	counts := []uint64{18446744073709551615, 5}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Children(func() {
-			order := []int{0, 1}
-			if reversed {
-				order = []int{1, 0}
-			}
-			for _, i := range order {
-				if !shown && i == 0 {
-					continue
-				}
-				diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{Label: fmt.Sprintf("Change %d", i), Added: counts[i], Deleted: 7, Status: diffviewer.StatsPartial, Variant: diffviewer.StatsBar})
-			}
+	order := ui.NewSignalFunc([]int{0, 1}, nil)
+	counts := []*ui.Signal[uint64]{ui.NewSignal(uint64(18446744073709551615)), ui.NewSignal(uint64(5))}
+	tt := tester(t, func() {
+		ui.Column().Children(func() {
+			ui.For(order, func(i int) int { return i }, func(i int) {
+				diffviewer.DiffStatsFunc(func() diffviewer.DiffStatsOptions {
+					return diffviewer.DiffStatsOptions{Label: fmt.Sprintf("Change %d", i), Added: counts[i].Get(), Deleted: 7, Status: diffviewer.StatsPartial, Variant: diffviewer.StatsBar}
+				})
+			})
 		})
 	}, 280, 200)
 	tt.SetLocale("en")
@@ -114,8 +112,8 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 	if tt.HasText("Partial counts (at least): 18,446,744,073,709,551,615 additions, 7 deletions") {
 		t.Fatal("Escape did not dismiss")
 	}
-	reversed = true
-	counts[0] = 13
+	order.Set([]int{1, 0})
+	counts[0].Set(13)
 	tt.Frame()
 	a, _ = tt.AccessByRole(ui.RoleButton, "Change 0")
 	if !a.Focused || !strings.Contains(a.Value, "13") {
@@ -129,13 +127,13 @@ func TestStatisticsExactDetailsKeyboardAndIndependentOwners(t *testing.T) {
 	if b.Expanded {
 		t.Fatal("sibling disclosure leaked")
 	}
-	shown = false
+	order.Set([]int{1})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
 		t.Fatal("unmounted owner left a popup action")
 	}
-	counts[0] = 16
-	shown = true
+	counts[0].Set(16)
+	order.Set([]int{1, 0})
 	tt.Frame()
 	a, ok := tt.AccessByRole(ui.RoleButton, "Change 0")
 	if !ok || a.Expanded || a.Value != "+16 −7" {
@@ -155,16 +153,16 @@ func TestStatisticsLayoutThemesAndSigns(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{160, 390, 1280} {
 			for variant := diffviewer.StatsNumbers; variant <= diffviewer.StatsCompact; variant++ {
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).FillWidth().Children(func() {
+				tt := tester(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					ui.Column().Style(st.Width(st.Fill)).Children(func() {
 						for i, n := range [][2]uint64{{0, 0}, {100, 0}, {0, 100}, {1, 1}, {18446744073709551615, 18446744073709551615}} {
-							diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{Label: fmt.Sprint(i), Added: n[0], Deleted: n[1], Status: diffviewer.StatsComplete, Variant: variant})
+							diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: fmt.Sprint(i), Added: n[0], Deleted: n[1], Status: diffviewer.StatsComplete, Variant: variant})
 						}
 					})
-				}, width, 300)
+				}, float32(width), 300)
 				for i := range 5 {
-					a, ok := tt.Access(fmt.Sprint(i))
+					a, ok := tt.AccessNamed(fmt.Sprint(i))
 					if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 {
 						t.Fatalf("clipped readout: dark=%t width=%d variant=%d %+v", dark, width, variant, a)
 					}
@@ -176,8 +174,8 @@ func TestStatisticsLayoutThemesAndSigns(t *testing.T) {
 
 func TestStatisticsUnavailableFactsCannotCopyForgedCounts(t *testing.T) {
 	for _, status := range []diffviewer.StatsStatus{diffviewer.StatsUnknown, diffviewer.StatsPending, diffviewer.StatsBinary, diffviewer.StatsUncountable, 255} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Added: 999, Deleted: 888, Status: status, Variant: diffviewer.StatsBar})
+		tt := tester(t, func() {
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: "Changes", Added: 999, Deleted: 888, Status: status, Variant: diffviewer.StatsBar})
 		}, 280, 220)
 		tt.SetLocale("en")
 		tt.Click("Changes")
@@ -198,15 +196,16 @@ func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
 			palette := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true}).Theme
 			tok := theme.TokensFor(palette)
 			o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 1, Deleted: 1, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(palette)
-				diffviewer.DiffStats(c, o)
+			snapshot := ui.NewSignal(o)
+			tt := tester(t, func() {
+				ui.Current().SetTheme(palette)
+				diffviewer.DiffStatsFunc(snapshot.Get)
 			}, 120, 50)
 			a, ok := tt.AccessByRole(ui.RoleButton, o.Label)
 			if !ok {
 				t.Fatal("missing statistics trigger")
 			}
-			check := func(wants ...ui.Color) {
+			check := func(wants ...st.Color) {
 				t.Helper()
 				im := tt.Image()
 				for i, want := range wants {
@@ -218,6 +217,7 @@ func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
 			}
 			check(tok.Diff.AddedText, tok.Diff.DeletedText, tok.Border.Base)
 			o.Status = diffviewer.StatsPending
+			snapshot.Set(o)
 			tt.Frame()
 			check(tok.Border.Strong, tok.Border.Base, tok.Border.Strong)
 		})
@@ -226,7 +226,8 @@ func TestStatisticsSmallMixedChangeShowsBothDirections(t *testing.T) {
 
 func TestStatisticsCompactThresholdsKeepExactFacts(t *testing.T) {
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact}
-	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c.Key("changes"), o) }, 340, 220)
+	snapshot := ui.NewSignal(o)
+	tt := tester(t, func() { diffviewer.DiffStatsFunc(snapshot.Get) }, 340, 220)
 	tt.SetLocale("en")
 	for _, tc := range []struct {
 		n    uint64
@@ -240,6 +241,7 @@ func TestStatisticsCompactThresholdsKeepExactFacts(t *testing.T) {
 		{1_000_000_000_000_000_000, "1E"}, {math.MaxUint64, "18E"},
 	} {
 		o.Added, o.Deleted = tc.n, tc.n
+		snapshot.Set(o)
 		tt.Frame()
 		texts := tt.Texts()
 		if !slices.Contains(texts, "+"+tc.want) || !slices.Contains(texts, "−"+tc.want) {
@@ -267,7 +269,8 @@ func TestStatisticsLocalizedStatusSemantics(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		for _, variant := range []diffviewer.StatsVariant{diffviewer.StatsNumbers, diffviewer.StatsBar, diffviewer.StatsCompact} {
 			o := diffviewer.DiffStatsOptions{Label: "Changes", Added: math.MaxUint64, Deleted: 7, Variant: variant}
-			tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c, o) }, 340, 220)
+			snapshot := ui.NewSignal(o)
+			tt := tester(t, func() { diffviewer.DiffStatsFunc(snapshot.Get) }, 340, 220)
 			tt.SetLocale(language)
 			for _, tc := range []struct {
 				status diffviewer.StatsStatus
@@ -280,6 +283,7 @@ func TestStatisticsLocalizedStatusSemantics(t *testing.T) {
 				{255, "Unknown", "未知"},
 			} {
 				o.Status = tc.status
+				snapshot.Set(o)
 				tt.Frame()
 				want := tc.en
 				if language == "zh-Hans" {
@@ -316,9 +320,10 @@ func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 	palette := theme.Theme(false)
 	tok := theme.TokensFor(palette)
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(palette)
-		diffviewer.DiffStats(c, o)
+	snapshot := ui.NewSignal(o)
+	tt := tester(t, func() {
+		ui.Current().SetTheme(palette)
+		diffviewer.DiffStatsFunc(snapshot.Get)
 	}, 120, 50)
 	for _, tc := range []struct {
 		added, deleted uint64
@@ -333,6 +338,7 @@ func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 		{1 << 63, 1 << 63, "+++--"}, {math.MaxUint64, math.MaxUint64, "+++--"},
 	} {
 		o.Added, o.Deleted = tc.added, tc.deleted
+		snapshot.Set(o)
 		tt.Frame()
 		a, ok := tt.AccessByRole(ui.RoleButton, "Changes")
 		if !ok || a.Bounds.W != 43 || a.Bounds.H != 24 {
@@ -356,11 +362,11 @@ func TestStatisticsFiveCellMagnitudeAndOverflow(t *testing.T) {
 }
 
 func TestStatisticsCopyChecksOwnerOnRelease(t *testing.T) {
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		parent := ui.Column(c).Fill()
+	disabled := ui.NewSignal(false)
+	tt := tester(t, func() {
+		parent := ui.Column().Style(st.Size(st.Fill))
 		parent.Children(func() {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 				Label: "Changes", Status: diffviewer.StatsComplete, Added: 5, Variant: diffviewer.StatsBar,
 			})
 		})
@@ -375,9 +381,9 @@ func TestStatisticsCopyChecksOwnerOnRelease(t *testing.T) {
 		t.Fatal("missing copy action")
 	}
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
-	disabled = true
-	tt.Release(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	disabled.Set(true)
+	tt.Release(ui.Point{X: x, Y: y})
 	if got := tt.Clipboard(); got != "" {
 		t.Fatalf("release on a disabled owner copied %q", got)
 	}
@@ -385,15 +391,17 @@ func TestStatisticsCopyChecksOwnerOnRelease(t *testing.T) {
 
 func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 7, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
-	hidden := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c.Key("owner")).Hidden(hidden).Children(func() { diffviewer.DiffStats(c.Key("changes"), o) })
+	hidden := ui.NewSignal(false)
+	snapshot := ui.NewSignal(o)
+	tt := tester(t, func() {
+		ui.Column().Hidden(hidden).Children(func() { diffviewer.DiffStatsFunc(snapshot.Get) })
 	}, 340, 240)
 	tt.SetLocale("en")
 	if err := tt.Click("Changes"); err != nil {
 		t.Fatal(err)
 	}
 	o.Added, o.Deleted, o.Status, o.Variant = math.MaxUint64, math.MaxUint64, diffviewer.StatsPartial, diffviewer.StatsCompact
+	snapshot.Set(o)
 	tt.Frame()
 	if !tt.HasText("Partial counts (at least): 18,446,744,073,709,551,615 additions, 18,446,744,073,709,551,615 deletions") {
 		t.Fatal("open detail retained replaced facts")
@@ -404,19 +412,22 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 		t.Fatal("keyboard copy retained old count/status")
 	}
 	o.Status = diffviewer.StatsBinary
+	snapshot.Set(o)
 	tt.Frame()
 	a, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts")
 	if !ok || !a.Disabled {
 		t.Fatalf("replacement unavailable status retained enabled copy: %+v", a)
 	}
 	o.Added, o.Deleted, o.Status = 0, 0, diffviewer.StatsPartial
-	hidden = true
+	snapshot.Set(o)
+	hidden.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
 		t.Fatal("hidden owner retained an accessible copy action")
 	}
-	hidden = false
+	hidden.Set(false)
 	tt.Frame()
+	tt.Frame() // Position the popover after the anchor returns to view.
 	if popup, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); !ok || popup.Disabled {
 		t.Fatal("showing the trigger did not restore its disclosure")
 	}
@@ -445,6 +456,7 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	}
 	tt.Click("Changes")
 	o.Status, o.Variant = diffviewer.StatsComplete, diffviewer.StatsNumbers
+	snapshot.Set(o)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok {
 		t.Fatal("numbers variant retained a detail action")
@@ -461,8 +473,7 @@ func TestStatisticsLiveDisclosureAndCopy(t *testing.T) {
 	}
 }
 
-// BenchmarkDiffStatsRebuild measures forced warm software builds/paint, not idle
-// work, GPU performance, or a real device frame budget.
+// BenchmarkDiffStatsRebuild measures warm frames in the software renderer.
 func BenchmarkDiffStatsRebuild(b *testing.B) {
 	for _, tc := range []struct {
 		name    string
@@ -476,10 +487,10 @@ func BenchmarkDiffStatsRebuild(b *testing.B) {
 		{"compact-open", diffviewer.StatsCompact, 1, true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Children(func() {
-					for i := range tc.rows {
-						diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{
+			tt := tester(b, func() {
+				ui.Column().Children(func() {
+					for range tc.rows {
+						diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 							Label: "Changes", Added: math.MaxUint64, Deleted: 7,
 							Status: diffviewer.StatsPartial, Variant: tc.variant,
 						})
@@ -504,7 +515,8 @@ func BenchmarkDiffStatsRebuild(b *testing.B) {
 
 func TestStatisticsDetailsCloseWhenTriggerBecomesNumbers(t *testing.T) {
 	o := diffviewer.DiffStatsOptions{Label: "Changes", Added: 12, Deleted: 7, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar}
-	tt := ui.NewTester(func(c *ui.Context) { diffviewer.DiffStats(c.Key("changes"), o) }, 340, 240)
+	snapshot := ui.NewSignal(o)
+	tt := tester(t, func() { diffviewer.DiffStatsFunc(snapshot.Get) }, 340, 240)
 	tt.SetLocale("en")
 	if err := tt.Click("Changes"); err != nil {
 		t.Fatal(err)
@@ -513,8 +525,10 @@ func TestStatisticsDetailsCloseWhenTriggerBecomesNumbers(t *testing.T) {
 		t.Fatal("opening statistics did not mount a popup")
 	}
 	o.Variant = diffviewer.StatsNumbers
+	snapshot.Set(o)
 	tt.Frame()
 	o.Variant = diffviewer.StatsCompact
+	snapshot.Set(o)
 	tt.Frame()
 	trigger, ok := tt.AccessByRole(ui.RoleButton, "Changes")
 	if !ok || trigger.Expanded {
@@ -526,14 +540,14 @@ func TestStatisticsDetailsCloseWhenTriggerBecomesNumbers(t *testing.T) {
 }
 
 func TestStatisticsEscapeUsesFocusedPopup(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Gap(60).Children(func() {
+	tt := tester(t, func() {
+		ui.Row().Style(st.Gap(60)).Children(func() {
 			for i, label := range []string{"First change", "Second change"} {
-				diffviewer.DiffStats(c.Key(i), diffviewer.DiffStatsOptions{
+				diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 					Label: label, Added: uint64(i + 1), Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact,
 				})
 			}
-			ui.Button(c.Key("destination"), "Destination")
+			ui.Button("Destination")
 		})
 	}, 500, 260)
 	tt.SetLocale("en")
@@ -575,43 +589,43 @@ func TestStatisticsEscapeUsesFocusedPopup(t *testing.T) {
 
 func TestStatisticsClosesWhenDisabledOrWindowHidden(t *testing.T) {
 	for _, hideWindow := range []bool{false, true} {
-		disabled := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Disabled(disabled).Children(func() {
-				diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar})
+		disabled := ui.NewSignal(false)
+		tt := tester(t, func() {
+			ui.Column().Disabled(disabled).Children(func() {
+				diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsBar})
 			})
 		}, 300, 220)
 		tt.SetLocale("en")
 		if err := tt.Click("Changes"); err != nil {
 			t.Fatal(err)
 		}
-		if _, ok := tt.Access("Copy exact counts"); !ok {
+		if _, ok := tt.AccessNamed("Copy exact counts"); !ok {
 			t.Fatal("details did not open")
 		}
 		if hideWindow {
 			tt.SetWindowHidden(true)
 			tt.SetWindowHidden(false)
 		} else {
-			disabled = true
+			disabled.Set(true)
 			tt.Frame()
-			if _, ok := tt.Access("Copy exact counts"); ok {
+			if _, ok := tt.AccessNamed("Copy exact counts"); ok {
 				t.Error("disabled owner retained an accessible copy action")
 			}
-			disabled = false
+			disabled.Set(false)
 		}
 		tt.Frame()
-		if trigger, _ := tt.Access("Changes"); trigger.Expanded {
+		if trigger, _ := tt.AccessNamed("Changes"); trigger.Expanded {
 			t.Errorf("hide window=%t: statistics detail remained expanded", hideWindow)
 		}
 	}
 }
 
 func TestStatisticsClosesWhenTriggerScrollsAway(t *testing.T) {
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Scroll(c).Fill().Scrollbars(false).TrackScroll(&scroll).Children(func() {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact})
-			ui.Box(c).Height(600).Shrink(0)
+	scroll := ui.NewScrollState()
+	tt := tester(t, func() {
+		ui.ScrollView().Style(st.Size(st.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: "Changes", Added: 8, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsCompact})
+			ui.Box().Style(st.Height(600)).Style(st.Shrink(0))
 		})
 	}, 300, 200)
 	tt.SetLocale("en")
@@ -622,24 +636,27 @@ func TestStatisticsClosesWhenTriggerScrollsAway(t *testing.T) {
 	if !tt.Focused("Copy exact counts") {
 		t.Fatal("copy action did not take focus")
 	}
-	scroll.Y = scroll.MaxY
+	scroll.ScrollTo(0, scroll.MaxY())
 	tt.Frame()
-	if _, open := tt.Access("Copy exact counts"); open || scroll.Y == 0 {
-		t.Fatalf("scrolled disclosure: open=%v scroll=%g", open, scroll.Y)
+	if _, open := tt.AccessNamed("Copy exact counts"); open || scroll.Y() == 0 {
+		t.Fatalf("scrolled disclosure: open=%v scroll=%g", open, scroll.Y())
 	}
-	scroll.Y = 0
+	scroll.ScrollTo(0, 0)
 	tt.Frame()
-	if trigger, ok := tt.Access("Changes"); !ok || trigger.Expanded {
+	if trigger, ok := tt.AccessNamed("Changes"); !ok || trigger.Expanded {
 		t.Fatal("scrolling back reopened the disclosure")
 	}
 }
 
 func TestStatisticsInvalidCountWidthUsesNaturalWidth(t *testing.T) {
+	size := ui.NewSignal(float32(0))
 	var width float32
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Children(func() {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{Added: 5, Deleted: 10, Status: diffviewer.StatsComplete, CountWidth: width})
-			ui.Text(c, "Next")
+	tt := tester(t, func() {
+		ui.Row().Children(func() {
+			diffviewer.DiffStatsFunc(func() diffviewer.DiffStatsOptions {
+				return diffviewer.DiffStatsOptions{Added: 5, Deleted: 10, Status: diffviewer.StatsComplete, CountWidth: size.Get()}
+			})
+			ui.Text("Next")
 		})
 	}, 440, 160)
 	baseline, ok := tt.Find("Next")
@@ -647,6 +664,7 @@ func TestStatisticsInvalidCountWidthUsesNaturalWidth(t *testing.T) {
 		t.Fatal("sibling of default statistics missing")
 	}
 	for _, width = range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
+		size.Set(width)
 		tt.Frame()
 		got, ok := tt.Find("Next")
 		if !ok || got != baseline {
@@ -656,9 +674,9 @@ func TestStatisticsInvalidCountWidthUsesNaturalWidth(t *testing.T) {
 }
 
 func TestStatisticsPopoverShortWindowScrollsReachable(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			diffviewer.DiffStats(c, diffviewer.DiffStatsOptions{
+	tt := tester(t, func() {
+		ui.Column().Style(st.Size(st.Fill)).Style(st.Justify(st.Center), st.Align(st.Center)).Children(func() {
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{
 				Label:   "Changes",
 				Added:   1234,
 				Deleted: 567,
@@ -683,5 +701,31 @@ func TestStatisticsPopoverShortWindowScrollsReachable(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if got := tt.Clipboard(); got != "+1234 −567" {
 		t.Fatalf("short-window copy clipboard = %q, want +1234 −567", got)
+	}
+}
+
+func TestStatisticsDescriptionOnceAcrossPopup(t *testing.T) {
+	for _, variant := range []diffviewer.StatsVariant{diffviewer.StatsBar, diffviewer.StatsCompact} {
+		tt := tester(t, func() {
+			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Label: "Changes", Variant: variant, Status: diffviewer.StatsComplete, Added: 12, Deleted: 3})
+		}, 340, 220)
+		tt.SetLocale("en")
+		check := func() {
+			t.Helper()
+			a, ok := tt.AccessByRole(ui.RoleButton, "Changes")
+			if !ok || a.Description != "Complete counts: 12 additions, 3 deletions" {
+				t.Fatalf("variant %d description %q", variant, a.Description)
+			}
+		}
+		check()
+		if err := tt.Click("Changes"); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := tt.AccessNamed("Copy exact counts"); !ok {
+			t.Fatal("statistics popup did not open")
+		}
+		check()
+		tt.Key(0, ui.KeyEscape)
+		check()
 	}
 }

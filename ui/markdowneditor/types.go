@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 // Mode selects whether MarkdownEditor renders formatted rich text or raw
@@ -61,6 +60,18 @@ func infoFromReport(r mdroundtrip.Report) RoundTripInfo {
 // Options configures presentation, layout, syntax styling, and host callbacks
 // for MarkdownEditor. Zero values select documented defaults.
 type Options struct {
+	// Func fields override their static counterparts and follow signal reads.
+	LabelFunc                                                                    func() string
+	PlaceholderFunc                                                              func() string
+	HeightFunc, MaxWidthFunc, BodySizeFunc                                       func() float32
+	ReadOnlyFunc, FramelessFunc, HideToolbarFunc, HideStatusFunc                 func() bool
+	ReduceMotionFunc, CompactModeToggleFunc, HideSaveWhenCleanFunc, AutoSaveFunc func() bool
+	CodeStyleFunc                                                                func() codeblock.CodeStyle
+	ColorModeFunc                                                                func() codeblock.CodeColorMode
+	// Disabled prevents interaction across the editor and its popovers.
+	Disabled     bool
+	DisabledFunc func() bool
+
 	// Label names the active editing surface for assistive technology.
 	Label string
 	// Placeholder shows inside an empty rich-text canvas.
@@ -134,8 +145,8 @@ type Options struct {
 
 // State retains the document models, round-trip metadata, cached metrics, and
 // transient overlay state for one mounted MarkdownEditor. Keep State on the
-// window or document model (never inside a build closure) and call Close when
-// retiring it. Do not copy State after first use.
+// window or document model and call Close when retiring it. Do not copy
+// State after first use.
 type State struct {
 	mode               Mode
 	savedRaw           string
@@ -151,11 +162,11 @@ type State struct {
 	cachedRichVer           uint64
 	cachedRichMD            string
 	nextParaSeq             uint64
-	blockLangs              map[string]string
 
 	sourceState        editor.State
 	sourcePrefsInited  bool
 	sourceLoaded       bool
+	sourceSnapshotBuf  *editor.Buffer
 	sourceSnapshotRaw  string
 	sourceSnapshotVer  uint64
 	lastSourceVersion  uint64
@@ -177,43 +188,12 @@ type State struct {
 	countsMode    Mode
 	countsVersion uint64
 
-	toolbarState      toolbar.State
-	formattingOpen    bool
-	formattingInited  bool
-	wasFormattingOpen bool
-	modeSel           Mode
-
-	fmtBold      bool
-	fmtItalic    bool
-	fmtStrike    bool
-	fmtCode      bool
-	fmtBullet    bool
-	fmtOrdered   bool
-	fmtTask      bool
-	fmtQuote     bool
-	fmtCodeBlock bool
-
-	linkOpen        bool
-	wasLinkOpen     bool
-	linkURL         string
-	linkHasExisting bool
-
-	slashOpen         bool
-	slashStart        int
-	slashQuery        string
-	slashIndex        int
-	slashDismissedAt  int
-	hasSlashDismiss   bool
-	slashLabels       [8]string
-	slashLabelsLocale string
-	slashLabelsReady  bool
-
-	richHandle         ui.Handle
-	richHostHandle     ui.Handle
-	lastRichHostW      float32
-	sourceHandle       ui.Handle
-	toolbarHandle      ui.Handle
-	lastToolbarW       float32
-	formatToggleHandle ui.Handle
-	fmtToolbarHandle   ui.Handle
+	// The document and native editor publish their own edits. revision
+	// publishes host operations that can leave both versions unchanged.
+	revision         *ui.Signal[uint64]
+	generation       uint64
+	formatting       *ui.Signal[bool]
+	formattingInited bool
+	view             *view
+	resumeSlash      bool
 }

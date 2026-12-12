@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -38,9 +39,10 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			for _, b := range []*editor.Buffer{d.Old, d.New} {
 				b.SetLanguage(editor.LanguageNamed("go"))
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(parent)
-				diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
+			rev := ui.NewSignal(uint64(0))
+			tt := tester(t, func() {
+				ui.Current().SetTheme(parent)
+				diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Height: 130, HideHeader: true, HideStatus: true})
 			}, 600, 150)
 			img := tt.Image()
 			// Unchanged row 0 and blank panel area remain pure black (#000000) on OLED.
@@ -65,7 +67,7 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			// The narrow indicator regions still contain distinct deletion
 			// and addition ink in both native modes. Include the signs after
 			// the gutter when testing DiffClassic.
-			matches := func(pixel color.RGBA, ink ui.Color) bool {
+			matches := func(pixel color.RGBA, ink st.Color) bool {
 				// Antialiased glyphs over black retain the ink's channel ratios.
 				peak := max(ink.R, ink.G, ink.B)
 				coverage := float32(max(pixel.R, pixel.G, pixel.B)) / float32(peak)
@@ -95,6 +97,7 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			}
 			// The character highlight changes pixels only near the code.
 			d.Inline = editor.DiffInlineNone
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			plain := tt.Image()
 			changed := 0
@@ -123,12 +126,16 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	d := &editor.DiffState{}
 	var o diffviewer.Options
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		diffviewer.DiffViewer(c, d, o)
+	rev := ui.NewSignal(uint64(0))
+	var ctx *ui.Context
+	tt := tester(t, func() {
+		ctx = ui.Current()
+		ui.Current().SetTheme(parent)
+		diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, ThemeFunc: func() *editor.Theme { rev.Get(); return o.Theme }, StyleFunc: func() codeblock.CodeStyle { rev.Get(); return o.Style }, ColorModeFunc: func() codeblock.CodeColorMode { rev.Get(); return o.ColorMode }})
 	}, 440, 400)
 	check := func(name string, want bool) {
 		t.Helper()
+		rev.Set(rev.Peek() + 1)
 		tt.Frame()
 		if d.NoBackground != want {
 			t.Errorf("%s: native NoBackground = %t, want %t", name, d.NoBackground, want)
@@ -139,7 +146,7 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	check("background is the only line indicator", false)
 	d.Indicators = editor.DiffClassic
 	check("classic indicators keep restrained row tint", false)
-	o.Theme = &editor.Theme{Background: ui.Hex("#020304")}
+	o.Theme = &editor.Theme{Background: st.Hex("#020304")}
 	check("explicit palette", false)
 	if d.Theme != o.Theme {
 		t.Fatal("explicit palette was replaced")
@@ -156,6 +163,7 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	d.NoBackground = true
 	check("host-disabled tint", true)
 	parent = theme.Theme(false)
+	ctx.SetTheme(parent)
 	check("host-disabled tint on light", true)
 	d.NoBackground = false
 	check("host-restored tint on light", false)
@@ -165,18 +173,18 @@ func TestAutomaticBlackDiffPreservesCallerNoBackgroundPreference(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	var defaultState, hostDisabled editor.DiffState
 	hostDisabled.NoBackground = true
-	mounted := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(parent)
-		if mounted {
-			diffviewer.DiffViewer(c.Key("default"), &defaultState, diffviewer.Options{})
-			diffviewer.DiffViewer(c.Key("host"), &hostDisabled, diffviewer.Options{})
-		}
+	mounted := ui.NewSignal(true)
+	tt := tester(t, func() {
+		ui.Current().SetTheme(parent)
+		ui.Show(mounted, func() {
+			diffviewer.DiffViewer(&defaultState, diffviewer.Options{})
+			diffviewer.DiffViewer(&hostDisabled, diffviewer.Options{})
+		})
 	}, 450, 440)
 	if defaultState.NoBackground || !hostDisabled.NoBackground {
 		t.Fatalf("unexpected NoBackground state: default=%v host=%v", defaultState.NoBackground, hostDisabled.NoBackground)
 	}
-	mounted = false
+	mounted.Set(false)
 	for range 3 {
 		tt.Frame()
 	}
@@ -209,9 +217,9 @@ func TestDiffViewerGutterContinuityAcrossAppearances(t *testing.T) {
 					New:    editor.NewBuffer("package config\nvar timeout = 30\n"),
 					Layout: layout,
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					diffviewer.DiffViewer(c, &d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
+				tt := tester(t, func() {
+					ui.Current().SetTheme(app.Theme)
+					diffviewer.DiffViewer(&d, diffviewer.Options{Height: 130, HideHeader: true, HideStatus: true})
 				}, 600, 150)
 				img := tt.Image()
 				// Row 1 is deleted on the left pane (or unified top); compare gutter blank (x=8)
@@ -252,8 +260,8 @@ func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 		Old: editor.NewBuffer(oldBuf.String()),
 		New: editor.NewBuffer(newBuf.String()),
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.DiffViewer(c, d, diffviewer.Options{Title: "large.ts", Controls: true, Height: 220})
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(d, diffviewer.Options{Title: "large.ts", Controls: true, Height: 220})
 	}, 640, 320)
 	waitReady := func() {
 		t.Helper()
@@ -294,8 +302,9 @@ func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			d := &editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("")}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.DiffViewer(c, d, diffviewer.Options{Title: "empty.txt", Height: 180})
+			rev := ui.NewSignal(uint64(0))
+			tt := tester(t, func() {
+				diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Title: "empty.txt", Height: 180})
 			}, 560, 260)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -305,6 +314,7 @@ func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
 			// Equal non-empty buffers must NOT display the empty-file notice.
 			d.Old = editor.NewBuffer("same line\n")
 			d.New = editor.NewBuffer("same line\n")
+			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			if tt.HasText(tc.title) || tt.HasText(tc.body) {
 				t.Fatalf("equal non-empty diff unexpectedly showed empty-file notice")
@@ -318,10 +328,10 @@ func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: true, HighContrastDiff: true})
 			d := &editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
-			var o diffviewer.Options
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
-				diffviewer.DiffViewer(c, d, o)
+			custom := ui.NewSignal[*editor.Theme](nil)
+			tt := tester(t, func() {
+				ui.Current().SetTheme(app.Theme)
+				diffviewer.DiffViewer(d, diffviewer.Options{ThemeFunc: custom.Get})
 			}, 440, 400)
 			diff := theme.DiffTokensFor(d.Theme.Background, mode, nil)
 			if d.Theme.Added != diff.AddedText || d.Theme.Deleted != diff.DeletedText || d.Theme.Modified != diff.ModifiedText {
@@ -332,12 +342,12 @@ func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
 			if d.Theme != managed {
 				t.Fatal("managed native diff rebuilt an unchanged palette")
 			}
-			o.Theme = app.Editor
+			custom.Set(app.Editor)
 			tt.Frame()
 			if d.Theme != app.Editor || d.Theme.Added == managed.Added || d.Theme.Deleted == managed.Deleted {
 				t.Fatal("explicit high-contrast diff palette was not adopted")
 			}
-			o.Theme = nil
+			custom.Set(nil)
 			tt.Frame()
 			if d.Theme.Added != diff.AddedText || d.Theme.Deleted != diff.DeletedText {
 				t.Fatal("managed diff markers were not restored after removing the override")
@@ -351,21 +361,25 @@ func TestDiffScopedFontLeavesCallerFontIntact(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{MonoFont: "Courier Prime"}})
 	var builtFamily string
 	state.Annotations = []editor.DiffAnnotation{{Side: editor.DiffNew, Line: 0, Height: 20, Key: "note"}}
-	state.RenderAnnotation = func(c *ui.Context, _ editor.DiffAnnotation) { builtFamily = state.Font.Family; ui.Text(c, "note") }
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		diffviewer.DiffViewer(c, &state, diffviewer.Options{})
+	state.RenderAnnotation = func(_ editor.DiffAnnotation) { builtFamily = state.Font.Family; ui.Text("note") }
+	mounted := ui.NewSignal(true)
+	tt := tester(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Show(mounted, func() { diffviewer.DiffViewer(&state, diffviewer.Options{}) })
 	}, 400, 260)
 	if builtFamily != app.Tokens().Typography.MonoFont {
 		t.Fatalf("native build used family %q", builtFamily)
 	}
-	if state.Font != (ui.Font{}) {
+	mounted.Set(false)
+	tt.Frame()
+	if state.Font != (editor.Font{}) {
 		t.Fatalf("font after build = %+v", state.Font)
 	}
 	state.New = editor.NewBuffer("new\nbuffer")
 	state.LineTop(editor.DiffNew, 1)
 	state.SetScrollY(0)
-	state.Font = ui.Font{Family: "Courier", Size: 15}
+	state.Font = editor.Font{Family: "Courier", Size: 15}
+	mounted.Set(true)
 	tt.Frame()
 	if state.Font.Family != "Courier" || state.Font.Size != 15 {
 		t.Fatalf("explicit font after buffer replacement = %+v", state.Font)

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 )
 
@@ -15,21 +16,16 @@ func TestQueryPreeditActions(t *testing.T) {
 			if !s.Apply(s.Begin("文"), searchresults.Batch{Results: []searchresults.Result{hit}}) {
 				t.Fatal("could not adopt result")
 			}
-			var tt *ui.Tester
-			var batch func()
+			var tt *testkit.Harness
 			mark, calls := false, 0
-			tt = ui.NewTester(func(c *ui.Context) {
-				if run := batch; run != nil {
-					batch = nil
-					run()
-				}
-				searchresults.Panel(c, &s, searchresults.Options{Width: 840, ReduceMotion: true, OnSearch: func(searchresults.Request) { calls++ }}).ObserveInput(func(ev ui.InputEvent) {
+			tt = testkit.New(t, func() {
+				searchresults.Panel(&s, searchresults.Options{Width: 840, ReduceMotion: true, OnSearch: func(searchresults.Request) { calls++ }}).ObserveInput(func(ev ui.InputEvent) {
 					if mark && ev.Kind == ui.InputKeyDown {
 						mark = false
 						tt.Compose("wen", 3)
 					}
 				})
-			}, 860, 520)
+			}, testkit.WithSize(860, 520))
 			tt.SetLocale("en")
 			if err := tt.Click("Search files"); err != nil {
 				t.Fatal(err)
@@ -44,28 +40,26 @@ func TestQueryPreeditActions(t *testing.T) {
 				t.Fatal("missing search button")
 			}
 			x, y := b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2
-			batch = func() {
-				switch action {
-				case "enter", "down":
-					key := ui.KeyEnter
-					if action == "down" {
-						key = ui.KeyDown
-					}
-					mark = true
-					tt.Key(0, key)
-					if action == "down" {
-						tt.Compose("", 0)
-					}
-				default:
-					if action == "released outside before composition" {
-						tt.Press(x, y)
-						tt.Release(x-b.Bounds.W, y)
-					}
-					tt.Compose("wen", 3)
-					tt.Press(x, y)
-					if action != "held search button" {
-						tt.Release(x, y)
-					}
+			switch action {
+			case "enter", "down":
+				key := ui.KeyEnter
+				if action == "down" {
+					key = ui.KeyDown
+				}
+				mark = true
+				tt.Key(0, key)
+				if action == "down" {
+					tt.Compose("", 0)
+				}
+			default:
+				if action == "released outside before composition" {
+					tt.Press(ui.Point{X: x, Y: y}, 0)
+					tt.Release(ui.Point{X: x - b.Bounds.W, Y: y})
+				}
+				tt.Compose("wen", 3)
+				tt.Press(ui.Point{X: x, Y: y}, 0)
+				if action != "held search button" {
+					tt.Release(ui.Point{X: x, Y: y})
 				}
 			}
 			tt.Frame()
@@ -73,10 +67,10 @@ func TestQueryPreeditActions(t *testing.T) {
 				tt.Type("文")
 			}
 			if action == "held search button" {
-				tt.Release(x, y)
+				tt.Release(ui.Point{X: x, Y: y})
 			}
-			if mark || calls != 0 || len(s.Results()) != 1 || s.Query != "文" || !tt.Focused("Search files") {
-				t.Fatalf("candidate action: calls=%d results=%d query=%q focused=%v", calls, len(s.Results()), s.Query, tt.Focused("Search files"))
+			if mark || calls != 0 || len(s.Results()) != 1 || s.Query() != "文" || !tt.Focused("Search files") {
+				t.Fatalf("candidate action: calls=%d results=%d query=%q focused=%v", calls, len(s.Results()), s.Query(), tt.Focused("Search files"))
 			}
 			switch action {
 			case "down":
@@ -88,7 +82,7 @@ func TestQueryPreeditActions(t *testing.T) {
 				if action == "enter" {
 					tt.Key(0, ui.KeyEnter)
 				} else {
-					tt.ClickAt(x, y)
+					tt.ClickAt(ui.Point{X: x, Y: y})
 				}
 				if calls != 1 || len(s.Results()) != 0 || s.RanQuery() != "文" {
 					t.Fatalf("ordinary search: calls=%d results=%d query=%q", calls, len(s.Results()), s.RanQuery())
@@ -100,14 +94,13 @@ func TestQueryPreeditActions(t *testing.T) {
 
 func TestSearchButtonRetiresDisabledPress(t *testing.T) {
 	var state searchresults.State
-	enabled, calls := true, 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	disabled, calls := ui.NewSignal(false), 0
+	tt := testkit.New(t, func() {
 		o := searchresults.Options{Width: 800, ReduceMotion: true}
-		if enabled {
-			o.OnSearch = func(searchresults.Request) { calls++ }
-		}
-		searchresults.Panel(c, &state, o)
-	}, 820, 420)
+		o.SearchDisabledFunc = disabled.Get
+		o.OnSearch = func(searchresults.Request) { calls++ }
+		searchresults.Panel(&state, o)
+	}, testkit.WithSize(820, 420))
 	tt.SetLocale("en")
 	if err := tt.Click("Search files"); err != nil {
 		t.Fatal(err)
@@ -118,17 +111,17 @@ func TestSearchButtonRetiresDisabledPress(t *testing.T) {
 		t.Fatal("missing search button")
 	}
 	x, y := button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2
-	tt.Press(x, y)
-	enabled = false
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	disabled.Set(true)
 	tt.Frame()
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	tt.Type("文")
-	enabled = true
+	disabled.Set(false)
 	tt.Frame()
 	if calls != 0 {
 		t.Fatal("a disabled press submitted the query")
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	if calls != 1 || state.RanQuery() != "文" {
 		t.Fatalf("fresh search: calls=%d query=%q", calls, state.RanQuery())
 	}

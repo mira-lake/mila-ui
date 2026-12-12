@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -17,9 +18,9 @@ func TestDiffViewerEmptyOverlayCoversSplitDivider(t *testing.T) {
 		New:    editor.NewBuffer(""),
 		Layout: editor.DiffSplit,
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		diffviewer.DiffViewer(c, state, diffviewer.Options{
+	tt := tester(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		diffviewer.DiffViewer(state, diffviewer.Options{
 			Title:      "Empty comparison",
 			Height:     240,
 			HideHeader: true,
@@ -59,9 +60,9 @@ func TestDiffViewerOLEDCollapsedSeparatorHasHairlineBorder(t *testing.T) {
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	wantBorder := blackApp.Tokens().Border.Hairline
 	wantRGBA := color.RGBA{R: wantBorder.R, G: wantBorder.G, B: wantBorder.B, A: 255}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(blackApp.Theme)
-		diffviewer.DiffViewer(c, state, diffviewer.Options{
+	tt := tester(t, func() {
+		ui.Current().SetTheme(blackApp.Theme)
+		diffviewer.DiffViewer(state, diffviewer.Options{
 			Title:      "Folded diff",
 			Height:     300,
 			HideHeader: true,
@@ -99,14 +100,14 @@ func TestDiffViewerOLEDCollapsedSeparatorHasHairlineBorder(t *testing.T) {
 }
 
 func TestDiffViewerNoBackgroundPreservesColoredParent(t *testing.T) {
-	parentBg := ui.RGB(28, 66, 94)
+	parentBg := st.RGB(28, 66, 94)
 	wantParent := color.RGBA{R: parentBg.R, G: parentBg.G, B: parentBg.B, A: 255}
 	transparentTheme := &editor.Theme{
-		Background: ui.RGBA(1, 0, 0, 0),
-		Text:       ui.RGB(235, 240, 246),
-		Added:      ui.RGB(80, 200, 120),
-		Deleted:    ui.RGB(230, 90, 90),
-		Modified:   ui.RGB(90, 160, 240),
+		Background: st.RGBA(1, 0, 0, 0),
+		Text:       st.RGB(235, 240, 246),
+		Added:      st.RGB(80, 200, 120),
+		Deleted:    st.RGB(230, 90, 90),
+		Modified:   st.RGB(90, 160, 240),
 	}
 
 	t.Run("empty-diff-overlay", func(t *testing.T) {
@@ -116,20 +117,21 @@ func TestDiffViewerNoBackgroundPreservesColoredParent(t *testing.T) {
 			Layout:       editor.DiffSplit,
 			NoBackground: true,
 		}
-		var view ui.Handle
-		var bounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			bounds = view.Bounds(c)
-			ui.Column(c).Fill().Background(parentBg).Padding(12).Children(func() {
-				diffviewer.DiffViewer(c, state, diffviewer.Options{
+		var view ui.Element
+
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+
+			ui.Column().Style(st.Size(st.Fill)).Style(st.Background(parentBg)).Style(st.Padding(12)).Children(func() {
+				diffviewer.DiffViewer(state, diffviewer.Options{
 					Height:     220,
 					HideHeader: true,
 					HideStatus: true,
 					Theme:      transparentTheme,
-				}).Bind(&view)
+				}).Ref(&view)
 			})
 		}, 600, 260)
+		bounds := view.Bounds()
 		tt.Frame()
 		tt.Frame()
 		img := tt.Image()
@@ -151,20 +153,21 @@ func TestDiffViewerNoBackgroundPreservesColoredParent(t *testing.T) {
 			Layout:       editor.DiffSplit,
 			NoBackground: true,
 		}
-		var view ui.Handle
-		var bounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			bounds = view.Bounds(c)
-			ui.Column(c).Fill().Background(parentBg).Padding(12).Children(func() {
-				diffviewer.DiffViewer(c, state, diffviewer.Options{
+		var view ui.Element
+
+		tt := tester(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+
+			ui.Column().Style(st.Size(st.Fill)).Style(st.Background(parentBg)).Style(st.Padding(12)).Children(func() {
+				diffviewer.DiffViewer(state, diffviewer.Options{
 					Height:     220,
 					HideHeader: true,
 					HideStatus: true,
 					Theme:      transparentTheme,
-				}).Bind(&view)
+				}).Ref(&view)
 			})
 		}, 640, 260)
+		bounds := view.Bounds()
 		for range 4 {
 			tt.Frame()
 		}
@@ -175,8 +178,18 @@ func TestDiffViewerNoBackgroundPreservesColoredParent(t *testing.T) {
 		// Empty old left pane on row 1 must not paint an opaque background fill over parentBg.
 		probeX := int(bounds.X + 80)
 		probeY := int(bounds.Y + top0 + lh/2)
-		if got := img.RGBAAt(probeX, probeY); got != wantParent {
-			t.Fatalf("empty-old split filler painted over colored parent at (%d,%d): got=%v want parent=%v", probeX, probeY, got, wantParent)
+		// A native filler now starts on row one. Its diagonal hairlines
+		// leave the unpainted pixels between them fully transparent.
+		for y := probeY - 3; y <= probeY+3; y++ {
+			clearPixels := 0
+			for x := probeX; x < probeX+32; x++ {
+				if img.RGBAAt(x, y) == wantParent {
+					clearPixels++
+				}
+			}
+			if clearPixels < 20 {
+				t.Fatalf("empty-old filler obscured the parent on row %d: %d clear pixels", y, clearPixels)
+			}
 		}
 	})
 }

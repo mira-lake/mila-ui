@@ -5,9 +5,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -103,27 +103,10 @@ var slashCommands = []slashCommand{
 	},
 }
 
-func resolveSlashLabels(c *ui.Context) [8]string {
-	return [8]string{
-		i18n.Text(c, "markdownEditorHeading1", nil),
-		i18n.Text(c, "markdownEditorHeading2", nil),
-		i18n.Text(c, "markdownEditorHeading3", nil),
-		i18n.Text(c, "markdownEditorBulletList", nil),
-		i18n.Text(c, "markdownEditorOrderedList", nil),
-		i18n.Text(c, "markdownEditorTaskList", nil),
-		i18n.Text(c, "markdownEditorQuote", nil),
-		i18n.Text(c, "markdownEditorCodeBlock", nil),
-	}
-}
-
-func (s *State) ensureSlashLabels(c *ui.Context) {
-	locale := c.Locale()
-	if s.slashLabelsReady && s.slashLabelsLocale == locale {
-		return
-	}
-	s.slashLabels = resolveSlashLabels(c)
-	s.slashLabelsLocale = locale
-	s.slashLabelsReady = true
+func (v *view) slashItems() []filteredSlashItem {
+	l := v.text
+	labels := [8]string{l("Heading1"), l("Heading2"), l("Heading3"), l("BulletList"), l("OrderedList"), l("TaskList"), l("Quote"), l("CodeBlock")}
+	return filterSlashCommands(labels, v.slashToken.Get().query)
 }
 
 type filteredSlashItem struct {
@@ -145,142 +128,6 @@ func filterSlashCommands(labels [8]string, query string) []filteredSlashItem {
 		}
 	}
 	return out
-}
-
-func (s *State) openLinkPopover() {
-	if s.doc == nil {
-		return
-	}
-	existing := s.doc.Formatting().Link
-	s.linkURL = existing
-	s.linkHasExisting = existing != ""
-	s.linkOpen = true
-	s.slashOpen = false
-	s.slashQuery = ""
-}
-
-func (s *State) updateSlashFromCaret(readOnly bool) {
-	if readOnly || s.linkOpen || s.doc == nil {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	anchor, caret := s.doc.Selection()
-	if anchor != caret {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	t := s.doc.Text()
-	if s.doc.Formatting().Paragraph.CodeBlock {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	ps, pe := t.ParagraphRange(caret)
-	if caret <= ps || caret > pe {
-		s.slashOpen = false
-		s.slashQuery = ""
-		s.hasSlashDismiss = false
-		return
-	}
-	prefix := paragraphSlice(t, ps, caret)
-	slashPos, query, ok := findSlashToken(ps, prefix)
-	if !ok {
-		s.slashOpen = false
-		s.slashQuery = ""
-		s.hasSlashDismiss = false
-		return
-	}
-	if s.hasSlashDismiss && s.slashDismissedAt == slashPos {
-		s.slashOpen = false
-		return
-	}
-	s.hasSlashDismiss = false
-	if !s.slashOpen || s.slashStart != slashPos || s.slashQuery != query {
-		s.slashIndex = 0
-	}
-	s.slashOpen = true
-	s.slashStart = slashPos
-	s.slashQuery = query
-}
-
-func (s *State) validateOpenSlash(readOnly bool) {
-	if !s.slashOpen {
-		return
-	}
-	if readOnly || s.linkOpen || s.doc == nil {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	anchor, caret := s.doc.Selection()
-	if anchor != caret || caret <= s.slashStart {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	t := s.doc.Text()
-	ps, pe := t.ParagraphRange(caret)
-	if s.slashStart < ps || caret > pe {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	token := paragraphSlice(t, s.slashStart, caret)
-	if !strings.HasPrefix(token, "/") {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	query := token[1:]
-	if utf8.RuneCountInString(query) > maxSlashQueryRunes || containsSpace(query) {
-		s.slashOpen = false
-		s.slashQuery = ""
-		return
-	}
-	if query != s.slashQuery {
-		s.slashQuery = query
-		s.slashIndex = 0
-	}
-}
-
-func (s *State) applySlashCommand(cmd slashCommand, onChange func(string)) {
-	if s.doc == nil {
-		return
-	}
-	_, caret := s.doc.Selection()
-	start := s.slashStart
-	if start < 0 {
-		start = caret
-	}
-	if caret < start {
-		caret = start
-	}
-	before := s.doc.Version()
-	s.doc.Edit(func(e *richtext.Edit) {
-		if caret > start {
-			e.ReplaceString(start, caret, "", richtext.Attributes{})
-		}
-		e.FormatParagraphs(start, start, cmd.apply)
-		e.Select(start, start)
-	})
-	s.slashOpen = false
-	s.slashQuery = ""
-	s.slashIndex = 0
-	s.hasSlashDismiss = false
-	s.commitRichEdit(before, onChange)
-}
-
-func paragraphSlice(t richtext.Text, from, to int) string {
-	if to <= from {
-		return ""
-	}
-	var b strings.Builder
-	for _, run := range t.Runs(from, to) {
-		b.WriteString(run.Text)
-	}
-	return b.String()
 }
 
 func findSlashToken(paraStart int, prefix string) (slashRunePos int, query string, ok bool) {
@@ -310,184 +157,296 @@ func containsSpace(s string) bool {
 	return false
 }
 
-func renderOverlays(c *ui.Context, state *State, canvas ui.Element, tok theme.Tokens, slashLabels [8]string, o Options) {
-	if !state.linkOpen && !state.slashOpen {
-		return
-	}
-	if o.ReadOnly || state.doc == nil {
-		state.linkOpen = false
-		state.slashOpen = false
-		return
-	}
-
-	caret, ok := state.doc.CaretRect()
-	bounds := canvas.LayoutBounds()
-	anchorX, anchorY, anchorH := float32(0), float32(0), float32(20)
-	if ok {
-		anchorX = max(0, caret.X)
-		anchorY = max(0, caret.Y)
-		if caret.H > 0 {
-			anchorH = caret.H
-		}
-		if bounds.W > 1 {
-			anchorX = min(anchorX, bounds.W-1)
-		}
-		if bounds.H > anchorH {
-			anchorY = min(anchorY, bounds.H-anchorH)
-		}
-	}
-
-	anchor := ui.Box(c.Key("caret-anchor")).
-		Absolute().Left(anchorX).Top(anchorY).Size(1, max(1, anchorH)).
-		PassThrough().AccessHidden(true)
-
-	if state.linkOpen {
-		renderLinkPopover(c, state, anchor, tok, o)
-	} else if state.slashOpen {
-		renderSlashPopover(c, state, anchor, tok, slashLabels, o)
-	}
+type slashToken struct {
+	start int
+	query string
 }
 
-func renderLinkPopover(c *ui.Context, state *State, anchor ui.Element, tok theme.Tokens, o Options) {
-	title := i18n.Text(c, "markdownEditorLinkTitle", nil)
-	if state.linkHasExisting {
-		title = i18n.Text(c, "markdownEditorLinkEditTitle", nil)
+// Only the bounded suffix ending at the caret can be an active command.
+// Include one preceding rune to distinguish a word boundary from a URL.
+func (v *view) currentToken() (slashToken, bool) {
+	a, caret := v.doc.Selection()
+	if a != caret || v.doc.Formatting().Paragraph.CodeBlock {
+		return slashToken{}, false
 	}
-	applyLink := func() {
-		if state.doc == nil || o.ReadOnly {
-			state.linkOpen = false
-			return
-		}
-		url := strings.TrimSpace(state.linkURL)
-		if url == "" && !state.linkHasExisting {
-			return
-		}
-		before := state.doc.Version()
-		state.doc.SetLink(url)
-		state.linkOpen = false
-		state.commitRichEdit(before, o.OnChange)
-		state.richHandle.Focus(c)
+	t := v.doc.Text()
+	start, _ := t.ParagraphRange(caret)
+	from := max(start, caret-maxSlashQueryRunes-2)
+	if caret <= from {
+		return slashToken{}, false
 	}
-	closePopover := func() {
-		state.linkOpen = false
-		state.richHandle.Focus(c)
-	}
+	pos, query, ok := findSlashToken(from, t.Slice(from, caret).String())
+	return slashToken{pos, query}, ok
+}
 
-	c.Key("link-popover")
-	panel := surface.PopoverWith(c, anchor, &state.linkOpen, surface.PopoverOptions{
-		Width:     320,
-		Padding:   theme.SpaceControl,
-		Gap:       theme.SpaceTight,
-		Placement: surface.PlacementBelowStart,
-	}, func() {
-		ui.Text(c, title).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary)
-		c.Key("link-url-input")
-		urlInput := input.Input(c, &state.linkURL, input.Options{
-			Label:       i18n.Text(c, "markdownEditorLinkURLLabel", nil),
-			Placeholder: "https://",
-			Size:        button.Small,
-		}).AutoFocus().OnSubmit(applyLink)
-		urlInput.OnShortcut(0, ui.KeyEscape, closePopover)
+func (v *view) updateSlash() {
+	token, ok := v.currentToken()
+	if !ok || v.link.Peek() {
+		v.slashDismissed = false
+		v.slash.Set(false)
+		return
+	}
+	if v.slashDismissed && token.start == v.slashStart {
+		return
+	}
+	v.slashDismissed = false
+	if !v.slash.Peek() || v.slashToken.Peek() != token {
+		v.slashIndex.Set(0)
+	}
+	v.slashLocale = v.c.Locale()
+	v.slashToken.Set(token)
+	v.slash.Set(true)
+}
 
-		ui.Row(c.Key("link-actions")).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-			if state.linkHasExisting {
-				c.Key("link-remove")
-				button.Button(c, i18n.Text(c, "markdownEditorLinkRemove", nil), button.Options{
-					Icon: icons.Unlink(),
-					Style: button.Style{
-						Variant:      button.Danger,
-						Size:         button.Compact,
-						ReduceMotion: o.ReduceMotion,
-					},
-				}).OnClick(func() {
-					if state.doc != nil && !o.ReadOnly {
-						before := state.doc.Version()
-						state.doc.SetLink("")
-						state.commitRichEdit(before, o.OnChange)
-					}
-					closePopover()
-				})
+func (v *view) slashKey(key ui.Key, mods ui.Modifiers) bool {
+	if !v.slash.Peek() || v.readOnly() {
+		return false
+	}
+	switch key {
+	case ui.KeyEscape:
+		v.slashDismissed = true
+		v.slashStart = v.slashToken.Peek().start
+		v.slash.Set(false)
+		return true
+	case ui.KeyDown, ui.KeyUp, ui.KeyEnter, ui.KeyTab:
+		if mods != 0 {
+			v.slash.Set(false)
+			return false
+		}
+		items := v.slashItems()
+		n := len(items)
+		if key == ui.KeyDown || key == ui.KeyUp {
+			if n > 0 {
+				delta := 1
+				if key == ui.KeyUp {
+					delta = -1
+				}
+				v.slashIndex.Set((v.slashIndex.Peek() + delta + n) % n)
 			}
-			ui.Box(c).Grow(1)
-			c.Key("link-cancel")
-			button.Button(c, i18n.Text(c, "markdownEditorLinkCancel", nil), button.Options{
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).OnClick(closePopover)
-			c.Key("link-apply")
-			button.Button(c, i18n.Text(c, "markdownEditorLinkApply", nil), button.Options{
-				Style: button.Style{
-					Variant:      button.Primary,
-					Size:         button.Compact,
-					Disabled:     strings.TrimSpace(state.linkURL) == "" && !state.linkHasExisting,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).OnClick(applyLink)
+			return true
+		}
+		if n == 0 {
+			v.slash.Set(false)
+			return false
+		}
+		v.applySlash(items[min(v.slashIndex.Peek(), n-1)].cmd)
+		return true
+	}
+	return false
+}
+
+func (v *view) applySlash(cmd slashCommand) {
+	if !v.slash.Peek() || v.Mode() != ModeRich || !v.available() || v.readOnly() {
+		return
+	}
+	token, ok := v.currentToken()
+	if !ok || token != v.slashToken.Peek() {
+		return
+	}
+	_, caret := v.doc.Selection()
+	v.slash.Set(false)
+	v.edit(func(d *richtext.Document) {
+		d.Edit(func(e *richtext.Edit) {
+			e.ReplaceString(token.start, caret, "", richtext.Attributes{})
+			e.FormatParagraphs(token.start, token.start, cmd.apply)
+			e.Select(token.start, token.start)
 		})
 	})
-	if panel.Valid() {
-		panel.Role(ui.RoleDialog).Label(title).OnShortcut(0, ui.KeyEscape, closePopover)
-	}
 }
 
-func renderSlashPopover(c *ui.Context, state *State, anchor ui.Element, tok theme.Tokens, slashLabels [8]string, o Options) {
-	items := filterSlashCommands(slashLabels, state.slashQuery)
-	if len(items) > 0 {
-		state.slashIndex = max(0, min(state.slashIndex, len(items)-1))
-	} else {
-		state.slashIndex = 0
-	}
-	menuLabel := i18n.Text(c, "markdownEditorSlashLabel", nil)
-	c.Key("slash-popover")
-	panel := surface.PopoverWith(c, anchor, &state.slashOpen, surface.PopoverOptions{
-		Width:     248,
-		MaxHeight: 280,
-		Padding:   theme.SpaceMicro,
-		Gap:       theme.SpaceHairline,
-		Placement: surface.PlacementBelowStart,
-	}, func() {
-		if len(items) == 0 {
-			ui.Row(c.Key("slash-empty")).FillWidth().Padding(theme.SpaceTight, theme.SpaceControl).Children(func() {
-				ui.Text(c, i18n.Text(c, "markdownEditorSlashEmpty", nil)).
-					FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			})
-			return
+func (v *view) overlays(canvas ui.Element) {
+	ui.Show(func() bool { return v.link.Get() || v.slash.Get() }, func() {
+		doc := v.doc
+		caret := ui.NewSignal(ui.Rect{})
+		size := canvas.Size()
+		type position struct {
+			version       uint64
+			anchor, caret int
+			size          ui.Size
 		}
-		for i, item := range items {
-			selected := i == state.slashIndex
-			cmd := item.cmd
-			label := item.label
-			c.Key("slash-" + cmd.id)
-			button.Button(c, label, button.Options{
-				Style: button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Small,
-					Selected:     selected,
-					ReduceMotion: o.ReduceMotion,
-				},
-				Content: func() {
-					iconColor := tok.Text.Secondary
-					hintColor := tok.Text.Muted
-					if selected {
-						iconColor = tok.Selection.Text
-						hintColor = tok.Selection.Text
+		ui.Watch(func() position {
+			a, z := doc.Selection()
+			return position{doc.Version(), a, z, size.Get()}
+		}, func(cur, prev position) {
+			if doc != v.doc || v.Mode() != ModeRich {
+				return
+			}
+			if v.link.Peek() && prev.version != 0 && (cur.version != prev.version || cur.anchor != prev.anchor || cur.caret != prev.caret) {
+				v.link.Set(false)
+				return
+			}
+			if v.slash.Peek() {
+				v.updateSlash()
+			}
+			// CaretRect reflects committed rows. Read again once the newly
+			// typed line has had a chance to wrap and scroll into view.
+			update := func() {
+				if r, ok := doc.CaretRect(); ok {
+					h := max(1, r.H)
+					x, y, ok := canvas.WindowToLocal(v.input.Bounds().X+r.X, v.input.Bounds().Y+r.Y)
+					if ok {
+						caret.Set(ui.Rect{X: max(0, min(x, cur.size.Width-1)), Y: max(0, min(y, cur.size.Height-h)), H: h})
 					}
-					ui.Icon(c, cmd.icon()).Size(theme.IconSmall, theme.IconSmall).TextColor(iconColor).Shrink(0).AccessHidden(true)
-					ui.Text(c, label).SingleLine().FontSize(tok.Typography.Caption).FontWeight(500).MinWidth(0).Shrink(1)
-					ui.Box(c).Grow(1)
-					ui.Text(c, cmd.syntax).SingleLine().Font(tok.Typography.MonoFont).
-						FontSize(tok.Typography.Micro).TextColor(hintColor).Shrink(0).AccessHidden(true)
-				},
-			}).FillWidth().Justify(ui.Start).KeepFocus().OnClick(func() {
-				state.applySlashCommand(cmd, o.OnChange)
-				state.richHandle.Focus(c)
+				}
+			}
+			update()
+			first := true
+			ui.OnFrame(func(ui.Frame) bool {
+				if first {
+					first = false
+					return true
+				}
+				if doc == v.doc && canvas.Valid() {
+					update()
+				}
+				return false
 			})
+		})
+		anchor := ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Dynamic(func() s.Attr {
+			r := caret.Get()
+			return s.Of(s.Left(r.X), s.Top(r.Y), s.Height(max(1, r.H)))
+		})).PassThrough(true).AccessHidden(true)
+		ui.Show(v.link, func() { v.linkPanel(anchor) }, func() { v.slashPanel(anchor) })
+	})
+}
+
+func (v *view) panelGuard(panel ui.Element) {
+	panel.ObserveInput(func(ui.InputEvent) {
+		if !v.available() || v.readOnly() || v.Mode() != ModeRich {
+			v.dismiss()
 		}
 	})
-	if panel.Valid() {
-		panel.Role(ui.RoleMenu).Label(menuLabel)
+}
+
+func (v *view) openLink() {
+	if !v.available() || v.readOnly() || v.Mode() != ModeRich {
+		return
 	}
+	v.slash.Set(false)
+	v.linkURL.Set(v.doc.Formatting().Link)
+	v.link.Set(true)
+}
+
+func (v *view) linkPanel(anchor ui.Element) {
+	doc := v.doc
+	selection := ui.Untrack(func() [2]int {
+		a, b := doc.Selection()
+		return [2]int{a, b}
+	})
+	version := ui.Untrack(doc.Version)
+	existing := v.linkURL.Peek() != ""
+	title := v.label("LinkTitle")
+	if existing {
+		title = v.label("LinkEditTitle")
+	}
+	valid := func() bool {
+		a, b := doc.Selection()
+		return v.link.Peek() && v.doc == doc && v.available() && !v.readOnly() && v.Mode() == ModeRich &&
+			doc.Version() == version && selection == [2]int{a, b}
+	}
+	cancel := func() {
+		if valid() {
+			v.link.Set(false)
+			v.input.Focus()
+		}
+	}
+	setLink := func(url string) {
+		if !valid() || (url == "" && !existing) {
+			return
+		}
+		v.link.Set(false)
+		v.edit(func(d *richtext.Document) { d.SetLink(url) })
+	}
+	apply := func() { setLink(strings.TrimSpace(v.linkURL.Peek())) }
+	surface.PopoverWith(anchor, v.link, surface.PopoverOptions{
+		Width: 320, Padding: theme.SpaceControl, Gap: theme.SpaceTight, Placement: surface.PlacementBelowStart,
+		Role: ui.RoleDialog, LabelFunc: title,
+		Configure: func(panel ui.Element) {
+			v.panelGuard(panel)
+			panel.OnShortcut(0, ui.KeyEscape, cancel)
+		},
+	}, func() {
+		ui.Text(title).Style(s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), theme.TextRoleStyle(theme.TextCaption))
+		field := input.Input(v.linkURL, input.Options{
+			LabelFunc: v.label("LinkURLLabel"), Placeholder: "https://", Size: button.Small,
+		})
+		field.OnSubmit(apply).AutoFocus()
+		// A native single-line control can leave its last caret timer
+		// pending after blur. Stop it when retiring the field.
+		ui.OnCleanup(func() {
+			if field.Valid() {
+				field.ReadOnly(true)
+			}
+		})
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
+			style := button.Style{Size: button.Compact, ReduceMotionFunc: v.reduced}
+			if existing {
+				style.Variant = button.Danger
+				v.action(button.Button(v.label("LinkRemove"), button.Options{Style: style, Icon: icons.Unlink()}), func() { setLink("") })
+			}
+			ui.Box().Style(s.Grow(1))
+			style.Variant = button.Quiet
+			v.action(button.Button(v.label("LinkCancel"), button.Options{Style: style}), cancel)
+			style.Variant = button.Primary
+			style.DisabledFunc = func() bool { return !existing && strings.TrimSpace(v.linkURL.Get()) == "" }
+			v.action(button.Button(v.label("LinkApply"), button.Options{Style: style}), apply)
+		})
+	})
+}
+
+type slashRow struct {
+	index     int
+	id, label string
+}
+
+// String returns the compact key shown in the automation tree.
+func (r slashRow) String() string { return "slash-" + r.id }
+
+func (v *view) slashPanel(anchor ui.Element) {
+	surface.PopoverWith(anchor, v.slash, surface.PopoverOptions{
+		Width: 248, MaxHeight: 280, Padding: theme.SpaceMicro, Gap: theme.SpaceHairline, Placement: surface.PlacementBelowStart,
+		Role: ui.RoleMenu, LabelFunc: v.label("SlashLabel"), Configure: v.panelGuard,
+	}, func() {
+		items := ui.NewMemoFunc(v.slashItems, nil)
+		ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Padding(theme.SpaceTight, theme.SpaceControl)).Children(func() {
+				ui.Text(v.label("SlashEmpty")).Style(theme.TextRoleStyle(theme.TextCaption), s.TextColor(s.Palette.TextMuted))
+			})
+		})
+		ui.For(func() []slashRow {
+			var rows []slashRow
+			for i, item := range items.Get() {
+				rows = append(rows, slashRow{i, item.cmd.id, item.label})
+			}
+			return rows
+		}, func(r slashRow) slashRow { return r }, func(r slashRow) {
+			cmd := items.Peek()[r.index].cmd
+			selected := func() bool { return v.slashIndex.Get() == r.index }
+			b := button.Button(r.label, button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, SelectedFunc: selected, ReduceMotionFunc: v.reduced},
+				Content: func() {
+					color := func(hint bool) s.Attr {
+						return s.Dynamic(func() s.Attr {
+							tok := v.tokens.Get()
+							if selected() {
+								return s.TextColor(tok.Selection.Text)
+							}
+							if hint {
+								return s.TextColor(tok.Text.Muted)
+							}
+							return s.TextColor(tok.Text.Secondary)
+						})
+					}
+					ui.Icon(cmd.icon()).Style(s.Size(theme.IconSmall), color(false), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(r.label).Style(s.SingleLine(true), theme.TextRoleStyle(theme.TextCaption), s.FontWeight(s.Medium), s.MinWidth(0), s.Shrink(1))
+					ui.Box().Style(s.Grow(1))
+					ui.Text(cmd.syntax).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
+						t := v.tokens.Get().Typography
+						return s.Of(s.Font(t.MonoFont), s.FontSize(t.Micro))
+					}), color(true), s.NoShrink(true)).AccessHidden(true)
+				},
+			}).Style(s.Width(s.Fill), s.Justify(s.Start)).KeepFocus()
+			v.action(b, func() { v.applySlash(cmd) })
+		})
+	})
 }

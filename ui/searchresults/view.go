@@ -6,46 +6,37 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Preview describes the currently selected version-bound hit. Reveal changes
-// once per explicit choice or adopted batch, never per frame. Active is false
-// while the reader is hidden. Retain native reader states and consume Reveal
-// once when Active; use Result.Match, never snippet indices, to locate source.
-type Preview struct {
-	Result Result
-	Reveal uint64
-	Active bool
-	Height float32
-}
-
-// Options composes a persistent search workspace. Width is the actual available
-// parent content width in DIPs (as for split.SplitLayout), not the window width.
-// Below 700 DIPs, selection enters the reader and Back returns to the list.
-// Height defaults to 460. Preview builds synchronously, including while hidden,
-// under a stable key; return the native reader for focus and do not start I/O.
-// OnSearch runs only on submission,
-// after Begin; OnOpen is an explicit intent for the original versioned hit.
-// A nil OnOpen leaves opening disabled. ReduceMotion suppresses local fades.
+// Options composes a persistent search workspace. Width is the available
+// parent content width in DIPs. Below 700 DIPs, selection enters the reader
+// and Back returns to the list. Height defaults to 460. Each non-nil Func
+// overrides the corresponding fixed value while mounted.
+//
+// OnSearch runs on submission after Begin. OnOpen is an explicit intent
+// for the original versioned hit. A nil callback disables its action.
+// Preview mounts once per visited document in the batch. Return the native
+// reader for focus, bind its height and use Preview.OnReveal for selection.
 type Options struct {
-	Width, Height float32
-	ReduceMotion  bool
-	// IconTint scales the semantic color concentration of result and reader
-	// file type icons from 0% neutral monochrome to 100% vivid semantic tint.
-	// The zero value uses theme.DefaultTintPercent (40%).
-	IconTint theme.Tint
-	OnSearch func(Request)
-	OnOpen   func(Result)
-	Preview  func(Preview) ui.Element
+	Width, Height         float32
+	WidthFunc, HeightFunc func() float32
+	ReduceMotion          bool
+	ReduceMotionFunc      func() bool
+	// IconTint scales file icon color from neutral to vivid. The zero
+	// value uses theme.DefaultTintPercent.
+	IconTint           theme.Tint
+	IconTintFunc       func() theme.Tint
+	OnSearch           func(Request)
+	SearchDisabledFunc func() bool
+	OnOpen             func(Result)
+	Preview            func(Preview) ui.Element
 }
 
 const (
@@ -56,284 +47,289 @@ const (
 	readerPadding     = 8
 )
 
-type panelView struct {
-	s           *State
-	options     Options
-	tokens      theme.Tokens
-	iconPalette icons.FileTypePalette
-	text        func(string) string
-	narrow      bool
-	divider     ui.Color
+type geometry struct {
+	width, height, footer, content float32
+	narrow                         bool
 }
 
-// Panel builds a query editor, native virtual list and retained preview slot.
-// Use one State and stable key per original window. Native list arrows/Home/End
-// choose without opening; Enter enters preview; Alt+Enter explicitly opens.
-// Escape in results returns to input; Escape in preview returns to results.
-// Shortcuts are scoped to their region and do not capture other editors' keys.
-func Panel(c *ui.Context, s *State, o Options) ui.Element {
-	if s == nil {
-		panic("searchresults: Panel requires a non-nil *State")
+func value[T any](fixed T, f func() T) T {
+	if f != nil {
+		return f()
 	}
-	t := c.Theme()
-	tok := theme.TokensOf(c)
-	text := func(key string) string { return i18n.Text(c, "searchResults"+key, nil) }
-	height := o.Height
-	if !(height > 0 && height <= math.MaxFloat32) {
-		height = 460
-	}
-	width := o.Width
+	return fixed
+}
+
+func (o Options) geometry() geometry {
+	width, height := value(o.Width, o.WidthFunc), value(o.Height, o.HeightFunc)
 	if !(width > 0 && width <= math.MaxFloat32) {
 		width = 0
 	}
-	narrow := width < 700
-	footerHeight := float32(32)
+	if !(height > 0 && height <= math.MaxFloat32) {
+		height = 460
+	}
+	g := geometry{width: width, height: height, footer: 32, narrow: width < 700}
 	if width < 400 {
-		// Reserve space for two hint rows through focus changes.
-		footerHeight = 52
+		g.footer = 52
 	}
-	previewHeight := height - 2*panelBorder - searchBarHeight - readerToolsHeight - 2*readerPadding - footerHeight
-	if narrow {
-		previewHeight -= statusBarHeight
+	g.content = height - 2*panelBorder - searchBarHeight - readerToolsHeight - 2*readerPadding - g.footer
+	if g.narrow {
+		g.content -= statusBarHeight
 	}
-	panelBg := tok.Surface.Overlay
-	listBg := tok.Surface.Canvas
-	if tok.Mode == theme.AppearanceDark {
-		listBg = tok.Surface.Inset
-	}
-	frameBorder, dividerColor := tok.Border.Subtle, tok.Border.Hairline
-	if tok.Traits.StrongBorders {
-		frameBorder, dividerColor = tok.Border.Base, tok.Border.Base
-	}
+	g.content = max(40, g.content)
+	return g
+}
 
-	panel := panelView{
-		s:           s,
-		options:     o,
-		tokens:      tok,
-		iconPalette: icons.NewFileTypePalette(tok, tok.Text.Muted),
-		text:        text,
-		narrow:      narrow,
-		divider:     dividerColor,
+type panelView struct {
+	state                             *State
+	options                           Options
+	geo                               ui.Reader[geometry]
+	tokens                            ui.Reader[*theme.Tokens]
+	batch                             ui.Reader[uint64]
+	selected                          ui.Reader[selectionKey]
+	preview                           *ui.Signal[bool]
+	hidden, visible                   ui.Reader[bool]
+	text                              func(string) string
+	list, right, backButton, sentinel ui.Element
+	readers                           map[*Document]ui.Element
+	displayed                         uint64
+}
+
+func (v *panelView) label(key string) func() string {
+	return func() string { return v.text(key) }
+}
+
+func (v *panelView) narrow() bool  { return v.geo.Get().narrow }
+func (v *panelView) reading() bool { return v.narrow() && v.preview.Get() }
+func (v *panelView) hasHit() bool  { return v.selected.Get().hit.document != nil }
+func (v *panelView) reduce() bool  { return value(v.options.ReduceMotion, v.options.ReduceMotionFunc) }
+
+func (v *panelView) listBackground() s.Color {
+	t := v.tokens.Get()
+	if t.Mode == theme.AppearanceDark {
+		return t.Surface.Inset
 	}
-	root := ui.Column(c).Width(width).MaxWidthPercent(100).Height(height).MinWidth(0).
-		Background(panelBg).Border(panelBorder, frameBorder).Radius(tok.Radius.Panel).Clip()
-	submit := func() {
-		if o.OnSearch != nil {
-			o.OnSearch(s.Begin(s.Query))
+	return t.Surface.Canvas
+}
+
+func (v *panelView) divider() s.Color {
+	t := v.tokens.Get()
+	if t.Traits.StrongBorders {
+		return t.Border.Base
+	}
+	return t.Border.Hairline
+}
+
+func (v *panelView) muted() s.Color { return v.tokens.Get().Text.Muted }
+
+// A raw Themed scope may change without changing the adopted tokens.
+// Publish the latest sample only, even if the scope changes back before Post.
+func (v *panelView) followTheme() func(ui.Element, *ui.Painter) {
+	c := ui.Current()
+	base := v.tokens
+	override := ui.NewSignal[*ui.Theme](nil)
+	var latest *ui.Theme
+	var pending bool
+	v.tokens = ui.NewMemo(func() *theme.Tokens {
+		if raw := override.Get(); raw != nil {
+			return theme.TokensPtrFor(raw)
 		}
-	}
-	enter := func() {
-		s.preview = true
-		s.focusReader = true
-	}
-	back := func() {
-		s.preview = false
-		s.focusReader = false
-		if _, ok := s.Selected(); ok {
-			s.list.Handle.Focus(c)
-		} else {
-			s.input.Focus(c)
+		return base.Get()
+	})
+	return func(body ui.Element, p *ui.Painter) {
+		latest = p.Theme()
+		if parent := base.Peek().Native; latest != nil && parent != nil && *latest == *parent {
+			latest = nil
 		}
+		old := override.Peek()
+		if pending || old == latest || old != nil && latest != nil && *old == *latest {
+			return
+		}
+		pending = true
+		c.Post(func() {
+			pending = false
+			if body.Valid() {
+				override.Set(latest)
+			}
+		})
 	}
+}
+
+func (v *panelView) style(fn func(*theme.Tokens) s.Attr) s.Attr {
+	return s.Dynamic(func() s.Attr { return fn(v.tokens.Get()) })
+}
+
+// Panel mounts a query editor, native virtual list and retained preview.
+// List arrows and Home/End select without opening. Enter enters preview,
+// Alt+Enter opens the source. Escape backs out one focused region at a time.
+func Panel(st *State, o Options) ui.Element {
+	if st == nil {
+		panic("searchresults: Panel requires a non-nil *State")
+	}
+	st.init()
+	c := ui.Current()
+	locale := ui.NewMemo(c.Locale)
+	v := &panelView{state: st, options: o, geo: ui.NewMemo(o.geometry), tokens: theme.TokensOf(),
+		preview: ui.NewSignal(false), hidden: c.WindowHidden(), readers: make(map[*Document]ui.Element),
+		text: func(key string) string { return i18n.TextFor(locale.Get(), "searchResults"+key, nil) },
+	}
+	sampleTheme := v.followTheme()
+	v.batch = ui.NewMemo(func() uint64 { st.track(); return st.batch })
+	v.selected = ui.NewMemo(func() selectionKey { st.track(); st.query.Get(); return st.selection() })
+	root := ui.Column().Style(s.MaxWidth(s.Fill), s.MinWidth(0), s.BorderWidth(panelBorder), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+		g, t := v.geo.Get(), v.tokens.Get()
+		border := t.Border.Subtle
+		if t.Traits.StrongBorders {
+			border = t.Border.Base
+		}
+		return s.Of(s.Width(g.width), s.Height(g.height), s.Background(t.Surface.Overlay), s.BorderColor(border), s.Radius(t.Radius.Panel))
+	}))
+	v.visible = root.InView(ui.InViewOptions{})
 	root.Children(func() {
-		ui.Row(c.Key("search-bar")).FillWidth().Height(searchBarHeight).Shrink(0).Padding(6, 12).Gap(8).AlignItems(ui.Center).
-			Background(panelBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
-			ui.Icon(c, icons.Search()).Size(16, 16).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			var query ui.Element
-			ui.Column(c.Key("query-slot")).Grow(1).MinWidth(0).Children(func() {
-				query = input.Input(c.Key("query"), &s.Query, input.Options{
-					Appearance:  input.Borderless,
-					Size:        button.Medium,
-					Label:       text("Query"),
-					Placeholder: text("Placeholder"),
-				}).Bind(&s.input)
-			})
-			submitVariant := button.Quiet
-			if s.Query != s.ran && o.OnSearch != nil {
-				submitVariant = button.Primary
-			}
-			c.Key("submit")
-			search := button.Button(c, text("Search"), button.Options{Style: button.Style{Variant: submitVariant, Size: button.Small}}).Disabled(o.OnSearch == nil)
-			bindQuery(query, search, submit, func() {
-				if _, ok := s.Selected(); ok {
-					back()
-				}
-			})
+		// A singular disabled transform lets WindowToLocal reject input
+		// from a disabled ancestor, including a chained Panel.Disabled.
+		v.sentinel = ui.Box().Style(
+			s.Position(s.Absolute), s.Size(0),
+			s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		v.searchBar()
+		v.watchNavigation()
+		ui.Show(v.narrow, v.statusBar)
+		body := ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+		// A receipt can land in the capture phase of a key aimed at
+		// the previous frame. Bind actions to what was actually painted.
+		ui.Watch(v.selected.Get, func(_, _ selectionKey) { body.Repaint() })
+		body.Draw(func(p *ui.Painter, _ ui.Rect) {
+			v.displayed = v.selected.Peek().serial
+			sampleTheme(body, p)
 		})
-		s.observeQuery()
-		readerFocused := s.reader.FocusWithin(c)
-		if narrow && !s.narrow {
-			s.preview = readerFocused
-		}
-		s.narrow = narrow
-		if _, ok := s.Selected(); !ok {
-			s.preview = false
-			s.focusReader = false
-			if readerFocused || s.list.Handle.FocusWithin(c) {
-				s.input.Focus(c)
-			}
-		}
-		status := text("Ready")
-		if s.ran != "" {
-			status = fmt.Sprintf(text("Count"), len(s.results), s.ran)
-		}
-		if !s.loading && !s.complete && s.ran != "" {
-			status = fmt.Sprintf(text("Partial"), len(s.results), s.ran)
-		}
-		if s.loading {
-			status = fmt.Sprintf(text("Searching"), s.ran)
-			if len(s.results) > 0 {
-				status = fmt.Sprintf(text("Loading"), len(s.results), s.ran)
-			}
-		}
-		if s.failure != "" {
-			status = s.failure
-		}
-		if s.Query != s.ran {
-			status = fmt.Sprintf(text("Edited"), s.ran)
-		}
-		statusBar := func() {
-			ui.Row(c.Key("status-bar")).FillWidth().Height(statusBarHeight).Shrink(0).Padding(0, 12).Gap(6).AlignItems(ui.Center).
-				Background(listBg).BorderWidth(0, 0, 1, 0).BorderColor(dividerColor).Children(func() {
-				if s.loading {
-					spinner.Spinner(c.Key("loading-spinner"), spinner.Options{Size: spinner.XSmall, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
+		body.Children(func() {
+			left := ui.Column().Style(s.MinWidth(0), s.Height(s.Fill), s.Background(v.listBackground), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+				g := v.geo.Get()
+				if g.narrow {
+					return s.Grow(1)
 				}
-				ui.Text(c.Key("status"), status).Grow(1).MinWidth(0).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…").Tooltip(status).Role(ui.RoleStatus)
-			})
-		}
-		if narrow {
-			statusBar()
-		}
-		ui.Row(c.Key("body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
-			neutral := *t
-			// The native list owns selection and focus. Its result buttons
-			// paint the selected face so the wash is composited only once.
-			neutral.Accent, neutral.InactiveAccent, neutral.AccentText = listBg, listBg, tok.Selection.Text
-			neutral.SurfaceHover, neutral.SurfacePressed = tok.RestingSurface(tok.Surface.Hover), tok.Surface.Pressed
-			left := ui.Themed(c.Key("matches"), &neutral).Column().MinWidth(0).FillHeight().Background(listBg).Clip().Hidden(narrow && s.preview)
-			if narrow {
-				left.Grow(1)
-			} else {
-				left.Width(width*.40).Shrink(0).BorderWidth(0, 1, 0, 0).BorderColor(dividerColor)
-			}
-			FadePreview(c, left, s.batch, o.ReduceMotion)
-			var list ui.Element
+				edge := s.BorderWidth(0, 1, 0, 0)
+				if c.Direction() == ui.RightToLeft {
+					edge = s.BorderWidth(0, 0, 0, 1)
+				}
+				return s.Of(s.Width(g.width*.40), s.NoShrink(true), edge, s.BorderColor(v.divider()))
+			})).Hidden(v.reading)
+			FadePreview(left, func() uint64 {
+				batch := v.batch.Get()
+				if v.reading() || st.searchID == nil || !v.visible.Get() || v.hidden.Get() {
+					return 0
+				}
+				return batch
+			}, v.reduce)
 			left.Children(func() {
-				if !narrow {
-					statusBar()
-				}
-				if len(s.results) == 0 {
-					panel.empty(c, submit)
-				}
-				list = panel.matches(c, t, enter)
+				ui.Show(func() bool { return !v.narrow() }, v.statusBar)
+				ui.Show(v.empty, v.emptyState)
+				v.matches()
 			})
-			panel.reader(c, root, list, previewHeight, enter, back)
+			v.reader()
 		})
-		ui.Row(c.Key("keys")).Height(footerHeight).Shrink(0).FillWidth().Padding(0, 12).GapX(14).GapY(4).
-			AlignItems(ui.Center).AlignContent(ui.Center).Wrap().Background(listBg).BorderWidth(1, 0, 0, 0).BorderColor(dividerColor).Clip().Children(func() {
-			if _, ok := s.Selected(); !ok {
-				if o.OnSearch != nil {
-					keyHint(c.Key("search"), tok.Text.Muted, text("Search"), "Enter")
-				}
-				return
-			}
-			if (narrow && s.preview) || readerFocused {
-				keyHint(c.Key("back"), tok.Text.Muted, text("HintBack"), "Esc")
-			} else {
-				keyHint(c.Key("results"), tok.Text.Muted, text("HintResults"), "↓")
-				keyHint(c.Key("browse"), tok.Text.Muted, text("HintBrowse"), "↑", "↓")
-				keyHint(c.Key("preview"), tok.Text.Muted, text("HintPreview"), "Enter")
-			}
-			if o.OnOpen != nil {
-				keyHint(c.Key("open"), tok.Text.Muted, text("HintOpen"), "Alt+Enter")
-			}
-		})
+		v.hints()
 	})
 	return root
 }
 
-// Keep the focus identity of a toolbar button while binding its pointer click
-// to the selection shown on press. Keyboard and accessibility clicks have no
-// pointer release and use the selection shown by the button.
-func onSelectionClick(b ui.Element, target selectionKey, click func()) {
-	type press struct {
-		origin   selectionKey
-		released bool
+func (v *panelView) status() string {
+	st := v.state
+	st.track()
+	switch {
+	case st.Query() != st.ran:
+		return fmt.Sprintf(v.text("Edited"), st.ran)
+	case st.failure != "":
+		return st.failure
+	case st.loading && len(st.results) == 0:
+		return fmt.Sprintf(v.text("Searching"), st.ran)
+	case st.loading:
+		return fmt.Sprintf(v.text("Loading"), len(st.results), st.ran)
+	case st.ran == "":
+		return v.text("Ready")
+	case !st.complete:
+		return fmt.Sprintf(v.text("Partial"), len(st.results), st.ran)
+	default:
+		return fmt.Sprintf(v.text("Count"), len(st.results), st.ran)
 	}
-	p := ui.Local(b, "selection-press", func() press { return press{} })
-	b.HandleInput(func(ev ui.InputEvent) bool {
-		if ev.Button == 0 {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				*p = press{origin: target}
-			case ui.InputPointerUp:
-				if ev.Canceled {
-					*p = press{}
-				} else {
-					p.released = true
-				}
+}
+
+func (v *panelView) barStyle(height, padY, gap float32) s.Attr {
+	return s.Of(
+		s.Width(s.Fill), s.Height(height), s.NoShrink(true),
+		s.Padding(padY, 12), s.Gap(gap), s.Align(s.Center),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(v.divider),
+	)
+}
+
+func (v *panelView) statusBar() {
+	status := ui.NewMemo(v.status)
+	ui.Row().Style(v.barStyle(statusBarHeight, 0, 6), s.Background(v.listBackground)).Children(func() {
+		ui.Show(v.state.Loading, func() {
+			spinner.Spinner(spinner.Options{Size: spinner.XSmall, ReduceMotionFunc: v.reduce}).AccessHidden(true)
+		})
+		ui.Text(status).Style(
+			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
+			s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted),
+		).Tooltip(status).Role(ui.RoleStatus)
+	})
+}
+
+func (v *panelView) hints() {
+	ui.Row().Style(
+		s.Height(func() float32 { return v.geo.Get().footer }), s.NoShrink(true), s.Width(s.Fill),
+		s.Padding(0, 12), s.GapX(14), s.GapY(4), s.Align(s.Center), s.AlignContent(s.Center), s.Wrap(true),
+		s.Background(v.listBackground), s.BorderWidth(1, 0, 0, 0), s.BorderColor(v.divider), s.Overflow(s.Clip),
+	).Children(func() {
+		ui.Show(func() bool { return !v.hasHit() && !v.searchDisabled() }, func() { v.hint("Search", "Enter") })
+		ui.Show(v.hasHit, func() {
+			reader := func() bool { return v.reading() || v.right.FocusWithin() }
+			ui.Show(reader, func() { v.hint("HintBack", "Esc") })
+			ui.Show(func() bool { return !reader() }, func() {
+				v.hint("HintResults", "↓")
+				v.hint("HintBrowse", "↑", "↓")
+				v.hint("HintPreview", "Enter")
+			})
+			if v.options.OnOpen != nil {
+				v.hint("HintOpen", "Alt+Enter")
 			}
-		}
-		return false
-	})
-	matches := !p.released || p.origin == target
-	if p.released {
-		// Native release can wait for a pass that consumes pointer motion.
-		if _, held := b.PressedButton(); !held {
-			*p = press{}
-		}
-	}
-	b.OnClick(func() {
-		if matches {
-			click()
-		}
+		})
 	})
 }
 
-func keyHint(c *ui.Context, muted ui.Color, label string, keys ...string) {
-	ui.Row(c).MaxWidthPercent(100).MinWidth(0).Shrink(0).Gap(5).AlignItems(ui.Center).
-		Role(ui.RoleGroup).Label(strings.Join(keys, " ") + " " + label).Children(func() {
-		for i, key := range keys {
-			shortcut.Kbd(c.Key(i), key, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
+func (v *panelView) hint(key string, keys ...string) {
+	label := func() string { return strings.Join(keys, " ") + " " + v.text(key) }
+	ui.Row().Style(s.MaxWidth(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(5), s.Align(s.Center)).Role(ui.RoleGroup).Label(label).Children(func() {
+		for _, k := range keys {
+			shortcut.Kbd(k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
 		}
-		ui.Text(c, label).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(muted).SingleLine().Ellipsis("…").AccessHidden(true)
+		ui.Text(v.label(key)).Style(s.MinWidth(0), s.FontSize(func() float32 { return v.tokens.Get().Typography.Micro }), s.TextColor(v.muted), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 	})
 }
 
-func rich(c *ui.Context, text string, ranges []Range, bg, fg ui.Color) ui.Element {
-	spans := make([]ui.Span, 0, len(ranges)*2+1)
-	at := 0
-	for _, r := range ranges {
-		if r.End <= r.Start {
-			continue
+// FadePreview binds a finite paint-only fade to changes of a reveal serial.
+// Zero stops a running fade. Reduced motion consumes new reveals immediately.
+func FadePreview[V ui.BoolValue](e ui.Element, reveal func() uint64, reduceMotion V) {
+	reduced := motion.Reduced(reduceMotion)
+	opacity := ui.NewAnimated(1, ui.Animation{Duration: 100 * time.Millisecond})
+	e.Style(ui.LiveOpacity(opacity))
+	type target struct {
+		serial  uint64
+		reduced bool
+	}
+	var consumed uint64
+	ui.Watch(func() target { return target{reveal(), reduced.Get()} }, func(now, _ target) {
+		if now.serial == 0 {
+			opacity.Jump(1)
+			return
 		}
-		if r.Start > at {
-			spans = append(spans, ui.Span{Text: text[at:r.Start]})
+		fresh := consumed != now.serial
+		consumed = now.serial
+		if now.reduced {
+			opacity.Jump(1)
+		} else if fresh {
+			opacity.Jump(.82)
+			opacity.Set(1)
 		}
-		spans = append(spans, ui.Span{Text: text[r.Start:r.End], Background: bg, Color: fg})
-		at = r.End
-	}
-	if at < len(text) {
-		spans = append(spans, ui.Span{Text: text[at:]})
-	}
-	return ui.RichText(c, spans...)
-}
-
-// FadePreview applies a finite paint-only fade to host preview content. Call on
-// the current-build element, keyed by stable document identity. It requests one
-// initial build on a new reveal; subsequent animation frames only repaint.
-// The instance option and system preference both suppress the fade.
-func FadePreview(c *ui.Context, e ui.Element, reveal uint64, reduceMotion bool) {
-	local := ui.Local(e, "search-fade", func() uint64 { return 0 })
-	if motion.Reduced(c, reduceMotion) {
-		*local = reveal
-		return
-	}
-	fade := float32(0)
-	if *local != reveal {
-		*local = reveal
-		fade = .18
-		c.Invalidate()
-	}
-	e.AnimatePose(ui.Pose{Fade: fade}, ui.Animation{Duration: 100 * time.Millisecond})
+	})
 }

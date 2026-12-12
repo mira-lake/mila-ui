@@ -1,0 +1,118 @@
+package diffviewer
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+)
+
+func (v *viewer) splitPanes(width, char, percent, trackWidth float32) diffviewercore.PaneLayout {
+	d := v.d
+	gutter := diffviewercore.GutterWidth(char, d.Old.LineCount(), d.New.LineCount(), d.NoLineNumbers)
+	track := diffviewercore.TrackWidth(d.NoScrollbars, d.FitContent, trackWidth)
+	return diffviewercore.ComputePaneLayout(0, width, gutter, char, percent, 40, track, false, d.Indicators == editor.DiffClassic)
+}
+
+// The native divider owns the line and its keyboard tab stop. Its grip
+// uses window distances and accepts every button. Intercept auxiliary
+// presses and map transformed drags into local units.
+func (v *viewer) guardGrip(input ui.Element, auxiliary *bool) {
+	d := v.d
+	var limit, room float32
+	var anchor ui.Point
+	var start, last float32
+	var active bool
+	var revision uint64
+	grip := ui.Box().Style(s.Position(s.Absolute), s.Insets(0), s.Cursor(s.CursorResizeEW)).
+		AccessHidden(true).DimDisabled(false).KeepFocus()
+	grip.Draw(func(p *ui.Painter, _ ui.Rect) {
+		if !input.Valid() {
+			return
+		}
+		width := input.LayoutBounds().W
+		room = max(0, width-1)
+		char := codechrome.MeasureCharWidth(p, codechrome.EditorFont(d.Font))
+		limit = v.splitPanes(width, char, 100, p.Theme().ScrollbarStyle.TrackWidth).NewW
+	})
+	leftWidth := func() float32 {
+		if !(d.SplitPercent > 0) {
+			return room / 2
+		}
+		return min(room-limit, max(limit, room*d.SplitPercent/100))
+	}
+	grip.HitTest(func(x, y float32, r ui.Rect) bool {
+		left := leftWidth()
+		if x-r.X < left-2.5 || x-r.X > left+3.5 || y-r.Y > input.LayoutBounds().H {
+			return false
+		}
+		x0, y0 := input.LocalToWindow(0, 0)
+		x1, y1 := input.LocalToWindow(1, 0)
+		return *auxiliary || v.notes.Valid() || x1-x0 != 1 || y1 != y0
+	})
+	cancel := func() { active = false }
+	grip.OnPressOutside(cancel)
+	ui.Watch(v.panels.blocked.Get, func(blocked, _ bool) {
+		if blocked {
+			cancel()
+		}
+	})
+	move := func(next float32) {
+		next = min(room-limit, max(limit, next))
+		if next != leftWidth() {
+			last = 100 * next / room
+			d.SplitPercent = last
+			input.Relayout()
+			v.notes.Relayout()
+		}
+	}
+	// The native grip lays out only the editors. When notes are present,
+	// keep the column with its pane through the drag and subsequent keys.
+	grip.TabStop(false).FocusRing(false).OnKey(func(ev ui.KeyEvent) bool {
+		if !v.live() || room <= 2*limit || ev.Mods != 0 || !v.notes.Valid() {
+			return false
+		}
+		switch ev.Key {
+		case ui.KeyLeft:
+			move(leftWidth() - 10)
+		case ui.KeyRight:
+			move(leftWidth() + 10)
+		default:
+			return false
+		}
+		return true
+	})
+	grip.OnPointer(func(ev ui.PointerEvent) {
+		if ev.Button != 0 || !v.live() || room <= 2*limit {
+			cancel()
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			if v.notes.Valid() {
+				grip.Focus(ui.FocusOptions{PreventScroll: true})
+			}
+			anchor, start, last = ev.Window, leftWidth(), d.SplitPercent
+			revision = v.config.Peek().revision
+			active = true
+		case ui.PointerMove, ui.PointerRelease:
+			if !active || last != d.SplitPercent || revision != v.config.Peek().revision {
+				cancel()
+				return
+			}
+			x0, _, ok0 := input.WindowToLocal(anchor.X, anchor.Y)
+			x, _, ok := input.WindowToLocal(ev.Window.X, ev.Window.Y)
+			if !ok || !ok0 {
+				cancel()
+				return
+			}
+			move(start + (x - x0))
+			if ev.Kind == ui.PointerRelease {
+				cancel()
+			}
+		case ui.PointerCancel:
+			cancel()
+		}
+	})
+}

@@ -3,16 +3,14 @@ package markdowneditor
 import (
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
-	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 const (
@@ -21,382 +19,351 @@ const (
 	statusBarHeight     float32 = 26
 )
 
-// MarkdownEditor builds a hybrid rich-text and raw-source Markdown editor bound
-// to a caller-retained State. It panics when state is nil. Key the editor with
-// c.Key(...) per document or window instance.
-func MarkdownEditor(c *ui.Context, state *State, o Options) ui.Element {
+type view struct {
+	*State
+	o                           Options
+	c                           *ui.Context
+	tokens                      ui.Reader[*theme.Tokens]
+	active, hidden              ui.Reader[bool]
+	root, body, sentinel, input ui.Element
+	epoch                       uint64
+
+	pill, toggle ui.Element
+	tools        toolbar.State
+	preview      hovercard.Scope
+	pillFocus    bool
+
+	link, slash    *ui.Signal[bool]
+	linkURL        *ui.Signal[string]
+	slashToken     *ui.Signal[slashToken]
+	slashLocale    string
+	slashDismissed bool
+	slashStart     int
+	slashIndex     *ui.Signal[int]
+}
+
+func value[T any](fallback T, read func() T) T {
+	if read != nil {
+		return read()
+	}
+	return fallback
+}
+
+func (v *view) readOnly() bool    { return value(v.o.ReadOnly, v.o.ReadOnlyFunc) }
+func (v *view) frameless() bool   { return value(v.o.Frameless, v.o.FramelessFunc) }
+func (v *view) hideToolbar() bool { return value(v.o.HideToolbar, v.o.HideToolbarFunc) }
+func (v *view) hideStatus() bool  { return value(v.o.HideStatus, v.o.HideStatusFunc) }
+func (v *view) autoSave() bool    { return value(v.o.AutoSave, v.o.AutoSaveFunc) }
+func (v *view) reduced() bool     { return value(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
+
+func (v *view) height() float32 {
+	h := value(v.o.Height, v.o.HeightFunc)
+	if !(h > 0 && h <= math.MaxFloat32) {
+		return defaultEditorHeight
+	}
+	return h
+}
+
+func (v *view) text(key string) string {
+	return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "markdownEditor"+key, nil)
+}
+
+func (v *view) label(key string) func() string {
+	return func() string { return v.text(key) }
+}
+
+func (v *view) editorLabel(key string) string {
+	if name := value(v.o.Label, v.o.LabelFunc); name != "" {
+		return name
+	}
+	return v.text(key)
+}
+
+func (v *view) disabled() bool {
+	return !v.active.Get() || v.hidden.Get() || value(v.o.Disabled, v.o.DisabledFunc)
+}
+
+func (v *view) available() bool {
+	if v.State.view != v || !v.sentinel.Valid() || v.disabled() {
+		return false
+	}
+	_, _, ok := v.sentinel.WindowToLocal(0, 0)
+	return ok
+}
+
+// MarkdownEditor mounts a hybrid rich-text and raw-source Markdown editor.
+// Retain one non-nil State per editor. Call Close before switching states
+// with ui.DynamicOn to release the previous editor’s focus. SetMarkdown
+// replaces the document in a mounted state and releases its focus.
+func MarkdownEditor(state *State, o Options) ui.Element {
 	if state == nil {
 		panic("markdowneditor: MarkdownEditor requires a non-nil *State")
 	}
-	state.ensureReady()
-	if !state.formattingInited {
-		state.formattingOpen = !o.HideToolbar && o.FormattingDefaultOpen
-		state.formattingInited = true
+	c := ui.Current()
+	v := &view{
+		State: state, o: o, c: c, active: c.WindowActive(), hidden: c.WindowHidden(),
+		link: ui.NewSignal(false), slash: ui.NewSignal(false), linkURL: ui.NewSignal(""),
+		slashToken: ui.NewSignal(slashToken{}), slashIndex: ui.NewSignal(0),
 	}
-	tok := theme.TokensOf(c)
-
-	height := o.Height
-	if !(height > 0) || math.IsInf(float64(height), 1) {
-		height = defaultEditorHeight
-	}
-	dirty := state.Dirty()
-
-	root := ui.Column(c).FillWidth().MinWidth(0).Height(height).Clip()
-	if !o.Frameless {
-		tok.ApplyPanel(root)
-	}
-	mount.Bind(c, root, "markdowneditor-state", state, (*State).Close)
-
-	if !o.ReadOnly && !state.linkOpen {
-		undo := func() { triggerUndo(state, o) }
-		redo := func() { triggerRedo(state, o) }
-		root.OnShortcut(ui.Cmd, ui.KeyZ, undo).
-			OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, redo)
-		if ui.Ctrl != ui.Cmd {
-			root.OnShortcut(ui.Ctrl, ui.KeyZ, undo).
-				OnShortcut(ui.Ctrl|ui.Shift, ui.KeyZ, redo)
+	ui.Untrack(func() bool {
+		state.observe()
+		if !state.formattingInited {
+			state.SetFormattingOpen(!v.hideToolbar() && o.FormattingDefaultOpen)
 		}
-	}
-
-	if o.OnSave != nil {
-		save := func() {
-			if !o.ReadOnly && state.Dirty() {
-				o.OnSave(state.Markdown())
+		if state.resumeSlash && state.Mode() == ModeRich && !v.readOnly() && !v.disabled() {
+			if token, ok := v.currentToken(); ok {
+				v.slashLocale = c.Locale()
+				v.slashToken = ui.NewSignal(token)
+				v.slash = ui.NewSignal(true)
 			}
 		}
-		root.OnShortcut(ui.Cmd, ui.KeyS, save).OnShortcut(ui.Ctrl, ui.KeyS, save)
-	}
-
-	if state.formattingOpen && state.Mode() == ModeRich && !state.linkOpen && !state.slashOpen && !state.toolbarState.MoreOpen {
-		root.OnShortcut(0, ui.KeyEscape, func() {
-			wasInToolbar := state.fmtToolbarHandle.FocusWithin(c)
-			state.SetFormattingOpen(false)
-			if wasInToolbar && !o.HideToolbar {
-				state.formatToggleHandle.Focus(c)
-			} else {
-				state.richHandle.Focus(c)
-			}
-		})
-	}
-
-	root.Children(func() {
-		if !o.HideToolbar {
-			renderToolbar(c, state, tok, o, dirty)
-		} else {
-			state.wasFormattingOpen = false
-		}
-
-		body := ui.Column(c.Key("body")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip()
-		body.Children(func() {
-			if state.Mode() == ModeSource {
-				renderSourceBody(c, state, body, height, o)
-			} else {
-				renderRichBody(c, state, tok, o)
-			}
-		})
-
-		if !o.HideStatus {
-			renderStatusBar(c, state, tok, o, state.Dirty())
+		state.resumeSlash = false
+		return true
+	})
+	state.view = v
+	ui.OnCleanup(func() {
+		if state.view == v {
+			// The native source editor reads the language in its body.
+			// A language change can rebuild the entire window, including
+			// the active rich editor. Restore only a live command then.
+			state.resumeSlash = v.slash.Peek() && v.slashLocale != ui.Untrack(c.Locale)
+			state.view = nil
 		}
 	})
-	return root
-}
-
-func renderRichBody(c *ui.Context, state *State, tok theme.Tokens, o Options) {
-	info := state.Info()
-	switchToSource := func() {
-		if state.Mode() != ModeSource {
-			state.SetMode(ModeSource)
-			if o.OnModeChange != nil {
-				o.OnModeChange(ModeSource)
-			}
+	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+		return s.Height(v.height())
+	}))
+	v.tokens = v.watchTheme()
+	v.root.Style(s.Dynamic(func() s.Attr {
+		if v.frameless() {
+			return s.Attr{}
 		}
-	}
-
-	if info.HasLossyBlocks() && !state.lossyNoticeDismissed {
-		noticeText := i18n.Text(c, "markdownEditorLossyNotice", nil)
-		surface.Banner(c.Key("lossy-notice"), surface.BannerOptions{
-			Tone:    surface.BannerInfo,
-			Message: noticeText,
-			Flush:   true,
-			Actions: func() {
-				c.Key("lossy-switch-source")
-				button.Button(c, i18n.Text(c, "markdownEditorSwitchToSource", nil), button.Options{
-					Style: button.Style{
-						Variant:      button.Neutral,
-						Size:         button.Compact,
-						ReduceMotion: o.ReduceMotion,
-					},
-				}).OnClick(switchToSource)
-				c.Key("lossy-dismiss")
-				button.IconButton(c, i18n.Text(c, "markdownEditorDismissNotice", nil), icons.X(), button.Style{
-					Variant:      button.Quiet,
-					Size:         button.Compact,
-					ReduceMotion: o.ReduceMotion,
-				}).OnClick(func() {
-					state.lossyNoticeDismissed = true
+		return v.tokens.Get().PanelStyle()
+	}))
+	v.root.Children(func() {
+		// Keep the host's chained Disabled independent of our own gate.
+		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).
+			Disabled(v.disabled).DimDisabled(false).OnKey(v.key).Children(func() {
+			// The singular disabled pose is visible to WindowToLocal even
+			// before the layout reader below publishes the new width.
+			v.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+				PassThrough(true).IgnoreInput(true).AccessHidden(true)
+			ui.Show(func() bool { return !v.hideToolbar() }, v.header)
+			v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip))
+			v.body.Children(func() {
+				ui.DynamicOn(v.Mode, func(mode Mode) {
+					if mode == ModeSource {
+						v.sourceBody()
+					} else {
+						v.richBody()
+					}
 				})
-			},
-		}).Shrink(0).Padding(theme.SpaceMicro, theme.SpaceControl)
-	}
-
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "markdownEditorLabel", nil)
-	}
-
-	richTheme := buildRichTheme(tok)
-	bodyFont := richBodyFont(tok, o.BodySize)
-
-	// Refresh localized slash command labels only while the slash menu is open
-	// so idle frames perform zero i18n lookups and OnKey sees live labels
-	// without retaining Context across frames.
-	if state.slashOpen {
-		state.ensureSlashLabels(c)
-	}
-
-	editorOpts := richtext.EditorOptions{
-		Label:       label,
-		Placeholder: o.Placeholder,
-		Font:        bodyFont,
-		ReadOnly:    o.ReadOnly,
-		Theme:       richTheme,
-		OnLink:      o.OnLink,
-		OnLinkCommand: func() {
-			if !o.ReadOnly {
-				state.openLinkPopover()
-			}
-		},
-		OnKey: func(key ui.Key, mods ui.Modifiers) bool {
-			if key == ui.KeyS && (mods == ui.Cmd || mods == ui.Ctrl) && o.OnSave != nil {
-				if !o.ReadOnly && state.Dirty() {
-					o.OnSave(state.Markdown())
-				}
-				return true
-			}
-			if key == ui.KeyEscape && mods == 0 && !state.slashOpen && !state.linkOpen && state.formattingOpen {
-				state.SetFormattingOpen(false)
-				return true
-			}
-			if !state.slashOpen || o.ReadOnly {
-				return false
-			}
-			activeSlash := filterSlashCommands(state.slashLabels, state.slashQuery)
-			switch key {
-			case ui.KeyEscape:
-				state.slashOpen = false
-				state.slashDismissedAt = state.slashStart
-				state.hasSlashDismiss = true
-				return true
-			case ui.KeyDown:
-				if mods != 0 {
-					state.slashOpen = false
-					state.slashQuery = ""
-					return false
-				}
-				if len(activeSlash) > 0 {
-					state.slashIndex = (state.slashIndex + 1) % len(activeSlash)
-				}
-				return true
-			case ui.KeyUp:
-				if mods != 0 {
-					state.slashOpen = false
-					state.slashQuery = ""
-					return false
-				}
-				if len(activeSlash) > 0 {
-					state.slashIndex = (state.slashIndex - 1 + len(activeSlash)) % len(activeSlash)
-				}
-				return true
-			case ui.KeyEnter, ui.KeyTab:
-				if mods == 0 && len(activeSlash) > 0 {
-					idx := max(0, min(state.slashIndex, len(activeSlash)-1))
-					state.applySlashCommand(activeSlash[idx].cmd, o.OnChange)
-					return true
-				}
-				state.slashOpen = false
-				return false
-			}
-			return false
-		},
-		OnCommand: func(name string) bool {
-			if name == "link" && !o.ReadOnly {
-				state.openLinkPopover()
-				return true
-			}
-			return false
-		},
-	}
-
-	maxW := o.MaxWidth
-	if maxW == 0 {
-		maxW = defaultReadingWidth
-	}
-
-	padV, padH := theme.SpacePanel, theme.SpaceSection
-	if o.Frameless {
-		padV, padH = theme.SpaceControl, theme.SpaceGroup
-	}
-
-	richHost := ui.Row(c.Key("rich-host")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).
-		AlignItems(ui.Stretch).Justify(ui.Center).Clip().Bind(&state.richHostHandle)
-	if !o.Frameless && tok.Mode == theme.AppearanceLight {
-		richHost.Background(tok.Surface.Raised)
-	}
-	services := c.Services()
-	richHost.Draw(func(_ *ui.Painter, r ui.Rect) {
-		if r.W > 0 && math.Abs(float64(r.W-state.lastRichHostW)) > 0.5 {
-			state.lastRichHostW = r.W
-			services.Invalidate()
-		}
-	})
-	hostW := resolveRichHostWidth(c, state)
-	richHost.Children(func() {
-		col := ui.Column(c.Key("rich-column")).Grow(1).MinWidth(0).MinHeight(0).Padding(padV, padH).Clip()
-		if maxW > 0 {
-			col.MaxWidth(maxW)
-		}
-		col.Children(func() {
-			canvas := ui.Column(c.Key("rich-canvas")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip()
-			canvas.Children(func() {
-				richEl := richtext.EditorBase(c.Key("rich-editor"), state.doc, editorOpts).
-					FillWidth().Grow(1).MinWidth(0).MinHeight(0).FocusRing(false).Bind(&state.richHandle)
-				if !o.ReadOnly {
-					openLink := func() {
-						state.openLinkPopover()
-					}
-					richEl.OnShortcut(ui.Cmd, ui.KeyK, openLink).OnShortcut(ui.Ctrl, ui.KeyK, openLink)
-				}
-
-				if richEl.Changed() {
-					state.syncRichState()
-					state.updateSlashFromCaret(o.ReadOnly)
-					if o.OnChange != nil {
-						o.OnChange(state.Markdown())
-					}
-				} else {
-					state.validateOpenSlash(o.ReadOnly)
-				}
-
-				if state.wasLinkOpen && !state.linkOpen {
-					state.richHandle.Focus(c)
-				}
-				state.wasLinkOpen = state.linkOpen
-
-				if state.slashOpen {
-					state.ensureSlashLabels(c)
-				}
-				renderOverlays(c, state, canvas, tok, state.slashLabels, o)
 			})
+			ui.Show(func() bool { return !v.hideStatus() }, v.status)
 		})
+	})
+	size := v.sentinel.Size()
+	type access struct{ disabled, readOnly bool }
+	ui.Watch(func() access {
+		return access{v.disabled() || size.Get().Width > 0, v.readOnly()}
+	}, func(next, prev access) {
+		if next.disabled {
+			v.close()
+		} else if next.readOnly && !prev.readOnly {
+			v.dismiss()
+		}
+	})
+	return v.root
+}
 
-		if state.formattingOpen {
-			renderFloatingFormatBar(c, state, tok, hostW, o)
+func (v *view) dismiss() {
+	v.epoch++
+	v.slashDismissed = false
+	v.link.Set(false)
+	v.slash.Set(false)
+	v.tools.Close()
+	v.preview.Close()
+}
+
+func (v *view) close() {
+	v.dismiss()
+	if v.body.Valid() && ui.Untrack(v.body.FocusWithin) {
+		v.body.IgnoreInput(true)
+		v.body.IgnoreInput(false)
+	}
+}
+
+func (v *view) changeMode(mode Mode) {
+	if !v.available() || mode == v.Mode() {
+		return
+	}
+	v.SetMode(mode)
+	if fn := v.o.OnModeChange; fn != nil {
+		fn(mode)
+	}
+}
+
+func (v *view) changed() {
+	if fn := v.o.OnChange; fn != nil && v.State.view == v {
+		fn(v.Markdown())
+	}
+}
+
+func (v *view) save() {
+	if v.o.OnSave != nil && v.available() && !v.readOnly() && v.Dirty() {
+		v.o.OnSave(v.Markdown())
+	}
+}
+
+func (v *view) history(redo bool) {
+	if !v.available() || v.readOnly() || v.link.Peek() {
+		return
+	}
+	switch {
+	case redo && v.CanRedo():
+		v.Redo()
+	case !redo && v.CanUndo():
+		v.Undo()
+	default:
+		return
+	}
+	v.changed()
+}
+
+func (v *view) key(k ui.KeyEvent) bool {
+	if !v.available() || v.link.Peek() {
+		return false
+	}
+	if k.Key == ui.KeyEscape && k.Mods == 0 && !v.slash.Peek() && v.Mode() == ModeRich && v.FormattingOpen() && !v.tools.IsMoreOpen() {
+		v.SetFormattingOpen(false)
+		return true
+	}
+	if k.Mods&^ui.Shift != ui.Cmd && k.Mods&^ui.Shift != ui.Ctrl {
+		return false
+	}
+	switch {
+	case k.Key == ui.KeyS && k.Mods&ui.Shift == 0 && v.o.OnSave != nil:
+		v.save()
+	case k.Key == ui.KeyZ && !v.readOnly():
+		v.history(k.Mods&ui.Shift != 0)
+	default:
+		return false
+	}
+	return true
+}
+
+func (v *view) sourceBody() {
+	st := &v.sourceState
+	size := v.body.Size()
+	rev := ui.NewSignal(uint64(0))
+	// Observe the document even before its first lazy parse. A host edit
+	// through Document can replace the buffer at the same text version.
+	buffer := st.Buffer
+	ui.Watch(func() [2]uint64 {
+		return [2]uint64{v.revisionSignal().Get(), v.doc.Version()}
+	}, func(next, prev [2]uint64) {
+		if v.Mode() != ModeSource || v.State.view != v {
+			return
+		}
+		v.flushPendingDocInSource()
+		if buffer != st.Buffer {
+			// A programmatic rich edit also retires source composition.
+			v.close()
+			buffer = st.Buffer
+			rev.Set(rev.Peek() + 1)
+		}
+	})
+	v.input = codeeditor.CodeEditor(st, codeeditor.Options{
+		LabelFunc: func() string { return v.editorLabel("SourceLabel") },
+		HeightFunc: func() float32 {
+			if h := size.Get().Height; h > 0 {
+				return h
+			}
+			h := v.height()
+			if !v.hideToolbar() {
+				h -= toolbarHeight
+			}
+			if !v.hideStatus() {
+				h -= statusBarHeight
+			}
+			if !v.frameless() {
+				h -= 2 * theme.BorderWidthBase
+			}
+			return max(1, h)
+		},
+		Frameless: true, HideHeader: true, HideStatus: true,
+		Style: v.o.CodeStyle, StyleFunc: v.o.CodeStyleFunc,
+		ColorMode: v.o.ColorMode, ColorModeFunc: v.o.ColorModeFunc,
+		RevisionFunc: rev.Get, ReadOnlyFunc: v.readOnly,
+	})
+	type snapshot struct {
+		buffer  *editor.Buffer
+		version uint64
+	}
+	ui.Watch(func() snapshot {
+		rev.Get()
+		return snapshot{st.Buffer, st.Version()}
+	}, func(cur, prev snapshot) {
+		if v.State.view != v || v.Mode() != ModeSource || cur.buffer != st.Buffer || cur.version == v.lastSourceVersion {
+			return
+		}
+		v.lastSourceVersion = cur.version
+		v.publish()
+		if cur.buffer == prev.buffer && v.available() && !v.readOnly() {
+			v.changed()
 		}
 	})
 }
 
-func resolveRichHostWidth(c *ui.Context, state *State) float32 {
-	if b := state.richHostHandle.Bounds(c); b.W > 0 && !math.IsInf(float64(b.W), 0) {
-		return b.W
-	}
-	if state.lastRichHostW > 0 {
-		return state.lastRichHostW
-	}
-	if b := state.toolbarHandle.Bounds(c); b.W > 0 && !math.IsInf(float64(b.W), 0) {
-		return b.W
-	}
-	if state.lastToolbarW > 0 {
-		return state.lastToolbarW
-	}
-	winW, _ := c.Size()
-	return winW
-}
-
-func renderSourceBody(c *ui.Context, state *State, body ui.Element, outerHeight float32, o Options) {
-	state.flushPendingDocInSource()
-	if state.sourceState.Buffer == nil {
-		state.loadSource(state.raw)
-	}
-	if state.sourceState.Buffer.Language() == nil {
-		state.sourceState.Buffer.SetLanguage(editor.LanguageNamed("markdown"))
-	}
-	state.sourceState.ReadOnly = o.ReadOnly
-
-	chromeH := float32(0)
-	if !o.HideToolbar {
-		chromeH += toolbarHeight
-	}
-	if !o.HideStatus {
-		chromeH += statusBarHeight
-	}
-	availH := outerHeight - chromeH
-	if !o.Frameless {
-		availH -= 2 * theme.BorderWidthBase
-	}
-	if h := body.LayoutBounds().H; h > 0 {
-		availH = h
-	}
-	editorH := max(float32(80), availH)
-
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "markdownEditorSourceLabel", nil)
-	}
-
-	ui.Box(c.Key("source-host")).FillWidth().Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
-		codeeditor.CodeEditor(c.Key("source-editor"), &state.sourceState, codeeditor.Options{
-			Label:      label,
-			Height:     editorH,
-			HideHeader: true,
-			HideStatus: true,
-			Frameless:  true,
-			Style:      o.CodeStyle,
-			ColorMode:  o.ColorMode,
-		}).Bind(&state.sourceHandle)
-	})
-
-	if ver := state.sourceState.Buffer.Version(); ver != state.lastSourceVersion {
-		state.syncSourceState()
-		if o.OnChange != nil {
-			o.OnChange(state.Markdown())
-		}
-	}
-}
-
-func renderStatusBar(c *ui.Context, state *State, tok theme.Tokens, o Options, dirty bool) {
-	modeLabel := i18n.Text(c, "markdownEditorModeRich", nil)
-	if state.Mode() == ModeSource {
-		modeLabel = i18n.Text(c, "markdownEditorModeSource", nil)
-	}
-	words, chars := state.WordCount(), state.CharCount()
-	counts := i18n.Text(c, "markdownEditorCounts", map[string]any{
-		"words": words,
-		"chars": chars,
-	})
-
-	bar := ui.Row(c.Key("status-bar")).FillWidth().MinWidth(0).Height(statusBarHeight).Shrink(0).
-		Padding(0, theme.SpaceControl).Gap(theme.SpaceTight).AlignItems(ui.Center).
-		BorderWidth(theme.BorderWidthBase, 0, 0, 0).BorderColor(tok.Border.Hairline)
-	if !o.Frameless && !tok.Traits.FlatRestingSurfaces {
-		bar.Background(tok.Surface.Subtle)
-	}
+func (v *view) status() {
+	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(statusBarHeight), s.NoShrink(true),
+		s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceTight), s.Align(s.Center),
+		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), s.Dynamic(func() s.Attr {
+			tok := v.tokens.Get()
+			return s.Of(v.barStyle(tok), s.BorderColor(tok.Border.Hairline), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
+		}))
 	bar.Children(func() {
-		ui.Text(c, modeLabel).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-		if o.ReadOnly {
-			ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, i18n.Text(c, "markdownEditorReadOnly", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-		} else if o.AutoSave {
-			ui.Text(c, "·").FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c.Key("autosave-indicator"), i18n.Text(c, "markdownEditorAutoSave", nil)).
-				FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
-		} else if dirty {
-			ui.Row(c.Key("dirty-indicator")).Gap(theme.SpaceMicro).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(6, 6).Radius(theme.RadiusPill).Background(tok.Status.Warning.Mark).AccessHidden(true)
-				ui.Text(c, i18n.Text(c, "markdownEditorUnsaved", nil)).FontSize(tok.Typography.Micro).TextColor(tok.Text.Secondary).SingleLine()
-			})
-		}
-		ui.Box(c).Grow(1)
-		ui.Text(c, counts).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
+		ui.Text(func() string {
+			if v.Mode() == ModeSource {
+				return v.text("ModeSource")
+			}
+			return v.text("ModeRich")
+		}).Style(s.SingleLine(true))
+		ui.DynamicOn(func() string {
+			switch {
+			case v.readOnly():
+				return "ReadOnly"
+			case v.autoSave():
+				return "AutoSave"
+			case v.Dirty():
+				return "Unsaved"
+			default:
+				return ""
+			}
+		}, func(key string) {
+			switch key {
+			case "":
+				return
+			case "Unsaved":
+				ui.Row().Style(s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Size(6), s.Radius(theme.RadiusPill), s.Dynamic(func() s.Attr { return s.Background(v.tokens.Get().Status.Warning.Mark) })).AccessHidden(true)
+					ui.Text(v.label(key)).Style(s.SingleLine(true), s.Dynamic(func() s.Attr { return s.TextColor(v.tokens.Get().Text.Secondary) }))
+				})
+			default:
+				ui.Text("·").AccessHidden(true)
+				ui.Text(v.label(key)).Style(s.SingleLine(true))
+			}
+		})
+		ui.Box().Style(s.Grow(1))
+		ui.Text(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
+		}).Style(s.SingleLine(true), s.FontFeatures("tnum"))
 	})
+}
+
+func (v *view) barStyle(tok *theme.Tokens) s.Attr {
+	if v.frameless() || tok.Traits.FlatRestingSurfaces {
+		return s.Attr{}
+	}
+	return s.Background(tok.Surface.Subtle)
 }

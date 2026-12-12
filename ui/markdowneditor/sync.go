@@ -4,35 +4,38 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 )
 
-func (s *State) closeOverlays() {
-	s.toolbarState.Close()
-	s.linkOpen = false
-	s.wasLinkOpen = false
-	s.linkURL = ""
-	s.linkHasExisting = false
-	s.slashOpen = false
-	s.slashQuery = ""
-	s.slashIndex = 0
-	s.hasSlashDismiss = false
+func (s *State) revisionSignal() *ui.Signal[uint64] {
+	if s.revision == nil {
+		s.revision = ui.NewSignal(uint64(0))
+	}
+	return s.revision
 }
 
-func (s *State) ensureReady() {
-	if s.mode == "" {
-		s.mode = ModeRich
+func (s *State) publish() {
+	if s.revision != nil {
+		s.revision.Set(s.revision.Peek() + 1)
 	}
-	s.modeSel = normalizeMode(s.mode)
-	if s.modeSel == ModeSource {
+}
+
+// A host toolbar may bind to a zero-value State before mounting the
+// editor. Give it the same document so it observes the very first edit.
+func (s *State) observe() Mode {
+	mode := s.Mode()
+	if mode == ModeSource {
+		s.flushPendingDocInSource()
 		if !s.sourceLoaded || s.sourceState.Buffer == nil {
 			s.loadSource(s.raw)
 		}
 	} else {
 		s.ensureRichLoaded()
 	}
+	return mode
 }
 
 func (s *State) ensureRichLoaded() {
@@ -54,11 +57,14 @@ func (s *State) loadRichBody(body, snapshotRaw string) {
 	if s.doc == nil {
 		s.doc = richtext.NewDocument(richtext.Text{})
 	}
+	// The parser attaches CodeInfo to each code paragraph. Let the
+	// serializer group adjacent lines by that info, even when a new
+	// untagged block is inserted next to a tagged one.
+	s.richLoaded = false
 	s.doc.IdentifyParagraphs(s.nextParagraphID)
 	s.doc.SetText(richtext.ParseMarkdown(body))
 	s.doc.SetSelection(0, 0)
 	t := s.doc.Text()
-	s.indexBlockLanguages(t, mdroundtrip.ExtractCodeBlocks(body))
 	s.richSnapshotRaw = snapshotRaw
 	s.richSnapshotText = t
 	s.cachedRichVer = 0
@@ -81,6 +87,7 @@ func (s *State) loadSource(raw string) {
 	buf := editor.NewBuffer(raw)
 	buf.SetLanguage(editor.LanguageNamed("markdown"))
 	s.sourceState.Buffer = buf
+	s.sourceSnapshotBuf = buf
 	s.sourceSnapshotRaw = raw
 	s.sourceSnapshotVer = buf.Version()
 	s.lastSourceVersion = s.sourceSnapshotVer
@@ -96,13 +103,18 @@ func (s *State) sourceMarkdown() string {
 	}
 	buf := s.sourceState.Buffer
 	ver := buf.Version()
-	if ver == s.sourceSnapshotVer {
+	if buf == s.sourceSnapshotBuf && ver == s.sourceSnapshotVer {
 		return s.sourceSnapshotRaw
 	}
 	if s.cachedSourceBuf == buf && s.cachedSourceVer == ver {
 		return s.cachedSourceMD
 	}
-	md := buf.String()
+	// String normalizes newlines. WriteTo preserves each line ending,
+	// including after undoing to a mixed-ending snapshot.
+	var b strings.Builder
+	b.Grow(buf.Len())
+	_, _ = buf.WriteTo(&b)
+	md := b.String()
 	s.cachedSourceBuf = buf
 	s.cachedSourceVer = ver
 	s.cachedSourceMD = md
@@ -122,9 +134,6 @@ func (s *State) exportRichMarkdown() string {
 		return s.cachedRichMD
 	}
 	exported := t.Markdown()
-	if langs := s.collectBlockLanguages(t); len(langs) > 0 {
-		exported = mdroundtrip.InjectFenceLanguages(exported, langs)
-	}
 	out := mdroundtrip.JoinFrontmatter(s.frontmatter, exported)
 	if s.hadTrailingNewline && out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
@@ -138,97 +147,25 @@ func (s *State) flushPendingDocInSource() {
 	if normalizeMode(s.mode) != ModeSource {
 		return
 	}
-	if !s.richLoaded || s.doc == nil || s.doc.Version() == s.richSyncedFromSourceVer {
+	// Track the document before the first lazy parse as well. A host can
+	// obtain and edit it without changing either the mode or buffer version.
+	if s.doc == nil || s.doc.Version() == s.richSyncedFromSourceVer || !s.richLoaded {
+		return
+	}
+	// A retained document is stale once source editing has moved on.
+	if buf := s.sourceState.Buffer; buf == nil || buf != s.sourceDocSyncedBuf || buf.Version() != s.sourceDocSyncedVer {
 		return
 	}
 	cur := s.exportRichMarkdown()
 	s.raw = cur
 	s.loadSource(cur)
-	s.richSyncedFromSourceVer = s.doc.Version()
-	s.sourceDocSyncedBuf = s.sourceState.Buffer
-	s.sourceDocSyncedVer = s.sourceState.Buffer.Version()
+	s.recordSync()
 	s.reportValid = false
 	s.countsValid = false
 }
 
 func (s *State) isSourceModified() bool {
-	return s.sourceLoaded && s.sourceState.Buffer != nil && s.sourceState.Buffer.Version() != s.sourceSnapshotVer
-}
-
-func (s *State) indexBlockLanguages(t richtext.Text, blocks []mdroundtrip.CodeBlockDesc) {
-	clear(s.blockLangs)
-	hasTagged := false
-	for _, b := range blocks {
-		if b.Fenced && b.Language != "" {
-			hasTagged = true
-			break
-		}
-	}
-	if !hasTagged {
-		return
-	}
-	if s.blockLangs == nil {
-		s.blockLangs = make(map[string]string)
-	}
-	blockIdx := 0
-	consumed := 0
-	for _, p := range t.Paragraphs() {
-		if !p.Style.CodeBlock {
-			if consumed > 0 {
-				blockIdx++
-				consumed = 0
-			}
-			continue
-		}
-		if blockIdx >= len(blocks) {
-			continue
-		}
-		b := blocks[blockIdx]
-		lang := ""
-		if b.Fenced {
-			lang = b.Language
-		}
-		if p.Style.ID != "" {
-			s.blockLangs[p.Style.ID] = lang
-		}
-		consumed++
-		if consumed >= max(1, b.LineCount) {
-			blockIdx++
-			consumed = 0
-		}
-	}
-}
-
-func (s *State) collectBlockLanguages(t richtext.Text) []string {
-	if len(s.blockLangs) == 0 {
-		return nil
-	}
-	var langs []string
-	inCode := false
-	resolved := false
-	runLang := ""
-	for _, p := range t.Paragraphs() {
-		if p.Style.CodeBlock {
-			if !inCode {
-				inCode = true
-				resolved = false
-				runLang = ""
-			}
-			if !resolved && p.Style.ID != "" {
-				if lang, ok := s.blockLangs[p.Style.ID]; ok {
-					runLang = lang
-					resolved = true
-				}
-			}
-		} else if inCode {
-			langs = append(langs, runLang)
-			inCode = false
-		}
-	}
-	if inCode {
-		langs = append(langs, runLang)
-	}
-	return langs
+	return s.sourceLoaded && s.sourceState.Buffer != nil && (s.sourceState.Buffer != s.sourceSnapshotBuf || s.sourceState.Buffer.Version() != s.sourceSnapshotVer)
 }
 
 func (s *State) activeVersion(mode Mode) uint64 {
@@ -275,36 +212,4 @@ func (s *State) ensureCounts() {
 	s.countsValid = true
 	s.countsMode = mode
 	s.countsVersion = ver
-}
-
-func (s *State) syncRichState() {
-	if s.doc == nil {
-		return
-	}
-	s.cachedRichVer = 0
-	s.reportValid = false
-	s.countsValid = false
-	s.ensureReport()
-	s.ensureCounts()
-}
-
-func (s *State) syncSourceState() {
-	if s.sourceState.Buffer == nil {
-		return
-	}
-	s.lastSourceVersion = s.sourceState.Buffer.Version()
-	s.reportValid = false
-	s.countsValid = false
-	s.ensureReport()
-	s.ensureCounts()
-}
-
-func (s *State) commitRichEdit(beforeVersion uint64, onChange func(string)) {
-	if s.doc == nil || s.doc.Version() == beforeVersion {
-		return
-	}
-	s.syncRichState()
-	if onChange != nil {
-		onChange(s.Markdown())
-	}
 }

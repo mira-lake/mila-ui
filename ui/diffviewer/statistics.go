@@ -1,14 +1,13 @@
 package diffviewer
 
 import (
-	"strconv"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -63,219 +62,279 @@ type DiffStatsOptions struct {
 	OmitZero bool
 }
 
-func statisticsBar(c *ui.Context, o DiffStatsOptions, tok *theme.Tokens, diff theme.DiffTokens) {
-	cells := diffviewercore.ClassifyBarCells(o.Added, o.Deleted, diffviewercore.StatsStatus(o.Status))
-	emptyColor := tok.Border.Base
-	pendingBright := tok.Border.Strong
-	if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
-		// On pure black OLED surfaces, elevate neutral cells so all 5 squares remain crisp.
-		emptyColor = tok.Border.Strong
-		pendingBright = tok.Text.Muted
-	}
-	for _, kind := range cells {
-		color := emptyColor
-		switch kind {
-		case diffviewercore.BarCellPendingBright:
-			color = pendingBright
-		case diffviewercore.BarCellAdded:
-			color = diff.AddedText
-		case diffviewercore.BarCellDeleted:
-			color = diff.DeletedText
-		}
-		ui.Box(c).Size(5, 8).Radius(tok.Radius.Micro).Background(color).AccessHidden(true)
-	}
+type statsReading struct {
+	options                       DiffStatsOptions
+	summary                       diffviewercore.StatsValue
+	label, status, detail, locale string
 }
 
-// DiffStats renders standalone change statistics using caller-supplied facts.
-// Bar and compact forms are native buttons with exact values in their semantic
-// tree and a native popover opened by pointer, Enter or Space and closed by Escape.
-// Detail text is selectable; copy writes exact ungrouped counts with ≥ for partial data.
-// No DiffState, document, clock or business action is created. Key each instance
-// before construction; retain no returned element beyond the current build.
-func DiffStats(c *ui.Context, o DiffStatsOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	return diffStats(c, o, &tok, tok.Diff)
-}
-
-func resolveStatsValue(c *ui.Context, o DiffStatsOptions) (statusText string, summary diffviewercore.StatsValue) {
+func reading(o DiffStatsOptions, locale string) statsReading {
+	if !diffviewercore.ValidCountWidth(o.CountWidth) {
+		o.CountWidth = 0
+	}
 	st := diffviewercore.NormalizeStatsStatus(diffviewercore.StatsStatus(o.Status))
-	statusText = i18n.Text(c, diffviewercore.StatsStatusKey(st), nil)
-	return statusText, diffviewercore.FormatStatsValue(o.Added, o.Deleted, st, statusText)
-}
-
-func diffStats(c *ui.Context, o DiffStatsOptions, tok *theme.Tokens, diff theme.DiffTokens) ui.Element {
-	statusText, summary := resolveStatsValue(c, o)
-	return diffStatsWithValue(c, o, statusText, summary, tok, diff)
-}
-
-func diffStatsWithValue(c *ui.Context, o DiffStatsOptions, statusText string, summary diffviewercore.StatsValue, tok *theme.Tokens, diff theme.DiffTokens) ui.Element {
-	o.Status = StatsStatus(summary.Status)
-	detail := statusText
+	o.Status = StatsStatus(st)
+	status := i18n.TextFor(locale, diffviewercore.StatsStatusKey(st), nil)
+	summary := diffviewercore.FormatStatsValue(o.Added, o.Deleted, st, status)
+	name := o.Label
+	if name == "" {
+		name = i18n.TextFor(locale, "inlineStatsLabel", nil)
+	}
+	r := statsReading{o, summary, name, status, status, locale}
 	if summary.Counted {
-		detail = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{"added": summary.Added, "deleted": summary.Deleted})
+		r.detail = r.exact(summary.Added, summary.Deleted)
 	}
-	label := o.Label
-	if label == "" {
-		label = i18n.Text(c, "inlineStatsLabel", nil)
-	}
-	var root ui.Element
-	interactive := o.Variant == StatsBar || o.Variant == StatsCompact
-	if interactive {
-		// One disclosure target wraps both independently colored statistics and the distribution bar.
-		root = button.Button(c, label, button.Options{
-			Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
-			Content: func() {},
-		}).Padding(0, 4).MinWidth(0).Gap(4).AlignItems(ui.Center).AlignSelf(ui.Start)
-	} else {
-		root = ui.Row(c).MinWidth(0).Gap(4).AlignItems(ui.Center)
-	}
-	if o.Variant == StatsBar {
-		root.Gap(2)
-	}
-	root.Label(label).Value(summary.Value).Description(detail)
-	open := ui.Local(root, "statistics-detail", func() bool { return false })
-	if interactive && c.WindowHidden() {
-		root.Disabled(true)
-	}
-	if !interactive || root.IsDisabled() {
-		*open = false
-	}
-	// A hidden route suspends its mounted disclosure. A laid-out trigger
-	// scrolled outside its clip retires the disclosure.
-	var available func() bool
-	if *open && (root.InView() || root.LayoutBounds().H > 0) {
-		available = overlay.WatchAnchor(c, root, open, nil)
-	}
-	if available == nil {
-		root.Tooltip(detail)
-	} else {
-		root.Background(tok.Selection.Surface)
-		if tok.Traits.StrongBorders {
-			root.BorderColor(tok.Selection.Border)
-		}
-	}
-	if !interactive {
-		root.Role(ui.RoleGroup).Wrap()
-	}
-	muted := statsTriggerInk(tok, tok.Text.Muted, available != nil)
-	root.Children(func() {
-		if !summary.Counted {
-			if o.Variant == StatsBar && o.Status == StatsPending {
-				statisticsBar(c, DiffStatsOptions{Status: StatsPending}, tok, diff)
-				return
-			}
-			text := summary.Value
-			if interactive {
-				if key, lit := diffviewercore.CompactStatusShort(summary.Status, summary.Value); key != "" {
-					text = i18n.Text(c, key, nil)
-				} else {
-					text = lit
-				}
-			}
-			e := ui.Text(c, text).FontSize(tok.Typography.Caption).TextColor(muted).SingleLine().AccessHidden(true)
-			if o.Status == StatsBinary || o.Status == StatsUncountable {
-				e.FontSize(tok.Typography.Micro).FontWeight(500).Padding(1, 4).Border(theme.BorderWidthBase, tok.Border.Base).Radius(tok.Radius.Small)
-			}
-			return
-		}
-		if o.Status == StatsPartial {
-			ui.Text(c, "≥").FontSize(tok.Typography.Caption).TextColor(muted).AccessHidden(true)
-		}
-		if o.Variant == StatsBar {
-			statisticsBar(c, o, tok, diff)
-		} else {
-			addText, deleteText := diffviewercore.FormatCountLabels(
-				o.Added, o.Deleted, summary.Added, summary.Deleted, diffviewercore.StatsVariant(o.Variant),
-			)
-			addInk, deleteInk := muted, muted
-			if o.Added > 0 {
-				addInk = statsTriggerInk(tok, diff.AddedText, available != nil)
-			}
-			if o.Deleted > 0 {
-				deleteInk = statsTriggerInk(tok, diff.DeletedText, available != nil)
-			}
-			showAdded, showDeleted := diffviewercore.StatsCountVisibility(o.Added, o.Deleted, o.OmitZero)
-			validW := diffviewercore.ValidCountWidth(o.CountWidth)
-			if showAdded {
-				addLabel := ui.Text(c, "+"+addText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(addInk).SingleLine().AccessHidden(true)
-				if validW {
-					addLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
-				}
-			}
-			if showDeleted {
-				deleteLabel := ui.Text(c, "−"+deleteText).FontSize(tok.Typography.Caption).FontFeatures("tnum").TextColor(deleteInk).SingleLine().AccessHidden(true)
-				if validW {
-					deleteLabel.MinWidth(o.CountWidth).TextAlign(ui.End)
-				}
-			}
-		}
+	return r
+}
+func (r statsReading) exact(add, del string) string {
+	return r.status + ": " + i18n.TextFor(r.locale, "inlineStatsExact", map[string]any{"added": add, "deleted": del})
+}
+func interactive(v StatsVariant) bool { return v == StatsCompact || v == StatsBar }
+
+// DiffStats presents caller-observed counts. Compact and bar variants open
+// a selectable detail with an exact, ungrouped copy action.
+func DiffStats(o DiffStatsOptions) ui.Element {
+	c := ui.Current()
+	r := ui.NewMemo(func() statsReading { return reading(o, i18n.ResolveLocaleIn(c)) })
+	return statsView(r, interactive(o.Variant), nil)
+}
+
+// DiffStatsFunc follows a snapshot of caller-observed statistics. Switching
+// between compact and bar preserves an open disclosure. Switching to numbers
+// retires it. The returned container can be sized or disabled independently.
+func DiffStatsFunc(read func() DiffStatsOptions) ui.Element {
+	c := ui.Current()
+	r := ui.NewMemo(func() statsReading { return reading(read(), i18n.ResolveLocaleIn(c)) })
+	return ui.Row().Style(s.MinWidth(0)).Children(func() {
+		ui.DynamicOn(func() bool { return interactive(r.Get().options.Variant) }, func(on bool) { statsView(r, on, nil) })
 	})
-	if interactive {
-		toggle := func() { *open = !*open }
-		root.Expanded(available != nil).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
-		if available == nil {
-			return root
+}
+
+func statsView(data ui.Reader[statsReading], buttonMode bool, colors func() theme.DiffTokens) ui.Element {
+	name := func() string { return data.Get().label }
+	var root ui.Element
+	open := ui.NewSignal(false)
+	if buttonMode {
+		root = button.Button(name, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Compact}, Content: func() {}}).
+			Style(s.Padding(0, 4), s.AlignSelf(s.Start), theme.Style(func(tok *theme.Tokens) s.Attr {
+				if !open.Get() {
+					return s.Attr{}
+				}
+				if tok.Traits.StrongBorders {
+					return s.Of(s.Background(tok.Selection.Surface), s.BorderColor(tok.Selection.Border))
+				}
+				return s.Background(tok.Selection.Surface)
+			}))
+	} else {
+		root = ui.Row().Role(ui.RoleGroup).Label(name).Style(s.Wrap(true))
+	}
+	root.Style(s.MinWidth(0), s.Align(s.Center), s.Dynamic(func() s.Attr {
+		if data.Get().options.Variant == StatsBar {
+			return s.Gap(2)
 		}
-		closeDetail := func() {
-			if available() {
-				*open = false
-				root.Focus(ui.FocusOptions{PreventScroll: true})
-			}
+		return s.Gap(4)
+	})).Value(func() string { return data.Get().summary.Value }).Description(func() string {
+		if open.Get() {
+			return data.Get().detail
 		}
-		// Pointer/keyboard opening keeps focus on the trigger. Consume
-		// Escape here before an enclosing collapsible section sees it.
-		root.OnShortcut(0, ui.KeyEscape, closeDetail)
-		// Overlay siblings (including focus tooltips) appear and disappear.
-		// Key the popup to its retained owner rather than its overlay position.
-		c.Key("dv-stats-pop-" + strconv.FormatUint(root.ID(), 16))
-		panel := surface.PopoverWith(c, root, open, surface.PopoverOptions{
-			AutoWidth: true,
-			MaxWidth:  280,
-			Padding:   10,
-			Gap:       6,
-		}, func() {
-			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted)
-			display := detail
-			if summary.Counted {
-				display = statusText + ": " + i18n.Text(c, "inlineStatsExact", map[string]any{
-					"added":   diffviewercore.GroupedCount(summary.Added),
-					"deleted": diffviewercore.GroupedCount(summary.Deleted),
-				})
+		return ""
+	}).
+		Tooltip(func() string {
+			if open.Get() {
+				return ""
 			}
-			ui.Text(c, display).MinWidth(0).FontSize(tok.Typography.Body).FontFeatures("tnum").Selectable()
-			copied := summary.PrefixedValue
-			copy := button.Button(c.Key("copy"), i18n.Text(c, "inlineStatsCopy", nil), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: !summary.Counted}}).
-				Margin(2, 0, 0, 0).AlignSelf(ui.Start)
-			status := clipboard.BindWhen(c, copy, copied, func() string { return copied }, 2*time.Second, available)
-			if key := status.FeedbackKey(); key != "" {
-				copy.Description(i18n.Text(c, key, nil))
-			}
+			return data.Get().detail
 		})
-		if panel.Valid() {
-			panel.Margin(4, 0, 0, 0)
-			// Focus within this panel takes Escape before the topmost overlay.
-			panel.OnShortcut(0, ui.KeyEscape, closeDetail)
-		}
+	root.Children(func() { statsContent(data, open, colors) })
+	if buttonMode {
+		statsPopup(root, data, open)
 	}
 	return root
 }
 
-func statsTriggerInk(tok *theme.Tokens, ink ui.Color, open bool) ui.Color {
+func statsContent(data ui.Reader[statsReading], open ui.Reader[bool], colors func() theme.DiffTokens) {
+	type shape struct{ bar, partial, added, deleted, badge, unavailable bool }
+	ui.DynamicOn(func() shape {
+		r := data.Get()
+		o := r.options
+		bar := o.Variant == StatsBar
+		if !r.summary.Counted {
+			if bar && o.Status == StatsPending {
+				return shape{bar: true}
+			}
+			return shape{unavailable: true, badge: o.Status == StatsBinary || o.Status == StatsUncountable}
+		}
+		a, d := diffviewercore.StatsCountVisibility(o.Added, o.Deleted, o.OmitZero)
+		return shape{bar: bar, partial: o.Status == StatsPartial, added: !bar && a, deleted: !bar && d}
+	}, func(k shape) {
+		muted := theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(statsTriggerInk(tok, tok.Text.Muted, open.Get())))
+		})
+		if k.unavailable {
+			el := ui.Text(func() string {
+				r := data.Get()
+				if !interactive(r.options.Variant) {
+					return r.summary.Value
+				}
+				key, lit := diffviewercore.CompactStatusShort(r.summary.Status, r.summary.Value)
+				if key != "" {
+					return i18n.TextFor(r.locale, key, nil)
+				}
+				return lit
+			}).Style(muted, s.SingleLine(true)).AccessHidden(true)
+			if k.badge {
+				el.Style(s.FontWeight(500), s.Padding(1, 4), theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(s.FontSize(tok.Typography.Micro), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Small))
+				}))
+			}
+			return
+		}
+		if k.partial {
+			ui.Text("≥").Style(muted).AccessHidden(true)
+		}
+		if k.bar {
+			for i := range 5 {
+				ui.Box().Style(s.Width(5), s.Height(8), theme.Style(func(tok *theme.Tokens) s.Attr {
+					o := data.Get().options
+					cell := diffviewercore.ClassifyBarCells(o.Added, o.Deleted, diffviewercore.StatsStatus(o.Status))[i]
+					ink, bright := tok.Border.Base, tok.Border.Strong
+					if tok.Traits.FlatRestingSurfaces && !tok.HighContrast {
+						ink, bright = tok.Border.Strong, tok.Text.Muted
+					}
+					switch cell {
+					case diffviewercore.BarCellPendingBright:
+						ink = bright
+					case diffviewercore.BarCellAdded:
+						ink = tok.Diff.AddedText
+					case diffviewercore.BarCellDeleted:
+						ink = tok.Diff.DeletedText
+					}
+					return s.Of(s.Radius(tok.Radius.Micro), s.Background(ink))
+				})).AccessHidden(true)
+			}
+			return
+		}
+		count := func(add bool) {
+			ui.Text(func() string {
+				r := data.Get()
+				o := r.options
+				a, d := diffviewercore.FormatCountLabels(o.Added, o.Deleted, r.summary.Added, r.summary.Deleted, diffviewercore.StatsVariant(o.Variant))
+				if add {
+					return "+" + a
+				}
+				return "−" + d
+			}).Style(s.FontFeatures("tnum"), s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
+				o := data.Get().options
+				diff := tok.Diff
+				if colors != nil {
+					diff = colors()
+				}
+				ink := tok.Text.Muted
+				if add && o.Added > 0 {
+					ink = diff.AddedText
+				} else if !add && o.Deleted > 0 {
+					ink = diff.DeletedText
+				}
+				var width s.Attr
+				if diffviewercore.ValidCountWidth(o.CountWidth) {
+					width = s.Of(s.MinWidth(o.CountWidth), s.TextAlign(s.End))
+				}
+				return s.Of(width, s.FontSize(tok.Typography.Caption), s.TextColor(statsTriggerInk(tok, ink, open.Get())))
+			})).AccessHidden(true)
+		}
+		if k.added {
+			count(true)
+		}
+		if k.deleted {
+			count(false)
+		}
+	})
+}
+
+func statsPopup(root ui.Element, data ui.Reader[statsReading], open *ui.Signal[bool]) {
+	c := ui.Current()
+	disabled := disabledProbe(root, func(d bool) {
+		if d {
+			open.Set(false)
+		}
+	})
+	hidden := c.WindowHidden()
+	inView := root.InView(ui.InViewOptions{})
+	// Hidden subtrees suspend the disclosure. Scrolling it off screen
+	// dismisses it even while a descendant holds focus.
+	ui.Watch(func() bool { return hidden.Get() || !inView.Get() }, func(away, _ bool) {
+		if away && open.Peek() && (hidden.Peek() || root.Shown().Empty()) {
+			open.Set(false)
+		}
+	})
+	root.Expanded(open)
+	bindAction(root, data.Peek, func() {
+		if !disabled() {
+			open.Set(!open.Peek())
+		}
+	})
+	closeDetail := func() {
+		if open.Peek() && !disabled() {
+			open.Set(false)
+			root.Focus(ui.FocusOptions{PreventScroll: true})
+		}
+	}
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyEscape && k.Mods == 0 && open.Peek() {
+			closeDetail()
+			return true
+		}
+		return false
+	})
+	surface.PopoverWith(root, open, surface.PopoverOptions{
+		AutoWidth: true, MaxWidth: 280, Padding: 10, Gap: 6,
+		Configure: func(panel ui.Element) { panel.OnShortcut(0, ui.KeyEscape, closeDetail) },
+	}, func() {
+		ui.Text(func() string { return data.Get().label }).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+		}))
+		ui.Text(func() string {
+			r := data.Get()
+			if !r.summary.Counted {
+				return r.status
+			}
+			return r.exact(diffviewercore.GroupedCount(r.summary.Added), diffviewercore.GroupedCount(r.summary.Deleted))
+		}).Style(s.MinWidth(0), s.FontFeatures("tnum"), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) })).Selectable()
+		type receipt struct{ label, counts string }
+		source := ui.NewMemo(func() receipt { r := data.Get(); return receipt{r.label, r.summary.PrefixedValue} })
+		blocked := ui.NewMemo(func() bool { return !data.Get().summary.Counted })
+		copy := button.Button(label("inlineStatsCopy"), button.Options{Icon: icons.Copy(), Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: blocked.Get}}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
+		allow := activation(copy, source.Peek)
+		status := clipboard.Bind(copy, func() string { return source.Peek().counts }, clipboard.Options[receipt]{
+			Source: source, Duration: 2 * time.Second, Disabled: blocked,
+			Allow: func() bool { return allow() && open.Peek() && !disabled() && inView.Peek() },
+		})
+		copy.Description(func() string {
+			if key := status.Get().FeedbackKey(); key != "" {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+			}
+			return ""
+		})
+	})
+}
+
+func statsTriggerInk(tok *theme.Tokens, ink s.Color, open bool) s.Color {
 	if !open {
 		return ink
 	}
-	s := tok.Surface
+	surf := tok.Surface
 	// A trigger can sit on a regular panel or on translucent floating
 	// material. Fit to the face closest to the normal text polarity.
-	bg := theme.Composite(tok.Selection.Surface, s.Canvas)
-	for _, host := range [...]ui.Color{
-		theme.Composite(s.Base, s.Canvas),
-		theme.Composite(s.Overlay, theme.ContrastPole(s.Canvas)),
+	bg := theme.Composite(tok.Selection.Surface, surf.Canvas)
+	for _, host := range [...]s.Color{
+		theme.Composite(surf.Base, surf.Canvas),
+		theme.Composite(surf.Overlay, theme.ContrastPole(surf.Canvas)),
 	} {
 		candidate := theme.Composite(tok.Selection.Surface, host)
 		if theme.ContrastRatio(tok.Selection.Text, candidate) < theme.ContrastRatio(tok.Selection.Text, bg) {
 			bg = candidate
 		}
 	}
-	return paintutil.FitInk(ink, bg, theme.ContrastNormalText, tok.Selection.Text)
+	// Leave room for the interactive surface tint under antialiased glyphs.
+	return paintutil.FitInk(ink, bg, theme.ContrastNormalText+.6, tok.Selection.Text)
 }

@@ -10,6 +10,7 @@ import (
 	"unsafe"
 	"weak"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -53,9 +54,9 @@ func TestTurnChangesDefaultCollapsedTotalsAndIdle(t *testing.T) {
 	}
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := tester(t, func() {
 		builds++
-		diffviewer.TurnChanges(c.Key("turn-1"), &state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
 	}, 620, 260)
 	tt.SetLocale("en")
 
@@ -75,8 +76,8 @@ func TestTurnChangesDefaultCollapsedTotalsAndIdle(t *testing.T) {
 
 	before := builds
 	tt.Advance(time.Minute)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("collapsed turn changes card started idle work: before=%d after=%d pending=%t", before, builds, tt.FramePending())
+	if builds != before || tt.FrameRequested() {
+		t.Fatalf("collapsed turn changes card started idle work: before=%d after=%d pending=%t", before, builds, tt.FrameRequested())
 	}
 }
 
@@ -129,8 +130,8 @@ func TestTurnChangesTotalHonestyAndSaturation(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var state diffviewer.TurnChangesState
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.TurnChanges(c.Key("turn"), &state, tc.files, diffviewer.TurnChangesOptions{
+			tt := tester(t, func() {
+				diffviewer.TurnChanges(&state, tc.files, diffviewer.TurnChangesOptions{
 					Title:        "Summary",
 					ReduceMotion: true,
 				})
@@ -185,8 +186,8 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 	var openedDiff, openedFile []string
 	openAllCount := 0
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("turn-2"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
 			OnOpenDiff:   func(f diffviewer.FileChange) { openedDiff = append(openedDiff, f.Path) },
 			OnOpenFile:   func(f diffviewer.FileChange) { openedFile = append(openedFile, f.Path) },
@@ -227,7 +228,7 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 		t.Fatal("trailing Open full diff icon button for viewer.go missing")
 	}
 	r := openDiffBtn.Bounds
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if len(openedDiff) != 1 || openedDiff[0] != "ui/diffviewer/viewer.go" {
 		t.Fatalf("trailing Open full diff fired %v", openedDiff)
 	}
@@ -241,7 +242,7 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 		t.Fatal("trailing Open file icon button for viewer.go missing")
 	}
 	rf := openFileBtn.Bounds
-	tt.ClickAt(rf.X+rf.W/2, rf.Y+rf.H/2)
+	tt.ClickAt(ui.Point{X: rf.X + rf.W/2, Y: rf.Y + rf.H/2})
 	if len(openedFile) != 1 || openedFile[0] != "ui/diffviewer/viewer.go" {
 		t.Fatalf("trailing Open file fired %v", openedFile)
 	}
@@ -291,8 +292,8 @@ func TestTurnChangesVisibleLimitFolding(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("large"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			VisibleLimit: 5,
 			ReduceMotion: true,
 		})
@@ -330,11 +331,11 @@ func TestTurnChangesKeyboardLayeredEscape(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("kbd"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
 			RenderPreview: func(f diffviewer.FileChange) {
-				ui.Button(c.Key("inside"), "Inspect snippet").OnClick(func() { previewClicked = true })
+				ui.Button("Inspect snippet").OnClick(func() { previewClicked = true })
 			},
 		})
 	}, 620, 400)
@@ -411,10 +412,10 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 				state := diffviewer.TurnChangesState{Expanded: true}
 				app := theme.NewAppearance(opt)
 				builds := 0
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := tester(t, func() {
 					builds++
-					ui.Themed(c.Key("theme"), app.Theme).FillWidth().Children(func() {
-						diffviewer.TurnChanges(c.Key("card"), &state, files, diffviewer.TurnChangesOptions{
+					ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
+						diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 							HideFileIcons: hideIcons,
 							ReduceMotion:  true,
 							OnOpenDiff:    func(diffviewer.FileChange) {},
@@ -431,7 +432,7 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 				}
 				before := builds
 				tt.Advance(time.Minute)
-				if builds != before || tt.FramePending() {
+				if builds != before || tt.FrameRequested() {
 					t.Fatalf("expanded card did idle work in appearance %+v", opt)
 				}
 			})
@@ -440,9 +441,9 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 
 	t.Run("disabled ancestor blocks clicks", func(t *testing.T) {
 		var state diffviewer.TurnChangesState
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Disabled(true).Children(func() {
-				diffviewer.TurnChanges(c.Key("disabled"), &state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
+		tt := tester(t, func() {
+			ui.Column().Disabled(true).Children(func() {
+				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
 			})
 		}, 480, 200)
 		tt.SetLocale("en")
@@ -453,7 +454,7 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 		if !header.Disabled {
 			t.Fatal("header button did not inherit disabled state from ancestor")
 		}
-		tt.ClickAt(header.Bounds.X+header.Bounds.W/2, header.Bounds.Y+header.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: header.Bounds.X + header.Bounds.W/2, Y: header.Bounds.Y + header.Bounds.H/2})
 		if state.Expanded {
 			t.Fatal("disabled ancestor should prevent expanding card")
 		}
@@ -465,10 +466,10 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 			Path:  "ui/diffviewer/third.go",
 			Stats: diffviewer.DiffStatsOptions{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
 		})
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				diffviewer.TurnChanges(c.Key("empty"), &diffviewer.TurnChangesState{}, nil, diffviewer.TurnChangesOptions{})
-				diffviewer.TurnChanges(c.Key("nil-state"), nil, threeFiles, diffviewer.TurnChangesOptions{
+		tt := tester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(8)).Children(func() {
+				diffviewer.TurnChanges(&diffviewer.TurnChangesState{}, nil, diffviewer.TurnChangesOptions{})
+				diffviewer.TurnChanges(nil, threeFiles, diffviewer.TurnChangesOptions{
 					VisibleLimit: 1,
 					ReduceMotion: true,
 				})
@@ -505,9 +506,9 @@ func TestTurnChangesFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Themed(c.Key("dark"), app.Theme).FillWidth().Children(func() {
-			diffviewer.TurnChanges(c.Key("hover-card"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
+			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 				ReduceMotion: true,
 				OnOpenDiff:   func(diffviewer.FileChange) {},
 				OnOpenFile:   func(diffviewer.FileChange) {},
@@ -524,7 +525,7 @@ func TestTurnChangesFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 	// Hover the row trigger and settle past tooltip delay; the full-bleed hover
 	// background must reach the card's left and right edges, and an un-truncated
 	// non-renamed row must not pop a redundant path tooltip.
-	tt.Move(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Advance(time.Second)
 
 	if tt.HasText("ui/diffviewer/viewer.go") {
@@ -565,8 +566,8 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	// strictly between the line statistics and trailing icon actions, keeping
 	// the left filename + directory reading flow uninterrupted.
 	state := diffviewer.TurnChangesState{Expanded: true}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("placement"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
 			OnOpenDiff:   func(diffviewer.FileChange) {},
 		})
@@ -613,10 +614,10 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	for _, tint := range []theme.Tint{theme.TintPercent(0), {}, theme.TintPercent(100)} {
 		builds := 0
 		s := diffviewer.TurnChangesState{Expanded: true}
-		ttTint := ui.NewTester(func(c *ui.Context) {
+		ttTint := tester(t, func() {
 			builds++
-			ui.Themed(c.Key("dark"), app.Theme).FillWidth().Children(func() {
-				diffviewer.TurnChanges(c.Key("tint"), &s, files, diffviewer.TurnChangesOptions{
+			ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
+				diffviewer.TurnChanges(&s, files, diffviewer.TurnChangesOptions{
 					BadgeTint:    tint,
 					ReduceMotion: true,
 				})
@@ -631,7 +632,7 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 		chromas = append(chromas, maxChroma(ttTint, rectA))
 		before := builds
 		ttTint.Advance(time.Minute)
-		if builds != before || ttTint.FramePending() {
+		if builds != before || ttTint.FrameRequested() {
 			t.Fatalf("tint %+v caused idle work", tint)
 		}
 	}
@@ -642,8 +643,8 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	// HideKindBadges omits markers and collapses the fixed status column so
 	// statistics reclaim that width.
 	sHidden := diffviewer.TurnChangesState{Expanded: true}
-	ttHidden := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("hidden-badges"), &sHidden, files, diffviewer.TurnChangesOptions{
+	ttHidden := tester(t, func() {
+		diffviewer.TurnChanges(&sHidden, files, diffviewer.TurnChangesOptions{
 			HideKindBadges: true,
 			ReduceMotion:   true,
 			OnOpenDiff:     func(diffviewer.FileChange) {},
@@ -669,8 +670,8 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 		},
 	}
 	sMod := diffviewer.TurnChangesState{Expanded: true}
-	ttMod := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("mod-only"), &sMod, modOnly, diffviewer.TurnChangesOptions{
+	ttMod := tester(t, func() {
+		diffviewer.TurnChanges(&sMod, modOnly, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
 			OnOpenDiff:   func(diffviewer.FileChange) {},
 		})
@@ -718,8 +719,8 @@ func TestTurnChangesInlinePreviewStrictlyReadOnly(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("ro-card"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			PreviewHeight: 200,
 			ReduceMotion:  true,
 		})
@@ -728,12 +729,12 @@ func TestTurnChangesInlinePreviewStrictlyReadOnly(t *testing.T) {
 	tt.Frame()
 
 	// Hover inside the diff viewport and attempt typing, backspace, and bound key.
-	tt.Move(240, 140)
+	tt.MoveTo(ui.Point{X: 240, Y: 140})
 	tt.Frame()
 	if tt.HasText("Revert") || tt.HasText("Keep") {
 		t.Fatal("read-only inline preview unexpectedly rendered hunk mutation actions")
 	}
-	tt.ClickAt(240, 140)
+	tt.ClickAt(ui.Point{X: 240, Y: 140})
 	tt.Type("MUTATED")
 	tt.Key(0, ui.KeyBackspace)
 	tt.Key(0, ui.KeyX)
@@ -765,8 +766,9 @@ func TestTurnChangesMissingDiffSideKeepsReadingPosition(t *testing.T) {
 			}
 			files := []diffviewer.FileChange{{ID: "first", Diff: diff}, {ID: "second", Diff: diff}}
 			s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"first": true}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				diffviewer.TurnChanges(c, &s, files, diffviewer.TurnChangesOptions{ReduceMotion: true, PreviewHeight: 120})
+			rev := ui.NewSignal(uint64(0))
+			tt := tester(t, func() {
+				diffviewer.TurnChanges(&s, files, diffviewer.TurnChangesOptions{RevisionFunc: rev.Get, ReduceMotion: true, PreviewHeight: 120})
 			}, 680, 600)
 			scrollAway := func() ui.AccessInfo {
 				t.Helper()
@@ -775,7 +777,7 @@ func TestTurnChangesMissingDiffSideKeepsReadingPosition(t *testing.T) {
 					t.Fatal("expected the first line after replacing a buffer")
 				}
 				r := top.Bounds
-				tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 240)
+				tt.Scroll(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0, 240)
 				tt.Frame()
 				if _, ok := tt.AccessByRole(role, "line 000"); ok {
 					t.Fatal("redraw lost the preview's scroll position")
@@ -799,6 +801,7 @@ func TestTurnChangesMissingDiffSideKeepsReadingPosition(t *testing.T) {
 			s.SetFileExpanded("second", false)
 			for _, replacement := range []*editor.Buffer{editor.NewBuffer(""), editor.NewBuffer(""), nil} {
 				*side = replacement
+				rev.Set(rev.Peek() + 1)
 				tt.Frame()
 				scrollAway()
 			}
@@ -814,15 +817,17 @@ func TestTurnChangesClearsIdentitiesAndRestoresExpandedFile(t *testing.T) {
 	storage := weak.Make(unsafe.StringData(oldPath))
 	files := []diffviewer.FileChange{{ID: "source", Path: "source.go", PreviousPath: oldPath}}
 	s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"source": true}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c, &s, files, diffviewer.TurnChangesOptions{ReduceMotion: true,
-			RenderPreview: func(f diffviewer.FileChange) { ui.Text(c, "preview "+f.Path) },
+	snapshot := ui.NewSignalFunc(files, nil)
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&s, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get, ReduceMotion: true,
+			RenderPreview: func(f diffviewer.FileChange) { ui.Text("preview " + f.Path) },
 		})
 	}, 520, 300)
 	if !tt.HasText("preview source.go") {
 		t.Fatal("initial preview missing")
 	}
 	files = nil
+	snapshot.Set(files)
 	tt.Frame()
 	tt.Frame()
 	runtime.GC()
@@ -830,6 +835,7 @@ func TestTurnChangesClearsIdentitiesAndRestoresExpandedFile(t *testing.T) {
 		t.Fatal("empty card retained the previous file identity")
 	}
 	files = []diffviewer.FileChange{{ID: "source", Path: "renamed.go"}}
+	snapshot.Set(files)
 	tt.Frame()
 	if !s.FileExpanded("source") || !tt.HasText("preview renamed.go") {
 		t.Fatal("restored file lost its host disclosure state")
@@ -871,11 +877,12 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("dups"), &state, files, diffviewer.TurnChangesOptions{
+	snapshot := ui.NewSignalFunc(files, nil)
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
 			ReduceMotion: true,
 			RenderPreview: func(f diffviewer.FileChange) {
-				ui.Text(c, "preview:"+f.Path+"|"+f.ID)
+				ui.Text("preview:" + f.Path + "|" + f.ID)
 			},
 		})
 	}, 640, 620)
@@ -894,6 +901,7 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 
 	// Reordering [a, b] -> [b, a] keeps preview attached to a.go, not b.go.
 	files[0], files[1] = files[1], files[0]
+	snapshot.Set(files)
 	tt.Frame()
 	if !tt.HasText("preview:pkg/a.go|dup") || tt.HasText("preview:pkg/b.go|dup") {
 		t.Fatal("reordering duplicate-ID rows drifted disclosure state")
@@ -906,11 +914,12 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 		t.Fatal("b.go row missing")
 	}
 	px, py := rowB.Bounds.X+40, rowB.Bounds.Y+rowB.Bounds.H/2
-	tt.Move(px, py)
-	tt.Press(px, py)
+	tt.MoveTo(ui.Point{X: px, Y: py})
+	tt.Press(ui.Point{X: px, Y: py}, 0)
 	files[0], files[1] = files[1], files[0]
+	snapshot.Set(files)
 	tt.Frame()
-	tt.Release(px, py)
+	tt.Release(ui.Point{X: px, Y: py})
 	if !tt.HasText("preview:pkg/a.go|dup") || tt.HasText("preview:pkg/b.go|dup") {
 		t.Fatal("mid-press reorder erroneously toggled swapped row")
 	}
@@ -928,7 +937,7 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 	if !okSame {
 		t.Fatal("same.go row missing")
 	}
-	tt.ClickAt(sameRect.X+20, sameRect.Y+sameRect.H/2)
+	tt.ClickAt(ui.Point{X: sameRect.X + 20, Y: sameRect.Y + sameRect.H/2})
 	expandedCount := 0
 	for _, open := range state.ExpandedFile {
 		if open {
@@ -947,11 +956,12 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete}},
 			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffStatsOptions{Added: 2, Status: diffviewer.StatsComplete}},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.TurnChanges(c.Key("del-focus"), &state, files, diffviewer.TurnChangesOptions{
+		snapshot := ui.NewSignalFunc(files, nil)
+		tt := tester(t, func() {
+			diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
 				ReduceMotion: true,
 				RenderPreview: func(f diffviewer.FileChange) {
-					ui.Button(c.Key("btn"), "Inside "+f.ID)
+					ui.Button("Inside " + f.ID)
 				},
 			})
 		}, 600, 400)
@@ -970,6 +980,7 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 
 		// Externally remove focused row b.
 		files = files[:1]
+		snapshot.Set(files)
 		tt.Frame()
 		header, ok := tt.AccessByRole(ui.RoleButton, "1 changed file")
 		if !ok || !header.Focused {
@@ -993,8 +1004,8 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 				Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete},
 			}
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			diffviewer.TurnChanges(c.Key("fold-focus"), &state, files, diffviewer.TurnChangesOptions{
+		tt := tester(t, func() {
+			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 				VisibleLimit: 2,
 				ReduceMotion: true,
 				OnOpenDiff:   func(diffviewer.FileChange) {},
@@ -1016,6 +1027,7 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 
 		// Externally fold overflow rows back to VisibleLimit.
 		state.ShowAll = false
+		state.Refresh()
 		tt.Frame()
 		toggle, ok := tt.AccessByRole(ui.RoleButton, "Show 4 more files")
 		if !ok || !toggle.Focused {
@@ -1038,10 +1050,11 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete}},
 			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffStatsOptions{Added: 2, Status: diffviewer.StatsComplete}},
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).FillWidth().Gap(8).Children(func() {
-				ui.Button(c.Key("outside"), "Outside action")
-				diffviewer.TurnChanges(c.Key("no-steal"), &state, files, diffviewer.TurnChangesOptions{
+		snapshot := ui.NewSignalFunc(files, nil)
+		tt := tester(t, func() {
+			ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(8)).Children(func() {
+				ui.Button("Outside action")
+				diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
 					ReduceMotion: true,
 					OnOpenDiff:   func(diffviewer.FileChange) {},
 				})
@@ -1061,6 +1074,7 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 		}
 		// Deleting row b while focus is outside must not steal focus back.
 		files = files[:1]
+		snapshot.Set(files)
 		tt.Frame()
 		outBtn, ok := tt.AccessByRole(ui.RoleButton, "Outside action")
 		if !ok || !outBtn.Focused {
@@ -1082,8 +1096,8 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 		},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		diffviewer.TurnChanges(c.Key("long-single-dir"), &state, files, diffviewer.TurnChangesOptions{
+	tt := tester(t, func() {
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			ReduceMotion: true,
 			OnOpenDiff:   func(diffviewer.FileChange) {},
 		})
@@ -1095,7 +1109,7 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 	if !ok {
 		t.Fatal("item.go row missing")
 	}
-	tt.Move(row.Bounds.X+40, row.Bounds.Y+row.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: row.Bounds.X + 40, Y: row.Bounds.Y + row.Bounds.H/2})
 	tt.Advance(time.Second)
 	if !tt.HasText(longPath) {
 		t.Fatal("truncated single-segment directory row did not show full path tooltip on hover")
@@ -1104,10 +1118,10 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 	// Verify RTL direction across expanded header + inline preview with zero idle frames.
 	rtlState := diffviewer.TurnChangesState{Expanded: true}
 	builds := 0
-	ttRTL := ui.NewTester(func(c *ui.Context) {
+	ttRTL := tester(t, func() {
 		builds++
-		ui.Column(c).Direction(ui.RightToLeft).FillWidth().Children(func() {
-			diffviewer.TurnChanges(c.Key("rtl-card"), &rtlState, files, diffviewer.TurnChangesOptions{
+		ui.Column().Direction(ui.RightToLeft).Style(st.Width(st.Fill)).Children(func() {
+			diffviewer.TurnChanges(&rtlState, files, diffviewer.TurnChangesOptions{
 				ReduceMotion: true,
 				OnOpenDiff:   func(diffviewer.FileChange) {},
 				OnOpenFile:   func(diffviewer.FileChange) {},
@@ -1124,7 +1138,152 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 	}
 	before := builds
 	ttRTL.Advance(time.Minute)
-	if builds != before || ttRTL.FramePending() {
-		t.Fatalf("RTL expanded card started idle work: before=%d after=%d pending=%t", before, builds, ttRTL.FramePending())
+	if builds != before || ttRTL.FrameRequested() {
+		t.Fatalf("RTL expanded card started idle work: before=%d after=%d pending=%t", before, builds, ttRTL.FrameRequested())
+	}
+}
+
+func TestTurnPreviewRebindsVisibleRenderers(t *testing.T) {
+	for _, slot := range []string{"separator", "find", "line"} {
+		t.Run(slot, func(t *testing.T) {
+			body := strings.Repeat("context\n", 26)
+			d := &editor.DiffState{Old: editor.NewBuffer("before\n" + body + "old"), New: editor.NewBuffer("after\n" + body + "new"), ContextLines: 2}
+			rev := ui.NewSignal(uint64(0))
+			files := []diffviewer.FileChange{{ID: "a", Path: "file", Diff: d}}
+			state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"a": true}}
+			var input *ui.Signal[string]
+			var field ui.Element
+			builds := 0
+			set := func(name string) {
+				switch slot {
+				case "separator":
+					d.RenderSeparator = func(el ui.Element, s *editor.DiffSeparator) {
+						builds++
+						ui.Text(name)
+					}
+				case "find":
+					d.RenderFindBar = func(el ui.Element, f *editor.FindBar) {
+						builds++
+						input = f.Query()
+						ui.Text(name)
+						field = f.QueryInput(ui.TextInput(input)).Element
+					}
+				case "line":
+					d.RenderGoToLine = func(el ui.Element, g *editor.GoToLineBar) {
+						builds++
+						input = g.Text()
+						ui.Text(name)
+						field = g.Input(ui.TextInput(input)).Element
+					}
+				}
+			}
+			set("first renderer")
+			tt := tester(t, func() {
+				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{RevisionFunc: rev.Get, ReduceMotion: true, PreviewHeight: 240})
+			}, 800, 520)
+			old, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if !ok {
+				t.Fatal("preview missing")
+			}
+			from := ui.Point{X: old.Bounds.X + old.Bounds.W + .5, Y: old.Bounds.Y + 10}
+			tt.Drag(from, ui.Point{X: from.X + 40, Y: from.Y})
+			pane, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if pane.Bounds.W <= old.Bounds.W {
+				t.Fatal("preview split did not move")
+			}
+			if slot != "separator" {
+				focusNativeCode(t, tt, "New text")
+				if slot == "find" {
+					tt.Key(ui.Ctrl, ui.KeyF)
+				} else {
+					tt.Key(ui.Ctrl, ui.KeyG)
+				}
+				tt.Type("2")
+				if input == nil || input.Peek() != "2" {
+					t.Fatal("missing panel input")
+				}
+			}
+			if !tt.HasText("first renderer") {
+				t.Fatalf("initial renderer missing: %v", tt.Texts())
+			}
+			start, pending := builds, input
+			set("next renderer")
+			rev.Set(1)
+			tt.Frame()
+			if !tt.HasText("next renderer") || tt.HasText("first renderer") || builds <= start {
+				t.Errorf("replacement not visible: %v", tt.Texts())
+			}
+			if input != pending || input != nil && (input.Peek() != "2" || !field.Focused()) {
+				t.Error("replacing panel contents lost its input")
+			}
+			next, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if pane.Bounds != next.Bounds || d.SplitPercent != 0 {
+				t.Errorf("preview split changed from %+v to %+v, source %g", pane.Bounds, next.Bounds, d.SplitPercent)
+			}
+			start = builds
+			rev.Set(2)
+			tt.Frame()
+			if builds != start {
+				t.Error("unchanged renderer rebuilt")
+			}
+			d.SplitPercent = 64
+			d.RenderSeparator, d.RenderFindBar, d.RenderGoToLine = nil, nil, nil
+			rev.Set(3)
+			tt.Frame()
+			reset, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+			if tt.HasText("next renderer") || reset.Bounds.W <= next.Bounds.W {
+				t.Fatalf("preview ignored the host reset: %+v, %v", reset.Bounds, tt.Texts())
+			}
+		})
+	}
+}
+
+func TestTurnPreviewUsesCurrentMountedSourceHooks(t *testing.T) {
+	d := &editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
+	set := func(label string) {
+		d.RenderFindBar = func(_ ui.Element, f *editor.FindBar) {
+			ui.Text(label)
+			f.QueryInput(ui.TextInput(f.Query()))
+		}
+	}
+	set("first search")
+	main := ui.NewSignal(true)
+	rev := ui.NewSignal(uint64(0))
+	state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"file": true}}
+	tt := tester(t, func() {
+		ui.Column().Style(st.Width(st.Fill)).Children(func() {
+			ui.Show(main, func() {
+				diffviewer.DiffViewer(d, diffviewer.Options{Height: 140})
+			})
+			diffviewer.TurnChanges(&state, []diffviewer.FileChange{{ID: "file", Path: "file", Diff: d}},
+				diffviewer.TurnChangesOptions{PreviewHeight: 160, RevisionFunc: rev.Get, ReduceMotion: true})
+		})
+	}, 770, 600)
+	var preview ui.Rect
+	for _, a := range tt.AccessAll() {
+		if a.Role == ui.RoleTextField && a.Name == "New text" && a.Bounds.Y > preview.Y {
+			preview = a.Bounds
+		}
+	}
+	if preview.Empty() {
+		t.Fatal("missing comparison")
+	}
+	tt.ClickAt(ui.Point{X: preview.X + 80, Y: preview.Y + 12})
+	tt.Key(ui.Ctrl, ui.KeyF)
+	if !tt.HasText("first search") {
+		t.Fatal("preview did not use the source renderer")
+	}
+	set("updated search")
+	rev.Set(1)
+	tt.Frame()
+	if tt.HasText("first search") || !tt.HasText("updated search") {
+		t.Fatal("mounted source masked a new host callback")
+	}
+	main.Set(false)
+	tt.Frame()
+	rev.Set(2)
+	tt.Frame()
+	if d.RenderFindBar == nil || d.RenderGoToLine != nil || d.RenderSeparator != nil || !tt.HasText("updated search") {
+		t.Fatal("releasing the main viewer affected the preview or host hooks")
 	}
 }

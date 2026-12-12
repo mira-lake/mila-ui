@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -23,20 +24,21 @@ func TestAddedFileEmptyOldSideFillerAlignsWithNewLines(t *testing.T) {
 					Layout:        editor.DiffSplit,
 					NoLineNumbers: noNumbers,
 				}
-				var view ui.Handle
-				var bounds ui.Rect
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, app)
-					bounds = view.Bounds(c)
-					ui.Column(c).Fill().Padding(16).Children(func() {
-						diffviewer.DiffViewer(c, state, diffviewer.Options{
+				var view ui.Element
+
+				tt := tester(t, func() {
+					theme.AdoptAppearance(app)
+
+					ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
+						diffviewer.DiffViewer(state, diffviewer.Options{
 							Title:      "added.go",
 							Height:     240,
 							HideHeader: true,
 							HideStatus: true,
-						}).Bind(&view)
+						}).Ref(&view)
 					})
 				}, 820, 320)
+				bounds := view.Bounds()
 				for range 4 {
 					tt.Frame()
 				}
@@ -99,7 +101,7 @@ func TestAddedFileEmptyOldSideFillerAlignsWithNewLines(t *testing.T) {
 func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *testing.T) {
 	t.Run("empty-old-wrap-annotation-scroll", func(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		marker := ui.RGB(214, 58, 138)
+		marker := st.RGB(214, 58, 138)
 		var b strings.Builder
 		b.WriteString("package added\n")
 		// Long line that wraps in split view so filler height spans multiple wrapped rows.
@@ -115,24 +117,25 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 			Annotations: []editor.DiffAnnotation{
 				{Side: editor.DiffOld, Line: 0, Height: 44, Key: "old-note"},
 			},
-			RenderAnnotation: func(c *ui.Context, a editor.DiffAnnotation) {
-				ui.Box(c).Fill().Background(marker).Label("old-annotation-box")
+			RenderAnnotation: func(a editor.DiffAnnotation) {
+				ui.Box().Style(st.Size(st.Fill)).Style(st.Background(marker)).Label("old-annotation-box")
 			},
 		}
-		var view ui.Handle
-		var bounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			bounds = view.Bounds(c)
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				diffviewer.DiffViewer(c, state, diffviewer.Options{
+		var view ui.Element
+
+		tt := tester(t, func() {
+			theme.AdoptAppearance(app)
+
+			ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
+				diffviewer.DiffViewer(state, diffviewer.Options{
 					Title:      "added.go",
 					Height:     180,
 					HideHeader: true,
 					HideStatus: true,
-				}).Bind(&view)
+				}).Ref(&view)
 			})
 		}, 820, 260)
+		bounds := view.Bounds()
 		for range 4 {
 			tt.Frame()
 		}
@@ -145,8 +148,8 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 		}
 		bandBottom := state.LineTop(editor.DiffNew, hunks[0].NewEnd)
 		oldBottom := state.LineTop(editor.DiffOld, 1)
-		if !(oldBottom > bandBottom) {
-			t.Fatalf("expected oldBottom (%v) > bandBottom (%v)", oldBottom, bandBottom)
+		if oldBottom != bandBottom {
+			t.Fatalf("empty side ends at %v, want native aligned end %v", oldBottom, bandBottom)
 		}
 
 		// Scroll down so the bottom of the added hunk and the old-side annotation are in view.
@@ -164,6 +167,12 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 		annBox, ok := tt.Find("old-annotation-box")
 		if !ok || annBox.W <= 0 || annBox.H <= 0 {
 			t.Fatalf("old-side annotation not found after scroll: %+v", annBox)
+		}
+		// With no native old row the note occupies its own slot below the
+		// viewport, outside the hatching and the other side's text.
+		oldPane, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
+		if !ok || annBox.H != 44 || annBox.Y < oldPane.Bounds.Y+oldPane.Bounds.H || annBox.Y+annBox.H > bounds.Y+bounds.H || annBox.X+annBox.W > bounds.X+bounds.W/2+1 || scrollY <= 0 {
+			t.Fatalf("annotation does not follow the scrolled pane: note=%+v pane=%+v scroll=%v", annBox, oldPane.Bounds, scrollY)
 		}
 		markerHits := 0
 		for y := int(annBox.Y) + 4; y < int(annBox.Y+annBox.H)-4; y++ {
@@ -203,20 +212,21 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 			New:    editor.NewBuffer(""),
 			Layout: editor.DiffSplit,
 		}
-		var view ui.Handle
-		var bounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			bounds = view.Bounds(c)
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				diffviewer.DiffViewer(c, state, diffviewer.Options{
+		var view ui.Element
+
+		tt := tester(t, func() {
+			theme.AdoptAppearance(app)
+
+			ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
+				diffviewer.DiffViewer(state, diffviewer.Options{
 					Title:      "deleted.go",
 					Height:     220,
 					HideHeader: true,
 					HideStatus: true,
-				}).Bind(&view)
+				}).Ref(&view)
 			})
 		}, 820, 300)
+		bounds := view.Bounds()
 		for range 4 {
 			tt.Frame()
 		}
@@ -247,4 +257,103 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 			t.Fatalf("deleted.go right empty pane leaked stripes below hunk: %d", n)
 		}
 	})
+}
+
+func TestEmptyFileNoteFollowsPhysicalPane(t *testing.T) {
+	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
+		for _, side := range []editor.DiffSide{editor.DiffOld, editor.DiffNew} {
+			t.Run(fmt.Sprintf("direction=%d/side=%d", dir, side), func(t *testing.T) {
+				d := editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("line"), SplitPercent: 43}
+				name := "Old text"
+				if side == editor.DiffNew {
+					d.Old, d.New = d.New, d.Old
+					name = "New text"
+				}
+				d.Annotations = []editor.DiffAnnotation{{Side: side, Height: 24, Key: "note"}}
+				builds := 0
+				d.RenderAnnotation = func(editor.DiffAnnotation) {
+					builds++
+					ui.Box().Style(st.Size(st.Fill)).Label("file comment")
+				}
+				rev := ui.NewSignal(uint64(0))
+				tt := tester(t, func() {
+					ui.Column().Direction(dir).Style(st.Width(st.Fill)).Children(func() {
+						diffviewer.DiffViewer(&d, diffviewer.Options{Height: 168, RevisionFunc: rev.Get})
+					})
+				}, 820, 280)
+				check := func(step string) {
+					t.Helper()
+					pane, ok := tt.AccessByRole(ui.RoleTextField, name)
+					note, found := tt.AccessNamed("file comment")
+					r := note.Bounds
+					if !ok || !found || r.Empty() || math.Abs(float64(r.X-pane.Bounds.X)) > .01 || math.Abs(float64(r.W-pane.Bounds.W)) > .01 {
+						t.Errorf("%s: note %+v, pane %+v", step, r, pane.Bounds)
+					}
+				}
+				check("initial")
+				initial := builds
+				old, _ := tt.AccessByRole(ui.RoleTextField, "Old text")
+				from := ui.Point{X: old.Bounds.X + old.Bounds.W + .5, Y: old.Bounds.Y + 30}
+				to := ui.Point{X: from.X + 86, Y: from.Y}
+				tt.Press(from, 0)
+				tt.MoveTo(to)
+				check("drag")
+				tt.Release(to)
+				check("release")
+				dragged := d.SplitPercent
+				tt.Key(0, ui.KeyLeft)
+				check("keyboard")
+				if dragged <= 43 || d.SplitPercent >= dragged {
+					t.Fatalf("divider did not move: %g then %g", dragged, d.SplitPercent)
+				}
+				focusNativeCode(t, tt, "Old text")
+				tt.Key(0, ui.KeyTab)
+				if a, ok := tt.AccessByRole(ui.RoleSplitter, "Divider"); !ok || !a.Focused {
+					t.Fatal("keyboard cannot reach native divider")
+				}
+				before := d.SplitPercent
+				tt.Key(0, ui.KeyRight)
+				if d.SplitPercent <= before {
+					t.Fatal("native divider did not move")
+				}
+				check("native keyboard")
+				for _, percent := range []float32{100, 1, 0} {
+					d.SplitPercent = percent
+					rev.Set(rev.Peek() + 1)
+					tt.Frame()
+					check(fmt.Sprintf("%g%%", percent))
+				}
+				if builds != initial {
+					t.Fatalf("moving the divider rebuilt the note %d times", builds-initial)
+				}
+			})
+		}
+	}
+}
+
+func TestEmptyFileNoteResizesAtSplitLimit(t *testing.T) {
+	d := editor.DiffState{
+		Old: editor.NewBuffer(""), New: editor.NewBuffer("line"), SplitPercent: 100,
+		Indicators: editor.DiffClassic, NoScrollbars: true, NoLineNumbers: true,
+		Annotations: []editor.DiffAnnotation{{Side: editor.DiffOld, Height: 22, Key: "note"}},
+		RenderAnnotation: func(editor.DiffAnnotation) {
+			ui.Box().Style(st.Size(st.Fill)).Label("comment")
+		},
+	}
+	tt := tester(t, func() {
+		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 168})
+	}, 740, 280)
+	check := func() {
+		t.Helper()
+		note, ok := tt.AccessNamed("comment")
+		old, found := tt.AccessByRole(ui.RoleTextField, "Old text")
+		if !ok || !found || math.Abs(float64(note.Bounds.W-old.Bounds.W)) > .01 {
+			t.Fatalf("comment %+v, old pane %+v", note.Bounds, old.Bounds)
+		}
+	}
+	check()
+	tt.Resize(240, 280)
+	check()
+	tt.Resize(760, 280)
+	check()
 }

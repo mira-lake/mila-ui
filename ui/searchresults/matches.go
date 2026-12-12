@@ -3,6 +3,7 @@ package searchresults
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -11,118 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func (v *panelView) matches(c *ui.Context, t *ui.Theme, enter func()) ui.Element {
-	s, tok, narrow := v.s, v.tokens, v.narrow
-	label := v.text("Matches")
-	match := tok.Status.Info
-	matchBg := match.SurfaceHover
-	switch {
-	case tok.Mode == theme.AppearanceLight:
-		matchBg = match.SurfacePressed
-	case tok.Traits.FlatRestingSurfaces:
-		matchBg = tok.Surface.Canvas.Mix(match.Mark, 0.32)
-	}
-	matchFg := paintutil.FitInk(match.Text, theme.Composite(matchBg, tok.Surface.Inset), theme.ContrastNormalText, tok.Text.Primary)
-	compiledQuery := searchmatch.Compile(s.ran, searchmatch.ModeSubstring)
-	rows, search := s.results, s.searchID
-	s.list.Selected = &s.selected
-	s.list.Label = func(i int) string {
-		r := rows[i]
-		return fmt.Sprintf("%s · %s · %d:%d", r.document.title, r.document.path, r.line, r.column)
-	}
-	list := ui.List(c.Key("list"), &s.list, len(rows)).FillWidth().Grow(1).MinHeight(0).Padding(6).Role(ui.RoleListBox).Label(label).Hidden(len(rows) == 0).Disabled(s.Query != s.ran || s.failure != "").ItemKey(func(i int) any { return searchSafeKey("sr-row-", rows[i].id) })
-	list.FocusRingColor(tok.Focus.Ring).OnShortcut(0, ui.KeyEscape, func() { s.input.Focus(c) })
-	list.OnChange(func() { s.serial++ })
-	list.Rows(func(row ui.ListRow) {
-		c := row.Context
-		ui.Themed(c, t).Background(ui.Transparent).FillWidth().MinWidth(0).Children(func() {
-			r := rows[row.Index]
-			target := r.hitKey(search)
-			isSelected := row.Index == s.selected && s.Query == s.ran && s.failure == ""
-			hitElementKey := fmt.Sprintf("sr-hit-%x-%d-%d-%s", s.searchGen, r.match.Start, r.match.End, searchSafeKey("", r.id))
-			content := ui.ButtonBase(c.Key(hitElementKey)).TabStop(false).KeepFocus().AccessHidden(true)
-			double := ui.Local(content, "double-click", func() bool { return false })
-			// Use the release count when the row's click is committed.
-			content.HandleInput(func(ev ui.InputEvent) bool {
-				if ev.Kind == ui.InputPointerUp && ev.Button == 0 {
-					*double = !ev.Canceled && ev.Clicks == 2
-				}
-				return false
-			}).OnClick(func() {
-				enterReader := narrow || *double
-				*double = false
-				i := s.resultIndex(r.id)
-				if i < 0 || s.results[i].hitKey(s.searchID) != target {
-					return
-				}
-				s.selectIndex(i)
-				if enterReader {
-					enter()
-				} else {
-					s.list.Handle.Focus(c)
-				}
-			}).Column().FillWidth().Height(80).Padding(8, 10, 8, 14).Gap(4).Justify(ui.Center).Radius(tok.Radius.Control).Border(1, ui.Transparent)
-			if isSelected {
-				fill := tok.Selection.Surface
-				switch {
-				case content.Pressed():
-					fill = tok.Selection.SurfacePressed
-				case content.Hovered():
-					fill = tok.Selection.SurfaceHover
-				}
-				content.Background(fill).Border(1, tok.Selection.Border)
-				rtl := c.Direction() == ui.RightToLeft
-				mark := tok.Selection.Mark
-				markX, markWidth := float32(3), float32(2.5)
-				if tok.Traits.StrokeElevation {
-					markX, markWidth = 4, 2
-				}
-				content.Draw(func(p *ui.Painter, r ui.Rect) {
-					x := r.X + markX
-					if rtl {
-						x = r.X + r.W - markX - markWidth
-					}
-					p.Fill(ui.Rect{X: x, Y: r.Y + 12, W: markWidth, H: max(float32(12), r.H-24)}, mark, markWidth/2)
-				})
-			} else if content.Pressed() {
-				content.Background(tok.Surface.Pressed)
-			} else if content.Hovered() {
-				if tok.Traits.StrokeElevation {
-					content.Background(tok.Surface.Canvas).BorderColor(tok.Border.Subtle)
-				} else {
-					content.Background(tok.Surface.Hover)
-				}
-			}
-			content.Children(func() {
-				ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-					v.iconPalette.DrawFile(c, r.document.iconName, 14, v.options.IconTint)
-					rich(c, r.document.title, r.titleRanges, matchBg, matchFg).FontSize(tok.Typography.Label).FontWeight(500).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-					ui.Text(c, fmt.Sprintf("%d:%d", r.line, r.column)).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).Shrink(0)
-				})
-				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-					rich(c, r.document.path, r.pathRanges, matchBg, matchFg).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).FillWidth().SingleLine().Ellipsis("…").Tooltip(r.document.path)
-				})
-
-				ui.Box(c).FillWidth().MinWidth(0).PaddingStart(20).Children(func() {
-					strip := ui.Row(c).FillWidth().MinWidth(0).Radius(tok.Radius.Control).Padding(3, 6).Background(tok.Surface.Inset)
-					if tok.Traits.StrokeElevation {
-						strip.Border(1, tok.Border.Hairline)
-					}
-					strip.Children(func() {
-						snippetRanges := snippetMatchRanges(r.snippet, r.snippetRange, compiledQuery)
-						rich(c, r.snippet, snippetRanges, matchBg, matchFg).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary).FillWidth().SingleLine().Ellipsis("…").Clip()
-					})
-				})
-			})
-		})
-	})
-	if r, ok := s.Selected(); ok && s.shown != r.id {
-		s.list.ScrollIntoView(s.selected)
-		s.shown = r.id
-	}
-	return list
-}
 
 func snippetMatchRanges(snippet string, primary Range, q searchmatch.Query) []Range {
 	if q.Empty() {
@@ -141,48 +30,239 @@ func snippetMatchRanges(snippet string, primary Range, q searchmatch.Query) []Ra
 	return out
 }
 
-func (v *panelView) empty(c *ui.Context, submit func()) {
-	s, o, tok, text := v.s, v.options, v.tokens, v.text
-	empty := ui.Column(c.Key("empty")).FillWidth().Grow(1).MinHeight(0)
-	if s.loading {
-		empty.Padding(6).Gap(2)
-	} else {
-		empty.Padding(20).Gap(10).AlignItems(ui.Center).Justify(ui.Center)
+func (v *panelView) empty() bool {
+	v.batch.Get()
+	return len(v.state.results) == 0
+}
+
+func (v *panelView) matches() {
+	st := v.state
+	submitted := ui.NewMemo(st.RanQuery)
+	query := ui.NewMemoFunc(func() searchmatch.Query {
+		return searchmatch.Compile(submitted.Get(), searchmatch.ModeSubstring)
+	}, nil)
+	chosen := ui.NewSignal(v.selected.Peek().hit)
+	list := ui.List(func() []hitKey { v.batch.Get(); return st.keys }, func(k hitKey) hitKey { return k }, func(k hitKey, row ui.ListRow) {
+		if i, ok := st.byID[k.id]; ok && st.keys[i] == k {
+			v.row(st.results[i], k, row, query.Peek())
+		}
+	}).RowHeight(80).Select(chosen).SelectionColor(s.Transparent).RowLabel(func(k hitKey) string {
+		i, ok := st.byID[k.id]
+		if !ok || st.keys[i] != k {
+			return ""
+		}
+		r := st.results[i]
+		return fmt.Sprintf("%s · %s · %d:%d", k.document.title, k.document.path, r.line, r.column)
+	}).Role(ui.RoleListBox).Label(v.label("Matches"))
+	v.list = list.Element.Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Padding(6)).Hidden(v.empty).Disabled(func() bool { return !v.hasHit() })
+	v.list.OnChange(func() {
+		key := chosen.Peek()
+		if i, ok := st.byID[key.id]; ok && st.keys[i] == key && v.current() {
+			st.selectIndex(i)
+		} else {
+			chosen.Set(st.selection().hit)
+		}
+	}).OnShortcut(0, ui.KeyEscape, func() {
+		if v.available() {
+			st.input.Focus()
+		}
+	}).OnShortcut(ui.Alt, ui.KeyEnter, v.open).OnShortcut(0, ui.KeyEnter, func() {
+		if v.current() {
+			v.enter()
+		}
+	})
+	type cursor struct {
+		hit   hitKey
+		index int
 	}
-	empty.Children(func() {
-		if s.loading {
-			skelStyle := skeleton.Style{Animation: skeleton.Static, ReduceMotion: o.ReduceMotion}
-			skeleton.Group(c, "", func() {
-				for i := 0; i < 3; i++ {
-					ui.Column(c.Key(i)).FillWidth().Height(80).Padding(8, 10).Gap(5).Children(func() {
-						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-							skeleton.Block(c, skeleton.BlockOptions{Style: skelStyle, Width: 14, Height: 14, Radius: 3}).Shrink(0)
-							skeleton.Block(c, skeleton.BlockOptions{Style: skelStyle, Height: 14, Radius: 3}).WidthPercent(44)
-							ui.Spacer(c)
-							skeleton.Block(c, skeleton.BlockOptions{Style: skelStyle, Width: 28, Height: 11, Radius: 3}).Shrink(0)
+	ui.Watch(func() cursor { st.track(); return cursor{v.selected.Get().hit, st.selected} }, func(cur, _ cursor) {
+		chosen.Set(cur.hit)
+		if cur.hit.document != nil {
+			list.ScrollTo(cur.index, 0)
+		}
+	})
+	ui.Watch(func() s.Color { return v.tokens.Get().Focus.Ring }, func(color, _ s.Color) { v.list.FocusRingColor(color) })
+}
+
+func (v *panelView) row(r Result, k hitKey, row ui.ListRow, q searchmatch.Query) {
+	st := v.state
+	c := ui.Current()
+	selected := ui.NewMemo(row.Selected)
+	hover, press := ui.NewSignal(false), ui.NewSignal(false)
+	// The native list owns focus and keyboard selection. A separate face
+	// commits pointer selection on release, including a double-click.
+	face := ui.Column().KeepFocus().AccessHidden(true).OnHover(hover.Set).OnPress(press.Set)
+	v.action(face, func() activation {
+		i, ok := st.byID[k.id]
+		return activation{blocked: !ok || st.keys[i] != k || st.query.Peek() != st.ran}
+	}, func(clicks int) {
+		st.selectIndex(st.byID[k.id])
+		if v.narrow() || clicks == 2 {
+			v.enter()
+		} else {
+			v.list.Focus()
+		}
+	})
+	face.Style(s.Width(s.Fill), s.Height(80), s.Padding(8, 10, 8, 14), s.Gap(4), s.Justify(s.Center), s.BorderWidth(1), s.Dynamic(func() s.Attr {
+		t := v.tokens.Get()
+		fill, edge := s.Transparent, s.Transparent
+		switch {
+		case selected.Get():
+			fill, edge = t.Selection.Surface, t.Selection.Border
+			if press.Get() {
+				fill = t.Selection.SurfacePressed
+			} else if hover.Get() {
+				fill = t.Selection.SurfaceHover
+			}
+		case press.Get():
+			fill = t.Surface.Pressed
+		case hover.Get():
+			fill = t.Surface.Hover
+			if t.Traits.StrokeElevation {
+				fill, edge = t.Surface.Canvas, t.Border.Subtle
+			}
+		}
+		return s.Of(s.Radius(t.Radius.Control), s.Background(fill), s.BorderColor(edge))
+	}))
+	face.Draw(func(p *ui.Painter, b ui.Rect) {
+		if !selected.Peek() {
+			return
+		}
+		t := v.tokens.Peek()
+		if nt := p.Theme(); nt != nil && (t.Native == nil || *nt != *t.Native) {
+			t = theme.TokensPtrFor(nt)
+		}
+		inset, width := float32(3), float32(2.5)
+		if t.Traits.StrokeElevation {
+			inset, width = 4, 2
+		}
+		x := b.X + inset
+		if c.Direction() == ui.RightToLeft {
+			x = b.X + b.W - inset - width
+		}
+		p.Fill(ui.Rect{X: x, Y: b.Y + 12, W: width, H: max(12, b.H-24)}, p.Theme().Resolve(t.Selection.Mark), width/2)
+	})
+	face.Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+			v.fileIcon(r.document.iconName)
+			v.rich(r.document.title, r.titleRanges).Style(s.Grow(1), s.FontSize(func() float32 { return v.tokens.Get().Typography.Label }), s.FontWeight(500))
+			ui.Text(fmt.Sprintf("%d:%d", r.line, r.column)).Style(v.positionStyle())
+		})
+		indent := s.Of(s.Width(s.Fill), s.MinWidth(0), s.PaddingStart(20))
+		ui.Box().Style(indent).Children(func() {
+			v.rich(r.document.path, r.pathRanges).Style(s.Width(s.Fill), s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted)).Tooltip(r.document.path)
+		})
+		ui.Box().Style(indent).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(3, 6), v.style(func(t *theme.Tokens) s.Attr {
+				strip := s.Of(s.Radius(t.Radius.Control), s.Background(t.Surface.Inset))
+				if t.Traits.StrokeElevation {
+					return s.Of(strip, s.BorderWidth(1), s.BorderColor(t.Border.Hairline))
+				}
+				return strip
+			})).Children(func() {
+				v.rich(r.snippet, snippetMatchRanges(r.snippet, r.snippetRange, q)).Style(s.Width(s.Fill), s.Overflow(s.Clip), v.style(func(t *theme.Tokens) s.Attr {
+					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
+				}))
+			})
+		})
+	})
+}
+
+func (v *panelView) positionStyle() s.Attr {
+	return s.Of(s.NoShrink(true), s.FontFeatures("tnum"), v.style(func(t *theme.Tokens) s.Attr {
+		return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
+	}))
+}
+
+func (v *panelView) fileIcon(name string) {
+	if v.options.IconTintFunc == nil {
+		icons.DrawFileType(name, 14, v.options.IconTint)
+		return
+	}
+	ui.DynamicOn(v.options.IconTintFunc, func(tint theme.Tint) { icons.DrawFileType(name, 14, tint) })
+}
+
+func (v *panelView) rich(text string, ranges []Range) ui.Element {
+	line := s.Of(s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+	if len(ranges) == 0 {
+		return ui.Text(text).Style(line)
+	}
+	return ui.Spans(func() []ui.Span {
+		t := v.tokens.Get()
+		match := t.Status.Info
+		bg := match.SurfaceHover
+		switch {
+		case t.Mode == theme.AppearanceLight:
+			bg = match.SurfacePressed
+		case t.Traits.FlatRestingSurfaces:
+			bg = t.Surface.Canvas.Mix(match.Mark, .32)
+		}
+		fg := paintutil.FitInk(match.Text, theme.Composite(bg, t.Surface.Inset), theme.ContrastNormalText, t.Text.Primary)
+		style := s.Of(s.Background(bg), s.TextColor(fg))
+		spans := make([]ui.Span, 0, len(ranges)*2+1)
+		at := 0
+		for _, r := range ranges {
+			if r.End <= r.Start {
+				continue
+			}
+			if r.Start > at {
+				spans = append(spans, ui.Span{Text: text[at:r.Start]})
+			}
+			spans = append(spans, ui.Span{Text: text[r.Start:r.End], Style: style})
+			at = r.End
+		}
+		if at < len(text) {
+			spans = append(spans, ui.Span{Text: text[at:]})
+		}
+		return spans
+	}).Style(line)
+}
+
+func (v *panelView) emptyState() {
+	st := v.state
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr {
+		if st.Loading() {
+			return s.Of(s.Padding(6), s.Gap(2))
+		}
+		return s.Of(s.Padding(20), s.Gap(10), s.Align(s.Center), s.Justify(s.Center))
+	})).Children(func() {
+		ui.Show(st.Loading, func() {
+			style := skeleton.Style{Animation: skeleton.Static}
+			skeleton.Group("", func() {
+				for range 3 {
+					ui.Column().Style(s.Width(s.Fill), s.Height(80), s.Padding(8, 10), s.Gap(5)).Children(func() {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Center)).Children(func() {
+							skeleton.Block(skeleton.BlockOptions{Style: style, Width: 14, Height: 14, Radius: 3}).Style(s.NoShrink(true))
+							skeleton.Block(skeleton.BlockOptions{Style: style, Height: 14, Radius: 3}).Style(s.Width(s.Percent(44)))
+							ui.Spacer()
+							skeleton.Block(skeleton.BlockOptions{Style: style, Width: 28, Height: 11, Radius: 3}).Style(s.NoShrink(true))
 						})
-						ui.Box(c).PaddingStart(20).FillWidth().Children(func() {
-							skeleton.Block(c, skeleton.BlockOptions{Style: skelStyle, Height: 11, Radius: 3}).WidthPercent(72)
+						ui.Box().Style(s.PaddingStart(20), s.Width(s.Fill)).Children(func() {
+							skeleton.Block(skeleton.BlockOptions{Style: style, Height: 11, Radius: 3}).Style(s.Width(s.Percent(72)))
 						})
-						ui.Box(c).PaddingStart(20).FillWidth().Children(func() {
-							skeleton.Block(c, skeleton.BlockOptions{Style: skelStyle, Height: 22, Radius: 4})
+						ui.Box().Style(s.PaddingStart(20), s.Width(s.Fill)).Children(func() {
+							skeleton.Block(skeleton.BlockOptions{Style: style, Height: 22, Radius: 4})
 						})
 					})
 				}
-			}).Gap(2).AccessHidden(true)
-		} else if s.failure != "" {
-			ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
-			if o.OnSearch != nil {
-				c.Key("retry")
-				button.Button(c, text("Retry"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() { submit(); s.input.Focus(c) })
-			}
-		} else {
-			message := text("Empty")
-			if s.ran == "" {
-				message = text("Ready")
-			}
-			ui.Icon(c, icons.Search()).Size(20, 20).TextColor(tok.Text.Muted).AccessHidden(true)
-			ui.Text(c, message).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.5)
-		}
+			}).Style(s.Gap(2)).AccessHidden(true)
+		})
+		ui.Show(func() bool { return !st.Loading() }, func() {
+			ui.Icon(icons.Search()).Style(s.Size(20), s.TextColor(v.muted)).AccessHidden(true)
+			ui.Show(func() bool { st.track(); return st.failure != "" && v.options.OnSearch != nil }, func() {
+				retry := button.Button(v.label("Retry"), button.Options{Style: v.buttonStyle(button.Neutral)}).Disabled(v.searchDisabled)
+				v.action(retry, func() activation {
+					return activation{serial: st.inputEpoch, blocked: st.failure == "" || v.searchDisabled()}
+				}, func(int) { st.input.Focus(); v.submit() })
+			})
+			ui.Show(func() bool { st.track(); return st.failure == "" }, func() {
+				ui.Text(func() string {
+					if st.RanQuery() == "" {
+						return v.text("Ready")
+					}
+					return v.text("Empty")
+				}).Style(s.FontSize(func() float32 { return v.tokens.Get().Typography.Caption }), s.TextColor(v.muted), s.LineHeight(1.5))
+			})
+		})
 	})
 }
