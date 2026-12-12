@@ -3,13 +3,13 @@ package hovercard
 import (
 	"fmt"
 	"math"
-	"reflect"
 	"sync"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -166,19 +166,6 @@ func optionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, init
 		}
 	}
 	return func() Options { return Options{} }, false, nil
-}
-
-func isNilBoolReader(r ui.Reader[bool]) bool {
-	if r == nil {
-		return true
-	}
-	rv := reflect.ValueOf(r)
-	switch rv.Kind() {
-	case reflect.Pointer, reflect.Interface, reflect.Func, reflect.Map, reflect.Slice, reflect.Chan:
-		return rv.IsNil()
-	default:
-		return false
-	}
 }
 
 func resolveDuration(val, def time.Duration) time.Duration {
@@ -432,7 +419,7 @@ func (st *cardController) rawAnchorHovered(o Options) bool {
 	if st.anchorHoveredSig.Peek() {
 		return true
 	}
-	if !isNilBoolReader(o.Hovered) && o.Hovered.Peek() {
+	if !readers.IsNil(o.Hovered) && o.Hovered.Peek() {
 		return true
 	}
 	return false
@@ -1078,7 +1065,7 @@ func (st *cardController) mount(baseTokens ui.Reader[*theme.Tokens]) {
 	ui.Effect(func() {
 		opts := st.readOpts()
 		extHover := false
-		if !isNilBoolReader(opts.Hovered) {
+		if !readers.IsNil(opts.Hovered) {
 			extHover = opts.Hovered.Get()
 		}
 		next := lifecycleSnap{
