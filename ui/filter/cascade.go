@@ -1,6 +1,8 @@
 package filter
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
@@ -23,14 +25,6 @@ var cascadeEnterTransition = &ui.Transition{
 	Opacity:   true,
 	Pose:      true,
 	Flip:      true,
-}
-
-type cascadeFieldItem struct {
-	id string
-}
-
-type cascadeOptionItem struct {
-	id string
 }
 
 // mountCascadingPopup delegates hover, pointer ownership, menu dismissal, and
@@ -85,32 +79,21 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 		facetMenuHeader(env.tokens, func() string { return env.resolvedLabels().Add })
 
-		fieldItemsMemo := ui.NewMemoFunc(func() []cascadeFieldItem {
+		fieldIDs := ui.NewMemoFunc(func() []string {
 			_ = env.dataVer.Get()
 			if len(env.fieldsSnap) == 0 {
 				return nil
 			}
-			out := make([]cascadeFieldItem, len(env.fieldsSnap))
+			out := make([]string, len(env.fieldsSnap))
 			for i := range env.fieldsSnap {
-				out[i] = cascadeFieldItem{id: env.fieldsSnap[i].ID}
+				out[i] = env.fieldsSnap[i].ID
 			}
 			return out
-		}, func(a, b []cascadeFieldItem) bool {
-			if len(a) != len(b) {
-				return false
-			}
-			for i := range a {
-				if a[i] != b[i] {
-					return false
-				}
-			}
-			return true
-		})
+		}, slices.Equal)
 
-		ui.For(fieldItemsMemo, func(it cascadeFieldItem) string {
-			return "field:" + it.id
-		}, func(it cascadeFieldItem) {
-			fieldID := it.id
+		ui.For(fieldIDs, func(fieldID string) string {
+			return "field:" + fieldID
+		}, func(fieldID string) {
 			// Registered before Submenu so LIFO cleanup runs AFTER both the
 			// submenu popup and trigger node are removed, restoring keyboard
 			// focus to the still-open parent menu panel.
@@ -192,7 +175,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					return lbl
 				})
 
-				optItemsMemo := ui.NewMemoFunc(func() []cascadeOptionItem {
+				optionIDs := ui.NewMemoFunc(func() []string {
 					_ = env.dataVer.Get()
 					fc := fieldCatalog(env.fieldsSnap)
 					fi := filtercore.FindFieldIndex(&fc, fieldID)
@@ -200,24 +183,14 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						return nil
 					}
 					opts := env.fieldsSnap[fi].Options
-					out := make([]cascadeOptionItem, len(opts))
+					out := make([]string, len(opts))
 					for i := range opts {
-						out[i] = cascadeOptionItem{id: opts[i].ID}
+						out[i] = opts[i].ID
 					}
 					return out
-				}, func(a, b []cascadeOptionItem) bool {
-					if len(a) != len(b) {
-						return false
-					}
-					for i := range a {
-						if a[i] != b[i] {
-							return false
-						}
-					}
-					return true
-				})
+				}, slices.Equal)
 
-				ui.Show(func() bool { return len(optItemsMemo.Get()) == 0 }, func() {
+				ui.Show(func() bool { return len(optionIDs.Get()) == 0 }, func() {
 					ui.Text(func() string {
 						return i18n.TextFor(env.locale(), "filterNoValues", nil)
 					}).Style(
@@ -229,10 +202,9 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					)
 				})
 
-				ui.For(optItemsMemo, func(opt cascadeOptionItem) string {
-					return "choice:" + fieldID + ":" + opt.id
-				}, func(opt cascadeOptionItem) {
-					optionID := opt.id
+				ui.For(optionIDs, func(optionID string) string {
+					return "choice:" + fieldID + ":" + optionID
+				}, func(optionID string) {
 
 					readOpt := func() (filtercore.Row, *ui.SVG, bool) {
 						_ = env.dataVer.Get()

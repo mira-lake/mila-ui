@@ -1,13 +1,14 @@
-package table
+package mount
 
 import (
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
-func TestAttachSelfReleaseGuardOffElementDoesNotBlockImmediateKey(t *testing.T) {
+func TestGuardSelfReleaseOffElementDoesNotBlockImmediateKey(t *testing.T) {
 	ui.TakeTurn(t)
 	var btn ui.Element
 	var blocked func() bool
@@ -15,8 +16,8 @@ func TestAttachSelfReleaseGuardOffElementDoesNotBlockImmediateKey(t *testing.T) 
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			btn = ui.ButtonBase().Style(s.Width(100), s.Height(32)).Label("Act")
-			probe := attachDisabledProbe(btn, true, nil, nil)
-			blocked = attachSelfReleaseGuard(btn, probe)
+			probe := paintutil.ObserveHost(btn)
+			blocked = GuardSelfRelease(btn, probe)
 			btn.OnClick(func() {
 				if blocked() {
 					return

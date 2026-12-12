@@ -733,11 +733,6 @@ func (sc *FocusRailScope) Track(key any, content func()) ui.Element {
 	return box
 }
 
-type focusRailOwnerSlot struct {
-	st  *FocusRailState
-	gen uint64
-}
-
 // FocusRail renders a container with an optional leading margin rail that
 // smoothly glides and resizes to frame the active tracked block while skipping
 // untracked rows. Passing a nil state (with nil StateFunc) uses an element-local
@@ -769,35 +764,11 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	}
 
 	if o.StateFunc != nil {
-		var (
-			curSlot     focusRailOwnerSlot
-			hasSlot     bool
-			wasNilState bool
-		)
-		ownerMemo := ui.NewMemo(func() focusRailOwnerSlot {
-			next := o.StateFunc()
-			if next == nil {
-				if !hasSlot || !wasNilState {
-					curSlot = focusRailOwnerSlot{st: &FocusRailState{}, gen: curSlot.gen + 1}
-					hasSlot = true
-					wasNilState = true
-				}
-				return curSlot
+		mount.StateChildren(frame, o.StateFunc, func(st *FocusRailState, gen uint64) {
+			if st == nil {
+				st = &FocusRailState{}
 			}
-			wasNilState = false
-			if !hasSlot || curSlot.st != next {
-				curSlot = focusRailOwnerSlot{st: next, gen: curSlot.gen + 1}
-				hasSlot = true
-			}
-			return curSlot
-		})
-		ownerList := ui.NewMemoFunc(func() []focusRailOwnerSlot {
-			return []focusRailOwnerSlot{ownerMemo.Get()}
-		}, slices.Equal)
-		frame.Children(func() {
-			ui.For(ownerList, func(slot focusRailOwnerSlot) uint64 { return slot.gen }, func(slot focusRailOwnerSlot) {
-				mountBody(slot.st, slot.gen)
-			})
+			mountBody(st, gen)
 		})
 	} else {
 		st := state

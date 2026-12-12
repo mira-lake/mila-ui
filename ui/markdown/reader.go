@@ -3,7 +3,6 @@ package markdown
 import (
 	"math"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -79,12 +78,6 @@ type MarkdownReaderOptions struct {
 	Find     bool
 	FindFunc func() bool
 	Actions  func()
-}
-
-type readerOwnerSlot struct {
-	st         *State
-	gen        uint64
-	isNilLocal bool
 }
 
 type sourceClickToken struct {
@@ -205,12 +198,12 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 	})
 
 	var bodyGen uint64
-	mountForState := func(slot readerOwnerSlot) {
+	mountForState := func(st *State, local bool) {
 		d := readerBodyDeps{
 			c:                 c,
-			st:                slot.st,
+			st:                st,
 			stateFunc:         o.StateFunc,
-			isNilLocal:        slot.isNilLocal,
+			isNilLocal:        local,
 			bindKey:           bindKey,
 			probe:             probe,
 			parentTokens:      parentTokens,
@@ -276,7 +269,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 			}
 			resume.Set(nil)
 			if h.reopen {
-				slot.st.SetFindOpen(true)
+				st.SetFindOpen(true)
 			}
 			revive.Set(revive.Peek() + 1)
 		})
@@ -288,35 +281,12 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 	}
 
 	if o.StateFunc != nil {
-		var (
-			curSlot     readerOwnerSlot
-			hasSlot     bool
-			wasNilState bool
-		)
-		ownerMemo := ui.NewMemo(func() readerOwnerSlot {
-			next := o.StateFunc()
-			if next == nil {
-				if !hasSlot || !wasNilState {
-					curSlot = readerOwnerSlot{st: &State{}, gen: curSlot.gen + 1, isNilLocal: true}
-					hasSlot = true
-					wasNilState = true
-				}
-				return curSlot
+		mount.StateChildren(root, o.StateFunc, func(st *State, _ uint64) {
+			local := st == nil
+			if local {
+				st = &State{}
 			}
-			wasNilState = false
-			if !hasSlot || curSlot.st != next {
-				curSlot = readerOwnerSlot{st: next, gen: curSlot.gen + 1, isNilLocal: false}
-				hasSlot = true
-			}
-			return curSlot
-		})
-		ownerList := ui.NewMemoFunc(func() []readerOwnerSlot {
-			return []readerOwnerSlot{ownerMemo.Get()}
-		}, slices.Equal)
-		root.Children(func() {
-			ui.For(ownerList, func(slot readerOwnerSlot) uint64 { return slot.gen }, func(slot readerOwnerSlot) {
-				mountForState(slot)
-			})
+			mountForState(st, local)
 		})
 	} else {
 		st := state
@@ -324,7 +294,7 @@ func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOp
 			st = &State{}
 		}
 		root.Children(func() {
-			mountForState(readerOwnerSlot{st: st, gen: 1})
+			mountForState(st, false)
 		})
 	}
 	return root

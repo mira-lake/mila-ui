@@ -331,11 +331,6 @@ func Panel(state *State, o PanelOptions, body, footer func()) ui.Element {
 	return buildPanel(state, o, body, footer, nil)
 }
 
-type panelOwnerSlot struct {
-	st  *State
-	gen uint64
-}
-
 func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPanelHooks) ui.Element {
 	if state == nil && o.StateFunc == nil {
 		return ui.Element{}
@@ -427,26 +422,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	}
 
 	if o.StateFunc != nil {
-		var (
-			curSlot panelOwnerSlot
-			hasSlot bool
-		)
-		ownerMemo := ui.NewMemo(func() panelOwnerSlot {
-			next := o.StateFunc()
-			if !hasSlot || curSlot.st != next {
-				curSlot = panelOwnerSlot{st: next, gen: curSlot.gen + 1}
-				hasSlot = true
-			}
-			return curSlot
-		})
-		ownerList := ui.NewMemoFunc(func() []panelOwnerSlot {
-			return []panelOwnerSlot{ownerMemo.Get()}
-		}, slices.Equal)
-		owner.Children(func() {
-			ui.For(ownerList, func(slot panelOwnerSlot) uint64 { return slot.gen }, func(slot panelOwnerSlot) {
-				mountForState(slot.st)
-			})
-		})
+		mount.StateChildren(owner, o.StateFunc, func(st *State, _ uint64) { mountForState(st) })
 	} else {
 		owner.Children(func() {
 			mountForState(state)

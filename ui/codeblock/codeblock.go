@@ -393,11 +393,6 @@ func buildCodeBlockCopyTool(
 	return b, status
 }
 
-type blockOwnerSlot struct {
-	st  *State
-	gen uint64
-}
-
 type resolvedBlockAppearance struct {
 	app        *theme.Appearance
 	syntax     *editor.Theme
@@ -512,35 +507,11 @@ func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 	}
 
 	if o.StateFunc != nil {
-		var (
-			curSlot     blockOwnerSlot
-			hasSlot     bool
-			wasNilState bool
-		)
-		ownerMemo := ui.NewMemo(func() blockOwnerSlot {
-			next := o.StateFunc()
-			if next == nil {
-				if !hasSlot || !wasNilState {
-					curSlot = blockOwnerSlot{st: &State{}, gen: curSlot.gen + 1}
-					hasSlot = true
-					wasNilState = true
-				}
-				return curSlot
+		mount.StateChildren(root, o.StateFunc, func(st *State, gen uint64) {
+			if st == nil {
+				st = &State{}
 			}
-			wasNilState = false
-			if !hasSlot || curSlot.st != next {
-				curSlot = blockOwnerSlot{st: next, gen: curSlot.gen + 1}
-				hasSlot = true
-			}
-			return curSlot
-		})
-		ownerList := ui.NewMemoFunc(func() []blockOwnerSlot {
-			return []blockOwnerSlot{ownerMemo.Get()}
-		}, slices.Equal)
-		root.Children(func() {
-			ui.For(ownerList, func(slot blockOwnerSlot) uint64 { return slot.gen }, func(slot blockOwnerSlot) {
-				mountForState(slot.st, slot.gen)
-			})
+			mountForState(st, gen)
 		})
 	} else {
 		st := state

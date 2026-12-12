@@ -133,11 +133,6 @@ type ReaderOptions struct {
 	OnLocateFunc     func() func(Note)
 }
 
-type stateOwnerSlot struct {
-	st  *State
-	gen uint64
-}
-
 type readerMountOwner struct {
 	state *State
 }
@@ -271,32 +266,9 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	}
 
 	if o.StateFunc != nil {
-		var (
-			curSlot stateOwnerSlot
-			hasSlot bool
-		)
-		ownerMemo := ui.NewMemo(func() stateOwnerSlot {
-			next := o.StateFunc()
-			if !hasSlot || curSlot.st != next {
-				curSlot = stateOwnerSlot{st: next, gen: curSlot.gen + 1}
-				hasSlot = true
-			}
-			return curSlot
-		})
-		isNilState := ui.NewMemo(func() bool { return ownerMemo.Get().st == nil })
-		root.Hidden(isNilState.Get)
-		ownerList := ui.NewMemoFunc(func() []stateOwnerSlot {
-			slot := ownerMemo.Get()
-			if slot.st == nil {
-				return nil
-			}
-			return []stateOwnerSlot{slot}
-		}, slices.Equal)
-		root.Children(func() {
-			ui.For(ownerList, func(slot stateOwnerSlot) uint64 { return slot.gen }, func(slot stateOwnerSlot) {
-				mountInner(slot.st)
-			})
-		})
+		source := ui.NewMemo(o.StateFunc)
+		root.Hidden(func() bool { return source.Get() == nil })
+		mount.StateChildren(root, source.Get, func(st *State, _ uint64) { mountInner(st) })
 	} else {
 		root.Children(func() {
 			mountInner(state)
