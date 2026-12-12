@@ -217,6 +217,9 @@ type pressReleaseGuard struct {
 	blocked      bool
 	pressedGen   uint64
 	pressedEdges uint64
+	spaceGen     uint64
+	spacePhase   ui.InputKind
+	nativeDown   bool
 	currentGen   func() uint64
 	isDisabled   func() bool
 }
@@ -239,10 +242,48 @@ func attachPressReleaseGuard(btn ui.Element, currentGen func() uint64, probe *di
 	// ObserveInput skips the chain whenever any ancestor has flagDisabled set,
 	// giving synchronous same-turn confirmation before PointerRelease invokes OnClick.
 	btn.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
-			g.observedUp = true
+		switch ev.Kind {
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				g.observedUp = true
+			}
+		case ui.InputKeyDown:
+			// Space activates on release. Repeats must keep the original
+			// owner even if the focused button survived a source change.
+			if ev.Key != ui.KeySpace || ev.Mods != 0 || ev.Repeat {
+				return
+			}
+			if g.spacePhase == ui.InputKeyDown && g.nativeDown {
+				return
+			}
+			g.spacePhase = ui.InputKeyDown
+			if g.currentGen != nil {
+				g.spaceGen = g.currentGen()
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace && g.spacePhase == ui.InputKeyDown {
+				g.spacePhase = ui.InputKeyUp
+			}
 		}
 	})
+	// Space clicks between input observation and OnKeyUp. End the
+	// release here even if the platform canceled it without a click.
+	btn.OnKeyUp(func(ev ui.KeyEvent) bool {
+		if ev.Key == ui.KeySpace {
+			g.spacePhase = 0
+		}
+		return false
+	})
+	btn.OnFocus(func(focused bool) {
+		if !focused {
+			g.spacePhase = 0
+		}
+	})
+	// A window blur can end the native press without moving focus or
+	// sending a key-up. Let the next physical key-down start a new press.
+	// Pointer releases also change this state, so they must not by
+	// themselves discard the owner of an outstanding Space release.
+	btn.OnPress(func(down bool) { g.nativeDown = down })
 
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -318,6 +359,9 @@ func (g *pressReleaseGuard) Invalidate() {
 		g.observedUp = false
 		g.pressedGen = 0
 	}
+	if g.spacePhase != 0 {
+		g.spaceGen = 0
+	}
 }
 
 // AllowClick reports whether the current OnClick dispatch is permitted.
@@ -326,6 +370,12 @@ func (g *pressReleaseGuard) AllowClick() bool {
 		return false
 	}
 	ui.Flush()
+	if g.spacePhase == ui.InputKeyUp {
+		g.spacePhase = 0
+		if g.currentGen != nil && g.spaceGen != g.currentGen() {
+			return false
+		}
+	}
 	if g.blocked {
 		// Consume the single-release rejection so subsequent keyboard or
 		// accessibility activations in the same frame are never poisoned.
