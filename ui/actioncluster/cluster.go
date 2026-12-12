@@ -50,7 +50,7 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 	ctrl.mountTrigger(look, transition.active)
 	ctrl.watchLifecycle(disabled, transition)
 	layout := newClusterLayout(ctrl, look.size, o)
-	ui.Show(transition.active.Get, func() {
+	ui.Show(transition.active, func() {
 		mountClusterOverlay(ctrl, transition, look, layout)
 	})
 	ui.OnCleanup(func() {
@@ -143,7 +143,7 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 
 	// A fresh guard per opening avoids carrying a disabled paint probe
 	// across a re-enable and reopen before the next frame.
-	ui.Show(ctrl.open.Get, func() {
+	ui.Show(ctrl.open, func() {
 		a.guard = overlay.WatchAnchorWith(a.trigger, overlay.WatchAnchorOptions{
 			Open:     ctrl.open,
 			Disabled: a.ownUnavailable,

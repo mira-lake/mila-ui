@@ -342,7 +342,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 					ui.Text(i18n.Text("terrainEmpty", nil)).Style(mygostyle.FontSize(tok.Typography.Body), mygostyle.TextColor(tok.Text.Tertiary), mygostyle.Padding(theme.SpaceSection, 0))
 				}
 			})
-			ui.Show(hasData.Get, func() {
+			ui.Show(hasData, func() {
 				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(24), mygostyle.Align(mygostyle.Stretch), mygostyle.Dynamic(func() mygostyle.Attr {
 					if wide() {
 						return mygostyle.Direction(mygostyle.Horizontal)

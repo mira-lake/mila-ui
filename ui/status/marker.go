@@ -43,25 +43,6 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
 	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
-	curState := func() State {
-		if stateDyn {
-			return readState()
-		}
-		return initState
-	}
-	curText := func() string {
-		if textDyn {
-			return readText()
-		}
-		return initText
-	}
-	curIcon := func() *ui.SVG {
-		if iconDyn {
-			return readIcon()
-		}
-		return initIcon
-	}
-
 	marker := ui.Box().Style(
 		s.Width(TaskMarkerSize),
 		s.Height(TaskMarkerSize),
@@ -77,7 +58,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 
 	marker.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		switch curState() {
+		switch readState() {
 		case StatusDone:
 			return s.Of(s.Background(tok.Text.Primary), s.BorderWidth(0), s.BorderColor(s.Transparent))
 		case StatusRunning:
@@ -103,10 +84,10 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 	)
 
 	readKind := func() markerKind {
-		st := curState()
+		st := readState()
 		switch st {
 		case StatusDone:
-			if curIcon() != nil {
+			if readIcon() != nil {
 				return markerDoneIcon
 			}
 			return markerDoneCheck
@@ -118,10 +99,10 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		case StatusFailed:
 			return markerFailed
 		default:
-			if curIcon() != nil && st == StatusPending {
+			if readIcon() != nil && st == StatusPending {
 				return markerIdleIcon
 			}
-			if curText() != "" {
+			if readText() != "" {
 				return markerIdleText
 			}
 			if st != StatusPending {
@@ -136,7 +117,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 			switch kind {
 			case markerDoneIcon:
 				if iconDyn {
-					ui.DynamicOn(curIcon, func(svg *ui.SVG) {
+					ui.DynamicOn(readIcon, func(svg *ui.SVG) {
 						if svg != nil {
 							ui.Icon(svg).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
 								return s.TextColor(tokens.Get().Surface.Overlay)
@@ -204,7 +185,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 				}))
 			case markerIdleIcon:
 				if iconDyn {
-					ui.DynamicOn(curIcon, func(svg *ui.SVG) {
+					ui.DynamicOn(readIcon, func(svg *ui.SVG) {
 						if svg != nil {
 							ui.Icon(svg).Style(s.Size(12, 12), paintutil.MutedText(tokens))
 						}
@@ -223,7 +204,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					)
 				})
 				if textDyn {
-					ui.Text(curText).Style(txtStyle)
+					ui.Text(readText).Style(txtStyle)
 				} else {
 					ui.Text(initText).Style(txtStyle)
 				}

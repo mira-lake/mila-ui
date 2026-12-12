@@ -1134,7 +1134,7 @@ func mountReaderBody(d readerBodyDeps, resume *ui.Signal[*readerHandoff]) {
 								overflow := scroll.MaxY() > 0.5
 								return d.readTrackHeadings() && overflow
 							})
-							ui.Show(showLookahead.Get, func() {
+							ui.Show(showLookahead, func() {
 								spacer := ui.Box().AccessHidden(true)
 								if d.heightDyn {
 									spacer.Style(s.Dynamic(func() s.Attr {

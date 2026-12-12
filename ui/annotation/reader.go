@@ -669,8 +669,8 @@ func mountReaderState(d readerStateDeps) {
 		})
 	}
 
-	ui.Show(hasDocMemo.Get, func() {
-		ui.Show(showRevisionBarMemo.Get, func() {
+	ui.Show(hasDocMemo, func() {
+		ui.Show(showRevisionBarMemo, func() {
 			renderRevisionBar(c, st, d.reducedMemo)
 		})
 
@@ -812,7 +812,7 @@ func mountReaderState(d readerStateDeps) {
 		}
 
 		scope.Children(func() {
-			ui.Show(isDiffViewMemo.Get, func() {
+			ui.Show(isDiffViewMemo, func() {
 				renderRevisionDiff(st, d.docMemo, versionSig, d.sizeMemo, d.heightMemo, d.tokens)
 			})
 			ui.For(paraListMemo, func(item paraItem) paraItem { return item }, func(item paraItem) {
@@ -823,7 +823,7 @@ func mountReaderState(d readerStateDeps) {
 			showEmbedded := ui.NewMemo(func() bool {
 				return availableMemo.Get() && d.readEmbedded() && hasOpenSelMemo.Get()
 			})
-			ui.Show(showEmbedded.Get, func() {
+			ui.Show(showEmbedded, func() {
 				col := ui.Column().
 					Key("comment").
 					Style(

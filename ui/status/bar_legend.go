@@ -83,58 +83,18 @@ func optBarCounts(static map[BarStatusID]int, fn func() map[BarStatusID]int) (re
 // interactive without affecting external bars.
 func BarLegend(o BarLegendOptions) ui.Element {
 	c := ui.Current()
-	readStatuses, statusesDyn, initStatuses := readers.InitialSlice(o.Statuses, o.StatusesFunc)
-	readCounts, countsDyn, initCounts := optBarCounts(o.Counts, o.CountsFunc)
-	readStyle, styleDyn, initStyle := readers.Initial(o.Style, o.StyleFunc)
-	readShowCounts, showCountsDyn, initShowCounts := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
-	readHideZero, hideZeroDyn, initHideZero := readers.InitialBool(o.HideZero, o.HideZeroFunc)
-	readInsp, inspDyn, initInsp := readers.Initial(o.Inspection, o.InspectionFunc)
+	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
+	readCounts, _, _ := optBarCounts(o.Counts, o.CountsFunc)
+	readStyle, _, _ := readers.Initial(o.Style, o.StyleFunc)
+	readShowCounts, _, _ := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
+	readHideZero, _, _ := readers.InitialBool(o.HideZero, o.HideZeroFunc)
+	readInsp, _, _ := readers.Initial(o.Inspection, o.InspectionFunc)
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	curStatuses := func() []BarStatus {
-		if statusesDyn {
-			return readStatuses()
-		}
-		return initStatuses
-	}
-	curCounts := func() map[BarStatusID]int {
-		if countsDyn {
-			return readCounts()
-		}
-		return initCounts
-	}
-	curStyle := func() BarStyle {
-		if styleDyn {
-			return readStyle()
-		}
-		return initStyle
-	}
-	curShowCounts := func() bool {
-		if showCountsDyn {
-			return readShowCounts()
-		}
-		return initShowCounts
-	}
-	curHideZero := func() bool {
-		if hideZeroDyn {
-			return readHideZero()
-		}
-		return initHideZero
-	}
-	curOwnDisabled := func() bool {
-		if disabledDyn {
-			return readDisabled()
-		}
-		return initDisabled
-	}
-
 	var localInsp BarInspection
 	curInsp := func() *BarInspection {
-		v := initInsp
-		if inspDyn {
-			v = readInsp()
-		}
+		v := readInsp()
 		if v == nil {
 			return &localInsp
 		}
@@ -152,18 +112,18 @@ func BarLegend(o BarLegendOptions) ui.Element {
 		FocusGroup(ui.Horizontal | ui.Vertical)
 
 	if disabledDyn {
-		root.Disabled(curOwnDisabled)
+		root.Disabled(readDisabled)
 	} else if initDisabled {
 		root.Disabled(true)
 	}
 
-	probe := attachHostProbe(root, true, curOwnDisabled, nil)
+	probe := attachHostProbe(root, true, readDisabled, nil)
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 	ownerID := root.ID()
 
 	effDisabled := ui.NewMemo(func() bool {
-		own := curOwnDisabled()
+		own := readDisabled()
 		anc := probe.Get()
 		return own || anc
 	})
@@ -183,7 +143,7 @@ func BarLegend(o BarLegendOptions) ui.Element {
 	var cache barStatusCache
 	tableMemo := ui.NewMemoFunc(func() barStatusTable {
 		tok := *tokens.Get()
-		return cache.get(c, tok, curStatuses())
+		return cache.get(c, tok, readStatuses())
 	}, nil)
 
 	// Track which item is currently hovered/focused inside this legend and the
@@ -254,8 +214,8 @@ func BarLegend(o BarLegendOptions) ui.Element {
 
 	visibleIDsMemo := ui.NewMemoFunc(func() []BarStatusID {
 		tbl := tableMemo.Get()
-		counts := curCounts()
-		hideZero := curHideZero()
+		counts := readCounts()
+		hideZero := readHideZero()
 		out := make([]BarStatusID, 0, len(tbl.list))
 		for _, entry := range tbl.list {
 			if hideZero && counts != nil && counts[entry.status.ID] == 0 {
@@ -274,8 +234,8 @@ func BarLegend(o BarLegendOptions) ui.Element {
 
 			accessibleMemo := ui.NewMemo(func() string {
 				entry := entryMemo.Get()
-				counts := curCounts()
-				if curShowCounts() && counts != nil {
+				counts := readCounts()
+				if readShowCounts() && counts != nil {
 					return fmt.Sprintf("%s %d", entry.status.Label, counts[id])
 				}
 				return entry.status.Label
@@ -309,7 +269,7 @@ func BarLegend(o BarLegendOptions) ui.Element {
 							if effDisabled.Get() {
 								swatchColor = tok.Disabled.Icon
 							}
-							if curStyle() == BarStyleBlock {
+							if readStyle() == BarStyleBlock {
 								return s.Of(s.Size(7, 7), s.Radius(tok.Radius.Micro), s.Background(swatchColor))
 							}
 							return s.Of(s.Size(3, 10), s.Radius(tok.Radius.Micro), s.Background(swatchColor))
@@ -339,11 +299,11 @@ func BarLegend(o BarLegendOptions) ui.Element {
 
 					// Optional count badge
 					hasCountMemo := ui.NewMemo(func() bool {
-						return curShowCounts() && curCounts() != nil
+						return readShowCounts() && readCounts() != nil
 					})
 					ui.Show(hasCountMemo, func() {
 						ui.Text(func() string {
-							counts := curCounts()
+							counts := readCounts()
 							if counts == nil {
 								return "0"
 							}

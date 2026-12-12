@@ -103,7 +103,7 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() { d.Open.Set(true) })
 		})
 		if !compact {
-			ui.Show(d.Confirmed.Get, func() {
+			ui.Show(d.Confirmed, func() {
 				ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }))
 			})
 		}

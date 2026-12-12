@@ -34,7 +34,7 @@ func renderDrawer(index int, d *drawerDemo) {
 	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
 	button.StyleButton(ui.Button(text("Open")), button.Style{}).OnClick(func() { d.Open.Set(true) })
 
-	ui.Show(d.Saved.Get, func() {
+	ui.Show(d.Saved, func() {
 		ui.Text(text("Saved")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
 	})
 

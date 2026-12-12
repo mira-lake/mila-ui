@@ -560,7 +560,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 				)
 
 				detail.Children(func() {
-					ui.Show(showingDetailMemo.Get, func() {
+					ui.Show(showingDetailMemo, func() {
 						initP := float32(1)
 						pendingEnter := false
 						if mounted && !env.reduced.Peek() && !env.syncDisabled() && !winHidden.Peek() {

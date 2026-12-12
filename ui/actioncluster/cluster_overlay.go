@@ -17,7 +17,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 		ctrl.mountDismissal(layer)
 		mountClusterShadows(ctrl.open, tr.animating, look, layout)
 		tr.mountCanvas(ctrl, look, layout)
-		ui.Show(ctrl.open.Get, func() {
+		ui.Show(ctrl.open, func() {
 			scope := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 			// Take Escape on the focus chain before tooltips, and as an
 			// overlay shortcut when focus is outside the cluster.

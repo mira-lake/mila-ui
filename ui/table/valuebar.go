@@ -342,10 +342,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	})
 
 	root.Style(s.MinHeight(func() float32 {
-		opts := initOpts
-		if optsDyn {
-			opts = readOpts()
-		}
+		opts := readOpts()
 		return resolvePlan(opts, rtlReader.Get()).MinHeight
 	}))
 
@@ -451,18 +448,12 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 
 		// Text slot + optional pure-paint count-up overlay.
 		unknownMemo := ui.NewMemo(func() bool {
-			opts := initOpts
-			if optsDyn {
-				opts = readOpts()
-			}
+			opts := readOpts()
 			return resolvePlan(opts, rtlReader.Get()).IsUnknown
 		})
 		ui.Show(unknownMemo, func() {
 			ui.Text(func() string {
-				opts := initOpts
-				if optsDyn {
-					opts = readOpts()
-				}
+				opts := readOpts()
 				return resolvePlan(opts, rtlReader.Get()).UnknownText
 			}).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
@@ -488,18 +479,12 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 				// Native settled text always remains in layout & accessibility
 				// so exact Text is read from frame 0 and Unit never shifts.
 				ui.Text(func() string {
-					opts := initOpts
-					if optsDyn {
-						opts = readOpts()
-					}
+					opts := readOpts()
 					return opts.Text
 				}).Style(
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						opts := initOpts
-						if optsDyn {
-							opts = readOpts()
-						}
+						opts := readOpts()
 						plan := resolvePlan(opts, rtlReader.Get())
 						col := tok.Text.Primary
 						weight := s.Medium
@@ -605,25 +590,16 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 			})
 
 			hasUnit := ui.NewMemo(func() bool {
-				opts := initOpts
-				if optsDyn {
-					opts = readOpts()
-				}
+				opts := readOpts()
 				return opts.Unit != ""
 			})
 			ui.Show(hasUnit, func() {
 				ui.Text(func() string {
-					opts := initOpts
-					if optsDyn {
-						opts = readOpts()
-					}
+					opts := readOpts()
 					return opts.Unit
 				}).Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					opts := initOpts
-					if optsDyn {
-						opts = readOpts()
-					}
+					opts := readOpts()
 					plan := resolvePlan(opts, rtlReader.Get())
 					col := tok.Text.Tertiary
 					if plan.IsZero {
@@ -675,10 +651,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	prevKey := initOpts.EntranceKey
 	firstWatch := true
 	ui.WatchFunc(func() cellSnap {
-		opts := initOpts
-		if optsDyn {
-			opts = readOpts()
-		}
+		opts := readOpts()
 		iv := false
 		if inView != nil {
 			iv = inView.Get()

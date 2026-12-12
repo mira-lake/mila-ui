@@ -58,26 +58,13 @@ type StatusIndicatorOptions struct {
 // This is a status, not a checkbox, button or numerical progress bar.
 func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
+	readState, _, _ := readers.Initial(o.State, o.StateFunc)
 	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 
-	curState := func() State {
-		if stateDyn {
-			return readState()
-		}
-		return initState
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-
 	nameFn := func() string {
-		st := curState()
+		st := readState()
 		stateText := st.TextIn(c)
-		if lbl := curLabel(); lbl != "" {
+		if lbl := readLabel(); lbl != "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "indicatorAccessible", map[string]any{"label": lbl, "state": stateText})
 		}
 		return stateText
@@ -103,15 +90,15 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 			s.Justify(s.Center),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				return s.Background(curState().tone(*tok).Surface)
+				return s.Background(readState().tone(*tok).Surface)
 			}),
 		).AccessHidden(true)
 
 		SymbolWith(marker, SymbolOptions{
 			State:            o.State,
 			StateFunc:        o.StateFunc,
-			GlyphFunc:        func() *ui.SVG { return curState().Glyph() },
-			ColorFunc:        func() s.Color { return curState().tone(*tokens.Get()).Mark },
+			GlyphFunc:        func() *ui.SVG { return readState().Glyph() },
+			ColorFunc:        func() s.Color { return readState().tone(*tokens.Get()).Mark },
 			Size:             theme.IconDefault,
 			ReduceMotion:     o.ReduceMotion,
 			ReduceMotionFunc: o.ReduceMotionFunc,
@@ -119,10 +106,10 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 
 		if labelDyn {
 			ui.Text(func() string {
-				if lbl := curLabel(); lbl != "" {
+				if lbl := readLabel(); lbl != "" {
 					return lbl
 				}
-				return curState().TextIn(c)
+				return readState().TextIn(c)
 			}).Style(
 				s.MinWidth(0),
 				s.Grow(1),
@@ -138,7 +125,7 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 			).AccessHidden(true)
 		} else {
 			ui.Text(func() string {
-				return curState().TextIn(c)
+				return readState().TextIn(c)
 			}).Style(
 				s.MinWidth(0),
 				s.Grow(1),
@@ -334,42 +321,11 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 	}
 	c := ui.Current()
 	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
-	readGlyph, glyphDyn, initGlyph := readers.Initial(o.Glyph, o.GlyphFunc)
-	readText, textDyn, initText := readers.InitialString(o.Text, o.TextFunc)
-	readColor, colorDyn, initColor := readers.Initial(o.Color, o.ColorFunc)
-	readSize, sizeDyn, initSize := readers.Initial(o.Size, o.SizeFunc)
+	readGlyph, _, _ := readers.Initial(o.Glyph, o.GlyphFunc)
+	readText, _, _ := readers.InitialString(o.Text, o.TextFunc)
+	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
+	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
 	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
-
-	curState := func() State {
-		if stateDyn {
-			return readState()
-		}
-		return initState
-	}
-	curGlyph := func() *ui.SVG {
-		if glyphDyn {
-			return readGlyph()
-		}
-		return initGlyph
-	}
-	curText := func() string {
-		if textDyn {
-			return readText()
-		}
-		return initText
-	}
-	curColor := func() s.Color {
-		if colorDyn {
-			return readColor()
-		}
-		return initColor
-	}
-	curSize := func() float32 {
-		if sizeDyn {
-			return readSize()
-		}
-		return initSize
-	}
 
 	probe := attachHostProbe(marker, false, nil, nil)
 	if !probe.Mounted() {
@@ -386,10 +342,10 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 	)
 
 	readBranch := func() branchKind {
-		st := curState()
+		st := readState()
 		red := reduced.Get()
 		tok := tokens.Get()
-		col := paintutil.Color(tok.Native, curColor())
+		col := paintutil.Color(tok.Native, readColor())
 		if st == StatusRunning && !red {
 			if !col.IsSet() || col.A == 0 {
 				return branchRunningTransparent
@@ -404,20 +360,20 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 			switch kind {
 			case branchRunningTransparent:
 				ui.Box().Style(s.Dynamic(func() s.Attr {
-					sz := curSize()
+					sz := readSize()
 					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			case branchRunningSpinner:
 				orbit := spinner.Spinner(spinner.Options{
 					ColorFunc: func() s.Color {
 						tok := tokens.Get()
-						col := paintutil.Color(tok.Native, curColor())
+						col := paintutil.Color(tok.Native, readColor())
 						return theme.WithAlpha8(col, 255)
 					},
 				}).Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					sz := curSize()
-					col := paintutil.Color(tok.Native, curColor())
+					sz := readSize()
+					col := paintutil.Color(tok.Native, readColor())
 					alpha := float32(1)
 					if col.A < 255 {
 						alpha = float32(col.A) / 255
@@ -427,7 +383,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				_ = orbit
 			default:
 				canvas := ui.Box().Style(s.Dynamic(func() s.Attr {
-					sz := curSize()
+					sz := readSize()
 					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
 				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				var timer *paintutil.RepaintTimer
@@ -438,11 +394,11 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				// Repaint canvas when non-branch presentation inputs change.
 				initEff := false
 				ui.Effect(func() {
-					_ = curState()
-					_ = curGlyph()
-					_ = curText()
-					_ = curColor()
-					_ = curSize()
+					_ = readState()
+					_ = readGlyph()
+					_ = readText()
+					_ = readColor()
+					_ = readSize()
 					_ = tokens.Get()
 					_ = reduced.Get()
 					if completion != nil {
@@ -455,14 +411,14 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				})
 
 				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-					st := ui.Untrack(curState)
-					txt := ui.Untrack(curText)
-					gl := ui.Untrack(curGlyph)
+					st := ui.Untrack(readState)
+					txt := ui.Untrack(readText)
+					gl := ui.Untrack(readGlyph)
 					if gl == nil && txt == "" {
 						gl = st.Glyph()
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					col := paintutil.Color(p.Theme(), ui.Untrack(curColor))
+					col := paintutil.Color(p.Theme(), ui.Untrack(readColor))
 					if !col.IsSet() || col.A == 0 {
 						if completion != nil {
 							completion.start = time.Time{}

@@ -84,43 +84,18 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 	c := ui.Current()
 	readKind, kindDyn, initKind := readers.Initial(o.Kind, o.KindFunc)
 	readProfile, profileDyn, initProfile := readers.InitialString(o.Profile, o.ProfileFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, _, _ := readers.Initial(o.Tint, o.TintFunc)
 
 	if !kindDyn && SessionRuntimeText(initKind, initProfile) == "" {
 		return ui.Element{}
 	}
 
-	curKind := func() SessionRuntimeKind {
-		if kindDyn {
-			return readKind()
-		}
-		return initKind
-	}
-	curProfile := func() string {
-		if profileDyn {
-			return readProfile()
-		}
-		return initProfile
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-	curTint := func() theme.Tint {
-		if tintDyn {
-			return readTint()
-		}
-		return initTint
-	}
-
 	textMemo := ui.NewMemo(func() string {
-		return SessionRuntimeText(curKind(), curProfile())
+		return SessionRuntimeText(readKind(), readProfile())
 	})
 	labelMemo := ui.NewMemo(func() string {
-		if lbl := curLabel(); lbl != "" {
+		if lbl := readLabel(); lbl != "" {
 			return lbl
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionRuntimeAccessible", map[string]any{"kind": textMemo.Get()})
@@ -133,7 +108,7 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 		Size: tag.TagMicro,
 		ColorFunc: func() s.Color {
 			tok := *tokens.Get()
-			tone := tok.TintTone(sessionRuntimeTone(tok, curKind()), curTint())
+			tone := tok.TintTone(sessionRuntimeTone(tok, readKind()), readTint())
 			return tone.Mark
 		},
 	}
@@ -153,7 +128,7 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 		s.Justify(s.Center),
 		s.Dynamic(func() s.Attr {
 			tok := *tokens.Get()
-			tone := tok.TintTone(sessionRuntimeTone(tok, curKind()), curTint())
+			tone := tok.TintTone(sessionRuntimeTone(tok, readKind()), readTint())
 			return microBadgeAttr(tok, tone)
 		}),
 	).Role(ui.RoleGroup).Label(labelMemo).Tooltip(labelMemo)
@@ -220,43 +195,12 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
 	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
-	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
+	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, _, _ := readers.Initial(o.Tint, o.TintFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
-	}
-
-	curCount := func() int {
-		if countDyn {
-			return readCount()
-		}
-		return initCount
-	}
-	curTone := func() SessionWorkerBadgeTone {
-		if toneDyn {
-			return readTone()
-		}
-		return initTone
-	}
-	curMax := func() int {
-		if maxDyn {
-			return readMax()
-		}
-		return initMax
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-	curTint := func() theme.Tint {
-		if tintDyn {
-			return readTint()
-		}
-		return initTint
 	}
 
 	if !toneDyn {
@@ -270,18 +214,18 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 			if initTone == SessionWorkerFamily {
 				return tok.Status.Neutral
 			}
-			return tok.TintTone(tok.Accent.Purple, curTint())
+			return tok.TintTone(tok.Accent.Purple, readTint())
 		}
-		return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, labelKey, toneFn, glyph)
+		return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, labelKey, toneFn, glyph)
 	}
 
 	// Dynamic tone switches between dot-based Active and icon-based Family badges.
 	host := ui.Row().Style(s.NoShrink(true))
 	if countDyn {
-		host.Hidden(func() bool { return curCount() <= 0 })
+		host.Hidden(func() bool { return readCount() <= 0 })
 	}
 	host.Children(func() {
-		mount.Keyed(curTone, func(wt SessionWorkerBadgeTone) {
+		mount.Keyed(readTone, func(wt SessionWorkerBadgeTone) {
 			var glyph *ui.SVG
 			labelKey := "sessionWorkersActive"
 			if wt == SessionWorkerFamily {
@@ -292,9 +236,9 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 				if wt == SessionWorkerFamily {
 					return tok.Status.Neutral
 				}
-				return tok.TintTone(tok.Accent.Purple, curTint())
+				return tok.TintTone(tok.Accent.Purple, readTint())
 			}
-			renderSessionCountBadge(c, curCount, false, curMax, curLabel, labelKey, toneFn, glyph)
+			renderSessionCountBadge(c, readCount, false, readMax, readLabel, labelKey, toneFn, glyph)
 		})
 	})
 	return host
@@ -408,41 +352,16 @@ type SessionRunningBadgeOptions struct {
 func SessionRunningBadge(o SessionRunningBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
-	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
+	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, _, _ := readers.Initial(o.Tint, o.TintFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
 
-	curCount := func() int {
-		if countDyn {
-			return readCount()
-		}
-		return initCount
-	}
-	curMax := func() int {
-		if maxDyn {
-			return readMax()
-		}
-		return initMax
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-	curTint := func() theme.Tint {
-		if tintDyn {
-			return readTint()
-		}
-		return initTint
-	}
-
-	return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
-		return tok.TintTone(tok.Status.Info, curTint())
+	return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
+		return tok.TintTone(tok.Status.Info, readTint())
 	}, nil)
 }
 
@@ -465,33 +384,14 @@ type SessionShellBadgeOptions struct {
 func SessionShellBadge(o SessionShellBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
-	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
 
-	curCount := func() int {
-		if countDyn {
-			return readCount()
-		}
-		return initCount
-	}
-	curMax := func() int {
-		if maxDyn {
-			return readMax()
-		}
-		return initMax
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-
-	return renderSessionCountBadge(c, curCount, countDyn, curMax, curLabel, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
+	return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
 		return tok.Status.Neutral
 	}, icons.Terminal())
 }
@@ -513,27 +413,14 @@ type SessionWorktreeOptions struct {
 // that a session belongs to a standalone worktree.
 func SessionWorktreeBadge(o SessionWorktreeOptions) ui.Element {
 	c := ui.Current()
-	readBranch, branchDyn, initBranch := readers.InitialString(o.Branch, o.BranchFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-
-	curBranch := func() string {
-		if branchDyn {
-			return readBranch()
-		}
-		return initBranch
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
+	readBranch, _, _ := readers.InitialString(o.Branch, o.BranchFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 
 	labelMemo := ui.NewMemo(func() string {
-		if lbl := curLabel(); lbl != "" {
+		if lbl := readLabel(); lbl != "" {
 			return lbl
 		}
-		if branch := strings.TrimSpace(curBranch()); branch != "" {
+		if branch := strings.TrimSpace(readBranch()); branch != "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktreeBranch", map[string]any{"branch": branch})
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktree", nil)

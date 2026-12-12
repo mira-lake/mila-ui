@@ -820,7 +820,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 				// is awaiting visual commit. Clears the pending request immediately on
 				// the frame that paints the target row so later data updates never
 				// re-steal the user's manual scroll position.
-				ui.Show(state.revealIssuedSig.Get, func() {
+				ui.Show(state.revealIssuedSig, func() {
 					reqGen := state.revealGen
 					revealProbe := ui.Box().
 						Style(paintutil.ProbeStyle).
@@ -861,7 +861,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 				// Mount a short-lived focus probe only while Focus() is pending so
 				// focus delivery waits for committed layout (respecting same-turn
 				// Hidden/Invisible changes) and tears down immediately once delivered.
-				ui.Show(state.focusPendingSig.Get, func() {
+				ui.Show(state.focusPendingSig, func() {
 					focusProbe := ui.Box().
 						Style(s.Position(s.Absolute), s.Size(1), s.Disabled(s.Size(0))).
 						PassThrough(true).

@@ -254,7 +254,7 @@ func renderTextPanelBody(
 					return s.PlaceholderColor(d.tokens.Get().Text.Muted)
 				}))
 
-				ui.Show(showShifted.Get, func() {
+				ui.Show(showShifted, func() {
 					var phBox ui.Element
 					if k.multiline {
 						phBox = ui.Box().Style(
@@ -327,7 +327,7 @@ func renderTextPanelBody(
 
 			// Inline validation alert row associated with the editor.
 			hasErr := ui.NewMemo(func() bool { return errMemo.Get() != "" })
-			ui.Show(hasErr.Get, func() {
+			ui.Show(hasErr, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -362,7 +362,7 @@ func renderTextPanelBody(
 	showBusyRow := ui.NewMemo(func() bool {
 		return t.readBusy() && t.readBusyText() != ""
 	})
-	ui.Show(showBusyRow.Get, func() {
+	ui.Show(showBusyRow, func() {
 		ui.Row().Style(
 			s.Width(s.Fill),
 			s.Align(s.Center),

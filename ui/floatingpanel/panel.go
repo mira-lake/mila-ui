@@ -1493,7 +1493,7 @@ func mountPanelOverlay(
 			hasHeaderMemo := ui.NewMemo(func() bool { return chromeMemo.Get().HasHeader })
 
 			dlg.Children(func() {
-				ui.Show(hasHeaderMemo.Get, func() {
+				ui.Show(hasHeaderMemo, func() {
 					renderPanelHeader(d, chromeMemo, bodyScroll, isUnavailableNow, currentSession, dismiss)
 				})
 
@@ -1657,7 +1657,7 @@ func renderPanelHeader(
 
 	row.Children(func() {
 		hasIcon := ui.NewMemo(func() bool { return d.readIcon() != nil })
-		ui.Show(hasIcon.Get, func() {
+		ui.Show(hasIcon, func() {
 			badge := ui.Box().
 				Style(
 					s.Shrink(0),
@@ -1706,7 +1706,7 @@ func renderPanelHeader(
 
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			hasTitle := ui.NewMemo(func() bool { return d.readTitle() != "" })
-			ui.Show(hasTitle.Get, func() {
+			ui.Show(hasTitle, func() {
 				ui.Text(d.readTitle).Style(
 					s.FontWeight(600),
 					s.LineHeight(1.3),
@@ -1718,7 +1718,7 @@ func renderPanelHeader(
 				)
 			})
 			hasSub := ui.NewMemo(func() bool { return d.readSubtitle() != "" })
-			ui.Show(hasSub.Get, func() {
+			ui.Show(hasSub, func() {
 				ui.Text(d.readSubtitle).Style(
 					s.LineHeight(1.35),
 					s.SingleLine(true),
@@ -1729,7 +1729,7 @@ func renderPanelHeader(
 		})
 
 		showClose := ui.NewMemo(d.readShowClose)
-		ui.Show(showClose.Get, func() {
+		ui.Show(showClose, func() {
 			closeLabel := func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "floatingPanelClose", nil)
 			}

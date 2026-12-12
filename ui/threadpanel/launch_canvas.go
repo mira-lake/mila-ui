@@ -285,7 +285,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		backdrop.Hexagon(backdrop.HexagonOptions{NoEdgeFade: true, DismissedReader: active, ExitStyle: o.ExitStyle, ExitOriginX: 0.5, ExitOriginYReader: origin, ExitDuration: exitDur, ReduceMotionReader: reduced}, func() {
 			ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 				if o.SessionView != nil {
-					ui.Show(active.Get, func() {
+					ui.Show(active, func() {
 						alpha := func() float32 {
 							return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
 						}

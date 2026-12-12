@@ -140,13 +140,6 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.Source[PageOptions](o)
 
-	getOpts := func() PageOptions {
-		if optsDyn {
-			return readOpts()
-		}
-		return initOpts
-	}
-
 	root := button.ActionGroup().Style(
 		s.Width(s.Fill),
 		s.Justify(s.SpaceBetween),
@@ -162,7 +155,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 		}
 	}
 
-	probe := attachDisabledProbe(root, true, func() bool { return getOpts().Disabled }, nil)
+	probe := attachDisabledProbe(root, true, func() bool { return readOpts().Disabled }, nil)
 	tokens := probe.Tokens()
 
 	planFor := func(opts PageOptions, inheritedDis bool) tablecore.PaginationPlan {
@@ -180,13 +173,13 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 	}
 
 	planMemo := ui.NewMemo(func() tablecore.PaginationPlan {
-		return planFor(getOpts(), probe.Get())
+		return planFor(readOpts(), probe.Get())
 	})
 
 	root.Children(func() {
 		ui.Row().Style(s.Align(s.Center), s.Gap(8), s.Wrap(true)).Children(func() {
 			ui.Text(func() string {
-				opts := getOpts()
+				opts := readOpts()
 				plan := planMemo.Get()
 				statusKey := "paginationStatusTotal"
 				if plan.TotalUnknown {
@@ -203,7 +196,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 				return s.Of(s.FontFeatures("tnum"), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
 			}))
 
-			busyMemo := ui.NewMemo(func() bool { return getOpts().Busy })
+			busyMemo := ui.NewMemo(func() bool { return readOpts().Busy })
 			ui.Show(busyMemo, func() {
 				ui.Text(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationLoading", nil)
@@ -221,7 +214,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 					func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paginationPrevious", nil) },
 					button.Options{
 						Style: button.Style{
-							BusyFunc:     func() bool { return getOpts().Busy },
+							BusyFunc:     func() bool { return readOpts().Busy },
 							DisabledFunc: func() bool { return planMemo.Get().PreviousDisabled },
 						},
 					},
@@ -231,7 +224,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 					if prevBlocked() {
 						return
 					}
-					opts := ui.Untrack(getOpts)
+					opts := ui.Untrack(readOpts)
 					plan := planFor(opts, probe.Peek())
 					if plan.CanPrevious && opts.OnPrevious != nil {
 						opts.OnPrevious()
@@ -249,7 +242,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 				},
 				button.Options{
 					Style: button.Style{
-						BusyFunc:     func() bool { return getOpts().Busy },
+						BusyFunc:     func() bool { return readOpts().Busy },
 						DisabledFunc: func() bool { return planMemo.Get().NextDisabled },
 					},
 				},
@@ -259,7 +252,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 				if nextBlocked() {
 					return
 				}
-				opts := ui.Untrack(getOpts)
+				opts := ui.Untrack(readOpts)
 				plan := planFor(opts, probe.Peek())
 				if plan.CanNext && opts.OnNext != nil {
 					opts.OnNext()
@@ -308,18 +301,11 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	c := ui.Current()
 	readOpts, optsDyn, initOpts := readers.Source[PageNavOptions](o)
 
-	getOpts := func() PageNavOptions {
-		if optsDyn {
-			return readOpts()
-		}
-		return initOpts
-	}
-
 	root := ui.Row().
 		Style(s.NoShrink(true), s.Align(s.Center), s.Gap(tablecore.PageNavSlotGap)).
 		Role(ui.RoleNavigation).
 		Label(func() string {
-			opts := getOpts()
+			opts := readOpts()
 			if opts.Label != "" {
 				return opts.Label
 			}
@@ -347,12 +333,12 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 		}
 	}
 
-	probe := attachDisabledProbe(root, true, func() bool { return getOpts().Disabled }, nil)
+	probe := attachDisabledProbe(root, true, func() bool { return readOpts().Disabled }, nil)
 	tokens := probe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(func() bool { return getOpts().ReduceMotion })
+	reduced := motion.Reduced(func() bool { return readOpts().ReduceMotion })
 
 	planFor := func(opts PageNavOptions, inheritedDis bool) tablecore.PageNavPlan {
 		return tablecore.ResolvePageNav(tablecore.PageNavInput{
@@ -365,7 +351,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	}
 
 	planMemo := ui.NewMemo(func() tablecore.PageNavPlan {
-		return planFor(getOpts(), probe.Get())
+		return planFor(readOpts(), probe.Get())
 	})
 
 	initPlan := planMemo.Peek()
@@ -413,7 +399,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 			reduced:   reduced.Get(),
 			winHidden: winHidden.Get(),
 			inView:    inView.Get(),
-			disabled:  getOpts().Disabled || probe.Get(),
+			disabled:  readOpts().Disabled || probe.Get(),
 			rtl:       rtlReader.Get(),
 		}
 	}, func(next, _ motionSnap) {
@@ -486,7 +472,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	layoutMemo := ui.NewMemo(func() layoutSnap {
 		plan := planMemo.Get()
 		bx := beltAnim.Get()
-		dis := getOpts().Disabled || probe.Get()
+		dis := readOpts().Disabled || probe.Get()
 		out := layoutSnap{plan: plan, beltX: bx, disabled: dis}
 		if !plan.Empty {
 			out.transitN, out.windowN = tablecore.LayoutPageNavSlots(plan, bx, dis, &out.transit, &out.window)
@@ -519,7 +505,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	}, slices.Equal)
 
 	dispatchAction := func(kind tablecore.PageNavActionKind, target int) {
-		opts := ui.Untrack(getOpts)
+		opts := ui.Untrack(readOpts)
 		plan := planFor(opts, probe.Peek())
 		if next, ok := tablecore.ResolvePageNavAction(plan, kind, target); ok && opts.OnPageChange != nil {
 			opts.OnPageChange(next)
@@ -541,7 +527,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 				},
 				func() bool { return planMemo.Get().PrevDisabled },
 				func() bool { return planMemo.Get().PrevDim },
-				func() bool { return reduced.Get() || winHidden.Get() || getOpts().Disabled || probe.Get() },
+				func() bool { return reduced.Get() || winHidden.Get() || readOpts().Disabled || probe.Get() },
 				probe,
 				func() { dispatchAction(tablecore.PageNavPrevious, 0) },
 			)
@@ -565,7 +551,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 					s.ZIndex(-1),
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						dis := getOpts().Disabled || probe.Get()
+						dis := readOpts().Disabled || probe.Get()
 						bg, border := tok.Surface.Raised, tok.Border.Control
 						if dis {
 							bg, border = tok.Disabled.Surface, tok.Disabled.Border
@@ -686,7 +672,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 								Pill:             true,
 								SelectedFunc:     func() bool { return slotMemo.Get().Active },
 								DisabledFunc:     func() bool { return !planMemo.Get().Interactive },
-								ReduceMotionFunc: func() bool { return reduced.Get() || winHidden.Get() || getOpts().Disabled || probe.Get() },
+								ReduceMotionFunc: func() bool { return reduced.Get() || winHidden.Get() || readOpts().Disabled || probe.Get() },
 							},
 						})
 						btn.Style(
@@ -702,7 +688,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 							s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
 								slot := slotMemo.Get()
-								dis := getOpts().Disabled || probe.Get()
+								dis := readOpts().Disabled || probe.Get()
 								interactive := planMemo.Get().Interactive
 								base := s.FontSize(pageNavFontSize(slot.FontTier, tok.Typography))
 								if slot.Active {
@@ -776,7 +762,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 				},
 				func() bool { return planMemo.Get().NextDisabled },
 				func() bool { return planMemo.Get().NextDim },
-				func() bool { return reduced.Get() || winHidden.Get() || getOpts().Disabled || probe.Get() },
+				func() bool { return reduced.Get() || winHidden.Get() || readOpts().Disabled || probe.Get() },
 				probe,
 				func() { dispatchAction(tablecore.PageNavNext, 0) },
 			)
@@ -874,10 +860,7 @@ func StyleTreeRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Elem
 		s.BorderWidth(1),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			sel := initSel
-			if selDyn {
-				sel = readSel()
-			}
+			sel := readSel()
 			base := s.Radius(tok.Radius.Control)
 			if sel {
 				return s.Of(

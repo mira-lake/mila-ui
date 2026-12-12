@@ -157,24 +157,11 @@ func SessionStatusTextIn(c *ui.Context, tone SessionTone) string {
 func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui.Element {
 	c := ui.Current()
 	readProg, progDyn, initProg := readers.MemoString(program)
-	readUnread, unreadDyn, initUnread := readers.MemoBool(unread)
-
-	curProg := func() string {
-		if progDyn {
-			return readProg()
-		}
-		return initProg
-	}
-	curUnread := func() bool {
-		if unreadDyn {
-			return readUnread()
-		}
-		return initUnread
-	}
+	readUnread, _, _ := readers.MemoBool(unread)
 
 	labelMemo := ui.NewMemo(func() string {
-		p := curProg()
-		if curUnread() {
+		p := readProg()
+		if readUnread() {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionProgramUnread", map[string]any{"program": p})
 		}
 		return p
@@ -193,7 +180,7 @@ func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui
 	tokens := probe.Tokens()
 
 	toneFor := func(tok *theme.Tokens) theme.Tone {
-		if curUnread() {
+		if readUnread() {
 			return tok.TintTone(tok.Accent.Green, theme.Tint{})
 		}
 		return tok.Status.Neutral
@@ -217,7 +204,7 @@ func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui
 			}),
 		)
 		if progDyn {
-			ui.Text(curProg).Style(txtStyle).AccessHidden(true)
+			ui.Text(readProg).Style(txtStyle).AccessHidden(true)
 		} else {
 			ui.Text(initProg).Style(txtStyle).AccessHidden(true)
 		}
@@ -237,65 +224,22 @@ const sessionPulsePeriod = 2200 * time.Millisecond
 // and unknown/reconnecting uses a neutral spinning arc (static when paused).
 func SessionStatusDot(o SessionStatusOptions) ui.Element {
 	c := ui.Current()
-	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
-	readUnread, unreadDyn, initUnread := readers.InitialBool(o.Unread, o.UnreadFunc)
+	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
+	readUnread, _, _ := readers.InitialBool(o.Unread, o.UnreadFunc)
 	readPaused, pausedDyn, initPaused := readers.InitialBool(o.QueuePaused, o.QueuePausedFunc)
 	readReserve, reserveDyn, initReserve := readers.InitialBool(o.ReservePauseSlot, o.ReservePauseSlotFunc)
-	readSem, semDyn, initSem := readers.Initial(o.Semantics, o.SemanticsFunc)
-	readSat, satDyn, initSat := readers.Initial(o.Saturation, o.SaturationFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readSem, _, _ := readers.Initial(o.Semantics, o.SemanticsFunc)
+	readSat, _, _ := readers.Initial(o.Saturation, o.SaturationFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
-	curTone := func() SessionTone {
-		if toneDyn {
-			return readTone()
-		}
-		return initTone
-	}
-	curUnread := func() bool {
-		if unreadDyn {
-			return readUnread()
-		}
-		return initUnread
-	}
-	curPaused := func() bool {
-		if pausedDyn {
-			return readPaused()
-		}
-		return initPaused
-	}
-	curReserve := func() bool {
-		if reserveDyn {
-			return readReserve()
-		}
-		return initReserve
-	}
-	curSem := func() SessionDotSemantics {
-		if semDyn {
-			return readSem()
-		}
-		return initSem
-	}
-	curSat := func() SessionDotSaturation {
-		if satDyn {
-			return readSat()
-		}
-		return initSat
-	}
-	curLabel := func() string {
-		if labelDyn {
-			return readLabel()
-		}
-		return initLabel
-	}
-
 	labelMemo := ui.NewMemo(func() string {
-		rawTone := curTone()
-		unread := curUnread()
-		paused := curPaused()
+		rawTone := readTone()
+		unread := readUnread()
+		paused := readPaused()
 		effTone := sessionEffectiveTone(rawTone, unread)
-		custom := curLabel()
+		custom := readLabel()
 		label := custom
 		if label == "" {
 			label = SessionStatusTextIn(c, effTone)
@@ -314,7 +258,7 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 	if pausedDyn || reserveDyn {
 		dot.Style(s.Dynamic(func() s.Attr {
 			w := float32(12)
-			if curPaused() || curReserve() {
+			if readPaused() || readReserve() {
 				w = 28
 			}
 			return s.Of(s.Width(w), s.Height(14))
@@ -339,11 +283,11 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 
 	initEff := false
 	ui.Effect(func() {
-		_ = curTone()
-		_ = curUnread()
-		_ = curPaused()
-		_ = curSem()
-		_ = curSat()
+		_ = readTone()
+		_ = readUnread()
+		_ = readPaused()
+		_ = readSem()
+		_ = readSat()
 		_ = tokens.Get()
 		_ = reduced.Get()
 		_ = pace.Get()
@@ -355,11 +299,11 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 	})
 
 	canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-		rawTone := ui.Untrack(curTone)
-		unread := ui.Untrack(curUnread)
-		paused := ui.Untrack(curPaused)
-		sem := ui.Untrack(curSem)
-		sat := ui.Untrack(curSat)
+		rawTone := ui.Untrack(readTone)
+		unread := ui.Untrack(readUnread)
+		paused := ui.Untrack(readPaused)
+		sem := ui.Untrack(readSem)
+		sat := ui.Untrack(readSat)
 		rtl := rtlReader.Peek()
 		tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 

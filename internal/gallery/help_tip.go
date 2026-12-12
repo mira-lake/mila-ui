@@ -258,7 +258,7 @@ func renderHelpTipShortcutsShowcase(d *helpTipShortcutsDemo, compact bool) {
 
 		// Optional inline card anatomy preview using helptip.RenderContent directly.
 
-		ui.Show(d.ShowInline.Get, func() {
+		ui.Show(d.ShowInline, func() {
 			specimen := ui.Column().Style(style.Width(280), style.MaxWidth(style.Percent(100)), style.Overflow(style.Clip))
 			specimen.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 			specimen.Children(func() {

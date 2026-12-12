@@ -42,7 +42,7 @@ func StableValue(o ValueOptions) ui.Element {
 	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
 	readQuality, qualityDyn, initQuality := readers.InitialString(o.Quality, o.QualityFunc)
 	readKnown, knownDyn, initKnown := readers.InitialBool(o.Known, o.KnownFunc)
-	readMinW, minWDyn, initMinW := readers.Initial(o.MinWidth, o.MinWidthFunc)
+	readMinW, _, _ := readers.Initial(o.MinWidth, o.MinWidthFunc)
 
 	col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	probe := attachHostProbe(col, false, nil, nil)
@@ -59,10 +59,7 @@ func StableValue(o ValueOptions) ui.Element {
 
 		valStyle := s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			minW := initMinW
-			if minWDyn {
-				minW = readMinW()
-			}
+			minW := readMinW()
 			return s.Of(
 				s.MinWidth(minW),
 				s.FontSize(tok.Typography.Section),

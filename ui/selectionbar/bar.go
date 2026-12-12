@@ -419,7 +419,7 @@ func Bar(o Options) ui.Element {
 		canAnimateContent := ui.NewMemo(func() bool {
 			return inView.Get() && !winHidden.Get() && winActive.Get() && !probe.getDisabled()
 		})
-		ui.Show(mountedSig.Get, func() {
+		ui.Show(mountedSig, func() {
 			buildBar(c, tokens, snapSig, exitingSig, reduced, canAnimateContent, probe, readCount, readActions, o, yAnim, scaleAnim, opacityAnim)
 		})
 	})

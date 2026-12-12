@@ -396,7 +396,7 @@ func buildEditor(
 
 	readScope, scopeDyn, initScope := readers.InitialString(o.Scope, o.ScopeFunc)
 	readRevision, revDyn, initRev := readers.Initial(o.Revision, o.RevisionFunc)
-	readStacked, stackedDyn, initStacked := readers.InitialBool(o.Stacked, o.StackedFunc)
+	readStacked, _, _ := readers.InitialBool(o.Stacked, o.StackedFunc)
 	readOwnDisabled, ownDisDyn, initOwnDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	readMenuStyle, _, _ := readers.Initial(o.MenuStyle, o.MenuStyleFunc)
 	readLabels, _, _ := readers.Initial(o.Labels, o.LabelsFunc)
@@ -468,10 +468,7 @@ func buildEditor(
 	// Track layout width cleanly via native Element.Size() without DrawOver loops.
 	rootSize := root.Size()
 	narrowMemo := ui.NewMemo(func() bool {
-		stacked := initStacked
-		if stackedDyn {
-			stacked = readStacked()
-		}
+		stacked := readStacked()
 		return filtercore.IsNarrow(stacked, rootSize.Get().Width)
 	})
 	env.readNarrow = narrowMemo.Get

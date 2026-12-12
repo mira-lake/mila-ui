@@ -475,7 +475,7 @@ func renderCollabChildSessionsSection(state *CollaborationState, members []Colla
 				if childCount == 0 && open != nil && *open {
 					continue
 				}
-				ui.Show(expanded.Get, func() {
+				ui.Show(expanded, func() {
 					group := ui.Column().Children(func() {
 						for i, child := range visibleKids {
 							cm := members[child.Entry.Index]
@@ -682,7 +682,7 @@ func renderCollabCompletedSection(state *CollaborationState, members []CollabMem
 				},
 			}).Key("completed-toggle").Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.Padding(0, collabRowPadX)).
 				Expanded(expanded), func() { state.hoverScope.Close(); expanded.Set(!expanded.Peek()) })
-			ui.Show(expanded.Get, func() {
+			ui.Show(expanded, func() {
 				tree := ui.Column().Key("completed-tree").Role(ui.RoleTree).FocusGroup(ui.Vertical)
 				tree.Label(headerText).Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Gap(theme.SpaceHairline)).
 					Style(panelGroupTransition(reduced)).

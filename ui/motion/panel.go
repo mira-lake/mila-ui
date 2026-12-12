@@ -828,7 +828,7 @@ func buildOverlayPanelReveal[V ui.BoolValue](
 				})
 			}
 			if o.UnmountOnClose {
-				ui.Show(visible.Get, mountContent)
+				ui.Show(visible, mountContent)
 			} else {
 				mountContent()
 			}
@@ -1155,7 +1155,7 @@ func buildPushPanelReveal[V ui.BoolValue](
 				})
 			}
 			if o.UnmountOnClose {
-				ui.Show(visible.Get, mountContent)
+				ui.Show(visible, mountContent)
 			} else {
 				mountContent()
 			}

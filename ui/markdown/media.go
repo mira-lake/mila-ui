@@ -767,7 +767,7 @@ func mountImagePreviewDialog(
 		})
 		hasPicMemo := ui.NewMemo(func() bool { return metricsMemo.Get().hasPic })
 
-		ui.Show(hasPicMemo.Get, func() {
+		ui.Show(hasPicMemo, func() {
 			setScale := func(next float32) {
 				if !current() {
 					return
@@ -895,7 +895,7 @@ func mountImagePreviewDialog(
 			_ = revSig.Get()
 			return p.request == request && p.item.OnDownload != nil
 		})
-		ui.Show(hasDownload.Get, func() {
+		ui.Show(hasDownload, func() {
 			dlBtn := button.Button(
 				func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaDownloadOriginal", nil) },
 				button.Options{},

@@ -558,11 +558,11 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 				}
 				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Align(style.Center)).Children(func() {
 					ui.Text(controlMenuCopy(locale, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(func() float32 { return tok.Get().Typography.Label }), style.TextColor(func() style.Color { return tok.Get().Text.Primary }), style.SingleLine(true), style.Ellipsis("…"))
-					ui.Show(d.ShowAgentKind.Get, func() {
+					ui.Show(d.ShowAgentKind, func() {
 						ui.Text(strings.ToUpper(it.Kind)).Style(micro, style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.SingleLine(true))
 					})
 					if it.HasPR {
-						ui.Show(d.ShowPR.Get, func() {
+						ui.Show(d.ShowPR, func() {
 							ui.Icon(icons.GitPullRequest()).Style(style.Size(12), style.TextColor(func() style.Color { return tok.Get().Status.Info.Text })).AccessHidden(true)
 						})
 					}
@@ -571,10 +571,10 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 							status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: it.Subtasks, Tint: theme.TintPercent(60)})
 						})
 					}
-					ui.Show(d.ShowUpdated.Get, func() {
+					ui.Show(d.ShowUpdated, func() {
 						ui.Textf("%dm", it.UpdatedMin).Style(micro, style.FontFeatures("tnum"), muted, style.SingleLine(true))
 					})
-					ui.Show(d.ShowStatus.Get, func() {
+					ui.Show(d.ShowStatus, func() {
 						status.SessionStatusDot(status.SessionStatusOptions{Tone: it.Tone, ReduceMotion: true})
 					})
 				})

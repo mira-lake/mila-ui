@@ -198,10 +198,10 @@ func sentCall(state *State, o Options) ui.Element {
 		mountHeaderMeta := func() {
 			showAtt := ui.NewMemo(func() bool { return readObs().Attention })
 			showUnread := ui.NewMemo(func() bool { return readObs().Unread })
-			ui.Show(showAtt.Get, func() {
+			ui.Show(showAtt, func() {
 				renderAttentionChip(tokens, func() string { return labelsMemo.Get().Waiting })
 			})
-			ui.Show(showUnread.Get, func() {
+			ui.Show(showUnread, func() {
 				ui.Box().Role(ui.RoleStatus).
 					Label(func() string { return labelsMemo.Get().Unread }).
 					Tooltip(func() string { return labelsMemo.Get().Unread }).
@@ -263,7 +263,7 @@ func sentCall(state *State, o Options) ui.Element {
 
 		heading.Detail = func() {
 			hasTitle := ui.NewMemo(func() bool { return readAttempt().Title != "" })
-			ui.Show(hasTitle.Get, func() {
+			ui.Show(hasTitle, func() {
 				ui.Text(func() string { return readAttempt().Title }).Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -296,7 +296,7 @@ func sentCall(state *State, o Options) ui.Element {
 				showDetails := ui.NewMemo(func() bool {
 					return readActions().Details != "" && readActions().OnIntent != nil
 				})
-				ui.Show(showDetails.Get, func() {
+				ui.Show(showDetails, func() {
 					mountIntentAction(
 						&alive,
 						OpenDetails,

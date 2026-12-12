@@ -328,12 +328,12 @@ func mountReviewState(d reviewStateDeps) {
 		})
 
 	// Source-change notice when Reader is not visibly showing the merged notice.
-	ui.Show(showNoticeMemo.Get, func() {
+	ui.Show(showNoticeMemo, func() {
 		sourceChangedNotice(c)
 	})
 
 	// Empty state message.
-	ui.Show(isEmptyMemo.Get, func() {
+	ui.Show(isEmptyMemo, func() {
 		ui.Text(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationEmpty", nil)
 		}).Style(
@@ -401,7 +401,7 @@ func mountReviewState(d reviewStateDeps) {
 	submitDisMemo := ui.NewMemo(func() bool {
 		return !validMemo.Get() || !eligibleMemo.Get() || !hasOnSubmitMemo.Get()
 	})
-	ui.Show(notReadOnlyMemo.Get, func() {
+	ui.Show(notReadOnlyMemo, func() {
 		submitBtn := button.Button(func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationSubmit", nil)
 		}, button.Options{
@@ -603,7 +603,7 @@ func mountReviewCard(
 						})
 				}
 
-				ui.Show(validMemo.Get, func() {
+				ui.Show(validMemo, func() {
 					quoteBtn := ui.ButtonBase().
 						Key("quote-valid").
 						Label(sourceLabel).
@@ -635,7 +635,7 @@ func mountReviewCard(
 				})
 
 				notValidMemo := ui.NewMemo(func() bool { return !validMemo.Get() })
-				ui.Show(notValidMemo.Get, func() {
+				ui.Show(notValidMemo, func() {
 					// The historical quote is information, not a disabled action.
 					ui.Column().
 						Key("quote-historical").
@@ -680,7 +680,7 @@ func mountReviewCard(
 					st.toggleExpanded(noteID)
 				})
 
-				ui.Show(notReadOnlyMemo.Get, func() {
+				ui.Show(notReadOnlyMemo, func() {
 					removeBtn := button.IconButton(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationRemove", nil)
 					}, icons.X(), button.Style{
@@ -768,7 +768,7 @@ func mountReviewCard(
 			return notEditingMemo.Get() && !d.readReadOnly()
 		})
 
-		ui.Show(showReadOnlyText.Get, func() {
+		ui.Show(showReadOnlyText, func() {
 			ui.Text(displayComment).
 				Selectable().
 				Style(
@@ -780,7 +780,7 @@ func mountReviewCard(
 				)
 		})
 
-		ui.Show(showReadButton.Get, func() {
+		ui.Show(showReadButton, func() {
 			reading := ui.ButtonBase().
 				Key("read-comment").
 				Label(noteLabel).

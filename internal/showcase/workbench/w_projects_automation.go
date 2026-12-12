@@ -114,7 +114,7 @@ func (f *projectConfig) scopeCard() {
 			ModifiedFunc: overridden.Get,
 		}, func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceTight), s.NoShrink(true)).Children(func() {
-				ui.Show(overridden.Get, func() {
+				ui.Show(overridden, func() {
 					reset := button.Button(wbText(locale, "恢复继承", "Reset to inherited"), button.Options{
 						Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Compact, ReduceMotion: f.reduced},
 					})

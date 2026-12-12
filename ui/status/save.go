@@ -66,10 +66,7 @@ func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Ele
 	readDetail, detailDyn, initDetail := readers.MemoString(detail)
 
 	labelFn := func() string {
-		st := initState
-		if stateDyn {
-			st = readState()
-		}
+		st := readState()
 		return saveStateLabel(i18n.ResolveLocaleIn(c), st)
 	}
 
@@ -85,10 +82,7 @@ func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Ele
 	col.Children(func() {
 		ui.Text(labelFn).Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			st := initState
-			if stateDyn {
-				st = readState()
-			}
+			st := readState()
 			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(saveStateColor(tok, st)))
 		}))
 		if detailDyn {

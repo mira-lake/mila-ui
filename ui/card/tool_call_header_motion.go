@@ -239,7 +239,7 @@ func mountToolHeaderActivity(
 			return !readRecapBeam() && readRetryField() && visualBusyMemo.Get()
 		})
 		head.Children(func() {
-			ui.Show(retryActive.Get, func() {
+			ui.Show(retryActive, func() {
 				button.RetryFieldWithMotion(fieldLayer(), fieldReduced.Get)
 			})
 		})
@@ -252,7 +252,7 @@ func mountToolHeaderActivity(
 				return !readRecapBeam() && readCompactionField() && !readRetryField()
 			})
 			head.Children(func() {
-				ui.Show(compActive.Get, func() {
+				ui.Show(compActive, func() {
 					button.SummaryFieldWithMotion(fieldLayer(), visualBusyMemo.Get, fieldReduced.Get)
 				})
 			})

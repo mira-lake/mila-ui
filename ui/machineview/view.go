@@ -414,11 +414,11 @@ func View(state *State, o Options) ui.Element {
 		}
 
 		body.Children(func() {
-			ui.Show(showHeaderMemo.Get, func() {
+			ui.Show(showHeaderMemo, func() {
 				renderFleetHeader(c, tokens, titleMemo, readSubtitle, summaryMemo, dictMemo, o.HeaderActions, stateGenSig, actionsGuard, liveState, liveDisabled, probe)
 			})
 
-			ui.Show(showLegendMemo.Get, func() {
+			ui.Show(showLegendMemo, func() {
 				status.BarLegend(status.BarLegendOptions{
 					StatusesFunc: readStatuses,
 					CountsFunc:   func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
@@ -432,7 +432,7 @@ func View(state *State, o Options) ui.Element {
 				})
 			})
 
-			ui.Show(showEmptyMemo.Get, func() {
+			ui.Show(showEmptyMemo, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -451,7 +451,7 @@ func View(state *State, o Options) ui.Element {
 				})
 			})
 
-			ui.Show(hasMachinesMemo.Get, func() {
+			ui.Show(hasMachinesMemo, func() {
 				ui.Column().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -490,7 +490,7 @@ func View(state *State, o Options) ui.Element {
 				})
 			})
 
-			ui.Show(showFooterMemo.Get, func() {
+			ui.Show(showFooterMemo, func() {
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -568,7 +568,7 @@ func renderFleetHeader(
 					return s.Of(s.FontSize(tok.Typography.Section), s.TextColor(tok.Text.Primary))
 				}),
 			)
-			ui.Show(hasSubtitleMemo.Get, func() {
+			ui.Show(hasSubtitleMemo, func() {
 				ui.Text(readSubtitle).Style(
 					s.SingleLine(true),
 					s.Ellipsis("…"),
@@ -583,7 +583,7 @@ func renderFleetHeader(
 			s.Gap(theme.SpaceTight),
 			s.Align(s.Center),
 		).Children(func() {
-			ui.Show(hasMachinesMemo.Get, func() {
+			ui.Show(hasMachinesMemo, func() {
 				renderFleetHealthPill(c, summaryMemo, dictMemo)
 			})
 			if headerActions != nil {
@@ -950,7 +950,7 @@ func renderMachineGroup(
 						}),
 					)
 
-					ui.Show(hasRoleMemo.Get, func() {
+					ui.Show(hasRoleMemo, func() {
 						ui.Text(func() string { return entryMemo.Get().machine.Role }).Style(
 							s.SingleLine(true),
 							s.Ellipsis("…"),
@@ -991,7 +991,7 @@ func renderMachineGroup(
 						s.Gap(theme.SpaceTight),
 						s.Align(s.Center),
 					).AccessHidden(true).Children(func() {
-						ui.Show(hasAffectedMemo.Get, func() {
+						ui.Show(hasAffectedMemo, func() {
 							ui.Text(func() string {
 								return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewIssueCount", map[string]any{
 									"count": healthMemo.Get().affected,
@@ -1008,7 +1008,7 @@ func renderMachineGroup(
 							)
 						})
 
-						ui.Show(hasDetailMemo.Get, func() {
+						ui.Show(hasDetailMemo, func() {
 							ui.Text(func() string { return entryMemo.Get().machine.Detail }).Style(
 								s.FontFeatures("tnum"),
 								s.SingleLine(true),
@@ -1108,7 +1108,7 @@ func renderMachineGroup(
 			// When collapsed and services align (or SummarySegments was provided),
 			// render a full-width slim synthesized worst-case rollup bar directly
 			// beneath the header row so every time slot spans 100% width.
-			ui.Show(compactRollupMemo.Get, func() {
+			ui.Show(compactRollupMemo, func() {
 				rollupWrap = ui.Box().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -1140,7 +1140,7 @@ func renderMachineGroup(
 			})
 		})
 
-		ui.Show(showBodyMemo.Get, func() {
+		ui.Show(showBodyMemo, func() {
 			bodyDisabledMemo := ui.NewMemo(func() bool {
 				return !openMemo.Get() || effDisabled.Get()
 			})
@@ -1176,7 +1176,7 @@ func renderMachineGroup(
 				)
 				innerSize = inner.Size()
 				inner.Children(func() {
-					ui.Show(noServicesMemo.Get, func() {
+					ui.Show(noServicesMemo, func() {
 						ui.Row().Style(
 							s.Width(s.Fill),
 							s.MinWidth(0),
@@ -1199,7 +1199,7 @@ func renderMachineGroup(
 						})
 					})
 
-					ui.Show(hasServicesMemo.Get, func() {
+					ui.Show(hasServicesMemo, func() {
 						ui.For(svcKeysMemo.Get, func(sk string) string { return sk }, func(sk string) {
 							renderServiceRow(
 								sk,
@@ -1331,7 +1331,7 @@ func renderServiceRow(
 				paintutil.PrimaryLabel(tokens),
 			)
 
-			ui.Show(hasRoleMemo.Get, func() {
+			ui.Show(hasRoleMemo, func() {
 				ui.Text(func() string { return entryMemo.Get().service.Role }).Style(
 					s.SingleLine(true),
 					s.Ellipsis("…"),
@@ -1343,7 +1343,7 @@ func renderServiceRow(
 
 			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 
-			ui.Show(hasUptimeMemo.Get, func() {
+			ui.Show(hasUptimeMemo, func() {
 				ui.Text(func() string { return entryMemo.Get().service.Uptime }).Style(
 					s.FontFeatures("tnum"),
 					s.SingleLine(true),

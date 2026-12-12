@@ -408,10 +408,10 @@ func plainCard(state *State, o Options) ui.Element {
 				trigger.Children(func() {
 					ui.Row().Style(s.NoShrink(true), s.Gap(4), s.Align(s.Center)).Children(func() {
 						mountPhaseMark(tokens, readObs, descriptionMemo.Get, reduced, probe.Disabled(), readOwnDisabled)
-						ui.Show(showFailedChip.Get, func() {
+						ui.Show(showFailedChip, func() {
 							renderFailedChip(tokens, func() string { return labelsMemo.Get().Failed })
 						})
-						ui.Show(showAttention.Get, func() {
+						ui.Show(showAttention, func() {
 							renderAttentionChip(tokens, func() string { return labelsMemo.Get().Waiting })
 						})
 					})
@@ -427,7 +427,7 @@ func plainCard(state *State, o Options) ui.Element {
 							paintutil.BodySize(tokens),
 						)
 
-					ui.Show(showUnread.Get, func() {
+					ui.Show(showUnread, func() {
 						ui.Box().Role(ui.RoleStatus).
 							Label(func() string { return labelsMemo.Get().Unread }).
 							Tooltip(func() string { return labelsMemo.Get().Unread }).
@@ -496,13 +496,13 @@ func plainCard(state *State, o Options) ui.Element {
 				showOrigin := ui.NewMemo(func() bool {
 					return readSide() == Received && readActions().Origin != "" && readActions().OnIntent != nil
 				})
-				ui.Show(showOrigin.Get, func() {
+				ui.Show(showOrigin, func() {
 					mountIntentAction(&alive, OpenOrigin, rawReadState, rawReadSide, rawReadAttempt, readActions, func() string { return readActions().Origin }, reduced, readOwnDisabled, syncUnavailable)
 				})
 				showDetails := ui.NewMemo(func() bool {
 					return readActions().Details != "" && readActions().OnIntent != nil
 				})
-				ui.Show(showDetails.Get, func() {
+				ui.Show(showDetails, func() {
 					mountIntentAction(&alive, OpenDetails, rawReadState, rawReadSide, rawReadAttempt, readActions, func() string { return readActions().Details }, reduced, readOwnDisabled, syncUnavailable)
 				})
 			})

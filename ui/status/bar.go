@@ -96,98 +96,32 @@ type barGeomInput struct {
 // changed segments smoothly in place by stable segment ID.
 func Bar(o BarOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readSegments, segsDyn, initSegs := readers.InitialSlice(o.Segments, o.SegmentsFunc)
-	readStatuses, statusesDyn, initStatuses := readers.InitialSlice(o.Statuses, o.StatusesFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readSegments, _, _ := readers.InitialSlice(o.Segments, o.SegmentsFunc)
+	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
 	readStart, startDyn, initStart := readers.InitialString(o.StartLabel, o.StartLabelFunc)
 	readEnd, endDyn, initEnd := readers.InitialString(o.EndLabel, o.EndLabelFunc)
-	readStyle, styleDyn, initStyle := readers.Initial(o.Style, o.StyleFunc)
-	readHeight, heightDyn, initHeight := readers.Initial(o.Height, o.HeightFunc)
-	readCompact, compactDyn, initCompact := readers.InitialBool(o.Compact, o.CompactFunc)
-	readShowLegend, showLegendDyn, initShowLegend := readers.InitialBool(o.ShowLegend, o.ShowLegendFunc)
-	readShowCounts, showCountsDyn, initShowCounts := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
+	readStyle, _, _ := readers.Initial(o.Style, o.StyleFunc)
+	readHeight, _, _ := readers.Initial(o.Height, o.HeightFunc)
+	readCompact, _, _ := readers.InitialBool(o.Compact, o.CompactFunc)
+	readShowLegend, _, _ := readers.InitialBool(o.ShowLegend, o.ShowLegendFunc)
+	readShowCounts, _, _ := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
 	readInsp, inspDyn, initInsp := readers.Initial(o.Inspection, o.InspectionFunc)
 	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	paceReader := motion.PaceOf(motion.CadenceInteractive)
 
 	curLabel := func() string {
-		lbl := initLabel
-		if labelDyn {
-			lbl = readLabel()
-		}
+		lbl := readLabel()
 		if lbl != "" {
 			return lbl
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarLabel", nil)
 	}
-	curSegments := func() []BarSegment {
-		if segsDyn {
-			return readSegments()
-		}
-		return initSegs
-	}
-	curStatuses := func() []BarStatus {
-		if statusesDyn {
-			return readStatuses()
-		}
-		return initStatuses
-	}
-	curStart := func() string {
-		if startDyn {
-			return readStart()
-		}
-		return initStart
-	}
-	curEnd := func() string {
-		if endDyn {
-			return readEnd()
-		}
-		return initEnd
-	}
-	curStyle := func() BarStyle {
-		if styleDyn {
-			return readStyle()
-		}
-		return initStyle
-	}
-	curHeight := func() float32 {
-		if heightDyn {
-			return readHeight()
-		}
-		return initHeight
-	}
-	curCompact := func() bool {
-		if compactDyn {
-			return readCompact()
-		}
-		return initCompact
-	}
-	curShowLegend := func() bool {
-		if showLegendDyn {
-			return readShowLegend()
-		}
-		return initShowLegend
-	}
-	curShowCounts := func() bool {
-		if showCountsDyn {
-			return readShowCounts()
-		}
-		return initShowCounts
-	}
-	curOwnDisabled := func() bool {
-		if disabledDyn {
-			return readDisabled()
-		}
-		return initDisabled
-	}
 
 	var localInsp BarInspection
 	curInsp := func() *BarInspection {
-		v := initInsp
-		if inspDyn {
-			v = readInsp()
-		}
+		v := readInsp()
 		if v == nil {
 			return &localInsp
 		}
@@ -201,11 +135,11 @@ func Bar(o BarOptions) ui.Element {
 	}
 
 	visualHMemo := ui.NewMemo(func() float32 {
-		return statuscore.BarHeight(curHeight(), curCompact(), curStyle() == BarStyleBlock)
+		return statuscore.BarHeight(readHeight(), readCompact(), readStyle() == BarStyleBlock)
 	})
 	hitHMemo := ui.NewMemo(func() float32 {
 		vh := visualHMemo.Get()
-		if curCompact() {
+		if readCompact() {
 			return max(vh+6, 22)
 		}
 		return max(vh+8, 26)
@@ -215,21 +149,21 @@ func Bar(o BarOptions) ui.Element {
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
-			if curCompact() {
+			if readCompact() {
 				return s.Gap(theme.SpaceMicro)
 			}
 			return s.Gap(theme.SpaceInline)
 		}),
 	)
 	if disabledDyn {
-		root.Disabled(curOwnDisabled)
+		root.Disabled(readDisabled)
 	} else if initDisabled {
 		root.Disabled(true)
 	}
 
 	// Observe ancestor disabled transitions and dynamic ui.Themed on root so both
 	// empty and populated branches recover cleanly when an ancestor re-enables.
-	rootProbe := attachHostProbe(root, true, curOwnDisabled, nil)
+	rootProbe := attachHostProbe(root, true, readDisabled, nil)
 	tokens := rootProbe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
@@ -237,7 +171,7 @@ func Bar(o BarOptions) ui.Element {
 	winTip := barWindowTooltipFor(c)
 
 	effDisabled := ui.NewMemo(func() bool {
-		own := curOwnDisabled()
+		own := readDisabled()
 		anc := rootProbe.Get()
 		return own || anc
 	})
@@ -257,11 +191,11 @@ func Bar(o BarOptions) ui.Element {
 	var statusCache barStatusCache
 	preparedMemo := ui.NewMemoFunc(func() barPrepared {
 		tok := *tokens.Get()
-		table := statusCache.get(c, tok, curStatuses())
+		table := statusCache.get(c, tok, readStatuses())
 		if usesLocalInsp() {
 			localInsp.reconcile(table.index)
 		}
-		segs := curSegments()
+		segs := readSegments()
 		n := len(segs)
 		targets := make([]s.Color, n)
 		statuses := make([]BarStatusID, n)
@@ -640,7 +574,7 @@ func Bar(o BarOptions) ui.Element {
 				})
 
 			if disabledDyn {
-				plot.Disabled(curOwnDisabled)
+				plot.Disabled(readDisabled)
 			} else if initDisabled {
 				plot.Disabled(true)
 			}
@@ -962,7 +896,7 @@ func Bar(o BarOptions) ui.Element {
 
 		// Optional endpoint labels (shown only when populated and either endpoint is non-empty).
 		hasEndpointsMemo := ui.NewMemo(func() bool {
-			return !isEmptyMemo.Get() && (curStart() != "" || curEnd() != "")
+			return !isEmptyMemo.Get() && (readStart() != "" || readEnd() != "")
 		})
 		ui.Show(hasEndpointsMemo, func() {
 			ui.Row().Key("endpoints").Style(
@@ -979,12 +913,12 @@ func Bar(o BarOptions) ui.Element {
 					paintutil.MicroCaption(tokens),
 				)
 				if startDyn {
-					ui.Text(curStart).Style(endpointStyle)
+					ui.Text(readStart).Style(endpointStyle)
 				} else {
 					ui.Text(initStart).Style(endpointStyle)
 				}
 				if endDyn {
-					ui.Text(curEnd).Style(endpointStyle)
+					ui.Text(readEnd).Style(endpointStyle)
 				} else {
 					ui.Text(initEnd).Style(endpointStyle)
 				}
@@ -992,7 +926,7 @@ func Bar(o BarOptions) ui.Element {
 		})
 
 		// Optional built-in coordinated legend.
-		showLegendMemo := ui.NewMemo(curShowLegend)
+		showLegendMemo := ui.NewMemo(readShowLegend)
 		ui.Show(showLegendMemo, func() {
 			legendOpts := BarLegendOptions{
 				Statuses:         o.Statuses,
@@ -1008,7 +942,7 @@ func Bar(o BarOptions) ui.Element {
 			}
 			legendOpts.CountsFunc = func() map[BarStatusID]int {
 				prep := preparedMemo.Get()
-				if !curShowCounts() || len(prep.segments) == 0 {
+				if !readShowCounts() || len(prep.segments) == 0 {
 					return nil
 				}
 				counts := make(map[BarStatusID]int, len(prep.table.list))

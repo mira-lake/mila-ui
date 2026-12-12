@@ -1317,7 +1317,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 			buildCompactBlockTitle(hd)
 		} else if hm.embedded {
 			hasTitle := ui.NewMemo(func() bool { return hd.readTitle() != "" })
-			ui.Show(hasTitle.Get, func() {
+			ui.Show(hasTitle, func() {
 				ui.Text(hd.readTitle).
 					Style(
 						s.MinWidth(0),
@@ -1347,7 +1347,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 				).
 				AccessHidden(true)
 			hasTitle := ui.NewMemo(func() bool { return hd.readTitle() != "" })
-			ui.Show(hasTitle.Get, func() {
+			ui.Show(hasTitle, func() {
 				ui.Text(hd.readTitle).
 					Style(
 						s.MinWidth(0),
@@ -1375,7 +1375,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 			}
 			return hm.controls && st.view.Buffer != nil && st.view.Buffer.Language() != nil
 		})
-		ui.Show(showLangMemo.Get, func() {
+		ui.Show(showLangMemo, func() {
 			langLabel := func() string {
 				_ = hd.sourceSig.Get()
 				optLang := hd.readLanguage()
@@ -1479,7 +1479,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 				findGuard = newClickGuard(find, hd.isDisNow, genFn)
 			}
 
-			ui.Show(hd.showLatest.Get, func() {
+			ui.Show(hd.showLatest, func() {
 				latestLabel := func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockLatest", nil)
 				}
@@ -1590,7 +1590,7 @@ func buildCompactBlockTitle(hd headerDeps) {
 			ReduceMotionFunc: hd.reduced.Get,
 		},
 		Content: func() {
-			ui.Show(hd.collapsedSig.Get, func() {
+			ui.Show(hd.collapsedSig, func() {
 				ui.Icon(icons.ChevronRight()).
 					Style(
 						s.Width(12),

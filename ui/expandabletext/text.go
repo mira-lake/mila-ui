@@ -415,7 +415,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			p.FillGradient(r, ui.LinearGradient{From: s.Transparent, To: bg.Alpha(st.fade), Angle: 180}, 0)
 		})
 
-		ui.Show(overflowMemo.Get, func() {
+		ui.Show(overflowMemo, func() {
 			moreMemo := ui.NewMemo(readMore)
 			lessMemo := ui.NewMemo(readLess)
 			labelMemo := ui.NewMemo(func() string {

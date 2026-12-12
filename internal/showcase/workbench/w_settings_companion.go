@@ -46,7 +46,7 @@ func (s *State) renderCompanionStageContent(locale string) {
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 					return style.Of(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(tok.Text.Secondary))
 				}))
-			ui.Show(disabled.Get, func() {
+			ui.Show(disabled, func() {
 				tag.Tag(wbText(locale, "浮层胶囊模式", "Popover only"), tag.Options{Size: tag.TagMicro}).Key("b2-mode-pill")
 			}, func() {
 				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.TagMicro, Tone: tag.TagBrand}).Key("b2-mode-pill")
@@ -55,7 +55,7 @@ func (s *State) renderCompanionStageContent(locale string) {
 		ui.Column().Key("b2-stage-mock").Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 			return style.Of(style.Width(style.Fill), style.Padding(12), style.Gap(8), style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
 		})).Children(func() {
-			ui.Show(disabled.Get, func() {
+			ui.Show(disabled, func() {
 				ui.Text(wbText(locale, "宽屏与窄屏统一收进右上角胶囊入口，对话区获得完整居中阅读宽度。", "Stays tucked into the top-right capsule so the transcript keeps full centered measure.")).
 					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary), style.LineHeight(1.48))
