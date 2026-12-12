@@ -3,20 +3,42 @@ package sidebar_test
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
+
+// hostChanges publishes edits to caller-owned slices on the window thread.
+type hostChanges struct {
+	window  *ui.Context
+	changed *ui.Signal[struct{}]
+}
+
+func (h *hostChanges) track() {
+	if h.changed == nil {
+		h.window = ui.Current()
+		h.changed = ui.NewSignal(struct{}{})
+	}
+	h.changed.Get()
+}
+func (h *hostChanges) refresh() { h.changed.Notify() }
+func (h *hostChanges) publish() { h.window.Post(h.refresh) }
 
 func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) {
 	nodes := []sidebar.SidebarNode{
 		{ID: "items", Label: "Items", Selectable: true, Children: []sidebar.SidebarNode{{ID: "child", Label: "Child"}}},
 	}
 	calls := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.Options{
-			SeparateBranchDisclosure: true, SelectedID: "items", OnSelect: func(string) { calls++ },
-		}).Width(260).Height(320)
-	}, 300, 340)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			data.track()
+			return nodes, sidebar.Options{
+				SeparateBranchDisclosure: true, SelectedID: "items", OnSelect: func(string) { defer data.refresh(); calls++ },
+			}
+		}).Style(style.Width(260)).Style(style.Height(320))
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 340)).Tester
 	if err := tt.Click("Items"); err != nil {
 		t.Fatal(err)
 	}
@@ -24,6 +46,7 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 		t.Fatalf("selectable branch did not notify on repeat activation: %d calls", calls)
 	}
 	nodes[0].Children = nil
+	data.publish()
 	tt.Frame()
 	if err := tt.Click("Items"); err != nil {
 		t.Fatal(err)
@@ -34,15 +57,15 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 }
 
 func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
+	tt := testkit.New(t, func() {
+		sidebar.Sidebar([]sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
 			Trailing: func(_ string, row ui.Element) {
-				sidebar.StyleRowAction(row, ui.Button(c, "Unavailable action").Disabled(true), false)
+				sidebar.StyleRowAction(row, ui.Button("Unavailable action").Disabled(true), false)
 			},
-		}).Width(260).Height(240)
-		ui.Button(c, "After sidebar")
-	}, 300, 340)
+		}).Style(style.Width(260)).Style(style.Height(240))
+		ui.Button("After sidebar")
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 340)).Tester
 	if err := tt.Click("Item"); err != nil {
 		t.Fatal(err)
 	}
@@ -54,20 +77,20 @@ func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 
 func TestSidebarTabRevealsActionAfterPointerLeavesFocusedRow(t *testing.T) {
 	var actionFocused bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
+	tt := testkit.New(t, func() {
+		sidebar.Sidebar([]sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
 			Label: "Navigation", SelectedID: "item",
 			Trailing: func(_ string, row ui.Element) {
-				action := sidebar.StyleRowAction(row, ui.Button(c, "Item action"), false)
-				actionFocused = action.Focused()
+				action := sidebar.StyleRowAction(row, ui.Button("Item action"), false)
+				action.OnFocus(func(in bool) { actionFocused = in })
 			},
-		}).Width(260).Height(240)
-		ui.Button(c, "After sidebar")
-	}, 300, 340)
+		}).Style(style.Width(260)).Style(style.Height(240))
+		ui.Button("After sidebar")
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 340)).Tester
 	if err := tt.Click("Item"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(290, 320)
+	tt.MoveTo(ui.Point{X: 290, Y: 320})
 	tt.Key(0, ui.KeyTab)
 	if !actionFocused {
 		t.Fatal("Tab could not reveal the action after pointer exit")

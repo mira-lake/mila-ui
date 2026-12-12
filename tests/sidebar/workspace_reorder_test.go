@@ -9,9 +9,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -25,7 +26,7 @@ func absFloat32(v float32) float32 {
 	return v
 }
 
-func colorCloseRGBA(a color.RGBA, b ui.Color, tol int) bool {
+func colorCloseRGBA(a color.RGBA, b s.Color, tol int) bool {
 	dr := int(a.R) - int(b.R)
 	dg := int(a.G) - int(b.G)
 	db := int(a.B) - int(b.B)
@@ -71,16 +72,16 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "wt-main", Branch: "main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-a1", Title: "Alpha One", ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-						{ID: "s-a2", Title: "Alpha Two", ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
-						{ID: "s-a3", Title: "Alpha Three", ProviderIcon: brands.Claude(), Runtime: status.RuntimeCLI, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-a1", Title: "Alpha One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-a2", Title: "Alpha Two", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
+						{ID: "s-a3", Title: "Alpha Three", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
 					},
 				},
 				{
 					ID: "wt-feat", Branch: "feat/drag", Primary: false, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-f1", Title: "Feat One", ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-						{ID: "s-f2", Title: "Feat Two", ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-f1", Title: "Feat One", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-f2", Title: "Feat Two", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
 					},
 				},
 			},
@@ -91,7 +92,7 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "wt-b-main", Branch: "beta-main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-b1", Title: "Beta One", ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-b1", Title: "Beta One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
 					},
 				},
 			},
@@ -99,9 +100,9 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 		{
 			ID: "p-notes", Label: "Notes", Expanded: true,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "s-n1", Title: "Note One", ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "s-n2", Title: "Note Two", ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "s-n3", Title: "Note Three", ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s-n1", Title: "Note One", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s-n2", Title: "Note Two", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s-n3", Title: "Note Three", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
 			},
 		},
 	}
@@ -166,30 +167,34 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 		}
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-			Label:             "Workspace",
-			ShowWorktrees:     showWorktrees,
-			ReduceMotion:      true,
-			OnSelectWorktree:  func(_, wtID string) { selectedWorktrees = append(selectedWorktrees, wtID) },
-			OnSelectSession:   func(_, _, sessID string) { selectedSessions = append(selectedSessions, sessID) },
-			OnReorderProject:  applyProjectMove,
-			OnReorderWorktree: applyWorktreeMove,
-			OnReorderSession:  applySessionMove,
-		}).Width(280).Height(720)
-	}, 320, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			data.track()
+			return projects, sidebar.WorkspaceTreeOptions{
+				Label:             "Workspace",
+				ShowWorktrees:     showWorktrees,
+				ReduceMotion:      true,
+				OnSelectWorktree:  func(_, wtID string) { defer data.refresh(); selectedWorktrees = append(selectedWorktrees, wtID) },
+				OnSelectSession:   func(_, _, sessID string) { defer data.refresh(); selectedSessions = append(selectedSessions, sessID) },
+				OnReorderProject:  applyProjectMove,
+				OnReorderWorktree: applyWorktreeMove,
+				OnReorderSession:  applySessionMove,
+			}
+		}).Style(s.Width(280)).Style(s.Height(720))
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	// 1. Session intra-worktree reorder: drag Alpha One (idx 0) past Alpha Three (idx 2).
 	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
-	if tt.Cursor() != ui.CursorGrabbing {
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+	if tt.Cursor() != s.CursorGrabbing {
 		t.Fatalf("expected grabbing cursor while dragging session, got %v", tt.Cursor())
 	}
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 
 	gotAlphaSess := []string{
@@ -208,9 +213,9 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 	// down onto Note Three (inside p-notes); it must clamp to wt-main index 2 and NEVER re-parent.
 	s2 := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	n3 := treeItemBoundsByPrefix(t, tt, "Note Three")
-	tt.Press(s2.X+40, s2.Y+s2.H/2)
-	tt.Move(s2.X+40, n3.Y+n3.H/2)
-	tt.Release(s2.X+40, n3.Y+n3.H/2)
+	tt.Press(ui.Point{X: s2.X + 40, Y: s2.Y + s2.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s2.X + 40, Y: n3.Y + n3.H/2})
+	tt.Release(ui.Point{X: s2.X + 40, Y: n3.Y + n3.H/2})
 	tt.Frame()
 
 	gotAlphaSess = []string{
@@ -230,9 +235,9 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 	wtMain := treeItemBoundsByPrefix(t, tt, "main")
 	betaProj := treeItemBoundsByPrefix(t, tt, "Beta")
 	mainExpandedBefore := projects[0].Worktrees[0].Expanded
-	tt.Press(wtMain.X+40, wtMain.Y+wtMain.H/2)
-	tt.Move(wtMain.X+40, betaProj.Y+betaProj.H/2)
-	tt.Release(wtMain.X+40, betaProj.Y+betaProj.H/2)
+	tt.Press(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2}, 0)
+	tt.MoveTo(ui.Point{X: wtMain.X + 40, Y: betaProj.Y + betaProj.H/2})
+	tt.Release(ui.Point{X: wtMain.X + 40, Y: betaProj.Y + betaProj.H/2})
 	tt.Frame()
 
 	gotWTs := []string{projects[0].Worktrees[0].ID, projects[0].Worktrees[1].ID}
@@ -249,9 +254,9 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 	// 4. Direct non-Git project sessions (2-level under Notes): drag Note Three (idx 2) up before Note One (idx 0).
 	n3 = treeItemBoundsByPrefix(t, tt, "Note Three")
 	n1 := treeItemBoundsByPrefix(t, tt, "Note One")
-	tt.Press(n3.X+40, n3.Y+n3.H/2)
-	tt.Move(n3.X+40, n1.Y+4)
-	tt.Release(n3.X+40, n1.Y+4)
+	tt.Press(ui.Point{X: n3.X + 40, Y: n3.Y + n3.H/2}, 0)
+	tt.MoveTo(ui.Point{X: n3.X + 40, Y: n1.Y + 4})
+	tt.Release(ui.Point{X: n3.X + 40, Y: n1.Y + 4})
 	tt.Frame()
 
 	gotNotes := []string{projects[2].Sessions[0].ID, projects[2].Sessions[1].ID, projects[2].Sessions[2].ID}
@@ -263,9 +268,9 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 	alphaProj := treeItemBoundsByPrefix(t, tt, "Alpha")
 	notesProj := treeItemBoundsByPrefix(t, tt, "Notes")
 	alphaExpandedBefore := projects[0].Expanded
-	tt.Press(alphaProj.X+40, alphaProj.Y+alphaProj.H/2)
-	tt.Move(alphaProj.X+40, notesProj.Y+notesProj.H-4)
-	tt.Release(alphaProj.X+40, notesProj.Y+notesProj.H-4)
+	tt.Press(ui.Point{X: alphaProj.X + 40, Y: alphaProj.Y + alphaProj.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alphaProj.X + 40, Y: notesProj.Y + notesProj.H - 4})
+	tt.Release(ui.Point{X: alphaProj.X + 40, Y: notesProj.Y + notesProj.H - 4})
 	tt.Frame()
 
 	gotProjs := []string{projects[0].ID, projects[1].ID, projects[2].ID}
@@ -278,13 +283,14 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 
 	// 6. Flattened 2-level mode (ShowWorktrees: false): sessions in wt-feat stay isolated from wt-main.
 	showWorktrees = false
+	data.publish()
 	tt.Frame()
 	events = nil
 	featOne := treeItemBoundsByPrefix(t, tt, "Feat One")
 	alphaTwo := treeItemBoundsByPrefix(t, tt, "Alpha Two")
-	tt.Press(featOne.X+40, featOne.Y+featOne.H/2)
-	tt.Move(featOne.X+40, alphaTwo.Y+alphaTwo.H/2)
-	tt.Release(featOne.X+40, alphaTwo.Y+alphaTwo.H/2)
+	tt.Press(ui.Point{X: featOne.X + 40, Y: featOne.Y + featOne.H/2}, 0)
+	tt.MoveTo(ui.Point{X: featOne.X + 40, Y: alphaTwo.Y + alphaTwo.H/2})
+	tt.Release(ui.Point{X: featOne.X + 40, Y: alphaTwo.Y + alphaTwo.H/2})
 	tt.Frame()
 
 	// Feat One was idx 0 of wt-feat (2 sessions); dragging past wt-main clamps to idx 1 of wt-feat.
@@ -303,47 +309,51 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 	var selectedSess string
 	var ctxMenu menu.ActionMenuState
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-			Label:             "Workspace",
-			ShowWorktrees:     true,
-			Disabled:          treeDisabled,
-			DisableReorder:    disableReorder,
-			ReduceMotion:      true,
-			OnSelectWorktree:  func(_, wtID string) { selectedWT = wtID },
-			OnSelectSession:   func(_, _, sessID string) { selectedSess = sessID },
-			OnReorderProject:  func(string, int) { reorderCount++ },
-			OnReorderWorktree: func(string, string, int) { reorderCount++ },
-			OnReorderSession:  func(string, string, string, int) { reorderCount++ },
-			OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
-				c.Key("tail-new")
-				sidebar.RowAction(c, row, "New · "+project.Label, icons.Plus()).OnClick(func() {
-					tailClicks++
-				})
-			},
-			OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
-				if sess.ID != "s-a1" {
-					return
-				}
-				c.Key("ctx-" + sess.ID)
-				menu.ActionMenu(c, &ctxMenu, menu.ActionMenuOptions{
-					ObjectID:    sess.ID,
-					ContextOnly: true,
-					Actions: []menu.ActionItem{
-						{ID: "rename", Label: "Rename"},
-					},
-				}, row)
-			},
-		}).Width(280).Height(720)
-	}, 320, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			data.track()
+			return projects, sidebar.WorkspaceTreeOptions{
+				Label:             "Workspace",
+				ShowWorktrees:     true,
+				Disabled:          treeDisabled,
+				DisableReorder:    disableReorder,
+				ReduceMotion:      true,
+				OnSelectWorktree:  func(_, wtID string) { defer data.refresh(); selectedWT = wtID },
+				OnSelectSession:   func(_, _, sessID string) { defer data.refresh(); selectedSess = sessID },
+				OnReorderProject:  func(string, int) { reorderCount++ },
+				OnReorderWorktree: func(string, string, int) { reorderCount++ },
+				OnReorderSession:  func(string, string, string, int) { reorderCount++ },
+				OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
+
+					sidebar.RowAction(row, "New · "+project.Label, icons.Plus()).OnClick(func() {
+						tailClicks++
+					})
+				},
+				OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+					if sess.ID != "s-a1" {
+						return
+					}
+
+					menu.ActionMenu(&ctxMenu, menu.ActionMenuOptions{
+						ObjectID:    sess.ID,
+						ContextOnly: true,
+						Actions: []menu.ActionItem{
+							{ID: "rename", Label: "Rename"},
+						},
+					}, row)
+				},
+			}
+		}).Style(s.Width(280)).Style(s.Height(720))
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	// 1. Sub-threshold movement (< 6 DIP) acts as a normal click, never triggers reorder.
 	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s1.Y+s1.H/2+3)
-	tt.Release(s1.X+40, s1.Y+s1.H/2+3)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2 + 3})
+	tt.Release(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2 + 3})
 	tt.Frame()
 	if reorderCount != 0 || selectedSess != "s-a1" {
 		t.Fatalf("sub-threshold click: reorders=%d selectedSess=%q, want 0 / s-a1", reorderCount, selectedSess)
@@ -353,28 +363,28 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 	selectedSess = ""
 	s2 := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s2.X+40, s2.Y+s2.H/2)
-	tt.Move(s2.X+40, s3.Y+s3.H-4)
-	tt.Move(s2.X+40, s2.Y+s2.H/2)
-	tt.Release(s2.X+40, s2.Y+s2.H/2)
+	tt.Press(ui.Point{X: s2.X + 40, Y: s2.Y + s2.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s2.X + 40, Y: s3.Y + s3.H - 4})
+	tt.MoveTo(ui.Point{X: s2.X + 40, Y: s2.Y + s2.H/2})
+	tt.Release(ui.Point{X: s2.X + 40, Y: s2.Y + s2.H/2})
 	tt.Frame()
 	if reorderCount != 0 || selectedSess != "" {
 		t.Fatalf("drag back to origin fired callback: reorders=%d selectedSess=%q", reorderCount, selectedSess)
 	}
 
 	// 3. Escape cancels an active drag cleanly without triggering reorder or click.
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 	if reorderCount != 0 || selectedSess != "" {
 		t.Fatalf("Escape cancel still emitted callback: reorders=%d selectedSess=%q", reorderCount, selectedSess)
 	}
 
 	// 4. System CancelPress cancels cleanly without triggering reorder.
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.CancelPress()
 	tt.Frame()
 	if reorderCount != 0 {
@@ -383,19 +393,20 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 
 	// 5. Single-click and double-click on worktree row remain intact.
 	wtMain := treeItemBoundsByPrefix(t, tt, "main")
-	tt.ClickAt(wtMain.X+40, wtMain.Y+wtMain.H/2)
+	tt.ClickAt(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2})
 	tt.Frame()
 	if projects[0].Worktrees[0].Expanded {
 		t.Fatal("single-click on worktree did not collapse it")
 	}
-	tt.ClickAt(wtMain.X+40, wtMain.Y+wtMain.H/2)
+	tt.ClickAt(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2})
 	tt.Frame()
 	if !projects[0].Worktrees[0].Expanded {
 		t.Fatal("second single-click on worktree did not re-expand it")
 	}
 	tt.Advance(700 * time.Millisecond)
-	tt.ClickAt(wtMain.X+40, wtMain.Y+wtMain.H/2)
-	tt.ClickAt(wtMain.X+40, wtMain.Y+wtMain.H/2)
+	tt.ClickAt(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2})
+	tt.PressButton(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2}, 0, 2)
+	tt.Release(ui.Point{X: wtMain.X + 40, Y: wtMain.Y + wtMain.H/2})
 	tt.Frame()
 	if selectedWT != "wt-main" || reorderCount != 0 || !projects[0].Worktrees[0].Expanded {
 		t.Fatalf("double-click worktree: selectedWT=%q reorders=%d expanded=%v", selectedWT, reorderCount, projects[0].Worktrees[0].Expanded)
@@ -403,7 +414,7 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 
 	// 6. Hover tail action clicks cleanly without triggering drag or project collapse.
 	alphaProj := treeItemBoundsByPrefix(t, tt, "Alpha")
-	tt.Move(alphaProj.X+alphaProj.W/2, alphaProj.Y+alphaProj.H/2)
+	tt.MoveTo(ui.Point{X: alphaProj.X + alphaProj.W/2, Y: alphaProj.Y + alphaProj.H/2})
 	tt.Frame()
 	if err := tt.Click("New · Alpha"); err != nil {
 		t.Fatalf("click hover tail action: %v", err)
@@ -415,9 +426,9 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 
 	// 7. Right-click context menu opens without triggering reorder.
 	s1 = treeItemBoundsByPrefix(t, tt, "Alpha One")
-	tt.RightClickAt(s1.X+40, s1.Y+s1.H/2)
+	tt.RightClickAt(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2})
 	tt.Advance(200 * time.Millisecond)
-	if !ctxMenu.ContextOpen || reorderCount != 0 {
+	if !ctxMenu.ContextOpen.Peek() || reorderCount != 0 {
 		t.Fatalf("right-click context menu: open=%v reorders=%d", ctxMenu.ContextOpen, reorderCount)
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -425,12 +436,13 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 
 	// 8. DisableReorder prevents drag reorder cleanly, including mid-drag disable.
 	disableReorder = true
+	data.publish()
 	tt.Frame()
 	s1 = treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s3 = treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 	if reorderCount != 0 {
 		t.Fatalf("DisableReorder=true still fired reorder (%d)", reorderCount)
@@ -438,12 +450,14 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 
 	// Mid-drag DisableReorder cancels active drag cleanly.
 	disableReorder = false
+	data.publish()
 	tt.Frame()
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	disableReorder = true
+	data.publish()
 	tt.Frame()
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 	if reorderCount != 0 {
 		t.Fatalf("mid-drag DisableReorder still fired reorder (%d)", reorderCount)
@@ -452,10 +466,11 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 	// 9. Disabled=true prevents drag reorder as well.
 	disableReorder = false
 	treeDisabled = true
+	data.publish()
 	tt.Frame()
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 	if reorderCount != 0 {
 		t.Fatalf("Disabled=true still fired reorder (%d)", reorderCount)
@@ -466,35 +481,35 @@ func TestWorkspaceTreeNilCallbacksIsolateDraggableLevels(t *testing.T) {
 	projects := reorderSampleProjects()
 	projectMoves := 0
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 			Label:            "Workspace",
 			ShowWorktrees:    true,
 			ReduceMotion:     true,
 			OnReorderProject: func(string, int) { projectMoves++ },
 			// OnReorderWorktree and OnReorderSession intentionally nil.
-		}).Width(280).Height(720)
-	}, 320, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}).Style(s.Width(280)).Style(s.Height(720))
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	// Dragging a session with OnReorderSession==nil does not set grabbing cursor or fire moves.
 	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
-	if tt.Cursor() == ui.CursorGrabbing {
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+	if tt.Cursor() == s.CursorGrabbing {
 		t.Fatal("session with nil OnReorderSession entered grabbing state")
 	}
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 
 	// Dragging a project with OnReorderProject!=nil works normally.
 	alphaProj := treeItemBoundsByPrefix(t, tt, "Alpha")
 	notesProj := treeItemBoundsByPrefix(t, tt, "Notes")
-	tt.Press(alphaProj.X+40, alphaProj.Y+alphaProj.H/2)
-	tt.Move(alphaProj.X+40, notesProj.Y+notesProj.H-4)
-	tt.Release(alphaProj.X+40, notesProj.Y+notesProj.H-4)
+	tt.Press(ui.Point{X: alphaProj.X + 40, Y: alphaProj.Y + alphaProj.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alphaProj.X + 40, Y: notesProj.Y + notesProj.H - 4})
+	tt.Release(ui.Point{X: alphaProj.X + 40, Y: notesProj.Y + notesProj.H - 4})
 	tt.Frame()
 	if projectMoves != 1 {
 		t.Fatalf("projectMoves = %d, want 1", projectMoves)
@@ -508,16 +523,16 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 		for _, dir := range dirs {
 			projects := reorderSampleProjects()
 			var capturedTok theme.Tokens
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-				capturedTok = theme.TokensOf(c)
-				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+				capturedTok = *theme.TokensOf().Peek()
+				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 					Label:            "Workspace",
 					ShowWorktrees:    true,
 					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) {},
-				}).Width(260).Height(420)
-			}, 280, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				}).Style(s.Width(260)).Style(s.Height(420))
+			}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 			tt.SetDirection(dir)
 			tt.Frame()
 
@@ -529,8 +544,8 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			// Lift Alpha One by 16 DIP (< 18 DIP swap midpoint so slot 0 remains target):
 			// top half of slot 0 exposes the recessed landing well and leading 2.5-DIP rail,
 			// while the lifted card overlaps Alpha Two's top half at ZIndex(20).
-			tt.Press(s1.X+40, s1.Y+s1.H/2)
-			tt.Move(s1.X+40, s1.Y+s1.H/2+16)
+			tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+			tt.MoveTo(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2 + 16})
 			tt.Frame()
 			dragImg := tt.Image()
 
@@ -589,7 +604,7 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 
 			// Drag all the way to Alpha Three: Alpha Two & Alpha Three displace up,
 			// and the recessed well shifts to slot 2.
-			tt.Move(s1.X+40, s3.Y+s3.H/2)
+			tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H/2})
 			tt.Frame()
 			displacedS2 := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 			displacedS3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
@@ -600,7 +615,7 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			_ = restImg
 
 			tt.Key(0, ui.KeyEscape)
-			tt.Release(s1.X+40, s3.Y+s3.H/2)
+			tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H/2})
 			tt.Frame()
 		}
 	}
@@ -608,17 +623,17 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 
 func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) {
 	projects := reorderSampleProjects()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 			Label:             "Workspace",
 			ShowWorktrees:     true,
 			ReduceMotion:      true,
 			OnReorderProject:  func(string, int) {},
 			OnReorderWorktree: func(string, string, int) {},
 			OnReorderSession:  func(string, string, string, int) {},
-		}).Width(280).Height(720)
-	}, 320, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}).Style(s.Width(280)).Style(s.Height(720))
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	// 1. Session drag: dragged row translates, crossed siblings shift up, non-siblings stay fixed.
@@ -629,8 +644,8 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 	betaRest := treeItemBoundsByPrefix(t, tt, "Beta")
 	n1Rest := treeItemBoundsByPrefix(t, tt, "Note One")
 
-	tt.Press(s1Rest.X+40, s1Rest.Y+s1Rest.H/2)
-	tt.Move(s1Rest.X+40, s3Rest.Y+s3Rest.H/2)
+	tt.Press(ui.Point{X: s1Rest.X + 40, Y: s1Rest.Y + s1Rest.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H/2})
 	tt.Frame()
 
 	s1Drag := treeItemBoundsByPrefix(t, tt, "Alpha One")
@@ -651,7 +666,7 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 			f1Drag.Y, f1Rest.Y, betaDrag.Y, betaRest.Y, n1Drag.Y, n1Rest.Y)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(s1Rest.X+40, s3Rest.Y+s3Rest.H/2)
+	tt.Release(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H/2})
 	tt.Frame()
 
 	// 2. Worktree drag: entire worktree block (header + child sessions) translates together and clamps within project.
@@ -660,8 +675,8 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 	f2Rest := treeItemBoundsByPrefix(t, tt, "Feat Two")
 	betaOneRest := treeItemBoundsByPrefix(t, tt, "Beta One")
 
-	tt.Press(wtMainRest.X+40, wtMainRest.Y+wtMainRest.H/2)
-	tt.Move(wtMainRest.X+40, betaRest.Y+betaRest.H/2)
+	tt.Press(ui.Point{X: wtMainRest.X + 40, Y: wtMainRest.Y + wtMainRest.H/2}, 0)
+	tt.MoveTo(ui.Point{X: wtMainRest.X + 40, Y: betaRest.Y + betaRest.H/2})
 	tt.Frame()
 
 	wtMainDrag := treeItemBoundsByPrefix(t, tt, "main")
@@ -696,15 +711,15 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 			betaWithWT.Y, betaRest.Y, betaOneWithWT.Y, betaOneRest.Y)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(wtMainRest.X+40, betaRest.Y+betaRest.H/2)
+	tt.Release(ui.Point{X: wtMainRest.X + 40, Y: betaRest.Y + betaRest.H/2})
 	tt.Frame()
 
 	// 3. Project drag: entire variable-height project block translates together and displaces Beta & Notes.
 	alphaRest := treeItemBoundsByPrefix(t, tt, "Alpha")
 	notesRest := treeItemBoundsByPrefix(t, tt, "Notes")
 
-	tt.Press(alphaRest.X+40, alphaRest.Y+alphaRest.H/2)
-	tt.Move(alphaRest.X+40, notesRest.Y+notesRest.H-4)
+	tt.Press(ui.Point{X: alphaRest.X + 40, Y: alphaRest.Y + alphaRest.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alphaRest.X + 40, Y: notesRest.Y + notesRest.H - 4})
 	tt.Frame()
 
 	alphaDrag := treeItemBoundsByPrefix(t, tt, "Alpha")
@@ -733,7 +748,7 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 		t.Fatalf("Notes did not displace upward during Alpha drag: got %.1f, rest %.1f", notesWithProj.Y, notesRest.Y)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(alphaRest.X+40, notesRest.Y+notesRest.H-4)
+	tt.Release(ui.Point{X: alphaRest.X + 40, Y: notesRest.Y + notesRest.H - 4})
 	tt.Frame()
 }
 
@@ -746,86 +761,96 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	var reorderEvents []string
 	var capturedTok theme.Tokens
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		capturedTok = theme.TokensOf(c)
-		if !mounted {
-			ui.Box(c).Size(280, 520)
-			return
-		}
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-			Label:           "Animated Workspace",
-			ShowWorktrees:   true,
-			AnimateChanges:  true,
-			Disabled:        disabled,
-			OnSelectSession: func(_, _, sessID string) { selected = append(selected, sessID) },
-			OnReorderProject: func(projID string, to int) {
-				reorderEvents = append(reorderEvents, fmt.Sprintf("P:%s->%d", projID, to))
-				if !acceptMove {
-					return
-				}
-				for i := range projects {
-					if projects[i].ID == projID {
-						projects = moveSliceAt(projects, i, to)
-						return
-					}
-				}
-			},
-			OnReorderWorktree: func(projID, wtID string, to int) {
-				reorderEvents = append(reorderEvents, fmt.Sprintf("W:%s->%d", wtID, to))
-				if !acceptMove {
-					return
-				}
-				for pi := range projects {
-					if projects[pi].ID != projID {
-						continue
-					}
-					for wi := range projects[pi].Worktrees {
-						if projects[pi].Worktrees[wi].ID == wtID {
-							projects[pi].Worktrees = moveSliceAt(projects[pi].Worktrees, wi, to)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		// A wider focus ring distinguishes it from the two-pixel drop glow
+		// even when both have the same accent color.
+		native := *theme.Theme(true)
+		native.FocusRingWidth = 4
+		capturedTok = theme.TokensFor(&native)
+		theme.AdoptTokens(ui.NewSignal(&capturedTok))
+		ui.DynamicOn(func() bool { data.track(); return mounted }, func(mounted bool) {
+			if !mounted {
+				ui.Box().Style(s.Width(280), s.Height(520))
+				return
+			}
+			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+				data.track()
+				return projects, sidebar.WorkspaceTreeOptions{
+					Label:           "Animated Workspace",
+					ShowWorktrees:   true,
+					AnimateChanges:  true,
+					Disabled:        disabled,
+					OnSelectSession: func(_, _, sessID string) { defer data.refresh(); selected = append(selected, sessID) },
+					OnReorderProject: func(projID string, to int) {
+						reorderEvents = append(reorderEvents, fmt.Sprintf("P:%s->%d", projID, to))
+						if !acceptMove {
 							return
 						}
-					}
-				}
-			},
-			OnReorderSession: func(projID, wtID, sessID string, to int) {
-				reorderEvents = append(reorderEvents, fmt.Sprintf("%s->%d", sessID, to))
-				if !acceptMove {
-					return
-				}
-				for pi := range projects {
-					if projects[pi].ID != projID {
-						continue
-					}
-					for wi := range projects[pi].Worktrees {
-						if projects[pi].Worktrees[wi].ID != wtID {
-							continue
-						}
-						for si := range projects[pi].Worktrees[wi].Sessions {
-							if projects[pi].Worktrees[wi].Sessions[si].ID == sessID {
-								projects[pi].Worktrees[wi].Sessions = moveSliceAt(projects[pi].Worktrees[wi].Sessions, si, to)
+						for i := range projects {
+							if projects[i].ID == projID {
+								projects = moveSliceAt(projects, i, to)
 								return
 							}
 						}
-					}
+					},
+					OnReorderWorktree: func(projID, wtID string, to int) {
+						reorderEvents = append(reorderEvents, fmt.Sprintf("W:%s->%d", wtID, to))
+						if !acceptMove {
+							return
+						}
+						for pi := range projects {
+							if projects[pi].ID != projID {
+								continue
+							}
+							for wi := range projects[pi].Worktrees {
+								if projects[pi].Worktrees[wi].ID == wtID {
+									projects[pi].Worktrees = moveSliceAt(projects[pi].Worktrees, wi, to)
+									return
+								}
+							}
+						}
+					},
+					OnReorderSession: func(projID, wtID, sessID string, to int) {
+						reorderEvents = append(reorderEvents, fmt.Sprintf("%s->%d", sessID, to))
+						if !acceptMove {
+							return
+						}
+						for pi := range projects {
+							if projects[pi].ID != projID {
+								continue
+							}
+							for wi := range projects[pi].Worktrees {
+								if projects[pi].Worktrees[wi].ID != wtID {
+									continue
+								}
+								for si := range projects[pi].Worktrees[wi].Sessions {
+									if projects[pi].Worktrees[wi].Sessions[si].ID == sessID {
+										projects[pi].Worktrees[wi].Sessions = moveSliceAt(projects[pi].Worktrees[wi].Sessions, si, to)
+										return
+									}
+								}
+							}
+						}
+					},
 				}
-			},
-		}).Width(280).Height(520)
-	}, 320, 560)
+			}).Style(s.Width(280)).Style(s.Height(520))
+		})
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 560)).Tester
 	tt.Frame()
 
 	// 1. Pre-lift brief hold: immediate press stays non-grabbing, holding >= 120ms elevates to grabbing,
 	//    and releasing without dragging still performs a normal click with 0 reorders.
 	s1Rest := treeItemBoundsByPrefix(t, tt, "Alpha One")
-	tt.Press(s1Rest.X+40, s1Rest.Y+s1Rest.H/2)
-	if tt.Cursor() == ui.CursorGrabbing {
+	tt.Press(ui.Point{X: s1Rest.X + 40, Y: s1Rest.Y + s1Rest.H/2}, 0)
+	if tt.Cursor() == s.CursorGrabbing {
 		t.Fatal("immediate press without movement must not jump to grabbing cursor before brief hold")
 	}
 	tt.Advance(140 * time.Millisecond)
-	if tt.Cursor() != ui.CursorGrabbing {
+	if tt.Cursor() != s.CursorGrabbing {
 		t.Fatalf("expected pre-lift grabbing cursor after brief hold, got %v", tt.Cursor())
 	}
-	tt.Release(s1Rest.X+40, s1Rest.Y+s1Rest.H/2)
+	tt.Release(ui.Point{X: s1Rest.X + 40, Y: s1Rest.Y + s1Rest.H/2})
 	tt.Frame()
 	if len(selected) != 1 || selected[0] != "s-a1" || len(reorderEvents) != 0 {
 		t.Fatalf("pre-lift click release: selected=%v reorders=%v, want [s-a1] / []", selected, reorderEvents)
@@ -834,8 +859,8 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	// 2. Smooth spring neighbor displacement + residual settle on accepted drop.
 	s2Rest := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	s3Rest := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1Rest.X+40, s1Rest.Y+s1Rest.H/2)
-	tt.Move(s1Rest.X+40, s3Rest.Y+s3Rest.H-4)
+	tt.Press(ui.Point{X: s1Rest.X + 40, Y: s1Rest.Y + s1Rest.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H - 4})
 	tt.Advance(45 * time.Millisecond)
 	s2Mid := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	if !(s2Mid.Y < s2Rest.Y-1 && s2Mid.Y > s1Rest.Y+1) {
@@ -848,7 +873,8 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	}
 
 	// Release at +4 DIP overshoot; Alpha One should commit and settle smoothly to s3Rest.Y.
-	tt.Release(s1Rest.X+40, s3Rest.Y+s3Rest.H-4)
+	tt.Release(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H - 4})
+	tt.Frame()
 	if len(reorderEvents) != 1 || reorderEvents[0] != "s-a1->2" {
 		t.Fatalf("reorderEvents = %v, want [s-a1->2]", reorderEvents)
 	}
@@ -869,6 +895,23 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	if glowHits == 0 {
 		t.Fatalf("expected brief drop glow Selection.Mark border on released row at Y=%.1f", s1AtRelease.Y)
 	}
+	// Keyboard focus must remain visible even during the brief drop glow.
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	focused := treeItemBoundsByPrefix(t, tt, "Alpha One")
+	focusImg := tt.Image()
+	focusHits := 0
+	y := int(focused.Y) + 3
+	for x := int(focused.X) + 16; x < int(focused.X+focused.W)-16; x++ {
+		if colorCloseRGBA(focusImg.RGBAAt(x, y), capturedTok.Focus.Ring, 16) {
+			focusHits++
+		}
+	}
+	if focusHits < int(focused.W)/2 {
+		t.Fatalf("focus ring after keyboard return has %d pixels at %v, want %v over %v", focusHits, focused, capturedTok.Focus.Ring, capturedTok.Selection.Mark)
+	}
+	tt.Key(0, ui.KeyUp)
 	tt.Advance(320 * time.Millisecond)
 	s1Final := treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s2Final := treeItemBoundsByPrefix(t, tt, "Alpha Two")
@@ -894,10 +937,10 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	reorderEvents = nil
 	wtMain0 := treeItemBoundsByPrefix(t, tt, "main")
 	beta0 := treeItemBoundsByPrefix(t, tt, "Beta")
-	tt.Press(wtMain0.X+40, wtMain0.Y+wtMain0.H/2)
-	tt.Move(wtMain0.X+40, beta0.Y+beta0.H/2)
+	tt.Press(ui.Point{X: wtMain0.X + 40, Y: wtMain0.Y + wtMain0.H/2}, 0)
+	tt.MoveTo(ui.Point{X: wtMain0.X + 40, Y: beta0.Y + beta0.H/2})
 	tt.Advance(240 * time.Millisecond)
-	tt.Release(wtMain0.X+40, beta0.Y+beta0.H/2)
+	tt.Release(ui.Point{X: wtMain0.X + 40, Y: beta0.Y + beta0.H/2})
 	tt.Advance(320 * time.Millisecond)
 	if len(reorderEvents) != 1 || reorderEvents[0] != "W:wt-main->1" {
 		t.Fatalf("animated worktree reorder events = %v, want [W:wt-main->1]", reorderEvents)
@@ -909,10 +952,10 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	reorderEvents = nil
 	alpha0 := treeItemBoundsByPrefix(t, tt, "Alpha")
 	notes0 := treeItemBoundsByPrefix(t, tt, "Notes")
-	tt.Press(alpha0.X+40, alpha0.Y+alpha0.H/2)
-	tt.Move(alpha0.X+40, notes0.Y+notes0.H-4)
+	tt.Press(ui.Point{X: alpha0.X + 40, Y: alpha0.Y + alpha0.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alpha0.X + 40, Y: notes0.Y + notes0.H - 4})
 	tt.Advance(240 * time.Millisecond)
-	tt.Release(alpha0.X+40, notes0.Y+notes0.H-4)
+	tt.Release(ui.Point{X: alpha0.X + 40, Y: notes0.Y + notes0.H - 4})
 	tt.Advance(320 * time.Millisecond)
 	if len(reorderEvents) != 1 || reorderEvents[0] != "P:p-alpha->2" {
 		t.Fatalf("animated project reorder events = %v, want [P:p-alpha->2]", reorderEvents)
@@ -923,6 +966,7 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	// Restore Alpha to top so subsequent session checks remain inside the 520-DIP viewport.
 	projects = moveSliceAt(projects, 2, 0)
 	projects[0].Worktrees = moveSliceAt(projects[0].Worktrees, 1, 0)
+	data.publish()
 	tt.Frame()
 	tt.Advance(350 * time.Millisecond)
 
@@ -931,10 +975,10 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	reorderEvents = nil
 	s2Before := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	s1Before := treeItemBoundsByPrefix(t, tt, "Alpha One")
-	tt.Press(s2Before.X+40, s2Before.Y+s2Before.H/2)
-	tt.Move(s2Before.X+40, s1Before.Y+s1Before.H/2)
+	tt.Press(ui.Point{X: s2Before.X + 40, Y: s2Before.Y + s2Before.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
 	tt.Advance(240 * time.Millisecond)
-	tt.Release(s2Before.X+40, s1Before.Y+s1Before.H/2)
+	tt.Release(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
 	tt.Advance(45 * time.Millisecond)
 	s2Returning := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	if s2Returning.Y <= s2Before.Y+1 {
@@ -949,11 +993,11 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	// 4. Esc cancels an active animated drag and springs back cleanly to original positions.
 	acceptMove = true
 	reorderEvents = nil
-	tt.Press(s2Before.X+40, s2Before.Y+s2Before.H/2)
-	tt.Move(s2Before.X+40, s1Before.Y+s1Before.H/2)
+	tt.Press(ui.Point{X: s2Before.X + 40, Y: s2Before.Y + s2Before.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
 	tt.Advance(240 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(s2Before.X+40, s1Before.Y+s1Before.H/2)
+	tt.Release(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
 	tt.Advance(350 * time.Millisecond)
 	if len(reorderEvents) != 0 {
 		t.Fatalf("Esc cancel emitted reorder: %v", reorderEvents)
@@ -966,15 +1010,18 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 	}
 
 	// 5. Mid-settle disable and unmount/remount reset cleanly with no residual offset.
-	tt.Press(s2Before.X+40, s2Before.Y+s2Before.H/2)
-	tt.Move(s2Before.X+40, s1Before.Y+s1Before.H/2)
-	tt.Release(s2Before.X+40, s1Before.Y+s1Before.H/2)
+	tt.Press(ui.Point{X: s2Before.X + 40, Y: s2Before.Y + s2Before.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
+	tt.Release(ui.Point{X: s2Before.X + 40, Y: s1Before.Y + s1Before.H/2})
 	disabled = true
+	data.publish()
 	tt.Frame()
 	mounted = false
+	data.publish()
 	tt.Frame()
 	disabled = false
 	mounted = true
+	data.publish()
 	tt.Frame()
 	s3Top := treeItemBoundsByPrefix(t, tt, "Alpha Three")
 	if absFloat32(s3Top.Y-s1Rest.Y) > 0.5 {
@@ -995,47 +1042,51 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 		{ID: "vp-1", Label: "Large Repo", Expanded: true, Sessions: sessions},
 		{ID: "vp-2", Label: "Second Repo", Expanded: false},
 	}
-	var scroll ui.ScrollState
+	scroll := ui.NewScrollState()
 	var movedID string
 	var movedTo int
 	reduceMotion := true
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-			Label:        "Virtual Workspace",
-			ReduceMotion: reduceMotion,
-			Scroll:       &scroll,
-			OnReorderProject: func(projID string, to int) {
-				movedID, movedTo = projID, to
-				for i := range projects {
-					if projects[i].ID == projID {
-						projects = moveSliceAt(projects, i, to)
-						break
-					}
-				}
-			},
-			OnReorderSession: func(projID, wtID, sessID string, to int) {
-				if projID == "vp-1" && wtID == "" {
-					movedID, movedTo = sessID, to
-					for i := range projects[0].Sessions {
-						if projects[0].Sessions[i].ID == sessID {
-							projects[0].Sessions = moveSliceAt(projects[0].Sessions, i, to)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			data.track()
+			return projects, sidebar.WorkspaceTreeOptions{
+				Label:        "Virtual Workspace",
+				ReduceMotion: reduceMotion,
+				Scroll:       scroll,
+				OnReorderProject: func(projID string, to int) {
+					movedID, movedTo = projID, to
+					for i := range projects {
+						if projects[i].ID == projID {
+							projects = moveSliceAt(projects, i, to)
 							break
 						}
 					}
-				}
-			},
-		}).Width(260).Height(360)
-	}, 280, 380)
+				},
+				OnReorderSession: func(projID, wtID, sessID string, to int) {
+					if projID == "vp-1" && wtID == "" {
+						movedID, movedTo = sessID, to
+						for i := range projects[0].Sessions {
+							if projects[0].Sessions[i].ID == sessID {
+								projects[0].Sessions = moveSliceAt(projects[0].Sessions, i, to)
+								break
+							}
+						}
+					}
+				},
+			}
+		}).Style(s.Width(260)).Style(s.Height(360))
+	}, testkit.WithoutTheme(), testkit.WithSize(280, 380)).Tester
 	tt.Frame()
 
 	s0 := treeItemBoundsByPrefix(t, tt, "Virtual Session 00")
 	s1Rest := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
 	s3 := treeItemBoundsByPrefix(t, tt, "Virtual Session 03")
 	s4Rest := treeItemBoundsByPrefix(t, tt, "Virtual Session 04")
-	tt.Press(s0.X+40, s0.Y+s0.H/2)
-	tt.Move(s0.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s0.X + 40, Y: s0.Y + s0.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s0.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 
 	// Verify tactile translation + NeighborShift in virtualized mode while uncrossed siblings stay fixed.
@@ -1052,7 +1103,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 		t.Fatalf("virtualized uncrossed sibling shifted: got %.1f, want %.1f", s4Drag.Y, s4Rest.Y)
 	}
 
-	tt.Release(s0.X+40, s3.Y+s3.H-4)
+	tt.Release(ui.Point{X: s0.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 
 	if movedID != "vs-00" || movedTo != 3 {
@@ -1064,6 +1115,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 
 	// Animated virtualized drag + Escape cancel restores resting positions cleanly.
 	reduceMotion = false
+	data.publish()
 	tt.Frame()
 	movedID, movedTo = "", -1
 	s1 := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
@@ -1071,11 +1123,11 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 	if absFloat32(s1.Y-s0.Y) > 0.5 {
 		t.Fatalf("expected Virtual Session 01 at top slot %.1f, got %.1f", s0.Y, s1.Y)
 	}
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s4.Y+s4.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s4.Y + s4.H - 4})
 	tt.Advance(240 * time.Millisecond)
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(s1.X+40, s4.Y+s4.H-4)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s4.Y + s4.H - 4})
 	tt.Advance(350 * time.Millisecond)
 	if movedID != "" || movedTo != -1 {
 		t.Fatalf("virtualized Escape cancel still emitted reorder (%q, %d)", movedID, movedTo)
@@ -1087,11 +1139,12 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 
 	// Virtualized expanded project drag moves the header and mounted child sessions together.
 	reduceMotion = true
+	data.publish()
 	tt.Frame()
 	p1Rest := treeItemBoundsByPrefix(t, tt, "Large Repo")
 	vs1Rest := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
-	tt.Press(p1Rest.X+40, p1Rest.Y+p1Rest.H/2)
-	tt.Move(p1Rest.X+40, p1Rest.Y+p1Rest.H/2+24)
+	tt.Press(ui.Point{X: p1Rest.X + 40, Y: p1Rest.Y + p1Rest.H/2}, 0)
+	tt.MoveTo(ui.Point{X: p1Rest.X + 40, Y: p1Rest.Y + p1Rest.H/2 + 24})
 	tt.Frame()
 	p1Drag := treeItemBoundsByPrefix(t, tt, "Large Repo")
 	vs1Drag := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
@@ -1103,7 +1156,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 			p1Drag.Y-p1Rest.Y, vs1Drag.Y-vs1Rest.Y)
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Release(p1Rest.X+40, p1Rest.Y+p1Rest.H/2+24)
+	tt.Release(ui.Point{X: p1Rest.X + 40, Y: p1Rest.Y + p1Rest.H/2 + 24})
 	tt.Frame()
 	_ = s1Rest
 }
@@ -1111,27 +1164,27 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 func TestWorkspaceTreeDragAnimatedAndRTL(t *testing.T) {
 	projects := reorderSampleProjects()
 	moves := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 			Label:            "RTL Workspace",
 			ShowWorktrees:    true,
 			AnimateChanges:   true,
 			OnReorderSession: func(string, string, string, int) { moves++ },
-		}).Width(280).Height(520)
-	}, 320, 560)
+		}).Style(s.Width(280)).Style(s.Height(520))
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 560)).Tester
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
 
 	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s2 := treeItemBoundsByPrefix(t, tt, "Alpha Two")
 	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s2.Y+s2.H-2)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s2.Y + s2.H - 2})
 	tt.Advance(40 * time.Millisecond)
-	tt.Move(s1.X+40, s3.Y+s3.H-2)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 2})
 	tt.Advance(160 * time.Millisecond)
-	tt.Release(s1.X+40, s3.Y+s3.H-2)
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 2})
 	tt.Advance(160 * time.Millisecond)
 	if moves != 1 {
 		t.Fatalf("RTL animated drag moves = %d, want 1", moves)
@@ -1197,16 +1250,16 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 		{ID: "gp-1", Label: "Group Alpha", Expanded: true, Sessions: makeSessions("ga", "Alpha Sess", 100)},
 		{ID: "gp-2", Label: "Group Beta", Expanded: true, Sessions: makeSessions("gb", "Beta Sess", 100)},
 	}
-	var scroll ui.ScrollState
+	scroll := ui.NewScrollState()
 	var movedID string
 	var movedTo int
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 			Label:        "Large Virtual Groups",
 			ReduceMotion: true,
-			Scroll:       &scroll,
+			Scroll:       scroll,
 			OnReorderProject: func(projID string, to int) {
 				movedID, movedTo = projID, to
 				for i := range projects {
@@ -1216,8 +1269,8 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 					}
 				}
 			},
-		}).Width(260).Height(360)
-	}, 280, 380, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}).Style(s.Width(260)).Style(s.Height(360))
+	}, testkit.WithoutTheme(), testkit.WithSize(280, 380), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	alphaHeader := treeItemBoundsByPrefix(t, tt, "Group Alpha")
@@ -1226,22 +1279,22 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 
 	// Drag Group Alpha header into the bottom auto-scroll zone and advance well
 	// past 1 viewport and past the two-group swap midpoint (~1820 DIP).
-	tt.Press(alphaHeader.X+40, alphaHeader.Y+alphaHeader.H/2)
-	tt.Move(alphaHeader.X+40, 352)
+	tt.Press(ui.Point{X: alphaHeader.X + 40, Y: alphaHeader.Y + alphaHeader.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alphaHeader.X + 40, Y: 352})
 	for range 12 {
 		tt.Advance(600 * time.Millisecond)
-		if scroll.Y > 2050 {
+		if scroll.Y() > 2050 {
 			break
 		}
 	}
-	if scroll.Y <= 1900 {
-		t.Fatalf("expected long-distance auto-scroll past midpoint (>1900 DIP), got scroll.Y=%.1f", scroll.Y)
+	if scroll.Y() <= 1900 {
+		t.Fatalf("expected long-distance auto-scroll past midpoint (>1900 DIP), got scroll.Y()=%.1f", scroll.Y())
 	}
 
 	// Move pointer to the middle of the viewport so displaced Beta rows occupy
 	// the upper half and the lifted Alpha header + its first children occupy the
 	// lower half of the viewport.
-	tt.Move(alphaHeader.X+40, 200)
+	tt.MoveTo(ui.Point{X: alphaHeader.X + 40, Y: 200})
 	tt.Frame()
 
 	// 1. Verify Group Alpha header and its immediate child sessions right below it
@@ -1274,7 +1327,7 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 		}
 	}
 	if betaVisibleInViewport < 3 {
-		t.Fatalf("expected displaced Group Beta sessions mounted in upper viewport, got %d (scroll.Y=%.1f)", betaVisibleInViewport, scroll.Y)
+		t.Fatalf("expected displaced Group Beta sessions mounted in upper viewport, got %d (scroll.Y()=%.1f)", betaVisibleInViewport, scroll.Y())
 	}
 
 	// 3. Total mounted tree items must remain strictly viewport-bounded out of 202 total rows.
@@ -1283,7 +1336,7 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 	}
 
 	// Release commits the project reorder cleanly.
-	tt.Release(alphaHeader.X+40, 200)
+	tt.Release(ui.Point{X: alphaHeader.X + 40, Y: 200})
 	tt.Frame()
 	if movedID != "gp-1" || movedTo != 1 || projects[0].ID != "gp-2" || projects[1].ID != "gp-1" {
 		t.Fatalf("long-distance virtual project drop = (%q, %d), order=[%s %s]", movedID, movedTo, projects[0].ID, projects[1].ID)
@@ -1295,34 +1348,34 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 		projects := reorderSampleProjects()
 		arm, mutated := false, false
 		moves := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			route := ui.Column(c).FillWidth()
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			route := ui.Column().Style(s.Width(s.Fill))
 			route.Children(func() {
-				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 					Label:            "Mutate Guard",
 					ShowWorktrees:    true,
 					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
-				}).Width(260).Height(420)
+				}).Style(s.Width(260)).Style(s.Height(420))
 			})
 			route.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 				if arm {
 					arm = false
 					mutated = true
 					projects[0].Worktrees[0].Sessions[2].ID = "s-replaced"
-					c.Invalidate()
+
 				}
 			})
-		}, 280, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 
 		s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 		s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-		tt.Press(s1.X+40, s1.Y+s1.H/2)
-		tt.Move(s1.X+40, s3.Y+s3.H-4)
+		tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+		tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		arm = true
-		tt.Release(s1.X+40, s3.Y+s3.H-4)
+		tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		tt.Frame()
 		if !mutated || moves != 0 {
 			t.Fatalf("mutated=%v moves=%d, want true / 0", mutated, moves)
@@ -1333,34 +1386,34 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 		projects := reorderSampleProjects()
 		arm, collapsed := false, false
 		moves := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			route := ui.Column(c).FillWidth()
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			route := ui.Column().Style(s.Width(s.Fill))
 			route.Children(func() {
-				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 					Label:            "Collapse Guard",
 					ShowWorktrees:    true,
 					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
-				}).Width(260).Height(420)
+				}).Style(s.Width(260)).Style(s.Height(420))
 			})
 			route.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 				if arm {
 					arm = false
 					collapsed = true
 					projects[0].Worktrees[0].Expanded = false
-					c.Invalidate()
+
 				}
 			})
-		}, 280, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 
 		s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 		s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-		tt.Press(s1.X+40, s1.Y+s1.H/2)
-		tt.Move(s1.X+40, s3.Y+s3.H-4)
+		tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+		tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		arm = true
-		tt.Release(s1.X+40, s3.Y+s3.H-4)
+		tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		tt.Frame()
 		if !collapsed || moves != 0 {
 			t.Fatalf("collapsed=%v moves=%d, want true / 0", collapsed, moves)
@@ -1371,27 +1424,30 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 		projects := reorderSampleProjects()
 		hideTree := false
 		moves, builds := 0, 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		var data hostChanges
+		tt := testkit.New(t, func() {
 			builds++
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			tree := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-				Label:            "Hidden Guard",
-				ShowWorktrees:    true,
-				ReduceMotion:     true,
-				OnReorderSession: func(string, string, string, int) { moves++ },
-			}).Width(260).Height(420)
-			if hideTree {
-				tree.Hidden(true)
-			}
-		}, 280, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			tree := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+				data.track()
+				return projects, sidebar.WorkspaceTreeOptions{
+					Label:            "Hidden Guard",
+					ShowWorktrees:    true,
+					ReduceMotion:     true,
+					OnReorderSession: func(string, string, string, int) { moves++ },
+				}
+			}).Style(s.Width(260)).Style(s.Height(420))
+			tree.Hidden(func() bool { data.track(); return hideTree })
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 
 		s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 		s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-		tt.Press(s1.X+40, s1.Y+s1.H/2)
-		tt.Move(s1.X+40, s3.Y+s3.H-4)
+		tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+		tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		hideTree = true
-		tt.Release(s1.X+40, s3.Y+s3.H-4)
+		data.publish()
+		tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		tt.Frame()
 		if moves != 0 {
 			t.Fatalf("late Hidden(true) still delivered reorder (%d)", moves)
@@ -1405,36 +1461,34 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 
 	t.Run("same-frame OnChange backing slice mutation aborts delivery", func(t *testing.T) {
 		projects := reorderSampleProjects()
-		triggerChange, mutated := false, false
+		var guard ui.Element
+		mutated := false
 		moves := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			ui.Column(c).FillWidth().Children(func() {
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				// Earlier sibling control whose OnChange mutates the backing slice on the release pass.
-				guard := ui.Box(c.Key("early-onchange-guard")).Size(1, 1)
-				if triggerChange {
-					triggerChange = false
-					guard.SetChanged().OnChange(func() {
-						mutated = true
-						projects[0].Worktrees[0].Sessions[1].ID = "s-swapped"
-					})
-				}
-				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				guard = ui.Box().Key("early-onchange-guard").Style(s.Width(1), s.Height(1))
+				guard.OnChange(func() {
+					mutated = true
+					projects[0].Worktrees[0].Sessions[1].ID = "s-swapped"
+				})
+				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 					Label:            "OnChange Mutate Guard",
 					ShowWorktrees:    true,
 					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
-				}).Width(260).Height(420)
+				}).Style(s.Width(260)).Style(s.Height(420))
 			})
-		}, 280, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 
 		s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 		s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-		tt.Press(s1.X+40, s1.Y+s1.H/2)
-		tt.Move(s1.X+40, s3.Y+s3.H-4)
-		triggerChange = true
-		tt.Release(s1.X+40, s3.Y+s3.H-4)
+		tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+		tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+		guard.SetChanged()
+		tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 		tt.Frame()
 		if !mutated || moves != 0 {
 			t.Fatalf("OnChange mutated=%v moves=%d, want true / 0", mutated, moves)
@@ -1470,18 +1524,18 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 				projects := reorderSampleProjects()
 				var capturedTok theme.Tokens
 				moves := 0
-				tt := ui.NewTester(func(c *ui.Context) {
-					theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					capturedTok = theme.TokensOf(c)
-					sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+				tt := testkit.New(t, func() {
+					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+					capturedTok = *theme.TokensOf().Peek()
+					sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 						Label:         "Replace Guard",
 						ShowWorktrees: true,
 						OnReorderSession: func(_, _, _ string, _ int) {
 							moves++
 							projects[0].Worktrees[0].Sessions = slices.Clone(tc.replacement)
 						},
-					}).Width(260).Height(420)
-				}, 280, 440)
+					}).Style(s.Width(260)).Style(s.Height(420))
+				}, testkit.WithoutTheme(), testkit.WithSize(280, 440)).Tester
 				tt.Frame()
 
 				s1Rest := treeItemBoundsByPrefix(t, tt, "Alpha One")
@@ -1490,10 +1544,11 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 				if tc.wantAtIdx == 2 {
 					wantY = s3Rest.Y
 				}
-				tt.Press(s1Rest.X+40, s1Rest.Y+s1Rest.H/2)
-				tt.Move(s1Rest.X+40, s3Rest.Y+s3Rest.H-4)
+				tt.Press(ui.Point{X: s1Rest.X + 40, Y: s1Rest.Y + s1Rest.H/2}, 0)
+				tt.MoveTo(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H - 4})
 				tt.Advance(240 * time.Millisecond)
-				tt.Release(s1Rest.X+40, s3Rest.Y+s3Rest.H-4)
+				tt.Release(ui.Point{X: s1Rest.X + 40, Y: s3Rest.Y + s3Rest.H - 4})
+				tt.Frame()
 				if moves != 1 {
 					t.Fatalf("expected callback once, got %d", moves)
 				}
@@ -1574,9 +1629,9 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 			}
 
 			var events []string
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 					Label:         "Container Scoped",
 					ShowWorktrees: tc.showWorktrees,
 					ReduceMotion:  true,
@@ -1599,16 +1654,16 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 							}
 						}
 					},
-				}).Width(280).Height(520)
-			}, 300, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				}).Style(s.Width(280)).Style(s.Height(520))
+			}, testkit.WithoutTheme(), testkit.WithSize(300, 560), testkit.WithReduceMotion(true)).Tester
 			tt.Frame()
 
 			// Drag s-shared in wt-one: must not be overwritten by wt-two's s-shared.
 			oneShared := treeItemBoundsByPrefix(t, tt, "One Shared")
 			oneSecond := treeItemBoundsByPrefix(t, tt, "One Second")
-			tt.Press(oneShared.X+40, oneShared.Y+oneShared.H/2)
-			tt.Move(oneShared.X+40, oneSecond.Y+oneSecond.H-4)
-			tt.Release(oneShared.X+40, oneSecond.Y+oneSecond.H-4)
+			tt.Press(ui.Point{X: oneShared.X + 40, Y: oneShared.Y + oneShared.H/2}, 0)
+			tt.MoveTo(ui.Point{X: oneShared.X + 40, Y: oneSecond.Y + oneSecond.H - 4})
+			tt.Release(ui.Point{X: oneShared.X + 40, Y: oneSecond.Y + oneSecond.H - 4})
 			tt.Frame()
 
 			if !slices.Equal(events, []string{"p-dup/wt-one/s-shared->1"}) {
@@ -1622,9 +1677,9 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 			// Drag s-shared in wt-two independently.
 			twoShared := treeItemBoundsByPrefix(t, tt, "Two Shared")
 			twoSecond := treeItemBoundsByPrefix(t, tt, "Two Second")
-			tt.Press(twoShared.X+40, twoShared.Y+twoShared.H/2)
-			tt.Move(twoShared.X+40, twoSecond.Y+twoSecond.H-4)
-			tt.Release(twoShared.X+40, twoSecond.Y+twoSecond.H-4)
+			tt.Press(ui.Point{X: twoShared.X + 40, Y: twoShared.Y + twoShared.H/2}, 0)
+			tt.MoveTo(ui.Point{X: twoShared.X + 40, Y: twoSecond.Y + twoSecond.H - 4})
+			tt.Release(ui.Point{X: twoShared.X + 40, Y: twoSecond.Y + twoSecond.H - 4})
 			tt.Frame()
 
 			if !slices.Equal(events, []string{"p-dup/wt-one/s-shared->1", "p-dup/wt-two/s-shared->1"}) {
@@ -1637,12 +1692,12 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 			// Sessions inside an empty-ID worktree must not be draggable or alias direct sessions.
 			ambig1 := treeItemBoundsByPrefix(t, tt, "Ambig One")
 			ambig2 := treeItemBoundsByPrefix(t, tt, "Ambig Two")
-			tt.Press(ambig1.X+40, ambig1.Y+ambig1.H/2)
-			tt.Move(ambig1.X+40, ambig2.Y+ambig2.H-4)
-			if tt.Cursor() == ui.CursorGrabbing {
+			tt.Press(ui.Point{X: ambig1.X + 40, Y: ambig1.Y + ambig1.H/2}, 0)
+			tt.MoveTo(ui.Point{X: ambig1.X + 40, Y: ambig2.Y + ambig2.H - 4})
+			if tt.Cursor() == s.CursorGrabbing {
 				t.Fatal("session inside empty-ID worktree entered grabbing state")
 			}
-			tt.Release(ambig1.X+40, ambig2.Y+ambig2.H-4)
+			tt.Release(ui.Point{X: ambig1.X + 40, Y: ambig2.Y + ambig2.H - 4})
 			tt.Frame()
 			if len(events) != 2 {
 				t.Fatalf("empty-ID worktree session unexpectedly emitted reorder: %v", events)
@@ -1670,17 +1725,17 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 				},
 			},
 		}
-		var scroll ui.ScrollState
+		scroll := ui.NewScrollState()
 		var movedID string
 		var movedTo int
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 				Label:         "Huge Virtual Tree",
 				ShowWorktrees: true,
 				ReduceMotion:  true,
-				Scroll:        &scroll,
+				Scroll:        scroll,
 				OnReorderSession: func(projID, wtID, sessID string, to int) {
 					movedID, movedTo = sessID, to
 					if projID == "p-huge" && wtID == "wt-huge" {
@@ -1692,8 +1747,8 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 						}
 					}
 				},
-			}).Width(260).Height(360)
-		}, 280, 380, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}).Style(s.Width(260)).Style(s.Height(360))
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 380), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 		tt.Frame()
 
@@ -1709,8 +1764,8 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 
 		s0 := treeItemBoundsByPrefix(t, tt, "Peer Session 0000")
 		s3 := treeItemBoundsByPrefix(t, tt, "Peer Session 0003")
-		tt.Press(s0.X+40, s0.Y+s0.H/2)
-		tt.Move(s0.X+40, s3.Y+s3.H/2)
+		tt.Press(ui.Point{X: s0.X + 40, Y: s0.Y + s0.H/2}, 0)
+		tt.MoveTo(ui.Point{X: s0.X + 40, Y: s3.Y + s3.H/2})
 		tt.Frame()
 
 		var before, after runtime.MemStats
@@ -1719,12 +1774,12 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		for i := range dragSteps {
 			y := s3.Y + s3.H/2 + float32(i%2)*4
-			tt.Move(s0.X+40, y)
+			tt.MoveTo(ui.Point{X: s0.X + 40, Y: y})
 		}
 		runtime.ReadMemStats(&after)
 		dragBytesPerStep = (after.TotalAlloc - before.TotalAlloc) / dragSteps
 
-		tt.Release(s0.X+40, s3.Y+s3.H/2)
+		tt.Release(ui.Point{X: s0.X + 40, Y: s3.Y + s3.H/2})
 		tt.Frame()
 		if movedID != "peer-0000" || movedTo != 3 || projects[0].Worktrees[0].Sessions[3].ID != "peer-0000" {
 			t.Fatalf("peerCount=%d drag drop = (%q, %d), idx3=%q", peerCount, movedID, movedTo, projects[0].Worktrees[0].Sessions[3].ID)
@@ -1760,11 +1815,11 @@ func TestWorkspaceTreeReorderCallbackDispatchesAfterBuildOutsidePaintAndHandlesR
 	ranInPaint := false
 	var calls []string
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := testkit.New(t, func() {
 		inBuild = true
 		defer func() { inBuild = false }()
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		tree := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		tree := sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 			Label:         "Action Phase Dispatch",
 			ShowWorktrees: true,
 			ReduceMotion:  true,
@@ -1814,20 +1869,20 @@ func TestWorkspaceTreeReorderCallbackDispatchesAfterBuildOutsidePaintAndHandlesR
 					}
 				}
 			},
-		}).Width(280).Height(520)
+		}).Style(s.Width(280)).Style(s.Height(520))
 		tree.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 			inPaint = true
 			defer func() { inPaint = false }()
 		})
-	}, 320, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 560), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	// 1. Host rejection: callback runs in post-build action phase (neither mid-build nor inside DrawOver) strictly once.
 	s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 	s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-	tt.Press(s1.X+40, s1.Y+s1.H/2)
-	tt.Move(s1.X+40, s3.Y+s3.H-4)
-	tt.Release(s1.X+40, s3.Y+s3.H-4)
+	tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+	tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+	tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
@@ -1850,9 +1905,9 @@ func TestWorkspaceTreeReorderCallbackDispatchesAfterBuildOutsidePaintAndHandlesR
 	calls = nil
 	alpha := treeItemBoundsByPrefix(t, tt, "Alpha")
 	notes := treeItemBoundsByPrefix(t, tt, "Notes")
-	tt.Press(alpha.X+40, alpha.Y+alpha.H/2)
-	tt.Move(alpha.X+40, notes.Y+notes.H-4)
-	tt.Release(alpha.X+40, notes.Y+notes.H-4)
+	tt.Press(ui.Point{X: alpha.X + 40, Y: alpha.Y + alpha.H/2}, 0)
+	tt.MoveTo(ui.Point{X: alpha.X + 40, Y: notes.Y + notes.H - 4})
+	tt.Release(ui.Point{X: alpha.X + 40, Y: notes.Y + notes.H - 4})
 	tt.Frame()
 	tt.Frame()
 	tt.Frame()
@@ -1878,50 +1933,48 @@ func TestWorkspaceTreeDispatchFrameLateDisableAbortsAndDoesNotReplayOnRecovery(t
 		}
 		t.Run(name, func(t *testing.T) {
 			projects := reorderSampleProjects()
-			armDisableNextBuild := false
-			disabled := false
+			disabled := ui.NewSignal(false)
 			moves := 0
 
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				host := ui.Column(c).Fill()
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+				host := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 				host.Children(func() {
-					tree := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-						Label:            "Dispatch Disable Guard",
-						ShowWorktrees:    true,
-						ReduceMotion:     true,
-						OnReorderSession: func(string, string, string, int) { moves++ },
-					}).Width(280).Height(520)
-					if disabled && !disableAncestor {
-						tree.Disabled(true)
+					tree := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+						data.track()
+						return projects, sidebar.WorkspaceTreeOptions{
+							Label:            "Dispatch Disable Guard",
+							ShowWorktrees:    true,
+							ReduceMotion:     true,
+							OnReorderSession: func(string, string, string, int) { moves++ },
+						}
+					}).Style(s.Width(280)).Style(s.Height(520))
+					if !disableAncestor {
+						tree.Disabled(disabled)
 					}
 				})
-				if disabled && disableAncestor {
-					host.Disabled(true)
+				if disableAncestor {
+					host.Disabled(disabled)
 				}
-				// Arm late disable for the very next build (the dispatch frame after DrawOver arms Ready).
-				if armDisableNextBuild {
-					armDisableNextBuild = false
-					disabled = true
-				}
-			}, 320, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithoutTheme(), testkit.WithSize(320, 560), testkit.WithReduceMotion(true)).Tester
 			tt.Frame()
 
 			s1 := treeItemBoundsByPrefix(t, tt, "Alpha One")
 			s3 := treeItemBoundsByPrefix(t, tt, "Alpha Three")
-			tt.Press(s1.X+40, s1.Y+s1.H/2)
-			tt.Move(s1.X+40, s3.Y+s3.H-4)
-			// Release builds on an enabled/visible tree so Frame N's DrawOver sets Ready,
-			// then the dispatch frame immediately chains Disabled(true) after WorkspaceTree returns.
-			armDisableNextBuild = true
-			tt.Release(s1.X+40, s3.Y+s3.H-4)
+			tt.Press(ui.Point{X: s1.X + 40, Y: s1.Y + s1.H/2}, 0)
+			tt.MoveTo(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+			// Disable after the release pass and before the scheduled delivery.
+			tt.Release(ui.Point{X: s1.X + 40, Y: s3.Y + s3.H - 4})
+			disabled.Set(true)
 			tt.Frame()
 			if moves != 0 {
 				t.Fatalf("dispatch-frame late Disabled(true) still delivered reorder (%d)", moves)
 			}
 
 			// Re-enabling on subsequent frames must not replay the retired commit.
-			disabled = false
+			disabled.Set(false)
+
 			tt.Frame()
 			tt.Frame()
 			if moves != 0 {

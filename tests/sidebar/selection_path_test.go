@@ -4,7 +4,9 @@ import (
 	"strconv"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,12 +26,17 @@ func TestSidebarSelectedPathFollowsHiddenDestinations(t *testing.T) {
 			selected := ""
 			appearance := theme.Theme(true)
 			ink := theme.TokensFor(appearance).Text
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(appearance)
-				sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: selected, TreeGuides: style.guides}).Width(320).Height(260)
-			}, 320, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(appearance)
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					data.track()
+					return nodes, sidebar.Options{SelectedID: selected, TreeGuides: style.guides}
+				}).Style(s.Width(320)).Style(s.Height(260))
+			}, testkit.WithoutTheme(), testkit.WithSize(320, 260), testkit.WithReduceMotion(true)).Tester
 			check := func(change, activeID string) {
 				t.Helper()
+				data.publish()
 				tt.Frame()
 				img := tt.Image()
 				for _, group := range groups {

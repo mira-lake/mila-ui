@@ -3,7 +3,9 @@ package sidebar_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -15,24 +17,26 @@ func TestActionRowBehaviorAndModes(t *testing.T) {
 		clicks := 0
 		selected := false
 		disabled := false
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			ui.Column(c).Width(240).Padding(8).Children(func() {
-				c.Key("new-session")
-				sidebar.ActionRow(c, "新会话", icons.SquarePen(), sidebar.ActionRowOptions{
-					Selected: selected,
-					Disabled: disabled,
-					Tooltip:  "新建会话",
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			ui.Column().Style(s.Width(240), s.Padding(8)).Children(func() {
+
+				sidebar.ActionRow("新会话", icons.SquarePen(), sidebar.ActionRowOptions{
+					SelectedFunc: func() bool { data.track(); return selected },
+					DisabledFunc: func() bool { data.track(); return disabled },
+					Tooltip:      "新建会话",
 					Trailing: func() {
-						ui.Text(c, "Ctrl+N").SingleLine()
+						ui.Text("Ctrl+N").Style(s.SingleLine(true))
 					},
 					OnClick: func() {
 						clicks++
 						selected = !selected
+						data.refresh()
 					},
 				})
 			})
-		}, 280, 120)
+		}, testkit.WithoutTheme(), testkit.WithSize(280, 120)).Tester
 
 		row, ok := tt.AccessByRole(ui.RoleButton, "新会话")
 		if !ok {
@@ -56,6 +60,7 @@ func TestActionRowBehaviorAndModes(t *testing.T) {
 		}
 
 		disabled = true
+		data.publish()
 		tt.Frame()
 		_ = tt.Click("新会话")
 		if clicks != 1 {

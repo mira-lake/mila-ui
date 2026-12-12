@@ -1,74 +1,92 @@
 package sidebar
 
 import (
-	"time"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var sidebarChangeTransition = ui.ElementTransition{
-	Duration: 200 * time.Millisecond, Colors: true,
-	Enter: &ui.Motion{Collapse: true, Opacity: 1},
-	Exit:  &ui.Motion{Collapse: true},
+var guideAnimation = ui.Animation{Duration: theme.DurationSlow, Ease: ui.CubicBezier(.23, 1, .32, 1)}
+var rowTransition = ui.Transition{Animation: ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}, Position: true, Colors: true, Opacity: true, ExitDuration: theme.DurationFast}
+
+func rowMotion(enabled func() bool) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		if !enabled() {
+			return s.Attr{}
+		}
+		return s.Of(ui.Animate(&rowTransition), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+	})
 }
 
-var guideAnimation = ui.Animation{Duration: theme.DurationSlow, Ease: ui.CubicBezier(.23, 1, .32, 1)}
+func chevron(open func() bool, reduced ui.Reader[bool], size float32, ink func() s.Color) {
+	c := ui.Current()
+	angle := ui.NewAnimated(0, motion.DisclosureTurn())
+	first := true
+	ui.Watch(func() [2]bool { return [2]bool{open(), reduced.Get()} }, func(state, _ [2]bool) {
+		target := float32(-90)
+		if state[0] {
+			target = 0
+		}
+		if state[1] || first {
+			angle.Jump(target)
+		} else {
+			angle.Set(target)
+		}
+		first = false
+	})
+	ui.Icon(icons.ChevronDown()).Style(s.Width(size), s.Height(size), s.NoShrink(true), s.TextColor(ink), s.Rotate(func() float32 {
+		if c.Direction() == ui.RightToLeft {
+			return -angle.Get()
+		}
+		return angle.Get()
+	})).AccessHidden(true)
+}
 
 type guideTarget struct {
 	childID string
 	stop    float32
 }
 
-type activeGuideTrunk struct {
-	target guideTarget
-	pass   uint64
-}
-
-func animateGuideScalar(row ui.Element, key string, target float32, reduced bool, active *map[uint64]uint64, pass uint64) float32 {
-	id := row.ID()
-	_, wasActive := (*active)[id]
-	if target == 0 && !wasActive {
-		return 0
+func (v *navView) animateGuides(row *navRow, item func() navItem) {
+	row.trunk = ui.NewAnimated(0, guideAnimation)
+	row.elbow = ui.NewAnimated(0, guideAnimation)
+	row.marker = ui.NewAnimated(0, guideAnimation)
+	type state struct {
+		trunk         guideTarget
+		elbow, marker float32
+		instant       bool
 	}
-	if reduced {
-		row.Jump(key, target)
-	} else if !wasActive && row.LayoutBounds().H > 0 {
-		row.Jump(key, 0)
-	}
-	v := row.AnimateTo(key, target, guideAnimation)
-	if target == 0 && v == 0 {
-		delete(*active, id)
-	} else {
-		if *active == nil {
-			*active = make(map[uint64]uint64, 8)
+	first := true
+	ui.Watch(func() state {
+		i := item()
+		if i.guide < 0 {
+			return state{instant: true}
 		}
-		(*active)[id] = pass
-	}
-	return v
-}
-
-func animateGuideTrunk(row ui.Element, target guideTarget, reduced bool, active *map[uint64]activeGuideTrunk, pass uint64) float32 {
-	id := row.ID()
-	prev, wasActive := (*active)[id]
-	if target.stop == 0 && target.childID == "" && !wasActive {
-		return 0
-	}
-	if reduced || (wasActive && prev.target.childID == target.childID && prev.target.stop != target.stop) {
-		// The same destination moved within its group. Follow its native row
-		// transition without animating to an unrelated sibling's junction.
-		row.Jump("guide-trunk", target.stop)
-	} else if !wasActive && row.LayoutBounds().H > 0 {
-		row.Jump("guide-trunk", 0)
-	}
-	v := row.AnimateTo("guide-trunk", target.stop, guideAnimation)
-	if target.stop == 0 && v == 0 {
-		delete(*active, id)
-	} else {
-		if *active == nil {
-			*active = make(map[uint64]activeGuideTrunk, 8)
+		g := v.model.Get().guides[i.guide]
+		t := state{trunk: g.target, instant: v.reduced.Get()}
+		if g.current {
+			t.elbow = 1
 		}
-		(*active)[id] = activeGuideTrunk{target: target, pass: pass}
-	}
-	return v
+		if i.depth == 0 && i.selected || i.active && !i.open {
+			t.marker = 1
+		}
+		return t
+	}, func(t, prev state) {
+		if first || t.instant || t.trunk.childID == prev.trunk.childID && t.trunk.stop != prev.trunk.stop {
+			row.trunk.Jump(t.trunk.stop)
+		} else {
+			row.trunk.Set(t.trunk.stop)
+		}
+		if first || t.instant {
+			row.elbow.Jump(t.elbow)
+			row.marker.Jump(t.marker)
+		} else {
+			row.elbow.Set(t.elbow)
+			row.marker.Set(t.marker)
+		}
+		first = false
+	})
+	ui.Effect(func() { row.elbow.Get(); row.trunk.Get(); row.marker.Get(); v.tree.Repaint() })
 }

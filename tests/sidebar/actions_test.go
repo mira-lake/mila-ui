@@ -4,7 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -20,42 +22,46 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 			selected, disabled := "a", false
 			var calls []string
 			menus := map[string]*menu.ActionMenuState{"project": {}, "a": {}, "b": {}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Column(c).Fill().Children(func() {
-					ui.Button(c, "Before")
-					sidebar.Sidebar(c, nodes, sidebar.Options{
-						TreeGuides: true, HideDisclosure: true, SelectedID: selected, Disabled: disabled,
-						OnSelect: func(id string) { selected = id },
-						Trailing: func(id string, row ui.Element) {
-							label, icon := "New Project", icons.Plus()
-							if id != "project" {
-								label, icon = "Archive "+id, icons.Archive()
-								name := map[string]string{"a": "Conversation A", "b": "Conversation B"}[id]
-								row.Label(name + " · Running")
-							}
-							ui.Row(c).Width(48).Height(28).Shrink(0).Gap(8).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					ui.Button("Before")
+					sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+						data.track()
+						return nodes, sidebar.Options{
+							TreeGuides: true, HideDisclosure: true, SelectedID: selected, Disabled: disabled,
+							OnSelect: func(id string) { defer data.refresh(); selected = id },
+							Trailing: func(id string, row ui.Element) {
+								label, icon := "New Project", icons.Plus()
 								if id != "project" {
-									status.SessionStatusDot(c, status.SessionStatusOptions{Tone: status.SessionRunning, ReduceMotion: true, Label: "Status " + id})
+									label, icon = "Archive "+id, icons.Archive()
+									name := map[string]string{"a": "Conversation A", "b": "Conversation B"}[id]
+									row.Label(name + " · Running")
 								}
-								c.Key("primary")
-								sidebar.RowAction(c, row, label, icon).OnClick(func() { calls = append(calls, id) })
-							})
-							c.Key("context")
-							menu.ActionMenu(c, menus[id], menu.ActionMenuOptions{ObjectID: id, ContextOnly: true,
-								Actions: []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}},
-							}, row)
-						},
-					}).Width(320).Height(310)
-					ui.Button(c, "After")
+								ui.Row().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+									if id != "project" {
+										status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionRunning, ReduceMotion: true, Label: "Status " + id})
+									}
+
+									sidebar.RowAction(row, label, icon).OnClick(func() { calls = append(calls, id) })
+								})
+
+								menu.ActionMenu(menus[id], menu.ActionMenuOptions{ObjectID: id, ContextOnly: true,
+									Actions: []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}},
+								}, row)
+							},
+						}
+					}).Style(s.Width(320)).Style(s.Height(310))
+					ui.Button("After")
 				})
-			}, 340, 410)
+			}, testkit.WithoutTheme(), testkit.WithSize(340, 410)).Tester
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}
 			if err := tt.Click("Conversation A · Running"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Move(338, 408)
+			tt.MoveTo(ui.Point{X: 338, Y: 408})
 			tt.Key(0, ui.KeyDown)
 			if !tt.Focused("Conversation B · Running") {
 				t.Fatal("native tree navigation did not move keyboard focus")
@@ -84,7 +90,7 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 				t.Fatal("project action missing at rest")
 			}
 			project, _ := tt.AccessByRole(ui.RoleTreeItem, "Project")
-			tt.Move(project.Bounds.X+project.Bounds.W/2, project.Bounds.Y+project.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: project.Bounds.X + project.Bounds.W/2, Y: project.Bounds.Y + project.Bounds.H/2})
 			shown, ok := tt.Find("New Project")
 			if !ok || newAction != shown || len(calls) != 0 {
 				t.Fatal("hover moved the action slot or executed it")
@@ -105,7 +111,7 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 			}
 			markerY := b.Bounds.Y + b.Bounds.H/2
 			marker := tt.Image().RGBAAt(int(markerX), int(markerY))
-			tt.Move(b.Bounds.X+b.Bounds.W/2, b.Bounds.Y+b.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
 			if err := tt.Click("Archive b"); err != nil {
 				t.Fatal(err)
 			}
@@ -134,11 +140,44 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 				}
 			}
 			disabled = true
+			data.publish()
 			tt.Frame()
 			before := len(calls)
-			tt.ClickAt(shown.X+14, shown.Y+14)
+			tt.ClickAt(ui.Point{X: shown.X + 14, Y: shown.Y + 14})
 			if len(calls) != before || !nodes[0].Expanded {
 				t.Fatal("disabled navigation accepted a row action")
+			}
+		})
+	}
+}
+
+func TestRowActionsShareHoverAndKeepTheirOwnTargets(t *testing.T) {
+	for _, rtl := range []bool{false, true} {
+		t.Run(map[bool]string{true: "rtl", false: "ltr"}[rtl], func(t *testing.T) {
+			var calls []string
+			tt := testkit.New(t, func() {
+				row := ui.Row().Style(s.Width(320), s.Height(36)).Focusable().Label("Workspace")
+				row.OnClick(func() { calls = append(calls, "row") }).Children(func() {
+					ui.Text("Branch").Style(s.Grow(1))
+					sidebar.RowAction(row, "Open", icons.AppWindow()).OnClick(func() { calls = append(calls, "Open") })
+					sidebar.RowAction(row, "New", icons.Plus()).OnClick(func() { calls = append(calls, "New") })
+				})
+			}, testkit.WithSize(360, 120)).Tester
+			if rtl {
+				tt.SetDirection(ui.RightToLeft)
+			}
+			b, _ := tt.Find("Open")
+			tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+			for _, target := range []string{"Open", "New", "Open"} {
+				b, ok := tt.Find(target)
+				if !ok || b.W <= 0 || b.H <= 0 {
+					t.Fatalf("%s has no layout slot", target)
+				}
+				tt.MoveTo(ui.Point{X: 160, Y: 18})
+				tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+			}
+			if !slices.Equal(calls, []string{"row", "Open", "New", "Open"}) {
+				t.Fatalf("row actions misrouted clicks: %v", calls)
 			}
 		})
 	}

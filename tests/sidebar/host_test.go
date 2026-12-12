@@ -5,7 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
@@ -17,11 +19,15 @@ func TestSidebarFixedGroupKeyIsIndependentOfDestinationID(t *testing.T) {
 		{ID: "group:fixed", Label: "Sibling"},
 	}
 	selected := ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.Options{
-			TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { selected = id },
-		}).Width(250).Height(260)
-	}, 280, 270)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			data.track()
+			return nodes, sidebar.Options{
+				TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { defer data.refresh(); selected = id },
+			}
+		}).Style(style.Width(250)).Style(style.Height(260))
+	}, testkit.WithoutTheme(), testkit.WithSize(280, 270)).Tester
 	if err := tt.Click("Child"); err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +39,7 @@ func TestSidebarFixedGroupKeyIsIndependentOfDestinationID(t *testing.T) {
 	// focused row. Its ID, selection and keyboard focus should stay together.
 	nodes[0].Fixed = false
 	nodes[0].Children = append([]sidebar.SidebarNode{{ID: "inserted", Label: "Inserted"}}, nodes[0].Children...)
+	data.publish()
 	tt.Frame()
 	child, ok := tt.AccessByRole(ui.RoleTreeItem, "Child")
 	if !ok || !child.Selected || !child.Focused {
@@ -58,13 +65,17 @@ func TestSidebarKeyboardSkipsDisabledSubtree(t *testing.T) {
 			}
 			selected := "first"
 			var calls []string
-			tt := ui.NewTester(func(c *ui.Context) {
-				sidebar.Sidebar(c, nodes, sidebar.Options{
-					TreeGuides: guides, SelectedID: selected, SelectOnFocus: true,
-					OnSelect: func(id string) { selected = id; calls = append(calls, id) },
-				}).Width(250).Height(300)
-				ui.Button(c, "After sidebar")
-			}, 280, 350)
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					data.track()
+					return nodes, sidebar.Options{
+						TreeGuides: guides, SelectedID: selected, SelectOnFocus: true,
+						OnSelect: func(id string) { defer data.refresh(); selected = id; calls = append(calls, id) },
+					}
+				}).Style(style.Width(250)).Style(style.Height(300))
+				ui.Button("After sidebar")
+			}, testkit.WithoutTheme(), testkit.WithSize(280, 350)).Tester
 			for _, label := range []string{"Off", "Child"} {
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label)
 				if !ok || !row.Disabled || row.Focusable {
@@ -84,6 +95,7 @@ func TestSidebarKeyboardSkipsDisabledSubtree(t *testing.T) {
 			}
 
 			nodes[1].Disabled = false
+			data.publish()
 			tt.Frame()
 			tt.Key(0, ui.KeyDown)
 			if !tt.Focused("Off") {
@@ -94,6 +106,7 @@ func TestSidebarKeyboardSkipsDisabledSubtree(t *testing.T) {
 				t.Fatal("host-enabled group lost native child navigation")
 			}
 			nodes[1].Disabled = true
+			data.publish()
 			tt.Frame()
 			if tt.Focused("Child") || !open || selected != "child" {
 				t.Fatal("disabling the focused subtree lost selection, changed disclosure, or retained focus")

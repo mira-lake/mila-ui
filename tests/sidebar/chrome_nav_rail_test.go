@@ -3,7 +3,9 @@ package sidebar_test
 import (
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -13,49 +15,49 @@ import (
 func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
-		activeID := "home"
+		activeID := ui.NewSignal("home")
 		toggleClicks := 0
 		usageClicks := 0
 		settingsClicks := 0
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-			tok := theme.TokensOf(c)
-			ui.Row(c).Width(320).Height(420).Background(tok.Surface.Canvas).Children(func() {
-				c.Key("nav-rail")
-				sidebar.NavRail(c, []sidebar.NavRailItem{
-					{ID: "home", Label: "Home", Icon: icons.Home(), OnClick: func() { activeID = "home" }},
-					{ID: "tasks", Label: "Tasks", Icon: icons.ListChecks(), OnClick: func() { activeID = "tasks" }},
-					{ID: "locked", Label: "Locked", Icon: icons.Clock(), Disabled: true, OnClick: func() { activeID = "locked" }},
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
+			tok := theme.TokensOf().Peek()
+			ui.Row().Style(s.Width(320), s.Height(420), s.Background(tok.Surface.Canvas)).Children(func() {
+
+				sidebar.NavRail([]sidebar.NavRailItem{
+					{ID: "home", Label: "Home", Icon: icons.Home(), OnClick: func() { activeID.Set("home") }},
+					{ID: "tasks", Label: "Tasks", Icon: icons.ListChecks(), OnClick: func() { activeID.Set("tasks") }},
+					{ID: "locked", Label: "Locked", Icon: icons.Clock(), Disabled: true, OnClick: func() { activeID.Set("locked") }},
 				}, sidebar.NavRailOptions{
 					Label:        "Main Rail",
-					ActiveID:     activeID,
+					ActiveIDFunc: activeID.Get,
 					Background:   tok.Surface.Subtle,
 					ReduceMotion: true,
 					TopHeader: func() {
-						c.Key("rail-toggle")
-						button.IconButton(c, "Toggle Sidebar", icons.PanelLeft(), button.Style{
+
+						button.IconButton("Toggle Sidebar", icons.PanelLeft(), button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
 							ReduceMotion: true,
 						}).OnClick(func() { toggleClicks++ })
 					},
 					Middle: func() {
-						ui.Box(c).Fill().Center().Children(func() {
-							ui.Text(c, "M").SingleLine()
+						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text("M").Style(s.SingleLine(true))
 						})
 					},
 					Lower: func() {
-						c.Key("rail-usage")
-						button.IconButton(c, "Usage", icons.Gauge(), button.Style{
+
+						button.IconButton("Usage", icons.Gauge(), button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
 							ReduceMotion: true,
 						}).OnClick(func() { usageClicks++ })
 					},
 					Footer: func() {
-						c.Key("rail-settings")
-						button.IconButton(c, "Settings", icons.Settings(), button.Style{
+
+						button.IconButton("Settings", icons.Settings(), button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
 							ReduceMotion: true,
@@ -63,29 +65,29 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					},
 				})
 
-				ui.Column(c).Grow(1).FillHeight().MinWidth(0).Children(func() {
-					c.Key("sb-header")
-					sidebar.Header(c, sidebar.HeaderOptions{
+				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
+
+					sidebar.Header(sidebar.HeaderOptions{
 						Label: "Sidebar Header",
 						Leading: func() {
-							ui.Text(c, "Workspace").SingleLine()
+							ui.Text("Workspace").Style(s.SingleLine(true))
 						},
 						Trailing: func() {
-							c.Key("hdr-search")
-							button.IconButton(c, "Search", icons.Search(), button.Style{
+
+							button.IconButton("Search", icons.Search(), button.Style{
 								Variant:      button.Quiet,
 								Size:         button.Small,
 								ReduceMotion: true,
 							})
 						},
 					})
-					ui.Box(c).FillWidth().Grow(1).MinHeight(0)
-					c.Key("sb-footer")
-					sidebar.Footer(c, sidebar.FooterOptions{
+					ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
+
+					sidebar.Footer(sidebar.FooterOptions{
 						Label: "Sidebar Footer",
 						Content: func() {
-							c.Key("sb-archived")
-							sidebar.ActionRow(c, "Archived", icons.Archive(), sidebar.ActionRowOptions{
+
+							sidebar.ActionRow("Archived", icons.Archive(), sidebar.ActionRowOptions{
 								Height: 28,
 								Count:  7,
 							})
@@ -93,7 +95,7 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					})
 				})
 			})
-		}, 320, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 420), testkit.WithReduceMotion(true)).Tester
 		tt.Frame()
 
 		railNode, ok := tt.AccessByRole(ui.RoleNavigation, "Main Rail")
@@ -147,8 +149,8 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 		if err := tt.Click("Tasks"); err != nil {
 			t.Fatalf("mode=%v click Tasks: %v", mode, err)
 		}
-		if activeID != "tasks" {
-			t.Fatalf("mode=%v activeID = %q, want tasks", mode, activeID)
+		if activeID.Peek() != "tasks" {
+			t.Fatalf("mode=%v activeID = %q, want tasks", mode, activeID.Peek())
 		}
 		tasksBtn, _ := tt.AccessByRole(ui.RoleButton, "Tasks")
 		if !tasksBtn.Checked {
@@ -157,8 +159,8 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 
 		// Disabled item does not fire.
 		_ = tt.Click("Locked")
-		if activeID != "tasks" {
-			t.Fatalf("mode=%v disabled rail item changed activeID to %q", mode, activeID)
+		if activeID.Peek() != "tasks" {
+			t.Fatalf("mode=%v disabled rail item changed activeID to %q", mode, activeID.Peek())
 		}
 
 		// TopHeader, Lower, and Footer controls all fire.
@@ -184,44 +186,46 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 	tooltip := ""
 	customValue := ""
 	var headerRect, footerRect ui.Rect
+	var data hostChanges
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Width(260).Height(200).Children(func() {
-			c.Key("hdr")
-			hdr := sidebar.Header(c, sidebar.HeaderOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column().Style(s.Width(260), s.Height(200)).Children(func() {
+
+			hdr := sidebar.Header(sidebar.HeaderOptions{
 				Height:  40,
 				NoDrag:  true,
-				Leading: func() { ui.Text(c, "Title").SingleLine() },
+				Leading: func() { ui.Text("Title").Style(s.SingleLine(true)) },
 			})
-			headerRect = hdr.Bounds()
+			hdr.DrawOver(func(_ *ui.Painter, _ ui.Rect) { headerRect = hdr.Bounds() })
 
-			c.Key("act")
-			var trailing func()
-			if useTrailing {
-				trailing = func() { ui.Text(c, "Custom").SingleLine() }
-			}
-			row := sidebar.ActionRow(c, "Archived", icons.Archive(), sidebar.ActionRowOptions{
-				Count:     count,
-				ShowCount: showCount,
-				Tooltip:   tooltip,
-				Trailing:  trailing,
+			ui.Dynamic(func() {
+				data.track()
+				var trailing func()
+				if useTrailing {
+					trailing = func() { ui.Text("Custom").Style(s.SingleLine(true)) }
+				}
+				row := sidebar.ActionRow("Archived", icons.Archive(), sidebar.ActionRowOptions{
+					Count:     count,
+					ShowCount: showCount,
+					Tooltip:   tooltip,
+					Trailing:  trailing,
+				})
+				if customValue != "" {
+					row.Value(customValue)
+				}
 			})
-			if customValue != "" {
-				row.Value(customValue)
-			}
 
-			ui.Box(c).FillWidth().Grow(1).MinHeight(0)
+			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 
-			c.Key("ftr")
-			ftr := sidebar.Footer(c, sidebar.FooterOptions{
+			ftr := sidebar.Footer(sidebar.FooterOptions{
 				Height:         42,
 				HideTopDivider: true,
-				Content:        func() { ui.Text(c, "Bottom").SingleLine() },
+				Content:        func() { ui.Text("Bottom").Style(s.SingleLine(true)) },
 			})
-			footerRect = ftr.Bounds()
+			ftr.DrawOver(func(_ *ui.Painter, _ ui.Rect) { footerRect = ftr.Bounds() })
 		})
-	}, 280, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(280, 220), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 	tt.Frame()
 
@@ -239,6 +243,7 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 	}
 
 	showCount = true
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("0") {
 		t.Fatal("ActionRow with Count=0 and ShowCount=true did not render 0")
@@ -248,6 +253,7 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 	}
 
 	count = -3
+	data.publish()
 	tt.Frame()
 	if tt.HasText("-3") {
 		t.Fatal("ActionRow with negative Count rendered negative number")
@@ -258,6 +264,7 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 
 	count = 12
 	showCount = false
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("12") {
 		t.Fatal("ActionRow with Count=12 did not render 12")
@@ -267,12 +274,14 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 	}
 
 	tooltip = "View archived items"
+	data.publish()
 	tt.Frame()
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "Archived"); !ok || btn.Value != "12" || btn.Description != "View archived items" {
 		t.Fatalf("Tooltip + Count=12 access = (value=%q, desc=%q, ok=%v), want (12, View archived items, true)", btn.Value, btn.Description, ok)
 	}
 
 	customValue = "12 archived sessions"
+	data.publish()
 	tt.Frame()
 	if btn, ok := tt.AccessByRole(ui.RoleButton, "Archived"); !ok || btn.Value != "12 archived sessions" {
 		t.Fatalf("caller Value override = %q (ok=%v), want %q", btn.Value, ok, "12 archived sessions")
@@ -281,6 +290,7 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 	tooltip = ""
 
 	useTrailing = true
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("Custom") || tt.HasText("12") {
 		t.Fatal("ActionRow explicit Trailing did not take precedence over Count")
@@ -291,23 +301,23 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 }
 
 func TestNavRailAnonymousFallbackKeyDisjointFromRealIDs(t *testing.T) {
-	activeID := "item-idx-0"
+	activeID := ui.NewSignal("item-idx-0")
 	clicks := map[string]int{}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		c.Key("nav-rail-keys")
-		sidebar.NavRail(c, []sidebar.NavRailItem{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
+
+		sidebar.NavRail([]sidebar.NavRailItem{
 			{ID: "", Label: "Anonymous Zero", Icon: icons.Home(), OnClick: func() { clicks["empty"]++ }},
-			{ID: "item-idx-0", Label: "Real ItemIdx0", Icon: icons.ListChecks(), OnClick: func() { activeID = "item-idx-0"; clicks["item-idx-0"]++ }},
-			{ID: "idx-0", Label: "Real Idx0", Icon: icons.Clock(), OnClick: func() { activeID = "idx-0"; clicks["idx-0"]++ }},
-			{ID: "anon-0", Label: "Real Anon0", Icon: icons.Settings(), OnClick: func() { activeID = "anon-0"; clicks["anon-0"]++ }},
+			{ID: "item-idx-0", Label: "Real ItemIdx0", Icon: icons.ListChecks(), OnClick: func() { activeID.Set("item-idx-0"); clicks["item-idx-0"]++ }},
+			{ID: "idx-0", Label: "Real Idx0", Icon: icons.Clock(), OnClick: func() { activeID.Set("idx-0"); clicks["idx-0"]++ }},
+			{ID: "anon-0", Label: "Real Anon0", Icon: icons.Settings(), OnClick: func() { activeID.Set("anon-0"); clicks["anon-0"]++ }},
 		}, sidebar.NavRailOptions{
 			Label:        "Disjoint Rail",
-			ActiveID:     activeID,
+			ActiveIDFunc: activeID.Get,
 			ReduceMotion: true,
 		})
-	}, 120, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(120, 320), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	anonBtn, ok := tt.AccessByRole(ui.RoleButton, "Anonymous Zero")
@@ -328,8 +338,8 @@ func TestNavRailAnonymousFallbackKeyDisjointFromRealIDs(t *testing.T) {
 	if err := tt.Click("Real Anon0"); err != nil {
 		t.Fatalf("click Real Anon0: %v", err)
 	}
-	if clicks["empty"] != 1 || clicks["idx-0"] != 1 || clicks["anon-0"] != 1 || activeID != "anon-0" {
-		t.Fatalf("unexpected click counts=%v activeID=%q", clicks, activeID)
+	if clicks["empty"] != 1 || clicks["idx-0"] != 1 || clicks["anon-0"] != 1 || activeID.Peek() != "anon-0" {
+		t.Fatalf("unexpected click counts=%v activeID=%q", clicks, activeID.Peek())
 	}
 	anonRealBtn, ok := tt.AccessByRole(ui.RoleButton, "Real Anon0")
 	if !ok || !anonRealBtn.Checked {
@@ -339,19 +349,19 @@ func TestNavRailAnonymousFallbackKeyDisjointFromRealIDs(t *testing.T) {
 
 func TestNavRailLegacyFooterKeepsFixedFooterHeight(t *testing.T) {
 	var railBounds, footerChildBounds ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		rail := sidebar.NavRail(c, nil, sidebar.NavRailOptions{
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		rail := sidebar.NavRail(nil, sidebar.NavRailOptions{
 			Width:        48,
 			FooterHeight: 36,
 			ReduceMotion: true,
 			Footer: func() {
-				b := ui.Box(c).FillWidth().Height(52)
-				footerChildBounds = b.LayoutBounds()
+				b := ui.Box().Style(s.Width(s.Fill), s.Height(52))
+				b.DrawOver(func(_ *ui.Painter, _ ui.Rect) { footerChildBounds = b.LayoutBounds() })
 			},
 		})
-		railBounds = rail.LayoutBounds()
-	}, 120, 320)
+		rail.DrawOver(func(_ *ui.Painter, _ ui.Rect) { railBounds = rail.LayoutBounds() })
+	}, testkit.WithoutTheme(), testkit.WithSize(120, 320)).Tester
 	tt.Frame()
 	// Legacy Footer band keeps exact FooterHeight (36 DIP) aligned at rail bottom
 	// even when custom Footer content exceeds 36 DIP.

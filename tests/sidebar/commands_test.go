@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
@@ -15,11 +17,15 @@ func TestSidebarCommandsAndNativeDisclosureMotion(t *testing.T) {
 		{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"},
 		{ID: "more", Label: "Show more", OnActivate: func() { activations++ }},
 	}}, {ID: "next", Label: "Next"}}
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: selected, SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
-			OnSelect: func(id string) { selected = id; calls++ },
-		}).Width(320).Height(360)
-	}, 340, 380)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			data.track()
+			return nodes, sidebar.Options{SelectedID: selected, SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
+				OnSelect: func(id string) { defer data.refresh(); selected = id; calls++ },
+			}
+		}).Style(style.Width(320)).Style(style.Height(360))
+	}, testkit.WithoutTheme(), testkit.WithSize(340, 380)).Tester
 	if err := tt.Click("Alpha"); err != nil {
 		t.Fatal(err)
 	}
@@ -43,11 +49,11 @@ func TestSidebarCommandsAndNativeDisclosureMotion(t *testing.T) {
 	}
 	tt.Advance(80 * time.Millisecond)
 	midway := bytes.Clone(tt.Image().Pix)
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("collapse had no finite animation")
 	}
 	tt.Advance(250 * time.Millisecond)
-	if bytes.Equal(midway, tt.Image().Pix) || tt.FramePending() {
+	if bytes.Equal(midway, tt.Image().Pix) || tt.FrameRequested() {
 		t.Fatal("collapse did not finish or kept scheduling frames")
 	}
 	for range 5 {
@@ -64,7 +70,7 @@ func TestSidebarCommandsAndNativeDisclosureMotion(t *testing.T) {
 	if err := tt.Click("Project"); err != nil {
 		t.Fatal(err)
 	}
-	if tt.FramePending() || nodes[0].Expanded {
+	if tt.FrameRequested() || nodes[0].Expanded {
 		t.Fatal("reduced motion kept a disclosure animation")
 	}
 }

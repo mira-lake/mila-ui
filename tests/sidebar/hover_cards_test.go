@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -16,7 +18,7 @@ import (
 
 func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T) {
 	var scope hovercard.Scope
-	disabled := false
+	disabled := ui.NewSignal(false)
 	familyClicks := 0
 	fields := []sidebar.SessionHoverField{
 		{ID: "node", Label: "Node", Value: "node-west-01", Icon: icons.Server(), Monospace: true},
@@ -31,16 +33,16 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 		{ID: "w5", Title: "Overflow worker", Runtime: status.RuntimeExec, Tone: status.SessionIdle, Detail: "9s"},
 	}
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Padding(20).Gap(8).Children(func() {
-			c.Key("wt-row")
-			wtRow := ui.ButtonBase(c).Width(240).Height(30).Label("feat/session-nav").Children(func() {
-				ui.Text(c, "feat/session-nav")
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
+
+			wtRow := ui.ButtonBase().Style(s.Width(240), s.Height(30)).Label("feat/session-nav").Children(func() {
+				ui.Text("feat/session-nav")
 			})
-			sidebar.WorktreeHoverCard(c, wtRow, sidebar.WorktreeHoverCardOptions{
+			sidebar.WorktreeHoverCard(wtRow, sidebar.WorktreeHoverCardOptions{
 				ID:            "wt-1",
 				Scope:         &scope,
-				Disabled:      disabled,
+				DisabledFunc:  disabled.Get,
 				ReduceMotion:  true,
 				Branch:        "feat/session-nav",
 				SyncSummary:   "3 commits ahead",
@@ -52,16 +54,15 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 				Path:          "/srv/worktrees/session-nav",
 			})
 
-			c.Key("sess-row")
-			sessRow := ui.ButtonBase(c).Width(240).Height(34).Label("Routing session").Children(func() {
-				ui.Text(c, "Routing session")
+			sessRow := ui.ButtonBase().Style(s.Width(240), s.Height(34)).Label("Routing session").Children(func() {
+				ui.Text("Routing session")
 			})
-			sidebar.SessionHoverCard(c, sessRow, sidebar.SessionHoverCardOptions{
+			sidebar.SessionHoverCard(sessRow, sidebar.SessionHoverCardOptions{
 				ID:             "sess-1",
 				Scope:          &scope,
-				Disabled:       disabled,
+				DisabledFunc:   disabled.Get,
 				ReduceMotion:   true,
-				Program:        "Codex",
+				Program:        "Agent",
 				Title:          "Routing session",
 				Runtime:        status.RuntimeAgent,
 				Status:         status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
@@ -73,7 +74,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 				OnOpenFamily:   func() { familyClicks++ },
 			})
 		})
-	}, 760, 520)
+	}, testkit.WithoutTheme(), testkit.WithSize(760, 520)).Tester
 	tt.SetLocale("en")
 
 	// 1. Hover Worktree row for slow dwell (380ms) and verify all 4 intelligence facts + Shell tag.
@@ -81,7 +82,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if !ok {
 		t.Fatal("missing worktree row")
 	}
-	tt.Move(wtBounds.X+wtBounds.W/2, wtBounds.Y+wtBounds.H/2)
+	tt.MoveTo(ui.Point{X: wtBounds.X + wtBounds.W/2, Y: wtBounds.Y + wtBounds.H/2})
 	tt.Advance(300 * time.Millisecond)
 	if scope.IsOpen() {
 		t.Fatal("worktree hover card opened before 380ms slow dwell")
@@ -104,7 +105,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if !ok {
 		t.Fatal("missing session row")
 	}
-	tt.Move(sessBounds.X+sessBounds.W/2, sessBounds.Y+sessBounds.H/2)
+	tt.MoveTo(ui.Point{X: sessBounds.X + sessBounds.W/2, Y: sessBounds.Y + sessBounds.H/2})
 	tt.Advance(hovercard.SlowWarmDelay + 20*time.Millisecond)
 	if scope.ActiveID() != "sess-1" {
 		t.Fatalf("session hover card active = %q, want sess-1", scope.ActiveID())
@@ -132,18 +133,18 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 	if !ok {
 		t.Fatal("missing Open related tasks panel button")
 	}
-	tt.ClickAt(openBtn.X+openBtn.W/2, openBtn.Y+openBtn.H/2)
+	tt.ClickAt(ui.Point{X: openBtn.X + openBtn.W/2, Y: openBtn.Y + openBtn.H/2})
 	tt.Frame()
 	if familyClicks != 1 || scope.IsOpen() {
 		t.Fatalf("family action click=%d open=%v, want 1 and closed", familyClicks, scope.IsOpen())
 	}
 
 	// 4. Disabled switch blocks opening with zero pending frames.
-	disabled = true
+	disabled.Set(true)
 	tt.Frame()
-	tt.Move(sessBounds.X+sessBounds.W/2, sessBounds.Y+sessBounds.H/2)
+	tt.MoveTo(ui.Point{X: sessBounds.X + sessBounds.W/2, Y: sessBounds.Y + sessBounds.H/2})
 	tt.Advance(time.Second)
-	if scope.IsOpen() || tt.FramePending() {
+	if scope.IsOpen() || tt.FrameRequested() {
 		t.Fatal("disabled hover card opened or scheduled frames")
 	}
 
@@ -153,25 +154,25 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: hc})
 				tok := app.Tokens()
-				snap := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					ui.Row(c).Fill().Padding(12).Gap(12).Background(tok.Surface.Canvas).Children(func() {
-						ui.Box(c).Width(340).Children(func() {
-							sidebar.SessionHoverCardContent(c, sidebar.SessionHoverCardOptions{
-								Program: "Codex", Title: "Session", Runtime: status.RuntimeAgent,
+				snap := testkit.New(t, func() {
+					ui.Current().SetTheme(app.Theme)
+					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(12), s.Background(tok.Surface.Canvas)).Children(func() {
+						ui.Box().Style(s.Width(340)).Children(func() {
+							sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
+								Program: "Agent", Title: "Session", Runtime: status.RuntimeAgent,
 								Status: status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true},
 								Fields: fields, Workers: workers[:2], ActiveWorkers: 2, FamilyWorkers: 8,
 								ReduceMotion: true, OnOpenFamily: func() {},
 							})
 						})
-						ui.Box(c).Width(320).Children(func() {
-							sidebar.WorktreeHoverCardContent(c, sidebar.WorktreeHoverCardOptions{
+						ui.Box().Style(s.Width(320)).Children(func() {
+							sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
 								Branch: "main", SyncSummary: "Up to date", Clean: true,
 								SessionCount: 1, Node: "node-1", Path: "/srv/app",
 							})
 						})
 					})
-				}, 720, 420)
+				}, testkit.WithoutTheme(), testkit.WithSize(720, 420)).Tester
 				snap.SetLocale("en")
 				if !snap.HasText("Open related tasks panel") || !snap.HasText("Working tree clean") {
 					t.Fatal("static hover card content failed to render")
@@ -190,23 +191,23 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 
 	// Verify read-only SessionHoverCard (OnOpenFamily == nil) exposes RoleTooltip without overriding description.
 	var roScope hovercard.Scope
-	roTT := ui.NewTester(func(c *ui.Context) {
-		ui.Box(c).Fill().Padding(20).Children(func() {
-			c.Key("ro-sess")
-			row := ui.ButtonBase(c).Width(200).Height(30).Label("Read-only row").Children(func() {
-				ui.Text(c, "Read-only row")
+	roTT := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+
+			row := ui.ButtonBase().Style(s.Width(200), s.Height(30)).Label("Read-only row").Children(func() {
+				ui.Text("Read-only row")
 			})
-			sidebar.SessionHoverCard(c, row, sidebar.SessionHoverCardOptions{
+			sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
 				ID: "ro-1", Scope: &roScope, ReduceMotion: true,
-				Program: "Codex", Title: "Read-only session", Runtime: status.RuntimeAgent,
+				Program: "Agent", Title: "Read-only session", Runtime: status.RuntimeAgent,
 				Status: status.SessionStatusOptions{Tone: status.SessionIdle},
 				Fields: fields,
 			})
 		})
-	}, 720, 320)
+	}, testkit.WithoutTheme(), testkit.WithSize(720, 320)).Tester
 	roTT.SetLocale("en")
 	if b, ok := roTT.Find("Read-only row"); ok {
-		roTT.Move(b.X+b.W/2, b.Y+b.H/2)
+		roTT.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 		roTT.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)
 	}
 	if tip, ok := roTT.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Name == "Read-only session" {
@@ -262,15 +263,17 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 			var scope hovercard.Scope
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 			app.Theme.TooltipDelay = tc.tooltipDelay
+			var clock *ui.Context
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				theme.Adopt(c, app)
-				ui.Column(c).Fill().Padding(20).Gap(8).Children(func() {
-					c.Key("wt-row")
-					wtRow := ui.ButtonBase(c).Width(240).Height(30).Label("wt/delay").Children(func() {
-						ui.Text(c, "wt/delay")
+			tt := testkit.New(t, func() {
+				clock = ui.Current()
+				theme.AdoptAppearance(app)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
+
+					wtRow := ui.ButtonBase().Style(s.Width(240), s.Height(30)).Label("wt/delay").Children(func() {
+						ui.Text("wt/delay")
 					})
-					sidebar.WorktreeHoverCard(c, wtRow, sidebar.WorktreeHoverCardOptions{
+					sidebar.WorktreeHoverCard(wtRow, sidebar.WorktreeHoverCardOptions{
 						ID:           "wt-delay",
 						Scope:        &scope,
 						OpenDelay:    tc.openDelay,
@@ -280,29 +283,28 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 						Clean:        true,
 					})
 
-					c.Key("sess-row")
-					sessRow := ui.ButtonBase(c).Width(240).Height(34).Label("Delayed session").Children(func() {
-						ui.Text(c, "Delayed session")
+					sessRow := ui.ButtonBase().Style(s.Width(240), s.Height(34)).Label("Delayed session").Children(func() {
+						ui.Text("Delayed session")
 					})
-					sidebar.SessionHoverCard(c, sessRow, sidebar.SessionHoverCardOptions{
+					sidebar.SessionHoverCard(sessRow, sidebar.SessionHoverCardOptions{
 						ID:           "sess-delay",
 						Scope:        &scope,
 						OpenDelay:    tc.openDelay,
 						ReduceMotion: true,
-						Program:      "Codex",
+						Program:      "Agent",
 						Title:        "Delayed session",
 						Runtime:      status.RuntimeAgent,
 						Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
 					})
 				})
-			}, 720, 420)
+			}, testkit.WithoutTheme(), testkit.WithSize(720, 420)).Tester
 			tt.SetLocale("en")
 
 			wtBounds, ok := tt.Find("wt/delay")
 			if !ok {
 				t.Fatal("missing worktree row")
 			}
-			tt.Move(wtBounds.X+wtBounds.W/2, wtBounds.Y+wtBounds.H/2)
+			tt.MoveTo(ui.Point{X: wtBounds.X + wtBounds.W/2, Y: wtBounds.Y + wtBounds.H/2})
 			if tc.openBefore > 0 {
 				tt.Advance(tc.openBefore)
 				if scope.IsOpen() {
@@ -319,8 +321,9 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 				if !ok {
 					t.Fatal("missing session row")
 				}
-				tt.Move(sessBounds.X+sessBounds.W/2, sessBounds.Y+sessBounds.H/2)
-				tt.Advance(tc.warmBefore)
+				entered := clock.Now()
+				tt.MoveTo(ui.Point{X: sessBounds.X + sessBounds.W/2, Y: sessBounds.Y + sessBounds.H/2})
+				tt.Advance(max(0, tc.warmBefore-clock.Now().Sub(entered)))
 				if scope.ActiveID() == "sess-delay" {
 					t.Fatalf("session card warm-switched early at %v", tc.warmBefore)
 				}
@@ -338,36 +341,36 @@ func TestSidebarHoverCardZeroPlacementDefaultsToEndStart(t *testing.T) {
 		t.Helper()
 		var scope hovercard.Scope
 		var cardBounds ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(24).Children(func() {
-				c.Key("sess-row")
-				row := ui.ButtonBase(c).Width(180).Height(34).Label("Session Row").Children(func() {
-					ui.Text(c, "Session Row")
+		var cardReader ui.Reader[ui.Element]
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
+
+				row := ui.ButtonBase().Style(s.Width(180), s.Height(34)).Label("Session Row").Children(func() {
+					ui.Text("Session Row")
 				})
-				el := sidebar.SessionHoverCard(c, row, sidebar.SessionHoverCardOptions{
+				el := sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
 					ID:           "sess-default-placement",
 					Scope:        &scope,
 					Placement:    placement,
 					ReduceMotion: true,
-					Program:      "Codex",
+					Program:      "Agent",
 					Title:        "Session Row",
 					Runtime:      status.RuntimeAgent,
 					Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
 				})
-				if el.Valid() {
-					cardBounds = el.Bounds()
-				}
+				cardReader = el
 			})
-		}, 800, 420)
+		}, testkit.WithoutTheme(), testkit.WithSize(800, 420)).Tester
 		tt.SetLocale("en")
 		row, ok := tt.AccessByRole(ui.RoleButton, "Session Row")
 		if !ok {
 			t.Fatal("missing Session Row button")
 		}
-		tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 		tt.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)
 		tt.Frame()
+		cardBounds = cardReader.Peek().Bounds()
 		if cardBounds.W <= 0 || cardBounds.X < row.Bounds.X+row.Bounds.W {
 			t.Fatalf("expected hover card to open to the inline-end side of row=%+v, got card=%+v", row.Bounds, cardBounds)
 		}

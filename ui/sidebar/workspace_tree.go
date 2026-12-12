@@ -1,12 +1,9 @@
 package sidebar
 
 import (
-	"time"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -83,6 +80,9 @@ const (
 // dynamic change animations, and row-level callbacks. Callers retain project
 // slices, Scroll state, selection, and per-row action state.
 type WorkspaceTreeOptions struct {
+	// SourceID scopes retained rows, focus, pending drops and overlays. Change
+	// it when replacing a workspace with another that may reuse the same IDs.
+	SourceID   string
 	Label      string
 	SelectedID string
 	// ShowWorktrees switches between flattened 2-level sessions (the zero value,
@@ -174,11 +174,12 @@ type WorkspaceTreeOptions struct {
 	// or while active is true. Build the action with RowAction or StyleRowAction.
 	// Flattened Git sessions retain wt; direct project sessions receive nil.
 	OnSessionTail func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element) (active bool)
+	// SessionTailActive keeps an already mounted action visible while it is busy.
+	SessionTailActive func(projectID, worktreeID, sessionID string) bool
 
 	// OnProjectRow, OnWorktreeRow, and OnSessionRow attach caller overlays
-	// (such as context menus or slow hover cards) to the current-build row.
-	// Callbacks run as siblings inside the enclosing tree group, so callers
-	// must key created overlays by row ID (for example "menu:" + wt.ID).
+	// (such as context menus or slow hover cards) to the row.
+	// Callbacks mount once per row. Bind changing overlay data by ID.
 	OnProjectRow  func(project WorkspaceProject, row ui.Element)
 	OnWorktreeRow func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	OnSessionRow  func(project WorkspaceProject, wt *WorkspaceWorktree, sess WorkspaceSession, row ui.Element)
@@ -229,51 +230,6 @@ var workspaceLayoutMetrics = sidebarcore.LayoutMetrics{
 	VirtualOverscan: workspaceVirtualOverscan,
 }
 
-var (
-	workspaceGroupTransition = ui.ElementTransition{
-		Duration:     theme.DurationNormal,
-		ExitDuration: theme.DurationFast,
-		Ease:         overlay.EnterEase,
-		ExitEase:     ui.EaseIn,
-		Enter:        &ui.Motion{Collapse: true, Opacity: 1},
-		Exit:         &ui.Motion{Collapse: true, Opacity: 0},
-	}
-	workspaceRowTransition = ui.ElementTransition{
-		Duration:     theme.DurationNormal,
-		ExitDuration: theme.DurationFast,
-		Position:     true,
-		Colors:       true,
-		Ease:         overlay.EnterEase,
-		ExitEase:     ui.EaseIn,
-		Enter:        &ui.Motion{Collapse: true, Opacity: 0},
-		Exit:         &ui.Motion{Collapse: true, Opacity: 0},
-	}
-	workspaceRowColorTransition = ui.ElementTransition{
-		Duration:     theme.DurationNormal,
-		ExitDuration: theme.DurationFast,
-		Colors:       true,
-		Ease:         overlay.EnterEase,
-		ExitEase:     ui.EaseIn,
-	}
-	workspaceImmediateTransition = ui.ElementTransition{
-		Duration:     -1,
-		ExitDuration: -1,
-	}
-)
-
-type workspaceMotionState struct {
-	initialized   bool
-	showWorktrees bool
-	wasVirtual    bool
-	lastRevealSeq uint64
-	lastRevealID  string
-	revealSweep   paintutil.RevealSweep
-	holdMode      workspaceSpotlightMode
-	holdSince     time.Time
-	openGroups    map[sidebarcore.NodeID]bool
-	nextOpen      map[sidebarcore.NodeID]bool
-}
-
 func workspaceProjectOpen(p *WorkspaceProject) *bool {
 	if p.Open != nil {
 		return p.Open
@@ -298,347 +254,118 @@ func workspaceWorktreeOpen(w *WorkspaceWorktree) *bool {
 // 3-level tree with flat sibling worktrees above compactly indented sessions.
 // Above 48 visible rows, WorkspaceTree virtualizes the viewport and applies
 // row changes immediately regardless of WorkspaceTreeOptions.AnimateChanges.
-func WorkspaceTree(c *ui.Context, projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	black := tok.Traits.StrokeElevation
-	rtl := c.Direction() == ui.RightToLeft
+func WorkspaceTree(projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
+	return WorkspaceTreeFunc(func() ([]WorkspaceProject, WorkspaceTreeOptions) { return projects, o })
+}
 
-	pad := o.ContentPadding
-	if pad == ([4]float32{}) {
-		pad = [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight}
-	}
+// Keep the full node identity for reconciliation, including its parent path.
+type workspaceKey sidebarcore.NodeID
 
-	type workspaceToggleEvent struct {
-		projectID  string
-		worktreeID string
-		isWorktree bool
-		expanded   bool
-	}
-	var pendingToggles []workspaceToggleEvent
-	recordProjectToggle := func(projectID string, expanded bool) {
-		if o.OnProjectToggle != nil {
-			pendingToggles = append(pendingToggles, workspaceToggleEvent{
-				projectID: projectID,
-				expanded:  expanded,
-			})
-		}
-	}
-	recordWorktreeToggle := func(projectID, worktreeID string, expanded bool) {
-		if o.OnWorktreeToggle != nil {
-			pendingToggles = append(pendingToggles, workspaceToggleEvent{
-				projectID:  projectID,
-				worktreeID: worktreeID,
-				isWorktree: true,
-				expanded:   expanded,
-			})
-		}
-	}
+// String returns the compact key shown in the automation tree.
+func (k workspaceKey) String() string { return sidebarcore.NodeID(k).RowKey() }
 
-	root := ui.Column(c).FillWidth().MinWidth(0).Clip().Disabled(o.Disabled)
-	treeDisabled := o.Disabled || root.IsDisabled()
+type workspaceSource struct {
+	projects workspaceTreeAdapter
+	o        WorkspaceTreeOptions
+}
+
+type workspaceView struct {
+	ctx              *ui.Context
+	source           *ui.Memo[*workspaceSource]
+	model            *ui.Signal[*workspaceModel]
+	changed          *ui.Signal[struct{}]
+	rows             map[sidebarcore.NodeID]*workspaceRow
+	tree, scroller   ui.Element
+	scroll           *ui.ScrollState
+	viewport         ui.Reader[ui.Size]
+	predicted        *ui.Signal[*float32]
+	visible, reduced ui.Reader[bool]
+	tokens           ui.Reader[*theme.Tokens]
+	disabled         func() bool
+	focused          *ui.Signal[sidebarcore.NodeID]
+	pendingFocus     sidebarcore.NodeID
+	focusLocation    *ui.Memo[sidebarcore.VirtualPlan]
+	lastIndex        int
+	mode             *ui.Signal[workspaceSpotlightMode]
+	drag             workspaceDrag
+	sweep            paintutil.RevealSweep
+	sweepID          sidebarcore.NodeID
+	sweepStart       bool
+	sweepLoop        *ui.FrameLoop
+	sourceID         string
+	alive            bool
+}
+
+// WorkspaceTreeFunc follows signals read by source. Return retained slices
+// for disclosure writeback. Publish host edits with a signal read by source.
+// Slot builders mount once per row and can read their own reactive data.
+func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions)) ui.Element {
+	changed := ui.NewSignal(struct{}{}).OwnedWrite()
+	src := ui.NewMemo(func() *workspaceSource { changed.Get(); projects, o := source(); return &workspaceSource{projects, o} })
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	root.Children(func() {
-		if o.Header != nil {
-			c.Key("header")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Header() })
-		}
-		c.Key("scroll")
-		scrollState := o.Scroll
-		if scrollState == nil {
-			scrollState = ui.Local(root, "workspace-scroll", func() ui.ScrollState { return ui.ScrollState{} })
-		}
-		scroller := ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).
-			Padding(pad[0], pad[1], pad[2], pad[3]).
-			ScrollbarInsets(4, 0, 4, 0).
-			TrackScroll(scrollState)
-		scroller.Children(func() {
-			animation := ui.Local(root, "workspace-tree-animation", func() workspaceMotionState {
-				return workspaceMotionState{
-					openGroups: make(map[sidebarcore.NodeID]bool),
-					nextOpen:   make(map[sidebarcore.NodeID]bool),
-				}
-			})
-			focus := ui.Local(root, "workspace-tree-focus", func() workspaceFocusState {
-				return workspaceFocusState{pool: handlepool.For(c)}
-			})
-			drag := ui.Local(root, "workspace-tree-drag", func() workspaceDragState {
-				return workspaceDragState{}
-			})
-			drag.beginFrame()
-
-			treeAdapter := workspaceTreeAdapter(projects)
-			reduced := motion.Reduced(c, o.ReduceMotion)
-			shouldReveal := o.RevealID != "" && o.RevealSeq != 0 && o.RevealSeq != animation.lastRevealSeq
-			revealFound, revealCanSweep := false, false
-			if shouldReveal {
-				animation.lastRevealSeq = o.RevealSeq
-				animation.lastRevealID = o.RevealID
-				revealFound, revealCanSweep = sidebarcore.RevealTarget(treeAdapter, o.ShowWorktrees, o.RevealID)
-			} else if o.RevealSeq == 0 || o.RevealID != animation.lastRevealID {
-				animation.revealSweep.Clear()
-				animation.lastRevealID = o.RevealID
+		ui.DynamicOn(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
+			v := &workspaceView{ctx: ui.Current(), source: src, sourceID: key.source, changed: changed, alive: true,
+				scroll: key.scroll, tokens: theme.TokensOf(), rows: make(map[sidebarcore.NodeID]*workspaceRow),
+				focused: ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(), mode: ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),
+				model: ui.NewSignal[*workspaceModel](nil).OwnedWrite()}
+			ui.OnCleanup(func() { v.alive = false })
+			if v.scroll == nil {
+				v.scroll = ui.NewScrollState()
 			}
-			if !o.RevealHighlight || reduced || treeDisabled || c.WindowHidden() {
-				animation.revealSweep.Clear()
-			} else if shouldReveal {
-				if revealFound && revealCanSweep {
-					animation.revealSweep.Trigger(o.RevealID, c.Now())
-				} else {
-					animation.revealSweep.Clear()
-				}
-			}
-
-			visibleCount := sidebarcore.CountVisibleRows(treeAdapter, o.ShowWorktrees)
-			useVirtual := visibleCount > workspaceVirtualThreshold
-			modeSwitched := animation.initialized && (animation.showWorktrees != o.ShowWorktrees || animation.wasVirtual != useVirtual)
-
-			c.Key("workspace-tree")
-			var tree ui.TreeParts
-			var treeRoot ui.Element
-			if useVirtual {
-				treeRoot = ui.Column(c).Role(ui.RoleTree).FocusGroup(ui.Vertical)
-			} else {
-				tree = ui.TreeBase(c)
-				treeRoot = tree.Root
-			}
-
-			treeFocusWithin := treeRoot.FocusWithin()
-			if treeFocusWithin {
-				focus.pendingKey = sidebarcore.NodeID{}
-				focus.pendingReveal = false
-			}
-			prevFocusKey := focus.key
-			hadFocusWithin := focus.hadFocusWithin
-			focus.syncFromPreviousFrame(c, treeFocusWithin)
-
-			navMove := sidebarcore.NavNone
-			if useVirtual {
-				navMove = workspacePollVirtualNavMove(treeRoot, rtl, treeDisabled)
-			}
-
-			var wantFocusKey sidebarcore.NodeID
-			wantFocusReveal := false
-			if navMove != sidebarcore.NavNone && treeFocusWithin {
-				targetKey, moved, toggled := sidebarcore.ApplyVirtualNavMove(treeAdapter, treeDisabled, o.ShowWorktrees, focus.key, navMove)
-				focus.keyboardVisible = true
-				if moved {
-					focus.key = targetKey
-					focus.inChildAction = false
-					wantFocusKey = targetKey
-					wantFocusReveal = true
-				} else if toggled {
-					wantFocusKey = focus.key
-					expanded := navMove == sidebarcore.NavForth
-					switch targetKey.Kind {
-					case sidebarcore.NodeProject:
-						recordProjectToggle(targetKey.ProjectID, expanded)
-					case sidebarcore.NodeWorktree:
-						recordWorktreeToggle(targetKey.ProjectID, targetKey.WorktreeID, expanded)
+			v.reduced = motion.Reduced(func() bool { return src.Get().o.ReduceMotion })
+			inner := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Disabled(func() bool { return src.Get().o.Disabled })
+			v.disabled = disabledProbe(inner)
+			v.visible = inner.InView(ui.InViewOptions{})
+			o := src.Peek().o
+			inner.Children(func() {
+				paneSlot(o.Header)
+				v.scroller = ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr {
+					pad := workspacePadding(src.Get().o)
+					return s.Padding(pad[0], pad[1], pad[2], pad[3])
+				})).ScrollbarInsets(s.Pad(4, 0, 4, 0)).TrackScroll(v.scroll)
+				v.viewport = v.scroller.Size()
+				v.predicted = ui.NewSignal[*float32](nil).OwnedWrite()
+				ui.Watch(v.scroll.Y, func(y, prev float32) {
+					if y != prev {
+						v.predicted.Set(nil)
 					}
-				}
-			}
-
-			if treeFocusWithin && !wantFocusKey.Valid() && focus.key.Valid() {
-				resolvedKey, ok := sidebarcore.ResolveFocusKey(treeAdapter, treeDisabled, o.ShowWorktrees, focus.key, focus.lastRowIdx)
-				if !ok {
-					focus.key = sidebarcore.NodeID{}
-					focus.inChildAction = false
-				} else if resolvedKey != focus.key {
-					focus.key = resolvedKey
-					focus.inChildAction = false
-					wantFocusKey = resolvedKey
-				} else if modeSwitched {
-					focus.inChildAction = false
-					wantFocusKey = resolvedKey
-				}
-			}
-			if wantFocusKey.Valid() {
-				focus.pendingKey = wantFocusKey
-				focus.pendingReveal = wantFocusReveal
-			}
-
-			dragEnabled := !treeDisabled && !o.DisableReorder && !c.WindowHidden() && root.InView() &&
-				(o.OnReorderProject != nil || o.OnReorderWorktree != nil || o.OnReorderSession != nil)
-			reconcileWorkspaceDragCommit(c, root, drag, projects, treeDisabled, o, dragEnabled, reduced)
-
-			animate := o.AnimateChanges && !reduced && !modeSwitched && !useVirtual && !drag.hasMotion()
-			spotlightUnavailable := treeDisabled || !root.InView()
-			spotlight := resolveWorkspaceSpotlight(c, animation, o, spotlightUnavailable)
-			clear(animation.nextOpen)
-
-			collectAll := drag.hasAnyState()
-			var dragRows, dragUnits []ui.Element
-			dragFrame := workspaceDragFrame{
-				state:      drag,
-				enabled:    dragEnabled,
-				virtual:    useVirtual,
-				collectAll: collectAll,
-			}
-			if collectAll {
-				dragFrame.entries = drag.entryScratch[:0]
-				capHint := max(32, cap(drag.entryScratch))
-				dragRows = make([]ui.Element, 0, capHint)
-				dragUnits = make([]ui.Element, 0, capHint)
-				dragFrame.addElements = func(row, unit ui.Element) {
-					dragRows = append(dragRows, row)
-					dragUnits = append(dragUnits, unit)
-				}
-			}
-
-			pendingRowFocused := false
-			treeRoot.Label(o.Label).FillWidth().MinWidth(0).Gap(theme.SpaceHairline).Children(func() {
-				if useVirtual {
-					renderWorkspaceVirtualTree(
-						c, treeRoot, animation, focus, &dragFrame, &spotlight, tok, black, rtl,
-						projects, treeDisabled, o, reduced, shouldReveal,
-						scrollState, pad[0], pad[2],
-						treeFocusWithin, wantFocusKey, wantFocusReveal, navMove, prevFocusKey, hadFocusWithin,
-						&pendingRowFocused, recordProjectToggle, recordWorktreeToggle,
-					)
-					stepWorkspaceDrag(c, &dragFrame, dragRows, dragUnits, treeRoot, scrollState, projects, treeDisabled, o, tok, rtl, reduced)
-					return
-				}
-				rb := workspaceRowBuild{
-					wantFocusKey:         wantFocusKey,
-					wantFocusReveal:      wantFocusReveal,
-					focus:                focus,
-					navMove:              navMove,
-					prevFocusKey:         prevFocusKey,
-					hadFocusWithin:       hadFocusWithin,
-					pendingRowFocused:    &pendingRowFocused,
-					drag:                 &dragFrame,
-					recordProjectToggle:  recordProjectToggle,
-					recordWorktreeToggle: recordWorktreeToggle,
-				}
-				rowIdx := 0
-				for pi := range projects {
-					proj := &projects[pi]
-					projNodeID := sidebarcore.ProjectNodeID(proj.ID)
-					projKey := projNodeID.RowKey()
-					c.Key("punit-" + projKey)
-					projUnit := ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Gap(theme.SpaceHairline)
-					if pi > 0 {
-						projUnit.Margin(theme.SpaceTight, 0, 0, 0)
-					}
-					if animate && animation.initialized {
-						projUnit.Transition(workspaceRowTransition)
-					} else {
-						projUnit.Transition(workspaceImmediateTransition)
-					}
-					projUnit.Children(func() {
-						rb.rowIdx = rowIdx
-						rb.projectIdx = pi
-						rb.worktreeIdx = -1
-						rb.sessionIdx = -1
-						rb.parentKey = sidebarcore.NodeID{}
-						rowIdx++
-						part, row, projDisabled, projOpen, projWasOpen, projFocusVisible := renderWorkspaceProjectRow(
-							c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, false, treeDisabled, o, animate,
-						)
-						dragFrame.register(workspaceDragEntry{
-							kind:         sidebarcore.NodeProject,
-							nodeID:       projNodeID,
-							projectID:    proj.ID,
-							itemID:       proj.ID,
-							projectIdx:   pi,
-							worktreeIdx:  -1,
-							sessionIdx:   -1,
-							eligible:     !projDisabled && o.OnReorderProject != nil && len(projects) > 1 && proj.ID != "",
-							focusVisible: projFocusVisible,
-						}, row, projUnit)
-
-						buildProjectChildren := func() {
-							childAnimate := animate && projWasOpen
-							if o.ShowWorktrees && len(proj.Worktrees) > 0 {
-								showNodeColumn := sidebarcore.ProjectHasWorktreeNodes(treeAdapter, pi, o.ShowWorktrees, o.HideWorktreeNodes)
-								for wi := range proj.Worktrees {
-									wt := &proj.Worktrees[wi]
-									rb.projectIdx = pi
-									rb.worktreeIdx = wi
-									renderWorkspaceWorktree(c, tree, &rb, &rowIdx, animation, &spotlight, tok, black, rtl, proj, wt, wi > 0, showNodeColumn, projDisabled, o, animate, childAnimate, reduced, shouldReveal)
-								}
-								return
-							}
-							// Direct 2-level sessions: when ShowWorktrees is enabled, non-Git
-							// projects align sessions to the exact same vertical axis as Git
-							// worktree child sessions; when flattened, all projects share flat indent.
-							sessIndent := workspaceFlatIndent
-							if o.ShowWorktrees {
-								sessIndent = workspaceSessionIndent
-							}
-							if len(proj.Worktrees) > 0 {
-								for wi := range proj.Worktrees {
-									wt := &proj.Worktrees[wi]
-									wtDisabled := projDisabled || wt.Disabled
-									for si := range wt.Sessions {
-										rb.rowIdx = rowIdx
-										rb.projectIdx = pi
-										rb.worktreeIdx = wi
-										rb.sessionIdx = si
-										rb.parentKey = projNodeID
-										rowIdx++
-										renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, wt, wt.Sessions[si], len(wt.Sessions), wtDisabled, 2, sessIndent, -1, sidebarcore.GuideNone, o, childAnimate, reduced, shouldReveal)
-									}
-								}
-								return
-							}
-							for si := range proj.Sessions {
-								rb.rowIdx = rowIdx
-								rb.projectIdx = pi
-								rb.worktreeIdx = -1
-								rb.sessionIdx = si
-								rb.parentKey = projNodeID
-								rowIdx++
-								renderWorkspaceSession(c, tree, &rb, animation, &spotlight, tok, black, rtl, proj, nil, proj.Sessions[si], len(proj.Sessions), projDisabled, 2, sessIndent, -1, sidebarcore.GuideNone, o, childAnimate, reduced, shouldReveal)
-							}
+				})
+				v.scroller.Children(func() {
+					v.tree = ui.Column().Role(ui.RoleTree).Label(func() string { return src.Get().o.Label }).FocusGroup(ui.Vertical).Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0))
+					v.bindDrag()
+					v.bindSpotlight()
+					v.focusLocation = ui.NewMemo(func() sidebarcore.VirtualPlan {
+						m := v.model.Get()
+						focus := v.focused.Get()
+						if !focus.Valid() || m == nil {
+							return sidebarcore.VirtualPlan{}
 						}
-
-						var group ui.Element
-						if !projDisabled {
-							group = part.Group(buildProjectChildren)
-						} else if *projOpen {
-							c.Key("grp-" + projKey)
-							group = ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Disabled(true)
-							group.Children(buildProjectChildren)
-						}
-						if group.Valid() {
-							group.FillWidth().MinWidth(0).Gap(theme.SpaceHairline)
-							if animate {
-								group.Transition(workspaceGroupTransition)
-							} else {
-								group.Transition(workspaceImmediateTransition)
-							}
-						}
+						return sidebarcore.InspectVirtualTree(m.src.projects, m.src.o.Disabled, m.src.o.ShowWorktrees, workspaceLayoutMetrics, nil, "", focus, sidebarcore.NodeID{})
 					})
-				}
-				stepWorkspaceDrag(c, &dragFrame, dragRows, dragUnits, treeRoot, scrollState, projects, treeDisabled, o, tok, rtl, reduced)
+					v.bindModel()
+					v.tree.Children(func() {
+						ui.ForStore(v.window, func(slot workspaceSlot) workspaceKey { return workspaceKey(slot.id) }, v.mount)
+					})
+				})
+				paneSlot(o.Footer)
 			})
-			observeWorkspaceDragGesture(c, root, drag, projects, treeDisabled, o)
-
-			if !treeFocusWithin && !wantFocusKey.Valid() && focus.pendingKey.Valid() && !pendingRowFocused {
-				focus.pendingKey = sidebarcore.NodeID{}
-				focus.pendingReveal = false
-			}
-			focus.hadFocusWithin = treeFocusWithin || wantFocusKey.Valid() || pendingRowFocused
-			bindWorkspaceJumpShortcuts(c, &spotlight, o, spotlightUnavailable)
-
-			animation.openGroups, animation.nextOpen = animation.nextOpen, animation.openGroups
-			animation.showWorktrees = o.ShowWorktrees
-			animation.wasVirtual = useVirtual
-			animation.initialized = true
 		})
-		if o.Footer != nil {
-			c.Key("footer")
-			ui.Column(c).FillWidth().MinWidth(0).Shrink(0).Children(func() { o.Footer() })
-		}
 	})
-	for _, ev := range pendingToggles {
-		if ev.isWorktree {
-			if o.OnWorktreeToggle != nil {
-				o.OnWorktreeToggle(ev.projectID, ev.worktreeID, ev.expanded)
-			}
-		} else if o.OnProjectToggle != nil {
-			o.OnProjectToggle(ev.projectID, ev.expanded)
-		}
-	}
 	return root
+}
+
+func (v *workspaceView) blocked() bool {
+	if !v.alive || v.disabled() || ui.Current().WindowHidden().Peek() {
+		return true
+	}
+	src := v.source.Peek()
+	return src.o.Disabled || src.o.SourceID != v.sourceID || v.model.Peek() == nil || v.model.Peek().src != src
+}
+
+func workspacePadding(o WorkspaceTreeOptions) [4]float32 {
+	if o.ContentPadding == ([4]float32{}) {
+		return [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight}
+	}
+	return o.ContentPadding
 }

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -34,21 +36,23 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 		{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
 	}
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Box(c).Fill().Padding(16).Children(func() {
-			sidebar.WorktreeActionMenu(c, &state, opts, ui.Element{})
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			sidebar.WorktreeActionMenuFunc(&state, func() sidebar.WorktreeMenuOptions { data.track(); return opts }, ui.Element{})
 		})
-	}, 560, 860, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(560, 860), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
 	openMenu := func() {
-		state.Open = false
+		data.publish()
+		state.Open.Set(false)
 		tt.Frame()
 		trig, ok := tt.Find("Worktree actions · " + opts.Branch)
 		if !ok {
 			t.Fatalf("missing worktree menu trigger for %q", opts.Branch)
 		}
-		tt.ClickAt(trig.X+trig.W/2, trig.Y+trig.H/2)
+		tt.ClickAt(ui.Point{X: trig.X + trig.W/2, Y: trig.Y + trig.H/2})
 		tt.Frame()
 	}
 
@@ -71,7 +75,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	if !okPub || pubItem.Disabled {
 		t.Fatalf("Publish branch should be enabled: ok=%v disabled=%v", okPub, pubItem.Disabled)
 	}
-	tt.ClickAt(pubItem.Bounds.X+pubItem.Bounds.W/2, pubItem.Bounds.Y+pubItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pubItem.Bounds.X + pubItem.Bounds.W/2, Y: pubItem.Bounds.Y + pubItem.Bounds.H/2})
 	tt.Frame()
 	if gotObj != "wt-feat" || gotAction != sidebar.WorktreeActionPublishBranch {
 		t.Fatalf("publish click = (%q, %q), want (wt-feat, publish-branch)", gotObj, gotAction)
@@ -97,7 +101,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	if !okAI || askItem.Disabled {
 		t.Fatalf("Ask AI wrap-up must stay enabled on dirty worktree: ok=%v disabled=%v", okAI, askItem.Disabled)
 	}
-	tt.ClickAt(askItem.Bounds.X+askItem.Bounds.W/2, askItem.Bounds.Y+askItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: askItem.Bounds.X + askItem.Bounds.W/2, Y: askItem.Bounds.Y + askItem.Bounds.H/2})
 	tt.Frame()
 	if gotAction != sidebar.WorktreeActionAskAI {
 		t.Fatalf("Ask AI click = %q, want ask-ai", gotAction)
@@ -113,6 +117,7 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 		t.Fatalf("running session guard missing: ok=%v disabled=%v", okRR, remRun.Disabled)
 	}
 	opts.Locked = true
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("Worktree is locked; unlock before removing") {
 		t.Fatal("locked worktree guard should take highest priority")
@@ -129,15 +134,15 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 		t.Fatalf("clean worktree remove should be enabled: ok=%v disabled=%v", okRC, remClean.Disabled)
 	}
 	cx, cy := remClean.Bounds.X+remClean.Bounds.W/2, remClean.Bounds.Y+remClean.Bounds.H/2
-	tt.Move(cx, cy)
-	tt.Press(cx, cy)
+	tt.MoveTo(ui.Point{X: cx, Y: cy})
+	tt.Press(ui.Point{X: cx, Y: cy}, 0)
 	tt.Advance(300 * time.Millisecond)
 	if gotAction != "" {
 		t.Fatalf("remove fired early at 300ms: %q", gotAction)
 	}
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	tt.Release(cx, cy)
+	tt.Release(ui.Point{X: cx, Y: cy})
 	if gotObj != "wt-feat" || gotAction != sidebar.WorktreeActionRemove {
 		t.Fatalf("600ms hold remove = (%q, %q), want (wt-feat, remove)", gotObj, gotAction)
 	}
@@ -162,18 +167,16 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 	var state menu.ActionMenuState
 	selected := false
 	var gotAction sidebar.WorktreeMenuActionID
-	mode := theme.AppearanceDark
+	mode := ui.NewSignal(theme.AppearanceDark)
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Padding(16).Children(func() {
-			row := ui.Row(c).Width(260).Height(32).OnClick(func() { selected = true }).Label("feat/nav")
+	tt := testkit.New(t, func() {
+		theme.Adopt(mode)
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			row := ui.Row().Style(s.Width(260), s.Height(32)).OnClick(func() { selected = true }).Label("feat/nav")
 			row.Children(func() {
-				ui.Text(c, "feat/nav").SingleLine()
+				ui.Text("feat/nav").Style(s.SingleLine(true))
 			})
-			sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
-
+			sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 				ObjectID:    "wt-ctx",
 				Branch:      "feat/nav",
 				BaseBranch:  "main",
@@ -183,7 +186,7 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 				OnAction:    func(_ string, a sidebar.WorktreeMenuActionID) { gotAction = a },
 			}, row)
 		})
-	}, 480, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(480, 560), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("zh-Hans")
 
 	// Right-clicking the worktree row opens the context menu without selecting the row.
@@ -191,19 +194,19 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 	if !ok {
 		t.Fatal("missing feat/nav row")
 	}
-	tt.RightClickAt(rowBox.X+rowBox.W/2, rowBox.Y+rowBox.H/2)
+	tt.RightClickAt(ui.Point{X: rowBox.X + rowBox.W/2, Y: rowBox.Y + rowBox.H/2})
 	tt.Frame()
 	if selected {
 		t.Fatal("right-clicking worktree row unexpectedly selected it")
 	}
-	if !state.ContextOpen || !tt.HasText("打开 Worktree Workspace") || !tt.HasText("git diff") {
+	if !state.ContextOpen.Peek() || !tt.HasText("打开 Worktree Workspace") || !tt.HasText("git diff") {
 		t.Fatalf("Chinese context menu failed to open cleanly: contextOpen=%v", state.ContextOpen)
 	}
 	openItem, okOpen := tt.AccessByRole(ui.RoleMenuItem, "打开 Worktree Workspace")
 	if !okOpen {
 		t.Fatal("missing Open worktree workspace item")
 	}
-	tt.ClickAt(openItem.Bounds.X+openItem.Bounds.W/2, openItem.Bounds.Y+openItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: openItem.Bounds.X + openItem.Bounds.W/2, Y: openItem.Bounds.Y + openItem.Bounds.H/2})
 	tt.Frame()
 	if gotAction != sidebar.WorktreeActionOpenWorkspace {
 		t.Fatalf("context menu click = %q, want open-workspace", gotAction)
@@ -211,8 +214,8 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 
 	// Verify all three appearances and RTL open cleanly.
 	for _, m := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
-		mode = m
-		state.ContextOpen = true
+		mode.Set(m)
+		state.ContextOpen.Set(true)
 		tt.SetDirection(ui.LeftToRight)
 		tt.Frame()
 		tt.SetDirection(ui.RightToLeft)
@@ -243,12 +246,12 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 				OnAction: func(string, sidebar.WorktreeMenuActionID) {},
 			}
 			// Trigger sits vertically near the middle of a 1440x900 viewport.
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Column(c).Fill().Padding(420, 0, 0, 560).AlignItems(ui.Start).Children(func() {
-					sidebar.WorktreeActionMenu(c, &state, opts, ui.Element{})
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(420, 0, 0, 560), s.Align(s.Start)).Children(func() {
+					sidebar.WorktreeActionMenu(&state, opts, ui.Element{})
 				})
-			}, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithoutTheme(), testkit.WithSize(1440, 900), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale(tc.locale)
 
 			trig, ok := tt.AccessByRole(ui.RoleMenuButton, "")
@@ -261,7 +264,7 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			if !ok {
 				t.Fatal("missing worktree menu trigger")
 			}
-			tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
 			tt.Frame()
 			tt.Frame()
 
@@ -323,10 +326,10 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 	//     command completely visible inside the root menu panel without right-edge clipping.
 	t.Run("narrow-360-with-external-apps", func(t *testing.T) {
 		var state menu.ActionMenuState
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(true))
-			ui.Box(c).Fill().Padding(16).Children(func() {
-				sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(true))
+			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 					ObjectID:    "wt-narrow",
 					Branch:      "feat/session-nav",
 					BaseBranch:  "main",
@@ -338,9 +341,9 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 					OnAction: func(string, sidebar.WorktreeMenuActionID) {},
 				}, ui.Element{})
 			})
-		}, 360, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		}, testkit.WithoutTheme(), testkit.WithSize(360, 800), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
-		state.Open = true
+		state.Open.Set(true)
 		tt.Frame()
 		tt.Frame()
 
@@ -372,10 +375,10 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 
 	// 3. When height truly requires internal scrolling, the header stays pinned at the top while items scroll.
 	var state menu.ActionMenuState
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		ui.Box(c).Fill().Padding(16).Children(func() {
-			sidebar.WorktreeActionMenu(c, &state, sidebar.WorktreeMenuOptions{
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+			sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 				ObjectID:    "wt-scroll",
 				Branch:      "feat/session-nav",
 				BaseBranch:  "main",
@@ -385,9 +388,9 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 				OnAction:    func(string, sidebar.WorktreeMenuActionID) {},
 			}, ui.Element{})
 		})
-	}, 640, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(640, 480), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
-	state.Open = true
+	state.Open.Set(true)
 	tt.Frame()
 	tt.Frame()
 
@@ -400,7 +403,7 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 	if !okP {
 		t.Fatal("missing scrolling worktree menu panel")
 	}
-	tt.Scroll(panel.Bounds.X+panel.Bounds.W/2, panel.Bounds.Y+panel.Bounds.H-20, 0, 120)
+	tt.Scroll(ui.Point{X: panel.Bounds.X + panel.Bounds.W/2, Y: panel.Bounds.Y + panel.Bounds.H - 20}, 0, 120)
 	tt.Frame()
 
 	headerAfter, okHA := tt.Find("feat/session-nav")

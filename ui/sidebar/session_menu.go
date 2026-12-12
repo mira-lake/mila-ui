@@ -79,7 +79,7 @@ type SessionMenuOptions struct {
 // SessionMenuItems builds the canonical localized action list for a persistent
 // session context menu so callers can pass options directly to
 // [SessionActionMenu] or inspect and extend the structured items.
-func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
+func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem {
 	invoke := func(action SessionMenuActionID) func(string) {
 		if o.OnAction == nil {
 			return nil
@@ -91,10 +91,10 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		holdDur = DefaultSessionDeleteHoldDuration
 	}
 
-	hibLabel := i18n.Text(c, "sessionMenuHibernate", nil)
+	hibLabel := i18n.Text("sessionMenuHibernate", nil)
 	hibIcon := icons.Moon()
 	if o.Tone == status.SessionHibernated {
-		hibLabel = i18n.Text(c, "sessionMenuResume", nil)
+		hibLabel = i18n.Text("sessionMenuResume", nil)
 		hibIcon = icons.Play()
 	}
 
@@ -102,14 +102,14 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 	items = append(items,
 		menu.ActionItem{
 			ID:          string(SessionActionOpen),
-			Label:       i18n.Text(c, "sessionMenuOpen", nil),
+			Label:       i18n.Text("sessionMenuOpen", nil),
 			Section:     0,
 			LeadingIcon: icons.AppWindow(),
 			OnInvoke:    invoke(SessionActionOpen),
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionFork),
-			Label:       i18n.Text(c, "sessionMenuFork", nil),
+			Label:       i18n.Text("sessionMenuFork", nil),
 			Command:     "/fork",
 			Section:     0,
 			LeadingIcon: icons.GitFork(),
@@ -124,7 +124,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionMarkRead),
-			Label:       i18n.Text(c, "sessionMenuMarkRead", nil),
+			Label:       i18n.Text("sessionMenuMarkRead", nil),
 			Section:     1,
 			LeadingIcon: icons.Check(),
 			Disabled:    !status.SessionHasUnread(o.Tone, o.Unread),
@@ -132,7 +132,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		},
 		menu.ActionItem{
 			ID:          string(SessionActionArchive),
-			Label:       i18n.Text(c, "sessionMenuArchive", nil),
+			Label:       i18n.Text("sessionMenuArchive", nil),
 			Command:     "/archive",
 			Section:     2,
 			LeadingIcon: icons.Archive(),
@@ -140,7 +140,7 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		},
 		menu.ActionItem{
 			ID:           string(SessionActionDelete),
-			Label:        i18n.Text(c, "sessionMenuHoldDelete", nil),
+			Label:        i18n.Text("sessionMenuHoldDelete", nil),
 			Command:      "/delete",
 			Section:      2,
 			Danger:       true,
@@ -157,31 +157,39 @@ func SessionMenuItems(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 
 // SessionActionMenu attaches a canonical three-section contextual menu to a
 // persistent session row using [menu.ActionMenu]. Callers retain one
-// *menu.ActionMenuState per session ID and set a stable c.Key before calling.
-func SessionActionMenu(c *ui.Context, state *menu.ActionMenuState, o SessionMenuOptions, contextTarget ui.Element) ui.Element {
-	detail := strings.TrimSpace(o.Detail)
-	if detail == "" {
-		detail = status.SessionStatusText(c, o.Tone)
-	}
-	triggerLabel := strings.TrimSpace(o.TriggerLabel)
-	if triggerLabel == "" {
-		if strings.TrimSpace(o.Title) != "" {
-			triggerLabel = i18n.Text(c, "sessionMenuTrigger", map[string]any{"title": o.Title})
-		} else {
-			triggerLabel = i18n.Text(c, "sessionMenuTriggerFallback", nil)
+// *menu.ActionMenuState per session ID in each window.
+func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contextTarget ui.Element) ui.Element {
+	return SessionActionMenuFunc(state, func() SessionMenuOptions { return o }, contextTarget)
+}
+
+// SessionActionMenuFunc updates a mounted menu from the host's reactive source.
+func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMenuOptions, contextTarget ui.Element) ui.Element {
+	read := ui.NewMemoFunc(source, nil)
+	detail := func() string {
+		o := read.Get()
+		if t := strings.TrimSpace(o.Detail); t != "" {
+			return t
 		}
+		return status.SessionStatusText(o.Tone)
 	}
-	return menu.ActionMenu(c, state, menu.ActionMenuOptions{
-		ObjectID:         o.ObjectID,
-		Title:            o.Title,
-		Detail:           detail,
-		HeaderIcon:       o.HeaderIcon,
-		TriggerLabel:     triggerLabel,
-		Outcome:          o.Outcome,
-		ContextOnly:      o.ContextOnly,
-		Disabled:         o.Disabled,
-		MaxHeight:        o.MaxHeight,
-		TrailingIconMode: o.TrailingIconMode,
-		Actions:          SessionMenuItems(c, o),
+	trigger := func() string {
+		o := read.Get()
+		if t := strings.TrimSpace(o.TriggerLabel); t != "" {
+			return t
+		}
+		if strings.TrimSpace(o.Title) != "" {
+			return i18n.Text("sessionMenuTrigger", map[string]any{"title": o.Title})
+		}
+		return i18n.Text("sessionMenuTriggerFallback", nil)
+	}
+	return menu.ActionMenu(state, menu.ActionMenuOptions{
+		ObjectIDFunc:     func() string { return read.Get().ObjectID },
+		TriggerLabelFunc: trigger,
+		OutcomeFunc:      func() string { return read.Get().Outcome },
+		ContextOnlyFunc:  func() bool { return read.Get().ContextOnly },
+		DisabledFunc:     func() bool { return read.Get().Disabled },
+		MaxHeightFunc:    func() float32 { return read.Get().MaxHeight },
+		ActionsFunc:      func() []menu.ActionItem { return SessionMenuItems(read.Get()) },
+		TitleFunc:        func() string { return read.Get().Title }, DetailFunc: detail, HeaderIconFunc: func() *ui.SVG { return read.Get().HeaderIcon }, TrailingIconModeFunc: func() menu.TrailingIconMode { return read.Get().TrailingIconMode },
 	}, contextTarget)
 }

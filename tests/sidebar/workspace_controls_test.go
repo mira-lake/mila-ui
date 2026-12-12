@@ -4,8 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -21,12 +23,12 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 					ID: "wt-main", Branch: "main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
 						{
-							ID: "s-run", Title: "Running task", ProviderIcon: brands.OpenAI(),
+							ID: "s-run", Title: "Running task", ProviderIcon: icons.Terminal(),
 							Runtime: status.RuntimeAgent,
 							Status:  status.SessionStatusOptions{Tone: status.SessionRunning},
 						},
 						{
-							ID: "s-unread", Title: "Unread summary", ProviderIcon: brands.Gemini(),
+							ID: "s-unread", Title: "Unread summary", ProviderIcon: icons.Sparkles(),
 							Runtime: status.RuntimeAgent,
 							Status:  status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
 						},
@@ -36,12 +38,12 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 					ID: "wt-feat", Branch: "feat/urgent", Expanded: false,
 					Sessions: []sidebar.WorkspaceSession{
 						{
-							ID: "s-wait", Title: "Approval needed", ProviderIcon: brands.Claude(),
+							ID: "s-wait", Title: "Approval needed", ProviderIcon: icons.Bot(),
 							Runtime: status.RuntimeAgent, ActiveWorkers: 2,
 							Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
 						},
 						{
-							ID: "s-err", Title: "Build failure", ProviderIcon: brands.OpenAI(),
+							ID: "s-err", Title: "Build failure", ProviderIcon: icons.Terminal(),
 							Runtime: status.RuntimeCLI,
 							Status:  status.SessionStatusOptions{Tone: status.SessionError},
 						},
@@ -56,7 +58,7 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 			ID: "p-notes", Label: "notes", Expanded: true,
 			Sessions: []sidebar.WorkspaceSession{
 				{
-					ID: "s-hib", Title: "Archived draft", ProviderIcon: brands.Gemini(),
+					ID: "s-hib", Title: "Archived draft", ProviderIcon: icons.Sparkles(),
 					Runtime: status.RuntimeCLI,
 					Status:  status.SessionStatusOptions{Tone: status.SessionHibernated},
 				},
@@ -204,24 +206,33 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	hideSearch := false
 	newProjClicks, newSessClicks := 0, 0
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		vis, filtering := st.FilterProjects(projects, prefs)
-		ui.Column(c).Width(280).Height(420).Children(func() {
-			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
-				HideSearchButton: hideSearch,
-				Prefs:            &prefs,
-				DisplayControls:  sidebar.WorkspaceDisplayControls{Worktrees: true},
-				OnNewProject:     func() { newProjClicks++ },
-				OnNewSession:     func() { newSessClicks++ },
+	var host *ui.Context
+	var layout hostChanges
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		host = ui.Current()
+		ui.Column().Style(style.Width(280), style.Height(420)).Children(func() {
+			ui.Dynamic(func() {
+				layout.track()
+				sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{
+					HideSearchButton: hideSearch,
+					Prefs:            &prefs,
+					DisplayControls:  sidebar.WorkspaceDisplayControls{Worktrees: true},
+					OnNewProject:     func() { newProjClicks++ },
+					OnNewSession:     func() { newSessClicks++ },
+				})
 			})
-			if filtering && len(vis) == 0 {
-				sidebar.WorkspaceEmptyFilterFooter(c, &st, sidebar.WorkspaceEmptyFilterOptions{
+			ui.Show(func() bool {
+				st.Track()
+				vis, filtering := st.FilterProjects(projects, prefs)
+				return filtering && len(vis) == 0
+			}, func() {
+				sidebar.WorkspaceEmptyFilterFooter(&st, sidebar.WorkspaceEmptyFilterOptions{
 					Prefs: &prefs,
 				})
-			}
+			})
 		})
-	}, 360, 460, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(360, 460), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -230,7 +241,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	if !ok {
 		t.Fatal("missing default quick search button in WorkspaceSectionBar")
 	}
-	tt.ClickAt(searchBtn.Bounds.X+searchBtn.Bounds.W/2, searchBtn.Bounds.Y+searchBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: searchBtn.Bounds.X + searchBtn.Bounds.W/2, Y: searchBtn.Bounds.Y + searchBtn.Bounds.H/2})
 	tt.Frame()
 	if !st.SearchOpen || !tt.Focused("快速搜索") {
 		t.Fatalf("opening search did not focus input editor: open=%v focused=%v", st.SearchOpen, tt.Focused("快速搜索"))
@@ -246,6 +257,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	}
 
 	hideSearch = true
+	layout.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "快速搜索"); ok {
 		t.Fatal("HideSearchButton: true still rendered search button")
@@ -253,6 +265,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 
 	// AttentionOnly switches section heading to Priority with live count.
 	prefs.AttentionOnly = true
+	host.Post(st.Invalidate)
 	tt.Frame()
 	if !tt.HasText("待关注 · 3") {
 		t.Fatal("AttentionOnly did not update section bar heading to 待关注 · 3")
@@ -263,6 +276,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	for _, p := range projects {
 		prefs.SetProjectVisible(p.ID, false)
 	}
+	host.Post(st.Invalidate)
 	tt.Frame()
 	if !tt.HasText("当前筛选条件下没有匹配的会话") {
 		t.Fatal("combined AttentionOnly + hidden projects wrongly rendered pure-attention empty copy")
@@ -271,7 +285,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	if !ok {
 		t.Fatal("combined empty footer missing 清空筛选 button")
 	}
-	tt.ClickAt(clearCombo.Bounds.X+clearCombo.Bounds.W/2, clearCombo.Bounds.Y+clearCombo.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: clearCombo.Bounds.X + clearCombo.Bounds.W/2, Y: clearCombo.Bounds.Y + clearCombo.Bounds.H/2})
 	tt.Frame()
 	if prefs.AttentionOnly || prefs.HiddenProjectCount(projects) != 0 {
 		t.Fatalf("combined empty footer clear left stale filters: attn=%v hidden=%d", prefs.AttentionOnly, prefs.HiddenProjectCount(projects))
@@ -285,6 +299,8 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 			ID: "s-idle", Title: "Quiet", Status: status.SessionStatusOptions{Tone: status.SessionIdle},
 		}},
 	}}
+	layout.publish()
+	host.Post(st.Invalidate)
 	tt.Frame()
 	if !tt.HasText("暂无需要关注的会话") {
 		t.Fatal("empty attention state missing dedicated message")
@@ -293,7 +309,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	if !ok {
 		t.Fatal("empty attention state missing return button")
 	}
-	tt.ClickAt(retBtn.Bounds.X+retBtn.Bounds.W/2, retBtn.Bounds.Y+retBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: retBtn.Bounds.X + retBtn.Bounds.W/2, Y: retBtn.Bounds.Y + retBtn.Bounds.H/2})
 	tt.Frame()
 	if prefs.AttentionOnly {
 		t.Fatal("clicking 查看全部项目 did not turn off AttentionOnly")
@@ -319,10 +335,10 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	manageClicks := 0
 	newProjClicks := 0
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Width(280).Height(120).Children(func() {
-			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column().Style(style.Width(280), style.Height(120)).Children(func() {
+			sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{
 				HideSearchButton: true,
 				Prefs:            &prefs,
 				Collapsible:      true,
@@ -330,7 +346,7 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 				OnNewProject:     func() { newProjClicks++ },
 			})
 		})
-	}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 160), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -344,13 +360,13 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	}
 
 	// Hovering the header row reveals the manage button and clicking it does not collapse.
-	tt.Move(collapseBtn.Bounds.X+collapseBtn.Bounds.W/2, collapseBtn.Bounds.Y+collapseBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: collapseBtn.Bounds.X + collapseBtn.Bounds.W/2, Y: collapseBtn.Bounds.Y + collapseBtn.Bounds.H/2})
 	tt.Frame()
 	manageBtn, ok := tt.AccessByRole(ui.RoleButton, "管理项目")
 	if !ok {
 		t.Fatal("missing hover-revealed 管理项目 button")
 	}
-	tt.ClickAt(manageBtn.Bounds.X+manageBtn.Bounds.W/2, manageBtn.Bounds.Y+manageBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: manageBtn.Bounds.X + manageBtn.Bounds.W/2, Y: manageBtn.Bounds.Y + manageBtn.Bounds.H/2})
 	tt.Frame()
 	if manageClicks != 1 || prefs.SectionCollapsed {
 		t.Fatalf("manage click state = (clicks=%d, collapsed=%v), want (1, false)", manageClicks, prefs.SectionCollapsed)
@@ -361,14 +377,14 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	if !ok {
 		t.Fatal("missing 新建项目 button")
 	}
-	tt.ClickAt(newProjBtn.Bounds.X+newProjBtn.Bounds.W/2, newProjBtn.Bounds.Y+newProjBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: newProjBtn.Bounds.X + newProjBtn.Bounds.W/2, Y: newProjBtn.Bounds.Y + newProjBtn.Bounds.H/2})
 	tt.Frame()
 	if newProjClicks != 1 || prefs.SectionCollapsed {
 		t.Fatalf("new project click state = (clicks=%d, collapsed=%v), want (1, false)", newProjClicks, prefs.SectionCollapsed)
 	}
 
 	// Clicking the empty middle of the full-width row toggles collapse and reveals item count.
-	tt.ClickAt(collapseBtn.Bounds.X+collapseBtn.Bounds.W*0.55, collapseBtn.Bounds.Y+collapseBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: collapseBtn.Bounds.X + collapseBtn.Bounds.W*0.55, Y: collapseBtn.Bounds.Y + collapseBtn.Bounds.H/2})
 	tt.Frame()
 	if !prefs.SectionCollapsed {
 		t.Fatal("clicking middle of full-row header did not collapse section")
@@ -385,17 +401,17 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 	// must display 0 rather than falling back to len(projects).
 	zeroPrefs := sidebar.WorkspacePrefs{SectionCollapsed: true}
 	zeroCount := 0
-	ttZero := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Width(280).Height(120).Children(func() {
-			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
+	ttZero := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column().Style(style.Width(280), style.Height(120)).Children(func() {
+			sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{
 				HideSearchButton: true,
 				Prefs:            &zeroPrefs,
 				Collapsible:      true,
 				CollapsedCount:   &zeroCount,
 			})
 		})
-	}, 320, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 160), testkit.WithReduceMotion(true)).Tester
 	ttZero.SetLocale("zh-Hans")
 	ttZero.Frame()
 	if !ttZero.HasText("0") || ttZero.HasText("2") {
@@ -409,23 +425,27 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	unread := false
 	var gotID string
 	var gotAction sidebar.SessionMenuActionID
+	var data hostChanges
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		row := ui.Box(c).Size(220, 34).Label("Session Row")
-		c.Key("sess-menu")
-		sidebar.SessionActionMenu(c, &state, sidebar.SessionMenuOptions{
-			ObjectID:    "s-1",
-			Title:       "Refactor layout",
-			Tone:        tone,
-			Unread:      unread,
-			ContextOnly: true,
-			OnAction: func(id string, action sidebar.SessionMenuActionID) {
-				gotID = id
-				gotAction = action
-			},
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		row := ui.Box().Style(style.Width(220), style.Height(34)).Label("Session Row")
+
+		sidebar.SessionActionMenuFunc(&state, func() sidebar.SessionMenuOptions {
+			data.track()
+			return sidebar.SessionMenuOptions{
+				ObjectID:    "s-1",
+				Title:       "Refactor layout",
+				Tone:        tone,
+				Unread:      unread,
+				ContextOnly: true,
+				OnAction: func(id string, action sidebar.SessionMenuActionID) {
+					gotID = id
+					gotAction = action
+				},
+			}
 		}, row)
-	}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(400, 420), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -433,7 +453,7 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Session Row target")
 	}
-	tt.RightClickAt(rowBounds.X+rowBounds.W/2, rowBounds.Y+rowBounds.H/2)
+	tt.RightClickAt(ui.Point{X: rowBounds.X + rowBounds.W/2, Y: rowBounds.Y + rowBounds.H/2})
 	tt.Advance(200 * time.Millisecond)
 
 	if !tt.HasText("休眠会话") || !tt.HasText("长按删除") {
@@ -447,7 +467,7 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Fork menu item")
 	}
-	tt.ClickAt(forkItem.Bounds.X+forkItem.Bounds.W/2, forkItem.Bounds.Y+forkItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: forkItem.Bounds.X + forkItem.Bounds.W/2, Y: forkItem.Bounds.Y + forkItem.Bounds.H/2})
 	tt.Frame()
 	if gotID != "s-1" || gotAction != sidebar.SessionActionFork {
 		t.Fatalf("OnAction = (%q, %q), want (s-1, fork)", gotID, gotAction)
@@ -456,8 +476,9 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 	// Hibernated + Unread session switches Hibernate -> Resume and enables MarkRead.
 	tone = status.SessionHibernated
 	unread = true
+	data.publish()
 	tt.Frame()
-	tt.RightClickAt(rowBounds.X+rowBounds.W/2, rowBounds.Y+rowBounds.H/2)
+	tt.RightClickAt(ui.Point{X: rowBounds.X + rowBounds.W/2, Y: rowBounds.Y + rowBounds.H/2})
 	tt.Advance(200 * time.Millisecond)
 	if !tt.HasText("唤醒会话") {
 		t.Fatal("hibernated session did not switch label to 唤醒会话")
@@ -469,11 +490,11 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 
 	// Zero-value inline SessionActionMenu keeps a localized fallback trigger label.
 	var inlineState menu.ActionMenuState
-	ttInline := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		c.Key("inline-sess-menu")
-		sidebar.SessionActionMenu(c, &inlineState, sidebar.SessionMenuOptions{}, ui.Element{})
-	}, 260, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	ttInline := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+
+		sidebar.SessionActionMenu(&inlineState, sidebar.SessionMenuOptions{}, ui.Element{})
+	}, testkit.WithoutTheme(), testkit.WithSize(260, 120), testkit.WithReduceMotion(true)).Tester
 	ttInline.SetLocale("zh-Hans")
 	ttInline.Frame()
 	if _, ok := ttInline.AccessByRole(ui.RoleMenuButton, "会话操作菜单"); !ok {
@@ -485,42 +506,43 @@ func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{{ID: "p1", Label: "Alpha"}}
 	for _, tc := range []struct {
 		name  string
-		build func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element
+		build func(s *sidebar.WorkspaceFilterState) ui.Element
 	}{
 		{
 			name: "WorkspaceSectionBar",
-			build: func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element {
-				return sidebar.WorkspaceSectionBar(c, s, projects, sidebar.WorkspaceSectionBarOptions{ReduceMotion: true})
+			build: func(s *sidebar.WorkspaceFilterState) ui.Element {
+				return sidebar.WorkspaceSectionBar(s, projects, sidebar.WorkspaceSectionBarOptions{ReduceMotion: true})
 			},
 		},
 		{
 			name: "WorkspaceEmptyFilterFooter",
-			build: func(c *ui.Context, s *sidebar.WorkspaceFilterState) ui.Element {
-				return sidebar.WorkspaceEmptyFilterFooter(c, s, sidebar.WorkspaceEmptyFilterOptions{ReduceMotion: true})
+			build: func(s *sidebar.WorkspaceFilterState) ui.Element {
+				return sidebar.WorkspaceEmptyFilterFooter(s, sidebar.WorkspaceEmptyFilterOptions{ReduceMotion: true})
 			},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state sidebar.WorkspaceFilterState
-			active := &state
-			var colBounds, sibBounds ui.Rect
+			active := ui.NewSignal(&state)
+			var col, sib ui.Element
+			var host *ui.Context
 			var gotValid bool
 			sibMounts := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				col := ui.Column(c.Key("host-col")).FillWidth().Gap(20)
+			tt := testkit.New(t, func() {
+				host = ui.Current()
+				col = ui.Column().Key("host-col").Style(style.Width(style.Fill), style.Gap(20))
 				col.Children(func() {
-					c.Key("ws-control")
-					gotEl := tc.build(c, active)
-					gotValid = gotEl.Valid()
-					sib := ui.Box(c).FillWidth().Height(24)
-					ui.Local(sib, "mount-counter", func() int {
-						sibMounts++
-						return sibMounts
+
+					ui.DynamicOn(active.Get, func(current *sidebar.WorkspaceFilterState) {
+						gotEl := tc.build(current)
+						gotValid = gotEl.Valid()
 					})
-					sibBounds = sib.Bounds()
+					sib = ui.Box().Style(style.Width(style.Fill), style.Height(24))
+					sibMounts++
+
 				})
-				colBounds = col.Bounds()
-			}, 360, 240, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+
+			}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -528,7 +550,7 @@ func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
 				t.Fatalf("frame 1: sibMounts=%d, want 1", sibMounts)
 			}
 
-			active = nil
+			active.Set(nil)
 			tt.Frame()
 			tt.Frame()
 			if gotValid {
@@ -537,11 +559,12 @@ func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
 			if sibMounts != 1 {
 				t.Fatalf("nil %s leaked pending key and remounted sibling: mounts=%d", tc.name, sibMounts)
 			}
+			sibBounds, colBounds := sib.LayoutBounds(), col.LayoutBounds()
 			if sibBounds.Y != colBounds.Y {
 				t.Fatalf("nil %s added flex gap above sibling: sib.Y=%v col.Y=%v", tc.name, sibBounds.Y, colBounds.Y)
 			}
 
-			active = &state
+			host.Post(func() { active.Set(&state) })
 			tt.Frame()
 			tt.Frame()
 			if sibMounts != 1 {

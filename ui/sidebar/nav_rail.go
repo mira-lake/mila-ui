@@ -3,9 +3,9 @@ package sidebar
 import (
 	"strconv"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,7 +29,9 @@ type NavRailOptions struct {
 	// Empty values default to "Navigation Rail".
 	Label string
 	// ActiveID identifies the currently selected primary destination in items.
-	ActiveID string
+	ActiveID     string
+	ActiveIDFunc func() string
+	DisabledFunc func() bool
 	// Width sets the rail width in DIPs. Values <= 0 default to 44 DIP.
 	Width float32
 	// HeaderHeight sets the height of the optional TopHeader slot in DIPs.
@@ -42,7 +44,7 @@ type NavRailOptions struct {
 	FooterHeight float32
 	// Background optionally paints the rail surface background. Zero alpha
 	// leaves the rail transparent so the enclosing pane fill shows through.
-	Background ui.Color
+	Background s.Color
 	// Disabled disables all primary destination buttons in the rail.
 	Disabled bool
 	// ReduceMotion suppresses hover and selection transitions on rail buttons.
@@ -73,8 +75,9 @@ type NavRailOptions struct {
 // NavRail renders a vertical icon navigation rail with optional top header,
 // primary destination icon buttons, flexible middle slot, lower utility slot,
 // and divider-separated bottom footer band.
-func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func NavRail(items []NavRailItem, o NavRailOptions) ui.Element {
+
+	tok := theme.TokensOf()
 	width := o.Width
 	if width <= 0 {
 		width = navRailDefaultWidth
@@ -92,38 +95,31 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 		label = "Navigation Rail"
 	}
 
-	seam := sidebarSeamColor(tok)
-	hairline := tok.Mode != theme.AppearanceLight
+	seam := func() s.Color { return sidebarSeamColor(*tok.Get()) }
 
-	rail := ui.Column(c).Width(width).FillHeight().MinWidth(0).MinHeight(0).Shrink(0).
-		AlignItems(ui.Center).Role(ui.RoleNavigation).Label(label).Disabled(o.Disabled)
-	if o.Background.A > 0 {
-		rail.Background(o.Background)
+	rail := ui.Column().Style(s.Width(width), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.NoShrink(true), s.Align(s.Center)).Role(ui.RoleNavigation).Label(label)
+	if o.Background.IsSet() {
+		rail.Style(s.Background(o.Background))
 	}
-	railDisabled := o.Disabled || rail.IsDisabled()
 
 	rail.Children(func() {
 		if o.TopHeader != nil {
-			c.Key("top-header")
-			ui.Box(c).FillWidth().Height(headerH).Shrink(0).Center().
-				BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(seam).
+
+			ui.Box().Style(s.Width(s.Fill), s.Height(headerH), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.BorderColor(seam), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).
 				Children(func() {
 					o.TopHeader()
 				})
 		}
 
 		if len(items) > 0 {
-			c.Key("items")
-			ui.Column(c).FillWidth().Shrink(0).
-				Padding(theme.SpaceMicro, 0, theme.SpaceMicro, 0).
-				Gap(theme.SpaceMicro).AlignItems(ui.Center).
+
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(theme.SpaceMicro, 0, theme.SpaceMicro, 0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).
 				Children(func() {
-					renderNavRailItems(c, items, o.ActiveID, railDisabled, o.ReduceMotion)
+					renderNavRailItems(items, o)
 				})
 		}
 
-		c.Key("middle")
-		mid := ui.Box(c).FillWidth().Grow(1).MinHeight(0)
+		mid := ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		if o.Middle != nil {
 			mid.Children(func() {
 				o.Middle()
@@ -131,13 +127,11 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 		}
 
 		if len(o.LowerItems) > 0 || o.Lower != nil {
-			c.Key("lower")
-			ui.Column(c).FillWidth().Shrink(0).
-				Padding(0, 0, theme.SpaceTight, 0).
-				Gap(theme.SpaceMicro).AlignItems(ui.Center).
+
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Padding(0, 0, theme.SpaceTight, 0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).
 				Children(func() {
 					if len(o.LowerItems) > 0 {
-						renderNavRailItems(c, o.LowerItems, o.ActiveID, railDisabled, o.ReduceMotion)
+						renderNavRailItems(o.LowerItems, o)
 					}
 					if o.Lower != nil {
 						o.Lower()
@@ -146,24 +140,20 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 		}
 
 		if len(o.FooterItems) > 0 || o.Footer != nil {
-			c.Key("footer")
-			ui.Column(c).FillWidth().Shrink(0).Children(func() {
-				c.Key("divider")
-				divider.Divider(c, divider.Options{
-					Hairline:   hairline,
-					Decorative: true,
-				})
-				c.Key("band")
+
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+
+				railDivider(tok, true)
+
 				if len(o.FooterItems) > 0 {
-					ui.Column(c).FillWidth().MinHeight(footerH).Shrink(0).
-						Gap(theme.SpaceMicro).Center().Children(func() {
-						renderNavRailItems(c, o.FooterItems, o.ActiveID, railDisabled, o.ReduceMotion)
+					ui.Column().Style(s.Width(s.Fill), s.MinHeight(footerH), s.NoShrink(true), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						renderNavRailItems(o.FooterItems, o)
 						if o.Footer != nil {
 							o.Footer()
 						}
 					})
 				} else {
-					ui.Box(c).FillWidth().Height(footerH).Shrink(0).Center().Children(func() {
+					ui.Box().Style(s.Width(s.Fill), s.Height(footerH), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 						o.Footer()
 					})
 				}
@@ -174,23 +164,30 @@ func NavRail(c *ui.Context, items []NavRailItem, o NavRailOptions) ui.Element {
 	return rail
 }
 
-func renderNavRailItems(c *ui.Context, items []NavRailItem, activeID string, railDisabled, reduceMotion bool) {
+func renderNavRailItems(items []NavRailItem, o NavRailOptions) {
+
 	for i := range items {
 		it := items[i]
 		key := "item-id-" + it.ID
 		if it.ID == "" {
 			key = "item-anon-" + strconv.Itoa(i)
 		}
-		c.Key(key)
-		itemDisabled := railDisabled || it.Disabled
-		selected := activeID != "" && it.ID == activeID
-		btn := button.IconButton(c, it.Label, it.Icon, button.Style{
+
+		itemDisabled := func() bool { return it.Disabled || readFlag(o.Disabled, o.DisabledFunc) }
+		selected := func() bool {
+			activeID := o.ActiveID
+			if o.ActiveIDFunc != nil {
+				activeID = o.ActiveIDFunc()
+			}
+			return activeID != "" && it.ID == activeID
+		}
+		btn := button.IconButton(it.Label, it.Icon, button.Style{
 			Variant:      button.Quiet,
 			Size:         button.Small,
-			Selected:     selected,
-			Disabled:     itemDisabled,
-			ReduceMotion: reduceMotion,
-		})
+			SelectedFunc: selected,
+			DisabledFunc: itemDisabled,
+			ReduceMotion: o.ReduceMotion,
+		}).Key(key)
 		tip := it.Tooltip
 		if tip == "" {
 			tip = it.Label
@@ -198,8 +195,12 @@ func renderNavRailItems(c *ui.Context, items []NavRailItem, activeID string, rai
 		if tip != "" {
 			btn.Tooltip(tip)
 		}
-		if it.OnClick != nil && !itemDisabled {
-			btn.OnClick(it.OnClick)
+		if it.OnClick != nil {
+			guardClick(btn, func() {
+				if !itemDisabled() {
+					it.OnClick()
+				}
+			})
 		}
 	}
 }

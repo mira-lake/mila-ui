@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,15 +26,15 @@ func TestTopSectionBrandBarRestrictedToActiveExpandedGroup(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tok := app.Tokens()
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, app)
-		ui.Box(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-			sidebar.Sidebar(c, nodes, sidebar.Options{
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(app)
+		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
+			sidebar.Sidebar(nodes, sidebar.Options{
 				SelectedID:   "item-1",
 				ReduceMotion: true,
 			})
 		})
-	}, 260, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(260, 320), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	brandRGBA := color.RGBA{R: tok.Brand.Primary.R, G: tok.Brand.Primary.G, B: tok.Brand.Primary.B, A: 255}

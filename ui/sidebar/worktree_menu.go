@@ -131,16 +131,16 @@ type WorktreeMenuOptions struct {
 // WorktreeMenuHeaderDetail builds the concise localized header subtitle line
 // summarizing primary status, comparison base, ahead/behind counts, upstream
 // presence, working tree cleanliness, and lock state.
-func WorktreeMenuHeaderDetail(c *ui.Context, o WorktreeMenuOptions) string {
+func WorktreeMenuHeaderDetail(o WorktreeMenuOptions) string {
 	if s := strings.TrimSpace(o.Detail); s != "" {
 		return s
 	}
 	parts := make([]string, 0, 5)
 	if o.Primary {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailPrimary", nil))
+		parts = append(parts, i18n.Text("worktreeMenuDetailPrimary", nil))
 	}
 	if base := strings.TrimSpace(o.BaseBranch); base != "" {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailBase", map[string]any{"base": base}))
+		parts = append(parts, i18n.Text("worktreeMenuDetailBase", map[string]any{"base": base}))
 	}
 	if o.Ahead > 0 || o.Behind > 0 {
 		var sync []string
@@ -153,15 +153,15 @@ func WorktreeMenuHeaderDetail(c *ui.Context, o WorktreeMenuOptions) string {
 		parts = append(parts, strings.Join(sync, " "))
 	}
 	if o.HasRemote && !o.HasUpstream {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailNoUpstream", nil))
+		parts = append(parts, i18n.Text("worktreeMenuDetailNoUpstream", nil))
 	}
 	if o.DirtyFiles > 0 {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailDirty", map[string]any{"count": o.DirtyFiles}))
+		parts = append(parts, i18n.Text("worktreeMenuDetailDirty", map[string]any{"count": o.DirtyFiles}))
 	} else {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailClean", nil))
+		parts = append(parts, i18n.Text("worktreeMenuDetailClean", nil))
 	}
 	if o.Locked {
-		parts = append(parts, i18n.Text(c, "worktreeMenuDetailLocked", nil))
+		parts = append(parts, i18n.Text("worktreeMenuDetailLocked", nil))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -169,7 +169,7 @@ func WorktreeMenuHeaderDetail(c *ui.Context, o WorktreeMenuOptions) string {
 // WorktreeMenuItems builds the canonical, localized, guardrailed action list
 // for a Git worktree menu so hosts can either pass options directly to
 // [WorktreeActionMenu] or inspect and extend the structured items.
-func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
+func WorktreeMenuItems(o WorktreeMenuOptions) []menu.ActionItem {
 	invoke := func(action WorktreeMenuActionID) func(string) {
 		if o.OnAction == nil {
 			return nil
@@ -191,21 +191,21 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 	items = append(items,
 		menu.ActionItem{
 			ID:          string(WorktreeActionOpenWorkspace),
-			Label:       i18n.Text(c, "worktreeMenuOpenWorkspace", nil),
+			Label:       i18n.Text("worktreeMenuOpenWorkspace", nil),
 			Section:     0,
 			LeadingIcon: icons.AppWindow(),
 			OnInvoke:    invoke(WorktreeActionOpenWorkspace),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionNewSession),
-			Label:       i18n.Text(c, "worktreeMenuNewSession", nil),
+			Label:       i18n.Text("worktreeMenuNewSession", nil),
 			Section:     0,
 			LeadingIcon: icons.MessageSquarePlus(),
 			OnInvoke:    invoke(WorktreeActionNewSession),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionViewDiff),
-			Label:       i18n.Text(c, "worktreeMenuViewDiff", nil),
+			Label:       i18n.Text("worktreeMenuViewDiff", nil),
 			Command:     "git diff",
 			Section:     0,
 			LeadingIcon: icons.FileDiff(),
@@ -213,14 +213,14 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionOpenTerminal),
-			Label:       i18n.Text(c, "worktreeMenuOpenTerminal", nil),
+			Label:       i18n.Text("worktreeMenuOpenTerminal", nil),
 			Section:     0,
 			LeadingIcon: icons.Terminal(),
 			OnInvoke:    invoke(WorktreeActionOpenTerminal),
 		},
 		menu.ActionItem{
 			ID:          string(WorktreeActionCopyPath),
-			Label:       i18n.Text(c, "worktreeMenuCopyPath", nil),
+			Label:       i18n.Text("worktreeMenuCopyPath", nil),
 			Section:     0,
 			LeadingIcon: icons.Copy(),
 			OnInvoke:    invoke(WorktreeActionCopyPath),
@@ -243,7 +243,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		}
 		items = append(items, menu.ActionItem{
 			ID:          string(WorktreeActionOpenExternal),
-			Label:       i18n.Text(c, "worktreeMenuOpenExternal", nil),
+			Label:       i18n.Text("worktreeMenuOpenExternal", nil),
 			Section:     0,
 			LeadingIcon: icons.ExternalLink(),
 			Children:    children,
@@ -254,7 +254,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 	if o.DirtyFiles > 0 {
 		items = append(items, menu.ActionItem{
 			ID:          string(WorktreeActionCommit),
-			Label:       i18n.Text(c, "worktreeMenuCommit", nil),
+			Label:       i18n.Text("worktreeMenuCommit", nil),
 			Command:     "git commit",
 			Section:     1,
 			LeadingIcon: icons.GitCommitHorizontal(),
@@ -264,7 +264,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 	if !o.Primary {
 		merge := menu.ActionItem{
 			ID:          string(WorktreeActionMergeToBase),
-			Label:       i18n.Text(c, "worktreeMenuMerge", nil),
+			Label:       i18n.Text("worktreeMenuMerge", nil),
 			Command:     "git merge",
 			Section:     1,
 			LeadingIcon: icons.GitMerge(),
@@ -272,13 +272,13 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		}
 		if o.DirtyFiles > 0 {
 			merge.Disabled = true
-			merge.Reason = i18n.Text(c, "worktreeMenuMergeDirtyReason", nil)
+			merge.Reason = i18n.Text("worktreeMenuMergeDirtyReason", nil)
 		}
 		items = append(items, merge)
 	}
 	syncItem := menu.ActionItem{
 		ID:          string(WorktreeActionSyncBase),
-		Label:       i18n.Text(c, "worktreeMenuSync", nil),
+		Label:       i18n.Text("worktreeMenuSync", nil),
 		Command:     syncCmd,
 		Section:     1,
 		LeadingIcon: icons.RefreshCw(),
@@ -286,20 +286,20 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 	}
 	if o.DirtyFiles > 0 {
 		syncItem.Disabled = true
-		syncItem.Reason = i18n.Text(c, "worktreeMenuSyncDirtyReason", nil)
+		syncItem.Reason = i18n.Text("worktreeMenuSyncDirtyReason", nil)
 	}
 	items = append(items, syncItem)
 
 	if o.HasRemote {
 		prLabel := strings.TrimSpace(o.PullRequestLabel)
 		if prLabel == "" {
-			prLabel = i18n.Text(c, "worktreeMenuPR", nil)
+			prLabel = i18n.Text("worktreeMenuPR", nil)
 		}
 		if !o.HasUpstream {
 			items = append(items,
 				menu.ActionItem{
 					ID:          string(WorktreeActionPublishBranch),
-					Label:       i18n.Text(c, "worktreeMenuPublish", nil),
+					Label:       i18n.Text("worktreeMenuPublish", nil),
 					Command:     "git push -u",
 					Section:     1,
 					LeadingIcon: icons.Upload(),
@@ -310,7 +310,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 					Label:       prLabel,
 					Section:     1,
 					Disabled:    true,
-					Reason:      i18n.Text(c, "worktreeMenuPRNoUpstreamReason", nil),
+					Reason:      i18n.Text("worktreeMenuPRNoUpstreamReason", nil),
 					LeadingIcon: icons.GitPullRequest(),
 					OnInvoke:    invoke(WorktreeActionPullRequest),
 				},
@@ -319,7 +319,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 			items = append(items,
 				menu.ActionItem{
 					ID:          string(WorktreeActionPush),
-					Label:       i18n.Text(c, "worktreeMenuPush", nil),
+					Label:       i18n.Text("worktreeMenuPush", nil),
 					Command:     "git push",
 					Section:     1,
 					LeadingIcon: icons.Upload(),
@@ -338,7 +338,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 
 	items = append(items, menu.ActionItem{
 		ID:          string(WorktreeActionAskAI),
-		Label:       i18n.Text(c, "worktreeMenuAskAI", nil),
+		Label:       i18n.Text("worktreeMenuAskAI", nil),
 		Section:     1,
 		LeadingIcon: icons.Sparkles(),
 		OnInvoke:    invoke(WorktreeActionAskAI),
@@ -348,7 +348,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 	if !o.Primary {
 		items = append(items, menu.ActionItem{
 			ID:          string(WorktreeActionRenameBranch),
-			Label:       i18n.Text(c, "worktreeMenuRename", nil),
+			Label:       i18n.Text("worktreeMenuRename", nil),
 			Command:     "git branch -m",
 			Section:     2,
 			LeadingIcon: icons.Pencil(),
@@ -356,7 +356,7 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		})
 		remove := menu.ActionItem{
 			ID:           string(WorktreeActionRemove),
-			Label:        i18n.Text(c, "worktreeMenuRemove", nil),
+			Label:        i18n.Text("worktreeMenuRemove", nil),
 			Command:      "git worktree remove",
 			Section:      2,
 			Danger:       true,
@@ -367,16 +367,16 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 		switch {
 		case o.Locked:
 			remove.Disabled = true
-			remove.Reason = i18n.Text(c, "worktreeMenuRemoveLockedReason", nil)
+			remove.Reason = i18n.Text("worktreeMenuRemoveLockedReason", nil)
 		case o.RunningSessions > 0:
 			remove.Disabled = true
-			remove.Reason = i18n.Text(c, "worktreeMenuRemoveRunningReason", map[string]any{"count": o.RunningSessions})
+			remove.Reason = i18n.Text("worktreeMenuRemoveRunningReason", map[string]any{"count": o.RunningSessions})
 		case o.DirtyFiles > 0:
 			remove.Disabled = true
-			remove.Reason = i18n.Text(c, "worktreeMenuRemoveDirtyReason", map[string]any{"count": o.DirtyFiles})
+			remove.Reason = i18n.Text("worktreeMenuRemoveDirtyReason", map[string]any{"count": o.DirtyFiles})
 		case o.UnmergedCommits > 0:
 			remove.Disabled = true
-			remove.Reason = i18n.Text(c, "worktreeMenuRemoveUnmergedReason", map[string]any{"count": o.UnmergedCommits})
+			remove.Reason = i18n.Text("worktreeMenuRemoveUnmergedReason", map[string]any{"count": o.UnmergedCommits})
 		}
 		items = append(items, remove)
 	}
@@ -388,30 +388,37 @@ func WorktreeMenuItems(c *ui.Context, o WorktreeMenuOptions) []menu.ActionItem {
 }
 
 // WorktreeActionMenu attaches a Git worktree action menu to an inline trigger
-// button and/or a current-build row contextTarget using [menu.ActionMenu].
+// button and/or a row contextTarget using [menu.ActionMenu].
 // Callers retain one *menu.ActionMenuState per original worktree ID and window.
 // Opening the menu never selects contextTarget, and callbacks always receive
 // the original ObjectID.
-func WorktreeActionMenu(c *ui.Context, s *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
-	branch := strings.TrimSpace(o.Branch)
-	if branch == "" {
-		branch = "HEAD"
-	}
-	triggerLabel := strings.TrimSpace(o.TriggerLabel)
-	if triggerLabel == "" {
-		triggerLabel = i18n.Text(c, "worktreeMenuTrigger", map[string]any{"branch": branch})
-	}
-	return menu.ActionMenu(c, s, menu.ActionMenuOptions{
+func WorktreeActionMenu(s *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
+	return WorktreeActionMenuFunc(s, func() WorktreeMenuOptions { return o }, contextTarget)
+}
 
-		ObjectID:     o.ObjectID,
-		Title:        branch,
-		Detail:       WorktreeMenuHeaderDetail(c, o),
-		HeaderIcon:   icons.GitBranch(),
-		TriggerLabel: triggerLabel,
-		Outcome:      o.Outcome,
-		ContextOnly:  o.ContextOnly,
-		Disabled:     o.Disabled,
-		MaxHeight:    o.MaxHeight,
-		Actions:      WorktreeMenuItems(c, o),
+// WorktreeActionMenuFunc updates a mounted menu from the host's reactive source.
+func WorktreeActionMenuFunc(state *menu.ActionMenuState, source func() WorktreeMenuOptions, contextTarget ui.Element) ui.Element {
+	read := ui.NewMemoFunc(source, nil)
+	branch := func() string {
+		if t := strings.TrimSpace(read.Get().Branch); t != "" {
+			return t
+		}
+		return "HEAD"
+	}
+	trigger := func() string {
+		if t := strings.TrimSpace(read.Get().TriggerLabel); t != "" {
+			return t
+		}
+		return i18n.Text("worktreeMenuTrigger", map[string]any{"branch": branch()})
+	}
+	return menu.ActionMenu(state, menu.ActionMenuOptions{
+		ObjectIDFunc:     func() string { return read.Get().ObjectID },
+		TriggerLabelFunc: trigger,
+		OutcomeFunc:      func() string { return read.Get().Outcome },
+		ContextOnlyFunc:  func() bool { return read.Get().ContextOnly },
+		DisabledFunc:     func() bool { return read.Get().Disabled },
+		MaxHeightFunc:    func() float32 { return read.Get().MaxHeight },
+		ActionsFunc:      func() []menu.ActionItem { return WorktreeMenuItems(read.Get()) },
+		TitleFunc:        branch, DetailFunc: func() string { return WorktreeMenuHeaderDetail(read.Get()) }, HeaderIcon: icons.GitBranch(),
 	}, contextTarget)
 }

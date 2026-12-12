@@ -1,14 +1,15 @@
 package sidebar
 
 import (
-	"time"
-
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func workspaceLiftedChrome(tok theme.Tokens, fullLift bool) (fill, border ui.Color, shadow theme.ShadowSpec) {
+func workspaceLiftedChrome(tok theme.Tokens, fullLift bool) (fill, border s.Color, shadow theme.ShadowSpec) {
 	fill, border, shadow = tok.Surface.Raised, tok.Selection.Border, tok.Shadow.Card
 	if fullLift {
 		fill, border, shadow = tok.Surface.Overlay, tok.Selection.Mark, tok.Shadow.Floating
@@ -19,69 +20,101 @@ func workspaceLiftedChrome(tok theme.Tokens, fullLift bool) (fill, border ui.Col
 	return fill, border, shadow
 }
 
-func workspaceStyleLiftedUnit(tok theme.Tokens, unit, headerRow ui.Element, isBlock, headerSelected, fullLift bool) {
-	fill, border, shadow := workspaceLiftedChrome(tok, fullLift)
-	radius := tok.Radius.Control
-	if isBlock {
-		radius = tok.Radius.Panel
+func (d *workspaceDrag) slotIndex(r *workspaceRow) int {
+	id, ref := r.id, r.slot.Peek().ref
+	return d.scope.SlotIndex(id.Kind, id.ProjectID, id.WorktreeID, id.HasWorktree, ref.PI, ref.WI, ref.SI)
+}
+
+func (d *workspaceDrag) shift(index int) float32 {
+	step := d.slots.SlotAt(d.from).H + workspaceLayoutMetrics.SlotGap(d.scope.Kind)
+	return sidebarcore.NeighborShift(index, d.from, d.to, step)
+}
+
+func (v *workspaceView) place(r *workspaceRow) {
+	d := &v.drag
+	if !d.active() || !d.lifted && !d.pre {
+		return
 	}
-	shadow.Apply(unit.Radius(radius).Background(fill))
-	dark := tok.Mode == theme.AppearanceDark
-	topHighlight := tok.Border.Hairline
-	strokeW := theme.BorderWidthBase
-	unit.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if dark && r.W > radius*2 {
-			p.Fill(ui.Rect{
-				X: r.X + radius,
-				Y: r.Y + strokeW,
-				W: r.W - radius*2,
-				H: strokeW,
-			}, topHighlight, 0)
+	i := d.slotIndex(r)
+	if i < 0 || i >= d.slots.Len() {
+		return
+	}
+	if i == d.from {
+		r.lifted.Set(true)
+		r.offset.Jump(d.y - d.slots.SlotAt(d.from).Y)
+		r.el.Repaint()
+	} else if d.lifted {
+		shift := d.shift(i)
+		if v.reduced.Peek() {
+			r.offset.Jump(shift)
+		} else if r.offset.Target() != shift {
+			r.offset.Set(shift)
 		}
-		p.Stroke(r, border, radius, strokeW)
-	})
-	if isBlock && headerRow.Valid() && headerRow.ID() != unit.ID() && !headerSelected {
-		headerRow.Background(ui.Transparent)
 	}
 }
 
-func workspaceClearDescendantSurfaces(frame *workspaceDragFrame, rows []ui.Element, scope sidebarcore.DragScope, liftedID sidebarcore.NodeID) {
-	if frame.virtual || scope.Kind == sidebarcore.NodeSession || len(rows) != len(frame.entries) {
-		return
-	}
-	for i := range frame.entries {
-		e := &frame.entries[i]
-		if e.nodeID == liftedID || e.selected {
+func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
+	d := &v.drag
+	d.stopHold()
+	d.scrollLoop.Stop()
+	reduced := v.reduced.Peek() || outcome == sidebarcore.PostCommitMismatch
+	accepted := outcome == sidebarcore.PostCommitAccepted
+	for _, row := range v.rows {
+		i := d.slotIndex(row)
+		if i < 0 || i >= d.slots.Len() {
 			continue
 		}
-		if scope.ContainsNode(liftedID, e.nodeID) && rows[i].Valid() {
-			rows[i].Background(ui.Transparent)
+		row.lifted.Set(false)
+		if reduced {
+			row.offset.Jump(0)
+			continue
+		}
+		residual := row.offset.Peek()
+		anim := workspaceNeighborSpring
+		if !accepted {
+			anim = workspaceDeclineSpring
+		} else if i == d.from {
+			anim = workspaceSettleSpring
+			anim.Spring.Velocity = d.velocity
+			residual = d.y - d.slots.LandingY(d.from, d.to)
+		} else {
+			residual -= d.shift(i)
+		}
+		// Rebasing the offset after reordering is not a pointer movement.
+		row.offset.Stop()
+		row.offset.Jump(residual)
+		if residual != 0 {
+			row.offset.Animate(0, anim)
 		}
 	}
+	if accepted && !reduced {
+		d.glow = d.id
+		d.glowTimer = ui.Current().After(workspaceDragDropGlowHold, func() {
+			if r := v.rows[d.glow]; r != nil {
+				r.el.Repaint()
+			}
+			d.glow = sidebarcore.NodeID{}
+			d.glowTimer = nil
+		})
+	}
+	d.ticket++
+	d.src = nil
+	d.id = sidebarcore.NodeID{}
+	d.pre, d.lifted, d.pending, d.posted = false, false, false, false
+	clear(d.snapshot)
+	d.snapshot = d.snapshot[:0]
+	d.slots = sidebarcore.SlotModel{}
+	d.dropping.Set(accepted && !reduced)
+	d.moving.Set(false)
+	d.revision.Notify()
+	v.tree.Repaint()
 }
 
-func workspaceStyleDropGlow(tok theme.Tokens, unit ui.Element, isBlock, focusVisible bool) {
-	if focusVisible || !unit.Valid() {
-		return
-	}
-	border := tok.Selection.Mark
-	radius := tok.Radius.Control
-	if isBlock {
-		radius = tok.Radius.Panel
-	}
-	strokeW := theme.BorderWidthBase
-	unit.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		p.Stroke(r, border, radius, strokeW)
-	})
-}
-
-func paintWorkspaceLandingWell(
-	treeRoot ui.Element,
-	tok theme.Tokens,
-	slots *sidebarcore.SlotModel,
-	activeIdx, targetIdx int,
-	isBlock, rtl bool,
-) {
+func (v *workspaceView) paintWell(p *ui.Painter, r ui.Rect) {
+	d := &v.drag
+	tok := theme.TokensPtrFor(p.Theme())
+	rtl := ui.Current().Direction() == ui.RightToLeft
+	slots, activeIdx, targetIdx, isBlock := &d.slots, d.from, d.to, d.id.Kind != sidebarcore.NodeSession
 	activeSlot := slots.SlotAt(activeIdx)
 	landX := activeSlot.X
 	landY := slots.LandingY(activeIdx, targetIdx)
@@ -96,424 +129,151 @@ func paintWorkspaceLandingWell(
 		radius = theme.NestedRadius(tok.Radius.Panel, inset)
 	}
 	strokeW := theme.BorderWidthBase
-	treeRoot.Draw(func(p *ui.Painter, r ui.Rect) {
-		w := landW
-		if w <= 0 {
-			w = r.W
-		}
-		if w <= 12 || landH <= 12 {
-			return
-		}
-		well := ui.Rect{
-			X: r.X + landX + inset,
-			Y: r.Y + landY + inset,
-			W: w - inset*2,
-			H: landH - inset*2,
-		}
-		p.Fill(well, fill, radius)
-		p.Stroke(well, rim, radius, strokeW)
-		rail := ui.Rect{
-			X: well.X + 4,
-			Y: well.Y + 6,
-			W: 2.5,
-			H: max(float32(6), well.H-12),
-		}
-		if rtl {
-			rail.X = well.X + well.W - 4 - rail.W
-		}
-		p.Fill(rail, mark, 1.25)
+
+	w := landW
+	if w <= 0 {
+		w = r.W
+	}
+	if w <= 12 || landH <= 12 {
+		return
+	}
+	well := ui.Rect{
+		X: r.X + landX + inset,
+		Y: r.Y + landY + inset,
+		W: w - inset*2,
+		H: landH - inset*2,
+	}
+	p.Fill(well, fill, radius)
+	p.Border(well, rim, strokeW, radius)
+	rail := ui.Rect{
+		X: well.X + 4,
+		Y: well.Y + 6,
+		W: 2.5,
+		H: max(float32(6), well.H-12),
+	}
+	if rtl {
+		rail.X = well.X + well.W - 4 - rail.W
+	}
+	p.Fill(rail, mark, 1.25)
+}
+
+func (v *workspaceView) paintGroup(p *ui.Painter, r ui.Rect) {
+	d := &v.drag
+	slot := d.slots.SlotAt(d.from)
+	if slot.H <= slot.HeadH+1 {
+		return
+	}
+	t := theme.TokensPtrFor(p.Theme())
+	p.Border(ui.Rect{X: r.X + slot.X, Y: r.Y + d.y, W: r.W, H: slot.H}, t.Selection.Mark, theme.BorderWidthBase, t.Radius.Panel)
+}
+
+func (r *workspaceRow) paint() {
+	v, el := r.v, r.el
+	c := ui.Current()
+	ui.Effect(func() {
+		r.data.Get()
+		r.hover.Get()
+		r.press.Get()
+		r.lifted.Get()
+		el.FocusVisible()
+		v.drag.moving.Get()
+		v.tokens.Get()
+		c.Direction()
+		el.Repaint()
 	})
-}
+	el.Draw(func(p *ui.Painter, b ui.Rect) {
+		tok := theme.TokensPtrFor(p.Theme())
+		d := r.data.Peek()
+		rtl := c.Direction() == ui.RightToLeft
+		interactive := !p.Disabled() && !d.disabled && !v.drag.moving.Peek()
+		hovered, pressed := interactive && r.hover.Peek(), interactive && r.press.Peek()
+		fill := navrow.Fill(*tok, d.selected, hovered, pressed)
+		contained := d.contained && !d.disabled
 
-func elevateWorkspaceAncestors(frame *workspaceDragFrame, units []ui.Element, scope sidebarcore.DragScope, z int) {
-	if frame.virtual || scope.Kind == sidebarcore.NodeProject || len(units) != len(frame.entries) {
-		return
-	}
-	for i := range frame.entries {
-		e := &frame.entries[i]
-		if e.kind == sidebarcore.NodeProject && e.projectID == scope.ProjectID {
-			units[i].ZIndex(z)
-		} else if scope.Kind == sidebarcore.NodeSession && scope.HasWorktree && scope.WorktreeID != "" &&
-			e.kind == sidebarcore.NodeWorktree && e.projectID == scope.ProjectID && e.worktreeID == scope.WorktreeID {
-			units[i].ZIndex(z)
-		}
-	}
-}
-
-func applyWorkspaceDragPoses(
-	c *ui.Context,
-	frame *workspaceDragFrame,
-	rows, units []ui.Element,
-	treeRoot ui.Element,
-	tok theme.Tokens,
-	rtl, reduced bool,
-	visualActive bool,
-	activeScope sidebarcore.DragScope,
-	activeID sidebarcore.NodeID,
-	activeIdx, targetIdx int,
-	slots *sidebarcore.SlotModel,
-	visY float32,
-) {
-	if visualActive && activeIdx >= 0 && activeIdx < slots.Len() {
-		applyWorkspaceActiveDragPoses(c, frame, rows, units, treeRoot, tok, rtl, reduced, activeScope, activeID, activeIdx, targetIdx, slots, visY)
-		return
-	}
-	applyWorkspaceSettleAndPreLiftPoses(c, frame, rows, units, tok, reduced)
-}
-
-func applyWorkspaceActiveDragPoses(
-	c *ui.Context,
-	frame *workspaceDragFrame,
-	rows, units []ui.Element,
-	treeRoot ui.Element,
-	tok theme.Tokens,
-	rtl, reduced bool,
-	activeScope sidebarcore.DragScope,
-	activeID sidebarcore.NodeID,
-	activeIdx, targetIdx int,
-	slots *sidebarcore.SlotModel,
-	visY float32,
-) {
-	d := frame.state
-	activeSlot := slots.SlotAt(activeIdx)
-	dragOffsetY := visY - activeSlot.Y
-	isBlock := activeScope.Kind != sidebarcore.NodeSession
-	step := activeSlot.H + workspaceLayoutMetrics.SlotGap(activeScope.Kind)
-
-	elevateWorkspaceAncestors(frame, units, activeScope, 15)
-	seedNeighborsNow := !reduced && !d.neighborPoseSeeded
-	if seedNeighborsNow {
-		d.neighborPoseSeeded = true
-		c.Invalidate()
-	}
-
-	if !frame.virtual {
-		for i := range frame.entries {
-			e := &frame.entries[i]
-			if !activeScope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree) {
-				continue
-			}
-			idx := activeScope.SlotIndex(e.kind, e.projectID, e.worktreeID, e.hasWorktree, e.projectIdx, e.worktreeIdx, e.sessionIdx)
-			if idx < 0 || idx >= slots.Len() {
-				continue
-			}
-			if idx == activeIdx {
-				units[i].Translate(0, dragOffsetY).ZIndex(20).Cursor(ui.CursorGrabbing)
-				rows[i].Cursor(ui.CursorGrabbing)
-				workspaceStyleLiftedUnit(tok, units[i], rows[i], isBlock, e.selected, true)
-				if isBlock && tok.Traits.FlatRestingSurfaces {
-					workspaceClearDescendantSurfaces(frame, rows, activeScope, activeID)
+		if contained {
+			if tok.Traits.StrokeElevation {
+				fade := float32(.45)
+				if pressed {
+					fade = 0
+				} else if hovered {
+					fade = .25
 				}
-				continue
-			}
-			shift := sidebarcore.NeighborShift(idx, activeIdx, targetIdx, step)
-			if reduced {
-				if shift != 0 {
-					units[i].Translate(0, shift)
-				}
-			} else if seedNeighborsNow {
-				units[i].AnimatePose(ui.Pose{}, workspaceNeighborSpring)
+				fill = tok.Selection.Surface.Mix(tok.Surface.Canvas, fade)
 			} else {
-				units[i].AnimatePose(ui.Pose{Y: shift}, workspaceNeighborSpring)
-			}
-		}
-	} else {
-		multiRowDragged := isBlock && activeSlot.H > activeSlot.HeadH+1
-		liftedFill, liftedBorder, _ := workspaceLiftedChrome(tok, true)
-		for i := range frame.entries {
-			e := &frame.entries[i]
-			if _, ok := activeScope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree); !ok {
-				continue
-			}
-			idx := activeScope.SlotIndex(e.kind, e.projectID, e.worktreeID, e.hasWorktree, e.projectIdx, e.worktreeIdx, e.sessionIdx)
-			if idx < 0 || idx >= slots.Len() {
-				continue
-			}
-			if idx == activeIdx {
-				rows[i].Translate(0, dragOffsetY).ZIndex(20).Cursor(ui.CursorGrabbing)
-				if !multiRowDragged {
-					workspaceStyleLiftedUnit(tok, rows[i], rows[i], isBlock, e.selected, true)
-				} else if !e.selected {
-					rows[i].Background(liftedFill)
-				}
-				continue
-			}
-			shift := sidebarcore.NeighborShift(idx, activeIdx, targetIdx, step)
-			if reduced {
-				if shift != 0 {
-					rows[i].Translate(0, shift)
-				}
-			} else if seedNeighborsNow {
-				rows[i].AnimatePose(ui.Pose{}, workspaceNeighborSpring)
-			} else {
-				rows[i].AnimatePose(ui.Pose{Y: shift}, workspaceNeighborSpring)
-			}
-		}
-		if multiRowDragged {
-			frameX := activeSlot.X
-			frameW := activeSlot.W
-			frameY := visY
-			frameH := activeSlot.H
-			radius := tok.Radius.Panel
-			strokeW := theme.BorderWidthBase
-			treeRoot.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				w := frameW
-				if w <= 0 {
-					w = r.W
-				}
-				if w <= 8 || frameH <= 8 {
-					return
-				}
-				p.Stroke(ui.Rect{X: r.X + frameX, Y: r.Y + frameY, W: w, H: frameH}, liftedBorder, radius, strokeW)
-			})
-		}
-	}
-
-	paintWorkspaceLandingWell(treeRoot, tok, slots, activeIdx, targetIdx, isBlock, rtl)
-}
-
-func applyWorkspaceSettleAndPreLiftPoses(
-	c *ui.Context,
-	frame *workspaceDragFrame,
-	rows, units []ui.Element,
-	tok theme.Tokens,
-	reduced bool,
-) {
-	d := frame.state
-
-	var preLiftID sidebarcore.NodeID
-	if d.pressID.Valid() && d.preLifted && !d.canceled && !d.lifted {
-		preLiftID = d.pressID
-	}
-
-	var dropGlowID sidebarcore.NodeID
-	if d.dropGlowID.Valid() {
-		now := c.Now()
-		if !reduced && now.Before(d.dropGlowUntil) {
-			dropGlowID = d.dropGlowID
-			c.After(d.dropGlowUntil.Sub(now) + workspaceDragTickPad)
-		} else {
-			d.dropGlowID = sidebarcore.NodeID{}
-			d.dropGlowUntil = time.Time{}
-		}
-	}
-
-	if reduced {
-		if preLiftID.Valid() {
-			applyWorkspacePreLift(frame, rows, units, tok, d.scope, preLiftID)
-		}
-		d.clearSettles()
-		return
-	}
-
-	if preLiftID.Valid() {
-		applyWorkspacePreLift(frame, rows, units, tok, d.scope, preLiftID)
-	}
-
-	// While a draggable row is pressed prior to lift, seed its siblings' poses
-	// at zero so the very first drag frame springs smoothly from 0 -> shift.
-	if d.pressID.Valid() && !d.canceled && !d.lifted && frame.collectAll {
-		if !d.returningActive || d.returningScope != d.scope {
-			seedWorkspaceNeighborPoses(frame, rows, units, d.scope, d.pressID, d.settles)
-		}
-		d.neighborPoseSeeded = true
-	}
-
-	if !d.returningActive && len(d.settles) == 0 && !dropGlowID.Valid() {
-		d.skipNeighborPose = false
-		return
-	}
-
-	returnSpring := workspaceNeighborSpring
-	if d.settleDeclined {
-		returnSpring = workspaceDeclineSpring
-	}
-
-	needInvalidate := false
-	justLaunched := false
-	anyTransitioning := false
-	retScope := d.returningScope
-
-	if d.settlingPrimaryID.Valid() || len(d.settles) > 0 {
-		elevateWorkspaceAncestors(frame, units, retScope, 12)
-	}
-
-	// Track which settle entries were consumed this frame so virtualized multi-row
-	// units apply the same stage to every mounted row belonging to that unit.
-	type settleAction struct {
-		mode     uint8 // 0=none, 1=break, 2=seed, 3=launch
-		residual float32
-		anim     ui.Animation
-		primary  bool
-	}
-	var actions map[sidebarcore.NodeID]settleAction
-	if len(d.settles) > 0 {
-		actions = make(map[sidebarcore.NodeID]settleAction, len(d.settles))
-		for id, sp := range d.settles {
-			if id == preLiftID {
-				continue
-			}
-			anim := workspaceNeighborSpring
-			if sp.primary {
-				anim = workspaceSettleSpring
-				if sp.velocity != 0 {
-					anim.Spring.Velocity = sp.velocity
+				fill = tok.Selection.Surface.Mix(tok.Surface.Base, .5)
+				if pressed {
+					fill = tok.Selection.SurfacePressed.Mix(tok.Surface.Base, .2)
+				} else if hovered {
+					fill = tok.Selection.SurfaceHover.Mix(tok.Surface.Base, .28)
 				}
 			}
-			if sp.declined {
-				anim = workspaceDeclineSpring
+		}
+		radius := tok.Radius.Control
+		if r.lifted.Peek() {
+			ink, _, shadow := workspaceLiftedChrome(*tok, v.drag.lifted)
+			if r.id == v.drag.id || !d.selected {
+				fill = ink
 			}
-			switch {
-			case sp.needBreak:
-				actions[id] = settleAction{mode: 1, residual: sp.residual, anim: anim, primary: sp.primary}
-				sp.needBreak = false
-				d.settles[id] = sp
-				needInvalidate = true
-			case !sp.seeded:
-				actions[id] = settleAction{mode: 2, residual: sp.residual, anim: anim, primary: sp.primary}
-				sp.seeded = true
-				d.settles[id] = sp
-				needInvalidate = true
-			default:
-				actions[id] = settleAction{mode: 3, anim: anim, primary: sp.primary}
-				delete(d.settles, id)
-				justLaunched = true
+			if r.id.Kind != sidebarcore.NodeSession || v.drag.scope.Kind != sidebarcore.NodeSession {
+				radius = tok.Radius.Panel
+			}
+			if v.drag.scope.Kind == sidebarcore.NodeSession {
+				shadow.Paint(p, b, radius)
+			} else if r.id != v.drag.id {
+				p.Fill(ui.Rect{X: b.X, Y: b.Y - theme.SpaceHairline, W: b.W, H: theme.SpaceHairline}, ink, 0)
 			}
 		}
-		if len(d.settles) == 0 {
-			d.settleDeclined = false
-		}
-	}
-
-	for i := range frame.entries {
-		e := &frame.entries[i]
-		unitID := e.nodeID
-		inScope := false
-		if !frame.virtual {
-			inScope = retScope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree)
-		} else {
-			unitID, inScope = retScope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
-		}
-
-		if preLiftID.Valid() && e.nodeID == preLiftID {
-			if sp, ok := d.settles[unitID]; ok {
-				units[i].Translate(0, sp.residual)
+		p.Fill(b, fill, radius)
+		if contained && !tok.Traits.StrokeElevation {
+			x := b.X
+			if rtl {
+				x = b.X + b.W - 2
 			}
-			continue
+			p.Fill(ui.Rect{X: x, Y: b.Y + (b.H-14)/2, W: 2, H: 14}, tok.Selection.Mark.Mix(tok.Surface.Base, .22), 1)
 		}
-
-		if dropGlowID.Valid() && e.nodeID == dropGlowID {
-			workspaceStyleDropGlow(tok, units[i], e.kind != sidebarcore.NodeSession, e.focusVisible)
-		}
-
-		if !inScope {
-			continue
-		}
-
-		target := units[i]
-		if frame.virtual {
-			target = rows[i]
-		}
-		if act, ok := actions[unitID]; ok {
-			switch act.mode {
-			case 1:
-				if act.primary {
-					target.ZIndex(8)
-				}
-				target.Translate(0, act.residual)
-			case 2:
-				if act.primary {
-					target.ZIndex(8)
-				}
-				target.AnimatePose(ui.Pose{Y: act.residual}, act.anim)
-			case 3:
-				if act.primary {
-					target.ZIndex(8)
-				}
-				target.AnimatePose(ui.Pose{}, act.anim)
+		g := r.slot.Peek().ref.Guide
+		if g&sidebarcore.GuideLine != 0 {
+			y, end := b.Y-theme.SpaceHairline, b.Y+b.H
+			if g&sidebarcore.GuideFirst != 0 {
+				y = b.Y + 4
 			}
-			continue
-		}
-
-		if d.skipNeighborPose {
-			continue
-		}
-		if d.returningActive {
-			if target.Transitioning() {
-				anyTransitioning = true
-				if unitID == d.settlingPrimaryID {
-					target.ZIndex(8)
-				}
+			if g&sidebarcore.GuideLast != 0 {
+				end -= 4
 			}
-			target.AnimatePose(ui.Pose{}, returnSpring)
-		}
-	}
-
-	if needInvalidate {
-		c.Invalidate()
-	}
-	primed := d.returningPrimed
-	d.returningPrimed = false
-	d.skipNeighborPose = false
-	if d.returningActive && len(d.settles) == 0 && !justLaunched && !primed && !anyTransitioning {
-		d.returningActive = false
-		d.settlingPrimaryID = sidebarcore.NodeID{}
-		d.settleDeclined = false
-		clear(d.returningOffsets)
-	}
-}
-
-func seedWorkspaceNeighborPoses(frame *workspaceDragFrame, rows, units []ui.Element, scope sidebarcore.DragScope, pressID sidebarcore.NodeID, settles map[sidebarcore.NodeID]workspaceSettlePose) {
-	for i := range frame.entries {
-		e := &frame.entries[i]
-		if !frame.virtual {
-			if !scope.MatchesSibling(e.kind, e.projectID, e.worktreeID, e.hasWorktree) || e.nodeID == pressID {
-				continue
+			x := b.X + workspaceGuideCenterX
+			if rtl {
+				x = b.X + b.W - workspaceGuideCenterX - 1
 			}
-			if _, settling := settles[e.nodeID]; settling {
-				continue
-			}
-			units[i].AnimatePose(ui.Pose{}, workspaceNeighborSpring)
-			continue
+			p.Fill(ui.Rect{X: x, Y: y, W: 1, H: end - y}, tok.Border.Subtle, 0)
 		}
-		unitID, ok := scope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
-		if !ok || unitID == pressID {
-			continue
-		}
-		if _, settling := settles[unitID]; settling {
-			continue
-		}
-		rows[i].AnimatePose(ui.Pose{}, workspaceNeighborSpring)
-	}
-}
-
-func applyWorkspacePreLift(frame *workspaceDragFrame, rows, units []ui.Element, tok theme.Tokens, scope sidebarcore.DragScope, preLiftID sidebarcore.NodeID) {
-	elevateWorkspaceAncestors(frame, units, scope, 15)
-	isBlock := scope.Kind != sidebarcore.NodeSession
-	for i := range frame.entries {
-		e := &frame.entries[i]
-		if !frame.virtual {
-			if e.nodeID != preLiftID {
-				continue
-			}
-			units[i].ZIndex(10).Cursor(ui.CursorGrabbing)
-			rows[i].Cursor(ui.CursorGrabbing)
-			workspaceStyleLiftedUnit(tok, units[i], rows[i], isBlock, e.selected, false)
-			if isBlock && tok.Traits.FlatRestingSurfaces {
-				workspaceClearDescendantSurfaces(frame, rows, scope, preLiftID)
-			}
+	})
+	el.DrawOver(func(p *ui.Painter, b ui.Rect) {
+		if !el.Valid() {
 			return
 		}
-		unitID, ok := scope.VirtualUnitID(e.kind, e.nodeID, e.projectID, e.worktreeID, e.hasWorktree)
-		if !ok || unitID != preLiftID {
-			continue
+		tok := theme.TokensPtrFor(p.Theme())
+		if v.sweepID == r.id && !p.Disabled() {
+			if elapsed, ok := v.sweep.ActiveFor(r.id.ItemID, p.Now(), paintutil.RevealSweepDuration); ok {
+				paintutil.PaintRevealSweep(p, b, tok.Radius.Control, elapsed, paintutil.RevealSweepDuration, tok.Selection.Mark, workspaceRevealPeakAlpha(*tok), c.Direction() == ui.RightToLeft)
+			}
 		}
-		rows[i].ZIndex(10).Cursor(ui.CursorGrabbing)
-		if e.nodeID == preLiftID {
-			workspaceStyleLiftedUnit(tok, rows[i], rows[i], isBlock, e.selected, false)
-		} else if !e.selected {
-			fill, _, _ := workspaceLiftedChrome(tok, false)
-			rows[i].Background(fill)
+		if r.lifted.Peek() {
+			if r.id == v.drag.id {
+				slot := v.drag.slots.SlotAt(v.drag.from)
+				if slot.H <= slot.HeadH+1 || v.drag.pre {
+					_, edge, _ := workspaceLiftedChrome(*tok, v.drag.lifted)
+					if tok.Mode == theme.AppearanceDark && b.W > 2*tok.Radius.Control {
+						p.Fill(ui.Rect{X: b.X + tok.Radius.Control, Y: b.Y + 1, W: b.W - 2*tok.Radius.Control, H: 1}, tok.Border.Hairline, 0)
+					}
+					p.Border(b, edge, theme.BorderWidthBase, tok.Radius.Control)
+				}
+			}
+		} else if el.FocusVisible() {
+			navrow.PaintFocus(p, b, *tok, tok.Radius.Control)
+		} else if v.drag.glow == r.id {
+			p.Border(b, tok.Selection.Mark, theme.BorderWidthBase*2, tok.Radius.Control)
+		} else if tok.Traits.StrokeElevation && tok.HighContrast && r.data.Peek().selected {
+			p.Border(b, tok.Selection.Border, 1, tok.Radius.Control)
 		}
-	}
+	})
 }

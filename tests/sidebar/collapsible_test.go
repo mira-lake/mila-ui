@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,12 +24,16 @@ func TestCollapsibleMenuRepeatedPointerFoldsKeepSelectedChild(t *testing.T) {
 						{ID: "reference", Label: "Reference", Children: []sidebar.SidebarNode{{ID: "docs", Label: "Docs"}}},
 					}
 					selected, changes := "alpha", 0
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						sidebar.Sidebar(c, nodes, sidebar.Options{
-							TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { selected = id; changes++ },
-						}).Width(float32(width)).Height(340)
-					}, width, 360)
+					var data hostChanges
+					tt := testkit.New(t, func() {
+						ui.Current().SetTheme(theme.Theme(dark))
+						sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+							data.track()
+							return nodes, sidebar.Options{
+								TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { defer data.refresh(); selected = id; changes++ },
+							}
+						}).Style(style.Width(float32(width))).Style(style.Height(340))
+					}, testkit.WithoutTheme(), testkit.WithSize(float32(width), 360)).Tester
 					if rtl {
 						tt.SetDirection(ui.RightToLeft)
 					}
@@ -37,7 +43,7 @@ func TestCollapsibleMenuRepeatedPointerFoldsKeepSelectedChild(t *testing.T) {
 						if !ok {
 							t.Fatalf("missing row %q", label)
 						}
-						tt.ClickAt(row.Bounds.X+row.Bounds.W*fraction, row.Bounds.Y+row.Bounds.H/2)
+						tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W*fraction, Y: row.Bounds.Y + row.Bounds.H/2})
 						tt.Frame()
 						tt.Frame()
 					}
@@ -79,9 +85,13 @@ func TestCollapsibleMenuKeyboardAndDisabledDisclosure(t *testing.T) {
 		{ID: "child", Label: "Child"},
 	}}}
 	selected, disabled := "child", false
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, Disabled: disabled}).Width(280).Height(240)
-	}, 300, 260)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			data.track()
+			return nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, Disabled: disabled}
+		}).Style(style.Width(280)).Style(style.Height(240))
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 260)).Tester
 	if err := tt.Click("Child"); err != nil {
 		t.Fatal(err)
 	}
@@ -99,9 +109,10 @@ func TestCollapsibleMenuKeyboardAndDisabledDisclosure(t *testing.T) {
 		}
 	}
 	disabled = true
+	data.publish()
 	tt.Frame()
 	row, _ := tt.AccessByRole(ui.RoleTreeItem, "Group")
-	tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 	if !nodes[0].Expanded || selected != "child" {
 		t.Fatal("disabled menu accepted disclosure input")
 	}

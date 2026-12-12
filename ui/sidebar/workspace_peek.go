@@ -2,10 +2,9 @@ package sidebar
 
 import (
 	"strconv"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,107 +56,84 @@ const (
 	workspaceSpotlightWorktree
 )
 
-type workspaceSpotlightFrame struct {
-	mode        workspaceSpotlightMode
-	jumpMod     ui.Modifiers
-	badgeTint   theme.Tint
-	jumpCount   int
-	jumpTargets [9]sidebarcore.JumpTarget
-	labels      workspaceLabelTemplates
-}
-
 var workspaceJumpKeys = [9]ui.Key{
 	ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5,
 	ui.Key6, ui.Key7, ui.Key8, ui.Key9,
 }
 
-func resolveWorkspaceSpotlight(c *ui.Context, motion *workspaceMotionState, o WorkspaceTreeOptions, disabled bool) workspaceSpotlightFrame {
-	jumpMod := o.Jump.Modifier
-	if jumpMod == 0 {
-		jumpMod = ui.Alt
+func (v *workspaceView) bindSpotlight() {
+	c := ui.Current()
+	type chord struct {
+		mode  workspaceSpotlightMode
+		force bool
 	}
-	wtMod := o.WorktreePeek.Modifier
-	if wtMod == 0 {
-		wtMod = ui.Alt | ui.Shift
+	ui.Watch(func() chord {
+		o := v.source.Get().o
+		if o.Disabled || !v.visible.Get() || c.WindowHidden().Get() {
+			return chord{}
+		}
+		jump, peek := o.Jump.Modifier, o.WorktreePeek.Modifier
+		if jump == 0 {
+			jump = ui.Alt
+		}
+		if peek == 0 {
+			peek = ui.Alt | ui.Shift
+		}
+		held := c.Modifiers() & (ui.Ctrl | ui.Shift | ui.Alt | ui.Super)
+		switch {
+		case o.Jump.Enabled && o.Jump.ForceActive:
+			return chord{workspaceSpotlightJump, true}
+		case o.WorktreePeek.Enabled && o.ShowWorktrees && o.WorktreePeek.ForceActive:
+			return chord{workspaceSpotlightWorktree, true}
+		case o.WorktreePeek.Enabled && o.ShowWorktrees && held == peek:
+			return chord{mode: workspaceSpotlightWorktree}
+		case o.Jump.Enabled && held == jump:
+			return chord{mode: workspaceSpotlightJump}
+		}
+		return chord{}
+	}, func(next, _ chord) {
+		v.mode.Set(workspaceSpotlightNone)
+		if next.force {
+			v.mode.Set(next.mode)
+		} else if next.mode != workspaceSpotlightNone {
+			cancel := c.After(theme.DurationNormal, func() {
+				if !v.blocked() {
+					v.mode.Set(next.mode)
+				}
+			})
+			ui.OnCleanup(cancel)
+		}
+	})
+	type keys struct {
+		mod   ui.Modifiers
+		count int
 	}
-
-	f := workspaceSpotlightFrame{
-		jumpMod:   jumpMod,
-		badgeTint: o.BadgeTint,
-		labels:    workspaceLabelTemplates{locale: c.Locale()},
-	}
-	if disabled || c.WindowHidden() {
-		motion.holdMode = workspaceSpotlightNone
-		motion.holdSince = time.Time{}
-		return f
-	}
-
-	canJump := o.Jump.Enabled
-	canWorktree := o.WorktreePeek.Enabled && o.ShowWorktrees
-
-	switch {
-	case canJump && o.Jump.ForceActive:
-		motion.holdMode = workspaceSpotlightNone
-		motion.holdSince = time.Time{}
-		f.mode = workspaceSpotlightJump
-		return f
-	case canWorktree && o.WorktreePeek.ForceActive:
-		motion.holdMode = workspaceSpotlightNone
-		motion.holdSince = time.Time{}
-		f.mode = workspaceSpotlightWorktree
-		return f
-	}
-
-	held := c.Modifiers() & (ui.Ctrl | ui.Alt | ui.Shift | ui.Super)
-	target := workspaceSpotlightNone
-	if canWorktree && held == wtMod {
-		target = workspaceSpotlightWorktree
-	} else if canJump && held == jumpMod {
-		target = workspaceSpotlightJump
-	}
-
-	if target == workspaceSpotlightNone {
-		motion.holdMode = workspaceSpotlightNone
-		motion.holdSince = time.Time{}
-		return f
-	}
-
-	now := c.Now()
-	if motion.holdMode != target || motion.holdSince.IsZero() {
-		motion.holdMode = target
-		motion.holdSince = now
-	}
-	if rem := theme.DurationNormal - now.Sub(motion.holdSince); rem > 0 {
-		c.After(rem)
-	} else {
-		f.mode = target
-	}
-	return f
-}
-
-func (f *workspaceSpotlightFrame) nextJumpSlot(projID, wtID, sessID string) int {
-	if f.jumpCount >= len(f.jumpTargets) {
-		return 0
-	}
-	f.jumpTargets[f.jumpCount] = sidebarcore.JumpTarget{
-		ProjectID:  projID,
-		WorktreeID: wtID,
-		SessionID:  sessID,
-	}
-	f.jumpCount++
-	return f.jumpCount
-}
-
-func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o WorkspaceTreeOptions, disabled bool) {
-	if !o.Jump.Enabled || disabled || c.WindowHidden() || o.OnSelectSession == nil {
-		return
-	}
-	for i := 0; i < f.jumpCount; i++ {
-		target := f.jumpTargets[i]
-		c.OnWindowShortcut(f.jumpMod, workspaceJumpKeys[i], func() {
-			o.OnSelectSession(target.ProjectID, target.WorktreeID, target.SessionID)
-		})
-	}
+	ui.DynamicOn(func() keys {
+		o := v.source.Get().o
+		m := v.model.Get()
+		if m == nil || !o.Jump.Enabled || !v.visible.Get() || c.WindowHidden().Get() || o.Disabled || o.OnSelectSession == nil {
+			return keys{}
+		}
+		mod := o.Jump.Modifier
+		if mod == 0 {
+			mod = ui.Alt
+		}
+		return keys{mod, m.plan.JumpCount}
+	}, func(k keys) {
+		for i := range k.count {
+			ui.Shortcut(k.mod, workspaceJumpKeys[i], func() {
+				if v.blocked() || !v.visible.Peek() {
+					return
+				}
+				m := v.model.Peek()
+				o := m.src.o
+				if i < m.plan.JumpCount && o.Jump.Enabled && o.OnSelectSession != nil {
+					target := m.plan.JumpTargets[i]
+					o.OnSelectSession(target.ProjectID, target.WorktreeID, target.SessionID)
+				}
+			})
+		}
+	})
 }
 
 // renderWorkspaceRollupBadges renders right-anchored count rollups in strict
@@ -165,7 +141,6 @@ func bindWorkspaceJumpShortcuts(c *ui.Context, f *workspaceSpotlightFrame, o Wor
 // Counts above 9 cap at "9+" so single-digit badges share uniform 28-DIP Slot 2
 // and Slot 1 widths with equal inter-pill spacing and zero shift on expand.
 func renderWorkspaceRollupBadges(
-	c *ui.Context,
 	shells, workers, running int,
 	showFoldedStats, hideWorkerBadges bool,
 	tint theme.Tint,
@@ -180,51 +155,57 @@ func renderWorkspaceRollupBadges(
 		return
 	}
 	reserveWorkerSlot := !hideWorkerBadges && (showWorkers || shells > 0)
-	badges := ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline)
+	width := func(count int, slot float32) s.Attr {
+		if count > workspaceBadgeCountMax {
+			return s.MinWidth(slot)
+		}
+		return s.Width(slot)
+	}
+	badges := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline))
 	if fadeOut {
-		badges.Opacity(0).IgnoreInput(true)
+		badges.Style(s.Opacity(0)).IgnoreInput(true)
 	} else if dimSpotlight {
-		badges.Opacity(workspaceJumpDimOpacity)
+		badges.Style(ui.LiveOpacity(workspaceJumpDimOpacity))
 	}
 	badges.Children(func() {
 		if shells > 0 {
-			if sb := status.SessionShellBadge(c, status.SessionShellBadgeOptions{
+			if sb := status.SessionShellBadge(status.SessionShellBadgeOptions{
 				Count: shells,
 				Max:   workspaceBadgeCountMax,
 			}); sb.Valid() {
-				sb.MinWidth(workspaceTailSlotWidth)
+				sb.Style(width(shells, 35))
 			}
 		}
 		if reserveWorkerSlot {
-			ui.Row(c).MinWidth(workspaceWorkerSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(width(workers, workspaceWorkerSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				if showWorkers {
-					if wb := status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{
+					if wb := status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
 						Count: workers,
 						Tone:  status.SessionWorkerActive,
 						Max:   workspaceBadgeCountMax,
 						Tint:  tint,
 					}); wb.Valid() {
-						wb.MinWidth(workspaceWorkerSlotWidth)
+						wb.Style(width(workers, workspaceWorkerSlotWidth))
 					}
 				}
 			})
 		}
-		ui.Row(c).MinWidth(workspaceTailSlotWidth).Shrink(0).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(width(running, workspaceTailSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			if showRunning {
-				if rb := status.SessionRunningBadge(c, status.SessionRunningBadgeOptions{
+				if rb := status.SessionRunningBadge(status.SessionRunningBadgeOptions{
 					Count: running,
 					Max:   workspaceBadgeCountMax,
 					Tint:  tint,
 				}); rb.Valid() {
-					rb.MinWidth(workspaceTailSlotWidth)
+					rb.Style(width(running, workspaceTailSlotWidth))
 				}
 			}
 		})
 	})
 }
 
-func renderWorkspaceJumpKeycap(c *ui.Context, slot int) ui.Element {
-	return shortcut.Kbd(c, strconv.Itoa(slot), shortcut.KbdOptions{
+func renderWorkspaceJumpKeycap(slot int) ui.Element {
+	return shortcut.Kbd(strconv.Itoa(slot), shortcut.KbdOptions{
 		Size: shortcut.CapSmall,
 	})
 }

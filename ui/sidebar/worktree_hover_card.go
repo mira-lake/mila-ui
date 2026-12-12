@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -26,6 +27,7 @@ type WorktreeHoverCardOptions struct {
 	OpenDelay     time.Duration
 	WarmDelay     time.Duration
 	Disabled      bool
+	DisabledFunc  func() bool
 	ReduceMotion  bool
 	Branch        string
 	SyncSummary   string
@@ -44,139 +46,138 @@ const worktreeHoverDefaultWidth float32 = 352
 // anchor using the shared slow hover timing defaults.
 // Key sibling overlays by row ID before building each card. A nil Scope keeps
 // the card independent of sibling handoff and shared dismissal.
-func WorktreeHoverCard(c *ui.Context, anchor ui.Element, o WorktreeHoverCardOptions) ui.Element {
+func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[ui.Element] {
 	width := o.Width
 	if width <= 0 {
 		width = worktreeHoverDefaultWidth
 	}
-	return hovercard.HoverCard(c, anchor, hovercard.Options{
-		ID:           o.ID,
-		Scope:        o.Scope,
-		Placement:    resolveSidebarHoverPlacement(o.Placement),
-		Width:        width,
-		OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
-		WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
-		Disabled:     o.Disabled,
-		ReduceMotion: o.ReduceMotion,
+	c := ui.Current()
+	return hovercard.HoverCard(anchor, func() hovercard.Options {
+		return hovercard.Options{
+			ID:           o.ID,
+			Scope:        o.Scope,
+			Placement:    resolveSidebarHoverPlacement(o.Placement),
+			Width:        width,
+			OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
+			WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
+			Disabled:     readFlag(o.Disabled, o.DisabledFunc),
+			ReduceMotion: o.ReduceMotion,
+		}
 	}, func() {
-		WorktreeHoverCardContent(c, o)
+		WorktreeHoverCardContent(o)
 	})
 }
 
 // WorktreeHoverCardContent renders the four-line worktree intelligence card
 // body (branch sync, working tree changes, attached sessions and active shells,
 // and host node path). It can be embedded in settings previews or custom overlays.
-func WorktreeHoverCardContent(c *ui.Context, o WorktreeHoverCardOptions) ui.Element {
-	tok := theme.TokensOf(c)
-	stateTagTone := tag.TagWarning
-	stateText := i18n.Text(c, "worktreeHoverDirty", nil)
-	if o.Clean {
-		stateTagTone = tag.TagSuccess
-		stateText = i18n.Text(c, "worktreeHoverClean", nil)
-	}
+func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
+	tokens := theme.TokensOf()
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
+		ui.Dynamic(func() {
 
-	return ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-		// Header: branch identity and clean/modified pill.
-		ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.GitBranch()).Size(theme.IconDefault, theme.IconDefault).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-			ui.Text(c, o.Branch).Grow(1).MinWidth(0).
-				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Label).FontWeight(600).
-				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Selectable()
-			tag.Tag(c, stateText, tag.Options{
-				Tone: stateTagTone,
-				Size: tag.TagMicro,
-			}).Height(18).Padding(0, theme.SpaceInline).Radius(tok.Radius.Control).Justify(ui.Center)
-		})
-
-		divider.Divider(c, divider.Options{Decorative: true})
-
-		// Four plain-language worktree intelligence lines.
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-			// 1. Branch sync status.
-			if o.SyncSummary != "" {
-				worktreeHoverRow(c, tok, icons.GitCommitHorizontal(), i18n.Text(c, "worktreeHoverSyncLabel", nil), func() {
-					ui.Text(c, o.SyncSummary).Grow(1).MinWidth(0).
-						FontSize(tok.Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Text.Primary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
-				})
+			tok := *tokens.Get()
+			stateTagTone := tag.TagWarning
+			stateText := i18n.Text("worktreeHoverDirty", nil)
+			if o.Clean {
+				stateTagTone = tag.TagSuccess
+				stateText = i18n.Text("worktreeHoverClean", nil)
 			}
 
-			// 2. Working tree cleanliness or uncommitted change summary.
-			changeText := o.ChangeSummary
-			if changeText == "" && o.Clean {
-				changeText = i18n.Text(c, "worktreeHoverCleanText", nil)
-			}
-			if changeText != "" {
-				changeIcon := icons.FileDiff()
-				if o.Clean {
-					changeIcon = icons.Check()
-				}
-				worktreeHoverRow(c, tok, changeIcon, i18n.Text(c, "worktreeHoverChangesLabel", nil), func() {
-					ui.Text(c, changeText).Grow(1).MinWidth(0).
-						FontSize(tok.Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Text.Primary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
-				})
-			}
-
-			// 3. Attached sessions and any active short-lived shells.
-			var sessionText string
-			switch {
-			case o.SessionCount <= 0:
-				sessionText = i18n.Text(c, "worktreeHoverSessionsEmpty", nil)
-			case o.RunningCount > 0:
-				sessionText = i18n.Text(c, "worktreeHoverSessionsRunning", map[string]any{
-					"total":   o.SessionCount,
-					"running": o.RunningCount,
-				})
-			default:
-				sessionText = i18n.Text(c, "worktreeHoverSessionsIdle", map[string]any{
-					"total": o.SessionCount,
-				})
-			}
-			worktreeHoverRow(c, tok, icons.Layers(), i18n.Text(c, "worktreeHoverSessionsLabel", nil), func() {
-				ui.Row(c).Grow(1).MinWidth(0).Wrap().Justify(ui.End).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-					ui.Text(c, sessionText).FontSize(tok.Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Text.Primary).SingleLine().Selectable()
-					for i, shell := range o.ActiveShells {
-						profile := strings.TrimSpace(shell)
-						if profile == "" {
-							continue
-						}
-						c.Key(hoverIndexedKey("shell", profile, i))
-						status.SessionRuntimeTag(c, status.SessionRuntimeOptions{
-							Kind:    status.RuntimeShell,
-							Profile: profile,
-						})
-					}
-				})
+			// Header: branch identity and clean/modified pill.
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
+				ui.Icon(icons.GitBranch()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(tok.Text.Secondary)).AccessHidden(true)
+				ui.Text(o.Branch).Style(s.Grow(1), s.MinWidth(0), s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+				tag.Tag(stateText, tag.Options{
+					Tone: stateTagTone,
+					Size: tag.TagMicro,
+				}).Style(s.Height(18), s.Padding(0, theme.SpaceInline), s.Radius(tok.Radius.Control), s.Justify(s.Center))
 			})
 
-			// 4. Node identity and physical filesystem path.
-			if o.Node != "" || o.Path != "" {
-				worktreeHoverRow(c, tok, icons.Server(), i18n.Text(c, "worktreeHoverPathLabel", nil), func() {
-					ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.End).Gap(theme.SpaceHairline).Children(func() {
-						if o.Node != "" {
-							ui.Text(c, o.Node).FontSize(tok.Typography.Caption).FontWeight(500).
-								TextColor(tok.Text.Primary).SingleLine().Ellipsis("…").Selectable()
-						}
-						if o.Path != "" {
-							ui.Text(c, o.Path).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
-								TextColor(tok.Text.Secondary).TextAlign(ui.End).SingleLine().Ellipsis("…").Selectable()
+			divider.Divider(divider.Options{Decorative: true})
+
+			// Four plain-language worktree intelligence lines.
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+				// 1. Branch sync status.
+				if o.SyncSummary != "" {
+					worktreeHoverRow(tok, icons.GitCommitHorizontal(), i18n.Text("worktreeHoverSyncLabel", nil), func() {
+						ui.Text(o.SyncSummary).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Primary), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+					})
+				}
+
+				// 2. Working tree cleanliness or uncommitted change summary.
+				changeText := o.ChangeSummary
+				if changeText == "" && o.Clean {
+					changeText = i18n.Text("worktreeHoverCleanText", nil)
+				}
+				if changeText != "" {
+					changeIcon := icons.FileDiff()
+					if o.Clean {
+						changeIcon = icons.Check()
+					}
+					worktreeHoverRow(tok, changeIcon, i18n.Text("worktreeHoverChangesLabel", nil), func() {
+						ui.Text(changeText).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Primary), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+					})
+				}
+
+				// 3. Attached sessions and any active short-lived shells.
+				var sessionText string
+				switch {
+				case o.SessionCount <= 0:
+					sessionText = i18n.Text("worktreeHoverSessionsEmpty", nil)
+				case o.RunningCount > 0:
+					sessionText = i18n.Text("worktreeHoverSessionsRunning", map[string]any{
+						"total":   o.SessionCount,
+						"running": o.RunningCount,
+					})
+				default:
+					sessionText = i18n.Text("worktreeHoverSessionsIdle", map[string]any{
+						"total": o.SessionCount,
+					})
+				}
+				worktreeHoverRow(tok, icons.Layers(), i18n.Text("worktreeHoverSessionsLabel", nil), func() {
+					ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Wrap(true), s.Justify(s.End), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+						ui.Text(sessionText).Style(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Primary), s.SingleLine(true)).Selectable()
+						for _, shell := range o.ActiveShells {
+							profile := strings.TrimSpace(shell)
+							if profile == "" {
+								continue
+							}
+
+							status.SessionRuntimeTag(status.SessionRuntimeOptions{
+								Kind:    status.RuntimeShell,
+								Profile: profile,
+							})
 						}
 					})
 				})
-			}
+
+				// 4. Node identity and physical filesystem path.
+				if o.Node != "" || o.Path != "" {
+					worktreeHoverRow(tok, icons.Server(), i18n.Text("worktreeHoverPathLabel", nil), func() {
+						ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Align(s.End), s.Gap(theme.SpaceHairline)).Children(func() {
+							if o.Node != "" {
+								ui.Text(o.Node).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+							}
+							if o.Path != "" {
+								ui.Text(o.Path).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Secondary), s.TextAlign(s.End), s.SingleLine(true), s.Ellipsis("…")).Selectable()
+							}
+						})
+					})
+				}
+			})
 		})
 	})
+	return root
 }
 
-func worktreeHoverRow(c *ui.Context, tok theme.Tokens, icon *ui.SVG, label string, value func()) {
-	ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).AlignItems(ui.Start).Children(func() {
-		ui.Row(c).Shrink(0).Gap(theme.SpaceMicro).AlignItems(ui.Center).Padding(1, 0, 0, 0).Children(func() {
+func worktreeHoverRow(tok theme.Tokens, icon *ui.SVG, label string, value func()) {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Start)).Children(func() {
+		ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Padding(1, 0, 0, 0)).Children(func() {
 			if icon != nil {
-				ui.Icon(c, icon).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+				ui.Icon(icon).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(tok.Text.Muted)).AccessHidden(true)
 			}
-			ui.Text(c, label).FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+			ui.Text(label).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 		})
 		value()
 	})

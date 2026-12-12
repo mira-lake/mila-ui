@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -156,15 +157,19 @@ func TestArchivedDuplicateFirstNilIconAndHiddenValidation(t *testing.T) {
 		{ID: "s2", Title: "Hidden target", ProjectID: "p2", ProjectLabel: "Beta", ProviderIcon: nil, ArchivedAtLabel: "3h ago", ArchivedAtOrder: 10},
 	}
 	var st sidebar.ArchivedSessionsState
-	defer st.Close()
+	t.Cleanup(st.Close)
 	var deleted []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-			ReduceMotion: true,
-			OnDelete:     func(ids []string) { deleted = append(deleted, ids...) },
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+			data.track()
+			return entries, sidebar.ArchivedSessionsOptions{
+				ReduceMotion: true,
+				OnDelete:     func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+			}
 		})
-	}, 1024, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 	if err := tt.Click("批量管理"); err != nil {
 		t.Fatal(err)
@@ -189,6 +194,7 @@ func TestArchivedDuplicateFirstNilIconAndHiddenValidation(t *testing.T) {
 	// Filtering out s2 hides it from visible rows while it remains live in
 	// entries; the pending dialog must remain valid against the single snapshot.
 	st.Query = "Alpha"
+	data.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 2 条已归档会话？"); !ok {
 		t.Fatal("bulk delete dialog closed when a live target was merely hidden by search query")
@@ -200,6 +206,7 @@ func TestArchivedDuplicateFirstNilIconAndHiddenValidation(t *testing.T) {
 		{ID: "s1", Title: "Duplicate with icon", ProjectID: "p1", ProjectLabel: "Alpha", ProviderIcon: icons.Terminal(), ArchivedAtLabel: "2h ago", ArchivedAtOrder: 20},
 		{ID: "s2", Title: "Hidden target", ProjectID: "p2", ProjectLabel: "Beta", ProviderIcon: nil, ArchivedAtLabel: "3h ago", ArchivedAtOrder: 10},
 	}
+	data.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 2 条已归档会话？"); ok {
 		t.Fatal("bulk delete dialog remained open after winning nil-icon entry changed ProviderIcon")

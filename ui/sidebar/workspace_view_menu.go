@@ -10,25 +10,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
-func boolPtr(v bool) *bool { return &v }
-
 func isWorkspaceViewModified(prefs WorkspacePrefs, activeFilters int, controls WorkspaceDisplayControls) bool {
 	return sidebarcore.DisplayControls(controls).IsViewModified(sidebarcore.Prefs(prefs), activeFilters)
 }
 
-func workspaceSortLabel(c *ui.Context, mode string) string {
+func workspaceSortLabel(mode string) string {
 	switch mode {
 	case WorkspaceSortName:
-		return i18n.Text(c, "workspaceNavSortName", nil)
+		return i18n.Text("workspaceNavSortName", nil)
 	case WorkspaceSortStatus:
-		return i18n.Text(c, "workspaceNavSortStatus", nil)
+		return i18n.Text("workspaceNavSortStatus", nil)
 	default:
-		return i18n.Text(c, "workspaceNavSortRecent", nil)
+		return i18n.Text("workspaceNavSortRecent", nil)
 	}
 }
 
 func workspaceViewMenuGroups(
-	c *ui.Context,
 	state *WorkspaceFilterState,
 	prefs *WorkspacePrefs,
 	projects []WorkspaceProject,
@@ -57,7 +54,7 @@ func workspaceViewMenuGroups(
 	var showAllProjLabel string
 	var onShowAllProj func()
 	if hiddenProjects > 0 {
-		showAllProjLabel = i18n.Text(c, "workspaceNavShowAll", nil)
+		showAllProjLabel = i18n.Text("workspaceNavShowAll", nil)
 		onShowAllProj = func() {
 			prefs.ShowAllProjects(projects)
 			notifyPrefs()
@@ -69,7 +66,7 @@ func workspaceViewMenuGroups(
 			ID:      "proj-vis:" + p.ID,
 			Label:   p.Label,
 			Icon:    icons.Folder(),
-			Checked: boolPtr(cur.IsProjectVisible(p.ID)),
+			Checked: ui.NewSignal(cur.IsProjectVisible(p.ID)),
 			Control: menu.MenuControlVisibility,
 		})
 	}
@@ -78,7 +75,7 @@ func workspaceViewMenuGroups(
 	var resetLabel string
 	var onReset func()
 	if isWorkspaceViewModified(cur, activeFilters, o.DisplayControls) {
-		resetLabel = i18n.Text(c, "workspaceNavReset", nil)
+		resetLabel = i18n.Text("workspaceNavReset", nil)
 		onReset = func() {
 			sidebarcore.DisplayControls(o.DisplayControls).ResetControlledView((*sidebarcore.Prefs)(prefs))
 			state.clearOverrides()
@@ -103,85 +100,85 @@ func workspaceViewMenuGroups(
 	viewItems := []menu.Entry{
 		{
 			ID:     "sort",
-			Label:  i18n.Text(c, "workspaceNavSort", nil),
+			Label:  i18n.Text("workspaceNavSort", nil),
 			Icon:   icons.ArrowUpDown(),
-			Value:  workspaceSortLabel(c, cur.Sort),
+			Value:  workspaceSortLabel(cur.Sort),
 			Active: !sortRecent,
 			Children: []menu.MenuGroup{{
 				ID: "sort-choices",
 				Items: []menu.Entry{
-					{ID: "sort-recent", Label: i18n.Text(c, "workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: boolPtr(sortRecent), Active: sortRecent, KeepOpen: true},
-					{ID: "sort-name", Label: i18n.Text(c, "workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: boolPtr(sortName), Active: sortName, KeepOpen: true},
-					{ID: "sort-status", Label: i18n.Text(c, "workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: boolPtr(sortStatus), Active: sortStatus, KeepOpen: true},
+					{ID: "sort-recent", Label: i18n.Text("workspaceNavSortRecent", nil), Icon: icons.Clock(), Selected: ui.NewSignal(sortRecent), Active: sortRecent, KeepOpen: true},
+					{ID: "sort-name", Label: i18n.Text("workspaceNavSortName", nil), Icon: icons.ArrowUpDown(), Selected: ui.NewSignal(sortName), Active: sortName, KeepOpen: true},
+					{ID: "sort-status", Label: i18n.Text("workspaceNavSortStatus", nil), Icon: icons.CircleDot(), Selected: ui.NewSignal(sortStatus), Active: sortStatus, KeepOpen: true},
 				},
 			}},
 		},
 		{
 			ID:                "filter",
-			Label:             i18n.Text(c, "workspaceNavFilter", nil),
+			Label:             i18n.Text("workspaceNavFilter", nil),
 			Icon:              icons.ListFilter(),
 			Value:             facetValue,
 			Active:            facetCount > 0,
-			SearchPlaceholder: i18n.Text(c, "workspaceNavFilterSearch", nil),
+			SearchPlaceholder: i18n.Text("workspaceNavFilterSearch", nil),
 			Children: []menu.MenuGroup{{
 				ID:    "filter-facets",
-				Label: i18n.Text(c, "workspaceNavFilter", nil),
+				Label: i18n.Text("workspaceNavFilter", nil),
 				Items: []menu.Entry{
 					{
 						ID:     "facet-status",
-						Label:  i18n.Text(c, "workspaceNavFacetStatus", nil),
+						Label:  i18n.Text("workspaceNavFacetStatus", nil),
 						Icon:   icons.CircleDot(),
 						Active: !stRun || !stWait || !stIdle || !stHib,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-status-opts",
-							Label: i18n.Text(c, "workspaceNavFacetStatus", nil),
+							Label: i18n.Text("workspaceNavFacetStatus", nil),
 							Items: []menu.Entry{
-								{ID: "f-st-run", Label: i18n.Text(c, "workspaceNavStatusRunning", nil), Checked: boolPtr(stRun), Control: menu.MenuControlCheckbox},
-								{ID: "f-st-wait", Label: i18n.Text(c, "workspaceNavStatusWaiting", nil), Checked: boolPtr(stWait), Control: menu.MenuControlCheckbox},
-								{ID: "f-st-idle", Label: i18n.Text(c, "workspaceNavStatusIdle", nil), Checked: boolPtr(stIdle), Control: menu.MenuControlCheckbox},
-								{ID: "f-st-hib", Label: i18n.Text(c, "workspaceNavStatusHibernated", nil), Checked: boolPtr(stHib), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-run", Label: i18n.Text("workspaceNavStatusRunning", nil), Checked: ui.NewSignal(stRun), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-wait", Label: i18n.Text("workspaceNavStatusWaiting", nil), Checked: ui.NewSignal(stWait), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-idle", Label: i18n.Text("workspaceNavStatusIdle", nil), Checked: ui.NewSignal(stIdle), Control: menu.MenuControlCheckbox},
+								{ID: "f-st-hib", Label: i18n.Text("workspaceNavStatusHibernated", nil), Checked: ui.NewSignal(stHib), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
 					{
 						ID:     "facet-runtime",
-						Label:  i18n.Text(c, "workspaceNavFacetRuntime", nil),
+						Label:  i18n.Text("workspaceNavFacetRuntime", nil),
 						Icon:   icons.Terminal(),
 						Active: !rtAgent || !rtCLI,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-runtime-opts",
-							Label: i18n.Text(c, "workspaceNavFacetRuntime", nil),
+							Label: i18n.Text("workspaceNavFacetRuntime", nil),
 							Items: []menu.Entry{
-								{ID: "f-rt-agent", Label: "Agent", Checked: boolPtr(rtAgent), Control: menu.MenuControlCheckbox},
-								{ID: "f-rt-cli", Label: "CLI", Checked: boolPtr(rtCLI), Control: menu.MenuControlCheckbox},
+								{ID: "f-rt-agent", Label: "Agent", Checked: ui.NewSignal(rtAgent), Control: menu.MenuControlCheckbox},
+								{ID: "f-rt-cli", Label: "CLI", Checked: ui.NewSignal(rtCLI), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
 					{
 						ID:     "facet-unread",
-						Label:  i18n.Text(c, "workspaceNavFacetUnread", nil),
+						Label:  i18n.Text("workspaceNavFacetUnread", nil),
 						Icon:   icons.Mail(),
 						Active: !unreadYes || !unreadNo,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-unread-opts",
-							Label: i18n.Text(c, "workspaceNavFacetUnread", nil),
+							Label: i18n.Text("workspaceNavFacetUnread", nil),
 							Items: []menu.Entry{
-								{ID: "f-unread-yes", Label: i18n.Text(c, "workspaceNavUnreadYes", nil), Checked: boolPtr(unreadYes), Control: menu.MenuControlCheckbox},
-								{ID: "f-unread-no", Label: i18n.Text(c, "workspaceNavUnreadNo", nil), Checked: boolPtr(unreadNo), Control: menu.MenuControlCheckbox},
+								{ID: "f-unread-yes", Label: i18n.Text("workspaceNavUnreadYes", nil), Checked: ui.NewSignal(unreadYes), Control: menu.MenuControlCheckbox},
+								{ID: "f-unread-no", Label: i18n.Text("workspaceNavUnreadNo", nil), Checked: ui.NewSignal(unreadNo), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
 					{
 						ID:     "facet-workers",
-						Label:  i18n.Text(c, "workspaceNavFacetWorkers", nil),
+						Label:  i18n.Text("workspaceNavFacetWorkers", nil),
 						Icon:   icons.Network(),
 						Active: !workersYes || !workersNo,
 						Children: []menu.MenuGroup{{
 							ID:    "facet-workers-opts",
-							Label: i18n.Text(c, "workspaceNavFacetWorkers", nil),
+							Label: i18n.Text("workspaceNavFacetWorkers", nil),
 							Items: []menu.Entry{
-								{ID: "f-workers-yes", Label: i18n.Text(c, "workspaceNavWorkersActive", nil), Checked: boolPtr(workersYes), Control: menu.MenuControlCheckbox},
-								{ID: "f-workers-no", Label: i18n.Text(c, "workspaceNavWorkersNone", nil), Checked: boolPtr(workersNo), Control: menu.MenuControlCheckbox},
+								{ID: "f-workers-yes", Label: i18n.Text("workspaceNavWorkersActive", nil), Checked: ui.NewSignal(workersYes), Control: menu.MenuControlCheckbox},
+								{ID: "f-workers-no", Label: i18n.Text("workspaceNavWorkersNone", nil), Checked: ui.NewSignal(workersNo), Control: menu.MenuControlCheckbox},
 							},
 						}},
 					},
@@ -193,13 +190,13 @@ func workspaceViewMenuGroups(
 	if len(projectItems) > 0 {
 		viewItems = append(viewItems, menu.Entry{
 			ID:     "projects",
-			Label:  i18n.Text(c, "workspaceNavProjectsVis", nil),
+			Label:  i18n.Text("workspaceNavProjectsVis", nil),
 			Icon:   icons.Folder(),
 			Value:  projValue,
 			Active: hiddenProjects > 0,
 			Children: []menu.MenuGroup{{
 				ID:          "projects-list",
-				Label:       i18n.Text(c, "workspaceNavProjects", nil),
+				Label:       i18n.Text("workspaceNavProjects", nil),
 				ActionLabel: showAllProjLabel,
 				OnAction:    onShowAllProj,
 				Items:       projectItems,
@@ -211,7 +208,7 @@ func workspaceViewMenuGroups(
 		var showAllPropLabel string
 		var onShowAllProps func()
 		if visProps < totalProps {
-			showAllPropLabel = i18n.Text(c, "workspaceNavShowAll", nil)
+			showAllPropLabel = i18n.Text("workspaceNavShowAll", nil)
 			onShowAllProps = func() {
 				o.DisplayControls.showAllDisplayProps(prefs)
 				notifyPrefs()
@@ -219,29 +216,29 @@ func workspaceViewMenuGroups(
 		}
 		var visItems []menu.Entry
 		if o.DisplayControls.WorktreeGuides {
-			visItems = append(visItems, menu.Entry{ID: "vis-guides", Label: i18n.Text(c, "workspaceNavVisGuides", nil), Icon: icons.ListTree(), Checked: boolPtr(cur.ShowWorktreeGuides()), Control: menu.MenuControlVisibility, Disabled: !showWT})
+			visItems = append(visItems, menu.Entry{ID: "vis-guides", Label: i18n.Text("workspaceNavVisGuides", nil), Icon: icons.ListTree(), Checked: ui.NewSignal(cur.ShowWorktreeGuides()), Control: menu.MenuControlVisibility, Disabled: !showWT})
 		}
 		if o.DisplayControls.WorktreeNodes {
-			visItems = append(visItems, menu.Entry{ID: "vis-nodes", Label: i18n.Text(c, "workspaceNavVisNodes", nil), Icon: icons.Server(), Checked: boolPtr(cur.ShowWorktreeNodes()), Control: menu.MenuControlVisibility, Disabled: !showWT})
+			visItems = append(visItems, menu.Entry{ID: "vis-nodes", Label: i18n.Text("workspaceNavVisNodes", nil), Icon: icons.Server(), Checked: ui.NewSignal(cur.ShowWorktreeNodes()), Control: menu.MenuControlVisibility, Disabled: !showWT})
 		}
 		if o.DisplayControls.WorkerBadges {
-			visItems = append(visItems, menu.Entry{ID: "vis-workers", Label: i18n.Text(c, "workspaceNavVisWorkers", nil), Icon: icons.Network(), Checked: boolPtr(cur.ShowWorkerBadges()), Control: menu.MenuControlVisibility})
+			visItems = append(visItems, menu.Entry{ID: "vis-workers", Label: i18n.Text("workspaceNavVisWorkers", nil), Icon: icons.Network(), Checked: ui.NewSignal(cur.ShowWorkerBadges()), Control: menu.MenuControlVisibility})
 		}
 		if o.DisplayControls.RuntimeTag {
-			visItems = append(visItems, menu.Entry{ID: "vis-runtime", Label: i18n.Text(c, "workspaceNavVisRuntime", nil), Icon: icons.Terminal(), Checked: boolPtr(cur.ShowRuntimeTag()), Control: menu.MenuControlVisibility})
+			visItems = append(visItems, menu.Entry{ID: "vis-runtime", Label: i18n.Text("workspaceNavVisRuntime", nil), Icon: icons.Terminal(), Checked: ui.NewSignal(cur.ShowRuntimeTag()), Control: menu.MenuControlVisibility})
 		}
 		if o.DisplayControls.HoverCard {
-			visItems = append(visItems, menu.Entry{ID: "vis-hover", Label: i18n.Text(c, "workspaceNavVisHover", nil), Icon: icons.PanelTop(), Checked: boolPtr(cur.HoverEnabled()), Control: menu.MenuControlVisibility})
+			visItems = append(visItems, menu.Entry{ID: "vis-hover", Label: i18n.Text("workspaceNavVisHover", nil), Icon: icons.PanelTop(), Checked: ui.NewSignal(cur.HoverEnabled()), Control: menu.MenuControlVisibility})
 		}
 		viewItems = append(viewItems, menu.Entry{
 			ID:     "visibility",
-			Label:  i18n.Text(c, "workspaceNavVisibility", nil),
+			Label:  i18n.Text("workspaceNavVisibility", nil),
 			Icon:   icons.Eye(),
 			Value:  strconv.Itoa(visProps),
 			Active: visProps < totalProps,
 			Children: []menu.MenuGroup{{
 				ID:          "vis-props",
-				Label:       i18n.Text(c, "workspaceNavGroupView", nil),
+				Label:       i18n.Text("workspaceNavGroupView", nil),
 				ActionLabel: showAllPropLabel,
 				OnAction:    onShowAllProps,
 				Items:       visItems,
@@ -252,25 +249,25 @@ func workspaceViewMenuGroups(
 	if o.DisplayControls.Worktrees {
 		viewItems = append(viewItems, menu.Entry{
 			ID:      "sw-worktrees",
-			Label:   i18n.Text(c, "workspaceNavShowWorktrees", nil),
+			Label:   i18n.Text("workspaceNavShowWorktrees", nil),
 			Icon:    icons.GitBranch(),
-			Checked: boolPtr(cur.ShowWorktrees()),
+			Checked: ui.NewSignal(cur.ShowWorktrees()),
 			Control: menu.MenuControlSwitch,
 		})
 	}
 	viewItems = append(viewItems,
 		menu.Entry{
 			ID:      "sw-hide-hib",
-			Label:   i18n.Text(c, "workspaceNavHideHibernated", nil),
+			Label:   i18n.Text("workspaceNavHideHibernated", nil),
 			Icon:    icons.Moon(),
-			Checked: boolPtr(cur.HideHibernated),
+			Checked: ui.NewSignal(cur.HideHibernated),
 			Control: menu.MenuControlSwitch,
 		},
 		menu.Entry{
 			ID:       "sw-hide-empty",
-			Label:    i18n.Text(c, "workspaceNavHideEmpty", nil),
+			Label:    i18n.Text("workspaceNavHideEmpty", nil),
 			Icon:     icons.FolderOpen(),
-			Checked:  boolPtr(cur.HideEmptyWorktrees),
+			Checked:  ui.NewSignal(cur.HideEmptyWorktrees),
 			Control:  menu.MenuControlSwitch,
 			Disabled: !showWT,
 		},
@@ -278,16 +275,16 @@ func workspaceViewMenuGroups(
 	if o.DisplayControls.RevealHighlight {
 		viewItems = append(viewItems, menu.Entry{
 			ID:      "sw-reveal-highlight",
-			Label:   i18n.Text(c, "workspaceNavRevealHighlight", nil),
+			Label:   i18n.Text("workspaceNavRevealHighlight", nil),
 			Icon:    icons.Sparkles(),
-			Checked: boolPtr(cur.RevealHighlight()),
+			Checked: ui.NewSignal(cur.RevealHighlight()),
 			Control: menu.MenuControlSwitch,
 		})
 	}
 
 	groups := []menu.MenuGroup{{
 		ID:          "view-props",
-		Label:       i18n.Text(c, "workspaceNavGroupView", nil),
+		Label:       i18n.Text("workspaceNavGroupView", nil),
 		ActionLabel: resetLabel,
 		OnAction:    onReset,
 		Items:       viewItems,
@@ -297,14 +294,14 @@ func workspaceViewMenuGroups(
 	if o.OnExpandAll != nil {
 		actionItems = append(actionItems, menu.Entry{
 			ID:    "act-expand-all",
-			Label: i18n.Text(c, "workspaceNavExpandAll", nil),
+			Label: i18n.Text("workspaceNavExpandAll", nil),
 			Icon:  icons.ChevronsUpDown(),
 		})
 	}
 	if o.OnMarkAllRead != nil {
 		actionItems = append(actionItems, menu.Entry{
 			ID:       "act-mark-all-read",
-			Label:    i18n.Text(c, "workspaceNavMarkAllRead", nil),
+			Label:    i18n.Text("workspaceNavMarkAllRead", nil),
 			Icon:     icons.Check(),
 			Disabled: !HasUnreadSessions(projects),
 		})
@@ -312,14 +309,14 @@ func workspaceViewMenuGroups(
 	if o.OnOpenSettings != nil {
 		actionItems = append(actionItems, menu.Entry{
 			ID:    "act-open-settings",
-			Label: i18n.Text(c, "workspaceNavOpenSettings", nil),
+			Label: i18n.Text("workspaceNavOpenSettings", nil),
 			Icon:  icons.SlidersHorizontal(),
 		})
 	}
 	if len(actionItems) > 0 {
 		groups = append(groups, menu.MenuGroup{
 			ID:    "view-actions",
-			Label: i18n.Text(c, "workspaceNavGroupActions", nil),
+			Label: i18n.Text("workspaceNavGroupActions", nil),
 			Items: actionItems,
 		})
 	}

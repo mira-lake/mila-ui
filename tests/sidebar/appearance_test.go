@@ -6,7 +6,9 @@ import (
 	"math"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,14 +19,18 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			neutral := false
 			themeValue := theme.Theme(dark)
-			tint := ui.Hex("#79bc92")
+			tint := s.Hex("#79bc92")
 			nodes := []sidebar.SidebarNode{{ID: "root", Label: "Project", Expanded: true, Children: []sidebar.SidebarNode{
 				{ID: "current", Label: "Current conversation", Icon: icons.Circle(), IconColor: tint},
 			}}}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(themeValue)
-				sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}).Width(320).Height(200)
-			}, 340, 220)
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(themeValue)
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					data.track()
+					return nodes, sidebar.Options{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}
+				}).Style(s.Width(320)).Style(s.Height(200))
+			}, testkit.WithoutTheme(), testkit.WithSize(340, 220)).Tester
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
 			if !ok || !row.Selected {
 				t.Fatal("selected destination missing")
@@ -33,11 +39,12 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			if !ok {
 				t.Fatal("title missing")
 			}
-			inkCount := func(r ui.Rect, color ui.Color) int {
+			inkCount := func(r ui.Rect, color s.Color) int {
 				count := 0
+				img := tt.Image()
 				for y := int(r.Y); y < int(r.Y+r.H); y++ {
 					for x := int(r.X); x < int(r.X+r.W); x++ {
-						p := tt.Image().RGBAAt(x, y)
+						p := img.RGBAAt(x, y)
 						if p.R == color.R && p.G == color.G && p.B == color.B {
 							count++
 						}
@@ -53,6 +60,7 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			icon := ui.Rect{X: label.X - 24, Y: label.Y + (label.H-16)/2, W: 16, H: 16}
 			beforeIcon := inkCount(icon, tint)
 			neutral = true
+			data.publish()
 			tt.Frame()
 			after, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
 			if !ok || !after.Selected || after.Bounds != row.Bounds || tt.Image().RGBAAt(x, y) != background {
@@ -85,11 +93,10 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 					nodes[0].Section = kind == "section"
 					nodes[0].Children = []sidebar.SidebarNode{{ID: "child", Label: "Child destination"}}
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(appearance)
-					sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: "current", SeparateBranchDisclosure: true}).
-						Width(320).Height(160).Background(appearance.Background)
-				}, 340, 180)
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(appearance)
+					sidebar.Sidebar(nodes, sidebar.Options{SelectedID: "current", SeparateBranchDisclosure: true}).Style(s.Width(320)).Style(s.Height(160)).Style(s.Background(appearance.Background))
+				}, testkit.WithoutTheme(), testkit.WithSize(340, 180)).Tester
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label)
 				title, found := tt.Find(nodes[0].Label)
 				if !ok || !found || !row.Selected {
@@ -154,13 +161,13 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 					if img.RGBAAt(fx, fy) != focus || img.RGBAAt(x, y) != background {
 						t.Fatal("keyboard focus and selection surface must remain visible on different rows")
 					}
-					tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+					tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 					wantHover := color.RGBA{tok.Selection.SurfaceHover.R, tok.Selection.SurfaceHover.G, tok.Selection.SurfaceHover.B, 255}
 					img = tt.Image()
 					if got := img.RGBAAt(x, y); got != wantHover {
 						t.Fatalf("OLED hovered selected surface = %v, want %v", got, wantHover)
 					}
-					tt.Move(other.Bounds.X+other.Bounds.W/2, other.Bounds.Y+other.Bounds.H/2)
+					tt.MoveTo(ui.Point{X: other.Bounds.X + other.Bounds.W/2, Y: other.Bounds.Y + other.Bounds.H/2})
 					img = tt.Image()
 					otherHover := img.RGBAAt(int(other.Bounds.X+other.Bounds.W-60), int(other.Bounds.Y+12))
 					if otherHover == base || otherHover.R >= background.R {
@@ -200,11 +207,10 @@ func TestBlackNestedSelectionSurfaceAndOutlinedStatusChip(t *testing.T) {
 		{ID: "archive", Label: "Archive", Disabled: true},
 		{ID: "files", Label: "Files"},
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(appearance)
-		sidebar.Sidebar(c, nodes, sidebar.Options{SelectedID: "buttons"}).
-			Width(320).Height(280).Background(appearance.Background)
-	}, 340, 300)
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(appearance)
+		sidebar.Sidebar(nodes, sidebar.Options{SelectedID: "buttons"}).Style(s.Width(320)).Style(s.Height(280)).Style(s.Background(appearance.Background))
+	}, testkit.WithoutTheme(), testkit.WithSize(340, 300)).Tester
 
 	selectedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")
 	unselectedRow, okU := tt.AccessByRole(ui.RoleTreeItem, "Files")

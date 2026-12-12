@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -15,39 +17,45 @@ func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
 	entries := []sidebar.ArchivedSession{
 		{
 			ID: "s1", Title: "Focus audit", ProjectID: "p1", ProjectLabel: "studio-app",
-			WorktreeID: "w1", Worktree: "main", Node: "node-a", ProviderIcon: brands.OpenAI(),
+			WorktreeID: "w1", Worktree: "main", Node: "node-a", ProviderIcon: icons.Terminal(),
 			ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20,
 		},
 		{
 			ID: "s2", Title: "Stream parser", ProjectID: "p2", ProjectLabel: "docs-site",
-			WorktreeID: "w2", Worktree: "main", Node: "node-a", ProviderIcon: brands.Claude(),
+			WorktreeID: "w2", Worktree: "main", Node: "node-a", ProviderIcon: icons.Bot(),
 			ArchivedAtLabel: "2d ago", ArchivedAtOrder: 10,
 		},
 	}
 	var st sidebar.ArchivedSessionsState
-	defer st.Close()
+	t.Cleanup(st.Close)
 
 	var restored, deleted []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-			RestoreUndo:  300 * time.Millisecond,
-			DeleteHold:   250 * time.Millisecond,
-			ReduceMotion: true,
-			OnRestore: func(ids []string) {
-				restored = append(restored, ids...)
-				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
-					return slices.Contains(ids, e.ID)
-				})
-			},
-			OnDelete: func(ids []string) {
-				deleted = append(deleted, ids...)
-				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
-					return slices.Contains(ids, e.ID)
-				})
-			},
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+			data.track()
+			return entries, sidebar.ArchivedSessionsOptions{
+				RestoreUndo:  300 * time.Millisecond,
+				DeleteHold:   250 * time.Millisecond,
+				ReduceMotion: true,
+				OnRestore: func(ids []string) {
+					defer data.refresh()
+					restored = append(restored, ids...)
+					entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+						return slices.Contains(ids, e.ID)
+					})
+				},
+				OnDelete: func(ids []string) {
+					defer data.refresh()
+					deleted = append(deleted, ids...)
+					entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+						return slices.Contains(ids, e.ID)
+					})
+				},
+			}
 		})
-	}, 1024, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 	if !tt.HasText("Focus audit") || !tt.HasText("Stream parser") {
 		t.Fatal("expected both archived sessions visible by default")
@@ -55,11 +63,13 @@ func TestArchivedSessionsViewSearchRestoreAndBulkDeleteConfirm(t *testing.T) {
 
 	// Filtering narrows to matching project/session and clear restores all.
 	st.Query = "parser"
+	data.publish()
 	tt.Frame()
 	if tt.HasText("Focus audit") || !tt.HasText("Stream parser") {
 		t.Fatal("search did not narrow archived tree to Stream parser")
 	}
 	st.Query = ""
+	data.publish()
 	tt.Frame()
 
 	// Restore UndoButton enters pending countdown, allows in-window cancel,
@@ -138,15 +148,19 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 	t.Run("target removed closes dialog", func(t *testing.T) {
 		entries := makeEntries()
 		var st sidebar.ArchivedSessionsState
-		defer st.Close()
+		t.Cleanup(st.Close)
 		var deleted []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-				ReduceMotion: true,
-				OnDelete:     func(ids []string) { deleted = append(deleted, ids...) },
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+				data.track()
+				return entries, sidebar.ArchivedSessionsOptions{
+					ReduceMotion: true,
+					OnDelete:     func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+				}
 			})
-		}, 1024, 640)
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 		if err := tt.Click("批量管理"); err != nil {
 			t.Fatal(err)
@@ -166,6 +180,7 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 
 		// Remove one target before confirmation: dialog must close cleanly.
 		entries = entries[:1]
+		data.publish()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 2 条已归档会话？"); ok {
 			t.Fatal("bulk delete dialog remained open after a pending target was removed")
@@ -178,15 +193,19 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 	t.Run("swapped source record with same ID closes dialog", func(t *testing.T) {
 		entries := makeEntries()[:1]
 		var st sidebar.ArchivedSessionsState
-		defer st.Close()
+		t.Cleanup(st.Close)
 		var deleted []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-				ReduceMotion: true,
-				OnDelete:     func(ids []string) { deleted = append(deleted, ids...) },
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+				data.track()
+				return entries, sidebar.ArchivedSessionsOptions{
+					ReduceMotion: true,
+					OnDelete:     func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+				}
 			})
-		}, 1024, 640)
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 		if err := tt.Click("批量管理"); err != nil {
 			t.Fatal(err)
@@ -208,6 +227,7 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 		entries = []sidebar.ArchivedSession{
 			{ID: "s1", Title: "Unrelated other source session", ProjectID: "p-other", ProjectLabel: "other", ArchivedAtLabel: "5m ago", ArchivedAtOrder: 99},
 		}
+		data.publish()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); ok {
 			t.Fatal("bulk delete dialog remained open after swapping to a different record with the same ID")
@@ -220,18 +240,22 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 	t.Run("disabling closes dialog and blocks floating bulk actions", func(t *testing.T) {
 		entries := makeEntries()[:1]
 		var st sidebar.ArchivedSessionsState
-		defer st.Close()
+		t.Cleanup(st.Close)
 		disabled := false
 		var restored, deleted []string
-		tt := ui.NewTester(func(c *ui.Context) {
-			c.SetTheme(theme.Theme(false))
-			sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-				Disabled:     disabled,
-				ReduceMotion: true,
-				OnRestore:    func(ids []string) { restored = append(restored, ids...) },
-				OnDelete:     func(ids []string) { deleted = append(deleted, ids...) },
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			ui.Current().SetTheme(theme.Theme(false))
+			sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+				data.track()
+				return entries, sidebar.ArchivedSessionsOptions{
+					Disabled:     disabled,
+					ReduceMotion: true,
+					OnRestore:    func(ids []string) { defer data.refresh(); restored = append(restored, ids...) },
+					OnDelete:     func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
+				}
 			})
-		}, 1024, 640)
+		}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 		if err := tt.Click("批量管理"); err != nil {
 			t.Fatal(err)
@@ -250,6 +274,7 @@ func TestArchivedSessionsViewBulkDeleteInvalidatesOnSwapRemovalOrDisable(t *test
 		}
 
 		disabled = true
+		data.publish()
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleAlertDialog, "彻底删除 1 条已归档会话？"); ok {
 			t.Fatal("bulk delete dialog stayed open when Disabled became true")
@@ -268,21 +293,26 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 		{ID: "s1", Title: "Alpha task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 20},
 	}
 	var st sidebar.ArchivedSessionsState
-	defer st.Close()
+	t.Cleanup(st.Close)
 	var restored []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-			RestoreUndo:  300 * time.Millisecond,
-			ReduceMotion: true,
-			OnRestore: func(ids []string) {
-				restored = append(restored, ids...)
-				entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
-					return slices.Contains(ids, e.ID)
-				})
-			},
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+			data.track()
+			return entries, sidebar.ArchivedSessionsOptions{
+				RestoreUndo:  300 * time.Millisecond,
+				ReduceMotion: true,
+				OnRestore: func(ids []string) {
+					defer data.refresh()
+					restored = append(restored, ids...)
+					entries = slices.DeleteFunc(entries, func(e sidebar.ArchivedSession) bool {
+						return slices.Contains(ids, e.ID)
+					})
+				},
+			}
 		})
-	}, 1024, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 	// Start group restore on project "core" while it only contains s1.
 	if err := tt.Click("恢复该组全部"); err != nil {
@@ -295,6 +325,7 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	entries = append(entries, sidebar.ArchivedSession{
 		ID: "s2", Title: "Beta task", ProjectID: "p1", ProjectLabel: "core", ArchivedAtLabel: "just now", ArchivedAtOrder: 30,
 	})
+	data.publish()
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
@@ -309,6 +340,7 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	tt.Frame()
 	tt.Advance(100 * time.Millisecond)
 	st.Query = "Alpha"
+	data.publish()
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
@@ -319,6 +351,7 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	// Clear query, start group restore on [s1, s2], and add a session to an UNRELATED project p2:
 	// project p1's group restore must still commit ONLY [s1, s2].
 	st.Query = ""
+	data.publish()
 	tt.Frame()
 	if err := tt.Click("恢复该组全部"); err != nil {
 		t.Fatalf("start final group restore: %v", err)
@@ -328,6 +361,7 @@ func TestArchivedSessionsViewGroupRestoreCancelsWhenMembersChange(t *testing.T) 
 	entries = append(entries, sidebar.ArchivedSession{
 		ID: "s3", Title: "Other project", ProjectID: "p2", ProjectLabel: "docs", ArchivedAtLabel: "now", ArchivedAtOrder: 40,
 	})
+	data.publish()
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
@@ -345,33 +379,42 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 		{ID: "s9", Title: "Host B session", ProjectID: "p9", ProjectLabel: "host-b", ArchivedAtLabel: "1h ago", ArchivedAtOrder: 10},
 	}
 	var st sidebar.ArchivedSessionsState
-	defer st.Close()
+	t.Cleanup(st.Close)
 
 	mounted := true
 	useHostB := false
 	var restoredA, restoredB []string
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		if !mounted {
-			ui.Box(c).Fill()
-			return
-		}
-		if useHostB {
-			sidebar.ArchivedSessionsView(c, &st, entriesB, sidebar.ArchivedSessionsOptions{
-				RestoreUndo:  250 * time.Millisecond,
-				ReduceMotion: true,
-				OnRestore:    func(ids []string) { restoredB = append(restoredB, ids...) },
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.DynamicOn(func() bool { data.track(); return mounted }, func(mounted bool) {
+			if !mounted {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+				return
+			}
+			if useHostB {
+				sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+					data.track()
+					return entriesB, sidebar.ArchivedSessionsOptions{
+						RestoreUndo:  250 * time.Millisecond,
+						ReduceMotion: true,
+						OnRestore:    func(ids []string) { defer data.refresh(); restoredB = append(restoredB, ids...) },
+					}
+				})
+				return
+			}
+			// Host A intentionally keeps entriesA unchanged on commit (simulating async persistence
+			// where the row remains visible during UndoButton's 600ms success receipt).
+			sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+				data.track()
+				return entriesA, sidebar.ArchivedSessionsOptions{
+					RestoreUndo:  250 * time.Millisecond,
+					ReduceMotion: true,
+					OnRestore:    func(ids []string) { defer data.refresh(); restoredA = append(restoredA, ids...) },
+				}
 			})
-			return
-		}
-		// Host A intentionally keeps entriesA unchanged on commit (simulating async persistence
-		// where the row remains visible during UndoButton's 600ms success receipt).
-		sidebar.ArchivedSessionsView(c, &st, entriesA, sidebar.ArchivedSessionsOptions{
-			RestoreUndo:  250 * time.Millisecond,
-			ReduceMotion: true,
-			OnRestore:    func(ids []string) { restoredA = append(restoredA, ids...) },
 		})
-	}, 1024, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 	if err := tt.Click("恢复"); err != nil {
 		t.Fatalf("start restore on Host A: %v", err)
@@ -386,9 +429,11 @@ func TestArchivedSessionsViewRestoreCommitDoesNotReplayAcrossHostSwap(t *testing
 	// Leave during the 600ms success receipt, dismiss transients, then remount against Host B.
 	mounted = false
 	st.DismissTransient()
+	data.publish()
 	tt.Frame()
 	useHostB = true
 	mounted = true
+	data.publish()
 	tt.Frame()
 	tt.Advance(800 * time.Millisecond)
 	tt.Frame()
@@ -412,20 +457,25 @@ func TestArchivedSessionsViewHandlesUnambiguousWorktreeKeysAndDuplicateIDs(t *te
 	}
 	entries := clean
 	var st sidebar.ArchivedSessionsState
-	defer st.Close()
+	t.Cleanup(st.Close)
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		sidebar.ArchivedSessionsView(c, &st, entries, sidebar.ArchivedSessionsOptions{
-			ReduceMotion: true,
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+			data.track()
+			return entries, sidebar.ArchivedSessionsOptions{
+				ReduceMotion: true,
+			}
 		})
-	}, 1024, 640)
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
 
 	if !tt.HasText("Recovered clean") {
 		t.Fatal("initial clean entry did not render")
 	}
 
 	entries = colliding
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("Slash project") || !tt.HasText("Slash worktree") {
 		t.Fatal("length-prefixed worktree keys failed to render both colliding (project, worktree) pairs")
@@ -436,6 +486,7 @@ func TestArchivedSessionsViewHandlesUnambiguousWorktreeKeysAndDuplicateIDs(t *te
 
 	// Returning to clean entries must update presentation cleanly (no cache divergence).
 	entries = clean
+	data.publish()
 	tt.Frame()
 	if !tt.HasText("Recovered clean") || tt.HasText("Slash project") {
 		t.Fatal("switching back from colliding/duplicate input diverged cache and presentation")

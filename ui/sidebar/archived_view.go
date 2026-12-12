@@ -1,11 +1,11 @@
 package sidebar
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -41,6 +41,8 @@ const (
 // callbacks. The host owns persistence, restore placement, and deletion.
 type ArchivedSessionsOptions struct {
 	Title string
+	// SourceID identifies the owner of delayed callbacks across data changes.
+	SourceID string
 	// MaxWidth caps the centered content width in DIPs (defaults to 1040 when
 	// zero; pass a negative value to expand across the available width).
 	MaxWidth     float32
@@ -74,8 +76,9 @@ type ArchivedSessionsState struct {
 	liveIndices          map[string]int
 	restoreUndos         map[string]*button.UndoButtonState
 	restoreTargets       map[string][]ArchivedSession
-	deleteHolds          map[string]*bool
-	confirmDeleteOpen    bool
+	deleteHolds          map[string]*ui.Signal[bool]
+	revision             *ui.Signal[struct{}]
+	confirmDeleteOpen    *ui.Signal[bool]
 	pendingDeleteTargets []ArchivedSession
 
 	cachedQuery   string
@@ -84,12 +87,20 @@ type ArchivedSessionsState struct {
 	expandedOnce  bool
 }
 
+// Invalidate publishes programmatic edits to Query and BatchMode.
+func (s *ArchivedSessionsState) Invalidate() {
+	if s != nil && s.revision != nil {
+		s.revision.Notify()
+	}
+}
+
 // Close releases retained TreeTable resources and clears transient confirmation
 // state.
 func (s *ArchivedSessionsState) Close() {
 	if s == nil || s.closed {
 		return
 	}
+	s.DismissTransient()
 	if s.tree != nil {
 		s.tree.Close()
 	}
@@ -108,23 +119,25 @@ func (s *ArchivedSessionsState) DismissTransient() {
 	if s == nil {
 		return
 	}
-	s.confirmDeleteOpen = false
+	if s.confirmDeleteOpen != nil {
+		s.confirmDeleteOpen.Set(false)
+	}
 	s.pendingDeleteTargets = nil
 	for _, st := range s.restoreUndos {
-		if st != nil && st.Phase() == button.UndoPending {
+		if st != nil && ui.Untrack(st.Phase) == button.UndoPending {
 			st.Reset()
 		}
 	}
 	clear(s.restoreTargets)
 }
 
-func (s *ArchivedSessionsState) deleteHoldFlag(sessionID string) *bool {
+func (s *ArchivedSessionsState) deleteHoldFlag(sessionID string) *ui.Signal[bool] {
 	if s.deleteHolds == nil {
-		s.deleteHolds = make(map[string]*bool)
+		s.deleteHolds = make(map[string]*ui.Signal[bool])
 	}
 	flag := s.deleteHolds[sessionID]
 	if flag == nil {
-		flag = new(bool)
+		flag = ui.NewSignal(false).OwnedWrite()
 		s.deleteHolds[sessionID] = flag
 	}
 	return flag
@@ -255,7 +268,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 		if err != nil {
 			return
 		}
-		st.Sort = ui.SortOrder{Column: "archivedAt", Descending: true}
+		st.SetSort(ui.SortOrder{Column: "archivedAt", Descending: true})
 		st.ExpandLoaded()
 		s.tree = st
 		s.expandedOnce = true
@@ -295,7 +308,7 @@ func (s *ArchivedSessionsState) syncTree(entries []ArchivedSession) {
 			delete(s.restoreTargets, rowID)
 			continue
 		}
-		if st != nil && st.Phase() == button.UndoPending {
+		if st != nil && ui.Untrack(st.Phase) == button.UndoPending {
 			if target, ok := s.restoreTargets[rowID]; !ok || !s.matchesRestoreTarget(rowID, target) {
 				st.Reset()
 				delete(s.restoreTargets, rowID)
@@ -320,383 +333,380 @@ func (s *ArchivedSessionsState) checkedSessionIDs() []string {
 // ArchivedSessionsView composes a full-height archived-sessions management view
 // strictly from mila-ui components (treetable.CollectionView, button.UndoButton,
 // button.IconButton, button.HoldButton, selectionbar.Bar, and surface.AlertDialog).
-// Key before calling; call state.Close() when discarding state. Passing a nil
+// Call state.Close() when discarding state. Passing a nil
 // state or a closed state returns an empty element.
-func ArchivedSessionsView(c *ui.Context, s *ArchivedSessionsState, entries []ArchivedSession, o ArchivedSessionsOptions) ui.Element {
-	if s == nil || s.closed {
+func ArchivedSessionsView(s *ArchivedSessionsState, entries []ArchivedSession, o ArchivedSessionsOptions) ui.Element {
+	return ArchivedSessionsViewFunc(s, func() ([]ArchivedSession, ArchivedSessionsOptions) { return entries, o })
+}
+
+type archiveSource struct {
+	entries []ArchivedSession
+	o       ArchivedSessionsOptions
+}
+
+type archiveView struct {
+	state    *ArchivedSessionsState
+	src      *ui.Memo[*archiveSource]
+	batch    *ui.Signal[bool]
+	query    *ui.Signal[string]
+	changed  *ui.Signal[struct{}]
+	open     *ui.Signal[bool]
+	blocked  func() bool
+	sourceID string
+}
+
+// ArchivedSessionsViewFunc tracks the host collection and options. Change
+// SourceID when moving to a different owner, even if session IDs coincide.
+// A nil state, a closed state, or a nil source returns an empty element.
+func ArchivedSessionsViewFunc(s *ArchivedSessionsState, source func() ([]ArchivedSession, ArchivedSessionsOptions)) ui.Element {
+	if s == nil || s.closed || source == nil {
 		return ui.Element{}
 	}
-	tok := theme.TokensOf(c)
-	s.syncTree(entries)
-	if s.BatchMode && len(s.restoreTargets) > 0 {
-		clear(s.restoreTargets)
+	if s.revision == nil {
+		s.revision = ui.NewSignal(struct{}{}).OwnedWrite()
 	}
-
-	liveCount := len(s.liveIndices)
-	title := o.Title
-	if title == "" {
-		title = i18n.Text(c, "archivedSessionsTitle", nil)
-	}
-	subtitle := ""
-	if liveCount > 0 {
-		subtitle = i18n.Text(c, "archivedSessionsCount", map[string]any{"count": liveCount})
-	}
-	holdDuration := o.DeleteHold
-	if holdDuration <= 0 {
-		holdDuration = DefaultSessionDeleteHoldDuration
-	}
-
-	columns := []ui.TableColumn{
-		{ID: "name", Title: i18n.Text(c, "archivedSessionsColName", nil), MinWidth: 220, Sortable: true},
-		{ID: "archivedAt", Title: i18n.Text(c, "archivedSessionsColArchivedAt", nil), Width: 136, Align: ui.End, Sortable: true},
-		{ID: "actions", Title: i18n.Text(c, "archivedSessionsColActions", nil), Width: 96, Align: ui.End},
-	}
-
-	var bulkActions []selectionbar.Action
-	if o.OnRestore != nil {
-		bulkActions = append(bulkActions, selectionbar.Action{
-			ID:       "restore",
-			Label:    i18n.Text(c, "archivedSessionsRestore", nil),
-			Icon:     icons.RotateCcw(),
-			Disabled: o.Disabled,
-			OnClick: func() {
-				if o.Disabled || o.OnRestore == nil {
-					return
+	src := ui.NewMemo(func() *archiveSource { s.revision.Get(); entries, o := source(); return &archiveSource{entries, o} })
+	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0))
+	blocked := disabledProbe(root)
+	root.Children(func() {
+		ui.DynamicOn(func() string { return src.Get().o.SourceID }, func(id string) {
+			v := &archiveView{state: s, src: src, sourceID: id, blocked: blocked, batch: ui.NewSignal(s.BatchMode).OwnedWrite(), query: ui.NewSignal(s.Query).OwnedWrite(), changed: ui.NewSignal(struct{}{}).OwnedWrite(), open: ui.NewSignal(false).OwnedWrite()}
+			s.confirmDeleteOpen = v.open
+			ui.OnCleanup(func() {
+				if s.confirmDeleteOpen == v.open {
+					s.DismissTransient()
+					s.confirmDeleteOpen = nil
 				}
-				ids := s.checkedSessionIDs()
-				if len(ids) == 0 {
-					return
-				}
-				s.tree.SetAllChecked(false)
-				o.OnRestore(ids)
-			},
+			})
+			v.mount()
 		})
-	}
-	if o.OnDelete != nil {
-		bulkActions = append(bulkActions, selectionbar.Action{
-			ID:          "delete",
-			Label:       i18n.Text(c, "archivedSessionsDeletePermanent", nil),
-			Icon:        icons.Trash2(),
-			Destructive: true,
-			Disabled:    o.Disabled,
-			OnClick: func() {
-				if o.Disabled || o.OnDelete == nil {
-					return
-				}
-				targets := s.snapshotSessionIDs(s.checkedSessionIDs())
-				if len(targets) == 0 {
-					return
-				}
-				s.pendingDeleteTargets = targets
-				s.confirmDeleteOpen = true
-			},
-		})
-	}
+	})
+	return root
+}
 
-	var headerActions func()
-	if o.OnClose != nil {
-		closeLabel := i18n.Text(c, "archivedSessionsClose", nil)
-		headerActions = func() {
-			c.Key("archived-close")
-			button.IconButton(c, closeLabel, icons.X(), button.Style{
-				Variant:      button.Quiet,
-				Size:         button.Small,
-				Disabled:     o.Disabled,
-				ReduceMotion: o.ReduceMotion,
-			}).Tooltip(closeLabel).OnClick(o.OnClose)
-		}
+func (v *archiveView) disabled() bool { return v.src.Get().o.Disabled }
+func (v *archiveView) unavailable() bool {
+	s := v.state
+	if s.closed || v.open != s.confirmDeleteOpen || v.blocked() {
+		return true
 	}
+	src := v.src.Peek()
+	return src.o.Disabled || src.o.SourceID != v.sourceID || !archivedEntriesEqual(src.entries, s.cachedEntries)
+}
 
-	empty := s.visibleLeaves == 0
-	emptyTitle := i18n.Text(c, "archivedSessionsEmptyTitle", nil)
-	emptyDetail := i18n.Text(c, "archivedSessionsEmptyDetail", nil)
-	emptyActionLabel := ""
-	var onEmptyAction func()
-	if empty && liveCount > 0 && strings.TrimSpace(s.Query) != "" {
-		emptyTitle = i18n.Text(c, "archivedSessionsNoMatchTitle", nil)
-		emptyDetail = i18n.Text(c, "archivedSessionsNoMatchDetail", nil)
-		emptyActionLabel = i18n.Text(c, "inputSearchClear", nil)
-		onEmptyAction = func() { s.Query = "" }
-	}
-
-	restoreLabel := i18n.Text(c, "archivedSessionsRestore", nil)
-	restoreGroupLabel := i18n.Text(c, "archivedSessionsRestoreGroup", nil)
-	restoreUndoLabel := i18n.Text(c, "archivedSessionsRestoreUndo", nil)
-	restoredLabel := i18n.Text(c, "archivedSessionsRestored", nil)
-	deleteHoldLabel := i18n.Text(c, "archivedSessionsDeleteHold", nil)
-	deletedLabel := i18n.Text(c, "archivedSessionsDeleted", nil)
-
-	maxWidth := o.MaxWidth
-	if maxWidth == 0 {
-		maxWidth = defaultArchivedMaxWidth
-	} else if maxWidth < 0 {
-		maxWidth = 0
-	}
-
-	view := treetable.CollectionView(c, s.tree, columns, func(id string, col int) {
-		meta, ok := s.rows[id]
-		if !ok {
+func (v *archiveView) mount() {
+	s := v.state
+	ui.Watch(v.src.Get, func(src, _ *archiveSource) {
+		if s.closed || src.o.SourceID != v.sourceID {
 			return
 		}
-		switch col {
-		case 0:
+		v.query.Set(s.Query)
+		v.batch.Set(s.BatchMode)
+		s.syncTree(src.entries)
+		v.batch.Set(s.BatchMode)
+		if src.o.Disabled || !s.BatchMode || src.o.OnDelete == nil || !s.pendingDeleteValid() {
+			v.open.Set(false)
+			s.pendingDeleteTargets = nil
+		}
+		v.changed.Notify()
+	})
+	ui.Watch(v.query.Get, func(q, _ string) {
+		if s.closed || q == s.Query {
+			return
+		}
+		s.Query = q
+		s.syncTree(v.src.Peek().entries)
+		v.changed.Notify()
+	})
+	ui.Watch(v.batch.Get, func(b, _ bool) {
+		if s.closed {
+			return
+		}
+		s.BatchMode = b
+		if b {
+			clear(s.restoreTargets)
+		} else {
+			v.open.Set(false)
+			s.pendingDeleteTargets = nil
+		}
+	})
+	ui.Watch(v.open.Get, func(b, _ bool) {
+		if !b {
+			s.pendingDeleteTargets = nil
+		}
+	})
+	if s.tree == nil {
+		return
+	}
+	o := v.src.Peek().o
+	title := func() string {
+		if t := v.src.Get().o.Title; t != "" {
+			return t
+		}
+		return i18n.Text("archivedSessionsTitle", nil)
+	}
+	live := func() int { v.changed.Get(); return len(s.liveIndices) }
+	noMatch := func() bool { return live() > 0 && strings.TrimSpace(v.query.Get()) != "" }
+	columns := func() []ui.TableColumn {
+		return []ui.TableColumn{
+			{ID: "name", Title: i18n.Text("archivedSessionsColName", nil), MinWidth: 220, Sortable: true},
+			{ID: "archivedAt", Title: i18n.Text("archivedSessionsColArchivedAt", nil), Width: 136, Align: style.End, Sortable: true},
+			{ID: "actions", Title: i18n.Text("archivedSessionsColActions", nil), Width: 96, Align: style.End},
+		}
+	}
+	reduce := func() bool { return v.src.Get().o.ReduceMotion }
+	treetable.CollectionView(s.tree, ui.Untrack(columns), v.cell, treetable.CollectionOptions{
+		TitleFunc: title, SubtitleFunc: func() string {
+			if n := live(); n > 0 {
+				return i18n.Text("archivedSessionsCount", map[string]any{"count": n})
+			}
+			return ""
+		},
+		MaxWidthFunc: func() float32 {
+			m := v.src.Get().o.MaxWidth
+			if m == 0 {
+				return defaultArchivedMaxWidth
+			}
+			return max(0, m)
+		},
+		Query: v.query, SearchPlaceholderFunc: localized("archivedSessionsSearchPlaceholder"), SearchLabelFunc: localized("archivedSessionsSearchPlaceholder"),
+		BatchMode: v.batch, BatchDisabledFunc: func() bool { return live() == 0 },
+		HeaderActions: func() {
+			ui.Show(func() bool { return v.src.Get().o.OnClose != nil }, func() {
+				label := localized("archivedSessionsClose")
+				button.IconButton(label, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: v.disabled, ReduceMotionFunc: reduce}).Tooltip(label).OnClick(func() {
+					if fn := v.src.Peek().o.OnClose; fn != nil && !v.unavailable() {
+						fn()
+					}
+				})
+			})
+		},
+		Tree: treetable.Options{
+			RetainCells: true,
+			LabelFunc:   title, ColumnsFunc: columns, DisabledFunc: v.disabled, ReduceMotionFunc: reduce,
+			Compare: func(col, a, b string) int { return sidebarcore.CompareArchivedRows(s.rows, col, a, b) },
+		},
+		TotalLeavesFunc: live, BulkNounFunc: localized("archivedSessionsNoun"), BulkNounPluralFunc: localized("archivedSessionsNounPlural"), BulkActionsFunc: v.bulkActions,
+		EmptyFunc: func() bool { v.changed.Get(); return s.visibleLeaves == 0 }, EmptyIcon: icons.Archive(),
+		EmptyTitleFunc: func() string {
+			if noMatch() {
+				return i18n.Text("archivedSessionsNoMatchTitle", nil)
+			}
+			return i18n.Text("archivedSessionsEmptyTitle", nil)
+		},
+		EmptyDetailFunc: func() string {
+			if noMatch() {
+				return i18n.Text("archivedSessionsNoMatchDetail", nil)
+			}
+			return i18n.Text("archivedSessionsEmptyDetail", nil)
+		},
+		EmptyActionLabelFunc: func() string {
+			if noMatch() {
+				return i18n.Text("inputSearchClear", nil)
+			}
+			return ""
+		}, OnEmptyAction: func() { v.query.Set("") },
+	})
+	count := func(key string) func() string {
+		return func() string {
+			v.open.Get()
+			return i18n.Text(key, map[string]any{"count": len(s.pendingDeleteTargets)})
+		}
+	}
+	surface.AlertDialog(v.open, surface.DialogOptions{TitleFunc: count("archivedSessionsBulkDeleteTitle"), DescriptionFunc: localized("archivedSessionsBulkDeleteDesc"), Icon: icons.Trash2(), DisabledFunc: v.disabled}, nil, func() {
+		button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: reduce}}).AutoFocus().OnClick(func() { v.open.Set(false) })
+		button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2(), Style: button.Style{Variant: button.Danger, Size: button.Small, DisabledFunc: v.disabled, ReduceMotion: o.ReduceMotion}}).OnClick(func() {
+			fn := v.src.Peek().o.OnDelete
+			if !v.open.Peek() || !v.batch.Peek() || v.unavailable() || fn == nil || !s.pendingDeleteValid() {
+				v.open.Set(false)
+				return
+			}
+			ids := archivedIDs(s.pendingDeleteTargets)
+			v.open.Set(false)
+			s.tree.SetAllChecked(false)
+			fn(ids)
+		})
+	}, nil)
+}
+
+func archivedIDs(targets []ArchivedSession) []string {
+	ids := make([]string, len(targets))
+	for i, t := range targets {
+		ids[i] = t.ID
+	}
+	return ids
+}
+
+func (v *archiveView) bulkActions() []selectionbar.Action {
+	o := v.src.Get().o
+	s := v.state
+	var actions []selectionbar.Action
+	if o.OnRestore != nil {
+		actions = append(actions, selectionbar.Action{ID: "restore", Label: i18n.Text("archivedSessionsRestore", nil), Icon: icons.RotateCcw(), Disabled: o.Disabled, OnClick: func() {
+			fn := v.src.Peek().o.OnRestore
+			if v.unavailable() || !v.batch.Peek() || fn == nil {
+				return
+			}
+			if ids := s.checkedSessionIDs(); len(ids) > 0 {
+				s.tree.SetAllChecked(false)
+				fn(ids)
+			}
+		}})
+	}
+	if o.OnDelete != nil {
+		actions = append(actions, selectionbar.Action{ID: "delete", Label: i18n.Text("archivedSessionsDeletePermanent", nil), Icon: icons.Trash2(), Destructive: true, Disabled: o.Disabled, OnClick: func() {
+			if v.unavailable() || !v.batch.Peek() || v.src.Peek().o.OnDelete == nil {
+				return
+			}
+			if target := s.snapshotSessionIDs(s.checkedSessionIDs()); len(target) > 0 {
+				s.pendingDeleteTargets = target
+				v.open.Set(true)
+			}
+		}})
+	}
+	return actions
+}
+
+func (v *archiveView) cell(id string, col int) {
+	s := v.state
+	tok := theme.TokensOf()
+	switch col {
+	case 0:
+		ui.Dynamic(func() {
+			v.changed.Get()
+			meta, ok := s.rows[id]
+			if !ok {
+				return
+			}
 			var icon *ui.SVG
 			if meta.EntryIndex >= 0 && meta.EntryIndex < len(s.cachedEntries) {
 				icon = s.cachedEntries[meta.EntryIndex].ProviderIcon
 			}
-			renderArchivedNameCell(c, tok, meta, icon)
-		case 1:
-			timeCol := tok.Text.Muted
-			if meta.Kind != sidebarcore.ArchivedRowSession {
-				timeCol = tok.Text.Tertiary
+			renderArchivedNameCell(*tok.Get(), meta, icon)
+		})
+	case 1:
+		ui.Text(func() string { v.changed.Get(); return s.rows[id].TimeLabel }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(func() style.Color {
+			v.changed.Get()
+			if s.rows[id].Kind != sidebarcore.ArchivedRowSession {
+				return tok.Get().Text.Tertiary
 			}
-			ui.Text(c, meta.TimeLabel).
-				FontSize(tok.Typography.Caption).FontFeatures("tnum").
-				TextColor(timeCol).SingleLine()
-		case 2:
-			if s.BatchMode {
+			return tok.Get().Text.Muted
+		}), style.SingleLine(true))
+	case 2:
+		type actionKey struct {
+			restore, remove bool
+			entry           ArchivedSession
+			hold, undo      time.Duration
+		}
+		ui.DynamicOn(func() actionKey {
+			v.changed.Get()
+			m, ok := s.rows[id]
+			if !ok || v.batch.Get() {
+				return actionKey{}
+			}
+			o := v.src.Get().o
+			key := actionKey{restore: o.OnRestore != nil && len(m.SessionIDs) > 0, remove: o.OnDelete != nil, hold: o.DeleteHold, undo: o.RestoreUndo}
+			if m.Kind == sidebarcore.ArchivedRowSession {
+				key.entry, _ = s.liveEntry(m.Record.ID)
+			}
+			return key
+		}, func(key actionKey) {
+			if !key.restore && !key.remove {
 				return
 			}
-			renderArchivedActionsCell(c, s, id, meta, o, holdDuration, restoreLabel, restoreGroupLabel, restoreUndoLabel, restoredLabel, deleteHoldLabel, deletedLabel)
-		}
-	}, treetable.CollectionOptions{
-		Title:             title,
-		Subtitle:          subtitle,
-		MaxWidth:          maxWidth,
-		Query:             &s.Query,
-		SearchPlaceholder: i18n.Text(c, "archivedSessionsSearchPlaceholder", nil),
-		SearchLabel:       i18n.Text(c, "archivedSessionsSearchPlaceholder", nil),
-		BatchMode:         &s.BatchMode,
-		BatchDisabled:     liveCount == 0,
-		HeaderActions:     headerActions,
-		Tree: treetable.Options{
-			Label:        title,
-			Disabled:     o.Disabled,
-			ReduceMotion: o.ReduceMotion,
-			Compare: func(col, a, b string) int {
-				return sidebarcore.CompareArchivedRows(s.rows, col, a, b)
-			},
-		},
-		TotalLeaves:      liveCount,
-		BulkNoun:         i18n.Text(c, "archivedSessionsNoun", nil),
-		BulkNounPlural:   i18n.Text(c, "archivedSessionsNounPlural", nil),
-		BulkActions:      bulkActions,
-		Empty:            empty,
-		EmptyIcon:        icons.Archive(),
-		EmptyTitle:       emptyTitle,
-		EmptyDetail:      emptyDetail,
-		EmptyActionLabel: emptyActionLabel,
-		OnEmptyAction:    onEmptyAction,
-	})
-
-	// Bulk permanent delete confirmation dialog (native AlertDialog with safe
-	// Cancel AutoFocus). Automatically closes and releases its target snapshot
-	// if disabled, if batch mode exits, or if any pending target changes or
-	// disappears in entries.
-	effectiveDisabled := o.Disabled || view.IsDisabled()
-	if !s.confirmDeleteOpen || effectiveDisabled || o.OnDelete == nil || !s.BatchMode || !s.pendingDeleteValid() {
-		s.confirmDeleteOpen = false
-		s.pendingDeleteTargets = nil
-	}
-	if s.confirmDeleteOpen {
-		count := len(s.pendingDeleteTargets)
-		c.Key("archived-bulk-delete-dialog")
-		surface.AlertDialog(c, &s.confirmDeleteOpen, surface.DialogOptions{
-			Title:       i18n.Text(c, "archivedSessionsBulkDeleteTitle", map[string]any{"count": count}),
-			Description: i18n.Text(c, "archivedSessionsBulkDeleteDesc", nil),
-			Icon:        icons.Trash2(),
-		}, nil, func() {
-			c.Key("cancel-delete")
-			button.Button(c, i18n.Text(c, "archivedSessionsCancel", nil), button.Options{
-				Style: button.Style{
-					Variant:      button.Neutral,
-					Size:         button.Small,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).AutoFocus().OnClick(func() {
-				s.confirmDeleteOpen = false
-				s.pendingDeleteTargets = nil
-			})
-
-			c.Key("confirm-delete")
-			button.Button(c, i18n.Text(c, "archivedSessionsDeleteConfirm", map[string]any{"count": count}), button.Options{
-				Icon: icons.Trash2(),
-				Style: button.Style{
-					Variant:      button.Danger,
-					Size:         button.Small,
-					Disabled:     effectiveDisabled,
-					ReduceMotion: o.ReduceMotion,
-				},
-			}).OnClick(func() {
-				if effectiveDisabled || o.OnDelete == nil || !s.pendingDeleteValid() {
-					s.confirmDeleteOpen = false
-					s.pendingDeleteTargets = nil
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
+				if key.restore {
+					v.restoreButton(id, key.undo)
+				}
+				if !key.remove {
 					return
 				}
-				confirmIDs := make([]string, len(s.pendingDeleteTargets))
-				for i, rec := range s.pendingDeleteTargets {
-					confirmIDs[i] = rec.ID
+				if key.entry.ID == "" {
+					ui.Box().Style(style.Width(theme.ControlHeightSmall), style.Height(theme.ControlHeightSmall), style.NoShrink(true)).AccessHidden(true)
+					return
 				}
-				s.confirmDeleteOpen = false
-				s.pendingDeleteTargets = nil
-				if s.tree != nil {
-					s.tree.SetAllChecked(false)
+				duration := key.hold
+				if duration <= 0 {
+					duration = DefaultSessionDeleteHoldDuration
 				}
-				o.OnDelete(confirmIDs)
+				flag := s.deleteHoldFlag(key.entry.ID)
+				button.HoldButton(flag, localized("archivedSessionsDeleteHold"), button.HoldButtonOptions{Icon: icons.Trash2(), Duration: duration, ConfirmedLabelFunc: localized("archivedSessionsDeleted"), Style: button.Style{Variant: button.Danger, Size: button.Small, IconOnly: true, DisabledFunc: v.disabled, ReduceMotionFunc: func() bool { return v.src.Get().o.ReduceMotion }}, OnConfirm: func() {
+					flag.Set(false)
+					cur, ok := s.liveEntry(key.entry.ID)
+					fn := v.src.Peek().o.OnDelete
+					if ok && cur == key.entry && !v.batch.Peek() && !v.unavailable() && fn != nil {
+						fn([]string{cur.ID})
+					}
+				}})
 			})
-		}, nil)
+		})
 	}
-
-	return view
 }
 
-func renderArchivedNameCell(c *ui.Context, tok theme.Tokens, meta sidebarcore.ArchivedRowMeta, providerIcon *ui.SVG) {
-	ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
+func (v *archiveView) restoreButton(id string, duration time.Duration) {
+	s := v.state
+	st := s.restoreUndoState(id)
+	label := func() string {
+		v.changed.Get()
+		if s.rows[id].Kind == sidebarcore.ArchivedRowSession {
+			return i18n.Text("archivedSessionsRestore", nil)
+		}
+		return i18n.Text("archivedSessionsRestoreGroup", nil)
+	}
+	feedback := func(key string) func() string {
+		return func() string { v.changed.Get(); return i18n.Text(key, nil) + " · " + s.rows[id].Label }
+	}
+	ui.Watch(st.Phase, func(phase, _ button.UndoButtonPhase) {
+		switch phase {
+		case button.UndoPending:
+			if s.restoreTargets == nil {
+				s.restoreTargets = make(map[string][]ArchivedSession)
+			}
+			s.restoreTargets[id] = s.snapshotSessionIDs(s.rows[id].SessionIDs)
+		case button.UndoIdle, button.UndoFailed:
+			delete(s.restoreTargets, id)
+		}
+	})
+	button.UndoButton(st, label, button.UndoButtonOptions{Icon: icons.RotateCcw(), Duration: duration, UndoLabelFunc: feedback("archivedSessionsRestoreUndo"), SuccessLabelFunc: feedback("archivedSessionsRestored"), Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, DisabledFunc: v.disabled, ReduceMotionFunc: func() bool { return v.src.Get().o.ReduceMotion }}, OnCommit: func(ticket uint64) {
+		fn := v.src.Peek().o.OnRestore
+		targets := s.restoreTargets[id]
+		if v.unavailable() || v.batch.Peek() || fn == nil || !s.matchesRestoreTarget(id, targets) {
+			st.Reset()
+			delete(s.restoreTargets, id)
+			return
+		}
+		if st.Complete(ticket, nil) {
+			delete(s.restoreTargets, id)
+			fn(archivedIDs(targets))
+		}
+	}})
+}
+
+func renderArchivedNameCell(tok theme.Tokens, meta sidebarcore.ArchivedRowMeta, providerIcon *ui.SVG) {
+	ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
 		switch meta.Kind {
 		case sidebarcore.ArchivedRowProject:
-			ui.Icon(c, icons.Folder()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-			ui.Text(c, meta.Label).FontSize(tok.Typography.Label).FontWeight(600).
-				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
-			ui.Text(c, fmt.Sprintf("%d", meta.Count)).
-				FontSize(tok.Typography.Micro).FontFeatures("tnum").
-				TextColor(tok.Text.Muted).SingleLine().Shrink(0)
+			ui.Icon(icons.Folder()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), style.TextColor(tok.Text.Secondary)).AccessHidden(true)
+			ui.Text(meta.Label).Style(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Textf("%d", meta.Count).
+				Style(style.FontSize(tok.Typography.Micro), style.FontFeatures("tnum"), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.NoShrink(true))
 		case sidebarcore.ArchivedRowWorktree:
-			ui.Icon(c, icons.GitBranch()).Size(13, 13).Shrink(0).TextColor(tok.Text.Muted).AccessHidden(true)
+			ui.Icon(icons.GitBranch()).Style(style.Width(13), style.Height(13), style.NoShrink(true), style.TextColor(tok.Text.Muted)).AccessHidden(true)
 			if meta.Node != "" {
-				ui.Box(c).Padding(1, 5).Radius(tok.Radius.Small).Background(tok.Surface.Subtle).Shrink(0).Children(func() {
-					ui.Text(c, meta.Node).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
-						TextColor(tok.Text.Muted).SingleLine()
+				ui.Box().Style(style.Padding(1, 5), style.Radius(tok.Radius.Small), style.Background(tok.Surface.Subtle), style.NoShrink(true)).Children(func() {
+					ui.Text(meta.Node).Style(style.Font(tok.Typography.MonoFont), style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Muted), style.SingleLine(true))
 				})
 			}
-			ui.Text(c, meta.Branch).Font(tok.Typography.MonoFont).FontSize(tok.Typography.Caption).FontWeight(500).
-				TextColor(tok.Text.Secondary).SingleLine().Ellipsis("…")
-			ui.Text(c, fmt.Sprintf("%d", meta.Count)).
-				FontSize(tok.Typography.Micro).FontFeatures("tnum").
-				TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
+			ui.Text(meta.Branch).Style(style.Font(tok.Typography.MonoFont), style.FontSize(tok.Typography.Caption), style.FontWeight(500), style.TextColor(tok.Text.Secondary), style.SingleLine(true), style.Ellipsis("…"))
+			ui.Textf("%d", meta.Count).
+				Style(style.FontSize(tok.Typography.Micro), style.FontFeatures("tnum"), style.TextColor(tok.Text.Tertiary), style.SingleLine(true), style.NoShrink(true))
 		case sidebarcore.ArchivedRowSession:
 			icon := providerIcon
 			if icon == nil {
 				icon = icons.MessageSquare()
 			}
-			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(tok.Text.Secondary).AccessHidden(true)
-			ui.Text(c, meta.Label).Grow(1).MinWidth(0).
-				FontSize(tok.Typography.Label).FontWeight(500).
-				TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
-		}
-	})
-}
-
-func renderArchivedRestoreUndo(
-	c *ui.Context,
-	s *ArchivedSessionsState,
-	rowID, key, primaryLabel string,
-	meta sidebarcore.ArchivedRowMeta,
-	o ArchivedSessionsOptions,
-	restoreUndoLabel, restoredLabel string,
-) {
-	st := s.restoreUndoState(rowID)
-	if st.Phase() == button.UndoPending {
-		if target, ok := s.restoreTargets[rowID]; !ok || !s.matchesRestoreTarget(rowID, target) {
-			st.Reset()
-			delete(s.restoreTargets, rowID)
-		}
-	}
-	c.Key(key)
-	button.UndoButton(c, st, primaryLabel, button.UndoButtonOptions{
-		Icon:         icons.RotateCcw(),
-		Duration:     o.RestoreUndo,
-		UndoLabel:    restoreUndoLabel + " · " + meta.Label,
-		SuccessLabel: restoredLabel + " · " + meta.Label,
-		Style: button.Style{
-			Variant:      button.Quiet,
-			Size:         button.Small,
-			IconOnly:     true,
-			Disabled:     o.Disabled,
-			ReduceMotion: o.ReduceMotion,
-		},
-		OnCommit: func(ticket uint64) {
-			if o.Disabled || o.OnRestore == nil {
-				st.Reset()
-				delete(s.restoreTargets, rowID)
-				return
-			}
-			target := s.restoreTargets[rowID]
-			if !s.matchesRestoreTarget(rowID, target) {
-				st.Reset()
-				delete(s.restoreTargets, rowID)
-				return
-			}
-			if st.Complete(ticket, nil) {
-				ids := make([]string, len(target))
-				for i, rec := range target {
-					ids[i] = rec.ID
-				}
-				delete(s.restoreTargets, rowID)
-				o.OnRestore(ids)
-			}
-		},
-	})
-	switch st.Phase() {
-	case button.UndoPending:
-		if _, ok := s.restoreTargets[rowID]; !ok {
-			if snap := s.snapshotSessionIDs(meta.SessionIDs); len(snap) > 0 {
-				if s.restoreTargets == nil {
-					s.restoreTargets = make(map[string][]ArchivedSession)
-				}
-				s.restoreTargets[rowID] = snap
-			}
-		}
-	case button.UndoIdle, button.UndoFailed:
-		delete(s.restoreTargets, rowID)
-	}
-}
-
-func renderArchivedActionsCell(
-	c *ui.Context,
-	s *ArchivedSessionsState,
-	rowID string,
-	meta sidebarcore.ArchivedRowMeta,
-	o ArchivedSessionsOptions,
-	holdDuration time.Duration,
-	restoreLabel, restoreGroupLabel, restoreUndoLabel, restoredLabel, deleteHoldLabel, deletedLabel string,
-) {
-	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-		switch meta.Kind {
-		case sidebarcore.ArchivedRowProject, sidebarcore.ArchivedRowWorktree:
-			if o.OnRestore != nil && len(meta.SessionIDs) > 0 {
-				renderArchivedRestoreUndo(c, s, rowID, "restore-group", restoreGroupLabel, meta, o, restoreUndoLabel, restoredLabel)
-				if o.OnDelete != nil {
-					c.Key("delete-spacer")
-					ui.Box(c).Size(theme.ControlHeightSmall, theme.ControlHeightSmall).Shrink(0).AccessHidden(true)
-				}
-			}
-		case sidebarcore.ArchivedRowSession:
-			sessID := meta.Record.ID
-			if o.OnRestore != nil {
-				renderArchivedRestoreUndo(c, s, rowID, "restore-session", restoreLabel, meta, o, restoreUndoLabel, restoredLabel)
-			}
-			if o.OnDelete != nil {
-				flag := s.deleteHoldFlag(sessID)
-				c.Key("delete-session")
-				button.HoldButton(c, flag, deleteHoldLabel, button.HoldButtonOptions{
-					Icon:           icons.Trash2(),
-					Duration:       holdDuration,
-					ConfirmedLabel: deletedLabel,
-					Style: button.Style{
-						Variant:      button.Danger,
-						Size:         button.Small,
-						IconOnly:     true,
-						Disabled:     o.Disabled,
-						ReduceMotion: o.ReduceMotion,
-					},
-					OnConfirm: func() {
-						*flag = false
-						if !o.Disabled && o.OnDelete != nil {
-							o.OnDelete([]string{sessID})
-						}
-					},
-				})
-			}
+			ui.Icon(icon).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), style.TextColor(tok.Text.Secondary)).AccessHidden(true)
+			ui.Text(meta.Label).Style(style.Grow(1), style.MinWidth(0), style.FontSize(tok.Typography.Label), style.FontWeight(500), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"))
 		}
 	})
 }

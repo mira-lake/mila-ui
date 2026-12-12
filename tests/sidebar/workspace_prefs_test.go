@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -181,36 +183,45 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	var prefs sidebar.WorkspacePrefs
 	var snapshots []sidebar.WorkspacePrefs
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		vis, filtering := st.FilterProjects(projects, prefs)
-		ui.Column(c).Width(300).Height(540).Children(func() {
-			sidebar.WorkspaceSectionBar(c, &st, projects, sidebar.WorkspaceSectionBarOptions{
-				Prefs: &prefs,
-				OnPrefsChange: func(next sidebar.WorkspacePrefs) {
-					snapshots = append(snapshots, next)
-				},
-				Collapsible: true,
-				DisplayControls: sidebar.WorkspaceDisplayControls{
-					Worktrees:       true,
-					WorktreeGuides:  true,
-					WorktreeNodes:   true,
-					WorkerBadges:    true,
-					RuntimeTag:      true,
-					HoverCard:       true,
-					RevealHighlight: true,
-				},
+	var host *ui.Context
+	var layout hostChanges
+	tt := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		host = ui.Current()
+		ui.Column().Style(s.Width(300), s.Height(540)).Children(func() {
+			ui.Dynamic(func() {
+				layout.track()
+				sidebar.WorkspaceSectionBar(&st, projects, sidebar.WorkspaceSectionBarOptions{
+					Prefs: &prefs,
+					OnPrefsChange: func(next sidebar.WorkspacePrefs) {
+						snapshots = append(snapshots, next)
+					},
+					Collapsible: true,
+					DisplayControls: sidebar.WorkspaceDisplayControls{
+						Worktrees:       true,
+						WorktreeGuides:  true,
+						WorktreeNodes:   true,
+						WorkerBadges:    true,
+						RuntimeTag:      true,
+						HoverCard:       true,
+						RevealHighlight: true,
+					},
+				})
 			})
-			if filtering && len(vis) == 0 {
-				sidebar.WorkspaceEmptyFilterFooter(c, &st, sidebar.WorkspaceEmptyFilterOptions{
+			ui.Show(func() bool {
+				st.Track()
+				vis, filtering := st.FilterProjects(projects, prefs)
+				return filtering && len(vis) == 0
+			}, func() {
+				sidebar.WorkspaceEmptyFilterFooter(&st, sidebar.WorkspaceEmptyFilterOptions{
 					Prefs: &prefs,
 					OnPrefsChange: func(next sidebar.WorkspacePrefs) {
 						snapshots = append(snapshots, next)
 					},
 				})
-			}
+			})
 		})
-	}, 960, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(960, 620), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -244,7 +255,7 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing View and filter menu button")
 	}
-	tt.ClickAt(viewBtn.Bounds.X+viewBtn.Bounds.W/2, viewBtn.Bounds.Y+viewBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: viewBtn.Bounds.X + viewBtn.Bounds.W/2, Y: viewBtn.Bounds.Y + viewBtn.Bounds.H/2})
 	tt.Advance(200 * time.Millisecond)
 
 	// 2. Sort submenu -> Name.
@@ -252,14 +263,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Sort submenu item")
 	}
-	tt.Move(sortEntry.Bounds.X+sortEntry.Bounds.W/2, sortEntry.Bounds.Y+sortEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: sortEntry.Bounds.X + sortEntry.Bounds.W/2, Y: sortEntry.Bounds.Y + sortEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	nameItem, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Name")
 	if !ok {
 		t.Fatal("missing Name sort radio item")
 	}
 	before = len(snapshots)
-	tt.ClickAt(nameItem.Bounds.X+nameItem.Bounds.W/2, nameItem.Bounds.Y+nameItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: nameItem.Bounds.X + nameItem.Bounds.W/2, Y: nameItem.Bounds.Y + nameItem.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.Sort != sidebar.WorkspaceSortName || lastSnap().Sort != sidebar.WorkspaceSortName {
 		t.Fatalf("sort change did not notify: count=%d sort=%q", len(snapshots)-before, prefs.Sort)
@@ -270,20 +281,20 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Filter submenu item")
 	}
-	tt.Move(filterEntry.Bounds.X+filterEntry.Bounds.W/2, filterEntry.Bounds.Y+filterEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: filterEntry.Bounds.X + filterEntry.Bounds.W/2, Y: filterEntry.Bounds.Y + filterEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	statusEntry, ok := tt.AccessByRole(ui.RoleMenuItem, "Run status")
 	if !ok {
 		t.Fatal("missing Run status facet entry")
 	}
-	tt.Move(statusEntry.Bounds.X+statusEntry.Bounds.W/2, statusEntry.Bounds.Y+statusEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: statusEntry.Bounds.X + statusEntry.Bounds.W/2, Y: statusEntry.Bounds.Y + statusEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	hibOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Hibernated")
 	if !ok {
 		t.Fatal("missing Hibernated checkbox")
 	}
 	before = len(snapshots)
-	tt.ClickAt(hibOpt.Bounds.X+hibOpt.Bounds.W/2, hibOpt.Bounds.Y+hibOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: hibOpt.Bounds.X + hibOpt.Bounds.W/2, Y: hibOpt.Bounds.Y + hibOpt.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || !slices.Equal(lastSnap().ExcludedStatuses, []string{sidebar.WorkspaceStatusHibernated}) {
 		t.Fatalf("status facet did not notify: count=%d excluded=%v", len(snapshots)-before, lastSnap().ExcludedStatuses)
@@ -299,14 +310,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Unread facet entry")
 	}
-	tt.Move(unreadEntry.Bounds.X+unreadEntry.Bounds.W/2, unreadEntry.Bounds.Y+unreadEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: unreadEntry.Bounds.X + unreadEntry.Bounds.W/2, Y: unreadEntry.Bounds.Y + unreadEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	readOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Read")
 	if !ok {
 		t.Fatal("missing Read checkbox")
 	}
 	before = len(snapshots)
-	tt.ClickAt(readOpt.Bounds.X+readOpt.Bounds.W/2, readOpt.Bounds.Y+readOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: readOpt.Bounds.X + readOpt.Bounds.W/2, Y: readOpt.Bounds.Y + readOpt.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.UnreadFilter != sidebar.WorkspaceUnreadOnly || lastSnap().UnreadFilter != sidebar.WorkspaceUnreadOnly {
 		t.Fatalf("unread facet did not switch to unread-only: count=%d unread=%q", len(snapshots)-before, prefs.UnreadFilter)
@@ -317,14 +328,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Background tasks facet entry")
 	}
-	tt.Move(workersEntry.Bounds.X+workersEntry.Bounds.W/2, workersEntry.Bounds.Y+workersEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: workersEntry.Bounds.X + workersEntry.Bounds.W/2, Y: workersEntry.Bounds.Y + workersEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	noneOpt, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "No background tasks")
 	if !ok {
 		t.Fatal("missing No background tasks checkbox")
 	}
 	before = len(snapshots)
-	tt.ClickAt(noneOpt.Bounds.X+noneOpt.Bounds.W/2, noneOpt.Bounds.Y+noneOpt.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: noneOpt.Bounds.X + noneOpt.Bounds.W/2, Y: noneOpt.Bounds.Y + noneOpt.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.WorkersFilter != sidebar.WorkspaceWorkersWith || lastSnap().WorkersFilter != sidebar.WorkspaceWorkersWith {
 		t.Fatalf("workers facet did not switch to with-workers: count=%d workers=%q", len(snapshots)-before, prefs.WorkersFilter)
@@ -335,14 +346,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Visible projects visibility submenu")
 	}
-	tt.Move(projEntry.Bounds.X+projEntry.Bounds.W/2, projEntry.Bounds.Y+projEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: projEntry.Bounds.X + projEntry.Bounds.W/2, Y: projEntry.Bounds.Y + projEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	notesToggle, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "notes")
 	if !ok {
 		t.Fatal("missing notes project visibility toggle")
 	}
 	before = len(snapshots)
-	tt.ClickAt(notesToggle.Bounds.X+notesToggle.Bounds.W/2, notesToggle.Bounds.Y+notesToggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: notesToggle.Bounds.X + notesToggle.Bounds.W/2, Y: notesToggle.Bounds.Y + notesToggle.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.IsProjectVisible("p-notes") || lastSnap().IsProjectVisible("p-notes") {
 		t.Fatalf("project visibility toggle did not notify: count=%d visible=%v", len(snapshots)-before, prefs.IsProjectVisible("p-notes"))
@@ -352,7 +363,7 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 		t.Fatal("missing Show all in Projects submenu")
 	}
 	before = len(snapshots)
-	tt.ClickAt(showAllProj.Bounds.X+showAllProj.Bounds.W/2, showAllProj.Bounds.Y+showAllProj.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: showAllProj.Bounds.X + showAllProj.Bounds.W/2, Y: showAllProj.Bounds.Y + showAllProj.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || !prefs.IsProjectVisible("p-notes") || !lastSnap().IsProjectVisible("p-notes") {
 		t.Fatalf("Show all projects did not notify: count=%d visible=%v", len(snapshots)-before, prefs.IsProjectVisible("p-notes"))
@@ -363,14 +374,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Visibility submenu")
 	}
-	tt.Move(visEntry.Bounds.X+visEntry.Bounds.W/2, visEntry.Bounds.Y+visEntry.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: visEntry.Bounds.X + visEntry.Bounds.W/2, Y: visEntry.Bounds.Y + visEntry.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	hoverToggle, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "Hover detail cards")
 	if !ok {
 		t.Fatal("missing Hover detail cards visibility toggle")
 	}
 	before = len(snapshots)
-	tt.ClickAt(hoverToggle.Bounds.X+hoverToggle.Bounds.W/2, hoverToggle.Bounds.Y+hoverToggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: hoverToggle.Bounds.X + hoverToggle.Bounds.W/2, Y: hoverToggle.Bounds.Y + hoverToggle.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.HoverEnabled() || lastSnap().HoverEnabled() {
 		t.Fatalf("hover toggle did not notify: count=%d hover=%v", len(snapshots)-before, prefs.HoverEnabled())
@@ -384,7 +395,7 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 		t.Fatal("missing Show Worktree levels switch")
 	}
 	before = len(snapshots)
-	tt.ClickAt(wtSw.Bounds.X+wtSw.Bounds.W/2, wtSw.Bounds.Y+wtSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: wtSw.Bounds.X + wtSw.Bounds.W/2, Y: wtSw.Bounds.Y + wtSw.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.ShowWorktrees() || lastSnap().ShowWorktrees() {
 		t.Fatalf("Show worktrees toggle did not notify: count=%d show=%v", len(snapshots)-before, prefs.ShowWorktrees())
@@ -395,7 +406,7 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 		t.Fatal("missing Reset menu header action")
 	}
 	before = len(snapshots)
-	tt.ClickAt(resetItem.Bounds.X+resetItem.Bounds.W/2, resetItem.Bounds.Y+resetItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: resetItem.Bounds.X + resetItem.Bounds.W/2, Y: resetItem.Bounds.Y + resetItem.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || !prefs.ShowWorktrees() || !prefs.HoverEnabled() || prefs.Sort != "" || prefs.ActiveViewFilterCount(projects) != 0 {
 		t.Fatalf("Reset did not restore & notify: count=%d prefs=%+v", len(snapshots)-before, prefs)
@@ -405,13 +416,14 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	prefs.HideHibernated = true
+	host.Post(st.Invalidate)
 	tt.Frame()
 	clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear filters")
 	if !ok {
 		t.Fatal("missing active-filter Clear filters button")
 	}
 	before = len(snapshots)
-	tt.ClickAt(clearBtn.Bounds.X+clearBtn.Bounds.W/2, clearBtn.Bounds.Y+clearBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: clearBtn.Bounds.X + clearBtn.Bounds.W/2, Y: clearBtn.Bounds.Y + clearBtn.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.HideHibernated || lastSnap().HideHibernated {
 		t.Fatalf("active-filter Clear filters did not notify: count=%d hideHib=%v", len(snapshots)-before, prefs.HideHibernated)
@@ -425,13 +437,15 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 			ID: "s-idle", Title: "Quiet", Status: status.SessionStatusOptions{Tone: status.SessionIdle},
 		}},
 	}}
+	layout.publish()
+	host.Post(st.Invalidate)
 	tt.Frame()
 	showAllBtn, ok := tt.AccessByRole(ui.RoleButton, "Show all projects")
 	if !ok {
 		t.Fatal("missing Show all projects button in WorkspaceEmptyFilterFooter")
 	}
 	before = len(snapshots)
-	tt.ClickAt(showAllBtn.Bounds.X+showAllBtn.Bounds.W/2, showAllBtn.Bounds.Y+showAllBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: showAllBtn.Bounds.X + showAllBtn.Bounds.W/2, Y: showAllBtn.Bounds.Y + showAllBtn.Bounds.H/2})
 	tt.Frame()
 	if len(snapshots) != before+1 || prefs.AttentionOnly || lastSnap().AttentionOnly {
 		t.Fatalf("empty footer Show all projects did not notify: count=%d attn=%v", len(snapshots)-before, prefs.AttentionOnly)
@@ -440,15 +454,15 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	// Nil Prefs falls back to WorkspaceFilterState's internal copy and still fires OnPrefsChange.
 	var fbState sidebar.WorkspaceFilterState
 	var fbSnaps []sidebar.WorkspacePrefs
-	ttFB := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceSectionBar(c, &fbState, projects, sidebar.WorkspaceSectionBarOptions{
+	ttFB := testkit.New(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		sidebar.WorkspaceSectionBar(&fbState, projects, sidebar.WorkspaceSectionBarOptions{
 			Collapsible: true,
 			OnPrefsChange: func(next sidebar.WorkspacePrefs) {
 				fbSnaps = append(fbSnaps, next)
 			},
 		})
-	}, 320, 140, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 140), testkit.WithReduceMotion(true)).Tester
 	ttFB.SetLocale("en")
 	ttFB.Frame()
 	if err := ttFB.Click("Projects"); err != nil {
@@ -492,23 +506,28 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		var wtEvents []wtEv
 		selectWT := 0
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-				Label:         "Workspace",
-				ShowWorktrees: true,
-				ReduceMotion:  true,
-				OnSelectWorktree: func(_, _ string) {
-					selectWT++
-				},
-				OnProjectToggle: func(projectID string, expanded bool) {
-					projEvents = append(projEvents, projEv{id: projectID, expanded: expanded})
-				},
-				OnWorktreeToggle: func(projectID, worktreeID string, expanded bool) {
-					wtEvents = append(wtEvents, wtEv{projID: projectID, wtID: worktreeID, expanded: expanded})
-				},
-			}).Width(300).Height(320)
-		}, 320, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		var data hostChanges
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+				data.track()
+				return projects, sidebar.WorkspaceTreeOptions{
+					Label:         "Workspace",
+					ShowWorktrees: true,
+					ReduceMotion:  true,
+					OnSelectWorktree: func(_, _ string) {
+						defer data.refresh()
+						selectWT++
+					},
+					OnProjectToggle: func(projectID string, expanded bool) {
+						projEvents = append(projEvents, projEv{id: projectID, expanded: expanded})
+					},
+					OnWorktreeToggle: func(projectID, worktreeID string, expanded bool) {
+						wtEvents = append(wtEvents, wtEv{projID: projectID, wtID: worktreeID, expanded: expanded})
+					},
+				}
+			}).Style(s.Width(300)).Style(s.Height(320))
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 340), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -517,9 +536,9 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		if !ok {
 			t.Fatal("missing alpha project row")
 		}
-		tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: projRow.Bounds.X + 40, Y: projRow.Bounds.Y + projRow.Bounds.H/2})
 		tt.Frame()
-		tt.ClickAt(projRow.Bounds.X+40, projRow.Bounds.Y+projRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: projRow.Bounds.X + 40, Y: projRow.Bounds.Y + projRow.Bounds.H/2})
 		tt.Frame()
 		wantProj := []projEv{{id: "p-1", expanded: false}, {id: "p-1", expanded: true}}
 		if !slices.Equal(projEvents, wantProj) {
@@ -551,10 +570,10 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		if !ok {
 			t.Fatal("missing main worktree row")
 		}
-		tt.ClickAt(wtRow.Bounds.X+40, wtRow.Bounds.Y+wtRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2})
 		tt.Frame()
 		tt.Advance(700 * time.Millisecond)
-		tt.ClickAt(wtRow.Bounds.X+40, wtRow.Bounds.Y+wtRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2})
 		tt.Frame()
 		wantWT := []wtEv{
 			{projID: "p-1", wtID: "wt-1", expanded: false},
@@ -567,9 +586,10 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		// Double-click on worktree rolls back click #1 and notifies both transitions so host stays synced.
 		wtEvents = nil
 		tt.Advance(700 * time.Millisecond)
-		tt.ClickAt(wtRow.Bounds.X+40, wtRow.Bounds.Y+wtRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2})
 		tt.Advance(80 * time.Millisecond)
-		tt.ClickAt(wtRow.Bounds.X+40, wtRow.Bounds.Y+wtRow.Bounds.H/2)
+		tt.PressButton(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2}, 0, 2)
+		tt.Release(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2})
 		tt.Frame()
 		wantWTDblClick := []wtEv{
 			{projID: "p-1", wtID: "wt-1", expanded: false},
@@ -611,7 +631,7 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		if !ok {
 			t.Fatal("missing empty worktree row")
 		}
-		tt.ClickAt(emptyRow.Bounds.X+40, emptyRow.Bounds.Y+emptyRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: emptyRow.Bounds.X + 40, Y: emptyRow.Bounds.Y + emptyRow.Bounds.H/2})
 		tt.Frame()
 		tt.Key(0, ui.KeyRight)
 		tt.Frame()
@@ -643,9 +663,9 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		var projEvents []string
 		var wtEvents []string
 
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
+		tt := testkit.New(t, func() {
+			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
 				Label:         "VirtualWorkspace",
 				ShowWorktrees: true,
 				ReduceMotion:  true,
@@ -655,8 +675,8 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 				OnWorktreeToggle: func(projectID, worktreeID string, expanded bool) {
 					wtEvents = append(wtEvents, fmt.Sprintf("%s/%s:%t", projectID, worktreeID, expanded))
 				},
-			}).Width(300).Height(320)
-		}, 320, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}).Style(s.Width(300)).Style(s.Height(320))
+		}, testkit.WithoutTheme(), testkit.WithSize(320, 340), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -665,7 +685,7 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		if !ok {
 			t.Fatal("missing virtual main worktree row")
 		}
-		tt.ClickAt(wtRow.Bounds.X+40, wtRow.Bounds.Y+wtRow.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: wtRow.Bounds.X + 40, Y: wtRow.Bounds.Y + wtRow.Bounds.H/2})
 		tt.Frame()
 		tt.Key(0, ui.KeyRight)
 		tt.Frame()

@@ -5,16 +5,120 @@ import (
 	"fmt"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func TestConnectedGroupsMoveWithSurvivingRows(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			removed := ui.NewSignal(false)
+			tt := testkit.New(t, func() {
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					rows := []sidebar.SidebarNode{{ID: "a", Label: "One"}, {ID: "b", Label: "Two"}}
+					if removed.Get() {
+						rows = rows[1:]
+					}
+					return []sidebar.SidebarNode{
+						{ID: "first", Label: "First", Expanded: true, Children: rows},
+						{ID: "second", Label: "Second", Children: []sidebar.SidebarNode{{ID: "c", Label: "Three"}}},
+					}, sidebar.Options{TreeGuides: true, GuideRowHeight: 34, GuideGroupGap: 6, AnimateChanges: true, ReduceMotion: reduced}
+				}).Style(s.Width(280), s.Height(320))
+			}, testkit.WithSize(280, 320))
+			y := func(label string) float32 {
+				t.Helper()
+				r, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing %q", label)
+				}
+				return r.Y
+			}
+			tt.Advance(350 * time.Millisecond)
+			first, before, group := y("One"), y("Two"), y("Second")
+			check := func() float32 {
+				t.Helper()
+				delta, moved := y("Two")-before, y("Second")-group
+				if math.Abs(float64(delta-moved)) > .5 {
+					t.Fatalf("row moved %.2f DIP, following group moved %.2f DIP", delta, moved)
+				}
+				return delta
+			}
+			removed.Set(true)
+			tt.Frame()
+			if delta := check(); reduced {
+				if delta != first-before {
+					t.Fatalf("reduced motion left offset %.2f", delta)
+				}
+			} else {
+				if delta != 0 {
+					t.Fatalf("first frame jumped by %.2f", delta)
+				}
+				tt.Advance(25 * time.Millisecond)
+				if d := check(); d >= 0 || d <= first-before {
+					t.Fatalf("expected an intermediate offset, got %.2f", d)
+				}
+			}
+			tt.Advance(350 * time.Millisecond)
+			if delta := check(); delta != first-before {
+				t.Fatalf("settled offset %.2f, want %.2f", delta, first-before)
+			}
+		})
+	}
+}
+
+func TestConnectedGroupGapFollowsOptionsAndFolding(t *testing.T) {
+	nodes := []sidebar.SidebarNode{
+		{ID: "first", Label: "First", Expanded: true, Children: []sidebar.SidebarNode{{ID: "item", Label: "Item"}}},
+		{ID: "second", Label: "Second", Children: []sidebar.SidebarNode{{ID: "more", Label: "More"}}},
+	}
+	gap := ui.NewSignal(float32(0))
+	tt := testkit.New(t, func() {
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			return nodes, sidebar.Options{
+				TreeGuides: true, GuideRowHeight: 34, GuideGroupGap: gap.Get(), ReduceMotion: true,
+			}
+		}).Style(s.Width(280), s.Height(320))
+	}, testkit.WithSize(280, 320)).Tester
+	row := func(label string) ui.Rect {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RoleTreeItem, label)
+		if !ok {
+			t.Fatalf("missing row %q", label)
+		}
+		return item.Bounds
+	}
+	check := func(previous string, want float32) {
+		t.Helper()
+		tt.Frame()
+		prev, next := row(previous), row("Second")
+		if got := next.Y - prev.Y - prev.H; got != want || next.H != 34 || prev.H != 34 {
+			t.Fatalf("after %s: gap %v, want %v, rows %v and %v", previous, got, want, prev, next)
+		}
+	}
+	check("Item", 28)
+	top := row("First")
+	gap.Set(6)
+	check("Item", 12)
+	if row("First") != top {
+		t.Fatal("changing the gap moved the first group")
+	}
+	tt.ClickAt(ui.Point{X: top.X + top.W/2, Y: top.Y + top.H/2})
+	check("First", 6)
+	for _, invalid := range []float32{0, -1, float32(math.Inf(1)), float32(math.NaN())} {
+		gap.Set(invalid)
+		check("First", 22)
+	}
+}
 
 func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 	for _, width := range []int{280, 360} {
@@ -26,10 +130,14 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 						{ID: "review", Label: "Review"},
 					}}}
 					guides := true
-					tt := ui.NewTester(func(c *ui.Context) {
-						c.SetTheme(theme.Theme(dark))
-						sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: guides, SelectedID: "task"}).Width(float32(width)).Height(320)
-					}, width, 320)
+					var data hostChanges
+					tt := testkit.New(t, func() {
+						ui.Current().SetTheme(theme.Theme(dark))
+						sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+							data.track()
+							return nodes, sidebar.Options{TreeGuides: guides, SelectedID: "task"}
+						}).Style(s.Width(float32(width))).Style(s.Height(320))
+					}, testkit.WithoutTheme(), testkit.WithSize(float32(width), 320)).Tester
 					if rtl {
 						tt.SetDirection(ui.RightToLeft)
 					}
@@ -67,6 +175,7 @@ func TestConnectedSidebarGuideGeometryAndFolding(t *testing.T) {
 						t.Fatal("ancestor rail does not continue independently of the nested last-child rail")
 					}
 					guides = true
+					data.publish()
 					tt.Frame()
 					for cycle := 0; cycle < 6; cycle++ {
 						if err := tt.Click("Workspace"); err != nil {
@@ -99,12 +208,16 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 				{ID: "third", Label: "Third", Icon: icons.File()},
 			}}}
 			selected := "third"
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, NeutralSelection: true,
-					OnSelect: func(id string) { selected = id },
-				}).Width(300).Height(240)
-			}, 320, 260)
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					data.track()
+					return nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, NeutralSelection: true,
+						OnSelect: func(id string) { defer data.refresh(); selected = id },
+					}
+				}).Style(s.Width(300)).Style(s.Height(240))
+			}, testkit.WithoutTheme(), testkit.WithSize(320, 260)).Tester
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}
@@ -129,7 +242,7 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Advance(90 * time.Millisecond)
-			if !tt.FramePending() {
+			if !tt.FrameRequested() {
 				t.Fatal("path selection has no finite transition")
 			}
 			// Reverse a selection while its path is still moving.
@@ -137,7 +250,7 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Advance(300 * time.Millisecond)
-			if selected != "second" || tt.FramePending() {
+			if selected != "second" || tt.FrameRequested() {
 				t.Fatal("path reversal lost selection or did not settle")
 			}
 			if err := tt.Click("First"); err != nil {
@@ -160,6 +273,7 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 			markerY := int(group.Bounds.Y + group.Bounds.H/2)
 			marked := tt.Image().RGBAAt(markerX, markerY)
 			selected = "unavailable"
+			data.publish()
 			tt.Frame()
 			tt.Advance(300 * time.Millisecond)
 			if marked == tt.Image().RGBAAt(markerX, markerY) {
@@ -168,8 +282,9 @@ func TestConnectedSidebarAnchorsCurrentPathAndFiniteMotion(t *testing.T) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			selected = "second"
 			nodes[0].Expanded = true
+			data.publish()
 			tt.Frame()
-			if tt.FramePending() {
+			if tt.FrameRequested() {
 				t.Fatal("reduced motion kept a path animation alive")
 			}
 		})
@@ -191,10 +306,14 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 					}},
 				}
 				selected := "files"
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, AnimateChanges: true}).Width(300).Height(260)
-				}, 320, 280, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				var data hostChanges
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(theme.Theme(dark))
+					sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+						data.track()
+						return nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, AnimateChanges: true}
+					}).Style(s.Width(300)).Style(s.Height(260))
+				}, testkit.WithoutTheme(), testkit.WithSize(320, 280), testkit.WithReduceMotion(true)).Tester
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
 				}
@@ -224,14 +343,16 @@ func TestConnectedSidebarGroupMarkersPersistAcrossDisclosure(t *testing.T) {
 					}
 				}
 				selected = "buttons"
+				data.publish()
 				tt.Frame()
 				if marker("Components") != current || marker("Resources") != quiet {
 					t.Fatal("changing current item did not swap group emphasis")
 				}
 				for _, invalid := range []string{"unavailable", "more", "heading"} {
 					selected = invalid
+					data.publish()
 					tt.Frame()
-					if marker("Components") != quiet || marker("Resources") != quiet || tt.FramePending() {
+					if marker("Components") != quiet || marker("Resources") != quiet || tt.FrameRequested() {
 						t.Fatalf("non-destination %q changed the markers or retained motion", invalid)
 					}
 				}
@@ -246,10 +367,14 @@ func TestConnectedSidebarRetargetKeepsVisibleTrunk(t *testing.T) {
 		{ID: "a", Label: "A"}, {ID: "b", Label: "B"}, {ID: "c", Label: "C"},
 	}}}
 	selected := "a"
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, SelectedID: selected}).Width(300).Height(210)
-	}, 300, 210)
+	var data hostChanges
+	tt := testkit.New(t, func() {
+		ui.Current().SetTheme(theme.Theme(true))
+		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			data.track()
+			return nodes, sidebar.Options{TreeGuides: true, SelectedID: selected}
+		}).Style(s.Width(300)).Style(s.Height(210))
+	}, testkit.WithoutTheme(), testkit.WithSize(300, 210)).Tester
 	first, ok := tt.AccessByRole(ui.RoleTreeItem, "A")
 	last, found := tt.AccessByRole(ui.RoleTreeItem, "C")
 	if !ok || !found {
@@ -261,9 +386,11 @@ func TestConnectedSidebarRetargetKeepsVisibleTrunk(t *testing.T) {
 	quiet := tt.Image().RGBAAt(elbowX, elbowY)
 
 	selected = "c"
+	data.publish()
 	tt.Frame()
 	tt.Advance(24 * time.Millisecond)
 	selected = "b"
+	data.publish()
 	tt.Frame()
 	for range 18 {
 		frame := tt.Image()
@@ -272,16 +399,17 @@ func TestConnectedSidebarRetargetKeepsVisibleTrunk(t *testing.T) {
 		}
 		tt.Advance(16 * time.Millisecond)
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("retarget animation did not settle")
 	}
 
 	nodes[0].Children = nodes[0].Children[1:]
+	data.publish()
 	tt.Frame()
 	last, _ = tt.AccessByRole(ui.RoleTreeItem, "C")
 	frame := tt.Image()
 	y := int(last.Bounds.Y + last.Bounds.H/2 - 3)
-	if frame.RGBAAt(trunkX, y) == shared || tt.FramePending() {
+	if frame.RGBAAt(trunkX, y) == shared || tt.FrameRequested() {
 		t.Fatal("removing a preceding sibling retargeted the trunk beyond the current row")
 	}
 }
@@ -291,13 +419,17 @@ func TestConnectedSidebarHeadingFeedbackAndMarkerGutter(t *testing.T) {
 		t.Run(fmt.Sprint(direction), func(t *testing.T) {
 			nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Children: []sidebar.SidebarNode{{ID: "item", Label: "Item"}}}}
 			disabled := false
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(false))
-				sidebar.Sidebar(c, nodes, sidebar.Options{
-					TreeGuides: true, HideDisclosure: true, Disabled: disabled, SelectedID: "item",
-					ContentPadding: [4]float32{20, 0, 20, 0},
-				}).Width(300).Height(160)
-			}, 300, 160)
+			var data hostChanges
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(false))
+				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					data.track()
+					return nodes, sidebar.Options{
+						TreeGuides: true, HideDisclosure: true, Disabled: disabled, SelectedID: "item",
+						ContentPadding: [4]float32{20, 0, 20, 0},
+					}
+				}).Style(s.Width(300)).Style(s.Height(160))
+			}, testkit.WithoutTheme(), testkit.WithSize(300, 160)).Tester
 			tt.SetDirection(direction)
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Group")
 			if !ok {
@@ -313,26 +445,27 @@ func TestConnectedSidebarHeadingFeedbackAndMarkerGutter(t *testing.T) {
 			if markerX < 0 || markerX >= 300 || marker == rest {
 				t.Fatal("zero horizontal padding hid the current group marker")
 			}
-			tt.Move(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
 			hover := tt.Image().RGBAAt(int(x), int(y))
 			if hover == rest || tt.Image().RGBAAt(int(markerX), int(y)) != marker {
 				t.Fatal("hover must show a row surface without changing the group marker")
 			}
-			tt.Press(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
 			pressed := tt.Image().RGBAAt(int(x), int(y))
 			if pressed == rest || pressed == hover || nodes[0].Expanded {
 				t.Fatal("press feedback must be distinct before activation")
 			}
-			tt.Release(x, y)
+			tt.Release(ui.Point{X: x, Y: y})
 			if !nodes[0].Expanded {
 				t.Fatal("releasing the heading did not disclose the group")
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			disabled = true
+			data.publish()
 			tt.Frame()
 			disabledRest := tt.Image().RGBAAt(int(x), int(y))
-			tt.Move(x, y)
-			tt.ClickAt(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			if !nodes[0].Expanded || tt.Image().RGBAAt(int(x), int(y)) != disabledRest {
 				t.Fatal("disabled heading still reacts to pointer input")
 			}
@@ -344,25 +477,25 @@ func TestConnectedSidebarFullyClippedTitleKeepsTooltip(t *testing.T) {
 	const title = "A full conversation title"
 	const accessibleName = title + " · detail"
 	nodes := []sidebar.SidebarNode{{ID: "group", Label: "Group", Expanded: true, Children: []sidebar.SidebarNode{{ID: "item", Label: title}}}}
-	width := float32(155)
-	tt := ui.NewTester(func(c *ui.Context) {
-		sidebar.Sidebar(c, nodes, sidebar.Options{
+	width := ui.NewSignal(float32(155))
+	tt := testkit.New(t, func() {
+		sidebar.Sidebar(nodes, sidebar.Options{
 			TreeGuides: true,
 			Trailing: func(id string, row ui.Element) {
 				if id == "item" {
 					row.Label(accessibleName)
-					ui.Box(c).Width(56).Shrink(0)
+					ui.Box().Style(s.Width(56), s.NoShrink(true))
 				}
 			},
-		}).Width(width).Height(210)
-	}, 500, 210)
+		}).Style(s.Width(width)).Style(s.Height(210))
+	}, testkit.WithoutTheme(), testkit.WithSize(500, 210)).Tester
 	tt.Frame()
 	box, ok := tt.Find(title)
 	row, found := tt.AccessByRole(ui.RoleTreeItem, accessibleName)
 	if !ok || !found || box.W != 0 || row.Description != title {
 		t.Fatalf("fully clipped title lost its tooltip: box=%v description=%q", box, row.Description)
 	}
-	width = 500
+	width.Set(500)
 	tt.Frame()
 	tt.Frame()
 	row, _ = tt.AccessByRole(ui.RoleTreeItem, accessibleName)
@@ -378,12 +511,12 @@ func TestConnectedSidebarIconTrunkAlignment(t *testing.T) {
 				ID: "project", Label: "studio-app", Icon: icons.FolderOpen(), Expanded: true,
 				Children: []sidebar.SidebarNode{{ID: "conv", Label: "Conversation", Icon: icons.File()}},
 			}}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				sidebar.Sidebar(c, nodes, sidebar.Options{
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				sidebar.Sidebar(nodes, sidebar.Options{
 					TreeGuides: true, HideDisclosure: true, SelectedID: "conv", NeutralSelection: true,
-				}).Width(300).Height(180)
-			}, 300, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+				}).Style(s.Width(300)).Style(s.Height(180))
+			}, testkit.WithoutTheme(), testkit.WithSize(300, 180), testkit.WithReduceMotion(true)).Tester
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}
@@ -423,16 +556,16 @@ func TestConnectedSidebarGuideAlignmentAcrossTrees(t *testing.T) {
 			section := []sidebar.SidebarNode{{ID: "project", Label: "Section project", Icon: icons.FolderOpen(), Expanded: true, Section: true,
 				Children: []sidebar.SidebarNode{{ID: "child", Label: "Section child", Icon: icons.File()}},
 			}}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(true))
-				ui.Row(c).Children(func() {
+			tt := testkit.New(t, func() {
+				ui.Current().SetTheme(theme.Theme(true))
+				ui.Row().Children(func() {
 					options := sidebar.Options{TreeGuides: true, HideDisclosure: true, SelectedID: "child", NeutralSelection: true}
-					c.Key("plain")
-					sidebar.Sidebar(c, plain, options).Width(260).Height(180)
-					c.Key("section")
-					sidebar.Sidebar(c, section, options).Width(260).Height(180)
+
+					sidebar.Sidebar(plain, options).Style(s.Width(260)).Style(s.Height(180))
+
+					sidebar.Sidebar(section, options).Style(s.Width(260)).Style(s.Height(180))
 				})
-			}, 520, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, testkit.WithoutTheme(), testkit.WithSize(520, 180), testkit.WithReduceMotion(true)).Tester
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}
@@ -476,16 +609,16 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 					}},
 				}
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					c.SetTheme(app.Theme)
-					sidebar.Sidebar(c, nodes, sidebar.Options{
+				tt := testkit.New(t, func() {
+					ui.Current().SetTheme(app.Theme)
+					sidebar.Sidebar(nodes, sidebar.Options{
 						TreeGuides:       true,
 						HideDisclosure:   true,
 						NeutralSelection: true,
 						GuideRowHeight:   34,
 						SelectedID:       "buttons",
-					}).Width(320).Height(200).Background(app.Theme.Background)
-				}, 340, 220, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					}).Style(s.Width(320)).Style(s.Height(200)).Style(s.Background(app.Theme.Background))
+				}, testkit.WithoutTheme(), testkit.WithSize(340, 220), testkit.WithReduceMotion(true)).Tester
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
 				}
@@ -496,7 +629,7 @@ func TestConnectedSidebarSelectionOutweighsHoverAcrossThemes(t *testing.T) {
 					t.Fatalf("missing rows: sel=%v hov=%v", okS, okH)
 				}
 				// Hover the unselected sibling while Buttons stays selected.
-				tt.Move(hovRow.Bounds.X+hovRow.Bounds.W/2, hovRow.Bounds.Y+hovRow.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: hovRow.Bounds.X + hovRow.Bounds.W/2, Y: hovRow.Bounds.Y + hovRow.Bounds.H/2})
 				tt.Frame()
 
 				img := tt.Image()
@@ -544,17 +677,22 @@ func TestGuideTopologyAcrossCollapseAndRepaint(t *testing.T) {
 		{ID: "end", Label: "End"},
 	}}}
 	builds, paints := 0, 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	var data hostChanges
+	tt := testkit.New(t, func() {
 		builds++
-		ui.Column(c).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Column().Draw(func(p *ui.Painter, _ ui.Rect) {
 			paints++
-			p.After(20 * time.Millisecond)
+			p.RepaintAfter(20 * time.Millisecond)
 		}).Children(func() {
-			sidebar.Sidebar(c, nodes, sidebar.Options{TreeGuides: true, AnimateChanges: true}).Width(300).Height(300)
+			sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				data.track()
+				return nodes, sidebar.Options{TreeGuides: true, AnimateChanges: true}
+			}).Style(s.Width(300)).Style(s.Height(300))
 		})
-	}, 320, 320)
+	}, testkit.WithoutTheme(), testkit.WithSize(320, 320)).Tester
 	for _, expanded := range []bool{true, false, true} {
 		nodes[0].Children[0].Expanded = expanded
+		data.publish()
 		tt.Frame()
 		tt.Advance(2 * time.Second)
 		end, ok := tt.AccessByRole(ui.RoleTreeItem, "End")

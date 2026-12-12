@@ -1,5 +1,6 @@
 package sidebar
 
+import "github.com/egoist/mygo/ui"
 import "github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 
 // workspaceTreeAdapter provides zero-copy, zero-allocation access to a host's
@@ -88,8 +89,27 @@ type WorkspaceFilterState struct {
 	ViewMenuOpen        bool
 	FilterOpenOverrides map[string]*bool
 
+	revision      *ui.Signal[struct{}]
 	fallbackPrefs WorkspacePrefs
 	lastFilterSig sidebarcore.FilterSignature
+}
+
+// Invalidate publishes direct edits to the search, menu or preference fields.
+func (s *WorkspaceFilterState) Invalidate() {
+	if s != nil && s.revision != nil {
+		s.revision.Notify()
+	}
+}
+
+// Track subscribes a projection to edits from the toolbar and footer.
+func (s *WorkspaceFilterState) Track() {
+	if s == nil {
+		return
+	}
+	if s.revision == nil {
+		s.revision = ui.NewSignal(struct{}{}).OwnedWrite()
+	}
+	s.revision.Get()
 }
 
 func (s *WorkspaceFilterState) clearOverrides() {
@@ -109,6 +129,7 @@ func (s *WorkspaceFilterState) ClearSearch() {
 	s.SearchQuery = ""
 	s.SearchOpen = false
 	s.clearOverrides()
+	s.Invalidate()
 }
 
 // Reset clears inline search, closes the view menu, discards temporary
@@ -129,6 +150,7 @@ func (s *WorkspaceFilterState) ExpandAllOverrides() {
 		return
 	}
 	sidebarcore.ExpandAllOverrides(s.FilterOpenOverrides)
+	s.Invalidate()
 }
 
 // SessionNeedsAttention reports whether a non-exiting session currently needs

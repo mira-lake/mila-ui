@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -8,7 +9,7 @@ import (
 
 const sidebarChromeDefaultHeight float32 = 36
 
-func sidebarSeamColor(tok theme.Tokens) ui.Color {
+func sidebarSeamColor(tok theme.Tokens) s.Color {
 	if tok.HighContrast {
 		return tok.Border.Base
 	}
@@ -33,7 +34,7 @@ type HeaderOptions struct {
 	NoDrag bool
 	// Background optionally fills the header background. Zero alpha leaves it
 	// transparent so the enclosing sidebar surface shows through.
-	Background ui.Color
+	Background s.Color
 	// Label optionally names the header group for assistive technology.
 	Label string
 	// Leading renders optional reading-start content (such as a brand control).
@@ -45,8 +46,9 @@ type HeaderOptions struct {
 // Header renders a fixed-height skyline-aligned sidebar top chrome row with an
 // optional bottom seam border, leading slot, flexible draggable middle spacer,
 // and trailing actions slot.
-func Header(c *ui.Context, o HeaderOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func Header(o HeaderOptions) ui.Element {
+
+	tok := theme.TokensOf()
 	height := o.Height
 	if height <= 0 {
 		height = sidebarChromeDefaultHeight
@@ -56,13 +58,12 @@ func Header(c *ui.Context, o HeaderOptions) ui.Element {
 		padX = theme.SpaceTight
 	}
 
-	row := ui.Row(c).FillWidth().MinWidth(0).Height(height).Shrink(0).
-		Padding(0, padX).AlignItems(ui.Center).Gap(theme.SpaceMicro)
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.NoShrink(true), s.Padding(0, padX), s.Align(s.Center), s.Gap(theme.SpaceMicro))
 	if !o.HideBottomBorder {
-		row.BorderWidth(0, 0, theme.BorderWidthBase, 0).BorderColor(sidebarSeamColor(tok))
+		row.Style(s.BorderWidth(0, 0, theme.BorderWidthBase, 0), s.BorderColor(func() s.Color { return sidebarSeamColor(*tok.Get()) }))
 	}
-	if o.Background.A > 0 {
-		row.Background(o.Background)
+	if o.Background.IsSet() {
+		row.Style(s.Background(o.Background))
 	}
 	if o.Label != "" {
 		row.Label(o.Label)
@@ -70,20 +71,20 @@ func Header(c *ui.Context, o HeaderOptions) ui.Element {
 
 	row.Children(func() {
 		if o.Leading != nil {
-			c.Key("leading")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
+
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
 				o.Leading()
 			})
 		}
 
-		spacer := ui.Box(c.Key("spacer")).Grow(1).MinWidth(0).FillHeight()
+		spacer := ui.Box().Key("spacer").Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
 		if !o.NoDrag {
 			spacer.DragWindow()
 		}
 
 		if o.Trailing != nil {
-			c.Key("trailing")
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
+
+			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 				o.Trailing()
 			})
 		}
@@ -103,7 +104,7 @@ type FooterOptions struct {
 	HideTopDivider bool
 	// Background optionally fills the footer container background. Zero alpha
 	// leaves it transparent so the enclosing sidebar surface shows through.
-	Background ui.Color
+	Background s.Color
 	// Label optionally names the footer container for assistive technology.
 	Label string
 	// Content renders children inside the vertically centered footer band.
@@ -112,8 +113,9 @@ type FooterOptions struct {
 
 // Footer renders a theme-aware top divider above a fixed-height sidebar footer
 // band aligned horizontally with [NavRail]'s bottom band.
-func Footer(c *ui.Context, o FooterOptions) ui.Element {
-	tok := theme.TokensOf(c)
+func Footer(o FooterOptions) ui.Element {
+
+	tok := theme.TokensOf()
 	height := o.Height
 	if height <= 0 {
 		height = sidebarChromeDefaultHeight
@@ -123,23 +125,20 @@ func Footer(c *ui.Context, o FooterOptions) ui.Element {
 		padX = theme.SpaceTight
 	}
 
-	root := ui.Column(c).FillWidth().MinWidth(0).Shrink(0)
-	if o.Background.A > 0 {
-		root.Background(o.Background)
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true))
+	if o.Background.IsSet() {
+		root.Style(s.Background(o.Background))
 	}
 	if o.Label != "" {
 		root.Label(o.Label)
 	}
 	root.Children(func() {
 		if !o.HideTopDivider {
-			c.Key("divider")
-			divider.Divider(c, divider.Options{
-				Hairline: tok.Mode != theme.AppearanceLight,
-			})
+
+			railDivider(tok, false)
 		}
-		c.Key("band")
-		band := ui.Row(c).FillWidth().MinWidth(0).Height(height).Shrink(0).
-			Padding(0, padX).AlignItems(ui.Center)
+
+		band := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height), s.NoShrink(true), s.Padding(0, padX), s.Align(s.Center))
 		if o.Content != nil {
 			band.Children(func() {
 				o.Content()
@@ -147,4 +146,10 @@ func Footer(c *ui.Context, o FooterOptions) ui.Element {
 		}
 	})
 	return root
+}
+
+func railDivider(tok ui.Reader[*theme.Tokens], decorative bool) {
+	ui.DynamicOn(func() bool { return tok.Get().Mode != theme.AppearanceLight }, func(hairline bool) {
+		divider.Divider(divider.Options{Hairline: hairline, Decorative: decorative})
+	})
 }

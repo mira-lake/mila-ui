@@ -1,8 +1,9 @@
 package sidebar
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,95 +23,13 @@ func connectedTopGroupMargin(guideRowHeight float32) float32 {
 	return connectedTopGroupBaseMargin + guideRowHeight - guideRowBaseHeight
 }
 
-// Only handles cross the build/paint boundary. Their committed geometry keeps
-// the rails attached during native disclosure, scrolling and row removal.
 type guideRow struct {
-	handle               *ui.Handle
-	bounds               ui.Rect
-	depth                int
-	childStart, childEnd int
-	target               guideTarget
-	trunkInset           float32
-	trunk, elbow, marker float32
-	group, current       bool
-}
-
-// Guide rows reuse ordinal geometry slots and backing buffers as branches expand and collapse.
-type guideHandles struct {
-	lastRows      int
-	pass          uint64
-	pool          *handlepool.Pool
-	slots         []*ui.Handle
-	rows          []guideRow
-	children      []int
-	activeElbows  map[uint64]uint64
-	activeMarkers map[uint64]uint64
-	activeTrunks  map[uint64]activeGuideTrunk
-}
-
-func (h *guideHandles) slot(c *ui.Context, index int) *ui.Handle {
-	if index == len(h.slots) {
-		handle := handlepool.For(c).Take()
-		h.slots = append(h.slots, &handle)
-	}
-	return h.slots[index]
-}
-
-// pruneStale removes animation entries for rows that were not built during pass.
-func (h *guideHandles) pruneStale(pass uint64) {
-	for id, seen := range h.activeElbows {
-		if seen != pass {
-			delete(h.activeElbows, id)
-		}
-	}
-	for id, seen := range h.activeMarkers {
-		if seen != pass {
-			delete(h.activeMarkers, id)
-		}
-	}
-	for id, entry := range h.activeTrunks {
-		if entry.pass != pass {
-			delete(h.activeTrunks, id)
-		}
-	}
-}
-
-// clearActive drops guide animation and scratch state when tree guides turn off.
-func (h *guideHandles) clearActive() {
-	if len(h.rows) > 0 {
-		clear(h.rows)
-		h.rows = h.rows[:0]
-	}
-	if len(h.children) > 0 {
-		h.children = h.children[:0]
-	}
-	h.lastRows = 0
-	if len(h.activeElbows) > 0 {
-		clear(h.activeElbows)
-	}
-	if len(h.activeMarkers) > 0 {
-		clear(h.activeMarkers)
-	}
-	if len(h.activeTrunks) > 0 {
-		clear(h.activeTrunks)
-	}
-}
-
-// Close returns the geometry slots when the sidebar unmounts.
-func (h *guideHandles) Close() error {
-	if h.pool != nil {
-		for _, handle := range h.slots {
-			h.pool.Put(*handle)
-		}
-	}
-	h.slots = nil
-	clear(h.rows)
-	h.rows = nil
-	h.children = nil
-	h.activeElbows = nil
-	h.activeMarkers = nil
-	h.activeTrunks = nil
-	return nil
+	id                               string
+	bounds                           ui.Rect
+	depth, childStart, childEnd      int
+	target                           guideTarget
+	trunkInset, trunk, elbow, marker float32
+	group, current                   bool
 }
 
 func connectedRowPillRect(r ui.Rect, depth int, rtl bool) ui.Rect {
@@ -127,92 +46,130 @@ func connectedRowPillRect(r ui.Rect, depth int, rtl bool) ui.Rect {
 	return ui.Rect{X: r.X + inset, Y: r.Y, W: r.W - inset, H: r.H}
 }
 
-func styleConnectedRow(c *ui.Context, row ui.Element, depth int, height float32, interactive, selected bool, tok theme.Tokens) ui.Color {
-	radius := tok.Radius.Control
-	rtl := c.Direction() == ui.RightToLeft
-	row.FillWidth().MinWidth(0).Height(height).Shrink(0).AlignItems(ui.Center).
-		Padding(0, 16).PaddingStart(float32(depth) * connectedIndent).Gap(connectedRowGap).Radius(radius).Background(ui.Transparent).FocusRing(false)
-	hovered := interactive && row.Hovered()
-	pressed := interactive && row.Pressed()
-	if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
-		bg := ui.Transparent
-		if tok.Traits.FlatRestingSurfaces {
-			bg = tok.Surface.Canvas
-			row.Background(bg)
+func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Signal[bool]) {
+	row := r.el
+	c := ui.Current()
+	ui.Effect(func() {
+		item()
+		hover.Get()
+		press.Get()
+		row.FocusVisible()
+		c.Direction()
+		v.tokens.Get()
+		row.Repaint()
+	})
+	row.Draw(func(p *ui.Painter, rect ui.Rect) {
+		if !row.Valid() {
+			return
 		}
-		if row.FocusVisible() {
-			ring := tok.Focus
-			row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-					p.Stroke(pr, ring.Ring, radius, ring.Width)
+		it := ui.Untrack(item)
+		n := it.node()
+		o := v.source.Peek().o
+		tok := theme.TokensPtrFor(p.Theme())
+		rtl := c.Direction() == ui.RightToLeft
+		selected := it.selected
+		interactive := !it.disabled && !p.Disabled() && (!n.Fixed || n.Selectable)
+		hovered, pressed := interactive && hover.Peek(), interactive && press.Peek()
+		if !o.TreeGuides {
+			if !n.Fixed {
+				p.Fill(rect, navrow.Fill(*tok, selected, hovered, pressed), tok.Radius.Control)
+			}
+			return
+		}
+		pr := connectedRowPillRect(rect, it.depth, rtl)
+		if pr.W <= 0 {
+			return
+		}
+		if tok.Traits.FlatRestingSurfaces || tok.Traits.StrokeElevation {
+			if tok.Traits.FlatRestingSurfaces {
+				p.Fill(rect, tok.Surface.Canvas, 0)
+			}
+			if tok.Traits.StrokeElevation && !row.FocusVisible() {
+				var edge s.Color
+				switch {
+				case selected && pressed:
+					edge = tok.Text.Primary
+				case selected && hovered:
+					edge = tok.Text.Secondary
+				case selected:
+					edge = tok.Selection.Border
+				case pressed:
+					edge = tok.Border.Strong
+				case hovered:
+					edge = tok.Border.Subtle
 				}
-			})
-			return bg
+				if edge.IsSet() {
+					p.Border(pr, edge, 1, tok.Radius.Control)
+				}
+			}
+			return
 		}
-		if tok.Traits.StrokeElevation {
-			var edge ui.Color
-			switch {
-			case selected && pressed:
-				edge = tok.Text.Primary
-			case selected && hovered:
-				edge = tok.Text.Secondary
-			case selected:
-				edge = tok.Selection.Border
-			case pressed:
-				edge = tok.Border.Strong
-			case hovered:
-				edge = tok.Border.Subtle
-			}
-			if edge.A != 0 {
-				row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-						p.Stroke(pr, edge, radius, 1)
-					}
-				})
-			}
+		fill := s.Transparent
+		switch {
+		case selected && pressed:
+			fill = tok.Selection.SurfacePressed
+		case selected && hovered:
+			fill = tok.Selection.SurfaceHover
+		case selected:
+			fill = tok.Selection.Surface
+		case pressed:
+			fill = tok.Surface.Pressed.Mix(tok.Surface.Base, .28)
+		case hovered:
+			fill = tok.Surface.Hover.Mix(tok.Surface.Base, .5)
 		}
-		return bg
-	}
-	fill := ui.Transparent
-	switch {
-	case selected && pressed:
-		fill = tok.Selection.SurfacePressed
-	case selected && hovered:
-		fill = tok.Selection.SurfaceHover
-	case selected:
-		fill = tok.Selection.Surface
-	case pressed:
-		fill = tok.Surface.Pressed.Mix(tok.Surface.Base, 0.28)
-	case hovered:
-		fill = tok.Surface.Hover.Mix(tok.Surface.Base, 0.50)
-	}
-	if fill.A != 0 {
-		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-				p.Fill(pr, fill, radius)
-			}
-		})
-	}
-	if row.FocusVisible() {
-		ring := tok.Focus
-		row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if pr := connectedRowPillRect(r, depth, rtl); pr.W > 0 {
-				p.Stroke(pr, ring.Ring, radius, ring.Width)
-			}
-		})
-	}
-	return fill
+		p.Fill(pr, fill, tok.Radius.Control)
+	})
+	row.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+		if !row.Valid() {
+			return
+		}
+		it := ui.Untrack(item)
+		tok := theme.TokensPtrFor(p.Theme())
+		if v.source.Peek().o.TreeGuides {
+			rect = connectedRowPillRect(rect, it.depth, c.Direction() == ui.RightToLeft)
+		} else if tok.Traits.StrokeElevation {
+			navrow.PaintBlack(p, rect, *tok, tok.Radius.Control, row.FocusVisible(), it.selected)
+			return
+		}
+		if row.FocusVisible() && rect.W > 0 {
+			navrow.PaintFocus(p, rect, *tok, tok.Radius.Control)
+		}
+	})
 }
 
-func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []int, tok theme.Tokens) {
-	rtl := c.Direction() == ui.RightToLeft
-	base, strong, mark := tok.Border.Hairline, tok.Border.Strong, tok.Selection.Mark
-	root.DrawOver(func(p *ui.Painter, _ ui.Rect) {
+func (v *navView) drawGuides() {
+	c := ui.Current()
+	ui.Effect(func() { v.model.Get(); c.Direction(); v.tokens.Get(); v.tree.Repaint() })
+	v.tree.DrawOver(func(p *ui.Painter, rect ui.Rect) {
+		if !v.tree.Valid() {
+			return
+		}
+		model := v.model.Peek()
+		rows, children := model.guides, model.children
+		if len(rows) == 0 {
+			return
+		}
+		rtl := c.Direction() == ui.RightToLeft
+		tok := theme.TokensPtrFor(p.Theme())
+		base, strong, mark := tok.Border.Hairline, tok.Border.Strong, tok.Selection.Mark
 		vis := p.Visible()
 		cullY := vis.H > 0
 		visTop, visBottom := vis.Y, vis.Y+vis.H
 		for i := range rows {
-			rows[i].bounds = rows[i].handle.Bounds(c)
+			r := v.rows[rows[i].id]
+			if r == nil || !r.el.Valid() {
+				return
+			}
+			// Follow the row's displayed position, including a moving
+			// disclosure parent. The tree painter applies its own pose.
+			x, y, ok := v.tree.WindowToLocal(r.el.LocalToWindow(0, 0))
+			if !ok {
+				return
+			}
+			b := r.el.LayoutBounds()
+			b.X, b.Y = rect.X+x, rect.Y+y
+			rows[i].bounds = b
+			rows[i].trunk, rows[i].elbow, rows[i].marker = r.trunk.Peek(), r.elbow.Peek(), r.marker.Peek()
 		}
 		xAt := func(i int, inset float32) float32 {
 			r := rows[i].bounds
@@ -226,15 +183,15 @@ func drawTreeGuides(c *ui.Context, root ui.Element, rows []guideRow, children []
 			r := rows[i].bounds
 			return r.Y + r.H/2
 		}
-		vertical := func(x, y, end, width float32, ink ui.Color) {
+		vertical := func(x, y, end, width float32, ink s.Color) {
 			if end > y {
 				p.Fill(ui.Rect{X: x - width/2, Y: y, W: width, H: end - y}, ink, 0)
 			}
 		}
-		horizontal := func(x, end, y, width float32, ink ui.Color) {
+		horizontal := func(x, end, y, width float32, ink s.Color) {
 			p.Fill(ui.Rect{X: min(x, end), Y: y - width/2, W: max(x, end) - min(x, end), H: width}, ink, 0)
 		}
-		marker := func(i int, ink ui.Color) {
+		marker := func(i int, ink s.Color) {
 			y := center(i)
 			if cullY && (y+6 < visTop || y-6 > visBottom) {
 				return
