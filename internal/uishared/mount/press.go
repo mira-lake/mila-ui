@@ -12,6 +12,7 @@ type PressGuard struct {
 	host           *paintutil.HostProbe
 	disabled       func() bool
 	generation     func() uint64
+	capture        func() func() bool
 	alive, blocked bool
 	pointer, space press
 }
@@ -19,6 +20,7 @@ type PressGuard struct {
 type press struct {
 	active, focused, released bool
 	edges, generation         uint64
+	valid                     func() bool
 }
 
 // GuardPress tracks pointer and Space gestures independently. Both can be
@@ -74,17 +76,21 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 }
 
 func (g *PressGuard) begin(btn ui.Element) press {
-	ui.Flush()
-	return press{
-		active: true, focused: ui.Untrack(btn.Focused),
-		edges: g.host.DisabledEdges(), generation: g.current(),
+	owner := g.current()
+	p := press{
+		active: !g.unavailable(), focused: ui.Untrack(btn.Focused),
+		edges: g.host.DisabledEdges(), generation: owner,
 	}
+	if p.active && g.capture != nil {
+		p.valid = g.capture()
+	}
+	return p
 }
 
 func (g *PressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
-	ui.Flush()
-	g.blocked = !p.active || !released || p.edges != g.host.DisabledEdges() ||
-		p.generation != g.current() || p.focused && !ui.Untrack(btn.Focused) || g.unavailable()
+	g.blocked = !p.active || !released || p.generation != g.current() ||
+		p.edges != g.host.DisabledEdges() || p.focused && !ui.Untrack(btn.Focused) ||
+		g.unavailable() || p.valid != nil && !p.valid()
 	if g.blocked {
 		c.Post(g.ClearBlocked)
 	}
@@ -94,6 +100,9 @@ func (g *PressGuard) current() uint64 {
 	if g.generation == nil {
 		return 0
 	}
+	// Only watched owners need pending publications. Flushing a direct
+	// target mid-event can reorder the row under the pointer.
+	ui.Flush()
 	return g.generation()
 }
 

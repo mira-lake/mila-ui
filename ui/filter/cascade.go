@@ -312,67 +312,12 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						})
 					})
 
-					leafBlocked := mount.GuardSelfRelease(leaf, env.probe)
-					leafAlive := true
-					ui.OnCleanup(func() { leafAlive = false })
-					var pressStamp sourceStamp
-					var pressConds []Condition
-					var pressByPointer bool
-					var clearSeq uint64
-					leaf.OnPointer(func(ev ui.PointerEvent) {
-						switch ev.Kind {
-						case ui.PointerPress:
-							clearSeq++
-							if ev.Button == 0 {
-								pressByPointer = true
-								pressStamp = env.captureSource()
-								pressConds = cloneConditions(ui.Untrack(env.readConditions))
-							} else {
-								pressByPointer = false
-							}
-						case ui.PointerRelease:
-							if ev.Button != 0 {
-								pressByPointer = false
-								return
-							}
-							clearSeq++
-							seq := clearSeq
-							env.c.Post(func() {
-								if leafAlive && clearSeq == seq {
-									pressByPointer = false
-								}
-							})
-						case ui.PointerCancel:
-							clearSeq++
-							pressByPointer = false
-						}
-					})
-					leaf.OnKey(func(ui.KeyEvent) bool {
-						clearSeq++
-						pressByPointer = false
-						return false
-					})
+					leafBlocked := mount.GuardTargetRelease(leaf, env.probe, env.captureConditions)
 					leaf.OnClick(func() {
-						byPtr := pressByPointer
-						stamp := pressStamp
-						wantConds := pressConds
-						pressByPointer = false
-						clearSeq++
-						addEl := env.addSlot.Peek()
-						if leafBlocked() || !addEl.Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !ui.Untrack(env.canChange) {
+						if leafBlocked() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !ui.Untrack(env.canChange) {
 							return
 						}
-						if byPtr {
-							if !env.sourceMatches(stamp) || !conditionsEqual(ui.Untrack(env.readConditions), wantConds) {
-								return
-							}
-						} else {
-							stamp = env.captureSource()
-							if !env.sourceMatches(env.menuOpenStamp) {
-								return
-							}
-						}
-						env.chooseValueByID(fieldID, optionID, stamp)
+						env.chooseValueByID(fieldID, optionID, env.menuOpenStamp)
 					})
 				})
 			}, subPlace)

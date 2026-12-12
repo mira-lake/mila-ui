@@ -143,6 +143,14 @@ func (env *filterEnv) captureSource() sourceStamp {
 	}
 }
 
+func (env *filterEnv) captureConditions() func() bool {
+	stamp := env.captureSource()
+	conditions := cloneConditions(ui.Untrack(env.readConditions))
+	return func() bool {
+		return env.sourceMatches(stamp) && conditionsEqual(ui.Untrack(env.readConditions), conditions)
+	}
+}
+
 func (env *filterEnv) sourceMatches(stamp sourceStamp) bool {
 	if !env.alive || env.s != stamp.st {
 		return false
@@ -854,62 +862,12 @@ func buildEditor(
 					}
 				})
 
-				clearBlocked := mount.GuardSelfRelease(clearBtn, env.probe)
-				clearAlive := true
-				ui.OnCleanup(func() { clearAlive = false })
-				var pressStamp sourceStamp
-				var pressConds []Condition
-				var pressByPointer bool
-				var clearSeq uint64
-				clearBtn.OnPointer(func(ev ui.PointerEvent) {
-					switch ev.Kind {
-					case ui.PointerPress:
-						clearSeq++
-						if ev.Button == 0 {
-							pressByPointer = true
-							pressStamp = env.captureSource()
-							pressConds = cloneConditions(ui.Untrack(env.readConditions))
-						} else {
-							pressByPointer = false
-						}
-					case ui.PointerRelease:
-						if ev.Button != 0 {
-							pressByPointer = false
-							return
-						}
-						clearSeq++
-						seq := clearSeq
-						c.Post(func() {
-							if clearAlive && clearSeq == seq {
-								pressByPointer = false
-							}
-						})
-					case ui.PointerCancel:
-						clearSeq++
-						pressByPointer = false
-					}
-				})
-				clearBtn.OnKey(func(ui.KeyEvent) bool {
-					clearSeq++
-					pressByPointer = false
-					return false
-				})
+				clearBlocked := mount.GuardTargetRelease(clearBtn, env.probe, env.captureConditions)
 				clearBtn.OnClick(func() {
-					byPtr := pressByPointer
-					stamp := pressStamp
-					wantConds := pressConds
-					pressByPointer = false
-					clearSeq++
 					if clearBlocked() || env.isDisabledNow() || !ui.Untrack(env.canChange) {
 						return
 					}
-					if byPtr {
-						if !env.sourceMatches(stamp) || !conditionsEqual(ui.Untrack(env.readConditions), wantConds) {
-							return
-						}
-					} else {
-						stamp = env.captureSource()
-					}
+					stamp := env.captureSource()
 					env.emit(nil, env.resolvedLabels().Clear, filtercore.ConditionKey{}, stamp)
 				})
 			})

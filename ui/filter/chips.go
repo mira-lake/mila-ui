@@ -244,68 +244,24 @@ func renderFilterChips(env *filterEnv) {
 					env.unregisterRemoveButton(key, removeBtn)
 				})
 
-				releaseBlocked := mount.GuardSelfRelease(removeBtn, env.probe)
-				btnAlive := true
-				ui.OnCleanup(func() { btnAlive = false })
-				var pressStamp sourceStamp
-				var pressCond Condition
-				var pressCondOK bool
-				var pressByPointer bool
-				var clearSeq uint64
-				removeBtn.OnPointer(func(ev ui.PointerEvent) {
-					switch ev.Kind {
-					case ui.PointerPress:
-						clearSeq++
-						if ev.Button == 0 {
-							pressByPointer = true
-							pressStamp = env.captureSource()
-							pressCond, pressCondOK = conditionByKey(ui.Untrack(env.readConditions), key)
-						} else {
-							pressByPointer = false
+				releaseBlocked := mount.GuardTargetRelease(removeBtn, env.probe, func() func() bool {
+					stamp := env.captureSource()
+					want, found := conditionByKey(ui.Untrack(env.readConditions), key)
+					// Reordering or editing the value preserves the same chip.
+					field := want.Field
+					return func() bool {
+						if !found || !env.sourceMatches(stamp) {
+							return false
 						}
-					case ui.PointerRelease:
-						if ev.Button != 0 {
-							pressByPointer = false
-							return
-						}
-						clearSeq++
-						seq := clearSeq
-						env.c.Post(func() {
-							if btnAlive && clearSeq == seq {
-								pressByPointer = false
-							}
-						})
-					case ui.PointerCancel:
-						clearSeq++
-						pressByPointer = false
+						live, ok := conditionByKey(ui.Untrack(env.readConditions), key)
+						return ok && live.Field == field
 					}
 				})
-				removeBtn.OnKey(func(ui.KeyEvent) bool {
-					clearSeq++
-					pressByPointer = false
-					return false
-				})
 				removeBtn.OnClick(func() {
-					byPtr := pressByPointer
-					stamp := pressStamp
-					wantCond := pressCond
-					wantOK := pressCondOK
-					pressByPointer = false
-					clearSeq++
 					if releaseBlocked() || env.isDisabledNow() || !ui.Untrack(env.canChange) {
 						return
 					}
-					if byPtr {
-						if !env.sourceMatches(stamp) || !wantOK {
-							return
-						}
-						liveCond, ok := conditionByKey(ui.Untrack(env.readConditions), key)
-						if !ok || liveCond.ID != wantCond.ID || liveCond.Field != wantCond.Field {
-							return
-						}
-					} else {
-						stamp = env.captureSource()
-					}
+					stamp := env.captureSource()
 					cd := ui.Untrack(func() filtercore.Chip {
 						c, _, _ := readChip()
 						return c

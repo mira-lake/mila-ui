@@ -104,6 +104,35 @@ func TestDestructivePressStaysWithConditionSource(t *testing.T) {
 	}
 }
 
+func TestFilterPressSurvivesUnrelatedKeyButNotOwnerChange(t *testing.T) {
+	for _, name := range []string{"Clear all", "Remove Project: Atlas"} {
+		t.Run(name, func(t *testing.T) {
+			host, h := newConditionHost(t, filter.ClickMenu)
+			h.MustFocus(name)
+			h.KeyPress(0, ui.KeySpace)
+			host.update(h, "scope")
+			h.KeyRelease(0, ui.KeySpace)
+			if host.changes != 0 || len(host.values.Peek()) != 1 {
+				t.Fatalf("Space changed a replacement source: changes=%d", host.changes)
+			}
+			pt := access(t, h.Tester, ui.RoleButton, name).Bounds.Center()
+			h.Press(pt, 0)
+			host.update(h, "revision")
+			h.Key(0, ui.KeyF7)
+			h.Release(pt)
+			if host.changes != 0 || len(host.values.Peek()) != 1 {
+				t.Fatalf("unrelated key allowed a stale press: changes=%d", host.changes)
+			}
+			h.Press(pt, 0)
+			h.Key(0, ui.KeyF7)
+			h.Release(pt)
+			if host.changes != 1 || len(host.values.Peek()) != 0 {
+				t.Fatalf("fresh pointer press after Space: changes=%d", host.changes)
+			}
+		})
+	}
+}
+
 func TestMenuPressStaysWithConditionSource(t *testing.T) {
 	for _, menu := range menuVariants {
 		for _, change := range []string{"scope", "revision", "values", "state", "reopen", "equal snapshot"} {

@@ -16,6 +16,7 @@ func TestPublicAPIContractFixtures(t *testing.T) {
 	}
 	fixtureTracks(t, `import (
  sdk "github.com/egoist/mygo/ui"
+ readers "github.com/mira-lake/mila-ui/internal/uishared/readers"
  b "github.com/mira-lake/mila-ui/ui/button"
  th "github.com/mira-lake/mila-ui/ui/theme"
  )
@@ -213,6 +214,21 @@ func TestPublicAPIContractFixtures(t *testing.T) {
    return st==nil
   })
  }
+ func StateValue(s *State, o Options) sdk.Element {
+  read:=readers.Value(s, o.StateFunc)
+  if st:=read();st==nil{return sdk.Element{}}
+  return sdk.Row()
+ }
+ func Overridden(s *State) sdk.Element {
+  read:=readers.Value(s, func()*State{return &retained})
+  if read()==nil{return sdk.Element{}}
+  return sdk.Row()
+ }
+ func ReaderOnly(s *State) sdk.Element {
+  read:=readers.Value(s, nil)
+  if read==nil{return sdk.Element{}}
+  return sdk.Row()
+ }
  func UnrelatedReader(s *State) sdk.Element {
   read:=func()*State{return &retained}
   st:=read()
@@ -308,8 +324,8 @@ func TestPublicAPIContractFixtures(t *testing.T) {
 			if c.guarded && !c.observesNil {
 				t.Errorf("%s lost its nil check", c.key)
 			}
-			if c.key == "fixture.UnrelatedReader" && c.observesNil {
-				t.Error("an unrelated reader satisfied the nil contract")
+			if (c.key == "fixture.UnrelatedReader" || c.key == "fixture.ReaderOnly" || c.key == "fixture.Overridden") && c.observesNil {
+				t.Errorf("%s satisfied the nil contract without checking the state", c.key)
 			}
 		}
 		checkGateBudget(t, got, map[string][4]int{
@@ -323,6 +339,7 @@ func TestPublicAPIContractFixtures(t *testing.T) {
 			"fixture.ChildrenOnly": {1, 1, 0, 0}, "fixture.StaticChild": {1, 1, 0, 0},
 			"fixture.Bound": {0, 1, 1, 0}, "fixture.Unrelated": {0, 1, 0, 0}, "fixture.Late": {0, 1, 0, 0}, "fixture.ReadState": {0, 1, 0, 0},
 			"fixture.Signal": {0, 1, 0, 0}, "fixture.Dynamic": {0, 1, 0, 0}, "fixture.BadReaderBox": {0, 1, 0, 1},
+			"fixture.StateValue": {0, 1, 0, 0}, "fixture.ReaderOnly": {0, 0, 0, 0}, "fixture.Overridden": {0, 0, 0, 0},
 			"fixture.BadSignalBinding": {1, 1, 0, 0}, "fixture.UnrelatedReader": {0, 0, 0, 0},
 			"fixture.Reactive": {0, 1, 1, 0}, "fixture.Input": {0, 1, 0, 0},
 			"fixture.Blank": {0, 0, 0, 0}, "fixture.Unnamed": {0, 0, 0, 0},

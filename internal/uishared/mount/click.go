@@ -98,6 +98,12 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 // GuardSelfRelease checks the element's own disabled state as well as its
 // host. The returned function consumes a rejected release once.
 func GuardSelfRelease(el ui.Element, probe *paintutil.HostProbe) func() bool {
+	return GuardTargetRelease(el, probe, nil)
+}
+
+// GuardTargetRelease additionally snapshots the target at each pointer or
+// Space press. Its predicate checks that same target at release.
+func GuardTargetRelease(el ui.Element, probe *paintutil.HostProbe, capture func() func() bool) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
@@ -105,5 +111,10 @@ func GuardSelfRelease(el ui.Element, probe *paintutil.HostProbe) func() bool {
 	guard := GuardPress(el, probe, nil, func() bool {
 		return paintutil.DisabledNow(el, sentinel)
 	})
+	if capture != nil {
+		guard.capture = capture
+		// After focus moves, Space is canceled and its key-up goes elsewhere.
+		el.OnFocusLeave(func() { guard.space = press{} })
+	}
 	return guard.consumeBlocked
 }
