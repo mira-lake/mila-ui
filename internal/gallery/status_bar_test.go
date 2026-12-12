@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -31,7 +32,7 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/StatusBar-01")
 	*s.documentState().collapsed(statusBarID) = false
-	tt := ui.NewTester(s.View, 1100, 820)
+	tt := newGalleryTester(t, s.View, 1100, 820)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -61,10 +62,45 @@ func TestStatusBarGalleryRegistrationAndInteraction(t *testing.T) {
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// Simulate live incident button updates segments in place.
+	// Simulate a live incident.
 	mustClick(t, tt, statusBarCopy("en", "BtnIncident"))
-	if s.StatusBars.Form.incidentStep != 1 {
-		t.Fatalf("expected incidentStep=1, got %d", s.StatusBars.Form.incidentStep)
+	if s.StatusBars.Form.incidentStep != 1 || !tt.HasText("87.8% uptime") {
+		t.Fatalf("incident step=%d, uptime display %v", s.StatusBars.Form.incidentStep, tt.Texts())
+	}
+}
+
+func TestStatusBarDemoLiveSettings(t *testing.T) {
+	var d statusBarDemo
+	var code *ui.Memo[string]
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			renderStatusBarShowcase(&d)
+			d.settings()
+		})
+		code = ui.NewMemo(func() string { return statusBarUsageCode(&d) })
+	}, 1100, 800, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	before := code.Peek()
+	mustClick(t, tt, statusBarCopy("en", "OptBlockStyle"))
+	if code.Peek() == before || !strings.Contains(code.Peek(), "status.BarStyleBlock") {
+		t.Fatal("the style control did not update the example")
+	}
+	mustClick(t, tt, statusBarCopy("en", "BtnIncident"))
+	if !tt.HasText("87.8% uptime") {
+		t.Fatal("incident did not update uptime")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText("可用率 87.8%") || !strings.Contains(code.Peek(), "可用率 %.1f%%") {
+		t.Fatal("locale change lost the incident or left stale source")
+	}
+	tt.SetLocale("en")
+	mustClick(t, tt, statusBarCopy("en", "BtnRecover"))
+	if !tt.HasText("100.0% uptime") {
+		t.Fatal("recovery did not update uptime")
+	}
+	mustClick(t, tt, statusBarCopy("en", "BtnReset"))
+	if !tt.HasText("91.1% uptime") {
+		t.Fatal("reset did not restore uptime")
 	}
 }
 
@@ -76,7 +112,7 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	if allocs := testing.AllocsPerRun(50, func() { _ = statusBarUsageCode(&d) }); allocs != 0 {
 		t.Fatalf("statusBarUsageCode allocated when unchanged: %g", allocs)
 	}
-	d.BlockStyle = true
+	d.BlockStyle.Set(true)
 	secondCode := statusBarUsageCode(&d)
 	if secondCode == firstCode || !strings.Contains(secondCode, "status.BarStyleBlock") {
 		t.Fatalf("statusBarUsageCode did not invalidate on BlockStyle toggle:\n%s", secondCode)
@@ -116,11 +152,11 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 	captureTooltip := func(app *theme.Appearance, barLabel string) (*image.RGBA, ui.Rect) {
 		var local statusBarDemo
 		local.init("en")
-		local.ReduceMotion = true
-		tt := ui.NewTester(func(c *ui.Context) {
-			theme.Adopt(c, app)
-			ui.Column(c).Fill().Background(ui.RGB(230, 80, 40)).Padding(64, 24).Children(func() {
-				renderStatusBarCustomAndModes(c, &local)
+		local.ReduceMotion.Set(true)
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.RGB(230, 80, 40)), style.Padding(64, 24)).Children(func() {
+				renderStatusBarCustomAndModes(&local)
 			})
 		}, 900, 720)
 		tt.SetLocale("en")
@@ -129,7 +165,7 @@ func TestStatusBarCachingAndAppearanceInvalidation(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing bar plot %q", barLabel)
 		}
-		tt.Move(plot.Bounds.X+plot.Bounds.W*0.5, plot.Bounds.Y+plot.Bounds.H*0.5)
+		tt.MoveTo(ui.Point{X: plot.Bounds.X + plot.Bounds.W*0.5, Y: plot.Bounds.Y + plot.Bounds.H*0.5})
 		tt.Advance(250 * time.Millisecond)
 		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
 		if !ok || tip.Bounds.W <= 8 || tip.Bounds.H <= 8 {

@@ -8,15 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func assertTimerReadingCurrent(t *testing.T, tt *ui.Tester, index int, d *timerDemo) {
+func assertTimerReadingCurrent(t *testing.T, tt *ui.Tester, index int, d *timerDemo, now time.Time) {
 	t.Helper()
-	elapsed := d.elapsed(tt.Now())
+	elapsed := d.clock.Peek().elapsed(now)
 	if index == 5 {
-		remaining := max(0, d.Total-elapsed)
+		remaining := max(0, d.Total.Peek()-elapsed)
 		seconds := (remaining + time.Second - 1) / time.Second
 		want := timer.FormatDuration(seconds*time.Second, timer.Clock)
 		if !tt.HasText(want) {
@@ -40,7 +41,7 @@ func TestTimerViewportStopsAndResumes(t *testing.T) {
 			for _, width := range []int{390, 1280} {
 				t.Run(fmt.Sprintf("%d/module=%t/%d", index, module, width), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly = true
 					location := fmt.Sprintf("#components/Timer-%02d", index+1)
 					if module {
@@ -51,60 +52,63 @@ func TestTimerViewportStopsAndResumes(t *testing.T) {
 						*s.documentState().collapsed("go-code") = false
 					}
 					builds := 0
-					tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, width, 640)
-					var scroll *ui.ScrollState
+					var now func() time.Time
+					tt := newGalleryTester(t, func() { now = ui.Current().Now; builds++; s.View() }, float32(width), 640)
+
+					var doc *documentState
 					d := &s.Timers.Forms[index]
 					if module {
-						scroll = &s.moduleDocumentState(s.Browser.Module).Scroll
+						doc = s.moduleDocumentState(s.Browser.Module)
 						d = &s.Timers.Modules[index]
-						scroll.Y = scroll.MaxY
+						doc.Scroll.ScrollTo(0, doc.Scroll.MaxY())
 					} else {
-						scroll = &s.documentState().Scroll
+						doc = s.documentState()
 					}
 					tt.Frame()
 					tt.Advance(time.Second)
+					d.ensure()
 					if index == 5 {
-						d.Total = time.Minute
+						d.Total.Set(time.Minute)
 					}
-					d.Phase, d.Started = timer.Running, tt.Now()
+					d.clock.Set(timerClock{Phase: timer.Running, Started: now()})
 					tt.Frame()
 					tt.Advance(1100 * time.Millisecond)
-					assertTimerReadingCurrent(t, tt, index, d)
-					visibleY := scroll.Y
+					assertTimerReadingCurrent(t, tt, index, d, now())
+					visibleY := doc.Scroll.Y()
 					if module {
-						scroll.Y = 0
+						doc.Scroll.ScrollTo(0, 0)
 					} else {
-						scroll.Y = scroll.MaxY
+						doc.Scroll.ScrollTo(0, doc.Scroll.MaxY())
 					}
 					tt.Frame()
 					tt.Advance(time.Second)
 					before := builds
 					tt.Advance(3 * time.Second)
-					if builds != before || tt.FramePending() {
+					if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 						t.Fatalf("offscreen timer kept rebuilding: %d -> %d", before, builds)
 					}
-					if d.Phase != timer.Running {
+					if d.clock.Peek().Phase != timer.Running {
 						t.Fatal("visibility paused the clock model")
 					}
-					scroll.Y = visibleY
+					doc.Scroll.ScrollTo(0, visibleY)
 					tt.Frame()
 					tt.Advance(1100 * time.Millisecond)
-					if builds <= before+1 {
+					if builds != before || tt.Timers() == 0 {
 						t.Fatal("re-entered timer failed to resume scheduled frames")
 					}
-					assertTimerReadingCurrent(t, tt, index, d)
+					assertTimerReadingCurrent(t, tt, index, d, now())
 					mustClick(t, tt, "暂停计时")
-					paused := d.Elapsed
-					tt.Move(float32(width-5), 830)
+					paused := d.clock.Peek().Elapsed
+					tt.MoveTo(ui.Point{X: float32(width - 5), Y: 830})
 					tt.Advance(time.Second)
 					before = builds
 					tt.Advance(time.Second)
-					if builds != before || d.elapsed(tt.Now()) != paused {
+					if builds != before || tt.Timers() != 0 || d.clock.Peek().elapsed(now()) != paused {
 						t.Fatal("paused clock changed or kept rebuilding")
 					}
 					mustClick(t, tt, "继续计时")
 					tt.Advance(1100 * time.Millisecond)
-					assertTimerReadingCurrent(t, tt, index, d)
+					assertTimerReadingCurrent(t, tt, index, d, now())
 				})
 			}
 		}
@@ -113,13 +117,17 @@ func TestTimerViewportStopsAndResumes(t *testing.T) {
 
 func TestTimerWindowHideResizeAndRemount(t *testing.T) {
 	d := timerDemo{}
-	shown, active := true, true
+	shown, active := ui.NewSignal(true), ui.NewSignal(true)
+	var now func() time.Time
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		if shown {
-			ui.Column(c).Padding(40, 0, 0, 0).Children(func() { renderTimer(c, 6, &d, false, active) })
-		}
+		now = ui.Current().Now
+		ui.Show(shown, func() {
+			ui.Column().Hidden(func() bool { return !active.Get() }).Style(style.Padding(40, 0, 0, 0)).Children(func() {
+				renderTimer(6, &d, false, true)
+			})
+		})
 	}, 390, 160)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Start timer")
@@ -128,75 +136,81 @@ func TestTimerWindowHideResizeAndRemount(t *testing.T) {
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(4 * time.Second)
-	if builds != before {
+	if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("hidden window kept rebuilding")
 	}
 	tt.SetWindowHidden(false)
 	tt.Advance(200 * time.Millisecond)
-	assertTimerReadingCurrent(t, tt, 6, &d)
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
 	before = builds
 	tt.Advance(200 * time.Millisecond)
-	if builds <= before {
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
+	if builds != before || tt.Timers() == 0 {
 		t.Fatal("shown window did not resume")
 	}
 	// A page can remain mounted under Hidden while inactive.
-	active = false
+	active.Set(false)
 	tt.Frame()
 	tt.Advance(time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before {
+	if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("inactive page kept rebuilding")
 	}
-	active = true
+	active.Set(true)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
-	assertTimerReadingCurrent(t, tt, 6, &d)
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
 	// Card unmount/remount keeps the caller's clock and gets fresh UI local state.
-	shown = false
+	shown.Set(false)
 	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatal("unmounted clock kept a timer")
+	}
 	tt.Advance(2 * time.Second)
-	shown = true
+	shown.Set(true)
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
-	assertTimerReadingCurrent(t, tt, 6, &d)
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
 	before = builds
 	tt.Advance(200 * time.Millisecond)
-	if builds <= before {
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
+	if builds != before || tt.Timers() == 0 {
 		t.Fatal("remounted clock did not resume")
 	}
-	tt.SetSize(390, 10)
+	tt.Resize(390, 10)
 	tt.Advance(time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before {
+	if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("vertically clipped timer kept rebuilding")
 	}
-	tt.SetSize(390, 160)
+	tt.Resize(390, 160)
 	tt.Advance(200 * time.Millisecond)
-	assertTimerReadingCurrent(t, tt, 6, &d)
+	assertTimerReadingCurrent(t, tt, 6, &d, now())
 }
 
 func TestCountdownExpiresWhileOffscreen(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Timer-06")
 	*s.documentState().collapsed("go-code") = false
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 640)
+	var now func() time.Time
+	tt := newGalleryTester(t, func() { now = ui.Current().Now; builds++; s.View() }, 1280, 640)
 	mustClick(t, tt, "开始计时")
 	tt.Advance(time.Second)
-	scroll := &s.documentState().Scroll
-	scroll.Y = scroll.MaxY
+	doc := s.documentState()
+	doc.Scroll.ScrollTo(0, doc.Scroll.MaxY())
 	tt.Frame()
 	tt.Advance(time.Second)
 	before := builds
 	tt.Advance(20 * time.Second)
-	if builds != before {
+	if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("offscreen countdown kept rebuilding until deadline")
 	}
-	scroll.Y = 0
+	doc.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Advance(time.Second)
 	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
@@ -205,12 +219,12 @@ func TestCountdownExpiresWhileOffscreen(t *testing.T) {
 	}
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || tt.Timers() != 0 || tt.FrameRequested() {
 		t.Fatal("finished countdown kept rebuilding")
 	}
 	mustClick(t, tt, "开始计时")
 	tt.Advance(time.Second)
-	if s.Timers.Forms[5].elapsed(tt.Now()) > 2*time.Second {
+	if s.Timers.Forms[5].clock.Peek().elapsed(now()) > 2*time.Second {
 		t.Fatal("expired hidden countdown failed to restart")
 	}
 }
@@ -230,5 +244,56 @@ func TestTimerControlSourceEvidence(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(folder, "example.go"), []byte(source), 0644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestTimerPreviewStopsAtViewportAndDeadline(t *testing.T) {
+	for _, index := range []int{5, 6} {
+		t.Run(timerIDs[index], func(t *testing.T) {
+			var d timerDemo
+			var now func() time.Time
+			scroll := ui.NewScrollState()
+			tt := newGalleryTester(t, func() {
+				now = ui.Current().Now
+				ui.ScrollView().TrackScroll(scroll).Style(style.Height(120)).Children(func() {
+					renderTimer(index, &d, true, true)
+					ui.Column().Style(style.Height(400), style.NoShrink(true))
+				})
+			}, 500, 120, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			tt.Frame()
+			if tt.Timers() != 0 {
+				t.Fatalf("idle timers = %d", tt.Timers())
+			}
+			d.clock.Set(timerClock{Started: now(), Phase: timer.Running})
+			tt.Frame()
+			if tt.Timers() != 1 {
+				t.Fatalf("running timers = %d", tt.Timers())
+			}
+			tt.Advance(1100 * time.Millisecond)
+			assertTimerReadingCurrent(t, tt, index, &d, now())
+			scroll.ScrollTo(0, scroll.MaxY())
+			tt.Frame()
+			if tt.Timers() != 0 {
+				t.Fatalf("offscreen timers = %d", tt.Timers())
+			}
+			tt.Advance(20 * time.Second)
+			scroll.ScrollTo(0, 0)
+			tt.Frame()
+			tt.Frame()
+			assertTimerReadingCurrent(t, tt, index, &d, now())
+			if index == 5 {
+				a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
+				if !ok || a.Value != "00:00" || tt.Timers() != 0 {
+					t.Fatalf("expired preview = %+v, timers = %d", a, tt.Timers())
+				}
+			} else if tt.Timers() != 1 {
+				t.Fatalf("resumed timers = %d", tt.Timers())
+			}
+			d.clock.Set(timerClock{})
+			if tt.Timers() != 0 {
+				t.Fatalf("reset timers = %d", tt.Timers())
+			}
+		})
 	}
 }

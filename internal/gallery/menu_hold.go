@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -17,41 +16,42 @@ const holdMenuID = "menu-session-hold"
 
 type holdMenuDemo struct {
 	Rows          [2]menu.ActionMenuState
-	Current, Last string
-	Disabled      bool
+	Current, Last *ui.Signal[string]
+	Disabled      *ui.Signal[bool]
 	code          exampleCodeCache[holdMenuCodeKey]
 }
+
 type holdMenuFamily struct{ Form, Module, Preview holdMenuDemo }
 
 func newHoldMenuFamily() holdMenuFamily {
-	return holdMenuFamily{
-		Form:    holdMenuDemo{Current: "design"},
-		Module:  holdMenuDemo{Current: "design"},
-		Preview: holdMenuDemo{Current: "design"},
+	newDemo := func() holdMenuDemo {
+		return holdMenuDemo{Current: ui.NewSignal("design"), Last: ui.NewSignal(""), Disabled: ui.NewSignal(false)}
 	}
+	return holdMenuFamily{Form: newDemo(), Module: newDemo(), Preview: newDemo()}
 }
 
-func renderHoldMenu(c *ui.Context, d *holdMenuDemo) {
+func renderHoldMenu(d *holdMenuDemo) {
+	c := ui.Current()
 	language := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(480).Gap(theme.SpaceInline).Children(func() {
-		ui.Text(c, galleryText(language, "menuContextCurrent", map[string]any{"name": contextSessionName(language, d.Current)})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.Gap(theme.SpaceInline)).Children(func() {
+		sessionCurrentLabel(language, d.Current)
 		for i, id := range contextSessionIDs {
-			c.Key(id)
 			name := contextSessionName(language, id)
-			row := button.StyleButton(c, ui.ButtonBase(c), button.Style{Variant: button.Quiet}).FillWidth().Height(44).MinWidth(0).Role(ui.RoleListItem).Label(name).OnClick(func() { d.Current = id })
-			styleActionMenuDemoRow(c, row, d.Current == id)
+			row := sessionMenuRow(id, name, d.Current, 44)
 			row.Children(func() {
-				ui.Icon(c, icons.MessageSquare()).Size(theme.IconDefault, theme.IconDefault).AccessHidden(true)
-				ui.Text(c, name).Grow(1).MinWidth(0).SingleLine()
+				ui.Icon(icons.MessageSquare()).Style(style.Width(theme.IconDefault), style.Height(theme.IconDefault)).AccessHidden(true)
+				ui.Text(name).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true))
 				invoke := func(action string) func(string) {
 					return func(originalID string) {
-						d.Last = galleryText(language, "menuContextObjectIntent", map[string]any{"action": action, "name": contextSessionName(language, originalID)})
+						d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": action, "name": contextSessionName(language, originalID)}))
 					}
 				}
-				menu.ActionMenu(c, &d.Rows[i], menu.ActionMenuOptions{ObjectID: id, Title: name, TriggerLabel: galleryText(language, "menuContextSessionActions", map[string]any{"name": name}), Actions: []menu.ActionItem{
-					{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
-					{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
-					{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled, HoldDuration: 600 * time.Millisecond, OnInvoke: invoke(menuCopy(language, "Delete"))},
+				menu.ActionMenu(&d.Rows[i], menu.ActionMenuOptions{ObjectID: id, Title: name, TriggerLabel: galleryText(language, "menuContextSessionActions", map[string]any{"name": name}), ActionsFunc: func() []menu.ActionItem {
+					return []menu.ActionItem{
+						{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
+						{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
+						{ID: "delete", Label: menuCopy(language, "HoldDelete"), Danger: true, Section: 2, Disabled: d.Disabled.Get(), HoldDuration: 600 * time.Millisecond, OnInvoke: invoke(menuCopy(language, "Delete"))},
+					}
 				}}, row)
 			})
 		}
@@ -67,28 +67,33 @@ func (s *State) holdMenuSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: menuCopy(s.locale, "HoldTitle"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderHoldMenu(c, d)
+			Preview: func(_ float32) {
+				renderHoldMenu(d)
 			},
-			Settings: func(c *ui.Context) {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
+			Settings: func() {
+				c := ui.Current()
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
 			},
-			Feedback: func(c *ui.Context) {
-				text := menuCopy(c.Locale(), "HoldHint")
-				if d.Last != "" {
-					text = galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})
-				}
-				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(theme.TokensOf(c).Text.Secondary)
+			Feedback: func() {
+				c := ui.Current()
+				ui.Text(func() string {
+					if last := d.Last.Get(); last != "" {
+						return galleryText(c.Locale(), "menuIntent", map[string]any{"action": last})
+					}
+					return menuCopy(c.Locale(), "HoldHint")
+				}).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(tok.Typography.Body), style.TextColor(tok.Text.Secondary))
+				}), style.LineHeight(1.6))
 			},
 		}},
-		Code: d.source(s.locale),
+		BuildCode: func() string { return d.source(s.locale) },
 	}
 }
 
 func holdMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 202, ID: holdMenuID, Name: menuCopy("zh-Hans", "HoldTitle"), ShortName: menuCopy("zh-Hans", "HoldTitle"), Purpose: menuCopy("zh-Hans", "HoldPurpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_hold.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.holdMenuSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.holdMenuSections(), d.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.holdMenuSections() },
 	}
@@ -100,11 +105,11 @@ type holdMenuCodeKey struct {
 }
 
 func (d *holdMenuDemo) source(language string) string {
-	return d.code.get(holdMenuCodeKey{language, d.Disabled}, func() string {
+	return d.code.get(holdMenuCodeKey{language, d.Disabled.Get()}, func() string {
 		return fmt.Sprintf(`// model.Menus holds one *menu.ActionMenuState per original object and window.
-// row is the current-build session row; right-click does not select it.
-c.Key(object.ID)
-menu.ActionMenu(c, model.Menus[object.ID], menu.ActionMenuOptions{
+// row is the mounted session row; right-click does not select it.
+
+menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
     ObjectID: object.ID, Title: object.Title, TriggerLabel: object.ActionsLabel,
     Actions: []menu.ActionItem{
         {ID: "rename", Label: %q, OnInvoke: requestRename},
@@ -113,6 +118,6 @@ menu.ActionMenu(c, model.Menus[object.ID], menu.ActionMenuOptions{
             Disabled: %t, HoldDuration: 600 * time.Millisecond,
             OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
     },
-}, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled)
+}, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled.Get())
 	})
 }

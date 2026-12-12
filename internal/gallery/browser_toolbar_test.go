@@ -17,7 +17,7 @@ func TestBrowserSiblingPagerStaysTogether(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation("#components/MarkdownReader-01")
-				tt := ui.NewTesterWith(s.View, width, 844, ui.TesterOptions{
+				tt := newGalleryTester(t, s.View, float32(width), 844, ui.TesterOptions{
 					Preferences: ui.Preferences{ReduceMotion: true},
 				})
 				tt.SetLocale(locale)
@@ -61,7 +61,7 @@ func TestBrowserLanguagePickerKeepsWideLabelSpace(t *testing.T) {
 				s.ConfigureTypeface(galleryfont.Family)
 				s.ConfigureLanguage(func(string) {})
 				s.RestoreBrowserLocation("#components/DesignFoundation-01")
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				tt.SetLocale(locale)
 				wantWidth, wantValue := float32(96), "简体中文"
 				if float32(width) < browserNarrowWidth {

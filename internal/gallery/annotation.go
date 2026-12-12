@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -35,13 +36,14 @@ func (f *annotationFamily) owner(i int, preview, module bool, language string) *
 }
 
 type annotationDemo struct {
-	Index          int
-	Language       string
-	Embedded       bool
-	Notes          annotation.State
-	Document, Next *annotation.Document
-	Receipt        string
-	code           exampleCodeCache[annotationCodeKey]
+	Index    int
+	Language string
+	Embedded bool
+	Notes    annotation.State
+	Document *ui.Signal[*annotation.Document]
+	Next     *annotation.Document
+	Receipt  *ui.Signal[string]
+	code     exampleCodeCache[annotationCodeKey]
 }
 
 type annotationCodeKey struct {
@@ -58,22 +60,28 @@ func (d *annotationDemo) reset() {
 		{ID: "closing", Spans: []ui.Span{{Text: text("annotationDemoClosing")}}},
 	}
 	if d.Index == 3 {
-		paragraphs[1].Spans = []ui.Span{{Text: text("annotationRichStart")}, {Text: text("annotationRichStrong"), Weight: 600}, {Text: text("annotationRichEnd")}}
-		paragraphs[2].Spans = []ui.Span{{Text: text("annotationRichItem"), Italic: true}}
+		paragraphs[1].Spans = []ui.Span{{Text: text("annotationRichStart")}, {Text: text("annotationRichStrong"), Style: style.FontWeight(600)}, {Text: text("annotationRichEnd")}}
+		paragraphs[2].Spans = []ui.Span{{Text: text("annotationRichItem"), Style: style.Italic(true)}}
 	}
-	d.Document, _ = annotation.NewDocument("release-note", "v1", paragraphs)
+	doc, _ := annotation.NewDocument("release-note", "v1", paragraphs)
 	changed := append([]annotation.Paragraph(nil), paragraphs...)
 	changed[1].Spans = []ui.Span{{Text: text("annotationNextOpening")}}
 	d.Next, _ = annotation.NewDocument("release-note", "v2", changed)
-	d.Notes.Reset(d.Document)
-	d.Receipt = ""
+	d.Notes.Reset(doc)
+	if d.Document == nil {
+		d.Document = ui.NewSignal(doc)
+		d.Receipt = ui.NewSignal("")
+	} else {
+		d.Document.Set(doc)
+		d.Receipt.Set("")
+	}
 	rangeFor := func(id string, from, to int) annotation.Range {
 		return annotation.Range{Start: annotation.Position{Paragraph: id, Offset: from}, End: annotation.Position{Paragraph: id, Offset: to}}
 	}
 	openingText := text("annotationDemoOpening")
 	opening := utf8.RuneCountInString(openingText)
 	if d.Index == 1 {
-		_ = d.Notes.Select(d.Document, rangeFor("opening", 0, opening))
+		_ = d.Notes.Select(doc, rangeFor("opening", 0, opening))
 		return
 	}
 	if d.Index >= 2 {
@@ -104,30 +112,33 @@ func annotationOverlapStart(s string) int {
 	return min(start, max(1, len(runes)-1))
 }
 
-func renderAnnotation(c *ui.Context, d *annotationDemo, preview bool) {
+func renderAnnotation(d *annotationDemo, preview bool) {
+	c := ui.Current()
 	if preview {
-		ui.Scroll(c.Key("excerpt")).FillWidth().MaxHeight(150).Children(func() {
-			annotation.Reader(c.Key("reader"), &d.Notes, d.Document, annotation.ReaderOptions{ReadOnly: true, FontSize: 13})
+		ui.ScrollView().Key("excerpt").Style(style.Width(style.Fill), style.MaxHeight(150)).Children(func() {
+			annotation.Reader(&d.Notes, nil, annotation.ReaderOptions{DocumentFunc: d.Document.Get, ReadOnly: true, FontSize: 13})
 		})
-		ui.Text(c, galleryText(c.Locale(), "annotationExcerpt")).FontSize(11).TextColor(c.Theme().TextMuted)
+		ui.Text(galleryText(c.Locale(), "annotationExcerpt")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
 	}
-	padding := float32(20)
-	w, _ := c.Size()
-	if w < 600 {
-		padding = 12
-	}
-	tok := theme.TokensOf(c)
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(20).Children(func() {
-		doc := ui.Column(c.Key("document")).FillWidth().MinWidth(0)
-		if tok.Mode != theme.AppearanceBlack {
-			doc.Padding(padding).Radius(tok.Radius.Card).Background(tok.Surface.Base)
-		}
+	size := c.Size()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Gap(20)).Children(func() {
+		doc := ui.Column().Key("document").Style(style.Width(style.Fill), style.MinWidth(0))
+		doc.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+			if tok.Mode == theme.AppearanceBlack {
+				return style.Attr{}
+			}
+			padding := float32(20)
+			if size.Get().Width < 600 {
+				padding = 12
+			}
+			return style.Of(style.Padding(padding), style.Radius(tok.Radius.Card), style.Background(tok.Surface.Base))
+		}))
 		doc.Children(func() {
-			annotation.Reader(c.Key("reader"), &d.Notes, d.Document, annotation.ReaderOptions{Embedded: d.Embedded, Label: galleryText(c.Locale(), "annotationDocumentLabel")})
+			annotation.Reader(&d.Notes, nil, annotation.ReaderOptions{DocumentFunc: d.Document.Get, Embedded: d.Embedded, Label: galleryText(c.Locale(), "annotationDocumentLabel")})
 		})
-		annotation.Review(c.Key("review"), &d.Notes, d.Document, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
-			d.Receipt = galleryText(c.Locale(), "annotationCollected", map[string]any{"count": len(feedback.Notes)})
+		annotation.Review(&d.Notes, nil, annotation.ReviewOptions{DocumentFunc: d.Document.Get, OnSubmit: func(feedback annotation.Feedback) {
+			d.Receipt.Set(galleryText(c.Locale(), "annotationCollected", map[string]any{"count": len(feedback.Notes)}))
 		}})
 	})
 }
@@ -142,10 +153,10 @@ if err != nil { return err }
 var notes annotation.State
 notes.Reset(document)
 // In View; Reader and Review may live in different host surfaces.
-annotation.Reader(c.Key("reader"), &notes, document, annotation.ReaderOptions{
+annotation.Reader(&notes, document, annotation.ReaderOptions{
     Embedded: %t,
 })
-annotation.Review(c.Key("review"), &notes, document, annotation.ReviewOptions{
+annotation.Review(&notes, document, annotation.ReviewOptions{
     OnSubmit: submitFeedback, // Host owns saving and any actual request.
 })
 // Selection and collection do not submit. OnSubmit leaves current notes intact.
@@ -155,26 +166,23 @@ annotation.Review(c.Key("review"), &notes, document, annotation.ReviewOptions{
 
 func (s *State) annotationSections(i int) documentDetail {
 	d := s.Annotations.owner(i, false, s.Browser.ModuleStageOnly, s.locale)
-	var feedback func(*ui.Context)
-	if d.Receipt != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, d.Receipt).Role(ui.RoleStatus)
-		}
-	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   galleryText(s.locale, "annotationUsage"),
-			Preview: func(c *ui.Context, _ float32) { renderAnnotation(c, d, false) },
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(8).Children(func() {
-					button.Button(c.Key("reset"), galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
+			Preview: func(_ float32) { renderAnnotation(d, false) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+					button.Button(galleryText(c.Locale(), "annotationReset"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 					if i == 5 {
-						button.Button(c.Key("version"), galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document = d.Next })
+						button.Button(galleryText(c.Locale(), "annotationNextVersion"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Document.Set(d.Next) })
 					}
 				})
 			},
-			Feedback: feedback,
+			Feedback: func() {
+				ui.Show(func() bool { return d.Receipt.Get() != "" }, func() { ui.Text(d.Receipt).Role(ui.RoleStatus) })
+			},
 		}},
 		Code: annotationUsage(d),
 	}
@@ -183,7 +191,7 @@ func (s *State) annotationSections(i int) documentDetail {
 func annotationCatalogEntry(i int) CatalogEntry {
 	id := annotationIDs[i]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", Guide: "annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.annotationSections(i), size.ContentWidth)
+	return CatalogEntry{Index: 430 + i, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "文本批注", Category: "阅读与媒体", Topic: "text-annotation", Guide: "annotation", sourceFile: "annotation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.annotationSections(i), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.annotationSections(i) }}
 }

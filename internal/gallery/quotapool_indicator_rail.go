@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
@@ -13,22 +14,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, variant quotapool.Variant, compactPreview bool) {
+func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapool.Variant, compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
-	t := c.Theme()
-	if variant == quotapool.VariantCornerBadge {
-		d.seed(72, 58, "openai")
-	} else {
-		d.seed(64, 78, "gemini")
-	}
+
+	d.seedVariant(variant)
 
 	items := quotaPoolMatrixItems(locale)
 	if compactPreview {
-		c.Key(fmt.Sprintf("qp-preview-%d", variant))
-		ui.Row(c).FillWidth().Center().Gap(10).Wrap().Children(func() {
-			for i, item := range items[:5] {
-				c.Key(fmt.Sprintf("p-%d", i))
-				quotapool.Indicator(c, item, quotapool.IndicatorOptions{
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
+			for _, item := range items[:5] {
+				quotapool.Indicator(item, quotapool.IndicatorOptions{
 					Variant: variant,
 					Size:    38,
 				})
@@ -47,85 +43,83 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 		quotaPoolCopy(locale, "StateUnknown"),
 	}
 
-	ui.Column(c).FillWidth().MinWidth(0).Gap(18).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(18)).Children(func() {
 		// 1. Real 36 DIP rail-scale lineup.
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, quotaPoolCopy(locale, "Scale36Heading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(t.TextMuted)
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			ui.Text(quotaPoolCopy(locale, "Scale36Heading")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
 				for i, item := range items {
-					c.Key("s36-" + item.ID)
-					ui.Column(c).Width(74).AlignItems(ui.Center).Gap(6).Children(func() {
-						quotapool.Indicator(c, item, quotapool.IndicatorOptions{
-							Variant:     variant,
-							Size:        36,
-							HidePercent: !d.ShowPercent,
-							Interactive: true,
+					ui.Column().Style(s.Width(74), s.Align(s.Center), s.Gap(6)).Children(func() {
+						quotapool.Indicator(item, quotapool.IndicatorOptions{
+							Variant:         variant,
+							Size:            36,
+							HidePercentFunc: func() bool { return !d.ShowPercent.Get() },
+							Interactive:     true,
 						})
-						ui.Text(c, stateNames[i]).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).SingleLine()
+						ui.Text(stateNames[i]).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
 				}
 			})
 		})
 
-		ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(0.5))).AccessHidden(true)
 
 		// 2. Interactive detail inspection bench.
-		var customColor ui.Color
-		if d.CustomTint {
-			customColor = ui.RGB(52, 178, 138)
+		livePool := func() quotapool.Pool {
+			var customColor s.Color
+			if d.CustomTint.Get() {
+				customColor = s.RGB(52, 178, 138)
+			}
+			return quotapool.Pool{
+				ID:             "interactive-pool",
+				Label:          quotaPoolCopy(locale, "InteractiveLabel"),
+				Icon:           quotaPoolBrandSVG(d.BrandKey.Get()),
+				Primary:        d.Primary.Get(),
+				HasSecondary:   d.HasSecondary.Get(),
+				Secondary:      d.Secondary.Get(),
+				Color:          customColor,
+				SecondaryColor: customColor,
+			}
 		}
-		livePool := quotapool.Pool{
-			ID:             "interactive-pool",
-			Label:          quotaPoolCopy(locale, "InteractiveLabel"),
-			Icon:           quotaPoolBrandSVG(d.BrandKey),
-			Primary:        d.Primary,
-			HasSecondary:   d.HasSecondary,
-			Secondary:      d.Secondary,
-			Color:          customColor,
-			SecondaryColor: customColor,
-		}
-		size := quotaPoolSizeValue(d.SizeKey)
 
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(20).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(96, 96).Shrink(0).Radius(14).Center().
-				Background(t.Surface).Border(1, t.Border.Alpha(0.65)).
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(20), s.Align(s.Center)).Children(func() {
+			ui.Box().Style(s.Width(96), s.Height(96), s.NoShrink(true), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65))).
 				Children(func() {
-					c.Key("live-indicator")
-					quotapool.Indicator(c, livePool, quotapool.IndicatorOptions{
-						Variant:     variant,
-						Size:        size,
-						HidePercent: !d.ShowPercent,
-						Interactive: true,
+					quotapool.Indicator(livePool, quotapool.IndicatorOptions{
+						Variant:         variant,
+						SizeFunc:        func() float32 { return quotaPoolSizeValue(d.SizeKey.Get()) },
+						HidePercentFunc: func() bool { return !d.ShowPercent.Get() },
+						Interactive:     true,
 					})
 				})
 
-			ui.Column(c).Grow(1).Basis(240).MinWidth(220).Gap(10).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(c, fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "PrimaryLevel"), int(math.Round(d.Primary)))).
-						Width(128).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum")
-					c.Key("sl-primary")
-					slider.ElasticSlider(c, &d.Primary, 0, 100, slider.ElasticSliderOptions{
+			ui.Column().Style(s.Grow(1), s.Basis(240), s.MinWidth(220), s.Gap(10)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Text(func() string {
+						return fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "PrimaryLevel"), int(math.Round(d.Primary.Get())))
+					}).
+						Style(s.Width(128), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.FontWeight(500), s.FontFeatures("tnum"))
+					slider.ElasticSlider(d.Primary, 0, 100, slider.ElasticSliderOptions{
 						Label: quotaPoolCopy(locale, "PrimaryLevel"), Step: 1, Slim: true,
-					}).Grow(1)
+					}).Style(s.Grow(1))
 				})
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-					ui.Text(c, fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "SecondaryLevel"), int(math.Round(d.Secondary)))).
-						Width(128).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).FontFeatures("tnum")
-					c.Key("sl-secondary")
-					slider.ElasticSlider(c, &d.Secondary, 0, 100, slider.ElasticSliderOptions{
-						Label: quotaPoolCopy(locale, "SecondaryLevel"), Step: 1, Slim: true, Disabled: !d.HasSecondary,
-					}).Grow(1)
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
+					ui.Text(func() string {
+						return fmt.Sprintf("%s · %d%%", quotaPoolCopy(locale, "SecondaryLevel"), int(math.Round(d.Secondary.Get())))
+					}).
+						Style(s.Width(128), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.FontWeight(500), s.FontFeatures("tnum"))
+					slider.ElasticSlider(d.Secondary, 0, 100, slider.ElasticSliderOptions{
+						Label: quotaPoolCopy(locale, "SecondaryLevel"), Step: 1, Slim: true, DisabledFunc: func() bool { return !d.HasSecondary.Get() },
+					}).Style(s.Grow(1))
 				})
-				ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-					c.Key("seg-size")
-					segmented.Segmented(c, &d.SizeKey, []segmented.SegmentOption{
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
+					segmented.Segmented(d.SizeKey, []segmented.SegmentOption{
 						{ID: "36", Label: "36"},
 						{ID: "48", Label: "48"},
 						{ID: "64", Label: "64"},
 					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldSize"), Size: button.Small})
 
-					c.Key("seg-brand")
-					segmented.Segmented(c, &d.BrandKey, []segmented.SegmentOption{
+					segmented.Segmented(d.BrandKey, []segmented.SegmentOption{
 						{ID: "gemini", Label: "AGY"},
 						{ID: "openai", Label: "Codex"},
 						{ID: "claude", Label: "Claude"},
@@ -133,23 +127,20 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 						{ID: "opencode", Label: "OpenCode"},
 					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldProvider"), Size: button.Small})
 				})
-				ui.Row(c).FillWidth().Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 					if variant == quotapool.VariantCornerBadge {
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-							c.Key("sw-pct")
-							toggle.Switch(c, &d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
-							ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.TokensOf(c).Typography.Caption)
+						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
+							ui.Text(quotaPoolCopy(locale, "FieldShowPercent")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }))
 						})
 					}
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						c.Key("sw-sec")
-						toggle.Switch(c, &d.HasSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSecondaryRing")})
-						ui.Text(c, quotaPoolCopy(locale, "FieldSecondaryRing")).FontSize(theme.TokensOf(c).Typography.Caption)
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						toggle.Switch(d.HasSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSecondaryRing")})
+						ui.Text(quotaPoolCopy(locale, "FieldSecondaryRing")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }))
 					})
-					ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-						c.Key("sw-tint")
-						toggle.Switch(c, &d.CustomTint, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldCustomTint")})
-						ui.Text(c, quotaPoolCopy(locale, "FieldCustomTint")).FontSize(theme.TokensOf(c).Typography.Caption)
+					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+						toggle.Switch(d.CustomTint, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldCustomTint")})
+						ui.Text(quotaPoolCopy(locale, "FieldCustomTint")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }))
 					})
 				})
 			})
@@ -157,10 +148,11 @@ func renderQuotaPoolIndicatorShowcase(c *ui.Context, d *quotaPoolIndicatorDemo, 
 	})
 }
 
-func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview bool) {
+func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
-	t := c.Theme()
-	pools := d.dataset.get(quotaPoolDatasetKey{
+
+	key := quotaPoolDatasetKey{
 		locale:         locale,
 		agyPrimary:     85,
 		codexPrimary:   8,
@@ -171,24 +163,21 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 		showKimi:       true,
 		showClaude:     true,
 		showQwen:       true,
-	})
+	}
 	if compactPreview {
-		c.Key("qp-rail-preview")
-		ui.Row(c).FillWidth().Height(196).Center().Gap(12).Children(func() {
-			ui.Column(c).Width(52).Height(184).Radius(10).Padding(8, 0).Gap(8).
-				AlignItems(ui.Center).Justify(ui.End).
-				Background(t.Surface).Border(1, t.Border.Alpha(0.65)).
+		pools := d.dataset.get(key)
+		ui.Row().Style(s.Width(s.Fill), s.Height(196), s.Align(s.Center), s.Justify(s.Center), s.Gap(12)).Children(func() {
+			ui.Column().Style(s.Width(52), s.Height(184), s.Radius(10), s.Padding(8, 0), s.Gap(8), s.Align(s.Center), s.Justify(s.End), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65))).
 				Children(func() {
 					for i, item := range pools[:4] {
-						c.Key("preview-" + item.ID)
-						quotapool.Indicator(c, item, quotapool.IndicatorOptions{
+						quotapool.Indicator(item, quotapool.IndicatorOptions{
 							Variant:  quotapool.VariantSubmergedLogo,
 							Size:     36,
 							Selected: i == 0,
 						})
 					}
 				})
-			quotapool.DetailCard(c, pools[0], quotapool.DetailCardOptions{
+			quotapool.DetailCard(pools[0], quotapool.DetailCardOptions{
 				Width:     228,
 				MaxHeight: 184,
 			})
@@ -197,108 +186,88 @@ func renderQuotaPoolRailDemo(c *ui.Context, d *quotaPoolRailDemo, compactPreview
 	}
 
 	d.seed()
-	d.Refresh.apply(c, locale, pools)
+	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
 
-	c.Key("qp-rail-stage")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12)).Children(func() {
 		// Clean stage: one narrow 52-DIP rail frame + open canvas for the anchored detail popover.
-		ui.Row(c).FillWidth().Height(440).Radius(10).Clip().
-			Background(t.Background).Border(1, t.Border.Alpha(0.65)).
+		ui.Row().Style(s.Width(s.Fill), s.Height(440), s.Radius(10), s.Overflow(s.Clip), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65))).
 			Children(func() {
-				railBg := theme.TokensOf(c).Surface.Inset
-				ui.Column(c).Width(52).FillHeight().Shrink(0).
-					Background(railBg).
-					BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55)).
+				railBg := theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Inset })
+				ui.Column().Style(s.Width(52), s.Height(s.Fill), s.NoShrink(true), s.Background(railBg), s.BorderColor(s.Palette.Border.Alpha(0.55)), s.BorderWidth(0, 1, 0, 0)).
 					Children(func() {
-						quotapool.Rail(c, &d.Rail, pools, quotapool.RailOptions{
-							Variant:     d.Variant,
-							HidePercent: !d.ShowPercent,
-							AlignBottom: true,
-							OpenOnHover: d.OpenOnHover,
-							DisplayMode: d.DisplayMode,
-							OnDisplayModeChange: func(mode quotapool.DisplayMode) {
-								d.DisplayMode = mode
-							},
-							OnRefresh: func(pool quotapool.Pool) {
-								d.Refresh.start(pool.ID, c.Now())
-								d.LastAction = galleryText(locale, "quotaPoolRefreshed", map[string]any{"name": pool.Label})
-							},
-						})
+						quotapool.Rail(&d.Rail, func() []quotapool.Pool { return d.pools(key) }, d.options(locale))
 					})
 
-				ui.Column(c).Grow(1).FillHeight().Padding(20).Justify(ui.End).Gap(6).Children(func() {
-					renderQuotaPoolRailHint(c, &d.Rail)
-					if d.LastAction != "" {
-						ui.Text(c, d.LastAction).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
-					}
+				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Justify(s.End), s.Gap(6)).Children(func() {
+					renderQuotaPoolRailHint(d)
 				})
 			})
 
 		// Compact trigger bar directly below the rail stage.
-		ui.Row(c).FillWidth().Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			isOpen := d.Rail.OpenID != ""
-			openVariant := button.Primary
-			var closeVariant button.Variant
-			if isOpen {
-				openVariant = 0
-				closeVariant = button.Primary
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
+			primaryWhen := func(open bool) func() button.Variant {
+				return func() button.Variant {
+					if (d.Rail.OpenID() != "") == open {
+						return button.Primary
+					}
+					return 0
+				}
 			}
-			c.Key("btn-open-popover")
-			button.Button(c, quotaPoolCopy(locale, "ActionOpenPopover"), button.Options{
-				Style: button.Style{Variant: openVariant, Size: button.Small},
+			button.Button(quotaPoolCopy(locale, "ActionOpenPopover"), button.Options{
+				Style: button.Style{VariantFunc: primaryWhen(false), Size: button.Small},
 			}).OnClick(func() {
 				d.Rail.Open("agy")
 			})
-			c.Key("btn-close-popover")
-			button.Button(c, quotaPoolCopy(locale, "ActionClosePopover"), button.Options{
-				Style: button.Style{Variant: closeVariant, Size: button.Small},
+			button.Button(quotaPoolCopy(locale, "ActionClosePopover"), button.Options{
+				Style: button.Style{VariantFunc: primaryWhen(true), Size: button.Small},
 			}).OnClick(func() {
 				d.Rail.Dismiss()
 			})
 
-			variantKey := "submerged"
-			if d.Variant == quotapool.VariantCornerBadge {
-				variantKey = "badge"
-			}
-			c.Key("seg-rail-variant")
-			segmented.Segmented(c, &variantKey, []segmented.SegmentOption{
+			segmented.Segmented(d.variantKey, []segmented.SegmentOption{
 				{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
 				{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
 			}, segmented.Options{
 				Label: quotaPoolCopy(locale, "FieldStyle"),
 				Size:  button.Small,
-				OnChange: func(id string) {
-					if id == "badge" {
-						d.Variant = quotapool.VariantCornerBadge
-					} else {
-						d.Variant = quotapool.VariantSubmergedLogo
-					}
-				},
 			})
-			if d.Variant == quotapool.VariantCornerBadge {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					c.Key("sw-rail-pct")
-					toggle.Switch(c, &d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
-					ui.Text(c, quotaPoolCopy(locale, "FieldShowPercent")).FontSize(theme.TokensOf(c).Typography.Caption)
+			ui.Show(func() bool { return d.variant() == quotapool.VariantCornerBadge }, func() {
+				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+					toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
+					ui.Text(quotaPoolCopy(locale, "FieldShowPercent")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }))
 				})
-			}
+			})
 
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				c.Key("sw-rail-hover")
-				toggle.Switch(c, &d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
-				ui.Text(c, quotaPoolCopy(locale, "FieldHoverOpen")).FontSize(theme.TokensOf(c).Typography.Caption)
+			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
+				toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
+				ui.Text(quotaPoolCopy(locale, "FieldHoverOpen")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }))
 			})
 		})
 	})
 }
 
-func renderQuotaPoolRailHint(c *ui.Context, rail *quotapool.RailState) {
-	key := "RailHintClosed"
-	if rail.OpenID != "" {
-		key = "RailHintPreview"
-		if rail.Pinned {
-			key = "RailHintOpen"
+func renderQuotaPoolRailHint(d *quotaPoolRailDemo) {
+	locale := ui.Current().Locale()
+	caption := theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) })
+	ui.Text(func() string {
+		key := "RailHintClosed"
+		if d.Rail.OpenID() != "" {
+			key = "RailHintPreview"
+			if d.Rail.Pinned() {
+				key = "RailHintOpen"
+			}
 		}
+		return quotaPoolCopy(locale, key)
+	}).Style(caption, s.TextColor(s.Palette.TextMuted))
+	ui.Show(func() bool { return d.LastAction.Get() != "" }, func() {
+		ui.Text(d.LastAction).Style(caption, s.TextColor(s.Palette.TextMuted)).Role(ui.RoleStatus)
+	})
+}
+
+func (d *quotaPoolIndicatorDemo) seedVariant(variant quotapool.Variant) {
+	if variant == quotapool.VariantCornerBadge {
+		d.seed(72, 58, "openai")
+	} else {
+		d.seed(64, 78, "gemini")
 	}
-	ui.Text(c, quotaPoolCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
 }

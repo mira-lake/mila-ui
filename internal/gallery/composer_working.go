@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -211,93 +212,126 @@ func (d *composerWorkingReadingList) appendVisible(ids []string) []string {
 	return ids
 }
 
-func (d *composerWorkingReadingList) render(c *ui.Context, label string, metrics []working.Metric, reduceMotion bool) {
+func (d *composerWorkingReadingList) render(label string, metrics []working.Metric, reduced func() bool, tray *composerTopTray) {
+	// The action slot may remount as groups move. Keep each reading's
+	// switch with its owner across those changes.
 	items := make([]reorderlist.Item, len(d.rows))
-	for i := range d.rows {
-		row := &d.rows[i]
+	for index, row := range d.rows {
+		on := ui.NewSignal(row.visible)
+		ui.Watch(on.Get, func(value, _ bool) {
+			for i := range d.rows {
+				if d.rows[i].id == row.id && d.rows[i].visible != value {
+					d.rows[i].visible = value
+					tray.changed.Notify()
+					break
+				}
+			}
+		})
 		title := row.id
 		if j := slices.IndexFunc(metrics, func(m working.Metric) bool { return m.ID == row.id }); j >= 0 {
 			title = metrics[j].Label
 		}
-		items[i] = reorderlist.Item{
+		items[index] = reorderlist.Item{
 			ID: row.id, Title: title,
 			Actions: func() {
-				c.Key("visible")
-				toggle.Switch(c, &row.visible, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotion: reduceMotion})
+				toggle.Switch(on, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotionFunc: reduced}).Key("visible")
 			},
 		}
 	}
-	reorderlist.List(c, &d.order, items, reorderlist.Options{
+	order := ui.NewSignalFunc(items, nil)
+	reorderlist.List(&d.order, order, reorderlist.Options{
 		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-		Label: label, HideNumbers: true, Compact: true, ReduceMotion: reduceMotion,
+		Label: label, HideNumbers: true, Compact: true, ReduceMotionFunc: reduced,
 		OnReorder: func(m reorderlist.Move) {
 			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
+			order.Set(reorderlist.MoveSlice(order.Peek(), m.From, m.To))
+			tray.changed.Notify()
 		},
 	})
 }
 
-func (d *composerWorkingSettings) render(c *ui.Context, tray *composerTopTray) {
+func (d *composerWorkingSettings) render(tray *composerTopTray) {
+	c := ui.Current()
 	locale := c.Locale()
-	c.Key("working-display-settings")
-	ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Gap(18).Children(func() {
-		workingSettingGroup(c, composerRailCopy(locale, "WorkingModeLabel"), func() {
-			c.Key("working-mode-seg")
-			segmented.Segmented(c, &d.mode, []segmented.SegmentOption{
+
+	mode := ui.NewSignal(d.mode)
+	show := ui.NewSignal(d.showActivity)
+	activity := ui.NewSignal(d.data.Activity)
+	reduced := ui.NewSignal(d.data.Reduced)
+	type appearance struct {
+		mode, activity string
+		show, reduced  bool
+	}
+	ui.Watch(func() appearance { return appearance{mode.Get(), activity.Get(), show.Get(), reduced.Get()} }, func(v, _ appearance) {
+		if v == (appearance{d.mode, d.data.Activity, d.showActivity, d.data.Reduced}) {
+			return
+		}
+		d.mode, d.data.Activity, d.showActivity, d.data.Reduced = v.mode, v.activity, v.show, v.reduced
+		tray.changed.Notify()
+	})
+	ui.Column().Key("working-display-settings").Style(s.Width(s.Fill), s.MaxWidth(720), s.MinWidth(0), s.Gap(18)).Children(func() {
+		workingSettingGroup(composerRailCopy(locale, "WorkingModeLabel"), func() {
+			segmented.Segmented(mode, []segmented.SegmentOption{
 				{ID: "minimal", Label: composerRailCopy(locale, "WorkingModeMinimal")},
 				{ID: "workbench", Label: composerRailCopy(locale, "WorkingModeWorkbench")},
 			}, segmented.Options{
 				Label: composerRailCopy(locale, "WorkingModeLabel"),
 				Size:  button.Small,
-			})
+			}).Key("working-mode-seg")
 		})
-		workingSettingGroup(c, workCopy(locale, "AppearanceSettings"), func() {
+		workingSettingGroup(workCopy(locale, "AppearanceSettings"), func() {
 			showLabel := composerRailCopy(locale, "WorkingShowActivity")
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, showLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().Text).SingleLine()
-				c.Key("show-activity")
-				toggle.Switch(c, &d.showActivity, toggle.SwitchOptions{
-					Label:        showLabel,
-					ReduceMotion: d.data.Reduced,
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Text(showLabel).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Label) }), s.TextColor(s.Palette.Text), s.SingleLine(true))
+
+				toggle.Switch(show, toggle.SwitchOptions{
+					Label:            showLabel,
+					ReduceMotionFunc: reduced.Get,
+				}).Key("show-activity")
+			})
+
+			picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
+				Label:        workCopy(locale, "AppearanceSettings"),
+				DisabledFunc: func() bool { return !show.Get() },
+			}).Key("activity")
+
+			checkbox.Checkbox(reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")}).Key("reduce-motion")
+		})
+		ui.Show(func() bool { return mode.Get() != "minimal" }, func() {
+			metrics := d.snapshot(locale).Metrics
+			inlineLabel := composerRailCopy(locale, "InlineReadings")
+
+			workingSettingGroup(inlineLabel, func() {
+				d.inline.render(inlineLabel, metrics, reduced.Get, tray)
+			})
+
+			workingSettingGroup(composerRailCopy(locale, "DetailGroupOrder"), func() {
+				groups := ui.NewSignalFunc(slices.Clone(d.details), slices.Equal)
+				items := func() []reorderlist.Item {
+					details := groups.Get()
+					items := make([]reorderlist.Item, len(details))
+					for i, group := range details {
+						items[i] = reorderlist.Item{ID: group.key, Title: workCopy(locale, group.key)}
+					}
+					return items
+				}
+				reorderlist.List(&d.detailOrder, items, reorderlist.Options{
+					Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
+					Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotionFunc: reduced.Get,
+					OnReorder: func(m reorderlist.Move) {
+						d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
+						groups.Set(slices.Clone(d.details))
+						tray.changed.Notify()
+					},
+				})
+				ui.For(groups, func(group *composerWorkingDetailGroup) string { return group.key }, func(group *composerWorkingDetailGroup) {
+					label := workCopy(locale, group.key)
+					workingSettingGroup(label, func() {
+						group.readings.render(label, metrics, reduced.Get, tray)
+					})
 				})
 			})
-			c.Key("activity")
-			picker.Select(c, &d.data.Activity, workingAppearanceOptions(locale), picker.SelectOptions{
-				Label:    workCopy(locale, "AppearanceSettings"),
-				Disabled: !d.showActivity,
-			})
-			c.Key("reduce-motion")
-			checkbox.Checkbox(c, &d.data.Reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")})
+			tray.renderUtilitySettings(locale)
 		})
-		if d.mode == "minimal" {
-			return
-		}
-		metrics := d.snapshot(locale).Metrics
-		inlineLabel := composerRailCopy(locale, "InlineReadings")
-		c.Key("inline-readings")
-		workingSettingGroup(c, inlineLabel, func() {
-			d.inline.render(c, inlineLabel, metrics, d.data.Reduced)
-		})
-		c.Key("detail-groups")
-		workingSettingGroup(c, composerRailCopy(locale, "DetailGroupOrder"), func() {
-			items := make([]reorderlist.Item, len(d.details))
-			for i, group := range d.details {
-				items[i] = reorderlist.Item{ID: group.key, Title: workCopy(locale, group.key)}
-			}
-			reorderlist.List(c, &d.detailOrder, items, reorderlist.Options{
-				Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-				Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotion: d.data.Reduced,
-				OnReorder: func(m reorderlist.Move) {
-					d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
-				},
-			})
-			for _, group := range d.details {
-				c.Key(group.key)
-				label := workCopy(locale, group.key)
-				workingSettingGroup(c, label, func() {
-					group.readings.render(c, label, metrics, d.data.Reduced)
-				})
-			}
-		})
-		tray.renderUtilitySettings(c, locale)
 	})
 }

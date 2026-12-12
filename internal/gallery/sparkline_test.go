@@ -20,7 +20,7 @@ func TestSparklineGalleryFormsLocalesAndInteractions(t *testing.T) {
 					s.Dark = dark
 					code := fmt.Sprintf("Sparkline-%02d", i+1)
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 1000)
+					tt := newGalleryTester(t, s.View, float32(width), 1000)
 					tt.Advance(500 * time.Millisecond)
 
 					if !tt.HasText(code) {
@@ -52,7 +52,7 @@ func TestSparklineModuleShowcaseAndMetricScrubbing(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/sparkline")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.Advance(500 * time.Millisecond)
 	for _, code := range []string{"Sparkline-01", "Sparkline-02", "Sparkline-03"} {
 		if !tt.HasText(code) {
@@ -69,23 +69,23 @@ func TestSparklineModuleShowcaseAndMetricScrubbing(t *testing.T) {
 	if !ok || plot.Bounds.W < 80 {
 		t.Fatalf("metric sparkline plot missing RoleGroup: %+v", plot)
 	}
-	tt.ClickAt(plot.Bounds.X+12, plot.Bounds.Y+plot.Bounds.H/2)
-	if d.ActivatedID == "" {
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + 12, Y: plot.Bounds.Y + plot.Bounds.H/2})
+	if d.Activated.Peek().PointID == "" {
 		t.Fatal("clicking metric sparkline sample did not fire OnActivate receipt")
 	}
 
 	if err := tt.Click(sparklineCopy("zh-Hans", "Range24H")); err != nil {
 		t.Fatal(err)
 	}
-	if d.RangeIdx != 1 {
-		t.Fatalf("range switch did not update RangeIdx: %d", d.RangeIdx)
+	if d.RangeIdx.Peek() != 1 {
+		t.Fatalf("range switch did not update RangeIdx: %d", d.RangeIdx.Peek())
 	}
 
 	if err := tt.Click(sparklineCopy("zh-Hans", "PushSample")); err != nil {
 		t.Fatal(err)
 	}
-	if d.Step != 1 {
-		t.Fatalf("PushSample did not advance sample window: %d", d.Step)
+	if d.Step.Peek() != 1 {
+		t.Fatalf("PushSample did not advance sample window: %d", d.Step.Peek())
 	}
 }
 
@@ -94,7 +94,7 @@ func TestSparklineReceiptRelocalizesOnLocaleSwitch(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Sparkline-01")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.Advance(500 * time.Millisecond)
 
 	// Enable missing gap so we test both finite activation and missing inspection receipts.
@@ -109,8 +109,8 @@ func TestSparklineReceiptRelocalizesOnLocaleSwitch(t *testing.T) {
 	}
 
 	// Click leftmost sample to record an Activated receipt in zh-Hans, then move pointer away.
-	tt.ClickAt(plot.Bounds.X+10, plot.Bounds.Y+plot.Bounds.H/2)
-	tt.Move(4, 4)
+	tt.ClickAt(ui.Point{X: plot.Bounds.X + 10, Y: plot.Bounds.Y + plot.Bounds.H/2})
+	tt.MoveTo(ui.Point{X: 4, Y: 4})
 	if !tt.HasText("已触发激活：生成速度") {
 		t.Fatalf("expected Chinese activated receipt, got texts=%v", tt.Texts())
 	}
@@ -131,7 +131,7 @@ func TestSparklineReceiptRelocalizesOnLocaleSwitch(t *testing.T) {
 	if !ok {
 		t.Fatal("missing MetricSpeed plot after switching back to zh-Hans")
 	}
-	tt.Move(plotZH.Bounds.X+plotZH.Bounds.W*0.385, plotZH.Bounds.Y+plotZH.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: plotZH.Bounds.X + plotZH.Bounds.W*0.385, Y: plotZH.Bounds.Y + plotZH.Bounds.H/2})
 	if !tt.HasText("正在检查样本：生成速度") || !tt.HasText("缺测") {
 		t.Fatalf("expected Chinese missing inspection receipt, got %v", tt.Texts())
 	}
@@ -141,5 +141,35 @@ func TestSparklineReceiptRelocalizesOnLocaleSwitch(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("Inspecting sample: Generation speed") || !tt.HasText("Missing") || tt.HasText("缺测") || tt.HasText("生成速度") {
 		t.Fatalf("inspecting receipt kept stale Chinese after switching to en: %v", tt.Texts())
+	}
+}
+
+func TestSparklineLiveSampleReceiptAndEmpty(t *testing.T) {
+	var d sparklineDemo
+	tt := newGalleryTester(t, func() { renderSparkline(0, &d, 780) }, 780, 430, ui.TesterOptions{ReduceMotion: true})
+	activateFirst := func() sparklineReceipt {
+		t.Helper()
+		plot, ok := tt.AccessByRole(ui.RoleGroup, sparklineCopy("zh-Hans", "MetricSpeed"))
+		if !ok || plot.Bounds.W < 100 {
+			t.Fatalf("no metric: %+v", plot)
+		}
+		tt.ClickAt(ui.Point{X: plot.Bounds.X + 1, Y: plot.Bounds.Center().Y})
+		return d.Activated.Peek()
+	}
+	if got := activateFirst(); got.PointID != "r0-s0" || got.Value != 46 {
+		t.Fatalf("first activation: %+v", got)
+	}
+	d.Step.Set(1)
+	tt.Frame()
+	if d.Activated.Peek().PointID != "" {
+		t.Fatal("stale activation after replacement")
+	}
+	if got := activateFirst(); got.PointID != "r0-s1" || got.Value != 48 || got.Label != "14:04" {
+		t.Fatalf("live activation: %+v", got)
+	}
+	d.DataState.Set(3)
+	tt.Frame()
+	if d.Inspected.Peek().PointID != "" || d.Activated.Peek().PointID != "" || !tt.HasText("暂无样本") || tt.Timers() != 0 {
+		t.Fatalf("empty view: %v", tt.Texts())
 	}
 }

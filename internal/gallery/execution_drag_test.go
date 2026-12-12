@@ -68,7 +68,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 				idx  float64
 				want string
 			}{{1, "medium"}, {0, "low"}},
-			effort: func(s *State) string { return s.ModelSelectors.BasicForm.Effort },
+			effort: func(s *State) string { return s.ModelSelectors.BasicForm.Effort.Peek() },
 		},
 		{
 			name: "ModelSelector-03", code: "ModelSelector-03", height: 1200,
@@ -77,7 +77,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 				idx  float64
 				want string
 			}{{2, "high"}, {1, "medium"}, {0, "low"}},
-			effort: func(s *State) string { return s.ModelSelectors.CodexForm.Effort },
+			effort: func(s *State) string { return s.ModelSelectors.CodexForm.Effort.Peek() },
 		},
 	} {
 		t.Run(form.name, func(t *testing.T) {
@@ -85,7 +85,7 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + form.code)
-			tt := ui.NewTester(s.View, 1280, form.height)
+			tt := newGalleryTester(t, s.View, 1280, float32(form.height))
 			tt.SetLocale("en")
 			tt.Frame()
 			if form.originalSize {
@@ -115,17 +115,17 @@ func TestComposerAndModelSelectorReasoningSliderDrag(t *testing.T) {
 			}
 			r := track.Bounds
 			stopX := func(i float64) float32 { return r.X + form.inset + (r.W-2*form.inset)*float32(i/track.Max) }
-			tt.Press(stopX(track.Now), r.Y+r.H/2)
+			tt.Press(ui.Point{X: stopX(track.Now), Y: r.Y + r.H/2}, 0)
 			tt.Frame()
 			for _, step := range form.dragStops {
-				tt.Move(stopX(step.idx), r.Y-8)
+				tt.MoveTo(ui.Point{X: stopX(step.idx), Y: r.Y - 8})
 				tt.Frame()
 				if got := form.effort(s); got != step.want {
 					t.Fatalf("dragging across stops: effort = %q, want %q", got, step.want)
 				}
 			}
-			tt.Release(stopX(0), r.Y-8)
-			tt.Move(stopX(track.Max), r.Y+r.H/2)
+			tt.Release(ui.Point{X: stopX(0), Y: r.Y - 8})
+			tt.MoveTo(ui.Point{X: stopX(track.Max), Y: r.Y + r.H/2})
 			if got := form.effort(s); got != "low" {
 				t.Fatalf("after releasing: effort = %q, want low", got)
 			}

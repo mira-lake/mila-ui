@@ -1,28 +1,32 @@
 package gallery
 
 import (
-	"math"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type browserState struct {
+	navigation, info, original, dismissHelp                  *ui.Signal[bool]
+	navRevision                                              *ui.Signal[uint64]
+	catalogTarget                                            *ui.Signal[string]
+	catalogViewport                                          ui.Element
+	documentStageProbe                                       func(string, ui.Element)
+	catalogMountProbe                                        func(int)
+	catalogLayoutRevision                                    uint64
 	OriginalSizeOpen, RestoreOriginalSizeFocus               bool
 	DocumentSourceRef, DocumentSourceFile, DocumentSourceURL string
 	CatalogBuilt, DetailBuilt                                bool
-	detailBody                                               ui.Handle
+	detailBody                                               ui.Element
 	detailRetained                                           bool
 	detailRetainedPage                                       int
 	Expanded                                                 map[string]*bool
@@ -35,11 +39,11 @@ type browserState struct {
 	navSyncSearch                                            bool
 	navSyncReady                                             bool
 	navRevealEpoch                                           uint64
-	CatalogScroll, InfoScroll                                ui.ScrollState
+	CatalogScroll, InfoScroll                                *ui.ScrollState
 	InfoOpen                                                 bool
 	NavigationOpen                                           bool
 	AppearanceDrawerOpen                                     bool
-	AppearanceDrawerScroll                                   ui.ScrollState
+	AppearanceDrawerScroll                                   *ui.ScrollState
 	PreviewCount                                             int
 	Images                                                   map[int]ui.ImageSource
 	ImageDark                                                bool
@@ -64,7 +68,6 @@ type browserState struct {
 	InteractedCatalogCards                                   map[int]bool
 	CatalogCardHandles                                       map[int]*catalogCardHandles
 	CatalogRowHeights                                        map[catalogRowKey]float32
-	catalogFilterBar                                         ui.Handle
 	catalogFilterHeight                                      float32
 	catalogLastViewportH                                     float32
 	catalogPlan                                              catalogLayoutPlan
@@ -83,15 +86,14 @@ type browserState struct {
 	unscopedFilter                                           *catalogProjection
 	LastFrameVisiblePreviews                                 int
 	LastFrameHiddenPreviews                                  int
-	searchHelpDismissed                                      bool
-	focusDocumentPending                                     bool
-	Palette                                                  commandpalette.State
-	paletteMounted                                           bool
-	paletteItems                                             []commandpalette.Item
-	paletteLocale                                            string
-	paletteMode                                              uitheme.AppearanceMode
-	paletteHighContrast                                      bool
-	paletteOpenFn                                            func()
+
+	focusDocumentPending bool
+	Palette              commandpalette.State
+	paletteMounted       bool
+	paletteItems         []commandpalette.Item
+	paletteLocale        string
+	paletteMode          uitheme.AppearanceMode
+	paletteHighContrast  bool
 }
 
 type catalogRowKey struct {
@@ -107,7 +109,7 @@ type catalogMountedRow struct {
 // catalogCardHandles keeps geometry and preview focus under one card owner.
 // Close releases both bindings with CatalogCardHandles.
 type catalogCardHandles struct {
-	card, preview ui.Handle
+	card, preview ui.Element
 }
 
 type catalogTitleLayout struct {
@@ -140,7 +142,37 @@ func browserModuleKey(group, module string) string {
 	return group + "/" + module
 }
 
+// Startup navigation and example export can run before a window is bound.
+func (b *browserState) init() {
+	if b.CatalogScroll != nil {
+		return
+	}
+	b.CatalogScroll = ui.NewScrollState()
+	b.InfoScroll = ui.NewScrollState()
+	b.AppearanceDrawerScroll = ui.NewScrollState()
+
+	b.Palette = *commandpalette.NewState()
+	b.navigation = ui.NewSignal(b.NavigationOpen)
+	b.info = ui.NewSignal(b.InfoOpen)
+	b.original = ui.NewSignal(b.OriginalSizeOpen)
+	b.dismissHelp = ui.NewSignal(false)
+	b.navRevision = ui.NewSignal(uint64(0))
+	b.catalogTarget = ui.NewSignal("")
+}
+
+func (s *State) publishBrowserRoute() {
+	b := &s.Browser
+	s.syncNavigationForRoute()
+	b.info.Set(false)
+	b.navigation.Set(false)
+	s.routeChanged()
+	b.original.Set(false)
+	b.catalogTarget.Set(b.CatalogActiveTarget)
+	b.navRevision.Update(func(n uint64) uint64 { return n + 1 })
+}
+
 func (s *State) leaveCurrentView() {
+	s.Browser.init()
 	s.Recorders.stopMicrophones()
 	s.closeImageViewers()
 	if s.workbench != nil {
@@ -198,10 +230,7 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 		}
 		s.leaveCurrentView()
 		s.Mode = "showcase"
-		s.Browser.InfoOpen = false
-		s.Browser.NavigationOpen = false
-		s.Browser.AppearanceDrawerOpen = false
-		s.Browser.Palette.Open = false
+		s.enterWorkbench()
 		return
 	}
 	page := -1
@@ -229,13 +258,13 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 	s.Browser.CatalogActiveTarget = ""
 	if modTarget != "" {
 		if s.Browser.Module != modTarget {
-			s.Browser.InfoScroll.Y = 0
+			s.Browser.InfoScroll.ScrollTo(0, 0)
 		}
 		s.Mode = "module"
 		s.Browser.Module = modTarget
 	} else if page >= 0 {
 		if page != s.Page {
-			s.Browser.InfoScroll.Y = 0
+			s.Browser.InfoScroll.ScrollTo(0, 0)
 		}
 		s.Mode = ""
 		s.Page = page
@@ -248,9 +277,7 @@ func (s *State) restoreBrowserLocation(fragment string, fromHistory bool) {
 		}
 	}
 	s.Browser.navRevealEpoch++
-	s.syncNavigationForRoute()
-	s.Browser.InfoOpen = false
-	s.Browser.NavigationOpen = false
+	s.publishBrowserRoute()
 }
 
 // ConfigureBrowserNavigation connects only the showcase route to the platform.
@@ -323,43 +350,41 @@ func (s *State) navigateBrowser(page int, group string, clearFilters bool) {
 	s.Browser.CatalogActiveTarget = ""
 	if page >= 0 {
 		if page != s.Page {
-			s.Browser.InfoScroll.Y = 0
+			s.Browser.InfoScroll.ScrollTo(0, 0)
 		}
 		s.Page = page
 		s.Mode = ""
-		s.Browser.searchHelpDismissed = true
+		s.Browser.dismissHelp.Set(true)
 	}
 	if group != "~" {
 		s.Category = group
-		s.Browser.CatalogScroll.Y = 0
+		s.Browser.CatalogScroll.ScrollTo(0, 0)
 	}
 	s.Browser.navRevealEpoch++
-	s.syncNavigationForRoute()
-	s.Browser.InfoOpen = false
-	s.Browser.NavigationOpen = false
+	s.publishBrowserRoute()
 	s.browserRemember(false)
 }
 
-func (s *State) browserNavigateModule(modKey string) {
+func (s *State) showAllVariants(key string)       { s.navigateModule(key, true) }
+func (s *State) browserNavigateModule(key string) { s.navigateModule(key, false) }
+func (s *State) navigateModule(modKey string, clearQuery bool) {
 	if len(browserModuleEntries(modKey)) == 0 {
 		return
 	}
 	s.leaveCurrentView()
 	s.browserRemember(true)
 	if s.Mode != "module" || s.Browser.Module != modKey {
-		s.Browser.InfoScroll.Y = 0
+		s.Browser.InfoScroll.ScrollTo(0, 0)
 	}
 	s.Browser.Module = modKey
 	s.Mode = "module"
-	s.Browser.searchHelpDismissed = true
-	if !s.browserQueryIncludesTarget(modKey) {
+	s.Browser.dismissHelp.Set(true)
+	if clearQuery || !s.browserQueryIncludesTarget(modKey) {
 		s.Query = ""
 	}
 	s.Browser.CatalogActiveTarget = ""
 	s.Browser.navRevealEpoch++
-	s.syncNavigationForRoute()
-	s.Browser.InfoOpen = false
-	s.Browser.NavigationOpen = false
+	s.publishBrowserRoute()
 	s.browserRemember(false)
 }
 
@@ -409,353 +434,176 @@ func (s *State) browserGo(delta int) {
 	}
 }
 
-func (s *State) browserView(c *ui.Context) {
-	if s.Browser.OriginalSizeOpen && s.Mode == "" {
-		switch catalogEntry(s.Page).ID {
-		case composerAttachmentsID:
-			s.composerOriginalSize(c)
-			return
-		case composerConversationID:
-			s.composerConversationOriginalSize(c)
-			return
-		case shellLayoutID:
-			s.shellLayoutOriginalSize(c, shellPlatformWindows)
-			return
-		case shellLayoutMacID:
-			s.shellLayoutOriginalSize(c, shellPlatformMac)
-			return
-		case shellLayoutWebID:
-			s.shellLayoutOriginalSize(c, shellPlatformWeb)
-			return
-		case quotaPoolWorkbenchID:
-			s.quotaPoolWorkbenchOriginalSize(c)
-			return
-		}
-	}
-	w, h := c.Size()
-	// Anchor navigation to the far left and contents to the far right so the
-	// center viewport breathes across desktop and ultrawide screens.
-	const navigationWidth = 264
-	const contentsWidth = 216
-	narrow := w < browserNarrowWidth
-	wide := w >= 1200
-	b := &s.Browser
-	// Hidden preserves native editor state but still runs Children. Delay an
-	// unseen surface; retain a hidden detail only when its page owns native
-	// editable state that the user has interacted with.
-	b.CatalogBuilt = b.CatalogBuilt || s.Mode == "catalog"
-	detailEntry := catalogEntry(s.Page)
-	if b.detailRetained && b.detailRetainedPage != s.Page {
-		b.detailRetained = false
-	}
-	if b.DetailBuilt && moduleRetainsNativeState(detailEntry) && b.detailBody.FocusWithin(c) {
-		b.detailRetained = true
-		b.detailRetainedPage = s.Page
-	}
-	if s.Mode == "" {
-		b.DetailBuilt = true
-	} else {
-		retainDetail := b.DetailBuilt && (s.detailRetainsInFlight(detailEntry) ||
-			(moduleRetainsNativeState(detailEntry) && b.detailRetained && b.detailRetainedPage == s.Page))
-		if b.DetailBuilt && !retainDetail {
-			s.pauseDetailPlayback(detailEntry, c.Now())
-		}
-		b.DetailBuilt = retainDetail
-		if !retainDetail {
-			b.detailRetained = false
-		}
-	}
-	if b.lastRenderedModule != "" && (s.Mode != "module" || b.lastRenderedModule != b.Module) {
-		for _, entry := range browserModuleEntries(b.lastRenderedModule) {
-			s.pauseModulePlayback(entry, c.Now())
-		}
-		b.lastRenderedModule = ""
-	}
-	if s.Mode == "module" {
-		b.lastRenderedModule = b.Module
-	}
-	var docDetail documentDetail
-	var docReading []documentReadingSection
-	var docIsReading bool
-	var docOutline, outline []documentOutlineItem
-	var modSections []moduleOverviewSection
-	if s.Mode == "" || b.DetailBuilt {
-		docDetail, docReading, docIsReading = s.activeDocumentContent()
-		docOutline = documentOutline(docDetail, docReading, docIsReading)
-	}
-	if s.Mode == "module" {
-		modSections = s.moduleSections(b.Module)
-		outline = moduleOutline(modSections)
-	} else {
-		outline = docOutline
-	}
-	hasContents := (s.Mode == "" || s.Mode == "module") && len(outline) > 1
+func (s *State) browserView() {
+	b, w := &s.Browser, s.window
+	b.init()
 	if s.Category == "全部分类" {
 		s.Category = ""
-	}
-	toolbarHeight := browserToolbarHeight
-	toolbarPad, toolbarGap := float32(24), float32(12)
-	if narrow {
-		toolbarPad, toolbarGap = 8, 3
-	} else if w < 1080 {
-		toolbarPad, toolbarGap = 16, 8
-	}
-	if !narrow {
-		b.NavigationOpen = false
-	}
-	if wide || !hasContents {
-		b.InfoOpen = false
+		w.ctx.Post(func() {
+			if s.window == w && !s.closed && w.category.Peek() == "全部分类" {
+				s.routeChanged()
+			}
+		})
 	}
 	if b.Go == nil && len(b.History) == 0 {
 		b.History = []string{s.BrowserLocation()}
 	}
-	tok := uitheme.TokensOf(c)
-	ui.Column(c).Fill().Background(tok.Surface.Canvas).Children(func() {
-		ui.Column(c).FillWidth().Height(toolbarHeight).Justify(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Row(c).FillWidth().Height(36).Padding(0, toolbarPad).Gap(toolbarGap).AlignItems(ui.Center).Children(func() {
-				zoomActive := math.Abs(float64(c.Zoom()-1)) > 0.001
-				if w >= 350 && !(w < 380 && zoomActive) {
-					wordmark := ui.Text(c, "mila-ui").FontSize(18).FontWeight(600).TextColor(tok.Brand.Primary).SingleLine().Shrink(0)
-					if narrow {
-						wordmark.FontSize(16)
-					}
-				}
-				if narrow {
-					c.Key("browser-home")
-					button.IconButton(c, galleryText(c.Locale(), "shellDirectory"), icons.Menu(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { b.NavigationOpen = true })
-				} else {
-					action(c, "browser-home", galleryText(c.Locale(), "shellLibrary"), button.Style{Variant: button.Quiet}, func() { s.browserNavigate(-1, "~") })
-					c.Key("browser-workbench")
-					if w < 1080 {
-						button.IconButton(c, galleryText(c.Locale(), "shellWorkbench"), icons.Layers(), button.Style{Variant: button.Neutral, Size: button.Small}).
-							Shrink(0).Tooltip(galleryText(c.Locale(), "shellWorkbenchTooltip")).OnClick(s.openWorkbenchShowcase)
-					} else {
-						button.Button(c, galleryText(c.Locale(), "shellWorkbench"), button.Options{
-							Icon:  icons.Layers(),
-							Style: button.Style{Variant: button.Neutral, Size: button.Small},
-						}).Shrink(0).Tooltip(galleryText(c.Locale(), "shellWorkbenchTooltip")).OnClick(s.openWorkbenchShowcase)
-					}
-				}
-				if !narrow {
-					searchMin := float32(328)
-					if w < 1080 {
-						searchMin = 240
-					}
-					s.browserSearch(c).MinWidth(searchMin).Shrink(1)
-				}
-				ui.Box(c).Grow(1)
-				if !narrow && w >= 1020 && s.PreviewVersion != "" {
-					ui.Text(c, strings.Replace(s.PreviewVersion, "build-", "build ", 1)).FontSize(12).TextColor(tok.Text.Tertiary).SingleLine().Shrink(0)
-				}
-				s.zoomIndicatorBadge(c)
-				s.appearanceSettingsButton(c)
-				if w >= 296 {
-					c.Key("gallery-language")
-					language := "简体中文"
-					if strings.HasPrefix(c.Locale(), "en") {
-						language = "English"
-					}
-					languagePicker := ui.Select(c, &language, browserLanguageOptions).
-						Width(96).MinWidth(0).Height(28).Padding(0, 10).Gap(4).Shrink(0)
-					if narrow {
-						languagePicker.Width(80).Padding(0, 3).Gap(2)
-						if language == "English" {
-							languagePicker.Width(73)
-						}
-					}
-					languagePicker.
-						Label(galleryText(c.Locale(), "shellLanguage")).Disabled(s.setLocale == nil).OnChange(func() {
-						tag := "zh-Hans"
-						if language == "English" {
-							tag = "en"
-						}
-						if s.setLocale != nil {
-							s.setLocale(tag)
-						}
-					})
-				}
-				s.appearanceSegments(c, w)
+	ui.Watch(b.navigation.Get, func(v, _ bool) { b.NavigationOpen = v })
+	ui.Watch(b.info.Get, func(v, _ bool) { b.InfoOpen = v })
+	// Restoring a route writes the model first. A different value from
+	// the native editor must update the route just once.
+	ui.Watch(w.query.Get, func(query, _ string) {
+		if !s.closed && s.window == w && query != s.Query {
+			s.searchCatalog(query)
+		}
+	})
+	s.browserShell()
+}
+
+const (
+	navigationWidth float32 = 264
+	contentsWidth   float32 = 216
+)
+
+// Each surface has a separate lifetime. The catalog retains edited cards,
+// and the detail may stay hidden while a native editor or operation needs it.
+func (s *State) browserShell() {
+	w, b := s.window, &s.Browser
+	size := w.ctx.Size()
+	narrow := ui.NewMemo(func() bool { return size.Get().Width < browserNarrowWidth })
+	wide := ui.NewMemo(func() bool { return size.Get().Width >= 1200 })
+	ui.Watch(narrow.Get, func(v, _ bool) {
+		if !v {
+			b.navigation.Set(false)
+		}
+	})
+	ui.Watch(wide.Get, func(v, _ bool) {
+		if v {
+			b.info.Set(false)
+		}
+	})
+	tok := uitheme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(func() style.Color { return tok.Get().Surface.Canvas })).Children(func() {
+		s.browserToolbar()
+		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
+			ui.Show(narrow, func() {
+				surface.Surface(b.navigation, surface.Options{LabelFunc: browserLabel("shellDirectory"), Drawer: true}, func() {
+					surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellDirectory"), Narrow: true, OnClose: func() { b.navigation.Set(false) }})
+				}, func() {
+					s.browserSearch()
+					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(0, size.Get().Height-44-40-button.Medium.Height()-uitheme.SpaceControl-2) }))
+				}, nil, nil)
+			}, func() {
+				s.browserSidebar(12).Hidden(b.original).Style(style.Width(navigationWidth), style.Height(style.Fill), style.NoShrink(true), style.BorderWidth(0, 1, 0, 0), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }))
 			})
-		})
-		ui.Row(c).FillWidth().Height(max(float32(0), h-toolbarHeight)).AlignItems(ui.Stretch).Children(func() {
-			if !narrow {
-				s.browserSidebar(c, 12).Width(navigationWidth).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(tok.Border.Hairline)
-			}
-			available := w
-			if !narrow {
-				available -= navigationWidth
-			}
-			if hasContents && wide {
-				available -= contentsWidth
-			}
-			ui.Column(c).Width(available).MinWidth(0).MinHeight(0).Children(func() {
-				if s.Mode == "catalog" {
-					s.browserCatalogToolbar(c, available)
+			ui.Show(func() bool { return w.route.Get().mode == "catalog" || b.CatalogBuilt }, func() {
+				b.CatalogBuilt = true
+				s.catalogSurface()
+			})
+			// The same editor backs both presentations. Release its old
+			// owner before mounting the other, in either direction.
+			ui.Show(b.original, s.browserOriginalSize, s.browserDetailSurface)
+			ui.DynamicOn(func() string {
+				r := w.route.Get()
+				if r.mode == "module" {
+					return r.module
 				}
-				catOuter, catContent, catPad := browserCatalogLayout(available)
-				c.Key("browser-catalog")
-				catalogScroll := ui.Scroll(c).Hidden(s.Mode != "catalog").FillWidth().Grow(1).MinHeight(0).AlignItems(ui.Center)
-				if s.Mode == "catalog" {
-					catalogScroll.TrackScroll(&b.CatalogScroll)
+				return ""
+			}, func(key string) {
+				if key == "" {
+					return
 				}
-				catalogScroll.Children(func() {
-					ui.Column(c).Width(catOuter).Padding(catalogScrollTopPad, catPad, 48, catPad).Gap(24).Children(func() {
-						if b.CatalogBuilt {
-							s.browserCatalog(c, catContent, max(float32(0), h-toolbarHeight))
-						}
-					})
-				})
-				c.Key("browser-detail")
-				ui.Column(c).Hidden(s.Mode != "").FillWidth().Grow(1).MinHeight(0).Children(func() {
-					if !b.DetailBuilt {
+				b.lastRenderedModule = key
+				sections := s.moduleSections(key)
+				d := s.moduleDocumentState(key)
+				var viewport ui.Element
+				ui.OnCleanup(func() {
+					if d.viewport != viewport {
 						return
 					}
-					entry := catalogEntry(s.Page)
-					siblings, siblingIdx := siblingModuleEntries(entry)
-					detailOuter, _, detailPad := browserDocumentLayout(available, entry.Measure)
-					ui.Row(c).Width(detailOuter).MinHeight(44).Shrink(0).AlignSelf(ui.Center).Padding(8, detailPad, 2, detailPad).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-						c.Key("browser-return")
-						button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
-						if len(siblings) > 1 {
-							modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
-							c.Key("browser-module-all")
-							button.Button(c, galleryText(c.Locale(), "moduleViewAll", map[string]any{"count": len(siblings)}), button.Options{
-								Icon:  icons.LayoutGrid(),
-								Style: button.Style{Variant: button.Quiet, Size: button.Small},
-							}).OnClick(func() { s.Query = ""; s.browserNavigateModule(modKey) })
-						} else if entry.Legacy {
-							ui.Text(c, entry.Code).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Selectable()
-							ui.Text(c, galleryText(c.Locale(), "legacyMark")).FontSize(uitheme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
+					if !s.closed && s.Mode != "showcase" {
+						for _, e := range browserModuleEntries(key) {
+							s.pauseModulePlayback(e, w.ctx.Now())
 						}
-						ui.Box(c).Grow(1)
-						if len(siblings) > 1 && siblingIdx >= 0 {
-							ui.Row(c.Key("sibling-pager")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-								c.Key("sibling-prev")
-								prevBtn := button.IconButton(c, galleryText(c.Locale(), "siblingPrev"), icons.ChevronLeft(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx == 0)
-								if siblingIdx > 0 {
-									prevEntry := siblings[siblingIdx-1]
-									prevBtn.Tooltip(sidebarName(c.Locale(), prevEntry)).OnClick(func() { s.browserNavigateReference(prevEntry) })
-								}
-								ui.Text(c, strconv.Itoa(siblingIdx+1)+" / "+strconv.Itoa(len(siblings))).Font(uitheme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(tok.Text.Tertiary)
-								c.Key("sibling-next")
-								nextBtn := button.IconButton(c, galleryText(c.Locale(), "siblingNext"), icons.ChevronRight(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(siblingIdx >= len(siblings)-1)
-								if siblingIdx+1 < len(siblings) {
-									nextEntry := siblings[siblingIdx+1]
-									nextBtn.Tooltip(sidebarName(c.Locale(), nextEntry)).OnClick(func() { s.browserNavigateReference(nextEntry) })
-								}
-							})
-						}
-						if hasContents && !wide {
-							action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
-						}
-					})
-					s.browserDocument(c, available, docDetail, docReading, docIsReading, docOutline)
+					}
+					if b.lastRenderedModule == key {
+						b.lastRenderedModule = ""
+					}
 				})
-				if s.Mode == "module" {
-					c.Key("browser-module")
-					modOuter, _, modPad := browserModuleLayout(available)
-					ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-						ui.Row(c).Width(modOuter).Height(44).Shrink(0).AlignSelf(ui.Center).Padding(0, modPad).Gap(12).AlignItems(ui.Center).Children(func() {
-							c.Key("browser-module-return")
-							button.Button(c, galleryText(c.Locale(), "shellBack"), button.Options{Icon: icons.ArrowLeft(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Margin(0, 0, 0, -8).Padding(0, 8).OnClick(func() { s.browserNavigate(-1, "~") })
-							ui.Box(c).Grow(1)
-							if hasContents && !wide {
-								action(c, "browser-info-open", galleryText(c.Locale(), "shellContents"), button.Style{Size: button.Small}, func() { b.InfoOpen = true })
-							}
-						})
-						s.browserModuleDocument(c, b.Module, available, modSections)
-					})
-				}
+				outline := moduleOutline(sections)
+				s.documentSurface(outline, true, func(width ui.Reader[float32]) {
+					s.moduleToolbar(width, len(outline) > 1)
+					s.browserModuleDocument(key, width, sections)
+					viewport = d.viewport
+				})
 			})
-			if hasContents && wide {
-				c.Key("browser-info")
-				ui.Scroll(c).Width(contentsWidth).HeightPercent(100).Padding(32, 16).Gap(2).TrackScroll(&b.InfoScroll).Children(func() {
-					ui.Text(c, galleryText(c.Locale(), "shellContents")).FontSize(uitheme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Tertiary).Margin(0, 0, 10, 12)
-					s.browserContents(c, outline)
-				})
-			}
 		})
-		if narrow {
-			c.Key("browser-navigation-surface")
-			surface.Surface(c, &b.NavigationOpen, surface.Options{Label: galleryText(c.Locale(), "shellDirectory"), Drawer: true}, func() {
-				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellDirectory"), Narrow: true, OnClose: func() { b.NavigationOpen = false }})
-			}, func() {
-				s.browserSearch(c)
-				// Surface header, body padding, field, gap and panel borders.
-				navigationHeight := max(float32(0), h-44-40-button.Medium.Height()-uitheme.SpaceControl-2)
-				s.browserSidebar(c, 0).FillWidth().Height(navigationHeight)
-			}, nil, nil)
-		}
-		if hasContents && !wide {
-			c.Key("browser-info-surface")
-			surface.Surface(c, &b.InfoOpen, surface.Options{Label: galleryText(c.Locale(), "shellContents"), Drawer: true}, func() {
-				surface.PanelHeader(c, surface.PanelHeaderOptions{Title: galleryText(c.Locale(), "shellContents"), Narrow: narrow, OnClose: func() { b.InfoOpen = false }})
-			}, func() { s.browserContents(c, outline) }, nil, &b.InfoScroll)
-		}
-		s.browserAppearanceDrawer(c, w)
-		s.browserPalette(c)
+		s.browserAppearanceDrawer(size.Peek().Width)
+		s.browserPalette()
 	})
 }
 
-func (s *State) browserSearch(c *ui.Context) ui.Element {
-	c.Key("catalog-search")
-	changed := func() {
-		s.Browser.searchHelpDismissed = false
-		s.leaveCurrentView()
-		s.Mode = "catalog"
-		s.Browser.CatalogScroll.Y = 0
-		s.Browser.CatalogActiveTarget = ""
-		s.browserRemember(true)
+func (s *State) documentSurface(outline []documentOutlineItem, module bool, body func(ui.Reader[float32])) {
+	w, b := s.window, &s.Browser
+	size := w.ctx.Size()
+	mode, key := "", "browser-detail"
+	if module {
+		mode, key = "module", "browser-module"
 	}
-	// Keep ordinary editor Escape semantics so the surrounding drawer can
-	// dismiss without clearing its query. The separate native button clears it.
-	services := c.Services()
-	help := galleryText(c.Locale(), "shellSearchHelp")
-	frame := input.StyleInput(c, ui.Row(c)).Grow(1).MaxWidth(420).Padding(0, 8, 0, 12).AlignItems(ui.Center)
-	frame.Children(func() {
-		var editor ui.Element
-		ui.Box(c.Key("editor-slot")).Grow(1).MinWidth(0).Height(button.Medium.Height() - 2).AlignItems(ui.Center).Children(func() {
-			c.Key("editor")
-			editor = input.Input(c, &s.Query, input.Options{
-				Appearance:  input.Borderless,
-				Size:        button.Medium,
-				Label:       galleryText(c.Locale(), "shellSearchLabel"),
-				Placeholder: galleryText(c.Locale(), "shellSearchPlaceholder"),
-			}).Height(button.Medium.Height() - 2).Description(help).OnPaste(func(text string) bool {
-				// The native editor may receive the clipboard after the result list was built.
-				if text != "" {
-					services.Invalidate()
-				}
-				return false
-			}).OnChange(changed).OnSubmit(func() {
-				if entry, ok := submittedCatalogEntry(s.Query); ok {
-					s.Category = ""
-					s.Browser.focusDocumentPending = true
-					s.browserNavigate(entry.Index, "~")
-				} else if modKey, ok := lookupBrowserModule(s.Query); ok {
-					s.Category = ""
-					s.Browser.focusDocumentPending = true
-					s.browserNavigateModule(modKey)
-				}
-			})
-		})
-		if !s.Browser.searchHelpDismissed {
-			editor.Tooltip(help)
-		} else if !editor.Focused() && !editor.Hovered() {
-			s.Browser.searchHelpDismissed = false
+	hidden := func() bool { return w.route.Get().mode != mode }
+	wide := func() bool { return size.Get().Width >= 1200 }
+	available := ui.NewMemo(func() float32 {
+		width := size.Get().Width
+		if width >= browserNarrowWidth {
+			width -= navigationWidth
 		}
-		if s.Query != "" {
-			c.Key("clear")
-			button.IconButton(c, galleryText(c.Locale(), "shellClearSearch"), icons.X(), button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: true}).
-				Size(28, 28).Padding(0).BorderWidth(0).KeepFocus().OnClick(func() {
-				s.Query = ""
-				editor.Focus()
-				changed()
-			})
+		if len(outline) > 1 && wide() {
+			width -= contentsWidth
+		}
+		return max(0, width)
+	})
+	d := s.activeContentsState()
+	measure := catalogEntry(s.Page).Measure
+	content := ui.NewMemo(func() float32 {
+		if module {
+			_, width, _ := browserModuleLayout(available.Get())
+			return width
+		}
+		_, width, _ := browserDocumentLayout(available.Get(), measure)
+		return width
+	})
+	d.contentWidth = content
+	ui.OnCleanup(func() {
+		if d.contentWidth == content {
+			d.contentWidth = nil
 		}
 	})
-	if frame.FocusWithin() {
-		frame.BorderColor(uitheme.TokensOf(c).Focus.Ring)
+	s.bindHeadingLabels(d, w.route.Peek())
+	ui.Column().Key(key).Hidden(hidden).Style(style.Width(available.Get), style.MinWidth(0), style.MinHeight(0)).Children(func() { body(available) })
+	if len(outline) < 2 {
+		return
 	}
-	return frame
+	tok := uitheme.TokensOf()
+	contents := func() { s.browserContents(d, outline) }
+	if !module && catalogEntry(s.Page).ID == "tool-call" {
+		entry := catalogEntry(s.Page)
+		route := s.toolCall.overviewRoute()
+		contents = func() {
+			ui.DynamicOn(route.Get, func(string) {
+				s.browserContents(d, documentOutline(entry.sections(s), nil, false))
+			})
+		}
+	}
+	ui.Show(func() bool { return !hidden() }, func() {
+		ui.Show(wide, func() {
+			ui.ScrollView().Key(key+"-info").TrackScroll(b.InfoScroll).Style(style.Width(contentsWidth), style.Height(style.Fill), style.Padding(32, 16), style.Gap(2)).Children(func() {
+				ui.Text(browserLabel("shellContents")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontWeight(600), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.Margin(0, 0, 10, 12))
+				contents()
+			})
+		}, func() {
+			surface.Surface(b.info, surface.Options{LabelFunc: browserLabel("shellContents"), Drawer: true}, func() {
+				surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellContents"), NarrowFunc: func() bool { return size.Get().Width < browserNarrowWidth }, OnClose: func() { b.info.Set(false) }})
+			}, contents, nil, b.InfoScroll)
+		})
+	})
 }

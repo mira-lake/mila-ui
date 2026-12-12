@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,10 +22,10 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 			for _, language := range []string{"zh-Hans", "en"} {
 				t.Run(fmt.Sprintf("%d/%v/%s", width, dark, language), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/DesignFoundation-01")
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					tt.SetLocale(language)
 					jump := func(key string) {
 						t.Helper()
@@ -45,12 +46,12 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 						t.Fatal("unavailable specimen was confused with ongoing work")
 					}
 					mustClick(t, tt, foundationCopy(language, "Selected"))
-					selected, _ := tt.AccessByRole(ui.RoleToggleButton, foundationCopy(language, "Selected"))
-					if selected.Checked {
+					selected, ok := tt.AccessByRole(ui.RoleToggleButton, foundationCopy(language, "Selected"))
+					if !ok || selected.Checked {
 						t.Fatal("selection specimen did not toggle independently")
 					}
 					tt.Advance(time.Second)
-					if tt.FramePending() {
+					if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 						t.Fatal("static busy specimen kept the reading page animating")
 					}
 					shot(t, tt, fmt.Sprintf("foundation-states-%d-%v-%s", width, dark, language))
@@ -64,14 +65,14 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 						mode = "Review, switch to Edit"
 					}
 					for _, label := range []string{mode, foundationCopy(language, "Fast"), foundationCopy(language, "Apply")} {
-						item, ok := tt.Access(label)
-						if !ok || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y < 0 || item.Bounds.Y+item.Bounds.H > 900 {
+						item, ok := tt.AccessNamed(label)
+						if !ok || item.Offscreen || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y < 0 || item.Bounds.Y+item.Bounds.H > 900 {
 							t.Fatalf("toolbar control %q is outside the visible composition: %+v", label, item)
 						}
 						mustClick(t, tt, label)
 					}
-					fast, _ = tt.AccessByRole(ui.RoleToggleButton, foundationCopy(language, "Fast"))
-					if fast.Checked || !tt.HasText(foundationCopy(language, "ApplyFeedback")) {
+					fast, ok = tt.AccessByRole(ui.RoleToggleButton, foundationCopy(language, "Fast"))
+					if !ok || fast.Checked || !tt.HasText(foundationCopy(language, "ApplyFeedback")) {
 						t.Fatal("toolbar choices or click receipt did not update")
 					}
 					shot(t, tt, fmt.Sprintf("foundation-composition-%d-%v-%s", width, dark, language))
@@ -83,17 +84,17 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 					jump("ReadingTypography")
 					heading := strings.TrimPrefix(strings.SplitN(foundationCopy(language, "ReadingSource"), "\n", 2)[0], "## ")
 					item, ok := tt.AccessByRole(ui.RoleHeading, heading)
-					if !ok || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y < 0 || item.Bounds.Y+item.Bounds.H > 900 {
+					if !ok || item.Offscreen || item.Bounds.X < 0 || item.Bounds.X+item.Bounds.W > float32(width) || item.Bounds.Y < 0 || item.Bounds.Y+item.Bounds.H > 900 {
 						t.Fatalf("real Markdown specimen did not fit: %+v", item)
 					}
-					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: item.Bounds.X + 2, Y: item.Bounds.Y + item.Bounds.H/2})
 					tt.Key(ui.Cmd, ui.KeyA)
 					tt.Key(ui.Cmd, ui.KeyC)
 					if !strings.Contains(tt.Clipboard(), heading) || strings.Contains(tt.Clipboard(), "## ") {
 						t.Fatal("foundation reading specimen lost native rendered selection/copy")
 					}
 					tt.Advance(600 * time.Millisecond)
-					tt.ClickAt(item.Bounds.X+2, item.Bounds.Y+item.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: item.Bounds.X + 2, Y: item.Bounds.Y + item.Bounds.H/2})
 					shot(t, tt, fmt.Sprintf("foundation-reading-%d-%v-%s", width, dark, language))
 				})
 			}
@@ -101,8 +102,8 @@ func TestFoundationGuidanceStatesAndComposedToolbar(t *testing.T) {
 	}
 }
 
-// TestFoundationGuidanceUsageCompiles type-checks every foundation code snippet
-// against real Mila UI and MyGo packages (not merely syntax parsing).
+// TestFoundationGuidanceUsageCompiles builds every snippet against the public
+// packages and exercises the copied catalog in a live tester.
 func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 	snippets := []struct {
 		name string
@@ -116,6 +117,7 @@ func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 		{"type", foundationTypeCode},
 		{"reading", foundationReadingCode},
 		{"geometry", foundationGeometryCode},
+		{"sizes", foundationSizesCode},
 		{"themeTryOn", foundationThemeTryOnCode},
 		{"threeModes", foundationThreeModesCode},
 		{"statusTones", foundationStatusTonesCode},
@@ -133,65 +135,79 @@ func TestFoundationGuidanceUsageCompiles(t *testing.T) {
 	}
 
 	var b strings.Builder
-	b.WriteString(`package snippets_check
+	b.WriteString(`package main
 
 import (
+	"time"
+
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var (
-	_ = icons.Check
-	_ = input.Input
-	_ = markdown.MarkdownReader
-	_ = segmented.Segmented[string]
-	_ = button.Button
-	_ = theme.TokensFor
-)
+func main() {
+	options := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
+	tt := ui.NewTester(func() {
+		theme.AdoptOptions(options)
+		check_liveCatalog()
+	}, 720, 900)
+	defer func() {
+		tt.Close()
+		for _, issues := range [][]string{tt.Untracked(), tt.OwnedWrites(), tt.StoreWrites(), tt.StaticEffects()} {
+			if len(issues) > 0 {
+				panic(issues[0])
+			}
+		}
+	}()
+	for _, high := range []bool{false, true, false} {
+		options.Set(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: high})
+		tt.Frame()
+		if tt.HasText("Border.Floating · ") != high {
+			panic("Border.Floating must appear only while high contrast is enabled")
+		}
+	}
+}
+
 `)
 	for _, sn := range snippets {
 		fmt.Fprintf(&b, `
-func check_%s(c *ui.Context) {
-	var (
-		role, title, section, body, help, metadata, source, query, mode string
-		selected, fast, edit, applied, hovered, pressed, reduceMotion   bool
-		reader     markdown.State
-		options    []segmented.SegmentOption
-		appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		tok        = appearance.Tokens()
-	)
-	_, _, _, _, _, _, _, _, _ = role, title, section, body, help, metadata, source, query, mode
-	_, _, _, _, _, _, _ = selected, fast, edit, applied, hovered, pressed, reduceMotion
-	_, _, _, _ = reader, options, appearance, tok
-	{
-		%s
-	}
+func check_%s() {
+    var role, title, section, body, help, metadata, source, label string
+    var reader markdown.State
+    appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+    _, _, _, _, _, _, _, _ = role, title, section, body, help, metadata, source, label
+    _, _ = &reader, appearance
+    {
+        %s
+    }
 }
 `, sn.name, sn.code)
 	}
 
-	// Place the temporary check file inside a temp dir under the module? No—use
-	// `go vet` or `go build` via a temp directory inside the repo's go.mod? Better:
-	// run `go build` on a single file with `-mod=readonly` from the repo root.
 	dir := t.TempDir()
 	file := filepath.Join(dir, "snippets.go")
 	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("go", "build", "-o", filepath.Join(dir, "out.a"), file)
+	binary := filepath.Join(dir, "snippets.exe")
+	cmd := exec.CommandContext(t.Context(), "go", "build", "-mod=readonly", "-o", binary, file)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("foundation code snippets failed type-check:\n%s\n%v", out, err)
+	}
+	if out, err := exec.CommandContext(t.Context(), binary).CombinedOutput(); err != nil {
+		t.Fatalf("live catalog snippet failed after contrast change:\n%s\n%v", out, err)
 	}
 }
 
 func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
 		Mode:             theme.AppearanceBlack,
@@ -202,7 +218,7 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 		t.Fatalf("AdoptAppearance did not sync HighContrast/HighContrastDiff: hc=%v hcd=%v", s.HighContrast, s.HighContrastDiff)
 	}
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -223,9 +239,23 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 	}
 
 	// Toggle High Contrast on and verify Mode + PanelMaterial + HighContrastDiff all persist across mode switches.
-	s.documentState().Scroll.Y = 500
+	contrast := foundationCopy("zh-Hans", "HighContrast")
+	toggle, ok := foundationBounds(tt, ui.RoleToggleButton, contrast)
+	if !ok || toggle.H <= 0 {
+		t.Fatalf("missing high contrast toggle: %+v", toggle)
+	}
+	doc := s.documentState()
+	viewport := doc.viewport.Bounds()
+	doc.Scroll.ScrollTo(0, doc.Scroll.Y()+toggle.Center().Y-viewport.Center().Y)
 	tt.Frame()
-	mustClick(t, tt, foundationCopy("zh-Hans", "HighContrast"))
+	control, ok := tt.AccessByRole(ui.RoleToggleButton, contrast)
+	if !ok || control.Offscreen || control.Checked || control.Bounds.H < toggle.H-1 {
+		t.Fatalf("high contrast toggle is not fully visible and off: before=%+v viewport=%+v after=%+v", toggle, viewport, control)
+	}
+	mustClick(t, tt, contrast)
+	if control, ok := tt.AccessByRole(ui.RoleToggleButton, contrast); !ok || !control.Checked {
+		t.Fatal("click did not enable the high contrast toggle")
+	}
 	if !s.HighContrast || !s.Appearance.Options.HighContrast || !s.Appearance.Options.HighContrastDiff || s.Appearance.Options.PanelMaterial != theme.PanelTranslucent {
 		t.Fatalf("setHighContrast dropped AppearanceOptions: %+v", s.Appearance.Options)
 	}
@@ -260,7 +290,6 @@ func TestFoundationSurfacesOLEDHighContrastAndCopy(t *testing.T) {
 }
 
 func TestFoundationSemanticSystemPages(t *testing.T) {
-	tt, mount := newGalleryRouteTester(1440, 900)
 	modes := []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack}
 	for _, mode := range modes {
 		for _, lang := range []string{"zh-Hans", "en"} {
@@ -268,12 +297,13 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				s := New()
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-				tt.SetLocale(lang)
 
 				// DesignFoundation-02: Semantic Color System, 8 Accent Tones & live catalog
 				s.RestoreBrowserLocation("#components/DesignFoundation-02")
-				defer mount(t.Name(), s.View)()
-				defer s.Close()
+				t.Cleanup(s.Close)
+				tt := newGalleryTester(t, s.View, 1440, 900)
+				tt.SetLocale(lang)
+				tt.Frame()
 				if s.BrowserLocation() != "#components/DesignFoundation-02" {
 					t.Fatalf("unexpected location: %s", s.BrowserLocation())
 				}
@@ -369,7 +399,7 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 					t.Fatal("missing tactile press/release motion tokens on DesignFoundation-03")
 				}
 
-				// DesignFoundation-04: Interactive State Matrix, Selection Markers, Recipes (incl. ApplyControl) & Governance
+				// DesignFoundation-04: Interactive State Matrix, Selection Markers, Recipes (incl. ControlStyle) & Governance
 				s.RestoreBrowserLocation("#components/DesignFoundation-04")
 				tt.Frame()
 				if !tt.HasText(foundationCopy(lang, "StateFocusedSelected")) || !tt.HasText(foundationCopy(lang, "FocusRingSpecimen")) {
@@ -389,27 +419,27 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				// Verify all three selection marker panels are genuinely interactive.
 				barOverview := foundationCopy(lang, "SelectionMarkerItemOverview")
 				barTokens := foundationCopy(lang, "SelectionMarkerItemTokens")
-				if opt, ok := tt.AccessByRole(ui.RoleOption, barTokens); !ok || !opt.Selected {
+				if opt, ok := tt.AccessByRole(ui.RoleListItem, barTokens); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not expose selected option %q: ok=%v opt=%+v", barTokens, ok, opt)
 				}
 				mustClick(t, tt, barOverview)
-				if opt, ok := tt.AccessByRole(ui.RoleOption, barOverview); !ok || !opt.Selected {
+				if opt, ok := tt.AccessByRole(ui.RoleListItem, barOverview); !ok || !opt.Selected {
 					t.Fatalf("leading-bar specimen did not switch selection to %q: ok=%v opt=%+v", barOverview, ok, opt)
 				}
-				if opt, _ := tt.AccessByRole(ui.RoleOption, barTokens); opt.Selected {
+				if opt, _ := tt.AccessByRole(ui.RoleListItem, barTokens); opt.Selected {
 					t.Fatalf("leading-bar specimen kept stale selection on %q", barTokens)
 				}
 
 				checkCompact := foundationCopy(lang, "SelectionMarkerOptionCompact")
 				checkStandard := foundationCopy(lang, "SelectionMarkerOptionStandard")
-				if opt, ok := tt.AccessByRole(ui.RoleOption, checkStandard); !ok || !opt.Selected {
+				if opt, ok := tt.AccessByRole(ui.RoleListItem, checkStandard); !ok || !opt.Selected {
 					t.Fatalf("checkmark specimen did not expose selected option %q: ok=%v opt=%+v", checkStandard, ok, opt)
 				}
 				mustClick(t, tt, checkCompact)
-				if opt, ok := tt.AccessByRole(ui.RoleOption, checkCompact); !ok || !opt.Selected {
+				if opt, ok := tt.AccessByRole(ui.RoleListItem, checkCompact); !ok || !opt.Selected {
 					t.Fatalf("checkmark specimen did not switch selection to %q: ok=%v opt=%+v", checkCompact, ok, opt)
 				}
-				if opt, _ := tt.AccessByRole(ui.RoleOption, checkStandard); opt.Selected {
+				if opt, _ := tt.AccessByRole(ui.RoleListItem, checkStandard); opt.Selected {
 					t.Fatalf("checkmark specimen kept stale selection on %q", checkStandard)
 				}
 
@@ -421,8 +451,8 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("f04-selection-markers-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "StyleRecipesTitle")}))
 				tt.Frame()
-				if !tt.HasText("tok.ApplyPanel") || !tt.HasText("tok.ApplyControl") || !tt.HasText("tok.ApplyFloating") || !tt.HasText("tok.ApplyInteractiveIn") || !tt.HasText("tok.ApplyDisabled") {
-					t.Fatal("missing style recipe cards (including ApplyControl) on DesignFoundation-04")
+				if !tt.HasText("tok.PanelStyle") || !tt.HasText("tok.ControlStyle") || !tt.HasText("tok.FloatingStyle") || !tt.HasText("tok.InteractiveStyle") || !tt.HasText("tok.DisabledStyle") {
+					t.Fatal("missing style recipe cards (including ControlStyle) on DesignFoundation-04")
 				}
 				shot(t, tt, fmt.Sprintf("f04-recipes-%s-%s", mode, lang))
 				mustClick(t, tt, galleryText(lang, "browserContents01", map[string]any{"section": foundationCopy(lang, "GovernanceContractTitle")}))
@@ -432,7 +462,7 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 				}
 
 				tt.Advance(time.Second)
-				if tt.FramePending() {
+				if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 					t.Fatal("foundation pages kept animations pending at rest")
 				}
 			})
@@ -442,11 +472,11 @@ func TestFoundationSemanticSystemPages(t *testing.T) {
 
 func TestFoundationSemanticPagesNarrowViewportAndCopy(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	s.RestoreBrowserLocation("#components/DesignFoundation-02")
-	tt := ui.NewTester(s.View, 390, 900)
+	tt := newGalleryTester(t, s.View, 390, 900)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -493,20 +523,32 @@ func TestFoundationSemanticPagesNarrowViewportAndCopy(t *testing.T) {
 		s.RestoreBrowserLocation(route)
 		tt.Frame()
 		tt.Advance(time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 			t.Fatalf("route %s kept animations pending at rest", route)
 		}
 	}
+}
+
+// Original bounds in the access tree include offscreen rows. AccessByRole
+// clips the box to the viewport, which conceals wrapping and overflow.
+func foundationBounds(tt *ui.Tester, role ui.AccessRole, name string) (ui.Rect, bool) {
+	for _, node := range tt.Access().Nodes {
+		if (role == 0 || node.Role == role) && node.Label == name {
+			b := node.Bounds
+			return ui.Rect{X: float32(b.X), Y: float32(b.Y), W: float32(b.W), H: float32(b.H)}, true
+		}
+	}
+	return ui.Rect{}, false
 }
 
 func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 	for _, lang := range []string{"zh-Hans", "en"} {
 		t.Run(lang, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/DesignFoundation-02")
-			tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(lang)
 			tt.Frame()
 
@@ -527,17 +569,17 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 				t.Helper()
 				rects := make([]ui.Rect, 0, len(lightCardNames))
 				for _, name := range lightCardNames {
-					card, ok := tt.AccessByRole(ui.RoleGroup, name)
+					card, ok := foundationBounds(tt, ui.RoleGroup, name)
 					if !ok {
 						t.Fatalf("missing preset card group %q", name)
 					}
-					if card.Bounds.W <= 0 || card.Bounds.H <= 200 {
-						t.Fatalf("preset card %q has invalid bounds %+v", name, card.Bounds)
+					if card.W <= 0 || card.H <= 200 {
+						t.Fatalf("preset card %q has invalid bounds %+v", name, card)
 					}
-					if card.Bounds.X < 0 || card.Bounds.X+card.Bounds.W > 1440.5 {
-						t.Fatalf("preset card %q overflowed 1440 DIP viewport: %+v", name, card.Bounds)
+					if card.X < 0 || card.X+card.W > 1440.5 {
+						t.Fatalf("preset card %q overflowed 1440 DIP viewport: %+v", name, card)
 					}
-					rects = append(rects, card.Bounds)
+					rects = append(rects, card)
 				}
 				return rects
 			}
@@ -563,7 +605,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			if s.Appearance.Options.Mode != theme.AppearanceLight || s.Appearance.Options.LightPreset != theme.PresetPaperSlate {
 				t.Fatalf("Paper Slate switch failed: %+v", s.Appearance.Options)
 			}
-			wantPaper := ui.Hex("#F3F1EC")
+			wantPaper := style.Hex("#F3F1EC")
 			if got := tt.Image().RGBAAt(1438, 2); got.R != wantPaper.R || got.G != wantPaper.G || got.B != wantPaper.B {
 				t.Fatalf("window canvas after Paper Slate = %v, want %v", got, wantPaper)
 			}
@@ -578,7 +620,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 				s.Appearance.Options.LightPreset != theme.PresetPaperSlate {
 				t.Fatalf("Quiet Noir switch dropped independent LightPreset: %+v", s.Appearance.Options)
 			}
-			wantNoir := ui.Hex("#0E0E10")
+			wantNoir := style.Hex("#0E0E10")
 			if got := tt.Image().RGBAAt(1438, 2); got.R != wantNoir.R || got.G != wantNoir.G || got.B != wantNoir.B {
 				t.Fatalf("window canvas after Quiet Noir = %v, want %v", got, wantNoir)
 			}
@@ -603,13 +645,13 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			pineLabel := foundationCopy(lang, "TryOnAccentLabel") + " · " + foundationCopy(lang, "AccentPine")
 			mustClick(t, tt, pineLabel)
 			tt.Frame()
-			if s.Appearance.Options.Accent != ui.Hex("#2F7A52") {
+			if s.Appearance.Options.Accent != style.Hex("#2F7A52") {
 				t.Fatalf("Accent Pine was not applied: %+v", s.Appearance.Options.Accent)
 			}
 			defaultAccentLabel := foundationCopy(lang, "TryOnAccentLabel") + " · " + foundationCopy(lang, "AccentDefault")
 			mustClick(t, tt, defaultAccentLabel)
 			tt.Frame()
-			if s.Appearance.Options.Accent != (ui.Color{}) {
+			if s.Appearance.Options.Accent != (style.Color{}) {
 				t.Fatalf("Accent reset failed: %+v", s.Appearance.Options.Accent)
 			}
 
@@ -636,15 +678,15 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			scrollToTarget := func(label string) {
 				t.Helper()
 				for range 10 {
-					node, ok := tt.Access(label)
+					bounds, ok := foundationBounds(tt, 0, label)
 					if !ok {
 						t.Fatalf("missing control %q", label)
 					}
-					if node.Bounds.Y >= 90 && node.Bounds.Y+node.Bounds.H <= 1020 {
+					if bounds.Y >= 90 && bounds.Y+bounds.H <= 1020 {
 						return
 					}
-					delta := node.Bounds.Y - 360
-					s.documentState().Scroll.Y = max(float32(0), s.documentState().Scroll.Y+delta)
+					delta := bounds.Y - 360
+					s.documentState().Scroll.ScrollTo(0, max(float32(0), s.documentState().Scroll.Y()+delta))
 					tt.Frame()
 					tt.Frame()
 				}
@@ -672,7 +714,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			if !ok {
 				t.Fatal("Quiet Noir scoped portal menu did not open")
 			}
-			wantNoirOverlay := ui.Hex("#242429")
+			wantNoirOverlay := style.Hex("#242429")
 			px := tt.Image().RGBAAt(int(menuNode.Bounds.X+menuNode.Bounds.W-10), int(menuNode.Bounds.Y+10))
 			if px.R != wantNoirOverlay.R || px.G != wantNoirOverlay.G || px.B != wantNoirOverlay.B {
 				t.Fatalf("Quiet Noir scoped portal menu painted %v, want Quiet Noir overlay %v (leaked outer Light theme!)", px, wantNoirOverlay)
@@ -682,33 +724,18 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			tt.Frame()
 
 			// Verify deferred virtualized ui.List inside Quiet Noir resolves Quiet Noir's
-			// Action.Primary (#ededef) inside that specific list's bounds (buildLate after WithAppearance returns).
+			// Action.Primary (#ededef) inside that specific list's bounds (after WithAppearance returns).
 			noirListLabel := foundationCopy(lang, "PresetQuietNoir") + " · " + foundationCopy(lang, "TryOnDeferredListTitle")
 			scrollToTarget(noirListLabel)
 			listNode, ok := tt.AccessByRole(ui.RoleList, noirListLabel)
 			if !ok {
 				t.Fatalf("missing virtualized ui.List %q", noirListLabel)
 			}
-			hasNodeInRect := func(container ui.Rect, want string) bool {
-				for _, n := range tt.AccessAll() {
-					if n.Name != want {
-						continue
-					}
-					if n.Bounds.W <= 0 || n.Bounds.H <= 0 {
-						continue
-					}
-					if n.Bounds.X >= container.X-1 && n.Bounds.X+n.Bounds.W <= container.X+container.W+1 &&
-						n.Bounds.Y >= container.Y-1 && n.Bounds.Y+n.Bounds.H <= container.Y+container.H+1 {
-						return true
-					}
-				}
-				return false
-			}
-			tt.Scroll(listNode.Bounds.X+listNode.Bounds.W/2, listNode.Bounds.Y+listNode.Bounds.H/2, 0, 120)
+			tt.Scroll(listNode.Bounds.Center(), 0, 120)
 			tt.Frame()
 			tt.Frame()
 			listNode, _ = tt.AccessByRole(ui.RoleList, noirListLabel)
-			if !hasNodeInRect(listNode.Bounds, "#ededef") {
+			if !foundationTextInRect(tt, listNode.Bounds, "#ededef") {
 				t.Fatalf("deferred virtualized ui.List in Quiet Noir card did not resolve #ededef within list bounds %+v", listNode.Bounds)
 			}
 
@@ -726,10 +753,10 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 				Mode:       theme.AppearanceDark,
 				DarkPreset: theme.PresetQuietNoir,
 			}).Tokens().Focus.Ring)
-			if !hasNodeInRect(listNode.Bounds, "Focus") || !hasNodeInRect(listNode.Bounds, wantNoirFocus) {
+			if !foundationTextInRect(tt, listNode.Bounds, "Focus") || !foundationTextInRect(tt, listNode.Bounds, wantNoirFocus) {
 				t.Fatalf("Quiet Noir filter input did not filter virtualized list to Focus (%s) within %+v", wantNoirFocus, listNode.Bounds)
 			}
-			if hasNodeInRect(listNode.Bounds, "Canvas") {
+			if foundationTextInRect(tt, listNode.Bounds, "Canvas") {
 				t.Fatalf("Quiet Noir filter input leaked unmatched Canvas row into filtered list %+v", listNode.Bounds)
 			}
 			// Non-matching query renders clean empty state without panicking, then clearing restores Canvas.
@@ -743,7 +770,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			tt.Key(0, ui.KeyBackspace)
 			tt.Frame()
 			listNode, ok = tt.AccessByRole(ui.RoleList, noirListLabel)
-			if !ok || !hasNodeInRect(listNode.Bounds, "Canvas") {
+			if !ok || !foundationTextInRect(tt, listNode.Bounds, "Canvas") {
 				t.Fatalf("clearing Quiet Noir filter did not restore Canvas row in list %+v", listNode.Bounds)
 			}
 
@@ -759,9 +786,32 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			if !tt.HasText("#f7f6f2") || !tt.HasText("#1e1e1c") {
 				t.Fatal("three-mode didactic showcase drifted away from Moon canvas hexes after preset switch")
 			}
+			// The try-on wall also shows these colors. Each comparison title
+			// must be visible with its own value immediately alongside it.
+			nodes := tt.AccessAll()
+			for _, pair := range []struct{ key, hex string }{
+				{"ModeMoonLight", "#f7f6f2"}, {"ModeMoonDark", "#1e1e1c"}, {"ModeOLEDBlack", "#000000"},
+			} {
+				title := foundationCopy(lang, pair.key)
+				found := false
+				for i, n := range nodes {
+					if n.Role != ui.RoleText || n.Name != title || n.Offscreen || n.Bounds.W <= 0 || n.Bounds.H <= 0 || i+1 == len(nodes) {
+						continue
+					}
+					next := nodes[i+1]
+					found = next.Role == ui.RoleText && next.Name == pair.hex && !next.Offscreen && next.Bounds.W > 0 && next.Bounds.H > 0 &&
+						next.Bounds.X >= n.Bounds.X+n.Bounds.W-1 &&
+						math.Abs(float64(next.Bounds.Center().Y-n.Bounds.Center().Y)) <= 1
+					break
+				}
+				if !found {
+					r, _ := foundationBounds(tt, ui.RoleText, title)
+					t.Fatalf("missing visible comparison header %q at %v with canvas %s", title, r, pair.hex)
+				}
+			}
 
 			// Toggle 4-up Panorama mode and verify all 4 Light cards sit side by side on row 1.
-			s.documentState().Scroll.Y = 0
+			s.documentState().Scroll.ScrollTo(0, 0)
 			tt.Frame()
 			mustClick(t, tt, foundationCopy(lang, "TryOnLayout4Up"))
 			tt.Frame()
@@ -777,7 +827,7 @@ func TestFoundationMultiThemeTryOnWallAndLiveSwitcher(t *testing.T) {
 			shot(t, tt, "tryon-wall-paperslate-4up-"+lang)
 
 			tt.Advance(time.Second)
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 				t.Fatal("Try-On Wall kept animations pending at rest")
 			}
 		})
@@ -790,10 +840,10 @@ func TestFoundationTryOnNarrowViewportNoOverflow(t *testing.T) {
 			for _, route := range []string{"#components/DesignFoundation-02", "#components/module/design-foundations"} {
 				t.Run(fmt.Sprintf("%d/%s/%s", width, lang, route), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly = true
 					s.RestoreBrowserLocation(route)
-					tt := ui.NewTesterWith(s.View, width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					tt := newGalleryTester(t, s.View, float32(width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 					tt.SetLocale(lang)
 					tt.Frame()
 
@@ -811,35 +861,35 @@ func TestFoundationTryOnNarrowViewportNoOverflow(t *testing.T) {
 					}
 
 					// Control deck must exist and stay within [0, width].
-					deck, ok := tt.AccessByRole(ui.RoleGroup, foundationCopy(lang, "TryOnSwitcherTitle"))
-					if !ok || deck.Bounds.W <= 0 || deck.Bounds.H <= 0 {
-						t.Fatalf("missing Try-On control deck at %d DIP: ok=%v bounds=%+v", width, ok, deck.Bounds)
+					deck, ok := foundationBounds(tt, ui.RoleGroup, foundationCopy(lang, "TryOnSwitcherTitle"))
+					if !ok || deck.W <= 0 || deck.H <= 0 {
+						t.Fatalf("missing Try-On control deck at %d DIP: ok=%v bounds=%+v", width, ok, deck)
 					}
-					if deck.Bounds.X < -0.5 || deck.Bounds.X+deck.Bounds.W > float32(width)+0.5 {
-						t.Fatalf("Try-On control deck overflowed %d DIP viewport: %+v", width, deck.Bounds)
+					if deck.X < -0.5 || deck.X+deck.W > float32(width)+0.5 {
+						t.Fatalf("Try-On control deck overflowed %d DIP viewport: %+v", width, deck)
 					}
 
 					// Single-column Light cards must stack vertically with positive heights and zero horizontal overflow.
-					c0, ok0 := tt.AccessByRole(ui.RoleGroup, foundationCopy(lang, "PresetMoonLight"))
-					c1, ok1 := tt.AccessByRole(ui.RoleGroup, foundationCopy(lang, "PresetPaperSlate"))
-					if !ok0 || !ok1 || c0.Bounds.H <= 180 || c1.Bounds.H <= 180 {
-						t.Fatalf("missing single-column preset cards at %d DIP: c0=(%v %+v) c1=(%v %+v)", width, ok0, c0.Bounds, ok1, c1.Bounds)
+					c0, ok0 := foundationBounds(tt, ui.RoleGroup, foundationCopy(lang, "PresetMoonLight"))
+					c1, ok1 := foundationBounds(tt, ui.RoleGroup, foundationCopy(lang, "PresetPaperSlate"))
+					if !ok0 || !ok1 || c0.H <= 180 || c1.H <= 180 {
+						t.Fatalf("missing single-column preset cards at %d DIP: c0=(%v %+v) c1=(%v %+v)", width, ok0, c0, ok1, c1)
 					}
-					if c1.Bounds.Y < c0.Bounds.Y+c0.Bounds.H-1 {
-						t.Fatalf("narrow %d DIP cards did not stack single-column: c0=%+v c1=%+v", width, c0.Bounds, c1.Bounds)
+					if c1.Y < c0.Y+c0.H-1 {
+						t.Fatalf("narrow %d DIP cards did not stack single-column: c0=%+v c1=%+v", width, c0, c1)
 					}
 
 					// Check EVERY visible control inside the Try-On deck and first cards stays within [0, width].
-					checkLimitBottom := c1.Bounds.Y + c1.Bounds.H + 2
-					for _, n := range tt.AccessAll() {
+					checkLimitBottom := c1.Y + c1.H + 2
+					for _, n := range tt.Access().Nodes {
 						if n.Bounds.W <= 0 || n.Bounds.H <= 0 {
 							continue
 						}
-						if n.Bounds.Y+n.Bounds.H < deck.Bounds.Y || n.Bounds.Y > checkLimitBottom {
+						if n.Bounds.Y+n.Bounds.H < float64(deck.Y) || n.Bounds.Y > float64(checkLimitBottom) {
 							continue
 						}
-						if n.Bounds.X < -0.5 || n.Bounds.X+n.Bounds.W > float32(width)+0.5 {
-							t.Fatalf("narrow %d DIP node %q (role=%v) overflowed viewport: %+v", width, n.Name, n.Role, n.Bounds)
+						if n.Bounds.X < -0.5 || n.Bounds.X+n.Bounds.W > float64(width)+0.5 {
+							t.Fatalf("narrow %d DIP node %q (role=%v) overflowed viewport: %+v", width, n.Label, n.Role, n.Bounds)
 						}
 					}
 				})
@@ -861,13 +911,13 @@ func TestFoundationTryOnCrossRouteTintSync(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
 				Mode: theme.AppearanceDark,
 				Tint: tc.tint,
 			}))
-			tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 
 			// 1. Enter Design Foundations module stage directly with non-default Tint.
@@ -927,6 +977,22 @@ func TestFoundationTryOnCrossRouteTintSync(t *testing.T) {
 	}
 }
 
+func foundationTextInRect(tt *ui.Tester, container ui.Rect, want string) bool {
+	for _, n := range tt.AccessAll() {
+		if n.Name != want {
+			continue
+		}
+		if n.Bounds.W <= 0 || n.Bounds.H <= 0 {
+			continue
+		}
+		if n.Bounds.X >= container.X-1 && n.Bounds.X+n.Bounds.W <= container.X+container.W+1 &&
+			n.Bounds.Y >= container.Y-1 && n.Bounds.Y+n.Bounds.H <= container.Y+container.H+1 {
+			return true
+		}
+	}
+	return false
+}
+
 func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 	outerApp := theme.NewAppearance(theme.AppearanceOptions{
 		Mode:       theme.AppearanceDark,
@@ -948,16 +1014,16 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		t.Fatalf("expected distinct canvas hexes for test presets, both %q", smallHex)
 	}
 
-	var smallCard, largeCard foundationTryOnCardState
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, outerApp)
-		ui.Row(c).Fill().Gap(16).Padding(12).Children(func() {
-			theme.WithAppearance(c.Key("small"), smallApp, func() {
-				renderTryOnDeferredList(c, &smallCard, "Moon Light", "en")
-			}).Width(260)
-			theme.WithAppearance(c.Key("large"), largeApp, func() {
-				renderTryOnDeferredList(c, &largeCard, "Paper Ink", "en")
-			}).Width(260)
+	smallCard, largeCard := newFoundationTryOnCard(), newFoundationTryOnCard()
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(outerApp)
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(16), style.Padding(12)).Children(func() {
+			theme.WithAppearance(smallApp, func() {
+				renderTryOnDeferredList(smallCard, "Moon Light", "en")
+			}).Style(style.Width(260))
+			theme.WithAppearance(largeApp, func() {
+				renderTryOnDeferredList(largeCard, "Paper Ink", "en")
+			}).Style(style.Width(260))
 		})
 	}, 600, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -969,7 +1035,7 @@ func TestTryOnDeferredListUsesRowContextTokens(t *testing.T) {
 		t.Fatalf("missing deferred row hex labels: small(%q)=%v large(%q)=%v texts=%v", smallHex, okSmall, largeHex, okLarge, tt.Texts())
 	}
 	if largeRect.H <= smallRect.H || largeRect.W <= smallRect.W {
-		t.Fatalf("deferred list row did not apply scoped r.Context typography: small=%+v large=%+v", smallRect, largeRect)
+		t.Fatalf("deferred list row did not apply scoped typography: small=%+v large=%+v", smallRect, largeRect)
 	}
 }
 

@@ -1,12 +1,14 @@
 package gallery
 
 import (
+	"bytes"
 	"go/parser"
 	"go/token"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,7 +23,7 @@ func TestSlideConfirmCatalogRegistrationAndBilingualDetail(t *testing.T) {
 			s.ComponentsOnly = true
 			s.Dark = dark
 			s.RestoreBrowserLocation("#components/Button-19")
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText("Button-19") || !tt.HasText(slideConfirmCopy("zh-Hans", "DangerLabel")) {
 				t.Fatalf("missing zh-Hans copy at width=%d dark=%v", width, dark)
 			}
@@ -36,13 +38,13 @@ func TestSlideConfirmCatalogRegistrationAndBilingualDetail(t *testing.T) {
 
 func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Button-19")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		s.View(c)
+		s.View()
 	}, 1280, 900)
 	tt.SetLocale("en")
 
@@ -51,15 +53,15 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 		t.Fatal("missing primary Danger SlideConfirm in gallery")
 	}
 	r := info.Bounds
-	tt.Press(r.X+28, r.Y+r.H/2)
-	tt.Move(r.X+r.W-16, r.Y+r.H/2)
-	tt.Release(r.X+r.W-16, r.Y+r.H/2)
+	tt.Press(ui.Point{X: r.X + 28, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + r.W - 16, Y: r.Y + r.H/2})
+	tt.Release(ui.Point{X: r.X + r.W - 16, Y: r.Y + r.H/2})
 
 	d := &s.SlideConfirms.Form
-	if !d.Confirmed || !d.Busy || d.Count != 1 {
-		t.Fatalf("gallery confirm did not enter host Busy cycle: confirmed=%v busy=%v count=%d", d.Confirmed, d.Busy, d.Count)
+	if !d.Confirmed.Peek() || !d.busy() || d.Count.Peek() != 1 {
+		t.Fatalf("gallery confirm did not enter host Busy cycle: confirmed=%v busy=%v count=%d", d.Confirmed.Peek(), d.busy(), d.Count.Peek())
 	}
-	if s.SlideConfirms.Preview.Confirmed {
+	if s.SlideConfirms.Preview.Confirmed.Peek() {
 		t.Fatal("detail state leaked into directory card preview")
 	}
 
@@ -67,20 +69,20 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	mustClick(t, tt, galleryText("en", "shellBack"))
 	tt.Advance(time.Second) // settle navigation and shared press feedback
 	before := builds
-	tt.Advance(2 * time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("hidden Button-19 rebuilt %d times (pending=%v)", builds-before, tt.FramePending())
+	assertButtonStageIdle(t, tt, 2*time.Second)
+	if builds != before {
+		t.Fatalf("hidden Button-19 rebuilt %d times (pending=%v)", builds-before, tt.FrameRequested())
 	}
 
 	s.RestoreBrowserLocation("#components/Button-19")
 	tt.Frame()
-	if d.Busy || !d.Confirmed {
-		t.Fatalf("returning did not reconcile elapsed host Busy deadline: busy=%v confirmed=%v", d.Busy, d.Confirmed)
+	if d.busy() || !d.Confirmed.Peek() {
+		t.Fatalf("returning did not reconcile elapsed host Busy deadline: busy=%v confirmed=%v", d.busy(), d.Confirmed.Peek())
 	}
 
 	// Explicit Reset button rearms the control.
 	mustClick(t, tt, slideConfirmCopy("en", "Reset"))
-	if d.Confirmed || d.Busy {
+	if d.Confirmed.Peek() || d.busy() {
 		t.Fatal("Reset did not rearm SlideConfirm")
 	}
 
@@ -90,7 +92,7 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	if !ok {
 		t.Fatal("missing rearmed Danger SlideConfirm")
 	}
-	tt.ClickAt(readyInfo.Bounds.X+readyInfo.Bounds.W-20, readyInfo.Bounds.Y+readyInfo.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: readyInfo.Bounds.X + readyInfo.Bounds.W - 20, Y: readyInfo.Bounds.Y + readyInfo.Bounds.H/2})
 	tt.Key(0, ui.KeyEnd)
 	if !tt.HasText("Press Enter or Space to confirm") || tt.HasText(slideConfirmCopy("en", "DangerArmed")) {
 		t.Fatal("gallery Danger SlideConfirm overwrote keyboard armed prompt with pointer ArmedLabel")
@@ -98,12 +100,130 @@ func TestSlideConfirmGalleryHostCycleResetAndHiddenStageParity(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 
 	// Generated code snippet parses cleanly and updates with settings.
-	d.Disabled, d.ReduceMotion, d.Large = true, true, true
+	d.Disabled.Set(true)
+	d.ReduceMotion.Set(true)
+	d.Large.Set(true)
 	src := d.source("en")
 	if !strings.Contains(src, "button.Large") || !strings.Contains(src, "Disabled:       true") {
 		t.Fatalf("generated source missing settings: %s", src)
 	}
-	if _, err := parser.ParseFile(token.NewFileSet(), "slide.go", "package example\nfunc view(c *ui.Context) {\n"+src+"\n}", 0); err != nil {
+	if _, err := parser.ParseFile(token.NewFileSet(), "slide.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
 		t.Fatalf("generated source failed to parse: %v\n%s", err, src)
+	}
+}
+
+func TestSlideConfirmStagesReturnBusyAndVariants(t *testing.T) {
+	family := newSlideConfirmFamily()
+	d := &family.Form
+	hidden := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Hidden(hidden).Children(func() {
+			renderSlideConfirmDanger(d)
+			renderSlideConfirmVariants(d)
+		})
+	}, 440, 440)
+	tt.SetLocale("en")
+	slider := func(key string) ui.AccessInfo {
+		t.Helper()
+		info, ok := tt.AccessByRole(ui.RoleSlider, slideConfirmCopy("en", key))
+		if !ok || info.Offscreen {
+			t.Fatalf("missing visible slider %q: %+v", key, info)
+		}
+		return info
+	}
+	drag := func(key string, fraction float32) {
+		t.Helper()
+		r := slider(key).Bounds
+		start := ui.Point{X: r.X + r.H/2, Y: r.Center().Y}
+		dest := ui.Point{X: r.X + r.W*fraction, Y: start.Y}
+		tt.Press(start, 0)
+		tt.MoveTo(dest)
+		tt.Release(dest)
+	}
+	for _, other := range []int{1, 2} {
+		a, b := slider("DangerLabel").Bounds, slider("PrimaryLabel").Bounds
+		target := ui.Point{X: b.X + b.W - 18, Y: b.Center().Y}
+		tt.Press(ui.Point{X: a.X + a.H/2, Y: a.Center().Y}, 0)
+		tt.MoveTo(ui.Point{X: a.X + a.W - 18, Y: a.Center().Y})
+		tt.PressButton(target, other, 1)
+		tt.ReleaseButton(target, 0)
+		tt.ReleaseButton(target, other)
+		if d.busy() || d.Count.Peek() != 0 || d.Confirmed.Peek() || d.PrimaryConfirmed.Peek() || slider("DangerLabel").Now != 0 || slider("PrimaryLabel").Now != 0 {
+			t.Fatalf("button %d stole capture and triggered a slide", other)
+		}
+	}
+	drag("DangerLabel", .54)
+	before := tt.Stats()
+	frame := bytes.Clone(tt.Image().Pix)
+	tt.Advance(90 * time.Millisecond)
+	after := tt.Stats()
+	if bytes.Equal(frame, tt.Image().Pix) || after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged {
+		t.Fatalf("return should move only the painted grip: %+v -> %+v", before, after)
+	}
+	tt.Advance(time.Second)
+	if slider("DangerLabel").Now != 0 || d.Count.Peek() != 0 || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatal("partial drag did not return to idle")
+	}
+	drag("DangerLabel", .97)
+	if !slider("DangerBusy").Busy || d.Count.Peek() != 1 || !d.Confirmed.Peek() {
+		t.Fatal("threshold did not start exactly one job")
+	}
+	due := d.due.Peek()
+	hidden.Set(true)
+	tt.Frame()
+	tt.Advance(200 * time.Millisecond)
+	if tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatal("hidden slide kept waking")
+	}
+	hidden.Set(false)
+	tt.Frame()
+	if !slider("DangerBusy").Busy || d.due.Peek() != due {
+		t.Fatal("showing the stage replaced its deadline")
+	}
+	tt.Advance(1150 * time.Millisecond)
+	if !d.busy() {
+		t.Fatal("host finished before its deadline")
+	}
+	tt.Advance(240 * time.Millisecond)
+	if d.busy() || !d.Confirmed.Peek() || slider("DangerConfirmed").Busy || d.Count.Peek() != 1 {
+		t.Fatal("host missed the original deadline")
+	}
+	d.resetDanger()
+	d.Large.Set(true)
+	d.ReduceMotion.Set(true)
+	tt.Frame()
+	if slider("DangerLabel").Bounds.H != 64 {
+		t.Fatal("large track did not replace the medium track")
+	}
+	drag("DangerLabel", .97)
+	if !d.busy() {
+		t.Fatal("second action did not start")
+	}
+	d.resetDanger()
+	tt.Frame()
+	if tt.Timers() != 0 || d.busy() || d.Confirmed.Peek() {
+		t.Fatal("reset left a pending job")
+	}
+	d.Async.Set(false)
+	d.Disabled.Set(true)
+	tt.Frame()
+	if !slider("DangerLabel").Disabled || !slider("PrimaryLabel").Disabled || !slider("NeutralLabel").Disabled {
+		t.Fatal("disabled state did not reach each track")
+	}
+	if src := d.documentSource("en"); strings.Count(src, "Disabled:       true") != 3 || strings.Count(src, "ReduceMotion:   true") != 3 || strings.Contains(src, "running.Get") {
+		t.Fatalf("stale slide example: %s", src)
+	}
+	d.Disabled.Set(false)
+	tt.Frame()
+	drag("DangerLabel", .97)
+	drag("PrimaryLabel", .97)
+	drag("NeutralLabel", .97)
+	if !d.Confirmed.Peek() || d.busy() || d.Count.Peek() != 3 || !d.PrimaryConfirmed.Peek() || !d.NeutralConfirmed.Peek() || d.PrimaryCount != 1 || d.NeutralCount != 1 {
+		t.Fatal("synchronous confirmations did not latch independently")
+	}
+	d.resetVariants()
+	tt.Advance(2 * time.Second)
+	if slider("PrimaryLabel").Now != 0 || slider("NeutralLabel").Now != 0 || !d.Confirmed.Peek() || family.Module.Confirmed.Peek() || family.Preview.Confirmed.Peek() || tt.Timers() != 0 {
+		t.Fatal("variant reset leaked across stages or left a wake")
 	}
 }

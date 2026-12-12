@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,10 +21,11 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 		for _, language := range []string{"zh-Hans", "en"} {
 			for _, dark := range []bool{false, true} {
 				for _, width := range []int{300, 820} {
-					tt := ui.NewTester(func(c *ui.Context) {
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Fill().Padding(20).Children(func() { renderSpeechBubble(c, index, false) })
-					}, width, 1000)
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() { renderSpeechBubble(index, false) })
+					}, float32(width), 1000)
 					tt.SetLocale(language)
 					if index != 1 {
 						body := speechBubbleOptions(index, language).Text
@@ -34,9 +36,9 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 						if tt.Clipboard() != body {
 							t.Fatal("gallery copy included footer text")
 						}
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{})
 						tt.Advance(4 * time.Second)
-						if tt.FramePending() {
+						if galleryPending(tt) {
 							t.Fatal("copy feedback did not settle")
 						}
 					}
@@ -50,7 +52,7 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/SpeechBubble-01")
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			if !tt.HasText(bubbleCopy("zh-Hans", "Body")) || !tt.HasText("复制") {
 				t.Fatal("detail page lost real message or matching usage")
 			}
@@ -66,6 +68,7 @@ func TestSpeechBubbleCopiedUsageMatchesThePreview(t *testing.T) {
 import (
     "testing"
     "github.com/egoist/mygo/ui"
+    "github.com/egoist/mygo/style"
 )
 func TestCopiedSpeechBubble(t *testing.T) {
 `)
@@ -77,11 +80,12 @@ func TestCopiedSpeechBubble(t *testing.T) {
 			}
 			fmt.Fprintf(&copied, "t.Run(%q, func(t *testing.T) {\n", language+"/"+id)
 			copied.WriteString(`
-    tt := ui.NewTester(func(c *ui.Context) {
-        ui.Column(c).Fill().Padding(20).Children(func() {
+    tt := ui.NewTester(func() {
+        ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() {
 ` + source + `
         })
     }, 820, 1000)
+    defer tt.Close()
 `)
 			texts := []string{speechBubbleOptions(index, language).Text}
 			if index == 1 {
@@ -100,4 +104,71 @@ func TestCopiedSpeechBubble(t *testing.T) {
 	}
 	copied.WriteString("}\n")
 	testCopiedUsage(t, copied.String(), "TestCopiedSpeechBubble")
+}
+
+func TestInlineMessageActionsFollowVisibleBody(t *testing.T) {
+	var d speechBubbleInlineDemo
+	d.init()
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() { d.preview(700); d.settings() })
+	}, 740, 900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "/review")
+	if got := d.LastTag.Peek(); got.ID != "cmd-review" || got.Label != "/review" {
+		t.Fatalf("tag receipt = %+v", got)
+	}
+	mustClick(t, tt, galleryText("en", "bubbleInlineSettingReadOnly"))
+	mustClick(t, tt, galleryText("en", "bubbleInlineSettingLong"))
+	if !tt.HasText(galleryText("en", "bubbleInlineFeedbackReadOnly")) {
+		t.Fatal("read-only mode kept the previous callback")
+	}
+	text, _ := speechBubbleInlineSample("en", true)
+	mustClick(t, tt, bubbleCopy("en", "Copy"))
+	if tt.Clipboard() != text {
+		t.Fatal("copy lost the rest of the folded message")
+	}
+	mustClick(t, tt, galleryText("en", "bubbleInlineSettingQueued"))
+	code := speechBubbleInlineTagsCode("en", &d)
+	if strings.Contains(code, "handleInlineTag(") || !strings.Contains(code, fmt.Sprintf("%q", text)) || !strings.Contains(code, "Queued:        true") {
+		t.Fatal("source did not follow inline message settings")
+	}
+}
+
+func TestInlineMessageUsesDefaultBodyLanguageForAttachments(t *testing.T) {
+	var d speechBubbleInlineDemo
+	d.init()
+	tt := newGalleryTester(t, func() { d.preview(760) }, 800, 820)
+	tt.SetLocale("")
+	_, tags := speechBubbleInlineSample("", false)
+	if len(tags) != 6 {
+		t.Errorf("default body has %d inline tags, want 6", len(tags))
+	}
+	for _, attachment := range []struct{ label, id string }{{"[截图1]", "att-image"}, {"[粘贴1]", "att-paste"}} {
+		mustClick(t, tt, attachment.label)
+		if got := d.LastTag.Peek(); got.ID != attachment.id || got.Label != attachment.label {
+			t.Fatalf("attachment %q opened %+v", attachment.label, got)
+		}
+	}
+}
+
+func TestSpeechBubbleRegionalLocaleCopiesVisibleBody(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/SpeechBubble-01")
+	tt := newGalleryTester(t, s.View, 1440, 1000)
+	tt.SetLocale("en-US")
+	body := speechBubbleOptions(0, "en-US").Text
+	if body != bubbleCopy("en", "Body") || !tt.HasText(body) {
+		t.Fatal("missing English message for the regional locale")
+	}
+	mustClick(t, tt, "Copy: SpeechBubble-01 · Go")
+	if !strings.Contains(tt.Clipboard(), fmt.Sprintf("%q", body)) {
+		t.Error("copied example omitted the visible body")
+	}
+	for i := range speechBubbleIDs {
+		if speechBubbleSource(i, "en-US") != speechBubbleSource(i, "en") {
+			t.Errorf("example %d did not match the English preview", i)
+		}
+	}
 }

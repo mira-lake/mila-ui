@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 )
@@ -28,13 +28,19 @@ type barCodeKey struct {
 	Mode              int
 }
 type barChartDemo struct {
-	Chart, Empty                               chart.BarChartState
-	Missing, Zero, Reversed, Reduced, Disabled bool
-	Mode, Update                               int
-	initialized                                bool
-	fixtureKey                                 barDemoKey
-	code                                       exampleCodeCache[barCodeKey]
+	chartSettings
+	Chart, Empty   chart.BarChartState
+	Zero, Reversed *ui.Signal[bool]
+	code           exampleCodeCache[barCodeKey]
 }
+
+func (d *barChartDemo) init() {
+	if d.Mode == nil {
+		d.chartSettings = newChartSettings()
+		d.Zero, d.Reversed = ui.NewSignal(false), ui.NewSignal(false)
+	}
+}
+
 type barChartFamily struct{ Forms, Modules, Previews [7]barChartDemo }
 
 func barFixture(index, update int, missing, zero, reversed bool, language string) chart.BarChartSnapshot {
@@ -97,15 +103,14 @@ func barFixture(index, update int, missing, zero, reversed bool, language string
 	}
 	return data
 }
-func (d *barChartDemo) prepare(index int, language string) {
-	key := barDemoKey{language, index, d.Update, d.Missing, d.Zero, d.Reversed}
-	if !d.initialized || key != d.fixtureKey {
-		if err := d.Chart.Replace(barFixture(index, d.Update, d.Missing, d.Zero, d.Reversed, language)); err != nil {
-			panic(err)
-		}
-		d.fixtureKey, d.initialized = key, true
-	}
+func (d *barChartDemo) fixtureKey(index int, language string) barDemoKey {
+	return barDemoKey{language, index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get()}
 }
+
+func (k barDemoKey) snapshot() chart.BarChartSnapshot {
+	return barFixture(k.Index, k.Update, k.Missing, k.Zero, k.Reversed, k.Language)
+}
+
 func formatBarValue(v float64) string {
 	v = math.Round(v*10) / 10
 	if v == 0 {
@@ -114,8 +119,8 @@ func formatBarValue(v float64) string {
 	return fmt.Sprintf("%g", v)
 }
 
-func (d *barChartDemo) options(c *ui.Context, index int, language string) chart.BarChartOptions {
-	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: formatBarValue}
+func (d *barChartDemo) options(index int, language string) chart.BarChartOptions {
+	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: formatBarValue}
 	if index == 3 {
 		o.Mode = chart.BarStacked
 	}
@@ -124,39 +129,45 @@ func (d *barChartDemo) options(c *ui.Context, index int, language string) chart.
 	}
 	if index == 5 {
 		o.Label = barCopy(language, "DeltaLabel")
-		o.NegativeColor = c.Theme().Danger
+		o.NegativeColor = style.Palette.Danger
 	}
-	if d.Mode == 1 {
-		o.Loading = true
-	}
-	if d.Mode == 2 {
-		o.Error = lineCopy(language, "Failure")
-	}
+
 	return o
 }
-func renderBarChart(c *ui.Context, index int, d *barChartDemo, compact bool) {
-	d.prepare(index, c.Locale())
-	o := d.options(c, index, c.Locale())
+
+func renderBarChart(index int, d *barChartDemo, compact bool) {
+	d.init()
+	language := ui.Current().Locale()
+	ui.Watch(func() barDemoKey { return d.fixtureKey(index, language) }, func(k, _ barDemoKey) {
+		if err := d.Chart.Replace(k.snapshot()); err != nil {
+			panic(err)
+		}
+	})
+	o := d.options(index, language)
 	if compact {
 		o.Label, o.Description, o.Unit = "", "", ""
 		o.Height = 96
 		o.HideLegend = true
+		o.ReduceMotionFunc = nil
 		o.ReduceMotion = true
 	}
-	c.Key("bar-chart")
-	state := &d.Chart
-	if d.Mode == 3 {
-		state = &d.Empty
-	}
-	chart.BarChart(c, state, o)
+	ui.DynamicOn(d.empty, func(empty bool) {
+		state := &d.Chart
+		if empty {
+			state = &d.Empty
+		}
+		chart.BarChart(state, o)
+	})
 }
+
 func (d *barChartDemo) source(index int, language string) string {
-	key := barCodeKey{barDemoKey{language, index, d.Update, d.Missing, d.Zero, d.Reversed}, d.Reduced, d.Disabled, d.Mode}
+	d.init()
+	key := barCodeKey{d.fixtureKey(index, language), d.Reduced.Get(), d.Disabled.Get(), d.Mode.Get()}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one chart.BarChartState per actual chart/window.\n// Adopt snapshots on the UI thread, outside View; category order belongs to the host.\nsnapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
-		data := barFixture(index, d.Update, d.Missing, d.Zero, d.Reversed, language)
-		if d.Mode == 3 {
+		data := barFixture(index, d.Update.Get(), d.Missing.Get(), d.Zero.Get(), d.Reversed.Get(), language)
+		if d.Mode.Get() == 3 {
 			data = chart.BarChartSnapshot{}
 		}
 		for _, p := range data.Categories {
@@ -182,7 +193,7 @@ func (d *barChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("    },\n")
 		}
-		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nc.Key(\"bar-chart\")\nchart.BarChart(c, &model.Chart, chart.BarChartOptions{\n")
+		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nchart.BarChart(&model.Chart, chart.BarChartOptions{\n")
 		mode := "chart.BarGrouped"
 		if index == 3 {
 			mode = "chart.BarStacked"
@@ -194,9 +205,9 @@ func (d *barChartDemo) source(index int, language string) string {
 		if index == 5 {
 			label = barCopy(language, "DeltaLabel")
 		}
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Mode: %s, Horizontal: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n", label, barCopy(language, "Keys"), "kToken", mode, index == 1, d.Disabled, d.Reduced, d.Mode == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode == 2])
+		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Mode: %s, Horizontal: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n", label, barCopy(language, "Keys"), "kToken", mode, index == 1, d.Disabled.Get(), d.Reduced.Get(), d.Mode.Get() == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2])
 		if index == 5 {
-			b.WriteString("    NegativeColor: c.Theme().Danger,\n")
+			b.WriteString("    NegativeColor: style.Palette.Danger,\n")
 		}
 		b.WriteString("})")
 		return b.String()
@@ -207,42 +218,29 @@ func (s *State) barChartSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.BarCharts.Modules[index]
 	}
+	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: barCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() { renderBarChart(c, index, d, false) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.MinWidth(0)).Children(func() { renderBarChart(index, d, false) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(12).Children(func() {
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
-						checkbox.Checkbox(c, &d.Zero, checkbox.Options{Label: areaCopy(c.Locale(), "Zero")})
-						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: barCopy(c.Locale(), "Reverse")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
-					})
-					ui.Row(c).Wrap().Gap(8).Children(func() {
-						for mode := range 4 {
-							c.Key(fmt.Sprintf("mode-%d", mode))
-							variant := button.Quiet
-							if mode == d.Mode {
-								variant = button.Neutral
-							}
-							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).OnClick(func() { d.Mode = mode })
-						}
-						c.Key("update-bar")
-						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
-					})
-				})
+			Settings: func() {
+				lang := ui.Current().Locale()
+				d.controls(func() {
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: areaCopy(lang, "Zero")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: barCopy(lang, "Reverse")})
+				}, nil)
 			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
+
 func barChartCatalogEntry(index int) CatalogEntry {
-	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", Guide: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.barChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.barChartSections(index), size.ContentWidth)
+	return CatalogEntry{Index: 296 + index, ID: barChartIDs[index], Name: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: barCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: barCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "柱状图", Category: "数据展示", Topic: "bar-chart", Guide: "bar-chart", sourceFile: "bar_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.barChartSections(index) }, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.barChartSections(index), size.ContentWidth)
 	}}
 }

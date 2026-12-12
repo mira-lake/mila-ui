@@ -5,22 +5,24 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestIconButtonToolbarUsage(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Button-03")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	// Compare each face to its own surrounding surface. Card, document and
 	// consumer can have different backgrounds and still agree on emphasis.
 	copyFilled := copyIconHasFill(t, tt)
 	entry, _ := LookupCatalogCode("Button-03")
-	card := ui.NewTester(func(c *ui.Context) {
+	card := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(s.Appearance.Theme)
-		ui.Column(c).Padding(12).Children(func() { s.browserPreview(c, entry) })
+		ui.Column().Style(style.Padding(12)).Children(func() { s.browserPreview(entry) })
 	}, 400, 120)
 	if copyIconHasFill(t, card) != copyFilled {
 		t.Fatal("Copy has different resting emphasis in the card and document")
@@ -70,20 +72,21 @@ func TestIconButtonToolbarUsage(t *testing.T) {
 		copyLabel := galleryText(setting.language, "codeAction", map[string]any{
 			"action": galleryText(setting.language, "documentCodeCopy"), "example": entry.Code + " · Go",
 		})
-		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 		tt.Frame()
 		mustClick(t, tt, copyLabel)
-		s.documentState().Scroll.Y = 0
+		s.documentState().Scroll.ScrollTo(0, 0)
 		tt.Frame()
 		code := tt.Clipboard()
 		if !strings.Contains(code, fmt.Sprintf("ReduceMotion: %t", setting.reduced)) {
 			t.Fatalf("setting %d: copied code lost reduced motion:\n%s", i, code)
 		}
-		fmt.Fprintf(&cases, "\ncheck(%#v, %t, %t, func(c *ui.Context) {\n%s\n})\n", labels, setting.disabled, copyFilled, code)
+		fmt.Fprintf(&cases, "\ncheck(%#v, %t, %t, func() {\n%s\n})\n", labels, setting.disabled, copyFilled, code)
 	}
 	testCopiedUsage(t, `package input_test
 import (
 	"testing"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 func TestCopiedIconActions(t *testing.T) {
@@ -93,10 +96,11 @@ func TestCopiedIconActions(t *testing.T) {
 	undo := func() { last = "undo" }
 	redo := func() { last = "redo" }
 	remove := func() { last = "remove" }
-	check := func(labels []string, disabled, documentFilled bool, view func(*ui.Context)) {
+	check := func(labels []string, disabled, documentFilled bool, view func()) {
 		t.Helper()
 		tt := ui.NewTester(view, 400, 160)
-		tt.Move(390, 150)
+		defer tt.Close()
+		tt.MoveTo(ui.Point{X: 390, Y: 150})
 		for i, id := range []string{"copy", "refresh", "undo", "redo", "remove"} {
 			label := labels[i]
 			item, ok := tt.AccessByRole(ui.RoleButton, label)
@@ -108,7 +112,7 @@ func TestCopiedIconActions(t *testing.T) {
 				if filled != documentFilled { t.Fatal("copied Copy face disagrees with document") }
 			}
 			last = ""
-			tt.ClickAt(item.Bounds.X + item.Bounds.W/2, item.Bounds.Y + item.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: item.Bounds.X + item.Bounds.W/2, Y: item.Bounds.Y + item.Bounds.H/2})
 			if (disabled && last != "") || (!disabled && last != id) {
 				t.Fatalf("clicked %q, disabled=%v, callback=%q", id, disabled, last)
 			}

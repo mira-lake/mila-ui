@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -17,13 +18,13 @@ import (
 // Only public outcomes belong in the conversation. The original recorded
 // decline has no known target. Starting a signing request is a separate action.
 type secretRequestReplay struct {
-	open     bool
+	open     *ui.Signal[bool]
 	attempts []*signingRequest
 }
 
 type signingRequest struct {
 	phase     string
-	open      bool
+	open      *ui.Signal[bool]
 	signature *inventorySignature
 	execution sessionRowState
 }
@@ -32,12 +33,6 @@ type signingRequest struct {
 type signingDraft struct {
 	seed     string
 	generate bool
-	problem  string
-}
-
-func (d *signingDraft) Close() error {
-	*d = signingDraft{}
-	return nil
 }
 
 type inventorySignature struct {
@@ -79,108 +74,137 @@ func signInventory(d *signingDraft) (*inventorySignature, string) {
 	return sig, ""
 }
 
-func (r *secretRequestReplay) render(c *ui.Context, width float32, m inventoryMaterial, prefs *toolCallIconSettings) {
+func (r *secretRequestReplay) render(width float32, m inventoryMaterial, prefs *toolCallIconSettings, group *card.ToolGroupState) {
+	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
-	applyToolCallOutcome(c, &o, m.Status)
+	o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: m.headerSummary(c.Locale()), Status: text(inventoryStatus(m))}
+	applyToolCallOutcome(&o, m.Status)
+	attempts := ui.NewSignalFunc(r.attempts, nil)
+	pending := ui.NewSignal(len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending")
 	o.Detail = func() {
-		secretRequestTimes(c, m)
-		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
-		toolCallFooter(c, func() {
-			pending := len(r.attempts) > 0 && r.attempts[len(r.attempts)-1].phase == "pending"
-			button.Button(c.Key("new-signing-request"), text("callSecretRequest"), button.Options{Icon: icons.KeyRound(), Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: pending}}).
+		secretRequestTimes(m)
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
+		toolCallFooter(func() {
+			button.Button(text("callSecretRequest"), button.Options{Icon: icons.KeyRound(), Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: pending.Get}}).
 				OnClick(func() {
 					if len(r.attempts) == 0 || r.attempts[len(r.attempts)-1].phase != "pending" {
-						r.open = false
-						r.attempts = append(r.attempts, &signingRequest{phase: "pending", open: true})
+						r.open.Set(false)
+						r.attempts = append(r.attempts, &signingRequest{phase: "pending", open: ui.NewSignal(true)})
+						pending.Set(true)
+						attempts.Set(r.attempts)
 					}
 				})
 		})
 	}
-	card.ToolCall(c.Key("secret-history"), &r.open, o)
-	for _, attempt := range r.attempts {
-		attempt.render(c, width, prefs)
-	}
+	card.ToolCall(toolOpen(&r.open), o)
+	ui.For(attempts, func(a *signingRequest) *signingRequest { return a }, func(attempt *signingRequest) { attempt.render(width, prefs, pending, group) })
 }
 
-func (r *signingRequest) render(c *ui.Context, width float32, prefs *toolCallIconSettings) {
+func (r *signingRequest) render(width float32, prefs *toolCallIconSettings, pending *ui.Signal[bool], group *card.ToolGroupState) {
+	phase := ui.NewSignal(r.phase)
+	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	status := "callNeedsInput"
-	if r.phase == "approved" {
-		status = "callSecretGranted"
-	} else if r.phase == "denied" {
-		status = "callDenied"
-	}
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled(), Summary: "inventory.json · Ed25519", Status: text(status)}
-	applyToolCallOutcome(c, &o, r.phase)
-	o.Detail = func() {
-		switch r.phase {
-		case "pending":
-			r.editor(c)
-		case "approved":
-			ui.Text(c, text("callSecretUsed")).FillWidth().FontSize(13).TextColor(c.Theme().TextMuted)
-		case "denied":
-			ui.Text(c, text("callSecretDeclined")).FillWidth().FontSize(13).TextColor(c.Theme().TextMuted)
+	o := toolReceipt(func() card.ToolCallOptions {
+		_ = phase.Get()
+		status := "callNeedsInput"
+		if r.phase == "approved" {
+			status = "callSecretGranted"
+		} else if r.phase == "denied" {
+			status = "callDenied"
 		}
+		o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: text("callHeadSecretName"), NameWidth: width, Icon: icons.KeyRound(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent, Summary: "inventory.json · Ed25519", Status: text(status)}
+		applyToolCallOutcome(&o, r.phase)
+		return o
+	})
+	o.Detail = func() {
+		ui.DynamicOn(phase.Get, func(p string) {
+			switch p {
+			case "pending":
+				// The group keeps folded rows mounted. The private draft belongs
+				// only to the visible request, even when the row stays open.
+				visible := func() bool { return r.open.Get() && (group == nil || group.IsOpen()) }
+				ui.Show(visible, func() {
+					r.editor(func(result *inventorySignature) {
+						if !ui.Untrack(visible) || r.phase != "pending" {
+							return
+						}
+						r.phase = "denied"
+						if result != nil {
+							r.phase = "approved"
+							r.signature = result
+						}
+						pending.Set(false)
+						phase.Set(r.phase)
+					})
+				})
+			case "approved":
+				ui.Text(text("callSecretUsed")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			case "denied":
+				ui.Text(text("callSecretDeclined")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+			}
+		})
 	}
-	card.ToolCall(c.Key(r), &r.open, o)
-	if r.signature != nil {
-		card.ToolCall(c.Key(&r.execution), &r.execution.open, card.ToolCallOptions{
-			Style: prefs.selectedCardStyle(),
-			Name:  text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColor: prefs.colorForCategory(c, "command"), Succeeded: true, Status: text("callDone"),
+	card.ToolCall(toolOpen(&r.open), o)
+	ui.Show(func() bool { return phase.Get() == "approved" }, func() {
+		card.ToolCall(toolOpen(&r.execution.open), card.ToolCallOptions{
+			StyleFunc: prefs.readCardStyle,
+			Name:      text("callSecretSign"), NameWidth: width, Summary: r.signature.File, Icon: icons.FileCheck(), IconColorFunc: prefs.iconColor("command"), Succeeded: true, Status: text("callDone"),
 			Detail: func() {
-				r.execution.feedback(c, "signature", "json", r.signature.formatted)
+				r.execution.feedback("signature", "json", r.signature.formatted)
 			},
 		})
-	}
+	})
 }
 
-func (r *signingRequest) editor(c *ui.Context) {
+func (r *signingRequest) editor(finish func(*inventorySignature)) {
+	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	form := ui.Column(c.Key("signing-request")).FillWidth().MinWidth(0).Gap(9)
-	d := ui.Local(form, "private-entry", func() signingDraft { return signingDraft{} })
+	form := ui.Column().Key("signing-request").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(9))
+	seed := ui.NewSignal("")
+	generate := ui.NewSignal(false)
+	problem := ui.NewSignal("")
+	ui.OnCleanup(func() { seed.Set("") })
 	form.Children(func() {
-		ui.Text(c, text("callSecretPurpose")).FillWidth().FontSize(14).FontWeight(550).LineHeight(1.45)
-		ui.Text(c, text("callSecretScope")).FillWidth().FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Text(c, text("callSecretField")).Grow(1).FontSize(13)
-			mode := "callSecretGenerate"
-			if d.generate {
-				mode = "callSecretManual"
-			}
-			button.Button(c.Key("key-source"), text(mode), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
-				OnClick(func() { *d = signingDraft{generate: !d.generate} })
+		ui.Text(text("callSecretPurpose")).Style(s.Width(s.Fill), s.FontSize(14), s.FontWeight(550), s.LineHeight(1.45))
+		ui.Text(text("callSecretScope")).Style(s.Width(s.Fill), s.FontSize(12), s.TextColor(s.Palette.TextMuted))
+		ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Text(text("callSecretField")).Style(s.Grow(1), s.FontSize(13))
+			button.Button(func() string {
+				if generate.Get() {
+					return text("callSecretManual")
+				}
+				return text("callSecretGenerate")
+			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { seed.Set(""); problem.Set(""); generate.Set(!generate.Peek()) })
 		})
-		if d.generate {
-			ui.Text(c, text("callSecretEphemeral")).FillWidth().FontSize(13).TextColor(c.Theme().TextMuted)
-		} else {
-			input.PasswordInput(c.Key("private-seed"), &d.seed, input.Options{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, Invalid: d.problem != ""}).
-				OnChange(func() { d.problem = "" })
-		}
-		if d.problem != "" {
-			ui.Text(c, text(d.problem)).FillWidth().FontSize(13).TextColor(c.Theme().Danger)
-		}
-		ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.44)).AccessHidden(true)
-		toolCallFooter(c, func() {
-			button.Button(c.Key("decline-secret"), text("callSecretDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
+		ui.Show(generate, func() {
+			ui.Text(text("callSecretEphemeral")).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+		}, func() {
+			input.PasswordInput(seed, input.Options{Label: text("callSecretField"), Placeholder: text("callSecretFormat"), Icon: icons.LockKeyhole(), Size: button.Small, InvalidFunc: func() bool { return problem.Get() != "" }}).OnChange(func() { problem.Set("") })
+		})
+		ui.Show(func() bool { return problem.Get() != "" }, func() {
+			ui.Text(func() string { return text(problem.Get()) }).Style(s.Width(s.Fill), s.FontSize(13), s.TextColor(s.Palette.Danger))
+		})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.44))).AccessHidden(true)
+		toolCallFooter(func() {
+			button.Button(text("callSecretDeny"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).
 				OnClick(func() {
 					if r.phase == "pending" {
-						*d = signingDraft{}
-						r.phase = "denied"
+						seed.Set("")
+						finish(nil)
 					}
 				})
-			button.Button(c.Key("grant-secret"), text("callSecretGrant"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, Disabled: !d.generate && d.seed == ""}}).
+			button.Button(text("callSecretGrant"), button.Options{Style: button.Style{Variant: button.Primary, Size: button.Small, DisabledFunc: func() bool { return !generate.Get() && seed.Get() == "" }}}).
 				OnClick(func() {
 					if r.phase != "pending" {
 						return
 					}
-					result, problem := signInventory(d)
-					if problem != "" {
-						d.problem = problem
+					result, errKey := signInventory(&signingDraft{seed: seed.Peek(), generate: generate.Peek()})
+					if errKey != "" {
+						problem.Set(errKey)
 						return
 					}
-					*d = signingDraft{}
-					r.phase, r.signature = "approved", result
+					seed.Set("")
+					finish(result)
 				})
 		})
 	})

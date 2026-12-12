@@ -1,11 +1,13 @@
 package gallery
 
 import (
+	"bytes"
 	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,12 +36,13 @@ func TestToolCallQuestionSeries(t *testing.T) {
 				received = answers
 				return nil
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				palette := theme.Theme(tc.width > 360)
 				palette.Font = galleryfont.Family
 				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
-			}, tc.width, 1550)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(palette.Background)).Children(func() { d.render() })
+			}, float32(tc.width), 1550)
 			tt.SetLocale(tc.locale)
 			text := func(key string) string { return galleryText(tc.locale, key) }
 			m := releaseQuestionMaterial(tc.locale)
@@ -51,7 +54,7 @@ func TestToolCallQuestionSeries(t *testing.T) {
 				return galleryText(tc.locale, "callAskStep", map[string]any{"step": number, "total": 3})
 			}
 			click := func(key string) { t.Helper(); mustClick(t, tt, text(key)) }
-			check := func(role ui.Role, key string, checked, disabled bool) {
+			check := func(role ui.AccessRole, key string, checked, disabled bool) {
 				t.Helper()
 				el, ok := tt.AccessByRole(role, text(key))
 				if !ok || el.Checked != checked || el.Disabled != disabled {
@@ -113,7 +116,7 @@ func TestToolCallQuestionSeries(t *testing.T) {
 				t.Fatalf("free text did not survive navigation: value=%q attempts=%d", field.Value, attempts)
 			}
 			click("callAskSubmit")
-			if attempts != 1 || !d.questionSeries.open || d.questionSeries.submitted != nil ||
+			if attempts != 1 || !d.questionSeries.open.Peek() || d.questionSeries.submitted != nil ||
 				!tt.HasText(text("callAskSendFailedHint")) {
 				t.Fatal("rejection did not retain open drafts and retry")
 			}
@@ -161,8 +164,23 @@ func TestToolCallQuestionSeries(t *testing.T) {
 			tt.Advance(220 * time.Millisecond)
 			shot(t, tt, "questions-review-"+tc.locale)
 			tt.Frame()
-			if !d.questionSeries.open || attempts != 2 {
+			if !d.questionSeries.open.Peek() || attempts != 2 {
 				t.Fatal("a rebuild changed the review or submitted it again")
+			}
+			click("callFamilyNative")
+			if _, ok := tt.AccessByRole(ui.RoleDisclosure, header); ok {
+				t.Fatal("switching categories left the question mounted")
+			}
+			click("callFamilySemantic")
+			el, ok = tt.AccessByRole(ui.RoleDisclosure, header)
+			if !ok || !el.Expanded || attempts != 2 || !reflect.DeepEqual(d.questionSeries.submitted, want) {
+				t.Fatal("returning to the question changed its receipt or submitted it again")
+			}
+			check(ui.RoleRadio, "callAskSeriesCustomers", true, true)
+			field, ok = tt.AccessByRole(ui.RoleTextField, text("callAnswerLabel"))
+			if !ok || !field.ReadOnly || field.Value != written || !tt.HasText(text("callAskSeriesFeatures")) ||
+				!tt.HasText(text("callAskSeriesUpgrade")) || tt.HasText(text("callAskSeriesFixes")) || tt.HasText(text("callAskSubmit")) {
+				t.Fatal("remounted review lost selected options or the exact read-only text")
 			}
 		})
 	}
@@ -182,8 +200,8 @@ func TestToolCallSingleMultiSelect(t *testing.T) {
 				},
 			},
 		}
-		r := questionReplay{open: true, phase: questionPending}
-		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 84, &m, nil, toolReplayFrame{c.Now(), true}) }, 450, 580)
+		r := questionReplay{open: ui.NewSignal(true), phase: questionPending}
+		tt := newGalleryTester(t, func() { r.render(84, &m, nil, new(toolReplayClock).toolFrame(true)) }, 450, 580)
 		tt.SetLocale("en")
 		mustClick(t, tt, "Rendering")
 		mustClick(t, tt, "Keyboard")
@@ -197,7 +215,7 @@ func TestToolCallSingleMultiSelect(t *testing.T) {
 		}
 		mustClick(t, tt, "Reply")
 		want := questionAnswer{options: []string{"rendering", "clipboard"}, writeIn: exact}
-		if r.open || !reflect.DeepEqual(r.submitted["scope"], want) {
+		if r.open.Peek() || !reflect.DeepEqual(r.submitted["scope"], want) {
 			t.Fatalf("single multi-select lost distinct answers: %+v", r.submitted)
 		}
 	}
@@ -208,32 +226,116 @@ func TestToolCallQueuedQuestionWaitsForHostReceipt(t *testing.T) {
 	p := m.question.steps()[0]
 	var now time.Time
 	var sent []bool
-	r := questionReplay{open: true, phase: questionPending, send: func(_ map[string]questionAnswer, queue bool) error {
+	r := questionReplay{open: ui.NewSignal(true), phase: questionPending, send: func(_ map[string]questionAnswer, queue bool) error {
 		sent = append(sent, queue)
 		return nil
 	}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		now = c.Now()
-		r.render(c, 84, &m, nil, toolReplayFrame{now, true})
+		r.render(84, &m, nil, new(toolReplayClock).toolFrame(true))
 	}, 500, 420)
 	tt.SetLocale("en")
 	r.turnEndsAt = now.Add(8 * time.Second)
+	r.publish()
 	tt.Frame()
+	mustClick(t, tt, galleryText("en", "callAskFree"))
+	mustClick(t, tt, galleryText("en", "callAskDraft"))
+	const discarded = "An alternative draft"
+	tt.Type(discarded)
 	mustClick(t, tt, m.question.Options[0].Label)
 	mustClick(t, tt, "Send next turn")
 	tt.Advance(time.Minute)
-	if r.phase != questionQueued || r.open || r.receipt != "" {
+	if r.phase != questionQueued || r.open.Peek() || r.receipt != "" {
 		t.Fatal("a host-backed queue was marked delivered by the gallery clock")
 	}
 	r.receiveQueued(errors.New("delivery rejected"))
 	tt.Frame()
 	row, ok := tt.AccessByRole(ui.RoleRadio, m.question.Options[0].Label)
-	if r.phase != questionPending || !r.open || !ok || !row.Checked || row.Disabled || r.submitted != nil {
+	if r.phase != questionPending || !r.open.Peek() || !ok || !row.Checked || row.Disabled || r.submitted != nil {
 		t.Fatal("delivery failure did not reopen the editable draft")
+	}
+	if draft := r.drafts[p.id]; draft == nil || draft.text.Peek() != discarded {
+		t.Fatal("delivery failure lost the alternative draft")
 	}
 	mustClick(t, tt, "Retry reply")
 	if !reflect.DeepEqual(sent, []bool{true, false}) || r.phase != questionDelivered ||
-		r.open || !reflect.DeepEqual(r.submitted[p.id].options, []string{p.optionID(0)}) {
+		r.open.Peek() || !reflect.DeepEqual(r.submitted[p.id].options, []string{p.optionID(0)}) {
 		t.Fatal("retry did not submit the preserved draft in the current host state")
+	}
+	if r.drafts != nil || r.submitted[p.id].writeIn != "" {
+		t.Fatal("accepted reply retained the abandoned write-in")
+	}
+}
+
+func TestToolCallQueuedQuestionMarkerUntilDelivery(t *testing.T) {
+	m := inventoryMaterials["callHeadAsk"]
+	r := questionReplay{open: ui.NewSignal(true), phase: questionPending, send: func(_ map[string]questionAnswer, queue bool) error {
+		if !queue {
+			t.Fatal("expected a queued reply")
+		}
+		return nil
+	}}
+	var now time.Time
+	tt := newGalleryTester(t, func() {
+		now = ui.Current().Now()
+		r.render(84, &m, nil, new(toolReplayClock).toolFrame(true))
+	}, 640, 480)
+	tt.SetLocale("en")
+	r.turnEndsAt = now.Add(8 * time.Second)
+	r.publish()
+	tt.Frame()
+	answer := m.question.Options[0].Label
+	mustClick(t, tt, answer)
+	mustClick(t, tt, "Send next turn")
+	tt.Advance(time.Second)
+	marker := func(status string) []byte {
+		t.Helper()
+		header := galleryText("en", "callHeadAskName") + " " + answer + " · " + m.Summary + " " + galleryText("en", status)
+		node, ok := tt.AccessByRole(ui.RoleDisclosure, header)
+		if !ok || node.Expanded {
+			t.Fatalf("missing folded header %q", header)
+		}
+		// Sample only the activity slot, before the disclosure chevron.
+		x := int(node.Bounds.X+node.Bounds.W) - 8 - 13 - 6 - 16
+		y := int(node.Bounds.Y + (node.Bounds.H-16)/2)
+		pixels := galleryRegionPixels(tt, x, y, x+16, y+16)
+		if len(pixels) != 16*16*4 {
+			t.Fatal("activity slot was clipped")
+		}
+		return pixels
+	}
+	before := marker("callAskQueued")
+	tt.Advance(120 * time.Millisecond)
+	if r.phase != questionQueued || !r.deliveryAt.IsZero() || bytes.Equal(before, marker("callAskQueued")) {
+		t.Fatal("the pending host reply did not animate the activity marker")
+	}
+	r.receiveQueued(nil)
+	tt.Advance(time.Second)
+	after := marker("callAskNext")
+	tt.Advance(120 * time.Millisecond)
+	if r.phase != questionDelivered || !bytes.Equal(after, marker("callAskNext")) || tt.Timers() != 0 {
+		t.Fatal("delivered reply did not settle")
+	}
+	if r.drafts != nil || len(r.submitted) != 1 {
+		t.Fatal("host delivery should retain only the submitted answer")
+	}
+}
+
+func TestToolCallReplyDoesNotOverwriteReplacement(t *testing.T) {
+	m := inventoryMaterials["callHeadAsk"]
+	var clock toolReplayClock
+	r := questionReplay{open: ui.NewSignal(true), phase: questionPending}
+	r.send = func(_ map[string]questionAnswer, _ bool) error {
+		// The host settles the prompt synchronously while handling the reply.
+		r.reset(questionSkipped)
+		return nil
+	}
+	tt := newGalleryTester(t, func() { r.render(84, &m, nil, clock.toolFrame(true)) }, 520, 540)
+	tt.SetLocale("en")
+	mustClick(t, tt, m.question.Options[0].Label)
+	mustClick(t, tt, "Reply")
+	if !r.open.Peek() || r.phase != questionSkipped || r.submitted != nil || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
+		t.Fatal("a retired reply replaced the host receipt")
 	}
 }

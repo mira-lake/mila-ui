@@ -36,31 +36,55 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 				if detail == "ToolCall-02" {
 					s.toolCall.page, s.toolCall.selectedCase = "index", "practice"
 				}
-				var now time.Time
+				var now func() time.Time
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					now = c.Now()
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
+					now = c.Now
 					builds++
-					s.View(c)
+					s.View()
 				}, 1440, 900, reducedMotionTesterOptions)
-				if detail == "ToolCall-02" {
-					s.toolCall.events = append(s.toolCall.events, &toolCallRecord{kind: callCheck, started: now})
+				var clock *toolReplayClock
+				switch detail {
+				case "ToolCall-02":
+					clock = &s.toolCall.overviewClock
+					doc := s.documentState()
+					doc.jump("cases")
 					tt.Frame()
+					doc.Scroll.ScrollTo(0, doc.Scroll.MaxY())
+					tt.Frame()
+					mustClick(t, tt, galleryText("zh-Hans", "callCheckAction"))
+				case "ToolCall-03":
+					clock = &s.toolCall.group.clock
 				}
 				tt.Advance(100 * time.Millisecond)
+				if clock != nil && (clock.mounted == nil || *clock.mounted == 0 || !clock.pausedAt.IsZero() || tt.Timers() == 0) {
+					t.Fatal("visible replay did not start")
+				}
+				if detail == "ToolCall-02" && (len(s.toolCall.events) != 1 || s.toolCall.events[0].started.IsZero() || !tt.HasText("执行命令 go test 运行中 0.1 s")) {
+					t.Fatalf("check was not running: %v", s.toolCall.events)
+				}
 				s.RestoreBrowserLocation(destination)
 				tt.Frame()
 				tt.Advance(150 * time.Millisecond) // Drain the previously requested frame and route layout.
+				var paused, virtual time.Time
+				if clock != nil {
+					paused = clock.pausedAt
+					virtual = paused.Add(-clock.offset)
+					if paused.IsZero() {
+						t.Fatal("hidden replay did not pause")
+					}
+				}
 				before := builds
 				storyElapsed := s.toolCall.story.elapsed
 				qStoryElapsed := s.toolCall.questionStory.elapsed
 				var inlineStep int
 				if detail == "AIInlineEdit-03" {
 					d := s.InlineEdits.Forms[2]
-					if d == nil || d.Pending == nil {
+					if d == nil || d.Pending.Peek() == nil {
 						t.Fatal("stream did not start")
 					}
-					inlineStep = d.Pending.Step
+					inlineStep = d.Pending.Peek().Step
 				}
 				tt.Advance(2 * time.Second)
 				if builds != before {
@@ -73,12 +97,21 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 					t.Error("hidden question narrative advanced")
 				}
 				if detail == "AIInlineEdit-03" {
-					if p := s.InlineEdits.Forms[2].Pending; p == nil || p.Step != inlineStep {
+					if p := s.InlineEdits.Forms[2].Pending.Peek(); p == nil || p.Step != inlineStep {
 						t.Error("hidden inline reply advanced")
 					}
 				}
+				if clock != nil && (!clock.pausedAt.Equal(paused) || !clock.pausedAt.Add(-clock.offset).Equal(virtual)) {
+					t.Fatal("hidden replay advanced")
+				}
+				// Routing restores the clock at the current instant. The next
+				// tester frame adds its own visible interval.
+				resumed := now()
 				s.RestoreBrowserLocation("#components/" + detail)
 				tt.Frame()
+				if clock != nil && (!clock.pausedAt.IsZero() || !resumed.Add(-clock.offset).Equal(virtual)) {
+					t.Fatalf("replay did not resume at its paused time: delta %v", resumed.Add(-clock.offset).Sub(virtual))
+				}
 				if s.toolCall.story.elapsed != storyElapsed {
 					t.Error("narrative clock caught up across the hidden interval")
 				}
@@ -86,6 +119,12 @@ func TestGalleryHiddenDetailPlayback(t *testing.T) {
 					t.Error("question narrative clock caught up across the hidden interval")
 				}
 				tt.Advance(time.Second)
+				if clock != nil && (!clock.pausedAt.IsZero() || now().Add(-clock.offset).Sub(virtual) < time.Second) {
+					t.Fatal("visible replay clock did not advance")
+				}
+				if detail == "ToolCall-02" && !tt.HasText("执行命令 go test ./tests/export 运行中 1.1 s") {
+					t.Fatal("resumed check did not follow its visible time")
+				}
 				if detail == "ToolCall-04" && s.toolCall.story.elapsed <= storyElapsed {
 					t.Fatal("the visible narrative did not resume")
 				}
@@ -121,7 +160,8 @@ func TestGalleryModuleOwners(t *testing.T) {
 			}
 		}},
 		{contextWindowID, func(t *testing.T, s *State, tt *ui.Tester) func() {
-			s.ContextWindows.Form.Unknown = true
+			s.ContextWindows.Form.init()
+			s.ContextWindows.Form.Unknown.Set(true)
 			tt.Frame()
 			compact, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
 			if !ok || compact.Disabled {
@@ -129,78 +169,78 @@ func TestGalleryModuleOwners(t *testing.T) {
 			}
 			mustClick(t, tt, "压缩上下文")
 			return func() {
-				if !s.ContextWindows.Form.Unknown || s.ContextWindows.Form.Compaction.Phase == meter.ContextCompactionRunning {
+				if !s.ContextWindows.Form.Unknown.Peek() || s.ContextWindows.Form.Compaction.Peek().Phase == meter.ContextCompactionRunning {
 					t.Error("module compaction changed the original context window")
 				}
 			}
 		}},
 		{switchIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Switches.Forms[0]
-			detail.Disabled = true
+			detail.Disabled.Set(true)
 			tt.Frame()
 			toggle, ok := tt.AccessByRole(ui.RoleSwitch, galleryText("zh-Hans", "switchLabel"))
 			if !ok || toggle.Disabled {
 				t.Fatal("module switch inherited the detail's disabled state")
 			}
 			r := toggle.Bounds
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(r.Center())
 			if toggle, _ := tt.AccessByRole(ui.RoleSwitch, toggle.Name); toggle.Checked {
 				t.Error("module switch did not change its own value")
 			}
 			return func() {
-				if !detail.Disabled || !detail.Values[0] {
+				if !detail.Disabled.Peek() || !detail.Values[0].Peek() {
 					t.Error("module switch changed the original value")
 				}
 			}
 		}},
 		{selectIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Selects.Forms[0]
-			detail.Single = "kimi"
+			detail.Single.Set("kimi")
 			tt.Frame()
 			trigger, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("zh-Hans", "selectLabel"))
 			if !ok || trigger.Value != "Claude" {
 				t.Fatalf("module selection inherited the detail choice: %+v", trigger)
 			}
 			r := trigger.Bounds
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(r.Center())
 			tt.Key(0, ui.KeyDown)
 			tt.Key(0, ui.KeyEnter)
 			return func() {
-				if detail.Single != "kimi" {
+				if detail.Single.Peek() != "kimi" {
 					t.Error("module selection changed the original choice")
 				}
 			}
 		}},
 		{sliderIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Sliders.Forms[0]
-			detail.Value = 19
+			detail.Value.Set(19)
 			tt.Frame()
 			slider, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel"))
 			if !ok || slider.Offscreen {
 				t.Fatal("module slider is missing")
 			}
 			r := slider.Bounds
-			tt.ClickAt(r.X+r.W*.75, r.Y+r.H/2)
+			tt.ClickAt(ui.Point{X: r.X + r.W*.75, Y: r.Y + r.H/2})
 			return func() {
-				if detail.Value != 19 {
-					t.Errorf("module slider changed the original value to %v", detail.Value)
+				if detail.Value.Peek() != 19 {
+					t.Errorf("module slider changed the original value to %v", detail.Value.Peek())
 				}
 			}
 		}},
 		{tabsIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Tabs.Forms[0]
-			detail.Selected = "notes"
+			detail.Selected.Set("notes")
 			tt.Frame()
-			mustClick(t, tt, tabsPageLabel(detail.Pages[1], "zh-Hans"))
+			mustClick(t, tt, tabsPageLabel(detail.Pages.Peek()[1], "zh-Hans"))
 			return func() {
-				if detail.Selected != "notes" {
-					t.Errorf("module tab changed the original selection to %q", detail.Selected)
+				if detail.Selected.Peek() != "notes" {
+					t.Errorf("module tab changed the original selection to %q", detail.Selected.Peek())
 				}
 			}
 		}},
 		{menuIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Menus.Forms[0]
-			detail.Disabled = true
+			detail.Disabled.Set(true)
 			tt.Frame()
 			label := menuCopy("zh-Hans", "Trigger")
 			trigger, ok := tt.AccessByRole(ui.RoleMenuButton, label)
@@ -208,19 +248,19 @@ func TestGalleryModuleOwners(t *testing.T) {
 				t.Fatal("module menu inherited the detail's disabled state")
 			}
 			r := trigger.Bounds
-			tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+			tt.ClickAt(r.Center())
 			if trigger, _ := tt.AccessByRole(ui.RoleMenuButton, label); !trigger.Expanded {
 				t.Fatal("module menu did not open")
 			}
 			return func() {
-				if !detail.Disabled || detail.Open {
+				if !detail.Disabled.Peek() || detail.Open.Peek() {
 					t.Error("module menu changed the original menu state")
 				}
 			}
 		}},
 		{resizableIDs[0], func(t *testing.T, s *State, tt *ui.Tester) func() {
 			detail := &s.Layouts.Splits[0]
-			detail.First = 220
+			detail.First.Set(220)
 			tt.Frame()
 			divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
 			if !ok || divider.Offscreen {
@@ -228,12 +268,12 @@ func TestGalleryModuleOwners(t *testing.T) {
 			}
 			r := divider.Bounds
 			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Press(x, y)
-			tt.Move(x+32, y)
-			tt.Release(x+32, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + 32, Y: y})
+			tt.Release(ui.Point{X: x + 32, Y: y})
 			return func() {
-				if detail.First != 220 {
-					t.Errorf("module splitter changed the original width to %v", detail.First)
+				if detail.First.Peek() != 220 {
+					t.Errorf("module splitter changed the original width to %v", detail.First.Peek())
 				}
 			}
 		}},
@@ -249,9 +289,9 @@ func TestGalleryModuleOwners(t *testing.T) {
 			}
 			modKey := browserModuleKey(navigationGroup(entry), entry.NavigationModule)
 			s.RestoreBrowserLocation("#components/" + test.id)
-			tt := ui.NewTesterWith(s.View, 1440, 1050, reducedMotionTesterOptions)
+			tt := newGalleryTester(t, s.View, 1440, 1050, reducedMotionTesterOptions)
 			s.browserNavigateModule(modKey)
-			s.activeContentsState().Pending = test.id
+			s.activeContentsState().jump(test.id)
 			tt.Frame()
 			check := test.exercise(t, s, tt)
 			s.RestoreBrowserLocation("#components/" + test.id)
@@ -279,14 +319,14 @@ func TestGalleryHeavyModuleMountBounds(t *testing.T) {
 					return s.MarkdownReaders.Modules[markdownReaderIndex(e.ID)] != nil
 				}
 			}
-			tt := ui.NewTesterWith(s.View, 1440, 780, reducedMotionTesterOptions)
+			tt := newGalleryTester(t, s.View, 1440, 780, reducedMotionTesterOptions)
 			d := s.activeContentsState()
 			first, last := entries[0], entries[len(entries)-1]
 			if !constructed(first) || constructed(last) {
 				t.Error("module eagerly constructed an offscreen native fixture")
 			}
-			for y := float32(0); y <= d.Scroll.MaxY; y += 400 {
-				d.Scroll.Y = y
+			for y := float32(0); y <= d.Scroll.MaxY(); y += 400 {
+				d.Scroll.ScrollTo(0, y)
 				tt.Frame()
 				mounted := 0
 				for _, e := range entries {
@@ -299,7 +339,7 @@ func TestGalleryHeavyModuleMountBounds(t *testing.T) {
 					break
 				}
 			}
-			d.Pending = last.ID
+			d.jump(last.ID)
 			tt.Frame()
 			if !constructed(last) || !tt.HasText(last.Code) || tt.HasText(first.Code) {
 				t.Error("contents jump did not materialize the target and unmount the untouched first form")
@@ -313,18 +353,18 @@ func TestGalleryModuleRetainsInteractedNativeEditor(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/code-editor")
-	tt := ui.NewTesterWith(s.View, 1440, 850, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1440, 850, reducedMotionTesterOptions)
 	first := s.CodeEditors.Modules[0]
 	focusGalleryEditor(t, tt, "greet.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("module draft")
 	d := s.activeContentsState()
-	d.Scroll.Y = d.Scroll.MaxY
+	d.Scroll.ScrollTo(0, d.Scroll.MaxY())
 	tt.Frame()
 	if tt.HasText("CodeEditor-01") {
 		t.Error("edited owner kept its offscreen heading mounted")
 	}
-	d.Scroll.Y = 0
+	d.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	focusGalleryEditor(t, tt, "greet.go")
 	tt.Key(ui.Ctrl, ui.KeyZ)
@@ -343,7 +383,7 @@ func TestGalleryCatalogWrappedFilterGeometry(t *testing.T) {
 			// filter bar taller than the catalog's overscan.
 			query := strings.TrimSpace(strings.Repeat("Badge- ", 420))
 			s.RestoreBrowserLocation("#components?q=" + url.QueryEscape(query))
-			tt := ui.NewTesterWith(s.View, width, 540, reducedMotionTesterOptions)
+			tt := newGalleryTester(t, s.View, float32(width), 540, reducedMotionTesterOptions)
 			tt.Frame()
 			label, ok := tt.Find(galleryText("zh-Hans", "searchQuery", map[string]any{"query": query}))
 			if !ok || label.H < 250 {
@@ -352,13 +392,14 @@ func TestGalleryCatalogWrappedFilterGeometry(t *testing.T) {
 			if got := s.Browser.LastFrameVisiblePreviews; got != 0 {
 				t.Errorf("mounted %d cards before the tall filter entered the window", got)
 			}
-			s.Browser.CatalogScroll.Y = s.Browser.CatalogScroll.MaxY
+			s.Browser.CatalogScroll.ScrollTo(0, s.Browser.CatalogScroll.MaxY())
 			tt.Frame()
 			if got := s.Browser.LastFrameVisiblePreviews; got == 0 {
 				t.Error("no cards mounted after scrolling past the filter")
 			}
 			s.Query = "Badge-01"
-			s.Browser.CatalogScroll.Y = 0
+			s.routeChanged()
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			tt.Frame()
 			if !tt.HasText("Badge-01") {
 				t.Error("short query did not restore its card to the initial viewport")
@@ -372,16 +413,17 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 		t.Run(fmt.Sprint(replace), func(t *testing.T) {
 			d := newKeybindingsDemo()
 			defer d.Panel.Close()
-			d.ReplaceOnConflict = replace
-			d.Panel.Query = "Command Palette: Toggle"
+			d.ReplaceOnConflict.Set(replace)
+			d.Panel.SetQuery("Command Palette: Toggle")
 			palette := keybindingByID(t, d, "chat.palette")
 			palette.Chord = shortcut.Chord{}
 			donor := keybindingByID(t, d, "editor.find")
 			donor.Chord = palette.Default
-			tt := ui.NewTester(func(c *ui.Context) {
-				opts := d.panelOptions(c.Locale(), 360)
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				opts := d.panelOptions(c.Locale, 360)
 				opts.OnResetAll = nil
-				keybindings.Panel(c.Key("kb"), &d.Panel, d.panelData(c.Locale()), opts)
+				keybindings.Panel(&d.Panel, func() keybindings.Data { return d.panelData(c.Locale()) }, opts).Key("kb")
 			}, 400, 800)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -404,13 +446,13 @@ func TestGalleryKeybindingResetResolvesOverlap(t *testing.T) {
 }
 
 func TestGalleryCodexComparisonRetainsEffort(t *testing.T) {
-	tt := ui.NewTesterWith(func(c *ui.Context) { renderCodexStateMatrix(c, "en", true) }, 780, 510, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, func() { renderCodexStateMatrix("en", true) }, 780, 510, reducedMotionTesterOptions)
 	slider, ok := tt.AccessByRole(ui.RoleSlider, "Standard · high")
 	if !ok || slider.Offscreen {
 		t.Fatal("comparison slider missing")
 	}
 	r := slider.Bounds
-	tt.ClickAt(r.X+r.W*.85, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.85, Y: r.Y + r.H/2})
 	tt.Frame()
 	after, _ := tt.AccessByRole(ui.RoleSlider, slider.Name)
 	if after.Now <= slider.Now {
@@ -419,23 +461,23 @@ func TestGalleryCodexComparisonRetainsEffort(t *testing.T) {
 }
 
 func TestGallerySparklineClearsReceiptOnReplacement(t *testing.T) {
-	d := sparklineDemo{}
-	d.prepare(2)
-	d.ActivatedID = d.primarySnap.Points[0].ID
-	d.Activated, _ = makeSparklineReceipt("BarDaily", d.ActivatedID, "k tok", false, d.primarySnap.Points)
-	d.prepare(2)
-	if d.ActivatedID == "" {
-		t.Fatal("receipt disappeared from an unchanged snapshot")
+	var d sparklineDemo
+	tt := newGalleryTester(t, func() { renderSparkline(2, &d, 760) }, 760, 430)
+	point := d.samples[0].Points[0].ID
+	d.record(d.Activated, "BarDaily", "k tok", false, 0)(point)
+	tt.Frame()
+	if receipt := d.Activated.Peek(); receipt.PointID != point || receipt.MetricKey != "BarDaily" {
+		t.Fatalf("receipt for %q changed on an unchanged snapshot: %+v", point, receipt)
 	}
-	d.DataState = 3
-	d.prepare(2)
-	if d.ActivatedID != "" || d.Activated.MetricKey != "" {
-		t.Fatal("activation receipt survived an empty replacement")
+	d.DataState.Set(3)
+	tt.Frame()
+	if receipt := d.Activated.Peek(); receipt.PointID != "" || receipt.MetricKey != "" {
+		t.Fatalf("activation receipt survived an empty replacement: %+v", receipt)
 	}
 }
 
 func TestGalleryCountsIndependentOverrides(t *testing.T) {
-	d := settingsPrimitivesDemo{overrideTelemetry: true, overrideFormat: false}
+	d := settingsPrimitivesDemo{overrideTelemetry: ui.NewSignal(true), overrideFormat: ui.NewSignal(false)}
 	if got := d.advancedModifiedCount(); got != 2 {
 		t.Fatalf("modified count = %d, want 2", got)
 	}
@@ -446,7 +488,7 @@ func TestGalleryComposerContextCategoriesSwitchLocale(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/" + composerToolbarID)
-	tt := ui.NewTesterWith(s.View, 1280, 950, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1280, 950, reducedMotionTesterOptions)
 	d := &s.Composers.ToolbarForm
 	owner := d.Context
 	before := owner.Snapshot()
@@ -516,7 +558,12 @@ func TestGalleryCopiedSparklineMatchesFixture(t *testing.T) {
 		{2, 0, 0, 1}, {2, 0, 0, 3}, {2, 0, 3, 0}, {0, 2, 3, 0}, {1, 0, 3, 0},
 	} {
 		t.Run(fmt.Sprint(tc), func(t *testing.T) {
-			d := sparklineDemo{RangeIdx: tc.rangeIndex, DataState: tc.state, Step: tc.step, IncludeZero: true}
+			var d sparklineDemo
+			d.init()
+			d.RangeIdx.Set(tc.rangeIndex)
+			d.DataState.Set(tc.state)
+			d.Step.Set(tc.step)
+			d.IncludeZero.Set(true)
 			var snapshot chart.SparklineSnapshot
 			var change string
 			switch tc.form {
@@ -561,7 +608,10 @@ func TestGalleryCopiedImageOriginAndCaption(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
 		for _, selection := range []string{"tall", "wide", "compact"} {
 			t.Run(locale+"/"+selection, func(t *testing.T) {
-				d := imageViewerDemo{Specimen: selection, ShowCaption: true}
+				var d imageViewerDemo
+				d.ensureSeeded()
+				d.Specimen.Set(selection)
+				d.ShowCaption.Set(true)
 				item, _, _ := d.specimenItem(1, locale, "window")
 				src := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: selection, ShowCaption: true})
 				if origin := copiedFields(t, src, "imageviewer", "Origin")[0]; copiedString(t, origin, "Source") != item.Origin.Source {
@@ -577,12 +627,19 @@ func TestGalleryCopiedImageOriginAndCaption(t *testing.T) {
 
 func TestGalleryCopiedStateConditions(t *testing.T) {
 	t.Run("context compaction", func(t *testing.T) {
-		src := contextWindowSource(&contextWindowDemo{}, "en")
-		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabled"]
+		var demo contextWindowDemo
+		demo.init()
+		src := contextWindowSource(&demo, "en")
+		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabledFunc"]
+		if expr == nil {
+			t.Fatal("copied context window is missing its compaction guard")
+		}
 		var disabled []string
 		ast.Inspect(expr, func(node ast.Node) bool {
 			if selector, ok := node.(*ast.SelectorExpr); ok {
-				disabled = append(disabled, selector.Sel.Name)
+				if receiver, ok := selector.X.(*ast.Ident); ok && receiver.Name == "model" {
+					disabled = append(disabled, selector.Sel.Name)
+				}
 			}
 			return true
 		})
@@ -592,7 +649,10 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 		}
 	})
 	t.Run("quick note", func(t *testing.T) {
-		src := floatingPanelCode(1, "en", &floatingPanelDemo{Placement: "auto", Backdrop: "blur"})
+		panels := newFloatingPanelFamily()
+		d := &panels.Forms[1]
+		d.Backdrop.Set("blur")
+		src := floatingPanelCode(1, "en", d)
 		f := copiedFields(t, src, "floatingpanel", "TextPanelOptions")[0]
 		action := f["Actions"].(*ast.FuncLit)
 		var checksSuffix, addsNewline bool
@@ -613,9 +673,10 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 		}
 	})
 	t.Run("heatmap known zero", func(t *testing.T) {
-		d := heatmapDemo{Year: 2025, Status: 1}
+		d := newHeatmapDemo()
+		d.Status.Set(1)
 		loaded := d.source(5, "en")
-		d.zeroSnapshot = true
+		d.zeroSnapshot.Set(true)
 		d.adopt(5, "en")
 		src := d.source(5, "en")
 		if src == loaded {
@@ -627,7 +688,8 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 		}
 	})
 	t.Run("terrain known zero", func(t *testing.T) {
-		d := terrainDemo{Status: 3}
+		d := newTerrainDemo()
+		d.Status.Set(3)
 		d.adopt(3, "en")
 		src := d.source(3, "en")
 		record := copiedFields(t, src, "terrain", "TerrainHour")[0]
@@ -641,14 +703,14 @@ func TestGalleryExecutionSpeedCallbacksFollowModelCapabilities(t *testing.T) {
 	var d composerExecutionSettings
 	d.reset()
 	change := ""
-	opts := d.options(nil, "en", func(field, _, _ string) { change = field })
+	opts := d.options("en", func(field, _, _ string) { change = field })
 	opts.OnSpeedChange("ultrafast")
 	opts.OnFastChange(true) // The native tier pill dispatches both callbacks.
 	if d.Speed != "ultrafast" || !d.Fast || change != "speed" {
 		t.Errorf("ultrafast selection became speed=%q fast=%t receipt=%q", d.Speed, d.Fast, change)
 	}
 	opts.OnModelChange("claude-sonnet-5-5")
-	opts = d.options(nil, "en", nil)
+	opts = d.options("en", nil)
 	opts.OnFastChange(true)
 	opts.OnSpeedChange("ultrafast")
 	if d.Speed != "" || d.Fast {

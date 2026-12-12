@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
@@ -36,8 +37,8 @@ func (c *quotaPoolDatasetCache) reset() {
 	c.out = nil
 }
 
-// get returns a frame-local slice backed by c.out so callers can apply
-// per-frame top-level Pool overrides (such as Refreshing and Updated) without
+// get reuses c.out so callers can apply
+// top-level Pool overrides (such as Refreshing and Updated) without
 // mutating the cached base template. The returned slice is overwritten on the
 // next get call, and nested Groups/Windows slices and Elapsed pointers are
 // shared read-only with the cached base template.
@@ -88,24 +89,24 @@ func quotaPoolSizeValue(key string) float32 {
 	}
 }
 
-func quotaPoolBrandAccent(id string) ui.Color {
+func quotaPoolBrandAccent(id string) s.Color {
 	switch id {
 	case "agy", "agy-opus":
-		return ui.RGB(114, 154, 206)
+		return s.RGB(114, 154, 206)
 	case "codex":
-		return ui.RGB(106, 170, 146)
+		return s.RGB(106, 170, 146)
 	case "opencode":
-		return ui.RGB(130, 144, 204)
+		return s.RGB(130, 144, 204)
 	case "kimi":
-		return ui.RGB(156, 132, 202)
+		return s.RGB(156, 132, 202)
 	case "claude":
-		return ui.RGB(204, 132, 104)
+		return s.RGB(204, 132, 104)
 	case "qwen":
-		return ui.RGB(136, 132, 200)
+		return s.RGB(136, 132, 200)
 	case "volc":
-		return ui.RGB(102, 162, 204)
+		return s.RGB(102, 162, 204)
 	default:
-		return ui.RGB(118, 158, 194)
+		return s.RGB(118, 158, 194)
 	}
 }
 
@@ -185,9 +186,9 @@ func buildQuotaPoolRailDataset(key quotaPoolDatasetKey) []quotapool.Pool {
 	elapsed7d6d := 14.0
 	elapsed30d19d := 37.0
 	elapsed30d7d := 77.0
-	tint := func(id string) ui.Color {
+	tint := func(id string) s.Color {
 		if !key.customTint {
-			return ui.Color{}
+			return s.Color{}
 		}
 		return quotaPoolBrandAccent(id)
 	}

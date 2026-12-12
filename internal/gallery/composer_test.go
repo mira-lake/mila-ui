@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -25,7 +26,7 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 
 	s := New()
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 900)
 	tt.SetLocale("en")
 
 	// Open detail page: toggle narrow width and submit a prompt on Form owner.
@@ -34,8 +35,9 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	if err := tt.Click("Narrow (360 px)"); err != nil {
 		t.Fatalf("switch narrow width on detail page: %v", err)
 	}
-	if s.Composers.Form.WidthKey != "narrow" || s.Composers.Module.WidthKey == "narrow" {
-		t.Fatalf("detail width state not isolated: form=%q module=%q", s.Composers.Form.WidthKey, s.Composers.Module.WidthKey)
+	s.Composers.Module.seed("en")
+	if s.Composers.Form.WidthKey.Peek() != "narrow" || s.Composers.Module.WidthKey.Peek() == "narrow" {
+		t.Fatalf("detail width state not isolated: form=%q module=%q", s.Composers.Form.WidthKey.Peek(), s.Composers.Module.WidthKey.Peek())
 	}
 	if err := tt.Click("Message composer"); err != nil {
 		t.Fatalf("focus composer on detail page: %v", err)
@@ -65,9 +67,9 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 	}
 
 	// Verify independent Preview owner in browserPreview (light theme).
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		s.browserPreview(entry)
 	}, 720, 420)
 	previewTester.SetLocale("en")
 	if err := previewTester.Click("Message composer"); err != nil {
@@ -84,7 +86,7 @@ func TestComposerGalleryRegistrationAndIndependentOwners(t *testing.T) {
 
 	// Light theme and narrow viewport build cleanly without panic.
 	s.Dark = false
-	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
+	narrowTester := newGalleryTester(t, func() { s.View() }, 390, 844)
 	narrowTester.SetLocale("en")
 	narrowTester.Frame()
 }
@@ -103,7 +105,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 
 	s := New()
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 900)
 	tt.SetLocale("en")
 
 	// Open Composer-02 detail page, trigger #codex, Tab to xhigh, accept and submit.
@@ -127,9 +129,9 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	}
 
 	// Verify independent Preview owner in browserPreview.
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		s.browserPreview(entry)
 	}, 720, 460)
 	previewTester.SetLocale("en")
 	if err := previewTester.Click("Message composer"); err != nil {
@@ -161,7 +163,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if _, ok := previewTester.Find("Remove scripts/"); ok {
 		t.Fatal("reference chips should be hidden from the bottom dock by default")
 	}
-	s.Composers.CompletionPreview.ShowDockRefs = true
+	s.Composers.CompletionPreview.ShowDockRefs.Set(true)
 	previewTester.Frame()
 	refChip, ok := previewTester.Find("Remove scripts/")
 	send, hasSend := previewTester.Find("Send")
@@ -183,7 +185,7 @@ func TestComposerCompletionGalleryRegistrationAndIndependentOwners(t *testing.T)
 	if text := s.Composers.CompletionForm.Composer.Text; text != "@tests/" || !tt.Focused("Message composer") {
 		t.Fatalf("Composer-02 quick browse draft = %q, focused = %t", text, tt.Focused("Message composer"))
 	}
-	if _, ok := tt.Access("tests/composer/"); !ok {
+	if _, ok := tt.AccessNamed("tests/composer/"); !ok {
 		t.Fatal("Composer-02 quick browse did not show tests/composer/")
 	}
 }
@@ -202,7 +204,7 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 
 	s := New()
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 900)
 	tt.SetLocale("en")
 
 	// Open Composer-03 detail page: verify pre-seeded attachments and collapsed card.
@@ -251,9 +253,9 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 	}
 
 	// Verify independent Preview owner in browserPreview (light theme).
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		s.browserPreview(entry)
 	}, 720, 460)
 	previewTester.SetLocale("en")
 	previewTester.Frame()
@@ -269,7 +271,7 @@ func TestComposerAttachmentsGalleryRegistrationAndIndependentOwners(t *testing.T
 
 	// Light theme and narrow viewport build cleanly without panic.
 	s.Dark = false
-	narrowTester := ui.NewTester(func(c *ui.Context) { s.View(c) }, 390, 844)
+	narrowTester := newGalleryTester(t, func() { s.View() }, 390, 844)
 	narrowTester.SetLocale("en")
 	narrowTester.Frame()
 	s.Close()
@@ -280,7 +282,7 @@ func TestComposerAttachmentsInlineAnchorsAndResetSync(t *testing.T) {
 	s.ComponentsOnly = true
 	t.Cleanup(func() { s.Close() })
 
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 900)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/Composer-03")
 	tt.Frame()
@@ -373,9 +375,13 @@ func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
 
 	cardW := float32(300)
 	previewH := catalogPreviewHeight(entry)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(s.Dark))
-		s.renderCatalogCard(c, entry, cardW, previewH)
+	tt := newGalleryTester(t, func() {
+		mode := theme.AppearanceLight
+		if s.Dark {
+			mode = theme.AppearanceDark
+		}
+		theme.Adopt(ui.NewSignal(mode))
+		s.renderCatalogCard(entry, cardW, previewH)
 	}, 360, 480)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -404,10 +410,16 @@ func TestComposerAttachmentsCatalogCardKeepsSendVisible(t *testing.T) {
 func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
 	s := New()
 	s.ComponentsOnly = true
-	var svc ui.Services
-	tt := ui.NewTester(func(c *ui.Context) {
-		svc = c.Services()
-		s.View(c)
+
+	prepare := ui.NewSignal(false)
+	queued := false
+	tt := newGalleryTester(t, func() {
+		s.View()
+		ui.Watch(prepare.Get, func(active, _ bool) {
+			if active {
+				queued = s.Composers.AttachmentsForm.Files.EnqueuePNGBytes(ui.Current(), "abandoned.png", composerAttachmentsChartPNG())
+			}
+		})
 	}, 1280, 900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/Composer-03")
@@ -417,7 +429,8 @@ func TestGalleryCloseCancelsComposerAttachmentPreparation(t *testing.T) {
 	if files == nil {
 		t.Fatal("expected seeded AttachmentsForm.Files")
 	}
-	if !files.EnqueuePNGBytes(svc, "abandoned.png", composerAttachmentsChartPNG()) {
+	prepare.Set(true)
+	if !queued {
 		t.Fatal("EnqueuePNGBytes returned false")
 	}
 
@@ -449,7 +462,7 @@ func TestComposerToolbarGalleryRegistrationAndIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1900)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/Composer-04")
 	tt.Frame()
@@ -519,16 +532,16 @@ func TestComposerToolbarUsesAttachmentStageAlignment(t *testing.T) {
 	t.Cleanup(toolbar.close)
 	s := New()
 	t.Cleanup(s.Close)
-	renderBounds := func(view func(*ui.Context)) ui.Rect {
+	renderBounds := func(view func()) ui.Rect {
 		t.Helper()
-		tt := ui.NewTester(view, 960, 360)
+		tt := newGalleryTester(t, view, 960, 360)
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
 		return originalSizeBounds(t, tt, "Message composer")
 	}
-	want := renderBounds(func(c *ui.Context) { renderComposerAttachments(c, &attachments, false, nil) })
-	got := renderBounds(func(c *ui.Context) { s.renderComposerToolbar(c, &toolbar, false) })
+	want := renderBounds(func() { renderComposerAttachments(&attachments, false, nil) })
+	got := renderBounds(func() { s.renderComposerToolbar(&toolbar, false) })
 	if got.X != want.X || got.W != want.W {
 		t.Fatalf("toolbar editor x=%v width=%v, attachment editor x=%v width=%v", got.X, got.W, want.X, want.W)
 	}
@@ -546,7 +559,7 @@ func TestComposerToolbarAddContextUsesDraftAndFilePicker(t *testing.T) {
 	})
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-04")
-	tt := ui.NewTester(s.View, 960, 990)
+	tt := newGalleryTester(t, s.View, 960, 990)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Message composer")
 	tt.Type("Check the draft")
@@ -608,9 +621,13 @@ func TestComposerToolbarCatalogCardFitsWithoutClipping(t *testing.T) {
 
 	cardW := float32(300)
 	previewH := catalogPreviewHeight(entry)
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(s.Dark))
-		s.renderCatalogCard(c, entry, cardW, previewH)
+	tt := newGalleryTester(t, func() {
+		mode := theme.AppearanceLight
+		if s.Dark {
+			mode = theme.AppearanceDark
+		}
+		theme.Adopt(ui.NewSignal(mode))
+		s.renderCatalogCard(entry, cardW, previewH)
 	}, 360, 480)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -632,26 +649,27 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	s2 := New()
 	t.Cleanup(s2.Close)
 	s2.ComponentsOnly = true
-	tt2 := ui.NewTester(func(c *ui.Context) { s2.View(c) }, 1280, 1800)
+	tt2 := newGalleryTester(t, func() { s2.View() }, 1280, 1800)
 	tt2.SetLocale("en")
 	s2.RestoreBrowserLocation("#components/Composer-02")
 	tt2.Frame()
 	if err := tt2.Click("Folders first"); err != nil {
 		t.Fatalf("Composer-02 switch mention order to Folders first: %v", err)
 	}
-	if s2.Composers.CompletionForm.MentionOrder != "folder" || s2.Composers.CompletionModule.MentionOrder == "folder" {
-		t.Fatalf("Composer-02 mention order not isolated: form=%q module=%q", s2.Composers.CompletionForm.MentionOrder, s2.Composers.CompletionModule.MentionOrder)
+	s2.Composers.CompletionModule.seed()
+	if s2.Composers.CompletionForm.MentionOrder.Peek() != "folder" || s2.Composers.CompletionModule.MentionOrder.Peek() == "folder" {
+		t.Fatalf("Composer-02 mention order not isolated: form=%q module=%q", s2.Composers.CompletionForm.MentionOrder.Peek(), s2.Composers.CompletionModule.MentionOrder.Peek())
 	}
 	if sw, ok := tt2.AccessByRole(ui.RoleSwitch, "Include hidden dotfiles"); !ok {
 		t.Fatal("Composer-02 missing Include hidden dotfiles switch")
 	} else {
-		tt2.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt2.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	}
 	if err := tt2.Click("Message composer"); err != nil {
 		t.Fatalf("focus Composer-02 editor: %v", err)
 	}
 	tt2.Type("@.gitignore")
-	if _, ok := tt2.Access(".gitignore"); !ok {
+	if _, ok := tt2.AccessNamed(".gitignore"); !ok {
 		t.Fatal("expected .gitignore in Composer-02 @ suggestions after enabling Include hidden dotfiles")
 	}
 	tt2.Key(0, ui.KeyEnter)
@@ -661,7 +679,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if sw, ok := tt2.AccessByRole(ui.RoleSwitch, "Tab opens folders (Enter selects folder)"); !ok {
 		t.Fatal("Composer-02 missing Tab opens folders switch")
 	} else {
-		tt2.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+		tt2.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	}
 	s2.Composers.CompletionForm.Composer.ClearDraft()
 	tt2.Frame()
@@ -695,7 +713,7 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 5200)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 5200)
 	tt.SetLocale("en")
 
 	s.RestoreBrowserLocation("#components/Composer-08")
@@ -722,8 +740,9 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if err := tt.Click("Steer now"); err != nil {
 		t.Fatalf("switch follow-up mode to Steer now: %v", err)
 	}
-	if s.Composers.SettingsForm.FollowUpMode != "steer" || s.Composers.SettingsModule.FollowUpMode == "steer" {
-		t.Fatalf("SettingsForm FollowUpMode not isolated: form=%q module=%q", s.Composers.SettingsForm.FollowUpMode, s.Composers.SettingsModule.FollowUpMode)
+	s.Composers.SettingsModule.seedDemo("en")
+	if s.Composers.SettingsForm.FollowUpMode.Peek() != "steer" || s.Composers.SettingsModule.FollowUpMode.Peek() == "steer" {
+		t.Fatalf("SettingsForm FollowUpMode not isolated: form=%q module=%q", s.Composers.SettingsForm.FollowUpMode.Peek(), s.Composers.SettingsModule.FollowUpMode.Peek())
 	}
 	if err := tt.Click("Keyboard shortcuts"); err != nil {
 		t.Fatalf("open Keyboard shortcuts popover on Composer-08: %v", err)
@@ -746,15 +765,15 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if err := tt.Click("Green / Amber / Red"); err != nil {
 		t.Fatalf("switch Usage border mode to semantic on Composer-08: %v", err)
 	}
-	if s.Composers.SettingsForm.UsageBorderMode != "semantic" {
-		t.Fatalf("UsageBorderMode = %q, want semantic", s.Composers.SettingsForm.UsageBorderMode)
+	if s.Composers.SettingsForm.UsageBorderMode.Peek() != "semantic" {
+		t.Fatalf("UsageBorderMode = %q, want semantic", s.Composers.SettingsForm.UsageBorderMode.Peek())
 	}
 	planTintSwitch, ok := tt.AccessByRole(ui.RoleSwitch, "Plan mode card tint")
 	if !ok {
 		t.Fatal("missing Plan mode card tint switch on Composer-08")
 	}
-	tt.ClickAt(planTintSwitch.Bounds.X+planTintSwitch.Bounds.W/2, planTintSwitch.Bounds.Y+planTintSwitch.Bounds.H/2)
-	if !s.Composers.SettingsForm.PlanCardTint {
+	tt.ClickAt(ui.Point{X: planTintSwitch.Bounds.X + planTintSwitch.Bounds.W/2, Y: planTintSwitch.Bounds.Y + planTintSwitch.Bounds.H/2})
+	if !s.Composers.SettingsForm.PlanCardTint.Peek() {
 		t.Fatal("PlanCardTint should be true after toggling on")
 	}
 
@@ -765,15 +784,15 @@ func TestComposerSettingsGalleryAndLivePreferences(t *testing.T) {
 	if !s.Composers.SettingsForm.isDefault() {
 		t.Fatalf("Reset all did not restore default preferences: %+v", s.Composers.SettingsForm)
 	}
-	if s.Composers.SettingsForm.UsageBorderMode != "monochrome" || s.Composers.SettingsForm.PlanCardTint || s.Composers.SettingsForm.UsageRemaining != 78 {
+	if s.Composers.SettingsForm.UsageBorderMode.Peek() != "monochrome" || s.Composers.SettingsForm.PlanCardTint.Peek() || s.Composers.SettingsForm.UsageRemaining.Peek() != 78 {
 		t.Fatalf("Reset all did not restore usage border defaults: mode=%q tint=%v rem=%.0f",
-			s.Composers.SettingsForm.UsageBorderMode, s.Composers.SettingsForm.PlanCardTint, s.Composers.SettingsForm.UsageRemaining)
+			s.Composers.SettingsForm.UsageBorderMode.Peek(), s.Composers.SettingsForm.PlanCardTint.Peek(), s.Composers.SettingsForm.UsageRemaining.Peek())
 	}
 
 	// Verify independent Preview owner renders cleanly in browserPreview.
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.browserPreview(entry)
 	}, 720, 720)
 	previewTester.SetLocale("en")
 	previewTester.Frame()
@@ -787,7 +806,7 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-05")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -814,7 +833,7 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	clickOriginalSize(t, tt, "Working")
 	scrollTo := func(label string) {
 		box := originalSizeBounds(t, tt, label)
-		tt.Scroll(373, 645, 0, box.Y-330)
+		tt.Scroll(ui.Point{X: 373, Y: 645}, 0, box.Y-330)
 		tt.Frame()
 	}
 	scrollTo("Elapsed, item 1 of 12")
@@ -847,9 +866,9 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 	}
 	x, y := first.X+first.W/2, first.Y+first.H/2
 	toY := second.Y + second.H - 1
-	tt.Press(x, y)
-	tt.Move(x, toY)
-	tt.Release(x, toY)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x, Y: toY})
+	tt.Release(ui.Point{X: x, Y: toY})
 	tt.Frame()
 	if d.RailItems[0].ID != "goal" {
 		t.Fatalf("compact tool drag did not change the toolbar order: %v", d.RailItems)
@@ -861,7 +880,7 @@ func TestComposerUtilityRailWorkingSettings(t *testing.T) {
 		t.Fatalf("tool mode did not reach the reordered item: %v", d.RailItems)
 	}
 
-	s.documentState().Pending = "preview"
+	s.documentState().jump("preview")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Details")
 	options = settings.metrics("en", options.Slot, false, "", false)
@@ -881,7 +900,7 @@ func clickComposerSelect(t *testing.T, tt *ui.Tester, label string) {
 		t.Fatalf("missing picker %q", label)
 	}
 	b := trigger.Bounds
-	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 }
 
 func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
@@ -899,7 +918,7 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1000)
 	tt.SetLocale("en")
 
 	s.RestoreBrowserLocation("#components/Composer-06")
@@ -928,9 +947,10 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	if err := tt.Click("Inside Card"); err != nil {
 		t.Fatalf("switch to Inside Card: %v", err)
 	}
-	if s.Composers.OrchestrationForm.PlacementKey != "card" || s.Composers.OrchestrationModule.PlacementKey == "card" {
+	s.Composers.OrchestrationModule.seed("en")
+	if s.Composers.OrchestrationForm.PlacementKey.Peek() != "card" || s.Composers.OrchestrationModule.PlacementKey.Peek() == "card" {
 		t.Fatalf("Composer-06 placement not isolated: form=%q module=%q",
-			s.Composers.OrchestrationForm.PlacementKey, s.Composers.OrchestrationModule.PlacementKey)
+			s.Composers.OrchestrationForm.PlacementKey.Peek(), s.Composers.OrchestrationModule.PlacementKey.Peek())
 	}
 
 	// Seeded head is a protected system callback; checkout must reject it.
@@ -958,9 +978,9 @@ func TestComposerOrchestrationGalleryAndLiveWorkflow(t *testing.T) {
 	}
 
 	// Verify independent Preview owner renders cleanly in browserPreview.
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.browserPreview(entry)
 	}, 720, 560)
 	previewTester.SetLocale("en")
 	previewTester.Frame()
@@ -985,12 +1005,12 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.locale = "en"
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
+	tt := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		detail := entry.sections(s)
-		ui.Scroll(c).Fill().Children(func() {
-			ui.Column(c).FillWidth().Padding(16).Gap(12).Children(func() {
-				s.renderDocumentDetail(c, detail, 720)
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
+				s.renderDocumentDetail(detail, 720)
 			})
 		})
 	}, 780, 960)
@@ -1011,9 +1031,9 @@ func TestComposerUtilityRailGallery(t *testing.T) {
 		t.Fatal("expected UtilityRailForm and UtilityRailModule owners to stay isolated")
 	}
 	// Verify independent Preview owner renders cleanly in browserPreview.
-	previewTester := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(true))
-		s.browserPreview(c, entry)
+	previewTester := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceDark))
+		s.browserPreview(entry)
 	}, 720, 420)
 	previewTester.SetLocale("en")
 	previewTester.Frame()
@@ -1028,5 +1048,320 @@ func TestComposerOrchestrationChineseActionsAvoidDemoWording(t *testing.T) {
 	}
 	if got := galleryText("zh-Hans", "composerOrchBtnReset"); got != "重置" {
 		t.Fatalf("composerOrchBtnReset(zh-Hans) = %q, want %q", got, "重置")
+	}
+}
+
+func TestComposerPickerRejectsPreviousDraft(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ConfigureHost(func(fn func()) { fn() })
+	var pending []func(HostFileSelection)
+	s.ConfigureFilePicker(func(_ dropzone.PickerRequest, deliver func(HostFileSelection)) {
+		pending = append(pending, deliver)
+	})
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt := newGalleryTester(t, s.View, 1280, 1050)
+	tt.SetLocale("en")
+	d := &s.Composers.ToolbarForm
+	pick := func(want int) {
+		t.Helper()
+		mustClick(t, tt, "More actions")
+		mustClick(t, tt, "Add images or files")
+		if len(pending) != want {
+			t.Fatalf("picker opened %d times, want %d", len(pending), want)
+		}
+	}
+	deliver := func(index int, name string) {
+		pending[index](HostFileSelection{Candidates: []dropzone.Candidate{{Name: name, Size: 1, Data: []byte("x")}}})
+		tt.Frame()
+	}
+	switchDraft := func(key ui.Key, want int) {
+		t.Helper()
+		mustClick(t, tt, "Message composer")
+		tt.Key(ui.Alt, key)
+		if d.Composer.DraftSlotIndex() != want {
+			t.Fatalf("draft = %d, want %d", d.Composer.DraftSlotIndex(), want)
+		}
+	}
+	mustClick(t, tt, "Message composer")
+	tt.Type("first")
+	pick(1)
+	switchDraft(ui.KeyDown, 1)
+	deliver(0, "stale.txt")
+	if d.Files.Len() != 0 || d.Composer.Text != "" {
+		t.Fatal("picker result crossed into the next draft")
+	}
+	tt.Type("second")
+	pick(2)
+	switchDraft(ui.KeyUp, 0)
+	switchDraft(ui.KeyDown, 1)
+	pick(3)
+	deliver(1, "previous.txt")
+	if d.Files.Len() != 0 {
+		t.Fatal("returning to a slot revived its earlier picker")
+	}
+	deliver(2, "current.txt")
+	deliver(2, "duplicate.txt")
+	if items := d.Files.Items(); len(items) != 1 || items[0].Name != "current.txt" || d.Composer.Text != "second" {
+		t.Fatalf("current draft files = %+v, text = %q", items, d.Composer.Text)
+	}
+	switchDraft(ui.KeyUp, 0)
+	if d.Files.Len() != 0 || d.Composer.Text != "first" {
+		t.Fatal("the first draft was changed by another picker")
+	}
+	pick(4)
+	s.RestoreBrowserLocation("#components/Composer-01")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/Composer-04")
+	tt.Frame()
+	pick(5)
+	deliver(3, "detached.txt")
+	deliver(4, "restored.txt")
+	if items := d.Files.Items(); len(items) != 1 || items[0].Name != "restored.txt" {
+		t.Fatalf("remounted picker files = %+v", items)
+	}
+	switchDraft(ui.KeyDown, 1)
+	if items := d.Files.Items(); len(items) != 1 || items[0].Name != "current.txt" || d.Composer.Text != "second" {
+		t.Fatalf("second draft lost its files across mounts: %+v", items)
+	}
+}
+
+func TestComposerCompletionReferenceFeedback(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-02")
+	tt := newGalleryTester(t, s.View, 1280, 2400)
+	tt.SetLocale("en")
+	d := &s.Composers.CompletionForm
+	pick := func() string {
+		t.Helper()
+		mustClick(t, tt, "Message composer")
+		tt.Type("@scripts")
+		tt.Key(0, ui.KeyEnter)
+		refs := d.Composer.References()
+		if len(refs) != 1 {
+			t.Fatalf("selected references = %+v", refs)
+		}
+		line := formatStructuredRefLine(refs[0])
+		if !tt.HasText(line) {
+			t.Fatalf("missing active reference %q", line)
+		}
+		return line
+	}
+	line := pick()
+	d.ShowDockRefs.Set(true)
+	tt.Frame()
+	mustClick(t, tt, "Remove scripts/")
+	if len(d.Composer.References()) != 0 || tt.HasText(line) {
+		t.Fatalf("removed reference remains in feedback: %q", line)
+	}
+	line = pick()
+	tt.Key(ui.Alt, ui.KeyDown)
+	if d.Composer.DraftSlotIndex() != 1 || tt.HasText(line) {
+		t.Fatal("empty draft shows the previous references")
+	}
+	tt.Key(ui.Alt, ui.KeyUp)
+	if !tt.HasText(line) {
+		t.Fatal("switching back did not restore the active reference")
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if len(d.LastEvent.References) != 1 || !tt.HasText(line) || !tt.HasText(composerCompletionCopy("en", "LastPayloadLabel")) {
+		t.Fatal("submitted reference missing")
+	}
+	// Submitted rows are a snapshot, even if the source metadata later changes.
+	d.LastEvent.References[0].Meta = map[string]string{"path": "renamed"}
+	tt.Type("new draft")
+	if !tt.HasText(line) || tt.HasText(composerCompletionCopy("en", "ActiveRefsLabel")) {
+		t.Fatal("new input changed the submitted references")
+	}
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("/plan")
+	tt.Key(0, ui.KeyEnter)
+	if d.LastAction != "command" || tt.HasText(line) || tt.HasText(composerCompletionCopy("en", "LastPayloadLabel")) {
+		t.Fatal("running a command retained the previous payload")
+	}
+	tt.Type("@tests")
+	tt.Key(0, ui.KeyTab)
+	tt.Type("com")
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyTab)
+	refs := d.Composer.References()
+	if len(refs) != 1 || refs[0].Token == refs[0].FullToken {
+		t.Fatalf("expected a short file reference, got %+v", refs)
+	}
+	short := formatStructuredRefLine(refs[0])
+	if !tt.HasText(short) {
+		t.Fatal("short reference missing from feedback")
+	}
+	d.ShortRefs.Set(false)
+	tt.Frame()
+	refs = d.Composer.References()
+	if len(refs) != 1 || refs[0].Token != refs[0].FullToken || !tt.HasText(formatStructuredRefLine(refs[0])) || tt.HasText(short) {
+		t.Fatalf("full reference missing after token rewrite: %+v", refs)
+	}
+}
+
+func TestComposerAttachmentsDraftFeedbackAndLocale(t *testing.T) {
+	for _, action := range []string{"switch", "locale", "locale-files", "clear", "reset"} {
+		t.Run(action, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/Composer-03")
+			tt := newGalleryTester(t, s.View, 1280, 1300)
+			tt.SetLocale("en")
+			d := &s.Composers.AttachmentsForm
+			d.InlineAnchors.Set(false)
+			tt.Frame()
+			click := func(key string) { t.Helper(); mustClick(t, tt, composerAttachmentsCopy("en", key)) }
+			if action == "switch" {
+				click("ClearAll")
+				click("InsertLog")
+				mustClick(t, tt, "Message composer")
+				for _, slot := range []int{0, 1, 0} {
+					if slot == 1 {
+						tt.Key(ui.Alt, ui.KeyDown)
+					} else if d.Composer.DraftSlotIndex() != 0 {
+						tt.Key(ui.Alt, ui.KeyUp)
+					}
+					if d.Composer.DraftSlotIndex() != slot || len(d.Composer.PastedSnippets()) != 1-slot || !tt.HasText(d.feedback("en")) {
+						t.Fatalf("draft %d missing current counts %q", slot, d.feedback("en"))
+					}
+				}
+				return
+			}
+			click("Reset")
+			mustClick(t, tt, "Message composer")
+			text := strings.Repeat("pasted log entry\n", 70)
+			tt.SetClipboard(text)
+			tt.Key(ui.Cmd, ui.KeyV)
+			snippets := d.Composer.PastedSnippets()
+			if len(snippets) != 2 || d.Composer.Text != "" || snippets[1].Text != text {
+				t.Fatalf("unexpected pasted draft, %d snippets and text %q", len(snippets), d.Composer.Text)
+			}
+			if action == "locale" || action == "locale-files" {
+				if action == "locale-files" {
+					click("InsertImage")
+					if d.Files.Len() != 3 {
+						t.Fatal("failed to add the user's image")
+					}
+				}
+				files := d.Files.Items()
+				if len(files) < 2 {
+					t.Fatal("reset did not restore the sample files")
+				}
+				tt.SetLocale("zh-Hans")
+				s.RestoreBrowserLocation("#components/Composer-01")
+				tt.Frame()
+				s.RestoreBrowserLocation("#components/Composer-03")
+				tt.Frame()
+				if got := d.Composer.PastedSnippets(); len(got) != 2 || got[1].Text != text || got[1].ID != snippets[1].ID {
+					t.Fatal("relocalizing the example replaced a pasted card")
+				}
+				if !slices.EqualFunc(d.Files.Items(), files, func(a, b dropzone.Item) bool { return a.ID == b.ID && a.Name == b.Name && slices.Equal(a.Data, b.Data) }) {
+					t.Fatal("relocalizing the example replaced attached files")
+				}
+				return
+			}
+			tt.Key(ui.Ctrl, ui.KeyEnter)
+			if d.LastAction != "submitted" || len(d.LastEvent.PastedSnippets) != 2 || !tt.HasText(d.feedback("en")) {
+				t.Fatal("missing submission summary")
+			}
+			for i, sn := range d.LastEvent.PastedSnippets {
+				if sn.Text != "" || sn.LineCount != snippets[i].LineCount {
+					t.Fatal("submitted cards should retain their line counts without the pasted text")
+				}
+			}
+			if action == "reset" {
+				click("Reset")
+			} else {
+				click("ClearAll")
+			}
+			for _, sn := range d.LastEvent.PastedSnippets {
+				if sn.Text != "" {
+					t.Fatal("cleared feedback retained pasted content")
+				}
+			}
+		})
+	}
+}
+
+func TestComposerOrchestrationThinkingPause(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-06")
+	tt := newGalleryTester(t, s.View, 1280, 1200)
+	tt.SetLocale("en")
+	d := &s.Composers.OrchestrationForm
+	d.ShowBatchCards.Set(false)
+	tt.Frame()
+	for remaining := len(d.Composer.OrchestrationBlocks()); remaining > 0; remaining-- {
+		if _, ok := d.Composer.NextDispatchableBlock(); !ok {
+			break
+		}
+		mustClick(t, tt, composerOrchCopy("en", "BtnDispatch"))
+	}
+	if _, ok := d.Composer.NextDispatchableBlock(); ok {
+		t.Fatal("dispatch left a queued message")
+	}
+	mustClick(t, tt, workCopy("en", "Thinking"))
+	if d.WorkingExecKey != "thinking" || d.QueuePaused.Peek() {
+		t.Fatal("expected thinking with automatic dispatch")
+	}
+	mustClick(t, tt, "Pause automatic queue dispatch")
+	if !d.QueuePaused.Peek() {
+		t.Fatal("thinking did not allow pausing dispatch")
+	}
+}
+
+func TestComposerSettingsRecentSelectionReset(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := newGalleryTester(t, s.View, 1280, 5200)
+	tt.SetLocale("en")
+	d := &s.Composers.SettingsForm
+	check := func(modified bool) {
+		t.Helper()
+		reset, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
+		_, group := tt.AccessByRole(ui.RoleButton, "Reset")
+		if !ok || reset.Disabled == modified || group != modified || (len(d.RecentRanks) > 0) != modified || (d.LastPicked != "") != modified {
+			t.Fatalf("modified=%v, reset all disabled=%v, group reset=%v, recent=%d, picked=%q", modified, reset.Disabled, group, len(d.RecentRanks), d.LastPicked)
+		}
+	}
+	check(false)
+	for _, label := range []string{"Reset", "Reset all"} {
+		mustClick(t, tt, "Message composer")
+		tt.Type("@README")
+		tt.Key(0, ui.KeyEnter)
+		check(true)
+		mustClick(t, tt, label)
+		check(false)
+	}
+}
+
+func TestComposerUntouchedAttachmentsFollowLocale(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt := newGalleryTester(t, s.View, 1280, 1100)
+	tt.SetLocale("en")
+	d := &s.Composers.AttachmentsForm
+	initial := d.Composer.Text
+	if d.SeededLocale != "en" || !strings.Contains(initial, "[Image 1]") {
+		t.Fatalf("unexpected English sample %q", initial)
+	}
+	tt.SetLocale("zh-Hans")
+	s.RestoreBrowserLocation("#components/Composer-01")
+	tt.Frame()
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt.Frame()
+	if d.SeededLocale != "zh-Hans" || d.Composer.Text == initial || d.Files.Len() != 2 || len(d.Composer.PastedSnippets()) != 1 {
+		t.Fatalf("untouched sample did not follow the new locale, draft %q", d.Composer.Text)
 	}
 }

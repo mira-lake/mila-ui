@@ -2,8 +2,10 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -11,44 +13,130 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type loadingButtonDemo struct {
-	Due time.Time
+// The deadline belongs to the example. Only a visible mount owns the wake,
+// so returning to the stage never restarts work or misses an elapsed result.
+func bindButtonDeadline(target ui.Element, due *ui.Signal[time.Time], finish func()) {
+	c := ui.Current()
+	visible, hidden := target.InView(ui.InViewOptions{}), c.WindowHidden()
+	// A stationary pointer over the previous label can still own a native
+	// tooltip delay. Release hover while the window is out of sight.
+	target.PassThrough(hidden.Get)
+	ui.Watch(func() time.Time {
+		at := due.Get()
+		if at.IsZero() || hidden.Get() || !visible.Get() {
+			return time.Time{}
+		}
+		return at
+	}, func(at, _ time.Time) {
+		if at.IsZero() {
+			return
+		}
+		remaining := at.Sub(c.Now())
+		if remaining <= 0 {
+			finish()
+			return
+		}
+		ui.OnCleanup(c.After(remaining, func() {
+			if due.Peek() == at && !hidden.Peek() && visible.Peek() {
+				finish()
+			}
+		}))
+	})
 }
 
-func renderLoadingButton(c *ui.Context, d *buttonExample, icon *ui.SVG, iconOnly, active bool) {
-	// Only the gallery simulates work; LoadingButton never completes a host job.
-	now := c.Now()
-	busy := !d.Loading.Due.IsZero() && now.Before(d.Loading.Due)
-	done := !d.Loading.Due.IsZero() && !busy
-	if busy && active && !c.WindowHidden() {
-		c.After(d.Loading.Due.Sub(now))
-	}
-	label := galleryText(c.Locale(), "loadingSpec01")
-	completed := galleryText(c.Locale(), "loadingSpecDone")
-	style := buttonStyle(d)
-	style.Busy, style.Variant, style.IconOnly = busy, button.Primary, iconOnly
-	o := button.Options{Style: style, Icon: icon}
-	if done {
-		label = completed
-		if icon != nil || iconOnly {
-			o.Icon = icons.Check()
-		} else {
-			o.EndIcon = icons.Check()
+// PassThrough still lets the busy shield hold hover and its tooltip delay.
+// Ignore the whole subtree only while busy, when the button already drops focus.
+func releaseHiddenBusyHover(b ui.Element, busy func() bool) {
+	hidden := ui.Current().WindowHidden()
+	b.IgnoreInput(func() bool { return hidden.Get() && busy() })
+}
+
+type loadingButtonDemo struct {
+	Due  *ui.Signal[time.Time]
+	Done *ui.Signal[bool]
+}
+
+func renderLoadingButton(d *buttonExample, icon *ui.SVG, iconOnly bool) {
+	c := ui.Current()
+	job := d.Loading
+	label := func() string {
+		if job.Done.Get() {
+			return galleryText(c.Locale(), "loadingSpecDone")
 		}
+		return galleryText(c.Locale(), "loadingSpec01")
 	}
-	c.Key("submit")
-	b := button.LoadingButton(c, label, o)
+	face := buttonStyle(d)
+	face.Variant, face.IconOnly = button.Primary, iconOnly
+	face.BusyFunc = func() bool { return !job.Due.Get().IsZero() && !job.Done.Get() }
+	options := button.Options{Style: face}
+	glyph := func() *ui.SVG {
+		if job.Done.Get() {
+			return icons.Check()
+		}
+		return icon
+	}
+	if icon == nil && !iconOnly {
+		options.EndIconFunc = glyph
+	} else {
+		options.IconFunc = glyph
+	}
+	b := button.LoadingButton(label, options).Style(style.AlignSelf(style.Center))
+	releaseHiddenBusyHover(b, face.BusyFunc)
 	if !iconOnly {
 		// Reserve the completed label and check so all three states stay in place.
-		w, _ := c.MeasureText(0, ui.Span{Text: completed, Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
-		b.MinWidth(w + style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2)
+		b.Style(style.Dynamic(func() style.Attr {
+			t := c.Theme()
+			w := c.ShapeText(galleryText(c.Locale(), "loadingSpecDone"), style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
+			return style.MinWidth(w + face.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
+		}))
 	}
-	if done {
-		b.Tooltip(galleryText(c.Locale(), "loadingSpecAgain"))
-	}
-	b.OnClick(func() {
-		d.Loading.Due = now.Add(1200 * time.Millisecond)
+	b.Tooltip(func() string {
+		if job.Done.Get() {
+			return galleryText(c.Locale(), "loadingSpecAgain")
+		}
+		if iconOnly {
+			return label()
+		}
+		return ""
 	})
+	b.OnClick(func() {
+		job.Done.Set(false)
+		job.Due.Set(c.Now().Add(1200 * time.Millisecond))
+	})
+	bindButtonDeadline(b, job.Due, func() { job.Done.Set(true) })
+}
+
+var loadingCodeFormatObserver func()
+
+type loadingButtonCodeOptions struct {
+	disabled, reduced bool
+}
+
+func (d *buttonExample) loadingSettings() loadingButtonCodeOptions {
+	return loadingButtonCodeOptions{d.Disabled.Get(), d.Reduced.Get()}
+}
+
+type loadingButtonDocumentCode struct {
+	language            string
+	text, replace, icon loadingButtonCodeOptions
+}
+
+func (code loadingButtonDocumentCode) build() string {
+	if loadingCodeFormatObserver != nil {
+		loadingCodeFormatObserver()
+	}
+	var out strings.Builder
+	for _, item := range []struct {
+		id, field, title string
+		options          loadingButtonCodeOptions
+	}{
+		{"loading-text", "TextDue", "Text", code.text},
+		{"loading-replace", "ReplaceDue", "Leading icon", code.replace},
+		{"loading-icon", "IconDue", "Icon only", code.icon},
+	} {
+		fmt.Fprintf(&out, "// %s\n{\n%s\n}\n", item.title, buildLoadingButtonCode(item.id, item.field, code.language, item.options))
+	}
+	return out.String()
 }
 
 type loadingCodeKey struct {
@@ -57,51 +145,64 @@ type loadingCodeKey struct {
 }
 
 func loadingButtonCode(id string, d *buttonExample, language string) string {
-	key := loadingCodeKey{id, language, d.Disabled, d.Reduced}
-	return d.loadingSource.get(key, func() string { return buildLoadingButtonCode(id, d, language) })
+	opts := d.loadingSettings()
+	key := loadingCodeKey{id, language, opts.disabled, opts.reduced}
+	return d.loadingSource.get(key, func() string { return buildLoadingButtonCode(id, "Due", language, opts) })
 }
 
-func buildLoadingButtonCode(id string, d *buttonExample, language string) string {
-	icon, completeIcon, square := "", "EndIcon", ""
-	if id != "loading-text" {
-		icon, completeIcon = "icons.Download()", "Icon"
+func buildLoadingButtonCode(id, field, language string, opts loadingButtonCodeOptions) string {
+	glyph, slot, square := "nil", "EndIconFunc", ""
+	switch id {
+	case "loading-replace":
+		glyph, slot = "icons.Download()", "IconFunc"
+	case "loading-icon":
+		glyph, slot, square = "icons.RefreshCw()", "IconFunc", "IconOnly: true, "
 	}
-	if id == "loading-icon" {
-		icon, square = "icons.RefreshCw()", "IconOnly: true, "
-	}
-	iconLine := ""
-	if icon != "" {
-		iconLine = "    Icon: " + icon + ",\n"
-	}
-	return fmt.Sprintf(`// Retain model.Due (time.Time) outside the view; zero means idle.
-// This gallery simulates 1.2 s of work; real hosts use their job's result.
-now := c.Now()
-busy := !model.Due.IsZero() && now.Before(model.Due)
-done := !model.Due.IsZero() && !busy
-if busy {
-    c.After(model.Due.Sub(now))
-}
+	code := fmt.Sprintf(`// Keep the deadline in a host signal initialized with ui.NewSignal(time.Time{}).
+c := ui.Current()
+due := model.%s
+done := ui.NewSignal(false)
 label := %q
+completed := %q
 options := button.Options{
-%s    Style: button.Style{Variant: button.Primary, %sBusy: busy,
-        Disabled: %t, ReduceMotion: %t},
+    Style: button.Style{Variant: button.Primary, %sDisabled: %t, ReduceMotion: %t,
+        BusyFunc: func() bool { return !due.Get().IsZero() && !done.Get() }},
 }
-if done {
-    label, options.%s = %q, icons.Check()
+options.%s = func() *ui.SVG {
+    if done.Get() { return icons.Check() }
+    return %s
 }
-c.Key("submit")
-b := button.LoadingButton(c, label, options).AlignSelf(ui.Start)
-`, galleryText(language, "loadingSpec01"), iconLine, square, d.Disabled, d.Reduced, completeIcon, galleryText(language, "loadingSpecDone")) + loadingButtonWidthCode(square == "", language) + `b.OnClick(func() {
-    model.Due = now.Add(1200 * time.Millisecond)
-})`
-}
-
-func loadingButtonWidthCode(text bool, language string) string {
-	if !text {
-		return ""
+b := button.LoadingButton(func() string {
+    if done.Get() { return completed }
+    return label
+}, options).Style(style.AlignSelf(style.Center))
+`, field, galleryText(language, "loadingSpec01"), galleryText(language, "loadingSpecDone"), square, opts.disabled, opts.reduced, slot, glyph)
+	if square == "" {
+		code += `b.Style(style.Dynamic(func() style.Attr {
+    t := c.Theme()
+    w := c.ShapeText(completed, style.Of(style.Font(t.Font), style.FontSize(t.FontSize), style.FontWeight(style.Medium)), 0).Width
+    return style.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*t.Space(3) + 2)
+}))
+`
 	}
-	return fmt.Sprintf(`w, _ := c.MeasureText(0, ui.Span{Text: %q,
-    Font: c.Theme().Font, Size: c.Theme().FontSize, Weight: 500})
-b.MinWidth(w + options.Style.Size.IconSize() + theme.SpaceInline + 2*c.Theme().Space(3) + 2)
-`, galleryText(language, "loadingSpecDone"))
+	return code + `// The example simulates a 1.2 s job. In production use the actual result.
+b.OnClick(func() {
+    done.Set(false)
+    due.Set(c.Now().Add(1200 * time.Millisecond))
+})
+visible, hidden := b.InView(ui.InViewOptions{}), c.WindowHidden()
+ui.Watch(func() time.Time {
+    if hidden.Get() || !visible.Get() { return time.Time{} }
+    return due.Get()
+}, func(at, _ time.Time) {
+    if at.IsZero() { return }
+    remaining := at.Sub(c.Now())
+    if remaining <= 0 {
+        done.Set(true)
+        return
+    }
+    ui.OnCleanup(c.After(remaining, func() {
+        if due.Peek() == at && visible.Peek() && !hidden.Peek() { done.Set(true) }
+    }))
+})`
 }

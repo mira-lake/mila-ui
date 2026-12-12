@@ -13,11 +13,11 @@ import (
 )
 
 type composerQueuePreferences struct {
-	QueueEnabled       bool
-	FollowUpMode       string // "queue" or "steer"
-	QueuePriorityKey   string // "agent-first", "fifo", or "user-first"
-	AutoMergeCallbacks bool
-	ShowBatchCards     bool
+	QueueEnabled       *ui.Signal[bool]
+	FollowUpMode       *ui.Signal[string] // "queue" or "steer"
+	QueuePriorityKey   *ui.Signal[string] // "agent-first", "fifo", or "user-first"
+	AutoMergeCallbacks *ui.Signal[bool]
+	ShowBatchCards     *ui.Signal[bool]
 	QueueSeeded        bool
 }
 
@@ -26,32 +26,36 @@ func (q *composerQueuePreferences) seedQueue() {
 		return
 	}
 	q.QueueSeeded = true
-	q.resetQueueDefaults()
+	q.QueueEnabled = ui.NewSignal(true)
+	q.FollowUpMode = ui.NewSignal("queue")
+	q.QueuePriorityKey = ui.NewSignal("agent-first")
+	q.AutoMergeCallbacks = ui.NewSignal(true)
+	q.ShowBatchCards = ui.NewSignal(true)
 }
 
 func (q *composerQueuePreferences) resetQueueDefaults() {
-	q.QueueEnabled = true
-	q.FollowUpMode = "queue"
-	q.QueuePriorityKey = "agent-first"
-	q.AutoMergeCallbacks = true
-	q.ShowBatchCards = true
+	q.QueueEnabled.Set(true)
+	q.FollowUpMode.Set("queue")
+	q.QueuePriorityKey.Set("agent-first")
+	q.AutoMergeCallbacks.Set(true)
+	q.ShowBatchCards.Set(true)
 }
 
 func (q *composerQueuePreferences) queueModifiedCount() int {
 	n := 0
-	if !q.QueueEnabled {
+	if !q.QueueEnabled.Get() {
 		n++
 	}
-	if q.FollowUpMode != "queue" {
+	if q.FollowUpMode.Get() != "queue" {
 		n++
 	}
-	if q.QueuePriorityKey != "agent-first" {
+	if q.QueuePriorityKey.Get() != "agent-first" {
 		n++
 	}
-	if !q.AutoMergeCallbacks {
+	if !q.AutoMergeCallbacks.Get() {
 		n++
 	}
-	if !q.ShowBatchCards {
+	if !q.ShowBatchCards.Get() {
 		n++
 	}
 	return n
@@ -62,14 +66,14 @@ func (q *composerQueuePreferences) isQueueDefault() bool {
 }
 
 func (q *composerQueuePreferences) sendMode() composer.SendMode {
-	if q.FollowUpMode == "steer" {
+	if q.FollowUpMode.Get() == "steer" {
 		return composer.SendModeSteer
 	}
 	return composer.SendModeQueue
 }
 
 func (q *composerQueuePreferences) queuePriority() composer.QueuePriority {
-	switch q.QueuePriorityKey {
+	switch q.QueuePriorityKey.Get() {
 	case "fifo":
 		return composer.QueuePriorityFIFO
 	case "user-first":
@@ -82,42 +86,42 @@ func (q *composerQueuePreferences) queuePriority() composer.QueuePriority {
 type composerInputPreferences struct {
 	// Card 1: Input & submission preferences
 	DefaultShortcutKey   string
-	ShortcutKey          string // "mod-enter" or "enter"
-	CollapseOnSubmit     bool
-	EscapeStop           string // "double", "single", or "off"
-	UsageBorderMode      string // "monochrome", "semantic", or "off"
-	PlanCardTint         bool
-	ShortcutsPopoverOpen bool
+	ShortcutKey          *ui.Signal[string] // "mod-enter" or "enter"
+	CollapseOnSubmit     *ui.Signal[bool]
+	EscapeStop           *ui.Signal[string] // "double", "single", or "off"
+	UsageBorderMode      *ui.Signal[string] // "monochrome", "semantic", or "off"
+	PlanCardTint         *ui.Signal[bool]
+	ShortcutsPopoverOpen *ui.Signal[bool]
 
 	// Card 2: Multi-slot draft box preferences
-	DraftBoxEnabled  bool
-	DraftBoxSlotsKey string // "2", "3", "4", "6"
-	DraftBoxPreview  bool
-	DraftPrevChord   shortcut.Chord
-	DraftNextChord   shortcut.Chord
+	DraftBoxEnabled  *ui.Signal[bool]
+	DraftBoxSlotsKey *ui.Signal[string] // "2", "3", "4", "6"
+	DraftBoxPreview  *ui.Signal[bool]
+	DraftPrevChord   *ui.Signal[shortcut.Chord]
+	DraftNextChord   *ui.Signal[shortcut.Chord]
 	DraftPrevRec     shortcut.RecorderState
 	DraftNextRec     shortcut.RecorderState
 
 	// Card 3: Command palette & completion preferences
-	ShortRefs               bool
-	ShowDockRefs            bool
-	DockCollapsed           bool
-	TagTint                 theme.Tint
+	ShortRefs               *ui.Signal[bool]
+	ShowDockRefs            *ui.Signal[bool]
+	DockCollapsed           *ui.Signal[bool]
+	TagTint                 *ui.Signal[theme.Tint]
 	TagTintEdit             settings.SliderEdit
-	MentionOrder            string // "file" or "folder"
-	EntityOrder             string // "model" or "session"
-	PrioritizeRecent        bool
-	FolderDrillDown         bool
-	IncludeHidden           bool
-	IncludeSiblingWorkspace bool
-	RecentSeq               int
+	MentionOrder            *ui.Signal[string] // "file" or "folder"
+	EntityOrder             *ui.Signal[string] // "model" or "session"
+	PrioritizeRecent        *ui.Signal[bool]
+	FolderDrillDown         *ui.Signal[bool]
+	IncludeHidden           *ui.Signal[bool]
+	IncludeSiblingWorkspace *ui.Signal[bool]
+	recent                  *ui.Signal[int]
 	RecentRanks             map[string]int
 	LastPicked              string
 	Seeded                  bool
 
 	// Card 4: Attachments & long paste preferences
-	LongPasteMode string // "collapse" or "direct"
-	InlineAnchors bool
+	LongPasteMode *ui.Signal[string] // "collapse" or "direct"
+	InlineAnchors *ui.Signal[bool]
 
 	// Card 6: Orchestration queue & batch preferences
 	composerQueuePreferences
@@ -145,7 +149,31 @@ func (d *composerInputPreferences) seed() {
 		return
 	}
 	d.Seeded = true
-	d.resetDefaults()
+	d.ShortcutsPopoverOpen = ui.NewSignal(false)
+	d.recent = ui.NewSignal(0)
+	d.ShortcutKey = ui.NewSignal(d.defaultShortcutKey())
+	d.CollapseOnSubmit = ui.NewSignal(true)
+	d.EscapeStop = ui.NewSignal("double")
+	d.UsageBorderMode = ui.NewSignal("monochrome")
+	d.PlanCardTint = ui.NewSignal(false)
+	d.DraftBoxEnabled = ui.NewSignal(true)
+	d.DraftBoxSlotsKey = ui.NewSignal("2")
+	d.DraftBoxPreview = ui.NewSignal(true)
+	d.DraftPrevChord = ui.NewSignal(composer.DefaultDraftPrevShortcut())
+	d.DraftNextChord = ui.NewSignal(composer.DefaultDraftNextShortcut())
+	d.LongPasteMode = ui.NewSignal("collapse")
+	d.InlineAnchors = ui.NewSignal(true)
+	d.ShortRefs = ui.NewSignal(true)
+	d.ShowDockRefs = ui.NewSignal(false)
+	d.DockCollapsed = ui.NewSignal(false)
+	d.TagTint = ui.NewSignal(theme.Tint{})
+	d.MentionOrder = ui.NewSignal("file")
+	d.EntityOrder = ui.NewSignal("model")
+	d.PrioritizeRecent = ui.NewSignal(true)
+	d.FolderDrillDown = ui.NewSignal(true)
+	d.IncludeHidden = ui.NewSignal(false)
+	d.IncludeSiblingWorkspace = ui.NewSignal(true)
+	d.seedQueue()
 }
 
 func (d *composerInputPreferences) resetDefaults() {
@@ -158,59 +186,59 @@ func (d *composerInputPreferences) resetDefaults() {
 }
 
 func (d *composerInputPreferences) resetInputDefaults() {
-	d.ShortcutKey = d.defaultShortcutKey()
-	d.CollapseOnSubmit = true
-	d.EscapeStop = "double"
-	d.UsageBorderMode = "monochrome"
-	d.PlanCardTint = false
+	d.ShortcutKey.Set(d.defaultShortcutKey())
+	d.CollapseOnSubmit.Set(true)
+	d.EscapeStop.Set("double")
+	d.UsageBorderMode.Set("monochrome")
+	d.PlanCardTint.Set(false)
 }
 
 func (d *composerInputPreferences) resetDraftBoxDefaults() {
-	d.DraftBoxEnabled = true
-	d.DraftBoxSlotsKey = "2"
-	d.DraftBoxPreview = true
-	d.DraftPrevChord = composer.DefaultDraftPrevShortcut()
-	d.DraftNextChord = composer.DefaultDraftNextShortcut()
+	d.DraftBoxEnabled.Set(true)
+	d.DraftBoxSlotsKey.Set("2")
+	d.DraftBoxPreview.Set(true)
+	d.DraftPrevChord.Set(composer.DefaultDraftPrevShortcut())
+	d.DraftNextChord.Set(composer.DefaultDraftNextShortcut())
 	d.DraftPrevRec.Cancel()
 	d.DraftNextRec.Cancel()
 }
 
 func (d *composerInputPreferences) resetAttachmentsDefaults() {
-	d.LongPasteMode = "collapse"
-	d.InlineAnchors = true
+	d.LongPasteMode.Set("collapse")
+	d.InlineAnchors.Set(true)
 }
 
 func (d *composerInputPreferences) resetCompletionDefaults() {
-	d.ShortRefs = true
-	d.ShowDockRefs = false
-	d.DockCollapsed = false
-	d.TagTint = theme.Tint{}
-	d.MentionOrder = "file"
-	d.EntityOrder = "model"
-	d.PrioritizeRecent = true
-	d.FolderDrillDown = true
-	d.IncludeHidden = false
-	d.IncludeSiblingWorkspace = true
-	d.RecentSeq = 0
+	d.ShortRefs.Set(true)
+	d.ShowDockRefs.Set(false)
+	d.DockCollapsed.Set(false)
+	d.TagTint.Set(theme.Tint{})
+	d.MentionOrder.Set("file")
+	d.EntityOrder.Set("model")
+	d.PrioritizeRecent.Set(true)
+	d.FolderDrillDown.Set(true)
+	d.IncludeHidden.Set(false)
+	d.IncludeSiblingWorkspace.Set(true)
 	d.RecentRanks = nil
 	d.LastPicked = ""
+	d.recent.Set(0)
 }
 
 func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) int {
 	n := 0
-	if d.ShortcutKey != d.defaultShortcutKey() {
+	if d.ShortcutKey.Get() != d.defaultShortcutKey() {
 		n++
 	}
-	if !d.CollapseOnSubmit {
+	if !d.CollapseOnSubmit.Get() {
 		n++
 	}
-	if showOrchestration && d.EscapeStop != "double" {
+	if showOrchestration && d.EscapeStop.Get() != "double" {
 		n++
 	}
-	if d.UsageBorderMode != "" && d.UsageBorderMode != "monochrome" {
+	if d.UsageBorderMode.Get() != "" && d.UsageBorderMode.Get() != "monochrome" {
 		n++
 	}
-	if d.PlanCardTint {
+	if d.PlanCardTint.Get() {
 		n++
 	}
 	return n
@@ -218,19 +246,19 @@ func (d *composerInputPreferences) inputModifiedCount(showOrchestration bool) in
 
 func (d *composerInputPreferences) draftBoxModifiedCount() int {
 	n := 0
-	if !d.DraftBoxEnabled {
+	if !d.DraftBoxEnabled.Get() {
 		n++
 	}
-	if d.DraftBoxSlotsKey != "2" {
+	if d.DraftBoxSlotsKey.Get() != "2" {
 		n++
 	}
-	if !d.DraftBoxPreview {
+	if !d.DraftBoxPreview.Get() {
 		n++
 	}
-	if !d.DraftPrevChord.Equal(composer.DefaultDraftPrevShortcut()) {
+	if !d.DraftPrevChord.Get().Equal(composer.DefaultDraftPrevShortcut()) {
 		n++
 	}
-	if !d.DraftNextChord.Equal(composer.DefaultDraftNextShortcut()) {
+	if !d.DraftNextChord.Get().Equal(composer.DefaultDraftNextShortcut()) {
 		n++
 	}
 	return n
@@ -238,17 +266,17 @@ func (d *composerInputPreferences) draftBoxModifiedCount() int {
 
 func (d *composerInputPreferences) attachmentsModifiedCount() int {
 	n := 0
-	if d.LongPasteMode != "collapse" {
+	if d.LongPasteMode.Get() != "collapse" {
 		n++
 	}
-	if !d.InlineAnchors {
+	if !d.InlineAnchors.Get() {
 		n++
 	}
 	return n
 }
 
 func (d *composerInputPreferences) draftSlots() int {
-	if n, err := strconv.Atoi(d.DraftBoxSlotsKey); err == nil && n >= 2 {
+	if n, err := strconv.Atoi(d.DraftBoxSlotsKey.Get()); err == nil && n >= 2 {
 		return n
 	}
 	return 2
@@ -264,7 +292,7 @@ func (d *composerInputPreferences) reservedComposerBindings(locale string) []sho
 		{ID: "composer-reserved-plan", Label: "Plan", Scope: "composer", Chord: shortcut.NewChord(ui.Shift, ui.KeyTab)},
 		{ID: "composer-reserved-esc", Label: "Escape", Scope: "composer", Chord: shortcut.NewChord(0, ui.KeyEscape)},
 	}
-	if d.QueueEnabled && d.submitShortcut() == composer.SubmitModEnter {
+	if d.QueueEnabled.Get() && d.submitShortcut() == composer.SubmitModEnter {
 		out = append(out, shortcut.Binding{
 			ID: "composer-reserved-alt-enter", Label: composerSettingsCopy(locale, "FollowUpTitle"),
 			Scope: "composer", Chord: shortcut.NewChord(ui.Alt, ui.KeyEnter),
@@ -286,60 +314,59 @@ func (d *composerInputPreferences) isReservedComposerChord(chord shortcut.Chord)
 }
 
 func (d *composerInputPreferences) reconcileDraftShortcuts() {
-	if d.isReservedComposerChord(d.DraftPrevChord) {
-		d.DraftPrevChord = composer.DefaultDraftPrevShortcut()
+	if d.isReservedComposerChord(d.DraftPrevChord.Get()) {
+		d.DraftPrevChord.Set(composer.DefaultDraftPrevShortcut())
 		d.DraftPrevRec.Cancel()
 	}
-	if d.isReservedComposerChord(d.DraftNextChord) {
-		d.DraftNextChord = composer.DefaultDraftNextShortcut()
+	if d.isReservedComposerChord(d.DraftNextChord.Get()) {
+		d.DraftNextChord.Set(composer.DefaultDraftNextShortcut())
 		d.DraftNextRec.Cancel()
 	}
 }
 
 func (d *composerInputPreferences) draftBoxOptions() composer.DraftBoxOptions {
-	d.reconcileDraftShortcuts()
 	return composer.DraftBoxOptions{
-		Disabled:     !d.DraftBoxEnabled,
+		Disabled:     !d.DraftBoxEnabled.Get(),
 		Slots:        d.draftSlots(),
-		PrevShortcut: d.DraftPrevChord,
-		NextShortcut: d.DraftNextChord,
-		HidePreview:  !d.DraftBoxPreview,
+		PrevShortcut: d.DraftPrevChord.Get(),
+		NextShortcut: d.DraftNextChord.Get(),
+		HidePreview:  !d.DraftBoxPreview.Get(),
 	}
 }
 
 func (d *composerInputPreferences) completionModifiedCount() int {
 	n := 0
-	if !d.ShortRefs {
+	if !d.ShortRefs.Get() {
 		n++
 	}
-	if d.ShowDockRefs {
+	if d.ShowDockRefs.Get() {
 		n++
 	}
-	if d.DockCollapsed {
+	if d.DockCollapsed.Get() {
 		n++
 	}
-	if d.TagTint.IsSet() {
+	if d.TagTint.Get().IsSet() {
 		n++
 	}
-	if d.MentionOrder != "file" {
+	if d.MentionOrder.Get() != "file" {
 		n++
 	}
-	if d.EntityOrder != "model" {
+	if d.EntityOrder.Get() != "model" {
 		n++
 	}
-	if !d.PrioritizeRecent {
+	if !d.PrioritizeRecent.Get() {
 		n++
 	}
-	if !d.FolderDrillDown {
+	if !d.FolderDrillDown.Get() {
 		n++
 	}
-	if d.IncludeHidden {
+	if d.IncludeHidden.Get() {
 		n++
 	}
-	if !d.IncludeSiblingWorkspace {
+	if !d.IncludeSiblingWorkspace.Get() {
 		n++
 	}
-	if len(d.RecentRanks) > 0 {
+	if d.recent.Get() > 0 {
 		n++
 	}
 	return n
@@ -373,14 +400,14 @@ func (d *composerInputPreferences) defaultShortcutKey() string {
 }
 
 func (d *composerInputPreferences) submitShortcut() composer.SubmitShortcut {
-	if d.ShortcutKey == "enter" {
+	if d.ShortcutKey.Get() == "enter" {
 		return composer.SubmitEnter
 	}
 	return composer.SubmitModEnter
 }
 
 func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
-	switch d.EscapeStop {
+	switch d.EscapeStop.Get() {
 	case "single":
 		return composer.EscapeStopSingle
 	case "off":
@@ -391,15 +418,15 @@ func (d *composerInputPreferences) escapeStop() composer.EscapeStopMode {
 }
 
 func (d *composerInputPreferences) disableLongPasteCollapse() bool {
-	return d.LongPasteMode == "direct"
+	return d.LongPasteMode.Get() == "direct"
 }
 
 func (d *composerInputPreferences) usageBorderOptions(remaining float64, known bool) composer.UsageBorderOptions {
-	return usageBorderOptionsForMode(d.UsageBorderMode, remaining, known)
+	return usageBorderOptionsForMode(d.UsageBorderMode.Get(), remaining, known)
 }
 
 func (d *composerInputPreferences) planTintOption() theme.Tint {
-	return planTintOptionForEnabled(d.PlanCardTint)
+	return planTintOptionForEnabled(d.PlanCardTint.Get())
 }
 
 func planTintOptionForEnabled(enabled bool) theme.Tint {
@@ -435,7 +462,7 @@ func (d *composerInputPreferences) categories(locale string) []composer.Completi
 		{ID: "file", Trigger: composer.TriggerMention, Label: composerSettingsCopy(locale, "CatFiles"), Icon: icons.File()},
 		{ID: "folder", Trigger: composer.TriggerMention, Label: composerSettingsCopy(locale, "CatFolders"), Icon: icons.FolderClosed()},
 	}
-	if d.MentionOrder == "folder" {
+	if d.MentionOrder.Get() == "folder" {
 		mentionCats[0], mentionCats[1] = mentionCats[1], mentionCats[0]
 	}
 
@@ -443,7 +470,7 @@ func (d *composerInputPreferences) categories(locale string) []composer.Completi
 		{ID: "model", Trigger: composer.TriggerEntity, Label: composerCompletionCopy(locale, "CatModels"), Icon: icons.Sparkles()},
 		{ID: "session", Trigger: composer.TriggerEntity, Label: composerCompletionCopy(locale, "CatSessions"), Icon: icons.MessageSquare()},
 	}
-	if d.EntityOrder == "session" {
+	if d.EntityOrder.Get() == "session" {
 		entityCats[0], entityCats[1] = entityCats[1], entityCats[0]
 	}
 
@@ -457,27 +484,27 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 	key := composerItemsCacheKey{
 		locale:         locale,
 		baseLen:        len(base),
-		includeHidden:  d.IncludeHidden,
-		includeSibling: d.IncludeSiblingWorkspace,
-		prioritizeRec:  d.PrioritizeRecent,
-		recentSeq:      d.RecentSeq,
+		includeHidden:  d.IncludeHidden.Get(),
+		includeSibling: d.IncludeSiblingWorkspace.Get(),
+		prioritizeRec:  d.PrioritizeRecent.Get(),
+		recentSeq:      d.recent.Get(),
 	}
 	if d.cachedItemsValid && d.cachedItemsKey == key {
 		return d.cachedItems
 	}
 	items := make([]composer.CompletionItem, 0, len(base)+4)
 	for _, item := range base {
-		if item.Trigger == composer.TriggerMention && !d.IncludeSiblingWorkspace && strings.HasPrefix(item.ShortToken, "../") {
+		if item.Trigger == composer.TriggerMention && !d.IncludeSiblingWorkspace.Get() && strings.HasPrefix(item.ShortToken, "../") {
 			continue
 		}
-		if d.PrioritizeRecent && d.RecentRanks != nil {
+		if d.PrioritizeRecent.Get() && d.RecentRanks != nil {
 			if boost, ok := d.RecentRanks[item.ID]; ok {
 				item.RecentRank = 1000 + boost
 			}
 		}
 		items = append(items, item)
 	}
-	if d.IncludeHidden {
+	if d.IncludeHidden.Get() {
 		hidden := []composer.CompletionItem{
 			composerCompletionFolder(locale, ".github/"),
 			composerCompletionFolder(locale, ".github/workflows/"),
@@ -485,7 +512,7 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 			composerCompletionFile(".gitignore"),
 		}
 		for _, item := range hidden {
-			if d.PrioritizeRecent && d.RecentRanks != nil {
+			if d.PrioritizeRecent.Get() && d.RecentRanks != nil {
 				if boost, ok := d.RecentRanks[item.ID]; ok {
 					item.RecentRank = 1000 + boost
 				}
@@ -503,15 +530,15 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 	return composer.CompletionOptions{
 		Items:                  d.items(locale, items),
 		Categories:             d.categories(locale),
-		DisableFolderDrillDown: !d.FolderDrillDown,
-		DisableShortRefs:       !d.ShortRefs,
+		DisableFolderDrillDown: !d.FolderDrillDown.Get(),
+		DisableShortRefs:       !d.ShortRefs.Get(),
 		OnSelect: func(ref composer.Reference) {
 			if ref.ID != "" {
 				if d.RecentRanks == nil {
 					d.RecentRanks = make(map[string]int)
 				}
-				d.RecentSeq++
-				d.RecentRanks[ref.ID] = d.RecentSeq
+				defer d.recent.Set(d.recent.Peek() + 1)
+				d.RecentRanks[ref.ID] = d.recent.Peek() + 1
 				d.LastPicked = ref.Token
 			}
 		},
@@ -520,27 +547,51 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 
 func (d *composerInputPreferences) dockOptions() composer.DockOptions {
 	return composer.DockOptions{
-		ShowReferences:   d.ShowDockRefs,
-		DefaultCollapsed: d.DockCollapsed,
+		ShowReferences:   d.ShowDockRefs.Get(),
+		DefaultCollapsed: d.DockCollapsed.Get(),
 	}
 }
 
 func (d *composerInputPreferences) tagTint() theme.Tint {
-	return d.TagTintEdit.PreviewTint(d.TagTint)
+	return d.TagTintEdit.PreviewTint(d.TagTint.Get())
 }
 
 func (d *composerInputPreferences) overviewSummaryLine(locale string) string {
 	key := "Ctrl+Enter"
-	if d.ShortcutKey == "enter" {
+	if d.ShortcutKey.Get() == "enter" {
 		key = "Enter"
 	}
 	follow := composerSettingsCopy(locale, "SummaryQueue")
-	if d.FollowUpMode == "steer" {
+	if d.FollowUpMode.Get() == "steer" {
 		follow = composerSettingsCopy(locale, "SummarySteer")
 	}
 	anchors := composerSettingsCopy(locale, "SummaryAnchorsOff")
-	if d.InlineAnchors {
+	if d.InlineAnchors.Get() {
 		anchors = composerSettingsCopy(locale, "SummaryAnchorsOn")
 	}
 	return key + " · " + follow + " · " + anchors
+}
+
+// Keep reserved bindings valid even while the settings dialog is closed.
+func (d *composerInputPreferences) bindDraftShortcuts() {
+	ui.Watch(func() bool { return d.QueueEnabled.Get() && d.submitShortcut() == composer.SubmitModEnter }, func(_, _ bool) { d.reconcileDraftShortcuts() })
+}
+
+func (q *composerQueuePreferences) bindSendMode(state *composer.State, fallback bool) {
+	ui.Watch(func() composer.SendMode {
+		if fallback && !q.QueueEnabled.Get() {
+			return composer.SendModeQueue
+		}
+		return q.sendMode()
+	}, func(mode, _ composer.SendMode) {
+		if state.SendMode != mode {
+			state.SendMode = mode
+			state.Refresh()
+		}
+	})
+}
+
+func (d *composerInputPreferences) close() {
+	d.DraftPrevRec.Close()
+	d.DraftNextRec.Close()
 }

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -44,10 +44,10 @@ func sessionMenuSpecs(d *menuDemo, language string) []sessionMenuSpec {
 	add("details", "Details", "/info", icons.Info(), hostBadge, 3)
 	for i := range specs {
 		e := &specs[i].entry
-		if e.ID == "rename" && d.ShowHints {
+		if e.ID == "rename" && d.ShowHints.Get() {
 			e.Shortcut = menuShortcut("F2", 0, ui.KeyF2)
 		}
-		if e.ID == "export" && d.ShowHints {
+		if e.ID == "export" && d.ShowHints.Get() {
 			e.Shortcut = menuShortcut("Alt+E", ui.Alt, ui.KeyE)
 		}
 		if e.ID == "delete" {
@@ -70,57 +70,69 @@ func sessionCommandSpecs(d *menuDemo, language string) []sessionMenuSpec {
 	return specs
 }
 
-func renderSessionMenu(c *ui.Context, d *menuDemo) {
-	specs := sessionCommandSpecs(d, c.Locale())
-	actions := make([]menu.ActionItem, 0, len(specs))
-	invoke := func(id string) {
+func bindSessionHints(owner ui.Element, actions ui.Reader[[]menu.ActionItem], objectID string) {
+	owner.OnKey(func(k ui.KeyEvent) bool {
+		for _, a := range actions.Peek() {
+			if hint := a.Shortcut; hint != nil && !a.Disabled && a.OnInvoke != nil && k.Key == hint.Key && k.Mods == hint.Modifiers {
+				a.OnInvoke(objectID)
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func renderSessionMenu(d *menuDemo) {
+	c := ui.Current()
+	language := c.Locale()
+	const objectID = "example-session"
+	actions := ui.NewMemoFunc(func() []menu.ActionItem {
+		specs := sessionCommandSpecs(d, language)
+		result := make([]menu.ActionItem, 0, len(specs))
 		for _, x := range specs {
-			if x.entry.ID == id {
-				d.Last = x.entry.Label
-				if id == "delete" {
-					d.Last = menuCopy(c.Locale(), "Delete")
+			e := x.entry
+			result = append(result, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, OnInvoke: func(originalID string) {
+				if originalID != objectID {
+					return
 				}
-			}
+				if e.ID == "delete" {
+					d.Last.Set(menuCopy(language, "Delete"))
+				} else {
+					d.Last.Set(e.Label)
+				}
+			}})
 		}
-	}
-	groups := []menu.MenuGroup{{ID: "bindings"}}
-	for _, x := range specs {
-		e := x.entry
-		actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, OnInvoke: func(objectID string) {
-			if objectID == "example-session" {
-				invoke(e.ID)
-			}
-		}})
-		groups[0].Items = append(groups[0].Items, e)
-	}
-	menuBindHints(c, groups, invoke)
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Box(c).Size(36, 36).Shrink(0).Radius(theme.TokensOf(c).Radius.Card).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {
-			ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)
+		return result
+	}, nil)
+	size := c.Size()
+	row := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(48), s.Align(s.Center), s.Gap(12))
+	bindSessionHints(row, actions, objectID)
+	row.Children(func() {
+		ui.Box().Style(s.Size(36), s.NoShrink(true), theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Card) }), s.Background(s.Palette.TextMuted.Alpha(.1)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Icon(brands.OpenAI()).Style(s.Size(20), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
 		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, menuCopy(c.Locale(), "SessionTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).SingleLine().MinWidth(0)
-			ui.Text(c, menuCopy(c.Locale(), "SessionDetail")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			ui.Text(menuCopy(language, "SessionTitle")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Body) }), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
+			ui.Text(menuCopy(language, "SessionDetail")).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Caption) }), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		})
-		var maxH float32
-		if _, winH := c.Size(); winH > 0 && winH <= 960 {
-			maxH = max(float32(240), winH-380)
-		}
-		menu.ActionMenu(c, &d.Object, menu.ActionMenuOptions{
-			ObjectID:         "example-session",
-			Title:            menuCopy(c.Locale(), "SessionTitle"),
-			Detail:           menuCopy(c.Locale(), "SessionDetail"),
-			HeaderIcon:       brands.OpenAI(),
-			TriggerLabel:     menuCopy(c.Locale(), "SessionTrigger"),
-			MaxHeight:        maxH,
-			TrailingIconMode: menuTrailingIconModeValue(d.TrailingMode),
-			Actions:          actions,
+		menu.ActionMenu(&d.Object, menu.ActionMenuOptions{
+			ObjectID: objectID, Title: menuCopy(language, "SessionTitle"), Detail: menuCopy(language, "SessionDetail"),
+			HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(language, "SessionTrigger"),
+			MaxHeightFunc: func() float32 {
+				if winH := size.Get().Height; winH > 0 && winH <= 960 {
+					return max(240, winH-380)
+				}
+				return 0
+			},
+			TrailingIconModeFunc: func() menu.TrailingIconMode { return menuTrailingIconModeValue(d.TrailingMode.Get()) },
+			ActionsFunc:          actions.Get,
 		}, ui.Element{})
 	})
 }
+
 func sessionMenuCode(language string, d *menuDemo) string {
 	var b strings.Builder
-	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nc.Key(originalObjectID)\nactions := []menu.ActionItem{\n")
+	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nactions := []menu.ActionItem{\n")
 	for _, x := range sessionCommandSpecs(d, language) {
 		e := x.entry
 		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))
@@ -129,14 +141,33 @@ func sessionMenuCode(language string, d *menuDemo) string {
 		}
 		fmt.Fprintf(&b, " OnInvoke: func(id string) { requestOriginal(id, %q) }},\n", e.ID)
 	}
-	b.WriteString("}\n")
-	if d.ShowHints {
-		b.WriteString("c.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, \"rename\") })\nc.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, \"export\") })\n")
+	b.WriteString("}\nrow := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(48), style.Align(style.Center), style.Gap(12))\n")
+	if d.ShowHints.Get() {
+		b.WriteString("row.OnShortcut(0, ui.KeyF2, func() { requestOriginal(originalObjectID, \"rename\") })\nrow.OnShortcut(ui.Alt, ui.KeyE, func() { requestOriginal(originalObjectID, \"export\") })\n")
 	}
 	trailingLine := ""
-	if mode := menuTrailingIconModeValue(d.TrailingMode); mode != menu.TrailingIconWatermark {
-		trailingLine = fmt.Sprintf("\n        TrailingIconMode: %s,", menuTrailingIconModeGoName(d.TrailingMode))
+	if mode := menuTrailingIconModeValue(d.TrailingMode.Get()); mode != menu.TrailingIconWatermark {
+		trailingLine = fmt.Sprintf("\n        TrailingIconMode: %s,", menuTrailingIconModeGoName(d.TrailingMode.Get()))
 	}
-	fmt.Fprintf(&b, "ui.Row(c).FillWidth().MinWidth(0).MinHeight(48).AlignItems(ui.Center).Gap(12).Children(func() {\n    ui.Box(c).Size(36, 36).Shrink(0).Radius(theme.TokensOf(c).Radius.Card).Background(c.Theme().TextMuted.Alpha(.1)).Center().Children(func() {\n        ui.Icon(c, brands.OpenAI()).Size(20, 20).TextColor(c.Theme().TextMuted).AccessHidden(true)\n    })\n    ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {\n        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).SingleLine().MinWidth(0)\n        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine().MinWidth(0)\n    })\n    menu.ActionMenu(c, &model.Menu, menu.ActionMenuOptions{\n        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),\n        TriggerLabel: %q,%s Actions: actions,\n    }, ui.Element{})\n})", menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTrigger"), trailingLine)
+	fmt.Fprintf(&b, `row.Children(func() {
+    ui.Box().Style(style.Size(36), style.NoShrink(true),
+        theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }),
+        style.Background(style.Palette.TextMuted.Alpha(.1)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+        ui.Icon(brands.OpenAI()).Style(style.Size(20), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+    })
+    ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+        ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
+        ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
+    })
+    size := ui.Current().Size()
+    menu.ActionMenu(&model.Menu, menu.ActionMenuOptions{
+        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),
+        MaxHeightFunc: func() float32 {
+            if h := size.Get().Height; h > 0 && h <= 960 { return max(240, h-380) }
+            return 0
+        },
+        TriggerLabel: %q,%s Actions: actions,
+    }, ui.Element{})
+})`, menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTrigger"), trailingLine)
 	return b.String()
 }

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -47,10 +48,9 @@ func TestCatalogFirstLocale(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components")
 			// Mount the gallery after the host has set the first window locale.
-			tt := ui.NewTester(func(c *ui.Context) {
-				if c.Locale() == language {
-					s.View(c)
-				}
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				ui.Show(func() bool { return c.Locale() == language }, s.View)
 			}, 1280, 900)
 			tt.SetLocale(language)
 			if !tt.HasText(galleryText(language, "shellLibrary")) {
@@ -270,7 +270,7 @@ func TestDesignFoundationsCurrentNameAndRoutes(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	for _, locator := range []string{"DesignFoundation-01", "designfoundation-01", "foundation", "0"} {
 		s.RestoreBrowserLocation("#components/" + locator)
 		tt.Frame()
@@ -292,7 +292,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/input-text")
-		tt := ui.NewTester(s.View, width, 844)
+		tt := newGalleryTester(t, s.View, float32(width), 844)
 		mustClick(t, tt, "项目名称")
 		tt.Type("原输入保留")
 		if width < 900 {
@@ -315,7 +315,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 		if s.BrowserLocation() != before || !tt.HasText("MenuBar-02") || !tt.HasText("Nested Menu Bar") {
 			t.Fatal("locale replaced identity or route")
 		}
-		if inputExampleState(&s.InputFamily.Examples, "plain").Value != "原输入保留" {
+		if inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "原输入保留" {
 			t.Fatal("search navigation replaced hidden editor state")
 		}
 		s.RestoreBrowserLocation("#components/156")
@@ -326,7 +326,7 @@ func TestCatalogExactSearchSubmitAndLanguagePreserveOriginal(t *testing.T) {
 		tt.SetLocale("zh-Hans")
 		s.RestoreBrowserLocation("#components/Input-01")
 		tt.Frame()
-		if inputExampleState(&s.InputFamily.Examples, "plain").Value != "原输入保留" {
+		if inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "原输入保留" {
 			t.Fatal("returning by code lost the original draft")
 		}
 		s.Close()
@@ -338,7 +338,10 @@ func TestCatalogPartialAndUnknownLocatorsRemainFilters(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.Mode = "catalog"
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { s.browserSearch(c) }) }, 600, 120)
+	tt := newGalleryTester(t, func() {
+		s.bindWindow()
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { s.browserSearch() })
+	}, 600, 120)
 	mustClick(t, tt, galleryText("zh-Hans", "shellSearchLabel"))
 	for _, query := range []string{"MenuBar", "MenuBar-99", "MenuBar-01 extra"} {
 		tt.Key(ui.Ctrl, ui.KeyA)
@@ -398,7 +401,7 @@ func TestCatalogSummaryPreservesDetailPurpose(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components?q=Button-03")
-		tt := ui.NewTester(s.View, 1280, 900)
+		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.SetLocale(language)
 		tt.Frame()
 		if _, ok := tt.Find(summary); !ok {

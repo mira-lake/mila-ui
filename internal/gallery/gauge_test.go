@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,10 +24,10 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					tt.Advance(time.Second)
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
@@ -41,7 +42,7 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 						t.Fatalf("gauge outside viewport: %+v", a)
 					}
 					source := s.Gauges.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(source, "gauge.Gauge(c,") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
+					if !strings.Contains(source, "gauge.Gauge(gauge.Options{") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
 						t.Fatal("usage differs from reading")
 					}
 					if allocs := testing.AllocsPerRun(20, func() { s.Gauges.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
@@ -68,14 +69,14 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 }
 func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Gauge-02")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	if err := tt.Click("85%"); err != nil {
 		t.Fatal(err)
 	}
-	if s.Gauges.Forms[1].Value != 85 || s.Gauges.Forms[0].initialized {
+	if s.Gauges.Forms[1].Value.Peek() != 85 || s.Gauges.Forms[0].Value != nil {
 		t.Fatal("settings leaked across variants")
 	}
 	tt.Advance(time.Second)
@@ -84,7 +85,7 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 	tt.Advance(time.Second)
 	s.RestoreBrowserLocation("#components/Gauge-02")
 	tt.Frame()
-	if s.Gauges.Forms[1].Value != 85 {
+	if s.Gauges.Forms[1].Value.Peek() != 85 {
 		t.Fatal("hidden reading lost")
 	}
 	if !strings.Contains(s.Gauges.Forms[1].source(1, "zh-Hans"), "Value: 85") {
@@ -94,10 +95,10 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 
 func TestGaugeGalleryUnavailableRevealsMeasuredZero(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Gauge-05")
-	tt := ui.NewTester(s.View, 1280, 1800)
+	tt := newGalleryTester(t, s.View, 1280, 1800)
 	label := gaugeCopy("zh-Hans", "Label")
 	if _, ok := tt.AccessByRole(ui.RoleGroup, label); !ok {
 		t.Fatal("initial reading should be unavailable")
@@ -106,8 +107,8 @@ func TestGaugeGalleryUnavailableRevealsMeasuredZero(t *testing.T) {
 	if !ok || !toggle.Checked || toggle.Offscreen {
 		t.Fatalf("unavailable checkbox = %+v, found %t", toggle, ok)
 	}
-	tt.ClickAt(toggle.Bounds.X+9, toggle.Bounds.Y+toggle.Bounds.H/2)
-	if s.Gauges.Forms[4].Unknown {
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + 9, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
+	if s.Gauges.Forms[4].Unknown.Peek() {
 		t.Fatal("unavailable checkbox did not toggle")
 	}
 	fact, ok := tt.AccessByRole(ui.RoleMeter, label)
@@ -126,11 +127,11 @@ func TestGaugeCompactIntegerFormatAndContract(t *testing.T) {
 	} {
 		t.Run(tc.code, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.locale = "en"
 			s.RestoreBrowserLocation("#components/" + tc.code)
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 			fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("en", "Label"))
@@ -146,10 +147,10 @@ func TestGaugeCompactIntegerFormatAndContract(t *testing.T) {
 
 func TestGauge03CustomRangeTemperaturePresets(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Gauge-03")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.Advance(time.Second)
 
 	for _, want := range []string{"-20°C", "36°C", "99°C", "120°C"} {
@@ -172,39 +173,39 @@ func TestGauge03CustomRangeTemperaturePresets(t *testing.T) {
 
 func TestGaugeDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Gauge-01")
-	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 	tt.Frame()
 
 	// Edit detail page state: click 85% preset.
 	mustClick(t, tt, "85%")
 	tt.Frame()
-	if s.Gauges.Forms[0].Value != 85 {
-		t.Fatalf("detail gauge value = %g, want 85", s.Gauges.Forms[0].Value)
+	if s.Gauges.Forms[0].Value.Peek() != 85 {
+		t.Fatalf("detail gauge value = %g, want 85", s.Gauges.Forms[0].Value.Peek())
 	}
-	if s.Gauges.Modules[0].initialized || s.Gauges.Previews[0].initialized {
+	if s.Gauges.Modules[0].Value != nil || s.Gauges.Previews[0].Value != nil {
 		t.Fatal("detail gauge edit polluted module or preview state")
 	}
 
 	// Open module page: must start at default 67, independent of detail's 85.
 	s.RestoreBrowserLocation("#components/module/gauge")
 	tt.Frame()
-	if s.Gauges.Modules[0].Value != 67 {
-		t.Fatalf("module gauge inherited detail value %g, want 67", s.Gauges.Modules[0].Value)
+	if s.Gauges.Modules[0].Value.Peek() != 67 {
+		t.Fatalf("module gauge inherited detail value %g, want 67", s.Gauges.Modules[0].Value.Peek())
 	}
 	if fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Label")); !ok || fact.Now != 67 {
 		t.Fatalf("module gauge meter = %+v (ok=%t), want 67", fact, ok)
 	}
 	// Editing the module owner does not pollute detail or preview.
-	s.Gauges.Modules[0].Value = 100
+	s.Gauges.Modules[0].Value.Set(100)
 	tt.Frame()
 	if fact, ok := tt.AccessByRole(ui.RoleMeter, gaugeCopy("zh-Hans", "Label")); !ok || fact.Now != 100 {
 		t.Fatalf("module gauge meter after module edit = %+v (ok=%t), want 100", fact, ok)
 	}
-	if s.Gauges.Forms[0].Value != 85 {
-		t.Fatalf("module gauge edit crossed detail owner: form=%g, want 85", s.Gauges.Forms[0].Value)
+	if s.Gauges.Forms[0].Value.Peek() != 85 {
+		t.Fatalf("module gauge edit crossed detail owner: form=%g, want 85", s.Gauges.Forms[0].Value.Peek())
 	}
 
 	// Returning to detail preserves 85.
@@ -217,7 +218,42 @@ func TestGaugeDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
 	// Catalog preview starts at default 67 independently.
 	s.RestoreBrowserLocation("#components?q=Gauge-01")
 	tt.Frame()
-	if s.Gauges.Previews[0].Value != 67 {
-		t.Fatalf("preview gauge value = %g, want 67", s.Gauges.Previews[0].Value)
+	if s.Gauges.Previews[0].Value.Peek() != 67 {
+		t.Fatalf("preview gauge value = %g, want 67", s.Gauges.Previews[0].Value.Peek())
+	}
+}
+
+func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
+	var d gaugeDemo
+	tt := newGalleryTester(t, func() { renderGauge(4, &d) }, 480, 340)
+	tt.SetLocale("en")
+	label := gaugeCopy("en", "Label")
+	d.Reduced.Set(true)
+	d.Unknown.Set(false)
+	tt.Frame()
+	for _, want := range []float64{0, 12, 67, 92, 0} {
+		d.Value.Set(want)
+		tt.Frame()
+		reading, ok := tt.AccessByRole(ui.RoleMeter, label)
+		if !ok || reading.Now != want || !strings.Contains(d.source(4, "en"), fmt.Sprintf("Value: %g", want)) {
+			t.Fatalf("want %g, got %+v", want, reading)
+		}
+	}
+	d.Replay.Set(1)
+	tt.Frame()
+	if reading, ok := tt.AccessByRole(ui.RoleMeter, label); !ok || reading.Value != "0%" || tt.Timers() != 0 {
+		t.Fatalf("replay lost known zero or kept animating: %+v, timers=%d", reading, tt.Timers())
+	}
+	d.Reduced.Set(false)
+	d.Value.Set(92)
+	tt.Frame()
+	first := slices.Clone(tt.Image().Pix)
+	tt.Advance(80 * time.Millisecond)
+	if slices.Equal(first, tt.Image().Pix) || strings.Contains(d.source(4, "en"), "ReduceMotion: true") {
+		t.Fatal("replay made reduced motion permanent")
+	}
+	tt.Advance(3 * time.Second)
+	if galleryPending(tt) {
+		t.Fatal("gauge did not settle after replay")
 	}
 }

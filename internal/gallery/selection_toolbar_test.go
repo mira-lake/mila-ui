@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -13,10 +14,11 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 	var family selectionToolbarFamily
 	embedded := family.demo(0, false, false)
 	floating := family.demo(1, false, false)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() {
-			renderSelectionToolbar(c, embedded, false, embedded.Reduced)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			renderSelectionToolbar(embedded, false)
 		})
 	}, 900, 500)
 	tt.SetLocale("en")
@@ -26,25 +28,25 @@ func TestSelectionToolbarHostActionsAndIsolation(t *testing.T) {
 		t.Fatal("checkboxes did not select the host rows")
 	}
 	mustClick(t, tt, "Mark reviewed")
-	if !embedded.allReviewed() || embedded.Selected.Len() != 2 || embedded.Result.Count != 2 {
+	if !embedded.allReviewed() || embedded.Selected.Len() != 2 || embedded.Result.Peek().Count != 2 {
 		t.Fatal("review must update selected rows without clearing selection")
 	}
 	mustClick(t, tt, "Archive")
 	tt.Advance(time.Second)
-	if len(embedded.Rows) != 3 || embedded.Selected.Len() != 0 || embedded.Result.Kind != "archived" {
+	if len(embedded.Rows.Peek()) != 3 || embedded.Selected.Len() != 0 || embedded.Result.Peek().Kind != "archived" {
 		t.Fatal("archive did not remove selected host rows and clear selection")
 	}
-	if len(floating.Rows) != 5 || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
+	if len(floating.Rows.Peek()) != 5 || floating.Selected.Len() != 0 || family.demo(0, true, false).Selected.Len() != 2 {
 		t.Fatal("detail action changed another presentation's records")
 	}
-	embedded.Reduced = true
-	if floating.Reduced || family.demo(0, false, true).Reduced {
+	embedded.Reduced.Set(true)
+	if floating.Reduced.Peek() || family.demo(0, false, true).Reduced.Peek() {
 		t.Fatal("motion setting escaped its own example")
 	}
 	embedded.reset()
 	embedded.Selected.Add("mobile")
 	embedded.delete()
-	if len(embedded.Rows) != 4 || embedded.Result.Kind != "deleted" || embedded.Result.Count != 1 {
+	if len(embedded.Rows.Peek()) != 4 || embedded.Result.Peek().Kind != "deleted" || embedded.Result.Peek().Count != 1 {
 		t.Fatal("delete did not report the actual removed rows")
 	}
 }
@@ -59,7 +61,7 @@ func TestSelectionToolbarUsageMatchesMotionAndPlacement(t *testing.T) {
 		if !strings.Contains(after, "Disabled: allReviewed()") {
 			t.Fatal("usage omits the demonstrated review availability")
 		}
-		if floating && !strings.Contains(after, "Bottom(12).AlignItems(ui.Center)") {
+		if floating && !strings.Contains(after, "style.Bottom(12), style.Align(style.Center)") {
 			t.Fatal("floating usage does not center the bar in its bounded host")
 		}
 	}
@@ -76,7 +78,7 @@ func TestSelectionToolbarSourceReusesUnchangedConfiguration(t *testing.T) {
 	if d.usage(false, "en") != before {
 		t.Fatal("selection changed configuration source")
 	}
-	d.Reduced = true
+	d.Reduced.Set(true)
 	if d.usage(false, "en") == before {
 		t.Fatal("motion change failed to invalidate source")
 	}
@@ -93,7 +95,7 @@ func BenchmarkSelectionToolbarUsageWhileSelecting(b *testing.B) {
 		if i%2 == 0 {
 			d.Selected.Add("aurora")
 		} else {
-			d.Selected.Remove("aurora")
+			d.Selected.Delete("aurora")
 		}
 		d.usage(false, "en")
 	}
@@ -102,18 +104,20 @@ func BenchmarkSelectionToolbarUsageWhileSelecting(b *testing.B) {
 func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 	t.Run("floating-bottom-row-clears-toolbar", func(t *testing.T) {
 		d := newSelectionToolbarDemo(1)
-		tt := ui.NewTester(func(c *ui.Context) {
+		d.Reduced.Set(true)
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				renderSelectionToolbar(c, d, true, true)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(d, true)
 			})
 		}, 900, 500)
 		tt.SetLocale("en")
 		tt.Frame()
-		if d.Scroll.MaxY <= 0 {
-			t.Fatalf("expected scrollable floating container, MaxY=%v", d.Scroll.MaxY)
+		if d.Scroll.MaxY() <= 0 {
+			t.Fatalf("expected scrollable floating container, MaxY=%v", d.Scroll.MaxY())
 		}
-		d.Scroll.Y = d.Scroll.MaxY
+		d.Scroll.ScrollTo(0, d.Scroll.MaxY())
 		tt.Frame()
 
 		bar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
@@ -142,11 +146,12 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 
 	t.Run("floating-narrow-wrap-and-exit-fade-stability", func(t *testing.T) {
 		d := newSelectionToolbarDemo(2)
-		width := float32(840)
-		tt := ui.NewTester(func(c *ui.Context) {
+		width := ui.NewSignal(float32(840))
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(width).Padding(16).Children(func() {
-				renderSelectionToolbar(c, d, true, false)
+			ui.Column().Style(s.Width(width), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(d, true)
 			})
 		}, 900, 500)
 		tt.SetLocale("en")
@@ -156,10 +161,10 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		if !ok {
 			t.Fatal("missing floating bar at wide width")
 		}
-		wideMaxY := d.Scroll.MaxY
+		wideMaxY := d.Scroll.MaxY()
 
 		// Narrow the host so the floating bar wraps onto multiple lines.
-		width = 340
+		width.Set(340)
 		tt.Frame()
 		tt.Frame()
 		narrowBar, ok := tt.AccessByRole(ui.RoleToolbar, "Selection actions")
@@ -169,12 +174,12 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		if narrowBar.Bounds.H <= wideBar.Bounds.H+10 {
 			t.Fatalf("expected narrow floating bar to wrap taller: wide=%+v narrow=%+v", wideBar.Bounds, narrowBar.Bounds)
 		}
-		if d.Scroll.MaxY <= wideMaxY+10 {
-			t.Fatalf("scroll clearance did not grow after bar wrapped: wideMaxY=%v narrowMaxY=%v", wideMaxY, d.Scroll.MaxY)
+		if d.Scroll.MaxY() <= wideMaxY+10 {
+			t.Fatalf("scroll clearance did not grow after bar wrapped: wideMaxY=%v narrowMaxY=%v", wideMaxY, d.Scroll.MaxY())
 		}
 
 		// Scroll to bottom: last row must stay completely above the wrapped bar.
-		d.Scroll.Y = d.Scroll.MaxY
+		d.Scroll.ScrollTo(0, d.Scroll.MaxY())
 		tt.Frame()
 		lastCheck, ok := tt.AccessByRole(ui.RoleCheckBox, "Select Docs refresh")
 		if !ok {
@@ -186,32 +191,32 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 
 		// Clearing selection keeps bottom clearance stable during the exit fade,
 		// then shrinks cleanly once the exit transition finishes.
-		beforeClearMaxY := d.Scroll.MaxY
-		beforeClearY := d.Scroll.Y
+		beforeClearMaxY := d.Scroll.MaxY()
+		beforeClearY := d.Scroll.Y()
 		d.clear()
 		tt.Frame()
 		tt.Advance(40 * time.Millisecond)
-		if d.Scroll.MaxY != beforeClearMaxY || d.Scroll.Y != beforeClearY {
+		if d.Scroll.MaxY() != beforeClearMaxY || d.Scroll.Y() != beforeClearY {
 			t.Fatalf("scroll geometry jumped during floating bar exit fade: maxY %v->%v, y %v->%v",
-				beforeClearMaxY, d.Scroll.MaxY, beforeClearY, d.Scroll.Y)
+				beforeClearMaxY, d.Scroll.MaxY(), beforeClearY, d.Scroll.Y())
 		}
 		tt.Advance(300 * time.Millisecond)
 		tt.Frame()
-		if d.Scroll.MaxY >= beforeClearMaxY-10 {
+		if d.Scroll.MaxY() >= beforeClearMaxY-10 {
 			t.Fatalf("scroll clearance did not release after floating bar finished exiting: before=%v after=%v",
-				beforeClearMaxY, d.Scroll.MaxY)
+				beforeClearMaxY, d.Scroll.MaxY())
 		}
 	})
 
 	t.Run("embedded-fits-complete-fifth-row", func(t *testing.T) {
 		d := newSelectionToolbarDemo(0)
-		var tableBox ui.Rect
-		tt := ui.NewTester(func(c *ui.Context) {
+		d.Reduced.Set(true)
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Fill().Padding(16).Children(func() {
-				renderSelectionToolbar(c, d, false, true)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
+				renderSelectionToolbar(d, false)
 			})
-			tableBox = d.Focus.Bounds(c)
 		}, 900, 500)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -219,9 +224,28 @@ func TestSelectionToolbarFloatingClearanceAndEmbeddedPeek(t *testing.T) {
 		if !ok {
 			t.Fatal("fifth row missing from embedded table")
 		}
+		tableBox := d.Focus.Bounds()
 		tableBottom := tableBox.Y + tableBox.H
 		if fifth.Bounds.Y < tableBox.Y || fifth.Bounds.Y+fifth.Bounds.H > tableBottom {
 			t.Fatalf("fifth row %+v is clipped against table bottom %v (table=%+v)", fifth.Bounds, tableBottom, tableBox)
 		}
 	})
+}
+
+func TestSelectionToolbarReturnsKeyboardToRows(t *testing.T) {
+	d := newSelectionToolbarDemo(1)
+	tt := newGalleryTester(t, func() { renderSelectionToolbar(d, false) }, 900, 540)
+	tt.SetLocale("en")
+	if err := tt.Focus("Archive"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Advance(time.Second)
+	if d.Selected.Len() != 0 || d.Result.Peek().Kind != "archived" || !d.Focus.FocusWithin() {
+		t.Fatal("archiving from the keyboard did not return focus to the table")
+	}
+	tt.Key(0, ui.KeyDown)
+	if d.Selected.Len() != 1 || d.Selected.Has("aurora") {
+		t.Fatal("focus did not return to the surviving keyboard rows")
+	}
 }

@@ -32,7 +32,7 @@ func TestBadgeGalleryFormsBilingualBoundsAndCatalogRegistration(t *testing.T) {
 				s.ComponentsOnly = true
 				s.Dark = dark
 				s.RestoreBrowserLocation("#components/" + code)
-				tt := ui.NewTester(s.View, width, 844)
+				tt := newGalleryTester(t, s.View, float32(width), 844)
 				if !tt.HasText(code) {
 					t.Fatalf("%s missing code at width=%d dark=%v", code, width, dark)
 				}
@@ -43,6 +43,7 @@ func TestBadgeGalleryFormsBilingualBoundsAndCatalogRegistration(t *testing.T) {
 				if tt.HasText("交互示例") {
 					t.Fatalf("%s leaked Chinese heading in English locale", code)
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -56,11 +57,11 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 
 	// Badge-01: Overflow jump updates live count to 99+.
 	s.RestoreBrowserLocation("#components/Badge-01")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Set 108")
-	if s.Badges.Forms[0].LiveCount != 108 || !tt.HasText("Live count: 108") {
-		t.Fatalf("Badge-01 Set 108 failed: count=%d", s.Badges.Forms[0].LiveCount)
+	if s.Badges.Forms[0].LiveCount.Peek() != 108 || !tt.HasText("Live count: 108") {
+		t.Fatalf("Badge-01 Set 108 failed: count=%d", s.Badges.Forms[0].LiveCount.Peek())
 	}
 
 	// Badge-02: clearing unread removes the native dot summaries.
@@ -70,32 +71,32 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 		t.Fatal("Badge-02 missing unread dots")
 	}
 	mustClick(t, tt, "Mark read")
-	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread notification"); ok || s.Badges.Forms[1].DotUnread {
+	if _, ok := tt.AccessByRole(ui.RoleStatus, "Unread notification"); ok || s.Badges.Forms[1].DotUnread.Peek() {
 		t.Fatal("Badge-02 still exposes unread dots after marking read")
 	}
 
 	// Badge-03: Visibility switch and zero auto-hide / ShowZero.
 	s.RestoreBrowserLocation("#components/Badge-03")
 	tt.Frame()
-	if !s.Badges.Forms[2].ShowUnread {
+	if !s.Badges.Forms[2].ShowUnread.Peek() {
 		t.Fatal("expected ShowUnread initially true")
 	}
 	mustClick(t, tt, "Show unread count")
 	tt.Advance(500 * time.Millisecond)
-	if s.Badges.Forms[2].ShowUnread {
+	if s.Badges.Forms[2].ShowUnread.Peek() {
 		t.Fatal("clicking Show unread count did not toggle ShowUnread off")
 	}
 	mustClick(t, tt, "Set to 0")
 	tt.Advance(500 * time.Millisecond)
-	if s.Badges.Forms[2].UnreadCount != 0 {
-		t.Fatalf("Set to 0 failed: got %d", s.Badges.Forms[2].UnreadCount)
+	if s.Badges.Forms[2].UnreadCount.Peek() != 0 {
+		t.Fatalf("Set to 0 failed: got %d", s.Badges.Forms[2].UnreadCount.Peek())
 	}
 	if _, ok := tt.Find("0"); ok {
 		t.Fatal("zero badge rendered before enabling ShowZero")
 	}
 	mustClick(t, tt, "Display 0 when count is zero (ShowZero)")
 	tt.Advance(400 * time.Millisecond)
-	if _, ok := tt.Find("0"); !s.Badges.Forms[2].ShowZero || !ok {
+	if _, ok := tt.Find("0"); !s.Badges.Forms[2].ShowZero.Peek() || !ok {
 		t.Fatal("enabling ShowZero did not render 0 badge")
 	}
 
@@ -106,21 +107,21 @@ func TestBadgeVisibilityPresenceAndNavigationInteractions(t *testing.T) {
 		t.Fatal("Badge-05 missing expected CLI/collaborator rows")
 	}
 	mustClick(t, tt, "Cycle CLI status")
-	if s.Badges.Forms[4].CLIState != badge.PresenceBusy {
-		t.Fatalf("CLIState = %v, want PresenceBusy", s.Badges.Forms[4].CLIState)
+	if s.Badges.Forms[4].CLIState.Peek() != badge.PresenceBusy {
+		t.Fatalf("CLIState = %v, want PresenceBusy", s.Badges.Forms[4].CLIState.Peek())
 	}
 
 	// Badge-06: MenuBar and Sidebar badges work interactively.
 	s.RestoreBrowserLocation("#components/Badge-06")
 	tt.Frame()
 	mustClick(t, tt, "Sent")
-	if s.Badges.Forms[5].SelectedNav != "sent" {
-		t.Fatalf("Sidebar selection = %q, want sent", s.Badges.Forms[5].SelectedNav)
+	if s.Badges.Forms[5].SelectedNav.Peek() != "sent" {
+		t.Fatalf("Sidebar selection = %q, want sent", s.Badges.Forms[5].SelectedNav.Peek())
 	}
 	mustClick(t, tt, "Mail")
 	mustClick(t, tt, "Server alerts")
-	if s.Badges.Forms[5].LastNav != "menu-alerts" {
-		t.Fatalf("MenuBar action = %q, want menu-alerts", s.Badges.Forms[5].LastNav)
+	if s.Badges.Forms[5].LastNav.Peek() != "menu-alerts" {
+		t.Fatalf("MenuBar action = %q, want menu-alerts", s.Badges.Forms[5].LastNav.Peek())
 	}
 }
 
@@ -128,19 +129,19 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 	for i := range 6 {
 		d := newBadgeDemo(i)
 		before := badgeCode(i, &d, "en")
-		d.LiveCount = 108
-		d.DotUnread = !d.DotUnread
-		d.ShowUnread = !d.ShowUnread
-		d.UnreadCount = 0
-		d.ShowZero = true
-		d.CLIState = badge.PresenceOffline
-		d.GatewayError = true
-		d.InboxUnread = 9
-		d.LastNav = "sidebar:sent"
+		d.LiveCount.Set(108)
+		d.DotUnread.Set(!d.DotUnread.Peek())
+		d.ShowUnread.Set(!d.ShowUnread.Peek())
+		d.UnreadCount.Set(0)
+		d.ShowZero.Set(true)
+		d.CLIState.Set(badge.PresenceOffline)
+		d.GatewayError.Set(true)
+		d.InboxUnread.Set(9)
+		d.LastNav.Set("sidebar:sent")
 		if allocs := testing.AllocsPerRun(50, func() { badgeCode(i, &d, "en") }); allocs != 0 {
 			t.Fatalf("badgeCode(%d) allocated on interactive state change: %g", i, allocs)
 		}
-		d.Disabled = true
+		d.Disabled.Set(true)
 		after := badgeCode(i, &d, "en")
 		if after == before || !strings.Contains(after, "Disabled: true") {
 			t.Fatalf("badgeCode(%d) did not invalidate on Disabled setting change: %s", i, after)
@@ -162,7 +163,7 @@ func TestBadgeGalleryNarrowVisibleContent(t *testing.T) {
 				s := New()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/Badge-%02d", i+1))
-				tt := ui.NewTester(s.View, width, 1000)
+				tt := newGalleryTester(t, s.View, float32(width), 1000)
 				tt.SetLocale(locale)
 				for _, name := range texts {
 					bounds, ok := tt.Find(name)
@@ -170,8 +171,53 @@ func TestBadgeGalleryNarrowVisibleContent(t *testing.T) {
 						t.Errorf("Badge-%02d width=%d locale=%s: %q bounds=%v, found=%v", i+1, width, locale, name, bounds, ok)
 					}
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
+	}
+}
+
+func TestBadgeMenuAndFolderBindings(t *testing.T) {
+	d := newBadgeDemo(5)
+	tt := newGalleryTester(t, func() { renderBadgeNavigation(&d, "en", false) }, 620, 440)
+	mustClick(t, tt, "Sent")
+	if d.LastNav.Peek() != "sidebar:sent" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "sidebar:sent"})) {
+		t.Fatal("missing folder selection feedback")
+	}
+	d.UseTrailing.Set(true)
+	d.InboxUnread.Set(12)
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "Sent"); !ok || !row.Selected || !tt.HasText("Live count: 12") {
+		t.Fatal("moving the unread badge lost selection or the shared count")
+	}
+	mustClick(t, tt, "Mail")
+	mustClick(t, tt, "Server alerts")
+	if d.LastNav.Peek() != "menu-alerts" || !tt.HasText(badgeCopy("en", "NavLastEvent", map[string]any{"event": "menu-alerts"})) {
+		t.Fatal("missing menu selection feedback")
+	}
+	d.Disabled.Set(true)
+	tt.Frame()
+	if row, ok := tt.AccessByRole(ui.RoleTreeItem, "Sent"); !ok || !row.Disabled {
+		t.Fatal("the mounted folder did not follow the disabled setting")
+	}
+}
+
+func TestBadgeCountAcrossWindows(t *testing.T) {
+	left, right := newBadgeDemo(0), newBadgeDemo(0)
+	view := func(d *badgeDemo) func() { return func() { renderBadge(0, d, false) } }
+	a := newGalleryTester(t, view(&left), 520, 400)
+	b := newGalleryTester(t, view(&right), 520, 400)
+	a.SetLocale("en")
+	b.SetLocale("en")
+	mustClick(t, a, "Set 108")
+	b.Frame()
+	if !a.HasText("Live count: 108") || !b.HasText("Live count: 12") {
+		t.Fatal("count labels crossed windows")
+	}
+	a.MoveTo(ui.Point{})
+	a.Advance(time.Second)
+	if a.FrameRequested() || a.Timers() != 0 {
+		t.Fatalf("count animation did not settle: timers=%d", a.Timers())
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -28,15 +29,14 @@ type selectionToolbarResult struct {
 }
 
 type selectionToolbarDemo struct {
-	Reduced  bool
-	Rows     []selectionToolbarRow
+	Reduced  *ui.Signal[bool]
+	Rows     *ui.Signal[[]selectionToolbarRow]
 	Source   []selectionToolbarRow
-	List     ui.ListState
-	Scroll   ui.ScrollState
-	Selected ui.Selection[string]
-	Focus    ui.Handle
-	Bar      ui.Handle
-	Result   selectionToolbarResult
+	Layout   *ui.Signal[ui.TableLayout]
+	Scroll   *ui.ScrollState
+	Selected *ui.Set[string]
+	Focus    ui.Element
+	Result   *ui.Signal[selectionToolbarResult]
 	code     exampleCodeCache[selectionToolbarCodeKey]
 }
 
@@ -61,11 +61,16 @@ func selectionToolbarRows() []selectionToolbarRow {
 
 func newSelectionToolbarDemo(selected int) *selectionToolbarDemo {
 	rows := selectionToolbarRows()
-	d := &selectionToolbarDemo{Rows: rows, Source: slices.Clone(rows)}
+	var ids []string
 	for i := 0; i < selected && i < len(rows); i++ {
-		d.Selected.Add(rows[i].ID)
+		ids = append(ids, rows[i].ID)
 	}
-	return d
+	return &selectionToolbarDemo{
+		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
+		Scroll: ui.NewScrollState(), Rows: ui.NewSignalFunc(rows, slices.Equal[[]selectionToolbarRow]),
+		Source: slices.Clone(rows), Reduced: ui.NewSignal(false),
+		Selected: ui.NewSet(ids...), Result: ui.NewSignal(selectionToolbarResult{}),
+	}
 }
 
 func (f *selectionToolbarFamily) demo(index int, preview, module bool) *selectionToolbarDemo {
@@ -116,30 +121,12 @@ func selectionToolbarTone(status string) tag.Tone {
 	}
 }
 
-func (d *selectionToolbarDemo) prepare() {
-	d.List.Key = func(i int) any { return d.Rows[i].ID }
-	d.List.Label = func(i int) string { return d.Rows[i].Name }
-	d.List.Selection = &d.Selected
-	d.List.KeepOffset = true
-}
-
-func (d *selectionToolbarDemo) selectedRows() []selectionToolbarRow {
-	out := make([]selectionToolbarRow, 0, len(d.Rows))
-	for _, row := range d.Rows {
-		if d.Selected.Has(row.ID) {
-			out = append(out, row)
-		}
-	}
-	return out
-}
-
 func (d *selectionToolbarDemo) allReviewed() bool {
-	rows := d.selectedRows()
-	if len(rows) == 0 {
+	if d.Selected.Len() == 0 {
 		return false
 	}
-	for _, row := range rows {
-		if row.Status != "done" {
+	for _, row := range d.Rows.Get() {
+		if d.Selected.Has(row.ID) && row.Status != "done" {
 			return false
 		}
 	}
@@ -148,15 +135,15 @@ func (d *selectionToolbarDemo) allReviewed() bool {
 
 func (d *selectionToolbarDemo) removeSelected(kind string) {
 	count := d.Selected.Len()
-	kept := make([]selectionToolbarRow, 0, len(d.Rows))
-	for _, row := range d.Rows {
+	kept := make([]selectionToolbarRow, 0, len(d.Rows.Get()))
+	for _, row := range d.Rows.Get() {
 		if !d.Selected.Has(row.ID) {
 			kept = append(kept, row)
 		}
 	}
-	d.Rows = kept
+	d.Rows.Set(kept)
 	d.Selected.Clear()
-	d.Result = selectionToolbarResult{Kind: kind, Count: count}
+	d.Result.Set(selectionToolbarResult{Kind: kind, Count: count})
 }
 
 func (d *selectionToolbarDemo) archive() { d.removeSelected("archived") }
@@ -164,39 +151,37 @@ func (d *selectionToolbarDemo) delete()  { d.removeSelected("deleted") }
 
 func (d *selectionToolbarDemo) review() {
 	count := d.Selected.Len()
-	for i := range d.Rows {
-		if d.Selected.Has(d.Rows[i].ID) {
-			d.Rows[i].Status = "done"
+	rows := slices.Clone(d.Rows.Peek())
+	for i := range rows {
+		if d.Selected.Has(rows[i].ID) {
+			rows[i].Status = "done"
 		}
 	}
-	d.Result = selectionToolbarResult{Kind: "reviewed", Count: count}
+	d.Rows.Set(rows)
+	d.Result.Set(selectionToolbarResult{Kind: "reviewed", Count: count})
 }
 
 func (d *selectionToolbarDemo) clear() {
 	count := d.Selected.Len()
 	d.Selected.Clear()
-	d.Result = selectionToolbarResult{Kind: "cleared", Count: count}
+	d.Result.Set(selectionToolbarResult{Kind: "cleared", Count: count})
 }
 
 func (d *selectionToolbarDemo) reset() {
-	d.Rows = slices.Clone(d.Source)
+	d.Rows.Set(slices.Clone(d.Source))
 	d.Selected.Clear()
-	d.Result = selectionToolbarResult{}
+	d.Result.Set(selectionToolbarResult{})
 }
 
 func (d *selectionToolbarDemo) selectAll(on bool) {
-	for _, row := range d.Rows {
-		if on {
-			d.Selected.Add(row.ID)
-		} else {
-			d.Selected.Remove(row.ID)
-		}
+	for _, row := range d.Rows.Get() {
+		d.Selected.Set(row.ID, on)
 	}
 }
 
 func (d *selectionToolbarDemo) allState() ui.CheckState {
 	on := 0
-	for _, row := range d.Rows {
+	for _, row := range d.Rows.Get() {
 		if d.Selected.Has(row.ID) {
 			on++
 		}
@@ -204,45 +189,37 @@ func (d *selectionToolbarDemo) allState() ui.CheckState {
 	switch {
 	case on == 0:
 		return ui.CheckOff
-	case on == len(d.Rows):
+	case on == len(d.Rows.Get()):
 		return ui.CheckOn
 	default:
 		return ui.CheckMixed
 	}
 }
 
-func (d *selectionToolbarDemo) options(c *ui.Context, floating, reduced bool) selectionbar.Options {
-	locale := c.Locale()
-	return selectionbar.Options{
-		Count:      d.Selected.Len(),
-		Total:      len(d.Rows),
-		Noun:       selectionToolbarCopy(locale, "Project"),
-		NounPlural: selectionToolbarCopy(locale, "Projects"),
-		Actions: []selectionbar.Action{
-			{ID: "archive", Label: selectionToolbarCopy(locale, "Archive"), Icon: icons.Archive(), OnClick: d.archive},
-			{ID: "review", Label: selectionToolbarCopy(locale, "MarkReviewed"), Icon: icons.CheckCheck(), Disabled: d.allReviewed(), OnClick: d.review},
-			{ID: "delete", Label: selectionToolbarCopy(locale, "Delete"), Icon: icons.Trash2(), Destructive: true, OnClick: d.delete},
-		},
-		OnClear:      d.clear,
-		Floating:     floating,
-		ReturnFocus:  &d.Focus,
-		ReduceMotion: reduced,
+func (d *selectionToolbarDemo) options(floating, preview bool) selectionbar.Options {
+	locale := ui.Current().Locale()
+	review := selectionbar.Action{ID: "review", Label: selectionToolbarCopy(locale, "MarkReviewed"), Icon: icons.CheckCheck(), OnClick: d.review}
+	archive := selectionbar.Action{ID: "archive", Label: selectionToolbarCopy(locale, "Archive"), Icon: icons.Archive(), OnClick: d.archive}
+	remove := selectionbar.Action{ID: "delete", Label: selectionToolbarCopy(locale, "Delete"), Icon: icons.Trash2(), Destructive: true, OnClick: d.delete}
+	o := selectionbar.Options{
+		CountFunc: d.Selected.Len, TotalFunc: func() int { return len(d.Rows.Get()) },
+		Noun: selectionToolbarCopy(locale, "Project"), NounPlural: selectionToolbarCopy(locale, "Projects"),
+		ActionsFunc: func() []selectionbar.Action {
+			action := review
+			action.Disabled = d.allReviewed()
+			if preview {
+				return []selectionbar.Action{action}
+			}
+			return []selectionbar.Action{archive, action, remove}
+		}, OnClear: d.clear, Floating: floating,
 	}
-}
-
-func (d *selectionToolbarDemo) previewOptions(c *ui.Context) selectionbar.Options {
-	locale := c.Locale()
-	return selectionbar.Options{
-		Count:      d.Selected.Len(),
-		Total:      len(d.Rows),
-		Noun:       selectionToolbarCopy(locale, "Project"),
-		NounPlural: selectionToolbarCopy(locale, "Projects"),
-		Actions: []selectionbar.Action{
-			{ID: "review", Label: selectionToolbarCopy(locale, "MarkReviewed"), Icon: icons.CheckCheck(), Disabled: d.allReviewed(), OnClick: d.review},
-		},
-		OnClear:      d.clear,
-		ReduceMotion: true,
+	if preview {
+		o.ReduceMotion = true
+	} else {
+		o.ReturnFocus = &d.Focus
+		o.ReduceMotionFunc = d.Reduced.Get
 	}
+	return o
 }
 
 func selectionToolbarResultText(locale string, r selectionToolbarResult) string {
@@ -262,8 +239,9 @@ func selectionToolbarResultText(locale string, r selectionToolbarResult) string 
 	return selectionToolbarCopy(locale, base+suffix, map[string]any{"count": r.Count})
 }
 
-func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, reduced bool) {
-	d.prepare()
+func renderSelectionToolbar(d *selectionToolbarDemo, floating bool) {
+	c := ui.Current()
+	tok := theme.TokensOf()
 	locale := c.Locale()
 	columns := []ui.TableColumn{
 		{ID: "selection", Width: 48, Fixed: true},
@@ -271,92 +249,82 @@ func renderSelectionToolbar(c *ui.Context, d *selectionToolbarDemo, floating, re
 		{ID: "owner", Title: selectionToolbarCopy(locale, "Owner"), Width: 140, MinWidth: 110},
 		{ID: "status", Title: selectionToolbarCopy(locale, "Status"), Width: 110, MinWidth: 90},
 	}
-	renderTable := func(height float32) {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Text(c, selectionToolbarCopy(locale, "Caption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-			all := d.allState()
+	renderTable := func(height func() float32) {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+			ui.Text(selectionToolbarCopy(locale, "Caption")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600))
+			all := ui.NewMemo(d.allState)
 			headerCell := func(_ ui.Element, col int) {
 				if col != 0 {
 					return
 				}
-				checkbox.CheckboxState(c, &all, checkbox.Options{
+				checkbox.CheckboxState(all, checkbox.Options{
 					Label: selectionToolbarCopy(locale, "SelectAll"), HideLabel: true,
-					Disabled: len(d.Rows) == 0,
-				}).Height(28).OnClick(func() { d.selectAll(all == ui.CheckOn) })
+					DisabledFunc: func() bool { return len(d.Rows.Get()) == 0 },
+				}).Style(style.Height(28)).OnClick(func() { d.selectAll(all.Peek() != ui.CheckOn) })
 			}
-			table.Table(c, &d.List, columns, len(d.Rows), func(i, col int) {
-				row := d.Rows[i]
+			table.Table(d.Rows, func(row selectionToolbarRow) string { return row.ID }, columns, func(row selectionToolbarRow, col int) {
 				if col == 0 {
-					value := ui.CheckOff
-					if d.Selected.Has(row.ID) {
-						value = ui.CheckOn
-					}
-					checkbox.CheckboxState(c, &value, checkbox.Options{
-						Label:     selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}),
-						HideLabel: true,
-					}).OnClick(func() {
-						if value == ui.CheckOn {
-							d.Selected.Add(row.ID)
-						} else {
-							d.Selected.Remove(row.ID)
-						}
-					})
+					d.rowCheck(row.ID, selectionToolbarCopy(locale, "SelectRow", map[string]any{"name": row.Name}), true)
 					return
 				}
-				ui.Row(c).MinHeight(32).MinWidth(0).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
 					switch col - 1 {
 					case 0:
-						ui.Text(c, row.Name).FontWeight(500).SingleLine().Ellipsis("…")
+						ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
 					case 1:
-						ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
+						ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
 					case 2:
-						tag.Tag(c, selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: selectionToolbarTone(row.Status), Borderless: true})
+						tag.Tag(selectionToolbarStatusText(locale, row.Status), tag.Options{Tone: selectionToolbarTone(row.Status), Borderless: true})
 					}
 				})
 			}, table.Options{HeaderCell: headerCell,
-				Label:           selectionToolbarCopy(locale, "Caption"),
-				ReduceMotion:    reduced,
-				SubtleSelection: true,
-			}).Height(height).Bind(&d.Focus)
+				Layout:           d.Layout,
+				Label:            selectionToolbarCopy(locale, "Caption"),
+				ReduceMotionFunc: d.Reduced.Get,
+				SubtleSelection:  true,
+			}).SelectMany(d.Selected).RowLabel(func(row selectionToolbarRow) string { return row.Name }).KeepOffset(true).Style(style.Height(height)).Rows.Element.Ref(&d.Focus)
 		})
 	}
-	renderBar := func(floating bool) ui.Element {
-		c.Key("selection-bar")
-		return selectionbar.Bar(c, d.options(c, floating, reduced))
-	}
+	ui.OnCleanup(func() { d.Focus = ui.Element{} })
 	if !floating {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 			// Fit all five rows with comfortable bottom clearance so the last row badge is never clipped.
-			renderTable(296)
-			renderBar(false)
+			renderTable(func() float32 { return 296 })
+			selectionbar.Bar(d.options(false, false))
 		})
 		return
 	}
-	t := c.Theme()
-	tableHeight := float32(140)
-	if len(d.Rows) > 0 {
-		tableHeight = 46 + float32(len(d.Rows))*48
+
+	tableHeight := func() float32 {
+		if n := len(d.Rows.Get()); n > 0 {
+			return 46 + float32(n)*48
+		}
+		return 140
 	}
-	barH := d.Bar.Bounds(c).H
-	bottomInset := float32(12) + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || barH > 0, barH)
-	services := c.Services()
-	ui.Box(c).FillWidth().Height(386).Clip().MinWidth(0).Background(t.Background).
-		Border(1, t.Border).Radius(theme.TokensOf(c).Radius.Panel).Children(func() {
-		ui.Scroll(c).Fill().MinWidth(0).TrackScroll(&d.Scroll).Children(func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(12, 12, bottomInset, 12).Children(func() {
-				renderTable(tableHeight)
-			})
+	barHeight := ui.NewSignal(float32(0))
+	bottomInset := func() float32 {
+		h := barHeight.Get()
+		return 12 + selectionToolbarFloatingClearance(d.Selected.Len() > 0 || h > 0, h)
+	}
+	ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip), style.MinWidth(0), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Radius(func() float32 { return tok.Get().Radius.Panel })).Children(func() {
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)).TrackScroll(d.Scroll).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.PaddingBottom(bottomInset)).Children(func() { renderTable(tableHeight) })
 		})
-		ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).
-			DrawOver(func(_ *ui.Painter, r ui.Rect) {
-				if r.H != barH {
-					services.Invalidate()
-				}
-			}).
-			Children(func() {
-				renderBar(true).Bind(&d.Bar)
-			})
+		ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).Children(func() {
+			size := selectionbar.Bar(d.options(true, false)).Key("floating-selection-bar").Size()
+			ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
+		})
 	})
+}
+
+func (d *selectionToolbarDemo) rowCheck(id, label string, hide bool) ui.Element {
+	state := ui.NewMemo(func() ui.CheckState {
+		if d.Selected.Has(id) {
+			return ui.CheckOn
+		}
+		return ui.CheckOff
+	})
+	return checkbox.CheckboxState(state, checkbox.Options{Label: label, HideLabel: hide}).OnClick(func() { d.Selected.Toggle(id) })
 }
 
 func selectionToolbarFloatingClearance(active bool, barHeight float32) float32 {
@@ -370,31 +338,21 @@ func selectionToolbarFloatingClearance(active bool, barHeight float32) float32 {
 	return barHeight + safeGap
 }
 
-func renderSelectionToolbarPreview(c *ui.Context, d *selectionToolbarDemo) {
-	d.prepare()
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		for i := range d.Rows[:min(3, len(d.Rows))] {
-			row := d.Rows[i]
-			value := ui.CheckOff
-			if d.Selected.Has(row.ID) {
-				value = ui.CheckOn
-			}
-			checkbox.CheckboxState(c, &value, checkbox.Options{Label: row.Name}).Height(24).OnClick(func() {
-				if value == ui.CheckOn {
-					d.Selected.Add(row.ID)
-				} else {
-					d.Selected.Remove(row.ID)
-				}
-			})
-		}
-		c.Key("selection-bar-preview")
-		selectionbar.Bar(c, d.previewOptions(c))
+func renderSelectionToolbarPreview(d *selectionToolbarDemo) {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+		ui.For(func() []selectionToolbarRow { rows := d.Rows.Get(); return rows[:min(3, len(rows))] }, func(row selectionToolbarRow) string { return row.ID }, func(row selectionToolbarRow) {
+			d.rowCheck(row.ID, row.Name, false).Style(style.Height(24))
+		})
+		selectionbar.Bar(d.options(false, true))
 	})
 }
 
-func selectionToolbarFeedback(c *ui.Context, d *selectionToolbarDemo) {
-	ui.Text(c, selectionToolbarResultText(c.Locale(), d.Result)).
-		Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
+func selectionToolbarFeedback(d *selectionToolbarDemo) {
+	c := ui.Current()
+
+	tok := theme.TokensOf()
+	ui.Text(func() string { return selectionToolbarResultText(c.Locale(), d.Result.Get()) }).
+		Role(ui.RoleStatus).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.TextColor(style.Palette.TextMuted))
 }
 
 func (s *State) selectionToolbarDetail() documentDetail {
@@ -406,45 +364,48 @@ func (s *State) selectionToolbarDetail() documentDetail {
 		return documentStage{
 			ID:      id,
 			Title:   title,
-			Preview: func(c *ui.Context, _ float32) { renderSelectionToolbar(c, d, isFloating, d.Reduced) },
-			Settings: func(c *ui.Context) {
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
-				button.Button(c, selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
+			Preview: func(_ float32) { renderSelectionToolbar(d, isFloating) },
+			Settings: func() {
+				c := ui.Current()
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: selectionToolbarCopy(c.Locale(), "ReduceMotion")})
+				button.Button(selectionToolbarCopy(c.Locale(), "Restore"), button.Options{
 					Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				}).AlignSelf(ui.Start).OnClick(d.reset)
+				}).Style(style.AlignSelf(style.Start)).OnClick(d.reset)
 			},
-			Feedback: func(c *ui.Context) { selectionToolbarFeedback(c, d) },
+			Feedback: func() { selectionToolbarFeedback(d) },
 		}
 	}
-	var code string
+	var code func() string
 	if !module {
-		floatingTail := strings.ReplaceAll(strings.TrimPrefix(floating.usage(true, s.locale), selectionToolbarOptionsCode(floating.Reduced, s.locale)), "options", "floatingOpts")
-		code = "// Embedded selection bar\n" + embedded.usage(false, s.locale) + "\n\n// Floating selection bar inside a bounded container\nfloatingOpts := options" + floatingTail
+		code = func() string {
+			floatingTail := strings.ReplaceAll(strings.TrimPrefix(floating.usage(true, s.locale), selectionToolbarOptionsCode(floating.Reduced.Get(), s.locale)), "options", "floatingOpts")
+			return "// Embedded selection bar\n" + embedded.usage(false, s.locale) + "\n\n// Floating selection bar inside a bounded container\nfloatingOpts := options\nfloatingOpts.ReduceMotion = " + fmt.Sprint(floating.Reduced.Get()) + floatingTail
+		}
 	}
 	return documentDetail{
 		Stages: []documentStage{
 			stageFor("embedded", selectionToolbarCopy(s.locale, "Embedded"), false, embedded),
 			stageFor("floating", selectionToolbarCopy(s.locale, "Floating"), true, floating),
 		},
-		Code: code,
+		BuildCode: code,
 	}
 }
 
 func (d *selectionToolbarDemo) usage(floating bool, language string) string {
-	return d.code.get(selectionToolbarCodeKey{floating, d.Reduced, language}, func() string {
-		return selectionToolbarCode(floating, d.Reduced, language)
+	return d.code.get(selectionToolbarCodeKey{floating, d.Reduced.Get(), language}, func() string {
+		return selectionToolbarCode(floating, d.Reduced.Get(), language)
 	})
 }
 
 func selectionToolbarOptionsCode(reduced bool, language string) string {
 	return fmt.Sprintf(`options := selectionbar.Options{
-    Count: selection.Len(), Total: len(rows),
+    CountFunc: selection.Len, TotalFunc: func() int { return len(rows.Get()) },
     Noun: %q, NounPlural: %q,
-    Actions: []selectionbar.Action{
+    ActionsFunc: func() []selectionbar.Action { return []selectionbar.Action{
         {ID: "archive", Label: %q, Icon: icons.Archive(), OnClick: archiveSelected},
         {ID: "review", Label: %q, Icon: icons.CheckCheck(), Disabled: allReviewed(), OnClick: markReviewed},
         {ID: "delete", Label: %q, Icon: icons.Trash2(), Destructive: true, OnClick: deleteSelected},
-    },
+    } },
     OnClear: func() { selection.Clear() },
     ReturnFocus: &tableFocus,
     ReduceMotion: %t,
@@ -459,34 +420,24 @@ func selectionToolbarCode(floating, reduced bool, language string) string {
 		return options + `
 
 // Place the slot after the table; it takes no space while nothing is selected.
-c.Key("selection-bar")
-selectionbar.Bar(c, options)`
+selectionbar.Bar(options)`
 	}
 	return options + `
 options.Floating = true
-// Keep barHandle as a persistent ui.Handle field on the host state.
-barH := barHandle.Bounds(c).H
-bottomInset := float32(12)
-if options.Count > 0 || barH > 0 {
-    bottomInset += max(barH, 40) + 16
+barHeight := ui.NewSignal(float32(0))
+bottomInset := func() float32 {
+    h := barHeight.Get()
+    if selection.Len() > 0 || h > 0 { return 12 + max(h, 40) + 16 }
+    return 12
 }
-services := c.Services()
-
-// Position the bar inside the host's bounded container and retain trailing
-// scroll clearance while the bar is visible or fading out.
-ui.Box(c).FillWidth().Height(386).Clip().Children(func() {
-    ui.Scroll(c).Fill().Children(func() {
-        ui.Column(c).FillWidth().Padding(12, 12, bottomInset, 12).Children(func() { renderTable(c) })
+ui.Box().Style(style.Width(style.Fill), style.Height(386), style.Overflow(style.Clip)).Children(func() {
+    ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+        ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.PaddingBottom(bottomInset)).Children(renderTable)
     })
-    ui.Box(c).Absolute().Left(12).Right(12).Bottom(12).AlignItems(ui.Center).
-        DrawOver(func(_ *ui.Painter, r ui.Rect) {
-            if r.H != barH {
-                services.Invalidate()
-            }
-        }).
+    ui.Box().Style(style.Position(style.Absolute), style.Left(12), style.Right(12), style.Bottom(12), style.Align(style.Center)).
         Children(func() {
-            c.Key("floating-selection-bar")
-            selectionbar.Bar(c, options).Bind(&barHandle)
+            size := selectionbar.Bar(options).Key("floating-selection-bar").Size()
+            ui.Watch(size.Get, func(next, _ ui.Size) { barHeight.Set(next.Height) })
         })
 })`
 }
@@ -502,8 +453,8 @@ func selectionToolbarCatalogEntry() CatalogEntry {
 		Guide:      "selection-bar",
 		sourceFile: "selection_toolbar.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.selectionToolbarDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.selectionToolbarDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.selectionToolbarDetail(), d.ContentWidth)
 		},
 	}
 }

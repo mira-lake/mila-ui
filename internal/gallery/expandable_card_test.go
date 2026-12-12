@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -28,18 +29,20 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 		d := expandableCardDemo{}
 		d.init(i)
 		source := expandableCardSource(i, &d, "zh-Hans")
-		if !strings.Contains(source, "card.ExpandableCard(c, &model.Open") {
+		if !strings.Contains(source, "card.ExpandableCard(model.Open") {
 			t.Fatal("missing public usage")
 		}
 		if a := testing.AllocsPerRun(20, func() { expandableCardSource(i, &d, "zh-Hans") }); a != 0 {
 			t.Fatalf("cached source allocated %g", a)
 		}
-		d.Open, d.More, d.Version = !d.Open, true, 4
+		d.Open.Set(!d.Open.Peek())
+		d.More.Set(true)
+		d.Version.Set(4)
 		if source != expandableCardSource(i, &d, "zh-Hans") {
 			t.Fatal("runtime model updates regenerated source")
 		}
 		if i == 1 || i == 2 {
-			d.Long = true
+			d.Long.Set(true)
 			if source == expandableCardSource(i, &d, "zh-Hans") {
 				t.Fatal("long content did not update matching source")
 			}
@@ -49,15 +52,17 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ExpandableCard-04")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, cardCopy("zh-Hans", "Refresh"))
-	if d := s.ExpandableCards.Forms[3]; d.Version != 2 || d.Open || s.ExpandableCards.Previews[3].Version > 1 {
+	s.ExpandableCards.Previews[3].init(3)
+	if d := s.ExpandableCards.Forms[3]; d.Version.Peek() != 2 || d.Open.Peek() || s.ExpandableCards.Previews[3].Version.Peek() > 1 {
 		t.Fatal("header action folded the card or crossed preview identity")
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-03")
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
-	if !s.ExpandableCards.Forms[2].More || s.ExpandableCards.Previews[2].More || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[4].Status != checklist.TodoCompleted {
+	s.ExpandableCards.Previews[2].init(2)
+	if !s.ExpandableCards.Forms[2].More.Peek() || s.ExpandableCards.Previews[2].More.Peek() || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[4].Status != checklist.TodoCompleted {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
 	}
 
@@ -100,102 +105,110 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		for _, dark := range []bool{false, true} {
 			for i := range expandableCardIDs {
-				d := expandableCardDemo{}
-				d.init(i)
-				d.Long = i == 1 || i == 2
-				tt := ui.NewTester(func(c *ui.Context) {
-					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).FillWidth().Padding(16).Children(func() { renderExpandableCard(c, i, &d) })
-				}, width, 750)
-				for _, open := range []bool{false, true} {
-					d.Open = open
-					tt.Frame()
-					tt.Advance(time.Second)
-					label := cardCopy("zh-Hans", fmt.Sprintf("Heading%d", i))
-					b, ok := tt.Find(label)
-					if !ok || b.X < 16 || b.X+b.W > float32(width)-16 {
-						t.Fatalf("header escaped host %d/%t/%d: %+v", width, dark, i, b)
+				t.Run(fmt.Sprintf("%d/dark_%t/%s", width, dark, expandableCardIDs[i]), func(t *testing.T) {
+					d := expandableCardDemo{}
+					d.init(i)
+					d.Long.Set(i == 1 || i == 2)
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
+						c.SetTheme(theme.Theme(dark))
+						ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() { renderExpandableCard(i, &d) })
+					}, float32(width), 750)
+					for _, open := range []bool{false, true} {
+						d.Open.Set(open)
+						tt.Frame()
+						tt.Advance(time.Second)
+						label := cardCopy("zh-Hans", fmt.Sprintf("Heading%d", i))
+						b, ok := tt.Find(label)
+						if !ok || b.X < 16 || b.X+b.W > float32(width)-16 {
+							t.Fatalf("header escaped host %d/%t/%d: %+v", width, dark, i, b)
+						}
+						saveExpandableCardEvidence(t, tt, fmt.Sprintf("card-%02d-%d-dark%t-open%t", i+1, width, dark, open))
 					}
-					saveExpandableCardEvidence(t, tt, fmt.Sprintf("card-%02d-%d-dark%t-open%t", i+1, width, dark, open))
-				}
-			}
-			var environment, plan expandableCardDemo
-			environment.init(1)
-			plan.init(2)
-			plan.Long = true
-			usage := usageDemo{Expanded: true}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).FillWidth().Padding(16).Children(func() {
-					ui.Column(c).FillWidth().MaxWidth(360).Gap(12).Children(func() {
-						c.Key("environment")
-						renderExpandableCard(c, 1, &environment)
-						c.Key("context")
-						meter.ContextUsagePanel(c, usageContext(&usage, "zh-Hans"), usageContextOptions(&usage))
-						c.Key("plan")
-						renderExpandableCard(c, 2, &plan)
-					})
 				})
-			}, width, 1050)
-			tt.Advance(time.Second)
-			saveExpandableCardEvidence(t, tt, fmt.Sprintf("sidebar-%d-dark%t", width, dark))
+			}
+			t.Run(fmt.Sprintf("%d/dark_%t/sidebar", width, dark), func(t *testing.T) {
+				var environment, plan expandableCardDemo
+				environment.init(1)
+				plan.init(2)
+				plan.Long.Set(true)
+				var usage usageDemo
+				usage.init()
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
+					c.SetTheme(theme.Theme(dark))
+					ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
+						ui.Column().Style(style.Width(style.Fill), style.MaxWidth(360), style.Gap(12)).Children(func() {
+							renderExpandableCard(1, &environment)
+
+							meter.ContextUsagePanel(func() meter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usageContextOptions(&usage))
+
+							renderExpandableCard(2, &plan)
+						})
+					})
+				}, float32(width), 1050)
+				tt.Advance(time.Second)
+				saveExpandableCardEvidence(t, tt, fmt.Sprintf("sidebar-%d-dark%t", width, dark))
+			})
 		}
 	}
 }
 
 func TestExpandableCardIdleAndHidden(t *testing.T) {
 	for _, route := range []string{"ExpandableCard-01", "ExpandableCard-02", "ExpandableCard-03", "ExpandableCard-04", "ExpandableCard-05", "ExpandableCard-06", "ExpandableCard-07", "ExpandableCard-08", "module/collapsible-panels"} {
-		s := New()
-		s.ComponentsOnly = true
-		s.RestoreBrowserLocation("#components/" + route)
-		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
-		tt.Advance(time.Second)
-		before := builds
-		tt.Advance(time.Second)
-		hasRunningSpinner := route == "ExpandableCard-03" || route == "module/collapsible-panels"
-		if builds != before || (!hasRunningSpinner && tt.FramePending()) {
-			t.Fatalf("idle %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
-		}
-		if hasRunningSpinner {
-			card := &s.ExpandableCards.Forms[2]
-			if route == "module/collapsible-panels" {
-				card = &s.ExpandableCards.Modules[2]
+		t.Run(route, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + route)
+
+			tt := newGalleryTester(t, func() { s.View() }, 1280, 1000)
+			tt.Advance(time.Second)
+			before := tt.Stats().Made
+			tt.Advance(time.Second)
+			hasRunningSpinner := route == "ExpandableCard-03" || route == "module/collapsible-panels"
+			if tt.Stats().Made != before || (!hasRunningSpinner && galleryPending(tt)) {
+				t.Fatalf("idle %s did not settle: nodes %d->%d pending=%v", route, before, tt.Stats().Made, galleryPending(tt))
 			}
-			card.Open = false
+			if hasRunningSpinner {
+				card := &s.ExpandableCards.Forms[2]
+				if route == "module/collapsible-panels" {
+					card = &s.ExpandableCards.Modules[2]
+				}
+				card.Open.Set(false)
+				tt.Frame()
+				tt.Advance(time.Second)
+				before = tt.Stats().Made
+				tt.Advance(time.Second)
+				// Folded card unmounts body rows & spinners; the visible header ProgressRing
+				// breathes paint-only with zero rebuilds while an item is in progress.
+				if tt.Stats().Made != before {
+					t.Fatalf("folded %s triggered extra builds: nodes %d->%d", route, before, tt.Stats().Made)
+				}
+				if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
+					t.Fatalf("folded %s still mounted detail TodoList while in progress", route)
+				}
+				card.More.Set(true)
+				tt.Frame()
+				tt.Advance(time.Second)
+				before = tt.Stats().Made
+				tt.Advance(time.Second)
+				if tt.Stats().Made != before || galleryPending(tt) {
+					t.Fatalf("completed folded %s did not settle: nodes %d->%d pending=%v", route, before, tt.Stats().Made, galleryPending(tt))
+				}
+				card.More.Set(false)
+				card.Open.Set(true)
+				tt.Frame()
+			}
+			s.RestoreBrowserLocation("#components/Button-01")
 			tt.Frame()
 			tt.Advance(time.Second)
-			before = builds
+			before = tt.Stats().Made
 			tt.Advance(time.Second)
-			// Folded card unmounts body rows & spinners; the visible header ProgressRing
-			// breathes paint-only with zero rebuilds while an item is in progress.
-			if builds != before {
-				t.Fatalf("folded %s triggered extra builds: builds %d->%d", route, before, builds)
+			if tt.Stats().Made != before || galleryPending(tt) {
+				t.Fatalf("hidden %s did not settle", route)
 			}
-			if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
-				t.Fatalf("folded %s still mounted detail TodoList while in progress", route)
-			}
-			card.More = true
-			tt.Frame()
-			tt.Advance(time.Second)
-			before = builds
-			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
-				t.Fatalf("completed folded %s did not settle: builds %d->%d pending=%v", route, before, builds, tt.FramePending())
-			}
-			card.More = false
-			card.Open = true
-			tt.Frame()
-		}
-		s.RestoreBrowserLocation("#components/Button-01")
-		tt.Frame()
-		tt.Advance(time.Second)
-		before = builds
-		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("hidden %s did not settle", route)
-		}
-		s.Close()
+		})
 	}
 }
 
@@ -204,42 +217,48 @@ func TestExpandableCardDetailModuleAndPreviewOwnersIsolated(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ExpandableCard-01")
-	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 	tt.Frame()
 
 	// Detail starts closed (index 0); toggle it open.
 	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
 	tt.Frame()
-	if !s.ExpandableCards.Forms[0].Open {
+	if !s.ExpandableCards.Forms[0].Open.Peek() {
 		t.Fatal("detail expandable card did not open")
 	}
-	if s.ExpandableCards.Modules[0].Open || s.ExpandableCards.Previews[0].Open {
+	s.ExpandableCards.Previews[0].init(0)
+	s.ExpandableCards.Modules[0].init(0)
+	if s.ExpandableCards.Modules[0].Open.Peek() || s.ExpandableCards.Previews[0].Open.Peek() {
 		t.Fatal("detail expandable card edit polluted module or preview state")
 	}
 
 	// Module page starts closed independently; open it, then close detail and verify module stays open.
 	s.RestoreBrowserLocation("#components/module/collapsible-panels")
 	tt.Frame()
-	if s.ExpandableCards.Modules[0].Open {
+
+	if s.ExpandableCards.Modules[0].Open.Peek() {
 		t.Fatal("module expandable card inherited detail open state")
 	}
 	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
 	tt.Frame()
-	if !s.ExpandableCards.Modules[0].Open {
+
+	if !s.ExpandableCards.Modules[0].Open.Peek() {
 		t.Fatal("module expandable card did not open")
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-01")
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Heading0"))
 	tt.Frame()
-	if s.ExpandableCards.Forms[0].Open || !s.ExpandableCards.Modules[0].Open {
-		t.Fatalf("detail/module states crossed: form=%v module=%v", s.ExpandableCards.Forms[0].Open, s.ExpandableCards.Modules[0].Open)
+
+	if s.ExpandableCards.Forms[0].Open.Peek() || !s.ExpandableCards.Modules[0].Open.Peek() {
+		t.Fatalf("detail/module states crossed: form=%v module=%v", s.ExpandableCards.Forms[0].Open.Peek(), s.ExpandableCards.Modules[0].Open.Peek())
 	}
 
 	// Preview card stays isolated from both detail and module.
 	s.RestoreBrowserLocation("#components?q=ExpandableCard-01")
 	tt.Frame()
-	if s.ExpandableCards.Previews[0].Open {
+
+	if s.ExpandableCards.Previews[0].Open.Peek() {
 		t.Fatal("preview expandable card inherited module open state")
 	}
 }

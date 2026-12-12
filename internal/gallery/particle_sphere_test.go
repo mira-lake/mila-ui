@@ -17,16 +17,18 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 		t.Run(workingIDs[index], func(t *testing.T) {
 			d := workingBarDemo{}
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				builds++
 				c.SetTheme(theme.Theme(true))
-				renderWorkingBar(c, index, &d)
+				renderWorkingBar(index, &d)
 			}, 320, 220)
 			snapshot := d.fixture
 			before := append([]byte(nil), tt.Image().Pix...)
-			count := builds
+			count, stats := builds, tt.Stats()
 			tt.Advance(500 * time.Millisecond)
-			if bytes.Equal(before, tt.Image().Pix) || builds != count {
+			after := tt.Stats()
+			if bytes.Equal(before, tt.Image().Pix) || builds != count || after.Made != stats.Made || after.Measured != stats.Measured || after.Arranged != stats.Arranged {
 				t.Fatal("actual sphere caller failed paint-only motion")
 			}
 			speed := 2.8
@@ -38,15 +40,23 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 			if !strings.Contains(d.source(index, "zh-Hans"), usage) {
 				t.Fatal("caller usage lost its sphere entrypoint")
 			}
-			turn := time.Duration((2*math.Pi-.35)/speed*float64(time.Second)) - 500*time.Millisecond
-			tt.Advance(turn - time.Microsecond)
-			tt.Frame()
-			before = append(before[:0], tt.Image().Pix...)
-			tt.Advance(2 * time.Microsecond)
-			tt.Frame()
+			turn := time.Duration((2*math.Pi - .35) / speed * float64(time.Second))
+			// Advance and SetScale each finish with a 16 ms frame. Use paired
+			// clocks to force full paints only two microseconds apart.
+			sample := func(offset time.Duration) []byte {
+				var demo workingBarDemo
+				window := newGalleryTester(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					renderWorkingBar(index, &demo)
+				}, 320, 220)
+				window.Advance(turn + offset - 32*time.Millisecond)
+				window.SetScale(1)
+				return window.Image().Pix
+			}
+			left, right := sample(-time.Microsecond), sample(time.Microsecond)
 			delta := 0
-			for i, v := range tt.Image().Pix {
-				delta = max(delta, int(v)-int(before[i]), int(before[i])-int(v))
+			for i, v := range right {
+				delta = max(delta, int(v)-int(left[i]), int(left[i])-int(v))
 			}
 			if delta > 2 {
 				t.Fatalf("actual sphere caller light jumped at turn: max channel delta=%d", delta)
@@ -54,19 +64,20 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 			if d.Tick != 0 || !reflect.DeepEqual(snapshot, d.fixture) {
 				t.Fatal("decorative sphere advanced host observations")
 			}
-			d.Mode = 2 // Waiting in Working-09; Resting in ActivityIndicator-01.
+			d.setMode(2) // Waiting in Working-09; Resting in ActivityIndicator-01.
 			tt.Frame()
 			tt.Advance(350 * time.Millisecond)
 			before = append(before[:0], tt.Image().Pix...)
 			count = builds
 			tt.Advance(time.Second)
-			if !bytes.Equal(before, tt.Image().Pix) || builds != count || tt.FramePending() {
+			if !bytes.Equal(before, tt.Image().Pix) || builds != count || workingFramesPending(tt) {
 				t.Fatal("quiet sphere caller kept painting or rebuilding")
 			}
 			if d.fixture.Terminal || d.Tick != 0 {
 				t.Fatal("quiet sphere manufactured an ending or reading")
 			}
-			d.Mode, d.Reduced = 0, true
+			d.Reduced = true
+			d.setMode(0)
 			tt.Frame()
 			status := d.options(index, "zh-Hans").Status
 			if !tt.HasText(status) {
@@ -74,7 +85,7 @@ func TestParticleSphereCallersKeepContinuousLightAndQuietState(t *testing.T) {
 			}
 			before = append(before[:0], tt.Image().Pix...)
 			tt.Advance(time.Second)
-			if !bytes.Equal(before, tt.Image().Pix) || tt.FramePending() {
+			if !bytes.Equal(before, tt.Image().Pix) || workingFramesPending(tt) {
 				t.Fatalf("reduced motion did not settle caller %d", index)
 			}
 		})
@@ -96,14 +107,14 @@ func TestParticleSphereRoutesSettleAndResumeAfterQuietObservations(t *testing.T)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + route.code)
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 			d := &s.WorkingBars.Forms[route.index]
 			assertQuiet := func(label string) {
 				t.Helper()
 				tt.Advance(time.Second)
 				before, count := append([]byte(nil), tt.Image().Pix...), builds
 				tt.Advance(time.Second)
-				if tt.FramePending() || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
+				if workingFramesPending(tt) || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
 					t.Fatalf("%s did not settle", label)
 				}
 			}
@@ -113,7 +124,7 @@ func TestParticleSphereRoutesSettleAndResumeAfterQuietObservations(t *testing.T)
 				tt.Advance(450 * time.Millisecond)
 				before, count := append([]byte(nil), tt.Image().Pix...), builds
 				tt.Advance(500 * time.Millisecond)
-				if !tt.FramePending() || builds != count || d.Tick != 0 || bytes.Equal(before, tt.Image().Pix) {
+				if !workingFramesPending(tt) || builds != count || d.Tick != 0 || bytes.Equal(before, tt.Image().Pix) {
 					t.Fatal("Running did not sustain paint-only motion")
 				}
 			}

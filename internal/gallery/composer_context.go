@@ -69,24 +69,57 @@ func composerPlanCommand(locale string) composer.CompletionItem {
 	}
 }
 
-func (s *State) pickComposerFiles(c *ui.Context, d *composerToolbarDemo) {
-	if s.Dropzones.pick == nil || d.picking {
+// A request belongs to one visit to a draft. Returning to the same slot
+// starts a new visit, even if both file selections were empty.
+type composerDraftRequest struct {
+	owner    *composer.State
+	slot     int
+	checkout string
+}
+
+func newComposerDraftRequest(owner *composer.State) *composerDraftRequest {
+	return &composerDraftRequest{owner: owner, slot: owner.DraftSlotIndex(), checkout: owner.CheckedOutBlockID()}
+}
+
+func (r *composerDraftRequest) current(owner *composer.State) bool {
+	return r != nil && r.owner == owner && r.slot == owner.DraftSlotIndex() && r.checkout == owner.CheckedOutBlockID()
+}
+
+func (d *composerToolbarDemo) bindPicker(ed *ui.TextAreaElement) {
+	d.pickerEditor = ed
+	d.picker = nil
+	ui.OnCleanup(func() {
+		if d.pickerEditor == ed {
+			d.pickerEditor = nil
+			d.picker = nil
+		}
+	})
+}
+
+func (s *State) pickComposerFiles(d *composerToolbarDemo) {
+	c := ui.Current()
+	if s.Dropzones.pick == nil || d.closed || d.picker != nil || d.pickerEditor == nil || !d.pickerEditor.Valid() {
 		return
 	}
 	files, epoch := d.Files, d.Files.Epoch()
-	svc := c.Services()
-	d.picking = true
+
+	request := newComposerDraftRequest(&d.Composer)
+	d.picker = request
 	s.Dropzones.pick(dropzone.PickerRequest{Title: composerToolbarCopy(c.Locale(), "ActionFiles"), Multiple: true}, func(selection HostFileSelection) {
 		s.publish(func() {
-			d.picking = false
-			if d.Files != files || files.Epoch() != epoch {
+			if s.closed || d.picker != request {
+				return
+			}
+			d.picker = nil
+			if !request.current(&d.Composer) || d.Files != files || files.Epoch() != epoch {
 				return
 			}
 			if len(selection.Candidates) > 0 {
 				files.AddCandidates(selection.Candidates)
 			}
 			if len(selection.Paths) > 0 {
-				files.EnqueuePaths(svc, selection.Paths)
+				files.EnqueuePaths(c, selection.Paths)
+				d.Composer.Refresh()
 			}
 		})
 	})

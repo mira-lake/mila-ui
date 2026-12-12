@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -22,12 +23,12 @@ func TestResizableNativeInteraction(t *testing.T) {
 			s.ComponentsOnly = true
 			route := fmt.Sprintf("#components/Resizable-%02d", index+1)
 			s.RestoreBrowserLocation(route)
-			tt := ui.NewTester(s.View, 1440, 1000)
+			tt := newGalleryTester(t, s.View, 1440, 1000)
 			if got := s.BrowserLocation(); got != route {
 				t.Fatalf("unexpected form route %q, want %q", got, route)
 			}
 			d := &s.Layouts.Splits[index]
-			before := d.First
+			before := d.First.Peek()
 			divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
 			r := divider.Bounds
 			if !ok || divider.Offscreen {
@@ -41,27 +42,27 @@ func TestResizableNativeInteraction(t *testing.T) {
 			if index == 5 {
 				dx, back = -20, ui.KeyRight
 			}
-			tt.Press(x, y)
-			tt.Move(x+dx, y+dy)
-			tt.Release(x+dx, y+dy)
-			if d.First <= before {
-				t.Fatalf("native pointer did not resize: %v -> %v", before, d.First)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: x + dx, Y: y + dy})
+			tt.Release(ui.Point{X: x + dx, Y: y + dy})
+			if d.First.Peek() <= before {
+				t.Fatalf("native pointer did not resize: %v -> %v", before, d.First.Peek())
 			}
-			dragged := d.First
+			dragged := d.First.Peek()
 			tt.Key(0, back)
-			if d.First >= dragged {
-				t.Fatalf("native keyboard did not resize: %v -> %v", dragged, d.First)
+			if d.First.Peek() >= dragged {
+				t.Fatalf("native keyboard did not resize: %v -> %v", dragged, d.First.Peek())
 			}
 			if index == 3 || index == 4 {
-				first, second := d.First, d.Second
+				first, second := d.First.Peek(), d.Second.Peek()
 				tt.Key(0, ui.KeyTab)
 				key := ui.KeyRight
 				if index == 4 {
 					key = ui.KeyDown
 				}
 				tt.Key(0, key)
-				if d.Second <= second || d.First != first {
-					t.Fatalf("inner divider did not resize independently: first %v -> %v, second %v -> %v", first, d.First, second, d.Second)
+				if d.Second.Peek() <= second || d.First.Peek() != first {
+					t.Fatalf("inner divider did not resize independently: first %v -> %v, second %v -> %v", first, d.First.Peek(), second, d.Second.Peek())
 				}
 			}
 			divider, ok = tt.AccessByRole(ui.RoleSplitter, "")
@@ -69,10 +70,10 @@ func TestResizableNativeInteraction(t *testing.T) {
 				t.Fatal("native divider disappeared after resizing")
 			}
 			wide := divider.Bounds
-			saved := d.First
-			tt.SetSize(390, 1000)
-			tt.SetSize(1440, 1000)
-			if d.First != saved {
+			saved := d.First.Peek()
+			tt.Resize(390, 1000)
+			tt.Resize(1440, 1000)
+			if d.First.Peek() != saved {
 				t.Fatal("container resize overwrote user dimension")
 			}
 			if divider, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || divider.Bounds != wide {
@@ -82,15 +83,97 @@ func TestResizableNativeInteraction(t *testing.T) {
 	}
 }
 
+func TestResizablePreviewFollowsContainer(t *testing.T) {
+	for _, index := range []int{2, 5} {
+		t.Run(resizableIDs[index], func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation(fmt.Sprintf("#components/Resizable-%02d", index+1))
+			tt := newGalleryTester(t, s.View, 390, 1000)
+			dividerOffset := func() float32 {
+				t.Helper()
+				a, ok := tt.AccessByRole(ui.RoleText, "A")
+				rail, found := tt.AccessByRole(ui.RoleSplitter, "")
+				if !ok || a.Offscreen || !found || rail.Offscreen || rail.Bounds.X <= a.Bounds.X {
+					t.Fatalf("missing leading pane or divider: A=%+v divider=%+v", a.Bounds, rail.Bounds)
+				}
+				return rail.Bounds.X - a.Bounds.X
+			}
+			narrow := dividerOffset()
+			tt.Resize(1440, 1000)
+			wide := dividerOffset()
+			if wide <= narrow+100 {
+				t.Fatalf("divider stayed at the initial width: narrow=%v wide=%v", narrow, wide)
+			}
+			tt.Resize(390, 1000)
+			if got := dividerOffset(); got != narrow {
+				t.Fatalf("narrow divider offset = %v, want %v", got, narrow)
+			}
+			before := s.Layouts.Splits[index].First.Peek()
+			rail, _ := tt.AccessByRole(ui.RoleSplitter, "")
+			p := ui.Point{X: rail.Bounds.X + rail.Bounds.W/2, Y: rail.Bounds.Y + rail.Bounds.H/2}
+			tt.Press(p, 0)
+			p.X += 12
+			tt.MoveTo(p)
+			tt.Release(p)
+			if s.Layouts.Splits[index].First.Peek() == before || dividerOffset() <= narrow {
+				t.Fatal("could not move the divider after shrinking the preview")
+			}
+		})
+	}
+}
+
+func TestResizableThreePaneDragLimit(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Resizable-04")
+	minimum := make(map[string]float32)
+	tt := newGalleryTester(t, func() {
+		s.View()
+		c := ui.Current()
+		attr := style.Of(style.Font(ui.Untrack(c.Theme).Font), style.FontSize(13), style.FontWeight(500))
+		for _, label := range []string{"A", "B", "C"} {
+			minimum[label] = c.ShapeText(label, attr, 0).Width
+		}
+	}, 1440, 1000)
+	outer, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok || outer.Offscreen {
+		t.Fatal("missing outer divider")
+	}
+	p := ui.Point{X: outer.Bounds.X + outer.Bounds.W/2, Y: outer.Bounds.Y + outer.Bounds.H/2}
+	tt.Press(p, 0)
+	p.X = 1439
+	tt.MoveTo(p)
+	tt.Release(p)
+	var rails []ui.Rect
+	for _, item := range tt.AccessAll() {
+		if item.Role == ui.RoleSplitter && !item.Offscreen {
+			rails = append(rails, item.Bounds)
+		}
+	}
+	c, ok := tt.AccessByRole(ui.RoleText, "C")
+	if len(rails) != 2 || !ok || c.Offscreen || c.Bounds.W == 0 || rails[0].X <= outer.Bounds.X || rails[1].X-rails[0].X != 41 || c.Bounds.X <= rails[1].X {
+		t.Fatalf("extreme drag hid the inner split: original=%+v dividers=%+v C=%+v", outer.Bounds, rails, c.Bounds)
+	}
+	for _, label := range []string{"A", "B", "C"} {
+		node, ok := tt.AccessByRole(ui.RoleText, label)
+		if !ok || node.Offscreen || minimum[label] <= 0 || node.Bounds.W < minimum[label] {
+			t.Errorf("pane %s needs %.1f for its label, got %+v", label, minimum[label], node.Bounds)
+		}
+	}
+}
+
 func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Resizable-06")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		s.View(c)
+		s.View()
 	}, 1440, 1000)
 	d := &s.Layouts.Splits[5]
 	divider, ok := tt.AccessByRole(ui.RoleSplitter, "")
@@ -98,40 +181,40 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 		t.Fatal("visible native divider missing")
 	}
 	x, y := divider.Bounds.X+.5, divider.Bounds.Y+divider.Bounds.H/2
-	tt.Press(x, y)
-	tt.Move(x-20, y)
-	if d.First != 200 {
-		t.Fatalf("visible drag set B width to %v, want 200", d.First)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x - 20, Y: y})
+	if d.First.Peek() != 200 {
+		t.Fatalf("visible drag set B width to %v, want 200", d.First.Peek())
 	}
 	// Model a host presentation change while the pointer is still held.
-	d.Mode = split.SplitMain
+	d.Mode.Set("only-a")
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok {
 		t.Fatal("single-pane form exposed the divider")
 	}
-	if d.First != 180 {
-		t.Fatalf("hiding divider mid-drag did not restore drag-start width: B width=%v, want 180", d.First)
+	if d.First.Peek() != 180 {
+		t.Fatalf("hiding divider mid-drag did not restore drag-start width: B width=%v, want 180", d.First.Peek())
 	}
-	d.Mode = split.SplitBoth
+	d.Mode.Set("both")
 	tt.Frame()
 	if divider, ok := tt.AccessByRole(ui.RoleSplitter, ""); !ok || divider.Focused {
 		t.Fatalf("reopened divider present=%v, focused=%v", ok, divider.Focused)
 	}
-	tt.Move(x-40, y)
-	tt.Release(x-50, y)
-	if d.First != 180 {
-		t.Fatalf("restored form resumed the old drag: B width=%v, want 180", d.First)
+	tt.MoveTo(ui.Point{X: x - 40, Y: y})
+	tt.Release(ui.Point{X: x - 50, Y: y})
+	if d.First.Peek() != 180 {
+		t.Fatalf("restored form resumed the old drag: B width=%v, want 180", d.First.Peek())
 	}
 
 	// Commit a fresh drag to 200, verify single-pane toggles keep it, then Reset restores 180.
 	divider, _ = tt.AccessByRole(ui.RoleSplitter, "")
 	x, y = divider.Bounds.X+.5, divider.Bounds.Y+divider.Bounds.H/2
 	tt.Advance(time.Second)
-	tt.Press(x, y)
-	tt.Move(x-20, y)
-	tt.Release(x-20, y)
-	if d.First != 200 {
-		t.Fatalf("fresh drag did not commit B width 200: got %v", d.First)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x - 20, Y: y})
+	tt.Release(ui.Point{X: x - 20, Y: y})
+	if d.First.Peek() != 200 {
+		t.Fatalf("fresh drag did not commit B width 200: got %v", d.First.Peek())
 	}
 
 	for _, tc := range []struct {
@@ -143,68 +226,69 @@ func TestResizableGalleryReopenDuringDrag(t *testing.T) {
 		{"Both", split.SplitBoth},
 	} {
 		mustClick(t, tt, layoutCopy(s.locale, tc.key))
-		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok != (tc.mode == split.SplitBoth) || d.Mode != tc.mode || d.First != 200 {
-			t.Fatalf("%s: mode=%v, divider present=%v, saved B width=%v", tc.key, d.Mode, ok, d.First)
+		if _, ok := tt.AccessByRole(ui.RoleSplitter, ""); ok != (tc.mode == split.SplitBoth) || d.mode() != tc.mode || d.First.Peek() != 200 {
+			t.Fatalf("%s: mode=%v, divider present=%v, saved B width=%v", tc.key, d.mode(), ok, d.First.Peek())
 		}
 	}
 	mustClick(t, tt, layoutCopy(s.locale, "Reset"))
-	if d.First != 180 || d.Mode != split.SplitBoth {
-		t.Fatalf("reset left width=%v and mode=%v", d.First, d.Mode)
+	if d.First.Peek() != 180 || d.mode() != split.SplitBoth {
+		t.Fatalf("reset left width=%v and mode=%v", d.First.Peek(), d.mode())
 	}
 	tt.Advance(time.Second)
-	before := builds
+	before, frames := builds, tt.Stats().Frames
 	tt.Advance(2 * time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("settled form rebuilt: %d -> %d, pending=%v", before, builds, tt.FramePending())
+	if builds != before || tt.FrameRequested() || tt.Timers() != 0 || tt.Stats().Frames != frames {
+		t.Fatalf("settled form rebuilt: %d -> %d, pending=%v", before, builds, tt.FrameRequested())
 	}
 }
 
 func TestCodeLayoutSwitchesAndNarrowRecovery(t *testing.T) {
 	d := newLayoutFamily().Code
-	width := float32(1200)
-	tt := ui.NewTester(func(c *ui.Context) {
+
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		renderCodeLayout(c, &d, width)
+		renderWindowShell(shellPlatformWindows, &d)
 	}, 1200, 600)
 	for _, label := range []string{layoutCopy("zh-Hans", "ToggleA"), layoutCopy("zh-Hans", "ToggleC"), layoutCopy("zh-Hans", "ToggleCards")} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !d.NavigationClosed || !d.ToolClosed || !d.CardsClosed {
+	if !d.NavigationClosed.Peek() || !d.ToolClosed.Peek() || !d.CardsClosed.Peek() {
 		t.Fatal("layout toggles did not close regions")
 	}
 	if err := tt.Click("02"); err != nil {
 		t.Fatal(err)
 	}
-	if d.ToolID != 1 || d.ToolClosed {
+	if d.ToolID.Peek() != 1 || d.ToolClosed.Peek() {
 		t.Fatal("C2 did not select and reopen C1")
 	}
-	width = 338
-	tt.SetSize(338, 600)
+
+	tt.Resize(338, 600)
 	tt.Frame()
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleA")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane != split.WorkbenchNavigation {
+	if d.NarrowPane.Peek() != split.WorkbenchNavigation {
 		t.Fatal("narrow A2 not reachable")
 	}
 	if err := tt.Click("01"); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane != split.WorkbenchTool {
+	if d.NarrowPane.Peek() != split.WorkbenchTool {
 		t.Fatal("narrow C1 not reachable")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ToggleCards")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane != split.WorkbenchConversation || !d.CompactCards {
+	if d.NarrowPane.Peek() != split.WorkbenchConversation || !d.CompactCards.Peek() {
 		t.Fatal("B2 control did not reveal its conversation owner")
 	}
 	if err := tt.Click(layoutCopy("zh-Hans", "ShowB")); err != nil {
 		t.Fatal(err)
 	}
-	if d.NarrowPane != split.WorkbenchConversation || d.Navigation != 280 || d.Tool != 340 {
+	if d.NarrowPane.Peek() != split.WorkbenchConversation || d.Navigation.Peek() != 280 || d.Tool.Peek() != 340 {
 		t.Fatal("narrow return lost saved widths")
 	}
 }
@@ -213,9 +297,9 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	for _, code := range []string{"Resizable-01", "Resizable-02", "Resizable-03", "Resizable-04", "Resizable-05", "Resizable-06", "shell-layout"} {
 		s.RestoreBrowserLocation("#components/" + code)
-		tt := ui.NewTester(s.View, 1440, 900)
 		tt.Frame()
 		if e := catalogEntry(s.Page); e.Legacy || e.sections == nil {
 			t.Fatalf("route missing structured form: %s", code)
@@ -226,12 +310,12 @@ func TestLayoutGalleryRoutes(t *testing.T) {
 func TestResizableUsageTracksPresentation(t *testing.T) {
 	d := newLayoutFamily().Splits[5]
 	for mode, name := range []string{"SplitBoth", "SplitMain", "SplitSide"} {
-		d.Mode = split.SplitMode(mode)
+		d.Mode.Set([]string{"both", "only-a", "only-b"}[mode])
 		code := resizableCode(5, &d)
 		if !strings.Contains(code, "Mode: split."+name) {
 			t.Fatalf("usage does not match presentation: %s", name)
 		}
-		d.First += 10
+		d.First.Set(d.First.Peek() + 10)
 		if resizableCode(5, &d) != code {
 			t.Fatal("pointer sizing rewrote unchanged model-bound usage")
 		}
@@ -240,7 +324,7 @@ func TestResizableUsageTracksPresentation(t *testing.T) {
 
 func BenchmarkShellLayoutSoftware(b *testing.B) {
 	d := newLayoutFamily().Code
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); renderCodeLayout(c, &d, 1400) }, 1400, 600)
+	tt := newGalleryTester(b, func() { c := ui.Current(); c.SetTheme(theme.Theme(false)); renderWindowShell(shellPlatformWindows, &d) }, 1400, 600)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
@@ -277,27 +361,64 @@ func TestLayoutEvidence(t *testing.T) {
 		}
 		for index := range resizableIDs {
 			d := newLayoutFamily().Splits[index]
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderResizable(c, index, &d, 720) }, 720, 300)
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				c.SetTheme(theme.Theme(dark))
+				renderResizable(index, &d, func() float32 { return 720 })
+			}, 720, 300)
 			save(tt, filepath.Join(dir, fmt.Sprintf("%s-resizable-%d.png", mode, index+1)))
 			if os.Getenv("MILA_LAYOUT_PREVIEWS") != "" {
 				save(tt, fmt.Sprintf("preview-assets/%s-%02d.png", mode, 264+index))
 			}
+			tt.Close()
 		}
 		for _, width := range []int{1400, 900, 390} {
 			d := newLayoutFamily().Code
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderCodeLayout(c, &d, float32(width)) }, width, 600)
+			tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); renderWindowShell(shellPlatformWindows, &d) }, float32(width), 600)
 			save(tt, filepath.Join(dir, fmt.Sprintf("%s-shell-layout-%d.png", mode, width)))
 			if width == 1400 && os.Getenv("MILA_LAYOUT_PREVIEWS") != "" {
 				save(tt, fmt.Sprintf("preview-assets/%s-270.png", mode))
 			}
+			tt.Close()
 		}
 		for _, width := range []int{1440, 390} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/shell-layout")
-			tt := ui.NewTester(s.View, width, 900)
+			tt := newGalleryTester(t, s.View, float32(width), 900)
 			save(tt, filepath.Join(dir, fmt.Sprintf("%s-gallery-%d.png", mode, width)))
+			tt.Close()
 			s.Close()
 		}
+	}
+}
+
+func TestResizableUnmountDuringDrag(t *testing.T) {
+	d := newResizableDemo(5)
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderResizable(5, &d, func() float32 { return 720 }) }) }, 720, 300)
+	rail, ok := tt.AccessByRole(ui.RoleSplitter, "")
+	if !ok {
+		t.Fatal("missing divider")
+	}
+	p := ui.Point{X: rail.Bounds.X + rail.Bounds.W/2, Y: 150}
+	tt.Press(p, 0)
+	p.X -= 20
+	tt.MoveTo(p)
+	if d.First.Peek() != 200 {
+		t.Fatalf("dragged width = %v", d.First.Peek())
+	}
+	visible.Set(false)
+	tt.Frame()
+	if d.First.Peek() != 180 || tt.Timers() != 0 {
+		t.Fatalf("unmounted with width=%v timers=%d", d.First.Peek(), tt.Timers())
+	}
+	visible.Set(true)
+	tt.Frame()
+	p.X -= 40
+	tt.MoveTo(p)
+	tt.Release(p)
+	if d.First.Peek() != 180 {
+		t.Fatal("restored divider resumed a canceled drag")
 	}
 }

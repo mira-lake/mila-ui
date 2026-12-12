@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -56,7 +57,8 @@ func descriptionOptions(index int, language string) descriptions.Options {
 	return o
 }
 
-func renderDescriptions(c *ui.Context, index int) {
+func renderDescriptions(index int) {
+	c := ui.Current()
 	maxWidth := float32(820)
 	switch index {
 	case 0:
@@ -68,16 +70,17 @@ func renderDescriptions(c *ui.Context, index int) {
 	case 5:
 		maxWidth = groupedDescriptionsWidth
 	}
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(maxWidth).Gap(24).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth), style.Gap(24)).Children(func() {
 		if index == 5 {
-			ui.Text(c, descCopy(c.Locale(), "Connection")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+			tokens := theme.TokensOf()
+			ui.Text(descCopy(c.Locale(), "Connection")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600))
 			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {
-				ui.Row(c).Children(func() { tag.Tag(c, descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
+				ui.Row().Children(func() { tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
 			}}
-			descriptions.Descriptions(c, descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
-			ui.Text(c, descCopy(c.Locale(), "Environment")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+			descriptions.Descriptions(descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
+			ui.Text(descCopy(c.Locale(), "Environment")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.FontWeight(600))
 		}
-		descriptions.Descriptions(c, descriptionOptions(index, c.Locale()))
+		descriptions.Descriptions(descriptionOptions(index, c.Locale()))
 	})
 }
 
@@ -105,9 +108,9 @@ func buildDescriptionsSource(index int, language string) string {
 	o := descriptionOptions(index, language)
 	var b strings.Builder
 	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column(c).FillWidth().MinWidth(0).MaxWidth(%d).AlignSelf(ui.Center).Gap(24).Children(func() {\n    ui.Text(c, %q).FontWeight(600)\n    descriptions.Descriptions(c, descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row(c).Children(func() { tag.Tag(c, %q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(c, %q).FontWeight(600)\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
+		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions(descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
 	}
-	fmt.Fprintf(&b, "descriptions.Descriptions(c, descriptions.Options{\n    Label: %q,\n", o.Label)
+	fmt.Fprintf(&b, "descriptions.Descriptions(descriptions.Options{\n    Label: %q,\n", o.Label)
 	if o.Compact {
 		b.WriteString("    Compact: true, ValueEnd: true,\n")
 	}
@@ -143,8 +146,8 @@ func (s *State) descriptionsSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: descCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderDescriptions(c, index)
+			Preview: func(_ float32) {
+				renderDescriptions(index)
 			},
 		}},
 		Code: descriptionsSource(index, s.locale),
@@ -154,8 +157,8 @@ func (s *State) descriptionsSections(index int) documentDetail {
 func descriptionsCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 215 + index, ID: descriptionsIDs[index], Name: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: descCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: descCopy("zh-Hans", fmt.Sprintf("Description%d", index)), NavigationGroup: "基础控件", NavigationModule: "描述列表", Category: "数据展示", Topic: "descriptions", Guide: "descriptions", sourceFile: "descriptions.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.descriptionsSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.descriptionsSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.descriptionsSections(index), size.ContentWidth)
 		},
 	}
 }

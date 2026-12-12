@@ -13,7 +13,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/input-text")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("布局切换后保留的稿")
@@ -27,7 +27,7 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 	}
 	s.BrowserBack()
 	tt.Frame()
-	if s.Page != 96 || inputExampleState(&s.InputFamily.Examples, "plain").Value != "布局切换后保留的稿" {
+	if s.Page != 96 || inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" {
 		t.Fatal("back lost original example draft")
 	}
 	mustClick(t, tt, "组件目录")
@@ -36,10 +36,10 @@ func TestBrowserNavigationDrawerRetainsOriginalDraft(t *testing.T) {
 		t.Fatal("navigation dismissal did not restore focus")
 	}
 	for _, width := range []int{768, 1180, 1280, 1440, 390} {
-		tt.SetSize(width, 844)
+		tt.Resize(float32(width), 844)
 		tt.Frame()
 	}
-	if inputExampleState(&s.InputFamily.Examples, "plain").Value != "布局切换后保留的稿" || s.Page != 96 {
+	if inputExampleState(&s.InputFamily.Examples, "plain").Value.Peek() != "布局切换后保留的稿" || s.Page != 96 {
 		t.Fatal("layout changes lost original example state")
 	}
 }
@@ -49,13 +49,13 @@ func TestBrowserContentsSurfaceStaysClosedAfterWideLayout(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DesignFoundation-01")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "本页目录")
 	if !s.Browser.InfoOpen {
 		t.Fatal("contents surface did not open")
 	}
-	tt.SetSize(1280, 844)
-	tt.SetSize(390, 844)
+	tt.Resize(1280, 844)
+	tt.Resize(390, 844)
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "本页目录"); ok || s.Browser.InfoOpen {
 		t.Fatal("contents surface reopened without activation")
 	}
@@ -82,7 +82,7 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly, s.Page = true, 86
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	before := s.BrowserLocation()
 	clickGroupArrow := func() {
 		t.Helper()
@@ -90,7 +90,7 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 		if !ok {
 			t.Fatal("missing group row")
 		}
-		tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2})
 	}
 	clickGroupArrow()
 	if *s.browserGroupOpen(browserGroup(86)) || s.BrowserLocation() != before {
@@ -98,11 +98,13 @@ func TestBrowserSidebarSeparatesDisclosureAndRoute(t *testing.T) {
 	}
 	// Search exposes matches without overwriting the saved folded state.
 	s.Query = "按钮"
+	s.routeChanged()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok || *s.browserGroupOpen(browserGroup(86)) {
 		t.Fatal("search did not expose the match independently of saved disclosure")
 	}
 	s.Query = ""
+	s.routeChanged()
 	tt.Frame()
 	clickGroupArrow()
 	// These retained entries remain adjacent within their original module;
@@ -124,7 +126,7 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/sidebar-icons")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "代码展示")
 	for range 2 {
 		mustClick(t, tt, "显示图标")
@@ -132,7 +134,7 @@ func TestBrowserSidebarIconVariantRetainsState(t *testing.T) {
 			t.Fatal("icon presentation changed navigation, disclosure or callback count")
 		}
 	}
-	tt.SetSize(1440, 900)
+	tt.Resize(1440, 900)
 	tt.Frame()
 	if !s.sidebarExamples().Forms[1].WithIcons || s.sidebarExamples().Forms[1].Selected != "code" {
 		t.Fatal("responsive layout discarded the selected variant or item")
@@ -158,13 +160,13 @@ func TestBrowserLayoutEvidence(t *testing.T) {
 			if width == 390 {
 				height = 844
 			}
-			tt := ui.NewTester(s.View, width, height)
+			tt := newGalleryTester(t, s.View, float32(width), float32(height))
 			name := fmt.Sprintf("layout-dark%v-%d", dark, width)
 			shot(t, tt, name+"-top")
-			tt.Scroll(float32(width)/2, float32(height)-80, 0, 420)
+			tt.Scroll(ui.Point{X: float32(width) / 2, Y: float32(height) - 80}, 0, 420)
 			tt.Frame()
 			shot(t, tt, name+"-middle")
-			tt.Scroll(float32(width)/2, float32(height)-80, 0, 10000)
+			tt.Scroll(ui.Point{X: float32(width) / 2, Y: float32(height) - 80}, 0, 10000)
 			tt.Frame()
 			shot(t, tt, name+"-end")
 			s.Close()
@@ -192,7 +194,7 @@ func TestBrowserUltrawideEvidence(t *testing.T) {
 		s := New()
 		s.ComponentsOnly, s.Dark = true, tc.dark
 		s.RestoreBrowserLocation(tc.route)
-		tt := ui.NewTester(s.View, tc.w, tc.h)
+		tt := newGalleryTester(t, s.View, float32(tc.w), float32(tc.h))
 		shot(t, tt, tc.name)
 		s.Close()
 	}
@@ -203,10 +205,10 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly, s.Page = true, 86
 	s.Category = browserGroup(86)
-	tt := ui.NewTester(s.View, 1920, 900)
+	tt := newGalleryTester(t, s.View, 1920, 900)
 	var prevGap float32
 	for _, width := range []int{1920, 2160, 2560} {
-		tt.SetSize(width, 900)
+		tt.Resize(float32(width), 900)
 		tt.Frame()
 		example, ok := tt.Find("保存")
 		if !ok {
@@ -240,7 +242,7 @@ func TestBrowserUltrawideKeepsExampleBesideUsage(t *testing.T) {
 	}
 	// Single-section pages hide the right-side TOC completely to reclaim full content width.
 	s.RestoreBrowserLocation("#components/Sidebar-02")
-	tt.SetSize(1920, 900)
+	tt.Resize(1920, 900)
 	tt.Frame()
 	if _, ok := tt.Find("本页目录"); ok {
 		t.Fatal("single-section Sidebar-02 unexpectedly rendered right-side TOC at 1920")
@@ -268,7 +270,7 @@ func TestBrowserDetailToolbarFitsNarrowWindows(t *testing.T) {
 					if len(siblings) == 0 {
 						t.Fatal("Sidebar-02 has no sibling module entries")
 					}
-					tt := ui.NewTester(s.View, width, 844)
+					tt := newGalleryTester(t, s.View, float32(width), 844)
 					tt.SetLocale(language)
 					for _, label := range []string{
 						galleryText(language, "shellBack"),

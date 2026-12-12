@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -29,35 +30,47 @@ type composerToolbarDemo struct {
 	Files    *dropzone.State
 
 	composerExecutionSettings
-	WidthKey        string
-	UsageBorderMode string
-	PlanCardTint    bool
-	picking         bool
-	Compaction      meter.ContextCompaction
-	CompactRequest  int
-	CompactDue      time.Time
-	compactClock    stageClock
-	CompactFrom     string
-	CompactTo       string
-	CompactReleased float64
-	CompactNext     meter.ContextSnapshot
-	LastAction      string
-	LastDetail      string
-	Seeded          bool
-	contextLocale   string
+	WidthKey                *ui.Signal[string]
+	UsageBorderMode         *ui.Signal[string]
+	PlanCardTint            *ui.Signal[bool]
+	picker                  *composerDraftRequest
+	pickerEditor            *ui.TextAreaElement
+	compactChanged, receipt *ui.Signal[int]
+	cancelCompaction        func()
+	closed                  bool
+	Compaction              meter.ContextCompaction
+	CompactRequest          int
+	CompactDue              time.Time
+	compactClock            stageClock
+	CompactFrom             string
+	CompactTo               string
+	CompactReleased         float64
+	CompactNext             meter.ContextSnapshot
+	LastAction              string
+	LastDetail              string
+	Seeded                  bool
+	contextLocale           string
 }
 
 type composerExecutionSettings struct {
-	Provider   string
-	Permission string
-	Model      string
-	Effort     string
-	Speed      string
-	Fast       bool
-	Favorites  map[string]bool
+	selection, effortChange *ui.Signal[int]
+	Provider                string
+	Permission              string
+	Model                   string
+	Effort                  string
+	Speed                   string
+	Fast                    bool
+	Favorites               map[string]bool
 }
 
 func (d *composerToolbarDemo) close() {
+	d.closed = true
+	d.picker = nil
+	d.pickerEditor = nil
+	if d.cancelCompaction != nil {
+		d.cancelCompaction()
+		d.cancelCompaction = nil
+	}
 	d.Composer.Close()
 	if d.Files != nil {
 		d.Files.Close()
@@ -73,14 +86,15 @@ func composerToolbarCopy(language, key string) string {
 
 func (d *composerToolbarDemo) seed(locale string) {
 	if d.Seeded {
-		d.localizeContext(locale)
 		return
 	}
 	d.Seeded, d.contextLocale = true, locale
+	d.compactChanged = ui.NewSignal(0)
+	d.receipt = ui.NewSignal(0)
 	d.composerExecutionSettings.reset()
-	d.WidthKey = "regular"
-	d.UsageBorderMode = "monochrome"
-	d.PlanCardTint = false
+	d.WidthKey = ui.NewSignal("regular")
+	d.UsageBorderMode = ui.NewSignal("monochrome")
+	d.PlanCardTint = ui.NewSignal(false)
 	d.Files = dropzone.NewState()
 	d.Context = meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
@@ -522,6 +536,13 @@ func buildBaseExecutionModels() []composer.ExecutionModel {
 			SupportedEfforts: geminiUltraLevels, DefaultEffort: "high", SupportsFast: true,
 		},
 	}
+	// The renderer receives the live level context from each picker.
+	renderLevel := composer.ReasoningLevelRenderer()
+	for i := range models {
+		if len(models[i].SupportedSpeeds) > 0 {
+			models[i].RenderLevel = renderLevel
+		}
+	}
 	return models
 }
 
@@ -559,106 +580,114 @@ func composerToolbarExecutionPermissions(locale string) []composer.ExecutionPerm
 }
 
 // renderDemoCustomLevelSlot demonstrates replacing the default neutral
-// BasicReasoningSlider with a custom stepped energy-block control via RenderLevel.
-func renderDemoCustomLevelSlot(c *ui.Context, locale string) composer.ExecutionLevelRenderer {
-	return func(ctx composer.ExecutionLevelContext) {
-		t := c.Theme()
-		if len(ctx.Levels) == 0 {
-			ui.Row(c).FillWidth().Height(slider.ReasoningBarTotalHeight).Padding(0, 12).Gap(8).Radius(theme.TokensOf(c).Radius.Card).
-				AlignItems(ui.Center).Justify(ui.Center).
-				Background(t.Surface).Border(1, t.Border.Alpha(0.45)).
-				Children(func() {
-					ui.Icon(c, icons.Sparkles()).Size(14, 14).TextColor(t.TextMuted).Shrink(0).AccessHidden(true)
-					ui.Text(c, composerToolbarCopy(locale, "EffortHidden")).FontSize(12).TextColor(t.TextMuted).SingleLine()
-				})
-			return
-		}
-
-		activeIdx := -1
-		for i, lvl := range ctx.Levels {
-			if lvl.ID == ctx.SelectedID {
-				activeIdx = i
-				break
+// BasicReasoningSlider with a custom stepped energy-block control via LevelView.
+func renderDemoCustomLevelSlot(locale string) func(func() composer.ExecutionLevelContext) {
+	return func(read func() composer.ExecutionLevelContext) {
+		ui.DynamicOn(func() string { return read().Model.ID }, func(model string) {
+			ctx := ui.Untrack(read)
+			if len(ctx.Levels) == 0 {
+				ui.Row().Style(style.Width(style.Fill), style.Height(slider.ReasoningBarTotalHeight), style.Padding(0, 12), style.Gap(8), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.45))).
+					Children(func() {
+						ui.Icon(icons.Sparkles()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)
+						ui.Text(composerToolbarCopy(locale, "EffortHidden")).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+					})
+				return
 			}
-		}
-		isUltra := ctx.HasActiveLevel && ctx.ActiveLevel.Ultra
 
-		// Each step stacks a bottom-aligned bar lane over a fixed label lane, so
-		// rising bars share one baseline and every label sits on one line.
-		ui.Column(c).FillWidth().Children(func() {
-			ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Start).Height(slider.ReasoningBarTotalHeight).Children(func() {
-				n := len(ctx.Levels)
-				for i, lvl := range ctx.Levels {
-					item := lvl
-					filled := activeIdx >= 0 && i <= activeIdx
-					selected := i == activeIdx
-					barH := float32(12) + float32(i)*float32(18)/float32(max(1, n-1))
+			activeIndex := ui.NewMemo(func() int {
+				cur := read()
+				id := cur.SelectedID
+				if cur.SelectedIDFunc != nil {
+					id = cur.SelectedIDFunc()
+				}
+				return slices.IndexFunc(cur.Levels, func(level slider.ReasoningLevel) bool { return level.ID == id })
+			})
+			// Each step stacks a bottom-aligned bar lane over a fixed label lane, so
+			// rising bars share one baseline and every label sits on one line.
+			ui.Column().Style(style.Width(style.Fill)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Start), style.Height(slider.ReasoningBarTotalHeight)).Children(func() {
+					n := len(ctx.Levels)
+					for i, lvl := range ctx.Levels {
+						item := lvl
+						selected := func() bool { return activeIndex.Get() == i }
+						barH := float32(12) + float32(i)*float32(18)/float32(max(1, n-1))
 
-					c.Key("custom-step-" + item.ID)
-					btn := ui.ButtonBase(c).
-						Grow(1).MinWidth(0).Height(slider.ReasoningBarTotalHeight).
-						Column().AlignItems(ui.Center).Justify(ui.Start).Gap(slider.ReasoningBarGap).
-						Radius(6).Background(ui.Transparent).Disabled(ctx.Disabled).AccessSelected(selected).
-						Label(item.Label)
-					if !ctx.Disabled {
-						btn.Cursor(ui.CursorPointer)
-						if btn.Hovered() {
-							btn.Background(t.SurfaceHover)
-						}
-						btn.OnClick(func() {
-							if ctx.OnSelect != nil {
-								ctx.OnSelect(item.ID)
+						btn := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("custom-step-"+item.ID).
+							Style(style.Grow(1), style.MinWidth(0), style.Height(slider.ReasoningBarTotalHeight), style.Direction(style.Vertical), style.Align(style.Center), style.Justify(style.Start), style.Gap(slider.ReasoningBarGap), style.Radius(6), style.Background(style.Transparent)).Disabled(func() bool { return read().Disabled }).AccessSelected(selected).
+							Label(item.Label)
+						btn.Style(style.Cursor(style.CursorPointer), style.Hover(style.Background(style.Palette.SurfaceHover)))
+						composerAction(btn, func() {
+							cur := read()
+							if cur.Model.ID == model && !cur.Disabled && cur.OnSelect != nil {
+								cur.OnSelect(item.ID)
 							}
+						})
+						btn.Children(func() {
+							bar := func() style.Color {
+								barColor := style.Palette.Border.Alpha(0.6)
+								idx := activeIndex.Get()
+								if i <= idx {
+									isUltra := ctx.Levels[idx].Ultra
+									switch {
+									case item.Ultra || isUltra:
+										barColor = style.RGB(152, 89, 239)
+									case read().Fast:
+										barColor = style.RGB(2, 133, 255)
+									default:
+										barColor = style.RGB(14, 143, 255)
+									}
+								}
+								return barColor
+							}
+							ui.Column().Style(style.Width(style.Fill), style.Height(slider.ReasoningBarControlHeight), style.Padding(0, 4, 3, 4), style.Justify(style.End)).Children(func() {
+								ui.Box().Style(style.Width(style.Fill), style.Height(barH), style.Radius(4), style.Background(bar)).AccessHidden(true)
+							})
+							lbl := item.ShortLabel
+							if lbl == "" {
+								lbl = item.Label
+							}
+							lblColor := func() style.Color {
+								if !selected() {
+									return style.Palette.TextMuted
+								}
+								if item.Ultra {
+									return style.LightDark(style.RGB(152, 89, 239), style.RGB(189, 164, 255))
+								}
+								return style.Palette.Text
+							}
+							ui.Row().Style(style.Height(slider.ReasoningBarLabelHeight), style.Align(style.Center)).Children(func() {
+								ui.Text(lbl).Style(style.FontSize(10), style.FontWeight(func() style.Weight {
+									if selected() {
+										return 600
+									}
+									return 400
+								}), style.TextColor(lblColor), style.SingleLine(true)).AccessHidden(true)
+							})
 						})
 					}
-					btn.Children(func() {
-						barColor := t.Border.Alpha(0.6)
-						if filled {
-							switch {
-							case item.Ultra || isUltra:
-								barColor = ui.RGB(152, 89, 239)
-							case ctx.Fast:
-								barColor = ui.RGB(2, 133, 255)
-							default:
-								barColor = ui.RGB(14, 143, 255)
-							}
-						}
-						ui.Column(c).FillWidth().Height(slider.ReasoningBarControlHeight).Padding(0, 4, 3, 4).Justify(ui.End).Children(func() {
-							ui.Box(c).FillWidth().Height(barH).Radius(4).Background(barColor).AccessHidden(true)
-						})
-						lbl := item.ShortLabel
-						if lbl == "" {
-							lbl = item.Label
-						}
-						lblColor := t.TextMuted
-						weight := 400
-						if selected {
-							lblColor = t.Text
-							weight = 600
-							if item.Ultra {
-								lblColor = ui.RGB(152, 89, 239)
-								if t.Dark {
-									lblColor = ui.RGB(189, 164, 255)
-								}
-							}
-						}
-						ui.Row(c).Height(slider.ReasoningBarLabelHeight).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, lbl).FontSize(10).FontWeight(weight).TextColor(lblColor).SingleLine().AccessHidden(true)
-						})
-					})
-				}
+				})
 			})
 		})
 	}
 }
 
 func (d *composerExecutionSettings) reset() {
+	first := d.selection == nil
+	if first {
+		d.selection = ui.NewSignal(0)
+		d.effortChange = ui.NewSignal(0)
+	}
 	*d = composerExecutionSettings{
+		selection: d.selection, effortChange: d.effortChange,
 		Provider: "codex", Permission: "auto-review", Model: "gpt-6.2-sol",
 		Effort: "xhigh", Speed: "standard", Favorites: map[string]bool{
 			"gpt-6.2-sol": true, "claude-opus-5-5": true,
 			"gu/gemini-4-neon": true, "gu/gemini-4-carbon": true, "kimi-code/k3.1-pro": true,
 		},
+	}
+	if !first {
+		d.selection.Notify()
+		d.effortChange.Notify()
 	}
 }
 
@@ -696,17 +725,9 @@ func executionChangeFeedback(locale, label, value string) string {
 	return galleryText(locale, "composerToolbarFeedbackSelector", map[string]any{"field": label, "value": value})
 }
 
-func (d *composerExecutionSettings) options(c *ui.Context, locale string, onChange func(string, string, string)) composer.ExecutionOptions {
+func (d *composerExecutionSettings) options(locale string, onChange func(string, string, string)) composer.ExecutionOptions {
+	d.selection.Get()
 	models := composerToolbarExecutionModels(locale, d.Favorites)
-	if c != nil {
-		codex := composer.CodexLevelRenderer(c)
-		models = slices.Clone(models)
-		for i := range models {
-			if len(models[i].SupportedSpeeds) > 0 {
-				models[i].RenderLevel = codex
-			}
-		}
-	}
 	model := func(id string) composer.ExecutionModel {
 		for _, model := range models {
 			if model.ID == id {
@@ -715,9 +736,13 @@ func (d *composerExecutionSettings) options(c *ui.Context, locale string, onChan
 		}
 		return composer.ExecutionModel{}
 	}
-	active := model(d.Model)
-	d.selectModel(active)
 	changed := func(field, label, value string) {
+		if field != "effort" {
+			defer d.selection.Notify()
+		}
+		if field == "model" || field == "effort" {
+			defer d.effortChange.Notify()
+		}
 		if onChange != nil {
 			onChange(field, label, value)
 		}
@@ -736,8 +761,9 @@ func (d *composerExecutionSettings) options(c *ui.Context, locale string, onChan
 		},
 		OnToggleFavorite: func(modelID string) {
 			d.Favorites[modelID] = !d.Favorites[modelID]
+			d.selection.Notify()
 		},
-		Effort: d.Effort,
+		Effort: d.Effort, EffortFunc: func() string { d.effortChange.Get(); return d.Effort },
 		OnEffortChange: func(id string) {
 			d.Effort = id
 			changed("effort", composerToolbarCopy(locale, "FieldEffort"), id)
@@ -769,9 +795,10 @@ func (d *composerExecutionSettings) options(c *ui.Context, locale string, onChan
 	}
 }
 
-func (d *composerToolbarDemo) executionOptions(c *ui.Context, locale string) composer.ExecutionOptions {
-	return d.composerExecutionSettings.options(c, locale, func(field, label, value string) {
+func (d *composerToolbarDemo) executionOptions(locale string) composer.ExecutionOptions {
+	return d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
+		d.receipt.Notify()
 	})
 }
 
@@ -861,27 +888,45 @@ func composerDemoModelUsageRemaining(modelID string) (float64, bool) {
 }
 
 func (d *composerToolbarDemo) pauseCompaction(now time.Time) {
+	if d.cancelCompaction != nil {
+		d.cancelCompaction()
+		d.cancelCompaction = nil
+	}
 	if d.Compaction.Phase == meter.ContextCompactionRunning {
 		d.compactClock.now(now, false)
 	}
 }
 
-func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string, active bool) {
-	if d.Compaction.Phase != meter.ContextCompactionRunning {
-		return
-	}
-	active = active && !c.WindowHidden()
-	now := d.compactClock.now(c.Now(), active)
-	if !active {
-		return
-	}
-	if d.CompactDue.IsZero() {
-		d.CompactDue = now.Add(contextPercentCompactDelay)
-	}
-	if remaining := d.CompactDue.Sub(now); remaining > 0 {
-		c.After(remaining)
-		return
-	}
+func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
+	c := ui.Current()
+	ui.Watch(c.Locale, func(locale, _ string) { d.localizeContext(locale) })
+	visible := stage.InView(ui.InViewOptions{})
+	ui.OnCleanup(func() { d.pauseCompaction(c.Now()) })
+	ui.Watch(func() bool {
+		d.compactChanged.Get()
+		return d.Compaction.Phase == meter.ContextCompactionRunning && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+	}, func(active, _ bool) {
+		if !active || d.closed {
+			d.pauseCompaction(c.Now())
+			return
+		}
+		now := d.compactClock.now(c.Now(), true)
+		d.cancelCompaction = c.After(max(0, d.CompactDue.Sub(now)), func() {
+			d.cancelCompaction = nil
+			if d.closed || c.WindowHidden().Peek() || !c.WindowActive().Peek() || !visible.Peek() || d.Compaction.Phase != meter.ContextCompactionRunning {
+				return
+			}
+			d.finishCompaction(c.Locale())
+			if done != nil {
+				done()
+			}
+		})
+	})
+}
+
+func (d *composerToolbarDemo) finishCompaction(locale string) {
+	defer d.compactChanged.Notify()
+	defer d.receipt.Notify()
 	d.CompactDue = time.Time{}
 	d.compactClock = stageClock{}
 	if d.Context != nil {
@@ -902,7 +947,8 @@ func (d *composerToolbarDemo) advanceCompaction(c *ui.Context, locale string, ac
 	})
 }
 
-func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
+func (d *composerToolbarDemo) startCompaction(locale string) {
+	c := ui.Current()
 	if d.Context == nil || d.Compaction.Phase == meter.ContextCompactionRunning {
 		return
 	}
@@ -955,7 +1001,7 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
 		SummaryCategoryID: "summary",
 	}
-	d.compactClock = stageClock{}
+	d.compactClock = stageClock{pausedAt: c.Now()}
 	d.CompactDue = c.Now().Add(contextPercentCompactDelay)
 	d.CompactFrom = from
 	d.CompactTo = nextPct
@@ -963,20 +1009,17 @@ func (d *composerToolbarDemo) startCompaction(c *ui.Context, locale string) {
 	d.CompactNext = next
 	d.LastAction = "context-compacting"
 	d.LastDetail = composerToolbarCopy(locale, "FeedbackCompacting")
-	if !c.WindowHidden() {
-		c.After(contextPercentCompactDelay)
-	}
+
+	d.compactChanged.Notify()
+	d.receipt.Notify()
 }
 
-func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, compactPreview bool) {
+func (s *State) renderComposerToolbar(d *composerToolbarDemo, compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.seed(locale)
-	active := s.stageActive(c)
-	if compactPreview {
-		active = s.previewStageActive(c)
-	}
-	d.advanceCompaction(c, locale, active)
 	onPlanChange := func(on bool) {
+		defer d.receipt.Notify()
 		d.LastAction = "plan"
 		stateWord := composerCopy(locale, "PlanOff")
 		if on {
@@ -988,127 +1031,144 @@ func (s *State) renderComposerToolbar(c *ui.Context, d *composerToolbarDemo, com
 		})
 	}
 
-	rem, remKnown := composerDemoModelUsageRemaining(d.Model)
-	opts := composer.Options{
-		SendModeVisibility: composer.SendModeHidden,
-		Placeholder:        composerToolbarCopy(locale, "Placeholder"),
-		MinLines:           2,
-		MaxLines:           6,
-		UsageBorder:        usageBorderOptionsForMode(d.UsageBorderMode, rem, remKnown),
-		PlanTint:           planTintOptionForEnabled(d.PlanCardTint),
-		Attachments:        composer.AttachmentOptions{Enabled: true, Files: d.Files},
-		Completion: composer.CompletionOptions{
-			Items:      append(composerWorkspaceItems(locale), composerPlanCommand(locale)),
-			Categories: composerCompletionCategories(locale),
-			OnCommand: func(item composer.CompletionItem, _ string) {
-				if item.ID == "cmd-plan" {
-					d.Composer.PlanMode = !d.Composer.PlanMode
-					onPlanChange(d.Composer.PlanMode)
-				}
-			},
-		},
-		Toolbar: composer.ToolbarOptions{
-			Actions: composerContextActions(locale, s.Dropzones.pick != nil),
-			OnAction: func(id string) {
-				if id == "add-files" {
-					s.pickComposerFiles(c, d)
-				}
-			},
-			OnPinnedChange: func(pinned []string) {
-				joined := strings.Join(pinned, ", ")
-				if joined == "" {
-					joined = composerToolbarCopy(locale, "None")
-				}
-				d.LastAction = "pinned"
-				d.LastDetail = galleryText(locale, "composerToolbarFeedbackPinned", map[string]any{
-					"pinned": joined,
-				})
-			},
-			Execution: d.executionOptions(c, locale),
-			Context: composer.ContextOptions{
-				State:        d.Context,
-				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
-				ReserveLabel: windowCopy(locale, "Reserve"),
-				Compaction:   d.Compaction,
-				Read: func(r meter.ContextRead) {
-					target := r.Category
-					if target == "" {
-						target = composerToolbarCopy(locale, "ContextFull")
+	options := func() composer.Options {
+		d.compactChanged.Get()
+		rem, remKnown := composerDemoModelUsageRemaining(d.Model)
+		opts := composer.Options{
+			SendModeVisibility: composer.SendModeHidden,
+			Placeholder:        composerToolbarCopy(locale, "Placeholder"),
+			MinLines:           2,
+			MaxLines:           6,
+			UsageBorder:        usageBorderOptionsForMode(d.UsageBorderMode.Get(), rem, remKnown),
+			PlanTint:           planTintOptionForEnabled(d.PlanCardTint.Get()),
+			Attachments:        composer.AttachmentOptions{Enabled: true, Files: d.Files},
+			OnEditor:           d.bindPicker,
+			DraftBox:           composer.DraftBoxOptions{OnSlotChange: func(int) { d.picker = nil }},
+			Completion: composer.CompletionOptions{
+				Items:      append(composerWorkspaceItems(locale), composerPlanCommand(locale)),
+				Categories: composerCompletionCategories(locale),
+				OnCommand: func(item composer.CompletionItem, _ string) {
+					if item.ID == "cmd-plan" {
+						d.Composer.PlanMode = !d.Composer.PlanMode
+						d.Composer.Refresh()
+						onPlanChange(d.Composer.PlanMode)
 					}
-					d.LastAction = "context-read"
-					d.LastDetail = galleryText(locale, "composerToolbarFeedbackContext", map[string]any{
-						"target": target,
+				},
+			},
+			Toolbar: composer.ToolbarOptions{
+				Actions: composerContextActions(locale, s.Dropzones.pick != nil),
+				OnAction: func(id string) {
+					if id == "add-files" {
+						s.pickComposerFiles(d)
+					}
+				},
+				OnPinnedChange: func(pinned []string) {
+					defer d.receipt.Notify()
+					joined := strings.Join(pinned, ", ")
+					if joined == "" {
+						joined = composerToolbarCopy(locale, "None")
+					}
+					d.LastAction = "pinned"
+					d.LastDetail = galleryText(locale, "composerToolbarFeedbackPinned", map[string]any{
+						"pinned": joined,
 					})
 				},
-				OnCompact: func() { d.startCompaction(c, locale) },
+				Execution: d.executionOptions(locale),
+				Context: composer.ContextOptions{
+					State:        d.Context,
+					Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
+					ReserveLabel: windowCopy(locale, "Reserve"),
+					Compaction:   d.Compaction,
+					Read: func(r meter.ContextRead) {
+						defer d.receipt.Notify()
+						target := r.Category
+						if target == "" {
+							target = composerToolbarCopy(locale, "ContextFull")
+						}
+						d.LastAction = "context-read"
+						d.LastDetail = galleryText(locale, "composerToolbarFeedbackContext", map[string]any{
+							"target": target,
+						})
+					},
+					OnCompact: func() { d.startCompaction(locale) },
+				},
 			},
-		},
-		OnPlanModeChange: onPlanChange,
-		OnSubmit: func(ev composer.SubmitEvent) {
-			d.Composer.ClearDraft()
-			d.Files.Clear()
-			d.LastAction = "submitted"
-			d.LastDetail = galleryText(locale, "composerToolbarFeedbackSubmitted", map[string]any{
-				"files": fmt.Sprint(len(ev.Attachments)),
-				"text":  ev.Text,
-			})
-		},
-	}
+			OnPlanModeChange: onPlanChange,
+			OnSubmit: func(ev composer.SubmitEvent) {
+				defer d.receipt.Notify()
+				d.picker = nil
+				d.Composer.ClearDraft()
+				d.Files.Clear()
+				d.LastAction = "submitted"
+				d.LastDetail = galleryText(locale, "composerToolbarFeedbackSubmitted", map[string]any{
+					"files": fmt.Sprint(len(ev.Attachments)),
+					"text":  ev.Text,
+				})
+			},
+		}
 
+		if compactPreview {
+			opts.MinLines = 1
+			opts.MaxLines = 2
+			opts.DisableExpand = true
+
+			return opts
+		}
+		opts.MaxWidth = composerAttachmentsWidth
+		if d.WidthKey.Get() == "narrow" {
+			opts.MaxWidth = 360
+		}
+		return opts
+	}
+	key := "composer-toolbar-live"
 	if compactPreview {
-		opts.MinLines = 1
-		opts.MaxLines = 2
-		opts.DisableExpand = true
-		c.Key("composer-toolbar-preview")
-		composer.Composer(c, &d.Composer, opts)
-		return
+		key = "composer-toolbar-preview"
 	}
-
-	opts.MaxWidth = composerAttachmentsWidth
-	if d.WidthKey == "narrow" {
-		opts.MaxWidth = 360
-	}
-	c.Key("composer-toolbar-live")
-	composer.Composer(c, &d.Composer, opts)
+	stage := composer.Composer(&d.Composer, composer.Options{OptionsFunc: options}).Key(key)
+	d.bindCompaction(stage, nil)
 }
 
 func composerToolbarUsageSnippet() string {
-	return `composer.Composer(c, state, composer.Options{
-	UsageBorder: composer.UsageBorderOptions{
-		Enabled:   true,
-		Remaining: shortestWindowRemaining(model),
-		Style:     composer.UsageBorderMonochrome,
+	return `composer.Composer(state, composer.Options{
+	OptionsFunc: func() composer.Options {
+		return composer.Options{
+			UsageBorder: composer.UsageBorderOptions{
+				Enabled:   true,
+				Remaining: shortestWindowRemaining(model.Get()),
+				Style:     composer.UsageBorderMonochrome,
+			},
+			Completion:  composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
+			Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
+			Toolbar: composer.ToolbarOptions{
+				Actions: []composer.ToolbarAction{
+					{ID: "add-files", Label: "Add images or files", Icon: icons.Paperclip()},
+					{ID: "add-folder", Label: "Reference a folder", Completion: composer.TriggerMention, CompletionCategory: "folder"},
+					{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
+					{ID: "commands", Label: "Commands", Shortcut: "/", Completion: composer.TriggerCommand},
+					{ID: "skills", Label: "Skills", Shortcut: "$", Completion: composer.TriggerSkill},
+					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
+				},
+				OnAction:       handleAction,
+				OnPinnedChange: savePinnedIDs,
+				Execution: composer.ExecutionOptions{
+					Providers:          providers,
+					Models:             models,
+					ModelID:            model.Get(),
+					OnModelChange:      setModel,
+					OnToggleFavorite:   toggleFav,
+					EffortFunc:         effort.Get,
+					OnEffortChange:     setEffort,
+					Speed:              speed.Get(),
+					OnSpeedChange:      setSpeed,
+					Permissions:        permissions,
+					PermissionID:       perm.Get(),
+					OnPermissionChange: setPerm,
+				},
+				Context: composer.ContextOptions{State: ctxState, Buffer: reserveBuf, Read: openContext, OnCompact: compactContext},
+			},
+			OnSubmit: handleSubmit,
+		}
 	},
-	Completion:  composer.CompletionOptions{Items: workspaceItems, OnCommand: applyCommand},
-	Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
-	Toolbar: composer.ToolbarOptions{
-		Actions: []composer.ToolbarAction{
-			{ID: "add-files", Label: "Add images or files", Icon: icons.Paperclip()},
-			{ID: "add-folder", Label: "Reference a folder", Completion: composer.TriggerMention, CompletionCategory: "folder"},
-			{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
-			{ID: "commands", Label: "Commands", Shortcut: "/", Completion: composer.TriggerCommand},
-			{ID: "skills", Label: "Skills", Shortcut: "$", Completion: composer.TriggerSkill},
-			{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Toggle: true, Pinnable: true, IsPlanMode: true},
-		},
-		OnAction:       handleAction,
-		OnPinnedChange: savePinnedIDs,
-		Execution: composer.ExecutionOptions{
-			Providers:          providers,
-			Models:             models,
-			ModelID:            model,
-			OnModelChange:      setModel,
-			OnToggleFavorite:   toggleFav,
-			Effort:             effort,
-			OnEffortChange:     setEffort,
-			Speed:              speed,
-			OnSpeedChange:      setSpeed,
-			Permissions:        permissions,
-			PermissionID:       perm,
-			OnPermissionChange: setPerm,
-		},
-		Context: composer.ContextOptions{State: ctxState, Buffer: reserveBuf, Read: openContext, OnCompact: compactContext},
-	},
-	OnSubmit: handleSubmit,
 })`
 }
 
@@ -1122,56 +1182,53 @@ func (s *State) composerToolbarSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: composerToolbarCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				d.seed(c.Locale())
-				s.renderComposerToolbar(c, d, false)
+			Preview: func(_ float32) {
+				s.renderComposerToolbar(d, false)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.End).Gap(16).Children(func() {
-					c.Key("toolbar-width")
-					ui.Column(c).Gap(6).Children(func() {
-						ui.Text(c, composerCopy(locale, "WidthLabel")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.WidthKey, []segmented.SegmentOption{
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.End), style.Gap(16)).Children(func() {
+					ui.Column().Key("toolbar-width").Style(style.Gap(6)).Children(func() {
+						ui.Text(composerCopy(locale, "WidthLabel")).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+						segmented.Segmented(d.WidthKey, []segmented.SegmentOption{
 							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
 							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
 						}, segmented.Options{
-							Label:    composerCopy(locale, "WidthLabel"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
+							Label: composerCopy(locale, "WidthLabel"),
+							Size:  button.Small,
 						})
 					})
 
-					c.Key("toolbar-usage-border")
-					ui.Column(c).Gap(6).Children(func() {
-						ui.Text(c, composerSettingsCopy(locale, "UsageBorderTitle")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.UsageBorderMode, []segmented.SegmentOption{
+					ui.Column().Key("toolbar-usage-border").Style(style.Gap(6)).Children(func() {
+						ui.Text(composerSettingsCopy(locale, "UsageBorderTitle")).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+						segmented.Segmented(d.UsageBorderMode, []segmented.SegmentOption{
 							{ID: "off", Label: composerSettingsCopy(locale, "UsageBorderOff")},
 							{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
 							{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
 						}, segmented.Options{
-							Label:    composerSettingsCopy(locale, "UsageBorderTitle"),
-							Size:     button.Small,
-							OnChange: func(string) { c.After(0) },
+							Label: composerSettingsCopy(locale, "UsageBorderTitle"),
+							Size:  button.Small,
 						})
 					})
 
-					c.Key("toolbar-plan-tint")
-					ui.Row(c).Height(button.Small.Height()).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, composerSettingsCopy(locale, "PlanTintTitle")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine()
-						c.Key("toolbar-plan-tint-switch")
-						toggle.Switch(c, &d.PlanCardTint, toggle.SwitchOptions{
+					ui.Row().Key("toolbar-plan-tint").Style(style.Height(button.Small.Height()), style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(composerSettingsCopy(locale, "PlanTintTitle")).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+
+						toggle.Switch(d.PlanCardTint, toggle.SwitchOptions{
 							Label: composerSettingsCopy(locale, "PlanTintTitle"),
-						})
+						}).Key("toolbar-plan-tint-switch")
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				ui.Text(c, d.feedback(c.Locale())).
-					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			Feedback: func() {
+				c := ui.Current()
+
+				ui.Text(func() string { d.receipt.Get(); return d.feedback(c.Locale()) }).
+					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: composerToolbarUsageSnippet(),
@@ -1195,8 +1252,8 @@ func composerToolbarCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerToolbarSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.composerToolbarSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.composerToolbarSections(), d.ContentWidth)
 		},
 	}
 }

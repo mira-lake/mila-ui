@@ -41,7 +41,7 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 		return func() { stopped++ }
 	}
 	s.RestoreBrowserLocation("#components/Recorder-02")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	d := &s.Recorders.Forms[1]
 	flush := func() {
 		for len(queue) > 0 {
@@ -51,27 +51,27 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 		}
 		tt.Frame()
 	}
-	if !d.Microphone {
+	if !d.Microphone.Peek() {
 		t.Fatal("web-capable detail must offer real input by default")
 	}
 	mustClick(t, tt, "开始录音")
-	if opened != 1 || !d.input.pending || d.Phase != recorder.Idle {
+	if opened != 1 || !d.input.pending.Peek() || d.phase() != recorder.Idle {
 		t.Fatal("permission request must precede the recording phase")
 	}
 	callbacks.ready()
 	flush()
-	if d.Phase != recorder.Recording || d.input.pending {
+	if d.phase() != recorder.Recording || d.input.pending.Peek() {
 		t.Fatal("ready input did not open the recorder")
 	}
 	callbacks.level(.72)
 	flush()
-	if d.Samples[55] != .72 {
+	if d.Samples.Peek()[55] != .72 {
 		t.Fatal("real amplitude was overwritten by the simulated signal")
 	}
 	callbacks.level(.91) // Already queued when Finish releases capture.
 	mustClick(t, tt, "完成录音")
 	flush()
-	if stopped != 1 || d.Phase != recorder.Idle || d.Samples[55] != .72 {
+	if stopped != 1 || d.phase() != recorder.Idle || d.Samples.Peek()[55] != .72 {
 		t.Fatal("finish must release input immediately and reject queued levels")
 	}
 	tt.Advance(time.Second)
@@ -79,13 +79,13 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 	mustClick(t, tt, "取消等待")
 	callbacks.ready() // Browser permission granted after cancellation.
 	flush()
-	if d.Phase != recorder.Idle || stopped != 2 {
+	if d.phase() != recorder.Idle || stopped != 2 {
 		t.Fatal("late permission completion reopened cancelled capture")
 	}
 	mustClick(t, tt, "开始录音")
 	callbacks.failed("MicDenied")
 	flush()
-	if d.Last != "MicDenied" || d.input.pending || stopped != 3 {
+	if d.Last.Peek() != "MicDenied" || d.input.pending.Peek() || stopped != 3 {
 		t.Fatal("permission failure did not settle and release its request")
 	}
 	mustClick(t, tt, "开始录音")
@@ -93,7 +93,7 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 	flush()
 	s.RestoreBrowserLocation("#components/Button-01")
 	flush()
-	if stopped != 4 || d.Phase != recorder.Idle {
+	if stopped != 4 || d.phase() != recorder.Idle {
 		t.Fatal("leaving the example retained microphone capture")
 	}
 	s.RestoreBrowserLocation("#components/Recorder-02")
@@ -102,7 +102,46 @@ func TestRecorderLiveMicrophoneLifecycle(t *testing.T) {
 	s.Close()
 	callbacks.ready()
 	flush()
-	if stopped != 5 || d.Phase != recorder.Idle {
+	if stopped != 5 || d.phase() != recorder.Idle {
 		t.Fatal("closed window accepted late microphone readiness")
+	}
+}
+
+func TestRecorderSynchronousInputAndLateReady(t *testing.T) {
+	var d recorderDemo
+	d.seed()
+	d.Microphone.Set(true)
+	stopped := 0
+	var old microphoneCallbacks
+	d.input = &recorderInput{
+		publish: func(fn func()) { fn() },
+		pending: ui.NewSignal(false),
+		open: func(cb microphoneCallbacks) func() {
+			old = cb
+			cb.failed("MicDenied")
+			return func() { stopped++ }
+		},
+	}
+	tt := newGalleryTester(t, func() { renderRecorder(&d) }, 500, 160)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Start recording")
+	if d.Last.Peek() != "MicDenied" || stopped != 1 || d.pending() {
+		t.Fatal("synchronous failure left a live capture")
+	}
+	d.input.open = func(cb microphoneCallbacks) func() {
+		cb.ready()
+		cb.level(.5)
+		return func() { stopped++ }
+	}
+	mustClick(t, tt, "Start recording")
+	old.ready()
+	old.level(.9)
+	tt.Advance(time.Second)
+	if d.phase() != recorder.Recording || d.Samples.Peek()[55] != .5 || !tt.HasText("0:01") {
+		t.Fatal("new microphone lost its clock or level")
+	}
+	tt.SetWindowHidden(true)
+	if stopped != 2 || d.phase() != recorder.Idle || tt.Timers() != 0 {
+		t.Fatalf("hidden microphone stopped=%d phase=%v timers=%d", stopped, d.phase(), tt.Timers())
 	}
 }

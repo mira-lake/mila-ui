@@ -3,27 +3,33 @@ package gallery
 import (
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 // newGalleryRouteTester keeps one text system warm. Each case mounts a
 // fresh gallery under its own key.
-func newGalleryRouteTester(width, height int) (*ui.Tester, func(string, func(*ui.Context)) func()) {
-	var key string
-	var view func(*ui.Context)
-	tt := ui.NewTester(func(c *ui.Context) {
-		if view != nil {
-			c.Key(key)
-			ui.Box(c).Fill().Children(func() { view(c) })
-		}
+func newGalleryRouteTester(t testing.TB, width, height float32) (*ui.Tester, func(string, func()) func()) {
+	t.Helper()
+	type route struct {
+		key  string
+		view func()
+	}
+	current := ui.NewSignal[*route](nil)
+	tt := newGalleryTester(t, func() {
+		ui.DynamicOn(current.Get, func(r *route) {
+			if r != nil {
+				ui.Box().Key(r.key).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(r.view)
+			}
+		})
 	}, width, height)
-	return tt, func(caseKey string, caseView func(*ui.Context)) func() {
-		key, view = caseKey, caseView
+	return tt, func(key string, view func()) func() {
+		current.Set(&route{key, view})
 		tt.Frame()
 		return func() {
-			view = nil
+			current.Set(nil)
 			tt.Frame()
-			tt.Move(-1, -1)
+			tt.MoveTo(ui.Point{X: -1, Y: -1})
 		}
 	}
 }
@@ -35,7 +41,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 	ids = append(ids, textDiffIDs...)
 	ids = append(ids, inlineEditIDs...)
 	ids = append(ids, annotationIDs...)
-	tt, mount := newGalleryRouteTester(1440, 1000)
+	tt, mount := newGalleryRouteTester(t, 1440, 1000)
 	for _, id := range ids {
 		t.Run(id, func(t *testing.T) {
 			s := New()
@@ -49,7 +55,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				if err := tt.Click(moduleLabel); err != nil {
 					// Deep variants inside a large module may have been revealed below the
 					// module header; scroll back to the top of the sidebar before clicking it.
-					s.NavScroll.Y = 0
+					s.NavScroll.ScrollTo(0, 0)
 					tt.Frame()
 					if err := tt.Click(moduleLabel); err != nil {
 						t.Fatal(err)
@@ -58,7 +64,7 @@ func TestNativeExampleDetailModuleRoundTrips(t *testing.T) {
 				if s.Mode != "module" {
 					t.Fatal("module row did not navigate")
 				}
-				s.activeContentsState().Pending = id
+				s.activeContentsState().jump(id)
 				tt.Frame()
 				if !tt.HasText(displayName("zh-Hans", entry)) {
 					t.Fatal("module lost its form")
@@ -104,7 +110,7 @@ func TestNativeModuleOwnersAreLazyAndSeparate(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/module/" + family)
-			ui.NewTester(s.View, 1440, 1000)
+			newGalleryTester(t, s.View, 1440, 1000)
 			for i, d := range s.MarkdownReaders.Modules {
 				if s.MarkdownReaders.Forms[i] != nil || s.MarkdownReaders.Previews[i] != nil {
 					t.Fatal("module constructed unrelated markdown owners")
@@ -174,7 +180,7 @@ func TestBrowserDateExampleSlots(t *testing.T) {
 	checkSlots()
 
 	s.RestoreBrowserLocation("#components?q=" + date.Code)
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	calendars.Previews[3] = s.Calendars.Previews[3]
 	if calendars.Previews[3] == nil || calendars.Previews[3] == calendars.Modules[3] {
 		t.Fatal("calendar preview needs its own state")
@@ -192,20 +198,20 @@ func TestBrowserDateExampleSlots(t *testing.T) {
 	checkSlots()
 
 	form := s.Calendars.Forms.at(3)
-	form.Field.Open = true
+	form.Field.SetOpen(true)
 	calendars.Forms[3] = form
 	visit("#components/" + date.Code)
-	if !form.Field.Open || form == calendars.Modules[3] || form == calendars.Previews[3] {
+	if !form.Field.Open() || form == calendars.Modules[3] || form == calendars.Previews[3] {
 		t.Fatal("calendar form lost its preset or shared state")
 	}
 	checkSlots()
 	other := s.DateReels.Forms.at(2)
-	other.MinuteStep = 20
+	other.MinuteStep.Set(20)
 	reels.Forms[2] = other
 	visit("#components/" + reel.Code)
 	visit("#components/" + date.Code)
 	visit("#components/" + reel.Code)
-	if other.MinuteStep != 20 || other == reels.Modules[2] || other == reels.Previews[2] {
+	if other.MinuteStep.Peek() != 20 || other == reels.Modules[2] || other == reels.Previews[2] {
 		t.Fatal("date reel form lost its preset or shared state")
 	}
 	checkSlots()
@@ -216,7 +222,7 @@ func TestBrowserDateExampleSlots(t *testing.T) {
 }
 
 func TestAllModulesDetailRoundTrips(t *testing.T) {
-	tt, mount := newGalleryRouteTester(1440, 1000)
+	tt, mount := newGalleryRouteTester(t, 1440, 1000)
 	for _, entry := range Catalog() {
 		if entry.Legacy || entry.NavigationGroup == "" || entry.NavigationModule == "" {
 			continue
@@ -228,14 +234,69 @@ func TestAllModulesDetailRoundTrips(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			if entry.Code == "DatePicker-01" {
-				s.Calendars.Forms.at(3).Field.Open = true
+				s.Calendars.Forms.at(3).Field.SetOpen(true)
 			}
-			defer mount(entry.Code, s.View)()
 			defer s.Close()
+			defer mount(entry.Code, s.View)()
+			checkDetail := func() {
+				t.Helper()
+				if s.Mode != "" || s.Page != entry.Index || !s.Browser.DetailBuilt || !s.Browser.detailBody.Valid() || !tt.HasText(entry.Code) {
+					t.Fatalf("expected mounted detail %s, got mode=%q page=%d", entry.Code, s.Mode, s.Page)
+				}
+			}
+			checkDetail()
 			s.RestoreBrowserLocation("#components/module/" + slug)
 			tt.Frame()
+			if s.Mode != "module" || s.Browser.lastRenderedModule != modKey || len(s.moduleDocumentState(modKey).moduleSections) == 0 {
+				t.Fatalf("%s did not mount module %q", entry.Code, modKey)
+			}
 			s.RestoreBrowserLocation("#components/" + entry.Code)
 			tt.Frame()
+			checkDetail()
 		}()
+	}
+}
+
+func TestStandaloneDirectoryTracksNavigation(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	first, _ := LookupCatalogCode("Working-01")
+	next, _ := LookupCatalogCode("Working-02")
+	s.Page, s.Mode = first.Index, ""
+	tt := newGalleryTester(t, s.View, 600, 1024)
+	tt.SetLocale("en")
+	directory := galleryText("en", "shellDirectory")
+	check := func(label, want string) {
+		t.Helper()
+		item, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+		if !ok || item.Offscreen || item.Value != want {
+			t.Fatalf("%s selection = %q, want %q", label, item.Value, want)
+		}
+	}
+	check(directory, first.Name)
+	scroll := s.Scroll[first.Index]
+	scroll.ScrollTo(0, scroll.MaxY())
+	tt.Frame()
+	mustClick(t, tt, stateCopy("en", "OpenExample"))
+	check(directory, next.Name)
+	mustClick(t, tt, directory)
+	for _, entry := range Catalog() {
+		if entry.Index > next.Index && entry.Index <= first.Index {
+			tt.Key(0, ui.KeyDown)
+		}
+	}
+	tt.Key(0, ui.KeyEnter)
+	if s.Page != first.Index {
+		t.Fatal("directory did not navigate back to the first example")
+	}
+	tt.Resize(1280, 900)
+	for _, category := range []string{first.Category, ""} {
+		s.Category = category
+		s.routeChanged()
+		tt.Frame()
+		if category == "" {
+			category = "全部分类"
+		}
+		check(galleryText("en", "shellCategoryFilter"), catalogCategoryLabel("en", category))
 	}
 }

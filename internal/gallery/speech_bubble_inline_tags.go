@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -15,16 +16,30 @@ import (
 const speechBubbleInlineTagsID = "speech-bubble-inline-tags"
 
 type speechBubbleInlineDemo struct {
-	Long          bool
-	Queued        bool
-	ReadOnly      bool
-	Expanded      bool
-	HasClick      bool
-	LastKind      speechbubble.InlineTagKind
-	LastLabel     string
-	LastDetail    string
-	InlineTagTint theme.Tint
-	TintEdit      settings.SliderEdit
+	Long, Queued, ReadOnly, Expanded *ui.Signal[bool]
+	LastTag                          *ui.Signal[speechbubble.InlineTag]
+	InlineTagTint                    *ui.Signal[theme.Tint]
+	TintEdit                         settings.SliderEdit
+}
+
+func (d *speechBubbleInlineDemo) init() {
+	if d.Long != nil {
+		return
+	}
+	d.Long, d.Queued, d.ReadOnly, d.Expanded = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	d.LastTag = ui.NewSignal(speechbubble.InlineTag{})
+	d.InlineTagTint = ui.NewSignal(theme.Tint{})
+}
+
+func (d *speechBubbleInlineDemo) previewLines() int {
+	if d.Long.Get() {
+		return 4
+	}
+	return 6
+}
+
+func (d *speechBubbleInlineDemo) tint() theme.Tint {
+	return d.TintEdit.PreviewTint(d.InlineTagTint.Get())
 }
 
 func inlineTagAt(text, token, id string, kind speechbubble.InlineTagKind, detail string) (speechbubble.InlineTag, bool) {
@@ -47,7 +62,7 @@ func speechBubbleInlineSample(locale string, long bool) (string, []speechbubble.
 		text += galleryText(locale, "bubbleInlineLongExtra")
 	}
 	imgToken, pasteToken := "[截图1]", "[粘贴1]"
-	if !strings.HasPrefix(strings.ToLower(locale), "zh") {
+	if _, language, _ := galleryCatalog.Message(locale, "bubbleInlineBody"); language == "en" {
 		imgToken, pasteToken = "[Image #1]", "[Paste #1]"
 	}
 	specs := []struct {
@@ -123,13 +138,9 @@ func speechBubbleInlineMetadata(locale string, queued bool) string {
 }
 
 func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string {
-	text, tags := speechBubbleInlineSample(locale, d.Long)
-	maxW := 640
-	previewLines := 6
-	if d.Long {
-		previewLines = 4
-	}
-	liveTint := d.TintEdit.PreviewTint(d.InlineTagTint)
+	d.init()
+	text, tags := speechBubbleInlineSample(locale, d.Long.Get())
+	queued := d.Queued.Get()
 	var tagLines strings.Builder
 	for _, tag := range tags {
 		fmt.Fprintf(&tagLines, "        {ID: %q, Start: %d, End: %d, Kind: %s, Detail: %q},\n",
@@ -138,12 +149,11 @@ func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string
 	onClickSnippet := `    OnInlineTagClick: func(tag speechbubble.InlineTag) {
         handleInlineTag(tag)
     },`
-	if d.ReadOnly {
+	if d.ReadOnly.Get() {
 		onClickSnippet = "    // OnInlineTagClick omitted: tags stay quiet and read-only."
 	}
 	return fmt.Sprintf(`text := %q
-c.Key("message-inline-tags")
-speechbubble.Bubble(c, speechbubble.Options{
+speechbubble.Bubble(speechbubble.Options{
     Text:          text,
     Metadata:      %q,
     MaxWidth:      %d,
@@ -155,125 +165,115 @@ speechbubble.Bubble(c, speechbubble.Options{
 %s
 })`,
 		text,
-		speechBubbleInlineMetadata(locale, d.Queued),
-		maxW,
-		d.Queued,
-		previewLines,
-		formatTintCodeExpr(liveTint),
+		speechBubbleInlineMetadata(locale, queued),
+		640,
+		queued,
+		d.previewLines(),
+		formatTintCodeExpr(d.tint()),
 		tagLines.String(),
 		onClickSnippet,
 	)
 }
 
-func (s *State) speechBubbleInlineTagsSections() documentDetail {
-	demo := &s.speechBubbleInline
-	if s.Browser.ModuleStageOnly {
-		demo = &s.moduleSpeechBubbleInline
+func (d *speechBubbleInlineDemo) preview(_ float32) {
+	locale := ui.Current().Locale()
+	type sample struct {
+		text string
+		tags []speechbubble.InlineTag
 	}
+	body := ui.NewMemoFunc(func() sample {
+		text, tags := speechBubbleInlineSample(locale, d.Long.Get())
+		return sample{text, tags}
+	}, nil)
+	text := func() string { return body.Get().text }
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
+				TextFunc: text, MetadataFunc: func() string { return speechBubbleInlineMetadata(locale, d.Queued.Get()) },
+				MaxWidth: 640, QueuedFunc: d.Queued.Get, PreviewLinesFunc: d.previewLines, Expanded: d.Expanded,
+				InlineTagsFunc: func() []speechbubble.InlineTag { return body.Get().tags }, InlineTagTintFunc: d.tint,
+				OnInlineTagClickFunc: func() func(speechbubble.InlineTag) {
+					if d.ReadOnly.Get() {
+						return nil
+					}
+					return func(tag speechbubble.InlineTag) {
+						src := text()
+						if tag.Label == "" && tag.Start >= 0 && tag.End <= len(src) && tag.Start < tag.End {
+							tag.Label = src[tag.Start:tag.End]
+						}
+						d.LastTag.Set(tag)
+					}
+				},
+				Actions: func() {
+					button.CopyButton(bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+					})
+				},
+			})
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), theme.Style(func(tok *theme.Tokens) style.Attr {
+				return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(1), style.BorderColor(tok.Border.Subtle))
+			})).Children(func() {
+				ui.Text(func() string {
+					if d.ReadOnly.Get() {
+						return galleryText(locale, "bubbleInlineFeedbackReadOnly")
+					}
+					tag := d.LastTag.Get()
+					if tag.ID == "" {
+						return galleryText(locale, "bubbleInlineFeedbackIdle")
+					}
+					return galleryText(locale, "bubbleInlineFeedbackClicked", map[string]any{"kind": speechBubbleInlineKindLabel(locale, tag.Kind), "label": tag.Label, "detail": tag.Detail})
+				}).Style(style.MinWidth(0), style.LineHeight(1.5), theme.Style(func(tok *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
+				}))
+			})
+		})
+	})
+}
+
+func (d *speechBubbleInlineDemo) settings() {
+	locale := ui.Current().Locale()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16), style.GapY(8)).Children(func() {
+			checkbox.Checkbox(d.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
+			checkbox.Checkbox(d.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
+			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
+		})
+		settings.Section(settings.SectionOptions{
+			Title: galleryText(locale, "bubbleInlineTintSectionTitle"),
+			ModifiedCountFunc: func() int {
+				if d.InlineTagTint.Get().IsSet() {
+					return 1
+				}
+				return 0
+			},
+			OnReset: func() { d.InlineTagTint.Set(theme.Tint{}) },
+		}, func(sc *settings.Scope) {
+			sc.TintRow(&d.TintEdit, d.InlineTagTint, settings.TintRowOptions{
+				Title:       galleryText(locale, "bubbleInlineTintLabel"),
+				Description: galleryText(locale, "bubbleInlineTintDesc"),
+			})
+		})
+	})
+}
+
+func (s *State) speechBubbleInlineTagsSections() documentDetail {
+	d := &s.speechBubbleInline
+	if s.Browser.ModuleStageOnly {
+		d = &s.moduleSpeechBubbleInline
+	}
+	d.init()
 	return documentDetail{
-		Stages: []documentStage{{
-			ID:    "usage",
-			Title: bubbleCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				locale := c.Locale()
-				liveTint := demo.TintEdit.PreviewTint(demo.InlineTagTint)
-				tok := theme.TokensFor(c.Theme())
-				text, tags := speechBubbleInlineSample(locale, demo.Long)
-				previewLines := 6
-				if demo.Long {
-					previewLines = 4
-				}
-				meta := speechBubbleInlineMetadata(locale, demo.Queued)
-				var onClick func(speechbubble.InlineTag)
-				if !demo.ReadOnly {
-					clickedText := text
-					onClick = func(tag speechbubble.InlineTag) {
-						label := tag.Label
-						if label == "" && tag.Start >= 0 && tag.End <= len(clickedText) && tag.Start < tag.End {
-							label = clickedText[tag.Start:tag.End]
-						}
-						demo.HasClick = true
-						demo.LastKind = tag.Kind
-						demo.LastLabel = label
-						demo.LastDetail = tag.Detail
-					}
-				}
-				stage := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center)
-				stage.Children(func() {
-					box := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
-					box.Children(func() {
-						c.Key("inline-bubble")
-						speechbubble.Bubble(c, speechbubble.Options{
-							Text:             text,
-							Metadata:         meta,
-							MaxWidth:         640,
-							Queued:           demo.Queued,
-							PreviewLines:     previewLines,
-							Expanded:         &demo.Expanded,
-							InlineTags:       tags,
-							InlineTagTint:    liveTint,
-							OnInlineTagClick: onClick,
-							Actions: func() {
-								button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
-									Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-								})
-							},
-						})
-						feedbackText := galleryText(locale, "bubbleInlineFeedbackIdle")
-						if demo.ReadOnly {
-							feedbackText = galleryText(locale, "bubbleInlineFeedbackReadOnly")
-						} else if demo.HasClick {
-							feedbackText = galleryText(locale, "bubbleInlineFeedbackClicked", map[string]any{
-								"kind":   speechBubbleInlineKindLabel(locale, demo.LastKind),
-								"label":  demo.LastLabel,
-								"detail": demo.LastDetail,
-							})
-						}
-						c.Key("inline-feedback")
-						ui.Row(c).FillWidth().MinWidth(0).Padding(8, 12).Radius(theme.TokensOf(c).Radius.Control).
-							Background(tok.Surface.Subtle).Border(1, tok.Border.Subtle).Children(func() {
-							ui.Text(c, feedbackText).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary)
-						})
-					})
-				})
-			},
-			Settings: func(c *ui.Context) {
-				locale := c.Locale()
-				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).GapY(8).Children(func() {
-						c.Key("opt-long")
-						checkbox.Checkbox(c, &demo.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
-						c.Key("opt-queued")
-						checkbox.Checkbox(c, &demo.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
-						c.Key("opt-readonly")
-						checkbox.Checkbox(c, &demo.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
-					})
-					modCount := 0
-					if demo.InlineTagTint.IsSet() {
-						modCount = 1
-					}
-					settings.Section(c.Key("inline-tint-section"), settings.SectionOptions{
-						Title:         galleryText(locale, "bubbleInlineTintSectionTitle"),
-						ModifiedCount: modCount,
-						OnReset:       func() { demo.InlineTagTint = theme.Tint{} },
-					}, func(sc *settings.Scope) {
-						sc.TintRow(c.Key("tint-intensity"), &demo.TintEdit, &demo.InlineTagTint, settings.TintRowOptions{
-							Title:       galleryText(locale, "bubbleInlineTintLabel"),
-							Description: galleryText(locale, "bubbleInlineTintDesc"),
-						})
-					})
-				})
-			},
-		}},
-		Code: speechBubbleInlineTagsCode(s.locale, demo),
+		Stages:    []documentStage{{ID: "usage", Title: bubbleCopy(s.locale, "Usage"), Preview: d.preview, Settings: d.settings}},
+		BuildCode: func() string { return speechBubbleInlineTagsCode(s.locale, d) },
 	}
 }
 
-func renderSpeechBubbleInlinePreview(c *ui.Context) {
+func renderSpeechBubbleInlinePreview() {
+	c := ui.Current()
 	locale := c.Locale()
 	text, tags := speechBubbleInlineSample(locale, false)
-	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
-		speechbubble.Bubble(c, speechbubble.Options{
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+		speechbubble.Bubble(speechbubble.Options{
 			Text:         text,
 			Metadata:     bubbleCopy(locale, "Turn"),
 			MaxWidth:     260,
@@ -301,8 +301,8 @@ func speechBubbleInlineTagsCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.speechBubbleInlineTagsSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.speechBubbleInlineTagsSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.speechBubbleInlineTagsSections(), d.ContentWidth)
 		},
 	}
 }

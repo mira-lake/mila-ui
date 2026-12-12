@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -19,19 +20,25 @@ const composerShellID = "composer-shell"
 
 type composerDemo struct {
 	Composer        composer.State
-	StatusKey       string
-	ShortcutKey     string
-	WidthKey        string
-	DraftBoxEnabled bool
-	DraftSlotsKey   string // "2", "3", "4", "6"
-	DraftPreview    bool
+	StatusKey       *ui.Signal[string]
+	ShortcutKey     *ui.Signal[string]
+	WidthKey        *ui.Signal[string]
+	DraftBoxEnabled *ui.Signal[bool]
+	DraftSlotsKey   *ui.Signal[string] // "2", "3", "4", "6"
+	DraftPreview    *ui.Signal[bool]
 	composerVoice
+	receipt    *ui.Signal[int]
 	LastAction string
 	LastEvent  composer.SubmitEvent
 	Seeded     bool
 }
 
 type composerVoice struct {
+	target       *composerDraftRequest
+	editor       *ui.TextAreaElement
+	changed      *ui.Signal[int]
+	stop         func()
+	pausedAt     time.Time
 	VoicePhase   recorder.Phase
 	VoiceStarted time.Time
 	VoiceDoneAt  time.Time
@@ -51,9 +58,11 @@ type composerFamily struct {
 
 func (f *composerFamily) close() {
 	for _, d := range []*composerDemo{&f.Form, &f.Module, &f.Preview} {
+		d.composerVoice.close()
 		d.Composer.Close()
 	}
 	for _, d := range []*composerCompletionDemo{&f.CompletionForm, &f.CompletionModule, &f.CompletionPreview} {
+		d.composerInputPreferences.close()
 		d.Composer.Close()
 	}
 	for _, d := range []*composerAttachmentsDemo{&f.AttachmentsForm, &f.AttachmentsModule, &f.AttachmentsPreview} {
@@ -76,6 +85,50 @@ func (f *composerFamily) close() {
 	}
 }
 
+func composerCaptionSize() style.Attr {
+	return theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) })
+}
+
+// Pointer release follows capture, which may have moved to this action
+// on a secondary press. Keyboard and accessibility activate without a release.
+func composerAction(el ui.Element, run func()) ui.Element {
+	c := ui.Current()
+	// A disabled ancestor flattens this non-interactive child immediately,
+	// including a change between press and release before the next paint.
+	var probe ui.Element
+	el.Children(func() {
+		probe = ui.Box().Style(style.Position(style.Absolute), style.Size(0),
+			style.Disabled(style.Pose(style.Transform{SkewX: 45, SkewY: 45}))).
+			IgnoreInput(true).PassThrough(true).AccessHidden(true)
+	})
+	var primary, focused, reject bool
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			primary, reject = ev.Button == 0, false
+			focused = primary && ui.Untrack(el.Focused)
+		case ui.PointerCancel:
+			primary, reject = false, false
+		case ui.PointerRelease:
+			reject = ev.Button == 0 && (!primary || focused && !ui.Untrack(el.Focused))
+			primary = false
+			if reject {
+				// A release outside the control has no following click.
+				c.Post(func() { reject = false })
+			}
+		}
+	})
+	return el.OnClick(func() {
+		if reject {
+			reject = false
+			return
+		}
+		if _, _, ok := probe.WindowToLocal(0, 0); ok && probe.Valid() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
+			run()
+		}
+	})
+}
+
 func composerCopy(language, key string) string {
 	return galleryText(language, "composerShell"+key)
 }
@@ -85,12 +138,13 @@ func (d *composerDemo) seed(locale string) {
 		return
 	}
 	d.Seeded = true
-	d.StatusKey = "idle"
-	d.ShortcutKey = "mod-enter"
-	d.WidthKey = "regular"
-	d.DraftBoxEnabled = true
-	d.DraftSlotsKey = "2"
-	d.DraftPreview = true
+	d.receipt = ui.NewSignal(0)
+	d.StatusKey = ui.NewSignal("idle")
+	d.ShortcutKey = ui.NewSignal("mod-enter")
+	d.WidthKey = ui.NewSignal("regular")
+	d.DraftBoxEnabled = ui.NewSignal(true)
+	d.DraftSlotsKey = ui.NewSignal("2")
+	d.DraftPreview = ui.NewSignal(true)
 	// Seed slot 2 with an unsent draft while keeping slot 1 active and empty
 	// so the top-right draft-box indicator is immediately visible without
 	// pre-filling slot 1.
@@ -100,7 +154,7 @@ func (d *composerDemo) seed(locale string) {
 }
 
 func (d *composerDemo) draftSlots() int {
-	if n, err := strconv.Atoi(d.DraftSlotsKey); err == nil && n >= 2 {
+	if n, err := strconv.Atoi(d.DraftSlotsKey.Get()); err == nil && n >= 2 {
 		return n
 	}
 	return 2
@@ -108,17 +162,19 @@ func (d *composerDemo) draftSlots() int {
 
 func (d *composerDemo) draftBoxOptions() composer.DraftBoxOptions {
 	return composer.DraftBoxOptions{
-		Disabled:    !d.DraftBoxEnabled,
+		Disabled:    !d.DraftBoxEnabled.Get(),
 		Slots:       d.draftSlots(),
-		HidePreview: !d.DraftPreview,
+		HidePreview: !d.DraftPreview.Get(),
 		OnSlotChange: func(int) {
+			d.cancelRecording()
 			d.LastAction = "slot-switch"
+			d.receipt.Notify()
 		},
 	}
 }
 
 func (d *composerDemo) status() composer.Status {
-	switch d.StatusKey {
+	switch d.StatusKey.Get() {
 	case "streaming":
 		return composer.StatusStreaming
 	case "submitting":
@@ -129,13 +185,18 @@ func (d *composerDemo) status() composer.Status {
 }
 
 func (d *composerDemo) shortcut() composer.SubmitShortcut {
-	if d.ShortcutKey == "enter" {
+	if d.ShortcutKey.Get() == "enter" {
 		return composer.SubmitEnter
 	}
 	return composer.SubmitModEnter
 }
 
-func (d *composerVoice) advance(c *ui.Context, state *composer.State) {
+func (d *composerVoice) advance(state *composer.State) {
+	if d.VoicePhase != recorder.Idle && !d.target.current(state) {
+		d.cancelRecording()
+		return
+	}
+	c := ui.Current()
 	now := c.Now()
 	if d.VoicePhase == recorder.Recording {
 		if d.VoiceStarted.IsZero() {
@@ -145,6 +206,7 @@ func (d *composerVoice) advance(c *ui.Context, state *composer.State) {
 	}
 	if d.VoicePhase == recorder.Processing && !now.Before(d.VoiceDoneAt) {
 		d.VoicePhase = recorder.Idle
+		d.target = nil
 		transcript := composerCopy(c.Locale(), "VoiceTranscript")
 		if strings.TrimSpace(state.Text) == "" {
 			state.ReplaceDraft(transcript)
@@ -154,78 +216,193 @@ func (d *composerVoice) advance(c *ui.Context, state *composer.State) {
 	}
 }
 
-func renderComposer(c *ui.Context, d *composerDemo, compactPreview bool) {
+func renderComposer(d *composerDemo, compactPreview bool) {
+	c := ui.Current()
 	d.seed(c.Locale())
-	d.composerVoice.advance(c, &d.Composer)
-
-	maxWidth := float32(680)
-	if !compactPreview && d.WidthKey == "narrow" {
-		maxWidth = 360
+	maxWidth := func() float32 {
+		if !compactPreview && d.WidthKey.Get() == "narrow" {
+			return 360
+		}
+		return 680
 	}
-
 	minLines, maxLines := 2, 8
 	if compactPreview {
 		minLines, maxLines = 2, 4
 	}
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(maxWidth)
+	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth))
+	d.composerVoice.schedule(stage, &d.Composer)
 	stage.Children(func() {
-		c.Key("composer-shell")
-		opts := composer.Options{
-			SendModeVisibility: composer.SendModeHidden,
-			Status:             d.status(),
-			SubmitShortcut:     d.shortcut(),
-			MinLines:           minLines,
-			MaxLines:           maxLines,
-			DisableExpand:      compactPreview,
-			DraftBox:           d.draftBoxOptions(),
-			Voice:              d.composerVoice.options(c),
-			OnSubmit: func(ev composer.SubmitEvent) {
-				d.LastAction = "submitted"
-				d.LastEvent = ev
-				d.Composer.ClearDraft()
-			},
-			OnStop: func() {
-				d.LastAction = "stopped"
-				d.StatusKey = "idle"
-			},
-		}
-		composer.Composer(c, &d.Composer, opts)
+		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
+			return composer.Options{
+				SendModeVisibility: composer.SendModeHidden,
+				Status:             d.status(),
+				SubmitShortcut:     d.shortcut(),
+				MinLines:           minLines,
+				MaxLines:           maxLines,
+				DisableExpand:      compactPreview,
+				DraftBox:           d.draftBoxOptions(),
+				Voice:              d.composerVoice.options(&d.Composer),
+				OnEditor:           d.composerVoice.editorMounted,
+				OnSubmit: func(ev composer.SubmitEvent) {
+					defer d.receipt.Notify()
+					d.cancelRecording()
+					d.LastAction = "submitted"
+					d.LastEvent = ev
+					d.Composer.ClearDraft()
+				},
+				OnStop: func() {
+					defer d.receipt.Notify()
+					d.LastAction = "stopped"
+					d.StatusKey.Set("idle")
+				},
+			}
+		}}).Key("composer-shell")
 	})
-
-	d.composerVoice.schedule(c, stage)
 }
 
-func (d *composerVoice) options(c *ui.Context) composer.VoiceOptions {
+func (d *composerVoice) editorMounted(el *ui.TextAreaElement) {
+	// A checkout or programmatic slot switch also replaces the native editor.
+	// A suspended stage resumes its recording on the first mount.
+	if target := d.target; target != nil && d.editor != nil && d.editor != el {
+		ui.Current().Post(func() {
+			if d.target == target && d.editor == el && el.Valid() {
+				d.cancelRecording()
+			}
+		})
+	}
+	d.editor = el
+}
+
+func (d *composerVoice) cancelRecording() {
+	if d.VoicePhase == recorder.Idle {
+		return
+	}
+	d.target = nil
+	d.VoicePhase = recorder.Idle
+	d.VoiceElapsed = 0
+	d.pausedAt = time.Time{}
+	d.changed.Notify()
+}
+
+func (d *composerVoice) options(state *composer.State) composer.VoiceOptions {
+	d.changed.Get()
+	target := d.target
 	return composer.VoiceOptions{
 		Enabled: true,
 		Phase:   d.VoicePhase,
 		Elapsed: d.VoiceElapsed,
 		OnStart: func() {
+			if d.VoicePhase != recorder.Idle {
+				return
+			}
+			defer d.changed.Notify()
+			d.target = newComposerDraftRequest(state)
 			d.VoicePhase = recorder.Recording
-			d.VoiceStarted = c.Now()
+			d.VoiceStarted = ui.Current().Now()
 			d.VoiceElapsed = 0
 		},
 		OnConfirm: func() {
-			d.VoiceElapsed = max(0, c.Now().Sub(d.VoiceStarted))
+			if d.target != target || d.VoicePhase != recorder.Recording {
+				return
+			}
+			if !target.current(state) {
+				d.cancelRecording()
+				return
+			}
+			defer d.changed.Notify()
+			now := ui.Current().Now()
+			d.VoiceElapsed = max(0, now.Sub(d.VoiceStarted))
 			d.VoicePhase = recorder.Processing
-			d.VoiceDoneAt = c.Now().Add(450 * time.Millisecond)
+			d.VoiceDoneAt = now.Add(450 * time.Millisecond)
 		},
 		OnCancel: func() {
-			d.VoicePhase = recorder.Idle
-			d.VoiceElapsed = 0
+			if d.target == target {
+				d.cancelRecording()
+			}
 		},
 	}
 }
 
-func (d *composerVoice) schedule(c *ui.Context, stage ui.Element) {
-	if !c.WindowHidden() && stage.InView() {
-		if d.VoicePhase == recorder.Recording {
-			c.After(time.Second - d.VoiceElapsed%time.Second)
-		} else if d.VoicePhase == recorder.Processing {
-			c.After(max(0, d.VoiceDoneAt.Sub(c.Now())))
+func (d *composerVoice) close() {
+	d.editor = nil
+	if d.stop != nil {
+		d.stop()
+		d.stop = nil
+	}
+}
+
+func (d *composerVoice) schedule(stage ui.Element, state *composer.State) {
+	d.close()
+	c := ui.Current()
+	if d.changed == nil {
+		d.changed = ui.NewSignal(0)
+	}
+	visible := stage.InView(ui.InViewOptions{})
+	var cancel func()
+	mounted := true
+	pause := func() {
+		if cancel != nil {
+			cancel()
+			cancel = nil
+		}
+		if d.pausedAt.IsZero() && d.VoicePhase != recorder.Idle {
+			d.pausedAt = c.Now()
 		}
 	}
+	d.stop = func() { mounted = false; pause() }
+	ui.OnCleanup(func() {
+		if mounted {
+			d.close()
+		}
+	})
+	ui.Watch(func() bool { return visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get() }, func(active, _ bool) {
+		if !mounted {
+			return
+		}
+		if !active {
+			pause()
+			return
+		}
+		ui.OnCleanup(pause)
+		if !d.pausedAt.IsZero() {
+			delay := c.Now().Sub(d.pausedAt)
+			if !d.VoiceStarted.IsZero() {
+				d.VoiceStarted = d.VoiceStarted.Add(delay)
+			}
+			if !d.VoiceDoneAt.IsZero() {
+				d.VoiceDoneAt = d.VoiceDoneAt.Add(delay)
+			}
+			d.pausedAt = time.Time{}
+		}
+		ui.WatchFunc(d.changed.Get, func(_, _ int) {
+			if cancel != nil {
+				cancel()
+				cancel = nil
+			}
+			if !mounted {
+				return
+			}
+			d.advance(state)
+			var delay time.Duration
+			switch d.VoicePhase {
+			case recorder.Recording:
+				delay = time.Second - d.VoiceElapsed%time.Second
+			case recorder.Processing:
+				delay = max(0, d.VoiceDoneAt.Sub(c.Now()))
+			default:
+				return
+			}
+			target := d.target
+			cancel = c.After(delay, func() {
+				cancel = nil
+				if mounted && d.target == target {
+					d.advance(state)
+					d.changed.Notify()
+				}
+			})
+		}, nil)
+	})
 }
 
 func (d *composerDemo) feedback(locale string) string {
@@ -260,6 +437,9 @@ func (d *composerDemo) feedback(locale string) string {
 }
 
 func (d *composerDemo) source() string {
+	if !d.Seeded {
+		d.seed("en")
+	}
 	statusName := "StatusIdle"
 	switch d.status() {
 	case composer.StatusStreaming:
@@ -273,26 +453,29 @@ func (d *composerDemo) source() string {
 	}
 	return fmt.Sprintf(`// Imports: MyGo ui; Mila ui/composer.
 // Retain composer.State on the host window model per conversation.
-c.Key("chat-composer")
-composer.Composer(c, &m.Composer, composer.Options{
-    SendModeVisibility: composer.SendModeHidden,
-    Status:         composer.%s,
-    SubmitShortcut: composer.%s,
-    DraftBox: composer.DraftBoxOptions{
-        Disabled:    %t,
-        Slots:       %d,
-        HidePreview: %t,
+composer.Composer(&m.Composer, composer.Options{
+    OptionsFunc: func() composer.Options {
+        return composer.Options{
+            SendModeVisibility: composer.SendModeHidden,
+            Status:         composer.%s,
+            SubmitShortcut: composer.%s,
+            DraftBox: composer.DraftBoxOptions{
+                Disabled:    %t,
+                Slots:       %d,
+                HidePreview: %t,
+            },
+            Voice: composer.VoiceOptions{
+                Enabled: true, Phase: m.VoicePhase.Get(), Elapsed: m.VoiceElapsed.Get(),
+                OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
+            },
+            OnSubmit: func(ev composer.SubmitEvent) {
+                m.Composer.ClearDraft()
+                m.send(ev)
+            },
+            OnStop: m.stopActiveTurn,
+        }
     },
-    Voice: composer.VoiceOptions{
-        Enabled: true, Phase: m.VoicePhase, Elapsed: m.VoiceElapsed,
-        OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
-    },
-    OnSubmit: func(ev composer.SubmitEvent) {
-        m.Composer.ClearDraft()
-        m.send(ev)
-    },
-    OnStop: m.stopActiveTurn,
-})`, statusName, shortcutName, !d.DraftBoxEnabled, d.draftSlots(), !d.DraftPreview)
+}).Key("chat-composer")`, statusName, shortcutName, !d.DraftBoxEnabled.Get(), d.draftSlots(), !d.DraftPreview.Get())
 }
 
 func (s *State) composerSections() documentDetail {
@@ -305,19 +488,20 @@ func (s *State) composerSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: composerCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderComposer(c, d, false)
+			Preview: func(_ float32) {
+				renderComposer(d, false)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
 				settings := []struct {
 					key     string
-					value   *string
+					value   *ui.Signal[string]
 					choices []segmented.SegmentOption
 				}{
 					{
 						"StatusLabel",
-						&d.StatusKey,
+						d.StatusKey,
 						[]segmented.SegmentOption{
 							{ID: "idle", Label: composerCopy(locale, "StatusIdle")},
 							{ID: "streaming", Label: composerCopy(locale, "StatusStreaming")},
@@ -326,7 +510,7 @@ func (s *State) composerSections() documentDetail {
 					},
 					{
 						"ShortcutLabel",
-						&d.ShortcutKey,
+						d.ShortcutKey,
 						[]segmented.SegmentOption{
 							{ID: "mod-enter", Label: composerCopy(locale, "ShortcutModEnter")},
 							{ID: "enter", Label: composerCopy(locale, "ShortcutEnter")},
@@ -334,7 +518,7 @@ func (s *State) composerSections() documentDetail {
 					},
 					{
 						"DraftSlotsLabel",
-						&d.DraftSlotsKey,
+						d.DraftSlotsKey,
 						[]segmented.SegmentOption{
 							{ID: "2", Label: "2"},
 							{ID: "3", Label: "3"},
@@ -344,52 +528,54 @@ func (s *State) composerSections() documentDetail {
 					},
 					{
 						"WidthLabel",
-						&d.WidthKey,
+						d.WidthKey,
 						[]segmented.SegmentOption{
 							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
 							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
 						},
 					},
 				}
+
 				for _, setting := range settings {
-					c.Key(setting.key)
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, composerCopy(locale, setting.key)).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, setting.value, setting.choices, segmented.Options{
-							Label:    composerCopy(locale, setting.key),
-							Size:     button.Small,
-							Disabled: setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled,
-							OnChange: func(string) { c.After(0) },
+					ui.Column().Key(setting.key).Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+						ui.Text(composerCopy(locale, setting.key)).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+						segmented.Segmented(setting.value, setting.choices, segmented.Options{
+							Label:        composerCopy(locale, setting.key),
+							Size:         button.Small,
+							DisabledFunc: func() bool { return setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled.Get() },
 						})
 					})
 				}
 
-				c.Key("draft-box-toggles")
-				ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(14).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						toggle.Switch(c, &d.DraftBoxEnabled, toggle.SwitchOptions{
+				ui.Row().Key("draft-box-toggles").Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(14)).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						toggle.Switch(d.DraftBoxEnabled, toggle.SwitchOptions{
 							Label: composerCopy(locale, "DraftBoxToggle"),
 						})
-						ui.Text(c, composerCopy(locale, "DraftBoxToggle")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+
+						ui.Text(composerCopy(locale, "DraftBoxToggle")).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						toggle.Switch(c, &d.DraftPreview, toggle.SwitchOptions{
-							Label:    composerCopy(locale, "DraftPreviewToggle"),
-							Disabled: !d.DraftBoxEnabled,
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						toggle.Switch(d.DraftPreview, toggle.SwitchOptions{
+							Label:        composerCopy(locale, "DraftPreviewToggle"),
+							DisabledFunc: func() bool { return !d.DraftBoxEnabled.Get() },
 						})
-						ui.Text(c, composerCopy(locale, "DraftPreviewToggle")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+
+						ui.Text(composerCopy(locale, "DraftPreviewToggle")).
+							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				ui.Text(c, d.feedback(c.Locale())).
-					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			Feedback: func() {
+				c := ui.Current()
+
+				ui.Text(func() string { d.receipt.Get(); return d.feedback(c.Locale()) }).
+					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
-		Code: d.source(),
+		BuildCode: d.source,
 	}
 }
 
@@ -410,8 +596,8 @@ func composerCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.composerSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.composerSections(), d.ContentWidth)
 		},
 	}
 }

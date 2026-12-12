@@ -16,7 +16,7 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/Composer-03")
-			tt := ui.NewTester(s.View, w, h)
+			tt := newGalleryTester(t, s.View, float32(w), float32(h))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -42,12 +42,12 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			}
 
 			d := &s.Composers.AttachmentsForm
-			d.ThresholdKey = "compact"
-			d.Composer.Text = "Keep this draft"
+			d.ThresholdKey.Set("compact")
+			d.Composer.ReplaceDraft("Keep this draft")
 			doc := s.documentState()
-			doc.Scroll.Y = 140
+			doc.Scroll.ScrollTo(0, 140)
 			tt.Frame()
-			detailY := doc.Scroll.Y
+			detailY := doc.Scroll.Y()
 			if detailY < 100 {
 				t.Fatalf("detail scroll precondition = %v", detailY)
 			}
@@ -105,9 +105,9 @@ func TestComposerOriginalSizeLayout(t *testing.T) {
 			}
 			afterPasteDraft := d.Composer.Text
 			clickOriginalSize(t, tt, "Back to details")
-			if !tt.Focused("Original-size preview") || doc.Scroll.Y != detailY ||
+			if !tt.Focused("Original-size preview") || doc.Scroll.Y() != detailY ||
 				d.Composer.Text != afterPasteDraft || len(d.Composer.PastedSnippets()) != beforeSnippets+1 {
-				t.Fatalf("return lost focus, scroll or draft state: focus=%t scroll=%v want=%v", tt.Focused("Original-size preview"), doc.Scroll.Y, detailY)
+				t.Fatalf("return lost focus, scroll or draft state: focus=%t scroll=%v want=%v", tt.Focused("Original-size preview"), doc.Scroll.Y(), detailY)
 			}
 		})
 	}
@@ -118,12 +118,12 @@ func TestComposerOriginalSizeEscape(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-03")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
 	send := originalSizeBounds(t, tt, "Send")
-	tt.Scroll(96, send.Y+send.H/2, 500, 0)
+	tt.Scroll(ui.Point{X: 96, Y: send.Y + send.H/2}, 500, 0)
 	clickOriginalSize(t, tt, "Preview pasted text (14 lines)")
 	if !tt.HasText("Restore to editor") {
 		t.Fatal("pasted card popover did not open")
@@ -185,4 +185,27 @@ func originalSizeBounds(t *testing.T, tt *ui.Tester, label string) ui.Rect {
 		t.Fatalf("missing %q", label)
 	}
 	return box
+}
+
+func TestComposerOriginalSizeEscapeBeforeEditorFocus(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-03")
+	tt := newGalleryTester(t, s.View, 1280, 900)
+	tt.SetLocale("en")
+	clickOriginalSize(t, tt, "Original-size preview")
+	clickOriginalSize(t, tt, "Expand composer")
+	d := &s.Composers.AttachmentsForm
+	if !d.Composer.Expanded || tt.Focused("Message composer") {
+		t.Fatal("expected expanded composer with focus outside the editor")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !s.Browser.OriginalSizeOpen || d.Composer.Expanded {
+		t.Fatal("first Escape should collapse without closing the preview")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if s.Browser.OriginalSizeOpen || !tt.Focused("Original-size preview") {
+		t.Fatal("second Escape should close the preview and restore focus")
+	}
 }

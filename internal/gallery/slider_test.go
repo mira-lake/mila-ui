@@ -11,6 +11,10 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func choiceMotionPending(tt *ui.Tester) bool {
+	return tt.FrameRequested() || tt.Animating() || tt.Timers() != 0
+}
+
 func TestSliderCatalogFormsAndCode(t *testing.T) {
 	for i, id := range sliderIDs {
 		e, ok := LookupCatalogID(id)
@@ -21,7 +25,7 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText(galleryText("zh-Hans", "sliderUsage")) {
 				t.Fatal("missing real view")
 			}
@@ -29,7 +33,7 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := &s.Sliders.Forms[i]
-			if !d.Disabled || s.Sliders.Previews[i].Disabled || s.Sliders.Forms[(i+1)%len(sliderIDs)].Disabled {
+			if !d.Disabled.Peek() || s.Sliders.Previews[i].Disabled.Peek() || s.Sliders.Forms[(i+1)%len(sliderIDs)].Disabled.Peek() {
 				t.Fatal("settings leaked")
 			}
 			if i < 6 {
@@ -38,7 +42,7 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if !d.HideBubble || !d.ReduceMotion || s.Sliders.Previews[i].HideBubble || s.Sliders.Forms[(i+1)%len(sliderIDs)].HideBubble {
+				if !d.HideBubble.Peek() || !d.ReduceMotion.Peek() || s.Sliders.Previews[i].HideBubble.Peek() || s.Sliders.Forms[(i+1)%len(sliderIDs)].HideBubble.Peek() {
 					t.Fatal("bubble/motion settings leaked or not adopted")
 				}
 			}
@@ -49,9 +53,10 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 			if i < 6 && (!strings.Contains(code, "HideBubble: true") || !strings.Contains(code, "ReduceMotion: true")) {
 				t.Fatalf("missing bubble/motion options in generated code: %s", code)
 			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -65,7 +70,7 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 				s.ComponentsOnly = true
 				s.Dark = dark
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/Slider-%02d", form+1))
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				if _, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel")); !ok {
 					t.Fatal("missing live elastic slider")
 				}
@@ -75,11 +80,11 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 					mustClick(t, tt, galleryText("zh-Hans", key))
 				}
 				mustClick(t, tt, "24")
-				if !d.Accent || !d.Stepped || !d.ReduceMotion || d.Segments != "24" || s.Sliders.Previews[form].Accent || s.Sliders.Previews[form].Segments != "0" {
+				if !d.Accent.Peek() || !d.Stepped.Peek() || !d.ReduceMotion.Peek() || d.Segments.Peek() != "24" || s.Sliders.Previews[form].Accent.Peek() || s.Sliders.Previews[form].Segments.Peek() != "0" {
 					t.Fatal("settings leaked or not adopted")
 				}
 				code := sliderCode(form, d, "zh-Hans")
-				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: c.Theme().Accent") || !strings.Contains(code, "Segments: 24") {
+				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: style.Palette.Accent") || !strings.Contains(code, "Segments: 24") {
 					t.Fatal(code)
 				}
 				if strings.Contains(code, "Slim: true") != (form == 7) {
@@ -89,9 +94,10 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 				s.RestoreBrowserLocation("#components/module/slider")
 				tt.Frame()
 				tt.Advance(time.Second)
-				if s.Sliders.Forms[form].Value != 60 || !d.Accent {
+				if s.Sliders.Forms[form].Value.Peek() != 60 || !d.Accent.Peek() {
 					t.Fatal("presentation reset state")
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -103,30 +109,30 @@ func TestSliderInputGalleryDraftReplacement(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Slider-06")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	label := galleryText("zh-Hans", "sliderInputLabel")
 	mustClick(t, tt, label)
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("059.0")
 	number, ok := tt.AccessByRole(ui.RoleTextField, label)
-	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value != 60 {
-		t.Fatalf("real caller lost numeric draft: %+v value=%g", number, s.Sliders.Forms[5].Value)
+	if !ok || number.Value != "059.0" || s.Sliders.Forms[5].Value.Peek() != 60 {
+		t.Fatalf("real caller lost numeric draft: %+v value=%g", number, s.Sliders.Forms[5].Value.Peek())
 	}
 	control, ok := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel"))
 	if !ok {
 		t.Fatal("missing numeric composition's native slider")
 	}
 	x, y := control.Bounds.X+10+(control.Bounds.W-20)*.25, control.Bounds.Y+10
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	number, _ = tt.AccessByRole(ui.RoleTextField, label)
-	if number.Value != "25" || number.Invalid || s.Sliders.Forms[5].Value != 25 {
-		t.Fatalf("real caller delayed slider intent: %+v value=%g", number, s.Sliders.Forms[5].Value)
+	if number.Value != "25" || number.Invalid || s.Sliders.Forms[5].Value.Peek() != 25 {
+		t.Fatalf("real caller delayed slider intent: %+v value=%g", number, s.Sliders.Forms[5].Value.Peek())
 	}
-	tt.Release(x, y)
-	s.Sliders.Forms[5].Value = 80
+	tt.Release(ui.Point{X: x, Y: y})
+	s.Sliders.Forms[5].Value.Set(80)
 	tt.Frame()
 	number, _ = tt.AccessByRole(ui.RoleTextField, label)
-	if number.Value != "80" || s.Sliders.Previews[5].Value != 60 || s.Sliders.Forms[0].Value != 60 {
+	if number.Value != "80" || s.Sliders.Previews[5].Value.Peek() != 60 || s.Sliders.Forms[0].Value.Peek() != 60 {
 		t.Fatalf("external update failed or leaked across owners: %+v", number)
 	}
 }
@@ -139,7 +145,7 @@ func TestElasticSliderGalleryLiveInput(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
-			tt := ui.NewTester(s.View, 390, 844)
+			tt := newGalleryTester(t, s.View, 390, 844)
 			label := galleryText("zh-Hans", "sliderLabel")
 			control, ok := tt.AccessByRole(ui.RoleSlider, label)
 			if !ok {
@@ -147,21 +153,21 @@ func TestElasticSliderGalleryLiveInput(t *testing.T) {
 			}
 			r := control.Bounds
 			x, y := r.X+r.W/2, r.Y+r.H/2
-			tt.Press(x, y)
-			tt.Move(r.X+r.W+25, y)
-			tt.Release(r.X+r.W+25, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
+			tt.MoveTo(ui.Point{X: r.X + r.W + 25, Y: y})
+			tt.Release(ui.Point{X: r.X + r.W + 25, Y: y})
 			d := &s.Sliders.Forms[form]
-			if d.Value != 100 || !tt.HasText("100%") {
-				t.Fatalf("endpoint pull did not update the real readout: %g", d.Value)
+			if d.Value.Peek() != 100 || !tt.HasText("100%") {
+				t.Fatalf("endpoint pull did not update the real readout: %g", d.Value.Peek())
 			}
 			tt.Key(0, ui.KeyLeft)
-			if d.Value != 99 || !tt.HasText("99%") || !tt.Focused(label) {
-				t.Fatalf("keyboard did not edit the focused preview after the drag: %g", d.Value)
+			if d.Value.Peek() != 99 || !tt.HasText("99%") || !tt.Focused(label) {
+				t.Fatalf("keyboard did not edit the focused preview after the drag: %g", d.Value.Peek())
 			}
 			s.RestoreBrowserLocation("#components/module/slider")
 			tt.Frame()
 			tt.Advance(time.Second)
-			if tt.FramePending() || d.Value != 99 || s.Sliders.Previews[form].Value != 60 || s.Sliders.Forms[other].Value != 60 {
+			if choiceMotionPending(tt) || d.Value.Peek() != 99 || s.Sliders.Previews[form].Value.Peek() != 60 || s.Sliders.Forms[other].Value.Peek() != 60 {
 				t.Fatal("leaving the slider detail did not settle or preserve independent values")
 			}
 			s.RestoreBrowserLocation("#components/" + sliderIDs[form])
@@ -178,22 +184,119 @@ func TestSliderRangeGalleryTrackAndKeys(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Slider-05")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	label := galleryText("zh-Hans", "sliderRangeLabel")
 	group, ok := tt.AccessByRole(ui.RoleGroup, label)
 	if !ok {
 		t.Fatal("missing range control")
 	}
 	r := group.Bounds
-	tt.ClickAt(r.X+r.W*.35, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + r.W*.35, Y: r.Y + r.H/2})
 	d := &s.Sliders.Forms[4]
 	minimum, _ := tt.AccessByRole(ui.RoleSlider, label+" minimum")
-	if d.Low != 35 || d.High != 80 || !minimum.Focused || !tt.HasText("35 – 80") {
-		t.Fatalf("track click failed to edit and focus the nearer thumb: %g–%g, focused=%t", d.Low, d.High, minimum.Focused)
+	if d.Low.Peek() != 35 || d.High.Peek() != 80 || !minimum.Focused || !tt.HasText("35 – 80") {
+		t.Fatalf("track click failed to edit and focus the nearer thumb: %g–%g, focused=%t", d.Low.Peek(), d.High.Peek(), minimum.Focused)
 	}
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
-	if d.Low != 35 || d.High != 85 || !tt.HasText("35 – 85") {
-		t.Fatalf("keyboard did not edit the other thumb: %g–%g", d.Low, d.High)
+	if d.Low.Peek() != 35 || d.High.Peek() != 85 || !tt.HasText("35 – 85") {
+		t.Fatalf("keyboard did not edit the other thumb: %g–%g", d.Low.Peek(), d.High.Peek())
+	}
+}
+
+func TestSliderSettingsKeepFocusedDraftAndControl(t *testing.T) {
+	d := newSliderDemo()
+	tt := newGalleryTester(t, func() { renderSlider(5, &d) }, 480, 180)
+	label := galleryText("zh-Hans", "sliderInputLabel")
+	mustClick(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("059.0")
+	before := tt.Stats()
+	d.HideBubble.Set(true)
+	d.ReduceMotion.Set(true)
+	tt.Frame()
+	a, ok := tt.AccessByRole(ui.RoleTextField, label)
+	if !ok || a.Value != "059.0" || !a.Focused || d.Value.Peek() != 60 || tt.Stats().Made != before.Made {
+		t.Fatalf("settings replaced a focused draft: %+v, new nodes=%d", a, tt.Stats().Made-before.Made)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
+		t.Fatal("draft did not reach the live readout")
+	}
+}
+
+func TestSliderRangeIgnoresAnotherButtonOnSibling(t *testing.T) {
+	for _, button := range []int{1, 2} {
+		d, sibling := newSliderDemo(), newSliderDemo()
+		tt := newGalleryTester(t, func() {
+			ui.Column().Children(func() {
+				renderSlider(4, &d)
+				renderSlider(0, &sibling)
+			})
+		}, 480, 240)
+		group, ok := tt.AccessByRole(ui.RoleGroup, galleryText("zh-Hans", "sliderRangeLabel"))
+		other, found := tt.AccessByRole(ui.RoleSlider, galleryText("zh-Hans", "sliderLabel"))
+		if !ok || !found {
+			t.Fatal("missing range or sibling")
+		}
+		track := func(f float32) ui.Point {
+			r := group.Bounds
+			return ui.Point{X: r.X + r.W*f, Y: r.Y + r.H/2}
+		}
+		b := ui.Point{X: other.Bounds.X + other.Bounds.W/4, Y: other.Bounds.Y + other.Bounds.H/2}
+		tt.PressButton(track(.25), 0, 1)
+		tt.MoveTo(b)
+		low, high := d.Low.Peek(), d.High.Peek()
+		if low != 25 || high != 80 {
+			t.Fatalf("range did not take primary drag: %g-%g", low, high)
+		}
+		tt.PressButton(b, button, 1)
+		tt.MoveTo(track(.65))
+		tt.ReleaseButton(track(.65), 0)
+		if d.Low.Peek() != low || d.High.Peek() != high || sibling.Value.Peek() != 60 {
+			t.Fatalf("primary release edited a slider while button %d was held", button)
+		}
+		tt.ReleaseButton(b, button)
+		tt.ClickAt(track(.35))
+		if d.Low.Peek() != 35 || d.High.Peek() != 80 || sibling.Value.Peek() != 60 || !tt.HasExactText("35 – 80") {
+			t.Fatalf("normal input did not recover after button %d", button)
+		}
+		tt.Close()
+	}
+}
+
+func TestSliderInputGalleryKeepsDraftAcrossLocale(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Slider-06")
+	tt := newGalleryTester(t, s.View, 1280, 940)
+	d := &s.Sliders.Forms[5]
+	mustClick(t, tt, galleryText("zh-Hans", "sliderInputLabel"))
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("059.0")
+	for _, lang := range []string{"en", "zh-Hans"} {
+		tt.SetLocale(lang)
+		field, ok := tt.AccessByRole(ui.RoleTextField, galleryText(lang, "sliderInputLabel"))
+		if !ok || !field.Focused || field.Value != "059.0" || d.Value.Peek() != 60 {
+			t.Fatalf("%s lost the uncommitted draft: field=%+v value=%g", lang, field, d.Value.Peek())
+		}
+		label := galleryText(lang, "sliderLabel")
+		if _, ok := tt.AccessByRole(ui.RoleSlider, label); !ok || !tt.HasText(label) || !tt.HasText(galleryText(lang, "sliderHideBubble")) {
+			t.Fatalf("%s did not reach the slider, caption and settings", lang)
+		}
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	label := galleryText("zh-Hans", "sliderInputLabel")
+	if field, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !field.Focused || field.Value != "60" {
+		t.Fatalf("native undo lost the pre-edit value: %+v", field)
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if field, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !field.Focused || field.Value != "059.0" {
+		t.Fatalf("native redo lost the unformatted draft: %+v", field)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
+		t.Fatal("translated editor did not commit its original draft")
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +25,7 @@ func TestCalendarGalleryForms(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + calendarCodes[i])
-			tt := ui.NewTester(s.View, width, 900)
+			tt := newGalleryTester(t, s.View, float32(width), 900)
 			if !tt.HasText(calendarCodes[i]) {
 				t.Fatal("missing", calendarCodes[i], width)
 			}
@@ -42,6 +43,7 @@ func TestCalendarGalleryForms(t *testing.T) {
 			if allocs := testing.AllocsPerRun(10, func() { d.source(i, "zh-Hans") }); allocs != 0 {
 				t.Fatal("source cache allocations", allocs)
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -55,7 +57,7 @@ func TestCalendarGallerySourceUsesPublicPackage(t *testing.T) {
 			if strings.Contains(source, "mila.") {
 				t.Fatal("source references an unimported legacy package", source)
 			}
-			if i < 3 && (!strings.Contains(source, "state calendar.State") || !strings.Contains(source, "calendar.Calendar(c, &state,")) {
+			if i < 3 && (!strings.Contains(source, "state calendar.State") || !strings.Contains(source, "calendar.Calendar(&state,")) {
 				t.Fatal("inline source must not shadow the calendar package with its state", source)
 			}
 		})
@@ -66,18 +68,18 @@ func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
 	for i, code := range calendarCodes {
 		t.Run(code, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			d := s.Calendars.Forms[i]
 			if d == nil {
 				t.Fatal("calendar form did not mount")
 			}
 			want := i < 8 || i >= 11
 			setting, ok := tt.AccessByRole(ui.RoleCheckBox, "当前日期入口")
-			if !ok || setting.Checked != want || d.ShowToday != want {
-				t.Fatal("wrong current-date action default", setting, d.ShowToday)
+			if !ok || setting.Checked != want || d.ShowToday.Peek() != want {
+				t.Fatal("wrong current-date action default", setting, d.ShowToday.Peek())
 			}
 			if !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", want)) {
 				t.Fatal("initial snippet does not match the rendered configuration")
@@ -85,7 +87,7 @@ func TestCalendarGalleryCurrentShortcutDefaultsAndSource(t *testing.T) {
 			if err := tt.Click("当前日期入口"); err != nil {
 				t.Fatal(err)
 			}
-			if d.ShowToday == want || !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", !want)) {
+			if d.ShowToday.Peek() == want || !strings.Contains(d.source(i, "zh-Hans"), fmt.Sprintf("ShowToday: %t", !want)) {
 				t.Fatal("changing the action option did not update the matching source")
 			}
 		})
@@ -106,10 +108,10 @@ func TestDateRangePickerPresetPopoverGeometry(t *testing.T) {
 	} {
 		t.Run(vp.name, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = vp.componentsOnly
 			s.RestoreBrowserLocation("#components/DateRangePicker-02")
-			tt := ui.NewTester(s.View, vp.w, vp.h)
+			tt := newGalleryTester(t, s.View, float32(vp.w), float32(vp.h))
 			tt.SetLocale(vp.locale)
 			label := "快捷日期范围"
 			applyLabel := "确定"
@@ -123,7 +125,7 @@ func TestDateRangePickerPresetPopoverGeometry(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing trigger %q in %s", label, vp.name)
 			}
-			tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 			tt.Frame()
 			popup, ok := tt.AccessByRole(ui.RolePopup, label)
 			if !ok {
@@ -165,10 +167,10 @@ func TestCalendarQuarterAndYearContractCopy(t *testing.T) {
 	} {
 		t.Run(tc.code+"/"+tc.locale+"/"+tc.wantSub, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + tc.code)
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale(tc.locale)
 			joined := strings.Join(tt.Texts(), "\n")
 			if !strings.Contains(joined, tc.wantSub) {
@@ -191,9 +193,12 @@ func TestCalendarPreviewAssets(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for index := range 3 {
 			d := calendarDemo{}
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Padding(10).Children(func() { c.Key("calendar"); renderCalendarForm(c, index, &d) })
+				ui.Column().Style(style.Padding(10)).Children(func() {
+					renderCalendarForm(index, &d)
+				})
 			}, 300, 344)
 			mode := "light"
 			if dark {
@@ -209,5 +214,89 @@ func TestCalendarPreviewAssets(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func TestCalendarDemoSettingsWhileOpen(t *testing.T) {
+	for _, index := range []int{6, 12} {
+		t.Run(calendarCodes[index], func(t *testing.T) {
+			var d calendarDemo
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(style.Padding(20)).Children(func() { renderCalendarForm(index, &d) })
+			}, 1100, 800, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			label := calCopy("en", fmt.Sprintf("Title%d", index))
+			open := func() {
+				t.Helper()
+				trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+				if !ok {
+					t.Fatalf("missing picker %q", label)
+				}
+				tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
+				tt.Frame()
+			}
+			open()
+			if !d.Field.Open() {
+				t.Fatal("picker did not open")
+			}
+			selectDraft := func(alternate bool) {
+				t.Helper()
+				label := "November 18, 2026"
+				if alternate {
+					label = "November 20, 2026"
+				}
+				if index == 12 {
+					label = calCopy("en", "ThisMonth")
+					if alternate {
+						label = calCopy("en", "Last7")
+					}
+				}
+				mustClick(t, tt, label)
+			}
+			selectDraft(false)
+			d.ShowToday.Set(false)
+			tt.Frame()
+			if !d.Field.Open() || !strings.Contains(d.source(index, "en"), "ShowToday: false") {
+				t.Fatal("changing the shortcut dismissed the draft or left stale source")
+			}
+			mustClick(t, tt, "Apply")
+			checkCommit := func() {
+				t.Helper()
+				if index == 6 {
+					if !d.Day.Peek().Equal(demoToday().AddDate(0, 0, 6)) {
+						t.Fatalf("wrong committed day: %v", d.Day.Peek())
+					}
+				} else if span := d.Range.Peek(); !span.Start.Equal(demoToday().AddDate(0, 0, -11)) || !span.End.Equal(demoToday().AddDate(0, 0, 18)) {
+					t.Fatalf("wrong committed range: %+v", span)
+				}
+			}
+			checkCommit()
+			open()
+			selectDraft(true)
+			mustClick(t, tt, "Cancel")
+			checkCommit()
+			open()
+			selectDraft(true)
+			d.Disabled.Set(true)
+			tt.Frame()
+			checkCommit()
+			trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+			if !ok || !trigger.Disabled || d.Field.Open() {
+				t.Fatalf("disabled field kept a live draft: %+v", trigger)
+			}
+			d.Disabled.Set(false)
+			tt.Frame()
+			tt.Frame()
+			if trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label); !ok || trigger.Disabled {
+				t.Fatalf("trigger not restored: %+v", trigger)
+			}
+			if _, ok := tt.AccessByRole(ui.RolePopup, label); ok {
+				t.Fatal("restoring the field resurrected its popup")
+			}
+			open()
+			if !d.Field.Open() {
+				t.Fatal("re-enabled picker did not open")
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,19 +17,19 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 		t.Fatalf("incomplete registration: %+v", e)
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/PageTransition-01")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	if !tt.HasText(e.Code) || !tt.HasText(pageTransitionCopy("zh-Hans", "Usage")) {
 		t.Fatal("page transition form did not render")
 	}
-	preview := s.PageTransitions.Previews[0].Page
+	preview := s.PageTransitions.Previews[0].Page.Peek()
 	mustClick(t, tt, pageTransitionCopy("zh-Hans", "Changes"))
-	if s.PageTransitions.Forms[0].Page != "changes" {
+	if s.PageTransitions.Forms[0].Page.Peek() != "changes" {
 		t.Fatal("page control did not update the host page")
 	}
-	if s.PageTransitions.Previews[0].Page != preview {
+	if s.PageTransitions.Previews[0].Page.Peek() != preview {
 		t.Fatal("form page state crossed the directory preview")
 	}
 	tt.Advance(400 * time.Millisecond)
@@ -39,7 +40,7 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 		t.Fatalf("page content showed a raw locale key: %q", tt.Texts())
 	}
 	mustClick(t, tt, pageTransitionCopy("zh-Hans", "Rise"))
-	if s.PageTransitions.Forms[0].Effect != "rise" {
+	if s.PageTransitions.Forms[0].Effect.Peek() != "rise" {
 		t.Fatal("effect control did not update the form")
 	}
 	source := pageTransitionCode(&s.PageTransitions.Forms[0])
@@ -50,14 +51,14 @@ func TestPageTransitionGalleryFormAndIsolation(t *testing.T) {
 
 func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/PageTransition-01")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	form := &s.PageTransitions.Forms[0]
 	copy := func(key string) string { return pageTransitionCopy("zh-Hans", key) }
 	mustClick(t, tt, copy("ReduceMotion"))
-	if !form.Reduced || form.Effect != "slide" {
+	if !form.Reduced.Peek() || form.Effect.Peek() != "slide" {
 		t.Fatal("the detail controls did not keep the selected effect and motion preference")
 	}
 	if back, ok := tt.AccessByRole(ui.RoleRadio, copy("Back")); !ok || !back.Disabled {
@@ -69,7 +70,7 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 	}
 	mustClick(t, tt, copy("Conversation"))
 	tt.Key(0, ui.KeyRight)
-	if form.Page != "changes" || !tt.Focused(copy("Changes")) {
+	if form.Page.Peek() != "changes" || !tt.Focused(copy("Changes")) {
 		t.Fatal("the keyboard switch did not select and focus Changes")
 	}
 	if tt.HasText(copy("ChangesTitle")) {
@@ -81,19 +82,19 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 		t.Fatalf("the reduced-motion page did not fade in place: before=%+v after=%+v", title, incoming)
 	}
 	tt.Key(0, ui.KeyLeft)
-	if form.Page != "conversation" || !tt.Focused(copy("Conversation")) {
+	if form.Page.Peek() != "conversation" || !tt.Focused(copy("Conversation")) {
 		t.Fatal("the form could not reverse the switch with the keyboard")
 	}
 	s.RestoreBrowserLocation("#components?q=PageTransition-01")
 	tt.Frame()
 	mustClick(t, tt, copy("Changes"))
-	if s.PageTransitions.Previews[0].Page != "changes" || form.Page != "conversation" || !form.Reduced {
+	if s.PageTransitions.Previews[0].Page.Peek() != "changes" || form.Page.Peek() != "conversation" || !form.Reduced.Peek() {
 		t.Fatal("the catalog and detail did not retain independent host state")
 	}
 	s.RestoreBrowserLocation("#components/PageTransition-01")
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
-	if !tt.HasText(copy("ConversationTitle")) || tt.HasText(copy("ChangesTitle")) || tt.FramePending() {
+	if !tt.HasText(copy("ConversationTitle")) || tt.HasText(copy("ChangesTitle")) || (tt.FrameRequested() || tt.Timers() != 0) {
 		t.Fatal("returning to the detail did not settle on its own page")
 	}
 }
@@ -101,7 +102,7 @@ func TestPageTransitionGalleryKeyboardAndReducedMotion(t *testing.T) {
 func TestPageTransitionGalleryInstantAndDirection(t *testing.T) {
 	d := newPageTransitionFamily()
 	form := &d.Forms[0]
-	tt := ui.NewTester(func(c *ui.Context) { renderPageTransition(c, form, false) }, 440, 580)
+	tt := newGalleryTester(t, func() { renderPageTransition(form, false) }, 440, 580)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Back")
 	mustClick(t, tt, "Instant")
@@ -124,13 +125,14 @@ func TestPageTransitionDetailShowsWholeQuestion(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		for _, width := range []int{300, 660} {
 			d := newPageTransitionFamily()
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(black.Theme)
-				ui.Column(c).Fill().Children(func() {
-					renderPageTransition(c, &d.Forms[0], false)
-					ui.Text(c, "After the stage")
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+					renderPageTransition(&d.Forms[0], false)
+					ui.Text("After the stage")
 				})
-			}, width, 850)
+			}, float32(width), 850)
 			tt.SetLocale(locale)
 			label := pageTransitionCopy(locale, "OpenQuestionBody")
 			r, ok := tt.Find(label)

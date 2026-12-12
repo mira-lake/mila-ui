@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
@@ -15,7 +16,9 @@ func TestDispatchRoutesEachTaskToItsOwnConversation(t *testing.T) {
 	if first.TargetID == second.TargetID || first.SourceID != second.SourceID {
 		t.Fatal("fixture is not two separately addressed dispatches")
 	}
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1300)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderDispatchHost(&h) })
+	}, 1000, 1300)
 	tt.SetLocale("en")
 	tt.Frame()
 	assertCards := func(nav, icons bool) {
@@ -48,7 +51,7 @@ func TestDispatchRoutesEachTaskToItsOwnConversation(t *testing.T) {
 	if err := tt.Click("Dispatch details"); err != nil {
 		t.Fatal(err)
 	}
-	if h.Detail != second.ID || !tt.HasText(second.Instruction) || tt.HasText(first.Instruction) {
+	if h.Detail.Peek() != second.ID || !tt.HasText(second.Instruction) || tt.HasText(first.Instruction) {
 		t.Fatal("details did not belong to the selected dispatch")
 	}
 	if err := tt.Click("Copy instructions"); err != nil {
@@ -90,24 +93,24 @@ func TestTaskcardRoutesAndHiddenIdle(t *testing.T) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+		tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Advance(time.Second)
 		if !tt.HasText(taskCopy("en", "Task")) && !tt.HasText(taskCopy("zh-Hans", "Task")) {
 			t.Fatal("missing task card")
 		}
-		n := builds
+		n, stats := builds, tt.Stats()
 		tt.Advance(time.Second)
-		if n != builds {
+		if n != builds || stats.Made != tt.Stats().Made || stats.Arranged != tt.Stats().Arranged {
 			t.Fatal("task view rebuilt at idle")
 		}
 		s.RestoreBrowserLocation("#components/DesignFoundation-01")
 		tt.Frame()
 		tt.Advance(time.Second)
-		n = builds
+		n, stats = builds, tt.Stats()
 		tt.Advance(time.Second)
-		if n != builds {
+		if n != builds || stats.Made != tt.Stats().Made || stats.Arranged != tt.Stats().Arranged {
 			t.Fatal("hidden task view rebuilt")
 		}
 		s.Close()
@@ -116,7 +119,7 @@ func TestTaskcardRoutesAndHiddenIdle(t *testing.T) {
 
 func TestReceivingConversationDoesNotRepeatSourceReply(t *testing.T) {
 	h := newDispatchHost("en", taskcard.Received)
-	tt := ui.NewTester(func(c *ui.Context) { renderDispatchHost(c, &h) }, 1000, 1000)
+	tt := newGalleryTester(t, func() { renderDispatchHost(&h) }, 1000, 1000)
 	tt.SetLocale("en")
 	tt.Frame()
 	if tt.HasText(taskCopy("en", "Reply")) || tt.HasText(taskCopy("en", "Message")) || tt.HasText(h.Records[1].Envelope.Title) {
@@ -132,7 +135,7 @@ func TestTaskcardFormSwitchDoesNotReuseOtherEndpointHost(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TaskCard-01")
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1000)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1000)
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText(taskCopy("en", "Reply")) {
@@ -157,8 +160,10 @@ func TestTaskcardFormSwitchDoesNotReuseOtherEndpointHost(t *testing.T) {
 func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
 	for _, compact := range []bool{false, true} {
 		h := newDispatchHost("en", taskcard.Sent)
-		h.Narrow = compact
-		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(20).Children(func() { renderDispatchHost(c, &h) }) }, 1000, 1200)
+		h.Narrow.Set(compact)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() { renderDispatchHost(&h) })
+		}, 1000, 1200)
 		tt.SetLocale("en")
 		tt.Frame()
 		sent, ok := tt.Find("Open target ↗")
@@ -183,7 +188,7 @@ func TestDispatchAlignmentUsesTheWholeConversationColumn(t *testing.T) {
 func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		d := toolCallDemo{page: "host"}
-		tt := ui.NewTester(d.render, 360, 740)
+		tt := newGalleryTester(t, d.render, 360, 740)
 		tt.SetLocale(locale)
 		for _, key := range []string{"callHeadTask", "callHeadDelegate"} {
 			m := inventoryMaterials[key]
@@ -198,7 +203,7 @@ func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T)
 			}
 			head := galleryText(locale, key+"Name") + " " + a.Title + " " + status
 			mustClick(t, tt, head)
-			if !r.Reading[taskcard.Sent].Expanded || d.dispatch.side() != taskcard.Sent || !tt.HasText(a.Instruction) {
+			if !r.Reading[taskcard.Sent].IsExpanded() || d.dispatch.side() != taskcard.Sent || !tt.HasText(a.Instruction) {
 				t.Fatal("disclosure navigated or lost instructions", key)
 			}
 			title, visible := tt.Find(a.Title)
@@ -209,16 +214,17 @@ func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T)
 			jump := taskCopy(locale, "OpenTarget") + " · " + a.Target
 			link, ok := tt.Find(jump)
 			summary, found := tt.Find(head)
-			tt.Move(summary.X+12, summary.Y+summary.H/2)
+			tt.MoveTo(ui.Point{X: summary.X + 12, Y: summary.Y + summary.H/2})
 			tt.Advance(200 * time.Millisecond)
 			if !ok || !found || link.X < summary.X || link.X+link.W > summary.X+summary.W || link.H < 22 {
 				t.Fatal("session target outside disclosure", summary, link)
 			}
 			mustClick(t, tt, jump)
-			if d.dispatch.Session != a.TargetID || d.dispatch.Location != a.ID || !r.Reading[taskcard.Sent].Expanded || r.Reading[taskcard.Received].Expanded {
+			if d.dispatch.Session != a.TargetID || d.dispatch.Location != a.ID || !r.Reading[taskcard.Sent].IsExpanded() || r.Reading[taskcard.Received].IsExpanded() {
 				t.Fatal("wrong receiver or shared reading", key)
 			}
-			for _, other := range d.dispatch.Records {
+			for i := range d.dispatch.Records {
+				other := &d.dispatch.Records[i]
 				if other.Envelope.ID != a.ID && tt.HasText(other.Envelope.Title) {
 					t.Fatal("receiver includes an unrelated task")
 				}
@@ -234,5 +240,81 @@ func TestToolCallDispatchOpensRecordedReceiverAndReturnsToOriginal(t *testing.T)
 			}
 			mustClick(t, tt, head)
 		}
+	}
+}
+
+func TestDispatchMountedStatusAndIndependentControls(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Sent)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() { renderDispatchHost(&h); h.controls() })
+	}, 920, 1200)
+	tt.SetLocale("en")
+	a := h.Records[0].Envelope
+	if !h.apply(a.TaskID, a.ID, 2, taskcard.Observation{Phase: taskcard.Returned, Unread: true}) {
+		t.Fatal("fresh receipt rejected")
+	}
+	tt.Frame()
+	checked := func(key string) bool {
+		t.Helper()
+		box, ok := tt.AccessByRole(ui.RoleCheckBox, taskCopy("en", key))
+		if !ok {
+			t.Fatalf("missing checkbox %s", key)
+		}
+		return box.Checked
+	}
+	if !checked("Unread") || !tt.HasText(taskCopy("en", "Returned")) {
+		t.Fatalf("mounted controls unread=%v, returned=%v", checked("Unread"), tt.HasText(taskCopy("en", "Returned")))
+	}
+	mustClick(t, tt, taskCopy("en", "Attention"))
+	if !h.Records[0].Fact.Attention || !h.Records[0].Fact.Unread {
+		t.Fatal("attention edit lost independent unread status")
+	}
+	mustClick(t, tt, taskCopy("en", "TaskSelection"))
+	next := h.Records[1].Envelope
+	row, ok := tt.AccessByRole(ui.RoleListItem, next.Title)
+	if !ok {
+		t.Fatal("the second task is missing from the picker")
+	}
+	tt.ClickAt(row.Bounds.Center())
+	tt.Advance(time.Second)
+	if h.Selected != next.ID || h.current() != &h.Records[1] || checked("Unread") || checked("Attention") {
+		t.Fatal("next task reused the previous receipt")
+	}
+	mustClick(t, tt, taskCopy("en", "Unread"))
+	if !h.Records[1].Fact.Unread || !h.Records[0].Fact.Unread {
+		t.Fatal("change reached the wrong task")
+	}
+}
+
+func TestDispatchDetailsRevealSameTaskAgain(t *testing.T) {
+	h := newDispatchHost("en", taskcard.Received)
+	scroll := ui.NewScrollState()
+	tt := newGalleryTester(t, func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderDispatchHost(&h) })
+	}, 720, 204)
+	tt.SetLocale("en")
+	details := taskCopy("en", "Details")
+	copyLabel := taskCopy("en", "Copy")
+	closeLabel := taskCopy("en", "Close")
+	for attempt := 1; attempt <= 2; attempt++ {
+		mustClick(t, tt, details)
+		action, ok := tt.AccessByRole(ui.RoleButton, closeLabel)
+		if !ok || action.Offscreen || scroll.Y() <= 0 || h.Reveal || h.Detail.Peek() != h.Records[0].Envelope.ID {
+			t.Fatalf("attempt %d: detail=%q scroll=%g close=%+v pending=%v", attempt, h.Detail.Peek(), scroll.Y(), action.Bounds, h.Reveal)
+		}
+		if attempt == 1 {
+			tt.Scroll(ui.Point{X: 32, Y: 90}, 0, -1000)
+			tt.Advance(time.Second)
+			action, ok = tt.AccessByRole(ui.RoleButton, closeLabel)
+			if !ok || !action.Offscreen || scroll.Y() != 0 {
+				t.Fatalf("scrolling away lost the mounted panel or left its action visible: y=%g close=%+v", scroll.Y(), action.Bounds)
+			}
+		}
+	}
+	// The panel is taller than the viewport. Scroll past its header to its own copy action.
+	tt.Scroll(ui.Point{X: 4, Y: 90}, 0, 1000)
+	mustClick(t, tt, copyLabel)
+	if tt.Clipboard() != h.Records[0].Envelope.Instruction {
+		t.Fatal("the revealed panel copied a different dispatch")
 	}
 }

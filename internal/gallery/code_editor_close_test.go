@@ -21,6 +21,7 @@ func TestGalleryCloseClosesConstructedCodeEditorDocuments(t *testing.T) {
 		}
 	}
 	pending := owners[0]
+	pending.loadFile()
 	pending.Views[0].Buffer.Set("unsaved draft")
 	pending.beginSave(time.Now())
 	if pending.Pending == nil || pending.Due.IsZero() {

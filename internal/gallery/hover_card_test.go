@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,16 +54,17 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 			s.Page = hoverCardBasePage + index
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(s.Appearance.Theme)
-				ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-					s.componentBody(c, 820, 24, false)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
+					s.componentBody(820, 24, false)
 				})
 			}, 880, 640)
 			tt.SetLocale(locale)
 			tt.Advance(time.Second)
 
-			if tt.FramePending() {
+			if galleryPending(tt) {
 				t.Fatalf("locale=%s index=%d requested idle frames at rest", locale, index)
 			}
 
@@ -72,13 +74,13 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 					t.Fatalf("locale=%s missing inline file chip", locale)
 				}
 				cx, cy := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
-				tt.Move(cx, cy)
+				tt.MoveTo(ui.Point{X: cx, Y: cy})
 				tt.Advance(hovercard.DefaultOpenDelay + 15*time.Millisecond)
 				if !s.HoverCards.Forms[0].Scope.IsOpen() {
 					t.Fatalf("locale=%s inline hover card did not open", locale)
 				}
-				tt.ClickAt(cx, cy)
-				if s.HoverCards.Forms[0].LastOpened != "internal/http/router.go" || s.HoverCards.Forms[0].Activations != 1 {
+				tt.ClickAt(ui.Point{X: cx, Y: cy})
+				if s.HoverCards.Forms[0].LastOpened.Peek() != "internal/http/router.go" || s.HoverCards.Forms[0].Activations.Peek() != 1 {
 					t.Fatalf("locale=%s primary click did not record activation: %+v", locale, s.HoverCards.Forms[0])
 				}
 			}
@@ -89,12 +91,12 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 				if !ok0 || !ok1 {
 					t.Fatalf("locale=%s missing list rows: ok0=%v ok1=%v", locale, ok0, ok1)
 				}
-				tt.Move(b0.Bounds.X+24, b0.Bounds.Y+b0.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: b0.Bounds.X + 24, Y: b0.Bounds.Y + b0.Bounds.H/2})
 				tt.Advance(hovercard.DefaultOpenDelay + 15*time.Millisecond)
 				if s.HoverCards.Forms[1].Scope.ActiveID() != "overlay-timing-audit" {
 					t.Fatalf("locale=%s expected row 0 active, got %q", locale, s.HoverCards.Forms[1].Scope.ActiveID())
 				}
-				tt.Move(b1.Bounds.X+24, b1.Bounds.Y+b1.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: b1.Bounds.X + 24, Y: b1.Bounds.Y + b1.Bounds.H/2})
 				tt.Advance(hovercard.DefaultWarmDelay + 15*time.Millisecond)
 				if s.HoverCards.Forms[1].Scope.ActiveID() != "wasm-bundle-trim" {
 					t.Fatalf("locale=%s expected warm handoff to wasm-bundle-trim, got %q", locale, s.HoverCards.Forms[1].Scope.ActiveID())
@@ -129,6 +131,9 @@ func TestHoverCardCopiedSnippetsCompileAndRun(t *testing.T) {
 			if index != 1 {
 				imports = "\t\"github.com/mira-lake/mila-ui/ui/icons\"\n"
 			}
+			if index == 2 {
+				imports += "\t\"github.com/egoist/mygo/style\"\n"
+			}
 			src := fmt.Sprintf(`package hovercard_test
 
 import (
@@ -156,10 +161,12 @@ func TestCopiedHoverCardSnippet%d(t *testing.T) {
 	_ = items
 	_ = logLines
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
+	ui.TakeTurn(t)
+	tt := ui.NewTester(func() {
+		ui.Current().SetTheme(theme.Theme(false))
 %s
 	}, 640, 420)
+	defer tt.Close()
 	tt.Frame()
 }
 `, imports, num, snippet)
@@ -192,13 +199,10 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	s.locale = "en"
 	s.RestoreBrowserLocation("#components/HoverCard-03")
 	s.HoverCards.Forms[2].ensureSeeded()
-	s.HoverCards.Forms[2].Placement = "end"
-	s.HoverCards.Forms[2].Reduced = true
-	builds := 0
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		builds++
-		s.View(c)
-	}, 560, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	s.HoverCards.Forms[2].Placement.Set("end")
+	s.HoverCards.Forms[2].Reduced.Set(true)
+
+	tt := newGalleryTester(t, s.View, 560, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
 	scope := &s.HoverCards.Forms[2].Scope
@@ -208,7 +212,7 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 		if !ok {
 			t.Fatal("missing log trigger in placement detail")
 		}
-		tt.Move(log.Bounds.X+log.Bounds.W/2, log.Bounds.Y+log.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: log.Bounds.X + log.Bounds.W/2, Y: log.Bounds.Y + log.Bounds.H/2})
 		tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
 		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
 		if !ok || scope.ActiveID() != "verification-log" {
@@ -221,10 +225,10 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	}
 	assertIdle := func() {
 		t.Helper()
-		before := builds
+		before := tt.Stats().Frames
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
-			t.Fatalf("placement detail kept scheduling work: builds %d -> %d, pending=%v", before, builds, tt.FramePending())
+		if tt.Stats().Frames != before || galleryPending(tt) {
+			t.Fatalf("placement detail kept scheduling work: frames %d -> %d, pending=%v", before, tt.Stats().Frames, galleryPending(tt))
 		}
 	}
 
@@ -238,7 +242,7 @@ func TestHoverCardBrowserDetailRemountAndIdle(t *testing.T) {
 	assertIdle()
 
 	s.RestoreBrowserLocation("#components/HoverCard-03")
-	tt.Move(1, 1)
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	tt.Frame()
 	openLog()
 	assertIdle()
@@ -250,7 +254,10 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 		title ui.Rect
 		meta  ui.Rect
 	}
-	capture := func(t *testing.T, tt *ui.Tester, locale string) [4]rowSnapshot {
+	// Find searches overlays first. Read the actual row text elements,
+	// which share their strings with the open preview.
+	type rowLabels struct{ title, meta ui.Element }
+	capture := func(t *testing.T, tt *ui.Tester, locale string, labels [4]rowLabels) [4]rowSnapshot {
 		t.Helper()
 		var out [4]rowSnapshot
 		for i := range 4 {
@@ -260,13 +267,12 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing handoff row %d button %q", i, titleText)
 			}
-			tr, ok := tt.Find(titleText)
-			if !ok {
-				t.Fatalf("missing handoff row %d title %q", i, titleText)
+			if !labels[i].title.Valid() || !labels[i].meta.Valid() {
+				t.Fatalf("missing row %d title %q or timestamp %q", i, titleText, metaText)
 			}
-			mr, ok := tt.Find(metaText)
-			if !ok {
-				t.Fatalf("missing handoff row %d meta %q", i, metaText)
+			tr, mr := labels[i].title.Bounds(), labels[i].meta.Bounds()
+			if tr.W <= 0 || mr.W <= 0 {
+				t.Fatalf("missing row %d labels: title=%+v meta=%+v", i, tr, mr)
 			}
 			out[i] = rowSnapshot{row: btn.Bounds, title: tr, meta: mr}
 		}
@@ -299,46 +305,48 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 					s.locale = locale
 					s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 					s.RestoreBrowserLocation("#components/HoverCard-02")
+					var labels [4]rowLabels
+					s.HoverCards.Forms[1].bindRowLabels = func(i int, title, meta ui.Element) { labels[i] = rowLabels{title, meta} }
 
-					tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, width, 820)
+					tt := newGalleryTester(t, s.View, float32(width), 820)
 					tt.SetLocale(locale)
 					tt.Advance(time.Second)
 
 					scope := &s.HoverCards.Forms[1].Scope
-					base := capture(t, tt, locale)
+					base := capture(t, tt, locale, labels)
 
 					// Open row 0 preview.
-					tt.Move(base[0].row.X+24, base[0].row.Y+base[0].row.H/2)
+					tt.MoveTo(ui.Point{X: base[0].row.X + 24, Y: base[0].row.Y + base[0].row.H/2})
 					tt.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
 					if scope.ActiveID() != "overlay-timing-audit" {
 						t.Fatalf("expected row 0 active, got %q", scope.ActiveID())
 					}
-					assertStable(t, "open-row0", base, capture(t, tt, locale))
+					assertStable(t, "open-row0", base, capture(t, tt, locale, labels))
 
 					// Both 760 and 1440 DIP keep the preview beside the list so adjacent row
 					// titles remain uncovered and directly hoverable/clickable.
-					tt.Move(base[1].title.X+24, base[1].row.Y+base[1].row.H/2)
+					tt.MoveTo(ui.Point{X: base[1].title.X + 24, Y: base[1].row.Y + base[1].row.H/2})
 					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
 					if scope.ActiveID() != "wasm-bundle-trim" {
 						t.Fatalf("expected warm handoff via row 1 title, got %q", scope.ActiveID())
 					}
-					assertStable(t, "handoff-row1", base, capture(t, tt, locale))
+					assertStable(t, "handoff-row1", base, capture(t, tt, locale, labels))
 
-					tt.Move(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
+					tt.MoveTo(ui.Point{X: base[2].title.X + 24, Y: base[2].row.Y + base[2].row.H/2})
 					tt.Advance(hovercard.DefaultWarmDelay + 20*time.Millisecond)
 					if scope.ActiveID() != "internal/http/router.go" {
 						t.Fatalf("expected warm handoff via row 2 title, got %q", scope.ActiveID())
 					}
-					assertStable(t, "handoff-row2", base, capture(t, tt, locale))
+					assertStable(t, "handoff-row2", base, capture(t, tt, locale, labels))
 
-					tt.ClickAt(base[2].title.X+24, base[2].row.Y+base[2].row.H/2)
-					if s.HoverCards.Forms[1].Selected != "internal/http/router.go" {
-						t.Fatalf("row 2 title click did not update selection: %q", s.HoverCards.Forms[1].Selected)
+					tt.ClickAt(ui.Point{X: base[2].title.X + 24, Y: base[2].row.Y + base[2].row.H/2})
+					if s.HoverCards.Forms[1].Selected.Peek() != "internal/http/router.go" {
+						t.Fatalf("row 2 title click did not update selection: %q", s.HoverCards.Forms[1].Selected.Peek())
 					}
 
 					// OLED Tab focus must render on the single row border without an outer focus ring.
 					if mode == theme.AppearanceBlack {
-						tt.Move(8, 8)
+						tt.MoveTo(ui.Point{X: 8, Y: 8})
 						tt.Key(0, ui.KeyTab)
 						tt.Frame()
 						img := tt.Image()
@@ -352,14 +360,112 @@ func TestHoverCardHandoffRowLayoutStableAcrossStates(t *testing.T) {
 					}
 
 					// Leave list and close preview back to idle.
-					tt.Move(8, 8)
+					tt.MoveTo(ui.Point{X: 8, Y: 8})
 					tt.Advance(hovercard.DefaultCloseDelay + 250*time.Millisecond)
 					if scope.IsOpen() {
 						t.Fatalf("preview remained open after leaving list: active=%q", scope.ActiveID())
 					}
-					assertStable(t, "closed-idle", base, capture(t, tt, locale))
+					assertStable(t, "closed-idle", base, capture(t, tt, locale, labels))
 				})
 			}
 		}
+	}
+}
+
+func TestHoverCardInvalidatesPendingAndActiveTrigger(t *testing.T) {
+	var d hoverCardDemo
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Show(visible, func() { renderHoverCardInline(&d) })
+	}, 880, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	hover := func() {
+		t.Helper()
+		b, ok := tt.AccessByRole(ui.RoleButton, "internal/http/router.go")
+		if !ok {
+			t.Fatal("missing trigger")
+		}
+		tt.MoveTo(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
+	}
+	hover()
+	if tt.Timers() == 0 {
+		t.Fatal("hover did not schedule a preview")
+	}
+	d.Disabled.Set(true)
+	tt.Frame()
+	if tt.Timers() != 0 || d.Scope.IsOpen() {
+		t.Fatal("disabled preview kept its pending hover")
+	}
+	tt.Advance(hovercard.DefaultOpenDelay + time.Second)
+	if d.Scope.IsOpen() {
+		t.Fatal("a stale hover opened the preview")
+	}
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
+	d.Disabled.Set(false)
+	tt.Frame()
+	hover()
+	tt.Advance(hovercard.DefaultOpenDelay + time.Second)
+	if !d.Scope.IsOpen() {
+		t.Fatal("re-enabled trigger did not open")
+	}
+	visible.Set(false)
+	tt.Frame()
+	if d.Scope.IsOpen() || tt.Timers() != 0 {
+		t.Fatal("unmounted preview retained an active scope or timer")
+	}
+}
+
+func TestHoverCardPlacementTracksAnchorAcrossResize(t *testing.T) {
+	var d hoverCardDemo
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			renderHoverCardPlacement(&d)
+		})
+	}, 1000, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	label := hoverCardCopy("en", "ManifestTrigger")
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	check := func(top bool) ui.Rect {
+		t.Helper()
+		tt.Advance(hovercard.DefaultOpenDelay + time.Second)
+		trigger, ok := tt.AccessByRole(ui.RoleButton, label)
+		if !ok || !trigger.Focused {
+			t.Fatalf("trigger lost focus: %+v", trigger)
+		}
+		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+		if !ok || d.Scope.ActiveID() != "manifest" {
+			t.Fatal("manifest preview not open")
+		}
+		if top && tip.Bounds.Y+tip.Bounds.H > trigger.Bounds.Y || !top && tip.Bounds.Y < trigger.Bounds.Y+trigger.Bounds.H {
+			t.Fatalf("top=%v, panel=%+v trigger=%+v", top, tip.Bounds, trigger.Bounds)
+		}
+		return tip.Bounds
+	}
+	check(false)
+	d.Placement.Set("top")
+	before := check(true)
+	tt.Resize(984, 920)
+	after := check(true)
+	if before == after {
+		t.Fatal("placement kept the pre-resize anchor")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if d.Scope.IsOpen() || !tt.Focused(label) {
+		t.Fatal("Escape should close the preview without moving trigger focus")
+	}
+	// Crossing the breakpoint changes the rail layout. Open again from the
+	// new trigger location and verify the panel above it.
+	tt.Resize(560, 920)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(ui.Shift, ui.KeyTab)
+	if next := check(true); next == after {
+		t.Fatal("narrow placement reused the old anchor")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if d.Scope.IsOpen() || !tt.Focused(label) {
+		t.Fatal("Escape should close the preview without moving trigger focus")
 	}
 }

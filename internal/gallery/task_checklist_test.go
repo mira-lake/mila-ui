@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -19,9 +20,11 @@ func clickChecklistSetting(t *testing.T, tt *ui.Tester, s *State, label string) 
 			return
 		}
 		if found && r.Y <= 110 {
-			s.documentState().Scroll.Y -= 160
+			doc := s.documentState()
+			doc.Scroll.ScrollTo(0, doc.Scroll.Y()-160)
 		} else {
-			s.documentState().Scroll.Y += 160
+			doc := s.documentState()
+			doc.Scroll.ScrollTo(0, doc.Scroll.Y()+160)
 		}
 		tt.Frame()
 	}
@@ -39,20 +42,20 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/task-checklist")
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			first, visible := tt.AccessByRole(ui.RoleStatus, "核对文案与图标，已完成")
 			if !visible || first.Bounds.X < 0 || first.Bounds.X+first.Bounds.W > float32(width) || first.Bounds.Y+first.Bounds.H > 844 {
 				t.Fatalf("first task not visible: %v", first.Bounds)
 			}
 			mustClick(t, tt, "查看：核对文案与图标")
-			if s.TaskChecklist.Standard.LastID != "copy" || s.TaskChecklist.Standard.States[1] != status.StatusRunning {
+			if s.TaskChecklist.Standard.LastID.Peek() != "copy" || s.TaskChecklist.Standard.States.Peek()[1] != status.StatusRunning {
 				t.Fatal("view action changed task state or targeted another task")
 			}
 			clickChecklistSetting(t, tt, s, "显示说明：标准任务清单")
 			clickChecklistSetting(t, tt, s, "标记当前项完成：标准任务清单")
 			clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
 			d := &s.TaskChecklist.Standard
-			if d.Details || !d.Reversed || d.States[1] != status.StatusDone || s.TaskChecklist.Narrow.States[1] != status.StatusRunning {
+			if d.Details.Peek() || !d.Reversed.Peek() || d.States.Peek()[1] != status.StatusDone || s.TaskChecklist.Narrow.States.Peek()[1] != status.StatusRunning {
 				t.Fatal("settings reset state, used visual order, or leaked into the narrow example")
 			}
 			o := checklistOptions(d, "zh-Hans", false)
@@ -61,7 +64,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 			if strings.Contains(code, "确认说明换行后") || !strings.Contains(code, `ID: "layout"`) || !strings.Contains(code, "Action: inspectOriginalTask") {
 				t.Fatal("usage does not match changed layout/action settings")
 			}
-			if _, err := parser.ParseFile(token.NewFileSet(), "checklist.go", "package example\nfunc view(c *ui.Context) {\n"+code+"\n}", 0); err != nil {
+			if _, err := parser.ParseFile(token.NewFileSet(), "checklist.go", "package example\nfunc view() {\n"+code+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
 			if width < 1200 {
@@ -74,7 +77,7 @@ func TestTaskChecklistGalleryCompositionAndIndependentSettings(t *testing.T) {
 				t.Fatalf("narrow composition exceeds its parent: %v", group.Bounds)
 			}
 			tt.SetLocale("en")
-			if d.States[1] != status.StatusDone || !d.Reversed || !tt.HasText("This list: 1 of 4 completed") {
+			if d.States.Peek()[1] != status.StatusDone || !d.Reversed.Peek() || !tt.HasText("This list: 1 of 4 completed") {
 				t.Fatal("locale change reset state or missed translated native summary")
 			}
 		}
@@ -86,9 +89,9 @@ func TestTaskChecklistDirectoryPreviewFitsItsRealSlot(t *testing.T) {
 	defer s.Close()
 	entry, _ := LookupCatalogID("task-checklist")
 	for _, width := range []int{208, 310} {
-		tt := ui.NewTester(func(c *ui.Context) {
-			ui.Column(c).Size(float32(width), 152).Clip().Children(func() { s.browserPreview(c, entry) })
-		}, width, 152)
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(style.Width(float32(width)), style.Height(152), style.Overflow(style.Clip)).Children(func() { s.browserPreview(entry) })
+		}, float32(width), 152)
 		last, ok := tt.AccessByRole(ui.RoleStatus, "回看整体间距，等待中")
 		if !ok || last.Bounds.H < 28 || last.Bounds.Y+last.Bounds.H > 152 {
 			t.Fatalf("directory card clipped the second task at %d: %+v", width, last)
@@ -98,9 +101,9 @@ func TestTaskChecklistDirectoryPreviewFitsItsRealSlot(t *testing.T) {
 
 func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *testing.T) {
 	d := newStepperDemo(7)
-	d.Reduced = true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Width(360).Children(func() { renderStepper(c, 7, &d) })
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(360)).Children(func() { renderStepper(7, &d) })
 	}, 390, 650)
 	tt.SetLocale("en")
 	first := d.Model.Items[0]
@@ -108,21 +111,23 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if d.InspectedID != first.ID || d.Model.Items[0].State != first.State || !tt.HasText("This list: 1 of 4 completed") {
+	if d.InspectedID.Peek() != first.ID || d.Model.Items[0].State != first.State || !tt.HasText("This list: 1 of 4 completed") {
 		t.Fatal("projected action changed host state or lost the original task ID")
 	}
-	d.Disabled, d.InspectedID = true, ""
+	d.Disabled.Set(true)
+	d.InspectedID.Set("")
 	tt.Frame()
 	action, ok := tt.AccessByRole(ui.RoleButton, label)
 	if !ok || !action.Disabled {
 		t.Fatalf("projection did not inherit its returned group's disabled setting: %+v", action)
 	}
-	tt.ClickAt(action.Bounds.X+action.Bounds.W/2, action.Bounds.Y+action.Bounds.H/2)
+	tt.ClickAt(action.Bounds.Center())
 	tt.Key(0, ui.KeyEnter)
-	if d.InspectedID != "" {
+	if d.InspectedID.Peek() != "" {
 		t.Fatal("disabled projection delivered an inspection")
 	}
-	d.Disabled, d.Details = false, false
+	d.Disabled.Set(false)
+	d.Details.Set(false)
 	d.advance()
 	tt.Frame()
 	if !tt.HasText("This list: 2 of 4 completed") {
@@ -136,7 +141,7 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 	if err := tt.Click(stepCopy("en", "Inspect") + ": " + current.Title); err != nil {
 		t.Fatal(err)
 	}
-	if d.InspectedID != current.ID || d.Model.Items[2].State != status.StatusRunning {
+	if d.InspectedID.Peek() != current.ID || d.Model.Items[2].State != status.StatusRunning {
 		t.Fatal("updated projection activated another task or completed it")
 	}
 }
@@ -146,7 +151,7 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TaskChecklist-01")
-	tt := ui.NewTester(s.View, 1440, 844)
+	tt := newGalleryTester(t, s.View, 1440, 844)
 	clickChecklistSetting(t, tt, s, "反转顺序：标准任务清单")
 	clickChecklistSetting(t, tt, s, "复制：TaskChecklist-01 · Go")
 	standard := tt.Clipboard()
@@ -161,12 +166,12 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	clickChecklistSetting(t, tt, s, "Show descriptions")
 	clickChecklistSetting(t, tt, s, "Simulate current failure")
 	d := &s.Steppers.Forms[7]
-	if d.Details || d.Model.Items[1].State != status.StatusFailed {
+	if d.Details.Peek() || d.Model.Items[1].State != status.StatusFailed {
 		t.Fatal("live checklist did not adopt the current settings or failure")
 	}
 	label := stepCopy("en", "Inspect") + ": " + d.Model.Items[0].Title
 	clickChecklistSetting(t, tt, s, label)
-	if d.InspectedID != d.Model.Items[0].ID {
+	if d.InspectedID.Peek() != d.Model.Items[0].ID {
 		t.Fatal("actual live checklist inspected a different row")
 	}
 	clickChecklistSetting(t, tt, s, "Copy: TaskChecklist-02 · Go")
@@ -184,9 +189,10 @@ func TestCopiedTaskChecklists(t *testing.T) {
 		taskGroupWindowKey := "review"
 		var inspected string
 		inspectOriginalTask := func(id string) { inspected = id }
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 `+standard+`
 		}, 640, 600)
+		defer tt.Close()
 		if !tt.HasText("当前清单：1 / 4 已完成") {
 			t.Fatal("copied summary differs from the preview")
 		}
@@ -202,9 +208,10 @@ func TestCopiedTaskChecklists(t *testing.T) {
 		taskGroupWindowKey := "live-plan"
 		var inspected string
 		inspectOriginalTask := func(id string) { inspected = id }
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := ui.NewTester(func() {
 `+live+`
 		}, 640, 600)
+		defer tt.Close()
 		tt.SetLocale("en")
 		if !tt.HasText("This list: 1 of 4 completed") {
 			t.Fatal("copied live summary differs from the preview")
@@ -234,4 +241,43 @@ func TestCopiedTaskChecklists(t *testing.T) {
 	})
 }
 `, "TestCopiedTaskChecklists")
+}
+
+func TestChecklistSettingsSurvivePresentationSwitch(t *testing.T) {
+	family := newTaskChecklists()
+	standard, module := family.detail("zh-Hans", false), family.detail("zh-Hans", true)
+	showModule := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			ui.DynamicOn(showModule.Get, func(moduleOpen bool) {
+				stage := standard.Stages[0]
+				if moduleOpen {
+					stage = module.Stages[0]
+				}
+				stage.Preview(640)
+				stage.Settings()
+				stage.Feedback()
+			})
+		})
+	}, 800, 800)
+	mustClick(t, tt, "查看：核对文案与图标")
+	feedback := galleryText("zh-Hans", "checklistFeedback", map[string]any{"task": "核对文案与图标"})
+	if !tt.HasText(feedback) {
+		t.Fatal("original task feedback missing")
+	}
+	before := standard.BuildCode()
+	mustClick(t, tt, "反转顺序：标准任务清单")
+	if standard.BuildCode() == before {
+		t.Fatal("reordering did not update the source")
+	}
+	showModule.Set(true)
+	tt.Frame()
+	if tt.HasText(feedback) || family.moduleStandard.Reversed.Peek() {
+		t.Fatal("module inherited detail feedback or settings")
+	}
+	showModule.Set(false)
+	tt.Frame()
+	if !tt.HasText(feedback) || !family.Standard.Reversed.Peek() {
+		t.Fatal("detail lost its task receipt or order")
+	}
 }

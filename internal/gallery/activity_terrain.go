@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -17,26 +18,37 @@ var terrainIDs = []string{"terrain-week", "terrain-tokens", "terrain-top", "terr
 
 func terrainCopy(language, key string) string { return galleryText(language, "terrain"+key) }
 
-type terrainFamily struct{ Forms [4]*terrainDemo }
+type terrainFamily struct{ Forms, Modules [4]*terrainDemo }
 type terrainDemo struct {
-	Chart          terrain.ActivityTerrainState
-	Metric, Status int
-	Reduced        bool
-	locale         string
-	initialized    bool
-	code           exampleCodeCache[terrainSourceKey]
+	Chart       terrain.ActivityTerrainState
+	Metric      *ui.Signal[string]
+	Status      *ui.Signal[int]
+	Reduced     *ui.Signal[bool]
+	selected    *ui.Signal[string]
+	initialized bool
+	code        exampleCodeCache[terrainSourceKey]
 }
 type terrainSourceKey struct {
-	Form, Metric, Status int
-	Reduced              bool
-	Locale               string
+	Form, Status int
+	Metric       string
+	Reduced      bool
+	Locale       string
 }
 
-func (f *terrainFamily) form(index int) *terrainDemo {
-	if f.Forms[index] == nil {
-		f.Forms[index] = &terrainDemo{}
+func newTerrainDemo() *terrainDemo {
+	return &terrainDemo{
+		Metric: ui.NewSignal("Sessions"), Status: ui.NewSignal(0), Reduced: ui.NewSignal(false), selected: ui.NewSignal(""),
 	}
-	return f.Forms[index]
+}
+func (f *terrainFamily) form(index int) *terrainDemo {
+	return terrainSlot(&f.Forms, index)
+}
+
+func terrainSlot(slots *[4]*terrainDemo, index int) *terrainDemo {
+	if slots[index] == nil {
+		slots[index] = newTerrainDemo()
+	}
+	return slots[index]
 }
 
 const terrainFirstDay, terrainMissingInterval = 14, 11
@@ -49,6 +61,7 @@ func terrainDayLabels(language string) (days [7]string) {
 }
 
 func (d *terrainDemo) adopt(index int, language string) {
+	metric, zero := d.Metric.Peek(), d.Status.Peek() == 3
 	days := terrainDayLabels(language)
 	hours := make([]terrain.TerrainHour, 0, 168)
 	for day := 0; day < 7; day++ {
@@ -62,16 +75,16 @@ func (d *terrainDemo) adopt(index int, language string) {
 			evening := math.Exp(-math.Pow((float64(hour)-21)/2.2, 2)) * .17
 			weight := []float64{.91, 1, 1.13, 1.04, .83, .32, .24}[day]
 			value := math.Round((.035+morning*.79+afternoon+evening)*weight*3200 + float64((day*37+hour*17)%97))
-			if d.Metric == 1 {
+			if metric == "Deploys" {
 				value = math.Round(value*.026 + float64(hour%4))
 			}
-			if d.Metric == 2 {
+			if metric == "Errors" {
 				value = math.Round(value * .003 * float64((hour+day)%5))
 			}
 			if index == 1 {
 				value *= 1600
 			}
-			if d.Status == 3 {
+			if zero {
 				value = 0
 			}
 			hours = append(hours, terrain.TerrainHour{ID: fmt.Sprintf("2026-09-%02dT%02d", terrainFirstDay+day, hour), Day: day, Hour: hour, Value: value})
@@ -81,9 +94,10 @@ func (d *terrainDemo) adopt(index int, language string) {
 		panic(err)
 	}
 	if !d.initialized {
-		d.Chart.TopView = index == 2
+		d.Chart.SetTopView(index == 2)
 	}
-	d.initialized, d.locale = true, language
+	d.initialized = true
+	d.selected.Set(d.Chart.Selected)
 }
 
 func terrainQuantity(value float64) string {
@@ -98,40 +112,67 @@ func terrainQuantity(value float64) string {
 	return out.String()
 }
 
-func (d *terrainDemo) options(index int, c *ui.Context) terrain.ActivityTerrainOptions {
-	unit := terrainCopy(c.Locale(), []string{"Sessions", "Deploys", "Errors"}[d.Metric])
-	if index == 1 {
-		unit = "tokens"
+func (d *terrainDemo) options(index int) terrain.ActivityTerrainOptions {
+	lang := ui.Current().Locale()
+	o := terrain.ActivityTerrainOptions{
+		Label: terrainCopy(lang, "ChartLabel"), ShowSummary: index != 2,
+		Unit:             terrainCopy(lang, "Sessions"),
+		ReduceMotionFunc: d.Reduced.Get, FormatValue: terrainQuantity,
+		OnSelect: func(hour terrain.TerrainHour) { d.selected.Set(hour.ID) },
 	}
-	o := terrain.ActivityTerrainOptions{Label: terrainCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowSummary: index != 2, ReduceMotion: d.Reduced, FormatValue: terrainQuantity}
-	if index == 0 {
-		o.LeadingControls = func() { d.metricChoices(c, index) }
-	}
-	if index == 3 {
-		o.Loading = d.Status == 1
-		if d.Status == 2 {
-			o.Error = terrainCopy(c.Locale(), "Failed")
+	switch index {
+	case 0:
+		o.UnitFunc = func() string { return terrainCopy(lang, d.Metric.Get()) }
+		o.LeadingControls = d.metricChoices
+	case 1:
+		o.Unit = "tokens"
+	case 3:
+		o.LoadingFunc = func() bool { return d.Status.Get() == 1 }
+		o.ErrorFunc = func() string {
+			if d.Status.Get() == 2 {
+				return terrainCopy(lang, "Failed")
+			}
+			return ""
 		}
 	}
 	return o
 }
 
-func renderTerrain(c *ui.Context, index int, d *terrainDemo) {
-	if !d.initialized || d.locale != c.Locale() {
-		d.adopt(index, c.Locale())
+func renderTerrain(index int, d *terrainDemo) {
+	c := ui.Current()
+	lang := c.Locale()
+	type data struct {
+		metric string
+		zero   bool
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-		ui.Text(c, terrainCopy(c.Locale(), "Heading")).FontSize(18).FontWeight(600).TextColor(c.Theme().Text)
-		ui.Text(c, terrainCopy(c.Locale(), "Period")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		c.Key("terrain")
-		terrain.ActivityTerrain(c, &d.Chart, d.options(index, c))
+	ui.Watch(func() data { return data{d.Metric.Get(), d.Status.Get() == 3} }, func(_, _ data) { d.adopt(index, lang) })
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
+		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+		root := terrain.ActivityTerrain(&d.Chart, d.options(index))
+		// Reset and Escape can clear the selection without selecting another hour.
+		pending := false
+		root.ObserveInput(func(event ui.InputEvent) {
+			if pending || d.selected.Peek() == "" {
+				return
+			}
+			switch event.Kind {
+			case ui.InputPointerUp, ui.InputKeyDown, ui.InputKeyUp:
+				pending = true
+				c.Post(func() {
+					pending = false
+					if root.Valid() {
+						d.selected.Set(d.Chart.Selected)
+					}
+				})
+			}
+		})
 	})
 }
 
 func (d *terrainDemo) source(index int, language string) string {
-	return d.code.get(terrainSourceKey{index, d.Metric, d.Status, d.Reduced, language}, func() string {
-		unit := terrainCopy(language, []string{"Sessions", "Deploys", "Errors"}[d.Metric])
-		color := "ui.Color{}"
+	return d.code.get(terrainSourceKey{index, d.Status.Get(), d.Metric.Get(), d.Reduced.Get(), language}, func() string {
+		unit := terrainCopy(language, d.Metric.Get())
 		if index == 1 {
 			unit = "tokens"
 		}
@@ -141,7 +182,7 @@ func (d *terrainDemo) source(index int, language string) string {
 			days[i] = fmt.Sprintf("%q", day)
 		}
 		fixture := ""
-		if index == 3 && d.Status == 3 {
+		if index == 3 && d.Status.Get() == 3 {
 			fixture = fmt.Sprintf(`var hours []terrain.TerrainHour
 for day := range days {
     for hour := 0; hour < 24; hour++ {
@@ -157,14 +198,17 @@ for day := range days {
 		}
 		var extra string
 		if index == 2 {
-			extra = "chart.TopView = true\n"
+			extra = "chart.SetTopView(true)\n"
 		}
 		status := ""
+		unitOption := fmt.Sprintf("Unit: %q", unit)
 		if index == 0 {
-			status = "    LeadingControls: drawMetricChoices, // Host-owned native metric choices.\n"
+			extra = fmt.Sprintf("unit := ui.NewSignal(%q)\n", unit)
+			unitOption = "UnitFunc: unit.Get"
+			status = "    LeadingControls: drawMetricChoices, // Update unit when the host adopts another metric.\n"
 		}
 		if index == 3 {
-			status = fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status == 2])
+			status = fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status.Get() == 1, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
 		}
 		return fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
 var chart terrain.ActivityTerrainState
@@ -176,76 +220,60 @@ days := [7]string{%s}
 }
 %s
 // In the view; the host owns timezone aggregation and real data reads.
-terrain.ActivityTerrain(c, &chart, terrain.ActivityTerrainOptions{
-    Label: %q, Unit: %q, Color: %s,
+terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
+    Label: %q, %s,
     ShowSummary: %t, ReduceMotion: %t, FormatValue: formatQuantity,
 %s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
-})`, strings.Join(days, ", "), fixture, extra, terrainCopy(language, "ChartLabel"), unit, color, index != 2, d.Reduced, status)
+})`, strings.Join(days, ", "), fixture, extra, terrainCopy(language, "ChartLabel"), unitOption, index != 2, d.Reduced.Get(), status)
 	})
 }
 
 func (s *State) terrainSections(index int) documentDetail {
-	d := s.Terrains.form(index)
-	var feedback func(*ui.Context)
-	if d.Chart.Selected != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, terrainCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}
+	slots := &s.Terrains.Forms
+	if s.Browser.ModuleStageOnly {
+		slots = &s.Terrains.Modules
 	}
+	d := terrainSlot(slots, index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: terrainCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderTerrain(c, index, d)
+			Preview: func(_ float32) {
+				renderTerrain(index, d)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
 					if index == 3 {
 						for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
-							button.Button(c, terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status = status; d.adopt(index, c.Locale()) })
+							button.Button(terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status.Set(status) })
 						}
 					}
 				})
 			},
-			Feedback: feedback,
+			Feedback: func() { chartSelectionFeedback(d.selected, terrainCopy(ui.Current().Locale(), "Selected")) },
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
 
 func terrainCatalogEntry(index int) CatalogEntry {
 	id := terrainIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.terrainSections(index), size.ContentWidth)
+	return CatalogEntry{Index: 384 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动地形", Category: "数据展示", Topic: "activity-terrain", Guide: "terrain", sourceFile: "activity_terrain.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.terrainSections(index), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.terrainSections(index) }}
 }
 
-func (d *terrainDemo) metricChoices(c *ui.Context, index int) {
+func (d *terrainDemo) metricChoices() {
+	c := ui.Current()
 	keys := []string{"Sessions", "Deploys", "Errors"}
-	selected := keys[0]
-	if d.Metric >= 0 && d.Metric < len(keys) {
-		selected = keys[d.Metric]
-	}
 	opts := make([]segmented.SegmentOption, len(keys))
 	for i, key := range keys {
 		opts[i] = segmented.SegmentOption{ID: key, Label: terrainCopy(c.Locale(), key)}
 	}
-	c.Key("terrain-metric")
-	segmented.Segmented(c, &selected, opts, segmented.Options{
-		Label:        terrainCopy(c.Locale(), "Metric"),
-		Size:         button.Small,
-		ReduceMotion: d.Reduced,
-		OnChange: func(id string) {
-			for i, key := range keys {
-				if key == id {
-					d.Metric = i
-					break
-				}
-			}
-			d.adopt(index, c.Locale())
-		},
+	segmented.Segmented(d.Metric, opts, segmented.Options{
+		Label: terrainCopy(c.Locale(), "Metric"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get,
 	})
 }

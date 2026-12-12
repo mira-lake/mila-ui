@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -28,78 +29,114 @@ func flatCardRows(locale string) [][2]string {
 	}
 }
 
-func flatCardCount(c *ui.Context, value string) {
-	ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+func flatCardCount(value string) {
+	ui.Text(value).Style(cardCaption(), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted))
 }
 
-func renderFlatSections(c *ui.Context, index int, d *expandableCardDemo) {
+func renderFlatSections(index int, d *expandableCardDemo) {
+	c := ui.Current()
 	locale := c.Locale()
 	// This host supplies the column boundaries; the sections stay unframed.
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).
-		BorderWidth(1, 1, 0, 1).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).
-		Background(c.Theme().Background).Children(func() {
-		c.Key("documents")
-		card.ExpandableCard(c, &d.Open, card.ExpandableCardOptions{
-			Flat: true, Title: flatCardTitle(locale, d.Long),
-			Summary: func() { flatCardCount(c, "3") },
+
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(380), s.Gap(0), s.BorderColor(func() s.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) }), s.Background(s.Palette.Background), s.BorderWidth(1, 1, 0, 1)).Children(func() {
+		card.ExpandableCard(d.Open, card.ExpandableCardOptions{
+			Flat: true, TitleFunc: func() string { return flatCardTitle(locale, d.Long.Get()) },
+			Summary: func() { flatCardCount("3") },
 			Actions: func() {
-				button.IconButton(c, flatCardCopy(locale, "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
-					OnClick(func() { d.Version++ })
+				button.IconButton(flatCardCopy(locale, "Refresh"), icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
+					OnClick(func() { d.Version.Set(d.Version.Peek() + 1) })
 			},
 		}, func() {
-			for i, pair := range flatCardRows(locale) {
-				c.Key(i)
-				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.FileText()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(c.Theme().TextMuted)
-					ui.Text(c, pair[0]).Grow(1).MinWidth(0).SingleLine().FontSize(13).TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, .4))
-					ui.Text(c, pair[1]).Width(64).SingleLine().TextAlign(ui.End).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			for _, pair := range flatCardRows(locale) {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
+					ui.Icon(icons.FileText()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(s.Palette.TextMuted))
+
+					ui.Text(pair[0]).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.FontSize(13), s.TextColor(func() s.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) }))
+
+					ui.Text(pair[1]).Style(s.Width(64), s.SingleLine(true), s.TextAlign(s.End), cardCaption(), s.TextColor(s.Palette.TextMuted))
 				})
 			}
 		})
 		if index == 5 {
 			return
 		}
-		c.Key("activity")
-		card.ExpandableCard(c, &d.More, card.ExpandableCardOptions{
+
+		card.ExpandableCard(d.More, card.ExpandableCardOptions{
 			Flat: true, Title: flatCardCopy(locale, "Activity"),
-			Summary: func() { flatCardCount(c, "2") },
+			Summary: func() { flatCardCount("2") },
 		}, func() {
-			for i, text := range []string{flatCardCopy(locale, "Reviewed"), flatCardCopy(locale, "Published")} {
-				c.Key(i)
-				ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {
-					ui.Box(c).Size(4, 4).Shrink(0).Radius(2).Margin(7, 0, 0).Background(c.Theme().TextMuted)
-					ui.Text(c, text).Grow(1).MinWidth(0).FontSize(13).TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, .4))
+			for _, text := range []string{flatCardCopy(locale, "Reviewed"), flatCardCopy(locale, "Published")} {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Start)).Children(func() {
+					ui.Box().Style(s.Width(4), s.Height(4), s.NoShrink(true), s.Radius(2), s.Background(s.Palette.TextMuted), s.Margin(7, 0, 0))
+
+					ui.Text(text).Style(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(func() s.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) }))
 				})
 			}
 		})
-		c.Key("saved")
-		card.ExpandableCard(c, &d.EmptyOpen, card.ExpandableCardOptions{
+
+		card.ExpandableCard(d.EmptyOpen, card.ExpandableCardOptions{
 			Flat: true, Title: flatCardCopy(locale, "Saved"),
-			Summary: func() { flatCardCount(c, "0") },
+			Summary: func() { flatCardCount("0") },
 		}, func() {
-			ui.Text(c, flatCardCopy(locale, "Empty")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			ui.Text(flatCardCopy(locale, "Empty")).Style(cardCaption(), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
 
 func flatSectionsSource(index int, d *expandableCardDemo, locale string) string {
 	var b strings.Builder
-	b.WriteString("// Initialize model.Open = true and model.Version = 1 once.\n// Keep expansion values with their original object/window.\n")
-	if index == 6 {
-		b.WriteString("// Initialize model.More = true; model.EmptyOpen starts false.\n")
-	}
-	b.WriteString("// Count styling belongs to this caller, not to every Summary.\ncount := func(value string) {\n    ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted)\n}\n")
-	b.WriteString("// The host supplies column boundaries; sections stay unframed.\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(380).Gap(0).AlignSelf(ui.Start).BorderWidth(1, 1, 0, 1).BorderColor(c.Theme().Border.Mix(c.Theme().Surface, .45)).Background(c.Theme().Background).Children(func() {\n    c.Key(\"documents\")\n")
-	fmt.Fprintf(&b, "    card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n        Flat: true, Title: %q,\n        Summary: func() { count(\"3\") },\n", flatCardTitle(locale, d.Long))
-	fmt.Fprintf(&b, "        Actions: func() {\n            button.IconButton(c, %q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { model.Version++ })\n        },\n    }, func() {\n", flatCardCopy(locale, "Refresh"))
-	b.WriteString("        for i, pair := range [][2]string{\n")
+	b.WriteString(`// Keep Open and More initialized to ui.NewSignal(true) on the model.
+// EmptyOpen starts at ui.NewSignal(false), Version at ui.NewSignal(1).
+c := ui.Current()
+caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+muted := style.TextColor(style.Palette.TextMuted)
+secondary := style.TextColor(func() style.Color { t := c.Theme(); return t.Text.Mix(t.TextMuted, .4) })
+count := func(value string) {
+    ui.Text(value).Style(caption, style.FontFeatures("tnum"), muted)
+}
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380), style.Gap(0),
+    style.AlignSelf(style.Start), style.BorderWidth(1, 1, 0, 1), style.Background(style.Palette.Background),
+    style.BorderColor(func() style.Color { t := c.Theme(); return t.Border.Mix(t.Surface, .45) })).Children(func() {
+`)
+	fmt.Fprintf(&b, `    card.ExpandableCard(model.Open, card.ExpandableCardOptions{
+        Flat: true, Title: %q,
+        Summary: func() { count("3") },
+        Actions: func() {
+            button.IconButton(%q, icons.RefreshCw(), button.Style{Variant: button.Quiet, Size: button.Small}).
+                OnClick(func() { model.Version.Set(model.Version.Peek() + 1) })
+        },
+    }, func() {
+        for _, pair := range [][2]string{
+`, flatCardTitle(locale, d.Long.Get()), flatCardCopy(locale, "Refresh"))
 	for _, pair := range flatCardRows(locale) {
 		fmt.Fprintf(&b, "            {%q, %q},\n", pair[0], pair[1])
 	}
-	b.WriteString("        } {\n            c.Key(i)\n            ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Center).Children(func() {\n                ui.Icon(c, icons.FileText()).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(c.Theme().TextMuted)\n                ui.Text(c, pair[0]).Grow(1).MinWidth(0).SingleLine().FontSize(13).TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, .4))\n                ui.Text(c, pair[1]).Width(64).SingleLine().TextAlign(ui.End).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)\n            })\n        }\n    })\n")
+	b.WriteString(`        } {
+            ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Center)).Children(func() {
+                ui.Icon(icons.FileText()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), muted)
+                ui.Text(pair[0]).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.FontSize(13), secondary)
+                ui.Text(pair[1]).Style(style.Width(64), style.SingleLine(true), style.TextAlign(style.End), caption, muted)
+            })
+        }
+    })
+`)
 	if index == 6 {
-		fmt.Fprintf(&b, "    c.Key(\"activity\")\n    card.ExpandableCard(c, &model.More, card.ExpandableCardOptions{\n        Flat: true, Title: %q,\n        Summary: func() { count(\"2\") },\n    }, func() {\n        for i, text := range []string{%q, %q} {\n            c.Key(i)\n            ui.Row(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).AlignItems(ui.Start).Children(func() {\n                ui.Box(c).Size(4, 4).Shrink(0).Radius(2).Margin(7, 0, 0).Background(c.Theme().TextMuted)\n                ui.Text(c, text).Grow(1).MinWidth(0).FontSize(13).TextColor(c.Theme().Text.Mix(c.Theme().TextMuted, .4))\n            })\n        }\n    })\n", flatCardCopy(locale, "Activity"), flatCardCopy(locale, "Reviewed"), flatCardCopy(locale, "Published"))
-		fmt.Fprintf(&b, "    c.Key(\"saved\")\n    card.ExpandableCard(c, &model.EmptyOpen, card.ExpandableCardOptions{\n        Flat: true, Title: %q,\n        Summary: func() { count(\"0\") },\n    }, func() {\n        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)\n    })\n", flatCardCopy(locale, "Saved"), flatCardCopy(locale, "Empty"))
+		fmt.Fprintf(&b, `    card.ExpandableCard(model.More, card.ExpandableCardOptions{
+        Flat: true, Title: %q, Summary: func() { count("2") },
+    }, func() {
+        for _, text := range []string{%q, %q} {
+            ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline), style.Align(style.Start)).Children(func() {
+                ui.Box().Style(style.Width(4), style.Height(4), style.NoShrink(true), style.Radius(2), style.Margin(7, 0, 0), style.Background(style.Palette.TextMuted))
+                ui.Text(text).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), secondary)
+            })
+        }
+    })
+    card.ExpandableCard(model.EmptyOpen, card.ExpandableCardOptions{
+        Flat: true, Title: %q, Summary: func() { count("0") },
+    }, func() {
+        ui.Text(%q).Style(caption, muted)
+    })
+`, flatCardCopy(locale, "Activity"), flatCardCopy(locale, "Reviewed"), flatCardCopy(locale, "Published"), flatCardCopy(locale, "Saved"), flatCardCopy(locale, "Empty"))
 	}
 	b.WriteString("})")
 	return b.String()

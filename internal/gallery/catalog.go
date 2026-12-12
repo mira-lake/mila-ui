@@ -7,8 +7,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // CatalogEntry registers one discoverable form, its fixed English name, stable
@@ -28,7 +26,7 @@ type CatalogEntry struct {
 	LivePreview                        bool
 	Legacy                             bool
 	frame                              exampleFrame
-	render                             func(*State, *ui.Context, demoSize)
+	render                             func(*State, demoSize)
 	sections                           func(*State) documentDetail
 	readingSections                    func(*State) []documentReadingSection
 }

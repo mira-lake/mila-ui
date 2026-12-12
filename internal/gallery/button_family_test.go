@@ -23,14 +23,14 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%d/%v", id, width, dark), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + id)
-					tt := ui.NewTester(s.View, width, 844)
+					tt := newGalleryTester(t, s.View, float32(width), 844)
 					if !tt.HasText(entry.Name) {
 						t.Fatal("new component title missing")
 					}
-					action, found := tt.Access(firstAction[id])
+					action, found := tt.AccessNamed(firstAction[id])
 					if !found || action.Bounds.H < 28 {
 						t.Fatal("first viewport has no real component")
 					}
@@ -58,7 +58,7 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 		if snippet == "" {
 			t.Fatal("missing usage: " + id)
 		}
-		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view(c *ui.Context) {\n"+snippet+"\n}", 0); err != nil {
+		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
 			t.Fatalf("invalid usage %s: %v", id, err)
 		}
 	}
@@ -67,19 +67,18 @@ func TestButtonFormsHaveDistinctRoutesAndMatchingDocuments(t *testing.T) {
 
 func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/button-mode")
-	tt := ui.NewTester(s.View, 1440, 844)
+	tt := newGalleryTester(t, s.View, 1440, 844)
 	mustClick(t, tt, "Plan，切换到Build")
 	state := buttonExampleState(&s.ButtonFamily.Examples, "button-plan-build")
-	if !state.Build || s.Mode != "" {
+	if !state.Build.Peek() || s.Mode != "" {
 		t.Fatal("document mode did not switch in place")
 	}
-	s.Mode = "catalog"
-	s.Query = "模式切换按钮"
+	s.RestoreBrowserLocation("#components?q=模式切换按钮")
 	tt.Frame()
-	if state := buttonExampleState(&s.ButtonFamily.Previews, "button-mode"); state.Build {
+	if state := buttonExampleState(&s.ButtonFamily.Previews, "button-mode"); state.Build.Peek() {
 		t.Fatal("document mode leaked into card")
 	}
 	mustClick(t, tt, "Plan，切换到Build")
@@ -88,7 +87,7 @@ func TestButtonCardAndDocumentStateAreIndependent(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/button-mode")
 	tt.Frame()
-	if !state.Build {
+	if !state.Build.Peek() {
 		t.Fatal("returning discarded document state")
 	}
 }
@@ -98,10 +97,10 @@ func TestLoadingSpecimensKeepContentWidthWhenBusy(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/%v", width, dark), func(t *testing.T) {
 				s := New()
-				defer s.Close()
+				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/button-loading")
-				tt := ui.NewTester(s.View, width, 844)
+				tt := newGalleryTester(t, s.View, float32(width), 844)
 				before, ok := tt.AccessByRole(ui.RoleButton, "提交")
 				if !ok || before.Bounds.W < 36 || before.Bounds.W > 120 {
 					t.Fatalf("text loading specimen stretched beyond its content: %+v", before.Bounds)
@@ -122,14 +121,14 @@ func TestButtonMenuExamplesFitAndAlign(t *testing.T) {
 			for _, split := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%d/%v/split=%v", width, dark, split), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly, s.Dark = true, dark
 					code, label := "Button-06", galleryText("zh-Hans", "buttonSections35")
 					if split {
 						code, label = "Button-07", galleryText("zh-Hans", "buttonSections42")
 					}
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					mustClick(t, tt, label)
 					trigger, _ := tt.AccessByRole(ui.RoleMenuButton, label)
 					panel, ok := tt.AccessByRole(ui.RoleMenu, "")
@@ -152,10 +151,10 @@ func TestButtonMenuExamplesFitAndAlign(t *testing.T) {
 
 func TestButton01EnglishPath(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.locale = "en"
-	tt := ui.NewTester(s.View, 1440, 844)
+	tt := newGalleryTester(t, s.View, 1440, 844)
 	tt.SetLocale("en")
 
 	// Search in English to locate Button-01.
@@ -213,7 +212,7 @@ func TestButton01EnglishPath(t *testing.T) {
 	// Verify copyable Go snippets reflect English labels and parse as valid Go.
 	for _, id := range []string{"faces", "sizes", "disabled"} {
 		snippet := buttonCode(id, "en")
-		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view(c *ui.Context) {\n"+snippet+"\n}", 0); err != nil {
+		if _, err := parser.ParseFile(token.NewFileSet(), "button-example.go", "package example\nfunc view() {\n"+snippet+"\n}", 0); err != nil {
 			t.Fatalf("invalid English usage %s: %v", id, err)
 		}
 		if id == "faces" && !strings.Contains(snippet, `"Save"`) {
@@ -224,6 +223,49 @@ func TestButton01EnglishPath(t *testing.T) {
 		}
 		if id == "disabled" && !strings.Contains(snippet, `"Save unavailable"`) {
 			t.Fatalf("disabled English snippet missing Save unavailable: %s", snippet)
+		}
+	}
+}
+
+func TestButtonFeedbackAndLiveSettings(t *testing.T) {
+	d := newButtonExample()
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			renderButtonFaces(d)
+			d.feedback()
+		})
+	}, 420, 350)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Save")
+	if !tt.HasText("You pressed “Save”.") {
+		t.Fatal("missing first action feedback")
+	}
+	before := tt.Stats()
+	mustClick(t, tt, "Cancel")
+	if !tt.HasText("You pressed “Cancel”.") || tt.Stats().Made != before.Made {
+		t.Fatal("changing the last action replaced the preview or kept its old label")
+	}
+	d.Disabled.Set(true)
+	d.Reduced.Set(true)
+	tt.Frame()
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Save"); !ok || !b.Disabled || tt.Stats().Made != before.Made {
+		t.Fatal("settings should update existing faces")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText(galleryText("zh-Hans", "renderButtonFaces05", map[string]any{"action": galleryText("zh-Hans", "renderButtonFaces02")})) {
+		t.Fatal("saved feedback kept the old language")
+	}
+	for _, id := range []string{"faces", "leading", "trailing", "toggle", "star", "mode", "menu", "icon-menu", "split", "motion", "motion-toggle"} {
+		for _, v := range []bool{true, false, true} {
+			d.Disabled.Set(v)
+			d.Reduced.Set(!v)
+			code := d.configuredButtonCode(id, "en")
+			if !strings.Contains(code, fmt.Sprintf("Disabled: %t, ReduceMotion: %t", v, !v)) {
+				t.Fatalf("%s: settings did not reach copied example: %s", id, code)
+			}
+			if n := testing.AllocsPerRun(10, func() { d.configuredButtonCode(id, "en") }); n != 0 {
+				t.Fatalf("%s: stable settings allocated %g times", id, n)
+			}
 		}
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	uimeter "github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -57,34 +58,38 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	if n := testing.AllocsPerRun(20, func() { contextWindowSource(d, "zh-Hans") }); n != 0 {
 		t.Fatalf("cached source allocated %g", n)
 	}
-	d.Open, d.Completed, d.Unknown, d.Mismatch = false, true, true, true
+	d.init()
+	d.Open.Set(false)
+	d.Completed.Set(true)
+	d.Unknown.Set(true)
+	d.Mismatch.Set(true)
 	if source != contextWindowSource(d, "zh-Hans") {
 		t.Fatal("host snapshot changes regenerated model-bound usage")
 	}
 
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-03")
-	tt := ui.NewTester(s.View, 1280, 1400)
+	tt := newGalleryTester(t, s.View, 1280, 1400)
 	d = &s.ContextWindows.Form
 	mustClick(t, tt, "文件与记忆, 21.2k, 4.5%")
 	tt.Advance(250 * time.Millisecond)
 	mustClick(t, tt, "压缩上下文")
-	if d.Compaction.Phase != uimeter.ContextCompactionRunning || s.ContextWindows.Preview.Compaction.Phase != uimeter.ContextCompactionIdle {
+	if d.Compaction.Peek().Phase != uimeter.ContextCompactionRunning || (s.ContextWindows.Preview.Compaction != nil && s.ContextWindows.Preview.Compaction.Peek().Phase != uimeter.ContextCompactionIdle) {
 		t.Fatal("intent crossed consumer/preview ownership")
 	}
 	tt.Advance(9 * time.Second)
-	if !d.Completed || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
+	if !d.Completed.Peek() || !tt.HasText("122.0k") || !tt.HasText("325.0k 可用") {
 		t.Fatal("successful receipt lost snapshot")
 	}
-	firstID := d.Compaction.ID
+	firstID := d.Compaction.Peek().ID
 	mustClick(t, tt, "压缩上下文")
-	if d.Compaction.ID == firstID || d.Compaction.Phase != uimeter.ContextCompactionRunning {
+	if d.Compaction.Peek().ID == firstID || d.Compaction.Peek().Phase != uimeter.ContextCompactionRunning {
 		t.Fatal("second compaction did not start a new request")
 	}
 	tt.Advance(9 * time.Second)
-	if d.Compaction.Released.Amount != 15000 || !tt.HasText("107.0k") {
+	if d.Compaction.Peek().Released.Amount != 15000 || !tt.HasText("107.0k") {
 		t.Fatal("second compaction did not update the retained snapshot")
 	}
 	mustClick(t, tt, windowCopy("zh-Hans", "Reset"))
@@ -93,38 +98,38 @@ func TestContextWindowGalleryRegistrationAndReceipts(t *testing.T) {
 	tt.Advance(2 * time.Second)
 	mustClick(t, tt, windowCopy("zh-Hans", "Cancel"))
 	tt.Advance(time.Second)
-	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionCancelled || !tt.HasText("318.4k") {
+	if d.Completed.Peek() || d.Compaction.Peek().Phase != uimeter.ContextCompactionCancelled || !tt.HasText("318.4k") {
 		t.Fatal("cancel was overwritten by a former scheduled receipt")
 	}
-	cancelledID := d.Compaction.ID
+	cancelledID := d.Compaction.Peek().ID
 	mustClick(t, tt, windowCopy("zh-Hans", "FailNext"))
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(6 * time.Second)
-	if d.Completed || d.Compaction.ID == cancelledID || d.Compaction.Phase != uimeter.ContextCompactionRunning {
+	if d.Completed.Peek() || d.Compaction.Peek().ID == cancelledID || d.Compaction.Peek().Phase != uimeter.ContextCompactionRunning {
 		t.Fatal("the cancelled request's deadline completed or replaced the retry")
 	}
 	tt.Advance(3 * time.Second)
-	if d.Completed || d.Compaction.Phase != uimeter.ContextCompactionFailed || !tt.HasText("318.4k") {
+	if d.Completed.Peek() || d.Compaction.Peek().Phase != uimeter.ContextCompactionFailed || !tt.HasText("318.4k") {
 		t.Fatal("failure changed observed usage")
 	}
 }
 
 func TestContextWindowGalleryResetClearsReceipt(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-03")
-	tt := ui.NewTester(s.View, 1280, 1400)
+	tt := newGalleryTester(t, s.View, 1280, 1400)
 
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(9 * time.Second)
-	available, ok := tt.Access("325.0k 可用")
+	available, ok := tt.AccessNamed("325.0k 可用")
 	if !ok || !available.Focusable || !strings.Contains(available.Description, "196.4k") {
 		t.Fatalf("successful receipt is missing: %+v", available)
 	}
 	mustClick(t, tt, windowCopy("zh-Hans", "Reset"))
 	tt.Advance(time.Second)
-	available, ok = tt.Access("128.6k 可用")
+	available, ok = tt.AccessNamed("128.6k 可用")
 	if !ok || available.Focusable || available.Description != "" {
 		t.Fatalf("reset retained a receipt from the previous example: %+v", available)
 	}
@@ -132,17 +137,19 @@ func TestContextWindowGalleryResetClearsReceipt(t *testing.T) {
 
 func TestContextWindowGalleryStopsAtRetainedMessages(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-03")
 	d := &s.ContextWindows.Form
 	// Start with the last token of the fixture's older prefix.
-	d.Completed, d.extraReleased = true, 29999
-	tt := ui.NewTester(s.View, 1280, 1400)
+	d.init()
+	d.Completed.Set(true)
+	d.extraReleased.Set(29999)
+	tt := newGalleryTester(t, s.View, 1280, 1400)
 
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(9 * time.Second)
-	if d.Compaction.Released.Amount != 1 || !tt.HasText("92.0k") {
+	if d.Compaction.Peek().Released.Amount != 1 || !tt.HasText("92.0k") {
 		t.Fatal("last older token did not produce its receipt and updated reading")
 	}
 	action, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
@@ -175,24 +182,25 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			d := contextWindowDemo{}
 			d.init()
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).FillWidth().Padding(16).Children(func() { renderContextWindow(c, &d) })
-			}, width, 1000)
+				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() { renderContextWindow(&d) })
+			}, float32(width), 1000)
 			name := fmt.Sprintf("window-01-%d-dark%t-", width, dark)
 			meter, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
 			if !ok || meter.Bounds.X < 16 || meter.Bounds.X+meter.Bounds.W > float32(width)-16 {
 				t.Fatalf("map escaped host: %+v", meter)
 			}
 			contextWindowEvidence(t, tt, name+"initial")
-			d.Open = false
+			d.Open.Set(false)
 			tt.Frame()
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"closed")
-			d.Open = true
+			d.Open.Set(true)
 			tt.Frame()
 			tt.Advance(time.Second)
-			d.start()
+			mustClick(t, tt, "压缩上下文")
 			tt.Frame()
 			tt.Advance(250 * time.Millisecond)
 			contextWindowEvidence(t, tt, name+"running")
@@ -200,12 +208,12 @@ func TestContextWindowNativeLayoutsAndEvidence(t *testing.T) {
 			contextWindowEvidence(t, tt, name+"releasing")
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"completed")
-			d.Completed = false
-			d.Compaction = uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed}
+			d.Completed.Set(false)
+			d.Compaction.Set(uimeter.ContextCompaction{ID: "failed", Phase: uimeter.ContextCompactionFailed})
 			tt.Frame()
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"failed")
-			d.Unknown = true
+			d.Unknown.Set(true)
 			tt.Frame()
 			tt.Advance(time.Second)
 			contextWindowEvidence(t, tt, name+"unknown")
@@ -218,18 +226,18 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1100)
+		tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1100)
 		tt.Advance(2 * time.Second)
 		before := builds
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		if builds != before || galleryPending(tt) {
 			t.Fatalf("idle %s did not settle", route)
 		}
 		contextWindowEvidence(t, tt, "gallery-"+strings.ReplaceAll(route, "/", "-"))
 		d := &s.ContextWindows.Form
 		if route == "Context-03" {
 			mustClick(t, tt, "压缩上下文")
-			if d.Compaction.Phase != uimeter.ContextCompactionRunning {
+			if d.Compaction.Peek().Phase != uimeter.ContextCompactionRunning {
 				t.Fatal("leaving route did not have an active request")
 			}
 		}
@@ -238,20 +246,21 @@ func TestContextWindowGalleryIdleAndHidden(t *testing.T) {
 		tt.Advance(9 * time.Second)
 		before = builds
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		if builds != before || galleryPending(tt) {
 			t.Fatalf("hidden %s kept rebuilding", route)
 		}
 		if route == "Context-03" {
-			if d.Completed || s.ContextWindows.Preview.Compaction.Phase != uimeter.ContextCompactionIdle {
+			if d.Completed.Peek() || (s.ContextWindows.Preview.Compaction != nil && s.ContextWindows.Preview.Compaction.Peek().Phase != uimeter.ContextCompactionIdle) {
 				t.Fatal("a departed form's request executed in another route or preview")
 			}
 			s.RestoreBrowserLocation("#components/Context-03")
 			tt.Frame()
 			tt.Advance(time.Second)
-			if !d.Completed || !tt.HasText("122.0k") {
+			if !d.Completed.Peek() || !tt.HasText("122.0k") {
 				t.Fatal("returning to the original form lost its pending request")
 			}
 		}
+		tt.Close()
 		s.Close()
 	}
 }

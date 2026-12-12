@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -24,61 +25,68 @@ type linkCodeKey struct {
 	language                      string
 	disabled, underline, external bool
 }
+
 type linkDemo struct {
-	Disabled, Underline, External bool
+	Disabled, Underline, External *ui.Signal[bool]
 	code                          exampleCodeCache[linkCodeKey]
 }
+
 type linkFamily struct{ Forms, Modules, Previews [3]linkDemo }
 
 func newLinkFamily() linkFamily {
 	var f linkFamily
-	for i := range f.Forms {
-		f.Forms[i] = linkDemo{Underline: true, External: i == 2}
-		f.Modules[i] = f.Forms[i]
-		f.Previews[i] = f.Forms[i]
+	for _, group := range []*[3]linkDemo{&f.Forms, &f.Modules, &f.Previews} {
+		for i := range group {
+			group[i] = linkDemo{Disabled: ui.NewSignal(false), Underline: ui.NewSignal(true), External: ui.NewSignal(i == 2)}
+		}
 	}
 	return f
 }
+
 func linkCopy(language, key string) string { return galleryText(language, "link"+key) }
+
 func linkDemoOptions(index int, d *linkDemo) link.Options {
-	o := link.Options{Disabled: d.Disabled, Underline: d.Underline}
+	o := link.Options{DisabledFunc: d.Disabled.Get, UnderlineFunc: d.Underline.Get}
 	if index == 2 {
 		o.Icon = icons.BookOpen()
-		o.External = d.External
+		o.ExternalFunc = d.External.Get
 	}
 	return o
 }
-func renderLink(c *ui.Context, index int, d *linkDemo) {
+
+func renderLink(index int, d *linkDemo) {
+	c := ui.Current()
 	o := linkDemoOptions(index, d)
 	if index == 1 {
-		ui.RichText(c).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {
-			ui.Text(c, linkCopy(c.Locale(), "Before"))
-			c.Key("destination")
-			link.Link(c, linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
-			ui.Text(c, linkCopy(c.Locale(), "After"))
-		})
+		tokens := theme.TokensOf()
+		ui.RichText(func() {
+			ui.Text(linkCopy(c.Locale(), "Before"))
+			link.Link(linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
+			ui.Text(linkCopy(c.Locale(), "After"))
+		}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))
 	} else {
-		c.Key("destination")
-		link.Link(c, linkCopy(c.Locale(), "Label"), repositoryURL, o)
+		link.Link(linkCopy(c.Locale(), "Label"), repositoryURL, o)
 	}
 }
+
 func linkCode(index int, d *linkDemo, language string) string {
-	key := linkCodeKey{index: index, language: language, disabled: d.Disabled, underline: d.Underline, external: d.External}
+	key := linkCodeKey{index: index, language: language, disabled: d.Disabled.Get(), underline: d.Underline.Get(), external: d.External.Get()}
 	return d.code.get(key, func() string {
-		options := fmt.Sprintf("link.Options{Disabled: %t, Underline: %t", d.Disabled, d.Underline)
+		options := fmt.Sprintf("link.Options{Disabled: %t, Underline: %t", key.disabled, key.underline)
 		if index == 2 {
-			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", d.External)
+			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", key.external)
 		}
 		options += "}"
 		var b strings.Builder
 		if index == 1 {
-			fmt.Fprintf(&b, "ui.RichText(c).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.7).Children(func() {\n    ui.Text(c, %q)\n    c.Key(\"destination\")\n    link.Link(c, %q, %q, %s)\n    ui.Text(c, %q)\n})", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
+			fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
 		} else {
-			fmt.Fprintf(&b, "c.Key(\"destination\")\nlink.Link(c, %q, %q, %s)", linkCopy(language, "Label"), repositoryURL, options)
+			fmt.Fprintf(&b, "link.Link(%q, %q, %s)", linkCopy(language, "Label"), repositoryURL, options)
 		}
 		return b.String()
 	})
 }
+
 func (s *State) linkSections(index int) documentDetail {
 	d := &s.Links.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -88,30 +96,38 @@ func (s *State) linkSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: linkCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				col := ui.Column(c).MaxWidth(480).MinWidth(0)
+			Preview: func(_ float32) {
+				col := ui.Column().Style(style.MaxWidth(480), style.MinWidth(0))
 				if index == 1 {
-					col.FillWidth()
+					col.Style(style.Width(style.Fill))
 				}
-				col.Children(func() { renderLink(c, index, d) })
+				col.Children(func() {
+					// Dynamic route replacement restores focus by child position.
+					// Give each form its own position and mount only its destination.
+					for i := range linkIDs {
+						ui.Show(i == index, func() { renderLink(i, d) })
+					}
+				})
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: linkCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Underline, checkbox.Options{Label: linkCopy(c.Locale(), "Underline")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: linkCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(d.Underline, checkbox.Options{Label: linkCopy(c.Locale(), "Underline")})
 					if index == 2 {
-						checkbox.Checkbox(c, &d.External, checkbox.Options{Label: linkCopy(c.Locale(), "External")})
+						checkbox.Checkbox(d.External, checkbox.Options{Label: linkCopy(c.Locale(), "External")})
 					}
 				})
 			},
 		}},
-		Code: linkCode(index, d, s.locale),
+		BuildCode: func() string { return linkCode(index, d, s.locale) },
 	}
 }
+
 func linkCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 160 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "链接", Category: "导航与组织", Topic: "link", Guide: "link", sourceFile: "link.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.linkSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.linkSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.linkSections(index) }}
 }

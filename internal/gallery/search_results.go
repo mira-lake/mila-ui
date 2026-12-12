@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
@@ -22,21 +23,23 @@ import (
 type searchResultsReader struct {
 	State  *editor.State
 	Source *editor.State
-	Reveal uint64
-	Handle ui.Handle
+}
+type searchReceipt struct {
+	request searchresults.Request
+	batch   searchresults.Batch
+	due     time.Time
 }
 type searchResultsDemo struct {
 	Search      searchresults.State
 	Palette     commandpalette.State
 	Documents   []*searchresults.Document
 	Readers     map[*searchresults.Document]*searchResultsReader
-	Opened      *searchresults.Document
-	Pending     *searchresults.Batch
-	Request     searchresults.Request
-	Due         time.Time
-	Narrow      bool
+	Opened      *ui.Signal[*searchresults.Document]
+	Pending     *ui.Signal[*searchReceipt]
+	Narrow      *ui.Signal[bool]
 	FocusSource bool
-	IconTint    theme.Tint
+	initialized bool
+	IconTint    *ui.Signal[theme.Tint]
 	TintEdit    settings.SliderEdit
 }
 type searchResultsFamily struct{ Form, Module *searchResultsDemo }
@@ -55,7 +58,8 @@ func (f *searchResultsFamily) close() {
 	for _, d := range []*searchResultsDemo{f.Form, f.Module} {
 		if d != nil {
 			d.Search.Close()
-			d.Pending = nil
+			d.Opened.Set(nil)
+			d.Pending.Set(nil)
 			d.Readers = nil
 		}
 	}
@@ -63,12 +67,52 @@ func (f *searchResultsFamily) close() {
 func searchResultsCopy(locale, key string) string { return galleryText(locale, "searchResults"+key) }
 func newSearchResultsDemo() *searchResultsDemo {
 	d := &searchResultsDemo{
-		Readers: map[*searchresults.Document]*searchResultsReader{},
+		Readers: map[*searchresults.Document]*searchResultsReader{}, Opened: ui.NewSignal[*searchresults.Document](nil), Pending: ui.NewSignal[*searchReceipt](nil), Narrow: ui.NewSignal(false), IconTint: ui.NewSignal(theme.Tint{}),
 	}
-	copyText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// CopyFeedback keeps the clipboard action in place.\nfunc CopyFeedback(c *ui.Context, copied bool) {\n    fade := float32(0)\n    if copied { fade = 1 }\n    ui.Text(c, \"Copy\").AnimatePose(ui.Pose{Fade: fade}, ui.Snappy)\n}\n\n// CopyOffset moves a label to its destination.\nfunc CopyOffset(c *ui.Context, target float32) {\n    offset := ui.AnimateTo(c, \"offset\", target, ui.Snappy)\n    ui.Text(c, \"Copied\").Translate(offset, 0)\n}\n"
-	expandText := "package motion\n\nimport \"github.com/egoist/mygo/ui\"\n\n// ExpandHeight follows the current content height.\nfunc ExpandHeight(c *ui.Context, height float32) {\n    shown := ui.AnimateTo(c, \"height\", height, ui.Smooth)\n    ui.Box(c).Height(shown).Clip()\n}\n\n// ExpandWidth follows the available parent width.\nfunc ExpandWidth(c *ui.Context, width float32) {\n    shown := ui.AnimateTo(c, \"width\", width, ui.Smooth)\n    ui.Box(c).Width(shown).Clip()\n}\n"
+	copyText := `package motion
+
+import (
+    "github.com/egoist/mygo/style"
+    "github.com/egoist/mygo/ui"
+)
+
+// CopyFeedback keeps the clipboard action in place.
+func CopyFeedback(copied *ui.Signal[bool]) {
+    ui.Text("Copy").Style(style.Opacity(func() float32 {
+        if copied.Get() { return 0 }
+        return 1
+    }))
+}
+
+// CopyOffset moves a label to its destination.
+func CopyOffset(target *ui.Signal[float32]) {
+    offset := ui.AnimateTo(target.Get, ui.Snappy)
+    ui.Text("Copied").Style(style.Dynamic(func() style.Attr {
+        return style.Translate(offset.Get(), 0)
+    }))
+}
+`
+	expandText := `package motion
+
+import (
+    "github.com/egoist/mygo/style"
+    "github.com/egoist/mygo/ui"
+)
+
+// ExpandHeight follows the current content height.
+func ExpandHeight(height *ui.Signal[float32]) {
+    shown := ui.AnimateTo(height.Get, ui.Smooth)
+    ui.Box().Style(style.Height(shown.Get), style.Overflow(style.Clip))
+}
+
+// ExpandWidth follows the available parent width.
+func ExpandWidth(width *ui.Signal[float32]) {
+    shown := ui.AnimateTo(width.Get, ui.Smooth)
+    ui.Box().Style(style.Width(shown.Get), style.Overflow(style.Clip))
+}
+`
 	unicodeText := "# 文字与动效\r\n\r\n中文与 emoji 🧭 共享真实源位置。\r\n搜索「定位」可以检查高亮、选择与复制。\r\nAnimateTo 保持目标；AnimateTo 不代表只重绘。\r\n大小写检索：animateto / ANIMATETO。\r\n\r\n定位 🧭 到原文，保留阅读位置。\r\n"
-	longText := "package reading\n\n// Reading notes\n" + strings.Repeat("// Keep the original document and its native reader state.\n", 90) + "\n// 中文 🧭 定位 follows the exact source range.\n// AnimateTo updates a value; use AnimatePose for pure transforms.\n"
+	longText := "package reading\n\n// Reading notes\n" + strings.Repeat("// Keep the original document and its native reader state.\n", 90) + "\n// 中文 🧭 定位 follows the exact source range.\n// AnimateTo updates a value; use style.Pose for pure transforms.\n"
 	for _, f := range []struct{ id, title, path, text string }{
 		{"copy", "copy.go", "ui/motion/copy.go", copyText},
 		{"expand", "expand.go", "ui/motion/expand.go", expandText},
@@ -77,7 +121,7 @@ func newSearchResultsDemo() *searchResultsDemo {
 	} {
 		d.Documents = append(d.Documents, searchresults.NewDocument(f.id, "v1", f.title, f.path, f.text))
 	}
-	d.Search.Apply(d.Search.Begin("AnimateTo"), searchresults.Batch{Results: d.query("AnimateTo"), Complete: true})
+
 	return d
 }
 func (d *searchResultsDemo) query(query string) []searchresults.Result {
@@ -93,21 +137,40 @@ func (d *searchResultsDemo) query(query string) []searchresults.Result {
 	return rows
 }
 func (d *searchResultsDemo) submit(r searchresults.Request, now time.Time) {
-	d.Request = r
-	d.Pending = &searchresults.Batch{Results: d.query(r.Query()), Complete: true}
-	d.Due = now.Add(220 * time.Millisecond)
+	d.Pending.Set(&searchReceipt{request: r, batch: searchresults.Batch{Results: d.query(r.Query()), Complete: true}, due: now.Add(220 * time.Millisecond)})
 }
-func (d *searchResultsDemo) advance(c *ui.Context) {
-	if d.Pending == nil {
-		return
-	}
-	if c.Now().Before(d.Due) {
-		c.After(d.Due.Sub(c.Now()))
-		return
-	}
-	d.Search.Apply(d.Request, *d.Pending)
-	d.Pending = nil
+
+func (d *searchResultsDemo) watchSearch(frame ui.Element) {
+	c := ui.Current()
+	visible := frame.InView(ui.InViewOptions{})
+	ui.Watch(func() *searchReceipt {
+		if c.WindowHidden().Get() || !visible.Get() {
+			return nil
+		}
+		return d.Pending.Get()
+	}, func(reply, _ *searchReceipt) {
+		if !d.initialized {
+			d.initialized = true
+			d.Search.Apply(d.Search.Begin("AnimateTo"), searchresults.Batch{Results: d.query("AnimateTo"), Complete: true})
+		}
+		if reply == nil {
+			return
+		}
+		ui.OnCleanup(c.After(max(0, reply.due.Sub(c.Now())), func() {
+			if d.Pending.Peek() != reply {
+				return
+			}
+			d.Pending.Set(nil)
+			d.Search.Apply(reply.request, reply.batch)
+		}))
+	})
+	ui.Watch(d.Search.Loading, func(loading, _ bool) {
+		if !loading && d.Pending.Peek() != nil {
+			d.Pending.Set(nil)
+		}
+	})
 }
+
 func (d *searchResultsDemo) reader(doc *searchresults.Document) *searchResultsReader {
 	if r := d.Readers[doc]; r != nil {
 		return r
@@ -134,134 +197,148 @@ func (d *searchResultsDemo) open(result searchresults.Result) {
 	r := d.reader(doc)
 	match := result.Match()
 	r.Source.Select(match.Start, match.End)
-	d.Opened = doc
+	r.Source.Refresh()
 	d.FocusSource = true
+	d.Opened.Set(doc)
 }
-func renderSearchResults(c *ui.Context, d *searchResultsDemo, width float32, reduced bool) {
-	renderSearchResultsWithStyle(c, d, width, reduced, codeblock.CodeStyleAuto)
+func renderSearchResults(d *searchResultsDemo, width float32, reduced bool) {
+	renderSearchResultsWithStyle(d, width, reduced, codeblock.CodeStyleAuto)
 }
 
-func renderSearchResultsWithStyle(c *ui.Context, d *searchResultsDemo, width float32, reduced bool, codeStyle codeblock.CodeStyle) {
-	d.advance(c)
+func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced bool, codeStyle codeblock.CodeStyle) {
+	c := ui.Current()
 	text := func(key string) string { return searchResultsCopy(c.Locale(), key) }
-	if d.Narrow {
-		width = min(width, 430)
+	panelWidth := func() float32 {
+		if d.Narrow.Get() {
+			return min(width, 430)
+		}
+		return width
 	}
-	ui.Column(c).Width(width).MaxWidthPercent(100).MinWidth(0).Gap(10).Children(func() {
-		ui.Row(c.Key("entry")).Gap(8).AlignItems(ui.Center).Children(func() {
-			paletteBtn := button.StyleButton(c, ui.ButtonBase(c.Key("palette-entry")).Label(text("Palette")), button.Style{Variant: button.Neutral, Size: button.Small}).OnClick(func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
-			paletteBtn.Children(func() {
-				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(c.Theme().TextMuted).Shrink(0).AccessHidden(true)
-				ui.Text(c, text("Palette")).FontSize(theme.TokensOf(c).Typography.Caption).SingleLine()
-			})
-			ui.Row(c.Key("palette-keys")).Gap(4).AlignItems(ui.Center).AccessHidden(true).Children(func() {
-				shortcut.Kbd(c.Key("ctrl"), "Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
-				shortcut.Kbd(c.Key("k"), "K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
-				ui.Text(c, "→").FontSize(11).TextColor(c.Theme().TextMuted)
-				shortcut.Kbd(c.Key("tab"), "Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+	palette := func() { d.Palette.Query.Set(d.Search.Query()); d.Palette.Open.Set(true) }
+	frame := ui.Column().IgnoreInput(c.WindowHidden().Get).Style(style.Width(panelWidth), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(10))
+	d.watchSearch(frame)
+	frame.Children(func() {
+		ui.Shortcut(ui.Ctrl, ui.KeyK, palette)
+		ui.Shortcut(ui.Cmd, ui.KeyK, palette)
+		ui.Row().Key("entry").Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+			button.Button(text("Palette"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
+				ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(style.Palette.TextMuted), style.NoShrink(true)).AccessHidden(true)
+				ui.Text(text("Palette")).Style(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true))
+			}}).OnClick(palette)
+			ui.Row().Key("palette-keys").Style(style.Gap(4), style.Align(style.Center)).AccessHidden(true).Children(func() {
+				shortcut.Kbd("Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				shortcut.Kbd("K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				ui.Text("→").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
+				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
 			})
 		})
-		panel := ui.Column(c.Key("workspace")).FillWidth().MinWidth(0).Hidden(d.Opened != nil)
+		panel := ui.Column().Key("workspace").Style(style.Width(style.Fill), style.MinWidth(0)).Hidden(func() bool { return d.Opened.Get() != nil })
 		panel.Children(func() {
-			liveTint := d.TintEdit.PreviewTint(d.IconTint)
-			searchresults.Panel(c.Key("results"), &d.Search, searchresults.Options{Width: width, Height: 480, ReduceMotion: reduced, IconTint: liveTint,
-				OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
+			searchresults.Panel(&d.Search, searchresults.Options{WidthFunc: panelWidth, Height: 480, ReduceMotion: reduced,
+				IconTintFunc: func() theme.Tint { return d.TintEdit.PreviewTint(d.IconTint.Get()) },
+				OnSearch:     func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
 				Preview: func(p searchresults.Preview) ui.Element {
-					var selectedEditor ui.Element
-					doc := p.Result.Document()
-					r := d.reader(doc)
-					m := p.Result.Match()
-					if p.Active && r.Reveal != p.Reveal {
-						r.State.Select(m.Start, m.End)
-						r.Reveal = p.Reveal
+					reader := d.reader(p.Document).State
+					p.OnReveal(func(result searchresults.Result) {
+						m := result.Match()
+						reader.Select(m.Start, m.End)
+						reader.Refresh()
+					})
+					tok := theme.TokensOf()
+					type highlights struct {
+						query   string
+						current searchresults.Range
+						tint    style.Color
 					}
-					tok := theme.TokensOf(c)
-					nonCurrentTint := tok.Accent.Amber.Mark.Alpha(0.28)
-					if tok.Mode == theme.AppearanceDark {
-						nonCurrentTint = tok.Accent.Amber.Mark.Alpha(0.24)
-					} else if tok.Mode == theme.AppearanceBlack {
-						nonCurrentTint = tok.Accent.Amber.Mark.Alpha(0.32)
-					}
-					q := searchmatch.Compile(d.Search.RanQuery(), searchmatch.ModeSubstring)
-					bgs := r.State.TextBackgrounds[:0]
-					if !q.Empty() {
-						for _, sp := range q.Spans(doc.Text()) {
-							if !sp.Matched || (sp.Start == m.Start && sp.End == m.End) {
-								continue
+					ui.Watch(func() highlights {
+						t := tok.Get()
+						alpha := float32(.28)
+						if t.Mode == theme.AppearanceDark {
+							alpha = .24
+						} else if t.Mode == theme.AppearanceBlack {
+							alpha = .32
+						}
+						h := highlights{query: d.Search.RanQuery(), tint: t.Accent.Amber.Mark.Alpha(alpha)}
+						if current, ok := d.Search.Selected(); ok && current.Document() == p.Document {
+							h.current = current.Match()
+						}
+						return h
+					}, func(h, _ highlights) {
+						q := searchmatch.Compile(h.query, searchmatch.ModeSubstring)
+						bgs := reader.TextBackgrounds[:0]
+						if !q.Empty() {
+							for _, sp := range q.Spans(p.Document.Text()) {
+								if sp.Matched && (sp.Start != h.current.Start || sp.End != h.current.End) {
+									bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: h.tint})
+								}
 							}
-							bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: nonCurrentTint})
 						}
-					}
-					r.State.TextBackgrounds = bgs
-					// Every visited original document keeps a stable native subtree. No buffer
-					// is reset when the hit changes or the narrow reader returns to the list.
-					for _, original := range d.Documents {
-						reader := d.Readers[original]
-						if reader == nil {
-							continue
-						}
-						frame := ui.Column(c.Key(original.ID())).FillWidth().MinWidth(0).Hidden(original != doc)
-						frame.Children(func() {
-							e := codeeditor.CodeEditor(c.Key("preview"), reader.State, codeeditor.Options{Title: original.Title(), Label: text("Preview"), Height: p.Height - 28, Style: codeStyle, HideHeader: true}).Bind(&reader.Handle)
-							if original == doc {
-								selectedEditor = e
-							}
-						})
-						if original == doc && p.Active {
-							searchresults.FadePreview(c, frame, p.Reveal, reduced)
-						}
-					}
-					return selectedEditor
+						reader.TextBackgrounds = bgs
+						reader.Refresh()
+					})
+					var selected ui.Element
+					body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+					body.Children(func() {
+						selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: p.Document.Title(), Label: text("Preview"), HeightFunc: func() float32 { return p.Height() - 28 }, Style: codeStyle, HideHeader: true})
+					})
+					searchresults.FadePreview(body, p.Reveal, reduced)
+					return selected
 				},
 			})
 		})
-		ui.Column(c.Key("destination")).FillWidth().MinWidth(0).Gap(8).Hidden(d.Opened == nil).Children(func() {
-			if d.Opened == nil {
+		ui.DynamicOn(d.Opened.Get, func(doc *searchresults.Document) {
+			if doc == nil {
 				return
 			}
-			doc := d.Opened
 			r := d.reader(doc)
-			ui.Row(c.Key("source-tools")).FillWidth().Height(36).Gap(8).AlignItems(ui.Center).Children(func() {
-				button.StyleButton(c, ui.Button(c, text("Return")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Opened = nil; d.Search.FocusQuery(c) })
-				sep := c.Theme().Border.Alpha(.6)
-				if theme.ModeOf(c.Theme()) == theme.AppearanceBlack {
-					sep = c.Theme().Border
+			ui.Column().Key("destination").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+				ui.Row().Key("source-tools").Style(style.Width(style.Fill), style.Height(36), style.Gap(8), style.Align(style.Center)).Children(func() {
+					button.Button(text("Return"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Opened.Set(nil); d.Search.FocusQuery() })
+					ui.Box().Style(style.Width(1), style.Height(14), style.NoShrink(true), theme.Style(func(t *theme.Tokens) style.Attr {
+						if t.Mode == theme.AppearanceBlack {
+							return style.Background(style.Palette.Border)
+						}
+						return style.Background(style.Palette.Border.Alpha(.6))
+					}))
+					ui.Text(doc.Path()).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…")).Tooltip(doc.Path())
+				})
+				source := codeeditor.CodeEditor(r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Style: codeStyle, Controls: true, Copy: true})
+				if d.FocusSource {
+					source.AutoFocus()
+					d.FocusSource = false
 				}
-				ui.Box(c).Size(1, 14).Shrink(0).Background(sep)
-				ui.Text(c, doc.Path()).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(doc.Path())
 			})
-			source := codeeditor.CodeEditor(c.Key(doc.ID()), r.Source, codeeditor.Options{Title: doc.Title(), Label: text("Source"), Height: 380, Style: codeStyle, Controls: true, Copy: true})
-			if d.FocusSource {
-				source.Focus()
-				d.FocusSource = false
-			}
 		})
 	})
-	c.OnShortcut(ui.Ctrl, ui.KeyK, func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
-	c.OnShortcut(ui.Cmd, ui.KeyK, func() { d.Palette.Query = d.Search.Query; d.Palette.Open = true })
-	commandpalette.Palette(c.Key("search-palette"), &d.Palette, nil, commandpalette.Options{OnSearch: func(query string) { d.Opened = nil; d.submit(d.Search.Begin(query), c.Now()); d.Search.FocusQuery(c) }})
+	commandpalette.Palette(&d.Palette, nil, commandpalette.Options{OnSearch: func(query string) {
+		d.Opened.Set(nil)
+		d.submit(d.Search.Begin(query), c.Now())
+		d.Search.FocusQuery()
+	}})
 }
 func (s *State) searchResultsSections() documentDetail {
-	d := s.SearchResults.demo(s.Browser.ModuleStageOnly)
+	module := s.Browser.ModuleStageOnly
+	d := s.SearchResults.demo(module)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: searchResultsCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, width float32) {
+			Preview: func(width float32) {
 				stageWidth := width - 2
-				if !s.Browser.ModuleStageOnly {
+				if !module {
 					stageWidth -= 2 * documentExampleInset
 				}
-				renderSearchResultsWithStyle(c, d, max(0, stageWidth), s.Reduced, s.codeStyle)
+				renderSearchResultsWithStyle(d, max(0, stageWidth), s.Reduced, s.codeStyle)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-					ui.Row(c).Gap(8).Wrap().Children(func() {
-						button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), "Width")), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() { d.Narrow = !d.Narrow })
+			Settings: func() {
+				c := ui.Current()
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+					ui.Row().Style(style.Gap(8), style.Wrap(true)).Children(func() {
+						button.Button(searchResultsCopy(c.Locale(), "Width"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { d.Narrow.Set(!d.Narrow.Peek()) })
 						for _, phase := range []string{"Loading", "Partial", "Failed"} {
-							button.StyleButton(c, ui.Button(c, searchResultsCopy(c.Locale(), phase)), button.Style{Variant: button.Quiet, Size: button.Small}).OnClick(func() {
-								d.Pending = nil
-								r := d.Search.Begin(d.Search.Query)
+							button.Button(searchResultsCopy(c.Locale(), phase), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+								d.Pending.Set(nil)
+								r := d.Search.Begin(d.Search.Query())
 								switch phase {
 								case "Partial":
 									rows := d.query(r.Query())
@@ -272,7 +349,7 @@ func (s *State) searchResultsSections() documentDetail {
 							})
 						}
 					})
-					renderIconTintSection(c, "search-results-tint-section", &d.TintEdit, &d.IconTint)
+					renderIconTintSection("search-results-tint-section", &d.TintEdit, d.IconTint)
 				})
 			},
 		}},
@@ -281,8 +358,8 @@ func (s *State) searchResultsSections() documentDetail {
 }
 func searchResultsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 451, ID: "search-results", Name: searchResultsCopy("zh-Hans", "Title"), ShortName: searchResultsCopy("zh-Hans", "Title"), Purpose: searchResultsCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "搜索结果", Category: "布局与容器", Topic: "search-results", Guide: "search-results", sourceFile: "search_results.go", Measure: MeasureWide, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.searchResultsSections() }, render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.searchResultsSections(), size.ContentWidth)
+		sections: func(s *State) documentDetail { return s.searchResultsSections() }, render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.searchResultsSections(), size.ContentWidth)
 		},
 	}
 }
@@ -298,15 +375,14 @@ type SearchWorkspace struct {
  Results searchresults.State
  Document *searchresults.Document
  Reader editor.State
- Reveal uint64
  Open func(searchresults.Result)
 }
 func NewSearchWorkspace() *SearchWorkspace {
  doc := searchresults.NewDocument("motion", "v1", "copy.go", "ui/motion/copy.go", "package motion\n// AnimateTo follows its target.\n")
  return &SearchWorkspace{Document:doc, Reader:editor.State{Buffer:editor.NewBuffer(doc.Text()), ReadOnly:true}}
 }
-func (m *SearchWorkspace) View(c *ui.Context, parentWidth float32) {
- searchresults.Panel(c.Key("search"), &m.Results, searchresults.Options{
+func (m *SearchWorkspace) View(parentWidth float32) {
+ searchresults.Panel(&m.Results, searchresults.Options{
   Width:parentWidth, OnOpen:m.Open,
   OnSearch:func(request searchresults.Request) {
    var hits []searchresults.Result
@@ -317,8 +393,12 @@ func (m *SearchWorkspace) View(c *ui.Context, parentWidth float32) {
    m.Results.Apply(request,searchresults.Batch{Results:hits,Complete:true})
   },
   Preview:func(p searchresults.Preview) ui.Element {
-   if p.Active && p.Reveal!=m.Reveal { at:=p.Result.Match(); m.Reader.Select(at.Start,at.End); m.Reveal=p.Reveal }
-   return codeeditor.CodeEditor(c.Key("source"),&m.Reader,codeeditor.Options{Height:p.Height-62,Title:m.Document.Title()})
+   p.OnReveal(func(hit searchresults.Result) {
+    at := hit.Match()
+    m.Reader.Select(at.Start,at.End)
+    m.Reader.Refresh()
+   })
+   return codeeditor.CodeEditor(&m.Reader,codeeditor.Options{HeightFunc:func() float32 {return p.Height()-62},Title:m.Document.Title()})
   },
  })
 }`

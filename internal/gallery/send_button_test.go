@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,9 +23,10 @@ func TestSendButtonCatalogRegistration(t *testing.T) {
 
 func TestSendButtonComposerRunsSendAndStopCycle(t *testing.T) {
 	d := sendButtonDemo{}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		renderSendButtonComposer(c, &d)
+		renderSendButtonComposer(&d)
 	}, 520, 280)
 
 	ready, ok := tt.AccessByRole(ui.RoleButton, "发送")
@@ -34,32 +36,35 @@ func TestSendButtonComposerRunsSendAndStopCycle(t *testing.T) {
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Status != button.SendSubmitting {
-		t.Fatalf("send status = %v", d.Status)
+	if d.Status.Peek() != button.SendSubmitting {
+		t.Fatalf("send status = %v", d.Status.Peek())
 	}
 	submitting, ok := tt.AccessByRole(ui.RoleButton, "正在发送")
 	if !ok || !submitting.Disabled || !submitting.Focusable || !submitting.Busy {
 		t.Fatalf("submitting send button = %+v found=%v", submitting, ok)
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Status != button.SendStreaming {
-		t.Fatalf("streaming status = %v", d.Status)
+	if d.Status.Peek() != button.SendStreaming {
+		t.Fatalf("streaming status = %v", d.Status.Peek())
 	}
 	if err := tt.Click("停止"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Status != button.SendIdle || !d.Stopped {
-		t.Fatalf("stop result status=%v stopped=%v", d.Status, d.Stopped)
+	if d.Status.Peek() != button.SendIdle || !d.Stopped.Peek() {
+		t.Fatalf("stop result status=%v stopped=%v", d.Status.Peek(), d.Stopped.Peek())
 	}
 }
 
 func TestSendButtonComposerEmptyStateKeepsFocus(t *testing.T) {
-	d := sendButtonDemo{Draft: "review", lastDraft: "review", initialized: true}
-	tt := ui.NewTester(func(c *ui.Context) {
+	d := sendButtonDemo{}
+	d.init("zh-Hans")
+	d.Draft.Set("review")
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		renderSendButtonComposer(c, &d)
+		renderSendButtonComposer(&d)
 	}, 520, 280)
-	d.Draft = ""
+	d.Draft.Set("")
 	tt.Frame()
 	empty, ok := tt.AccessByRole(ui.RoleButton, "发送")
 	if !ok || !empty.Disabled || !empty.Focusable {
@@ -68,17 +73,17 @@ func TestSendButtonComposerEmptyStateKeepsFocus(t *testing.T) {
 	if err := tt.Click("发送"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Status != button.SendIdle {
+	if d.Status.Peek() != button.SendIdle {
 		t.Fatal("empty send button started a request")
 	}
 }
 
 func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/" + sendButtonID)
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, "发送")
 
 	progress, ok := tt.AccessByRole(ui.RoleButton, "正在发送")
@@ -87,14 +92,14 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	}
 	r := progress.Bounds
 	x, y := r.X+r.W/2, r.Y+r.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Advance(700 * time.Millisecond)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "停止"); !ok {
 		t.Fatal("the host did not advance to Streaming while the button was held")
 	}
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	d := &s.SendButtons.Form
-	if d.Status != button.SendStreaming || d.Stopped {
+	if d.Status.Peek() != button.SendStreaming || d.Stopped.Peek() {
 		t.Fatal("release of a Submitting press stopped the new stream")
 	}
 	if !tt.Focused("停止") {
@@ -103,12 +108,12 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 	mustClick(t, tt, "消息")
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
-	if d.Draft != "" {
-		t.Fatalf("expected an empty draft during streaming, got %q", d.Draft)
+	if d.Draft.Peek() != "" {
+		t.Fatalf("expected an empty draft during streaming, got %q", d.Draft.Peek())
 	}
-	tt.ClickAt(x, y)
+	tt.ClickAt(ui.Point{X: x, Y: y})
 	empty, ok := tt.AccessByRole(ui.RoleButton, "发送")
-	if d.Status != button.SendIdle || !d.Stopped || !ok || !empty.Disabled ||
+	if d.Status.Peek() != button.SendIdle || !d.Stopped.Peek() || !ok || !empty.Disabled ||
 		!empty.Focusable || !tt.Focused("发送") {
 		t.Fatal("a fresh Stop press did not return focus and the stop result to the composer")
 	}
@@ -116,17 +121,18 @@ func TestSendButtonGalleryPhaseChangeRequiresFreshPress(t *testing.T) {
 
 func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/" + sendButtonID)
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1400)
+	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1400)
 	assertPaintOnly := func() {
 		t.Helper()
 		before := builds
+		stats := tt.Stats()
 		pixels := bytes.Clone(tt.Image().Pix)
 		tt.Advance(300 * time.Millisecond)
-		if builds != before || bytes.Equal(pixels, tt.Image().Pix) {
+		if builds != before || tt.Stats().Made != stats.Made || tt.Stats().Measured != stats.Measured || tt.Stats().Arranged != stats.Arranged || bytes.Equal(pixels, tt.Image().Pix) {
 			t.Fatalf("visible variant arc should repaint without rebuilding: builds %d -> %d", before, builds)
 		}
 	}
@@ -136,8 +142,8 @@ func TestSendButtonGalleryArcSleepsOffRoute(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	before := builds
-	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	assertButtonStageIdle(t, tt, time.Second)
+	if builds != before {
 		t.Fatalf("visited SendButton-01 kept the catalog awake: builds %d -> %d", before, builds)
 	}
 	s.RestoreBrowserLocation("#components/" + sendButtonID)
@@ -157,11 +163,12 @@ func BenchmarkSendButtonGallery(b *testing.B) {
 			s.RestoreBrowserLocation("#components/" + sendButtonID)
 			builds := 0
 			reduced := mode == "reduced-motion-rebuild"
-			tt := ui.NewTesterWith(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1400,
+			tt := newGalleryTester(b, func() { builds++; s.View() }, 1280, 1400,
 				ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}})
 			tt.Advance(time.Second)
 
 			before := builds
+			stats := tt.Stats()
 			b.ReportAllocs()
 			for b.Loop() {
 				if reduced {
@@ -170,9 +177,41 @@ func BenchmarkSendButtonGallery(b *testing.B) {
 					tt.Advance(time.Second / 60)
 				}
 			}
-			if !reduced && (builds != before || !tt.FramePending()) {
+			if !reduced && (builds != before || tt.Stats().Made != stats.Made || tt.Stats().Measured != stats.Measured || tt.Stats().Arranged != stats.Arranged || (!tt.FrameRequested() && tt.Timers() == 0)) {
 				b.Fatal("variant should still be repainting without view rebuilds")
 			}
 		})
+	}
+}
+
+func TestSendButtonComposerSuspendsAndPreservesDraft(t *testing.T) {
+	d := sendButtonDemo{}
+	tt := newGalleryTester(t, func() { renderSendButtonComposer(&d) }, 540, 220)
+	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, "发送")
+	due := d.until.Peek()
+	tt.SetWindowHidden(true)
+	tt.Advance(time.Second)
+	if tt.Timers() != 0 || tt.FrameRequested() || d.Status.Peek() != button.SendSubmitting || d.until.Peek() != due {
+		t.Fatal("hidden composer advanced or kept waking")
+	}
+	tt.SetWindowHidden(false)
+	if d.Status.Peek() != button.SendStreaming || !tt.HasText("停止") {
+		t.Fatal("composer missed the elapsed deadline")
+	}
+	mustClick(t, tt, "停止")
+	mustClick(t, tt, "消息")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("test")
+	d.ReduceMotion.Set(true)
+	tt.Frame()
+	if d.Stopped.Peek() || d.Draft.Peek() != "test" || !tt.Focused("消息") {
+		t.Fatal("editing or settings replaced the draft")
+	}
+	mustClick(t, tt, "发送")
+	mustClick(t, tt, sendButtonCopy("zh-Hans", "Reset"))
+	tt.Advance(time.Second)
+	if d.Status.Peek() != button.SendIdle || !d.until.Peek().IsZero() || d.Draft.Peek() != sendButtonCopy("zh-Hans", "Draft") || tt.Timers() != 0 {
+		t.Fatal("reset did not retire the previous request")
 	}
 }

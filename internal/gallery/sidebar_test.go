@@ -22,7 +22,7 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 			tt.SetLocale("en")
 			d := &s.sidebarExamples().Forms[index]
 			group, destination := d.Nodes[1].Label, d.Nodes[1].Children[1].Label
@@ -32,7 +32,7 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 				if !ok || row.Bounds.W == 0 || row.Bounds.H == 0 {
 					t.Fatalf("missing visible tree row %q: %+v", label, row)
 				}
-				tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 			}
 			clickRow(destination)
 			clickRow(group)
@@ -46,14 +46,14 @@ func TestSidebarGalleryConnectedInteractionSettles(t *testing.T) {
 			if !d.Nodes[1].Expanded || !ok || !row.Selected || d.Changes != 1 {
 				t.Fatalf("keyboard reopening lost the live example selection: %+v", row)
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			assertIdle := func() {
 				t.Helper()
 				tt.Advance(time.Second)
-				before := builds
+				before, frames := builds, tt.Stats().Frames
 				tt.Advance(time.Second)
-				if builds != before || tt.FramePending() {
-					t.Fatalf("idle gallery kept building: %d to %d, pending=%v", before, builds, tt.FramePending())
+				if builds != before || tt.FrameRequested() || tt.Timers() != 0 || tt.Stats().Frames != frames {
+					t.Fatalf("idle gallery kept building: %d to %d, pending=%v", before, builds, tt.FrameRequested())
 				}
 			}
 			assertIdle()
@@ -86,7 +86,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			var d *sidebarForm
 			if index == projectNavigationFormIndex {
 				d = &s.projectNavigation.detail.sidebarForm
@@ -107,6 +107,7 @@ func TestSidebarGalleryIdentityAndLocale(t *testing.T) {
 					t.Fatalf("sample copy absent: %q", n.Label)
 				}
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -145,9 +146,10 @@ func TestSidebarIconTreeCatalogCardShowsCollapsedGroup(t *testing.T) {
 	s := New()
 	defer s.Close()
 	previewHeight := catalogPreviewHeight(entry)
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(s.Dark))
-		s.renderCatalogCard(c, entry, 300, previewHeight)
+		s.renderCatalogCard(entry, 300, previewHeight)
 	}, 340, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
@@ -155,7 +157,7 @@ func TestSidebarIconTreeCatalogCardShowsCollapsedGroup(t *testing.T) {
 	if !ok || row.Offscreen || row.Expanded || row.Bounds.Y+row.Bounds.H > previewHeight {
 		t.Fatalf("catalog preview clips the collapsed group: row=%+v preview height=%g", row, previewHeight)
 	}
-	tt.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 	if !s.sidebarExamples().Previews[sidebarIconTreeFormIndex].Nodes[1].Expanded {
 		t.Fatal("the collapsed group must be clickable in the catalog preview")
 	}
@@ -167,9 +169,10 @@ func TestSidebarIconTreeGeometry(t *testing.T) {
 			t.Run(fmt.Sprintf("%v/%v", mode, direction), func(t *testing.T) {
 				d := newSidebarForm(sidebarIconTreeFormIndex)
 				a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(a.Theme)
-					renderSidebarForm(c, sidebarIconTreeFormIndex, &d, false)
+					renderSidebarForm(sidebarIconTreeFormIndex, &d, false)
 				}, 350, 300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
 				tt.SetDirection(direction)
@@ -199,8 +202,8 @@ func TestSidebarIconTreeGeometry(t *testing.T) {
 				if d.Nodes[0].Icon != icons.FolderOpen() || d.Nodes[1].Icon != icons.Folder() || d.Nodes[0].Children[0].Icon == nil || d.Nodes[0].Children[1].Icon == nil {
 					t.Fatal("parent and child icons do not reflect the fixture")
 				}
-				tt.ClickAt(second.Bounds.X+second.Bounds.W/2, second.Bounds.Y+second.Bounds.H/2)
-				tt.ClickAt(group.Bounds.X+group.Bounds.W/2, group.Bounds.Y+group.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: second.Bounds.X + second.Bounds.W/2, Y: second.Bounds.Y + second.Bounds.H/2})
+				tt.ClickAt(ui.Point{X: group.Bounds.X + group.Bounds.W/2, Y: group.Bounds.Y + group.Bounds.H/2})
 				if _, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons"); ok || d.Nodes[0].Icon != icons.Folder() || d.Selected != "fields" || row("Resources").Bounds.Y-(group.Bounds.Y+group.Bounds.H) != 6 {
 					t.Fatal("folding must remove children, keep selection, and close the folder")
 				}
@@ -229,7 +232,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 				t.Fatal("connected sidebar usage omitted its public guide option")
 			}
 			if index == sidebarIconTreeFormIndex {
-				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "row.Margin(6, 0, 0, 0)", "icons.FolderOpen()", `Icon: icons.Must("text-cursor-input")`} {
+				for _, want := range []string{"GuideRowHeight: 34", "HideDisclosure: true", "GuideGroupGap: 6", "icons.FolderOpen()", `Icon: icons.Must("text-cursor-input")`} {
 					if !strings.Contains(code, want) {
 						t.Errorf("Sidebar-09 usage missing %q", want)
 					}
@@ -238,9 +241,16 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			wantCall := "sidebar.Sidebar("
-			if !strings.Contains(code, wantCall) || !strings.Contains(code, "SelectedID: selectedID") || !strings.Contains(code, "OnSelect: navigateOriginalDestination") {
-				t.Fatalf("sidebar selection contract absent for index %d", index)
+			wantSelection := "SelectedID: selectedID.Get(),"
+			wantNodes := "return model.Nodes, sidebar.Options{"
+			if index == projectNavigationFormIndex {
+				wantSelection = "SelectedID: selectedID,"
+				wantNodes = "return window.Get().nodes, o"
+			}
+			for _, want := range []string{"sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {", wantNodes, wantSelection, "OnSelect: navigateOriginalDestination,"} {
+				if !strings.Contains(code, want) {
+					t.Fatalf("sidebar %d (%s) missing %q", index, language, want)
+				}
 			}
 			d.Selected = "another"
 			d.Nodes[1].Expanded = !d.Nodes[1].Expanded
@@ -265,14 +275,15 @@ func TestSidebarUnifiedEvidence(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + code)
-		tt := ui.NewTester(s.View, 1440, 900)
+		tt := newGalleryTester(t, s.View, 1440, 900)
 		if strings.HasPrefix(code, "Sidebar-") {
 			if row, ok := tt.AccessByRole(ui.RoleTreeItem, navigationText("zh-Hans", "侧边栏")); ok && row.Bounds.Y > 560 {
-				s.NavScroll.Y = row.Bounds.Y - 160
+				s.NavScroll.ScrollTo(0, row.Bounds.Y-160)
 				tt.Frame()
 			}
 		}
 		shot(t, tt, "unified-"+code)
+		tt.Close()
 		s.Close()
 	}
 }

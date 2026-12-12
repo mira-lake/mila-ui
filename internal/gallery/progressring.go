@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -11,65 +12,72 @@ import (
 )
 
 type progressRingDemo struct {
-	total, completed int
-	inProgress       bool
-	reduced          bool
-	initialized      bool
+	total, completed    *ui.Signal[int]
+	inProgress, reduced *ui.Signal[bool]
+	module              *progressRingDemo
 }
 
 func (d *progressRingDemo) init() {
-	if !d.initialized {
-		d.total, d.completed, d.inProgress, d.initialized = 5, 3, true, true
+	if d.total == nil {
+		d.total, d.completed = ui.NewSignal(5), ui.NewSignal(3)
+		d.inProgress, d.reduced = ui.NewSignal(true), ui.NewSignal(false)
 	}
 }
 
-func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
-	d.init()
-	active := 0
-	if d.inProgress && d.completed < d.total {
-		active = 1
+func (d *progressRingDemo) active(total int) int {
+	if d.inProgress.Get() && d.completed.Get() < total {
+		return 1
 	}
-	ui.Column(c).AlignItems(ui.Center).Padding(20).Gap(28).Children(func() {
-		ui.Row(c).Wrap().Gap(28).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+	return 0
+}
+
+func (d *progressRingDemo) source() string {
+	total, done := d.total.Get(), d.completed.Get()
+	return fmt.Sprintf("progressring.Ring(progressring.Options{\n    Total: %d, Completed: %d, InProgress: %d,\n    Size: progressring.Large, Center: %q,\n    ReduceMotion: %t,\n})", total, done, d.active(total), fmt.Sprint(done), d.reduced.Get())
+}
+
+func renderProgressRingShowcase(d *progressRingDemo) {
+	d.init()
+	ui.Column().Style(style.Align(style.Center), style.Padding(20), style.Gap(28)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(28), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			for _, size := range []float32{progressring.Small, progressring.Medium, progressring.Large, progressring.XLarge} {
-				c.Key(size)
-				center := ""
+				var center func() string
 				if size >= 22 {
-					center = fmt.Sprint(d.completed)
+					center = func() string { return fmt.Sprint(d.completed.Get()) }
 				}
-				ui.Column(c).Width(56).AlignItems(ui.Center).Gap(12).Children(func() {
-					ui.Box(c).Size(progressring.XLarge, progressring.XLarge).Center().Children(func() {
-						progressring.Ring(c, progressring.Options{
-							Total:        d.total,
-							Completed:    d.completed,
-							InProgress:   active,
-							Size:         size,
-							Center:       center,
-							ReduceMotion: d.reduced,
+				ui.Column().Style(style.Width(56), style.Align(style.Center), style.Gap(12)).Children(func() {
+					ui.Box().Style(style.Width(progressring.XLarge), style.Height(progressring.XLarge), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						progressring.Ring(progressring.Options{
+							TotalFunc:      d.total.Get,
+							CompletedFunc:  d.completed.Get,
+							InProgressFunc: func() int { return d.active(d.total.Get()) },
+							Size:           size, CenterFunc: center,
+							ReduceMotionFunc: d.reduced.Get,
 						})
 					})
-					ui.Text(c, fmt.Sprintf("%d", int(size))).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+
+					ui.Textf("%d", int(size)).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+					}))
 				})
 			}
 		})
-		ui.Row(c).Wrap().Gap(24).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 			for _, count := range []int{3, 5, 8, 12} {
-				c.Key(count)
-				done := min(d.completed, count)
-				run := 0
-				if d.inProgress && done < count {
-					run = 1
-				}
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-					progressring.Ring(c, progressring.Options{
-						Total:        count,
-						Completed:    done,
-						InProgress:   run,
-						Size:         progressring.Large,
-						Center:       fmt.Sprint(done),
-						ReduceMotion: d.reduced,
+				done := ui.NewMemo(func() int { return min(d.completed.Get(), count) })
+				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+					progressring.Ring(progressring.Options{
+						Total:            count,
+						CompletedFunc:    done.Get,
+						InProgressFunc:   func() int { return d.active(count) },
+						Size:             progressring.Large,
+						CenterFunc:       func() string { return fmt.Sprint(done.Get()) },
+						ReduceMotionFunc: d.reduced.Get,
 					}).AccessHidden(true)
-					ui.Text(c, fmt.Sprintf("%d / %d", done, count)).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+
+					ui.Textf("%d / %d", done, count).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+					}))
 				})
 			}
 		})
@@ -78,40 +86,45 @@ func renderProgressRingShowcase(c *ui.Context, d *progressRingDemo) {
 
 func (s *State) progressRingSections() documentDetail {
 	d := &s.ProgressRing
-	d.init()
-	active := 0
-	if d.inProgress && d.completed < d.total {
-		active = 1
+	if s.Browser.ModuleStageOnly {
+		if d.module == nil {
+			d.module = &progressRingDemo{}
+		}
+		d = d.module
 	}
-	code := fmt.Sprintf("progressring.Ring(c, progressring.Options{\n    Total: %d, Completed: %d, InProgress: %d,\n    Size: progressring.Large, Center: %q,\n    ReduceMotion: %t,\n})", d.total, d.completed, active, fmt.Sprint(d.completed), d.reduced)
+	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "segments",
 			Title: galleryText(s.locale, "progressRingExample"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderProgressRingShowcase(c, d)
+			Preview: func(_ float32) {
+				renderProgressRingShowcase(d)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-					button.Button(c, galleryText(c.Locale(), "progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-						d.completed = (d.completed + 1) % (d.total + 1)
+			Settings: func() {
+				locale := ui.Current().Locale()
+				ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+					button.Button(galleryText(locale, "progressRingAdvance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						d.completed.Set((d.completed.Peek() + 1) % (d.total.Peek() + 1))
 					})
-					button.Button(c, galleryText(c.Locale(), "progressRingCycleTotal"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-						switch d.total {
+					button.Button(galleryText(locale, "progressRingCycleTotal"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						switch d.total.Peek() {
 						case 5:
-							d.total, d.completed = 8, 5
+							d.total.Set(8)
+							d.completed.Set(5)
 						case 8:
-							d.total, d.completed = 12, 7
+							d.total.Set(12)
+							d.completed.Set(7)
 						default:
-							d.total, d.completed = 5, 3
+							d.total.Set(5)
+							d.completed.Set(3)
 						}
 					})
-					checkbox.Checkbox(c, &d.inProgress, checkbox.Options{Label: galleryText(c.Locale(), "progressRingActive")})
-					checkbox.Checkbox(c, &d.reduced, checkbox.Options{Label: galleryText(c.Locale(), "progressRingReduced")})
+					checkbox.Checkbox(d.inProgress, checkbox.Options{Label: galleryText(locale, "progressRingActive")})
+					checkbox.Checkbox(d.reduced, checkbox.Options{Label: galleryText(locale, "progressRingReduced")})
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: d.source,
 	}
 }
 
@@ -129,8 +142,8 @@ func progressRingCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.progressRingSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.progressRingSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.progressRingSections(), d.ContentWidth)
 		},
 	}
 }

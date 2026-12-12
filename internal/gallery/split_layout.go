@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -13,9 +14,20 @@ import (
 var resizableIDs = []string{"resizable-horizontal", "resizable-vertical", "resizable-percent", "resizable-three", "resizable-nested", "resizable-restore"}
 
 type resizableDemo struct {
-	First, Second float32
-	Mode          split.SplitMode
+	First, Second *ui.Signal[float32]
+	Mode          *ui.Signal[string]
 	code          exampleCodeCache[[2]int]
+}
+
+func (d *resizableDemo) mode() split.SplitMode {
+	switch d.Mode.Get() {
+	case "only-a":
+		return split.SplitMain
+	case "only-b":
+		return split.SplitSide
+	default:
+		return split.SplitBoth
+	}
 }
 
 type layoutFamily struct {
@@ -28,20 +40,30 @@ type layoutFamily struct {
 }
 
 func newResizableDemo(index int) resizableDemo {
-	d := resizableDemo{First: 180, Second: 180}
+	first, second := splitDefaults(index)
+	return resizableDemo{First: ui.NewSignal(first), Second: ui.NewSignal(second), Mode: ui.NewSignal("both")}
+}
+
+func splitDefaults(index int) (first, second float32) {
+	first, second = 180, 180
 	switch index {
 	case 1:
-		d.First = 130
+		first = 130
 	case 2:
-		d.First = 40
+		first = 40
 	case 4:
-		d.Second = 130
+		second = 130
 	}
-	return d
+	return first, second
 }
 
 func newCodeLayoutDemo() codeLayoutDemo {
-	return codeLayoutDemo{Navigation: 280, Tool: 340}
+	return codeLayoutDemo{
+		Navigation: ui.NewSignal(float32(280)), Tool: ui.NewSignal(float32(340)),
+		NavigationClosed: ui.NewSignal(false), ToolClosed: ui.NewSignal(false),
+		CardsClosed: ui.NewSignal(false), CompactCards: ui.NewSignal(false),
+		DragCollapse: ui.NewSignal(false), NarrowPane: ui.NewSignal(split.WorkbenchConversation), ToolID: ui.NewSignal(0),
+	}
 }
 
 func newLayoutFamily() layoutFamily {
@@ -59,95 +81,104 @@ func layoutCopy(locale, key string) string { return galleryText(locale, "layout"
 
 // Layout specimens deliberately contain only region identifiers, never business
 // fixtures. Native controls below or beside them affect layout presentation.
-func layoutRegion(c *ui.Context, label string) ui.Element {
-	return ui.Column(c).Fill().MinWidth(0).MinHeight(0).Clip().Padding(16).
-		Background(c.Theme().Surface).Children(func() {
-		ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(c.Theme().TextMuted).SingleLine()
+func layoutRegion[L ui.StringValue](label L) ui.Element {
+	return ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip), style.Padding(16), style.Background(style.Palette.Surface)).Children(func() {
+		ui.Text(label).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 	})
 }
 
-func splitSpecimenTheme(c *ui.Context) *ui.Theme {
-	tok := theme.TokensOf(c)
-	cp := *c.Theme()
-	if tok.Mode == theme.AppearanceLight {
-		cp.Border = tok.Border.Subtle
-	} else {
-		cp.Border = tok.Border.Hairline
+func splitSpecimenTheme() func() *ui.Theme {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	return func() *ui.Theme {
+		tok := tokens.Get()
+		cp := *c.Theme()
+		if tok.Mode == theme.AppearanceLight {
+			cp.Border = tok.Border.Subtle
+		} else {
+			cp.Border = tok.Border.Hairline
+		}
+		if tok.Mode == theme.AppearanceBlack {
+			cp.Accent = tok.Border.Strong
+		} else {
+			cp.Accent = tok.Action.Primary
+		}
+		return &cp
 	}
-	if tok.Mode == theme.AppearanceBlack {
-		cp.Accent = tok.Border.Strong
-	} else {
-		cp.Accent = tok.Action.Primary
-	}
-	return &cp
 }
 
-func renderResizable(c *ui.Context, index int, d *resizableDemo, width float32) {
-	a := func() { layoutRegion(c, "A") }
-	b := func() { layoutRegion(c, "B") }
-	third := func() { layoutRegion(c, "C") }
-	c.Key("split")
+func renderResizable(index int, d *resizableDemo, width func() float32) {
+	// Keep each identifier readable at the native 40 DIP limit on either axis.
+	region := func(label string) func() {
+		return func() { layoutRegion(label).Style(style.Padding(10)) }
+	}
+	a, b, third := region("A"), region("B"), region("C")
+
 	if index == 5 {
-		split.SplitLayout(c, split.Options{Width: width, SideWidth: &d.First, Reset: 180, Mode: d.Mode}, a, b).FillHeight()
+		split.SplitLayout(split.Options{WidthFunc: width, SideWidth: d.First, Reset: 180, ModeFunc: d.mode}, a, b).Style(style.Height(style.Fill))
 		return
 	}
-	ui.Themed(c, splitSpecimenTheme(c)).Fill().Children(func() {
+	content := ui.Themed(splitSpecimenTheme()).Style(style.Width(style.Fill), style.Height(style.Fill))
+	if index == 3 {
+		// Each native pane keeps 40 DIPs, plus one DIP per divider.
+		content.Style(style.Width(width), style.MinWidth(3*40+2))
+	}
+	content.Children(func() {
 		switch index {
 		case 0:
-			ui.Split(c, &d.First, a, b).SplitReset(180).Fill()
+			ui.Split(d.First, a, b).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 1:
-			ui.SplitVertical(c, &d.First, a, b).SplitReset(130).Fill()
+			ui.SplitVertical(d.First, a, b).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 2:
-			ui.SplitPercent(c, &d.First, a, b).SplitReset(40).Fill()
+			ui.SplitPercent(d.First, a, b).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 3:
-			ui.Split(c, &d.First, a, func() {
-				c.Key("inner-split")
-				ui.Split(c, &d.Second, b, third).SplitReset(180).Fill()
-			}).SplitReset(180).Fill()
+			ui.Split(d.First, a, func() {
+				ui.Split(d.Second, b, third).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+			}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 		case 4:
-			ui.Split(c, &d.First, a, func() {
-				c.Key("inner-split")
-				ui.SplitVertical(c, &d.Second, b, third).SplitReset(130).Fill()
-			}).SplitReset(180).Fill()
+			ui.Split(d.First, a, func() {
+				ui.SplitVertical(d.Second, b, third).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+			}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}
 	})
 }
 
 func resizableCode(index int, d *resizableDemo) string {
-	return d.code.get([2]int{index, int(d.Mode)}, func() string { return buildResizableCode(index, d) })
+	return d.code.get([2]int{index, int(d.mode())}, func() string { return buildResizableCode(index, d) })
 }
 
 func buildResizableCode(index int, d *resizableDemo) string {
-	prefix := "// Keep dimensions on the original window model; callbacks build your content.\n"
+	prefix := "// Keep each dimension as a *ui.Signal[float32] on the window model.\n"
 	switch index {
 	case 0:
-		return prefix + "ui.Split(c, &model.FirstWidth, paneA, paneB).SplitReset(180).Fill()"
+		return prefix + "ui.Split(model.FirstWidth, paneA, paneB).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))"
 	case 1:
-		return prefix + "ui.SplitVertical(c, &model.FirstHeight, paneA, paneB).SplitReset(130).Fill()"
+		return prefix + "ui.SplitVertical(model.FirstHeight, paneA, paneB).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))"
 	case 2:
-		return prefix + "// Initialize FirstPercent to 40 (0–100).\nui.SplitPercent(c, &model.FirstPercent, paneA, paneB).SplitReset(40).Fill()"
+		return prefix + "// Initialize FirstPercent to 40 (0–100).\nui.SplitPercent(model.FirstPercent, paneA, paneB).Reset(40).Style(style.Width(style.Fill), style.Height(style.Fill))"
 	case 3:
-		return prefix + `ui.Split(c, &model.FirstWidth, paneA, func() {
-    ui.Split(c, &model.SecondWidth, paneB, paneC).SplitReset(180).Fill()
-}).SplitReset(180).Fill()`
+		return prefix + `ui.Split(model.FirstWidth, paneA, func() {
+    ui.Split(model.SecondWidth, paneB, paneC).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Limits(ui.SplitLimits{SecondMin: 2*40 + 1}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
 	case 4:
-		return prefix + `ui.Split(c, &model.FirstWidth, paneA, func() {
-    ui.SplitVertical(c, &model.FirstHeight, paneB, paneC).SplitReset(130).Fill()
-}).SplitReset(180).Fill()`
+		return prefix + `ui.Split(model.FirstWidth, paneA, func() {
+    ui.SplitVertical(model.FirstHeight, paneB, paneC).Reset(130).Style(style.Width(style.Fill), style.Height(style.Fill))
+}).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
 	default:
-		mode := []string{"split.SplitBoth", "split.SplitMain", "split.SplitSide"}[d.Mode]
-		return prefix + fmt.Sprintf(`// Initialize SideWidth to 180. Use the actual local content width.
-c.Key("retained-panes")
-split.SplitLayout(c, split.Options{
-    Width: availableWidth, SideWidth: &model.SideWidth,
+		mode := []string{"split.SplitBoth", "split.SplitMain", "split.SplitSide"}[d.mode()]
+		return prefix + fmt.Sprintf(`// Initialize SideWidth with ui.NewSignal(float32(180)). Read the current local content width in availableWidth.
+
+split.SplitLayout(split.Options{
+    WidthFunc: availableWidth, SideWidth: model.SideWidth,
     Reset: 180, Mode: %s,
-}, paneA, paneB).FillHeight()`, mode)
+}, paneA, paneB).Style(style.Height(style.Fill))`, mode)
 	}
 }
 
 func (s *State) resizableSections(index int) documentDetail {
 	d := &s.Layouts.Splits[index]
-	if s.Browser.ModuleStageOnly {
+	module := s.Browser.ModuleStageOnly
+	if module {
 		slot := &s.Layouts.ModuleSplits[index]
 		if *slot == nil {
 			value := newResizableDemo(index)
@@ -159,53 +190,52 @@ func (s *State) resizableSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: layoutCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, width float32) {
-				stageWidth := width
-				if !s.Browser.ModuleStageOnly {
-					stageWidth -= 2*documentExampleInset + 2
+			Preview: func(width float32) {
+				content := s.previewWidth(width)
+				var margin, inset float32
+				if !module {
+					margin, inset = 1, documentExampleInset
 				}
-				stageWidth = max(100, stageWidth)
-				ui.Box(c).Width(stageWidth).Height(300).MinWidth(0).Clip().Radius(6).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
-					renderResizable(c, index, d, stageWidth-2)
+				stage := ui.Box().Style(style.Width(style.Fill), style.Margin(0, margin), style.Height(300), style.MinWidth(0), style.Overflow(style.Clip), style.Radius(6), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)))
+				if index == 3 {
+					stage.Style(style.Overflow(style.ScrollX))
+				}
+				stage.Children(func() {
+					renderResizable(index, d, func() float32 {
+						return max(0, content()-2*(inset+margin+1))
+					})
 				})
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 					if index == 5 {
-						modeID := []string{"both", "only-a", "only-b"}[d.Mode]
-						segmented.Segmented(c.Key("mode"), &modeID, []segmented.SegmentOption{
+						segmented.Segmented(d.Mode, []segmented.SegmentOption{
 							{ID: "both", Label: layoutCopy(c.Locale(), "Both")},
 							{ID: "only-a", Label: layoutCopy(c.Locale(), "OnlyA")},
 							{ID: "only-b", Label: layoutCopy(c.Locale(), "OnlyB")},
 						}, segmented.Options{
 							Label: layoutCopy(c.Locale(), "Title5"),
 							Size:  button.Small,
-							OnChange: func(id string) {
-								switch id {
-								case "only-a":
-									d.Mode = split.SplitMain
-								case "only-b":
-									d.Mode = split.SplitSide
-								default:
-									d.Mode = split.SplitBoth
-								}
-							},
 						})
 					}
-					button.Button(c, layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
-						*d = newResizableDemo(index)
+					button.Button(layoutCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						first, second := splitDefaults(index)
+						d.First.Set(first)
+						d.Second.Set(second)
+						d.Mode.Set("both")
 					})
 				})
 			},
 		}},
-		Code: resizableCode(index, d),
+		BuildCode: func() string { return resizableCode(index, d) },
 	}
 }
 
 func resizableCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 264 + index, ID: resizableIDs[index], Name: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: layoutCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: layoutCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "可调分栏", Category: "布局与容器", Topic: "split", Guide: "split", sourceFile: "split_layout.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.resizableSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.resizableSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.resizableSections(index), d.ContentWidth)
 		}}
 }

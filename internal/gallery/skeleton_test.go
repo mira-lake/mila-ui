@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,7 +22,7 @@ func TestSkeletonGalleryFormsAndReplacement(t *testing.T) {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/Skeleton-%02d", index+1))
-				tt := ui.NewTester(s.View, width, 1100)
+				tt := newGalleryTester(t, s.View, float32(width), 1100)
 				tt.Advance(200 * time.Millisecond)
 				status, ok := tt.AccessByRole(ui.RoleStatus, skeletonCopy("zh-Hans", "Loading"))
 				if !ok || status.Bounds.W < 150 || status.Bounds.H < 60 || status.Bounds.X < 0 || status.Bounds.X+status.Bounds.W > float32(width) {
@@ -30,16 +31,17 @@ func TestSkeletonGalleryFormsAndReplacement(t *testing.T) {
 				shot(t, tt, fmt.Sprintf("skeleton-%02d-dark-%t-%d", index+1, dark, width))
 				if index == 7 {
 					mustClick(t, tt, skeletonCopy("zh-Hans", "Loaded"))
-					if !s.Skeletons.Forms[index].Loaded || s.Skeletons.Modules[index].Loaded || !tt.HasText(skeletonCopy("zh-Hans", "ContentTitle")) {
+					if !s.Skeletons.Forms[index].loaded.Peek() || s.Skeletons.Modules[index].loaded != nil && s.Skeletons.Modules[index].loaded.Peek() || !tt.HasText(skeletonCopy("zh-Hans", "ContentTitle")) {
 						t.Fatal("replacement changed another example or omitted content")
 					}
 					if _, ok := tt.AccessByRole(ui.RoleStatus, skeletonCopy("zh-Hans", "Loading")); ok {
 						t.Fatal("loading status survived accepted content")
 					}
-					if !strings.Contains(s.Skeletons.Forms[index].source(index, "zh-Hans"), "loaded := true") {
+					if !strings.Contains(s.Skeletons.Forms[index].source(index, "zh-Hans"), "loaded := ui.NewSignal(true)") {
 						t.Fatal("usage did not follow replacement")
 					}
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -48,17 +50,17 @@ func TestSkeletonGalleryFormsAndReplacement(t *testing.T) {
 
 func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Skeleton-01")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Animation2"))
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Reduced"))
 	d := &s.Skeletons.Forms[0]
-	if d.Style.Animation != skeleton.Shimmer || !d.Style.ReduceMotion || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer, ReduceMotion: true") {
+	if d.animation.Peek() != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer, ReduceMotion: true") {
 		t.Fatal("settings and usage disagree")
 	}
-	if s.Skeletons.Forms[1].Style.Animation != skeleton.Static || s.Skeletons.Modules[0].Style.ReduceMotion {
+	if s.Skeletons.Forms[1].Style.Animation != skeleton.Static || s.Skeletons.Modules[0].reduced != nil && s.Skeletons.Modules[0].reduced.Peek() {
 		t.Fatal("settings escaped their example")
 	}
 	s.RestoreBrowserLocation("#components/module/skeleton")
@@ -96,6 +98,7 @@ import (
     "fmt"
     "testing"
     "github.com/egoist/mygo/ui"
+    s "github.com/egoist/mygo/style"
     "github.com/mira-lake/mila-ui/internal/galleryfont"
 )
 func TestCopiedSkeletons(t *testing.T) {
@@ -110,14 +113,18 @@ func TestCopiedSkeletons(t *testing.T) {
 					if loaded && index != 7 {
 						continue
 					}
-					d := skeletonDemo{Style: skeleton.Style{Animation: skeleton.Animation(animation), ReduceMotion: true}, Loaded: loaded}
-					tt := ui.NewTester(func(c *ui.Context) {
+					d := skeletonDemo{Style: skeleton.Style{Animation: skeleton.Animation(animation), ReduceMotion: true}}
+					d.init()
+					d.loaded.Set(loaded)
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(false))
-						renderSkeleton(c, index, &d, false)
+						renderSkeleton(index, &d, false)
 					}, 320, 500)
 					tt.SetLocale(locale)
 					expected := fmt.Sprintf("%x", sha256.Sum256(tt.Image().Pix))
-					fmt.Fprintf(&b, "{\ntt := ui.NewTester(func(c *ui.Context) {\nc.SetTheme(theme.Theme(false))\n%s\n}, 320, 500)\ntt.SetLocale(%q)\nif got := fmt.Sprintf(\"%%x\", sha256.Sum256(tt.Image().Pix)); got != %q { t.Fatalf(\"copied skeleton %d/%d/%s/%t differs: %%s\", got) }\n}\n", d.source(index, locale), locale, expected, index, animation, locale, loaded)
+					tt.Close()
+					fmt.Fprintf(&b, "{\ntt := ui.NewTester(func() {\nui.Current().SetTheme(theme.Theme(false))\n%s\n}, 320, 500)\ndefer tt.Close()\ntt.SetLocale(%q)\nif got := fmt.Sprintf(\"%%x\", sha256.Sum256(tt.Image().Pix)); got != %q { t.Fatalf(\"copied skeleton %d/%d/%s/%t differs: %%s\", got) }\n}\n", d.source(index, locale), locale, expected, index, animation, locale, loaded)
 				}
 			}
 		}
@@ -132,18 +139,19 @@ func TestSkeletonNativeSpecimens(t *testing.T) {
 	}
 	for _, dark := range []bool{false, true} {
 		for page := range 2 {
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(24).Gap(24).Children(func() {
-					ui.Text(c, "Skeleton").FontSize(28).FontWeight(600)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Gap(24)).Children(func() {
+					ui.Text("Skeleton").Style(style.FontSize(28), style.FontWeight(600))
 					for row := range 2 {
-						ui.Row(c).FillWidth().Gap(28).AlignItems(ui.Start).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.Gap(28), style.Align(style.Start)).Children(func() {
 							for col := range 2 {
 								index := page*4 + row*2 + col
-								c.Key(index)
-								ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(16).Children(func() {
-									ui.Text(c, fmt.Sprintf("%02d  %s", index+1, skeletonCatalogCopy("zh-Hans", index, "name"))).FontSize(16).FontWeight(600)
-									renderSkeleton(c, index, &skeletonDemo{Style: skeleton.Style{Animation: skeleton.Static}}, false)
+
+								ui.Column().Style(style.Width(0), style.Grow(1), style.MinWidth(0), style.Gap(16)).Children(func() {
+									ui.Textf("%02d  %s", index+1, skeletonCatalogCopy("zh-Hans", index, "name")).Style(style.FontSize(16), style.FontWeight(600))
+									renderSkeleton(index, &skeletonDemo{Style: skeleton.Style{Animation: skeleton.Static}}, false)
 								})
 							}
 						})
@@ -159,19 +167,21 @@ func TestSkeletonDirectoryExcerptsFitAndStayStill(t *testing.T) {
 	for index := range skeletonIDs {
 		s := New()
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
 			builds++
-			ui.Column(c).Width(260).Children(func() { s.browserPreview(c, skeletonCatalogEntry(index)) })
+			ui.Column().Style(style.Width(260)).Children(func() { s.browserPreview(skeletonCatalogEntry(index)) })
 		}, 280, 180)
 		status, ok := tt.AccessByRole(ui.RoleStatus, skeletonCopy("zh-Hans", "Loading"))
 		if !ok || status.Bounds.H > 152 || status.Bounds.W != 260 {
 			t.Fatalf("directory excerpt %d exceeds its slot: %+v", index, status.Bounds)
 		}
 		before := builds
+		stats := tt.Stats()
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		if tt.Stats().Made != stats.Made || tt.Stats().Painted != stats.Painted || builds != before || (tt.FrameRequested() || tt.Timers() != 0) {
 			t.Fatal("directory excerpt kept animating")
 		}
+		tt.Close()
 		s.Close()
 	}
 }
@@ -180,20 +190,21 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 	for _, route := range []string{"#components/Skeleton-03", "#components/module/skeleton"} {
 		t.Run(route, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 900)
 			assertMoving := func() {
 				t.Helper()
 				before, pixels := builds, bytes.Clone(tt.Image().Pix)
+				stats := tt.Stats()
 				changed := false
 				for range 5 {
 					tt.Advance(100 * time.Millisecond)
 					changed = changed || !bytes.Equal(pixels, tt.Image().Pix)
 				}
-				if !changed || builds != before {
+				if !changed || builds != before || tt.Stats().Made != stats.Made || tt.Stats().Arranged != stats.Arranged || tt.Stats().Measured != stats.Measured {
 					t.Fatal("active gallery did not animate only its paint")
 				}
 			}
@@ -203,7 +214,7 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 			tt.Advance(time.Second)
 			before := builds
 			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
+			if builds != before || (tt.FrameRequested() || tt.Timers() != 0) {
 				t.Fatal("hidden skeleton kept the directory active")
 			}
 			s.RestoreBrowserLocation(route)
@@ -213,5 +224,40 @@ func TestSkeletonGalleryAnimationOnlyPaintsAndHiddenStops(t *testing.T) {
 			tt.Advance(time.Second)
 			assertMoving()
 		})
+	}
+}
+
+func TestMotionSkeletonReplacementAndHide(t *testing.T) {
+	d := newSkeletonFamily().Forms[7]
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() { ui.Show(visible, func() { renderSkeleton(7, &d, false) }) }, 320, 200)
+	tt.SetLocale("en")
+	for _, animation := range []skeleton.Animation{skeleton.Pulse, skeleton.Shimmer} {
+		d.animation.Set(animation)
+		tt.Frame()
+		before := bytes.Clone(tt.Image().Pix)
+		stats := tt.Stats()
+		tt.Advance(200 * time.Millisecond)
+		if bytes.Equal(before, tt.Image().Pix) || tt.Stats().Made != stats.Made || tt.Stats().Arranged != stats.Arranged {
+			t.Fatalf("skeleton %v did not animate by paint alone", animation)
+		}
+		d.loaded.Set(true)
+		tt.Frame()
+		if !tt.HasText(skeletonCopy("en", "ContentTitle")) || tt.Timers() != 0 || tt.FrameRequested() {
+			t.Errorf("loaded skeleton %v did not settle: %v, %d timers", animation, tt.Texts(), tt.Timers())
+		}
+		d.loaded.Set(false)
+		tt.Frame()
+		tt.Advance(100 * time.Millisecond)
+		visible.Set(false)
+		tt.Frame()
+		if tt.Timers() != 0 || tt.FrameRequested() {
+			t.Errorf("hidden skeleton %v scheduled work: %d timers", animation, tt.Timers())
+		}
+		visible.Set(true)
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleStatus, skeletonCopy("en", "Loading")); !ok {
+			t.Fatal("loading status did not return")
+		}
 	}
 }

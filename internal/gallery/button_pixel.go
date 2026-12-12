@@ -4,61 +4,67 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const pixelButtonID = "button-pixel"
 
-type pixelButtonDemo struct {
-	Busy, Done, Long, ReduceMotion, Disabled bool
-	due                                      time.Time
-	code                                     exampleCodeCache[string]
+type pixelButtonCodeKey struct {
+	locale                  string
+	long, disabled, reduced bool
 }
+
+type pixelButtonDemo struct {
+	Done, Long, ReduceMotion, Disabled *ui.Signal[bool]
+	due                                *ui.Signal[time.Time]
+	code                               exampleCodeCache[pixelButtonCodeKey]
+}
+
+func (d *pixelButtonDemo) init() {
+	if d.due != nil {
+		return
+	}
+	d.Done, d.Long = ui.NewSignal(false), ui.NewSignal(false)
+	d.ReduceMotion, d.Disabled = ui.NewSignal(false), ui.NewSignal(false)
+	d.due = ui.NewSignal(time.Time{})
+}
+
+func (d *pixelButtonDemo) busy() bool { return !d.due.Get().IsZero() }
 
 type pixelButtonFamily struct{ Form, Module pixelButtonDemo }
 
 func pixelButtonCopy(locale, key string) string { return galleryText(locale, "pixelButton"+key) }
 
 func (d *pixelButtonDemo) duration() time.Duration {
-	if d.Long {
+	if d.Long.Peek() {
 		return 30 * time.Second
 	}
 	return 8 * time.Second
 }
 
-func (d *pixelButtonDemo) start(c *ui.Context) {
-	d.Busy, d.Done = true, false
-	d.due = c.Now().Add(d.duration())
-}
-
-func (d *pixelButtonDemo) advance(c *ui.Context, visible bool) {
-	if !d.Busy || d.due.IsZero() {
-		return
-	}
-	if c.Now().Before(d.due) {
-		if visible {
-			c.After(d.due.Sub(c.Now()))
-		}
-		return
-	}
-	d.Busy, d.Done, d.due = false, true, time.Time{}
+func (d *pixelButtonDemo) start() {
+	c := ui.Current()
+	d.Done.Set(false)
+	d.due.Set(c.Now().Add(d.duration()))
 }
 
 func (d *pixelButtonDemo) reset() {
-	d.Busy, d.Done, d.due = false, false, time.Time{}
+	d.due.Set(time.Time{})
+	d.Done.Set(false)
 }
 
 func (d *pixelButtonDemo) hint(locale string) string {
 	switch {
-	case d.Disabled:
+	case d.Disabled.Get():
 		return ""
-	case d.Busy:
+	case d.busy():
 		return pixelButtonCopy(locale, "BusyHint")
-	case d.Done:
+	case d.Done.Get():
 		return pixelButtonCopy(locale, "DoneHint")
 	default:
 		return pixelButtonCopy(locale, "ReadyHint")
@@ -66,88 +72,94 @@ func (d *pixelButtonDemo) hint(locale string) string {
 }
 
 func (d *pixelButtonDemo) source(locale string) string {
-	return d.code.get(locale, func() string {
-		return fmt.Sprintf(`c.Key("summary")
-button.PixelButton(c, %q, button.PixelButtonOptions{
-    Icon: icons.Sparkles(), // swap in a check after the host result
-    Style: button.Style{
-        Size:         button.Small,
-        Busy:         running, // the host owns the work
-        Disabled:     unavailable,
-        ReduceMotion: reduced,
+	key := pixelButtonCodeKey{locale, d.Long.Get(), d.Disabled.Get(), d.ReduceMotion.Get()}
+	return d.code.get(key, func() string {
+		return fmt.Sprintf(`// The host owns the job and its result. This example simulates %s of work.
+unavailable := ui.NewSignal(%t)
+reduced := ui.NewSignal(%t)
+button.PixelButton(func() string {
+    if done.Get() { return %q }
+    return %q
+}, button.PixelButtonOptions{
+    IconFunc: func() *ui.SVG {
+        if done.Get() { return icons.Check() }
+        return icons.Sparkles()
     },
-}).MinWidth(156).OnClick(start)`, pixelButtonCopy(locale, "Action"))
+    Style: button.Style{
+        Size:             button.Small,
+        BusyFunc:         running.Get,
+        DisabledFunc:     unavailable.Get,
+        ReduceMotionFunc: reduced.Get,
+    },
+}).Style(style.MinWidth(156)).OnClick(start)`, d.duration(), key.disabled, key.reduced, pixelButtonCopy(locale, "Done"), pixelButtonCopy(locale, "Action"))
 	})
 }
 
-func renderPixelButtonExample(c *ui.Context, d *pixelButtonDemo) {
-	label := pixelButtonCopy(c.Locale(), "Action")
-	icon := icons.Sparkles()
-	if d.Done {
-		label = pixelButtonCopy(c.Locale(), "Done")
-		icon = icons.Check()
-	}
-	c.Key("pixel-action")
-	button.PixelButton(c, label, button.PixelButtonOptions{
-		Icon: icon,
-		Style: button.Style{
-			Size:         button.Small,
-			Busy:         d.Busy,
-			Disabled:     d.Disabled,
-			ReduceMotion: d.ReduceMotion,
-		},
-	}).MinWidth(156).OnClick(func() { d.start(c) })
-}
-
-func renderPixelButtonState(c *ui.Context, d *pixelButtonDemo) {
-	t := c.Theme()
-	ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-		renderPixelButtonExample(c, d)
-		if hint := d.hint(c.Locale()); hint != "" {
-			// The status sentence is the live region the guide asks hosts to
-			// provide; the field itself carries no text.
-			ui.Text(c, hint).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
+func renderPixelButtonExample(d *pixelButtonDemo) {
+	c := ui.Current()
+	b := button.PixelButton(func() string {
+		if d.Done.Get() {
+			return pixelButtonCopy(c.Locale(), "Done")
 		}
+		return pixelButtonCopy(c.Locale(), "Action")
+	}, button.PixelButtonOptions{
+		IconFunc: func() *ui.SVG {
+			if d.Done.Get() {
+				return icons.Check()
+			}
+			return icons.Sparkles()
+		},
+		Style: button.Style{Size: button.Small, BusyFunc: d.busy, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.ReduceMotion.Get},
+	}).Style(style.MinWidth(156)).OnClick(d.start)
+	bindButtonDeadline(b, d.due, func() {
+		d.due.Set(time.Time{})
+		d.Done.Set(true)
 	})
 }
 
-func renderPixelButtonVariants(c *ui.Context, d *pixelButtonDemo) {
-	t := c.Theme()
-	ui.Column(c).AlignItems(ui.Start).Gap(14).Children(func() {
-		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Motion")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
-			ui.Row(c).Wrap().Gap(10).Children(func() {
+func renderPixelButtonState(d *pixelButtonDemo) {
+	d.init()
+	c := ui.Current()
+	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+		renderPixelButtonExample(d)
+		ui.Text(func() string { return d.hint(c.Locale()) }).Hidden(d.Disabled).Style(style.Grow(1), style.MinWidth(0), buttonCaptionSize(), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+	})
+}
+
+func renderPixelButtonVariants(d *pixelButtonDemo) {
+	c := ui.Current()
+	ui.Column().Style(style.Align(style.Start), style.Gap(14)).Children(func() {
+		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
+			ui.Text(pixelButtonCopy(c.Locale(), "Motion")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Wrap(true), style.Gap(10)).Children(func() {
 				for _, item := range []struct {
 					name   string
 					motion button.PixelMotion
 				}{
 					{"Thread", button.PixelThread}, {"Diamond", button.PixelDiamond}, {"Stars", button.PixelStars},
 				} {
-					c.Key(item.name)
-					button.PixelButton(c, pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
-						Motion: item.motion, Style: button.Style{Size: button.Small, ReduceMotion: d.ReduceMotion, Disabled: d.Disabled},
-					}).MinWidth(112).OnClick(func() {})
+					button.PixelButton(pixelButtonCopy(c.Locale(), item.name), button.PixelButtonOptions{
+						Motion: item.motion, Style: button.Style{Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get, DisabledFunc: d.Disabled.Get},
+					}).Style(style.MinWidth(112)).OnClick(func() {})
 				}
 			})
 		})
-		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Sizes")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
-			ui.Row(c).Wrap().Gap(10).AlignItems(ui.End).Children(func() {
+		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
+			ui.Text(pixelButtonCopy(c.Locale(), "Sizes")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.End)).Children(func() {
 				for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-					c.Key(size)
-					button.PixelButton(c, pixelButtonSizeWord(c.Locale(), size), button.PixelButtonOptions{
-						Style: button.Style{Size: size, ReduceMotion: d.ReduceMotion},
+					button.PixelButton(pixelButtonSizeWord(c.Locale(), size), button.PixelButtonOptions{
+						Style: button.Style{Size: size, ReduceMotionFunc: d.ReduceMotion.Get},
 					}).OnClick(func() {})
 				}
 			})
 		})
-		ui.Column(c).AlignItems(ui.Start).Gap(6).Children(func() {
-			ui.Text(c, pixelButtonCopy(c.Locale(), "Faces")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
-			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				c.Key("primary")
-				button.PixelButton(c, pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
+		ui.Column().Style(style.Align(style.Start), style.Gap(6)).Children(func() {
+			ui.Text(pixelButtonCopy(c.Locale(), "Faces")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+				button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
 					Icon:  icons.Sparkles(),
-					Style: button.Style{Size: button.Medium, Variant: button.Primary, ReduceMotion: d.ReduceMotion},
+					Style: button.Style{Size: button.Medium, Variant: button.Primary, ReduceMotionFunc: d.ReduceMotion.Get},
 				}).OnClick(func() {})
 			})
 		})
@@ -170,10 +182,10 @@ func (s *State) pixelButtonDetail() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.PixelButtons.Module
 	}
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		code = "// Primary pixel field action\n" + d.source(s.locale) + "\n\n// Motion and size variants\n" + `c.Key("pixel-variant")
-button.PixelButton(c, label, button.PixelButtonOptions{
+	d.init()
+	locale := s.locale
+	build := func() string {
+		return "// Primary pixel field action\n" + d.source(locale) + "\n\n// Motion and size variants\n" + `button.PixelButton(label, button.PixelButtonOptions{
     Motion: button.PixelThread, // PixelDiamond or PixelStars
     Icon:   icon,
     Style:  button.Style{Size: button.Large}, // Small, Medium or Large
@@ -184,46 +196,45 @@ button.PixelButton(c, label, button.PixelButtonOptions{
 			{
 				ID:    "pixel-button-example",
 				Title: pixelButtonCopy(s.locale, "ExampleTitle"),
-				Preview: func(c *ui.Context, _ float32) {
-					// The detail tree stays mounted when the gallery shows the
-					// directory. Reconcile its deadline without waking it there.
-					d.advance(c, s.stageActive(c))
-					renderPixelButtonState(c, d)
+				Preview: func(_ float32) {
+					renderPixelButtonState(d)
 				},
-				Settings: func(c *ui.Context) {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Long, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "LongRun")})
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "Disabled")})
+				Settings: func() {
+					c := ui.Current()
+					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+						checkbox.Checkbox(d.Long, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "LongRun")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "Disabled")})
 					})
-					ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-						button.Button(c, pixelButtonCopy(c.Locale(), "Reset"), button.Options{
+					ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+						button.Button(pixelButtonCopy(c.Locale(), "Reset"), button.Options{
 							Style: button.Style{Size: button.Small, Variant: button.Neutral},
 						}).OnClick(d.reset)
-						ui.Text(c, pixelButtonCopy(c.Locale(), "SettingsNote")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+
+						ui.Text(pixelButtonCopy(c.Locale(), "SettingsNote")).Style(buttonCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 				},
 			},
 			{
 				ID:      "pixel-button-variants",
 				Title:   pixelButtonCopy(s.locale, "VariantsTitle"),
-				Preview: func(c *ui.Context, _ float32) { renderPixelButtonVariants(c, d) },
+				Preview: func(_ float32) { renderPixelButtonVariants(d) },
 			},
 		},
-		Code: code,
+		BuildCode: build,
 	}
 }
 
-func renderPixelButtonPreview(c *ui.Context) {
-	c.Key("pixel")
-	button.PixelButton(c, pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
+func renderPixelButtonPreview() {
+	c := ui.Current()
+	button.PixelButton(pixelButtonCopy(c.Locale(), "Action"), button.PixelButtonOptions{
 		Icon:  icons.Sparkles(),
 		Style: button.Style{Size: button.Small},
-	}).MinWidth(112).OnClick(func() {})
+	}).Style(style.MinWidth(112)).OnClick(func() {})
 }
 
 func pixelButtonCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 741, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "button", Guide: "button", sourceFile: "button_pixel.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.pixelButtonDetail(), size.ContentWidth)
+	return CatalogEntry{Index: 741, ID: pixelButtonID, Name: pixelButtonCopy("zh-Hans", "Name"), ShortName: pixelButtonCopy("zh-Hans", "Name"), Purpose: pixelButtonCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "按钮", Category: "基础与动作", Topic: "button", Guide: "button", sourceFile: "button_pixel.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.pixelButtonDetail(), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.pixelButtonDetail() }}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -340,16 +341,20 @@ func inventoryStatus(m inventoryMaterial) string {
 	}
 }
 
-func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, nameWidth float32, classified bool, frame toolReplayFrame) {
+func (d *toolCallDemo) renderMaterial(head recordedToolHead, nameWidth float32, classified bool, frame toolReplayFrame) {
+	d.renderRecord(head, inventoryMaterials[head.key], nameWidth, classified, frame)
+}
+
+func (d *toolCallDemo) renderRecord(head recordedToolHead, m inventoryMaterial, nameWidth float32, classified bool, frame toolReplayFrame) {
+	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
 	if classified && head.section == hostDispatch {
-		d.renderDispatch(c.Key(head.key), head, nameWidth)
+		d.renderDispatch(head, nameWidth)
 		return
 	}
 	if d.replay == nil {
 		d.replay = make(map[string]*sessionRowState)
 	}
-	m := inventoryMaterials[head.key]
 	key := "inventory/" + head.key
 	state := d.replay[key]
 	if state == nil {
@@ -358,19 +363,20 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	}
 	prefs := &d.iconSettings
 	if head.key == "callHeadPermission" && classified {
-		d.commandApproval.render(c, nameWidth, m, state, prefs)
+		d.commandApproval.render(nameWidth, m, state, prefs)
 		return
 	}
 	if head.key == "callHeadRecap" && classified {
-		d.recap.render(c.Key(head.key), nameWidth, m, prefs, frame)
+		d.recap.render(nameWidth, m, prefs, frame)
 		return
 	}
 	if m.Compaction != nil && classified {
-		d.compaction.render(c, nameWidth, m, prefs, frame)
+		d.compaction.render(nameWidth, m, prefs, frame)
 		return
 	}
 	if head.key == "callHeadSecret" && classified {
-		d.secretRequest.render(c, nameWidth, m, prefs)
+		group := d.groups["family/"+toolCatalogSections[head.section].title]
+		d.secretRequest.render(nameWidth, m, prefs, group)
 		return
 	}
 	if head.key == "callHeadAsk" && classified {
@@ -383,11 +389,11 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 				r = &questionReplay{}
 				d.questions[source.Event] = r
 			}
-			r.render(c, nameWidth, source, prefs, frame)
+			r.render(nameWidth, source, prefs, frame)
 		}
 		return
 	}
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColor: prefs.colorForCategory(c, head.categoryID()), BusyIconAccent: prefs.busyIconAccentEnabled()}
+	o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameWidth: nameWidth, Name: text(head.nameKey()), Summary: m.headerSummary(c.Locale()), Icon: head.icon(), IconColorFunc: prefs.iconColor(head.categoryID()), BusyIconAccentFunc: prefs.readBusyAccent}
 	if classified {
 		switch head.key {
 		case "callTraceRead":
@@ -438,97 +444,99 @@ func (d *toolCallDemo) renderMaterial(c *ui.Context, head recordedToolHead, name
 	if statusKey == "callAwaitingTool" {
 		o.StatusIcon = icons.Circle()
 	} else {
-		applyToolCallOutcome(c, &o, m.Status)
+		applyToolCallOutcome(&o, m.Status)
 	}
 	if m.Plan != nil {
-		o.ResultMark = toolCallPlanMark(c, m.Plan.steps.completed(), len(m.Plan.steps))
+		o.ResultMark = toolCallPlanMark(m.Plan.steps.completed(), len(m.Plan.steps))
 	}
 	if classified && m.retry != nil {
-		d.retryReplay.render(c.Key(head.key), state, o, m, frame)
+		d.retryReplay.render(state, o, m, frame)
 		return
 	}
 	if classified && (head.key == "callHeadNotify" || head.key == "callHeadServerError") {
 		o.ExpandedSummary = m.Provider
-		o.Detail = func() { renderEventMessage(c, m, o.Summary) }
-		card.ToolCall(c.Key(head.key), &state.open, o)
+		o.Detail = func() { renderEventMessage(m, o.Summary) }
+		card.ToolCall(toolOpen(&state.open), o)
 		return
 	}
 	o.Detail = func() {
 		if classified && m.planMode != nil {
-			m.planMode.render(c)
+			m.planMode.render()
 			return
 		}
 		if !classified {
-			ui.Text(c, m.Provider+" · "+m.Tool).FontSize(12).FontWeight(600)
+			ui.Text(m.Provider+" · "+m.Tool).Style(s.FontSize(12), s.FontWeight(600))
 			ref := m.Session + " / " + m.Event
-			ui.Text(c, ref).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(ref)
+			ui.Text(ref).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…")).Tooltip(ref)
 			if m.Equivalent {
-				ui.Text(c, text("callInventoryEquivalent")).FontSize(11).TextColor(c.Theme().TextMuted)
+				ui.Text(text("callInventoryEquivalent")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			}
 
 			if record := m.Compaction; record != nil {
-				ui.Text(c, compactionTokens(record.Before)+" → "+compactionTokens(record.After)+" tokens").FontSize(13).FontFeatures("tnum")
+				ui.Text(compactionTokens(record.Before)+" → "+compactionTokens(record.After)+" tokens").Style(s.FontSize(13), s.FontFeatures("tnum"))
 			}
 		}
 		if classified && m.Plan != nil {
-			m.Plan.steps.render(c)
+			m.Plan.steps.render()
 			return
 		}
 		if m.Input != "" {
-			state.input(c, "in", m.inputLanguage(), m.Input)
+			state.input("in", m.inputLanguage(), m.Input)
 		}
 		if head.key == "callHeadApproach" {
-			state.reasoning(c, m.Output, sessionRunning(m.Status))
+			state.reasoning(m.Output, sessionRunning(m.Status))
 		} else {
 			if head.key == "callHeadImageView" {
-				ui.Image(c, terrainPreviewImage()).FillWidth().Height(240).Fit(ui.Contain).Label(m.Summary)
+				ui.Image(terrainPreviewImage).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(240)).Label(m.Summary)
 			}
-			state.feedback(c, "out", "", m.Output)
+			state.feedback("out", "", m.Output)
 		}
 		if classified {
 			return
 		}
 		if related := m.Related; related != nil {
-			ui.Text(c, related.Provider+" · "+related.Tool).FontSize(12).FontWeight(600)
+			ui.Text(related.Provider+" · "+related.Tool).Style(s.FontSize(12), s.FontWeight(600))
 			reference := related.Session + " / " + related.Event
-			ui.Text(c, reference).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").Tooltip(reference)
-			state.input(c, "related-in", related.inputLanguage(), related.Input)
-			state.feedback(c, "related-out", "", related.Output)
+			ui.Text(reference).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.Ellipsis("…")).Tooltip(reference)
+			state.input("related-in", related.inputLanguage(), related.Input)
+			state.feedback("related-out", "", related.Output)
 		}
 		if head.customInteraction() {
-			ui.Text(c, text("callInventoryAuthoredMark")).FontSize(11).TextColor(c.Theme().TextMuted)
+			ui.Text(text("callInventoryAuthoredMark")).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			if head.key == "callPlanName" {
 				steps := exercisePlan(c.Locale(), 2)
-				ui.Text(c, steps.summary(c.Locale(), nil)).FontSize(13).FontWeight(600)
-				steps.render(c)
+				ui.Text(steps.summary(c.Locale(), nil)).Style(s.FontSize(13), s.FontWeight(600))
+				steps.render()
 			} else {
-				ui.Text(c, text(head.key+"Target")).FontSize(13).FontWeight(600)
-				ui.Text(c, text(head.key+"Detail")).FontSize(13)
+				ui.Text(text(head.key+"Target")).Style(s.FontSize(13), s.FontWeight(600))
+				ui.Text(text(head.key + "Detail")).Style(s.FontSize(13))
 			}
 		}
 	}
 	if m.recap != nil {
 		o.ExpandedSummary = m.Provider
-		card.Recap(c.Key(head.key), &d.indexRecap, o)
+		card.Recap(&d.indexRecap, o)
 		return
 	}
-	card.ToolCall(c.Key(head.key), &state.open, o)
+	card.ToolCall(toolOpen(&state.open), o)
 }
 
-func toolCatalogNameWidth(c *ui.Context, family string) float32 {
+func toolCatalogNameWidth(family string) float32 {
+	c := ui.Current()
 	var width float32
 	for _, h := range recordedToolHeads {
 		if h.family() != family {
 			continue
 		}
-		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(c.Locale(), h.nameKey()), Font: c.Theme().Font, Size: 13, Weight: 600})
+		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(c.Locale(), h.nameKey())}}, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(13), s.FontWeight(600)), 0).Width
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	return width
 }
 
-func (d *toolCallDemo) renderInventory(c *ui.Context) {
-	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(12).Children(func() {
+func (d *toolCallDemo) renderInventory() {
+	c := ui.Current()
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(12)).Children(func() {
 		for _, family := range toolCallFamilies {
 			count := 0
 			for _, h := range recordedToolHeads {
@@ -536,46 +544,46 @@ func (d *toolCallDemo) renderInventory(c *ui.Context) {
 					count++
 				}
 			}
-			width := toolCatalogNameWidth(c, family.id)
-			d.renderCatalogGroup(c, "index/"+family.id, family.title, count, func() {
+			width := toolCatalogNameWidth(family.id)
+			d.renderCatalogGroup("index/"+family.id, family.title, count, func() {
 				for section, spec := range toolCatalogSections {
 					if spec.family != family.id {
 						continue
 					}
-					ui.Text(c.Key(spec.title), galleryText(c.Locale(), spec.title)).Role(ui.RoleHeading).
-						Padding(8, 0, 4).FontSize(12).FontWeight(600).TextColor(c.Theme().TextMuted)
+					ui.Text(galleryText(c.Locale(), spec.title)).Key(spec.title).Role(ui.RoleHeading).
+						Style(s.Padding(8, 0, 4, 0), s.FontSize(12), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 					for _, h := range recordedToolHeads {
 						if int(h.section) == section && !isTopLevelToolCard(h.key) {
-							d.renderMaterial(c, h, width, false, toolReplayFrame{})
+							d.renderMaterial(h, width, false, toolReplayFrame{})
 						}
 					}
 				}
 			})
 			if family.id == toolCatalogSections[humanEvents].family {
-				d.renderStandaloneQuestions(c, width, false, toolReplayFrame{})
+				d.renderStandaloneQuestions(width, false, toolReplayFrame{})
 			}
 			if family.id == toolCatalogSections[sessionEvents].family {
-				d.renderContextReceipts(c, width, false, toolReplayFrame{})
+				d.renderContextReceipts(width, false, toolReplayFrame{})
 			}
 		}
 	})
 }
 
-func (d *toolCallDemo) renderStandaloneQuestions(c *ui.Context, width float32, interactive bool, frame toolReplayFrame) {
+func (d *toolCallDemo) renderStandaloneQuestions(width float32, interactive bool, frame toolReplayFrame) {
 	for _, h := range recordedToolHeads {
 		if isStandaloneQuestionCard(h.key) {
-			d.renderMaterial(c, h, width, interactive, frame)
+			d.renderMaterial(h, width, interactive, frame)
 		}
 	}
 	if interactive {
-		d.renderQuestionSeries(c, width, frame)
+		d.renderQuestionSeries(width, frame)
 	}
 }
 
-func (d *toolCallDemo) renderContextReceipts(c *ui.Context, width float32, interactive bool, frame toolReplayFrame) {
+func (d *toolCallDemo) renderContextReceipts(width float32, interactive bool, frame toolReplayFrame) {
 	for _, h := range recordedToolHeads {
 		if isContextReceipt(h.key) {
-			d.renderMaterial(c, h, width, interactive, frame)
+			d.renderMaterial(h, width, interactive, frame)
 		}
 	}
 }

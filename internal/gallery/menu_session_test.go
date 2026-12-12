@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,7 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						defer s.Close()
 						s.ComponentsOnly, s.Dark = true, dark
 						s.RestoreBrowserLocation("#components/SessionMenu-01")
-						tt := ui.NewTester(s.View, width, 900)
+						tt := newGalleryTester(t, s.View, float32(width), 900)
 						tt.SetLocale(language)
 						d := &s.Menus.Forms[8]
 						if !tt.HasText(menuCopy(language, "SessionTitle")) || !tt.HasText(menuCopy(language, "SessionDetail")) {
@@ -34,46 +35,66 @@ func TestSessionMenuHoldAndPresentation(t *testing.T) {
 						tt.Key(0, ui.KeyUp)
 						tt.Advance(time.Second)
 						mustClick(t, tt, menuCopy(language, "HoldDelete"))
-						if d.Last != "" || !d.Object.Open || d.Object.ArmedID() != "" {
+						if d.Last.Peek() != "" || !d.Object.IsOpen() || d.Object.ArmedID() != "" {
 							t.Fatal("short delete click dispatched, closed or armed a second click")
 						}
 						a, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy(language, "HoldDelete"))
 						if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width) || a.Bounds.Y < 0 || a.Bounds.Y+a.Bounds.H > 900 {
 							t.Fatal("hold target is outside the viewport")
 						}
-						r := a.Bounds
-						if keyboard {
-							tt.KeyDown(ui.KeySpace)
-						} else {
-							tt.Press(r.X+r.W/2, r.Y+r.H/2)
+						p := a.Bounds.Center()
+						press := func() {
+							if keyboard {
+								tt.KeyPress(0, ui.KeySpace)
+							} else {
+								tt.Press(p, 0)
+							}
 						}
-						tt.Advance(599 * time.Millisecond)
-						if d.Last != "" {
+						release := func() {
+							if keyboard {
+								tt.KeyRelease(0, ui.KeySpace)
+							} else {
+								tt.Release(p)
+							}
+						}
+						// Press and Advance each include a 16 ms frame. Sample both
+						// sides of the deadline on separate holds to avoid an extra frame.
+						press()
+						tt.Advance((599 - 2*16) * time.Millisecond)
+						if d.Last.Peek() != "" {
 							t.Fatal("session delete fired early")
 						}
-						tt.Advance(time.Millisecond)
-						if d.Last != menuCopy(language, "Delete") || d.Object.Open || d.Object.DispatchedID() != "delete" {
+						release()
+						if d.Last.Peek() != "" || !d.Object.IsOpen() || d.Object.ArmedID() != "" {
+							t.Fatal("releasing at 599 ms dispatched, closed or armed the menu")
+						}
+						press()
+						tt.Advance((600 - 2*16) * time.Millisecond)
+						// Only the original object's delete callback writes this receipt.
+						// Closing the popup also clears the one-opening dispatch guard.
+						if d.Last.Peek() != menuCopy(language, "Delete") || d.Object.IsOpen() || d.Object.DispatchedID() != "" || d.Object.ArmedID() != "" {
 							t.Fatal("completed hold did not dispatch the original session deletion intent")
 						}
-						if keyboard {
-							tt.KeyUp(ui.KeySpace)
-						} else {
-							tt.Release(r.X+r.W/2, r.Y+r.H/2)
+						d.Last.Set("")
+						release()
+						tt.Advance(time.Second)
+						if d.Last.Peek() != "" || d.Object.IsOpen() || tt.Timers() != 0 {
+							t.Fatalf("release repeated the action or left a timer: last=%q timers=%d", d.Last.Peek(), tt.Timers())
 						}
 						tt.Key(0, ui.KeyF2)
-						if d.Last != menuCopy(language, "Rename") {
+						if d.Last.Peek() != menuCopy(language, "Rename") {
 							t.Fatal("rename shortcut changed")
 						}
 						tt.Key(ui.Alt, ui.KeyE)
-						if d.Last != menuCopy(language, "Export") || s.Menus.Previews[8].Last != "" {
+						if d.Last.Peek() != menuCopy(language, "Export") || s.Menus.Previews[8].Last.Peek() != "" {
 							t.Fatal("export shortcut failed or detail state leaked into preview")
 						}
-						source := d.code.text
+						source := s.menuSections(8).resolveCode()
 						if !strings.Contains(source, "HoldDuration: 600 * time.Millisecond") || !strings.Contains(source, `LeadingIcon: icons.Must("trash")`) || strings.Contains(source, "ConfirmLabel:") {
 							t.Fatal("usage does not match the typed-icon hold interaction")
 						}
-						if !strings.Contains(source, "Radius(theme.TokensOf(c).Radius.Card)") || strings.Contains(source, "Radius(10)") {
-							t.Fatal("session menu avatar usage snippet must use theme.TokensOf(c).Radius.Card")
+						if !strings.Contains(source, "Radius(tok.Radius.Card)") || strings.Contains(source, "Radius(10)") {
+							t.Fatal("session menu avatar usage snippet must use the scoped card radius")
 						}
 					})
 				}
@@ -98,7 +119,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				tt.Advance(time.Second)
 			},
 			checked: func(s *State) bool {
-				return s.Menus.Forms[8].Last == menuCopy("zh-Hans", "Delete") && !s.Menus.Forms[8].Object.Open
+				return s.Menus.Forms[8].Last.Peek() == menuCopy("zh-Hans", "Delete") && !s.Menus.Forms[8].Object.IsOpen()
 			},
 		},
 		{
@@ -111,7 +132,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				tt.Advance(time.Second)
 			},
 			checked: func(s *State) bool {
-				return strings.Contains(s.HoldMenus.Form.Last, contextSessionName("zh-Hans", "release")) && !s.HoldMenus.Form.Rows[1].ContextOpen
+				return strings.Contains(s.HoldMenus.Form.Last.Peek(), contextSessionName("zh-Hans", "release")) && !s.HoldMenus.Form.Rows[1].IsContextOpen()
 			},
 		},
 	} {
@@ -122,10 +143,9 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 				s.RestoreBrowserLocation("#components/" + entry.id)
-				tt := ui.NewTester(s.View, 1280, 900)
+				tt := newGalleryTester(t, s.View, 1280, 900)
 				tt.SetLocale("zh-Hans")
 				tok := s.Appearance.Tokens()
-
 				entry.open(t, tt)
 				row, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "HoldDelete"))
 				if !ok || row.Bounds.H < 36 {
@@ -138,7 +158,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 
 				// Press and compare 140ms vs 340ms frames: verify the advancing fill
 				// spans the full row height (not a 3 DIP bottom bar) and moves right.
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 				tt.Advance(140 * time.Millisecond)
 				img140 := cloneRGBA(tt.Image())
 				if shotDir != "" {
@@ -149,7 +169,6 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				if shotDir != "" {
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-340ms.png", entry.id, mode))
 				}
-
 				minY, maxY, minX, maxX := diffBoundsInRect(img140, img340, r)
 				spanH := maxY - minY + 1
 				if spanH < int(r.H)-4 {
@@ -161,9 +180,9 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				// Verify the filled band uses the restrained tinted danger fill
 				// (not heavy solid crimson, not blue) and keeps DangerText >= 4.5:1.
 				unfilledSample := img340.RGBAAt(int(r.X+r.W-12), int(r.Y+4))
-				unfilledColor := ui.RGB(unfilledSample.R, unfilledSample.G, unfilledSample.B)
+				unfilledColor := style.RGB(unfilledSample.R, unfilledSample.G, unfilledSample.B)
 				fillSample := img340.RGBAAt(int(r.X+r.W*.35), int(r.Y+4))
-				got := ui.RGB(fillSample.R, fillSample.G, fillSample.B)
+				got := style.RGB(fillSample.R, fillSample.G, fillSample.B)
 				wantFill := theme.Composite(tok.Status.Danger.SurfaceHover, unfilledColor)
 				if mode == theme.AppearanceBlack {
 					wantFill = tok.Status.Danger.SurfacePressed
@@ -186,14 +205,14 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				}
 
 				// Early release must cancel without deleting.
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(time.Second)
 				if entry.checked(s) {
 					t.Fatal("early release dispatched delete")
 				}
 
 				// Full 600ms hold must dispatch exactly once.
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 				tt.Advance(600 * time.Millisecond)
 				tt.Frame()
 				if !entry.checked(s) {
@@ -202,7 +221,7 @@ func TestSessionMenuHoldFullRowFillAcrossThemes(t *testing.T) {
 				if shotDir != "" {
 					saveNativeEvidence(t, tt, shotDir, fmt.Sprintf("session-menu-%s-%s-done.png", entry.id, mode))
 				}
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			})
 		}
 	}
@@ -248,7 +267,7 @@ func TestSessionMenuUsesAvailableHeight(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation("#components/SessionMenu-01")
-				tt := ui.NewTester(s.View, 1440, height)
+				tt := newGalleryTester(t, s.View, 1440, float32(height))
 				tt.SetLocale(language)
 				mustClick(t, tt, menuCopy(language, "SessionTrigger"))
 				panel, ok := tt.AccessByRole(ui.RoleMenu, menuCopy(language, "SessionTrigger"))
@@ -274,7 +293,7 @@ func TestSessionMenuUsesAvailableHeight(t *testing.T) {
 					t.Fatal("native navigation did not reveal the full last action")
 				}
 				tt.Key(0, ui.KeyEnter)
-				if s.Menus.Forms[8].Last != menuCopy(language, "Details") || s.Menus.Forms[8].Object.Open {
+				if s.Menus.Forms[8].Last.Peek() != menuCopy(language, "Details") || s.Menus.Forms[8].Object.IsOpen() {
 					t.Fatal("last action cannot dispatch after height fitting")
 				}
 			})

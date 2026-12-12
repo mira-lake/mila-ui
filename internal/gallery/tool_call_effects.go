@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -14,15 +15,15 @@ import (
 )
 
 type executionEffectsDemo struct {
-	clock          stageClock
+	clock          toolReplayClock
 	active         string
 	until          time.Time
-	markerOnly     bool
+	markerOnly     *ui.Signal[bool]
 	handoffPending [5]bool
 	handoffStarts  [5]time.Time
-	handoffOpen    [5]bool
-	iconBusy       [14]bool
-	busyIconAccent bool
+	handoffOpen    [5]*ui.Signal[bool]
+	iconBusy       [14]*ui.Signal[bool]
+	busyIconAccent *ui.Signal[bool]
 }
 
 type semanticIconRow struct {
@@ -129,61 +130,70 @@ var handoffStreamLines = []string{
 	"--- PASS: TestToolCallStatusHandoffAndSummaryRoll (0.42s)",
 }
 
-func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
-	frame := d.clock.toolFrame(c, active && c.WindowActive())
-	now := frame.now
-	if d.active != "" && d.until.IsZero() {
-		d.until = now.Add(6 * time.Second)
-	}
-	for i := range d.handoffPending {
-		if d.handoffPending[i] {
-			d.handoffPending[i] = false
-			d.handoffStarts[i] = now
+func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) {
+	c := ui.Current()
+	frame := d.clock.frameWhen(active, c.WindowActive())
+	playing := ui.NewSignal("")
+	clock := ui.NewSignal(time.Time{})
+	handoffs := ui.NewSignal(0)
+	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+		if d.active != "" && d.until.IsZero() {
+			d.until = now.Add(6 * time.Second)
 		}
-	}
-	on := now.Before(d.until)
-	var nextWake time.Duration
-	scheduleWake := func(wait time.Duration) {
-		if wait <= 0 {
-			return
+		for i := range d.handoffPending {
+			if d.handoffPending[i] {
+				d.handoffPending[i] = false
+				d.handoffStarts[i] = now
+			}
 		}
-		if nextWake == 0 || wait < nextWake {
-			nextWake = wait
+		on := now.Before(d.until)
+		var nextWake time.Duration
+		scheduleWake := func(wait time.Duration) {
+			if wait <= 0 {
+				return
+			}
+			if nextWake == 0 || wait < nextWake {
+				nextWake = wait
+			}
 		}
-	}
-	if on {
-		scheduleWake(d.until.Sub(now))
-	}
+		if on {
+			scheduleWake(d.until.Sub(now))
+		}
 
-	handoffRunningCount := 0
-	for i, sc := range handoffScenarios {
-		if d.handoffStarts[i].IsZero() {
-			continue
+		handoffRunningCount := 0
+		for i, sc := range handoffScenarios {
+			if d.handoffStarts[i].IsZero() {
+				continue
+			}
+			elapsed := now.Sub(d.handoffStarts[i])
+			if elapsed < sc.duration {
+				handoffRunningCount++
+				rem := sc.duration - elapsed
+				tick := 100*time.Millisecond - elapsed%(100*time.Millisecond)
+				scheduleWake(min(rem, tick))
+			}
 		}
-		elapsed := now.Sub(d.handoffStarts[i])
-		if elapsed < sc.duration {
-			handoffRunningCount++
-			rem := sc.duration - elapsed
-			tick := 100*time.Millisecond - elapsed%(100*time.Millisecond)
-			scheduleWake(min(rem, tick))
+		if on {
+			playing.Set(d.active)
+		} else {
+			playing.Set("")
 		}
-	}
-	if nextWake > 0 {
-		frame.after(c, nextWake)
-	}
-
-	owner := ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(16)
-	dispatch := ui.Local(owner, "dispatch", func() taskcard.State { return taskcard.State{} })
-	group := ui.Local(owner, "group", func() card.ToolGroupState { return card.ToolGroupState{} })
-	transitionGroup := ui.Local(owner, "transition-group", func() card.ToolGroupState { return card.ToolGroupState{} })
-	iconGroup := ui.Local(owner, "icon-group", func() card.ToolGroupState { return card.ToolGroupState{} })
-	busyIconAccentPtr := &d.busyIconAccent
+		handoffs.Set(handoffRunningCount)
+		clock.Set(now)
+		return nextWake
+	})
+	owner := ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(16))
+	dispatch := ui.NewSignal(taskcard.NewState())
+	group, transitionGroup, iconGroup := &card.ToolGroupState{}, &card.ToolGroupState{}, &card.ToolGroupState{}
+	marker := toolOpen(&d.markerOnly)
+	accent := toolOpen(&d.busyIconAccent)
 	if prefs != nil {
 		prefs.ensureInit()
-		busyIconAccentPtr = &prefs.busyIconAccent
+		accent = prefs.busyIconAccent
 	}
-	busyIconAccent := *busyIconAccentPtr
-
+	for i := range d.iconBusy {
+		toolOpen(&d.iconBusy[i])
+	}
 	owner.Children(func() {
 		// 1. Existing execution effects index (context receipts sit outside the execution group; all ToolCalls use default Arc spinner).
 		renderRows := func(contextReceipts bool) {
@@ -202,122 +212,124 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 					continue
 				}
 				name := galleryText(c.Locale(), effect.name)
-				busy := on && d.active == effect.name
-				status := "callEffectIdle"
-				if busy {
-					status = "callBusy"
-				}
-				ui.Row(c.Key(effect.name)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				busy := func() bool { return playing.Get() == effect.name }
+				ui.Row().Key(effect.name).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						if effect.name == "callHeadTaskName" {
 							record := inventoryMaterials["callHeadTask"]
-							taskcard.Card(c, dispatch, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColor: prefs.colorForCategory(c, effect.category), Style: prefs.selectedCardStyle(),
-								Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotion: !busy})
+							ui.DynamicOn(dispatch.Get, func(state *taskcard.State) {
+								taskcard.Card(state, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColorFunc: prefs.iconColor(effect.category), StyleFunc: prefs.readCardStyle,
+									Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotionFunc: func() bool { return !busy() }})
+							})
 							return
 						}
-						card.ToolCall(c, nil, card.ToolCallOptions{Style: prefs.selectedCardStyle(), Name: name, Icon: effect.icon, IconColor: prefs.colorForCategory(c, effect.category), BusyIconAccent: busyIconAccent, Summary: galleryText(c.Locale(), effect.caption),
-							Status: galleryText(c.Locale(), status), Busy: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
+						card.ToolCall(nil, card.ToolCallOptions{StyleFunc: prefs.readCardStyle, Name: name, Icon: effect.icon, IconColorFunc: prefs.iconColor(effect.category), BusyIconAccentFunc: accent.Get, Summary: galleryText(c.Locale(), effect.caption),
+							StatusFunc: func() string { return galleryText(c.Locale(), ternaryStr(busy(), "callBusy", "callEffectIdle")) }, BusyFunc: busy, HideStatusText: true, CompactionField: effect.name == "callHeadCompactName",
 							RetryField: effect.name == "callHeadRetryName", RecapBeam: effect.name == "callHeadRecapName"})
 					})
 					label := galleryText(c.Locale(), "callEffectPlay", map[string]any{"name": name})
-					button.IconButton(c, label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
+					button.IconButton(label, icons.Play(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(label).OnClick(func() {
 						d.active, d.until = effect.name, time.Time{}
 						if effect.name == "callHeadTaskName" {
-							*dispatch = taskcard.State{Expanded: dispatch.Expanded}
+							dispatch.Set(&taskcard.State{Expanded: dispatch.Peek().Expanded})
 						}
+						tick()
 					})
 				})
 			}
 		}
-		card.ToolGroup(c.Key("effects"), group, card.ToolGroupOptions{
-			Style:  prefs.selectedGroupStyle(),
-			Header: card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
-			Rows:   func() { renderRows(false) },
+		card.ToolGroup(group, card.ToolGroupOptions{
+			StyleFunc: prefs.readGroupStyle,
+			Header:    card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), Succeeded: true, HideStatusText: true},
+			Rows:      func() { renderRows(false) },
 		})
 		renderRows(true)
 
 		// 2. Running -> Settled status & summary roll transition workbench (default Arc spinner).
-		ui.Column(c.Key("handoff-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c.Key("handoff-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				button.Button(c.Key("replay-handoff"), galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
+		ui.Column().Key("handoff-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			ui.Row().Key("handoff-bar").Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
+				button.Button(galleryText(c.Locale(), "callEffectReplayAll"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Small},
 					Icon:  icons.RotateCcw(),
 				}).OnClick(func() {
 					for i := range d.handoffPending {
 						d.handoffPending[i] = true
 					}
+					tick()
 				})
-				checkbox.Checkbox(c.Key("marker-only"), &d.markerOnly, checkbox.Options{
+				checkbox.Checkbox(marker, checkbox.Options{
 					Label: galleryText(c.Locale(), "callEffectMarkerOnly"),
 				})
 			})
-			card.ToolGroup(c.Key("handoff-group"), transitionGroup, card.ToolGroupOptions{
-				Style: prefs.selectedGroupStyle(),
+			card.ToolGroup(transitionGroup, card.ToolGroupOptions{
+				StyleFunc: prefs.readGroupStyle,
 				Header: card.ToolCallOptions{
 					Name:           galleryText(c.Locale(), "callEffectTransitionGroup"),
 					Icon:           icons.CheckCheck(),
-					Busy:           handoffRunningCount > 0,
-					Succeeded:      handoffRunningCount == 0,
+					BusyFunc:       func() bool { return handoffs.Get() > 0 },
+					SucceededFunc:  func() bool { return handoffs.Get() == 0 },
 					HideStatusText: true,
 				},
 				Rows: func() {
 					for i, sc := range handoffScenarios {
 						idx := i
 						scenario := sc
-						running := !d.handoffStarts[idx].IsZero() && now.Sub(d.handoffStarts[idx]) < scenario.duration
-						var elapsed time.Duration
-						if d.handoffStarts[idx].IsZero() || !running {
-							elapsed = scenario.duration
-						} else {
-							elapsed = now.Sub(d.handoffStarts[idx])
-						}
-
-						o := card.ToolCallOptions{
-							Style:              prefs.selectedCardStyle(),
-							Name:               galleryText(c.Locale(), scenario.toolKey),
-							Icon:               scenario.icon(),
-							IconColor:          prefs.colorForCategory(c, scenario.category),
-							BusyIconAccent:     busyIconAccent,
-							Elapsed:            toolCallElapsed(elapsed),
-							ActivityMarkerOnly: d.markerOnly,
-						}
-						if running {
-							o.Busy = true
-							o.Summary = galleryText(c.Locale(), scenario.runSummary)
-							o.Status = galleryText(c.Locale(), "callBusy")
-							// Rows with visible terminal status pills also show the live
-							// status word so readers can inspect status-pill text rolling.
-							o.HideStatusText = scenario.outcome == "completed"
-						} else {
-							o.Summary = galleryText(c.Locale(), scenario.endSummary)
-							o.Status = galleryText(c.Locale(), scenario.endStatus)
-							applyToolCallOutcome(c, &o, scenario.outcome)
-							o.HideStatusText = scenario.outcome == "completed"
-						}
-						if scenario.hasDetail {
-							visibleLines := len(handoffStreamLines)
+						elapsedTime := ui.NewMemo(func() time.Duration {
+							now := clock.Get()
+							if d.handoffStarts[idx].IsZero() {
+								return scenario.duration
+							}
+							return min(scenario.duration, now.Sub(d.handoffStarts[idx]))
+						})
+						o := toolReceipt(func() card.ToolCallOptions {
+							elapsed := elapsedTime.Get()
+							running := elapsed < scenario.duration
+							o := card.ToolCallOptions{
+								StyleFunc:              prefs.readCardStyle,
+								Name:                   galleryText(c.Locale(), scenario.toolKey),
+								Icon:                   scenario.icon(),
+								IconColorFunc:          prefs.iconColor(scenario.category),
+								BusyIconAccentFunc:     accent.Get,
+								Elapsed:                toolCallElapsed(elapsed),
+								ActivityMarkerOnlyFunc: marker.Get,
+							}
 							if running {
-								// Keep the final PASS line aligned with receipt arrival rather
-								// than printing completion output while the header is still busy.
-								visibleLines = min(len(handoffStreamLines)-1, 1+int(elapsed/(650*time.Millisecond)))
+								o.Busy = true
+								o.Summary = galleryText(c.Locale(), scenario.runSummary)
+								o.Status = galleryText(c.Locale(), "callBusy")
+								// Rows with visible terminal status pills also show the live
+								// status word so readers can inspect status-pill text rolling.
+								o.HideStatusText = scenario.outcome == "completed"
+							} else {
+								o.Summary = galleryText(c.Locale(), scenario.endSummary)
+								o.Status = galleryText(c.Locale(), scenario.endStatus)
+								applyToolCallOutcome(&o, scenario.outcome)
+								o.HideStatusText = scenario.outcome == "completed"
 							}
-							output := strings.Join(handoffStreamLines[:visibleLines], "\n")
-							o.Detail = func() {
-								ui.Text(c, output).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.5).TextColor(theme.TokensOf(c).Text.Secondary)
-							}
-						}
-
-						var expanded *bool
+							return o
+						})
+						var expanded *ui.Signal[bool]
 						if scenario.hasDetail {
-							expanded = &d.handoffOpen[idx]
+							expanded = toolOpen(&d.handoffOpen[idx])
+							o.Detail = func() {
+								ui.Text(func() string {
+									elapsed := elapsedTime.Get()
+									visible := len(handoffStreamLines)
+									if elapsed < scenario.duration {
+										visible = min(visible-1, 1+int(elapsed/(650*time.Millisecond)))
+									}
+									return strings.Join(handoffStreamLines[:visible], "\n")
+								}).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(12), s.LineHeight(1.5), s.TextColor(theme.TokensOf().Peek().Text.Secondary))
+							}
 						}
-						ui.Row(c.Key(scenario.id)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								card.ToolCall(c.Key("card"), expanded, o)
+						ui.Row().Key(scenario.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+								card.ToolCall(expanded, o)
 							})
 							replayLabel := galleryText(c.Locale(), "callEffectReplayRow", map[string]any{"name": o.Name + " " + scenario.id})
-							button.IconButton(c.Key("replay"), replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
+							button.IconButton(replayLabel, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(replayLabel).OnClick(func() {
 								d.handoffPending[idx] = true
+								tick()
 							})
 						})
 					}
@@ -326,47 +338,49 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 		})
 
 		// 3. Semantic tool icons: all 13 animated 14 DIP Lucide recipes plus one static fallback.
-		iconRunningCount := 0
-		for _, busy := range d.iconBusy {
-			if busy {
-				iconRunningCount++
-			}
-		}
-		ui.Column(c.Key("semantic-icons-section")).FillWidth().MinWidth(0).Gap(8).Children(func() {
-			ui.Row(c.Key("semantic-icons-bar")).FillWidth().Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
-				toggleLabelKey := "callEffectIconsRunAll"
-				toggleIcon := icons.Play()
-				if iconRunningCount > 0 {
-					toggleLabelKey = "callEffectIconsStopAll"
-					toggleIcon = icons.Square()
+		running := ui.NewMemo(func() bool {
+			for _, busy := range d.iconBusy {
+				if busy.Get() {
+					return true
 				}
-				button.Button(c.Key("toggle-all-icons"), galleryText(c.Locale(), toggleLabelKey), button.Options{
+			}
+			return false
+		})
+		ui.Column().Key("semantic-icons-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Children(func() {
+			ui.Row().Key("semantic-icons-bar").Style(s.Width(s.Fill), s.Wrap(true), s.Gap(10), s.Align(s.Center)).Children(func() {
+				button.Button(func() string {
+					return galleryText(c.Locale(), ternaryStr(running.Get(), "callEffectIconsStopAll", "callEffectIconsRunAll"))
+				}, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					Icon:  toggleIcon,
+					IconFunc: func() *ui.SVG {
+						if running.Get() {
+							return icons.Square()
+						}
+						return icons.Play()
+					},
 				}).OnClick(func() {
-					next := iconRunningCount == 0
-					for i := range d.iconBusy {
-						d.iconBusy[i] = next
+					next := !running.Peek()
+					for _, busy := range d.iconBusy {
+						busy.Set(next)
 					}
 				})
-				cb := checkbox.Checkbox(c.Key("busy-icon-accent"), busyIconAccentPtr, checkbox.Options{
-					Label: galleryText(c.Locale(), "callIconBusyAccentTitle"),
-				})
+				cb := checkbox.Checkbox(accent, checkbox.Options{Label: galleryText(c.Locale(), "callIconBusyAccentTitle")})
 				if prefs != nil {
-					cb.OnChange(func() { prefs.savePersisted() })
+					cb.OnChange(prefs.savePersisted)
 				}
-				ui.Text(c, galleryText(c.Locale(), "callEffectIconsHint")).FontSize(12).TextColor(theme.TokensOf(c).Text.Muted)
+				tokens := theme.TokensOf()
+				ui.Text(galleryText(c.Locale(), "callEffectIconsHint")).Style(s.FontSize(12), s.TextColor(func() s.Color { return tokens.Get().Text.Muted }))
 			})
-			card.ToolGroup(c.Key("semantic-icons-group"), iconGroup, card.ToolGroupOptions{
-				Style: prefs.selectedGroupStyle(),
+			card.ToolGroup(iconGroup, card.ToolGroupOptions{
+				StyleFunc: prefs.readGroupStyle,
 				Header: card.ToolCallOptions{
-					Name:           galleryText(c.Locale(), "callEffectIconGroup"),
-					Icon:           icons.Layers(),
-					IconColor:      prefs.colorForCategory(c, "system"),
-					BusyIconAccent: busyIconAccent,
-					Busy:           iconRunningCount > 0,
-					Succeeded:      iconRunningCount == 0,
-					HideStatusText: true,
+					Name:               galleryText(c.Locale(), "callEffectIconGroup"),
+					Icon:               icons.Layers(),
+					IconColorFunc:      prefs.iconColor("system"),
+					BusyIconAccentFunc: accent.Get,
+					BusyFunc:           running.Get,
+					SucceededFunc:      func() bool { return !running.Get() },
+					HideStatusText:     true,
 				},
 				Rows: func() {
 					for i, item := range semanticIconRows {
@@ -374,36 +388,31 @@ func (d *executionEffectsDemo) render(c *ui.Context, prefs *toolCallIconSettings
 						row := item
 						busy := d.iconBusy[idx]
 						name := galleryText(c.Locale(), row.toolKey)
-						statusKey := "callDone"
-						if busy {
-							statusKey = "callBusy"
-						}
-						ui.Row(c.Key(row.id)).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-							ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-								card.ToolCall(c.Key("card"), nil, card.ToolCallOptions{
-									Style:              prefs.selectedCardStyle(),
-									Name:               name,
-									Icon:               row.icon(),
-									IconColor:          prefs.colorForCategory(c, row.category),
-									BusyIconAccent:     busyIconAccent,
-									Summary:            galleryText(c.Locale(), row.summaryKey),
-									Status:             galleryText(c.Locale(), statusKey),
-									Busy:               busy,
-									Succeeded:          !busy,
-									HideStatusText:     true,
-									ActivityMarkerOnly: d.markerOnly,
+						ui.Row().Key(row.id).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+							ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+								card.ToolCall(nil, card.ToolCallOptions{
+									StyleFunc:              prefs.readCardStyle,
+									Name:                   name,
+									Icon:                   row.icon(),
+									IconColorFunc:          prefs.iconColor(row.category),
+									BusyIconAccentFunc:     accent.Get,
+									Summary:                galleryText(c.Locale(), row.summaryKey),
+									StatusFunc:             func() string { return galleryText(c.Locale(), ternaryStr(busy.Get(), "callBusy", "callDone")) },
+									BusyFunc:               busy.Get,
+									SucceededFunc:          func() bool { return !busy.Get() },
+									HideStatusText:         true,
+									ActivityMarkerOnlyFunc: marker.Get,
 								})
 							})
-							btnIcon := icons.Play()
-							btnLabelKey := "callEffectIconTogglePlay"
-							if busy {
-								btnIcon = icons.Square()
-								btnLabelKey = "callEffectIconToggleStop"
+							label := func() string {
+								return galleryText(c.Locale(), ternaryStr(busy.Get(), "callEffectIconToggleStop", "callEffectIconTogglePlay"), map[string]any{"name": name})
 							}
-							btnLabel := galleryText(c.Locale(), btnLabelKey, map[string]any{"name": name})
-							button.IconButton(c.Key("toggle"), btnLabel, btnIcon, button.Style{Variant: button.Quiet, Size: button.Small}).Tooltip(btnLabel).OnClick(func() {
-								d.iconBusy[idx] = !d.iconBusy[idx]
-							})
+							button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, IconFunc: func() *ui.SVG {
+								if busy.Get() {
+									return icons.Square()
+								}
+								return icons.Play()
+							}}).Tooltip(label).OnClick(func() { busy.Set(!busy.Peek()) })
 						})
 					}
 				},

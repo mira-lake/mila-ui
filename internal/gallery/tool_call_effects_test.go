@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -55,33 +56,35 @@ func galleryRegionPixels(tt *ui.Tester, left, top, right, bottom int) []byte {
 func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) {
 	var d executionEffectsDemo
 	builds := 0
-	showArcRef := false
-	tt := ui.NewTester(func(c *ui.Context) {
+	showArcRef := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		builds++
 		c.SetTheme(theme.Theme(true))
-		tok := theme.TokensFor(c.Theme())
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Gap(12).Children(func() {
-			d.render(c, nil, true)
-			if showArcRef {
+		tok := theme.TokensOf().Peek()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8), s.Gap(12)).Children(func() {
+			d.render(nil, true)
+			ui.Show(showArcRef, func() {
 				// Paint the default spinner on the same background as the open card.
-				ui.Box(c.Key("arc-ref-bg")).Background(tok.Surface.Base).Padding(4).Children(func() {
-					spinner.Spinner(c.Key("arc-ref"), spinner.Options{
+				ui.Box().Key("arc-ref-bg").Style(s.Background(tok.Surface.Base), s.Padding(4)).Children(func() {
+					spinner.Spinner(spinner.Options{
 						Size:  spinner.Small,
 						Color: tok.Status.Info.Mark,
 						Label: "ArcRef",
 					})
 				})
-			}
+			})
 		})
 	}, 780, 1800)
 
-	// Resting page must schedule no frames on initial mount.
-	if tt.FramePending() {
+	// Settle the first in-view notification and inspect the resting page.
+	tt.Frame()
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-06 scheduled frames at rest on initial mount")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-06 scheduled frames at rest after locale switch")
 	}
 
@@ -96,8 +99,8 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	}
 
 	// Expand the first streaming row while running and verify PASS does not print early.
-	d.handoffOpen[0] = true
-	showArcRef = true
+	d.handoffOpen[0].Set(true)
+	showArcRef.Set(true)
 	tt.Frame()
 	if !tt.HasText("$ go test -v ./tests/card ./tests/spinner") {
 		t.Fatal("expanded streaming handoff row did not show updated repo test command")
@@ -119,7 +122,7 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 		t.Fatalf("running ToolCall-06 status slot did not match public Arc spinner at identical phase (slot=(%d,%d) ref=%v diffPx=%d maxDiff=%d)", slotX, slotY, refNode.Bounds, diffPx, maxDiff)
 	}
 
-	showArcRef = false
+	showArcRef.Set(false)
 	// Let the 160 ms detail-reveal transition finish while active, then test window-inactive pause.
 	tt.Advance(220 * time.Millisecond)
 	// Inactivating the window during replay must pause the 100 ms replay clock with zero view rebuilds.
@@ -127,11 +130,20 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	tt.Frame()
 	buildsWhenPaused := builds
 	tt.Advance(600 * time.Millisecond)
-	if builds != buildsWhenPaused {
+	if builds != buildsWhenPaused || tt.Timers() != 0 {
 		t.Fatalf("ToolCall-06 replay clock rebuilt the view %d times while window was inactive", builds-buildsWhenPaused)
+	}
+	tt.SetWindowHidden(true)
+	tt.SetWindowHidden(false)
+	tt.Advance(3 * time.Second)
+	if builds != buildsWhenPaused || tt.Timers() != 0 {
+		t.Fatal("showing the inactive window resumed the handoff clock")
 	}
 	tt.SetWindowActive(true)
 	tt.Frame()
+	if !tt.HasText(galleryText("en", "callEffectRunTests")) || tt.HasText("--- PASS:") {
+		t.Fatal("time spent visible without focus advanced the handoff")
+	}
 
 	// At 1.52 s total active elapsed time (0.2s + 0.22s + 1.1s), the 2.0 s success row is still running
 	// and MUST NOT show the final PASS line yet.
@@ -145,7 +157,7 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 
 	// Let all staggered rows finish (remaining 1.0s + 680ms handoff).
 	tt.Advance(2400 * time.Millisecond)
-	if !d.handoffOpen[0] {
+	if !d.handoffOpen[0].Peek() {
 		t.Fatal("handoff completion closed an expanded card")
 	}
 	if !tt.HasText("--- PASS:") {
@@ -154,18 +166,18 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 	if !tt.HasText(galleryText("en", "callEffectTestsPassed")) {
 		t.Fatalf("handoff success row did not reach settled summary: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-06 handoff workbench did not settle with zero pending frames after replay")
 	}
 
 	// Toggle ActivityMarkerOnly and replay again to confirm clean settle.
 	mustClick(t, tt, "Marker only (ActivityMarkerOnly)")
-	if !d.markerOnly {
+	if !d.markerOnly.Peek() {
 		t.Fatal("marker-only checkbox did not toggle")
 	}
 	mustClick(t, tt, "Replay all")
 	tt.Advance(3600 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-06 handoff workbench did not settle after marker-only replay")
 	}
 }
@@ -184,23 +196,24 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 
 	var d executionEffectsDemo
 	var prefs toolCallIconSettings
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		tok := theme.TokensFor(c.Theme())
-		ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(8).Children(func() {
-			d.render(c, &prefs, true)
+		tok := theme.TokensOf().Peek()
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(8)).Children(func() {
+			d.render(&prefs, true)
 		})
 	}, 780, 1800)
 
 	tt.SetLocale("en")
 	tt.Frame()
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("semantic icons workbench scheduled frames at rest")
 	}
 
 	// Run all 14 rows (13 animated + 1 static fallback) and verify frames advance.
 	mustClick(t, tt, galleryText("en", "callEffectIconsRunAll"))
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("clicking Run all icons did not schedule animation frames")
 	}
 	tt.Advance(450 * time.Millisecond)
@@ -221,7 +234,7 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 	// Stop all rows and verify every icon + completion handoff settles cleanly to 0 pending frames.
 	mustClick(t, tt, galleryText("en", "callEffectIconsStopAll"))
 	tt.Advance(900 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("semantic icons workbench still had pending frames after Stop all settled")
 	}
 
@@ -231,12 +244,12 @@ func TestExecutionEffectsSemanticIconsRunStopAndHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing semantic icon row %q", rowLabel)
 	}
-	tt.Move(rowRect.X+rowRect.W/2, rowRect.Y+rowRect.H/2)
-	if !tt.FramePending() {
+	tt.MoveTo(ui.Point{X: rowRect.X + rowRect.W/2, Y: rowRect.Y + rowRect.H/2})
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("hovering resting Sync workspace row did not trigger one-shot icon pulse")
 	}
 	tt.Advance(600 * time.Millisecond)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("hovering Sync workspace row kept scheduling frames after one-shot pulse ended")
 	}
 
@@ -265,27 +278,28 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	initPrefs := func(prefs *toolCallIconSettings, accent bool) {
 		prefs.ensureInit()
 		for i := range prefs.tones {
-			prefs.tones[i] = card.ToolIconExecute
+			prefs.tones[i].Set(card.ToolIconExecute)
 		}
-		prefs.busyIconAccent = accent
+		prefs.busyIconAccent.Set(accent)
 	}
 
-	renderRunning := func(t *testing.T, accent bool, draw func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame)) []byte {
+	renderRunning := func(t *testing.T, accent bool, draw func(prefs *toolCallIconSettings, frame toolReplayFrame)) []byte {
 		t.Helper()
 		var prefs toolCallIconSettings
 		initPrefs(&prefs, accent)
-		var clock stageClock
-		tt := ui.NewTester(func(c *ui.Context) {
+		var clock toolReplayClock
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(true))
-			tok := theme.TokensFor(c.Theme())
-			frame := clock.toolFrame(c, true)
-			ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
-				draw(c, &prefs, frame)
+			tok := theme.TokensOf().Peek()
+			frame := clock.toolFrame(true)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Children(func() {
+				draw(&prefs, frame)
 			})
 		}, 540, 120)
 		tt.SetLocale("en")
 		tt.Frame()
-		if !tt.FramePending() {
+		if !tt.FrameRequested() && tt.Timers() == 0 {
 			t.Fatal("expected running ToolCall-02 card to be in Busy state")
 		}
 		return iconSlice(tt)
@@ -294,8 +308,8 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	t.Run("commandOutputReplay", func(t *testing.T) {
 		render := func(accent bool) []byte {
 			r := commandOutputReplay{restart: true}
-			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
-				r.render(c, 92, prefs, frame)
+			return renderRunning(t, accent, func(prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(92, prefs, frame)
 			})
 		}
 		if bytes.Equal(render(false), render(true)) {
@@ -306,8 +320,8 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	t.Run("summaryReplay", func(t *testing.T) {
 		render := func(accent bool) []byte {
 			r := summaryReplay{restart: true}
-			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
-				r.render(c, 92, prefs, frame)
+			return renderRunning(t, accent, func(prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(92, prefs, frame)
 			})
 		}
 		if bytes.Equal(render(false), render(true)) {
@@ -319,8 +333,8 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 		recapMat := inventoryMaterials["callHeadRecap"]
 		render := func(accent bool) []byte {
 			r := recapReplay{event: recapMat.Event, session: recapMat.Session, restart: true}
-			return renderRunning(t, accent, func(c *ui.Context, prefs *toolCallIconSettings, frame toolReplayFrame) {
-				r.render(c, 92, recapMat, prefs, frame)
+			return renderRunning(t, accent, func(prefs *toolCallIconSettings, frame toolReplayFrame) {
+				r.render(92, recapMat, prefs, frame)
 			})
 		}
 		if bytes.Equal(render(false), render(true)) {
@@ -329,11 +343,8 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 	})
 
 	t.Run("inventoryRunningMaterial", func(t *testing.T) {
-		orig := inventoryMaterials["callTraceRead"]
-		runningMat := orig
+		runningMat := inventoryMaterials["callTraceRead"]
 		runningMat.Status = "running"
-		inventoryMaterials["callTraceRead"] = runningMat
-		defer func() { inventoryMaterials["callTraceRead"] = orig }()
 
 		var head recordedToolHead
 		found := false
@@ -350,18 +361,19 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 		render := func(accent bool) []byte {
 			var demo toolCallDemo
 			initPrefs(&demo.iconSettings, accent)
-			var clock stageClock
-			tt := ui.NewTester(func(c *ui.Context) {
+			var clock toolReplayClock
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(true))
-				tok := theme.TokensFor(c.Theme())
-				frame := clock.toolFrame(c, true)
-				ui.Column(c).Fill().Background(tok.Surface.Canvas).Padding(12).Children(func() {
-					demo.renderMaterial(c, head, 92, true, frame)
+				tok := theme.TokensOf().Peek()
+				frame := clock.toolFrame(true)
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Children(func() {
+					demo.renderRecord(head, runningMat, 92, true, frame)
 				})
 			}, 540, 120)
 			tt.SetLocale("en")
 			tt.Frame()
-			if !tt.FramePending() {
+			if !tt.FrameRequested() && tt.Timers() == 0 {
 				t.Fatal("expected generic inventory Read card to be in Busy state")
 			}
 			return iconSlice(tt)
@@ -370,4 +382,39 @@ func TestToolCall02RunningReplayRespectsBusyIconAccent(t *testing.T) {
 			t.Fatal("generic ToolCall-02 inventory running card did not respond to BusyIconAccent")
 		}
 	})
+}
+
+func TestToolCallVisibleInteractivePlaybackKeepsOwnTime(t *testing.T) {
+	var effects executionEffectsDemo
+	var interactive toolReplayClock
+	command := commandOutputReplay{restart: true}
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			command.render(92, nil, interactive.toolFrame(true))
+			effects.render(nil, true)
+		})
+	}, 780, 1900)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Replay all")
+	tt.Advance(200 * time.Millisecond)
+	tt.SetWindowActive(false)
+	tt.SetWindowHidden(true)
+	applied := command.applied
+	tt.Advance(15 * time.Second)
+	if command.applied != applied || tt.Timers() != 0 {
+		t.Fatal("a hidden replay advanced or kept a timer")
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(3 * time.Second)
+	if command.applied <= applied || command.applied == len(commandStream.Deltas) {
+		t.Fatal("visible interactive playback lost its own recorded interval")
+	}
+	tt.SetWindowActive(true)
+	if !tt.HasText(galleryText("en", "callEffectRunTests")) {
+		t.Fatal("interactive playback advanced the paused handoff")
+	}
+	tt.Advance(15 * time.Second)
+	if !tt.HasText(galleryText("en", "callEffectTestsPassed")) || command.applied != len(commandStream.Deltas) || tt.Timers() != 0 {
+		t.Fatal("independent replays did not finish and settle")
+	}
 }

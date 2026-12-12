@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -12,23 +13,23 @@ func TestDividerConsumerActionsAndIsolation(t *testing.T) {
 	s := New()
 	defer s.Close()
 	d := s.Dividers.demo(3, false, false)
-	tt := ui.NewTester(func(c *ui.Context) { renderDivider(c, 3, d, false) }, 400, 300)
+	tt := newGalleryTester(t, func() { renderDivider(3, d, false) }, 400, 300)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Show earlier activity")
-	if !d.Expanded {
+	if !d.Expanded.Peek() {
 		t.Fatal("history did not expand")
 	}
 	if trigger, ok := tt.AccessByRole(ui.RoleButton, "Hide earlier activity"); !ok || !trigger.Expanded {
 		t.Fatal("active history disclosure did not report its expanded state")
 	}
-	if s.Dividers.demo(3, true, false).Expanded || s.Dividers.demo(3, false, true).Expanded {
+	if s.Dividers.demo(3, true, false).Expanded.Peek() || s.Dividers.demo(3, false, true).Expanded.Peek() {
 		t.Fatal("action escaped its instance")
 	}
 	mustClick(t, tt, "Hide earlier activity")
-	if d.Expanded {
+	if d.Expanded.Peek() {
 		t.Fatal("history did not collapse")
 	}
-	d.Align = "end"
+	d.Align.Set("end")
 	if !strings.Contains(dividerUsage(3, d, "en"), "Align: divider.End") {
 		t.Fatal("usage lost alignment")
 	}
@@ -45,10 +46,10 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 		t.Run(dividerIDs[index], func(t *testing.T) {
 			var family dividerFamily
 			d := family.demo(index, false, false)
-			tt := ui.NewTester(func(c *ui.Context) { renderDivider(c, index, d, false) }, 360, 360)
+			tt := newGalleryTester(t, func() { renderDivider(index, d, false) }, 360, 360)
 			tt.SetLocale("en")
 			mustClick(t, tt, "View summary")
-			if !d.Expanded || family.demo(index, true, false).Expanded || family.demo(index, false, true).Expanded {
+			if !d.Expanded.Peek() || family.demo(index, true, false).Expanded.Peek() || family.demo(index, false, true).Expanded.Peek() {
 				t.Fatal("summary action did not stay in its own example")
 			}
 			if trigger, ok := tt.AccessByRole(ui.RoleButton, "Hide summary"); !ok || !trigger.Expanded {
@@ -58,10 +59,10 @@ func TestDividerEventsExpandTheirOwnSummary(t *testing.T) {
 				t.Fatal("expanded summary is missing")
 			}
 			mustClick(t, tt, "Hide summary")
-			if d.Expanded {
+			if d.Expanded.Peek() {
 				t.Fatal("summary did not collapse")
 			}
-			d.Align = "end"
+			d.Align.Set("end")
 			usage := dividerUsage(index, d, "en")
 			if !strings.Contains(usage, "Align: divider.End") || !strings.Contains(usage, "Variant: button.Quiet") {
 				t.Fatal("source does not match the quiet aligned action")
@@ -75,7 +76,7 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var family dividerFamily
 			d := family.demo(5, false, false)
-			tt := ui.NewTester(func(c *ui.Context) { renderDivider(c, 5, d, false) }, width, 360)
+			tt := newGalleryTester(t, func() { renderDivider(5, d, false) }, float32(width), 360)
 			tt.SetLocale("en")
 			trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary")
 			if !ok || trigger.HasPopup != ui.PopupDialog || trigger.Expanded {
@@ -87,7 +88,7 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			}
 			mustClick(t, tt, "View summary")
 			popup, ok := tt.AccessByRole(ui.RoleDialog, "Review summary")
-			if !ok || d.Expanded {
+			if !ok || d.Expanded.Peek() {
 				t.Fatal("summary did not open in its anchored popup")
 			}
 			trigger, ok = tt.AccessByRole(ui.RoleButton, "View summary")
@@ -101,7 +102,7 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 			if !ok || before.Bounds != after.Bounds {
 				t.Fatal("opening the popup moved the transcript")
 			}
-			d.Align = "end"
+			d.Align.Set("end")
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok {
 				t.Fatal("alignment change replaced the popup anchor")
@@ -120,13 +121,13 @@ func TestDividerInsetSummaryPopover(t *testing.T) {
 				t.Fatal("close action did not return trigger focus")
 			}
 			mustClick(t, tt, "View summary")
-			tt.ClickAt(1, 1)
+			tt.ClickAt(ui.Point{X: 1, Y: 1})
 			if _, open := tt.AccessByRole(ui.RoleDialog, "Review summary"); open {
 				t.Fatal("outside press left the popup open")
 			}
 			usage := dividerUsage(5, d, "en")
-			if !strings.Contains(usage, "surface.Popover(c.Key(anchor.ID()), anchor, open") ||
-				!strings.Contains(usage, "ui.Local(anchor,") || !strings.Contains(usage, "anchor.InView()") {
+			if !strings.Contains(usage, "surface.PopoverWith(anchor, open") ||
+				!strings.Contains(usage, "open := ui.NewSignal(false)") || !strings.Contains(usage, "anchor.InView(ui.InViewOptions{})") {
 				t.Fatal("copied source does not match the mounted popup lifecycle")
 			}
 		})
@@ -139,7 +140,7 @@ func TestDividerGallerySummaryClosesOnScrollAndNavigation(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Divider-06")
 	*s.documentState().collapsed("go-code") = false
-	tt := ui.NewTester(s.View, 390, 560)
+	tt := newGalleryTester(t, s.View, 390, 560)
 	tt.SetLocale("en")
 
 	mustClick(t, tt, "View summary")
@@ -147,19 +148,19 @@ func TestDividerGallerySummaryClosesOnScrollAndNavigation(t *testing.T) {
 	if !ok {
 		t.Fatal("summary did not open in the detail route")
 	}
-	scroll := &s.documentState().Scroll
-	tt.Scroll(180, 200, 0, 40)
+	doc := s.documentState()
+	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, 40)
 	if after, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok || after.Bounds.Y >= before.Bounds.Y {
 		t.Fatal("a visible trigger did not carry its popup along while scrolling")
 	}
-	tt.Scroll(180, 200, 0, scroll.MaxY)
+	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, doc.Scroll.MaxY())
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); ok {
 		t.Fatal("summary stayed open while its trigger was scrolled out of view")
 	}
-	if scroll.Y != scroll.MaxY {
+	if doc.Scroll.Y() != doc.Scroll.MaxY() {
 		t.Error("dismissing an offscreen popup moved the document scroll")
 	}
-	tt.Scroll(180, 200, 0, -scroll.MaxY)
+	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, -doc.Scroll.MaxY())
 	if trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary"); !ok || trigger.Expanded {
 		t.Error("returning to the trigger should show a closed disclosure")
 	}
@@ -186,7 +187,7 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
 			*s.documentState().collapsed("usage") = true
-			tt := ui.NewTester(s.View, 390, 900)
+			tt := newGalleryTester(t, s.View, 390, 900)
 			tt.SetLocale("en")
 
 			role, key := ui.RoleText, "Today"
@@ -209,7 +210,7 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 			copyLabel := galleryText("en", "codeAction", map[string]any{
 				"action": galleryText("en", "documentCodeCopy"), "example": code + " · Go",
 			})
-			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			if copied := tt.Clipboard(); !strings.Contains(copied, "Align: divider.End") ||
@@ -217,5 +218,32 @@ func TestDividerGalleryAlignmentAndCopiedUsage(t *testing.T) {
 				t.Fatalf("clipboard did not match the active form and alignment: %q", copied)
 			}
 		})
+	}
+}
+
+func TestDividerTriggerVisibilityRetiresOpenRequest(t *testing.T) {
+	var family dividerFamily
+	d := family.demo(5, false, false)
+	scroll := ui.NewScrollState()
+	tt := newGalleryTester(t, func() {
+		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			renderDivider(5, d, false)
+			ui.Spacer().Style(style.Height(600), style.NoShrink(true))
+		})
+	}, 480, 320)
+	tt.SetLocale("en")
+	mustClick(t, tt, "View summary")
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); !ok {
+		t.Fatal("missing popup")
+	}
+	scroll.ScrollTo(0, scroll.MaxY())
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, "Review summary"); ok {
+		t.Fatal("hidden trigger left its summary open")
+	}
+	scroll.ScrollTo(0, 0)
+	tt.Frame()
+	if trigger, ok := tt.AccessByRole(ui.RoleButton, "View summary"); !ok || trigger.Expanded {
+		t.Fatal("scrolling back revived the dismissed summary")
 	}
 }

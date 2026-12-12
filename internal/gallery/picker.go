@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -23,9 +24,9 @@ type selectCodeKey struct {
 }
 
 type selectDemo struct {
-	Single, Query             string
-	Multiple                  []string
-	Disabled, Loading, Failed bool
+	Single, Query             *ui.Signal[string]
+	Multiple                  *ui.Signal[[]string]
+	Disabled, Loading, Failed *ui.Signal[bool]
 	Tree                      picker.TreeSelectState
 	code                      exampleCodeCache[selectCodeKey]
 }
@@ -35,19 +36,22 @@ type selectFamily struct {
 }
 
 func newSelectDemo(index int, preview bool) selectDemo {
-	d := selectDemo{Single: "claude", Multiple: []string{"claude", "openai"}}
+	single, multiple := "claude", []string{"claude", "openai"}
+	d := selectDemo{Query: ui.NewSignal(""), Disabled: ui.NewSignal(false), Loading: ui.NewSignal(false), Failed: ui.NewSignal(false)}
 	switch {
 	case index == 8:
-		d.Single = ""
+		single = ""
 	case index >= 9:
-		d.Multiple = []string{"guidelines", "research", "platform", "shared"}
+		multiple = []string{"guidelines", "research", "platform", "shared"}
 		d.Tree.SetExpanded("resources", true)
 		if preview {
-			d.Multiple = d.Multiple[:2]
+			multiple = multiple[:2]
 		} else {
 			d.Tree.SetExpanded("design", true)
 		}
 	}
+	d.Single = ui.NewSignal(single)
+	d.Multiple = ui.NewSignalFunc(multiple, slices.Equal[[]string])
 	return d
 }
 
@@ -75,35 +79,51 @@ func selectChoices(index int) []picker.SelectOption {
 	}
 	return choices
 }
-func selectDemoOptions(index int, d *selectDemo, language string) picker.SelectOptions {
-	o := picker.SelectOptions{Label: galleryText(language, "selectLabel"), Placeholder: galleryText(language, "selectPlaceholder"), Disabled: d.Disabled, Loading: d.Loading, Clearable: index == 1 || index == 4 || index >= 5}
-	if index == 1 || index == 6 || index == 7 {
-		o.Query = &d.Query
-	}
-	if d.Failed {
-		o.Error = galleryText(language, "selectFailure")
-	}
-	return o
+
+func pickerText(key string) func() string {
+	c := ui.Current()
+	return func() string { return galleryText(c.Locale(), key) }
 }
-func renderSelect(c *ui.Context, index int, d *selectDemo) {
+
+func (d *selectDemo) failure(language string) string {
+	if d.Failed.Get() {
+		return galleryText(language, "selectFailure")
+	}
+	return ""
+}
+
+func selectSearchable(index int) bool { return index == 1 || index == 6 || index == 7 }
+func selectClearable(index int) bool  { return index == 1 || index == 4 || index >= 5 }
+
+func renderSelect(index int, d *selectDemo) {
 	if index >= 9 {
-		renderTreeMultiSelect(c, index, d)
+		renderTreeMultiSelect(index, d)
 		return
 	}
 	if index == 8 {
-		renderTreeSelect(c, d)
+		renderTreeSelect(d)
 		return
 	}
-	o := selectDemoOptions(index, d, c.Locale())
+	c := ui.Current()
+	o := picker.SelectOptions{
+		LabelFunc: pickerText("selectLabel"), PlaceholderFunc: pickerText("selectPlaceholder"),
+		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
+		ErrorFunc: func() string { return d.failure(c.Locale()) },
+		Clearable: selectClearable(index),
+	}
+	if selectSearchable(index) {
+		o.Query = d.Query
+	}
 	choices := selectChoices(index)
 	if index == 2 || index >= 5 {
-		picker.MultiSelect(c, &d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6})
+		picker.MultiSelect(d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6})
 	} else {
-		picker.Select(c, &d.Single, choices, o)
+		picker.Select(d.Single, choices, o)
 	}
 }
+
 func selectCode(index int, d *selectDemo, language string) string {
-	key := selectCodeKey{index: index, language: language, disabled: d.Disabled, loading: d.Loading, failed: d.Failed}
+	key := selectCodeKey{index: index, language: language, disabled: d.Disabled.Get(), loading: d.Loading.Get(), failed: d.Failed.Get()}
 	return d.code.get(key, func() string { return buildSelectCode(index, d, language) })
 }
 
@@ -114,9 +134,17 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 	if index == 8 {
 		return treeSelectCode(d, language)
 	}
-	o := selectDemoOptions(index, d, language)
 	var b strings.Builder
-	b.WriteString("// Retain model.Single, model.Multiple and model.Query outside the view.\nc.Key(\"provider-filter\")\nchoices := []picker.SelectOption{\n")
+	multi := index == 2 || index >= 5
+	if multi {
+		b.WriteString("selected := ui.NewSignalFunc([]string{\"claude\", \"openai\"}, nil)\n")
+	} else {
+		b.WriteString("selected := ui.NewSignal(\"claude\")\n")
+	}
+	if selectSearchable(index) {
+		b.WriteString("query := ui.NewSignal(\"\")\n")
+	}
+	b.WriteString("choices := []picker.SelectOption{\n")
 	for _, choice := range selectChoices(index) {
 		fmt.Fprintf(&b, "    {ID: %q, Label: %q, Group: %q, Disabled: %t", choice.ID, choice.Label, choice.Group, choice.Disabled)
 		if choice.Icon != nil {
@@ -125,15 +153,15 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 		b.WriteString("},\n")
 	}
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: %q, Placeholder: %q,\n    Disabled: %t, Loading: %t, Error: %q, Clearable: %t,\n", o.Label, o.Placeholder, o.Disabled, o.Loading, o.Error, o.Clearable)
-	if o.Query != nil {
-		b.WriteString("    Query: &model.Query,\n")
+	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: %q, Placeholder: %q,\n    Disabled: %t, Loading: %t, Error: %q, Clearable: %t,\n", galleryText(language, "selectLabel"), galleryText(language, "selectPlaceholder"), d.Disabled.Get(), d.Loading.Get(), d.failure(language), selectClearable(index))
+	if selectSearchable(index) {
+		b.WriteString("    Query: query,\n")
 	}
 	b.WriteString("}\n")
-	if index == 2 || index >= 5 {
-		fmt.Fprintf(&b, "picker.MultiSelect(c, &model.Multiple, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n})", index == 5 || index == 6)
+	if multi {
+		fmt.Fprintf(&b, "picker.MultiSelect(selected, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n})", index == 5 || index == 6)
 	} else {
-		b.WriteString("picker.Select(c, &model.Single, choices, options)")
+		b.WriteString("picker.Select(selected, choices, options)")
 	}
 	return b.String()
 }
@@ -147,28 +175,29 @@ func (s *State) selectDetail(index int) documentDetail {
 		}
 		d = *slot
 	}
-	var code string
+	var buildCode func() string
 	if !s.Browser.ModuleStageOnly {
-		code = selectCode(index, d, s.locale)
+		buildCode = func() string { return selectCode(index, d, s.locale) }
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: galleryText(s.locale, "selectUsage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSelect(c, index, d) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderSelect(index, d) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
-					checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
-					checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
+			Settings: func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: pickerText("selectDisabled")})
+					checkbox.Checkbox(d.Loading, checkbox.Options{LabelFunc: pickerText("selectLoading")})
+					checkbox.Checkbox(d.Failed, checkbox.Options{LabelFunc: pickerText("selectFailed")})
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: buildCode,
 	}
 }
+
 func selectCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	page := 131 + index
@@ -179,7 +208,7 @@ func selectCatalogEntry(index int, id string) CatalogEntry {
 		page = 425 + index - 9
 	}
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "选择器", Category: "输入与选择", Topic: "picker", Guide: "picker", sourceFile: "picker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.selectDetail(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.selectDetail(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.selectDetail(index) }}
 }

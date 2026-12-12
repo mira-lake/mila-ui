@@ -2,8 +2,10 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -49,6 +51,7 @@ type galleryFileEntry struct {
 	path          string
 	revision      int
 	content       string
+	draft         *string
 	language      string
 	sizeLabel     string
 	imageCaption  string
@@ -60,13 +63,19 @@ type galleryFileEntry struct {
 	readOnly      bool
 }
 
+func (rec *galleryFileEntry) changed() bool {
+	return rec.modified || rec.draft != nil
+}
+
 type threadInfoFilesModel struct {
 	State      threadpanel.FilesState
 	Prefs      threadpanel.FilesPrefs
-	WidthMode  string
-	ReadOnly   bool
+	WidthMode  *ui.Signal[string]
+	ReadOnly   *ui.Signal[bool]
 	ActivePath string
-	Feedback   string
+	Feedback   *ui.Signal[string]
+	openFiles  []string
+	document   *threadpanel.FileDocument
 	files      map[string]*galleryFileEntry
 	tree       []*filetree.FileNode
 	inited     bool
@@ -84,7 +93,9 @@ func (m *threadInfoFilesModel) init() {
 		return
 	}
 	m.inited = true
-	m.WidthMode = "wide"
+	m.WidthMode = ui.NewSignal("wide")
+	m.ReadOnly = ui.NewSignal(false)
+	m.Feedback = ui.NewSignal("")
 	svgImg, _ := ui.ParseSVG([]byte(galleryFilesSampleSVG))
 	m.files = map[string]*galleryFileEntry{
 		"README.md": {
@@ -138,8 +149,8 @@ func (m *threadInfoFilesModel) init() {
 			readOnly:  true,
 		},
 	}
-	m.ActivePath = "README.md"
 	m.rebuildTree()
+	m.selectFile("README.md")
 }
 
 func (m *threadInfoFilesModel) rebuildTree() {
@@ -147,9 +158,9 @@ func (m *threadInfoFilesModel) rebuildTree() {
 		rec := m.files[fp]
 		n := &filetree.FileNode{ID: id, Name: name, Path: fp}
 		if rec != nil {
-			n.Modified = rec.modified
+			n.Modified = rec.changed()
 			n.ReadOnly = rec.readOnly
-			if rec.modified {
+			if n.Modified {
 				n.Status = "M"
 				n.StatusTone = filetree.FileTreeStatusWarning
 			}
@@ -158,7 +169,7 @@ func (m *threadInfoFilesModel) rebuildTree() {
 	}
 	dirty := func(paths ...string) bool {
 		for _, fp := range paths {
-			if rec := m.files[fp]; rec != nil && rec.modified {
+			if rec := m.files[fp]; rec != nil && rec.changed() {
 				return true
 			}
 		}
@@ -204,72 +215,129 @@ func (m *threadInfoFilesModel) rebuildTree() {
 	}
 }
 
-func (m *threadInfoFilesModel) save(filePath, content string) {
-	rec := m.files[filePath]
-	if rec == nil || rec.readOnly {
+func (m *threadInfoFilesModel) selectFile(path string) {
+	rec := m.files[path]
+	if rec == nil || path == m.ActivePath {
 		return
 	}
+	if !slices.Contains(m.openFiles, path) {
+		m.openFiles = append(m.openFiles, path)
+	}
+	m.ActivePath = path
+	m.document = rec.snapshot()
+	m.State.Refresh()
+}
+
+func (m *threadInfoFilesModel) closeFiles(paths []string) {
+	m.openFiles = slices.DeleteFunc(m.openFiles, func(path string) bool { return slices.Contains(paths, path) })
+	if !slices.Contains(m.openFiles, m.ActivePath) {
+		m.ActivePath = ""
+		m.document = nil
+		m.State.SelectedPath = ""
+		if len(m.openFiles) > 0 {
+			m.selectFile(m.openFiles[len(m.openFiles)-1])
+			return
+		}
+	}
+	m.State.Refresh()
+}
+
+// Keep the live editor on its saved revision. Only changes to the tree
+// marker need publishing while typing.
+func (m *threadInfoFilesModel) change(path, content string) {
+	rec := m.files[path]
+	if rec == nil || path != m.ActivePath || m.ReadOnly.Peek() || rec.readOnly || rec.binary {
+		return
+	}
+	wasModified := rec.changed()
+	rec.draft = &content
+	if content == rec.content {
+		rec.draft = nil
+	}
+	if wasModified != rec.changed() {
+		m.rebuildTree()
+		m.State.Refresh()
+	}
+}
+
+func (m *threadInfoFilesModel) save(filePath, content string) {
+	rec := m.files[filePath]
+	if rec == nil || m.ReadOnly.Peek() || rec.readOnly || rec.binary {
+		return
+	}
+	// Switching tabs can flush the outgoing document's pending auto-save.
+	if filePath != m.ActivePath && (rec.draft == nil || *rec.draft != content) {
+		return
+	}
+	wasModified := rec.changed()
 	rec.content = content
+	rec.draft = nil
 	rec.revision++
 	rec.modified = true
 	if strings.HasSuffix(strings.ToLower(rec.path), ".svg") {
+		rec.image = nil
 		if parsed, err := ui.ParseSVG([]byte(content)); err == nil && parsed != nil {
 			rec.image = parsed
 		}
 	}
-	m.rebuildTree()
-	m.Feedback = fmt.Sprintf("saved %s (r%d)", filePath, rec.revision)
+	if filePath == m.ActivePath {
+		m.document = rec.snapshot()
+	}
+	if !wasModified {
+		m.rebuildTree()
+	}
+	m.Feedback.Set(fmt.Sprintf("saved %s (r%d)", filePath, rec.revision))
+	m.State.Refresh()
 }
 
-func (m *threadInfoFilesModel) data(c *ui.Context, locale string) threadpanel.FilesData {
-	m.init()
-	var doc *threadpanel.FileDocument
-	if rec := m.files[m.ActivePath]; rec != nil {
-		d := &threadpanel.FileDocument{
-			Path:          rec.path,
-			Revision:      fmt.Sprintf("r%d", rec.revision),
-			Content:       rec.content,
-			Language:      rec.language,
-			SizeLabel:     rec.sizeLabel,
-			ImageCaption:  rec.imageCaption,
-			ImageMetadata: rec.imageMetadata,
-			Kind:          rec.kind,
-			Image:         rec.image,
-			ReadOnly:      rec.readOnly,
-			Binary:        rec.binary,
-		}
-		if rec.kind == threadpanel.FileKindHTML {
-			fp := rec.path
-			d.RenderPreview = func() {
-				tok := theme.TokensOf(c)
-				ui.Column(c.Key("gallery-html-preview")).Fill().Center().Padding(theme.SpacePanel).
-					Background(tok.Surface.Inset).Children(func() {
-					cardBox := ui.Column(c.Key("card")).FillWidth().MaxWidth(440).Padding(theme.SpacePanel).
-						Gap(theme.SpaceTight).Radius(tok.Radius.Card).
-						Border(theme.BorderWidthBase, tok.Border.Base).Background(tok.Surface.Raised)
-					if tok.Mode == theme.AppearanceBlack {
-						cardBox.Background(tok.Surface.Canvas)
-					}
-					cardBox.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.SpaceMicro).Children(func() {
-							ui.Icon(c, icons.Globe()).Size(theme.IconSmall, theme.IconSmall).TextColor(tok.Text.Muted).AccessHidden(true)
-							ui.Text(c, fp).FontSize(tok.Typography.Micro).TextColor(tok.Text.Muted).Grow(1).SingleLine().Ellipsis("…")
-							badge.Badge(c.Key("tag"), badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true})
-						})
-						ui.Text(c, threadInfoText(locale, "FilesPreviewHeading")).
-							FontSize(tok.Typography.Title).FontWeight(600).TextColor(tok.Text.Primary)
-						ui.Text(c, threadInfoText(locale, "FilesPreviewBody")).
-							FontSize(tok.Typography.Caption).TextColor(tok.Text.Secondary)
-					})
-				})
-			}
-		}
-		doc = d
+func (rec *galleryFileEntry) snapshot() *threadpanel.FileDocument {
+	doc := &threadpanel.FileDocument{
+		Path: rec.path, Revision: fmt.Sprintf("r%d", rec.revision), Content: rec.content, Draft: rec.draft,
+		Language: rec.language, SizeLabel: rec.sizeLabel, ImageCaption: rec.imageCaption,
+		ImageMetadata: rec.imageMetadata, Kind: rec.kind, Image: rec.image, ReadOnly: rec.readOnly, Binary: rec.binary,
 	}
+	// Empty text-backed previews still need a way to edit their source.
+	if doc.Content == "" && (doc.Kind == threadpanel.FileKindImage || doc.Kind == threadpanel.FileKindHTML) {
+		doc.Kind = threadpanel.FileKindCode
+	}
+	if doc.Kind == threadpanel.FileKindHTML {
+		path := rec.path
+		doc.RenderPreview = func() { renderThreadHTMLPreview(path) }
+	}
+	return doc
+}
+
+func renderThreadHTMLPreview(path string) {
+	ui.Column().Key("gallery-html-preview").Style(style.Size(style.Fill), style.Align(style.Center), style.Justify(style.Center),
+		style.Padding(theme.SpacePanel), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return t.Surface.Inset }))).Children(func() {
+		ui.Column().Key("card").Style(style.Width(style.Fill), style.MaxWidth(440), style.Padding(theme.SpacePanel),
+			style.Gap(theme.SpaceTight), style.BorderWidth(theme.BorderWidthBase), theme.Style(func(t *theme.Tokens) style.Attr {
+				bg := t.Surface.Raised
+				if t.Mode == theme.AppearanceBlack {
+					bg = t.Surface.Canvas
+				}
+				return style.Of(style.Radius(t.Radius.Card), style.BorderColor(t.Border.Base), style.Background(bg))
+			})).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Children(func() {
+				ink := theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })
+				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), style.TextColor(ink)).AccessHidden(true)
+				ui.Text(path).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Micro) }),
+					style.TextColor(ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
+				badge.Badge(badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
+			})
+			ui.Text(threadInfoLabel("FilesPreviewHeading")).Style(style.FontWeight(600), theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Title), style.TextColor(t.Text.Primary))
+			}))
+			ui.Text(threadInfoLabel("FilesPreviewBody")).Style(theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+			}))
+		})
+	})
+}
+
+func (m *threadInfoFilesModel) data() threadpanel.FilesData {
 	return threadpanel.FilesData{
-		Tree:     m.tree,
-		RootPath: "/workspace/atlas",
-		Document: doc,
+		Tree: m.tree, RootPath: "/workspace/atlas", Document: m.document, OpenFiles: slices.Clone(m.openFiles),
 	}
 }
 
@@ -280,83 +348,86 @@ func (s *State) threadInfoFilesModel() *threadInfoFilesModel {
 	return &s.ThreadInfoFiles[0]
 }
 
-func renderThreadInfoFilesPanel(c *ui.Context, m *threadInfoFilesModel, width, height float32) ui.Element {
-	data := m.data(c, c.Locale())
-	tok := theme.TokensOf(c)
-	return ui.Column(c).Width(width).Height(height).MinWidth(0).
-		Background(tok.Surface.Canvas).
-		Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().
-		Children(func() {
-			threadpanel.FilesPanel(c.Key("thread-files"), &m.State, data, threadpanel.FilesOptions{
-				Prefs: &m.Prefs,
-				OnPrefsChange: func(next threadpanel.FilesPrefs) {
-					m.Prefs = next
-				},
-				Width:    width,
-				ReadOnly: m.ReadOnly,
-				OnSelectFile: func(filePath string) {
-					if _, ok := m.files[filePath]; ok {
-						m.ActivePath = filePath
-					}
-				},
-				OnOpenInTab: func(filePath string) {
-					m.Feedback = fmt.Sprintf("open in tab %s", filePath)
-				},
-				OnSave: func(filePath, content string) {
-					m.save(filePath, content)
-				},
-			})
-		})
+func (m *threadInfoFilesModel) width(available float32) float32 {
+	if m.WidthMode.Get() == "narrow" {
+		return 380
+	}
+	if available > 0 {
+		return min(760, max(380, available-24))
+	}
+	return 760
+}
+
+func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float32) ui.Element {
+	m.init()
+	return threadInfoFrame(available, height, true, m.width, func(width func() float32) {
+		threadpanel.FilesPanel(&m.State, threadpanel.FilesData{}, threadpanel.FilesOptions{
+			Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
+				return m.data(), threadpanel.FilesOptions{
+					Prefs: &m.Prefs, OnPrefsChange: func(next threadpanel.FilesPrefs) { m.Prefs = next },
+					Width: width(), ReadOnly: m.ReadOnly.Get(),
+					OnSelectFile: m.selectFile,
+					OnCloseFile:  func(path string) { m.closeFiles([]string{path}) },
+					OnCloseFiles: m.closeFiles,
+					OnOpenInTab:  func(path string) { m.Feedback.Set("open in tab " + path) },
+					OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
+					OnChange:     m.change,
+					OnSave:       m.save,
+					OnLink:       func(target string) { m.Feedback.Set("link " + target) },
+				}
+			},
+		}).Key("thread-files")
+	})
 }
 
 func (s *State) threadInfoFilesDetail() documentDetail {
-	m := s.threadInfoFilesModel()
+	return s.threadInfoFilesModel().detail(s.locale)
+}
+
+func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
-		ID:    "files-panel",
-		Title: threadInfoText(s.locale, "FilesTitle"),
-		Preview: func(c *ui.Context, availWidth float32) {
-			w := float32(760)
-			if m.WidthMode == "narrow" {
-				w = 380
-			} else if availWidth > 0 {
-				w = min(float32(760), max(float32(380), availWidth-24))
-			}
-			renderThreadInfoFilesPanel(c, m, w, 580)
-		},
-		Settings: func(c *ui.Context) {
-			locale := c.Locale()
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				c.Key("files-width")
-				segmented.Segmented(c, &m.WidthMode, []segmented.SegmentOption{
-					{ID: "wide", Label: threadInfoText(locale, "FilesWidthWide")},
-					{ID: "narrow", Label: threadInfoText(locale, "FilesWidthNarrow")},
-				}, segmented.Options{
-					Label: threadInfoText(locale, "FilesWidthLabel"),
-					Size:  button.Small,
-				})
-				checkbox.Checkbox(c, &m.ReadOnly, checkbox.Options{Label: threadInfoText(locale, "FilesReadOnly")})
+		ID: "files-panel", Title: threadInfoText(locale, "FilesTitle"),
+		Preview: func(available float32) { renderThreadInfoFilesPanel(m, available, 580) },
+		Settings: func() {
+			language := ui.Current().Locale
+			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+				segmented.Segmented(m.WidthMode, func() []segmented.SegmentOption {
+					lang := language()
+					return []segmented.SegmentOption{
+						{ID: "wide", Label: threadInfoText(lang, "FilesWidthWide")},
+						{ID: "narrow", Label: threadInfoText(lang, "FilesWidthNarrow")},
+					}
+				}, segmented.Options{LabelFunc: threadInfoLabel("FilesWidthLabel"), Size: button.Small}).Key("files-width")
+				checkbox.Checkbox(m.ReadOnly, checkbox.Options{LabelFunc: threadInfoLabel("FilesReadOnly")})
 			})
 		},
-	}
-	if m.Feedback != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "FilesFeedback"), m.Feedback)).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("FilesFeedback", m.Feedback.Get),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-files")
-threadpanel.FilesPanel(c, &state.Files, data, threadpanel.FilesOptions{
-    Prefs:         &prefs.Files,
-    OnPrefsChange: saveFilesPrefs,
-    Width:         panelWidth,
-    OnSelectFile:  selectFile,
-    OnOpenInTab:   openFileInMainTab,
-    OnChange:      markDraft,
-    OnSave:        saveFile,
-})`,
+		BuildCode: func() string {
+			return threadInfoPanelCode(m.WidthMode.Get() == "wide", 380, 380, 760, func(width string) string {
+				return fmt.Sprintf(`threadpanel.FilesPanel(&state.Files, threadpanel.FilesData{}, threadpanel.FilesOptions{
+    Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
+        return files.Get(), threadpanel.FilesOptions{
+            Prefs: &prefs.Files,
+            OnPrefsChange: saveFilesPrefs,
+            Width: %s,
+            ReadOnly: %t,
+            OnSelectFile: selectFile,
+            OnCloseFile: closeFile,
+            OnCloseFiles: closeFiles,
+            OnOpenInTab: openFileInMainTab,
+            OnCopyPath: showCopiedPath,
+            OnChange: markDraft,
+            OnSave: saveFile,
+            OnLink: openLink,
+        }
+    },
+}).Key("thread-files")`, width, m.ReadOnly.Get())
+			})
+		},
 	}
 }
 
@@ -370,8 +441,8 @@ func threadInfoFilesCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_files.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoFilesDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.threadInfoFilesDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.threadInfoFilesDetail(), d.ContentWidth)
 		},
 	}
 }

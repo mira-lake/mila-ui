@@ -12,8 +12,8 @@ import (
 const descriptiveMenuID = "menu-descriptive"
 
 type descriptiveMenuDemo struct {
-	Open bool
-	Last string
+	Open *ui.Signal[bool]
+	Last *ui.Signal[string]
 	code exampleCodeCache[string]
 }
 
@@ -43,19 +43,27 @@ func descriptiveMenuGroups(language string) []menu.MenuGroup {
 	}
 }
 
-func renderDescriptiveMenu(c *ui.Context, d *descriptiveMenuDemo) {
-	c.Key(descriptiveMenuID)
-	menu.DropdownMenu(c, &d.Open, descriptiveMenuGroups(c.Locale()), menu.Options{
+func (d *descriptiveMenuDemo) init() {
+	if d.Open == nil {
+		d.Open = ui.NewSignal(false)
+		d.Last = ui.NewSignal("")
+	}
+}
+
+func renderDescriptiveMenu(d *descriptiveMenuDemo) {
+	c := ui.Current()
+	d.init()
+	menu.DropdownMenu(d.Open, descriptiveMenuGroups(c.Locale()), menu.Options{
 		Label: descriptiveMenuCopy(c.Locale(), "Add"), Width: 360, MaxHeight: 420,
-		OnAction: func(id string) { d.Last = id },
+		OnAction: func(id string) { d.Last.Set(id) },
 	})
 }
 
 func descriptiveMenuCode(language string) string {
 	var b strings.Builder
-	b.WriteString("// Retain model.Open per window.\nc.Key(\"add-actions\")\ngroups := ")
+	b.WriteString("// Initialize model.Open with ui.NewSignal(false).\ngroups := ")
 	menuGroupsCode(&b, descriptiveMenuGroups(language))
-	fmt.Fprintf(&b, "\nmenu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
+	fmt.Fprintf(&b, "\nmenu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
 	return b.String()
 }
 
@@ -64,21 +72,22 @@ func (s *State) descriptiveMenuSections() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.DescriptiveMenus.Module
 	}
+	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: menuCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderDescriptiveMenu(c, d)
+			Preview: func(_ float32) {
+				renderDescriptiveMenu(d)
 			},
-			Feedback: func(c *ui.Context) {
-				for _, group := range descriptiveMenuGroups(c.Locale()) {
-					for _, entry := range group.Items {
-						if entry.ID == d.Last {
-							ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": entry.Label})).Role(ui.RoleStatus)
-						}
-					}
-				}
+			Feedback: func() {
+				c := ui.Current()
+				groups := descriptiveMenuGroups(c.Locale())
+				ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+					ui.Text(func() string {
+						return galleryText(c.Locale(), "menuIntent", map[string]any{"action": menuIntentLabel(groups, d.Last.Get())})
+					}).Role(ui.RoleStatus)
+				})
 			},
 		}},
 		Code: d.code.get(s.locale, func() string { return descriptiveMenuCode(s.locale) }),
@@ -87,8 +96,8 @@ func (s *State) descriptiveMenuSections() documentDetail {
 
 func descriptiveMenuCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 732, ID: descriptiveMenuID, Name: descriptiveMenuCopy("zh-Hans", "Title"), ShortName: descriptiveMenuCopy("zh-Hans", "Title"), Purpose: descriptiveMenuCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_descriptive.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.descriptiveMenuSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.descriptiveMenuSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.descriptiveMenuSections() },
 	}

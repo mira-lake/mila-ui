@@ -61,7 +61,7 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Pagination-01")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.SetLocale("en")
 	demo := &s.Paginations.Forms[0]
 
@@ -70,13 +70,13 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 		t.Fatal("browserUsage differs from Pagination-01 initial source")
 	}
 
-	click := func(role ui.Role, label string) {
+	click := func(role ui.AccessRole, label string) {
 		t.Helper()
 		a, ok := tt.AccessByRole(role, label)
 		if !ok {
 			t.Fatalf("missing %v %q", role, label)
 		}
-		tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 		tt.Advance(time.Second)
 	}
 
@@ -85,30 +85,30 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 		t.Fatal("Page 6 should not be in the initial [1..5] window")
 	}
 	click(ui.RoleButton, "Page 5")
-	if demo.Page != 5 {
-		t.Fatalf("Page = %d after clicking Page 5, want 5", demo.Page)
+	if demo.Page.Peek() != 5 {
+		t.Fatalf("Page = %d after clicking Page 5, want 5", demo.Page.Peek())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Page 6"); !ok {
 		t.Fatal("expected Page 6 to slide into the window after clicking Page 5")
 	}
-	if code := demo.source(0, "en"); !strings.Contains(code, "page := 5") || code == initial {
+	if code := demo.source(0, "en"); !strings.Contains(code, "page := ui.NewSignal(5)") || code == initial {
 		t.Fatalf("source did not track page change:\n%s", code)
 	}
 
 	click(ui.RoleRadio, "12 pages")
-	if demo.PageCount != 12 || !strings.Contains(demo.source(0, "en"), "PageCount:    12") {
-		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount)
+	if demo.PageCount.Peek() != 12 || !strings.Contains(demo.source(0, "en"), "PageCount:    12") {
+		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount.Peek())
 	}
 
 	click(ui.RoleCheckBox, "Busy")
-	if !demo.Busy || !strings.Contains(demo.source(0, "en"), "Busy:         true") {
+	if !demo.Busy.Peek() || !strings.Contains(demo.source(0, "en"), "Busy:         true") {
 		t.Fatal("Busy setting did not update PageNav and its snippet")
 	}
 	if nav, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok || !nav.Busy {
 		t.Fatalf("Busy setting did not reach navigation semantics: %+v", nav)
 	}
 	click(ui.RoleButton, "Page 6")
-	if demo.Page != 5 {
+	if demo.Page.Peek() != 5 {
 		t.Fatal("Busy PageNav accepted a navigation intent")
 	}
 
@@ -127,8 +127,8 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	state.Paginations.Forms[0].ensureInit(0)
 	state.Paginations.Modules[0].ensureInit(0)
 	state.Paginations.Previews[0].ensureInit(0)
-	state.Paginations.Forms[0].Page = 5
-	if state.Paginations.Modules[0].Page != 2 || state.Paginations.Previews[0].Page != 2 {
+	state.Paginations.Forms[0].Page.Set(5)
+	if state.Paginations.Modules[0].Page.Peek() != 2 || state.Paginations.Previews[0].Page.Peek() != 2 {
 		t.Fatal("Forms, Modules and Previews must keep independent pagination state")
 	}
 }
@@ -138,7 +138,7 @@ func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Pagination-02")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.SetLocale("en")
 
 	assertStatus := func(want string) {
@@ -164,7 +164,7 @@ func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
 	if !load.Busy || !tt.HasText("Loading…") {
 		t.Fatalf("busy Load more lacked busy semantics or loading status: btn=%+v texts=%v", load, tt.Texts())
 	}
-	tt.ClickAt(load.Bounds.X+load.Bounds.W/2, load.Bounds.Y+load.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: load.Bounds.X + load.Bounds.W/2, Y: load.Bounds.Y + load.Bounds.H/2})
 	assertStatus("Page 1 · 10 per page · 10 loaded · Total unknown")
 	mustClick(t, tt, "Busy")
 	if tt.HasText("Loading…") {
@@ -191,20 +191,94 @@ func TestPaginationLoadMoreFormModesAndIdle(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Pagination-01")
 	tt.Frame()
 	mustClick(t, tt, "Page 5")
-	if !tt.FramePending() {
+	if !tt.FrameRequested() {
 		t.Fatal("PageNav in the registered detail did not animate")
 	}
 	s.RestoreBrowserLocation("#components/Pagination-02")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("switching away from moving PageNav left pending frames")
 	}
 	assertStatus("Page 3 · 10 per page · 30 loaded · 30 total")
 	s.RestoreBrowserLocation("#components/Pagination-01")
 	tt.Frame()
 	p, ok := tt.AccessByRole(ui.RoleButton, "Page 5")
-	if !ok || p.Current != ui.CurrentPage || tt.FramePending() {
+	if !ok || p.Current != ui.CurrentPage || tt.FrameRequested() {
 		t.Fatalf("return to PageNav did not restore the settled page: %+v", p)
+	}
+}
+
+func TestPaginationMountedControlsAndReadout(t *testing.T) {
+	var pages, load paginationDemo
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			renderPaginationStage(&pages, 0)
+			renderPaginationSettings(&pages, 0)
+
+		})
+	}, 1100, 640)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Page 5")
+	if !tt.HasText("Showing items 41–50 of 60") || !strings.Contains(pages.source(0, "en"), "page := ui.NewSignal(5)") {
+		t.Fatal("page change did not update the readout and source")
+	}
+	mustClick(t, tt, "3 pages")
+	if pages.Page.Peek() != 3 || !tt.HasText("Showing items 21–30 of 30") {
+		t.Fatal("smaller preset failed to clamp the visible page")
+	}
+	tt = newGalleryTester(t, func() {
+		ui.Column().Children(func() { renderPaginationStage(&load, 1); renderPaginationSettings(&load, 1) })
+	}, 1100, 480)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Load more")
+	if !tt.HasText("Page 2 · 10 per page · 20 loaded · Total unknown") {
+		t.Fatal("append status did not advance")
+	}
+	mustClick(t, tt, "Previous/next mode")
+	mustClick(t, tt, "Previous page")
+	if load.StatusPage.Peek() != 1 || load.Loaded.Peek() != 20 {
+		t.Fatal("previous page discarded loaded records")
+	}
+	load.Busy.Set(true)
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Next page"); !ok || !a.Disabled {
+		t.Fatal("busy did not disable the cursor action")
+	}
+}
+
+func TestPaginationCopyAtSecondPage(t *testing.T) {
+	for _, tc := range []struct {
+		more                                bool
+		first, second, status, page, loaded string
+	}{
+		{false, "Next page", "Previous page", "Page 1 · 10 per page · 20 loaded · Total unknown", "1", "20"},
+		{true, "Load more", "Load more", "Page 3 · 10 per page · 30 loaded · Total unknown", "3", "30"},
+	} {
+		t.Run(tc.second, func(t *testing.T) {
+			var d paginationDemo
+			d.ensureInit(1)
+			d.More.Set(tc.more)
+			tt := newGalleryTester(t, func() { renderPaginationStage(&d, 1) }, 950, 200)
+			tt.SetLocale("en")
+			mustClick(t, tt, tc.first)
+			code := d.source(1, "en")
+			for _, part := range []string{"page := ui.NewSignal(2)", "loaded := ui.NewSignal(20)", "table.Pagination(func() table.PageOptions", "Page: page.Get()", "Loaded: loaded.Get()", "HasMore: hasMore", "page.Set(", "loaded.Set("} {
+				if !strings.Contains(code, part) {
+					t.Fatalf("second page source lacks %q:\n%s", part, code)
+				}
+			}
+			mustClick(t, tt, tc.second)
+			if !tt.HasText(tc.status) {
+				t.Fatalf("live collection did not reach %q", tc.status)
+			}
+			if a, ok := tt.AccessByRole(ui.RoleButton, tc.second); !ok || !a.Disabled {
+				t.Fatalf("boundary action is still available: %+v", a)
+			}
+			next := d.source(1, "en")
+			if !strings.Contains(next, "page := ui.NewSignal("+tc.page+")") || !strings.Contains(next, "loaded := ui.NewSignal("+tc.loaded+")") {
+				t.Fatalf("copied state is stale after %q:\n%s", tc.second, next)
+			}
+		})
 	}
 }

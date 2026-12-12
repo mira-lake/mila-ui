@@ -71,9 +71,9 @@ func TestGalleryAllPreviewsHorizontallyCentered(t *testing.T) {
 
 	s := New()
 	defer s.Close()
-	defer func() { documentStageProbe = nil }()
+	defer func() { s.Browser.documentStageProbe = nil }()
 	s.ComponentsOnly = true
-	tt := ui.NewTesterWith(s.View, 1920, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1920, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	for _, entry := range Catalog() {
 		if entry.Legacy || entry.NavigationGroup == "" || entry.NavigationModule == "" {
@@ -83,19 +83,19 @@ func TestGalleryAllPreviewsHorizontallyCentered(t *testing.T) {
 			continue
 		}
 		checkedPages++
-		var stages map[string]ui.Rect
-		var secBoxes map[string]ui.Rect
-		documentStageProbe = func(id string, r ui.Rect) {
+		var stages map[string]ui.Element
+		var secBoxes map[string]ui.Element
+		s.Browser.documentStageProbe = func(id string, box ui.Element) {
 			if strings.HasPrefix(id, "section:") {
 				if secBoxes == nil {
-					secBoxes = map[string]ui.Rect{}
+					secBoxes = map[string]ui.Element{}
 				}
-				secBoxes[strings.TrimPrefix(id, "section:")] = r
+				secBoxes[strings.TrimPrefix(id, "section:")] = box
 			} else {
 				if stages == nil {
-					stages = map[string]ui.Rect{}
+					stages = map[string]ui.Element{}
 				}
-				stages[id] = r
+				stages[id] = box
 			}
 		}
 		s.RestoreBrowserLocation("#components/" + entry.Code)
@@ -122,15 +122,15 @@ func TestGalleryAllPreviewsHorizontallyCentered(t *testing.T) {
 		}
 
 		if len(stages) > 0 {
-			for id, r := range stages {
-				analyze(id, r, false)
+			for id, box := range stages {
+				analyze(id, box.Bounds(), false)
 			}
 		} else {
-			for id, r := range secBoxes {
+			for id, box := range secBoxes {
 				if id == "contract" || id == "api" || id == "usage" || id == "composition" {
 					continue
 				}
-				analyze(id, r, true)
+				analyze(id, box.Bounds(), true)
 			}
 		}
 	}

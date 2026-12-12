@@ -111,7 +111,7 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components")
-			tt := ui.NewTester(s.View, tc.width, 900)
+			tt := newGalleryTester(t, s.View, float32(tc.width), 900)
 			tt.SetLocale(tc.locale)
 			if tc.width == 390 {
 				mustClick(t, tt, galleryText(tc.locale, "shellDirectory"))
@@ -140,7 +140,7 @@ func TestCatalogDiscoveryFromSearchField(t *testing.T) {
 					t.Fatalf("card did not show a translated summary: %q", summary)
 				}
 			}
-			tt.ClickAt(result.Bounds.X+result.Bounds.W/2, result.Bounds.Y+result.Bounds.H/2)
+			tt.ClickAt(result.Bounds.Center())
 			if s.Mode != "" || s.Page != entry.Index || s.Browser.NavigationOpen {
 				t.Fatalf("result did not open its form: %s", s.BrowserLocation())
 			}
@@ -180,10 +180,11 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=日期")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	for _, tc := range []struct{ query, group string }{{"日期", "选择与日期"}, {"撤销", "操作与导航"}, {"DatePicker-01", "选择与日期"}} {
 		s.Query = tc.query
-		s.Browser.CatalogScroll.Y = 0
+		s.routeChanged()
+		s.Browser.CatalogScroll.ScrollTo(0, 0)
 		tt.Frame()
 		tt.Frame()
 		groups := browserCatalogProjection(s.Query, "").groups
@@ -209,6 +210,7 @@ func TestRankedCatalogActualProjection(t *testing.T) {
 		}
 	}
 	s.Query = " \t "
+	s.routeChanged()
 	tt.Frame()
 	if len(s.Browser.navNodes) < 3 || !s.Browser.navNodes[1].Heading || s.Browser.navNodes[2].ID != "视觉与动效" || s.Browser.CatalogMountedRows[0].entries[0].Code != "DesignFoundation-01" {
 		t.Fatal("default projection not restored")
@@ -222,8 +224,8 @@ func TestMinimalDetailOmitsRemovedRelatedControls(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + pair[0])
-			tt := ui.NewTester(s.View, 1440, 900)
-			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+			tt := newGalleryTester(t, s.View, 1440, 900)
+			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 			tt.Frame()
 			tt.Frame()
 			target, _ := LookupCatalogCode(pair[1])

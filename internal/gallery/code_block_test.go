@@ -29,7 +29,7 @@ func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 1000)
+					tt := newGalleryTester(t, s.View, float32(width), 1000)
 					if !tt.HasText(code) {
 						t.Fatal("missing component identity")
 					}
@@ -61,7 +61,7 @@ func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 func TestCodeBlockGalleryOriginalCopyAndIndependentLanguages(t *testing.T) {
 	family := codeBlockFamily{}
 	d := family.form(3, false)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 3, d) }, 500, 350)
+	tt := newGalleryTester(t, func() { renderCodeBlock(3, d) }, 500, 350)
 	r := d.reader(3)
 	r.Select(0, len(d.Source))
 	tt.Frame()
@@ -70,23 +70,23 @@ func TestCodeBlockGalleryOriginalCopyAndIndependentLanguages(t *testing.T) {
 	if tt.Clipboard() != d.Source || !strings.Contains(tt.Clipboard(), "9007199254740993") || r.SelectedSource() != d.Source {
 		t.Fatal("collapse or full copy changed original CRLF, selection or JSON number")
 	}
-	if family.form(3, true).reader(3).Collapsed {
+	if family.form(3, true).reader(3).Collapsed() {
 		t.Fatal("detail changed module preview state")
 	}
 	d = family.form(4, false)
-	tt = ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 4, d) }, 500, 350)
+	tt = newGalleryTester(t, func() { renderCodeBlock(4, d) }, 500, 350)
 	goReader := d.reader(4)
 	goReader.Select(0, 7)
-	goReader.Wrap = true
-	d.Language = "typescript"
+	goReader.SetWrap(true)
+	d.Language.Set("typescript")
 	tt.Frame()
 	tsReader := d.reader(4)
-	if tsReader == goReader || tsReader.Wrap {
+	if tsReader == goReader || tsReader.Wrap() {
 		t.Fatal("different original objects share reading state")
 	}
-	d.Language = "go"
+	d.Language.Set("go")
 	tt.Frame()
-	if d.reader(4) != goReader || goReader.SelectedSource() != "package" || !goReader.Wrap {
+	if d.reader(4) != goReader || goReader.SelectedSource() != "package" || !goReader.Wrap() {
 		t.Fatal("language return lost original reading state")
 	}
 }
@@ -96,13 +96,13 @@ func TestCodeBlockGalleryDisablesFindWhileCollapsed(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeBlock-06")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	reader := s.CodeBlocks.Forms[5].reader(5)
 	if err := tt.Click("收起代码"); err != nil {
 		t.Fatal(err)
 	}
 	action, ok := tt.AccessByRole(ui.RoleButton, "查找代码")
-	if !reader.Collapsed || !ok || !action.Disabled {
+	if !reader.Collapsed() || !ok || !action.Disabled {
 		t.Fatal("collapsed code must expose Find as disabled")
 	}
 	if err := tt.Click("复制原文"); err != nil {
@@ -135,7 +135,7 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 		}
 	}
 	s.RestoreBrowserLocation("#components/CodeBlock-08")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	d := s.CodeBlocks.Forms[7]
 	r := d.reader(7)
 	r.Select(0, 7)
@@ -147,17 +147,18 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 	if !strings.Contains(r.Source(), "value := 40") || r.SelectedSource() != "package" {
 		t.Fatal("append lost original selection")
 	}
-	r.Wrap, r.LineNumbers = true, true
+	r.SetWrap(true)
+	r.SetLineNumbers(true)
 	tt.Frame()
 	after := codeBlockCode(7, d)
-	if before == after || !strings.Contains(after, "Wrap: true, LineNumbers: true") {
+	if before == after || !strings.Contains(after, "state.SetWrap(true)\nstate.SetLineNumbers(true)") {
 		t.Fatal("usage did not follow settings")
 	}
 	s.RestoreBrowserLocation("#components/FileTree-02")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/CodeBlock-08")
 	tt.Frame()
-	if d != s.CodeBlocks.Forms[7] || r.SelectedSource() != "package" || d.Step != 1 {
+	if d != s.CodeBlocks.Forms[7] || r.SelectedSource() != "package" || d.Step.Get() != 1 {
 		t.Fatal("navigation discarded original reader")
 	}
 	if s.CodeBlocks.Forms[8] != nil {
@@ -167,13 +168,13 @@ func TestCodeBlockGalleryUpdatesUsageAndHiddenReadingState(t *testing.T) {
 
 func TestCodeBlockGalleryLargeNativeEnd(t *testing.T) {
 	d := newCodeBlockDemo(8)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 8, d) }, 620, 420)
+	tt := newGalleryTester(t, func() { renderCodeBlock(8, d) }, 620, 420)
 	a, ok := tt.AccessByRole(ui.RoleTextField, "large.ts")
 	if !ok {
 		t.Fatal("missing native large reader")
 	}
-	tt.Press(a.Bounds.X+80, a.Bounds.Y+20)
-	tt.Release(a.Bounds.X+80, a.Bounds.Y+20)
+	tt.Press(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 20}, 0)
+	tt.Release(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 20})
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Key(ui.Shift, ui.KeyHome)
 	if !strings.Contains(d.reader(8).SelectedSource(), "item10000") {
@@ -195,8 +196,8 @@ func TestCodeBlockGalleryLanguageSamples(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", language, dark), func(t *testing.T) {
 				d := newCodeBlockDemo(4)
-				d.Language = language
-				tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderCodeBlock(c, 4, d) }, 620, 400)
+				d.Language.Set(language)
+				tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); renderCodeBlock(4, d) }, 620, 400)
 				if err := tt.Click("复制原文"); err != nil {
 					t.Fatal(err)
 				}
@@ -224,7 +225,7 @@ func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeBlock-10")
-	tt := ui.NewTester(s.View, 1440, 1100)
+	tt := newGalleryTester(t, s.View, 1440, 1100)
 	d := s.CodeBlocks.Forms[9]
 	reader := d.reader(9)
 	reader.Select(0, 7)
@@ -241,7 +242,7 @@ func TestCodeBlockGalleryThemeSelectionUsesNativeSelect(t *testing.T) {
 	if err := tt.Click("暗色代码"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Style != "catppuccin" || d.ColorMode != "dark" || reader.SelectedSource() != "package" {
+	if d.Style.Get() != "catppuccin" || d.ColorMode.Get() != "dark" || reader.SelectedSource() != "package" {
 		t.Fatal("native selection changed reading state or wrong palette")
 	}
 	usage := codeBlockCode(9, d)
@@ -267,23 +268,23 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 	}
 	for _, form := range []struct {
 		code string
-		demo func(*State) (*string, func() string)
+		demo func(*State) (*ui.Signal[string], func() string)
 	}{
-		{"CodeBlock-10", func(s *State) (*string, func() string) {
+		{"CodeBlock-10", func(s *State) (*ui.Signal[string], func() string) {
 			d := s.CodeBlocks.Forms[9]
-			return &d.Style, func() string { return codeBlockCode(9, d) }
+			return d.Style, func() string { return codeBlockCode(9, d) }
 		}},
-		{"CodeEditor-09", func(s *State) (*string, func() string) {
+		{"CodeEditor-09", func(s *State) (*ui.Signal[string], func() string) {
 			d := s.CodeEditors.Forms[7]
-			return &d.Style, func() string { return codeEditorUsage(7, d) }
+			return d.Style, func() string { return codeEditorUsage(7, d) }
 		}},
-		{"DiffViewer-12", func(s *State) (*string, func() string) {
+		{"DiffViewer-12", func(s *State) (*ui.Signal[string], func() string) {
 			d := s.DiffViewers.Forms[11]
-			return &d.Style, func() string { return diffViewerUsage(11, d) }
+			return d.Style, func() string { return diffViewerUsage(11, d) }
 		}},
-		{"MarkdownReader-09", func(s *State) (*string, func() string) {
+		{"MarkdownReader-09", func(s *State) (*ui.Signal[string], func() string) {
 			d := s.MarkdownReaders.Forms[8]
-			return &d.Style, func() string { return markdownReaderUsage(8, d) }
+			return d.Style, func() string { return markdownReaderUsage(8, d) }
 		}},
 	} {
 		t.Run(form.code, func(t *testing.T) {
@@ -291,15 +292,15 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + form.code)
-			tt := ui.NewTester(s.View, 1440, 1100)
+			tt := newGalleryTester(t, s.View, 1440, 1100)
 			if !tt.HasText(form.code) {
 				t.Fatal("style form was not mounted")
 			}
 			selected, usage := form.demo(s)
 			for i, option := range codeBlockStyles {
-				if *selected != option.ID {
+				if selected.Get() != option.ID {
 					for _, current := range codeBlockStyles {
-						if current.ID == *selected {
+						if current.ID == selected.Get() {
 							if err := tt.Click(current.Label); err != nil {
 								t.Fatal(err)
 							}
@@ -310,8 +311,8 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if *selected != option.ID {
-					t.Fatalf("picker selected %q, want %q", *selected, option.ID)
+				if selected.Get() != option.ID {
+					t.Fatalf("picker selected %q, want %q", selected.Get(), option.ID)
 				}
 				snippet := usage()
 				want := "codeblock.CodeStyle" + constants[i]
@@ -329,26 +330,26 @@ func TestCodeBlockGallerySharedStylePickersAndUsage(t *testing.T) {
 
 func TestCodeBlockGalleryComparisonKeepsIndependentReadersAndUsage(t *testing.T) {
 	d := newCodeBlockDemo(10)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeBlock(c, 10, d) }, 620, 1000)
+	tt := newGalleryTester(t, func() { renderCodeBlock(10, d) }, 620, 1000)
 	first := d.comparisonReader("mila")
 	second := d.comparisonReader("classic")
 	first.Select(0, 7)
 	tt.Frame()
 	before := codeBlockCode(10, d)
 	tt.Click("收起代码")
-	if !first.Collapsed || second.Collapsed {
+	if !first.Collapsed() || second.Collapsed() {
 		t.Fatal("one panel changed another reading object")
 	}
 	after := codeBlockCode(10, d)
 	if before == after || !strings.Contains(after, "Collapsed: true") {
 		t.Fatal("comparison usage lost per-panel presentation")
 	}
-	d.ColorMode = "dark"
-	d.Language = "python"
+	d.ColorMode.Set("dark")
+	d.Language.Set("python")
 	tt.Frame()
-	d.Language = "go"
+	d.Language.Set("go")
 	tt.Frame()
-	if first != d.comparisonReader("mila") || first.SelectedSource() != "package" || !first.Collapsed {
+	if first != d.comparisonReader("mila") || first.SelectedSource() != "package" || !first.Collapsed() {
 		t.Fatal("language or mode switch discarded original panel state")
 	}
 	if second.Source() != first.Source() || second.Source() != codeBlockSamples["go"] {
@@ -361,7 +362,7 @@ func TestCodeBlockLargeJumpUpperThirdAndMidLineButton(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeBlock-09")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click(codeBlockCopy("en", "MidLine")); err != nil {

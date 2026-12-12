@@ -4,12 +4,11 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -18,311 +17,256 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func navInvertedSwitch(c *ui.Context, buf, hide *bool, o toggle.SwitchOptions) ui.Element {
-	*buf = !*hide
-	sw := toggle.Switch(c, buf, o)
-	if *buf == *hide {
-		*hide = !*buf
-	}
-	sw.OnChange(func() { *hide = !*buf })
-	return sw
+// The toolbar and both settings panes share the same negative preferences.
+func (d *navWorkbenchDemo) showSwitch(hide *bool, o toggle.SwitchOptions) {
+	on := ui.NewSignal(!*hide)
+	ui.Watch(func() bool { d.Filter.Track(); return !*hide }, func(v, _ bool) { on.Set(v) })
+	toggle.Switch(on, o).OnChange(func() { *hide = !on.Peek(); d.Filter.Invalidate() })
 }
 
-func renderNavWorkbenchPane(c *ui.Context, d *navWorkbenchDemo, openSettings func(), compact bool) {
+func (d *navWorkbenchDemo) worktreesHidden() bool { d.Filter.Track(); return !d.Prefs.ShowWorktrees() }
+func (d *navWorkbenchDemo) runtimeHidden() bool   { d.Filter.Track(); return !d.Prefs.ShowRuntimeTag() }
+func (d *navWorkbenchDemo) hoverDisabled() bool   { d.Filter.Track(); return !d.Prefs.HoverEnabled() }
+
+func (d *navWorkbenchDemo) watchArchives() {
+	ui.Watch(func() bool {
+		d.Filter.Track()
+		for id := range d.Archived {
+			if st := d.Archives[id]; st.Phase() != button.UndoSucceeded || st.Settled() {
+				return true
+			}
+		}
+		return false
+	}, func(ready, _ bool) {
+		if ready {
+			d.pruneSettledArchives()
+			d.structureChanged()
+		}
+	})
+}
+
+func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init(locale)
-	d.pruneSettledArchives()
+	d.watchArchives()
+	ui.OnCleanup(d.HoverScope.Close)
 	paneW, paneH := float32(340), float32(512)
 	if compact {
 		paneW, paneH = 290, 176
 	}
-	projects, filtering := d.Filter.FilterProjects(d.Projects, d.Prefs)
-	badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
-
+	type filteredTree struct {
+		projects []sidebar.WorkspaceProject
+		empty    bool
+	}
+	filtered := ui.NewMemo(func() *filteredTree {
+		d.Filter.Track()
+		projects, filtering := d.Filter.FilterProjects(d.Projects, d.Prefs)
+		return &filteredTree{projects, filtering && len(projects) == 0}
+	})
+	index := ui.NewMemo(d.navObjects)
+	// Re-read fields on content changes even when the pointers stay the same.
+	objects := ui.NewMemoFunc(func() *navObjects {
+		d.Filter.Track()
+		return index.Get()
+	}, nil)
 	var headerFn func()
 	if !compact {
 		headerFn = func() {
-			sidebar.WorkspaceSectionBar(c, &d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
-				Prefs: &d.Prefs,
-				DisplayControls: sidebar.WorkspaceDisplayControls{
-					Worktrees:      true,
-					WorktreeGuides: true,
-					WorktreeNodes:  true,
-					WorkerBadges:   true,
-					RuntimeTag:     true,
-					HoverCard:      true,
-				},
-				ReduceMotion: d.Reduced,
-				OnNewProject: func() { d.createProject(locale) },
-				OnNewSession: func() {
-					pID, wID := d.targetProjectAndWorktree()
-					d.createSessionInTarget(locale, pID, wID)
-				},
-				OnExpandAll:    func() { d.expandAllWorktrees(locale) },
-				OnMarkAllRead:  func() { d.markAllSessionsRead(locale) },
-				OnOpenSettings: openSettings,
-				OnViewReset:    func() { d.LastEvent = navWorkbenchCopy(locale, "EventViewReset") },
+			// The toolbar takes the complete project slice at mount. Keep its
+			// search editor and menu alive across session edits and filter changes.
+			type headerKey struct {
+				count   int
+				reduced bool
+			}
+			ui.DynamicOn(func() headerKey { d.Filter.Track(); return headerKey{len(d.Projects), d.Reduced.Get()} }, func(key headerKey) {
+				sidebar.WorkspaceSectionBar(&d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
+					Prefs: &d.Prefs,
+					DisplayControls: sidebar.WorkspaceDisplayControls{
+						Worktrees:      true,
+						WorktreeGuides: true,
+						WorktreeNodes:  true,
+						WorkerBadges:   true,
+						RuntimeTag:     true,
+						HoverCard:      true,
+					},
+					ReduceMotion: key.reduced,
+					OnNewProject: func() { d.createProject(locale) },
+					OnNewSession: func() {
+						pID, wID := d.targetProjectAndWorktree()
+						d.createSessionInTarget(locale, pID, wID)
+					},
+					OnExpandAll:    func() { d.Filter.ViewMenuOpen = false; d.expandAllWorktrees(locale) },
+					OnMarkAllRead:  func() { d.Filter.ViewMenuOpen = false; d.markAllSessionsRead(locale) },
+					OnOpenSettings: openSettings,
+					OnViewReset:    func() { d.LastEvent.Set(navWorkbenchCopy(locale, "EventViewReset")) },
+				})
 			})
 		}
 	}
 	var footerFn func()
-	if !compact && filtering && len(projects) == 0 {
+	if !compact {
 		footerFn = func() {
-			sidebar.WorkspaceEmptyFilterFooter(c, &d.Filter, sidebar.WorkspaceEmptyFilterOptions{
-				Prefs:        &d.Prefs,
-				ReduceMotion: d.Reduced,
+			ui.Show(func() bool { return filtered.Get().empty }, func() {
+				ui.DynamicOn(d.Reduced.Get, func(reduced bool) {
+					sidebar.WorkspaceEmptyFilterFooter(&d.Filter, sidebar.WorkspaceEmptyFilterOptions{Prefs: &d.Prefs, ReduceMotion: reduced})
+				})
 			})
 		}
 	}
+	pane := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		projects := filtered.Get().projects
+		badgeTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get())
+		return projects, sidebar.WorkspaceTreeOptions{
+			Label:               navWorkbenchCopy(locale, "Name"),
+			SelectedID:          d.SelectedID,
+			ShowWorktrees:       d.Prefs.ShowWorktrees(),
+			RuntimeTagMode:      d.runtimeTagMode(),
+			HideWorkerBadges:    !d.Prefs.ShowWorkerBadges(),
+			BadgeTint:           badgeTint,
+			StatusDotSemantics:  d.dotSemantics(),
+			StatusDotSaturation: d.dotSaturation(),
+			HideWorktreeGuides:  !d.Prefs.ShowWorktreeGuides(),
+			HideWorktreeNodes:   !d.Prefs.ShowWorktreeNodes(),
+			Jump: sidebar.WorkspaceJumpOptions{
+				Enabled:     !compact && d.JumpEnabled.Get(),
+				Modifier:    d.jumpModifier(),
+				ForceActive: !compact && d.JumpSimulated.Get(),
+			},
+			WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+				Enabled:     !compact && d.WorktreePeekEnabled.Get(),
+				Modifier:    d.worktreePeekModifier(),
+				ForceActive: !compact && d.WorktreePeekSimulated.Get(),
+			},
+			AnimateChanges: true,
+			ReduceMotion:   d.Reduced.Get() || compact,
+			Scroll:         d.Scroll,
+			RevealID:       d.RevealID,
+			RevealSeq:      d.RevealSeq,
+			Header:         headerFn,
+			Footer:         footerFn,
+			OnSelectWorktree: func(_, wtID string) {
+				d.SelectedID = wtID
+				d.Filter.Invalidate()
+				d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), wtID))
+			},
+			OnSelectSession: func(_, _, sID string) {
+				d.SelectedID = sID
+				d.markSessionRead(sID)
+				d.Filter.Invalidate()
+				d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sID))
+			},
+			OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
+				if compact {
+					return
+				}
+				label := projectNavigationText(locale, "new")
+				id := project.ID
+				action := sidebar.RowAction(row, label, icons.MessageSquarePlus()).Label(label + " · " + project.Label)
+				projectRowClick(action, func() { d.createSessionInTarget(locale, id, "") })
+			},
+			OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+				if compact {
+					return
+				}
+				pid, wid := project.ID, wt.ID
+				openLabel := navWorkbenchCopy(locale, "OpenWorktreeAction")
+				newLabel := projectNavigationText(locale, "new")
+				// Tree items are read as a single node, including their inline actions.
+				row.Description(project.Label + " · " + openLabel + " · " + newLabel)
+				// Both actions share the same row and hover region.
+				hot := ui.NewSignal(false)
 
-	pane := sidebar.WorkspaceTree(c, projects, sidebar.WorkspaceTreeOptions{
-		Label:               navWorkbenchCopy(locale, "Name"),
-		SelectedID:          d.SelectedID,
-		ShowWorktrees:       d.Prefs.ShowWorktrees(),
-		RuntimeTagMode:      d.runtimeTagMode(),
-		HideWorkerBadges:    !d.Prefs.ShowWorkerBadges(),
-		BadgeTint:           badgeTint,
-		StatusDotSemantics:  d.dotSemantics(),
-		StatusDotSaturation: d.dotSaturation(),
-		HideWorktreeGuides:  !d.Prefs.ShowWorktreeGuides(),
-		HideWorktreeNodes:   !d.Prefs.ShowWorktreeNodes(),
-		Jump: sidebar.WorkspaceJumpOptions{
-			Enabled:     !compact && d.JumpEnabled,
-			Modifier:    d.jumpModifier(),
-			ForceActive: !compact && d.JumpSimulated,
-		},
-		WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
-			Enabled:     !compact && d.WorktreePeekEnabled,
-			Modifier:    d.worktreePeekModifier(),
-			ForceActive: !compact && d.WorktreePeekSimulated,
-		},
-		AnimateChanges: true,
-		ReduceMotion:   d.Reduced || compact,
-		Scroll:         &d.Scroll,
-		RevealID:       d.RevealID,
-		RevealSeq:      d.RevealSeq,
-		Header:         headerFn,
-		Footer:         footerFn,
-		OnSelectWorktree: func(_, wtID string) {
-			d.SelectedID = wtID
-			d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), wtID)
-		},
-		OnSelectSession: func(_, _, sID string) {
-			d.SelectedID = sID
-			d.markSessionRead(sID)
-			d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sID)
-		},
-		OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
-			if compact {
-				return
-			}
-			c.Key("proj-new")
-			label := projectNavigationText(locale, "new")
-			sidebar.RowAction(c, row, label, icons.MessageSquarePlus()).
-				Label(label + " · " + project.Label).
-				OnClick(func() { d.createSessionInTarget(locale, project.ID, "") })
-		},
-		OnWorktreeTail: func(project sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-			if compact {
-				return
-			}
-			c.Key("wt-open")
-			openLabel := navWorkbenchCopy(locale, "OpenWorktreeAction")
-			sidebar.RowAction(c, row, openLabel, icons.AppWindow()).
-				Label(openLabel + " · " + wt.Branch).
-				OnClick(func() {
-					d.SelectedID = wt.ID
-					d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), wt.Branch)
-				})
-			c.Key("wt-new")
-			newLabel := projectNavigationText(locale, "new")
-			sidebar.RowAction(c, row, newLabel, icons.MessageSquarePlus()).
-				Label(newLabel + " · " + wt.Branch).
-				OnClick(func() { d.createSessionInTarget(locale, project.ID, wt.ID) })
-		},
-		OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
-			if compact {
-				return false
-			}
-			st := d.Archives[sess.ID]
-			if st == nil {
-				st = new(button.UndoButtonState)
-				d.Archives[sess.ID] = st
-			}
-			primary := projectNavigationText(locale, "archive")
-			c.Key("archive-action")
-			archive := button.UndoButton(c, st, primary, button.UndoButtonOptions{
-				Style:        button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-				Icon:         icons.Archive(),
-				UndoLabel:    projectNavigationText(locale, "undo") + " · " + sess.Title,
-				SuccessLabel: projectNavigationText(locale, "archived") + " · " + sess.Title,
-				OnCommit: func(ticket uint64) {
-					if st.Complete(ticket, nil) {
-						d.Archived[sess.ID] = true
-						d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), sess.Title)
-						if d.SelectedID == sess.ID {
-							d.selectFallback()
-						}
+				actions := ui.Row().Style(style.Gap(theme.SpaceHairline), style.Align(style.Center), style.NoShrink(true))
+				over := ui.NewSignal(false)
+				actions.OnHover(over.Set).Children(func() {
+					active := func() bool { return hot.Get() || over.Get() }
+					action := func(label string, icon *ui.SVG, invoke func(*sidebar.WorkspaceWorktree)) {
+						b := button.IconButton(label+" · "+wt.Branch, icon, button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
+						b.Label(label + " · " + project.Label + " · " + wt.Branch)
+						sidebar.StyleRowAction(row, b, active)
+						projectRowClick(b, func() {
+							if w := objects.Peek().worktrees[wid]; w != nil && !w.Disabled {
+								invoke(w)
+							}
+						})
 					}
-				},
-			})
-			if st.Phase() == button.UndoIdle {
-				archive.Label(primary + " · " + sess.Title)
-			}
-			active := st.Phase() != button.UndoIdle
-			el := sidebar.StyleRowAction(row, archive, active)
-			el.Absolute().Top(0).Left(0).Right(0).Bottom(0)
-			if st.Settled() {
-				c.After(1)
-			}
-			return active
-		},
-		OnWorktreeRow: func(proj sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
-			if compact {
-				return
-			}
-			menuState := d.worktreeMenuState(wt.ID)
-			menuOpen := menuState.Open || menuState.ContextOpen
-			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-			hoverEnabled := d.Prefs.HoverEnabled()
-			activeHover := hoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == wt.ID || hoveredOrFocused)
-
-			var origWT *sidebar.WorkspaceWorktree
-			if activeHover || menuOpen || hoveredOrFocused {
-				origWT = d.findWorktreeByID(wt.ID)
-				if origWT == nil {
-					origWT = &wt
+					action(openLabel, icons.AppWindow(), func(w *sidebar.WorkspaceWorktree) {
+						d.SelectedID = wid
+						d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), w.Branch))
+						d.Filter.Invalidate()
+					})
+					action(newLabel, icons.MessageSquarePlus(), func(*sidebar.WorkspaceWorktree) { d.createSessionInTarget(locale, pid, wid) })
+				})
+				row.Children(func() {
+					ui.Box().Style(style.Position(style.Absolute), style.Insets(0), style.ZIndex(-1)).AccessHidden(true).OnHover(hot.Set)
+				})
+			},
+			OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
+				if compact {
+					return false
 				}
-			}
-
-			hoverOpts := sidebar.WorktreeHoverCardOptions{
-				ID:           wt.ID,
-				Scope:        &d.HoverScope,
-				Placement:    hovercard.EndStart,
-				OpenDelay:    hovercard.SlowOpenDelay,
-				WarmDelay:    d.hoverWarmDelay(),
-				Disabled:     !hoverEnabled || menuOpen,
-				ReduceMotion: d.Reduced,
-
-				Branch: wt.Branch,
-			}
-			if activeHover && origWT != nil {
-				meta := d.ensureWorktreeMeta(*origWT)
-				hoverOpts.SyncSummary = fmt.Sprintf("↑%d · ↓%d · %s", meta.Ahead, meta.Behind, meta.BaseRef)
-				hoverOpts.ChangeSummary = navWorkbenchCopy(locale, "HoverCleanTree")
-				if meta.DirtyFiles > 0 {
-					hoverOpts.ChangeSummary = fmt.Sprintf("%d %s", meta.DirtyFiles, navWorkbenchCopy(locale, "HoverDirtySuffix"))
+				id := sess.ID
+				st := d.Archives[id]
+				if st == nil {
+					st = new(button.UndoButtonState)
+					d.Archives[id] = st
 				}
-				hoverOpts.Clean = meta.DirtyFiles == 0
-				hoverOpts.SessionCount = len(origWT.Sessions)
-				hoverOpts.RunningCount = workbenchWorktreeRunningCount(*origWT)
-				hoverOpts.ActiveShells = meta.ActiveShellNames
-				hoverOpts.Node = meta.Node
-				hoverOpts.Path = meta.Path
-			}
-			c.Key("wt-hover:" + wt.ID)
-			sidebar.WorktreeHoverCard(c, row, hoverOpts)
-
-			c.Key("wt-ctx-menu:" + wt.ID)
-			if !menuOpen && !hoveredOrFocused {
-				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
-					ObjectID:    wt.ID,
-					ContextOnly: true,
-				}, row)
-				return
-			}
-			meta := d.ensureWorktreeMeta(*origWT)
-			sidebar.WorktreeActionMenu(c, menuState, sidebar.WorktreeMenuOptions{
-				ObjectID:         origWT.ID,
-				Branch:           origWT.Branch,
-				BaseBranch:       meta.BaseRef,
-				Primary:          origWT.Primary,
-				Ahead:            meta.Ahead,
-				Behind:           meta.Behind,
-				DirtyFiles:       meta.DirtyFiles,
-				UnmergedCommits:  meta.UnmergedCommits,
-				RunningSessions:  workbenchWorktreeRunningCount(*origWT),
-				HasRemote:        meta.HasRemote,
-				HasUpstream:      meta.HasUpstream,
-				PullRequestLabel: meta.PRURL,
-				Locked:           meta.Locked,
-				ContextOnly:      true,
-
-				OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
-					d.handleWorktreeAction(locale, proj.ID, *origWT, action)
-				},
-			}, row)
-		},
-		OnSessionRow: func(proj sidebar.WorkspaceProject, wt *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
-			if compact || sess.Exiting {
-				return
-			}
-			menuState := d.sessionMenuState(sess.ID)
-			menuOpen := menuState.Open || menuState.ContextOpen
-			hoveredOrFocused := row.Hovered() || row.FocusVisible() || row.FocusWithin()
-			wtID, branch := "", ""
-			if wt != nil {
-				wtID, branch = wt.ID, wt.Branch
-			}
-			hoverEnabled := d.Prefs.HoverEnabled()
-			hoverOpts := sidebar.SessionHoverCardOptions{
-				ID:           sess.ID,
-				Scope:        &d.HoverScope,
-				Placement:    hovercard.EndStart,
-				OpenDelay:    hovercard.SlowOpenDelay,
-				WarmDelay:    d.hoverWarmDelay(),
-				Disabled:     !hoverEnabled || menuOpen,
-				ReduceMotion: d.Reduced,
-
-				ProgramIcon:    sess.ProviderIcon,
-				Title:          sess.Title,
-				Runtime:        sess.Runtime,
-				Status:         sess.Status,
-				WorktreeBranch: branch,
-				ActiveWorkers:  sess.ActiveWorkers,
-				OnOpenFamily: func() {
-					d.LastEvent = fmt.Sprintf("%s · %s", navHoverCopy(locale, "FamilyOpenedPrefix"), sess.Title)
-				},
-			}
-			hoverOpts.Status.Semantics = d.dotSemantics()
-			hoverOpts.Status.Saturation = d.dotSaturation()
-			if hoverEnabled && !menuOpen && (d.HoverScope.ActiveID() == sess.ID || hoveredOrFocused) {
-				meta := d.ensureSessionMeta(sess, wt)
-				hoverOpts.Program = meta.Program
-				hoverOpts.Fields = d.buildHoverFields(locale, meta.Values)
-				hoverOpts.Workers = meta.Workers
-				hoverOpts.FamilyWorkers = meta.FamilyWorkers
-			}
-			c.Key("sess-hover:" + sess.ID)
-			sidebar.SessionHoverCard(c, row, hoverOpts)
-
-			c.Key("sess-ctx-menu:" + sess.ID)
-			if !menuOpen && !hoveredOrFocused {
-				menu.ActionMenu(c, menuState, menu.ActionMenuOptions{
-					ObjectID:    sess.ID,
-					ContextOnly: true,
-				}, row)
-				return
-			}
-			sidebar.SessionActionMenu(c, menuState, sidebar.SessionMenuOptions{
-				ObjectID:    sess.ID,
-				Title:       sess.Title,
-				HeaderIcon:  sess.ProviderIcon,
-				Tone:        sess.Status.Tone,
-				Unread:      sess.Status.Unread,
-				ContextOnly: true,
-				OnAction: func(_ string, action sidebar.SessionMenuActionID) {
-					d.handleSessionAction(locale, proj.ID, wtID, sess, action)
-				},
-			}, row)
-		},
-	}).Width(paneW).MaxWidthPercent(100).Height(paneH)
-	tok := theme.TokensOf(c)
-	paneBG := tok.Surface.Canvas
-	if tok.Mode != theme.AppearanceBlack {
-		paneBG = c.Theme().Background
-	}
-	pane.Background(paneBG).Radius(tok.Radius.Panel).Border(theme.BorderWidthBase, tok.Border.Subtle)
+				title := func() string {
+					if s := objects.Get().sessions[id]; s != nil {
+						return s.Title
+					}
+					return ""
+				}
+				hover := ui.NewSignal(false)
+				ui.Box().Style(projectTailStyle()).OnHover(hover.Set).Children(func() {
+					archive := button.UndoButton(st, func() string { return projectNavigationText(locale, "archive") + " · " + title() }, button.UndoButtonOptions{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotionFunc: d.Reduced.Get}, Icon: icons.Archive(),
+						UndoLabelFunc:    func() string { return projectNavigationText(locale, "undo") + " · " + title() },
+						SuccessLabelFunc: func() string { return projectNavigationText(locale, "archived") + " · " + title() },
+						OnCommit: func(ticket uint64) {
+							s := objects.Peek().sessions[id]
+							if d.Archives[id] != st || s == nil || s.Exiting || !st.Complete(ticket, nil) {
+								return
+							}
+							d.Archived[id] = true
+							s.Exiting = true
+							d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), s.Title))
+							if d.SelectedID == id {
+								d.selectFallback()
+							}
+							d.Filter.Invalidate()
+						},
+					})
+					sidebar.StyleRowAction(row, archive, func() bool { return st.Phase() != button.UndoIdle || hover.Get() }).Style(style.Position(style.Absolute), style.Insets(0))
+				})
+				return false
+			},
+			SessionTailActive: func(_, _, id string) bool { return d.Archives[id].Phase() != button.UndoIdle },
+			OnWorktreeRow: func(p sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, row ui.Element) {
+				if !compact {
+					d.worktreeOverlays(row, objects, p.ID, w.ID, locale)
+				}
+			},
+			OnSessionRow: func(p sidebar.WorkspaceProject, w *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) {
+				if compact || s.Exiting {
+					return
+				}
+				wid := ""
+				if w != nil {
+					wid = w.ID
+				}
+				d.sessionOverlays(row, objects, p.ID, wid, s.ID, locale)
+			},
+		}
+	})
+	pane.Style(style.Width(paneW), style.MaxWidth(style.Percent(100)), style.Height(paneH), theme.Style(func(t *theme.Tokens) style.Attr {
+		bg := style.Palette.Background
+		if t.Mode == theme.AppearanceBlack {
+			bg = t.Surface.Canvas
+		}
+		return style.Of(style.Background(bg), style.Radius(t.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
+	}))
 }
 
 func navSortOptions(locale string) []segmented.SegmentOption {
@@ -350,13 +294,13 @@ func navDotSaturationOptions(locale string) []segmented.SegmentOption {
 
 func navWorkbenchSource(d *navWorkbenchDemo) string {
 	mode := d.runtimeTagMode()
-	liveTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint)
+	liveTint := d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get())
 	dotSem := d.dotSemantics()
 	dotSat := d.dotSaturation()
 	key := navWorkbenchCodeKey{
 		d.Prefs.ShowWorktrees(), d.Prefs.ShowWorktreeGuides(), d.Prefs.ShowWorktreeNodes(), d.Prefs.ShowWorkerBadges(), liveTint, mode,
-		dotSem, dotSat, d.Prefs.HoverEnabled(), d.JumpEnabled, d.JumpModifier,
-		d.WorktreePeekEnabled, d.WorktreePeekModifier, d.Reduced,
+		dotSem, dotSat, d.Prefs.HoverEnabled(), d.JumpEnabled.Get(), d.JumpModifier.Get(),
+		d.WorktreePeekEnabled.Get(), d.WorktreePeekModifier.Get(), d.Reduced.Get(),
 	}
 	return d.code.get(key, func() string {
 		modeExpr := "sidebar.RuntimeTagHover"
@@ -366,7 +310,7 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case sidebar.RuntimeTagHidden:
 			modeExpr = "sidebar.RuntimeTagHidden"
 		}
-		tintLine := fmt.Sprintf("    BadgeTint: %s,", formatTintCodeExpr(liveTint))
+		tintLine := fmt.Sprintf("        BadgeTint: %s,", formatTintCodeExpr(liveTint))
 		dotSemExpr := "status.SessionDotFull"
 		if dotSem == status.SessionDotFocused {
 			dotSemExpr = "status.SessionDotFocused"
@@ -378,39 +322,52 @@ func navWorkbenchSource(d *navWorkbenchDemo) string {
 		case status.SessionDotMonochrome:
 			dotSatExpr = "status.SessionDotMonochrome"
 		}
-		jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t}", d.JumpEnabled)
-		switch d.JumpModifier {
+		jumpExpr := fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t}", d.JumpEnabled.Get())
+		switch d.JumpModifier.Get() {
 		case "ctrl":
-			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl}", d.JumpEnabled)
+			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl}", d.JumpEnabled.Get())
 		case "ctrl-alt":
-			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled)
+			jumpExpr = fmt.Sprintf("sidebar.WorkspaceJumpOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Alt}", d.JumpEnabled.Get())
 		}
-		wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t}", d.WorktreePeekEnabled)
-		if d.WorktreePeekModifier == "ctrl-shift" {
-			wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled)
+		wtPeekExpr := fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t}", d.WorktreePeekEnabled.Get())
+		if d.WorktreePeekModifier.Get() == "ctrl-shift" {
+			wtPeekExpr = fmt.Sprintf("sidebar.WorkspaceWorktreePeekOptions{Enabled: %t, Modifier: ui.Ctrl | ui.Shift}", d.WorktreePeekEnabled.Get())
 		}
-		return fmt.Sprintf(`sidebar.WorkspaceTree(c, visibleProjects, sidebar.WorkspaceTreeOptions{
-    Label:               "Workspace Navigation",
-    SelectedID:          model.SelectedID,
-    ShowWorktrees:       %t,
-    HideWorktreeGuides:  %t,
-    HideWorktreeNodes:   %t,
-    RuntimeTagMode:      %s,
-    HideWorkerBadges:    %t,
+		return fmt.Sprintf(`model.Prefs.DisableHoverCard = %t
+if model.Scroll == nil { model.Scroll = ui.NewScrollState() }
+sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+    model.Filter.Track()
+    return visibleProjects(), sidebar.WorkspaceTreeOptions{
+        Label:               "Workspace Navigation",
+        SelectedID:          model.SelectedID,
+        ShowWorktrees:       %t,
+        HideWorktreeGuides:  %t,
+        HideWorktreeNodes:   %t,
+        RuntimeTagMode:      %s,
+        HideWorkerBadges:    %t,
 %s
-    StatusDotSemantics:  %s,
-    StatusDotSaturation: %s,
-    Jump:                %s,
-    WorktreePeek:        %s,
-    AnimateChanges:      true,
-    ReduceMotion:        %t,
-    Scroll:              &model.Scroll,
-    Header:              renderSidebarTopBar, // quick search + composable view/filter menu
-    OnWorktreeRow:       attachWorktreeHoverAndMenu,
-    OnSessionRow:        attachSessionHoverAndMenu,
-}).Width(340).Height(512)`,
-			d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
-			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr, d.Reduced)
+        StatusDotSemantics:  %s,
+        StatusDotSaturation: %s,
+        Jump:                %s,
+        WorktreePeek:        %s,
+        AnimateChanges:      true,
+        ReduceMotion:        %t,
+        Scroll:              model.Scroll,
+        Header:              renderSidebarTopBar, // quick search + composable view/filter menu
+        OnSelectSession: func(_, _, id string) {
+            model.SelectedID = id
+            model.Filter.Invalidate()
+        },
+        OnSelectWorktree: func(_, id string) {
+            model.SelectedID = id
+            model.Filter.Invalidate()
+        },
+        OnWorktreeRow:       attachWorktreeHoverAndMenu,
+        OnSessionRow:        attachSessionHoverAndMenu,
+    }
+}).Style(style.Width(340), style.Height(512))`,
+			!key.hoverEnabled, d.Prefs.ShowWorktrees(), !d.Prefs.ShowWorktreeGuides(), !d.Prefs.ShowWorktreeNodes(), modeExpr, !d.Prefs.ShowWorkerBadges(),
+			tintLine, dotSemExpr, dotSatExpr, jumpExpr, wtPeekExpr, d.Reduced.Get())
 	})
 }
 
@@ -442,215 +399,203 @@ func (s *State) projectNavigationWorkbenchSections() documentDetail {
 	}
 	locale := s.locale
 	d.init(locale)
-	var feedback func(*ui.Context)
-	if d.LastEvent != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
-				TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-		}
-	}
 	openFullSettings := func() { s.openNavCatalogCode("ProjectNavigation-05") }
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: navWorkbenchCopy(s.locale, "UsageTitle"),
-			Preview: func(c *ui.Context, _ float32) {
+			Preview: func(_ float32) {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-					renderNavWorkbenchPane(c, d, openFullSettings, false)
-					ui.Text(c, navWorkbenchCopy(locale, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+					renderNavWorkbenchPane(d, openFullSettings, false)
+					ui.Text(navWorkbenchCopy(locale, "Hint")).Style(navCaption(), style.TextColor(style.Palette.TextMuted))
 				})
 			},
 			SettingsTitle: navWorkbenchCopy(s.locale, "DebugControlsTitle"),
-			Settings: func(c *ui.Context) {
-				renderNavWorkbenchSideControls(c, d, openFullSettings)
+			Settings: func() {
+				renderNavWorkbenchSideControls(d, openFullSettings)
 			},
-			Feedback: feedback,
+			Feedback: func() { navEventFeedback(d.LastEvent) },
 		}},
-		Code: navWorkbenchSource(d),
+		BuildCode: func() string { return navWorkbenchSource(d) },
 	}
 }
 
-func renderNavWorkbenchSideControls(c *ui.Context, d *navWorkbenchDemo, openFullSettings func()) {
+func (d *navWorkbenchDemo) spotlightButtons(locale string, caption bool) {
+	jumpDisabled := func() bool { return !d.JumpEnabled.Get() }
+	peekDisabled := func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() }
+	for _, item := range []struct {
+		label         string
+		icon          *ui.SVG
+		disabled      func() bool
+		active, other *ui.Signal[bool]
+	}{
+		{"ActSimulateJump", icons.Hash(), jumpDisabled, d.JumpSimulated, d.WorktreePeekSimulated},
+		{"ActSimulateWorktreePeek", icons.Eye(), peekDisabled, d.WorktreePeekSimulated, d.JumpSimulated},
+	} {
+		b := button.Button(navWorkbenchCopy(locale, item.label), button.Options{
+			Style: button.Style{VariantFunc: func() button.Variant {
+				if item.active.Get() && !item.disabled() {
+					return button.Primary
+				}
+				return button.Neutral
+			}, Size: button.Small, DisabledFunc: item.disabled, ReduceMotionFunc: d.Reduced.Get}, Icon: item.icon,
+		}).OnClick(func() {
+			item.active.Set(!item.active.Peek())
+			if item.active.Peek() {
+				item.other.Set(false)
+			}
+		})
+		if caption {
+			b.Style(navCaption())
+		}
+	}
+}
+
+func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()) {
+	c := ui.Current()
 	locale := c.Locale()
-	tok := theme.TokensOf(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-			ui.Text(c, navWorkbenchCopy(locale, "LabTitle")).FontSize(tok.Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(theme.SpaceTight).Children(func() {
-				c.Key("lab-sim-jump")
-				jumpVariant := button.Neutral
-				if d.JumpSimulated && d.JumpEnabled {
-					jumpVariant = button.Primary
-				}
-				button.Button(c, navWorkbenchCopy(locale, "ActSimulateJump"), button.Options{
-					Style: button.Style{Variant: jumpVariant, Size: button.Small, Disabled: !d.JumpEnabled, ReduceMotion: d.Reduced},
-					Icon:  icons.Hash(),
-				}).OnClick(func() {
-					d.JumpSimulated = !d.JumpSimulated
-					if d.JumpSimulated {
-						d.WorktreePeekSimulated = false
-					}
-				})
-				c.Key("lab-sim-wt-peek")
-				wtPeekVariant := button.Neutral
-				if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.Prefs.ShowWorktrees() {
-					wtPeekVariant = button.Primary
-				}
-				button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
-					Style: button.Style{Variant: wtPeekVariant, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced},
-					Icon:  icons.Eye(),
-				}).OnClick(func() {
-					d.WorktreePeekSimulated = !d.WorktreePeekSimulated
-					if d.WorktreePeekSimulated {
-						d.JumpSimulated = false
-					}
-				})
-				c.Key("lab-new-session")
-				button.Button(c, navWorkbenchCopy(locale, "ActNewSession"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+			ui.Text(navWorkbenchCopy(locale, "LabTitle")).Style(navCaption(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
+
+				d.spotlightButtons(locale, false)
+				button.Button(navWorkbenchCopy(locale, "ActNewSession"), button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.MessageSquarePlus(),
 				}).OnClick(func() {
 					pID, wID := d.targetProjectAndWorktree()
 					d.createSessionInTarget(locale, pID, wID)
 				})
-				c.Key("lab-new-wt-session")
-				button.Button(c, navWorkbenchCopy(locale, "ActNewWorktreeSession"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(navWorkbenchCopy(locale, "ActNewWorktreeSession"), button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.GitBranch(),
 				}).OnClick(func() { d.createWorktreeWithSession(locale) })
-				c.Key("lab-batch-3")
-				button.Button(c, navWorkbenchCopy(locale, "ActBatchThree"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(navWorkbenchCopy(locale, "ActBatchThree"), button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.Layers(),
 				}).OnClick(func() { d.createBatchThree(locale) })
-				c.Key("lab-hibernate")
-				button.Button(c, navWorkbenchCopy(locale, "ActToggleHibernate"), button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(navWorkbenchCopy(locale, "ActToggleHibernate"), button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.Moon(),
 				}).OnClick(func() { d.toggleHibernateSelected(locale) })
-				c.Key("lab-remove-session")
-				button.Button(c, navWorkbenchCopy(locale, "ActRemoveSession"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(navWorkbenchCopy(locale, "ActRemoveSession"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.Archive(),
 				}).OnClick(func() { d.removeSelectedSession(locale) })
-				c.Key("lab-remove-wt")
-				button.Button(c, navWorkbenchCopy(locale, "ActRemoveWorktree"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(navWorkbenchCopy(locale, "ActRemoveWorktree"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.Trash(),
 				}).OnClick(func() { d.removeSelectedWorktree(locale) })
-				c.Key("lab-reset")
-				button.Button(c, holdCopy(locale, "Reset"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
+				button.Button(holdCopy(locale, "Reset"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 					Icon:  icons.RotateCcw(),
 				}).OnClick(func() { d.reset(locale) })
 			})
 		})
 
-		ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceControl, 0, 0, 0).Gap(theme.SpaceControl).
-			BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, navWorkbenchCopy(locale, "QuickTogglesTitle")).
-					FontSize(tok.Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceControl, 0, 0, 0), style.Gap(theme.SpaceControl), style.BorderColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Border.Hairline })), style.BorderWidth(1, 0, 0, 0)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+				ui.Text(navWorkbenchCopy(locale, "QuickTogglesTitle")).
+					Style(navCaption(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
 				if openFullSettings != nil {
-					c.Key("lab-open-settings-overview")
-					button.Button(c, navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
+					button.Button(navWorkbenchCopy(locale, "OpenFullSettings"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 						Icon:  icons.SlidersHorizontal(),
 					}).OnClick(openFullSettings)
 				}
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorktreesToggle")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				c.Key("wb-show-worktrees")
-				navInvertedSwitch(c, &d.swWorktrees, &d.Prefs.HideWorktrees, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				d.showSwitch(&d.Prefs.HideWorktrees, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingStart(theme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorktreeNodesToggle")
-				textColor := c.Theme().Text
-				if !d.Prefs.ShowWorktrees() {
-					textColor = theme.TokensFor(c.Theme()).Disabled.Text
-				}
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-				c.Key("wb-show-worktree-nodes")
-				navInvertedSwitch(c, &d.swWorktreeNodes, &d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
-					Label:        label,
-					Disabled:     !d.Prefs.ShowWorktrees(),
-					ReduceMotion: d.Reduced,
+				textColor := theme.Color(func(t *theme.Tokens) style.Color {
+					if d.worktreesHidden() {
+						return t.Disabled.Text
+					}
+					return style.Palette.Text
+				})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				d.showSwitch(&d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
+					Label:            label,
+					DisabledFunc:     d.worktreesHidden,
+					ReduceMotionFunc: d.Reduced.Get,
 				})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowWorkerBadgesToggle")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				c.Key("wb-show-worker-badges")
-				navInvertedSwitch(c, &d.swWorkerBadges, &d.Prefs.HideWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				d.showSwitch(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
-			settings.TintRow(c.Key("wb-badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
+			settings.TintRow(&d.BadgeTintEdit, d.BadgeTint, settings.TintRowOptions{
 				Title: navWorkbenchCopy(locale, "BadgeTintLabel"),
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "ShowRuntimeTagToggle")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				c.Key("wb-show-runtime-tag")
-				navInvertedSwitch(c, &d.swRuntimeTag, &d.Prefs.HideRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				d.showSwitch(&d.Prefs.HideRuntimeTag, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).PaddingStart(theme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingStart(theme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "AlwaysShowRuntimeToggle")
-				textColor := c.Theme().Text
-				if !d.Prefs.ShowRuntimeTag() {
-					textColor = theme.TokensFor(c.Theme()).Disabled.Text
-				}
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-				c.Key("wb-always-runtime-tag")
-				toggle.Switch(c, &d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
-					Label:        label,
-					Disabled:     !d.Prefs.ShowRuntimeTag(),
-					ReduceMotion: d.Reduced,
+				textColor := theme.Color(func(t *theme.Tokens) style.Color {
+					if d.runtimeHidden() {
+						return t.Disabled.Text
+					}
+					return style.Palette.Text
+				})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				toggle.Switch(d.AlwaysShowRuntimeTag, toggle.SwitchOptions{
+					Label:            label,
+					DisabledFunc:     d.runtimeHidden,
+					ReduceMotionFunc: d.Reduced.Get,
 				})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSemanticsLabel")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				ui.Box(c).Width(188).Shrink(0).Children(func() {
-					c.Key("wb-dot-sem")
-					segmented.Segmented(c, &d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Box().Style(style.Width(188), style.NoShrink(true)).Children(func() {
+					segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
 						Label: label, Size: button.Small, Block: true,
 					})
 				})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "DotSaturationLabel")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				ui.Box(c).Width(220).Shrink(0).Children(func() {
-					c.Key("wb-dot-sat")
-					segmented.Segmented(c, &d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				ui.Box().Style(style.Width(220), style.NoShrink(true)).Children(func() {
+					segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
 						Label: label, Size: button.Small, Block: true,
 					})
 				})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "JumpEnabledToggle")
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(c.Theme().Text).SingleLine().AccessHidden(true)
-				c.Key("wb-jump-enabled")
-				toggle.Switch(c, &d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotion: d.Reduced})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
+				toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				label := navWorkbenchCopy(locale, "WorktreePeekEnabledToggle")
-				textColor := c.Theme().Text
-				if !d.Prefs.ShowWorktrees() {
-					textColor = theme.TokensFor(c.Theme()).Disabled.Text
-				}
-				ui.Text(c, label).FontSize(tok.Typography.Label).TextColor(textColor).SingleLine().AccessHidden(true)
-				c.Key("wb-wt-peek-enabled")
-				toggle.Switch(c, &d.WorktreePeekEnabled, toggle.SwitchOptions{
-					Label:        label,
-					Disabled:     !d.Prefs.ShowWorktrees(),
-					ReduceMotion: d.Reduced,
+				textColor := theme.Color(func(t *theme.Tokens) style.Color {
+					if d.worktreesHidden() {
+						return t.Disabled.Text
+					}
+					return style.Palette.Text
+				})
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(textColor), style.SingleLine(true)).AccessHidden(true)
+				toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
+					Label:            label,
+					DisabledFunc:     d.worktreesHidden,
+					ReduceMotionFunc: d.Reduced.Get,
 				})
 			})
-			c.Key("wb-reduced")
-			checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
+
+			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
 		})
 	})
 }
@@ -670,8 +615,8 @@ func projectNavigationWorkbenchCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.projectNavigationWorkbenchSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.projectNavigationWorkbenchSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.projectNavigationWorkbenchSections() },
 	}

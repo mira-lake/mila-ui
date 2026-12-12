@@ -73,7 +73,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/button")
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
@@ -83,7 +83,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing group row %q", group)
 				}
-				tt.ClickAt(row.Bounds.X+row.Bounds.W-16, row.Bounds.Y+row.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W - 16, Y: row.Bounds.Y + row.Bounds.H/2})
 			}
 			// Collapse the revealed group before comparing the top-level order.
 			clickGroupArrow("操作与导航")
@@ -116,7 +116,7 @@ func TestBrowserNavigationUsesAdoptedGroups(t *testing.T) {
 			if !ok {
 				t.Fatal("missing design foundation module row")
 			}
-			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: modRow.Bounds.X + modRow.Bounds.W - 16, Y: modRow.Bounds.Y + modRow.Bounds.H/2})
 			mustClick(t, tt, sidebarName("zh-Hans", catalogEntry(0)))
 			if s.Page != 0 || s.Browser.NavigationOpen {
 				t.Fatal("design foundation example cannot be opened from foundations-and-motion")

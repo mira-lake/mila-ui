@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -31,41 +32,40 @@ type controlMenuItem struct {
 }
 
 type controlMenuDemo struct {
-	Open bool
+	Open *ui.Signal[bool]
 
 	// Exclusive radio selections (Sort & Group)
-	SortBy  string // "created" | "updated" | "name"
-	GroupBy string // "workspace" | "status" | "none"
+	SortBy  *ui.Signal[string] // "created" | "updated" | "name"
+	GroupBy *ui.Signal[string] // "workspace" | "status" | "none"
 
 	// Multi-select checkbox filters (3-level cascading Filter submenu)
-	TypeAgent   bool
-	TypeAsk     bool
-	TypeCLI     bool
-	StatRunning bool
-	StatWaiting bool
-	StatIdle    bool
-	StatHib     bool
-	SrcLocal    bool
-	SrcRemote   bool
+	TypeAgent   *ui.Signal[bool]
+	TypeAsk     *ui.Signal[bool]
+	TypeCLI     *ui.Signal[bool]
+	StatRunning *ui.Signal[bool]
+	StatWaiting *ui.Signal[bool]
+	StatIdle    *ui.Signal[bool]
+	StatHib     *ui.Signal[bool]
+	SrcLocal    *ui.Signal[bool]
+	SrcRemote   *ui.Signal[bool]
 
 	// Visibility eye toggles (Display properties & Workspace eyes)
-	ShowUpdated   bool
-	ShowStatus    bool
-	ShowAgentKind bool
-	ShowPR        bool
-	ShowSubBadge  bool
-	WsMilaUI      bool
-	WsDocsSite    bool
-	WsCoreSDK     bool
+	ShowUpdated   *ui.Signal[bool]
+	ShowStatus    *ui.Signal[bool]
+	ShowAgentKind *ui.Signal[bool]
+	ShowPR        *ui.Signal[bool]
+	ShowSubBadge  *ui.Signal[bool]
+	WsMilaUI      *ui.Signal[bool]
+	WsDocsSite    *ui.Signal[bool]
+	WsCoreSDK     *ui.Signal[bool]
 
 	// Direct inline switch toggles
-	CompactView    bool
-	ShowSubtasks   bool
-	HideHibernated bool
-
-	LastEvent   string
-	initialized bool
-	code        exampleCodeCache[controlMenuCodeKey]
+	CompactView    *ui.Signal[bool]
+	ShowSubtasks   *ui.Signal[bool]
+	HideHibernated *ui.Signal[bool]
+	LastEvent      *ui.Signal[string]
+	initialized    bool
+	code           exampleCodeCache[controlMenuCodeKey]
 }
 
 type controlMenuCodeKey struct {
@@ -85,26 +85,36 @@ func (d *controlMenuDemo) init() {
 	if d.initialized {
 		return
 	}
-	d.reset()
+	d.Open = ui.NewSignal(false)
+	d.LastEvent = ui.NewSignal("")
+	d.SortBy, d.GroupBy = ui.NewSignal("created"), ui.NewSignal("workspace")
+	d.TypeAgent, d.TypeAsk, d.TypeCLI = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(true)
+	d.StatRunning, d.StatWaiting, d.StatIdle, d.StatHib = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(true)
+	d.SrcLocal, d.SrcRemote = ui.NewSignal(true), ui.NewSignal(true)
+	d.ShowUpdated, d.ShowStatus, d.ShowAgentKind = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
+	d.ShowPR, d.ShowSubBadge = ui.NewSignal(true), ui.NewSignal(true)
+	d.WsMilaUI, d.WsDocsSite, d.WsCoreSDK = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(true)
+	d.CompactView, d.ShowSubtasks, d.HideHibernated = ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
 	d.initialized = true
 }
 
 func (d *controlMenuDemo) reset() {
-	d.SortBy = "created"
-	d.GroupBy = "workspace"
-	d.TypeAgent, d.TypeAsk, d.TypeCLI = true, true, true
-	d.StatRunning, d.StatWaiting, d.StatIdle, d.StatHib = true, true, true, true
-	d.SrcLocal, d.SrcRemote = true, true
-	d.ShowUpdated, d.ShowStatus, d.ShowAgentKind, d.ShowPR, d.ShowSubBadge = true, true, false, true, true
-	d.WsMilaUI, d.WsDocsSite, d.WsCoreSDK = true, true, true
-	d.CompactView = false
-	d.ShowSubtasks = true
-	d.HideHibernated = false
+	d.SortBy.Set("created")
+	d.GroupBy.Set("workspace")
+	for _, flag := range []*ui.Signal[bool]{
+		d.TypeAgent, d.TypeAsk, d.TypeCLI, d.StatRunning, d.StatWaiting, d.StatIdle, d.StatHib, d.SrcLocal, d.SrcRemote,
+		d.ShowUpdated, d.ShowStatus, d.ShowPR, d.ShowSubBadge, d.WsMilaUI, d.WsDocsSite, d.WsCoreSDK, d.ShowSubtasks,
+	} {
+		flag.Set(true)
+	}
+	d.ShowAgentKind.Set(false)
+	d.CompactView.Set(false)
+	d.HideHibernated.Set(false)
 }
 
 func (d *controlMenuDemo) hiddenPropCount() int {
 	n := 0
-	for _, vis := range []bool{d.ShowUpdated, d.ShowStatus, d.ShowAgentKind, d.ShowPR, d.ShowSubBadge} {
+	for _, vis := range []bool{d.ShowUpdated.Get(), d.ShowStatus.Get(), d.ShowAgentKind.Get(), d.ShowPR.Get(), d.ShowSubBadge.Get()} {
 		if !vis {
 			n++
 		}
@@ -118,25 +128,25 @@ func (d *controlMenuDemo) visiblePropCount() int {
 
 func (d *controlMenuDemo) activeFilterCount() int {
 	n := 0
-	if !d.TypeAgent || !d.TypeAsk || !d.TypeCLI {
+	if !d.TypeAgent.Get() || !d.TypeAsk.Get() || !d.TypeCLI.Get() {
 		n++
 	}
-	if !d.StatRunning || !d.StatWaiting || !d.StatIdle || !d.StatHib {
+	if !d.StatRunning.Get() || !d.StatWaiting.Get() || !d.StatIdle.Get() || !d.StatHib.Get() {
 		n++
 	}
-	if !d.SrcLocal || !d.SrcRemote {
+	if !d.SrcLocal.Get() || !d.SrcRemote.Get() {
 		n++
 	}
-	if !d.WsMilaUI || !d.WsDocsSite || !d.WsCoreSDK {
+	if !d.WsMilaUI.Get() || !d.WsDocsSite.Get() || !d.WsCoreSDK.Get() {
 		n++
 	}
 	return n
 }
 
 func (d *controlMenuDemo) isModified() bool {
-	return d.SortBy != "created" || d.GroupBy != "workspace" ||
-		d.activeFilterCount() > 0 || d.hiddenPropCount() != 1 || d.ShowAgentKind ||
-		d.CompactView || !d.ShowSubtasks || d.HideHibernated
+	return d.SortBy.Get() != "created" || d.GroupBy.Get() != "workspace" ||
+		d.activeFilterCount() > 0 || d.hiddenPropCount() != 1 || d.ShowAgentKind.Get() ||
+		d.CompactView.Get() || !d.ShowSubtasks.Get() || d.HideHibernated.Get()
 }
 
 func controlMenuSampleItems() []controlMenuItem {
@@ -154,65 +164,65 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 	all := controlMenuSampleItems()
 	out := make([]controlMenuItem, 0, len(all))
 	for _, it := range all {
-		if d.HideHibernated && it.Tone == status.SessionHibernated {
+		if d.HideHibernated.Get() && it.Tone == status.SessionHibernated {
 			continue
 		}
 		switch it.Kind {
 		case "agent":
-			if !d.TypeAgent {
+			if !d.TypeAgent.Get() {
 				continue
 			}
 		case "ask":
-			if !d.TypeAsk {
+			if !d.TypeAsk.Get() {
 				continue
 			}
 		case "cli":
-			if !d.TypeCLI {
+			if !d.TypeCLI.Get() {
 				continue
 			}
 		}
 		switch it.Tone {
 		case status.SessionRunning:
-			if !d.StatRunning {
+			if !d.StatRunning.Get() {
 				continue
 			}
 		case status.SessionWaiting:
-			if !d.StatWaiting {
+			if !d.StatWaiting.Get() {
 				continue
 			}
 		case status.SessionIdle:
-			if !d.StatIdle {
+			if !d.StatIdle.Get() {
 				continue
 			}
 		case status.SessionHibernated:
-			if !d.StatHib {
+			if !d.StatHib.Get() {
 				continue
 			}
 		}
-		if it.Source == "local" && !d.SrcLocal {
+		if it.Source == "local" && !d.SrcLocal.Get() {
 			continue
 		}
-		if it.Source == "remote" && !d.SrcRemote {
+		if it.Source == "remote" && !d.SrcRemote.Get() {
 			continue
 		}
 		switch it.Workspace {
 		case "mila-ui":
-			if !d.WsMilaUI {
+			if !d.WsMilaUI.Get() {
 				continue
 			}
 		case "docs-site":
-			if !d.WsDocsSite {
+			if !d.WsDocsSite.Get() {
 				continue
 			}
 		case "core-sdk":
-			if !d.WsCoreSDK {
+			if !d.WsCoreSDK.Get() {
 				continue
 			}
 		}
 		out = append(out, it)
 	}
 	slices.SortStableFunc(out, func(a, b controlMenuItem) int {
-		switch d.SortBy {
+		switch d.SortBy.Get() {
 		case "updated":
 			return cmp.Compare(a.UpdatedMin, b.UpdatedMin)
 		case "name":
@@ -225,7 +235,7 @@ func (d *controlMenuDemo) filteredItems(locale string) []controlMenuItem {
 }
 
 func (d *controlMenuDemo) sortLabel(locale string) string {
-	switch d.SortBy {
+	switch d.SortBy.Get() {
 	case "updated":
 		return controlMenuCopy(locale, "SortUpdated")
 	case "name":
@@ -236,7 +246,7 @@ func (d *controlMenuDemo) sortLabel(locale string) string {
 }
 
 func (d *controlMenuDemo) groupLabel(locale string) string {
-	switch d.GroupBy {
+	switch d.GroupBy.Get() {
 	case "status":
 		return controlMenuCopy(locale, "GroupStatus")
 	case "none":
@@ -247,40 +257,37 @@ func (d *controlMenuDemo) groupLabel(locale string) string {
 }
 
 func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
-	sortCreated := d.SortBy == "created"
-	sortUpdated := d.SortBy == "updated"
-	sortName := d.SortBy == "name"
-
-	grpWorkspace := d.GroupBy == "workspace"
-	grpStatus := d.GroupBy == "status"
-	grpNone := d.GroupBy == "none"
-
+	sortCreated := d.SortBy.Get() == "created"
+	sortUpdated := d.SortBy.Get() == "updated"
+	sortName := d.SortBy.Get() == "name"
+	grpWorkspace := d.GroupBy.Get() == "workspace"
+	grpStatus := d.GroupBy.Get() == "status"
+	grpNone := d.GroupBy.Get() == "none"
 	filterCount := d.activeFilterCount()
 	filterValue := ""
 	if filterCount > 0 {
 		filterValue = strconv.Itoa(filterCount)
 	}
-
 	resetLabel := ""
 	var onReset func()
 	if d.isModified() {
 		resetLabel = controlMenuCopy(locale, "Reset")
 		onReset = func() {
 			d.reset()
-			d.LastEvent = controlMenuCopy(locale, "EventReset")
+			d.LastEvent.Set(controlMenuCopy(locale, "EventReset"))
 		}
 	}
-
 	showAllLabel := ""
 	var onShowAll func()
 	if d.hiddenPropCount() > 0 {
 		showAllLabel = controlMenuCopy(locale, "ShowAll")
 		onShowAll = func() {
-			d.ShowUpdated, d.ShowStatus, d.ShowAgentKind, d.ShowPR, d.ShowSubBadge = true, true, true, true, true
-			d.LastEvent = controlMenuCopy(locale, "EventShowAll")
+			for _, flag := range []*ui.Signal[bool]{d.ShowUpdated, d.ShowStatus, d.ShowAgentKind, d.ShowPR, d.ShowSubBadge} {
+				flag.Set(true)
+			}
+			d.LastEvent.Set(controlMenuCopy(locale, "EventShowAll"))
 		}
 	}
-
 	return []menu.MenuGroup{
 		{
 			ID:          "properties",
@@ -297,9 +304,9 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 					Children: []menu.MenuGroup{{
 						ID: "sort-choices",
 						Items: []menu.Entry{
-							{ID: "sort-updated", Label: controlMenuCopy(locale, "SortUpdated"), Icon: icons.Clock(), Selected: &sortUpdated, Active: sortUpdated, KeepOpen: true},
-							{ID: "sort-created", Label: controlMenuCopy(locale, "SortCreated"), Icon: icons.Clock(), Selected: &sortCreated, Active: sortCreated, KeepOpen: true},
-							{ID: "sort-name", Label: controlMenuCopy(locale, "SortName"), Icon: icons.ArrowUpDown(), Selected: &sortName, Active: sortName, KeepOpen: true},
+							{ID: "sort-updated", Label: controlMenuCopy(locale, "SortUpdated"), Icon: icons.Clock(), Selected: ui.NewSignal(sortUpdated), Active: sortUpdated, KeepOpen: true},
+							{ID: "sort-created", Label: controlMenuCopy(locale, "SortCreated"), Icon: icons.Clock(), Selected: ui.NewSignal(sortCreated), Active: sortCreated, KeepOpen: true},
+							{ID: "sort-name", Label: controlMenuCopy(locale, "SortName"), Icon: icons.ArrowUpDown(), Selected: ui.NewSignal(sortName), Active: sortName, KeepOpen: true},
 						},
 					}},
 				},
@@ -318,14 +325,14 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 								ID:     "facet-type",
 								Label:  controlMenuCopy(locale, "FacetType"),
 								Icon:   icons.MessageSquare(),
-								Active: !d.TypeAgent || !d.TypeAsk || !d.TypeCLI,
+								Active: !d.TypeAgent.Get() || !d.TypeAsk.Get() || !d.TypeCLI.Get(),
 								Children: []menu.MenuGroup{{
 									ID:    "facet-type-opts",
 									Label: controlMenuCopy(locale, "FacetType"),
 									Items: []menu.Entry{
-										{ID: "f-type-agent", Label: controlMenuCopy(locale, "KindAgent"), Checked: &d.TypeAgent, Control: menu.MenuControlCheckbox},
-										{ID: "f-type-ask", Label: controlMenuCopy(locale, "KindAsk"), Checked: &d.TypeAsk, Control: menu.MenuControlCheckbox},
-										{ID: "f-type-cli", Label: controlMenuCopy(locale, "KindCLI"), Checked: &d.TypeCLI, Control: menu.MenuControlCheckbox},
+										{ID: "f-type-agent", Label: controlMenuCopy(locale, "KindAgent"), Checked: d.TypeAgent, Control: menu.MenuControlCheckbox},
+										{ID: "f-type-ask", Label: controlMenuCopy(locale, "KindAsk"), Checked: d.TypeAsk, Control: menu.MenuControlCheckbox},
+										{ID: "f-type-cli", Label: controlMenuCopy(locale, "KindCLI"), Checked: d.TypeCLI, Control: menu.MenuControlCheckbox},
 									},
 								}},
 							},
@@ -333,15 +340,15 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 								ID:     "facet-status",
 								Label:  controlMenuCopy(locale, "FacetStatus"),
 								Icon:   icons.CircleDot(),
-								Active: !d.StatRunning || !d.StatWaiting || !d.StatIdle || !d.StatHib,
+								Active: !d.StatRunning.Get() || !d.StatWaiting.Get() || !d.StatIdle.Get() || !d.StatHib.Get(),
 								Children: []menu.MenuGroup{{
 									ID:    "facet-status-opts",
 									Label: controlMenuCopy(locale, "FacetStatus"),
 									Items: []menu.Entry{
-										{ID: "f-st-run", Label: navWorkbenchCopy(locale, "FilterStatusRunning"), Checked: &d.StatRunning, Control: menu.MenuControlCheckbox},
-										{ID: "f-st-wait", Label: navWorkbenchCopy(locale, "FilterStatusWaiting"), Checked: &d.StatWaiting, Control: menu.MenuControlCheckbox},
-										{ID: "f-st-idle", Label: navWorkbenchCopy(locale, "FilterStatusIdle"), Checked: &d.StatIdle, Control: menu.MenuControlCheckbox},
-										{ID: "f-st-hib", Label: navWorkbenchCopy(locale, "FilterStatusHibernated"), Checked: &d.StatHib, Control: menu.MenuControlCheckbox},
+										{ID: "f-st-run", Label: navWorkbenchCopy(locale, "FilterStatusRunning"), Checked: d.StatRunning, Control: menu.MenuControlCheckbox},
+										{ID: "f-st-wait", Label: navWorkbenchCopy(locale, "FilterStatusWaiting"), Checked: d.StatWaiting, Control: menu.MenuControlCheckbox},
+										{ID: "f-st-idle", Label: navWorkbenchCopy(locale, "FilterStatusIdle"), Checked: d.StatIdle, Control: menu.MenuControlCheckbox},
+										{ID: "f-st-hib", Label: navWorkbenchCopy(locale, "FilterStatusHibernated"), Checked: d.StatHib, Control: menu.MenuControlCheckbox},
 									},
 								}},
 							},
@@ -349,13 +356,13 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 								ID:     "facet-source",
 								Label:  controlMenuCopy(locale, "FacetSource"),
 								Icon:   icons.Globe(),
-								Active: !d.SrcLocal || !d.SrcRemote,
+								Active: !d.SrcLocal.Get() || !d.SrcRemote.Get(),
 								Children: []menu.MenuGroup{{
 									ID:    "facet-source-opts",
 									Label: controlMenuCopy(locale, "FacetSource"),
 									Items: []menu.Entry{
-										{ID: "f-src-local", Label: controlMenuCopy(locale, "SourceLocal"), Checked: &d.SrcLocal, Control: menu.MenuControlCheckbox},
-										{ID: "f-src-remote", Label: controlMenuCopy(locale, "SourceRemote"), Checked: &d.SrcRemote, Control: menu.MenuControlCheckbox},
+										{ID: "f-src-local", Label: controlMenuCopy(locale, "SourceLocal"), Checked: d.SrcLocal, Control: menu.MenuControlCheckbox},
+										{ID: "f-src-remote", Label: controlMenuCopy(locale, "SourceRemote"), Checked: d.SrcRemote, Control: menu.MenuControlCheckbox},
 									},
 								}},
 							},
@@ -363,14 +370,14 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 								ID:     "facet-workspace",
 								Label:  controlMenuCopy(locale, "GroupWorkspace"),
 								Icon:   icons.Folder(),
-								Active: !d.WsMilaUI || !d.WsDocsSite || !d.WsCoreSDK,
+								Active: !d.WsMilaUI.Get() || !d.WsDocsSite.Get() || !d.WsCoreSDK.Get(),
 								Children: []menu.MenuGroup{{
 									ID:    "facet-workspace-opts",
 									Label: controlMenuCopy(locale, "GroupWorkspace"),
 									Items: []menu.Entry{
-										{ID: "f-ws-mila", Label: "mila-ui", Checked: &d.WsMilaUI, Control: menu.MenuControlCheckbox},
-										{ID: "f-ws-docs", Label: "docs-site", Checked: &d.WsDocsSite, Control: menu.MenuControlCheckbox},
-										{ID: "f-ws-core", Label: "core-sdk", Checked: &d.WsCoreSDK, Control: menu.MenuControlCheckbox},
+										{ID: "f-ws-mila", Label: "mila-ui", Checked: d.WsMilaUI, Control: menu.MenuControlCheckbox},
+										{ID: "f-ws-docs", Label: "docs-site", Checked: d.WsDocsSite, Control: menu.MenuControlCheckbox},
+										{ID: "f-ws-core", Label: "core-sdk", Checked: d.WsCoreSDK, Control: menu.MenuControlCheckbox},
 									},
 								}},
 							},
@@ -394,9 +401,9 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 								Children: []menu.MenuGroup{{
 									ID: "group-by-opts",
 									Items: []menu.Entry{
-										{ID: "grp-workspace", Label: controlMenuCopy(locale, "GroupWorkspace"), Icon: icons.Folder(), Selected: &grpWorkspace, Active: grpWorkspace, KeepOpen: true},
-										{ID: "grp-status", Label: controlMenuCopy(locale, "GroupStatus"), Icon: icons.CircleDot(), Selected: &grpStatus, Active: grpStatus, KeepOpen: true},
-										{ID: "grp-none", Label: controlMenuCopy(locale, "GroupNone"), Icon: icons.List(), Selected: &grpNone, Active: grpNone, KeepOpen: true},
+										{ID: "grp-workspace", Label: controlMenuCopy(locale, "GroupWorkspace"), Icon: icons.Folder(), Selected: ui.NewSignal(grpWorkspace), Active: grpWorkspace, KeepOpen: true},
+										{ID: "grp-status", Label: controlMenuCopy(locale, "GroupStatus"), Icon: icons.CircleDot(), Selected: ui.NewSignal(grpStatus), Active: grpStatus, KeepOpen: true},
+										{ID: "grp-none", Label: controlMenuCopy(locale, "GroupNone"), Icon: icons.List(), Selected: ui.NewSignal(grpNone), Active: grpNone, KeepOpen: true},
 									},
 								}},
 							}},
@@ -404,9 +411,9 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 						{
 							ID: "group-workspaces",
 							Items: []menu.Entry{
-								{ID: "ws-mila", Label: "mila-ui", Icon: icons.Folder(), Checked: &d.WsMilaUI, Control: menu.MenuControlVisibility},
-								{ID: "ws-docs", Label: "docs-site", Icon: icons.Folder(), Checked: &d.WsDocsSite, Control: menu.MenuControlVisibility},
-								{ID: "ws-core", Label: "core-sdk", Icon: icons.Folder(), Checked: &d.WsCoreSDK, Control: menu.MenuControlVisibility},
+								{ID: "ws-mila", Label: "mila-ui", Icon: icons.Folder(), Checked: d.WsMilaUI, Control: menu.MenuControlVisibility},
+								{ID: "ws-docs", Label: "docs-site", Icon: icons.Folder(), Checked: d.WsDocsSite, Control: menu.MenuControlVisibility},
+								{ID: "ws-core", Label: "core-sdk", Icon: icons.Folder(), Checked: d.WsCoreSDK, Control: menu.MenuControlVisibility},
 							},
 						},
 					},
@@ -423,17 +430,17 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 						ActionLabel: showAllLabel,
 						OnAction:    onShowAll,
 						Items: []menu.Entry{
-							{ID: "vis-updated", Label: controlMenuCopy(locale, "PropUpdated"), Icon: icons.Clock(), Checked: &d.ShowUpdated, Control: menu.MenuControlVisibility},
-							{ID: "vis-status", Label: controlMenuCopy(locale, "PropStatus"), Icon: icons.CircleDot(), Checked: &d.ShowStatus, Control: menu.MenuControlVisibility},
-							{ID: "vis-kind", Label: controlMenuCopy(locale, "PropKind"), Icon: icons.Network(), Checked: &d.ShowAgentKind, Control: menu.MenuControlVisibility},
-							{ID: "vis-pr", Label: controlMenuCopy(locale, "PropPR"), Icon: icons.GitPullRequest(), Checked: &d.ShowPR, Control: menu.MenuControlVisibility},
-							{ID: "vis-sub", Label: controlMenuCopy(locale, "PropSubtasks"), Icon: icons.GitBranch(), Checked: &d.ShowSubBadge, Control: menu.MenuControlVisibility},
+							{ID: "vis-updated", Label: controlMenuCopy(locale, "PropUpdated"), Icon: icons.Clock(), Checked: d.ShowUpdated, Control: menu.MenuControlVisibility},
+							{ID: "vis-status", Label: controlMenuCopy(locale, "PropStatus"), Icon: icons.CircleDot(), Checked: d.ShowStatus, Control: menu.MenuControlVisibility},
+							{ID: "vis-kind", Label: controlMenuCopy(locale, "PropKind"), Icon: icons.Network(), Checked: d.ShowAgentKind, Control: menu.MenuControlVisibility},
+							{ID: "vis-pr", Label: controlMenuCopy(locale, "PropPR"), Icon: icons.GitPullRequest(), Checked: d.ShowPR, Control: menu.MenuControlVisibility},
+							{ID: "vis-sub", Label: controlMenuCopy(locale, "PropSubtasks"), Icon: icons.GitBranch(), Checked: d.ShowSubBadge, Control: menu.MenuControlVisibility},
 						},
 					}},
 				},
-				{ID: "sw-compact", Label: controlMenuCopy(locale, "CompactView"), Icon: icons.Minimize2(), Checked: &d.CompactView, Control: menu.MenuControlSwitch},
-				{ID: "sw-subtasks", Label: controlMenuCopy(locale, "ShowSubtasks"), Icon: icons.GitBranch(), Checked: &d.ShowSubtasks, Control: menu.MenuControlSwitch},
-				{ID: "sw-hide-hib", Label: controlMenuCopy(locale, "HideHibernated"), Icon: icons.Moon(), Checked: &d.HideHibernated, Control: menu.MenuControlSwitch},
+				{ID: "sw-compact", Label: controlMenuCopy(locale, "CompactView"), Icon: icons.Minimize2(), Checked: d.CompactView, Control: menu.MenuControlSwitch},
+				{ID: "sw-subtasks", Label: controlMenuCopy(locale, "ShowSubtasks"), Icon: icons.GitBranch(), Checked: d.ShowSubtasks, Control: menu.MenuControlSwitch},
+				{ID: "sw-hide-hib", Label: controlMenuCopy(locale, "HideHibernated"), Icon: icons.Moon(), Checked: d.HideHibernated, Control: menu.MenuControlSwitch},
 			},
 		},
 		{
@@ -451,129 +458,127 @@ func (d *controlMenuDemo) groups(locale string) []menu.MenuGroup {
 func (d *controlMenuDemo) handleAction(locale, id string) {
 	switch id {
 	case "sort-created":
-		d.SortBy = "created"
+		d.SortBy.Set("created")
 	case "sort-updated":
-		d.SortBy = "updated"
+		d.SortBy.Set("updated")
 	case "sort-name":
-		d.SortBy = "name"
+		d.SortBy.Set("name")
 	case "grp-workspace":
-		d.GroupBy = "workspace"
+		d.GroupBy.Set("workspace")
 	case "grp-status":
-		d.GroupBy = "status"
+		d.GroupBy.Set("status")
 	case "grp-none":
-		d.GroupBy = "none"
+		d.GroupBy.Set("none")
 	case "act-new-folder":
-		d.LastEvent = controlMenuCopy(locale, "EventNewFolder")
+		d.LastEvent.Set(controlMenuCopy(locale, "EventNewFolder"))
 	case "act-view-all":
 		d.reset()
-		d.LastEvent = controlMenuCopy(locale, "EventViewAll")
+		d.LastEvent.Set(controlMenuCopy(locale, "EventViewAll"))
 	case "act-mark-done":
-		d.LastEvent = controlMenuCopy(locale, "EventMarkDone")
+		d.LastEvent.Set(controlMenuCopy(locale, "EventMarkDone"))
 	}
 }
 
-func renderControlMenu(c *ui.Context, d *controlMenuDemo, compact bool) {
+func renderControlMenu(d *controlMenuDemo, compact bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init()
-	tok := theme.TokensFor(c.Theme())
-	items := d.filteredItems(locale)
-
-	if compact {
-		ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			c.Key("ctrl-menu-preview")
-			menu.DropdownMenu(c, &d.Open, d.groups(locale), menu.Options{
-				Label:     controlMenuCopy(locale, "TriggerLabel"),
-				Width:     264,
-				MaxHeight: 460,
-
-				Trigger: button.Options{
-					Icon:  icons.SlidersHorizontal(),
-					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				},
-				OnAction: func(id string) { d.handleAction(locale, id) },
-			})
+	trigger := func() {
+		maxHeight := float32(480)
+		if compact {
+			maxHeight = 460
+		}
+		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return d.groups(locale) }, menu.Options{
+			Label: controlMenuCopy(locale, "TriggerLabel"), Width: 264, MaxHeight: maxHeight,
+			Trigger:  button.Options{Icon: icons.SlidersHorizontal(), Style: button.Style{Variant: button.Neutral, Size: button.Small}},
+			OnAction: func(id string) { d.handleAction(locale, id) },
 		})
+	}
+	if compact {
+		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(trigger)
 		return
 	}
-
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(480).Gap(theme.SpaceTight).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-				c.Key("ctrl-menu-trigger")
-				menu.DropdownMenu(c, &d.Open, d.groups(locale), menu.Options{
-					Label:     controlMenuCopy(locale, "TriggerLabel"),
-					Width:     264,
-					MaxHeight: 480,
-
-					Trigger: button.Options{
-						Icon:  icons.SlidersHorizontal(),
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					},
-					OnAction: func(id string) { d.handleAction(locale, id) },
+	items := ui.NewMemoFunc(func() []controlMenuItem { return d.filteredItems(locale) }, slices.Equal[[]controlMenuItem])
+	tok := theme.TokensOf()
+	muted := style.TextColor(func() style.Color { return tok.Get().Text.Muted })
+	caption := style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+	micro := style.FontSize(func() float32 { return tok.Get().Typography.Micro })
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.Gap(theme.SpaceTight)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+				trigger()
+				ui.Show(d.isModified, func() {
+					button.Button(controlMenuCopy(locale, "Reset"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.reset)
 				})
-				if d.isModified() {
-					c.Key("ctrl-menu-quick-reset")
-					button.Button(c, controlMenuCopy(locale, "Reset"), button.Options{
-						Icon:  icons.RotateCcw(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() { d.reset() })
-				}
 			})
-			ui.Text(c, fmt.Sprintf("%d / %d", len(items), len(controlMenuSampleItems()))).
-				FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted)
+			total := len(controlMenuSampleItems())
+			ui.Text(func() string { return fmt.Sprintf("%d / %d", len(items.Get()), total) }).Style(caption, style.FontFeatures("tnum"), muted)
 		})
-
-		// Live synchronized compact result list reacting immediately while the menu stays open.
-		panel := ui.Column(c.Key("live-list")).FillWidth().MinWidth(0).Padding(8).Gap(4).
-			Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(theme.BorderWidthBase, tok.Border.Subtle)
+		panel := ui.Column().Key("live-list").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8), style.Gap(4), style.BorderWidth(theme.BorderWidthBase), theme.Style(func(t *theme.Tokens) style.Attr {
+			return style.Of(style.Radius(t.Radius.Panel), style.Background(t.Surface.Base), style.BorderColor(t.Border.Subtle))
+		}))
 		panel.Children(func() {
-			if len(items) == 0 {
-				ui.Text(c, controlMenuCopy(locale, "EmptyList")).
-					Padding(16, 12).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-				return
+			ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
+				ui.Text(controlMenuCopy(locale, "EmptyList")).Style(style.Padding(16, 12), caption, muted)
+			})
+			type listRow struct {
+				controlMenuItem
+				heading string
 			}
-			rowH := float32(34)
-			if d.CompactView {
-				rowH = 26
+			rows := func() []listRow {
+				list := items.Get()
+				result := make([]listRow, len(list))
+				last := ""
+				group := d.GroupBy.Get()
+				for i, it := range list {
+					heading := ""
+					switch group {
+					case "workspace":
+						heading = it.Workspace
+					case "status":
+						heading = status.SessionStatusText(it.Tone)
+					}
+					if heading != last {
+						last = heading
+						result[i].heading = heading
+					}
+					result[i].controlMenuItem = it
+				}
+				return result
 			}
-			lastGroup := ""
-			for _, it := range items {
-				groupHeading := ""
-				switch d.GroupBy {
-				case "workspace":
-					groupHeading = it.Workspace
-				case "status":
-					groupHeading = status.SessionStatusText(c, it.Tone)
+			ui.For(rows, func(row listRow) listRow { return row }, func(it listRow) {
+				if it.heading != "" {
+					ui.Text(it.heading).Style(style.Padding(4, 6, 2), micro, style.FontWeight(600), muted)
 				}
-				if groupHeading != "" && groupHeading != lastGroup {
-					lastGroup = groupHeading
-					ui.Text(c, groupHeading).Padding(4, 6, 2).
-						FontSize(theme.TokensOf(c).Typography.Micro).FontWeight(600).TextColor(tok.Text.Muted)
+				height := func() float32 {
+					if d.CompactView.Get() {
+						return 26
+					}
+					return 34
 				}
-				c.Key(it.ID)
-				ui.Row(c).FillWidth().MinWidth(0).Height(rowH).Padding(0, 8).Gap(8).
-					Radius(theme.TokensOf(c).Radius.Control).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, controlMenuCopy(locale, it.TitleKey)).
-						Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Label).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
-					if d.ShowAgentKind {
-						kindLabel := strings.ToUpper(it.Kind)
-						ui.Text(c, kindLabel).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Tertiary).SingleLine()
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(height), style.Padding(0, 8), style.Gap(8), theme.Style(func(t *theme.Tokens) style.Attr { return style.Radius(t.Radius.Control) }), style.Align(style.Center)).Children(func() {
+					ui.Text(controlMenuCopy(locale, it.TitleKey)).Style(style.Grow(1), style.MinWidth(0), style.FontSize(func() float32 { return tok.Get().Typography.Label }), style.TextColor(func() style.Color { return tok.Get().Text.Primary }), style.SingleLine(true), style.Ellipsis("…"))
+					ui.Show(d.ShowAgentKind.Get, func() {
+						ui.Text(strings.ToUpper(it.Kind)).Style(micro, style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }), style.SingleLine(true))
+					})
+					if it.HasPR {
+						ui.Show(d.ShowPR.Get, func() {
+							ui.Icon(icons.GitPullRequest()).Style(style.Size(12), style.TextColor(func() style.Color { return tok.Get().Status.Info.Text })).AccessHidden(true)
+						})
 					}
-					if d.ShowPR && it.HasPR {
-						ui.Icon(c, icons.GitPullRequest()).Size(12, 12).TextColor(tok.Status.Info.Text).AccessHidden(true)
+					if it.Subtasks > 0 {
+						ui.Show(func() bool { return d.ShowSubtasks.Get() && d.ShowSubBadge.Get() }, func() {
+							status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: it.Subtasks, Tint: theme.TintPercent(60)})
+						})
 					}
-					if d.ShowSubtasks && d.ShowSubBadge && it.Subtasks > 0 {
-						status.SessionWorkerBadge(c, status.SessionWorkerBadgeOptions{Count: it.Subtasks, Tint: theme.TintPercent(60)})
-					}
-					if d.ShowUpdated {
-						ui.Text(c, fmt.Sprintf("%dm", it.UpdatedMin)).
-							FontSize(theme.TokensOf(c).Typography.Micro).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
-					}
-					if d.ShowStatus {
-						status.SessionStatusDot(c, status.SessionStatusOptions{Tone: it.Tone, ReduceMotion: true})
-					}
+					ui.Show(d.ShowUpdated.Get, func() {
+						ui.Textf("%dm", it.UpdatedMin).Style(micro, style.FontFeatures("tnum"), muted, style.SingleLine(true))
+					})
+					ui.Show(d.ShowStatus.Get, func() {
+						status.SessionStatusDot(status.SessionStatusOptions{Tone: it.Tone, ReduceMotion: true})
+					})
 				})
-			}
+			})
 		})
 	})
 }
@@ -581,11 +586,12 @@ func renderControlMenu(c *ui.Context, d *controlMenuDemo, compact bool) {
 func (d *controlMenuDemo) source() string {
 	d.init()
 	key := controlMenuCodeKey{
-		d.SortBy, d.GroupBy, d.CompactView, d.ShowSubtasks, d.HideHibernated,
+		d.SortBy.Get(), d.GroupBy.Get(), d.CompactView.Get(), d.ShowSubtasks.Get(), d.HideHibernated.Get(),
 		d.hiddenPropCount(), d.activeFilterCount(),
 	}
 	return d.code.get(key, func() string {
-		return fmt.Sprintf(`groups := []menu.MenuGroup{
+		return fmt.Sprintf(`// model.Open and the checkbox values in prefs are boolean signals.
+groups := []menu.MenuGroup{
     {
         ID: "properties", Label: "Properties",
         ActionLabel: "Reset", OnAction: resetViewPrefs,
@@ -593,8 +599,8 @@ func (d *controlMenuDemo) source() string {
             {ID: "sort", Label: "Sort", Icon: icons.ArrowUpDown(), Value: %q, Active: true, Children: sortSubmenu},
             {ID: "filter", Label: "Filter", Icon: icons.ListFilter(), SearchPlaceholder: "Search filters...", Children: filterSubmenu},
             {ID: "visibility", Label: "Display properties", Icon: icons.Eye(), Value: "%d", Children: eyeToggleSubmenu},
-            {ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: &prefs.Compact, Control: menu.MenuControlSwitch},
-            {ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: &prefs.HideHibernated, Control: menu.MenuControlSwitch},
+            {ID: "compact", Label: "Compact view", Icon: icons.Minimize2(), Checked: prefs.Compact, Control: menu.MenuControlSwitch},
+            {ID: "hide-hib", Label: "Hide hibernated", Icon: icons.Moon(), Checked: prefs.HideHibernated, Control: menu.MenuControlSwitch},
         },
     },
     {
@@ -604,9 +610,9 @@ func (d *controlMenuDemo) source() string {
         },
     },
 }
-menu.DropdownMenu(c, &model.Open, groups, menu.Options{
+menu.DropdownMenu(model.Open, groups, menu.Options{
     Label: "View options", Width: 264, MaxHeight: 480, OnAction: handleAction,
-})`, d.SortBy, d.visiblePropCount())
+})`, d.SortBy.Get(), d.visiblePropCount())
 	})
 }
 
@@ -616,23 +622,23 @@ func (s *State) controlMenuSections() documentDetail {
 		d = &s.ControlMenus.Module
 	}
 	d.init()
-	var feedback func(*ui.Context)
-	if d.LastEvent != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).
-				TextColor(theme.TokensFor(c.Theme()).Text.Secondary).Role(ui.RoleStatus)
-		}
+	feedback := func() {
+		ui.Show(func() bool { return d.LastEvent.Get() != "" }, func() {
+			ui.Text(d.LastEvent).Style(theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+			})).Role(ui.RoleStatus)
+		})
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: controlMenuCopy(s.locale, "UsageTitle"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderControlMenu(c, d, false)
+			Preview: func(_ float32) {
+				renderControlMenu(d, false)
 			},
 			Feedback: feedback,
 		}},
-		Code: d.source(),
+		BuildCode: d.source,
 	}
 }
 
@@ -651,8 +657,8 @@ func controlMenuCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.controlMenuSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.controlMenuSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.controlMenuSections() },
 	}

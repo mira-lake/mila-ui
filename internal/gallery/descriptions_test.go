@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,7 +24,7 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		}
 		for _, language := range galleryCatalog.Languages() {
 			source := descriptionsSource(i, language)
-			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
+			if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 				t.Fatal(err)
 			}
 			if n := testing.AllocsPerRun(20, func() { descriptionsSource(i, language) }); n != 0 {
@@ -32,18 +33,20 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 		}
 		for _, width := range []int{300, 820} {
 			for _, dark := range []bool{false, true} {
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(16).Children(func() { renderDescriptions(c, i) })
-				}, width, 760)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() { renderDescriptions(i) })
+				}, float32(width), 760)
 				saveDescriptionsEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", codes[i], width, dark))
+				tt.Close()
 			}
 		}
 	}
 	s := New()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/descriptions")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	if s.Mode != "module" || tt.HasText(descCopy("zh-Hans", "Contract")) || tt.HasText("Agent 阅读") {
 		t.Fatal("module leaked usage controls")
 	}
@@ -70,22 +73,22 @@ func TestDescriptionsGalleryFormsAndUsage(t *testing.T) {
 func TestGroupedDescriptionsPreviewCentersPaintedContentInBothLanguages(t *testing.T) {
 	s := New()
 	defer s.Close()
-	defer func() { documentStageProbe = nil }()
+	defer func() { s.Browser.documentStageProbe = nil }()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Descriptions-07")
-	var stage ui.Rect
-	documentStageProbe = func(id string, r ui.Rect) {
+	var box ui.Element
+	s.Browser.documentStageProbe = func(id string, el ui.Element) {
 		if id == "usage" {
-			stage = r
+			box = el
 		}
 	}
-	tt := ui.NewTesterWith(s.View, 1920, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1920, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	for _, language := range []string{"zh-Hans", "en"} {
-		stage = ui.Rect{}
 		tt.SetLocale(language)
 		tt.Frame()
 		tt.Frame()
 		im := tt.Image()
+		stage := box.Bounds()
 		left, right, ok := previewInkGaps(im, stage, im.RGBAAt(400, 120))
 		if !ok || math.Abs(float64(left-right)) > maxPreviewInkImbalance {
 			t.Errorf("%s grouped preview at %+v has uneven painted margins: left %.0f, right %.0f", language, stage, left, right)
@@ -98,7 +101,7 @@ func TestDescriptions02CompactWidthIsBounded(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Descriptions-02")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 
@@ -118,12 +121,13 @@ func TestWorkingDescriptionsDetailEvidence(t *testing.T) {
 			s.ComponentsOnly, s.Dark = true, dark
 			s.WorkingBars.Forms[5].Live = false
 			s.RestoreBrowserLocation("#components/Working-02")
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			mustClick(t, tt, "详情")
 			if !tt.HasText("24,800 Token") || !tt.HasText("0 Token") || !tt.HasText("85.7 %") || !tt.HasText("1m 24s") || !tt.HasText("本轮身份") || !tt.HasText("Token 构成") {
 				t.Fatal("compact details lost exact readings")
 			}
 			saveDescriptionsEvidence(t, tt, fmt.Sprintf("working-detail-%d-dark-%v", width, dark))
+			tt.Close()
 			s.Close()
 		}
 	}

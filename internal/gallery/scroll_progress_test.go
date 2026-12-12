@@ -27,12 +27,12 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ScrollProgress-01")
 	*s.documentState().collapsed("go-code") = false
-	tt := ui.NewTester(s.View, 1280, 960)
+	tt := newGalleryTester(t, s.View, 1280, 960)
 
 	if !tt.HasText("scrollprogress.Scroll") || !tt.HasText("HideScrollbar: true") || !tt.HasText("Scrub: true") {
 		t.Fatal("initial ScrollProgress-01 usage snippet mismatch")
 	}
-	if !s.ScrollProgress.Form.HideScrollbar || !s.ScrollProgress.Form.Scrub || s.ScrollProgress.Form.RingSizeKey != "22" {
+	if !s.ScrollProgress.Form.HideScrollbar.Peek() || !s.ScrollProgress.Form.Scrub.Peek() || s.ScrollProgress.Form.RingSizeKey.Peek() != "22" {
 		t.Fatalf("unexpected initial defaults: %+v", s.ScrollProgress.Form)
 	}
 
@@ -45,21 +45,21 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	// Jump to 50% and verify the article scrolls and settles.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpMid"))
 	tt.Advance(900 * time.Millisecond)
-	if s.ScrollProgress.Form.Scroll.Y <= 0 {
-		t.Fatalf("JumpMid did not scroll article: Y=%v MaxY=%v", s.ScrollProgress.Form.Scroll.Y, s.ScrollProgress.Form.Scroll.MaxY)
+	if s.ScrollProgress.Form.Scroll.Y() <= 0 {
+		t.Fatalf("JumpMid did not scroll article: Y=%v MaxY=%v", s.ScrollProgress.Form.Scroll.Y(), s.ScrollProgress.Form.Scroll.MaxY())
 	}
 
 	// Clicking the interactive Ring smoothly returns to top.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "BackToTop"))
 	tt.Advance(2000 * time.Millisecond)
-	if s.ScrollProgress.Form.Scroll.Y != 0 {
-		t.Fatalf("clicking Ring did not return article to top: Y=%v", s.ScrollProgress.Form.Scroll.Y)
+	if s.ScrollProgress.Form.Scroll.Y() != 0 {
+		t.Fatalf("clicking Ring did not return article to top: Y=%v", s.ScrollProgress.Form.Scroll.Y())
 	}
 
 	// Switch Position to Right (vertical scrollbar replacement) and scrub the right edge directly.
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "PosRight"))
-	if s.ScrollProgress.Form.PositionKey != "right" || !tt.HasText("scrollprogress.Right") {
-		t.Fatalf("failed to switch Position to Right: pos=%q", s.ScrollProgress.Form.PositionKey)
+	if s.ScrollProgress.Form.PositionKey.Peek() != "right" || !tt.HasText("scrollprogress.Right") {
+		t.Fatalf("failed to switch Position to Right: pos=%q", s.ScrollProgress.Form.PositionKey.Peek())
 	}
 	barNode, ok := tt.AccessByRole(ui.RoleProgress, scrollProgressCopy("zh-Hans", "RingPassiveLabel"))
 	if !ok || barNode.Bounds.W != 10 {
@@ -67,11 +67,11 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	}
 	midX := barNode.Bounds.X + barNode.Bounds.W/2
 	midY := barNode.Bounds.Y + barNode.Bounds.H*0.5
-	tt.Press(midX, midY)
+	tt.Press(ui.Point{X: midX, Y: midY}, 0)
 	tt.Frame()
-	tt.Release(midX, midY)
-	if math.Abs(float64(s.ScrollProgress.Form.Scroll.Y-s.ScrollProgress.Form.Scroll.MaxY*0.5)) > 6 {
-		t.Fatalf("scrubbing Right bar at 50%% gave Y=%v MaxY=%v", s.ScrollProgress.Form.Scroll.Y, s.ScrollProgress.Form.Scroll.MaxY)
+	tt.Release(ui.Point{X: midX, Y: midY})
+	if math.Abs(float64(s.ScrollProgress.Form.Scroll.Y()-s.ScrollProgress.Form.Scroll.MaxY()*0.5)) > 6 {
+		t.Fatalf("scrubbing Right bar at 50%% gave Y=%v MaxY=%v", s.ScrollProgress.Form.Scroll.Y(), s.ScrollProgress.Form.Scroll.MaxY())
 	}
 
 	// Switch Ring size to 18 and 28 DIP.
@@ -88,7 +88,7 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptHideScrollbar"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptScrub"))
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptSpring"))
-	if s.ScrollProgress.Form.PositionKey != "left" || s.ScrollProgress.Form.HideScrollbar || s.ScrollProgress.Form.Scrub || s.ScrollProgress.Form.Spring {
+	if s.ScrollProgress.Form.PositionKey.Peek() != "left" || s.ScrollProgress.Form.HideScrollbar.Peek() || s.ScrollProgress.Form.Scrub.Peek() || s.ScrollProgress.Form.Spring.Peek() {
 		t.Fatalf("settings did not update state: %+v", s.ScrollProgress.Form)
 	}
 	if !tt.HasText("scrollprogress.Left") || !tt.HasText("NoSpring: true") {
@@ -107,13 +107,13 @@ func TestScrollProgressGalleryRegistrationAndInteraction(t *testing.T) {
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpEnd"))
 	tt.Advance(50 * time.Millisecond)
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "OptReduceMotion"))
-	if !tt.HasText("ui.Animation{Duration: time.Nanosecond}") {
+	if !tt.HasText("scroll.ScrollTo(0, 0)") {
 		t.Fatal("usage snippet did not reflect ReduceMotion instant ScrollTo")
 	}
 	mustClick(t, tt, scrollProgressCopy("zh-Hans", "JumpTop"))
 	tt.Advance(50 * time.Millisecond)
-	if s.ScrollProgress.Form.Scroll.Y != 0 {
-		t.Fatalf("ReduceMotion jump did not cancel in-flight smooth glide: Y=%v", s.ScrollProgress.Form.Scroll.Y)
+	if s.ScrollProgress.Form.Scroll.Y() != 0 {
+		t.Fatalf("ReduceMotion jump did not cancel in-flight smooth glide: Y=%v", s.ScrollProgress.Form.Scroll.Y())
 	}
 }
 
@@ -140,16 +140,16 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 		t.Fatalf("zh-Hans snippet retained English BackToTop copy:\n%s", zhSrc)
 	}
 
-	a.BackToTop = false
+	a.BackToTop.Set(false)
 	noTopSrc := scrollProgressUsageCode(&a, "en")
 	if strings.Contains(noTopSrc, `Tooltip:`) || noTopSrc == src {
 		t.Fatalf("disabling BackToTop did not remove Tooltip:\n%s", noTopSrc)
 	}
 
 	// Appearance presets are cached per demo instance and never shared across windows.
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderScrollProgressAppearances(c, &a)
-		renderScrollProgressAppearances(c, &b)
+	tt := newGalleryTester(t, func() {
+		renderScrollProgressAppearances(&a)
+		renderScrollProgressAppearances(&b)
 	}, 900, 500)
 	tt.Frame()
 	first := a.appearances
@@ -172,34 +172,82 @@ func TestScrollProgressCopiedUsage(t *testing.T) {
 	defDemo.seed()
 	var reducedDemo scrollProgressDemo
 	reducedDemo.seed()
-	reducedDemo.ReduceMotion = true
+	reducedDemo.ReduceMotion.Set(true)
 
 	source := `package input_test
 import (
 	"testing"
 	"time"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 )
 func TestCopiedScrollProgressUsage(t *testing.T) {
-	t.Run("default", func(t *testing.T) {
-		var scroll ui.ScrollState
-		renderArticle := func() {}
-		tt := ui.NewTester(func(c *ui.Context) {
-` + scrollProgressUsageCode(&defDemo, "en") + `
-		}, 600, 400)
-		tt.Frame()
-		_ = time.Second
-	})
-	t.Run("reduced", func(t *testing.T) {
-		var scroll ui.ScrollState
-		renderArticle := func() {}
-		tt := ui.NewTester(func(c *ui.Context) {
+	for _, mode := range []string{"default", "window", "local"} {
+		t.Run(mode, func(t *testing.T) {
+			policy := ui.NewSignal(motion.Policy{ReduceMotion: mode == "window"})
+			renderArticle := func() { ui.Text("Article").Style(style.Height(1400)) }
+			var state *ui.ScrollState
+			tt := ui.NewTester(func() {
+				motion.Adopt(policy)
+				if mode == "local" {
 ` + scrollProgressUsageCode(&reducedDemo, "en") + `
-		}, 600, 400)
-		tt.Frame()
-	})
+					state = scroll
+				} else {
+` + scrollProgressUsageCode(&defDemo, "en") + `
+					state = scroll
+				}
+			}, 600, 400)
+			defer tt.Close()
+			tt.Frame()
+			state.ScrollTo(0, state.MaxY())
+			tt.Frame()
+			if state.Y() <= 0 { t.Fatal("article did not scroll") }
+			if err := tt.Click("` + scrollProgressCopy("en", "BackToTop") + `"); err != nil { t.Fatal(err) }
+			if mode == "default" {
+				tt.Advance(50*time.Millisecond)
+				if !state.Scrolling() || state.Y() <= 0 { t.Fatal("expected a smooth return") }
+				policy.Set(motion.Policy{ReduceMotion: true})
+				tt.Frame()
+			} else if state.Y() != 0 {
+				t.Fatalf("reduced return left y=%v", state.Y())
+			}
+			if state.Scrolling() { t.Fatal("still scrolling with reduced motion") }
+		})
+	}
 }
 `
 	testCopiedUsage(t, source, "TestCopiedScrollProgressUsage")
+}
+
+func TestMotionScrollSettingsPreservePosition(t *testing.T) {
+	var d scrollProgressDemo
+	tt := newGalleryTester(t, func() { renderScrollProgressShowcase(&d, false) }, 580, 600)
+	tt.SetLocale("en")
+	mustClick(t, tt, scrollProgressCopy("en", "JumpEnd"))
+	tt.Advance(50 * time.Millisecond)
+	if !d.Scroll.Scrolling() {
+		t.Fatal("smooth jump did not begin")
+	}
+	d.ReduceMotion.Set(true)
+	tt.Frame()
+	if d.Scroll.Scrolling() {
+		t.Fatal("reduced motion did not cancel the active jump")
+	}
+	mustClick(t, tt, scrollProgressCopy("en", "JumpMid"))
+	y := d.Scroll.Y()
+	if y <= 0 || math.Abs(float64(y-d.Scroll.MaxY()/2)) > 1 {
+		t.Fatalf("jump missed midpoint: y=%v max=%v", y, d.Scroll.MaxY())
+	}
+	d.RingSizeKey.Set("28")
+	d.PositionKey.Set("right")
+	tt.Frame()
+	ring, ok := tt.AccessByRole(ui.RoleButton, scrollProgressCopy("en", "BackToTop"))
+	if !ok || ring.Bounds.W != 28 || d.Scroll.Y() != y {
+		t.Fatalf("resizing disturbed scroll: y=%v ring=%v", d.Scroll.Y(), ring)
+	}
+	mustClick(t, tt, scrollProgressCopy("en", "BackToTop"))
+	if d.Scroll.Y() != 0 {
+		t.Fatal("reduced back-to-top did not settle immediately")
+	}
 }

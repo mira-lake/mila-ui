@@ -22,7 +22,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 				s.ComponentsOnly = true
 				s.selectAppearance(mode)
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/AreaChart-%02d", i+1))
-				tt := ui.NewTester(s.View, width, 1000)
+				tt := newGalleryTester(t, s.View, float32(width), 1000)
 				tt.Advance(400 * time.Millisecond)
 				if !tt.HasText(areaCopy("zh-Hans", "ChartLabel")) {
 					t.Fatal("real chart missing")
@@ -40,7 +40,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 						t.Fatal("plot missing")
 					}
 					r := plot.Bounds
-					tt.ClickAt(r.X+8, r.Y+r.H*.6)
+					tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H*.6})
 					tt.Key(0, ui.KeyEnd)
 					if s.AreaCharts.Forms[i].Chart.SelectedID() != "11" {
 						t.Fatal("resting pointer stole keyboard selection")
@@ -66,6 +66,7 @@ func TestAreaChartGalleryFormsAndLayouts(t *testing.T) {
 						captureArea(t, tt, output, fmt.Sprintf("shared-%s-%d", mode, width))
 					}
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -92,16 +93,16 @@ func captureArea(t *testing.T, tt *ui.Tester, dir, name string) {
 func TestAreaChartExampleSourceTracksActualSettings(t *testing.T) {
 	d := areaChartDemo{}
 	first := d.source(4, "zh-Hans")
-	d.Update++
+	d.Update.Set(d.Update.Peek() + 1)
 	second := d.source(4, "zh-Hans")
 	if second == first {
 		t.Fatal("updated data not shown in usage")
 	}
-	d.Missing = true
+	d.Missing.Set(true)
 	if !strings.Contains(d.source(4, "zh-Hans"), "math.NaN()") {
 		t.Fatal("missing values not shown in usage")
 	}
-	d.Mode = 3
+	d.Mode.Set(3)
 	if strings.Contains(d.source(4, "zh-Hans"), "series-0") {
 		t.Fatal("empty example copies populated data")
 	}
@@ -120,7 +121,9 @@ import (
 func TestCopiedAreaChartUsage(t *testing.T) {
 `)
 	for i := range areaChartIDs {
-		d := areaChartDemo{Missing: true}
+		d := areaChartDemo{}
+		d.init()
+		d.Missing.Set(true)
 		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View\n")
 		if !ok {
 			t.Fatal("example needs an initialization and view section")
@@ -128,7 +131,7 @@ func TestCopiedAreaChartUsage(t *testing.T) {
 		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", areaChartIDs[i])
 		source.WriteString("var model struct { Chart chart.AreaChartState }\n")
 		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
-		source.WriteString("ui.NewTester(func(c *ui.Context) {\n" + view + "\n}, 640, 450)\n})\n")
+		source.WriteString("tt := ui.NewTester(func() {\n" + view + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedAreaChartUsage")
@@ -156,8 +159,12 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 		s.Dark = true
 		s.RestoreBrowserLocation(fmt.Sprintf("#components/AreaChart-%02d", test.index+1))
 		d := &s.AreaCharts.Forms[test.index]
-		d.Missing, d.Zero, d.Negative, d.Mode = test.missing, test.zero, test.negative, test.mode
-		tt := ui.NewTester(s.View, 390, 1000)
+		d.init()
+		d.Missing.Set(test.missing)
+		d.Zero.Set(test.zero)
+		d.Negative.Set(test.negative)
+		d.Mode.Set(test.mode)
+		tt := newGalleryTester(t, s.View, 390, 1000)
 		tt.Advance(400 * time.Millisecond)
 		d.Chart.Inspect("5")
 		tt.Frame()
@@ -171,6 +178,7 @@ func TestAreaChartGalleryMissingZeroAndInvalidStates(t *testing.T) {
 		if output != "" {
 			captureArea(t, tt, output, test.name)
 		}
+		tt.Close()
 		s.Close()
 	}
 }

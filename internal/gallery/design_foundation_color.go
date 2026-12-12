@@ -3,8 +3,8 @@ package gallery
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -38,11 +38,12 @@ func (cache *foundationThreeModesCache) ensure(baseOpts uitheme.AppearanceOption
 func (s *State) foundationColorSystemSections() []documentReadingSection {
 	return []documentReadingSection{
 		s.foundationThemeTryOnSection(),
-		{ID: "three-modes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ThreeModesMeaning")), uitheme.TextBody)
-			s.documentExample(c, documentExampleOptions{
+		{ID: "three-modes", Title: foundationCopy(s.locale, "ThreeModesTitle"), Body: func(width float32) {
+			locale := ui.Current().Locale()
+			ui.Text(foundationCopy(locale, "ThreeModesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			s.documentExample(documentExampleOptions{
 				ID:    "foundation-three-modes",
-				Label: foundationCopy(c.Locale(), "ThreeModesTitle"),
+				Label: foundationCopy(locale, "ThreeModesTitle"),
 				Code:  foundationThreeModesCode,
 				Preview: func() {
 					modes := []struct {
@@ -54,220 +55,107 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 						{uitheme.AppearanceDark, "ModeMoonDark", "ModeMoonDarkDesc"},
 						{uitheme.AppearanceBlack, "ModeOLEDBlack", "ModeOLEDBlackDesc"},
 					}
-					row := ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Stretch)
-					cache := ui.Local(row, "foundation-three-modes-cache", func() foundationThreeModesCache { return foundationThreeModesCache{} })
-					tokens := cache.ensure(s.currentAppearanceOptions())
+					row := ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Stretch))
+					var cache foundationThreeModesCache
+					options := s.foundationOptions()
+					previews := ui.NewMemo(func() *[3]uitheme.Tokens {
+						values := cache.ensure(options.Get())
+						return &values
+					})
 					row.Children(func() {
 						for i, item := range modes {
-							c.Key(string(item.mode))
-							renderAppearanceMiniature(c, tokens[i], foundationCopy(c.Locale(), item.titleKey), foundationCopy(c.Locale(), item.detailKey))
+							renderAppearanceMiniature(item.mode, func() *uitheme.Tokens { return &previews.Get()[i] }, foundationCopy(locale, item.titleKey), foundationCopy(locale, item.detailKey))
 						}
 					})
 				},
 			})
 		}},
-		{ID: "status-tones", Title: foundationCopy(s.locale, "StatusTonesTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "StatusTonesMeaning")), uitheme.TextBody)
-			s.documentExample(c, documentExampleOptions{
+		{ID: "status-tones", Title: foundationCopy(s.locale, "StatusTonesTitle"), Body: func(width float32) {
+			locale := ui.Current().Locale()
+			ui.Text(foundationCopy(locale, "StatusTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			s.documentExample(documentExampleOptions{
 				ID:    "foundation-status-tones",
-				Label: foundationCopy(c.Locale(), "StatusTonesTitle"),
+				Label: foundationCopy(locale, "StatusTonesTitle"),
 				Code:  foundationStatusTonesCode,
 				Preview: func() {
-					tok := uitheme.TokensOf(c)
 					tones := []foundationToneSpecimen{
-						{"neutral", "ToneNeutral", tok.Status.Neutral},
-						{"info", "ToneInfo", tok.Status.Info},
-						{"success", "ToneSuccess", tok.Status.Success},
-						{"warning", "ToneWarning", tok.Status.Warning},
-						{"danger", "ToneDanger", tok.Status.Danger},
+						{"neutral", "ToneNeutral", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Neutral }},
+						{"info", "ToneInfo", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Info }},
+						{"success", "ToneSuccess", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Success }},
+						{"warning", "ToneWarning", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Warning }},
+						{"danger", "ToneDanger", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Status.Danger }},
 					}
-					renderToneSpecimenList(c, tok, tones)
+					renderToneSpecimenList(tones)
 				},
 			})
 		}},
-		{ID: "accent-tones", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(c *ui.Context, width float32) {
-			tok := uitheme.TokensOf(c)
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "AccentTonesMeaning")), uitheme.TextBody)
-			tok.ApplyInset(ui.Row(c).FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceTight).AlignItems(ui.Start)).Children(func() {
-				ui.Icon(c, icons.Info()).Size(uitheme.IconSmall, uitheme.IconSmall).TextColor(tok.Text.Secondary).Margin(2, 0, 0, 0).Shrink(0)
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "StatusVsAccentNote")), uitheme.TextCaption).TextColor(tok.Text.Secondary).Grow(1).MinWidth(0)
+		{ID: "accent-tones", Title: foundationCopy(s.locale, "AccentTonesTitle"), Body: func(width float32) {
+			locale := ui.Current().Locale()
+
+			ui.Text(foundationCopy(locale, "AccentTonesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			ui.Row().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), style.Align(style.Start), foundationInset()).Children(func() {
+				ui.Icon(icons.Info()).Style(style.Width(uitheme.IconSmall), style.Height(uitheme.IconSmall), style.TextColor(uitheme.Color(foundationSecondary)), style.Margin(2, 0, 0, 0), style.NoShrink(true))
+				foundationText(foundationCopy(locale, "StatusVsAccentNote"), uitheme.TextCaption, foundationSecondary).Style(style.Grow(1), style.MinWidth(0))
 			})
-			s.documentExample(c, documentExampleOptions{
+			s.documentExample(documentExampleOptions{
 				ID:    "foundation-accent-tones",
-				Label: foundationCopy(c.Locale(), "AccentTonesTitle"),
+				Label: foundationCopy(locale, "AccentTonesTitle"),
 				Code:  foundationAccentTonesCode,
 				Preview: func() {
-					tok := uitheme.TokensOf(c)
 					tones := []foundationToneSpecimen{
-						{"brand", "AccentBrand", tok.Accent.Brand},
-						{"blue", "AccentBlue", tok.Accent.Blue},
-						{"indigo", "AccentIndigo", tok.Accent.Indigo},
-						{"purple", "AccentPurple", tok.Accent.Purple},
-						{"teal", "AccentTeal", tok.Accent.Teal},
-						{"green", "AccentGreen", tok.Accent.Green},
-						{"amber", "AccentAmber", tok.Accent.Amber},
-						{"rose", "AccentRose", tok.Accent.Rose},
+						{"brand", "AccentBrand", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Brand }},
+						{"blue", "AccentBlue", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Blue }},
+						{"indigo", "AccentIndigo", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Indigo }},
+						{"purple", "AccentPurple", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Purple }},
+						{"teal", "AccentTeal", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Teal }},
+						{"green", "AccentGreen", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Green }},
+						{"amber", "AccentAmber", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Amber }},
+						{"rose", "AccentRose", func(tok *uitheme.Tokens) uitheme.Tone { return tok.Accent.Rose }},
 					}
-					renderToneSpecimenList(c, tok, tones)
+					renderToneSpecimenList(tones)
 				},
 			})
 		}},
-		{ID: "live-catalog", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "LiveCatalogMeaning")), uitheme.TextBody)
-			owner := ui.Column(c).FillWidth()
+		{ID: "live-catalog", Title: foundationCopy(s.locale, "LiveCatalogTitle"), Body: func(width float32) {
+			locale := ui.Current().Locale()
+			ui.Text(foundationCopy(locale, "LiveCatalogMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			owner := ui.Column().Style(style.Width(style.Fill))
 			group := s.designFoundationDemo().ensureCatalogGroup()
-			receipt := ui.Local(owner, "foundation-catalog-copied", func() foundationCopyReceipt { return foundationCopyReceipt{} })
-			cache := ui.Local(owner, "foundation-catalog-cache", func() foundationCatalogCache { return foundationCatalogCache{} })
+			copyToken, feedback := foundationClipboard(locale, true)
+			options := s.foundationOptions()
 			owner.Children(func() {
-				s.documentExample(c, documentExampleOptions{
-					ID:    "foundation-live-catalog",
-					Label: foundationCopy(c.Locale(), "LiveCatalogTitle"),
-					Code:  foundationLiveCatalogCode,
-					Preview: func() {
-						cache.ensure(s.Appearance)
-						activeSpecs := cache.activeSpecs
-						lightSpecs := cache.lightSpecs
-						darkSpecs := cache.darkSpecs
-						blackSpecs := cache.blackSpecs
-						tok := uitheme.TokensOf(c)
-
-						ui.Column(c).FillWidth().Gap(uitheme.SpaceTight).Children(func() {
-							// Accessible toggle group filter bar directly above token rows.
-							groups := []struct{ id, key string }{
-								{string(uitheme.GroupSurface), "GroupSurface"},
-								{string(uitheme.GroupBorder), "GroupBorder"},
-								{string(uitheme.GroupText), "GroupText"},
-								{string(uitheme.GroupDisabled), "GroupDisabled"},
-								{string(uitheme.GroupBrand), "GroupBrand"},
-								{string(uitheme.GroupAction), "GroupAction"},
-								{string(uitheme.GroupStatus), "GroupStatus"},
-								{string(uitheme.GroupAccent), "GroupAccent"},
-								{string(uitheme.GroupFocus), "GroupFocus"},
-								{string(uitheme.GroupSelection), "GroupSelection"},
-								{string(uitheme.GroupChart), "GroupChart"},
-								{string(uitheme.GroupDiff), "GroupDiff"},
-								{string(uitheme.GroupProgress), "GroupProgress"},
-								{"all", "GroupAll"},
-							}
-							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).AlignItems(ui.Center).Children(func() {
-								for _, item := range groups {
-									c.Key("grp-" + item.id)
-									selected := *group == item.id
-									button.ToggleButton(c, &selected, foundationCopy(c.Locale(), item.key), button.Options{
-										Style: button.Style{Size: button.Small},
-									}).OnChange(func() { *group = item.id })
-								}
-							})
-							ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Children(func() {
-								c.Key("catalog-hc")
-								button.ToggleButton(c, &s.HighContrast, foundationCopy(c.Locale(), "HighContrast"), button.Options{
-									Style: button.Style{Size: button.Small},
-								}).OnChange(func() { s.setHighContrast(s.HighContrast) })
-								c.Key("catalog-hcd")
-								button.ToggleButton(c, &s.HighContrastDiff, foundationCopy(c.Locale(), "HighContrastDiff"), button.Options{
-									Style: button.Style{Size: button.Small},
-								}).OnChange(func() { s.setHighContrastDiff(s.HighContrastDiff) })
-								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "HighContrastHint")), uitheme.TextCaption).TextColor(tok.Text.Tertiary)
-							})
-							ui.Column(c).FillWidth().Gap(uitheme.SpaceInline).Children(func() {
-								for i, spec := range activeSpecs {
-									if *group != "all" && string(spec.Group) != *group {
-										continue
-									}
-									c.Key(spec.Name)
-									hexActive := uitheme.FormatHex(spec.Color)
-									hexL := uitheme.FormatHex(lightSpecs[i].Color)
-									hexD := uitheme.FormatHex(darkSpecs[i].Color)
-									hexB := uitheme.FormatHex(blackSpecs[i].Color)
-
-									row := ui.Button(c, "").FillWidth().Padding(uitheme.SpaceTight, uitheme.SpaceControl).Radius(uitheme.TokensOf(c).Radius.Control).
-										Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Subtle).
-										Label(spec.Name + " " + spec.GoExpr + " " + hexActive).
-										Tooltip(spec.GoExpr + " (" + hexActive + ")").
-										OnClick(func() {
-											val := spec.GoExpr + " // " + hexActive
-											c.WriteClipboardThen(val, func(err error) {
-												if err == nil {
-													*receipt = foundationCopyReceipt{value: val, failed: false}
-												} else {
-													*receipt = foundationCopyReceipt{value: "", failed: true}
-												}
-											})
-										})
-									if row.Hovered() && !row.Pressed() {
-										row.Background(tok.Surface.Hover)
-									}
-									row.Children(func() {
-										ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-											ui.Row(c).Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
-												swatch := ui.Box(c).Size(24, 24).Radius(uitheme.TokensOf(c).Radius.Small)
-												if spec.IsStroke {
-													swatch.Background(tok.Surface.Canvas).Border(uitheme.BorderWidthStrong, spec.Color)
-												} else {
-													swatch.Background(spec.Color).Border(uitheme.BorderWidthBase, tok.Border.Control)
-												}
-												ui.Column(c).Gap(uitheme.SpaceHairline).AlignItems(ui.Start).Children(func() {
-													uitheme.TokensOf(c).Typography.Apply(ui.Text(c, spec.Name), uitheme.TextLabel).TextColor(tok.Text.Primary)
-													uitheme.TokensOf(c).Typography.Apply(ui.Text(c, spec.GoExpr), uitheme.TextMono).TextColor(tok.Text.Secondary)
-												})
-											})
-											ui.Row(c).Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
-												uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("L %s · D %s · B %s", hexL, hexD, hexB)), uitheme.TextMono).TextColor(tok.Text.Tertiary)
-												if spec.Contrast != uitheme.ContrastUnchecked {
-													ratio := uitheme.ContrastRatio(spec.Color, spec.Against)
-													badgeTone := tok.Status.Success
-													if ratio < spec.Contrast.MinRatio() {
-														badgeTone = tok.Status.Danger
-													}
-													grade := uitheme.ContrastGradeFor(ratio, spec.Contrast)
-													badgeLabel := fmt.Sprintf("%.1f:1 %s", ratio, grade)
-													if spec.AgainstName != "" {
-														badgeLabel += " · vs " + spec.AgainstName
-													}
-													uitheme.TokensOf(c).ApplyToneSurface(ui.Box(c).Padding(uitheme.SpaceHairline, uitheme.SpaceInline), badgeTone, false).Children(func() {
-														uitheme.TokensOf(c).Typography.Apply(ui.Text(c, badgeLabel), uitheme.TextMono).TextColor(badgeTone.Text)
-													})
-												}
-											})
-										})
-									})
-								}
-							})
-						})
-					},
-					Feedback: func() {
-						tok := uitheme.TokensOf(c)
-						switch {
-						case receipt.failed:
-							uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "CopyFailed")), uitheme.TextCaption).TextColor(tok.Status.Danger.Text)
-						case receipt.value != "":
-							uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "CopiedToken")+": "+receipt.value), uitheme.TextCode).TextColor(tok.Status.Success.Text)
-						default:
-							uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "CopyHint")), uitheme.TextCaption).TextColor(tok.Text.Tertiary)
-						}
-					},
+				s.documentExample(documentExampleOptions{
+					ID:       "foundation-live-catalog",
+					Label:    foundationCopy(locale, "LiveCatalogTitle"),
+					Code:     foundationLiveCatalogCode,
+					Preview:  func() { foundationCatalog(locale, group, options, s.setHighContrast, s.setHighContrastDiff, copyToken) },
+					Feedback: feedback,
 				})
 			})
 		}},
-		{ID: "chart-series", Title: foundationCopy(s.locale, "ChartSeriesTitle"), Body: func(c *ui.Context, width float32) {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ChartSeriesMeaning")), uitheme.TextBody)
-			s.documentExample(c, documentExampleOptions{
+		{ID: "chart-series", Title: foundationCopy(s.locale, "ChartSeriesTitle"), Body: func(width float32) {
+			locale := ui.Current().Locale()
+			ui.Text(foundationCopy(locale, "ChartSeriesMeaning")).Style(uitheme.TextRoleStyle(uitheme.TextBody))
+			s.documentExample(documentExampleOptions{
 				ID:    "foundation-chart-series",
-				Label: foundationCopy(c.Locale(), "ChartSeriesTitle"),
+				Label: foundationCopy(locale, "ChartSeriesTitle"),
 				Code:  foundationChartSeriesCode,
 				Preview: func() {
-					tok := uitheme.TokensOf(c)
 					names := [8]string{"Sky", "Mint", "Clay", "Amber", "Lavender", "Coral", "Teal", "Lime"}
-					ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceTight).Children(func() {
-						for i, col := range tok.Chart.Series {
-							c.Key(names[i])
-							// Measure against Surface.Base (the card face this swatch sits on).
-							ratio := uitheme.ContrastRatio(col, tok.Surface.Base)
-							grade := uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireNonText)
-							tok.ApplyPanel(ui.Column(c).MinWidth(138).Padding(uitheme.SpaceTight, uitheme.SpaceControl).Gap(uitheme.SpaceMicro)).Children(func() {
-								ui.Box(c).FillWidth().Height(14).Radius(uitheme.TokensOf(c).Radius.Small).Background(col)
-								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("[%d] %s", i, names[i])), uitheme.TextLabel).TextColor(tok.Text.Primary)
-								uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s · %.1f:1 %s", uitheme.FormatHex(col), ratio, grade)), uitheme.TextMono).TextColor(tok.Text.Tertiary)
+					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceTight)).Children(func() {
+						tokens := uitheme.TokensOf()
+						for i, name := range names {
+							ui.Column().Key(name).Style(foundationPanel(), style.MinWidth(138), style.Padding(uitheme.SpaceTight, uitheme.SpaceControl), style.Gap(uitheme.SpaceMicro)).Children(func() {
+								ui.Box().Style(style.Width(style.Fill), style.Height(14), uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
+									return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
+								}))
+								foundationText(fmt.Sprintf("[%d] %s", i, name), uitheme.TextLabel, foundationPrimary)
+								foundationText(func() string {
+									tok := tokens.Get()
+									col := tok.Chart.Series[i]
+									ratio := uitheme.ContrastRatio(col, tok.Surface.Base)
+									return fmt.Sprintf("%s · %.1f:1 %s", uitheme.FormatHex(col), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireNonText))
+								}, uitheme.TextMono, foundationTertiary)
 							})
 						}
 					})
@@ -278,115 +166,155 @@ func (s *State) foundationColorSystemSections() []documentReadingSection {
 }
 
 type foundationToneSpecimen struct {
-	id      string
-	nameKey string
-	tone    uitheme.Tone
+	id, nameKey string
+	tone        func(*uitheme.Tokens) uitheme.Tone
 }
 
-func renderToneSpecimenList(c *ui.Context, tok uitheme.Tokens, tones []foundationToneSpecimen) {
-	ui.Column(c).FillWidth().Gap(uitheme.SpaceTight).Children(func() {
+func renderToneSpecimenList(tones []foundationToneSpecimen) {
+	locale := ui.Current().Locale()
+	tokens := uitheme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceTight)).Children(func() {
 		for _, item := range tones {
-			c.Key(item.id)
-			// Pills sit inside an ApplyPanel card whose backing surface is Surface.Base.
-			quietBg := uitheme.Composite(item.tone.Surface, tok.Surface.Base)
-			textRatio := uitheme.ContrastRatio(item.tone.Text, quietBg)
-			fillRatio := uitheme.ContrastRatio(item.tone.OnFill, item.tone.Fill)
-			tok.ApplyPanel(ui.Row(c).FillWidth().Wrap().Padding(uitheme.SpaceControl).Gap(uitheme.SpaceControl).AlignItems(ui.Center).Justify(ui.SpaceBetween)).Children(func() {
-				ui.Row(c).Wrap().Gap(uitheme.SpaceTight).AlignItems(ui.Center).Children(func() {
-					// Quiet semantic pill
-					uitheme.TokensOf(c).ApplyToneSurface(ui.Row(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).Gap(uitheme.SpaceInline).AlignItems(ui.Center), item.tone, false).Children(func() {
-						ui.Box(c).Size(8, 8).Radius(uitheme.RadiusPill).Background(item.tone.Mark)
-						uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), item.nameKey)), uitheme.TextLabel).TextColor(item.tone.Text)
+			ui.Row().Key(item.id).Style(foundationPanel(), style.Width(style.Fill), style.Wrap(true), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceControl), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(uitheme.SpaceTight), style.Align(style.Center)).Children(func() {
+					pill := func(solid bool) ui.Element {
+						return ui.Row().Style(style.Padding(uitheme.SpaceMicro, uitheme.SpaceTight), style.Gap(uitheme.SpaceInline), style.Align(style.Center), uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
+							return tok.ToneSurfaceStyle(item.tone(tok), solid)
+						}))
+					}
+					pill(false).Children(func() {
+						ui.Box().Style(style.Width(8), style.Height(8), style.Radius(uitheme.RadiusPill), style.Background(uitheme.Color(func(tok *uitheme.Tokens) style.Color { return item.tone(tok).Mark })))
+						ui.Text(foundationCopy(locale, item.nameKey)).Style(uitheme.TextRoleStyle(uitheme.TextLabel))
 					})
-					// Solid high-emphasis pill
-					uitheme.TokensOf(c).ApplyToneSurface(ui.Row(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).AlignItems(ui.Center), item.tone, true).Children(func() {
-						uitheme.TokensOf(c).Typography.Apply(ui.Text(c, foundationCopy(c.Locale(), "ToneSolid")), uitheme.TextCaption).FontWeight(500).TextColor(item.tone.OnFill)
+					pill(true).Children(func() {
+						ui.Text(foundationCopy(locale, "ToneSolid")).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium))
 					})
 				})
-				ui.Row(c).Wrap().Gap(uitheme.SpaceControl).AlignItems(ui.Center).Children(func() {
-					uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("Text %s · %.1f:1 %s", uitheme.FormatHex(item.tone.Text), textRatio, uitheme.ContrastGradeFor(textRatio, uitheme.ContrastRequireText))), uitheme.TextMono).TextColor(tok.Text.Secondary)
-					uitheme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("Fill %s · %.1f:1 %s", uitheme.FormatHex(item.tone.Fill), fillRatio, uitheme.ContrastGradeFor(fillRatio, uitheme.ContrastRequireText))), uitheme.TextMono).TextColor(tok.Text.Tertiary)
+				ui.Row().Style(style.Wrap(true), style.Gap(uitheme.SpaceControl), style.Align(style.Center)).Children(func() {
+					foundationText(func() string {
+						tok := tokens.Get()
+						tone := item.tone(tok)
+						bg := uitheme.Composite(tone.Surface, tok.Surface.Base)
+						ratio := uitheme.ContrastRatio(tone.Text, bg)
+						return fmt.Sprintf("Text %s · %.1f:1 %s", uitheme.FormatHex(tone.Text), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireText))
+					}, uitheme.TextMono, foundationSecondary)
+					foundationText(func() string {
+						tone := item.tone(tokens.Get())
+						ratio := uitheme.ContrastRatio(tone.OnFill, tone.Fill)
+						return fmt.Sprintf("Fill %s · %.1f:1 %s", uitheme.FormatHex(tone.Fill), ratio, uitheme.ContrastGradeFor(ratio, uitheme.ContrastRequireText))
+					}, uitheme.TextMono, foundationTertiary)
 				})
 			})
 		}
 	})
 }
 
-func renderAppearanceMiniature(c *ui.Context, tok uitheme.Tokens, title, description string) {
-	ui.Column(c).Grow(1).MinWidth(210).MaxWidthPercent(100).Padding(uitheme.SpaceControl).Gap(uitheme.SpaceTight).
-		Radius(uitheme.TokensOf(c).Radius.Panel).Background(tok.Surface.Canvas).Border(uitheme.BorderWidthBase, tok.Border.Base).Children(func() {
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, title), uitheme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, uitheme.FormatHex(tok.Surface.Canvas)), uitheme.TextMono).TextColor(tok.Text.Tertiary)
+func renderAppearanceMiniature(mode uitheme.AppearanceMode, current func() *uitheme.Tokens, title, description string) {
+	// These three comparison cards always show the default light, dark and black palettes.
+	face := func(resolve func(*uitheme.Tokens) style.Attr) style.Attr {
+		return style.Dynamic(func() style.Attr { return resolve(current()) })
+	}
+	ui.Column().Key(string(mode)).Style(style.Grow(1), style.MinWidth(210), style.MaxWidth(style.Percent(100)), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceTight),
+		face(func(t *uitheme.Tokens) style.Attr {
+			return style.Of(style.Radius(t.Radius.Panel), style.Background(t.Surface.Canvas), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(t.Border.Base))
+		})).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
+			ui.Text(title).Style(uitheme.TextRoleStyle(uitheme.TextLabel), style.FontWeight(style.Semibold), style.TextColor(func() style.Color { return current().Text.Primary }))
+			ui.Text(func() string { return uitheme.FormatHex(current().Surface.Canvas) }).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(func() style.Color { return current().Text.Tertiary }))
 		})
-		uitheme.TokensOf(c).Typography.Apply(ui.Text(c, description), uitheme.TextCaption).TextColor(tok.Text.Secondary)
-		// Base panel + Inset well specimen
-		ui.Column(c).FillWidth().Padding(uitheme.SpaceTight).Gap(uitheme.SpaceInline).
-			Radius(uitheme.TokensOf(c).Radius.Card).Background(tok.Surface.Base).Border(uitheme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Base · "+uitheme.FormatHex(tok.Surface.Base)), uitheme.TextMono).TextColor(tok.Text.Secondary)
-			ui.Box(c).FillWidth().Padding(uitheme.SpaceMicro, uitheme.SpaceTight).
-				Radius(uitheme.TokensOf(c).Radius.Small).Background(tok.Surface.Inset).Border(uitheme.BorderWidthBase, tok.Border.Control).Children(func() {
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Inset · "+uitheme.FormatHex(tok.Surface.Inset)), uitheme.TextMono).TextColor(tok.Text.Tertiary)
-			})
-		})
-		// Action + status chips
-		ui.Row(c).FillWidth().Wrap().Gap(uitheme.SpaceInline).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).Radius(uitheme.TokensOf(c).Radius.Control).Background(tok.Action.Primary).Children(func() {
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Primary"), uitheme.TextCaption).FontWeight(500).TextColor(tok.Action.OnPrimary)
-			})
-			ui.Box(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).Radius(uitheme.TokensOf(c).Radius.Control).
-				Background(tok.Status.Success.Surface).Border(uitheme.BorderWidthBase, tok.Status.Success.Border).Children(func() {
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "OK"), uitheme.TextCaption).TextColor(tok.Status.Success.Text)
-			})
-			ui.Box(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).Radius(uitheme.TokensOf(c).Radius.Control).
-				Background(tok.Status.Warning.Surface).Border(uitheme.BorderWidthBase, tok.Status.Warning.Border).Children(func() {
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Warn"), uitheme.TextCaption).TextColor(tok.Status.Warning.Text)
-			})
-			ui.Box(c).Padding(uitheme.SpaceMicro, uitheme.SpaceTight).Radius(uitheme.TokensOf(c).Radius.Control).
-				Background(tok.Status.Danger.Surface).Border(uitheme.BorderWidthBase, tok.Status.Danger.Border).Children(func() {
-				uitheme.TokensOf(c).Typography.Apply(ui.Text(c, "Risk"), uitheme.TextCaption).TextColor(tok.Status.Danger.Text)
+		ui.Text(description).Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.TextColor(func() style.Color { return current().Text.Secondary }))
+		ui.Column().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceTight), style.Gap(uitheme.SpaceInline), face(func(t *uitheme.Tokens) style.Attr {
+			return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Base), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
+		})).Children(func() {
+			ui.Text(func() string { return "Base · " + uitheme.FormatHex(current().Surface.Base) }).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(func() style.Color { return current().Text.Secondary }))
+			ui.Box().Style(style.Width(style.Fill), style.Padding(uitheme.SpaceMicro, uitheme.SpaceTight), face(func(t *uitheme.Tokens) style.Attr {
+				return style.Of(style.Radius(t.Radius.Small), style.Background(t.Surface.Inset), style.BorderWidth(uitheme.BorderWidthBase), style.BorderColor(t.Border.Control))
+			})).Children(func() {
+				ui.Text(func() string { return "Inset · " + uitheme.FormatHex(current().Surface.Inset) }).Style(uitheme.TextRoleStyle(uitheme.TextMono), style.TextColor(func() style.Color { return current().Text.Tertiary }))
 			})
 		})
-		// Focus & brand bar
-		ui.Row(c).FillWidth().Gap(uitheme.SpaceInline).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(12, 12).Radius(uitheme.RadiusPill).Background(tok.Brand.Primary)
-			ui.Box(c).Grow(1).Height(4).Radius(uitheme.TokensOf(c).Radius.Micro).Background(tok.Focus.Ring)
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(uitheme.SpaceInline), style.Align(style.Center)).Children(func() {
+			ui.Box().Style(style.Padding(uitheme.SpaceMicro, uitheme.SpaceTight), face(func(t *uitheme.Tokens) style.Attr {
+				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Action.Primary), style.TextColor(t.Action.OnPrimary))
+			})).Children(func() {
+				ui.Text("Primary").Style(uitheme.TextRoleStyle(uitheme.TextCaption), style.FontWeight(style.Medium))
+			})
+			for _, chip := range []struct {
+				name string
+				tone func(*uitheme.Tokens) uitheme.Tone
+			}{
+				{"OK", func(t *uitheme.Tokens) uitheme.Tone { return t.Status.Success }},
+				{"Warn", func(t *uitheme.Tokens) uitheme.Tone { return t.Status.Warning }},
+				{"Risk", func(t *uitheme.Tokens) uitheme.Tone { return t.Status.Danger }},
+			} {
+				ui.Box().Style(style.Padding(uitheme.SpaceMicro, uitheme.SpaceTight), face(func(t *uitheme.Tokens) style.Attr {
+					return style.Of(t.ToneSurfaceStyle(chip.tone(t), false), style.Radius(t.Radius.Control))
+				})).Children(func() { ui.Text(chip.name).Style(uitheme.TextRoleStyle(uitheme.TextCaption)) })
+			}
+		})
+		ui.Row().Style(style.Width(style.Fill), style.Gap(uitheme.SpaceInline), style.Align(style.Center)).Children(func() {
+			ui.Box().Style(style.Width(12), style.Height(12), style.Radius(uitheme.RadiusPill), style.Background(func() style.Color { return current().Brand.Primary }))
+			ui.Box().Style(style.Grow(1), style.Height(4), face(func(t *uitheme.Tokens) style.Attr {
+				return style.Of(style.Radius(t.Radius.Micro), style.Background(t.Focus.Ring))
+			}))
 		})
 	})
 }
 
-const foundationThreeModesCode = `// Resolve semantic tokens live for any appearance without hardcoding hex values.
-light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
+const foundationThreeModesCode = `light := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Tokens()
 dark  := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Tokens()
 black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Tokens()
-_ = []ui.Color{light.Surface.Base, dark.Surface.Base, black.Surface.Base}`
-
-const foundationStatusTonesCode = `tok := theme.TokensFor(c.Theme())
-theme.TokensOf(c).ApplyToneSurface(ui.Row(c).Padding(theme.SpaceMicro, theme.SpaceTight), tok.Status.Success, false).Children(func() {
-    theme.TokensOf(c).Typography.Apply(ui.Text(c, "Healthy"),theme.TextLabel).TextColor(tok.Status.Success.Text)
-})
-theme.TokensOf(c).ApplyToneSurface(ui.Row(c).Padding(theme.SpaceMicro, theme.SpaceTight), tok.Status.Danger, true).Children(func() {
-    theme.TokensOf(c).Typography.Apply(ui.Text(c, "Breach"),theme.TextCaption).TextColor(tok.Status.Danger.OnFill)
-})`
-
-const foundationAccentTonesCode = `tok := theme.TokensFor(c.Theme())
-theme.TokensOf(c).ApplyToneSurface(ui.Row(c).Padding(theme.SpaceMicro, theme.SpaceTight), tok.Accent.Purple, false).Children(func() {
-    theme.TokensOf(c).Typography.Apply(ui.Text(c, "Reasoning"),theme.TextLabel).TextColor(tok.Accent.Purple.Text)
-})
-theme.TokensOf(c).ApplyToneInteractive(ui.Row(c).Padding(theme.SpaceMicro, theme.SpaceTight), tok.Accent.Teal, false, true, false).Children(func() {
-    theme.TokensOf(c).Typography.Apply(ui.Text(c, "Streaming"),theme.TextLabel).TextColor(tok.Accent.Teal.Text)
-})`
-
-const foundationLiveCatalogCode = `// Enumerate every semantic token from the adopted appearance and verify WCAG ratios live.
-for _, spec := range appearance.Catalog() {
-    if spec.Contrast != theme.ContrastUnchecked {
-        ratio := theme.ContrastRatio(spec.Color, spec.Against)
-        _ = theme.ContrastGradeFor(ratio, spec.Contrast)
+ui.Row().Style(style.Gap(theme.SpaceInline)).Children(func() {
+    for _, tokens := range []*theme.Tokens{&light, &dark, &black} {
+        ui.Box().Style(style.Width(48), style.Height(32), style.Background(tokens.Surface.Base),
+            style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tokens.Border.Base))
     }
-}`
+})`
 
-const foundationChartSeriesCode = `tok := theme.TokensFor(c.Theme())
-for i, color := range tok.Chart.Series {
-    c.Key(i)
-    ui.Box(c).Size(24, 12).Radius(theme.TokensOf(c).Radius.Small).Background(color)
+const foundationStatusTonesCode = `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+    theme.Style(func(tok *theme.Tokens) style.Attr {
+        return tok.ToneSurfaceStyle(tok.Status.Success, false)
+    })).Children(func() {
+    ui.Text("Healthy").Style(theme.TextRoleStyle(theme.TextLabel))
+})
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+    theme.Style(func(tok *theme.Tokens) style.Attr {
+        return tok.ToneSurfaceStyle(tok.Status.Danger, true)
+    })).Children(func() {
+    ui.Text("Breach").Style(theme.TextRoleStyle(theme.TextCaption))
+})`
+
+const foundationAccentTonesCode = `ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+    theme.Style(func(tok *theme.Tokens) style.Attr {
+        return tok.ToneSurfaceStyle(tok.Accent.Purple, false)
+    })).Children(func() {
+    ui.Text("Reasoning").Style(theme.TextRoleStyle(theme.TextLabel))
+})
+ui.Row().Style(style.Padding(theme.SpaceMicro, theme.SpaceTight),
+    theme.Style(func(tok *theme.Tokens) style.Attr {
+        return tok.ToneInteractiveStateStyle(tok.Accent.Teal, false, true, false)
+    })).Children(func() {
+    ui.Text("Streaming").Style(theme.TextRoleStyle(theme.TextLabel))
+})`
+
+const foundationLiveCatalogCode = `// Check the contrast of each token against its assigned surface.
+tokens := theme.TokensOf()
+catalog := ui.NewMemoFunc(func() []theme.TokenSpec { return tokens.Get().Catalog() }, nil)
+ui.Column().Style(style.Gap(theme.SpaceInline)).Children(func() {
+    for i := range catalog.Peek() {
+        ui.Show(func() bool { return catalog.Get()[i].Contrast != theme.ContrastUnchecked }, func() {
+            ui.Text(func() string {
+                spec := catalog.Get()[i]
+                ratio := theme.ContrastRatio(spec.Color, spec.Against)
+                return spec.Name + " · " + theme.ContrastGradeFor(ratio, spec.Contrast)
+            }).Style(theme.TextRoleStyle(theme.TextMono))
+        })
+    }
+})`
+
+const foundationChartSeriesCode = `tokens := theme.TokensOf()
+for i := range tokens.Peek().Chart.Series {
+    ui.Box().Style(style.Width(24), style.Height(12), theme.Style(func(tok *theme.Tokens) style.Attr {
+        return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Chart.Series[i]))
+    }))
 }`

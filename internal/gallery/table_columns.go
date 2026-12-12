@@ -16,18 +16,19 @@ func (f *tableFamily) columnsDemo(preview, module bool) *tableDemo {
 	if *target == nil {
 		*target = newTableDemo()
 		(*target).Managed = true
-		(*target).Hidden = map[string]bool{}
 	}
 	return *target
 }
 
-func renderColumnMenu(c *ui.Context, d *tableDemo, catalog []ui.TableColumn) {
-	checked := make(map[string]*bool, len(catalog))
+func renderColumnMenu(d *tableDemo, catalog []ui.TableColumn) {
+	c := ui.Current()
+	checked := make(map[string]*ui.Signal[bool], len(catalog))
 	items := make([]menu.Entry, 0, len(catalog))
 	for _, col := range catalog {
 		id := col.ID
-		on := !d.Hidden[id]
-		checked[id] = &on
+		on := ui.NewSignal(!d.Hidden.PeekHas(id))
+		ui.Watch(func() bool { return d.Hidden.Has(id) }, func(hidden, _ bool) { on.Set(!hidden) })
+		checked[id] = on
 		required := id == "selection" || id == "name"
 		label := col.Title
 		if id == "selection" {
@@ -37,18 +38,18 @@ func renderColumnMenu(c *ui.Context, d *tableDemo, catalog []ui.TableColumn) {
 		if required {
 			description = tableCopy(c.Locale(), "RequiredColumn")
 		}
-		items = append(items, menu.Entry{ID: id, Label: label, Description: description, Checked: &on, Disabled: required, KeepOpen: true})
+		items = append(items, menu.Entry{ID: id, Label: label, Description: description, Checked: on, Disabled: required, KeepOpen: true})
 	}
-	c.Key("column-menu")
-	menu.DropdownMenu(c, &d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.Options{
+
+	menu.DropdownMenu(d.ColumnsOpen, []menu.MenuGroup{{ID: "fields", Items: items}, {ID: "defaults", Items: []menu.Entry{{ID: "restore-default-columns", Label: tableCopy(c.Locale(), "RestoreColumns"), KeepOpen: true}}}}, menu.Options{
 		Label: tableCopy(c.Locale(), "Columns"), Placement: menu.MenuBelowEnd,
 		Trigger: button.Options{Style: button.Style{Size: button.Small}},
 		OnAction: func(id string) {
 			// Consume the menu's updated bool; do not toggle it again.
 			if id == "restore-default-columns" {
-				d.Hidden = map[string]bool{} // Host defaults: all six fields visible.
+				d.Hidden.Clear() // Host defaults: all six fields visible.
 			} else if id != "selection" && id != "name" {
-				d.Hidden[id] = !*checked[id]
+				d.Hidden.Set(id, !checked[id].Peek())
 			}
 		},
 	})
@@ -60,35 +61,33 @@ func (s *State) tableColumnsSections() documentDetail {
 
 func tableColumnsCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 460, ID: "table-columns", Name: galleryText("zh-Hans", "catalog_table_columns_name"), ShortName: galleryText("zh-Hans", "catalog_table_columns_name"), Purpose: galleryText("zh-Hans", "catalog_table_columns_purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table_columns.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.tableColumnsSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.tableColumnsSections(), size.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.tableColumnsSections() }}
 }
 
-// columnSettingsUsage is inserted before the common ID-based native callbacks.
-// Keep the source declaration explicit; prose and whitespace are not patch keys.
-const columnSettingsUsage = `
-// Retain one table.ColumnLayout and hidden map[string]bool per table/window.
-// Initialize hidden once from host defaults, never on every render.
-catalog := columns
-columns = columnLayout.Project(&list.Columns, catalog, hidden)
-checked := map[string]*bool{}
-items := []menu.Entry{}
+// columnSettingsUsage shares the table builder with the plain presentation.
+const columnSettingsUsage = `var columnLayout table.ColumnLayout
+hidden := ui.NewSet[string]()
+columnsOpen := ui.NewSignal(false)
+catalog := columns[:]
+checked := map[string]*ui.Signal[bool]{}
+menuItems := []menu.Entry{}
 for _, col := range catalog {
-    on := !hidden[col.ID]
-    checked[col.ID] = &on
+    on := ui.NewSignal(true)
+    checked[col.ID] = on
     required := col.ID == "selection" || col.ID == "name"
     label, description := col.Title, ""
     if col.ID == "selection" { label = "Row selection" }
     if required { description = "Required, always visible" }
-    items = append(items, menu.Entry{
+    menuItems = append(menuItems, menu.Entry{
         ID: col.ID, Label: label, Description: description,
-        Checked: &on, Disabled: required, KeepOpen: true,
+        Checked: on, Disabled: required, KeepOpen: true,
     })
 }
-c.Key("column-menu")
-menu.DropdownMenu(c, &columnsOpen, []menu.MenuGroup{
-    {ID: "fields", Items: items},
+
+menu.DropdownMenu(columnsOpen, []menu.MenuGroup{
+    {ID: "fields", Items: menuItems},
     {ID: "defaults", Items: []menu.Entry{{
         ID: "restore-default-columns", Label: "Restore default visible columns", KeepOpen: true,
     }}},
@@ -97,18 +96,35 @@ menu.DropdownMenu(c, &columnsOpen, []menu.MenuGroup{
     Trigger: button.Options{Style: button.Style{Size: button.Small}},
     OnAction: func(id string) {
         if id == "restore-default-columns" {
-            hidden = maps.Clone(defaultHidden) // Host defaults; empty means all visible.
-            if hidden == nil { hidden = map[string]bool{} }
+            for _, on := range checked { on.Set(true) }
+            hidden.Clear()
         } else if id != "selection" && id != "name" {
-            hidden[id] = !*checked[id] // Consume the menu's edit, once.
+            hidden.Set(id, !checked[id].Peek())
         }
     },
 })
-if sort.Column != "" {
-    label := sort.Column
-    for _, col := range catalog { if col.ID == sort.Column { label = col.Title } }
-    direction := "Ascending"; if sort.Descending { direction = "Descending" }
-    if hidden[sort.Column] { label += " (hidden)" }
-    ui.Text(c, "Sorted by " + label + " · " + direction).Role(ui.RoleStatus)
-}
-`
+ui.Show(func() bool { return sort.Get().Column != "" }, func() {
+    ui.Text(func() string {
+        order := sort.Get()
+        label := order.Column
+        for _, col := range catalog { if col.ID == order.Column { label = col.Title } }
+        direction := "Ascending"
+        if order.Descending { direction = "Descending" }
+        if hidden.Has(order.Column) { label += " (hidden)" }
+        return "Sorted by " + label + " · " + direction
+    }).Role(ui.RoleStatus)
+})
+ui.WatchFunc(layout.Get, func(next, _ ui.TableLayout) {
+    columnLayout.Project(&next, catalog, nil)
+    layout.Set(next)
+}, ui.TableLayout.Equal)
+ui.DynamicOn(func() [len(columns)]bool {
+    var mask [len(columns)]bool
+    for i, col := range catalog { mask[i] = hidden.Has(col.ID) }
+    return mask
+}, func(mask [len(columns)]bool) {
+    omit := map[string]bool{}
+    for i, hide := range mask { if hide { omit[catalog[i].ID] = true } }
+    current := layout.Peek()
+    build(columnLayout.Project(&current, catalog, omit))
+})`

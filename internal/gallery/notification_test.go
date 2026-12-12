@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/notification"
 )
 
 func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
@@ -24,7 +25,7 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, width, 900)
+			tt := newGalleryTester(t, s.View, float32(width), 900)
 			if !tt.HasText(code) {
 				t.Fatalf("missing identity %s at %d", code, width)
 			}
@@ -54,7 +55,7 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Notification-06")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	if err := tt.Click("悬停时暂停"); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +64,7 @@ func TestNotificationGalleryGlobalViewportAndPageChange(t *testing.T) {
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
-	tt.Move(1, 890)
+	tt.MoveTo(ui.Point{X: 1, Y: 890})
 	tt.Advance(9 * time.Second)
 	if tt.HasText(noticeCopy("zh-Hans", "PauseBody")) {
 		t.Fatal("originating page change prevented expiration")
@@ -78,7 +79,7 @@ func TestNotificationGalleryStackClearStaysClickable(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation("#components/Notification-05")
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				tt.SetLocale(locale)
 				stackTitle := noticeCopy(locale, "StackTitle")
 				if err := tt.Click(noticeCopy(locale, "OpenStack")); err != nil {
@@ -117,39 +118,75 @@ func TestNotificationCollapsibleGalleryStageAndMorph(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Notification-07")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	if err := tt.Click(noticeCopy("zh-Hans", "FoldedOpenBatch")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(20, 20)
+	tt.MoveTo(ui.Point{X: 20, Y: 20})
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
 		t.Fatal("collapsible batch did not open front notice")
 	}
+	checkControls := func(want int) {
+		t.Helper()
+		var closeButtons []ui.Rect
+		for _, node := range tt.AccessAll() {
+			if node.Role != ui.RoleButton || node.Name != "关闭通知" {
+				continue
+			}
+			if node.Offscreen || node.Bounds.Empty() {
+				t.Fatalf("close button not visible: %+v", node)
+			}
+			for _, b := range closeButtons {
+				if !b.Intersect(node.Bounds).Empty() {
+					t.Fatalf("overlapping close buttons: %v and %v", b, node.Bounds)
+				}
+			}
+			closeButtons = append(closeButtons, node.Bounds)
+		}
+		if len(closeButtons) != want {
+			t.Fatalf("want %d visible close buttons, got %v", want, closeButtons)
+		}
+	}
+	checkControls(1)
 	// Tucked back notice controls remain hidden while folded; hovering expands them.
 	front, ok := tt.Find(noticeCopy("zh-Hans", "FoldedBillingTitle"))
 	if !ok {
 		t.Fatal("missing front notice")
 	}
-	tt.Move(front.X+20, front.Y+8)
+	tt.MoveTo(ui.Point{X: front.X + 20, Y: front.Y + 8})
 	tt.Advance(450 * time.Millisecond)
 	if !tt.HasText(noticeCopy("zh-Hans", "FoldedMemberTitle")) || !tt.HasText(noticeCopy("zh-Hans", "FoldedStorageTitle")) {
 		t.Fatal("hovering collapsible stack did not reveal older notices")
 	}
+	checkControls(3)
+	tt.MoveTo(ui.Point{X: 20, Y: 20})
+	tt.Advance(450 * time.Millisecond)
+	checkControls(1)
 	// Same-ID sync morph updates in place and survives navigation to another page.
 	if err := tt.Click(noticeCopy("zh-Hans", "FoldedSyncStart")); err != nil {
 		t.Fatal(err)
 	}
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncStartTitle")) {
+		t.Fatal("missing in-progress notice")
+	}
 	if err := tt.Click(noticeCopy("zh-Hans", "FoldedSyncFinish")); err != nil {
 		t.Fatal(err)
 	}
-	if !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) {
+	tt.Advance(400 * time.Millisecond)
+	if !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) || tt.HasText(noticeCopy("zh-Hans", "FoldedSyncStartTitle")) ||
+		!tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) || !tt.HasText(noticeCopy("zh-Hans", "FoldedStorageTitle")) {
 		t.Fatal("same-ID morph did not update collapsible stack notice")
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
-	if !s.NoticeFamily.Collapsible || !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) {
+	if !s.NoticeFamily.Collapsible.Peek() || !tt.HasText(noticeCopy("zh-Hans", "FoldedSyncDoneTitle")) {
 		t.Fatal("collapsible mode or active stack lost on page navigation")
+	}
+	mustClick(t, tt, noticeCopy("zh-Hans", "FoldedOpenArchive"))
+	if got := s.NoticeFamily.Forms[6].feedback.Peek(); got != noticeCopy("zh-Hans", "FoldedArchiveFeedback") {
+		t.Fatalf("updated notification action feedback = %q", got)
 	}
 }
 
@@ -158,13 +195,13 @@ func TestNotificationCollapsibleBillingExpiresAcrossPages(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Notification-07")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	if err := tt.Click(noticeCopy("zh-Hans", "FoldedOpenBatch")); err != nil {
 		t.Fatal(err)
 	}
 	s.RestoreBrowserLocation("#components/Notification-06")
 	tt.Frame()
-	tt.Move(1, 20)
+	tt.MoveTo(ui.Point{X: 1, Y: 20})
 	tt.Advance(15 * time.Second)
 	if !tt.HasText(noticeCopy("zh-Hans", "FoldedBillingTitle")) {
 		t.Fatal("billing notice should keep its longer lifetime across navigation")
@@ -175,5 +212,76 @@ func TestNotificationCollapsibleBillingExpiresAcrossPages(t *testing.T) {
 	}
 	if !strings.Contains(s.NoticeFamily.Forms[6].source(6, "en", false), "Duration: -1") {
 		t.Fatal("usage should retain persistent action example")
+	}
+}
+
+// Exercise a viewport mounted before any page or click has seeded the family.
+func TestNotificationViewportFollowsLivePlacement(t *testing.T) {
+	var f notificationFamily
+	tt := newGalleryTester(t, func() {
+		geometry := ui.NewMemo(func() noticeGeometry {
+			options := f.viewportOptions(browserToolbarHeight, 640, 800)
+			return noticeGeometry{options.Stack, options.Placement, options.Margin}
+		})
+		notification.NotificationViewportWithOptions(&f.Stack, notification.NotificationViewportOptions{
+			StackFunc:     func() notification.NotificationStackMode { return geometry.Get().stack },
+			PlacementFunc: func() notification.Placement { return geometry.Get().placement },
+			MarginFunc:    func() notification.NotificationInsets { return geometry.Get().margin },
+		})
+	}, 640, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	const title = "Pinned update"
+	f.Stack.Show(notification.Options{ID: "pinned", Title: title, Duration: -1})
+	check := func(bottom bool) {
+		t.Helper()
+		tt.Advance(time.Second)
+		b, ok := tt.Find(title)
+		if !ok || b.Y < browserToolbarHeight || (b.Y > 400) != bottom {
+			t.Fatalf("bottom=%t, notice present=%t bounds=%+v", bottom, ok, b)
+		}
+	}
+	check(false)
+	f.Collapsible.Set(true)
+	check(true)
+	f.TopEnd.Set(true)
+	check(false)
+	f.TopEnd.Set(false)
+	check(true)
+	f.Collapsible.Set(false)
+	check(false)
+	f.Stack.DismissAll()
+	tt.Advance(time.Second)
+	if tt.HasText(title) || galleryPending(tt) {
+		t.Fatal("clearing the last notification did not stop the viewport")
+	}
+}
+
+func TestNotificationPlacementControlsUpdateLiveStackAndCode(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Notification-07")
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	detail := s.notificationSections(6)
+	mustClick(t, tt, noticeCopy("en", "FoldedSyncStart"))
+	for _, top := range []bool{false, true, false} {
+		if top {
+			mustClick(t, tt, noticeCopy("en", "FoldedAnchorBottom"))
+		} else if s.NoticeFamily.TopEnd.Peek() {
+			mustClick(t, tt, noticeCopy("en", "FoldedAnchorTop"))
+		}
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
+		tt.Advance(time.Second)
+		bounds, ok := tt.Find(noticeCopy("en", "FoldedSyncStartTitle"))
+		if !ok || bounds.Y < browserToolbarHeight || (bounds.Y < 450) != top {
+			t.Fatalf("top=%t present=%t bounds=%+v", top, ok, bounds)
+		}
+		placement := "notification.NotificationBottomEnd"
+		if top {
+			placement = "notification.NotificationTopEnd"
+		}
+		if !strings.Contains(detail.resolveCode(), placement) {
+			t.Fatalf("copied code did not follow %s", placement)
+		}
 	}
 }

@@ -2,8 +2,8 @@ package gallery
 
 import (
 	"fmt"
-	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -11,19 +11,30 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func workingSettingGroup(c *ui.Context, label string, body func()) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Role(ui.RoleGroup).Label(label).Children(func() {
-		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(c.Theme().TextMuted)
+func workingSettingGroup(label string, body func()) {
+	tok := theme.TokensOf()
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8)).Role(ui.RoleGroup).Label(label).Children(func() {
+		ui.Text(label).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
 		body()
 	})
 }
 
-func workingChoice(c *ui.Context, label string, selected bool, choose func()) {
-	variant := button.Neutral
-	if selected {
-		variant = button.Primary
+func workingChoice[V bool | func() bool](label string, selected V, choose func()) ui.Element {
+	style := button.Style{Size: button.Small, Variant: button.Neutral}
+	switch v := any(selected).(type) {
+	case bool:
+		if v {
+			style.Variant = button.Primary
+		}
+	case func() bool:
+		style.VariantFunc = func() button.Variant {
+			if v() {
+				return button.Primary
+			}
+			return button.Neutral
+		}
 	}
-	button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(choose)
+	return button.Button(label, button.Options{Style: style}).OnClick(choose)
 }
 
 func workingAppearanceOptions(locale string) []picker.SelectOption {
@@ -34,78 +45,101 @@ func workingAppearanceOptions(locale string) []picker.SelectOption {
 	return choices
 }
 
-func (d *workingBarDemo) settings(c *ui.Context, index int) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-		independent := index == 10 || index == 12
+func (d *workingBarDemo) settings(index int) {
+	locale := ui.Current().Locale()
+	edits := d.edits()
+	toggle := func(key string, field *bool) {
+		checked := ui.NewSignal(*field)
+		checkbox.Checkbox(checked, checkbox.Options{Label: workCopy(locale, key)}).OnChange(func() {
+			*field = checked.Peek()
+			edits.Notify()
+		})
+	}
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {
 		title, labels := "ExecutionSettings", workingModeLabels[:4]
-		if index == 5 {
+		if workingHasReadings(index) {
 			labels = workingModeLabels
 		}
-		if independent {
+		if index == 10 || index == 12 {
 			title, labels = "PhaseSettings", []string{"Running", "Thinking", "Resting"}
 		}
-		workingSettingGroup(c, workCopy(c.Locale(), title), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
+		workingSettingGroup(workCopy(locale, title), func() {
+			ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
 				for mode, key := range labels {
-					c.Key(key)
-					workingChoice(c, workCopy(c.Locale(), key), !d.Empty && d.Mode == mode, func() { d.setMode(mode) })
+					workingChoice(workCopy(locale, key), func() bool {
+						edits.Get()
+						return !d.Empty && d.Mode == mode
+					}, func() { d.setMode(mode) }).Key(key)
 				}
 			})
 		})
-		if index == 5 {
-			workingSettingGroup(c, workCopy(c.Locale(), "ConnectionSettings"), func() {
-				ui.Row(c).Wrap().Gap(8).Children(func() {
-					for _, disconnected := range []bool{false, true} {
-						key := "Connected"
-						if disconnected {
-							key = "Disconnected"
-						}
-						c.Key(key)
-						workingChoice(c, workCopy(c.Locale(), key), d.Disconnected == disconnected, func() { d.Disconnected = disconnected })
+		if workingHasReadings(index) {
+			workingSettingGroup(workCopy(locale, "ConnectionSettings"), func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+					for disconnected, key := range []string{"Connected", "Disconnected"} {
+						offline := disconnected == 1
+						workingChoice(workCopy(locale, key), func() bool {
+							edits.Get()
+							return d.Disconnected == offline
+						}, func() {
+							d.Disconnected = offline
+							edits.Notify()
+						}).Key(key)
 					}
 				})
 			})
-			workingSettingGroup(c, workCopy(c.Locale(), "RoundSettings"), func() {
-				ui.Row(c).Wrap().Gap(8).Children(func() {
-					c.Key("empty")
-					workingChoice(c, workCopy(c.Locale(), "Empty"), d.Empty, func() { d.Empty = true })
-					c.Key("begin-round")
-					workingChoice(c, workCopy(c.Locale(), "BeginRound"), false, d.beginRound)
+			workingSettingGroup(workCopy(locale, "RoundSettings"), func() {
+				ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+					workingChoice(workCopy(locale, "Empty"), func() bool {
+						edits.Get()
+						return d.Empty
+					}, func() {
+						d.Empty = true
+						edits.Notify()
+					}).Key("empty")
+					workingChoice(workCopy(locale, "BeginRound"), false, d.beginRound).Key("begin-round")
+				})
+			})
+			label := workCopy(locale, "AppearanceSettings")
+			workingSettingGroup(label, func() {
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(300), s.MinWidth(0)).Children(func() {
+					activity := ui.NewSignal(d.Activity)
+					picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
+						Label: label,
+						OnChange: func() {
+							d.Activity = activity.Peek()
+							edits.Notify()
+						},
+					}).Key("activity-choice")
 				})
 			})
 		}
-		if workingHasReadings(index) {
-			workingSettingGroup(c, workCopy(c.Locale(), "AppearanceSettings"), func() {
-
-				ui.Column(c).FillWidth().MaxWidth(300).MinWidth(0).Children(func() {
-					c.Key("activity-choice")
-
-					picker.Select(c, &d.Activity, workingAppearanceOptions(c.Locale()), picker.SelectOptions{Label: workCopy(c.Locale(), "AppearanceSettings")})
-				})
-			})
-		}
-		ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-			checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: workCopy(c.Locale(), "ReduceMotion")})
+		ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
+			toggle("ReduceMotion", &d.Reduced)
 			if workingHasReadings(index) {
-				checkbox.Checkbox(c, &d.Live, checkbox.Options{Label: workCopy(c.Locale(), "AutoUpdate")})
+				toggle("AutoUpdate", &d.Live)
 			}
 		})
 		if workingHasReadings(index) {
-			c.Key("data-settings")
-			ui.Collapsible(c, workCopy(c.Locale(), "DataSettings"), &d.DataOpen, func() {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(12, 0, 0).Children(func() {
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.All, checkbox.Options{Label: workCopy(c.Locale(), "AllMetrics")})
-						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: workCopy(c.Locale(), "UnknownMetrics")})
+			if d.DataOpen == nil {
+				d.DataOpen = ui.NewSignal(false)
+			}
+			ui.Collapsible(workCopy(locale, "DataSettings"), d.DataOpen, func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Padding(12, 0, 0)).Children(func() {
+					ui.Row().Style(s.Wrap(true), s.Gap(16)).Children(func() {
+						toggle("AllMetrics", &d.All)
+						toggle("UnknownMetrics", &d.Unknown)
 					})
-					ui.Row(c).Wrap().Gap(8).Children(func() {
-						c.Key("update-readings")
-						button.Button(c, workCopy(c.Locale(), "UpdateReadings"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Updated = !d.Updated })
-						c.Key("reset-readings")
-						button.Button(c, workCopy(c.Locale(), "ResetReadings"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tick, d.Updated = 0, false; d.nextTick = time.Time{} })
+					ui.Row().Style(s.Wrap(true), s.Gap(8)).Children(func() {
+						opts := button.Options{Style: button.Style{Size: button.Small}}
+						button.Button(workCopy(locale, "UpdateReadings"), opts).Key("update-readings").OnClick(func() {
+							d.Updated = !d.Updated
+							edits.Notify()
+						})
+						button.Button(workCopy(locale, "ResetReadings"), opts).Key("reset-readings").OnClick(d.resetReadings)
 					})
 				})
-			})
+			}).Key("data-settings")
 		}
 	})
 }

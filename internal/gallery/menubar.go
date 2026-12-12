@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimenu "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
@@ -45,7 +44,7 @@ func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBar
 		menus[2].Groups = append(menus[2].Groups, uimenu.MenuGroup{ID: "lifecycle", Items: []uimenu.Entry{del}})
 	case 14:
 		check := entry("timestamps", "Timestamps")
-		check.Checked = &d.Checked
+		check.Checked = d.Checked
 		check.KeepOpen = true
 		blocked := entry("unavailable", "Unavailable")
 		blocked.Disabled = true
@@ -56,29 +55,28 @@ func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBar
 	return menus
 }
 
-func renderMenuBar(c *ui.Context, index int, d *menuDemo) {
+func renderMenuBar(index int, d *menuDemo) {
+	c := ui.Current()
 	menus := menuBarDemoMenus(c.Locale(), index, d)
 	invoke := func(id string) {
 		for _, m := range menus {
 			if label := menuIntentLabel(m.Groups, id); label != "" {
-				d.Last = label
+				d.Last.Set(label)
 				return
 			}
 		}
 	}
-	if !d.Disabled {
-		for _, menu := range menus {
-			if !menu.Disabled {
-				menuBindHints(c, menu.Groups, invoke)
-			}
+	bar := menubar.MenuBar(d.BarOpen, menus, menubar.Options{Label: menuCopy(c.Locale(), "BarLabel"), DisabledFunc: d.Disabled.Get, Width: 224, OnAction: invoke})
+	for _, m := range menus {
+		if !m.Disabled {
+			menuBindHints(bar, m.Groups, d, invoke)
 		}
 	}
-	menubar.MenuBar(c, &d.BarOpen, menus, menubar.Options{Label: menuCopy(c.Locale(), "BarLabel"), Disabled: d.Disabled, Width: 224, OnAction: invoke})
 }
 
 func buildMenuBarCode(language string, index int, d *menuDemo) string {
 	var b strings.Builder
-	b.WriteString("// Retain model.BarOpen (string) and model.Checked (bool) per window.\n// requestedAction handles intent; the host owns execution.\nc.Key(\"application-menu\")\nmenus := []menubar.MenuBarMenu{\n")
+	b.WriteString("// Initialize model.BarOpen with ui.NewSignal(\"\") and model.Checked with ui.NewSignal(false).\nmenus := []menubar.MenuBarMenu{\n")
 	menus := menuBarDemoMenus(language, index, d)
 	for _, m := range menus {
 		fmt.Fprintf(&b, "{ID: %q, Label: %q, Icon: %s, Disabled: %t, Groups: ", m.ID, m.Label, iconSource(m.Icon), m.Disabled)
@@ -87,8 +85,11 @@ func buildMenuBarCode(language string, index int, d *menuDemo) string {
 	}
 	b.WriteString("}\n")
 	if index != 14 {
-		fmt.Fprintf(&b, "if !%t {\n c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
+		b.WriteString("bar := ")
 	}
-	fmt.Fprintf(&b, "menubar.MenuBar(c, &model.BarOpen, menus, menubar.Options{\n Label: %q, Disabled: %t, Width: 224, OnAction: requestedAction,\n})", menuCopy(language, "BarLabel"), d.Disabled)
+	fmt.Fprintf(&b, "menubar.MenuBar(model.BarOpen, menus, menubar.Options{\n Label: %q, Disabled: %t, Width: 224, OnAction: requestedAction,\n})", menuCopy(language, "BarLabel"), d.Disabled.Get())
+	if index != 14 {
+		fmt.Fprintf(&b, "\nif !%t {\n bar.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n bar.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
+	}
 	return b.String()
 }

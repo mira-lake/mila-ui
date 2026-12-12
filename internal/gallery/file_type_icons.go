@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -11,25 +12,27 @@ import (
 )
 
 type fileTypeIconsDemo struct {
-	IconTint theme.Tint
+	IconTint *ui.Signal[theme.Tint]
 	TintEdit settings.SliderEdit
 }
 
-func renderIconTintSection(c *ui.Context, key string, edit *settings.SliderEdit, tint *theme.Tint) {
+func renderIconTintSection(key string, edit *settings.SliderEdit, tint *ui.Signal[theme.Tint]) {
+	c := ui.Current()
 	locale := c.Locale()
-	modCount := 0
-	if tint.IsSet() {
-		modCount = 1
-	}
-	settings.Section(c.Key(key), settings.SectionOptions{
-		Title:         galleryText(locale, "fileTreeIconTintSectionTitle"),
-		ModifiedCount: modCount,
-		OnReset:       func() { *tint = theme.Tint{} },
+	settings.Section(settings.SectionOptions{
+		Title: galleryText(locale, "fileTreeIconTintSectionTitle"),
+		ModifiedCountFunc: func() int {
+			if tint.Get().IsSet() {
+				return 1
+			}
+			return 0
+		},
+		OnReset: func() { tint.Set(theme.Tint{}) },
 	}, func(sc *settings.Scope) {
-		sc.TintRow(c.Key("tint-intensity"), edit, tint, settings.TintRowOptions{
+		sc.TintRow(edit, tint, settings.TintRowOptions{
 			Description: galleryText(locale, "fileTreeIconTintDesc"),
 		})
-	})
+	}).Key(key)
 }
 
 func formatTintCodeExpr(t theme.Tint) string {
@@ -49,14 +52,15 @@ func fileTypeCatalogEntry() CatalogEntry {
 		Topic:      "file-tree",
 		Guide:      "file-tree",
 		sourceFile: "file_type_icons.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, _ demoSize) { renderFileTypeIconsWithDemo(c, s.fileTypeIconsDemo()) },
+		render: func(s *State, _ demoSize) { renderFileTypeIcons() },
 		sections: func(s *State) documentDetail {
+			demo := s.fileTypeIconsDemo()
 			return documentDetail{
 				Stages: []documentStage{{
 					ID:          "icons",
 					Title:       galleryText(s.locale, "catalog_file_tree_icons_name"),
 					DirectStage: true,
-					Preview:     func(c *ui.Context, _ float32) { renderFileTypeIconsWithDemo(c, s.fileTypeIconsDemo()) },
+					Preview:     func(_ float32) { renderFileTypeIconsWithDemo(demo) },
 				}},
 			}
 		},
@@ -73,32 +77,34 @@ func (s *State) fileTypeIconsDemo() *fileTypeIconsDemo {
 	return &s.fileTypeIcons
 }
 
-func renderFileTypeIcons(c *ui.Context) {
-	renderFileTypeIconsWithDemo(c, nil)
+func renderFileTypeIcons() {
+	renderFileTypeIconsWithDemo(nil)
 }
 
-func renderFileTypeIconsWithDemo(c *ui.Context, demo *fileTypeIconsDemo) {
+func renderFileTypeIconsWithDemo(demo *fileTypeIconsDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	t := c.Theme()
-	preview := ui.Column(c).FillWidth().MaxWidth(812).AlignSelf(ui.Center).MinWidth(0).Gap(16)
+
+	preview := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(812), style.AlignSelf(style.Center), style.MinWidth(0), style.Gap(16))
+
 	if demo == nil {
-		demo = ui.Local(preview, "file-icon-tint", func() fileTypeIconsDemo {
-			return fileTypeIconsDemo{}
-		})
+		demo = &fileTypeIconsDemo{}
+	}
+	if demo.IconTint == nil {
+		demo.IconTint = ui.NewSignal(theme.Tint{})
 	}
 	preview.Children(func() {
-		iconTint := demo.TintEdit.PreviewTint(demo.IconTint)
-		tok := theme.TokensOf(c)
-		iconPalette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-
-		ui.Column(c).FillWidth().MaxWidth(520).Children(func() {
-			renderIconTintSection(c, "file-type-tint-section", &demo.TintEdit, &demo.IconTint)
+		tok := theme.TokensOf()
+		iconTint := ui.NewMemo(func() theme.Tint { return demo.TintEdit.PreviewTint(demo.IconTint.Get()) })
+		body := style.FontSize(func() float32 { return tok.Get().Typography.Body })
+		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520)).Children(func() {
+			renderIconTintSection("file-type-tint-section", &demo.TintEdit, demo.IconTint)
 		})
 
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, galleryText(locale, "fileTreeIconsFolders")).
-				FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(t.Text)
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Text(galleryText(locale, "fileTreeIconsFolders")).
+				Style(body, style.FontWeight(600), style.TextColor(style.Palette.Text))
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 				for _, folder := range []struct {
 					path, label string
 					open, muted bool
@@ -107,37 +113,35 @@ func renderFileTypeIconsWithDemo(c *ui.Context, demo *fileTypeIconsDemo) {
 					{path: "ui/composer/", label: "fileTreeIconsOpen", open: true},
 					{path: "node_modules/", label: "fileTreeIconsIgnored", muted: true},
 				} {
-					c.Key(folder.path)
-					ui.Row(c).Width(156).MaxWidthPercent(100).Padding(9, 10).
-						AlignItems(ui.Center).Gap(8).Radius(6).Background(t.Surface).Border(1, t.Border.Alpha(.45)).Children(func() {
-						folderTint := iconTint
+					ui.Row().Style(style.Width(156), style.MaxWidth(style.Percent(100)), style.Padding(9, 10), style.Align(style.Center), style.Gap(8), style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.45))).Children(func() {
 						if folder.muted {
-							folderTint = theme.TintPercent(0)
+							icons.DrawFolder(folder.open, 16, theme.TintPercent(0))
+						} else {
+							ui.DynamicOn(iconTint.Get, func(tint theme.Tint) { icons.DrawFolder(folder.open, 16, tint) })
 						}
-						iconPalette.DrawFolder(c, folder.open, 16, folderTint)
-						ui.Column(c).MinWidth(0).Gap(2).Children(func() {
-							ui.Text(c, folder.path).FontSize(theme.TokensOf(c).Typography.Body).TextColor(t.Text).SingleLine().Ellipsis("…")
-							ui.Text(c, galleryText(locale, folder.label)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
+						ui.Column().Style(style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(folder.path).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
+
+							ui.Text(galleryText(locale, folder.label)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
 						})
 					})
 				}
 			})
 		})
 
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, galleryText(locale, "fileTreeIconsFiles")).
-				FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(t.Text)
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			ui.Text(galleryText(locale, "fileTreeIconsFiles")).
+				Style(body, style.FontWeight(600), style.TextColor(style.Palette.Text))
+			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
 				for _, name := range []string{
 					"main.go", "go.mod", "script.py", "server.rs", "app.js", "app.tsx",
 					"deploy.sh", "schema.sql", "Dockerfile", "package.json", "config.yaml", ".gitignore",
 					"README.md", "index.html", "styles.css", "logo.svg", "backup.zip", "notes.txt", "data.unknown",
 				} {
-					c.Key(name)
-					ui.Row(c).Width(156).MaxWidthPercent(100).Height(34).Padding(0, 10).
-						AlignItems(ui.Center).Gap(8).Radius(6).Background(t.Surface).Border(1, t.Border.Alpha(.45)).Children(func() {
-						iconPalette.DrawFile(c, name, 16, iconTint)
-						ui.Text(c, name).FontSize(theme.TokensOf(c).Typography.Body).TextColor(t.Text).SingleLine().Ellipsis("…")
+					ui.Row().Style(style.Width(156), style.MaxWidth(style.Percent(100)), style.Height(34), style.Padding(0, 10), style.Align(style.Center), style.Gap(8), style.Radius(6), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.45))).Children(func() {
+						ui.DynamicOn(iconTint.Get, func(tint theme.Tint) { icons.DrawFileType(name, 16, tint) })
+
+						ui.Text(name).Style(body, style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"))
 					})
 				}
 			})

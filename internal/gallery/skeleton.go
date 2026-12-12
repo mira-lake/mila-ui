@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -22,16 +23,26 @@ func skeletonCatalogCopy(locale string, index int, field string) string {
 }
 
 type skeletonCodeKey struct {
-	Index  int
-	Locale string
-	Style  skeleton.Style
-	Loaded bool
+	Index           int
+	Locale          string
+	Animation       skeleton.Animation
+	Reduced, Loaded bool
 }
 
 type skeletonDemo struct {
-	Style  skeleton.Style
-	Loaded bool
-	code   exampleCodeCache[skeletonCodeKey]
+	// The host may specify the initial style before a demo is mounted.
+	Style           skeleton.Style
+	animation       *ui.Signal[skeleton.Animation]
+	reduced, loaded *ui.Signal[bool]
+	code            exampleCodeCache[skeletonCodeKey]
+}
+
+func (d *skeletonDemo) init() {
+	if d.animation == nil {
+		d.animation = ui.NewSignal(d.Style.Animation)
+		d.reduced = ui.NewSignal(d.Style.ReduceMotion)
+		d.loaded = ui.NewSignal(false)
+	}
 }
 
 type skeletonFamily struct{ Forms, Modules [8]skeletonDemo }
@@ -45,142 +56,150 @@ func newSkeletonFamily() skeletonFamily {
 	return f
 }
 
-func skeletonHeading(c *ui.Context, style skeleton.Style, width, height float32) {
-	skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: height, Radius: 4}).WidthPercent(width)
+func skeletonHeading(style skeleton.Style, width, height float32) {
+	skeleton.Block(skeleton.BlockOptions{Style: style, Height: height, Radius: 4}).Style(s.Width(s.Percent(width)))
 }
 
-func skeletonTextRows(c *ui.Context, style skeleton.Style, rows int) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
+func skeletonTextRows(style skeleton.Style, rows int) {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(20)).Children(func() {
 		for row := range rows {
-			c.Key(row)
-			ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				skeleton.Circle(c, 40, style)
-				ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(10).Children(func() {
-					skeletonHeading(c, style, 38, 12)
-					skeletonHeading(c, style, 82-float32(row)*6, 12)
+			ui.Row().Key(row).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center)).Children(func() {
+				skeleton.Circle(40, style)
+				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10)).Children(func() {
+					skeletonHeading(style, 38, 12)
+					skeletonHeading(style, 82-float32(row)*6, 12)
 				})
 			})
 		}
 	})
 }
 
-func skeletonTable(c *ui.Context, style skeleton.Style, rows int) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+func skeletonTable(style skeleton.Style, rows int) {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
 		for row := range rows + 1 {
-			c.Key(row)
-			ui.Row(c).FillWidth().MinWidth(0).Height(40).AlignItems(ui.Center).Gap(20).Children(func() {
+			ui.Row().Key(row).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Gap(20)).Children(func() {
 				for col, weight := range []float32{3, 2, 1} {
-					c.Key(col)
-					ui.Column(c).Width(0).Grow(weight).MinWidth(0).Children(func() {
-						skeletonHeading(c, style, 80-float32((row+col)%3)*12, 12)
+					ui.Column().Key(col).Style(s.Width(0), s.Grow(weight), s.MinWidth(0)).Children(func() {
+						skeletonHeading(style, 80-float32((row+col)%3)*12, 12)
 					})
 				}
 			})
 			if row == 0 {
-				ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.5))
+				ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border.Alpha(.5)))
 			}
 		}
 	})
 }
 
-func skeletonComposition(c *ui.Context, index int, style skeleton.Style, compact bool) {
+func skeletonComposition(index int, style skeleton.Style, compact bool) {
 	lines, rows, imageHeight := 4, 3, float32(120)
 	if compact {
 		lines, rows, imageHeight = 2, 2, 40
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {
 		switch index {
 		case 0, 2:
-			skeletonHeading(c, style, 44, 18)
-			skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: lines})
+			skeletonHeading(style, 44, 18)
+			skeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: lines})
 		case 1:
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				skeleton.Circle(c, 48, style)
-				skeleton.Block(c, skeleton.BlockOptions{Style: style, Width: 84, Height: 40, Radius: 6})
-				skeleton.Block(c, skeleton.BlockOptions{Style: style, Width: 40, Height: 40})
+			ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
+				skeleton.Circle(48, style)
+				skeleton.Block(skeleton.BlockOptions{Style: style, Width: 84, Height: 40, Radius: 6})
+				skeleton.Block(skeleton.BlockOptions{Style: style, Width: 40, Height: 40})
 			})
-			skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
+			skeleton.Block(skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
 		case 3:
-			skeletonTextRows(c, style, rows)
+			skeletonTextRows(style, rows)
 		case 4:
-			ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
-				skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: imageHeight, Radius: 6})
-				skeletonHeading(c, style, 60, 18)
-				skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: lines - 1})
+			ui.Column().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Padding(16), s.Gap(16), s.Radius(tok.Radius.Panel), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.6)))
+			})).Children(func() {
+				skeleton.Block(skeleton.BlockOptions{Style: style, Height: imageHeight, Radius: 6})
+				skeletonHeading(style, 60, 18)
+				skeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: lines - 1})
 			})
 		case 5:
-			skeletonTable(c, style, rows)
+			skeletonTable(style, rows)
 		case 6:
 			titleHeight, metaHeight, bodyLines := float32(26), float32(10), lines+1
 			if compact {
 				titleHeight, metaHeight, bodyLines = 18, 8, 2
 			}
-			skeletonHeading(c, style, 72, titleHeight)
-			skeletonHeading(c, style, 28, metaHeight)
-			skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: imageHeight, Radius: 6})
-			skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: bodyLines})
+			skeletonHeading(style, 72, titleHeight)
+			skeletonHeading(style, 28, metaHeight)
+			skeleton.Block(skeleton.BlockOptions{Style: style, Height: imageHeight, Radius: 6})
+			skeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: bodyLines})
 		case 7:
-			ui.Row(c).FillWidth().Height(84).AlignItems(ui.Center).Gap(12).Children(func() {
-				skeleton.Circle(c, 40, style)
-				ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(10).Children(func() {
-					skeletonHeading(c, style, 44, 16)
-					skeletonHeading(c, style, 82, 14)
+			ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
+				skeleton.Circle(40, style)
+				ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10)).Children(func() {
+					skeletonHeading(style, 44, 16)
+					skeletonHeading(style, 82, 14)
 				})
 			})
 		}
 	})
 }
 
-func skeletonLoaded(c *ui.Context) {
-	ui.Row(c).FillWidth().Height(84).AlignItems(ui.Center).Gap(12).Children(func() {
-		ui.Box(c).Size(40, 40).Shrink(0).Radius(20).Background(c.Theme().SurfaceHover).Center().Children(func() { ui.Text(c, "Q").FontWeight(600) })
-		ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, skeletonCopy(c.Locale(), "ContentTitle")).FontSize(16).FontWeight(600)
-			ui.Text(c, skeletonCopy(c.Locale(), "ContentBody")).FontSize(14).TextColor(c.Theme().TextMuted)
+func skeletonLoaded() {
+	locale := ui.Current().Locale()
+	ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
+		ui.Box().Style(s.Width(40), s.Height(40), s.NoShrink(true), s.Radius(20), s.Background(s.Palette.SurfaceHover), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("Q").Style(s.FontWeight(600)) })
+		ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+			ui.Text(skeletonCopy(locale, "ContentTitle")).Style(s.FontSize(16), s.FontWeight(600))
+			ui.Text(skeletonCopy(locale, "ContentBody")).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
 		})
 	})
 }
 
-func renderSkeleton(c *ui.Context, index int, d *skeletonDemo, compact bool) {
-	if index == 7 && d.Loaded {
-		skeletonLoaded(c)
+func renderSkeleton(index int, d *skeletonDemo, compact bool) {
+	label := skeletonCopy(ui.Current().Locale(), "Loading")
+	if compact {
+		skeleton.Group(label, func() { skeletonComposition(index, skeleton.Style{Animation: skeleton.Static}, true) })
 		return
 	}
-	style := d.Style
-	if compact {
-		style.Animation = skeleton.Static
+	d.init()
+	loading := func() {
+		style := skeleton.Style{AnimationFunc: d.animation.Get, ReduceMotionFunc: d.reduced.Get}
+		skeleton.Group(label, func() { skeletonComposition(index, style, false) })
 	}
-	skeleton.Group(c, skeletonCopy(c.Locale(), "Loading"), func() { skeletonComposition(c, index, style, compact) })
+	if index == 7 {
+		ui.Show(d.loaded, skeletonLoaded, loading)
+	} else {
+		loading()
+	}
 }
 
 func (d *skeletonDemo) source(index int, locale string) string {
-	return d.code.get(skeletonCodeKey{index, locale, d.Style, d.Loaded}, func() string {
-		animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[d.Style.Animation]
+	d.init()
+	key := skeletonCodeKey{index, locale, d.animation.Get(), d.reduced.Get(), d.loaded.Get()}
+	return d.code.get(key, func() string {
+		animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[key.Animation]
 		var b strings.Builder
-		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s, ReduceMotion: %t}\n", animation, d.Style.ReduceMotion)
+		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s, ReduceMotion: %t}\n", animation, key.Reduced)
 		if index == 7 {
-			fmt.Fprintf(&b, "// The host supplies loaded after accepting its request result.\nloaded := %t\nif loaded {\n", d.Loaded)
-			fmt.Fprintf(&b, `    ui.Row(c).FillWidth().Height(84).AlignItems(ui.Center).Gap(12).Children(func() {
-        ui.Box(c).Size(40, 40).Shrink(0).Radius(20).Background(c.Theme().SurfaceHover).Center().Children(func() { ui.Text(c, "Q").FontWeight(600) })
-        ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(6).Children(func() {
-            ui.Text(c, %q).FontSize(16).FontWeight(600)
-            ui.Text(c, %q).FontSize(14).TextColor(c.Theme().TextMuted)
+			fmt.Fprintf(&b, "// The host supplies loaded after accepting its request result.\nloaded := ui.NewSignal(%t)\nui.Show(loaded, func() {\n", key.Loaded)
+			fmt.Fprintf(&b, `    ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
+        ui.Box().Style(s.Width(40), s.Height(40), s.NoShrink(true), s.Radius(20), s.Background(s.Palette.SurfaceHover), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Text("Q").Style(s.FontWeight(600)) })
+        ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
+            ui.Text(%q).Style(s.FontSize(16), s.FontWeight(600))
+            ui.Text(%q).Style(s.FontSize(14), s.TextColor(s.Palette.TextMuted))
         })
     })
-} else {
+}, func() {
 `, skeletonCopy(locale, "ContentTitle"), skeletonCopy(locale, "ContentBody"))
 		}
 		indent := ""
 		if index == 7 {
 			indent = "    "
 		}
-		fmt.Fprintf(&b, "%sskeleton.Group(c, %q, func() {\n%s    ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
+		fmt.Fprintf(&b, "%sskeleton.Group(%q, func() {\n%s    ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
 		for _, line := range strings.Split(strings.TrimSuffix(skeletonLayoutSource(index), "\n"), "\n") {
 			fmt.Fprintln(&b, indent+"        "+line)
 		}
 		b.WriteString(indent + "    })\n" + indent + "})")
 		if index == 7 {
-			b.WriteString("\n}")
+			b.WriteString("\n})")
 		}
 		return b.String()
 	})
@@ -188,75 +207,73 @@ func (d *skeletonDemo) source(index int, locale string) string {
 
 func skeletonLayoutSource(index int) string {
 	heading := func(width, height int) string {
-		return fmt.Sprintf("skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: %d, Radius: 4}).WidthPercent(%d)\n", height, width)
+		return fmt.Sprintf("skeleton.Block(skeleton.BlockOptions{Style: style, Height: %d, Radius: 4}).Style(s.Width(s.Percent(%d)))\n", height, width)
 	}
 	switch index {
 	case 0, 2:
-		return heading(44, 18) + "skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 4})\n"
+		return heading(44, 18) + "skeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: 4})\n"
 	case 1:
-		return `ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-    skeleton.Circle(c, 48, style)
-    skeleton.Block(c, skeleton.BlockOptions{Style: style, Width: 84, Height: 40, Radius: 6})
-    skeleton.Block(c, skeleton.BlockOptions{Style: style, Width: 40, Height: 40})
+		return `ui.Row().Style(s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
+    skeleton.Circle(48, style)
+    skeleton.Block(skeleton.BlockOptions{Style: style, Width: 84, Height: 40, Radius: 6})
+    skeleton.Block(skeleton.BlockOptions{Style: style, Width: 40, Height: 40})
 })
-skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
+skeleton.Block(skeleton.BlockOptions{Style: style, Height: 64, Radius: 6})
 `
 	case 3:
-		return `ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
+		return `ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(20)).Children(func() {
     for row := range 3 {
-        c.Key(row)
-        ui.Row(c).FillWidth().MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
-            skeleton.Circle(c, 40, style)
-            ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(10).Children(func() {
-                skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).WidthPercent(38)
-                skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).WidthPercent(82-float32(row)*6)
+        ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12), s.Align(s.Center)).Children(func() {
+            skeleton.Circle(40, style)
+            ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10)).Children(func() {
+                skeleton.Block(skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).Style(s.Width(s.Percent(38)))
+                skeleton.Block(skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).Style(s.Width(s.Percent(82-float32(row)*6)))
             })
         })
     }
 })
 `
 	case 4:
-		return `ui.Column(c).FillWidth().MinWidth(0).Padding(16).Gap(16).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.6)).Children(func() {
-    skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 120, Radius: 6})
-` + "    " + heading(60, 18) + "    skeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 3})\n})\n"
+		return `ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(16), s.Gap(16)).Style(theme.Style(func(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Panel) }), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(.6))).Children(func() {
+    skeleton.Block(skeleton.BlockOptions{Style: style, Height: 120, Radius: 6})
+` + "    " + heading(60, 18) + "    skeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: 3})\n})\n"
 	case 5:
-		return `ui.Column(c).FillWidth().MinWidth(0).Gap(0).Children(func() {
+		return `ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Children(func() {
     for row := range 4 {
-        c.Key(row)
-        ui.Row(c).FillWidth().MinWidth(0).Height(40).AlignItems(ui.Center).Gap(20).Children(func() {
+        ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(40), s.Align(s.Center), s.Gap(20)).Children(func() {
             for col, weight := range []float32{3, 2, 1} {
-                c.Key(col)
-                ui.Column(c).Width(0).Grow(weight).MinWidth(0).Children(func() {
-                    skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).WidthPercent(80-float32((row+col)%3)*12)
+                ui.Column().Style(s.Width(0), s.Grow(weight), s.MinWidth(0)).Children(func() {
+                    skeleton.Block(skeleton.BlockOptions{Style: style, Height: 12, Radius: 4}).Style(s.Width(s.Percent(80-float32((row+col)%3)*12)))
                 })
             }
         })
-        if row == 0 { ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(.5)) }
+        if row == 0 { ui.Box().Style(s.Width(s.Fill), s.Height(1)).Style(s.Background(s.Palette.Border.Alpha(.5))) }
     }
 })
 `
 	case 6:
-		return heading(72, 26) + heading(28, 10) + "skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 120, Radius: 6})\nskeleton.Paragraph(c, skeleton.ParagraphOptions{Style: style, Lines: 5})\n"
+		return heading(72, 26) + heading(28, 10) + "skeleton.Block(skeleton.BlockOptions{Style: style, Height: 120, Radius: 6})\nskeleton.Paragraph(skeleton.ParagraphOptions{Style: style, Lines: 5})\n"
 	default:
-		return `ui.Row(c).FillWidth().Height(84).AlignItems(ui.Center).Gap(12).Children(func() {
-    skeleton.Circle(c, 40, style)
-    ui.Column(c).Width(0).Grow(1).MinWidth(0).Gap(10).Children(func() {
-        skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 16, Radius: 4}).WidthPercent(44)
-        skeleton.Block(c, skeleton.BlockOptions{Style: style, Height: 14, Radius: 4}).WidthPercent(82)
+		return `ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
+    skeleton.Circle(40, style)
+    ui.Column().Style(s.Width(0), s.Grow(1), s.MinWidth(0), s.Gap(10)).Children(func() {
+        skeleton.Block(skeleton.BlockOptions{Style: style, Height: 16, Radius: 4}).Style(s.Width(s.Percent(44)))
+        skeleton.Block(skeleton.BlockOptions{Style: style, Height: 14, Radius: 4}).Style(s.Width(s.Percent(82)))
     })
 })
 `
 	}
 }
 
-func (s *State) skeletonSections(index int) documentDetail {
-	d := &s.Skeletons.Forms[index]
-	if s.Browser.ModuleStageOnly {
-		d = &s.Skeletons.Modules[index]
+func (st *State) skeletonSections(index int) documentDetail {
+	d := &st.Skeletons.Forms[index]
+	if st.Browser.ModuleStageOnly {
+		d = &st.Skeletons.Modules[index]
 	}
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		code = d.source(index, s.locale)
+	d.init()
+	var build func() string
+	if !st.Browser.ModuleStageOnly {
+		build = func() string { return d.source(index, st.locale) }
 	}
 	previewMax := float32(640)
 	if index == 3 || index == 7 {
@@ -265,36 +282,38 @@ func (s *State) skeletonSections(index int) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
-			Title: skeletonCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(previewMax).MinWidth(0).Children(func() { renderSkeleton(c, index, d, false) })
+			Title: skeletonCopy(st.locale, "Usage"),
+			Preview: func(_ float32) {
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(previewMax), s.MinWidth(0)).Children(func() { renderSkeleton(index, d, false) })
 			},
-			Settings: func(c *ui.Context) {
-				button.ActionGroup(c).Children(func() {
+			Settings: func() {
+				locale := ui.Current().Locale()
+				button.ActionGroup().Children(func() {
 					for animation := range 3 {
-						c.Key(animation)
-						variant := button.Quiet
-						if d.Style.Animation == skeleton.Animation(animation) {
-							variant = button.Neutral
+						variant := func() button.Variant {
+							if d.animation.Get() == skeleton.Animation(animation) {
+								return button.Neutral
+							}
+							return button.Quiet
 						}
-						button.Button(c, skeletonCopy(c.Locale(), fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{Variant: variant, Size: button.Small}}).OnClick(func() { d.Style.Animation = skeleton.Animation(animation) })
+						button.Button(skeletonCopy(locale, fmt.Sprintf("Animation%d", animation)), button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.animation.Set(skeleton.Animation(animation)) })
 					}
 				})
-				checkbox.Checkbox(c, &d.Style.ReduceMotion, checkbox.Options{Label: skeletonCopy(c.Locale(), "Reduced")})
+				checkbox.Checkbox(d.reduced, checkbox.Options{Label: skeletonCopy(locale, "Reduced")})
 				if index == 7 {
-					checkbox.Checkbox(c, &d.Loaded, checkbox.Options{Label: skeletonCopy(c.Locale(), "Loaded")})
+					checkbox.Checkbox(d.loaded, checkbox.Options{Label: skeletonCopy(locale, "Loaded")})
 				}
 			},
 		}},
-		Code: code,
+		BuildCode: build,
 	}
 }
 
 func skeletonCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 402 + index, ID: skeletonIDs[index], Name: skeletonCatalogCopy("zh-Hans", index, "name"), ShortName: skeletonCatalogCopy("zh-Hans", index, "name"), Purpose: skeletonCatalogCopy("zh-Hans", index, "purpose"), NavigationGroup: "基础控件", NavigationModule: "骨架屏", Category: "反馈与状态", Topic: "skeleton", Guide: "skeleton", sourceFile: "skeleton.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.skeletonSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.skeletonSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.skeletonSections(index), size.ContentWidth)
 		},
 	}
 }

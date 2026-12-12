@@ -69,7 +69,7 @@ func TestCatalogClipboardReferencesUseRealSearchField(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components")
-			tt := ui.NewTester(s.View, tc.width, 900)
+			tt := newGalleryTester(t, s.View, float32(tc.width), 900)
 			tt.SetLocale(tc.locale)
 			if tc.width == 390 {
 				mustClick(t, tt, galleryText(tc.locale, "shellDirectory"))
@@ -91,7 +91,7 @@ func TestCatalogClipboardReferencesUseRealSearchField(t *testing.T) {
 				if s.Mode != "catalog" || s.Query != tc.query {
 					t.Fatal("Enter navigated from a prose or multi-code query")
 				}
-				tt.ClickAt(result.Bounds.X+result.Bounds.W/2, result.Bounds.Y+result.Bounds.H/2)
+				tt.ClickAt(result.Bounds.Center())
 			}
 			if s.Mode != "" || s.Page != entry.Index || s.Query != tc.query || s.Browser.NavigationOpen {
 				t.Fatalf("opening result lost its identity or original query: %s", s.BrowserLocation())
@@ -110,7 +110,7 @@ func TestCatalogReferenceClipboardReplacementAndComposition(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, galleryText("zh-Hans", "shellSearchLabel"))
 	tt.Type("看")

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,21 +33,21 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 			t.Fatalf("cached source allocated %g", a)
 		}
 		if capacityReadingBaseKind(i) == 7 {
-			d.Step = 1
+			d.Step.Set(1)
 		} else {
-			d.Added = true
+			d.Added.Set(true)
 		}
 		if source == usageMeterSource(i, &d, "zh-Hans") {
 			t.Fatal("source did not follow sample values")
 		}
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/UsageMeter-02")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, usageCopy("zh-Hans", "Add"))
-	if !s.UsageMeters.Forms[1].Added || s.UsageMeters.Previews[1].Added || s.UsageMeters.Forms[0].Added {
+	if !s.UsageMeters.Forms[1].Added.Peek() || (s.UsageMeters.Previews[1].Added != nil && s.UsageMeters.Previews[1].Added.Peek()) || (s.UsageMeters.Forms[0].Added != nil && s.UsageMeters.Forms[0].Added.Peek()) {
 		t.Fatal("state crossed form/preview boundaries")
 	}
 	if !tt.HasText("82.0%") {
@@ -61,16 +62,16 @@ func TestUsageMeterGalleryRegistrationAndIndependentState(t *testing.T) {
 	if !ok {
 		t.Fatal("missing context disclosure")
 	}
-	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + toggle.Bounds.W/2, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
 	tt.Advance(time.Second)
-	if s.UsageMeters.Forms[6].Expanded {
+	if s.UsageMeters.Forms[6].Expanded.Peek() {
 		t.Fatal("actual context disclosure did not close")
 	}
 	s.RestoreBrowserLocation("#components/ExpandableCard-08")
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/Context-02")
 	tt.Frame()
-	if s.UsageMeters.Forms[6].Expanded || !tt.HasText("320.0k / 500.0k") {
+	if s.UsageMeters.Forms[6].Expanded.Peek() || !tt.HasText("320.0k / 500.0k") {
 		t.Fatal("returning to context reset its local disclosure or lost the larger reading")
 	}
 	for _, tc := range []struct {
@@ -103,23 +104,23 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			origin := "#components/Context-02?group=" + url.QueryEscape("AI 观测与装配") + "&q=Context-02"
 			s.RestoreBrowserLocation(origin)
-			tt := ui.NewTesterWith(s.View, tc.width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, float32(tc.width), 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			disclosure, ok := tt.AccessByRole(ui.RoleDisclosure, tc.disclosure)
 			if !ok {
 				t.Fatal("missing original context preview disclosure")
 			}
-			tt.ClickAt(disclosure.Bounds.X+disclosure.Bounds.W/2, disclosure.Bounds.Y+disclosure.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: disclosure.Bounds.X + disclosure.Bounds.W/2, Y: disclosure.Bounds.Y + disclosure.Bounds.H/2})
 			preview := &s.UsageMeters.Forms[6]
-			if preview.Expanded {
+			if preview.Expanded.Peek() {
 				t.Fatal("expected the original context preview to fold")
 			}
 			document := s.documentState()
-			tt.Scroll(float32(tc.width)/2, 420, 0, 210)
+			tt.Scroll(ui.Point{X: float32(tc.width) / 2, Y: 420}, 0, 210)
 			setting, hasSetting := tt.AccessByRole(ui.RoleCheckBox, tc.setting)
 			code, hasCode := tt.Find(tc.copy)
 			if !hasSetting || !hasCode || setting.Bounds.Y >= code.Y {
@@ -131,7 +132,7 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 			if _, hasLink := tt.AccessByRole(ui.RoleLink, tc.link); hasLink {
 				t.Fatalf("minimal detail page should not render removed reuse link %q", tc.link)
 			}
-			offset := document.Scroll.Y
+			offset := document.Scroll.Y()
 			if offset <= 0 {
 				t.Fatal("test did not establish a scroll position to restore")
 			}
@@ -143,8 +144,8 @@ func TestContextUsageReuseLinkPreservesTheSourceDetail(t *testing.T) {
 			}
 			s.BrowserBack()
 			tt.Frame()
-			if s.BrowserLocation() != origin || s.documentState() != document || document.Scroll.Y != offset || preview.Expanded {
-				t.Fatalf("back did not restore the original filter, scroll or preview: route %q, scroll %g (want %g), options %+v", s.BrowserLocation(), document.Scroll.Y, offset, preview)
+			if s.BrowserLocation() != origin || s.documentState() != document || document.Scroll.Y() != offset || preview.Expanded.Peek() {
+				t.Fatalf("back did not restore the original filter, scroll or preview: route %q, scroll %g (want %g), options %+v", s.BrowserLocation(), document.Scroll.Y(), offset, preview)
 			}
 			s.BrowserForward()
 			tt.Frame()
@@ -167,7 +168,7 @@ func TestBrowserReferenceKeepsMatchingFiltersAndRecordsThePlatformOrigin(t *test
 	} {
 		t.Run(tc.query, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			origin := "#components/Context-02?q=" + tc.query
 			s.RestoreBrowserLocation(origin)
 			type movement struct {
@@ -189,10 +190,10 @@ func TestBrowserReferenceKeepsMatchingFiltersAndRecordsThePlatformOrigin(t *test
 
 func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/UsageMeter-06")
-	tt := ui.NewTester(s.View, 390, 980)
+	tt := newGalleryTester(t, s.View, 390, 980)
 	d := &s.UsageMeters.Forms[5]
 	control := usageCopy("zh-Hans", "Known")
 	for step, known := range []bool{false, true, false} {
@@ -221,10 +222,10 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 	}{{"CapacityBar-01", false}, {"CapacityBar-02", true}} {
 		t.Run(tc.route, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + tc.route)
-			tt := ui.NewTester(s.View, 1280, 1100)
+			tt := newGalleryTester(t, s.View, 1280, 1100)
 			tt.SetLocale("en")
 			label := usageCopy("en", "Storage")
 			const amount = "62 / 100 GB"
@@ -258,7 +259,9 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 
 func TestContextUsageGalleryExactBudgetAlignment(t *testing.T) {
 	for _, alternate := range []bool{false, true} {
-		d := usageDemo{Added: alternate}
+		d := usageDemo{}
+		d.init()
+		d.Added.Set(alternate)
 		v, o := usageContext(&d, "en"), usageContextOptions(&d)
 		sum := 0.0
 		for _, category := range v.Categories {
@@ -289,7 +292,7 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 				s.ComponentsOnly = true
 				s.Dark = dark
 				s.RestoreBrowserLocation("#components/" + entry.Code)
-				tt := ui.NewTester(s.View, width, 1000)
+				tt := newGalleryTester(t, s.View, float32(width), 1000)
 				exampleKey := "Example"
 				if i >= 7 {
 					exampleKey = "ReadingExample"
@@ -311,6 +314,7 @@ func TestUsageMeterGalleryLayoutsAndEvidence(t *testing.T) {
 						t.Fatal(closeErr)
 					}
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -323,11 +327,11 @@ func TestUsageMeterIdleAndHidden(t *testing.T) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + route)
 		builds := 0
-		tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+		tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 		tt.Advance(time.Second)
 		before := builds
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		if builds != before || galleryPending(tt) {
 			t.Fatalf("idle %s did not settle", route)
 		}
 		s.RestoreBrowserLocation("#components/Button-01")
@@ -335,19 +339,20 @@ func TestUsageMeterIdleAndHidden(t *testing.T) {
 		tt.Advance(time.Second)
 		before = builds
 		tt.Advance(time.Second)
-		if builds != before || tt.FramePending() {
+		if builds != before || galleryPending(tt) {
 			t.Fatalf("hidden %s did not settle", route)
 		}
+		tt.Close()
 		s.Close()
 	}
 }
 
 func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-02")
-	tt := ui.NewTester(s.View, 1280, 1100)
+	tt := newGalleryTester(t, s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")
 	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "Buffer: &buffer") || strings.Contains(code, "CategoriesEstimated") || strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") {
@@ -355,7 +360,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	}
 	contextPanelEvidence(t, tt, "context-native")
 	mustClick(t, tt, usageCopy("zh-Hans", "SwitchSnapshot"))
-	if !d.Added || s.UsageMeters.Previews[6].Added || !tt.HasText("92.0%") || code == usageMeterSource(6, d, "zh-Hans") {
+	if !d.Added.Peek() || (s.UsageMeters.Previews[6].Added != nil && s.UsageMeters.Previews[6].Added.Peek()) || !tt.HasText("92.0%") || code == usageMeterSource(6, d, "zh-Hans") {
 		t.Fatal("switching snapshots changed the wrong state or left the reading or example stale")
 	}
 	contextPanelEvidence(t, tt, "context-alternate")
@@ -402,19 +407,20 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 
 			// Wide desktop viewport (1440px): label column fits measured text without truncation.
 			sWide := New()
-			defer sWide.Close()
+			t.Cleanup(sWide.Close)
 			sWide.ComponentsOnly = true
 			sWide.locale = "en"
 			sWide.RestoreBrowserLocation("#components/" + tc.route)
 			var fontFamily string
-			ttWide := ui.NewTester(func(c *ui.Context) {
-				fontFamily = c.Theme().Font
-				sWide.View(c)
+			ttWide := newGalleryTester(t, func() {
+				c := ui.Current()
+				fontFamily = ui.Untrack(c.Theme).Font
+				sWide.View()
 			}, 1440, 900)
 			ttWide.SetLocale("en")
 			ttWide.Frame()
 
-			wantW, _ := ui.ShapeText(label, ui.Font{Family: fontFamily, Size: tc.fontSize, Weight: 400, Lang: "en"}, 0).Size()
+			wantW := ui.ShapeText(label, style.Of(style.Font(fontFamily), style.FontSize(tc.fontSize), style.FontWeight(400)), 0).Width
 			wideBounds, ok := ttWide.Find(label)
 			if !ok {
 				t.Fatalf("%s: missing label %q on wide viewport", tc.route, label)
@@ -430,11 +436,11 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 
 			// Narrow 390px viewport uses the compact default column width (<= 96 DIP).
 			sNarrow := New()
-			defer sNarrow.Close()
+			t.Cleanup(sNarrow.Close)
 			sNarrow.ComponentsOnly = true
 			sNarrow.locale = "en"
 			sNarrow.RestoreBrowserLocation("#components/" + tc.route)
-			ttNarrow := ui.NewTester(sNarrow.View, 390, 900)
+			ttNarrow := newGalleryTester(t, sNarrow.View, 390, 900)
 			ttNarrow.SetLocale("en")
 			ttNarrow.Frame()
 			narrowBounds, ok := ttNarrow.Find(label)
@@ -451,11 +457,11 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 	// whose painted fill clamps strictly to the track's right boundary.
 	t.Run("CapacityBar-01-overage", func(t *testing.T) {
 		s := New()
-		defer s.Close()
+		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.locale = "en"
 		s.RestoreBrowserLocation("#components/CapacityBar-01")
-		tt := ui.NewTester(s.View, 1280, 1100)
+		tt := newGalleryTester(t, s.View, 1280, 1100)
 		tt.SetLocale("en")
 		tt.Frame()
 		label := usageCopy("en", "Storage")
@@ -491,4 +497,77 @@ func TestUsageMeterReadingRowWideLabelWidthAndCapacityBarOverage(t *testing.T) {
 			mustClick(t, tt, consume)
 		}
 	})
+}
+
+func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
+	for i, id := range usageMeterIDs {
+		t.Run(id, func(t *testing.T) {
+			var d usageDemo
+			tt := newGalleryTester(t, func() { renderUsageMeterAtWidth(i, &d, 660) }, 660, 740, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			code := func() string { return usageMeterSource(i, &d, "en") }
+			initial := code()
+			if strings.Contains(initial, "Reference: &reference") && !strings.Contains(initial, "var reference float64") {
+				t.Fatal("an integer-valued reference needs an explicit floating-point type")
+			}
+			if n := testing.AllocsPerRun(20, func() { code() }); n != 0 {
+				t.Fatalf("unchanged code allocated %g times", n)
+			}
+			switch {
+			case i == 5:
+				d.Known.Set(true)
+				tt.Frame()
+				reading, ok := tt.AccessByRole(ui.RoleMeter, "")
+				if !ok || reading.Now != 0 || reading.Max != 20 || strings.Contains(code(), "Unknown: true") {
+					t.Fatalf("missing known zero: %+v", reading)
+				}
+			case i == 6:
+				d.Added.Set(true)
+				tt.Frame()
+				if !tt.HasText("92.0%") || !strings.Contains(code(), "Amount: 460000") {
+					t.Fatalf("stale context summary: %v", tt.Texts())
+				}
+				d.Expanded.Set(false)
+				tt.Frame()
+				if !strings.Contains(code(), "expanded := ui.NewSignal(false)") {
+					t.Fatal("collapse was not reflected in the example")
+				}
+			case capacityReadingBaseKind(i) == 7:
+				d.Step.Set(2)
+				tt.Frame()
+				if !strings.Contains(code(), "112 / 100 GB") {
+					t.Fatal("missing overage")
+				}
+				d.Unknown.Set(true)
+				tt.Frame()
+				if _, ok := tt.AccessByRole(ui.RoleMeter, ""); ok || strings.Contains(code(), "112 / 100 GB") {
+					t.Fatal("unavailable observation retained an old range or text")
+				}
+			case i >= 7:
+				d.Added.Set(true)
+				tt.Frame()
+				want := "78 / 100 GB"
+				if capacityReadingBaseKind(i) == 9 {
+					want = "1.8%"
+				}
+				if !tt.HasText(want) || !strings.Contains(code(), want) {
+					t.Fatalf("stale reading %q: %v", want, tt.Texts())
+				}
+				tt.Resize(320, 740)
+				if strings.Contains(code(), "LabelWidth:") {
+					t.Fatal("narrow row retained wide label width")
+				}
+			default:
+				d.Added.Set(true)
+				tt.Frame()
+				r, ok := tt.AccessByRole(ui.RoleMeter, "")
+				if !ok || r.Now != usageOptions(i, &d, "en").Used {
+					t.Fatalf("stale reading: %+v", r)
+				}
+			}
+			if code() == initial {
+				t.Fatal("copied reading did not follow sample")
+			}
+		})
+	}
 }

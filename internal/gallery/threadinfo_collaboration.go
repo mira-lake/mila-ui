@@ -4,23 +4,23 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/status"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
 type threadInfoCollaborationModel struct {
 	State           threadpanel.CollaborationState
 	Prefs           threadpanel.CollaborationPrefs
-	Wide            bool
-	SimulateWaiting bool
+	Wide            *ui.Signal[bool]
+	SimulateWaiting *ui.Signal[bool]
 	Stopped         map[string]bool
 	Subscriptions   map[string]threadpanel.CollabSubscription
-	Feedback        string
+	Feedback        *ui.Signal[string]
+	changed         *ui.Signal[bool]
 	Now             time.Time
 	inited          bool
 }
@@ -38,22 +38,30 @@ func (m *threadInfoCollaborationModel) init() {
 	}
 	m.inited = true
 	m.Now = threadInfoSampleNow()
+	m.Wide = ui.NewSignal(false)
+	m.Feedback = ui.NewSignal("")
+	m.SimulateWaiting = ui.NewSignal(false)
+	m.changed = ui.NewSignal(false)
 	m.Stopped = make(map[string]bool)
 	m.Subscriptions = make(map[string]threadpanel.CollabSubscription)
 }
 
 func (m *threadInfoCollaborationModel) reset() {
-	m.init()
 	clear(m.Stopped)
 	clear(m.Subscriptions)
-	m.SimulateWaiting = false
+	m.SimulateWaiting.Set(false)
 	m.Prefs = threadpanel.CollaborationPrefs{}
-	open := true
+	m.setFilesOpen(true)
+	m.Feedback.Set("")
+	m.changed.Set(false)
+	m.State.Refresh()
+}
+
+func (m *threadInfoCollaborationModel) setFilesOpen(open bool) {
 	if m.State.Expanded == nil {
 		m.State.Expanded = make(map[string]*bool)
 	}
 	m.State.Expanded["wt-files"] = &open
-	m.Feedback = ""
 }
 
 func (m *threadInfoCollaborationModel) subFor(id string, fallback threadpanel.CollabSubscription) threadpanel.CollabSubscription {
@@ -63,24 +71,19 @@ func (m *threadInfoCollaborationModel) subFor(id string, fallback threadpanel.Co
 	return fallback
 }
 
-func (m *threadInfoCollaborationModel) toggleSimulateWaiting(locale string) {
-	m.init()
-	m.SimulateWaiting = !m.SimulateWaiting
-	if m.State.Expanded == nil {
-		m.State.Expanded = make(map[string]*bool)
-	}
-	if m.SimulateWaiting {
+func (m *threadInfoCollaborationModel) toggleSimulateWaiting() {
+	waiting := !m.SimulateWaiting.Peek()
+	m.setFilesOpen(!waiting)
+	if waiting {
 		delete(m.Stopped, "wt-files")
 		delete(m.Stopped, "sub-arch")
 		delete(m.Subscriptions, "wt-files")
-		closed := false
-		m.State.Expanded["wt-files"] = &closed
-		m.Feedback = threadInfoText(locale, "CollabFeedbackSimulated")
-		return
+		m.Feedback.Set("CollabFeedbackSimulated")
+	} else {
+		m.Feedback.Set("CollabFeedbackCleared")
 	}
-	open := true
-	m.State.Expanded["wt-files"] = &open
-	m.Feedback = threadInfoText(locale, "CollabFeedbackCleared")
+	m.changed.Set(len(m.Stopped) > 0 || len(m.Subscriptions) > 0)
+	m.SimulateWaiting.Set(waiting)
 }
 
 func (m *threadInfoCollaborationModel) data(locale string) threadpanel.CollaborationData {
@@ -100,7 +103,7 @@ func (m *threadInfoCollaborationModel) data(locale string) threadpanel.Collabora
 
 	subArchTone := status.SessionRunning
 	subArchSummary := t("CollabSubArchSummary")
-	if m.SimulateWaiting && !m.Stopped["sub-arch"] {
+	if m.SimulateWaiting.Get() && !m.Stopped["sub-arch"] {
 		subArchTone = status.SessionWaiting
 		subArchSummary = t("CollabSubArchWaiting")
 	}
@@ -435,104 +438,103 @@ func (s *State) threadInfoCollaborationModel() *threadInfoCollaborationModel {
 	return &s.ThreadInfoCollaborations[0]
 }
 
-func renderThreadInfoCollaborationPanel(c *ui.Context, m *threadInfoCollaborationModel, width, height float32) ui.Element {
-	locale := c.Locale()
-	data := m.data(locale)
-	tok := theme.TokensOf(c)
-	return ui.Column(c).Width(width).Height(height).MinWidth(0).
-		Background(tok.Surface.Canvas).
-		Border(1, tok.Border.Base).Radius(tok.Radius.Card).Clip().
-		Children(func() {
-			threadpanel.CollaborationPanel(c.Key("thread-collaboration"), &m.State, data, threadpanel.CollaborationOptions{
-				Prefs: &m.Prefs,
-				OnPrefsChange: func(next threadpanel.CollaborationPrefs) {
-					m.Prefs = next
-				},
-				OnOpen: func(id string) {
-					m.Feedback = fmt.Sprintf("open %s", id)
-				},
-				OnOpenInTab: func(id string) {
-					m.Feedback = fmt.Sprintf("open in tab %s", id)
-				},
-				OnToggleSubscription: func(id string, subscribed bool) {
-					m.init()
-					if subscribed {
-						m.Subscriptions[id] = threadpanel.CollabSubscriptionSubscribed
-						m.Feedback = fmt.Sprintf("subscribed %s", id)
-					} else {
-						m.Subscriptions[id] = threadpanel.CollabSubscriptionUnwatched
-						m.Feedback = fmt.Sprintf("unwatched %s", id)
-					}
-				},
-				OnStop: func(id string) {
-					m.init()
-					m.Stopped[id] = true
-					m.Feedback = fmt.Sprintf("stopped %s", id)
-				},
-			})
-		})
+func (m *threadInfoCollaborationModel) width(available float32) float32 {
+	if m.Wide.Get() {
+		if available <= 0 {
+			return 580
+		}
+		return min(580, max(380, available-24))
+	}
+	return 380
+}
+
+func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, available, height float32) ui.Element {
+	m.init()
+	locale := ui.Current().Locale
+	return threadInfoFrame(available, height, true, m.width, func(_ func() float32) {
+		threadpanel.CollaborationPanel(&m.State, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
+			Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+				return m.data(locale()), threadpanel.CollaborationOptions{
+					Prefs:         &m.Prefs,
+					OnPrefsChange: func(next threadpanel.CollaborationPrefs) { m.Prefs = next },
+					OnOpen:        func(id string) { m.Feedback.Set("open " + id) },
+					OnOpenInTab:   func(id string) { m.Feedback.Set("open in tab " + id) },
+					OnToggleSubscription: func(id string, subscribed bool) {
+						if subscribed {
+							m.Subscriptions[id] = threadpanel.CollabSubscriptionSubscribed
+							m.Feedback.Set("subscribed " + id)
+						} else {
+							m.Subscriptions[id] = threadpanel.CollabSubscriptionUnwatched
+							m.Feedback.Set("unwatched " + id)
+						}
+						m.changed.Set(true)
+						m.State.Refresh()
+					},
+					OnStop: func(id string) {
+						m.Stopped[id] = true
+						m.Feedback.Set("stopped " + id)
+						m.changed.Set(true)
+						m.State.Refresh()
+					},
+				}
+			},
+		}).Key("thread-collaboration")
+	})
 }
 
 func (s *State) threadInfoCollaborationDetail() documentDetail {
-	m := s.threadInfoCollaborationModel()
+	return s.threadInfoCollaborationModel().detail(s.locale)
+}
+
+func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 	m.init()
 	stage := documentStage{
-		ID:    "collaboration-panel",
-		Title: threadInfoText(s.locale, "CollabTitle"),
-		Preview: func(c *ui.Context, availWidth float32) {
-			w := float32(380)
-			if m.Wide {
-				w = min(float32(580), max(float32(380), availWidth-24))
-			}
-			renderThreadInfoCollaborationPanel(c, m, w, 500)
-		},
-		Settings: func(c *ui.Context) {
-			locale := c.Locale()
-			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(locale, "WidePanel")})
-				simLabel := threadInfoText(locale, "CollabSimulateWaiting")
-				if m.SimulateWaiting {
-					simLabel = threadInfoText(locale, "CollabClearWaiting")
-				}
-				c.Key("collab-sim-waiting")
-				button.Button(c, simLabel, button.Options{
-					Style: button.Style{
-						Variant:  button.Neutral,
-						Size:     button.Small,
-						Selected: m.SimulateWaiting,
-					},
-				}).OnClick(func() {
-					m.toggleSimulateWaiting(locale)
+		ID: "collaboration-panel", Title: threadInfoText(locale, "CollabTitle"),
+		Preview: func(available float32) { renderThreadInfoCollaborationPanel(m, available, 500) },
+		Settings: func() {
+			language := ui.Current().Locale
+			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+				threadInfoWideSetting(m.Wide)
+				button.Button(func() string {
+					if m.SimulateWaiting.Get() {
+						return threadInfoText(language(), "CollabClearWaiting")
+					}
+					return threadInfoText(language(), "CollabSimulateWaiting")
+				}, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small, SelectedFunc: m.SimulateWaiting.Get}}).
+					Key("collab-sim-waiting").OnClick(m.toggleSimulateWaiting)
+				ui.Show(func() bool { return m.SimulateWaiting.Get() || m.changed.Get() }, func() {
+					button.Button(threadInfoLabel("CollabReset"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Key("collab-reset").OnClick(m.reset)
 				})
-				if len(m.Stopped) > 0 || len(m.Subscriptions) > 0 || m.SimulateWaiting {
-					c.Key("collab-reset")
-					button.Button(c, threadInfoText(locale, "CollabReset"), button.Options{
-						Style: button.Style{
-							Variant: button.Quiet,
-							Size:    button.Small,
-						},
-					}).OnClick(m.reset)
-				}
 			})
 		},
-	}
-	if m.Feedback != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "CollabFeedback"), m.Feedback)).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("CollabFeedback", func() string {
+			text := m.Feedback.Get()
+			if text == "CollabFeedbackSimulated" || text == "CollabFeedbackCleared" {
+				return threadInfoText(ui.Current().Locale(), text)
+			}
+			return text
+		}),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-collaboration")
-threadpanel.CollaborationPanel(c, &state.Collaboration, data, threadpanel.CollaborationOptions{
-    Prefs:                &prefs.Collaboration,
-    OnPrefsChange:        saveCollabPrefs,
-    OnOpen:               focusMember,
-    OnOpenInTab:          openMemberInMainTab,
-    OnToggleSubscription: toggleMemberSubscription,
-    OnStop:               stopSubscribedWorker,
-})`,
+		BuildCode: func() string {
+			return threadInfoPanelCode(m.Wide.Get(), 380, 380, 580, func(_ string) string {
+				return fmt.Sprintf(`threadpanel.CollaborationPanel(&state.Collaboration, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
+    Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+        return collaborationData(%t), threadpanel.CollaborationOptions{
+            Prefs: &prefs.Collaboration,
+            OnPrefsChange: saveCollabPrefs,
+            OnOpen: focusMember,
+            OnOpenInTab: openMemberInMainTab,
+            OnToggleSubscription: toggleMemberSubscription,
+            OnStop: stopSubscribedWorker,
+        }
+    },
+}).Key("thread-collaboration")`, m.SimulateWaiting.Get())
+			})
+		},
 	}
 }
 
@@ -546,8 +548,8 @@ func threadInfoCollaborationCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_collaboration.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoCollaborationDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.threadInfoCollaborationDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.threadInfoCollaborationDetail(), d.ContentWidth)
 		},
 	}
 }

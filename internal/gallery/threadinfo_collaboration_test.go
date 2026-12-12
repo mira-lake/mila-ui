@@ -10,7 +10,7 @@ import (
 
 func TestThreadInfoCollaborationNativeHierarchyAndSearch(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	if tt.HasText(threadInfoText("en", "TreeRegression")) || threadInfoDescendants("revision") != 3 || threadInfoDescendants("keyboard") != 1 {
 		t.Fatal("initial tree lost hidden descendants or stable totals")
 	}
@@ -31,14 +31,18 @@ func TestThreadInfoCollaborationNativeHierarchyAndSearch(t *testing.T) {
 	if *d.CollaborationOpen["keyboard"] || !*d.CollaborationOpen["revision"] {
 		t.Fatal("native Left changed an unrelated branch")
 	}
+	visual := threadInfoText("en", "TreeVisual")
+	if !tt.HasText(visual) {
+		t.Fatal("visual check missing before search")
+	}
 	threadInfoClick(t, tt, "Search collaboration")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Search collaboration")
 	if !ok {
 		t.Fatal("no native search editor")
 	}
-	tt.ClickAt(field.Bounds.X+20, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: field.Bounds.X + 20, Y: field.Bounds.Y + field.Bounds.H/2})
 	tt.Type("shortcuts")
-	if d.CollaborationQuery != "shortcuts" || tt.HasText(threadInfoText("en", "ChildVisual")) || !tt.HasText(threadInfoText("en", "TreeRegression")) {
+	if d.CollaborationQuery != "shortcuts" || tt.HasText(visual) || !tt.HasText(threadInfoText("en", "TreeRegression")) {
 		t.Fatal("search did not include matching ancestry")
 	}
 	if *d.CollaborationOpen["keyboard"] {
@@ -60,10 +64,11 @@ func TestThreadInfoCollaborationNativeHierarchyAndSearch(t *testing.T) {
 
 func TestThreadInfoCollaborationEmptyFilterAndOwnerIsolation(t *testing.T) {
 	a, b := threadInfoModel{}, threadInfoModel{}
-	tt := threadInfoTester(&a, 300, false, "zh-Hans")
+	tt := threadInfoTester(t, &a, 300, false, "zh-Hans")
 	b.init()
 	a.CollaborationSearch = true
 	a.CollaborationQuery = "not-present"
+	a.Refresh()
 	tt.Frame()
 	if !tt.HasText(threadInfoText("zh-Hans", "NoCollaborators")) {
 		t.Fatal("empty search did not describe its result")
@@ -73,6 +78,7 @@ func TestThreadInfoCollaborationEmptyFilterAndOwnerIsolation(t *testing.T) {
 		t.Fatal("instances share mutable tree state")
 	}
 	a.CollaborationQuery = ""
+	a.Refresh()
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "collaboration-rtl.png")
@@ -81,14 +87,14 @@ func TestThreadInfoCollaborationEmptyFilterAndOwnerIsolation(t *testing.T) {
 func TestThreadInfoSessionNavigationSeparatesFocusDisclosureAndActivation(t *testing.T) {
 	var requests []string
 	d := threadInfoModel{OpenSession: func(id string) { requests = append(requests, id) }}
-	tt := threadInfoTester(&d, 380, true, "en")
+	tt := threadInfoTester(t, &d, 380, true, "en")
 	parent := threadInfoText("en", "ChildKeyboard")
 	row, ok := tt.AccessByRole(ui.RoleTreeItem, parent)
 	if !ok {
 		t.Fatal("missing navigable parent")
 	}
 	// The nested parent's arrow occupies its own leading slot.
-	tt.ClickAt(row.Bounds.X+16+7, row.Bounds.Y+14)
+	tt.ClickAt(ui.Point{X: row.Bounds.X + 16 + 7, Y: row.Bounds.Y + 14})
 	if !*d.CollaborationOpen["keyboard"] || len(requests) != 0 {
 		t.Fatal("disclosure navigated or failed to expose children")
 	}

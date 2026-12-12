@@ -16,7 +16,7 @@ func TestModelSelectorNarrowFirstAction(t *testing.T) {
 			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/ModelSelector-01")
-			tt := ui.NewTester(s.View, 390, height)
+			tt := newGalleryTester(t, s.View, 390, float32(height))
 			tt.SetLocale(locale)
 			tt.Frame()
 			label := "GPT-6.2 Sol · xhigh · " + composerToolbarCopy(locale, "PermAuto")
@@ -29,7 +29,7 @@ func TestModelSelectorNarrowFirstAction(t *testing.T) {
 			if height-y < height/3 {
 				t.Errorf("too little of the first viewport remains for the model panel below the trigger")
 			}
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			if !s.ModelSelectors.SessionForm.Trigger.Open {
 				t.Fatal("pressing the model trigger did not open the picker")
 			}
@@ -57,7 +57,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/ModelSelector-01")
 	tt.Frame()
@@ -75,16 +75,24 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	tt.Frame()
 	// Hover Gemini Pro (Personal) on the left vertical provider rail and verify its tooltip opens to the right of the rail.
 	gpBtn, ok := tt.AccessByRole(ui.RoleButton, "Gemini Pro (Personal)")
-	if !ok {
+	if !ok || gpBtn.Offscreen {
 		t.Fatal("missing Gemini Pro (Personal) provider button in ModelSelector-01")
 	}
-	tt.Move(gpBtn.Bounds.X+gpBtn.Bounds.W/2, gpBtn.Bounds.Y+gpBtn.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: gpBtn.Bounds.X + gpBtn.Bounds.W/2, Y: gpBtn.Bounds.Y + gpBtn.Bounds.H/2})
 	tt.Advance(700 * time.Millisecond)
 	tt.Frame()
-	if tip, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
-		if tip.Bounds.X < gpBtn.Bounds.X+gpBtn.Bounds.W {
-			t.Fatalf("expected provider rail tooltip to open to the right of button %+v, got tooltip %+v", gpBtn.Bounds, tip.Bounds)
+	tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
+	if !ok || tip.Offscreen || tip.Bounds.W <= 0 || tip.Bounds.H <= 0 {
+		t.Fatalf("missing visible provider tooltip for %q: %+v", gpBtn.Name, tip)
+	}
+	if tip.Name != gpBtn.Name {
+		label, ok := tt.AccessByRole(ui.RoleText, gpBtn.Name)
+		if !ok || label.Offscreen || !tip.Bounds.Contains(label.Bounds.Center()) {
+			t.Fatalf("tooltip %+v does not show the hovered provider %q", tip, gpBtn.Name)
 		}
+	}
+	if tip.Bounds.X < gpBtn.Bounds.X+gpBtn.Bounds.W {
+		t.Fatalf("expected provider rail tooltip to open to the right of button %+v, got tooltip %+v", gpBtn.Bounds, tip.Bounds)
 	}
 	shot(t, tt, "model_selector_01_dark_ultrafast")
 
@@ -161,8 +169,8 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	if err := tt.Click("Custom step blocks"); err != nil {
 		t.Fatalf("switch Level Slot to custom step blocks in ModelSelector-01: %v", err)
 	}
-	if s.ModelSelectors.SessionForm.LevelSlotKey != "custom" {
-		t.Fatalf("SessionForm.LevelSlotKey = %q, want custom", s.ModelSelectors.SessionForm.LevelSlotKey)
+	if s.ModelSelectors.SessionForm.LevelSlotKey.Peek() != "custom" {
+		t.Fatalf("SessionForm.LevelSlotKey = %q, want custom", s.ModelSelectors.SessionForm.LevelSlotKey.Peek())
 	}
 	if err := tt.Click("medium"); err != nil {
 		t.Fatalf("click custom medium effort block: %v", err)
@@ -172,9 +180,9 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	}
 
 	// Preview owner renders independently in light theme.
-	previewTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		s.browserPreview(c, entry)
+	previewTT := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		s.browserPreview(entry)
 	}, 420, 260)
 	previewTT.SetLocale("en")
 	previewTT.Frame()
@@ -193,7 +201,7 @@ func TestModelSelectorSessionRegistrationAndIsolation(t *testing.T) {
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
-	lightTT := ui.NewTester(func(c *ui.Context) { sLight.View(c) }, 1280, 1080)
+	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1080)
 	lightTT.SetLocale("zh-Hans")
 	sLight.RestoreBrowserLocation("#components/ModelSelector-01")
 	lightTT.Frame()
@@ -215,7 +223,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/ModelSelector-02")
 	tt.Frame()
@@ -224,10 +232,12 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	if err := tt.Click("Low"); err != nil {
 		t.Fatalf("click Low stop in ModelSelector-02: %v", err)
 	}
-	if s.ModelSelectors.BasicForm.Effort != "low" {
-		t.Fatalf("BasicForm.Effort = %q, want low", s.ModelSelectors.BasicForm.Effort)
+	if s.ModelSelectors.BasicForm.Effort.Peek() != "low" {
+		t.Fatalf("BasicForm.Effort = %q, want low", s.ModelSelectors.BasicForm.Effort.Peek())
 	}
-	if s.ModelSelectors.BasicModule.Effort == "low" || s.ModelSelectors.BasicPreview.Effort == "low" {
+	s.ModelSelectors.BasicModule.seed()
+	s.ModelSelectors.BasicPreview.seed()
+	if s.ModelSelectors.BasicModule.Effort.Peek() == "low" || s.ModelSelectors.BasicPreview.Effort.Peek() == "low" {
 		t.Fatal("BasicForm effort leaked into Module or Preview owners")
 	}
 
@@ -236,15 +246,15 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 		t.Fatalf("select Long-label 5 stops in ModelSelector-02: %v", err)
 	}
 	tt.Frame()
-	if s.ModelSelectors.BasicForm.PresetKey != "long" {
-		t.Fatalf("BasicForm.PresetKey = %q, want long", s.ModelSelectors.BasicForm.PresetKey)
+	if s.ModelSelectors.BasicForm.PresetKey.Peek() != "long" {
+		t.Fatalf("BasicForm.PresetKey = %q, want long", s.ModelSelectors.BasicForm.PresetKey.Peek())
 	}
 	if err := tt.Click("Narrow (220 DIP)"); err != nil {
 		t.Fatalf("select Narrow (220 DIP) in ModelSelector-02: %v", err)
 	}
 	tt.Frame()
-	if s.ModelSelectors.BasicForm.WidthKey != "narrow" {
-		t.Fatalf("BasicForm.WidthKey = %q, want narrow", s.ModelSelectors.BasicForm.WidthKey)
+	if s.ModelSelectors.BasicForm.WidthKey.Peek() != "narrow" {
+		t.Fatalf("BasicForm.WidthKey = %q, want narrow", s.ModelSelectors.BasicForm.WidthKey.Peek())
 	}
 	if sl, ok := tt.AccessByRole(ui.RoleSlider, "Basic Reasoning Bar"); !ok {
 		t.Fatalf("missing Basic Reasoning Bar slider in narrow mode")
@@ -257,17 +267,17 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	shot(t, tt, "model_selector_02_basic_dark_narrow")
 
 	// Preview owner renders independently in light theme.
-	previewTT := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme.Theme(false))
-		s.browserPreview(c, entry)
+	previewTT := newGalleryTester(t, func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		s.browserPreview(entry)
 	}, 420, 220)
 	previewTT.SetLocale("en")
 	previewTT.Frame()
 	if err := previewTT.Click("Medium"); err != nil {
 		t.Fatalf("click Medium in ModelSelector-02 preview: %v", err)
 	}
-	if s.ModelSelectors.BasicPreview.Effort != "medium" {
-		t.Fatalf("BasicPreview.Effort = %q, want medium", s.ModelSelectors.BasicPreview.Effort)
+	if s.ModelSelectors.BasicPreview.Effort.Peek() != "medium" {
+		t.Fatalf("BasicPreview.Effort = %q, want medium", s.ModelSelectors.BasicPreview.Effort.Peek())
 	}
 
 	// Verify zh-Hans localization has no leaked i18n keys.
@@ -275,7 +285,7 @@ func TestModelSelectorBasicReasoningBarRegistrationAndIsolation(t *testing.T) {
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
-	lightTT := ui.NewTester(func(c *ui.Context) { sLight.View(c) }, 1280, 1200)
+	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1200)
 	lightTT.SetLocale("zh-Hans")
 	sLight.RestoreBrowserLocation("#components/ModelSelector-02")
 	lightTT.Frame()
@@ -303,7 +313,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
-	tt := ui.NewTester(func(c *ui.Context) { s.View(c) }, 1280, 1200)
+	tt := newGalleryTester(t, func() { s.View() }, 1280, 1200)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/ModelSelector-03")
 	tt.Frame()
@@ -312,13 +322,15 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	if err := tt.Click("Ultrafast"); err != nil {
 		t.Fatalf("select Ultrafast in ModelSelector-03: %v", err)
 	}
-	if s.ModelSelectors.CodexForm.Speed != "ultrafast" {
-		t.Fatalf("CodexForm.Speed = %q, want ultrafast", s.ModelSelectors.CodexForm.Speed)
+	if s.ModelSelectors.CodexForm.Speed.Peek() != "ultrafast" {
+		t.Fatalf("CodexForm.Speed = %q, want ultrafast", s.ModelSelectors.CodexForm.Speed.Peek())
 	}
-	if s.ModelSelectors.CodexForm.Effort != "ultra" {
-		t.Fatalf("switching speed tier altered CodexForm.Effort: %q", s.ModelSelectors.CodexForm.Effort)
+	if s.ModelSelectors.CodexForm.Effort.Peek() != "ultra" {
+		t.Fatalf("switching speed tier altered CodexForm.Effort: %q", s.ModelSelectors.CodexForm.Effort.Peek())
 	}
-	if s.ModelSelectors.CodexModule.Speed == "ultrafast" || s.ModelSelectors.CodexPreview.Speed == "ultrafast" {
+	s.ModelSelectors.CodexModule.seed()
+	s.ModelSelectors.CodexPreview.seed()
+	if s.ModelSelectors.CodexModule.Speed.Peek() == "ultrafast" || s.ModelSelectors.CodexPreview.Speed.Peek() == "ultrafast" {
 		t.Fatal("CodexForm speed leaked into Module or Preview owners")
 	}
 	tt.Frame()
@@ -328,8 +340,8 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	if err := tt.Click("high"); err != nil {
 		t.Fatalf("click high stop in ModelSelector-03: %v", err)
 	}
-	if s.ModelSelectors.CodexForm.Effort != "high" {
-		t.Fatalf("CodexForm.Effort = %q, want high", s.ModelSelectors.CodexForm.Effort)
+	if s.ModelSelectors.CodexForm.Effort.Peek() != "high" {
+		t.Fatalf("CodexForm.Effort = %q, want high", s.ModelSelectors.CodexForm.Effort.Peek())
 	}
 
 	// Capture light-theme ModelSelector-03 detail screenshot when MILA_EVIDENCE is set.
@@ -337,7 +349,7 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	t.Cleanup(sLight.Close)
 	sLight.ComponentsOnly = true
 	sLight.Dark = false
-	lightTT := ui.NewTester(func(c *ui.Context) { sLight.View(c) }, 1280, 1200)
+	lightTT := newGalleryTester(t, func() { sLight.View() }, 1280, 1200)
 	lightTT.SetLocale("zh-Hans")
 	sLight.RestoreBrowserLocation("#components/ModelSelector-03")
 	lightTT.Frame()
@@ -353,4 +365,65 @@ func TestModelSelectorCodexUltraBarRegistrationAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/module/model-selector")
 	tt.Frame()
 	shot(t, tt, "model_selector_module_dark")
+}
+
+func TestModelSelectorSpeedRequiresOwnPrimaryPress(t *testing.T) {
+	var d codexUltraBarDemo
+	disabled := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Disabled(disabled).Children(func() { renderCodexUltraBar(&d, false) })
+	}, 720, 480, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	center := func(label string) ui.Point {
+		t.Helper()
+		b, ok := tt.Find(label)
+		if !ok || b.W <= 0 || b.H <= 0 {
+			t.Fatalf("missing control %q", label)
+		}
+		return ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+	}
+	fast, ultra := center("Fast"), center("Ultrafast")
+	for _, button := range []int{1, 2} {
+		tt.Press(fast, 0)
+		tt.PressButton(ultra, button, 1)
+		tt.Release(ultra)
+		tt.ReleaseButton(ultra, button)
+		if d.Speed.Peek() != "standard" {
+			t.Fatalf("button %d moved speed selection to %q", button, d.Speed.Peek())
+		}
+	}
+	tt.Press(ultra, 0)
+	disabled.Set(true)
+	tt.Release(ultra)
+	disabled.Set(false)
+	d.Disabled.Set(true)
+	tt.ClickAt(ultra)
+	d.Disabled.Set(false)
+	if d.Speed.Peek() != "standard" {
+		t.Fatal("disabled speed toggle accepted input")
+	}
+	tt.Frame()
+	tt.ClickAt(ultra)
+	if d.Speed.Peek() != "ultrafast" || !tt.Checked("Ultrafast") {
+		t.Fatal("speed toggle did not recover after re-enabling")
+	}
+	track, ok := tt.AccessByRole(ui.RoleSlider, "Codex Ultra Reasoning Bar")
+	if !ok || track.Max != 5 {
+		t.Fatalf("missing reasoning slider %+v", track)
+	}
+	r := track.Bounds
+	tt.Press(ui.Point{X: r.X + r.W - 16, Y: r.Y + r.H/2}, 0)
+	tt.MoveTo(ui.Point{X: r.X + 16, Y: r.Y - 8})
+	tt.Release(ui.Point{X: r.X + 16, Y: r.Y - 8})
+	if d.Effort.Peek() != "low" || d.Speed.Peek() != "ultrafast" {
+		t.Fatal("adjusting effort interrupted the speed selection")
+	}
+	if err := tt.Focus("Fast"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Speed.Peek() != "fast" || !tt.Checked("Fast") || tt.Checked("Ultrafast") {
+		t.Fatal("keyboard activation did not update the speed switches")
+	}
 }

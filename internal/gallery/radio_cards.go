@@ -5,11 +5,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,23 +25,28 @@ type radioCardCodeKey struct {
 	Locale                      string
 	Disabled, Reversed, Reduced bool
 }
+
 type radioCardDemo struct {
-	Selected                    string
+	Selected                    *ui.Signal[string]
 	Mode                        theme.AppearanceMode
-	ThemeOpts                   theme.AppearanceOptions
+	ThemeOpts                   *ui.Signal[theme.AppearanceOptions]
 	ThemePicker                 appearance.ThemePickerState
-	Disabled, Reversed, Reduced bool
+	Disabled, Reversed, Reduced *ui.Signal[bool]
 	code                        exampleCodeCache[radioCardCodeKey]
 }
+
 type radioCardFamily struct{ Forms, Modules, Previews [7]radioCardDemo }
 
 func newRadioCardFamily() radioCardFamily {
 	var family radioCardFamily
 	makeDemo := func() radioCardDemo {
 		return radioCardDemo{
-			Selected:  "balanced",
+			Selected:  ui.NewSignal("balanced"),
+			Disabled:  ui.NewSignal(false),
+			Reversed:  ui.NewSignal(false),
+			Reduced:   ui.NewSignal(false),
 			Mode:      theme.AppearanceDark,
-			ThemeOpts: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+			ThemeOpts: ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark}),
 		}
 	}
 	for i := range family.Forms {
@@ -49,6 +56,7 @@ func newRadioCardFamily() radioCardFamily {
 	}
 	return family
 }
+
 func radioCopy(locale, key string) string { return galleryText(locale, "radioCard"+key) }
 
 func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.Option {
@@ -74,87 +82,93 @@ func radioOptions(index int, d *radioCardDemo, locale string) []radiocard.Option
 			options[2].DisabledReason = radioCopy(locale, "Unavailable")
 		}
 	}
-	if d.Reversed {
+	if d.Reversed.Get() {
 		slices.Reverse(options)
 	}
 	return options
 }
 
-func radioLayoutPreview(c *ui.Context, id string) {
+func radioLayoutPreview(id string) {
 	// Host-owned noninteractive layout samples, composed from native boxes.
-	t := c.Theme()
+
 	count := 3
 	if id == "compact" {
 		count = 5
 	} else if id == "focus" {
 		count = 2
 	}
-	ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, t.Border).Background(t.Surface).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Height(88), style.Radius(6), style.Overflow(style.Clip), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).Children(func() {
 		if id != "focus" {
-			ui.Box(c).WidthPercent(24).HeightPercent(100).Background(t.TextMuted.Alpha(.1))
+			ui.Box().Style(style.Width(style.Percent(24)), style.Height(style.Percent(100)), style.Background(style.Palette.TextMuted.Alpha(.1)))
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Padding(10).Gap(6).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
 			for i := range count {
-				color := t.TextMuted.Alpha(.2)
+				color := style.Palette.TextMuted.Alpha(.2)
 				if i == 0 {
-					color = t.Accent.Alpha(.5)
+					color = style.Palette.Accent.Alpha(.5)
 				}
-				ui.Box(c).FillWidth().Height(8).Radius(2).Background(color)
+
+				ui.Box().Style(style.Width(style.Fill), style.Height(8), style.Radius(2), style.Background(color))
 			}
 		})
 	})
 }
-func (s *State) renderRadioCards(c *ui.Context, index int, d *radioCardDemo, adopt bool) {
+
+func (s *State) renderRadioCards(index int, d *radioCardDemo, adopt bool) {
 	if index == 6 {
+		o := appearance.ThemePickerOptions{DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
 		if adopt {
-			appearance.ThemePicker(c.Key("theme-picker"), &d.ThemePicker, s.currentAppearanceOptions(), appearance.ThemePickerOptions{
-				CodeStyle:    s.effectiveCodeStyle(),
-				ReadingWidth: appearance.ReadingWidth(s.effectiveReadingWidth()),
-				Motion:       s.motionPolicy,
-				Disabled:     d.Disabled,
-				ReduceMotion: d.Reduced,
-				OnChange: func(next theme.AppearanceOptions) {
-					s.AdoptAppearance(theme.NewAppearance(next))
-				},
+			o.CodeStyleFunc = s.effectiveCodeStyle
+			o.ReadingWidthFunc = func() appearance.ReadingWidth { return appearance.ReadingWidth(s.effectiveReadingWidth()) }
+			o.MotionFunc = motion.PolicyOf().Get
+			o.OnChange = func(next theme.AppearanceOptions) { s.AdoptAppearance(theme.NewAppearance(next)) }
+			// Window adoption also changes the cards when initiated outside the picker.
+			tokens := theme.TokensOf()
+			value := ui.NewMemo(func() theme.AppearanceOptions {
+				_ = tokens.Get()
+				return s.currentAppearanceOptions()
 			})
-			return
-		}
-		appearance.ThemePicker(c.Key("theme-picker-preview"), &d.ThemePicker, d.ThemeOpts, appearance.ThemePickerOptions{
-			HidePreview:  true,
-			Disabled:     d.Disabled,
-			ReduceMotion: d.Reduced,
-			OnChange: func(next theme.AppearanceOptions) {
-				d.ThemeOpts = next
+			appearance.ThemePicker(&d.ThemePicker, value, o)
+		} else {
+			o.HidePreview = true
+			o.OnChange = func(next theme.AppearanceOptions) {
+				d.ThemeOpts.Set(next)
 				d.Mode = next.Mode
-			},
-		})
+			}
+			appearance.ThemePicker(&d.ThemePicker, d.ThemeOpts, o)
+		}
 		return
 	}
-	o := radiocard.Options{Label: radioCopy(c.Locale(), "GroupLabel"), Disabled: d.Disabled, ReduceMotion: d.Reduced}
+	renderRadioChoices(index, d)
+}
+
+func renderRadioChoices(index int, d *radioCardDemo) {
+	c := ui.Current()
+	o := radiocard.Options{LabelFunc: browserLabel("radioCardGroupLabel"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
 	if index == 3 {
 		o.Layout = radiocard.List
 	}
 	if index == 4 {
-		o.Preview = func(id string) { radioLayoutPreview(c, id) }
+		o.Preview = radioLayoutPreview
 	}
-	radiocard.RadioCards(c, &d.Selected, radioOptions(index, d, c.Locale()), o)
+	radiocard.RadioCards(d.Selected, func() []radiocard.Option { return radioOptions(index, d, c.Locale()) }, o)
 }
 
 func radioCardCode(index int, d *radioCardDemo, locale string) string {
-	return d.code.get(radioCardCodeKey{index, locale, d.Disabled, d.Reversed, d.Reduced}, func() string {
+	return d.code.get(radioCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}, func() string {
 		if index == 6 {
 			return fmt.Sprintf(`// Keep model.Picker (appearance.ThemePickerState) on the window model.
-// Pass the adopted window's theme.AppearanceOptions by value.
-appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Options, appearance.ThemePickerOptions{
+// host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.
+appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOptions{
     Disabled: %t, ReduceMotion: %t,
     OnChange: func(next theme.AppearanceOptions) {
         host.AdoptAppearance(theme.NewAppearance(next))
         // Dispatch persistence separately if required by the host.
     },
-})`, d.Disabled, d.Reduced)
+})`, d.Disabled.Get(), d.Reduced.Get())
 		}
 		var b strings.Builder
-		b.WriteString("// Keep model.Selected on the original window model; IDs survive reordering.\noptions := []radiocard.Option{\n")
+		b.WriteString("// Initialize model.Selected with ui.NewSignal(\"balanced\") to keep the ID across reordering.\noptions := []radiocard.Option{\n")
 		for _, option := range radioOptions(index, d, locale) {
 			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, DisabledReason: %q", option.ID, option.Label, option.Description, option.Meta, option.DisabledReason)
 			if option.Icon != nil {
@@ -162,8 +176,8 @@ appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Optio
 			}
 			b.WriteString("},\n")
 		}
-		b.WriteString("}\nc.Key(\"choice\")\nradiocard.RadioCards(c, &model.Selected, options, radiocard.Options{\n")
-		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled, d.Reduced)
+		b.WriteString("}\nradiocard.RadioCards(model.Selected, options, radiocard.Options{\n")
+		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled.Get(), d.Reduced.Get())
 		if index == 3 {
 			b.WriteString("    Layout: radiocard.List,\n")
 		}
@@ -172,14 +186,16 @@ appearance.ThemePicker(c.Key("appearance"), &model.Picker, host.Appearance.Optio
         // Noninteractive host content; keep actions outside each radio card.
         rows := 3
         if id == "compact" { rows = 5 } else if id == "focus" { rows = 2 }
-        t := c.Theme()
-        ui.Row(c).FillWidth().Height(88).Radius(6).Clip().Border(1, t.Border).Background(t.Surface).Children(func() {
-            if id != "focus" { ui.Box(c).WidthPercent(24).HeightPercent(100).Background(t.TextMuted.Alpha(.1)) }
-            ui.Column(c).Grow(1).MinWidth(0).Padding(10).Gap(6).Children(func() {
+        ui.Row().Style(style.Width(style.Fill), style.Height(88), style.Radius(6), style.Overflow(style.Clip),
+            style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Background(style.Palette.Surface)).Children(func() {
+            if id != "focus" {
+                ui.Box().Style(style.Width(style.Percent(24)), style.Height(style.Percent(100)), style.Background(style.Palette.TextMuted.Alpha(.1)))
+            }
+            ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Padding(10), style.Gap(6)).Children(func() {
                 for i := range rows {
-                    color := t.TextMuted.Alpha(.2)
-                    if i == 0 { color = t.Accent.Alpha(.5) }
-                    ui.Box(c).FillWidth().Height(8).Radius(2).Background(color)
+                    color := style.Palette.TextMuted.Alpha(.2)
+                    if i == 0 { color = style.Palette.Accent.Alpha(.5) }
+                    ui.Box().Style(style.Width(style.Fill), style.Height(8), style.Radius(2), style.Background(color))
                 }
             })
         })
@@ -200,26 +216,27 @@ func (s *State) radioCardSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: radioCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
+			Preview: func(_ float32) {
 				maxW := float32(720)
 				if index == 6 {
 					maxW = 780
 				}
-				ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Children(func() { s.renderRadioCards(c, index, d, true) })
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(maxW), style.MinWidth(0)).Children(func() { s.renderRadioCards(index, d, true) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: radioCopy(c.Locale(), "Disable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: radioCopy(c.Locale(), "Reduced")})
+			Settings: func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("radioCardDisable")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("radioCardReduced")})
 					if index != 6 {
-						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: radioCopy(c.Locale(), "Reverse")})
+						checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("radioCardReverse")})
 					}
 				})
 			},
 		}},
-		Code: radioCardCode(index, d, s.locale),
+		BuildCode: func() string { return radioCardCode(index, d, s.locale) },
 	}
 }
+
 func radioCardCatalogEntry(index int) CatalogEntry {
 	id := radioCardIDs[index]
 	group, module, topic, guide := "基础控件", "单选卡片", "radio-cards", "radio-cards"
@@ -227,7 +244,7 @@ func radioCardCatalogEntry(index int) CatalogEntry {
 		group, module, topic, guide = "布局、浮层与设置", "外观设置", "appearance", "appearance"
 	}
 	return CatalogEntry{Index: 231 + index, ID: id, Name: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: radioCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: radioCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "radio_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.radioCardSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.radioCardSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.radioCardSections(index) }}
 }

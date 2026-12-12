@@ -5,22 +5,26 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func newQuestionStoryTester(t *testing.T, d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
 	t.Helper()
 	opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduceMotion}}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		p := theme.Theme(dark)
 		p.Font = galleryfont.Family
 		c.SetTheme(p)
-		ui.Column(c).Fill().Background(p.Background).Padding(16).Children(func() {
-			renderToolCallQuestionStory(c, d, prefs, true)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(p.Background), style.Padding(16)).Children(func() {
+			renderToolCallQuestionStory(d, prefs, true)
 		})
-	}, width, height, opts)
+	}, float32(width), float32(height), opts)
 	tt.SetLocale(locale)
 	return tt
 }
@@ -67,8 +71,8 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 				t.Fatalf("expected auto-play on mount: mode=%q playing=%v", d.mode, d.playing)
 			}
 			advanceQuestionStory(t, tt, &d, qStoryBlockingAtMs+200)
-			if d.qBlocking.phase != questionPending || !d.qBlocking.open {
-				t.Fatalf("scenario 1 did not open pending blocking question: phase=%v open=%v", d.qBlocking.phase, d.qBlocking.open)
+			if d.qBlocking.phase != questionPending || !d.qBlocking.open.Peek() {
+				t.Fatalf("scenario 1 did not open pending blocking question: phase=%v open=%v", d.qBlocking.phase, d.qBlocking.open.Peek())
 			}
 			// Must be top-level standalone card aligned with the prep execution group.
 			prepGroup, okPrep := tt.AccessByRole(ui.RoleDisclosure, text("callGroupName")+" "+galleryText(tc.locale, "callGroupCount", map[string]any{"count": 2})+" "+text("callDone"))
@@ -83,35 +87,35 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 
 			// Scenario 1 settles in place (no user speech bubble added).
 			advanceQuestionStory(t, tt, &d, qStoryBlockingSubmitMs+100)
-			if d.qBlocking.phase != questionDelivered || d.qBlocking.open {
-				t.Fatalf("scenario 1 did not settle and collapse in place: phase=%v open=%v", d.qBlocking.phase, d.qBlocking.open)
+			if d.qBlocking.phase != questionDelivered || d.qBlocking.open.Peek() {
+				t.Fatalf("scenario 1 did not settle and collapse in place: phase=%v open=%v", d.qBlocking.phase, d.qBlocking.open.Peek())
 			}
 
 			// 2. Scenario 2 (in-turn mid-flight reply) settles in place.
 			advanceQuestionStory(t, tt, &d, qStoryInTurnSubmitMs+100)
-			if d.qInTurn.phase != questionDelivered || d.qInTurn.open || d.qInTurn.receipt != "callAskCurrent" {
-				t.Fatalf("scenario 2 did not settle in-turn: phase=%v open=%v delivery=%q", d.qInTurn.phase, d.qInTurn.open, d.qInTurn.receipt)
+			if d.qInTurn.phase != questionDelivered || d.qInTurn.open.Peek() || d.qInTurn.receipt != "callAskCurrent" {
+				t.Fatalf("scenario 2 did not settle in-turn: phase=%v open=%v delivery=%q", d.qInTurn.phase, d.qInTurn.open.Peek(), d.qInTurn.receipt)
 			}
 
 			// 3. Scenario 3 (defer -> resume with draft -> skip in place).
 			advanceQuestionStory(t, tt, &d, qStorySkipParkMs+100)
-			if d.qParkSkip.phase != questionParked || d.qParkSkip.open {
-				t.Fatalf("scenario 3 did not park/defer: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open)
+			if d.qParkSkip.phase != questionParked || d.qParkSkip.open.Peek() {
+				t.Fatalf("scenario 3 did not park/defer: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open.Peek())
 			}
 			advanceQuestionStory(t, tt, &d, qStorySkipResumeMs+100)
-			if d.qParkSkip.phase != questionPending || !d.qParkSkip.open {
-				t.Fatalf("scenario 3 did not resume from deferred state: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open)
+			if d.qParkSkip.phase != questionPending || !d.qParkSkip.open.Peek() {
+				t.Fatalf("scenario 3 did not resume from deferred state: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open.Peek())
 			}
 			advanceQuestionStory(t, tt, &d, qStorySkipFoldMs+100)
-			if d.qParkSkip.phase != questionSkipped || d.qParkSkip.open {
-				t.Fatalf("scenario 3 did not skip and fold in place: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open)
+			if d.qParkSkip.phase != questionSkipped || d.qParkSkip.open.Peek() {
+				t.Fatalf("scenario 3 did not skip and fold in place: phase=%v open=%v", d.qParkSkip.phase, d.qParkSkip.open.Peek())
 			}
 
 			// 4. Scenario 4 (cross-turn "Send next turn"):
 			// Immediately after clicking "Send next turn", original card collapses to single line and spins continuously.
 			advanceQuestionStory(t, tt, &d, qStoryQueueSubmitMs+150)
-			if d.qQueued.phase != questionQueued || d.qQueued.open || d.receiptDispatched {
-				t.Fatalf("scenario 4 did not enter spinning queued state: phase=%v open=%v dispatched=%v", d.qQueued.phase, d.qQueued.open, d.receiptDispatched)
+			if d.qQueued.phase != questionQueued || d.qQueued.open.Peek() || d.receiptDispatched {
+				t.Fatalf("scenario 4 did not enter spinning queued state: phase=%v open=%v dispatched=%v", d.qQueued.phase, d.qQueued.open.Peek(), d.receiptDispatched)
 			}
 			queuedHeader := text("callHeadAskName") + " " + text("callQuestionStoryQueueOpt1") + " · " + text("callQuestionStoryQueueTopic") + " " + text("callAskQueued")
 			q4Spinning, okQ4 := tt.AccessByRole(ui.RoleDisclosure, queuedHeader)
@@ -121,7 +125,7 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 			if q4Spinning.Bounds.X != prepGroup.Bounds.X {
 				t.Fatalf("queued question card must stay top-level aligned: group=%+v q4=%+v", prepGroup.Bounds, q4Spinning.Bounds)
 			}
-			if !tt.FramePending() {
+			if !tt.FrameRequested() && tt.Timers() == 0 {
 				t.Fatal("queued question card should keep spinner animating while waiting for Turn 2")
 			}
 
@@ -151,19 +155,19 @@ func TestToolCallQuestionStoryAutoPlayAndApproachBReceipt(t *testing.T) {
 				t.Fatalf("original queued question did not settle to %q", settledQ4Header)
 			}
 
-			// Finish auto-play and let status handoff settle completely with zero FramePending.
+			// Finish auto-play and let status handoff settle completely without pending frames.
 			advanceQuestionStory(t, tt, &d, qStoryEndMs+50)
 			tt.Advance(900 * time.Millisecond)
 			if d.playing {
 				t.Fatal("auto-play did not stop at end")
 			}
-			if tt.FramePending() {
+			if tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("completed ToolCall-05 kept scheduling frames at rest")
 			}
 
 			// Clicking the Turn 2 receipt card opens its question/answer detail in place.
 			mustClick(t, tt, receiptHeader)
-			if !d.receipt.open || !tt.HasText(text("callQuestionStoryQueuePrompt")) || !tt.HasText(text("callAskReceiptDeliveredHint")) {
+			if !d.receipt.open.Peek() || !tt.HasText(text("callQuestionStoryQueuePrompt")) || !tt.HasText(text("callAskReceiptDeliveredHint")) {
 				t.Fatal("expanding Turn 2 receipt card did not reveal prompt and delivery note")
 			}
 		})
@@ -185,11 +189,11 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 	if d.playing || !d.receiptDispatched || d.qQueued.phase != questionDelivered {
 		t.Fatalf("skip to end did not settle story: playing=%v dispatched=%v q4=%v", d.playing, d.receiptDispatched, d.qQueued.phase)
 	}
-	if tt.FramePending() {
-		t.Fatal("skip to end left FramePending active")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("skip to end kept scheduling frames")
 	}
 
-	// Switch to interactive mode: timeline pauses at the first question gate with zero FramePending.
+	// Switch to interactive mode: timeline pauses at the first question gate without pending frames.
 	mustClick(t, tt, text("callQuestionStoryInteractive"))
 	if d.mode != qStoryModeInteractive {
 		t.Fatalf("mode did not switch to interactive: %q", d.mode)
@@ -199,8 +203,8 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 	if d.playing || d.qBlocking.phase != questionPending {
 		t.Fatalf("interactive mode did not pause at blocking question: playing=%v phase=%v", d.playing, d.qBlocking.phase)
 	}
-	if tt.FramePending() {
-		t.Fatal("interactive question gate kept FramePending spinning")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("interactive question gate kept scheduling frames")
 	}
 
 	// Manually pick the non-default audience ("Internal team") -> prose-2 must reflect it.
@@ -243,8 +247,8 @@ func TestToolCallQuestionStorySkipToEndAndInteractiveMode(t *testing.T) {
 	if tt.HasText(text("callQuestionStoryProse5")) {
 		t.Fatal("Turn 2 rendered compact-view continuation after selecting a wide viewport")
 	}
-	if tt.FramePending() {
-		t.Fatal("completed wide viewport flow left FramePending active")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("completed wide viewport flow kept scheduling frames")
 	}
 }
 
@@ -295,8 +299,8 @@ func TestToolCallQuestionStoryDirectReplyEndsWithoutIdleTail(t *testing.T) {
 	if !tt.HasText(text("callStoryReplayLive")) {
 		t.Fatal("completed direct reply flow should show Replay live button, not awaiting input")
 	}
-	if tt.FramePending() {
-		t.Fatal("completed direct reply flow kept FramePending active")
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("completed direct reply flow kept scheduling frames")
 	}
 }
 
@@ -369,17 +373,18 @@ func TestToolCallQuestionStoryCatalogPreview(t *testing.T) {
 	if !ok || entry.ID != "tool-call-question-story" || entry.Index != 756 {
 		t.Fatalf("unexpected ToolCall-05 catalog entry: ok=%v entry=%+v", ok, entry)
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(12).Children(func() {
-			s.browserPreview(c, entry)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() {
+			s.browserPreview(entry)
 		})
 	}, 420, 180)
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText(galleryText("zh-Hans", "callHeadAskName")) || !tt.HasText(galleryText("zh-Hans", "callAskReceiptName")) {
 		t.Fatalf("ToolCall-05 catalog preview missing question or receipt card: %v", tt.Texts())
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("ToolCall-05 catalog preview scheduled frames at rest")
 	}
 }
@@ -483,8 +488,8 @@ func TestToolCallQuestionStoryBlockingGuardOptionalStatusAndDeferNoDeadlock(t *t
 			if !tt.HasText(text("callStoryReplayLive")) {
 				t.Fatal("completed playback did not settle to Replay live")
 			}
-			if tt.FramePending() {
-				t.Fatal("completed deferred flow left FramePending active")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatal("completed deferred flow kept scheduling frames")
 			}
 		})
 	}
@@ -593,8 +598,8 @@ func TestToolCallQuestionStoryQueueCard2Card3AndMultipleCards(t *testing.T) {
 					t.Fatalf("missing card 4 Turn 2 receipt %q: texts=%v", wantHead, tt.Texts())
 				}
 			}
-			if tt.FramePending() {
-				t.Fatal("completed Turn 2 flow kept FramePending spinning")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatal("completed Turn 2 flow kept scheduling frames")
 			}
 		})
 	}
@@ -680,5 +685,39 @@ func TestToolCallQuestionStoryInteractiveUnansweredProse4(t *testing.T) {
 				t.Fatalf("answered Preview width did not render saved prose %q: texts=%v", text("callQuestionStoryProse4Direct"), tt.Texts())
 			}
 		})
+	}
+}
+
+func TestToolCallQuestionStoryFinishedElapsedStopsReadingClock(t *testing.T) {
+	pos := ui.NewSignal(storyProgress{elapsed: 300})
+	reads := 0
+	tt := newGalleryTester(t, func() {
+		row := questionStoryRow{nameKey: "callTraceRead", catID: "read", icon: icons.FileText(), summary: "example.go", startMs: 100, endMs: 1600}
+		o := row.options(ui.Current().Locale(), 84, nil, pos)
+		read := o.ElapsedFunc
+		o.ElapsedFunc = func() string {
+			reads++
+			return read()
+		}
+		card.ToolCall(ui.NewSignal(false), o)
+	}, 460, 160, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	if !tt.HasText("0.2 s") {
+		t.Fatal("missing initial elapsed time")
+	}
+	pos.Set(storyProgress{elapsed: 900})
+	tt.Frame()
+	if !tt.HasText("0.8 s") {
+		t.Fatal("running row stopped tracking elapsed time")
+	}
+	pos.Set(storyProgress{elapsed: 1630})
+	tt.Frame()
+	finished := reads
+	for i := int64(1); i <= 100; i++ {
+		pos.Set(storyProgress{elapsed: 1630 + i*100})
+		tt.Frame()
+	}
+	t.Logf("elapsed label reads over 100 beats after completion: %d", reads-finished)
+	if !tt.HasText("1.5 s") || reads != finished {
+		t.Fatalf("finished row recalculated its elapsed label %d times", reads-finished)
 	}
 }

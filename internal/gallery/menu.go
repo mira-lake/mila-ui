@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -18,25 +18,32 @@ import (
 )
 
 var menuIDs = []string{"menu-basic", "menu-grouped", "menu-hover", "menu-placement", "menu-style", "menu-scroll", "menu-decoration", "menu-submenu", "menu-session", "menu-context", "menu-session-context", "menubar-basic", "menubar-submenu", "menubar-icons", "menubar-checks"}
+
 var menuPlacements = []string{"below-start", "below-end", "above-start", "above-end", "after", "before"}
 
 func menuIndex(id string) int { return slices.Index(menuIDs, id) }
 
 type menuDemo struct {
 	code                                             exampleCodeCache[menuCodeKey]
-	Open, Disabled, Checked, Custom, Tall, ShowHints bool
-	Placement, Last, BarOpen, TrailingMode           string
+	Open, Disabled, Checked, Custom, Tall, ShowHints *ui.Signal[bool]
+	Placement, Last, BarOpen, TrailingMode           *ui.Signal[string]
 	Object                                           menu.ActionMenuState
 	Rows                                             [2]menu.ActionMenuState
-	Current                                          string
+	Current                                          *ui.Signal[string]
 }
+
 type menuFamily struct {
 	Forms, Previews [15]menuDemo
 	Modules         [15]*menuDemo
 }
 
 func newMenuDemo() menuDemo {
-	return menuDemo{Placement: "below-start", Custom: true, ShowHints: true, Current: "design", TrailingMode: "watermark"}
+	return menuDemo{
+		Open: ui.NewSignal(false), Disabled: ui.NewSignal(false), Checked: ui.NewSignal(false),
+		Custom: ui.NewSignal(true), Tall: ui.NewSignal(false), ShowHints: ui.NewSignal(true),
+		Placement: ui.NewSignal("below-start"), Last: ui.NewSignal(""), BarOpen: ui.NewSignal(""),
+		Current: ui.NewSignal("design"), TrailingMode: ui.NewSignal("watermark"),
+	}
 }
 
 func menuTrailingIconModeValue(mode string) menu.TrailingIconMode {
@@ -65,22 +72,18 @@ func newMenuFamily() menuFamily {
 	var f menuFamily
 	for i := range f.Forms {
 		f.Forms[i] = newMenuDemo()
-		f.Previews[i] = f.Forms[i]
+		f.Previews[i] = newMenuDemo()
 	}
 	return f
 }
+
 func menuCopy(language, key string) string { return galleryText(language, "menu"+key) }
+
 func menuShortcut(hint string, mods ui.Modifiers, key ui.Key) *menu.MenuShortcut {
 	return &menu.MenuShortcut{Hint: hint, Modifiers: mods, Key: key}
 }
-func menuDemoGroups(c *ui.Context, index int, d *menuDemo) []menu.MenuGroup {
-	var highlight *menu.MenuHighlight
-	if index == 4 && d.Custom {
-		highlight = &menu.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}
-	}
-	return menuDemoGroupsForLocale(c.Locale(), index, d, highlight)
-}
-func menuDemoGroupsForLocale(language string, index int, d *menuDemo, highlight *menu.MenuHighlight) []menu.MenuGroup {
+
+func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 	entry := func(id, key string, icon *ui.SVG) menu.Entry {
 		return menu.Entry{ID: id, Label: menuCopy(language, key), Icon: icon}
 	}
@@ -88,18 +91,15 @@ func menuDemoGroupsForLocale(language string, index int, d *menuDemo, highlight 
 	switch index {
 	case 1:
 		check := entry("timestamps", "Timestamps", nil)
-		check.Checked = &d.Checked
+		check.Checked = d.Checked
 		check.KeepOpen = true
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
 		return []menu.MenuGroup{{ID: "edit", Label: menuCopy(language, "GroupEdit"), Items: basic[:2]}, {ID: "view", Label: menuCopy(language, "GroupView"), Items: []menu.Entry{check}}, {ID: "lifecycle", Items: []menu.Entry{del}}}
 	case 4:
 		setting := entry("settings", "Settings", icons.Settings())
-		if d.Custom {
-			if highlight == nil {
-				highlight = &menu.MenuHighlight{}
-			}
-			setting.Highlight = highlight
+		if d.Custom.Get() {
+			setting.Highlight = &menu.MenuHighlight{Background: style.Palette.Accent.Alpha(.2), Text: style.Palette.Text}
 		}
 		del := entry("delete", "Delete", icons.Trash2())
 		del.Danger = true
@@ -133,68 +133,81 @@ func menuDemoGroupsForLocale(language string, index int, d *menuDemo, highlight 
 		return []menu.MenuGroup{{ID: "actions", Items: append(basic, blocked)}}
 	}
 }
-func menuDemoOptions(c *ui.Context, index int, d *menuDemo) menu.Options {
-	return menuDemoOptionsForLocale(c.Locale(), index, d)
-}
-func menuDemoOptionsForLocale(language string, index int, d *menuDemo) menu.Options {
-	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2, Trigger: button.Options{Style: button.Style{Disabled: d.Disabled}}}
-	if index == 3 {
-		o.Placement = menu.Placement(max(0, slices.Index(menuPlacements, d.Placement)))
-	}
-	if index == 5 {
-		o.MaxHeight = 224
-		if d.Tall {
-			o.MaxHeight = 320
+
+func menuDemoOptions(language string, index int, d *menuDemo) menu.Options {
+	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2, Trigger: button.Options{Style: button.Style{DisabledFunc: d.Disabled.Get}}}
+	switch index {
+	case 3:
+		o.PlacementFunc = func() menu.Placement { return menu.Placement(max(0, slices.Index(menuPlacements, d.Placement.Get()))) }
+	case 5:
+		o.MaxHeightFunc = func() float32 {
+			if d.Tall.Get() {
+				return 320
+			}
+			return 224
 		}
-	}
-	if index == 6 {
-		o.TrailingIconMode = menuTrailingIconModeValue(d.TrailingMode)
-	}
-	if index == 7 {
+	case 6:
+		o.TrailingIconModeFunc = func() menu.TrailingIconMode { return menuTrailingIconModeValue(d.TrailingMode.Get()) }
+	case 7:
 		o.Width = 224
 	}
 	return o
 }
-func menuBindHints(c *ui.Context, entries []menu.MenuGroup, invoke func(string)) {
+
+func menuBindHints(owner ui.Element, entries []menu.MenuGroup, d *menuDemo, invoke func(string)) {
 	for _, group := range entries {
 		for _, item := range group.Items {
-			if item.Shortcut != nil && !item.Disabled {
-				c.OnShortcut(item.Shortcut.Modifiers, item.Shortcut.Key, func() { invoke(item.ID) })
+			if hint := item.Shortcut; hint != nil && !item.Disabled {
+				owner.OnShortcut(hint.Modifiers, hint.Key, func() {
+					if !d.Disabled.Peek() {
+						invoke(item.ID)
+					}
+				})
 			}
 		}
 	}
 }
-func renderMenu(c *ui.Context, index int, d *menuDemo) {
+
+func menuDropdown(index int, d *menuDemo, groups []menu.MenuGroup, o menu.Options) {
+	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }
+	if index == 4 {
+		language := ui.Current().Locale()
+		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return menuDemoGroups(language, index, d) }, o)
+		return
+	}
+	owner := menu.DropdownMenu(d.Open, groups, o)
+	menuBindHints(owner, groups, d, o.OnAction)
+}
+
+func renderMenu(index int, d *menuDemo) {
 	if index >= 11 {
-		renderMenuBar(c, index, d)
+		renderMenuBar(index, d)
 		return
 	}
 	if index == 9 {
-		renderContextMenu(c, d)
+		renderContextMenu(d)
 		return
 	}
 	if index == 10 {
-		renderSessionContextMenu(c, d)
+		renderSessionContextMenu(d)
 		return
 	}
 	if index == 8 {
-		renderSessionMenu(c, d)
+		renderSessionMenu(d)
 		return
 	}
-	o := menuDemoOptions(c, index, d)
-	groups := menuDemoGroups(c, index, d)
-	o.OnAction = func(id string) { d.Last = menuIntentLabel(groups, id) }
-	if !d.Disabled {
-		menuBindHints(c, groups, o.OnAction)
-	}
+	language := ui.Current().Locale()
+	o := menuDemoOptions(language, index, d)
+	groups := ui.Untrack(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	if index == 3 {
-		ui.Box(c).FillWidth().Height(160).Center().Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.Center).Children(func() { menu.DropdownMenu(c, &d.Open, groups, o) })
+		ui.Box().Style(style.Width(style.Fill), style.Height(160), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() { menuDropdown(index, d, groups, o) })
 		})
 	} else {
-		menu.DropdownMenu(c, &d.Open, groups, o)
+		menuDropdown(index, d, groups, o)
 	}
 }
+
 func menuIntentLabel(groups []menu.MenuGroup, id string) string {
 	for _, g := range groups {
 		for _, e := range g.Items {
@@ -222,6 +235,7 @@ func menuShortcutCode(s *menu.MenuShortcut) string {
 	}
 	return fmt.Sprintf("&menu.MenuShortcut{Hint: %q, Modifiers: %s, Key: %s}", s.Hint, mods, key)
 }
+
 func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 	b.WriteString("[]menu.MenuGroup{\n")
 	for _, g := range groups {
@@ -232,7 +246,7 @@ func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 				b.WriteString(", InlineDescription: true")
 			}
 			if e.Checked != nil {
-				fmt.Fprintf(b, ", Checked: &model.Checked, KeepOpen: %t", e.KeepOpen)
+				fmt.Fprintf(b, ", Checked: model.Checked, KeepOpen: %t", e.KeepOpen)
 			}
 			if e.Shortcut != nil {
 				fmt.Fprintf(b, ", Shortcut: %s", menuShortcutCode(e.Shortcut))
@@ -241,7 +255,7 @@ func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 				fmt.Fprintf(b, ", TrailingIcon: %s", iconSource(e.TrailingIcon))
 			}
 			if e.Highlight != nil {
-				b.WriteString(", Highlight: &menu.MenuHighlight{Background: c.Theme().Accent.Alpha(.2), Text: c.Theme().Text}")
+				b.WriteString(", Highlight: &menu.MenuHighlight{Background: style.Palette.Accent.Alpha(.2), Text: style.Palette.Text}")
 			}
 			if len(e.Children) > 0 {
 				b.WriteString(", Children: ")
@@ -253,6 +267,7 @@ func menuGroupsCode(b *strings.Builder, groups []menu.MenuGroup) {
 	}
 	b.WriteString("}")
 }
+
 func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index >= 11 {
 		return buildMenuBarCode(language, index, d)
@@ -266,24 +281,33 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index == 8 {
 		return sessionMenuCode(language, d)
 	}
-	o := menuDemoOptionsForLocale(language, index, d)
-	groups := menuDemoGroupsForLocale(language, index, d, nil)
+	o := menuDemoOptions(language, index, d)
+	groups := menuDemoGroups(language, index, d)
 	var b strings.Builder
-	b.WriteString("// Retain model.Open and model.Checked outside the view.\n// requestedAction receives the stable action ID; host owns execution.\nc.Key(\"object-actions\")\ngroups := ")
+	b.WriteString("// Initialize model.Open and model.Checked with ui.NewSignal(false).\n// requestedAction receives the stable action ID.\ngroups := ")
 	menuGroupsCode(&b, groups)
 	b.WriteString("\n")
 	if index == 6 {
-		b.WriteString("// Same real bindings as the displayed hints, in this owner's focus scope.\nif !")
-		fmt.Fprintf(&b, "%t {\n    c.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    c.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}\n", d.Disabled)
+		b.WriteString("trigger := ")
+	}
+	if o.PlacementFunc != nil {
+		o.Placement = o.PlacementFunc()
+	}
+	if o.MaxHeightFunc != nil {
+		o.MaxHeight = o.MaxHeightFunc()
 	}
 	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
 	trailingOpt := ""
-	if index == 6 && menuTrailingIconModeValue(d.TrailingMode) != menu.TrailingIconWatermark {
-		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode))
+	if index == 6 && menuTrailingIconModeValue(d.TrailingMode.Get()) != menu.TrailingIconWatermark {
+		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode.Get()))
 	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled)
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    Trigger: button.Options{Style: button.Style{Disabled: %t}},\n    OnAction: requestedAction,\n})", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
+	if index == 6 {
+		fmt.Fprintf(&b, "\nif !%t {\n    trigger.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    trigger.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
+	}
 	return b.String()
 }
+
 func (s *State) menuSections(index int) documentDetail {
 	d := &s.Menus.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -294,33 +318,34 @@ func (s *State) menuSections(index int) documentDetail {
 		}
 		d = *slot
 	}
-	var feedback func(*ui.Context)
-	if d.Last != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Body)
-		}
+	feedback := func() {
+		language := ui.Current().Locale()
+		ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+			ui.Text(func() string { return galleryText(language, "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }))
+		})
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: menuCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				col := ui.Column(c).MaxWidth(480).MinWidth(0)
+			Preview: func(_ float32) {
+				col := ui.Column().Style(style.MaxWidth(480), style.MinWidth(0))
 				if index == 3 || index >= 8 {
-					col.FillWidth()
+					col.Style(style.Width(style.Fill))
 				}
-				col.Children(func() { renderMenu(c, index, d) })
+				col.Children(func() { renderMenu(index, d) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+			Settings: func() {
+				c := ui.Current()
+				ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 						if index == 8 || index == 10 {
-							checkbox.Checkbox(c, &d.ShowHints, checkbox.Options{Label: menuCopy(c.Locale(), "ShowHints")})
+							checkbox.Checkbox(d.ShowHints, checkbox.Options{Label: menuCopy(c.Locale(), "ShowHints")})
 						} else {
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
 						}
 						if index == 4 {
-							checkbox.Checkbox(c, &d.Custom, checkbox.Options{Label: menuCopy(c.Locale(), "Custom")})
+							checkbox.Checkbox(d.Custom, checkbox.Options{Label: menuCopy(c.Locale(), "Custom")})
 						}
 					})
 					if index == 3 {
@@ -328,36 +353,28 @@ func (s *State) menuSections(index int) documentDetail {
 						for i, id := range menuPlacements {
 							choices[i] = picker.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
 						}
-						ui.Box(c).Width(220).Children(func() {
-							picker.Select(c, &d.Placement, choices, picker.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
+						ui.Box().Style(style.Width(220)).Children(func() {
+							picker.Select(d.Placement, choices, picker.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
 						})
 					}
 					if index == 6 || index == 8 {
-						prev := d.TrailingMode
-						if prev == "" {
-							d.TrailingMode = "watermark"
-							prev = d.TrailingMode
-						}
-						c.Key("menu-trailing-mode")
-						segmented.Segmented(c, &d.TrailingMode, []segmented.SegmentOption{
+						segmented.Segmented(d.TrailingMode, []segmented.SegmentOption{
 							{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
 							{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
 							{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
 						}, segmented.Options{Label: menuCopy(c.Locale(), "TrailingModeLabel"), Size: button.Small})
-						if d.TrailingMode != prev {
-							d.code = exampleCodeCache[menuCodeKey]{}
-						}
 					}
 					if index == 5 {
-						checkbox.Checkbox(c, &d.Tall, checkbox.Options{Label: menuCopy(c.Locale(), "Taller")})
+						checkbox.Checkbox(d.Tall, checkbox.Options{Label: menuCopy(c.Locale(), "Taller")})
 					}
 				})
 			},
 			Feedback: feedback,
 		}},
-		Code: menuCodeForLocale(s.locale, index, d),
+		BuildCode: func() string { return menuCodeForLocale(s.locale, index, d) },
 	}
 }
+
 func menuCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	group, module := "基础控件", "菜单"
@@ -376,7 +393,7 @@ func menuCatalogEntry(index int, id string) CatalogEntry {
 		guide = "menubar"
 	}
 	return CatalogEntry{Index: 145 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: group, NavigationModule: module, Category: "输入与选择", Topic: topic, Guide: guide, sourceFile: "menu.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.menuSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.menuSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.menuSections(index) }}
 }

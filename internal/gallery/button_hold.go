@@ -5,12 +5,12 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var holdButtonIDs = []string{"button-hold-archive", "button-hold-delete", "button-hold-duration"}
@@ -25,57 +25,61 @@ func holdOptions(language string, id string, d *buttonExample) (string, button.H
 		o.Style.Variant, o.Icon = button.Danger, icons.Trash2()
 	} else if index == 2 {
 		o.Style.Variant, o.Icon = button.Primary, icons.ShieldOff()
-		o.Duration = time.Second
-		if d.HoldLong {
-			o.Duration = 1500 * time.Millisecond
+		o.DurationFunc = func() time.Duration {
+			if d.HoldLong.Get() {
+				return 1500 * time.Millisecond
+			}
+			return time.Second
 		}
 	}
 	return holdCopy(language, kind+"Label"), o
 }
 
-func renderHoldButton(c *ui.Context, id string, d *buttonExample) {
+func renderHoldButton(id string, d *buttonExample) {
+	c := ui.Current()
 	label, options := holdOptions(c.Locale(), id, d)
-	button.HoldButton(c, &d.Confirmed, label, options).AlignSelf(ui.Center)
+	button.HoldButton(d.Confirmed, label, options).Style(style.AlignSelf(style.Center))
 }
 
 func (s *State) holdButtonDetail(id string) documentDetail {
 	index := slices.Index(holdButtonIDs, id)
 	kind := []string{"Archive", "Delete", "Duration"}[index]
-	d := buttonExampleState(&s.ButtonFamily.Examples, id)
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		code = d.holdCode(id, s.locale)
-	}
+	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "hold",
 			Title:   holdCopy(s.locale, kind+"Title"),
-			Preview: func(c *ui.Context, _ float32) { renderHoldButton(c, id, d) },
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
+			Preview: func(_ float32) { renderHoldButton(id, d) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
 					if index == 2 {
-						checkbox.Checkbox(c, &d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
+						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
 					}
-					button.Button(c, holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, Disabled: !d.Confirmed}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed = false })
+					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return !d.Confirmed.Get() }}, Icon: icons.RotateCcw()}).OnClick(func() { d.Confirmed.Set(false) })
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				message := "Hint"
-				if index == 2 {
-					message = "DurationHint"
-					if d.HoldLong {
-						message = "LongHint"
+			Feedback: func() {
+				c := ui.Current()
+				ui.Text(func() string {
+					message := "Hint"
+					if index == 2 {
+						message = "DurationHint"
+						if d.HoldLong.Get() {
+							message = "LongHint"
+						}
 					}
-				}
-				if d.Confirmed {
-					message = "Feedback"
-				}
-				ui.Text(c, holdCopy(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(theme.TokensOf(c).Text.Secondary).LineHeight(1.6)
+					if d.Confirmed.Get() {
+						message = "Feedback"
+					}
+
+					return holdCopy(c.Locale(), message)
+				}).Style(buttonBodySize(), buttonSecondaryInk(), style.LineHeight(1.6))
 			},
 		}},
-		Code: code,
+		BuildCode: func() string { return d.holdCode(id, s.locale) },
 	}
 }
 
@@ -85,24 +89,24 @@ type holdCodeKey struct {
 }
 
 func (d *buttonExample) holdCode(id, language string) string {
-	key := holdCodeKey{id, language, d.Disabled, d.Reduced, d.HoldLong}
+	key := holdCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.HoldLong.Get()}
 	return d.holdSource.get(key, func() string {
 		index := slices.Index(holdButtonIDs, id)
 		label, o := holdOptions(language, id, d)
 		variant := map[button.Variant]string{button.Neutral: "Neutral", button.Danger: "Danger", button.Primary: "Primary"}[o.Style.Variant]
 		action := []string{"requestArchive", "requestDelete", "requestRevoke"}[index]
 		duration := ""
-		if o.Duration > 0 {
-			duration = fmt.Sprintf("    Duration: %d * time.Millisecond,\n", o.Duration.Milliseconds())
+		if o.DurationFunc != nil {
+			duration = fmt.Sprintf("    Duration: %d * time.Millisecond,\n", o.DurationFunc().Milliseconds())
 		}
 		return fmt.Sprintf(`// Keep confirmed with the original object and window.
 // Set it back to false after an undo or a failed request.
-c.Key("confirm-action")
-button.HoldButton(c, &confirmed, %q, button.HoldButtonOptions{
+confirmed := ui.NewSignal(false)
+button.HoldButton(confirmed, %q, button.HoldButtonOptions{
     Style: button.Style{Variant: button.%s, Disabled: %t, ReduceMotion: %t},
     Icon: %s,
 %s    ConfirmedLabel: %q,
     OnConfirm: %s, // Send an intent; the host owns the actual result.
-})`, label, variant, o.Style.Disabled, o.Style.ReduceMotion, iconSource(o.Icon), duration, o.ConfirmedLabel, action)
+})`, label, variant, key.disabled, key.reduced, iconSource(o.Icon), duration, o.ConfirmedLabel, action)
 	})
 }

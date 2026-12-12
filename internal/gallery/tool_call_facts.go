@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -60,20 +61,21 @@ func (r capacityRetry) summary(locale string) string {
 	return r.schedule(locale)
 }
 
-func (r capacityRetry) render(c *ui.Context, session string, cause inventoryMaterial, replay func()) {
+func (r capacityRetry) render(session string, cause inventoryMaterial, replay func()) {
+	c := ui.Current()
 	if session != "" && cause.Session == session && r.TurnID != "" && cause.Event == r.TurnID && cause.eventMessage != "" {
-		renderEventMessage(c, cause, cause.eventMessage)
+		renderEventMessage(cause, cause.eventMessage)
 	}
-	ui.Row(c).FillWidth().MinWidth(0).MinHeight(26).Wrap().AlignItems(ui.Center).Gap(6).Padding(0, 4).Children(func() {
-		ui.Text(c, r.schedule(c.Locale())).FontSize(12).TextColor(c.Theme().TextMuted)
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(26), s.Wrap(true), s.Align(s.Center), s.Gap(6), s.Padding(0, 4)).Children(func() {
+		ui.Text(r.schedule(c.Locale())).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		if r.sent {
-			ui.Icon(c, icons.ArrowRight()).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
-			ui.Text(c, galleryText(c.Locale(), "callRetrySent")).FontSize(12).FontWeight(500)
+			ui.Icon(icons.ArrowRight()).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
+			ui.Text(galleryText(c.Locale(), "callRetrySent")).Style(s.FontSize(12), s.FontWeight(500))
 		}
 		if replay != nil {
-			ui.Box(c).Grow(1)
+			ui.Box().Style(s.Grow(1))
 			label := galleryText(c.Locale(), "callRetryReplay")
-			button.IconButton(c.Key("replay"), label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Size(26, 26).Tooltip(label).OnClick(replay)
+			button.IconButton(label, icons.RotateCcw(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(s.Width(26), s.Height(26)).Tooltip(label).OnClick(replay)
 		}
 	})
 }
@@ -85,51 +87,65 @@ type capacityRetryReplay struct {
 	until     time.Time
 }
 
-func (p *capacityRetryReplay) render(c *ui.Context, row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial, frame toolReplayFrame) {
-	r := *m.retry
-	now := frame.now
-	if p.requested {
-		p.requested = false
-		p.until = now.Add(time.Duration(r.DelaySeconds) * 8 * time.Second)
-	}
-	if r.sent && now.Before(p.until) {
-		r.waiting, r.sent = true, false
-		frame.after(c, p.until.Sub(now))
-	}
-	o.Summary = r.summary(c.Locale())
-	o.ExpandedSummary = m.Provider
-	o.Attention = false
-	o.Busy = r.waiting
-	o.Succeeded = r.sent
-	o.RetryField = true
-	if r.waiting {
-		o.Status = galleryText(c.Locale(), "callRetryActive")
-		o.HideStatusText = true
-	}
-	o.Detail = func() {
-		var replay func()
-		if r.sent {
-			replay = func() { p.requested = true }
+func (p *capacityRetryReplay) render(row *sessionRowState, o card.ToolCallOptions, m inventoryMaterial, frame toolReplayFrame) {
+	c := ui.Current()
+	waiting := ui.NewSignal(false)
+	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+		if p.requested {
+			p.requested = false
+			p.until = now.Add(time.Duration(m.retry.DelaySeconds) * 8 * time.Second)
 		}
-		r.render(c, m.Session, inventoryMaterials["callHeadServerError"], replay)
-	}
-	card.ToolCall(c, &row.open, o)
+		waiting.Set(m.retry.sent && now.Before(p.until))
+		if waiting.Peek() {
+			return p.until.Sub(now)
+		}
+		return 0
+	})
+	receipt := ui.NewMemoFunc(func() card.ToolCallOptions {
+		r := *m.retry
+		if waiting.Get() {
+			r.waiting, r.sent = true, false
+		}
+		o := o
+		o.Summary = r.summary(c.Locale())
+		o.ExpandedSummary = m.Provider
+		o.Attention = false
+		o.Busy = r.waiting
+		o.Succeeded = r.sent
+		o.RetryField = true
+		if r.waiting {
+			o.Status = galleryText(c.Locale(), "callRetryActive")
+			o.HideStatusText = true
+		}
+		o.Detail = func() {
+			var replay func()
+			if r.sent {
+				replay = func() { p.requested = true; tick() }
+			}
+			r.render(m.Session, inventoryMaterials["callHeadServerError"], replay)
+		}
+		return o
+	}, nil)
+	header := toolReceipt(receipt.Get)
+	header.Detail = nil
+	header.DetailFunc = func() func() { return receipt.Get().Detail }
+	card.ToolCall(toolOpen(&row.open), header)
 }
 
-func secretRequestTimes(c *ui.Context, m inventoryMaterial) {
+func secretRequestTimes(m inventoryMaterial) {
 	start, startErr := time.Parse(time.RFC3339Nano, m.StartedAt)
 	end, endErr := time.Parse(time.RFC3339Nano, m.CompletedAt)
 	start, end = start.UTC(), end.UTC()
 	full := "2006-01-02 15:04:05 UTC"
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 		stamp := func(value, original string) {
-			ui.Text(c, value).FontSize(12).FontFeatures("tnum").TextColor(c.Theme().TextMuted).Tooltip(original)
+			ui.Text(value).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted)).Tooltip(original)
 		}
 		if startErr == nil {
 			stamp(start.Format(full), m.StartedAt)
 		}
 		if startErr == nil && endErr == nil {
-			ui.Icon(c, icons.ArrowRight()).Size(12, 12).TextColor(c.Theme().TextMuted).AccessHidden(true)
+			ui.Icon(icons.ArrowRight()).Style(s.Width(12), s.Height(12), s.TextColor(s.Palette.TextMuted)).AccessHidden(true)
 			if start.Year() == end.Year() && start.YearDay() == end.YearDay() {
 				full = "15:04:05 UTC"
 			}
@@ -141,13 +157,11 @@ func secretRequestTimes(c *ui.Context, m inventoryMaterial) {
 }
 
 // Event messages keep the original wording as one selectable, wrapping paragraph.
-func renderEventMessage(c *ui.Context, m inventoryMaterial, message string) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(9).Padding(0, 4).Children(func() {
+func renderEventMessage(m inventoryMaterial, message string) {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(9), s.Padding(0, 4)).Children(func() {
 		if m.Tool == "turn/completed" && m.Summary != "" && m.Summary != message {
-			ui.Text(c, m.Summary).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted).
-				Background(t.Text.Alpha(.06)).Radius(4).Padding(3, 6).Shrink(0)
+			ui.Text(m.Summary).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Background(s.Palette.Text.Alpha(.06)), s.Radius(4), s.Padding(3, 6), s.NoShrink(true))
 		}
-		ui.Text(c, message).FontSize(14).LineHeight(1.45).TextColor(t.Text).Grow(1).MinWidth(0)
+		ui.Text(message).Style(s.FontSize(14), s.LineHeight(1.45), s.TextColor(s.Palette.Text), s.Grow(1), s.MinWidth(0))
 	})
 }

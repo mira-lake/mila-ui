@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -18,13 +19,7 @@ import (
 
 var metadataIDs = []string{"descriptions-icons", "descriptions-interactive", "select-minimal", "select-minimal-search"}
 
-const (
-	metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
-	// selectMinimalLeadingInset offsets picker.SelectMinimal's 8-DIP leading
-	// trigger padding so minimal dropdown values align flush with plain text
-	// values in Descriptions rows.
-	selectMinimalLeadingInset float32 = -8
-)
+const metadataPath = "/collections/northstar/research/field-notes/seasonal-observations/reference-index.md"
 
 type metadataCodeKey struct {
 	index                                       int
@@ -33,20 +28,27 @@ type metadataCodeKey struct {
 }
 
 type metadataDemo struct {
-	Selected, Query                             string
-	Changes                                     int
-	Narrow, LongText, Disabled, Loading, Failed bool
+	Selected, Query                             *ui.Signal[string]
+	Changes                                     *ui.Signal[int]
+	Narrow, LongText, Disabled, Loading, Failed *ui.Signal[bool]
 	code                                        exampleCodeCache[metadataCodeKey]
 }
 
 type metadataFamily struct{ Forms, Modules, Previews [4]metadataDemo }
 
+func newMetadataDemo() metadataDemo {
+	return metadataDemo{
+		Selected: ui.NewSignal("stable"), Query: ui.NewSignal(""), Changes: ui.NewSignal(0),
+		Narrow: ui.NewSignal(false), LongText: ui.NewSignal(false), Disabled: ui.NewSignal(false), Loading: ui.NewSignal(false), Failed: ui.NewSignal(false),
+	}
+}
+
 func newMetadataFamily() metadataFamily {
 	var f metadataFamily
 	for i := range f.Forms {
-		f.Forms[i].Selected = "stable"
-		f.Modules[i].Selected = "stable"
-		f.Previews[i].Selected = "stable"
+		f.Forms[i] = newMetadataDemo()
+		f.Modules[i] = newMetadataDemo()
+		f.Previews[i] = newMetadataDemo()
 	}
 	return f
 }
@@ -63,7 +65,7 @@ func metadataLabelWidth(language string) float32 {
 
 func metadataContent(d *metadataDemo, language string) (name, note string) {
 	name, note = metadataText(language, "Name"), metadataText(language, "ShortNote")
-	if d.LongText {
+	if d.LongText.Get() {
 		name, note = metadataText(language, "LongName"), metadataText(language, "LongNote")
 	}
 	return name, note
@@ -78,77 +80,92 @@ func metadataChoices(language string) []picker.SelectOption {
 	}
 }
 
-func metadataSelectOptions(d *metadataDemo, search bool, language string) picker.SelectOptions {
-	o := picker.SelectOptions{Label: metadataText(language, "Channel"), Variant: picker.SelectMinimal, Clearable: true, Disabled: d.Disabled, Loading: d.Loading, OnChange: func() { d.Changes++ }}
-	if search {
-		o.Query = &d.Query
+func metadataSelectOptions(d *metadataDemo, search bool) picker.SelectOptions {
+	c := ui.Current()
+	o := picker.SelectOptions{
+		LabelFunc: func() string { return metadataText(c.Locale(), "Channel") },
+		Variant:   picker.SelectMinimal, FlushLeading: true, Clearable: true,
+		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
+		ErrorFunc: func() string {
+			if d.Failed.Get() {
+				return metadataText(c.Locale(), "Failure")
+			}
+			return ""
+		},
+		OnChange: func() { d.Changes.Update(func(v int) int { return v + 1 }) },
 	}
-	if d.Failed {
-		o.Error = metadataText(language, "Failure")
+	if search {
+		o.Query = d.Query
 	}
 	return o
 }
 
-func renderMetadata(c *ui.Context, index int, d *metadataDemo) {
-	t := func(key string) string { return metadataText(c.Locale(), key) }
-	width := float32(520)
+func metadataWidth(index int, narrow bool) float32 {
 	if index >= 2 {
-		width = 220
-	}
-	if d.Narrow {
-		width = 280
-		if index >= 2 {
-			width = 180
+		if narrow {
+			return 180
 		}
+		return 220
 	}
-	ui.Column(c).FillWidth().MaxWidth(width).MinWidth(0).Children(func() {
+	if narrow {
+		return 280
+	}
+	return 520
+}
+
+func renderMetadata(index int, d *metadataDemo) {
+	c := ui.Current()
+	t := func(key string) string { return metadataText(c.Locale(), key) }
+	width := func() float32 { return metadataWidth(index, d.Narrow.Get()) }
+	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0)).Children(func() {
 		if index >= 2 {
-			descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: []descriptions.DescriptionItem{
-				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), metadataSelectOptions(d, index == 3, c.Locale())).MarginStart(selectMinimalLeadingInset)
+			language := ui.Untrack(c.Locale)
+			descriptions.Descriptions(descriptions.Options{Compact: true, LabelWidth: metadataLabelWidth(language), Items: []descriptions.DescriptionItem{
+				{ID: "channel", LabelReader: ui.NewMemo(func() string { return t("Channel") }), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, metadataSelectOptions(d, index == 3))
 				}},
-			}})
+			}}).Label(func() string { return t("Profile") })
 			return
 		}
-		name, note := metadataContent(d, c.Locale())
+		name := ui.NewMemo(func() string { v, _ := metadataContent(d, c.Locale()); return v })
+		note := ui.NewMemo(func() string { _, v := metadataContent(d, c.Locale()); return v })
 		items := []descriptions.DescriptionItem{
-			{ID: "object", Label: t("Object"), Icon: icons.Box(), Value: name, SingleLine: true},
+			{ID: "object", Label: t("Object"), Icon: icons.Box(), ValueReader: name, SingleLine: true},
 			{ID: "collection", Label: t("Collection"), Icon: icons.BookOpen(), Value: t("CollectionName"), SingleLine: true},
 			{ID: "edition", Label: t("Edition"), Icon: icons.Tag(), Value: "2026.11", SingleLine: true},
 			{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
-				descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true})
+				descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true})
 			}},
-			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
+			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), ValueReader: note},
 		}
 		if index == 1 {
 			items = []descriptions.DescriptionItem{
 				{ID: "object", Label: t("Object"), Icon: icons.Box(), SingleLine: true, Content: func() {
-					link.Link(c, "Northstar Archive", "https://example.com/collections/northstar", link.Options{}).SingleLine().FontSize(13)
+					link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
 				}},
 				{ID: "availability", Label: t("Availability"), Icon: icons.Shield(), SingleLine: true, Content: func() {
-					ui.Row(c).Children(func() {
-						tag.Tag(c, t("Ready"), tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
+					ui.Row().Children(func() {
+						tag.Tag(t("Ready"), tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
 					})
 				}},
 				{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
-					ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Center).Children(func() {
-						descriptions.PathValue(c, metadataPath, descriptions.PathValueOptions{Compact: true}).Grow(1)
-						c.Key("copy-path")
-						copy := button.CopyButton(c, t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Size(24, 24).Shrink(0)
-						if !copy.Hovered() && !copy.Focused() {
-							copy.TextColor(c.Theme().TextMuted)
-						}
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+						descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
+
+						button.CopyButton(t("CopyPath"), metadataPath, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, ReduceMotion: true}}).Style(
+							style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+							style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
 					})
 				}},
-				{ID: "channel", Label: t("Channel"), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-					o := metadataSelectOptions(d, false, c.Locale())
+				{ID: "channel", LabelReader: ui.NewMemo(func() string { return t("Channel") }), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+					o := metadataSelectOptions(d, false)
 					o.Clearable = false
-					picker.Select(c, &d.Selected, metadataChoices(c.Locale()), o).MarginStart(selectMinimalLeadingInset)
+					picker.Select(d.Selected, metadataChoices(c.Locale()), o)
 				}},
-				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), Value: note},
+				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), ValueReader: note},
 			}
 		}
-		descriptions.Descriptions(c, descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
+		descriptions.Descriptions(descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
 	})
 }
 
@@ -157,33 +174,35 @@ func (s *State) metadataSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.Metadata.Modules[index]
 	}
-	var feedback func(*ui.Context)
-	if index > 0 && d.Changes > 0 {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, metadataText(c.Locale(), "Changed")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}
-	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   metadataText(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) { renderMetadata(c, index, d) },
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
+			Preview: func(_ float32) { renderMetadata(index, d) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
 					if index < 2 {
-						checkbox.Checkbox(c, &d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
+						checkbox.Checkbox(d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
 					}
 					if index >= 2 {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
-						checkbox.Checkbox(c, &d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
-						checkbox.Checkbox(c, &d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
+						checkbox.Checkbox(d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
+						checkbox.Checkbox(d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
 					}
 				})
+				if index > 0 {
+					tokens := theme.TokensOf()
+					ui.Show(func() bool { return d.Changes.Get() > 0 }, func() {
+						s.renderStageControls("", "", nil, func() {
+							ui.Text(metadataText(c.Locale(), "Changed")).Style(style.FontSize(func() float32 { return tokens.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+						})
+					})
+				}
 			},
-			Feedback: feedback,
 		}},
-		Code: metadataCode(index, d, s.locale),
+		BuildCode: func() string { return metadataCode(index, d, s.locale) },
 	}
 }
 
@@ -194,8 +213,8 @@ func metadataCatalogEntry(index int) CatalogEntry {
 	}
 	return CatalogEntry{Index: 540 + index, ID: metadataIDs[index], Name: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: metadataText("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: metadataText("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: module, Category: category, Topic: topic, Guide: topic, sourceFile: "metadata.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.metadataSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.metadataSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.metadataSections(index), size.ContentWidth)
 		},
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -21,57 +22,50 @@ func dialogIndex(id string) int              { return slices.Index(dialogIDs, id
 func dialogCopy(language, key string) string { return galleryText(language, "dialog"+key) }
 
 type dialogDemo struct {
-	Open, Child, Busy, Attempted, Confirmed bool
-	ChildWasOpen                            bool
-	OpenEscapePending, ChildEscapePending   bool
-	OpenEscapeReturn, ChildEscapeReturn     uint8
-	ChildTrigger                            ui.Handle
-	Value                                   string
-	Width                                   float32
-	Footerless                              bool
-	Scroll, ChildScroll                     ui.ScrollState
-	code                                    exampleCodeCache[dialogCodeKey]
+	Open, Child, Busy, Attempted, Confirmed, Footerless *ui.Signal[bool]
+	Value, Width                                        *ui.Signal[string]
+	Scroll, ChildScroll                                 *ui.ScrollState
+	code                                                exampleCodeCache[dialogCodeKey]
 }
 
-const (
-	dialogEscapeReturnNone uint8 = iota
-	dialogEscapeReturnActive
-	dialogEscapeReturnPending = 4
-)
-
-func applyDialogEscapeFocusRing(c *ui.Context, btn ui.Element, state *uint8, dialogOpen bool) {
-	if dialogOpen {
-		*state = dialogEscapeReturnNone
+func (d *dialogDemo) init() {
+	if d.Open != nil {
 		return
 	}
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown {
-			*state = dialogEscapeReturnNone
+	d.Open, d.Child = ui.NewSignal(false), ui.NewSignal(false)
+	d.Busy, d.Attempted = ui.NewSignal(false), ui.NewSignal(false)
+	d.Confirmed, d.Footerless = ui.NewSignal(false), ui.NewSignal(false)
+	d.Value, d.Width = ui.NewSignal(""), ui.NewSignal("440")
+	d.Scroll, d.ChildScroll = ui.NewScrollState(), ui.NewScrollState()
+}
+
+func (d *dialogDemo) width() float32 {
+	switch d.Width.Get() {
+	case "360":
+		return 360
+	case "640":
+		return 640
+	}
+	return 440
+}
+
+// The modal restores its own trigger. Mark that return as keyboard focus
+// after Escape, even if the trigger was originally clicked.
+func dialogFocusReturn(o *surface.DialogOptions, trigger ui.Element) {
+	c := ui.Current()
+	// Start tracking before the first key press, even when nothing in the
+	// modal has focus. A failed submit is not a later dismissal.
+	ui.Untrack(c.KeysDown)
+	o.OnDismiss = func() {
+		trigger.FocusRing(c.KeyDown(ui.KeyEscape) || c.KeyDown(ui.KeyEnter) || c.KeyDown(ui.KeySpace))
+	}
+	trigger.OnFocus(func(focused bool) {
+		if !focused {
+			trigger.FocusRing(true)
+		} else if c.KeyDown(ui.KeyEscape) {
+			trigger.Focus(ui.FocusOptions{PreventScroll: true})
 		}
 	})
-	if *state == dialogEscapeReturnNone {
-		return
-	}
-	if btn.FocusVisible() || btn.Pressed() {
-		*state = dialogEscapeReturnNone
-		return
-	}
-	if btn.Focused() {
-		*state = dialogEscapeReturnActive
-		theme.TokensFor(c.Theme()).ApplyFocusRingRadius(btn, c.Theme().Radius, false)
-		return
-	}
-	if *state > dialogEscapeReturnActive {
-		// Native restoreFocus runs during frame commit after the dismissal passes
-		// finish; hold pending across the remaining passes and request a follow-up
-		// frame so the restored focus can be observed.
-		*state--
-		if *state > dialogEscapeReturnActive {
-			c.Invalidate()
-			return
-		}
-	}
-	*state = dialogEscapeReturnNone
 }
 
 type dialogFamily struct{ Forms, Modules, Previews [6]dialogDemo }
@@ -92,28 +86,31 @@ func dialogOptions(index int, language string, width float32) surface.DialogOpti
 	return o
 }
 
-func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
+func renderDialog(index int, d *dialogDemo, compact bool) {
+	c := ui.Current()
 	language := c.Locale()
-	ui.Column(c).MinWidth(0).MaxWidth(480).AlignItems(ui.Center).Gap(12).Children(func() {
+	d.init()
+	var openBtn ui.Element
+	ui.OnCleanup(func() {
+		d.Child.Set(false)
+		d.Open.Set(false)
+	})
+	ui.Column().Style(style.MinWidth(0), style.MaxWidth(480), style.Align(style.Center), style.Gap(12)).Children(func() {
 		if !compact {
-			ui.Text(c, dialogCopy(language, "PreviewHint")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.55)
+			ui.Text(dialogCopy(language, "PreviewHint")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.55))
 		}
-		ui.Row(c).Children(func() {
-			openBtn := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() {
-				d.OpenEscapeReturn = dialogEscapeReturnNone
-				d.Open = true
-			})
-			applyDialogEscapeFocusRing(c, openBtn, &d.OpenEscapeReturn, d.Open)
+		ui.Row().Children(func() {
+			openBtn = button.StyleButton(ui.Button(dialogCopy(language, "Open")), button.Style{Variant: button.Neutral}).OnClick(func() { d.Open.Set(true) })
 		})
-		if d.Confirmed && !compact {
-			ui.Text(c, dialogCopy(language, "Receipt")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted).FontSize(theme.TokensOf(c).Typography.Caption)
+		if !compact {
+			ui.Show(d.Confirmed.Get, func() {
+				ui.Text(dialogCopy(language, "Receipt")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }))
+			})
 		}
 	})
-	if !d.Open {
-		d.Child = false
-		return
-	}
-	o := dialogOptions(index, language, d.Width)
+	o := dialogOptions(index, language, 0)
+	o.WidthFunc = d.width
+	dialogFocusReturn(&o, openBtn)
 	show := surface.Dialog
 	if index == 4 {
 		show = surface.AlertDialog
@@ -121,117 +118,103 @@ func renderDialog(c *ui.Context, index int, d *dialogDemo, compact bool) {
 	body := func() {
 		switch index {
 		case 2:
-			errorText := ""
-			if d.Attempted && strings.TrimSpace(d.Value) == "" {
-				errorText = dialogCopy(language, "Required")
+			errorText := func() string {
+				if d.Attempted.Get() && strings.TrimSpace(d.Value.Get()) == "" {
+					return dialogCopy(language, "Required")
+				}
+				return ""
 			}
-			c.Key("value-field")
-			input.SettingRow(c, input.FieldOptions{Label: dialogCopy(language, "Field"), Help: dialogCopy(language, "FieldHelp"), Error: errorText, Stacked: true}, func() ui.Element {
-				c.Key("value")
-				return input.Input(c, &d.Value, input.Options{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), Invalid: errorText != "", Disabled: d.Busy}).AutoFocus().OnSubmit(func() { d.submit(index) })
+			input.SettingRow(input.FieldOptions{Label: dialogCopy(language, "Field"), Help: dialogCopy(language, "FieldHelp"), ErrorFunc: errorText, Stacked: true}, func() ui.Element {
+				var field *ui.TextInputElement
+				var resume, posted bool
+				ui.Watch(d.Busy.Get, func(busy, wasBusy bool) {
+					if field == nil {
+						return
+					}
+					if busy {
+						resume = resume || field.Focused()
+					} else if wasBusy && resume && !posted {
+						// Let the input apply its enabled binding before returning focus.
+						posted = true
+						c.Post(func() {
+							posted = false
+							if field.Valid() && d.Open.Peek() && !d.Busy.Peek() {
+								resume = false
+								field.Focus()
+							}
+						})
+					}
+				})
+				field = input.Input(d.Value, input.Options{Label: dialogCopy(language, "Field"), Placeholder: dialogCopy(language, "Placeholder"), InvalidFunc: func() bool { return errorText() != "" }, DisabledFunc: d.Busy.Get}).OnSubmit(func() { d.submit(index) })
+				return field.AutoFocus()
 			})
 		case 3:
 			section, paragraph := dialogCopy(language, "Section"), dialogCopy(language, "Paragraph")
 			for i := range 12 {
-				c.Key(i)
-				ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-					ui.Text(c, fmt.Sprintf("%02d · %s", i+1, section)).FontWeight(500)
-					ui.Text(c, paragraph).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+					ui.Textf("%02d · %s", i+1, section).Style(style.FontWeight(500))
+
+					ui.Text(paragraph).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 				})
 			}
 		case 5:
-			ui.Text(c, dialogCopy(language, "NestedBody")).LineHeight(1.6)
-			c.Key("child-trigger")
-			childBtn := button.StyleButton(c, ui.Button(c, dialogCopy(language, "OpenChild")), button.Style{}).Bind(&d.ChildTrigger).AutoFocus().OnClick(func() {
-				d.ChildEscapeReturn = dialogEscapeReturnNone
-				d.Child = true
-			})
-			applyDialogEscapeFocusRing(c, childBtn, &d.ChildEscapeReturn, d.Child)
-			c.Key(&d.Child)
-			childPanel := surface.Dialog(c, &d.Child, surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}, func() {
-				ui.Text(c, dialogCopy(language, "ChildBody")).LineHeight(1.6)
+			ui.Text(dialogCopy(language, "NestedBody")).Style(style.LineHeight(1.6))
+			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(func() { d.Child.Set(true) })
+			childOptions := surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}
+			dialogFocusReturn(&childOptions, childBtn)
+			ui.OnCleanup(func() { d.Child.Set(false) })
+			surface.Dialog(d.Child, childOptions, func() {
+				ui.Text(dialogCopy(language, "ChildBody")).Style(style.LineHeight(1.6))
 			}, func() {
-				button.StyleButton(c, ui.Button(c, dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child = false })
-			}, &d.ChildScroll)
-			if childPanel.Valid() {
-				childPanel.ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape {
-						d.ChildEscapePending = true
-					}
-				})
-			}
-			// Explicitly target the nested trigger: MyGo may first move focus to
-			// the parent's first control when its top modal scope disappears.
-			if d.ChildWasOpen && !d.Child {
-				if d.ChildEscapePending && childPanel.Dismissed() {
-					d.ChildEscapeReturn = dialogEscapeReturnPending
-					c.Invalidate()
-				}
-				d.ChildTrigger.Focus(c)
-			}
-			d.ChildEscapePending = false
-			d.ChildWasOpen = d.Child
+				button.StyleButton(ui.Button(dialogCopy(language, "Back")), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { d.Child.Set(false) })
+			}, d.ChildScroll)
 		default:
-			ui.Text(c, dialogCopy(language, fmt.Sprintf("Body%d", index))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
+			ui.Text(dialogCopy(language, fmt.Sprintf("Body%d", index))).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
 		}
 	}
-	var actions func()
-	if !d.Footerless || index != 0 {
-		actions = func() {
-			cancel := button.StyleButton(c, ui.Button(c, dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(func() { d.Open = false })
-			if index == 4 {
-				cancel.AutoFocus()
-			}
-			label, variant := dialogCopy(language, "Continue"), button.Primary
-			if index == 2 {
-				label = dialogCopy(language, "Submit")
-			}
-			if index == 4 {
-				label, variant = dialogCopy(language, "Confirm"), button.Danger
-			}
-			if index == 2 {
-				button.LoadingButton(c, label, button.Options{
-					Style: button.Style{Variant: variant, Busy: d.Busy},
-				}).OnClick(func() { d.submit(index) })
+	actions := func() {
+		cancel := button.StyleButton(ui.Button(dialogCopy(language, "Cancel")), button.Style{Variant: button.Quiet}).OnClick(func() { d.Open.Set(false) })
+		if index == 4 {
+			cancel.AutoFocus()
+		}
+		label, variant := dialogCopy(language, "Continue"), button.Primary
+		if index == 2 {
+			label = dialogCopy(language, "Submit")
+		}
+		if index == 4 {
+			label, variant = dialogCopy(language, "Confirm"), button.Danger
+		}
+		if index == 2 {
+			button.LoadingButton(label, button.Options{
+				Style: button.Style{Variant: variant, BusyFunc: d.Busy.Get},
+			}).OnClick(func() { d.submit(index) })
+		} else {
+			button.StyleButton(ui.Button(label), button.Style{Variant: variant, BusyFunc: d.Busy.Get}).OnClick(func() { d.submit(index) })
+		}
+	}
+	if index == 0 {
+		ui.DynamicOn(d.Footerless.Get, func(footerless bool) {
+			if footerless {
+				show(d.Open, o, body, nil, d.Scroll)
 			} else {
-				button.StyleButton(c, ui.Button(c, label), button.Style{Variant: variant, Busy: d.Busy}).OnClick(func() { d.submit(index) })
-			}
-		}
-	}
-	c.Key(d)
-	panel := show(c, &d.Open, o, body, actions, &d.Scroll)
-	if panel.Valid() {
-		panel.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerDown {
-				d.ChildEscapeReturn = dialogEscapeReturnNone
-			}
-			if ev.Kind == ui.InputKeyDown && ev.Mods == 0 && ev.Key == ui.KeyEscape && !d.Child {
-				d.OpenEscapePending = true
+				show(d.Open, o, body, actions, d.Scroll)
 			}
 		})
+	} else {
+		show(d.Open, o, body, actions, d.Scroll)
 	}
-	// Descendant presentation must not reappear after the parent was dismissed.
-	if !d.Open {
-		if d.OpenEscapePending && panel.Dismissed() {
-			d.OpenEscapeReturn = dialogEscapeReturnPending
-			c.Invalidate()
-		}
-		d.Child = false
-		d.ChildEscapePending = false
-		d.ChildEscapeReturn = dialogEscapeReturnNone
-	}
-	d.OpenEscapePending = false
 }
 
 func (d *dialogDemo) submit(index int) {
-	if d.Busy {
+	if !d.Open.Peek() || d.Child.Peek() || d.Busy.Peek() {
 		return
 	}
-	d.Attempted = true
-	if index == 2 && strings.TrimSpace(d.Value) == "" {
+	d.Attempted.Set(true)
+	if index == 2 && strings.TrimSpace(d.Value.Peek()) == "" {
 		return
 	}
-	d.Confirmed, d.Open = true, false
+	d.Confirmed.Set(true)
+	d.Open.Set(false)
 }
 
 func (s *State) dialogSections(index int) documentDetail {
@@ -240,55 +223,40 @@ func (s *State) dialogSections(index int) documentDetail {
 		d = &s.Dialogs.Modules[index]
 	}
 	title := rawCatalogText(s.locale, CatalogEntry{ID: dialogIDs[index]}, "name")
-	var code string
+	d.init()
+	var code func() string
 	if !s.Browser.ModuleStageOnly {
-		code = d.source(index, s.locale)
+		code = func() string { return d.source(index, s.locale) }
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   title,
-			Preview: func(c *ui.Context, _ float32) { renderDialog(c, index, d, false) },
-			Settings: func(c *ui.Context) {
-				widthKey := "440"
-				switch d.Width {
-				case 360:
-					widthKey = "360"
-				case 640:
-					widthKey = "640"
-				}
-				ui.Row(c).Wrap().Gap(12).AlignItems(ui.End).Children(func() {
-					ui.Column(c).Gap(5).MinWidth(0).Children(func() {
-						ui.Text(c, dialogCopy(c.Locale(), "Width")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &widthKey, []segmented.SegmentOption{
+			Preview: func(_ float32) { renderDialog(index, d, false) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
+					ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
+						ui.Text(dialogCopy(c.Locale(), "Width")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+						segmented.Segmented(d.Width, []segmented.SegmentOption{
 							{ID: "360", Label: "360"},
 							{ID: "440", Label: "440"},
 							{ID: "640", Label: "640"},
 						}, segmented.Options{
 							Label: dialogCopy(c.Locale(), "Width"),
 							Size:  button.Small,
-							OnChange: func(v string) {
-								switch v {
-								case "360":
-									d.Width = 360
-								case "640":
-									d.Width = 640
-								default:
-									d.Width = 440
-								}
-							},
 						})
 					})
 					if index == 0 {
-						checkbox.Checkbox(c, &d.Footerless, checkbox.Options{Label: dialogCopy(c.Locale(), "Footerless")})
+						checkbox.Checkbox(d.Footerless, checkbox.Options{Label: dialogCopy(c.Locale(), "Footerless")})
 					}
 					if index == 2 {
-						checkbox.Checkbox(c, &d.Busy, checkbox.Options{Label: dialogCopy(c.Locale(), "Busy")})
+						checkbox.Checkbox(d.Busy, checkbox.Options{Label: dialogCopy(c.Locale(), "Busy")})
 					}
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: code,
 	}
 }
 
@@ -298,8 +266,8 @@ func dialogCatalogEntry(index int) CatalogEntry {
 	name := galleryText("zh-Hans", key+"_name")
 	return CatalogEntry{Index: 415 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "对话框", Category: "布局与容器", Topic: "dialog", Guide: "dialog", sourceFile: "dialog.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.dialogSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.dialogSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.dialogSections(index), size.ContentWidth)
 		},
 	}
 }

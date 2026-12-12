@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -13,154 +14,185 @@ import (
 )
 
 type notificationCenterDemo struct {
-	center      notificationcenter.State
-	items       []notificationcenter.Item
-	serial      int
-	selected    string
-	initialized bool
-	language    string
-	completed   bool
-	reject      bool
+	center    notificationcenter.State
+	items     *ui.Signal[[]notificationcenter.Item]
+	serial    int
+	selected  *ui.Signal[string]
+	language  string
+	completed bool
+	reject    *ui.Signal[bool]
 }
 
-func (d *notificationCenterDemo) adopt() {
-	if err := d.center.SetItems(d.items); err != nil {
+func (d *notificationCenterDemo) adopt(items []notificationcenter.Item) {
+	if err := d.center.SetItems(items); err != nil {
 		panic(err)
 	}
+	d.items.Set(items)
 }
 
-func ncText(c *ui.Context, key string) string { return galleryText(c.Locale(), "nc"+key) }
+func (d *notificationCenterDemo) taskIndex() int {
+	return slices.IndexFunc(d.items.Get(), func(item notificationcenter.Item) bool { return item.ID == "task" })
+}
 
-func (d *notificationCenterDemo) renderHeader(c *ui.Context, onAction func(string)) {
-	if !d.initialized {
-		d.initialized = true
-		d.language = c.Locale()
-		today := ncText(c, "Today")
-		earlier := ncText(c, "Earlier")
-		d.items = []notificationcenter.Item{
-			{ID: "index", Group: today, Title: ncText(c, "Index"), Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"), Time: "2m", Action: ncText(c, "View"), Icon: icons.FileText()},
-			{ID: "export", Group: today, Tone: notificationcenter.Success, Title: ncText(c, "Export"), Preview: "workspace-notes.pdf \u00b7 2.4 MB", Detail: ncText(c, "ExportDetail"), Time: "18m", Action: ncText(c, "View"), Icon: icons.Download()},
-			{ID: "task", Group: today, Tone: notificationcenter.Warning, Title: ncText(c, "Failed"), Preview: ncText(c, "FailedPreview"), Detail: ncText(c, "FailedDetail"), Time: "42m", Action: ncText(c, "View"), Icon: icons.TriangleAlert()},
-			{ID: "saved", Group: earlier, Tone: notificationcenter.Success, Title: ncText(c, "Saved"), Preview: ncText(c, "SavedPreview"), Detail: ncText(c, "SavedDetail"), Time: "1d", Read: true, Action: ncText(c, "View"), Icon: icons.Check()},
-		}
-		d.adopt()
-	}
-	if d.language != c.Locale() {
-		d.language = c.Locale()
-		d.localize(c)
-		d.adopt()
-	}
-	summary := ncText(c, "Summary")
-	if d.center.UnreadCount() == 1 {
-		summary = ncText(c, "SummaryOne")
-	}
-	palette := theme.TokensOf(c)
+func notificationCenterText(language string) func(string) string {
+	return func(key string) string { return galleryText(language, "nc"+key) }
+}
 
-	ui.Row(c).FillWidth().Padding(12, 16).AlignItems(ui.Center).Gap(12).
-		Radius(10).Background(c.Theme().Surface).Border(1, c.Theme().Border.Alpha(.65)).Children(func() {
-		ui.Box(c).Size(32, 32).Radius(8).Shrink(0).Center().
-			Background(c.Theme().Background).Border(1, c.Theme().Border.Alpha(.5)).AccessHidden(true).Children(func() {
-			ui.Icon(c, icons.Inbox()).Size(16, 16).TextColor(palette.Text.Secondary)
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-			ui.Text(c, ncText(c, "Workspace")).FontSize(14).FontWeight(600).SingleLine()
-			statusText := strings.ReplaceAll(summary, "{count}", fmt.Sprint(d.center.UnreadCount()))
-			if d.center.UnreadCount() == 0 {
-				statusText = ncText(c, "CaughtUp")
+func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
+	c := ui.Current()
+	ncText := notificationCenterText(c.Locale())
+	if d.items == nil {
+		d.items = ui.NewSignalFunc([]notificationcenter.Item(nil), nil)
+		d.reject = ui.NewSignal(false)
+		d.selected = ui.NewSignal("")
+	}
+	ui.Watch(c.Locale, func(language, _ string) {
+		ncText := notificationCenterText(language)
+		if d.items.Peek() == nil {
+			d.language = language
+			today := ncText("Today")
+			earlier := ncText("Earlier")
+			items := []notificationcenter.Item{
+				{ID: "index", Group: today, Title: ncText("Index"), Preview: ncText("IndexPreview"), Detail: ncText("IndexDetail"), Time: "2m", Action: ncText("View"), Icon: icons.FileText()},
+				{ID: "export", Group: today, Tone: notificationcenter.Success, Title: ncText("Export"), Preview: "workspace-notes.pdf \u00b7 2.4 MB", Detail: ncText("ExportDetail"), Time: "18m", Action: ncText("View"), Icon: icons.Download()},
+				{ID: "task", Group: today, Tone: notificationcenter.Warning, Title: ncText("Failed"), Preview: ncText("FailedPreview"), Detail: ncText("FailedDetail"), Time: "42m", Action: ncText("View"), Icon: icons.TriangleAlert()},
+				{ID: "saved", Group: earlier, Tone: notificationcenter.Success, Title: ncText("Saved"), Preview: ncText("SavedPreview"), Detail: ncText("SavedDetail"), Time: "1d", Read: true, Action: ncText("View"), Icon: icons.Check()},
 			}
-			ui.Text(c, statusText).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
+			d.adopt(items)
+		} else if d.language != language {
+			d.language = language
+			d.localize()
+		}
+	})
+	summary := func() string {
+		if d.center.UnreadCount() == 1 {
+			return ncText("SummaryOne")
+		}
+		return ncText("Summary")
+	}
+	palette := theme.TokensOf()
+
+	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 16), style.Align(style.Center), style.Gap(12), style.Radius(10), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.65))).Children(func() {
+		ui.Box().Style(style.Width(32), style.Height(32), style.Radius(8), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).AccessHidden(true).Children(func() {
+			ui.Icon(icons.Inbox()).Style(style.Width(16), style.Height(16), style.TextColor(func() style.Color { return palette.Get().Text.Secondary }))
 		})
-		c.Key("center")
-		notificationcenter.Center(c, &d.center, notificationcenter.Options{
-			Labels: notificationcenter.Labels{
-				Title: ncText(c, "Title"), All: ncText(c, "All"), Unread: ncText(c, "Unread"),
-				MarkRead: ncText(c, "MarkRead"), MarkUnread: ncText(c, "MarkUnread"), MarkAll: ncText(c, "MarkAll"),
-				Clear: ncText(c, "Clear"), Empty: ncText(c, "Empty"), CaughtUp: ncText(c, "CaughtUp"),
-				Close: ncText(c, "Close"), Summary: summary, ReadCount: ncText(c, "ReadCount"),
-				Dismiss: ncText(c, "Dismiss"), View: ncText(c, "View"),
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+			ui.Text(ncText("Workspace")).Style(style.FontSize(14), style.FontWeight(600), style.SingleLine(true))
+			ui.Text(func() string {
+				n := d.center.UnreadCount()
+				if n == 0 {
+					return ncText("CaughtUp")
+				}
+				return strings.ReplaceAll(summary(), "{count}", fmt.Sprint(n))
+			}).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+		})
+
+		notificationcenter.Center(&d.center, notificationcenter.Options{
+			LabelsFunc: func() notificationcenter.Labels {
+				return notificationcenter.Labels{
+					Title: ncText("Title"), All: ncText("All"), Unread: ncText("Unread"),
+					MarkRead: ncText("MarkRead"), MarkUnread: ncText("MarkUnread"), MarkAll: ncText("MarkAll"),
+					Clear: ncText("Clear"), Empty: ncText("Empty"), CaughtUp: ncText("CaughtUp"),
+					Close: ncText("Close"), Summary: summary(), ReadCount: ncText("ReadCount"),
+					Dismiss: ncText("Dismiss"), View: ncText("View"),
+				}
 			},
 			OnIntent: func(intent notificationcenter.Intent) {
-				if d.reject {
+				if d.reject.Peek() {
 					return
 				}
+				items := slices.Clone(d.items.Peek())
 				if intent.Remove {
-					d.items = slices.DeleteFunc(d.items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
+					items = slices.DeleteFunc(items, func(i notificationcenter.Item) bool { return slices.Contains(intent.IDs, i.ID) })
 				} else {
-					for i := range d.items {
-						if slices.Contains(intent.IDs, d.items[i].ID) {
-							d.items[i].Read = intent.Read
+					for i := range items {
+						if slices.Contains(intent.IDs, items[i].ID) {
+							items[i].Read = intent.Read
 						}
 					}
 				}
-				d.adopt()
+				d.adopt(items)
 			},
 			OnAction: onAction,
 		})
 	})
 }
 
-func (d *notificationCenterDemo) render(c *ui.Context) {
-	palette := theme.TokensOf(c)
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-		d.renderHeader(c, func(id string) { d.selected = id; d.center.Open = false })
-
-		ui.Column(c).FillWidth().MinHeight(124).Padding(16, 18).Gap(8).
-			Background(palette.Surface.Inset).Border(1, c.Theme().Border.Alpha(.6)).Radius(10).Children(func() {
-			found := false
-			for _, item := range d.items {
-				if item.ID == d.selected {
-					found = true
-					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						glyph := item.Icon
-						if glyph == nil {
-							glyph = icons.Bell()
-						}
-						ui.Icon(c, glyph).Size(16, 16).TextColor(palette.Text.Secondary)
-						ui.Text(c, item.Title).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
-						if item.Time != "" {
-							ui.Text(c, item.Time).FontSize(12).TextColor(c.Theme().TextMuted).Shrink(0)
-						}
-					})
-					ui.Text(c, item.Detail).FontSize(13).LineHeight(1.6).TextColor(palette.Text.Secondary).Selectable()
-				}
-			}
-			if !found {
-				ui.Text(c, ncText(c, "ObjectTitle")).FontWeight(600)
-				ui.Text(c, ncText(c, "ObjectBody")).FontSize(13).LineHeight(1.55).TextColor(c.Theme().TextMuted)
-			}
+func (d *notificationCenterDemo) render() {
+	ncText := notificationCenterText(ui.Current().Locale())
+	palette := theme.TokensOf()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+		d.renderHeader(func(id string) {
+			d.selected.Set(id)
+			d.center.Open.Set(false)
 		})
 
-		ui.Row(c).Wrap().Gap(8).Children(func() {
-			button.Button(c, ncText(c, "Add"), button.Options{
+		ui.Column().Style(style.Width(style.Fill), style.MinHeight(124), style.Padding(16, 18), style.Gap(8), style.Background(func() style.Color { return palette.Get().Surface.Inset }), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.6)), style.Radius(10)).Children(func() {
+			selection := ui.NewMemo(func() notificationcenter.Item {
+				selected := d.selected.Get()
+				for _, item := range d.items.Get() {
+					if item.ID == selected {
+						return item
+					}
+				}
+				return notificationcenter.Item{}
+			})
+			ui.Show(func() bool { return selection.Get().ID != "" }, func() {
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					ui.Icon(func() *ui.SVG {
+						if icon := selection.Get().Icon; icon != nil {
+							return icon
+						}
+						return icons.Bell()
+					}).Style(style.Width(16), style.Height(16), style.TextColor(func() style.Color { return palette.Get().Text.Secondary }))
+					ui.Text(func() string { return selection.Get().Title }).Style(style.FontWeight(600), style.Grow(1), style.MinWidth(0), style.SingleLine(true))
+					ui.Text(func() string { return selection.Get().Time }).Hidden(func() bool { return selection.Get().Time == "" }).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
+				})
+				ui.Text(func() string { return selection.Get().Detail }).Style(style.FontSize(13), style.LineHeight(1.6), style.TextColor(func() style.Color { return palette.Get().Text.Secondary })).Selectable()
+			}, func() {
+				ui.Text(ncText("ObjectTitle")).Style(style.FontWeight(600))
+				ui.Text(ncText("ObjectBody")).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(style.Palette.TextMuted))
+			})
+		})
+
+		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+			button.Button(ncText("Add"), button.Options{
 				Icon:  icons.Plus(),
-				Style: button.Style{Size: button.Small, Disabled: len(d.items) >= notificationcenter.MaxItems},
+				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return len(d.items.Get()) >= notificationcenter.MaxItems }},
 			}).OnClick(func() {
+				if len(d.items.Peek()) >= notificationcenter.MaxItems {
+					return
+				}
 				d.serial++
 				id := fmt.Sprintf("update-%d", d.serial)
-				d.items = append([]notificationcenter.Item{{
-					ID: id, Group: ncText(c, "Today"),
-					Title:   fmt.Sprintf("%s %d", ncText(c, "Index"), d.serial),
-					Preview: ncText(c, "IndexPreview"), Detail: ncText(c, "IndexDetail"),
-					Time: ncText(c, "Now"), Action: ncText(c, "View"), Icon: icons.FileText(),
-				}}, d.items...)
-				d.adopt()
+				items := append([]notificationcenter.Item{{
+					ID: id, Group: ncText("Today"),
+					Title:   fmt.Sprintf("%s %d", ncText("Index"), d.serial),
+					Preview: ncText("IndexPreview"), Detail: ncText("IndexDetail"),
+					Time: ncText("Now"), Action: ncText("View"), Icon: icons.FileText(),
+				}}, d.items.Peek()...)
+				d.adopt(items)
 			})
-			task := slices.IndexFunc(d.items, func(item notificationcenter.Item) bool { return item.ID == "task" })
-			button.Button(c, ncText(c, "Update"), button.Options{
+			button.Button(ncText("Update"), button.Options{
 				Icon:  icons.Check(),
-				Style: button.Style{Size: button.Small, Disabled: d.completed || task < 0},
+				Style: button.Style{Size: button.Small, DisabledFunc: func() bool { return d.taskIndex() < 0 || d.completed }},
 			}).OnClick(func() {
+				task := d.taskIndex()
+				if d.completed || task < 0 {
+					return
+				}
 				d.completed = true
-				item := &d.items[task]
-				item.Title = ncText(c, "Recovered")
-				item.Preview = ncText(c, "IndexPreview")
-				item.Detail = ncText(c, "RecoveredBody")
+				items := slices.Clone(d.items.Peek())
+				item := &items[task]
+				item.Title = ncText("Recovered")
+				item.Preview = ncText("IndexPreview")
+				item.Detail = ncText("RecoveredBody")
 				item.Read = false
 				item.Tone = notificationcenter.Success
 				item.Icon = icons.Check()
-				d.adopt()
+				d.adopt(items)
 			})
-			button.ToggleButton(c, &d.reject, ncText(c, "Reject"), button.Options{
+			button.ToggleButton(d.reject, ncText("Reject"), button.Options{
 				Style: button.Style{Size: button.Small},
 			})
 		})
@@ -177,17 +209,29 @@ func notificationCenterCatalogEntry() CatalogEntry {
 		Guide:      "notification-center",
 		sourceFile: "notificationcenter.go", Measure: MeasureReading,
 		LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) { s.NotificationCenter[1].render(c) },
+		render: func(s *State, size demoSize) { s.NotificationCenter[1].render() },
 		sections: func(s *State) documentDetail {
+			d := s.notificationCenterOwner()
+			module := s.Browser.ModuleStageOnly
+			moduleID := s.Browser.Module
 			return documentDetail{
 				Stages: []documentStage{{
 					ID:    "usage",
 					Title: galleryText(s.locale, "ncTitle"),
-					Preview: func(c *ui.Context, _ float32) {
-						// The browser retains hidden detail content. Unmount this
-						// overlay trigger when leaving it, retaining the host model.
-						if s.documentStageActive() {
-							s.notificationCenterOwner().render(c)
+					Preview: func(_ float32) {
+						if module && s.Browser.ModuleStageHidden {
+							return
+						}
+						if w := s.window; w != nil {
+							ui.Show(func() bool {
+								route := w.route.Get()
+								if module {
+									return route.mode == "module" && route.module == moduleID
+								}
+								return route.mode == "" && route.page == 708
+							}, d.render)
+						} else if s.documentStageActive() {
+							d.render()
 						}
 					},
 				}},
@@ -197,9 +241,11 @@ func notificationCenterCatalogEntry() CatalogEntry {
 	}
 }
 
-const notificationCenterSource = `// Keep center and items on the window model. Adopt when the host data changes:
-if err := center.SetItems(items); err != nil { panic(err) }
-notificationcenter.Center(c, &center, notificationcenter.Options{
+const notificationCenterSource = `// Keep center and an items signal on the window model.
+ui.WatchFunc(items.Get, func(next, _ []notificationcenter.Item) {
+    if err := center.SetItems(next); err != nil { panic(err) }
+}, nil)
+notificationcenter.Center(&center, notificationcenter.Options{
     OnIntent: func(intent notificationcenter.Intent) {
         // Apply intent.IDs to authoritative data, then adopt the accepted snapshot.
         applyNotificationIntent(intent)
@@ -216,42 +262,45 @@ func (s *State) notificationCenterOwner() *notificationCenterDemo {
 
 // localize models host-side adoption of translated content without replacing
 // message identities, read facts or the center's disclosure state.
-func (d *notificationCenterDemo) localize(c *ui.Context) {
-	today := ncText(c, "Today")
-	earlier := ncText(c, "Earlier")
-	for i := range d.items {
-		item := &d.items[i]
-		item.Action = ncText(c, "View")
+func (d *notificationCenterDemo) localize() {
+	ncText := notificationCenterText(d.language)
+	today := ncText("Today")
+	earlier := ncText("Earlier")
+	items := slices.Clone(d.items.Peek())
+	for i := range items {
+		item := &items[i]
+		item.Action = ncText("View")
 		item.Group = today
 		switch item.ID {
 		case "index":
-			item.Title = ncText(c, "Index")
-			item.Preview = ncText(c, "IndexPreview")
-			item.Detail = ncText(c, "IndexDetail")
+			item.Title = ncText("Index")
+			item.Preview = ncText("IndexPreview")
+			item.Detail = ncText("IndexDetail")
 		case "export":
-			item.Title = ncText(c, "Export")
-			item.Detail = ncText(c, "ExportDetail")
+			item.Title = ncText("Export")
+			item.Detail = ncText("ExportDetail")
 		case "task":
-			item.Title = ncText(c, "Failed")
-			item.Preview = ncText(c, "FailedPreview")
-			item.Detail = ncText(c, "FailedDetail")
+			item.Title = ncText("Failed")
+			item.Preview = ncText("FailedPreview")
+			item.Detail = ncText("FailedDetail")
 			if d.completed {
-				item.Title = ncText(c, "Recovered")
-				item.Preview = ncText(c, "IndexPreview")
-				item.Detail = ncText(c, "RecoveredBody")
+				item.Title = ncText("Recovered")
+				item.Preview = ncText("IndexPreview")
+				item.Detail = ncText("RecoveredBody")
 			}
 		case "saved":
 			item.Group = earlier
-			item.Title = ncText(c, "Saved")
-			item.Preview = ncText(c, "SavedPreview")
-			item.Detail = ncText(c, "SavedDetail")
+			item.Title = ncText("Saved")
+			item.Preview = ncText("SavedPreview")
+			item.Detail = ncText("SavedDetail")
 		default:
 			if suffix, ok := strings.CutPrefix(item.ID, "update-"); ok {
-				item.Title = ncText(c, "Index") + " " + suffix
-				item.Preview = ncText(c, "IndexPreview")
-				item.Detail = ncText(c, "IndexDetail")
-				item.Time = ncText(c, "Now")
+				item.Title = ncText("Index") + " " + suffix
+				item.Preview = ncText("IndexPreview")
+				item.Detail = ncText("IndexDetail")
+				item.Time = ncText("Now")
 			}
 		}
 	}
+	d.adopt(items)
 }

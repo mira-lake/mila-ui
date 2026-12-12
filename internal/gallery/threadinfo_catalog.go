@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 )
@@ -16,40 +17,50 @@ func (s *State) threadInfoModel() *threadInfoModel {
 }
 
 func (s *State) threadInfoDetail() documentDetail {
-	d := s.threadInfoModel()
+	return s.threadInfoModel().detail(s.locale)
+}
+
+func (d *threadInfoModel) detail(locale string) documentDetail {
+	d.init()
+	width := func() float32 {
+		if d.Narrow.Get() {
+			return 300
+		}
+		return 420
+	}
 	stage := documentStage{
-		ID:    "interface",
-		Title: threadInfoText(s.locale, "Title"),
-		Preview: func(c *ui.Context, _ float32) {
-			width := float32(420)
-			if d.Narrow {
-				width = 300
-			}
-			renderThreadInfo(c, d, 960).MaxWidth(width)
+		ID: "interface", Title: threadInfoText(locale, "Title"),
+		Preview: func(_ float32) {
+			renderThreadInfo(d, 960).Style(style.MaxWidth(width))
 		},
-		Settings: func(c *ui.Context) {
-			ui.Row(c).Wrap().Gap(16).Children(func() {
-				checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: threadInfoText(c.Locale(), "Narrow")})
-				checkbox.Checkbox(c, &d.Extras, checkbox.Options{Label: threadInfoText(c.Locale(), "RelatedSections")})
+		Settings: func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+				checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: threadInfoLabel("Narrow")})
+				checkbox.Checkbox(d.Extras, checkbox.Options{LabelFunc: threadInfoLabel("RelatedSections")})
 			})
 		},
-	}
-	if id := d.CollaborationRequested; id != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "NavigationRequest"), threadInfoText(c.Locale(), threadInfoCollaboratorByID(id).Title))).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("NavigationRequest", func() string {
+			if id := d.requested.Get(); id != "" {
+				return threadInfoText(ui.Current().Locale(), threadInfoCollaboratorByID(id).Title)
+			}
+			return ""
+		}),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-overview")
-threadpanel.Overview(c, &state.Overview, data, threadpanel.OverviewOptions{
-    FitViewport:   true,
-    OnOpenSession: openSession,
-    OnOpenGit:     openGitPanel,
-    OnOpenChanges: openChangesPanel,
-    OnOpenArtifacts: openArtifactsPanel,
-})`,
+		BuildCode: func() string {
+			return fmt.Sprintf(`threadpanel.Overview(&state.Overview, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
+    Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+        return overviewData(%t), threadpanel.OverviewOptions{
+            FitViewport: true,
+            OnOpenSession: openSession,
+            OnOpenGit: openGitPanel,
+            OnOpenChanges: openChangesPanel,
+            OnOpenArtifacts: openArtifactsPanel,
+        }
+    },
+}).Key("thread-overview").Style(style.MaxWidth(%g))`, d.Extras.Get(), width())
+		},
 	}
 }
 
@@ -62,7 +73,7 @@ func threadInfoCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoDetail() },
-		render:   func(s *State, c *ui.Context, _ demoSize) { renderThreadInfo(c, s.threadInfoModel(), 960) },
+		render:   func(s *State, _ demoSize) { renderThreadInfo(s.threadInfoModel(), 960) },
 	}
 }
 
@@ -75,8 +86,8 @@ func threadInfoGitCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoGitDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.threadInfoGitDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.threadInfoGitDetail(), d.ContentWidth)
 		},
 	}
 }
@@ -90,8 +101,8 @@ func threadInfoChangesCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoChangesDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.threadInfoChangesDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.threadInfoChangesDetail(), d.ContentWidth)
 		},
 	}
 }
@@ -105,8 +116,8 @@ func threadInfoArtifactsCatalogEntry() CatalogEntry {
 		Topic: "thread-info", Guide: "thread-info",
 		sourceFile: "threadinfo_panels.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.threadInfoArtifactsDetail() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.threadInfoArtifactsDetail(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.threadInfoArtifactsDetail(), d.ContentWidth)
 		},
 	}
 }

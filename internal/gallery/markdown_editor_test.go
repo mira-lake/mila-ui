@@ -1,9 +1,11 @@
 package gallery
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 )
 
 func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
@@ -28,7 +30,7 @@ func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
 		}
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + tc.code)
-		tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{
+		tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		tt.SetLocale("en")
@@ -37,6 +39,7 @@ func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
 		if !tt.HasText(tc.code) {
 			t.Fatalf("%s page did not render expected code label; texts=%v", tc.code, tt.Texts())
 		}
+		tt.Close()
 	}
 
 	// Switch MarkdownEditor-01 samples and verify frontmatter / lossy guardrails.
@@ -49,5 +52,33 @@ func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
 	d.loadSample("en", "table")
 	if !d.Editor.Info().HasTables || !d.Editor.Info().HasHTMLBlocks {
 		t.Fatalf("table guardrail sample info = %+v, want tables + html blocks", d.Editor.Info())
+	}
+}
+
+func TestMarkdownEditorSampleReleasesSourceFocus(t *testing.T) {
+	d := newMarkdownEditorDemo(0)
+	d.Editor.SetMode(markdowneditor.ModeSource)
+	tt := newGalleryTester(t, func() {
+		markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{Label: "Source", Height: 420, ReadOnlyFunc: d.ReadOnly.Get})
+		renderMarkdownEditorSettings(d)
+	}, 850, 570)
+	focusGalleryEditor(t, tt, "Source")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("draft")
+	if !d.Editor.Dirty() {
+		t.Fatal("source editor did not change the draft")
+	}
+	d.loadSample("zh-Hans", "doc")
+	tt.Frame()
+	if tt.Focused("Source") || d.Editor.Dirty() || d.Editor.CanUndo() {
+		t.Fatal("new sample inherited the old editor's focus or history")
+	}
+	tt.Type("unclaimed")
+	if d.Editor.Markdown() != markdownEditorSample("zh-Hans", 0, "doc") {
+		t.Fatal("input reached the replacement sample without focus")
+	}
+	mustClick(t, tt, mdEditorCopy("zh-Hans", "ReadOnly"))
+	if !strings.Contains(d.source(), "ReadOnly:") {
+		t.Fatal("setting did not update copied usage")
 	}
 }

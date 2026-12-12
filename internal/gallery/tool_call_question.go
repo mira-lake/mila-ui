@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -111,8 +112,8 @@ const (
 // questionDraft holds the native input bindings for one prompt. Checkbox
 // values are retained independently as the view moves between prompts.
 type questionDraft struct {
-	choice, text string
-	checked      map[string]*bool
+	choice, text *ui.Signal[string]
+	checked      map[string]*ui.Signal[bool]
 }
 
 type questionAnswer struct {
@@ -161,7 +162,10 @@ func (q *recordedQuestion) historicalAnswer(p questionPrompt) questionAnswer {
 // answers and closes the form. Cross-turn delivery updates that same receipt.
 type questionReplay struct {
 	turnEndsAt, deliveryAt time.Time
-	open, noReplay         bool
+	open                   *ui.Signal[bool]
+	noReplay               bool
+	view                   *ui.Signal[questionStage]
+	sending                bool
 	phase                  questionPhase
 	step                   int
 	drafts                 map[string]*questionDraft
@@ -177,11 +181,11 @@ func (r *questionReplay) draft(p questionPrompt) *questionDraft {
 	}
 	d := r.drafts[p.id]
 	if d == nil {
-		d = &questionDraft{}
+		d = &questionDraft{choice: ui.NewSignal(""), text: ui.NewSignal("")}
 		if p.multi {
-			d.checked = make(map[string]*bool, len(p.options))
+			d.checked = make(map[string]*ui.Signal[bool], len(p.options))
 			for i := range p.options {
-				d.checked[p.optionID(i)] = new(bool)
+				d.checked[p.optionID(i)] = ui.NewSignal(false)
 			}
 		}
 		r.drafts[p.id] = d
@@ -198,12 +202,12 @@ func (r *questionReplay) answer(p questionPrompt) questionAnswer {
 	for i := range p.options {
 		id := p.optionID(i)
 		checked := d.checked[id]
-		if (p.multi && checked != nil && *checked) || (!p.multi && d.choice == optionChoice(id)) {
+		if (p.multi && checked != nil && checked.Get()) || (!p.multi && d.choice.Get() == optionChoice(id)) {
 			a.options = append(a.options, id)
 		}
 	}
-	if p.allowWriteIn && (p.multi || d.choice == writeInChoice || len(p.options) == 0) && strings.TrimSpace(d.text) != "" {
-		a.writeIn = d.text
+	if p.allowWriteIn && (p.multi || d.choice.Get() == writeInChoice || len(p.options) == 0) && strings.TrimSpace(d.text.Get()) != "" {
+		a.writeIn = d.text.Get()
 	}
 	return a
 }
@@ -231,7 +235,7 @@ func (r *questionReplay) isDeferrable(q *recordedQuestion, now time.Time) bool {
 }
 
 func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) {
-	if r.phase != questionPending || (queue && !r.canQueue(q, now)) {
+	if r.sending || r.phase != questionPending || (queue && !r.canQueue(q, now)) {
 		return
 	}
 	prompts := q.steps()
@@ -253,12 +257,21 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 			answer.options = slices.Clone(answer.options)
 			outbound[id] = answer
 		}
-		if err := r.send(outbound, queue); err != nil {
-			r.failed, r.open = true, true
+		owner := r.open
+		r.sending = true
+		err := r.send(outbound, queue)
+		if owner != r.open || !r.sending || r.phase != questionPending {
+			return
+		}
+		r.sending = false
+		if err != nil {
+			r.failed = true
+			toolOpen(&r.open).Set(true)
 			return
 		}
 	}
-	r.submitted, r.open, r.failed = answers, false, false
+	r.submitted, r.failed = answers, false
+	toolOpen(&r.open).Set(false)
 	if queue {
 		r.phase = questionQueued
 		if r.send == nil {
@@ -267,6 +280,7 @@ func (r *questionReplay) submit(q *recordedQuestion, queue bool, now time.Time) 
 		}
 		return
 	}
+	r.drafts = nil
 	r.phase, r.receipt = questionDelivered, "callAskOriginal"
 	if q.message() {
 		switch {
@@ -284,11 +298,14 @@ func (r *questionReplay) receiveQueued(err error) {
 	if r.phase != questionQueued {
 		return
 	}
+	defer r.publish()
 	r.deliveryAt = time.Time{}
 	if err != nil {
-		r.phase, r.open, r.failed, r.submitted = questionPending, true, true, nil
+		r.phase, r.failed, r.submitted = questionPending, true, nil
+		toolOpen(&r.open).Set(true)
 		return
 	}
+	r.drafts = nil
 	r.phase, r.receipt = questionDelivered, "callAskNext"
 }
 
@@ -309,94 +326,172 @@ func (r *questionReplay) submittedSummary(q *recordedQuestion) string {
 	return strings.Join(parts, " · ")
 }
 
-func (r *questionReplay) render(c *ui.Context, width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) ui.Element {
+// Timing and delivery change independently from the editable draft.
+// Only changing prompt or switching between editor and receipt replaces it.
+type questionStage struct {
+	phase          questionPhase
+	step           int
+	failed         bool
+	ends, delivery time.Time
+}
+
+func (r *questionReplay) stage() questionStage {
+	return questionStage{r.phase, r.step, r.failed, r.turnEndsAt, r.deliveryAt}
+}
+func (r *questionReplay) publish() {
+	if r.view != nil {
+		r.view.Set(r.stage())
+	}
+}
+func (r *questionReplay) reset(phase questionPhase) {
+	*r = questionReplay{open: r.open, view: r.view, phase: phase, send: r.send, noReplay: r.noReplay}
+	toolOpen(&r.open).Set(true)
+}
+
+func (r *questionReplay) render(width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) ui.Element {
+	return r.renderQuestion(width, m, prefs, frame, nil)
+}
+
+func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame, resume func()) ui.Element {
+	c := ui.Current()
 	q := m.question
-	now := frame.now
-	if (r.phase == questionPending || r.phase == questionParked) && r.canQueue(q, now) {
-		frame.after(c, r.turnEndsAt.Sub(now))
-	}
-	if r.phase == questionQueued && !r.deliveryAt.IsZero() {
-		if now.Before(r.deliveryAt) {
-			frame.after(c, r.deliveryAt.Sub(now))
-		} else {
-			r.receiveQueued(nil)
-		}
-	}
 	prompts := q.steps()
-	text := func(key string) string { return galleryText(c.Locale(), key) }
-	answer, status := "", ""
-	o := card.ToolCallOptions{Style: prefs.selectedCardStyle(), NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColor: prefs.colorForCategory(c, "interaction"), BusyIconAccent: prefs.busyIconAccentEnabled()}
-	switch r.phase {
-	case questionHistory:
-		answer, status = q.Answer, q.receipt()
-		if q.Status == "resolved" && q.Answer != "" {
+	open := toolOpen(&r.open)
+	if r.view == nil {
+		r.view = ui.NewSignal(r.stage())
+	}
+	view := r.view
+	ended := ui.NewSignal(r.turnEnded(frame.now()))
+	if resume == nil {
+		tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+			if view != r.view {
+				return 0
+			}
+			ended.Set(r.turnEnded(now))
+			if (r.phase == questionPending || r.phase == questionParked) && r.canQueue(q, now) {
+				return r.turnEndsAt.Sub(now)
+			}
+			if r.phase == questionQueued && !r.deliveryAt.IsZero() {
+				if now.Before(r.deliveryAt) {
+					return r.deliveryAt.Sub(now)
+				}
+				r.receiveQueued(nil)
+			}
+			return 0
+		})
+		ui.Watch(view.Get, func(_, _ questionStage) { tick() })
+	}
+	o := toolReceipt(func() card.ToolCallOptions {
+		stage := view.Get()
+		_ = ended.Get()
+		if stage.phase == questionPending {
+			for _, p := range prompts {
+				r.draft(p)
+			}
+		}
+		now := frame.now()
+		text := func(key string) string { return galleryText(c.Locale(), key) }
+		answer, status := "", ""
+		o := card.ToolCallOptions{StyleFunc: prefs.readCardStyle, NameWidth: width, Name: text("callHeadAskName"), Summary: m.Summary, Icon: icons.MessageCircle(), IconColorFunc: prefs.iconColor("interaction"), BusyIconAccentFunc: prefs.readBusyAccent}
+		switch r.phase {
+		case questionHistory:
+			answer, status = q.Answer, q.receipt()
+			if q.Status == "resolved" && q.Answer != "" {
+				o.Succeeded = true
+			} else if q.Status == "declined" {
+				o.StatusIcon = icons.CircleSlash()
+			}
+		case questionPending:
+			deferrable := r.isDeferrable(q, now)
+			o.Attention = !r.failed && !deferrable
+			o.SoftAttention = !r.failed && deferrable
+			o.Failed = r.failed
+			switch {
+			case r.failed:
+				status = "callAskSendFailed"
+			case r.turnEnded(now):
+				status = "callNeedsAnswer"
+			case r.canQueue(q, now):
+				status = "callAskAsync"
+			default:
+				status = "callAskWait"
+			}
+		case questionParked:
+			status, o.StatusIcon = "callAskParked", icons.CirclePause()
+		case questionSkipped:
+			status, o.StatusIcon = "callAskSkipped", icons.CircleSlash()
+		case questionQueued:
+			// A queued cross-turn reply collapses to a single-line summary and keeps
+			// the default arc spinner turning until the next turn delivers it.
+			o.Busy = true
+			o.ActivityMarkerOnly = true
+			o.StatusColor = style.Palette.Focus
+			status = "callAskQueued"
+		case questionDelivered:
+			status = r.receipt
 			o.Succeeded = true
-		} else if q.Status == "declined" {
-			o.StatusIcon = icons.CircleSlash()
 		}
-	case questionPending:
-		deferrable := r.isDeferrable(q, now)
-		o.Attention = !r.failed && !deferrable
-		o.SoftAttention = !r.failed && deferrable
-		o.Failed = r.failed
-		switch {
-		case r.failed:
-			status = "callAskSendFailed"
-		case r.turnEnded(now):
-			status = "callNeedsAnswer"
-		case r.canQueue(q, now):
-			status = "callAskAsync"
-		default:
-			status = "callAskWait"
+		if len(prompts) > 1 {
+			o.Name = m.Summary
+			count := len(r.submitted)
+			if r.phase != questionQueued && r.phase != questionDelivered {
+				count = r.answeredCount(prompts)
+			}
+			progress := galleryText(c.Locale(), "callAskProgress", map[string]any{"answered": count, "total": len(prompts)})
+			o.Summary = progress
+			if r.phase == questionPending {
+				step := galleryText(c.Locale(), "callAskStep", map[string]any{"step": r.step + 1, "total": len(prompts)})
+				o.Summary = step + " · " + progress
+				o.HideStatusText = !r.failed
+			}
+			if r.phase == questionDelivered {
+				status, o.Succeeded = "", true
+			}
+		} else if r.phase == questionQueued || r.phase == questionDelivered {
+			answer = r.submitted[prompts[0].id].summary(prompts[0])
 		}
-	case questionParked:
-		status, o.StatusIcon = "callAskParked", icons.CirclePause()
-	case questionSkipped:
-		status, o.StatusIcon = "callAskSkipped", icons.CircleSlash()
-	case questionQueued:
-		// A queued cross-turn reply collapses to a single-line summary and keeps
-		// the default arc spinner turning until the next turn delivers it.
-		o.Busy = true
-		o.ActivityMarkerOnly = true
-		o.StatusColor = c.Theme().Focus
-		status = "callAskQueued"
-	case questionDelivered:
-		status = r.receipt
-		o.Succeeded = true
+		if answer != "" {
+			answer = strings.Join(strings.Fields(answer), " ")
+			if r.phase == questionHistory {
+				o.Summary += " · " + answer
+			} else {
+				o.Summary = answer + " · " + o.Summary
+			}
+		}
+		if status != "" {
+			o.Status = text(status)
+			o.CompactStatus = toolCallCompactStatus(c.Locale(), status)
+		}
+		return o
+	})
+	o.StyleFunc = prefs.readCardStyle
+	o.Detail = func() {
+		type promptKey struct {
+			phase questionPhase
+			step  int
+		}
+		ui.DynamicOn(func() promptKey { v := view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
+		ui.DynamicOn(func() struct {
+			stage questionStage
+			ended bool
+		} {
+			return struct {
+				stage questionStage
+				ended bool
+			}{view.Get(), ended.Get()}
+		}, func(_ struct {
+			stage questionStage
+			ended bool
+		}) {
+			r.footer(q, prompts, frame, func() {
+				r.publish()
+				if resume != nil {
+					resume()
+				}
+			})
+		})
 	}
-	if len(prompts) > 1 {
-		o.Name = m.Summary
-		count := r.answeredCount(prompts)
-		if r.phase == questionQueued || r.phase == questionDelivered {
-			count = len(r.submitted)
-		}
-		progress := galleryText(c.Locale(), "callAskProgress", map[string]any{"answered": count, "total": len(prompts)})
-		o.Summary = progress
-		if r.phase == questionPending {
-			step := galleryText(c.Locale(), "callAskStep", map[string]any{"step": r.step + 1, "total": len(prompts)})
-			o.Summary = step + " · " + progress
-			o.HideStatusText = !r.failed
-		}
-		if r.phase == questionDelivered {
-			status, o.Succeeded = "", true
-		}
-	} else if r.phase == questionQueued || r.phase == questionDelivered {
-		answer = r.submitted[prompts[0].id].summary(prompts[0])
-	}
-	if answer != "" {
-		answer = strings.Join(strings.Fields(answer), " ")
-		if r.phase == questionHistory {
-			o.Summary += " · " + answer
-		} else {
-			o.Summary = answer + " · " + o.Summary
-		}
-	}
-	if status != "" {
-		o.Status = text(status)
-		o.CompactStatus = toolCallCompactStatus(c.Locale(), status)
-	}
-	o.Detail = func() { r.detail(c, q, prompts, now) }
-	return card.ToolCall(c.Key(m.Event), &r.open, o)
+	return card.ToolCall(open, o)
 }
 
 // questionTurnReceipt renders the compact single-line receipt card dropped at
@@ -411,10 +506,11 @@ type questionTurnReceipt struct {
 	answer     string
 	askedTurn  int
 	answerTurn int
-	open       bool
+	open       *ui.Signal[bool]
 }
 
-func (r *questionTurnReceipt) render(c *ui.Context, width float32, prefs *toolCallIconSettings) ui.Element {
+func (r *questionTurnReceipt) render(width float32, prefs *toolCallIconSettings) ui.Element {
+	c := ui.Current()
 	text := func(key string) string { return galleryText(c.Locale(), key) }
 	answer := strings.Join(strings.Fields(r.answer), " ")
 	summary := answer
@@ -430,30 +526,29 @@ func (r *questionTurnReceipt) render(c *ui.Context, width float32, prefs *toolCa
 		"answered": r.answerTurn,
 	})
 	o := card.ToolCallOptions{
-		Style:     prefs.selectedCardStyle(),
-		NameWidth: width,
-		Name:      text("callAskReceiptName"),
-		Summary:   summary,
-		Icon:      icons.CornerDownRight(),
-		IconColor: prefs.colorForCategory(c, "interaction"),
-		Status:    turnReceipt,
-		Succeeded: true,
+		StyleFunc:     prefs.readCardStyle,
+		NameWidth:     width,
+		Name:          text("callAskReceiptName"),
+		Summary:       summary,
+		Icon:          icons.CornerDownRight(),
+		IconColorFunc: prefs.iconColor("interaction"),
+		Status:        turnReceipt,
+		Succeeded:     true,
 		Detail: func() {
-			t := c.Theme()
-			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 				if r.question != "" {
-					ui.Text(c, r.question).FillWidth().MinWidth(0).FontSize(13).LineHeight(1.45).TextColor(t.TextMuted)
+					ui.Text(r.question).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(13), style.LineHeight(1.45), style.TextColor(style.Palette.TextMuted))
 				}
 				if answer != "" {
-					ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Start).Children(func() {
-						ui.Icon(c, icons.Check()).Size(14, 14).Shrink(0).Margin(3, 0, 0, 0).TextColor(t.TextMuted).AccessHidden(true)
-						ui.Text(c, answer).FillWidth().MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).LineHeight(1.45)
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Start)).Children(func() {
+						ui.Icon(icons.Check()).Style(style.Width(14), style.Height(14), style.NoShrink(true), style.Margin(3, 0, 0, 0), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+						ui.Text(answer).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(theme.TokensOf().Peek().Typography.Body), style.FontWeight(500), style.LineHeight(1.45))
 					})
 				}
-				ui.Box(c).FillWidth().Height(1).Background(t.Border.Alpha(.44)).AccessHidden(true)
-				ui.Text(c, turnReceipt+" · "+text("callAskReceiptDeliveredHint")).FillWidth().MinWidth(0).FontSize(12).LineHeight(1.4).TextColor(t.TextMuted)
+				ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.44))).AccessHidden(true)
+				ui.Text(turnReceipt+" · "+text("callAskReceiptDeliveredHint")).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(12), style.LineHeight(1.4), style.TextColor(style.Palette.TextMuted))
 			})
 		},
 	}
-	return card.ToolCall(c.Key(r.key), &r.open, o)
+	return card.ToolCall(toolOpen(&r.open), o)
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/i18n"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
@@ -31,14 +32,12 @@ type dateReelCodeKey struct {
 }
 
 type dateReelDemo struct {
-	initialized                      bool
-	Inline                           calendar.DateReelState
-	Field                            calendar.DateReelFieldState
-	Moment                           time.Time
-	TwentyFour                       bool
-	MinuteStep                       int
-	Disabled, ReadOnly, ReduceMotion bool
-	code                             exampleCodeCache[dateReelCodeKey]
+	Inline                                       calendar.DateReelState
+	Field                                        calendar.DateReelFieldState
+	Moment                                       *ui.Signal[time.Time]
+	MinuteStep                                   *ui.Signal[int]
+	TwentyFour, Disabled, ReadOnly, ReduceMotion *ui.Signal[bool]
+	code                                         exampleCodeCache[dateReelCodeKey]
 }
 
 type dateReelSlots [4]*dateReelDemo
@@ -58,23 +57,20 @@ func demoReelToday() time.Time {
 }
 
 func (d *dateReelDemo) init(index int) {
-	if d.initialized {
+	if d.Moment != nil {
 		return
 	}
-	d.initialized = true
 	today := demoReelToday()
-	d.MinuteStep = 5
-	switch index {
-	case 0:
-		d.Moment = today.AddDate(0, 0, 1) // Tomorrow 09:00
-		d.TwentyFour = false
-	case 1:
-		d.Moment = time.Date(2026, time.January, 31, 14, 30, 0, 0, today.Location())
-		d.TwentyFour = true
-	case 2, 3:
-		d.Moment = today.AddDate(0, 0, 1)
-		d.TwentyFour = false
+	moment := today.AddDate(0, 0, 1)
+	if index == 1 {
+		moment = time.Date(2026, time.January, 31, 14, 30, 0, 0, today.Location())
 	}
+	d.Moment = ui.NewSignal(moment)
+	d.MinuteStep = ui.NewSignal(5)
+	d.TwentyFour = ui.NewSignal(index == 1)
+	d.Disabled = ui.NewSignal(false)
+	d.ReadOnly = ui.NewSignal(false)
+	d.ReduceMotion = ui.NewSignal(false)
 }
 
 func reelPresets(language string) []calendar.DateReelPreset {
@@ -87,103 +83,79 @@ func reelPresets(language string) []calendar.DateReelPreset {
 	}
 }
 
-func renderDateReelForm(c *ui.Context, index int, d *dateReelDemo, compact bool) {
+func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
+	c := ui.Current()
 	d.init(index)
 	lang := c.Locale()
 	today := demoReelToday()
-	clock := calendar.DateReelClock12
-	if d.TwentyFour {
-		clock = calendar.DateReelClock24
-	}
-	step := d.MinuteStep
-	if step <= 0 {
-		step = 5
-	}
-
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(12).Children(func() {
-		c.Key("control")
-		switch index {
-		case 0:
-			calendar.DateReel(c, &d.Inline, &d.Moment, calendar.DateReelOptions{
-				Label:        reelCopy(lang, "Title0"),
-				Title:        reelCopy(lang, "Eyebrow0"),
-				Today:        today,
-				Layout:       calendar.DateReelRelative,
-				Clock:        clock,
-				MinuteStep:   step,
-				Presets:      reelPresets(lang),
-				ConfirmLabel: reelCopy(lang, "Confirm0"),
-				ShowCancel:   true,
-				Disabled:     d.Disabled,
-				ReadOnly:     d.ReadOnly,
-				ReduceMotion: d.ReduceMotion,
-			})
-		case 1:
-			calendar.DateReel(c, &d.Inline, &d.Moment, calendar.DateReelOptions{
-				Label:        reelCopy(lang, "Title1"),
-				Title:        reelCopy(lang, "Eyebrow1"),
-				Today:        today,
-				Layout:       calendar.DateReelCalendar,
-				Clock:        clock,
-				MinuteStep:   step,
-				Constraints:  calendar.DateConstraints{Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, today.Location()), Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, today.Location())},
-				ConfirmLabel: reelCopy(lang, "Confirm1"),
-				ShowCancel:   true,
-				Disabled:     d.Disabled,
-				ReadOnly:     d.ReadOnly,
-				ReduceMotion: d.ReduceMotion,
-			})
-		default:
-			layout := calendar.DateReelRelative
-			title, eyebrow, placeholder, confirm := "Title2", "Eyebrow0", "Placeholder", "Confirm0"
-			presets := reelPresets(lang)
-			if index == 3 {
-				layout = calendar.DateReelTime
-				title, eyebrow, placeholder, confirm = "Title3", "Eyebrow3", "TimePlaceholder", "Confirm3"
-				presets = []calendar.DateReelPreset{
-					{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
-					{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
-					{ID: "evening", Label: reelCopy(lang, "Evening"), Time: today.Add(9 * time.Hour)},
-				}
+	o := calendar.DateReelOptions{
+		Label:  reelCopy(lang, fmt.Sprintf("Title%d", index)),
+		Title:  reelCopy(lang, "Eyebrow0"),
+		Today:  today,
+		Layout: calendar.DateReelRelative,
+		ClockFunc: func() calendar.DateReelClock {
+			if d.TwentyFour.Get() {
+				return calendar.DateReelClock24
 			}
-			calendar.DateReelPicker(c, &d.Field, &d.Moment, calendar.DateReelPickerOptions{
-				DateReelOptions: calendar.DateReelOptions{
-					Label:        reelCopy(lang, title),
-					Title:        reelCopy(lang, eyebrow),
-					Today:        today,
-					Layout:       layout,
-					Clock:        clock,
-					MinuteStep:   step,
-					Presets:      presets,
-					ConfirmLabel: reelCopy(lang, confirm),
-					Disabled:     d.Disabled,
-					ReadOnly:     d.ReadOnly,
-					ReduceMotion: d.ReduceMotion,
-				},
-				Placeholder: reelCopy(lang, placeholder),
-				Clearable:   true,
+			return calendar.DateReelClock12
+		},
+		MinuteStepFunc:   d.MinuteStep.Get,
+		ConfirmLabel:     reelCopy(lang, "Confirm0"),
+		ShowCancel:       index < 2,
+		DisabledFunc:     d.Disabled.Get,
+		ReadOnlyFunc:     d.ReadOnly.Get,
+		ReduceMotionFunc: d.ReduceMotion.Get,
+	}
+	placeholder := "Placeholder"
+	switch index {
+	case 1:
+		o.Layout = calendar.DateReelCalendar
+		o.Title = reelCopy(lang, "Eyebrow1")
+		o.ConfirmLabel = reelCopy(lang, "Confirm1")
+		o.Constraints = calendar.DateConstraints{
+			Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, today.Location()),
+			Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, today.Location()),
+		}
+	case 3:
+		o.Layout = calendar.DateReelTime
+		o.Title = reelCopy(lang, "Eyebrow3")
+		o.ConfirmLabel = reelCopy(lang, "Confirm3")
+		placeholder = "TimePlaceholder"
+		o.Presets = []calendar.DateReelPreset{
+			{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
+			{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
+			{ID: "evening", Label: reelCopy(lang, "Evening"), Time: today.Add(9 * time.Hour)},
+		}
+	default:
+		o.Presets = reelPresets(lang)
+	}
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
+		if index < 2 {
+			calendar.DateReel(&d.Inline, d.Moment, o)
+		} else {
+			calendar.DateReelPicker(&d.Field, d.Moment, calendar.DateReelPickerOptions{
+				DateReelOptions: o, Placeholder: reelCopy(lang, placeholder), Clearable: true,
 			})
 		}
-
 		if !compact {
-			status := reelCopy(lang, "CommittedEmpty")
-			if !d.Moment.IsZero() {
-				status = reelCopy(lang, "Committed", map[string]any{"value": func() string {
-					if index == 3 {
-						hc, skeleton := 12, "hm"
-						if d.TwentyFour {
-							hc, skeleton = 24, "Hm"
-						}
-						return i18n.FormatDate(lang, d.Moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
+			tok := theme.TokensOf()
+			ui.Text(func() string {
+				moment := d.Moment.Get()
+				if moment.IsZero() {
+					return reelCopy(lang, "CommittedEmpty")
+				}
+				var value string
+				if index == 3 {
+					hc, skeleton := 12, "hm"
+					if d.TwentyFour.Get() {
+						hc, skeleton = 24, "Hm"
 					}
-					return d.Moment.Format("2006-01-02 15:04 -07:00")
-				}()})
-			}
-			ui.Text(c, status).
-				Role(ui.RoleStatus).
-				FontSize(theme.TokensOf(c).Typography.Caption).
-				FontFeatures("tnum").
-				TextColor(c.Theme().TextMuted)
+					value = i18n.FormatDate(lang, moment, i18n.DateOptions{Skeleton: skeleton, HourCycle: hc})
+				} else {
+					value = moment.Format("2006-01-02 15:04 -07:00")
+				}
+				return reelCopy(lang, "Committed", map[string]any{"value": value})
+			}).Role(ui.RoleStatus).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 		}
 	})
 }
@@ -193,22 +165,22 @@ func (d *dateReelDemo) source(index int, language string) string {
 	key := dateReelCodeKey{
 		Index:        index,
 		Language:     language,
-		TwentyFour:   d.TwentyFour,
-		MinuteStep:   d.MinuteStep,
-		Disabled:     d.Disabled,
-		ReadOnly:     d.ReadOnly,
-		ReduceMotion: d.ReduceMotion,
+		TwentyFour:   d.TwentyFour.Get(),
+		MinuteStep:   d.MinuteStep.Get(),
+		Disabled:     d.Disabled.Get(),
+		ReadOnly:     d.ReadOnly.Get(),
+		ReduceMotion: d.ReduceMotion.Get(),
 	}
-	return d.code.get(key, func() string { return d.buildSource(index, language) })
+	return d.code.get(key, func() string { return key.buildSource() })
 }
 
-func (d *dateReelDemo) buildSource(index int, language string) string {
-
+func (key dateReelCodeKey) buildSource() string {
+	index, language := key.Index, key.Language
 	clockExpr := "calendar.DateReelClock12"
-	if d.TwentyFour {
+	if key.TwentyFour {
 		clockExpr = "calendar.DateReelClock24"
 	}
-	step := d.MinuteStep
+	step := key.MinuteStep
 	if step <= 0 {
 		step = 5
 	}
@@ -223,17 +195,19 @@ func (d *dateReelDemo) buildSource(index int, language string) string {
 
 type TimeReelExample struct {
     Field calendar.DateReelFieldState
-    Reminder time.Time
+    Reminder *ui.Signal[time.Time]
     Today time.Time
 }
 
-func (m *TimeReelExample) View(c *ui.Context) {
+func (m *TimeReelExample) View() {
     if m.Today.IsZero() {
         m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, time.FixedZone("UTC+08", 8*3600))
-        m.Reminder = m.Today.AddDate(0, 0, 1)
     }
-    c.Key("reminder-time")
-    calendar.DateReelPicker(c, &m.Field, &m.Reminder, calendar.DateReelPickerOptions{
+    if m.Reminder == nil {
+        m.Reminder = ui.NewSignal(m.Today.AddDate(0, 0, 1))
+    }
+
+    calendar.DateReelPicker(&m.Field, m.Reminder, calendar.DateReelPickerOptions{
         DateReelOptions: calendar.DateReelOptions{
             Label: %q,
             Title: %q,
@@ -257,7 +231,7 @@ func (m *TimeReelExample) View(c *ui.Context) {
 }
 `, reelCopy(language, "Title3"), reelCopy(language, "Eyebrow3"), clockExpr, step,
 			reelCopy(language, "Morning"), reelCopy(language, "Noon"), reelCopy(language, "Evening"),
-			reelCopy(language, "Confirm3"), d.Disabled, d.ReadOnly, d.ReduceMotion, reelCopy(language, "TimePlaceholder"))
+			reelCopy(language, "Confirm3"), key.Disabled, key.ReadOnly, key.ReduceMotion, reelCopy(language, "TimePlaceholder"))
 	}
 
 	switch index {
@@ -271,7 +245,7 @@ func (m *TimeReelExample) View(c *ui.Context) {
 
 type DateReelExample struct {
     Reel      calendar.DateReelState
-    Scheduled time.Time
+    Scheduled *ui.Signal[time.Time]
     Today     time.Time
 }
 
@@ -279,15 +253,17 @@ func (m *DateReelExample) ensureInit() {
     if m.Today.IsZero() {
         loc := time.FixedZone("UTC+08", 8*3600)
         m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, loc)
-        m.Scheduled = m.Today.AddDate(0, 0, 1)
+    }
+    if m.Scheduled == nil {
+        m.Scheduled = ui.NewSignal(m.Today.AddDate(0, 0, 1))
     }
 }
 
-func (m *DateReelExample) View(c *ui.Context) {
+func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
-    c.Key("schedule-reel")
-    calendar.DateReel(c, &m.Reel, &m.Scheduled, calendar.DateReelOptions{
+
+    calendar.DateReel(&m.Reel, m.Scheduled, calendar.DateReelOptions{
         Label: %q,
         Title: %q,
         Today: m.Today,
@@ -308,7 +284,7 @@ func (m *DateReelExample) View(c *ui.Context) {
 }
 `, reelCopy(language, "Title0"), reelCopy(language, "Eyebrow0"), clockExpr, step,
 			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
-			reelCopy(language, "Confirm0"), d.Disabled, d.ReadOnly, d.ReduceMotion)
+			reelCopy(language, "Confirm0"), key.Disabled, key.ReadOnly, key.ReduceMotion)
 
 	case 1:
 		return fmt.Sprintf(`import (
@@ -320,7 +296,7 @@ func (m *DateReelExample) View(c *ui.Context) {
 
 type DateReelExample struct {
     Reel     calendar.DateReelState
-    Deadline time.Time
+    Deadline *ui.Signal[time.Time]
     Today    time.Time
 }
 
@@ -328,15 +304,17 @@ func (m *DateReelExample) ensureInit() {
     if m.Today.IsZero() {
         loc := time.FixedZone("UTC+08", 8*3600)
         m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, loc)
-        m.Deadline = time.Date(2026, time.January, 31, 14, 30, 0, 0, loc)
+    }
+    if m.Deadline == nil {
+        m.Deadline = ui.NewSignal(time.Date(2026, time.January, 31, 14, 30, 0, 0, m.Today.Location()))
     }
 }
 
-func (m *DateReelExample) View(c *ui.Context) {
+func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
-    c.Key("calendar-reel")
-    calendar.DateReel(c, &m.Reel, &m.Deadline, calendar.DateReelOptions{
+
+    calendar.DateReel(&m.Reel, m.Deadline, calendar.DateReelOptions{
         Label: %q,
         Title: %q,
         Today: m.Today,
@@ -355,7 +333,7 @@ func (m *DateReelExample) View(c *ui.Context) {
     })
 }
 `, reelCopy(language, "Title1"), reelCopy(language, "Eyebrow1"), clockExpr, step,
-			reelCopy(language, "Confirm1"), d.Disabled, d.ReadOnly, d.ReduceMotion)
+			reelCopy(language, "Confirm1"), key.Disabled, key.ReadOnly, key.ReduceMotion)
 
 	default:
 		return fmt.Sprintf(`import (
@@ -367,7 +345,7 @@ func (m *DateReelExample) View(c *ui.Context) {
 
 type DateReelExample struct {
     Field     calendar.DateReelFieldState
-    PublishAt time.Time
+    PublishAt *ui.Signal[time.Time]
     Today     time.Time
 }
 
@@ -375,15 +353,17 @@ func (m *DateReelExample) ensureInit() {
     if m.Today.IsZero() {
         loc := time.FixedZone("UTC+08", 8*3600)
         m.Today = time.Date(2026, time.November, 12, 9, 0, 0, 0, loc)
-        m.PublishAt = m.Today.AddDate(0, 0, 1)
+    }
+    if m.PublishAt == nil {
+        m.PublishAt = ui.NewSignal(m.Today.AddDate(0, 0, 1))
     }
 }
 
-func (m *DateReelExample) View(c *ui.Context) {
+func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
-    c.Key("publish-at")
-    calendar.DateReelPicker(c, &m.Field, &m.PublishAt, calendar.DateReelPickerOptions{
+
+    calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
         DateReelOptions: calendar.DateReelOptions{
             Label: %q,
             Title: %q,
@@ -407,7 +387,7 @@ func (m *DateReelExample) View(c *ui.Context) {
 }
 `, reelCopy(language, "Title2"), reelCopy(language, "Eyebrow0"), clockExpr, step,
 			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
-			reelCopy(language, "Confirm0"), d.Disabled, d.ReadOnly, d.ReduceMotion, reelCopy(language, "Placeholder"))
+			reelCopy(language, "Confirm0"), key.Disabled, key.ReadOnly, key.ReduceMotion, reelCopy(language, "Placeholder"))
 	}
 }
 
@@ -421,42 +401,38 @@ func (s *State) dateReelSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: reelCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Preview: func(c *ui.Context, _ float32) {
-				renderDateReelForm(c, index, d, false)
+			Preview: func(_ float32) {
+				renderDateReelForm(index, d, false)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).Gap(10).Children(func() {
-					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-						c.Key("clock24")
-						checkbox.Checkbox(c, &d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
-						c.Key("disabled")
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
-						c.Key("readonly")
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
-						c.Key("reduced")
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Column().Style(style.Gap(10)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+						checkbox.Checkbox(d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
 					})
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, reelCopy(c.Locale(), "StepLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+						tok := theme.TokensOf()
+						ui.Text(reelCopy(c.Locale(), "StepLabel")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
 						for _, step := range []int{1, 5, 15, 20, 30} {
-							stepVal := step
-							c.Key(stepVal)
-							variant := button.Quiet
-							if d.MinuteStep == stepVal {
-								variant = button.Neutral
-							}
-							button.StyleButton(c, ui.Button(c, fmt.Sprintf("%dm", stepVal)), button.Style{
-								Size:    button.Small,
-								Variant: variant,
-							}).AccessSelected(d.MinuteStep == stepVal).OnClick(func() {
-								d.MinuteStep = stepVal
-							})
+							selected := func() bool { return d.MinuteStep.Get() == step }
+							button.Button(fmt.Sprintf("%dm", step), button.Options{Style: button.Style{
+								Size: button.Small,
+								VariantFunc: func() button.Variant {
+									if selected() {
+										return button.Neutral
+									}
+									return button.Quiet
+								},
+							}}).AccessSelected(selected).OnClick(func() { d.MinuteStep.Set(step) })
 						}
 					})
 				})
 			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
 
@@ -485,8 +461,8 @@ func dateReelCatalogEntry(index int) CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: index >= 2,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.dateReelSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.dateReelSections(index), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.dateReelSections(index) },
 	}

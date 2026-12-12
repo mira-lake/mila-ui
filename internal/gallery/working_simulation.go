@@ -7,46 +7,59 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The bounded demo clock is evaluated once by the visible gallery host. It
-// schedules no callback or goroutine and never runs inside retained hidden views.
-func (s *State) advanceWorkingSimulation(c *ui.Context) {
-	visible := !s.closed && c.WindowActive() && !c.WindowHidden()
-	index := -1
-	if s.Mode == "" {
-		index = workingIndex(catalogEntry(s.Page).ID)
-	}
-	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("AI 对话与执行", "工作状态")
-	for _, i := range []int{5} {
-		for _, slot := range []struct {
-			demo  *workingBarDemo
-			shown bool
-		}{
-			{&s.WorkingBars.Forms[i], s.Mode == "" && index == i},
-			{&s.WorkingBars.Modules[i], module},
-		} {
-			d := slot.demo
-			active := visible && slot.shown && !d.Disconnected && !d.Empty && d.Mode < 2
-			if wait := d.advanceSimulation(c.Now(), active); wait > 0 {
-				c.After(wait)
-			}
+// Close can precede unmount. Retire both live slots without changing the
+// observation, the selected settings or any directory previews.
+func (f *workingBarFamily) close() {
+	for _, d := range []*workingBarDemo{&f.Forms[5], &f.Modules[5]} {
+		if d.closed {
+			continue
+		}
+		d.closed = true
+		if d.changed != nil {
+			d.changed.Notify()
 		}
 	}
 }
 
-func (d *workingBarDemo) advanceSimulation(now time.Time, active bool) time.Duration {
-	if !active || !d.Live {
-		d.nextTick = time.Time{}
-		return 0
+func (d *workingBarDemo) simulating() bool {
+	return !d.closed && d.Live && !d.Disconnected && !d.Empty && d.Mode < 2
+}
+
+// Each visible stage owns its next deadline. A new round, a mode selection or
+// a reset starts a full second. Changing the presentation leaves it alone.
+func (d *workingBarDemo) bindSimulation(bar ui.Element, current func() bool) {
+	c := ui.Current()
+	visible := bar.InView(ui.InViewOptions{})
+	type run struct {
+		active bool
+		epoch  uint64
 	}
-	if d.nextTick.IsZero() {
-		d.nextTick = now.Add(time.Second)
-	}
-	if !now.Before(d.nextTick) {
-		steps := int(now.Sub(d.nextTick)/time.Second) + 1
-		d.Tick += steps
-		d.nextTick = d.nextTick.Add(time.Duration(steps) * time.Second)
-	}
-	return d.nextTick.Sub(now)
+	ui.Watch(func() run {
+		d.edits().Get()
+		active := d.simulating() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		return run{active, d.clockEpoch}
+	}, func(r, _ run) {
+		if !r.active || !current() {
+			return
+		}
+		next := c.Now().Add(time.Second)
+		var cancel, step func()
+		step = func() {
+			// Timers due on the frame that changes route run before layout.
+			if !d.simulating() || r.epoch != d.clockEpoch || !current() ||
+				!bar.Valid() || !visible.Peek() || !c.WindowActive().Peek() || c.WindowHidden().Peek() {
+				return
+			}
+			now := c.Now()
+			steps := int(now.Sub(next)/time.Second) + 1
+			d.Tick += steps
+			next = next.Add(time.Duration(steps) * time.Second)
+			cancel = c.After(next.Sub(now), step)
+			d.ticked.Notify()
+		}
+		cancel = c.After(time.Second, step)
+		ui.OnCleanup(func() { cancel() })
+	})
 }
 
 func workingSimulatedOutput(ticks int) (tokens, speed int) {

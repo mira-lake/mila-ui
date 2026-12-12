@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
 	"go/parser"
 	"go/token"
@@ -11,8 +12,37 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
+
+func workingFramesPending(tt *ui.Tester) bool {
+	return tt.FrameRequested() || tt.Animating() || tt.Timers() != 0
+}
+
+func TestWorkingAppearanceMotionOnlyRepaints(t *testing.T) {
+	for _, index := range workingAppearanceSlots {
+		t.Run(workingIDs[index], func(t *testing.T) {
+			var d workingBarDemo
+			tt := newGalleryTester(t, func() { renderWorkingBar(index, &d) }, 360, 120)
+			tt.Advance(400 * time.Millisecond)
+			pixels := append([]byte(nil), tt.Image().Pix...)
+			before := tt.Stats()
+			tt.Advance(220 * time.Millisecond)
+			after := tt.Stats()
+			if bytes.Equal(pixels, tt.Image().Pix) || after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged {
+				t.Fatal("running appearance stopped moving or rebuilt layout")
+			}
+			d.setMode(2)
+			tt.Advance(time.Second)
+			pixels = append(pixels[:0], tt.Image().Pix...)
+			tt.Advance(time.Second)
+			if !bytes.Equal(pixels, tt.Image().Pix) || workingFramesPending(tt) || d.Tick != 0 {
+				t.Fatal("waiting appearance kept painting or simulating")
+			}
+		})
+	}
+}
 
 func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 	for i, id := range workingIDs {
@@ -24,7 +54,7 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			status := "Running"
 			if !tt.HasText(catalogEntry(workingBarCatalogEntry(i).Index).Code) || !tt.HasText(workCopy("zh-Hans", status)) {
 				t.Fatal("missing working form")
@@ -32,13 +62,13 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 			if workingHasReadings(i) {
 				mustClick(t, tt, workCopy("zh-Hans", "DataSettings"))
 				tt.Advance(250 * time.Millisecond)
-				tt.Scroll(float32(width)/2, 700, 0, 500)
+				tt.Scroll(ui.Point{X: float32(width) / 2, Y: 700}, 0, 500)
 				tt.Frame()
 				mustClick(t, tt, workCopy("zh-Hans", "UpdateReadings"))
 				if !s.WorkingBars.Forms[i].Updated || s.WorkingBars.Previews[i].Updated {
 					t.Fatal("wrong specimen received update")
 				}
-				tt.Scroll(float32(width)/2, 500, 0, -1000)
+				tt.Scroll(ui.Point{X: float32(width) / 2, Y: 500}, 0, -1000)
 				tt.Frame()
 				mustClick(t, tt, "详情")
 				if !tt.HasText("24,900 Token") {
@@ -46,6 +76,7 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEscape)
 			}
+			tt.Close()
 			s.Close()
 		}
 		for _, language := range []string{"zh-Hans", "en"} {
@@ -53,7 +84,7 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 				d.Reduced, d.All, d.Unknown, d.Updated = changed, changed, changed, changed
 				d.Mode = 2
 				source := d.source(i, language)
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 				if !strings.Contains(source, fmt.Sprintf("ReduceMotion: %t", changed)) {
@@ -72,7 +103,7 @@ func TestWorkingEnglishReadingsAndRoundDetails(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-02")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Completed")
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "Completed"); !ok {
@@ -86,13 +117,30 @@ func TestWorkingEnglishReadingsAndRoundDetails(t *testing.T) {
 	}
 }
 
+func revealWorkingSection(t *testing.T, tt *ui.Tester, code string) CatalogEntry {
+	t.Helper()
+	entry, ok := LookupCatalogCode(code)
+	if !ok {
+		t.Fatalf("missing working section %q", code)
+	}
+	title := sidebarBadge(entry) + " · " + sidebarLabel("zh-Hans", entry)
+	label := galleryText("zh-Hans", "browserContents01", map[string]any{"section": title})
+	if _, ok := tt.AccessByRole(ui.RoleButton, label); !ok {
+		mustClick(t, tt, galleryText("zh-Hans", "shellContents"))
+		tt.Advance(300 * time.Millisecond)
+	}
+	mustClick(t, tt, label)
+	tt.Advance(300 * time.Millisecond)
+	return entry
+}
+
 func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 	for _, width := range []int{390, 1440} {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/Working-02")
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			tt.Advance(480 * time.Millisecond)
 			saveWorkingEvidence(t, tt, fmt.Sprintf("readings-%d-dark-%v", width, dark))
 			s.RestoreBrowserLocation("#components/module/working-state")
@@ -101,9 +149,7 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 				t.Fatal("module stage leaked settings or contract")
 			}
 			for _, code := range []string{"Working-03", "Working-06"} {
-				entry, _ := LookupCatalogCode(code)
-				s.activeContentsState().Pending = entry.ID
-				tt.Frame()
+				entry := revealWorkingSection(t, tt, code)
 				if !tt.HasText(entry.EnglishName) {
 					t.Fatalf("module contents could not reveal %s", entry.EnglishName)
 				}
@@ -116,6 +162,7 @@ func TestWorkingGalleryModuleAndEvidence(t *testing.T) {
 			if !s.WorkingBars.Forms[5].Empty || hasDetail {
 				t.Fatal("idle retained working detail")
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -140,12 +187,18 @@ func TestWorkingOrbGalleryNativeEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"} {
-				s.RestoreBrowserLocation("#components/" + code)
-				tt := ui.NewTester(s.View, width, 1000)
+			codes := []string{"Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"}
+			s.RestoreBrowserLocation("#components/" + codes[0])
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
+			for i, code := range codes {
+				if i > 0 {
+					s.RestoreBrowserLocation("#components/" + code)
+					tt.Frame()
+				}
 				tt.Advance(600 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", code, width, dark))
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -156,7 +209,7 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-02")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	tt.Advance(time.Second)
 	d := &s.WorkingBars.Forms[5]
 	ref := d.fixture.Ref
@@ -190,17 +243,19 @@ func TestWorkingCompletedRecordAndIndicatorNavigation(t *testing.T) {
 }
 
 func TestWorkingConvergenceNativeEvidence(t *testing.T) {
-	if os.Getenv("WORKING_EVIDENCE") == "" {
-		t.Skip("native evidence requested explicitly")
-	}
 	for _, width := range []int{390, 1440} {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly = true
 			s.Dark = dark
-			for _, code := range []string{"Working-03", "Working-04", "Working-05", "Working-06", "Working-02", "Working-07", "Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"} {
-				s.RestoreBrowserLocation("#components/" + code)
-				tt := ui.NewTester(s.View, width, 1000)
+			codes := []string{"Working-03", "Working-04", "Working-05", "Working-06", "Working-02", "Working-07", "Working-08", "Working-09", "ActivityIndicator-01", "Working-10", "ActivityIndicator-02"}
+			s.RestoreBrowserLocation("#components/" + codes[0])
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
+			for i, code := range codes {
+				if i > 0 {
+					s.RestoreBrowserLocation("#components/" + code)
+					tt.Frame()
+				}
 				tt.Advance(600 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("%s-%d-dark-%v", code, width, dark))
 				if code == "Working-02" {
@@ -227,11 +282,57 @@ func TestWorkingConvergenceNativeEvidence(t *testing.T) {
 			}
 			for _, slug := range []string{"working-state", "activity-indicator"} {
 				s.RestoreBrowserLocation("#components/module/" + slug)
-				tt := ui.NewTester(s.View, width, 1000)
+				tt.Frame()
 				tt.Advance(600 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("module-%s-%d-dark-%v", slug, width, dark))
 			}
+			tt.Close()
 			s.Close()
 		}
+	}
+}
+
+func TestWorkingRoundMetricsScenarioAndActions(t *testing.T) {
+	f := newWorkingBarFamily()
+	d := &f.RoundForm
+	var usage string
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Children(func() {
+			renderWorkingRoundMetrics(d, false)
+			d.settings()
+			ui.Effect(func() { usage = d.source("zh-Hans") })
+		})
+	}, 820, 500, ui.TesterOptions{ReduceMotion: true})
+	tt.Frame()
+	label := func(key string) string { return roundMetricsCopy("zh-Hans", key) }
+	mustClick(t, tt, label("ActionCopy"))
+	tt.Frame()
+	if tt.Clipboard() != label("ReplyLead")+"\n"+label("ReplyBody") {
+		t.Fatal("copy did not include the whole reply")
+	}
+	mustClick(t, tt, label("ActionFork"))
+	feedback := label("FeedbackForked") + " (#1)"
+	if !tt.HasText(feedback) {
+		t.Fatal("missing fork feedback")
+	}
+	for _, choice := range []struct{ key, value, tone string }{
+		{"ScenarioWarning", "4,510 Token", "working.MetricToneWarning"},
+		{"ScenarioDanger", "520 Token", "working.MetricToneDanger"},
+		{"ScenarioUnknown", "19,200 Token", "Known: false"},
+		{"ScenarioNormal", "19,200 Token", "85.7"},
+	} {
+		mustClick(t, tt, label(choice.key))
+		if tt.HasText(feedback) || !strings.Contains(usage, choice.tone) {
+			t.Fatalf("stale feedback or example after %s", choice.key)
+		}
+		mustClick(t, tt, "详情")
+		if !tt.HasText(choice.value) {
+			t.Fatalf("%s missing %q in details", choice.key, choice.value)
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+	mustClick(t, tt, label("ActionFork"))
+	if !tt.HasText(label("FeedbackForked")+" (#2)") || f.RoundModule.ForkCount != 0 || f.RoundPrv.ForkCount != 0 || f.RoundPrv.Scenario.Peek() != roundScenarioWarning {
+		t.Fatal("round action ownership changed with scenario")
 	}
 }

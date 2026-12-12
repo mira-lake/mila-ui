@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,12 +20,15 @@ func TestToolCallQuestionRouting(t *testing.T) {
 	}{{"zh-Hans", 780}, {"en", 360}} {
 		t.Run(tc.locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(func(c *ui.Context) {
+			var now func() time.Time
+			tt := newGalleryTester(t, func() {
+				now = ui.Current().Now
+				c := ui.Current()
 				palette := theme.Theme(tc.width > 360)
 				palette.Font = galleryfont.Family
 				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
-			}, tc.width, 2300)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background)).Children(func() { d.render() })
+			}, float32(tc.width), 2300)
 			tt.SetLocale(tc.locale)
 			text := func(k string) string { return galleryText(tc.locale, k) }
 			click := func(k string) { t.Helper(); mustClick(t, tt, text(k)) }
@@ -51,6 +55,9 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			tt.Type("  ")
 			checkSend(true)
 			tt.Type("review before sending")
+			if !tt.Focused(text("callAskDraft")) {
+				t.Fatal("editing the answer moved focus out of the draft")
+			}
 			checkSend(false)
 			r := d.questions[m.Event]
 			if r.phase != questionPending || r.submitted != nil {
@@ -72,10 +79,10 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			click("callAskQueue")
 			queuedSummary := "review before sending · " + m.Summary
 			queuedHeader := header(queuedSummary, "callAskQueued")
-			if r.open || !tt.HasText(queuedHeader) || r.phase != questionQueued || r.receipt != "" {
+			if r.open.Peek() || !tt.HasText(queuedHeader) || r.phase != questionQueued || r.receipt != "" {
 				t.Fatal("accepted queue did not collapse to a pending-delivery summary")
 			}
-			if !tt.FramePending() {
+			if !tt.FrameRequested() && tt.Timers() == 0 {
 				t.Fatal("queued question card did not keep the default arc spinner running while awaiting next turn")
 			}
 			shot(t, tt, "question-queue-"+tc.locale)
@@ -87,20 +94,20 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			if tc.locale == "en" {
 				mustClick(t, tt, queuedHeader)
 			}
-			tt.Advance(r.turnEndsAt.Sub(tt.Now()))
+			tt.Advance(r.turnEndsAt.Sub(now()) - 16*time.Millisecond)
 			if r.phase != questionQueued {
 				t.Fatal("the turn boundary alone marked the answer as delivered")
 			}
-			tt.Advance(r.deliveryAt.Sub(tt.Now()) - time.Millisecond)
+			tt.Advance(r.deliveryAt.Sub(now()) - 16*time.Millisecond - time.Millisecond)
 			if r.phase != questionQueued {
 				t.Fatal("answer was delivered before its recorded receipt")
 			}
 			tt.Advance(time.Millisecond)
 			deliveredHeader := header(queuedSummary, "callAskNext")
-			if r.phase != questionDelivered || r.open != (tc.locale == "zh-Hans") || !tt.HasText(deliveredHeader) {
-				t.Fatal("delivery did not update the same summary and preserve disclosure")
+			if r.phase != questionDelivered || r.open.Peek() != (tc.locale == "zh-Hans") || !tt.HasText(deliveredHeader) {
+				t.Fatalf("delivery did not update the same summary and preserve disclosure, phase %v open %v, deadline %v, offset %v, timers %d", r.phase, r.open.Peek(), r.deliveryAt.Sub(now()), d.overviewClock, tt.Timers())
 			}
-			if !r.open {
+			if !r.open.Peek() {
 				mustClick(t, tt, deliveredHeader)
 			}
 			for _, idle := range []bool{false, true} {
@@ -109,7 +116,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				if idle {
 					click("callAskLater")
 					mustClick(t, tt, header(m.Summary, "callAskParked"))
-					tt.Advance(r.turnEndsAt.Sub(tt.Now()))
+					tt.Advance(r.turnEndsAt.Sub(now()) - 16*time.Millisecond)
 					click("callAskResume")
 					if !tt.HasText(text("callAskIdleHint")) || tt.HasText(text("callAskQueue")) {
 						t.Fatal("end of asking turn lost")
@@ -122,7 +129,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 				}
 				replied := header(m.question.Options[0].Label+" · "+m.Summary, status)
 				_, replyVisible := tt.AccessByRole(ui.RoleButton, text("callAskSend"))
-				if !tt.HasText(replied) || r.open || replyVisible {
+				if !tt.HasText(replied) || r.open.Peek() || replyVisible {
 					t.Fatal("accepted reply did not collapse into its answer summary")
 				}
 				if !idle {
@@ -163,7 +170,7 @@ func TestToolCallQuestionRouting(t *testing.T) {
 			mustClick(t, tt, header(n.question.Options[0].Label+" · "+n.Summary, "callAskOriginal"))
 			checkLocked(n.question.Options[0].Label)
 			lockedRow, _ := tt.AccessByRole(ui.RoleRadio, n.question.Options[2].Label)
-			tt.ClickAt(lockedRow.Bounds.X+8, lockedRow.Bounds.Y+8)
+			tt.ClickAt(ui.Point{X: lockedRow.Bounds.X + 8, Y: lockedRow.Bounds.Y + 8})
 			checkLocked(n.question.Options[0].Label)
 			if _, offered := tt.AccessByRole(ui.RoleButton, text("callAskSend")); offered {
 				t.Fatal("a second submit was offered")
@@ -196,17 +203,19 @@ func TestToolCallQuestionRequiresIndependentTurnForQueuing(t *testing.T) {
 			source := q
 			tc.change(&source)
 			record.question = &source
-			r := questionReplay{open: true}
-			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 780, 480)
+			r := questionReplay{open: ui.NewSignal(true)}
+			tt := newGalleryTester(t, func() {
+				r.render(80, &record, nil, new(toolReplayClock).toolFrame(true))
+			}, 780, 480)
 			tt.SetLocale("en")
 			mustClick(t, tt, "Replay question")
 			mustClick(t, tt, source.Options[0].Label)
 			if source.independentTurnDuration() != 0 || tt.HasText("Send next turn") || tt.HasText("Answer later") {
 				t.Fatal("pending question exposed a deferred route")
 			}
-			r.submit(&source, true, tt.Now())
+			r.submit(&source, true, time.Time{})
 			tt.Advance(time.Minute)
-			if r.phase != questionPending || !r.open || r.submitted != nil {
+			if r.phase != questionPending || !r.open.Peek() || r.submitted != nil {
 				t.Fatal("guard accepted a deferred submit or synthesized a turn end")
 			}
 			mustClick(t, tt, "Reply")
@@ -229,16 +238,19 @@ func TestToolCallQuestionWriteInCapability(t *testing.T) {
 			q := *record.question
 			q.AllowCustomAnswer = tc.allow
 			record.question = &q
-			r := questionReplay{phase: questionPending, open: true}
-			tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, &record, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 640, 600)
+			r := questionReplay{phase: questionPending, open: ui.NewSignal(true)}
+			tt := newGalleryTester(t, func() {
+				r.render(80, &record, nil, new(toolReplayClock).toolFrame(true))
+			}, 640, 600)
 			tt.SetLocale("en")
 			if tt.HasText("Write my own answer") != tc.want {
 				t.Fatal("unexpected write-in availability")
 			}
 			if !tc.want {
 				draft := r.draft(q.steps()[0])
-				draft.choice, draft.text = writeInChoice, "unsupported"
-				r.submit(&q, false, tt.Now())
+				draft.choice.Set(writeInChoice)
+				draft.text.Set("unsupported")
+				r.submit(&q, false, time.Time{})
 				if r.phase != questionPending {
 					t.Fatal("fixed-choice request accepted free text")
 				}
@@ -266,14 +278,16 @@ func TestToolCallQuestionDecline(t *testing.T) {
 	material := m.Related
 	q := material.question
 	for _, draft := range []string{"", "1"} {
-		r := questionReplay{phase: questionPending, open: true}
+		r := questionReplay{phase: questionPending, open: ui.NewSignal(true)}
 		if draft != "" {
-			r.draft(q.steps()[0]).choice = optionChoice(draft)
+			r.draft(q.steps()[0]).choice.Set(optionChoice(draft))
 		}
-		tt := ui.NewTester(func(c *ui.Context) { r.render(c, 80, material, nil, toolReplayFrame{c.Now(), !c.WindowHidden()}) }, 360, 720)
+		tt := newGalleryTester(t, func() {
+			r.render(80, material, nil, new(toolReplayClock).toolFrame(true))
+		}, 360, 720)
 		tt.SetLocale("en")
 		mustClick(t, tt, "Skip question")
-		if !r.open || r.phase != questionSkipped || r.submitted != nil || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
+		if !r.open.Peek() || r.phase != questionSkipped || r.submitted != nil || !tt.HasText(galleryText("en", "callAskSkippedHint")) {
 			t.Fatal("decline did not settle without an answer", r)
 		}
 		for _, o := range q.Options {
@@ -286,7 +300,7 @@ func TestToolCallQuestionDecline(t *testing.T) {
 			t.Fatal("declined request still accepts replies")
 		}
 		mustClick(t, tt, "Replay question")
-		if r.phase != questionPending || r.draft(q.steps()[0]).choice != "" || q.Answer != "Expanded" {
+		if r.phase != questionPending || r.draft(q.steps()[0]).choice.Peek() != "" || q.Answer != "Expanded" {
 			t.Fatal("decline affected the original record or next attempt")
 		}
 	}

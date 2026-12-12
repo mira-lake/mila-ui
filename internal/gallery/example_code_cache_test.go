@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"strings"
 	"testing"
 )
@@ -27,16 +26,16 @@ func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
 	for index := range sliderIDs {
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			for _, disabled := range []bool{false, true, false} {
-				d.Disabled = disabled
+				d.Disabled.Set(disabled)
 				for _, seg := range []string{"0", "24", "0"} {
-					d.Segments = seg
+					d.Segments.Set(seg)
 					if got, want := sliderCode(index, &d, language), buildSliderCode(index, &d, language); got != want {
 						t.Fatalf("stale slider source: %d %s %v %s", index, language, disabled, seg)
 					}
 					key := d.code.key
-					d.Value++
-					d.Low++
-					d.High++
+					d.Value.Set(d.Value.Peek() + 1)
+					d.Low.Set(d.Low.Peek() + 1)
+					d.High.Set(d.High.Peek() + 1)
 					if sliderCode(index, &d, language) != d.code.text || key != d.code.key {
 						t.Fatal("value-only edit invalidated source")
 					}
@@ -47,35 +46,35 @@ func TestSliderCodeCacheTracksConfiguration(t *testing.T) {
 }
 
 func TestMenuCodeCacheTracksConfiguration(t *testing.T) {
-	d := newMenuFamily().Forms[0]
-	index := 0
-	check := func(c *ui.Context) {
-		if got, want := menuCode(c, index, &d), buildMenuCode(c.Locale(), index, &d); got != want {
-			t.Fatalf("stale menu source: index=%d locale=%s", index, c.Locale())
-		}
-	}
-	tt := ui.NewTester(check, 400, 300)
-	for index = range menuIDs {
+	d := newMenuDemo()
+	for index := range menuIDs {
 		for _, locale := range []string{"zh-Hans", "en", "zh-Hans"} {
-			tt.SetLocale(locale)
-			// Every configuration field changes independently; returning to a prior
-			// setting must regenerate it rather than retaining a history of outputs.
+			check := func() {
+				t.Helper()
+				if got, want := menuCodeForLocale(locale, index, &d), buildMenuCode(locale, index, &d); got != want {
+					t.Fatalf("stale menu source: index=%d locale=%s key=%+v", index, locale, d.code.key)
+				}
+			}
+			check()
 			for _, change := range []func(){
-				func() { d.Disabled = !d.Disabled }, func() { d.Custom = !d.Custom },
-				func() { d.Tall = !d.Tall }, func() { d.ShowHints = !d.ShowHints },
-				func() { d.Placement = "before" }, func() { d.Placement = "above-end" },
-				func() { d.Disabled = !d.Disabled }, func() { d.Custom = !d.Custom },
-				func() { d.Tall = !d.Tall }, func() { d.ShowHints = !d.ShowHints },
+				func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Custom.Set(!d.Custom.Peek()) },
+				func() { d.Tall.Set(!d.Tall.Peek()) }, func() { d.ShowHints.Set(!d.ShowHints.Peek()) },
+				func() { d.Placement.Set("before") }, func() { d.Placement.Set("above-end") },
+				func() { d.TrailingMode.Set("hover") }, func() { d.TrailingMode.Set("off") },
+				func() { d.TrailingMode.Set("watermark") },
+				func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Custom.Set(!d.Custom.Peek()) },
+				func() { d.Tall.Set(!d.Tall.Peek()) }, func() { d.ShowHints.Set(!d.ShowHints.Peek()) },
 			} {
 				change()
-				tt.Frame()
+				check()
 			}
 			key := d.code.key
-			d.BarOpen = "file"
-			d.Open = !d.Open
-			d.Checked = !d.Checked
-			d.Last = "new intent"
-			tt.Frame()
+			d.BarOpen.Set("file")
+			d.Open.Set(!d.Open.Peek())
+			d.Checked.Set(!d.Checked.Peek())
+			d.Last.Set("new intent")
+			d.Current.Set("docs-site")
+			check()
 			if key != d.code.key {
 				t.Fatal("interaction-only state invalidated source")
 			}
@@ -88,10 +87,8 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 		t.Run(fmt.Sprint(lines), func(t *testing.T) {
 			source := strings.Repeat("// original line\n", lines-1) + "// final"
 			s := &State{}
-			var clipped string
-			tt := ui.NewTester(func(c *ui.Context) {
-				s.documentCode(c, "usage", "Example", source)
-				clipped = c.Services().ReadClipboard()
+			tt := newGalleryTester(t, func() {
+				s.documentCode("usage", "Example", source)
 			}, 600, 400)
 			// Native syntax highlighting splits long code into selectable chunks.
 			// Reconstruct their visible text instead of requiring one text node.
@@ -104,7 +101,7 @@ func TestDocumentCodeCollapseHidesBodyAndPreservesFullClipboardCopy(t *testing.T
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if clipped != source || !tt.HasText("已复制") {
+			if tt.Clipboard() != source || !tt.HasText("已复制") {
 				t.Fatal("copying while collapsed did not copy full source")
 			}
 			if err := tt.Click("展开"); err != nil {

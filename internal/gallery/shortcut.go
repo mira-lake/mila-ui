@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -23,7 +24,7 @@ type shortcutRowDemo struct {
 	Title   string
 	Scope   string
 	Default shortcut.Chord
-	Chord   shortcut.Chord
+	Chord   *ui.Signal[shortcut.Chord]
 	State   shortcut.RecorderState
 }
 
@@ -32,23 +33,23 @@ type shortcutCodeKey struct {
 	language                                               string
 	mac, smallCaps, livePressed, muted                     bool
 	allowSingleKey, disabled, narrow, replaceOnConflictUse bool
-	primaryChord, row0, row1, row2, row3                   string
+	primaryChord                                           shortcut.Chord
 }
 
 type shortcutDemo struct {
 	initialized       bool
-	Mac               bool
-	SmallCaps         bool
-	LivePressed       bool
-	Muted             bool
-	AllowSingleKey    bool
-	Disabled          bool
-	Narrow            bool
-	ReplaceOnConflict bool
+	Mac               *ui.Signal[bool]
+	SmallCaps         *ui.Signal[bool]
+	LivePressed       *ui.Signal[bool]
+	Muted             *ui.Signal[bool]
+	AllowSingleKey    *ui.Signal[bool]
+	Disabled          *ui.Signal[bool]
+	Narrow            *ui.Signal[bool]
+	ReplaceOnConflict *ui.Signal[bool]
 	PrimaryDefault    shortcut.Chord
-	PrimaryChord      shortcut.Chord
+	PrimaryChord      *ui.Signal[shortcut.Chord]
 	PrimaryState      shortcut.RecorderState
-	LastChange        string
+	LastChange        *ui.Signal[string]
 	Rows              [5]shortcutRowDemo
 	code              exampleCodeCache[shortcutCodeKey]
 }
@@ -65,16 +66,24 @@ func newShortcutDemo() shortcutDemo {
 	edFind := shortcut.NewChord(ui.Cmd, ui.KeyF)
 	termFind := shortcut.NewChord(ui.Cmd, ui.KeyR)
 	return shortcutDemo{
-		initialized:    true,
-		LivePressed:    true,
-		PrimaryDefault: cmdPalette,
-		PrimaryChord:   cmdPalette,
+		initialized:       true,
+		Mac:               ui.NewSignal(false),
+		SmallCaps:         ui.NewSignal(false),
+		LivePressed:       ui.NewSignal(true),
+		Muted:             ui.NewSignal(false),
+		AllowSingleKey:    ui.NewSignal(false),
+		Disabled:          ui.NewSignal(false),
+		Narrow:            ui.NewSignal(false),
+		ReplaceOnConflict: ui.NewSignal(false),
+		LastChange:        ui.NewSignal(""),
+		PrimaryDefault:    cmdPalette,
+		PrimaryChord:      ui.NewSignal(cmdPalette),
 		Rows: [5]shortcutRowDemo{
-			{ID: "nav.palette", Title: "RowPalette", Scope: "Always", Default: cmdPalette, Chord: cmdPalette},
-			{ID: "nav.search", Title: "RowProjectSearch", Scope: "!terminalFocus", Default: projSearch, Chord: projSearch},
-			{ID: "editor.find", Title: "RowEditorFind", Scope: "editorFocus", Default: edFind, Chord: edFind},
-			{ID: "terminal.find", Title: "RowTerminalFind", Scope: "terminalFocus", Default: termFind, Chord: termFind},
-			{ID: "view.focus", Title: "RowUnassigned", Scope: "Always"},
+			{ID: "nav.palette", Title: "RowPalette", Scope: "Always", Default: cmdPalette, Chord: ui.NewSignal(cmdPalette)},
+			{ID: "nav.search", Title: "RowProjectSearch", Scope: "!terminalFocus", Default: projSearch, Chord: ui.NewSignal(projSearch)},
+			{ID: "editor.find", Title: "RowEditorFind", Scope: "editorFocus", Default: edFind, Chord: ui.NewSignal(edFind)},
+			{ID: "terminal.find", Title: "RowTerminalFind", Scope: "terminalFocus", Default: termFind, Chord: ui.NewSignal(termFind)},
+			{ID: "view.focus", Title: "RowUnassigned", Scope: "Always", Chord: ui.NewSignal(shortcut.Chord{})},
 		},
 	}
 }
@@ -112,7 +121,7 @@ func shortcutIndex(id string) int              { return slices.Index(shortcutIDs
 func shortcutCopy(language, key string) string { return galleryText(language, "shortcutDemo"+key) }
 
 func (d *shortcutDemo) platform() shortcut.Platform {
-	if d.Mac {
+	if d.Mac.Get() {
 		return shortcut.PlatformMac
 	}
 	return shortcut.PlatformAuto
@@ -123,284 +132,212 @@ func shortcutBindings(rows []shortcutRowDemo, locale string) []shortcut.Binding 
 	for i := range rows {
 		row := &rows[i]
 		bindings[i] = shortcut.Binding{
-			ID: row.ID, Label: shortcutCopy(locale, row.Title), Scope: row.Scope, Chord: row.Chord,
+			ID: row.ID, Label: shortcutCopy(locale, row.Title), Scope: row.Scope, Chord: row.Chord.Get(),
 		}
 	}
 	return bindings
 }
 
 func (d *shortcutDemo) applyScopedChange(rows []shortcutRowDemo, row *shortcutRowDemo, ch shortcut.ChangeDetail, locale string) {
-	if d.ReplaceOnConflict && ch.Reason == shortcut.ChangeUseAnyway && !ch.Current.IsZero() {
+	if d.ReplaceOnConflict.Peek() && ch.Reason == shortcut.ChangeUseAnyway && !ch.Current.IsZero() {
 		for i := range rows {
 			other := &rows[i]
-			if other.ID != row.ID && other.Chord.Equal(ch.Current) && shortcut.ScopesCollide(row.Scope, other.Scope) {
-				other.Chord = shortcut.Chord{}
+			if other.ID != row.ID && other.Chord.Peek().Equal(ch.Current) && shortcut.ScopesCollide(row.Scope, other.Scope) {
+				other.Chord.Set(shortcut.Chord{})
 			}
 		}
 	}
-	d.LastChange = formatShortcutChange(locale, ch, d.platform())
+	d.LastChange.Set(formatShortcutChange(locale, ch, d.platform()))
 }
 
-func renderShortcutExample(c *ui.Context, index int, d *shortcutDemo, preview bool) {
-	loc := c.Locale()
-	t := func(key string) string { return shortcutCopy(loc, key) }
-	plat := d.platform()
-	maxW := float32(600)
-	if d.Narrow {
-		maxW = compactShortcutNarrowWidth
+func renderShortcutExample(index int, d *shortcutDemo, preview bool) {
+	c := ui.Current()
+	tok := theme.TokensOf()
+	label := func(key string) func() string { return func() string { return shortcutCopy(c.Locale(), key) } }
+	maxW := func() float32 {
+		if d.Narrow.Get() {
+			return compactShortcutNarrowWidth
+		}
+		return 600
 	}
-
+	full := style.Of(style.Width(style.Fill), style.MinWidth(0))
+	panel := style.Of(full, style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border))
+	body := style.FontSize(func() float32 { return tok.Get().Typography.Body })
+	caption := style.FontSize(func() float32 { return tok.Get().Typography.Caption })
 	switch index {
 	case 0:
-		capSize := shortcut.CapMedium
-		if d.SmallCaps {
-			capSize = shortcut.CapSmall
-		}
-		live := d.LivePressed && !preview
-		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Gap(14).Children(func() {
-			c.Key("single-caps")
-			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(14, 16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-				ui.Text(c, t("SingleCapsHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
-				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					for i, item := range []struct {
-						capText, spoken string
-						pressed         bool
-					}{
-						{"Esc", "Escape", false},
-						{"↵", "Enter", false},
-						{shortcut.ModifierParts(ui.Shift, plat)[0], "Shift", false},
-						{"↑", "Up Arrow", false},
-						{"Space", "Space", false},
-						{"F5", "F5", !preview && !d.Muted},
-					} {
-						c.Key(i)
-						shortcut.Kbd(c, item.capText, shortcut.KbdOptions{
-							Size:        capSize,
-							Pressed:     item.pressed,
-							Muted:       d.Muted,
-							SpokenLabel: item.spoken,
-						})
-					}
-				})
-			})
-
-			c.Key("chords")
-			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Padding(14, 16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-				ui.Text(c, t("ChordCapsHeading")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(c.Theme().TextMuted)
-				chords := []struct {
-					label string
-					chord shortcut.Chord
-				}{
-					{t("RowPalette"), shortcut.NewChord(shortcut.PrimaryModifier(plat), ui.KeyK)},
-					{t("RowProjectSearch"), shortcut.NewChord(shortcut.PrimaryModifier(plat)|ui.Shift, ui.KeyF)},
-					{t("RowTogglePanel"), shortcut.NewChord(shortcut.PrimaryModifier(plat)|ui.Alt, ui.KeyB)},
-				}
-				if !preview {
-					chords = append(chords, struct {
-						label string
-						chord shortcut.Chord
-					}{t("RowUnassigned"), shortcut.Chord{}})
-				}
-				for i, row := range chords {
-					c.Key(i)
-					if i > 0 {
-						ui.Box(c).FillWidth().Height(1).Background(c.Theme().Border.Alpha(0.65))
-					}
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(10).Padding(4, 0).Children(func() {
-						ui.Text(c, row.label).FontSize(theme.TokensOf(c).Typography.Body).MinWidth(0)
-						shortcut.Keys(c, row.chord, shortcut.KeysOptions{
-							Platform:    plat,
-							Size:        capSize,
-							LivePressed: live,
-							Muted:       d.Muted,
-							ShowEmpty:   true,
-						})
-					})
-				}
-			})
-		})
-
-	case 1:
-		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Gap(10).Padding(16).Radius(theme.TokensOf(c).Radius.Panel).Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
-				ui.Column(c).MinWidth(0).Gap(4).Grow(1).Children(func() {
-					ui.Text(c, t("PrimaryActionTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-					ui.Text(c, t("PrimaryActionHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				})
-				ui.Column(c).MinWidth(0).Width(240).MaxWidthPercent(100).Children(func() {
-					c.Key("primary-recorder")
-					shortcut.Recorder(c, &d.PrimaryChord, &d.PrimaryState, shortcut.RecorderOptions{
-						BindingID:      "command.palette",
-						Label:          t("PrimaryActionTitle"),
-						Platform:       plat,
-						Clearable:      true,
-						HasReset:       true,
-						ResetValue:     d.PrimaryDefault,
-						AllowSingleKey: d.AllowSingleKey,
-						Disabled:       d.Disabled,
-						ReduceMotion:   preview,
-						OnChange: func(ch shortcut.ChangeDetail) {
-							d.LastChange = formatShortcutChange(loc, ch, plat)
-						},
-					})
-				})
-			})
-		})
-
-	case 2:
-		th := c.Theme()
-		pal := theme.TokensOf(c)
-		emphasis := theme.TokensOf(c).Action.InlineText
-		scopeFill := th.Text.Alpha(0.055)
-		alwaysFill := th.Text.Alpha(0.03)
-		if theme.ModeOf(th) == theme.AppearanceBlack {
-			scopeFill = th.Text.Alpha(0.085)
-			alwaysFill = th.Text.Alpha(0.045)
-		}
-		activeRows := d.Rows[:4]
-		bindingIndex := shortcut.IndexBindings(shortcutBindings(activeRows, loc), nil)
-		rowsShown := activeRows
-		if preview {
-			rowsShown = activeRows[:3]
-		}
-		ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(th.Surface).Border(1, th.Border).Clip().Children(func() {
-			for i := range rowsShown {
-				row := &rowsShown[i]
-				c.Key(row.ID)
-				if i > 0 {
-					ui.Box(c).FillWidth().Padding(0, 16).Children(func() {
-						ui.Box(c).FillWidth().Height(1).Background(th.Border.Alpha(0.45))
-					})
-				}
-				recOpts := shortcut.RecorderOptions{
-					BindingID:          row.ID,
-					Scope:              row.Scope,
-					Label:              t(row.Title),
-					Platform:           plat,
-					Compact:            true,
-					AutoHideActions:    !d.Narrow,
-					HideConflictBanner: true,
-					Clearable:          true,
-					HasReset:           true,
-					ResetValue:         row.Default,
-					Disabled:           d.Disabled,
-					ReduceMotion:       preview,
-					BindingIndex:       bindingIndex,
-					OnChange: func(ch shortcut.ChangeDetail) {
-						d.applyScopedChange(activeRows, row, ch, loc)
-					},
-				}
-				rowBox := ui.Column(c).FillWidth().MinWidth(0).Gap(8).Padding(10, 16)
-				switch {
-				case row.State.Recording():
-					rowBox.Background(emphasis.Alpha(0.05))
-				case !preview && !d.Disabled && !row.State.HasConflict() && rowBox.Hovered():
-					rowBox.Background(th.Text.Alpha(0.035))
-				}
-				rowBox.Children(func() {
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Column(c).MinWidth(140).Grow(1).Gap(3).Children(func() {
-							ui.Text(c, t(row.Title)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500).TextColor(th.Text)
-							ui.Row(c).MinWidth(0).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-								ui.Text(c, t("WhenLabel")).FontSize(11).TextColor(pal.Text.Muted)
-								scopeChip := ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).Padding(1, 6).Radius(4)
-								if row.Scope == "Always" {
-									scopeChip.TextColor(pal.Text.Muted).Background(alwaysFill)
-								} else {
-									scopeChip.TextColor(th.TextMuted).Background(scopeFill)
-								}
-							})
-						})
-						c.Key("recorder")
-						shortcut.Recorder(c, &row.Chord, &row.State, recOpts)
-					})
-					if row.State.HasConflict() {
-						c.Key("conflict")
-						shortcut.ConflictBanner(c, &row.Chord, &row.State, recOpts)
-					}
-				})
+		size := func() shortcut.CapSize {
+			if d.SmallCaps.Get() {
+				return shortcut.CapSmall
 			}
-		})
-
-	case 3:
-		th := c.Theme()
-		pal := theme.TokensOf(c)
-		emphasis := theme.TokensOf(c).Action.InlineText
-		scopeFill := th.Text.Alpha(0.055)
-		if theme.ModeOf(th) == theme.AppearanceBlack {
-			scopeFill = th.Text.Alpha(0.085)
+			return shortcut.CapMedium
 		}
-		activeRows := d.Rows[:]
-		bindingIndex := shortcut.IndexBindings(shortcutBindings(activeRows, loc), nil)
-		rowsShown := activeRows
-		if preview {
-			rowsShown = d.Rows[:4]
-		}
-		panel := ui.Column(c).FillWidth().MaxWidth(maxW).MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(th.Surface).Border(1, th.Border).Clip()
-		panelWidth := panel.LayoutBounds().W
-		if panelWidth <= 0 {
-			panelWidth, _ = c.Size()
-		}
-		showGlobalScope := min(panelWidth, maxW) > compactShortcutNarrowWidth
-		panel.Children(func() {
-			for i := range rowsShown {
-				row := &rowsShown[i]
-				c.Key(row.ID)
-				if i > 0 {
-					ui.Box(c).FillWidth().Padding(0, 12).Children(func() {
-						ui.Box(c).FillWidth().Height(1).Background(th.Border.Alpha(0.45))
-					})
-				}
-				recOpts := shortcut.RecorderOptions{
-					BindingID:          row.ID,
-					Scope:              row.Scope,
-					Label:              t(row.Title),
-					Platform:           plat,
-					Size:               button.Small,
-					Compact:            true,
-					AutoHideActions:    true,
-					HideConflictBanner: true,
-					Clearable:          true,
-					HasReset:           true,
-					ResetValue:         row.Default,
-					Disabled:           d.Disabled,
-					ReduceMotion:       preview,
-					BindingIndex:       bindingIndex,
-					OnChange: func(ch shortcut.ChangeDetail) {
-						d.applyScopedChange(activeRows, row, ch, loc)
-					},
-				}
-				rowBox := ui.Column(c).FillWidth().MinWidth(0).Gap(6).Padding(5, 12)
-				switch {
-				case row.State.Recording():
-					rowBox.Background(emphasis.Alpha(0.06))
-				case !preview && !d.Disabled && !row.State.HasConflict() && rowBox.Hovered():
-					rowBox.Background(th.Text.Alpha(0.04))
-				}
-				rowBox.Children(func() {
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).GapX(10).GapY(4).Children(func() {
-						// Keep a readable title and wrap the scope pill underneath when narrow,
-						// rather than crushing the scope label into an empty ellipsis pill.
-						ui.Row(c).Basis(116).Grow(1).MinWidth(0).Wrap().AlignItems(ui.Center).GapX(8).GapY(3).Children(func() {
-							title := t(row.Title)
-							ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(th.Text).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Tooltip(title)
-							if row.Scope != "Always" {
-								ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(th.TextMuted).Padding(1, 5).Radius(4).Background(scopeFill).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0).Tooltip(row.Scope)
-							} else if showGlobalScope {
-								ui.Text(c, row.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(pal.Text.Muted).SingleLine().Ellipsis("…").MinWidth(0).MaxWidthPercent(100).Shrink(0)
+		heading := style.Of(caption, style.FontWeight(600), style.TextColor(style.Palette.TextMuted))
+		ui.Column().Style(full, style.MaxWidth(maxW), style.Gap(14)).Children(func() {
+			ui.Column().Style(panel, style.Gap(8), style.Padding(14, 16)).Children(func() {
+				ui.Text(label("SingleCapsHeading")).Style(heading)
+				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+					for _, item := range []struct{ capText, spoken string }{
+						{"Esc", "Escape"}, {"↵", "Enter"}, {"", "Shift"}, {"↑", "Up Arrow"}, {"Space", "Space"}, {"F5", "F5"},
+					} {
+						shortcut.Kbd(func() string {
+							if item.capText == "" {
+								return shortcut.ModifierParts(ui.Shift, d.platform())[0]
 							}
+							return item.capText
+						}, shortcut.KbdOptions{SizeFunc: size, MutedFunc: d.Muted.Get, SpokenLabel: item.spoken,
+							PressedFunc: func() bool { return item.capText == "F5" && !preview && !d.Muted.Get() },
 						})
-						c.Key("recorder")
-						shortcut.Recorder(c, &row.Chord, &row.State, recOpts).MarginStart(ui.Auto)
-					})
-					if row.State.HasConflict() {
-						c.Key("conflict")
-						shortcut.ConflictBanner(c, &row.Chord, &row.State, recOpts)
 					}
+				})
+			})
+			ui.Column().Style(panel, style.Gap(10), style.Padding(14, 16)).Children(func() {
+				ui.Text(label("ChordCapsHeading")).Style(heading)
+				for i, row := range []struct {
+					label string
+					mods  ui.Modifiers
+					key   ui.Key
+				}{
+					{"RowPalette", 0, ui.KeyK}, {"RowProjectSearch", ui.Shift, ui.KeyF}, {"RowTogglePanel", ui.Alt, ui.KeyB}, {"RowUnassigned", 0, 0},
+				} {
+					if preview && row.key == 0 {
+						continue
+					}
+					if i > 0 {
+						ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.65)))
+					}
+					ui.Row().Style(full, style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(10), style.Padding(4, 0)).Children(func() {
+						ui.Text(label(row.label)).Style(body, style.MinWidth(0))
+						shortcut.Keys(func() shortcut.Chord {
+							if row.key == 0 {
+								return shortcut.Chord{}
+							}
+							return shortcut.NewChord(shortcut.PrimaryModifier(d.platform())|row.mods, row.key)
+						}, shortcut.KeysOptions{
+							PlatformFunc: d.platform, SizeFunc: size, MutedFunc: d.Muted.Get, ShowEmpty: true,
+							LivePressedFunc: func() bool { return !preview && d.LivePressed.Get() },
+						})
+					})
+				}
+			})
+		})
+	case 1:
+		ui.Column().Style(panel, style.MaxWidth(maxW), style.Gap(10), style.Padding(16)).Children(func() {
+			ui.Row().Style(full, style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(12)).Children(func() {
+				ui.Column().Style(style.MinWidth(0), style.Gap(4), style.Grow(1)).Children(func() {
+					ui.Text(label("PrimaryActionTitle")).Style(body, style.FontWeight(600))
+					ui.Text(label("PrimaryActionHint")).Style(caption, style.TextColor(style.Palette.TextMuted))
+				})
+				ui.Column().Style(style.MinWidth(0), style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
+					shortcut.Recorder(d.PrimaryChord, &d.PrimaryState, shortcut.RecorderOptions{
+						BindingID: "command.palette", LabelFunc: label("PrimaryActionTitle"), PlatformFunc: d.platform,
+						Clearable: true, HasReset: true, ResetValue: d.PrimaryDefault, AllowSingleKeyFunc: d.AllowSingleKey.Get,
+						DisabledFunc: d.Disabled.Get, ReduceMotion: preview,
+						OnChange: func(ch shortcut.ChangeDetail) { d.LastChange.Set(formatShortcutChange(c.Locale(), ch, d.platform())) },
+					})
+				})
+			})
+		})
+	case 2, 3:
+		compact := index == 3
+		rows := d.Rows[:4]
+		if compact {
+			rows = d.Rows[:]
+		}
+		bindings := ui.NewMemo(func() *shortcut.BindingIndex { return shortcut.IndexBindings(shortcutBindings(rows, c.Locale()), nil) })
+		shown := len(rows)
+		if preview {
+			shown--
+		}
+		box := ui.Column().Style(panel, style.MaxWidth(maxW), style.Overflow(style.Clip))
+		width := box.Size()
+		box.Children(func() {
+			for i := range shown {
+				row := &rows[i]
+				opts := shortcut.RecorderOptions{
+					BindingID: row.ID, Scope: row.Scope, LabelFunc: label(row.Title), PlatformFunc: d.platform,
+					Compact: true, AutoHideActionsFunc: func() bool { return compact || !d.Narrow.Get() }, HideConflictBanner: true,
+					Clearable: true, HasReset: true, ResetValue: row.Default, DisabledFunc: d.Disabled.Get, ReduceMotion: preview,
+					BindingIndexFunc: bindings.Get,
+					OnChange:         func(ch shortcut.ChangeDetail) { d.applyScopedChange(rows, row, ch, c.Locale()) },
+				}
+				gap, py, px, armed, hover := float32(8), float32(10), float32(16), float32(.05), float32(.035)
+				if compact {
+					opts.Size = button.Small
+					gap, py, px, armed, hover = 6, 5, 12, .06, .04
+				}
+				if i > 0 {
+					ui.Box().Style(style.Width(style.Fill), style.Padding(0, px)).Children(func() {
+						ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border.Alpha(.45)))
+					})
+				}
+				ui.Column().Key(row.ID).Style(full, style.Gap(gap), style.Padding(py, px), style.Dynamic(func() style.Attr {
+					if row.State.Recording() {
+						return style.Background(tok.Get().Action.InlineText.Alpha(armed))
+					}
+					if !preview && !d.Disabled.Get() && !row.State.HasConflict() {
+						return style.Hover(style.Background(style.Palette.Text.Alpha(hover)))
+					}
+					return style.Background(style.Transparent)
+				})).Children(func() {
+					if compact {
+						ui.Row().Style(full, style.Wrap(true), style.Align(style.Center), style.GapX(10), style.GapY(4)).Children(func() {
+							ui.Row().Style(style.Basis(116), style.Grow(1), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.GapX(8), style.GapY(3)).Children(func() {
+								title := label(row.Title)
+								ui.Text(title).Style(style.FontSize(13), style.FontWeight(500), style.TextColor(style.Palette.Text), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100))).Tooltip(title)
+								ui.Show(func() bool { return row.Scope != "Always" || width.Get().Width > compactShortcutNarrowWidth }, func() { shortcutScope(row.Scope, true) })
+							})
+							shortcut.Recorder(row.Chord, &row.State, opts).Style(style.MarginStart(style.AutoMargin))
+						})
+					} else {
+						ui.Row().Style(full, style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(12)).Children(func() {
+							ui.Column().Style(style.MinWidth(140), style.Grow(1), style.Gap(3)).Children(func() {
+								ui.Text(label(row.Title)).Style(body, style.FontWeight(500), style.TextColor(style.Palette.Text))
+								ui.Row().Style(style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+									ui.Text(label("WhenLabel")).Style(style.FontSize(11), style.TextColor(func() style.Color { return tok.Get().Text.Muted }))
+									shortcutScope(row.Scope, false)
+								})
+							})
+							shortcut.Recorder(row.Chord, &row.State, opts)
+						})
+					}
+					ui.Show(row.State.HasConflict, func() { shortcut.ConflictBanner(row.Chord, &row.State, opts) })
 				})
 			}
 		})
 	}
+}
+
+func shortcutScope(scope string, compact bool) {
+	chip := ui.Text(scope).Style(style.FontSize(11), theme.Style(func(t *theme.Tokens) style.Attr {
+		color, alpha := style.Palette.TextMuted, float32(.055)
+		if t.Mode == theme.AppearanceBlack {
+			alpha = .085
+		}
+		if scope == "Always" {
+			color, alpha = t.Text.Muted, .03
+			if t.Mode == theme.AppearanceBlack {
+				alpha = .045
+			}
+		}
+		return style.Of(style.Font(t.Typography.MonoFont), style.TextColor(color), style.Background(style.Palette.Text.Alpha(alpha)))
+	}))
+	if !compact {
+		chip.Style(style.Padding(1, 6), style.Radius(4))
+		return
+	}
+	chip.Style(style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true))
+	if scope == "Always" {
+		chip.Style(style.Background(style.Transparent))
+	} else {
+		chip.Style(style.Padding(1, 5), style.Radius(4)).Tooltip(scope)
+	}
+}
+
+func shortcutFeedback(change *ui.Signal[string]) {
+	ui.Show(func() bool { return change.Get() != "" }, func() {
+		ui.Text(change).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+	})
 }
 
 func formatShortcutChange(language string, ch shortcut.ChangeDetail, plat shortcut.Platform) string {
@@ -422,49 +359,47 @@ func formatShortcutChange(language string, ch shortcut.ChangeDetail, plat shortc
 
 func (s *State) shortcutSections(index int) documentDetail {
 	d := s.Shortcuts.owner(index, false, s.Browser.ModuleStageOnly)
-	var feedback func(*ui.Context)
-	if index > 0 && d.LastChange != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, d.LastChange).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}
+	var feedback func()
+	if index > 0 {
+		feedback = func() { shortcutFeedback(d.LastChange) }
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: shortcutCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderShortcutExample(c, index, d, false)
+			Preview: func(_ float32) {
+				renderShortcutExample(index, d, false)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				t := func(key string) string { return shortcutCopy(c.Locale(), key) }
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: t("MacSymbols")})
-					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: t("NarrowWidth")})
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Mac, checkbox.Options{LabelFunc: func() string { return t("MacSymbols") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return t("NarrowWidth") }})
 					switch index {
 					case 0:
-						checkbox.Checkbox(c, &d.SmallCaps, checkbox.Options{Label: t("SmallCaps")})
-						checkbox.Checkbox(c, &d.LivePressed, checkbox.Options{Label: t("LivePressed")})
-						checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: t("MutedCaps")})
+						checkbox.Checkbox(d.SmallCaps, checkbox.Options{LabelFunc: func() string { return t("SmallCaps") }})
+						checkbox.Checkbox(d.LivePressed, checkbox.Options{LabelFunc: func() string { return t("LivePressed") }})
+						checkbox.Checkbox(d.Muted, checkbox.Options{LabelFunc: func() string { return t("MutedCaps") }})
 					case 1:
-						checkbox.Checkbox(c, &d.AllowSingleKey, checkbox.Options{Label: t("AllowSingleKey")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
+						checkbox.Checkbox(d.AllowSingleKey, checkbox.Options{LabelFunc: func() string { return t("AllowSingleKey") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return t("Disabled") }})
 					case 2, 3:
-						checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: t("ReplaceConflict")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: t("Disabled")})
-						c.Key("reset-all-rows")
-						button.Button(c, t("ResetAllRows"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+						checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{LabelFunc: func() string { return t("ReplaceConflict") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return t("Disabled") }})
+						button.Button(func() string { return t("ResetAllRows") }, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
 							for i := range d.Rows {
-								d.Rows[i].Chord = d.Rows[i].Default
+								d.Rows[i].Chord.Set(d.Rows[i].Default)
 								d.Rows[i].State.Cancel()
 							}
-							d.LastChange = ""
+							d.LastChange.Set("")
 						})
 					}
 				})
 			},
 			Feedback: feedback,
 		}},
-		Code: shortcutCode(index, d, s.locale),
+		BuildCode: func() string { return shortcutCode(index, d, s.locale) },
 	}
 }
 
@@ -484,8 +419,8 @@ func shortcutCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.shortcutSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.shortcutSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.shortcutSections(index), size.ContentWidth)
 		},
 	}
 }

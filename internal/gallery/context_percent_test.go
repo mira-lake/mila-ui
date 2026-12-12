@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,16 +17,16 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("shared reading standard was not discoverable")
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Context-01")
-	tt := ui.NewTester(s.View, 1280, 1200)
+	tt := newGalleryTester(t, s.View, 1280, 1200)
 	if !tt.HasText("67.0%") {
 		t.Fatal("missing initial shared reading")
 	}
 	mustClick(t, tt, percentCopy("zh-Hans", "Elevated"))
 	tt.Advance(time.Second)
-	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used != 82 || s.ContextPercents.Preview.Used == 82 {
+	if !tt.HasText("82.0%") || s.ContextPercents.Form.Used.Peek() != 82 || (s.ContextPercents.Preview.Used != nil && s.ContextPercents.Preview.Used.Peek() == 82) {
 		t.Fatal("state did not update locally or crossed into the directory preview")
 	}
 	if len(s.ContextPercents.Form.capacity.Snapshot().Categories) != 5 || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), "snapshot.Categories") || !strings.Contains(contextPercentSource(&s.ContextPercents.Form, "zh-Hans"), `Text: "164k"`) {
@@ -39,8 +40,8 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	// Level 1 direct full-context shortcut works without expanding details first.
 	mustClick(t, tt, "查看完整上下文")
 	tt.Frame()
-	if s.ContextPercents.Form.capacity.Expanded() || !strings.Contains(s.ContextPercents.Form.lastFeedback, percentCopy("zh-Hans", "ReadFull")) {
-		t.Fatalf("direct Level-1 read icon failed: expanded=%v feedback=%q", s.ContextPercents.Form.capacity.Expanded(), s.ContextPercents.Form.lastFeedback)
+	if s.ContextPercents.Form.capacity.Expanded() || !strings.Contains(s.ContextPercents.Form.lastFeedback.Peek(), percentCopy("zh-Hans", "ReadFull")) {
+		t.Fatalf("direct Level-1 read icon failed: expanded=%v feedback=%q", s.ContextPercents.Form.capacity.Expanded(), s.ContextPercents.Form.lastFeedback.Peek())
 	}
 	mustClick(t, tt, "展开明细")
 	tt.Advance(time.Second)
@@ -50,9 +51,29 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	// Clicking 压缩上下文 auto-closes immediately, enters waiting motion; reopening mid-compaction shows active state.
 	mustClick(t, tt, "压缩上下文")
 	tt.Advance(500 * time.Millisecond)
-	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Compaction.Phase != meter.ContextCompactionRunning || !tt.FramePending() {
-		t.Fatalf("quick compact failed to enter waiting animation cleanly: open=%v phase=%v pending=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.Compaction.Phase, tt.FramePending())
+	if s.ContextPercents.Form.capacity.Open() || s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionRunning || !galleryPending(tt) {
+		t.Fatalf("quick compact failed to enter waiting animation cleanly: open=%v phase=%v pending=%v", s.ContextPercents.Form.capacity.Open(), s.ContextPercents.Form.Compaction.Peek().Phase, galleryPending(tt))
 	}
+	tt.MoveTo(ui.Point{X: 5, Y: 5})
+	ring, ok := tt.AccessByRole(ui.RoleButton, "上下文容量 82.0%")
+	if !ok || ring.Bounds.Empty() {
+		t.Fatal("missing ring during compaction")
+	}
+	r := ring.Bounds
+	sample := func() []byte { return galleryRegionPixels(tt, int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H)) }
+	checkMotion := func(moving bool) {
+		t.Helper()
+		start := sample()
+		tt.Advance(300 * time.Millisecond)
+		if slices.Equal(start, sample()) == moving || s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionRunning {
+			t.Fatalf("expected ring motion=%t while compaction is pending", moving)
+		}
+	}
+	checkMotion(true)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Advance(200 * time.Millisecond)
+	checkMotion(false)
+	tt.SetPreferences(ui.Preferences{})
 	// Reopen mid-compaction -> displays compacting badge + PixelButton busy label.
 	mustClick(t, tt, "上下文容量 82.0%")
 	tt.Advance(400 * time.Millisecond)
@@ -62,8 +83,8 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	// Close popover and let the 4.5s compaction finish.
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(4200 * time.Millisecond)
-	if s.ContextPercents.Form.Compaction.Phase != meter.ContextCompactionDone || s.ContextPercents.Form.Used >= 82 || !s.ContextPercents.Form.Compaction.Released.Known {
-		t.Fatalf("quick compact did not finish with explicit receipt: phase=%v used=%v released=%+v", s.ContextPercents.Form.Compaction.Phase, s.ContextPercents.Form.Used, s.ContextPercents.Form.Compaction.Released)
+	if s.ContextPercents.Form.Compaction.Peek().Phase != meter.ContextCompactionDone || s.ContextPercents.Form.Used.Peek() >= 82 || !s.ContextPercents.Form.Compaction.Peek().Released.Known {
+		t.Fatalf("quick compact did not finish with explicit receipt: phase=%v used=%v released=%+v", s.ContextPercents.Form.Compaction.Peek().Phase, s.ContextPercents.Form.Used.Peek(), s.ContextPercents.Form.Compaction.Peek().Released)
 	}
 	tt.Advance(1800 * time.Millisecond)
 
@@ -78,7 +99,7 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 		t.Fatal("overflow was clipped")
 	}
 	source := contextPercentSource(&s.ContextPercents.Form, "zh-Hans")
-	if !strings.Contains(source, "Amount: 220000") || !strings.Contains(source, "meter.ContextPercent(c, snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}`) {
+	if !strings.Contains(source, "Amount: 220000") || !strings.Contains(source, "meter.ContextPercent(capacity.Snapshot)") || !strings.Contains(source, `Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0"}`) {
 		t.Fatalf("usage did not match the current example:\n%s", source)
 	}
 	if n := testing.AllocsPerRun(20, func() { contextPercentSource(&s.ContextPercents.Form, "zh-Hans") }); n != 0 {
@@ -97,19 +118,78 @@ func TestContextPercentStandardDiscoveryAndIsolation(t *testing.T) {
 	tt.Frame()
 	s.RestoreBrowserLocation("#components/Context-01")
 	tt.Frame()
-	if !s.ContextPercents.Form.Unknown || !tt.HasText("—") {
+	if !s.ContextPercents.Form.Unknown.Peek() || !tt.HasText("—") {
 		t.Fatal("navigation discarded the original detail state")
 	}
 	tt.Advance(1800 * time.Millisecond)
-	if tt.FramePending() {
+	if galleryPending(tt) {
 		t.Fatal("the settled reading standard kept requesting frames")
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 	tt.Advance(1800 * time.Millisecond)
-	if tt.FramePending() {
+	if galleryPending(tt) {
 		t.Fatal("the hidden reading standard kept requesting frames")
 	}
+}
+
+func TestContextPercentCopiedReadingTracksCapacity(t *testing.T) {
+	var d contextPercentDemo
+	setup, view, ok := strings.Cut(contextPercentSource(&d, "en"), "// In View,")
+	if !ok {
+		t.Fatal("copyable reading has no view")
+	}
+	src := `package input_test
+import (
+	"testing"
+	"time"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/meter"
+)
+func TestCopiedContextPercent(t *testing.T) {
+` + setup + `
+	handleRead := func(meter.ContextRead) {}
+	handleCompact := func() {}
+	tt := ui.NewTester(func() {
+		// In View,` + view + `
+	}, 480, 420)
+	defer tt.Close()
+	tt.SetLocale("en")
+	check := func(want string) {
+		t.Helper()
+		if _, ok := tt.AccessNamed(want); !ok {
+			t.Fatalf("missing standalone reading %s: %v", want, tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Context capacity "+want); !ok {
+			t.Fatalf("missing ring reading %s: %v", want, tt.Texts())
+		}
+	}
+	check("67.0%")
+	snapshot.Used = meter.ContextAmount{Known: true, Amount: 164000, Text: "164k"}
+	if !capacity.Update(snapshot.Ref, snapshot) {
+		t.Fatal("update rejected")
+	}
+	tt.Advance(time.Second)
+	check("82.0%")
+	if err := tt.Click("Context capacity 82.0%"); err != nil {
+		t.Fatal(err)
+	}
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Compact context"); !ok || b.Disabled {
+		t.Fatal("known capacity did not allow compaction")
+	}
+	snapshot.Used = meter.ContextAmount{}
+	if !capacity.Update(snapshot.Ref, snapshot) {
+		t.Fatal("unknown rejected")
+	}
+	tt.Advance(time.Second)
+	if b, ok := tt.AccessByRole(ui.RoleButton, "Compact context"); !ok || !b.Disabled {
+		t.Fatal("unknown capacity did not disable compaction")
+	}
+	tt.Key(0, ui.KeyEscape)
+	check("—")
+}
+`
+	testCopiedUsage(t, src, "TestCopiedContextPercent")
 }
 
 func TestVisualStandardsNativeLayouts(t *testing.T) {
@@ -119,7 +199,7 @@ func TestVisualStandardsNativeLayouts(t *testing.T) {
 				s := New()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation(route)
-				tt := ui.NewTester(s.View, width, 1100)
+				tt := newGalleryTester(t, s.View, float32(width), 1100)
 				tt.Advance(time.Second)
 				if width < 900 {
 					mustClick(t, tt, "组件目录")
@@ -133,8 +213,49 @@ func TestVisualStandardsNativeLayouts(t *testing.T) {
 				}
 				name := fmt.Sprintf("standard-%d-dark%t-%s", width, dark, strings.NewReplacer("#components/", "", "/", "-").Replace(route))
 				contextWindowEvidence(t, tt, name)
+				tt.Close()
 				s.Close()
 			}
 		}
+	}
+}
+
+func TestContextPercentRetainsCurrentRequestAcrossUnmount(t *testing.T) {
+	var d contextPercentDemo
+	shown := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(shown, func() { renderContextPercent(&d, "demo") })
+	}, 700, 680, ui.TesterOptions{ReduceMotion: true})
+	d.Used.Set(82)
+	tt.Frame()
+	mustClick(t, tt, "上下文容量 82.0%")
+	tt.Frame()
+	mustClick(t, tt, "压缩上下文")
+	if !d.running() {
+		t.Fatal("request did not start")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden request left %d timers", tt.Timers())
+	}
+	tt.Advance(contextPercentCompactDelay)
+	if !d.running() || d.Used.Peek() != 82 {
+		t.Fatal("hidden request published a receipt")
+	}
+	shown.Set(true)
+	tt.Frame()
+	if d.running() || !d.Compaction.Peek().Released.Known || d.Used.Peek() >= 82 || d.capacity.Snapshot().Used.Amount >= 164000 {
+		t.Fatal("returning to the request lost its receipt")
+	}
+	d.Used.Set(0)
+	tt.Frame()
+	if !tt.HasText("0.0%") || !d.capacity.Snapshot().Used.Known {
+		t.Fatalf("missing measured zero: %v", tt.Texts())
+	}
+	d.Unknown.Set(true)
+	tt.Frame()
+	if d.capacity.Snapshot().Used.Known || !tt.HasText("—") {
+		t.Fatal("unavailable snapshot retained old reading")
 	}
 }

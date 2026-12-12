@@ -6,28 +6,31 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func threadInfoTester(d *threadInfoModel, width int, dark bool, language string) *ui.Tester {
-	tt := ui.NewTester(func(c *ui.Context) {
+func threadInfoTester(t *testing.T, d *threadInfoModel, width int, dark bool, language string) *ui.Tester {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(dark))
-		ui.Column(c).Fill().Padding(8).Children(func() { renderThreadInfo(c, d, 1480) })
-	}, width, 1500)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8)).Children(func() { renderThreadInfo(d, 1480) })
+	}, float32(width), 1500)
 	tt.SetLocale(language)
+	tt.Frame()
 	return tt
 }
 
 // Hover-revealed controls require a pointer move before the input target exists.
 func threadInfoClick(t *testing.T, tt *ui.Tester, label string) {
 	t.Helper()
-	target, ok := tt.Access(label)
+	target, ok := tt.AccessNamed(label)
 	if !ok {
 		t.Fatalf("missing control %q", label)
 	}
-	tt.Move(target.Bounds.X+target.Bounds.W/2, target.Bounds.Y+target.Bounds.H/2)
+	tt.MoveTo(target.Bounds.Center())
 	mustClick(t, tt, label)
 }
 
@@ -37,13 +40,13 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 			for _, width := range []int{300, 380, 480} {
 				t.Run(fmt.Sprintf("%s-%d-dark-%v", language, width, dark), func(t *testing.T) {
 					d := threadInfoModel{}
-					tt := threadInfoTester(&d, width, dark, language)
+					tt := threadInfoTester(t, &d, width, dark, language)
 					label := func(key string) string { return threadInfoText(language, key) }
 					for _, key := range []string{"Project", "Collaboration", "Commits", "FilesChanged", "Artifacts"} {
 						if key == "FilesChanged" {
 							continue
 						}
-						if _, ok := tt.Access(label(key)); !ok {
+						if _, ok := tt.AccessNamed(label(key)); !ok {
 							t.Fatalf("missing %s", key)
 						}
 					}
@@ -65,14 +68,14 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 					}
 					mustClick(t, tt, label("Collaboration"))
 					tt.Advance(time.Second)
-					tt.ClickAt(0, 0)
+					tt.ClickAt(ui.Point{X: 0, Y: 0})
 					tt.Advance(time.Second)
-					d.Extras = true
+					d.Extras.Set(true)
 					tt.Frame()
-					if _, ok := tt.Access(label("Forks")); !ok {
+					if _, ok := tt.AccessNamed(label("Forks")); !ok {
 						t.Fatal("conditional fork section missing")
 					}
-					if _, ok := tt.Access(label("Uncommitted")); !ok {
+					if _, ok := tt.AccessNamed(label("Uncommitted")); !ok {
 						t.Fatal("conditional uncommitted section missing")
 					}
 					saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), fmt.Sprintf("info-related-%s-%d-dark-%v.png", language, width, dark))
@@ -84,19 +87,19 @@ func TestThreadInfoNativeComposition(t *testing.T) {
 
 func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	parent, ok := tt.AccessByRole(ui.RoleComboBox, "Parent")
 	if !ok {
 		t.Fatal("missing parent picker")
 	}
-	tt.ClickAt(parent.Bounds.X+parent.Bounds.W/2, parent.Bounds.Y+parent.Bounds.H/2)
+	tt.ClickAt(parent.Bounds.Center())
 	tt.Type("Improve")
 	tt.Key(0, ui.KeyEnter)
 	tt.Advance(time.Second)
 	if d.Parent != "review" {
 		t.Fatalf("parent not confirmed: %q", d.Parent)
 	}
-	if _, ok := tt.Access("Notify parent"); !ok {
+	if _, ok := tt.AccessNamed("Notify parent"); !ok {
 		t.Fatal("parent notifications did not appear")
 	}
 	if d.Expanded["commits"] || !tt.HasText("legacy.go") || !tt.HasText("review.md") {
@@ -107,7 +110,7 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	if !ok {
 		t.Fatal("missing commit disclosure")
 	}
-	tt.ClickAt(more.Bounds.X+10, more.Bounds.Y+more.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: more.Bounds.X + 10, Y: more.Bounds.Y + more.Bounds.H/2})
 	saveNativeEvidence(t, tt, os.Getenv("MILA_THREAD_INFO_EVIDENCE"), "parent-more.png")
 	if !d.Expanded["commits"] || !*d.Open["files"] {
 		t.Fatalf("commit disclosure changed the file section: %v at %v", d.Expanded, more.Bounds)
@@ -121,6 +124,7 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 	}
 	threadInfoClick(t, tt, "Search artifacts")
 	d.ArtifactQuery = "keyboard"
+	d.Refresh()
 	tt.Frame()
 	if !tt.HasText("Keyboard navigation report") || !*d.CollaborationOpen["revision"] {
 		t.Fatal("artifact search failed or crossed collaboration state")
@@ -133,7 +137,7 @@ func TestThreadInfoParentSearchAndListRetention(t *testing.T) {
 
 func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 300, true, "en")
+	tt := threadInfoTester(t, &d, 300, true, "en")
 	for _, name := range []string{"legacy.go · +0 −18", "review.md · +58 −12"} {
 		if _, ok := tt.AccessByRole(ui.RoleTreeItem, name); !ok {
 			t.Fatalf("the seven-file index hid %s behind another list window", name)
@@ -151,7 +155,7 @@ func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 	if !ok {
 		t.Fatal("missing document row")
 	}
-	tt.ClickAt(file.Bounds.X+7, file.Bounds.Y+14)
+	tt.ClickAt(ui.Point{X: file.Bounds.X + 7, Y: file.Bounds.Y + 14})
 	if d.Selected["files"] != "docs/review.md" {
 		t.Fatal("directory grouping lost the original file identity")
 	}
@@ -214,21 +218,22 @@ func TestThreadInfoGitPeerSectionsAndFileHierarchy(t *testing.T) {
 
 func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	entry, ok := LookupCatalogCode("ThreadInfo-01")
 	if !ok || catalogText("en", entry, "purpose") != threadInfoText("en", "Purpose") {
 		t.Fatal("Thread Info catalog purpose did not localize")
 	}
 	s.RestoreBrowserLocation("#components/ThreadInfo-01")
-	tt := ui.NewTester(s.View, 1440, 1100)
+	tt := newGalleryTester(t, s.View, 1440, 1100)
 	if s.Page != threadInfoPage {
 		t.Fatal("composition route not registered")
 	}
-	if _, ok := tt.Access("项目"); !ok {
+	if _, ok := tt.AccessNamed("项目"); !ok {
 		t.Fatal("page did not mount Thread Info")
 	}
 	s.ThreadInfos[0].Parent = "review"
+	s.ThreadInfos[0].Refresh()
 	s.Browser.ModuleStageOnly = true
 	d := s.threadInfoModel()
 	d.init()
@@ -242,19 +247,19 @@ func TestThreadInfoGalleryOwnersAndRoute(t *testing.T) {
 	}
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	tt.Frame()
-	if _, ok := tt.Access("产物"); !ok {
+	if _, ok := tt.AccessNamed("产物"); !ok {
 		t.Fatal("Thread Info lost sections under pure black appearance")
 	}
 }
 
 func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	b, ok := tt.AccessByRole(ui.RoleButton, "Show 2 more")
 	if !ok {
 		t.Fatal("no disclosure")
 	}
-	tt.ClickAt(b.Bounds.X+10, b.Bounds.Y+b.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: b.Bounds.X + 10, Y: b.Bounds.Y + b.Bounds.H/2})
 	if !d.Expanded["commits"] {
 		t.Fatalf("initial more: %v; selected: %v; bounds: %v", d.Expanded, d.Selected, b.Bounds)
 	}
@@ -262,17 +267,17 @@ func TestThreadInfoDisclosureFromInitialFrame(t *testing.T) {
 
 func TestThreadInfoOriginalActionsAndWorkingSummary(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	copy, ok := tt.AccessByRole(ui.RoleButton, "Copy commit SHA")
 	if !ok {
 		t.Fatal("quiet copy action is no longer discoverable")
 	}
-	tt.Move(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
-	tt.ClickAt(copy.Bounds.X+copy.Bounds.W/2, copy.Bounds.Y+copy.Bounds.H/2)
+	tt.MoveTo(copy.Bounds.Center())
+	tt.ClickAt(copy.Bounds.Center())
 	if tt.Clipboard() != threadInfoCommits[0].SHA || d.Selected["commits"] != "" {
 		t.Fatal("independent copy lost original SHA or selected the row")
 	}
-	d.Extras = true
+	d.Extras.Set(true)
 	tt.SetDirection(ui.RightToLeft)
 	tt.Frame()
 	stats, ok := tt.AccessByRole(ui.RoleGroup, "Uncommitted change statistics")
@@ -287,17 +292,17 @@ func TestThreadInfoComparisonRefSelection(t *testing.T) {
 		for _, width := range []int{300, 420} {
 			t.Run(fmt.Sprintf("%s-%d", language, width), func(t *testing.T) {
 				d := threadInfoModel{}
-				tt := threadInfoTester(&d, width, true, language)
+				tt := threadInfoTester(t, &d, width, true, language)
 				for _, ref := range []string{"origin/main", "main"} {
 					field, ok := tt.AccessByRole(ui.RoleComboBox, threadInfoText(language, "Base"))
 					if !ok {
 						t.Fatal("missing comparison picker")
 					}
-					tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+					tt.ClickAt(field.Bounds.Center())
 					tt.Key(ui.Ctrl, ui.KeyA)
 					tt.Type(ref)
 					tt.Key(0, ui.KeyEnter)
-					tt.ClickAt(1, 1)
+					tt.ClickAt(ui.Point{X: 1, Y: 1})
 					tt.Advance(time.Second)
 					if d.Base != ref {
 						t.Fatalf("selection=%s want=%s", d.Base, ref)
@@ -307,7 +312,7 @@ func TestThreadInfoComparisonRefSelection(t *testing.T) {
 						t.Fatalf("current picker value did not follow %s: %+v", ref, field)
 					}
 					label := threadInfoComparisonLabel(language, ref)
-					if status, ok := tt.Access(label); !ok || status.Description != label {
+					if status, ok := tt.AccessNamed(label); !ok || status.Description != label {
 						t.Fatalf("status did not follow selected ref: %s", label)
 					}
 					if added, deleted := threadInfoFileTotals(threadInfoCommittedFiles); added != 318 || deleted != 74 || len(threadInfoCommits) != 7 {
@@ -325,10 +330,11 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 			t.Run(fmt.Sprintf("%s-%d", language, width), func(t *testing.T) {
 				d := threadInfoModel{}
 				var fontFamily string
-				tt := ui.NewTester(func(c *ui.Context) {
-					fontFamily = c.Theme().Font
-					ui.Column(c).Fill().Children(func() { renderThreadInfo(c, &d, 1200) })
-				}, width, 1200)
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
+					fontFamily = ui.Untrack(c.Theme).Font
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderThreadInfo(&d, 1200) })
+				}, float32(width), 1200)
 				tt.SetLocale(language)
 				tt.Frame()
 
@@ -365,13 +371,13 @@ func TestThreadInfoDropdownBaselineAndRightEdgeAlignment(t *testing.T) {
 				if !ok {
 					t.Fatal("missing −74 total")
 				}
-				titleLines := ui.ShapeText(titleText, ui.Font{Family: fontFamily, Size: theme.TokensFor(nil).Typography.Label, Weight: 600, Lang: language}, 0).Lines()
-				statsLines := ui.ShapeText("+318", ui.Font{Family: fontFamily, Size: theme.TokensFor(nil).Typography.Caption, Weight: 400, Lang: language}, 0).Lines()
+				titleLines := ui.ShapeText(titleText, style.Of(style.Font(fontFamily), style.FontSize(theme.TokensFor(nil).Typography.Label), style.FontWeight(600)), 0).Lines
+				statsLines := ui.ShapeText("+318", style.Of(style.Font(fontFamily), style.FontSize(theme.TokensFor(nil).Typography.Caption), style.FontWeight(400)), 0).Lines
 				if len(titleLines) == 0 || len(statsLines) == 0 {
 					t.Fatal("failed to shape header title or stats baseline")
 				}
-				titleBaseline := filesTitle.Y + (filesTitle.H-titleLines[0].Rect.H)/2 + titleLines[0].Baseline
-				statsBaseline := addedTotal.Y + (addedTotal.H-statsLines[0].Rect.H)/2 + statsLines[0].Baseline
+				titleBaseline := filesTitle.Y + (filesTitle.H-titleLines[0].Height)/2 + titleLines[0].Baseline
+				statsBaseline := addedTotal.Y + (addedTotal.H-statsLines[0].Height)/2 + statsLines[0].Baseline
 				if diff := statsBaseline - titleBaseline; diff < -1.5 || diff > 1.5 {
 					t.Fatalf("+318 −74 baseline %.2f misaligned with Files changed title baseline %.2f (stats=%+v title=%+v)",
 						statsBaseline, titleBaseline, addedTotal, filesTitle)
@@ -413,9 +419,9 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 	// 1. Standard 900-DIP window (830-DIP body): Commits, Files changed, and Artifacts
 	// fold in sync so every section fits cleanly within one screen with zero scroll.
 	d := threadInfoModel{}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		ui.Column(c).Fill().Children(func() { renderThreadInfoPane(c, &d) })
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderThreadInfoPane(&d) })
 	}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -425,13 +431,13 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 		t.Fatalf("at 830-DIP pane height expected all 3 secondary sections folded in sync: commits=%v files=%v artifacts=%v",
 			*d.Open["commits"], *d.Open["files"], *d.Open["artifacts"])
 	}
-	if d.Scroll.MaxY > 1 {
-		t.Fatalf("at 830-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	if d.Scroll.MaxY() > 1 {
+		t.Fatalf("at 830-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY())
 	}
 
 	// 2. Medium 1080-DIP viewport (1010-DIP body): all 3 secondary sections open in sync
 	// with equal balanced item quotas and zero vertical overflow.
-	tt.SetSize(340, 1010)
+	tt.Resize(340, 1010)
 	tt.Frame()
 	tt.Frame()
 	if !*d.Open["commits"] || !*d.Open["files"] || !*d.Open["artifacts"] {
@@ -443,12 +449,12 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 		t.Fatalf("at 1010-DIP pane height expected equal synchronized quotas >=2: commits=%d files=%d artifacts=%d",
 			cLim, fLim, aLim)
 	}
-	if d.Scroll.MaxY > 1 {
-		t.Fatalf("at 1010-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	if d.Scroll.MaxY() > 1 {
+		t.Fatalf("at 1010-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY())
 	}
 
 	// 3. Tall 1360-DIP viewport: all 3 secondary sections open completely with zero overflow.
-	tt.SetSize(340, 1360)
+	tt.Resize(340, 1360)
 	tt.Frame()
 	tt.Frame()
 	cLim, fLim, aLim = d.OverviewAutoLimits()
@@ -456,12 +462,12 @@ func TestThreadInfoPaneViewportAutoFit(t *testing.T) {
 		t.Fatalf("at 1360-DIP pane height expected full open: commits=(%v,%d) files=(%v,%d) artifacts=(%v,%d)",
 			*d.Open["commits"], cLim, *d.Open["files"], fLim, *d.Open["artifacts"], aLim)
 	}
-	if d.Scroll.MaxY > 1 {
-		t.Fatalf("at 1360-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY)
+	if d.Scroll.MaxY() > 1 {
+		t.Fatalf("at 1360-DIP pane height expected zero vertical overflow, got MaxY=%.1f", d.Scroll.MaxY())
 	}
 
 	// 4. Back to 830-DIP, user clicks Files changed header -> expands ALL 7 files and stays user-owned.
-	tt.SetSize(340, 830)
+	tt.Resize(340, 830)
 	tt.Frame()
 	tt.Frame()
 	if *d.Open["files"] {
@@ -496,10 +502,10 @@ func TestThreadInfoSiblingPanelsRoutesAndPreviews(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.code, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + tc.code)
-			tt := ui.NewTester(s.View, 1440, 1000)
+			tt := newGalleryTester(t, s.View, 1440, 1000)
 			tt.SetLocale("en")
 			tt.Frame()
 			if s.Page != tc.page {

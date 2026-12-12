@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,11 +18,12 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		var family heatmapFamily
 		d := family.form(1)
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(uitheme.Theme(dark))
-			ui.Column(c).Fill().Padding(32).Gap(20).Background(browserStageSurface(uitheme.TokensOf(c))).Children(func() {
-				ui.Text(c, galleryText(c.Locale(), "catalog_heatmap_tokens_name")).FontSize(22).FontWeight(600)
-				renderHeatmap(c, 1, d)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(32), style.Gap(20), style.Background(browserStageSurface(*uitheme.TokensOf().Peek()))).Children(func() {
+				ui.Text(galleryText(c.Locale(), "catalog_heatmap_tokens_name")).Style(style.FontSize(22), style.FontWeight(600))
+				renderHeatmap(1, d)
 			})
 		}, 1660, 520)
 		tt.Advance(time.Second)
@@ -44,6 +46,8 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			d.CellSize.Set(24)
+			tt.Frame()
 			write("large")
 			// Saturday retains ordinary usage in the enlarged view.
 			label := ""
@@ -58,7 +62,7 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 			}
 			tt.Advance(time.Second)
 			write("selected")
-			d.CellSize = 9
+			d.CellSize.Set(9)
 			tt.Frame()
 			write("compact")
 		}
@@ -70,13 +74,13 @@ func TestActivityHeatmapSizeSettingsAndSource(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
-	tt := ui.NewTester(s.View, 1660, 1000)
+	tt := newGalleryTester(t, s.View, 1660, 1000)
 	d := s.Heatmaps.form(1)
 	for i, size := range []float32{9, 16, 24} {
 		if err := tt.Click(heatmapCopy("zh-Hans", []string{"Compact", "Comfortable", "Large"}[i])); err != nil {
 			t.Fatal(err)
 		}
-		if d.CellSize != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("CellSize: %g", size)) || d.Chart.Summary().ActiveDays != 365 {
+		if d.CellSize.Peek() != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("CellSize: %g", size)) || d.Chart.Summary().ActiveDays != 365 {
 			t.Fatalf("size %g failed to preserve data or matching source", size)
 		}
 	}
@@ -87,7 +91,7 @@ func TestActivityHeatmapGallerySizeKeepsYearEndVisible(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ActivityHeatmap-02")
-	tt := ui.NewTester(s.View, 390, 1000)
+	tt := newGalleryTester(t, s.View, 390, 1000)
 	if err := tt.Click("2025-01-01 · 132,000 tokens"); err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +122,7 @@ func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					tt.Advance(time.Second)
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
@@ -149,18 +153,18 @@ func TestActivityHeatmapGalleryRoutesAndBounds(t *testing.T) {
 func TestActivityHeatmapGalleryLeapYearAndSource(t *testing.T) {
 	var family heatmapFamily
 	detail := family.form(1)
-	tt := ui.NewTester(func(c *ui.Context) { renderHeatmap(c, 1, detail) }, 850, 360)
+	tt := newGalleryTester(t, func() { renderHeatmap(1, detail) }, 850, 360)
 	if err := tt.Click("2024"); err != nil {
 		t.Fatal(err)
 	}
-	if detail.Year != 2024 || detail.Chart.Summary().Total == 0 {
+	if detail.Year.Peek() != 2024 || detail.Chart.Summary().Total == 0 {
 		t.Fatal("year escaped its owner")
 	}
 	if !tt.HasText("2024-02-29 · ") {
 		t.Fatal("leap day missing")
 	}
 	a := detail.source(1, "zh-Hans")
-	detail.Reduced = true
+	detail.Reduced.Set(true)
 	b := detail.source(1, "zh-Hans")
 	if a == b {
 		t.Fatal("source omitted reduced-motion setting")
@@ -179,11 +183,13 @@ func TestActivityHeatmapStaticCatalogImages(t *testing.T) {
 			}
 			name := fmt.Sprintf("%s-%02d.png", mode, 378+index)
 			if export != "" {
-				d := &heatmapDemo{Year: 2025, Reduced: true}
+				d := newHeatmapDemo()
+				d.Reduced.Set(true)
 				theme := uitheme.Theme(dark)
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme)
-					ui.Column(c).Fill().Padding(16).Background(browserStageSurface(uitheme.TokensOf(c))).Children(func() { renderHeatmap(c, index, d) })
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Background(browserStageSurface(*uitheme.TokensOf().Peek()))).Children(func() { renderHeatmap(index, d) })
 				}, 820, 320)
 				if err := os.MkdirAll(export, 0755); err != nil {
 					t.Fatal(err)
@@ -220,7 +226,7 @@ func TestActivityHeatmapCatalogDoesNotMaterializeAnnualModels(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	for _, d := range s.Heatmaps.Forms {
 		if d != nil {
 			t.Fatal("catalog constructed an annual calendar")
@@ -238,7 +244,7 @@ func TestActivityHeatmapGalleryRetainsKnownZeroDuringRefresh(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ActivityHeatmap-06")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	d := s.Heatmaps.form(5)
 	loaded := d.Chart.Summary()
 	if loaded.Total == 0 {
@@ -266,14 +272,14 @@ func TestActivityHeatmapDetailAndModuleOwnersIsolated(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ActivityHeatmap-01")
-	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 	tt.Frame()
 
 	// Edit detail page state: switch year to 2024.
 	mustClick(t, tt, "2024")
 	tt.Frame()
-	if s.Heatmaps.form(0).Year != 2024 {
-		t.Fatalf("detail heatmap year = %d, want 2024", s.Heatmaps.form(0).Year)
+	if s.Heatmaps.form(0).Year.Peek() != 2024 {
+		t.Fatalf("detail heatmap year = %d, want 2024", s.Heatmaps.form(0).Year.Peek())
 	}
 	if s.Heatmaps.Modules[0] != nil {
 		t.Fatal("editing detail heatmap unexpectedly materialized module slot")
@@ -282,15 +288,15 @@ func TestActivityHeatmapDetailAndModuleOwnersIsolated(t *testing.T) {
 	// Switch to module page: must start on default year 2025, and editing module to 2023 must not change detail.
 	s.RestoreBrowserLocation("#components/module/activity-heatmap")
 	tt.Frame()
-	if s.Heatmaps.module(0).Year != 2025 {
-		t.Fatalf("module heatmap inherited detail year %d, want 2025", s.Heatmaps.module(0).Year)
+	if s.Heatmaps.module(0).Year.Peek() != 2025 {
+		t.Fatalf("module heatmap inherited detail year %d, want 2025", s.Heatmaps.module(0).Year.Peek())
 	}
 	mustClick(t, tt, "2023")
 	tt.Frame()
-	if s.Heatmaps.module(0).Year != 2023 {
-		t.Fatalf("module heatmap year = %d, want 2023", s.Heatmaps.module(0).Year)
+	if s.Heatmaps.module(0).Year.Peek() != 2023 {
+		t.Fatalf("module heatmap year = %d, want 2023", s.Heatmaps.module(0).Year.Peek())
 	}
-	if s.Heatmaps.form(0).Year != 2024 {
-		t.Fatalf("module heatmap edit polluted detail year: got %d, want 2024", s.Heatmaps.form(0).Year)
+	if s.Heatmaps.form(0).Year.Peek() != 2024 {
+		t.Fatalf("module heatmap edit polluted detail year: got %d, want 2024", s.Heatmaps.form(0).Year.Peek())
 	}
 }

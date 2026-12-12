@@ -3,62 +3,73 @@ package gallery
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (s *State) composerOriginalSize(c *ui.Context) {
+func (s *State) composerOriginalSize() {
+	c := ui.Current()
 	locale := c.Locale()
-	w, h := c.Size()
-	gutter := documentExampleInset
-	if w < composerAttachmentsWidth+2*documentExampleInset {
-		gutter = theme.SpaceControl
+
+	size := c.Size()
+	gutter := func() float32 {
+		if size.Get().Width < composerAttachmentsWidth+2*documentExampleInset {
+			return theme.SpaceControl
+		}
+		return documentExampleInset
 	}
 	d := &s.Composers.AttachmentsForm
-	expandedBefore := d.Composer.Expanded
-	var composing bool
+	d.seed(locale)
+	var editor *ui.TextAreaElement
 
 	// The detail and stage are mutually exclusive mounts of the same Form.
 	// The detail's tracked scroll and host settings survive on the window model.
-	c.Key("composer-original-size-stage")
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		s.originalSizeHeader(c, "composer-original-size-back", w, h)
 
-		c.Key("conversation")
-		ui.Scroll(c).FillWidth().Grow(1).MinHeight(0).Padding(theme.SpaceSection, gutter).
-			AlignItems(ui.Center).Label(galleryText(locale, "composerOriginalSizeTopic")).Children(func() {
-			ui.Column(c).FillWidth().MaxWidth(composerAttachmentsWidth).MinWidth(0).Gap(20).Children(func() {
-				ui.Text(c, galleryText(locale, "composerOriginalSizeTopic")).
-					Role(ui.RoleHeading).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-				c.Key("request")
-				speechbubble.Bubble(c, speechbubble.Options{
+	ui.Column().Key("composer-original-size-stage").Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
+		s.originalSizeHeader("composer-original-size-back")
+
+		ui.ScrollView().Key("conversation").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Dynamic(func() style.Attr { return style.Padding(theme.SpaceSection, gutter()) }), style.Align(style.Center)).Label(galleryText(locale, "composerOriginalSizeTopic")).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.MaxWidth(composerAttachmentsWidth), style.MinWidth(0), style.Gap(20)).Children(func() {
+				ui.Text(galleryText(locale, "composerOriginalSizeTopic")).
+					Role(ui.RoleHeading).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
+
+				speechbubble.Bubble(speechbubble.Options{
 					Text: galleryText(locale, "composerOriginalSizeRequest"), PreviewLines: -1,
-				})
-				c.Key("response")
-				speechbubble.Bubble(c, speechbubble.Options{
+				}).Key("request")
+
+				speechbubble.Bubble(speechbubble.Options{
 					Text: galleryText(locale, "composerOriginalSizeResponse"), PreviewLines: -1,
 					Alignment: speechbubble.Start, Unframed: true,
+				}).Key("response")
+				ui.DynamicOn(func() string {
+					d.receipt.Get()
+					if d.LastAction == "submitted" {
+						return d.LastEvent.Text
+					}
+					return ""
+				}, func(text string) {
+					if strings.TrimSpace(text) != "" {
+						speechbubble.Bubble(speechbubble.Options{Text: text}).Key("sent")
+					}
 				})
-				if d.LastAction == "submitted" && strings.TrimSpace(d.LastEvent.Text) != "" {
-					c.Key("sent")
-					speechbubble.Bubble(c, speechbubble.Options{Text: d.LastEvent.Text})
-				}
 			})
 		})
-		c.Key("composer")
-		ui.Column(c).FillWidth().Shrink(0).Padding(0, gutter, theme.SpaceControl).
-			AlignItems(ui.Center).Children(func() {
-			renderComposerAttachments(c, d, false, func(editor ui.Element) {
-				composing = editor.Composing()
+		ui.Column().Key("composer").Style(style.Width(style.Fill), style.NoShrink(true), style.Align(style.Center)).Style(style.Dynamic(func() style.Attr { return style.Padding(0, gutter(), theme.SpaceControl) })).
+			Children(func() {
+				renderComposerAttachments(d, false, func(ed *ui.TextAreaElement) { editor = ed })
 			})
-		})
 	})
-
-	// Window-scope shortcuts run behind native overlay shortcuts. Yield Escape
-	// when the composer was expanded (so Esc collapses it first) or during IME
-	// composition.
-	if !expandedBefore && !composing && c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if c.ShortcutRepeated() || editor != nil && editor.Valid() && editor.Composing() {
+			return
+		}
+		if d.Composer.Expanded {
+			d.Composer.Expanded = false
+			d.Composer.Refresh()
+			return
+		}
 		s.closeOriginalSize()
-	}
+	})
 }

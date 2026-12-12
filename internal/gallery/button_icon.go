@@ -25,45 +25,42 @@ var iconActions = []iconAction{
 	{"icon-remove", "buttonSections22", "trash", button.Danger, "remove"},
 }
 
-func (action iconAction) button(c *ui.Context, style button.Style) ui.Element {
-	c.Key(action.id)
+func (action iconAction) button(style button.Style) ui.Element {
+	c := ui.Current()
 	style.Variant = action.variant
-	return button.IconButton(c, galleryText(c.Locale(), action.labelKey), icons.Must(action.glyph), style)
+	return button.IconButton(galleryText(c.Locale(), action.labelKey), icons.Must(action.glyph), style).Key(action.id)
 }
 
 func (s *State) iconButtonDetail() documentDetail {
 	const id = "button-icon-actions"
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		d := buttonExampleState(&s.ButtonFamily.Examples, id)
-		key := actionCodeKey{id, s.locale, d.Disabled, d.Reduced}
-		code = d.actionSource.get(key, func() string { return iconButtonCode(d, s.locale) })
-	}
+	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{
 			s.buttonSpecimenStage(id, galleryText(s.locale, "buttonSections16"),
-				func(c *ui.Context, d *buttonExample) {
+				func(d *buttonExample) {
 					for _, action := range iconActions {
-						action.button(c, buttonStyle(d)).OnClick(func() {
-							d.Last, d.LastActionKey = "buttonSections24", action.labelKey
+						action.button(buttonStyle(d)).OnClick(func() {
+							d.report("buttonSections24", action.labelKey)
 						})
 					}
 				}, true),
 		},
-		Code: code,
+		BuildCode: func() string {
+			key := actionCodeKey{id, s.locale, d.Disabled.Get(), d.Reduced.Get()}
+			return d.actionSource.get(key, func() string { return iconButtonCode(d, s.locale) })
+		},
 	}
 }
 
 func iconButtonCode(d *buttonExample, language string) string {
 	variants := [...]string{button.Quiet: "Quiet", button.Primary: "Primary", button.Neutral: "Neutral", button.Danger: "Danger"}
 	var b strings.Builder
-	fmt.Fprintf(&b, "button.ActionGroup(c).Gap(12).Children(func() {\n    style := button.Style{Disabled: %t, ReduceMotion: %t}\n", d.Disabled, d.Reduced)
+	fmt.Fprintf(&b, "button.ActionGroup().Style(style.Gap(12)).Children(func() {\n    style := button.Style{Disabled: %t, ReduceMotion: %t}\n", d.Disabled.Get(), d.Reduced.Get())
 	for _, action := range iconActions {
 		fmt.Fprintf(&b, `
-    c.Key(%q)
     style.Variant = button.%s
-    button.IconButton(c, %q, icons.Must(%q), style).OnClick(%s)
-`, action.id, variants[action.variant], galleryText(language, action.labelKey), action.glyph, action.callback)
+    button.IconButton(%q, icons.Must(%q), style).Key(%q).OnClick(%s)
+`, variants[action.variant], galleryText(language, action.labelKey), action.glyph, action.id, action.callback)
 	}
 	b.WriteString("})")
 	return b.String()

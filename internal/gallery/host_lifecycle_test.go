@@ -4,8 +4,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
@@ -15,7 +18,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	// Populate detail documents, catalog search expansion, module documents,
 	// command palette items, and deferred code entries.
 	s.RestoreBrowserLocation("#components?q=Badge")
-	tt := ui.NewTesterWith(s.View, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	if len(s.Browser.SearchExpanded) == 0 {
@@ -42,7 +45,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if len(s.Browser.paletteItems) == 0 {
 		t.Fatal("expected Browser.paletteItems to be populated when palette opens")
 	}
-	s.Browser.Palette.Open = false
+	s.Browser.Palette.Open.Set(false)
 	s.Browser.deferredCode = append(s.Browser.deferredCode, deferredCodeEntry{ID: "sample", Label: "Sample", Code: "x()"})
 
 	s.RestoreBrowserLocation("#components/Keybindings-01")
@@ -62,7 +65,8 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 		t.Fatal("expected shortcut recorders to enter recording state")
 	}
 
-	var anchor ui.Handle
+	var anchor floatingpanel.Anchor
+	newGalleryTester(t, func() { anchor.Bind(ui.Text("Panel anchor")) }, 300, 100)
 	s.FloatingPanels.Forms[0].RenameState.Open(&anchor)
 	s.FloatingPanels.Modules[1].NoteState.Open(&anchor)
 	s.FloatingPanels.Previews[2].FormState.Open(&anchor)
@@ -75,10 +79,10 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	// Open a live HoverCard scope, a HelpTip HoverScope, and a SessionHoverCards scope
 	// so all three are simultaneously open before State.Close().
 	reduced := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-	hoverTT := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(s.Appearance.Theme)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderHoverCardInline(c, &s.HoverCards.Forms[0])
+	hoverTT := newGalleryTester(t, func() {
+		theme.AdoptAppearance(s.Appearance)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			renderHoverCardInline(&s.HoverCards.Forms[0])
 		})
 	}, 800, 600, reduced)
 	hoverTT.SetLocale("en")
@@ -87,17 +91,18 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if !ok {
 		t.Fatal("missing HoverCard trigger chip")
 	}
-	hoverTT.Move(hoverChip.Bounds.X+hoverChip.Bounds.W/2, hoverChip.Bounds.Y+hoverChip.Bounds.H/2)
+	hoverTT.MoveTo(hoverChip.Bounds.Center())
 	hoverTT.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
 	if !s.HoverCards.Forms[0].Scope.IsOpen() {
 		t.Fatal("expected HoverCards.Forms[0].Scope to be open before Close")
 	}
 
-	s.HelpTips.BasicForm.TriggerKey = "hover"
-	helpTT := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(s.Appearance.Theme)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderHelpTipBasicShowcase(c, &s.HelpTips.BasicForm, false)
+	s.HelpTips.BasicForm.seed()
+	s.HelpTips.BasicForm.TriggerKey.Set("hover")
+	helpTT := newGalleryTester(t, func() {
+		theme.AdoptAppearance(s.Appearance)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			renderHelpTipBasicShowcase(&s.HelpTips.BasicForm, false)
 		})
 	}, 800, 600, reduced)
 	helpTT.SetLocale("en")
@@ -106,16 +111,16 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if !ok {
 		t.Fatal("missing HelpTip trigger button")
 	}
-	helpTT.Move(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+	helpTT.MoveTo(helpBtn.Bounds.Center())
 	helpTT.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
 	if !s.HelpTips.BasicForm.HoverScope.IsOpen() {
 		t.Fatal("expected HelpTips.BasicForm.HoverScope to be open before Close")
 	}
 
-	sessionTT := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(s.Appearance.Theme)
-		ui.Column(c).Fill().Padding(16).Children(func() {
-			renderSessionHoverTriggers(c, &s.SessionHoverCards.Form, false)
+	sessionTT := newGalleryTester(t, func() {
+		theme.AdoptAppearance(s.Appearance)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+			renderSessionHoverTriggers(&s.SessionHoverCards.Form, false)
 		})
 	}, 800, 600, reduced)
 	sessionTT.SetLocale("en")
@@ -124,7 +129,7 @@ func TestStateCloseDisposesDocumentsAndRetainedStates(t *testing.T) {
 	if !ok {
 		t.Fatal("missing SessionHoverCards trigger")
 	}
-	sessionTT.Move(sessRow.Bounds.X+sessRow.Bounds.W/2, sessRow.Bounds.Y+sessRow.Bounds.H/2)
+	sessionTT.MoveTo(sessRow.Bounds.Center())
 	sessionTT.Advance(hovercard.SlowOpenDelay + 30*time.Millisecond)
 	if !s.SessionHoverCards.Form.Scope.IsOpen() {
 		t.Fatal("expected SessionHoverCards.Form.Scope to be open before Close")

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -30,20 +31,34 @@ type lineCodeKey struct {
 	Missing, Reduced, Disabled, Points bool
 }
 type lineChartDemo struct {
-	Empty                                      uichart.LineChartState
-	Chart                                      uichart.LineChartState
-	Missing, Reduced, Disabled, Points, Paused bool
-	Mode, Tick, Update                         int
-	nextTick                                   time.Time
-	initialized                                bool
-	fixtureKey                                 lineDemoKey
-	code                                       exampleCodeCache[lineCodeKey]
+	chartSettings
+	Chart, Empty   uichart.LineChartState
+	Points, Paused *ui.Signal[bool]
+	Tick, reset    *ui.Signal[int]
+	code           exampleCodeCache[lineCodeKey]
 }
-type lineChartFamily struct{ Forms, Modules, Previews [6]lineChartDemo }
+
+func (d *lineChartDemo) init(index int) {
+	if d.Mode == nil {
+		d.chartSettings = newChartSettings()
+		d.Points, d.Paused = ui.NewSignal(index == 0), ui.NewSignal(false)
+		d.Tick, d.reset = ui.NewSignal(0), ui.NewSignal(0)
+	}
+}
+
+type lineChartFamily struct {
+	Forms, Modules, Previews [6]lineChartDemo
+	clock                    *lineClock
+}
 
 func newLineChartFamily() lineChartFamily {
 	var f lineChartFamily
-	f.Forms[0].Points, f.Modules[0].Points, f.Previews[0].Points = true, true, true
+	f.Forms[0].init(0)
+	f.Modules[0].init(0)
+	f.Previews[0].init(0)
+	f.Forms[5].init(5)
+	f.Modules[5].init(5)
+	f.Previews[5].init(5)
 	return f
 }
 
@@ -87,15 +102,14 @@ func lineFixture(index, tick, update int, missing bool, language string) uichart
 	return snapshot
 }
 
-func (d *lineChartDemo) prepare(index int, language string) {
-	key := lineDemoKey{language, index, d.Tick, d.Update, d.Missing}
-	if !d.initialized || key != d.fixtureKey {
-		if err := d.Chart.Replace(lineFixture(index, d.Tick, d.Update, d.Missing, language)); err != nil {
-			panic(err)
-		}
-		d.fixtureKey, d.initialized = key, true
-	}
+func (d *lineChartDemo) fixtureKey(index int, language string) lineDemoKey {
+	return lineDemoKey{language, index, d.Tick.Get(), d.Update.Get(), d.Missing.Get()}
 }
+
+func (k lineDemoKey) snapshot() uichart.LineChartSnapshot {
+	return lineFixture(k.Index, k.Tick, k.Update, k.Missing, k.Language)
+}
+
 func lineCurve(index int) chart.Curve {
 	if index == 1 || index == 2 || index == 5 {
 		return chart.CurveMonotone
@@ -106,44 +120,48 @@ func lineCurve(index int) chart.Curve {
 	return chart.CurveLinear
 }
 func (d *lineChartDemo) options(index int, language string) uichart.LineChartOptions {
-	o := uichart.LineChartOptions{Label: lineCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "Token/s", Height: 250, Curve: lineCurve(index), ShowPoints: d.Points, Disabled: d.Disabled, ReduceMotion: d.Reduced, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+	o := uichart.LineChartOptions{Label: lineCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "Token/s", Height: 250, Curve: lineCurve(index), ShowPointsFunc: d.Points.Get, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 	if index == 4 {
 		o.Thresholds = []uichart.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
 	}
-	switch d.Mode {
-	case 1:
-		o.Loading = true
-	case 2:
-		o.Error = lineCopy(language, "Failure")
-	}
+
 	return o
 }
-func renderLineChart(c *ui.Context, index int, d *lineChartDemo, compact bool) {
-	d.prepare(index, c.Locale())
-	o := d.options(index, c.Locale())
+
+func renderLineChart(index int, d *lineChartDemo, compact bool) {
+	d.init(index)
+	language := ui.Current().Locale()
+	ui.Watch(func() lineDemoKey { return d.fixtureKey(index, language) }, func(k, _ lineDemoKey) {
+		if err := d.Chart.Replace(k.snapshot()); err != nil {
+			panic(err)
+		}
+	})
+	o := d.options(index, language)
 	if compact {
 		o.Label, o.Description, o.Unit = "", "", ""
 		o.Height = 96
 		o.HideLegend = true
+		o.ReduceMotionFunc = nil
 		o.ReduceMotion = true
 		o.Thresholds = nil
 	}
-	c.Key("line-chart")
-	if d.Mode == 3 {
-		// Empty is a separate, retained demonstration state; it never erases
-		// the last accepted observation when loading or refresh fails.
-		uichart.LineChart(c, &d.Empty, o)
-	} else {
-		uichart.LineChart(c, &d.Chart, o)
-	}
+	ui.DynamicOn(d.empty, func(empty bool) {
+		state := &d.Chart
+		if empty {
+			state = &d.Empty
+		}
+		uichart.LineChart(state, o)
+	})
 }
+
 func (d *lineChartDemo) source(index int, language string) string {
-	key := lineCodeKey{language, index, d.Mode, d.Update, d.Missing, d.Reduced, d.Disabled, d.Points}
+	d.init(index)
+	key := lineCodeKey{language, index, d.Mode.Get(), d.Update.Get(), d.Missing.Get(), d.Reduced.Get(), d.Disabled.Get(), d.Points.Get()}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Initialize outside View; retain state on the original window model.\n// Replace accepts detached snapshots; NaN is a missing observation.\nsnapshot := chart.LineChartSnapshot{\n    Points: []chart.LineChartPoint{\n")
-		fixture := lineFixture(index, 0, d.Update, d.Missing, language)
-		if d.Mode == 3 {
+		fixture := lineFixture(index, 0, d.Update.Get(), d.Missing.Get(), language)
+		if d.Mode.Get() == 3 {
 			fixture = uichart.LineChartSnapshot{}
 		}
 		for _, p := range fixture.Points {
@@ -161,14 +179,14 @@ func (d *lineChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View: use c.Key before construction.\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\nc.Key(\"line-chart\")\nchart.LineChart(c, &model.Chart, chart.LineChartOptions{\n")
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\nchart.LineChart(&model.Chart, chart.LineChartOptions{\n")
 		curve := map[chart.Curve]string{
 			chart.CurveLinear:    "mygochart.CurveLinear",
 			chart.CurveMonotone:  "mygochart.CurveMonotone",
 			chart.CurveStepAfter: "mygochart.CurveStepAfter",
 		}[lineCurve(index)]
 		o := d.options(index, language)
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", o.Label, o.Description, o.Unit, curve, o.ShowPoints, d.Disabled, d.Reduced, o.Loading, o.Error)
+		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", o.Label, o.Description, o.Unit, curve, o.ShowPointsFunc(), d.Disabled.Get(), d.Reduced.Get(), o.LoadingFunc(), o.ErrorFunc())
 		if index == 4 {
 			fmt.Fprintf(&b, "    Thresholds: []chart.LineChartThreshold{{Label: %q, Value: 55}},\n", lineCopy(language, "Target"))
 		}
@@ -184,72 +202,120 @@ func (s *State) lineChartSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.LineCharts.Modules[index]
 	}
+	d.init(index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: lineCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(860).MinWidth(0).Children(func() { renderLineChart(c, index, d, false) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(860), style.MinWidth(0)).Children(func() { renderLineChart(index, d, false) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(12).Children(func() {
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Points, checkbox.Options{Label: lineCopy(c.Locale(), "Points")})
-						checkbox.Checkbox(c, &d.Missing, checkbox.Options{Label: lineCopy(c.Locale(), "Missing")})
-						checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
-					})
-					ui.Row(c).Wrap().Gap(8).Children(func() {
-						for mode := 0; mode < 4; mode++ {
-							c.Key(fmt.Sprintf("data-mode-%d", mode))
-							variant := button.Quiet
-							if d.Mode == mode {
-								variant = button.Neutral
-							}
-							button.Button(c, lineCopy(c.Locale(), fmt.Sprintf("Mode%d", mode)), button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.Mode = mode })
-						}
-						c.Key("update-line")
-						button.Button(c, lineCopy(c.Locale(), "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Update++ })
-						if index == 5 {
-							checkbox.Checkbox(c, &d.Paused, checkbox.Options{Label: lineCopy(c.Locale(), "Pause")})
-							c.Key("reset-line")
-							button.Button(c, lineCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Tick = 0; d.nextTick = time.Time{} })
-						}
-					})
+			Settings: func() {
+				lang := ui.Current().Locale()
+				d.controls(func() {
+					checkbox.Checkbox(d.Points, checkbox.Options{Label: lineCopy(lang, "Points")})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
+				}, func() {
+					if index == 5 {
+						checkbox.Checkbox(d.Paused, checkbox.Options{Label: lineCopy(lang, "Pause")})
+						button.Button(lineCopy(lang, "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(d.resetSamples)
+					}
 				})
 			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
+
 func lineChartCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 285 + index, ID: lineChartIDs[index], Name: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: lineCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: lineCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), Category: "数据展示", NavigationGroup: "专业组件", NavigationModule: "折线图", Topic: "line-chart", Guide: "line-chart", sourceFile: "line_chart.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.lineChartSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.lineChartSections(index), size.ContentWidth)
+		sections: func(s *State) documentDetail { return s.lineChartSections(index) }, render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.lineChartSections(index), size.ContentWidth)
 		}}
 }
 
-func (s *State) advanceLineSimulation(c *ui.Context) {
-	visible := !s.closed && c.WindowActive() && !c.WindowHidden()
-	detail := s.Mode == "" && lineChartIndex(catalogEntry(s.Page).ID) == 5
-	module := s.Mode == "module" && s.Browser.Module == browserModuleKey("数据可视化", "折线图")
-	for _, slot := range []struct {
-		d     *lineChartDemo
-		shown bool
-	}{{&s.LineCharts.Forms[5], detail}, {&s.LineCharts.Modules[5], module}} {
-		d := slot.d
-		active := visible && slot.shown && !d.Paused && !d.Disabled && d.Mode == 0
-		if !active {
-			d.nextTick = time.Time{}
-			continue
-		}
-		if d.nextTick.IsZero() {
-			d.nextTick = c.Now().Add(time.Second)
-		}
-		if !c.Now().Before(d.nextTick) {
-			d.Tick++
-			d.nextTick = c.Now().Add(time.Second)
-		}
-		c.After(d.nextTick.Sub(c.Now()))
+func (d *lineChartDemo) resetSamples() {
+	d.Tick.Set(0)
+	d.reset.Set(d.reset.Peek() + 1)
+}
+
+// The route owns sampling, even when the module virtualizes the plot.
+// No time is replayed after a pause, reset or change of owner.
+type lineClock struct {
+	cancel func()
+}
+
+func (clock *lineClock) stop() {
+	if clock.cancel != nil {
+		clock.cancel()
+		clock.cancel = nil
 	}
+}
+
+func (f *lineChartFamily) stop() {
+	if f.clock != nil {
+		f.clock.stop()
+		f.clock = nil
+	}
+}
+
+func (s *State) liveLineDemo() *lineChartDemo {
+	if !s.closed {
+		if s.Mode == "" && lineChartIndex(catalogEntry(s.Page).ID) == 5 {
+			return &s.LineCharts.Forms[5]
+		}
+		if s.Mode == "module" && s.Browser.Module == browserModuleKey("数据可视化", "折线图") {
+			return &s.LineCharts.Modules[5]
+		}
+	}
+	return nil
+}
+
+// Call once when mounting each route. Close may also stop the family directly.
+func (s *State) advanceLineSimulation() {
+	f := &s.LineCharts
+	f.stop()
+	d := s.liveLineDemo()
+	if d == nil {
+		return
+	}
+	d.init(5)
+	clock := &lineClock{}
+	f.clock = clock
+	ui.OnCleanup(func() {
+		if f.clock == clock {
+			f.stop()
+		}
+	})
+	clock.bind(d, func() bool { return f.clock == clock && s.liveLineDemo() == d })
+}
+
+func (clock *lineClock) bind(d *lineChartDemo, owns func() bool) {
+	c := ui.Current()
+	active, hidden := c.WindowActive(), c.WindowHidden()
+	running := func() bool {
+		return active.Get() && !hidden.Get() && !d.Paused.Get() && !d.Disabled.Get() && d.Mode.Get() == 0
+	}
+	ui.Watch(func() int {
+		if !running() {
+			return -1
+		}
+		return d.reset.Get()
+	}, func(generation, _ int) {
+		if generation < 0 || !owns() {
+			return
+		}
+		var sample func()
+		sample = func() {
+			clock.cancel = nil
+			if !owns() || !running() || d.reset.Peek() != generation {
+				return
+			}
+			// Publish last so a synchronous pause can cancel the next callback.
+			clock.cancel = c.After(time.Second, sample)
+			d.Tick.Set(d.Tick.Peek() + 1)
+		}
+		clock.cancel = c.After(time.Second, sample)
+		ui.OnCleanup(clock.stop)
+	})
 }

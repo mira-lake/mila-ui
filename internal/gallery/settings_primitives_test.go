@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -31,19 +32,23 @@ func TestSettingsPrimitivesCatalogEntries(t *testing.T) {
 	}
 }
 
+func settingsTestTheme(dark bool) *ui.Theme {
+	th := theme.Theme(dark)
+	th.Font = galleryfont.Family
+	return th
+}
+
 func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !withGalleryTypeface(t) {
 		return
 	}
 	var d settingsPrimitivesDemo
-	th := theme.Theme(true)
-	th.Font = galleryfont.Family
+	th := ui.NewSignal(settingsTestTheme(true))
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(th)
-		ui.Column(c).Fill().Background(th.Background).Padding(20).Children(func() {
-			d.renderSectionsShowcase(c)
-		})
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Watch(th.Get, func(next, _ *ui.Theme) { c.SetTheme(next) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(20)).Children(d.renderSectionsShowcase)
 	}, 860, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
@@ -94,9 +99,9 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Auto-save inline reset button")
 	}
-	tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-	if !d.autoSave || d.generalModifiedCount() != 1 {
-		t.Fatalf("inline row reset failed: autoSave=%v count=%d", d.autoSave, d.generalModifiedCount())
+	tt.ClickAt(btn.Bounds.Center())
+	if !d.autoSave.Peek() || d.generalModifiedCount() != 1 {
+		t.Fatalf("inline row reset failed: autoSave=%v count=%d", d.autoSave.Peek(), d.generalModifiedCount())
 	}
 	afterInlineAdv, _ := tt.AccessByRole(ui.RoleGroup, "Advanced overrides")
 	if math.Abs(float64(afterInlineAdv.Bounds.Y-baseAdv.Bounds.Y)) > 0.5 {
@@ -108,12 +113,11 @@ func TestSettings01SectionsAndInlineResets(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Flat dividers radio")
 	}
-	tt.ClickAt(flat.Bounds.X+flat.Bounds.W/2, flat.Bounds.Y+flat.Bounds.H/2)
-	if d.surfaceMode != "flat" {
-		t.Fatalf("expected flat mode, got %q", d.surfaceMode)
+	tt.ClickAt(flat.Bounds.Center())
+	if d.surfaceMode.Peek() != "flat" {
+		t.Fatalf("expected flat mode, got %q", d.surfaceMode.Peek())
 	}
-	th = theme.Theme(false)
-	th.Font = galleryfont.Family
+	th.Set(settingsTestTheme(false))
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	shot(t, tt, "settings01-light-flat-zh")
@@ -133,14 +137,12 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 		return
 	}
 	var d settingsPrimitivesDemo
-	th := theme.Theme(true)
-	th.Font = galleryfont.Family
+	th := ui.NewSignal(settingsTestTheme(true))
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(th)
-		ui.Column(c).Fill().Background(th.Background).Padding(20).Children(func() {
-			d.renderSubNavShowcase(c)
-		})
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Watch(th.Get, func(next, _ *ui.Theme) { c.SetTheme(next) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(20)).Children(d.renderSubNavShowcase)
 	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
@@ -149,13 +151,13 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	}
 	// ContextSlot interactive profile toggle beside PageHeader title.
 	mustClick(t, tt, "Default profile · Connected")
-	if !d.altProfile || !tt.HasText("Private gateway · Isolated") {
-		t.Fatalf("Settings-02 ContextSlot switcher did not toggle profile: alt=%v texts=%v", d.altProfile, tt.Texts())
+	if !d.altProfile.Peek() || !tt.HasText("Private gateway · Isolated") {
+		t.Fatalf("Settings-02 ContextSlot switcher did not toggle profile: alt=%v texts=%v", d.altProfile.Peek(), tt.Texts())
 	}
 	// Pin nav toggle engages bounded SubNavLayout viewport.
 	mustClick(t, tt, "Pin nav")
-	if !d.pinSubNav || !tt.HasText("Nav pinned") {
-		t.Fatalf("Settings-02 Pin nav toggle failed: pin=%v texts=%v", d.pinSubNav, tt.Texts())
+	if !d.pinSubNav.Peek() || !tt.HasText("Nav pinned") {
+		t.Fatalf("Settings-02 Pin nav toggle failed: pin=%v texts=%v", d.pinSubNav.Peek(), tt.Texts())
 	}
 	mustClick(t, tt, "Nav pinned")
 	shot(t, tt, "settings02-dark-vertical-models")
@@ -165,9 +167,9 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Appearance subnav tab")
 	}
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
-	if d.activeTab != "appearance" || !d.pinnedPreview {
-		t.Fatalf("expected appearance tab with pinned preview, tab=%q pinned=%v", d.activeTab, d.pinnedPreview)
+	tt.ClickAt(tab.Bounds.Center())
+	if d.activeTab.Peek() != "appearance" || !d.pinnedPreview.Peek() {
+		t.Fatalf("expected appearance tab with pinned preview, tab=%q pinned=%v", d.activeTab.Peek(), d.pinnedPreview.Peek())
 	}
 	shot(t, tt, "settings02-dark-pinned-appearance")
 
@@ -180,17 +182,21 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	sy := scaleSlider.Bounds.Y + scaleSlider.Bounds.H/2
 	startX := scaleSlider.Bounds.X + scaleSlider.Bounds.W*0.375
 	dragX := scaleSlider.Bounds.X + scaleSlider.Bounds.W*0.75
-	tt.Press(startX, sy)
-	tt.Move(dragX, sy)
-	if d.fontScale != 100 || d.appearanceModifiedCount() != 0 {
-		t.Fatalf("dragging Font scale committed early: committed=%g modified=%d", d.fontScale, d.appearanceModifiedCount())
+	tt.Press(ui.Point{X: startX, Y: sy}, 0)
+	made := tt.Stats().Made
+	tt.MoveTo(ui.Point{X: dragX, Y: sy})
+	if n := tt.Stats().Made - made; n != 0 {
+		t.Fatalf("font scale preview created %d nodes during drag", n)
+	}
+	if d.fontScale.Peek() != 100 || d.appearanceModifiedCount() != 0 {
+		t.Fatalf("dragging Font scale committed early: committed=%g modified=%d", d.fontScale.Peek(), d.appearanceModifiedCount())
 	}
 	if !tt.HasText("Comfortable · 115%") {
 		t.Fatalf("PinnedStage preview did not update live during Font scale drag: texts=%v", tt.Texts())
 	}
-	tt.Release(dragX, sy)
-	if math.Round(d.fontScale) != 115 || d.appearanceModifiedCount() != 1 {
-		t.Fatalf("releasing Font scale did not commit: committed=%g modified=%d", d.fontScale, d.appearanceModifiedCount())
+	tt.Release(ui.Point{X: dragX, Y: sy})
+	if math.Round(d.fontScale.Peek()) != 115 || d.appearanceModifiedCount() != 1 {
+		t.Fatalf("releasing Font scale did not commit: committed=%g modified=%d", d.fontScale.Peek(), d.appearanceModifiedCount())
 	}
 	// Reset back to default before continuing the layout checks.
 	d.resetAppearance()
@@ -206,12 +212,11 @@ func TestSettings02SubNavAndPinnedStage(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Horizontal pills orientation radio")
 	}
-	tt.ClickAt(horiz.Bounds.X+horiz.Bounds.W/2, horiz.Bounds.Y+horiz.Bounds.H/2)
-	if d.subNavMode != "horizontal" {
-		t.Fatalf("expected horizontal mode, got %q", d.subNavMode)
+	tt.ClickAt(horiz.Bounds.Center())
+	if d.subNavMode.Peek() != "horizontal" {
+		t.Fatalf("expected horizontal mode, got %q", d.subNavMode.Peek())
 	}
-	th = theme.Theme(false)
-	th.Font = galleryfont.Family
+	th.Set(settingsTestTheme(false))
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	shot(t, tt, "settings02-light-horizontal-zh")
@@ -222,30 +227,28 @@ func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
 		return
 	}
 	var d settingsPrimitivesDemo
-	th := theme.Theme(true)
-	th.Font = galleryfont.Family
+	th := ui.NewSignal(settingsTestTheme(true))
 
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		c.SetTheme(th)
-		ui.Column(c).Fill().Background(th.Background).Padding(20).Children(func() {
-			d.renderSubNavShowcase(c)
-		})
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Watch(th.Get, func(next, _ *ui.Theme) { c.SetTheme(next) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(20)).Children(d.renderSubNavShowcase)
 	}, 960, 820, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
 	// Enable Nav pinned, then switch to Appearance.
 	mustClick(t, tt, "Pin nav")
-	if !d.pinSubNav {
+	if !d.pinSubNav.Peek() {
 		t.Fatal("Pin nav did not engage")
 	}
 	tab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
 	if !ok {
 		t.Fatal("missing Appearance tab")
 	}
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.ClickAt(tab.Bounds.Center())
 	tt.Frame()
-	if d.activeTab != "appearance" || !d.pinnedPreview {
-		t.Fatalf("expected appearance tab with pinned preview, tab=%q pinned=%v", d.activeTab, d.pinnedPreview)
+	if d.activeTab.Peek() != "appearance" || !d.pinnedPreview.Peek() {
+		t.Fatalf("expected appearance tab with pinned preview, tab=%q pinned=%v", d.activeTab.Peek(), d.pinnedPreview.Peek())
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); !ok {
 		t.Fatalf("expected bounded PinnedStage toggle while Nav pinned is active; texts=%v", tt.Texts())
@@ -262,7 +265,7 @@ func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
 	navBefore, _ := tt.AccessByRole(ui.RoleTab, "Appearance")
 
 	// Scroll settings below the preview card: card and left nav stay fixed while rows scroll.
-	tt.Wheel(densityBefore.Bounds.X+10, densityBefore.Bounds.Y+10, 0, 140)
+	tt.Scroll(ui.Point{X: densityBefore.Bounds.X + 10, Y: densityBefore.Bounds.Y + 10}, 0, 140)
 	previewAfter, ok := tt.Find("Pinned at top while scrolling settings below.")
 	if !ok {
 		t.Fatal("pinned preview card scrolled out of view")
@@ -278,32 +281,44 @@ func TestSettings02PinnedNavKeepsAppearancePreviewPinned(t *testing.T) {
 	if ok && densityAfter.Bounds.Y >= densityBefore.Bounds.Y {
 		t.Fatalf("settings below preview did not scroll: before=%.1f after=%.1f", densityBefore.Bounds.Y, densityAfter.Bounds.Y)
 	}
-	if tt.FramePending() {
+	if tt.Animating() || tt.Timers() != 0 {
+		t.Fatal("scrolling the pinned panel started an animation or timer")
+	}
+	// TrackScroll publishes the offset after layout. The top fade can
+	// request one repaint when the panel leaves the top.
+	before := tt.Stats()
+	tt.Frame()
+	after := tt.Stats()
+	if after.Made != before.Made || after.Measured != before.Measured || after.Arranged != before.Arranged ||
+		after.Shaped != before.Shaped || after.Bindings != before.Bindings {
+		t.Fatalf("pinned panel did more than repaint the fade: before=%+v after=%+v", before, after)
+	}
+	if tt.FrameRequested() || tt.Animating() || tt.Timers() != 0 {
 		t.Fatal("Settings-02 did not settle after scrolling pinned appearance panel")
 	}
 }
 
 func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Settings-01")
-	tt := ui.NewTesterWith(s.View, 1280, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 
 	// Mutate standalone Settings-01 and Settings-02 detail state.
-	s.settingsPrimitives.surfaceMode = "flat"
-	s.settingsPrimitives.contextBudget = 85
+	s.settingsPrimitives.surfaceMode.Set("flat")
+	s.settingsPrimitives.contextBudget.Set(85)
 	s.RestoreBrowserLocation("#components/Settings-02")
 	tt.Frame()
 	tab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
 	if !ok {
 		t.Fatal("missing Appearance tab on standalone Settings-02")
 	}
-	tt.ClickAt(tab.Bounds.X+tab.Bounds.W/2, tab.Bounds.Y+tab.Bounds.H/2)
+	tt.ClickAt(tab.Bounds.Center())
 	tt.Frame()
-	s.settingsPrimitives.fontScale = 120
+	s.settingsPrimitives.fontScale.Set(120)
 	tt.Frame()
 	detailPreviewApp := s.settingsPrimitives.previewApp
 	if detailPreviewApp == nil {
@@ -313,39 +328,160 @@ func TestSettingsPrimitivesModuleStageIsolatesDetailState(t *testing.T) {
 	// Navigate to the Settings module view and verify module state is isolated from detail state.
 	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "基础设置项"))
 	tt.Frame()
+	// Target the section while its virtualized height is still an estimate.
+	s.activeContentsState().jump(settingsPrimitiveIDs[1])
 	tt.Frame()
 	if !s.moduleSettingsPrimitives.initialized {
 		t.Fatal("Settings module view did not initialize moduleSettingsPrimitives")
 	}
-	if s.moduleSettingsPrimitives.surfaceMode != "grouped" || s.moduleSettingsPrimitives.contextBudget != 60 {
+	if s.moduleSettingsPrimitives.surfaceMode.Peek() != "grouped" || s.moduleSettingsPrimitives.contextBudget.Peek() != 60 {
 		t.Fatalf("module Settings-01 inherited detail state: surface=%q budget=%.1f",
-			s.moduleSettingsPrimitives.surfaceMode, s.moduleSettingsPrimitives.contextBudget)
+			s.moduleSettingsPrimitives.surfaceMode.Peek(), s.moduleSettingsPrimitives.contextBudget.Peek())
 	}
-	if s.settingsPrimitives.surfaceMode != "flat" || s.settingsPrimitives.contextBudget != 85 {
+	if s.settingsPrimitives.surfaceMode.Peek() != "flat" || s.settingsPrimitives.contextBudget.Peek() != 85 {
 		t.Fatalf("entering module view mutated detail Settings-01 state: surface=%q budget=%.1f",
-			s.settingsPrimitives.surfaceMode, s.settingsPrimitives.contextBudget)
+			s.settingsPrimitives.surfaceMode.Peek(), s.settingsPrimitives.contextBudget.Peek())
 	}
 
-	// Jump to Settings-02 inside the module view and open its Appearance tab.
-	s.activeContentsState().Pending = settingsPrimitiveIDs[1]
-	tt.Frame()
-	s.activeContentsState().Pending = ""
+	// Open the module's own Appearance tab.
 	tt.Frame()
 	modTab, ok := tt.AccessByRole(ui.RoleTab, "Appearance")
-	if !ok {
-		t.Fatal("missing Appearance tab on module Settings-02")
+	if !ok || modTab.Offscreen || modTab.Bounds.W <= 0 || modTab.Bounds.H <= 0 {
+		t.Fatalf("module Settings-02 Appearance tab is not visible: %+v", modTab)
 	}
-	tt.ClickAt(modTab.Bounds.X+modTab.Bounds.W/2, modTab.Bounds.Y+modTab.Bounds.H/2)
+	tt.ClickAt(modTab.Bounds.Center())
 	tt.Frame()
-	if s.moduleSettingsPrimitives.activeTab != "appearance" || s.moduleSettingsPrimitives.previewApp == nil {
+	if s.moduleSettingsPrimitives.activeTab.Peek() != "appearance" || s.moduleSettingsPrimitives.previewApp == nil {
 		t.Fatalf("module Settings-02 did not activate its own Appearance preview: tab=%q app=%v",
-			s.moduleSettingsPrimitives.activeTab, s.moduleSettingsPrimitives.previewApp)
+			s.moduleSettingsPrimitives.activeTab.Peek(), s.moduleSettingsPrimitives.previewApp)
 	}
 	if s.moduleSettingsPrimitives.previewApp == detailPreviewApp {
 		t.Fatal("module Settings-02 aliased detail Settings-02 previewApp pointer")
 	}
-	if s.settingsPrimitives.fontScale != 120 || s.moduleSettingsPrimitives.fontScale != 100 {
+	if s.settingsPrimitives.fontScale.Peek() != 120 || s.moduleSettingsPrimitives.fontScale.Peek() != 100 {
 		t.Fatalf("module/detail fontScale collided: detail=%.1f module=%.1f",
-			s.settingsPrimitives.fontScale, s.moduleSettingsPrimitives.fontScale)
+			s.settingsPrimitives.fontScale.Peek(), s.moduleSettingsPrimitives.fontScale.Peek())
+	}
+}
+
+func TestSettingsActionsRequireTheirOwnPrimaryPress(t *testing.T) {
+	var d settingsPrimitivesDemo
+	disabled := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill)).Disabled(disabled).Children(d.renderSectionsShowcase)
+	}, 900, 1280, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Apply preset edits")
+	apply, ok := tt.AccessByRole(ui.RoleButton, "Apply preset edits")
+	if !ok {
+		t.Fatal("missing preset button")
+	}
+	reset, ok := tt.AccessByRole(ui.RoleButton, "Reset all")
+	if !ok || reset.Disabled {
+		t.Fatal("missing active reset button")
+	}
+
+	for _, secondary := range []int{1, 2} {
+		tt.PressButton(apply.Bounds.Center(), 0, 1)
+		tt.PressButton(reset.Bounds.Center(), secondary, 1)
+		tt.ReleaseButton(reset.Bounds.Center(), 0)
+		tt.ReleaseButton(reset.Bounds.Center(), secondary)
+		if !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
+			t.Fatalf("button %d transferred the reset action", secondary)
+		}
+	}
+	tt.Press(reset.Bounds.Center(), 0)
+	disabled.Set(true)
+	tt.Release(reset.Bounds.Center())
+	if !tt.HasText("Reset (2)") || !tt.HasText("Reset (1)") {
+		t.Fatal("reset ran after its parent was disabled")
+	}
+	disabled.Set(false)
+	tt.Frame()
+	if err := tt.Focus("Reset all"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeySpace)
+	if after, ok := tt.AccessByRole(ui.RoleButton, "Reset all"); !ok || !after.Disabled || tt.HasText("Reset (2)") || tt.HasText("Reset (1)") {
+		t.Fatalf("keyboard reset did not clear both sections: %v", tt.Texts())
+	}
+}
+
+func TestSettingsSubNavReflectsEditsAndRetainsPreview(t *testing.T) {
+	var d settingsPrimitivesDemo
+	app := ui.NewSignal(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(app)
+		d.renderSubNavShowcase()
+	}, 1000, 1100, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Appearance")
+	mustClick(t, tt, "Compact")
+	mustClick(t, tt, "High-contrast borders")
+	mustClick(t, tt, "Show line numbers")
+	if !tt.HasText("Compact · 100%") || !tt.HasText("Reset (3)") || tt.HasExactText("01") || !d.previewApp.Options.HighContrast {
+		t.Fatalf("preview failed to reflect local settings: %v", tt.Texts())
+	}
+	if app.Peek().Options.HighContrast {
+		t.Fatal("local preview changed the host contrast setting")
+	}
+	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack, theme.AppearanceDark} {
+		app.Set(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, Typography: theme.TypographyOptions{ReadingSize: 19}}))
+		tt.Frame()
+		if o := d.previewApp.Options; o.Mode != mode || o.Typography.ReadingSize != 19 || !o.HighContrast {
+			t.Fatalf("preview did not follow the active host: %+v", o)
+		}
+	}
+	mustClick(t, tt, "Account")
+	if !tt.HasText("Plan & region") || !tt.HasExactText("Pro") || !tt.HasExactText("US-West") {
+		t.Fatalf("missing account details: %v", tt.Texts())
+	}
+	mustClick(t, tt, "CLI")
+	mustClick(t, tt, "Auto-approve read-only scans")
+	if !tt.HasText("Reset (1)") {
+		t.Fatal("CLI reset count did not follow the switch")
+	}
+	mustClick(t, tt, "Appearance")
+	if !tt.HasText("Compact · 100%") || !tt.HasText("Reset (3)") {
+		t.Fatal("returning to the preview lost the appearance settings")
+	}
+	tt.SetLocale("zh-Hans")
+	if !tt.HasText(galleryText("zh-Hans", "settingsDemoDensityCompact") + " · 100%") {
+		t.Fatalf("preview label did not switch language: %v", tt.Texts())
+	}
+	tt.SetLocale("en")
+	if !tt.HasText("Compact · 100%") {
+		t.Fatal("restoring the language lost the active preview")
+	}
+}
+
+func TestSettingsPreviewCancelsDragWhenWindowHides(t *testing.T) {
+	var d settingsPrimitivesDemo
+	tt := newGalleryTester(t, d.renderSubNavShowcase, 960, 940)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Appearance")
+	slider, ok := tt.AccessByRole(ui.RoleSlider, "Preview font scale")
+	if !ok {
+		t.Fatal("missing preview slider")
+	}
+	target := ui.Point{X: slider.Bounds.X + slider.Bounds.W*0.75, Y: slider.Bounds.Center().Y}
+	tt.Press(target, 0)
+	if !tt.HasText("Comfortable · 115%") || d.fontScale.Peek() != 100 {
+		t.Fatalf("expected an uncommitted preview, got %v", tt.Texts())
+	}
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	tt.Frame()
+	if tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatal("hidden settings preview kept scheduling work")
+	}
+	tt.SetWindowHidden(false)
+	tt.Release(target)
+	if !tt.HasText("Comfortable · 100%") || d.appearanceModifiedCount() != 0 {
+		t.Fatalf("stale release changed the restored preview: %v", tt.Texts())
+	}
+	tt.ClickAt(target)
+	if !tt.HasText("Comfortable · 115%") || !tt.HasText("Reset (1)") || d.fontScale.Peek() != 115 {
+		t.Fatalf("new edit did not commit after restoring the window: %v", tt.Texts())
 	}
 }

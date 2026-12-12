@@ -17,7 +17,7 @@ func TestCatalogGroupRowsToggleAndModuleRowsNavigate(t *testing.T) {
 			s.RestoreBrowserLocation("#components")
 			const group, module = "操作与导航", "按钮"
 			groupOpen, moduleOpen := s.browserGroupOpen(group), s.browserModuleOpen(group, module)
-			tt := ui.NewTesterWith(s.View, width, 844, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, float32(width), 844, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			narrow := float32(width) < browserNarrowWidth
 			openDrawer := func() {
 				if narrow && !s.Browser.NavigationOpen {
@@ -35,7 +35,7 @@ func TestCatalogGroupRowsToggleAndModuleRowsNavigate(t *testing.T) {
 			click := func(name string, x func(ui.Rect) float32) {
 				t.Helper()
 				r := row(name).Bounds
-				tt.ClickAt(x(r), r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: x(r), Y: r.Y + r.H/2})
 			}
 			title := func(r ui.Rect) float32 { return r.X + 72 }
 			blank := func(r ui.Rect) float32 { return r.X + r.W*.7 }
@@ -134,7 +134,7 @@ func TestCatalogBranchKeyboardActivationAndDisclosure(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
 	*s.browserGroupOpen("视觉与动效") = false
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	mustClick(t, tt, "全部组件")
 	tt.Key(0, ui.KeyDown) // Foundations & Motion (skips non-interactive partition heading)
 	tt.Key(0, ui.KeyDown) // Actions & Navigation
@@ -179,8 +179,9 @@ func TestCatalogSearchAndDetailRevealDoNotSetModuleDefaults(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	s.Query = "Button-01"
+	s.routeChanged()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(86))); !ok {
 		t.Fatal("search hid matching form")
@@ -189,21 +190,22 @@ func TestCatalogSearchAndDetailRevealDoNotSetModuleDefaults(t *testing.T) {
 	if !ok || !group.Expanded {
 		t.Fatal("missing expanded search group")
 	}
-	tt.ClickAt(group.Bounds.X+72, group.Bounds.Y+group.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: group.Bounds.X + 72, Y: group.Bounds.Y + group.Bounds.H/2})
 	group, _ = tt.AccessByRole(ui.RoleTreeItem, "操作与导航")
 	if group.Expanded || !group.Selected || *s.browserGroupOpen("操作与导航") {
 		t.Fatal("toggling the search group did not fold just the filtered branch")
 	}
-	tt.ClickAt(group.Bounds.X+72, group.Bounds.Y+group.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: group.Bounds.X + 72, Y: group.Bounds.Y + group.Bounds.H/2})
 	module, ok := tt.AccessByRole(ui.RoleTreeItem, "按钮")
 	if !ok || !module.Expanded || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("search did not open the module independently of normal disclosure")
 	}
-	tt.ClickAt(module.Bounds.X+module.Bounds.W-16, module.Bounds.Y+module.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: module.Bounds.X + module.Bounds.W - 16, Y: module.Bounds.Y + module.Bounds.H/2})
 	if module, _ = tt.AccessByRole(ui.RoleTreeItem, "按钮"); module.Expanded || s.Mode != "catalog" {
 		t.Fatal("search chevron did not change only the filtered branch")
 	}
 	s.Query = ""
+	s.routeChanged()
 	tt.Frame()
 	if *s.browserGroupOpen("操作与导航") || *s.browserModuleOpen("操作与导航", "按钮") {
 		t.Fatal("clearing the search opened a saved branch")

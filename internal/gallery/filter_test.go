@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -31,10 +32,13 @@ func TestFilterCatalogLocalizesByStableSlug(t *testing.T) {
 
 func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 	var demo filterDemo
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Children(func() {
-			renderFilter(c, &demo, 0)
-			filterSettings(c, &demo)
+	var boundSource string
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			renderFilter(&demo, 0)
+			filterSettings(&demo)
+			c := ui.Current()
+			ui.Watch(func() string { return demo.source(0, c.Locale()) }, func(code, _ string) { boundSource = code })
 		})
 	}, 800, 700)
 	tt.SetLocale("en")
@@ -42,14 +46,17 @@ func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 	if browserUsage()["filter"] != initial {
 		t.Fatal("generic usage differs from the live form's initial public example")
 	}
-	click := func(role ui.Role, label string) {
+	click := func(role ui.AccessRole, label string) {
 		t.Helper()
 		a, ok := tt.AccessByRole(role, label)
 		if !ok {
 			t.Fatalf("missing %v %q", role, label)
 		}
-		tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+		tt.ClickAt(a.Bounds.Center())
 		tt.Advance(time.Second)
+		if got := demo.source(0, "en"); boundSource != got {
+			t.Fatalf("stale bound example after %s", label)
+		}
 	}
 	conditions := func(source string) string { prefix, _, _ := strings.Cut(source, "fields :="); return prefix }
 	click(ui.RoleButton, "Add filter")
@@ -73,7 +80,7 @@ func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 		t.Fatal("dynamic options were stale or removed the caller's condition")
 	}
 	tt.SetLocale("zh-Hans")
-	if code := demo.source(0, "zh-Hans"); !strings.Contains(code, "项目") || strings.Contains(code, `Label: "Project"`) {
+	if code := demo.source(0, "zh-Hans"); boundSource != code || !strings.Contains(code, "项目") || strings.Contains(code, `Label: "Project"`) {
 		t.Fatal("source language did not follow the live catalog")
 	}
 	for index := range 3 {

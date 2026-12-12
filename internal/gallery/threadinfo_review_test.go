@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -12,21 +13,28 @@ import (
 func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
 	var state threadpanel.OverviewState
 	files := []threadpanel.GitCommitFile{{Path: "src/a.go", Added: 1, Deleted: 2}, {Path: "src/nested/b.go", Added: 3, Deleted: 4}}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			threadpanel.Overview(c, &state, threadpanel.OverviewData{
-				RootPath:       "/workspace/atlas",
-				CommittedFiles: files,
-			}, threadpanel.OverviewOptions{ReduceMotion: true})
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
+				Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+					return threadpanel.OverviewData{
+						RootPath:       "/workspace/atlas",
+						CommittedFiles: files,
+					}, threadpanel.OverviewOptions{ReduceMotion: true}
+				},
+			})
 		})
 	}, 420, 600)
 	tt.SetLocale("en")
+	tt.Frame()
 	mustClick(t, tt, "nested")
 	tt.Key(0, ui.KeyLeft)
 	mustClick(t, tt, "a.go")
 	files[0].Added = 9 // Mutate the supplied backing array as well as replacing it.
 	files = append(files, threadpanel.GitCommitFile{Path: "src/new.go", Added: 5, Deleted: 0})
+	state.Refresh()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "a.go · +9 −2"); !ok || !tt.HasText("new.go") {
 		t.Fatal("file rows kept their initial snapshot while the header updated")
@@ -39,6 +47,7 @@ func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
 		t.Fatalf("header did not reflect the same snapshot: %+v", stats)
 	}
 	files = files[1:]
+	state.Refresh()
 	tt.Frame()
 	if state.Selected["files"] != "" || tt.HasText("a.go") {
 		t.Fatal("removing the selected file left a stale selection or row")
@@ -52,7 +61,7 @@ func TestThreadInfoReviewSearchOpensCollapsedSection(t *testing.T) {
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			d := threadInfoModel{}
-			tt := threadInfoTester(&d, 420, true, "en")
+			tt := threadInfoTester(t, &d, 420, true, "en")
 			mustClick(t, tt, tc.title)
 			tt.Advance(time.Second)
 			threadInfoClick(t, tt, tc.search)
@@ -67,25 +76,27 @@ func TestThreadInfoReviewSearchOpensCollapsedSection(t *testing.T) {
 
 func TestThreadInfoReviewPathCopyKeepsNativeReverseTab(t *testing.T) {
 	var state threadpanel.OverviewState
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Children(func() {
-			ui.Button(c, "Before")
-			ui.Column(c).FillWidth().Height(60).Children(func() {
-				threadpanel.Overview(c, &state, threadpanel.OverviewData{
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Button("Before")
+			ui.Column().Style(s.Width(s.Fill), s.Height(60)).Children(func() {
+				threadpanel.Overview(&state, threadpanel.OverviewData{
 					Directory: "/workspace/project",
 				}, threadpanel.OverviewOptions{ReduceMotion: true})
 			})
-			ui.Button(c, "After")
+			ui.Button("After")
 		})
 	}, 320, 260)
 	tt.SetLocale("en")
+	tt.Frame()
 	threadInfoClick(t, tt, "Copy directory")
 	tt.Key(ui.Shift, ui.KeyTab)
 	if !tt.Focused("Before") {
 		t.Fatal("reverse Tab was redirected to a noninteractive path container")
 	}
-	tt.Move(310, 250)
+	tt.MoveTo(ui.Point{X: 310, Y: 250})
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Copy directory") {
 		t.Fatal("the resting path action disappeared from native Tab order")
@@ -98,7 +109,7 @@ func TestThreadInfoReviewPathCopyKeepsNativeReverseTab(t *testing.T) {
 
 func TestThreadInfoReviewCopyEnterInsideCommitList(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	threadInfoClick(t, tt, "Copy commit SHA")
 	tt.Advance(4 * time.Second)
 	tt.SetClipboard("unchanged")
@@ -110,7 +121,7 @@ func TestThreadInfoReviewCopyEnterInsideCommitList(t *testing.T) {
 
 func TestThreadInfoReviewStatisticsEnterInsideFileTree(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	mustClick(t, tt, "internal/review/view.go")
 	mustClick(t, tt, "Copy exact counts")
 	tt.Key(0, ui.KeyEscape)
@@ -125,7 +136,7 @@ func TestThreadInfoReviewStatisticsEnterInsideFileTree(t *testing.T) {
 
 func TestThreadInfoReviewStatisticsEscapeDoesNotFoldSection(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	mustClick(t, tt, "internal/review/view.go")
 	tt.Key(0, ui.KeyEscape)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy exact counts"); ok || !*d.Open["files"] {
@@ -135,8 +146,9 @@ func TestThreadInfoReviewStatisticsEscapeDoesNotFoldSection(t *testing.T) {
 
 func TestThreadInfoReviewVersionEnterTargetsFocusedArtifact(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	d.ArtifactSelected = "keyboard-report"
+	d.Refresh()
 	tt.Frame()
 	mustClick(t, tt, "Artifact details: Review specification")
 	tt.Key(0, ui.KeyEscape)
@@ -152,7 +164,7 @@ func TestThreadInfoReviewVersionEnterTargetsFocusedArtifact(t *testing.T) {
 
 func TestThreadInfoReviewTimestampKeyboardStaysInsideDisclosure(t *testing.T) {
 	d := threadInfoModel{}
-	tt := threadInfoTester(&d, 420, true, "en")
+	tt := threadInfoTester(t, &d, 420, true, "en")
 	mustClick(t, tt, "Updated")
 	tt.Key(0, ui.KeyEscape)
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Copy full date"); ok || !*d.Open["commits"] {

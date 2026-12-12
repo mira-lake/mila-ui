@@ -14,7 +14,7 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/button")
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if width < 900 {
 				mustClick(t, tt, "组件目录")
 			}
@@ -29,11 +29,11 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 				t.Fatal("missing button module row")
 			}
 			// Clicking the trailing chevron folds and unfolds in place without navigating.
-			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: modRow.Bounds.X + modRow.Bounds.W - 16, Y: modRow.Bounds.Y + modRow.Bounds.H/2})
 			if s.BrowserLocation() != before || *s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatalf("module chevron navigated or failed to fold: loc=%s open=%v", s.BrowserLocation(), *s.browserModuleOpen("操作与导航", "按钮"))
 			}
-			tt.ClickAt(modRow.Bounds.X+modRow.Bounds.W-16, modRow.Bounds.Y+modRow.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: modRow.Bounds.X + modRow.Bounds.W - 16, Y: modRow.Bounds.Y + modRow.Bounds.H/2})
 			if s.BrowserLocation() != before || !*s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("module chevron failed to unfold")
 			}
@@ -47,7 +47,7 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 				t.Fatal("module did not mount its first button variant")
 			}
 			entry, _ := LookupCatalogCode("Button-09")
-			s.activeContentsState().Pending = entry.ID
+			s.activeContentsState().jump(entry.ID)
 			tt.Frame()
 			if !tt.HasText(entry.Code) {
 				t.Fatal("module contents could not reveal a later button variant")
@@ -65,6 +65,7 @@ func TestBrowserUsesFamilyModuleAndFormWithModulePageAndIndependentDisclosure(t 
 			}
 			*s.browserModuleOpen("操作与导航", "按钮") = false
 			s.Query = "图文按钮"
+			s.routeChanged()
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleTreeItem, sidebarName("zh-Hans", catalogEntry(87))); !ok || *s.browserModuleOpen("操作与导航", "按钮") {
 				t.Fatal("search hid a match or overwrote saved disclosure")

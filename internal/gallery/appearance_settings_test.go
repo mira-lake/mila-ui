@@ -15,13 +15,13 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func clickNodeCenter(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
+func clickNodeCenter(t *testing.T, tt *ui.Tester, role ui.AccessRole, name string) {
 	t.Helper()
 	node, ok := tt.AccessByRole(role, name)
 	if !ok {
 		t.Fatalf("missing control role=%v name=%q (texts=%v)", role, name, tt.Texts())
 	}
-	tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+	tt.ClickAt(node.Bounds.Center())
 	tt.Frame()
 }
 
@@ -31,7 +31,7 @@ func clickTextCenter(t *testing.T, tt *ui.Tester, text string) {
 	if !ok {
 		t.Fatalf("missing text %q (texts=%v)", text, tt.Texts())
 	}
-	tt.ClickAt(rect.X+rect.W/2, rect.Y+rect.H/2)
+	tt.ClickAt(rect.Center())
 	tt.Frame()
 }
 
@@ -43,9 +43,9 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Settings-03")
 
 	var observedZoom float32
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		s.View(c)
-		observedZoom = c.Zoom()
+	tt := newGalleryTester(t, func() {
+		s.View()
+		ui.Watch(ui.Current().Zoom, func(z, _ float32) { observedZoom = z })
 	}, 1180, 3600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
@@ -63,7 +63,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if tt.HasText("High contrast interface") || tt.HasText("Interface base font size") || tt.HasText("Background auto-throttle") {
 		t.Fatal("all three Settings-03 disclosure rows must start collapsed")
 	}
-	if s.moduleAppearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+	if s.moduleAppearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
 		t.Fatal("Settings-03 live preview must start collapsed")
 	}
 
@@ -147,8 +147,8 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	ty := tintSlider.Bounds.Y + tintSlider.Bounds.H/2
 	startX := tintSlider.Bounds.X + tintSlider.Bounds.W*0.40
 	dragX := tintSlider.Bounds.X + tintSlider.Bounds.W*0.80
-	tt.Press(startX, ty)
-	tt.Move(dragX, ty)
+	tt.Press(ui.Point{X: startX, Y: ty}, 0)
+	tt.MoveTo(ui.Point{X: dragX, Y: ty})
 	tt.Frame()
 	if s.appearanceTint.IsSet() {
 		t.Fatalf("dragging global TintRow committed early: %+v", s.appearanceTint)
@@ -156,7 +156,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if s.Appearance.Tokens().DefaultTint.Percent(theme.DefaultTintAmount) < 70 {
 		t.Fatalf("global TintRow drag did not live-preview appearance tokens: %v", s.Appearance.Tokens().DefaultTint)
 	}
-	tt.Release(dragX, ty)
+	tt.Release(ui.Point{X: dragX, Y: ty})
 	tt.Frame()
 	if !s.appearanceTint.IsSet() || s.appearanceTint.Percent(theme.DefaultTintAmount) < 75 {
 		t.Fatalf("releasing global TintRow did not commit tint: %+v", s.appearanceTint)
@@ -189,24 +189,24 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if !tt.HasText("Follow UI theme") {
 		t.Fatal("Code syntax theme picker should display Follow UI theme by default")
 	}
-	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: codePickerGrp.Bounds.X + codePickerGrp.Bounds.W - 14, Y: codePickerGrp.Bounds.Y + codePickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "GitHub")
+	clickNodeCenter(t, tt, ui.RoleListItem, "GitHub")
 	if s.codeStyle != codeblock.CodeStyleGitHub || !tt.HasText("GitHub") {
 		t.Fatalf("code style did not update to GitHub via picker: %v", s.codeStyle)
 	}
 	codePickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Code syntax theme")
-	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: codePickerGrp.Bounds.X + codePickerGrp.Bounds.W - 14, Y: codePickerGrp.Bounds.Y + codePickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "Follow UI theme")
+	clickNodeCenter(t, tt, ui.RoleListItem, "Follow UI theme")
 	if s.codeStyle != codeblock.CodeStyleAuto {
 		t.Fatalf("selecting Follow UI theme from picker did not restore CodeStyleAuto: got %q", s.codeStyle)
 	}
 	// Select GitHub again so Restore defaults tests resetting non-default code style too.
 	codePickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Code syntax theme")
-	tt.ClickAt(codePickerGrp.Bounds.X+codePickerGrp.Bounds.W-14, codePickerGrp.Bounds.Y+codePickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: codePickerGrp.Bounds.X + codePickerGrp.Bounds.W - 14, Y: codePickerGrp.Bounds.Y + codePickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "GitHub")
+	clickNodeCenter(t, tt, ui.RoleListItem, "GitHub")
 	if s.codeStyle != codeblock.CodeStyleGitHub {
 		t.Fatalf("re-selecting GitHub failed: %q", s.codeStyle)
 	}
@@ -256,7 +256,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Reading font size slider")
 	}
-	tt.ClickAt(readSlider.Bounds.X+readSlider.Bounds.W*0.75, readSlider.Bounds.Y+readSlider.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: readSlider.Bounds.X + readSlider.Bounds.W*0.75, Y: readSlider.Bounds.Y + readSlider.Bounds.H/2})
 	tt.Frame()
 	if s.Appearance.Options.Typography.ReadingSize <= 16 {
 		t.Fatalf("clicking Reading font size slider did not set explicit reading size: %.1f", s.Appearance.Options.Typography.ReadingSize)
@@ -265,7 +265,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if !ok || followChip.Disabled {
 		t.Fatalf("Follow UI (16) chip should enable after manual reading size edit: ok=%v node=%+v", ok, followChip)
 	}
-	tt.ClickAt(followChip.Bounds.X+followChip.Bounds.W/2, followChip.Bounds.Y+followChip.Bounds.H/2)
+	tt.ClickAt(followChip.Bounds.Center())
 	tt.Frame()
 	if s.Appearance.Options.Typography.ReadingSize != 0 {
 		t.Fatalf("Follow UI chip did not reset ReadingSize to 0: %.1f", s.Appearance.Options.Typography.ReadingSize)
@@ -337,7 +337,11 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if !s.motionPolicy.NoBackgroundThrottle {
 		t.Fatal("turning off Background auto-throttle did not set NoBackgroundThrottle")
 	}
+	oldTheme := s.Appearance.Theme
 	clickNodeCenter(t, tt, ui.RoleRadio, "Brisk (300 ms)")
+	if s.Appearance.Theme == oldTheme || oldTheme.TooltipDelay != 0 {
+		t.Fatalf("changing tooltip delay overwrote the previous theme: %v", oldTheme.TooltipDelay)
+	}
 	if s.Appearance.Theme.TooltipDelay != 300*time.Millisecond {
 		t.Fatalf("TooltipDelay = %v, want 300ms", s.Appearance.Theme.TooltipDelay)
 	}
@@ -351,7 +355,7 @@ func TestAppearanceSettings03FullControlMatrixAndLiveEffects(t *testing.T) {
 	if !ok || restoreBtn.Disabled {
 		t.Fatalf("Restore defaults should be enabled after edits: ok=%v node=%+v", ok, restoreBtn)
 	}
-	tt.ClickAt(restoreBtn.Bounds.X+restoreBtn.Bounds.W/2, restoreBtn.Bounds.Y+restoreBtn.Bounds.H/2)
+	tt.ClickAt(restoreBtn.Bounds.Center())
 	tt.Frame()
 
 	opts := s.currentAppearanceOptions()
@@ -378,7 +382,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		s.ComponentsOnly = true
 		s.Browser.ModuleStageOnly = true
 		s.RestoreBrowserLocation("#components/Settings-03")
-		tt := ui.NewTesterWith(s.View, 1100, 1800, ui.TesterOptions{
+		tt := newGalleryTester(t, s.View, 1100, 1800, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true, ReduceTransparency: true},
 		})
 		tt.SetLocale("en")
@@ -398,7 +402,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Settings-01")
-		tt := ui.NewTesterWith(s.View, 1360, 900, ui.TesterOptions{
+		tt := newGalleryTester(t, s.View, 1360, 900, ui.TesterOptions{
 			Preferences: ui.Preferences{ReduceMotion: true},
 		})
 		tt.SetLocale("en")
@@ -451,11 +455,11 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Show"); ok {
 			t.Fatal("Appearance Drawer should pass HidePreview: true to SettingsPanel")
 		}
-		if s.drawerAppearanceSettings.PreviewScroll.MaxY != 0 {
-			t.Fatalf("SettingsPanel inside Drawer created a nested scroll container: MaxY=%g", s.drawerAppearanceSettings.PreviewScroll.MaxY)
+		if s.drawerAppearanceSettings.PreviewScroll.MaxY() != 0 {
+			t.Fatalf("SettingsPanel inside Drawer created a nested scroll container: MaxY=%g", s.drawerAppearanceSettings.PreviewScroll.MaxY())
 		}
-		if s.Browser.AppearanceDrawerScroll.MaxY <= 0 {
-			t.Fatalf("Appearance Drawer body did not own scrollable height: MaxY=%g", s.Browser.AppearanceDrawerScroll.MaxY)
+		if s.Browser.AppearanceDrawerScroll.MaxY() <= 0 {
+			t.Fatalf("Appearance Drawer body did not own scrollable height: MaxY=%g", s.Browser.AppearanceDrawerScroll.MaxY())
 		}
 
 		// Live theme mutation inside the Drawer updates s.Appearance immediately.
@@ -481,7 +485,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if !s.Browser.AppearanceDrawerOpen {
 			t.Fatal("could not reopen Appearance Drawer")
 		}
-		tt.ClickAt(120, 450)
+		tt.ClickAt(ui.Point{X: 120, Y: 450})
 		tt.Frame()
 		if s.Browser.AppearanceDrawerOpen {
 			t.Fatal("clicking subtle scrim did not close Appearance Drawer")
@@ -493,22 +497,22 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 		if got := catalogEntry(s.Page).Code; got != "Settings-03" {
 			t.Fatalf("Settings-03 route navigated to %q, want Settings-03", got)
 		}
-		if !s.appearanceSettings.PreviewPinned {
+		if !s.appearanceSettings.PreviewPinned.Peek() {
 			t.Fatal("Settings-03 PinnedStage should start pinned")
 		}
-		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
 			t.Fatal("Settings-03 live preview should start collapsed")
 		}
 		// Show expands live workbench preview in unbounded page flow (no nested inner pin/scroll); Hide collapses it back.
 		clickNodeCenter(t, tt, ui.RoleButton, "Show")
-		if !s.appearanceSettings.PreviewExpanded || !tt.HasText("Inspect tokens") || !tt.HasText("Workspace") {
+		if !s.appearanceSettings.PreviewExpanded.Peek() || !tt.HasText("Inspect tokens") || !tt.HasText("Workspace") {
 			t.Fatal("Show button did not expand live workbench preview")
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Unpin preview"); ok {
 			t.Fatal("Settings-03 gallery document page must not lock an inner PinnedStage viewport")
 		}
 		clickNodeCenter(t, tt, ui.RoleButton, "Hide")
-		if s.appearanceSettings.PreviewExpanded || tt.HasText("Inspect tokens") {
+		if s.appearanceSettings.PreviewExpanded.Peek() || tt.HasText("Inspect tokens") {
 			t.Fatal("Hide button did not collapse live workbench preview")
 		}
 	})
@@ -521,7 +525,7 @@ func TestAppearanceSettings03ReduceTransparencyLockTopBarJumpAndNarrowLayout(t *
 			s.ComponentsOnly = true
 			s.Browser.ModuleStageOnly = true
 			s.RestoreBrowserLocation("#components/Settings-03")
-			tt := ui.NewTesterWith(s.View, 390, 2600, ui.TesterOptions{
+			tt := newGalleryTester(t, s.View, 390, 2600, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
 			})
 			tt.SetLocale(locale)
@@ -544,7 +548,7 @@ func TestConversationFlushReadingWidthRegularWideFull(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTesterWith(s.View, 1440, 960, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1440, 960, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
@@ -630,27 +634,44 @@ func TestAppearanceSettings03GlobalCodeStyleAppliesOutsideSandbox(t *testing.T) 
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeBlock-01")
-	tt := ui.NewTesterWith(s.View, 1180, 900, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1180, 900, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
-	tt.Frame()
+	assertStyle := func(index int, want codeblock.CodeStyle) {
+		t.Helper()
+		d := s.CodeBlocks.Forms[index]
+		if d == nil || d.reader(index).ResolvedTheme() == nil {
+			t.Fatalf("CodeBlock-%02d has no mounted reader", index+1)
+		}
+		got := d.reader(index).ResolvedTheme().Background
+		if bg := codeblock.CodeThemeFor(s.Appearance.Theme, want).Background; got != bg {
+			t.Fatalf("CodeBlock-%02d background = %v, want %v for %q", index+1, got, bg, want)
+		}
+	}
+	assertStyle(0, codeblock.CodeStyleAuto)
 	autoPixels := append([]byte(nil), tt.Image().Pix...)
 
 	s.setCodeStyle(codeblock.CodeStyleDracula)
 	tt.Frame()
+	assertStyle(0, codeblock.CodeStyleDracula)
 	draculaPixels := append([]byte(nil), tt.Image().Pix...)
 	if bytes.Equal(autoPixels, draculaPixels) {
 		t.Fatal("changing global s.codeStyle did not update auto-styled CodeBlock-01 outside Settings-03")
 	}
 
-	// Explicit named-style demo CodeBlock-10 preserves its own theme instead of being overridden.
-	s.setCodeStyle(codeblock.CodeStyleAuto)
+	// Open the explicit example with the override active. Compare the two
+	// settings on this route so the sidebar reveal is outside the comparison.
 	s.RestoreBrowserLocation("#components/CodeBlock-10")
 	tt.Frame()
+	assertStyle(9, codeblock.CodeStyleClassic)
+	s.setCodeStyle(codeblock.CodeStyleAuto)
+	tt.Frame()
+	assertStyle(9, codeblock.CodeStyleClassic)
 	explicitAuto := append([]byte(nil), tt.Image().Pix...)
 	s.setCodeStyle(codeblock.CodeStyleDracula)
 	tt.Frame()
+	assertStyle(9, codeblock.CodeStyleClassic)
 	explicitAfter := append([]byte(nil), tt.Image().Pix...)
 	if !bytes.Equal(explicitAuto, explicitAfter) {
 		t.Fatal("global s.codeStyle unexpectedly overrode explicit-style CodeBlock-10 demo")
@@ -661,16 +682,15 @@ func TestReadingWidthCrossRouteSync(t *testing.T) {
 	s := New()
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
+	s.Browser.ModuleStageOnly = true
 	s.RestoreBrowserLocation("#components/Settings-03")
-	tt := ui.NewTesterWith(s.View, 1280, 2600, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1280, 2600, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
 	tt.Frame()
 
 	// 1. Change reading width in Settings-03 -> syncs standalone & module Composer-07.
-	s.Browser.ModuleStageOnly = true
-	tt.Frame()
 	clickNodeCenter(t, tt, ui.RoleRadio, "Wide (960)")
 	if s.effectiveReadingWidth() != "wide" ||
 		s.Composers.ConversationForm.stageWidthKey != "expanded" ||
@@ -697,8 +717,8 @@ func TestReadingWidthCrossRouteSync(t *testing.T) {
 
 	// 3. Return to Settings-03 -> Full is selected; open module Composer-07 and switch to Regular -> syncs back.
 	s.Browser.OriginalSizeOpen = false
-	s.RestoreBrowserLocation("#components/Settings-03")
 	s.Browser.ModuleStageOnly = true
+	s.RestoreBrowserLocation("#components/Settings-03")
 	tt.Frame()
 	if fullRadio, ok := tt.AccessByRole(ui.RoleRadio, "Full"); !ok || !fullRadio.Checked {
 		t.Fatalf("Settings-03 did not reflect Full set from Composer-07: ok=%v node=%+v", ok, fullRadio)
@@ -706,7 +726,6 @@ func TestReadingWidthCrossRouteSync(t *testing.T) {
 
 	// Render module conversation view directly and click Regular.
 	s.RestoreBrowserLocation("#components/Composer-07")
-	s.Browser.ModuleStageOnly = true
 	tt.Frame()
 	clickNodeCenter(t, tt, ui.RoleRadio, "Regular")
 	if s.effectiveReadingWidth() != "regular" ||
@@ -725,13 +744,13 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 
 	// Render standalone Settings-03 (ModuleStageOnly=false) with unpinned stage and scrolled to Section 2.
 	s.appearanceSettings = appearance.NewSettingsState()
-	s.appearanceSettings.PreviewPinned = false
-	s.appearanceSettings.AdvancedTypographyOpen = true
+	s.appearanceSettings.PreviewPinned.Set(false)
+	s.appearanceSettings.AdvancedTypographyOpen.Set(true)
 	s.moduleAppearanceSettings = appearance.NewSettingsState()
-	s.moduleAppearanceSettings.PreviewPinned = false
-	s.moduleAppearanceSettings.AdvancedTypographyOpen = true
+	s.moduleAppearanceSettings.PreviewPinned.Set(false)
+	s.moduleAppearanceSettings.AdvancedTypographyOpen.Set(true)
 
-	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
@@ -739,7 +758,7 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	// Scroll the bounded standalone PinnedStage body down so Dedicated reading font is within its viewport.
 	if pickerGrp, ok := tt.AccessByRole(ui.RoleGroup, "Dedicated reading font"); ok {
 		if pickerGrp.Bounds.Y > 600 {
-			s.appearanceSettings.PreviewScroll.Y = pickerGrp.Bounds.Y - 400
+			s.appearanceSettings.PreviewScroll.ScrollTo(0, pickerGrp.Bounds.Y-400)
 			tt.Frame()
 		}
 	}
@@ -749,14 +768,14 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Dedicated reading font picker on standalone route")
 	}
-	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pickerGrp.Bounds.X + pickerGrp.Bounds.W - 14, Y: pickerGrp.Bounds.Y + pickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "Custom font stack")
+	clickNodeCenter(t, tt, ui.RoleListItem, "Custom font stack")
 	customInput, ok := tt.AccessByRole(ui.RoleTextField, "Custom font stack")
 	if !ok {
 		t.Fatal("custom reading font input did not appear on standalone route")
 	}
-	tt.ClickAt(customInput.Bounds.X+customInput.Bounds.W/2, customInput.Bounds.Y+customInput.Bounds.H/2)
+	tt.ClickAt(customInput.Bounds.Center())
 	tt.Type("Newsreader, serif")
 	tt.Frame()
 	if s.currentAppearanceOptions().Typography.ReadingFont != "Newsreader, serif" {
@@ -764,21 +783,24 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 	}
 
 	// 2. Switch to module route: verify it automatically picks up Custom font stack, then change to Serif.
-	s.Browser.ModuleStageOnly = true
+	s.browserNavigateModule(browserModuleKey("布局、浮层与设置", "外观设置"))
 	tt.Frame()
+	if s.Mode != "module" {
+		t.Fatal("Appearance module did not open")
+	}
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Custom font stack"); !ok {
 		t.Fatal("module route did not synchronize Custom reading font from standalone route")
 	}
 	pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Dedicated reading font")
-	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pickerGrp.Bounds.X + pickerGrp.Bounds.W - 14, Y: pickerGrp.Bounds.Y + pickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "Serif reading stack")
+	clickNodeCenter(t, tt, ui.RoleListItem, "Serif reading stack")
 	if s.currentAppearanceOptions().Typography.ReadingFont != "Georgia, serif" {
 		t.Fatalf("shared ReadingFont after Serif = %q, want Georgia, serif", s.currentAppearanceOptions().Typography.ReadingFont)
 	}
 
 	// 3. Return to standalone route: must reflect Serif instead of stale Custom.
-	s.Browser.ModuleStageOnly = false
+	s.RestoreBrowserLocation("#components/Settings-03")
 	tt.Frame()
 	if _, stale := tt.AccessByRole(ui.RoleTextField, "Custom font stack"); stale {
 		t.Fatal("standalone route kept stale Custom reading font input after module route switched to Serif")
@@ -790,13 +812,13 @@ func TestCustomReadingFontCrossRouteSync(t *testing.T) {
 
 func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Settings-03")
 	s.appearanceSettings = appearance.NewSettingsState()
-	s.appearanceSettings.PreviewPinned = false
+	s.appearanceSettings.PreviewPinned.Set(false)
 
-	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
@@ -807,7 +829,7 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 		t.Fatal("missing Reading font size slider")
 	}
 	if readSlider.Bounds.Y > 600 {
-		s.appearanceSettings.PreviewScroll.Y = readSlider.Bounds.Y - 550
+		s.appearanceSettings.PreviewScroll.ScrollTo(0, readSlider.Bounds.Y-550)
 		tt.Frame()
 		readSlider, _ = tt.AccessByRole(ui.RoleSlider, "Reading font size")
 	}
@@ -815,8 +837,8 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 	// Press at default (~16 DIP) and drag to 18 DIP (center of 12..24 range).
 	startX := readSlider.Bounds.X + readSlider.Bounds.W/3
 	midX := readSlider.Bounds.X + readSlider.Bounds.W*0.5
-	tt.Press(startX, y)
-	tt.Move(midX, y)
+	tt.Press(ui.Point{X: startX, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: midX, Y: y})
 	tt.Frame()
 	initialStep := s.currentAppearanceOptions().Typography.ReadingSize
 	if initialStep <= 0 {
@@ -825,7 +847,7 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 	appAtStep := s.Appearance
 
 	// Drag by 1 pixel within the same integer step: Appearance must not rebuild.
-	tt.Move(midX+1, y)
+	tt.MoveTo(ui.Point{X: midX + 1, Y: y})
 	tt.Frame()
 	if s.currentAppearanceOptions().Typography.ReadingSize != initialStep {
 		t.Fatalf("1px micro-drag changed integer step: got %.1f want %.1f",
@@ -837,26 +859,26 @@ func TestAppearanceSettingsReadingSizeSliderGuardsSameIntegerStep(t *testing.T) 
 
 	// Drag to a different integer step: Appearance must update.
 	farX := readSlider.Bounds.X + readSlider.Bounds.W*0.85
-	tt.Move(farX, y)
+	tt.MoveTo(ui.Point{X: farX, Y: y})
 	tt.Frame()
 	if s.currentAppearanceOptions().Typography.ReadingSize == initialStep || s.Appearance == appAtStep {
 		t.Fatalf("dragging to a new integer step did not update Appearance: step=%.1f",
 			s.currentAppearanceOptions().Typography.ReadingSize)
 	}
-	tt.Release(farX, y)
+	tt.Release(ui.Point{X: farX, Y: y})
 	tt.Frame()
 }
 
 func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.ConfigureTypeface(galleryfont.Family)
 	s.RestoreBrowserLocation("#components/Settings-03")
 	s.appearanceSettings = appearance.NewSettingsState()
-	s.appearanceSettings.PreviewPinned = false
+	s.appearanceSettings.PreviewPinned.Set(false)
 
-	tt := ui.NewTesterWith(s.View, 1180, 3200, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1180, 3200, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
@@ -867,13 +889,13 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 		t.Fatal("missing Interface font picker")
 	}
 	if pickerGrp.Bounds.Y > 600 {
-		s.appearanceSettings.PreviewScroll.Y = pickerGrp.Bounds.Y - 550
+		s.appearanceSettings.PreviewScroll.ScrollTo(0, pickerGrp.Bounds.Y-550)
 		tt.Frame()
 		pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
 	}
-	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pickerGrp.Bounds.X + pickerGrp.Bounds.W - 14, Y: pickerGrp.Bounds.Y + pickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "Geist")
+	clickNodeCenter(t, tt, ui.RoleListItem, "Geist")
 
 	gotFont := s.Appearance.Tokens().Typography.UIFont
 	if !strings.HasPrefix(gotFont, "Geist,") ||
@@ -890,11 +912,60 @@ func TestAppearanceSettingsUIFontGeistPreservesCJKFallback(t *testing.T) {
 
 	// Switching back to System default clears UIFont override and restores host typeface.
 	pickerGrp, _ = tt.AccessByRole(ui.RoleGroup, "Interface font")
-	tt.ClickAt(pickerGrp.Bounds.X+pickerGrp.Bounds.W-14, pickerGrp.Bounds.Y+pickerGrp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: pickerGrp.Bounds.X + pickerGrp.Bounds.W - 14, Y: pickerGrp.Bounds.Y + pickerGrp.Bounds.H/2})
 	tt.Frame()
-	clickNodeCenter(t, tt, ui.RoleOption, "System default")
+	clickNodeCenter(t, tt, ui.RoleListItem, "System default")
 	if s.currentAppearanceOptions().Typography.UIFont != "" || s.Appearance.Theme.Font != galleryfont.Family {
 		t.Fatalf("System default did not restore host typeface: uiFont=%q themeFont=%q",
 			s.currentAppearanceOptions().Typography.UIFont, s.Appearance.Theme.Font)
+	}
+}
+
+func TestAppearanceDrawerRetainsScrollAfterWorkbench(t *testing.T) {
+	s := New()
+	s.ComponentsOnly = true
+	t.Cleanup(s.Close)
+	s.RestoreBrowserLocation("#components/Settings-01")
+	tt := newGalleryTester(t, s.View, 1360, 800, ui.TesterOptions{
+		Preferences: ui.Preferences{ReduceMotion: true},
+	})
+	tt.SetLocale("en")
+	tt.Frame()
+	open := func() ui.Rect {
+		t.Helper()
+		clickNodeCenter(t, tt, ui.RoleButton, "Appearance & Display")
+		drawer, ok := tt.AccessByRole(ui.RoleDialog, "Appearance & Display")
+		if !ok || !s.Browser.AppearanceDrawerOpen {
+			t.Fatal("appearance drawer did not open")
+		}
+		return drawer.Bounds
+	}
+	body := open()
+	tt.Wheel(body.Center(), 0, 240, false, 0)
+	tt.Advance(time.Second)
+	before := s.Browser.AppearanceDrawerScroll.Y()
+	if before <= 0 {
+		t.Fatal("wheel did not scroll the appearance drawer")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if s.Browser.AppearanceDrawerOpen {
+		t.Fatal("Escape did not close the appearance drawer")
+	}
+	s.openWorkbenchShowcase()
+	tt.Frame()
+	if s.Mode != "showcase" {
+		t.Fatal("workbench did not open")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Back to gallery"); ok {
+		mustClick(t, tt, "Back to gallery")
+	} else {
+		mustClick(t, tt, "Close")
+	}
+	tt.Frame()
+	open()
+	tt.Advance(time.Second)
+	if after := s.Browser.AppearanceDrawerScroll.Y(); after != before {
+		t.Fatalf("drawer offset changed from %g to %g after leaving and returning", before, after)
 	}
 }

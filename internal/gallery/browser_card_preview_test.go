@@ -10,7 +10,9 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,13 +20,16 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly, s.Mode = true, "catalog"
-	var entry CatalogEntry
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		theme.Adopt(c, s.Appearance)
-		if entry.LivePreview {
-			ui.Column(c.Key(entry.ID)).Fill().Background(browserCatalogSurface(theme.TokensOf(c))).
-				Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, entry) })
-		}
+	page := ui.NewSignal(-1)
+	tt := newGalleryTester(t, func() {
+		theme.AdoptAppearance(s.Appearance)
+		ui.DynamicOn(page.Get, func(index int) {
+			if index < 0 {
+				return
+			}
+			entry := catalogEntry(index)
+			ui.Column().Key(entry.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
+		})
 	}, 302, 184, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	for _, e := range Catalog() {
@@ -35,8 +40,8 @@ func TestCatalogCardPreviewBindings(t *testing.T) {
 		if !e.LivePreview {
 			continue
 		}
-		entry = e
-		tt.SetSize(302, int(catalogPreviewHeight(e)))
+		page.Set(e.Index)
+		tt.Resize(302, catalogPreviewHeight(e))
 		tt.Frame()
 		im := tt.Image()
 		bg := im.RGBAAt(0, 0)
@@ -75,15 +80,15 @@ func TestCatalogCardSelectionSurvivesFilteringAndDetail(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=Filter-01")
-	tt := ui.NewTesterWith(s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
-	click := func(role ui.Role, label string) {
+	click := func(role ui.AccessRole, label string) {
 		t.Helper()
 		node, ok := tt.AccessByRole(role, label)
 		if !ok {
 			t.Fatalf("%s: missing %q", s.BrowserLocation(), label)
 		}
-		tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: node.Bounds.X + node.Bounds.W/2, Y: node.Bounds.Y + node.Bounds.H/2})
 		tt.Advance(time.Second)
 	}
 	route := func(path string) { s.RestoreBrowserLocation(path); tt.Frame() }
@@ -102,11 +107,11 @@ func TestCatalogCardSelectionSurvivesFilteringAndDetail(t *testing.T) {
 
 	route("#components?q=Pagination-01")
 	click(ui.RoleButton, "Page 5")
-	if s.Paginations.Previews[0].Page != 5 || !tt.HasText("Showing items 41–50 of 60") {
+	if s.Paginations.Previews[0].Page.Peek() != 5 || !tt.HasText("Showing items 41–50 of 60") {
 		t.Fatal("directory pager did not advance its readout")
 	}
 	click(ui.RoleButton, "Open example")
-	if s.BrowserLocation() != "#components/Pagination-01?q=Pagination-01" || s.Paginations.Forms[0].Page != 2 {
+	if s.BrowserLocation() != "#components/Pagination-01?q=Pagination-01" || s.Paginations.Forms[0].Page.Peek() != 2 {
 		t.Fatal("detail pager inherited the card's page")
 	}
 	click(ui.RoleButton, "Page 3")
@@ -128,14 +133,14 @@ func TestCatalogCardSelectionSurvivesFilteringAndDetail(t *testing.T) {
 	if !ok {
 		t.Fatal("missing project chip before scrolling the card")
 	}
-	tt.Scroll(chip.Bounds.X+5, chip.Bounds.Y+5, 0, 160)
+	tt.Scroll(ui.Point{X: chip.Bounds.X + 5, Y: chip.Bounds.Y + 5}, 0, 160)
 	tt.Advance(time.Second)
 	mustClick(t, tt, "Clear all")
 	if len(s.Filters.Previews[0].Conditions) != 0 {
 		t.Fatal("could not clear wrapped conditions inside the card")
 	}
 	route("#components?q=Pagination-01")
-	if s.Paginations.Previews[0].Page != 5 || !tt.HasText("Showing items 41–50 of 60") {
+	if s.Paginations.Previews[0].Page.Peek() != 5 || !tt.HasText("Showing items 41–50 of 60") {
 		t.Fatal("returning to the directory pager lost its page")
 	}
 }
@@ -145,7 +150,7 @@ func TestMessageRailCardSelectionFollowsLocale(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=MessageNavigation-02")
-	tt := ui.NewTesterWith(s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 880, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 
 	chapter := galleryText("en", "messageNavChapter1")
@@ -202,15 +207,10 @@ func TestSpeechBubble04CardPreviewRendersAttachment(t *testing.T) {
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode}))
 			s.RestoreBrowserLocation("#components?q=attachment")
-			var previewRect ui.Rect
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				s.View(c)
-				if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
-					previewRect = h.preview.Bounds(c)
-				}
-			}, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduce}})
+			tt := newGalleryTester(t, s.View, float32(tc.width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduce}})
 			tt.SetLocale("en")
 			tt.Frame()
+			previewRect := s.Browser.CatalogCardHandles[entry.Index].preview.Bounds()
 			pdfRect, pdfOK := tt.Find("design-spec.pdf")
 			sizeRect, sizeOK := tt.Find("1.8 MB")
 			metaRect, metaOK := tt.Find("You · 10:42")
@@ -244,11 +244,11 @@ func TestSpeechBubbleAndMenuCardPreviewsDifferentiated(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly, s.Mode = true, "catalog"
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			theme.Adopt(c, s.Appearance)
-			ui.Column(c.Key(entry.ID)).Fill().Background(browserCatalogSurface(theme.TokensOf(c))).
-				Clip().Padding(catalogPreviewInset).Center().Children(func() { s.browserPreview(c, entry) })
-		}, 302, int(catalogPreviewHeight(entry)), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := newGalleryTester(t, func() {
+			theme.AdoptAppearance(s.Appearance)
+			ui.Watch(ui.Current().Locale, func(locale, _ string) { s.locale = locale })
+			ui.Column().Key(entry.ID).Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(theme.Color(func(t *theme.Tokens) style.Color { return browserCatalogSurface(*t) })), style.Overflow(style.Clip), style.Padding(catalogPreviewInset), style.Align(style.Center), style.Justify(style.Center)).Children(func() { s.browserPreview(entry) })
+		}, 302, catalogPreviewHeight(entry), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
 		im := tt.Image()
@@ -330,7 +330,7 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 			s.ComponentsOnly = true
 			s.Mode = "catalog"
 			s.Category = tc.category
-			tt := ui.NewTesterWith(s.View, 1440, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 			tt.Frame()
@@ -378,7 +378,7 @@ func TestSingleItemFamiliesMergedWithoutViewAllOne(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TextMotion-01")
-	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	if tt.HasText("View all 1") {
@@ -456,7 +456,7 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
 			if code == "TableOfContents-01" && !tt.HasText(galleryText("en", "tocTitle")) {
@@ -466,6 +466,38 @@ func TestTargetComponentsHaveNoChineseLeakInEnglish(t *testing.T) {
 				if hasCJK(txt) && !allowedSample(code, txt) {
 					t.Errorf("%s leaked Chinese text in English mode: %q", code, txt)
 				}
+			}
+		})
+	}
+}
+
+func TestCatalogCodeStyleFollowsWindowWithoutReplacingReader(t *testing.T) {
+	for _, index := range []int{0, 9} {
+		entry := codeBlockCatalogEntry(index)
+		t.Run(entry.ID, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly, s.Mode = true, "catalog"
+			mounts := 0
+			tt := newGalleryTester(t, func() {
+				mounts++
+				s.bindWindow()
+				s.browserPreview(entry)
+			}, 680, 480, ui.TesterOptions{ReduceMotion: true})
+			d := s.CodeBlocks.Previews[index]
+			reader := d.reader(index)
+			initial := d.Style.Peek()
+			before := slices.Clone(tt.Image().Pix)
+			s.setCodeStyle(codeblock.CodeStyleDracula)
+			tt.Frame()
+			changed := !slices.Equal(before, tt.Image().Pix)
+			if changed != (index == 0) || index == 0 && d.Style.Peek() != string(codeblock.CodeStyleDracula) || index == 9 && d.Style.Peek() != initial {
+				t.Fatalf("unexpected style change: initial=%q current=%q pixels changed=%v", initial, d.Style.Peek(), changed)
+			}
+			s.setCodeStyle(codeblock.CodeStyleAuto)
+			tt.Frame()
+			if d.Style.Peek() != initial || d.reader(index) != reader || mounts != 1 || !slices.Equal(before, tt.Image().Pix) {
+				t.Fatalf("reset replaced the native reader or lost its palette: mounts=%d style=%q", mounts, d.Style.Peek())
 			}
 		})
 	}

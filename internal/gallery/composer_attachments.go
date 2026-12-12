@@ -11,6 +11,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -18,7 +19,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
@@ -163,14 +163,16 @@ type composerAttachmentsDemo struct {
 	Files         *dropzone.State
 	Tree          filetree.State
 	Viewer        imageviewer.State
-	ThresholdKey  string
-	InlineAnchors bool
+	ThresholdKey  *ui.Signal[string]
+	InlineAnchors *ui.Signal[bool]
 	CaptureCount  int
 	LastAction    string
 	LastEvent     composer.SubmitEvent
 	Seeded        bool
+	receipt       *ui.Signal[int]
 	SeededLocale  string
 	SeededText    string
+	seedCurrent   bool
 }
 
 func composerAttachmentsSeedTree() []*filetree.FileNode {
@@ -246,8 +248,9 @@ func replaceSeedAnchor(st *composer.State, placeholder, id, category, label, tok
 func (d *composerAttachmentsDemo) seed(locale string) {
 	if !d.Seeded {
 		d.Seeded = true
-		d.ThresholdKey = "default"
-		d.InlineAnchors = true
+		d.receipt = ui.NewSignal(0)
+		d.ThresholdKey = ui.NewSignal("default")
+		d.InlineAnchors = ui.NewSignal(true)
 		if d.Files == nil {
 			d.Files = dropzone.NewState()
 		}
@@ -256,7 +259,8 @@ func (d *composerAttachmentsDemo) seed(locale string) {
 		d.resetAttachments(locale)
 		return
 	}
-	if locale != "" && d.SeededLocale != locale && d.LastAction == "" && d.Composer.Text == d.SeededText {
+	if d.seedCurrent && locale != "" && d.SeededLocale != locale && d.LastAction == "" &&
+		d.Composer.Text == d.SeededText && !d.Files.PendingAsync() {
 		d.resetAttachments(locale)
 	}
 }
@@ -278,7 +282,7 @@ func (d *composerAttachmentsDemo) resetAttachments(locale string) {
 	}})
 	snip := d.Composer.AddPastedSnippet(composerAttachmentsInitialLog)
 
-	if d.InlineAnchors {
+	if d.InlineAnchors.Peek() {
 		const (
 			imgMark   = "\x00img\x00"
 			fileMark  = "\x00file\x00"
@@ -304,9 +308,16 @@ func (d *composerAttachmentsDemo) resetAttachments(locale string) {
 	}
 	d.SeededLocale = locale
 	d.SeededText = d.Composer.Text
+	d.seedCurrent = true
+}
+
+func (d *composerAttachmentsDemo) attachmentsChanged() {
+	d.seedCurrent = false
+	d.receipt.Notify()
 }
 
 func (d *composerAttachmentsDemo) close() {
+	d.LastEvent = composer.SubmitEvent{}
 	d.Composer.Close()
 	if d.Files != nil {
 		d.Files.Close()
@@ -316,7 +327,7 @@ func (d *composerAttachmentsDemo) close() {
 }
 
 func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
-	switch d.ThresholdKey {
+	switch d.ThresholdKey.Get() {
 	case "compact":
 		return 120, 4
 	case "off":
@@ -326,7 +337,8 @@ func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
 	}
 }
 
-func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compactPreview bool, onEditor func(ui.Element)) {
+func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, onEditor func(*ui.TextAreaElement)) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.seed(locale)
 
@@ -334,55 +346,67 @@ func renderComposerAttachments(c *ui.Context, d *composerAttachmentsDemo, compac
 	if compactPreview {
 		minLines, maxLines = 1, 2
 	}
-	charThreshold, lineThreshold := d.thresholds()
-
 	renderComposerCard := func() {
-		c.Key("composer-attachments")
-		composer.Composer(c, &d.Composer, composer.Options{
-			Placeholder:   composerAttachmentsCopy(locale, "Placeholder"),
-			MinLines:      minLines,
-			MaxLines:      maxLines,
-			DisableExpand: compactPreview,
-			OnEditor:      onEditor,
-			Attachments: composer.AttachmentOptions{
-				Enabled:                  true,
-				Files:                    d.Files,
-				ImageViewer:              &d.Viewer,
-				LongPasteThreshold:       charThreshold,
-				LongPasteLineThreshold:   lineThreshold,
-				DisableLongPasteCollapse: d.ThresholdKey == "off",
-				InlineAnchors:            d.InlineAnchors,
-			},
-			OnSubmit: func(ev composer.SubmitEvent) {
-				d.LastAction = "submitted"
-				d.LastEvent = ev
-				d.Composer.ClearDraft()
-				d.Files.Clear()
-			},
-		})
+		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
+			charThreshold, lineThreshold := d.thresholds()
+			return composer.Options{
+				Placeholder:   composerAttachmentsCopy(locale, "Placeholder"),
+				MinLines:      minLines,
+				MaxLines:      maxLines,
+				DisableExpand: compactPreview,
+				OnEditor:      onEditor,
+				DraftBox:      composer.DraftBoxOptions{OnSlotChange: func(int) { d.attachmentsChanged() }},
+				Attachments: composer.AttachmentOptions{
+					Enabled:                  true,
+					Files:                    d.Files,
+					OnAttachmentsChange:      d.attachmentsChanged,
+					ImageViewer:              &d.Viewer,
+					LongPasteThreshold:       charThreshold,
+					LongPasteLineThreshold:   lineThreshold,
+					DisableLongPasteCollapse: d.ThresholdKey.Get() == "off",
+					InlineAnchors:            d.InlineAnchors.Get(),
+				},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					defer d.receipt.Notify()
+					d.LastAction = "submitted"
+					// The receipt only uses line counts from the pasted cards.
+					summary := make([]composer.PastedSnippet, len(ev.PastedSnippets))
+					for i, sn := range ev.PastedSnippets {
+						summary[i].LineCount = sn.LineCount
+					}
+					d.LastEvent = composer.SubmitEvent{
+						Text: ev.Text, References: ev.References,
+						Attachments: ev.Attachments, PastedSnippets: summary,
+					}
+					d.Composer.ClearDraft()
+					d.Files.Clear()
+				},
+			}
+		}}).Key("composer-attachments")
 	}
 
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth)
+	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(composerAttachmentsWidth))
 	stage.Children(renderComposerCard)
 }
 
-func renderComposerAttachmentsFileTree(c *ui.Context, d *composerAttachmentsDemo, height float32) {
+func renderComposerAttachmentsFileTree(d *composerAttachmentsDemo, height func() float32) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.seed(locale)
-	c.Key("composer-attachments-tree-pane")
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-		ui.Text(c, composerAttachmentsCopy(locale, "TreeDragHint")).
-			FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).FillWidth().MinWidth(0)
-		c.Key("composer-attachments-filetree")
-		filetree.FileTree(c, &d.Tree, filetree.Options{
+
+	ui.Column().Key("composer-attachments-tree-pane").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+		ui.Text(composerAttachmentsCopy(locale, "TreeDragHint")).
+			Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.Width(style.Fill), style.MinWidth(0))
+
+		filetree.FileTree(&d.Tree, filetree.Options{
 			Label:             composerAttachmentsCopy(locale, "TreeLabel"),
-			Height:            height,
+			HeightFunc:        height,
 			FitContent:        true,
 			HideHeader:        true,
 			Multiple:          true,
 			ReadOnly:          true,
 			AllowExternalDrag: true,
-		})
+		}).Key("composer-attachments-filetree")
 	})
 }
 
@@ -435,15 +459,14 @@ func (d *composerAttachmentsDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer, ui/dropzone, ui/filetree, ui/imageviewer.
 // Enable AllowExternalDrag on FileTree so dragging files or folders into Composer
 // inserts structured @ references with full FileRef metadata in SubmitEvent.References.
-c.Key("workspace-tree")
-filetree.FileTree(c, &m.Tree, filetree.Options{
+
+filetree.FileTree(&m.Tree, filetree.Options{
     Multiple:          true,
     ReadOnly:          true,
     AllowExternalDrag: true,
-})
+}).Key("workspace-tree")
 
-c.Key("chat-composer")
-composer.Composer(c, &m.Composer, composer.Options{
+composer.Composer(&m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{
         Enabled:       true,
         Files:         m.Files,
@@ -457,7 +480,7 @@ composer.Composer(c, &m.Composer, composer.Options{
         m.Composer.ClearDraft()
         m.Files.Clear()
     },
-})`
+}).Key("chat-composer")`
 }
 
 func (s *State) composerAttachmentsSections() documentDetail {
@@ -471,73 +494,89 @@ func (s *State) composerAttachmentsSections() documentDetail {
 			ID:              "usage",
 			Title:           composerAttachmentsCopy(s.locale, "Title"),
 			OriginalSizeKey: "composer-original-size",
-			Preview: func(c *ui.Context, _ float32) {
-				winW, _ := c.Size()
-				if winW >= 960 {
-					ui.Row(c).FillWidth().MinWidth(0).MaxWidth(940).AlignItems(ui.Start).Gap(14).Children(func() {
-						ui.Box(c).Width(236).Shrink(0).Children(func() {
-							renderComposerAttachmentsFileTree(c, d, 200)
-						})
-						ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-							renderComposerAttachments(c, d, false, nil)
+			Preview: func(_ float32) {
+				c := ui.Current()
+
+				wide := ui.NewMemo(func() bool { return c.Size().Get().Width >= 960 })
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
+					if wide.Get() {
+						return style.Of(style.Direction(style.Horizontal), style.MaxWidth(940), style.Align(style.Start), style.Gap(14))
+					}
+					return style.Of(style.MaxWidth(composerAttachmentsWidth), style.Gap(10))
+				})).Children(func() {
+					ui.Column().Style(style.NoShrink(true), style.Dynamic(func() style.Attr {
+						if wide.Get() {
+							return style.Width(236)
+						}
+						return style.Width(style.Fill)
+					})).Children(func() {
+						renderComposerAttachmentsFileTree(d, func() float32 {
+							if wide.Get() {
+								return 200
+							}
+							return 148
 						})
 					})
-				} else {
-					ui.Column(c).FillWidth().MinWidth(0).MaxWidth(composerAttachmentsWidth).Gap(10).Children(func() {
-						renderComposerAttachmentsFileTree(c, d, 148)
-						renderComposerAttachments(c, d, false, nil)
-					})
-				}
+					ui.Column().Style(style.MinWidth(0), style.Dynamic(func() style.Attr {
+						if wide.Get() {
+							return style.Grow(1)
+						}
+						return style.Width(style.Fill)
+					})).Children(func() { renderComposerAttachments(d, false, nil) })
+				})
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				c.Key("attachment-actions")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, composerAttachmentsCopy(locale, "ActionsLabel")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-						c.Key("insert-image")
-						button.Button(c, composerAttachmentsCopy(locale, "InsertImage"), button.Options{
+
+				ui.Column().Key("attachment-actions").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.Text(composerAttachmentsCopy(locale, "ActionsLabel")).
+						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(6)).Children(func() {
+						composerAction(button.Button(composerAttachmentsCopy(locale, "InsertImage"), button.Options{
 							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
+						}).Key("insert-image"), func() {
+							defer d.receipt.Notify()
 							d.CaptureCount++
 							name := fmt.Sprintf("capture-%02d.png", d.CaptureCount)
-							if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors {
+							if item, ok := d.Files.AddPNGBytes(name, composerAttachmentsChartPNG()); ok && d.InlineAnchors.Get() {
 								d.Composer.QueueAttachmentAnchor(item.ID, "image", item.Name)
 							}
 						})
 
-						c.Key("insert-log")
-						button.Button(c, composerAttachmentsCopy(locale, "InsertLog"), button.Options{
+						composerAction(button.Button(composerAttachmentsCopy(locale, "InsertLog"), button.Options{
 							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
+						}).Key("insert-log"), func() {
+							defer d.attachmentsChanged()
 							sn := d.Composer.AddPastedSnippet(composerAttachmentsExtraLog)
-							if d.InlineAnchors {
+							if d.InlineAnchors.Peek() {
 								d.Composer.QueueAttachmentAnchor(sn.ID, "paste", sn.Preview)
 							}
 						})
 
-						c.Key("reset-attachments")
-						button.Button(c, composerAttachmentsCopy(locale, "Reset"), button.Options{
+						composerAction(button.Button(composerAttachmentsCopy(locale, "Reset"), button.Options{
 							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
+						}).Key("reset-attachments"), func() {
+							defer d.receipt.Notify()
 							d.LastAction = ""
+							d.LastEvent = composer.SubmitEvent{}
 							d.resetAttachments(locale)
 						})
 
-						c.Key("clear-attachments")
-						button.Button(c, composerAttachmentsCopy(locale, "Clear"), button.Options{
+						composerAction(button.Button(composerAttachmentsCopy(locale, "Clear"), button.Options{
 							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
+						}).Key("clear-attachments"), func() {
+							defer d.receipt.Notify()
 							d.Composer.ClearAttachments(d.Files)
 							d.CaptureCount = 0
 						})
 
-						c.Key("clear-all")
-						button.Button(c, composerAttachmentsCopy(locale, "ClearAll"), button.Options{
+						composerAction(button.Button(composerAttachmentsCopy(locale, "ClearAll"), button.Options{
 							Style: button.Style{Size: button.Small},
-						}).OnClick(func() {
+						}).Key("clear-all"), func() {
+							defer d.receipt.Notify()
 							d.LastAction = ""
+							d.LastEvent = composer.SubmitEvent{}
 							d.Composer.ClearDraft()
 							d.Files.Clear()
 							d.CaptureCount = 0
@@ -545,33 +584,33 @@ func (s *State) composerAttachmentsSections() documentDetail {
 					})
 				})
 
-				c.Key("inline-anchors-toggle")
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					toggle.Switch(c, &d.InlineAnchors, toggle.SwitchOptions{
+				ui.Row().Key("inline-anchors-toggle").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					toggle.Switch(d.InlineAnchors, toggle.SwitchOptions{
 						Label: composerAttachmentsCopy(locale, "AnchorToggle"),
 					})
-					ui.Text(c, composerAttachmentsCopy(locale, "AnchorToggle")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+
+					ui.Text(composerAttachmentsCopy(locale, "AnchorToggle")).
+						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				})
 
-				c.Key("threshold-mode")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, composerAttachmentsCopy(locale, "ThresholdLabel")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.ThresholdKey, []segmented.SegmentOption{
+				ui.Column().Key("threshold-mode").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.Text(composerAttachmentsCopy(locale, "ThresholdLabel")).
+						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+					segmented.Segmented(d.ThresholdKey, []segmented.SegmentOption{
 						{ID: "default", Label: composerAttachmentsCopy(locale, "ThresholdDefault")},
 						{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
 						{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
 					}, segmented.Options{
-						Label:    composerAttachmentsCopy(locale, "ThresholdLabel"),
-						Size:     button.Small,
-						OnChange: func(string) { c.After(0) },
+						Label: composerAttachmentsCopy(locale, "ThresholdLabel"),
+						Size:  button.Small,
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				ui.Text(c, d.feedback(c.Locale())).
-					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			Feedback: func() {
+				c := ui.Current()
+
+				ui.Text(func() string { d.receipt.Get(); return d.feedback(c.Locale()) }).
+					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: d.source(),
@@ -595,8 +634,8 @@ func composerAttachmentsCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.composerAttachmentsSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.composerAttachmentsSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.composerAttachmentsSections(), d.ContentWidth)
 		},
 	}
 }

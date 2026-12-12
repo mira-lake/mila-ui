@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -23,35 +25,34 @@ var actionClusterIDs = [...]string{
 
 type actionClusterDemo struct {
 	// Form 0: centered fan & interactive parameter bench.
-	FanOpen      bool
-	LayoutKey    string
-	SizeKey      string
-	ShowShortcut bool
-	HoverOpen    bool
-	ReduceMotion bool
-	FanLast      string
-	FanCount     int
+	FanOpen      *ui.Signal[bool]
+	LayoutKey    *ui.Signal[string]
+	SizeKey      *ui.Signal[string]
+	ShowShortcut *ui.Signal[bool]
+	HoverOpen    *ui.Signal[bool]
+	ReduceMotion *ui.Signal[bool]
+	FanLast      *ui.Signal[string]
+	FanCount     *ui.Signal[int]
 
 	// Form 1: bottom-right 90-degree corner cluster.
-	CornerOpen     bool
-	HoldWasPressed bool
-	NoteVisible    bool
-	TermVisible    bool
-	TaskCount      int
-	CornerLast     string
+	CornerOpen  *ui.Signal[bool]
+	NoteVisible *ui.Signal[bool]
+	TermVisible *ui.Signal[bool]
+	TaskCount   *ui.Signal[int]
+	CornerLast  *ui.Signal[string]
 
 	// Form 2: fixed top-right vertical stack + floating guard bot rail.
-	HeaderOpen     bool
-	CompactContext bool
-	WarmRefresh    bool
-	KeepAlive      bool
-	HeaderLast     string
+	HeaderOpen     *ui.Signal[bool]
+	CompactContext *ui.Signal[bool]
+	WarmRefresh    *ui.Signal[bool]
+	KeepAlive      *ui.Signal[bool]
+	HeaderLast     *ui.Signal[string]
 
-	BotOpen    bool
-	BotBuildOn bool
-	BotTestOn  bool
-	BotAlertOn bool
-	BotLast    string
+	BotOpen    *ui.Signal[bool]
+	BotBuildOn *ui.Signal[bool]
+	BotTestOn  *ui.Signal[bool]
+	BotAlertOn *ui.Signal[bool]
+	BotLast    *ui.Signal[string]
 	code       exampleCodeCache[actionClusterCodeKey]
 }
 
@@ -71,13 +72,29 @@ type actionClusterFamily struct {
 func newActionClusterFamily() actionClusterFamily {
 	makeBase := func() actionClusterDemo {
 		return actionClusterDemo{
-			LayoutKey:      "fan-up",
-			SizeKey:        "medium",
-			ShowShortcut:   false,
-			TaskCount:      2,
-			CompactContext: true,
-			BotBuildOn:     true,
-			BotAlertOn:     true,
+			FanOpen:        ui.NewSignal(false),
+			LayoutKey:      ui.NewSignal("fan-up"),
+			SizeKey:        ui.NewSignal("medium"),
+			ShowShortcut:   ui.NewSignal(false),
+			HoverOpen:      ui.NewSignal(false),
+			ReduceMotion:   ui.NewSignal(false),
+			FanLast:        ui.NewSignal(""),
+			FanCount:       ui.NewSignal(0),
+			CornerOpen:     ui.NewSignal(false),
+			NoteVisible:    ui.NewSignal(false),
+			TermVisible:    ui.NewSignal(false),
+			TaskCount:      ui.NewSignal(2),
+			CornerLast:     ui.NewSignal(""),
+			HeaderOpen:     ui.NewSignal(false),
+			CompactContext: ui.NewSignal(true),
+			WarmRefresh:    ui.NewSignal(false),
+			KeepAlive:      ui.NewSignal(false),
+			HeaderLast:     ui.NewSignal(""),
+			BotOpen:        ui.NewSignal(false),
+			BotBuildOn:     ui.NewSignal(true),
+			BotTestOn:      ui.NewSignal(false),
+			BotAlertOn:     ui.NewSignal(true),
+			BotLast:        ui.NewSignal(""),
 		}
 	}
 	var fam actionClusterFamily
@@ -179,19 +196,19 @@ func actionClusterSizeGoName(key string) string {
 	}
 }
 
-func renderActionClusterPreview(c *ui.Context, index int) {
-	tok := theme.TokensFor(c.Theme())
-	surface := tok.Surface.Overlay
-	border := tok.Border.Floating
-	if tok.Mode == theme.AppearanceBlack {
-		surface = tok.Surface.Canvas
-		border = tok.Border.Control
-	}
-	triggerBorder := tok.Border.Control
-	triggerInk := tok.Text.Primary
-	box := ui.Box(c).FillWidth().Height(84).Radius(theme.TokensOf(c).Radius.Control).
-		Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
+func renderActionClusterPreview(index int) {
+	tokens := theme.TokensOf()
+	box := ui.Box().Style(style.Width(style.Fill), style.Height(84), style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Inset), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
+	}))
 	box.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		tok := theme.TokensPtrFor(p.Theme())
+		surface, border := tok.Surface.Overlay, tok.Border.Floating
+		if tok.Mode == theme.AppearanceBlack {
+			surface, border = tok.Surface.Canvas, tok.Border.Control
+		}
+		triggerBorder, triggerInk := tok.Border.Control, tok.Text.Primary
 		cx := r.X + r.W*0.5
 		cy := r.Y + r.H*0.5
 		var trigger [2]float32
@@ -238,144 +255,182 @@ func renderActionClusterPreview(c *ui.Context, index int) {
 	})
 }
 
-func renderActionClusterFan(c *ui.Context, d *actionClusterDemo) {
-	tok := theme.TokensFor(c.Theme())
+func clusterTypography(role theme.TextRole, ink func(*theme.Tokens) style.Color) style.Attr {
+	tokens := theme.TokensOf()
+	return style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		return style.Of(tok.Typography.Attr(role), style.TextColor(ink(tok)))
+	})
+}
+
+func clusterCaption() style.Attr {
+	return clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Text.Muted })
+}
+
+func clusterCounter() style.Attr {
+	tokens := theme.TokensOf()
+	return style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		return style.Of(tok.Typography.Attr(theme.TextCaption), style.Font(tok.Typography.MonoFont), style.TextColor(tok.Text.Primary))
+	})
+}
+
+func clusterHeading(locale, title, hint string) {
+	ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+		ui.Text(actionClusterCopy(locale, title)).Style(clusterTypography(theme.TextLabel, func(t *theme.Tokens) style.Color { return t.Text.Primary }), style.FontWeight(600))
+		ui.Text(actionClusterCopy(locale, hint)).Style(clusterCaption())
+	})
+}
+
+func clusterLastAction(locale string, last *ui.Signal[string], textStyle style.Attr) {
+	ui.Text(func() string {
+		return fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, last.Get()))
+	}).Style(textStyle).Hidden(func() bool { return last.Get() == "" })
+}
+
+func renderActionClusterFan(d *actionClusterDemo) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
 	locale := c.Locale()
 
 	sc := func(k string) string {
-		if d.ShowShortcut {
+		if d.ShowShortcut.Get() {
 			return k
 		}
 		return ""
 	}
-	items := []actioncluster.Item{
-		{ID: "new-file", Label: actionClusterCopy(locale, "ActNewFile"), Icon: icons.FilePlus(), Shortcut: sc("1")},
-		{ID: "add-image", Label: actionClusterCopy(locale, "ActAddImage"), Icon: icons.Image(), Shortcut: sc("2")},
-		{ID: "new-folder", Label: actionClusterCopy(locale, "ActNewFolder"), Icon: icons.FolderPlus(), Shortcut: sc("3")},
+	items := func() []actioncluster.Item {
+		return []actioncluster.Item{
+			{ID: "new-file", Label: actionClusterCopy(locale, "ActNewFile"), Icon: icons.FilePlus(), Shortcut: sc("1")},
+			{ID: "add-image", Label: actionClusterCopy(locale, "ActAddImage"), Icon: icons.Image(), Shortcut: sc("2")},
+			{ID: "new-folder", Label: actionClusterCopy(locale, "ActNewFolder"), Icon: icons.FolderPlus(), Shortcut: sc("3")},
+		}
 	}
 
-	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		stage := tok.ApplyInset(ui.Box(c.Key("fan-stage")).FillWidth().Height(252)).Center()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		stage := ui.Box().Key("fan-stage").Style(style.Width(style.Fill), style.Height(252), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() })).Style(style.Align(style.Center), style.Justify(style.Center))
 		stage.Children(func() {
-			c.Key("fan-cluster")
-			actioncluster.Cluster(c, &d.FanOpen, items, actioncluster.Options{
-				Label:        actionClusterCopy(locale, "OpenQuick"),
-				CloseLabel:   actionClusterCopy(locale, "CloseQuick"),
-				Layout:       actionClusterLayoutValue(d.LayoutKey),
-				Size:         actionClusterSizeValue(d.SizeKey),
-				HoverOpen:    d.HoverOpen,
-				ReduceMotion: d.ReduceMotion,
+			actioncluster.Cluster(d.FanOpen, items, actioncluster.Options{
+				Label:            actionClusterCopy(locale, "OpenQuick"),
+				CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
+				LayoutFunc:       func() actioncluster.Layout { return actionClusterLayoutValue(d.LayoutKey.Get()) },
+				SizeFunc:         func() actioncluster.Size { return actionClusterSizeValue(d.SizeKey.Get()) },
+				HoverOpenFunc:    d.HoverOpen.Get,
+				ReduceMotionFunc: d.ReduceMotion.Get,
 
 				OnSelect: func(id string) {
-					d.FanCount++
-					d.FanLast = id
+					d.FanCount.Set(d.FanCount.Peek() + 1)
+					d.FanLast.Set(id)
 				},
 			})
 		})
 
-		status := actionClusterCopy(locale, "FanIdle")
-		if d.FanCount > 0 {
-			status = fmt.Sprintf("%s: %s (%d)", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.FanLast), d.FanCount)
-		}
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Gap(8).Children(func() {
-			theme.TokensOf(c).Typography.Apply(ui.Text(c, status), theme.TextCaption).TextColor(tok.Text.Secondary)
-			c.Key("fan-toggle")
-			toggleLabel := actionClusterCopy(locale, "ExpandBtn")
-			if d.FanOpen {
-				toggleLabel = actionClusterCopy(locale, "CollapseBtn")
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Wrap(true), style.Gap(8)).Children(func() {
+			ui.Text(func() string {
+				if d.FanCount.Get() == 0 {
+					return actionClusterCopy(locale, "FanIdle")
+				}
+				return fmt.Sprintf("%s: %s (%d)", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.FanLast.Get()), d.FanCount.Get())
+			}).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+			toggleLabel := func() string {
+				if d.FanOpen.Get() {
+					return actionClusterCopy(locale, "CollapseBtn")
+				}
+				return actionClusterCopy(locale, "ExpandBtn")
 			}
-			button.Button(c, toggleLabel, button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.ReduceMotion},
+			button.Button(toggleLabel, button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
 			}).OnClick(func() {
-				d.FanOpen = !d.FanOpen
+				d.FanOpen.Set(!d.FanOpen.Peek())
 			})
 		})
 	})
 }
 
-func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo) {
-	tok := theme.TokensFor(c.Theme())
+func renderActionClusterCorner(d *actionClusterDemo) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
 	locale := c.Locale()
 
-	items := []actioncluster.Item{
-		{
-			ID:       "quick-note",
-			Label:    actionClusterCopy(locale, "CornerNote"),
-			Icon:     icons.StickyNote(),
-			Shortcut: "1",
-			Active:   d.NoteVisible,
-			OnAction: func() { d.NoteVisible = !d.NoteVisible },
-		},
-		{
-			ID:       "open-terminal",
-			Label:    actionClusterCopy(locale, "CornerTerm"),
-			Icon:     icons.Terminal(),
-			Shortcut: "2",
-			Active:   d.TermVisible,
-			OnAction: func() { d.TermVisible = !d.TermVisible },
-		},
-		{
-			ID:       "add-task",
-			Label:    actionClusterCopy(locale, "CornerTask"),
-			Icon:     icons.ListPlus(),
-			Shortcut: "3",
-			OnAction: func() { d.TaskCount++ },
-		},
+	items := func() []actioncluster.Item {
+		return []actioncluster.Item{
+			{
+				ID:       "quick-note",
+				Label:    actionClusterCopy(locale, "CornerNote"),
+				Icon:     icons.StickyNote(),
+				Shortcut: "1",
+				Active:   d.NoteVisible.Get(),
+				OnAction: func() { d.NoteVisible.Set(!d.NoteVisible.Peek()) },
+			},
+			{
+				ID:       "open-terminal",
+				Label:    actionClusterCopy(locale, "CornerTerm"),
+				Icon:     icons.Terminal(),
+				Shortcut: "2",
+				Active:   d.TermVisible.Get(),
+				OnAction: func() { d.TermVisible.Set(!d.TermVisible.Peek()) },
+			},
+			{
+				ID:       "add-task",
+				Label:    actionClusterCopy(locale, "CornerTask"),
+				Icon:     icons.ListPlus(),
+				Shortcut: "3",
+				OnAction: func() { d.TaskCount.Set(d.TaskCount.Peek() + 1) },
+			},
+		}
 	}
 
-	tok.ApplyPanel(ui.Column(c.Key("corner-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Wrap().Gap(8).Children(func() {
-			ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "CornerTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "CornerHint")), theme.TextCaption).TextColor(tok.Text.Muted)
-			})
-			// Controlled press-and-hold preview button demonstrating how a host
-			// shortcut can pop the cluster open while held and retract on release.
-			c.Key("corner-hold")
-			holdBtn := button.Button(c, actionClusterCopy(locale, "HoldToPeek"), button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.ReduceMotion},
+	ui.Column().Key("corner-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Wrap(true), style.Gap(8)).Children(func() {
+			clusterHeading(locale, "CornerTitle", "CornerHint")
+			holdBtn := button.Button(actionClusterCopy(locale, "HoldToPeek"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
 				Icon:  icons.Zap(),
 			})
-			pressed := holdBtn.Pressed()
-			if pressed && !d.HoldWasPressed {
-				d.CornerOpen = true
-			} else if !pressed && d.HoldWasPressed {
-				d.CornerOpen = false
+			// Another button can take capture without sending a release here.
+			// Keep Space and pointer holds separate from the trigger's own toggle.
+			held := false
+			hold := func(down bool) {
+				if held == down {
+					return
+				}
+				held = down
+				d.CornerOpen.Set(down)
 			}
-			d.HoldWasPressed = pressed
+			release := func() { hold(false) }
+			holdBtn.OnPress(hold).OnPressOutside(release).OnPointer(func(ev ui.PointerEvent) {
+				if ev.Kind == ui.PointerPress {
+					hold(ev.Button == 0)
+				}
+				if ev.Kind == ui.PointerCancel || ev.Kind == ui.PointerRelease {
+					release()
+				}
+			})
+			ui.OnCleanup(release)
 		})
 
 		// Simulated workbench canvas with the action cluster anchored bottom-right.
-		canvas := tok.ApplyInset(ui.Box(c.Key("corner-canvas")).FillWidth().Height(232))
+		canvas := ui.Box().Key("corner-canvas").Style(style.Width(style.Fill), style.Height(232), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() }))
 		canvas.Children(func() {
-			ui.Column(c).FillWidth().Padding(16).Gap(8).Children(func() {
-				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount)), theme.TextCaption).
-						Font(theme.TokensOf(c).Typography.MonoFont).TextColor(tok.Text.Primary)
-					if d.NoteVisible {
-						theme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "NoteOpen")), theme.TextCaption).TextColor(tok.Brand.Text)
-					}
-					if d.TermVisible {
-						theme.TokensOf(c).Typography.Apply(ui.Text(c, "· "+actionClusterCopy(locale, "TermOpen")), theme.TextCaption).TextColor(tok.Status.Info.Text)
-					}
+			ui.Column().Style(style.Width(style.Fill), style.Padding(16), style.Gap(8)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Textf("%s: %d", actionClusterCopy(locale, "TaskCounter"), d.TaskCount).Style(clusterCounter())
+					ui.Text("· " + actionClusterCopy(locale, "NoteOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Brand.Text })).Hidden(func() bool { return !d.NoteVisible.Get() })
+					ui.Text("· " + actionClusterCopy(locale, "TermOpen")).Style(clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Status.Info.Text })).Hidden(func() bool { return !d.TermVisible.Get() })
 				})
-				if d.CornerLast != "" {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.CornerLast))), theme.TextCaption).
-						TextColor(tok.Text.Muted)
-				}
+				clusterLastAction(locale, d.CornerLast, clusterCaption())
 			})
 
-			ui.Box(c.Key("corner-slot")).Absolute().Right(18).Bottom(18).Children(func() {
-				c.Key("corner-cluster")
-				actioncluster.Cluster(c, &d.CornerOpen, items, actioncluster.Options{
-					Label:        actionClusterCopy(locale, "CornerTrigger"),
-					CloseLabel:   actionClusterCopy(locale, "CloseQuick"),
-					Layout:       actioncluster.LayoutCornerTopLeft,
-					Size:         actioncluster.SizeMedium,
-					ReduceMotion: d.ReduceMotion,
+			ui.Box().Key("corner-slot").Style(style.Position(style.Absolute), style.Right(18), style.Bottom(18)).Children(func() {
+				actioncluster.Cluster(d.CornerOpen, items, actioncluster.Options{
+					Label:            actionClusterCopy(locale, "CornerTrigger"),
+					CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
+					Layout:           actioncluster.LayoutCornerTopLeft,
+					Size:             actioncluster.SizeMedium,
+					ReduceMotionFunc: d.ReduceMotion.Get,
 
 					OnSelect: func(id string) {
-						d.CornerLast = id
+						d.CornerLast.Set(id)
 					},
 				})
 			})
@@ -383,35 +438,38 @@ func renderActionClusterCorner(c *ui.Context, d *actionClusterDemo) {
 	})
 }
 
-func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32) {
-	tok := theme.TokensFor(c.Theme())
+func renderActionClusterRail(d *actionClusterDemo, width float32) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
 	locale := c.Locale()
 
-	headerItems := []actioncluster.Item{
-		{
-			ID:       "compact-context",
-			Label:    actionClusterCopy(locale, "HeaderCompact"),
-			Icon:     icons.Minimize2(),
-			Active:   d.CompactContext,
-			KeepOpen: true,
-			OnAction: func() { d.CompactContext = !d.CompactContext },
-		},
-		{
-			ID:       "refresh-cache",
-			Label:    actionClusterCopy(locale, "HeaderRefresh"),
-			Icon:     icons.RefreshCw(),
-			Active:   d.WarmRefresh,
-			KeepOpen: true,
-			OnAction: func() { d.WarmRefresh = !d.WarmRefresh },
-		},
-		{
-			ID:       "auto-keepalive",
-			Label:    actionClusterCopy(locale, "HeaderKeepAlive"),
-			Icon:     icons.Sparkles(),
-			Active:   d.KeepAlive,
-			KeepOpen: true,
-			OnAction: func() { d.KeepAlive = !d.KeepAlive },
-		},
+	headerItems := func() []actioncluster.Item {
+		return []actioncluster.Item{
+			{
+				ID:       "compact-context",
+				Label:    actionClusterCopy(locale, "HeaderCompact"),
+				Icon:     icons.Minimize2(),
+				Active:   d.CompactContext.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.CompactContext.Set(!d.CompactContext.Peek()) },
+			},
+			{
+				ID:       "refresh-cache",
+				Label:    actionClusterCopy(locale, "HeaderRefresh"),
+				Icon:     icons.RefreshCw(),
+				Active:   d.WarmRefresh.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.WarmRefresh.Set(!d.WarmRefresh.Peek()) },
+			},
+			{
+				ID:       "auto-keepalive",
+				Label:    actionClusterCopy(locale, "HeaderKeepAlive"),
+				Icon:     icons.Sparkles(),
+				Active:   d.KeepAlive.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.KeepAlive.Set(!d.KeepAlive.Peek()) },
+			},
+		}
 	}
 
 	botStatus := func(on bool, tone actioncluster.StatusTone) actioncluster.StatusTone {
@@ -420,37 +478,39 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 		}
 		return actioncluster.StatusNone
 	}
-	botItems := []actioncluster.Item{
-		{
-			ID:       "build-guard",
-			Label:    actionClusterCopy(locale, "BotBuild"),
-			Icon:     icons.ShieldCheck(),
-			Active:   d.BotBuildOn,
-			Status:   botStatus(d.BotBuildOn, actioncluster.StatusSuccess),
-			Pulse:    d.BotBuildOn,
-			KeepOpen: true,
-			OnAction: func() { d.BotBuildOn = !d.BotBuildOn },
-		},
-		{
-			ID:       "test-watcher",
-			Label:    actionClusterCopy(locale, "BotTest"),
-			Icon:     icons.Activity(),
-			Active:   d.BotTestOn,
-			Status:   botStatus(d.BotTestOn, actioncluster.StatusInfo),
-			Pulse:    d.BotTestOn,
-			KeepOpen: true,
-			OnAction: func() { d.BotTestOn = !d.BotTestOn },
-		},
-		{
-			ID:       "alert-guard",
-			Label:    actionClusterCopy(locale, "BotAlert"),
-			Icon:     icons.Bell(),
-			Active:   d.BotAlertOn,
-			Status:   botStatus(d.BotAlertOn, actioncluster.StatusWarning),
-			Pulse:    d.BotAlertOn,
-			KeepOpen: true,
-			OnAction: func() { d.BotAlertOn = !d.BotAlertOn },
-		},
+	botItems := func() []actioncluster.Item {
+		return []actioncluster.Item{
+			{
+				ID:       "build-guard",
+				Label:    actionClusterCopy(locale, "BotBuild"),
+				Icon:     icons.ShieldCheck(),
+				Active:   d.BotBuildOn.Get(),
+				Status:   botStatus(d.BotBuildOn.Get(), actioncluster.StatusSuccess),
+				Pulse:    d.BotBuildOn.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.BotBuildOn.Set(!d.BotBuildOn.Peek()) },
+			},
+			{
+				ID:       "test-watcher",
+				Label:    actionClusterCopy(locale, "BotTest"),
+				Icon:     icons.Activity(),
+				Active:   d.BotTestOn.Get(),
+				Status:   botStatus(d.BotTestOn.Get(), actioncluster.StatusInfo),
+				Pulse:    d.BotTestOn.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.BotTestOn.Set(!d.BotTestOn.Peek()) },
+			},
+			{
+				ID:       "alert-guard",
+				Label:    actionClusterCopy(locale, "BotAlert"),
+				Icon:     icons.Bell(),
+				Active:   d.BotAlertOn.Get(),
+				Status:   botStatus(d.BotAlertOn.Get(), actioncluster.StatusWarning),
+				Pulse:    d.BotAlertOn.Get(),
+				KeepOpen: true,
+				OnAction: func() { d.BotAlertOn.Set(!d.BotAlertOn.Peek()) },
+			},
+		}
 	}
 
 	cols := 2
@@ -458,94 +518,83 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 		cols = 1
 	}
 
-	ui.Grid(c.Key("rail-grid")).Columns(cols).Gap(14).FillWidth().Children(func() {
+	ui.Box().Key("rail-grid").Style(style.Columns(style.Repeat(cols, style.Fr(1))), style.Gap(14), style.Width(style.Fill)).Children(func() {
 		// Card A: Fixed top-right small icon dropping neatly downward for infrequent session tools.
-		tok.ApplyPanel(ui.Column(c.Key("header-rail-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "HeaderHint")), theme.TextCaption).TextColor(tok.Text.Muted)
-				})
-				c.Key("header-cluster")
-				actioncluster.Cluster(c, &d.HeaderOpen, headerItems, actioncluster.Options{
-					Label:        actionClusterCopy(locale, "HeaderTrigger"),
-					CloseLabel:   actionClusterCopy(locale, "CloseQuick"),
-					Icon:         icons.SlidersHorizontal(),
-					Layout:       actioncluster.LayoutLineDown,
-					Size:         actioncluster.SizeSmall,
-					ReduceMotion: d.ReduceMotion,
+		ui.Column().Key("header-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+				clusterHeading(locale, "HeaderTitle", "HeaderHint")
+
+				actioncluster.Cluster(d.HeaderOpen, headerItems, actioncluster.Options{
+					Label:            actionClusterCopy(locale, "HeaderTrigger"),
+					CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
+					Icon:             icons.SlidersHorizontal(),
+					Layout:           actioncluster.LayoutLineDown,
+					Size:             actioncluster.SizeSmall,
+					ReduceMotionFunc: d.ReduceMotion.Get,
 
 					OnSelect: func(id string) {
-						d.HeaderLast = id
+						d.HeaderLast.Set(id)
 					},
 				})
 			})
 
-			tok.ApplyInset(ui.Column(c).FillWidth().Height(176).Padding(14).Gap(8)).Children(func() {
-				var activeModes []string
-				if d.CompactContext {
-					activeModes = append(activeModes, actionClusterCopy(locale, "HeaderCompact"))
-				}
-				if d.WarmRefresh {
-					activeModes = append(activeModes, actionClusterCopy(locale, "HeaderRefresh"))
-				}
-				if d.KeepAlive {
-					activeModes = append(activeModes, actionClusterCopy(locale, "HeaderKeepAlive"))
-				}
-				summary := actionClusterCopy(locale, "NoneEnabled")
-				if len(activeModes) > 0 {
-					summary = strings.Join(activeModes, " · ")
-				}
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "ActiveModesLabel")), theme.TextCaption).TextColor(tok.Text.Muted)
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, summary), theme.TextLabel).TextColor(tok.Text.Primary)
-				if d.HeaderLast != "" {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.HeaderLast))), theme.TextCaption).
-						TextColor(tok.Text.Tertiary)
-				}
+			ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(14), style.Gap(8), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() })).Children(func() {
+				ui.Text(actionClusterCopy(locale, "ActiveModesLabel")).Style(clusterCaption())
+				ui.Text(func() string {
+					var activeModes []string
+					if d.CompactContext.Get() {
+						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderCompact"))
+					}
+					if d.WarmRefresh.Get() {
+						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderRefresh"))
+					}
+					if d.KeepAlive.Get() {
+						activeModes = append(activeModes, actionClusterCopy(locale, "HeaderKeepAlive"))
+					}
+					if len(activeModes) == 0 {
+						return actionClusterCopy(locale, "NoneEnabled")
+					}
+					return strings.Join(activeModes, " · ")
+				}).Style(clusterTypography(theme.TextLabel, func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+				clusterLastAction(locale, d.HeaderLast, clusterTypography(theme.TextCaption, func(t *theme.Tokens) style.Color { return t.Text.Tertiary }))
 			})
 		})
 
 		// Card B: Floating guard bot vertical stack with live status dots & pulse.
-		tok.ApplyPanel(ui.Column(c.Key("bot-rail-card")).FillWidth().Padding(16).Gap(12)).Children(func() {
-			ui.Column(c).Gap(2).MinWidth(0).Children(func() {
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "BotTitle")), theme.TextLabel).FontWeight(600).TextColor(tok.Text.Primary)
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, actionClusterCopy(locale, "BotHint")), theme.TextCaption).TextColor(tok.Text.Muted)
-			})
+		ui.Column().Key("bot-rail-card").Style(style.Width(style.Fill), style.Padding(16), style.Gap(12), style.Dynamic(func() style.Attr { return tokens.Get().PanelStyle() })).Children(func() {
+			clusterHeading(locale, "BotTitle", "BotHint")
 
-			stage := tok.ApplyInset(ui.Box(c).FillWidth().Height(176))
+			stage := ui.Box().Style(style.Width(style.Fill), style.Height(176), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() }))
 			stage.Children(func() {
-				running := 0
-				if d.BotBuildOn {
-					running++
-				}
-				if d.BotTestOn {
-					running++
-				}
-				if d.BotAlertOn {
-					running++
-				}
-				ui.Column(c).Padding(14).Gap(6).Children(func() {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running)), theme.TextCaption).
-						Font(theme.TokensOf(c).Typography.MonoFont).TextColor(tok.Text.Primary)
-					if d.BotLast != "" {
-						theme.TokensOf(c).Typography.Apply(ui.Text(c, fmt.Sprintf("%s: %s", actionClusterCopy(locale, "LastAction"), actionClusterItemLabel(locale, d.BotLast))), theme.TextCaption).
-							TextColor(tok.Text.Muted)
-					}
+				ui.Column().Style(style.Padding(14), style.Gap(6)).Children(func() {
+					ui.Text(func() string {
+						running := 0
+						if d.BotBuildOn.Get() {
+							running++
+						}
+						if d.BotTestOn.Get() {
+							running++
+						}
+						if d.BotAlertOn.Get() {
+							running++
+						}
+						return fmt.Sprintf("%s: %d / 3", actionClusterCopy(locale, "BotsRunning"), running)
+					}).Style(clusterCounter())
+					clusterLastAction(locale, d.BotLast, clusterCaption())
 				})
 
-				ui.Box(c.Key("bot-slot")).Absolute().Right(16).Bottom(16).Children(func() {
-					c.Key("bot-cluster")
-					actioncluster.Cluster(c, &d.BotOpen, botItems, actioncluster.Options{
-						Label:        actionClusterCopy(locale, "BotTrigger"),
-						CloseLabel:   actionClusterCopy(locale, "CloseQuick"),
-						Icon:         icons.Bot(),
-						Layout:       actioncluster.LayoutLineUp,
-						Size:         actioncluster.SizeSmall,
-						HoverOpen:    d.HoverOpen,
-						ReduceMotion: d.ReduceMotion,
+				ui.Box().Key("bot-slot").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
+					actioncluster.Cluster(d.BotOpen, botItems, actioncluster.Options{
+						Label:            actionClusterCopy(locale, "BotTrigger"),
+						CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
+						Icon:             icons.Bot(),
+						Layout:           actioncluster.LayoutLineUp,
+						Size:             actioncluster.SizeSmall,
+						HoverOpenFunc:    d.HoverOpen.Get,
+						ReduceMotionFunc: d.ReduceMotion.Get,
 
 						OnSelect: func(id string) {
-							d.BotLast = id
+							d.BotLast.Set(id)
 						},
 					})
 				})
@@ -557,21 +606,22 @@ func renderActionClusterRail(c *ui.Context, d *actionClusterDemo, width float32)
 func (d *actionClusterDemo) source(index int) string {
 	key := actionClusterCodeKey{
 		index:        index,
-		layoutKey:    d.LayoutKey,
-		sizeKey:      d.SizeKey,
-		showShortcut: d.ShowShortcut,
-		hoverOpen:    d.HoverOpen,
-		reduceMotion: d.ReduceMotion,
+		layoutKey:    d.LayoutKey.Get(),
+		sizeKey:      d.SizeKey.Get(),
+		showShortcut: d.ShowShortcut.Get(),
+		hoverOpen:    d.HoverOpen.Get(),
+		reduceMotion: d.ReduceMotion.Get(),
 	}
 	return d.code.get(key, func() string {
 		switch index {
 		case 1:
 			return `// Bottom-right 90-degree quadrant with single-key shortcuts and controlled open state.
-c.Key("corner-actions")
-actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
-    {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible},
-    {ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2", Active: model.TermVisible},
-    {ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
+actioncluster.Cluster(model.Open, func() []actioncluster.Item {
+    return []actioncluster.Item{
+        {ID: "note", Label: "Quick note", Icon: icons.StickyNote(), Shortcut: "1", Active: model.NoteVisible.Get()},
+        {ID: "term", Label: "Open terminal", Icon: icons.Terminal(), Shortcut: "2", Active: model.TermVisible.Get()},
+        {ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
+    }
 }, actioncluster.Options{
     Label:    "Quick tools",
     Layout:   actioncluster.LayoutCornerTopLeft,
@@ -579,11 +629,12 @@ actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
 })`
 		case 2:
 			return fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
-c.Key("session-maintenance")
-actioncluster.Cluster(c, &model.HeaderOpen, []actioncluster.Item{
-    {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact, KeepOpen: true},
-    {ID: "refresh", Label: "Refresh cache", Icon: icons.RefreshCw(), Active: model.Refresh, KeepOpen: true},
-    {ID: "keepalive", Label: "Auto keep-alive", Icon: icons.Sparkles(), Active: model.KeepAlive, KeepOpen: true},
+actioncluster.Cluster(model.HeaderOpen, func() []actioncluster.Item {
+    return []actioncluster.Item{
+        {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact.Get(), KeepOpen: true},
+        {ID: "refresh", Label: "Refresh cache", Icon: icons.RefreshCw(), Active: model.Refresh.Get(), KeepOpen: true},
+        {ID: "keepalive", Label: "Auto keep-alive", Icon: icons.Sparkles(), Active: model.KeepAlive.Get(), KeepOpen: true},
+    }
 }, actioncluster.Options{
     Label:        "Session tools",
     Icon:         icons.SlidersHorizontal(),
@@ -600,11 +651,12 @@ botStatus := func(on bool, tone actioncluster.StatusTone) actioncluster.StatusTo
     }
     return actioncluster.StatusNone
 }
-c.Key("guard-bots")
-actioncluster.Cluster(c, &model.BotOpen, []actioncluster.Item{
-    {ID: "build-guard", Label: "Build guard", Icon: icons.ShieldCheck(), Active: model.BotBuildOn, Status: botStatus(model.BotBuildOn, actioncluster.StatusSuccess), Pulse: model.BotBuildOn, KeepOpen: true},
-    {ID: "test-watcher", Label: "Test watcher", Icon: icons.Activity(), Active: model.BotTestOn, Status: botStatus(model.BotTestOn, actioncluster.StatusInfo), Pulse: model.BotTestOn, KeepOpen: true},
-    {ID: "alert-guard", Label: "Alert guard", Icon: icons.Bell(), Active: model.BotAlertOn, Status: botStatus(model.BotAlertOn, actioncluster.StatusWarning), Pulse: model.BotAlertOn, KeepOpen: true},
+actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
+    return []actioncluster.Item{
+        {ID: "build-guard", Label: "Build guard", Icon: icons.ShieldCheck(), Active: model.BotBuildOn.Get(), Status: botStatus(model.BotBuildOn.Get(), actioncluster.StatusSuccess), Pulse: model.BotBuildOn.Get(), KeepOpen: true},
+        {ID: "test-watcher", Label: "Test watcher", Icon: icons.Activity(), Active: model.BotTestOn.Get(), Status: botStatus(model.BotTestOn.Get(), actioncluster.StatusInfo), Pulse: model.BotTestOn.Get(), KeepOpen: true},
+        {ID: "alert-guard", Label: "Alert guard", Icon: icons.Bell(), Active: model.BotAlertOn.Get(), Status: botStatus(model.BotAlertOn.Get(), actioncluster.StatusWarning), Pulse: model.BotAlertOn.Get(), KeepOpen: true},
+    }
 }, actioncluster.Options{
     Label:        "Guard bots",
     Icon:         icons.Bot(),
@@ -613,11 +665,10 @@ actioncluster.Cluster(c, &model.BotOpen, []actioncluster.Item{
     HoverOpen:    %t,
     ReduceMotion: %t,
     OnSelect:     toggleGuardBot,
-})`, d.ReduceMotion, d.HoverOpen, d.ReduceMotion)
+})`, d.ReduceMotion.Get(), d.HoverOpen.Get(), d.ReduceMotion.Get())
 		default:
 			return fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
-c.Key("quick-actions")
-actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
+actioncluster.Cluster(model.Open, []actioncluster.Item{
     {ID: "new-file", Label: "New file", Icon: icons.FilePlus(), Shortcut: %q},
     {ID: "add-image", Label: "Add image", Icon: icons.Image(), Shortcut: %q},
     {ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus(), Shortcut: %q},
@@ -629,13 +680,13 @@ actioncluster.Cluster(c, &model.Open, []actioncluster.Item{
     ReduceMotion: %t,
     OnSelect:     handleAction,
 })`,
-				actionClusterShortcut(d.ShowShortcut, "1"),
-				actionClusterShortcut(d.ShowShortcut, "2"),
-				actionClusterShortcut(d.ShowShortcut, "3"),
-				actionClusterLayoutGoName(d.LayoutKey),
-				actionClusterSizeGoName(d.SizeKey),
-				d.HoverOpen,
-				d.ReduceMotion,
+				actionClusterShortcut(d.ShowShortcut.Get(), "1"),
+				actionClusterShortcut(d.ShowShortcut.Get(), "2"),
+				actionClusterShortcut(d.ShowShortcut.Get(), "3"),
+				actionClusterLayoutGoName(d.LayoutKey.Get()),
+				actionClusterSizeGoName(d.SizeKey.Get()),
+				d.HoverOpen.Get(),
+				d.ReduceMotion.Get(),
 			)
 		}
 	})
@@ -653,41 +704,36 @@ func (s *State) actionClusterSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.ActionClusters.Modules[index]
 	}
-	var settings func(*ui.Context)
+	var settings func()
 	if index == 0 {
-		settings = func(c *ui.Context) {
-			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-				c.Key("ac-layout")
-				segmented.Segmented(c, &d.LayoutKey, []segmented.SegmentOption{
+		settings = func() {
+			c := ui.Current()
+			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+				segmented.Segmented(d.LayoutKey, []segmented.SegmentOption{
 					{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
 					{ID: "corner-tl", Label: actionClusterCopy(c.Locale(), "OptCornerTL")},
 					{ID: "line-down", Label: actionClusterCopy(c.Locale(), "OptLineDown")},
 					{ID: "line-left", Label: actionClusterCopy(c.Locale(), "OptLineLeft")},
 					{ID: "auto", Label: actionClusterCopy(c.Locale(), "OptAuto")},
-				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "LayoutLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
+				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "LayoutLabel"), Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get})
 
-				c.Key("ac-size")
-				segmented.Segmented(c, &d.SizeKey, []segmented.SegmentOption{
+				segmented.Segmented(d.SizeKey, []segmented.SegmentOption{
 					{ID: "small", Label: "36"},
 					{ID: "medium", Label: "44"},
 					{ID: "large", Label: "52"},
-				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotion: d.ReduceMotion})
+				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get})
 
-				c.Key("ac-shortcuts")
-				checkbox.Checkbox(c, &d.ShowShortcut, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptShortcuts")})
-				c.Key("ac-hover")
-				checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptHover")})
-				c.Key("ac-reduce")
-				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+				checkbox.Checkbox(d.ShowShortcut, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptShortcuts")})
+				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptHover")})
+				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
 			})
 		}
 	} else if index == 2 {
-		settings = func(c *ui.Context) {
-			ui.Row(c).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-				c.Key("ac-rail-hover")
-				checkbox.Checkbox(c, &d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptBotHover")})
-				c.Key("ac-rail-reduce")
-				checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+		settings = func() {
+			c := ui.Current()
+			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptBotHover")})
+				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
 			})
 		}
 	}
@@ -696,18 +742,18 @@ func (s *State) actionClusterSections(index int) documentDetail {
 			ID:       "usage",
 			Title:    actionClusterCopy(s.locale, "Usage"),
 			Settings: settings,
-			Preview: func(c *ui.Context, width float32) {
+			Preview: func(width float32) {
 				switch index {
 				case 1:
-					renderActionClusterCorner(c, d)
+					renderActionClusterCorner(d)
 				case 2:
-					renderActionClusterRail(c, d, width)
+					renderActionClusterRail(d, width)
 				default:
-					renderActionClusterFan(c, d)
+					renderActionClusterFan(d)
 				}
 			},
 		}},
-		Code: d.source(index),
+		BuildCode: func() string { return d.source(index) },
 	}
 }
 
@@ -739,8 +785,8 @@ func actionClusterCatalogEntry(index int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.actionClusterSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.actionClusterSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.actionClusterSections(index), d.ContentWidth)
 		},
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"log"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -24,7 +25,6 @@ const afterCaret = `("你好，世界")
 
 type model struct {
 	editor editor.State
-	handle ui.Handle
 }
 
 func newModel() *model {
@@ -45,29 +45,31 @@ func newModel() *model {
 	return m
 }
 
-func (m *model) view(c *ui.Context) {
-	ui.Column(c).Fill().Padding(theme.SpaceGroup).Gap(theme.SpaceControl).Children(func() {
-		codeeditor.CodeEditor(c.Key("source"), &m.editor, codeeditor.Options{
-			Title:    "main.go",
-			Height:   240,
-			Controls: true,
-		}).Bind(&m.handle)
-		button.Button(c.Key("complete"), "Request completions", button.Options{}).AlignSelf(ui.Start).
-			OnClick(func() {
-				m.handle.Focus(c)
-				m.editor.Run(editor.ShowCompletions)
+func (m *model) view() {
+	ui.Column().
+		Style(s.Size(s.Fill, s.Fill), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceControl)).
+		Children(func() {
+			input := codeeditor.CodeEditor(&m.editor, codeeditor.Options{
+				Title:    "main.go",
+				Height:   240,
+				Controls: true,
 			})
-	})
+			button.Button("Request completions", button.Options{}).
+				Style(s.AlignSelf(s.Start)).
+				OnClick(func() {
+					input.Focus()
+					m.editor.Run(editor.ShowCompletions)
+				})
+		})
 }
 
 func main() {
-	m := newModel()
 	mygo.App.WhenReady(func() {
 		mygo.NewWindow(mygo.WindowOptions{
 			Title:   "Custom code completions",
 			Width:   600,
 			Height:  420,
-			Content: ui.View(m.view),
+			Content: ui.View(newModel().view),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

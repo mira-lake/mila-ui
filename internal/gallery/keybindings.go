@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -15,7 +16,7 @@ import (
 
 type keybindingsCodeKey struct {
 	language          string
-	mac               bool
+	mac, narrow       bool
 	replaceOnConflict bool
 	query             string
 	itemCount         int
@@ -24,12 +25,12 @@ type keybindingsCodeKey struct {
 
 type keybindingsDemo struct {
 	initialized       bool
-	Mac               bool
-	Narrow            bool
-	ReplaceOnConflict bool
+	Mac               *ui.Signal[bool]
+	Narrow            *ui.Signal[bool]
+	ReplaceOnConflict *ui.Signal[bool]
 	Panel             keybindings.State
-	Items             []*keybindingItem
-	LastChange        string
+	Items             *ui.Signal[[]*keybindingItem]
+	LastChange        *ui.Signal[string]
 	NextCustom        int
 
 	code exampleCodeCache[keybindingsCodeKey]
@@ -44,8 +45,11 @@ type keybindingsFamily struct {
 func newKeybindingsDemo() *keybindingsDemo {
 	return &keybindingsDemo{
 		initialized:       true,
-		ReplaceOnConflict: true,
-		Items:             defaultKeybindingItems(),
+		Mac:               ui.NewSignal(false),
+		Narrow:            ui.NewSignal(false),
+		LastChange:        ui.NewSignal(""),
+		ReplaceOnConflict: ui.NewSignal(true),
+		Items:             ui.NewSignalFunc(defaultKeybindingItems(), nil),
 		NextCustom:        1,
 	}
 }
@@ -71,7 +75,7 @@ func keybindingsCopy(language, key string) string {
 }
 
 func (d *keybindingsDemo) platform() shortcut.Platform {
-	if d.Mac {
+	if d.Mac.Get() {
 		return shortcut.PlatformMac
 	}
 	return shortcut.PlatformAuto
@@ -79,7 +83,7 @@ func (d *keybindingsDemo) platform() shortcut.Platform {
 
 func (d *keybindingsDemo) modifiedCount() int {
 	n := 0
-	for _, item := range d.Items {
+	for _, item := range d.Items.Get() {
 		if item.isModified() {
 			n++
 		}
@@ -88,7 +92,7 @@ func (d *keybindingsDemo) modifiedCount() int {
 }
 
 func (d *keybindingsDemo) findItem(id string) *keybindingItem {
-	for _, item := range d.Items {
+	for _, item := range d.Items.Get() {
 		if item.ID == id {
 			return item
 		}
@@ -98,8 +102,9 @@ func (d *keybindingsDemo) findItem(id string) *keybindingItem {
 
 func (d *keybindingsDemo) resetAll() {
 	d.Panel.CancelAll()
-	kept := d.Items[:0]
-	for _, item := range d.Items {
+	items := d.Items.Peek()
+	kept := items[:0]
+	for _, item := range items {
 		if item.Custom {
 			continue
 		}
@@ -107,17 +112,17 @@ func (d *keybindingsDemo) resetAll() {
 		item.Scope = item.DefaultScope
 		kept = append(kept, item)
 	}
-	clear(d.Items[len(kept):])
-	d.Items = kept
-	d.LastChange = ""
+	clear(items[len(kept):])
+	d.Items.Set(kept)
+	d.LastChange.Set("")
 }
 
 func (d *keybindingsDemo) replaceConflicts(locale, id, scope string, chord shortcut.Chord) string {
-	if !d.ReplaceOnConflict {
+	if !d.ReplaceOnConflict.Peek() {
 		return ""
 	}
 	var titles []string
-	for _, item := range d.Items {
+	for _, item := range d.Items.Get() {
 		if item.conflictsWith(id, scope, chord) {
 			item.Chord = shortcut.Chord{}
 			if rec := d.Panel.Recorder(item.ID); rec != nil {
@@ -136,7 +141,8 @@ func (d *keybindingsDemo) applyScopeChange(locale, id, scope string) {
 		return
 	}
 	item.Scope = scope
-	d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ScopeUpdatedFeedback"), item.title(locale), scope)
+	d.Items.Notify()
+	d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ScopeUpdatedFeedback"), item.title(locale), scope))
 }
 
 func (d *keybindingsDemo) applyChordChange(locale, id string, detail shortcut.ChangeDetail) {
@@ -149,14 +155,15 @@ func (d *keybindingsDemo) applyChordChange(locale, id string, detail shortcut.Ch
 		replaced = d.replaceConflicts(locale, item.ID, item.Scope, detail.Current)
 	}
 	item.Chord = detail.Current
+	d.Items.Notify()
 	title := item.title(locale)
 	switch {
 	case detail.Current.IsZero():
-		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ClearedFeedback"), title)
+		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ClearedFeedback"), title))
 	case replaced != "":
-		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), title, detail.Current.Format(d.platform()), replaced)
+		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), title, detail.Current.Format(d.platform()), replaced))
 	default:
-		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "UpdatedFeedback"), title, detail.Current.Format(d.platform()))
+		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "UpdatedFeedback"), title, detail.Current.Format(d.platform())))
 	}
 }
 
@@ -172,7 +179,7 @@ func (d *keybindingsDemo) addCustom(locale string, req keybindings.AddRequest) e
 	id := fmt.Sprintf("custom.action_%d", d.NextCustom)
 	d.NextCustom++
 	replacedTitle := d.replaceConflicts(locale, "", scope, req.Chord)
-	d.Items = append(d.Items, &keybindingItem{
+	d.Items.Set(append(d.Items.Peek(), &keybindingItem{
 		ID:           id,
 		Group:        group,
 		CustomTitle:  req.Title,
@@ -180,18 +187,19 @@ func (d *keybindingsDemo) addCustom(locale string, req keybindings.AddRequest) e
 		Scope:        scope,
 		Chord:        req.Chord,
 		Custom:       true,
-	})
+	}))
 	if replacedTitle != "" {
-		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), req.Title, req.Chord.Format(d.platform()), replacedTitle)
+		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "ReplacedFeedback"), req.Title, req.Chord.Format(d.platform()), replacedTitle))
 	} else {
-		d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), req.Title)
+		d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale, "AddedFeedback"), req.Title))
 	}
 	return nil
 }
 
 func (d *keybindingsDemo) panelData(locale string) keybindings.Data {
-	items := make([]keybindings.Item, len(d.Items))
-	for i, it := range d.Items {
+	rows := d.Items.Get()
+	items := make([]keybindings.Item, len(rows))
+	for i, it := range rows {
 		items[i] = it.toPublic(locale)
 	}
 	return keybindings.Data{
@@ -201,117 +209,96 @@ func (d *keybindingsDemo) panelData(locale string) keybindings.Data {
 	}
 }
 
-func (d *keybindingsDemo) panelOptions(locale string, effectiveW float32) keybindings.Options {
+func (d *keybindingsDemo) panelOptions(locale func() string, widthOverride float32) keybindings.Options {
 	return keybindings.Options{
-		Platform:          d.platform(),
-		NarrowWidth:       effectiveW,
-		ReplaceOnConflict: d.ReplaceOnConflict,
-		ScopesOverlap:     keybindingsScopesOverlap,
+		PlatformFunc:          d.platform,
+		NarrowWidth:           widthOverride,
+		ReplaceOnConflictFunc: d.ReplaceOnConflict.Get,
+		ScopesOverlap:         keybindingsScopesOverlap,
 		OnChordChange: func(id string, detail shortcut.ChangeDetail) {
-			d.applyChordChange(locale, id, detail)
+			d.applyChordChange(locale(), id, detail)
 		},
 		OnScopeChange: func(id, scope string) {
-			d.applyScopeChange(locale, id, scope)
+			d.applyScopeChange(locale(), id, scope)
 		},
 		OnConflict: func(_ string, conflict keybindings.Item) {
-			d.LastChange = fmt.Sprintf(keybindingsCopy(locale, "ConflictRejected"), conflict.Title)
+			d.LastChange.Set(fmt.Sprintf(keybindingsCopy(locale(), "ConflictRejected"), conflict.Title))
 		},
 		OnAdd: func(req keybindings.AddRequest) error {
-			return d.addCustom(locale, req)
+			return d.addCustom(locale(), req)
 		},
 		OnResetAll: d.resetAll,
 	}
 }
 
-func renderKeybindingsPreview(c *ui.Context, d *keybindingsDemo) {
-	t := c.Theme()
-	tok := theme.TokensFor(t)
-	locale := c.Locale()
-	txt := func(k string) string { return keybindingsCopy(locale, k) }
-	plat := d.platform()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).
-			Padding(6, 10).Radius(t.Radius).Background(tok.Surface.Inset).Border(1, tok.Border.Base).
+func renderKeybindingsPreview(d *keybindingsDemo) {
+	c := ui.Current()
+	tok := theme.TokensOf()
+	items := d.Items.Peek()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), style.Radius(func() float32 { return c.Theme().Radius }), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(1), style.BorderColor(func() style.Color { return tok.Get().Border.Base })).
 			Children(func() {
-				ui.Icon(c, icons.Search()).Size(14, 14).TextColor(tok.Text.Muted).AccessHidden(true)
-				ui.Text(c, txt("SearchPlaceholder")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+				ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), style.TextColor(func() style.Color { return tok.Get().Text.Muted })).AccessHidden(true)
+				ui.Text(func() string { return keybindingsCopy(c.Locale(), "SearchPlaceholder") }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
 			})
-		ui.Column(c).FillWidth().MinWidth(0).Radius(theme.TokensOf(c).Radius.Panel).Background(tok.Surface.Base).Border(1, tok.Border.Base).Children(func() {
-			limit := min(3, len(d.Items))
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Radius(func() float32 { return tok.Get().Radius.Panel }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(1), style.BorderColor(func() style.Color { return tok.Get().Border.Base })).Children(func() {
+			limit := min(3, len(items))
 			for idx := range limit {
-				it := d.Items[idx]
-				c.Key(it.ID)
-				row := ui.Row(c).FillWidth().MinWidth(0).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Padding(7, 12)
+				it := items[idx]
+				row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.SpaceBetween), style.Align(style.Center), style.Gap(8), style.Padding(7, 12))
 				if idx > 0 {
-					row.BorderWidth(1, 0, 0, 0).BorderColor(tok.Border.Hairline)
+					row.Style(style.BorderWidth(1, 0, 0, 0), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline }))
 				}
 				row.Children(func() {
-					ui.Row(c).Grow(1).Basis(0).MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-						ui.Text(c, it.title(locale)).MinWidth(0).Shrink(1).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine().Ellipsis("…")
-						ui.Box(c).Shrink(0).Padding(1, 5).Radius(theme.TokensOf(c).Radius.Small).
-							Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline).
-							Tooltip(txt("WhenLabel") + ": " + it.Scope).
+					ui.Row().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Align(style.Center), style.Gap(6)).Children(func() {
+						ui.Text(func() string { return it.title(c.Locale()) }).Style(style.MinWidth(0), style.Shrink(1), style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+						ui.Box().Style(style.NoShrink(true), style.Padding(1, 5), style.Radius(func() float32 { return tok.Get().Radius.Small }), style.Background(func() style.Color { return tok.Get().Surface.Inset }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Hairline })).
+							Tooltip(func() string { return keybindingsCopy(c.Locale(), "WhenLabel") + ": " + it.Scope }).
 							Children(func() {
-								ui.Text(c, it.Scope).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Muted).SingleLine()
+								ui.Text(it.Scope).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(func() style.Color { return tok.Get().Text.Muted }), style.SingleLine(true))
 							})
 					})
-					shortcut.Keys(c, it.Chord, shortcut.KeysOptions{Platform: plat, Size: shortcut.CapSmall})
+					shortcut.Keys(it.Chord, shortcut.KeysOptions{PlatformFunc: d.platform, Size: shortcut.CapSmall})
 				})
 			}
 		})
 	})
 }
 
-func renderKeybindingsSettings(c *ui.Context, d *keybindingsDemo, availWidth float32) {
-	locale := c.Locale()
-	effectiveW := availWidth
-	if d.Narrow && (effectiveW == 0 || effectiveW > 360) {
-		effectiveW = 360
-	}
-	data := d.panelData(locale)
-	opts := d.panelOptions(locale, effectiveW)
-	if d.Narrow {
-		ui.Column(c).Width(360).MaxWidthPercent(100).MinWidth(0).Children(func() {
-			keybindings.Panel(c, &d.Panel, data, opts)
-		})
-		return
-	}
-	keybindings.Panel(c, &d.Panel, data, opts)
+func renderKeybindingsSettings(d *keybindingsDemo) {
+	c := ui.Current()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
+		if d.Narrow.Get() {
+			return style.MaxWidth(360)
+		}
+		return style.MaxWidth(style.Percent(100))
+	})).Children(func() {
+		keybindings.Panel(&d.Panel, func() keybindings.Data { return d.panelData(c.Locale()) }, d.panelOptions(c.Locale, 0))
+	})
 }
 
 func (s *State) keybindingsSections() documentDetail {
 	d := s.Keybindings.owner(false, s.Browser.ModuleStageOnly)
-	var feedback func(*ui.Context)
-	if d.LastChange != "" {
-		msg := d.LastChange
-		feedback = func(c *ui.Context) {
-			ui.Text(c, msg).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}
-	}
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: shortcutCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, avail float32) {
-				renderKeybindingsSettings(c, d, avail)
-			},
-			Settings: func(c *ui.Context) {
+			ID:      "usage",
+			Title:   shortcutCopy(s.locale, "Usage"),
+			Preview: func(float32) { renderKeybindingsSettings(d) },
+			Settings: func() {
+				c := ui.Current()
 				txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Mac, checkbox.Options{Label: txt("SettingMac")})
-					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: txt("SettingNarrow")})
-					checkbox.Checkbox(c, &d.ReplaceOnConflict, checkbox.Options{Label: txt("SettingReplaceConflict")})
-					c.Key("reset-all-btn")
-					button.Button(c, txt("ResetAll"), button.Options{
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Mac, checkbox.Options{LabelFunc: func() string { return txt("SettingMac") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return txt("SettingNarrow") }})
+					checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{LabelFunc: func() string { return txt("SettingReplaceConflict") }})
+					button.Button(func() string { return txt("ResetAll") }, button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
-						d.resetAll()
-					})
+					}).OnClick(d.resetAll)
 				})
 			},
-			Feedback: feedback,
+			Feedback: func() { shortcutFeedback(d.LastChange) },
 		}},
-		Code: keybindingsCode(d, s.locale),
+		BuildCode: func() string { return keybindingsCode(d, s.locale) },
 	}
 }
 
@@ -331,8 +318,8 @@ func keybindingsCatalogEntry() CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.keybindingsSections() },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.keybindingsSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.keybindingsSections(), size.ContentWidth)
 		},
 	}
 }

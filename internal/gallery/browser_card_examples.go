@@ -3,6 +3,7 @@ package gallery
 import (
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -20,25 +21,32 @@ import (
 type catalogCardExamples struct {
 	headingY      float32
 	turn, chapter string
-	autoSave      bool
-	settingsTab   string
+	autoSave      *ui.Signal[bool]
+	settingsTab   *ui.Signal[string]
 }
 
-func (s *State) contentsCard(c *ui.Context) {
-	root := ui.Column(c).FillWidth().MaxWidth(220).MinWidth(0)
-	nav := ui.Local(root, "contents", func() tableofcontents.State { return tableofcontents.State{} })
-	items := []tableofcontents.Item{
-		{ID: "typography", Label: galleryText(c.Locale(), "foundationTextContrastTitle")},
-		{ID: "icons", Label: galleryText(c.Locale(), "foundationIconsTitle"), Level: 1, Position: 100},
-		{ID: "radii", Label: galleryText(c.Locale(), "foundationRadiiTitle"), Level: 1, Position: 200},
-	}
+func (s *State) contentsCard() {
+	c := ui.Current()
+	root := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(220), style.MinWidth(0))
+	nav := &tableofcontents.State{}
+	ui.OnCleanup(nav.Close)
+	reading := ui.NewSignal(tableofcontents.Reading{Y: s.cardExamples.headingY, Max: 200})
+	items := ui.NewMemoFunc(func() []tableofcontents.Item {
+		language := c.Locale()
+		return []tableofcontents.Item{
+			{ID: "typography", Label: galleryText(language, "foundationTextContrastTitle")},
+			{ID: "icons", Label: galleryText(language, "foundationIconsTitle"), Level: 1, Position: 100},
+			{ID: "radii", Label: galleryText(language, "foundationRadiiTitle"), Level: 1, Position: 200},
+		}
+	}, nil)
 	root.Children(func() {
-		tableofcontents.Navigation(c, nav, items, tableofcontents.Reading{Y: s.cardExamples.headingY, Max: 200}, tableofcontents.Options{
-			Label: galleryText(c.Locale(), "tocLabel"), Height: 110,
+		tableofcontents.Navigation(nav, nil, tableofcontents.Reading{}, tableofcontents.Options{ReadingReader: reading,
+			ItemsReader: items, LabelReader: ui.NewMemo(browserLabel("tocLabel")), Height: 110,
 			OnNavigate: func(id string) {
-				for _, h := range items {
+				for _, h := range items.Peek() {
 					if h.ID == id {
 						s.cardExamples.headingY = h.Position
+						reading.Set(tableofcontents.Reading{Y: h.Position, Max: 200})
 						return
 					}
 				}
@@ -47,121 +55,123 @@ func (s *State) contentsCard(c *ui.Context) {
 	})
 }
 
-type messageRailCard struct {
-	nav     messagenav.State
-	locale  string
-	entries []messagenav.Entry
-}
-
-func renderMessageRailCard(c *ui.Context, selection *string, chapters bool) {
-	row := ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl)
-	card := ui.Local(row, chapters, func() messageRailCard { return messageRailCard{} })
-	if card.entries == nil || card.locale != c.Locale() {
-		blocks := conversationBlocks(c)
+func renderMessageRailCard(selection *string, chapters bool) {
+	entries := ui.NewMemoFunc(func() []messagenav.Entry {
+		blocks := conversationBlocks()
 		entries := make([]messagenav.Entry, 0, len(blocks))
 		for _, block := range blocks {
 			if !block.entry.Reverted && (chapters || block.entry.Kind == messagenav.Turn) {
 				entries = append(entries, block.entry)
 			}
 		}
-		card.entries = entries
-		card.locale = c.Locale()
-	}
-	active := card.entries[0]
-	for _, entry := range card.entries {
-		if entry.ID == *selection {
-			active = entry
-			break
+		return entries
+	}, nil)
+	chosen := ui.NewSignal(*selection)
+	active := func() messagenav.Entry {
+		id := chosen.Get()
+		for _, entry := range entries.Get() {
+			if entry.ID == id {
+				return entry
+			}
 		}
+		return entries.Get()[0]
 	}
-	row.Children(func() {
-		messagenav.Rail(c.Key("turns"), &card.nav, card.entries, messagenav.Options{
-			Label: messageNavText(c, "Label"), Height: 132, ActiveID: active.ID, OnNavigate: func(id string) { *selection = id },
-		})
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, active.Meta).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-			ui.Text(c, active.Label).FontSize(theme.TokensOf(c).Typography.Body).MaxLines(3)
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+		messagenav.Rail(&messagenav.State{}, entries, messagenav.Options{
+			LabelFunc: func() string { return messageNavText("Label") }, Height: 132, ActiveIDFunc: func() string { return active().ID }, OnNavigate: func(id string) { *selection = id; chosen.Set(id) },
+		}).Key("turns")
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Text(func() string { return active().Meta }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+			ui.Text(func() string { return active().Label }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.MaxLines(3))
 		})
 	})
 }
 
-func renderAttachmentCard(_ *State, c *ui.Context) {
-	speechbubble.Bubble(c, speechbubble.Options{
-		Text:            messageCopy(c.Locale(), "PreviewCaption"),
+func renderAttachmentCard(_ *State) {
+	c := ui.Current()
+	speechbubble.Bubble(speechbubble.Options{
+		TextFunc:        func() string { return messageCopy(c.Locale(), "PreviewCaption") },
 		MaxWidth:        240,
-		Metadata:        messageCopy(c.Locale(), "Meta0"),
+		MetadataFunc:    func() string { return messageCopy(c.Locale(), "Meta0") },
 		AttachmentCount: 1,
 		PreviewLines:    -1,
 		Attachments: func() {
-			ui.Column(c).Width(192).MaxWidthPercent(100).MinWidth(0).Children(func() {
-				speechbubble.Attachment(c, speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"})
+			ui.Column().Style(style.Width(192), style.MaxWidth(style.Percent(100)), style.MinWidth(0)).Children(func() {
+				speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"})
 			})
 		},
 	})
 }
 
-func renderProgressRingCard(_ *State, c *ui.Context) {
-	ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceGroup).Children(func() {
+func renderProgressRingCard(_ *State) {
+	ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceGroup)).Children(func() {
 		for _, done := range []int{1, 3, 5} {
-			progressring.Ring(c.Key(done), progressring.Options{Total: 5, Completed: done, Size: progressring.XLarge, Center: strconv.Itoa(done)})
+			progressring.Ring(progressring.Options{Total: 5, Completed: done, Size: progressring.XLarge, Center: strconv.Itoa(done)}).Key(done)
 		}
 	})
 }
 
-func renderFileIconsCard(_ *State, c *ui.Context) {
-	ui.Column(c).Gap(theme.SpaceTight).Children(func() {
-		ui.Row(c).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-			icons.DrawFolder(c, true, theme.IconDefault, theme.Tint{})
-			ui.Text(c, "src/").FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
+func renderFileIconsCard(_ *State) {
+	ui.Column().Style(style.Gap(theme.SpaceTight)).Children(func() {
+		ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+			icons.DrawFolder(true, theme.IconDefault, theme.Tint{})
+			ui.Text("src/").Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
 		})
 		for _, name := range []string{"main.go", "app.tsx", "README.md"} {
-			ui.Row(c.Key(name)).Padding(0, theme.SpaceGroup).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-				icons.DrawFileType(c, name, theme.IconDefault, theme.Tint{})
-				ui.Text(c, name).FontSize(theme.TokensOf(c).Typography.Body)
+			ui.Row().Key(name).Style(style.Padding(0, theme.SpaceGroup), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+				icons.DrawFileType(name, theme.IconDefault, theme.Tint{})
+				ui.Text(name).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }))
 			})
 		}
 	})
 }
 
-func (s *State) settingsSectionCard(c *ui.Context) {
-	label := galleryText(c.Locale(), "settingsDemoAutoSave")
-	settings.Section(c, settings.SectionOptions{Title: galleryText(c.Locale(), "settingsDemoSecGeneral")}, func(sc *settings.Scope) {
-		sc.Row(c, settings.RowOptions{Title: label}, func() {
-			toggle.Switch(c, &s.cardExamples.autoSave, toggle.SwitchOptions{Label: label})
+func (s *State) settingsSectionCard() {
+	label := browserLabel("settingsDemoAutoSave")
+	settings.Section(settings.SectionOptions{TitleFunc: browserLabel("settingsDemoSecGeneral")}, func(sc *settings.Scope) {
+		sc.Row(settings.RowOptions{TitleFunc: label}, func() {
+			if s.cardExamples.autoSave == nil {
+				s.cardExamples.autoSave = ui.NewSignal(false)
+			}
+			toggle.Switch(s.cardExamples.autoSave, toggle.SwitchOptions{LabelFunc: label})
 		})
 	})
 }
 
-func (s *State) settingsSubnavCard(c *ui.Context) {
-	locale := c.Locale()
-	items := []settings.SubNavItem{
-		{ID: "models", Label: galleryText(locale, "settingsDemoTabModels"), Icon: icons.Sparkles()},
-		{ID: "account", Label: galleryText(locale, "settingsDemoTabAccount"), Icon: icons.User()},
+func (s *State) settingsSubnavCard() {
+	c := ui.Current()
+	items := func() []settings.SubNavItem {
+		locale := c.Locale()
+		return []settings.SubNavItem{
+			{ID: "models", Label: galleryText(locale, "settingsDemoTabModels"), Icon: icons.Sparkles()},
+			{ID: "account", Label: galleryText(locale, "settingsDemoTabAccount"), Icon: icons.User()},
+		}
 	}
-	settings.SubNavLayout(c, &s.cardExamples.settingsTab, items, settings.SubNavOptions{
-		Label: galleryText(locale, "settingsDemoProviderTitle"), Orientation: settings.SubNavHorizontal, ViewportHeight: 128,
+	if s.cardExamples.settingsTab == nil {
+		s.cardExamples.settingsTab = ui.NewSignal("")
+	}
+	settings.SubNavLayout(s.cardExamples.settingsTab, items, settings.SubNavOptions{
+		LabelFunc: browserLabel("settingsDemoProviderTitle"), Orientation: settings.SubNavHorizontal, ViewportHeight: 128,
 	}, func(id string) {
 		title, description := "settingsDemoModelsSec", "settingsDemoModelsSecDesc"
 		if id == "account" {
 			title, description = "settingsDemoAccountSec", "settingsDemoAccountSecDesc"
 		}
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, galleryText(locale, title)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-			ui.Text(c, galleryText(locale, description)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Text(browserLabel(title)).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.FontWeight(600))
+			ui.Text(browserLabel(description)).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
 		})
 	})
 }
 
-func (s *State) settingsAppearanceCard(c *ui.Context) {
-	locale := c.Locale()
-	tok := theme.TokensOf(c)
-	settings.Section(c, settings.SectionOptions{Title: galleryText(locale, "appearancePageTitle")}, func(sc *settings.Scope) {
-		sc.Row(c.Key("card-mode"), settings.RowOptions{
-			Title: galleryText(locale, "appearanceModeTitle"),
+func (s *State) settingsAppearanceCard() {
+	tok := theme.TokensOf()
+	settings.Section(settings.SectionOptions{TitleFunc: browserLabel("appearancePageTitle")}, func(sc *settings.Scope) {
+		sc.Row(settings.RowOptions{
+			TitleFunc: browserLabel("appearanceModeTitle"),
 		}, func() {
-			ui.Text(c, appearance.ContextSummary(c, s.appearanceSettingsValue())).
-				Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).
-				TextColor(tok.Text.Secondary).MaxWidth(148).SingleLine().Ellipsis("…")
+			ui.Text(func() string { return appearance.ContextSummary(s.liveSettings()) }).
+				Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }), style.MaxWidth(148), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	})
 }

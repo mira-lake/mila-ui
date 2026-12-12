@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -69,7 +70,7 @@ func (s *State) setPanelMaterial(material theme.PanelMaterial) {
 	})
 }
 
-func (s *State) setAccentColor(accent ui.Color) {
+func (s *State) setAccentColor(accent style.Color) {
 	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
 		o.Accent = accent
 	})
@@ -83,11 +84,17 @@ func (s *State) setAppearanceTint(tint theme.Tint) {
 }
 
 func (s *State) previewAppearanceTint(tint theme.Tint) {
+	opts := s.currentAppearanceOptions()
+	opts.Tint = tint
+	s.adoptPreview(theme.NewAppearance(opts))
+}
+
+// Preserve the committed tint when publishing a transient or unrelated change.
+func (s *State) adoptPreview(next *theme.Appearance) {
+	prev := s.tintPreviewing
 	s.tintPreviewing = true
-	defer func() { s.tintPreviewing = false }()
-	s.updateAppearanceOptions(func(o *theme.AppearanceOptions) {
-		o.Tint = tint
-	})
+	defer func() { s.tintPreviewing = prev }()
+	s.AdoptAppearance(next)
 }
 
 func (s *State) setTypographyOptions(mutate func(*theme.TypographyOptions)) {
@@ -119,6 +126,7 @@ func (s *State) effectiveCodeStyle() codeblock.CodeStyle {
 
 func (s *State) setCodeStyle(style codeblock.CodeStyle) {
 	s.codeStyle = style
+	s.settingsChanged()
 }
 
 func (s *State) effectiveZoom() float32 {
@@ -136,6 +144,7 @@ func (s *State) setZoom(z float32) {
 	z = max(levels[0], min(levels[len(levels)-1], z))
 	s.zoom = z
 	s.zoomPending = true
+	s.settingsChanged()
 }
 
 func (s *State) stepZoom(dir int) {
@@ -165,6 +174,11 @@ func (s *State) conversationWidthKey() string {
 }
 
 func (s *State) setReadingWidth(mode string) {
+	s.applyReadingWidth(mode)
+	s.settingsChanged()
+}
+
+func (s *State) applyReadingWidth(mode string) {
 	switch mode {
 	case "wide", "expanded":
 		s.readingWidth = "wide"
@@ -182,8 +196,13 @@ func (s *State) setReadingWidth(mode string) {
 func (s *State) setTooltipDelay(d time.Duration) {
 	s.tooltipDelay = d
 	if s.Appearance != nil && s.Appearance.Theme != nil {
-		s.Appearance.Theme.TooltipDelay = d
+		// The adopted theme may still be in use by the previous frame.
+		next, native := *s.Appearance, *s.Appearance.Theme
+		native.TooltipDelay = d
+		next.Theme = &native
+		s.adoptPreview(&next)
 	}
+	s.settingsChanged()
 }
 
 func (s *State) appearanceSettingsValue() appearance.SettingsValue {
@@ -205,68 +224,85 @@ func (s *State) resetAllAppearanceSettings() {
 	s.appearanceTint = theme.Tint{}
 	s.codeStyle = codeblock.CodeStyleAuto
 	s.motionPolicy = motion.Policy{}
-	s.setTooltipDelay(0)
-	s.setZoom(1)
-	s.setReadingWidth("regular")
+	s.tooltipDelay = 0
+	s.zoom, s.zoomPending = 1, true
+	s.applyReadingWidth("regular")
 	s.appearanceSettings.ResetDrafts()
 	s.moduleAppearanceSettings.ResetDrafts()
 	s.drawerAppearanceSettings.ResetDrafts()
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
+	s.settingsChanged()
 }
 
-func (s *State) appearanceSegments(c *ui.Context, width float32) {
-	locale := c.Locale()
-	choices := []segmented.SegmentOption{
-		{ID: string(theme.AppearanceLight), Label: galleryText(locale, "shellLight")},
-		{ID: string(theme.AppearanceDark), Label: galleryText(locale, "shellDark")},
-		{ID: string(theme.AppearanceBlack), Label: galleryText(locale, "shellBlack")},
+func (s *State) appearanceSegments(width float32) {
+	c := ui.Current()
+	size := c.Size()
+	compact := ui.NewMemo(func() bool {
+		w := size.Get().Width
+		if w <= 0 {
+			w = width
+		}
+		return w < appearanceTextWidth
+	})
+	selected := ui.NewSignal(s.appearanceSelection)
+	ui.Watch(func() theme.AppearanceMode { return s.liveSettings().Theme.Mode }, func(mode, _ theme.AppearanceMode) {
+		selected.Set(mode)
+	})
+	choices := func() []segmented.SegmentOption {
+		locale := c.Locale()
+		items := []segmented.SegmentOption{
+			{ID: string(theme.AppearanceLight), Label: galleryText(locale, "shellLight")},
+			{ID: string(theme.AppearanceDark), Label: galleryText(locale, "shellDark")},
+			{ID: string(theme.AppearanceBlack), Label: galleryText(locale, "shellBlack")},
+		}
+		if compact.Get() {
+			items[0].Icon = icons.Sun()
+			items[1].Icon = icons.Moon()
+			items[2].Icon = icons.Eclipse()
+		}
+		return items
 	}
-	compact := width < appearanceTextWidth
-	if compact {
-		choices[0].Icon = icons.Sun()
-		choices[1].Icon = icons.Moon()
-		choices[2].Icon = icons.Eclipse()
-	}
-	c.Key("showcase-theme")
-	segmented.Segmented(c, &s.appearanceSelection, choices, segmented.Options{
-		Label: galleryText(locale, "shellAppearance"), Size: button.Small, IconOnly: compact,
+	segmented.Segmented(selected, choices, segmented.Options{
+		LabelFunc: settingsLabel("shellAppearance"), Size: button.Small, IconOnlyFunc: compact.Get,
 		OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
-	}).Shrink(0)
+	}).Key("showcase-theme").Style(style.NoShrink(true))
 }
 
-func (s *State) zoomIndicatorBadge(c *ui.Context) {
-	z := c.Zoom()
-	if math.Abs(float64(z-1)) <= 0.001 {
-		return
-	}
-	locale := c.Locale()
-	tok := theme.TokensOf(c)
-	pct := int(math.Round(float64(z * 100)))
-	label := fmt.Sprintf("%d%%", pct)
-	tip := galleryText(locale, "shellZoomResetTooltip", map[string]any{"pct": pct})
-	c.Key("browser-zoom-reset")
-	btn := button.StyleButton(c, ui.Button(c, label), button.Style{
-		Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
-	}).Height(24).Padding(0, 7).Shrink(0).
-		Font(tok.Typography.MonoFont).FontSize(tok.Typography.Micro).FontWeight(600).FontFeatures("tnum").
-		Label(tip).Tooltip(tip).OnClick(func() { s.setZoom(1) })
-	_ = btn
+func (s *State) zoomIndicatorBadge() {
+	c := ui.Current()
+	ui.Show(func() bool { return math.Abs(float64(c.Zoom()-1)) > 0.001 }, func() {
+		pct := ui.NewMemo(func() int { return int(math.Round(float64(c.Zoom() * 100))) })
+		label := func() string { return fmt.Sprintf("%d%%", pct.Get()) }
+		tip := func() string {
+			return galleryText(c.Locale(), "shellZoomResetTooltip", map[string]any{"pct": pct.Get()})
+		}
+		btn := button.StyleButton(ui.Button(label), button.Style{
+			Variant: button.Neutral, Size: button.Small, ReduceMotion: true,
+		}).Key("browser-zoom-reset").Style(
+			style.Height(24), style.Padding(0, 7), style.NoShrink(true),
+			style.FontWeight(600), style.FontFeatures("tnum"),
+			theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Micro))
+			}),
+		).Label(tip).Tooltip(tip)
+		settingsAction(btn, func() { s.setZoom(1) })
+	})
 }
 
 func (s *State) openAppearanceSettings() {
 	s.Browser.AppearanceDrawerOpen = !s.Browser.AppearanceDrawerOpen
+	s.drawerChanged()
 }
 
-func (s *State) appearanceSettingsButton(c *ui.Context) {
-	locale := c.Locale()
-	label := galleryText(locale, "shellAppearanceSettings")
-	active := s.Browser.AppearanceDrawerOpen
-	variant := button.Quiet
-	if active {
-		variant = button.Neutral
-	}
-	c.Key("browser-appearance-settings")
-	button.IconButton(c, label, icons.SlidersHorizontal(), button.Style{
-		Variant: variant, Size: button.Small, ReduceMotion: true,
-	}).Size(28, 28).Shrink(0).Tooltip(label).Selected(active).OnClick(s.openAppearanceSettings)
+func (s *State) appearanceSettingsButton() {
+	btn := button.IconButton(settingsLabel("shellAppearanceSettings"), icons.SlidersHorizontal(), button.Style{
+		VariantFunc: func() button.Variant {
+			if s.drawerOpen() {
+				return button.Neutral
+			}
+			return button.Quiet
+		},
+		Size: button.Small, ReduceMotion: true,
+	}).Key("browser-appearance-settings").Style(style.Width(28), style.Height(28), style.NoShrink(true)).Selected(s.drawerOpen)
+	settingsAction(btn, s.openAppearanceSettings)
 }

@@ -20,9 +20,10 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 					observation.ReduceMotion = true // Isolate finite list motion from the status painter.
 					d.Observations[id] = observation
 				}
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					d.render(c, false)
+					d.render(false)
 				}, 352, 540)
 				tt.Advance(300 * time.Millisecond)
 				bounds := func(label string) ui.Rect {
@@ -39,12 +40,12 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 				nextBefore, projectBefore := bounds(nextLabel), bounds("docs-site")
 				distance := nextBefore.Y - r.Y
 				prefix := fmt.Sprintf("archive-all-%t-dark-%t", showAll, dark)
-				tt.Move(r.X+10, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
 				if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
 					t.Fatal(err)
 				}
 				shot(t, tt, prefix+"-pending")
-				tt.Move(350, 535)
+				tt.MoveTo(ui.Point{X: 350, Y: 535})
 				tt.Advance(1250 * time.Millisecond)
 				shot(t, tt, prefix+"-half")
 				tt.Advance(1250 * time.Millisecond)
@@ -75,7 +76,7 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 					shot(t, tt, fmt.Sprintf("%s-exit-%03d", prefix, frame*25))
 					tt.Advance(25 * time.Millisecond)
 				}
-				if math.Abs(float64(previousY-(nextBefore.Y-distance))) > .5 || tt.FramePending() {
+				if math.Abs(float64(previousY-(nextBefore.Y-distance))) > .5 || tt.FrameRequested() || tt.Timers() != 0 {
 					t.Fatal("archive reflow did not finish in one finite transition")
 				}
 			})
@@ -85,25 +86,66 @@ func TestProjectNavigationArchiveMotionContinuity(t *testing.T) {
 
 func TestProjectNavigationArchiveReducedMotionSettles(t *testing.T) {
 	d := newProjectNavigationForm()
-	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, false) }, 352, 540,
+	tt := newGalleryTester(t, func() { d.render(false) }, 352, 540,
 		ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels["conversation-review"]
 	r, ok := tt.Find(label)
 	if !ok {
 		t.Fatal("archive target missing")
 	}
-	tt.Move(r.X+10, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
 	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(350, 535)
+	tt.MoveTo(ui.Point{X: 350, Y: 535})
 	tt.Advance(3100*time.Millisecond + time.Millisecond)
 	if !d.Archived["conversation-review"] || !d.ArchiveReflowUntil.IsZero() {
 		t.Fatal("reduced motion retained a row exit")
 	}
 	// Give native hover and focus reconciliation its next frame after removal.
 	tt.Advance(time.Second / 60)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("reduced motion kept requesting frames")
+	}
+}
+
+func TestProjectNavigationArchiveUnderStationaryPointer(t *testing.T) {
+	d := newProjectNavigationForm()
+	for id, o := range d.Observations {
+		o.ReduceMotion = true
+		d.Observations[id] = o
+	}
+	tt := newGalleryTester(t, func() { d.render(false) }, 390, 720)
+	tt.Advance(300 * time.Millisecond)
+	const id = "conversation-notes"
+	label := d.ItemLabels[id]
+	if err := tt.Hover(label); err != nil {
+		t.Fatal(err)
+	}
+	action := projectNavigationText("zh-Hans", "archive") + " · " + label
+	if err := tt.Click(action); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if err := tt.Click(projectNavigationText("zh-Hans", "undo") + " · " + label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(2 * time.Second)
+	if d.Archived[id] {
+		t.Fatal("undo did not cancel the first archive")
+	}
+	if err := tt.Click(action); err != nil {
+		t.Fatal(err)
+	}
+	// Leave the pointer on the tail as the next row slides into the same slot.
+	tt.Advance(2500 * time.Millisecond)
+	tt.Advance(600 * time.Millisecond)
+	tt.Advance(250 * time.Millisecond)
+	tt.Advance(time.Second)
+	if !d.Archived[id] || tt.HasText(label) || len(d.Nodes[0].Children) != 6 {
+		t.Fatal("stationary pointer lost the archive or triggered a second row")
+	}
+	if tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("hover did not settle after archive: timers=%d", tt.Timers())
 	}
 }

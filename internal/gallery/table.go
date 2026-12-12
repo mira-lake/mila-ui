@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -20,18 +21,19 @@ type tableProject struct {
 }
 
 type tableDemo struct {
-	Rows         []tableProject
-	source       []tableProject
-	List         ui.ListState
-	Selected     ui.Selection[string]
-	Sort, sorted ui.SortOrder
-	Reduced      bool
-	Empty        bool
-	code         exampleCodeCache[tableCodeKey]
-	Managed      bool
-	ColumnsOpen  bool
-	Hidden       map[string]bool
-	ColumnLayout table.ColumnLayout
+	Rows           []tableProject
+	source         []tableProject
+	Selected       *ui.Set[string]
+	Sort           *ui.Signal[ui.SortOrder]
+	sorted         ui.SortOrder
+	Reduced, Empty *ui.Signal[bool]
+	Layout         *ui.Signal[ui.TableLayout]
+	Scroll         *ui.ScrollState
+	code           exampleCodeCache[tableCodeKey]
+	Managed        bool
+	ColumnsOpen    *ui.Signal[bool]
+	Hidden         *ui.Set[string]
+	ColumnLayout   table.ColumnLayout
 }
 
 type tableCodeKey struct{ Reduced, Empty, Managed bool }
@@ -51,7 +53,11 @@ func newTableDemo() *tableDemo {
 		{"docs", "Docs refresh", "Marcus Johnson", "Done", 97, 12, tag.TagNeutral},
 		{"gateway", "API gateway", "Olivia Chen", "Pending", 72, 28, tag.TagNeutral},
 	}
-	return &tableDemo{Rows: rows, source: slices.Clone(rows)}
+	return &tableDemo{Scroll: ui.NewScrollState(), Rows: rows, source: slices.Clone(rows),
+		Sort: ui.NewSignal(ui.SortOrder{}), Selected: ui.NewSet[string](),
+		Layout: ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal),
+		Hidden: ui.NewSet[string](), ColumnsOpen: ui.NewSignal(false),
+		Reduced: ui.NewSignal(false), Empty: ui.NewSignal(false)}
 }
 
 func (f *tableFamily) demo(preview bool) *tableDemo {
@@ -70,13 +76,14 @@ func tableCopy(language, key string, args ...map[string]any) string {
 }
 
 func (d *tableDemo) prepare() {
-	if d.Sort != d.sorted {
+	order := d.Sort.Get()
+	if order != d.sorted {
 		// Derive from the supplied snapshot, including restoring its original order.
 		d.Rows = slices.Clone(d.source)
-		if d.Sort.Column != "" {
+		if order.Column != "" {
 			slices.SortStableFunc(d.Rows, func(a, b tableProject) int {
 				n := cmp.Compare(a.Name, b.Name)
-				switch d.Sort.Column {
+				switch order.Column {
 				case "owner":
 					n = cmp.Compare(a.Owner, b.Owner)
 				case "score":
@@ -84,26 +91,26 @@ func (d *tableDemo) prepare() {
 				case "due":
 					n = cmp.Compare(a.Due, b.Due)
 				}
-				if d.Sort.Descending {
+				if order.Descending {
 					n = -n
 				}
 				return n
 			})
 		}
-		d.sorted = d.Sort
+		d.sorted = order
 	}
-	d.List.Key = func(i int) any { return d.Rows[i].ID }
-	d.List.Label = func(i int) string { return d.Rows[i].Name }
-	d.List.Sort = &d.Sort
-	d.List.Selection = &d.Selected
-	d.List.KeepOffset = true
 }
 
 func (d *tableDemo) allState(count int) ui.CheckState {
-	on := 0
-	for _, row := range d.Rows[:count] {
-		if d.Selected.Has(row.ID) {
-			on++
+	// The full table owns every selectable ID. The compact card can also
+	// retain selections outside the visible prefix after a sort.
+	on := d.Selected.Len()
+	if count < len(d.Rows) {
+		on = 0
+		for _, row := range d.Rows[:count] {
+			if d.Selected.Has(row.ID) {
+				on++
+			}
 		}
 	}
 	if on == 0 {
@@ -117,186 +124,223 @@ func (d *tableDemo) allState(count int) ui.CheckState {
 
 func (d *tableDemo) selectAll(count int, on bool) {
 	for _, row := range d.Rows[:count] {
-		if on {
-			d.Selected.Add(row.ID)
-		} else {
-			d.Selected.Remove(row.ID)
-		}
+		d.Selected.Set(row.ID, on)
 	}
 }
 
-func renderTable(c *ui.Context, d *tableDemo, compact bool) {
-	d.prepare()
+func renderTable(d *tableDemo, compact bool) {
+	c := ui.Current()
+	tok := theme.TokensOf()
 	locale := c.Locale()
-	columns := []ui.TableColumn{
+	columns := [...]ui.TableColumn{
 		{ID: "selection", Title: "", Width: 48, Fixed: true},
 		{ID: "name", Title: tableCopy(locale, "Project"), MinWidth: 168, Sortable: true},
 		{ID: "owner", Title: tableCopy(locale, "Owner"), Width: 140, MinWidth: 112, Sortable: true},
 		{ID: "status", Title: tableCopy(locale, "Status"), Width: 96, MinWidth: 84},
 		{ID: "due", Title: tableCopy(locale, "Due"), Width: 88, MinWidth: 76, Sortable: true},
-		{ID: "score", Title: tableCopy(locale, "Score"), Width: 76, MinWidth: 64, Align: ui.End, Sortable: true},
+		{ID: "score", Title: tableCopy(locale, "Score"), Width: 76, MinWidth: 64, Align: style.End, Sortable: true},
 	}
-	catalog := columns
-	if d.Managed {
-		columns = d.ColumnLayout.Project(&d.List.Columns, catalog, d.Hidden)
-	}
+	catalog := columns[:]
 	height := float32(336)
-	count := len(d.Rows)
 	if compact {
 		height = 180
-		count = min(count, 3)
 	}
-	if d.Empty {
-		count = 0
-	}
-	headerCell := func(_ ui.Element, col int) {
-		if columns[col].ID != "selection" {
-			return
+	rows := ui.NewMemoFunc(func() []tableProject {
+		d.prepare()
+		if d.Empty.Get() {
+			return nil
 		}
-		all := d.allState(count)
-		checkbox.CheckboxState(c, &all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, Disabled: count == 0}).Height(28).
-			OnClick(func() { d.selectAll(count, all == ui.CheckOn) })
-	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-		ui.Row(c).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Caption")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-			ui.Box(c).Grow(1)
+		if compact {
+			return d.Rows[:min(3, len(d.Rows))]
+		}
+		return d.Rows
+	}, nil)
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(tableCopy(locale, "Caption")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600))
+			ui.Box().Style(style.Grow(1))
 			if d.Managed {
-				renderColumnMenu(c, d, catalog)
+				renderColumnMenu(d, catalog)
 			}
+
 			if !compact || d.Managed {
-				button.StyleButton(c, ui.Button(c, tableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(d.Sort.Column == "").OnClick(func() { d.Sort = ui.SortOrder{} })
+				button.StyleButton(ui.Button(tableCopy(locale, "ResetSort")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Sort.Get().Column == "" }).OnClick(func() { d.Sort.Set(ui.SortOrder{}) })
 			}
 		})
-		if d.Managed && d.Sort.Column != "" {
-			label := d.Sort.Column
-			for _, col := range catalog {
-				if col.ID == d.Sort.Column {
-					label = col.Title
-				}
-			}
-			direction := "Ascending"
-			if d.Sort.Descending {
-				direction = "Descending"
-			}
-			if d.Hidden[d.Sort.Column] {
-				label += tableCopy(locale, "Hidden")
-			}
-			ui.Text(c, tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
+
+		if d.Managed {
+			ui.Show(func() bool { return d.Sort.Get().Column != "" }, func() {
+				ui.Text(func() string {
+					order := d.Sort.Get()
+					label := order.Column
+					for _, col := range catalog {
+						if col.ID == order.Column {
+							label = col.Title
+						}
+					}
+					direction := "Ascending"
+					if order.Descending {
+						direction = "Descending"
+					}
+					if d.Hidden.Has(order.Column) {
+						label += tableCopy(locale, "Hidden")
+					}
+
+					return tableCopy(locale, "SortedBy", map[string]any{"column": label, "direction": tableCopy(locale, direction)})
+				}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+			})
 		}
-		c.Key("projects")
-		table.Table(c, &d.List, columns, count, func(i, col int) {
-			row := d.Rows[i]
-			if columns[col].ID == "selection" {
-				value := ui.CheckOff
-				if d.Selected.Has(row.ID) {
-					value = ui.CheckOn
+		build := func(columns []ui.TableColumn) {
+			headerCell := func(_ ui.Element, col int) {
+				if columns[col].ID != "selection" {
+					return
 				}
-				checkbox.CheckboxState(c, &value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() {
-					if value == ui.CheckOn {
-						d.Selected.Add(row.ID)
-					} else {
-						d.Selected.Remove(row.ID)
+				all := ui.NewMemo(func() ui.CheckState { return d.allState(len(rows.Get())) })
+				checkbox.CheckboxState(all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, DisabledFunc: func() bool { return len(rows.Get()) == 0 }}).Style(style.Height(28)).
+					OnClick(func() { d.selectAll(len(rows.Peek()), all.Peek() != ui.CheckOn) })
+			}
+			tbl := table.Table(rows, func(row tableProject) string { return row.ID }, columns, func(row tableProject, col int) {
+				if columns[col].ID == "selection" {
+					value := ui.NewMemo(func() ui.CheckState {
+						if d.Selected.Has(row.ID) {
+							return ui.CheckOn
+						}
+						return ui.CheckOff
+					})
+					checkbox.CheckboxState(value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() { d.Selected.Toggle(row.ID) })
+					return
+				}
+				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+					switch columns[col].ID {
+					case "name":
+						ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+					case "owner":
+						ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
+					case "status":
+						tag.Tag(tableCopy(locale, row.Status), tag.Options{Tone: row.Tone, Borderless: true})
+					case "due":
+						ui.Textf("11 / %02d", row.Due).Style(style.FontFeatures("tnum"), style.SingleLine(true))
+					case "score":
+						ui.Text(fmt.Sprint(row.Score)).Style(style.FontFeatures("tnum"), style.FontWeight(600), style.SingleLine(true))
 					}
 				})
-				return
-			}
-			ui.Row(c).MinHeight(32).MinWidth(0).AlignItems(ui.Center).Children(func() {
-				switch columns[col].ID {
-				case "name":
-					ui.Text(c, row.Name).FontWeight(500).SingleLine().Ellipsis("…")
-				case "owner":
-					ui.Text(c, row.Owner).SingleLine().Ellipsis("…")
-				case "status":
-					tag.Tag(c, tableCopy(locale, row.Status), tag.Options{Tone: row.Tone, Borderless: true})
-				case "due":
-					ui.Text(c, fmt.Sprintf("11 / %02d", row.Due)).FontFeatures("tnum").SingleLine()
-				case "score":
-					ui.Text(c, fmt.Sprint(row.Score)).FontFeatures("tnum").FontWeight(600).SingleLine()
+			}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout, SubtleSelection: true}).RowLabel(func(row tableProject) string { return row.Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
+			tbl.Rows.TrackScroll(d.Scroll)
+		}
+		if d.Managed {
+			ui.WatchFunc(d.Layout.Get, func(layout, _ ui.TableLayout) {
+				d.ColumnLayout.Project(&layout, catalog, nil)
+				d.Layout.Set(layout)
+			}, ui.TableLayout.Equal)
+			ui.DynamicOn(func() [len(columns)]bool {
+				var mask [len(columns)]bool
+				for i, col := range catalog {
+					mask[i] = d.Hidden.Has(col.ID)
 				}
+				return mask
+			}, func(mask [len(columns)]bool) {
+				hidden := make(map[string]bool)
+				for i, omit := range mask {
+					if omit {
+						hidden[catalog[i].ID] = true
+					}
+				}
+				layout := d.Layout.Peek()
+				build(d.ColumnLayout.Project(&layout, catalog, hidden))
 			})
-		}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotion: d.Reduced, SubtleSelection: true}).Height(height)
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()})).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-			ui.Box(c).Grow(1)
-			c.Key("clear-selection")
-			button.StyleButton(c, ui.Button(c, tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(d.Selected.Len() == 0).OnClick(func() { d.Selected.Clear() })
+		} else {
+			build(catalog)
+		}
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
+			ui.Text(func() string { return tableCopy(locale, "Selection", map[string]any{"count": d.Selected.Len()}) }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+			ui.Box().Style(style.Grow(1))
+
+			button.StyleButton(ui.Button(tableCopy(locale, "Clear")), button.Style{Size: button.Small}).Disabled(func() bool { return d.Selected.Len() == 0 }).OnClick(func() { d.Selected.Clear() })
 		})
 	})
 }
 
 func tableCode(d *tableDemo) string {
-	return d.code.get(tableCodeKey{d.Reduced, d.Empty, d.Managed}, func() string {
+	return d.code.get(tableCodeKey{d.Reduced.Get(), d.Empty.Get(), d.Managed}, func() string {
 		empty := ""
-		if d.Empty {
-			empty = "\nrows = nil // An empty supplied snapshot."
+		if d.Empty.Get() {
+			empty = "\n    rows = nil // An empty supplied snapshot."
 		}
-		columnSettings := ""
+		columnSettings := "build(columns[:])"
 		if d.Managed {
 			columnSettings = columnSettingsUsage
 		}
-		return fmt.Sprintf(`// Retain the source snapshot, rows, list, selection and sort per window.
-// When sort or source changes, derive rows from sourceRows once:
-// rows = slices.Clone(sourceRows); if sort.Column != "" { applyStableSort(rows, sort) }
-// Empty sort preserves the supplied order.%s
-list.Key = func(i int) any { return rows[i].ID }
-list.Label = func(i int) string { return rows[i].Name }
-list.Selection, list.Sort = &selected, &sort
-list.KeepOffset = true
-columns := []ui.TableColumn{
+		return fmt.Sprintf(`// Supply sourceRows and compareProjects for the sortable fields.
+selected := ui.NewSet[string]()
+sort := ui.NewSignal(ui.SortOrder{})
+layout := ui.NewSignalFunc(ui.TableLayout{}, ui.TableLayout.Equal)
+items := ui.NewMemoFunc(func() []Project {
+    order := sort.Get()
+    rows := slices.Clone(sourceRows)
+    if order.Column != "" {
+        slices.SortStableFunc(rows, func(a, b Project) int {
+            return compareProjects(a, b, order)
+        })
+    }%s
+    return rows
+}, nil)
+columns := [...]ui.TableColumn{
     {ID: "selection", Width: 48, Fixed: true},
     {ID: "name", Title: "Project", MinWidth: 168, Sortable: true},
     {ID: "owner", Title: "Owner", Width: 140, Sortable: true},
     {ID: "status", Title: "Status", Width: 96},
     {ID: "due", Title: "Due", Width: 88, Sortable: true},
-    {ID: "score", Title: "Score", Width: 76, Align: ui.End, Sortable: true},
-}%s
-headerCell := func(_ ui.Element, col int) {
-    if columns[col].ID != "selection" { return }
-    checked := 0
-    for _, row := range rows { if selected.Has(row.ID) { checked++ } }
-    all := ui.CheckOff
-    if checked > 0 { all = ui.CheckMixed }
-    if len(rows) > 0 && checked == len(rows) { all = ui.CheckOn }
-    checkbox.CheckboxState(c, &all, checkbox.Options{
-        Label: "Select all projects", HideLabel: true, Disabled: len(rows) == 0,
-    }).Height(28).OnClick(func() {
-        for _, row := range rows {
-            if all == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
-        }
-    })
+    {ID: "score", Title: "Score", Width: 76, Align: style.End, Sortable: true},
 }
-table.Table(c, &list, columns, len(rows), func(i, col int) {
-    row := rows[i]
-    if columns[col].ID == "selection" {
-        checked := ui.CheckOff
-        if selected.Has(row.ID) { checked = ui.CheckOn }
-        checkbox.CheckboxState(c, &checked, checkbox.Options{
-            Label: "Select " + row.Name, HideLabel: true,
-        }).OnClick(func() {
-            if checked == ui.CheckOn { selected.Add(row.ID) } else { selected.Remove(row.ID) }
+build := func(columns []ui.TableColumn) {
+    headerCell := func(_ ui.Element, col int) {
+        if columns[col].ID != "selection" { return }
+        all := ui.NewMemo(func() ui.CheckState {
+            rows := items.Get()
+            checked := 0
+            for _, row := range rows { if selected.Has(row.ID) { checked++ } }
+            if checked == 0 { return ui.CheckOff }
+            if checked == len(rows) { return ui.CheckOn }
+            return ui.CheckMixed
         })
-        return
+        checkbox.CheckboxState(all, checkbox.Options{
+            Label: "Select all projects", HideLabel: true,
+            DisabledFunc: func() bool { return len(items.Get()) == 0 },
+        }).Style(style.Height(28)).OnClick(func() {
+            on := all.Peek() != ui.CheckOn
+            for _, row := range items.Peek() { selected.Set(row.ID, on) }
+        })
     }
-    renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
-}, table.Options{
-    HeaderCell: headerCell,
-    Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
-}).Height(336)
-// Restore supplied order without changing selected IDs:
-// sort = ui.SortOrder{}; rows = slices.Clone(sourceRows).`, empty, columnSettings, d.Reduced)
+    table.Table(items, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
+        if columns[col].ID == "selection" {
+            checked := ui.NewMemo(func() ui.CheckState {
+                if selected.Has(row.ID) { return ui.CheckOn }
+                return ui.CheckOff
+            })
+            checkbox.CheckboxState(checked, checkbox.Options{
+                Label: "Select " + row.Name, HideLabel: true,
+            }).OnClick(func() { selected.Toggle(row.ID) })
+            return
+        }
+        renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
+    }, table.Options{
+        HeaderCell: headerCell, Sort: sort, Layout: layout,
+        Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
+    }).RowLabel(func(row Project) string { return row.Name }).SelectMany(selected).KeepOffset(true).Style(style.Height(336))
+}
+%s
+// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, d.Reduced.Get(), columnSettings)
 	})
 }
 
 func (s *State) tableSections() documentDetail {
-	d := s.Tables.demo(false)
 	if s.Browser.ModuleStageOnly {
 		if s.Tables.Module == nil {
 			s.Tables.Module = newTableDemo()
 		}
-		d = s.Tables.Module
+		return s.tableSectionsFor(s.Tables.Module)
 	}
-	return s.tableSectionsFor(d)
+	return s.tableSectionsFor(s.Tables.demo(false))
 }
 
 func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
@@ -308,22 +352,23 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   tableCopy(s.locale, usage),
-			Preview: func(c *ui.Context, _ float32) { renderTable(c, d, false) },
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
-					checkbox.Checkbox(c, &d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnClick(func() { d.Selected.Clear() })
+			Preview: func(_ float32) { renderTable(d, false) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnChange(func() { d.Selected.Clear() })
 				})
 			},
 		}},
-		Code: tableCode(d),
+		BuildCode: func() string { return tableCode(d) },
 	}
 }
 
 func tableCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 388, ID: "table-sortable", Name: tableCopy("zh-Hans", "Name"), ShortName: tableCopy("zh-Hans", "Name"), Purpose: tableCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "表格", Category: "数据展示", Topic: "table", Guide: "table", sourceFile: "table.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.tableSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.tableSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.tableSections() }}
 }

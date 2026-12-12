@@ -31,7 +31,7 @@ func TestDrawerGalleryForms(t *testing.T) {
 			t.Fatal(err)
 		}
 		d := drawerDemo{}
-		tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderDrawer(c, i, &d) }, 1000, 700)
+		tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(true)); renderDrawer(i, &d) }, 1000, 700)
 		tt.SetLocale("en")
 		mustClick(t, tt, "Open panel")
 		tt.Advance(time.Second)
@@ -44,26 +44,26 @@ func TestDrawerGalleryForms(t *testing.T) {
 		if !ok {
 			t.Fatal("fixed save action is missing")
 		}
-		tt.Wheel(panel.Bounds.X+panel.Bounds.W/2, panel.Bounds.H/2, 0, 240)
+		tt.Wheel(ui.Point{X: panel.Bounds.X + panel.Bounds.W/2, Y: panel.Bounds.H / 2}, 0, 240, false, 0)
 		tt.Advance(time.Second)
-		offset := d.Scroll.Y
+		offset := d.Scroll.Y()
 		saveAfter, ok := tt.Find("Save preferences")
 		if offset <= 0 || !ok || saveAfter != saveBefore {
 			t.Fatalf("wheel did not scroll just the body: offset %v, save before %+v and after %+v", offset, saveBefore, saveAfter)
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Advance(time.Second)
-		if d.Open || d.Draft != "Night reading" {
+		if d.Open.Peek() || d.Draft.Peek() != "Night reading" {
 			t.Fatalf("host state: %+v", d)
 		}
 		mustClick(t, tt, "Open panel")
 		tt.Advance(time.Second)
-		if d.Scroll.Y != offset {
-			t.Fatalf("reopening changed scroll offset from %v to %v", offset, d.Scroll.Y)
+		if d.Scroll.Y() != offset {
+			t.Fatalf("reopening changed scroll offset from %v to %v", offset, d.Scroll.Y())
 		}
 		mustClick(t, tt, "Save preferences")
 		tt.Advance(time.Second)
-		if !d.Saved || d.Open {
+		if !d.Saved.Peek() || d.Open.Peek() {
 			t.Fatal("explicit save failed")
 		}
 	}

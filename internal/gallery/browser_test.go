@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -29,14 +30,14 @@ func TestBrowserScreenshots(t *testing.T) {
 			if width == 390 {
 				height = 844
 			}
-			tt := ui.NewTester(s.View, width, height)
+			tt := newGalleryTester(t, s.View, float32(width), float32(height))
 			prefix := fmt.Sprintf("browser-dark%v-%d", dark, width)
 			shot(t, tt, prefix+"-top")
 			x := float32(width) / 2
-			tt.Scroll(x, 600, 0, 850)
+			tt.Scroll(ui.Point{X: x, Y: 600}, 0, 850)
 			tt.Frame()
 			shot(t, tt, prefix+"-middle")
-			tt.Scroll(x, 600, 0, 1800)
+			tt.Scroll(ui.Point{X: x, Y: 600}, 0, 1800)
 			tt.Frame()
 			shot(t, tt, prefix+"-end")
 			s.Close()
@@ -66,12 +67,13 @@ func TestGenerateBrowserPreviews(t *testing.T) {
 				appearance = theme.AppearanceDark
 			}
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: appearance}))
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(s.Appearance.Theme)
-				ui.Column(c).Fill().Background(c.Theme().Background).Children(func() { s.componentBody(c, 360, 16, true) })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() { s.componentBody(360, 16, true) })
 			}, 360, 600)
 			top := float32(600)
-			for _, role := range []ui.Role{ui.RoleButton, ui.RoleTextField, ui.RoleCheckBox, ui.RolePopUpButton, ui.RoleTab} {
+			for _, role := range []ui.AccessRole{ui.RoleButton, ui.RoleTextField, ui.RoleCheckBox, ui.RolePopUpButton, ui.RoleTab} {
 				if info, ok := tt.AccessByRole(role, ""); ok && info.Bounds.H > 0 && info.Bounds.Y < top {
 					top = info.Bounds.Y
 				}
@@ -158,14 +160,14 @@ func TestBrowserResizeRetainsCatalogAndDraft(t *testing.T) {
 	s.ComponentsOnly = true
 	s.Mode = "catalog"
 	s.Query = "普通输入框"
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	mustClick(t, tt, "项目名称")
 	tt.Type("目录里的当前稿")
 	for _, width := range []int{1180, 768, 390, 1440} {
-		tt.SetSize(width, 844)
+		tt.Resize(float32(width), 844)
 		tt.Frame()
 	}
-	if inputExampleState(&s.InputFamily.Previews, "input-text").Value != "目录里的当前稿" {
+	if inputExampleState(&s.InputFamily.Previews, "input-text").Value.Peek() != "目录里的当前稿" {
 		t.Fatal("resize cleared draft")
 	}
 }
@@ -178,18 +180,18 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.Badges.Forms[0].LiveCount = 77
+		s.Badges.Forms[0].LiveCount.Set(77)
 		s.RestoreBrowserLocation("#components/module/badge")
-		tt := ui.NewTesterWith(s.View, 1280, 960, reduced)
+		tt := newGalleryTester(t, s.View, 1280, 960, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 		btn, ok := tt.AccessByRole(ui.RoleButton, badgeCopy("en", "Increase"))
 		if !ok {
 			t.Fatal("missing Badge-01 increase button in module view")
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
-		if s.Badges.Modules[0].LiveCount != 13 || s.Badges.Forms[0].LiveCount != 77 {
-			t.Fatalf("module badge aliased form: module=%d form=%d", s.Badges.Modules[0].LiveCount, s.Badges.Forms[0].LiveCount)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
+		if s.Badges.Modules[0].LiveCount.Peek() != 13 || s.Badges.Forms[0].LiveCount.Peek() != 77 {
+			t.Fatalf("module badge aliased form: module=%d form=%d", s.Badges.Modules[0].LiveCount.Peek(), s.Badges.Forms[0].LiveCount.Peek())
 		}
 	})
 
@@ -198,26 +200,29 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.HelpTips.BasicForm.Disabled = true
-		s.HelpTips.ShortcutsForm.Disabled = true
-		s.HelpTips.SectionsForm.Disabled = true
+		s.HelpTips.BasicForm.seed()
+		s.HelpTips.ShortcutsForm.seed()
+		s.HelpTips.SectionsForm.seed()
+		s.HelpTips.BasicForm.Disabled.Set(true)
+		s.HelpTips.ShortcutsForm.Disabled.Set(true)
+		s.HelpTips.SectionsForm.Disabled.Set(true)
 		s.RestoreBrowserLocation("#components/module/help-tip")
-		tt := ui.NewTesterWith(s.View, 1280, 960, reduced)
+		tt := newGalleryTester(t, s.View, 1280, 960, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 		trigger, ok := tt.AccessByRole(ui.RoleButton, helpTipCopy("en", "QuotaHelpTitle"))
 		if !ok || trigger.Disabled {
 			t.Fatalf("module HelpTip inherited disabled Form state: ok=%v disabled=%v", ok, trigger.Disabled)
 		}
-		tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 		actionBtn, ok := tt.AccessByRole(ui.RoleButton, helpTipCopy("en", "OpenPolicyAction"))
 		if !ok {
 			t.Fatal("module HelpTip popover footer action did not open")
 		}
-		tt.ClickAt(actionBtn.Bounds.X+actionBtn.Bounds.W/2, actionBtn.Bounds.Y+actionBtn.Bounds.H/2)
-		if s.HelpTips.BasicModule.Receipt == "" || s.HelpTips.BasicForm.Receipt != "" || !s.HelpTips.BasicForm.Disabled {
+		tt.ClickAt(ui.Point{X: actionBtn.Bounds.X + actionBtn.Bounds.W/2, Y: actionBtn.Bounds.Y + actionBtn.Bounds.H/2})
+		if s.HelpTips.BasicModule.Receipt.Peek() == "" || s.HelpTips.BasicForm.Receipt.Peek() != "" || !s.HelpTips.BasicForm.Disabled.Peek() {
 			t.Fatalf("module HelpTip aliased Form: moduleReceipt=%q formReceipt=%q formDisabled=%v",
-				s.HelpTips.BasicModule.Receipt, s.HelpTips.BasicForm.Receipt, s.HelpTips.BasicForm.Disabled)
+				s.HelpTips.BasicModule.Receipt.Peek(), s.HelpTips.BasicForm.Receipt.Peek(), s.HelpTips.BasicForm.Disabled.Peek())
 		}
 	})
 
@@ -226,28 +231,31 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
-		s.HoldMenus.Form.Disabled = true
-		s.IdentityMenus.Forms[0].Disabled = true
-		s.IdentityMenus.Forms[1].AccountID = "lin"
-		s.DescriptiveMenus.Form.Last = "goal"
+		s.HoldMenus.Form.Disabled.Set(true)
+		s.IdentityMenus.Forms[0].init()
+		s.IdentityMenus.Forms[1].init()
+		s.DescriptiveMenus.Form.init()
+		s.IdentityMenus.Forms[0].Disabled.Set(true)
+		s.IdentityMenus.Forms[1].AccountID.Set("lin")
+		s.DescriptiveMenus.Form.Last.Set("goal")
 		s.RestoreBrowserLocation("#components/module/menu")
-		tt := ui.NewTesterWith(s.View, 1280, 960, reduced)
+		tt := newGalleryTester(t, s.View, 1280, 960, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 
 		jump := func(entryID string) {
-			s.activeContentsState().Pending = entryID
+			s.activeContentsState().jump(entryID)
 			tt.Frame()
-			s.activeContentsState().Pending = ""
 			tt.Frame()
 		}
 
 		// HoldMenu: render module stage and select second session row without touching Form.
-		holdTT := ui.NewTesterWith(func(c *ui.Context) {
+		holdTT := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(s.Appearance.Theme)
 			s.Mode = "module"
 			s.withModuleStage(202, func() {
-				s.renderDocumentDetail(c, s.holdMenuSections(), 720)
+				s.renderDocumentDetail(s.holdMenuSections(), 720)
 			})
 		}, 800, 600, reduced)
 		holdTT.SetLocale("en")
@@ -257,8 +265,8 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing HoldMenu row %q in module stage", releaseName)
 		}
-		holdTT.ClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
-		if s.HoldMenus.Module.Current != "release" || s.HoldMenus.Form.Current != "design" || !s.HoldMenus.Form.Disabled {
+		holdTT.ClickAt(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
+		if s.HoldMenus.Module.Current.Peek() != "release" || s.HoldMenus.Form.Current.Peek() != "design" || !s.HoldMenus.Form.Disabled.Peek() {
 			t.Fatalf("module HoldMenu aliased Form: module=%+v form=%+v", s.HoldMenus.Module, s.HoldMenus.Form)
 		}
 
@@ -268,15 +276,15 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		if !ok || acctBtn.Disabled {
 			t.Fatalf("missing IdentityMenu trigger in module view: ok=%v disabled=%v", ok, acctBtn.Disabled)
 		}
-		tt.ClickAt(acctBtn.Bounds.X+acctBtn.Bounds.W/2, acctBtn.Bounds.Y+acctBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: acctBtn.Bounds.X + acctBtn.Bounds.W/2, Y: acctBtn.Bounds.Y + acctBtn.Bounds.H/2})
 		sam, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Sam Rivera")
 		if !ok {
 			t.Fatal("missing Sam Rivera option in module IdentityMenu")
 		}
-		tt.ClickAt(sam.Bounds.X+sam.Bounds.W/2, sam.Bounds.Y+sam.Bounds.H/2)
-		if s.IdentityMenus.Modules[1].AccountID != "sam" || s.IdentityMenus.Forms[1].AccountID != "lin" {
+		tt.ClickAt(ui.Point{X: sam.Bounds.X + sam.Bounds.W/2, Y: sam.Bounds.Y + sam.Bounds.H/2})
+		if s.IdentityMenus.Modules[1].AccountID.Peek() != "sam" || s.IdentityMenus.Forms[1].AccountID.Peek() != "lin" {
 			t.Fatalf("module IdentityMenu aliased Form: module=%q form=%q",
-				s.IdentityMenus.Modules[1].AccountID, s.IdentityMenus.Forms[1].AccountID)
+				s.IdentityMenus.Modules[1].AccountID.Peek(), s.IdentityMenus.Forms[1].AccountID.Peek())
 		}
 
 		// DescriptiveMenu: choose an item in module stage.
@@ -285,15 +293,15 @@ func TestBrowserModuleStageIsolatesOwners(t *testing.T) {
 		if !ok {
 			t.Fatal("missing DescriptiveMenu trigger in module view")
 		}
-		tt.ClickAt(descBtn.Bounds.X+descBtn.Bounds.W/2, descBtn.Bounds.Y+descBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: descBtn.Bounds.X + descBtn.Bounds.W/2, Y: descBtn.Bounds.Y + descBtn.Bounds.H/2})
 		planItem, ok := tt.AccessByRole(ui.RoleMenuItem, descriptiveMenuCopy("en", "Plan"))
 		if !ok {
 			t.Fatal("missing Plan item in module DescriptiveMenu")
 		}
-		tt.ClickAt(planItem.Bounds.X+planItem.Bounds.W/2, planItem.Bounds.Y+planItem.Bounds.H/2)
-		if s.DescriptiveMenus.Module.Last != "plan" || s.DescriptiveMenus.Form.Last != "goal" {
+		tt.ClickAt(ui.Point{X: planItem.Bounds.X + planItem.Bounds.W/2, Y: planItem.Bounds.Y + planItem.Bounds.H/2})
+		if s.DescriptiveMenus.Module.Last.Peek() != "plan" || s.DescriptiveMenus.Form.Last.Peek() != "goal" {
 			t.Fatalf("module DescriptiveMenu aliased Form: module=%q form=%q",
-				s.DescriptiveMenus.Module.Last, s.DescriptiveMenus.Form.Last)
+				s.DescriptiveMenus.Module.Last.Peek(), s.DescriptiveMenus.Form.Last.Peek())
 		}
 	})
 }
@@ -333,7 +341,7 @@ func TestBrowserLeaveCurrentViewClearsOriginalSizeAndImageViewers(t *testing.T) 
 
 	// Search bar OnChange transition path.
 	s.RestoreBrowserLocation("#components/Button-01")
-	tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	arm()
@@ -341,7 +349,7 @@ func TestBrowserLeaveCurrentViewClearsOriginalSizeAndImageViewers(t *testing.T) 
 	if !ok {
 		t.Fatal("missing top-bar search input")
 	}
-	tt.ClickAt(searchField.Bounds.X+searchField.Bounds.W/2, searchField.Bounds.Y+searchField.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: searchField.Bounds.X + searchField.Bounds.W/2, Y: searchField.Bounds.Y + searchField.Bounds.H/2})
 	tt.Type("badge")
 	if s.Mode != "catalog" {
 		t.Fatalf("browserSearch change did not switch to catalog mode: %q", s.Mode)
@@ -352,7 +360,7 @@ func TestBrowserLeaveCurrentViewClearsOriginalSizeAndImageViewers(t *testing.T) 
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
 	tt.Key(ui.Cmd, ui.KeyK)
-	if !s.Browser.Palette.Open {
+	if !s.Browser.Palette.Open.Peek() {
 		t.Fatal("Cmd+K did not open command palette")
 	}
 	arm()
@@ -373,39 +381,40 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.Mode = "module"
-		hidden := false
-		tt := ui.NewTesterWith(func(c *ui.Context) {
-			c.SetTheme(s.Appearance.Theme)
-			s.Browser.ModuleStageOnly = true
-			s.Browser.ModuleStageHidden = hidden
-			defer func() {
-				s.Browser.ModuleStageOnly = false
-				s.Browser.ModuleStageHidden = false
-			}()
-			s.renderDocumentDetail(c, notificationCenterCatalogEntry().sections(s), 720)
+		view := ui.NewSignal(moduleSlot{visible: true, active: true})
+		entry := notificationCenterCatalogEntry()
+		tt := newGalleryTester(t, func() {
+			ui.Current().SetTheme(s.Appearance.Theme)
+			s.moduleBody(entry, view, func() {
+				s.withModuleStage(entry.Index, func() {
+					s.renderDocumentDetail(entry.sections(s), 720)
+				})
+			})
 		}, 800, 600, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, ""); !ok {
 			t.Fatal("visible notification center module stage did not mount trigger")
 		}
-		hidden = true
+		view.Set(moduleSlot{visible: true})
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleButton, ""); ok {
 			t.Fatal("hidden notification center module stage kept overlay trigger mounted")
 		}
 	})
 
-	// 2. Running Timer advances builds while visible and stops rebuilding when window or preview is hidden.
+	// A running timer updates its reading without rebuilding its owner.
 	t.Run("timer stageActive and previewStageActive", func(t *testing.T) {
 		s := New()
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Timer-06")
+		var now func() time.Time
 		builds := 0
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			now = ui.Current().Now
 			builds++
-			s.View(c)
+			s.View()
 		}, 1280, 900, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -413,56 +422,63 @@ func TestBrowserStageActiveGuardsHiddenViews(t *testing.T) {
 		if !ok {
 			t.Fatal("missing Start timer button on Timer-06")
 		}
-		tt.ClickAt(startBtn.Bounds.X+startBtn.Bounds.W/2, startBtn.Bounds.Y+startBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: startBtn.Bounds.X + startBtn.Bounds.W/2, Y: startBtn.Bounds.Y + startBtn.Bounds.H/2})
 		tt.Frame()
-		if s.Timers.Forms[5].Phase != timer.Running {
-			t.Fatalf("Timer-06 did not enter Running phase: %v", s.Timers.Forms[5].Phase)
+		if s.Timers.Forms[5].clock.Peek().Phase != timer.Running {
+			t.Fatalf("Timer-06 did not enter Running phase: %v", s.Timers.Forms[5].clock.Peek().Phase)
 		}
 		beforeVisible := builds
 		tt.Advance(2200 * time.Millisecond)
-		if builds <= beforeVisible {
-			t.Fatalf("visible running Timer-06 did not advance builds: %d -> %d", beforeVisible, builds)
+		if builds != beforeVisible || tt.Timers() == 0 {
+			t.Fatalf("visible timer lost its wakeup or rebuilt the host: %d -> %d, timers=%d", beforeVisible, builds, tt.Timers())
 		}
+		assertTimerReadingCurrent(t, tt, 5, &s.Timers.Forms[5], now())
 
 		tt.SetWindowHidden(true)
 		tt.Frame()
 		beforeHidden := builds
 		tt.Advance(3 * time.Second)
-		if builds != beforeHidden {
-			t.Fatalf("hidden window kept rebuilding Timer-06: %d -> %d", beforeHidden, builds)
+		if builds != beforeHidden || tt.Timers() != 0 || tt.FrameRequested() {
+			t.Fatalf("hidden timer kept waking the window: %d -> %d, timers=%d", beforeHidden, builds, tt.Timers())
 		}
 		tt.SetWindowHidden(false)
+		tt.Advance(1100 * time.Millisecond)
+		assertTimerReadingCurrent(t, tt, 5, &s.Timers.Forms[5], now())
+		s.RestoreBrowserLocation("#components?q=Timer-06")
+		tt.Frame()
 
-		// Catalog preview builds only when CatalogPreviewHidden is false.
-		s.Mode = "catalog"
-		previewHidden := true
+		preview := New()
+		defer preview.Close()
+		preview.Mode = "catalog"
+		hidden := ui.NewSignal(true)
+		d := &preview.Timers.Previews[5]
+		d.ensure()
+		d.Total.Set(time.Minute)
 		prevBuilds := 0
-		var previewStarted bool
-		prevTT := ui.NewTesterWith(func(c *ui.Context) {
+		prevTT := newGalleryTester(t, func() {
 			prevBuilds++
-			c.SetTheme(s.Appearance.Theme)
-			if !previewStarted {
-				previewStarted = true
-				s.Timers.Previews[5].Total = time.Minute
-				s.Timers.Previews[5].Started = c.Now()
-				s.Timers.Previews[5].Phase = timer.Running
-			}
-			s.Browser.CatalogPreviewHidden = previewHidden
-			defer func() { s.Browser.CatalogPreviewHidden = false }()
-			renderTimer(c, 5, &s.Timers.Previews[5], true, s.previewStageActive(c))
+			now = ui.Current().Now
+			ui.Current().SetTheme(preview.Appearance.Theme)
+			ui.Column().Hidden(hidden).Children(func() { renderTimer(5, d, true, true) })
 		}, 400, 240, reduced)
+		d.clock.Set(timerClock{Started: now(), Phase: timer.Running})
 		prevTT.Frame()
-		beforePrevHidden := prevBuilds
+		before := prevBuilds
 		prevTT.Advance(3 * time.Second)
-		if prevBuilds != beforePrevHidden {
-			t.Fatalf("hidden catalog timer preview kept rebuilding: %d -> %d", beforePrevHidden, prevBuilds)
+		if prevBuilds != before || prevTT.Timers() != 0 || prevTT.FrameRequested() {
+			t.Fatalf("hidden preview kept waking: %d -> %d, timers=%d", before, prevBuilds, prevTT.Timers())
 		}
-		previewHidden = false
+		hidden.Set(false)
 		prevTT.Frame()
-		beforePrevVisible := prevBuilds
 		prevTT.Advance(2200 * time.Millisecond)
-		if prevBuilds <= beforePrevVisible {
-			t.Fatalf("visible catalog timer preview did not rebuild: %d -> %d", beforePrevVisible, prevBuilds)
+		if prevBuilds != before || prevTT.Timers() == 0 {
+			t.Fatalf("visible preview lost its wakeup or rebuilt: %d -> %d, timers=%d", before, prevBuilds, prevTT.Timers())
+		}
+		assertTimerReadingCurrent(t, prevTT, 5, d, now())
+		hidden.Set(true)
+		prevTT.Frame()
+		if prevTT.Timers() != 0 {
+			t.Fatalf("stopped preview left %d timers", prevTT.Timers())
 		}
 	})
 }
@@ -481,7 +497,7 @@ func TestBrowserModuleIconLookupAndCatalogRowHeightsReuse(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.Mode = "catalog"
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	if s.Browser.CatalogRowHeights == nil {
 		t.Fatal("CatalogRowHeights was not initialized")
 	}
@@ -490,7 +506,7 @@ func TestBrowserModuleIconLookupAndCatalogRowHeightsReuse(t *testing.T) {
 	s.Browser.CatalogRowHeights[sentinel] = 42
 
 	// Changing width triggers layoutChanged, which clears CatalogRowHeights in place without reallocating.
-	tt.SetSize(960, 900)
+	tt.Resize(960, 900)
 	tt.Frame()
 	if _, exists := s.Browser.CatalogRowHeights[sentinel]; exists {
 		t.Fatal("layoutChanged did not clear stale row height measurements")
@@ -507,7 +523,7 @@ func TestBrowserSearchSubmitDismissesHelpTooltip(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components")
-			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			tt.Frame()
 

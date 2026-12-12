@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -43,18 +44,17 @@ func recorderFormCopy(language string, index int, key string) string {
 }
 
 type recorderDemo struct {
-	Phase                          recorder.Phase
-	Started, DoneAt                time.Time
-	Elapsed                        time.Duration
-	Samples                        [56]float32
-	Soft, Disabled, Reduced, Muted bool
-	Microphone                     bool
-	input                          *recorderInput
-	Sliding, InPlace               bool
-	Placement, Direction           string
-	AppearanceKey, SizeKey         string
-	Last                           string
-	code                           exampleCodeCache[recorderCodeKey]
+	Phase                        *ui.Signal[recorder.Phase]
+	Started, DoneAt              time.Time
+	Elapsed                      *ui.Signal[time.Duration]
+	Samples                      *ui.Signal[[56]float32]
+	Soft, Disabled, Reduced      *ui.Signal[bool]
+	Muted, Microphone            *ui.Signal[bool]
+	input                        *recorderInput
+	Sliding, InPlace             bool
+	Placement, Direction         *ui.Signal[string]
+	AppearanceKey, SizeKey, Last *ui.Signal[string]
+	code                         exampleCodeCache[recorderCodeKey]
 }
 
 type recorderFamily struct {
@@ -64,21 +64,30 @@ type recorderFamily struct {
 
 func recorderExample(examples *[3]recorderDemo, index int) *recorderDemo {
 	d := &examples[index]
-	d.Sliding = index == 1
-	d.InPlace = index == 2
-	if d.Placement == "" {
-		d.Placement = "right"
-	}
-	if d.Direction == "" {
-		d.Direction = "auto"
-	}
-	if d.AppearanceKey == "" {
-		d.AppearanceKey = "quiet"
-	}
-	if d.SizeKey == "" {
-		d.SizeKey = "small"
-	}
+	d.Sliding, d.InPlace = index == 1, index == 2
+	d.seed()
 	return d
+}
+
+func (d *recorderDemo) seed() {
+	if d.Phase != nil {
+		return
+	}
+	d.Phase = ui.NewSignal(recorder.Idle)
+	d.Elapsed = ui.NewSignal(time.Duration(0))
+	d.Samples = ui.NewSignal([56]float32{})
+	d.Soft, d.Disabled, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	d.Muted, d.Microphone = ui.NewSignal(false), ui.NewSignal(false)
+	d.Placement, d.Direction = ui.NewSignal("right"), ui.NewSignal("auto")
+	d.AppearanceKey, d.SizeKey = ui.NewSignal("quiet"), ui.NewSignal("small")
+	d.Last = ui.NewSignal("")
+}
+
+func (d *recorderDemo) phase() recorder.Phase {
+	if d.Phase == nil {
+		return recorder.Idle
+	}
+	return d.Phase.Get()
 }
 
 type recorderCodeKey struct {
@@ -89,61 +98,119 @@ type recorderCodeKey struct {
 
 func recorderCopy(language, key string) string { return galleryText(language, "recorder"+key) }
 
-func (d *recorderDemo) options(c *ui.Context) recorder.Options {
-	now := c.Now()
-	if d.Phase == recorder.Recording {
-		if d.Started.IsZero() {
-			d.Started = now
-		}
-		d.Elapsed = max(0, now.Sub(d.Started))
-		if !d.Microphone && !d.InPlace {
-			tick := int64(d.Elapsed / recorderSamplePeriod)
-			for i := range d.Samples {
-				at := tick - int64(len(d.Samples)-1-i)
-				d.Samples[i] = 0
-				if at >= 0 && !d.Muted {
-					d.Samples[i] = recorderDemoLevel(float64(at) * .07)
-				}
-			}
-		}
+func (d *recorderDemo) pending() bool { return d.input != nil && d.input.pending.Get() }
+
+func (d *recorderDemo) cancel() {
+	if d.Microphone.Peek() {
+		d.stopMicrophone()
+	} else {
+		d.Last.Set("Canceled")
+		d.Phase.Set(recorder.Idle)
 	}
-	if d.Phase == recorder.Processing && !now.Before(d.DoneAt) {
-		d.Phase, d.Last = recorder.Idle, "Done"
-	}
+}
+
+func (d *recorderDemo) options() recorder.Options {
 	appearance, _ := d.appearance()
 	size, _ := d.size()
 	expansion, _ := d.expansion()
-	var samples []float32
-	if !d.InPlace || d.Microphone {
-		samples = d.Samples[:]
-	}
-	return recorder.Options{
-		Phase: d.Phase, Elapsed: d.Elapsed, Samples: samples,
-		Appearance: appearance, Expansion: expansion, Size: size,
-		Disabled: d.Disabled || d.input != nil && d.input.pending, ReduceMotion: d.Reduced,
+	o := recorder.Options{
+		Phase: d.Phase.Get(), Elapsed: d.Elapsed.Get(), Appearance: appearance, Size: size, Expansion: expansion,
+		Disabled: d.Disabled.Get() || d.pending(), ReduceMotion: d.Reduced.Get(),
 		OnStart: func() {
-			if d.Microphone && d.input != nil {
+			if d.Microphone.Peek() && d.input != nil {
 				d.startMicrophone()
 				return
 			}
-			d.Phase, d.Started, d.Elapsed = recorder.Recording, c.Now(), 0
-			d.Samples, d.Last = [56]float32{}, "Listening"
+			d.Started = ui.Current().Now()
+			d.Elapsed.Set(0)
+			d.Samples.Set([56]float32{})
+			d.Last.Set("Listening")
+			d.Phase.Set(recorder.Recording)
 		},
 		OnConfirm: func() {
-			if d.Microphone {
+			if d.Microphone.Peek() {
 				d.stopMicrophone()
 				return
 			}
-			d.Elapsed = max(0, c.Now().Sub(d.Started))
-			d.Phase, d.DoneAt, d.Last = recorder.Processing, c.Now().Add(700*time.Millisecond), "Processing"
+			now := ui.Current().Now()
+			d.Elapsed.Set(max(0, now.Sub(d.Started)))
+			d.DoneAt = now.Add(700 * time.Millisecond)
+			d.Last.Set("Processing")
+			d.Phase.Set(recorder.Processing)
 		},
-		OnCancel: func() {
-			if d.Microphone {
-				d.stopMicrophone()
-			} else {
-				d.Phase, d.Last = recorder.Idle, "Canceled"
+		OnCancel: d.cancel,
+	}
+	if !d.InPlace || d.Microphone.Get() {
+		samples := d.Samples.Get()
+		o.Samples = samples[:]
+	}
+	return o
+}
+
+// The clock belongs to this mount. A new mount catches up to the original
+// start time without scheduling work while the stage is offscreen.
+func (d *recorderDemo) bindClock(stage ui.Element) {
+	c := ui.Current()
+	visible := stage.InView(ui.InViewOptions{})
+	hidden := c.WindowHidden()
+	type clock struct {
+		phase       recorder.Phase
+		live, muted bool
+	}
+	ui.Watch(func() clock {
+		if hidden.Get() || !visible.Get() {
+			return clock{}
+		}
+		return clock{d.Phase.Get(), d.Microphone.Get(), d.Muted.Get()}
+	}, func(now, _ clock) {
+		switch now.phase {
+		case recorder.Processing:
+			finish := func() {
+				d.Last.Set("Done")
+				d.Phase.Set(recorder.Idle)
 			}
-		},
+			if delay := d.DoneAt.Sub(c.Now()); delay > 0 {
+				ui.OnCleanup(c.After(delay, finish))
+			} else {
+				finish()
+			}
+		case recorder.Recording:
+			if d.Started.IsZero() {
+				d.Started = c.Now()
+			}
+			period := recorderSamplePeriod
+			if now.live || d.InPlace {
+				period = time.Second
+			}
+			var cancel, tick func()
+			tick = func() {
+				elapsed := max(0, c.Now().Sub(d.Started))
+				d.Elapsed.Set(elapsed)
+				if !now.live && !d.InPlace {
+					var samples [56]float32
+					if !now.muted {
+						for i := range samples {
+							at := int64(elapsed/period) - int64(len(samples)-1-i)
+							if at >= 0 {
+								samples[i] = recorderDemoLevel(float64(at) * period.Seconds())
+							}
+						}
+					}
+					d.Samples.Set(samples)
+				}
+				cancel = c.After(period-elapsed%period, tick)
+			}
+			tick()
+			ui.OnCleanup(func() { cancel() })
+		}
+	})
+	if d.input != nil {
+		ui.Watch(hidden.Get, func(hide, _ bool) {
+			if hide {
+				d.stopMicrophone()
+			}
+		})
+		ui.OnCleanup(d.stopMicrophone)
 	}
 }
 
@@ -159,113 +226,91 @@ func recorderDemoLevel(seconds float64) float32 {
 	return float32(min(1, max(.07, envelope*detail*1.7)))
 }
 
-func renderRecorder(c *ui.Context, d *recorderDemo) {
-	stage := ui.Row(c).FillWidth().MinWidth(0).Height(96).Center()
+func renderRecorder(d *recorderDemo) {
+	d.seed()
+	locale := ui.Current().Locale()
+	stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(96), style.Align(style.Center), style.Justify(style.Center))
+	d.bindClock(stage)
+	space := stage.Size()
+	tools := func() {
+		size, side := button.Medium, float32(32)
+		if d.InPlace {
+			size, side = button.Small, 28
+		}
+		ui.Row().Key("toolbar-tools").Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+			button.IconButton(recorderCopy(locale, "ToolbarAdd"), icons.Plus(), button.Style{Variant: button.Quiet, Size: size}).Key("toolbar-add").Style(style.Size(side), style.Radius(side/2))
+			ui.Show(func() bool { return space.Get().Width >= 400 }, func() {
+				button.Button(recorderCopy(locale, "ToolbarModel"), button.Options{Style: button.Style{Variant: button.Quiet, Size: size}}).Key("toolbar-model")
+			})
+		})
+	}
 	stage.Children(func() {
 		if d.InPlace {
-			tok := theme.TokensFor(c.Theme())
-			size, _ := d.size()
-			barHeight := float32(44)
-			sendSize := button.Small
-			if size == recorder.SizeMedium {
-				barHeight = 48
-				sendSize = button.Medium
-			} else if size == recorder.SizeDefault {
-				barHeight = 52
-				sendSize = button.Medium
-			}
-			bar := ui.Row(c).FillWidth().MinWidth(0).Height(barHeight).Padding(0, 10).Gap(6).
-				AlignItems(ui.Center).Radius(12).Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Control)
-			bar.Children(func() {
-				c.Key("toolbar-tools")
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					c.Key("toolbar-add")
-					button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.Style{
-						Variant: button.Quiet, Size: button.Small,
-					}).Size(28, 28).Radius(14)
-					if stage.Bounds().W >= 400 {
-						c.Key("toolbar-model")
-						button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						})
-					}
-				})
-				ui.Box(c).Grow(1).MinWidth(0)
-				c.Key("voice-recorder")
-				recorder.Recorder(c, d.options(c))
-				c.Key("toolbar-send")
-				send := button.SendButton(c, button.SendButtonOptions{
-					Status:       button.SendIdle,
-					Empty:        false,
-					ReduceMotion: d.Reduced,
-					Size:         sendSize,
-					Shape:        button.SendRound,
-					Labels:       button.SendButtonLabels{Send: recorderCopy(c.Locale(), "ToolbarSend")},
-					OnSend:       func() {},
-				})
-				if size == recorder.SizeDefault {
-					send.Size(40, 40).Radius(20)
-				}
-			})
+			d.renderInPlace(locale, tools)
 			return
 		}
 		if !d.Sliding {
-			c.Key("voice-recorder")
-			recorder.Recorder(c, d.options(c))
+			recorder.Recorder(d.options).Key("voice-recorder")
 			return
 		}
-		t := c.Theme()
-		ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4, 0).Gap(8).
-			AlignItems(ui.Center).Radius(12).Background(t.Surface).Children(func() {
-			tools := func() {
-				c.Key("toolbar-tools")
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					c.Key("toolbar-add")
-					button.IconButton(c, recorderCopy(c.Locale(), "ToolbarAdd"), icons.Plus(), button.Style{Variant: button.Quiet}).Size(32, 32).Radius(16)
-					if stage.Bounds().W >= 400 {
-						c.Key("toolbar-model")
-						button.Button(c, recorderCopy(c.Locale(), "ToolbarModel"), button.Options{Style: button.Style{Variant: button.Quiet}})
-					}
-				})
-			}
-			recording := func() {
-				c.Key("recording-area")
-				alignment, _ := recorderAlignment(d.Placement)
-				area := ui.Row(c).Grow(1).MinWidth(120).Height(40).AlignItems(ui.Center).Justify(alignment)
-				area.Children(func() {
-					o := d.options(c)
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(48), style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12), style.Background(style.Palette.Surface)).Children(func() {
+			left := func() bool { return d.Placement.Get() == "left" }
+			ui.Show(func() bool { return !left() }, tools)
+			area := ui.Row().Key("recording-area").Style(style.Grow(1), style.MinWidth(120), style.Height(40), style.Align(style.Center), style.Justify(func() style.Alignment {
+				align, _ := recorderAlignment(d.Placement.Get())
+				return align
+			}))
+			size := area.Size()
+			area.Children(func() {
+				recorder.Recorder(func() recorder.Options {
+					o := d.options()
+					size.Get()
+					d.Placement.Get()
 					o.SlideBounds = area.Bounds()
-					c.Key("voice-recorder")
-					recorder.Recorder(c, o)
-				})
-			}
-			if d.Placement == "left" {
-				recording()
-				tools()
-			} else {
-				tools()
-				recording()
-			}
-			c.Key("toolbar-send")
-			button.IconButton(c, recorderCopy(c.Locale(), "ToolbarSend"), icons.ArrowUp(), button.Style{Variant: button.Neutral}).Size(40, 40)
+					return o
+				}).Key("voice-recorder")
+			})
+			ui.Show(left, tools)
+			button.IconButton(recorderCopy(locale, "ToolbarSend"), icons.ArrowUp(), button.Style{Variant: button.Neutral}).Key("toolbar-send").Style(style.Size(40))
 		})
 	})
-	if !c.WindowHidden() && stage.InView() {
-		if d.Phase == recorder.Recording && !d.Microphone {
-			if d.InPlace {
-				c.After(time.Second - d.Elapsed%time.Second)
-			} else {
-				c.After(recorderSamplePeriod - d.Elapsed%recorderSamplePeriod)
-			}
-		} else if d.Phase == recorder.Processing {
-			c.After(max(0, d.DoneAt.Sub(c.Now())))
+}
+
+func (d *recorderDemo) renderInPlace(locale string, tools func()) {
+	size := func() recorder.Size { v, _ := d.size(); return v }
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(func() float32 {
+		switch size() {
+		case recorder.SizeMedium:
+			return 48
+		case recorder.SizeDefault:
+			return 52
+		default:
+			return 44
 		}
-	}
+	}), style.Padding(0, 10), style.Gap(6), style.Align(style.Center), style.Radius(12), theme.Style(func(t *theme.Tokens) style.Attr {
+		return style.Of(style.Background(t.Surface.Raised), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Control))
+	})).Children(func() {
+		tools()
+		ui.Spacer().Style(style.MinWidth(0))
+		recorder.Recorder(d.options).Key("voice-recorder")
+		ui.DynamicOn(size, func(size recorder.Size) {
+			sendSize := button.Small
+			if size != recorder.SizeSmall {
+				sendSize = button.Medium
+			}
+			send := button.SendButton(button.SendButtonOptions{Status: button.SendIdle, ReduceMotionFunc: d.Reduced.Get, Size: sendSize, Shape: button.SendRound,
+				Labels: button.SendButtonLabels{Send: recorderCopy(locale, "ToolbarSend")}, OnSend: func() {},
+			}).Key("toolbar-send")
+			if size == recorder.SizeDefault {
+				send.Style(style.Size(40), style.Radius(20))
+			}
+		})
+	})
 }
 
 func (d *recorderDemo) appearance() (recorder.Appearance, string) {
 	if d.InPlace {
-		switch d.AppearanceKey {
+		switch d.AppearanceKey.Get() {
 		case "outline":
 			return recorder.Outline, "Outline"
 		case "soft":
@@ -274,7 +319,7 @@ func (d *recorderDemo) appearance() (recorder.Appearance, string) {
 			return recorder.Quiet, "Quiet"
 		}
 	}
-	if d.Soft {
+	if d.Soft.Get() {
 		return recorder.Soft, "Soft"
 	}
 	return recorder.Outline, "Outline"
@@ -284,7 +329,7 @@ func (d *recorderDemo) size() (recorder.Size, string) {
 	if !d.InPlace {
 		return recorder.SizeDefault, "SizeDefault"
 	}
-	switch d.SizeKey {
+	switch d.SizeKey.Get() {
 	case "medium":
 		return recorder.SizeMedium, "SizeMedium"
 	case "default":
@@ -301,7 +346,7 @@ func (d *recorderDemo) expansion() (recorder.Expansion, string) {
 	if !d.Sliding {
 		return recorder.Centered, "Centered"
 	}
-	switch d.Direction {
+	switch d.Direction.Get() {
 	case "left":
 		return recorder.SlideLeft, "SlideLeft"
 	case "right":
@@ -311,22 +356,23 @@ func (d *recorderDemo) expansion() (recorder.Expansion, string) {
 	}
 }
 
-func recorderAlignment(placement string) (ui.Align, string) {
+func recorderAlignment(placement string) (style.Alignment, string) {
 	switch placement {
 	case "left":
-		return ui.Start, "Start"
+		return style.Start, "Start"
 	case "center":
-		return ui.Center, "Center"
+		return style.Center, "Center"
 	default:
-		return ui.End, "End"
+		return style.End, "End"
 	}
 }
 
 func (d *recorderDemo) source() string {
-	return d.code.get(recorderCodeKey{
-		d.Soft, d.Disabled, d.Reduced, d.Sliding, d.InPlace,
-		d.Placement, d.Direction, d.AppearanceKey, d.SizeKey,
-	}, func() string {
+	key := recorderCodeKey{
+		d.Soft.Get(), d.Disabled.Get(), d.Reduced.Get(), d.Sliding, d.InPlace,
+		d.Placement.Get(), d.Direction.Get(), d.AppearanceKey.Get(), d.SizeKey.Get(),
+	}
+	return d.code.get(key, func() string {
 		_, appearance := d.appearance()
 		size, sizeName := d.size()
 		_, direction := d.expansion()
@@ -335,71 +381,69 @@ func (d *recorderDemo) source() string {
 			if size != recorder.SizeSmall {
 				sendSize = "Medium"
 			}
-			return fmt.Sprintf(`// Keep phase and elapsed time in the host model per object/window.
-// InPlace keeps a fixed square slot beside Send without sliding or shifting siblings.
-ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-    c.Key("voice-recorder")
-    recorder.Recorder(c, recorder.Options{
-        Expansion: recorder.InPlace, Size: recorder.%s,
-        Appearance: recorder.%s,
-        Phase: phase, Elapsed: elapsed,
-        Disabled: %t, ReduceMotion: %t,
-        OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
+			return fmt.Sprintf(`// Keep phase and elapsed signals in the host model per object/window.
+// InPlace keeps a fixed square slot beside Send.
+ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+    recorder.Recorder(func() recorder.Options {
+        return recorder.Options{
+            Expansion: recorder.InPlace, Size: recorder.%s,
+            Appearance: recorder.%s,
+            Phase: phase.Get(), Elapsed: elapsed.Get(),
+            Disabled: %t, ReduceMotion: %t,
+            OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
+        }
     })
-    c.Key("toolbar-send")
-    button.SendButton(c, button.SendButtonOptions{
+    button.SendButton(button.SendButtonOptions{
         Status: button.SendIdle, Size: button.%s, Shape: button.SendRound,
         OnSend: sendMessage,
     })
-})`, sizeName, appearance, d.Disabled, d.Reduced, sendSize)
+})`, sizeName, appearance, key.Disabled, key.Reduced, sendSize)
 		}
-		expansion := ""
+		expansion, measure := "", ""
 		if d.Sliding {
-			expansion = "\n    Expansion: recorder." + direction + ", SlideBounds: area.Bounds(),"
+			measure = "\n    areaSize.Get()"
+			expansion = "\n        Expansion: recorder." + direction + ", SlideBounds: area.Bounds(),"
 		}
-		code := fmt.Sprintf(`// Retain phase, elapsed and samples in the host model per object/window.
-// Capture callbacks update that model; finishCapture may show Processing.
-// Supply microphone amplitudes or a simulated signal from the host.
-c.Key("voice-recorder")
-recorder.Recorder(c, recorder.Options{
-    Phase: phase, Elapsed: elapsed, Samples: samples,%s
-    Appearance: recorder.%s, Disabled: %t, ReduceMotion: %t,
-    OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
-})`, expansion, appearance, d.Disabled, d.Reduced)
+		code := fmt.Sprintf(`// Retain phase, elapsed and samples signals per object/window.
+// Capture callbacks update those signals. finishCapture may show Processing.
+recorder.Recorder(func() recorder.Options {%s
+    return recorder.Options{
+        Phase: phase.Get(), Elapsed: elapsed.Get(), Samples: samples.Get(),%s
+        Appearance: recorder.%s, Disabled: %t, ReduceMotion: %t,
+        OnStart: startCapture, OnConfirm: finishCapture, OnCancel: cancelCapture,
+    }
+})`, measure, expansion, appearance, key.Disabled, key.Reduced)
 		if !d.Sliding {
 			return code
 		}
-		_, alignment := recorderAlignment(d.Placement)
-		recording := `c.Key("recording-area")
-area := ui.Row(c).Grow(1).MinWidth(120).Height(40).
-    Justify(ui.` + alignment + `).AlignItems(ui.Center)
+		_, alignment := recorderAlignment(key.Placement)
+		recording := `area := ui.Row().Style(style.Grow(1), style.MinWidth(120), style.Height(40),
+    style.Justify(style.` + alignment + `), style.Align(style.Center))
+areaSize := area.Size()
 area.Children(func() {
 ` + "    " + strings.ReplaceAll(code, "\n", "\n    ") + "\n})"
-		tools := `c.Key("toolbar-tools")
-ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-    c.Key("toolbar-add")
-    button.IconButton(c, "Add tool (example)", icons.Plus(), button.Style{
+		tools := `ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Shrink(0)).Children(func() {
+    button.IconButton("Add tool (example)", icons.Plus(), button.Style{
         Variant: button.Quiet,
-    }).Size(32,32).Radius(16)
-    if toolbar.Bounds().W >= 400 {
-        c.Key("toolbar-model")
-        button.Button(c, "Model ▾", button.Options{Style: button.Style{Variant:button.Quiet}})
-    }
+    }).Style(style.Size(32), style.Radius(16))
+    ui.Show(func() bool { return toolbarSize.Get().Width >= 400 }, func() {
+        button.Button("Model ▾", button.Options{Style: button.Style{Variant: button.Quiet}})
+    })
 })`
 		body := tools + "\n" + recording
-		if d.Placement == "left" {
+		if key.Placement == "left" {
 			body = recording + "\n" + tools
 		}
 		return `// Keep utility controls and Send outside the recording area's bounds.
-t := c.Theme()
-toolbar := ui.Row(c).FillWidth().MinWidth(0).Height(48).Padding(4,0).Gap(8).
-    AlignItems(ui.Center).Radius(12).Background(t.Surface)
+toolbar := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Height(48),
+    style.Padding(4, 0), style.Gap(8), style.Align(style.Center), style.Radius(12),
+    style.Background(style.Palette.Surface))
+toolbarSize := toolbar.Size()
 toolbar.Children(func() {
 ` + "    " + strings.ReplaceAll(body, "\n", "\n    ") + `
-    c.Key("toolbar-send")
-    button.IconButton(c, "Send button (example)", icons.ArrowUp(), button.Style{
+    button.IconButton("Send button (example)", icons.ArrowUp(), button.Style{
         Variant: button.Neutral,
-    }).Size(40,40)
+    }).Style(style.Size(40))
 })`
 	})
 }
@@ -411,109 +455,91 @@ func (s *State) recorderSections(index int) documentDetail {
 	}
 	d := recorderExample(examples, index)
 	s.bindRecorderInput(d)
-	code := d.source()
+
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: recorderFormCopy(s.locale, index, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderRecorder(c, d)
+			Preview: func(_ float32) {
+				renderRecorder(d)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				locale := ui.Current().Locale()
+				label := func(key string) string { return recorderCopy(locale, key) }
 				if index == 1 {
-					for _, setting := range []struct {
-						key     string
-						value   *string
-						choices []segmented.SegmentOption
-					}{
-						{"Placement", &d.Placement, []segmented.SegmentOption{{ID: "left", Label: recorderCopy(c.Locale(), "PlaceLeft")}, {ID: "center", Label: recorderCopy(c.Locale(), "PlaceCenter")}, {ID: "right", Label: recorderCopy(c.Locale(), "PlaceRight")}}},
-						{"Direction", &d.Direction, []segmented.SegmentOption{{ID: "auto", Label: recorderCopy(c.Locale(), "Auto")}, {ID: "left", Label: recorderCopy(c.Locale(), "ToLeft")}, {ID: "right", Label: recorderCopy(c.Locale(), "ToRight")}}},
-					} {
-						c.Key(setting.key)
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
-						})
-					}
+					mediaChoice("Placement", label("Placement"), d.Placement,
+						segmented.SegmentOption{ID: "left", Label: label("PlaceLeft")},
+						segmented.SegmentOption{ID: "center", Label: label("PlaceCenter")},
+						segmented.SegmentOption{ID: "right", Label: label("PlaceRight")})
+					mediaChoice("Direction", label("Direction"), d.Direction,
+						segmented.SegmentOption{ID: "auto", Label: label("Auto")},
+						segmented.SegmentOption{ID: "left", Label: label("ToLeft")},
+						segmented.SegmentOption{ID: "right", Label: label("ToRight")})
 				} else if index == 2 {
-					for _, setting := range []struct {
-						key     string
-						value   *string
-						choices []segmented.SegmentOption
-					}{
-						{"Appearance", &d.AppearanceKey, []segmented.SegmentOption{
-							{ID: "quiet", Label: recorderCopy(c.Locale(), "AppearanceQuiet")},
-							{ID: "outline", Label: recorderCopy(c.Locale(), "AppearanceOutline")},
-							{ID: "soft", Label: recorderCopy(c.Locale(), "AppearanceSoft")},
-						}},
-						{"Size", &d.SizeKey, []segmented.SegmentOption{
-							{ID: "small", Label: recorderCopy(c.Locale(), "SizeSmall")},
-							{ID: "medium", Label: recorderCopy(c.Locale(), "SizeMedium")},
-							{ID: "default", Label: recorderCopy(c.Locale(), "SizeDefault")},
-						}},
-					} {
-						c.Key(setting.key)
-						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Text(c, recorderCopy(c.Locale(), setting.key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-							segmented.Segmented(c, setting.value, setting.choices, segmented.Options{Label: recorderCopy(c.Locale(), setting.key), Size: button.Small, OnChange: func(string) { c.After(0) }})
-						})
-					}
+					mediaChoice("Appearance", label("Appearance"), d.AppearanceKey,
+						segmented.SegmentOption{ID: "quiet", Label: label("AppearanceQuiet")},
+						segmented.SegmentOption{ID: "outline", Label: label("AppearanceOutline")},
+						segmented.SegmentOption{ID: "soft", Label: label("AppearanceSoft")})
+					mediaChoice("Size", label("Size"), d.SizeKey,
+						segmented.SegmentOption{ID: "small", Label: label("SizeSmall")},
+						segmented.SegmentOption{ID: "medium", Label: label("SizeMedium")},
+						segmented.SegmentOption{ID: "default", Label: label("SizeDefault")})
 				}
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if d.input != nil {
-						checkbox.Checkbox(c, &d.Microphone, checkbox.Options{Label: recorderCopy(c.Locale(), "Microphone")}).OnChange(func() {
+						checkbox.Checkbox(d.Microphone, checkbox.Options{Label: label("Microphone")}).OnChange(func() {
 							d.stopMicrophone()
-							d.Phase, d.Last = recorder.Idle, ""
+							d.Phase.Set(recorder.Idle)
+							d.Last.Set("")
 						})
 					}
 					if !d.InPlace {
-						checkbox.Checkbox(c, &d.Soft, checkbox.Options{Label: recorderCopy(c.Locale(), "Soft")})
-						checkbox.Checkbox(c, &d.Muted, checkbox.Options{Label: recorderCopy(c.Locale(), "Muted"), Disabled: d.Microphone})
+						checkbox.Checkbox(d.Soft, checkbox.Options{Label: label("Soft")})
+						checkbox.Checkbox(d.Muted, checkbox.Options{Label: label("Muted"), DisabledFunc: d.Microphone.Get})
 					}
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: recorderCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: recorderCopy(c.Locale(), "Disabled")}).OnChange(func() {
-						if d.Disabled {
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: label("Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: label("Disabled")}).OnChange(func() {
+						if d.Disabled.Peek() {
 							d.stopMicrophone()
 						}
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				var statusText string
-				if d.InPlace && d.Phase == recorder.Recording && !d.Microphone {
-					seconds := int64(max(0, d.Elapsed) / time.Second)
-					reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
-					statusText = galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
-				} else {
-					key := d.Last
+			Feedback: func() {
+				c := ui.Current()
+				statusText := func() string {
+					if d.InPlace && d.Phase.Get() == recorder.Recording && !d.Microphone.Get() {
+						seconds := int64(max(0, d.Elapsed.Get()) / time.Second)
+						reading := fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
+						return galleryText(c.Locale(), "recorderInPlaceListening", map[string]any{"elapsed": reading})
+					}
+					key := d.Last.Get()
 					if key == "" {
 						key = "Ready"
-						if d.Microphone {
+						if d.Microphone.Get() {
 							key = "MicReady"
 						}
 					}
-					statusText = recorderCopy(c.Locale(), key)
+					return recorderCopy(c.Locale(), key)
 				}
-				ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-					ui.Text(c, statusText).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					if d.input != nil && d.input.pending {
-						button.Button(c, recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
-					} else if d.InPlace && d.Phase != recorder.Idle {
-						c.Key("inplace-demo-cancel")
-						button.Button(c, recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
-						}).OnClick(func() {
-							if d.Microphone {
-								d.stopMicrophone()
-							} else {
-								d.Phase, d.Last = recorder.Idle, "Canceled"
-							}
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+					ui.Text(statusText).Role(ui.RoleStatus).Style(mediaCaption())
+					if d.input != nil {
+						ui.Show(d.input.pending, func() {
+							button.Button(recorderCopy(c.Locale(), "MicCancelWait"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(d.stopMicrophone)
+						})
+					}
+					if d.InPlace {
+						ui.Show(func() bool { return d.Phase.Get() != recorder.Idle && !d.pending() }, func() {
+							button.Button(recorderCopy(c.Locale(), "InPlaceCancel"), button.Options{
+								Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
+							}).Key("inplace-demo-cancel").OnClick(d.cancel)
 						})
 					}
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: d.source,
 	}
 }
 
@@ -521,8 +547,8 @@ func recorderCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: recorderPages[index], ID: recorderIDs[index], Name: recorderFormCopy("zh-Hans", index, "Title"), ShortName: recorderFormCopy("zh-Hans", index, "Title"), Purpose: recorderFormCopy("zh-Hans", index, "Description"),
 		NavigationGroup: "基础控件", NavigationModule: "录音", Category: "基础与动作", Topic: "recorder", Guide: "recorder", sourceFile: "recorder.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.recorderSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.recorderSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.recorderSections(index), d.ContentWidth)
 		},
 	}
 }

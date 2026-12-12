@@ -6,9 +6,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// Invisible measurement text remains in Tester.Texts. Check every field
+// exposed to assistive technology, including the disclosure description.
+func spoilerExposed(tt *ui.Tester, value string) bool {
+	for _, node := range tt.AccessAll() {
+		if strings.Contains(node.Name, value) || strings.Contains(node.Value, value) || strings.Contains(node.Description, value) {
+			return true
+		}
+	}
+	return false
+}
 
 func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 	for index, id := range spoilerIDs {
@@ -21,10 +33,11 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				for _, width := range []int{240, 820} {
 					d := &spoilerDemo{}
-					tt := ui.NewTester(func(c *ui.Context) {
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Fill().Padding(20).Children(func() { renderSpoiler(c, index, d, false) })
-					}, width, 400)
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() { renderSpoiler(index, d, false) })
+					}, float32(width), 400)
 					tt.SetLocale(language)
 					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-hidden", code, language, width, dark))
 					value := spoilerCopy(language, "Body")
@@ -36,29 +49,29 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 							t.Fatalf("copy actions lost their shared column: account=%+v link=%+v", accountCopy, linkCopy)
 						}
 					}
-					if tt.HasText(value) {
-						t.Fatal("concealed demo value was mounted")
+					if spoilerExposed(tt, value) {
+						t.Fatal("concealed demo value was exposed")
 					}
 					label := "Show " + spoilerOptions(index, language).Label
 					if language == "zh-Hans" {
 						label = "显示" + spoilerOptions(index, language).Label
 					}
 					mustClick(t, tt, label)
-					tt.Move(0, 0)
+					tt.MoveTo(ui.Point{X: 0, Y: 0})
 					tt.Advance(90 * time.Millisecond)
 					if language == "zh-Hans" && !dark && width == 820 {
 						shot(t, tt, code+"-reveal-in-progress")
 					}
 					tt.Advance(time.Second)
-					if !tt.HasText(value) || !d.Value.Revealed {
+					if !tt.HasText(value) || !spoilerExposed(tt, value) || !d.Value.PeekRevealed() {
 						t.Fatal("gallery form did not reveal its original text")
 					}
 					if index == 1 {
 						mustClick(t, tt, spoilerCopy(language, "Copy"))
-						if tt.Clipboard() != spoilerAccount || d.URL.Revealed || tt.HasText(spoilerSubscription) {
+						if tt.Clipboard() != spoilerAccount || d.URL.PeekRevealed() || spoilerExposed(tt, spoilerSubscription) {
 							t.Fatal("account copy affected the original value or subscription visibility")
 						}
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{X: 0, Y: 0})
 						tt.Advance(4 * time.Second)
 						linkLabel := "Show " + spoilerCopy(language, "Subscription")
 						if language == "zh-Hans" {
@@ -66,18 +79,18 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 						}
 						before, _ := tt.AccessByRole(ui.RoleButton, linkLabel)
 						mustClick(t, tt, linkLabel)
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{X: 0, Y: 0})
 						tt.Advance(time.Second)
 						openedLabel := "Hide " + spoilerCopy(language, "Subscription")
 						if language == "zh-Hans" {
 							openedLabel = "隐藏" + spoilerCopy(language, "Subscription")
 						}
 						after, _ := tt.AccessByRole(ui.RoleButton, openedLabel)
-						if before.Bounds != after.Bounds || !tt.HasText(spoilerSubscription) {
+						if before.Bounds != after.Bounds || !tt.HasText(spoilerSubscription) || !spoilerExposed(tt, spoilerSubscription) {
 							t.Fatalf("subscription geometry changed: hidden=%+v open=%+v", before.Bounds, after.Bounds)
 						}
 					}
-					if tt.FramePending() {
+					if galleryPending(tt) {
 						t.Fatal("gallery form did not settle")
 					}
 					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-revealed", code, language, width, dark))
@@ -92,9 +105,9 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/spoiler-veil")
-		tt := ui.NewTester(s.View, width, 1000)
+		tt := newGalleryTester(t, s.View, float32(width), 1000)
 		shot(t, tt, fmt.Sprintf("spoiler-account-detail-%d", width))
-		if s.Page != 414 || s.Spoilers.Details[1].Value.Revealed || s.Spoilers.Previews[1].Value.Revealed {
+		if s.Page != 414 || s.Spoilers.Details[1].Value.PeekRevealed() || s.Spoilers.Previews[1].Value.PeekRevealed() {
 			t.Fatal("detail entry unexpectedly changed visibility")
 		}
 	}
@@ -134,7 +147,7 @@ func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Spoiler-02")
-	tt := ui.NewTester(s.View, 1440, 1200)
+	tt := newGalleryTester(t, s.View, 1440, 1200)
 	account := spoilerCopy("zh-Hans", "Account")
 	subscription := spoilerCopy("zh-Hans", "Subscription")
 	mustClick(t, tt, "显示"+account)
@@ -161,7 +174,7 @@ func TestSpoilerGalleryRouteVisibilityIsolation(t *testing.T) {
 		t.Fatal("catalog preview inherited visibility from another route")
 	}
 	mustClick(t, tt, "显示"+account)
-	if !s.Spoilers.Previews[1].Value.Revealed {
+	if !s.Spoilers.Previews[1].Value.PeekRevealed() {
 		t.Fatal("catalog activation did not reach its own state")
 	}
 	navigate("#components/Spoiler-02")

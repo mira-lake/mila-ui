@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -14,8 +15,8 @@ import (
 var identityMenuIDs = [2]string{"menu-team", "menu-account"}
 
 type identityMenuDemo struct {
-	Open, Disabled  bool
-	AccountID, Last string
+	Open, Disabled  *ui.Signal[bool]
+	AccountID, Last *ui.Signal[string]
 	code            exampleCodeCache[identityMenuCodeKey]
 }
 
@@ -29,11 +30,19 @@ type identityMenuFamily struct{ Forms, Modules, Previews [2]identityMenuDemo }
 
 func identityMenuCopy(language, key string) string { return galleryText(language, "menuIdentity"+key) }
 
+func (d *identityMenuDemo) init() {
+	if d.Open != nil {
+		return
+	}
+	d.Open, d.Disabled = ui.NewSignal(false), ui.NewSignal(false)
+	d.AccountID, d.Last = ui.NewSignal(""), ui.NewSignal("")
+}
+
 func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu.MenuGroup, menu.Options) {
 	copy := func(key string) string { return identityMenuCopy(language, key) }
-	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.PresenceAvatarOptions{Monogram: "S", Background: ui.Hex("#dce7f5"), Foreground: ui.Hex("#315a88"), Shape: badge.AvatarTile}}
+	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.PresenceAvatarOptions{Monogram: "S", Background: style.Hex("#dce7f5"), Foreground: style.Hex("#315a88"), Shape: badge.AvatarTile}}
 	o := menu.Options{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
-	o.Trigger.Style.Disabled = d.Disabled
+	o.Trigger.Style.DisabledFunc = d.Disabled.Get
 	if index == 0 {
 		return []menu.MenuGroup{
 			{ID: "workspace", Items: []menu.Entry{
@@ -50,35 +59,47 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 	}
 	names := []string{"Ada Morgan", "Sam Rivera", "Lin Chen"}
 	ids := []string{"ada", "sam", "lin"}
-	backgrounds := []ui.Color{ui.Hex("#e9dfd5"), ui.Hex("#dfebdc"), ui.Hex("#e8e0f2")}
-	selected := 0
-	for i, id := range ids {
-		if d.AccountID == id {
-			selected = i
-		}
-	}
+	backgrounds := []style.Color{style.Hex("#e9dfd5"), style.Hex("#dfebdc"), style.Hex("#e8e0f2")}
 	items := make([]menu.Entry, len(ids))
 	for i, id := range ids {
-		chosen := i == selected
 		avatar := &badge.PresenceAvatarOptions{Name: names[i], Background: backgrounds[i]}
-		items[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar, Selected: &chosen}
+		items[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar}
 	}
-	identity = &menu.MenuIdentity{Name: names[selected], Detail: copy("Personal"), Avatar: *items[selected].Avatar}
-	o.Label, o.TriggerIdentity, o.HeaderIdentity = copy("AccountActions"), identity, identity
+	o.Label = copy("AccountActions")
 	o.Footer = []menu.MenuFooterAction{{ID: "add", Label: copy("Add"), Icon: icons.Plus()}, {ID: "manage", Label: copy("Manage"), Icon: icons.Settings()}}
 	return []menu.MenuGroup{{ID: "accounts", Label: copy("Accounts"), Items: items}}, o
 }
 
-func renderIdentityMenu(c *ui.Context, index int, d *identityMenuDemo) {
-	groups, o := identityMenuConfig(c.Locale(), index, d)
+func renderIdentityMenu(index int, d *identityMenuDemo) {
+	c := ui.Current()
+	d.init()
+	language := c.Locale()
+	groups, o := identityMenuConfig(language, index, d)
+	if index == 1 {
+		items := groups[0].Items
+		for i, item := range items {
+			items[i].Selected = ui.NewMemo(func() bool { id := d.AccountID.Get(); return id == item.ID || (i == 0 && id == "") })
+		}
+		identity := ui.NewMemo(func() *menu.MenuIdentity {
+			selected := items[0]
+			for _, item := range items {
+				if item.Selected.Get() {
+					selected = item
+					break
+				}
+			}
+			return &menu.MenuIdentity{Name: selected.Label, Detail: identityMenuCopy(language, "Personal"), Avatar: *selected.Avatar}
+		})
+		o.TriggerIdentityFunc, o.HeaderIdentityFunc = identity.Get, identity.Get
+	}
 	o.OnAction = func(id string) {
 		for _, group := range groups {
 			for _, entry := range group.Items {
 				if entry.ID == id {
 					if entry.Selected != nil {
-						d.AccountID = id
+						d.AccountID.Set(id)
 					}
-					d.Last = entry.Label
+					d.Last.Set(entry.Label)
 					return
 				}
 			}
@@ -86,13 +107,12 @@ func renderIdentityMenu(c *ui.Context, index int, d *identityMenuDemo) {
 		// Footer actions disclose a local choice; the host owns destination routing.
 		for _, action := range o.Footer {
 			if action.ID == id {
-				d.Last = action.Label
+				d.Last.Set(action.Label)
 			}
 		}
 	}
-	ui.Row(c).Children(func() {
-		c.Key(identityMenuIDs[index])
-		menu.DropdownMenu(c, &d.Open, groups, o)
+	ui.Row().Children(func() {
+		menu.DropdownMenu(d.Open, groups, o)
 	})
 }
 
@@ -101,7 +121,17 @@ func identityAvatarSource(a badge.PresenceAvatarOptions) string {
 	if a.Shape == badge.AvatarTile {
 		shape = "badge.AvatarTile"
 	}
-	return fmt.Sprintf("badge.PresenceAvatarOptions{Name: %q, Monogram: %q, Background: ui.RGBA(%d, %d, %d, %g), Foreground: ui.RGBA(%d, %d, %d, %g), Shape: %s}", a.Name, a.Monogram, a.Background.R, a.Background.G, a.Background.B, float32(a.Background.A)/255, a.Foreground.R, a.Foreground.G, a.Foreground.B, float32(a.Foreground.A)/255, shape)
+	var b strings.Builder
+	fmt.Fprintf(&b, "badge.PresenceAvatarOptions{Name: %q, Monogram: %q, Shape: %s", a.Name, a.Monogram, shape)
+	color := func(field string, c style.Color) {
+		if c.IsSet() {
+			fmt.Fprintf(&b, ", %s: style.RGBA(%d, %d, %d, %g)", field, c.R, c.G, c.B, float32(c.A)/255)
+		}
+	}
+	color("Background", a.Background)
+	color("Foreground", a.Foreground)
+	b.WriteString("}")
+	return b.String()
 }
 
 func identitySource(identity *menu.MenuIdentity) string {
@@ -109,7 +139,8 @@ func identitySource(identity *menu.MenuIdentity) string {
 }
 
 func identityMenuCode(language string, index int, d *identityMenuDemo) string {
-	return d.code.get(identityMenuCodeKey{language, index, d.Disabled}, func() string {
+	d.init()
+	return d.code.get(identityMenuCodeKey{language, index, d.Disabled.Get()}, func() string {
 		return buildIdentityMenuCode(language, index, d)
 	})
 }
@@ -117,27 +148,27 @@ func identityMenuCode(language string, index int, d *identityMenuDemo) string {
 func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) string {
 	groups, o := identityMenuConfig(language, index, d)
 	var b strings.Builder
-	b.WriteString("// Retain model.Open and model.AccountID per window.\nc.Key(\"identity-menu\")\n")
-	for _, group := range groups {
-		for _, e := range group.Items {
-			if e.Selected != nil {
-				if e.ID == "ada" {
-					b.WriteString("selected_ada := model.AccountID == \"\" || model.AccountID == \"ada\"\n")
-				} else {
-					fmt.Fprintf(&b, "selected_%s := model.AccountID == %q\n", e.ID, e.ID)
-				}
-			}
-		}
-	}
+	b.WriteString("// Initialize model.Open with ui.NewSignal(false).\n")
 	if index == 1 {
+		b.WriteString("// model.AccountID is a string signal. An empty ID selects the first account.\n")
+		for i, entry := range groups[0].Items {
+			fmt.Fprintf(&b, "selected_%s := ui.NewMemo(func() bool { return model.AccountID.Get() == %q", entry.ID, entry.ID)
+			if i == 0 {
+				b.WriteString(" || model.AccountID.Get() == \"\"")
+			}
+			b.WriteString(" })\n")
+		}
+		b.WriteString("identity := ui.NewMemo(func() *menu.MenuIdentity {\n    switch model.AccountID.Get() {\n")
 		for i, entry := range groups[0].Items {
 			identity := &menu.MenuIdentity{Name: entry.Label, Detail: identityMenuCopy(language, "Personal"), Avatar: *entry.Avatar}
 			if i == 0 {
-				fmt.Fprintf(&b, "identity := %s\n", identitySource(identity))
+				b.WriteString("    default: ")
 			} else {
-				fmt.Fprintf(&b, "if model.AccountID == %q { identity = %s }\n", entry.ID, identitySource(identity))
+				fmt.Fprintf(&b, "    case %q: ", entry.ID)
 			}
+			fmt.Fprintf(&b, "return %s\n", identitySource(identity))
 		}
+		b.WriteString("    }\n})\n")
 	} else {
 		fmt.Fprintf(&b, "identity := %s\n", identitySource(o.TriggerIdentity))
 	}
@@ -150,7 +181,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 				fmt.Fprintf(&b, ", Icon: %s", iconSource(e.Icon))
 			}
 			if e.Avatar != nil {
-				fmt.Fprintf(&b, ", Avatar: &%s, Selected: &selected_%s", identityAvatarSource(*e.Avatar), e.ID)
+				fmt.Fprintf(&b, ", Avatar: &%s, Selected: selected_%s", identityAvatarSource(*e.Avatar), e.ID)
 			}
 			if e.Badge != nil {
 				fmt.Fprintf(&b, ", Badge: &badge.Options{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
@@ -160,13 +191,17 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 		b.WriteString("}},\n")
 	}
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "menu.DropdownMenu(c, &model.Open, groups, menu.Options{\nLabel: %q, TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440,\nTrigger: button.Options{Style: button.Style{Disabled: %t}},\n", o.Label, d.Disabled)
+	identityFields := "TriggerIdentity: identity, HeaderIdentity: identity"
+	if index == 1 {
+		identityFields = "TriggerIdentityFunc: identity.Get, HeaderIdentityFunc: identity.Get"
+	}
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\nLabel: %q, %s, Width: 288, MaxHeight: 440,\nTrigger: button.Options{Style: button.Style{Disabled: %t}},\n", o.Label, identityFields, d.Disabled.Get())
 	if len(o.Footer) > 0 {
 		fmt.Fprintf(&b, "Footer: []menu.MenuFooterAction{{ID: \"add\", Label: %q, Icon: icons.Plus()}, {ID: \"manage\", Label: %q, Icon: icons.Settings()}},\n", o.Footer[0].Label, o.Footer[1].Label)
 	}
 	b.WriteString("OnAction: func(id string) {\n")
 	if index == 1 {
-		b.WriteString("    switch id { case \"ada\", \"sam\", \"lin\": model.AccountID = id }\n")
+		b.WriteString("    switch id { case \"ada\", \"sam\", \"lin\": model.AccountID.Set(id) }\n")
 	}
 	b.WriteString("    requestedAction(id) // Host owns navigation and execution.\n},\n})")
 	return b.String()
@@ -177,31 +212,34 @@ func (s *State) identityMenuSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.IdentityMenus.Modules[index]
 	}
+	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: menuCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MinHeight(100).Padding(12, 0).Justify(ui.Center).AlignItems(ui.Center).Children(func() { renderIdentityMenu(c, index, d) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MinHeight(100), style.Padding(12, 0), style.Justify(style.Center), style.Align(style.Center)).Children(func() { renderIdentityMenu(index, d) })
 			},
-			Settings: func(c *ui.Context) {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
+			Settings: func() {
+				c := ui.Current()
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
 			},
-			Feedback: func(c *ui.Context) {
-				if d.Last != "" {
-					ui.Text(c, galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last})).Role(ui.RoleStatus)
-				}
+			Feedback: func() {
+				c := ui.Current()
+				ui.Show(func() bool { return d.Last.Get() != "" }, func() {
+					ui.Text(func() string { return galleryText(c.Locale(), "menuIntent", map[string]any{"action": d.Last.Get()}) }).Role(ui.RoleStatus)
+				})
 			},
 		}},
-		Code: identityMenuCode(s.locale, index, d),
+		BuildCode: func() string { return identityMenuCode(s.locale, index, d) },
 	}
 }
 
 func identityMenuCatalogEntry(index int) CatalogEntry {
 	key := []string{"Team", "Account"}[index]
 	return CatalogEntry{Index: 733 + index, ID: identityMenuIDs[index], Name: identityMenuCopy("zh-Hans", key+"Title"), ShortName: identityMenuCopy("zh-Hans", key+"Title"), Purpose: identityMenuCopy("zh-Hans", key+"Purpose"), NavigationGroup: "基础控件", NavigationModule: "菜单", Category: "基础与动作", Topic: "menu", Guide: "menu", sourceFile: "menu_identity.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.identityMenuSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.identityMenuSections(index), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.identityMenuSections(index) },
 	}

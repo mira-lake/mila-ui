@@ -21,16 +21,16 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Menu-12")
-	tt := ui.NewTesterWith(s.View, 1280, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 960, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Open control menu via trigger button.
 	trig, ok := tt.AccessByRole(ui.RoleMenuButton, controlMenuCopy("zh-Hans", "TriggerLabel"))
 	if !ok {
 		t.Fatal("missing Menu-12 trigger button")
 	}
-	tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
 	tt.Frame()
-	if !s.ControlMenus.Form.Open {
+	if !s.ControlMenus.Form.Open.Peek() {
 		t.Fatal("clicking Menu-12 trigger did not open menu")
 	}
 
@@ -41,13 +41,13 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Visibility submenu trigger")
 	}
-	tt.Move(visRowBefore.Bounds.X+visRowBefore.Bounds.W/2, visRowBefore.Bounds.Y+visRowBefore.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: visRowBefore.Bounds.X + visRowBefore.Bounds.W/2, Y: visRowBefore.Bounds.Y + visRowBefore.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	updBefore, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated"))
 	if !ok {
 		t.Fatal("missing Updated visibility item inside submenu")
 	}
-	tt.ClickAt(updBefore.Bounds.X+updBefore.Bounds.W/2, updBefore.Bounds.Y+updBefore.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: updBefore.Bounds.X + updBefore.Bounds.W/2, Y: updBefore.Bounds.Y + updBefore.Bounds.H/2})
 	tt.Frame()
 	visRowAfter, okV := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Visibility"))
 	updAfter, okU := tt.AccessByRole(ui.RoleMenuItemCheckBox, controlMenuCopy("zh-Hans", "PropUpdated"))
@@ -64,11 +64,11 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if !okS {
 		t.Fatal("missing ShowAll header action inside visibility submenu")
 	}
-	tt.ClickAt(showAll.Bounds.X+showAll.Bounds.W/2, showAll.Bounds.Y+showAll.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: showAll.Bounds.X + showAll.Bounds.W/2, Y: showAll.Bounds.Y + showAll.Bounds.H/2})
 	tt.Frame()
-	if !s.ControlMenus.Form.Open || !s.ControlMenus.Form.ShowUpdated || !s.ControlMenus.Form.ShowAgentKind || s.ControlMenus.Form.hiddenPropCount() != 0 {
+	if !s.ControlMenus.Form.Open.Peek() || !s.ControlMenus.Form.ShowUpdated.Peek() || !s.ControlMenus.Form.ShowAgentKind.Peek() || s.ControlMenus.Form.hiddenPropCount() != 0 {
 		t.Fatalf("ShowAll did not keep menu open and restore all visibility flags: open=%v updated=%v kind=%v hidden=%d",
-			s.ControlMenus.Form.Open, s.ControlMenus.Form.ShowUpdated, s.ControlMenus.Form.ShowAgentKind, s.ControlMenus.Form.hiddenPropCount())
+			s.ControlMenus.Form.Open.Peek(), s.ControlMenus.Form.ShowUpdated.Peek(), s.ControlMenus.Form.ShowAgentKind.Peek(), s.ControlMenus.Form.hiddenPropCount())
 	}
 	if _, stillShown := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "ShowAll")); stillShown {
 		t.Fatal("ShowAll header action remained visible after all properties became visible")
@@ -89,13 +89,21 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing HideHibernated switch row")
 	}
-	tt.ClickAt(hideItem.Bounds.X+hideItem.Bounds.W/2, hideItem.Bounds.Y+hideItem.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: hideItem.Bounds.X + hideItem.Bounds.W/2, Y: hideItem.Bounds.Y + hideItem.Bounds.H/2})
 	tt.Frame()
-	if !s.ControlMenus.Form.Open || !s.ControlMenus.Form.HideHibernated || s.ControlMenus.Module.initialized {
-		t.Fatalf("HideHibernated switch failed or leaked: open=%v hide=%v mod=%v", s.ControlMenus.Form.Open, s.ControlMenus.Form.HideHibernated, s.ControlMenus.Module.initialized)
+	if !s.ControlMenus.Form.Open.Peek() || !s.ControlMenus.Form.HideHibernated.Peek() || s.ControlMenus.Module.initialized {
+		t.Fatalf("HideHibernated switch failed or leaked: open=%v hide=%v mod=%v", s.ControlMenus.Form.Open.Peek(), s.ControlMenus.Form.HideHibernated.Peek(), s.ControlMenus.Module.initialized)
 	}
 	if got := len(s.ControlMenus.Form.filteredItems("zh-Hans")); got != 4 {
 		t.Fatalf("filtered count after hiding hibernated = %d, want 4", got)
+	}
+
+	// Remove the matching group label from the root menu before checking the search result.
+	s.ControlMenus.Form.GroupBy.Set("none")
+	tt.Frame()
+	category := controlMenuCopy("zh-Hans", "GroupWorkspace")
+	if tt.HasExactText(category) {
+		t.Fatal("workspace category was already visible before filtering")
 	}
 
 	// Opening the Filter submenu auto-focuses its search field so typing drills
@@ -104,7 +112,7 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Filter cascading entry")
 	}
-	tt.Move(filterRow.Bounds.X+filterRow.Bounds.W/2, filterRow.Bounds.Y+filterRow.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: filterRow.Bounds.X + filterRow.Bounds.W/2, Y: filterRow.Bounds.Y + filterRow.Bounds.H/2})
 	tt.Advance(250 * time.Millisecond)
 	tt.Type("core")
 	tt.Frame()
@@ -112,14 +120,20 @@ func TestControlMenu12RegistrationInteractionsAndIsolation(t *testing.T) {
 	if !ok {
 		t.Fatal("typing 'core' in auto-focused Filter search did not surface descendant 'core-sdk'")
 	}
+	if coreItem.Description != category {
+		t.Fatalf("core-sdk category = %q, want %q", coreItem.Description, category)
+	}
 	if !tt.HasText(controlMenuCopy("zh-Hans", "GroupWorkspace")) {
 		t.Fatal("promoted drill-down option missing owning category tag")
 	}
-	tt.ClickAt(coreItem.Bounds.X+coreItem.Bounds.W/2, coreItem.Bounds.Y+coreItem.Bounds.H/2)
+	if tag, visible := tt.Find(category); !visible || !coreItem.Bounds.Contains(tag.Center()) {
+		t.Fatalf("workspace tag outside promoted result: tag=%+v item=%+v", tag, coreItem.Bounds)
+	}
+	tt.ClickAt(ui.Point{X: coreItem.Bounds.X + coreItem.Bounds.W/2, Y: coreItem.Bounds.Y + coreItem.Bounds.H/2})
 	tt.Frame()
-	if !s.ControlMenus.Form.Open || s.ControlMenus.Form.WsCoreSDK {
+	if !s.ControlMenus.Form.Open.Peek() || s.ControlMenus.Form.WsCoreSDK.Peek() {
 		t.Fatalf("clicking promoted core-sdk did not toggle WsCoreSDK while keeping menu open: open=%v wsCore=%v",
-			s.ControlMenus.Form.Open, s.ControlMenus.Form.WsCoreSDK)
+			s.ControlMenus.Form.Open.Peek(), s.ControlMenus.Form.WsCoreSDK.Peek())
 	}
 	if got := len(s.ControlMenus.Form.filteredItems("zh-Hans")); got != 3 {
 		t.Fatalf("filtered count after unchecking core-sdk = %d, want 3", got)
@@ -149,9 +163,8 @@ func TestControlMenu12Evidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/Menu-12")
-		tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Advance(200 * time.Millisecond)
-
 		save := func(suffix string) {
 			f, err := os.Create(filepath.Join(dir, fmt.Sprintf("menu12-%s-%s.png", m.name, suffix)))
 			if err != nil {
@@ -162,28 +175,26 @@ func TestControlMenu12Evidence(t *testing.T) {
 				t.Fatalf("capture %s-%s: %v %v", m.name, suffix, err, cerr)
 			}
 		}
-
 		trig, ok := tt.AccessByRole(ui.RoleMenuButton, controlMenuCopy("zh-Hans", "TriggerLabel"))
 		if !ok {
 			t.Fatal("missing Menu-12 trigger")
 		}
-		tt.ClickAt(trig.Bounds.X+trig.Bounds.W/2, trig.Bounds.Y+trig.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
 		tt.Advance(200 * time.Millisecond)
 		save("root")
-
 		if m.mode == theme.AppearanceDark {
 			// Capture Visibility eye-toggle submenu.
 			if row, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Visibility")); ok {
-				tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 				tt.Advance(250 * time.Millisecond)
 				save("visibility")
 			}
 			// Capture 3-level Filter searchable -> checkbox submenu.
 			if row, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "Filter")); ok {
-				tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 				tt.Advance(250 * time.Millisecond)
 				if sub, ok := tt.AccessByRole(ui.RoleMenuItem, controlMenuCopy("zh-Hans", "FacetType")); ok {
-					tt.Move(sub.Bounds.X+sub.Bounds.W/2, sub.Bounds.Y+sub.Bounds.H/2)
+					tt.MoveTo(ui.Point{X: sub.Bounds.X + sub.Bounds.W/2, Y: sub.Bounds.Y + sub.Bounds.H/2})
 					tt.Advance(250 * time.Millisecond)
 					save("filter-3level")
 				}

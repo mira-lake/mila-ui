@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -41,15 +42,12 @@ type imageViewerCodeKey struct {
 }
 
 type imageViewerDemo struct {
-	Seeded      bool
-	Viewer      imageviewer.State
-	Specimen    string
-	ShowCaption bool
-	Reduced     bool
-	OpenCount   int
-	ActionCount int
-	LastOpened  string
-	code        exampleCodeCache[imageViewerCodeKey]
+	Viewer                 imageviewer.State
+	Specimen               *ui.Signal[string]
+	ShowCaption, Reduced   *ui.Signal[bool]
+	OpenCount, ActionCount *ui.Signal[int]
+	LastOpened             string
+	code                   exampleCodeCache[imageViewerCodeKey]
 }
 
 type imageViewerFamily struct {
@@ -67,12 +65,13 @@ func (f *imageViewerFamily) close() {
 }
 
 func (d *imageViewerDemo) ensureSeeded() {
-	if d.Seeded {
+	if d.Specimen != nil {
 		return
 	}
-	d.Specimen = "tall"
-	d.ShowCaption = true
-	d.Seeded = true
+	d.Specimen = ui.NewSignal("tall")
+	d.ShowCaption = ui.NewSignal(true)
+	d.Reduced = ui.NewSignal(false)
+	d.OpenCount, d.ActionCount = ui.NewSignal(0), ui.NewSignal(0)
 }
 
 type imageViewerAssetSet struct {
@@ -429,7 +428,8 @@ func imageSpecimen(index int, selection string) imageViewerSpecimen {
 }
 
 func (d *imageViewerDemo) specimenItem(index int, language string, windowKey string) (imageviewer.Item, float32, float32) {
-	specimen := imageSpecimen(index, d.Specimen)
+	d.ensureSeeded()
+	specimen := imageSpecimen(index, d.Specimen.Get())
 	assets := sharedImageViewerAssets()
 	bitmap := assets.tall
 	switch specimen.id {
@@ -449,106 +449,94 @@ func (d *imageViewerDemo) specimenItem(index int, language string, windowKey str
 	}, float32(specimen.width), float32(specimen.height)
 }
 
-func renderImageViewerPreview(c *ui.Context, index int, d *imageViewerDemo) {
+func renderImageViewerPreview(index int, d *imageViewerDemo) {
 	d.ensureSeeded()
-	locale := c.Locale()
-	item, _, _ := d.specimenItem(index, locale, fmt.Sprintf("preview-%d", index))
-	thumbW, thumbH := float32(232), float32(132)
-	fit := ui.Cover
+	locale := ui.Current().Locale()
+	key := fmt.Sprintf("preview-%d", index)
+	thumbW, fit := float32(232), ui.Cover
 	if index == 1 {
-		thumbW, thumbH = 188, 132
-		fit = ui.Contain
+		thumbW, fit = 188, ui.Contain
 	}
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		c.Key("preview-thumb")
-		imageviewer.Thumbnail(c, &d.Viewer, item, imageviewer.ThumbnailOptions{
-			Width:        thumbW,
-			Height:       thumbH,
-			Fit:          fit,
-			Radius:       10,
-			ReduceMotion: d.Reduced,
-		})
-		imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{
-
-			ReduceMotion: d.Reduced,
-			HideCaption:  !d.ShowCaption,
-		})
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+		imageviewer.Thumbnail(&d.Viewer, func() imageviewer.Item {
+			item, _, _ := d.specimenItem(index, locale, key)
+			return item
+		}, func() imageviewer.ThumbnailOptions {
+			return imageviewer.ThumbnailOptions{Width: thumbW, Height: 132, Fit: fit, Radius: 10, ReduceMotion: d.Reduced.Get()}
+		}).Key("preview-thumb")
+		d.mountViewer(nil)
 	})
 }
 
-func renderImageViewerStage(c *ui.Context, index int, d *imageViewerDemo, windowKey string) {
-	d.ensureSeeded()
-	t := c.Theme()
-	pal := theme.TokensOf(c)
-	locale := c.Locale()
-	winW, _ := c.Size()
-	item, cardW, cardH := d.specimenItem(index, locale, windowKey)
-	if winW > 0 && winW < 560 {
-		maxCardW := max(float32(180), winW-88)
-		if cardW > maxCardW {
-			cardH = max(float32(132), cardH*(maxCardW/cardW))
-			cardW = maxCardW
+func (d *imageViewerDemo) mountViewer(actions func()) {
+	imageviewer.Viewer(&d.Viewer, func() imageviewer.Options {
+		return imageviewer.Options{ReduceMotion: d.Reduced.Get(), HideCaption: !d.ShowCaption.Get(), Actions: actions}
+	})
+}
+
+func (d *imageViewerDemo) pinAction() {
+	req := d.Viewer.Request()
+	button.Button(imageViewerCopy(ui.Current().Locale(), "PinAction"), button.Options{
+		Style: button.Style{Variant: button.Quiet, Size: button.Small},
+	}).Key("bookmark-figure").OnClick(func() {
+		if d.Viewer.Request() == req {
+			d.ActionCount.Set(d.ActionCount.Peek() + 1)
 		}
-	}
+	})
+}
 
-	fitMode := ui.Cover
-	if index == 1 && d.Specimen == "compact" {
-		fitMode = ui.Contain
-	}
-
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-		surface.Card(c, surface.CardInfo).FillWidth().MaxWidth(548).MinWidth(0).Padding(16).Gap(12).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Image()).Size(15, 15).Shrink(0).TextColor(pal.Brand.Primary)
-				ui.Text(c, item.Title).Grow(1).MinWidth(0).FontSize(13).FontWeight(600).SingleLine().Ellipsis("…")
-				tag.Tag(c, item.Metadata, tag.Options{Tone: tag.TagNeutral})
-			})
-
-			ui.Text(c, imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).
-				FontSize(13).LineHeight(1.55).TextColor(pal.Text.Secondary)
-
-			ui.Row(c).FillWidth().MinWidth(0).Padding(12).Justify(ui.Center).AlignItems(ui.Center).
-				Radius(pal.Radius.Card).Background(pal.Surface.Subtle).Border(theme.BorderWidthBase, pal.Border.Hairline).Children(func() {
-				c.Key(item.Origin.Item)
-				imageviewer.Thumbnail(c, &d.Viewer, item, imageviewer.ThumbnailOptions{
-					Width:        cardW,
-					Height:       cardH,
-					Fit:          fitMode,
-					Radius:       10,
-					ReduceMotion: d.Reduced,
-					OnOpen: func(req imageviewer.Request) {
-						d.OpenCount++
-						d.LastOpened = req.Origin.Item
-					},
-				})
-			})
-
-			ui.Text(c, item.Caption).
-				FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(t.TextMuted)
-		})
-
-		var actions func()
-		if index == 0 {
-			actions = func() {
-				req := d.Viewer.Request()
-				c.Key("bookmark-figure")
-				button.StyleButton(c, ui.Button(c, imageViewerCopy(locale, "PinAction")), button.Style{
-					Variant: button.Quiet,
-					Size:    button.Small,
-				}).
-					OnClick(func() {
-						if d.Viewer.Request() == req {
-							d.ActionCount++
-						}
-					})
+func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, actions func()) {
+	d.ensureSeeded()
+	c := ui.Current()
+	locale := c.Locale()
+	size := c.Size()
+	item := ui.NewMemo(func() imageviewer.Item {
+		it, _, _ := d.specimenItem(index, locale, windowKey)
+		return it
+	})
+	ui.Watch(d.Specimen.Get, func(_, previous string) {
+		if previous != "" {
+			old := imageSpecimen(index, previous)
+			d.Viewer.Invalidate(imageviewer.Origin{Window: windowKey, Source: old.source, Item: old.id})
+		}
+	})
+	thumb := func() imageviewer.ThumbnailOptions {
+		spec := imageSpecimen(index, d.Specimen.Get())
+		w, h := float32(spec.width), float32(spec.height)
+		if winW := size.Get().Width; winW > 0 && winW < 560 {
+			if maxW := max(float32(180), winW-88); w > maxW {
+				h = max(float32(132), h*(maxW/w))
+				w = maxW
 			}
 		}
-		imageviewer.Viewer(c, &d.Viewer, imageviewer.Options{
-
-			ReduceMotion: d.Reduced,
-			HideCaption:  !d.ShowCaption,
-			Actions:      actions,
+		fit := ui.Cover
+		if index == 1 && d.Specimen.Get() == "compact" {
+			fit = ui.Contain
+		}
+		return imageviewer.ThumbnailOptions{
+			Width: w, Height: h, Fit: fit, Radius: 10, ReduceMotion: d.Reduced.Get(),
+			OnOpen: func(req imageviewer.Request) {
+				d.LastOpened = req.Origin.Item
+				d.OpenCount.Set(d.OpenCount.Peek() + 1)
+			},
+		}
+	}
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+		surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(548), style.MinWidth(0), style.Padding(16), style.Gap(12)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
+				ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
+				tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: tag.TagNeutral})
+			})
+			ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })))
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
+			})).Children(func() {
+				imageviewer.Thumbnail(&d.Viewer, item, thumb).Key("specimen")
+			})
+			ui.Text(func() string { return item.Get().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
 		})
+		d.mountViewer(actions)
 	})
 }
 
@@ -559,10 +547,8 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
 		bitmap = "schematicBitmap"
 		actions = fmt.Sprintf(`    Actions: func() {
         req := viewerState.Request()
-        c.Key("pin")
-        button.StyleButton(c, ui.Button(c, %q), button.Style{
-            Variant: button.Quiet,
-            Size:    button.Small,
+        button.Button(%q, button.Options{
+            Style: button.Style{Variant: button.Quiet, Size: button.Small},
         }).OnClick(func() {
             if viewerState.Request() == req {
                 pinFigure()
@@ -578,18 +564,36 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
     Caption:  %q,
     Metadata: %q,
 }
-c.Key(item.Origin.Item)
-imageviewer.Thumbnail(c, &viewerState, item, imageviewer.ThumbnailOptions{
+imageviewer.Thumbnail(&viewerState, item, imageviewer.ThumbnailOptions{
     Width:        %d,
     Height:       %d,
     ReduceMotion: %t,
 })
-imageviewer.Viewer(c, &viewerState, imageviewer.Options{
-
+imageviewer.Viewer(&viewerState, imageviewer.Options{
     ReduceMotion: %t,
     HideCaption:  %t,
 %s})`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
 		specimen.metadata, specimen.width, specimen.height, key.Reduced, key.Reduced, !key.ShowCaption, actions)
+}
+
+func (d *imageViewerDemo) feedback() {
+	locale := ui.Current().Locale()
+
+	active := func() bool { return d.OpenCount.Get() > 0 || d.ActionCount.Get() > 0 }
+	ui.Text(func() string {
+		if !active() {
+			return imageViewerCopy(locale, "FeedbackIdle")
+		}
+		return imageViewerCopy(locale, "FeedbackStats", map[string]any{
+			"target": d.LastOpened, "opens": d.OpenCount.Get(), "actions": d.ActionCount.Get(),
+		})
+	}).Role(ui.RoleStatus).Style(style.FontFeatures("tnum"), theme.Style(func(t *theme.Tokens) style.Attr {
+		ink := style.Palette.TextMuted
+		if active() {
+			ink = t.Text.Secondary
+		}
+		return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(ink))
+	}))
 }
 
 func (s *State) imageViewerSections(index int) documentDetail {
@@ -601,67 +605,43 @@ func (s *State) imageViewerSections(index int) documentDetail {
 	}
 	d.ensureSeeded()
 	locale := s.locale
-	key := imageViewerCodeKey{
-		Locale:      locale,
-		Specimen:    d.Specimen,
-		ShowCaption: d.ShowCaption,
-		Reduced:     d.Reduced,
+	code := func() string {
+		key := imageViewerCodeKey{Locale: locale, Specimen: d.Specimen.Get(), ShowCaption: d.ShowCaption.Get(), Reduced: d.Reduced.Get()}
+		return d.code.get(key, func() string { return imageViewerSource(index, locale, key) })
 	}
-	code := ""
-	code = d.code.get(key, func() string {
-		return imageViewerSource(index, locale, key)
-	})
+	var actions func()
+	if index == 0 {
+		actions = d.pinAction
+	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: imageViewerCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderImageViewerStage(c, index, d, windowKey)
+			Preview: func(_ float32) {
+				renderImageViewerStage(index, d, windowKey, actions)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if index == 1 {
-						prevOrigin, _, _ := d.specimenItem(1, locale, windowKey)
-						c.Key("specimen-switcher")
-						segmented.Segmented(c, &d.Specimen, []segmented.SegmentOption{
+						segmented.Segmented(d.Specimen, []segmented.SegmentOption{
 							{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
 							{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
 							{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
 						}, segmented.Options{
-							Label:        imageViewerCopy(locale, "SpecLabel"),
-							Size:         button.Small,
-							ReduceMotion: d.Reduced,
-							OnChange: func(_ string) {
-								d.Viewer.Invalidate(prevOrigin.Origin)
-							},
-						})
+							Label:            imageViewerCopy(locale, "SpecLabel"),
+							Size:             button.Small,
+							ReduceMotionFunc: d.Reduced.Get,
+						}).Key("specimen-switcher")
 					}
-					checkbox.Checkbox(c, &d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
+					checkbox.Checkbox(d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				locale := c.Locale()
-				t := c.Theme()
-				pal := theme.TokensOf(c)
-				msg := imageViewerCopy(locale, "FeedbackIdle")
-				active := d.OpenCount > 0 || d.ActionCount > 0
-				if active {
-					msg = imageViewerCopy(locale, "FeedbackStats", map[string]any{
-						"target":  d.LastOpened,
-						"opens":   d.OpenCount,
-						"actions": d.ActionCount,
-					})
-				}
-				col := t.TextMuted
-				if active {
-					col = pal.Text.Secondary
-				}
-				ui.Text(c, msg).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(col)
-			},
+			Feedback: d.feedback,
 		}},
-		Code: code,
+		BuildCode: code,
 	}
 }
 
@@ -683,8 +663,8 @@ func imageViewerCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.imageViewerSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.imageViewerSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.imageViewerSections(index), d.ContentWidth)
 		},
 	}
 }

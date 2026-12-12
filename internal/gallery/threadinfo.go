@@ -1,9 +1,14 @@
 package gallery
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -22,8 +27,9 @@ const (
 type threadInfoModel struct {
 	threadpanel.OverviewState
 	initialized bool
-	Extras      bool
-	Narrow      bool
+	Extras      *ui.Signal[bool]
+	Narrow      *ui.Signal[bool]
+	requested   *ui.Signal[string]
 	Now         time.Time
 	CurrentID   string
 	// OpenSession reports navigation to the host; it never stands in for a reader.
@@ -35,6 +41,9 @@ func (d *threadInfoModel) init() {
 		return
 	}
 	d.initialized = true
+	d.Extras = ui.NewSignal(false)
+	d.Narrow = ui.NewSignal(false)
+	d.requested = ui.NewSignal(d.CollaborationRequested)
 	if d.Now.IsZero() {
 		d.Now = threadInfoSampleNow()
 	}
@@ -43,30 +52,111 @@ func (d *threadInfoModel) init() {
 
 func threadInfoText(language, key string) string { return galleryText(language, "threadInfo"+key) }
 
-// renderThreadInfo composes the gallery preview card backed directly by
-// ui/threadpanel.Overview.
-func renderThreadInfo(c *ui.Context, d *threadInfoModel, height float32) ui.Element {
-	d.init()
-	data := threadInfoOverviewData(c.Locale(), d.Now, d.Extras)
-	data.CurrentCollaboratorID = d.CurrentID
-	return ui.Column(c).FillWidth().MaxWidth(520).MinWidth(0).Height(height).
-		Background(c.Theme().Surface.Mix(c.Theme().Background, .35)).
-		Border(1, c.Theme().Border.Alpha(.5)).Radius(6).Padding(2).Clip().
-		Children(func() {
-			threadpanel.Overview(c, &d.OverviewState, data, threadpanel.OverviewOptions{
-				OnOpenSession: d.OpenSession,
-			})
-		})
+func threadInfoLabel(key string) func() string {
+	locale := ui.Current().Locale
+	return func() string { return threadInfoText(locale(), key) }
 }
 
-// renderThreadInfoPane renders threadpanel.Overview full-bleed inside a viewport
-// with synchronized one-screen auto-fit enabled.
-func renderThreadInfoPane(c *ui.Context, d *threadInfoModel) {
+func (d *threadInfoModel) overview(fit bool) {
+	locale := ui.Current().Locale
+	threadpanel.Overview(&d.OverviewState, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
+		Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
+			data := threadInfoOverviewData(locale(), d.Now, d.Extras.Get())
+			data.CurrentCollaboratorID = d.CurrentID
+			return data, threadpanel.OverviewOptions{
+				FitViewport: fit,
+				OnOpenSession: func(id string) {
+					d.requested.Set(id)
+					if d.OpenSession != nil {
+						d.OpenSession(id)
+					}
+				},
+			}
+		},
+	}).Key("thread-overview")
+}
+
+func renderThreadInfo(d *threadInfoModel, height float32) ui.Element {
 	d.init()
-	data := threadInfoOverviewData(c.Locale(), d.Now, d.Extras)
-	data.CurrentCollaboratorID = d.CurrentID
-	threadpanel.Overview(c, &d.OverviewState, data, threadpanel.OverviewOptions{
-		FitViewport:   true,
-		OnOpenSession: d.OpenSession,
+	c := ui.Current()
+	return ui.Column().Style(style.Width(style.Fill), style.MaxWidth(520), style.MinWidth(0), style.Height(height),
+		style.Background(func() style.Color {
+			t := c.Theme()
+			return t.Surface.Mix(t.Background, .35)
+		}), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)),
+		style.Radius(6), style.Padding(2), style.Overflow(style.Clip)).
+		Children(func() { d.overview(false) })
+}
+
+func renderThreadInfoPane(d *threadInfoModel) {
+	d.init()
+	d.overview(true)
+}
+
+// Preview receives the initial width. After layout, bind the frame and panel
+// to the measured space so resizing also works inside a retained document.
+func threadInfoFrame(initial, height float32, baseBorder bool, fit func(float32) float32, panel func(width func() float32)) ui.Element {
+	slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
+	size := slot.Size()
+	width := ui.NewMemo(func() float32 {
+		available := size.Get().Width
+		if available <= 0 {
+			available = initial
+		}
+		return fit(available)
 	})
+	return slot.Children(func() {
+		ui.Column().Style(style.Width(width.Get), style.Height(height), style.MinWidth(0),
+			style.BorderWidth(theme.BorderWidthBase), style.Overflow(style.Clip),
+			theme.Style(func(t *theme.Tokens) style.Attr {
+				border := style.Palette.Border.Alpha(.5)
+				if baseBorder {
+					border = t.Border.Base
+				}
+				return style.Of(style.Background(t.Surface.Canvas), style.BorderColor(border), style.Radius(t.Radius.Card))
+			})).Children(func() { panel(width.Get) })
+	})
+}
+
+func threadInfoWidth(wide *ui.Signal[bool], limit float32) func(float32) float32 {
+	return func(available float32) float32 {
+		if !wide.Get() {
+			return 360
+		}
+		if available <= 0 {
+			return limit
+		}
+		return min(limit, max(560, available-24))
+	}
+}
+
+// Show how to read the enclosing slot in a retained layout. A fixed narrow
+// example needs no measurement or subscription.
+func threadInfoPanelCode(wide bool, narrow, minimum, limit float32, panel func(width string) string) string {
+	if !wide {
+		width := fmt.Sprint(narrow)
+		return panel(width) + ".Style(style.Width(" + width + "))"
+	}
+	return fmt.Sprintf(`slot := ui.Column().Style(style.Size(style.Fill), style.Align(style.Center))
+size := slot.Size()
+slot.Children(func() {
+    width := ui.NewMemo(func() float32 {
+        return min(float32(%g), max(float32(%g), size.Get().Width-24))
+    })
+    %s.Style(style.Width(width.Get))
+})`, limit, minimum, strings.ReplaceAll(panel("width.Get()"), "\n", "\n    "))
+}
+
+func threadInfoWideSetting(wide *ui.Signal[bool]) {
+	checkbox.Checkbox(wide, checkbox.Options{LabelFunc: threadInfoLabel("WidePanel")})
+}
+
+func threadInfoFeedback(key string, value func() string) func() {
+	return func() {
+		label := threadInfoLabel(key)
+		ui.Show(func() bool { return value() != "" }, func() {
+			ui.Text(func() string { return fmt.Sprintf(label(), value()) }).
+				Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted)).Role(ui.RoleStatus)
+		})
+	}
 }

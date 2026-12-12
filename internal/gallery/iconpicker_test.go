@@ -52,10 +52,10 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 		{"en", `"files": "Files"`, `Label: "Project icon"`},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
-			code := s.iconPickerSections().Code
+			code := s.iconPickerSections().resolveCode()
 			for _, want := range []string{
 				"iconpicker.DefaultCatalog()",
 				"iconpicker.NewCatalog(base.Entries(), cats)",
@@ -71,5 +71,41 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 				t.Fatalf("IconPicker-01 %s source failed to parse: %v\n%s", tc.locale, err, code)
 			}
 		})
+	}
+}
+
+func TestIconPickerRetainedSearchAndTrigger(t *testing.T) {
+	var d iconPickerExample
+	tt := newGalleryTester(t, d.render, 560, 680)
+	tt.SetLocale("en")
+	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, "Project icon")
+	if !ok {
+		t.Fatal("missing icon picker")
+	}
+	tt.ClickAt(trigger.Bounds.Center())
+	tt.Type("heart")
+	tt.Compose("心", 1)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if !d.State.Open.Peek() || d.Value.Peek() != "folder" || d.State.Query.Peek() != "heart" {
+		t.Fatal("composition adopted a selection or reset search")
+	}
+	tt.Compose("", 0)
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	if d.Value.Peek() == "folder" || d.State.Open.Peek() {
+		t.Fatal("keyboard confirmation failed")
+	}
+	selected := d.Value.Peek()
+	d.Compact.Set(true)
+	tt.Frame()
+	compact, ok := tt.AccessByRole(ui.RolePopUpButton, "Project icon")
+	if !ok || compact.Bounds.W >= trigger.Bounds.W {
+		t.Fatalf("width did not shrink from %g to %g", trigger.Bounds.W, compact.Bounds.W)
+	}
+	tt.ClickAt(compact.Bounds.Center())
+	d.Disabled.Set(true)
+	tt.Frame()
+	if d.State.Open.Peek() || d.Value.Peek() != selected {
+		t.Fatal("disabling an open picker lost the value or kept the popup")
 	}
 }

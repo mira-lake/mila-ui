@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -33,15 +34,24 @@ type toolCallFileTarget struct {
 }
 
 type toolCallFileDrawer struct {
-	open       bool
-	target     toolCallFileTarget
-	mode       string
-	scroll     ui.ScrollState
-	sourceCode codeblock.State
-	diffCode   codeblock.State
+	open       *ui.Signal[bool]
+	target     *ui.Signal[toolCallFileTarget]
+	mode       *ui.Signal[string]
+	scroll     *ui.ScrollState
+	sourceCode *codeblock.State
+	diffCode   *codeblock.State
 }
 
+func (d *toolCallFileDrawer) init() {
+	if d.open == nil {
+		d.open = ui.NewSignal(false)
+		d.target = ui.NewSignal(toolCallFileTarget{})
+		d.mode = ui.NewSignal("")
+		d.scroll = ui.NewScrollState()
+	}
+}
 func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
+	d.init()
 	if t.Language == "" {
 		t.Language = fileLanguageForPath(t.Path)
 	}
@@ -55,59 +65,74 @@ func (d *toolCallFileDrawer) openTarget(t toolCallFileTarget) {
 	if mode == "" {
 		mode = toolCallFileViewSource
 	}
-	d.target = t
-	d.mode = string(mode)
-	d.sourceCode.LineNumbers = true
-	d.diffCode.LineNumbers = true
-	d.open = true
+	previous := d.target.Peek()
+	if d.sourceCode == nil || previous.Path != t.Path || previous.Language != t.Language ||
+		previous.Source != t.Source || previous.Diff != t.Diff {
+		// A revision keeps independent reading positions for its two modes.
+		d.sourceCode, d.diffCode = &codeblock.State{}, &codeblock.State{}
+		d.sourceCode.SetLineNumbers(true)
+		d.diffCode.SetLineNumbers(true)
+		d.scroll.ScrollTo(0, 0)
+	}
+	d.target.Set(t)
+	d.mode.Set(string(mode))
+	d.open.Set(true)
 }
 
-func (d *toolCallFileDrawer) render(c *ui.Context) {
+func (d *toolCallFileDrawer) render() {
+	c := ui.Current()
 	locale := c.Locale()
 	text := func(k string) string { return galleryText(locale, k) }
-	t := c.Theme()
-	modeLabel := text("callOpenSource")
-	if d.mode == string(toolCallFileViewDiff) {
-		modeLabel = text("callViewModeDiff")
-	}
-	surface.Drawer(c.Key("tool-file-drawer"), &d.open, surface.DrawerOptions{
-		Title:       d.target.Path,
-		Description: modeLabel,
-		Side:        surface.DrawerRight,
-		Width:       600,
-	}, func() {
-		hasSource := d.target.Source != ""
-		hasDiff := d.target.Diff != ""
-		ui.Row(c.Key("bar")).FillWidth().MinWidth(0).Gap(10).AlignItems(ui.Center).Children(func() {
-			if hasSource && hasDiff {
-				segmented.Segmented(c.Key("mode"), &d.mode, []segmented.SegmentOption{
-					{ID: string(toolCallFileViewSource), Label: text("callOpenSource")},
-					{ID: string(toolCallFileViewDiff), Label: text("callViewModeDiff")},
-				}, segmented.Options{Size: button.Small, Label: text("callFileDrawerView")})
-			} else {
-				ui.Text(c, modeLabel).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-			}
-			if st := d.target.Stats; st != nil && (st.Added > 0 || st.Deleted > 0) {
-				ui.Row(c.Key("stats")).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					if st.Added > 0 {
-						ui.Text(c, "+"+strconv.Itoa(st.Added)).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(t.Success).SingleLine()
-					}
-					if st.Deleted > 0 {
-						ui.Text(c, "−"+strconv.Itoa(st.Deleted)).FontSize(12).FontWeight(500).FontFeatures("tnum").TextColor(t.Danger).SingleLine()
-					}
-				})
-			}
-		})
-		if d.mode == string(toolCallFileViewDiff) && hasDiff {
-			codeblock.CodeBlock(c.Key("diff-view"), &d.diffCode, d.target.Diff, codeblock.Options{
-				Title: d.target.Path, Language: "diff", Controls: true, Copy: true, MaxHeight: 560,
-			})
-		} else if hasSource {
-			codeblock.CodeBlock(c.Key("source-view"), &d.sourceCode, d.target.Source, codeblock.Options{
-				Title: d.target.Path, Language: d.target.Language, Controls: true, Copy: true, MaxHeight: 560,
-			})
+
+	d.init()
+	modeLabel := func() string {
+		if d.mode.Get() == string(toolCallFileViewDiff) {
+			return text("callViewModeDiff")
 		}
-	}, nil, &d.scroll)
+		return text("callOpenSource")
+	}
+	surface.Drawer(d.open, surface.DrawerOptions{
+		TitleFunc:       func() string { return d.target.Get().Path },
+		DescriptionFunc: modeLabel,
+		Side:            surface.DrawerRight, Width: 600,
+	}, func() {
+		ui.DynamicOn(d.target.Get, func(target toolCallFileTarget) {
+			hasSource := target.Source != ""
+			hasDiff := target.Diff != ""
+			ui.Row().Key("bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {
+				if hasSource && hasDiff {
+					segmented.Segmented(d.mode, []segmented.SegmentOption{
+						{ID: string(toolCallFileViewSource), Label: text("callOpenSource")},
+						{ID: string(toolCallFileViewDiff), Label: text("callViewModeDiff")},
+					}, segmented.Options{Size: button.Small, Label: text("callFileDrawerView")})
+				} else {
+					ui.Text(modeLabel).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
+				}
+				if st := target.Stats; st != nil && (st.Added > 0 || st.Deleted > 0) {
+					ui.Row().Key("stats").Style(s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+						if st.Added > 0 {
+							ui.Text("+"+strconv.Itoa(st.Added)).Style(s.FontSize(12), s.FontWeight(500), s.FontFeatures("tnum"), s.TextColor(s.Palette.Success), s.SingleLine(true))
+						}
+						if st.Deleted > 0 {
+							ui.Text("−"+strconv.Itoa(st.Deleted)).Style(s.FontSize(12), s.FontWeight(500), s.FontFeatures("tnum"), s.TextColor(s.Palette.Danger), s.SingleLine(true))
+						}
+					})
+				}
+			})
+			sourceCode, diffCode := d.sourceCode, d.diffCode
+			ui.DynamicOn(d.mode.Get, func(mode string) {
+				if mode == string(toolCallFileViewDiff) && hasDiff {
+					codeblock.CodeBlock(diffCode, target.Diff, codeblock.Options{
+						Title: target.Path, Language: "diff", Controls: true, Copy: true, MaxHeight: 560,
+					})
+				} else if hasSource {
+					codeblock.CodeBlock(sourceCode, target.Source, codeblock.Options{
+						Title: target.Path, Language: target.Language, Controls: true, Copy: true, MaxHeight: 560,
+					})
+				}
+			})
+		})
+	}, nil, d.scroll)
 }
 
 func fileLanguageForPath(path string) string {
@@ -201,6 +226,19 @@ func reconstructSourceFromDiff(diffText string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
+func hasDiffFileHeader(diff string) bool {
+	for line := range strings.SplitSeq(diff, "\n") {
+		if strings.HasPrefix(line, "@@") {
+			break
+		}
+		if strings.HasPrefix(line, "diff --git ") || strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") ||
+			strings.HasPrefix(line, "*** Update File: ") || strings.HasPrefix(line, "*** Add File: ") || strings.HasPrefix(line, "*** Delete File: ") {
+			return true
+		}
+	}
+	return false
+}
+
 func combinedItemDiff(i *sessionItem) string {
 	if i == nil || len(i.Changes) == 0 {
 		return ""
@@ -213,6 +251,19 @@ func combinedItemDiff(i *sessionItem) string {
 			b.WriteString("\n\n")
 		}
 		if change.Diff != "" {
+			if len(paths) > 1 && !hasDiffFileHeader(change.Diff) {
+				from, to := path, path
+				if change.MovePath != "" {
+					to = change.MovePath
+				}
+				switch change.Type {
+				case "add":
+					from = "/dev/null"
+				case "delete":
+					to = "/dev/null"
+				}
+				b.WriteString("--- " + from + "\n+++ " + to + "\n")
+			}
 			b.WriteString(change.Diff)
 		} else if change.Type == "add" && change.Content != "" {
 			b.WriteString("+++ " + path + "\n")
@@ -245,7 +296,8 @@ func makeFileDiffAction(locale, path string, onOpen func()) *card.ToolCallAction
 	}
 }
 
-func fileCodeBlockActions(c *ui.Context, openFile func(toolCallFileTarget), target toolCallFileTarget) func() {
+func fileCodeBlockActions(openFile func(toolCallFileTarget), target toolCallFileTarget) func() {
+	c := ui.Current()
 	if openFile == nil {
 		return nil
 	}
@@ -255,17 +307,17 @@ func fileCodeBlockActions(c *ui.Context, openFile func(toolCallFileTarget), targ
 			label := galleryText(locale, "callOpenFile") + " · " + target.Path
 			src := target
 			src.Mode = toolCallFileViewSource
-			button.IconButton(c.Key("open-file"), label, icons.FileText(), button.Style{
+			button.IconButton(label, icons.FileText(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
-			}).Size(24, 24).Tooltip(galleryText(locale, "callOpenFile")).OnClick(func() { openFile(src) })
+			}).Style(s.Width(24), s.Height(24)).Tooltip(galleryText(locale, "callOpenFile")).OnClick(func() { openFile(src) })
 		}
 		if target.Diff != "" {
 			label := galleryText(locale, "callOpenDiff") + " · " + target.Path
 			diff := target
 			diff.Mode = toolCallFileViewDiff
-			button.IconButton(c.Key("open-diff"), label, icons.FileDiff(), button.Style{
+			button.IconButton(label, icons.FileDiff(), button.Style{
 				Variant: button.Quiet, Size: button.Small,
-			}).Size(24, 24).Tooltip(galleryText(locale, "callOpenDiff")).OnClick(func() { openFile(diff) })
+			}).Style(s.Width(24), s.Height(24)).Tooltip(galleryText(locale, "callOpenDiff")).OnClick(func() { openFile(diff) })
 		}
 	}
 }

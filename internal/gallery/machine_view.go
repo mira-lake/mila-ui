@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -30,16 +31,24 @@ type machineViewCodeKey struct {
 type machineViewDemo struct {
 	initialized   bool
 	locale        string
-	machines      []machineview.Machine
+	fleet         *ui.Signal[machineViewFleet]
 	state         machineview.State
 	embeddedState machineview.State
-	BlockStyle    bool
-	Flat          bool
-	HideHeader    bool
-	HideLegend    bool
-	ReduceMotion  bool
-	edgeIncident  bool
+	BlockStyle    *ui.Signal[bool]
+	Flat          *ui.Signal[bool]
+	HideHeader    *ui.Signal[bool]
+	HideLegend    *ui.Signal[bool]
+	ReduceMotion  *ui.Signal[bool]
 	code          exampleCodeCache[machineViewCodeKey]
+}
+
+type machineViewFleet struct {
+	incident bool
+	machines []machineview.Machine
+}
+
+func (d *machineViewDemo) machines() []machineview.Machine {
+	return d.fleet.Get().machines
 }
 
 type machineViewFamily struct {
@@ -57,15 +66,22 @@ func (d *machineViewDemo) init(locale string) {
 	firstInit := !d.initialized
 	d.initialized = true
 	d.locale = locale
-	d.machines = buildMachineViewFixture(locale, d.edgeIncident)
+	incident := !firstInit && d.fleet.Peek().incident
+	d.fleet = ui.NewSignalFunc(machineViewFleet{incident, buildMachineViewFixture(locale, incident)}, nil)
 	if firstInit {
+		d.BlockStyle = ui.NewSignal(false)
+		d.Flat = ui.NewSignal(false)
+		d.HideHeader = ui.NewSignal(false)
+		d.HideLegend = ui.NewSignal(false)
+		d.ReduceMotion = ui.NewSignal(false)
+
 		// Start with Node Alpha expanded, and Node Beta / Edge Gamma collapsed so
 		// operators can immediately compare expanded service rows against collapsed
 		// worst-case rollup bars (including an all-green healthy node).
 		d.state.SetExpanded("node-alpha", true)
 		d.state.SetExpanded("node-beta", false)
 		d.state.SetExpanded("edge-gamma", false)
-		d.embeddedState.CollapseAll(d.machines)
+		d.embeddedState.CollapseAll(d.fleet.Peek().machines)
 	}
 }
 
@@ -164,47 +180,48 @@ func buildMachineViewFixture(locale string, edgeIncident bool) []machineview.Mac
 func machineViewUsageCode(d *machineViewDemo) string {
 	key := machineViewCodeKey{
 		locale:       d.locale,
-		blockStyle:   d.BlockStyle,
-		flat:         d.Flat,
-		hideHeader:   d.HideHeader,
-		hideLegend:   d.HideLegend,
-		reduceMotion: d.ReduceMotion,
+		blockStyle:   d.BlockStyle.Get(),
+		flat:         d.Flat.Get(),
+		hideHeader:   d.HideHeader.Get(),
+		hideLegend:   d.HideLegend.Get(),
+		reduceMotion: d.ReduceMotion.Get(),
 	}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
-		b.WriteString("machineview.View(c.Key(\"fleet\"), &fleetState, machineview.Options{\n")
+		b.WriteString("machineview.View(&fleetState, machineview.Options{\n")
 		b.WriteString("    Title:      \"Compute Fleet\",\n")
 		b.WriteString("    Subtitle:   \"Last 90 days\",\n")
 		b.WriteString("    Machines:   machines,\n")
 		b.WriteString("    StartLabel: \"90d ago\",\n")
 		b.WriteString("    EndLabel:   \"Today\",\n")
-		if d.BlockStyle {
+		if key.blockStyle {
 			b.WriteString("    BarStyle:   status.BarStyleBlock,\n")
 		}
-		if d.Flat {
+		if key.flat {
 			b.WriteString("    Flat:       true,\n")
 		}
-		if d.HideHeader {
+		if key.hideHeader {
 			b.WriteString("    HideHeader: true,\n")
 		}
-		if d.HideLegend {
+		if key.hideLegend {
 			b.WriteString("    HideLegend: true,\n")
 		}
-		if d.ReduceMotion {
+		if key.reduceMotion {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
-		b.WriteString("    \n")
 		b.WriteString("})")
 		return b.String()
 	})
 }
 
-func renderMachineViewPreviewCard(c *ui.Context, d *machineViewDemo) {
+func renderMachineViewPreviewCard(d *machineViewDemo) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init(locale)
-	previewMachines := d.machines[:2]
-	machineview.View(c.Key("machine-view-preview"), &d.embeddedState, machineview.Options{
+	previewMachines := d.fleet.Peek().machines[:2]
+
+	machineview.View(&d.embeddedState, machineview.Options{
 		Machines:         previewMachines,
 		DefaultCollapsed: true,
 		HideHeader:       true,
@@ -213,60 +230,95 @@ func renderMachineViewPreviewCard(c *ui.Context, d *machineViewDemo) {
 	})
 }
 
-func renderMachineViewShowcase(c *ui.Context, d *machineViewDemo) {
+func renderMachineViewShowcase(d *machineViewDemo) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init(locale)
-	barStyle := status.BarStyleStrip
-	if d.BlockStyle {
-		barStyle = status.BarStyleBlock
-	}
-	machineview.View(c.Key("machine-view-main"), &d.state, machineview.Options{
-		Title:        machineViewCopy(locale, "FleetTitle"),
-		Subtitle:     machineViewCopy(locale, "FleetSubtitle"),
-		Machines:     d.machines,
-		StartLabel:   machineViewCopy(locale, "StartLabel"),
-		EndLabel:     machineViewCopy(locale, "EndLabel"),
-		BarStyle:     barStyle,
-		Flat:         d.Flat,
-		HideHeader:   d.HideHeader,
-		HideLegend:   d.HideLegend,
-		ReduceMotion: d.ReduceMotion,
+
+	machineview.View(&d.state, machineview.Options{
+		Title:            machineViewCopy(locale, "FleetTitle"),
+		Subtitle:         machineViewCopy(locale, "FleetSubtitle"),
+		MachinesFunc:     d.machines,
+		StartLabel:       machineViewCopy(locale, "StartLabel"),
+		EndLabel:         machineViewCopy(locale, "EndLabel"),
+		BarStyleFunc:     func() status.BarStyle { return demoBarStyle(d.BlockStyle.Get()) },
+		FlatFunc:         d.Flat.Get,
+		HideHeaderFunc:   d.HideHeader.Get,
+		HideLegendFunc:   d.HideLegend.Get,
+		ReduceMotionFunc: d.ReduceMotion.Get,
 
 		HeaderActions: func() {
-			button.Button(c.Key("fold-healthy"), machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
+			button.Button(machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() {
-				d.state.CollapseHealthy(d.machines, nil)
+				d.state.CollapseHealthy(d.machines(), nil)
 			})
-			button.Button(c.Key("expand-all"), machineViewCopy(locale, "BtnExpandAll"), button.Options{
+			button.Button(machineViewCopy(locale, "BtnExpandAll"), button.Options{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).OnClick(func() {
-				d.state.ExpandAll(d.machines)
+				d.state.ExpandAll(d.machines())
 			})
 		},
 	})
 }
 
-func renderMachineViewEmbeddedTab(c *ui.Context, d *machineViewDemo) {
+func renderMachineViewEmbeddedTab(d *machineViewDemo) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init(locale)
-	tok := theme.TokensFor(c.Theme())
-	frame := ui.Column(c).FillWidth().MinWidth(0).Padding(theme.SpaceGroup).Gap(theme.SpaceTight)
-	tok.ApplyPanel(frame).Children(func() {
-		ui.Text(c, machineViewCopy(locale, "EmbeddedDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-		barStyle := status.BarStyleStrip
-		if d.BlockStyle {
-			barStyle = status.BarStyleBlock
-		}
-		machineview.View(c.Key("machine-view-embedded"), &d.embeddedState, machineview.Options{
-			Machines:         d.machines,
+	tok := theme.TokensOf()
+	frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceGroup), style.Gap(theme.SpaceTight))
+	frame.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
+		ui.Text(machineViewCopy(locale, "EmbeddedDesc")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
+
+		machineview.View(&d.embeddedState, machineview.Options{
+			MachinesFunc:     d.machines,
 			StartLabel:       machineViewCopy(locale, "StartLabel"),
 			EndLabel:         machineViewCopy(locale, "EndLabel"),
-			BarStyle:         barStyle,
+			BarStyleFunc:     func() status.BarStyle { return demoBarStyle(d.BlockStyle.Get()) },
 			DefaultCollapsed: true,
 			Flat:             true,
 			HideHeader:       true,
-			ReduceMotion:     d.ReduceMotion,
+			ReduceMotionFunc: d.ReduceMotion.Get,
+		})
+	})
+}
+
+func (d *machineViewDemo) settings() {
+	locale := ui.Current().Locale()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
+			button.Button(machineViewCopy(locale, "BtnCollapseAll"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).OnClick(func() {
+				d.state.CollapseAll(d.machines())
+			})
+			button.Button(machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).OnClick(func() {
+				d.state.CollapseHealthy(d.machines(), nil)
+			})
+			button.Button(machineViewCopy(locale, "BtnExpandAll"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).OnClick(func() {
+				d.state.ExpandAll(d.machines())
+			})
+			button.Button(func() string {
+				if d.fleet.Get().incident {
+					return machineViewCopy(locale, "BtnEdgeRecover")
+				}
+				return machineViewCopy(locale, "BtnEdgeIncident")
+			}, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
+				incident := !d.fleet.Peek().incident
+				d.fleet.Set(machineViewFleet{incident, buildMachineViewFixture(locale, incident)})
+			})
+		})
+		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+			checkbox.Checkbox(d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
+			checkbox.Checkbox(d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
+			checkbox.Checkbox(d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
+			checkbox.Checkbox(d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
+			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: machineViewCopy(locale, "OptReduceMotion")})
 		})
 	})
 }
@@ -280,64 +332,24 @@ func (s *State) machineViewSections() documentDetail {
 	stages := []documentStage{{
 		ID:    "usage",
 		Title: machineViewCopy(s.locale, "SectionExample"),
-		Preview: func(c *ui.Context, _ float32) {
-			d.init(c.Locale())
-			renderMachineViewShowcase(c, d)
+		Preview: func(_ float32) {
+			renderMachineViewShowcase(d)
 		},
-		Settings: func(c *ui.Context) {
-			locale := c.Locale()
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-				ui.Row(c).Wrap().Gap(theme.SpaceTight).AlignItems(ui.Center).Children(func() {
-					button.Button(c.Key("mv-collapse-all"), machineViewCopy(locale, "BtnCollapseAll"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(func() {
-						d.state.CollapseAll(d.machines)
-					})
-					button.Button(c.Key("mv-collapse-healthy"), machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(func() {
-						d.state.CollapseHealthy(d.machines, nil)
-					})
-					button.Button(c.Key("mv-expand-all"), machineViewCopy(locale, "BtnExpandAll"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(func() {
-						d.state.ExpandAll(d.machines)
-					})
-					edgeBtnLabel := machineViewCopy(locale, "BtnEdgeIncident")
-					if d.edgeIncident {
-						edgeBtnLabel = machineViewCopy(locale, "BtnEdgeRecover")
-					}
-					button.Button(c.Key("mv-edge-toggle"), edgeBtnLabel, button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
-						d.edgeIncident = !d.edgeIncident
-						d.machines = buildMachineViewFixture(locale, d.edgeIncident)
-					})
-				})
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
-					checkbox.Checkbox(c, &d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
-					checkbox.Checkbox(c, &d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
-					checkbox.Checkbox(c, &d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
-					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: machineViewCopy(locale, "OptReduceMotion")})
-				})
-			})
-		},
+		Settings: d.settings,
 	}}
 	if !s.Browser.ModuleStageOnly {
 		stages = append(stages, documentStage{
 			ID:          "embedded",
 			Title:       machineViewCopy(s.locale, "SectionEmbedded"),
 			DirectStage: true,
-			Preview: func(c *ui.Context, _ float32) {
-				d.init(c.Locale())
-				renderMachineViewEmbeddedTab(c, d)
+			Preview: func(_ float32) {
+				renderMachineViewEmbeddedTab(d)
 			},
 		})
 	}
 	return documentDetail{
-		Stages: stages,
-		Code:   machineViewUsageCode(d),
+		Stages:    stages,
+		BuildCode: func() string { return machineViewUsageCode(d) },
 	}
 }
 
@@ -358,8 +370,8 @@ func machineViewCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.machineViewSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.machineViewSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.machineViewSections(), d.ContentWidth)
 		},
 	}
 }

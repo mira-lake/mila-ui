@@ -9,6 +9,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -20,7 +21,7 @@ func TestOLEDContentsShowsSelectionWithALeadingLine(t *testing.T) {
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	s.RestoreBrowserLocation("#components/module/badge")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	entry1, _ := LookupCatalogCode("Badge-01")
 	row, ok := tt.AccessByRole(ui.RoleButton, "跳转到01 · "+sidebarLabel("zh-Hans", entry1))
 	if !ok || !row.Checked {
@@ -49,13 +50,9 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/sidebar-icons")
-			var heading, viewport ui.Rect
-			tt := ui.NewTester(func(c *ui.Context) {
-				s.View(c)
-				d := s.documentState()
-				heading, viewport = d.heading("usage").Bounds(c), d.Scroll.Bounds(c)
-			}, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			d := s.documentState()
+			heading, viewport := d.heading("usage").Bounds(), d.viewport.Bounds()
 			// Single-section detail pages hide the right-side TOC and narrow TOC trigger.
 			if tt.HasText("本页目录") || s.Browser.InfoOpen {
 				t.Fatalf("single-section detail page should hide contents TOC at width=%d", width)
@@ -85,15 +82,15 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 			if tt.HasText("跳转到API") {
 				t.Fatal("minimal detail page should not render removed API prose section")
 			}
-			tt.Scroll(viewport.X+viewport.W-8, viewport.Y+100, 0, 10000)
+			tt.Scroll(ui.Point{X: viewport.X + viewport.W - 8, Y: viewport.Y + 100}, 0, 10000)
 			tt.Frame()
 			tt.Frame()
-			offset := d.Scroll.Y
+			offset := d.Scroll.Y()
 			s.browserNavigate(86, "~")
 			tt.Frame()
 			s.BrowserBack()
 			tt.Frame()
-			if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].WithIcons || s.documentState() != d || d.Scroll.Y != offset {
+			if s.sidebarExamples().Forms[1].Selected != "code" || s.sidebarExamples().Forms[1].WithIcons || s.documentState() != d || d.Scroll.Y() != offset {
 				t.Fatal("returning discarded the document or example state")
 			}
 		})
@@ -103,7 +100,7 @@ func TestBrowserDocumentNavigationAndExampleStructure(t *testing.T) {
 func TestSidebarDocumentUsageIsGoSyntax(t *testing.T) {
 	for index := range sidebarFormIDs {
 		d := newSidebarForm(index)
-		source := "package example\nfunc view(c *ui.Context) {\n" + sidebarFormCode(index, &d, "zh-Hans") + "\n}"
+		source := "package example\nfunc view() {\n" + sidebarFormCode(index, &d, "zh-Hans") + "\n}"
 		if _, err := parser.ParseFile(token.NewFileSet(), "sidebar-example.go", source, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -116,21 +113,22 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 	for _, width := range []int{320, 960} {
 		for _, dark := range []bool{false, true} {
 			s := &State{}
-			primary, setting := false, false
+			primary, setting := ui.NewSignal(false), ui.NewSignal(false)
 			clicks := 0
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Width(float32(width)).Children(func() {
-					s.documentExample(c, documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
-						checkbox.Checkbox(c, &primary, checkbox.Options{Label: "Primary visible label"}).Label("Primary control")
+				ui.Column().Style(style.Width(float32(width))).Children(func() {
+					s.documentExample(documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
+						checkbox.Checkbox(primary, checkbox.Options{Label: "Primary visible label"}).Label("Primary control")
 					}, Settings: func() {
-						ui.Column(c).Children(func() {
-							checkbox.Checkbox(c, &setting, checkbox.Options{Label: "Setting visible label"}).Label("Setting control")
-							documentTextButton(c, "Reset", ui.Start).Label("Reset action").OnClick(func() { primary = false; clicks++ })
+						ui.Column().Children(func() {
+							checkbox.Checkbox(setting, checkbox.Options{Label: "Setting visible label"}).Label("Setting control")
+							documentTextButton("Reset", style.Start).Label("Reset action").OnClick(func() { primary.Set(false); clicks++ })
 						})
-					}, Feedback: func() { ui.Text(c, "Feedback text") }})
+					}, Feedback: func() { ui.Text("Feedback text") }})
 				})
-			}, width, 700)
+			}, float32(width), 700)
 			get := func(name string) ui.Rect {
 				r, ok := tt.Find(name)
 				if !ok {
@@ -170,13 +168,13 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 			if err := tt.Click("Setting control"); err != nil {
 				t.Fatal(err)
 			}
-			if !primary || !setting {
+			if !primary.Peek() || !setting.Peek() {
 				t.Fatal("settings/preview no longer operate independently")
 			}
 			if err := tt.Click("Reset action"); err != nil {
 				t.Fatal(err)
 			}
-			if primary || !setting || clicks != 1 {
+			if primary.Peek() || !setting.Peek() || clicks != 1 {
 				t.Fatal("reset targeted another setting or dispatched twice")
 			}
 		}
@@ -188,7 +186,7 @@ func TestCheckboxActualPageUsesSharedContentAnchors(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/checkbox")
-		tt := ui.NewTester(s.View, width, 844)
+		tt := newGalleryTester(t, s.View, float32(width), 844)
 		preview, pok := tt.AccessByRole(ui.RoleCheckBox, "显示行号")
 		settings, sok := tt.AccessByRole(ui.RoleCheckBox, "禁用当前示例")
 		reset, rok := tt.Find("恢复初始选项")
@@ -207,11 +205,7 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/module/badge")
-			var clipped string
-			tt := ui.NewTester(func(c *ui.Context) {
-				s.View(c)
-				clipped = c.Services().ReadClipboard()
-			}, width, 900)
+			tt := newGalleryTester(t, s.View, float32(width), 900)
 			if s.Mode != "module" || s.BrowserLocation() != "#components/module/badge" {
 				t.Fatalf("unexpected module state: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
@@ -219,7 +213,7 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 			// module sections have no live preview until they enter the window.
 			for _, id := range badgeIDs {
 				e, _ := LookupCatalogID(id)
-				s.activeContentsState().Pending = id
+				s.activeContentsState().jump(id)
 				tt.Frame()
 				if !tt.HasText(e.Code) {
 					t.Fatalf("missing badge variant %s on module page", e.Code)
@@ -260,14 +254,14 @@ func TestBrowserModulePageRendersCleanStylesAndDetailCodeControlsWork(t *testing
 				t.Fatalf("open-single did not navigate to Badge-01: mode=%q loc=%q", s.Mode, s.BrowserLocation())
 			}
 			// Scroll to the bottom code section; code starts collapsed by default, copies while collapsed, and expands on demand.
-			s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 			tt.Frame()
 			if tt.HasText("badge.BadgeBox") || !tt.HasText("展开") || !tt.HasText("复制") {
 				t.Fatal("Level-3 detail page missing collapsed Go code footer or utility buttons")
 			}
 			mustClick(t, tt, "复制：Badge-01 · Go")
 			tt.Frame()
-			if len(clipped) < 80 || !tt.HasText("已复制") {
+			if clipped := tt.Clipboard(); len(clipped) < 80 || !tt.HasText("已复制") {
 				t.Fatalf("copy code while collapsed failed: len=%d", len(clipped))
 			}
 			mustClick(t, tt, "展开：Badge-01 · Go")
@@ -301,7 +295,7 @@ func TestBrowserDocumentCodeUsesClipboardReceipt(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DiffStats-01")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetClipboard("previous content")
 	tt.FailClipboard(errors.New("clipboard denied"))
 
@@ -331,7 +325,7 @@ func TestStepperModuleExcludesUpdateContract(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/stepper")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	if tt.HasText(stepCopy("zh-Hans", "UpdatesContract")) {
 		t.Fatal("module stage contains step update API contract")
 	}
@@ -348,7 +342,7 @@ func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/button")
-	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 
 	for _, code := range []string{"Button-18", "Button-19", "Button-15"} {
@@ -404,4 +398,99 @@ func TestBrowserModuleLazyTOCJumpsAndViewAllClearsQuery(t *testing.T) {
 	if !foundFoundation {
 		t.Fatal("did not verify 设计基础 4-card section in Home catalog plan")
 	}
+}
+
+// A jump can arrive before the document has a viewport, or while a
+// different heading is still being revealed. Only the latest jump wins.
+func TestDocumentHeadingJumpsFollowTheMountedViewport(t *testing.T) {
+	s := &State{}
+	d := s.documentState()
+	d.jump("second")
+	width := ui.NewSignal(float32(480))
+	outline := []documentOutlineItem{{"first", "First"}, {"second", "Second"}, {"third", "Third"}}
+	var builds int
+	tt := newGalleryTester(t, func() {
+		builds++
+		scroll := ui.ScrollView().Ref(&d.viewport).TrackScroll(d.Scroll).Style(style.Width(style.Fill), style.Height(style.Fill))
+		scroll.Children(func() {
+			col := ui.Column().Style(style.Width(width.Get), style.NoShrink(true))
+			col.Children(func() {
+				for _, sec := range outline {
+					s.documentSection(d, sec.ID, sec.Title, false, func() { ui.Column().Style(style.Height(340), style.NoShrink(true)) })
+				}
+			})
+			s.trackDocumentScroll(d, width, outline, col.Size())
+		})
+	}, 480, 220, ui.TesterOptions{ReduceMotion: true})
+	assertCurrent := func(id string) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		if d.Active != id || d.selected.Peek() != id || d.Pending != "" || math.Abs(float64(d.heading(id).Bounds().Y-d.viewport.Bounds().Y)) > 1 {
+			t.Fatalf("jump to %s left active=%q selected=%q pending=%q scroll=%v title=%v", id, d.Active, d.selected.Peek(), d.Pending, d.Scroll.Y(), d.heading(id).Bounds())
+		}
+	}
+	assertCurrent("second")
+	first := *d.heading("first")
+	d.jump("third")
+	d.jump("first")
+	assertCurrent("first")
+	d.jump("third")
+	assertCurrent("third")
+	d.Scroll.ScrollTo(0, 0)
+	assertCurrent("first")
+	if builds != 1 || !first.Valid() || first != *d.heading("first") {
+		t.Fatal("a jump replaced the document")
+	}
+}
+
+func TestModuleMeasurementsFollowLanguageAndTypography(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/module/button")
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	d := s.activeContentsState()
+	entries := browserModuleEntries(s.Browser.Module)
+	jump := func(code string) {
+		t.Helper()
+		entry, ok := LookupCatalogCode(code)
+		if !ok {
+			t.Fatal(code)
+		}
+		d.jump(entry.ID)
+		for range 4 {
+			tt.Frame()
+		}
+		heading, viewport := d.heading(entry.ID).Bounds(), d.viewport.Bounds()
+		if heading.Empty() || viewport.Empty() || math.Abs(float64(heading.Y-viewport.Y)) > 2 || d.Active != entry.ID {
+			t.Errorf("%s did not align, heading=%v viewport=%v active=%q", code, heading, viewport, d.Active)
+		}
+	}
+	check := func(change func()) {
+		t.Helper()
+		jump("Button-01")
+		first := &d.moduleSections[0]
+		estimate := estimatedModuleSectionHeight(entries[0])
+		if !first.mounted || first.height == estimate {
+			t.Fatalf("expected measured first section, height=%v estimate=%v", first.height, estimate)
+		}
+		jump("Button-15")
+		if first.mounted {
+			t.Fatal("first section is still mounted after jump")
+		}
+		change()
+		tt.Frame()
+		if first.height != estimate {
+			t.Errorf("offscreen section retained old measurement %v, want estimate %v", first.height, estimate)
+		}
+		jump("Button-12")
+	}
+	check(func() { tt.SetLocale("en") })
+	check(func() {
+		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{
+			Typography: theme.TypographyOptions{UIFont: "monospace", BaseSize: 16},
+		}))
+	})
+	check(func() { tt.SetLocale("zh-Hans") })
 }

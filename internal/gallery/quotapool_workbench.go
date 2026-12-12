@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -15,377 +16,318 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func renderQuotaPoolWorkbench(c *ui.Context, d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool) {
+func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
-	t := c.Theme()
+
 	d.seed()
 
-	pools := d.dataset.get(quotaPoolDatasetKey{
-		locale:         locale,
-		splitAGY:       d.SplitAGYSecondary,
-		customTint:     d.CustomTint,
-		expandTwelve:   d.ExpandTwelve,
-		agyPrimary:     d.AGYPrimary,
-		codexPrimary:   d.CodexPrimary,
-		codexSecondary: d.CodexSecondary,
-		showAGY:        d.ShowAGY,
-		showCodex:      d.ShowCodex,
-		showOpenCode:   d.ShowOpenCode,
-		showKimi:       d.ShowKimi,
-		showClaude:     d.ShowClaude,
-		showQwen:       d.ShowQwen,
-	})
-	d.Refresh.apply(c, locale, pools)
+	watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
+	pools := ui.NewMemoFunc(func() []quotapool.Pool {
+		return d.pools(quotaPoolDatasetKey{
+			locale:         locale,
+			splitAGY:       d.SplitAGYSecondary.Get(),
+			customTint:     d.colorKey.Get() == "custom",
+			expandTwelve:   d.ExpandTwelve.Get(),
+			agyPrimary:     d.AGYPrimary.Get(),
+			codexPrimary:   d.CodexPrimary.Get(),
+			codexSecondary: d.CodexSecondary.Get(),
+			showAGY:        d.ShowAGY.Get(),
+			showCodex:      d.ShowCodex.Get(),
+			showOpenCode:   d.ShowOpenCode.Get(),
+			showKimi:       d.ShowKimi.Get(),
+			showClaude:     d.ShowClaude.Get(),
+			showQwen:       d.ShowQwen.Get(),
+		})
+	}, nil)
 
 	if compactPreview {
-		c.Key("qp-workbench-preview")
-		ui.Row(c).FillWidth().Height(196).Radius(10).Clip().
-			Background(t.Background).Border(1, t.Border.Alpha(0.65)).
+		ui.Row().Style(style.Width(style.Fill), style.Height(196), style.Radius(10), style.Overflow(style.Clip), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.65))).
 			Children(func() {
-				railBg := theme.TokensOf(c).Surface.Inset
-				ui.Column(c).Width(48).FillHeight().Shrink(0).Padding(8, 0).AlignItems(ui.Center).
-					Background(railBg).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55)).
+				railBg := theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Inset })
+				ui.Column().Style(style.Width(48), style.Height(style.Fill), style.NoShrink(true), style.Padding(8, 0), style.Align(style.Center), style.Background(railBg), style.BorderColor(style.Palette.Border.Alpha(0.55)), style.BorderWidth(0, 1, 0, 0)).
 					Children(func() {
-						ui.Icon(c, icons.Home()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
-						ui.Box(c).Grow(1).FillWidth().MinHeight(0).Children(func() {
-							quotapool.Rail(c, &d.Rail, pools, quotapool.RailOptions{
-								Width:       48,
-								PoolSize:    32,
-								Variant:     d.Variant,
-								HidePercent: !d.ShowCornerPercent,
-								AlignBottom: true,
+						ui.Icon(icons.Home()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+						ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
+							quotapool.Rail(&d.Rail, pools, quotapool.RailOptions{
+								Width:           48,
+								PoolSize:        32,
+								VariantFunc:     d.variant,
+								HidePercentFunc: func() bool { return !d.ShowPercent.Get() },
+								AlignBottom:     true,
 							})
 						})
-						ui.Icon(c, icons.Settings()).Size(15, 15).TextColor(t.TextMuted).AccessHidden(true)
+						ui.Icon(icons.Settings()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 					})
-				ui.Column(c).Grow(1).FillHeight().Padding(14).Gap(6).Children(func() {
-					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsTitle")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600)
-					ui.Text(c, quotaPoolCopy(locale, "WorkbenchSettingsDesc")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
+				ui.Column().Style(style.Grow(1), style.Height(style.Fill), style.Padding(14), style.Gap(6)).Children(func() {
+					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsTitle")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600))
+					ui.Text(quotaPoolCopy(locale, "WorkbenchSettingsDesc")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
 				})
 			})
 		return
 	}
 
-	railBg := theme.TokensOf(c).Surface.Inset
+	railBg := theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Inset })
 	quietIcon := button.Style{Variant: button.Quiet, Size: button.Small}
 
-	displayModified := 0
-	if d.Variant != quotapool.VariantSubmergedLogo {
-		displayModified++
-	}
-	if d.DisplayMode != quotapool.DisplayUsed {
-		displayModified++
-	}
-	if d.ShowCornerPercent {
-		displayModified++
-	}
-	if d.OpenOnHover {
-		displayModified++
-	}
-	if d.CustomTint {
-		displayModified++
-	}
+	displayModified := func() int {
+		n := 0
+		if d.variant() != quotapool.VariantSubmergedLogo {
+			n++
+		}
+		if d.displayMode() != quotapool.DisplayUsed {
+			n++
+		}
+		if d.ShowPercent.Get() {
+			n++
+		}
+		if d.OpenOnHover.Get() {
+			n++
+		}
+		if d.colorKey.Get() == "custom" {
+			n++
+		}
 
-	bucketsModified := 0
-	if d.SplitAGYSecondary {
-		bucketsModified++
+		return n
 	}
-	if d.ExpandTwelve {
-		bucketsModified++
-	}
-	if !d.ShowAGY || !d.ShowCodex || !d.ShowOpenCode || !d.ShowKimi || !d.ShowClaude || d.ShowQwen {
-		bucketsModified++
-	}
+	bucketsModified := func() int {
+		n := 0
+		if d.SplitAGYSecondary.Get() {
+			n++
+		}
+		if d.ExpandTwelve.Get() {
+			n++
+		}
+		if !d.ShowAGY.Get() || !d.ShowCodex.Get() || !d.ShowOpenCode.Get() || !d.ShowKimi.Get() || !d.ShowClaude.Get() || d.ShowQwen.Get() {
+			n++
+		}
 
-	c.Key("qp-workbench-root")
-	ui.Row(c).Width(width).Height(height).MinWidth(0).MinHeight(0).
-		Background(t.Background).
-		Children(func() {
-			// Authentic 52-DIP A1 navigation rail: top nav icons + flexible quota pool rail + bottom settings/avatar.
-			ui.Column(c).Width(52).FillHeight().Shrink(0).Padding(10, 0).Gap(6).AlignItems(ui.Center).
-				Background(railBg).
-				BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.55)).
-				Children(func() {
-					c.Key("a1-home")
-					button.IconButton(c, quotaPoolCopy(locale, "NavHome"), icons.Home(), quietIcon)
-					c.Key("a1-threads")
-					button.IconButton(c, quotaPoolCopy(locale, "NavThreads"), icons.MessageSquare(), quietIcon)
-					c.Key("a1-tasks")
-					button.IconButton(c, quotaPoolCopy(locale, "NavTasks"), icons.ListChecks(), quietIcon)
+		return n
+	}
+	root := ui.Row().Style(style.MinWidth(0), style.MinHeight(0), style.Background(style.Palette.Background))
+	if width > 0 && height > 0 {
+		root.Style(style.Width(width), style.Height(height))
+	} else {
+		root.Style(style.Width(style.Fill), style.Height(style.Fill))
+	}
+	root.Children(func() {
+		// Authentic 52-DIP A1 navigation rail: top nav icons + flexible quota pool rail + bottom settings/avatar.
+		ui.Column().Style(style.Width(52), style.Height(style.Fill), style.NoShrink(true), style.Padding(10, 0), style.Gap(6), style.Align(style.Center), style.Background(railBg), style.BorderColor(style.Palette.Border.Alpha(0.55)), style.BorderWidth(0, 1, 0, 0)).
+			Children(func() {
+				button.IconButton(quotaPoolCopy(locale, "NavHome"), icons.Home(), quietIcon)
+				button.IconButton(quotaPoolCopy(locale, "NavThreads"), icons.MessageSquare(), quietIcon)
+				button.IconButton(quotaPoolCopy(locale, "NavTasks"), icons.ListChecks(), quietIcon)
 
-					ui.Box(c).FillWidth().Grow(1).MinHeight(80).Children(func() {
-						quotapool.Rail(c, &d.Rail, pools, quotapool.RailOptions{
-							Width:       52,
-							PoolSize:    36,
-							Variant:     d.Variant,
-							HidePercent: !d.ShowCornerPercent,
-							AlignBottom: true,
-							OpenOnHover: d.OpenOnHover,
-							DisplayMode: d.DisplayMode,
-							OnDisplayModeChange: func(mode quotapool.DisplayMode) {
-								d.DisplayMode = mode
-							},
-							OnRefresh: func(pool quotapool.Pool) {
-								d.Refresh.start(pool.ID, c.Now())
-								d.LastFooterFeedback = galleryText(locale, "quotaPoolRefreshed", map[string]any{"name": pool.Label})
-							},
+				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
+					o := d.options(locale)
+					o.Width, o.PoolSize = 52, 36
+					quotapool.Rail(&d.Rail, pools, o)
+				})
+
+				ui.Box().Style(style.Width(24), style.Height(1), style.Background(style.Palette.Border.Alpha(0.5))).AccessHidden(true)
+				button.IconButton(quotaPoolCopy(locale, "NavSettings"), icons.Settings(), quietIcon)
+				ui.Box().Style(style.Width(28), style.Height(28), style.Radius(14), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.Accent.Alpha(0.18)), style.BorderWidth(1), style.BorderColor(style.Palette.Accent.Alpha(0.35))).
+					Label(quotaPoolCopy(locale, "NavAccount")).
+					Children(func() {
+						ui.Text("U").Style(style.FontSize(10), style.FontWeight(700), style.TextColor(style.Palette.Text), style.SingleLine(true))
+					})
+			})
+
+		// Center main pane: full live settings page driving the A1 rail on the left.
+		ui.ScrollView().Style(style.Grow(1), style.Basis(0), style.MinWidth(0), style.Height(style.Fill)).TrackScroll(d.SettingsScroll).Children(func() {
+			ui.Box().Style(style.Width(style.Fill), style.Padding(20, 24)).Children(func() {
+				settings.Page(settings.PageOptions{}, func() {
+					settings.PageHeader(settings.PageHeaderOptions{
+						Title:       quotaPoolCopy(locale, "WorkbenchSettingsTitle"),
+						ContextFunc: func() string { return fmt.Sprintf("A1 Rail · %d", len(pools.Get())) },
+						Description: quotaPoolCopy(locale, "WorkbenchSettingsDesc"),
+					})
+
+					renderQuotaPoolRailHint(&d.quotaPoolRailDemo)
+
+					// Section 1: Display & interaction.
+					settings.Section(settings.SectionOptions{
+						Title:             quotaPoolCopy(locale, "SecDisplay"),
+						ModifiedCountFunc: displayModified,
+						OnReset: func() {
+							d.variantKey.Set("submerged")
+							d.modeKey.Set("used")
+							d.ShowPercent.Set(false)
+							d.OpenOnHover.Set(false)
+							d.colorKey.Set("semantic")
+						},
+					}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldStyle"),
+							Description:  quotaPoolCopy(locale, "FieldStyleDesc"),
+							ModifiedFunc: func() bool { return d.variant() != quotapool.VariantSubmergedLogo },
+							OnReset:      func() { d.variantKey.Set("submerged") },
+						}, func() {
+							segmented.Segmented(d.variantKey, []segmented.SegmentOption{
+								{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
+								{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
+							}, segmented.Options{
+								Label: quotaPoolCopy(locale, "FieldStyle"),
+								Size:  button.Small,
+							})
+						})
+
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldDisplayMode"),
+							Description:  quotaPoolCopy(locale, "FieldDisplayModeDesc"),
+							ModifiedFunc: func() bool { return d.displayMode() != quotapool.DisplayUsed },
+							OnReset:      func() { d.modeKey.Set("used") },
+						}, func() {
+							segmented.Segmented(d.modeKey, []segmented.SegmentOption{
+								{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
+								{ID: "remaining", Label: quotaPoolCopy(locale, "DisplayModeRemaining")},
+							}, segmented.Options{
+								Label: quotaPoolCopy(locale, "FieldDisplayMode"),
+								Size:  button.Small,
+							})
+						})
+
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldCornerPercent"),
+							Description:  quotaPoolCopy(locale, "FieldCornerPercentDesc"),
+							ModifiedFunc: func() bool { return d.ShowPercent.Get() },
+							OnReset:      func() { d.ShowPercent.Set(false) },
+						}, func() {
+							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{
+								Label:        quotaPoolCopy(locale, "FieldCornerPercent"),
+								DisabledFunc: func() bool { return d.variant() != quotapool.VariantCornerBadge },
+							})
+						})
+
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldHoverOpen"),
+							Description:  quotaPoolCopy(locale, "FieldHoverOpenDesc"),
+							ModifiedFunc: func() bool { return d.OpenOnHover.Get() },
+							OnReset:      func() { d.OpenOnHover.Set(false) },
+						}, func() {
+							toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
+						})
+
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldColorMode"),
+							Description:  quotaPoolCopy(locale, "FieldColorModeDesc"),
+							ModifiedFunc: func() bool { return d.colorKey.Get() == "custom" },
+							OnReset:      func() { d.colorKey.Set("semantic") },
+						}, func() {
+							segmented.Segmented(d.colorKey, []segmented.SegmentOption{
+								{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
+								{ID: "custom", Label: quotaPoolCopy(locale, "ColorCustom")},
+							}, segmented.Options{
+								Label: quotaPoolCopy(locale, "FieldColorMode"),
+								Size:  button.Small,
+							})
 						})
 					})
 
-					ui.Box(c).Width(24).Height(1).Background(t.Border.Alpha(0.5)).AccessHidden(true)
-					c.Key("a1-settings")
-					button.IconButton(c, quotaPoolCopy(locale, "NavSettings"), icons.Settings(), quietIcon)
-					ui.Box(c).Size(28, 28).Radius(14).Center().
-						Background(t.Accent.Alpha(0.18)).Border(1, t.Accent.Alpha(0.35)).
-						Label(quotaPoolCopy(locale, "NavAccount")).
-						Children(func() {
-							ui.Text(c, "U").FontSize(10).FontWeight(700).TextColor(t.Text).SingleLine()
+					// Section 2: Subscriptions & bucket splitting.
+					settings.Section(settings.SectionOptions{
+						Title:             quotaPoolCopy(locale, "SecPools"),
+						ModifiedCountFunc: bucketsModified,
+						OnReset: func() {
+							d.SplitAGYSecondary.Set(false)
+							d.ShowAGY.Set(true)
+							d.ShowCodex.Set(true)
+							d.ShowOpenCode.Set(true)
+							d.ShowKimi.Set(true)
+							d.ShowClaude.Set(true)
+							d.ShowQwen.Set(false)
+							d.ExpandTwelve.Set(false)
+						},
+					}, func(sc *settings.Scope) {
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldSplitAGY"),
+							Description:  quotaPoolCopy(locale, "FieldSplitAGYDesc"),
+							ModifiedFunc: func() bool { return d.SplitAGYSecondary.Get() },
+							OnReset:      func() { d.SplitAGYSecondary.Set(false) },
+						}, func() {
+							toggle.Switch(d.SplitAGYSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSplitAGY")})
 						})
-				})
 
-			// Center main pane: full live settings page driving the A1 rail on the left.
-			ui.Scroll(c).Grow(1).Basis(0).MinWidth(0).FillHeight().TrackScroll(&d.SettingsScroll).Children(func() {
-				ui.Box(c).FillWidth().Padding(20, 24).Children(func() {
-					settings.Page(c, settings.PageOptions{}, func() {
-						settings.PageHeader(c.Key("qp-settings-header"), settings.PageHeaderOptions{
-							Title:       quotaPoolCopy(locale, "WorkbenchSettingsTitle"),
-							Context:     fmt.Sprintf("A1 Rail · %d", len(pools)),
-							Description: quotaPoolCopy(locale, "WorkbenchSettingsDesc"),
+						sc.Row(settings.RowOptions{
+							Title:        quotaPoolCopy(locale, "FieldDenseList"),
+							Description:  quotaPoolCopy(locale, "FieldDenseListDesc"),
+							ModifiedFunc: func() bool { return d.ExpandTwelve.Get() },
+							OnReset:      func() { d.ExpandTwelve.Set(false) },
+						}, func() {
+							toggle.Switch(d.ExpandTwelve, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldDenseList")})
 						})
 
-						renderQuotaPoolRailHint(c, &d.Rail)
-						if d.LastFooterFeedback != "" {
-							ui.Text(c, d.LastFooterFeedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted).Role(ui.RoleStatus)
-						}
-
-						// Section 1: Display & interaction.
-						settings.Section(c.Key("qp-sec-display"), settings.SectionOptions{
-							Title:         quotaPoolCopy(locale, "SecDisplay"),
-							ModifiedCount: displayModified,
-							OnReset: func() {
-								d.Variant = quotapool.VariantSubmergedLogo
-								d.DisplayMode = quotapool.DisplayUsed
-								d.ShowCornerPercent = false
-								d.OpenOnHover = false
-								d.CustomTint = false
-							},
-						}, func(sc *settings.Scope) {
-							variantKey := "submerged"
-							if d.Variant == quotapool.VariantCornerBadge {
-								variantKey = "badge"
-							}
-							sc.Row(c.Key("row-variant"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldStyle"),
-								Description: quotaPoolCopy(locale, "FieldStyleDesc"),
-								Modified:    d.Variant != quotapool.VariantSubmergedLogo,
-								OnReset:     func() { d.Variant = quotapool.VariantSubmergedLogo },
-							}, func() {
-								segmented.Segmented(c, &variantKey, []segmented.SegmentOption{
-									{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
-									{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
-								}, segmented.Options{
-									Label: quotaPoolCopy(locale, "FieldStyle"),
-									Size:  button.Small,
-									OnChange: func(id string) {
-										if id == "badge" {
-											d.Variant = quotapool.VariantCornerBadge
-										} else {
-											d.Variant = quotapool.VariantSubmergedLogo
-										}
-									},
-								})
-							})
-
-							modeKey := "used"
-							if d.DisplayMode == quotapool.DisplayRemaining {
-								modeKey = "remaining"
-							}
-							sc.Row(c.Key("row-display-mode"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldDisplayMode"),
-								Description: quotaPoolCopy(locale, "FieldDisplayModeDesc"),
-								Modified:    d.DisplayMode != quotapool.DisplayUsed,
-								OnReset:     func() { d.DisplayMode = quotapool.DisplayUsed },
-							}, func() {
-								segmented.Segmented(c, &modeKey, []segmented.SegmentOption{
-									{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
-									{ID: "remaining", Label: quotaPoolCopy(locale, "DisplayModeRemaining")},
-								}, segmented.Options{
-									Label: quotaPoolCopy(locale, "FieldDisplayMode"),
-									Size:  button.Small,
-									OnChange: func(id string) {
-										if id == "remaining" {
-											d.DisplayMode = quotapool.DisplayRemaining
-										} else {
-											d.DisplayMode = quotapool.DisplayUsed
-										}
-									},
-								})
-							})
-
-							sc.Row(c.Key("row-corner-percent"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldCornerPercent"),
-								Description: quotaPoolCopy(locale, "FieldCornerPercentDesc"),
-								Modified:    d.ShowCornerPercent,
-								OnReset:     func() { d.ShowCornerPercent = false },
-							}, func() {
-								toggle.Switch(c, &d.ShowCornerPercent, toggle.SwitchOptions{
-									Label:    quotaPoolCopy(locale, "FieldCornerPercent"),
-									Disabled: d.Variant != quotapool.VariantCornerBadge,
-								})
-							})
-
-							sc.Row(c.Key("row-hover"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldHoverOpen"),
-								Description: quotaPoolCopy(locale, "FieldHoverOpenDesc"),
-								Modified:    d.OpenOnHover,
-								OnReset:     func() { d.OpenOnHover = false },
-							}, func() {
-								toggle.Switch(c, &d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
-							})
-
-							colorKey := "semantic"
-							if d.CustomTint {
-								colorKey = "custom"
-							}
-							sc.Row(c.Key("row-color"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldColorMode"),
-								Description: quotaPoolCopy(locale, "FieldColorModeDesc"),
-								Modified:    d.CustomTint,
-								OnReset:     func() { d.CustomTint = false },
-							}, func() {
-								segmented.Segmented(c, &colorKey, []segmented.SegmentOption{
-									{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
-									{ID: "custom", Label: quotaPoolCopy(locale, "ColorCustom")},
-								}, segmented.Options{
-									Label: quotaPoolCopy(locale, "FieldColorMode"),
-									Size:  button.Small,
-									OnChange: func(id string) {
-										d.CustomTint = id == "custom"
-									},
+						sc.Block(settings.BlockOptions{}, func() {
+							ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+								ui.Text(quotaPoolCopy(locale, "FieldVisibleProviders")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
+								ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(14), style.Align(style.Center)).Children(func() {
+									providerSwitch := func(key, title string, ptr *ui.Signal[bool]) {
+										ui.Row().Key("prov-"+key).Style(style.Gap(6), style.Align(style.Center)).Children(func() {
+											toggle.Switch(ptr, toggle.SwitchOptions{Label: title})
+											ui.Text(title).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }))
+										})
+									}
+									providerSwitch("agy", "Antigravity", d.ShowAGY)
+									providerSwitch("codex", "Codex", d.ShowCodex)
+									providerSwitch("opencode", "OpenCode", d.ShowOpenCode)
+									providerSwitch("kimi", "Kimi", d.ShowKimi)
+									providerSwitch("claude", "Claude", d.ShowClaude)
+									providerSwitch("qwen", "Qwen", d.ShowQwen)
 								})
 							})
 						})
+					})
 
-						// Section 2: Subscriptions & bucket splitting.
-						settings.Section(c.Key("qp-sec-pools"), settings.SectionOptions{
-							Title:         quotaPoolCopy(locale, "SecPools"),
-							ModifiedCount: bucketsModified,
-							OnReset: func() {
-								d.SplitAGYSecondary = false
-								d.ShowAGY = true
-								d.ShowCodex = true
-								d.ShowOpenCode = true
-								d.ShowKimi = true
-								d.ShowClaude = true
-								d.ShowQwen = false
-								d.ExpandTwelve = false
-							},
-						}, func(sc *settings.Scope) {
-							sc.Row(c.Key("row-split-agy"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldSplitAGY"),
-								Description: quotaPoolCopy(locale, "FieldSplitAGYDesc"),
-								Modified:    d.SplitAGYSecondary,
-								OnReset:     func() { d.SplitAGYSecondary = false },
-							}, func() {
-								toggle.Switch(c, &d.SplitAGYSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSplitAGY")})
-							})
-
-							sc.Row(c.Key("row-expand-12"), settings.RowOptions{
-								Title:       quotaPoolCopy(locale, "FieldDenseList"),
-								Description: quotaPoolCopy(locale, "FieldDenseListDesc"),
-								Modified:    d.ExpandTwelve,
-								OnReset:     func() { d.ExpandTwelve = false },
-							}, func() {
-								toggle.Switch(c, &d.ExpandTwelve, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldDenseList")})
-							})
-
-							sc.Block(c.Key("row-providers"), settings.BlockOptions{}, func() {
-								ui.Column(c).FillWidth().Gap(8).Children(func() {
-									ui.Text(c, quotaPoolCopy(locale, "FieldVisibleProviders")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(t.TextMuted)
-									ui.Row(c).FillWidth().Wrap().Gap(14).AlignItems(ui.Center).Children(func() {
-										providerSwitch := func(key, title string, ptr *bool) {
-											c.Key("prov-" + key)
-											ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-												toggle.Switch(c, ptr, toggle.SwitchOptions{Label: title})
-												ui.Text(c, title).FontSize(theme.TokensOf(c).Typography.Caption)
-											})
-										}
-										providerSwitch("agy", "Antigravity", &d.ShowAGY)
-										providerSwitch("codex", "Codex", &d.ShowCodex)
-										providerSwitch("opencode", "OpenCode", &d.ShowOpenCode)
-										providerSwitch("kimi", "Kimi", &d.ShowKimi)
-										providerSwitch("claude", "Claude", &d.ShowClaude)
-										providerSwitch("qwen", "Qwen", &d.ShowQwen)
-									})
-								})
-							})
-						})
-
-						// Section 3: Reserve level calibration (collapsible disclosure).
-						settings.Section(c.Key("qp-sec-levels"), settings.SectionOptions{
-							Title: quotaPoolCopy(locale, "SecLevels"),
-						}, func(sc *settings.Scope) {
-							summary := fmt.Sprintf("AGY %d%% · Codex %d%%/%d%%",
-								int(math.Round(d.AGYPrimary)),
-								int(math.Round(d.CodexPrimary)),
-								int(math.Round(d.CodexSecondary)),
+					// Section 3: Reserve level calibration (collapsible disclosure).
+					settings.Section(settings.SectionOptions{
+						Title: quotaPoolCopy(locale, "SecLevels"),
+					}, func(sc *settings.Scope) {
+						summary := func() string {
+							return fmt.Sprintf("AGY %d%% · Codex %d%%/%d%%",
+								int(math.Round(d.AGYPrimary.Get())),
+								int(math.Round(d.CodexPrimary.Get())),
+								int(math.Round(d.CodexSecondary.Get())),
 							)
-							sc.DisclosureRow(c.Key("row-levels-disclosure"), &d.LevelsExpanded, settings.DisclosureRowOptions{
-								Title:   quotaPoolCopy(locale, "FieldCalibrateLevels"),
-								Summary: summary,
-							}, func() {
-								ui.Column(c).FillWidth().Gap(10).Children(func() {
-									sc.StackedRow(c.Key("sl-wb-agy"), settings.StackedRowOptions{
-										Title:    "Antigravity · 5h",
-										Value:    fmt.Sprintf("%d%%", int(math.Round(d.AGYPrimary))),
-										Modified: math.Round(d.AGYPrimary) != 85,
-										OnReset:  func() { d.AGYPrimary = 85 },
+						}
+						sc.DisclosureRow(d.LevelsExpanded, settings.DisclosureRowOptions{
+							Title:       quotaPoolCopy(locale, "FieldCalibrateLevels"),
+							SummaryFunc: summary,
+						}, func() {
+							ui.Column().Style(style.Width(style.Fill), style.Gap(10)).Children(func() {
+								level := func(title, label string, value *ui.Signal[float64], initial float64) {
+									sc.StackedRow(settings.StackedRowOptions{
+										Title:        title,
+										ValueFunc:    func() string { return fmt.Sprintf("%d%%", int(math.Round(value.Get()))) },
+										ModifiedFunc: func() bool { return math.Round(value.Get()) != initial },
+										OnReset:      func() { value.Set(initial) },
 									}, func() {
-										slider.ElasticSlider(c, &d.AGYPrimary, 0, 100, slider.ElasticSliderOptions{
-											Label: "Antigravity 5h", Step: 1, Slim: true,
-										})
+										slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{Label: label, Step: 1, Slim: true})
 									})
-									sc.StackedRow(c.Key("sl-wb-codex-5h"), settings.StackedRowOptions{
-										Title:    "Codex · 5h",
-										Value:    fmt.Sprintf("%d%%", int(math.Round(d.CodexPrimary))),
-										Modified: math.Round(d.CodexPrimary) != 8,
-										OnReset:  func() { d.CodexPrimary = 8 },
-									}, func() {
-										slider.ElasticSlider(c, &d.CodexPrimary, 0, 100, slider.ElasticSliderOptions{
-											Label: "Codex 5h", Step: 1, Slim: true,
-										})
-									})
-									sc.StackedRow(c.Key("sl-wb-codex-7d"), settings.StackedRowOptions{
-										Title:    "Codex · 7d",
-										Value:    fmt.Sprintf("%d%%", int(math.Round(d.CodexSecondary))),
-										Modified: math.Round(d.CodexSecondary) != 39,
-										OnReset:  func() { d.CodexSecondary = 39 },
-									}, func() {
-										slider.ElasticSlider(c, &d.CodexSecondary, 0, 100, slider.ElasticSliderOptions{
-											Label: "Codex 7d", Step: 1, Slim: true,
-										})
-									})
-								})
+								}
+								level("Antigravity · 5h", "Antigravity 5h", d.AGYPrimary, 85)
+								level("Codex · 5h", "Codex 5h", d.CodexPrimary, 8)
+								level("Codex · 7d", "Codex 7d", d.CodexSecondary, 39)
 							})
 						})
 					})
 				})
 			})
 		})
+	})
 }
 
-func (s *State) quotaPoolWorkbenchOriginalSize(c *ui.Context) {
-	w, h := c.Size()
-	c.Key("quotapool-workbench-original-size-stage")
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		s.originalSizeHeader(c, "quotapool-workbench-original-size-back", w, h)
-		c.Key("quotapool-workbench-full")
-		bodyH := max(float32(240), h-44)
-		ui.Box(c).Width(w).Height(bodyH).Clip().Children(func() {
-			renderQuotaPoolWorkbench(c, &s.QuotaPools.WorkbenchForm, w, bodyH, false)
+func (s *State) quotaPoolWorkbenchOriginalSize() {
+	c := ui.Current()
+	size := c.Size()
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
+		s.originalSizeHeader("quotapool-workbench-original-size-back")
+		ui.Box().Style(style.Width(style.Fill), style.Height(func() float32 { return max(float32(240), size.Get().Height-originalSizeHeaderHeight) }), style.Overflow(style.Clip)).Children(func() {
+			renderQuotaPoolWorkbench(&s.QuotaPools.WorkbenchForm, 0, 0, false)
 		})
 	})
-	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
-		s.closeOriginalSize()
-	}
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !c.ShortcutRepeated() {
+			s.closeOriginalSize()
+		}
+	})
 }

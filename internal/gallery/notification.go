@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
@@ -28,27 +29,42 @@ type notificationCodeKey struct {
 }
 
 type notificationDemo struct {
-	feedback  string
+	feedback  *ui.Signal[string]
 	arrivals  int
-	syncReady bool
-	topEnd    bool
+	syncReady *ui.Signal[bool]
+	topEnd    *ui.Signal[bool]
 	code      exampleCodeCache[notificationCodeKey]
 }
 
 type notificationFamily struct {
 	Stack                    notification.State
-	Collapsible              bool
-	TopEnd                   bool
+	Collapsible              *ui.Signal[bool]
+	TopEnd                   *ui.Signal[bool]
 	Forms, Modules, Previews [7]notificationDemo
 }
 
+func (d *notificationDemo) init() {
+	if d.topEnd == nil {
+		d.feedback = ui.NewSignal("")
+		d.topEnd, d.syncReady = ui.NewSignal(false), ui.NewSignal(false)
+	}
+}
+
+func (f *notificationFamily) init() {
+	if f.Collapsible == nil {
+		f.Collapsible, f.TopEnd = ui.NewSignal(false), ui.NewSignal(false)
+	}
+}
+
 func (f *notificationFamily) viewportOptions(toolbarHeight, width, height float32) notification.NotificationViewportOptions {
+	f.init()
+	collapsible, topEnd := f.Collapsible.Get(), f.TopEnd.Get()
 	options := notification.NotificationViewportOptions{
 		Margin: notification.NotificationInsets{Top: toolbarHeight},
 	}
-	if f.Collapsible {
+	if collapsible {
 		options.Stack = notification.NotificationStackCollapsible
-		if !f.TopEnd {
+		if !topEnd {
 			options.Placement = notification.NotificationBottomEnd
 		}
 	} else if width < browserNarrowWidth {
@@ -70,23 +86,25 @@ func notificationCatalogIndex(index int) int {
 	return 203 + index
 }
 
-func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notificationDemo) {
+func (s *State) renderNotificationDemo(index int, d *notificationDemo) {
+	c := ui.Current()
 	language := c.Locale()
+	s.NoticeFamily.init()
+	d.init()
 	show := func(o notification.Options) {
-		s.NoticeFamily.Collapsible = index == 6
+		s.NoticeFamily.Collapsible.Set(index == 6)
 		if index == 6 {
-			s.NoticeFamily.TopEnd = d.topEnd
+			s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
 		}
-		s.NoticeFamily.Stack.Show(c, o)
+		s.NoticeFamily.Stack.Show(o)
 	}
 	button := func(key, label string, variant uibutton.Variant, fn func()) {
-		c.Key(key)
-		uibutton.Button(c, label, uibutton.Options{Style: uibutton.Style{Variant: variant}}).OnClick(fn)
+		uibutton.Button(label, uibutton.Options{Style: uibutton.Style{Variant: variant}}).Key(key).OnClick(fn)
 	}
 	neutral := func(key, labelKey string, fn func()) {
 		button(key, noticeCopy(language, labelKey), uibutton.Neutral, fn)
 	}
-	ui.Row(c).Wrap().Justify(ui.Center).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(style.Wrap(true), style.Justify(style.Center), style.Gap(10), style.Align(style.Center)).Children(func() {
 		switch index {
 		case 0:
 			neutral("open", "Open", func() {
@@ -101,7 +119,7 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 		case 2:
 			neutral("action", "OpenAction", func() {
 				show(notification.Options{ID: "demo-action", Title: noticeCopy(language, "ActionTitle"), Description: noticeCopy(language, "ActionBody"), Tone: notification.NotificationSuccess,
-					Duration: -1, Action: noticeCopy(language, "ViewFile"), OnAction: func() { d.feedback = noticeCopy(language, "ActionFeedback") }})
+					Duration: -1, Action: noticeCopy(language, "ViewFile"), OnAction: func() { d.feedback.Set(noticeCopy(language, "ActionFeedback")) }})
 			})
 		case 3:
 			neutral("start", "Start", func() {
@@ -124,7 +142,7 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 				show(notification.Options{ID: "demo-countdown-continue", Title: noticeCopy(language, "Continue"), Description: noticeCopy(language, "ContinueBody"), Tone: notification.NotificationInfo, Duration: 8 * time.Second, ShowProgress: true, NoPauseOnHover: true})
 			})
 		case 6:
-			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				neutral("seed", "FoldedOpenBatch", func() {
 					show(notification.Options{
 						ID:          "folded-member",
@@ -148,7 +166,7 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 						Tone:        notification.NotificationError,
 						Duration:    25 * time.Second,
 						Action:      noticeCopy(language, "FoldedRetryAction"),
-						OnAction:    func() { d.feedback = noticeCopy(language, "FoldedRetryFeedback") },
+						OnAction:    func() { d.feedback.Set(noticeCopy(language, "FoldedRetryFeedback")) },
 					})
 				})
 				neutral("arrival", "FoldedArrival", func() {
@@ -162,13 +180,14 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 						ShowProgress: true,
 					})
 				})
-				syncLabel := "FoldedSyncStart"
-				if d.syncReady {
-					syncLabel = "FoldedSyncFinish"
-				}
-				neutral("morph", syncLabel, func() {
-					if !d.syncReady {
-						d.syncReady = true
+				uibutton.Button(func() string {
+					if d.syncReady.Get() {
+						return noticeCopy(language, "FoldedSyncFinish")
+					}
+					return noticeCopy(language, "FoldedSyncStart")
+				}, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral}}).Key("morph").OnClick(func() {
+					if !d.syncReady.Peek() {
+						d.syncReady.Set(true)
 						show(notification.Options{
 							ID:          "folded-sync",
 							Title:       noticeCopy(language, "FoldedSyncStartTitle"),
@@ -178,7 +197,7 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 						})
 						return
 					}
-					d.syncReady = false
+					d.syncReady.Set(false)
 					show(notification.Options{
 						ID:           "folded-sync",
 						Title:        noticeCopy(language, "FoldedSyncDoneTitle"),
@@ -187,22 +206,23 @@ func (s *State) renderNotificationDemo(c *ui.Context, index int, d *notification
 						Duration:     8 * time.Second,
 						ShowProgress: true,
 						Action:       noticeCopy(language, "FoldedOpenArchive"),
-						OnAction:     func() { d.feedback = noticeCopy(language, "FoldedArchiveFeedback") },
+						OnAction:     func() { d.feedback.Set(noticeCopy(language, "FoldedArchiveFeedback")) },
 					})
 				})
 			})
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
-				anchorKey := "FoldedAnchorBottom"
-				if d.topEnd {
-					anchorKey = "FoldedAnchorTop"
-				}
-				button("placement", noticeCopy(language, anchorKey), uibutton.Quiet, func() {
-					s.NoticeFamily.Collapsible = true
-					d.topEnd = !d.topEnd
-					s.NoticeFamily.TopEnd = d.topEnd
+			ui.Row().Style(style.Gap(10), style.Align(style.Center), style.NoShrink(true)).Children(func() {
+				uibutton.Button(func() string {
+					if d.topEnd.Get() {
+						return noticeCopy(language, "FoldedAnchorTop")
+					}
+					return noticeCopy(language, "FoldedAnchorBottom")
+				}, uibutton.Options{Style: uibutton.Style{Variant: uibutton.Quiet}}).Key("placement").OnClick(func() {
+					s.NoticeFamily.Collapsible.Set(true)
+					d.topEnd.Set(!d.topEnd.Peek())
+					s.NoticeFamily.TopEnd.Set(d.topEnd.Peek())
 				})
 				button("clear", noticeCopy(language, "Clear"), uibutton.Quiet, func() {
-					s.NoticeFamily.Stack.DismissAll(c)
+					s.NoticeFamily.Stack.DismissAll()
 				})
 			})
 		}
@@ -218,21 +238,21 @@ func (d *notificationDemo) source(index int, language string, topEnd bool) strin
 			}
 			return fmt.Sprintf(`// Keep a notification.State named notices per window.
 // Call once in the window root, outside conditional pages:
-notification.NotificationViewportWithOptions(c, &notices, notification.NotificationViewportOptions{
+notification.NotificationViewportWithOptions(&notices, notification.NotificationViewportOptions{
     Stack:     notification.NotificationStackCollapsible,
     Placement: %s,
 })
 
-// New arrivals layer at the front; hover or Tab expands the stack:
-notices.Show(c, notification.Options{
+// In a button handler, add the newest notice last. Hover or Tab expands the stack.
+notices.Show(notification.Options{
     ID: "member", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: 14 * time.Second,
 })
-notices.Show(c, notification.Options{
+notices.Show(notification.Options{
     ID: "storage", Title: %q, Description: %q,
     Tone: notification.NotificationWarning, Duration: 14 * time.Second, ShowProgress: true,
 })
-notices.Show(c, notification.Options{
+notices.Show(notification.Options{
     ID: "billing", Title: %q, Description: %q,
     Tone: notification.NotificationError, Duration: -1,
     Action: %q, OnAction: retryCharge,
@@ -244,37 +264,37 @@ notices.Show(c, notification.Options{
 				noticeCopy(language, "FoldedRetryAction"),
 			)
 		}
-		mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.NotificationViewport(c, &notices)\n\n// In the corresponding button's OnClick:\n"
+		mount := "// Keep a notification.State named notices per window.\n// Call once in the window root, outside conditional pages:\nnotification.NotificationViewport(&notices)\n\n// In the corresponding button's OnClick:\n"
 		switch index {
 		case 0:
-			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
+			return mount + fmt.Sprintf(`notices.Show(notification.Options{
     ID: "export", Title: %q, Description: %q,
 })`, noticeCopy(language, "BasicTitle"), noticeCopy(language, "BasicBody"))
 		case 1:
-			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
+			return mount + fmt.Sprintf(`notices.Show(notification.Options{
     Title: %q, Description: %q,
     Tone: notification.NotificationSuccess,
 })
 // Other tones: NotificationInfo, NotificationWarning, NotificationError.`, noticeCopy(language, "SuccessTitle"), noticeCopy(language, "SuccessBody"))
 		case 2:
-			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
+			return mount + fmt.Sprintf(`notices.Show(notification.Options{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationSuccess, Duration: -1,
     Action: %q, OnAction: openExportedFile,
 })`, noticeCopy(language, "ActionTitle"), noticeCopy(language, "ActionBody"), noticeCopy(language, "ViewFile"))
 		case 3:
-			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
+			return mount + fmt.Sprintf(`notices.Show(notification.Options{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: -1,
 })
 // When the host receives the actual result, update the same ID:
-notices.Show(c, notification.Options{
+notices.Show(notification.Options{
     ID: "export", Title: %q, Description: %q,
     Tone: notification.NotificationSuccess, ShowProgress: true,
 })`, noticeCopy(language, "StartTitle"), noticeCopy(language, "StartBody"), noticeCopy(language, "FinishTitle"), noticeCopy(language, "FinishBody"))
 		case 4:
 			return mount + fmt.Sprintf(`for i := 1; i <= 4; i++ {
-    notices.Show(c, notification.Options{
+    notices.Show(notification.Options{
         ID: fmt.Sprintf("notice-%%d", i),
         Title: fmt.Sprintf("%%s %%d", %q, i),
         Description: %q,
@@ -282,15 +302,15 @@ notices.Show(c, notification.Options{
     })
 }
 // Oldest is dismissed when a fourth arrives. To dismiss this stack:
-notices.DismissAll(c)`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody"))
+notices.DismissAll()`, noticeCopy(language, "StackTitle"), noticeCopy(language, "StackBody"))
 		default:
-			return mount + fmt.Sprintf(`notices.Show(c, notification.Options{
+			return mount + fmt.Sprintf(`notices.Show(notification.Options{
     ID: "countdown-pause", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: 8 * time.Second,
     ShowProgress: true,
 })
 // The second button keeps counting while hovered:
-notices.Show(c, notification.Options{
+notices.Show(notification.Options{
     ID: "countdown-continue", Title: %q, Description: %q,
     Tone: notification.NotificationInfo, Duration: 8 * time.Second,
     ShowProgress: true, NoPauseOnHover: true,
@@ -305,35 +325,37 @@ func (s *State) notificationSections(index int) documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.NoticeFamily.Modules[index]
 	}
+	d.init()
 	kind := []string{"Basic", "Status", "Action", "Update", "Stack", "Progress", "Folded"}[index]
-	var settings func(*ui.Context)
+	var settings func()
 	if index == 4 {
-		settings = func(c *ui.Context) {
-			c.Key("clear")
-			uibutton.Button(c, noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).AlignSelf(ui.Start).OnClick(func() {
-				s.NoticeFamily.Stack.DismissAll(c)
+		settings = func() {
+			c := ui.Current()
+
+			uibutton.Button(noticeCopy(c.Locale(), "Clear"), uibutton.Options{Style: uibutton.Style{Variant: uibutton.Neutral, Size: uibutton.Small}}).Key("clear").Style(style.AlignSelf(style.Start)).OnClick(func() {
+				s.NoticeFamily.Stack.DismissAll()
 			})
 		}
 	}
-	var feedback func(*ui.Context)
+	var feedback func()
 	if index == 2 || index == 6 {
-		feedback = func(c *ui.Context) {
-			if d.feedback != "" {
-				ui.Text(c, d.feedback).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)
-			}
+		feedback = func() {
+			ui.Show(func() bool { return d.feedback.Get() != "" }, func() {
+				ui.Text(d.feedback).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.LineHeight(1.6))
+			})
 		}
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: noticeCopy(s.locale, kind+"Heading"),
-			Preview: func(c *ui.Context, _ float32) {
-				s.renderNotificationDemo(c, index, d)
+			Preview: func(_ float32) {
+				s.renderNotificationDemo(index, d)
 			},
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		Code: d.source(index, s.locale, d.topEnd),
+		BuildCode: func() string { return d.source(index, s.locale, d.topEnd.Get()) },
 	}
 }
 
@@ -343,8 +365,8 @@ func notificationCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: notificationCatalogIndex(index), ID: id,
 		Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "通知提醒", Category: "反馈与状态", Topic: "notification", Guide: "notification", sourceFile: "notification.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.notificationSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.notificationSections(index), size.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.notificationSections(index) },
 	}
 }

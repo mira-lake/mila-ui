@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -19,16 +20,23 @@ func heatmapCopy(language, key string) string { return galleryText(language, "he
 
 type heatmapFamily struct{ Forms, Modules [6]*heatmapDemo }
 type heatmapDemo struct {
-	Chart        heatmap.ActivityHeatmapState
-	Year         int
-	CellSize     float32
-	Reduced      bool
-	Tone, Status int
-	locale       string
-	code         exampleCodeCache[heatmapSourceKey]
-	initialized  bool
-	zeroSnapshot bool
+	Chart                 heatmap.ActivityHeatmapState
+	Year, Tone, Status    *ui.Signal[int]
+	CellSize              *ui.Signal[float32]
+	Reduced, zeroSnapshot *ui.Signal[bool]
+	selected              *ui.Signal[string]
+	summary               *ui.Signal[heatmap.HeatmapSummary]
+	code                  exampleCodeCache[heatmapSourceKey]
 }
+
+func newHeatmapDemo() *heatmapDemo {
+	return &heatmapDemo{
+		Year: ui.NewSignal(2025), Tone: ui.NewSignal(0), Status: ui.NewSignal(0),
+		CellSize: ui.NewSignal(float32(9)), Reduced: ui.NewSignal(false), zeroSnapshot: ui.NewSignal(false),
+		selected: ui.NewSignal(""), summary: ui.NewSignal(heatmap.HeatmapSummary{}),
+	}
+}
+
 type heatmapSourceKey struct {
 	Year, Form, Tone, Status int
 	Reduced, ZeroSnapshot    bool
@@ -44,7 +52,7 @@ func (f *heatmapFamily) module(index int) *heatmapDemo {
 }
 func heatmapSlot(slots *[6]*heatmapDemo, index int) *heatmapDemo {
 	if slots[index] == nil {
-		slots[index] = &heatmapDemo{Year: 2025, CellSize: 9}
+		slots[index] = newHeatmapDemo()
 	}
 	return slots[index]
 }
@@ -56,22 +64,23 @@ func heatmapDateRange(index, year int) (first, last string) {
 }
 
 func (d *heatmapDemo) adopt(index int, language string) {
-	first, last := heatmapDateRange(index, d.Year)
+	year, zero := d.Year.Peek(), d.zeroSnapshot.Peek()
+	first, last := heatmapDateRange(index, year)
 	start, _ := time.Parse(time.DateOnly, first)
 	end, _ := time.Parse(time.DateOnly, last)
-	points := []heatmap.HeatmapDay{}
-	rng := rand.New(rand.NewPCG(uint64(d.Year), 19))
+	unit := heatmapCopy(language, "Activities")
+	if index == 1 {
+		unit = "tokens"
+	}
+	points := make([]heatmap.HeatmapDay, 0, int(end.Sub(start)/(24*time.Hour))+1)
+	rng := rand.New(rand.NewPCG(uint64(year), 19))
 	for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
 		value := float64(1 + rng.IntN(19))
 		if index == 1 {
 			value *= 12000
 		}
-		if d.zeroSnapshot {
+		if zero {
 			value = 0
-		}
-		unit := heatmapCopy(language, "Activities")
-		if index == 1 {
-			unit = "tokens"
 		}
 		key := date.Format(time.DateOnly)
 		exact := fmt.Sprintf("%.0f", value)
@@ -83,8 +92,8 @@ func (d *heatmapDemo) adopt(index int, language string) {
 	if err := d.Chart.Replace(first, last, points); err != nil {
 		panic(err)
 	}
-	d.locale = language
-	d.initialized = true
+	d.selected.Set(d.Chart.Selected)
+	d.summary.Set(d.Chart.Summary())
 }
 func heatmapNumber(value float64) string {
 	if value >= 1000000 {
@@ -95,77 +104,86 @@ func heatmapNumber(value float64) string {
 	}
 	return fmt.Sprintf("%.0f", value)
 }
-func renderHeatmap(c *ui.Context, index int, d *heatmapDemo) {
-	if !d.initialized || d.locale != c.Locale() {
-		d.adopt(index, c.Locale())
+func renderHeatmap(index int, d *heatmapDemo) {
+	lang := ui.Current().Locale()
+	type data struct {
+		year int
+		zero bool
 	}
-	unit := heatmapCopy(c.Locale(), "Activities") + fmt.Sprintf(" · %d", d.Year)
+	ui.Watch(func() data { return data{d.Year.Get(), d.zeroSnapshot.Get()} }, func(_, _ data) {
+		d.adopt(index, lang)
+	})
+	unit := heatmapCopy(lang, "Activities")
 	if index == 1 {
-		unit = fmt.Sprintf("tokens · %d", d.Year)
+		unit = "tokens"
 	}
-	o := heatmap.ActivityHeatmapOptions{Label: heatmapCopy(c.Locale(), "ChartLabel"), Unit: unit, ShowLegend: true, ReduceMotion: d.Reduced, FormatValue: heatmapNumber, CellSize: d.CellSize}
-	if index == 2 {
+	o := heatmap.ActivityHeatmapOptions{
+		Label: heatmapCopy(lang, "ChartLabel"), ShowLegend: true, FormatValue: heatmapNumber,
+		UnitFunc:         func() string { return fmt.Sprintf("%s · %d", unit, d.Year.Get()) },
+		ReduceMotionFunc: d.Reduced.Get, CellSizeFunc: d.CellSize.Get,
+		OnSelect: func(day heatmap.HeatmapDay) { d.selected.Set(day.Date) },
+	}
+	switch index {
+	case 2:
 		o.Thresholds = [3]float64{3, 6, 10}
 		o.WeekStartsOn = time.Monday
-	}
-	if index == 3 {
-		tok := theme.TokensOf(c)
-		switch d.Tone {
-		case 0:
-			o.Color = tok.Chart.Series[0]
-		case 1:
-			o.Color = tok.Brand.Primary
-		case 2:
-			o.Color = ui.Hex("#9671c9")
+	case 3:
+		o.ColorFunc = theme.Color(func(t *theme.Tokens) style.Color {
+			switch d.Tone.Get() {
+			case 1:
+				return t.Brand.Primary
+			case 2:
+				return style.Hex("#9671c9")
+			default:
+				return t.Chart.Series[0]
+			}
+		})
+	case 5:
+		o.LoadingFunc = func() bool { return d.Status.Get() == 1 }
+		o.ErrorFunc = func() string {
+			if d.Status.Get() == 2 {
+				return heatmapCopy(lang, "Failed")
+			}
+			return ""
 		}
 	}
-	if index == 5 {
-		o.Loading = d.Status == 1
-		if d.Status == 2 {
-			o.Error = heatmapCopy(c.Locale(), "Failed")
-		}
-	}
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-		if index == 0 || index == 1 {
-			ui.Row(c).Wrap().Gap(theme.SpaceMicro).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+		if index < 2 {
+			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceMicro)).Children(func() {
 				for _, year := range []int{2025, 2024, 2023} {
-					style := button.Quiet
-					if d.Year == year {
-						style = button.Primary
-					}
-					c.Key(year)
-					button.Button(c, fmt.Sprint(year), button.Options{Style: button.Style{Size: button.Small, Variant: style}}).OnClick(func() {
-						if d.Year != year {
-							d.Year = year
-							d.adopt(index, c.Locale())
-						}
-					})
+					chartChoice(fmt.Sprint(year), d.Year, year, button.Primary)
 				}
 			})
 		}
-		c.Key("calendar")
-		wrap := ui.Column(c).FillWidth().MinWidth(0)
-		if index == 4 {
-			wrap.MaxWidth(212)
-		} else if index == 2 || index == 3 || index == 5 || d.CellSize <= 9 {
-			wrap.MaxWidth(676)
-		}
-		wrap.Children(func() { heatmap.ActivityHeatmap(c, &d.Chart, o) })
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
+			if index == 4 {
+				return style.MaxWidth(212)
+			}
+			if index >= 2 || d.CellSize.Get() <= 9 {
+				return style.MaxWidth(676)
+			}
+			return style.Attr{}
+		})).Children(func() { heatmap.ActivityHeatmap(&d.Chart, o) })
 		if index == 1 {
-			summary := d.Chart.Summary()
-			ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-				for _, text := range []string{fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "ActiveDays"), summary.ActiveDays), fmt.Sprintf("%s %d", heatmapCopy(c.Locale(), "Streak"), summary.LongestStreak), fmt.Sprintf("%s %s", heatmapCopy(c.Locale(), "Peak"), heatmapNumber(summary.Peak.Value))} {
-					ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
+			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+				caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+				ui.Text(func() string {
+					return fmt.Sprintf("%s %d", heatmapCopy(lang, "ActiveDays"), d.summary.Get().ActiveDays)
+				}).Style(caption)
+				ui.Text(func() string { return fmt.Sprintf("%s %d", heatmapCopy(lang, "Streak"), d.summary.Get().LongestStreak) }).Style(caption)
+				ui.Text(func() string {
+					return fmt.Sprintf("%s %s", heatmapCopy(lang, "Peak"), heatmapNumber(d.summary.Get().Peak.Value))
+				}).Style(caption)
 			})
 		}
 	})
 }
+
 func (d *heatmapDemo) source(index int, language string) string {
-	return d.code.get(heatmapSourceKey{Year: d.Year, Form: index, Tone: d.Tone, Status: d.Status, Reduced: d.Reduced, ZeroSnapshot: d.zeroSnapshot, CellSize: d.CellSize, Locale: language}, func() string {
-		start, end := heatmapDateRange(index, d.Year)
+	return d.code.get(heatmapSourceKey{Year: d.Year.Get(), Form: index, Tone: d.Tone.Get(), Status: d.Status.Get(), Reduced: d.Reduced.Get(), ZeroSnapshot: d.zeroSnapshot.Get(), CellSize: d.CellSize.Get(), Locale: language}, func() string {
+		start, end := heatmapDateRange(index, d.Year.Get())
 		fixture := ""
-		if d.zeroSnapshot {
+		if d.zeroSnapshot.Get() {
 			fixture = fmt.Sprintf(`start, _ := time.Parse(time.DateOnly, %q)
 end, _ := time.Parse(time.DateOnly, %q)
 var days []heatmap.HeatmapDay
@@ -175,19 +193,19 @@ for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
 }
 `, start, end, " · 0 "+heatmapCopy(language, "Activities"))
 		}
-		extra := fmt.Sprintf("    Unit: %q, FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year))
+		extra := fmt.Sprintf("    Unit: %q, FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
 		switch index {
 		case 1:
-			extra = fmt.Sprintf("    Unit: %q, FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year))
+			extra = fmt.Sprintf("    Unit: %q, FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
 		case 2:
 			extra += "    Thresholds: [3]float64{3, 6, 10}, WeekStartsOn: time.Monday,\n"
 		case 3:
-			extra += []string{"    Color: theme.TokensOf(c).Chart.Series[0],\n", "    Color: theme.TokensOf(c).Brand.Primary,\n", "    Color: ui.Hex(\"#9671c9\"),\n"}[d.Tone]
+			extra += []string{"    ColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    ColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: style.Hex(\"#9671c9\"),\n"}[d.Tone.Get()]
 		case 5:
-			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status == 2])
+			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status.Get() == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
 		}
-		if d.CellSize > 0 {
-			extra += fmt.Sprintf("    CellSize: %g,\n", d.CellSize)
+		if d.CellSize.Get() > 0 {
+			extra += fmt.Sprintf("    CellSize: %g,\n", d.CellSize.Get())
 		}
 		return fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
 var chart heatmap.ActivityHeatmapState
@@ -196,79 +214,70 @@ var chart heatmap.ActivityHeatmapState
 }
 
 // In the view; missing dates in days mean zero activity.
-heatmap.ActivityHeatmap(c, &chart, heatmap.ActivityHeatmapOptions{
+heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
     Label: %q, ShowLegend: true, ReduceMotion: %t,
 %s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
-})`, fixture, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced, extra)
+})`, fixture, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced.Get(), extra)
 	})
 }
 func (s *State) heatmapSections(index int) documentDetail {
-	d := s.Heatmaps.form(index)
+	var d *heatmapDemo
 	if s.Browser.ModuleStageOnly {
 		d = s.Heatmaps.module(index)
-	}
-	var feedback func(*ui.Context)
-	if d.Chart.Selected != "" {
-		feedback = func(c *ui.Context) {
-			ui.Text(c, heatmapCopy(c.Locale(), "Selected")+d.Chart.Selected).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		}
+	} else {
+		d = s.Heatmaps.form(index)
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: heatmapCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderHeatmap(c, index, d)
+			Preview: func(_ float32) {
+				renderHeatmap(index, d)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					if index == 0 || index == 1 {
 						for i, size := range []float32{9, 16, 24} {
-							variant := button.Quiet
-							if d.CellSize == size {
-								variant = button.Primary
-							}
-							label := heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i])
-							c.Key(size)
-							button.Button(c, label, button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.CellSize = size })
+							chartChoice(heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i]), d.CellSize, size, button.Primary)
 						}
 					}
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
 					if index == 3 {
 						for tone, key := range []string{"Blue", "Clay", "Violet"} {
-							variant := button.Quiet
-							if d.Tone == tone {
-								variant = button.Primary
-							}
-							c.Key("tone-" + key)
-							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: variant}}).OnClick(func() { d.Tone = tone })
+							chartChoice(heatmapCopy(c.Locale(), key), d.Tone, tone, button.Primary)
 						}
 					}
 					if index == 5 {
 						for status, key := range []string{"Loaded", "Loading", "Error", "Empty"} {
-							button.Button(c, heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-								d.Status = status
+							button.Button(heatmapCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+								d.Status.Set(status)
 								if status == 0 || status == 3 {
-									zero := status == 3
-									if d.zeroSnapshot != zero {
-										d.zeroSnapshot = zero
-										d.adopt(index, c.Locale())
-									}
+									d.zeroSnapshot.Set(status == 3)
 								}
 							})
 						}
 					}
 				})
 			},
-			Feedback: feedback,
+			Feedback: func() {
+				chartSelectionFeedback(d.selected, heatmapCopy(ui.Current().Locale(), "Selected"))
+			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
+
+func chartSelectionFeedback(selected *ui.Signal[string], prefix string) {
+	ui.Show(func() bool { return selected.Get() != "" }, func() {
+		ui.Text(func() string { return prefix + selected.Get() }).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+	})
+}
+
 func heatmapCatalogEntry(index int) CatalogEntry {
 	id := heatmapIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", Guide: "heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.heatmapSections(index), size.ContentWidth)
+	return CatalogEntry{Index: 378 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "活动热力图", Category: "数据展示", Topic: "activity-heatmap", Guide: "heatmap", sourceFile: "activity_heatmap.go", Measure: MeasureWide, LivePreview: false, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.heatmapSections(index), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.heatmapSections(index) }}
 }

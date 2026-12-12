@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
@@ -41,36 +42,33 @@ func spoilerOptions(index int, language string) spoiler.Options {
 	return o
 }
 
-func renderSpoilerField(c *ui.Context, state *spoiler.State, value, label, copyLabel string) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-		ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-		ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
-			c.Key("value")
-			spoiler.Text(c, state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
-			c.Key("copy")
-			button.CopyButton(c, copyLabel, value, button.CopyButtonOptions{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Disabled: !state.Revealed},
+func renderSpoilerField(state *spoiler.State, value, label, copyLabel string) {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+		ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
+			spoiler.Text(state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
+
+			button.CopyButton(copyLabel, value, button.CopyButtonOptions{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, DisabledFunc: func() bool { return !state.Revealed() }},
 			})
 		})
 	})
 }
 
-func renderSpoiler(c *ui.Context, index int, d *spoilerDemo, preview bool) {
+func renderSpoiler(index int, d *spoilerDemo, preview bool) {
+	c := ui.Current()
 	language := c.Locale()
-	ui.Column(c).MaxWidth(360).MinWidth(0).Gap(16).Children(func() {
+	ui.Column().Style(style.MaxWidth(360), style.MinWidth(0), style.Gap(16)).Children(func() {
 		if index == 1 {
-			c.Key("account")
-			renderSpoilerField(c, &d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))
+			renderSpoilerField(&d.Value, spoilerAccount, spoilerCopy(language, "Account"), spoilerCopy(language, "Copy"))
 			if !preview {
-				c.Key("subscription")
-				renderSpoilerField(c, &d.URL, spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription"))
+				renderSpoilerField(&d.URL, spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription"))
 			}
 		} else {
-			c.Key("value")
-			spoiler.Text(c, &d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
+			spoiler.Text(&d.Value, spoilerCopy(language, "Body"), spoilerOptions(index, language))
 		}
 		if !preview {
-			ui.Text(c, spoilerCopy(language, "Hint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Text(spoilerCopy(language, "Hint")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 		}
 	})
 }
@@ -83,25 +81,24 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 			o := spoilerOptions(index, language)
 			if index == 1 {
 				var code strings.Builder
-				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {\n")
+				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {\n")
 				fields := []struct{ key, field, value, label, copy string }{
 					{"account", "Value", spoilerAccount, o.Label, spoilerCopy(language, "Copy")},
 					{"subscription", "URL", spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription")},
 				}
 				for _, field := range fields {
-					fmt.Fprintf(&code, `    c.Key(%q)
-    ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-        ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-        ui.Row(c).FillWidth().MaxWidth(352).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
-            c.Key("value")
-            spoiler.Text(c, &model.%s, %q, spoiler.Options{
+					fmt.Fprintf(&code, `    ui.Column().Key(%q).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+        ui.Text(%q).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+        ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
+
+            spoiler.Text(&model.%s, %q, spoiler.Options{
                 Label: %q, Variant: spoiler.Veil, Width: 320,
             })
-            c.Key("copy")
-            button.CopyButton(c, %q, %q, button.CopyButtonOptions{
+
+            button.CopyButton(%q, %q, button.CopyButtonOptions{
                 Style: button.Style{
                     Variant: button.Quiet, Size: button.Small, IconOnly: true,
-                    Disabled: !model.%s.Revealed,
+                    DisabledFunc: func() bool { return !model.%s.Revealed() },
                 },
             })
         })
@@ -117,8 +114,8 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 				variantName = "spoiler.Pixel"
 			}
 			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
-c.Key("value")
-spoiler.Text(c, &model.Value, %q, spoiler.Options{
+
+spoiler.Text(&model.Value, %q, spoiler.Options{
     Label: %q, Variant: %s, Width: 320,
 })`, spoilerCopy(language, "Body"), o.Label, variantName)
 		}
@@ -144,8 +141,8 @@ func (s *State) spoilerSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: spoilerCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderSpoiler(c, index, d, false)
+			Preview: func(_ float32) {
+				renderSpoiler(index, d, false)
 			},
 		}},
 		Code: spoilerSource(index, s.locale),
@@ -162,8 +159,8 @@ func spoilerCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "基础控件", NavigationModule: "遮盖文本", Category: "阅读与媒体", Topic: "spoiler", Guide: "spoiler", sourceFile: "spoiler.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.spoilerSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.spoilerSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.spoilerSections(index), size.ContentWidth)
 		},
 	}
 }

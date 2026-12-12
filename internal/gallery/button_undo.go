@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,86 +37,95 @@ func undoButtonCatalogEntry(index int, id string) CatalogEntry {
 	return entry
 }
 
-// The simulated receipt belongs to each demo, not the public button. No work
-// starts during catalogue construction; only OnCommit schedules this receipt.
-func renderUndoButton(c *ui.Context, id string, d *buttonExample, active bool) {
-	visible := active && !c.WindowHidden()
-	if d.UndoTicket != 0 && visible {
-		if c.Now().Before(d.UndoAt) {
-			c.After(d.UndoAt.Sub(c.Now()))
-		} else {
-			var err error
-			if d.UndoFail {
-				err = errors.New("simulated archive failure")
-			}
-			if d.Undo.Complete(d.UndoTicket, err) {
-				// Re-enter once after layout so UndoButton sees b.InView()==true
-				// when reconciling a deferred receipt on route return or unhide.
-				c.After(0)
-			}
-			d.UndoTicket = 0
-			d.UndoAt = time.Time{}
-		}
-	}
-	style := buttonStyle(d)
-	style.IconOnly = id != "button-undo-text"
-	if style.IconOnly {
-		style.Variant = button.Quiet
+func (d *buttonExample) resetUndo() {
+	d.Undo.Reset()
+	d.UndoTicket = 0
+	d.UndoAt.Set(time.Time{})
+}
+
+func renderUndoButton(id string, d *buttonExample) {
+	c := ui.Current()
+	face := buttonStyle(d)
+	face.IconOnly = id != "button-undo-text"
+	if face.IconOnly {
+		face.Variant = button.Quiet
 	}
 	if id == "button-undo-row" {
-		style.Size = button.Small
-	}
-	duration := 2500 * time.Millisecond
-	if d.UndoFast {
-		duration = 2 * time.Second
+		face.Size = button.Small
 	}
 	draw := func() ui.Element {
-		c.Key("archive-original-item")
-		return button.UndoButton(c, &d.Undo, galleryText(c.Locale(), "undoArchive"), button.UndoButtonOptions{
-			Style: style, Icon: icons.Archive(), Duration: duration,
+		b := button.UndoButton(&d.Undo, galleryText(c.Locale(), "undoArchive"), button.UndoButtonOptions{
+			Style: face, Icon: icons.Archive(),
+			DurationFunc: func() time.Duration {
+				if d.UndoFast.Get() {
+					return 2 * time.Second
+				}
+				return 2500 * time.Millisecond
+			},
 			UndoLabel: galleryText(c.Locale(), "undoCancel"), BusyLabel: galleryText(c.Locale(), "undoWorking"),
 			SuccessLabel: galleryText(c.Locale(), "undoArchived"), FailureLabel: galleryText(c.Locale(), "undoFailed"),
 			OnCommit: func(ticket uint64) {
-				d.UndoTicket, d.UndoAt = ticket, c.Now().Add(400*time.Millisecond)
-				if visible {
-					c.After(400 * time.Millisecond)
-				}
+				d.UndoTicket = ticket
+				d.UndoAt.Set(c.Now().Add(400 * time.Millisecond))
 			},
 		})
+		releaseHiddenBusyHover(b, func() bool { return d.Undo.Phase() == button.UndoCommitting })
+		bindButtonDeadline(b, d.UndoAt, func() {
+			var err error
+			if d.UndoFail.Peek() {
+				err = errors.New("simulated archive failure")
+			}
+			ticket := d.UndoTicket
+			d.UndoTicket = 0
+			d.UndoAt.Set(time.Time{})
+			d.Undo.Complete(ticket, err)
+		})
+		// Native unmount invalidates the ticket. A retained, hidden row keeps it.
+		ui.OnCleanup(func() {
+			d.UndoTicket = 0
+			d.UndoAt.Set(time.Time{})
+		})
+		return b
 	}
 	if id != "button-undo-row" {
-		ui.Row(c).Children(func() { draw() })
+		ui.Row().Children(func() { draw() })
 		return
 	}
-	// The host, rather than a button primitive, owns this row's surface and
-	// exit. Use a resting row face (never SurfaceHover) so Quiet hover stays
-	// distinct in Light, Dark, and OLED Black, with balanced 8 DIP margins
-	// around the 28 DIP archive button inside a 44 DIP row.
-	tok := theme.TokensFor(c.Theme())
-	rowBg, rowBorder := undoRowFace(tok)
-	row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
-		Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.TokensOf(c).Radius.Card)
-	row.Children(func() {
-		ui.Text(c, galleryText(c.Locale(), "undoSample")).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-		draw().AlignSelf(ui.Center)
+	// Leave the focus ring unclipped while the row is at rest.
+	tokens := theme.TokensOf()
+	reduced, hidden := motion.Reduced(d.Reduced), c.WindowHidden()
+	amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
+	ui.Watch(func() [2]bool { return [2]bool{d.Undo.Settled(), reduced.Get() || hidden.Get()} }, func(next, _ [2]bool) {
+		target := float32(1)
+		if next[0] {
+			target = 0
+		}
+		if next[1] {
+			amount.Jump(target)
+		} else {
+			amount.Set(target)
+		}
 	})
-	amount := float32(1)
-	if d.Undo.Settled() {
-		amount = 0
-	}
-	if !motion.Reduced(c, d.Reduced) {
-		amount = row.AnimateTo("archive-row-exit", amount, ui.Animation{Duration: 200 * time.Millisecond})
-	}
-	if amount < 1 {
-		row.ClipY()
-	}
-	row.Height(44 * amount).Opacity(amount)
-	if amount == 0 {
-		row.Hidden(true)
-	}
+	row := ui.Row().Style(style.Width(style.Fill), style.MaxWidth(480), style.Align(style.Center), style.Padding(0, 8, 0, 14), style.Gap(12),
+		style.Dynamic(func() style.Attr {
+			tok := tokens.Get()
+			bg, border := undoRowFace(*tok)
+			return style.Of(style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border), style.Radius(tok.Radius.Card))
+		}),
+		style.Dynamic(func() style.Attr {
+			v := amount.Get()
+			if v < 1 {
+				return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v))
+			}
+			return style.Height(44)
+		})).Hidden(func() bool { return amount.Get() == 0 })
+	row.Children(func() {
+		ui.Text(galleryText(c.Locale(), "undoSample")).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+		draw().Style(style.AlignSelf(style.Center))
+	})
 }
 
-func undoRowFace(tok theme.Tokens) (bg, border ui.Color) {
+func undoRowFace(tok theme.Tokens) (bg, border style.Color) {
 	bg, border = tok.Surface.Raised, tok.Border.Subtle
 	switch tok.Mode {
 	case theme.AppearanceDark:
@@ -130,45 +141,42 @@ func undoRowFace(tok theme.Tokens) (bg, border ui.Color) {
 
 func (s *State) undoButtonDetail(id string) documentDetail {
 	kind := undoButtonKind(id)
-	d := buttonExampleState(&s.ButtonFamily.Examples, id)
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		code = d.undoCode(id, s.locale)
-	}
+	d := s.buttonExample(id)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "undo",
 			Title:   galleryText(s.locale, "undo"+kind+"Title"),
-			Preview: func(c *ui.Context, _ float32) { renderUndoButton(c, id, d, s.stageActive(c)) },
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
-					checkbox.Checkbox(c, &d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
-					checkbox.Checkbox(c, &d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
-					button.Button(c, galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(func() {
-						d.Undo.Reset()
-						d.UndoTicket = 0
-						d.UndoAt = time.Time{}
-					})
+			Preview: func(_ float32) { renderUndoButton(id, d) },
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+					checkbox.Checkbox(d.UndoFast, checkbox.Options{Label: galleryText(c.Locale(), "undoFast")})
+					checkbox.Checkbox(d.UndoFail, checkbox.Options{Label: galleryText(c.Locale(), "undoSimulateFailure")})
+					button.Button(galleryText(c.Locale(), "undoReset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw()}).OnClick(d.resetUndo)
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				message := "undoReady"
-				switch d.Undo.Phase() {
-				case button.UndoPending:
-					message = "undoWaiting"
-				case button.UndoCommitting:
-					message = "undoWorking"
-				case button.UndoSucceeded:
-					message = "undoArchived"
-				case button.UndoFailed:
-					message = "undoFailed"
-				}
-				ui.Text(c, galleryText(c.Locale(), message)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			Feedback: func() {
+				c := ui.Current()
+				ui.Text(func() string {
+					message := "undoReady"
+					switch d.Undo.Phase() {
+					case button.UndoPending:
+						message = "undoWaiting"
+					case button.UndoCommitting:
+						message = "undoWorking"
+					case button.UndoSucceeded:
+						message = "undoArchived"
+					case button.UndoFailed:
+						message = "undoFailed"
+					}
+
+					return galleryText(c.Locale(), message)
+				}).Style(buttonBodySize(), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			},
 		}},
-		Code: code,
+		BuildCode: func() string { return d.undoCode(id, s.locale) },
 	}
 }
 
@@ -178,9 +186,10 @@ type undoCodeKey struct {
 }
 
 func (d *buttonExample) undoCode(id, language string) string {
-	return d.undoSource.get(undoCodeKey{id, language, d.Disabled, d.Reduced, d.UndoFast, d.UndoFail}, func() string {
+	key := undoCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get(), d.UndoFast.Get(), d.UndoFail.Get()}
+	return d.undoSource.get(key, func() string {
 		duration, variant, sizeSpec, alignSuffix := "2500 * time.Millisecond", "Neutral", "", ""
-		if d.UndoFast {
+		if key.fast {
 			duration = "2 * time.Second"
 		}
 		if id != "button-undo-text" {
@@ -188,48 +197,55 @@ func (d *buttonExample) undoCode(id, language string) string {
 		}
 		if id == "button-undo-row" {
 			sizeSpec = "Size: button.Small, "
-			alignSuffix = ".AlignSelf(ui.Center)"
+			alignSuffix = ".Style(style.AlignSelf(style.Center))"
 		}
 		code := fmt.Sprintf(`// Retain undo button.UndoButtonState with the original item/window.
 // Submit work only from this callback. On its UI-thread receipt:
 // undo.Complete(ticket, err); update the authoritative item separately.
 // This gallery simulates a 400ms receipt; SimulateFailure = %t.
-c.Key("archive-original-item")
-button.UndoButton(c, &undo, %q, button.UndoButtonOptions{
+button.UndoButton(&undo, %q, button.UndoButtonOptions{
     Style: button.Style{%sVariant: button.%s, IconOnly: %t,
         Disabled: %t, ReduceMotion: %t},
     Icon: icons.Archive(), Duration: %s,
     UndoLabel: %q, BusyLabel: %q,
     SuccessLabel: %q, FailureLabel: %q,
     OnCommit: requestArchive,
-})%s`, d.UndoFail, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", d.Disabled, d.Reduced, duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), alignSuffix)
+})%s`, key.fail, galleryText(language, "undoArchive"), sizeSpec, variant, id != "button-undo-text", key.disabled, key.reduced, duration, galleryText(language, "undoCancel"), galleryText(language, "undoWorking"), galleryText(language, "undoArchived"), galleryText(language, "undoFailed"), alignSuffix)
 		if id == "button-undo-row" {
-			code = `// The host owns its original row and success exit.
-tok := theme.TokensFor(c.Theme())
-rowBg, rowBorder := tok.Surface.Raised, tok.Border.Subtle
-switch tok.Mode {
-case theme.AppearanceDark:
-    rowBg = tok.Surface.Subtle
-case theme.AppearanceBlack:
-    rowBg, rowBorder = tok.Surface.Canvas, tok.Border.Base
-}
-if tok.HighContrast {
-    rowBorder = tok.Border.Base
-}
-row := ui.Row(c).FillWidth().MaxWidth(480).AlignItems(ui.Center).Padding(0, 8, 0, 14).Gap(12).
-    Background(rowBg).Border(theme.BorderWidthBase, rowBorder).Radius(theme.TokensOf(c).Radius.Card)
+			code = fmt.Sprintf(`// The host owns its original row and success exit.
+tokens := theme.TokensOf()
+reduced := motion.Reduced(%t)
+hidden := ui.Current().WindowHidden()
+amount := ui.NewAnimated(1, ui.Animation{Duration: 200 * time.Millisecond})
+row := ui.Row().Style(style.Width(style.Fill), style.MaxWidth(480), style.Align(style.Center),
+    style.Padding(0, 8, 0, 14), style.Gap(12), style.Dynamic(func() style.Attr {
+        tok := tokens.Get()
+        bg, border := tok.Surface.Raised, tok.Border.Subtle
+        switch tok.Mode {
+        case theme.AppearanceDark:
+            bg = tok.Surface.Subtle
+        case theme.AppearanceBlack:
+            bg, border = tok.Surface.Canvas, tok.Border.Base
+        }
+        if tok.HighContrast { border = tok.Border.Base }
+        return style.Of(style.Background(bg), style.BorderWidth(theme.BorderWidthBase),
+            style.BorderColor(border), style.Radius(tok.Radius.Card))
+    }), style.Dynamic(func() style.Attr {
+        v := amount.Get()
+        if v < 1 { return style.Of(style.Height(44*v), style.Overflow(style.ClipY), style.Opacity(v)) }
+        return style.Height(44)
+    })).Hidden(func() bool { return amount.Get() == 0 })
 row.Children(func() {
-` + fmt.Sprintf("ui.Text(c, %q).Grow(1).MinWidth(0).SingleLine().Ellipsis(\"…\")\n", galleryText(language, "undoSample")) + code + fmt.Sprintf(`
+    ui.Text(%q).Style(style.Grow(1), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+    %s
 })
-amount := float32(1)
-if undo.Settled() { amount = 0 }
-if !motion.Reduced(c, %t) {
-    amount = row.AnimateTo("archive-row-exit", amount,
-        ui.Animation{Duration: 200 * time.Millisecond})
-}
-if amount < 1 { row.ClipY() }
-row.Height(44 * amount).Opacity(amount)
-if amount == 0 { row.Hidden(true) }`, d.Reduced)
+ui.Watch(func() [2]bool {
+    return [2]bool{undo.Settled(), reduced.Get() || hidden.Get()}
+}, func(next, _ [2]bool) {
+    target := float32(1)
+    if next[0] { target = 0 }
+    if next[1] { amount.Jump(target) } else { amount.Set(target) }
+})`, key.reduced, galleryText(language, "undoSample"), code)
 		}
 		return code
 	})

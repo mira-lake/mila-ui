@@ -3,11 +3,12 @@ package gallery
 import (
 	"fmt"
 	"strings"
-	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,17 +35,17 @@ type scrollProgressCodeKey struct {
 }
 
 type scrollProgressDemo struct {
-	Scroll        ui.ScrollState
-	PositionKey   string
-	RingSizeKey   string
-	HideScrollbar bool
-	Scrub         bool
-	Spring        bool
-	BackToTop     bool
-	ReduceMotion  bool
-	Seeded        bool
-	appearances   [3]*theme.Appearance
-	code          exampleCodeCache[scrollProgressCodeKey]
+	Scroll        *ui.ScrollState
+	PositionKey   *ui.Signal[string]
+	RingSizeKey   *ui.Signal[string]
+	HideScrollbar *ui.Signal[bool]
+	Scrub         *ui.Signal[bool]
+	Spring        *ui.Signal[bool]
+	BackToTop     *ui.Signal[bool]
+	ReduceMotion  *ui.Signal[bool]
+
+	appearances [3]*theme.Appearance
+	code        exampleCodeCache[scrollProgressCodeKey]
 }
 
 func (d *scrollProgressDemo) appearancePreset(index int, mode theme.AppearanceMode) *theme.Appearance {
@@ -55,29 +56,21 @@ func (d *scrollProgressDemo) appearancePreset(index int, mode theme.AppearanceMo
 }
 
 func (d *scrollProgressDemo) seed() {
-	if !d.Seeded {
-		d.Seeded = true
-		d.PositionKey = "top"
-		d.RingSizeKey = "22"
-		d.HideScrollbar = true
-		d.Scrub = true
-		d.Spring = true
-		d.BackToTop = true
+	if d.Scroll != nil {
+		return
 	}
-	switch d.PositionKey {
-	case "top", "bottom", "right", "left":
-	default:
-		d.PositionKey = "top"
-	}
-	switch d.RingSizeKey {
-	case "18", "22", "28":
-	default:
-		d.RingSizeKey = "22"
-	}
+	d.Scroll = ui.NewScrollState()
+	d.PositionKey = ui.NewSignal("top")
+	d.RingSizeKey = ui.NewSignal("22")
+	d.HideScrollbar = ui.NewSignal(true)
+	d.Scrub = ui.NewSignal(true)
+	d.Spring = ui.NewSignal(true)
+	d.BackToTop = ui.NewSignal(true)
+	d.ReduceMotion = ui.NewSignal(false)
 }
 
 func (d *scrollProgressDemo) position() scrollprogress.Position {
-	switch d.PositionKey {
+	switch d.PositionKey.Get() {
 	case "bottom":
 		return scrollprogress.Bottom
 	case "right":
@@ -89,8 +82,8 @@ func (d *scrollProgressDemo) position() scrollprogress.Position {
 	}
 }
 
-func (d *scrollProgressDemo) ringDimensions() (size, stroke float32) {
-	switch d.RingSizeKey {
+func scrollRingDimensions(sizeKey string) (size, stroke float32) {
+	switch sizeKey {
 	case "18":
 		return 18, 1.5
 	case "28":
@@ -100,125 +93,147 @@ func (d *scrollProgressDemo) ringDimensions() (size, stroke float32) {
 	}
 }
 
-func (d *scrollProgressDemo) jumpTo(y float32) {
-	if d.ReduceMotion {
-		if d.Scroll.Scrolling() {
-			d.Scroll.ScrollTo(0, y, ui.Animation{Duration: time.Nanosecond})
-		}
-		d.Scroll.Y = y
-		return
-	}
-	d.Scroll.ScrollTo(0, y, ui.Smooth)
-}
-
 func scrollProgressCopy(language, key string) string {
 	return galleryText(language, "scrollProgress"+key)
 }
 
-func renderScrollProgressShowcase(c *ui.Context, d *scrollProgressDemo, compact bool) {
+func renderScrollProgressShowcase(d *scrollProgressDemo, compact bool) {
 	d.seed()
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
+	locale := ui.Current().Locale()
 
 	if compact {
-		card := ui.Box(c).FillWidth().MinWidth(0).MaxWidth(280).Height(136).Clip()
-		tok.ApplyPanel(card)
+		card := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(280), style.Height(136), style.Overflow(style.Clip))
+		card.Style(theme.Style((*theme.Tokens).PanelStyle))
 		card.Children(func() {
-			ui.Column(c).Fill().Padding(16, 44, 14, 16).Gap(6).Children(func() {
-				ui.Text(c, scrollProgressCopy(locale, "ArticleTitle")).
-					FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary).
-					SingleLine().Ellipsis("…")
-				ui.Text(c, scrollProgressCopy(locale, "Para1Body")).
-					FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Muted).
-					MaxLines(3).Ellipsis("…")
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16, 44, 14, 16), style.Gap(6)).Children(func() {
+				ui.Text(scrollProgressCopy(locale, "ArticleTitle")).
+					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"))
+					}))
+
+				ui.Text(scrollProgressCopy(locale, "Para1Body")).
+					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Caption), style.LineHeight(1.5), style.TextColor(tok.Text.Muted), style.MaxLines(3), style.Ellipsis("…"))
+					}))
 			})
-			scrollprogress.Bar(c.Key("sp-card-bar"), scrollprogress.BarOptions{
+
+			scrollprogress.Bar(scrollprogress.BarOptions{
 				Progress: 0.62,
 				NoSpring: true,
 			})
-			scrollprogress.Ring(c.Key("sp-card-ring"), scrollprogress.RingOptions{
+			scrollprogress.Ring(scrollprogress.RingOptions{
 				Progress: 0.62,
 				NoSpring: true,
-			}).Absolute().Top(12).Right(12)
+			}).Style(style.Position(style.Absolute), style.Top(12), style.Right(12))
 		})
 		return
 	}
 
-	pos := d.position()
-	ringSize, ringStroke := d.ringDimensions()
-	ringLabel := scrollProgressCopy(locale, "RingPassiveLabel")
-	ringTooltip := ""
-	var onClick func()
-	if d.BackToTop {
-		ringLabel = scrollProgressCopy(locale, "BackToTop")
-		ringTooltip = ringLabel
-		onClick = func() { d.jumpTo(0) }
+	reduced := motion.Reduced(d.ReduceMotion)
+	jumpTo := func(y float32) {
+		if reduced.Peek() {
+			d.Scroll.ScrollTo(0, y)
+			return
+		}
+		d.Scroll.ScrollTo(0, y, ui.Smooth)
 	}
-
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Gap(10).Children(func() {
-		stage := scrollprogress.Scroll(c.Key("sp-stage"), &d.Scroll, scrollprogress.ScrollOptions{
-			HideScrollbar: d.HideScrollbar,
-			Bar: scrollprogress.BarOptions{
-				Position: pos,
-				Scrub:    d.Scrub,
-			},
-			ShowRing: true,
-			Ring: scrollprogress.RingOptions{
-				Size:        ringSize,
-				StrokeWidth: ringStroke,
-				Label:       ringLabel,
-				Tooltip:     ringTooltip,
-				OnClick:     onClick,
-			},
-			NoSpring:     !d.Spring,
-			ReduceMotion: d.ReduceMotion,
+	ui.Watch(reduced.Get, func(still, _ bool) {
+		if still && d.Scroll.Scrolling() {
+			d.Scroll.ScrollTo(0, d.Scroll.Y())
+		}
+	})
+	noSpring := func() bool { return !d.Spring.Get() }
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.Gap(10)).Children(func() {
+		stage := scrollprogress.Scroll(d.Scroll, scrollprogress.ScrollOptions{
+			HideScrollbarFunc: d.HideScrollbar.Get,
+			Bar:               scrollprogress.BarOptions{PositionFunc: d.position, ScrubFunc: d.Scrub.Get},
+			NoSpringFunc:      noSpring, ReduceMotionFunc: d.ReduceMotion.Get,
 		}, func() {
-			ui.Column(c).FillWidth().MinWidth(0).Padding(22, 52, 26, 22).Gap(14).Children(func() {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, scrollProgressCopy(locale, "ArticleEyebrow")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
-					ui.Text(c, scrollProgressCopy(locale, "ArticleTitle")).
-						FontSize(theme.TokensOf(c).Typography.Heading).FontWeight(600).TextColor(tok.Text.Primary)
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(22, 52, 26, 22), style.Gap(14)).Children(func() {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+					ui.Text(scrollProgressCopy(locale, "ArticleEyebrow")).
+						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary))
+						}))
+					ui.Text(scrollProgressCopy(locale, "ArticleTitle")).
+						Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.FontSize(tok.Typography.Heading), style.FontWeight(600), style.TextColor(tok.Text.Primary))
+						}))
 				})
 				for i := 1; i <= 5; i++ {
-					c.Key(i)
 					if i > 1 {
-						ui.Box(c).FillWidth().Height(1).Background(tok.Border.Hairline).AccessHidden(true)
+						ui.Box().Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.Width(style.Fill), style.Height(1), style.Background(tok.Border.Hairline))
+						})).AccessHidden(true)
 					}
-					ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-						ui.Text(c, scrollProgressCopy(locale, fmt.Sprintf("Para%dTitle", i))).
-							FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
-						ui.Text(c, scrollProgressCopy(locale, fmt.Sprintf("Para%dBody", i))).
-							FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.65).TextColor(tok.Text.Secondary)
+					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+						ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dTitle", i))).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary))
+							}))
+
+						ui.Text(scrollProgressCopy(locale, fmt.Sprintf("Para%dBody", i))).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Body), style.LineHeight(1.65), style.TextColor(tok.Text.Secondary))
+							}))
 					})
 				}
 			})
-		}).FillWidth().Height(336)
-		tok.ApplyPanel(stage)
+		}).Style(style.Width(style.Fill), style.Height(336), theme.Style((*theme.Tokens).PanelStyle))
+		// Ring size and stroke are fixed at mount. Keep the article mounted across size changes.
+		stage.Children(func() {
+			ui.DynamicOn(d.RingSizeKey.Get, func(key string) {
+				size, stroke := scrollRingDimensions(key)
+				top := scrollProgressCopy(locale, "BackToTop")
+				scrollprogress.Ring(scrollprogress.RingOptions{
+					Scroll: d.Scroll, Size: size, StrokeWidth: stroke,
+					LabelFunc: func() string {
+						if d.BackToTop.Get() {
+							return top
+						}
+						return scrollProgressCopy(locale, "RingPassiveLabel")
+					},
+					TooltipFunc: func() string {
+						if d.BackToTop.Get() {
+							return top
+						}
+						return ""
+					},
+					OnClickFunc: func() func() {
+						if !d.BackToTop.Get() {
+							return nil
+						}
+						return func() { jumpTo(0) }
+					},
+					NoSpringFunc: noSpring, ReduceMotionFunc: d.ReduceMotion.Get,
+				}).Style(style.Position(style.Absolute), style.Top(14), style.InsetEnd(14), style.ZIndex(2))
+			})
+		})
 
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Text(c, scrollProgressCopy(locale, "Hint")).
-				FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-			ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-				button.Button(c.Key("sp-jump-top"), scrollProgressCopy(locale, "JumpTop"), button.Options{
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			ui.Text(scrollProgressCopy(locale, "Hint")).
+				Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+				}))
+			ui.Row().Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				button.Button(scrollProgressCopy(locale, "JumpTop"), button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { d.jumpTo(0) })
-				button.Button(c.Key("sp-jump-mid"), scrollProgressCopy(locale, "JumpMid"), button.Options{
+				}).OnClick(func() { jumpTo(0) })
+				button.Button(scrollProgressCopy(locale, "JumpMid"), button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { d.jumpTo(d.Scroll.MaxY * 0.5) })
-				button.Button(c.Key("sp-jump-end"), scrollProgressCopy(locale, "JumpEnd"), button.Options{
+				}).OnClick(func() { jumpTo(d.Scroll.MaxY() * 0.5) })
+				button.Button(scrollProgressCopy(locale, "JumpEnd"), button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { d.jumpTo(d.Scroll.MaxY) })
+				}).OnClick(func() { jumpTo(d.Scroll.MaxY()) })
 			})
 		})
 	})
 }
 
-func renderScrollProgressAppearances(c *ui.Context, d *scrollProgressDemo) {
+func renderScrollProgressAppearances(d *scrollProgressDemo) {
 	d.seed()
-	locale := c.Locale()
-	pos := d.position()
-	ringSize, ringStroke := d.ringDimensions()
+	locale := ui.Current().Locale()
+
 	modes := []struct {
 		mode  theme.AppearanceMode
 		label string
@@ -228,35 +243,44 @@ func renderScrollProgressAppearances(c *ui.Context, d *scrollProgressDemo) {
 		{theme.AppearanceBlack, galleryText(locale, "shellBlack")},
 	}
 
-	ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(12).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12)).Children(func() {
 		for i, item := range modes {
-			c.Key(item.mode)
 			app := d.appearancePreset(i, item.mode)
-			tok := app.Tokens()
-			ui.Themed(c, app.Theme).Grow(1).MinWidth(168).Background(ui.Transparent).Children(func() {
-				card := ui.Box(c).FillWidth().Height(136).Clip()
-				tok.ApplyPanel(card)
+
+			ui.Themed(app.Theme).Style(style.Grow(1), style.MinWidth(168), style.Background(style.Transparent)).Children(func() {
+				card := ui.Box().Style(style.Width(style.Fill), style.Height(136), style.Overflow(style.Clip))
+				card.Style(theme.Style((*theme.Tokens).PanelStyle))
 				card.Children(func() {
-					ui.Column(c).Fill().Padding(16, 48, 14, 16).Gap(6).Children(func() {
-						ui.Text(c, item.label).
-							FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
-						ui.Text(c, scrollProgressCopy(locale, "AppearanceSample")).
-							FontSize(theme.TokensOf(c).Typography.Caption).LineHeight(1.5).TextColor(tok.Text.Secondary).
-							MaxLines(2).Ellipsis("…")
-						ui.Text(c, scrollProgressCopy(locale, "AppearanceNote")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16, 48, 14, 16), style.Gap(6)).Children(func() {
+						ui.Text(item.label).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Label), style.FontWeight(600), style.TextColor(tok.Text.Primary))
+							}))
+
+						ui.Text(scrollProgressCopy(locale, "AppearanceSample")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.LineHeight(1.5), style.TextColor(tok.Text.Secondary), style.MaxLines(2), style.Ellipsis("…"))
+							}))
+
+						ui.Text(scrollProgressCopy(locale, "AppearanceNote")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Tertiary))
+							}))
 					})
-					scrollprogress.Bar(c.Key("bar"), scrollprogress.BarOptions{
-						Progress: 0.64,
-						Position: pos,
-						NoSpring: true,
+					scrollprogress.Bar(scrollprogress.BarOptions{
+						Progress:     0.64,
+						PositionFunc: d.position,
+						NoSpring:     true,
 					}).AccessHidden(true)
-					scrollprogress.Ring(c.Key("ring"), scrollprogress.RingOptions{
-						Progress:    0.64,
-						Size:        ringSize,
-						StrokeWidth: ringStroke,
-						NoSpring:    true,
-					}).Absolute().Top(12).Right(14).AccessHidden(true)
+					ui.DynamicOn(d.RingSizeKey.Get, func(key string) {
+						ringSize, ringStroke := scrollRingDimensions(key)
+						scrollprogress.Ring(scrollprogress.RingOptions{
+							Progress:    0.64,
+							Size:        ringSize,
+							StrokeWidth: ringStroke,
+							NoSpring:    true,
+						}).Style(style.Position(style.Absolute), style.Top(12), style.Right(14)).AccessHidden(true)
+					})
 				})
 			})
 		}
@@ -266,17 +290,17 @@ func renderScrollProgressAppearances(c *ui.Context, d *scrollProgressDemo) {
 func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 	key := scrollProgressCodeKey{
 		locale:        locale,
-		positionKey:   d.PositionKey,
-		ringSizeKey:   d.RingSizeKey,
-		hideScrollbar: d.HideScrollbar,
-		scrub:         d.Scrub,
-		spring:        d.Spring,
-		backToTop:     d.BackToTop,
-		reduceMotion:  d.ReduceMotion,
+		positionKey:   d.PositionKey.Get(),
+		ringSizeKey:   d.RingSizeKey.Get(),
+		hideScrollbar: d.HideScrollbar.Get(),
+		scrub:         d.Scrub.Get(),
+		spring:        d.Spring.Get(),
+		backToTop:     d.BackToTop.Get(),
+		reduceMotion:  d.ReduceMotion.Get(),
 	}
 	return d.code.get(key, func() string {
 		posExpr := "scrollprogress.Top"
-		switch d.PositionKey {
+		switch key.positionKey {
 		case "bottom":
 			posExpr = "scrollprogress.Bottom"
 		case "right":
@@ -287,19 +311,33 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 
 		var barOpts []string
 		barOpts = append(barOpts, "Position: "+posExpr)
-		if d.Scrub {
+		if key.scrub {
 			barOpts = append(barOpts, "Scrub: true")
 		}
 
 		var ringOpts []string
-		if d.RingSizeKey != "22" {
-			size, stroke := d.ringDimensions()
+		var policy string
+		if key.ringSizeKey != "22" {
+			size, stroke := scrollRingDimensions(key.ringSizeKey)
 			ringOpts = append(ringOpts, fmt.Sprintf("Size: %g", size), fmt.Sprintf("StrokeWidth: %g", stroke))
 		}
-		if d.BackToTop {
-			jumpExpr := `OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) }`
-			if d.ReduceMotion {
-				jumpExpr = `OnClick: func() { scroll.ScrollTo(0, 0, ui.Animation{Duration: time.Nanosecond}) }`
+		if key.backToTop {
+			jumpExpr := `OnClick: func() { scroll.ScrollTo(0, 0) }`
+			if !key.reduceMotion {
+				policy = `reduced := motion.Reduced(false)
+ui.Watch(reduced.Get, func(still, _ bool) {
+    if still && scroll.Scrolling() {
+        scroll.ScrollTo(0, scroll.Y())
+    }
+})
+`
+				jumpExpr = `OnClick: func() {
+            if reduced.Peek() {
+                scroll.ScrollTo(0, 0)
+            } else {
+                scroll.ScrollTo(0, 0, ui.Smooth)
+            }
+        }`
 			}
 			backToTop := scrollProgressCopy(locale, "BackToTop")
 			ringOpts = append(ringOpts,
@@ -310,7 +348,7 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 		}
 
 		var scrollOpts []string
-		if d.HideScrollbar {
+		if key.hideScrollbar {
 			scrollOpts = append(scrollOpts, "HideScrollbar: true")
 		}
 		scrollOpts = append(scrollOpts,
@@ -322,24 +360,18 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 				fmt.Sprintf("Ring: scrollprogress.RingOptions{\n        %s,\n    }", strings.Join(ringOpts, ",\n        ")),
 			)
 		}
-		if !d.Spring {
+		if !key.spring {
 			scrollOpts = append(scrollOpts, "NoSpring: true")
 		}
-		if d.ReduceMotion {
+		if key.reduceMotion {
 			scrollOpts = append(scrollOpts, "ReduceMotion: true")
 		}
 
-		importsLine := "// Imports: MyGo ui; Mila ui/scrollprogress, ui/theme.\n"
-		if d.BackToTop && d.ReduceMotion {
-			importsLine = "// Imports: time; MyGo ui; Mila ui/scrollprogress, ui/theme.\n"
-		}
-
 		return fmt.Sprintf(
-			importsLine+
-				"card := scrollprogress.Scroll(c, &scroll, scrollprogress.ScrollOptions{\n"+
+			"scroll := ui.NewScrollState()\n"+policy+
+				"scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{\n"+
 				"    %s,\n"+
-				"}, renderArticle).FillWidth().Height(336)\n"+
-				"theme.TokensFor(c.Theme()).ApplyPanel(card)",
+				"}, renderArticle).Style(style.Width(style.Fill), style.Height(336), theme.Style((*theme.Tokens).PanelStyle))",
 			strings.Join(scrollOpts, ",\n    "),
 		)
 	})
@@ -354,40 +386,44 @@ func (s *State) scrollProgressSections() documentDetail {
 	stages := []documentStage{{
 		ID:      "usage",
 		Title:   scrollProgressCopy(s.locale, "SectionExample"),
-		Preview: func(c *ui.Context, _ float32) { renderScrollProgressShowcase(c, d, false) },
-		Settings: func(c *ui.Context) {
-			locale := c.Locale()
-			tok := theme.TokensFor(c.Theme())
-			ui.Column(c).FillWidth().MinWidth(0).Gap(10).Children(func() {
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, scrollProgressCopy(locale, "SettingPosition")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-						c.Key("sp-pos")
-						segmented.Segmented(c, &d.PositionKey, []segmented.SegmentOption{
+		Preview: func(_ float32) { renderScrollProgressShowcase(d, false) },
+		Settings: func() {
+			locale := ui.Current().Locale()
+
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(scrollProgressCopy(locale, "SettingPosition")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+							}))
+
+						segmented.Segmented(d.PositionKey, []segmented.SegmentOption{
 							{ID: "top", Label: scrollProgressCopy(locale, "PosTop")},
 							{ID: "bottom", Label: scrollProgressCopy(locale, "PosBottom")},
 							{ID: "right", Label: scrollProgressCopy(locale, "PosRight")},
 							{ID: "left", Label: scrollProgressCopy(locale, "PosLeft")},
 						}, segmented.Options{Label: scrollProgressCopy(locale, "SettingPosition"), Size: button.Small})
 					})
-					ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, scrollProgressCopy(locale, "SettingRingSize")).
-							FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-						c.Key("sp-ring-size")
-						segmented.Segmented(c, &d.RingSizeKey, []segmented.SegmentOption{
+					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(scrollProgressCopy(locale, "SettingRingSize")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+							}))
+
+						segmented.Segmented(d.RingSizeKey, []segmented.SegmentOption{
 							{ID: "18", Label: "18"},
 							{ID: "22", Label: "22"},
 							{ID: "28", Label: "28"},
 						}, segmented.Options{Label: scrollProgressCopy(locale, "SettingRingSize"), Size: button.Small})
 					})
 				})
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.HideScrollbar, checkbox.Options{Label: scrollProgressCopy(locale, "OptHideScrollbar")})
-					checkbox.Checkbox(c, &d.Scrub, checkbox.Options{Label: scrollProgressCopy(locale, "OptScrub")})
-					checkbox.Checkbox(c, &d.Spring, checkbox.Options{Label: scrollProgressCopy(locale, "OptSpring")})
-					checkbox.Checkbox(c, &d.BackToTop, checkbox.Options{Label: scrollProgressCopy(locale, "OptBackToTop")})
-					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: scrollProgressCopy(locale, "OptReduceMotion")})
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.HideScrollbar, checkbox.Options{Label: scrollProgressCopy(locale, "OptHideScrollbar")})
+					checkbox.Checkbox(d.Scrub, checkbox.Options{Label: scrollProgressCopy(locale, "OptScrub")})
+					checkbox.Checkbox(d.Spring, checkbox.Options{Label: scrollProgressCopy(locale, "OptSpring")})
+					checkbox.Checkbox(d.BackToTop, checkbox.Options{Label: scrollProgressCopy(locale, "OptBackToTop")})
+					checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: scrollProgressCopy(locale, "OptReduceMotion")})
 				})
 			})
 		},
@@ -397,12 +433,12 @@ func (s *State) scrollProgressSections() documentDetail {
 			ID:          "appearances",
 			Title:       scrollProgressCopy(s.locale, "SectionAppearances"),
 			DirectStage: true,
-			Preview:     func(c *ui.Context, _ float32) { renderScrollProgressAppearances(c, d) },
+			Preview:     func(_ float32) { renderScrollProgressAppearances(d) },
 		})
 	}
 	return documentDetail{
-		Stages: stages,
-		Code:   scrollProgressUsageCode(d, s.locale),
+		Stages:    stages,
+		BuildCode: func() string { return scrollProgressUsageCode(d, s.locale) },
 	}
 }
 
@@ -423,8 +459,8 @@ func scrollProgressCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.scrollProgressSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.scrollProgressSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.scrollProgressSections(), d.ContentWidth)
 		},
 	}
 }

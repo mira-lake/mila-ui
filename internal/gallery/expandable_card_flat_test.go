@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,11 +22,13 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 				for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 					d := expandableCardDemo{}
 					d.init(6)
-					d.Long, d.EmptyOpen = true, true
-					tt := ui.NewTester(func(c *ui.Context) {
+					d.Long.Set(true)
+					d.EmptyOpen.Set(true)
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).FillWidth().Padding(16).Direction(direction).Children(func() { renderExpandableCard(c, 6, &d) })
-					}, width, 600)
+						ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Direction(direction).Children(func() { renderExpandableCard(6, &d) })
+					}, float32(width), 600)
 					tt.SetLocale(locale)
 					tt.Frame()
 					tt.Advance(time.Second)
@@ -49,27 +52,27 @@ func TestFlatSectionsGalleryLayoutsAndEvidence(t *testing.T) {
 						t.Fatalf("invalid action bounds: trigger=%v count=%v action=%v", trigger, count, action)
 					}
 					mustClick(t, tt, flatCardCopy(locale, "Refresh"))
-					if d.Version != 2 || !d.Open || !d.More || !d.EmptyOpen {
+					if d.Version.Peek() != 2 || !d.Open.Peek() || !d.More.Peek() || !d.EmptyOpen.Peek() {
 						t.Fatal("refresh crossed independent section state")
 					}
 					mustClick(t, tt, title)
-					tt.Move(0, 0)
+					tt.MoveTo(ui.Point{X: 0, Y: 0})
 					tt.Advance(time.Second)
-					if d.Open || !d.More || !tt.HasText(flatCardCopy(locale, "Empty")) {
+					if d.Open.Peek() || !d.More.Peek() || !tt.HasText(flatCardCopy(locale, "Empty")) {
 						t.Fatal("folding documents changed another section")
 					}
 					mustClick(t, tt, title)
-					tt.Move(0, 0)
+					tt.MoveTo(ui.Point{X: 0, Y: 0})
 					tt.Advance(time.Second)
 					if direction == ui.LeftToRight {
 						saveExpandableCardEvidence(t, tt, fmt.Sprintf("flat-stack-%s-%d-dark%t", locale, width, dark))
-						tt.Move(trigger.X+18, trigger.Y+trigger.H/2)
+						tt.MoveTo(ui.Point{X: trigger.X + 18, Y: trigger.Y + trigger.H/2})
 						tt.Advance(time.Second)
 						saveExpandableCardEvidence(t, tt, fmt.Sprintf("flat-hover-%s-%d-dark%t", locale, width, dark))
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{X: 0, Y: 0})
 						tt.Advance(time.Second)
 					}
-					if tt.FramePending() {
+					if galleryPending(tt) {
 						t.Fatal("flat stack did not settle")
 					}
 				}
@@ -88,12 +91,15 @@ func TestFlatSectionsCopiedUsage(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
 		for _, long := range []bool{false, true} {
 			for index := 5; index <= 6; index++ {
-				d := expandableCardDemo{Long: long}
+				d := expandableCardDemo{}
+				d.init(index)
+				d.Long.Set(long)
 				number := len(replacements)
 				source := fmt.Sprintf(`package card_test
 import (
  "testing"
  "time"
+ "github.com/egoist/mygo/style"
  "github.com/egoist/mygo/ui"
  "github.com/mira-lake/mila-ui/ui/button"
  "github.com/mira-lake/mila-ui/ui/card"
@@ -101,16 +107,18 @@ import (
  "github.com/mira-lake/mila-ui/ui/theme"
 )
 func TestFlatCopiedUsage%d(t *testing.T) {
- model := struct { Open, More, EmptyOpen bool; Version int }{Open: true, More: true, Version: 1}
- tt := ui.NewTester(func(c *ui.Context) {
+ model := struct { Open, More, EmptyOpen *ui.Signal[bool]; Version *ui.Signal[int] }{ui.NewSignal(true),ui.NewSignal(true),ui.NewSignal(false),ui.NewSignal(1)}
+ ui.TakeTurn(t)
+ tt := ui.NewTester(func() {
  %s
  }, 390, 600)
+ defer tt.Close()
  tt.SetLocale(%q)
  if err := tt.Click(%q); err != nil { t.Fatal(err) }
- if model.Version != 2 || !model.Open { t.Fatal("copied action changed expansion or missed its callback") }
+ if model.Version.Peek() != 2 || !model.Open.Peek() { t.Fatal("copied action changed expansion or missed its callback") }
  if err := tt.Click(%q); err != nil { t.Fatal(err) }
  tt.Advance(time.Second)
- if model.Open { t.Fatal("copied disclosure did not fold") }
+ if model.Open.Peek() { t.Fatal("copied disclosure did not fold") }
 }
 `, number, expandableCardSource(index, &d, locale), locale, flatCardCopy(locale, "Refresh"), flatCardTitle(locale, long))
 				name := fmt.Sprintf("flat_copy_%02d_test.go", number)
@@ -146,7 +154,7 @@ func TestFlatSectionsGallerySourceAndMountIsolation(t *testing.T) {
 		d := expandableCardDemo{}
 		d.init(index)
 		before := expandableCardSource(index, &d, "en")
-		d.Long = true
+		d.Long.Set(true)
 		after := expandableCardSource(index, &d, "en")
 		if before == after || !strings.Contains(after, "Flat: true") || !strings.Contains(after, flatCardTitle("en", true)) {
 			t.Fatal("source does not match long-title flat configuration")
@@ -156,9 +164,10 @@ func TestFlatSectionsGallerySourceAndMountIsolation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ExpandableCard-07")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	mustClick(t, tt, flatCardCopy("zh-Hans", "Refresh"))
-	if s.ExpandableCards.Forms[6].Version != 2 || s.ExpandableCards.Previews[6].Version > 1 || s.ExpandableCards.Forms[5].initialized {
+	s.ExpandableCards.Previews[6].init(6)
+	if s.ExpandableCards.Forms[6].Version.Peek() != 2 || s.ExpandableCards.Previews[6].Version.Peek() > 1 || s.ExpandableCards.Forms[5].Open != nil {
 		t.Fatal("detail refresh crossed form or preview identity")
 	}
 }

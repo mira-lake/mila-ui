@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
@@ -57,8 +58,14 @@ func workingStateRowMetrics(locale string, item workingStateRow) ([]working.Metr
 	}
 }
 
-func renderWorkingStateItem(c *ui.Context, item workingStateRow, width float32, last bool) {
-	c.Key(item.key)
+func (s *State) workingStateWide(width float32) func() bool {
+	read := s.previewWidth(width)
+	return func() bool { return read() >= 680 }
+}
+
+func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
+	c := ui.Current()
+	tok := theme.TokensOf()
 	ref := working.MetricsRef{Round: "4", Window: "working-state-" + item.key}
 	metrics, ids := workingStateRowMetrics(c.Locale(), item)
 	opts := working.BarOptions{
@@ -78,69 +85,65 @@ func renderWorkingStateItem(c *ui.Context, item workingStateRow, width float32, 
 		},
 	}
 	bar := func() {
-		box := ui.Column(c).MinWidth(0)
-		if width >= 680 {
-			box.Width(316).Shrink(0)
-		} else {
-			box.FillWidth()
-		}
-		box.Children(func() { working.WorkingBar(c, opts) })
+		ui.Column().Style(style.MinWidth(0), style.Dynamic(func() style.Attr {
+			if wide() {
+				return style.Of(style.Width(316), style.NoShrink(true))
+			}
+			return style.Width(style.Fill)
+		})).Children(func() { working.WorkingBar(opts) })
 	}
 	copyBlock := func() {
-		ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Text(c, stateCopy(c.Locale(), item.key)).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).SingleLine()
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+				ui.Text(stateCopy(c.Locale(), item.key)).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.FontWeight(600), style.SingleLine(true))
 				if item.code != "" {
-					ui.Text(c, item.code).FontSize(11).TextColor(c.Theme().TextMuted).SingleLine()
+					ui.Text(item.code).Style(style.FontSize(func() float32 { return tok.Get().Typography.Micro }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 				}
 			})
-			ui.Text(c, stateCopy(c.Locale(), item.key+"Meaning")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5)
-			ui.Text(c, stateCopy(c.Locale(), item.key+"Visual")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.45)
+			ui.Text(stateCopy(c.Locale(), item.key+"Meaning")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Body }), style.LineHeight(1.5))
+			ui.Text(stateCopy(c.Locale(), item.key+"Visual")).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.45))
 		})
 	}
-	row := ui.Column(c).FillWidth().MinWidth(0).Padding(10, 0)
+	row := ui.Column().Key(item.key).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 0))
 	if !last {
-		row.BorderWidth(0, 0, 1, 0).BorderColor(c.Theme().Border.Alpha(.55))
+		row.Style(style.BorderWidth(0, 0, 1, 0), style.BorderColor(style.Palette.Border.Alpha(.55)))
 	}
 	row.Children(func() {
-		if width >= 680 {
-			ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(16).Children(func() {
-				bar()
-				copyBlock()
-			})
-		} else {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(8).Children(func() {
-				bar()
-				copyBlock()
-			})
-		}
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Dynamic(func() style.Attr {
+			if wide() {
+				return style.Of(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(16))
+			}
+			return style.Of(style.Direction(style.Vertical), style.Align(style.Stretch), style.Gap(8))
+		})).Children(func() {
+			bar()
+			copyBlock()
+		})
 	})
 }
 
-func renderWorkingStateDirectory(c *ui.Context, width float32) {
-	ui.Column(c).FillWidth().MinWidth(0).Children(func() {
+func renderWorkingStateDirectory(wide func() bool) {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 		for i, item := range workingExecutionRows {
-			renderWorkingStateItem(c, item, width, i == len(workingExecutionRows)-1)
+			renderWorkingStateItem(item, wide, i == len(workingExecutionRows)-1)
 		}
 	})
 }
 
-func renderWorkingDefinitions(c *ui.Context) {
-	ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
+func renderWorkingDefinitions() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 		for _, item := range []workingStateRow{
 			workingExecutionRows[0], // Working
 			workingExecutionRows[2], // Waiting
 			workingExecutionRows[5], // Failed
 		} {
-			c.Key(item.key)
 			ref := working.MetricsRef{Round: "thumb", Window: "working-state-thumb-" + item.key}
-			working.WorkingBar(c, working.BarOptions{
+			working.WorkingBar(working.BarOptions{
 				Visible:         true,
 				Execution:       item.exec,
 				AnimateActivity: true,
 				ReduceMotion:    true,
 				MetricsOptions:  working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Terminal: item.terminal}},
-			})
+			}).Key(item.key)
 		}
 	})
 }
@@ -149,8 +152,8 @@ func (s *State) workingStateSections() documentDetail {
 	stages := []documentStage{{
 		ID:    "execution",
 		Title: stateCopy(s.locale, "Execution"),
-		Preview: func(c *ui.Context, width float32) {
-			renderWorkingStateDirectory(c, width)
+		Preview: func(width float32) {
+			renderWorkingStateDirectory(s.workingStateWide(width))
 		},
 	}}
 	if !s.Browser.ModuleStageOnly {
@@ -158,35 +161,54 @@ func (s *State) workingStateSections() documentDetail {
 			ID:          "connection",
 			Title:       stateCopy(s.locale, "Connection"),
 			DirectStage: true,
-			Preview: func(c *ui.Context, width float32) {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-					ui.Column(c).FillWidth().MinWidth(0).Padding(4, 14).Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border).Background(c.Theme().Surface.Mix(c.Theme().Background, .55)).Children(func() {
-						renderWorkingStateItem(c, workingStateRow{
+			Preview: func(width float32) {
+				c := ui.Current()
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+					tok := theme.TokensOf()
+					ui.Column().Style(
+						style.Width(style.Fill), style.MinWidth(0), style.Padding(4, 14),
+						style.Radius(func() float32 { return tok.Get().Radius.Panel }),
+						style.BorderWidth(1), style.BorderColor(style.Palette.Border),
+						style.Background(func() style.Color {
+							t := c.Theme()
+							return t.Surface.Mix(t.Background, .55)
+						}),
+					).Children(func() {
+						renderWorkingStateItem(workingStateRow{
 							key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
-						}, width, true)
+						}, s.workingStateWide(width), true)
 					})
-					descriptions.Descriptions(c, descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
+					descriptions.Descriptions(descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
 						{ID: "round", Label: stateCopy(c.Locale(), "Round"), Value: stateCopy(c.Locale(), "RoundMeaning"), Detail: stateCopy(c.Locale(), "RoundVisual")},
 					}})
 				})
 			},
-			Settings: func(c *ui.Context) {
-				button.Button(c, stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
-					s.Page, s.Mode = workingBarCatalogEntry(5).Index, ""
+			Settings: func() {
+				c := ui.Current()
+				button.Button(stateCopy(c.Locale(), "OpenExample"), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() {
+					s.openNavCatalogCode("Working-02")
 				})
 			},
 		})
 	}
 	return documentDetail{
 		Stages: stages,
-		Code:   "// Supply observed Execution; WorkingBar derives face, ink and wave cadence.\nworking.WorkingBar(c, working.BarOptions{\n    Visible:         true,\n    Execution:       observedExecution,\n    AnimateActivity: true,\n})",
+		Code: `// WorkingBar derives the face, ink and cadence from the observed execution.
+observedExecution := ui.NewSignal(working.ExecutionWorking)
+working.WorkingBar(func() working.BarOptions {
+    return working.BarOptions{
+        Visible:         true,
+        Execution:       observedExecution.Get(),
+        AnimateActivity: true,
+    }
+})`,
 	}
 }
 
 func workingStateCatalogEntry() CatalogEntry {
 	return CatalogEntry{Index: 250, ID: workingStateID, Name: stateCopy("zh-Hans", "Name"), ShortName: stateCopy("zh-Hans", "Name"), Purpose: stateCopy("zh-Hans", "Purpose"), NavigationGroup: "视觉标准", NavigationModule: "状态定义", Category: "反馈与状态", Topic: "working-state", Guide: "working", sourceFile: "working_state.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.workingStateSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.workingStateSections(), size.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.workingStateSections() },
 	}
 }

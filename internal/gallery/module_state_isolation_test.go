@@ -20,43 +20,60 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 		{
 			id: "breadcrumb-basic", settings: true,
 			edit: breadcrumbCopy(locale, "Disabled"), restore: breadcrumbCopy(locale, "Disabled"),
-			values:  func(s *State) (any, any) { return s.Breadcrumbs.Forms[0].Disabled, s.Breadcrumbs.Modules[0].Disabled },
+			values: func(s *State) (any, any) {
+				return s.Breadcrumbs.Forms[0].disabled().Peek(), s.Breadcrumbs.Modules[0].disabled().Peek()
+			},
 			initial: false, set: true,
 		},
 		{
 			id:   "checkbox-cards-icons",
 			edit: checkboxCardCopy(locale, "Desktop"), restore: checkboxCardCopy(locale, "Desktop"),
-			values:  func(s *State) (any, any) { return s.CheckboxCards.Forms[0].Desktop, s.CheckboxCards.Modules[0].Desktop },
+			values: func(s *State) (any, any) {
+				return s.CheckboxCards.Forms[0].Desktop.Peek(), s.CheckboxCards.Modules[0].Desktop.Peek()
+			},
 			initial: true, set: false,
 		},
 		{
 			id: "link-basic", settings: true,
 			edit: linkCopy(locale, "Underline"), restore: linkCopy(locale, "Underline"),
-			values:  func(s *State) (any, any) { return s.Links.Forms[0].Underline, s.Links.Modules[0].Underline },
+			values: func(s *State) (any, any) {
+				return s.Links.Forms[0].Underline.Peek(), s.Links.Modules[0].Underline.Peek()
+			},
 			initial: true, set: false,
 		},
 		{
 			id: "descriptions-icons", settings: true,
 			edit: metadataText(locale, "Narrow"), restore: metadataText(locale, "Narrow"),
-			values:  func(s *State) (any, any) { return s.Metadata.Forms[0].Narrow, s.Metadata.Modules[0].Narrow },
+			values: func(s *State) (any, any) {
+				return s.Metadata.Forms[0].Narrow.Peek(), s.Metadata.Modules[0].Narrow.Peek()
+			},
 			initial: false, set: true,
 		},
 		{
 			id:   "notification-collapsible",
 			edit: noticeCopy(locale, "FoldedAnchorBottom"), restore: noticeCopy(locale, "FoldedAnchorTop"),
-			values:  func(s *State) (any, any) { return s.NoticeFamily.Forms[6].topEnd, s.NoticeFamily.Modules[6].topEnd },
+			values: func(s *State) (any, any) {
+				form, module := &s.NoticeFamily.Forms[6], &s.NoticeFamily.Modules[6]
+				form.init()
+				module.init()
+				return form.topEnd.Peek(), module.topEnd.Peek()
+			},
 			initial: false, set: true,
 		},
 		{
 			id:   "radio-cards-basic",
 			edit: radioCopy(locale, "Compact"), restore: radioCopy(locale, "Balanced"),
-			values:  func(s *State) (any, any) { return s.RadioCards.Forms[0].Selected, s.RadioCards.Modules[0].Selected },
+			values: func(s *State) (any, any) {
+				return s.RadioCards.Forms[0].Selected.Peek(), s.RadioCards.Modules[0].Selected.Peek()
+			},
 			initial: "balanced", set: "compact",
 		},
 		{
 			id:   "segmented-basic",
 			edit: segmentedCopy(locale, "Month"), restore: segmentedCopy(locale, "Week"),
-			values:  func(s *State) (any, any) { return s.Segmented.Forms[0].Selected, s.Segmented.Modules[0].Selected },
+			values: func(s *State) (any, any) {
+				return s.Segmented.Forms[0].Selected.Peek(), s.Segmented.Modules[0].Selected.Peek()
+			},
 			initial: "week", set: "month",
 		},
 		{
@@ -70,7 +87,9 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 		{
 			id:   "toggle-group-formatting",
 			edit: toggleGroupCopy(locale, "Bold"), restore: toggleGroupCopy(locale, "Bold"),
-			values:  func(s *State) (any, any) { return s.ToggleGroup.Forms[0].Bold, s.ToggleGroup.Modules[0].Bold },
+			values: func(s *State) (any, any) {
+				return s.ToggleGroup.Forms[0].Bold.Peek(), s.ToggleGroup.Modules[0].Bold.Peek()
+			},
 			initial: true, set: false,
 		},
 	}
@@ -83,21 +102,17 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			s := New()
 			defer s.Close()
 			s.locale = locale
-			module := false
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			module := ui.NewSignal(false)
+			tt := newGalleryTester(t, func() {
 				render := func() {
 					stage := entry.sections(s).Stages[0]
 					if tc.settings {
-						stage.Settings(c)
+						stage.Settings()
 					} else {
-						stage.Preview(c, 1000)
+						stage.Preview(1000)
 					}
 				}
-				if module {
-					s.withModuleStage(entry.Index, render)
-				} else {
-					s.withDocPage(entry.Index, render)
-				}
+				ui.Show(module.Get, func() { s.withModuleStage(entry.Index, render) }, func() { s.withDocPage(entry.Index, render) })
 			}, 1100, 600, reducedMotionTesterOptions)
 			tt.SetLocale(locale)
 
@@ -111,7 +126,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			mustClick(t, tt, tc.edit)
 			check(tc.set, tc.initial)
 
-			module = true
+			module.Set(true)
 			tt.Frame()
 			mustClick(t, tt, tc.edit)
 			check(tc.set, tc.set)
@@ -120,7 +135,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			mustClick(t, tt, tc.edit)
 			check(tc.set, tc.set)
 
-			module = false
+			module.Set(false)
 			tt.Frame()
 			mustClick(t, tt, tc.restore)
 			check(tc.initial, tc.set)
@@ -135,23 +150,31 @@ func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.locale = locale
-	renderPreview := true
-	module := false
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		if renderPreview {
-			s.browserPreview(c, entry)
-			return
-		}
-		stage := func() { entry.sections(s).Stages[0].Preview(c, 900) }
-		if module {
-			s.withModuleStage(entry.Index, stage)
-		} else {
-			stage()
-		}
+	const (
+		catalogPreview = iota
+		detailStage
+		moduleStage
+	)
+	current := ui.NewSignal(catalogPreview)
+	tt := newGalleryTester(t, func() {
+		ui.DynamicOn(current.Get, func(which int) {
+			stage := func() { entry.sections(s).Stages[0].Preview(900) }
+			switch which {
+			case catalogPreview:
+				s.browserPreview(entry)
+			case moduleStage:
+				s.withModuleStage(entry.Index, stage)
+			case detailStage:
+				s.withDocPage(entry.Index, stage)
+			}
+		})
 	}, 1000, 600, reducedMotionTesterOptions)
 	tt.SetLocale(locale)
 
 	form, overview, preview := &s.NoticeFamily.Forms[index], &s.NoticeFamily.Modules[index], &s.NoticeFamily.Previews[index]
+	form.init()
+	overview.init()
+	preview.init()
 	toggle := func(topEnd bool) {
 		t.Helper()
 		label := "FoldedAnchorBottom"
@@ -159,48 +182,48 @@ func TestNotificationCatalogPreviewIsolatesStageState(t *testing.T) {
 			label = "FoldedAnchorTop"
 		}
 		mustClick(t, tt, noticeCopy(locale, label))
-		if s.NoticeFamily.TopEnd == topEnd {
+		if s.NoticeFamily.TopEnd.Peek() == topEnd {
 			t.Fatal("placement did not update the shared viewport")
 		}
 	}
-	detailCode := entry.sections(s).Code
+	detailCode := entry.sections(s).resolveCode()
 	toggle(false)
 	mustClick(t, tt, noticeCopy(locale, "FoldedArrival"))
 	mustClick(t, tt, noticeCopy(locale, "FoldedSyncStart"))
-	if !preview.topEnd || preview.arrivals != 1 || !preview.syncReady || form.topEnd || overview.topEnd ||
-		form.arrivals != 0 || overview.arrivals != 0 || form.syncReady || overview.syncReady {
+	if !preview.topEnd.Peek() || preview.arrivals != 1 || !preview.syncReady.Peek() || form.topEnd.Peek() || overview.topEnd.Peek() ||
+		form.arrivals != 0 || overview.arrivals != 0 || form.syncReady.Peek() || overview.syncReady.Peek() {
 		t.Fatal("catalog preview edit crossed stage owners")
 	}
-	if got := entry.sections(s).Code; got != detailCode {
+	if got := entry.sections(s).resolveCode(); got != detailCode {
 		t.Fatal("catalog preview placement changed detail code")
 	}
 
-	renderPreview = false
+	current.Set(detailStage)
 	tt.Frame()
 	toggle(false)
-	if got := entry.sections(s).Code; !strings.Contains(got, "Placement: notification.NotificationTopEnd") {
+	if got := entry.sections(s).resolveCode(); !strings.Contains(got, "Placement: notification.NotificationTopEnd") {
 		t.Fatal("detail placement did not update generated code")
 	}
-	module = true
+	current.Set(moduleStage)
 	tt.Frame()
 	toggle(false)
 
-	renderPreview = true
+	current.Set(catalogPreview)
 	tt.Frame()
 	toggle(true)
-	if preview.topEnd || !form.topEnd || !overview.topEnd {
+	if preview.topEnd.Peek() || !form.topEnd.Peek() || !overview.topEnd.Peek() {
 		t.Fatal("catalog preview placement edit changed detail or module placement")
 	}
 
 	toggle(false)
 
-	renderPreview = false
+	current.Set(moduleStage)
 	tt.Frame()
 	toggle(true)
-	module = false
+	current.Set(detailStage)
 	tt.Frame()
 	toggle(true)
-	if !preview.topEnd || form.topEnd || overview.topEnd || preview.arrivals != 1 || !preview.syncReady {
+	if !preview.topEnd.Peek() || form.topEnd.Peek() || overview.topEnd.Peek() || preview.arrivals != 1 || !preview.syncReady.Peek() {
 		t.Fatal("detail or module edit changed catalog preview state")
 	}
 }

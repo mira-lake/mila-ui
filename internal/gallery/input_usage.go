@@ -31,17 +31,17 @@ func inputOptionCode(id string, d *inputExample, lang ...string) string {
 		b.WriteString("    Appearance: input.Underlined,\n")
 	}
 	if id == "custom-edge" {
-		b.WriteString("    BorderColor: &edge,\n")
+		b.WriteString("    BorderColorFunc: func() style.Color { return tokens.Get().Brand.Primary.Alpha(.6) },\n")
 	}
 	if id == "password-outside" {
-		b.WriteString("    Password: !visible,\n")
+		b.WriteString("    PasswordFunc: func() bool { return !visible.Get() },\n")
 	} else if o.Password {
 		b.WriteString("    Password: true,\n")
 	}
 	if o.Reveal != nil {
-		b.WriteString("    Reveal: &visible,\n")
+		b.WriteString("    Reveal: reveal,\n")
 	}
-	fmt.Fprintf(&b, "    Disabled: %t, ReadOnly: %t, Invalid: %t,\n", o.Disabled, o.ReadOnly, o.Invalid)
+	fmt.Fprintf(&b, "    Disabled: %t, ReadOnly: %t, Invalid: %t,\n", o.Disabled || d.Disabled.Get(), d.ReadOnly.Get(), d.Invalid.Get())
 	b.WriteString("}")
 	return b.String()
 }
@@ -53,25 +53,27 @@ func inputCode(id string, d *inputExample, lang ...string) string {
 	language := exampleLocale(lang)
 	options := inputOptionCode(id, d, language)
 	nestedOptions := strings.ReplaceAll(options, "\n", "\n    ")
-	prefix := "// value and flags belong to the retained host model.\nc.Key(\"" + id + "\")\n"
+	name := strings.ReplaceAll(id, "-", "") + "Value"
+	prefix := fmt.Sprintf("%s := ui.NewSignal(%q)\n", name, initialInputValue(id))
 	switch id {
 	case "segments":
-		return fmt.Sprintf(`// area and phone are independent persistent strings.
-c.Key("phone-group")
-input.InputGroup(c, %q, []input.InputSegment{
-    {ID: "area", Value: &area, Width: 88, Options: input.Options{
+		return fmt.Sprintf(`area, phone := ui.NewSignal("0571"), ui.NewSignal("26888888")
+input.InputGroup(%q, []input.InputSegment{
+    {ID: "area", Value: area, Width: 88, Options: input.Options{
         Label: %q, Placeholder: %q, Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
-    {ID: "phone", Value: &phone, Options: input.Options{
+    {ID: "phone", Value: phone, Options: input.Options{
         Label: %q, Placeholder: %q, Disabled: %t, ReadOnly: %t, Invalid: %t,
     }},
 })`, galleryText(language, "renderInputExample09"),
-			galleryText(language, "renderInputExample10"), galleryText(language, "renderInputExample11"), d.Disabled, d.ReadOnly, d.Invalid,
-			galleryText(language, "renderInputExample12"), galleryText(language, "renderInputExample13"), d.Disabled, d.ReadOnly, d.Invalid)
+			galleryText(language, "renderInputExample10"), galleryText(language, "renderInputExample11"), d.Disabled.Get(), d.ReadOnly.Get(), d.Invalid.Get(),
+			galleryText(language, "renderInputExample12"), galleryText(language, "renderInputExample13"), d.Disabled.Get(), d.ReadOnly.Get(), d.Invalid.Get())
 	case "select":
-		return prefix + fmt.Sprintf(`input.SelectInput(c, &province, %#v, &address,
+		return fmt.Sprintf(`choices := %#v
+province, address := ui.NewSignal(choices[0]), ui.NewSignal(%q)
+input.SelectInput(province, choices, address,
     input.SelectInputOptions{SelectLabel: %q, Input: %s})`,
-			inputProvinces(language), galleryText(language, "renderInputExample14"), nestedOptions)
+			inputProvinces(language), galleryText(language, "inputAddressInitial"), galleryText(language, "renderInputExample14"), nestedOptions)
 	case "action-text", "action-prefix", "loading-icon", "loading-text":
 		action, iconOnly, progress := galleryText(language, "renderInputExample15"), false, false
 		icon := ""
@@ -88,12 +90,23 @@ input.InputGroup(c, %q, []input.InputSegment{
 		if id == "action-prefix" {
 			variant = "button.Neutral"
 		}
-		return prefix + fmt.Sprintf(`input.ActionInput(c, &value, input.ActionInputOptions{
+		submit := fmt.Sprintf("%sSubmitted.Set(text)", name)
+		feedback := fmt.Sprintf("ui.Text(%sSubmitted).Role(ui.RoleStatus)", name)
+		if progress {
+			submit += fmt.Sprintf("\n        %sBusy.Set(true)", name)
+			feedback += fmt.Sprintf("\ncheckbox.Checkbox(%sBusy, checkbox.Options{Label: %q})", name, galleryText(language, "inputSections03"))
+		}
+		return prefix + fmt.Sprintf(`%sBusy := ui.NewSignal(%t)
+%sSubmitted := ui.NewSignal("")
+input.ActionInput(%s, input.ActionInputOptions{
     Input: %s,
     Action: %q, Variant: %s,
-%s    IconOnly: %t, Progress: %t, Busy: busy,
-    Submit: start, // func(string): owns the submitted snapshot and real work
-})`, nestedOptions, action, variant, icon, iconOnly, progress)
+%s    IconOnly: %t, Progress: %t, BusyFunc: %sBusy.Get,
+    OnSubmit: func(text string) {
+        %s
+    },
+})
+%s`, name, d.Busy.Get(), name, name, nestedOptions, action, variant, icon, iconOnly, progress, name, submit, feedback)
 	case "code-digits", "code-uppercase":
 		label := galleryText(language, "renderInputExample20")
 		varName, keyName := "digitCode", "verification-code-digits"
@@ -101,60 +114,64 @@ input.InputGroup(c, %q, []input.InputSegment{
 			label = galleryText(language, "renderInputExample21")
 			varName, keyName = "upperCode", "verification-code-uppercase"
 		}
-		return fmt.Sprintf(`// Initialize once outside the view: %s := input.NewCodeInput(6).
-c.Key(%q)
-input.CodeInput(c, %s, input.CodeInputOptions{
+		return fmt.Sprintf(`%s := input.NewCodeInput(6)
+input.CodeInput(%s, input.CodeInputOptions{
     Label: %q, Uppercase: %t,
     Disabled: %t, ReadOnly: %t,
-})
+}).Key(%q)
 // %s.Complete() checks slots; %s.Value() reads current text.
-// Completion does not perform verification or submit automatically.`, varName, keyName, varName, label, id == "code-uppercase", d.Disabled, d.ReadOnly, varName, varName)
+// Completion does not perform verification or submit automatically.`, varName, varName, label, id == "code-uppercase", d.Disabled.Get(), d.ReadOnly.Get(), keyName, varName, varName)
 	case "rolling":
-		return prefix + fmt.Sprintf(`input.NumberInput(c, &value, input.NumberOptions{
+		return prefix + fmt.Sprintf(`input.NumberInput(%s, input.NumberOptions{
     Label: %q, Prefix: "$", Min: "0.00", Max: "500.00", Step: "1.00",
     Scrub: true, Disabled: %t, ReadOnly: %t, ReduceMotion: %t,
-})`, galleryText(language, "inputSpecRollingLabel"), d.Disabled, d.ReadOnly, d.Reduced)
+})`, name, galleryText(language, "inputSpecRollingLabel"), d.Disabled.Get(), d.ReadOnly.Get(), d.Reduced.Get())
 	case "number", "decimal":
 		lo, hi, step, label := "0", "10", "1", galleryText(language, "renderInputExample23")
 		if id == "decimal" {
 			lo, hi, step, label = "0.00", "100.00", "0.05", galleryText(language, "renderInputExample24")
 		}
-		return prefix + fmt.Sprintf(`input.DecimalInput(c, &value, input.DecimalInputOptions{
+		return prefix + fmt.Sprintf(`input.DecimalInput(%s, input.DecimalInputOptions{
     Label: %q, Min: %q, Max: %q, Step: %q, Disabled: %t,
-})`, label, lo, hi, step, d.Disabled)
+})`, name, label, lo, hi, step, d.Disabled.Get())
 	case "label-help":
 		errorText := ""
-		if d.Invalid {
+		if d.Invalid.Get() {
 			errorText = galleryText(language, "renderInputExample01")
 		}
-		return prefix + fmt.Sprintf(`input.SettingRow(c, input.FieldOptions{
+		return prefix + fmt.Sprintf(`input.SettingRow(input.FieldOptions{
     Label: %q, Help: %q, Error: %q, Stacked: true,
 }, func() ui.Element {
-    return input.Input(c, &value, %s)
-})`, galleryText(language, "renderInputExample02"), galleryText(language, "renderInputExample03"), errorText, nestedOptions)
+    return input.Input(%s, %s).Element
+})`, galleryText(language, "renderInputExample02"), galleryText(language, "renderInputExample03"), errorText, name, nestedOptions)
 	case "tooltip":
-		return prefix + fmt.Sprintf(`input.Input(c, &value, %s).Tooltip(%q)`, options, galleryText(language, "renderInputExample04"))
+		return prefix + fmt.Sprintf(`input.Input(%s, %s).Tooltip(%q)`, name, options, galleryText(language, "renderInputExample04"))
 	case "password", "password-disabled":
-		return prefix + `input.PasswordInput(c, &value, ` + options + `)`
+		if id == "password" {
+			prefix += "reveal := ui.NewSignal(false)\n"
+		}
+		return prefix + "input.PasswordInput(" + name + ", " + options + ")"
 	case "password-outside":
-		return prefix + fmt.Sprintf(`ui.Row(c).FillWidth().Gap(8).Children(func() {
-    ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-        input.Input(c, &value, %s)
+		return prefix + fmt.Sprintf(`visible := ui.NewSignal(false)
+ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+    ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+        input.Input(%s, %s)
     })
-    label := %q
-    if visible { label = %q }
-    button.Button(c, label, button.Options{
-        Style: button.Style{Disabled: disabled},
-    }).OnClick(func() { visible = !visible })
-}) // The next build's Password flag follows visible; editor identity is stable.`, options,
-			galleryText(language, "renderInputExample05"), galleryText(language, "renderInputExample06"))
+    button.Button(func() string {
+        if visible.Get() { return %q }
+        return %q
+    }, button.Options{
+        Style: button.Style{Disabled: %t},
+    }).OnClick(func() { visible.Set(!visible.Peek()) })
+})`, name, options,
+			galleryText(language, "renderInputExample06"), galleryText(language, "renderInputExample05"), d.Disabled.Get())
 	case "custom-edge":
-		return "edge := theme.TokensOf(c).Brand.Primary.Alpha(.6)\n" + prefix + `input.Input(c, &value, ` + options + `)`
+		return "tokens := theme.TokensOf()\n" + prefix + `input.Input(` + name + `, ` + options + `)`
 	case "textarea":
-		return prefix + fmt.Sprintf(`input.StyleInput(c, ui.TextArea(c, &value)).Height(100).
-    Label(%q).Placeholder(%q).
-    Disabled(%t).ReadOnly(%t).Invalid(%t)`, galleryText(language, "renderInputExample07"), galleryText(language, "renderInputExample08"), d.Disabled, d.ReadOnly, d.Invalid)
+		return prefix + fmt.Sprintf(`input.StyleInput(ui.TextArea(%s)).
+    Placeholder(%q).ReadOnly(%t).Style(style.Height(100)).
+    Label(%q).Disabled(%t).Invalid(%t)`, name, galleryText(language, "renderInputExample08"), d.ReadOnly.Get(), galleryText(language, "renderInputExample07"), d.Disabled.Get(), d.Invalid.Get())
 	default:
-		return prefix + `input.Input(c, &value, ` + options + `)`
+		return prefix + `input.Input(` + name + `, ` + options + `)`
 	}
 }

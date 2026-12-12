@@ -41,8 +41,8 @@ func focusGalleryEditor(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatalf("missing native editor %q", label)
 	}
-	tt.Press(a.Bounds.X+80, a.Bounds.Y+20)
-	tt.Release(a.Bounds.X+80, a.Bounds.Y+20)
+	tt.Press(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 20}, 0)
+	tt.Release(ui.Point{X: a.Bounds.X + 80, Y: a.Bounds.Y + 20})
 }
 func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 	// The custom completion form is taught before languages, themes and document workflows.
@@ -60,13 +60,13 @@ func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 1050)
+					tt := newGalleryTester(t, s.View, float32(width), 1050)
 					if !tt.HasText(code) {
 						t.Fatal("missing stable editor identity")
 					}
 					// Target the editor rather than the wide shell's search input.
 					d := s.CodeEditors.Forms[index]
-					label := codeBlockFilename(d.Language)
+					label := codeBlockFilename(d.Language.Get())
 					switch index {
 					case 7:
 						label = "playground.go"
@@ -87,7 +87,7 @@ func TestCodeEditorGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 }
 func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	d := newCodeEditorDemo(5)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 5, d) }, 620, 480)
+	tt := newGalleryTester(t, func() { renderCodeEditor(5, d) }, 620, 480)
 	// Native command through the same state is also used by the demo settings.
 	focusGalleryEditor(t, tt, "report.tsx")
 	d.Views[0].Select(15, 19)
@@ -101,7 +101,7 @@ func TestCodeEditorGalleryNativeMultiCursorAndDocumentReturn(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-10")
-	tt = ui.NewTester(s.View, 1440, 1000)
+	tt = newGalleryTester(t, s.View, 1440, 1000)
 	d = s.CodeEditors.Forms[8]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -140,7 +140,7 @@ func TestCodeEditorDocumentsTabFocusRestoreAndModifiedIndicator(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-10")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	tt.SetLocale("en")
 	d := s.CodeEditors.Forms[8]
 
@@ -188,7 +188,7 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-12")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -203,13 +203,13 @@ func TestCodeEditorGallerySaveNewerTypingFailureAndUnknown(t *testing.T) {
 	if d.Document.Disk.Text != frozen.Text || !strings.Contains(frozen.Text, "\r\n") || !d.Document.Dirty() || !d.Views[0].Buffer.CanUndo() {
 		t.Fatal("receipt replaced newer typing, undo, or CRLF original")
 	}
-	d.Outcome = "failed"
+	d.Outcome.Set("failed")
 	tt.Click("保存编辑内容")
 	tt.Advance(time.Second)
 	if d.Document.Feedback != status.SaveFailed || !d.Document.Dirty() {
 		t.Fatal("failed save discarded current draft")
 	}
-	d.Outcome = "unknown"
+	d.Outcome.Set("unknown")
 	tt.Click("保存编辑内容")
 	tt.Advance(time.Second)
 	token, ok := d.Document.PendingSave()
@@ -236,7 +236,7 @@ func TestCodeEditorGallerySaveSettlesAfterLeavingDetail(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-12")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -261,7 +261,7 @@ func TestCodeEditorGallerySaveSettlesAfterLeavingDetail(t *testing.T) {
 }
 func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 	d := newCodeEditorDemo(12)
-	tt := ui.NewTester(func(c *ui.Context) { renderCodeEditor(c, 12, d) }, 620, 480)
+	tt := newGalleryTester(t, func() { renderCodeEditor(12, d) }, 620, 480)
 	focusGalleryEditor(t, tt, "greet.go")
 	d.Views[0].Select(0, 0)
 	tt.Frame()
@@ -278,7 +278,7 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-13")
-	tt = ui.NewTester(s.View, 1440, 1000)
+	tt = newGalleryTester(t, s.View, 1440, 1000)
 	d = s.CodeEditors.Forms[11]
 	focusGalleryEditor(t, tt, "report.tsx")
 	tt.Key(ui.Ctrl, ui.KeyEnd)
@@ -295,7 +295,8 @@ func TestCodeEditorGalleryCompletionAndLargeNativeEnd(t *testing.T) {
 func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
 	d := newCodeEditorDemo(7)
 	first := codeEditorUsage(7, d)
-	d.Style, d.ColorMode = "catppuccin", "dark"
+	d.Style.Set("catppuccin")
+	d.ColorMode.Set("dark")
 	d.Views[0].SoftWrap = true
 	after := codeEditorUsage(7, d)
 	if first == after || !strings.Contains(after, "CodeStyleCatppuccin") || !strings.Contains(after, "CodeColorDark") || !strings.Contains(after, "SoftWrap: true") || codeEditorUsage(7, d) != after {
@@ -305,9 +306,10 @@ func TestCodeEditorUsageTracksSettingsAndCache(t *testing.T) {
 
 func TestCodeEditorNativePanelsAndModule(t *testing.T) {
 	d := newCodeEditorDemo(4)
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		renderCodeEditor(c, 4, d)
+		renderCodeEditor(4, d)
 	}, 300, 480)
 	if err := tt.Click("查找与替换"); err != nil {
 		t.Fatal(err)
@@ -327,16 +329,17 @@ func TestCodeEditorNativePanelsAndModule(t *testing.T) {
 	tt.Frame()
 	saveEditorImage(t, tt, "narrow-native-folded")
 	// Reusing the same native state under a different code palette retains its draft.
-	d.Style, d.ColorMode = "catppuccin", "light"
+	d.Style.Set("catppuccin")
+	d.ColorMode.Set("light")
 	tt.Frame()
 	saveEditorImage(t, tt, "narrow-native-local-light-palette")
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/code-editor")
-	tt = ui.NewTester(s.View, 1440, 1050)
-	if d := s.moduleDocumentState(s.Browser.Module); d.Scroll.Y != 0 {
-		t.Fatalf("document tabs scrolled the module past its first form: %v", d.Scroll.Y)
+	tt = newGalleryTester(t, s.View, 1440, 1050)
+	if d := s.moduleDocumentState(s.Browser.Module); d.Scroll.Y() != 0 {
+		t.Fatalf("document tabs scrolled the module past its first form: %v", d.Scroll.Y())
 	}
 	_, settingsShown := tt.Find(galleryText("zh-Hans", "documentExample01"))
 	if !tt.HasText("Basic Code Editor") || settingsShown || tt.HasText("组件合同") {
@@ -349,10 +352,11 @@ func TestCodeEditorToolbarToggleNativeRenders(t *testing.T) {
 	for _, width := range []int{390, 720} {
 		for _, dark := range []bool{false, true} {
 			d := newCodeEditorDemo(4)
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				renderCodeEditor(c, 4, d)
-			}, width, 480)
+				renderCodeEditor(4, d)
+			}, float32(width), 480)
 			for i, panel := range []struct{ button, field string }{
 				{"查找代码", "查找内容"}, {"查找与替换", "替换内容"}, {"跳转到行", "共 10 行"},
 			} {
@@ -381,7 +385,7 @@ func TestCodeEditorDetailToModuleNavigationKeepsOriginalDraft(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-01")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	detail := s.CodeEditors.Forms[0]
 	focusGalleryEditor(t, tt, "greet.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -431,7 +435,7 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-12")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	detail := s.CodeEditors.Forms[10]
 	focusGalleryEditor(t, tt, "main.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -444,7 +448,7 @@ func TestCodeEditorDetailSaveReceiptStaysWithOriginalOwnerAfterModuleNavigation(
 	}
 	token := detail.Pending.Token
 	mustClick(t, tt, navigationText("zh-Hans", "代码编辑器"))
-	s.activeContentsState().Pending = codeEditorIDs[10]
+	s.activeContentsState().jump(codeEditorIDs[10])
 	tt.Frame()
 	module := s.CodeEditors.Modules[10]
 	if module == nil {
@@ -464,7 +468,7 @@ func BenchmarkCodeEditorGalleryLargeRebuild(b *testing.B) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/CodeEditor-13")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(b, s.View, 1440, 1000)
 	d := s.CodeEditors.Forms[11]
 	d.Views[0].Buffer.Edit(editor.Edit{Text: "// edited\n"})
 	tt.Frame()
@@ -480,7 +484,7 @@ func TestCodeEditorDocumentMessagesFollowWindowLocale(t *testing.T) {
 	defer page.Close()
 	page.ComponentsOnly = true
 	page.RestoreBrowserLocation("#components/CodeEditor-12")
-	tt := ui.NewTester(page.View, 1440, 1000)
+	tt := newGalleryTester(t, page.View, 1440, 1000)
 	d := page.CodeEditors.Forms[10].Document
 	d.Editor.Buffer.Set("draft")
 	save, ok := d.BeginSave()
@@ -521,8 +525,130 @@ func TestCodeEditorDocumentMessagesFollowWindowLocale(t *testing.T) {
 		t.Fatal("receipt rejected")
 	}
 	d.Mode, d.ReadOnlyReason, d.LocationFeedback = "Custom mode", "", "Custom location"
+	d.Refresh()
 	tt.SetLocale("en")
 	if !tt.HasText(receipt) || !tt.HasText("Custom mode") || !tt.HasText("Custom location") || tt.HasText("This file is read-only.") || d.Editable() {
 		t.Fatal(tt.Texts())
+	}
+}
+
+func TestCodeEditorSaveTimerVisibilityAndClose(t *testing.T) {
+	var family codeEditorFamily
+	defer family.close()
+	tt := newGalleryTester(t, func() { renderCodeEditor(10, family.form(10, false)) }, 760, 480)
+	d := family.form(10, false)
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("first draft")
+	mustClick(t, tt, "保存编辑内容")
+	if d.Pending == nil || tt.Timers() == 0 {
+		t.Fatal("save did not schedule a receipt")
+	}
+	token := d.Pending.Token
+	d.Outcome.Set("failed")
+	tt.SetWindowHidden(true)
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden window retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if d.Pending == nil || d.Pending.Token != token || d.Document.Feedback != status.Saving {
+		t.Fatal("hidden window settled or replaced the original save")
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if d.Pending != nil || d.Document.Feedback != status.Confirmed || d.Document.Disk.Text != token.Text {
+		t.Fatal("showing the window lost the frozen outcome")
+	}
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Type("second draft")
+	mustClick(t, tt, "保存编辑内容")
+	if d.Pending == nil {
+		t.Fatal("second save did not start")
+	}
+	late := d.Pending.Token
+	family.close()
+	if tt.Timers() != 0 {
+		t.Fatalf("closed file retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if d.Document.Disk.Text != token.Text || d.Document.ApplySave(late, codeeditor.FileSaveReply{State: status.Confirmed, Version: "late"}) {
+		t.Fatal("closed owner accepted a late reply")
+	}
+}
+
+func TestCodeEditorToolbarUsageBinding(t *testing.T) {
+	d := newCodeEditorDemo(7)
+	var snippet string
+	tt := newGalleryTester(t, func() {
+		renderCodeEditor(7, d)
+		ui.Watch(func() string { return codeEditorUsage(7, d) }, func(v, _ string) { snippet = v })
+	}, 750, 500)
+	focusGalleryEditor(t, tt, "playground.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("draft")
+	tt.Key(ui.Shift, ui.KeyHome)
+	view := d.Views[0]
+	selection := view.Selection()
+	d.Language.Set("python")
+	tt.Frame()
+	if !tt.Focused("playground.go") || view.Selection() != selection || !strings.Contains(snippet, "python") {
+		t.Fatal("changing language lost focus, selection or the copied language")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if view.Buffer.String() != codeBlockSamples["go"] {
+		t.Fatal("changing language lost undo history")
+	}
+	// Change wrap outside the toolbar, then return to its initial value there.
+	d.wrap.Set(true)
+	view.SoftWrap = true
+	view.Refresh()
+	d.revision.Set(d.revision.Peek() + 1)
+	tt.Frame()
+	if !strings.Contains(snippet, "SoftWrap: true") {
+		t.Fatal("external wrap change missing from copied code")
+	}
+	mustClick(t, tt, codeBlockCopy("zh-Hans", "Wrap"))
+	tt.Frame()
+	if d.wrap.Get() || !strings.Contains(snippet, "SoftWrap: false") {
+		t.Fatal("toolbar did not update the wrap setting and copied code")
+	}
+	mustClick(t, tt, codeBlockCopy("zh-Hans", "Numbers"))
+	tt.Frame()
+	if !strings.Contains(snippet, "LineNumbersOff") {
+		t.Fatal("line number setting missing from copied code")
+	}
+}
+
+func TestCodeEditorOffPageSaveFollowsWindowVisibility(t *testing.T) {
+	var family codeEditorFamily
+	defer family.close()
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		family.watchSaveVisibility()
+		ui.Show(visible.Get, func() { renderCodeEditor(10, family.form(10, false)) })
+	}, 760, 480)
+	d := family.form(10, false)
+	focusGalleryEditor(t, tt, "main.go")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("background receipt")
+	mustClick(t, tt, "保存编辑内容")
+	if d.Pending == nil {
+		t.Fatal("missing file save")
+	}
+	token := d.Pending.Token
+	visible.Set(false)
+	tt.Frame()
+	tt.SetWindowHidden(true)
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden window retained %d off-page timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if d.Pending == nil || d.Pending.Token != token || d.Document.Feedback != status.Saving {
+		t.Fatal("hidden off-page file accepted the receipt")
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if d.Pending != nil || d.Document.Disk.Text != token.Text || d.Document.Feedback != status.Confirmed || tt.Timers() != 0 {
+		t.Fatal("off-page file did not settle once the window returned")
 	}
 }

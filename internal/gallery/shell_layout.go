@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	uibutton "github.com/mira-lake/mila-ui/ui/button"
@@ -31,15 +32,27 @@ const (
 )
 
 type codeLayoutDemo struct {
-	Navigation, Tool             float32
-	NavigationClosed, ToolClosed bool
-	CardsClosed, CompactCards    bool
-	DragCollapse                 bool
-	NarrowPane                   split.WorkbenchPane
-	ToolID                       int
+	Navigation, Tool             *ui.Signal[float32]
+	NavigationClosed, ToolClosed *ui.Signal[bool]
+	CardsClosed, CompactCards    *ui.Signal[bool]
+	DragCollapse                 *ui.Signal[bool]
+	NarrowPane                   *ui.Signal[split.WorkbenchPane]
+	ToolID                       *ui.Signal[int]
 }
 
-func shellDemoLeftWingSurface(tok theme.Tokens) ui.Color {
+func (d *codeLayoutDemo) reset() {
+	d.Navigation.Set(280)
+	d.Tool.Set(340)
+	d.NavigationClosed.Set(false)
+	d.ToolClosed.Set(false)
+	d.CardsClosed.Set(false)
+	d.CompactCards.Set(false)
+	d.DragCollapse.Set(false)
+	d.NarrowPane.Set(split.WorkbenchConversation)
+	d.ToolID.Set(0)
+}
+
+func shellDemoLeftWingSurface(tok theme.Tokens) style.Color {
 	switch tok.Mode {
 	case theme.AppearanceBlack:
 		return tok.Surface.Canvas
@@ -50,79 +63,74 @@ func shellDemoLeftWingSurface(tok theme.Tokens) ui.Color {
 	}
 }
 
-func shellDemoSeamColor(tok theme.Tokens) ui.Color {
+func shellDemoSeamColor(tok theme.Tokens) style.Color {
 	if tok.Mode == theme.AppearanceLight {
 		return tok.Border.Subtle
 	}
 	return tok.Border.Hairline
 }
 
-func renderCodeLayout(c *ui.Context, d *codeLayoutDemo, width float32) {
-	renderShellPlatformLayout(c, shellPlatformWindows, d, width)
+func renderWindowShell(platform shellPlatform, d *codeLayoutDemo) {
+	size := ui.Current().Size()
+	renderShellPlatformLayout(platform, d, func() float32 { return size.Get().Width })
 }
 
-func renderShellPlatformLayout(c *ui.Context, platform shellPlatform, d *codeLayoutDemo, width float32) {
-	compact := width < 760
-	pane := split.WorkbenchAll
-	if compact {
-		pane = d.NarrowPane
-		if pane == split.WorkbenchAll {
-			pane = split.WorkbenchConversation
+func renderShellPlatformLayout(platform shellPlatform, d *codeLayoutDemo, width func() float32) {
+	c := ui.Current()
+	compact := func() bool { return width() < 760 }
+	pane := func() split.WorkbenchPane {
+		if compact() {
+			return d.NarrowPane.Get()
 		}
+		return split.WorkbenchAll
 	}
-	tok := theme.TokensOf(c)
-	leftBg := shellDemoLeftWingSurface(tok)
-	canvasBg := tok.Surface.Canvas
-	seam := shellDemoSeamColor(tok)
+	tokens := theme.TokensOf()
+	leftBg := func() style.Color { return shellDemoLeftWingSurface(*tokens.Get()) }
+	canvasBg := func() style.Color { return tokens.Get().Surface.Canvas }
+	seam := func() style.Color { return shellDemoSeamColor(*tokens.Get()) }
+	caption := style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+	})
 	quiet := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Small}
 	compactBtn := uibutton.Style{Variant: uibutton.Quiet, Size: uibutton.Compact}
 
-	var navMin, navMax, convMin, toolMin float32
-	if !compact {
-		// Reserve safe pane widths so A2/B1/C1 labels and header recovery
-		// controls stay readable and unclipped at extreme divider drags.
-		navMin = 120
-		convMin = 160
-		navMax = min(float32(420), max(navMin, width-52-240))
-		toolMin = 170
-	}
-
 	renderNavToggle := func(style uibutton.Style) {
-		c.Key("navigation")
-		uibutton.IconButton(c, layoutCopy(c.Locale(), "ToggleA"), icons.PanelLeft(), style).OnClick(func() {
-			if compact {
-				d.NarrowPane = split.WorkbenchNavigation
+		uibutton.IconButton(layoutCopy(c.Locale(), "ToggleA"), icons.PanelLeft(), style).OnClick(func() {
+			if compact() {
+				d.NarrowPane.Set(split.WorkbenchNavigation)
 			} else {
-				d.NavigationClosed = !d.NavigationClosed
+				d.NavigationClosed.Set(!d.NavigationClosed.Peek())
 			}
 		})
 	}
 
 	renderToolButtons := func(showSelected bool) {
-		ui.Row(c).Gap(4).Role(ui.RoleGroup).Label("C2").Children(func() {
+		ui.Row().Style(style.Gap(4)).Role(ui.RoleGroup).Label("C2").Children(func() {
 			for i, label := range []string{"01", "02"} {
-				c.Key(label)
 				style := quiet
-				style.Selected = showSelected && d.ToolID == i
-				uibutton.Button(c, label, uibutton.Options{Style: style}).OnClick(func() {
-					d.ToolID = i
-					d.ToolClosed = false
-					if compact {
-						d.NarrowPane = split.WorkbenchTool
+				if showSelected {
+					style.SelectedFunc = func() bool { return (!compact() || pane() == split.WorkbenchTool) && d.ToolID.Get() == i }
+				}
+				uibutton.Button(label, uibutton.Options{Style: style}).OnClick(func() {
+					d.ToolID.Set(i)
+					d.ToolClosed.Set(false)
+					if compact() {
+						d.NarrowPane.Set(split.WorkbenchTool)
 					}
 				})
 			}
 		})
-		c.Key("toggle-tool")
-		uibutton.IconButton(c, layoutCopy(c.Locale(), "ToggleC"), icons.PanelRight(), quiet).OnClick(func() {
-			if compact {
-				if d.NarrowPane == split.WorkbenchTool {
-					d.NarrowPane = split.WorkbenchConversation
+
+		uibutton.IconButton(layoutCopy(c.Locale(), "ToggleC"), icons.PanelRight(), quiet).OnClick(func() {
+			if compact() {
+				if d.NarrowPane.Peek() == split.WorkbenchTool {
+					d.NarrowPane.Set(split.WorkbenchConversation)
 				} else {
-					d.NarrowPane = split.WorkbenchTool
+					d.NarrowPane.Set(split.WorkbenchTool)
 				}
 			} else {
-				d.ToolClosed = !d.ToolClosed
+				d.ToolClosed.Set(!d.ToolClosed.Peek())
 			}
 		})
 	}
@@ -130,145 +138,136 @@ func renderShellPlatformLayout(c *ui.Context, platform shellPlatform, d *codeLay
 	var titleBarSlot func()
 	if platform != shellPlatformWeb {
 		titleBarSlot = func() {
-			ui.Row(c).Fill().MinWidth(0).AlignItems(ui.Center).Gap(6).Background(leftBg).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6), style.Background(leftBg)).Children(func() {
 				if platform == shellPlatformMac {
 					// Decorative indicator for native macOS traffic-light safe area.
-					ui.Row(c).Gap(6).Padding(0, 6, 0, 12).AlignItems(ui.Center).Shrink(0).AccessHidden(true).Children(func() {
-						ui.Box(c).Size(10, 10).Radius(tok.Radius.Pill).Background(tok.Status.Danger.Fill)
-						ui.Box(c).Size(10, 10).Radius(tok.Radius.Pill).Background(tok.Status.Warning.Fill)
-						ui.Box(c).Size(10, 10).Radius(tok.Radius.Pill).Background(tok.Status.Success.Fill)
+					ui.Row().Style(style.Gap(6), style.Padding(0, 6, 0, 12), style.Align(style.Center), style.NoShrink(true)).AccessHidden(true).Children(func() {
+						ui.Box().Style(style.Width(10), style.Height(10), style.Radius(func() float32 { return tokens.Get().Radius.Pill }), style.Background(func() style.Color { return tokens.Get().Status.Danger.Fill }))
+						ui.Box().Style(style.Width(10), style.Height(10), style.Radius(func() float32 { return tokens.Get().Radius.Pill }), style.Background(func() style.Color { return tokens.Get().Status.Warning.Fill }))
+						ui.Box().Style(style.Width(10), style.Height(10), style.Radius(func() float32 { return tokens.Get().Radius.Pill }), style.Background(func() style.Color { return tokens.Get().Status.Success.Fill }))
 					})
 					renderNavToggle(compactBtn)
 				} else {
-					ui.Box(c).Width(52).Shrink(0).Center().Children(func() {
+					ui.Box().Style(style.Width(52), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 						renderNavToggle(compactBtn)
 					})
 				}
-				ui.Text(c, "TitleBar").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
+				ui.Text("TitleBar").Style(caption, style.SingleLine(true))
 				// Embedded showcase uses a plain flex spacer (real window hosts call .DragWindow()).
-				ui.Box(c).Grow(1).MinWidth(0).FillHeight()
-				if platform == shellPlatformWindows && !compact {
-					c.Key("demo-win-controls")
-					split.WindowControls(c, split.WindowControlsOptions{})
+				ui.Box().Style(style.Grow(1), style.MinWidth(0), style.Height(style.Fill))
+				if platform == shellPlatformWindows {
+					ui.Show(func() bool { return !compact() }, func() {
+						split.WindowControls(split.WindowControlsOptions{})
+					})
 				}
 			})
 		}
 	}
 
-	var toolSwitchSlot func()
-	if compact {
-		toolSwitchSlot = func() {
-			ui.Row(c).Fill().MinWidth(0).Padding(0, 8, 0, 12).AlignItems(ui.Center).Gap(4).Background(canvasBg).Children(func() {
-				ui.Text(c, "C2").FontSize(tok.Typography.Caption).TextColor(tok.Text.Muted).Margin(0, 4)
-				ui.Box(c).Grow(1).MinWidth(0)
-				renderToolButtons(pane == split.WorkbenchTool)
-			})
-		}
+	toolSwitchSlot := func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.Background(canvasBg)).Children(func() {
+			ui.Text("C2").Style(caption, style.Margin(0, 4))
+			ui.Box().Style(style.Grow(1), style.MinWidth(0))
+			renderToolButtons(true)
+		})
 	}
-
-	var cardsTopInset float32
-	if !compact {
-		cardsTopInset = shellDemoPaneHeaderH + 16
-	}
-
-	c.Key("shell")
-	split.ShellLayout(c, split.ShellLayoutOptions{
-		Width:                width,
-		TitleBarHeight:       shellDemoTitleBarHeight,
-		HeaderHeight:         shellDemoPaneHeaderH,
-		CardsTopInset:        cardsTopInset,
-		NavigationWidth:      &d.Navigation,
-		ToolWidth:            &d.Tool,
-		NavigationMin:        navMin,
-		NavigationMax:        navMax,
-		ConversationMin:      convMin,
-		ToolMin:              toolMin,
-		DragCollapse:         d.DragCollapse,
-		OnNavigationCollapse: func() { d.NavigationClosed = true },
-		OnToolCollapse:       func() { d.ToolClosed = true },
-		NavigationClosed:     d.NavigationClosed,
-		ToolClosed:           d.ToolClosed,
-		CardsClosed:          d.CardsClosed || (compact && !d.CompactCards),
-		Pane:                 pane,
+	split.ShellLayout(split.ShellLayoutOptions{
+		WidthFunc:          width,
+		ShowToolSwitchFunc: compact,
+		TitleBarHeight:     shellDemoTitleBarHeight,
+		HeaderHeight:       shellDemoPaneHeaderH,
+		CardsTopInsetFunc: func() float32 {
+			if compact() {
+				return 0
+			}
+			return shellDemoPaneHeaderH + 16
+		},
+		NavigationWidth: d.Navigation,
+		ToolWidth:       d.Tool,
+		// Keep the header recovery controls usable at both drag limits.
+		NavigationMin: 120, NavigationMax: 420, ConversationMin: 160, ToolMin: 170,
+		DragCollapseFunc:     d.DragCollapse.Get,
+		OnNavigationCollapse: func() { d.NavigationClosed.Set(true) },
+		OnToolCollapse:       func() { d.ToolClosed.Set(true) },
+		NavigationClosedFunc: d.NavigationClosed.Get,
+		ToolClosedFunc:       d.ToolClosed.Get,
+		CardsClosedFunc:      func() bool { return d.CardsClosed.Get() || compact() && !d.CompactCards.Get() },
+		PaneFunc:             pane,
 	}, split.ShellLayoutSlots{
 		TitleBar: titleBarSlot,
 		NavigationRail: func() {
-			ui.Column(c).Fill().Padding(10, 6).Gap(10).AlignItems(ui.Center).Background(leftBg).Children(func() {
-				ui.Text(c, "A1").FontSize(tok.Typography.Caption).FontWeight(600).TextColor(tok.Text.Muted)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10, 6), style.Gap(10), style.Align(style.Center), style.Background(leftBg)).Children(func() {
+				ui.Text("A1").Style(caption, style.FontWeight(600))
 				if platform == shellPlatformWeb {
 					renderNavToggle(quiet)
 				}
-				c.Key("conversation")
-				uibutton.IconButton(c, layoutCopy(c.Locale(), "ShowB"), icons.Square(), quiet).Hidden(!compact).OnClick(func() {
-					d.NarrowPane = split.WorkbenchConversation
+
+				uibutton.IconButton(layoutCopy(c.Locale(), "ShowB"), icons.Square(), quiet).Hidden(func() bool { return !compact() }).OnClick(func() {
+					d.NarrowPane.Set(split.WorkbenchConversation)
 				})
-				c.Key("cards")
-				uibutton.IconButton(c, layoutCopy(c.Locale(), "ToggleCards"), icons.Layers(), quiet).OnClick(func() {
-					if compact {
-						d.CompactCards, d.CardsClosed = !d.CompactCards, false
-						d.NarrowPane = split.WorkbenchConversation
+
+				uibutton.IconButton(layoutCopy(c.Locale(), "ToggleCards"), icons.Layers(), quiet).OnClick(func() {
+					if compact() {
+						d.CompactCards.Set(!d.CompactCards.Peek())
+						d.CardsClosed.Set(false)
+						d.NarrowPane.Set(split.WorkbenchConversation)
 					} else {
-						d.CardsClosed = !d.CardsClosed
+						d.CardsClosed.Set(!d.CardsClosed.Peek())
 					}
 				})
 			})
 		},
 		Navigation: func() {
-			layoutRegion(c, "A2").Background(leftBg)
+			layoutRegion("A2").Style(style.Background(leftBg))
 		},
 		Conversation: func() {
-			ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
-				if !compact {
-					ui.Row(c).FillWidth().Height(shellDemoPaneHeaderH).Shrink(0).Padding(0, 8, 0, 12).
-						AlignItems(ui.Center).Gap(4).BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-						ui.Text(c, "B1").FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
-						ui.Box(c).Grow(1).MinWidth(0)
-						if d.ToolClosed {
-							renderToolButtons(false)
-						}
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
+				ui.Show(func() bool { return !compact() }, func() {
+					ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+						ui.Text("B1").Style(caption, style.FontWeight(500), style.SingleLine(true))
+						ui.Box().Style(style.Grow(1), style.MinWidth(0))
+						ui.Show(func() bool { return d.ToolClosed.Get() }, func() { renderToolButtons(false) })
 					})
-				}
-				layoutRegion(c, "B1").Background(canvasBg).Grow(1).MinHeight(0).Justify(ui.End)
+				})
+				layoutRegion("B1").Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0), style.Justify(style.End))
 			})
 		},
 		Cards: func() {
-			panel := ui.Column(c).FillWidth().Height(176).Padding(16).Radius(tok.Radius.Card).
-				Background(tok.Surface.Raised).Border(theme.BorderWidthBase, tok.Border.Subtle)
-			tok.Shadow.Card.Apply(panel)
+			panel := ui.Column().Style(style.Width(style.Fill), style.Height(176), style.Padding(16), style.BorderWidth(theme.BorderWidthBase), style.Dynamic(func() style.Attr {
+				tok := tokens.Get()
+				return style.Of(style.Radius(tok.Radius.Card), style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Subtle), tok.Shadow.Card.Attr())
+			}))
 			panel.Children(func() {
-				ui.Text(c, "B2").FontSize(tok.Typography.Label).FontWeight(500).TextColor(tok.Text.Muted)
+				ui.Text("B2").Style(style.FontSize(func() float32 { return tokens.Get().Typography.Label }), style.FontWeight(500), style.TextColor(func() style.Color { return tokens.Get().Text.Muted }))
 			})
 		},
 		Tool: func() {
-			ui.Column(c).Fill().MinWidth(0).MinHeight(0).Background(canvasBg).Children(func() {
-				if !compact {
-					ui.Row(c).FillWidth().Height(shellDemoPaneHeaderH).Shrink(0).Padding(0, 8, 0, 12).
-						AlignItems(ui.Center).Gap(4).BorderWidth(0, 0, 1, 0).BorderColor(seam).Children(func() {
-						ui.Text(c, "C1").FontSize(tok.Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted).SingleLine()
-						ui.Box(c).Grow(1).MinWidth(0)
-						if !d.ToolClosed {
-							renderToolButtons(true)
-						}
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(canvasBg)).Children(func() {
+				ui.Show(func() bool { return !compact() }, func() {
+					ui.Row().Style(style.Width(style.Fill), style.Height(shellDemoPaneHeaderH), style.NoShrink(true), style.Padding(0, 8, 0, 12), style.Align(style.Center), style.Gap(4), style.BorderColor(seam), style.BorderWidth(0, 0, 1, 0)).Children(func() {
+						ui.Text("C1").Style(caption, style.FontWeight(500), style.SingleLine(true))
+						ui.Box().Style(style.Grow(1), style.MinWidth(0))
+						ui.Show(func() bool { return !d.ToolClosed.Get() }, func() { renderToolButtons(true) })
 					})
-				}
-				layoutRegion(c, [2]string{"C1 · 01", "C1 · 02"}[d.ToolID]).Background(canvasBg).Grow(1).MinHeight(0)
+				})
+				layoutRegion(func() string { return [2]string{"C1 · 01", "C1 · 02"}[d.ToolID.Get()] }).Style(style.Background(canvasBg), style.Grow(1), style.MinHeight(0))
 			})
 		},
 		ToolSwitch: toolSwitchSlot,
-	}).FillHeight()
+	}).Style(style.Height(style.Fill))
 }
 
 const codeLayoutWindowsUsage = `// Windows / Linux desktop shell: 34-DIP full-width TitleBar above A1 | A2 | B1 | C1.
-// Initialize and retain model.NavigationWidth = 280, model.ToolWidth = 340.
-c.Key("shell-layout")
-split.ShellLayout(c, split.ShellLayoutOptions{
-    Width: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: &model.NavigationWidth, ToolWidth: &model.ToolWidth,
-    DragCollapse: model.DragCollapse,
-    OnNavigationCollapse: func() { model.NavigationClosed = true },
-    OnToolCollapse: func() { model.ToolClosed = true },
-    NavigationClosed: model.NavigationClosed, ToolClosed: model.ToolClosed,
-    CardsClosed: model.CardsClosed, Pane: model.Pane,
+
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+    WidthFunc: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
+    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
+    DragCollapseFunc: model.DragCollapse.Get,
+    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+    OnToolCollapse: func() { model.ToolClosed.Set(true) },
+    NavigationClosedFunc: model.NavigationClosed.Get, ToolClosedFunc: model.ToolClosed.Get,
+    CardsClosedFunc: model.CardsClosed.Get, PaneFunc: model.Pane.Get,
 }, split.ShellLayoutSlots{
     TitleBar: func() {
         // Left: sidebar toggle; middle: .DragWindow(); right: split.WindowControls(...)
@@ -276,45 +275,47 @@ split.ShellLayout(c, split.ShellLayoutOptions{
     },
     NavigationRail: buildA1, Navigation: buildA2,
     Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Grow(1).MinHeight(0)
+}).Style(style.Grow(1), style.MinHeight(0))
 // Leave ToolSwitch nil on desktop so B1 and C1 own their own aligned 36-DIP header/tab bars.`
 
 const codeLayoutMacUsage = `// macOS desktop shell: 34-DIP full-width TitleBar reserving top-left traffic lights.
 // All vertical seams start beneath TitleBar so X=52 never crosses macOS window controls.
-c.Key("shell-layout")
-split.ShellLayout(c, split.ShellLayoutOptions{
-    Width: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: &model.NavigationWidth, ToolWidth: &model.ToolWidth,
-    DragCollapse: model.DragCollapse,
-    OnNavigationCollapse: func() { model.NavigationClosed = true },
-    OnToolCollapse: func() { model.ToolClosed = true },
-    NavigationClosed: model.NavigationClosed, ToolClosed: model.ToolClosed,
-    CardsClosed: model.CardsClosed, Pane: model.Pane,
+
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+    WidthFunc: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
+    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
+    DragCollapseFunc: model.DragCollapse.Get,
+    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+    OnToolCollapse: func() { model.ToolClosed.Set(true) },
+    NavigationClosedFunc: model.NavigationClosed.Get, ToolClosedFunc: model.ToolClosed.Get,
+    CardsClosedFunc: model.CardsClosed.Get, PaneFunc: model.Pane.Get,
 }, split.ShellLayoutSlots{
     TitleBar: func() {
-        // Reserve c.TitleBar().Left for native traffic lights, then place sidebar toggle + .DragWindow().
+        // Reserve ui.Current().TitleBar().Get().Left for native traffic lights, then place sidebar toggle + .DragWindow().
         buildMacTitleBar()
     },
     NavigationRail: buildA1, Navigation: buildA2,
     Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Grow(1).MinHeight(0)
+}).Style(style.Grow(1), style.MinHeight(0))
 // Omit right-side Windows caption buttons on macOS.`
 
 const codeLayoutWebUsage = `// Web shell: leave TitleBar nil so the browser owns the outer frame and A1 | A2 | B1 | C1 start at Top=0.
 // Place the sidebar toggle inside A1; B1 and C1 own their own aligned 36-DIP header/tab bars.
-c.Key("shell-layout")
-split.ShellLayout(c, split.ShellLayoutOptions{
-    Width: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
-    NavigationWidth: &model.NavigationWidth, ToolWidth: &model.ToolWidth,
-    DragCollapse: model.DragCollapse,
-    OnNavigationCollapse: func() { model.NavigationClosed = true },
-    OnToolCollapse: func() { model.ToolClosed = true },
-    NavigationClosed: model.NavigationClosed, ToolClosed: model.ToolClosed,
-    CardsClosed: model.CardsClosed, Pane: model.Pane,
+
+// Retain signals on the window model. Start the widths at 280 and 340 DIPs.
+split.ShellLayout(split.ShellLayoutOptions{
+    WidthFunc: availableWidth, CardsTopInset: 52, // clears inner 36-DIP B1 header + 16-DIP gap
+    NavigationWidth: model.NavigationWidth, ToolWidth: model.ToolWidth,
+    DragCollapseFunc: model.DragCollapse.Get,
+    OnNavigationCollapse: func() { model.NavigationClosed.Set(true) },
+    OnToolCollapse: func() { model.ToolClosed.Set(true) },
+    NavigationClosedFunc: model.NavigationClosed.Get, ToolClosedFunc: model.ToolClosed.Get,
+    CardsClosedFunc: model.CardsClosed.Get, PaneFunc: model.Pane.Get,
 }, split.ShellLayoutSlots{
     NavigationRail: buildA1WithSidebarToggle, Navigation: buildA2,
     Conversation: buildB1, Cards: buildB2, Tool: buildC1,
-}).Grow(1).MinHeight(0)`
+}).Style(style.Grow(1), style.MinHeight(0))`
 
 func (s *State) shellLayoutDemo(platform shellPlatform) *codeLayoutDemo {
 	if s.Browser.ModuleStageOnly {
@@ -335,21 +336,23 @@ func (s *State) shellLayoutDemo(platform shellPlatform) *codeLayoutDemo {
 	}
 }
 
-func (s *State) shellLayoutOriginalSize(c *ui.Context, platform shellPlatform) {
-	w, h := c.Size()
+func (s *State) shellLayoutOriginalSize(platform shellPlatform) {
+	c := ui.Current()
 	d := s.shellLayoutDemo(platform)
-	c.Key("shell-layout-original-size-stage")
-	ui.Column(c).Fill().Background(c.Theme().Background).Children(func() {
-		s.originalSizeHeader(c, "shell-layout-original-size-back", w, h)
-		c.Key("workbench")
-		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
-			renderShellPlatformLayout(c, platform, d, w)
+
+	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
+		s.originalSizeHeader("shell-layout-original-size-back")
+
+		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
+			renderWindowShell(platform, d)
 		})
 	})
 	// Let native controls and overlays see Escape before the window shortcut.
-	if c.Shortcut(0, ui.KeyEscape) && !c.ShortcutRepeated() {
-		s.closeOriginalSize()
-	}
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if !c.ShortcutRepeated() {
+			s.closeOriginalSize()
+		}
+	})
 }
 
 func shellLayoutCode(platform shellPlatform) string {
@@ -365,29 +368,37 @@ func shellLayoutCode(platform shellPlatform) string {
 
 func (s *State) codeLayoutSections(platform shellPlatform) documentDetail {
 	d := s.shellLayoutDemo(platform)
+	module := s.Browser.ModuleStageOnly
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:              "usage",
 			Title:           layoutCopy(s.locale, "Usage"),
 			OriginalSizeKey: "shell-layout-original-size",
-			Preview: func(c *ui.Context, width float32) {
-				stageWidth := width
-				if !s.Browser.ModuleStageOnly {
-					stageWidth -= 2*documentExampleInset + 2
+			Preview: func(width float32) {
+				initialWidth := width
+				var margin float32
+				if !module {
+					margin = 1
+					initialWidth -= 2 * (documentExampleInset + margin)
 				}
-				stageWidth = max(160, stageWidth)
-				ui.Box(c).Width(stageWidth).Height(520).MinWidth(0).Clip().Radius(theme.TokensOf(c).Radius.Panel).Border(1, c.Theme().Border.Alpha(.5)).Children(func() {
-					renderShellPlatformLayout(c, platform, d, stageWidth-2)
+				tokens := theme.TokensOf()
+				stage := ui.Box().Style(style.Width(style.Fill), style.Margin(0, margin), style.Height(520), style.MinWidth(160), style.Overflow(style.Clip), style.Radius(func() float32 { return tokens.Get().Radius.Panel }), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5)))
+				size := stage.Size()
+				stage.Children(func() {
+					renderShellPlatformLayout(platform, d, func() float32 {
+						if w := size.Get().Width; w > 0 {
+							return w - 2
+						}
+						return max(160, initialWidth) - 2
+					})
 				})
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
-					c.Key("drag-collapse")
-					checkbox.Checkbox(c, &d.DragCollapse, checkbox.Options{Label: layoutCopy(c.Locale(), "DragCollapse")})
-					c.Key("reset-layout")
-					uibutton.Button(c, layoutCopy(c.Locale(), "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(func() {
-						*d = newCodeLayoutDemo()
-					})
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.DragCollapse, checkbox.Options{Label: layoutCopy(c.Locale(), "DragCollapse")})
+
+					uibutton.Button(layoutCopy(c.Locale(), "ResetLayout"), uibutton.Options{Style: uibutton.Style{Size: uibutton.Small}}).OnClick(d.reset)
 				})
 			},
 		}},
@@ -428,8 +439,8 @@ func codeLayoutCatalogEntry(platform shellPlatform) CatalogEntry {
 		LivePreview:      false,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.codeLayoutSections(platform) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.codeLayoutSections(platform), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.codeLayoutSections(platform), d.ContentWidth)
 		},
 	}
 }

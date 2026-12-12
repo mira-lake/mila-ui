@@ -19,7 +19,7 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/ActionMenu-02")
-				tt := ui.NewTester(s.View, width, 844)
+				tt := newGalleryTester(t, s.View, float32(width), 844)
 				name := contextSessionName("zh-Hans", "release")
 				row, ok := tt.AccessByRole(ui.RoleListItem, name)
 				if !ok || row.Bounds.Y+row.Bounds.H > 844 || row.Bounds.X+row.Bounds.W > float32(width) {
@@ -28,11 +28,11 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 				if err := tt.RightClick(name); err != nil {
 					t.Fatal(err)
 				}
-				if s.HoldMenus.Form.Current != "design" {
+				if s.HoldMenus.Form.Current.Peek() != "design" {
 					t.Fatal("right click selected another session")
 				}
 				mustClick(t, tt, menuCopy("zh-Hans", "HoldDelete"))
-				if s.HoldMenus.Form.Last != "" || !s.HoldMenus.Form.Rows[1].ContextOpen {
+				if s.HoldMenus.Form.Last.Peek() != "" || !s.HoldMenus.Form.Rows[1].IsContextOpen() {
 					t.Fatal("short click dispatched or closed")
 				}
 				action, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "HoldDelete"))
@@ -40,30 +40,112 @@ func TestHoldSessionMenuOriginalTargetAndGallery(t *testing.T) {
 					t.Fatal("menu row overflow")
 				}
 				r := action.Bounds
-				tt.Press(r.X+r.W/2, r.Y+r.H/2)
+				tt.Press(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}, 0)
 				tt.Advance(300 * time.Millisecond)
 				shot(t, tt, fmt.Sprintf("hold-menu-%d-dark%v-half", width, dark))
 				tt.Advance(300 * time.Millisecond)
 				tt.Frame()
-				if !strings.Contains(s.HoldMenus.Form.Last, name) || s.HoldMenus.Form.Current != "design" {
+				if !strings.Contains(s.HoldMenus.Form.Last.Peek(), name) || s.HoldMenus.Form.Current.Peek() != "design" {
 					t.Fatal("wrong original session")
 				}
-				if s.HoldMenus.Form.Rows[1].ContextOpen {
+				if s.HoldMenus.Form.Rows[1].IsContextOpen() {
 					t.Fatal("confirmed menu remained open")
 				}
-				if s.HoldMenus.Preview.Last != "" {
+				if s.HoldMenus.Preview.Last.Peek() != "" {
 					t.Fatal("document result leaked into preview")
 				}
-				tt.Release(r.X+r.W/2, r.Y+r.H/2)
+				tt.Release(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				mustClick(t, tt, menuCopy("zh-Hans", "HoldDisabled"))
 				source := s.HoldMenus.Form.source("zh-Hans")
 				if !strings.Contains(source, "Disabled: true, HoldDuration: 600 * time.Millisecond") {
 					t.Fatal("usage ignores disabled or duration")
 				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+source+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 			})
 		}
+	}
+}
+
+func TestMenuLongPressLosesCaptureToSibling(t *testing.T) {
+	for _, button := range []int{1, 2} {
+		t.Run(fmt.Sprint(button), func(t *testing.T) {
+			d := newHoldMenuFamily().Form
+			tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
+			if err := tt.RightClick(contextSessionName("zh-Hans", "release")); err != nil {
+				t.Fatal(err)
+			}
+			position := func(key string) ui.Point {
+				t.Helper()
+				item, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", key))
+				if !ok || item.Offscreen {
+					t.Fatalf("missing action %s", key)
+				}
+				r := item.Bounds
+				return ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
+			}
+			remove, other := position("HoldDelete"), position("Pin")
+			tt.MoveTo(remove)
+			tt.PressButton(remove, 0, 1)
+			tt.Advance(150 * time.Millisecond)
+			tt.PressButton(other, button, 1)
+			tt.ReleaseButton(remove, 0)
+			tt.ReleaseButton(other, button)
+			tt.Advance(time.Second)
+			if d.Last.Peek() != "" || d.Current.Peek() != "design" || tt.Timers() != 0 {
+				t.Fatalf("capture change dispatched an action or left a timer: current=%q action=%q timers=%d", d.Current.Peek(), d.Last.Peek(), tt.Timers())
+			}
+		})
+	}
+}
+
+func TestMenuKeyboardHoldInterruptedBySiblingPress(t *testing.T) {
+	for _, button := range []int{1, 2} {
+		t.Run(fmt.Sprint(button), func(t *testing.T) {
+			d := newHoldMenuFamily().Form
+			tt := newGalleryTester(t, func() { renderHoldMenu(&d) }, 720, 540)
+			name := contextSessionName("zh-Hans", "release")
+			if err := tt.RightClick(name); err != nil {
+				t.Fatal(err)
+			}
+			pin, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "Pin"))
+			if !ok || pin.Offscreen {
+				t.Fatal("missing sibling action")
+			}
+			// Keep the pointer stationary on the sibling throughout the keyboard hold.
+			other := pin.Bounds.Center()
+			tt.MoveTo(other)
+			tt.Key(0, ui.KeyEnd)
+			remove := menuCopy("zh-Hans", "HoldDelete")
+			if !tt.Focused(remove) {
+				t.Fatal("delete did not receive keyboard focus")
+			}
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance(150 * time.Millisecond)
+			if !tt.Focused(remove) || tt.Timers() == 0 {
+				t.Fatal("keyboard hold was not active before the competing press")
+			}
+			tt.PressButton(other, button, 1)
+			if !tt.Focused(remove) {
+				t.Fatal("competing press moved focus away from delete")
+			}
+			tt.Advance(600 * time.Millisecond)
+			if !tt.Focused(remove) || d.Last.Peek() != "" || !d.Rows[1].IsContextOpen() || d.Rows[1].ArmedID() != "" {
+				t.Fatal("competing press did not cancel the focused keyboard hold")
+			}
+			tt.KeyRelease(0, ui.KeySpace)
+			tt.ReleaseButton(other, button)
+			if !tt.Focused(remove) || d.Last.Peek() != "" || tt.Timers() != 0 {
+				t.Fatal("release moved focus, dispatched an action or retained a timer")
+			}
+			tt.KeyPress(0, ui.KeySpace)
+			tt.Advance((600 - 2*16) * time.Millisecond)
+			tt.KeyRelease(0, ui.KeySpace)
+			want := galleryText("zh-Hans", "menuContextObjectIntent", map[string]any{"action": menuCopy("zh-Hans", "Delete"), "name": name})
+			if d.Last.Peek() != want || d.Current.Peek() != "design" || d.Rows[1].IsContextOpen() || tt.Timers() != 0 {
+				t.Fatalf("fresh hold did not confirm the original target: last=%q timers=%d", d.Last.Peek(), tt.Timers())
+			}
+		})
 	}
 }

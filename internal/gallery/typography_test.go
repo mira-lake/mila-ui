@@ -18,6 +18,17 @@ func TestTypefaceSurvivesAppearanceAdoption(t *testing.T) {
 			t.Fatalf("%s lost host font: %q", mode, s.Appearance.Theme.Font)
 		}
 	}
+	custom := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{UIFont: "Example Sans"}})
+	explicit := custom.Theme.Font
+	s.AdoptAppearance(custom)
+	s.ConfigureTypeface("Alternate Sans")
+	if explicit == "" || s.Appearance.Theme.Font != explicit {
+		t.Fatalf("host replaced explicit interface font %q with %q", explicit, s.Appearance.Theme.Font)
+	}
+	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
+	if s.Appearance.Theme.Font != "Alternate Sans" {
+		t.Fatalf("host font did not resume after explicit appearance: %q", s.Appearance.Theme.Font)
+	}
 	s.ConfigureTypeface("")
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 	if s.Appearance.Theme.Font != "" {

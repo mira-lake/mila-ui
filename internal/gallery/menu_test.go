@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -20,7 +21,7 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			key := "Disabled"
 			if index == 8 || index == 10 {
 				key = "ShowHints"
@@ -30,25 +31,23 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			}
 			d := &s.Menus.Forms[index]
 			if index == 8 || index == 10 {
-				if d.ShowHints || !s.Menus.Previews[index].ShowHints {
+				if d.ShowHints.Peek() || !s.Menus.Previews[index].ShowHints.Peek() {
 					t.Fatal("hint settings leaked")
 				}
-			} else if !d.Disabled || s.Menus.Previews[index].Disabled || s.Menus.Forms[(index+1)%len(menuIDs)].Disabled {
+			} else if !d.Disabled.Peek() || s.Menus.Previews[index].Disabled.Peek() || s.Menus.Forms[(index+1)%len(menuIDs)].Disabled.Peek() {
 				t.Fatal("disabled settings leaked")
 			}
-			tt2 := ui.NewTester(func(c *ui.Context) {
-				code := menuCode(c, index, d)
-				if (index < 8 || index == 9 || index >= 11) && !strings.Contains(code, "Disabled: true") {
-					t.Fatal("usage disabled mismatch")
-				}
-				if (index == 8 || index == 10) && strings.Contains(code, "Hint: \"F2\"") {
-					t.Fatal("usage hint mismatch")
-				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
-					t.Fatal(err)
-				}
-			}, 400, 200)
-			_ = tt2
+			code := s.menuSections(index).resolveCode()
+			if (index < 8 || index == 9 || index >= 11) && !strings.Contains(code, "Disabled: true") {
+				t.Fatal("usage disabled mismatch")
+			}
+			if (index == 8 || index == 10) && strings.Contains(code, "Hint: \"F2\"") {
+				t.Fatal("usage hint mismatch")
+			}
+			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
+				t.Fatal(err)
+			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -59,7 +58,7 @@ func TestHoverMenuGalleryTypeahead(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Menu-03")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	tt.SetLocale("en")
 	name := menuCopy("en", "Trigger")
 	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
@@ -67,22 +66,22 @@ func TestHoverMenuGalleryTypeahead(t *testing.T) {
 		t.Fatal("missing Menu-03 trigger")
 	}
 	r := trigger.Bounds
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	tt.Advance(161 * time.Millisecond)
 	form := &s.Menus.Forms[menuIndex("menu-hover")]
-	if !form.Open {
+	if !form.Open.Peek() {
 		t.Fatal("hover did not open the menu")
 	}
 	tt.Key(0, ui.KeyE)
-	tt.Move(2, 2)
+	tt.MoveTo(ui.Point{X: 2, Y: 2})
 	tt.Advance(250 * time.Millisecond)
-	if !form.Open || form.Last != "" {
+	if !form.Open.Peek() || form.Last.Peek() != "" {
 		t.Fatal("pointer leave dismissed the menu or dispatch occurred without activation")
 	}
 	tt.Key(0, ui.KeyEnter)
 	trigger, ok = tt.AccessByRole(ui.RoleMenuButton, name)
-	if form.Open || form.Last != menuCopy("en", "Export") || !ok || !trigger.Focused {
-		t.Fatalf("typeahead activation or focus return failed: open=%t feedback=%q focused=%t", form.Open, form.Last, trigger.Focused)
+	if form.Open.Peek() || form.Last.Peek() != menuCopy("en", "Export") || !ok || !trigger.Focused {
+		t.Fatalf("typeahead activation or focus return failed: open=%t feedback=%q focused=%t", form.Open.Peek(), form.Last.Peek(), trigger.Focused)
 	}
 }
 
@@ -91,7 +90,7 @@ func TestNestedMenuGalleryKeyboardFocus(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Menu-08")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	name := menuCopy("zh-Hans", "Trigger")
 	mustClick(t, tt, name)
 	form := &s.Menus.Forms[menuIndex("menu-submenu")]
@@ -100,70 +99,106 @@ func TestNestedMenuGalleryKeyboardFocus(t *testing.T) {
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeySpace)
-	if !tt.Focused(menuCopy("zh-Hans", "MoreProjects")) || form.Last != "" {
+	// The submenu transfers keyboard focus to its first actionable child.
+	leaf, ok := tt.AccessByRole(ui.RoleMenuItem, "Sandbox")
+	if !ok || !leaf.Focused || form.Last.Peek() != "" {
 		t.Fatal("opening the deepest level did not transfer focus")
 	}
 	tt.Key(0, ui.KeyEscape)
 	_, hasDeepest := tt.AccessByRole(ui.RoleMenu, menuCopy("zh-Hans", "MoreProjects"))
-	if focused := tt.Focused(menuCopy("zh-Hans", "Move")); !focused || !form.Open || hasDeepest {
-		t.Fatalf("Escape did not restore focus to the parent level: focused=%t open=%t deepest=%t", focused, form.Open, hasDeepest)
+	opener, ok := tt.AccessByRole(ui.RoleMenuItem, menuCopy("zh-Hans", "MoreProjects"))
+	if !ok || !opener.Focused || !form.Open.Peek() || hasDeepest {
+		t.Fatalf("Escape did not restore focus to the parent level: focused=%t open=%t deepest=%t", opener.Focused, form.Open.Peek(), hasDeepest)
 	}
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyEnter)
 	trigger, ok := tt.AccessByRole(ui.RoleMenuButton, name)
-	if form.Open || form.Last != "Archive" || !ok || !trigger.Focused {
-		t.Fatalf("nested leaf activation or focus return failed: open=%t feedback=%q focused=%t", form.Open, form.Last, trigger.Focused)
+	if form.Open.Peek() || form.Last.Peek() != "Archive" || !ok || !trigger.Focused {
+		t.Fatalf("nested leaf activation or focus return failed: open=%t feedback=%q focused=%t", form.Open.Peek(), form.Last.Peek(), trigger.Focused)
 	}
 }
+
 func TestMenuDemoRealShortcutsAndStableSelection(t *testing.T) {
 	d := newMenuFamily().Forms[6]
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Padding(20).Children(func() { renderMenu(c, 6, &d) }) }, 500, 400)
+	tt := newGalleryTester(t, func() { ui.Column().Style(style.Padding(20)).Children(func() { renderMenu(6, &d) }) }, 500, 400)
 	if err := tt.Click(menuCopy("zh-Hans", "Trigger")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Key(0, ui.KeyF2)
-	if d.Last != menuCopy("zh-Hans", "Rename") {
-		t.Fatalf("real shortcut %q", d.Last)
+	if d.Last.Peek() != menuCopy("zh-Hans", "Rename") {
+		t.Fatalf("real shortcut %q", d.Last.Peek())
 	}
-	d.Disabled = true
-	d.Last = ""
+	d.Disabled.Set(true)
+	d.Last.Set("")
 	tt.Frame()
 	tt.Key(0, ui.KeyF2)
-	if d.Last != "" {
+	if d.Last.Peek() != "" {
 		t.Fatal("disabled shortcut fired")
 	}
 }
 
 func TestSessionContextMenuPreservesCurrentAndOriginalAction(t *testing.T) {
 	d := newMenuFamily().Forms[10]
-	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Padding(20).Children(func() { renderMenu(c, 10, &d) }) }, 600, 420)
+	tt := newGalleryTester(t, func() { ui.Column().Style(style.Padding(20)).Children(func() { renderMenu(10, &d) }) }, 600, 420)
 	release := menuCopy("zh-Hans", "ContextSessionRelease")
 	if err := tt.RightClick(release); err != nil {
 		t.Fatal(err)
 	}
-	if d.Current != "design" || !d.Rows[1].ContextOpen {
+	if d.Current.Peek() != "design" || !d.Rows[1].IsContextOpen() {
 		t.Fatal("right click changed current session")
 	}
 	if err := tt.Click(menuCopy("zh-Hans", "Export")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(d.Last, release) || d.Current != "design" {
-		t.Fatalf("wrong original %q current=%q", d.Last, d.Current)
+	if !strings.Contains(d.Last.Peek(), release) || d.Current.Peek() != "design" {
+		t.Fatalf("wrong original %q current=%q", d.Last.Peek(), d.Current.Peek())
 	}
 	if err := tt.Click(release); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(0, ui.KeyF2)
-	if !strings.Contains(d.Last, menuCopy("zh-Hans", "Rename")) || !strings.Contains(d.Last, release) {
-		t.Fatalf("missing real per-row binding %q", d.Last)
+	if !strings.Contains(d.Last.Peek(), menuCopy("zh-Hans", "Rename")) || !strings.Contains(d.Last.Peek(), release) {
+		t.Fatalf("missing real per-row binding %q", d.Last.Peek())
 	}
-	d.ShowHints = false
-	d.Last = ""
+	d.ShowHints.Set(false)
+	d.Last.Set("")
 	tt.Frame()
 	tt.Key(0, ui.KeyF2)
-	if d.Last != "" {
+	if d.Last.Peek() != "" {
 		t.Fatal("removed hint binding stayed registered")
+	}
+}
+
+func TestMenuLongListFlipsAndRevealsLastAction(t *testing.T) {
+	d := newMenuDemo()
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Justify(style.End)).Children(func() {
+			renderMenu(5, &d)
+		})
+	}, 560, 460)
+	trigger := menuCopy("zh-Hans", "Trigger")
+	mustClick(t, tt, trigger)
+	button, ok := tt.AccessByRole(ui.RoleMenuButton, trigger)
+	panel, present := tt.AccessByRole(ui.RoleMenu, trigger)
+	if !ok || !present || panel.Bounds.Y < 0 || panel.Bounds.Y+panel.Bounds.H > button.Bounds.Y {
+		t.Fatalf("long menu did not flip above the bottom anchor: menu=%+v trigger=%+v", panel.Bounds, button.Bounds)
+	}
+	d.Tall.Set(true)
+	tt.Frame()
+	taller, present := tt.AccessByRole(ui.RoleMenu, trigger)
+	if !present || taller.Bounds.H <= panel.Bounds.H || taller.Bounds.Y+taller.Bounds.H > button.Bounds.Y {
+		t.Fatalf("open menu ignored the new height or lost its anchor: %+v", taller.Bounds)
+	}
+	last := galleryText("zh-Hans", "menuCandidate", map[string]any{"number": 24})
+	tt.Key(0, ui.KeyEnd)
+	row, ok := tt.AccessByRole(ui.RoleMenuItem, last)
+	if !ok || row.Offscreen || !row.Focused || row.Bounds.H < 36 {
+		t.Fatalf("last entry unavailable after End: %+v", row)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if d.Last.Peek() != last || d.Open.Peek() || !tt.Focused(trigger) {
+		t.Fatalf("last selection did not dispatch and restore focus: %q", d.Last.Peek())
 	}
 }

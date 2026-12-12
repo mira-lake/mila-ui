@@ -3,13 +3,13 @@ package gallery
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -35,8 +35,8 @@ type modelSelectorSessionDemo struct {
 	Trigger composer.ExecutionState
 	composerExecutionSettings
 	ShowPermInTrigger bool
-	PanelWidthKey     string
-	LevelSlotKey      string
+	PanelWidthKey     *ui.Signal[string]
+	LevelSlotKey      *ui.Signal[string]
 	LastAction        string
 	LastDetail        string
 	Seeded            bool
@@ -53,8 +53,8 @@ func (d *modelSelectorSessionDemo) seed() {
 	}
 	d.Seeded = true
 	d.composerExecutionSettings.reset()
-	d.PanelWidthKey = "wide"
-	d.LevelSlotKey = "default"
+	d.PanelWidthKey = ui.NewSignal("wide")
+	d.LevelSlotKey = ui.NewSignal("default")
 }
 
 func modelSelectorCopy(language, key string) string {
@@ -69,17 +69,17 @@ func gptExecutionSpeedModes() []composer.ExecutionSpeedMode {
 	}
 }
 
-func (d *modelSelectorSessionDemo) executionOptions(c *ui.Context, locale string) composer.ExecutionOptions {
-	opts := d.composerExecutionSettings.options(c, locale, func(field, label, value string) {
+func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.ExecutionOptions {
+	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
-	if d.LevelSlotKey == "custom" {
+	if d.LevelSlotKey.Get() == "custom" {
 		custom := slices.Clone(opts.Models)
 		for i := range custom {
 			custom[i].RenderLevel = nil
 		}
 		opts.Models = custom
-		opts.RenderLevel = renderDemoCustomLevelSlot(c, locale)
+		opts.LevelView = renderDemoCustomLevelSlot(locale)
 	}
 	opts.ShowPermissionInTrigger = d.ShowPermInTrigger
 	return opts
@@ -102,81 +102,92 @@ func (d *modelSelectorSessionDemo) feedback(locale string) string {
 	})
 }
 
-func renderModelSelectorSession(c *ui.Context, d *modelSelectorSessionDemo, compactPreview bool) {
+func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	execOpts := d.executionOptions(c, locale)
+	execOpts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { return d.executionOptions(locale) }}
 
 	if compactPreview {
-		t := c.Theme()
-		c.Key("model-selector-session-preview")
-		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-			ui.Row(c).FillWidth().MaxWidth(340).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).
-				Padding(8, 10).Radius(10).Background(t.Surface).Border(1, t.Border.Alpha(0.55)).
+		ui.Column().Key("model-selector-session-preview").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.MaxWidth(340), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8), style.Padding(8, 10), style.Radius(10), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.55))).
 				Children(func() {
-					ui.Text(c, modelSelectorCopy(locale, "PreviewTrigger")).
-						Grow(1).MinWidth(0).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-					c.Key("preview-trigger")
-					composer.ExecutionPicker(c, &d.Trigger, execOpts)
+					ui.Text(modelSelectorCopy(locale, "PreviewTrigger")).
+						Style(style.Grow(1), style.MinWidth(0), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+
+					composer.ExecutionPicker(&d.Trigger, execOpts).Key("preview-trigger")
 				})
 
 			// Show lightweight mutually-exclusive speed toggles synced with the picker.
-			ui.Row(c).FillWidth().MaxWidth(340).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, modelSelectorCopy(locale, "FieldSpeed")).
-					FontSize(11.5).TextColor(t.TextMuted).SingleLine()
-				renderCodexSpeedToggles(c, &d.Speed, d.Effort == "ultra", false, func(id string) {
-					d.Speed = id
-					d.Fast = id != "standard"
-				})
+			ui.Row().Style(style.Width(style.Fill), style.MaxWidth(340), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+				ui.Text(modelSelectorCopy(locale, "FieldSpeed")).
+					Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+				renderCodexSpeedToggles(
+					func() string { d.selection.Get(); return d.Speed },
+					func() bool { d.effortChange.Get(); return d.Effort == "ultra" },
+					func() bool { d.selection.Get(); return d.Speed == "" },
+					func(id string) { d.executionOptions(locale).OnSpeedChange(id) },
+				)
 			})
 		})
 		return
 	}
 
-	panelW := float32(608)
-	if d.PanelWidthKey == "narrow" {
-		panelW = 340
+	panelW := func() float32 {
+		if d.PanelWidthKey.Get() == "narrow" {
+			return 340
+		}
+		return 608
 	}
-
-	ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(16).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(16)).Children(func() {
 		// Synced collapsed capsule bar so users can test the upward popover too.
-		ui.Row(c).Width(panelW).MaxWidthPercent(100).AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(12).
-			Padding(8, 12).Radius(10).Background(c.Theme().Surface.Alpha(0.6)).Border(1, c.Theme().Border.Alpha(0.5)).
+
+		ui.Row().Style(style.Width(panelW), style.MaxWidth(style.Percent(100)), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(12), style.Padding(8, 12), style.Radius(10), style.Background(style.Palette.Surface.Alpha(0.6)), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(0.5))).
 			Children(func() {
-				ui.Text(c, composerToolbarCopy(locale, "ExecTriggerLabel")).
-					Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).SingleLine()
-				c.Key("standalone-trigger")
-				composer.ExecutionPicker(c, &d.Trigger, execOpts)
+				ui.Text(composerToolbarCopy(locale, "ExecTriggerLabel")).
+					Style(style.Grow(1), style.MinWidth(0), composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
+
+				composer.ExecutionPicker(&d.Trigger, execOpts).Key("standalone-trigger")
 			})
 
 		// Direct expanded standalone ExecutionPanel for immediate inspection & interaction.
-		c.Key("standalone-panel")
-		composer.ExecutionPanel(c, &d.Panel, execOpts, panelW)
+
+		ui.DynamicOn(panelW, func(width float32) { composer.ExecutionPanel(&d.Panel, execOpts, width).Key("standalone-panel") })
 	})
 }
 
 func modelSelectorSessionUsageSnippet() string {
-	return `gptSpeeds := []composer.ExecutionSpeedMode{
+	return `speeds := []composer.ExecutionSpeedMode{
 	{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
 	{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
 	{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
 }
 
-composer.ExecutionPicker(c, &execState, composer.ExecutionOptions{
-	Providers:          providers,   // vertical icon rail + ★ Favorites + overflow fade
-	ProviderID:         providerID,
-	OnProviderChange:   setProvider,
-	Models:             models,      // SupportedEfforts (default: BasicReasoningSlider; Codex: RenderLevel: composer.CodexLevelRenderer(c))
-	ModelID:            modelID,
-	OnModelChange:      setModel,
-	OnToggleFavorite:   toggleFav,
-	Effort:             effortID,
-	OnEffortChange:     setEffort,
-	Speed:              speedID,     // "standard" | "fast" | "ultrafast"
-	OnSpeedChange:      setSpeed,
-	Permissions:        permissions, // <=3 segmented bar; 4+ auto 2x2 radio grid
-	PermissionID:       permID,
-	OnPermissionChange: setPerm,
+models := []composer.ExecutionModel{{
+	ID: "balanced", Label: "Balanced", ProviderID: "local",
+	SupportedEfforts: levels, SupportedSpeeds: speeds,
+	RenderLevel: composer.ReasoningLevelRenderer(),
+}}
+
+composer.ExecutionPicker(&execState, composer.ExecutionOptions{
+	OptionsFunc: func() composer.ExecutionOptions {
+		return composer.ExecutionOptions{
+			Providers:          providers,   // vertical icon rail + ★ Favorites + overflow fade
+			ProviderID:         providerID.Get(),
+			OnProviderChange:   setProvider,
+			Models:             models,
+			ModelID:            modelID.Get(),
+			OnModelChange:      setModel,
+			OnToggleFavorite:   toggleFav,
+			EffortFunc:         effortID.Get,
+			OnEffortChange:     setEffort,
+			Speed:              speedID.Get(),     // "standard" | "fast" | "ultrafast"
+			OnSpeedChange:      setSpeed,
+			Permissions:        permissions, // <=3 segmented bar; 4+ auto 2x2 radio grid
+			PermissionID:       permID.Get(),
+			OnPermissionChange: setPerm,
+		}
+	},
 })`
 }
 
@@ -190,79 +201,85 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: modelSelectorCopy(s.locale, "SessionActionTitle"),
-			Preview: func(c *ui.Context, _ float32) {
+			Preview: func(_ float32) {
 				d.seed()
-				renderModelSelectorSession(c, d, false)
+				renderModelSelectorSession(d, false)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				c.Key("exec-panel-layout")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, composerToolbarCopy(locale, "ExecPanelLayout")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.PanelWidthKey, []segmented.SegmentOption{
+
+				ui.Column().Key("exec-panel-layout").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.Text(composerToolbarCopy(locale, "ExecPanelLayout")).
+						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+					segmented.Segmented(d.PanelWidthKey, []segmented.SegmentOption{
 						{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
 						{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
 					}, segmented.Options{
-						Label:    composerToolbarCopy(locale, "ExecPanelLayout"),
-						Size:     button.Small,
-						OnChange: func(string) { c.After(0) },
+						Label: composerToolbarCopy(locale, "ExecPanelLayout"),
+						Size:  button.Small,
 					})
 				})
 
-				c.Key("exec-level-slot-mode")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, composerToolbarCopy(locale, "ExecLevelSlot")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.LevelSlotKey, []segmented.SegmentOption{
+				ui.Column().Key("exec-level-slot-mode").Style(style.Width(style.Fill), style.Gap(6)).Children(func() {
+					ui.Text(composerToolbarCopy(locale, "ExecLevelSlot")).
+						Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
+					segmented.Segmented(d.LevelSlotKey, []segmented.SegmentOption{
 						{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
 						{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
 					}, segmented.Options{
-						Label:    composerToolbarCopy(locale, "ExecLevelSlot"),
-						Size:     button.Small,
-						OnChange: func(string) { c.After(0) },
+						Label: composerToolbarCopy(locale, "ExecLevelSlot"),
+						Size:  button.Small,
 					})
 				})
 
-				c.Key("exec-quick-toggles")
-				ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-					c.Key("toggle-perm-label")
-					button.Button(c, composerToolbarCopy(locale, "ExecShowPerm"), button.Options{
+				ui.Row().Key("exec-quick-toggles").Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8)).Children(func() {
+					composerAction(button.Button(composerToolbarCopy(locale, "ExecShowPerm"), button.Options{
 						Style: button.Style{Size: button.Small},
-					}).OnClick(func() {
+					}).Key("toggle-perm-label"), func() {
+						defer d.selection.Notify()
+						defer d.effortChange.Notify()
 						d.ShowPermInTrigger = !d.ShowPermInTrigger
 					})
-					c.Key("preset-ultra-ultrafast")
-					button.Button(c, "Ultra + Ultrafast", button.Options{
+
+					composerAction(button.Button("Ultra + Ultrafast", button.Options{
 						Style: button.Style{Size: button.Small},
-					}).OnClick(func() {
+					}).Key("preset-ultra-ultrafast"), func() {
+						defer d.selection.Notify()
+						defer d.effortChange.Notify()
 						d.Provider = "codex"
 						d.Model = "gpt-6.2-sol"
 						d.Effort = "ultra"
 						d.Speed = "ultrafast"
 						d.Fast = true
 					})
-					c.Key("preset-ultra-fast")
-					button.Button(c, "Ultra + Fast", button.Options{
+
+					composerAction(button.Button("Ultra + Fast", button.Options{
 						Style: button.Style{Size: button.Small},
-					}).OnClick(func() {
+					}).Key("preset-ultra-fast"), func() {
+						defer d.selection.Notify()
+						defer d.effortChange.Notify()
 						d.Provider = "codex"
 						d.Model = "gpt-6.2-sol"
 						d.Effort = "ultra"
 						d.Speed = "fast"
 						d.Fast = true
 					})
-					c.Key("preset-opencode")
-					button.Button(c, "OpenCode (18)", button.Options{
+
+					composerAction(button.Button("OpenCode (18)", button.Options{
 						Style: button.Style{Size: button.Small},
-					}).OnClick(func() {
+					}).Key("preset-opencode"), func() {
+						defer d.selection.Notify()
+						defer d.effortChange.Notify()
 						d.Provider = "opencode"
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
-				ui.Text(c, d.feedback(c.Locale())).
-					Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+			Feedback: func() {
+				c := ui.Current()
+
+				ui.Text(func() string { d.selection.Get(); d.effortChange.Get(); return d.feedback(c.Locale()) }).
+					Role(ui.RoleStatus).Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 			},
 		}},
 		Code: modelSelectorSessionUsageSnippet(),
@@ -286,8 +303,8 @@ func modelSelectorSessionCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorSessionSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.modelSelectorSessionSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.modelSelectorSessionSections(), d.ContentWidth)
 		},
 	}
 }
@@ -309,8 +326,8 @@ func modelSelectorBasicCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorBasicSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.modelSelectorBasicSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.modelSelectorBasicSections(), d.ContentWidth)
 		},
 	}
 }
@@ -332,8 +349,8 @@ func modelSelectorCodexCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.modelSelectorCodexSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.modelSelectorCodexSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.modelSelectorCodexSections(), d.ContentWidth)
 		},
 	}
 }

@@ -165,13 +165,13 @@ func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 		if snippet == "" {
 			t.Fatalf("%s has empty merged Go snippet", code)
 		}
-		wrapped := "package example\nfunc view(c *ui.Context) {\n" + snippet + "\n}\n"
+		wrapped := "package example\nfunc view() {\n" + snippet + "\n}\n"
 		if _, err := parser.ParseFile(token.NewFileSet(), code+".go", wrapped, 0); err != nil {
 			t.Errorf("%s merged Go snippet failed syntax check: %v\n%s", code, err, snippet)
 		}
 		switch code {
 		case "CodeInput-01":
-			for _, want := range []string{`c.Key("verification-code-digits")`, `c.Key("verification-code-uppercase")`, `digitCode`, `upperCode`} {
+			for _, want := range []string{`.Key("verification-code-digits")`, `.Key("verification-code-uppercase")`, `digitCode`, `upperCode`} {
 				if !strings.Contains(snippet, want) {
 					t.Errorf("CodeInput-01 missing distinct key/state %q:\n%s", want, snippet)
 				}
@@ -186,16 +186,16 @@ func TestMergedMultiFragmentGoSnippetsParseCleanly(t *testing.T) {
 				}
 			}
 		case "Button-01":
-			if strings.Contains(snippet, "c.Key(i)") {
+			if strings.Contains(snippet, ".Key(i)") {
 				t.Errorf("Button-01 must not reuse integer loop keys across concatenated blocks:\n%s", snippet)
 			}
-			for _, want := range []string{`"variant-primary"`, `"size-small"`} {
+			for _, want := range []string{`"variant-primary"`, `"size-small"`, `.Key(action.key)`, `.Key(item.key)`} {
 				if !strings.Contains(snippet, want) {
 					t.Errorf("Button-01 missing explicit key %q:\n%s", want, snippet)
 				}
 			}
 		case "SelectionToolbar-01":
-			if !strings.Contains(snippet, `c.Key("floating-selection-bar")`) {
+			if !strings.Contains(snippet, `.Key("floating-selection-bar")`) {
 				t.Errorf("SelectionToolbar-01 missing distinct floating bar key:\n%s", snippet)
 			}
 		}
@@ -219,7 +219,7 @@ func TestMinimalDetailShellLazyAgentGuideAndAccessibility(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/HelpTip-01")
-	tt := ui.NewTester(s.View, 1280, 960)
+	tt := newGalleryTester(t, s.View, 1280, 960)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -303,7 +303,7 @@ func TestMinimalDetailShellLazyAgentGuideAndAccessibility(t *testing.T) {
 	}
 
 	// Expanding Go row shows the Go snippet and source link inside the disclosure, with Expanded == true.
-	s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+	s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 	tt.Frame()
 	mustClick(t, tt, goExpandLabel)
 	tt.Frame()
@@ -328,7 +328,7 @@ func TestMinimalDetailZeroCodeAndStarterGuides(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, 1280, 960)
+			tt := newGalleryTester(t, s.View, 1280, 960)
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -433,7 +433,7 @@ func TestModuleOverviewExcludesFootersAndExtraSettings(t *testing.T) {
 			if s.Mode != "module" {
 				t.Fatalf("module navigation for %s did not enter module mode (got %q)", tc.code, s.Mode)
 			}
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale("en")
 			tt.Frame()
 			if tt.HasText(tc.forbiddenTxt) {
@@ -454,7 +454,7 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Button-08")
-		tt := ui.NewTester(s.View, 1280, 960)
+		tt := newGalleryTester(t, s.View, 1280, 960)
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -466,7 +466,7 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 			"action":  galleryText("en", "documentCodeCopy"),
 			"example": "Button-08 · Go",
 		})
-		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 		tt.Frame()
 		if formats != 0 {
 			t.Fatalf("scrolling collapsed Button-08 formatted Go code %d times, want 0", formats)
@@ -491,7 +491,7 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/StatusIndicator-01")
-		tt := ui.NewTester(s.View, 1280, 960)
+		tt := newGalleryTester(t, s.View, 1280, 960)
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -503,7 +503,7 @@ func TestMinimalDetailShellDefersCodeFormattingWhileCollapsed(t *testing.T) {
 			"action":  galleryText("en", "documentCode01"),
 			"example": "StatusIndicator-01 · Go",
 		})
-		s.documentState().Scroll.Y = s.documentState().Scroll.MaxY
+		s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
 		tt.Frame()
 		mustClick(t, tt, expandLabel)
 		tt.Frame()

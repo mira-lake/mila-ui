@@ -9,13 +9,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var dropzoneIDs = [...]string{"file-dropzone-upload", "file-dropzone-folding"}
@@ -47,25 +47,20 @@ type dropzoneUploadJob struct {
 }
 
 type dropzoneDemo struct {
-	State           *dropzone.State
-	swatch          *ui.Bitmap
-	kitSwatch       *ui.Bitmap
-	Folding         bool
-	PreviewCard     bool
-	Placement       string
-	Delivery        string
-	CompactAtChoice string
-	SizeLimitChoice string
-	SingleFile      bool
-	Disabled        bool
-	Reduced         bool
-	NoteDraft       string
-	HostStored      []string
-	LastSummary     string
-	picking         bool
-	lastLocale      string
-	uploads         map[string]*dropzoneUploadJob
-	code            exampleCodeCache[dropzoneCodeKey]
+	State                *dropzone.State
+	swatch, kitSwatch    *ui.Bitmap
+	Folding, PreviewCard bool
+
+	Placement, Delivery              *ui.Signal[string]
+	CompactAtChoice, SizeLimitChoice *ui.Signal[string]
+	SingleFile, Disabled, Reduced    *ui.Signal[bool]
+	NoteDraft, LastSummary           *ui.Signal[string]
+	HostStored                       *ui.Signal[[]string]
+
+	uploading  *ui.Signal[bool]
+	lastLocale string
+	uploads    map[string]*dropzoneUploadJob
+	code       exampleCodeCache[dropzoneCodeKey]
 }
 
 type dropzoneFamily struct {
@@ -101,9 +96,8 @@ func (f *dropzoneFamily) close() {
 }
 
 func (d *dropzoneDemo) close() {
-	for id := range d.uploads {
-		delete(d.uploads, id)
-	}
+	clear(d.uploads)
+	d.uploading.Set(false)
 	if d.State != nil {
 		d.State.Close()
 		d.State = nil
@@ -162,76 +156,57 @@ func dropzoneExample(slot *[2]*dropzoneDemo, index int, preview bool, language s
 	if slot[index] != nil {
 		return slot[index]
 	}
-	d := &dropzoneDemo{
-		Folding:         index == 1,
-		PreviewCard:     preview,
-		Placement:       "below",
-		Delivery:        "upload",
-		CompactAtChoice: "2",
-		SizeLimitChoice: "5mb",
-		lastLocale:      language,
-		uploads:         make(map[string]*dropzoneUploadJob),
-	}
-	if d.Folding {
-		d.Placement = "inside"
-		d.State = dropzone.NewState()
+	placement, compactAt := "below", "2"
+	var stored []string
+	var items []dropzone.Item
+	var swatch *ui.Bitmap
+	if index == 1 {
+		placement = "inside"
 	} else {
-		d.swatch = makeStudioSwatch(true)
-		connLost := dropzoneCopy(language, "ConnectionLost")
+		stored = []string{"launch-deck.pdf", "studio-shot.png"}
+		items = append(items, dropzone.Item{
+			Name: "launch-deck.pdf", Size: 2_411_724, MIMEType: "application/pdf",
+			Status: dropzone.StatusUploaded, Progress: 100,
+		})
 		if preview {
-			d.CompactAtChoice = "1"
-			d.State = dropzone.NewStateWithItems([]dropzone.Item{
-				{
-					Name:     "launch-deck.pdf",
-					Size:     2_411_724,
-					MIMEType: "application/pdf",
-					Status:   dropzone.StatusUploaded,
-					Progress: 100,
-				},
-				{
-					Name:      "raw-footage.mp4",
-					Size:      18_874_368,
-					MIMEType:  "video/mp4",
-					Status:    dropzone.StatusFailed,
-					Error:     connLost,
-					Retryable: true,
-				},
-			})
+			compactAt = "1"
 		} else {
-			d.State = dropzone.NewStateWithItems([]dropzone.Item{
-				{
-					Name:     "launch-deck.pdf",
-					Size:     2_411_724,
-					MIMEType: "application/pdf",
-					Status:   dropzone.StatusUploaded,
-					Progress: 100,
-				},
-				{
-					Name:      "studio-shot.png",
-					Size:      884_736,
-					MIMEType:  "image/png",
-					Status:    dropzone.StatusUploaded,
-					Progress:  100,
-					Thumbnail: d.swatch,
-				},
-				{
-					Name:      "raw-footage.mp4",
-					Size:      18_874_368,
-					MIMEType:  "video/mp4",
-					Status:    dropzone.StatusFailed,
-					Error:     connLost,
-					Retryable: true,
-				},
+			swatch = makeStudioSwatch(true)
+			items = append(items, dropzone.Item{
+				Name: "studio-shot.png", Size: 884_736, MIMEType: "image/png",
+				Status: dropzone.StatusUploaded, Progress: 100, Thumbnail: swatch,
 			})
 		}
-		d.HostStored = []string{"launch-deck.pdf", "studio-shot.png"}
+		items = append(items, dropzone.Item{
+			Name: "raw-footage.mp4", Size: 18_874_368, MIMEType: "video/mp4",
+			Status: dropzone.StatusFailed, Error: dropzoneCopy(language, "ConnectionLost"), Retryable: true,
+		})
+	}
+	d := &dropzoneDemo{
+		State:           dropzone.NewStateWithItems(items),
+		swatch:          swatch,
+		Folding:         index == 1,
+		PreviewCard:     preview,
+		Placement:       ui.NewSignal(placement),
+		Delivery:        ui.NewSignal("upload"),
+		CompactAtChoice: ui.NewSignal(compactAt),
+		SizeLimitChoice: ui.NewSignal("5mb"),
+		SingleFile:      ui.NewSignal(false),
+		Disabled:        ui.NewSignal(false),
+		Reduced:         ui.NewSignal(false),
+		NoteDraft:       ui.NewSignal(""),
+		LastSummary:     ui.NewSignal(""),
+		HostStored:      ui.NewSignalFunc(stored, slices.Equal[[]string]),
+		uploading:       ui.NewSignal(false),
+		lastLocale:      language,
+		uploads:         make(map[string]*dropzoneUploadJob),
 	}
 	slot[index] = d
 	return d
 }
 
 func (d *dropzoneDemo) placement() (dropzone.ListPlacement, string) {
-	if d.Placement == "inside" {
+	if d.Placement.Get() == "inside" {
 		return dropzone.ListInside, "ListInside"
 	}
 	return dropzone.ListBelow, "ListBelow"
@@ -244,7 +219,7 @@ func (d *dropzoneDemo) compactAt() int {
 	if !d.Folding {
 		return 0
 	}
-	n, err := strconv.Atoi(d.CompactAtChoice)
+	n, err := strconv.Atoi(d.CompactAtChoice.Get())
 	if err != nil || n < 1 {
 		return 2
 	}
@@ -255,7 +230,7 @@ func (d *dropzoneDemo) maxSizeBytes() int64 {
 	if !d.Folding {
 		return 25 * 1024 * 1024
 	}
-	if d.SizeLimitChoice == "1mb" {
+	if d.SizeLimitChoice.Get() == "1mb" {
 		return 1 * 1024 * 1024
 	}
 	return 5 * 1024 * 1024
@@ -276,33 +251,22 @@ func (d *dropzoneDemo) maxFiles() int {
 }
 
 func (d *dropzoneDemo) recordStored(name string) {
-	if name == "" || slices.Contains(d.HostStored, name) {
+	if name == "" || slices.Contains(d.HostStored.Peek(), name) {
 		return
 	}
-	d.HostStored = append(d.HostStored, name)
+	d.HostStored.Set(append(slices.Clone(d.HostStored.Peek()), name))
 }
 
-func (d *dropzoneDemo) uploadHandler(now time.Time) dropzone.UploadHandler {
-	if d.Delivery == "local" {
-		return nil
-	}
-	failNext := d.Delivery == "fail"
-	return func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
-		if d.uploads == nil {
-			d.uploads = make(map[string]*dropzoneUploadJob)
-		}
-		key := attempt.ItemID()
-		job := &dropzoneUploadJob{
-			attempt:  attempt,
-			name:     item.Name,
-			started:  now,
-			duration: 720 * time.Millisecond,
-			fail:     failNext,
-		}
-		d.uploads[key] = job
-		attempt.SetProgress(8)
-		return func() {
+func (d *dropzoneDemo) startUpload(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
+	key := attempt.ItemID()
+	job := &dropzoneUploadJob{attempt: attempt, name: item.Name, duration: 720 * time.Millisecond, fail: d.Delivery.Peek() == "fail"}
+	d.uploads[key] = job
+	attempt.SetProgress(8)
+	d.uploading.Set(true)
+	return func() {
+		if d.uploads[key] == job {
 			delete(d.uploads, key)
+			d.uploading.Set(len(d.uploads) > 0)
 		}
 	}
 }
@@ -324,30 +288,44 @@ func (d *dropzoneDemo) stepUploads(now time.Time, language string) {
 		if job.fail && ratio >= 0.58 {
 			delete(d.uploads, key)
 			job.attempt.Fail(dropzoneCopy(language, "ConnectionLost"), true)
-			d.LastSummary = dropzoneCopy(language, "UploadFailedReceipt", map[string]any{"name": job.name})
+			d.LastSummary.Set(dropzoneCopy(language, "UploadFailedReceipt", map[string]any{"name": job.name}))
 			continue
 		}
 		if ratio >= 1 {
 			delete(d.uploads, key)
 			job.attempt.Complete()
 			d.recordStored(job.name)
-			d.LastSummary = dropzoneCopy(language, "UploadDoneReceipt", map[string]any{"name": job.name})
+			d.LastSummary.Set(dropzoneCopy(language, "UploadDoneReceipt", map[string]any{"name": job.name}))
 			continue
 		}
 		pct := min(96, max(8, ratio*100))
 		job.attempt.SetProgress(pct)
 	}
+	d.uploading.Set(len(d.uploads) > 0)
 }
 
-func (d *dropzoneDemo) rules(language string, now time.Time) dropzone.Rules {
-	return dropzone.Rules{
-		Accept:     d.acceptPattern(),
-		SingleFile: d.SingleFile,
-		MaxFiles:   d.maxFiles(),
-		MaxSize:    d.maxSizeBytes(),
-		Locale:     language,
-		OnUpload:   d.uploadHandler(now),
-	}
+func (d *dropzoneDemo) bindUploads(stage ui.Element) {
+	c := ui.Current()
+	hidden := c.WindowHidden()
+	visible := stage.InView(ui.InViewOptions{})
+	ui.Watch(func() bool { return d.uploading.Get() && !hidden.Get() && visible.Get() }, func(run, _ bool) {
+		if !run {
+			return
+		}
+		var tick, cancel func()
+		tick = func() {
+			d.stepUploads(c.Now(), c.Locale())
+			if len(d.uploads) > 0 {
+				cancel = c.After(dropzoneTickPeriod, tick)
+			}
+		}
+		tick()
+		ui.OnCleanup(func() {
+			if cancel != nil {
+				cancel()
+			}
+		})
+	})
 }
 
 func (d *dropzoneDemo) replaceWithStarterKit(language string) {
@@ -360,6 +338,7 @@ func (d *dropzoneDemo) replaceWithStarterKit(language string) {
 	// Clear in-flight jobs before replacing; epoch rotation in State.Replace also
 	// rejects any late receipt from superseded attempts.
 	clear(d.uploads)
+	d.uploading.Set(false)
 	d.State.Replace([]dropzone.Item{
 		{
 			Name:     "design-tokens.json",
@@ -377,7 +356,7 @@ func (d *dropzoneDemo) replaceWithStarterKit(language string) {
 			Thumbnail: d.kitSwatch,
 		},
 	})
-	d.LastSummary = dropzoneCopy(language, "ReplacedReceipt")
+	d.LastSummary.Set(dropzoneCopy(language, "ReplacedReceipt"))
 }
 
 func (d *dropzoneDemo) clearSelection(language string) {
@@ -385,8 +364,9 @@ func (d *dropzoneDemo) clearSelection(language string) {
 		return
 	}
 	clear(d.uploads)
+	d.uploading.Set(false)
 	d.State.Clear()
-	d.LastSummary = dropzoneCopy(language, "ClearedReceipt")
+	d.LastSummary.Set(dropzoneCopy(language, "ClearedReceipt"))
 }
 
 func (d *dropzoneDemo) syncLocale(locale string) {
@@ -404,137 +384,159 @@ func (d *dropzoneDemo) syncLocale(locale string) {
 	}
 	zhConnLost := dropzoneCopy("zh-Hans", "ConnectionLost")
 	enConnLost := dropzoneCopy("en", "ConnectionLost")
-	for _, it := range d.State.Items() {
+	for _, it := range d.State.Summaries() {
 		if it.Status == dropzone.StatusFailed && (it.Error == prevConnLost || it.Error == zhConnLost || it.Error == enConnLost) {
 			d.State.SetItemError(it.ID, nextConnLost)
 		}
 	}
 }
 
-func (s *State) renderDropzone(c *ui.Context, d *dropzoneDemo) {
-	locale := c.Locale()
-	d.syncLocale(locale)
-	now := c.Now()
-	d.stepUploads(now, locale)
+func (s *State) renderDropzone(d *dropzoneDemo) {
+	d.render(s.Dropzones.pick, s.publish)
+}
 
-	placement, _ := d.placement()
-	var pickFn dropzone.PickerFunc
-	if s.Dropzones.pick != nil {
-		pickLocale := locale
-		if pickLocale == "" {
-			pickLocale = "zh-Hans"
-		}
-		pickFn = func(req dropzone.PickerRequest) {
-			state := d.State
-			if d.picking || state == nil {
-				return
-			}
-			epoch := state.Epoch()
-			d.picking = true
-			s.Dropzones.pick(req, func(selection HostFileSelection) {
-				prepared := selection.Candidates
-				if len(selection.Paths) > 0 {
-					prepared = append(prepared, dropzone.PreparePaths(selection.Paths, pickLocale)...)
-				}
-				s.publish(func() {
-					d.picking = false
-					if len(prepared) == 0 {
-						return
-					}
-					if d.State != state || state.Epoch() != epoch {
-						for _, candidate := range prepared {
-							if candidate.Thumbnail != nil {
-								candidate.Thumbnail.ReleasePixels()
-							}
-						}
-						return
-					}
-					lang := d.lastLocale
-					if lang == "" {
-						lang = "zh-Hans"
-					}
-					state.Configure(d.rules(lang, time.Time{}))
-					added := state.AddCandidates(prepared)
-					if len(added) > 0 {
-						d.LastSummary = dropzoneCopy(lang, "PickedReceipt", map[string]any{"count": len(added)})
-					}
-				})
-			})
-		}
+// Each mount owns its outstanding dialog. A late reply may neither attach
+// files to another selection nor unlock a newer dialog.
+func (d *dropzoneDemo) picker(pick HostFilePicker, publish func(func())) dropzone.PickerFunc {
+	if pick == nil {
+		return nil
 	}
-
-	note := dropzoneCopy(locale, "UploadNote")
-	if d.Folding {
-		limitText := "5 MB"
-		if d.SizeLimitChoice == "1mb" {
-			limitText = "1 MB"
+	c := ui.Current()
+	// All admitted batches belong to this continuous enabled lifetime.
+	// A new dialog can open while earlier batches are still preparing.
+	var lifetime chan struct{}
+	ui.Watch(d.Disabled.Get, func(disabled, _ bool) {
+		if disabled {
+			return
 		}
-		note = dropzoneCopy(locale, "FoldNote", map[string]any{
-			"limit": limitText,
-			"count": d.maxFiles(),
-		})
-	}
-
-	stage := ui.Column(c).FillWidth().MinWidth(0).Gap(12)
-	stage.Children(func() {
-		if d.Folding && !d.PreviewCard {
-			c.Key("dropzone-companion-note")
-			input.Input(c, &d.NoteDraft, input.Options{
-				Label:       dropzoneCopy(locale, "CompanionNoteLabel"),
-				Placeholder: dropzoneCopy(locale, "CompanionNotePlaceholder"),
-				Size:        button.Small,
-				Disabled:    d.Disabled,
-			})
-		}
-		c.Key("dropzone-control")
-		dropzone.View(c, d.State, dropzone.Options{
-			Note:                     note,
-			Accept:                   d.acceptPattern(),
-			SingleFile:               d.SingleFile,
-			MaxFiles:                 d.maxFiles(),
-			MaxSize:                  d.maxSizeBytes(),
-			ListPlacement:            placement,
-			CompactAt:                d.compactAt(),
-			Disabled:                 d.Disabled,
-			ReduceMotion:             d.Reduced,
-			OnPickFiles:              pickFn,
-			PickerUnavailableMessage: dropzoneCopy(locale, "WasmPickerBoundary"),
-			OnUpload:                 d.uploadHandler(now),
-			OnChange: func(items []dropzone.ItemSummary) {
-				d.LastSummary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)})
-			},
-			OnRemove: func(item dropzone.Item) {
-				d.LastSummary = dropzoneCopy(locale, "RemovedSelectionReceipt", map[string]any{"name": item.Name})
-			},
+		lifetime = make(chan struct{})
+		ui.OnCleanup(func() {
+			close(lifetime)
+			lifetime = nil
 		})
 	})
-
-	if len(d.uploads) > 0 && !c.WindowHidden() && stage.InView() {
-		c.After(dropzoneTickPeriod)
+	var generation uint64
+	var picking bool
+	return func(req dropzone.PickerRequest) {
+		state, done := d.State, lifetime
+		if state == nil || done == nil || picking || d.Disabled.Peek() {
+			return
+		}
+		epoch := state.Epoch()
+		valid := func() bool {
+			return lifetime == done && d.State == state && !d.Disabled.Peek() && state.Epoch() == epoch
+		}
+		generation++
+		id := generation
+		picking = true
+		pick(req, func(selection HostFileSelection) {
+			publish(func() {
+				current := id == generation && picking
+				if current {
+					picking = false
+				}
+				if !current || !valid() {
+					for _, candidate := range selection.Candidates {
+						if candidate.Thumbnail != nil {
+							candidate.Thumbnail.ReleasePixels()
+						}
+					}
+					return
+				}
+				receipt := func(count int) {
+					d.LastSummary.Set(dropzoneCopy(d.lastLocale, "PickedReceipt", map[string]any{"count": count}))
+				}
+				added := len(state.AddCandidates(selection.Candidates))
+				if added > 0 {
+					receipt(added)
+				}
+				if len(selection.Paths) > 0 {
+					state.EnqueuePickedPaths(c, selection.Paths, done, valid, func(n int) {
+						if n > 0 {
+							receipt(added + n)
+						}
+					})
+				}
+			})
+		})
 	}
+}
+
+func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
+	c := ui.Current()
+	locale := c.Locale()
+	ui.Watch(c.Locale, func(next, _ string) { d.syncLocale(next) })
+	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12))
+	d.bindUploads(stage)
+	stage.Children(func() {
+		if d.Folding && !d.PreviewCard {
+			input.Input(d.NoteDraft, input.Options{
+				Label:        dropzoneCopy(locale, "CompanionNoteLabel"),
+				Placeholder:  dropzoneCopy(locale, "CompanionNotePlaceholder"),
+				Size:         button.Small,
+				DisabledFunc: d.Disabled.Get,
+			}).Key("dropzone-companion-note")
+		}
+		// Local selection has no upload or retry action. The upload outcome
+		// itself is sampled when a new attempt starts.
+		ui.DynamicOn(func() bool { return d.Delivery.Get() == "local" }, func(local bool) {
+			var upload dropzone.UploadHandler
+			if !local {
+				upload = d.startUpload
+			}
+			dropzone.View(d.State, dropzone.Options{
+				NoteFunc: func() string {
+					if !d.Folding {
+						return dropzoneCopy(locale, "UploadNote")
+					}
+					limit := "5 MB"
+					if d.SizeLimitChoice.Get() == "1mb" {
+						limit = "1 MB"
+					}
+					return dropzoneCopy(locale, "FoldNote", map[string]any{"limit": limit, "count": d.maxFiles()})
+				},
+				Accept:                   d.acceptPattern(),
+				SingleFileFunc:           d.SingleFile.Get,
+				MaxFiles:                 d.maxFiles(),
+				MaxSizeFunc:              d.maxSizeBytes,
+				ListPlacementFunc:        func() dropzone.ListPlacement { p, _ := d.placement(); return p },
+				CompactAtFunc:            d.compactAt,
+				DisabledFunc:             d.Disabled.Get,
+				ReduceMotionFunc:         d.Reduced.Get,
+				OnPickFiles:              d.picker(pick, publish),
+				PickerUnavailableMessage: dropzoneCopy(locale, "WasmPickerBoundary"),
+				OnUpload:                 upload,
+				OnChange: func(items []dropzone.ItemSummary) {
+					d.LastSummary.Set(dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)}))
+				},
+				OnRemove: func(item dropzone.Item) {
+					d.LastSummary.Set(dropzoneCopy(locale, "RemovedSelectionReceipt", map[string]any{"name": item.Name}))
+				},
+			}).Key("dropzone-control")
+		})
+	})
 }
 
 func (d *dropzoneDemo) source() string {
 	return d.code.get(dropzoneCodeKey{
 		Folding:         d.Folding,
-		SingleFile:      d.SingleFile,
-		Disabled:        d.Disabled,
-		Reduced:         d.Reduced,
-		Placement:       d.Placement,
-		Delivery:        d.Delivery,
-		CompactAtChoice: d.CompactAtChoice,
-		SizeLimitChoice: d.SizeLimitChoice,
+		SingleFile:      d.SingleFile.Get(),
+		Disabled:        d.Disabled.Get(),
+		Reduced:         d.Reduced.Get(),
+		Placement:       d.Placement.Get(),
+		Delivery:        d.Delivery.Get(),
+		CompactAtChoice: d.CompactAtChoice.Get(),
+		SizeLimitChoice: d.SizeLimitChoice.Get(),
 	}, func() string {
 		_, placement := d.placement()
 		uploadLine := "\n    OnUpload: startUpload,"
-		if d.Delivery == "local" {
+		if d.Delivery.Get() == "local" {
 			uploadLine = ""
 		}
 		if !d.Folding {
-			return fmt.Sprintf(`// Retain *dropzone.State per attachment owner; call attachments.Close() on teardown.
-// Desktop hosts wire mygo.Dialog.Open to OnPickFiles; OnUpload stays host-owned.
-c.Key("attachments")
-dropzone.View(c, attachments, dropzone.Options{
+			return fmt.Sprintf(`// Retain a dropzone.State for the draft and call attachments.Close() on teardown.
+// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.
+dropzone.View(attachments, dropzone.Options{
     MaxFiles:      5,
     MaxSize:       25 << 20,
     SingleFile:    %t,
@@ -543,22 +545,22 @@ dropzone.View(c, attachments, dropzone.Options{
     ReduceMotion:  %t,
     OnPickFiles:   openSystemFilePicker,%s
     OnRemove:      detachFromDraft,
-})`, d.SingleFile, placement, d.Disabled, d.Reduced, uploadLine)
+})`, d.SingleFile.Get(), placement, d.Disabled.Get(), d.Reduced.Get(), uploadLine)
 		}
 		limitExpr := "5 << 20"
-		if d.SizeLimitChoice == "1mb" {
+		if d.SizeLimitChoice.Get() == "1mb" {
 			limitExpr = "1 << 20"
 		}
-		return fmt.Sprintf(`// Companion text inputs keep their own clipboard paste; the dropzone only
-// accepts file/image paste when hovered or focused outside text fields.
-c.Key("release-note")
-input.Input(c, &noteDraft, input.Options{
+		return fmt.Sprintf(`// The note keeps its own text paste while the dropzone accepts files and images
+// when hovered or focused outside text fields.
+noteDraft := ui.NewSignal("")
+input.Input(noteDraft, input.Options{
     Label:       "Release note",
     Placeholder: "Paste prose here without triggering file attachment...",
     Size:        button.Small,
+    Disabled:    %t,
 })
-c.Key("release-files")
-dropzone.View(c, attachments, dropzone.Options{
+dropzone.View(attachments, dropzone.Options{
     Accept:        "image/*,.pdf,.md,.txt",
     MaxFiles:      4,
     MaxSize:       %s,
@@ -567,7 +569,7 @@ dropzone.View(c, attachments, dropzone.Options{
     Disabled:      %t,
     ReduceMotion:  %t,
     OnPickFiles:   openSystemFilePicker,%s
-})`, limitExpr, d.compactAt(), placement, d.Disabled, d.Reduced, uploadLine)
+})`, d.Disabled.Get(), limitExpr, d.compactAt(), placement, d.Disabled.Get(), d.Reduced.Get(), uploadLine)
 	})
 }
 
@@ -577,102 +579,77 @@ func (s *State) dropzoneSections(index int) documentDetail {
 		examples = &s.Dropzones.Modules
 	}
 	d := dropzoneExample(examples, index, false, s.locale)
-	code := d.source()
+
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: dropzoneFormCopy(s.locale, index, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				s.renderDropzone(c, d)
+			Preview: func(_ float32) {
+				s.renderDropzone(d)
 			},
-			Settings: func(c *ui.Context) {
-				locale := c.Locale()
-				c.Key("placement")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, dropzoneCopy(locale, "PlacementLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.Placement, []segmented.SegmentOption{
-						{ID: "below", Label: dropzoneCopy(locale, "PlaceBelow")},
-						{ID: "inside", Label: dropzoneCopy(locale, "PlaceInside")},
-					}, segmented.Options{Label: dropzoneCopy(locale, "PlacementLabel"), Size: button.Small})
-				})
-
-				c.Key("delivery")
-				ui.Column(c).FillWidth().Gap(6).Children(func() {
-					ui.Text(c, dropzoneCopy(locale, "DeliveryLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-					segmented.Segmented(c, &d.Delivery, []segmented.SegmentOption{
-						{ID: "upload", Label: dropzoneCopy(locale, "DeliverUpload")},
-						{ID: "fail", Label: dropzoneCopy(locale, "DeliverFail")},
-						{ID: "local", Label: dropzoneCopy(locale, "DeliverLocal")},
-					}, segmented.Options{Label: dropzoneCopy(locale, "DeliveryLabel"), Size: button.Small})
-				})
-
+			Settings: func() {
+				locale := ui.Current().Locale()
+				label := func(key string) string { return dropzoneCopy(locale, key) }
+				mediaChoice("placement", label("PlacementLabel"), d.Placement,
+					segmented.SegmentOption{ID: "below", Label: label("PlaceBelow")},
+					segmented.SegmentOption{ID: "inside", Label: label("PlaceInside")})
+				mediaChoice("delivery", label("DeliveryLabel"), d.Delivery,
+					segmented.SegmentOption{ID: "upload", Label: label("DeliverUpload")},
+					segmented.SegmentOption{ID: "fail", Label: label("DeliverFail")},
+					segmented.SegmentOption{ID: "local", Label: label("DeliverLocal")})
 				if d.Folding {
-					c.Key("compact-at")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, dropzoneCopy(locale, "CompactAtLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.CompactAtChoice, []segmented.SegmentOption{
-							{ID: "1", Label: "1"},
-							{ID: "2", Label: "2"},
-							{ID: "3", Label: "3"},
-						}, segmented.Options{Label: dropzoneCopy(locale, "CompactAtLabel"), Size: button.Small})
-					})
-
-					c.Key("size-limit")
-					ui.Column(c).FillWidth().Gap(6).Children(func() {
-						ui.Text(c, dropzoneCopy(locale, "SizeLimitLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-						segmented.Segmented(c, &d.SizeLimitChoice, []segmented.SegmentOption{
-							{ID: "5mb", Label: "5 MB"},
-							{ID: "1mb", Label: "1 MB"},
-						}, segmented.Options{Label: dropzoneCopy(locale, "SizeLimitLabel"), Size: button.Small})
-					})
+					mediaChoice("compact-at", label("CompactAtLabel"), d.CompactAtChoice,
+						segmented.SegmentOption{ID: "1", Label: "1"},
+						segmented.SegmentOption{ID: "2", Label: "2"},
+						segmented.SegmentOption{ID: "3", Label: "3"})
+					mediaChoice("size-limit", label("SizeLimitLabel"), d.SizeLimitChoice,
+						segmented.SegmentOption{ID: "5mb", Label: "5 MB"},
+						segmented.SegmentOption{ID: "1mb", Label: "1 MB"})
 				}
-
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if !d.Folding {
-						checkbox.Checkbox(c, &d.SingleFile, checkbox.Options{Label: dropzoneCopy(locale, "SingleFile")})
+						checkbox.Checkbox(d.SingleFile, checkbox.Options{Label: label("SingleFile")})
 					}
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: dropzoneCopy(locale, "Reduced")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: dropzoneCopy(locale, "Disabled")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: label("Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: label("Disabled")})
 				})
 
-				ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-					c.Key("dropzone-replace-kit")
-					button.Button(c, dropzoneCopy(locale, "ReplaceStarterKit"), button.Options{
+				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+					button.Button(label("ReplaceStarterKit"), button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Disabled(d.Disabled).OnClick(func() {
+					}).Key("dropzone-replace-kit").Disabled(d.Disabled).OnClick(func() {
 						d.replaceWithStarterKit(locale)
 					})
-					c.Key("dropzone-clear")
-					button.Button(c, dropzoneCopy(locale, "ClearSelection"), button.Options{
+					button.Button(label("ClearSelection"), button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).Disabled(d.Disabled).OnClick(func() {
+					}).Key("dropzone-clear").Disabled(d.Disabled).OnClick(func() {
 						d.clearSelection(locale)
 					})
 				})
 			},
-			Feedback: func(c *ui.Context) {
+			Feedback: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				summary := d.LastSummary
-				if summary == "" {
-					count := 0
-					if d.State != nil {
-						count = d.State.Len()
-					}
-					summary = dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": count})
-				}
-				stored := dropzoneCopy(locale, "HostStoredNone")
-				if len(d.HostStored) > 0 {
-					stored = dropzoneCopy(locale, "HostStoredList", map[string]any{"files": strings.Join(d.HostStored, ", ")})
-				}
-				ui.Column(c).FillWidth().Gap(4).Children(func() {
-					ui.Text(c, summary).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+				ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+					ui.Text(func() string {
+						if summary := d.LastSummary.Get(); summary != "" {
+							return summary
+						}
+						return dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": d.State.Len()})
+					}).Role(ui.RoleStatus).Style(mediaCaption())
 					if !d.Folding {
-						ui.Text(c, stored).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+						ui.Text(func() string {
+							names := d.HostStored.Get()
+							if len(names) == 0 {
+								return dropzoneCopy(locale, "HostStoredNone")
+							}
+							return dropzoneCopy(locale, "HostStoredList", map[string]any{"files": strings.Join(names, ", ")})
+						}).Style(mediaCaption())
 					}
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: d.source,
 	}
 }
 
@@ -692,8 +669,8 @@ func dropzoneCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.dropzoneSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.dropzoneSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.dropzoneSections(index), d.ContentWidth)
 		},
 	}
 }

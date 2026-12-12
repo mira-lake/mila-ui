@@ -13,10 +13,11 @@ func (d *navWorkbenchDemo) expandAllWorktrees(locale string) {
 		}
 	}
 	d.Filter.ExpandAllOverrides()
-	d.LastEvent = navWorkbenchCopy(locale, "EventExpandedAll")
+	d.LastEvent.Set(navWorkbenchCopy(locale, "EventExpandedAll"))
 }
 
 func (d *navWorkbenchDemo) markAllSessionsRead(locale string) {
+	defer d.Filter.Invalidate()
 	for pi := range d.Projects {
 		for si := range d.Projects[pi].Sessions {
 			d.Projects[pi].Sessions[si].Status.Unread = false
@@ -27,7 +28,7 @@ func (d *navWorkbenchDemo) markAllSessionsRead(locale string) {
 			}
 		}
 	}
-	d.LastEvent = navWorkbenchCopy(locale, "EventMarkedAllRead")
+	d.LastEvent.Set(navWorkbenchCopy(locale, "EventMarkedAllRead"))
 }
 
 func (d *navWorkbenchDemo) findWorktreeByID(wtID string) *sidebar.WorkspaceWorktree {

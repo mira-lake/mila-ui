@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -29,21 +30,10 @@ type paginationFamily struct {
 }
 
 type paginationDemo struct {
-	Initialized bool
-
-	// Pagination-01 (bounded 1-based page navigation)
-	Page      int
-	PageCount int
-	Disabled  bool
-	Reduced   bool
-
-	// Pagination-02 (unknown/known collection status & load-more)
-	StatusPage int
-	Loaded     int
-	KnownTotal bool
-	More       bool
-	Busy       bool
-	HasMore    bool
+	Page, PageCount         *ui.Signal[int]
+	Disabled, Reduced, Busy *ui.Signal[bool]
+	StatusPage, Loaded      *ui.Signal[int]
+	KnownTotal, More        *ui.Signal[bool]
 
 	code exampleCodeCache[paginationCodeKey]
 }
@@ -64,25 +54,41 @@ type paginationCodeKey struct {
 }
 
 func (d *paginationDemo) ensureInit(index int) {
-	if d.Initialized {
+	if d.Page != nil {
 		return
 	}
-	d.Initialized = true
-	if index == 0 {
-		d.Page = 2
-		d.PageCount = 6
-		return
+	d.Page, d.PageCount = ui.NewSignal(2), ui.NewSignal(6)
+	d.Disabled, d.Reduced, d.Busy = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	d.StatusPage, d.Loaded = ui.NewSignal(1), ui.NewSignal(10)
+	d.KnownTotal, d.More = ui.NewSignal(false), ui.NewSignal(true)
+}
+
+func (d *paginationDemo) hasMore() bool {
+	if d.More.Get() {
+		return d.Loaded.Get() < 30
 	}
-	d.resetLoadMore()
+	return d.StatusPage.Get() < 3
 }
 
 func (d *paginationDemo) resetLoadMore() {
-	d.StatusPage = 1
-	d.Loaded = 10
-	d.More = true
-	d.KnownTotal = false
-	d.Busy = false
-	d.HasMore = true
+	d.StatusPage.Set(1)
+	d.Loaded.Set(10)
+	d.More.Set(true)
+	d.KnownTotal.Set(false)
+	d.Busy.Set(false)
+}
+
+func (d *paginationDemo) next() {
+	if !d.hasMore() || d.Busy.Peek() {
+		return
+	}
+	if d.More.Peek() {
+		d.Loaded.Set(min(d.Loaded.Peek()+10, 30))
+		d.StatusPage.Set((d.Loaded.Peek() + 9) / 10)
+	} else {
+		d.StatusPage.Set(d.StatusPage.Peek() + 1)
+		d.Loaded.Set(max(d.Loaded.Peek(), d.StatusPage.Peek()*10))
+	}
 }
 
 func paginationFormState(s *State, index int) *paginationDemo {
@@ -92,127 +98,88 @@ func paginationFormState(s *State, index int) *paginationDemo {
 	return &s.Paginations.Forms[index]
 }
 
-func renderPaginationStage(c *ui.Context, d *paginationDemo, index int) {
+func renderPaginationStage(d *paginationDemo, index int) {
+	c := ui.Current()
 	d.ensureInit(index)
 	if index == 0 {
-		pageSize := 10
-		clamped := min(max(d.Page, 1), max(d.PageCount, 1))
-		start := (clamped-1)*pageSize + 1
-		end := clamped * pageSize
-		total := d.PageCount * pageSize
-		ui.Column(c).FillWidth().MinHeight(124).Center().Gap(20).Children(func() {
-			c.Key("readout")
-			ui.Text(c, galleryText(c.Locale(), "paginationDemoShowing", map[string]any{
-				"start": start,
-				"end":   end,
-				"total": total,
-			})).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
-
-			c.Key("pager")
-			table.PageNav(c, table.PageNavOptions{
-				Page:         d.Page,
-				PageCount:    d.PageCount,
-				Disabled:     d.Disabled,
-				Busy:         d.Busy,
-				ReduceMotion: d.Reduced,
-				OnPageChange: func(next int) {
-					d.Page = next
-				},
+		tok := theme.TokensOf()
+		ui.Column().Style(style.Width(style.Fill), style.MinHeight(124), style.Align(style.Center), style.Justify(style.Center), style.Gap(20)).Children(func() {
+			ui.Text(func() string {
+				count := d.PageCount.Get()
+				page := min(max(d.Page.Get(), 1), max(count, 1))
+				return galleryText(c.Locale(), "paginationDemoShowing", map[string]any{
+					"start": (page-1)*10 + 1, "end": page * 10, "total": count * 10,
+				})
+			}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+			table.PageNav(func() table.PageNavOptions {
+				return table.PageNavOptions{
+					Page: d.Page.Get(), PageCount: d.PageCount.Get(), Disabled: d.Disabled.Get(), Busy: d.Busy.Get(), ReduceMotion: d.Reduced.Get(),
+					OnPageChange: func(next int) { d.Page.Set(next) },
+				}
 			})
 		})
 		return
 	}
-
-	total := -1
-	if d.KnownTotal {
-		total = 30
-	}
-	ui.Column(c).FillWidth().MinHeight(92).Justify(ui.Center).Children(func() {
-		c.Key("status-pager")
-		table.Pagination(c, table.PageOptions{
-			Page:     d.StatusPage,
-			PageSize: 10,
-			Loaded:   d.Loaded,
-			Total:    total,
-			HasMore:  d.HasMore,
-			More:     d.More,
-			Busy:     d.Busy,
-			OnPrevious: func() {
-				if d.StatusPage > 1 {
-					d.StatusPage--
-					d.HasMore = true
-				}
-			},
-			OnNext: func() {
-				if !d.HasMore {
-					return
-				}
-				if d.More {
-					d.Loaded = min(d.Loaded+10, 30)
-					d.StatusPage = (d.Loaded + 9) / 10
-					d.HasMore = d.Loaded < 30
-				} else {
-					d.StatusPage++
-					if d.Loaded < d.StatusPage*10 {
-						d.Loaded = min(d.StatusPage*10, 30)
-					}
-					d.HasMore = d.StatusPage < 3
-				}
-			},
+	ui.Column().Style(style.Width(style.Fill), style.MinHeight(92), style.Justify(style.Center)).Children(func() {
+		table.Pagination(func() table.PageOptions {
+			total := -1
+			if d.KnownTotal.Get() {
+				total = 30
+			}
+			return table.PageOptions{Page: d.StatusPage.Get(), PageSize: 10, Loaded: d.Loaded.Get(), Total: total, HasMore: d.hasMore(), More: d.More.Get(), Busy: d.Busy.Get(),
+				OnPrevious: func() { d.StatusPage.Set(max(1, d.StatusPage.Peek()-1)) }, OnNext: d.next,
+			}
 		})
 	})
 }
 
-func renderPaginationSettings(c *ui.Context, d *paginationDemo, index int) {
+func renderPaginationSettings(d *paginationDemo, index int) {
+	c := ui.Current()
 	d.ensureInit(index)
 	lang := c.Locale()
 	if index == 0 {
-		pageCountID := strconv.Itoa(d.PageCount)
-		ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-			segmented.Segmented(c.Key("page-presets"), &pageCountID, []segmented.SegmentOption{
+		pageCountID := ui.NewSignal(strconv.Itoa(d.PageCount.Peek()))
+		ui.Watch(d.PageCount.Get, func(n, _ int) { pageCountID.Set(strconv.Itoa(n)) })
+		ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+			segmented.Segmented(pageCountID, []segmented.SegmentOption{
 				{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
 				{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
 				{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
 				{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
 			}, segmented.Options{
-				Label:        galleryText(lang, "catalog_pagination_pages_name"),
-				Size:         button.Small,
-				ReduceMotion: d.Reduced,
+				Label:            galleryText(lang, "catalog_pagination_pages_name"),
+				Size:             button.Small,
+				ReduceMotionFunc: d.Reduced.Get,
 				OnChange: func(id string) {
 					if preset, err := strconv.Atoi(id); err == nil && preset > 0 {
-						d.PageCount = preset
-						d.Page = min(max(d.Page, 1), preset)
+						d.PageCount.Set(preset)
+						d.Page.Set(min(max(d.Page.Peek(), 1), preset))
 					}
 				},
 			})
 
-			ui.Row(c.Key("jump-actions")).AlignItems(ui.Center).Gap(6).Children(func() {
-				c.Key("jump-first")
-				button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpFirst")), button.Style{
+			ui.Row().Key("jump-actions").Style(style.Align(style.Center), style.Gap(6)).Children(func() {
+				button.StyleButton(ui.Button(galleryText(lang, "paginationDemoJumpFirst")), button.Style{
 					Size:    button.Small,
 					Variant: button.Neutral,
-				}).Disabled(d.Page <= 1).OnClick(func() { d.Page = 1 })
+				}).Disabled(func() bool { return d.Page.Get() <= 1 }).OnClick(func() { d.Page.Set(1) })
 
-				c.Key("jump-last")
-				button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoJumpLast")), button.Style{
+				button.StyleButton(ui.Button(galleryText(lang, "paginationDemoJumpLast")), button.Style{
 					Size:    button.Small,
 					Variant: button.Neutral,
-				}).Disabled(d.Page >= d.PageCount).OnClick(func() { d.Page = d.PageCount })
+				}).Disabled(func() bool { return d.Page.Get() >= d.PageCount.Get() }).OnClick(func() { d.Page.Set(d.PageCount.Peek()) })
 			})
 
-			ui.Row(c.Key("page-flags")).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-				c.Key("disabled")
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{
+			ui.Row().Key("page-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+				checkbox.Checkbox(d.Disabled, checkbox.Options{
 					Label: galleryText(lang, "paginationDemoDisabled"),
 				})
 
-				c.Key("busy")
-				checkbox.Checkbox(c, &d.Busy, checkbox.Options{
+				checkbox.Checkbox(d.Busy, checkbox.Options{
 					Label: galleryText(lang, "paginationDemoBusy"),
 				})
 
-				c.Key("reduced")
-				checkbox.Checkbox(c, &d.Reduced, checkbox.Options{
+				checkbox.Checkbox(d.Reduced, checkbox.Options{
 					Label: galleryText(lang, "paginationDemoReduceMotion"),
 				})
 			})
@@ -220,46 +187,31 @@ func renderPaginationSettings(c *ui.Context, d *paginationDemo, index int) {
 		return
 	}
 
-	ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-		ui.Row(c.Key("load-mode-actions")).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-			modeLabel := galleryText(lang, "paginationDemoModeCursor")
-			if !d.More {
-				modeLabel = galleryText(lang, "paginationDemoModeAppend")
-			}
-			c.Key("toggle-mode")
-			button.StyleButton(c, ui.Button(c, modeLabel), button.Style{
-				Size:    button.Small,
-				Variant: button.Neutral,
-			}).OnClick(func() {
-				d.More = !d.More
-				if d.More {
-					d.HasMore = d.Loaded < 30
-				} else {
-					d.HasMore = d.StatusPage < 3
+	ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+		ui.Row().Key("load-mode-actions").Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+			modeLabel := func() string {
+				if d.More.Get() {
+					return galleryText(lang, "paginationDemoModeCursor")
 				}
-			})
-
-			totalLabel := galleryText(lang, "paginationDemoTotalKnown")
-			if d.KnownTotal {
-				totalLabel = galleryText(lang, "paginationDemoTotalUnknown")
+				return galleryText(lang, "paginationDemoModeAppend")
 			}
-			c.Key("toggle-total")
-			button.StyleButton(c, ui.Button(c, totalLabel), button.Style{
-				Size:    button.Small,
-				Variant: button.Neutral,
-			}).OnClick(func() {
-				d.KnownTotal = !d.KnownTotal
-			})
+			totalLabel := func() string {
+				if d.KnownTotal.Get() {
+					return galleryText(lang, "paginationDemoTotalUnknown")
+				}
+				return galleryText(lang, "paginationDemoTotalKnown")
+			}
+			action := button.Style{Size: button.Small, Variant: button.Neutral}
+			button.StyleButton(ui.Button(modeLabel), action).OnClick(func() { d.More.Set(!d.More.Peek()) })
+			button.StyleButton(ui.Button(totalLabel), action).OnClick(func() { d.KnownTotal.Set(!d.KnownTotal.Peek()) })
 		})
 
-		ui.Row(c.Key("load-mode-flags")).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-			c.Key("busy")
-			checkbox.Checkbox(c, &d.Busy, checkbox.Options{
+		ui.Row().Key("load-mode-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+			checkbox.Checkbox(d.Busy, checkbox.Options{
 				Label: galleryText(lang, "paginationDemoBusy"),
 			})
 
-			c.Key("reset")
-			button.StyleButton(c, ui.Button(c, galleryText(lang, "paginationDemoReset")), button.Style{
+			button.StyleButton(ui.Button(galleryText(lang, "paginationDemoReset")), button.Style{
 				Size:    button.Small,
 				Variant: button.Quiet,
 			}).OnClick(func() {
@@ -274,49 +226,68 @@ func (d *paginationDemo) source(index int, language string) string {
 	key := paginationCodeKey{
 		Index:      index,
 		Language:   language,
-		Page:       d.Page,
-		PageCount:  d.PageCount,
-		Disabled:   d.Disabled,
-		Reduced:    d.Reduced,
-		StatusPage: d.StatusPage,
-		Loaded:     d.Loaded,
-		KnownTotal: d.KnownTotal,
-		More:       d.More,
-		Busy:       d.Busy,
-		HasMore:    d.HasMore,
+		Page:       d.Page.Get(),
+		PageCount:  d.PageCount.Get(),
+		Disabled:   d.Disabled.Get(),
+		Reduced:    d.Reduced.Get(),
+		StatusPage: d.StatusPage.Get(),
+		Loaded:     d.Loaded.Get(),
+		KnownTotal: d.KnownTotal.Get(),
+		More:       d.More.Get(),
+		Busy:       d.Busy.Get(),
+		HasMore:    d.hasMore(),
 	}
 	return d.code.get(key, func() string { return buildPaginationCode(d, index) })
 }
 
 func buildPaginationCode(d *paginationDemo, index int) string {
 	if index == 0 {
-		return fmt.Sprintf(`page := %d
-table.PageNav(c.Key("pager"), table.PageNavOptions{
-	Page:         page,
+		return fmt.Sprintf(`page := ui.NewSignal(%d)
+table.PageNav(func() table.PageNavOptions { return table.PageNavOptions{
+	Page:         page.Get(),
 	PageCount:    %d,
 	Disabled:     %t,
 	Busy:         %t,
 	ReduceMotion: %t,
 	OnPageChange: func(next int) {
-		page = next
+		page.Set(next)
 	},
-})`, d.Page, d.PageCount, d.Disabled, d.Busy, d.Reduced)
+} })`, d.Page.Get(), d.PageCount.Get(), d.Disabled.Get(), d.Busy.Get(), d.Reduced.Get())
 	}
 	total := -1
-	if d.KnownTotal {
+	if d.KnownTotal.Get() {
 		total = 30
 	}
-	return fmt.Sprintf(`table.Pagination(c.Key("pager"), table.PageOptions{
-	Page:     %d,
-	PageSize: 10,
-	Loaded:   %d,
-	Total:    %d,
-	HasMore:  %t,
-	More:     %t,
-	Busy:     %t,
-	OnPrevious: onPreviousPage,
-	OnNext:     onNextOrLoadMore,
-})`, d.StatusPage, d.Loaded, total, d.HasMore, d.More, d.Busy)
+	return fmt.Sprintf(`page := ui.NewSignal(%d)
+loaded := ui.NewSignal(%d)
+busy := ui.NewSignal(%t)
+const pageSize, available = 10, 30
+const appendMode = %t
+
+table.Pagination(func() table.PageOptions {
+    hasMore := page.Get()*pageSize < available
+    if appendMode {
+        hasMore = loaded.Get() < available
+    }
+    return table.PageOptions{
+        Page: page.Get(), PageSize: pageSize, Loaded: loaded.Get(), Total: %d,
+        HasMore: hasMore, More: appendMode, Busy: busy.Get(),
+        OnPrevious: func() {
+            page.Set(max(1, page.Peek()-1))
+        },
+        OnNext: func() {
+            if appendMode {
+                count := min(available, loaded.Peek()+pageSize)
+                loaded.Set(count)
+                page.Set((count+pageSize-1)/pageSize)
+            } else {
+                next := page.Peek()+1
+                page.Set(next)
+                loaded.Set(max(loaded.Peek(), next*pageSize))
+            }
+        },
+    }
+})`, d.StatusPage.Get(), d.Loaded.Get(), d.Busy.Get(), d.More.Get(), total)
 }
 
 func paginationCatalogEntry(index int) CatalogEntry {
@@ -337,8 +308,8 @@ func paginationCatalogEntry(index int) CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, c *ui.Context, _ demoSize) {
-			renderPaginationStage(c, &s.Paginations.Previews[index], index)
+		render: func(s *State, _ demoSize) {
+			renderPaginationStage(&s.Paginations.Previews[index], index)
 		},
 		sections: func(s *State) documentDetail {
 			d := paginationFormState(s, index)
@@ -346,10 +317,10 @@ func paginationCatalogEntry(index int) CatalogEntry {
 				Stages: []documentStage{{
 					ID:       "usage",
 					Title:    galleryText(s.locale, key+"_name"),
-					Preview:  func(c *ui.Context, _ float32) { renderPaginationStage(c, d, index) },
-					Settings: func(c *ui.Context) { renderPaginationSettings(c, d, index) },
+					Preview:  func(_ float32) { renderPaginationStage(d, index) },
+					Settings: func() { renderPaginationSettings(d, index) },
 				}},
-				Code: d.source(index, s.locale),
+				BuildCode: func() string { return d.source(index, s.locale) },
 			}
 		},
 	}

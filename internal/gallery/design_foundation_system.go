@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,8 +23,8 @@ func foundationColorSystemCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationColorSystemSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			renderFoundationSections(c, s.foundationColorSystemSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			renderFoundationSections(s.foundationColorSystemSections(), d.ContentWidth)
 		},
 	}
 }
@@ -45,8 +46,8 @@ func foundationScalesCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationScalesSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			renderFoundationSections(c, s.foundationScalesSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			renderFoundationSections(s.foundationScalesSections(), d.ContentWidth)
 		},
 	}
 }
@@ -68,45 +69,54 @@ func foundationGovernanceCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		readingSections:  func(s *State) []documentReadingSection { return s.foundationGovernanceSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			renderFoundationSections(c, s.foundationGovernanceSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			renderFoundationSections(s.foundationGovernanceSections(), d.ContentWidth)
 		},
 	}
 }
 
-func renderFoundationSections(c *ui.Context, sections []documentReadingSection, width float32) {
+func renderFoundationSections(sections []documentReadingSection, width float32) {
 	for _, section := range sections {
-		c.Key(section.ID)
-		ui.Column(c).FillWidth().Gap(uitheme.SpaceControl).Children(func() {
-			uitheme.TokensOf(c).Typography.Apply(ui.Text(c, section.Title), uitheme.TextSection)
-			section.Body(c, width)
+		ui.Column().Key(section.ID).Style(style.Width(style.Fill), style.Gap(uitheme.SpaceControl)).Children(func() {
+			ui.Text(section.Title).Style(uitheme.TextRoleStyle(uitheme.TextSection))
+			section.Body(width)
 		})
 	}
 }
 
 type designFoundationDemo struct {
-	selectedInit   bool
-	selected       bool
-	toolbarInit    bool
-	toolbar        foundationToolbar
-	tryOnInit      bool
-	tryOn          foundationTryOnState
-	catalogGroup   string
-	alignBenchInit bool
-	alignBench     foundationAlignBench
-	selBar         string
-	selCheck       string
-	selSeg         string
+	selected                 *ui.Signal[bool]
+	toolbar                  foundationToolbar
+	tryOn                    foundationTryOnState
+	catalogGroup             *ui.Signal[string]
+	alignBench               foundationAlignBench
+	selBar, selCheck, selSeg *ui.Signal[string]
+}
+
+// A language change can mount a new native editor for the same value.
+// Keep only rune offsets and the text they refer to across mounts.
+type foundationInputSelection struct {
+	text       string
+	start, end int
+}
+
+func (sel *foundationInputSelection) bind(field *ui.TextInputElement, value *ui.Signal[string]) {
+	if sel.text != "" && sel.text == value.Peek() {
+		field.SetTextSelection(sel.start, sel.end)
+	}
+	sel.text = ""
+	ui.OnCleanup(func() {
+		sel.text = value.Peek()
+		sel.start, sel.end = field.TextSelection()
+	})
 }
 
 type designFoundationFamily struct {
-	Form   designFoundationDemo
-	Module designFoundationDemo
+	Form, Module designFoundationDemo
 }
 
 func (f *designFoundationFamily) close() {
-	f.Form.tryOn = foundationTryOnState{}
-	f.Module.tryOn = foundationTryOnState{}
+	*f = designFoundationFamily{}
 }
 
 func (s *State) designFoundationDemo() *designFoundationDemo {
@@ -116,92 +126,85 @@ func (s *State) designFoundationDemo() *designFoundationDemo {
 	return &s.designFoundation.Form
 }
 
-func (d *designFoundationDemo) ensureSelected() *bool {
-	if !d.selectedInit {
-		d.selectedInit = true
-		d.selected = true
+func (d *designFoundationDemo) ensureSelected() *ui.Signal[bool] {
+	if d.selected == nil {
+		d.selected = ui.NewSignal(true)
 	}
-	return &d.selected
+	return d.selected
 }
 
 func (d *designFoundationDemo) ensureToolbar() *foundationToolbar {
-	if !d.toolbarInit {
-		d.toolbarInit = true
-		d.toolbar = foundationToolbar{Fast: true}
+	if d.toolbar.Fast == nil {
+		d.toolbar = foundationToolbar{Fast: ui.NewSignal(true), Edit: ui.NewSignal(false), Applied: ui.NewSignal(false)}
 	}
 	return &d.toolbar
 }
 
 func (d *designFoundationDemo) ensureTryOn() *foundationTryOnState {
-	if !d.tryOnInit {
-		d.tryOnInit = true
+	if d.tryOn.layoutMode == nil {
 		d.tryOn = newFoundationTryOnState()
 	}
 	return &d.tryOn
 }
 
-func (d *designFoundationDemo) ensureCatalogGroup() *string {
-	if d.catalogGroup == "" {
-		d.catalogGroup = string(uitheme.GroupSurface)
+func (d *designFoundationDemo) ensureCatalogGroup() *ui.Signal[string] {
+	if d.catalogGroup == nil {
+		d.catalogGroup = ui.NewSignal(string(uitheme.GroupSurface))
 	}
-	return &d.catalogGroup
+	return d.catalogGroup
 }
 
 func (d *designFoundationDemo) ensureAlignBench() *foundationAlignBench {
-	if !d.alignBenchInit {
-		d.alignBenchInit = true
+	if d.alignBench.smallText == nil {
 		d.alignBench = foundationAlignBench{
-			smallText:  "tokens.go",
-			mediumText: "ui/theme",
-			largeText:  "Mila UI",
-			smallSeg:   "day",
-			mediumSeg:  "dark",
-			largeSeg:   "oled",
+			smallText:  ui.NewSignal("tokens.go"),
+			mediumText: ui.NewSignal("ui/theme"),
+			largeText:  ui.NewSignal("Mila UI"),
+			smallSeg:   ui.NewSignal("day"),
+			mediumSeg:  ui.NewSignal("dark"),
+			largeSeg:   ui.NewSignal("oled"),
 		}
 	}
 	return &d.alignBench
 }
 
-func (d *designFoundationDemo) ensureSelectionMarkers() (bar, check, seg *string) {
-	if d.selBar == "" {
-		d.selBar = "tokens"
+func (d *designFoundationDemo) ensureSelectionMarkers() (bar, check, seg *ui.Signal[string]) {
+	if d.selBar == nil {
+		d.selBar = ui.NewSignal("tokens")
+		d.selCheck = ui.NewSignal("standard")
+		d.selSeg = ui.NewSignal("preview")
 	}
-	if d.selCheck == "" {
-		d.selCheck = "standard"
-	}
-	if d.selSeg == "" {
-		d.selSeg = "preview"
-	}
-	return &d.selBar, &d.selCheck, &d.selSeg
+	return d.selBar, d.selCheck, d.selSeg
 }
 
-type foundationCatalogCache struct {
-	ready       bool
-	opts        uitheme.AppearanceOptions
-	activeSpecs []uitheme.TokenSpec
-	lightSpecs  []uitheme.TokenSpec
-	darkSpecs   []uitheme.TokenSpec
-	blackSpecs  []uitheme.TokenSpec
+func foundationPanel() style.Attr {
+	return uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return tok.Recipes.Panel })
 }
 
-func (cache *foundationCatalogCache) ensure(app *uitheme.Appearance) {
-	opts := app.Options
-	opts.Mode = uitheme.ModeOf(app.Theme)
-	if cache.ready && cache.opts == opts {
-		return
-	}
-	cache.opts = opts
-	cache.activeSpecs = app.Catalog()
-	lightOpts := opts
-	lightOpts.Mode = uitheme.AppearanceLight
-	darkOpts := opts
-	darkOpts.Mode = uitheme.AppearanceDark
-	blackOpts := opts
-	blackOpts.Mode = uitheme.AppearanceBlack
-	cache.lightSpecs = uitheme.NewAppearance(lightOpts).Catalog()
-	cache.darkSpecs = uitheme.NewAppearance(darkOpts).Catalog()
-	cache.blackSpecs = uitheme.NewAppearance(blackOpts).Catalog()
-	cache.ready = true
+func foundationInset() style.Attr {
+	return uitheme.Style(func(tok *uitheme.Tokens) style.Attr { return tok.Recipes.Inset })
+}
+
+func foundationPrimary(tok *uitheme.Tokens) style.Color   { return tok.Text.Primary }
+func foundationSecondary(tok *uitheme.Tokens) style.Color { return tok.Text.Secondary }
+func foundationTertiary(tok *uitheme.Tokens) style.Color  { return tok.Text.Tertiary }
+func foundationBrand(tok *uitheme.Tokens) style.Color     { return tok.Brand.Text }
+func foundationDisabled(tok *uitheme.Tokens) style.Color  { return tok.Disabled.Text }
+
+func foundationText[V ui.StringValue](value V, role uitheme.TextRole, ink func(*uitheme.Tokens) style.Color) ui.Element {
+	return ui.Text(value).Style(uitheme.Style(func(tok *uitheme.Tokens) style.Attr {
+		return style.Of(tok.Typography.Attr(role), style.TextColor(ink(tok)))
+	}))
+}
+
+// The host adopts one appearance per window. Follow its token reader even for
+// settings like the saved dark preset that the current light palette omits.
+func (s *State) foundationOptions() *ui.Memo[uitheme.AppearanceOptions] {
+	tokens := uitheme.TokensOf()
+	return ui.NewMemo(func() uitheme.AppearanceOptions {
+		tokens.Get()
+		return s.currentAppearanceOptions()
+	})
 }
 
 var (

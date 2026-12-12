@@ -10,8 +10,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/egoist/mygo/ui"
 )
 
 // Record rendered output hashes across standard viewport sizes and themes for
@@ -25,29 +23,31 @@ func TestRegistryRenderEvidence(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, width := range []int{1440, 1180, 768, 390} {
 			for _, page := range []int{0, 86, 96, 111, 156, 222, 270} {
-				s := New()
-				s.ComponentsOnly = true
-				s.Dark = dark
-				s.Page = page
-				tt := ui.NewTester(s.View, width, 844)
 				key := fmt.Sprintf("page-%02d-width-%d-dark-%v", page, width, dark)
-				img := tt.Image()
-				results[key] = fmt.Sprintf("%x", sha256.Sum256(img.Pix))
-				if !dark && (width == 1440 || width == 390) && (page == 86 || page == 96) {
-					f, err := os.Create(filepath.Join(dir, key+".png"))
-					if err != nil {
-						t.Fatal(err)
+				t.Run(key, func(t *testing.T) {
+					s := New()
+					t.Cleanup(s.Close)
+					s.ComponentsOnly = true
+					s.Dark = dark
+					s.Page = page
+					tt := newGalleryTester(t, s.View, float32(width), 844)
+					img := tt.Image()
+					results[key] = fmt.Sprintf("%x", sha256.Sum256(img.Pix))
+					if !dark && (width == 1440 || width == 390) && (page == 86 || page == 96) {
+						f, err := os.Create(filepath.Join(dir, key+".png"))
+						if err != nil {
+							t.Fatal(err)
+						}
+						err = png.Encode(f, img)
+						closeErr := f.Close()
+						if err != nil {
+							t.Fatal(err)
+						}
+						if closeErr != nil {
+							t.Fatal(closeErr)
+						}
 					}
-					err = png.Encode(f, img)
-					closeErr := f.Close()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if closeErr != nil {
-						t.Fatal(closeErr)
-					}
-				}
-				s.Close()
+				})
 			}
 		}
 	}

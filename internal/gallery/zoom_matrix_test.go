@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -33,10 +34,11 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 				s.setZoom(z)
 
 				var observedZoom float32
-				tt := ui.NewTesterWith(func(c *ui.Context) {
-					s.View(c)
-					observedZoom = c.Zoom()
-				}, vp.w, vp.h, ui.TesterOptions{
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
+					s.View()
+					ui.Effect(func() { observedZoom = c.Zoom() })
+				}, float32(vp.w), float32(vp.h), ui.TesterOptions{
 					Preferences: ui.Preferences{ReduceMotion: true},
 				})
 				tt.SetLocale("en")
@@ -46,7 +48,7 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 				winW := float32(vp.w)
 				contentW := float32(vp.w) / z
 				if contentW >= browserNarrowWidth {
-					search, ok := tt.Access("Search names or purposes")
+					search, ok := tt.AccessNamed("Search names or purposes")
 					if !ok {
 						t.Fatalf("missing top-bar search input at contentW=%.1f", contentW)
 					}
@@ -90,7 +92,7 @@ func TestGalleryTopBarZoomMatrixNoOverflow(t *testing.T) {
 						t.Fatalf("zoom badge overflowed window width %.1f: %+v", winW, zoomBadge)
 					}
 					// Clicking the zoom badge resets zoom back to 100%.
-					tt.ClickAt(zoomBadge.Bounds.X+zoomBadge.Bounds.W/2, zoomBadge.Bounds.Y+zoomBadge.Bounds.H/2)
+					tt.ClickAt(zoomBadge.Bounds.Center())
 					tt.Frame()
 					tt.Frame()
 					if math.Abs(float64(observedZoom-1.0)) > 0.001 {
@@ -125,7 +127,7 @@ func TestGalleryNarrow320TopBarWithActiveZoomBadge(t *testing.T) {
 			s.RestoreBrowserLocation("#components/Settings-03")
 			s.setZoom(tc.zoom)
 
-			tt := ui.NewTesterWith(s.View, tc.w, tc.h, ui.TesterOptions{
+			tt := newGalleryTester(t, s.View, float32(tc.w), float32(tc.h), ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
 			})
 			tt.SetLocale(tc.locale)
@@ -156,59 +158,60 @@ func TestGalleryNarrow320TopBarWithActiveZoomBadge(t *testing.T) {
 }
 
 func TestShellLayoutPreservedAcrossZoomRoundTrip(t *testing.T) {
-	navWidth := float32(280)
-	toolWidth := float32(340)
+	navWidth := ui.NewSignal(float32(280))
+	toolWidth := ui.NewSignal(float32(340))
 	var zoom float32 = 1.0
 
 	var observedZoom float32
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-		theme.Adopt(c, app)
+		theme.AdoptAppearance(app)
 		c.SetZoom(zoom)
-		observedZoom = c.Zoom()
-		w, _ := c.Size()
-		split.ShellLayout(c.Key("shell"), split.ShellLayoutOptions{
-			Width:           w,
-			NavigationWidth: &navWidth,
-			ToolWidth:       &toolWidth,
+		ui.Effect(func() { observedZoom = c.Zoom() })
+		size := c.Size()
+		split.ShellLayout(split.ShellLayoutOptions{
+			WidthFunc:       func() float32 { return size.Get().Width },
+			NavigationWidth: navWidth,
+			ToolWidth:       toolWidth,
 			ReduceMotion:    true,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() {
-				ui.Column(c).Fill().Center().Children(func() { ui.Text(c, "R") })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text("R") })
 			},
 			Navigation: func() {
-				ui.Column(c).Fill().Padding(10).Children(func() { ui.Text(c, "Projects") })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Projects") })
 			},
 			Conversation: func() {
-				ui.Column(c).Fill().Padding(16).Children(func() { ui.Text(c, "Conversation main") })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() { ui.Text("Conversation main") })
 			},
 			Tool: func() {
-				ui.Column(c).Fill().Padding(10).Children(func() { ui.Text(c, "Inspector") })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Inspector") })
 			},
 			ToolSwitch: func() {
-				ui.Text(c, "Tools")
+				ui.Text("Tools")
 			},
-		}).FillHeight()
+		}).Key("shell").Style(style.Height(style.Fill))
 	}, 1440, 900, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if navWidth != 280 || toolWidth != 340 {
-		t.Fatalf("initial shell widths changed: nav=%.1f tool=%.1f", navWidth, toolWidth)
+	if navWidth.Peek() != 280 || toolWidth.Peek() != 340 {
+		t.Fatalf("initial shell widths changed: nav=%.1f tool=%.1f", navWidth.Peek(), toolWidth.Peek())
 	}
-	zoom = 1.50
+	tt.SetZoom(1.50)
 	tt.Frame()
 	tt.Frame()
 	if math.Abs(float64(observedZoom-1.50)) > 0.001 {
 		t.Fatalf("zoom = %.2f, want 1.50", observedZoom)
 	}
-	zoom = 1.0
+	tt.SetZoom(1.0)
 	tt.Frame()
 	tt.Frame()
-	if navWidth != 280 || toolWidth != 340 {
-		t.Fatalf("ShellLayout widths drifted after 100%%->150%%->100%% zoom round trip: nav=%.1f tool=%.1f", navWidth, toolWidth)
+	if navWidth.Peek() != 280 || toolWidth.Peek() != 340 {
+		t.Fatalf("ShellLayout widths drifted after 100%%->150%%->100%% zoom round trip: nav=%.1f tool=%.1f", navWidth.Peek(), toolWidth.Peek())
 	}
 }
 
@@ -223,27 +226,28 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 
 	// 1. Dialog with tall content fits cleanly inside 1280x800 @ 150% (853x533 DIP) viewport.
 	t.Run("dialog", func(t *testing.T) {
-		open := true
-		var dlgScroll ui.ScrollState
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		open := ui.NewSignal(true)
+		dlgScroll := ui.NewScrollState()
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			theme.Adopt(c, app)
+			theme.AdoptAppearance(app)
 			c.SetZoom(zoom)
-			ui.Column(c).Fill().Children(func() {
-				ui.Text(c, "Backdrop")
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				ui.Text("Backdrop")
 			})
-			surface.Dialog(c.Key("zoom-dlg"), &open, surface.DialogOptions{
+			surface.Dialog(open, surface.DialogOptions{
 				Title:       "Zoomed dialog check",
 				Description: "Confirms tall dialogs stay bounded at 150% zoom.",
 			}, func() {
 				for i := range 20 {
-					ui.Text(c, fmt.Sprintf("Detail row %d", i+1))
+					ui.Textf("Detail row %d", i+1)
 				}
 			}, func() {
-				button.Button(c.Key("dlg-ok"), "Confirm", button.Options{
+				button.Button("Confirm", button.Options{
 					Style: button.Style{Variant: button.Primary},
 				})
-			}, &dlgScroll)
+			}, dlgScroll)
 		}, winW, winH, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -265,18 +269,19 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 
 	// 2. Picker popover opens within 1280x800 @ 150% (853x533 DIP) viewport even near the bottom edge.
 	t.Run("picker-popover", func(t *testing.T) {
-		val := "item-1"
+		val := ui.NewSignal("item-1")
 		opts := make([]picker.SelectOption, 0, 12)
 		for i := range 12 {
 			opts = append(opts, picker.SelectOption{ID: fmt.Sprintf("item-%d", i+1), Label: fmt.Sprintf("Option %d", i+1)})
 		}
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			theme.Adopt(c, app)
+			theme.AdoptAppearance(app)
 			c.SetZoom(zoom)
-			ui.Column(c).Fill().Justify(ui.End).Padding(20).Children(func() {
-				ui.Box(c).Width(220).Children(func() {
-					picker.Select(c.Key("bottom-select"), &val, opts, picker.SelectOptions{
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End), style.Padding(20)).Children(func() {
+				ui.Box().Style(style.Width(220)).Children(func() {
+					picker.Select(val, opts, picker.SelectOptions{
 						Label:      "Bottom picker",
 						PopupWidth: 240,
 					})
@@ -289,16 +294,21 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 
 		btn, ok := tt.AccessByRole(ui.RoleButton, "Toggle options")
 		if !ok {
-			btn, ok = tt.Access("Option 1")
+			btn, ok = tt.AccessNamed("Option 1")
 		}
 		if !ok {
 			t.Fatal("missing bottom picker trigger")
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(btn.Bounds.Center())
 		tt.Frame()
-		list, ok := tt.AccessByRole(ui.RoleListBox, "")
-		if !ok {
-			t.Fatalf("picker listbox did not open (texts=%v)", tt.Texts())
+		// The platform tree represents a listbox as a selectable list.
+		list, ok := tt.AccessByRole(ui.RoleList, "Bottom picker")
+		if !ok || !list.Selectable || list.Offscreen {
+			t.Fatalf("missing selectable picker list: %+v (texts=%v)", list, tt.Texts())
+		}
+		first, ok := tt.AccessByRole(ui.RoleListItem, "Option 1")
+		if !ok || !first.Selectable || !first.Selected || !list.Bounds.Contains(first.Bounds.Center()) {
+			t.Fatalf("selection missing from the visible popup: %+v", first)
 		}
 		if list.Bounds.W <= 0 || list.Bounds.H <= 0 || list.Bounds.Y < 0 || list.Bounds.Y+list.Bounds.H > boundH+2 ||
 			list.Bounds.X < 0 || list.Bounds.X+list.Bounds.W > boundW+2 {
@@ -309,19 +319,19 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 	// 3. HoverCard stays within bounds across dynamic 1.0 -> 1.50 zoom change.
 	t.Run("hovercard-dynamic-zoom", func(t *testing.T) {
 		curZoom := float32(1.0)
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
-			theme.Adopt(c, app)
+			theme.AdoptAppearance(app)
 			c.SetZoom(curZoom)
-			ui.Column(c).Fill().Padding(24).Justify(ui.End).AlignItems(ui.End).Children(func() {
-				c.Key("hc-anchor")
-				b := button.Button(c, "Inspect node", button.Options{})
-				hovercard.HoverCard(c, b, hovercard.Options{
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Justify(style.End), style.Align(style.End)).Children(func() {
+				b := button.Button("Inspect node", button.Options{}).Key("hc-anchor")
+				hovercard.HoverCard(b, hovercard.Options{
 					ID:           "zoom-hc",
 					OpenDelay:    -1,
 					ReduceMotion: true,
 				}, func() {
-					hovercard.Summary(c, hovercard.SummaryOptions{
+					hovercard.Summary(hovercard.SummaryOptions{
 						Title: "Node metadata",
 						Body:  "Remains inside the zoomed viewport when zoom changes dynamically.",
 					})
@@ -335,9 +345,9 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 		if !ok {
 			t.Fatal("missing HoverCard trigger")
 		}
-		tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.MoveTo(btn.Bounds.Center())
 		tt.Frame()
-		curZoom = zoom
+		tt.SetZoom(zoom)
 		tt.Frame()
 		tt.Frame()
 		// Re-hover the zoomed anchor position if zoom shifted window geometry.
@@ -345,7 +355,7 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 		if !ok {
 			t.Fatal("missing HoverCard trigger after dynamic zoom")
 		}
-		tt.Move(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.MoveTo(btn.Bounds.Center())
 		tt.Frame()
 
 		tip, ok := tt.AccessByRole(ui.RoleTooltip, "")
@@ -393,7 +403,7 @@ func TestExtremeTripleComboZoomRadiusReadingSizeOLEDHighContrast(t *testing.T) {
 				},
 			}))
 
-			tt := ui.NewTesterWith(s.View, winW, winH, ui.TesterOptions{
+			tt := newGalleryTester(t, s.View, winW, winH, ui.TesterOptions{
 				Preferences: ui.Preferences{ReduceMotion: true},
 			})
 			tt.SetLocale("en")

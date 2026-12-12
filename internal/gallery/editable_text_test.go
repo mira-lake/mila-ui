@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -13,23 +14,26 @@ import (
 func TestEditableTextHostRejectsStaleObjectRevision(t *testing.T) {
 	var d editableTextDemo
 	d.ensure(0, "en")
-	q := editabletext.Change{ID: d.Sources[0].ID, Revision: d.Sources[0].Revision, Value: "Updated name"}
-	d.Sources[0].Revision++
-	if d.confirm(0, "en", q) == nil || d.Sources[0].Value == q.Value {
+	q := editabletext.Change{ID: d.Sources[0].Get().ID, Revision: d.Sources[0].Get().Revision, Value: "Updated name"}
+	current := d.Sources[0].Peek()
+	current.Revision++
+	d.Sources[0].Set(current)
+	if d.confirm(0, "en", q) == nil || d.Sources[0].Get().Value == q.Value {
 		t.Fatal("stale revision adopted")
 	}
-	q.Revision = d.Sources[0].Revision
-	d.Sources[0].ID = "another-thread/title"
+	q.Revision = d.Sources[0].Get().Revision
+	current.ID = "another-thread/title"
+	d.Sources[0].Set(current)
 	if d.confirm(0, "en", q) == nil {
 		t.Fatal("result retargeted to current object")
 	}
-	q.ID = d.Sources[1].ID
-	q.Revision = d.Sources[1].Revision
-	if err := d.confirm(0, "en", q); err != nil || d.Sources[1].Value != q.Value {
+	q.ID = d.Sources[1].Get().ID
+	q.Revision = d.Sources[1].Get().Revision
+	if err := d.confirm(0, "en", q); err != nil || d.Sources[1].Get().Value != q.Value {
 		t.Fatal("matching field was not adopted")
 	}
-	q.ID = d.Sources[0].ID
-	q.Revision = d.Sources[0].Revision
+	q.ID = d.Sources[0].Get().ID
+	q.Revision = d.Sources[0].Get().Revision
 	q.Value = ""
 	if d.confirm(0, "en", q) == nil {
 		t.Fatal("blank name accepted")
@@ -55,7 +59,10 @@ func TestEditableTextCatalogUsesBothLanguages(t *testing.T) {
 
 func TestEditableTextValidationCapturesRenderLocale(t *testing.T) {
 	var d editableTextDemo
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); renderEditableText(c, 0, &d) }, 650, 300)
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		renderEditableText(0, &d)
+	}, 650, 300)
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -84,17 +91,16 @@ func TestEditableTextLivePreviewEditsIndependentlyFromDetail(t *testing.T) {
 	for index := range editableTextIDs {
 		s := New()
 		s.EditableTexts[index].ensure(index, "en")
-		original := s.EditableTexts[index].Sources[0]
-		both := false
-		tt := ui.NewTester(func(c *ui.Context) {
+		original := s.EditableTexts[index].Sources[0].Get()
+		both := ui.NewSignal(false)
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
-			ui.Column(c).Width(540).Children(func() {
-				if both {
-					c.Key("detail")
-					ui.Column(c).Children(func() { renderEditableText(c, index, &s.EditableTexts[index]) })
-				}
-				c.Key("card")
-				ui.Column(c).Children(func() { s.browserPreview(c, editableTextCatalogEntry(index)) })
+			ui.Column().Style(style.Width(540)).Children(func() {
+				ui.Show(both, func() {
+					ui.Column().Children(func() { renderEditableText(index, &s.EditableTexts[index]) })
+				})
+				ui.Column().Children(func() { s.browserPreview(editableTextCatalogEntry(index)) })
 			})
 		}, 600, 600)
 		tt.SetLocale("en")
@@ -106,14 +112,14 @@ func TestEditableTextLivePreviewEditsIndependentlyFromDetail(t *testing.T) {
 			mods = ui.Ctrl
 		}
 		tt.Key(mods, ui.KeyEnter)
-		if s.EditablePreviews[index].Sources[0].Value != "Card-only value" || s.EditablePreviews[index].Fields[0].Editing() {
-			t.Fatalf("index=%d value=%q editing=%v draft=%q error=%q texts=%v", index, s.EditablePreviews[index].Sources[0].Value, s.EditablePreviews[index].Fields[0].Editing(), s.EditablePreviews[index].Fields[0].Draft(), s.EditablePreviews[index].Fields[0].Error(), tt.Texts())
+		if s.EditablePreviews[index].Sources[0].Get().Value != "Card-only value" || s.EditablePreviews[index].Fields[0].Editing() {
+			t.Fatalf("index=%d value=%q editing=%v draft=%q error=%q texts=%v", index, s.EditablePreviews[index].Sources[0].Get().Value, s.EditablePreviews[index].Fields[0].Editing(), s.EditablePreviews[index].Fields[0].Draft(), s.EditablePreviews[index].Fields[0].Error(), tt.Texts())
 		}
-		if s.EditableTexts[index].Sources[0] != original {
+		if s.EditableTexts[index].Sources[0].Get() != original {
 			t.Fatal("card edit changed the detail's business value")
 		}
-		both = true
-		tt.Frame() // Building both must not bind one retained Handle twice.
+		both.Set(true)
+		tt.Frame() // Both mounted editors must keep independent fields.
 		s.Close()
 	}
 }
@@ -130,7 +136,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 			}
 			catalog := "#components?q=" + entry.Code
 			s.RestoreBrowserLocation(catalog)
-			tt := ui.NewTester(s.View, 1440, 1050)
+			tt := newGalleryTester(t, s.View, 1440, 1050)
 			tt.SetLocale("en")
 			label := editableCopy("en", "NameLabel")
 			mods := ui.Modifiers(0)
@@ -145,7 +151,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 				}
 				tt.Type(value)
 				tt.Key(mods, ui.KeyEnter)
-				if got := d.Sources[field].Value; got != value {
+				if got := d.Sources[field].Get().Value; got != value {
 					t.Fatalf("%s adoption got %q, want %q", label, got, value)
 				}
 			}
@@ -174,7 +180,7 @@ func TestEditableTextGalleryRoutesKeepSeparateOwners(t *testing.T) {
 
 			s.RestoreBrowserLocation(catalog)
 			tt.Frame()
-			if preview.Sources[0].Value != "Value in the card" || detail.Sources[0].Value != "Value in the detail" || module.Sources[0].Value != "Value in the module" {
+			if preview.Sources[0].Get().Value != "Value in the card" || detail.Sources[0].Get().Value != "Value in the detail" || module.Sources[0].Get().Value != "Value in the module" {
 				t.Fatal("catalog, detail and module shared adoption state")
 			}
 		})

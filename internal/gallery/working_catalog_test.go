@@ -47,7 +47,7 @@ func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/" + workingIDs[slot])
-		tt := ui.NewTester(s.View, 1280, 1000)
+		tt := newGalleryTester(t, s.View, 1280, 1000)
 		d := &s.WorkingBars.Forms[slot]
 		for mode, label := range workingModeLabels[:4] {
 			mustClick(t, tt, workCopy("zh-Hans", label))
@@ -62,6 +62,7 @@ func TestWorkingAppearanceStateControlsAreConsistent(t *testing.T) {
 				t.Fatal("appearance example exposed unrelated details")
 			}
 		}
+		tt.Close()
 		s.Close()
 	}
 }
@@ -71,7 +72,7 @@ func TestWorkingCompositionControlsKeepIndependentFacts(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-02")
-	tt := ui.NewTester(s.View, 1440, 1200)
+	tt := newGalleryTester(t, s.View, 1440, 1200)
 	d := &s.WorkingBars.Forms[5]
 	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
 	original := d.options(5, "zh-Hans").Snapshot
@@ -94,12 +95,12 @@ func TestWorkingCompositionControlsKeepIndependentFacts(t *testing.T) {
 		if !ok {
 			t.Fatal("missing activity selector")
 		}
-		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
-		option, ok := tt.AccessByRole(ui.RoleOption, workCopy("zh-Hans", fmt.Sprintf("Title%d", slot)))
+		tt.ClickAt(button.Bounds.Center())
+		option, ok := tt.AccessByRole(ui.RoleListItem, workCopy("zh-Hans", fmt.Sprintf("Title%d", slot)))
 		if !ok {
-			t.Fatal("missing native activity option")
+			t.Fatalf("missing activity option %q", workingIDs[slot])
 		}
-		tt.ClickAt(option.Bounds.X+option.Bounds.W/2, option.Bounds.Y+option.Bounds.H/2)
+		tt.ClickAt(option.Bounds.Center())
 		if d.Activity != workingIDs[slot] || d.options(5, "zh-Hans").Snapshot.Ref != next.Snapshot.Ref || !strings.Contains(d.source(5, "zh-Hans"), workingVariants[slot]) {
 			t.Fatal("appearance changed original data or mismatched usage")
 		}
@@ -128,14 +129,19 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
-			for _, code := range []string{"Working-02", "Working-03", "Working-09", "ActivityIndicator-01"} {
-				s.RestoreBrowserLocation("#components/" + code)
-				tt := ui.NewTester(s.View, width, 1200)
+			codes := []string{"Working-02", "Working-03", "Working-09", "ActivityIndicator-01"}
+			s.RestoreBrowserLocation("#components/" + codes[0])
+			tt := newGalleryTester(t, s.View, float32(width), 1200)
+			for i, code := range codes {
+				if i > 0 {
+					s.RestoreBrowserLocation("#components/" + code)
+					tt.Frame()
+				}
 				tt.Advance(400 * time.Millisecond)
 				saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-%s-%d-dark-%v", code, width, dark))
 			}
 			s.RestoreBrowserLocation("#components/module/working-state")
-			tt := ui.NewTester(s.View, width, 1200)
+			tt.Frame()
 			got := []string{}
 			for _, e := range catalogSearch.byModule[browserModuleKey("AI 对话与执行", "工作状态")] {
 				got = append(got, e.Code)
@@ -144,6 +150,7 @@ func TestWorkingOrderedNativeSamples(t *testing.T) {
 				t.Fatalf("module order drifted: %v", got)
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("ordered-module-%d-dark-%v", width, dark))
+			tt.Close()
 			s.Close()
 		}
 	}

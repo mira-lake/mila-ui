@@ -20,12 +20,12 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/Working-01")
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			if !tt.HasText(stateCopy("zh-Hans", "WaitingMeaning")) || !tt.HasText(stateCopy("zh-Hans", "DisconnectedMeaning")) {
 				t.Fatal("reference omitted task or connection definitions")
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("definitions-%d-dark-%v", width, dark))
-			tt.Scroll(float32(width)/2, 800, 0, 2400)
+			tt.Scroll(ui.Point{X: float32(width) / 2, Y: 800}, 0, 2400)
 			tt.Frame()
 			saveWorkingEvidence(t, tt, fmt.Sprintf("definitions-end-%d-dark-%v", width, dark))
 			mustClick(t, tt, stateCopy("zh-Hans", "OpenExample"))
@@ -43,6 +43,7 @@ func TestWorkingDefinitionNavigationAndNativeEvidence(t *testing.T) {
 				t.Fatal("standard type menu did not present the definition")
 			}
 			saveWorkingEvidence(t, tt, fmt.Sprintf("definition-module-%d-dark-%v", width, dark))
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -75,7 +76,7 @@ func TestWorkingLifecycleWaitingAfterEndingUsesNewRound(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-02")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	d := &s.WorkingBars.Forms[5]
 	tt.Advance(time.Second)
 	mustClick(t, tt, workCopy("zh-Hans", "Completed"))
@@ -119,5 +120,34 @@ func TestWorkingLifecycleWaitingAfterEndingUsesNewRound(t *testing.T) {
 	remounted := d.options(5, "zh-Hans")
 	if !remounted.Visible || remounted.Snapshot.Ref == failed.Ref || remounted.Snapshot.Terminal {
 		t.Fatal("the first reply-wait observation did not mount a fresh round")
+	}
+}
+
+func TestWorkingDefinitionsResizeInPlace(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Working-01")
+	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, width := range []float32{1440, 480, 1440} {
+		tt.Resize(width, 1000)
+		tt.Frame()
+		bar, ok := tt.AccessByRole(ui.RoleStatus, "Thinking")
+		if !ok {
+			t.Fatal("missing working status")
+		}
+		code, ok := tt.Find("ExecutionThinking")
+		if !ok {
+			t.Fatal("missing working definition")
+		}
+		if width < 680 {
+			if code.Y < bar.Bounds.Y+bar.Bounds.H || code.X >= width/2 {
+				t.Errorf("at width %.0f expected stacked definition, bar=%v code=%v", width, bar.Bounds, code)
+			}
+		} else if code.X <= bar.Bounds.X+bar.Bounds.W || code.Y > bar.Bounds.Y+bar.Bounds.H {
+			t.Errorf("at width %.0f expected side by side, bar=%v code=%v", width, bar.Bounds, code)
+		}
 	}
 }

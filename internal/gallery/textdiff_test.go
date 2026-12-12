@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,43 +22,46 @@ func TestTextDiffCatalogOwnersAndForms(t *testing.T) {
 		if form == preview || form == module || preview == module {
 			t.Fatal("shared editing owner")
 		}
-		form.Before = "changed draft"
-		if preview.Before == form.Before || module.Before == form.Before {
+		form.Before.Set("changed draft")
+		if preview.Before.Get() == form.Before.Get() || module.Before.Get() == form.Before.Get() {
 			t.Fatal("draft escaped original owner")
 		}
-		tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Width(300).Children(func() { renderTextDiff(c, preview, false) }) }, 360, 460)
+		tt := newGalleryTester(t, func() { ui.Column().Style(style.Width(300)).Children(func() { renderTextDiff(preview, false) }) }, 360, 460)
 		tt.Frame()
 		shot(t, tt, id)
+		tt.Close()
 	}
 }
 
 func TestTextDiffUsageFollowsComparedSnapshot(t *testing.T) {
 	d := newTextDiffDemo(0, "en")
 	initial := textDiffUsage(d)
-	d.Before, d.After = "edited original\r\n", "edited replacement\t"
+	d.Before.Set("edited original\r\n")
+	d.After.Set("edited replacement\t")
 	if got := textDiffUsage(d); got != initial {
 		t.Fatal("uncompared draft changed the snapshot source")
 	}
 	for _, mode := range []struct{ id, source string }{{"original", "OriginalOnly"}, {"replacement", "ReplacementOnly"}, {"combined", "Combined"}} {
-		d.Display = mode.id
+		d.Display.Set(mode.id)
 		if got := textDiffUsage(d); !strings.Contains(got, "Display: textdiff."+mode.source) {
 			t.Fatalf("source did not follow display %s: %s", mode.id, got)
 		}
 	}
 	d.compare()
 	updated := textDiffUsage(d)
-	if updated == initial || !strings.Contains(updated, strconv.Quote(d.Before)) || !strings.Contains(updated, strconv.Quote(d.After)) {
+	if updated == initial || !strings.Contains(updated, strconv.Quote(d.Before.Get())) || !strings.Contains(updated, strconv.Quote(d.After.Get())) {
 		t.Fatal("source did not follow the new comparison verbatim")
 	}
 	if n := testing.AllocsPerRun(100, func() { textDiffUsage(d) }); n != 0 {
 		t.Fatalf("unchanged source allocated %g times", n)
 	}
-	d.Before = "\xff"
+	d.Before.Set("\xff")
 	d.compare()
 	if got := textDiffUsage(d); got != "// Show the comparison error; no valid snapshot is available." {
 		t.Fatalf("invalid comparison retained stale source: %s", got)
 	}
-	d.Before, d.After = "", ""
+	d.Before.Set("")
+	d.After.Set("")
 	d.compare()
 	if got := textDiffUsage(d); !strings.Contains(got, `textdiff.Compare("", "", textdiff.Words)`) {
 		t.Fatalf("source did not recover from error: %s", got)
@@ -66,36 +70,36 @@ func TestTextDiffUsageFollowsComparedSnapshot(t *testing.T) {
 
 func TestTextDiffRecompareErrorAndCopyTargets(t *testing.T) {
 	d := newTextDiffDemo(0, "en")
-	tt := ui.NewTester(func(c *ui.Context) { renderTextDiff(c, d, false) }, 760, 500)
+	tt := newGalleryTester(t, func() { renderTextDiff(d, false) }, 760, 500)
 	tt.SetLocale("en")
-	d.Before = "nonempty original\r\n\t  "
-	d.After = "replacement\r\n"
+	d.Before.Set("nonempty original\r\n\t  ")
+	d.After.Set("replacement\r\n")
 	d.compare()
 	tt.Frame()
 	if err := tt.Click(galleryText("en", "textDiffCopyOriginal")); err != nil {
 		t.Fatal(err)
 	}
-	if tt.Clipboard() != d.Before {
+	if tt.Clipboard() != d.Before.Get() {
 		t.Fatalf("exact original copy: %q", tt.Clipboard())
 	}
 	// A distinct copy owner keeps its own label and targets the current snapshot.
 	if err := tt.Click(galleryText("en", "textDiffCopyReplacement")); err != nil {
 		t.Fatal(err)
 	}
-	if tt.Clipboard() != d.After {
+	if tt.Clipboard() != d.After.Get() {
 		t.Fatalf("exact replacement copy: %q", tt.Clipboard())
 	}
-	d.Before = "\xff"
+	d.Before.Set("\xff")
 	d.compare()
 	tt.Frame()
-	if d.Comparison != nil || d.Error == "" {
+	if d.Comparison.Get() != nil || d.Error.Get() == "" {
 		t.Fatal("error retained an unrelated visible comparison")
 	}
-	d.Before = ""
-	d.After = ""
+	d.Before.Set("")
+	d.After.Set("")
 	d.compare()
 	tt.Frame()
-	if d.Error != "" || d.Comparison.Original() != "" {
+	if d.Error.Get() != "" || d.Comparison.Get().Original() != "" {
 		t.Fatal("empty recovery failed")
 	}
 }
@@ -108,7 +112,7 @@ func TestTextDiffToolbarSingleRowAtStandardWidth(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation("#components/" + code)
-				tt := ui.NewTester(s.View, 1440, 960)
+				tt := newGalleryTester(t, s.View, 1440, 960)
 				tt.SetLocale(locale)
 				tt.Frame()
 				sel, ok1 := tt.AccessByRole(ui.RolePopUpButton, galleryText(locale, "textDiffDisplay"))
@@ -139,7 +143,7 @@ func TestTextDiffSettingsVisibleInputLabels(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/TextDiff-05")
-			tt := ui.NewTester(s.View, 1440, 1200)
+			tt := newGalleryTester(t, s.View, 1440, 1200)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 			origLabel, okOrig := tt.Find(tc.orig)

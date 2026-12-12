@@ -1,10 +1,10 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -17,9 +17,10 @@ func navSettingsCopy(locale, key string) string {
 	return galleryText(locale, "projectNavSettings"+key)
 }
 
-func renderNavDotLiveSampleStrip(c *ui.Context, sem status.SessionDotSemantics, sat status.SessionDotSaturation, reduced bool) {
+func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
+
 	samples := []struct {
 		tone   status.SessionTone
 		unread bool
@@ -35,195 +36,179 @@ func renderNavDotLiveSampleStrip(c *ui.Context, sem status.SessionDotSemantics, 
 		{status.SessionHibernated, false, false},
 		{status.SessionUnknown, false, false},
 	}
-	strip := ui.Row(c).FillWidth().MinWidth(0).Wrap().Padding(10, 12).Gap(12).
-		Radius(theme.TokensOf(c).Radius.Control).Background(tok.Surface.Inset).Border(theme.BorderWidthBase, tok.Border.Hairline)
+
+	strip := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Padding(10, 12), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr {
+		return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Inset), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
+	}))
 	strip.Children(func() {
-		for i, item := range samples {
-			c.Key(i)
-			ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(6).Children(func() {
-				status.SessionStatusDot(c, status.SessionStatusOptions{
-					Tone:         item.tone,
-					Unread:       item.unread,
-					QueuePaused:  item.paused,
-					Semantics:    sem,
-					Saturation:   sat,
-					ReduceMotion: reduced,
+		for _, item := range samples {
+
+			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+				status.SessionStatusDot(status.SessionStatusOptions{
+					Tone:             item.tone,
+					Unread:           item.unread,
+					QueuePaused:      item.paused,
+					SemanticsFunc:    d.dotSemantics,
+					SaturationFunc:   d.dotSaturation,
+					ReduceMotionFunc: d.Reduced.Get,
 				})
 				captionTone := item.tone
 				if item.tone == status.SessionIdle && item.unread {
 					captionTone = status.SessionUnread
 				}
-				label := status.SessionStatusText(c, captionTone)
+				label := status.SessionStatusText(captionTone)
 				if item.paused {
 					label = navSettingsCopy(locale, "DotSamplePaused")
 				}
-				ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Micro).TextColor(tok.Text.Secondary).SingleLine()
+				ui.Text(label).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Micro) }), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.SingleLine(true))
 			})
 		}
 	})
 }
 
-func renderNavSettingsOverview(c *ui.Context, d *navWorkbenchDemo, openWorkbench func(), compactPreview bool) {
+func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compactPreview bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	d.init(locale)
 	if compactPreview {
-		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Gap(10).Children(func() {
-			renderNavDotSettingsSection(c, d, true)
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640), style.Gap(10)).Children(func() {
+			renderNavDotSettingsSection(d, true)
 		})
 		return
 	}
 
-	tok := theme.TokensFor(c.Theme())
-	c.Key("nav-settings-page")
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(24).Children(func() {
-		ui.Column(c.Key("header-wrap")).FillWidth().MinWidth(0).MaxWidth(780).Children(func() {
-			settings.PageHeader(c.Key("page-header"), settings.PageHeaderOptions{
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(24)).Children(func() {
+		ui.Column().Key("header-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780)).Children(func() {
+			settings.PageHeader(settings.PageHeaderOptions{
 				Title:       navSettingsCopy(locale, "Title"),
-				Context:     d.summaryLine(locale),
+				ContextFunc: func() string { return d.summaryLine(locale) },
 				Description: navSettingsCopy(locale, "Description"),
 				Divider:     true,
 				Actions: func() {
 					if openWorkbench != nil {
-						c.Key("open-workbench")
-						button.Button(c, navSettingsCopy(locale, "OpenWorkbench"), button.Options{
+						button.Button(navSettingsCopy(locale, "OpenWorkbench"), button.Options{
 							Icon:  icons.ExternalLink(),
-							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotion: d.Reduced},
-						}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(openWorkbench)
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
+						}).Style(navCaption()).OnClick(openWorkbench)
 					}
-					c.Key("reset-all")
-					button.Button(c, navSettingsCopy(locale, "ResetAll"), button.Options{
+					button.Button(navSettingsCopy(locale, "ResetAll"), button.Options{
 						Icon:  icons.RotateCcw(),
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.isPrefsDefault(), ReduceMotion: d.Reduced},
-					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() { d.resetPrefs() })
+						Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.isPrefsDefault, ReduceMotionFunc: d.Reduced.Get},
+					}).Style(navCaption()).OnClick(func() { d.resetPrefs() })
 				},
 			})
 		})
 
 		// Live synchronized sidebar preview stage so every preference change
 		// immediately updates the real WorkspaceTree, hover cards, and status dots.
-		stage := ui.Column(c.Key("live-stage")).FillWidth().MinWidth(0).MaxWidth(780).Padding(16).Gap(12)
-		tok.ApplyPanel(stage)
+		stage := ui.Column().Key("live-stage").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(780), style.Padding(16), style.Gap(12))
+		stage.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
 		stage.Children(func() {
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, navSettingsCopy(locale, "LiveStageTitle")).
-					FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).TextColor(tok.Text.Primary).SingleLine()
-				ui.Row(c).Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
-					jumpVar := button.Neutral
-					if d.JumpSimulated && d.JumpEnabled {
-						jumpVar = button.Primary
-					}
-					c.Key("stage-sim-jump")
-					button.Button(c, navWorkbenchCopy(locale, "ActSimulateJump"), button.Options{
-						Icon:  icons.Hash(),
-						Style: button.Style{Variant: jumpVar, Size: button.Small, Disabled: !d.JumpEnabled, ReduceMotion: d.Reduced},
-					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
-						d.JumpSimulated = !d.JumpSimulated
-						if d.JumpSimulated {
-							d.WorktreePeekSimulated = false
-						}
-					})
-					wtVar := button.Neutral
-					if d.WorktreePeekSimulated && d.WorktreePeekEnabled && d.Prefs.ShowWorktrees() {
-						wtVar = button.Primary
-					}
-					c.Key("stage-sim-wt")
-					button.Button(c, navWorkbenchCopy(locale, "ActSimulateWorktreePeek"), button.Options{
-						Icon:  icons.Eye(),
-						Style: button.Style{Variant: wtVar, Size: button.Small, Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced},
-					}).FontSize(theme.TokensOf(c).Typography.Caption).OnClick(func() {
-						d.WorktreePeekSimulated = !d.WorktreePeekSimulated
-						if d.WorktreePeekSimulated {
-							d.JumpSimulated = false
-						}
-					})
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+				ui.Text(navSettingsCopy(locale, "LiveStageTitle")).
+					Style(navCaption(), style.FontWeight(600), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.SingleLine(true))
+				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+					d.spotlightButtons(locale, true)
 				})
 			})
-			ui.Row(c).FillWidth().MinWidth(0).Wrap().Gap(16).AlignItems(ui.Start).Children(func() {
-				renderNavWorkbenchPane(c, d, nil, false)
-				ui.Column(c).Basis(260).Grow(1).MinWidth(0).Gap(10).Children(func() {
-					ui.Text(c, navSettingsCopy(locale, "LiveStageNote")).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Secondary).LineHeight(1.55)
-					renderNavDotLiveSampleStrip(c, d.dotSemantics(), d.dotSaturation(), d.Reduced)
-					if d.LastEvent != "" {
-						ui.Text(c, d.LastEvent).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Tertiary).Role(ui.RoleStatus)
-					}
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16), style.Align(style.Start)).Children(func() {
+				renderNavWorkbenchPane(d, nil, false)
+				ui.Column().Style(style.Basis(260), style.Grow(1), style.MinWidth(0), style.Gap(10)).Children(func() {
+					ui.Text(navSettingsCopy(locale, "LiveStageNote")).
+						Style(navCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.LineHeight(1.55))
+					renderNavDotLiveSampleStrip(d)
+
+					ui.Show(func() bool { return d.LastEvent.Get() != "" }, func() {
+						ui.Text(d.LastEvent.Get).Style(navCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary }))).Role(ui.RoleStatus)
+					})
 				})
 			})
 		})
 
-		settings.Page(c.Key("sections"), settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
-			renderNavHierarchySettingsSection(c, d)
-			renderNavBadgesSettingsSection(c, d)
-			renderNavDotSettingsSection(c, d, false)
-			renderNavHoverSettingsSection(c, d)
-			renderNavSpotlightSettingsSection(c, d)
+		settings.Page(settings.PageOptions{MaxWidth: 780, Gap: 24}, func() {
+			renderNavHierarchySettingsSection(d)
+			renderNavBadgesSettingsSection(d)
+			renderNavDotSettingsSection(d, false)
+			renderNavHoverSettingsSection(d)
+			renderNavSpotlightSettingsSection(d)
 		})
 	})
 }
 
-func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
+func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	settings.Section(c.Key("sec-hierarchy"), settings.SectionOptions{
-		Title:         navSettingsCopy(locale, "SecHierarchyTitle"),
-		Description:   navSettingsCopy(locale, "SecHierarchyDesc"),
-		ModifiedCount: d.hierarchyModifiedCount(),
-		ResetLabel:    navSettingsCopy(locale, "Reset"),
-		OnReset:       d.resetHierarchy,
+
+	settings.Section(settings.SectionOptions{
+		Title:             navSettingsCopy(locale, "SecHierarchyTitle"),
+		Description:       navSettingsCopy(locale, "SecHierarchyDesc"),
+		ModifiedCountFunc: d.hierarchyModifiedCount,
+		ResetLabel:        navSettingsCopy(locale, "Reset"),
+		OnReset:           d.resetHierarchy,
 	}, func(s *settings.Scope) {
-		showWT := d.Prefs.ShowWorktrees()
-		s.Row(c.Key("show-worktrees"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "ShowWorktreesTitle"),
-			Description: navSettingsCopy(locale, "ShowWorktreesDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.GitBranch()),
-			Modified:    !showWT,
-			OnReset:     func() { d.Prefs.HideWorktrees = false },
+
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "ShowWorktreesTitle"),
+			Description:  navSettingsCopy(locale, "ShowWorktreesDesc"),
+			Leading:      renderSettingsRowIcon(icons.GitBranch()),
+			ModifiedFunc: d.worktreesHidden,
+			OnReset:      func() { d.Prefs.HideWorktrees = false; d.Filter.Invalidate() },
 		}, func() {
-			navInvertedSwitch(c.Key("sw"), &d.swWorktrees, &d.Prefs.HideWorktrees, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "ShowWorktreesTitle"), ReduceMotion: d.Reduced,
+			d.showSwitch(&d.Prefs.HideWorktrees, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "ShowWorktreesTitle"), ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("worktree-guides"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "GuidesTitle"),
-			Description: navSettingsCopy(locale, "GuidesDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.ListTree()),
-			Modified:    !d.Prefs.ShowWorktreeGuides(),
-			Disabled:    !showWT,
-			OnReset:     func() { d.Prefs.HideWorktreeGuides = false },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "GuidesTitle"),
+			Description:  navSettingsCopy(locale, "GuidesDesc"),
+			Leading:      renderSettingsRowIcon(icons.ListTree()),
+			ModifiedFunc: func() bool { d.Filter.Track(); return !d.Prefs.ShowWorktreeGuides() },
+			DisabledFunc: d.worktreesHidden,
+			OnReset:      func() { d.Prefs.HideWorktreeGuides = false; d.Filter.Invalidate() },
 		}, func() {
-			navInvertedSwitch(c.Key("sw"), &d.swWorktreeGuides, &d.Prefs.HideWorktreeGuides, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "GuidesTitle"), Disabled: !showWT, ReduceMotion: d.Reduced,
+			d.showSwitch(&d.Prefs.HideWorktreeGuides, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "GuidesTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("worktree-nodes"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "WorktreeNodesTitle"),
-			Description: navSettingsCopy(locale, "WorktreeNodesDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Server()),
-			Modified:    !d.Prefs.ShowWorktreeNodes(),
-			Disabled:    !showWT,
-			OnReset:     func() { d.Prefs.HideWorktreeNodes = false },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "WorktreeNodesTitle"),
+			Description:  navSettingsCopy(locale, "WorktreeNodesDesc"),
+			Leading:      renderSettingsRowIcon(icons.Server()),
+			ModifiedFunc: func() bool { d.Filter.Track(); return !d.Prefs.ShowWorktreeNodes() },
+			DisabledFunc: d.worktreesHidden,
+			OnReset:      func() { d.Prefs.HideWorktreeNodes = false; d.Filter.Invalidate() },
 		}, func() {
-			navInvertedSwitch(c.Key("sw"), &d.swWorktreeNodes, &d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), Disabled: !showWT, ReduceMotion: d.Reduced,
+			d.showSwitch(&d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		sortKey := d.Prefs.EffectiveSort()
-		if sortKey == sidebar.WorkspaceSortManual {
-			sortKey = sidebar.WorkspaceSortRecent
-		}
-		s.Row(c.Key("sort-mode"), settings.RowOptions{
+		sortKey := ui.NewSignal("")
+		ui.Watch(func() string {
+			d.Filter.Track()
+			v := d.Prefs.EffectiveSort()
+			if v == sidebar.WorkspaceSortManual {
+				return sidebar.WorkspaceSortRecent
+			}
+			return v
+		}, func(v, _ string) { sortKey.Set(v) })
+		s.Row(settings.RowOptions{
 			Title:       navSettingsCopy(locale, "SortTitle"),
 			Description: navSettingsCopy(locale, "SortDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.ArrowUpDown()),
-			Modified:    d.Prefs.Sort == sidebar.WorkspaceSortName || d.Prefs.Sort == sidebar.WorkspaceSortStatus,
-			OnReset:     func() { d.Prefs.Sort = "" },
+			Leading:     renderSettingsRowIcon(icons.ArrowUpDown()),
+			ModifiedFunc: func() bool {
+				d.Filter.Track()
+				return d.Prefs.Sort == sidebar.WorkspaceSortName || d.Prefs.Sort == sidebar.WorkspaceSortStatus
+			},
+			OnReset: func() { d.Prefs.Sort = ""; d.Filter.Invalidate() },
 		}, func() {
-			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &sortKey, navSortOptions(locale), segmented.Options{
+			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(sortKey, navSortOptions(locale), segmented.Options{
 					Label: navSettingsCopy(locale, "SortTitle"), Size: button.Small, Block: true,
 					OnChange: func(v string) {
+						defer d.Filter.Invalidate()
 						if v == sidebar.WorkspaceSortRecent {
 							d.Prefs.Sort = ""
 						} else {
@@ -236,256 +221,251 @@ func renderNavHierarchySettingsSection(c *ui.Context, d *navWorkbenchDemo) {
 	})
 }
 
-func renderNavBadgesSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
+func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	runtimeKey := "hover"
-	switch d.runtimeTagMode() {
-	case sidebar.RuntimeTagAlways:
-		runtimeKey = "always"
-	case sidebar.RuntimeTagHidden:
-		runtimeKey = "hidden"
-	}
-	settings.Section(c.Key("sec-badges"), settings.SectionOptions{
-		Title:         navSettingsCopy(locale, "SecBadgesTitle"),
-		Description:   navSettingsCopy(locale, "SecBadgesDesc"),
-		ModifiedCount: d.badgesModifiedCount(),
-		ResetLabel:    navSettingsCopy(locale, "Reset"),
-		OnReset:       d.resetBadges,
+	runtimeKey := ui.NewSignal("")
+	ui.Watch(func() string {
+		switch d.runtimeTagMode() {
+		case sidebar.RuntimeTagAlways:
+			return "always"
+		case sidebar.RuntimeTagHidden:
+			return "hidden"
+		default:
+			return "hover"
+		}
+	}, func(v, _ string) { runtimeKey.Set(v) })
+	settings.Section(settings.SectionOptions{
+		Title:             navSettingsCopy(locale, "SecBadgesTitle"),
+		Description:       navSettingsCopy(locale, "SecBadgesDesc"),
+		ModifiedCountFunc: d.badgesModifiedCount,
+		ResetLabel:        navSettingsCopy(locale, "Reset"),
+		OnReset:           d.resetBadges,
 	}, func(s *settings.Scope) {
-		s.Row(c.Key("worker-badges"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "WorkerBadgesTitle"),
-			Description: navSettingsCopy(locale, "WorkerBadgesDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Network()),
-			Modified:    !d.Prefs.ShowWorkerBadges(),
-			OnReset:     func() { d.Prefs.HideWorkerBadges = false },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "WorkerBadgesTitle"),
+			Description:  navSettingsCopy(locale, "WorkerBadgesDesc"),
+			Leading:      renderSettingsRowIcon(icons.Network()),
+			ModifiedFunc: func() bool { d.Filter.Track(); return !d.Prefs.ShowWorkerBadges() },
+			OnReset:      func() { d.Prefs.HideWorkerBadges = false; d.Filter.Invalidate() },
 		}, func() {
-			navInvertedSwitch(c.Key("sw"), &d.swWorkerBadges, &d.Prefs.HideWorkerBadges, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorkerBadgesTitle"), ReduceMotion: d.Reduced,
+			d.showSwitch(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "WorkerBadgesTitle"), ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("runtime-tag-mode"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "RuntimeTagTitle"),
-			Description: navSettingsCopy(locale, "RuntimeTagDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Terminal()),
-			Modified:    runtimeKey != "hover",
-			OnReset:     func() { d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, false },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "RuntimeTagTitle"),
+			Description:  navSettingsCopy(locale, "RuntimeTagDesc"),
+			Leading:      renderSettingsRowIcon(icons.Terminal()),
+			ModifiedFunc: func() bool { return runtimeKey.Get() != "hover" },
+			OnReset:      func() { d.Prefs.HideRuntimeTag = false; d.AlwaysShowRuntimeTag.Set(false); d.Filter.Invalidate() },
 		}, func() {
-			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &runtimeKey, []segmented.SegmentOption{
+			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(runtimeKey, []segmented.SegmentOption{
 					{ID: "hover", Label: navSettingsCopy(locale, "RuntimeHover")},
 					{ID: "always", Label: navSettingsCopy(locale, "RuntimeAlways")},
 					{ID: "hidden", Label: navSettingsCopy(locale, "RuntimeHidden")},
 				}, segmented.Options{
 					Label: navSettingsCopy(locale, "RuntimeTagTitle"), Size: button.Small, Block: true,
 					OnChange: func(v string) {
+						defer d.Filter.Invalidate()
 						switch v {
 						case "always":
-							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, true
+							d.Prefs.HideRuntimeTag = false
+							d.AlwaysShowRuntimeTag.Set(true)
 						case "hidden":
-							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = true, false
+							d.Prefs.HideRuntimeTag = true
+							d.AlwaysShowRuntimeTag.Set(false)
 						default:
-							d.Prefs.HideRuntimeTag, d.AlwaysShowRuntimeTag = false, false
+							d.Prefs.HideRuntimeTag = false
+							d.AlwaysShowRuntimeTag.Set(false)
 						}
 					},
 				})
 			})
 		})
 
-		s.TintRow(c.Key("badge-tint"), &d.BadgeTintEdit, &d.BadgeTint, settings.TintRowOptions{
+		s.TintRow(&d.BadgeTintEdit, d.BadgeTint, settings.TintRowOptions{
 			Title:       navSettingsCopy(locale, "BadgeTintTitle"),
 			Description: navSettingsCopy(locale, "BadgeTintDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Palette()),
+			Leading:     renderSettingsRowIcon(icons.Palette()),
 		})
 	})
 }
 
-func renderNavDotSettingsSection(c *ui.Context, d *navWorkbenchDemo, compact bool) {
+func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
+	c := ui.Current()
 	locale := c.Locale()
-	settings.Section(c.Key("sec-dots"), settings.SectionOptions{
-		Title:         navSettingsCopy(locale, "SecDotsTitle"),
-		Description:   navSettingsCopy(locale, "SecDotsDesc"),
-		ModifiedCount: d.dotsModifiedCount(),
-		ResetLabel:    navSettingsCopy(locale, "Reset"),
-		OnReset:       d.resetDots,
+
+	settings.Section(settings.SectionOptions{
+		Title:             navSettingsCopy(locale, "SecDotsTitle"),
+		Description:       navSettingsCopy(locale, "SecDotsDesc"),
+		ModifiedCountFunc: d.dotsModifiedCount,
+		ResetLabel:        navSettingsCopy(locale, "Reset"),
+		OnReset:           d.resetDots,
 	}, func(s *settings.Scope) {
-		s.Row(c.Key("dot-semantics"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "DotSemanticsTitle"),
-			Description: navSettingsCopy(locale, "DotSemanticsDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.CircleDot()),
-			Modified:    d.DotSemantics != "" && d.DotSemantics != "full",
-			OnReset:     func() { d.DotSemantics = "full" },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "DotSemanticsTitle"),
+			Description:  navSettingsCopy(locale, "DotSemanticsDesc"),
+			Leading:      renderSettingsRowIcon(icons.CircleDot()),
+			ModifiedFunc: func() bool { return d.DotSemantics.Get() != "" && d.DotSemantics.Get() != "full" },
+			OnReset:      func() { d.DotSemantics.Set("full") },
 		}, func() {
-			ui.Box(c).Width(220).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
+			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
 					Label: navSettingsCopy(locale, "DotSemanticsTitle"), Size: button.Small, Block: true,
 				})
 			})
 		})
 
-		s.Row(c.Key("dot-saturation"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "DotSaturationTitle"),
-			Description: navSettingsCopy(locale, "DotSaturationDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.SlidersHorizontal()),
-			Modified:    d.DotSaturation != "" && d.DotSaturation != "standard",
-			OnReset:     func() { d.DotSaturation = "standard" },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "DotSaturationTitle"),
+			Description:  navSettingsCopy(locale, "DotSaturationDesc"),
+			Leading:      renderSettingsRowIcon(icons.SlidersHorizontal()),
+			ModifiedFunc: func() bool { return d.DotSaturation.Get() != "" && d.DotSaturation.Get() != "standard" },
+			OnReset:      func() { d.DotSaturation.Set("standard") },
 		}, func() {
-			ui.Box(c).Width(264).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
+			ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
 					Label: navSettingsCopy(locale, "DotSaturationTitle"), Size: button.Small, Block: true,
 				})
 			})
 		})
 
 		if !compact {
-			s.Block(c.Key("dot-sample-block"), settings.BlockOptions{}, func() {
-				renderNavDotLiveSampleStrip(c, d.dotSemantics(), d.dotSaturation(), d.Reduced)
+			s.Block(settings.BlockOptions{}, func() {
+				renderNavDotLiveSampleStrip(d)
 			})
 		}
 	})
 }
 
-func renderNavHoverSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
+func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	settings.Section(c.Key("sec-hover"), settings.SectionOptions{
-		Title:         navSettingsCopy(locale, "SecHoverTitle"),
-		Description:   navSettingsCopy(locale, "SecHoverDesc"),
-		ModifiedCount: d.hoverModifiedCount(),
-		ResetLabel:    navSettingsCopy(locale, "Reset"),
-		OnReset:       d.resetHover,
+
+	settings.Section(settings.SectionOptions{
+		Title:             navSettingsCopy(locale, "SecHoverTitle"),
+		Description:       navSettingsCopy(locale, "SecHoverDesc"),
+		ModifiedCountFunc: d.hoverModifiedCount,
+		ResetLabel:        navSettingsCopy(locale, "Reset"),
+		OnReset:           d.resetHover,
 	}, func(s *settings.Scope) {
-		hoverEnabled := d.Prefs.HoverEnabled()
-		s.Row(c.Key("hover-enabled"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "HoverEnabledTitle"),
-			Description: navSettingsCopy(locale, "HoverEnabledDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Sparkles()),
-			Modified:    !hoverEnabled,
-			OnReset:     func() { d.Prefs.DisableHoverCard = false },
+
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "HoverEnabledTitle"),
+			Description:  navSettingsCopy(locale, "HoverEnabledDesc"),
+			Leading:      renderSettingsRowIcon(icons.Sparkles()),
+			ModifiedFunc: d.hoverDisabled,
+			OnReset:      func() { d.Prefs.DisableHoverCard = false; d.Filter.Invalidate() },
 		}, func() {
-			navInvertedSwitch(c.Key("sw"), &d.swHoverEnabled, &d.Prefs.DisableHoverCard, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "HoverEnabledTitle"), ReduceMotion: d.Reduced,
+			d.showSwitch(&d.Prefs.DisableHoverCard, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "HoverEnabledTitle"), ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("hover-warm"), settings.RowOptions{
-			Title:       navHoverCopy(locale, "WarmLabel"),
-			Description: navSettingsCopy(locale, "HoverWarmDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Clock()),
-			Modified:    d.HoverWarmMode != "" && d.HoverWarmMode != "calm",
-			Disabled:    !hoverEnabled,
-			OnReset:     func() { d.HoverWarmMode = "calm" },
+		s.Row(settings.RowOptions{
+			Title:        navHoverCopy(locale, "WarmLabel"),
+			Description:  navSettingsCopy(locale, "HoverWarmDesc"),
+			Leading:      renderSettingsRowIcon(icons.Clock()),
+			ModifiedFunc: func() bool { return d.HoverWarmMode.Get() != "" && d.HoverWarmMode.Get() != "calm" },
+			DisabledFunc: d.hoverDisabled,
+			OnReset:      func() { d.HoverWarmMode.Set("calm") },
 		}, func() {
-			ui.Box(c).Width(220).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.HoverWarmMode, []segmented.SegmentOption{
+			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(d.HoverWarmMode, []segmented.SegmentOption{
 					{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
 					{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
 				}, segmented.Options{
-					Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small, Block: true, Disabled: !hoverEnabled,
+					Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small, Block: true, DisabledFunc: d.hoverDisabled,
 				})
 			})
 		})
 
-		s.StackedRow(c.Key("hover-fields"), settings.StackedRowOptions{
-			Title:       navHoverCopy(locale, "FieldOrderTitle"),
-			Description: navSettingsCopy(locale, "HoverFieldsDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.ListOrdered()),
-			Modified:    !d.hoverFieldsDefault(),
-			Disabled:    !hoverEnabled,
-			OnReset:     func() { d.HoverFields = defaultSessionHoverFields() },
+		s.StackedRow(settings.StackedRowOptions{
+			Title:        navHoverCopy(locale, "FieldOrderTitle"),
+			Description:  navSettingsCopy(locale, "HoverFieldsDesc"),
+			Leading:      renderSettingsRowIcon(icons.ListOrdered()),
+			ModifiedFunc: func() bool { return !d.hoverFieldsDefault() },
+			DisabledFunc: d.hoverDisabled,
+			OnReset:      func() { d.HoverFieldOrder.Cancel(); d.HoverFields.Set(defaultSessionHoverFields()) },
 		}, func() {
-			fieldLabel := navHoverCopy(locale, "FieldOrderTitle")
-			items := make([]reorderlist.Item, len(d.HoverFields))
-			for i := range d.HoverFields {
-				row := &d.HoverFields[i]
-				title := navHoverCopy(locale, "Field_"+row.id)
-				items[i] = reorderlist.Item{
-					ID: row.id, Title: title,
-					Actions: func() {
-						toggle.Switch(c.Key("visible"), &row.visible, toggle.SwitchOptions{
-							Label: fieldLabel + " · " + title, Disabled: !hoverEnabled, ReduceMotion: d.Reduced,
-						})
-					},
-				}
-			}
-			reorderlist.List(c.Key("fields-reorder"), &d.HoverFieldOrder, items, reorderlist.Options{
-				Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-				Label: fieldLabel, HideNumbers: true, Compact: true, Disabled: !hoverEnabled, ReduceMotion: d.Reduced,
-				OnReorder: func(m reorderlist.Move) {
-					d.HoverFields = reorderlist.MoveSlice(d.HoverFields, m.From, m.To)
-				},
-			})
+			renderNavFieldOrder(&d.HoverFieldOrder, d.HoverFields, d.Reduced, d.hoverDisabled)
 		})
 	})
 }
 
-func renderNavSpotlightSettingsSection(c *ui.Context, d *navWorkbenchDemo) {
+func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
+	c := ui.Current()
 	locale := c.Locale()
-	settings.Section(c.Key("sec-spotlight"), settings.SectionOptions{
-		Title:         navSettingsCopy(locale, "SecSpotlightTitle"),
-		Description:   navSettingsCopy(locale, "SecSpotlightDesc"),
-		ModifiedCount: d.spotlightModifiedCount(),
-		ResetLabel:    navSettingsCopy(locale, "Reset"),
-		OnReset:       d.resetSpotlight,
+
+	settings.Section(settings.SectionOptions{
+		Title:             navSettingsCopy(locale, "SecSpotlightTitle"),
+		Description:       navSettingsCopy(locale, "SecSpotlightDesc"),
+		ModifiedCountFunc: d.spotlightModifiedCount,
+		ResetLabel:        navSettingsCopy(locale, "Reset"),
+		OnReset:           d.resetSpotlight,
 	}, func(s *settings.Scope) {
-		s.Row(c.Key("jump-enabled"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "JumpTitle"),
-			Description: navSettingsCopy(locale, "JumpDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Hash()),
-			Modified:    !d.JumpEnabled,
-			OnReset:     func() { d.JumpEnabled = true },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "JumpTitle"),
+			Description:  navSettingsCopy(locale, "JumpDesc"),
+			Leading:      renderSettingsRowIcon(icons.Hash()),
+			ModifiedFunc: func() bool { return !d.JumpEnabled.Get() },
+			OnReset:      func() { d.JumpEnabled.Set(true) },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.JumpEnabled, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "JumpTitle"), ReduceMotion: d.Reduced,
+			toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "JumpTitle"), ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("jump-mod"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "JumpModTitle"),
-			Description: navSettingsCopy(locale, "JumpModDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Keyboard()),
-			Modified:    d.JumpModifier != "" && d.JumpModifier != "alt",
-			Disabled:    !d.JumpEnabled,
-			OnReset:     func() { d.JumpModifier = "alt" },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "JumpModTitle"),
+			Description:  navSettingsCopy(locale, "JumpModDesc"),
+			Leading:      renderSettingsRowIcon(icons.Keyboard()),
+			ModifiedFunc: func() bool { return d.JumpModifier.Get() != "" && d.JumpModifier.Get() != "alt" },
+			DisabledFunc: func() bool { return !d.JumpEnabled.Get() },
+			OnReset:      func() { d.JumpModifier.Set("alt") },
 		}, func() {
-			ui.Box(c).Width(240).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.JumpModifier, []segmented.SegmentOption{
+			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(d.JumpModifier, []segmented.SegmentOption{
 					{ID: "alt", Label: "Alt"},
 					{ID: "ctrl", Label: "Ctrl"},
 					{ID: "ctrl-alt", Label: "Ctrl+Alt"},
 				}, segmented.Options{
-					Label: navSettingsCopy(locale, "JumpModTitle"), Size: button.Small, Block: true, Disabled: !d.JumpEnabled,
+					Label: navSettingsCopy(locale, "JumpModTitle"), Size: button.Small, Block: true, DisabledFunc: func() bool { return !d.JumpEnabled.Get() },
 				})
 			})
 		})
 
-		s.Row(c.Key("wt-peek-enabled"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "WorktreePeekTitle"),
-			Description: navSettingsCopy(locale, "WorktreePeekDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Eye()),
-			Modified:    !d.WorktreePeekEnabled,
-			Disabled:    !d.Prefs.ShowWorktrees(),
-			OnReset:     func() { d.WorktreePeekEnabled = true },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "WorktreePeekTitle"),
+			Description:  navSettingsCopy(locale, "WorktreePeekDesc"),
+			Leading:      renderSettingsRowIcon(icons.Eye()),
+			ModifiedFunc: func() bool { return !d.WorktreePeekEnabled.Get() },
+			DisabledFunc: d.worktreesHidden,
+			OnReset:      func() { d.WorktreePeekEnabled.Set(true) },
 		}, func() {
-			toggle.Switch(c.Key("sw"), &d.WorktreePeekEnabled, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreePeekTitle"), Disabled: !d.Prefs.ShowWorktrees(), ReduceMotion: d.Reduced,
+			toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
+				Label: navSettingsCopy(locale, "WorktreePeekTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
 			})
 		})
 
-		s.Row(c.Key("wt-peek-mod"), settings.RowOptions{
-			Title:       navSettingsCopy(locale, "WorktreePeekModTitle"),
-			Description: navSettingsCopy(locale, "WorktreePeekModDesc"),
-			Leading:     renderSettingsRowIcon(c, icons.Keyboard()),
-			Modified:    d.WorktreePeekModifier != "" && d.WorktreePeekModifier != "alt-shift",
-			Disabled:    !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(),
-			OnReset:     func() { d.WorktreePeekModifier = "alt-shift" },
+		s.Row(settings.RowOptions{
+			Title:        navSettingsCopy(locale, "WorktreePeekModTitle"),
+			Description:  navSettingsCopy(locale, "WorktreePeekModDesc"),
+			Leading:      renderSettingsRowIcon(icons.Keyboard()),
+			ModifiedFunc: func() bool { return d.WorktreePeekModifier.Get() != "" && d.WorktreePeekModifier.Get() != "alt-shift" },
+			DisabledFunc: func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() },
+			OnReset:      func() { d.WorktreePeekModifier.Set("alt-shift") },
 		}, func() {
-			ui.Box(c).Width(220).MaxWidthPercent(100).Children(func() {
-				segmented.Segmented(c.Key("seg"), &d.WorktreePeekModifier, []segmented.SegmentOption{
+			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
+				segmented.Segmented(d.WorktreePeekModifier, []segmented.SegmentOption{
 					{ID: "alt-shift", Label: "Alt+Shift"},
 					{ID: "ctrl-shift", Label: "Ctrl+Shift"},
 				}, segmented.Options{
 					Label: navSettingsCopy(locale, "WorktreePeekModTitle"), Size: button.Small, Block: true,
-					Disabled: !d.WorktreePeekEnabled || !d.Prefs.ShowWorktrees(),
+					DisabledFunc: func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() },
 				})
 			})
 		})
@@ -498,19 +478,19 @@ func (s *State) projectNavigationSettingsSections() documentDetail {
 		d = &s.NavSettings.Module
 	}
 	d.init(s.locale)
-	code := ""
-	code = navWorkbenchSource(d)
+
 	openWB := func() { s.openNavCatalogCode("ProjectNavigation-04") }
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "overview",
 			Title: navSettingsCopy(s.locale, "SectionOverviewTitle"),
-			Preview: func(c *ui.Context, _ float32) {
+			Preview: func(_ float32) {
+				c := ui.Current()
 				d.init(c.Locale())
-				renderNavSettingsOverview(c, d, openWB, false)
+				renderNavSettingsOverview(d, openWB, false)
 			},
 		}},
-		Code: code,
+		BuildCode: func() string { return navWorkbenchSource(d) },
 	}
 }
 
@@ -529,8 +509,8 @@ func projectNavigationSettingsCatalogEntry() CatalogEntry {
 		Measure:     MeasureWide,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.projectNavigationSettingsSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.projectNavigationSettingsSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.projectNavigationSettingsSections() },
 	}

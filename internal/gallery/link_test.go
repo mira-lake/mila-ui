@@ -22,7 +22,7 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + entry.Code)
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			label := linkCopy("zh-Hans", "Label")
 			if index == 1 {
 				label = linkCopy("zh-Hans", "InlineLabel")
@@ -32,34 +32,36 @@ func TestLinkFormsSettingsUsageAndNativeNavigation(t *testing.T) {
 				t.Fatal("gallery replaced native navigation with a demo counter")
 			}
 			mustClick(t, tt, linkCopy("zh-Hans", "Disabled"))
-			if !s.Links.Forms[index].Disabled || s.Links.Previews[index].Disabled || s.Links.Forms[(index+1)%3].Disabled {
+			if !s.Links.Forms[index].Disabled.Peek() || s.Links.Previews[index].Disabled.Peek() || s.Links.Forms[(index+1)%3].Disabled.Peek() {
 				t.Fatal("settings crossed original demo owners")
 			}
 			mustClick(t, tt, label)
 			if len(tt.OpenedURLs()) != 1 {
 				t.Fatal("disabled gallery link navigated")
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
 }
+
 func TestLinkCodeCacheTracksEveryConfiguration(t *testing.T) {
 	for index := range linkIDs {
 		d := newLinkFamily().Forms[index]
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
-			for _, change := range []func(){func() { d.Disabled = !d.Disabled }, func() { d.Underline = !d.Underline }, func() { d.External = !d.External }} {
+			for _, change := range []func(){func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Underline.Set(!d.Underline.Peek()) }, func() { d.External.Set(!d.External.Peek()) }} {
 				change()
 				code := linkCode(index, &d, language)
-				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled)) || !strings.Contains(code, "Underline: "+strconv.FormatBool(d.Underline)) {
+				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled.Peek())) || !strings.Contains(code, "Underline: "+strconv.FormatBool(d.Underline.Peek())) {
 					t.Fatal("usage does not match preview settings")
 				}
 				if index == 1 && !strings.Contains(code, "ui.RichText") {
 					t.Fatal("inline usage is not inline")
 				}
-				if index == 2 && !strings.Contains(code, "External: "+strconv.FormatBool(d.External)) {
+				if index == 2 && !strings.Contains(code, "External: "+strconv.FormatBool(d.External.Peek())) {
 					t.Fatal("external marker not reflected in usage")
 				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 				if allocs := testing.AllocsPerRun(100, func() { linkCode(index, &d, language) }); allocs != 0 {
@@ -75,7 +77,11 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	defer s.Close()
 	s.PreviewCommit = "first-version"
 	entry, _ := LookupCatalogCode("Link-01")
-	tt := ui.NewTester(func(c *ui.Context) { s.documentLink(c, entry) }, 600, 160)
+	type destination struct{ ref, code string }
+	target := ui.NewSignal(destination{s.PreviewCommit, entry.Code})
+	tt := newGalleryTester(t, func() {
+		ui.DynamicOn(target.Get, func(destination) { s.documentLink(entry) })
+	}, 600, 160)
 	for _, item := range []struct{ ref, code, file, language string }{
 		{"first-version", "Link-01", "link.go", "zh-Hans"},
 		{"second-version", "Link-01", "link.go", "en"},
@@ -85,6 +91,7 @@ func TestDocumentLinkOpensFormSourceAtPreviewRevision(t *testing.T) {
 	} {
 		s.PreviewCommit = item.ref
 		entry, _ = LookupCatalogCode(item.code)
+		target.Set(destination{item.ref, item.code})
 		tt.SetLocale(item.language)
 		label := galleryText(item.language, "documentLink01")
 		a, ok := tt.AccessByRole(ui.RoleLink, label)
@@ -111,7 +118,7 @@ func TestLinkFormsDoNotTransferExampleFocusAcrossRoutes(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Link-01")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	label := linkCopy("zh-Hans", "Label")
 	for i := 0; i < 100 && !tt.Focused(label); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -158,5 +165,42 @@ func TestLinkFormsDoNotTransferExampleFocusAcrossRoutes(t *testing.T) {
 	mustClick(t, tt, label)
 	if got := tt.OpenedURLs(); !slices.Equal(got, []string{repositoryURL}) {
 		t.Fatalf("remounted Link-03 activation: %q", got)
+	}
+
+	s.RestoreBrowserLocation("#components/Link-01")
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleLink, label); !ok || a.Offscreen || a.Focused || a.Description != "" {
+		t.Fatalf("returning to the basic link after a click: %+v", a)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.OpenedURLs(); !slices.Equal(got, []string{repositoryURL}) {
+		t.Fatalf("Enter followed the previous form's click: %q", got)
+	}
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if got := tt.OpenedURLs(); !slices.Equal(got, []string{repositoryURL, repositoryURL}) {
+		t.Fatalf("explicitly focused basic link activation: %q", got)
+	}
+}
+
+func TestLinkDecorationRetainsFocus(t *testing.T) {
+	d := newLinkFamily().Forms[2]
+	tt := newGalleryTester(t, func() { renderLink(2, &d) }, 480, 160)
+	tt.SetLocale("en")
+	label := linkCopy("en", "Label")
+	if err := tt.Focus(label); err != nil {
+		t.Fatal(err)
+	}
+	d.External.Set(false)
+	d.Underline.Set(false)
+	tt.Frame()
+	if a, ok := tt.AccessByRole(ui.RoleLink, label); !ok || !a.Focused || a.Description != "" {
+		t.Fatalf("setting change lost the link: %+v", a)
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !slices.Equal(tt.OpenedURLs(), []string{repositoryURL}) {
+		t.Fatal("focused link did not navigate exactly once")
 	}
 }

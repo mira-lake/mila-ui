@@ -30,22 +30,23 @@ type sliderCodeKey struct {
 }
 
 func sliderCode(index int, d *sliderDemo, language string) string {
-	key := sliderCodeKey{index: index, language: language, segments: d.Segments, disabled: d.Disabled, hideBubble: d.HideBubble, reduced: d.ReduceMotion, accent: d.Accent, stepped: d.Stepped}
+	key := sliderCodeKey{index: index, language: language, segments: d.Segments.Get(), disabled: d.Disabled.Get(), hideBubble: d.HideBubble.Get(), reduced: d.ReduceMotion.Get(), accent: d.Accent.Get(), stepped: d.Stepped.Get()}
 	return d.code.get(key, func() string { return buildSliderCode(index, d, language) })
 }
 
 type menuCodeKey struct {
 	index                             int
-	language, placement               string
+	language, placement, trailingMode string
 	disabled, custom, tall, showHints bool
 }
 
-func menuCode(c *ui.Context, index int, d *menuDemo) string {
+func menuCode(index int, d *menuDemo) string {
+	c := ui.Current()
 	return menuCodeForLocale(c.Locale(), index, d)
 }
 
 func menuCodeForLocale(language string, index int, d *menuDemo) string {
-	key := menuCodeKey{index: index, language: language, placement: d.Placement,
-		disabled: d.Disabled, custom: d.Custom, tall: d.Tall, showHints: d.ShowHints}
+	key := menuCodeKey{index: index, language: language, placement: d.Placement.Get(), trailingMode: d.TrailingMode.Get(),
+		disabled: d.Disabled.Get(), custom: d.Custom.Get(), tall: d.Tall.Get(), showHints: d.ShowHints.Get()}
 	return d.code.get(key, func() string { return buildMenuCode(language, index, d) })
 }

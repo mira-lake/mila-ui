@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -37,40 +38,44 @@ func speechBubbleOptions(index int, language string) speechbubble.Options {
 	return o
 }
 
-func renderSpeechBubble(c *ui.Context, index int, preview bool) {
-	renderSpeechBubbleLines(c, index, preview, 6)
+func renderSpeechBubble(index int, preview bool) {
+	renderSpeechBubbleLines(index, preview, nil)
 }
 
-func renderSpeechBubbleLines(c *ui.Context, index int, preview bool, lines int) {
+func renderSpeechBubbleLines(index int, preview bool, lines *ui.Signal[float64]) {
+	c := ui.Current()
 	if preview {
-		renderSpeechBubblePreview(c, index)
+		renderSpeechBubblePreview(index)
 		return
 	}
-	ui.Column(c).FillWidth().MinWidth(0).Gap(20).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
 		if index == 1 {
-			for i, placement := range speechBubblePlacements {
-				c.Key(i)
-				speechbubble.Bubble(c, speechbubble.Options{Text: bubbleCopy(c.Locale(), placement.textKey), Alignment: placement.alignment, MaxWidth: speechBubblePlacementWidth})
+			for _, placement := range speechBubblePlacements {
+				speechbubble.Bubble(speechbubble.Options{Text: bubbleCopy(c.Locale(), placement.textKey), Alignment: placement.alignment, MaxWidth: speechBubblePlacementWidth})
 			}
 			return
 		}
 		o := speechBubbleOptions(index, c.Locale())
-		o.PreviewLines = lines
+		o.PreviewLines = 6
+		if lines != nil {
+			o.PreviewLinesFunc = func() int { return int(lines.Get()) }
+		}
 		o.Actions = func() {
-			button.CopyButton(c, bubbleCopy(c.Locale(), "Copy"), o.Text, button.CopyButtonOptions{
+			button.CopyButton(bubbleCopy(c.Locale(), "Copy"), o.Text, button.CopyButtonOptions{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 			})
 		}
-		speechbubble.Bubble(c, o)
+		speechbubble.Bubble(o)
 	})
 }
 
-func renderSpeechBubblePreview(c *ui.Context, index int) {
+func renderSpeechBubblePreview(index int) {
+	c := ui.Current()
 	locale := c.Locale()
 	switch index {
 	case 1:
-		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			for i, item := range []struct {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
+			for _, item := range []struct {
 				alignment speechbubble.Alignment
 				key       string
 			}{
@@ -78,8 +83,8 @@ func renderSpeechBubblePreview(c *ui.Context, index int) {
 				{speechbubble.Center, "PreviewCenter"},
 				{speechbubble.End, "PreviewEnd"},
 			} {
-				c.Key(i)
-				speechbubble.Bubble(c, speechbubble.Options{
+
+				speechbubble.Bubble(speechbubble.Options{
 					Text:      bubbleCopy(locale, item.key),
 					Alignment: item.alignment,
 					MaxWidth:  220,
@@ -87,8 +92,8 @@ func renderSpeechBubblePreview(c *ui.Context, index int) {
 			}
 		})
 	case 2:
-		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
-			speechbubble.Bubble(c, speechbubble.Options{
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:         bubbleCopy(locale, "LongBody"),
 				Metadata:     bubbleCopy(locale, "Turn"),
 				MaxWidth:     260,
@@ -97,13 +102,13 @@ func renderSpeechBubblePreview(c *ui.Context, index int) {
 		})
 	default:
 		text := bubbleCopy(locale, "ShortBody")
-		ui.Column(c).FillWidth().MinWidth(0).Children(func() {
-			speechbubble.Bubble(c, speechbubble.Options{
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
+			speechbubble.Bubble(speechbubble.Options{
 				Text:     text,
 				Metadata: bubbleCopy(locale, "Turn"),
 				MaxWidth: 260,
 				Actions: func() {
-					button.CopyButton(c, bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
+					button.CopyButton(bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 					})
 				},
@@ -119,20 +124,19 @@ var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {
 		for index := range forms {
 			if index == 1 {
 				var b strings.Builder
-				b.WriteString("ui.Column(c).FillWidth().Gap(20).Children(func() {\n")
-				for i, placement := range speechBubblePlacements {
-					fmt.Fprintf(&b, "    c.Key(%d)\n    speechbubble.Bubble(c, speechbubble.Options{\n        Text: %q, Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", i, bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
+				b.WriteString("ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {\n")
+				for _, placement := range speechBubblePlacements {
+					fmt.Fprintf(&b, "    speechbubble.Bubble(speechbubble.Options{\n        Text: %q, Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
 				}
 				b.WriteString("})")
 				forms[index] = b.String()
 				continue
 			}
 			o := speechBubbleOptions(index, language)
-			forms[index] = fmt.Sprintf(`c.Key("message-73")
-speechbubble.Bubble(c, speechbubble.Options{
+			forms[index] = fmt.Sprintf(`speechbubble.Bubble(speechbubble.Options{
     Text: %q, Metadata: %q, MaxWidth: 640, PreviewLines: 6,
     Actions: func() {
-        button.CopyButton(c, %q, %q, button.CopyButtonOptions{
+        button.CopyButton(%q, %q, button.CopyButtonOptions{
             Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
         })
     },
@@ -146,7 +150,8 @@ speechbubble.Bubble(c, speechbubble.Options{
 func speechBubbleSource(index int, language string) string {
 	forms, ok := speechBubbleUsage()[language]
 	if !ok {
-		forms = speechBubbleUsage()["zh-Hans"]
+		_, resolved, _ := galleryCatalog.Message(language, "bubbleBody")
+		forms = speechBubbleUsage()[resolved]
 	}
 	return forms[index]
 }
@@ -163,22 +168,26 @@ func (s *State) speechBubblePreviewLines(index int) *float64 {
 }
 
 func (s *State) speechBubbleSections(index int) documentDetail {
-	lines := s.speechBubblePreviewLines(index)
-	var settings func(*ui.Context)
+	saved := s.speechBubblePreviewLines(index)
+	lines := ui.NewSignal(*saved)
+	var settings func()
 	if index == 2 {
-		settings = func(c *ui.Context) {
-			ui.Text(c, bubbleCopy(c.Locale(), "PreviewLines"))
-			slider.Slider(c, lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1})
+		settings = func() {
+			c := ui.Current()
+			ui.Text(bubbleCopy(c.Locale(), "PreviewLines"))
+			slider.Slider(lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1, OnChange: func() { *saved = lines.Peek() }})
 		}
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:       "usage",
 			Title:    bubbleCopy(s.locale, "Usage"),
-			Preview:  func(c *ui.Context, _ float32) { renderSpeechBubbleLines(c, index, false, int(*lines)) },
+			Preview:  func(_ float32) { renderSpeechBubbleLines(index, false, lines) },
 			Settings: settings,
 		}},
-		Code: strings.Replace(speechBubbleSource(index, s.locale), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(*lines)), 1),
+		BuildCode: func() string {
+			return strings.Replace(speechBubbleSource(index, s.locale), "PreviewLines: 6", fmt.Sprintf("PreviewLines: %d", int(lines.Get())), 1)
+		},
 	}
 }
 
@@ -188,8 +197,8 @@ func speechBubbleCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 392 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"),
 		NavigationGroup: "AI 组件", NavigationModule: "消息与过程", Category: "阅读与媒体", Topic: "speech-bubble", Guide: "speech-bubble", sourceFile: "speech_bubble.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.speechBubbleSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.speechBubbleSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.speechBubbleSections(index), d.ContentWidth)
 		},
 	}
 }

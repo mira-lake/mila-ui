@@ -2,8 +2,10 @@ package gallery
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -33,71 +35,62 @@ func (f *pathPickerFamily) close() {
 	f.InputPreview.close()
 }
 
-type pathPickerBrowserDemo struct {
-	Seeded        bool
-	Picker        pathpicker.State
-	DialogPicker  pathpicker.State
-	DialogOpen    bool
-	Tree          *pathDemoTree
-	ModeKey       string
-	PolicyKey     string
-	StyleKey      string
-	ScenarioKey   string
-	ShowFiles     bool
-	ShowContext   bool
-	Narrow        bool
-	ReduceMotion  bool
-	IconTint      theme.Tint
-	TintEdit      settings.SliderEdit
-	Receipt       string
-	pendingLoad   *pathpicker.LoadRequest
-	pendingUntil  time.Time
-	pendingTarget *pathpicker.State
+// Each path syntax has its own navigation and outstanding request tokens.
+type pathPickerSource struct {
+	*pathDemoTree
+	main, secondary *pathpicker.State
 }
 
-func (d *pathPickerBrowserDemo) close() {
-	d.Picker.Close()
-	d.DialogPicker.Close()
-	d.DialogOpen = false
-	d.pendingLoad = nil
-}
-
-func (d *pathPickerBrowserDemo) seed() {
-	if d.Seeded {
-		return
-	}
-	d.Seeded = true
-	d.ModeKey = "dir"
-	d.PolicyKey = "explicit"
-	d.StyleKey = "posix"
-	d.ScenarioKey = "ready"
-	d.ShowFiles = true
-	d.ShowContext = true
-	d.resetTree(false)
-}
-
-func (d *pathPickerBrowserDemo) resetTree(windows bool) {
-	d.Tree = newPathDemoTree(windows)
-	start := "~/workspaces"
+func newPathPickerSource(windows, inline bool) *pathPickerSource {
+	t := newPathDemoTree(windows)
+	start, config := "~/workspaces", "~/workspaces/atlas-api"
 	if windows {
-		start = `C:\Workspaces`
+		start, config = `C:\Workspaces`, `C:\Workspaces\atlas-api`
 	}
-	d.Picker.SetPath(start)
-	d.DialogPicker.SetPath(start)
-	d.pendingLoad = nil
-	d.Picker.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: start}))
-	d.DialogPicker.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: start}))
+	load := func(path string) *pathpicker.State {
+		p := pathpicker.NewState(path)
+		p.ApplyDirectoryResult(t.resultFor(pathpicker.LoadRequest{Path: path}))
+		return p
+	}
+	second := start
+	if inline {
+		second = config
+	}
+	return &pathPickerSource{t, load(start), load(second)}
 }
 
-func (d *pathPickerBrowserDemo) mode() pathpicker.Mode {
-	if d.ModeKey == "file" {
-		return pathpicker.ModeFile
-	}
-	return pathpicker.ModeDirectory
+type pathPickerDemo struct {
+	sourceTree                   *ui.Signal[*pathPickerSource]
+	places                       *ui.Signal[uint64]
+	PolicyKey, StyleKey, Receipt *ui.Signal[string]
+	ScenarioKey                  *ui.Signal[string] // Set only for the browser and its dialog.
+	ReduceMotion                 *ui.Signal[bool]
+	IconTint                     *ui.Signal[theme.Tint]
+	TintEdit                     settings.SliderEdit
 }
 
-func (d *pathPickerBrowserDemo) policy() pathpicker.CreatePolicy {
-	switch d.PolicyKey {
+func (d *pathPickerDemo) init(policy string, inline bool) {
+	d.sourceTree = ui.NewSignal(newPathPickerSource(false, inline))
+	d.places = ui.NewSignal(uint64(0))
+	d.PolicyKey, d.StyleKey = ui.NewSignal(policy), ui.NewSignal("posix")
+	d.Receipt = ui.NewSignal("")
+	d.ReduceMotion = ui.NewSignal(false)
+	d.IconTint = ui.NewSignal(theme.Tint{})
+}
+
+func (d *pathPickerDemo) close() {
+	if d.sourceTree != nil {
+		t := d.sourceTree.Peek()
+		t.main.Close()
+		t.secondary.Close()
+	}
+}
+
+func (d *pathPickerDemo) main() *pathpicker.State      { return d.sourceTree.Get().main }
+func (d *pathPickerDemo) secondary() *pathpicker.State { return d.sourceTree.Get().secondary }
+
+func (d *pathPickerDemo) policy() pathpicker.CreatePolicy {
+	switch d.PolicyKey.Get() {
 	case "forbidden":
 		return pathpicker.CreateForbidden
 	case "auto":
@@ -107,120 +100,257 @@ func (d *pathPickerBrowserDemo) policy() pathpicker.CreatePolicy {
 	}
 }
 
-func (d *pathPickerBrowserDemo) pumpDelayedLoad(c *ui.Context) {
-	if d.pendingLoad == nil || d.pendingTarget == nil {
-		return
-	}
-	now := c.Now()
-	if remain := d.pendingUntil.Sub(now); remain > 0 {
-		c.After(remain)
-		return
-	}
-	req := *d.pendingLoad
-	target := d.pendingTarget
-	d.pendingLoad = nil
-	d.pendingTarget = nil
-	target.ApplyDirectoryResult(d.Tree.resultFor(req))
+func (d *pathPickerDemo) tint() theme.Tint {
+	return d.TintEdit.PreviewTint(d.IconTint.Get())
 }
 
-func (d *pathPickerBrowserDemo) buildOptions(c *ui.Context, target *pathpicker.State, locale string) pathpicker.Options {
-	var exts []string
-	if d.mode() == pathpicker.ModeFile {
-		exts = []string{".go", ".md", ".json", ".yaml", ".toml"}
+func (d *pathPickerDemo) options(target func() *pathpicker.State) pathpicker.Options {
+	return pathpicker.Options{
+		StateFunc:        target,
+		PathStyleFunc:    func() pathpicker.PathStyle { return d.sourceTree.Get().style },
+		HomePathFunc:     func() string { return d.sourceTree.Get().homePath },
+		ShortcutsFunc:    func() []pathpicker.Place { return d.sourceTree.Get().shortcuts },
+		FavoritesFunc:    func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().favorites },
+		RecentFunc:       func() []pathpicker.Place { d.places.Get(); return d.sourceTree.Get().recent },
+		ReduceMotionFunc: d.ReduceMotion.Get,
+		IconTintFunc:     d.tint,
+		OnLoadDirectory: func(req pathpicker.LoadRequest) {
+			target().ApplyDirectoryResult(d.sourceTree.Peek().resultFor(req))
+		},
 	}
-	subtitle := ""
-	if d.ShowContext {
-		if d.StyleKey == "windows" {
-			subtitle = `Workstation · C:\Workspaces`
-		} else {
-			subtitle = "Remote · ~/workspaces"
+}
+
+func (d *pathPickerDemo) toggleFavorite(path string, fav bool) {
+	d.sourceTree.Peek().toggleFavorite(path, fav)
+	d.places.Set(d.places.Peek() + 1)
+}
+
+func (d *pathPickerDemo) holdingMainLoad() bool {
+	return d.ScenarioKey != nil && d.ScenarioKey.Peek() == "loading"
+}
+
+// A confirmed folder must be visible both in its parent listing and when
+// opened directly. The two pickers can be displaying different directories.
+func (d *pathPickerDemo) createConfirmed(ev pathpicker.ConfirmEvent, locale string) bool {
+	t := d.sourceTree.Peek()
+	parent, ok := pathpicker.ParentPath(ev.Path, t.style)
+	if !ok {
+		return false
+	}
+	listed := false
+	for _, entry := range t.dirs[parent] {
+		if entry.Name == ev.Name || t.style == pathpicker.PathStyleWindows && strings.EqualFold(entry.Name, ev.Name) {
+			if !entry.IsDir {
+				return false
+			}
+			listed = true
+			break
 		}
 	}
-	return pathpicker.Options{
-
-		Mode:                     d.mode(),
-		ShowFilesInDirectoryMode: d.ShowFiles,
-		AllowedExtensions:        exts,
-		CreatePolicy:             d.policy(),
-		PathStyle:                d.Tree.style,
-		ContextSubtitle:          subtitle,
-		HomePath:                 d.Tree.homePath,
-		Shortcuts:                d.Tree.shortcuts,
-		Favorites:                d.Tree.favorites,
-		Recent:                   d.Tree.recent,
-		ReduceMotion:             d.ReduceMotion,
-		IconTint:                 d.TintEdit.PreviewTint(d.IconTint),
-		OnLoadDirectory: func(req pathpicker.LoadRequest) {
-			if d.ScenarioKey == "slow" {
-				reqCopy := req
-				d.pendingLoad = &reqCopy
-				d.pendingTarget = target
-				d.pendingUntil = c.Now().Add(450 * time.Millisecond)
-				return
-			}
-			target.ApplyDirectoryResult(d.Tree.resultFor(req))
-		},
-		OnCreateDirectory: func(req pathpicker.CreateRequest) {
-			target.ApplyCreateResult(d.Tree.createDir(req, locale))
-		},
-		OnToggleFavorite: func(path string, fav bool) {
-			d.Tree.toggleFavorite(path, fav)
-		},
-		OnConfirm: func(ev pathpicker.ConfirmEvent) {
-			if ev.IsDir {
-				if ev.WillCreate {
-					if _, exists := d.Tree.dirs[ev.Path]; !exists {
-						d.Tree.dirs[ev.Path] = []pathpicker.Entry{}
-					}
-				}
-				d.Tree.pushRecent(ev.Path)
-			}
-			kind := pathPickerCopy(locale, "KindDir")
-			if !ev.IsDir {
-				kind = pathPickerCopy(locale, "KindFile")
-			}
-			if ev.WillCreate {
-				d.Receipt = fmt.Sprintf("%s · %s (%s)", pathPickerCopy(locale, "CreatedAndSelected"), ev.Path, kind)
-			} else {
-				d.Receipt = fmt.Sprintf("%s · %s (%s)", pathPickerCopy(locale, "Selected"), ev.Path, kind)
-			}
-		},
+	if listed {
+		if _, ok := t.dirs[ev.Path]; !ok {
+			t.dirs[ev.Path] = nil
+		}
+	} else {
+		result := t.createDir(pathpicker.CreateRequest{ParentPath: parent, FullPath: ev.Path, Name: ev.Name}, locale)
+		if result.ErrorMessage != "" {
+			return false
+		}
 	}
+	for _, p := range []*pathpicker.State{t.main, t.secondary} {
+		if p == t.main && d.holdingMainLoad() {
+			continue
+		}
+		if path := p.CurrentPath(); path == parent || path == ev.Path {
+			p.Refresh(func(req pathpicker.LoadRequest) { p.ApplyDirectoryResult(t.resultFor(req)) })
+		}
+	}
+	return true
+}
+
+func (d *pathPickerDemo) confirm(ev pathpicker.ConfirmEvent, locale string, withKind bool) {
+	t := d.sourceTree.Peek()
+	if ev.IsDir {
+		if ev.WillCreate && !d.createConfirmed(ev, locale) {
+			d.Receipt.Set("")
+			return
+		}
+		t.pushRecent(ev.Path)
+		d.places.Set(d.places.Peek() + 1)
+	}
+	key := "Selected"
+	if ev.WillCreate {
+		key = "CreatedAndSelected"
+	}
+	receipt := pathPickerCopy(locale, key) + " · " + ev.Path
+	if withKind {
+		kind := "KindDir"
+		if !ev.IsDir {
+			kind = "KindFile"
+		}
+		receipt += " (" + pathPickerCopy(locale, kind) + ")"
+	}
+	d.Receipt.Set(receipt)
+}
+
+type pathPickerBrowserDemo struct {
+	pathPickerDemo
+	DialogOpen                     *ui.Signal[bool]
+	ModeKey                        *ui.Signal[string]
+	ShowFiles, ShowContext, Narrow *ui.Signal[bool]
+}
+
+func (d *pathPickerBrowserDemo) close() {
+	if d.DialogOpen != nil {
+		d.DialogOpen.Set(false)
+	}
+	d.pathPickerDemo.close()
+}
+
+func (d *pathPickerBrowserDemo) seed() {
+	if d.sourceTree != nil {
+		return
+	}
+	d.init("explicit", false)
+	d.DialogOpen = ui.NewSignal(false)
+	d.ModeKey, d.ScenarioKey = ui.NewSignal("dir"), ui.NewSignal("ready")
+	d.ShowFiles, d.ShowContext, d.Narrow = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
+}
+
+func (d *pathPickerBrowserDemo) resetTree(windows bool) {
+	prev := d.sourceTree.Peek()
+	d.sourceTree.Set(newPathPickerSource(windows, false))
+	if d.holdingMainLoad() {
+		d.applyScenario("loading")
+	}
+	prev.main.Close()
+	prev.secondary.Close()
+}
+
+func (d *pathPickerBrowserDemo) mode() pathpicker.Mode {
+	if d.ModeKey.Get() == "file" {
+		return pathpicker.ModeFile
+	}
+	return pathpicker.ModeDirectory
+}
+
+func (d *pathPickerBrowserDemo) subtitle() string {
+	if !d.ShowContext.Get() {
+		return ""
+	}
+	return d.contextSubtitle()
+}
+
+func (d *pathPickerDemo) contextSubtitle() string {
+	if d.sourceTree.Get().style == pathpicker.PathStyleWindows {
+		return `Workstation · C:\Workspaces`
+	}
+	return "Remote · ~/workspaces"
+}
+
+func (d *pathPickerBrowserDemo) allowedExtensions() []string {
+	if d.mode() == pathpicker.ModeFile {
+		return []string{".go", ".md", ".json", ".yaml", ".toml"}
+	}
+	return nil
+}
+
+func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpicker.Options {
+	target := d.main
+	if dialog {
+		target = d.secondary
+	}
+	o := d.options(target)
+	o.ModeFunc = d.mode
+	o.ShowFilesInDirectoryModeFunc = d.ShowFiles.Get
+	o.CreatePolicyFunc = d.policy
+	o.AllowedExtensionsFunc = d.allowedExtensions
+	o.ContextSubtitleFunc = d.subtitle
+	// The embedded browser and dialog can have independent requests in flight.
+	c := ui.Current()
+	type load struct {
+		req    pathpicker.LoadRequest
+		picker *pathpicker.State
+	}
+	pending := ui.NewSignal(load{})
+	ui.Watch(func() load {
+		p := pending.Get()
+		if p.picker == nil || target() != p.picker || c.WindowHidden().Get() || dialog && !d.DialogOpen.Get() {
+			return load{}
+		}
+		p.picker.CurrentPath() // Request retirement also advances the picker revision.
+		select {
+		case <-p.req.Done:
+			return load{}
+		default:
+			return p
+		}
+	}, func(p, _ load) {
+		if p.picker == nil {
+			return
+		}
+		ui.OnCleanup(c.After(450*time.Millisecond, func() {
+			pending.Set(load{})
+			select {
+			case <-p.req.Done:
+				return
+			default:
+				p.picker.ApplyDirectoryResult(d.sourceTree.Peek().resultFor(p.req))
+			}
+		}))
+	})
+	o.OnLoadDirectory = func(req pathpicker.LoadRequest) {
+		if d.ScenarioKey.Peek() == "slow" {
+			pending.Set(load{req, target()})
+			return
+		}
+		pending.Set(load{})
+		if !dialog && d.holdingMainLoad() {
+			return
+		}
+		target().ApplyDirectoryResult(d.sourceTree.Peek().resultFor(req))
+	}
+	o.OnCreateDirectory = func(req pathpicker.CreateRequest) {
+		target().ApplyCreateResult(d.sourceTree.Peek().createDir(req, locale))
+	}
+	o.OnToggleFavorite = d.toggleFavorite
+	o.OnConfirm = func(ev pathpicker.ConfirmEvent) { d.confirm(ev, locale, true) }
+	return o
 }
 
 func (d *pathPickerBrowserDemo) applyScenario(scenario string) {
-	d.ScenarioKey = scenario
-	d.pendingLoad = nil
+	d.ScenarioKey.Set(scenario)
+	t := d.sourceTree.Peek()
 	loadNow := func(target string) {
-		d.Picker.SetPath(target)
-		d.Picker.Refresh(func(req pathpicker.LoadRequest) {
-			d.Picker.ApplyDirectoryResult(d.Tree.resultFor(req))
+		t.main.SetPath(target)
+		t.main.Refresh(func(req pathpicker.LoadRequest) {
+			t.main.ApplyDirectoryResult(t.resultFor(req))
 		})
 	}
 	switch scenario {
 	case "ready", "slow":
 		start := "~/workspaces"
-		if d.StyleKey == "windows" {
+		if d.StyleKey.Peek() == "windows" {
 			start = `C:\Workspaces`
 		}
 		loadNow(start)
 	case "loading":
-		d.Picker.Refresh(func(pathpicker.LoadRequest) {})
+		t.main.Refresh(func(pathpicker.LoadRequest) {})
 	case "empty":
 		emptyPath := "~/workspaces/empty-sandbox"
-		if d.StyleKey == "windows" {
+		if d.StyleKey.Peek() == "windows" {
 			emptyPath = `C:\Workspaces\empty-sandbox`
 		}
 		loadNow(emptyPath)
 	case "denied":
 		deniedPath := "~/restricted"
-		if d.StyleKey == "windows" {
+		if d.StyleKey.Peek() == "windows" {
 			deniedPath = `C:\SystemLocked`
 		}
 		loadNow(deniedPath)
 	case "notfound":
 		missingPath := "~/workspaces/new-workspace"
-		if d.StyleKey == "windows" {
+		if d.StyleKey.Peek() == "windows" {
 			missingPath = `C:\Workspaces\new-workspace`
 		}
 		loadNow(missingPath)
@@ -229,276 +359,190 @@ func (d *pathPickerBrowserDemo) applyScenario(scenario string) {
 
 func pathPickerCopy(language, key string) string { return galleryText(language, "pathPicker"+key) }
 
-func renderPathPickerBrowserShowcase(c *ui.Context, d *pathPickerBrowserDemo, compact bool) {
-	d.seed()
-	d.pumpDelayedLoad(c)
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
+func pathReceipt(text *ui.Signal[string]) {
+	ui.Text(text).Role(ui.RoleStatus).Style(style.SingleLine(true), style.MinWidth(0), style.Shrink(1), style.Ellipsis("…"), theme.Style(func(t *theme.Tokens) style.Attr {
+		return style.Of(style.Font(t.Typography.MonoFont), style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+	}))
+}
 
+func renderPathPickerBrowserShowcase(d *pathPickerBrowserDemo, compact bool) {
+	d.seed()
+	locale := ui.Current().Locale()
+	opts := d.buildOptions(false, locale)
+	opts.Title = pathPickerCopy(locale, "BrowserTitle")
 	if compact {
-		opts := d.buildOptions(c, &d.Picker, locale)
-		opts.Width = 340
-		opts.Height = 220
-		opts.HideFooter = true
-		opts.Title = pathPickerCopy(locale, "BrowserTitle")
-		c.Key("path-browser-preview")
-		pathpicker.Browser(c, &d.Picker, opts)
+		opts.Width, opts.Height, opts.HideFooter = 340, 220, true
+		pathpicker.Browser(nil, opts).Key("path-browser-preview")
 		return
 	}
-
-	width := float32(740)
-	if d.Narrow {
-		width = 420
+	ui.OnCleanup(func() { d.DialogOpen.Set(false) })
+	width := func() float32 {
+		if d.Narrow.Get() {
+			return 420
+		}
+		return 740
 	}
-
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(width).Gap(12).Children(func() {
-		ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			c.Key("open-dialog-btn")
-			button.Button(c, pathPickerCopy(locale, "OpenDialog"), button.Options{
-				Icon: icons.FolderSearch(),
-				Style: button.Style{
-					Variant:      button.Neutral,
-					Size:         button.Small,
-					ReduceMotion: d.ReduceMotion,
-				},
-			}).OnClick(func() {
-				d.DialogPicker.SetPath(d.Picker.CurrentPath())
-				d.DialogPicker.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: d.DialogPicker.CurrentPath()}))
-				d.DialogOpen = true
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(width), style.Gap(12)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
+			button.Button(pathPickerCopy(locale, "OpenDialog"), button.Options{
+				Icon:  icons.FolderSearch(),
+				Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get},
+			}).Key("open-dialog-btn").OnClick(func() {
+				t := d.sourceTree.Peek()
+				path := t.main.CurrentPath()
+				t.secondary.SetPath(path)
+				t.secondary.ApplyDirectoryResult(t.resultFor(pathpicker.LoadRequest{Path: path}))
+				d.DialogOpen.Set(true)
 			})
-
-			if d.Receipt != "" {
-				ui.Text(c, d.Receipt).Role(ui.RoleStatus).
-					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
-					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
-			}
+			ui.Show(func() bool { return d.Receipt.Get() != "" }, func() { pathReceipt(d.Receipt) })
 		})
-
-		browserOpts := d.buildOptions(c, &d.Picker, locale)
-		browserOpts.Width = width
-		browserOpts.Height = 496
-		browserOpts.Title = pathPickerCopy(locale, "BrowserTitle")
-		c.Key("embedded-browser")
-		pathpicker.Browser(c, &d.Picker, browserOpts)
+		opts.WidthFunc, opts.Height = width, 496
+		pathpicker.Browser(nil, opts).Key("embedded-browser")
 	})
-
-	dialogOpts := pathpicker.DialogOptions{
-		Options:   d.buildOptions(c, &d.DialogPicker, locale),
-		MaxHeight: 540,
-	}
-	c.Key("modal-browser-dialog")
-	pathpicker.PathPickerDialog(c, &d.DialogOpen, &d.DialogPicker, dialogOpts)
+	pathpicker.PathPickerDialog(d.DialogOpen, nil, pathpicker.DialogOptions{
+		Options: d.buildOptions(true, locale), MaxHeight: 540,
+	}).Key("modal-browser-dialog")
 }
 
 type pathPickerInputDemo struct {
-	Seeded       bool
-	DirState     pathpicker.State
-	FileState    pathpicker.State
-	DirValue     string
-	FileValue    string
-	Tree         *pathDemoTree
-	PolicyKey    string
-	StyleKey     string
-	Compact      bool
-	ReadOnly     bool
-	Disabled     bool
-	HideBrowse   bool
-	ReduceMotion bool
-	IconTint     theme.Tint
-	TintEdit     settings.SliderEdit
-	Receipt      string
-}
-
-func (d *pathPickerInputDemo) close() {
-	d.DirState.Close()
-	d.FileState.Close()
+	pathPickerDemo
+	DirValue, FileValue                     *ui.Signal[string]
+	Compact, ReadOnly, Disabled, HideBrowse *ui.Signal[bool]
 }
 
 func (d *pathPickerInputDemo) seed() {
-	if d.Seeded {
+	if d.sourceTree != nil {
 		return
 	}
-	d.Seeded = true
-	d.PolicyKey = "auto"
-	d.StyleKey = "posix"
-	d.resetTree(false)
+	d.init("auto", true)
+	d.DirValue, d.FileValue = ui.NewSignal("~/workspaces/"), ui.NewSignal("~/workspaces/atlas-api/config.yaml")
+	d.Compact, d.ReadOnly, d.Disabled, d.HideBrowse = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 }
 
 func (d *pathPickerInputDemo) resetTree(windows bool) {
-	d.Tree = newPathDemoTree(windows)
+	prev := d.sourceTree.Peek()
+
+	d.sourceTree.Set(newPathPickerSource(windows, true))
 	if windows {
-		d.DirValue = `C:\Workspaces\`
-		d.FileValue = `C:\Workspaces\atlas-api\config.yaml`
-		d.DirState.SetPath(`C:\Workspaces`)
-		d.FileState.SetPath(`C:\Workspaces\atlas-api`)
-		d.DirState.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: `C:\Workspaces`}))
-		d.FileState.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: `C:\Workspaces\atlas-api`}))
+		d.DirValue.Set(`C:\Workspaces\`)
+		d.FileValue.Set(`C:\Workspaces\atlas-api\config.yaml`)
 	} else {
-		d.DirValue = "~/workspaces/"
-		d.FileValue = "~/workspaces/atlas-api/config.yaml"
-		d.DirState.SetPath("~/workspaces")
-		d.FileState.SetPath("~/workspaces/atlas-api")
-		d.DirState.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: "~/workspaces"}))
-		d.FileState.ApplyDirectoryResult(d.Tree.resultFor(pathpicker.LoadRequest{Path: "~/workspaces/atlas-api"}))
+		d.DirValue.Set("~/workspaces/")
+		d.FileValue.Set("~/workspaces/atlas-api/config.yaml")
 	}
+	prev.main.Close()
+	prev.secondary.Close()
 }
 
-func (d *pathPickerInputDemo) policy() pathpicker.CreatePolicy {
-	switch d.PolicyKey {
-	case "forbidden":
-		return pathpicker.CreateForbidden
-	case "explicit":
-		return pathpicker.CreateExplicit
-	default:
-		return pathpicker.CreateAuto
-	}
-}
-
-func renderPathPickerInputShowcase(c *ui.Context, d *pathPickerInputDemo, compact bool) {
+func renderPathPickerInputShowcase(d *pathPickerInputDemo, compact bool) {
 	d.seed()
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-
+	locale := ui.Current().Locale()
+	dir := d.options(d.main)
+	dir.CreatePolicyFunc = d.policy
+	dir.OnConfirm = func(ev pathpicker.ConfirmEvent) { d.confirm(ev, locale, false) }
 	if compact {
-		ui.Column(c).FillWidth().MinWidth(0).MaxWidth(320).Gap(8).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Secondary)
-			c.Key("path-input-preview")
-			pathpicker.PathInput(c, &d.DirValue, &d.DirState, pathpicker.InputOptions{
-				Label:   pathPickerCopy(locale, "WorkspaceField"),
-				Compact: true,
-				Options: pathpicker.Options{
-
-					CreatePolicy:    d.policy(),
-					PathStyle:       d.Tree.style,
-					HomePath:        d.Tree.homePath,
-					Shortcuts:       d.Tree.shortcuts,
-					Favorites:       d.Tree.favorites,
-					Recent:          d.Tree.recent,
-					OnLoadDirectory: func(req pathpicker.LoadRequest) { d.DirState.ApplyDirectoryResult(d.Tree.resultFor(req)) },
-				},
-			})
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(320), style.Gap(8)).Children(func() {
+			label := pathPickerCopy(locale, "WorkspaceField")
+			ui.Text(label).Style(style.FontWeight(style.Medium), theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+			}))
+			pathpicker.PathInput(d.DirValue, nil, pathpicker.InputOptions{Label: label, Compact: true, Options: dir}).Key("path-input-preview")
 		})
 		return
 	}
-
-	card := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(580).Padding(16).Gap(16)
-	tok.ApplyPanel(card)
-	iconTint := d.TintEdit.PreviewTint(d.IconTint)
-	card.Children(func() {
-		// Field 1: Directory PathInput.
-		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceField")).FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
-			ui.Text(c, pathPickerCopy(locale, "WorkspaceHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-			c.Key("dir-path-input")
-			pathpicker.PathInput(c, &d.DirValue, &d.DirState, pathpicker.InputOptions{
-				Label:            pathPickerCopy(locale, "WorkspaceField"),
-				Compact:          d.Compact,
-				ReadOnly:         d.ReadOnly,
-				HideBrowseButton: d.HideBrowse,
-				Options: pathpicker.Options{
-
-					Mode:                     pathpicker.ModeDirectory,
-					ShowFilesInDirectoryMode: true,
-					CreatePolicy:             d.policy(),
-					PathStyle:                d.Tree.style,
-					ContextSubtitle:          "Remote · ~/workspaces",
-					HomePath:                 d.Tree.homePath,
-					Shortcuts:                d.Tree.shortcuts,
-					Favorites:                d.Tree.favorites,
-					Recent:                   d.Tree.recent,
-					Disabled:                 d.Disabled,
-					ReduceMotion:             d.ReduceMotion,
-					IconTint:                 iconTint,
-					OnLoadDirectory: func(req pathpicker.LoadRequest) {
-						d.DirState.ApplyDirectoryResult(d.Tree.resultFor(req))
-					},
-					OnCreateDirectory: func(req pathpicker.CreateRequest) {
-						d.DirState.ApplyCreateResult(d.Tree.createDir(req, locale))
-					},
-					OnToggleFavorite: func(path string, fav bool) {
-						d.Tree.toggleFavorite(path, fav)
-					},
-					OnConfirm: func(ev pathpicker.ConfirmEvent) {
-						d.Tree.pushRecent(ev.Path)
-						if ev.WillCreate {
-							d.Receipt = pathPickerCopy(locale, "CreatedAndSelected") + " · " + ev.Path
-						} else {
-							d.Receipt = pathPickerCopy(locale, "Selected") + " · " + ev.Path
-						}
-					},
-				},
+	dir.ShowFilesInDirectoryMode = true
+	dir.ContextSubtitleFunc = d.contextSubtitle
+	dir.OnCreateDirectory = func(req pathpicker.CreateRequest) {
+		d.sourceTree.Peek().main.ApplyCreateResult(d.sourceTree.Peek().createDir(req, locale))
+	}
+	dir.OnToggleFavorite = d.toggleFavorite
+	file := d.options(d.secondary)
+	file.Mode = pathpicker.ModeFile
+	file.OnConfirm = dir.OnConfirm
+	file.AllowedExtensions = []string{".json", ".yaml", ".toml"}
+	field := func(key, name string, value *ui.Signal[string], o pathpicker.Options) {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			label := pathPickerCopy(locale, name+"Field")
+			ui.Text(label).Style(style.FontWeight(style.Semibold), theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Label), style.TextColor(t.Text.Primary))
+			}))
+			ui.Text(pathPickerCopy(locale, name+"Hint")).Style(pathPickerCaption())
+			o.DisabledFunc = d.Disabled.Get
+			pathpicker.PathInput(value, nil, pathpicker.InputOptions{
+				Label: label, CompactFunc: d.Compact.Get, ReadOnlyFunc: d.ReadOnly.Get, HideBrowseButtonFunc: d.HideBrowse.Get, Options: o,
+			}).Key(key)
+		})
+	}
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(580), style.Padding(16), style.Gap(16), theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() })).Children(func() {
+		field("dir-path-input", "Workspace", d.DirValue, dir)
+		field("file-path-input", "Config", d.FileValue, file)
+		ui.Show(func() bool { return d.Receipt.Get() != "" }, func() {
+			ui.Row().Style(style.Width(style.Fill), style.Padding(8, 10), style.Align(style.Center), style.Gap(6), theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.Radius(t.Radius.Control), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Subtle))
+			})).Children(func() {
+				ui.Icon(icons.Check()).Style(style.Size(13), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Status.Success.Mark })), style.Shrink(0)).AccessHidden(true)
+				pathReceipt(d.Receipt)
 			})
 		})
-
-		// Field 2: Single-file PathInput with extension filter.
-		ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-			ui.Text(c, pathPickerCopy(locale, "ConfigField")).FontSize(theme.TokensOf(c).Typography.Label).FontWeight(600).TextColor(tok.Text.Primary)
-			ui.Text(c, pathPickerCopy(locale, "ConfigHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted)
-			c.Key("file-path-input")
-			pathpicker.PathInput(c, &d.FileValue, &d.FileState, pathpicker.InputOptions{
-				Label:            pathPickerCopy(locale, "ConfigField"),
-				Compact:          d.Compact,
-				ReadOnly:         d.ReadOnly,
-				HideBrowseButton: d.HideBrowse,
-				Options: pathpicker.Options{
-
-					Mode:              pathpicker.ModeFile,
-					AllowedExtensions: []string{".json", ".yaml", ".toml"},
-					PathStyle:         d.Tree.style,
-					HomePath:          d.Tree.homePath,
-					Shortcuts:         d.Tree.shortcuts,
-					Favorites:         d.Tree.favorites,
-					Recent:            d.Tree.recent,
-					Disabled:          d.Disabled,
-					ReduceMotion:      d.ReduceMotion,
-					IconTint:          iconTint,
-					OnLoadDirectory: func(req pathpicker.LoadRequest) {
-						d.FileState.ApplyDirectoryResult(d.Tree.resultFor(req))
-					},
-					OnConfirm: func(ev pathpicker.ConfirmEvent) {
-						d.Receipt = pathPickerCopy(locale, "Selected") + " · " + ev.Path
-					},
-				},
-			})
-		})
-
-		if d.Receipt != "" {
-			ui.Row(c).FillWidth().Padding(8, 10).Radius(theme.TokensOf(c).Radius.Control).
-				Background(tok.Surface.Subtle).Border(theme.BorderWidthBase, tok.Border.Subtle).
-				AlignItems(ui.Center).Gap(6).Children(func() {
-				ui.Icon(c, icons.Check()).Size(13, 13).TextColor(tok.Status.Success.Mark).Shrink(0).AccessHidden(true)
-				ui.Text(c, d.Receipt).Role(ui.RoleStatus).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
-					TextColor(tok.Text.Secondary).SingleLine().MinWidth(0).Shrink(1).Ellipsis("…")
-			})
-		}
 	})
 }
 
-func (s *State) pathPickerBrowserSections() documentDetail {
-	d := &s.PathPickers.BrowserForm
-	if s.Browser.ModuleStageOnly {
-		d = &s.PathPickers.BrowserModule
+func pathPickerCaption() style.Attr {
+	return theme.Style(func(t *theme.Tokens) style.Attr {
+		return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Muted))
+	})
+}
+
+func (d *pathPickerDemo) tintSettings(key, locale string) {
+	settings.Section(settings.SectionOptions{
+		Title: galleryText(locale, "fileTreeIconTintSectionTitle"),
+		ModifiedCountFunc: func() int {
+			if d.IconTint.Get().IsSet() {
+				return 1
+			}
+			return 0
+		},
+		OnReset: func() { d.IconTint.Set(theme.Tint{}) },
+	}, func(sc *settings.Scope) {
+		sc.TintRow(&d.TintEdit, d.IconTint, settings.TintRowOptions{Description: galleryText(locale, "fileTreeIconTintDesc")}).Key("tint-intensity")
+	}).Key(key)
+}
+
+func (t *pathPickerSource) styleName() string {
+	if t.style == pathpicker.PathStyleWindows {
+		return "PathStyleWindows"
 	}
-	d.seed()
-	code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker, ui/theme.
+	return "PathStylePOSIX"
+}
+
+func (d *pathPickerBrowserDemo) source() string {
+	t := d.sourceTree.Get()
+	return fmt.Sprintf(`// Use MyGo ui and Mila button, pathpicker and theme.
 type WorkspacePicker struct {
-    Open   bool
-    Picker pathpicker.State
+    Open   *ui.Signal[bool]
+    Picker *pathpicker.State
     Chosen string
 }
 
-func (m *WorkspacePicker) View(c *ui.Context) {
-    c.Key("workspace-picker")
-    pathpicker.PathPickerDialog(c, &m.Open, &m.Picker, pathpicker.DialogOptions{
+func (m *WorkspacePicker) View() {
+    if m.Open == nil {
+        m.Open = ui.NewSignal(false)
+        m.Picker = pathpicker.NewState(%q)
+    }
+    button.Button("Browse", button.Options{}).OnClick(func() { m.Open.Set(true) })
+    pathpicker.PathPickerDialog(m.Open, m.Picker, pathpicker.DialogOptions{
         Options: pathpicker.Options{
             Mode:                     pathpicker.%s,
             ShowFilesInDirectoryMode: %t,
             CreatePolicy:             pathpicker.%s,
             IconTint:                 %s,
-            ContextSubtitle:          "Remote · ~/workspaces",
-            HomePath:                 "~",
+            ContextSubtitle:          %q,
+            PathStyle:                pathpicker.%s,
+            HomePath:                 %q,
+            AllowedExtensions:        %#v,
+            ReduceMotion:             %t,
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
-                // Fetch entries asynchronously and echo req.RequestID back.
+                // Carry req.RequestID into the result even when loading asynchronously.
                 m.Picker.ApplyDirectoryResult(pathpicker.DirectoryResult{
                     RequestID: req.RequestID,
                     Path:      req.Path,
@@ -509,38 +553,47 @@ func (m *WorkspacePicker) View(c *ui.Context) {
             OnConfirm: func(ev pathpicker.ConfirmEvent) { m.Chosen = ev.Path },
         },
     })
-}`, modeGoName(d.mode()), d.ShowFiles, policyGoName(d.policy()), formatTintCodeExpr(d.TintEdit.PreviewTint(d.IconTint)))
+}
+
+func (m *WorkspacePicker) Close() { m.Picker.Close() }`, t.homePath, modeGoName(d.mode()), d.ShowFiles.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), d.subtitle(), t.styleName(), t.homePath, d.allowedExtensions(), d.ReduceMotion.Get())
+}
+
+func (s *State) pathPickerBrowserSections() documentDetail {
+	d := &s.PathPickers.BrowserForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.PathPickers.BrowserModule
+	}
+	d.seed()
+
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   pathPickerCopy(s.locale, "BrowserTitle"),
-			Preview: func(c *ui.Context, _ float32) { renderPathPickerBrowserShowcase(c, d, false) },
-			Settings: func(c *ui.Context) {
+			Preview: func(_ float32) { renderPathPickerBrowserShowcase(d, false) },
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "ModeLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-						c.Key("mode-seg")
-						segmented.Segmented(c, &d.ModeKey, []segmented.SegmentOption{
+				ui.Column().Style(style.Gap(12)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "ModeLabel")).Style(pathPickerCaption())
+						segmented.Segmented(d.ModeKey, []segmented.SegmentOption{
 							{ID: "dir", Label: pathPickerCopy(locale, "ModeDir")},
 							{ID: "file", Label: pathPickerCopy(locale, "ModeFile")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "ModeLabel"), Size: button.Small})
+						}, segmented.Options{Label: pathPickerCopy(locale, "ModeLabel"), Size: button.Small}).Key("mode-seg")
 					})
 
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-						c.Key("policy-seg")
-						segmented.Segmented(c, &d.PolicyKey, []segmented.SegmentOption{
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "PolicyLabel")).Style(pathPickerCaption())
+						segmented.Segmented(d.PolicyKey, []segmented.SegmentOption{
 							{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
 							{ID: "explicit", Label: pathPickerCopy(locale, "PolicyExplicit")},
 							{ID: "auto", Label: pathPickerCopy(locale, "PolicyAuto")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small})
+						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small}).Key("policy-seg")
 					})
 
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-						c.Key("style-seg")
-						segmented.Segmented(c, &d.StyleKey, []segmented.SegmentOption{
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "StyleLabel")).Style(pathPickerCaption())
+						segmented.Segmented(d.StyleKey, []segmented.SegmentOption{
 							{ID: "posix", Label: "POSIX (~/)"},
 							{ID: "windows", Label: `Windows (C:\)`},
 						}, segmented.Options{
@@ -549,11 +602,11 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 							OnChange: func(id string) {
 								d.resetTree(id == "windows")
 							},
-						})
+						}).Key("style-seg")
 					})
 
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "ScenarioLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "ScenarioLabel")).Style(pathPickerCaption())
 						for _, sc := range []struct{ id, key string }{
 							{"ready", "ScenarioReady"},
 							{"slow", "ScenarioSlow"},
@@ -563,47 +616,51 @@ func (m *WorkspacePicker) View(c *ui.Context) {
 							{"notfound", "ScenarioNotFound"},
 						} {
 							scID := sc.id
-							v := button.Quiet
-							if d.ScenarioKey == scID {
-								v = button.Neutral
+							variant := func() button.Variant {
+								if d.ScenarioKey.Get() == scID {
+									return button.Neutral
+								}
+								return button.Quiet
 							}
-							c.Key("sc-" + scID)
-							button.Button(c, pathPickerCopy(locale, sc.key), button.Options{
-								Style: button.Style{Variant: v, Size: button.Small, ReduceMotion: true},
-							}).OnClick(func() { d.applyScenario(scID) })
+							button.Button(pathPickerCopy(locale, sc.key), button.Options{
+								Style: button.Style{VariantFunc: variant, Size: button.Small, ReduceMotion: true},
+							}).Key("sc-" + scID).OnClick(func() { d.applyScenario(scID) })
 						}
 					})
 
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.ShowFiles, checkbox.Options{Label: pathPickerCopy(locale, "ShowFiles")})
-						checkbox.Checkbox(c, &d.ShowContext, checkbox.Options{Label: pathPickerCopy(locale, "ShowContext")})
-						checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: pathPickerCopy(locale, "Narrow")})
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
+					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+						checkbox.Checkbox(d.ShowFiles, checkbox.Options{Label: pathPickerCopy(locale, "ShowFiles")})
+						checkbox.Checkbox(d.ShowContext, checkbox.Options{Label: pathPickerCopy(locale, "ShowContext")})
+						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: pathPickerCopy(locale, "Narrow")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 					})
 
-					renderIconTintSection(c, "path-picker-browser-tint", &d.TintEdit, &d.IconTint)
+					d.tintSettings("path-picker-browser-tint", locale)
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: d.source,
 	}
 }
 
-func (s *State) pathPickerInputSections() documentDetail {
-	d := &s.PathPickers.InputForm
-	if s.Browser.ModuleStageOnly {
-		d = &s.PathPickers.InputModule
+func (d *pathPickerInputDemo) source() string {
+	t := d.sourceTree.Get()
+	start := "~/workspaces/"
+	if t.style == pathpicker.PathStyleWindows {
+		start = `C:\Workspaces\`
 	}
-	d.seed()
-	code := fmt.Sprintf(`// Imports: MyGo ui; Mila ui/pathpicker, ui/theme.
+	return fmt.Sprintf(`// Use MyGo ui and Mila pathpicker and theme.
 type SettingsForm struct {
-    Dir   string
-    State pathpicker.State
+    Dir   *ui.Signal[string]
+    State *pathpicker.State
 }
 
-func (m *SettingsForm) View(c *ui.Context) {
-    c.Key("workspace-input")
-    pathpicker.PathInput(c, &m.Dir, &m.State, pathpicker.InputOptions{
+func (m *SettingsForm) View() {
+    if m.Dir == nil {
+        m.Dir = ui.NewSignal(%q)
+        m.State = pathpicker.NewState(%q)
+    }
+    pathpicker.PathInput(m.Dir, m.State, pathpicker.InputOptions{
         Label:            "Workspace directory",
         Compact:          %t,
         ReadOnly:         %t,
@@ -611,7 +668,10 @@ func (m *SettingsForm) View(c *ui.Context) {
         Options: pathpicker.Options{
             CreatePolicy: pathpicker.%s,
             IconTint:     %s,
-            HomePath:     "~",
+            HomePath:     %q,
+            PathStyle:    pathpicker.%s,
+            Disabled:     %t,
+            ReduceMotion: %t,
             OnLoadDirectory: func(req pathpicker.LoadRequest) {
                 m.State.ApplyDirectoryResult(pathpicker.DirectoryResult{
                     RequestID: req.RequestID,
@@ -622,29 +682,39 @@ func (m *SettingsForm) View(c *ui.Context) {
             },
         },
     })
-}`, d.Compact, d.ReadOnly, d.HideBrowse, policyGoName(d.policy()), formatTintCodeExpr(d.TintEdit.PreviewTint(d.IconTint)))
+}
+
+func (m *SettingsForm) Close() { m.State.Close() }`, start, t.homePath, d.Compact.Get(), d.ReadOnly.Get(), d.HideBrowse.Get(), policyGoName(d.policy()), formatTintCodeExpr(d.tint()), t.homePath, t.styleName(), d.Disabled.Get(), d.ReduceMotion.Get())
+}
+
+func (s *State) pathPickerInputSections() documentDetail {
+	d := &s.PathPickers.InputForm
+	if s.Browser.ModuleStageOnly {
+		d = &s.PathPickers.InputModule
+	}
+	d.seed()
+
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   pathPickerCopy(s.locale, "InputTitle"),
-			Preview: func(c *ui.Context, _ float32) { renderPathPickerInputShowcase(c, d, false) },
-			Settings: func(c *ui.Context) {
+			Preview: func(_ float32) { renderPathPickerInputShowcase(d, false) },
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Column(c).Gap(12).Children(func() {
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "PolicyLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-						c.Key("in-policy-seg")
-						segmented.Segmented(c, &d.PolicyKey, []segmented.SegmentOption{
+				ui.Column().Style(style.Gap(12)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "PolicyLabel")).Style(pathPickerCaption())
+						segmented.Segmented(d.PolicyKey, []segmented.SegmentOption{
 							{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
 							{ID: "explicit", Label: pathPickerCopy(locale, "PolicyExplicit")},
 							{ID: "auto", Label: pathPickerCopy(locale, "PolicyAuto")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small})
+						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small}).Key("in-policy-seg")
 					})
 
-					ui.Row(c).Wrap().AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, pathPickerCopy(locale, "StyleLabel")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(theme.TokensFor(c.Theme()).Text.Muted)
-						c.Key("in-style-seg")
-						segmented.Segmented(c, &d.StyleKey, []segmented.SegmentOption{
+					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Text(pathPickerCopy(locale, "StyleLabel")).Style(pathPickerCaption())
+						segmented.Segmented(d.StyleKey, []segmented.SegmentOption{
 							{ID: "posix", Label: "POSIX (~/)"},
 							{ID: "windows", Label: `Windows (C:\)`},
 						}, segmented.Options{
@@ -653,22 +723,22 @@ func (m *SettingsForm) View(c *ui.Context) {
 							OnChange: func(id string) {
 								d.resetTree(id == "windows")
 							},
-						})
+						}).Key("in-style-seg")
 					})
 
-					ui.Row(c).Wrap().Gap(16).Children(func() {
-						checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: pathPickerCopy(locale, "Compact")})
-						checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: pathPickerCopy(locale, "ReadOnly")})
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: pathPickerCopy(locale, "Disabled")})
-						checkbox.Checkbox(c, &d.HideBrowse, checkbox.Options{Label: pathPickerCopy(locale, "HideBrowse")})
-						checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
+					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+						checkbox.Checkbox(d.Compact, checkbox.Options{Label: pathPickerCopy(locale, "Compact")})
+						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: pathPickerCopy(locale, "ReadOnly")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pathPickerCopy(locale, "Disabled")})
+						checkbox.Checkbox(d.HideBrowse, checkbox.Options{Label: pathPickerCopy(locale, "HideBrowse")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
 					})
 
-					renderIconTintSection(c, "path-picker-input-tint", &d.TintEdit, &d.IconTint)
+					d.tintSettings("path-picker-input-tint", locale)
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: d.source,
 	}
 }
 
@@ -708,8 +778,8 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 			LivePreview:      true,
 			frame:            scrollFrame,
 			sections:         func(s *State) documentDetail { return s.pathPickerInputSections() },
-			render: func(s *State, c *ui.Context, d demoSize) {
-				s.renderDocumentDetail(c, s.pathPickerInputSections(), d.ContentWidth)
+			render: func(s *State, d demoSize) {
+				s.renderDocumentDetail(s.pathPickerInputSections(), d.ContentWidth)
 			},
 		}
 	}
@@ -729,8 +799,8 @@ func pathPickerCatalogEntry(form int) CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.pathPickerBrowserSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.pathPickerBrowserSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.pathPickerBrowserSections(), d.ContentWidth)
 		},
 	}
 }

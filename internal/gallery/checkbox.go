@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -19,25 +20,32 @@ type checkboxCodeKey struct {
 }
 
 type checkboxDemo struct {
-	Values             [5]bool
-	Disabled, Reversed bool
+	Values             [5]*ui.Signal[bool]
+	Disabled, Reversed *ui.Signal[bool]
 	code               exampleCodeCache[checkboxCodeKey]
 	statesCode         exampleCodeCache[string]
 }
+
 type checkboxFamily struct {
-	Forms    [6]checkboxDemo
-	Previews [6]checkboxDemo
+	Forms, Modules, Previews [6]checkboxDemo
+}
+
+func checkboxDefaults(index int) [5]bool {
+	if index == 2 {
+		return [5]bool{true, true, true, true, true}
+	}
+	return [5]bool{true, false, false, true, false}
 }
 
 func newCheckboxFamily() checkboxFamily {
 	var family checkboxFamily
 	for i := range family.Forms {
-		family.Forms[i].Values[0] = true
-		family.Forms[i].Values[3] = true
-		if i == 2 {
-			family.Forms[i].Values = [5]bool{true, true, true, true, true}
+		for _, d := range []*checkboxDemo{&family.Forms[i], &family.Modules[i], &family.Previews[i]} {
+			d.Disabled, d.Reversed = ui.NewSignal(false), ui.NewSignal(false)
+			for j, v := range checkboxDefaults(i) {
+				d.Values[j] = ui.NewSignal(v)
+			}
 		}
-		family.Previews[i] = family.Forms[i]
 	}
 	return family
 }
@@ -46,14 +54,18 @@ var checkboxIDs = []string{"checkbox", "checkbox-description", "checkbox-color",
 
 func checkboxIndex(id string) int { return slices.Index(checkboxIDs, id) }
 
-func checkboxOptions(d *checkboxDemo, language string) checkbox.Options {
-	return checkbox.Options{Label: galleryText(language, "checkLabel"), Disabled: d.Disabled}
+func checkboxLabelKey(index int) string {
+	if index == 1 {
+		return "checkDescriptionLabel"
+	}
+	return "checkLabel"
 }
+
 func checkboxGroupOptions(d *checkboxDemo, language string, nested bool) checkbox.CheckboxGroupOptions {
 	items := []checkbox.Item{
-		{ID: "mail", Label: galleryText(language, "checkMail"), Checked: &d.Values[0]},
-		{ID: "desktop", Label: galleryText(language, "checkDesktop"), Checked: &d.Values[1]},
-		{ID: "locked", Label: galleryText(language, "checkLocked"), Checked: &d.Values[3], Disabled: true},
+		{ID: "mail", Label: galleryText(language, "checkMail"), Checked: d.Values[0]},
+		{ID: "desktop", Label: galleryText(language, "checkDesktop"), Checked: d.Values[1]},
+		{ID: "locked", Label: galleryText(language, "checkLocked"), Checked: d.Values[3], Disabled: true},
 	}
 	label := galleryText(language, "checkAllLabel")
 	if nested {
@@ -61,70 +73,88 @@ func checkboxGroupOptions(d *checkboxDemo, language string, nested bool) checkbo
 		items = []checkbox.Item{
 			{ID: "delivery", Label: galleryText(language, "checkDelivery"), Children: items[:2]},
 			{ID: "system", Label: galleryText(language, "checkSystem"), Children: []checkbox.Item{
-				{ID: "mention", Label: galleryText(language, "checkMention"), Checked: &d.Values[2]},
+				{ID: "mention", Label: galleryText(language, "checkMention"), Checked: d.Values[2]},
 				items[2],
 			}},
 		}
 	}
-	if d.Reversed {
-		slices.Reverse(items)
-	}
-	return checkbox.CheckboxGroupOptions{Label: label, Items: items, Disabled: d.Disabled, Inline: !nested}
+	return checkbox.CheckboxGroupOptions{Label: label, Items: items, DisabledFunc: d.Disabled.Get, Inline: !nested}
 }
 
-type iconCheckboxItem struct {
-	key     string
-	options checkbox.IconCheckboxOptions
-}
+var checkboxIconKeys = [2]string{"checkFavorite", "checkBookmark"}
 
-func iconCheckboxItems(d *checkboxDemo, language string) [2]iconCheckboxItem {
-	return [2]iconCheckboxItem{
-		{"favorite", checkbox.IconCheckboxOptions{Label: galleryText(language, "checkFavorite"), Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(), Disabled: d.Disabled}},
-		{"bookmark", checkbox.IconCheckboxOptions{Label: galleryText(language, "checkBookmark"), Icon: icons.Bookmark(), CheckedIcon: icons.BookmarkFilled(), Disabled: d.Disabled}},
+func iconCheckboxItems(d *checkboxDemo) [2]checkbox.IconCheckboxOptions {
+	return [2]checkbox.IconCheckboxOptions{
+		{Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(), DisabledFunc: d.Disabled.Get},
+		{Icon: icons.Bookmark(), CheckedIcon: icons.BookmarkFilled(), DisabledFunc: d.Disabled.Get},
 	}
 }
 
-func renderCheckbox(c *ui.Context, index int, d *checkboxDemo) {
-	o := checkboxOptions(d, c.Locale())
+func renderCheckboxGroup(index int, d *checkboxDemo, preview bool) {
+	c := ui.Current()
+	nested := index == 5
+	group := ui.NewMemoFunc(func() checkbox.CheckboxGroupOptions {
+		o := checkboxGroupOptions(d, c.Locale(), nested)
+		switch {
+		case preview && nested:
+			o.Items = o.Items[:1]
+			o.Items[0].Children = o.Items[0].Children[:1]
+		case preview:
+			o.Items = o.Items[:2]
+		case d.Reversed.Get():
+			slices.Reverse(o.Items)
+		}
+		return o
+	}, nil)
+	checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
+		LabelFunc:    func() string { return group.Get().Label },
+		ItemsFunc:    func() []checkbox.Item { return group.Get().Items },
+		DisabledFunc: d.Disabled.Get, Inline: !nested,
+	})
+}
+
+func renderCheckbox(index int, d *checkboxDemo) {
 	switch index {
-	case 0:
-		checkbox.Checkbox(c, &d.Values[0], o)
-	case 1:
-		o.Label = galleryText(c.Locale(), "checkDescriptionLabel")
-		o.Description = galleryText(c.Locale(), "checkDescriptionText")
-		checkbox.Checkbox(c, &d.Values[0], o)
+	case 0, 1:
+		o := checkbox.Options{LabelFunc: browserLabel(checkboxLabelKey(index)), DisabledFunc: d.Disabled.Get}
+		if index == 1 {
+			o.DescriptionFunc = browserLabel("checkDescriptionText")
+		}
+		checkbox.Checkbox(d.Values[0], o)
 	case 2:
-		ui.Row(c).Wrap().GapX(theme.SpaceSection).GapY(theme.SpaceTight).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.GapX(theme.SpaceSection), style.GapY(theme.SpaceTight)).Children(func() {
 			for i, color := range checkboxDemoColors {
-				c.Key(i)
-				checkbox.Checkbox(c, &d.Values[i], checkbox.Options{Label: galleryText(c.Locale(), fmt.Sprint("checkColor", i)), Color: ui.Hex(color), Disabled: d.Disabled})
+				checkbox.Checkbox(d.Values[i], checkbox.Options{LabelFunc: browserLabel(fmt.Sprint("checkColor", i)), Color: style.Hex(color), DisabledFunc: d.Disabled.Get})
 			}
 		})
 	case 3:
-		ui.Row(c).Gap(theme.SpaceControl).Children(func() {
-			for i, item := range iconCheckboxItems(d, c.Locale()) {
-				c.Key(item.key)
-				checkbox.IconCheckbox(c, &d.Values[i], item.options)
+		ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {
+			for i, item := range iconCheckboxItems(d) {
+				item.LabelFunc = browserLabel(checkboxIconKeys[i])
+				checkbox.IconCheckbox(d.Values[i], item)
 			}
 		})
 	case 4, 5:
-		checkbox.CheckboxGroup(c, checkboxGroupOptions(d, c.Locale(), index == 5))
+		renderCheckboxGroup(index, d, false)
 	}
 }
 
 var checkboxDemoColors = []string{"#3987be", "#9562b9", "#3e9266", "#c58021", "#be4774"}
 
 func checkboxCode(index int, d *checkboxDemo, language string) string {
-	key := checkboxCodeKey{index: index, language: language, disabled: d.Disabled, reversed: d.Reversed}
+	key := checkboxCodeKey{index: index, language: language, disabled: d.Disabled.Get(), reversed: d.Reversed.Get()}
 	return d.code.get(key, func() string { return buildCheckboxCode(index, d, language) })
 }
 
 func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 	var b strings.Builder
-	fmt.Fprint(&b, "// Keep selection.Values [5]bool in the caller model, outside the view.\nc.Key(\"choices\") // stable per instance and window\n")
+	b.WriteString("// Initialize each selection.Values entry with ui.NewSignal on the window model.\n")
 	if index >= 4 {
 		o := checkboxGroupOptions(d, language, index == 5)
-		fmt.Fprintf(&b, "checkbox.CheckboxGroup(c, checkbox.CheckboxGroupOptions{\n    Label: %q, Disabled: %t, Inline: %t,\n    Items: []checkbox.Item{\n", o.Label, o.Disabled, o.Inline)
+		if d.Reversed.Get() {
+			slices.Reverse(o.Items)
+		}
+		fmt.Fprintf(&b, "checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{\n    Label: %q, Disabled: %t, Inline: %t,\n    Items: []checkbox.Item{\n", o.Label, d.Disabled.Get(), o.Inline)
 		var writeItems func([]checkbox.Item, string)
 		writeItems = func(items []checkbox.Item, indent string) {
 			for _, item := range items {
@@ -134,13 +164,8 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 					writeItems(item.Children, indent+"    ")
 					fmt.Fprintf(&b, "%s}},\n", indent)
 				} else {
-					valueIndex := 0
-					for i := range d.Values {
-						if item.Checked == &d.Values[i] {
-							valueIndex = i
-						}
-					}
-					fmt.Fprintf(&b, " Checked: &selection.Values[%d], Disabled: %t},\n", valueIndex, item.Disabled)
+					valueIndex := slices.IndexFunc(d.Values[:], func(v *ui.Signal[bool]) bool { return v == item.Checked })
+					fmt.Fprintf(&b, " Checked: selection.Values[%d], Disabled: %t},\n", valueIndex, item.Disabled)
 				}
 			}
 		}
@@ -149,99 +174,100 @@ func buildCheckboxCode(index int, d *checkboxDemo, language string) string {
 		return b.String()
 	}
 	if index == 3 {
-		b.WriteString("ui.Row(c).Gap(theme.SpaceControl).Children(func() {\n")
-		for i, item := range iconCheckboxItems(d, language) {
-			o := item.options
-			fmt.Fprintf(&b, "c.Key(%q)\ncheckbox.IconCheckbox(c, &selection.Values[%d], checkbox.IconCheckboxOptions{\n    Label: %q, Icon: %s, CheckedIcon: %s, Disabled: %t,\n})\n", item.key, i, o.Label, iconSource(o.Icon), iconSource(o.CheckedIcon), o.Disabled)
+		b.WriteString("ui.Row().Style(style.Gap(theme.SpaceControl)).Children(func() {\n")
+		for i, o := range iconCheckboxItems(d) {
+			fmt.Fprintf(&b, "checkbox.IconCheckbox(selection.Values[%d], checkbox.IconCheckboxOptions{\n    Label: %q, Icon: %s, CheckedIcon: %s, Disabled: %t,\n})\n", i, galleryText(language, checkboxIconKeys[i]), iconSource(o.Icon), iconSource(o.CheckedIcon), d.Disabled.Get())
 		}
 		b.WriteString("})")
 		return b.String()
 	}
 	if index == 2 {
-		b.WriteString("ui.Row(c).Wrap().GapX(theme.SpaceSection).GapY(theme.SpaceTight).Children(func() {\n")
+		b.WriteString("ui.Row().Style(style.Wrap(true), style.GapX(theme.SpaceSection), style.GapY(theme.SpaceTight)).Children(func() {\n")
 		for i, color := range checkboxDemoColors {
-			fmt.Fprintf(&b, "c.Key(%d)\ncheckbox.Checkbox(c, &selection.Values[%d], checkbox.Options{\n    Label: %q, Color: ui.Hex(%q), Disabled: %t,\n})\n", i, i, galleryText(language, fmt.Sprint("checkColor", i)), color, d.Disabled)
+			fmt.Fprintf(&b, "checkbox.Checkbox(selection.Values[%d], checkbox.Options{\n    Label: %q, Color: style.Hex(%q), Disabled: %t,\n})\n", i, galleryText(language, fmt.Sprint("checkColor", i)), color, d.Disabled.Get())
 		}
 		b.WriteString("})")
 		return b.String()
 	}
-	o := checkboxOptions(d, language)
+	label := galleryText(language, checkboxLabelKey(index))
+	description := ""
 	if index == 1 {
-		o.Label = galleryText(language, "checkDescriptionLabel")
-		o.Description = galleryText(language, "checkDescriptionText")
+		description = galleryText(language, "checkDescriptionText")
 	}
-	fmt.Fprintf(&b, "checkbox.Checkbox(c, &selection.Values[0], checkbox.Options{\n    Label: %q, Description: %q, Disabled: %t,\n})", o.Label, o.Description, o.Disabled)
+	fmt.Fprintf(&b, "checkbox.Checkbox(selection.Values[0], checkbox.Options{\n    Label: %q, Description: %q, Disabled: %t,\n})", label, description, d.Disabled.Get())
 	return b.String()
 }
 
 func (s *State) checkboxDetail(index int) documentDetail {
 	d := &s.Checkboxes.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.Checkboxes.Modules[index]
+	}
 	stages := []documentStage{{
 		ID:    "usage",
 		Title: galleryText(s.locale, "checkUsage"),
-		Preview: func(c *ui.Context, _ float32) {
-			ui.Column(c).MaxWidth(480).MinWidth(0).Children(func() { renderCheckbox(c, index, d) })
+		Preview: func(_ float32) {
+			ui.Column().Style(style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderCheckbox(index, d) })
 		},
-		Settings: func(c *ui.Context) {
-			ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "checkDisable")})
+		Settings: func() {
+			c := ui.Current()
+			ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("checkDisable")})
 					if index >= 4 {
-						checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: galleryText(c.Locale(), "checkReverse")})
+						checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("checkReverse")})
 					}
 				})
-				documentTextButton(c, galleryText(c.Locale(), "checkReset"), ui.Start).OnClick(func() {
-					disabled, reversed := d.Disabled, d.Reversed
-					*d = newCheckboxFamily().Forms[index]
-					d.Disabled, d.Reversed = disabled, reversed
+				ui.DynamicOn(c.Locale, func(locale string) {
+					documentTextButton(galleryText(locale, "checkReset"), style.Start).OnClick(func() {
+						for i, v := range checkboxDefaults(index) {
+							d.Values[i].Set(v)
+						}
+					})
 				})
 			})
 		},
 	}}
-	var code string
-	if !s.Browser.ModuleStageOnly {
-		code = checkboxCode(index, d, s.locale)
-	}
 	if index == 0 {
 		stages = append(stages, documentStage{
 			ID:    "states",
 			Title: galleryText(s.locale, "checkStates"),
-			Preview: func(c *ui.Context, _ float32) {
-				on, off := true, false
-				ui.Column(c).Gap(theme.SpaceControl).Children(func() {
-					checkbox.Checkbox(c, &on, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOn"), Disabled: true})
-					checkbox.Checkbox(c, &off, checkbox.Options{Label: galleryText(c.Locale(), "checkDisabledOff"), Disabled: true})
+			Preview: func(_ float32) {
+				on, off := ui.NewSignal(true), ui.NewSignal(false)
+				ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
+					checkbox.Checkbox(on, checkbox.Options{LabelFunc: browserLabel("checkDisabledOn"), Disabled: true})
+					checkbox.Checkbox(off, checkbox.Options{LabelFunc: browserLabel("checkDisabledOff"), Disabled: true})
 				})
 			},
 		})
-		if !s.Browser.ModuleStageOnly {
+	}
+	detail := documentDetail{Stages: stages}
+	if !s.Browser.ModuleStageOnly {
+		detail.BuildCode = func() string {
+			code := checkboxCode(index, d, s.locale)
+			if index != 0 {
+				return code
+			}
 			statesSnippet := d.statesCode.get(s.locale, func() string {
-				return fmt.Sprintf("on, off := true, false\ncheckbox.Checkbox(c, &on, checkbox.Options{Label: %q, Disabled: true})\ncheckbox.Checkbox(c, &off, checkbox.Options{Label: %q, Disabled: true})", galleryText(s.locale, "checkDisabledOn"), galleryText(s.locale, "checkDisabledOff"))
+				return fmt.Sprintf("on, off := ui.NewSignal(true), ui.NewSignal(false)\ncheckbox.Checkbox(on, checkbox.Options{Label: %q, Disabled: true})\ncheckbox.Checkbox(off, checkbox.Options{Label: %q, Disabled: true})", galleryText(s.locale, "checkDisabledOn"), galleryText(s.locale, "checkDisabledOff"))
 			})
-			code = "// Interactive checkbox\n" + code + "\n\n// Disabled states\n" + statesSnippet
+			return "// Interactive checkbox\n" + code + "\n\n// Disabled states\n" + statesSnippet
 		}
 	}
-	return documentDetail{Stages: stages, Code: code}
+	return detail
 }
 
 func checkboxCatalogEntry(index int, id string) CatalogEntry {
-	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", Guide: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) {
-		s.renderDocumentDetail(c, s.checkboxDetail(index), d.ContentWidth)
+	return CatalogEntry{Index: 115 + index, ID: id, Name: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), ShortName: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_name"), Purpose: galleryText("zh-Hans", "catalog_"+strings.ReplaceAll(id, "-", "_")+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "复选框", Category: "输入与选择", Topic: "checkbox", Guide: "checkbox", sourceFile: "checkbox.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, d demoSize) {
+		s.renderDocumentDetail(s.checkboxDetail(index), d.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.checkboxDetail(index) }}
 }
 
-func (s *State) checkboxPreview(c *ui.Context, index int) {
+func (s *State) checkboxPreview(index int) {
 	d := &s.Checkboxes.Previews[index]
 	if index < 4 {
-		renderCheckbox(c, index, d)
+		renderCheckbox(index, d)
 		return
 	}
-	o := checkboxGroupOptions(d, c.Locale(), index == 5)
-	if index == 5 {
-		o.Items = o.Items[:1]
-		o.Items[0].Children = o.Items[0].Children[:1]
-	} else {
-		o.Items = o.Items[:2]
-	}
-	checkbox.CheckboxGroup(c, o)
+	renderCheckboxGroup(index, d, true)
 }

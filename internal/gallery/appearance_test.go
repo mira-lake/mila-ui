@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -29,12 +30,12 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			t.Run(fmt.Sprintf("%d/%s", width, locale), func(t *testing.T) {
 				s := New()
-				defer s.Close()
+				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.PreviewVersion = true, "build-123"
 				s.ConfigureTypeface(galleryfont.Family)
 				s.ConfigureLanguage(func(string) {})
 				s.RestoreBrowserLocation("#components")
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				tt.SetLocale(locale)
 				label := func(key string) string { return galleryText(locale, key) }
 				radio := func(i int) ui.AccessInfo {
@@ -94,7 +95,7 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 				assertMode(1)
 				for _, i := range []int{0, 2, 1} {
 					b := radio(i).Bounds
-					tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+					tt.ClickAt(b.Center())
 					assertMode(i)
 				}
 				tt.Key(ui.Shift, ui.KeyTab)
@@ -148,11 +149,11 @@ func TestGalleryAppearanceSegmentsAdoptAndRetainAllThreeModes(t *testing.T) {
 
 func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 	s.RestoreBrowserLocation("#components/Input-01")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Project name")
 	if !ok {
@@ -165,7 +166,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 		}
 	}
 	tok := s.Appearance.Tokens()
-	pixel := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+	pixel := func(c style.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 	border := color.RGBA{107, 107, 107, 255}
 	oledFloatingEdge := pixel(tok.OLEDFrameBorder(theme.OLEDFrameRest))
 	black := color.RGBA{0, 0, 0, 255}
@@ -173,7 +174,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	fieldX, fieldY := int(field.Bounds.X+field.Bounds.W/2), int(field.Bounds.Y)
 	assertPixel(fieldX, fieldY-1, control)
 	assertPixel(fieldX, fieldY+3, black)
-	tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+	tt.ClickAt(field.Bounds.Center())
 	if !tt.Focused("Project name") {
 		t.Fatal("project name did not receive focus")
 	}
@@ -181,7 +182,7 @@ func TestGalleryBlackAppearancePaintsVisibleControlBoundaries(t *testing.T) {
 	assertPixel(fieldX, fieldY-1-int(tok.Focus.Offset+tok.Focus.Width), pixel(tok.Focus.Ring))
 
 	s.RestoreBrowserLocation("#components/Dialog-01")
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 	tt.Frame()
 	open := dialogCopy("en", "Open")
 	trigger, ok := tt.AccessByRole(ui.RoleButton, open)
@@ -241,17 +242,17 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			a := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			s.AdoptAppearance(a)
 			tok := a.Tokens()
 			s.RestoreBrowserLocation("#components/Menu-01")
-			tt := ui.NewTester(s.View, 1440, 900)
+			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale("en")
 
 			black := mode == theme.AppearanceBlack
-			checkRow := func(role ui.Role, label string, pointed bool) ui.AccessInfo {
+			checkRow := func(role ui.AccessRole, label string, pointed bool) ui.AccessInfo {
 				t.Helper()
 				row, ok := tt.AccessByRole(role, label)
 				if !ok {
@@ -287,7 +288,7 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 			}
 			checkRow(ui.RoleMenuItem, "Rename", true)
 			export := checkRow(ui.RoleMenuItem, "Export session", false).Bounds
-			tt.Move(export.X+export.W-34, export.Y+export.H/2)
+			tt.MoveTo(ui.Point{X: export.X + export.W - 34, Y: export.Y + export.H/2})
 			checkRow(ui.RoleMenuItem, "Export session", true)
 			checkRow(ui.RoleMenuItem, "Rename", false)
 			tt.Key(0, ui.KeyEscape)
@@ -297,11 +298,11 @@ func TestGalleryMenuHighlightFollowsKeyboardAndPointer(t *testing.T) {
 
 func TestCompatibilityModeSwitchRetainsAppearanceOptions(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceDark, HighContrast: true, HighContrastDiff: true, PanelMaterial: theme.PanelTranslucent}
 	s.AdoptAppearance(theme.NewAppearance(opts))
 	s.Dark = false
-	ui.NewTester(s.View, 900, 600)
+	newGalleryTester(t, s.View, 900, 600)
 	opts.Mode = theme.AppearanceLight
 	if got := s.Appearance.Options; got != opts {
 		t.Fatalf("adopted %+v, want %+v", got, opts)
@@ -322,17 +323,17 @@ func TestGalleryShellSurfacesFollowSemanticPresetTokens(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			app := theme.NewAppearance(tc.opts)
 			s.AdoptAppearance(app)
 			tok := app.Tokens()
 			s.RestoreBrowserLocation("#components?q=DesignFoundation-01")
-			tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
 
-			toRGBA := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+			toRGBA := func(c style.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 			// Top-right toolbar sits on Surface.Canvas.
 			if got := tt.Image().RGBAAt(1278, 2); got != toRGBA(tok.Surface.Canvas) {
 				t.Errorf("canvas pixel = %v, want %v", got, toRGBA(tok.Surface.Canvas))
@@ -358,18 +359,13 @@ func TestGalleryShellSurfacesFollowSemanticPresetTokens(t *testing.T) {
 			}
 			entry, _ := LookupCatalogCode("DesignFoundation-01")
 			var cardRect ui.Rect
-			tt2 := ui.NewTesterWith(func(c *ui.Context) {
-				s.View(c)
-				if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
-					cardRect = h.card.Bounds(c)
-				}
-			}, 1280, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-			tt2.SetLocale("en")
-			tt2.Frame()
+			if h := s.Browser.CatalogCardHandles[entry.Index]; h != nil {
+				cardRect = h.card.Bounds()
+			}
 			if cardRect.W <= 0 || cardRect.H <= 0 {
 				t.Fatalf("missing catalog card bounds: %+v", cardRect)
 			}
-			if got := tt2.Image().RGBAAt(int(cardRect.X+4), int(cardRect.Y+4)); got != toRGBA(wantCard) {
+			if got := tt.Image().RGBAAt(int(cardRect.X+4), int(cardRect.Y+4)); got != toRGBA(wantCard) {
 				t.Errorf("catalog card pixel = %v, want %v", got, toRGBA(wantCard))
 			}
 		})

@@ -14,28 +14,78 @@ func projectNavigationUsage(language string, disabled bool) string {
 	writeSidebarNodeCode(&b, nodes)
 	b.WriteString(projectNavigationStateCode(labels))
 	b.WriteString("}\n\n")
-	b.WriteString(`for i := range model.Nodes {
-    model.Nodes[i].Children = slices.DeleteFunc(model.Nodes[i].Children, func(n sidebar.SidebarNode) bool {
-        if !model.Archived[n.ID] { return false }
-        state := model.Archives[n.ID]
-        return state.Phase() != button.UndoSucceeded || state.Settled()
-    })
-    for j := range model.Nodes[i].Children {
-        n := &model.Nodes[i].Children[j]
-        n.IconColor = ui.Transparent
-        observation := model.Observations[n.ID]
-        if status.SessionHasUnread(observation.Tone, observation.Unread) { n.IconColor = status.SessionUnreadColor(c.Theme()) }
-    }
+	b.WriteString(`// Signal direct edits to the model, including external read receipts.
+changed := ui.NewSignal(struct{}{}).OwnedWrite()
+// Requests belong to this model, even while individual rows are folded.
+// Each ID belongs to its project and original list. Deleting a sibling
+// shifts rows within one backing array. Replacing the list changes that array.
+type sessionSource struct {
+    project *sidebar.SidebarNode
+    rows *sidebar.SidebarNode
 }
-
+sourceFor := func(id string) sessionSource {
+    for i := range model.Nodes {
+        p := &model.Nodes[i]
+        if slices.ContainsFunc(p.Children, func(n sidebar.SidebarNode) bool { return n.ID == id }) {
+            return sessionSource{p, &p.Children[0]}
+        }
+    }
+    return sessionSource{}
+}
+pending := make(map[string]uint64)
+ui.OnCleanup(func() { clear(pending) })
+// Deliver the receipt on the UI thread. Only the latest request may apply.
+submitArchive := func(id string, ticket uint64, state *button.UndoButtonState) {
+    source := sourceFor(id)
+    if source.project == nil { state.Reset(); return }
+    pending[id] = ticket
+    requestArchive(id, ticket, func(err error) {
+        if pending[id] != ticket { return }
+        delete(pending, id)
+        if sourceFor(id) != source { return }
+        // The button can have detached since the request was sent.
+        if model.Archives[id] == state { state.Complete(ticket, err) }
+        if err != nil { return }
+        model.Archived[id] = true
+        if selectedID == id { selectedID = ""; requestHome() }
+        changed.Notify()
+    })
+}
+scroll := ui.NewScrollState()
+c := ui.Current()
+type projection struct {
+    nodes []sidebar.SidebarNode
+    badges map[string]badge.Options
+}
+window := ui.NewMemo(func() *projection {
+    changed.Get()
+    for i := range model.Nodes {
+        project := &model.Nodes[i]
+        project.Children = slices.DeleteFunc(project.Children, func(n sidebar.SidebarNode) bool {
+            if !model.Archived[n.ID] { return false }
+            state := model.Archives[n.ID]
+            return state.Phase() != button.UndoSucceeded || state.Settled()
+        })
+        for j := range project.Children {
+            n := &project.Children[j]
+            n.IconColor = style.Transparent
+            observation := model.Observations[n.ID]
+            if status.SessionHasUnread(observation.Tone, observation.Unread) {
+                n.IconColor = status.SessionUnreadColor(c.Theme())
+            }
+        }
+    }
 `)
 	b.WriteString(projectNavigationWindowCode(language))
+	b.WriteString("    return &projection{displayNodes, moreBadges}\n})\n\n")
+	fmt.Fprintf(&b, "options := func() sidebar.Options {\n    return sidebar.Options{\n        Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
+	o := compactSidebarOptions(false)
+	p := o.ContentPadding
+	fmt.Fprintf(&b, ",\n        TreeGuides: true, AnimateChanges: true, NeutralSelection: true, HideDisclosure: true,\n        ContentPadding: [4]float32{%g, %g, %g, %g}, GuideRowHeight: %g, GuideGroupGap: %d", p[0], p[1], p[2], p[3], o.GuideRowHeight, compactSidebarGroupGap)
+	b.WriteString(",\n        Scroll: scroll, OnSelect: navigateOriginalDestination,\n        OnToggle: func(string, bool) { changed.Notify() },\n    }\n}\n")
 	b.WriteString(projectNavigationTrailingCode(language))
-	fmt.Fprintf(&b, "sidebar.Sidebar(c, displayNodes, sidebar.Options{\n    Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
-	writeCompactSidebarOptionsCode(&b)
-	b.WriteString(", Trailing: buildTrailing, Scroll: &model.Scroll")
-	b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
-	fmt.Fprintf(&b, "}).Width(%d).MaxWidthPercent(100).Height(%d)\n", sidebarFormWidth(projectNavigationFormIndex), int(sidebarFormHeight(projectNavigationFormIndex, false)))
+	b.WriteString("sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {\n    o := options()\n    o.Trailing = buildTrailing\n    return window.Get().nodes, o\n")
+	fmt.Fprintf(&b, "}).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", sidebarFormWidth(projectNavigationFormIndex), int(sidebarFormHeight(projectNavigationFormIndex, false)))
 	return b.String()
 }
 
@@ -69,108 +119,124 @@ func projectNavigationStateCode(labels map[string]string) string {
 }
 
 func projectNavigationTrailingCode(language string) string {
-	code := `archiveTransition := ui.ElementTransition{
-    Duration: 200*time.Millisecond, ExitDuration: 100*time.Millisecond,
-    Position: true, Colors: true,
-    Enter: &ui.Motion{}, Exit: &ui.Motion{},
+	code := `slot := style.Of(style.Width(28), style.Height(28), style.NoShrink(true),
+    style.Justify(style.Center), style.Align(style.Center))
+bindAction := func(row ui.Element, run func()) {
+    var probe ui.Element
+    row.Children(func() {
+        // Inherited disabled state makes the transform non-invertible.
+        probe = ui.Box().Style(style.Position(style.Absolute), style.Width(1), style.Height(1),
+            style.Disabled(style.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
+    })
+    enabled := func() bool {
+        if options().Disabled || !probe.Valid() { return false }
+        _, _, ok := probe.WindowToLocal(0, 0)
+        return ok
+    }
+    armed, reject := false, false
+    row.OnPointer(func(e ui.PointerEvent) {
+        switch e.Kind {
+        case ui.PointerPress:
+            armed, reject = e.Button == 0 && enabled(), false
+        case ui.PointerCancel:
+            armed, reject = false, false
+        case ui.PointerRelease:
+            reject, armed = e.Button == 0 && !armed, false
+            if reject { c.Post(func() { reject = false }) }
+        }
+    }).OnKey(func(ui.KeyEvent) bool { reject = false; return false }).OnClick(func() {
+        if reject { reject = false; return }
+        if enabled() { run() }
+    })
 }
 buildTrailing := func(id string, row ui.Element) {
-    if remaining := model.ArchiveReflowUntil.Sub(c.Now()); remaining > 0 && !c.Preferences().ReduceMotion {
-        row.Transition(archiveTransition)
-        c.After(remaining)
-    }
     if strings.HasPrefix(id, "project-more:") {
-        row.Margin(4, 0, 0, 0)
-        moreBadge := moreBadges[id]
-        if moreBadge.Count > 0 { row.Label(moreBadge.Label).Tooltip(moreBadge.Label) }
-        ui.Box(c).Width(28).Height(28).Center().Shrink(0).Children(func() {
-            if moreBadge.Count > 0 {
-                moreBadge.Decorative = true
-                moreBadge.Disabled = row.IsDisabled()
-                badge.Badge(c, moreBadge)
-            }
+        label := func() string { return window.Get().badges[id].Label }
+        row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
+        ui.Box().Style(slot).Children(func() {
+            ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
+                badge.Badge(func() badge.Options {
+                    b := window.Get().badges[id]
+                    b.Decorative, b.Disabled = true, options().Disabled
+                    return b
+                })
+            })
         })
         return
     }
     label := model.Labels[id]
-    observation := model.Observations[id]
-    conversation := true
-    for i, project := range model.Nodes {
-        if project.ID == id {
-            conversation = false
-            if i > 0 { row.Margin(PROJECT_GROUP_GAP, 0, 0, 0) }
-            break
-        }
-    }
+    archived := func() bool { changed.Get(); return model.Archived[id] }
+    conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
     primary := NEW_LABEL
+    observation := func() status.SessionStatusOptions { changed.Get(); return model.Observations[id] }
     if conversation {
-        // Opening the current row must still request a read; OnSelect deduplicates navigation.
-        // The host confirms readiness and updates the original observation only after acceptance.
-        row.OnClick(func() { confirmOriginalRead(id) })
         primary = ARCHIVE_LABEL
-        rowLabel := label + " · " + status.SessionStatusText(c, observation.Tone)
-        if status.SessionHasUnread(observation.Tone, observation.Unread) { rowLabel += " · " + UNREAD_LABEL }
-        row.Label(rowLabel)
+        // Reopening the current destination still requests a read receipt.
+        bindAction(row, func() {
+            if archived() { return }
+            if o := options(); o.SelectedID != id { o.OnSelect(id) }
+            confirmOriginalRead(id)
+            changed.Notify()
+        })
+        row.Group().Label(func() string {
+            o := observation()
+            name := label + " · " + status.SessionStatusTextIn(c, o.Tone)
+            if status.SessionHasUnread(o.Tone, o.Unread) { name += " · " + UNREAD_LABEL }
+            return name
+        }).IgnoreInput(archived).AccessDisabled(archived)
     }
-    var archiveState *button.UndoButtonState
-    if conversation {
+    tail := ui.Box().Style(slot)
+    tail.Children(func() {
+        if !conversation {
+            action := sidebar.RowAction(row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label)
+            bindAction(action, func() { requestOriginalObject(id, "new") })
+            return
+        }
         if model.Archives[id] == nil { model.Archives[id] = new(button.UndoButtonState) }
-        archiveState = model.Archives[id]
-    }
-    ui.Box(c).Size(28, 28).Shrink(0).Center().Children(func() {
-        var dotEl ui.Element
-        if conversation && observation.Tone != status.SessionOffline {
-            c.Key("observation")
-            dotEl = status.SessionStatusDot(c, observation)
-        }
-        var actionEl ui.Element
-        active := false
-        c.Key("primary-action")
-        if conversation {
-            archive := button.UndoButton(c, archiveState, primary, button.UndoButtonOptions{
-                Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
-                UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
-                // The host delivers this receipt on the UI thread.
-                OnCommit: func(ticket uint64) {
-                    requestArchive(id, ticket, func(err error) {
-                        if !archiveState.Complete(ticket, err) || err != nil { return }
-                        model.Archived[id] = true
-                        if selectedID == id { selectedID = ""; requestHome() }
-                    })
-                },
-            })
-            if archiveState.Phase() == button.UndoIdle { archive.Label(primary + " · " + label) }
-            active = archiveState.Phase() != button.UndoIdle
-            actionEl = sidebar.StyleRowAction(row, archive, active)
-        } else {
-            actionEl = sidebar.RowAction(c, row, primary, icons.MessageSquarePlus()).Label(primary + " · " + label).OnClick(func() { requestOriginalObject(id, "new") })
-        }
-        actionEl.Absolute().Top(0).Left(0).Right(0).Bottom(0)
-        if dotEl.Valid() && (active || row.Hovered() || row.FocusVisible() || actionEl.FocusVisible()) {
-            dotEl.Opacity(0).IgnoreInput(true)
-        }
+        state := model.Archives[id]
+        // A retained row can receive another object with the same ID.
+        ui.Watch(func() sessionSource {
+            if state.Phase() == button.UndoIdle { return sessionSource{} }
+            changed.Get()
+            return sourceFor(id)
+        }, func(next, prev sessionSource) {
+            if prev.project != nil && next.project != nil && prev != next {
+                state.Reset()
+            }
+        })
+        hover := ui.NewSignal(false)
+        tail.OnHover(hover.Set)
+        active := func() bool { return state.Phase() != button.UndoIdle || hover.Get() }
+        var action ui.Element
+        ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
+            status.SessionStatusDot(status.SessionStatusOptions{
+                ToneFunc: func() status.SessionTone { return observation().Tone },
+                UnreadFunc: func() bool { return observation().Unread },
+            }).IgnoreInput(true).Style(style.Opacity(func() float32 {
+                if active() || row.FocusVisible() || action.Valid() && action.Focused() { return 0 }
+                return 1
+            }), style.GroupHover(style.Opacity(0)))
+        })
+        archive := button.UndoButton(state, primary + " · " + label, button.UndoButtonOptions{
+            Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: icons.Archive(),
+            UndoLabel: UNDO_LABEL + " · " + label, SuccessLabel: ARCHIVED_LABEL + " · " + label,
+            OnCommit: func(ticket uint64) { submitArchive(id, ticket, state) },
+        })
+        action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
     })
-    if model.Archived[id] { row.IgnoreInput(true).AccessDisabled(true) }
-    if conversation && archiveState.Settled() {
-        if !c.Preferences().ReduceMotion {
-            model.ArchiveReflowUntil = c.Now().Add(archiveTransition.Duration)
-            row.Transition(archiveTransition)
-        }
-        // Remove and refill together, using one native fade and reflow.
-        c.After(time.Nanosecond)
-    }
-    if model.RowMenus[id] == nil { model.RowMenus[id] = new(menu.ActionMenuState) }
+    if model.RowMenus[id] == nil { model.RowMenus[id] = menu.NewActionMenuState() }
     actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), OnInvoke: func(original string) { requestOriginalObject(original, "rename") }}}
-    if !conversation { actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(original string) { requestOriginalObject(original, "new") }}) }
-    c.Key("object-menu")
-    menu.ActionMenu(c, model.RowMenus[id], menu.ActionMenuOptions{
+    if !conversation {
+        actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(original string) { requestOriginalObject(original, "new") }})
+    }
+    menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
         ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,
-        Actions: actions,
+        DisabledFunc: func() bool { return options().Disabled || archived() }, Actions: actions,
     }, row)
 }
 
 `
-	return strings.NewReplacer("PROJECT_GROUP_GAP", strconv.Itoa(compactSidebarGroupGap),
+	return strings.NewReplacer(
 		"NEW_LABEL", strconv.Quote(projectNavigationText(language, "new")),
 		"ARCHIVE_LABEL", strconv.Quote(projectNavigationText(language, "archive")),
 		"UNDO_LABEL", strconv.Quote(projectNavigationText(language, "undo")),
@@ -203,15 +269,16 @@ for i := range displayNodes {
     }
     unread := 0
     if !all {
-    for _, n := range children {
-        if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) { continue }
-        observation := model.Observations[n.ID]
-        if status.SessionHasUnread(observation.Tone, observation.Unread) { unread++ }
-    }
+        for _, n := range children {
+            if slices.ContainsFunc(project.Children, func(shown sidebar.SidebarNode) bool { return shown.ID == n.ID }) { continue }
+            observation := model.Observations[n.ID]
+            if status.SessionHasUnread(observation.Tone, observation.Unread) { unread++ }
+        }
     }
     more := sidebar.SidebarNode{ID: "project-more:" + projectID, Label: label, Icon: icon,
-        OnActivate: func() { model.ShowAll[projectID] = !model.ShowAll[projectID] },
+        OnActivate: func() { model.ShowAll[projectID] = !model.ShowAll[projectID]; changed.Notify() },
     }
+    moreBadges[more.ID] = badge.Options{Label: label}
     if unread > 0 {
         moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
             Label: label + " · " + HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
@@ -220,5 +287,6 @@ for i := range displayNodes {
 }
 
 `
+	source = "    " + strings.ReplaceAll(strings.TrimSpace(source), "\n", "\n    ") + "\n"
 	return strings.NewReplacer("LESS_LABEL", strconv.Quote(projectNavigationText(language, "less")), "MORE_LABEL", strconv.Quote(projectNavigationText(language, "moreLabel")), "HIDDEN_UNREAD_LABEL", strconv.Quote(projectNavigationText(language, "hiddenUnreadLabel"))).Replace(source)
 }

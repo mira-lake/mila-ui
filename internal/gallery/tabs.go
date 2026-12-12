@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -45,8 +45,10 @@ func tabsCopy(language, key string, args ...map[string]any) string {
 }
 
 type tabsPage struct {
-	ID, Key, Draft string
-	Number         int
+	ID, Key          string
+	Draft            *ui.Signal[string]
+	content, preview func()
+	Number           int
 }
 
 type tabsCodeKey struct {
@@ -62,14 +64,12 @@ type tabsCodeKey struct {
 }
 
 type tabsDemo struct {
-	Pages                                       []*tabsPage
-	Closed                                      []*tabsPage
-	Selected                                    string
-	Disabled, DisableLast, Notice, ReduceMotion bool
-	CompareLine, CustomAccent                   bool
-	ShowIcons, OverflowTabs, CompressOverflow   bool
-	next                                        int
-	code                                        exampleCodeCache[tabsCodeKey]
+	Pages, Closed                                                        *ui.Signal[[]*tabsPage]
+	Selected                                                             *ui.Signal[string]
+	Disabled, DisableLast, Notice, ReduceMotion                          *ui.Signal[bool]
+	CompareLine, CustomAccent, ShowIcons, OverflowTabs, CompressOverflow *ui.Signal[bool]
+	next                                                                 int
+	code                                                                 exampleCodeCache[tabsCodeKey]
 }
 
 type tabsFamily struct {
@@ -94,44 +94,67 @@ func defaultTabsKeys(index int) []string {
 	return keys
 }
 
-func (d *tabsDemo) syncBasicOverflow() {
-	wantOverflow := d.OverflowTabs || d.CompressOverflow
-	if wantOverflow {
-		existing := make(map[string]bool, len(d.Pages))
-		for _, p := range d.Pages {
-			existing[p.ID] = true
+func newTabsPage(id, key string, number int) *tabsPage {
+	p := &tabsPage{ID: id, Key: key, Number: number, Draft: ui.NewSignal("")}
+	// Tabs uses the content function's identity to keep the editor mounted on reorder.
+	p.content = func() { p.render(false) }
+	p.preview = func() { p.render(true) }
+	return p
+}
+
+func (p *tabsPage) render(preview bool) {
+	c := ui.Current()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
+		bodyKey := "Body"
+		if preview {
+			bodyKey = "PreviewBody"
 		}
+		ui.Text(func() string {
+			language := c.Locale()
+			return tabsCopy(language, bodyKey, map[string]any{"label": tabsPageLabel(p, language)})
+		}).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted))
+		if !preview {
+			input.Input(p.Draft, input.Options{
+				LabelFunc:       func() string { return tabsCopy(c.Locale(), "Draft") },
+				PlaceholderFunc: func() string { return tabsCopy(c.Locale(), "DraftHint") },
+			}).Style(style.Width(style.Fill))
+		}
+	})
+}
+
+func (d *tabsDemo) syncBasicOverflow() {
+	pages := slices.Clone(d.Pages.Peek())
+	if d.OverflowTabs.Peek() || d.CompressOverflow.Peek() {
 		for _, key := range tabsOverflowExtraKeys {
 			id := strings.ToLower(key)
-			if !existing[id] {
-				d.Pages = append(d.Pages, &tabsPage{ID: id, Key: key})
+			if !slices.ContainsFunc(pages, func(p *tabsPage) bool { return p.ID == id }) {
+				pages = append(pages, newTabsPage(id, key, 0))
 			}
 		}
+		d.Pages.Set(pages)
 		return
 	}
-	extraSet := make(map[string]bool, len(tabsOverflowExtraKeys))
-	for _, key := range tabsOverflowExtraKeys {
-		extraSet[strings.ToLower(key)] = true
-	}
-	kept := d.Pages[:0]
-	for _, p := range d.Pages {
-		if !extraSet[p.ID] && p.Number == 0 {
-			kept = append(kept, p)
-		}
-	}
-	d.Pages = kept
-	d.Closed = nil
-	if !slices.ContainsFunc(d.Pages, func(p *tabsPage) bool { return p.ID == d.Selected }) && len(d.Pages) > 0 {
-		d.Selected = d.Pages[0].ID
+	pages = slices.DeleteFunc(pages, func(p *tabsPage) bool { return p.Number > 0 || slices.Contains(tabsOverflowExtraKeys, p.Key) })
+	d.Pages.Set(pages)
+	d.Closed.Set(nil)
+	if len(pages) > 0 && !slices.ContainsFunc(pages, func(p *tabsPage) bool { return p.ID == d.Selected.Peek() }) {
+		d.Selected.Set(pages[0].ID)
 	}
 }
 
 func newTabsDemo(index int) tabsDemo {
-	d := tabsDemo{Selected: "overview", next: 1}
+	var pages []*tabsPage
 	for _, key := range defaultTabsKeys(index) {
-		d.Pages = append(d.Pages, &tabsPage{ID: strings.ToLower(key), Key: key})
+		pages = append(pages, newTabsPage(strings.ToLower(key), key, 0))
 	}
-	return d
+	return tabsDemo{
+		Pages:    ui.NewSignalFunc(pages, slices.Equal[[]*tabsPage]),
+		Closed:   ui.NewSignalFunc([]*tabsPage(nil), slices.Equal[[]*tabsPage]),
+		Selected: ui.NewSignal("overview"), next: 1,
+		Disabled: ui.NewSignal(false), DisableLast: ui.NewSignal(false), Notice: ui.NewSignal(false),
+		ReduceMotion: ui.NewSignal(false), CompareLine: ui.NewSignal(false), CustomAccent: ui.NewSignal(false),
+		ShowIcons: ui.NewSignal(false), OverflowTabs: ui.NewSignal(false), CompressOverflow: ui.NewSignal(false),
+	}
 }
 
 func newTabsFamily() tabsFamily {
@@ -166,246 +189,280 @@ func tabsPageIcon(id string) *ui.SVG {
 }
 
 func (d *tabsDemo) close(id string) {
-	for i, p := range d.Pages {
+	pages := d.Pages.Peek()
+	for i, p := range pages {
 		if p.ID == id {
-			d.Pages = slices.Delete(d.Pages, i, i+1)
-			d.Closed = slices.DeleteFunc(d.Closed, func(c *tabsPage) bool { return c.ID == id })
-			closedMeta := &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number}
-			d.Closed = append([]*tabsPage{closedMeta}, d.Closed...)
-			if len(d.Closed) > 16 {
-				d.Closed = d.Closed[:16]
-			}
+			d.Pages.Set(slices.Delete(slices.Clone(pages), i, i+1))
+			closed := slices.DeleteFunc(slices.Clone(d.Closed.Peek()), func(c *tabsPage) bool { return c.ID == id })
+			meta := &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number}
+			d.Closed.Set(append([]*tabsPage{meta}, closed[:min(len(closed), 15)]...))
 			return
 		}
 	}
 }
 
 func (d *tabsDemo) restoreClosed(id string) {
-	for i, p := range d.Closed {
+	closed := d.Closed.Peek()
+	for i, p := range closed {
 		if p.ID == id {
-			d.Closed = slices.Delete(d.Closed, i, i+1)
-			for _, open := range d.Pages {
-				if open.ID == id {
-					d.Selected = id
-					return
-				}
+			d.Closed.Set(slices.Delete(slices.Clone(closed), i, i+1))
+			pages := d.Pages.Peek()
+			if !slices.ContainsFunc(pages, func(open *tabsPage) bool { return open.ID == id }) {
+				d.Pages.Set(append(slices.Clone(pages), newTabsPage(p.ID, p.Key, p.Number)))
 			}
-			d.Pages = append(d.Pages, &tabsPage{ID: p.ID, Key: p.Key, Number: p.Number})
-			d.Selected = id
+			d.Selected.Set(id)
 			return
 		}
 	}
 }
 
 func (d *tabsDemo) add() {
-	p := &tabsPage{ID: fmt.Sprintf("extra-%d", d.next), Number: d.next}
+	p := newTabsPage(fmt.Sprintf("extra-%d", d.next), "", d.next)
 	d.next++
-	d.Pages = append(d.Pages, p)
-	d.Selected = p.ID
+	d.Pages.Set(append(slices.Clone(d.Pages.Peek()), p))
+	d.Selected.Set(p.ID)
 }
 
 func (d *tabsDemo) reorder(id string, toIndex int) {
-	from := -1
-	for i, p := range d.Pages {
-		if p.ID == id {
-			from = i
-			break
-		}
-	}
-	if from < 0 || toIndex < 0 || toIndex >= len(d.Pages) || from == toIndex {
+	pages := d.Pages.Peek()
+	from := slices.IndexFunc(pages, func(p *tabsPage) bool { return p.ID == id })
+	if from < 0 || toIndex < 0 || toIndex >= len(pages) || from == toIndex {
 		return
 	}
-	page := d.Pages[from]
-	d.Pages = slices.Delete(d.Pages, from, from+1)
-	d.Pages = slices.Insert(d.Pages, toIndex, page)
+	page := pages[from]
+	pages = slices.Delete(slices.Clone(pages), from, from+1)
+	d.Pages.Set(slices.Insert(pages, toIndex, page))
 }
 
 func (d *tabsDemo) resetOrder(index int) {
 	keys := defaultTabsKeys(index)
-	slices.SortFunc(d.Pages, func(a, b *tabsPage) int {
-		// The original pages have number zero. Added pages follow in creation order.
+	pages := slices.Clone(d.Pages.Peek())
+	slices.SortFunc(pages, func(a, b *tabsPage) int {
 		if a.Number != b.Number {
 			return cmp.Compare(a.Number, b.Number)
 		}
 		return cmp.Compare(slices.Index(keys, a.Key), slices.Index(keys, b.Key))
 	})
+	d.Pages.Set(pages)
 }
 
 func tabsOrderSummaryText(d *tabsDemo, language string) string {
-	labels := make([]string, len(d.Pages))
-	for i, p := range d.Pages {
+	pages := d.Pages.Get()
+	labels := make([]string, len(pages))
+	for i, p := range pages {
 		labels[i] = tabsPageLabel(p, language)
 	}
 	return tabsCopy(language, "OrderSummary", map[string]any{"order": strings.Join(labels, " → ")})
 }
 
-func tabsDemoOptions(c *ui.Context, index int, d *tabsDemo) tabs.Options {
-	o := tabs.Options{Label: tabsCopy(c.Locale(), "Navigation"), Disabled: d.Disabled}
+func tabsDemoOptions(index int, d *tabsDemo) tabs.Options {
+	c := ui.Current()
+	o := tabs.Options{LabelFunc: func() string { return tabsCopy(c.Locale(), "Navigation") }, DisabledFunc: d.Disabled.Get}
+	if index == 0 || index == 3 {
+		tok := theme.TokensOf()
+		o.AccentFunc = func() style.Color {
+			if d.CustomAccent.Get() {
+				return tok.Get().Brand.Primary
+			}
+			return style.Color{}
+		}
+	}
+	if index == 0 || index == 1 || index == 2 {
+		o.OnClose = d.close
+		o.OnAdd = d.add
+	}
 	switch index {
 	case 0:
-		if d.CustomAccent {
-			o.Accent = theme.TokensOf(c).Brand.Primary
+		o.HideAddButtonFunc = func() bool { return !d.CompressOverflow.Get() }
+		o.VariantFunc = func() tabs.Variant {
+			if d.CompressOverflow.Get() {
+				return tabs.Deck
+			}
+			return tabs.Line
 		}
-		if d.CompressOverflow {
-			o.Variant = tabs.Deck
-			o.Overflow = tabs.TabOverflowCompress
-			o.Compact = true
-			o.MaxTabWidth = 200
-			o.OnClose = d.close
-			o.OnAdd = d.add
-			recent := make([]tabs.TabSearchEntry, len(d.Closed))
-			for i, p := range d.Closed {
-				recent[i] = tabs.TabSearchEntry{
-					ID:       p.ID,
-					Label:    tabsPageLabel(p, c.Locale()),
-					Subtitle: "workspace/" + p.ID,
-					Icon:     tabsPageIcon(p.ID),
+		o.OverflowFunc = func() tabs.TabOverflowMode {
+			if d.CompressOverflow.Get() {
+				return tabs.TabOverflowCompress
+			}
+			return tabs.TabOverflowScroll
+		}
+		o.CompactFunc = d.CompressOverflow.Get
+		o.MaxTabWidthFunc = func() float32 {
+			if d.CompressOverflow.Get() {
+				return 200
+			}
+			return 0
+		}
+		search := &tabs.TabSearchOptions{
+			EnableShortcut: true, ShortcutHint: "Ctrl+Shift+A", OnRestoreClosed: d.restoreClosed,
+			RecentlyClosedFunc: func() []tabs.TabSearchEntry {
+				closed := d.Closed.Get()
+				recent := make([]tabs.TabSearchEntry, len(closed))
+				for i, p := range closed {
+					recent[i] = tabs.TabSearchEntry{ID: p.ID, Label: tabsPageLabel(p, c.Locale()), Subtitle: "workspace/" + p.ID, Icon: tabsPageIcon(p.ID)}
 				}
+				return recent
+			},
+		}
+		o.SearchFunc = func() *tabs.TabSearchOptions {
+			if d.CompressOverflow.Get() {
+				return search
 			}
-			o.Search = &tabs.TabSearchOptions{
-				EnableShortcut:  true,
-				ShortcutHint:    "Ctrl+Shift+A",
-				RecentlyClosed:  recent,
-				OnRestoreClosed: d.restoreClosed,
-			}
+			return nil
 		}
 	case 1:
 		o.Variant = tabs.Card
-		o.OnClose = d.close
-		o.OnAdd = d.add
 	case 2:
 		o.Variant = tabs.Deck
-		o.ReduceMotion = d.ReduceMotion
-		o.OnClose = d.close
-		o.OnAdd = d.add
+		o.ReduceMotionFunc = d.ReduceMotion.Get
 		o.OnReorder = d.reorder
 	case 3:
-		if d.CompareLine {
-			o.Variant = tabs.Line
-		} else {
-			o.Variant = tabs.Plucked
+		o.VariantFunc = func() tabs.Variant {
+			if d.CompareLine.Get() {
+				return tabs.Line
+			}
+			return tabs.Plucked
 		}
-		o.ReduceMotion = d.ReduceMotion
-		if d.CustomAccent {
-			o.Accent = theme.TokensOf(c).Brand.Primary
-		}
+		o.ReduceMotionFunc = d.ReduceMotion.Get
 	}
 	return o
 }
 
-func renderTabs(c *ui.Context, index int, d *tabsDemo, preview bool) {
-	items := make([]tabs.Item, len(d.Pages))
-	for i, p := range d.Pages {
-		p := p
-		label := tabsPageLabel(p, c.Locale())
-		items[i] = tabs.Item{
-			ID:       p.ID,
-			Label:    label,
-			Disabled: d.DisableLast && i == len(d.Pages)-1,
-			Closable: index == 1 || index == 2 || (index == 0 && d.CompressOverflow),
-			Content: func() {
-				ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-					bodyKey := "Body"
-					if preview {
-						bodyKey = "PreviewBody"
-					}
-					ui.Text(c, tabsCopy(c.Locale(), bodyKey, map[string]any{"label": tabsPageLabel(p, c.Locale())})).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
-					if !preview {
-						c.Key("draft")
-						input.Input(c, &p.Draft, input.Options{Label: tabsCopy(c.Locale(), "Draft"), Placeholder: tabsCopy(c.Locale(), "DraftHint")}).FillWidth()
-					}
-				})
-			},
+func renderTabs(index int, d *tabsDemo, preview bool) {
+	c := ui.Current()
+	items := func() []tabs.Item {
+		compressed := index == 0 && d.CompressOverflow.Get()
+		pages := d.Pages.Get()
+		language := c.Locale()
+		result := make([]tabs.Item, len(pages))
+		for i, p := range pages {
+			item := tabs.Item{ID: p.ID, Label: tabsPageLabel(p, language), Disabled: d.DisableLast.Get() && i == len(pages)-1, Closable: index == 1 || index == 2 || compressed, Content: p.content}
+			if preview {
+				item.Content = p.preview
+			}
+			if index == 2 || (index == 0 && (d.ShowIcons.Get() || compressed)) {
+				item.Icon = tabsPageIcon(p.ID)
+			}
+			if compressed {
+				item.Subtitle = "workspace/" + p.ID
+			}
+			if index == 0 && p.ID == "plan" && d.Notice.Get() {
+				item.Attention = tabsCopy(language, "PlanNotice")
+			}
+			result[i] = item
 		}
-		if index == 0 && (d.ShowIcons || d.CompressOverflow) {
-			items[i].Icon = tabsPageIcon(p.ID)
-		}
-		if index == 0 && d.CompressOverflow {
-			items[i].Subtitle = "workspace/" + p.ID
-		}
-		if index == 2 {
-			items[i].Icon = tabsPageIcon(p.ID)
-		}
-		if index == 0 && p.ID == "plan" && d.Notice {
-			items[i].Attention = tabsCopy(c.Locale(), "PlanNotice")
-		}
+		return result
 	}
-	c.Key("tabs")
-	tabs.Tabs(c, &d.Selected, items, tabsDemoOptions(c, index, d))
-	if len(d.Pages) == 0 {
+	tabs.Tabs(d.Selected, items, tabsDemoOptions(index, d))
+	ui.Show(func() bool { return len(d.Pages.Get()) == 0 }, func() {
 		minH := float32(72)
 		if preview {
 			minH = 24
 		}
-		ui.Box(c).FillWidth().MinWidth(0).MinHeight(minH).AlignItems(ui.Start).Justify(ui.Center).Children(func() {
-			ui.Text(c, tabsCopy(c.Locale(), "Empty")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted)
+		ui.Box().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(minH), style.Align(style.Start), style.Justify(style.Center)).Children(func() {
+			ui.Text(func() string { return tabsCopy(c.Locale(), "Empty") }).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted))
 		})
+	})
+	if preview || (index != 2 && index != 3) {
+		return
 	}
-	if !preview && index == 2 && len(d.Pages) > 0 {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Margin(8, 0, 0, 0).Children(func() {
-			ui.Text(c, tabsOrderSummaryText(d, c.Locale())).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().Text)
-			ui.Text(c, tabsCopy(c.Locale(), "ReorderHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+	caption := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) })
+	ui.Show(func() bool { return len(d.Pages.Get()) > 0 }, func() {
+		if index == 3 {
+			ui.Text(func() string { return tabsCopy(c.Locale(), "PluckedHint") }).Style(caption, style.TextColor(style.Palette.TextMuted), style.Margin(8, 0, 0, 0))
+			return
+		}
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4), style.Margin(8, 0, 0, 0)).Children(func() {
+			ui.Text(func() string { return tabsOrderSummaryText(d, c.Locale()) }).Style(caption, style.TextColor(style.Palette.Text))
+			ui.Text(func() string { return tabsCopy(c.Locale(), "ReorderHint") }).Style(caption, style.TextColor(style.Palette.TextMuted))
 		})
-	}
-	if !preview && index == 3 && len(d.Pages) > 0 {
-		ui.Text(c, tabsCopy(c.Locale(), "PluckedHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Margin(8, 0, 0, 0)
-	}
+	})
 }
 
 func tabsCode(index int, d *tabsDemo, language string) string {
-	key := tabsCodeKey{index, language, d.Disabled, d.DisableLast, d.Notice, d.ReduceMotion, d.CompareLine, d.CustomAccent, d.ShowIcons, d.OverflowTabs, d.CompressOverflow}
+	key := tabsCodeKey{index, language, d.Disabled.Get(), d.DisableLast.Get(), d.Notice.Get(), d.ReduceMotion.Get(), d.CompareLine.Get(), d.CustomAccent.Get(), d.ShowIcons.Get(), d.OverflowTabs.Get(), d.CompressOverflow.Get()}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		if index == 0 && (d.OverflowTabs || d.CompressOverflow) {
+		if index == 0 && (d.OverflowTabs.Get() || d.CompressOverflow.Get()) {
 			b.WriteString("// Supply enough pages to overflow the strip; this example uses 20.\n")
 		}
-		b.WriteString("// Retain model.Pages (stable IDs, localized labels, drafts) and SelectedID with the window.\nitems := make([]tabs.Item, len(model.Pages))\nfor i := range model.Pages {\n    page := &model.Pages[i]\n    items[i] = tabs.Item{ID: page.ID, Label: page.Label,\n")
-		if d.DisableLast {
-			b.WriteString("        Disabled: i == len(model.Pages)-1,\n")
+
+		b.WriteString(`// model.Pages holds pages with stable IDs and a Draft signal per editor.
+// Bind the body to the latest page without replacing an existing editor.
+descriptions := ui.NewMemoFunc(func() map[string]string {
+    pages := model.Pages.Get()
+    byID := make(map[string]string, len(pages))
+    for _, page := range pages {
+        byID[page.ID] = page.Description
+    }
+    return byID
+}, nil)
+type editorKey struct {
+    id string
+    draft *ui.Signal[string]
+}
+content := make(map[editorKey]func())
+items := func() []tabs.Item {
+    pages := model.Pages.Get()
+    items := make([]tabs.Item, len(pages))
+    next := make(map[editorKey]func(), len(pages))
+    for i, page := range pages {
+        key := editorKey{page.ID, page.Draft}
+        build := content[key]
+        if build == nil {
+            build = func() {
+                ui.Text(func() string { return descriptions.Get()[key.id] })
+`)
+		fmt.Fprintf(&b, "                input.Input(key.draft, input.Options{Label: %q, Placeholder: %q}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		b.WriteString(`            }
+        }
+        next[key] = build
+        items[i] = tabs.Item{
+            ID: page.ID, Label: page.Label, Content: build,
+`)
+		if d.DisableLast.Get() {
+			b.WriteString("            Disabled: i == len(pages)-1,\n")
 		}
-		if index == 1 || index == 2 || (index == 0 && d.CompressOverflow) {
-			b.WriteString("        Closable: true,\n")
+		if index == 1 || index == 2 || (index == 0 && d.CompressOverflow.Get()) {
+			b.WriteString("            Closable: true,\n")
 		}
-		fmt.Fprintf(&b, "        Content: func() {\n            ui.Text(c, page.Description)\n            c.Key(\"draft\")\n            input.Input(c, &page.Draft, input.Options{Label: %q, Placeholder: %q}).FillWidth()\n        },\n    }\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
-		if index == 0 && (d.ShowIcons || d.CompressOverflow) {
-			b.WriteString("    items[i].Icon = page.Icon\n")
+		b.WriteString("        }\n")
+		if index == 2 || (index == 0 && (d.ShowIcons.Get() || d.CompressOverflow.Get())) {
+			b.WriteString("        items[i].Icon = page.Icon\n")
 		}
-		if index == 0 && d.CompressOverflow {
-			b.WriteString("    items[i].Subtitle = \"workspace/\" + page.ID\n")
+		if index == 0 && d.CompressOverflow.Get() {
+			b.WriteString("        items[i].Subtitle = \"workspace/\" + page.ID\n")
 		}
-		if index == 2 {
-			b.WriteString("    items[i].Icon = page.Icon\n")
+		if index == 0 && d.Notice.Get() {
+			fmt.Fprintf(&b, "        if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
 		}
-		if index == 0 && d.Notice {
-			fmt.Fprintf(&b, "    if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
-		}
-		b.WriteString("}\n")
-		fmt.Fprintf(&b, "options := tabs.Options{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled)
+		b.WriteString("    }\n    content = next\n    return items\n}\n")
+		fmt.Fprintf(&b, "options := tabs.Options{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled.Get())
 		switch index {
 		case 0:
-			if d.CustomAccent {
-				b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
+			if d.CustomAccent.Get() {
+				b.WriteString("tokens := theme.TokensOf()\noptions.AccentFunc = func() style.Color { return tokens.Get().Brand.Primary }\n")
 			}
-			if d.CompressOverflow {
-				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosed: model.RecentlyClosed(), OnRestoreClosed: model.RestoreClosed}\n")
+			if d.CompressOverflow.Get() {
+				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosedFunc: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
 			}
 		case 1:
 			b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		case 2:
-			fmt.Fprintf(&b, "options.Variant = tabs.Deck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion)
+			fmt.Fprintf(&b, "options.Variant = tabs.Deck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion.Get())
 		case 3:
 			variantName := "tabs.Plucked"
-			if d.CompareLine {
+			if d.CompareLine.Get() {
 				variantName = "tabs.Line"
 			}
-			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion)
-			if d.CustomAccent {
-				b.WriteString("options.Accent = theme.TokensOf(c).Brand.Primary\n")
+			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion.Get())
+			if d.CustomAccent.Get() {
+				b.WriteString("tokens := theme.TokensOf()\noptions.AccentFunc = func() style.Color { return tokens.Get().Brand.Primary }\n")
 			}
 		}
-		b.WriteString("c.Key(\"tabs\")\ntabs.Tabs(c, &model.SelectedID, items, options)")
-		if index == 0 && d.Notice {
-			b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID = \"plan\" // Explicitly reveal the existing plan page.")
+		b.WriteString("tabs.Tabs(model.SelectedID, items, options)")
+		if index == 0 && d.Notice.Get() {
+			b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID.Set(\"plan\") // Explicitly reveal the existing plan page.")
 		}
 		return b.String()
 	})
@@ -425,55 +482,59 @@ func (s *State) tabsSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: tabsCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MinWidth(0).MaxWidth(640).Children(func() { renderTabs(c, index, d, false) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640)).Children(func() { renderTabs(index, d, false) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-					ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: tabsCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(c, &d.DisableLast, checkbox.Options{Label: tabsCopy(c.Locale(), "DisableLast")})
+			Settings: func() {
+				c := ui.Current()
+				label := func(key string) func() string {
+					return func() string { return tabsCopy(c.Locale(), key) }
+				}
+				ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: label("Disabled")})
+						checkbox.Checkbox(d.DisableLast, checkbox.Options{LabelFunc: label("DisableLast")})
 						if index == 0 {
-							checkbox.Checkbox(c, &d.ShowIcons, checkbox.Options{Label: tabsCopy(c.Locale(), "ShowIcons")})
-							checkbox.Checkbox(c, &d.CustomAccent, checkbox.Options{Label: tabsCopy(c.Locale(), "CustomAccent")})
-							checkbox.Checkbox(c, &d.OverflowTabs, checkbox.Options{
-								Label: tabsCopy(c.Locale(), "OverflowTabs"),
+							checkbox.Checkbox(d.ShowIcons, checkbox.Options{LabelFunc: label("ShowIcons")})
+							checkbox.Checkbox(d.CustomAccent, checkbox.Options{LabelFunc: label("CustomAccent")})
+							checkbox.Checkbox(d.OverflowTabs, checkbox.Options{
+								LabelFunc: label("OverflowTabs"),
 							}).OnChange(func() {
 								d.syncBasicOverflow()
 							})
-							checkbox.Checkbox(c, &d.CompressOverflow, checkbox.Options{
-								Label: tabsCopy(c.Locale(), "CompressOverflow"),
+							checkbox.Checkbox(d.CompressOverflow, checkbox.Options{
+								LabelFunc: label("CompressOverflow"),
 							}).OnChange(func() {
-								if d.CompressOverflow {
-									d.OverflowTabs = true
+								if d.CompressOverflow.Peek() {
+									d.OverflowTabs.Set(true)
 								}
 								d.syncBasicOverflow()
 							})
 						}
 						if index == 2 || index == 3 {
-							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: tabsCopy(c.Locale(), "ReduceMotion")})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: label("ReduceMotion")})
 						}
 						if index == 3 {
-							checkbox.Checkbox(c, &d.CompareLine, checkbox.Options{Label: tabsCopy(c.Locale(), "CompareLine")})
-							checkbox.Checkbox(c, &d.CustomAccent, checkbox.Options{Label: tabsCopy(c.Locale(), "CustomAccent")})
+							checkbox.Checkbox(d.CompareLine, checkbox.Options{LabelFunc: label("CompareLine")})
+							checkbox.Checkbox(d.CustomAccent, checkbox.Options{LabelFunc: label("CustomAccent")})
 						}
 					})
 					if index == 0 {
-						ui.Row(c).Wrap().Gap(8).Children(func() {
-							button.Button(c, tabsCopy(c.Locale(), "MarkPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = true })
-							button.Button(c, tabsCopy(c.Locale(), "OpenPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Selected = "plan"; d.Notice = false })
-							button.Button(c, tabsCopy(c.Locale(), "ClearNotice"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice = false })
+						ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+							button.Button(label("MarkPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice.Set(true) })
+							button.Button(label("OpenPlan"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Selected.Set("plan"); d.Notice.Set(false) })
+							button.Button(label("ClearNotice"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.Notice.Set(false) })
 						})
 					}
 					if index == 2 {
-						ui.Row(c).Wrap().Gap(8).Children(func() {
-							button.Button(c, tabsCopy(c.Locale(), "ResetOrder"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
+						ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+							button.Button(label("ResetOrder"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() { d.resetOrder(index) })
 						})
 					}
 				})
 			},
 		}},
-		Code: tabsCode(index, d, s.locale),
+		BuildCode: func() string { return tabsCode(index, d, s.locale) },
 	}
 }
 
@@ -494,8 +555,8 @@ func tabsCatalogEntry(index int, id string) CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.tabsSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.tabsSections(index), d.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.tabsSections(index) },
 	}

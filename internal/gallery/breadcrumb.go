@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -14,7 +14,8 @@ import (
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
 
-func breadcrumbIndex(id string) int              { return slices.Index(breadcrumbIDs, id) }
+func breadcrumbIndex(id string) int { return slices.Index(breadcrumbIDs, id) }
+
 func breadcrumbCopy(language, key string) string { return galleryText(language, "breadcrumb"+key) }
 
 type breadcrumbCodeKey struct {
@@ -22,11 +23,20 @@ type breadcrumbCodeKey struct {
 	language, ref string
 	disabled      bool
 }
+
 type breadcrumbDemo struct {
-	Disabled bool
+	Disabled *ui.Signal[bool]
 	code     exampleCodeCache[breadcrumbCodeKey]
 }
+
 type breadcrumbFamily struct{ Forms, Modules, Previews [5]breadcrumbDemo }
+
+func (d *breadcrumbDemo) disabled() *ui.Signal[bool] {
+	if d.Disabled == nil {
+		d.Disabled = ui.NewSignal(false)
+	}
+	return d.Disabled
+}
 
 func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	labels := []string{"Home", "Components", "Current"}
@@ -58,8 +68,9 @@ func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	}
 	return items
 }
+
 func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb.Options {
-	o := breadcrumb.Options{Label: breadcrumbCopy(language, "Navigation"), Disabled: d.Disabled}
+	o := breadcrumb.Options{Label: breadcrumbCopy(language, "Navigation"), DisabledFunc: d.disabled().Get}
 	if index == 1 {
 		o.Separator = "·"
 	}
@@ -68,18 +79,20 @@ func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb
 	}
 	return o
 }
-func renderBreadcrumb(c *ui.Context, index int, d *breadcrumbDemo, ref string) {
-	c.Key("path")
-	breadcrumb.Breadcrumb(c, breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, d, c.Locale()))
+
+func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
+	c := ui.Current()
+	breadcrumb.Breadcrumb(breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, d, c.Locale()))
 }
+
 func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
-	key := breadcrumbCodeKey{index, language, ref, d.Disabled}
+	key := breadcrumbCodeKey{index, language, ref, d.disabled().Get()}
 	return d.code.get(key, func() string {
 		var b strings.Builder
 		b.WriteString("items := []breadcrumb.Item{\n")
 		writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")
 		o := breadcrumbOptions(index, d, language)
-		fmt.Fprintf(&b, "}\nc.Key(\"path\")\nbreadcrumb.Breadcrumb(c, items, breadcrumb.Options{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, o.Disabled, o.Separator, o.MaxItems)
+		fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, key.disabled, o.Separator, o.MaxItems)
 		return b.String()
 	})
 }
@@ -111,20 +124,22 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: breadcrumbCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).MaxWidth(640).MinWidth(0).Children(func() { renderBreadcrumb(c, index, d, s.sourceRef()) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.MaxWidth(640), style.MinWidth(0)).Children(func() { renderBreadcrumb(index, d, s.sourceRef()) })
 			},
-			Settings: func(c *ui.Context) {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
+			Settings: func() {
+				c := ui.Current()
+				checkbox.Checkbox(d.disabled(), checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
 			},
 		}},
-		Code: breadcrumbCode(index, d, s.locale, s.sourceRef()),
+		BuildCode: func() string { return breadcrumbCode(index, d, s.locale, s.sourceRef()) },
 	}
 }
+
 func breadcrumbCatalogEntry(index int, id string) CatalogEntry {
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	return CatalogEntry{Index: 163 + index, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "面包屑", Category: "导航与组织", Topic: "breadcrumb", Guide: "breadcrumb", sourceFile: "breadcrumb.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.breadcrumbSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.breadcrumbSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.breadcrumbSections(index) }}
 }

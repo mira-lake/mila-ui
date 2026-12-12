@@ -1,7 +1,9 @@
 package gallery
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,7 +20,7 @@ func clickSwitchByLabel(t *testing.T, tt *ui.Tester, label string) {
 	if info.Offscreen {
 		t.Fatalf("switch %q is offscreen: %+v", label, info.Bounds)
 	}
-	tt.ClickAt(info.Bounds.X+info.Bounds.W/2, info.Bounds.Y+info.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
 }
 
 func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
@@ -49,7 +51,7 @@ func TestQuotaPoolCatalogRegistrationAndRoutes(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 820)
+	tt := newGalleryTester(t, s.View, 1280, 820)
 	tt.SetLocale("en")
 
 	// Visit all four forms and the module overview page cleanly.
@@ -73,7 +75,7 @@ func TestQuotaPoolModulePreviewEmitsNoOverlayDialog(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 860)
+	tt := newGalleryTester(t, s.View, 1280, 860)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/module/quota-pool")
 	for range 4 {
@@ -82,8 +84,8 @@ func TestQuotaPoolModulePreviewEmitsNoOverlayDialog(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleDialog, "Antigravity"); ok {
 		t.Fatal("QuotaPool-03 compact thumbnail must not spawn a window-level overlay dialog before user interaction")
 	}
-	if s.QuotaPools.RailPreview.Rail.OpenID != "" {
-		t.Fatalf("QuotaPool-03 preview rail state should stay closed, got %q", s.QuotaPools.RailPreview.Rail.OpenID)
+	if s.QuotaPools.RailPreview.Rail.OpenID() != "" {
+		t.Fatalf("QuotaPool-03 preview rail state should stay closed, got %q", s.QuotaPools.RailPreview.Rail.OpenID())
 	}
 }
 
@@ -92,25 +94,25 @@ func TestQuotaPoolRailPopoverControls(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 820)
+	tt := newGalleryTester(t, s.View, 1280, 820)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/QuotaPool-03")
 	tt.Frame()
 
-	if s.QuotaPools.RailForm.Rail.OpenID != "" {
+	if s.QuotaPools.RailForm.Rail.OpenID() != "" {
 		t.Fatal("the rail form should start closed")
 	}
 	if err := tt.Click("Open detail popover"); err != nil {
 		t.Fatalf("open detail popover: %v", err)
 	}
-	if s.QuotaPools.RailForm.Rail.OpenID != "agy" {
-		t.Fatalf("expected Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	if s.QuotaPools.RailForm.Rail.OpenID() != "agy" {
+		t.Fatalf("expected Antigravity card, got %q", s.QuotaPools.RailForm.Rail.OpenID())
 	}
 	if err := tt.Click("Close detail popover"); err != nil {
 		t.Fatalf("close detail popover: %v", err)
 	}
-	if s.QuotaPools.RailForm.Rail.OpenID != "" {
-		t.Fatalf("expected closed rail popover, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	if s.QuotaPools.RailForm.Rail.OpenID() != "" {
+		t.Fatalf("expected closed rail popover, got %q", s.QuotaPools.RailForm.Rail.OpenID())
 	}
 }
 
@@ -128,10 +130,10 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 				openOnHover = &s.QuotaPools.WorkbenchForm.OpenOnHover
 			}
 
-			tt := ui.NewTester(s.View, 1280, 860)
+			tt := newGalleryTester(t, s.View, 1280, 860)
 			tt.SetLocale("en")
 			tt.Advance(140 * time.Millisecond)
-			bounds := func(role ui.Role, label string) ui.Rect {
+			bounds := func(role ui.AccessRole, label string) ui.Rect {
 				t.Helper()
 				n, ok := tt.AccessByRole(role, label)
 				if !ok || n.Offscreen {
@@ -142,41 +144,41 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			hover := func(label string) {
 				t.Helper()
 				r := bounds(ui.RoleButton, label)
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			click := func(label string) {
 				t.Helper()
 				r := bounds(ui.RoleButton, label)
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			for _, label := range []string{"Antigravity", "Codex", "Kimi"} {
 				hover(label)
 				tt.Advance(180 * time.Millisecond)
 			}
-			if rail.OpenID != "" || refresh.PoolID != "" {
-				t.Fatalf("closed rail showed a preview or requested a refresh: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			if rail.OpenID() != "" || refresh.PoolID != "" {
+				t.Fatalf("closed rail showed a preview or requested a refresh: open=%q, refresh=%q", rail.OpenID(), refresh.PoolID)
 			}
 			click("Antigravity")
-			if rail.OpenID != "agy" || refresh.PoolID != "agy" {
-				t.Fatalf("Antigravity did not open and refresh on click: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			if rail.OpenID() != "agy" || refresh.PoolID != "agy" {
+				t.Fatalf("Antigravity did not open and refresh on click: open=%q, refresh=%q", rail.OpenID(), refresh.PoolID)
 			}
-			refreshDeadline := refresh.Until
+			refreshDeadline := refresh.Until.Peek()
 			for _, pool := range []struct{ id, label string }{
 				{"codex", "Codex"}, {"opencode", "OpenCode"}, {"kimi", "Kimi"}, {"codex", "Codex"},
 			} {
 				hover(pool.label)
-				if rail.OpenID != pool.id {
-					t.Fatalf("hover over %q should switch immediately: open=%q", pool.label, rail.OpenID)
+				if rail.OpenID() != pool.id {
+					t.Fatalf("hover over %q should switch immediately: open=%q", pool.label, rail.OpenID())
 				}
 				bounds(ui.RoleDialog, pool.label)
 				tt.Advance(35 * time.Millisecond)
-				if refresh.Until != refreshDeadline || refresh.PoolID != "agy" {
+				if refresh.Until.Peek() != refreshDeadline || refresh.PoolID != "agy" {
 					t.Fatalf("brief hover over %q requested a refresh: refresh=%q", pool.label, refresh.PoolID)
 				}
 			}
 			tt.Advance(180 * time.Millisecond)
-			if rail.OpenID != "codex" || refresh.PoolID != "codex" {
-				t.Fatalf("Codex hover failed to switch and refresh: open=%q, refresh=%q", rail.OpenID, refresh.PoolID)
+			if rail.OpenID() != "codex" || refresh.PoolID != "codex" {
+				t.Fatalf("Codex hover failed to switch and refresh: open=%q, refresh=%q", rail.OpenID(), refresh.PoolID)
 			}
 			icon := bounds(ui.RoleButton, "Codex")
 			card := bounds(ui.RoleDialog, "Codex")
@@ -184,72 +186,80 @@ func TestQuotaPoolBrowseFromEachGalleryRail(t *testing.T) {
 			if gap := card.X - (icon.X + icon.W); gap <= 0 {
 				t.Fatalf("detail should open beside its icon: icon=%+v, card=%+v", icon, card)
 			}
-			tt.Move((card.X+icon.X+icon.W)/2, iconY)
+			tt.MoveTo(ui.Point{X: (card.X + icon.X + icon.W) / 2, Y: iconY})
 			tt.Advance(60 * time.Millisecond)
-			tt.Move(card.X+20, iconY)
+			tt.MoveTo(ui.Point{X: card.X + 20, Y: iconY})
 			tt.Advance(300 * time.Millisecond)
 			card = bounds(ui.RoleDialog, "Codex")
-			tt.Wheel(card.X+card.W/2, card.Y+card.H-20, 0, 100)
-			beforeManualRefresh := refresh.Until
+			tt.Wheel(ui.Point{X: card.X + card.W/2, Y: card.Y + card.H - 20}, 0, 100, false, 0)
+			beforeManualRefresh := refresh.Until.Peek()
 			click("Refresh quota")
-			if refresh.PoolID != "codex" || !refresh.Until.After(beforeManualRefresh) {
+			if refresh.PoolID != "codex" || !refresh.Until.Peek().After(beforeManualRefresh) {
 				t.Fatalf("refresh action unavailable in the Codex card: %+v", refresh)
 			}
 			if !tt.HasText("Hover to switch pools. Click the current pool again, click outside, or press Esc to close.") {
 				t.Fatal("the open detail should retain its interaction hint during refresh")
 			}
-			tt.Move(1250, 100)
+			tt.MoveTo(ui.Point{X: 1250, Y: 100})
 			tt.Advance(110 * time.Millisecond)
-			if rail.OpenID != "codex" {
+			if rail.OpenID() != "codex" {
 				t.Fatal("card closed before the leave delay")
 			}
 			tt.Advance(60 * time.Millisecond)
-			if rail.OpenID != "" {
-				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID)
+			if rail.OpenID() != "" {
+				t.Fatalf("card stayed open after leaving: open=%q", rail.OpenID())
 			}
 
-			*openOnHover = true
+			(*openOnHover).Set(true)
 			tt.Frame()
 			hover("Antigravity")
 			tt.Advance(200 * time.Millisecond)
-			if rail.OpenID != "agy" || rail.Pinned || !tt.HasText("Hover to switch pools. Click the current pool to select it. Click outside or press Esc to close.") {
+			if rail.OpenID() != "agy" || rail.Pinned() || !tt.HasText("Hover to switch pools. Click the current pool to select it. Click outside or press Esc to close.") {
 				t.Fatal("an unselected hover preview should offer to select the pool")
 			}
 			click("Antigravity")
-			if rail.OpenID != "agy" || !rail.Pinned || !tt.HasText("Hover to switch pools. Click the current pool again, click outside, or press Esc to close.") {
+			if rail.OpenID() != "agy" || !rail.Pinned() || !tt.HasText("Hover to switch pools. Click the current pool again, click outside, or press Esc to close.") {
 				t.Fatal("clicking the preview's pool should select it and offer to close it")
 			}
 			click("Antigravity")
-			if rail.OpenID != "" {
+			if rail.OpenID() != "" {
 				t.Fatal("clicking the selected pool again should close the card")
 			}
-			*openOnHover = false
+			(*openOnHover).Set(false)
 
-			tt.SetSize(520, 730)
+			tt.Resize(520, 730)
 			tt.Advance(140 * time.Millisecond)
+			icon = bounds(ui.RoleButton, "Antigravity")
+			if icon.W <= 0 || icon.H <= 0 || icon.X < 0 || icon.X+icon.W > 520 || rail.OpenID() != "" {
+				t.Fatalf("expected a visible, closed rail after resize: icon=%+v open=%q", icon, rail.OpenID())
+			}
 			click("Antigravity")
 			card = bounds(ui.RoleDialog, "Antigravity")
+			if rail.OpenID() != "agy" || !rail.Pinned() {
+				t.Fatalf("click at %+v did not select the narrow rail pool: open=%q pinned=%v", icon.Center(), rail.OpenID(), rail.Pinned())
+			}
+			t.Logf("narrow rail click at %+v opened %+v", icon.Center(), card)
 			if card.X < 11.5 || card.X+card.W > 508.5 || card.Y < 11.5 || card.Y+card.H > 718.5 {
 				t.Fatalf("narrow Gallery card escaped viewport margins: %+v", card)
 			}
 			tt.Key(0, ui.KeyEscape)
-			if rail.OpenID != "" || !tt.Focused("Antigravity") {
+			if rail.OpenID() != "" || !tt.Focused("Antigravity") {
 				t.Fatal("Escape did not close the narrow-window card and return focus")
 			}
-			tt.Move(495, 90)
+			tt.MoveTo(ui.Point{X: 495, Y: 90})
 			tt.Key(0, ui.KeyEnter)
 			tt.Key(0, ui.KeyTab)
 			tt.Advance(350 * time.Millisecond)
-			if rail.OpenID != "agy" || !tt.Focused("Showing used percentage; click to switch to remaining") {
+			if rail.OpenID() != "agy" || !tt.Focused("Showing used percentage; click to switch to remaining") {
 				t.Fatal("keyboard-opened card should reach the header display mode tag on first Tab")
 			}
 			tt.Key(0, ui.KeyTab)
 			tt.Advance(350 * time.Millisecond)
-			if rail.OpenID != "agy" || !tt.Focused("Refresh quota") {
+			if rail.OpenID() != "agy" || !tt.Focused("Refresh quota") {
 				t.Fatal("keyboard-opened card should retain its focused refresh control")
 			}
 			tt.Key(0, ui.KeyEscape)
-			if rail.OpenID != "" || !tt.Focused("Antigravity") {
+			if rail.OpenID() != "" || !tt.Focused("Antigravity") {
 				t.Fatal("Escape from the refresh control did not return focus to Antigravity")
 			}
 		})
@@ -261,13 +271,13 @@ func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) 
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/QuotaPool-04")
 	tt.Frame()
 
 	// From default settings (ShowQwen=false), toggling "Expand to 12 pools" must yield exactly 12 pools.
-	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 340
+	s.QuotaPools.WorkbenchForm.SettingsScroll.ScrollTo(0, 340)
 	tt.Frame()
 	clickSwitchByLabel(t, tt, "Expand to 12 pools")
 	for range 4 {
@@ -275,10 +285,10 @@ func TestQuotaPoolWorkbenchDefaultExpandToTwelveYieldsTwelvePools(t *testing.T) 
 	}
 	d := &s.QuotaPools.WorkbenchForm
 	show := map[string]bool{
-		"agy": d.ShowAGY, "codex": d.ShowCodex, "opencode": d.ShowOpenCode,
-		"kimi": d.ShowKimi, "claude": d.ShowClaude, "qwen": d.ShowQwen,
+		"agy": d.ShowAGY.Peek(), "codex": d.ShowCodex.Peek(), "opencode": d.ShowOpenCode.Peek(),
+		"kimi": d.ShowKimi.Peek(), "claude": d.ShowClaude.Peek(), "qwen": d.ShowQwen.Peek(),
 	}
-	pools := quotaPoolRailDataset("en", d.SplitAGYSecondary, d.CustomTint, d.ExpandTwelve, d.AGYPrimary, d.CodexPrimary, d.CodexSecondary, show)
+	pools := quotaPoolRailDataset("en", d.SplitAGYSecondary.Peek(), d.colorKey.Peek() == "custom", d.ExpandTwelve.Peek(), d.AGYPrimary.Peek(), d.CodexPrimary.Peek(), d.CodexSecondary.Peek(), show)
 	if len(pools) != 12 {
 		t.Fatalf("default workbench settings + ExpandTwelve must produce exactly 12 pools, got %d", len(pools))
 	}
@@ -294,7 +304,7 @@ func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/QuotaPool-04")
 	tt.Frame()
@@ -303,16 +313,16 @@ func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
 	if err := tt.Click("Corner badge"); err != nil {
 		t.Fatalf("switch to Corner badge: %v", err)
 	}
-	if s.QuotaPools.WorkbenchForm.Variant != quotapool.VariantCornerBadge {
-		t.Fatalf("expected VariantCornerBadge, got %v", s.QuotaPools.WorkbenchForm.Variant)
+	if s.QuotaPools.WorkbenchForm.variant() != quotapool.VariantCornerBadge {
+		t.Fatalf("expected VariantCornerBadge, got %v", s.QuotaPools.WorkbenchForm.variant())
 	}
 
 	// Scroll the settings pane to reach bucket-splitting and density controls.
-	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 340
+	s.QuotaPools.WorkbenchForm.SettingsScroll.ScrollTo(0, 340)
 	tt.Frame()
 
 	clickSwitchByLabel(t, tt, "Split Antigravity Opus bucket")
-	if !s.QuotaPools.WorkbenchForm.SplitAGYSecondary {
+	if !s.QuotaPools.WorkbenchForm.SplitAGYSecondary.Peek() {
 		t.Fatal("expected SplitAGYSecondary=true")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Antigravity · Op"); !ok {
@@ -320,13 +330,13 @@ func TestQuotaPoolWorkbenchSettingsAndOriginalSize(t *testing.T) {
 	}
 
 	clickSwitchByLabel(t, tt, "Expand to 12 pools")
-	if !s.QuotaPools.WorkbenchForm.ExpandTwelve || s.QuotaPools.WorkbenchForm.Rail.Scroll.MaxY <= 0 {
+	if !s.QuotaPools.WorkbenchForm.ExpandTwelve.Peek() || s.QuotaPools.WorkbenchForm.Rail.Scroll().MaxY() <= 0 {
 		t.Fatalf("expected 12 pools to overflow and scroll in A1 rail: expand=%v maxY=%v",
-			s.QuotaPools.WorkbenchForm.ExpandTwelve, s.QuotaPools.WorkbenchForm.Rail.Scroll.MaxY)
+			s.QuotaPools.WorkbenchForm.ExpandTwelve.Peek(), s.QuotaPools.WorkbenchForm.Rail.Scroll().MaxY())
 	}
 
 	// Reset settings scroll and open Original-size preview, confirming Escape returns cleanly.
-	s.QuotaPools.WorkbenchForm.SettingsScroll.Y = 0
+	s.QuotaPools.WorkbenchForm.SettingsScroll.ScrollTo(0, 0)
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
 	if !s.Browser.OriginalSizeOpen {
@@ -349,7 +359,7 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 860)
+	tt := newGalleryTester(t, s.View, 1280, 860)
 	tt.SetLocale("en")
 	s.RestoreBrowserLocation("#components/QuotaPool-03")
 	for range 6 {
@@ -371,10 +381,10 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	if !ok {
 		t.Fatal("missing Kimi button in QuotaPool-03")
 	}
-	tt.ClickAt(kimi.Bounds.X+kimi.Bounds.W/2, kimi.Bounds.Y+kimi.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: kimi.Bounds.X + kimi.Bounds.W/2, Y: kimi.Bounds.Y + kimi.Bounds.H/2})
 	tt.Advance(16 * time.Millisecond)
-	if s.QuotaPools.RailForm.Rail.OpenID != "kimi" {
-		t.Fatalf("expected Kimi open, got %q", s.QuotaPools.RailForm.Rail.OpenID)
+	if s.QuotaPools.RailForm.Rail.OpenID() != "kimi" {
+		t.Fatalf("expected Kimi open, got %q", s.QuotaPools.RailForm.Rail.OpenID())
 	}
 	if !tt.HasText("Refreshing…") {
 		t.Fatal("clicking Kimi should immediately trigger refresh animation state")
@@ -386,14 +396,14 @@ func TestQuotaPoolRealSchemasBottomAlignAndAutoRefresh(t *testing.T) {
 	}
 
 	// Advance past refresh duration and verify it settles cleanly with zero idle frames.
-	tt.Move(950, 420)
+	tt.MoveTo(ui.Point{X: 950, Y: 420})
 	for range 55 {
 		tt.Advance(16 * time.Millisecond)
 	}
 	if tt.HasText("Refreshing…") {
 		t.Fatal("refresh indicator should stop after refresh duration")
 	}
-	if tt.FramePending() {
+	if galleryPending(tt) {
 		t.Fatal("QuotaPool-03 should have zero idle frames after refresh settles")
 	}
 
@@ -451,14 +461,14 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 
 	// 1. QuotaPool-04: card header tag and Display settings segmented control stay two-way synced.
 	s.RestoreBrowserLocation("#components/QuotaPool-04")
 	tt.Frame()
-	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayUsed {
-		t.Fatalf("expected WorkbenchForm to default to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayUsed {
+		t.Fatalf("expected WorkbenchForm to default to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.displayMode())
 	}
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("open Codex card: %v", err)
@@ -471,9 +481,9 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if !ok {
 		t.Fatal("missing display mode toggle tag in QuotaPool-04 card header")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
-	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayRemaining {
-		t.Fatalf("clicking card header tag should switch WorkbenchForm to DisplayRemaining, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
+	if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayRemaining {
+		t.Fatalf("clicking card header tag should switch WorkbenchForm to DisplayRemaining, got %v", s.QuotaPools.WorkbenchForm.displayMode())
 	}
 	if !tt.HasText("8%") || !tt.HasText("39%") {
 		t.Fatal("Codex detail card should show 8% and 39% after switching to DisplayRemaining")
@@ -484,8 +494,8 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if err := tt.Click("Used"); err != nil {
 		t.Fatalf("click Used in settings segmented control: %v", err)
 	}
-	if s.QuotaPools.WorkbenchForm.DisplayMode != quotapool.DisplayUsed {
-		t.Fatalf("clicking Used in settings should switch WorkbenchForm back to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.DisplayMode)
+	if s.QuotaPools.WorkbenchForm.displayMode() != quotapool.DisplayUsed {
+		t.Fatalf("clicking Used in settings should switch WorkbenchForm back to DisplayUsed, got %v", s.QuotaPools.WorkbenchForm.displayMode())
 	}
 	if err := tt.Click("Codex"); err != nil {
 		t.Fatalf("reopen Codex card: %v", err)
@@ -507,9 +517,9 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 	if !ok {
 		t.Fatal("missing display mode toggle tag in QuotaPool-03 card header")
 	}
-	tt.ClickAt(tagBtn.Bounds.X+tagBtn.Bounds.W/2, tagBtn.Bounds.Y+tagBtn.Bounds.H/2)
-	if s.QuotaPools.RailForm.DisplayMode != quotapool.DisplayRemaining {
-		t.Fatalf("expected RailForm to switch to DisplayRemaining, got %v", s.QuotaPools.RailForm.DisplayMode)
+	tt.ClickAt(ui.Point{X: tagBtn.Bounds.X + tagBtn.Bounds.W/2, Y: tagBtn.Bounds.Y + tagBtn.Bounds.H/2})
+	if s.QuotaPools.RailForm.displayMode() != quotapool.DisplayRemaining {
+		t.Fatalf("expected RailForm to switch to DisplayRemaining, got %v", s.QuotaPools.RailForm.displayMode())
 	}
 	if !tt.HasText("85%") || !tt.HasText("94%") {
 		t.Fatal("QuotaPool-03 Antigravity card should display remaining percentages after toggle")
@@ -518,35 +528,35 @@ func TestQuotaPoolDisplayModeTwoWaySync(t *testing.T) {
 
 func TestQuotaPoolIndicatorPreviewIsolatedFromModuleOwner(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 
 	// Mutate module indicator owners before rendering catalog previews.
-	s.QuotaPools.BadgeModule.Primary = 11
-	s.QuotaPools.SubmergedModule.Primary = 22
-	s.QuotaPools.BadgeForm.Primary = 33
-	s.QuotaPools.SubmergedForm.Primary = 44
+	s.QuotaPools.BadgeModule.seed(11, 0, "")
+	s.QuotaPools.SubmergedModule.seed(22, 0, "")
+	s.QuotaPools.BadgeForm.seed(33, 0, "")
+	s.QuotaPools.SubmergedForm.seed(44, 0, "")
 
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.browserPreview(c, catalogEntry(778))
-		s.browserPreview(c, catalogEntry(779))
+	tt := newGalleryTester(t, func() {
+		s.browserPreview(catalogEntry(778))
+		s.browserPreview(catalogEntry(779))
 	}, 640, 400)
 	tt.SetLocale("en")
 	tt.Frame()
 
-	if !s.QuotaPools.BadgePreview.Seeded || !s.QuotaPools.SubmergedPreview.Seeded {
+	if s.QuotaPools.BadgePreview.Primary == nil || s.QuotaPools.SubmergedPreview.Primary == nil {
 		t.Fatal("catalog indicator previews did not seed dedicated preview owners")
 	}
-	if s.QuotaPools.BadgeModule.Primary != 11 || s.QuotaPools.SubmergedModule.Primary != 22 {
+	if s.QuotaPools.BadgeModule.Primary.Peek() != 11 || s.QuotaPools.SubmergedModule.Primary.Peek() != 22 {
 		t.Fatalf("catalog preview mutated module owners: badge=%v submerged=%v",
-			s.QuotaPools.BadgeModule.Primary, s.QuotaPools.SubmergedModule.Primary)
+			s.QuotaPools.BadgeModule.Primary.Peek(), s.QuotaPools.SubmergedModule.Primary.Peek())
 	}
-	if s.QuotaPools.BadgeForm.Primary != 33 || s.QuotaPools.SubmergedForm.Primary != 44 {
+	if s.QuotaPools.BadgeForm.Primary.Peek() != 33 || s.QuotaPools.SubmergedForm.Primary.Peek() != 44 {
 		t.Fatalf("catalog preview mutated detail form owners: badge=%v submerged=%v",
-			s.QuotaPools.BadgeForm.Primary, s.QuotaPools.SubmergedForm.Primary)
+			s.QuotaPools.BadgeForm.Primary.Peek(), s.QuotaPools.SubmergedForm.Primary.Peek())
 	}
-	if s.QuotaPools.BadgePreview.Primary == s.QuotaPools.BadgeModule.Primary ||
-		s.QuotaPools.SubmergedPreview.Primary == s.QuotaPools.SubmergedModule.Primary {
+	if s.QuotaPools.BadgePreview.Primary.Peek() == s.QuotaPools.BadgeModule.Primary.Peek() ||
+		s.QuotaPools.SubmergedPreview.Primary.Peek() == s.QuotaPools.SubmergedModule.Primary.Peek() {
 		t.Fatal("catalog preview aliased module owner values")
 	}
 }
@@ -644,5 +654,239 @@ func TestQuotaPoolDatasetCacheOwnerAndLocaleIsolation(t *testing.T) {
 	}
 	if ownerA.get(baseKey)[0].Updated != quotaPoolCopy("en", "Updated1m") {
 		t.Fatal("ownerB locale switch affected ownerA")
+	}
+}
+
+func TestQuotaPoolIndicatorContinuousDrag(t *testing.T) {
+	var d quotaPoolIndicatorDemo
+	tt := newGalleryTester(t, func() {
+		renderQuotaPoolIndicatorShowcase(&d, quotapool.VariantCornerBadge, false)
+	}, 880, 600, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	label := quotaPoolCopy("en", "PrimaryLevel")
+	slider, ok := tt.AccessByRole(ui.RoleSlider, label)
+	if !ok || slider.Bounds.W <= 0 {
+		t.Fatalf("missing primary slider: %+v", slider)
+	}
+	at := func(pct float32) ui.Point {
+		b := slider.Bounds
+		return ui.Point{X: b.X + b.W*pct/100, Y: b.Y + b.H/2}
+	}
+	tt.Press(at(20), 0)
+	for _, pct := range []float32{35, 70, 45, 0} {
+		tt.MoveTo(at(pct))
+		if got := d.Primary.Peek(); got != float64(pct) || !tt.HasText(fmt.Sprintf("%s · %.0f%%", label, pct)) {
+			t.Fatalf("primary drag at %v reported %v, texts %v", pct, got, tt.Texts())
+		}
+	}
+	tt.Release(at(0))
+	clickSwitchByLabel(t, tt, quotaPoolCopy("en", "FieldSecondaryRing"))
+	other, ok := tt.AccessByRole(ui.RoleSlider, quotaPoolCopy("en", "SecondaryLevel"))
+	if !ok || !other.Disabled || d.Secondary.Peek() != 58 {
+		t.Fatalf("secondary slider lost its value or remained enabled: %+v", other)
+	}
+}
+
+func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
+	for _, mode := range []string{"detail", "detail-func", "rail", "rail-func"} {
+		t.Run(mode, func(t *testing.T) {
+			var d quotaPoolRailDemo
+			d.seed()
+			t.Cleanup(d.Rail.Close)
+			level := ui.NewSignal(85.0)
+			draft := ui.NewSignal("note")
+			enabled := ui.NewSignal(true)
+			var editor *ui.TextInputElement
+			var reader ui.Reader[quotapool.Pool]
+			builds := 0
+			footer := func(pool ui.Reader[quotapool.Pool]) {
+				builds++
+				reader = pool
+				ui.Text(func() string {
+					p := pool.Get()
+					return fmt.Sprintf("Level %.0f / %t", p.Primary, p.Refreshing)
+				})
+				editor = ui.TextInput(draft)
+				editor.Label("Pool note")
+			}
+			choose := func() func(ui.Reader[quotapool.Pool]) {
+				if enabled.Get() {
+					return footer
+				}
+				return nil
+			}
+			pools := func() []quotapool.Pool {
+				return d.pools(quotaPoolDatasetKey{locale: "en", showAGY: true, agyPrimary: level.Get()})
+			}
+			var refresh func()
+			rail := strings.HasPrefix(mode, "rail")
+			dynamic := strings.HasSuffix(mode, "-func")
+			tt := newGalleryTester(t, func() {
+				watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
+				o := d.options("en")
+				refresh = func() { o.OnRefresh(reader.Peek()) }
+				if rail {
+					if dynamic {
+						o.RenderCardFooterFunc = choose
+					} else {
+						o.RenderCardFooter = footer
+					}
+					quotapool.Rail(&d.Rail, pools, o)
+				} else {
+					card := quotapool.DetailCardOptions{}
+					if dynamic {
+						card.RenderFooterFunc = choose
+					} else {
+						card.RenderFooter = footer
+					}
+					quotapool.DetailCard(func() quotapool.Pool { return pools()[0] }, card)
+				}
+			}, 640, 720, ui.TesterOptions{ReduceMotion: true})
+			if rail {
+				// Complete the bottom-aligned rail's initial scroll before opening the card.
+				tt.Advance(140 * time.Millisecond)
+				mustClick(t, tt, "Antigravity")
+				tt.Advance(quotaPoolRefreshDuration)
+			}
+			if builds != 1 {
+				t.Fatalf("footer built %d times on open", builds)
+			}
+			if err := tt.Focus("Pool note"); err != nil {
+				t.Fatal(err)
+			}
+			original := editor
+			editor.SetTextSelection(1, 3)
+			tt.Type("i")
+			if draft.Peek() != "nie" {
+				t.Fatalf("footer edit got %q", draft.Peek())
+			}
+			editor.SetTextSelection(1, 3)
+			level.Set(0)
+			tt.Frame()
+			if a, b := editor.TextSelection(); a != 1 || b != 3 || !tt.HasText("Level 0 / false") || reader.Peek().PrimaryUnknown {
+				t.Fatalf("known zero or selection lost: (%d,%d), %v", a, b, tt.Texts())
+			}
+			tt.Key(ui.Cmd, ui.KeyZ)
+			if draft.Peek() != "note" {
+				t.Fatalf("undo after update got %q", draft.Peek())
+			}
+			editor.SetTextSelection(1, 1)
+			tt.Compose("ni", 1)
+			refresh()
+			tt.Frame()
+			if !tt.HasText("Level 0 / true") || editor != original || builds != 1 || !editor.Composing() {
+				t.Fatal("refresh lost preedit or used stale data")
+			}
+			tt.Advance(quotaPoolRefreshDuration)
+			if builds != 1 || editor != original || !editor.Composing() || !tt.Focused("Pool note") || reader.Peek().Updated != quotaPoolCopy("en", "UpdatedNow") || !tt.HasText("Level 0 / false") {
+				t.Fatalf("receipt changed the editor or left stale data: builds=%d same=%t composing=%t focused=%t updated=%q texts=%v", builds, editor == original, editor.Composing(), tt.Focused("Pool note"), reader.Peek().Updated, tt.Texts())
+			}
+			tt.Type("宁")
+			if draft.Peek() != "n宁ote" {
+				t.Fatalf("composition committed at wrong caret: %q", draft.Peek())
+			}
+			if dynamic {
+				enabled.Set(false)
+				tt.Frame()
+				if original.Valid() || reader.Peek().ID != "" {
+					t.Fatal("nil footer kept the old input or pool")
+				}
+			}
+		})
+	}
+}
+
+func TestQuotaPoolWorkbenchLiveSettingsAndEmptyRail(t *testing.T) {
+	var d quotaPoolWorkbenchDemo
+	t.Cleanup(d.Rail.Close)
+	tt := newGalleryTester(t, func() {
+		renderQuotaPoolWorkbench(&d, 900, 600, false)
+	}, 900, 600, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	mustClick(t, tt, "Corner badge")
+	if d.variant() != quotapool.VariantCornerBadge {
+		t.Fatal("variant setting did not reach the rail")
+	}
+	d.SettingsScroll.ScrollTo(0, 340)
+	tt.Frame()
+	clickSwitchByLabel(t, tt, "Expand to 12 pools")
+	if !tt.HasText("A1 Rail · 12") || d.Rail.Scroll().MaxY() <= 0 {
+		t.Fatalf("rail did not expand: %v", tt.Texts())
+	}
+	d.Rail.Scroll().ScrollTo(0, 80)
+	tt.Frame()
+	railY, settingsY := d.Rail.Scroll().Y(), d.SettingsScroll.Y()
+	d.AGYPrimary.Set(0)
+	tt.Frame()
+	if railY <= 0 || settingsY <= 0 || railY != d.Rail.Scroll().Y() || settingsY != d.SettingsScroll.Y() {
+		t.Fatal("a new observation moved a viewport")
+	}
+	d.ExpandTwelve.Set(false)
+	for _, show := range []*ui.Signal[bool]{d.ShowAGY, d.ShowCodex, d.ShowOpenCode, d.ShowKimi, d.ShowClaude, d.ShowQwen} {
+		show.Set(false)
+	}
+	tt.Frame()
+	if !tt.HasText("A1 Rail · 0") || d.Rail.Scroll().MaxY() != 0 {
+		t.Fatal("empty dataset retained pools or stale overflow")
+	}
+	d.ShowAGY.Set(true)
+	tt.Frame()
+	mustClick(t, tt, "Antigravity")
+	if !tt.HasText("100%") || !tt.HasText("Refreshing…") {
+		t.Fatalf("empty rail failed to recover a known zero: %v", tt.Texts())
+	}
+	tt.Advance(time.Second)
+	if d.Refresh.PoolID != "" || !d.Refresh.SyncedIDs["agy"] || tt.HasText("Refreshing…") {
+		t.Fatal("refresh did not settle")
+	}
+}
+
+func TestQuotaPoolRailRefreshOwnershipAndClose(t *testing.T) {
+	var family quotaPoolFamily
+	d := &family.RailForm
+	shown := ui.NewSignal(true)
+	t.Cleanup(family.close)
+	tt := newGalleryTester(t, func() {
+		ui.Show(shown, func() { renderQuotaPoolRailDemo(d, false) })
+	}, 780, 620, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	tt.Advance(140 * time.Millisecond)
+	mustClick(t, tt, "Antigravity")
+	first := d.Refresh.Until.Peek()
+	tt.Advance(240 * time.Millisecond)
+	item, ok := tt.AccessByRole(ui.RoleButton, "Codex")
+	if !ok {
+		t.Fatal("missing second pool")
+	}
+	b := item.Bounds
+	tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+	tt.Advance(180 * time.Millisecond)
+	if d.Refresh.PoolID != "codex" || !d.Refresh.Until.Peek().After(first) {
+		t.Fatal("switching pools did not replace the first request")
+	}
+	tt.Advance(260 * time.Millisecond)
+	if d.Refresh.PoolID != "codex" || len(d.Refresh.SyncedIDs) != 0 {
+		t.Fatal("superseded deadline published a receipt")
+	}
+	shown.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("unmounted rail retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if len(d.Refresh.SyncedIDs) != 0 {
+		t.Fatal("an unmounted rail published a receipt")
+	}
+	shown.Set(true)
+	tt.Frame()
+	if d.Refresh.PoolID != "" || !d.Refresh.SyncedIDs["codex"] || d.Refresh.SyncedIDs["agy"] {
+		t.Fatal("reopen did not retain just the current receipt")
+	}
+	shown.Set(false)
+	tt.Frame()
+	family.RailModule.Rail.Open("agy")
+	family.close()
+	if family.RailModule.Rail.OpenID() != "" || d.Rail.OpenID() != "" || len(d.Refresh.SyncedIDs) != 0 || tt.Timers() != 0 {
+		t.Fatal("close did not release selections, receipts and timers")
 	}
 }

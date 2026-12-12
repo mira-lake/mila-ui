@@ -1,14 +1,19 @@
 package gallery
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/draw"
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -47,7 +52,7 @@ func TestActivityTerrainGalleryRoutesAndNativeImages(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 1100)
+					tt := newGalleryTester(t, s.View, float32(width), 1100)
 					tt.Advance(2 * time.Second)
 					area, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 					if !ok || area.Bounds.W < 200 || area.Bounds.X < 0 || area.Bounds.X+area.Bounds.W > float32(width)+1 {
@@ -68,12 +73,12 @@ func TestActivityTerrainGalleryRoutesAndNativeImages(t *testing.T) {
 func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 	var family terrainFamily
 	d := family.form(0)
-	tt := ui.NewTester(func(c *ui.Context) { renderTerrain(c, 0, d) }, 900, 900)
+	tt := newGalleryTester(t, func() { renderTerrain(0, d) }, 900, 900)
 	before := d.Chart.Summary().Total
 	if err := tt.Click("部署"); err != nil {
 		t.Fatal(err)
 	}
-	if d.Metric != 1 || d.Chart.Summary().Total >= before {
+	if d.Metric.Peek() != "Deploys" || d.Chart.Summary().Total >= before {
 		t.Fatal("metric did not replace its own snapshot")
 	}
 	if family.form(1).initialized {
@@ -82,7 +87,7 @@ func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "部署") {
 		t.Fatal("source mismatches adopted metric")
 	}
-	d.Reduced = true
+	d.Reduced.Set(true)
 	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "ReduceMotion: true") {
 		t.Fatal("source omitted reduced motion")
 	}
@@ -91,23 +96,134 @@ func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 	if states.Chart.Summary().KnownHours >= 168 {
 		t.Fatal("missing example lost missing hours")
 	}
-	states.Status = 3
+	states.Status.Set(3)
 	states.adopt(3, "zh-Hans")
 	if states.Chart.Summary().Total != 0 || states.Chart.Summary().KnownHours == 0 {
 		t.Fatal("known zero became unknown")
 	}
 }
 
+func TestActivityTerrainMetricKeepsCamera(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
+			checkTerrainCamera(t, reduced)
+		})
+	}
+}
+
+func checkTerrainCamera(t *testing.T, reduced bool) {
+	d := newTerrainDemo()
+	d.Reduced.Set(reduced)
+	tt := newGalleryTester(t, func() { renderTerrain(0, d) }, 900, 960)
+	tt.Advance(time.Second)
+	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
+	if !ok || stage.Bounds.W < 300 || stage.Bounds.H < 200 {
+		t.Fatalf("missing stage: %+v", stage)
+	}
+	center := stage.Bounds.Center()
+	// Sample the surface away from the controls and pointer feedback.
+	pixels := func() []byte {
+		tt.MoveTo(ui.Point{X: 1, Y: 1})
+		tt.Advance(time.Second)
+		crop := image.NewRGBA(image.Rect(0, 0, 250, 170))
+		draw.Draw(crop, crop.Bounds(), tt.Image(), image.Pt(int(center.X)-125, int(center.Y)-85), draw.Src)
+		return crop.Pix
+	}
+	initial := pixels()
+	end := ui.Point{X: center.X + 94, Y: center.Y + 18}
+	tt.PressButton(center, 0, 1)
+	tt.MoveTo(end)
+	tt.ReleaseButton(end, 0)
+	rotated := pixels()
+	if bytes.Equal(initial, rotated) {
+		t.Fatal("drag did not rotate the terrain")
+	}
+	roundTrip := func(pose string, want []byte) {
+		t.Helper()
+		for _, metric := range []string{"Deploys", "Sessions"} {
+			if err := tt.Click(terrainCopy("zh-Hans", metric)); err != nil {
+				t.Fatal(err)
+			}
+			if d.Metric.Peek() != metric {
+				t.Fatalf("metric did not change to %s", metric)
+			}
+			tt.Advance(time.Second)
+		}
+		if !bytes.Equal(want, pixels()) {
+			t.Errorf("changing the metric moved the %s camera", pose)
+		}
+	}
+	roundTrip("rotated", rotated)
+	tt.Wheel(center, 0, -100, false, 0)
+	zoomed := pixels()
+	if bytes.Equal(rotated, zoomed) {
+		t.Fatal("wheel input did not zoom the terrain")
+	}
+	roundTrip("zoomed", zoomed)
+	for i := 0; i < 18 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("活动地形舞台") {
+		t.Fatal("stage did not take focus")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	selected := d.Chart.Selected
+	pinned := pixels()
+	if selected == "" || bytes.Equal(pinned, zoomed) {
+		t.Fatal("keyboard activation did not fly to an hour")
+	}
+	roundTrip("pinned", pinned)
+	if d.Chart.Selected != selected {
+		t.Fatalf("pinned hour changed from %q to %q", selected, d.Chart.Selected)
+	}
+}
+
+func TestActivityTerrainMetricKeyboardAndReadout(t *testing.T) {
+	d := newTerrainDemo()
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() { renderTerrain(0, d) }, 900, 960)
+	for i := 0; i < 10 && !tt.Focused("会话"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("会话") {
+		t.Fatal("first metric did not take focus")
+	}
+	for _, metric := range []string{"Deploys", "Errors"} {
+		tt.Key(0, ui.KeyRight)
+		tt.Frame()
+		unit := terrainCopy("zh-Hans", metric)
+		if d.Metric.Peek() != metric || !tt.Focused(unit) {
+			t.Fatalf("keyboard lost the metric control at %s", metric)
+		}
+		summary := d.Chart.Summary()
+		peak := summary.Peak
+		name := fmt.Sprintf("%s %02d:00 · %s %s", d.Chart.Days[peak.Day], peak.Hour, terrainQuantity(peak.Value), unit)
+		if _, ok := tt.AccessByRole(ui.RoleToggleButton, name); !ok {
+			t.Fatalf("peak label did not adopt %q", name)
+		}
+		if !tt.HasExactText(terrainQuantity(summary.Total)) || !tt.HasExactText(terrainQuantity(slices.Max(summary.DayTotals[:]))+" "+unit) {
+			t.Fatalf("stale summary for %s: %v", unit, tt.Texts())
+		}
+		if source := d.source(0, "zh-Hans"); !strings.Contains(source, "UnitFunc: unit.Get") || !strings.Contains(source, fmt.Sprintf("ui.NewSignal(%q)", unit)) {
+			t.Fatalf("source did not adopt %s", unit)
+		}
+	}
+}
+
 func TestActivityTerrainNarrowFullTokenTotalDoesNotOverlapDay(t *testing.T) {
-	d := &terrainDemo{Reduced: true}
-	tt := ui.NewTester(func(c *ui.Context) { renderTerrain(c, 1, d) }, 300, 1200)
+	d := newTerrainDemo()
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() { renderTerrain(1, d) }, 300, 1200)
+	// The first measured width switches the summary to a stacked layout.
+	tt.Frame()
 	tt.Frame()
 	total, ok := tt.AccessByRole(ui.RoleText, terrainQuantity(d.Chart.Summary().Total))
-	if !ok {
+	if !ok || total.Bounds.W <= 0 || total.Bounds.H <= 0 {
 		t.Fatal("complete token total missing")
 	}
 	day, ok := tt.AccessByRole(ui.RoleText, "周三")
-	if !ok {
+	if !ok || day.Bounds.W <= 0 || day.Bounds.H <= 0 {
 		t.Fatal("busiest day missing")
 	}
 	if day.Bounds.Y < total.Bounds.Y+total.Bounds.H+6 {
@@ -125,15 +241,17 @@ func TestActivityTerrainStaticCatalogImages(t *testing.T) {
 			}
 			name := fmt.Sprintf("%s-%02d.png", mode, 384+index)
 			if export != "" {
-				d := &terrainDemo{Reduced: true}
+				d := newTerrainDemo()
+				d.Reduced.Set(true)
 				d.adopt(index, "zh-Hans")
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(12).Background(browserStageSurface(theme.TokensOf(c))).Children(func() {
-						o := d.options(index, c)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(browserStageSurface(*theme.TokensOf().Peek()))).Children(func() {
+						o := d.options(index)
 						o.ShowSummary = false
 						o.Height = 190
-						terrain.ActivityTerrain(c, &d.Chart, o)
+						terrain.ActivityTerrain(&d.Chart, o)
 					})
 				}, 520, 300)
 				tt.Advance(time.Second)
@@ -149,13 +267,56 @@ func TestActivityTerrainStaticCatalogImages(t *testing.T) {
 }
 
 func BenchmarkActivityTerrain168Hours(b *testing.B) {
-	d := &terrainDemo{Reduced: true}
+	d := newTerrainDemo()
+	d.Reduced.Set(true)
 	d.adopt(0, "zh-Hans")
-	tt := ui.NewTester(func(c *ui.Context) { renderTerrain(c, 0, d) }, 900, 850)
+	tt := newGalleryTester(b, func() { renderTerrain(0, d) }, 900, 850)
 	tt.Advance(time.Second)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
 		tt.Frame()
+	}
+}
+
+func TestActivityTerrainSelectionFeedback(t *testing.T) {
+	d := newTerrainDemo()
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() {
+		renderTerrain(0, d)
+		chartSelectionFeedback(d.selected, terrainCopy(ui.Current().Locale(), "Selected"))
+	}, 900, 960)
+	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
+		tt.Key(0, ui.KeyTab)
+	}
+	if !tt.Focused("活动地形舞台") {
+		t.Fatal("stage did not take focus")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	id := d.Chart.Selected
+	if id == "" || !tt.HasText(terrainCopy("zh-Hans", "Selected")+id) {
+		t.Fatalf("missing selected hour: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !tt.HasText(terrainCopy("zh-Hans", "Selected") + id) {
+		t.Fatal("returning to week lost selection")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if d.Chart.Selected != "" || tt.HasText(id) {
+		t.Fatal("clearing selection left feedback")
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyEnter)
+	if d.Chart.Selected != id {
+		t.Fatal("could not inspect hour again")
+	}
+	if err := tt.Click("重置视角"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if d.Chart.Selected != "" || tt.HasText(id) {
+		t.Fatal("reset left stale feedback")
 	}
 }

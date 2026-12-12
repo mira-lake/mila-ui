@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
@@ -44,61 +45,72 @@ func iconPickerCatalogForLocale(locale string) *iconpicker.Catalog {
 }
 
 type iconPickerExample struct {
-	State                     iconpicker.State
-	Value                     string
-	Seeded, Disabled, Compact bool
+	State             iconpicker.State
+	Value             *ui.Signal[string]
+	Disabled, Compact *ui.Signal[bool]
 }
 type iconPickerFamily struct{ Form, Module, Preview iconPickerExample }
 
 func iconPickerCopy(lang, key string) string { return galleryText(lang, "iconPicker"+key) }
-func (d *iconPickerExample) render(c *ui.Context) {
-	if !d.Seeded {
-		d.Value = "folder"
-		d.Seeded = true
+
+func (d *iconPickerExample) init() {
+	if d.Value == nil {
+		d.Value = ui.NewSignal("folder")
+		d.Disabled = ui.NewSignal(false)
+		d.Compact = ui.NewSignal(false)
 	}
-	ui.Column(c).AlignItems(ui.Center).Gap(16).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			glyph, ok := icons.ByName(d.Value)
-			if ok {
-				ui.Icon(c, glyph).Size(28, 28)
-			}
-			ui.Text(c, iconPickerCopy(c.Locale(), "Project")).FontSize(16).FontWeight(600)
+}
+
+func (d *iconPickerExample) render() {
+	d.init()
+	c := ui.Current()
+	ui.Column().Style(style.Align(style.Center), style.Gap(16)).Children(func() {
+		ui.Row().Style(style.Gap(12), style.Align(style.Center)).Children(func() {
+			glyph := ui.NewMemo(func() *ui.SVG { icon, _ := icons.ByName(d.Value.Get()); return icon })
+			ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
+			ui.Text(pickerText("iconPickerProject")).Style(style.FontSize(16), style.FontWeight(600))
 		})
-		c.Key("icon-picker")
-		iconpicker.Picker(c, &d.Value, &d.State, iconpicker.Options{Label: iconPickerCopy(c.Locale(), "Label"), SearchLabel: iconPickerCopy(c.Locale(), "Search"), EmptyText: iconPickerCopy(c.Locale(), "Empty"), ClearLabel: iconPickerCopy(c.Locale(), "Clear"), ClearSearchLabel: iconPickerCopy(c.Locale(), "ClearSearch"), CountText: iconPickerCopy(c.Locale(), "Count"), Placeholder: iconPickerCopy(c.Locale(), "Placeholder"), UnavailableText: iconPickerCopy(c.Locale(), "Unavailable"), Catalog: iconPickerCatalogForLocale(c.Locale()), Clearable: true, Disabled: d.Disabled, IconOnly: d.Compact}).Width(func() float32 {
-			if d.Compact {
+		iconpicker.Picker(d.Value, &d.State, iconpicker.Options{
+			LabelFunc: pickerText("iconPickerLabel"), SearchLabelFunc: pickerText("iconPickerSearch"),
+			EmptyTextFunc: pickerText("iconPickerEmpty"), ClearLabelFunc: pickerText("iconPickerClear"),
+			ClearSearchLabelFunc: pickerText("iconPickerClearSearch"), CountTextFunc: pickerText("iconPickerCount"),
+			PlaceholderFunc: pickerText("iconPickerPlaceholder"), UnavailableTextFunc: pickerText("iconPickerUnavailable"),
+			CatalogFunc: func() *iconpicker.Catalog { return iconPickerCatalogForLocale(c.Locale()) },
+			Clearable:   true, DisabledFunc: d.Disabled.Get, IconOnlyFunc: d.Compact.Get,
+		}).Style(style.Width(func() float32 {
+			if d.Compact.Get() {
 				return 36
 			}
 			return 240
-		}()).MaxWidth(240)
+		}), style.MaxWidth(240))
 	})
 }
+
 func (s *State) iconPickerSections() documentDetail {
 	d := &s.IconPickers.Form
 	if s.Browser.ModuleStageOnly {
 		d = &s.IconPickers.Module
 	}
-	code := d.sourceFor(s.locale)
+	d.init()
 	return documentDetail{
 		Stages: []documentStage{{
-			ID:    "usage",
-			Title: iconPickerCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				d.render(c)
-			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(c, &d.Compact, checkbox.Options{Label: iconPickerCopy(c.Locale(), "Compact")})
+			ID:      "usage",
+			Title:   iconPickerCopy(s.locale, "Title"),
+			Preview: func(_ float32) { d.render() },
+			Settings: func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: pickerText("iconPickerDisabled")})
+					checkbox.Checkbox(d.Compact, checkbox.Options{LabelFunc: pickerText("iconPickerCompact")})
 				})
 			},
 		}},
-		Code: code,
+		BuildCode: func() string { return d.sourceFor(s.locale) },
 	}
 }
+
 func iconPickerCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Topic: "icon-picker", Guide: "icon-picker", sourceFile: "iconpicker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.iconPickerSections() }, render: func(s *State, c *ui.Context, d demoSize) {
-		s.renderDocumentDetail(c, s.iconPickerSections(), d.ContentWidth)
+	return CatalogEntry{Index: 462, ID: "icon-picker", Name: iconPickerCopy("zh-Hans", "Title"), ShortName: iconPickerCopy("zh-Hans", "Title"), Purpose: iconPickerCopy("zh-Hans", "Purpose"), NavigationGroup: "基础控件", NavigationModule: "图标选择器", Category: "输入与选择", Topic: "icon-picker", Guide: "icon-picker", sourceFile: "iconpicker.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, sections: func(s *State) documentDetail { return s.iconPickerSections() }, render: func(s *State, d demoSize) {
+		s.renderDocumentDetail(s.iconPickerSections(), d.ContentWidth)
 	}}
 }
 
@@ -107,8 +119,10 @@ func (d *iconPickerExample) source() string {
 }
 
 func (d *iconPickerExample) sourceFor(locale string) string {
+	d.init()
 	sampleFiles := galleryText(locale, "iconPickerCat_files")
 	return fmt.Sprintf(`import (
+    "github.com/egoist/mygo/style"
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/iconpicker"
     "github.com/mira-lake/mila-ui/ui/icons"
@@ -133,14 +147,20 @@ func localizedIconCatalog(labels map[string]string) *iconpicker.Catalog {
 type IconExample struct {
     Picker  iconpicker.State
     Catalog *iconpicker.Catalog // e.g. localizedIconCatalog(map[string]string{"files": %q})
-    Icon    string
+    Icon    *ui.Signal[string]
 }
 
-func (m *IconExample) View(c *ui.Context) {
-    if glyph, ok := icons.ByName(m.Icon); ok { ui.Icon(c, glyph).Size(28, 28) }
-    c.Key("project-icon")
-    iconpicker.Picker(c, &m.Icon, &m.Picker, iconpicker.Options{
+func (m *IconExample) View() {
+    if m.Icon == nil {
+        m.Icon = ui.NewSignal("folder")
+    }
+    glyph := ui.NewMemo(func() *ui.SVG {
+        icon, _ := icons.ByName(m.Icon.Get())
+        return icon
+    })
+    ui.Icon(glyph).Hidden(func() bool { return glyph.Get() == nil }).Style(style.Size(28, 28))
+    iconpicker.Picker(m.Icon, &m.Picker, iconpicker.Options{
         Label: %q, Catalog: m.Catalog, Clearable: true, Disabled: %t, IconOnly: %t,
     })
-}`, sampleFiles, iconPickerCopy(locale, "Label"), d.Disabled, d.Compact)
+}`, sampleFiles, iconPickerCopy(locale, "Label"), d.Disabled.Get(), d.Compact.Get())
 }

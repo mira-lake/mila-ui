@@ -1,9 +1,12 @@
 package gallery
 
 import (
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,7 +24,7 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/TurnChanges-01")
-					tt := ui.NewTester(s.View, width, 1000)
+					tt := newGalleryTester(t, s.View, float32(width), 1000)
 					tt.SetLocale(locale)
 					if !tt.HasText("TurnChanges-01") {
 						t.Fatal("missing TurnChanges-01 identity")
@@ -40,7 +43,7 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TurnChanges-01")
-	tt := ui.NewTester(s.View, 1440, 1700)
+	tt := newGalleryTester(t, s.View, 1440, 1700)
 	tt.SetLocale("en")
 
 	if err := tt.Click("4 changed files"); err != nil {
@@ -64,19 +67,19 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 	if err := tt.Click("Hide icons"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.TurnChanges.Form.HideFileIcons {
+	if !s.TurnChanges.Form.HideFileIcons.Peek() {
 		t.Fatal("clicking Hide icons did not update gallery state")
 	}
 	if err := tt.Click("Hide markers"); err != nil {
 		t.Fatal(err)
 	}
-	if !s.TurnChanges.Form.HideKindBadges {
+	if !s.TurnChanges.Form.HideKindBadges.Peek() {
 		t.Fatal("clicking Hide markers did not update gallery state")
 	}
 	if err := tt.Click("Show markers"); err != nil {
 		t.Fatal(err)
 	}
-	if s.TurnChanges.Form.HideKindBadges {
+	if s.TurnChanges.Form.HideKindBadges.Peek() {
 		t.Fatal("clicking Show markers did not restore markers")
 	}
 
@@ -84,11 +87,14 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing trailing Open full diff button")
 	}
-	tt.ClickAt(openDiff.Bounds.X+openDiff.Bounds.W/2, openDiff.Bounds.Y+openDiff.Bounds.H/2)
-	if !s.TurnChanges.Form.Drawer.open || s.TurnChanges.Form.Drawer.path != "ui/diffviewer/viewer.go" {
+	tt.ClickAt(openDiff.Bounds.Center())
+	if !s.TurnChanges.Form.Drawer.open.Peek() || s.TurnChanges.Form.Drawer.selected.Peek().path != "ui/diffviewer/viewer.go" {
 		t.Fatalf("drawer did not open for viewer.go: %+v", s.TurnChanges.Form.Drawer)
 	}
-	s.TurnChanges.Form.Drawer.open = false
+	tt.Key(0, ui.KeyEscape)
+	if s.TurnChanges.Form.Drawer.open.Peek() {
+		t.Fatal("Escape did not dismiss the file drawer")
+	}
 	tt.Advance(400 * time.Millisecond)
 
 	// View all diffs opens drawer in allMode with a working file switcher.
@@ -96,15 +102,85 @@ func TestTurnChangesGalleryFormAndInteractions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Advance(400 * time.Millisecond)
-	if !s.TurnChanges.Form.Drawer.open || !s.TurnChanges.Form.Drawer.allMode || s.TurnChanges.Form.Drawer.path != "ui/diffviewer/turn_changes.go" {
+	if !s.TurnChanges.Form.Drawer.open.Peek() || !s.TurnChanges.Form.Drawer.allMode.Peek() || s.TurnChanges.Form.Drawer.selected.Peek().path != "ui/diffviewer/turn_changes.go" {
 		t.Fatalf("View all diffs did not open drawer in allMode: %+v", s.TurnChanges.Form.Drawer)
 	}
 	switchBtn, ok := tt.AccessByRole(ui.RoleButton, "docs/components/diff-viewer.md")
 	if !ok {
 		t.Fatal("missing file switcher button for docs/components/diff-viewer.md in allMode drawer")
 	}
-	tt.ClickAt(switchBtn.Bounds.X+switchBtn.Bounds.W/2, switchBtn.Bounds.Y+switchBtn.Bounds.H/2)
-	if s.TurnChanges.Form.Drawer.path != "docs/components/diff-viewer.md" || !s.TurnChanges.Form.Drawer.allMode {
+	tt.ClickAt(switchBtn.Bounds.Center())
+	if s.TurnChanges.Form.Drawer.selected.Peek().path != "docs/components/diff-viewer.md" || !s.TurnChanges.Form.Drawer.allMode.Peek() {
 		t.Fatalf("allMode drawer file switcher did not switch to diff-viewer.md: %+v", s.TurnChanges.Form.Drawer)
+	}
+}
+
+func TestTurnChangesDrawerTracksSelectedOriginalAndRetires(t *testing.T) {
+	var d turnChangesDemo
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(mounted, func() {
+			ui.Column().Style(style.Width(style.Fill)).Children(func() { renderTurnChanges(&d, false); d.settings() })
+		})
+	}, 1100, 1300)
+	tt.SetLocale("en")
+	mustClick(t, tt, "4 changed files")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "View all diffs")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "docs/components/diff-viewer.md")
+	tt.Advance(time.Second)
+	tt.FailClipboard(errors.New("clipboard unavailable"))
+	mustClick(t, tt, "Copy new text")
+	if tt.Clipboard() != "" {
+		t.Fatal("failed write changed clipboard contents")
+	}
+	tt.FailClipboard(nil)
+	mustClick(t, tt, "Copy failed")
+	if got, want := tt.Clipboard(), turnChangesCompactSamples()[3].newSrc; got != want {
+		t.Fatalf("copied another file: got %q, want %q", got, want)
+	}
+	mustClick(t, tt, turnChangesCopy("en", "DrawerSource"))
+	if d.Drawer.mode.Peek() != "source" {
+		t.Fatal("source mode did not activate")
+	}
+	mustClick(t, tt, "ui/diffviewer/viewer.go")
+	if d.Drawer.selected.Peek().source != turnChangesCompactSamples()[1].newSrc || d.Drawer.mode.Peek() != "source" {
+		t.Fatal("switching files lost source mode or retained the old file")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Advance(time.Second)
+	if d.Drawer.open.Peek() {
+		t.Fatal("Escape did not close the source drawer")
+	}
+	mustClick(t, tt, turnChangesCopy("en", "ScenarioSpecial"))
+	if !strings.Contains(d.source("en"), "StatsBinary") || tt.HasText("viewer.go") {
+		t.Fatal("old files survived the scenario switch")
+	}
+	mustClick(t, tt, "View all diffs")
+	tt.Advance(time.Second)
+	mustClick(t, tt, "assets/icons/turn-changes-preview.png")
+	if !tt.HasText(turnChangesCopy("en", "PreviewFallback")) {
+		t.Fatal("binary file reused a text viewer")
+	}
+	d.Scenario.Set(turnChangesScenarioLarge)
+	tt.Advance(time.Second)
+	if d.Drawer.open.Peek() || d.Feedback.Peek() != "" || tt.HasText(turnChangesCopy("en", "PreviewFallback")) {
+		t.Fatal("a new set of files left the prior drawer or receipt visible")
+	}
+	mustClick(t, tt, "View all diffs")
+	tt.Advance(time.Second)
+	if d.Drawer.selected.Peek().path != turnChangesLargeSamples()[0].path {
+		t.Fatal("showing all selected a file from the previous scenario")
+	}
+	mounted.Set(false)
+	tt.Frame()
+	if d.Drawer != nil || tt.Timers() != 0 {
+		t.Fatal("retained a detached drawer")
+	}
+	mounted.Set(true)
+	tt.Frame()
+	if d.Drawer.open.Peek() || d.Scenario.Peek() != turnChangesScenarioLarge {
+		t.Fatal("remount lost scenario or restored an obsolete modal")
 	}
 }

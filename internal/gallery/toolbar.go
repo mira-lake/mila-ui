@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -39,32 +40,16 @@ type toolbarCodeKey struct {
 }
 
 type toolbarDemo struct {
-	Seeded      bool
-	Bar         toolbar.State
-	StageWidth  float32
-	Small       bool
-	Chrome      bool
-	Disabled    bool
-	Reduced     bool
-	HideSummary bool
-
-	// Toolbar-02: compact session & switch strip
-	OverviewOpen bool
-	TerminalOpen bool
-	KeepAwake    bool
-
-	// Toolbar-03: caller-supplied badge facts
-	ReviewCount int
-	RunnerState badge.BadgePresence
-	AlertUnread bool
-
-	// Toolbar-04: pinned primary & cascading submenu
-	TargetEnv string
-
-	LastAction  string
-	ActionCount int
-
-	code exampleCodeCache[toolbarCodeKey]
+	Bar                                           *toolbar.State
+	StageWidth                                    *ui.Signal[float32]
+	Small, Chrome, Disabled, Reduced, HideSummary *ui.Signal[bool]
+	OverviewOpen, TerminalOpen, KeepAwake         *ui.Signal[bool]
+	ReviewCount                                   *ui.Signal[int]
+	RunnerState                                   *ui.Signal[badge.BadgePresence]
+	AlertUnread                                   *ui.Signal[bool]
+	TargetEnv, LastAction                         *ui.Signal[string]
+	ActionCount                                   *ui.Signal[int]
+	code                                          exampleCodeCache[toolbarCodeKey]
 }
 
 type toolbarFamily struct {
@@ -74,29 +59,19 @@ type toolbarFamily struct {
 }
 
 func (d *toolbarDemo) ensureSeeded(index int) {
-	if d.Seeded {
+	if d.Bar != nil {
 		return
 	}
-	d.Seeded = true
-	d.TerminalOpen = true
-	d.ReviewCount = 3
-	d.RunnerState = badge.PresenceDegraded
-	d.AlertUnread = true
-	d.TargetEnv = "staging"
-	switch index {
-	case 0:
-		d.StageWidth = 380
-		d.Chrome = true
-	case 1:
-		d.StageWidth = 252
-		d.Small = true
-	case 2:
-		d.StageWidth = 260
-		d.Chrome = true
-	case 3:
-		d.StageWidth = 300
-		d.Chrome = true
-	}
+	d.Bar = toolbar.NewState()
+	d.StageWidth = ui.NewSignal([...]float32{380, 252, 260, 300}[index])
+	d.Small, d.Chrome = ui.NewSignal(index == 1), ui.NewSignal(index != 1)
+	d.Disabled, d.Reduced, d.HideSummary = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	d.OverviewOpen, d.TerminalOpen, d.KeepAwake = ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(false)
+	d.ReviewCount = ui.NewSignal(3)
+	d.RunnerState = ui.NewSignal(badge.PresenceDegraded)
+	d.AlertUnread = ui.NewSignal(true)
+	d.TargetEnv, d.LastAction = ui.NewSignal("staging"), ui.NewSignal("")
+	d.ActionCount = ui.NewSignal(0)
 }
 
 func toolbarFormState(s *State, index int) *toolbarDemo {
@@ -107,12 +82,15 @@ func toolbarFormState(s *State, index int) *toolbarDemo {
 }
 
 func (d *toolbarDemo) recordAction(id string) {
-	d.LastAction = id
-	d.ActionCount++
+	if env, ok := strings.CutPrefix(id, "env:"); ok {
+		d.TargetEnv.Set(env)
+	}
+	d.LastAction.Set(id)
+	d.ActionCount.Set(d.ActionCount.Peek() + 1)
 }
 
 func (d *toolbarDemo) sizeOpt() button.Size {
-	if d.Small {
+	if d.Small.Get() {
 		return button.Small
 	}
 	return button.Medium
@@ -182,7 +160,6 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 				},
 			},
 		}
-
 	case 1:
 		return []toolbar.Group{
 			{
@@ -193,7 +170,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 						Label:   toolbarCopy(locale, "ActOverview"),
 						Icon:    icons.TableProperties(),
 						Variant: toolbar.VariantSubtle,
-						Checked: &d.OverviewOpen,
+						Checked: d.OverviewOpen,
 					},
 				},
 			},
@@ -204,7 +181,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 						ID:      "terminal",
 						Label:   toolbarCopy(locale, "ActTerminal"),
 						Icon:    icons.Terminal(),
-						Checked: &d.TerminalOpen,
+						Checked: d.TerminalOpen,
 					},
 					{
 						ID:    "new-terminal",
@@ -241,23 +218,22 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 						ID:          "keep-awake",
 						Label:       toolbarCopy(locale, "ActKeepAwake"),
 						Description: toolbarCopy(locale, "ActKeepAwakeDesc"),
-						Checked:     &d.KeepAwake,
+						Checked:     d.KeepAwake,
 						Switch:      true,
 					},
 				},
 			},
 		}
-
 	case 2:
 		reviewBadge := badge.Options{
-			Count: d.ReviewCount,
+			Count: d.ReviewCount.Get(),
 			Tone:  badge.BadgeBrand,
 			Label: toolbarCopy(locale, "BadgeReviewsLabel"),
 		}
-		runnerBadge := badge.PresenceBadge(d.RunnerState)
+		runnerBadge := badge.PresenceBadge(d.RunnerState.Get())
 		alertBadge := badge.Options{
 			Dot:       true,
-			Invisible: !d.AlertUnread,
+			Invisible: !d.AlertUnread.Get(),
 			Tone:      badge.BadgeDanger,
 			Label:     toolbarCopy(locale, "BadgeAlertsLabel"),
 		}
@@ -307,11 +283,10 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 				},
 			},
 		}
-
 	default:
-		isStaging := d.TargetEnv == "staging"
-		isProd := d.TargetEnv == "prod"
-		isSandbox := d.TargetEnv == "sandbox"
+		isStaging := d.TargetEnv.Get() == "staging"
+		isProd := d.TargetEnv.Get() == "prod"
+		isSandbox := d.TargetEnv.Get() == "sandbox"
 		return []toolbar.Group{
 			{
 				ID:    "prepare",
@@ -331,7 +306,7 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 					},
 					{
 						ID:        "target",
-						Label:     toolbarCopy(locale, "ActTarget", map[string]any{"env": toolbarEnvLabel(locale, d.TargetEnv)}),
+						Label:     toolbarCopy(locale, "ActTarget", map[string]any{"env": toolbarEnvLabel(locale, d.TargetEnv.Get())}),
 						Icon:      icons.Folder(),
 						ShowLabel: true,
 						Children: []menu.MenuGroup{
@@ -339,9 +314,9 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 								ID:    "envs",
 								Label: toolbarCopy(locale, "GroupTargetEnv"),
 								Items: []menu.Entry{
-									{ID: "env:staging", Label: toolbarCopy(locale, "EnvStaging"), Checked: &isStaging},
-									{ID: "env:prod", Label: toolbarCopy(locale, "EnvProd"), Checked: &isProd},
-									{ID: "env:sandbox", Label: toolbarCopy(locale, "EnvSandbox"), Checked: &isSandbox},
+									{ID: "env:staging", Label: toolbarCopy(locale, "EnvStaging"), Selected: ui.NewSignal(isStaging)},
+									{ID: "env:prod", Label: toolbarCopy(locale, "EnvProd"), Selected: ui.NewSignal(isProd)},
+									{ID: "env:sandbox", Label: toolbarCopy(locale, "EnvSandbox"), Selected: ui.NewSignal(isSandbox)},
 								},
 							},
 						},
@@ -365,170 +340,141 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 	}
 }
 
-func renderToolbarPreview(c *ui.Context, index int, d *toolbarDemo) {
-	d.ensureSeeded(index)
-	locale := c.Locale()
-	summaryMode := toolbar.OverflowSummaryDot
-	if d.HideSummary {
-		summaryMode = toolbar.OverflowSummaryNone
-	}
+func mountToolbar(index int, d *toolbarDemo, locale string, width func() float32, preview bool) {
 	align := toolbar.AlignStart
-	previewW := float32(0)
 	if index == 1 {
 		align = toolbar.AlignEnd
-		previewW = 224
 	}
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-		toolbar.Toolbar(c, &d.Bar, toolbarBuildGroups(locale, index, d), toolbar.Options{
-			Label:           toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)),
-			OverflowSummary: summaryMode,
-			Size:            d.sizeOpt(),
-			Align:           align,
-			Chrome:          d.Chrome,
-			Disabled:        d.Disabled,
-			ReduceMotion:    true,
-			Width:           previewW,
-
-			OnAction: func(id string) {
-				if env, ok := strings.CutPrefix(id, "env:"); ok {
-					d.TargetEnv = env
-				}
-				d.recordAction(id)
-			},
+	o := toolbar.Options{
+		Label: toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)), Align: align, WidthFunc: width,
+		OverflowSummaryFunc: func() toolbar.OverflowSummary {
+			if d.HideSummary.Get() {
+				return toolbar.OverflowSummaryNone
+			}
+			return toolbar.OverflowSummaryDot
+		},
+		SizeFunc: d.sizeOpt, ChromeFunc: d.Chrome.Get, DisabledFunc: d.Disabled.Get,
+		ReduceMotionFunc: d.Reduced.Get, OnAction: d.recordAction,
+	}
+	if preview {
+		o.ReduceMotionFunc = nil
+		o.ReduceMotion = true
+		if index == 1 {
+			o.Width = 224
+		}
+	}
+	groups := func() []toolbar.Group { return toolbarBuildGroups(locale, index, d) }
+	bar := toolbar.Toolbar(d.Bar, groups, o)
+	if index == 1 {
+		bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
+			if !d.Disabled.Peek() {
+				d.recordAction("side-chat")
+			}
 		})
+	}
+}
+
+func renderToolbarPreview(index int, d *toolbarDemo) {
+	d.ensureSeeded(index)
+	locale := ui.Current().Locale()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+		mountToolbar(index, d, locale, nil, true)
 	})
 }
 
-func renderToolbarStage(c *ui.Context, index int, d *toolbarDemo, maxAvail float32) {
+func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 	d.ensureSeeded(index)
-	t := c.Theme()
-	pal := theme.TokensOf(c)
-	locale := c.Locale()
-
-	effectiveW := d.StageWidth
-	if maxAvail > 120 && effectiveW > maxAvail {
-		effectiveW = maxAvail
+	pal := theme.TokensOf()
+	locale := ui.Current().Locale()
+	effectiveW := func() float32 {
+		width := d.StageWidth.Get()
+		if maxAvail > 120 {
+			return min(width, maxAvail)
+		}
+		return width
 	}
-
-	summaryMode := toolbar.OverflowSummaryDot
-	if d.HideSummary {
-		summaryMode = toolbar.OverflowSummaryNone
-	}
-	align := toolbar.AlignStart
-	if index == 1 {
-		align = toolbar.AlignEnd
-	}
-
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(14).Children(func() {
-		// Bounded resizable toolbar frame so responsive overflow is directly testable.
-		stage := ui.Column(c).Width(effectiveW).MaxWidth(maxAvail).MinWidth(0).Padding(12, 14).Gap(10).
-			Radius(theme.TokensOf(c).Radius.Panel).Background(pal.Surface.Inset).Border(1, t.Border.Alpha(.65))
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(14)).Children(func() {
+		stage := ui.Column().Style(style.Width(effectiveW), style.MaxWidth(maxAvail), style.MinWidth(0), style.Padding(12, 14), style.Gap(10), theme.Style(func(t *theme.Tokens) style.Attr {
+			return style.Of(style.Radius(t.Radius.Panel), style.Background(t.Surface.Inset))
+		}), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.65)))
 		if index == 1 {
-			stage.AlignItems(ui.End)
+			stage.Style(style.Align(style.End))
 		}
 		stage.Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, toolbarCopy(locale, "StageCaption", map[string]any{"width": int(effectiveW)})).
-					SingleLine().Font(theme.TokensOf(c).Typography.MonoFont).FontSize(11).TextColor(t.TextMuted)
+			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+				ui.Text(func() string { return toolbarCopy(locale, "StageCaption", map[string]any{"width": int(effectiveW())}) }).Style(style.SingleLine(true), style.Font(func() string { return pal.Get().Typography.MonoFont }), style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 			})
-			toolbar.Toolbar(c, &d.Bar, toolbarBuildGroups(locale, index, d), toolbar.Options{
-				Label:           toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)),
-				OverflowSummary: summaryMode,
-				Size:            d.sizeOpt(),
-				Align:           align,
-				Chrome:          d.Chrome,
-				Disabled:        d.Disabled,
-				ReduceMotion:    d.Reduced,
-				Width:           max(108, effectiveW-28),
-
-				OnAction: func(id string) {
-					if env, ok := strings.CutPrefix(id, "env:"); ok {
-						d.TargetEnv = env
-					}
-					d.recordAction(id)
-				},
-			})
+			mountToolbar(index, d, locale, func() float32 { return max(108, effectiveW()-28) }, false)
 		})
-
 		// Width preset & step controls
 		presets := toolbarWidthPresets(locale, index)
-		ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, toolbarCopy(locale, "WidthPresets")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
+		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(toolbarCopy(locale, "WidthPresets")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
 			for _, p := range presets {
-				v := button.Quiet
-				if int(d.StageWidth) == int(p.width) {
-					v = button.Neutral
+				variant := func() button.Variant {
+					if d.StageWidth.Get() == p.width {
+						return button.Neutral
+					}
+					return button.Quiet
 				}
-				wVal := p.width
-				c.Key(fmt.Sprintf("preset-%d", int(wVal)))
-				button.Button(c, p.label, button.Options{
-					Style: button.Style{Variant: v, Size: button.Small},
-				}).OnClick(func() { d.StageWidth = wVal })
+				button.Button(p.label, button.Options{Style: button.Style{VariantFunc: variant, Size: button.Small}}).OnClick(func() { d.StageWidth.Set(p.width) })
 			}
-			c.Key("step-narrower")
-			button.Button(c, "-36", button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth <= 140},
+			button.Button("-36", button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.StageWidth.Get() <= 140 }},
 			}).Label(toolbarCopy(locale, "StepNarrower")).OnClick(func() {
-				d.StageWidth = max(136, d.StageWidth-36)
+				d.StageWidth.Set(max(136, d.StageWidth.Peek()-36))
 			})
-			c.Key("step-wider")
-			button.Button(c, "+36", button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.StageWidth >= 620},
+			button.Button("+36", button.Options{
+				Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.StageWidth.Get() >= 620 }},
 			}).Label(toolbarCopy(locale, "StepWider")).OnClick(func() {
-				d.StageWidth = min(620, d.StageWidth+36)
+				d.StageWidth.Set(min(620, d.StageWidth.Peek()+36))
 			})
 		})
 
 		// Form-specific live state controls for Badged Overflow Toolbar (Toolbar-03)
 		if index == 2 {
-			ui.Row(c).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, toolbarCopy(locale, "BadgeControls")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(t.TextMuted)
-				c.Key("rev-dec")
-				button.Button(c, "-", button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled || d.ReviewCount <= 0},
+			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(toolbarCopy(locale, "BadgeControls")).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				button.Button("-", button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.ReviewCount.Get() <= 0 }},
 				}).Label(toolbarCopy(locale, "ReviewsDec")).OnClick(func() {
-					if d.ReviewCount > 0 {
-						d.ReviewCount--
+					if d.ReviewCount.Peek() > 0 {
+						d.ReviewCount.Set(d.ReviewCount.Peek() - 1)
 					}
 				})
-				c.Key("rev-inc")
-				button.Button(c, "+", button.Options{
-					Style: button.Style{Variant: button.Neutral, Size: button.Small, Disabled: d.Disabled},
+				button.Button("+", button.Options{
+					Style: button.Style{Variant: button.Neutral, Size: button.Small, DisabledFunc: d.Disabled.Get},
 				}).Label(toolbarCopy(locale, "ReviewsInc")).OnClick(func() {
-					d.ReviewCount++
+					d.ReviewCount.Set(d.ReviewCount.Peek() + 1)
 				})
-				c.Key("rev-cap")
-				button.Button(c, "99+ (128)", button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
-				}).OnClick(func() { d.ReviewCount = 128 })
-				c.Key("rev-clear")
-				button.Button(c, toolbarCopy(locale, "ReviewsClear"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled || d.ReviewCount == 0},
-				}).OnClick(func() { d.ReviewCount = 0 })
-				c.Key("runner-cycle")
-				button.Button(c, toolbarCopy(locale, "CycleRunner"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small, Disabled: d.Disabled},
+				button.Button("99+ (128)", button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
+				}).OnClick(func() { d.ReviewCount.Set(128) })
+				button.Button(toolbarCopy(locale, "ReviewsClear"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: func() bool { return d.Disabled.Get() || d.ReviewCount.Get() == 0 }},
+				}).OnClick(func() { d.ReviewCount.Set(0) })
+				button.Button(toolbarCopy(locale, "CycleRunner"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small, DisabledFunc: d.Disabled.Get},
 				}).OnClick(func() {
-					switch d.RunnerState {
+					switch d.RunnerState.Peek() {
 					case badge.PresenceOnline:
-						d.RunnerState = badge.PresenceDegraded
+						d.RunnerState.Set(badge.PresenceDegraded)
 					case badge.PresenceDegraded:
-						d.RunnerState = badge.PresenceError
+						d.RunnerState.Set(badge.PresenceError)
 					default:
-						d.RunnerState = badge.PresenceOnline
+						d.RunnerState.Set(badge.PresenceOnline)
 					}
 				})
-				c.Key("alert-dot")
-				checkbox.Checkbox(c, &d.AlertUnread, checkbox.Options{
-					Label:    toolbarCopy(locale, "ToggleAlertDot"),
-					Disabled: d.Disabled,
+				checkbox.Checkbox(d.AlertUnread, checkbox.Options{
+					Label:        toolbarCopy(locale, "ToggleAlertDot"),
+					DisabledFunc: d.Disabled.Get,
 				})
 			})
 		}
 
 		// Honest state receipt
-		receipt := toolbarReceiptText(locale, index, d)
-		ui.Text(c, receipt).Role(ui.RoleStatus).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(pal.Text.Secondary)
+		receipt := func() string { return toolbarReceiptText(locale, index, d) }
+		ui.Text(receipt).Role(ui.RoleStatus).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return pal.Get().Text.Secondary }))
 	})
 }
 
@@ -574,30 +520,30 @@ func toolbarBoolLabel(locale string, on bool) string {
 }
 
 func toolbarReceiptText(locale string, index int, d *toolbarDemo) string {
-	last := d.LastAction
+	last := d.LastAction.Get()
 	if last == "" {
 		last = toolbarCopy(locale, "ReceiptNone")
 	}
 	switch index {
 	case 1:
 		return toolbarCopy(locale, "ReceiptSession", map[string]any{
-			"terminal": toolbarBoolLabel(locale, d.TerminalOpen),
-			"awake":    toolbarBoolLabel(locale, d.KeepAwake),
+			"terminal": toolbarBoolLabel(locale, d.TerminalOpen.Get()),
+			"awake":    toolbarBoolLabel(locale, d.KeepAwake.Get()),
 			"last":     last,
 		})
 	case 2:
 		return toolbarCopy(locale, "ReceiptBadges", map[string]any{
-			"reviews": d.ReviewCount,
+			"reviews": d.ReviewCount.Get(),
 			"last":    last,
 		})
 	case 3:
 		return toolbarCopy(locale, "ReceiptPinned", map[string]any{
-			"env":  toolbarEnvLabel(locale, d.TargetEnv),
+			"env":  toolbarEnvLabel(locale, d.TargetEnv.Get()),
 			"last": last,
 		})
 	default:
 		return toolbarCopy(locale, "ReceiptBasic", map[string]any{
-			"count": d.ActionCount,
+			"count": d.ActionCount.Get(),
 			"last":  last,
 		})
 	}
@@ -608,23 +554,23 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 	key := toolbarCodeKey{
 		index:       index,
 		language:    language,
-		targetEnv:   d.TargetEnv,
-		small:       d.Small,
-		chrome:      d.Chrome,
-		disabled:    d.Disabled,
-		reduced:     d.Reduced,
-		noDotSum:    d.HideSummary,
-		reviewCount: d.ReviewCount,
+		targetEnv:   d.TargetEnv.Get(),
+		small:       d.Small.Get(),
+		chrome:      d.Chrome.Get(),
+		disabled:    d.Disabled.Get(),
+		reduced:     d.Reduced.Get(),
+		noDotSum:    d.HideSummary.Get(),
+		reviewCount: d.ReviewCount.Get(),
 	}
 	return d.code.get(key, func() string {
 		sz := "button.Medium"
-		if d.Small {
+		if d.Small.Get() {
 			sz = "button.Small"
 		}
 		switch index {
 		case 1:
 			return fmt.Sprintf(
-				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"view\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: &host.Overview},\n    }},\n    {ID: \"tools\", Items: []toolbar.Item{\n        {ID: \"terminal\", Label: %q, Icon: icons.Terminal(), Checked: &host.TerminalOpen},\n        {ID: \"new-terminal\", Label: %q, Icon: icons.SquarePlus()},\n        {ID: \"run-task\", Label: %q, Icon: icons.Play()},\n        {ID: \"open-folder\", Label: %q, Icon: icons.Folder()},\n    }},\n    {ID: \"chat\", Items: []toolbar.Item{\n        {ID: \"side-chat\", Label: %q, Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: \"Ctrl+;\", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},\n    }},\n    {ID: \"power\", Items: []toolbar.Item{\n        {ID: \"keep-awake\", Label: %q, Description: %q, Checked: &host.KeepAwake, Switch: true},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, Size: %s, Align: toolbar.AlignEnd, Disabled: %t,\n    OnAction: host.Dispatch,\n})",
+				"// host.Overview, host.TerminalOpen and host.KeepAwake are boolean signals.\nvar state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"view\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},\n    }},\n    {ID: \"tools\", Items: []toolbar.Item{\n        {ID: \"terminal\", Label: %q, Icon: icons.Terminal(), Checked: host.TerminalOpen},\n        {ID: \"new-terminal\", Label: %q, Icon: icons.SquarePlus()},\n        {ID: \"run-task\", Label: %q, Icon: icons.Play()},\n        {ID: \"open-folder\", Label: %q, Icon: icons.Folder()},\n    }},\n    {ID: \"chat\", Items: []toolbar.Item{\n        {ID: \"side-chat\", Label: %q, Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: \"Ctrl+;\", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},\n    }},\n    {ID: \"power\", Items: []toolbar.Item{\n        {ID: \"keep-awake\", Label: %q, Description: %q, Checked: host.KeepAwake, Switch: true},\n    }},\n}\nbar := toolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Align: toolbar.AlignEnd, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})\nif !%t { bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() { host.Dispatch(\"side-chat\") }) }",
 				toolbarCopy(language, "ActOverview"),
 				toolbarCopy(language, "ActTerminal"),
 				toolbarCopy(language, "ActNewTerminal"),
@@ -634,42 +580,42 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 				toolbarCopy(language, "ActKeepAwake"),
 				toolbarCopy(language, "ActKeepAwakeDesc"),
 				toolbarCopy(language, "BarLabel02"),
-				sz, d.Disabled,
+				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(), d.Disabled.Get(),
 			)
 		case 2:
 			sum := "toolbar.OverflowSummaryDot"
-			if d.HideSummary {
+			if d.HideSummary.Get() {
 				sum = "toolbar.OverflowSummaryNone"
 			}
 			return fmt.Sprintf(
-				"reviewBadge := badge.Options{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.PresenceBadge(host.RunnerPresence)\nalertBadge := badge.Options{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t,\n})",
-				d.ReviewCount,
+				"var state toolbar.State\nreviewBadge := badge.Options{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.PresenceBadge(host.RunnerPresence)\nalertBadge := badge.Options{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
+				d.ReviewCount.Get(),
 				toolbarCopy(language, "BadgeReviewsLabel"),
 				toolbarCopy(language, "ActReviews"),
 				toolbarCopy(language, "ActRunnerHealth"),
 				toolbarCopy(language, "ActAlerts"),
 				toolbarCopy(language, "BarLabel03"),
-				sum, sz, d.Chrome, d.Disabled,
+				sum, sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
 			)
 		case 3:
 			return fmt.Sprintf(
-				"groups := []toolbar.Group{\n    {ID: \"prepare\", Items: []toolbar.Item{\n        {ID: \"format\", Label: %q, Icon: icons.SlidersHorizontal(), ShowLabel: true},\n        {ID: \"target\", Label: %q, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},\n    }},\n    {ID: \"execute\", Items: []toolbar.Item{\n        {ID: \"run-pipeline\", Label: %q, Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, OnAction: host.Dispatch,\n})",
+				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"prepare\", Items: []toolbar.Item{\n        {ID: \"format\", Label: %q, Icon: icons.SlidersHorizontal(), ShowLabel: true},\n        {ID: \"target\", Label: %q, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},\n    }},\n    {ID: \"execute\", Items: []toolbar.Item{\n        {ID: \"run-pipeline\", Label: %q, Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
 				toolbarCopy(language, "ActFormat"),
-				toolbarCopy(language, "ActTarget", map[string]any{"env": toolbarEnvLabel(language, d.TargetEnv)}),
+				toolbarCopy(language, "ActTarget", map[string]any{"env": toolbarEnvLabel(language, d.TargetEnv.Get())}),
 				toolbarCopy(language, "ActRunPipeline"),
 				toolbarCopy(language, "BarLabel04"),
-				sz, d.Chrome, d.Disabled,
+				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
 			)
 		default:
 			return fmt.Sprintf(
-				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(c, &state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})",
+				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})",
 				toolbarCopy(language, "ActOverview"),
 				toolbarCopy(language, "ActRunChecks"),
 				toolbarCopy(language, "ActSwitchBranch"),
 				toolbarCopy(language, "ActAuditPolicy"),
 				toolbarCopy(language, "ActClearCache"),
 				toolbarCopy(language, "BarLabel01"),
-				sz, d.Chrome, d.Disabled, d.Reduced,
+				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
 			)
 		}
 	})
@@ -677,28 +623,30 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 
 func (s *State) toolbarSections(index int) documentDetail {
 	d := toolbarFormState(s, index)
+	d.ensureSeeded(index)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: toolbarCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, width float32) {
+			Preview: func(width float32) {
 				maxStage := min(float32(660), max(float32(180), width-16))
-				renderToolbarStage(c, index, d, maxStage)
+				renderToolbarStage(index, d, maxStage)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				locale := c.Locale()
-				ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-					checkbox.Checkbox(c, &d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
-					checkbox.Checkbox(c, &d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
+				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+					checkbox.Checkbox(d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
+					checkbox.Checkbox(d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
 					if index == 2 {
-						checkbox.Checkbox(c, &d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
+						checkbox.Checkbox(d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
 					}
 				})
 			},
 		}},
-		Code: toolbarCode(index, d, s.locale),
+		BuildCode: func() string { return toolbarCode(index, d, s.locale) },
 	}
 }
 
@@ -720,8 +668,8 @@ func toolbarCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.toolbarSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.toolbarSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.toolbarSections(index), d.ContentWidth)
 		},
 	}
 }

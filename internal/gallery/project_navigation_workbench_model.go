@@ -69,32 +69,25 @@ type navWorkbenchDemo struct {
 
 	// Orthogonal display and interaction preferences (shared by ProjectNavigation-04 and -05).
 	Prefs                 sidebar.WorkspacePrefs
-	BadgeTint             theme.Tint
+	BadgeTint             *ui.Signal[theme.Tint]
 	BadgeTintEdit         settings.SliderEdit
-	AlwaysShowRuntimeTag  bool
-	DotSemantics          string
-	DotSaturation         string
-	HoverWarmMode         string
-	HoverFields           []sessionHoverFieldSetting
+	AlwaysShowRuntimeTag  *ui.Signal[bool]
+	DotSemantics          *ui.Signal[string]
+	DotSaturation         *ui.Signal[string]
+	HoverWarmMode         *ui.Signal[string]
+	HoverFields           *ui.Signal[navFieldSet]
 	HoverFieldOrder       reorderlist.State
-	JumpEnabled           bool
-	JumpModifier          string
-	JumpSimulated         bool
-	WorktreePeekEnabled   bool
-	WorktreePeekModifier  string
-	WorktreePeekSimulated bool
-	Reduced               bool
-
-	// Stable bool buffers for positive-sense toggle.Switch bindings backed by Prefs.
-	swWorktrees      bool
-	swWorktreeGuides bool
-	swWorktreeNodes  bool
-	swWorkerBadges   bool
-	swRuntimeTag     bool
-	swHoverEnabled   bool
+	JumpEnabled           *ui.Signal[bool]
+	JumpModifier          *ui.Signal[string]
+	JumpSimulated         *ui.Signal[bool]
+	WorktreePeekEnabled   *ui.Signal[bool]
+	WorktreePeekModifier  *ui.Signal[string]
+	WorktreePeekSimulated *ui.Signal[bool]
+	Reduced               *ui.Signal[bool]
 
 	// Top-bar quick search, view menu, and temporary disclosure overrides.
-	Filter sidebar.WorkspaceFilterState
+	Filter    sidebar.WorkspaceFilterState
+	structure *ui.Signal[struct{}]
 
 	// Retained interactive states (disposed in close).
 	HoverScope    hovercard.Scope
@@ -103,10 +96,10 @@ type navWorkbenchDemo struct {
 	Archives      map[string]*button.UndoButtonState
 	Archived      map[string]bool
 
-	Scroll      ui.ScrollState
+	Scroll      *ui.ScrollState
 	RevealID    string
 	RevealSeq   uint64
-	LastEvent   string
+	LastEvent   *ui.Signal[string]
 	NextSeq     int
 	locale      string
 	initialized bool
@@ -123,6 +116,13 @@ func (f *navWorkbenchFamily) close() {
 
 func (d *navWorkbenchDemo) close() {
 	d.HoverScope.Close()
+	d.HoverFieldOrder.Cancel()
+	for _, m := range d.WorktreeMenus {
+		m.Close()
+	}
+	for _, m := range d.SessionMenus {
+		m.Close()
+	}
 	for _, st := range d.Archives {
 		if st != nil {
 			st.Close()
@@ -138,24 +138,25 @@ func navWorkbenchCopy(locale, key string) string {
 }
 
 func (d *navWorkbenchDemo) runtimeTagMode() sidebar.RuntimeTagMode {
+	d.Filter.Track()
 	if !d.Prefs.ShowRuntimeTag() {
 		return sidebar.RuntimeTagHidden
 	}
-	if d.AlwaysShowRuntimeTag {
+	if d.AlwaysShowRuntimeTag.Get() {
 		return sidebar.RuntimeTagAlways
 	}
 	return sidebar.RuntimeTagHover
 }
 
 func (d *navWorkbenchDemo) dotSemantics() status.SessionDotSemantics {
-	if d.DotSemantics == "focused" {
+	if d.DotSemantics.Get() == "focused" {
 		return status.SessionDotFocused
 	}
 	return status.SessionDotFull
 }
 
 func (d *navWorkbenchDemo) dotSaturation() status.SessionDotSaturation {
-	switch d.DotSaturation {
+	switch d.DotSaturation.Get() {
 	case "soft":
 		return status.SessionDotSoft
 	case "mono":
@@ -166,14 +167,14 @@ func (d *navWorkbenchDemo) dotSaturation() status.SessionDotSaturation {
 }
 
 func (d *navWorkbenchDemo) hoverWarmDelay() time.Duration {
-	if d.HoverWarmMode == "instant" {
+	if d.HoverWarmMode.Get() == "instant" {
 		return -1
 	}
 	return hovercard.SlowWarmDelay
 }
 
 func (d *navWorkbenchDemo) jumpModifier() ui.Modifiers {
-	switch d.JumpModifier {
+	switch d.JumpModifier.Get() {
 	case "ctrl":
 		return ui.Ctrl
 	case "ctrl-alt":
@@ -184,7 +185,7 @@ func (d *navWorkbenchDemo) jumpModifier() ui.Modifiers {
 }
 
 func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
-	switch d.WorktreePeekModifier {
+	switch d.WorktreePeekModifier.Get() {
 	case "ctrl-shift":
 		return ui.Ctrl | ui.Shift
 	default:
@@ -192,26 +193,28 @@ func (d *navWorkbenchDemo) worktreePeekModifier() ui.Modifiers {
 	}
 }
 
-func (d *navWorkbenchDemo) applyDefaultPrefs() {
-	d.Prefs = sidebar.WorkspacePrefs{}
-	d.BadgeTint = theme.Tint{}
-	d.AlwaysShowRuntimeTag = false
-	d.DotSemantics = "full"
-	d.DotSaturation = "standard"
-	d.HoverWarmMode = "calm"
-	d.HoverFields = defaultSessionHoverFields()
-	d.JumpEnabled = true
-	d.JumpModifier = "alt"
-	d.JumpSimulated = false
-	d.WorktreePeekEnabled = true
-	d.WorktreePeekModifier = "alt-shift"
-	d.WorktreePeekSimulated = false
-	d.Reduced = false
+func (d *navWorkbenchDemo) initPrefs() {
+	d.Scroll = ui.NewScrollState()
+	d.structure = ui.NewSignal(struct{}{})
+	d.LastEvent = ui.NewSignal("")
+	d.BadgeTint = ui.NewSignal(theme.Tint{})
+	d.AlwaysShowRuntimeTag = ui.NewSignal(false)
+	d.DotSemantics = ui.NewSignal("full")
+	d.DotSaturation = ui.NewSignal("standard")
+	d.HoverWarmMode = ui.NewSignal("calm")
+	d.HoverFields = ui.NewSignal(defaultSessionHoverFields())
+	d.JumpEnabled = ui.NewSignal(true)
+	d.JumpModifier = ui.NewSignal("alt")
+	d.JumpSimulated = ui.NewSignal(false)
+	d.WorktreePeekEnabled = ui.NewSignal(true)
+	d.WorktreePeekModifier = ui.NewSignal("alt-shift")
+	d.WorktreePeekSimulated = ui.NewSignal(false)
+	d.Reduced = ui.NewSignal(false)
 }
 
 func (d *navWorkbenchDemo) init(locale string) {
 	if !d.initialized {
-		d.applyDefaultPrefs()
+		d.initPrefs()
 		d.Filter.Reset()
 		d.WorktreeMenus = make(map[string]*menu.ActionMenuState)
 		d.SessionMenus = make(map[string]*menu.ActionMenuState)
@@ -229,12 +232,15 @@ func (d *navWorkbenchDemo) init(locale string) {
 }
 
 func (d *navWorkbenchDemo) reset(locale string) {
+	defer d.structureChanged()
 	d.close()
-	d.applyDefaultPrefs()
+	d.Prefs = sidebar.WorkspacePrefs{}
+	d.resetPrefs()
+	d.Reduced.Set(false)
 	d.Filter.Reset()
-	d.Scroll = ui.ScrollState{}
+	d.Scroll = ui.NewScrollState()
 	d.RevealID = ""
-	d.LastEvent = ""
+	d.LastEvent.Set("")
 	d.NextSeq = 0
 	clear(d.Archived)
 	d.seedData(locale)
@@ -247,7 +253,7 @@ func (d *navWorkbenchDemo) worktreeMenuState(id string) *menu.ActionMenuState {
 	}
 	st := d.WorktreeMenus[id]
 	if st == nil {
-		st = new(menu.ActionMenuState)
+		st = menu.NewActionMenuState()
 		d.WorktreeMenus[id] = st
 	}
 	return st
@@ -259,14 +265,14 @@ func (d *navWorkbenchDemo) sessionMenuState(id string) *menu.ActionMenuState {
 	}
 	st := d.SessionMenus[id]
 	if st == nil {
-		st = new(menu.ActionMenuState)
+		st = menu.NewActionMenuState()
 		d.SessionMenus[id] = st
 	}
 	return st
 }
 
 func (d *navWorkbenchDemo) buildHoverFields(locale string, values map[string]string) []sidebar.SessionHoverField {
-	return buildSessionHoverFields(locale, d.HoverFields, values)
+	return buildSessionHoverFields(locale, d.HoverFields.Get(), values)
 }
 
 func (d *navWorkbenchDemo) reveal(id string) {
@@ -275,6 +281,7 @@ func (d *navWorkbenchDemo) reveal(id string) {
 }
 
 func (d *navWorkbenchDemo) createProject(locale string) {
+	defer d.structureChanged()
 	d.NextSeq++
 	seq := d.NextSeq
 	projID := fmt.Sprintf("wb-gen-p-%d", seq)
@@ -298,7 +305,7 @@ func (d *navWorkbenchDemo) createProject(locale string) {
 	})
 	d.SelectedID = sessID
 	d.reveal(sessID)
-	d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedProject"), label)
+	d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedProject"), label))
 }
 
 func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID string) {
@@ -320,6 +327,7 @@ func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID s
 		if projectID != "" && p.ID != projectID {
 			continue
 		}
+		defer d.structureChanged()
 		p.Expanded = true
 		if len(p.Worktrees) > 0 {
 			wtIdx := 0
@@ -335,13 +343,13 @@ func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID s
 			p.Worktrees[wtIdx].Sessions = append([]sidebar.WorkspaceSession{sess}, p.Worktrees[wtIdx].Sessions...)
 			d.SelectedID = id
 			d.reveal(id)
-			d.LastEvent = fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventCreatedSession"), title, p.Worktrees[wtIdx].Branch)
+			d.LastEvent.Set(fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventCreatedSession"), title, p.Worktrees[wtIdx].Branch))
 			return
 		}
 		p.Sessions = append([]sidebar.WorkspaceSession{sess}, p.Sessions...)
 		d.SelectedID = id
 		d.reveal(id)
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedSession"), title)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedSession"), title))
 		return
 	}
 }
@@ -377,6 +385,7 @@ func (d *navWorkbenchDemo) targetProjectAndWorktree() (projectID, worktreeID str
 }
 
 func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
+	defer d.structureChanged()
 	d.NextSeq++
 	seq := d.NextSeq
 	wtID := fmt.Sprintf("wb-gen-wt-%d", seq)
@@ -405,10 +414,11 @@ func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
 	p.Worktrees = append(p.Worktrees, wt)
 	d.SelectedID = sessID
 	d.reveal(sessID)
-	d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedWorktree"), branch)
+	d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventCreatedWorktree"), branch))
 }
 
 func (d *navWorkbenchDemo) createBatchThree(locale string) {
+	defer d.structureChanged()
 	d.NextSeq++
 	seq := d.NextSeq
 	wtID := fmt.Sprintf("wb-batch-wt-%d", seq)
@@ -446,7 +456,7 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 	}
 	d.SelectedID = s1ID
 	d.reveal(s1ID)
-	d.LastEvent = fmt.Sprintf("%s · %s (+3)", navWorkbenchCopy(locale, "EventCreatedBatch"), branch)
+	d.LastEvent.Set(fmt.Sprintf("%s · %s (+3)", navWorkbenchCopy(locale, "EventCreatedBatch"), branch))
 }
 
 func (d *navWorkbenchDemo) toggleHibernateByID(locale, id string) bool {
@@ -472,18 +482,19 @@ func (d *navWorkbenchDemo) toggleHibernateByID(locale, id string) bool {
 
 func (d *navWorkbenchDemo) toggleHibernateSelected(locale string) {
 	if !d.toggleHibernateByID(locale, d.SelectedID) {
-		d.LastEvent = navWorkbenchCopy(locale, "EventNoSessionSelected")
+		d.LastEvent.Set(navWorkbenchCopy(locale, "EventNoSessionSelected"))
 	}
 }
 
 func (d *navWorkbenchDemo) flipSessionHibernate(locale string, s *sidebar.WorkspaceSession) {
+	defer d.Filter.Invalidate()
 	if s.Status.Tone == status.SessionHibernated {
 		s.Status.Tone = status.SessionRunning
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventResumed"), s.Title)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventResumed"), s.Title))
 	} else {
 		s.Status.Tone = status.SessionHibernated
 		s.Status.QueuePaused = false
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventHibernated"), s.Title)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventHibernated"), s.Title))
 	}
 }
 
@@ -493,6 +504,9 @@ func (d *navWorkbenchDemo) disposeSessionState(id string) {
 		delete(d.Archives, id)
 	}
 	delete(d.Archived, id)
+	if m := d.SessionMenus[id]; m != nil {
+		m.Close()
+	}
 	delete(d.SessionMenus, id)
 	delete(d.SessionMeta, id)
 }
@@ -507,7 +521,8 @@ func (d *navWorkbenchDemo) removeSessionByID(locale, id string) bool {
 			if d.SelectedID == id {
 				d.selectFallback()
 			}
-			d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), removed.Title)
+			d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), removed.Title))
+			d.structureChanged()
 			return true
 		}
 		for wi := range p.Worktrees {
@@ -519,7 +534,8 @@ func (d *navWorkbenchDemo) removeSessionByID(locale, id string) bool {
 				if d.SelectedID == id {
 					d.selectFallback()
 				}
-				d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), removed.Title)
+				d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedSession"), removed.Title))
+				d.structureChanged()
 				return true
 			}
 		}
@@ -529,7 +545,7 @@ func (d *navWorkbenchDemo) removeSessionByID(locale, id string) bool {
 
 func (d *navWorkbenchDemo) removeSelectedSession(locale string) {
 	if !d.removeSessionByID(locale, d.SelectedID) {
-		d.LastEvent = navWorkbenchCopy(locale, "EventNoSessionSelected")
+		d.LastEvent.Set(navWorkbenchCopy(locale, "EventNoSessionSelected"))
 	}
 }
 
@@ -545,7 +561,7 @@ func (d *navWorkbenchDemo) removeWorktreeByID(locale, wtID string, guarded bool)
 				continue
 			}
 			if w.Primary {
-				d.LastEvent = navWorkbenchCopy(locale, "EventProtectPrimary")
+				d.LastEvent.Set(navWorkbenchCopy(locale, "EventProtectPrimary"))
 				return false
 			}
 			if guarded && !d.canSafelyRemoveWorktree(w, d.ensureWorktreeMeta(*w)) {
@@ -559,13 +575,17 @@ func (d *navWorkbenchDemo) removeWorktreeByID(locale, wtID string, guarded bool)
 				}
 				d.disposeSessionState(s.ID)
 			}
+			if m := d.WorktreeMenus[w.ID]; m != nil {
+				m.Close()
+			}
 			delete(d.WorktreeMenus, w.ID)
 			delete(d.WorktreeMeta, w.ID)
 			p.Worktrees = slices.Delete(p.Worktrees, wi, wi+1)
 			if selInside {
 				d.selectFallback()
 			}
-			d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedWorktree"), branch)
+			d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventRemovedWorktree"), branch))
+			d.structureChanged()
 			return true
 		}
 	}
@@ -577,7 +597,7 @@ func (d *navWorkbenchDemo) removeWorktreeByID(locale, wtID string, guarded bool)
 func (d *navWorkbenchDemo) removeSelectedWorktree(locale string) {
 	_, wtID := d.targetProjectAndWorktree()
 	if !d.removeWorktreeByID(locale, wtID, false) {
-		d.LastEvent = navWorkbenchCopy(locale, "EventProtectPrimary")
+		d.LastEvent.Set(navWorkbenchCopy(locale, "EventProtectPrimary"))
 	}
 }
 
@@ -674,61 +694,64 @@ func (d *navWorkbenchDemo) markSessionRead(sessionID string) {
 }
 
 func (d *navWorkbenchDemo) handleWorktreeAction(locale, projID string, wt sidebar.WorkspaceWorktree, action sidebar.WorktreeMenuActionID) {
+	defer d.Filter.Invalidate()
 	orig := d.findWorktreeByID(wt.ID)
 	if orig == nil {
-		orig = &wt
+		return
 	}
 	meta := d.ensureWorktreeMeta(*orig)
 	switch action {
 	case sidebar.WorktreeActionOpenWorkspace:
 		d.SelectedID = orig.ID
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), orig.Branch)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedWorktree"), orig.Branch))
 	case sidebar.WorktreeActionNewSession:
 		d.createSessionInTarget(locale, projID, orig.ID)
 	case sidebar.WorktreeActionCommit:
 		meta.DirtyFiles = 0
 		meta.Ahead++
 		meta.UnmergedCommits++
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionCommit"), orig.Branch)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionCommit"), orig.Branch))
 	case sidebar.WorktreeActionMergeToBase:
 		meta.UnmergedCommits = 0
-		d.LastEvent = fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventWorktreeMenu"), orig.Branch, string(action))
+		d.LastEvent.Set(fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventWorktreeMenu"), orig.Branch, string(action)))
 	case sidebar.WorktreeActionPublishBranch:
 		meta.HasUpstream = true
 		meta.Ahead = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPublish"), orig.Branch)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPublish"), orig.Branch))
 	case sidebar.WorktreeActionPush:
 		meta.Ahead = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPush"), orig.Branch)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionPush"), orig.Branch))
 	case sidebar.WorktreeActionSyncBase:
 		meta.Behind = 0
-		d.LastEvent = fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionSync"), orig.Branch)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", worktreeMenuCopy(locale, "ActionSync"), orig.Branch))
 	case sidebar.WorktreeActionRemove:
 		d.removeWorktreeByID(locale, orig.ID, true)
 	default:
-		d.LastEvent = fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventWorktreeMenu"), orig.Branch, string(action))
+		d.LastEvent.Set(fmt.Sprintf("%s · %s (%s)", navWorkbenchCopy(locale, "EventWorktreeMenu"), orig.Branch, string(action)))
 	}
 }
 
 func (d *navWorkbenchDemo) handleSessionAction(locale, projID, wtID string, sess sidebar.WorkspaceSession, action sidebar.SessionMenuActionID) {
+	defer d.Filter.Invalidate()
 	switch action {
 	case sidebar.SessionActionOpen:
 		d.SelectedID = sess.ID
 		d.markSessionRead(sess.ID)
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sess.Title)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventOpenedSession"), sess.Title))
 	case sidebar.SessionActionFork:
 		d.createSessionInTarget(locale, projID, wtID)
 	case sidebar.SessionActionHibernate:
 		d.toggleHibernateByID(locale, sess.ID)
 	case sidebar.SessionActionMarkRead:
 		d.markSessionRead(sess.ID)
-		d.LastEvent = fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventMarkedRead"), sess.Title)
+		d.LastEvent.Set(fmt.Sprintf("%s · %s", navWorkbenchCopy(locale, "EventMarkedRead"), sess.Title))
 	case sidebar.SessionActionArchive, sidebar.SessionActionDelete:
 		d.removeSessionByID(locale, sess.ID)
 	}
 }
 
 func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
+	d.Filter.Track()
 	n := 0
 	if !d.Prefs.ShowWorktrees() {
 		n++
@@ -746,6 +769,7 @@ func (d *navWorkbenchDemo) hierarchyModifiedCount() int {
 }
 
 func (d *navWorkbenchDemo) resetHierarchy() {
+	defer d.Filter.Invalidate()
 	d.Prefs.HideWorktrees = false
 	d.Prefs.HideWorktreeGuides = false
 	d.Prefs.HideWorktreeNodes = false
@@ -753,6 +777,7 @@ func (d *navWorkbenchDemo) resetHierarchy() {
 }
 
 func (d *navWorkbenchDemo) badgesModifiedCount() int {
+	d.Filter.Track()
 	n := 0
 	if !d.Prefs.ShowWorkerBadges() {
 		n++
@@ -760,54 +785,47 @@ func (d *navWorkbenchDemo) badgesModifiedCount() int {
 	if d.runtimeTagMode() != sidebar.RuntimeTagHover {
 		n++
 	}
-	if d.BadgeTint.IsSet() {
+	if d.BadgeTint.Get().IsSet() {
 		n++
 	}
 	return n
 }
 
 func (d *navWorkbenchDemo) resetBadges() {
+	defer d.Filter.Invalidate()
 	d.Prefs.HideWorkerBadges = false
 	d.Prefs.HideRuntimeTag = false
-	d.AlwaysShowRuntimeTag = false
-	d.BadgeTint = theme.Tint{}
+	d.AlwaysShowRuntimeTag.Set(false)
+	d.BadgeTint.Set(theme.Tint{})
 }
 
 func (d *navWorkbenchDemo) dotsModifiedCount() int {
 	n := 0
-	if d.DotSemantics != "" && d.DotSemantics != "full" {
+	if d.DotSemantics.Get() != "" && d.DotSemantics.Get() != "full" {
 		n++
 	}
-	if d.DotSaturation != "" && d.DotSaturation != "standard" {
+	if d.DotSaturation.Get() != "" && d.DotSaturation.Get() != "standard" {
 		n++
 	}
 	return n
 }
 
 func (d *navWorkbenchDemo) resetDots() {
-	d.DotSemantics = "full"
-	d.DotSaturation = "standard"
+	d.DotSemantics.Set("full")
+	d.DotSaturation.Set("standard")
 }
 
 func (d *navWorkbenchDemo) hoverFieldsDefault() bool {
-	def := defaultSessionHoverFields()
-	if len(d.HoverFields) != len(def) {
-		return false
-	}
-	for i := range def {
-		if d.HoverFields[i] != def[i] {
-			return false
-		}
-	}
-	return true
+	return d.HoverFields.Get() == defaultSessionHoverFields()
 }
 
 func (d *navWorkbenchDemo) hoverModifiedCount() int {
+	d.Filter.Track()
 	n := 0
 	if !d.Prefs.HoverEnabled() {
 		n++
 	}
-	if d.HoverWarmMode != "" && d.HoverWarmMode != "calm" {
+	if d.HoverWarmMode.Get() != "" && d.HoverWarmMode.Get() != "calm" {
 		n++
 	}
 	if !d.hoverFieldsDefault() {
@@ -817,35 +835,37 @@ func (d *navWorkbenchDemo) hoverModifiedCount() int {
 }
 
 func (d *navWorkbenchDemo) resetHover() {
+	defer d.Filter.Invalidate()
 	d.Prefs.DisableHoverCard = false
-	d.HoverWarmMode = "calm"
-	d.HoverFields = defaultSessionHoverFields()
+	d.HoverWarmMode.Set("calm")
+	d.HoverFieldOrder.Cancel()
+	d.HoverFields.Set(defaultSessionHoverFields())
 }
 
 func (d *navWorkbenchDemo) spotlightModifiedCount() int {
 	n := 0
-	if !d.JumpEnabled {
+	if !d.JumpEnabled.Get() {
 		n++
 	}
-	if d.JumpModifier != "" && d.JumpModifier != "alt" {
+	if d.JumpModifier.Get() != "" && d.JumpModifier.Get() != "alt" {
 		n++
 	}
-	if !d.WorktreePeekEnabled {
+	if !d.WorktreePeekEnabled.Get() {
 		n++
 	}
-	if d.WorktreePeekModifier != "" && d.WorktreePeekModifier != "alt-shift" {
+	if d.WorktreePeekModifier.Get() != "" && d.WorktreePeekModifier.Get() != "alt-shift" {
 		n++
 	}
 	return n
 }
 
 func (d *navWorkbenchDemo) resetSpotlight() {
-	d.JumpEnabled = true
-	d.JumpModifier = "alt"
-	d.JumpSimulated = false
-	d.WorktreePeekEnabled = true
-	d.WorktreePeekModifier = "alt-shift"
-	d.WorktreePeekSimulated = false
+	d.JumpEnabled.Set(true)
+	d.JumpModifier.Set("alt")
+	d.JumpSimulated.Set(false)
+	d.WorktreePeekEnabled.Set(true)
+	d.WorktreePeekModifier.Set("alt-shift")
+	d.WorktreePeekSimulated.Set(false)
 }
 
 func (d *navWorkbenchDemo) isPrefsDefault() bool {
@@ -865,14 +885,15 @@ func (d *navWorkbenchDemo) resetPrefs() {
 }
 
 func (d *navWorkbenchDemo) summaryLine(locale string) string {
+	d.Filter.Track()
 	tree := navWorkbenchCopy(locale, "SummaryWorktrees")
 	if !d.Prefs.ShowWorktrees() {
 		tree = navWorkbenchCopy(locale, "SummaryFlattened")
 	}
 	dot := navWorkbenchCopy(locale, "DotSemFull")
-	if d.DotSemantics == "focused" {
+	if d.DotSemantics.Get() == "focused" {
 		dot = navWorkbenchCopy(locale, "DotSemFocused")
 	}
-	tint := navWorkbenchTintReadout(locale, d.BadgeTintEdit.PreviewTint(d.BadgeTint))
+	tint := navWorkbenchTintReadout(locale, d.BadgeTintEdit.PreviewTint(d.BadgeTint.Get()))
 	return tree + " · " + dot + " · " + tint
 }

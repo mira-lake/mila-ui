@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -43,8 +44,8 @@ var groupRecording = func() []sessionEntry {
 type executionGroupDemo struct {
 	source     string
 	start      time.Time
-	clock      stageClock
-	group      card.ToolGroupState
+	clock      toolReplayClock
+	group      *card.ToolGroupState
 	rows       map[string]*sessionRowState
 	approval   commandApprovalReplay
 	files      fileHistoryReader
@@ -133,12 +134,12 @@ func groupFilters(locale string, entries []sessionEntry) []card.ToolGroupFilter 
 	return filters
 }
 
-func groupHeader(c *ui.Context, events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+func groupHeader(events []sessionEntry, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
 	var totals groupCounts
 	for i := range events {
 		totals.add(&events[i].Item)
 	}
-	return totals.header(c, settled, prefs)
+	return totals.header(settled, prefs)
 }
 
 type groupCounts struct{ calls, thoughts, failures, running int }
@@ -160,7 +161,8 @@ func (g *groupCounts) add(item *sessionItem) {
 	}
 }
 
-func (g groupCounts) header(c *ui.Context, settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+func (g groupCounts) header(settled bool, prefs *toolCallIconSettings) (card.ToolCallOptions, string) {
+	c := ui.Current()
 	countText := galleryText(c.Locale(), "callGroupCount", map[string]any{"count": g.calls})
 	if g.calls == 0 && g.thoughts > 0 {
 		countText = galleryText(c.Locale(), "callGroupThoughts", map[string]any{"count": g.thoughts})
@@ -180,7 +182,7 @@ func (g groupCounts) header(c *ui.Context, settled bool, prefs *toolCallIconSett
 	} else if settled {
 		status = "callDone"
 	}
-	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColor: prefs.colorForCategory(c, "system"), BusyIconAccent: prefs.busyIconAccentEnabled(),
+	return card.ToolCallOptions{Name: galleryText(c.Locale(), "callGroupName"), Icon: icons.Layers(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent,
 		Summary: countText, ExpandedSummary: countText, Status: galleryText(c.Locale(), status),
 		Failed: g.failures > 0, Succeeded: settled && g.running == 0 && g.failures == 0, HideStatusText: true, Busy: g.running > 0}, failureText
 }
@@ -213,35 +215,19 @@ func directoryGroupStage(elapsed time.Duration) (items []sessionEntry, following
 	return items, following, next
 }
 
-func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, active bool) {
-	if d.source == "" {
-		d.source = "directory"
-	}
-	segmented.Segmented(c.Key("source"), &d.source, []segmented.SegmentOption{
-		{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
-		{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
-		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
-		{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
-		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
-	}, segmented.Options{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
-		OnChange: func(id string) { *d = executionGroupDemo{source: id} },
-	}).AlignSelf(ui.Center)
-	if d.source == "files" {
-		d.files.render(c, prefs)
-		return
-	}
-	frame := d.clock.toolFrame(c, active)
-	now := frame.now
-	if d.start.IsZero() {
-		d.start = now
-		d.rows = make(map[string]*sessionRowState)
-	}
-	elapsed := max(time.Duration(0), now.Sub(d.start))
+type executionStage struct {
+	items     []sessionEntry
+	following bool
+	next      time.Duration
+	reveals   []string
+}
+
+func (d *executionGroupDemo) stage(elapsed time.Duration) executionStage {
 	var items []sessionEntry
 	var following bool
 	var next time.Duration
 	var reveals []string
-	directory := d.source == "directory"
+
 	switch d.source {
 	case "approval":
 		items = []sessionEntry{groupRecording[4], groupRecording[5]}
@@ -263,75 +249,169 @@ func (d *executionGroupDemo) render(c *ui.Context, prefs *toolCallIconSettings, 
 	default:
 		items, following, next = directoryGroupStage(elapsed)
 	}
-	if next > 0 {
-		frame.after(c, next)
+	return executionStage{items, following, next, reveals}
+}
+
+func (d *executionGroupDemo) render(prefs *toolCallIconSettings, active bool) {
+	c := ui.Current()
+	if d.source == "" {
+		d.source = "directory"
 	}
-	ui.Column(c).FillWidth().MaxWidth(780).MinWidth(0).Gap(10).Children(func() {
+	run := ui.NewSignal(0)
+	reset := func(id string) { *d = executionGroupDemo{source: id}; run.Set(run.Peek() + 1) }
+	segmented.Segmented(ui.NewSignal(d.source), []segmented.SegmentOption{
+		{ID: "directory", Label: galleryText(c.Locale(), "callGroupShort")},
+		{ID: "parallel", Label: galleryText(c.Locale(), "callGroupParallel")},
+		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
+		{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
+		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
+	}, segmented.Options{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
+		OnChange: reset,
+	}).Style(s.AlignSelf(s.Center))
+	ui.DynamicOn(run.Get, func(_ int) { d.renderSource(prefs, active, func() { reset(d.source) }) })
+}
+
+func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bool, replay func()) {
+	c := ui.Current()
+	if d.source == "files" {
+		d.files.render(prefs)
+		return
+	}
+	frame := d.clock.toolFrame(active)
+	now := frame.now()
+	if d.start.IsZero() {
+		d.start = now
+		d.rows = make(map[string]*sessionRowState)
+	}
+
+	directory := d.source == "directory"
+	if d.group == nil {
+		d.group = &card.ToolGroupState{}
+	}
+	state := d.group
+	stage := ui.NewSignalFunc(executionStage{}, nil)
+	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+		data := d.stage(max(time.Duration(0), now.Sub(d.start)))
+		stage.Set(data)
+		return data.next
+	})
+	approval := d.approval.status()
+	if d.source == "approval" {
+		ui.Watch(approval.Get, func(_, _ string) { tick() })
+	}
+	type heading struct {
+		head    card.ToolCallOptions
+		failure string
+	}
+	summary := ui.NewMemoFunc(func() heading {
+		data := stage.Get()
+		head, failure := groupHeader(data.items, data.next == 0, prefs)
+		if len(data.reveals) > 0 {
+			head.Status, head.Attention, head.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
+		}
+		return heading{head, failure}
+	}, nil)
+	header := toolReceipt(func() card.ToolCallOptions { return summary.Get().head })
+	opens := map[string]*ui.Signal[bool]{}
+	disclosure := func(id string) *ui.Signal[bool] {
+		if opens[id] == nil {
+			if row := d.rows[id]; row != nil {
+				opens[id] = toolOpen(&row.open)
+			} else {
+				opens[id] = ui.NewSignal(false)
+			}
+		}
+		return opens[id]
+	}
+	reading := func() bool {
+		entries := stage.Get().items
+		if toolOpen(&d.approval.request.open).Get() || toolOpen(&d.approval.execution.open).Get() {
+			return true
+		}
+		for _, entry := range entries {
+			if disclosure(entry.Item.ID).Get() {
+				return true
+			}
+		}
+		return false
+	}
+	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(10)).Children(func() {
 		if directory {
-			groupRecording[0].Item.renderMessage(c)
+			groupRecording[0].Item.renderMessage()
 		}
-		reading := d.approval.request.open || d.approval.execution.open
-		for _, row := range d.rows {
-			reading = reading || row.open
-		}
-		header, failureText := groupHeader(c, items, next == 0, prefs)
-		if len(reveals) > 0 {
-			header.Status, header.Attention, header.Succeeded = galleryText(c.Locale(), "callWaiting"), true, false
-		}
-		card.ToolGroup(c.Key(d.source), &d.group, card.ToolGroupOptions{Style: prefs.selectedGroupStyle(), Header: header, FailureText: failureText, RevealIDs: reveals,
-			Filters: groupFilters(c.Locale(), items), FilterLabel: galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
-			FollowingText: following, Reading: reading, Rows: func() {
-				nameWidth := sessionToolNameWidth(c)
-				for j := range items {
-					entry := &items[j]
-					if !d.group.Includes(entry.Item.ID, entry.Item.groupCategory()) {
-						continue
+		following := func() bool { return stage.Get().following }
+		card.ToolGroup(state, card.ToolGroupOptions{
+			StyleFunc: prefs.readGroupStyle, Header: header,
+			FailureTextFunc: func() string { return summary.Get().failure },
+			RevealIDsFunc:   func() []string { return stage.Get().reveals },
+			FiltersFunc:     func() []card.ToolGroupFilter { return groupFilters(c.Locale(), stage.Get().items) },
+			FilterLabel:     galleryText(c.Locale(), "callGroupCategories"), MoreLabel: galleryText(c.Locale(), "callGroupMore"),
+			FollowingTextFunc: following, ReadingFunc: reading,
+			Rows: func() {
+				width := sessionToolNameWidth()
+				// Defer a folded transcript until it is first opened. Keep its rows
+				// mounted through the closing animation and any later disclosure.
+				mounted := ui.NewSignal(false)
+				ui.Watch(state.IsOpen, func(open, _ bool) {
+					if open {
+						mounted.Set(true)
 					}
+				})
+				ui.For(func() []int {
+					if !mounted.Get() {
+						return nil
+					}
+					var rows []int
+					for i, entry := range stage.Get().items {
+						if state.Includes(entry.Item.ID, entry.Item.groupCategory()) {
+							rows = append(rows, i)
+						}
+					}
+					return rows
+				}, func(i int) int { return i }, func(j int) {
+					data := stage.Peek()
+					entry := data.items[j]
+					id := entry.Item.ID
 					if d.source == "approval" {
 						m := inventoryMaterials["callHeadPermission"]
 						if entry.Item.Type == "ApprovalRequest" {
-							d.approval.renderRequest(c, nameWidth, m, &d.approval.request, false, prefs)
-							continue
+							d.approval.renderRequest(width, m, &d.approval.request, false, prefs)
+							return
 						}
-						if entry.Item.ID == m.Execution.Item.ID {
-							d.approval.renderExecution(c, nameWidth, m, prefs)
-							continue
+						if id == m.Execution.Item.ID {
+							d.approval.renderExecution(width, m, prefs)
+							return
 						}
 					}
-					id := entry.Item.ID
 					row := d.rows[id]
 					if row == nil {
-						row = &sessionRowState{}
+						row = &sessionRowState{open: disclosure(id)}
 						d.rows[id] = row
 					}
-					node := entry.renderRowWithFileOpener(c, row, nameWidth, prefs, d.fileDrawer.openTarget)
-					// Animate newly arriving receipts only. Revisiting or manually
-					// reopening the group restores existing rows in place.
-					if directory && !following && j == len(items)-1 && elapsed%groupArrivalStep < 180*time.Millisecond && !motion.Reduced(c, false) {
-						node.Transition(ui.ElementTransition{Duration: 160 * time.Millisecond,
-							Enter: &ui.Motion{Y: -4, Opacity: .18, Collapse: true}})
+					node := row.renderEntry(func() sessionEntry { return stage.Get().items[j] }, width, prefs, d.fileDrawer.openTarget)
+					if directory && !data.following && j == len(data.items)-1 && frame.now().Sub(d.start)%groupArrivalStep < 180*time.Millisecond && !motion.Reduced(false).Peek() {
+						node.Style(s.Enter(s.Y(-4), s.Opacity(.18), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}}))
 					}
-				}
+				})
 			}})
 		if d.source == "navigation" {
 			return
 		}
-		if directory && following {
-			paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage(c)
-			if !reading && !motion.Reduced(c, false) {
-				paragraph.Transition(ui.ElementTransition{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut,
-					Colors: true, Enter: &ui.Motion{Opacity: .22}})
-			}
+		if directory {
+			ui.Show(following, func() {
+				paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage()
+				if !ui.Untrack(reading) && !motion.Reduced(false).Peek() {
+					paragraph.Style(s.Enter(s.Opacity(.22)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut}}))
+				}
+			})
 		}
-		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			if d.source == "approval" && d.approval.outcome == "" {
-				button.Button(c.Key("request"), galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.approval = commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}} })
-				return
-			}
-			button.Button(c.Key("replay"), galleryText(c.Locale(), "callGroupReplay"), button.Options{
-				Icon: icons.RotateCcw(), Style: button.Style{Size: button.Small, Variant: button.Quiet},
-			}).OnClick(func() { *d = executionGroupDemo{source: d.source} })
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+			ui.Show(func() bool { return approval.Get() == "" && d.source == "approval" }, func() {
+				button.Button(galleryText(c.Locale(), "callGroupRequest"), button.Options{Icon: icons.Shield(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.approval.requestApproval)
+			}, func() {
+				button.Button(galleryText(c.Locale(), "callGroupReplay"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(replay)
+			})
 		})
-		d.fileDrawer.render(c)
+		d.fileDrawer.render()
 	})
 }

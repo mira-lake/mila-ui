@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 
@@ -21,13 +22,14 @@ type recorderInput struct {
 	publish func(func())
 	cancel  func()
 	epoch   uint64
-	pending bool
+	pending *ui.Signal[bool]
+	active  bool
 }
 
 func (s *State) bindRecorderInput(d *recorderDemo) {
 	if d.input == nil && s.Recorders.open != nil {
-		d.input = &recorderInput{open: s.Recorders.open, publish: s.publish}
-		d.Microphone = true
+		d.input = &recorderInput{open: s.Recorders.open, publish: s.publish, pending: ui.NewSignal(false)}
+		d.Microphone = ui.NewSignal(true)
 	}
 }
 
@@ -36,9 +38,11 @@ func (d *recorderDemo) startMicrophone() {
 	in := d.input
 	in.epoch++
 	epoch := in.epoch
-	in.pending, d.Last = true, "MicRequest"
-	d.Samples = [56]float32{}
-	d.Elapsed = 0
+	in.active = true
+	in.pending.Set(true)
+	d.Last.Set("MicRequest")
+	d.Samples.Set([56]float32{})
+	d.Elapsed.Set(0)
 	post := func(fn func()) {
 		in.publish(func() {
 			if in.epoch == epoch {
@@ -49,21 +53,28 @@ func (d *recorderDemo) startMicrophone() {
 	cancel := in.open(microphoneCallbacks{
 		ready: func() {
 			post(func() {
-				in.pending = false
-				d.Phase, d.Started, d.Last = recorder.Recording, time.Time{}, "MicListening"
+				if !in.pending.Peek() {
+					return
+				}
+				in.pending.Set(false)
+				d.Started = time.Time{}
+				d.Last.Set("MicListening")
+				d.Phase.Set(recorder.Recording)
 			})
 		},
 		level: func(level float32) {
 			post(func() {
-				if d.Phase != recorder.Recording {
+				if d.Phase.Peek() != recorder.Recording {
 					return
 				}
-				copy(d.Samples[:], d.Samples[1:])
-				d.Samples[len(d.Samples)-1] = level
+				samples := d.Samples.Peek()
+				copy(samples[:], samples[1:])
+				samples[len(samples)-1] = level
+				d.Samples.Set(samples)
 			})
 		},
 		failed: func(key string) {
-			post(func() { d.stopMicrophone(); d.Last = key })
+			post(func() { d.stopMicrophone(); d.Last.Set(key) })
 		},
 	})
 	if in.epoch == epoch {
@@ -76,10 +87,12 @@ func (d *recorderDemo) startMicrophone() {
 func (d *recorderDemo) stopMicrophone() {
 	if in := d.input; in != nil {
 		in.epoch++
-		if in.pending || in.cancel != nil {
-			d.Phase, d.Last = recorder.Idle, "MicStopped"
+		if in.active {
+			in.active = false
+			d.Phase.Set(recorder.Idle)
+			d.Last.Set("MicStopped")
 		}
-		in.pending = false
+		in.pending.Set(false)
 		cancel := in.cancel
 		in.cancel = nil
 		if cancel != nil {

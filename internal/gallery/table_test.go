@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,13 +20,13 @@ func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Table-01")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	d := s.Tables.demo(false)
 	saveTableEvidence(t, tt, "table-gallery.png")
 	if !tt.HasText("项目进展") || !tt.HasText("Aurora redesign") {
 		t.Fatal("table is not in its registered detail")
 	}
-	d.Reduced = true
+	d.Reduced.Set(true)
 	tt.Frame()
 	mustClick(t, tt, "Aurora redesign")
 	if !d.Selected.Has("aurora") {
@@ -52,7 +52,7 @@ func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
 		t.Fatal("clear selection failed")
 	}
 	// A module preview and catalogue card have independent retained models.
-	if s.Tables.demo(true).Sort.Column != "" || s.Tables.demo(true).Selected.Len() != 0 {
+	if s.Tables.demo(true).Sort.Peek().Column != "" || s.Tables.demo(true).Selected.Len() != 0 {
 		t.Fatal("detail modified preview state")
 	}
 	s.RestoreBrowserLocation("#components/module/table")
@@ -63,10 +63,10 @@ func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Table-01")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.Sort.Column != "score" || !d.Sort.Descending {
+	if d.Sort.Peek().Column != "score" || !d.Sort.Peek().Descending {
 		t.Fatal("navigation reset ordering")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("idle table keeps rebuilding")
 	}
 }
@@ -74,19 +74,21 @@ func TestSortableTableSelectionOrderAndIsolation(t *testing.T) {
 func TestSortableTableNarrowAndEvidence(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		d := newTableDemo()
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(uitheme.Theme(dark))
-			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24)).Children(func() { renderTable(d, false) })
 		}, 1040, 440)
 		saveTableEvidence(t, tt, map[bool]string{false: "table-light", true: "table-dark"}[dark]+".png")
-		// Each window owns its own native ListState.
+		// Each window owns its own table state.
 		d = newTableDemo()
 		// The field beyond the narrow viewport remains reachable through native scrolling.
-		narrow := ui.NewTester(func(c *ui.Context) {
+		narrow := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(uitheme.Theme(dark))
-			ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c, d, false) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderTable(d, false) })
 		}, 390, 440)
-		narrow.Scroll(150, 150, 700, 0)
+		narrow.Scroll(ui.Point{X: 150, Y: 150}, 700, 0)
 		if r, ok := narrow.Find("评分"); !ok || r.X < 0 || r.X+r.W > 390 {
 			t.Fatalf("last header unreachable in narrow table: %+v", r)
 		}
@@ -97,7 +99,7 @@ func TestSortableTableNarrowAndEvidence(t *testing.T) {
 func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
 	d := newTableDemo()
 	before := tableCode(d)
-	d.Sort = ui.SortOrder{Column: "score"}
+	d.Sort.Set(ui.SortOrder{Column: "score"})
 	d.prepare()
 	d.Selected.Add("aurora")
 	if allocations := testing.AllocsPerRun(20, func() { tableCode(d) }); allocations != 0 {
@@ -106,7 +108,7 @@ func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
 	if got := tableCode(d); got != before {
 		t.Fatal("value changes regenerated unchanged usage")
 	}
-	d.Reduced = true
+	d.Reduced.Set(true)
 	if tableCode(d) == before {
 		t.Fatal("motion option failed to update matching usage")
 	}
@@ -114,15 +116,15 @@ func TestTableSourceCacheDoesNotRebuildDuringMovement(t *testing.T) {
 
 func TestTableHostOnlyReordersWhenSortChanges(t *testing.T) {
 	d := newTableDemo()
-	tt := ui.NewTester(func(c *ui.Context) { renderTable(c, d, false) }, 1040, 440)
+	tt := newGalleryTester(t, func() { renderTable(d, false) }, 1040, 440)
 	first := &d.Rows[0]
 	for range 3 {
 		tt.Frame()
 	}
-	if &d.Rows[0] != first || d.List.HeaderCell != nil {
-		t.Fatal("unchanged caller rebuilt its row snapshot or retained its build callback")
+	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, "评分"); !ok || &d.Rows[0] != first || !tt.HasText("项目进展") {
+		t.Fatal("unchanged caller rebuilt its row snapshot or lost its header")
 	}
-	d.Sort = ui.SortOrder{Column: "score"}
+	d.Sort.Set(ui.SortOrder{Column: "score"})
 	tt.Frame()
 	if d.Rows[0].ID != "cinder" || &d.Rows[0] == first {
 		t.Fatal("sort change did not derive a new ordered snapshot")
@@ -131,8 +133,8 @@ func TestTableHostOnlyReordersWhenSortChanges(t *testing.T) {
 	for range 3 {
 		tt.Frame()
 	}
-	if &d.Rows[0] != first || d.List.HeaderCell != nil {
-		t.Fatal("sort/motion rebuild repeated host sorting or retained its build callback")
+	if _, ok := tt.AccessByRole(ui.RoleColumnHeader, "评分"); !ok || &d.Rows[0] != first || !tt.HasText("项目进展") {
+		t.Fatal("sort/motion rebuild repeated host sorting or lost its header")
 	}
 	// A data edit unrelated to order must not sort or replace the supplied
 	// snapshot on its own; real source replacement remains host-owned.
@@ -141,7 +143,7 @@ func TestTableHostOnlyReordersWhenSortChanges(t *testing.T) {
 	if &d.Rows[0] != first || !d.Selected.Has("aurora") {
 		t.Fatal("selection rebuild replaced host data")
 	}
-	d.Sort = ui.SortOrder{}
+	d.Sort.Set(ui.SortOrder{})
 	tt.Frame()
 	if !slices.EqualFunc(d.Rows, d.source, func(a, b tableProject) bool { return a.ID == b.ID }) {
 		t.Fatal("clearing the requested sort did not restore supplied order")
@@ -175,12 +177,10 @@ func saveNativeEvidence(t *testing.T, tt *ui.Tester, dir, name string) {
 
 func TestSortableTableMotionAndStop(t *testing.T) {
 	d := newTableDemo()
-	if !motion.SetRowMotion(&d.List, false) {
-		t.Skip("row movement requires the explicit enhanced SDK")
-	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(uitheme.Theme(false))
-		ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24)).Children(func() { renderTable(d, false) })
 	}, 1040, 440)
 	before, _ := tt.Find("Aurora redesign")
 	mustClick(t, tt, "评分")
@@ -194,10 +194,10 @@ func TestSortableTableMotionAndStop(t *testing.T) {
 	}
 	mustClick(t, tt, "评分")
 	tt.Advance(48 * time.Millisecond)
-	d.Reduced = true
+	d.Reduced.Set(true)
 	tt.Frame()
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("reducing motion did not stop the row spring")
 	}
 	saveTableEvidence(t, tt, "table-motion-stopped.png")
@@ -206,20 +206,18 @@ func TestSortableTableMotionAndStop(t *testing.T) {
 func TestSortableTableActiveColumnSurface(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		d := newTableDemo()
-		d.Reduced = true
-		if !motion.SetRowMotion(&d.List, true) {
-			t.Skip("full-column appearance requires the enhanced SDK")
-		}
+		d.Reduced.Set(true)
 		theme := uitheme.Theme(dark)
 		tok := uitheme.TokensFor(theme)
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme)
-			ui.Column(c).Fill().Padding(24).Children(func() { renderTable(c, d, false) })
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24)).Children(func() { renderTable(d, false) })
 		}, 1040, 440)
-		rgba := func(c ui.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
+		rgba := func(c style.Color) color.RGBA { return color.RGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
 		check := func(active string, selected bool) {
 			t.Helper()
-			tt.Move(1030, 430)
+			tt.MoveTo(ui.Point{X: 1030, Y: 430})
 			row, ok := tt.Find(d.Rows[0].Name)
 			if !ok {
 				t.Fatal("missing row")
@@ -271,8 +269,8 @@ func TestSortableTableExplicitChecksOriginalOrderAndEmpty(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Table-01")
 	d := s.Tables.demo(false)
-	d.Reduced = true
-	tt := ui.NewTester(s.View, 1440, 1100)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, s.View, 1440, 1100)
 	mustClick(t, tt, "选择 Aurora redesign")
 	mustClick(t, tt, "选择 Billing migration")
 	if d.Selected.Len() != 2 {
@@ -301,16 +299,91 @@ func TestSortableTableExplicitChecksOriginalOrderAndEmpty(t *testing.T) {
 	}
 	saveTableEvidence(t, tt, "table-explicit-checks.png")
 	mustClick(t, tt, "恢复原序")
-	if d.Sort.Column != "" || d.Rows[0].ID != "aurora" || d.Rows[2].ID != "mobile" || d.Rows[3].ID != "cinder" || d.Selected.Len() != len(d.Rows) {
+	if d.Sort.Peek().Column != "" || d.Rows[0].ID != "aurora" || d.Rows[2].ID != "mobile" || d.Rows[3].ID != "cinder" || d.Selected.Len() != len(d.Rows) {
 		t.Fatal("reset failed to restore supplied order and checks")
 	}
 	mustClick(t, tt, "演示空数据")
-	if !d.Empty || d.Selected.Len() != 0 || !tt.HasText("暂无数据") || !strings.Contains(tableCode(d), "rows = nil") {
+	if !d.Empty.Peek() || d.Selected.Len() != 0 || !tt.HasText("暂无数据") || !strings.Contains(tableCode(d), "rows = nil") {
 		t.Fatal("empty snapshot, selection or usage diverged")
 	}
 	saveTableEvidence(t, tt, "table-empty-state.png")
 	mustClick(t, tt, "演示空数据")
-	if d.Empty || !tt.HasText("Aurora redesign") || !strings.Contains(tableCode(d), "HideLabel: true") {
+	if d.Empty.Peek() || !tt.HasText("Aurora redesign") || !strings.Contains(tableCode(d), "HideLabel: true") {
 		t.Fatal("restoring data lost checkbox configuration")
+	}
+}
+
+func TestGalleryColumnLayoutSurvivesDetailReturn(t *testing.T) {
+	for _, tc := range []struct {
+		page, resized, adjacent string
+		count                   int
+	}{
+		{"Table-03", tableCopy("en", "ValueBarHours"), tableCopy("en", "ValueBarTokens"), 1},
+		{"SelectionToolbar-01", selectionToolbarCopy("en", "Owner"), selectionToolbarCopy("en", "Status"), 2},
+	} {
+		t.Run(tc.page, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			route := "#components/" + tc.page
+			s.RestoreBrowserLocation(route)
+			tt := newGalleryTester(t, s.View, 1440, 1820)
+			tt.SetLocale("en")
+			header := func(name string, stage int) ui.Rect {
+				t.Helper()
+				for _, a := range tt.AccessAll() {
+					if a.Role == ui.RoleColumnHeader && a.Name == name && !a.Offscreen && !a.Bounds.Empty() {
+						if stage == 0 {
+							return a.Bounds
+						}
+						stage--
+					}
+				}
+				t.Fatalf("missing visible %q header in %s", name, tc.page)
+				return ui.Rect{}
+			}
+			drag := func(from, to ui.Point) {
+				tt.Press(from, 0)
+				tt.MoveTo(ui.Point{X: from.X + 7, Y: from.Y})
+				tt.MoveTo(to)
+				tt.Release(to)
+			}
+			want := make([]float32, tc.count)
+			for i := range tc.count {
+				col := header(tc.resized, i)
+				start := ui.Point{X: col.X + col.W - 2, Y: col.Y + col.H/2}
+				wantWidth := col.W - float32(12+12*i)
+				drag(start, ui.Point{X: start.X + wantWidth - col.W, Y: start.Y})
+				w := header(tc.resized, i).W
+				if w != wantWidth {
+					t.Fatalf("stage %d resize did not take: %v -> %v", i, col.W, w)
+				}
+				col = header(tc.resized, i)
+				neighbor := header(tc.adjacent, i)
+				if col.X >= neighbor.X {
+					t.Fatalf("stage %d inherited another table's order", i)
+				}
+				start = ui.Point{X: col.X + 20, Y: col.Y + col.H/2}
+				drag(start, ui.Point{X: neighbor.X + neighbor.W - 10, Y: start.Y})
+				after := header(tc.resized, i)
+				if after.X <= header(tc.adjacent, i).X || after.W != w {
+					t.Fatalf("stage %d native reorder did not preserve width and exchange columns: %+v -> %+v", i, col, after)
+				}
+				want[i] = w
+			}
+			s.RestoreBrowserLocation("#components/Pagination-01")
+			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok {
+				t.Fatal("expected a different mounted detail")
+			}
+			s.RestoreBrowserLocation(route)
+			tt.Frame()
+			for i, w := range want {
+				got := header(tc.resized, i)
+				if got.W != w || got.X <= header(tc.adjacent, i).X {
+					t.Errorf("stage %d returned with %q width %.1f at %.1f, want %.1f after %q", i, tc.resized, got.W, got.X, w, tc.adjacent)
+				}
+			}
+		})
 	}
 }

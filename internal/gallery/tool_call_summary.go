@@ -47,51 +47,73 @@ func (r *summaryReplay) appendDelta(delta summaryDelta) {
 	r.parts[delta.Part] += delta.Text
 }
 
-func (r *summaryReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
-	now := frame.now
-	if r.restart {
-		// Play from the first visible text, preserving the recorded intervals.
-		r.started = now.Add(-time.Duration(summaryStream.Deltas[0].AtMS) * time.Millisecond)
-		r.applied, r.parts, r.restart = 0, nil, false
-	}
-	item := sessionItem{ID: summaryStream.ItemID, Type: "Reasoning", Status: "completed", Summary: summaryStream.Summary}
-	duration := time.Duration(summaryStream.DurationMS) * time.Millisecond
-	elapsed := duration
-	if !r.started.IsZero() {
-		elapsed = min(duration, now.Sub(r.started))
-		if elapsed < duration {
-			next := duration
-			for r.applied < len(summaryStream.Deltas) {
-				delta := summaryStream.Deltas[r.applied]
-				at := time.Duration(delta.AtMS) * time.Millisecond
-				if at > elapsed {
-					next = at
-					break
-				}
-				r.appendDelta(delta)
-				r.applied++
-			}
-			item.Status, item.Summary = "inProgress", r.parts
-			frame.after(c, next-elapsed)
-		} else {
-			r.started = time.Time{}
+func (r *summaryReplay) playback(frame toolReplayFrame) (ui.Reader[sessionItem], ui.Reader[time.Duration], func()) {
+	elapsedTime := ui.NewSignal(time.Duration(0))
+	current := ui.NewSignalFunc(sessionItem{}, nil)
+	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+		var delay time.Duration
+		before, restart := r.applied, r.restart
+		if restart {
+			// Play from the first visible text, preserving the recorded intervals.
+			r.started = now.Add(-time.Duration(summaryStream.Deltas[0].AtMS) * time.Millisecond)
+			r.applied, r.parts, r.restart = 0, nil, false
 		}
-	}
-	entry := sessionEntry{Item: item}
-	o := entry.header(c.Locale())
-	o.Style = prefs.selectedCardStyle()
-	o.IconColor = entry.iconColor(c, prefs)
-	o.BusyIconAccent = prefs.busyIconAccentEnabled()
-	o.NameWidth, o.Elapsed = width, toolCallElapsed(elapsed)
-	o.Detail = func() { item.detail(c, &r.row) }
-	if r.row.open && !o.Busy {
-		o.Actions = func() {
-			toolCallFooter(c, func() {
-				button.Button(c.Key("replay"), galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() {
-					r.restart = true
-				})
+		item := sessionItem{ID: summaryStream.ItemID, Type: "Reasoning", Status: "completed", Summary: summaryStream.Summary}
+		duration := time.Duration(summaryStream.DurationMS) * time.Millisecond
+		elapsed := duration
+		if !r.started.IsZero() {
+			elapsed = min(duration, now.Sub(r.started))
+			if elapsed < duration {
+				next := duration
+				for r.applied < len(summaryStream.Deltas) {
+					delta := summaryStream.Deltas[r.applied]
+					at := time.Duration(delta.AtMS) * time.Millisecond
+					if at > elapsed {
+						next = at
+						break
+					}
+					r.appendDelta(delta)
+					r.applied++
+				}
+				item.Status, item.Summary = "inProgress", r.parts
+				delay = min(next-elapsed, 100*time.Millisecond-elapsed%(100*time.Millisecond))
+			} else {
+				r.started = time.Time{}
+			}
+		}
+		elapsedTime.Set(elapsed)
+		// Elapsed ticks between parts must leave the Markdown source alone.
+		if restart || before != r.applied || current.Peek().Status != item.Status {
+			current.Set(item)
+		}
+		return delay
+	})
+	return current, elapsedTime, tick
+}
+
+func (r *summaryReplay) render(width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
+	c := ui.Current()
+	current, elapsedTime, tick := r.playback(frame)
+	o := toolReceipt(func() card.ToolCallOptions {
+		e := sessionEntry{Item: current.Get()}
+		return e.header(c.Locale())
+	})
+	o.StyleFunc = prefs.readCardStyle
+	o.IconColorFunc = prefs.iconColor("think")
+	o.BusyIconAccentFunc = prefs.readBusyAccent
+	o.NameWidth = width
+	o.ElapsedFunc = func() string { return toolCallElapsed(elapsedTime.Get()) }
+	o.Detail = func() { r.row.liveDetail(current.Get, nil) }
+	busy := ui.NewMemo(o.BusyFunc)
+	o.ActionsFunc = func() func() {
+		if !r.row.open.Get() || busy.Get() {
+			return nil
+		}
+		return func() {
+			toolCallFooter(func() {
+				button.Button(galleryText(c.Locale(), "callReplaySummary"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		}
 	}
-	card.ToolCall(c.Key(item.ID), &r.row.open, o)
+	card.ToolCall(toolOpen(&r.row.open), o)
 }

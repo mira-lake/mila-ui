@@ -3,13 +3,15 @@ package gallery
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
 
 // The overview spans multiple source conversations. Enter a source occurrence
 // before resolving its outgoing link. The receiver only sees that occurrence.
-func (d *toolCallDemo) renderDispatch(c *ui.Context, head recordedToolHead, nameWidth float32) {
+func (d *toolCallDemo) renderDispatch(head recordedToolHead, nameWidth float32) {
+	c := ui.Current()
 	h := &d.dispatch
 	if h.Records == nil {
 		for _, row := range recordedToolHeads {
@@ -36,16 +38,20 @@ func (d *toolCallDemo) renderDispatch(c *ui.Context, head recordedToolHead, name
 	}
 	m := inventoryMaterials[head.key]
 	r := h.record(m.Dispatch.ID)
-	row := ui.Column(c).FillWidth().MinWidth(0)
+	row := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	if h.Reveal && h.Location == r.Envelope.ID {
-		row.ScrollIntoView()
+		c.Post(func() {
+			if row.Valid() {
+				row.ScrollIntoView(ui.ScrollIntoViewOptions{})
+			}
+		})
 		h.Reveal = false
 	}
 	row.Children(func() {
 		l := r.recordedLabels(c.Locale())
-		options := taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Labels: l, ToolName: galleryText(c.Locale(), head.nameKey()), NameWidth: nameWidth, IconColor: d.iconSettings.colorForCategory(c, "agent"), Style: d.iconSettings.selectedCardStyle(),
+		options := taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Labels: l, ToolName: galleryText(c.Locale(), head.nameKey()), NameWidth: nameWidth, IconColorFunc: d.iconSettings.iconColor("agent"), StyleFunc: d.iconSettings.readCardStyle,
 			Actions: taskcard.Actions{Session: taskCopy(c.Locale(), "OpenTarget") + " · " + r.Envelope.Target, OnIntent: d.openDispatch}}
-		taskcard.Card(c, &r.Reading[taskcard.Sent], options)
+		taskcard.Card(&r.Reading[taskcard.Sent], options)
 	})
 }
 
@@ -57,6 +63,7 @@ func (d *toolCallDemo) openDispatch(i taskcard.Intent) {
 	}
 	h.navigate(r.Envelope.SourceID, r.Envelope.ID)
 	h.adopt(i)
+	d.updateRoute()
 }
 
 func (r *dispatchRecord) recordedLabels(locale string) taskcard.Labels {
@@ -69,12 +76,13 @@ func (r *dispatchRecord) recordedLabels(locale string) taskcard.Labels {
 	return l
 }
 
-func (d *toolCallDemo) renderReceivedDispatch(c *ui.Context, r *dispatchRecord) {
+func (d *toolCallDemo) renderReceivedDispatch(r *dispatchRecord) {
+	c := ui.Current()
 	l := r.recordedLabels(c.Locale())
-	actions := taskcard.Actions{Origin: taskCopy(c.Locale(), "Origin"), Session: taskCopy(c.Locale(), "OpenSource"), OnIntent: d.dispatch.adopt}
-	taskcard.Card(c, &r.Reading[taskcard.Received], taskcard.Options{Side: taskcard.Received, Attempt: r.Envelope, Observation: r.Fact, Labels: l, Actions: actions,
+	actions := taskcard.Actions{Origin: taskCopy(c.Locale(), "Origin"), Session: taskCopy(c.Locale(), "OpenSource"), OnIntent: func(intent taskcard.Intent) { d.dispatch.adopt(intent); d.updateRoute() }}
+	taskcard.Card(&r.Reading[taskcard.Received], taskcard.Options{Side: taskcard.Received, Attempt: r.Envelope, Observation: r.Fact, Labels: l, Actions: actions,
 		Content: func() {
-			ui.Text(c, l.Instruction).FontSize(11).TextColor(c.Theme().TextMuted)
-			ui.Text(c, r.Envelope.Instruction).FillWidth().MinWidth(0).Selectable().PreserveSpaces()
+			ui.Text(l.Instruction).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(r.Envelope.Instruction).Style(s.Width(s.Fill), s.MinWidth(0)).Selectable().PreserveSpaces()
 		}})
 }

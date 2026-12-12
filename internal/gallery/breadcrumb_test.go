@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -26,7 +25,7 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			s.ComponentsOnly = true
 			s.PreviewCommit = "test-revision"
 			s.RestoreBrowserLocation("#components/" + entry.Code)
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if index == 3 {
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Components"))
 				mustClick(t, tt, breadcrumbCopy("zh-Hans", "Source"))
@@ -56,24 +55,25 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			}
 			opened := len(tt.OpenedURLs())
 			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Disabled"))
-			if !s.Breadcrumbs.Forms[index].Disabled || s.Breadcrumbs.Previews[index].Disabled || s.Breadcrumbs.Forms[(index+1)%5].Disabled {
+			if !s.Breadcrumbs.Forms[index].disabled().Peek() || s.Breadcrumbs.Previews[index].disabled().Peek() || s.Breadcrumbs.Forms[(index+1)%5].disabled().Peek() {
 				t.Fatal("settings crossed instance owners")
 			}
 			mustClick(t, tt, breadcrumbCopy("zh-Hans", "Home"))
 			if len(tt.OpenedURLs()) != opened {
 				t.Fatal("disabled gallery navigated")
 			}
+			tt.Close()
 			s.Close()
 		}
 		d := breadcrumbDemo{}
 		for _, language := range []string{"zh-Hans", "en"} {
 			for _, disabled := range []bool{false, true} {
-				d.Disabled = disabled
+				d.disabled().Set(disabled)
 				code := breadcrumbCode(index, &d, language, "main")
 				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(disabled)) {
 					t.Fatal("usage does not match preview")
 				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 				if allocs := testing.AllocsPerRun(100, func() { breadcrumbCode(index, &d, language, "main") }); allocs != 0 {

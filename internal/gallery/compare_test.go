@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,10 +29,10 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 				t.Fatalf("entry %s code = %q, want %q", tc.id, entry.Code, tc.code)
 			}
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + tc.code)
-			tt := ui.NewTester(s.View, 1280, 960)
+			tt := newGalleryTester(t, s.View, 1280, 960)
 			if !tt.HasText(tc.code) {
 				t.Fatalf("gallery view missing form code %s", tc.code)
 			}
@@ -53,10 +54,10 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing Compare-03 sweep toggle button")
 				}
-				tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 				tt.Advance(700 * time.Millisecond)
-				if s.Compare.Wipe.Pane != "after" || s.Compare.Wipe.Switches != 1 {
-					t.Fatalf("Compare-03 toggle did not switch pane: pane=%q switches=%d", s.Compare.Wipe.Pane, s.Compare.Wipe.Switches)
+				if s.Compare.Wipe.Pane.Peek() != "after" || s.Compare.Wipe.Switches != 1 {
+					t.Fatalf("Compare-03 toggle did not switch pane: pane=%q switches=%d", s.Compare.Wipe.Pane.Peek(), s.Compare.Wipe.Switches)
 				}
 			}
 			if !strings.Contains(code, tc.snippet) {
@@ -67,16 +68,17 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 
 	// Verify compact browser preview cards render live content cleanly.
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	for _, id := range []string{compareSliderID, compareLiveID, compareWipeID} {
 		entry, ok := LookupCatalogID(id)
 		if !ok {
 			t.Fatalf("missing catalog entry %s", id)
 		}
 		fn := selectCatalogPreview(entry)
-		tp := ui.NewTester(func(c *ui.Context) {
+		tp := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(s.Appearance.Theme)
-			ui.Box(c).Size(320, 140).Children(func() { fn(s, c) })
+			ui.Box().Style(style.Width(320), style.Height(140)).Children(func() { fn(s) })
 		}, 320, 140)
 		tp.SetLocale("zh-Hans")
 		tp.Frame()
@@ -97,25 +99,25 @@ func TestCompareGalleryVisualEvidence(t *testing.T) {
 		{"compare-01-dark", "Compare-01", theme.AppearanceDark, nil},
 		{"compare-01-oled", "Compare-01", theme.AppearanceBlack, nil},
 		{"compare-01-edge-peek", "Compare-01", theme.AppearanceDark, func(s *State, tt *ui.Tester) {
-			s.Compare.Slider.Position = 0
-			s.Compare.Slider.Reduced = true
+			s.Compare.Slider.Position.Set(0)
+			s.Compare.Slider.Reduced.Set(true)
 			tt.Frame()
 		}},
 		{"compare-02-live-dark", "Compare-02", theme.AppearanceDark, nil},
 		{"compare-03-wipe-mid", "Compare-03", theme.AppearanceDark, func(s *State, tt *ui.Tester) {
-			s.Compare.Wipe.Pane = "after"
+			s.Compare.Wipe.Pane.Set("after")
 			tt.Frame()
 			tt.Advance(140 * time.Millisecond)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.Appearance = theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			s.Dark = tc.mode != theme.AppearanceLight
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + tc.code)
-			tt := ui.NewTester(s.View, 1180, 740)
+			tt := newGalleryTester(t, s.View, 1180, 740)
 			if tc.step != nil {
 				tc.step(s, tt)
 			}
@@ -128,13 +130,41 @@ func TestCompareConsoleEntriesPackageArray(t *testing.T) {
 	if len(compareConsoleEntries) != 8 {
 		t.Fatalf("expected 8 console entries, got %d", len(compareConsoleEntries))
 	}
-	var scroll ui.ScrollState
-	tt := ui.NewTester(func(c *ui.Context) {
-		renderCompareConsolePane(c, &scroll, false)
+
+	scroll := ui.NewScrollState()
+	tt := newGalleryTester(t, func() {
+		renderCompareConsolePane(scroll, false)
 	}, 640, 320)
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText(compareConsoleEntries[0].line) {
 		t.Fatal("compare console pane did not render package-level entry")
 	}
+}
+
+func TestMotionCompareBindings(t *testing.T) {
+	f := newCompareFamily()
+	t.Run("slider", func(t *testing.T) {
+		d := &f.Slider
+		tt := newGalleryTester(t, func() { renderCompareSliderDemo(d, false) }, 820, 500)
+		tt.SetLocale("en")
+		made := tt.Stats().Made
+		mustClick(t, tt, "100%")
+		if !tt.HasText(compareCopy("en", "LiveReadout")+" 100%") || d.Position.Peek() != 1 || f.SliderPreview.Position.Peek() != 0.52 || tt.Stats().Made != made {
+			t.Fatalf("slider rebuilt or lost its readout: %v, made=%d -> %d", tt.Texts(), made, tt.Stats().Made)
+		}
+	})
+	t.Run("workspace", func(t *testing.T) {
+		d := &f.Live
+		tt := newGalleryTester(t, func() { renderCompareLiveDemo(d, false) }, 820, 500)
+		tt.SetLocale("en")
+		mustClick(t, tt, compareCopy("en", "ShowStructured"))
+		tt.Advance(time.Second)
+		made := tt.Stats().Made
+		mustClick(t, tt, compareCopy("en", "Task2"))
+		mustClick(t, tt, compareCopy("en", "RunCheck")+" (2)")
+		if !tt.HasText("2 / 3") || !tt.HasText(compareCopy("en", "RunCheck")+" (3)") || f.LiveModule.Tasks[1].Peek() || f.LivePreview.Runs.Peek() != 2 || tt.Stats().Made != made {
+			t.Fatalf("workspace rebuilt or lost its state: %v, made=%d -> %d", tt.Texts(), made, tt.Stats().Made)
+		}
+	})
 }

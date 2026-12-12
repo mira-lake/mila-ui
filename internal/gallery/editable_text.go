@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -16,22 +17,25 @@ import (
 var editableTextIDs = [...]string{"editable-text-name", "editable-text-description"}
 
 type editableTextDemo struct {
-	Fields                            [2]editabletext.State
-	Sources                           [2]editabletext.Source
-	ReadOnly, Disabled, Narrow, Other bool
+	Fields                     [2]editabletext.State
+	Sources                    [2]*ui.Signal[editabletext.Source]
+	ReadOnly, Disabled, Narrow *ui.Signal[bool]
+	Other                      bool
 }
 
 func editableCopy(language, key string) string { return galleryText(language, "editableText"+key) }
 
 func (d *editableTextDemo) ensure(index int, language string) {
-	if d.Sources[0].ID != "" {
+	if d.Sources[0] != nil {
 		return
 	}
-	d.Sources[0] = editabletext.Source{ID: "thread-17/title", Revision: 1, Value: editableCopy(language, "NameValue")}
-	d.Sources[1] = editabletext.Source{ID: "project-8/title", Revision: 1, Value: editableCopy(language, "ProjectValue")}
+	d.ReadOnly, d.Disabled, d.Narrow = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	first := editabletext.Source{ID: "thread-17/title", Revision: 1, Value: editableCopy(language, "NameValue")}
 	if index == 1 {
-		d.Sources[0] = editabletext.Source{ID: "project-8/description", Revision: 1, Value: editableCopy(language, "DescriptionValue")}
+		first = editabletext.Source{ID: "project-8/description", Revision: 1, Value: editableCopy(language, "DescriptionValue")}
 	}
+	d.Sources[0] = ui.NewSignal(first)
+	d.Sources[1] = ui.NewSignal(editabletext.Source{ID: "project-8/title", Revision: 1, Value: editableCopy(language, "ProjectValue")})
 }
 
 func (d *editableTextDemo) confirm(index int, language string, q editabletext.Change) error {
@@ -41,45 +45,45 @@ func (d *editableTextDemo) confirm(index int, language string, q editabletext.Ch
 	if utf8.RuneCountInString(q.Value) > 160 {
 		return errors.New(editableCopy(language, "TooLong"))
 	}
-	for i := range d.Sources {
-		if d.Sources[i].ID == q.ID && d.Sources[i].Revision == q.Revision {
-			d.Sources[i].Value = q.Value
-			d.Sources[i].Revision++
+	for _, field := range d.Sources {
+		current := field.Peek()
+		if current.ID == q.ID && current.Revision == q.Revision {
+			current.Value = q.Value
+			current.Revision++
+			field.Set(current)
 			return nil
 		}
 	}
 	return errors.New(editableCopy(language, "Changed"))
 }
 
-func renderEditableText(c *ui.Context, index int, d *editableTextDemo) {
-	language := c.Locale()
-	d.ensure(index, language)
-	stage := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(540).Gap(22)
-	if d.Narrow {
-		stage.MaxWidth(260)
-	}
+func renderEditableText(index int, d *editableTextDemo) {
+	c := ui.Current()
+	d.ensure(index, ui.Untrack(c.Locale))
+	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(func() float32 {
+		if d.Narrow.Get() {
+			return 260
+		}
+		return 540
+	}), style.Gap(22))
 	stage.Children(func() {
 		count := 2
 		if index == 1 {
 			count = 1
 		}
 		for i := range count {
-			c.Key(i)
-			ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {
-				label := editableCopy(c.Locale(), "NameLabel")
-				if i == 1 {
-					label = editableCopy(c.Locale(), "ProjectLabel")
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
+				label := func() string { return editableFieldLabel(index, i, c.Locale()) }
+				ui.Text(label).Style(style.PaddingStart(6), theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted))
+				o := editabletext.Options{
+					LabelFunc: label, PlaceholderFunc: func() string { return editableCopy(c.Locale(), "Placeholder") }, Multiline: index == 1,
+					ReadOnlyFunc: d.ReadOnly.Get, DisabledFunc: d.Disabled.Get, SourceFunc: d.Sources[i].Get,
+					OnConfirm: func(q editabletext.Change) error { return d.confirm(index, c.Locale(), q) },
 				}
-				if index == 1 {
-					label = editableCopy(c.Locale(), "DescriptionLabel")
-				}
-				ui.Text(c, label).PaddingStart(6).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				o := editabletext.Options{Label: label, Placeholder: editableCopy(c.Locale(), "Placeholder"), Multiline: index == 1,
-					ReadOnly: d.ReadOnly, Disabled: d.Disabled, OnConfirm: func(q editabletext.Change) error { return d.confirm(index, language, q) }}
 				if index == 0 {
 					o.FontSize, o.FontWeight = 20, 600
 				}
-				editabletext.Text(c, &d.Fields[i], d.Sources[i], o)
+				editabletext.Text(&d.Fields[i], editabletext.Source{}, o)
 			})
 		}
 	})
@@ -91,33 +95,34 @@ func (s *State) editableTextSections(index int) documentDetail {
 		d = &s.EditableModules[index]
 	}
 	d.ensure(index, s.locale)
-	language := s.locale
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: editableCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Preview: func(c *ui.Context, _ float32) {
-				renderEditableText(c, index, d)
+			Preview: func(_ float32) {
+				renderEditableText(index, d)
 			},
-			Settings: func(c *ui.Context) {
-				language := c.Locale()
-				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: editableCopy(language, "ReadOnly")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: editableCopy(language, "Disabled")})
-					checkbox.Checkbox(c, &d.Narrow, checkbox.Options{Label: editableCopy(language, "Narrow")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "ReadOnly") }})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "Narrow") }})
 				})
-				ui.Row(c).Wrap().Gap(8).Children(func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"Replace", "Clear", "External", "Switch"} {
-						c.Key(action)
-						button.Button(c, editableCopy(language, action), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+						button.Button(func() string { return editableCopy(c.Locale(), action) }, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+							language := c.Locale()
+							current := d.Sources[0].Peek()
 							switch action {
 							case "Replace":
-								d.Fields[0].ReplaceDraft(d.Sources[0].ID, editableCopy(language, "Replacement"))
+								d.Fields[0].ReplaceDraft(current.ID, editableCopy(language, "Replacement"))
 							case "Clear":
-								d.Fields[0].ReplaceDraft(d.Sources[0].ID, "")
+								d.Fields[0].ReplaceDraft(current.ID, "")
 							case "External":
-								d.Sources[0].Revision++
-								d.Sources[0].Value = editableCopy(language, "ExternalValue")
+								current.Revision++
+								current.Value = editableCopy(language, "ExternalValue")
+								d.Sources[0].Set(current)
 							case "Switch":
 								d.Other = !d.Other
 								id, value := "thread-17/title", editableCopy(language, "NameValue")
@@ -127,62 +132,83 @@ func (s *State) editableTextSections(index int) documentDetail {
 								if d.Other {
 									id, value = "thread-29/title", editableCopy(language, "OtherValue")
 								}
-								d.Sources[0] = editabletext.Source{ID: id, Revision: d.Sources[0].Revision + 1, Value: value}
+								d.Sources[0].Set(editabletext.Source{ID: id, Revision: current.Revision + 1, Value: value})
 							}
 						})
 					}
 				})
 			},
 		}},
-		Code: editableTextSource(index, language, d),
+		BuildCode: func() string { return editableTextSource(index, s.locale, d) },
 	}
 }
 
 func editableTextCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 590 + index, ID: editableTextIDs[index], Name: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: editableCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: editableCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "输入框", Category: "输入与选择", Topic: "editable-text", Guide: "editable-text", sourceFile: "editable_text.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.editableTextSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.editableTextSections(index), size.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.editableTextSections(index) }}
 }
 
+func editableFieldLabel(index, field int, language string) string {
+	if index == 1 {
+		return editableCopy(language, "DescriptionLabel")
+	}
+	if field == 1 {
+		return editableCopy(language, "ProjectLabel")
+	}
+	return editableCopy(language, "NameLabel")
+}
+
 func editableTextSource(index int, language string, d *editableTextDemo) string {
+	d.ensure(index, language)
 	count := 2
 	if index == 1 {
 		count = 1
 	}
-	var b strings.Builder
-	b.WriteString("// Imports: errors, strings, unicode/utf8; MyGo ui; Mila ui/editabletext.\ntype Example struct {\n    Fields [2]editabletext.State\n    Sources [2]editabletext.Source\n}\nfunc (m *Example) View(c *ui.Context) {\n    if m.Sources[0].ID == \"\" {\n        m.Sources = [2]editabletext.Source{\n")
-	for _, source := range d.Sources {
-		fmt.Fprintf(&b, "            {ID: %q, Revision: %d, Value: %q},\n", source.ID, source.Revision, source.Value)
-	}
 	width := 540
-	if d.Narrow {
+	if d.Narrow.Get() {
 		width = 260
 	}
-	fmt.Fprintf(&b, "        }\n    }\n    ui.Column(c).FillWidth().MinWidth(0).MaxWidth(%d).Gap(22).Children(func() {\n", width)
+	var b strings.Builder
+	fmt.Fprintf(&b, `// Imports: errors, strings, unicode/utf8, MyGo style and ui, Mila editabletext.
+type Example struct {
+    Fields [%d]editabletext.State
+    Sources [%d]*ui.Signal[editabletext.Source]
+}
+
+func (m *Example) View() {
+    ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.Gap(22)).Children(func() {
+`, count, count, width)
 	for i := range count {
-		label := editableCopy(language, "NameLabel")
-		if i == 1 {
-			label = editableCopy(language, "ProjectLabel")
-		}
-		if index == 1 {
-			label = editableCopy(language, "DescriptionLabel")
-		}
-		fmt.Fprintf(&b, "        c.Key(%d)\n        ui.Column(c).FillWidth().MinWidth(0).Gap(5).Children(func() {\n            ui.Text(c, %q).PaddingStart(6).FontSize(12).TextColor(c.Theme().TextMuted)\n            editabletext.Text(c, &m.Fields[%d], m.Sources[%d], editabletext.Options{\n                Label: %q, Placeholder: %q, Multiline: %t, ReadOnly: %t, Disabled: %t,\n", i, label, i, i, label, editableCopy(language, "Placeholder"), index == 1, d.ReadOnly, d.Disabled)
+		src := d.Sources[i].Get()
+		fmt.Fprintf(&b, `        ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
+            if m.Sources[%d] == nil {
+                m.Sources[%d] = ui.NewSignal(editabletext.Source{ID: %q, Revision: %d, Value: %q})
+            }
+            field := m.Sources[%d]
+            label := %q
+            ui.Text(label).Style(style.PaddingStart(6), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
+            editabletext.Text(&m.Fields[%d], editabletext.Source{}, editabletext.Options{
+                SourceFunc: field.Get, Label: label, Placeholder: %q,
+                Multiline: %t, ReadOnly: %t, Disabled: %t,
+`, i, i, src.ID, src.Revision, src.Value, i, editableFieldLabel(index, i, language), i, editableCopy(language, "Placeholder"), index == 1, d.ReadOnly.Get(), d.Disabled.Get())
 		if index == 0 {
 			b.WriteString("                FontSize: 20, FontWeight: 600,\n")
 		}
 		fmt.Fprintf(&b, `                OnConfirm: func(q editabletext.Change) error {
                     if %t && strings.TrimSpace(q.Value) == "" { return errors.New(%q) }
                     if utf8.RuneCountInString(q.Value) > 160 { return errors.New(%q) }
-                    if m.Sources[%d].ID != q.ID || m.Sources[%d].Revision != q.Revision { return errors.New(%q) }
-                    m.Sources[%d].Value = q.Value
-                    m.Sources[%d].Revision++
+                    current := field.Peek()
+                    if current.ID != q.ID || current.Revision != q.Revision { return errors.New(%q) }
+                    current.Value = q.Value
+                    current.Revision++
+                    field.Set(current)
                     return nil
                 },
             })
         })
-`, index == 0, editableCopy(language, "Required"), editableCopy(language, "TooLong"), i, i, editableCopy(language, "Changed"), i, i)
+`, index == 0, editableCopy(language, "Required"), editableCopy(language, "TooLong"), editableCopy(language, "Changed"))
 	}
 	b.WriteString("    })\n}\n")
 	return b.String()

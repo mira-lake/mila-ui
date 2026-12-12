@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
@@ -24,26 +25,29 @@ type checkboxCardCodeKey struct {
 
 type checkboxCardForm struct {
 	code                        exampleCodeCache[checkboxCardCodeKey]
-	Desktop, Email, Mobile      bool
-	Disabled, Reversed, Reduced bool
+	Desktop, Email, Mobile      *ui.Signal[bool]
+	Disabled, Reversed, Reduced *ui.Signal[bool]
 }
+
 type checkboxCardFamily struct{ Forms, Modules, Previews [3]checkboxCardForm }
 
 func newCheckboxCardFamily() checkboxCardFamily {
 	var family checkboxCardFamily
 	for i := range family.Forms {
-		family.Forms[i] = checkboxCardForm{Desktop: true, Email: true}
-		family.Modules[i] = family.Forms[i]
-		family.Previews[i] = family.Forms[i]
+		for _, d := range []*checkboxCardForm{&family.Forms[i], &family.Modules[i], &family.Previews[i]} {
+			d.Desktop, d.Email, d.Mobile = ui.NewSignal(true), ui.NewSignal(true), ui.NewSignal(false)
+			d.Disabled, d.Reversed, d.Reduced = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+		}
 	}
 	return family
 }
+
 func checkboxCardCopy(locale, key string) string { return galleryText(locale, "checkboxCard"+key) }
 func checkboxCardOptions(index int, d *checkboxCardForm, locale string) []checkboxcard.Option {
 	items := []checkboxcard.Option{
-		{ID: "desktop", Label: checkboxCardCopy(locale, "Desktop"), Description: checkboxCardCopy(locale, "DesktopDescription"), Checked: &d.Desktop},
-		{ID: "email", Label: checkboxCardCopy(locale, "Email"), Description: checkboxCardCopy(locale, "EmailDescription"), Checked: &d.Email},
-		{ID: "mobile", Label: checkboxCardCopy(locale, "Mobile"), Description: checkboxCardCopy(locale, "MobileDescription"), Checked: &d.Mobile},
+		{ID: "desktop", Label: checkboxCardCopy(locale, "Desktop"), Description: checkboxCardCopy(locale, "DesktopDescription"), Checked: d.Desktop},
+		{ID: "email", Label: checkboxCardCopy(locale, "Email"), Description: checkboxCardCopy(locale, "EmailDescription"), Checked: d.Email},
+		{ID: "mobile", Label: checkboxCardCopy(locale, "Mobile"), Description: checkboxCardCopy(locale, "MobileDescription"), Checked: d.Mobile},
 	}
 	if index == 0 {
 		items[0].Icon, items[1].Icon, items[2].Icon = icons.Monitor(), icons.Mail(), icons.Smartphone()
@@ -54,45 +58,49 @@ func checkboxCardOptions(index int, d *checkboxCardForm, locale string) []checkb
 	if index == 2 {
 		items[2].DisabledReason = checkboxCardCopy(locale, "Unavailable")
 	}
-	if d.Reversed {
+	if d.Reversed.Get() {
 		slices.Reverse(items)
 	}
 	return items
 }
-func renderCheckboxCards(c *ui.Context, index int, d *checkboxCardForm) {
-	options := checkboxCardOptions(index, d, c.Locale())
-	o := checkboxcard.Options{Label: checkboxCardCopy(c.Locale(), "Group"), Disabled: d.Disabled, ReduceMotion: d.Reduced}
+
+func renderCheckboxCards(index int, d *checkboxCardForm) {
+	c := ui.Current()
+	options := ui.NewMemoFunc(func() []checkboxcard.Option { return checkboxCardOptions(index, d, c.Locale()) }, nil)
+	o := checkboxcard.Options{LabelFunc: browserLabel("checkboxCardGroup"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
 	if index == 2 {
 		o.Layout = checkboxcard.List
 	}
-	c.Key("channels")
-	checkboxcard.CheckboxCards(c, options, o)
-	var selected []string
-	for _, item := range options {
-		if *item.Checked {
-			selected = append(selected, item.Label)
+	checkboxcard.CheckboxCards(options, o)
+	ui.Text(func() string {
+		locale := c.Locale()
+		var selected []string
+		for _, item := range options.Get() {
+			if item.Checked.Get() {
+				selected = append(selected, item.Label)
+			}
 		}
-	}
-	result := checkboxCardCopy(c.Locale(), "None")
-	if len(selected) > 0 {
-		result = checkboxCardCopy(c.Locale(), "Selected") + strings.Join(selected, ", ")
-	}
-	ui.Text(c, result).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).Margin(12, 0, 0, 0)
+		if len(selected) == 0 {
+			return checkboxCardCopy(locale, "None")
+		}
+		return checkboxCardCopy(locale, "Selected") + strings.Join(selected, ", ")
+	}).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.Margin(12, 0, 0, 0))
 }
+
 func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
-	return d.code.get(checkboxCardCodeKey{index, locale, d.Disabled, d.Reversed, d.Reduced}, func() string {
+	return d.code.get(checkboxCardCodeKey{index, locale, d.Disabled.Get(), d.Reversed.Get(), d.Reduced.Get()}, func() string {
 		var b strings.Builder
-		b.WriteString("// Keep bool values on the window model, outside View.\noptions := []checkboxcard.Option{\n")
+		b.WriteString("// Initialize each window model field with ui.NewSignal(true) or ui.NewSignal(false).\noptions := []checkboxcard.Option{\n")
 		fields := map[string]string{"desktop": "Desktop", "email": "Email", "mobile": "Mobile"}
 		for _, item := range checkboxCardOptions(index, d, locale) {
-			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: &model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
+			fmt.Fprintf(&b, "    {ID: %q, Label: %q, Description: %q, Meta: %q, Checked: model.%s, DisabledReason: %q", item.ID, item.Label, item.Description, item.Meta, fields[item.ID], item.DisabledReason)
 			if item.Icon != nil {
 				fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
 			}
 			b.WriteString("},\n")
 		}
-		b.WriteString("}\nc.Key(\"channels\")\ncheckboxcard.CheckboxCards(c, options, checkboxcard.Options{\n")
-		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", checkboxCardCopy(locale, "Group"), d.Disabled, d.Reduced)
+		b.WriteString("}\ncheckboxcard.CheckboxCards(options, checkboxcard.Options{\n")
+		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", checkboxCardCopy(locale, "Group"), d.Disabled.Get(), d.Reduced.Get())
 		if index == 2 {
 			b.WriteString("    Layout: checkboxcard.List,\n")
 		}
@@ -100,6 +108,7 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 		return b.String()
 	})
 }
+
 func (s *State) checkboxCardSections(index int) documentDetail {
 	d := &s.CheckboxCards.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -109,25 +118,26 @@ func (s *State) checkboxCardSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: checkboxCardCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(720).MinWidth(0).Children(func() { renderCheckboxCards(c, index, d) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(720), style.MinWidth(0)).Children(func() { renderCheckboxCards(index, d) })
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(16).Children(func() {
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Disable")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Reversed, checkbox.Options{Label: checkboxCardCopy(c.Locale(), "Reverse")})
+			Settings: func() {
+				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
+					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("checkboxCardDisable")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("checkboxCardReduced")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("checkboxCardReverse")})
 				})
 			},
 		}},
-		Code: checkboxCardCode(index, d, s.locale),
+		BuildCode: func() string { return checkboxCardCode(index, d, s.locale) },
 	}
 }
+
 func checkboxCardCatalogEntry(index int) CatalogEntry {
 	title := checkboxCardCopy("zh-Hans", fmt.Sprintf("Title%d", index))
 	return CatalogEntry{Index: 704 + index, ID: checkboxCardIDs[index], Name: title, ShortName: title,
 		Purpose: checkboxCardCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "多选卡片", Category: "输入与选择", Topic: "checkbox-cards", Guide: "checkbox-cards", sourceFile: "checkbox_cards.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.checkboxCardSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.checkboxCardSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.checkboxCardSections(index) }}
 }

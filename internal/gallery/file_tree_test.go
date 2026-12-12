@@ -22,7 +22,7 @@ func TestFileTreeIconReferenceOpensFirst(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/file-tree")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	if !tt.HasText("main.go") || !tt.HasText("script.py") {
 		t.Fatal("file tree module does not open on the icon reference")
 	}
@@ -56,9 +56,10 @@ func cropIconSample(img *image.RGBA, labelBounds ui.Rect) []byte {
 
 func TestFileTreeIconAppearanceToggle(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(dark))
-			renderFileTypeIcons(c)
+			renderFileTypeIcons()
 		}, 560, 680)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -84,7 +85,7 @@ func TestFileTreeIconAppearanceToggle(t *testing.T) {
 		}
 		src40, ignored40, go40 := capture()
 
-		tt.ClickAt(sliderCtrl.Bounds.X+2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sliderCtrl.Bounds.X + 2, Y: sliderCtrl.Bounds.Y + sliderCtrl.Bounds.H/2})
 		tt.Frame()
 		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Color concentration")
 		if sliderCtrl.Now != 0 || !slices.Contains(tt.Texts(), "0%") {
@@ -98,7 +99,7 @@ func TestFileTreeIconAppearanceToggle(t *testing.T) {
 			t.Fatalf("ignored folder icon changed between 40%% and 0%% (dark=%t)", dark)
 		}
 
-		tt.ClickAt(sliderCtrl.Bounds.X+sliderCtrl.Bounds.W-2, sliderCtrl.Bounds.Y+sliderCtrl.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: sliderCtrl.Bounds.X + sliderCtrl.Bounds.W - 2, Y: sliderCtrl.Bounds.Y + sliderCtrl.Bounds.H/2})
 		tt.Frame()
 		sliderCtrl, _ = tt.AccessByRole(ui.RoleSlider, "Color concentration")
 		if sliderCtrl.Now != 100 || !slices.Contains(tt.Texts(), "100%") {
@@ -128,7 +129,7 @@ func TestFileTreeGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 					defer s.Close()
 					s.ComponentsOnly, s.Dark = true, dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					if !tt.HasText(code) {
 						t.Fatal("missing component identity")
 					}
@@ -160,7 +161,7 @@ func TestFileTreeGalleryReadFailureRetryAndIndependentState(t *testing.T) {
 	family := fileTreeFamily{}
 	d := family.form(2, false)
 	preview := family.form(2, true)
-	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 2, d) }, 500, 400)
+	tt := newGalleryTester(t, func() { renderFileTree(2, d) }, 500, 400)
 	if err := tt.Click("remote-docs"); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +185,7 @@ func TestFileTreeGalleryReadFailureRetryAndIndependentState(t *testing.T) {
 func TestFileTreeUsageFollowsConfiguration(t *testing.T) {
 	d := newFileTreeDemo(5)
 	first := fileTreeCode(5, d)
-	d.ReadOnly = true
+	d.ReadOnly.Set(true)
 	next := fileTreeCode(5, d)
 	if !strings.Contains(first, "ReadOnly: false") || !strings.Contains(next, "ReadOnly: true") || !strings.Contains(next, "Action:") {
 		t.Fatal("usage did not follow the displayed form")
@@ -196,7 +197,7 @@ func TestFileTreeRevealSettingUsesContentWidth(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/FileTree-05")
-	tt := ui.NewTester(s.View, 1440, 900)
+	tt := newGalleryTester(t, s.View, 1440, 900)
 	r, ok := tt.Find("定位 accessibility.md")
 	if !ok || r.W > 300 {
 		t.Fatalf("compact reveal action stretched across settings: %v", r)
@@ -204,7 +205,7 @@ func TestFileTreeRevealSettingUsesContentWidth(t *testing.T) {
 	if err := tt.Click("定位 accessibility.md"); err != nil {
 		t.Fatal(err)
 	}
-	if d := s.FileTrees.Forms[3]; d.Tree.Selected != "accessibility.md" || d.Last != "" {
+	if d := s.FileTrees.Forms[3]; d.Tree.Selected != "accessibility.md" || d.Last.Peek() != "" {
 		t.Fatal("viewing action did not reveal its file or activated it")
 	}
 }
@@ -215,10 +216,11 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%d/%d/%t", index, width, dark), func(t *testing.T) {
 					d := newFileTreeDemo(index)
-					tt := ui.NewTester(func(c *ui.Context) {
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(dark))
-						renderFileTree(c, index, d)
-					}, width, 460)
+						renderFileTree(index, d)
+					}, float32(width), 460)
 					name := "view.tsx"
 					if index == 7 {
 						tt.Click("component_0001.go")
@@ -259,9 +261,15 @@ func TestFileTreeVisualScrollEdges(t *testing.T) {
 func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 	d := newFileTreeDemo(8)
 	initial := fileTreeCode(8, d)
-	d.Comfortable, d.NoGuides, d.FollowActive, d.ClickToggle = true, true, true, false
-	d.IconTint = theme.TintPercent(0)
-	d.SortNames, d.HideIgnored, d.HideDotFiles, d.ReadOnly = false, true, true, true
+	d.Comfortable.Set(true)
+	d.NoGuides.Set(true)
+	d.FollowActive.Set(true)
+	d.ClickToggle.Set(false)
+	d.IconTint.Set(theme.TintPercent(0))
+	d.SortNames.Set(false)
+	d.HideIgnored.Set(true)
+	d.HideDotFiles.Set(true)
+	d.ReadOnly.Set(true)
 	code := fileTreeCode(8, d)
 	for _, want := range []string{"FileTreeDensityComfortable", "FileTreeSortHost", "FileTreeFolderClickSelectOnly", "HideGuides: true", "IconTint: theme.TintPercent(0)", "AutoReveal: true", "HideIgnored: true", "HideDotFiles: true", "ReadOnly: true", "Height: 416"} {
 		if !strings.Contains(code, want) {
@@ -275,7 +283,7 @@ func TestFileTreeExplorerSettingsUpdateMatchingUsage(t *testing.T) {
 
 func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) {
 	d := newFileTreeDemo(2)
-	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 2, d) }, 500, 500)
+	tt := newGalleryTester(t, func() { renderFileTree(2, d) }, 500, 500)
 	for _, label := range []string{"remote-docs", "partial-docs"} {
 		if err := tt.Click(label); err != nil {
 			t.Fatal(err)
@@ -290,24 +298,41 @@ func TestFileTreeGalleryConcurrentReadsAndRefreshRetainRenameUndo(t *testing.T) 
 		t.Fatal("independent read results did not settle")
 	}
 	d = newFileTreeDemo(8)
-	tt = ui.NewTester(func(c *ui.Context) { renderFileTree(c, 8, d) }, 500, 600)
-	tt.Click("basic-probes.test.mjs")
+	tt = newGalleryTester(t, func() { renderFileTree(8, d) }, 500, 600)
+	mustClick(t, tt, "basic-probes.test.mjs")
 	tt.Key(0, ui.KeyF2)
 	tt.Type("draft")
+	checkDraft := func() {
+		t.Helper()
+		if editor, ok := tt.AccessByRole(ui.RoleTextField, "名称"); !ok || editor.Offscreen || editor.Value != "draft.mjs" {
+			t.Fatalf("unexpected rename draft: %+v", editor)
+		}
+	}
+	checkDraft()
 	if err := tt.Click("刷新文件"); err != nil {
 		t.Fatal(err)
 	}
+	if d.RefreshDue.Peek().IsZero() {
+		t.Fatal("refresh was never scheduled")
+	}
 	tt.Advance(time.Second)
-	if !d.RefreshDue.IsZero() {
+	if d.Last.Peek() != fileTreeCopy("", "Refreshed") {
+		t.Fatal("refresh result was not published")
+	}
+	if !d.RefreshDue.Peek().IsZero() {
 		t.Fatal("refresh remained pending")
 	}
-	tt.Click("名称")
+	checkDraft()
+	mustClick(t, tt, "名称")
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	tt.Key(0, ui.KeyEnter)
 	if got := d.Tree.Nodes[0].Children[0].Name; got != "basic-probes.test.mjs" {
 		t.Fatalf("refresh discarded native name undo: %s", got)
 	}
-	if d.Tree.Ref.Source != "memory" || d.Active == (filetree.Item{}) {
+	if want := "rename · " + d.Tree.Nodes[0].Children[0].Path; d.Last.Peek() != want {
+		t.Fatalf("undo did not submit the restored name: got %q, want %q", d.Last.Peek(), want)
+	}
+	if d.Tree.Ref.Source != "memory" || d.Active.Peek() == (filetree.Item{}) {
 		t.Fatal("demo changed its original source or active document")
 	}
 }
@@ -317,7 +342,7 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=FileTree-07")
-	tt := ui.NewTester(s.View, 1440, 1000)
+	tt := newGalleryTester(t, s.View, 1440, 1000)
 	if err := tt.Click("theme.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -348,14 +373,14 @@ func TestFileTreeCatalogRenameUndoSurvivesDetailVisit(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	tt.Key(0, ui.KeyEnter)
 	d := s.FileTrees.Previews[5]
-	if got := d.Tree.Nodes[0].Children[0].Name; got != "theme.go" || d.Last != "rename · /workspace/mila-ui/src/theme.go" {
-		t.Fatalf("catalog visit discarded native rename undo: %s; result=%s", got, d.Last)
+	if got := d.Tree.Nodes[0].Children[0].Name; got != "theme.go" || d.Last.Peek() != "rename · /workspace/mila-ui/src/theme.go" {
+		t.Fatalf("catalog visit discarded native rename undo: %s; result=%s", got, d.Last.Peek())
 	}
 }
 
 func TestFileTreeGalleryMoveRejectsNameCollision(t *testing.T) {
 	d := newFileTreeDemo(5)
-	tt := ui.NewTester(func(c *ui.Context) { renderFileTree(c, 5, d) }, 500, 500)
+	tt := newGalleryTester(t, func() { renderFileTree(5, d) }, 500, 500)
 	if err := tt.Click("theme.go"); err != nil {
 		t.Fatal(err)
 	}
@@ -370,10 +395,10 @@ func TestFileTreeGalleryMoveRejectsNameCollision(t *testing.T) {
 	}
 	x, y := moving.X+80, moving.Y+moving.H/2
 	tx, ty := target.X+80, target.Y+target.H/2
-	tt.Press(x, y)
-	tt.Move(x+8, y)
-	tt.Move(tx, ty)
-	tt.Release(tx, ty)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
+	tt.MoveTo(ui.Point{X: x + 8, Y: y})
+	tt.MoveTo(ui.Point{X: tx, Y: ty})
+	tt.Release(ui.Point{X: tx, Y: ty})
 	if got := d.Tree.Nodes[0].Children[0].Path; got != "/workspace/mila-ui/src/logo.svg" {
 		t.Fatalf("collision moved the source: %q", got)
 	}
@@ -382,5 +407,117 @@ func TestFileTreeGalleryMoveRejectsNameCollision(t *testing.T) {
 	}
 	if !tt.HasText("已存在同名文件。") {
 		t.Fatal("move did not surface the host rejection")
+	}
+}
+
+func TestFileTreeHiddenReadAndSeparateViews(t *testing.T) {
+	for _, reduced := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reduced=%t", reduced), func(t *testing.T) {
+			opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduced}}
+			var family fileTreeFamily
+			d := family.form(2, false)
+			preview := family.form(2, true)
+			module := family.module(2)
+			tt := newGalleryTester(t, func() { renderFileTree(2, d) }, 500, 460, opts)
+			card := newGalleryTester(t, func() { renderFileTree(2, preview) }, 500, 460, opts)
+			stage := newGalleryTester(t, func() { renderFileTree(2, module) }, 500, 460, opts)
+			mustClick(t, tt, "remote-docs")
+			tt.Key(0, ui.KeyRight)
+			if len(d.Reads) != 1 || tt.Timers() == 0 {
+				t.Fatal("directory read did not start")
+			}
+			tt.SetWindowHidden(true)
+			if tt.Timers() != 0 {
+				t.Fatalf("hidden tree kept %d timers", tt.Timers())
+			}
+			tt.Advance(time.Second)
+			if len(d.Reads) != 1 {
+				t.Fatal("hidden tree applied pending data")
+			}
+			tt.SetWindowHidden(false)
+			tt.Frame()
+			const failure = "模拟连接失败；可重试。"
+			if !tt.HasText(failure) || len(d.Reads) != 0 {
+				t.Fatal("read did not resume at the original deadline")
+			}
+			if card.HasText(failure) || stage.HasText(failure) || preview.Tree.Nodes[1].Expanded || module.Tree.Nodes[1].Expanded {
+				t.Fatal("read or disclosure leaked across file trees")
+			}
+		})
+	}
+}
+
+func TestFileTreeLargeSelectionStaysInWindow(t *testing.T) {
+	d := newFileTreeDemo(7)
+	tt := newGalleryTester(t, func() { renderFileTree(7, d) }, 620, 460)
+	mustClick(t, tt, "component_0001.go")
+	tt.Key(0, ui.KeyEnd)
+	tt.Advance(time.Second)
+	before := tt.Stats()
+	name := "component_5000.go"
+	if d.Tree.SelectedValue() != name || !tt.HasText(name) {
+		t.Fatal("last file was not selected and revealed")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTree, name)
+	d.NoGuides.Set(true)
+	d.IconTint.Set(theme.TintPercent(0))
+	tt.Frame()
+	if d.Tree.SelectedValue() != name || !tt.HasText(name) {
+		t.Fatal("appearance change reset the scrolled selection")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTree, name)
+	tt.Key(0, ui.KeyUp)
+	tt.Advance(time.Second)
+	if d.Tree.SelectedValue() != "component_4999.go" || !tt.HasText("component_4999.go") {
+		t.Fatal("lost keyboard position after a presentation update")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTree, "component_4999.go")
+	if made := tt.Stats().Made - before.Made; made >= len(d.Tree.Nodes) {
+		t.Fatalf("one selection change materialized %d nodes", made)
+	}
+	if tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatal("idle large tree continued scheduling work")
+	}
+}
+
+func TestFileTreeRemovedSubtreeReleasesSourceSlot(t *testing.T) {
+	for _, action := range []string{"delete", "move"} {
+		t.Run(action, func(t *testing.T) {
+			d := newFileTreeDemo(5)
+			parent := d.Tree.Nodes[0]
+			branch := &filetree.FileNode{ID: "nested", Name: "nested", Directory: true, Loaded: true, Path: parent.Path + "/nested"}
+			child := &filetree.FileNode{ID: "leaf", Name: "leaf", Path: branch.Path + "/leaf"}
+			branch.Children = []*filetree.FileNode{child}
+			parent.Children = append(parent.Children, branch)
+			storage := parent.Children
+			tt := newGalleryTester(t, func() { renderFileTree(5, d) }, 620, 520)
+			if action == "delete" {
+				mustClick(t, tt, "nested")
+				mustClick(t, tt, "文件操作")
+				mustClick(t, tt, "删除…")
+			} else {
+				src, ok := tt.Find("nested")
+				dst, found := tt.Find("assets")
+				if !ok || !found {
+					t.Fatal("missing folder drag endpoints")
+				}
+				from := ui.Point{X: src.X + 80, Y: src.Y + src.H/2}
+				to := ui.Point{X: dst.X + 80, Y: dst.Y + dst.H/2}
+				tt.Press(from, 0)
+				tt.MoveTo(ui.Point{X: from.X + 8, Y: from.Y})
+				tt.MoveTo(to)
+				tt.Release(to)
+				target := d.Tree.Nodes[2]
+				if !slices.Contains(target.Children, branch) || len(branch.Children) != 1 || branch.Children[0] != child || child.Path != target.Path+"/nested/leaf" {
+					t.Fatal("move lost the original subtree or child path")
+				}
+			}
+			if !strings.HasPrefix(d.Last.Peek(), action+" · ") || len(parent.Children) != len(storage)-1 {
+				t.Fatalf("folder operation was not applied: %q", d.Last.Peek())
+			}
+			if storage[len(storage)-1] != nil {
+				t.Fatal("vacated slot still references the removed subtree")
+			}
+		})
 	}
 }

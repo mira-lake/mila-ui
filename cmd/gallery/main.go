@@ -68,15 +68,19 @@ func main() {
 			window.SetTitle(gallery.WindowTitle(language))
 		})
 		s.ConfigureHost(func(fn func()) { window.Update(fn) })
+		maximized := ui.NewSignal(window.IsMaximized())
 		s.ConfigureWindowControls(gallery.WindowControls{
 			CanMinimize:    window.IsMinimizable,
 			Minimize:       window.Minimize,
 			CanMaximize:    window.IsMaximizable,
 			ToggleMaximize: window.ToggleMaximize,
-			IsMaximized:    window.IsMaximized,
+			IsMaximized:    maximized.Get,
 		})
-		offMax := window.OnMaximize(func() { window.Update(func() {}) })
-		offUnmax := window.OnUnmaximize(func() { window.Update(func() {}) })
+		syncMaximized := func() {
+			window.Update(func() { maximized.Set(window.IsMaximized()) })
+		}
+		offMax := window.OnMaximize(syncMaximized)
+		offUnmax := window.OnUnmaximize(syncMaximized)
 		configureFilePicker(s, window)
 		closeNavigation := configureNavigation(s, func(fn func()) { window.Update(fn) })
 		window.OnClosed(func() { offMax(); offUnmax(); closeLocale(); closeNavigation(); s.Close() })

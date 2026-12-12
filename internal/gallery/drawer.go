@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -16,39 +17,49 @@ var drawerIDs = []string{"drawer-right", "drawer-left"}
 func drawerIndex(id string) int { return slices.Index(drawerIDs, id) }
 
 type drawerDemo struct {
-	Open, Saved bool
-	Draft       string
-	Scroll      ui.ScrollState
+	Open, Saved *ui.Signal[bool]
+	Draft       *ui.Signal[string]
+	Scroll      *ui.ScrollState
 }
+
 type drawerFamily struct{ Forms, Modules, Previews [2]drawerDemo }
 
-func renderDrawer(c *ui.Context, index int, d *drawerDemo) {
-	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
-	button.StyleButton(c, ui.Button(c, text("Open")), button.Style{}).OnClick(func() { d.Open = true })
-	if d.Saved {
-		ui.Text(c, text("Saved")).Role(ui.RoleStatus).TextColor(c.Theme().TextMuted)
+func renderDrawer(index int, d *drawerDemo) {
+	if d.Open == nil {
+		d.Open, d.Saved = ui.NewSignal(false), ui.NewSignal(false)
+		d.Draft, d.Scroll = ui.NewSignal(""), ui.NewScrollState()
 	}
-	c.Key(fmt.Sprintf("drawer-form-%d", index))
-	surface.Drawer(c, &d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
-		c.Key("workspace-name")
-		input.SettingRow(c, input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {
-			field := input.Input(c, &d.Draft, input.Options{Label: text("Field")})
-			if d.Scroll.Y == 0 {
+	ui.OnCleanup(func() { d.Open.Set(false) })
+	c := ui.Current()
+	text := func(key string) string { return galleryText(c.Locale(), "drawer"+key) }
+	button.StyleButton(ui.Button(text("Open")), button.Style{}).OnClick(func() { d.Open.Set(true) })
+
+	ui.Show(d.Saved.Get, func() {
+		ui.Text(text("Saved")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
+	})
+
+	surface.Drawer(d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
+		input.SettingRow(input.FieldOptions{Label: text("Field"), Stacked: true}, func() ui.Element {
+			field := input.Input(d.Draft, input.Options{Label: text("Field")})
+			if ui.Untrack(d.Scroll.Y) == 0 {
 				field.AutoFocus()
 			}
-			return field
+			return field.Element
 		})
 		for i := range 14 {
-			c.Key(i)
-			ui.Column(c).Gap(6).Children(func() {
-				ui.Text(c, fmt.Sprintf("%02d · %s", i+1, text("Section"))).FontWeight(500)
-				ui.Text(c, text("Paragraph")).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+			ui.Column().Style(style.Gap(6)).Children(func() {
+				ui.Textf("%02d · %s", i+1, text("Section")).Style(style.FontWeight(500))
+				ui.Text(text("Paragraph")).Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
 			})
 		}
 	}, func() {
-		button.StyleButton(c, ui.Button(c, text("Save")), button.Style{Variant: button.Primary}).OnClick(func() { d.Saved = true; d.Open = false })
-	}, &d.Scroll)
+		button.StyleButton(ui.Button(text("Save")), button.Style{Variant: button.Primary}).OnClick(func() {
+			d.Saved.Set(true)
+			d.Open.Set(false)
+		})
+	}, d.Scroll)
 }
+
 func (s *State) drawerSections(index int) documentDetail {
 	d := &s.Drawers.Forms[index]
 	if s.Browser.ModuleStageOnly {
@@ -59,18 +70,19 @@ func (s *State) drawerSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   title,
-			Preview: func(c *ui.Context, _ float32) { renderDrawer(c, index, d) },
+			Preview: func(_ float32) { renderDrawer(index, d) },
 		}},
 		Code: drawerSource(index),
 	}
 }
+
 func drawerCatalogEntry(index int) CatalogEntry {
 	id := drawerIDs[index]
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
 	name := galleryText("zh-Hans", key+"_name")
 	return CatalogEntry{Index: 623 + index, ID: id, Name: name, ShortName: name, Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "抽屉", Category: "布局与容器", Topic: "drawer", Guide: "drawer", sourceFile: "drawer.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		sections: func(s *State) documentDetail { return s.drawerSections(index) }, render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.drawerSections(index), size.ContentWidth)
+		sections: func(s *State) documentDetail { return s.drawerSections(index) }, render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.drawerSections(index), size.ContentWidth)
 		}}
 }
 
@@ -83,6 +95,7 @@ func buildDrawerSource(side string) string {
 
 import (
  "fmt"
+ "github.com/egoist/mygo/style"
  "github.com/egoist/mygo/ui"
  "github.com/mira-lake/mila-ui/ui/button"
  "github.com/mira-lake/mila-ui/ui/input"
@@ -90,33 +103,37 @@ import (
 )
 
 type model struct {
- Open, Saved bool
- Draft string
- Scroll ui.ScrollState
+ Open, Saved *ui.Signal[bool]
+ Draft *ui.Signal[string]
+ Scroll *ui.ScrollState
 }
 
-func (m *model) View(c *ui.Context) {
- button.StyleButton(c, ui.Button(c, "Open panel"), button.Style{}).OnClick(func() { m.Open = true })
- if m.Saved { ui.Text(c, "Preferences saved").Role(ui.RoleStatus) }
- c.Key("preferences")
- surface.Drawer(c, &m.Open, surface.DrawerOptions{
+func (m *model) View() {
+ if m.Open == nil {
+  m.Open, m.Saved = ui.NewSignal(false), ui.NewSignal(false)
+  m.Draft, m.Scroll = ui.NewSignal(""), ui.NewScrollState()
+ }
+ button.StyleButton(ui.Button("Open panel"), button.Style{}).OnClick(func() { m.Open.Set(true) })
+ ui.Show(m.Saved.Get, func() { ui.Text("Preferences saved").Role(ui.RoleStatus) })
+
+ surface.Drawer(m.Open, surface.DrawerOptions{
   Title: "Reading preferences", Description: "Prepare a comfortable workspace for your next reading session.", Side: surface.%s,
  }, func() {
-  input.SettingRow(c, input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
-   field := input.Input(c, &m.Draft, input.Options{Label: "Workspace name"})
-   if m.Scroll.Y == 0 { field.AutoFocus() }
-   return field
+  input.SettingRow(input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
+   field := input.Input(m.Draft, input.Options{Label: "Workspace name"})
+   if ui.Untrack(m.Scroll.Y) == 0 { field.AutoFocus() }
+   return field.Element
   })
   for i := range 14 {
-   c.Key(i)
-   ui.Column(c).Gap(6).Children(func() {
-    ui.Text(c, fmt.Sprintf("%%02d · Reading and organization", i+1)).FontWeight(500)
-    ui.Text(c, "Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").TextColor(c.Theme().TextMuted).LineHeight(1.6)
+
+   ui.Column().Style(style.Gap(6)).Children(func() {
+    ui.Text(fmt.Sprintf("%%02d · Reading and organization", i+1)).Style(style.FontWeight(500))
+    ui.Text("Keep related materials in a workspace, with a clear title and source for each note. Arrange reading by topic and return to where you left off.").Style(style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
    })
   }
  }, func() {
-  button.StyleButton(c, ui.Button(c, "Save preferences"), button.Style{Variant: button.Primary}).OnClick(func() { m.Saved = true; m.Open = false })
- }, &m.Scroll)
+  button.StyleButton(ui.Button("Save preferences"), button.Style{Variant: button.Primary}).OnClick(func() { m.Saved.Set(true); m.Open.Set(false) })
+ }, m.Scroll)
 }
 `, side)
 }

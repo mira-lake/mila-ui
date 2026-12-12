@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	style "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -26,10 +27,19 @@ type workingRoundMetricsCodeKey struct {
 }
 
 type workingRoundMetricsDemo struct {
-	Scenario  int
+	Scenario  *ui.Signal[int]
 	ForkCount int
-	Feedback  string
+	Feedback  *ui.Signal[int]
 	code      exampleCodeCache[workingRoundMetricsCodeKey]
+}
+
+func (d *workingRoundMetricsDemo) init() {
+	if d.Scenario == nil {
+		d.Scenario = ui.NewSignal(roundScenarioNormal)
+	}
+	if d.Feedback == nil {
+		d.Feedback = ui.NewSignal(0)
+	}
 }
 
 func roundMetricsCopy(locale, key string) string {
@@ -37,6 +47,7 @@ func roundMetricsCopy(locale, key string) string {
 }
 
 func (d *workingRoundMetricsDemo) snapshot(locale string) working.MetricsSnapshot {
+	d.init()
 	ref := working.MetricsRef{Session: "demo-session", Thread: "demo-thread", Round: "4", Window: "demo-round"}
 	hit := working.Metric{
 		ID: "hit", Label: workCopy(locale, "Metric6"),
@@ -45,7 +56,7 @@ func (d *workingRoundMetricsDemo) snapshot(locale string) working.MetricsSnapsho
 	}
 	modelValue := "Sol"
 	readValue, readCompact := "19,200", "19.2k"
-	switch d.Scenario {
+	switch d.Scenario.Get() {
 	case roundScenarioWarning:
 		hit.Value, hit.Compact = "18.2", "18.2"
 		hit.Tone = working.MetricToneWarning
@@ -87,66 +98,64 @@ func (d *workingRoundMetricsDemo) snapshot(locale string) working.MetricsSnapsho
 	}
 }
 
-func renderWorkingRoundMetrics(c *ui.Context, d *workingRoundMetricsDemo, compactPreview bool) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	snap := d.snapshot(locale)
-	maxW := float32(780)
-	wrap := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
+func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) {
+	d.init()
+	locale := ui.Current().Locale()
+	tok := theme.TokensOf()
+	wrap := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl))
 	if !compactPreview {
-		wrap.MaxWidth(maxW)
+		wrap.Style(style.MaxWidth(780))
 	}
 	wrap.Children(func() {
+		lead, body := roundMetricsCopy(locale, "ReplyLead"), roundMetricsCopy(locale, "ReplyBody")
 		if !compactPreview {
-			ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, roundMetricsCopy(locale, "ReplyLead")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary)
-				ui.Text(c, roundMetricsCopy(locale, "ReplyBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Secondary)
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+				size := style.FontSize(func() float32 { return tok.Get().Typography.Body })
+				ui.Text(lead).Style(size, style.LineHeight(1.6), style.TextColor(func() style.Color { return tok.Get().Text.Primary }))
+				ui.Text(body).Style(size, style.LineHeight(1.6), style.TextColor(func() style.Color { return tok.Get().Text.Secondary }))
 			})
 		}
-		replyText := roundMetricsCopy(locale, "ReplyLead") + "\n" + roundMetricsCopy(locale, "ReplyBody")
-		working.RoundMetrics(c, working.MetricsOptions{
-			Snapshot: snap,
-			Slot:     snap.Ref,
-			Actions: func() {
-				copyLabel := roundMetricsCopy(locale, "ActionCopy")
-				forkLabel := roundMetricsCopy(locale, "ActionFork")
-				style := button.Style{Size: button.Small, Variant: button.Quiet}
-				c.Key("round-copy")
-				button.CopyButton(c, copyLabel, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true})
-				c.Key("round-fork")
-				button.ExpandingIconButton(c, forkLabel, icons.GitFork(), style).OnClick(func() {
-					d.ForkCount++
-					d.Feedback = fmt.Sprintf("%s (#%d)", roundMetricsCopy(locale, "FeedbackForked"), d.ForkCount)
-				})
-			},
+		actions := func() {
+			copyLabel := roundMetricsCopy(locale, "ActionCopy")
+			forkLabel := roundMetricsCopy(locale, "ActionFork")
+			look := button.Style{Size: button.Small, Variant: button.Quiet}
+			button.CopyButton(copyLabel, lead+"\n"+body, button.CopyButtonOptions{Style: look, ExpandLabel: true}).Key("round-copy")
+			button.ExpandingIconButton(forkLabel, icons.GitFork(), look).Key("round-fork").OnClick(func() {
+				d.ForkCount++
+				d.Feedback.Set(d.ForkCount)
+			})
+		}
+		working.RoundMetrics(func() working.MetricsOptions {
+			snap := d.snapshot(locale)
+			return working.MetricsOptions{Snapshot: snap, Slot: snap.Ref, Actions: actions}
 		})
-		if !compactPreview && d.Feedback != "" {
-			ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+		if !compactPreview {
+			ui.Show(func() bool { return d.Feedback.Get() != 0 }, func() {
+				ui.Text(func() string {
+					return fmt.Sprintf("%s (#%d)", roundMetricsCopy(locale, "FeedbackForked"), d.Feedback.Get())
+				}).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Muted })).Role(ui.RoleStatus)
+			})
 		}
 	})
 }
 
-func (d *workingRoundMetricsDemo) settings(c *ui.Context) {
-	locale := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-		workingSettingGroup(c, roundMetricsCopy(locale, "ScenarioSettings"), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				scenarios := []struct {
-					id  int
-					key string
-				}{
-					{roundScenarioNormal, "ScenarioNormal"},
-					{roundScenarioWarning, "ScenarioWarning"},
-					{roundScenarioDanger, "ScenarioDanger"},
-					{roundScenarioUnknown, "ScenarioUnknown"},
+func (d *workingRoundMetricsDemo) settings() {
+	d.init()
+	locale := ui.Current().Locale()
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		workingSettingGroup(roundMetricsCopy(locale, "ScenarioSettings"), func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+				scenarios := [...]string{
+					roundScenarioNormal:  "ScenarioNormal",
+					roundScenarioWarning: "ScenarioWarning",
+					roundScenarioDanger:  "ScenarioDanger",
+					roundScenarioUnknown: "ScenarioUnknown",
 				}
-				for _, sc := range scenarios {
-					c.Key(sc.key)
-					id := sc.id
-					workingChoice(c, roundMetricsCopy(locale, sc.key), d.Scenario == id, func() {
-						d.Scenario = id
-						d.Feedback = ""
-					})
+				for id, key := range scenarios {
+					workingChoice(roundMetricsCopy(locale, key), func() bool { return d.Scenario.Get() == id }, func() {
+						d.Scenario.Set(id)
+						d.Feedback.Set(0)
+					}).Key(key)
 				}
 			})
 		})
@@ -154,16 +163,17 @@ func (d *workingRoundMetricsDemo) settings(c *ui.Context) {
 }
 
 func (d *workingRoundMetricsDemo) source(locale string) string {
-	return d.code.get(workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario}, func() string {
+	d.init()
+	return d.code.get(workingRoundMetricsCodeKey{Language: locale, Scenario: d.Scenario.Get()}, func() string {
 		snap := d.snapshot(locale)
 		var b strings.Builder
 		b.WriteString("ref := working.MetricsRef{Session: \"s\", Thread: \"t\", Round: \"4\", Window: \"w\"}\n")
 		b.WriteString("snapshot := working.MetricsSnapshot{\n")
-		fmt.Fprintf(&b, "    Ref: ref, Terminal: true, Outcome: %q,\n", snap.Outcome)
+		fmt.Fprintf(&b, "    Ref: ref, Terminal: true, Outcome: %q,\n    Source: %q, Coverage: %q, Observed: %q,\n", snap.Outcome, snap.Source, snap.Coverage, snap.Observed)
 		b.WriteString("    Metrics: []working.Metric{\n")
 		toneNames := [...]string{"working.MetricToneDefault", "working.MetricToneWarning", "working.MetricToneDanger", "working.MetricTonePositive"}
 		for _, m := range snap.Metrics {
-			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t", m.ID, m.Label, m.Value, m.Compact, m.Unit, m.Known)
+			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Group: %q", m.ID, m.Label, m.Value, m.Compact, m.Unit, m.Known, m.Group)
 			if m.Missing != "" {
 				fmt.Fprintf(&b, ", Missing: %q", m.Missing)
 			}
@@ -176,14 +186,18 @@ func (d *workingRoundMetricsDemo) source(locale string) string {
 			b.WriteString("},\n")
 		}
 		b.WriteString("    },\n}\n\n")
-		b.WriteString("working.RoundMetrics(c, working.MetricsOptions{\n")
+		fmt.Fprintf(&b, "replyText := %q\n", roundMetricsCopy(locale, "ReplyLead")+"\n"+roundMetricsCopy(locale, "ReplyBody"))
+		b.WriteString("forks := ui.NewSignal(0)\n")
+		b.WriteString("working.RoundMetrics(working.MetricsOptions{\n")
 		b.WriteString("    Snapshot: snapshot,\n")
 		b.WriteString("    Slot:     ref,\n")
 		b.WriteString("    Actions: func() {\n")
 		b.WriteString("        style := button.Style{Size: button.Small, Variant: button.Quiet}\n")
-		fmt.Fprintf(&b, "        c.Key(\"round-copy\")\n        button.CopyButton(c, %q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true})\n", roundMetricsCopy(locale, "ActionCopy"))
-		fmt.Fprintf(&b, "        c.Key(\"round-fork\")\n        button.ExpandingIconButton(c, %q, icons.GitFork(), style)\n", roundMetricsCopy(locale, "ActionFork"))
-		b.WriteString("    },\n})")
+		fmt.Fprintf(&b, "        button.CopyButton(%q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true}).Key(\"round-copy\")\n", roundMetricsCopy(locale, "ActionCopy"))
+		fmt.Fprintf(&b, "        button.ExpandingIconButton(%q, icons.GitFork(), style).Key(\"round-fork\").OnClick(func() {\n", roundMetricsCopy(locale, "ActionFork"))
+		b.WriteString("            forks.Update(func(n int) int { return n + 1 })\n        })\n    },\n})\n")
+		b.WriteString("ui.Show(func() bool { return forks.Get() > 0 }, func() {\n")
+		fmt.Fprintf(&b, "    ui.Textf(\"%%s (#%%d)\", %q, forks).Role(ui.RoleStatus)\n})", roundMetricsCopy(locale, "FeedbackForked"))
 		return b.String()
 	})
 }
@@ -197,14 +211,14 @@ func (s *State) workingRoundMetricsSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: roundMetricsCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderWorkingRoundMetrics(c, d, false)
+			Preview: func(_ float32) {
+				renderWorkingRoundMetrics(d, false)
 			},
-			Settings: func(c *ui.Context) {
-				d.settings(c)
+			Settings: func() {
+				d.settings()
 			},
 		}},
-		Code: d.source(s.locale),
+		BuildCode: func() string { return d.source(s.locale) },
 	}
 }
 
@@ -225,8 +239,8 @@ func workingRoundMetricsCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.workingRoundMetricsSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.workingRoundMetricsSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.workingRoundMetricsSections() },
 	}

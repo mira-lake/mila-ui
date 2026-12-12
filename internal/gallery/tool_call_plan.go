@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 )
@@ -84,7 +85,8 @@ func (p toolPlanSteps) summary(locale string, previous toolPlanSteps) string {
 	return count + " · " + galleryText(locale, caption) + " · " + title
 }
 
-func (p toolPlanSteps) render(c *ui.Context) {
+func (p toolPlanSteps) render() {
+	c := ui.Current()
 	for _, step := range p {
 		mark, label := icons.Circle(), "callTaskPending"
 		switch step.Status {
@@ -96,9 +98,9 @@ func (p toolPlanSteps) render(c *ui.Context) {
 		default:
 			mark, label = icons.CircleHelp(), "callStateUnknown"
 		}
-		ui.Row(c).FillWidth().MinWidth(0).Gap(6).AlignItems(ui.Start).Label(step.Text + " · " + galleryText(c.Locale(), label)).Children(func() {
-			ui.Icon(c, mark).Size(13, 13).Shrink(0).Margin(2, 0, 0).TextColor(c.Theme().TextMuted).AccessHidden(true)
-			ui.Text(c, step.Text).FontSize(13).MinWidth(0)
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Label(step.Text + " · " + galleryText(c.Locale(), label)).Children(func() {
+			ui.Icon(mark).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(s.Palette.TextMuted)).Style(s.Margin(2, 0, 0, 0)).AccessHidden(true)
+			ui.Text(step.Text).Style(s.FontSize(13), s.MinWidth(0))
 		})
 	}
 }

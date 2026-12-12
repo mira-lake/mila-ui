@@ -13,7 +13,7 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Button-01")
 
-	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
@@ -85,12 +85,46 @@ func TestBrowserWorkbenchShowcaseFullscreenRouteAndLazyMount(t *testing.T) {
 	defer s2.Close()
 	s2.ComponentsOnly = false
 	s2.RestoreBrowserLocation("#showcase/workbench")
-	tt2 := ui.NewTesterWith(s2.View, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt2 := newGalleryTester(t, s2.View, 1280, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt2.SetLocale("zh-Hans")
 	tt2.Frame()
 	if _, ok := tt2.Find("关闭"); !ok {
 		t.Fatal("ComponentsOnly=false failed to render fullscreen workbench route")
 	}
+}
+
+func TestBrowserWorkbenchAppearancePreviewTracksCenterWidth(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#showcase/workbench")
+	tt := newGalleryTester(t, s.View, 1100, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Key(ui.Ctrl, ui.KeyComma)
+	tt.Frame()
+	tt.Frame()
+	clickTextCenter(t, tt, "Appearance & Display")
+	clickNodeCenter(t, tt, ui.RoleButton, "Show")
+
+	check := func(stacked bool) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		nav, hasNav := tt.Find("Workspace")
+		tool, hasTool := tt.Find("Inspect tokens")
+		if !hasNav || !hasTool || !s.appearanceSettings.PreviewExpanded.Peek() {
+			t.Fatalf("preview not visible, nav=%v tool=%v", hasNav, hasTool)
+		}
+		if stacked && tool.Y <= nav.Y+nav.H || !stacked && tool.X <= nav.X+nav.W {
+			t.Fatalf("stacked=%v, sidebar=%+v tool=%+v", stacked, nav, tool)
+		}
+	}
+	check(true)
+	tt.Resize(1920, 1080)
+	check(false)
+	tt.Resize(1100, 1080)
+	check(true)
 }
 
 func TestBrowserWorkbenchPausesPlaybackAndIsolatesGalleryToasts(t *testing.T) {
@@ -100,7 +134,7 @@ func TestBrowserWorkbenchPausesPlaybackAndIsolatesGalleryToasts(t *testing.T) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/ToolCall-04")
 
-		tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+		tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 		tt.SetLocale("zh-Hans")
 		tt.Advance(200 * time.Millisecond)
 		if s.toolCall.story.elapsed <= 0 {
@@ -136,7 +170,7 @@ func TestBrowserWorkbenchPausesPlaybackAndIsolatesGalleryToasts(t *testing.T) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Notification-01")
 
-		tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+		tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 		mustClick(t, tt, noticeCopy("zh-Hans", "Open"))
@@ -182,7 +216,7 @@ func TestBrowserWorkbenchPlatformHistoryRoundTripPreservesReturnAnchor(t *testin
 		s.RestoreBrowserHistory(history[at])
 	})
 
-	tt := ui.NewTesterWith(s.View, 1440, 900, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1440, 900, reducedMotionTesterOptions)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 

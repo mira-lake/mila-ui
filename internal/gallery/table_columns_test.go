@@ -6,16 +6,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 	d := (&tableFamily{}).columnsDemo(false, false)
-	d.Reduced = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Padding(12).Children(func() { renderTable(c, d, false) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderTable(d, false) })
 	}, 1100, 560)
 	mustClick(t, tt, "选择 Aurora redesign")
 	mustClick(t, tt, "评分")
@@ -25,23 +27,23 @@ func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 	}
 	// Native menu owns one edit. Pointer activation must keep the menu open.
 	tableColumnCheckClick(t, tt, "负责人")
-	if !d.Hidden["owner"] || !d.ColumnsOpen {
+	if !d.Hidden.Has("owner") || !d.ColumnsOpen.Peek() {
 		t.Fatal("one click did not hide once and stay open")
 	}
 	tt.Key(0, ui.KeySpace)
-	if d.Hidden["owner"] {
+	if d.Hidden.Has("owner") {
 		t.Fatal("Space did not restore once")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if !d.Hidden["owner"] {
+	if !d.Hidden.Has("owner") {
 		t.Fatal("Enter did not hide once")
 	}
 	tableColumnCheckClick(t, tt, "评分")
-	if !d.Hidden["score"] || d.Sort.Column != "score" || d.Rows[0].ID != "cinder" || !d.Selected.Has("aurora") {
+	if !d.Hidden.Has("score") || d.Sort.Peek().Column != "score" || d.Rows[0].ID != "cinder" || !d.Selected.Has("aurora") {
 		t.Fatal("hidden sort or selected IDs changed")
 	}
 	tt.Key(0, ui.KeyEscape)
-	if d.ColumnsOpen {
+	if d.ColumnsOpen.Peek() {
 		t.Fatal("Escape did not close")
 	}
 	if a, ok := tt.AccessByRole(ui.RoleMenuButton, "列"); !ok || !a.Focused {
@@ -62,18 +64,17 @@ func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 	if d.Selected.Len() != 6 {
 		t.Fatal("header selection mapped to a data column")
 	}
-	d.List.Columns.Widths = map[string]float32{"owner": 208}
-	d.List.Columns.Order = []string{"selection", "score", "name", "due", "owner", "status"}
+	d.Layout.Set(ui.TableLayout{Widths: map[string]float32{"owner": 208}, Order: []string{"selection", "score", "name", "due", "owner", "status"}})
 	tt.Frame()
-	order := slices.Clone(d.List.Columns.Order)
+	order := slices.Clone(d.Layout.Peek().Order)
 	mustClick(t, tt, "列")
 	mustClick(t, tt, "恢复默认显示列")
-	if len(d.Hidden) != 0 || d.List.Columns.Widths["owner"] != 208 || !slices.Equal(order, d.List.Columns.Order) || d.Selected.Len() != 6 || d.Sort.Column != "score" {
+	if d.Hidden.Len() != 0 || d.Layout.Peek().Widths["owner"] != 208 || !slices.Equal(order, d.Layout.Peek().Order) || d.Selected.Len() != 6 || d.Sort.Peek().Column != "score" {
 		t.Fatal("default visibility reset unrelated state")
 	}
 	tt.Key(0, ui.KeyEscape)
 	mustClick(t, tt, "恢复原序")
-	if d.Sort.Column != "" || d.Rows[0].ID != "aurora" || d.Selected.Len() != 6 {
+	if d.Sort.Peek().Column != "" || d.Rows[0].ID != "aurora" || d.Selected.Len() != 6 {
 		t.Fatal("cancel sort lost selection/source order")
 	}
 }
@@ -81,9 +82,9 @@ func TestTableColumnsMenuMappingSortSelectionAndDefaults(t *testing.T) {
 func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 	var family tableFamily
 	d := family.columnsDemo(false, false)
-	d.Hidden["owner"] = true
+	d.Hidden.Add("owner")
 	for _, other := range []*tableDemo{family.columnsDemo(true, false), family.columnsDemo(false, true), newTableDemo()} {
-		if other.Hidden["owner"] || other.Selected.Len() != 0 || other.ColumnsOpen {
+		if other.Hidden.Has("owner") || other.Selected.Len() != 0 || other.ColumnsOpen.Peek() {
 			t.Fatal("instance state leaked")
 		}
 	}
@@ -91,7 +92,7 @@ func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Table-02")
-	tt := ui.NewTester(s.View, 1100, 850)
+	tt := newGalleryTester(t, s.View, 1100, 850)
 	if s.Tables.ColumnsForm == nil || !tt.HasText("项目进展") {
 		t.Fatal("form route missing")
 	}
@@ -102,9 +103,10 @@ func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 		t.Fatalf("usage rebuild allocates %v", allocs)
 	}
 	// The constrained gallery menu retains native keyboard reachability.
-	narrow := ui.NewTester(func(c *ui.Context) {
+	narrow := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() { renderTable(c, d, false) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTable(d, false) })
 	}, 390, 540)
 	mustClick(t, narrow, "列")
 	if a, ok := narrow.AccessByRole(ui.RoleMenuItemCheckBox, "负责人"); !ok || a.Checked {
@@ -112,11 +114,11 @@ func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 	}
 	narrow.Key(0, ui.KeyEnd)
 	narrow.Key(0, ui.KeyEnter)
-	if len(d.Hidden) != 0 {
+	if d.Hidden.Len() != 0 {
 		t.Fatal("End/Enter cannot reach restore in narrow menu")
 	}
 	narrow.Key(0, ui.KeyEscape)
-	d.Hidden["owner"] = true
+	d.Hidden.Add("owner")
 	narrow.Frame()
 	narrow.SetLocale("en")
 	mustClick(t, narrow, "Columns")
@@ -124,7 +126,7 @@ func TestTableColumnsIsolationLocaleAndNarrowMenu(t *testing.T) {
 		t.Fatal("locale lost visibility or ID")
 	}
 	narrow.Key(0, ui.KeyEscape)
-	narrow.Scroll(150, 180, 700, 0)
+	narrow.Scroll(ui.Point{X: 150, Y: 180}, 700, 0)
 	if r, ok := narrow.Find("Score"); !ok || r.X < 0 || r.X+r.W > 390 {
 		t.Fatalf("last field unreachable %+v", r)
 	}
@@ -136,7 +138,7 @@ func tableColumnCheckClick(t *testing.T, tt *ui.Tester, label string) {
 	if !ok {
 		t.Fatal("missing check item", label)
 	}
-	tt.ClickAt(a.Bounds.X+a.Bounds.W/2, a.Bounds.Y+a.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
 }
 
 func TestTableColumnsLongCatalogMenu(t *testing.T) {
@@ -145,12 +147,12 @@ func TestTableColumnsLongCatalogMenu(t *testing.T) {
 	for i := 0; i < 28; i++ {
 		catalog = append(catalog, ui.TableColumn{ID: fmt.Sprint(i), Title: fmt.Sprintf("Long operational field %02d with additional detail", i)})
 	}
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(false)); renderColumnMenu(c, d, catalog) }, 390, 540)
+	tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(false)); renderColumnMenu(d, catalog) }, 390, 540)
 	mustClick(t, tt, "列")
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeyUp)
 	tt.Key(0, ui.KeySpace)
-	if !d.Hidden["27"] || !d.ColumnsOpen {
+	if !d.Hidden.Has("27") || !d.ColumnsOpen.Peek() {
 		t.Fatal("last long field unreachable or duplicate toggle")
 	}
 	label := catalog[len(catalog)-1].Title
@@ -162,14 +164,15 @@ func TestTableColumnsLongCatalogMenu(t *testing.T) {
 
 func TestTableColumnsCompactSortCanBeCleared(t *testing.T) {
 	d := (&tableFamily{}).columnsDemo(true, false)
-	d.Sort = ui.SortOrder{Column: "score"}
-	d.Hidden["score"] = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	d.Sort.Set(ui.SortOrder{Column: "score"})
+	d.Hidden.Add("score")
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		ui.Column(c).Fill().Children(func() { renderTable(c, d, true) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderTable(d, true) })
 	}, 390, 400)
 	mustClick(t, tt, "恢复原序")
-	if d.Sort.Column != "" {
+	if d.Sort.Peek().Column != "" {
 		t.Fatal("compact hidden sort cannot be cleared")
 	}
 }

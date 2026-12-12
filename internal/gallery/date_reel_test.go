@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +26,9 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 			t.Fatalf("unexpected taxonomy for %s: %+v", code, e)
 		}
 	}
+}
 
+func TestDateReelDemoInteractions(t *testing.T) {
 	for index := range 4 {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			for _, dark := range []bool{false, true} {
@@ -34,24 +37,25 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						continue
 					}
 					d := &dateReelDemo{}
-					tt := ui.NewTester(func(c *ui.Context) {
+					tt := newGalleryTester(t, func() {
+						c := ui.Current()
 						c.SetTheme(theme.Theme(dark))
-						ui.Column(c).Fill().Background(c.Theme().Background).Padding(20).Children(func() {
-							renderDateReelForm(c, index, d, false)
+						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background), style.Padding(20)).Children(func() {
+							renderDateReelForm(index, d, false)
 						})
-					}, width, 680)
+					}, float32(width), 680)
 					tt.SetLocale(lang)
 
-					before := d.Moment
+					before := d.Moment.Peek()
 					switch index {
 					case 0:
 						mustClick(t, tt, reelCopy(lang, "PresetMonday"))
-						if !d.Moment.Equal(before) {
+						if !d.Moment.Peek().Equal(before) {
 							t.Fatal("preset mutated committed moment before confirm")
 						}
 						mustClick(t, tt, reelCopy(lang, "Confirm0"))
-						if d.Moment.Equal(before) || d.Moment.Minute() != 30 {
-							t.Fatalf("confirm did not commit preset moment: %v", d.Moment)
+						if d.Moment.Peek().Equal(before) || d.Moment.Peek().Minute() != 30 {
+							t.Fatalf("confirm did not commit preset moment: %v", d.Moment.Peek())
 						}
 					case 1:
 						// Jan 31 -> step Month Down to Feb -> clamps to Feb 28 (2026) on Confirm!
@@ -59,20 +63,20 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						mustClick(t, tt, monthLabel)
 						tt.Key(0, ui.KeyDown)
 						mustClick(t, tt, reelCopy(lang, "Confirm1"))
-						if d.Moment.Month() != 2 || d.Moment.Day() != 28 || d.Moment.Hour() != 14 || d.Moment.Minute() != 30 {
-							t.Fatalf("calendar reel clamp/confirm unexpected: %v", d.Moment)
+						if d.Moment.Peek().Month() != 2 || d.Moment.Peek().Day() != 28 || d.Moment.Peek().Hour() != 14 || d.Moment.Peek().Minute() != 30 {
+							t.Fatalf("calendar reel clamp/confirm unexpected: %v", d.Moment.Peek())
 						}
 					case 2, 3:
 						title, preset, confirm := "Title2", "PresetEvening", "Confirm0"
 						if index == 3 {
 							title, preset, confirm = "Title3", "Evening", "Confirm3"
 						}
-						mustClick(t, tt, reelCopy(lang, title))
-						if !d.Field.Open {
-							tt.Key(0, ui.KeyEnter)
-							tt.Frame()
+						trigger, ok := tt.AccessByRole(ui.RolePopUpButton, reelCopy(lang, title))
+						if !ok || trigger.Offscreen {
+							t.Fatal("missing date reel trigger")
 						}
-						if !d.Field.Open {
+						tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
+						if !d.Field.Open() {
 							t.Fatal("DateReelPicker did not open")
 						}
 						confirmRect, ok := tt.Find(reelCopy(lang, confirm))
@@ -91,24 +95,28 @@ func TestDateReelCatalogAndDemos(t *testing.T) {
 						mustClick(t, tt, reelCopy(lang, preset))
 						mustClick(t, tt, reelCopy(lang, confirm))
 						tt.Frame()
-						if d.Field.Open || d.Moment.Hour() != 18 {
-							t.Fatalf("DateReelPicker confirm failed: open=%v moment=%v", d.Field.Open, d.Moment)
+						if d.Field.Open() || d.Moment.Peek().Hour() != 18 {
+							t.Fatalf("DateReelPicker confirm failed: open=%v moment=%v", d.Field.Open(), d.Moment.Peek())
 						}
 					}
 
+					if name, offset := d.Moment.Peek().Zone(); name != "UTC+08" || offset != 8*3600 {
+						t.Fatalf("selection changed time zone: %s (%d)", name, offset)
+					}
 					shot(t, tt, fmt.Sprintf("%s-%s-%s-%s",
 						dateReelCodes[index],
 						lang,
 						map[bool]string{true: "dark", false: "light"}[dark],
 						map[bool]string{true: "narrow", false: "wide"}[width == 390],
 					))
+					tt.Close()
 				}
 			}
 		}
 	}
 }
 
-func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
+func TestDateReelSourceSettings(t *testing.T) {
 	for index := range 4 {
 		d := &dateReelDemo{}
 		orig := d.source(index, "en")
@@ -125,8 +133,8 @@ func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
 
 		// Zero allocations when unchanged, even after interactive state changes.
 		_ = d.source(index, "en")
-		d.Moment = d.Moment.Add(45 * time.Minute)
-		d.Field.Open = true
+		d.Moment.Set(d.Moment.Peek().Add(45 * time.Minute))
+		d.Field.SetOpen(true)
 		if allocs := testing.AllocsPerRun(20, func() {
 			if d.source(index, "en") != orig {
 				t.Fatal("runtime value/open state mutated source")
@@ -136,41 +144,47 @@ func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
 		}
 
 		// Configuration toggles invalidate cache accurately.
-		d.TwentyFour = !d.TwentyFour
+		d.TwentyFour.Set(!d.TwentyFour.Peek())
 		next := d.source(index, "en")
 		if next == orig {
 			t.Fatal("TwentyFour toggle did not invalidate source")
 		}
-		d.MinuteStep = 20
+		d.MinuteStep.Set(20)
 		if !strings.Contains(d.source(index, "en"), "MinuteStep: 20") {
 			t.Fatal("MinuteStep not reflected in source")
 		}
-		d.Disabled = true
+		d.Disabled.Set(true)
 		if !strings.Contains(d.source(index, "en"), "Disabled: true") {
 			t.Fatal("Disabled not reflected in source")
 		}
 	}
+}
 
+func TestDateReelUsageCacheAndIndependentSurfaces(t *testing.T) {
 	// Verify Forms, Modules, and Previews stay isolated.
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/DateReel-03")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	trigger, ok := tt.AccessByRole(ui.RolePopUpButton, reelCopy("zh-Hans", "Title2"))
 	if !ok {
 		t.Fatal("missing DateReel-03 RolePopUpButton trigger")
 	}
-	tt.ClickAt(trigger.Bounds.X+trigger.Bounds.W/2, trigger.Bounds.Y+trigger.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
 	d := s.DateReels.Forms[2]
 	if d == nil {
 		t.Fatal("DateReel-03 form did not mount")
 	}
-	if !d.Field.Open {
-		tt.Key(0, ui.KeyEnter)
-		tt.Frame()
+	if !d.Field.Open() {
+		t.Fatal("pointer click did not open the picker")
 	}
-	if !d.Field.Open || s.DateReels.Modules[2] != nil || s.DateReels.Previews[2] != nil {
+	tt.Key(0, ui.KeyEscape)
+	if d.Field.Open() || !tt.Focused(reelCopy("zh-Hans", "Title2")) {
+		t.Fatal("Escape did not restore trigger focus")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if !d.Field.Open() || s.DateReels.Modules[2] != nil || s.DateReels.Previews[2] != nil {
 		t.Fatal("DateReelPicker instances shared across Form/Module/Preview surfaces")
 	}
 }
@@ -188,10 +202,12 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 			}
 			d := &dateReelDemo{}
 			const canvasW, canvasH = 420, 480
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Background(browserStageSurface(theme.TokensOf(c))).Padding(12).Children(func() {
-					renderDateReelForm(c, index, d, true)
+				tok := theme.TokensOf()
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(func() style.Color { return browserStageSurface(*tok.Get()) }), style.Padding(12)).Children(func() {
+					renderDateReelForm(index, d, true)
 				})
 			}, canvasW, canvasH)
 			tt.SetLocale("en")
@@ -230,13 +246,13 @@ func TestGenerateDateReelBrowserPreviews(t *testing.T) {
 func TestDateReelTimeGalleryCommittedClock(t *testing.T) {
 	var d dateReelDemo
 	d.init(3)
-	d.Moment = demoReelToday().Add(9 * time.Hour)
-	tt := ui.NewTester(func(c *ui.Context) { renderDateReelForm(c, 3, &d, false) }, 390, 680)
+	d.Moment.Set(demoReelToday().Add(9 * time.Hour))
+	tt := newGalleryTester(t, func() { renderDateReelForm(3, &d, false) }, 390, 680)
 	tt.SetLocale("en")
 	if !tt.HasText("Committed moment: 6:00 PM") {
 		t.Fatal("12-hour committed readout should follow the selected clock")
 	}
-	d.TwentyFour = true
+	d.TwentyFour.Set(true)
 	tt.Frame()
 	if !tt.HasText("Committed moment: 18:00") {
 		t.Fatal("24-hour committed readout should follow the selected clock")

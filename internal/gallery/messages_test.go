@@ -17,7 +17,7 @@ func TestEnglishOverviewDefaultCard(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	for _, want := range []string{"Design Foundations", "Aa  Text hierarchy", "Heading / Body / Caption", "Shared colors, typography, spacing, and control sizes."} {
 		if !tt.HasText(want) {
@@ -37,7 +37,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/input-text")
-				tt := ui.NewTester(s.View, width, 844)
+				tt := newGalleryTester(t, s.View, float32(width), 844)
 				mustClick(t, tt, "项目名称")
 				tt.Type("中文 draft")
 				d := inputExampleState(&s.InputFamily.Examples, "plain")
@@ -46,14 +46,14 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 				*open = false
 				route := s.BrowserLocation()
 				tt.SetLocale("en")
-				if !tt.Focused("Project name") || d.Value != "中文 draft" || *open || s.documentState() != doc || s.BrowserLocation() != route {
+				if !tt.Focused("Project name") || d.Value.Peek() != "中文 draft" || *open || s.documentState() != doc || s.BrowserLocation() != route {
 					t.Fatal("translation replaced current editor, draft, disclosure or route")
 				}
 				if !tt.HasText("Plain input") || !tt.HasText("Settings") || !strings.Contains(inputCode("plain", d, "en"), `Label: "Project name"`) {
 					t.Fatal("English page or matching usage not translated")
 				}
 				tt.Key(ui.Ctrl, ui.KeyZ)
-				if d.Value == "中文 draft" {
+				if d.Value.Peek() == "中文 draft" {
 					t.Fatal("translation reset native undo")
 				}
 				wantAppearance := map[bool]string{true: "Moon dark", false: "Moon bright"}[dark]
@@ -62,7 +62,7 @@ func TestEnglishInputPagePreservesDraftFocusUndoAndRoute(t *testing.T) {
 					t.Fatalf("localized toolbar appearance = %+v, want %q", appearance, wantAppearance)
 				}
 				for _, label := range []string{"Language", "Appearance"} {
-					control, ok := tt.Access(label)
+					control, ok := tt.AccessNamed(label)
 					if !ok || control.Bounds.X < 0 || control.Bounds.X+control.Bounds.W > float32(width) || control.Bounds.Y+control.Bounds.H > 56 {
 						t.Fatalf("toolbar clipped %s: %+v", label, control.Bounds)
 					}
@@ -83,7 +83,7 @@ func TestGalleryLanguageActionFallbackAndTranslatedSearch(t *testing.T) {
 	s.RestoreBrowserLocation("#components/input-text")
 	requested := ""
 	s.ConfigureLanguage(func(tag string) { requested = tag })
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	mustClick(t, tt, "语言")
 	mustClick(t, tt, "English")
 	if requested != "en" {
@@ -189,10 +189,11 @@ func TestMoonAppearanceEnglishNamesLocked(t *testing.T) {
 		for _, mode := range []uitheme.AppearanceMode{uitheme.AppearanceLight, uitheme.AppearanceDark} {
 			for _, info := range uitheme.PresetsFor(mode) {
 				var gotAppearance string
-				tt := ui.NewTester(func(c *ui.Context) {
-					gotAppearance = appearance.PresetLabel(c, info)
+				tt := ui.NewTester(func() {
+					gotAppearance = appearance.PresetLabel(info)
 				}, 200, 100)
 				tt.SetLocale(locale)
+				closeGalleryTester(t, tt)
 				gotFoundation := foundationPresetLabel(locale, info)
 				if gotFoundation != gotAppearance {
 					t.Errorf("locale=%s mode=%v preset=%q: foundation=%q != appearance=%q",

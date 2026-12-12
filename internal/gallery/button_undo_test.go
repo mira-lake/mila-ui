@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,10 +25,10 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 				for _, dark := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/%d/%v", id, locale, width, dark), func(t *testing.T) {
 						s := New()
-						defer s.Close()
+						t.Cleanup(s.Close)
 						s.ComponentsOnly, s.Dark = true, dark
 						s.RestoreBrowserLocation("#components/" + id)
-						tt := ui.NewTester(s.View, width, 844)
+						tt := newGalleryTester(t, s.View, float32(width), 844)
 						tt.SetLocale(locale)
 						label := galleryText(locale, "undoArchive")
 						minTarget := float32(36)
@@ -44,7 +46,7 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 							t.Fatal("undo failed")
 						}
 						mustClick(t, tt, label)
-						tt.Move(0, 0)
+						tt.MoveTo(ui.Point{X: 0, Y: 0})
 						tt.Advance(1250 * time.Millisecond)
 						if dir := os.Getenv("MILA_UNDO_EVIDENCE"); dir != "" {
 							name := fmt.Sprintf("%s-%s-%d-dark%v.png", id, locale, width, dark)
@@ -68,7 +70,8 @@ func TestUndoButtonGalleryFormsAndReceipts(t *testing.T) {
 							}
 						}
 						mustClick(t, tt, galleryText(locale, "undoReset"))
-						d.UndoFail, d.UndoFast = true, true
+						d.UndoFail.Set(true)
+						d.UndoFast.Set(true)
 						tt.Frame()
 						tt.Advance(300 * time.Millisecond)
 						mustClick(t, tt, label)
@@ -96,11 +99,11 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 		for _, highContrast := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, highContrast), func(t *testing.T) {
 				s := New()
-				defer s.Close()
+				t.Cleanup(s.Close)
 				s.ComponentsOnly = true
 				s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}))
 				s.RestoreBrowserLocation("#components/ReversibleAction-01")
-				tt := ui.NewTester(s.View, 1280, 844)
+				tt := newGalleryTester(t, s.View, 1280, 844)
 				tt.SetLocale("zh-Hans")
 				tok := s.Appearance.Tokens()
 
@@ -147,7 +150,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 
 				// Hover must change pixels inside the button bounds in ALL 3 themes
 				// while keeping hit bounds and undo phase stable.
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				tt.Advance(180 * time.Millisecond)
 				hoverImg := cloneRGBA(tt.Image())
 				if shotDir != "" && !highContrast {
@@ -173,7 +176,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				// Move pointer off, Tab to focus the archive button, and confirm an
 				// unclipped focus ring outside the button bounds (bottom edge is clear
 				// of the tooltip floating above the button).
-				tt.Move(0, 0)
+				tt.MoveTo(ui.Point{X: 0, Y: 0})
 				tt.Frame()
 				var focusedRect ui.Rect
 				focused := false
@@ -205,20 +208,20 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 
 				// Click -> 2.5s bottom-up reservoir fill -> pending hover check -> commit -> check -> collapse.
 				mustClick(t, tt, label)
-				tt.Move(0, 0)
+				tt.MoveTo(ui.Point{X: 0, Y: 0})
 				tt.Advance(400 * time.Millisecond)
 				earlyUndo := cloneRGBA(tt.Image())
 				// Hovering the active OLED reservoir must visibly upgrade its border.
 				if mode == theme.AppearanceBlack {
 					midX, topEdgeY := int(r.X+r.W/2), int(r.Y)
 					restingTop := earlyUndo.RGBAAt(midX, topEdgeY)
-					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 					tt.Frame()
 					hoveredTop := tt.Image().RGBAAt(midX, topEdgeY)
 					if restingTop == hoveredTop {
 						t.Fatalf("OLED pending hover lost border feedback at (%d,%d): %v", midX, topEdgeY, hoveredTop)
 					}
-					tt.Move(0, 0)
+					tt.MoveTo(ui.Point{X: 0, Y: 0})
 					tt.Frame()
 				}
 				tt.Advance(1200 * time.Millisecond)
@@ -251,7 +254,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				}
 				succImg := tt.Image()
 				interiorPx := succImg.RGBAAt(int(r.X)+3, int(r.Y)+3)
-				interiorColor := ui.RGB(interiorPx.R, interiorPx.G, interiorPx.B)
+				interiorColor := style.RGB(interiorPx.R, interiorPx.G, interiorPx.B)
 				if mode == theme.AppearanceBlack {
 					wantBorder := color.RGBA{R: tok.Status.Success.Border.R, G: tok.Status.Success.Border.G, B: tok.Status.Success.Border.B, A: 255}
 					borderHits := 0
@@ -271,7 +274,7 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 				for y := int(r.Y) + 3; y < int(r.Y+r.H)-3; y++ {
 					for x := int(r.X) + 3; x < int(r.X+r.W)-3; x++ {
 						p := succImg.RGBAAt(x, y)
-						if cr := theme.ContrastRatio(ui.RGB(p.R, p.G, p.B), interiorColor); cr > peakContrast {
+						if cr := theme.ContrastRatio(style.RGB(p.R, p.G, p.B), interiorColor); cr > peakContrast {
 							peakContrast = cr
 						}
 					}
@@ -299,17 +302,20 @@ func TestReversibleActionRowHoverFocusAndProportions(t *testing.T) {
 
 func TestUndoButtonUsageTracksConfiguration(t *testing.T) {
 	for _, id := range []string{"button-undo-icon", "button-undo-text", "button-undo-row"} {
-		d := buttonExample{}
+		d := newButtonExample()
 		for _, locale := range []string{"en", "zh-Hans"} {
 			for _, setting := range []bool{false, true, false} {
-				d.Disabled, d.Reduced, d.UndoFast, d.UndoFail = setting, setting, setting, setting
+				d.Disabled.Set(setting)
+				d.Reduced.Set(setting)
+				d.UndoFast.Set(setting)
+				d.UndoFail.Set(setting)
 				source := d.undoCode(id, locale)
 				if !strings.Contains(source, fmt.Sprintf("Disabled: %t, ReduceMotion: %t", setting, setting)) ||
 					!strings.Contains(source, fmt.Sprintf("SimulateFailure = %t", setting)) ||
 					(setting && !strings.Contains(source, "2 * time.Second")) {
 					t.Fatal("source ignored current settings")
 				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view(c *ui.Context) {\n"+source+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "undo.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 				if n := testing.AllocsPerRun(100, func() { d.undoCode(id, locale) }); n != 0 {
@@ -324,14 +330,15 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 	for _, id := range []string{"button-undo-icon", "button-undo-text", "button-undo-row"} {
 		t.Run(id, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Browser.ModuleStageOnly = true, true
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				s.locale = c.Locale()
-				s.renderDocumentDetail(c, s.undoButtonDetail(id), 390)
+				s.renderDocumentDetail(s.undoButtonDetail(id), 390)
 			}, 390, 320)
 			tt.SetLocale("en")
-			d := buttonExampleState(&s.ButtonFamily.Examples, id)
+			d := buttonExampleState(&s.ButtonFamily.Modules, id)
 			if d.undoSource.ready {
 				t.Fatal("pure style stage materialized unused usage")
 			}
@@ -340,10 +347,24 @@ func TestUndoButtonStageDefersUsageUntilDetail(t *testing.T) {
 			if d.Undo.Phase() != button.UndoPending || d.undoSource.ready {
 				t.Fatal("stage lost interaction or generated hidden usage")
 			}
-			d.Undo.Reset()
+			d.resetUndo()
 			s.Browser.ModuleStageOnly = false
-			tt.Frame()
-			if !d.undoSource.ready || !strings.Contains(d.undoSource.text, "button.UndoButton(") {
+			s.RestoreBrowserLocation("#components/" + id)
+			detail := newGalleryTester(t, s.View, 1280, 900)
+			detail.SetLocale("en")
+			form := s.buttonExample(id)
+			if form == d || form.Undo.Phase() != button.UndoIdle || d.undoSource.ready {
+				t.Fatal("module state leaked into detail")
+			}
+			entry, _ := LookupCatalogID(id)
+			copyLabel := galleryText("en", "codeAction", map[string]any{
+				"action": galleryText("en", "documentCodeCopy"), "example": entry.Code + " · Go",
+			})
+			s.documentState().Scroll.ScrollTo(0, s.documentState().Scroll.MaxY())
+			detail.Frame()
+			mustClick(t, detail, copyLabel)
+			code := detail.Clipboard()
+			if !form.undoSource.ready || !strings.Contains(code, "button.UndoButton(") || form.undoSource.text != code {
 				t.Fatal("detail did not supply its matching usage")
 			}
 		})
@@ -355,20 +376,20 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 		for _, fail := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/fail=%v", mode, fail), func(t *testing.T) {
 				s := New()
-				defer s.Close()
+				t.Cleanup(s.Close)
 				s.ComponentsOnly = true
 				const route = "#components/Button-16"
 				s.RestoreBrowserLocation(route)
 				builds := 0
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
 					builds++
-					s.View(c)
+					s.View()
 				}, 1280, 900, reducedMotionTesterOptions)
 				tt.SetLocale("zh-Hans")
 
 				d := buttonExampleState(&s.ButtonFamily.Examples, "button-undo-icon")
-				d.UndoFast = true
-				d.UndoFail = fail
+				d.UndoFast.Set(true)
+				d.UndoFail.Set(fail)
 				tt.Frame()
 
 				archiveLabel := galleryText("zh-Hans", "undoArchive")
@@ -377,7 +398,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				if d.UndoTicket == 0 || d.Undo.Phase() != button.UndoCommitting {
 					t.Fatalf("undo did not commit: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
 				}
-				ticket, due := d.UndoTicket, d.UndoAt
+				ticket, due := d.UndoTicket, d.UndoAt.Peek()
 
 				if mode == "route-away" {
 					s.RestoreBrowserLocation("#components?q=unmatched-component")
@@ -387,11 +408,11 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				tt.Frame()
 				tt.Advance(100 * time.Millisecond)
 				before := builds
-				tt.Advance(500 * time.Millisecond)
-				if builds != before || tt.FramePending() {
-					t.Fatalf("hidden undo receipt woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+				assertButtonStageIdle(t, tt, 500*time.Millisecond)
+				if builds != before {
+					t.Fatalf("hidden undo receipt woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 				}
-				if d.UndoTicket != ticket || d.UndoAt != due || d.Undo.Phase() != button.UndoCommitting {
+				if d.UndoTicket != ticket || d.UndoAt.Peek() != due || d.Undo.Phase() != button.UndoCommitting {
 					t.Fatalf("hidden undo receipt advanced off-stage: ticket=%d phase=%v", d.UndoTicket, d.Undo.Phase())
 				}
 				// Even an unrelated rebuild while still hidden must retain the ticket.
@@ -410,7 +431,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				if fail {
 					wantPhase = button.UndoFailed
 				}
-				if d.UndoTicket != 0 || !d.UndoAt.IsZero() || d.Undo.Phase() != wantPhase {
+				if d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() || d.Undo.Phase() != wantPhase {
 					t.Fatalf("visible return did not reconcile receipt: ticket=%d phase=%v want=%v", d.UndoTicket, d.Undo.Phase(), wantPhase)
 				}
 				if !fail {
@@ -422,7 +443,7 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 
 				// Reset and replay on the visible stage to confirm clean reuse.
 				mustClick(t, tt, galleryText("zh-Hans", "undoReset"))
-				if d.Undo.Phase() != button.UndoIdle || d.UndoTicket != 0 || !d.UndoAt.IsZero() {
+				if d.Undo.Phase() != button.UndoIdle || d.UndoTicket != 0 || !d.UndoAt.Peek().IsZero() {
 					t.Fatalf("reset left stale undo state: phase=%v ticket=%d", d.Undo.Phase(), d.UndoTicket)
 				}
 				mustClick(t, tt, archiveLabel)
@@ -432,5 +453,112 @@ func TestUndoButtonGalleryStopsHiddenAndReconcilesOnReturn(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestUndoButtonStageReceiptVisibilityAndReset(t *testing.T) {
+	d := newButtonExample()
+	d.Reduced.Set(true)
+	d.UndoFast.Set(true)
+	hidden := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Hidden(hidden).Children(func() { renderUndoButton("button-undo-text", d) })
+	}, 420, 150)
+	tt.SetLocale("en")
+	archive := galleryText("en", "undoArchive")
+	start := func() uint64 {
+		t.Helper()
+		mustClick(t, tt, archive)
+		tt.MoveTo(ui.Point{X: 400, Y: 130})
+		tt.Advance(2100 * time.Millisecond)
+		if d.UndoTicket == 0 || d.Undo.Phase() != button.UndoCommitting {
+			t.Fatal("missing commit")
+		}
+		return d.UndoTicket
+	}
+	first := start()
+	hidden.Set(true)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden receipt timers: %d", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if d.UndoTicket != first || d.Undo.Phase() != button.UndoCommitting {
+		t.Fatal("hidden receipt advanced")
+	}
+	hidden.Set(false)
+	tt.Frame()
+	if d.Undo.Phase() != button.UndoSucceeded || d.UndoTicket != 0 {
+		t.Fatal("return did not deliver the preserved receipt")
+	}
+	tt.Advance(time.Second)
+	if !d.Undo.Settled() {
+		t.Fatal("returned receipt never settled")
+	}
+	d.resetUndo()
+	tt.Frame()
+	second := start()
+	d.resetUndo()
+	tt.Frame()
+	if tt.Timers() != 0 || d.Undo.Complete(second, nil) {
+		t.Fatalf("reset left timers=%d phase=%v ticket=%d", tt.Timers(), d.Undo.Phase(), d.UndoTicket)
+	}
+	d.UndoFail.Set(true)
+	third := start()
+	if second == third || d.Undo.Complete(second, nil) {
+		t.Fatal("stale success replaced the retry")
+	}
+	tt.Advance(450 * time.Millisecond)
+	if d.Undo.Phase() != button.UndoFailed || d.UndoTicket != 0 || !tt.HasText(galleryText("en", "undoFailed")) {
+		t.Fatal("failed receipt did not reach the button")
+	}
+}
+
+func TestUndoButtonStageRowCollapsesAndReopens(t *testing.T) {
+	d := newButtonExample()
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(mounted, func() { renderUndoButton("button-undo-row", d) })
+	}, 520, 140)
+	tt.SetLocale("en")
+	archive := galleryText("en", "undoArchive")
+	idle, ok := tt.AccessByRole(ui.RoleButton, archive)
+	if !ok || idle.Bounds.W != 28 || idle.Bounds.H != 28 {
+		t.Fatalf("archive button: %+v", idle)
+	}
+	start := func() {
+		t.Helper()
+		mustClick(t, tt, archive)
+		tt.MoveTo(ui.Point{X: 500, Y: 120})
+		tt.Advance(2500 * time.Millisecond)
+		if d.Undo.Phase() != button.UndoCommitting || d.UndoTicket == 0 {
+			t.Fatal("missing archive receipt")
+		}
+	}
+	start()
+	tt.Advance(400 * time.Millisecond)
+	if d.Undo.Phase() != button.UndoSucceeded || d.Undo.Settled() {
+		t.Fatal("row skipped success")
+	}
+	tt.Advance(900 * time.Millisecond)
+	if _, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", "undoArchived")); ok || !d.Undo.Settled() {
+		t.Fatal("row did not collapse")
+	}
+	d.resetUndo()
+	tt.Advance(300 * time.Millisecond)
+	if b, ok := tt.AccessByRole(ui.RoleButton, archive); !ok || b.Bounds != idle.Bounds {
+		t.Fatal("row did not recover its hit area")
+	}
+	start()
+	ticket := d.UndoTicket
+	mounted.Set(false)
+	tt.Advance(100 * time.Millisecond)
+	if tt.Timers() != 0 || d.UndoTicket != 0 || d.Undo.Complete(ticket, nil) {
+		t.Fatal("unmounted row accepted a stale result")
+	}
+	mounted.Set(true)
+	tt.Frame()
+	if b, ok := tt.AccessByRole(ui.RoleButton, archive); !ok || b.Disabled {
+		t.Fatal("new row was not usable")
 	}
 }

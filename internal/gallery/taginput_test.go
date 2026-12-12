@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -11,7 +12,7 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation(route)
-		tt := ui.NewTester(s.View, 1100, 900)
+		tt := newGalleryTester(t, s.View, 1100, 900)
 		tt.SetLocale("en")
 		_, textField := tt.AccessByRole(ui.RoleTextField, "Project tags")
 		_, combo := tt.AccessByRole(ui.RoleComboBox, "Project tags")
@@ -30,6 +31,7 @@ func TestTagInputRoutesAndHostActions(t *testing.T) {
 		if tt.HasText("this-release") {
 			t.Fatal("host clear failed")
 		}
+		tt.Close()
 		s.Close()
 	}
 }
@@ -46,13 +48,13 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=TagInput-02")
-	tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	mustClick(t, tt, "项目标签")
 	tt.Type("unfinished")
-	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+	if s.TagInputs.SuggestionsPreview.State.Draft.Peek() != "unfinished" {
 		t.Fatal("preview input missing")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+	if _, ok := tt.AccessByRole(ui.RoleList, ""); !ok {
 		t.Fatal("preview popup did not open")
 	}
 	s.RestoreBrowserLocation("#components?q=no-such-component")
@@ -62,7 +64,7 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	if s.Browser.LastFrameHiddenPreviews != 1 {
 		t.Fatal("interacted candidate preview not retained")
 	}
-	if _, ok := tt.AccessByRole(ui.RoleListBox, ""); ok {
+	if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
 		t.Fatal("hidden preview retained its popup")
 	}
 	s.RestoreBrowserLocation("#components/button")
@@ -71,11 +73,11 @@ func TestTagInputSuggestionsPreviewRetainsUndo(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, "项目标签")
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if s.TagInputs.SuggestionsPreview.State.Draft != "" {
+	if s.TagInputs.SuggestionsPreview.State.Draft.Peek() != "" {
 		t.Fatal("preview round trip discarded native undo")
 	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
-	if s.TagInputs.SuggestionsPreview.State.Draft != "unfinished" {
+	if s.TagInputs.SuggestionsPreview.State.Draft.Peek() != "unfinished" {
 		t.Fatal("preview round trip discarded native redo")
 	}
 }
@@ -85,7 +87,7 @@ func TestTagInputCanCreateTagNamedEditor(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TagInput-02")
-	tt := ui.NewTester(s.View, 1100, 900)
+	tt := newGalleryTester(t, s.View, 1100, 900)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Project tags")
 	tt.Type("editor")
@@ -101,5 +103,38 @@ func TestTagInputCanCreateTagNamedEditor(t *testing.T) {
 	mustClick(t, tt, "Remove editor")
 	if tt.HasText("editor") || !tt.Focused("Project tags") {
 		t.Fatal("removing editor tag changed input identity")
+	}
+}
+
+func TestTagInputRetainedDraftAcrossWidthAndLocale(t *testing.T) {
+	var d tagInputDemo
+	tt := newGalleryTester(t, func() { renderTagInputMode(&d, true) }, 520, 600)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Project tags")
+	tt.Type("access")
+	d.Narrow.Set(true)
+	tt.Frame()
+	tt.Compose("候", 1)
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	if d.State.Draft.Peek() != "access" || !slices.Equal(d.Values.Peek(), []string{"release", "web"}) {
+		t.Fatal("IME confirmation committed a tag")
+	}
+	tt.Compose("", 0)
+	tt.SetLocale("zh-Hans")
+	if !tt.Focused("项目标签") || d.State.Draft.Peek() != "access" {
+		t.Fatal("draft or focus lost on locale change")
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if d.State.Draft.Peek() != "" {
+		t.Fatal("native undo lost on width or locale change")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
+	if d.State.Draft.Peek() != "access" {
+		t.Fatal("native redo lost on width or locale change")
+	}
+	d.ReadOnly.Set(true)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleList, ""); ok {
+		t.Fatal("read-only field kept suggestions open")
 	}
 }

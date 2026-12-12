@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -26,9 +27,8 @@ type sessionStatusCodeKey struct {
 	Unread, QueuePaused, Reduced bool
 }
 type sessionStatusDemo struct {
-	Tone                         string
-	Semantics, Saturation        string
-	Unread, QueuePaused, Reduced bool
+	Tone, Semantics, Saturation  *ui.Signal[string]
+	Unread, QueuePaused, Reduced *ui.Signal[bool]
 	initialized                  bool
 	code                         exampleCodeCache[sessionStatusCodeKey]
 }
@@ -38,19 +38,25 @@ func sessionStatusCopy(locale, key string) string { return galleryText(locale, "
 
 func (d *sessionStatusDemo) init() {
 	if !d.initialized {
-		d.Tone, d.Semantics, d.Saturation, d.Unread, d.initialized = string(status.SessionRunning), "full", "standard", true, true
+		d.Tone = ui.NewSignal(string(status.SessionRunning))
+		d.Semantics = ui.NewSignal("full")
+		d.Saturation = ui.NewSignal("standard")
+		d.Unread = ui.NewSignal(true)
+		d.QueuePaused = ui.NewSignal(false)
+		d.Reduced = ui.NewSignal(false)
+		d.initialized = true
 	}
 }
 
 func (d *sessionStatusDemo) semantics() status.SessionDotSemantics {
-	if d.Semantics == "focused" {
+	if d.Semantics.Get() == "focused" {
 		return status.SessionDotFocused
 	}
 	return status.SessionDotFull
 }
 
 func (d *sessionStatusDemo) saturation() status.SessionDotSaturation {
-	switch d.Saturation {
+	switch d.Saturation.Get() {
 	case "soft":
 		return status.SessionDotSoft
 	case "mono":
@@ -60,38 +66,49 @@ func (d *sessionStatusDemo) saturation() status.SessionDotSaturation {
 	}
 }
 
-func renderSessionStatus(c *ui.Context, d *sessionStatusDemo) {
+func sessionBodySize() style.Attr {
+	tok := theme.TokensOf()
+	return style.FontSize(func() float32 { return tok.Get().Typography.Body })
+}
+
+func sessionCaptionSize() style.Attr {
+	tok := theme.TokensOf()
+	return style.FontSize(func() float32 { return tok.Get().Typography.Caption })
+}
+
+func renderSessionStatus(d *sessionStatusDemo) {
+	c := ui.Current()
 	d.init()
-	tone := status.SessionTone(d.Tone)
-	ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-		status.SessionProgramTag(c, "Codex", d.Unread || tone == status.SessionUnread).Width(54).Shrink(0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			ui.Text(c, sessionStatusCopy(c.Locale(), "Sample")).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
-			captionTone := tone
-			if tone == status.SessionIdle && d.Unread {
-				captionTone = status.SessionUnread
-			}
-			caption := status.SessionStatusText(c, captionTone)
-			if d.QueuePaused {
-				caption += " · " + sessionStatusCopy(c.Locale(), "QueuePausedShort")
-			}
-			ui.Text(c, caption).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+	tone := func() status.SessionTone { return status.SessionTone(d.Tone.Get()) }
+	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+		status.SessionProgramTag("Codex", func() bool { return status.SessionHasUnread(tone(), d.Unread.Get()) }).Style(style.Width(54), style.NoShrink(true))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+			ui.Text(sessionStatusCopy(c.Locale(), "Sample")).Style(sessionBodySize(), style.FontWeight(500))
+			ui.Text(func() string {
+				captionTone := tone()
+				if captionTone == status.SessionIdle && d.Unread.Get() {
+					captionTone = status.SessionUnread
+				}
+				caption := status.SessionStatusTextIn(c, captionTone)
+				if d.QueuePaused.Get() {
+					caption += " · " + sessionStatusCopy(c.Locale(), "QueuePausedShort")
+				}
+				return caption
+			}).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 		})
-		status.SessionStatusDot(c, status.SessionStatusOptions{
-			Tone:             tone,
-			Unread:           d.Unread,
-			QueuePaused:      d.QueuePaused,
-			ReservePauseSlot: true,
-			Semantics:        d.semantics(),
-			Saturation:       d.saturation(),
-			ReduceMotion:     d.Reduced,
+		status.SessionStatusDot(status.SessionStatusOptions{
+			ToneFunc: tone, UnreadFunc: d.Unread.Get,
+			QueuePausedFunc: d.QueuePaused.Get, ReservePauseSlot: true,
+			SemanticsFunc: d.semantics, SaturationFunc: d.saturation,
+			ReduceMotionFunc: d.Reduced.Get,
 		})
 	})
 }
 
 func sessionStatusSource(d *sessionStatusDemo) string {
 	d.init()
-	return d.code.get(sessionStatusCodeKey{d.Tone, d.Semantics, d.Saturation, d.Unread, d.QueuePaused, d.Reduced}, func() string {
+	key := sessionStatusCodeKey{d.Tone.Get(), d.Semantics.Get(), d.Saturation.Get(), d.Unread.Get(), d.QueuePaused.Get(), d.Reduced.Get()}
+	return d.code.get(key, func() string {
 		extra := ""
 		if d.semantics() == status.SessionDotFocused {
 			extra += " Semantics: status.SessionDotFocused,"
@@ -102,7 +119,7 @@ func sessionStatusSource(d *sessionStatusDemo) string {
 		case status.SessionDotMonochrome:
 			extra += " Saturation: status.SessionDotMonochrome,"
 		}
-		return fmt.Sprintf("status.SessionProgramTag(c, \"Codex\", %t)\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, QueuePaused: %t, ReservePauseSlot: true,%s ReduceMotion: %t,\n})", d.Unread || d.Tone == string(status.SessionUnread), d.Tone, d.Unread, d.QueuePaused, extra, d.Reduced)
+		return fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\nstatus.SessionStatusDot(status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, QueuePaused: %t, ReservePauseSlot: true,%s ReduceMotion: %t,\n})", key.Unread || key.Tone == string(status.SessionUnread), key.Tone, key.Unread, key.QueuePaused, extra, key.Reduced)
 	})
 }
 
@@ -112,78 +129,87 @@ func (s *State) sessionStatusDetail() documentDetail {
 		d = &s.SessionStatuses.Module
 	}
 	d.init()
-	var code string
+	var code func() string
 	if !s.Browser.ModuleStageOnly {
-		code = "// Session row status\n" + sessionStatusSource(d) + "\n\n// Supply the observed tone and optional queue pause flag\nstatus.SessionStatusDot(c, status.SessionStatusOptions{\n    Tone: observedTone, QueuePaused: queuePaused, ReservePauseSlot: true,\n})\nui.Text(c, status.SessionStatusText(c, observedTone))"
+		code = func() string {
+			return "// Session row status\n" + sessionStatusSource(d) + "\n\n// Supply the observed tone and optional queue pause flag\nstatus.SessionStatusDot(status.SessionStatusOptions{\n    Tone: observedTone, QueuePaused: queuePaused, ReservePauseSlot: true,\n})\nui.Text(func() string { return status.SessionStatusText(observedTone) })"
+		}
 	}
 	return documentDetail{
 		Stages: []documentStage{
 			{
 				ID:      "usage",
 				Title:   sessionStatusCopy(s.locale, "Example"),
-				Preview: func(c *ui.Context, _ float32) { renderSessionStatus(c, d) },
-				Settings: func(c *ui.Context) {
+				Preview: func(_ float32) { renderSessionStatus(d) },
+				Settings: func() {
+					c := ui.Current()
 					locale := c.Locale()
 					options := make([]picker.SelectOption, 0, len(sessionStatusTones))
 					for _, tone := range sessionStatusTones {
-						options = append(options, picker.SelectOption{ID: string(tone), Label: status.SessionStatusText(c, tone)})
+						options = append(options, picker.SelectOption{ID: string(tone), Label: status.SessionStatusText(tone)})
 					}
-					picker.Select(c, &d.Tone, options, picker.SelectOptions{Label: sessionStatusCopy(locale, "State"), OnChange: func() {
-						if d.Tone == string(status.SessionUnread) {
-							d.Unread = true
+					picker.Select(d.Tone, options, picker.SelectOptions{Label: sessionStatusCopy(locale, "State"), OnChange: func() {
+						if d.Tone.Peek() == string(status.SessionUnread) {
+							d.Unread.Set(true)
 						}
 					}})
-					checkbox.Checkbox(c, &d.Unread, checkbox.Options{Label: sessionStatusCopy(locale, "Unread")}).OnClick(func() {
-						if !d.Unread && d.Tone == string(status.SessionUnread) {
-							d.Tone = string(status.SessionIdle)
+					checkbox.Checkbox(d.Unread, checkbox.Options{Label: sessionStatusCopy(locale, "Unread")}).OnChange(func() {
+						if !d.Unread.Peek() && d.Tone.Peek() == string(status.SessionUnread) {
+							d.Tone.Set(string(status.SessionIdle))
 						}
 					})
-					checkbox.Checkbox(c, &d.QueuePaused, checkbox.Options{Label: sessionStatusCopy(locale, "QueuePaused")})
-					segmented.Segmented(c.Key("dot-sem"), &d.Semantics, navDotSemanticsOptions(locale), segmented.Options{
+					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: sessionStatusCopy(locale, "QueuePaused")})
+
+					segmented.Segmented(d.Semantics, navDotSemanticsOptions(locale), segmented.Options{
 						Label: navWorkbenchCopy(locale, "DotSemanticsLabel"), Size: button.Small, Block: true,
 					})
-					segmented.Segmented(c.Key("dot-sat"), &d.Saturation, navDotSaturationOptions(locale), segmented.Options{
+					segmented.Segmented(d.Saturation, navDotSaturationOptions(locale), segmented.Options{
 						Label: navWorkbenchCopy(locale, "DotSaturationLabel"), Size: button.Small, Block: true,
 					})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: sessionStatusCopy(locale, "Reduced")})
-					ui.Text(c, sessionStatusCopy(locale, "ReadRule")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: sessionStatusCopy(locale, "Reduced")})
+					ui.Text(sessionStatusCopy(locale, "ReadRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				},
 			},
 			{
 				ID:    "states",
 				Title: sessionStatusCopy(s.locale, "States"),
-				Preview: func(c *ui.Context, _ float32) {
-					tok := theme.TokensFor(c.Theme())
-					cardBG := tok.Surface.Subtle
-					if tok.Mode == theme.AppearanceBlack {
-						cardBG = tok.Surface.Canvas
-					}
-					ui.Column(c).FillWidth().MinWidth(0).MaxWidth(560).Padding(14, 16).Gap(theme.SpaceControl).
-						Radius(theme.TokensOf(c).Radius.Panel).Background(cardBG).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
+				Preview: func(_ float32) {
+					c := ui.Current()
+					tokens := theme.TokensOf()
+					ui.Column().Style(
+						style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(560), style.Padding(14, 16), style.Gap(theme.SpaceControl),
+						style.Dynamic(func() style.Attr {
+							tok := tokens.Get()
+							cardBG := tok.Surface.Subtle
+							if tok.Mode == theme.AppearanceBlack {
+								cardBG = tok.Surface.Canvas
+							}
+							return style.Of(style.Radius(tok.Radius.Panel), style.Background(cardBG), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
+						}),
+					).Children(func() {
 						for _, tone := range sessionStatusTones {
-							c.Key(tone)
-							ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Gap(theme.SpaceControl).Children(func() {
-								status.SessionStatusDot(c, status.SessionStatusOptions{
+							ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
+								status.SessionStatusDot(status.SessionStatusOptions{
 									Tone:             tone,
-									QueuePaused:      d.QueuePaused,
+									QueuePausedFunc:  d.QueuePaused.Get,
 									ReservePauseSlot: true,
-									Semantics:        d.semantics(),
-									Saturation:       d.saturation(),
-									ReduceMotion:     d.Reduced,
-								}).Margin(3, 0, 0, 0)
-								ui.Text(c, sessionStatusCopy(c.Locale(), string(tone))).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.5).MinWidth(0).Grow(1)
+									SemanticsFunc:    d.semantics,
+									SaturationFunc:   d.saturation,
+									ReduceMotionFunc: d.Reduced.Get,
+								}).Style(style.Margin(3, 0, 0, 0))
+								ui.Text(sessionStatusCopy(c.Locale(), string(tone))).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 							})
 						}
 					})
 				},
 			},
 		},
-		Code: code,
+		BuildCode: code,
 	}
 }
 
 func sessionStatusCatalogEntry() CatalogEntry {
-	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Topic: "session-status", Guide: "session-status", sourceFile: "session_status.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.sessionStatusDetail(), size.ContentWidth)
+	return CatalogEntry{Index: 251, ID: sessionStatusID, Name: sessionStatusCopy("zh-Hans", "Name"), ShortName: sessionStatusCopy("zh-Hans", "Name"), Purpose: sessionStatusCopy("zh-Hans", "Description"), NavigationGroup: "视觉标准", NavigationModule: "会话状态", Category: "反馈与状态", Topic: "session-status", Guide: "session-status", sourceFile: "session_status.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.sessionStatusDetail(), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.sessionStatusDetail() }}
 }

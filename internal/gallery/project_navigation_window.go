@@ -3,7 +3,7 @@ package gallery
 import (
 	"slices"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -12,7 +12,7 @@ import (
 
 // Project nodes retain the complete list; only this presentation is limited.
 // The selected conversation consumes one of the same five visible seats.
-func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sidebar.SidebarNode, map[string]badge.Options) {
+func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadColor style.Color) ([]sidebar.SidebarNode, map[string]badge.Options) {
 	display := slices.Clone(d.Nodes)
 	moreBadges := make(map[string]badge.Options)
 	for i := range display {
@@ -32,7 +32,7 @@ func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sideba
 		if len(children) <= 5 {
 			continue
 		}
-		label, icon := projectNavigationText(c.Locale(), "less"), icons.ChevronUp()
+		label, icon := projectNavigationText(locale, "less"), icons.ChevronUp()
 		if !all {
 			for _, n := range children[5:] {
 				if n.ID == d.Selected {
@@ -40,7 +40,7 @@ func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sideba
 					break
 				}
 			}
-			label = galleryText(c.Locale(), "projectNavigationmore", map[string]any{"count": len(children) - 5})
+			label = galleryText(locale, "projectNavigationmore", map[string]any{"count": len(children) - 5})
 			icon = icons.ChevronDown()
 		}
 		unread := 0
@@ -56,10 +56,11 @@ func (d *projectNavigationForm) projectNavigationWindow(c *ui.Context) ([]sideba
 			}
 		}
 		more := sidebar.SidebarNode{ID: "project-more:" + projectID, Label: label, Icon: icon,
-			OnActivate: func() { d.ShowAll[projectID] = !d.ShowAll[projectID] },
+			OnActivate: func() { d.ShowAll[projectID] = !d.ShowAll[projectID]; d.changed.Notify() },
 		}
+		moreBadges[more.ID] = badge.Options{Label: label}
 		if unread > 0 {
-			moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()), Label: label + " · " + galleryText(c.Locale(), "projectNavigationhiddenUnread", map[string]any{"count": unread})}
+			moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: unreadColor, Label: label + " · " + galleryText(locale, "projectNavigationhiddenUnread", map[string]any{"count": unread})}
 		}
 		project.Children = append(project.Children, more)
 	}

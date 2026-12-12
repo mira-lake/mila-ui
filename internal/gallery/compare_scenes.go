@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -31,43 +32,37 @@ var compareConsoleEntries = [...]compareConsoleEntry{
 	{"ok", "OK", "verified live asset checksums", "assets/hash", "14ms", "09:41:21"},
 }
 
-func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	isBlack := tok.Mode == theme.AppearanceBlack
-
-	bg := tok.Surface.Inset
-	if rendered {
-		bg = tok.Surface.Base
-	}
-	if isBlack {
-		bg = tok.Surface.Canvas
-	}
-
-	grid := tok.Border.Hairline
-	if !rendered {
-		grid = tok.Border.Subtle
-	}
-	strokeCol := tok.Border.Strong
-	strokeW := float32(1.5)
-	if rendered {
-		strokeCol = tok.Accent.Teal.Mark
-		strokeW = 2.5
-	}
-	root := ui.Box(c).Fill().Background(bg).Clip()
+func renderCompareBlueprintScene(rendered, compact bool) {
+	locale := ui.Current().Locale()
+	root := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+		if tok.Mode == theme.AppearanceBlack {
+			return tok.Surface.Canvas
+		}
+		if rendered {
+			return tok.Surface.Base
+		}
+		return tok.Surface.Inset
+	})))
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
-		step := float32(28)
-		for x := r.X + step; x < r.X+r.W; x += step {
+		tok := theme.TokensPtrFor(p.Theme())
+		grid, strokeCol, strokeW := tok.Border.Subtle, tok.Border.Strong, float32(1.5)
+		if rendered {
+			grid, strokeCol, strokeW = tok.Border.Hairline, tok.Accent.Teal.Mark, 2.5
+		}
+		// Bound the grid even if layout has not yet supplied a finite extent.
+		const step, maxLines = float32(28), 4096
+		for i := 1; i <= maxLines && float32(i)*step < r.W; i++ {
+			x := r.X + float32(i)*step
 			p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, grid, 0)
 		}
-		for y := r.Y + step; y < r.Y+r.H; y += step {
+		for i := 1; i <= maxLines && float32(i)*step < r.H; i++ {
+			y := r.Y + float32(i)*step
 			p.Fill(ui.Rect{X: r.X, Y: y, W: r.W, H: 1}, grid, 0)
 		}
-
-		// Aligned geometric telemetry curve drawn identically in wireframe vs rendered mode.
+		// Keep the curve aligned across both surfaces.
 		baseY := r.Y + r.H*0.74
 		amp := r.H * 0.22
 		if compact {
@@ -89,7 +84,6 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 		}
 		p.StrokePath(&curve, strokeW, strokeCol)
 	})
-
 	pad := float32(20)
 	topPad := float32(46)
 	if compact {
@@ -97,78 +91,97 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 		topPad = 14
 	}
 	root.Children(func() {
-		ui.Column(c).Fill().Padding(topPad, pad, pad, pad).Gap(12).Children(func() {
-			cardBg := tok.Surface.Canvas
-			cardBorder := tok.Border.Control
-			if rendered {
-				cardBg = tok.Surface.Raised
-				cardBorder = tok.Border.Subtle
-			}
-			if isBlack {
-				cardBg = tok.Surface.Canvas
-				cardBorder = tok.Border.Hairline
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, pad, pad, pad), s.Gap(12)).Children(func() {
+			cardStyle := theme.Style(func(tok *theme.Tokens) s.Attr {
+				isBlack := tok.Mode == theme.AppearanceBlack
+				cardBg := tok.Surface.Canvas
+				cardBorder := tok.Border.Control
 				if rendered {
-					cardBg = tok.Surface.Canvas.Mix(tok.Accent.Teal.Mark, 0.08)
-					cardBorder = tok.Border.Control
+					cardBg = tok.Surface.Raised
+					cardBorder = tok.Border.Subtle
 				}
-			}
-
-			ui.Row(c).FillWidth().Gap(12).Children(func() {
-				for i, metric := range []struct {
-					titleKey string
-					value    string
-					accent   theme.Tone
-				}{
-					{"MetricLatency", "14.2 ms", tok.Accent.Teal},
-					{"MetricThroughput", "99.94%", tok.Accent.Blue},
-				} {
-					c.Key(i)
-					card := ui.Column(c).Grow(1).MinWidth(0).Padding(10, 12).Gap(4).
-						Radius(theme.TokensOf(c).Radius.Card).Background(cardBg).Border(theme.BorderWidthBase, cardBorder)
-					if rendered && !isBlack {
-						tok.Shadow.Subtle.Apply(card)
+				if isBlack {
+					cardBg = tok.Surface.Canvas
+					cardBorder = tok.Border.Hairline
+					if rendered {
+						cardBg = tok.Surface.Canvas.Mix(tok.Accent.Teal.Mark, 0.08)
+						cardBorder = tok.Border.Control
 					}
+				}
+				base := s.Of(s.Radius(tok.Radius.Card), s.Background(cardBg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(cardBorder))
+				if rendered && !isBlack {
+					return s.Of(base, tok.Shadow.Subtle.Attr())
+				}
+				return base
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
+				for i, metric := range []struct{ titleKey, value string }{
+					{"MetricLatency", "14.2 ms"}, {"MetricThroughput", "99.94%"},
+				} {
+					card := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(4), cardStyle)
 					card.Children(func() {
-						ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-							ui.Text(c, compareCopy(locale, metric.titleKey)).
-								FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
-							dotCol := tok.Border.Strong
-							if rendered {
-								dotCol = metric.accent.Mark
-							}
-							ui.Box(c).Size(7, 7).Radius(theme.RadiusPill).Background(dotCol)
+						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
+							ui.Text(compareCopy(locale, metric.titleKey)).
+								Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+								}))
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(theme.RadiusPill), s.Background(theme.Color(func(tok *theme.Tokens) s.Color {
+								if !rendered {
+									return tok.Border.Strong
+								}
+								if i == 0 {
+									return tok.Accent.Teal.Mark
+								}
+								return tok.Accent.Blue.Mark
+							})))
 						})
-						valCol := tok.Text.Secondary
-						if rendered {
-							valCol = tok.Text.Primary
+						valCol := func(tok *theme.Tokens) s.Color {
+							if rendered {
+								return tok.Text.Primary
+							}
+							return tok.Text.Secondary
 						}
-						ui.Text(c, metric.value).
-							FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600).
-							FontFeatures("tnum").TextColor(valCol).SingleLine()
+						ui.Text(metric.value).
+							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+								return s.Of(s.FontSize(tok.Typography.Section), s.FontWeight(600), s.FontFeatures("tnum"), s.TextColor(valCol(tok)), s.SingleLine(true))
+							}))
 					})
 				}
 			})
-
 			if !compact {
-				ui.Box(c).Grow(1)
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				ui.Box().Style(s.Grow(1))
+				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween)).Children(func() {
 					noteKey := "SceneWireframeNote"
 					if rendered {
 						noteKey = "SceneRenderedNote"
 					}
-					ui.Text(c, compareCopy(locale, noteKey)).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine()
-					badgeBg := tok.Surface.Subtle
-					badgeText := tok.Text.Muted
+					ui.Text(compareCopy(locale, noteKey)).
+						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+						}))
 					badgeKey := "SceneDraft"
 					if rendered {
-						badgeBg = tok.Status.Success.Surface
-						badgeText = tok.Status.Success.Text
 						badgeKey = "SceneFinal"
 					}
-					ui.Box(c).Padding(3, 8).Radius(theme.TokensOf(c).Radius.Small).Background(badgeBg).Children(func() {
-						ui.Text(c, compareCopy(locale, badgeKey)).
-							FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(badgeText).SingleLine()
+					badgeBg := func(tok *theme.Tokens) s.Color {
+						if rendered {
+							return tok.Status.Success.Surface
+						}
+						return tok.Surface.Subtle
+					}
+					badgeText := func(tok *theme.Tokens) s.Color {
+						if rendered {
+							return tok.Status.Success.Text
+						}
+						return tok.Text.Muted
+					}
+					ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.Padding(3, 8), s.Radius(tok.Radius.Small), s.Background(badgeBg(tok)))
+					})).Children(func() {
+						ui.Text(compareCopy(locale, badgeKey)).
+							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+								return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(badgeText(tok)), s.SingleLine(true))
+							}))
 					})
 				})
 			}
@@ -176,169 +189,219 @@ func renderCompareBlueprintScene(c *ui.Context, rendered, compact bool) {
 	})
 }
 
-func renderCompareStructuredPane(c *ui.Context, tasks *[3]bool, runs *int, scroll *ui.ScrollState, compact bool) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
+func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int], scroll *ui.ScrollState, compact bool) {
+	locale := ui.Current().Locale()
+
 	pad := float32(16)
 	if compact {
 		pad = 10
 	}
 	var container ui.Element
 	if compact {
-		container = ui.Column(c).Fill().Background(tok.Surface.Base).Padding(pad).Gap(8)
+		container = ui.Column().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Base), s.Padding(pad), s.Gap(8))
+		}))
 	} else {
-		container = ui.Scroll(c).Fill().TrackScroll(scroll).Background(tok.Surface.Base).Padding(pad).Gap(10)
+		container = ui.ScrollView().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Base), s.Padding(pad), s.Gap(10))
+		})).TrackScroll(scroll)
 	}
 	container.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
-				ui.Icon(c, icons.Sparkles()).Size(15, 15).TextColor(tok.Accent.Brand.Mark).AccessHidden(true)
-				ui.Text(c, compareCopy(locale, "StructuredTitle")).
-					FontSize(theme.TokensOf(c).Typography.Body).FontWeight(600).TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+			ui.Row().Style(s.Gap(8), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+				ui.Icon(icons.Sparkles()).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(s.Width(15), s.Height(15), s.TextColor(tok.Accent.Brand.Mark))
+				})).AccessHidden(true)
+				ui.Text(compareCopy(locale, "StructuredTitle")).
+					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"))
+					}))
 			})
 			if !compact {
-				button.Button(c.Key("run-check"), fmt.Sprintf("%s (%d)", compareCopy(locale, "RunCheck"), *runs), button.Options{
+				button.Button(func() string { return fmt.Sprintf("%s (%d)", compareCopy(locale, "RunCheck"), runs.Get()) }, button.Options{
 					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { *runs++ })
+				}).OnClick(func() { runs.Set(runs.Peek() + 1) })
 			}
 		})
-
-		doneCount := 0
-		for _, done := range *tasks {
-			if done {
-				doneCount++
+		doneCount := ui.NewMemo(func() int {
+			n := 0
+			for _, done := range tasks {
+				if done.Get() {
+					n++
+				}
 			}
-		}
-		ui.Text(c, fmt.Sprintf("%d / 3 · %s", doneCount, compareCopy(locale, "StructuredSummary"))).
-			FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(tok.Text.Muted).SingleLine()
-
+			return n
+		})
+		ui.Textf("%d / 3 · %s", doneCount, compareCopy(locale, "StructuredSummary")).
+			Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+			}))
 		itemKeys := [3]string{"Task1", "Task2", "Task3"}
 		limit := 3
 		if compact {
 			limit = 2
 		}
 		for i := 0; i < limit; i++ {
-			c.Key(i)
-			rowBg := tok.Surface.Raised
-			if tok.Mode == theme.AppearanceBlack {
-				rowBg = tok.Surface.Canvas
+			rowBg := func(tok *theme.Tokens) s.Color {
+				if tok.Mode == theme.AppearanceBlack {
+					return tok.Surface.Canvas
+				}
+				return tok.Surface.Raised
 			}
-			ui.Row(c).FillWidth().Padding(8, 10).Gap(10).AlignItems(ui.Center).
-				Radius(theme.TokensOf(c).Radius.Card).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-				checkbox.Checkbox(c.Key("chk"), &tasks[i], checkbox.Options{
+			ui.Row().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Align(s.Center), s.Radius(tok.Radius.Card), s.Background(rowBg(tok)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
+			})).Children(func() {
+				checkbox.Checkbox(tasks[i], checkbox.Options{
 					Label: compareCopy(locale, itemKeys[i]),
 				})
-				ui.Box(c).Grow(1)
-				statusKey := "StatusQueued"
-				tone := tok.Status.Neutral
-				if tasks[i] {
-					statusKey = "StatusDone"
-					tone = tok.Status.Success
+				ui.Box().Style(s.Grow(1))
+				tone := func(tok *theme.Tokens) theme.Tone {
+					if tasks[i].Get() {
+						return tok.Status.Success
+					}
+					return tok.Status.Neutral
 				}
-				ui.Box(c).Padding(2, 7).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface).Children(func() {
-					ui.Text(c, compareCopy(locale, statusKey)).
-						FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
+				status := func() string {
+					if tasks[i].Get() {
+						return compareCopy(locale, "StatusDone")
+					}
+					return compareCopy(locale, "StatusQueued")
+				}
+				ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(s.Padding(2, 7), s.Radius(tok.Radius.Small), s.Background(tone(tok).Surface))
+				})).Children(func() {
+					ui.Text(status).
+						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tone(tok).Text), s.SingleLine(true))
+						}))
 				})
 			})
 		}
 	})
 }
 
-func renderCompareConsolePane(c *ui.Context, scroll *ui.ScrollState, compact bool) {
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	bg := tok.Surface.Inset
-	if tok.Mode == theme.AppearanceBlack {
-		bg = tok.Surface.Canvas
-	}
+func renderCompareConsolePane(scroll *ui.ScrollState, compact bool) {
+	locale := ui.Current().Locale()
+
+	bg := theme.Color(func(tok *theme.Tokens) s.Color {
+		if tok.Mode == theme.AppearanceBlack {
+			return tok.Surface.Canvas
+		}
+		return tok.Surface.Inset
+	})
 	pad := float32(16)
 	if compact {
 		pad = 10
 	}
 	var container ui.Element
 	if compact {
-		container = ui.Column(c).Fill().Background(bg).Padding(pad).Gap(6)
+		container = ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bg), s.Padding(pad), s.Gap(6))
 	} else {
-		container = ui.Scroll(c).Fill().TrackScroll(scroll).Background(bg).Padding(pad).Gap(8)
+		container = ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(bg), s.Padding(pad), s.Gap(8)).TrackScroll(scroll)
 	}
 	container.Children(func() {
-		header := ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8)
+		header := ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8))
 		if !compact {
-			header.MinHeight(theme.ControlHeightSmall)
+			header.Style(s.MinHeight(theme.ControlHeightSmall))
 		}
 		header.Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
-				ui.Icon(c, icons.Terminal()).Size(14, 14).TextColor(tok.Text.Secondary).AccessHidden(true)
-				ui.Text(c, compareCopy(locale, "ConsoleTitle")).
-					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(600).
-					TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+			ui.Row().Style(s.Gap(6), s.Align(s.Center), s.MinWidth(0)).Children(func() {
+				ui.Icon(icons.Terminal()).Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(s.Width(14), s.Height(14), s.TextColor(tok.Text.Secondary))
+				})).AccessHidden(true)
+				ui.Text(compareCopy(locale, "ConsoleTitle")).
+					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"))
+					}))
 			})
 			if !compact {
-				liveBadge := ui.Box(c).Padding(2, 8).Radius(theme.TokensOf(c).Radius.Small).Background(tok.Status.Success.Surface)
-				if tok.Mode == theme.AppearanceBlack {
-					liveBadge.Border(theme.BorderWidthBase, tok.Status.Success.Border)
-				}
+				liveBadge := ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(s.Padding(2, 8), s.Radius(tok.Radius.Small), s.Background(tok.Status.Success.Surface))
+				}))
+				liveBadge.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+					if tok.Mode == theme.AppearanceBlack {
+						return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Status.Success.Border))
+					}
+					return s.BorderWidth(0)
+				}))
 				liveBadge.Children(func() {
-					ui.Text(c, fmt.Sprintf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive"))).
-						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Status.Success.Text).SingleLine()
+					ui.Textf("127.0.0.1:8080 · %s", compareCopy(locale, "ConsoleLive")).
+						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+							return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Status.Success.Text), s.SingleLine(true))
+						}))
 				})
 			}
 		})
-
 		if !compact {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(8).Children(func() {
-				ui.Text(c, "$ dev-server --port 8080 --watch").
-					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
-				ui.Text(c, compareCopy(locale, "ConsoleEvents")).
-					Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
-					TextColor(tok.Text.Muted).SingleLine()
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
+				ui.Text("$ dev-server --port 8080 --watch").
+					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"))
+					}))
+				ui.Text(compareCopy(locale, "ConsoleEvents")).
+					Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+					}))
 			})
 		}
-
 		limit := len(compareConsoleEntries)
 		rowPadV := float32(6)
 		if compact {
 			limit = 3
 			rowPadV = 4
 		}
-		rowBg := tok.Surface.Base
-		if tok.Mode == theme.AppearanceBlack {
-			rowBg = tok.Surface.Canvas
+		rowBg := func(tok *theme.Tokens) s.Color {
+			if tok.Mode == theme.AppearanceBlack {
+				return tok.Surface.Canvas
+			}
+			return tok.Surface.Base
 		}
 		for i := 0; i < limit; i++ {
 			entry := compareConsoleEntries[i]
-			c.Key(i)
-			tone := tok.Status.Neutral
-			if entry.kind == "ok" {
-				tone = tok.Status.Success
+			tone := func(tok *theme.Tokens) theme.Tone {
+				if entry.kind == "ok" {
+					return tok.Status.Success
+				}
+				return tok.Status.Neutral
 			}
-			ui.Row(c).FillWidth().Padding(rowPadV, 10).Gap(10).AlignItems(ui.Center).
-				Radius(theme.TokensOf(c).Radius.Small).Background(rowBg).Border(theme.BorderWidthBase, tok.Border.Subtle).Children(func() {
-				ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, entry.line).
-						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
-						TextColor(tok.Text.Primary).SingleLine().Ellipsis("…")
+			ui.Row().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+				return s.Of(s.Width(s.Fill), s.Padding(rowPadV, 10), s.Gap(10), s.Align(s.Center), s.Radius(tok.Radius.Small), s.Background(rowBg(tok)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
+			})).Children(func() {
+				ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+					ui.Text(entry.line).
+						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+							return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"))
+						}))
 				})
-				ui.Row(c).Gap(10).AlignItems(ui.Center).Shrink(0).Children(func() {
+				ui.Row().Style(s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					if !compact {
-						ui.Text(c, entry.target).
-							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).
-							TextColor(tok.Text.Secondary).SingleLine()
-						ui.Text(c, entry.metric).
-							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
-							TextColor(tok.Text.Muted).SingleLine()
+						ui.Text(entry.target).
+							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+								return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.SingleLine(true))
+							}))
+						ui.Text(entry.metric).
+							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+								return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+							}))
 					}
-					ui.Text(c, entry.stamp).
-						Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").
-						TextColor(tok.Text.Muted).SingleLine()
-					tagBox := ui.Box(c).Padding(1, 6).Radius(theme.TokensOf(c).Radius.Small).Background(tone.Surface)
-					if tok.Mode == theme.AppearanceBlack {
-						tagBox.Border(theme.BorderWidthBase, tone.Border)
-					}
+					ui.Text(entry.stamp).
+						Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+							return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+						}))
+					tagBox := ui.Box().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.Padding(1, 6), s.Radius(tok.Radius.Small), s.Background(tone(tok).Surface))
+					}))
+					tagBox.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						if tok.Mode == theme.AppearanceBlack {
+							return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tone(tok).Border))
+						}
+						return s.BorderWidth(0)
+					}))
 					tagBox.Children(func() {
-						ui.Text(c, entry.tag).
-							Font(theme.TokensOf(c).Typography.MonoFont).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tone.Text).SingleLine()
+						ui.Text(entry.tag).
+							Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+								return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Caption), s.TextColor(tone(tok).Text), s.SingleLine(true))
+							}))
 					})
 				})
 			})

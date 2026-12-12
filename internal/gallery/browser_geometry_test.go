@@ -5,6 +5,7 @@ import (
 	"maps"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -22,26 +23,17 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 				if !ok {
 					t.Fatal("badge-navigation fixture missing")
 				}
-				var visitedBounds, directBounds ui.Rect
-				probe := func(s *State, bounds *ui.Rect) func(*ui.Context) {
-					return func(c *ui.Context) {
-						s.View(c)
-						if handles := s.Browser.CatalogCardHandles[entry.Index]; handles != nil {
-							*bounds = handles.card.Bounds(c)
-						}
-					}
-				}
 				opts := ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}}
-				a := ui.NewTesterWith(probe(visited, &visitedBounds), width, 600, opts)
-				b := ui.NewTesterWith(probe(direct, &directBounds), width, 600, opts)
+				a := newGalleryTester(t, visited.View, float32(width), 600, opts)
+				b := newGalleryTester(t, direct.View, float32(width), 600, opts)
 				// Commit heights throughout the old projection, and leave its
 				// last rows pending at the filter boundary. Row zero now
 				// contains Badge-06's own purpose instead of Badge-01's.
-				for y := float32(0); y <= visited.Browser.CatalogScroll.MaxY; y += 240 {
-					visited.Browser.CatalogScroll.Y = y
+				for y := float32(0); y <= visited.Browser.CatalogScroll.MaxY(); y += 240 {
+					visited.Browser.CatalogScroll.ScrollTo(0, y)
 					a.Frame()
 				}
-				visited.Browser.CatalogScroll.Y = visited.Browser.CatalogScroll.MaxY
+				visited.Browser.CatalogScroll.ScrollTo(0, visited.Browser.CatalogScroll.MaxY())
 				a.Frame()
 				a.Frame()
 				if len(visited.Browser.CatalogRowHeights) < 2 || len(visited.Browser.CatalogMountedRows) == 0 {
@@ -55,7 +47,7 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 					}
 				}
 				visited.RestoreBrowserLocation("#components?q=Badge-06")
-				visited.Browser.CatalogScroll.Y = 0
+				visited.Browser.CatalogScroll.ScrollTo(0, 0)
 				for range 4 {
 					a.Frame()
 					b.Frame()
@@ -63,9 +55,11 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 				if !maps.Equal(visited.Browser.CatalogRowHeights, direct.Browser.CatalogRowHeights) {
 					t.Errorf("filter history changed current row measurements: visited=%v direct=%v", visited.Browser.CatalogRowHeights, direct.Browser.CatalogRowHeights)
 				}
-				if visited.Browser.CatalogScroll.MaxY != direct.Browser.CatalogScroll.MaxY {
-					t.Errorf("filter history changed scroll extent: visited=%v direct=%v", visited.Browser.CatalogScroll.MaxY, direct.Browser.CatalogScroll.MaxY)
+				if visited.Browser.CatalogScroll.MaxY() != direct.Browser.CatalogScroll.MaxY() {
+					t.Errorf("filter history changed scroll extent: visited=%v direct=%v", visited.Browser.CatalogScroll.MaxY(), direct.Browser.CatalogScroll.MaxY())
 				}
+				visitedBounds := visited.Browser.CatalogCardHandles[entry.Index].card.Bounds()
+				directBounds := direct.Browser.CatalogCardHandles[entry.Index].card.Bounds()
 				if visitedBounds != directBounds || visitedBounds.W <= 0 || visitedBounds.H <= 0 || visitedBounds.Y < 0 || visitedBounds.Y >= 600 {
 					t.Errorf("filter history displaced the actual card: visited=%v direct=%v", visitedBounds, directBounds)
 				}
@@ -80,19 +74,22 @@ func TestCatalogFilterGeometryMatchesDirectProjection(t *testing.T) {
 func TestCatalogTitleOverflowCacheUsesCurrentLayout(t *testing.T) {
 	s := New()
 	defer s.Close()
-	theme := ui.LightTheme()
-	width := float32(320.25)
+	font := ui.NewSignal("")
+	width := ui.NewSignal(float32(320.25))
 	const title = "Width-sensitive component title iii WWW"
 	var overflow, want bool
-	measureSecond := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		c.SetTheme(theme)
-		measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: theme.Font, Size: 16, Weight: 600})
-		want = measured > width-32
-		overflow = s.catalogTitleOverflows(c, 96, title, width)
-		if measureSecond {
-			s.catalogTitleOverflows(c, 97, title, width)
-		}
+	measureSecond := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Watch(font.Get, func(f, _ string) { theme := ui.LightTheme(); theme.Font = f; c.SetTheme(theme) })
+		ui.Effect(func() {
+			measured := c.ShapeText(title, style.Of(style.Font(c.Theme().Font), style.FontSize(16), style.FontWeight(600)), 0).Width
+			want = measured > width.Get()-32
+			overflow = s.catalogTitleOverflows(c, 96, title, width.Get())
+			if measureSecond.Get() {
+				s.catalogTitleOverflows(c, 97, title, width.Get())
+			}
+		})
 	}, 600, 200)
 	for _, layout := range []struct {
 		width        float32
@@ -107,13 +104,14 @@ func TestCatalogTitleOverflowCacheUsesCurrentLayout(t *testing.T) {
 	} {
 		// Visit a second title through native measurement, then change
 		// layout and visit only the first. The second must leave the cache.
-		measureSecond = true
+		measureSecond.Set(true)
 		tt.Frame()
 		if len(s.Browser.CatalogTitleOverflow) != 2 {
 			t.Fatal("second title was not measured in the current layout")
 		}
-		measureSecond = false
-		width, theme.Font = layout.width, layout.font
+		measureSecond.Set(false)
+		width.Set(layout.width)
+		font.Set(layout.font)
 		tt.SetLocale(layout.locale)
 		tt.Frame()
 		if overflow != want {
@@ -129,19 +127,19 @@ func TestCatalogTitleOverflowRechecksFractionalBoundary(t *testing.T) {
 	s := New()
 	defer s.Close()
 	const title = "Component title"
-	width := float32(0)
+	extra := ui.NewSignal(float32(-.01))
 	var overflow bool
-	tt := ui.NewTester(func(c *ui.Context) {
-		if width == 0 {
-			measured, _ := c.MeasureText(0, ui.Span{Text: title, Font: c.Theme().Font, Size: 16, Weight: 600})
-			width = measured + 32 - .01
-		}
-		overflow = s.catalogTitleOverflows(c, 96, title, width)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
+		ui.Effect(func() {
+			measured := c.ShapeText(title, style.Of(style.Font(c.Theme().Font), style.FontSize(16), style.FontWeight(600)), 0).Width
+			overflow = s.catalogTitleOverflows(c, 96, title, measured+32+extra.Get())
+		})
 	}, 600, 200)
 	if !overflow {
 		t.Fatal("title just beyond its available width has no overflow")
 	}
-	width += .02
+	extra.Set(.01)
 	tt.Frame()
 	if overflow {
 		t.Fatal("title still overflows after its exact fractional width fits")
@@ -156,7 +154,7 @@ func TestCatalogToolbarAndCardActionsFitResponsiveWidths(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly = true
 				s.RestoreBrowserLocation("#components?q=Button-01")
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				tt.SetLocale(locale)
 				for range 3 {
 					tt.Frame()
@@ -187,16 +185,11 @@ func TestCatalogCanonicalNameWrapsWithinCard(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components?q=Pagination-02")
 	e, _ := LookupCatalogCode("Pagination-02")
-	var card ui.Rect
-	tt := ui.NewTester(func(c *ui.Context) {
-		s.View(c)
-		if h := s.Browser.CatalogCardHandles[e.Index]; h != nil {
-			card = h.card.Bounds(c)
-		}
-	}, 320, 900)
+	tt := newGalleryTester(t, s.View, 320, 900)
 	for range 3 {
 		tt.Frame()
 	}
+	card := s.Browser.CatalogCardHandles[e.Index].card.Bounds()
 	r, ok := tt.Find(e.EnglishName)
 	shot(t, tt, "catalog-canonical-name")
 	if !ok || r.X+r.W > card.X+card.W-16 || r.H < 24 {

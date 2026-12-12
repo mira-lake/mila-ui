@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -45,21 +46,23 @@ func listCopy(language, key string) string { return galleryText(language, "list"
 
 type listDemo struct {
 	State                             list.State
-	Order                             []int
-	Selected, Activated, Pinned       string
-	Expanded, Disabled, Wide, Renamed bool
+	Order                             *ui.Signal[[]int]
+	Selected, Activated, Pinned       *ui.Signal[string]
+	Expanded, Disabled, Wide, Renamed *ui.Signal[bool]
 }
 type listFamily struct{ Forms, Modules, Previews [4]listDemo }
 
 func (d *listDemo) ensure() {
 	if d.Order == nil {
-		d.Order = []int{0, 1, 2, 3, 4, 5, 6, 7}
+		d.Order = ui.NewSignalFunc([]int{0, 1, 2, 3, 4, 5, 6, 7}, slices.Equal[[]int])
+		d.Selected, d.Activated, d.Pinned = ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
+		d.Expanded, d.Disabled, d.Wide, d.Renamed = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 	}
 }
 
-func (d *listDemo) items(c *ui.Context, index int, language string, compact bool) []list.Item {
+func (d *listDemo) items(index int, language string, compact bool) []list.Item {
 	d.ensure()
-	order := d.Order
+	order := d.Order.Get()
 	if index != 2 {
 		order = order[:min(len(order), 4)]
 	}
@@ -67,10 +70,11 @@ func (d *listDemo) items(c *ui.Context, index int, language string, compact bool
 		order = order[:min(len(order), 3)]
 	}
 	items := make([]list.Item, 0, len(order))
+
 	for _, n := range order {
 		id := fmt.Sprintf("item-%d", n)
 		title := listCopy(language, fmt.Sprintf("Name%d", n))
-		if n == 0 && d.Renamed {
+		if n == 0 && d.Renamed.Get() {
 			title = listCopy(language, "Renamed")
 		}
 		item := list.Item{ID: id, Title: title, Context: listContexts[n], Icon: listItemIcon(n), Time: fmt.Sprintf("%dm", (n+1)*3), Disabled: n == 6}
@@ -79,32 +83,34 @@ func (d *listDemo) items(c *ui.Context, index int, language string, compact bool
 		}
 		if index == 1 || index == 3 {
 			item.Actions = func() {
-				label := listCopy(language, "Action")
-				if d.Pinned == id {
-					label = listCopy(language, "Unpin")
+				label := func() string {
+					key := "Action"
+					if d.Pinned.Get() == id {
+						key = "Unpin"
+					}
+					return listCopy(language, key) + " · " + title
 				}
-				action := button.IconButton(c, label+" · "+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})
-				palette := theme.TokensOf(c)
-				ink := palette.Text.Muted.Alpha(.55)
-				if d.Pinned == id {
-					ink = palette.Brand.Primary
-				} else if action.Hovered() || action.FocusVisible() {
-					ink = c.Theme().Text
-				}
+				palette := theme.TokensOf()
 				togglePin := func() {
-					if d.Pinned == id {
-						d.Pinned = ""
+					if d.Pinned.Peek() == id {
+						d.Pinned.Set("")
 					} else {
-						d.Pinned = id
+						d.Pinned.Set(id)
 					}
 				}
-				action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)
+				button.IconButton(label, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(style.Dynamic(func() style.Attr {
+					if d.Pinned.Get() == id {
+						return style.TextColor(palette.Get().Brand.Primary)
+					}
+					return style.Of(style.TextColor(palette.Get().Text.Muted.Alpha(.55)), style.Hover(style.TextColor(style.Palette.Text)), style.FocusVisible(style.TextColor(style.Palette.Text)))
+				})).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)
 			}
 		}
 		if index == 1 {
 			revision := listRevisions[n]
 			item.Trailing = func() {
-				ui.Text(c, revision).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures("tnum").TextColor(c.Theme().TextMuted)
+				tok := theme.TokensOf()
+				ui.Text(revision).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
 			}
 		}
 		items = append(items, item)
@@ -112,22 +118,29 @@ func (d *listDemo) items(c *ui.Context, index int, language string, compact bool
 	return items
 }
 
-func renderInformationList(c *ui.Context, index int, d *listDemo, compact bool) {
+func renderInformationList(index int, d *listDemo, compact bool) {
+	c := ui.Current()
 	language := c.Locale()
-	items := d.items(c, index, language, compact)
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-		frame := ui.Column(c).FillWidth().MinWidth(0)
-		if !d.Wide && !compact {
-			frame.MaxWidth(380)
+	d.ensure()
+	items := func() []list.Item { return d.items(index, language, compact) }
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+		frame := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+		if !compact {
+			frame.Style(style.Dynamic(func() style.Attr {
+				if d.Wide.Get() {
+					return style.Of()
+				}
+				return style.MaxWidth(380)
+			}))
 		}
 		frame.Children(func() {
-			o := list.Options{Label: listCopy(language, fmt.Sprintf("Title%d", index)), SelectedID: d.Selected, Disabled: d.Disabled, Bordered: index < 3, Timeline: index == 3,
-				EmptyMessage: listCopy(language, "Empty"), OnSelect: func(id string) { d.Selected = id }, OnActivate: func(id string) { d.Activated = id },
-				Expanded: d.Expanded, OnExpandedChange: func(open bool) { d.Expanded = open }}
+			o := list.Options{Label: listCopy(language, fmt.Sprintf("Title%d", index)), SelectedIDFunc: d.Selected.Get, DisabledFunc: d.Disabled.Get, Bordered: index < 3, Timeline: index == 3,
+				EmptyMessage: listCopy(language, "Empty"), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
+				ExpandedFunc: d.Expanded.Get, OnExpandedChange: func(open bool) { d.Expanded.Set(open) }}
 			if index == 2 {
 				o.Limit = 5
 			}
-			list.List(c, &d.State, items, o)
+			list.List(&d.State, items, o)
 		})
 	})
 }
@@ -138,7 +151,7 @@ func (d *listDemo) feedback(language, id string) string {
 	}
 	for n := range 8 {
 		if id == fmt.Sprintf("item-%d", n) {
-			if n == 0 && d.Renamed {
+			if n == 0 && d.Renamed.Get() {
 				return listCopy(language, "Renamed")
 			}
 			return listCopy(language, fmt.Sprintf("Name%d", n))
@@ -153,54 +166,57 @@ func (s *State) listSections(index int) documentDetail {
 		d = &s.Lists.Modules[index]
 	}
 	d.ensure()
-	var feedback func(*ui.Context)
-	if d.Selected != "" || d.Activated != "" || d.Pinned != "" {
-		feedback = func(c *ui.Context) {
-			for _, v := range []struct{ key, id string }{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
-				if v.id != "" {
-					ui.Text(c, listCopy(c.Locale(), v.key)+": "+d.feedback(c.Locale(), v.id)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted)
-				}
-			}
+	feedback := func() {
+		lang := ui.Current().Locale()
+		tok := theme.TokensOf()
+		for _, v := range []struct {
+			key string
+			id  *ui.Signal[string]
+		}{{"Selected", d.Selected}, {"Activated", d.Activated}, {"Pinned", d.Pinned}} {
+			ui.Show(func() bool { return v.id.Get() != "" }, func() {
+				ui.Text(func() string { return listCopy(lang, v.key) + ": " + d.feedback(lang, v.id.Get()) }).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(style.Palette.TextMuted))
+			})
 		}
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: listCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Preview: func(c *ui.Context, _ float32) {
-				renderInformationList(c, index, d, false)
+			Preview: func(_ float32) {
+				renderInformationList(index, d, false)
 			},
-			Settings: func(c *ui.Context) {
-				ui.Column(c).Gap(8).Children(func() {
-					ui.Row(c).Wrap().Gap(12).Children(func() {
-						checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(c, &d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Column().Style(style.Gap(8)).Children(func() {
+					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
 					})
-					button.ActionGroup(c).Children(func() {
+					button.ActionGroup().Children(func() {
 						for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {
-							c.Key(key)
-							button.Button(c, listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
+							button.Button(listCopy(c.Locale(), key), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {
 								switch key {
 								case "Reverse":
-									slices.Reverse(d.Order)
+									order := slices.Clone(d.Order.Peek())
+									slices.Reverse(order)
+									d.Order.Set(order)
 								case "Rename":
-									d.Renamed = !d.Renamed
+									d.Renamed.Set(!d.Renamed.Peek())
 								case "Remove":
-									d.Order = slices.DeleteFunc(d.Order, func(n int) bool { return d.Selected == fmt.Sprintf("item-%d", n) })
+									d.Order.Set(slices.DeleteFunc(slices.Clone(d.Order.Peek()), func(n int) bool { return d.Selected.Peek() == fmt.Sprintf("item-%d", n) }))
 								case "Clear":
-									d.Order = []int{}
+									d.Order.Set(nil)
 								case "Reset":
-									d.Order = nil
-									d.Selected = ""
-									d.ensure()
+									d.Order.Set([]int{0, 1, 2, 3, 4, 5, 6, 7})
+									d.Selected.Set("")
 								}
 							})
 						}
 						if index == 2 {
-							button.Button(c, listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
-								if len(d.Order) > 0 {
-									d.Expanded = true
-									d.State.Reveal(fmt.Sprintf("item-%d", d.Order[len(d.Order)-1]))
+							button.Button(listCopy(c.Locale(), "Locate"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+								if order := d.Order.Peek(); len(order) > 0 {
+									d.Expanded.Set(true)
+									d.State.Reveal(fmt.Sprintf("item-%d", order[len(order)-1]))
 								}
 							})
 						}
@@ -209,46 +225,65 @@ func (s *State) listSections(index int) documentDetail {
 			},
 			Feedback: feedback,
 		}},
-		Code: listSource(index, s.locale, d),
+		BuildCode: func() string { return listSource(index, s.locale, d) },
 	}
 }
 
 func listCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 500 + index, ID: listIDs[index], Name: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: listCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: listCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "基础控件", NavigationModule: "信息列表", Category: "数据展示", Topic: "list", Guide: "list", sourceFile: "information_list.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.listSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.listSections(index), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.listSections(index) }}
 }
 
 func listSource(index int, language string, d *listDemo) string {
 	var b strings.Builder
-	b.WriteString("// Retain one Example per instance/window.\n// Imports: MyGo ui; Mila ui/list, ui/icons, ui/button.\ntype Example struct {\n    List list.State\n    Selected, Activated, Pinned string\n    Expanded bool\n}\nfunc (m *Example) View(c *ui.Context) {\n    items := []list.Item{\n")
-	items := d.items(nil, index, language, false)
+	b.WriteString("// Retain one Example per instance/window.\ntype Example struct {\n    List list.State\n    Selected, Activated, Pinned *ui.Signal[string]\n    Expanded *ui.Signal[bool]\n}\nfunc (m *Example) View() {\n    if m.Selected == nil {\n        m.Selected, m.Activated, m.Pinned = ui.NewSignal(\"\"), ui.NewSignal(\"\"), ui.NewSignal(\"\")\n        m.Expanded = ui.NewSignal(false)\n    }\n    items := []list.Item{\n")
+
+	items := d.items(index, language, false)
 	for _, item := range items {
 		fmt.Fprintf(&b, "        {ID: %q, Title: %q, Context: %q, Time: %q, Icon: %s, Disabled: %t},\n", item.ID, item.Title, item.Context, item.Time, iconSource(item.Icon), item.Disabled)
 	}
 	b.WriteString("    }\n")
 	if index == 1 || index == 3 {
-		fmt.Fprintf(&b, "    // Also import ui/theme.\n    for i := range items {\n        id, title := items[i].ID, items[i].Title\n        items[i].Actions = func() {\n            label := %q\n            if m.Pinned == id { label = %q }\n            action := button.IconButton(c, label+\" · \"+title, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small})\n            palette := theme.TokensOf(c)\n            ink := palette.Text.Muted.Alpha(.55)\n            if m.Pinned == id { ink = palette.Brand.Primary } else if action.Hovered() || action.FocusVisible() { ink = c.Theme().Text }\n            togglePin := func() { if m.Pinned == id { m.Pinned = \"\" } else { m.Pinned = id } }\n            action.TextColor(ink).OnClick(togglePin).OnShortcut(0, ui.KeyEnter, togglePin)\n        }\n    }\n", listCopy(language, "Action"), listCopy(language, "Unpin"))
+		fmt.Fprintf(&b, `    for i := range items {
+        id, title := items[i].ID, items[i].Title
+        items[i].Actions = func() {
+            label := func() string {
+                if m.Pinned.Get() == id { return %q + " · " + title }
+                return %q + " · " + title
+            }
+            palette := theme.TokensOf()
+            toggle := func() {
+                if m.Pinned.Peek() == id { m.Pinned.Set("") } else { m.Pinned.Set(id) }
+            }
+            button.IconButton(label, icons.Pin(), button.Style{Variant: button.Quiet, Size: button.Small}).
+                Style(style.Dynamic(func() style.Attr {
+                    if m.Pinned.Get() == id { return style.TextColor(palette.Get().Brand.Primary) }
+                    return style.Of(style.TextColor(palette.Get().Text.Muted.Alpha(.55)),
+                        style.Hover(style.TextColor(style.Palette.Text)), style.FocusVisible(style.TextColor(style.Palette.Text)))
+                })).OnClick(toggle).OnShortcut(0, ui.KeyEnter, toggle)
+        }
+    }
+`, listCopy(language, "Unpin"), listCopy(language, "Action"))
 	}
 	if index == 1 {
-		b.WriteString("    // Also import ui/theme for shared caption tokens.\n")
 		for i := range items {
-			fmt.Fprintf(&b, "    items[%d].Trailing = func() { ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Caption).FontFeatures(\"tnum\").TextColor(c.Theme().TextMuted) }\n", i, listRevisions[d.Order[i]])
+			fmt.Fprintf(&b, "    items[%d].Trailing = func() { tok := theme.TokensOf(); ui.Text(%q).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures(\"tnum\"), style.TextColor(style.Palette.TextMuted)) }\n", i, listRevisions[d.Order.Get()[i]])
 		}
 	}
-	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedID: m.Selected, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        Expanded: m.Expanded, OnExpandedChange: func(open bool) { m.Expanded = open },\n        OnSelect: func(id string) { m.Selected = id },\n        OnActivate: func(id string) { m.Activated = id },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled, index < 3, index == 3, listCopy(language, "Empty"))
+	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedIDFunc: m.Selected.Get, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        ExpandedFunc: m.Expanded.Get, OnExpandedChange: func(open bool) { m.Expanded.Set(open) },\n        OnSelect: func(id string) { m.Selected.Set(id) },\n        OnActivate: func(id string) { m.Activated.Set(id) },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled.Get(), index < 3, index == 3, listCopy(language, "Empty"))
 	if index == 2 {
 		b.WriteString("    o.Limit = 5 // This example's policy, not a library default.\n")
 	}
-	b.WriteString("    list.List(c, &m.List, items, o)")
-	if !d.Wide {
-		b.WriteString(".MaxWidth(380)")
+	b.WriteString("    list.List(&m.List, items, o)")
+	if !d.Wide.Get() {
+		b.WriteString(".Style(style.MaxWidth(380))")
 	}
 	b.WriteString("\n}\n")
 	if index == 2 {
-		b.WriteString("// To locate a supplied hidden item in an event handler:\n// m.Expanded = true\n// m.List.Reveal(\"item-7\")\n")
+		b.WriteString("// To locate a supplied hidden item in an event handler:\n// m.Expanded.Set(true)\n// m.List.Reveal(\"item-7\")\n")
 	}
 	return b.String()
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,7 +17,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-02")
-	tt := ui.NewTester(s.View, 1100, 5200)
+	tt := newGalleryTester(t, s.View, 1100, 5200)
 	mustClick(t, tt, galleryText("zh-Hans", "callCardIndex"))
 	mustClick(t, tt, galleryText("zh-Hans", "callInventoryExercises"))
 	head, found := tt.Find("执行命令 go test ./tests/export 已完成 2.4 s")
@@ -28,7 +29,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "single-call")
 	read := "读取文件 tests/export/order_test.go 已完成 0.1 s"
 	mustClick(t, tt, read)
-	if !s.toolCall.history[1].open || s.toolCall.history[0].open || s.toolCall.initial.expanded {
+	if !s.toolCall.history[1].open.Peek() || s.toolCall.history[0].open.Peek() || s.toolCall.initial.expanded.Peek() {
 		t.Fatal("history row did not expand independently")
 	}
 	mustClick(t, tt, read)
@@ -49,7 +50,7 @@ func TestToolCallKeepsReaderOpenAndWaitsForApproval(t *testing.T) {
 	shot(t, tt, "tool-call-running")
 	mustClick(t, tt, "执行命令 go test ./tests/export 运行中 0.8 s")
 	tt.Advance(2 * time.Second)
-	if !s.toolCall.events[0].expanded || !tt.HasText("exit 1") {
+	if !s.toolCall.events[0].expanded.Peek() || !tt.HasText("exit 1") {
 		t.Fatal("running disclosure lost its expanded failure result")
 	}
 	sameClockEdge("2.4 s")
@@ -103,12 +104,13 @@ func TestToolCallReadingColumns(t *testing.T) {
 		}{{780, true}, {360, false}} {
 			t.Run(fmt.Sprintf("%s/%d", locale, viewport.width), func(t *testing.T) {
 				var d toolCallDemo
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					palette := theme.Theme(viewport.dark)
 					palette.Font = galleryfont.Family
 					c.SetTheme(palette)
-					ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderExercise(c, true) })
-				}, viewport.width, 2400)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background)).Children(func() { d.renderExercise(true) })
+				}, float32(viewport.width), 2400)
 				tt.SetLocale(locale)
 				first, ok := tt.Find("TestExportOrder")
 				if !ok || first.W <= 0 {
@@ -152,11 +154,12 @@ func TestToolCallInventoryStatusMarks(t *testing.T) {
 	}{{780, true}, {360, false}} {
 		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				palette := theme.Theme(tc.dark)
 				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.renderInventory(c) })
-			}, tc.width, 2600)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background)).Children(func() { d.renderInventory() })
+			}, float32(tc.width), 2600)
 			const locale = "zh-Hans"
 			tt.SetLocale(locale)
 			img := tt.Image()
@@ -239,9 +242,10 @@ func TestToolCallElapsedPrecision(t *testing.T) {
 
 func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	var d toolCallDemo
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		d.renderExercise(c, true)
+		d.renderExercise(true)
 	}, 780, 2600)
 	tt.SetLocale("zh-Hans")
 	initial := "更新待办 2/5 · 进行中 · 检查并发问题 已更新"
@@ -252,16 +256,16 @@ func TestToolCallTodoUpdatesRemainInTheTranscript(t *testing.T) {
 	mustClick(t, tt, initial)
 	mustClick(t, tt, "更新清单")
 	mustClick(t, tt, "更新待办 3/5 · 进行中 · 随机测试导出器 已更新")
-	if !d.planOpen[0] || !d.planOpen[1] || !tt.HasText("检查并发问题 · 进行中") || !tt.HasText("检查并发问题 · 已完成") {
+	if !d.planOpen[0].Peek() || !d.planOpen[1].Peek() || !tt.HasText("检查并发问题 · 进行中") || !tt.HasText("检查并发问题 · 已完成") {
 		t.Fatal("appending an update changed the earlier plan or its disclosure")
 	}
 	mustClick(t, tt, initial)
-	if !d.planOpen[1] || !tt.HasText("执行命令 go test ./tests/export") {
+	if !d.planOpen[1].Peek() || !tt.HasText("执行命令 go test ./tests/export") {
 		t.Fatal("lost another transcript entry")
 	}
 	shot(t, tt, "todo-expanded")
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("settled plan requested another frame")
 	}
 }
@@ -302,7 +306,7 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 	}
 	for _, lang := range []string{"zh-Hans", "en"} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.renderInventory, 780, 3600)
+		tt := newGalleryTester(t, d.renderInventory, 780, 3600)
 		tt.SetLocale(lang)
 		for _, head := range recordedToolHeads {
 			m, ok := inventoryMaterials[head.key]
@@ -317,10 +321,10 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 			label := name + " " + subject + " " + status
 			opened := func() bool {
 				if m.recap != nil {
-					return d.indexRecap.Expanded
+					return d.indexRecap.IsExpanded()
 				}
 				row := d.replay["inventory/"+head.key]
-				return row != nil && row.open
+				return row != nil && row.open.Peek()
 			}
 			if m.recap == nil {
 				mustClick(t, tt, label)
@@ -365,7 +369,7 @@ func TestRecordedToolHeadsAreIndependentlyReadable(t *testing.T) {
 
 func TestToolCallIndexKeepsContextReceiptsOutsideGroups(t *testing.T) {
 	var d toolCallDemo
-	tt := ui.NewTester(d.render, 780, 3800)
+	tt := newGalleryTester(t, d.render, 780, 3800)
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, galleryText("zh-Hans", "callCardIndex"))
 	for _, h := range recordedToolHeads {
@@ -405,14 +409,14 @@ func TestToolCallIndexJumpsToCases(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ToolCall-02")
 	const width, height = 420, 840
-	tt := ui.NewTester(s.View, width, height)
+	tt := newGalleryTester(t, s.View, float32(width), float32(height))
 	text := func(key string) string { return galleryText("zh-Hans", key) }
 	mustClick(t, tt, text("callCardIndex"))
 	jump, ok := tt.AccessByRole(ui.RoleButton, text("callSessionCases"))
 	if !ok {
 		t.Fatal("index has no shortcut to its conversation cases")
 	}
-	tt.ClickAt(jump.Bounds.X+jump.Bounds.W/2, jump.Bounds.Y+jump.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: jump.Bounds.X + jump.Bounds.W/2, Y: jump.Bounds.Y + jump.Bounds.H/2})
 	tt.Advance(400 * time.Millisecond)
 	menu, ok := tt.AccessByRole(ui.RoleRadio, text("callSessionHistory"))
 	if !ok || !menu.Checked || menu.Bounds.Y < 0 || menu.Bounds.Y+menu.Bounds.H > height {
@@ -451,7 +455,7 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(func(c *ui.Context) { d.renderCases(c, true) }, 780, 2200)
+			tt := newGalleryTester(t, func() { d.renderCases(true) }, 780, 2200)
 			tt.SetLocale(locale)
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
 			open := func(e sessionEntry) *sessionRowState {
@@ -462,12 +466,12 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 				if !ok {
 					t.Fatalf("missing disclosure %q", label)
 				}
-				tt.ClickAt(r.X+24, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + 24, Y: r.Y + r.H/2})
 				return d.replay[e.Item.ID]
 			}
 			shot(t, tt, "session-folded-"+locale)
 			row := open(read)
-			if !row.open || row.blocks["out"].Source() != *read.Item.Output || row.blocks["cmd"].Source() != read.Item.shellCommand() {
+			if !row.open.Peek() || row.blocks["out"].Source() != *read.Item.Output || row.blocks["cmd"].Source() != read.Item.shellCommand() {
 				t.Fatal("read disclosure does not expose the recorded command and complete output")
 			}
 			open(read)
@@ -482,17 +486,17 @@ func TestToolCallOpensRecordedFileAndItsLaterPatch(t *testing.T) {
 					t.Fatalf("wrong patch for %s", path)
 				}
 			}
-			if many.blocks["stdout"].Source() != multi.Item.Stdout || one.open || row.open {
+			if many.blocks["stdout"].Source() != multi.Item.Stdout || one.open.Peek() || row.open.Peek() {
 				t.Fatal("file invocation lost its own receipt or disclosure")
 			}
 			shot(t, tt, "session-multifile-"+locale)
 			open(multi)
-			if got := open(fail); !got.open || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !fail.header(locale).Failed {
+			if got := open(fail); !got.open.Peek() || got.blocks["out"].Source() != *fail.Item.Output || got.blocks["out"].Editor().Buffer.Language() != nil || !fail.header(locale).Failed {
 				t.Fatal("failed execution lost its exit or original output")
 			}
 			mustClick(t, tt, galleryText(locale, "callSessionHistory"))
 			mustClick(t, tt, galleryText(locale, "callSessionDirectory"))
-			if !d.replay[fail.Item.ID].open || tt.HasText("TestExportOrder") {
+			if !d.replay[fail.Item.ID].open.Peek() || tt.HasText("TestExportOrder") {
 				t.Fatal("switching sources blended their history")
 			}
 		})
@@ -518,7 +522,7 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(func(c *ui.Context) { d.renderCases(c, true) }, 780, 2400)
+			tt := newGalleryTester(t, func() { d.renderCases(true) }, 780, 2400)
 			tt.SetLocale(locale)
 			if d.selectedCase != "session" || tt.HasText("ui/messagenav/directory.go") {
 				t.Fatal("menu session is not the default")
@@ -545,13 +549,13 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 			mustClick(t, tt, groupLabel)
 			tt.Advance(300 * time.Millisecond)
 			row := open(read)
-			if !row.open || len(row.blocks) != 2 || row.blocks["out"].Source() != *read.Item.Output {
+			if !row.open.Peek() || len(row.blocks) != 2 || row.blocks["out"].Source() != *read.Item.Output {
 				t.Fatal("batch read split or lost its single output")
 			}
 			open(read)
 			row = open(patch)
 			newFile := patch.Item.Changes[added]
-			if !row.open || !strings.HasPrefix(newFile.Content, "package gallery\n") || row.blocks[added].Source() != newFile.Content || len(row.blocks) != 8 {
+			if !row.open.Peek() || !strings.HasPrefix(newFile.Content, "package gallery\n") || row.blocks[added].Source() != newFile.Content || len(row.blocks) != 8 {
 				t.Fatal("missing created-file body, sibling changes or receipt")
 			}
 			if row.blocks[added].Editor().Buffer.Language().Name != "Go" || row.blocks["ui/menu/item.go"].Editor().Buffer.Language().Name != "Diff" {
@@ -569,10 +573,9 @@ func TestMenuSessionKeepsBatchOutputAndAddedFileContent(t *testing.T) {
 				t.Fatal("expected a quiet vet invocation")
 			}
 			row = open(quiet)
-			if !row.open || !tt.HasText("exit 0") || row.blocks["cmd"].Source() != quiet.Item.shellCommand() || !tt.HasText(galleryText(locale, "callSessionEmptyOutput")) {
+			if !row.open.Peek() || !tt.HasText("exit 0") || row.blocks["cmd"].Source() != quiet.Item.shellCommand() || !tt.HasText(galleryText(locale, "callSessionEmptyOutput")) {
 				t.Fatal("quiet invocation lost its command or empty output state")
 			}
-
 		})
 	}
 }
@@ -586,9 +589,9 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 			if !ok {
 				t.Fatal("missing state reference")
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				s.renderDocumentStage(c, entry.sections(s).Stages[0], float32(width))
-			}, width, 1600)
+			tt := newGalleryTester(t, func() {
+				s.renderDocumentStage(entry.sections(s).Stages[0], float32(width))
+			}, float32(width), 1600)
 			tt.SetLocale(locale)
 			for _, group := range toolCallStateGroups {
 				for _, row := range group.rows {
@@ -605,7 +608,7 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 		if !ok {
 			t.Fatal("missing narrative definition")
 		}
-		tt := ui.NewTester(func(c *ui.Context) { s.renderDocumentStage(c, entry.sections(s).Stages[0], 450) }, 450, 1250)
+		tt := newGalleryTester(t, func() { s.renderDocumentStage(entry.sections(s).Stages[0], 450) }, 450, 1250)
 		tt.SetLocale(locale)
 		if !tt.HasText(galleryText(locale, "callStorySpeed")) || !tt.HasText(narrativePlayback().userText(0, locale)) {
 			t.Fatalf("narrative missing live playback controls or opening turn in %s", locale)
@@ -617,8 +620,9 @@ func TestToolCallStateReferenceAndNarrative(t *testing.T) {
 func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 	i := menuSession[0].Item
 	var row sessionRowState
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).FillWidth().Gap(6).Children(func() { i.detail(c, &row) })
+	source := ui.NewSignalFunc(i, nil)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Gap(6)).Children(func() { row.liveDetail(source.Get, nil) })
 	}, 360, 800)
 	for _, locale := range []string{"en", "zh-Hans"} {
 		tt.SetLocale(locale)
@@ -640,18 +644,18 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 		if !ok || !found {
 			t.Fatalf("cannot locate %s in the %s toolbar", action, title)
 		}
-		tt.ClickAt(button.Bounds.X+button.Bounds.W/2, heading.Bounds.Y+heading.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: button.Bounds.X + button.Bounds.W/2, Y: heading.Bounds.Y + heading.Bounds.H/2})
 	}
 	input, output := row.blocks["cmd"], row.blocks["out"]
 	if input.Editor().Buffer.Language().Name != "Shell" || output.Editor().Buffer.Language().Name != "Go" {
 		t.Fatal("recorded command and combined Go source lost their native grammars")
 	}
-	if !output.LineNumbers {
+	if !output.LineNumbers() {
 		t.Fatal("multiline result opened without line numbers")
 	}
-	before := input.LineNumbers
+	before := input.LineNumbers()
 	clickAction("Output", "显示行号")
-	if output.LineNumbers || input.LineNumbers != before {
+	if output.LineNumbers() || input.LineNumbers() != before {
 		t.Fatal("line number toggle changed the wrong reader")
 	}
 	clickAction("Output", "查找代码")
@@ -660,12 +664,12 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 		t.Fatalf("native result search returned %d matches", n)
 	}
 	tt.Key(0, ui.KeyEscape)
-	if !row.blocks["cmd"].Wrap || row.blocks["out"].Wrap {
+	if !row.blocks["cmd"].Wrap() || row.blocks["out"].Wrap() {
 		t.Fatal("input should wrap by default and output should preserve its lines")
 	}
 	clickAction("Input", "自动换行")
 	clickAction("Output", "自动换行")
-	if !row.blocks["out"].Wrap || row.blocks["cmd"].Wrap {
+	if !row.blocks["out"].Wrap() || row.blocks["cmd"].Wrap() {
 		t.Fatal("wrap changed the other block")
 	}
 	clickAction("Input", "复制原文")
@@ -674,17 +678,20 @@ func TestToolCallFeedbackUsesIndependentOriginals(t *testing.T) {
 	}
 	next := *i.Output + "\r\ncompleted\r\n"
 	i.Output = &next
+	source.Set(i)
 	tt.Frame()
 	clickAction("Output", "复制原文")
-	if tt.Clipboard() != next || !output.Wrap || output.LineNumbers {
+	if tt.Clipboard() != next || !output.Wrap() || output.LineNumbers() {
 		t.Fatal("new snapshot lost presentation state or exact copied content")
 	}
 	i.Output = nil
+	source.Set(i)
 	tt.Frame()
 	if _, found := tt.AccessByRole(ui.RoleTextField, "Output"); found || !tt.HasText("未记录输出") {
 		t.Fatal("missing output should be a one-line receipt")
 	}
 	i.Output = new(string)
+	source.Set(i)
 	tt.Frame()
 	if !tt.HasText("已完成，无输出") || tt.HasText("未记录输出") {
 		t.Fatal("empty output was confused with missing data")
@@ -695,7 +702,7 @@ func TestToolCallFamiliesUseTheRecordedEventOwner(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		t.Run(locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(d.render, 360, 2300)
+			tt := newGalleryTester(t, d.render, 360, 2300)
 			tt.SetLocale(locale)
 			text := func(key string) string { return galleryText(locale, key) }
 			label := func(key string) string {
@@ -843,12 +850,13 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 	}{{"zh-Hans", 780}, {"en", 360}} {
 		t.Run(tc.locale, func(t *testing.T) {
 			var d toolCallDemo
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				palette := theme.Theme(tc.width > 360)
 				palette.Font = galleryfont.Family
 				c.SetTheme(palette)
-				ui.Column(c).Fill().Background(palette.Background).Children(func() { d.render(c) })
-			}, tc.width, 1000)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background)).Children(func() { d.render() })
+			}, float32(tc.width), 1000)
 			tt.SetLocale(tc.locale)
 			text := func(k string) string { return galleryText(tc.locale, k) }
 			header := func(status string) string {
@@ -860,7 +868,7 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 			mustClick(t, tt, header("callApprovalAllowedOnce"))
 			mustClick(t, tt, text("callApprovalReplay"))
 			replay := &d.commandApproval
-			if !replay.request.blocks["proposal"].Wrap || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
+			if !replay.request.blocks["proposal"].Wrap() || replay.request.blocks["proposal"].Source() != m.approval.Prompt || !tt.HasText(entry.Item.Cwd) || tt.HasText(executionLabel) {
 				t.Fatal("pending approval lost its payload, disabled command wrapping, or exposed an execution")
 			}
 			allow, ok := tt.Find(text("callApprovalOnce"))
@@ -871,13 +879,13 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 			}
 			shot(t, tt, "command-approval-"+tc.locale)
 			mustClick(t, tt, text("callDeny"))
-			if replay.request.open || tt.HasText(executionLabel) {
+			if replay.request.open.Peek() || tt.HasText(executionLabel) {
 				t.Fatal("denial must end this replay")
 			}
 			mustClick(t, tt, header("callDenied"))
 			mustClick(t, tt, text("callApprovalReplay"))
 			mustClick(t, tt, text("callApprovalOnce"))
-			if replay.request.open || tt.HasText(text("callApprovalOnce")) {
+			if replay.request.open.Peek() || tt.HasText(text("callApprovalOnce")) {
 				t.Fatal("approval still accepts input")
 			}
 			mustClick(t, tt, executionLabel)
@@ -895,7 +903,8 @@ func TestToolCallCommandApprovalReplay(t *testing.T) {
 func TestToolCallRecordedSummaryPlayback(t *testing.T) {
 	for _, width := range []int{360, 780} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.render, width, 1400)
+		var now func() time.Time
+		tt := newGalleryTester(t, func() { now = ui.Current().Now; d.render() }, float32(width), 1400)
 		tt.SetLocale("zh-Hans")
 		mustClick(t, tt, galleryText("zh-Hans", "callFamilySemantic"))
 		entry := sessionEntry{Item: sessionItem{Type: "Reasoning", Status: "completed", Summary: summaryStream.Summary}}
@@ -918,10 +927,10 @@ func TestToolCallRecordedSummaryPlayback(t *testing.T) {
 		}
 		shot(t, tt, fmt.Sprintf("summary-stream-%d", width))
 		// Use the actual disclosure while the original completion is still pending.
-		runHeader := strings.Join([]string{o.Name, o.Summary, galleryText("zh-Hans", "callBusy"), toolCallElapsed(tt.Now().Sub(d.summary.started))}, " ")
+		runHeader := strings.Join([]string{o.Name, o.Summary, galleryText("zh-Hans", "callBusy"), toolCallElapsed(now().Sub(d.summary.started))}, " ")
 		mustClick(t, tt, runHeader)
 		tt.Advance(3 * time.Second)
-		if d.summary.row.open || !d.summary.started.IsZero() {
+		if d.summary.row.open.Peek() || !d.summary.started.IsZero() {
 			t.Fatal("folding should preserve the disclosure choice and allow completion")
 		}
 		mustClick(t, tt, header)
@@ -937,17 +946,20 @@ func TestToolCallSummaryKeepsMarkdownAcrossUpdates(t *testing.T) {
 		r.appendDelta(d)
 	}
 	item := sessionItem{Type: "Reasoning", Status: "inProgress", Summary: r.parts}
-	tt := ui.NewTester(func(c *ui.Context) { item.detail(c, &r.row) }, 360, 240)
+	source := ui.NewSignalFunc(item, nil)
+	tt := newGalleryTester(t, func() { r.row.liveDetail(source.Get, nil) }, 360, 240)
 	tt.Advance(time.Second)
 	if !tt.HasText("Check layout.") || !tt.HasText("窄屏") {
 		t.Fatal("Markdown formatting was lost at a delta or part boundary")
 	}
 	item.Status = "interrupted"
+	source.Set(item)
 	tt.Frame()
 	if !tt.HasText("Check layout.") || !tt.HasText("窄屏") {
 		t.Fatal("interruption discarded received summary text")
 	}
 	item.Status, item.Summary = "completed", []string{"Final `receipt`"}
+	source.Set(item)
 	tt.Frame()
 	if tt.HasText("Check layout.") || !tt.HasText("Final receipt") {
 		t.Fatal("final snapshot should replace provisional content once")
@@ -957,7 +969,7 @@ func TestToolCallSummaryKeepsMarkdownAcrossUpdates(t *testing.T) {
 func TestToolCallPlanModeReceipt(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.render, 360, 1000)
+		tt := newGalleryTester(t, d.render, 360, 1000)
 		tt.SetLocale(locale)
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
@@ -984,14 +996,13 @@ func TestToolCallPlanModeReceipt(t *testing.T) {
 		if planModeReceipt(*inventoryMaterials["callHeadPlanMode"].Related) != nil {
 			t.Fatal("a status snapshot was treated as a transition")
 		}
-
 	}
 }
 
 func TestToolCallCompactionReplay(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		var d toolCallDemo
-		tt := ui.NewTester(d.render, 360, 1100)
+		tt := newGalleryTester(t, d.render, 360, 1100)
 		tt.SetLocale(locale)
 		text := func(k string) string { return galleryText(locale, k) }
 		mustClick(t, tt, text("callFamilySemantic"))
@@ -1039,7 +1050,7 @@ func TestToolCallRetryOnlyLinksTheOriginalTurn(t *testing.T) {
 		} else {
 			other.Event += "-unrelated"
 		}
-		tt := ui.NewTester(func(c *ui.Context) { m.retry.render(c, m.Session, other, nil) }, 360, 200)
+		tt := newGalleryTester(t, func() { m.retry.render(m.Session, other, nil) }, 360, 200)
 		if tt.HasText(cause.eventMessage) || tt.HasText("HTTP 503") {
 			t.Fatal("attached an unrelated error", changed)
 		}
@@ -1125,7 +1136,7 @@ func TestRecordedRetryReplaysWithoutChangingTheReceipt(t *testing.T) {
 	m := inventoryMaterials["callHeadRetry"]
 	var d toolCallDemo
 	d.page = "host"
-	tt := ui.NewTester(d.render, 580, 680)
+	tt := newGalleryTester(t, d.render, 580, 680)
 	tt.SetLocale("en")
 	label := galleryText("en", "callHeadRetryName") + " " + m.retry.summary("en") + " " + galleryText("en", "callDone")
 	mustClick(t, tt, label)
@@ -1175,5 +1186,59 @@ func TestToolCall02Head12OutputHasExact12Lines(t *testing.T) {
 	}
 	if lines := strings.Split(mat.Output, "\n"); len(lines) != 12 {
 		t.Fatalf("callTraceRead output has %d lines, want 12", len(lines))
+	}
+}
+
+func TestToolCallExerciseKeepsApprovedWriteWhileFolded(t *testing.T) {
+	var d toolCallDemo
+	tt := newGalleryTester(t, func() { d.renderExercise(true) }, 780, 2400)
+	tt.SetLocale("zh-Hans")
+	mustClick(t, tt, "请求写入")
+	mustClick(t, tt, "拒绝")
+	if tt.Timers() != 0 || d.events[0].result != nil || !tt.HasText("已拒绝") {
+		t.Fatal("denial left a pending write")
+	}
+	mustClick(t, tt, "请求写入")
+	mustClick(t, tt, "允许一次")
+	mustClick(t, tt, "写入授权 1 次调用 运行中")
+	tt.Advance(3 * time.Second)
+	header := "写入授权 1 次调用 已完成"
+	if group, ok := tt.AccessByRole(ui.RoleDisclosure, header); !ok || group.Expanded || !tt.HasText("检查结论已追加到审阅记录。") {
+		t.Fatal("the folded group lost its completion")
+	}
+	mustClick(t, tt, header)
+	tt.Advance(time.Second)
+	if !tt.HasText("追加记录 notes/review.md 已完成") || !tt.HasText("写入授权 notes/review.md 已拒绝") || tt.Timers() != 0 {
+		t.Fatal("the approval changed an earlier receipt or kept running after completion")
+	}
+}
+
+func TestToolCallSummaryPublishesOnlyRecordedChanges(t *testing.T) {
+	r := summaryReplay{restart: true}
+	reads := 0
+	var elapsed ui.Reader[time.Duration]
+	var clock toolReplayClock
+	tt := newGalleryTester(t, func() {
+		item, duration, _ := r.playback(clock.toolFrame(true))
+		elapsed = duration
+		r.row.liveDetail(func() sessionItem {
+			reads++
+			return item.Get()
+		}, nil)
+	}, 460, 280)
+	tt.SetLocale("en")
+	tt.Frame()
+	start, first := elapsed.Peek(), reads
+	tt.Advance(4 * time.Second)
+	t.Logf("elapsed %v to %v triggered %d extra detail reads", start, elapsed.Peek(), reads-first)
+	if elapsed.Peek()-start < 3900*time.Millisecond || reads != first {
+		t.Errorf("elapsed %v to %v triggered %d extra detail reads", start, elapsed.Peek(), reads-first)
+	}
+	if !tt.HasText(strings.Trim(summaryStream.Summary[0], "*")) {
+		t.Fatalf("missing first summary part: %v", tt.Texts())
+	}
+	tt.Advance(1200 * time.Millisecond)
+	if reads == first || !tt.HasText(strings.Trim(summaryStream.Summary[1], "*")) {
+		t.Fatal("next recorded summary part did not reach the reader")
 	}
 }

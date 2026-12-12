@@ -3,6 +3,7 @@ package gallery
 import (
 	_ "embed"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -22,7 +23,9 @@ var commandStream = func() (r struct {
 	Deltas        []struct {
 		AtMS int64
 		Text string
+		end  int
 	}
+	provisional   string
 	CompletedAtMS int64
 	DurationMS    int64
 	ExitCode      int
@@ -31,6 +34,18 @@ var commandStream = func() (r struct {
 	if err := json.Unmarshal(commandStreamJSON, &r); err != nil {
 		panic(err)
 	}
+	// The recorded deltas form one stream. Its prefixes need not match
+	// the authoritative snapshot received at completion.
+	var output strings.Builder
+	output.Grow(len(r.FinalOutput))
+	if r.InitialOutput != nil {
+		output.WriteString(*r.InitialOutput)
+	}
+	for i, delta := range r.Deltas {
+		output.WriteString(delta.Text)
+		r.Deltas[i].end = output.Len()
+	}
+	r.provisional = output.String()
 	return
 }()
 
@@ -42,64 +57,86 @@ type commandOutputReplay struct {
 	output  string
 }
 
-func (r *commandOutputReplay) render(c *ui.Context, width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
-	now := frame.now
-	if r.restart {
-		r.restart, r.started, r.applied, r.output = false, now, 0, ""
-		if commandStream.InitialOutput != nil {
-			r.output = *commandStream.InitialOutput
+func (r *commandOutputReplay) advance(elapsed time.Duration) time.Duration {
+	next := time.Duration(commandStream.CompletedAtMS) * time.Millisecond
+	for r.applied < len(commandStream.Deltas) {
+		delta := commandStream.Deltas[r.applied]
+		if at := time.Duration(delta.AtMS) * time.Millisecond; at > elapsed {
+			next = at
+			break
 		}
+		r.applied++
 	}
-	item := sessionItem{ID: commandStream.ItemID, Type: "CommandExecution", Status: "completed", Exit: &commandStream.ExitCode}
-	result := commandStream.FinalOutput
-	elapsed := time.Duration(commandStream.DurationMS) * time.Millisecond
-	replayed := !r.started.IsZero()
-	completedAt := time.Duration(commandStream.CompletedAtMS) * time.Millisecond
-	if replayed && now.Sub(r.started) < completedAt {
-		item.Status, item.Exit = "inProgress", nil
-		elapsed = now.Sub(r.started)
-		next := completedAt
-		for r.applied < len(commandStream.Deltas) {
-			delta := commandStream.Deltas[r.applied]
-			if at := time.Duration(delta.AtMS) * time.Millisecond; at > elapsed {
-				next = at
-				break
-			}
-			r.output += delta.Text
-			r.applied++
-		}
-		result = r.output
-		frame.after(c, min(next-elapsed, 100*time.Millisecond-elapsed%(100*time.Millisecond)))
+	if r.applied > 0 {
+		r.output = commandStream.provisional[:commandStream.Deltas[r.applied-1].end]
 	}
+	return next
+}
 
-	// Completion replaces the provisional stream. The first line appears
-	// only in the provider's final snapshot.
+func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings, frame toolReplayFrame) {
+	c := ui.Current()
 	text := func(k string) string { return galleryText(c.Locale(), k) }
-	entry := sessionEntry{Item: item}
-	o := entry.header(c.Locale())
-	o.Style = prefs.selectedCardStyle()
-	o.IconColor = entry.iconColor(c, prefs)
-	o.BusyIconAccent = prefs.busyIconAccentEnabled()
-	o.NameWidth, o.Summary, o.Elapsed = width, text("callStreamCommand"), toolCallElapsed(elapsed)
-	o.Detail = func() {
-		r.row.renderBlock(c, "cmd", commandStream.Command, true, codeblock.Options{
-			Title: text("callInputBlock"), Language: "sh", Compact: true,
-		})
-		r.row.renderBlock(c, "out", result, false, codeblock.Options{
-			Title: text("callFeedbackBlock"), Compact: true, FollowOutput: replayed,
-		})
-		if item.Exit != nil {
-			toolCallExit(c, *item.Exit)
+	output := ui.NewSignal(commandStream.FinalOutput)
+	replayed := ui.NewSignal(false)
+	elapsedTime := ui.NewSignal(time.Duration(0))
+	running := ui.NewSignal(false)
+	tick := frame.drive(func(now time.Time, _ bool) time.Duration {
+		var delay time.Duration
+		if r.restart {
+			r.restart, r.started, r.applied, r.output = false, now, 0, ""
+			if commandStream.InitialOutput != nil {
+				r.output = *commandStream.InitialOutput
+			}
 		}
+		result := commandStream.FinalOutput
+		elapsed := time.Duration(commandStream.DurationMS) * time.Millisecond
+		hasRun := !r.started.IsZero()
+		completedAt := time.Duration(commandStream.CompletedAtMS) * time.Millisecond
+		active := hasRun && now.Sub(r.started) < completedAt
+		if active {
+			elapsed = now.Sub(r.started)
+			next := r.advance(elapsed)
+			result = r.output
+			delay = min(next-elapsed, 100*time.Millisecond-elapsed%(100*time.Millisecond))
+		}
+
+		output.Set(result)
+		replayed.Set(hasRun)
+		elapsedTime.Set(elapsed)
+		running.Set(active)
+		return delay
+	})
+	o := toolReceipt(func() card.ToolCallOptions {
+		item := sessionItem{ID: commandStream.ItemID, Type: "CommandExecution", Status: "completed", Exit: &commandStream.ExitCode}
+		if running.Get() {
+			item.Status, item.Exit = "inProgress", nil
+		}
+		e := sessionEntry{Item: item}
+		return e.header(c.Locale())
+	})
+	o.StyleFunc = prefs.readCardStyle
+	o.IconColorFunc = prefs.iconColor("command")
+	o.BusyIconAccentFunc = prefs.readBusyAccent
+	o.NameWidth = width
+	o.ElapsedFunc = func() string { return toolCallElapsed(elapsedTime.Get()) }
+	o.SummaryFunc = func() string { return text("callStreamCommand") }
+	o.Detail = func() {
+		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: text("callInputBlock"), Language: "sh", Compact: true})
+		r.row.sourceBlock("out", output.Get, false, codeblock.Options{
+			Title: text("callFeedbackBlock"), Compact: true, FollowOutputFunc: replayed.Get,
+			LanguageFunc: func() string { return "" }, // recorded plain text
+		})
+		ui.Show(func() bool { return !running.Get() }, func() { toolCallExit(commandStream.ExitCode) })
 	}
-	if r.row.open && !o.Busy {
-		o.Actions = func() {
-			toolCallFooter(c, func() {
-				button.Button(c.Key("replay"), text("callReplayCommand"), button.Options{
-					Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { r.restart = true })
+	o.ActionsFunc = func() func() {
+		if !r.row.open.Get() || running.Get() {
+			return nil
+		}
+		return func() {
+			toolCallFooter(func() {
+				button.Button(galleryText(c.Locale(), "callReplayCommand"), button.Options{Icon: icons.RotateCcw(), Style: button.Style{Variant: button.Quiet, Size: button.Small}}).OnClick(func() { r.restart = true; tick() })
 			})
 		}
 	}
-	card.ToolCall(c.Key(item.ID), &r.row.open, o)
+	card.ToolCall(toolOpen(&r.row.open), o)
 }

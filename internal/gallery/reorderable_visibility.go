@@ -2,8 +2,8 @@ package gallery
 
 import (
 	"fmt"
-	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -11,64 +11,54 @@ import (
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
+func renderVisibilityReorder(d *reorderListDemo, preview bool) {
+	c := ui.Current()
 	d.ensure(4)
 	lang := c.Locale()
-	for gi := range d.Groups {
-		group := &d.Groups[gi]
-		switch group.ID {
-		case "visible":
-			group.Title = reorderListCopy(lang, "VisibilityVisibleGroup")
-			group.EmptyMessage = reorderListCopy(lang, "VisibilityVisibleEmpty")
-		case "hidden":
-			group.Title = reorderListCopy(lang, "VisibilityHiddenGroup")
-			group.EmptyMessage = reorderListCopy(lang, "VisibilityHiddenEmpty")
-		}
-		for ii, item := range group.Items {
-			group.Items[ii] = d.visibilityItem(c, lang, item.ID)
-		}
+	tok := theme.TokensOf()
+	items := make(map[string]reorderlist.Item, len(reorderModelSpecs))
+	for _, spec := range reorderModelSpecs {
+		items[spec.id] = d.visibilityItem(lang, spec.id)
 	}
-	total, hidden := 0, 0
-	for _, group := range d.Groups {
-		total += len(group.Items)
-		if group.ID == "hidden" {
-			hidden = len(group.Items)
-		}
+	groups := func() []reorderlist.Group {
+		out := d.groupItems(items)
+		out[0].Title = reorderListCopy(lang, "VisibilityVisibleGroup")
+		out[0].EmptyMessage = reorderListCopy(lang, "VisibilityVisibleEmpty")
+		out[1].Title = reorderListCopy(lang, "VisibilityHiddenGroup")
+		out[1].EmptyMessage = reorderListCopy(lang, "VisibilityHiddenEmpty")
+		return out
 	}
-
-	ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Children(func() {
-		frame := ui.Column(c).FillWidth().MinWidth(0)
-		if !d.Wide && !preview {
-			frame.MaxWidth(600)
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center)).Children(func() {
+		frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+		if !preview {
+			frame.Style(d.limitWidth(600))
 		}
 		frame.Children(func() {
-			ui.Text(c, reorderListCopy(lang, "VisibilitySummary", map[string]any{
-				"total":  total,
-				"hidden": hidden,
-			})).
-				FontSize(theme.TokensOf(c).Typography.Caption).
-				TextColor(c.Theme().TextMuted)
+			ui.Text(func() string {
+				g := d.Groups.Get()
+				return reorderListCopy(lang, "VisibilitySummary", map[string]any{"total": len(g[0].Items) + len(g[1].Items), "hidden": len(g[1].Items)})
+			}).Style(s.FontSize(func() float32 { return tok.Get().Typography.Caption }), s.TextColor(s.Palette.TextMuted))
 			opts := reorderlist.Options{
-				Surface:      d.surface(),
-				DragHandle:   d.dragHandle(),
-				Label:        reorderListCopy(lang, "Section4"),
-				EmptyMessage: reorderListCopy(lang, "Empty"),
-				Disabled:     d.Disabled,
-				ReduceMotion: d.ReduceMotion,
-				MaxHeight:    420,
+				SurfaceFunc:      d.surface,
+				DragHandleFunc:   d.dragHandle,
+				Label:            reorderListCopy(lang, "Section4"),
+				EmptyMessage:     reorderListCopy(lang, "Empty"),
+				DisabledFunc:     d.Disabled.Get,
+				ReduceMotionFunc: d.ReduceMotion.Get,
+				MaxHeight:        420,
 			}
-			c.Key(reorderListIDs[4])
-			reorderlist.Groups(c, &d.State, d.Groups, reorderlist.GroupOptions{
+
+			reorderlist.Groups(&d.State, groups, reorderlist.GroupOptions{
 				List: opts,
 				OnMove: func(m reorderlist.GroupMove) {
 					beforeGroup := d.visibilityGroupOf(m.ID)
-					d.Groups = reorderlist.ApplyGroupMove(d.Groups, m)
+					d.Groups.Set(reorderlist.ApplyGroupMove(d.Groups.Peek(), m))
 					d.syncVisibility()
 					afterGroup := d.visibilityGroupOf(m.ID)
 					if slot := visibilityModelSlot(m.ID); slot >= 0 && beforeGroup != afterGroup {
 						d.setVisibilityReceipt(lang, slot, afterGroup == "visible")
 					} else {
-						d.LastReceipt = reorderListCopy(lang, "VisibilityMovedReceipt")
+						d.LastReceipt.Set(reorderListCopy(lang, "VisibilityMovedReceipt"))
 					}
 				},
 			})
@@ -76,7 +66,7 @@ func renderVisibilityReorder(c *ui.Context, d *reorderListDemo, preview bool) {
 	})
 }
 
-func (d *reorderListDemo) visibilityItem(c *ui.Context, language, id string) reorderlist.Item {
+func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	slot := visibilityModelSlot(id)
 	if slot < 0 {
 		return reorderlist.Item{ID: id}
@@ -90,19 +80,18 @@ func (d *reorderListDemo) visibilityItem(c *ui.Context, language, id string) reo
 		Icon:   spec.icon(),
 	}
 	item.Trailing = func() {
-		tag.Tag(c, reorderListCopy(language, "VisibilityMode"), tag.Options{
+		tag.Tag(reorderListCopy(language, "VisibilityMode"), tag.Options{
 			Tone:    tag.TagNeutral,
 			Variant: tag.Subtle,
 		})
 	}
 	item.Actions = func() {
-		c.Key("visible")
 		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
-		toggle.Switch(c, &d.Visible[slot], toggle.SwitchOptions{
-			Label:        label,
-			Disabled:     d.Disabled,
-			ReduceMotion: d.ReduceMotion,
-		}).AlignSelf(ui.Center).OnChange(func() {
+		toggle.Switch(d.Visible[slot], toggle.SwitchOptions{
+			Label:            label,
+			DisabledFunc:     d.Disabled.Get,
+			ReduceMotionFunc: d.ReduceMotion.Get,
+		}).Style(s.AlignSelf(s.Center)).OnChange(func() {
 			d.toggleVisibility(language, slot)
 		})
 	}
@@ -131,9 +120,9 @@ func (d *reorderListDemo) setVisibilityReceipt(language string, slot int, visibl
 	if visible {
 		key = "VisibilityShownReceipt"
 	}
-	d.LastReceipt = reorderListCopy(language, key, map[string]any{
+	d.LastReceipt.Set(reorderListCopy(language, key, map[string]any{
 		"name": reorderListCopy(language, reorderModelSpecs[slot].key+"Title"),
-	})
+	}))
 }
 
 func (d *reorderListDemo) moveVisibility(id, target string) bool {
@@ -143,29 +132,19 @@ func (d *reorderListDemo) moveVisibility(id, target string) bool {
 	if fromGroup := d.visibilityGroupOf(id); fromGroup == "" || fromGroup == target {
 		return false
 	}
-	d.Groups = reorderlist.MoveToGroup(d.Groups, id, target, -1)
+	d.Groups.Set(reorderlist.MoveToGroup(d.Groups.Peek(), id, target, -1))
 	d.syncVisibility()
 	return d.visibilityGroupOf(id) == target
 }
 
 func (d *reorderListDemo) syncVisibility() {
-	for i := range d.Visible {
-		d.Visible[i] = false
-	}
-	for _, group := range d.Groups {
-		if group.ID != "visible" {
-			continue
-		}
-		for _, item := range group.Items {
-			if slot := visibilityModelSlot(item.ID); slot >= 0 {
-				d.Visible[slot] = true
-			}
-		}
+	for i, spec := range reorderModelSpecs {
+		d.Visible[i].Set(d.visibilityGroupOf(spec.id) == "visible")
 	}
 }
 
 func (d *reorderListDemo) visibilityGroupOf(id string) string {
-	for _, group := range d.Groups {
+	for _, group := range d.Groups.Peek() {
 		for _, item := range group.Items {
 			if item.ID == id {
 				return group.ID
@@ -175,30 +154,22 @@ func (d *reorderListDemo) visibilityGroupOf(id string) string {
 	return ""
 }
 
-func (d *reorderListDemo) firstVisibilityID() string {
-	for _, group := range d.Groups {
-		if len(group.Items) > 0 {
-			return group.Items[0].ID
-		}
-	}
-	return ""
-}
-
 func (d *reorderListDemo) setAllVisible(visible bool) {
 	var ids []string
-	for _, group := range d.Groups {
+	for _, group := range d.Groups.Peek() {
 		for _, item := range group.Items {
 			ids = append(ids, item.ID)
 		}
 	}
-	d.Groups = []reorderlist.Group{{ID: "visible"}, {ID: "hidden"}}
+	groups := []reorderlist.Group{{ID: "visible"}, {ID: "hidden"}}
 	target := 1
 	if visible {
 		target = 0
 	}
 	for _, id := range ids {
-		d.Groups[target].Items = append(d.Groups[target].Items, reorderlist.Item{ID: id})
+		groups[target].Items = append(groups[target].Items, reorderlist.Item{ID: id})
 	}
+	d.Groups.Set(groups)
 	d.syncVisibility()
 }
 
@@ -212,42 +183,58 @@ func visibilityModelSlot(id string) int {
 }
 
 func visibilityReorderSource(d *reorderListDemo, language string) string {
-	var b strings.Builder
-	b.WriteString("// Imports: MyGo ui; Mila ui/reorderlist, ui/tag, ui/toggle.\n")
-	b.WriteString("type ModelPrefs struct {\n    List   reorderlist.State\n    Groups []reorderlist.Group\n}\n\n")
-	b.WriteString("func (m *ModelPrefs) MoveToGroup(id string, visible bool) {\n")
-	b.WriteString("    target := \"hidden\"\n    if visible {\n        target = \"visible\"\n    }\n")
-	b.WriteString("    m.Groups = reorderlist.MoveToGroup(m.Groups, id, target, -1)\n")
-	b.WriteString("    m.SyncVisible()\n}\n\n")
-	b.WriteString("func (m *ModelPrefs) SyncVisible() {\n")
-	b.WriteString("    for _, group := range m.Groups {\n")
-	b.WriteString("        for _, item := range group.Items {\n")
-	b.WriteString("            m.Model(item.ID).Visible = group.ID == \"visible\"\n")
-	b.WriteString("        }\n    }\n}\n\n")
-	b.WriteString("func (m *ModelPrefs) View(c *ui.Context) {\n")
-	b.WriteString("    for gi := range m.Groups {\n")
-	b.WriteString("        for ii := range m.Groups[gi].Items {\n")
-	b.WriteString("            item := &m.Groups[gi].Items[ii]\n")
-	b.WriteString("            model := m.Model(item.ID)\n")
-	b.WriteString("            item.Trailing = func() {\n")
-	b.WriteString("                tag.Tag(c, model.Mode, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})\n")
-	b.WriteString("            }\n")
-	b.WriteString("            item.Actions = func() {\n")
-	b.WriteString("                c.Key(\"visible\")\n")
-	b.WriteString("                label := \"Show \" + model.Name + \" in picker\"\n")
-	b.WriteString("                toggle.Switch(c, &model.Visible, toggle.SwitchOptions{Label: label}).OnChange(func() {\n")
-	b.WriteString("                    m.MoveToGroup(model.ID, model.Visible)\n                })\n")
-	b.WriteString("            }\n        }\n    }\n")
-	b.WriteString("    c.Key(\"model-visibility\")\n")
-	fmt.Fprintf(&b, "    reorderlist.Groups(c, &m.List, m.Groups, reorderlist.GroupOptions{\n        List: reorderlist.Options{\n            %s%sLabel: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,\n        },\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), d.Disabled, d.ReduceMotion)
-	b.WriteString("        OnMove: func(mv reorderlist.GroupMove) {\n")
-	b.WriteString("            m.Groups = reorderlist.ApplyGroupMove(m.Groups, mv)\n")
-	b.WriteString("            m.SyncVisible()\n")
-	b.WriteString("        },\n    })")
-	if !d.Wide {
-		b.WriteString(".MaxWidth(600)")
+	suffix := ""
+	if !d.Wide.Get() {
+		suffix = ".Style(style.MaxWidth(600))"
 	}
-	b.WriteString("\n}\n")
-	fmt.Fprintf(&b, "// The gallery keeps %d models; labels and modes are caller-owned.\n", len(reorderModelSpecs))
-	return b.String()
+	return fmt.Sprintf(`type ModelPrefs struct {
+    List reorderlist.State
+    Groups *ui.Signal[[]reorderlist.Group]
+    Visible map[string]*ui.Signal[bool]
+}
+
+func (m *ModelPrefs) SyncVisible() {
+    for _, group := range m.Groups.Peek() {
+        for _, item := range group.Items {
+            m.Visible[item.ID].Set(group.ID == "visible")
+        }
+    }
+}
+
+// Supply two groups with IDs "visible" and "hidden" and unique item IDs.
+func (m *ModelPrefs) View(initial []reorderlist.Group) {
+    if m.Groups == nil {
+        m.Visible = make(map[string]*ui.Signal[bool])
+        groups := slices.Clone(initial)
+        for gi, group := range groups {
+            groups[gi].Items = slices.Clone(group.Items)
+            for i, item := range group.Items {
+                visible := ui.NewSignal(group.ID == "visible")
+                m.Visible[item.ID] = visible
+                groups[gi].Items[i].Trailing = func() {
+                    tag.Tag(%q, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
+                }
+                groups[gi].Items[i].Actions = func() {
+                    toggle.Switch(visible, toggle.SwitchOptions{Label: "Show " + item.Title, Disabled: %t, ReduceMotion: %t}).OnChange(func() {
+                        target := "hidden"
+                        if visible.Peek() { target = "visible" }
+                        m.Groups.Set(reorderlist.MoveToGroup(m.Groups.Peek(), item.ID, target, -1))
+                        m.SyncVisible()
+                        m.List.Reveal(item.ID)
+                    })
+                }
+            }
+        }
+        m.Groups = ui.NewSignalFunc(groups, nil)
+    }
+    reorderlist.Groups(&m.List, m.Groups, reorderlist.GroupOptions{
+        List: reorderlist.Options{
+            %s%sLabel: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,
+        },
+        OnMove: func(mv reorderlist.GroupMove) {
+            m.Groups.Set(reorderlist.ApplyGroupMove(m.Groups.Peek(), mv))
+            m.SyncVisible()
+        },
+    })%s
+}`, reorderListCopy(language, "VisibilityMode"), d.Disabled.Get(), d.ReduceMotion.Get(), d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), d.Disabled.Get(), d.ReduceMotion.Get(), suffix)
 }

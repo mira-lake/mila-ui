@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -21,29 +22,48 @@ func stripCardUsage(d *expandableCardDemo, locale string) meter.UsageMeterOption
 	return o
 }
 
-func renderStripCard(c *ui.Context, d *expandableCardDemo) {
-	o := stripCardUsage(d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).MaxWidth(460).Children(func() {
+func renderStripCard(d *expandableCardDemo) {
+	c := ui.Current()
+	locale := c.Locale()
+	usage := ui.NewMemoFunc(func() meter.UsageMeterOptions { return stripCardUsage(d, locale) }, nil)
+	o := usage.Peek()
+	o.UsedFunc = func() float64 { return usage.Get().Used }
+	o.SegmentsFunc = func() []meter.UsageSegment { return usage.Get().Segments }
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(460)).Children(func() {
 		o.Layout = func(overview, breakdown func()) {
-			card.ExpandableCard(c, &d.Open, card.ExpandableCardOptions{
+			card.ExpandableCard(d.Open, card.ExpandableCardOptions{
 				Title: cardCopy(c.Locale(), "Heading7"), Description: cardCopy(c.Locale(), "StripDescription"),
 				Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,
-				Overview: func() { ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(overview) },
+				Overview: func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(overview)
+				},
 			}, breakdown)
 		}
-		meter.UsageMeter(c, o)
+		meter.UsageMeter(o)
 	})
 }
 
 func stripCardSource(locale string) string {
-	o := stripCardUsage(&expandableCardDemo{}, locale)
+	o := stripCardUsage(&expandableCardDemo{More: ui.NewSignal(false)}, locale)
 	var b strings.Builder
-	b.WriteString("// Initialize model.Open = true once; retain it by session and section across navigation.\noptions := meter.UsageMeterOptions{\n    Unit: \"GB\", Used: 12.4, Limit: 20,\n    Segments: []meter.UsageSegment{\n")
+	b.WriteString("// Keep model.Open = ui.NewSignal(true) and model.More = ui.NewSignal(false) per section.\noptions := meter.UsageMeterOptions{\n    Unit: \"GB\", Used: 12.4, Limit: 20,\n    Segments: []meter.UsageSegment{\n")
 	for _, segment := range o.Segments {
 		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %g},\n", segment.ID, segment.Label, segment.Value)
 	}
-	b.WriteString("    },\n}\nif model.More {\n    options.Used += 4\n    options.Segments[1].Value += 4\n}\nui.Column(c).FillWidth().MinWidth(0).MaxWidth(460).AlignSelf(ui.Start).Children(func() {\n")
-	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(c, &model.Open, card.ExpandableCardOptions{\n            Title: %q, Description: %q,\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
-	b.WriteString("            Overview: func() { ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(overview) },\n        }, breakdown)\n    }\n    meter.UsageMeter(c, options)\n})")
+	b.WriteString(`    },
+}
+options.UsedFunc = func() float64 {
+    if model.More.Get() { return options.Used + 4 }
+    return options.Used
+}
+options.SegmentsFunc = func() []meter.UsageSegment {
+    segments := append([]meter.UsageSegment(nil), options.Segments...)
+    if model.More.Get() { segments[1].Value += 4 }
+    return segments
+}
+ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(460), style.AlignSelf(style.Start)).Children(func() {
+`)
+	fmt.Fprintf(&b, "    options.Layout = func(overview, breakdown func()) {\n        card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n            Title: %q, Description: %q,\n            Icon: icons.HardDrive(), OverviewStyle: card.OverviewStrip,\n", cardCopy(locale, "Heading7"), cardCopy(locale, "StripDescription"))
+	b.WriteString("            Overview: func() { ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(overview) },\n        }, breakdown)\n    }\n    meter.UsageMeter(options)\n})")
 	return b.String()
 }

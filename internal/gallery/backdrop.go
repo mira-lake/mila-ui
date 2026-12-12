@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -18,21 +19,21 @@ const (
 )
 
 type backdropCodeKey struct {
-	Size       string
-	Gap        string
-	EdgeFade   bool
-	ReduceMode bool
-	ExitStyle  string
-	Dismissed  bool
-}
-
-type backdropDemo struct {
 	Size      string
 	Gap       string
 	EdgeFade  bool
 	Reduced   bool
 	ExitStyle string
 	Dismissed bool
+}
+
+type backdropDemo struct {
+	Size      *ui.Signal[string]
+	Gap       *ui.Signal[string]
+	EdgeFade  *ui.Signal[bool]
+	Reduced   *ui.Signal[bool]
+	ExitStyle *ui.Signal[string]
+	Dismissed *ui.Signal[bool]
 	code      exampleCodeCache[backdropCodeKey]
 }
 
@@ -41,22 +42,20 @@ type backdropFamily struct {
 }
 
 func newBackdropFamily() backdropFamily {
-	live := backdropDemo{
-		Size:      "72",
-		Gap:       "3",
-		EdgeFade:  true,
-		ExitStyle: string(backdrop.HexagonExitRipple),
-	}
-	preview := backdropDemo{
-		Size:      "32",
-		Gap:       "2",
-		EdgeFade:  true,
-		ExitStyle: string(backdrop.HexagonExitRipple),
+	makeDemo := func(size, gap string) backdropDemo {
+		return backdropDemo{
+			Size:      ui.NewSignal(size),
+			Gap:       ui.NewSignal(gap),
+			EdgeFade:  ui.NewSignal(true),
+			Reduced:   ui.NewSignal(false),
+			Dismissed: ui.NewSignal(false),
+			ExitStyle: ui.NewSignal(string(backdrop.HexagonExitRipple)),
+		}
 	}
 	return backdropFamily{
-		Forms:    [1]backdropDemo{live},
-		Modules:  [1]backdropDemo{live},
-		Previews: [1]backdropDemo{preview},
+		Forms:    [1]backdropDemo{makeDemo("72", "3")},
+		Modules:  [1]backdropDemo{makeDemo("72", "3")},
+		Previews: [1]backdropDemo{makeDemo("32", "2")},
 	}
 }
 
@@ -112,132 +111,123 @@ func backdropExitStyleConst(style string) string {
 
 func backdropOptions(d *backdropDemo, preview bool) backdrop.HexagonOptions {
 	opts := backdrop.HexagonOptions{
-		CellSize:     backdropCellSize(d.Size),
-		CellGap:      backdropCellGap(d.Gap),
-		NoEdgeFade:   !d.EdgeFade,
-		ReduceMotion: d.Reduced,
+		CellSizeReader:     ui.NewMemo(func() float32 { return backdropCellSize(d.Size.Get()) }),
+		CellGapReader:      ui.NewMemo(func() float32 { return backdropCellGap(d.Gap.Get()) }),
+		NoEdgeFadeReader:   ui.NewMemo(func() bool { return !d.EdgeFade.Get() }),
+		ReduceMotionReader: d.Reduced,
 	}
 	if !preview {
-		opts.Dismissed = d.Dismissed
-		opts.ExitStyle = backdropExitStyle(d.ExitStyle)
+		opts.DismissedReader = d.Dismissed
+		opts.ExitStyleReader = ui.NewMemo(func() backdrop.HexagonExitStyle { return backdropExitStyle(d.ExitStyle.Get()) })
 	}
 	return opts
 }
 
-func renderBackdropStage(c *ui.Context, d *backdropDemo, preview bool) {
-	tok := theme.TokensOf(c)
-	locale := c.Locale()
+func renderBackdropStage(d *backdropDemo, preview bool) {
+	locale := ui.Current().Locale()
 	height := float32(380)
 	if preview {
 		height = 96
 	}
 
-	frame := ui.Box(c).FillWidth().Height(height).Background(tok.Surface.Canvas).
-		Radius(tok.Radius.Panel).Clip()
-	if tok.Mode == theme.AppearanceBlack {
-		frame = tok.ApplyOLEDFrame(frame, tok.Radius.Panel, theme.OLEDFrameRest)
-	} else {
-		frame.Border(theme.BorderWidthBase, tok.Border.Subtle)
-	}
-
+	frame := ui.Box().Style(style.Width(style.Fill), style.Height(height), style.Overflow(style.Clip), theme.Style(func(tok *theme.Tokens) style.Attr {
+		if tok.Mode == theme.AppearanceBlack {
+			return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
+		}
+		return style.Of(style.Background(tok.Surface.Canvas), style.Radius(tok.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
+	}))
 	frame.Children(func() {
-		c.Key("backdrop-hexagon-stage")
-		backdrop.Hexagon(c, backdropOptions(d, preview), func() {
+		backdrop.Hexagon(backdropOptions(d, preview), func() {
 			if preview {
 				return
 			}
-			ui.Box(c).Fill().Center().Padding(theme.SpaceSection).PassThrough().Children(func() {
-				ui.Text(c, backdropCopy(locale, "StageHint")).
-					FontSize(tok.Typography.Caption).
-					TextColor(tok.Text.Muted)
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection)).PassThrough(true).Children(func() {
+				ui.Text(backdropCopy(locale, "StageHint")).
+					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+					}))
 			})
 		})
 	})
 }
 
-func renderBackdropPreview(c *ui.Context, d *backdropDemo) {
-	renderBackdropStage(c, d, true)
+func renderBackdropPreview(d *backdropDemo) {
+	renderBackdropStage(d, true)
 }
 
-func renderBackdropSettings(c *ui.Context, d *backdropDemo) {
-	locale := c.Locale()
-	if d.ExitStyle == "" {
-		d.ExitStyle = string(backdrop.HexagonExitRipple)
-	}
-	ui.Row(c).Wrap().Gap(theme.SpaceSection).AlignItems(ui.End).Children(func() {
-		pageTransitionLabel(c, backdropCopy(locale, "SizeLabel"), func() {
-			c.Key("backdrop-size")
-			segmented.Segmented(c, &d.Size, []segmented.SegmentOption{
+func renderBackdropSettings(d *backdropDemo) {
+	locale := ui.Current().Locale()
+	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.End)).Children(func() {
+		pageTransitionLabel(backdropCopy(locale, "SizeLabel"), func() {
+			segmented.Segmented(d.Size, []segmented.SegmentOption{
 				{ID: "48", Label: backdropCopy(locale, "SizeCompact")},
 				{ID: "72", Label: backdropCopy(locale, "SizeStandard")},
 				{ID: "96", Label: backdropCopy(locale, "SizeSpacious")},
-			}, segmented.Options{Label: backdropCopy(locale, "SizeLabel"), Size: button.Small, ReduceMotion: d.Reduced})
+			}, segmented.Options{Label: backdropCopy(locale, "SizeLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
 		})
-		pageTransitionLabel(c, backdropCopy(locale, "GapLabel"), func() {
-			c.Key("backdrop-gap")
-			segmented.Segmented(c, &d.Gap, []segmented.SegmentOption{
+		pageTransitionLabel(backdropCopy(locale, "GapLabel"), func() {
+			segmented.Segmented(d.Gap, []segmented.SegmentOption{
 				{ID: "2", Label: backdropCopy(locale, "GapTight")},
 				{ID: "3", Label: backdropCopy(locale, "GapStandard")},
 				{ID: "6", Label: backdropCopy(locale, "GapWide")},
-			}, segmented.Options{Label: backdropCopy(locale, "GapLabel"), Size: button.Small, ReduceMotion: d.Reduced})
+			}, segmented.Options{Label: backdropCopy(locale, "GapLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
 		})
-		pageTransitionLabel(c, backdropCopy(locale, "ExitLabel"), func() {
-			c.Key("backdrop-exit-style")
-			segmented.Segmented(c, &d.ExitStyle, []segmented.SegmentOption{
+		pageTransitionLabel(backdropCopy(locale, "ExitLabel"), func() {
+			segmented.Segmented(d.ExitStyle, []segmented.SegmentOption{
 				{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
 				{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
 				{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
-			}, segmented.Options{Label: backdropCopy(locale, "ExitLabel"), Size: button.Small, ReduceMotion: d.Reduced})
+			}, segmented.Options{Label: backdropCopy(locale, "ExitLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
 		})
-		c.Key("backdrop-dismiss-toggle")
-		actionLabel := backdropCopy(locale, "Dismiss")
-		if d.Dismissed {
-			actionLabel = backdropCopy(locale, "Restore")
+
+		actionLabel := func() string {
+			if d.Dismissed.Get() {
+				return backdropCopy(locale, "Restore")
+			}
+			return backdropCopy(locale, "Dismiss")
 		}
-		button.Button(c, actionLabel, button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: d.Reduced},
+		button.Button(actionLabel, button.Options{
+			Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotionFunc: d.Reduced.Get},
 		}).OnClick(func() {
-			d.Dismissed = !d.Dismissed
+			d.Dismissed.Set(!d.Dismissed.Peek())
 		})
-		c.Key("backdrop-edge-fade")
-		checkbox.Checkbox(c, &d.EdgeFade, checkbox.Options{Label: backdropCopy(locale, "EdgeFade")})
-		c.Key("backdrop-reduce-motion")
-		checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: backdropCopy(locale, "ReduceMotion")})
+
+		checkbox.Checkbox(d.EdgeFade, checkbox.Options{Label: backdropCopy(locale, "EdgeFade")})
+
+		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: backdropCopy(locale, "ReduceMotion")})
 	})
 }
 
 func (d *backdropDemo) source() string {
-	style := string(backdropExitStyle(d.ExitStyle))
 	key := backdropCodeKey{
-		Size:       d.Size,
-		Gap:        d.Gap,
-		EdgeFade:   d.EdgeFade,
-		ReduceMode: d.Reduced,
-		ExitStyle:  style,
-		Dismissed:  d.Dismissed,
+		Size:      d.Size.Get(),
+		Gap:       d.Gap.Get(),
+		EdgeFade:  d.EdgeFade.Get(),
+		Reduced:   d.Reduced.Get(),
+		ExitStyle: string(backdropExitStyle(d.ExitStyle.Get())),
+		Dismissed: d.Dismissed.Get(),
 	}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Mount backdrop.Hexagon behind empty or welcome surfaces and flip Dismissed when active content takes over.\n")
-		b.WriteString("c.Key(\"welcome-backdrop\")\n")
-		b.WriteString("backdrop.Hexagon(c, backdrop.HexagonOptions{\n")
-		fmt.Fprintf(&b, "    CellSize:     %.0f,\n", backdropCellSize(d.Size))
-		fmt.Fprintf(&b, "    CellGap:      %.0f,\n", backdropCellGap(d.Gap))
-		if !d.EdgeFade {
+		b.WriteString("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\n")
+		fmt.Fprintf(&b, "dismissed := ui.NewSignal(%t)\n", key.Dismissed)
+
+		b.WriteString("backdrop.Hexagon(backdrop.HexagonOptions{\n")
+		fmt.Fprintf(&b, "    CellSize:     %.0f,\n", backdropCellSize(key.Size))
+		fmt.Fprintf(&b, "    CellGap:      %.0f,\n", backdropCellGap(key.Gap))
+		if !key.EdgeFade {
 			b.WriteString("    NoEdgeFade:   true,\n")
 		}
-		if d.Reduced {
+		if key.Reduced {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
-		if d.Dismissed {
-			b.WriteString("    Dismissed:    true,\n")
-		}
-		if d.Dismissed || style != string(backdrop.HexagonExitRipple) {
-			fmt.Fprintf(&b, "    ExitStyle:    %s,\n", backdropExitStyleConst(style))
+		b.WriteString("    DismissedReader: dismissed,\n")
+		if key.Dismissed || key.ExitStyle != string(backdrop.HexagonExitRipple) {
+			fmt.Fprintf(&b, "    ExitStyle:    %s,\n", backdropExitStyleConst(key.ExitStyle))
 		}
 		b.WriteString("}, func() {\n")
-		b.WriteString("    welcomeContent(c)\n")
-		b.WriteString("}).Grow(1).MinHeight(0)")
+		b.WriteString("    welcomeContent()\n")
+		b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
 		return b.String()
 	})
 }
@@ -251,14 +241,14 @@ func (s *State) backdropSections() documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: backdropCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderBackdropStage(c, d, false)
+			Preview: func(_ float32) {
+				renderBackdropStage(d, false)
 			},
-			Settings: func(c *ui.Context) {
-				renderBackdropSettings(c, d)
+			Settings: func() {
+				renderBackdropSettings(d)
 			},
 		}},
-		Code: d.source(),
+		BuildCode: d.source,
 	}
 }
 
@@ -281,8 +271,8 @@ func backdropCatalogEntry() CatalogEntry {
 		LivePreview:      true,
 		frame:            scrollFrame,
 		sections:         func(s *State) documentDetail { return s.backdropSections() },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.backdropSections(), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.backdropSections(), d.ContentWidth)
 		},
 	}
 }

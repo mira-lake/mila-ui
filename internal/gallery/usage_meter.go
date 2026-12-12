@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -25,23 +26,39 @@ type readingLabelMeasureKey struct {
 }
 
 type usageCodeKey struct {
-	Locale                string
-	Added, Known, Unknown bool
-	Step                  int
+	Locale                          string
+	Added, Known, Expanded, Unknown bool
+	Step                            int
+	LabelWidth                      float32
 }
 type usageDemo struct {
-	Added, Known, Expanded, Unknown, initialized bool
-	Step                                         int
-	labelMeasureKey                              readingLabelMeasureKey
-	labelMeasureW                                float32
-	code                                         exampleCodeCache[usageCodeKey]
+	Added, Known, Expanded, Unknown *ui.Signal[bool]
+	Step                            *ui.Signal[int]
+	labelWidth                      *ui.Signal[float32]
+	labelMeasureKey                 readingLabelMeasureKey
+	labelMeasureW                   float32
+	code                            exampleCodeCache[usageCodeKey]
 }
-type usageFamily struct{ Forms, Previews [13]usageDemo }
+type usageFamily struct{ Forms, Modules, Previews [13]usageDemo }
 
 func (d *usageDemo) init() {
-	if !d.initialized {
-		d.Expanded = true
-		d.initialized = true
+	if d.Added == nil {
+		d.Added = ui.NewSignal(false)
+	}
+	if d.Known == nil {
+		d.Known = ui.NewSignal(false)
+	}
+	if d.Expanded == nil {
+		d.Expanded = ui.NewSignal(true)
+	}
+	if d.Unknown == nil {
+		d.Unknown = ui.NewSignal(false)
+	}
+	if d.Step == nil {
+		d.Step = ui.NewSignal(0)
+	}
+	if d.labelWidth == nil {
+		d.labelWidth = ui.NewSignal(float32(0))
 	}
 }
 
@@ -61,9 +78,9 @@ func usageOptions(index int, d *usageDemo, locale string) meter.UsageMeterOption
 	}
 	if index == 5 {
 		o.Used = 0
-		o.Unknown = !d.Known
+		o.Unknown = d.Known == nil || !d.Known.Get()
 	}
-	if d.Added {
+	if d.Added != nil && d.Added.Get() {
 		o.Used += 4
 		if len(o.Segments) > 0 {
 			o.Segments[1].Value += 4
@@ -95,12 +112,13 @@ const usageContextBuffer = 28000.0
 // Each snapshot supplies an exact breakdown whose categories sum to Used and
 // whose Used + Remaining + Buffer equals Window.
 func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
+	d.init()
 	const window = 500000.0
 	values := []float64{16000, 8000, 276000, 10000, 8000, 1200, 800}
 	used := 320000.0
 	at := "2025-01-01 09:00 UTC"
 	snapshotID := "context-breakdown-1"
-	if d.Added {
+	if d.Added.Get() {
 		values = []float64{16000, 8000, 419000, 8000, 7000, 1200, 800}
 		used = 460000
 		at = "2025-01-01 09:15 UTC"
@@ -121,13 +139,14 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	for i, value := range values {
 		v.Categories = append(v.Categories, meter.ContextCategory{ID: ids[i], Name: usageCopy(locale, names[i]), Value: amount(value), Color: meter.UsageColor(i)})
 	}
-	v.Used.Known, v.Remaining.Known = !d.Unknown, !d.Unknown
+	v.Used.Known, v.Remaining.Known = !d.Unknown.Get(), !d.Unknown.Get()
 	return v
 }
 
 func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
+	d.init()
 	buffer := meter.ContextAmount{Known: true, Amount: usageContextBuffer, Text: usageSampleNumber(usageContextBuffer)}
-	return meter.ContextUsageOptions{Expanded: &d.Expanded, Buffer: &buffer}
+	return meter.ContextUsageOptions{Expanded: d.Expanded, Buffer: &buffer}
 }
 
 func usageSampleNumber(v float64) string {
@@ -137,11 +156,12 @@ func usageSampleNumber(v float64) string {
 	return fmt.Sprintf("%.0f", v)
 }
 
-func renderUsageMeter(c *ui.Context, index int, d *usageDemo) {
-	renderUsageMeterAtWidth(c, index, d, 0)
+func renderUsageMeter(index int, d *usageDemo) {
+	renderUsageMeterAtWidth(index, d, 0)
 }
 
-func renderUsageMeterAtWidth(c *ui.Context, index int, d *usageDemo, availW float32) {
+func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
+	c := ui.Current()
 	d.init()
 	width := float32(460)
 	if index == 2 {
@@ -153,45 +173,57 @@ func renderUsageMeterAtWidth(c *ui.Context, index int, d *usageDemo, availW floa
 	if index == 8 || index == 11 {
 		width = 520
 	}
-	root := ui.Column(c).FillWidth().MinWidth(0)
+	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
 	if index != 9 && index != 12 {
-		root.MaxWidth(width)
+		root.Style(style.MaxWidth(width))
 	}
-	effectiveW := availW
-	if effectiveW <= 0 {
-		effectiveW = root.LayoutBounds().W
-	}
+	locale := c.Locale()
 	root.Children(func() {
-		if index >= 7 {
-			renderCapacityReading(c, index, d, effectiveW)
-		} else if index == 6 {
-			meter.ContextUsagePanel(c, usageContext(d, c.Locale()), usageContextOptions(d))
-		} else {
-			meter.UsageMeter(c, usageOptions(index, d, c.Locale()))
+		switch {
+		case index >= 7:
+			renderCapacityReading(index, d, root.Size(), availW)
+		case index == 6:
+			meter.ContextUsagePanel(func() meter.ContextSnapshot {
+				snapshot := usageContext(d, locale)
+				for i := range snapshot.Categories {
+					snapshot.Categories[i].Color = meter.UsageColorFor(c.Theme(), i)
+				}
+				return snapshot
+			}, usageContextOptions(d))
+		default:
+			options := ui.NewMemoFunc(func() meter.UsageMeterOptions { return usageOptions(index, d, locale) }, nil)
+			o := options.Peek()
+			o.UsedFunc = func() float64 { return options.Get().Used }
+			o.UnknownFunc = func() bool { return options.Get().Unknown }
+			if len(o.Segments) > 0 {
+				o.SegmentsFunc = func() []meter.UsageSegment { return options.Get().Segments }
+			}
+			meter.UsageMeter(o)
 		}
 	})
 }
 
 func usageMeterSource(index int, d *usageDemo, locale string) string {
-	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added, Known: d.Known, Unknown: d.Unknown, Step: d.Step}, func() string {
+	d.init()
+	return d.code.get(usageCodeKey{Locale: locale, Added: d.Added.Get(), Known: d.Known.Get(), Expanded: d.Expanded.Get(), Unknown: d.Unknown.Get(), Step: d.Step.Get(), LabelWidth: d.labelWidth.Get()}, func() string {
 		if index >= 7 {
 			return capacityReadingSource(index, d, locale)
 		}
 		if index == 6 {
 			v := usageContext(d, locale)
 			var b strings.Builder
-			b.WriteString("// Retain model.Expanded=true on the original object/window.\n")
+			fmt.Fprintf(&b, "c := ui.Current()\nexpanded := ui.NewSignal(%t)\n", d.Expanded.Get())
 			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: %g, Text: %q}\n", usageContextBuffer, usageSampleNumber(usageContextBuffer))
-			fmt.Fprintf(&b, "snapshot := meter.ContextSnapshot{\n    Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n    Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n    Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n    CategoriesComparable: true,\n    Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
 			for i, cat := range v.Categories {
-				fmt.Fprintf(&b, "        {ID: %q, Name: %q, Color: meter.UsageColor(%d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
+				fmt.Fprintf(&b, "            {ID: %q, Name: %q, Color: meter.UsageColorFor(c.Theme(), %d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
 			}
-			b.WriteString("    },\n}\nmeter.ContextUsagePanel(c, snapshot, meter.ContextUsageOptions{Expanded: &model.Expanded, Buffer: &buffer})")
+			b.WriteString("        },\n    }\n}\nmeter.ContextUsagePanel(snapshot, meter.ContextUsageOptions{Expanded: expanded, Buffer: &buffer})")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
 		var b strings.Builder
-		fmt.Fprintf(&b, "meter.UsageMeter(c, meter.UsageMeterOptions{\n    Label: %q, Unit: %q, Used: %g, Limit: %g,\n", o.Label, o.Unit, o.Used, o.Limit)
+		fmt.Fprintf(&b, "meter.UsageMeter(meter.UsageMeterOptions{\n    Label: %q, Unit: %q, Used: %g, Limit: %g,\n", o.Label, o.Unit, o.Used, o.Limit)
 		if o.Compact {
 			b.WriteString("    Compact: true,\n")
 		}
@@ -212,45 +244,49 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 
 func (s *State) usageMeterDetail(index int) documentDetail {
 	d := &s.UsageMeters.Forms[index]
+	if s.Browser.ModuleStageOnly {
+		d = &s.UsageMeters.Modules[index]
+	}
 	d.init()
 	exampleKey := "Example"
 	if index >= 7 {
 		exampleKey = "ReadingExample"
 	}
-	var code string
+	var code func() string
 	if !s.Browser.ModuleStageOnly {
-		code = usageMeterSource(index, d, s.locale)
+		code = func() string { return usageMeterSource(index, d, s.locale) }
 	}
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:      "usage",
 			Title:   usageCopy(s.locale, exampleKey),
-			Preview: func(c *ui.Context, width float32) { renderUsageMeterAtWidth(c, index, d, width) },
-			Settings: func(c *ui.Context) {
+			Preview: func(width float32) { renderUsageMeterAtWidth(index, d, width) },
+			Settings: func() {
+				c := ui.Current()
 				if index >= 7 {
 					if capacityReadingBaseKind(index) == 7 {
-						button.Button(c, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start).OnClick(func() {
-							d.Step = (d.Step + 1) % 3
+						button.Button(usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start)).OnClick(func() {
+							d.Step.Set((d.Step.Peek() + 1) % 3)
 						})
 					} else {
-						button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+						button.ToggleButton(d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 					}
-					checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})
+					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})
 				} else if index == 5 {
-					checkbox.Checkbox(c, &d.Known, checkbox.Options{Label: usageCopy(c.Locale(), "Known")})
+					checkbox.Checkbox(d.Known, checkbox.Options{Label: usageCopy(c.Locale(), "Known")})
 				} else {
 					addKey := "Add"
 					if index == 6 {
 						addKey = "SwitchSnapshot"
 					}
-					button.ToggleButton(c, &d.Added, usageCopy(c.Locale(), addKey), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AlignSelf(ui.Start)
+					button.ToggleButton(d.Added, usageCopy(c.Locale(), addKey), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 					if index == 6 {
-						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "UnknownContext")})
+						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "UnknownContext")})
 					}
 				}
 			},
 		}},
-		Code: code,
+		BuildCode: code,
 	}
 }
 func usageMeterCatalogEntry(index int) CatalogEntry {
@@ -266,7 +302,7 @@ func usageMeterCatalogEntry(index int) CatalogEntry {
 	} else if index >= 7 {
 		page = 480 + index - 7
 	}
-	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.usageMeterDetail(index), size.ContentWidth)
+	return CatalogEntry{Index: page, ID: usageMeterIDs[index], Name: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), ShortName: usageCopy("zh-Hans", usageMeterNames[index]+"Name"), Purpose: usageCopy("zh-Hans", usageMeterNames[index]+"Description"), NavigationGroup: group, NavigationModule: module, Category: "反馈与状态", Topic: "usage-meter", Guide: guide, sourceFile: "usage_meter.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.usageMeterDetail(index), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.usageMeterDetail(index) }}
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -69,7 +70,7 @@ type toolCallQuestionStoryDemo struct {
 	lastTick    time.Time
 	elapsed     int64
 
-	clock     stageClock
+	clock     toolReplayClock
 	nameWidth narrativeNameWidth
 
 	// Top-level standalone question states (never wrapped in a ToolGroup).
@@ -94,7 +95,7 @@ type toolCallQuestionStoryDemo struct {
 	verifyGroup card.ToolGroupState
 	finishGroup card.ToolGroupState
 	turn2Group  card.ToolGroupState
-	rowOpen     [5]bool
+	rowOpen     [5]*ui.Signal[bool]
 }
 
 func (d *toolCallQuestionStoryDemo) ensureInit() {
@@ -130,7 +131,7 @@ func (d *toolCallQuestionStoryDemo) resetPlayback() {
 	d.verifyGroup = card.ToolGroupState{}
 	d.finishGroup = card.ToolGroupState{}
 	d.turn2Group = card.ToolGroupState{}
-	d.rowOpen = [5]bool{}
+	d.rowOpen = [5]*ui.Signal[bool]{}
 }
 
 func (d *toolCallQuestionStoryDemo) replayFromStart() {
@@ -204,17 +205,17 @@ func (d *toolCallQuestionStoryDemo) skipToEnd(now time.Time) {
 	m4 := questionStoryQueueMaterial("en")
 
 	d.qBlocking = newStoryQuestionReplay(now, false)
-	d.qBlocking.draft(m1.question.steps()[0]).choice = optionChoice("customers")
+	d.qBlocking.draft(m1.question.steps()[0]).choice.Set(optionChoice("customers"))
 	d.qBlocking.submit(m1.question, false, now)
 
 	d.qInTurn = newStoryQuestionReplay(now, true)
-	d.qInTurn.draft(m2.question.steps()[0]).choice = optionChoice("verify")
+	d.qInTurn.draft(m2.question.steps()[0]).choice.Set(optionChoice("verify"))
 	d.qInTurn.submit(m2.question, false, now)
 
-	d.qParkSkip = questionReplay{phase: questionSkipped, open: false, noReplay: true}
+	d.qParkSkip = questionReplay{phase: questionSkipped, open: ui.NewSignal(false), noReplay: true}
 
 	d.qQueued = newStoryQuestionReplay(now, true)
-	d.qQueued.draft(m4.question.steps()[0]).choice = optionChoice("compact")
+	d.qQueued.draft(m4.question.steps()[0]).choice.Set(optionChoice("compact"))
 	d.qQueued.submit(m4.question, true, now)
 	d.qQueued.receiveQueued(nil)
 	d.dispatchedMask = [3]bool{false, false, true}
@@ -224,7 +225,7 @@ func (d *toolCallQuestionStoryDemo) skipToEnd(now time.Time) {
 func newStoryQuestionReplay(now time.Time, async bool) questionReplay {
 	r := questionReplay{
 		phase:    questionPending,
-		open:     true,
+		open:     ui.NewSignal(true),
 		noReplay: true,
 		send:     func(map[string]questionAnswer, bool) error { return nil },
 	}
@@ -373,7 +374,7 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 		// Scripted auto-play steps. Each fires at most once per run.
 		if d.autoStep < 1 && d.elapsed >= qStoryBlockingPickMs && d.qBlocking.phase == questionPending {
 			d.autoStep = 1
-			d.qBlocking.draft(m1.question.steps()[0]).choice = optionChoice("customers")
+			d.qBlocking.draft(m1.question.steps()[0]).choice.Set(optionChoice("customers"))
 		}
 		if d.autoStep < 2 && d.elapsed >= qStoryBlockingSubmitMs && d.qBlocking.phase == questionPending {
 			d.autoStep = 2
@@ -381,7 +382,7 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 		}
 		if d.autoStep < 3 && d.elapsed >= qStoryInTurnPickMs && d.qInTurn.phase == questionPending {
 			d.autoStep = 3
-			d.qInTurn.draft(m2.question.steps()[0]).choice = optionChoice("verify")
+			d.qInTurn.draft(m2.question.steps()[0]).choice.Set(optionChoice("verify"))
 		}
 		if d.autoStep < 4 && d.elapsed >= qStoryInTurnSubmitMs && d.qInTurn.phase == questionPending {
 			d.autoStep = 4
@@ -389,29 +390,29 @@ func (d *toolCallQuestionStoryDemo) advanceState(now time.Time, m1, m2, m3, m4 *
 		}
 		if d.autoStep < 5 && d.elapsed >= qStorySkipDraftMs && d.qParkSkip.phase == questionPending {
 			d.autoStep = 5
-			d.qParkSkip.draft(m3.question.steps()[0]).choice = optionChoice("zoom")
+			d.qParkSkip.draft(m3.question.steps()[0]).choice.Set(optionChoice("zoom"))
 		}
 		if d.autoStep < 6 && d.elapsed >= qStorySkipParkMs && d.qParkSkip.phase == questionPending {
 			d.autoStep = 6
 			d.qParkSkip.phase = questionParked
-			d.qParkSkip.open = false
+			d.qParkSkip.open.Set(false)
 		}
 		if d.autoStep < 7 && d.elapsed >= qStorySkipResumeMs && d.qParkSkip.phase == questionParked {
 			d.autoStep = 7
 			d.qParkSkip.phase = questionPending
-			d.qParkSkip.open = true
+			d.qParkSkip.open.Set(true)
 		}
 		if d.autoStep < 8 && d.elapsed >= qStorySkipDeclineMs && d.qParkSkip.phase == questionPending {
 			d.autoStep = 8
-			d.qParkSkip = questionReplay{open: true, phase: questionSkipped, noReplay: true, send: d.qParkSkip.send}
+			d.qParkSkip.reset(questionSkipped)
 		}
 		if d.autoStep < 9 && d.elapsed >= qStorySkipFoldMs && d.qParkSkip.phase == questionSkipped {
 			d.autoStep = 9
-			d.qParkSkip.open = false
+			d.qParkSkip.open.Set(false)
 		}
 		if d.autoStep < 10 && d.elapsed >= qStoryQueuePickMs && d.qQueued.phase == questionPending {
 			d.autoStep = 10
-			d.qQueued.draft(m4.question.steps()[0]).choice = optionChoice("compact")
+			d.qQueued.draft(m4.question.steps()[0]).choice.Set(optionChoice("compact"))
 		}
 		if d.autoStep < 11 && d.elapsed >= qStoryQueueSubmitMs && d.qQueued.phase == questionPending {
 			d.autoStep = 11
@@ -464,8 +465,9 @@ func (d *toolCallQuestionStoryDemo) nextWakeupMs() int64 {
 	return 0
 }
 
-func (d *toolCallQuestionStoryDemo) measureNameWidth(c *ui.Context) float32 {
-	locale, font := c.Locale(), c.Theme().Font
+func (d *toolCallQuestionStoryDemo) measureNameWidth() float32 {
+	c := ui.Current()
+	locale, font := c.Locale(), ui.Untrack(c.Theme).Font
 	if d.nameWidth.width > 0 && d.nameWidth.locale == locale && d.nameWidth.font == font {
 		return d.nameWidth.width
 	}
@@ -473,7 +475,7 @@ func (d *toolCallQuestionStoryDemo) measureNameWidth(c *ui.Context) float32 {
 	for _, key := range []string{
 		"callTraceRead", "callCommand", "callHeadAskName", "callAskReceiptName",
 	} {
-		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(locale, key), Font: font, Size: 13, Weight: 600})
+		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(locale, key)}}, s.Of(s.Font(font), s.FontSize(13), s.FontWeight(600)), 0).Width
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	d.nameWidth = narrativeNameWidth{locale, font, width + 2}
@@ -487,203 +489,125 @@ type questionStoryRow struct {
 	rowIdx                              int
 }
 
-func renderQuestionStoryProse(c *ui.Context, d *toolCallQuestionStoryDemo, key, body string, at, endMs int64, blockingPending bool, nextWakeup *time.Duration) {
-	if d.elapsed < at {
-		return
-	}
-	nt := newNarrativeText(body)
-	live := !blockingPending && d.elapsed < endMs && d.elapsed < at+nt.duration().Milliseconds()
-	if step := renderStoryProse(c, key, nt, live, time.Duration(d.elapsed-at)*time.Millisecond); step > 0 {
-		*nextWakeup = storyScheduleMin(*nextWakeup, step)
+func (r questionStoryRow) options(locale string, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) card.ToolCallOptions {
+	text := func(k string) string { return galleryText(locale, k) }
+	busy := ui.NewMemo(func() bool { return pos.Get().elapsed < r.endMs })
+	final := toolCallElapsed(time.Duration(r.endMs-r.startMs) * time.Millisecond)
+	return card.ToolCallOptions{
+		StyleFunc: prefs.readCardStyle, NameWidth: nameWidth, Name: text(r.nameKey), Icon: r.icon,
+		IconColorFunc: prefs.iconColor(r.catID), BusyIconAccentFunc: prefs.readBusyAccent,
+		Summary: r.summary,
+		ElapsedFunc: func() string {
+			if !busy.Get() {
+				return final
+			}
+			return toolCallElapsed(time.Duration(pos.Get().elapsed-r.startMs) * time.Millisecond)
+		},
+		BusyFunc: busy.Get, SucceededFunc: func() bool { return !busy.Get() }, HideStatusText: true,
+		StatusFunc: func() string { return ternaryStr(busy.Get(), text("callBusy"), text("callDone")) },
+		Detail: func() {
+			ui.Text(r.detail).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(12), s.LineHeight(1.45), s.TextColor(s.Palette.TextMuted))
+		},
 	}
 }
 
-func renderQuestionStorySimpleGroup(c *ui.Context, d *toolCallQuestionStoryDemo, key string, state *card.ToolGroupState, following bool, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, nextWakeup *time.Duration) {
-	t := c.Theme()
-	locale := c.Locale()
-	text := func(k string) string { return galleryText(locale, k) }
-	cardStyle := prefs.selectedCardStyle()
-	groupStyle := prefs.selectedGroupStyle()
+// A reply can lengthen a paragraph. Base its typing interval on the
+// localized text actually shown, including any custom answer.
+type questionStoryClock struct {
+	*storyClock
+	textEnds map[int64]int64
+}
 
-	visibleCount, runningCount := 0, 0
-	for _, r := range rows {
-		if d.elapsed >= r.startMs {
-			visibleCount++
-			if d.elapsed < r.endMs {
-				runningCount++
-				rem := time.Duration(r.endMs-d.elapsed) * time.Millisecond
-				*nextWakeup = storyScheduleMin(*nextWakeup, min(rem, narrativeDefaultTick))
-			}
-		}
-	}
-	if visibleCount == 0 {
-		return
-	}
-	reading := false
-	for _, r := range rows {
-		if d.elapsed >= r.startMs && d.rowOpen[r.rowIdx] {
-			reading = true
-		}
-	}
-	summary := galleryText(locale, "callGroupCount", map[string]any{"count": visibleCount})
-	if runningCount > 0 {
-		summary = galleryText(locale, "callGroupRunning", map[string]any{"count": runningCount}) + " · " + summary
-	}
-	statusKey := "callDone"
-	if runningCount > 0 {
-		statusKey = "callBusy"
-	}
-	card.ToolGroup(c.Key(key), state, card.ToolGroupOptions{
-		Style: groupStyle,
-		Header: card.ToolCallOptions{
-			Name:            text("callGroupName"),
-			Icon:            icons.Layers(),
-			IconColor:       prefs.colorForCategory(c, "system"),
-			BusyIconAccent:  prefs.busyIconAccentEnabled(),
-			Summary:         summary,
-			ExpandedSummary: summary,
-			Status:          text(statusKey),
-			Busy:            runningCount > 0,
-			Succeeded:       following && runningCount == 0,
-			HideStatusText:  true,
-		},
-		FollowingText: following,
-		Reading:       reading,
-		Rows: func() {
-			for _, r := range rows {
-				if d.elapsed < r.startMs {
-					continue
-				}
-				busy := d.elapsed < r.endMs
-				elapsedDur := time.Duration(min(d.elapsed, r.endMs)-r.startMs) * time.Millisecond
-				ro := card.ToolCallOptions{
-					Style:          cardStyle,
-					NameWidth:      nameWidth,
-					Name:           text(r.nameKey),
-					Icon:           r.icon,
-					IconColor:      prefs.colorForCategory(c, r.catID),
-					BusyIconAccent: prefs.busyIconAccentEnabled(),
-					Summary:        r.summary,
-					Elapsed:        toolCallElapsed(elapsedDur),
-					Busy:           busy,
-					Succeeded:      !busy,
-					HideStatusText: true,
-					Status:         ternaryStr(busy, text("callBusy"), text("callDone")),
-					Detail: func() {
-						ui.Text(c, r.detail).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted)
-					},
-				}
-				node := card.ToolCall(c.Key(r.id), &d.rowOpen[r.rowIdx], ro)
-				storyRowEnterTransition(c, node, d.elapsed-r.startMs < 180 && d.playing)
-			}
-		},
+func (pos questionStoryClock) prose(key, body string, at int64) {
+	text := newNarrativeText(body)
+	pos.textEnds[at] = at + text.duration().Milliseconds()
+	ui.Show(func() bool { return pos.Get().elapsed >= at }, func() {
+		renderStoryProse(key, text, at, pos.storyClock)
 	})
 }
 
-func renderQuestionStoryControls(c *ui.Context, d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, endMs int64, blockingPending bool, now time.Time) {
-	t := c.Theme()
-	locale := c.Locale()
-	text := func(k string) string { return galleryText(locale, k) }
+func (pos questionStoryClock) nextBeat(d *toolCallQuestionStoryDemo) time.Duration {
+	next := min(narrativeHeartbeat, time.Duration(d.nextWakeupMs())*time.Millisecond)
+	for _, span := range [][2]int64{
+		{qStoryPrepStartMs, qStoryPrepCmd1EndMs}, {qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs},
+		{qStoryVerifyStartMs, qStoryVerifyEndMs}, {qStoryFinishCmdStartMs, qStoryFinishCmdEndMs}, {qStoryTurn2CmdStartMs, qStoryTurn2CmdEndMs},
+	} {
+		if d.elapsed >= span[0] && d.elapsed < span[1] {
+			next = storyScheduleMin(next, narrativeDefaultTick-time.Duration(d.elapsed-span[0])*time.Millisecond%narrativeDefaultTick)
+		}
+	}
+	for _, at := range [...]int64{qStoryProse1Ms, qStoryProse2Ms, qStoryProse3Ms, qStoryProse4Ms, qStoryProse5Ms} {
+		// A newly arrived paragraph mounts after its first tick.
+		if d.elapsed >= at && d.elapsed < max(at+storyStreamTick.Milliseconds(), pos.textEnds[at]) {
+			next = storyScheduleMin(next, storyStreamTick-time.Duration(d.elapsed-at)*time.Millisecond%storyStreamTick)
+		}
+	}
+	return max(time.Millisecond, next/time.Duration(questionStorySpeedValue(d.speed)))
+}
 
-	// Control bar synchronized with ToolCall-04 / ToolCall-07 framing preferences.
-	ui.Row(c.Key("controls")).FillWidth().MinWidth(0).Wrap().Gap(8).Padding(8, 10).Radius(theme.TokensOf(c).Radius.Panel).
-		Background(t.Surface.Alpha(.30)).Border(1, t.Border.Alpha(.52)).
-		AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-		ui.Row(c.Key("styles")).MinWidth(0).Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			segmented.Segmented(c.Key("card-style"), &prefs.cardStyle, []segmented.SegmentOption{
-				{ID: "outlined", Label: text("callStyleOutlined")},
-				{ID: "quiet", Label: text("callStyleQuiet")},
-				{ID: "soft", Label: text("callStyleSoft")},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    text("callStyleCardSection"),
-				OnChange: func(string) { prefs.savePersisted() },
-			})
-			segmented.Segmented(c.Key("group-style"), &prefs.groupStyle, []segmented.SegmentOption{
-				{ID: "contained", Label: text("callStyleContained")},
-				{ID: "separated", Label: text("callStyleSeparated")},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    text("callStyleGroupSection"),
-				OnChange: func(string) { prefs.savePersisted() },
-			})
-		})
-		ui.Row(c.Key("playback")).MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-			segmented.Segmented(c.Key("mode"), &d.mode, []segmented.SegmentOption{
-				{ID: qStoryModeAuto, Label: text("callQuestionStoryAuto")},
-				{ID: qStoryModeInteractive, Label: text("callQuestionStoryInteractive")},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    text("callQuestionStoryMode"),
-				OnChange: func(id string) { d.setMode(id) },
-			})
-			segmented.Segmented(c.Key("speed"), &d.speed, []segmented.SegmentOption{
-				{ID: qStorySpeed1x, Label: "1×"},
-				{ID: qStorySpeed2x, Label: "2×"},
-				{ID: qStorySpeed4x, Label: "4×"},
-			}, segmented.Options{
-				Size:     button.Small,
-				Label:    text("callStorySpeed"),
-				OnChange: func(string) { d.lastTick = time.Time{} },
-			})
-			tok := theme.TokensFor(t)
-			optionalPending := d.optionalPendingCount()
-			switch {
-			case d.playing:
-				if optionalPending > 0 && !d.paused && !blockingPending {
-					optText := text("callQuestionStoryRunningOptionalOne")
-					if optionalPending > 1 {
-						optText = galleryText(locale, "callQuestionStoryRunningOptionalMany", map[string]any{"count": optionalPending})
+func renderQuestionStorySimpleGroup(d *toolCallQuestionStoryDemo, state *card.ToolGroupState, followingAt int64, rows []questionStoryRow, nameWidth float32, prefs *toolCallIconSettings, pos *storyClock) {
+	locale := ui.Current().Locale()
+	text := func(k string) string { return galleryText(locale, k) }
+	ui.Show(func() bool { return pos.Get().elapsed >= rows[0].startMs }, func() {
+		type counts struct {
+			visible, running int
+			following        bool
+		}
+		progress := ui.NewMemo(func() counts {
+			ms := pos.Get().elapsed
+			at := counts{following: ms >= followingAt}
+			for _, r := range rows {
+				if ms >= r.startMs {
+					at.visible++
+					if ms < r.endMs {
+						at.running++
 					}
-					ui.Row(c.Key("running-optional-pill")).Padding(2, 7).Radius(4).Gap(5).
-						Background(tok.Status.Neutral.Surface).Border(1, tok.Status.Neutral.Border).
-						AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(6, 6).Radius(3).Background(tok.Status.Info.Mark).Shrink(0)
-						ui.Text(c, optText).FontSize(11).FontWeight(500).TextColor(tok.Text.Secondary)
+				}
+			}
+			return at
+		})
+		header := toolReceipt(func() card.ToolCallOptions {
+			at := progress.Get()
+			runningCount, visibleCount := at.running, at.visible
+			summary := galleryText(locale, "callGroupCount", map[string]any{"count": visibleCount})
+			if runningCount > 0 {
+				summary = galleryText(locale, "callGroupRunning", map[string]any{"count": runningCount}) + " · " + summary
+			}
+			statusKey := "callDone"
+			if runningCount > 0 {
+				statusKey = "callBusy"
+			}
+			return card.ToolCallOptions{
+				Name: text("callGroupName"), Icon: icons.Layers(), IconColorFunc: prefs.iconColor("system"), BusyIconAccentFunc: prefs.readBusyAccent,
+				Summary: summary, ExpandedSummary: summary, Status: text(statusKey), Busy: runningCount > 0, Succeeded: at.following && runningCount == 0, HideStatusText: true,
+			}
+		})
+		card.ToolGroup(state, card.ToolGroupOptions{
+			StyleFunc: prefs.readGroupStyle, Header: header,
+			FollowingTextFunc: func() bool { return progress.Get().following },
+			ReadingFunc: func() bool {
+				for _, r := range rows[:progress.Get().visible] {
+					if toolOpen(&d.rowOpen[r.rowIdx]).Get() {
+						return true
+					}
+				}
+				return false
+			},
+			Rows: func() {
+				for _, r := range rows {
+					ui.Show(func() bool { return pos.Get().elapsed >= r.startMs }, func() {
+						ro := r.options(locale, nameWidth, prefs, pos)
+						node := card.ToolCall(toolOpen(&d.rowOpen[r.rowIdx]), ro)
+						storyRowEnterTransition(node, d.elapsed-r.startMs < 180 && d.playing)
 					})
 				}
-				pauseLabel, pauseIcon := text("callStoryPause"), icons.Pause()
-				if d.paused {
-					pauseLabel, pauseIcon = text("callStoryResume"), icons.Play()
-				}
-				button.Button(c.Key("toggle-pause"), pauseLabel, button.Options{
-					Icon:  pauseIcon,
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() {
-					d.paused = !d.paused
-					d.lastTick = time.Time{}
-				})
-				button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
-					Icon:  icons.SkipForward(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.skipToEnd(now) })
-				button.Button(c.Key("reset-story"), text("callStoryReplay"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.replayFromStart() })
-			case d.elapsed < endMs && blockingPending:
-				ui.Row(c.Key("await-pill")).Padding(2, 7).Radius(4).Background(tok.Status.Warning.Surface).Border(1, tok.Status.Warning.Border).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, text("callStoryAwaitingInput")).FontSize(11).FontWeight(500).TextColor(tok.Status.Warning.Text)
-				})
-				button.Button(c.Key("skip-story"), text("callStorySkipToEnd"), button.Options{
-					Icon:  icons.SkipForward(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.skipToEnd(now) })
-				button.Button(c.Key("reset-story"), text("callStoryReplay"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).OnClick(func() { d.replayFromStart() })
-			default:
-				button.Button(c.Key("reset-story"), text("callStoryReplayLive"), button.Options{
-					Icon:  icons.RotateCcw(),
-					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { d.replayFromStart() })
-			}
+			},
 		})
 	})
 }
 
-func renderQuestionStoryTurn2(c *ui.Context, d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, endMs int64, blockingPending bool, nextWakeup *time.Duration) {
+func renderQuestionStoryTurn2(d *toolCallQuestionStoryDemo, nameWidth float32, prefs *toolCallIconSettings, m2, m3, m4 *inventoryMaterial, pos questionStoryClock) {
+	c := ui.Current()
 	locale := c.Locale()
 	text := func(k string) string { return galleryText(locale, k) }
 
@@ -717,8 +641,8 @@ func renderQuestionStoryTurn2(c *ui.Context, d *toolCallQuestionStoryDemo, nameW
 		if primaryAnswer == "" {
 			primaryAnswer = slot.receipt.answer
 		}
-		node := slot.receipt.render(c, nameWidth, prefs)
-		storyRowEnterTransition(c, node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
+		node := slot.receipt.render(nameWidth, prefs)
+		storyRowEnterTransition(node, d.elapsed-qStoryTurn2DispatchMs < 180 && d.playing)
 	}
 
 	// Turn 2 follow-up work and closing assistant prose adapt to the queued choice(s).
@@ -738,136 +662,156 @@ func renderQuestionStoryTurn2(c *ui.Context, d *toolCallQuestionStoryDemo, nameW
 			prose5Body = galleryText(locale, "callQuestionStoryProse5Custom", map[string]any{"answer": d.receipt.answer})
 		}
 	}
-	renderQuestionStorySimpleGroup(c, d, "group-turn2", &d.turn2Group, d.elapsed >= qStoryProse5Ms, []questionStoryRow{
+	renderQuestionStorySimpleGroup(d, &d.turn2Group, qStoryProse5Ms, []questionStoryRow{
 		{"turn2-viewport", "callTraceRead", turn2File, "read", turn2Detail, icons.FileText(), qStoryTurn2CmdStartMs, qStoryTurn2CmdEndMs, 4},
-	}, nameWidth, prefs, nextWakeup)
-	renderQuestionStoryProse(c, d, "prose-5", prose5Body, qStoryProse5Ms, endMs, blockingPending, nextWakeup)
+	}, nameWidth, prefs, pos.storyClock)
+	pos.prose("prose-5", prose5Body, qStoryProse5Ms)
 }
 
-func renderToolCallQuestionStory(c *ui.Context, d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, active bool) {
+func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIconSettings, active bool) {
+	c := ui.Current()
 	locale := c.Locale()
 	text := func(key string) string { return galleryText(locale, key) }
 
-	root := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(780).Gap(14)
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MaxWidth(780), s.Gap(14))
 	if d == nil {
-		d = ui.Local(root, "question-story-state", func() toolCallQuestionStoryDemo { return toolCallQuestionStoryDemo{} })
+		d = &toolCallQuestionStoryDemo{}
 	}
 	d.ensureInit()
 	if prefs == nil {
-		prefs = ui.Local(root, "question-story-prefs", func() toolCallIconSettings { return toolCallIconSettings{} })
+		prefs = &toolCallIconSettings{}
 	}
 	prefs.ensureInit()
-
-	frame := d.clock.toolFrame(c, active)
-	d.stepClock(frame.now, frame.active)
 
 	m1 := questionStoryBlockingMaterial(locale)
 	m2 := questionStoryInTurnMaterial(locale)
 	m3 := questionStorySkipMaterial(locale)
 	m4 := questionStoryQueueMaterial(locale)
-	d.advanceState(frame.now, &m1, &m2, &m3, &m4)
-
-	endMs := d.effectiveEndMs()
-	nameWidth := d.measureNameWidth(c)
-	// Narrative clock owns all scheduling; keep question card frame passive so
-	// paused/interactive gates do not spin FramePending with a distant timer.
-	qFrame := toolReplayFrame{now: frame.now, active: false}
-
-	var nextWakeup time.Duration
-	blockingPending := d.blockingWaiting()
-
+	nameWidth := d.measureNameWidth()
+	run := ui.NewSignal(0)
 	root.Children(func() {
-		renderQuestionStoryControls(c, d, prefs, endMs, blockingPending, frame.now)
+		ui.DynamicOn(run.Get, func(generation int) {
+			reset := func() { run.Set(generation + 1) }
+			frame := d.clock.toolFrame(active)
+			d.lastTick = time.Time{}
+			pos := questionStoryClock{ui.NewSignal(storyProgress{}), make(map[int64]int64, 5)}
+			dispatched := ui.NewSignal(d.dispatchedMask)
+			queued := ui.NewSignal(d.qQueued.phase)
+			tick := frame.drive(func(now time.Time, on bool) time.Duration {
+				d.stepClock(now, on)
+				d.advanceState(now, &m1, &m2, &m3, &m4)
+				for _, q := range []*questionReplay{&d.qBlocking, &d.qInTurn, &d.qParkSkip, &d.qQueued} {
+					q.publish()
+				}
+				dispatched.Set(d.dispatchedMask)
+				queued.Set(d.qQueued.phase)
+				pos.Set(storyProgress{d.elapsed, storyTransport{d.playing, d.paused, d.blockingWaiting(), d.optionalPendingCount()}})
+				if !on || !d.playing || d.paused {
+					return 0
+				}
+				d.lastTick = now
+				return pos.nextBeat(d)
+			})
+			renderStoryControls(pos.storyClock, prefs, 6, func() {
+				segmented.Segmented(ui.NewSignal(d.mode), []segmented.SegmentOption{
+					{ID: qStoryModeAuto, Label: text("callQuestionStoryAuto")},
+					{ID: qStoryModeInteractive, Label: text("callQuestionStoryInteractive")},
+				}, segmented.Options{
+					Size:     button.Small,
+					Label:    text("callQuestionStoryMode"),
+					OnChange: func(id string) { d.setMode(id); reset() },
+				})
+				segmented.Segmented(ui.NewSignal(d.speed), []segmented.SegmentOption{
+					{ID: qStorySpeed1x, Label: "1×"},
+					{ID: qStorySpeed2x, Label: "2×"},
+					{ID: qStorySpeed4x, Label: "4×"},
+				}, segmented.Options{
+					Size:     button.Small,
+					Label:    text("callStorySpeed"),
+					OnChange: func(id string) { d.speed = id; d.lastTick = time.Time{}; tick() },
+				})
+			}, func() { d.paused = !d.paused; d.lastTick = time.Time{}; tick() }, func() { d.skipToEnd(frame.now()); reset() }, func() { d.replayFromStart(); reset() })
+			// Turn 1: User opening bubble.
+			speechbubble.Bubble(speechbubble.Options{
+				Text:         text("callQuestionStoryUserTurn1"),
+				Metadata:     galleryText(locale, "callStoryTurn", map[string]any{"turn": 1}),
+				Alignment:    speechbubble.End,
+				MaxWidth:     640,
+				PreviewLines: -1,
+			})
 
-		// Turn 1: User opening bubble.
-		speechbubble.Bubble(c.Key("turn-1-user"), speechbubble.Options{
-			Text:         text("callQuestionStoryUserTurn1"),
-			Metadata:     galleryText(locale, "callStoryTurn", map[string]any{"turn": 1}),
-			Alignment:    speechbubble.End,
-			MaxWidth:     640,
-			PreviewLines: -1,
+			// Prep execution group (peer to standalone question cards below).
+			renderQuestionStorySimpleGroup(d, &d.prepGroup, qStoryProse1Ms, []questionStoryRow{
+				{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
+				{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
+			}, nameWidth, prefs, pos.storyClock)
+
+			pos.prose("prose-1", text("callQuestionStoryProse1"), qStoryProse1Ms)
+
+			// Scenario 1: Blocking native question — top-level standalone card, settles in place.
+			ui.Show(func() bool { return pos.Get().elapsed >= qStoryBlockingAtMs }, func() {
+				node := d.qBlocking.renderQuestion(nameWidth, &m1, prefs, frame, tick)
+				storyRowEnterTransition(node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
+			})
+			ui.Show(func() bool { return pos.Get().elapsed >= qStoryProse2Ms }, func() {
+				audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))
+				if audience == "" {
+					audience = text("callAskSeriesCustomers")
+				}
+				pos.prose("prose-2", galleryText(locale, "callQuestionStoryProse2", map[string]any{"audience": audience}), qStoryProse2Ms)
+			})
+
+			// Concurrent background execution group during Turn 1.
+			renderQuestionStorySimpleGroup(d, &d.verifyGroup, qStoryProse3Ms, []questionStoryRow{
+				{"check-image", "callCommand", "file internal/gallery/preview-assets/light-384.png", "command", "PNG image data, 520 x 300, 8-bit/color RGB, non-interlaced", icons.Terminal(), qStoryVerifyStartMs, qStoryVerifyEndMs, 2},
+			}, nameWidth, prefs, pos.storyClock)
+
+			// Scenario 2: In-turn mid-flight reply — top-level standalone card, settles in place.
+			ui.Show(func() bool { return pos.Get().elapsed >= qStoryInTurnAtMs }, func() {
+				node := d.qInTurn.renderQuestion(nameWidth, &m2, prefs, frame, tick)
+				storyRowEnterTransition(node, d.elapsed-qStoryInTurnAtMs < 180 && d.playing)
+			})
+
+			// Scenario 3: Deferred (parked) -> resumed with draft -> skipped in place — top-level standalone card.
+			ui.Show(func() bool { return pos.Get().elapsed >= qStorySkipAtMs }, func() {
+				node := d.qParkSkip.renderQuestion(nameWidth, &m3, prefs, frame, tick)
+				storyRowEnterTransition(node, d.elapsed-qStorySkipAtMs < 180 && d.playing)
+			})
+
+			pos.prose("prose-3", text("callQuestionStoryProse3"), qStoryProse3Ms)
+
+			// Scenario 4: Cross-turn "Send next turn" — top-level standalone card.
+			// Collapses to a single-line spinning summary while Turn 1 finishes, then
+			// stops spinning and settles the instant Turn 2 opens with a receipt card.
+			ui.Show(func() bool { return pos.Get().elapsed >= qStoryQueueAtMs }, func() {
+				node := d.qQueued.renderQuestion(nameWidth, &m4, prefs, frame, tick)
+				storyRowEnterTransition(node, d.elapsed-qStoryQueueAtMs < 180 && d.playing)
+			})
+
+			// Turn 1 wrap-up execution group while qQueued is spinning above.
+			renderQuestionStorySimpleGroup(d, &d.finishGroup, qStoryProse4Ms, []questionStoryRow{
+				{"finish-tests", "callCommand", "go test ./tests/imageviewer", "command", "ok  github.com/mira-lake/mila-ui/tests/imageviewer", icons.Terminal(), qStoryFinishCmdStartMs, qStoryFinishCmdEndMs, 3},
+			}, nameWidth, prefs, pos.storyClock)
+
+			// Turn 1 closing assistant prose.
+			ui.DynamicOn(func() string {
+				prose4Key := "callQuestionStoryProse4Pending"
+				switch {
+				case queued.Get() == questionQueued || dispatched.Get()[2]:
+					prose4Key = "callQuestionStoryProse4"
+				case queued.Get() == questionDelivered:
+					prose4Key = "callQuestionStoryProse4Direct"
+				case queued.Get() == questionSkipped:
+					prose4Key = "callQuestionStoryProse4Skipped"
+				}
+				return prose4Key
+			}, func(prose4Key string) { pos.prose("prose-4", text(prose4Key), qStoryProse4Ms) })
+
+			ui.DynamicOn(dispatched.Get, func(mask [3]bool) {
+				if mask != [3]bool{} {
+					renderQuestionStoryTurn2(d, nameWidth, prefs, &m2, &m3, &m4, pos)
+				}
+			})
 		})
-
-		// Prep execution group (peer to standalone question cards below).
-		renderQuestionStorySimpleGroup(c, d, "group-prep", &d.prepGroup, d.elapsed >= qStoryProse1Ms, []questionStoryRow{
-			{"prep-viewer", "callTraceRead", "ui/imageviewer/viewer.go", "read", "Viewer actions: open, zoom, close", icons.FileText(), qStoryPrepStartMs, qStoryPrepCmd1EndMs, 0},
-			{"prep-viewport", "callTraceRead", "tests/imageviewer/viewport_test.go", "read", "Viewport sizes: compact, wide", icons.FileText(), qStoryPrepCmd2StartMs, qStoryPrepCmd2EndMs, 1},
-		}, nameWidth, prefs, &nextWakeup)
-
-		renderQuestionStoryProse(c, d, "prose-1", text("callQuestionStoryProse1"), qStoryProse1Ms, endMs, blockingPending, &nextWakeup)
-
-		// Scenario 1: Blocking native question — top-level standalone card, settles in place.
-		if d.elapsed >= qStoryBlockingAtMs {
-			node := d.qBlocking.render(c, nameWidth, &m1, prefs, qFrame)
-			storyRowEnterTransition(c, node, d.elapsed-qStoryBlockingAtMs < 180 && d.playing)
-		}
-		if blockingPending {
-			return
-		}
-
-		audience := strings.TrimSpace(d.qBlocking.submittedSummary(m1.question))
-		if audience == "" {
-			audience = text("callAskSeriesCustomers")
-		}
-		renderQuestionStoryProse(c, d, "prose-2", galleryText(locale, "callQuestionStoryProse2", map[string]any{"audience": audience}), qStoryProse2Ms, endMs, blockingPending, &nextWakeup)
-
-		// Concurrent background execution group during Turn 1.
-		renderQuestionStorySimpleGroup(c, d, "group-verify", &d.verifyGroup, d.elapsed >= qStoryProse3Ms, []questionStoryRow{
-			{"check-image", "callCommand", "file internal/gallery/preview-assets/light-384.png", "command", "PNG image data, 520 x 300, 8-bit/color RGB, non-interlaced", icons.Terminal(), qStoryVerifyStartMs, qStoryVerifyEndMs, 2},
-		}, nameWidth, prefs, &nextWakeup)
-
-		// Scenario 2: In-turn mid-flight reply — top-level standalone card, settles in place.
-		if d.elapsed >= qStoryInTurnAtMs {
-			node := d.qInTurn.render(c, nameWidth, &m2, prefs, qFrame)
-			storyRowEnterTransition(c, node, d.elapsed-qStoryInTurnAtMs < 180 && d.playing)
-		}
-
-		// Scenario 3: Deferred (parked) -> resumed with draft -> skipped in place — top-level standalone card.
-		if d.elapsed >= qStorySkipAtMs {
-			node := d.qParkSkip.render(c, nameWidth, &m3, prefs, qFrame)
-			storyRowEnterTransition(c, node, d.elapsed-qStorySkipAtMs < 180 && d.playing)
-		}
-
-		renderQuestionStoryProse(c, d, "prose-3", text("callQuestionStoryProse3"), qStoryProse3Ms, endMs, blockingPending, &nextWakeup)
-
-		// Scenario 4: Cross-turn "Send next turn" — top-level standalone card.
-		// Collapses to a single-line spinning summary while Turn 1 finishes, then
-		// stops spinning and settles the instant Turn 2 opens with a receipt card.
-		if d.elapsed >= qStoryQueueAtMs {
-			node := d.qQueued.render(c, nameWidth, &m4, prefs, qFrame)
-			storyRowEnterTransition(c, node, d.elapsed-qStoryQueueAtMs < 180 && d.playing)
-		}
-
-		// Turn 1 wrap-up execution group while qQueued is spinning above.
-		renderQuestionStorySimpleGroup(c, d, "group-finish", &d.finishGroup, d.elapsed >= qStoryProse4Ms, []questionStoryRow{
-			{"finish-tests", "callCommand", "go test ./tests/imageviewer", "command", "ok  github.com/mira-lake/mila-ui/tests/imageviewer", icons.Terminal(), qStoryFinishCmdStartMs, qStoryFinishCmdEndMs, 3},
-		}, nameWidth, prefs, &nextWakeup)
-
-		// Turn 1 closing assistant prose.
-		prose4Key := "callQuestionStoryProse4Pending"
-		switch {
-		case d.qQueued.phase == questionQueued || d.dispatchedMask[2]:
-			prose4Key = "callQuestionStoryProse4"
-		case d.qQueued.phase == questionDelivered:
-			prose4Key = "callQuestionStoryProse4Direct"
-		case d.qQueued.phase == questionSkipped:
-			prose4Key = "callQuestionStoryProse4Skipped"
-		}
-		renderQuestionStoryProse(c, d, "prose-4", text(prose4Key), qStoryProse4Ms, endMs, blockingPending, &nextWakeup)
-
-		if d.receiptDispatched {
-			renderQuestionStoryTurn2(c, d, nameWidth, prefs, &m2, &m3, &m4, endMs, blockingPending, &nextWakeup)
-		}
 	})
-
-	speed := time.Duration(questionStorySpeedValue(d.speed))
-	if d.playing && !d.paused && frame.active {
-		if nextMs := d.nextWakeupMs(); nextMs > 0 {
-			nextWakeup = storyScheduleMin(nextWakeup, time.Duration(nextMs)*time.Millisecond)
-		}
-		nextWakeup = storyScheduleMin(nextWakeup, narrativeHeartbeat)
-		if nextWakeup > 0 {
-			c.After(max(time.Millisecond, nextWakeup/speed))
-		}
-	}
 }

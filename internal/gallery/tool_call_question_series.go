@@ -34,10 +34,11 @@ func releaseQuestionMaterial(locale string) inventoryMaterial {
 	}
 }
 
-func (d *toolCallDemo) renderQuestionSeries(c *ui.Context, width float32, frame toolReplayFrame) {
+func (d *toolCallDemo) renderQuestionSeries(width float32, frame toolReplayFrame) {
+	c := ui.Current()
 	m := releaseQuestionMaterial(c.Locale())
 	if d.questionSeries.phase == questionHistory {
 		d.questionSeries.phase = questionPending
 	}
-	d.questionSeries.render(c, width, &m, &d.iconSettings, frame)
+	d.questionSeries.render(width, &m, &d.iconSettings, frame)
 }

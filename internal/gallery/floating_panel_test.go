@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,19 +23,20 @@ func TestFloatingPanelGalleryFormsBilingual(t *testing.T) {
 			}
 			s := New()
 			s.locale = locale
-			s.FloatingPanels.Forms[i].ReduceMotion = true
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
+			s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
+
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+
 				c.SetTheme(theme.Theme(false))
-				entry.render(s, c, demoSize{ContentWidth: 760})
+				entry.render(s, demoSize{ContentWidth: 760})
 			}, 920, 680)
 			tt.SetLocale(locale)
 			tt.Advance(time.Second)
-			settled := builds
+			settled := tt.Stats().Frames
 			tt.Advance(time.Second)
-			if builds != settled || tt.FramePending() {
-				t.Fatalf("%s (%s) kept rebuilding while closed (builds %d -> %d, pending=%v)", code, locale, settled, builds, tt.FramePending())
+			if tt.Stats().Frames != settled || galleryPending(tt) {
+				t.Fatalf("%s (%s) kept scheduling work while closed (frames %d -> %d, pending=%v)", code, locale, settled, tt.Stats().Frames, galleryPending(tt))
 			}
 		}
 	}
@@ -44,12 +46,13 @@ func TestFloatingPanelSessionRenameAndAIHelper(t *testing.T) {
 	s := New()
 	s.locale = "en"
 	d := &s.FloatingPanels.Forms[0]
-	d.ReduceMotion = true
+	d.ReduceMotion.Set(true)
 	entry, _ := LookupCatalogCode("FloatingPanel-01")
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		entry.render(s, c, demoSize{ContentWidth: 760})
+		entry.render(s, demoSize{ContentWidth: 760})
 	}, 960, 680)
 	tt.SetLocale("en")
 
@@ -71,11 +74,11 @@ func TestFloatingPanelSessionRenameAndAIHelper(t *testing.T) {
 	if err := tt.Click("AI rename"); err != nil {
 		t.Fatal(err)
 	}
-	if !d.AIBusy {
+	if !d.AIBusy.Peek() {
 		t.Fatal("AI rename should enter busy state")
 	}
 	tt.Advance(600 * time.Millisecond)
-	if d.AIBusy {
+	if d.AIBusy.Peek() {
 		t.Fatal("AI rename should complete after timer")
 	}
 	if got := d.RenameState.Draft(); got != d.Sessions[0].Suggestion[0] {
@@ -105,16 +108,19 @@ func TestFloatingPanelSessionRenameSourceRevision(t *testing.T) {
 			s := New()
 			s.locale = "en"
 			d := &s.FloatingPanels.Forms[0]
-			d.ReduceMotion = true
+			d.ReduceMotion.Set(true)
 			entry, _ := LookupCatalogCode("FloatingPanel-01")
 			var rejection string
-			tt := ui.NewTester(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
 				// Capture the host's error before TextPanel consumes the new source.
-				if err := d.RenameState.Error(); err != "" {
-					rejection = err
-				}
+				c := ui.Current()
+				ui.Watch(d.RenameState.Error, func(err, _ string) {
+					if err != "" {
+						rejection = err
+					}
+				})
 				c.SetTheme(theme.Theme(false))
-				entry.render(s, c, demoSize{ContentWidth: 760})
+				entry.render(s, demoSize{ContentWidth: 760})
 			}, 960, 680)
 			tt.SetLocale("en")
 			session := &d.Sessions[0]
@@ -143,6 +149,7 @@ func TestFloatingPanelSessionRenameSourceRevision(t *testing.T) {
 			}
 			revision := session.Revision
 			if tc.refreshBefore {
+				session.publish()
 				tt.Frame()
 				if got := d.RenameState.Draft(); got != latest {
 					t.Fatalf("source sync set draft to %q, want %q", got, latest)
@@ -152,6 +159,10 @@ func TestFloatingPanelSessionRenameSourceRevision(t *testing.T) {
 			// Enter uses the committed editor's callback. Without a refresh it
 			// submits the old source to the updated host.
 			tt.Key(0, ui.KeyEnter)
+			if !tc.refreshBefore {
+				session.publish()
+				tt.Frame()
+			}
 			if session.Title != latest || session.Revision != revision {
 				t.Fatalf("confirmation changed the host to %q at revision %d", session.Title, session.Revision)
 			}
@@ -197,15 +208,16 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	s2 := New()
 	s2.locale = "en"
 	d2 := &s2.FloatingPanels.Forms[1]
-	d2.ReduceMotion = true
+	d2.ReduceMotion.Set(true)
 	entry2, _ := LookupCatalogCode("FloatingPanel-02")
-	tt2 := ui.NewTester(func(c *ui.Context) {
+	tt2 := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		entry2.render(s2, c, demoSize{ContentWidth: 760})
+		entry2.render(s2, demoSize{ContentWidth: 760})
 	}, 960, 680)
 	tt2.SetLocale("en")
 
-	initialNotes := len(d2.Notes)
+	initialNotes := len(d2.Notes.Peek())
 	if err := tt2.Click("Add note"); err != nil {
 		t.Fatal(err)
 	}
@@ -220,19 +232,36 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	if d2.NoteState.IsOpen() {
 		t.Fatal("Ctrl+Enter did not submit note panel")
 	}
-	if len(d2.Notes) != initialNotes+1 || d2.Notes[0] != "- [ ] Ship floating panel" {
-		t.Fatalf("unexpected notes after submit: %v", d2.Notes)
+	if len(d2.Notes.Peek()) != initialNotes+1 || d2.Notes.Peek()[0] != "- [ ] Ship floating panel" {
+		t.Fatalf("unexpected notes after submit: %v", d2.Notes.Peek())
+	}
+
+	duplicate := floatingPanelCopy("en", "NoteSeed0")
+	mustClick(t, tt2, "Add note")
+	tt2.Type(duplicate)
+	tt2.Key(ui.Ctrl, ui.KeyEnter)
+	if notes := d2.Notes.Peek(); len(notes) != initialNotes+2 || notes[0] != duplicate {
+		t.Fatalf("duplicate text was not saved in its own note: %v", notes)
+	}
+	s2.locale = "zh-Hans"
+	tt2.SetLocale(s2.locale)
+	tt2.Frame()
+	notes := d2.Notes.Peek()
+	if len(notes) != 4 || notes[0] != duplicate || notes[1] != "- [ ] Ship floating panel" ||
+		notes[2] != floatingPanelCopy(s2.locale, "NoteSeed0") || notes[3] != floatingPanelCopy(s2.locale, "NoteSeed1") {
+		t.Fatalf("only the two built-in notes should change language: %v", notes)
 	}
 
 	// FloatingPanel-03: Composable Form Panel
 	s3 := New()
 	s3.locale = "en"
 	d3 := &s3.FloatingPanels.Forms[2]
-	d3.ReduceMotion = true
+	d3.ReduceMotion.Set(true)
 	entry3, _ := LookupCatalogCode("FloatingPanel-03")
-	tt3 := ui.NewTester(func(c *ui.Context) {
+	tt3 := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		entry3.render(s3, c, demoSize{ContentWidth: 760})
+		entry3.render(s3, demoSize{ContentWidth: 760})
 	}, 960, 680)
 	tt3.SetLocale("en")
 
@@ -242,8 +271,8 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	if !d3.FormState.IsOpen() {
 		t.Fatal("composable form floating panel did not open")
 	}
-	d3.DraftName = "Beacon Studio"
-	d3.DraftTag = "beacon-"
+	d3.DraftName.Set("Beacon Studio")
+	d3.DraftTag.Set("beacon-")
 	tt3.Frame()
 	if err := tt3.Click("Save changes"); err != nil {
 		t.Fatal(err)
@@ -251,8 +280,8 @@ func TestFloatingPanelQuickNoteAndComposableForm(t *testing.T) {
 	if d3.FormState.IsOpen() {
 		t.Fatal("Save changes did not close composable form panel")
 	}
-	if d3.ProjectName != "Beacon Studio" || d3.ProjectTag != "beacon-" {
-		t.Fatalf("unexpected project fields: name=%q tag=%q", d3.ProjectName, d3.ProjectTag)
+	if d3.ProjectName.Peek() != "Beacon Studio" || d3.ProjectTag.Peek() != "beacon-" {
+		t.Fatalf("unexpected project fields: name=%q tag=%q", d3.ProjectName.Peek(), d3.ProjectTag.Peek())
 	}
 }
 
@@ -262,14 +291,14 @@ func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
 	s.ComponentsOnly = true
 	black := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	s.AdoptAppearance(black)
-	s.FloatingPanels.Forms[2].ReduceMotion = true
+	s.FloatingPanels.Forms[2].ReduceMotion.Set(true)
 	s.RestoreBrowserLocation("#components/FloatingPanel-03")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 	if err := tt.Click("Edit project"); err != nil {
 		t.Fatal(err)
 	}
-	assertField := func(label string, focused bool, edge ui.Color) {
+	assertField := func(label string, focused bool, edge style.Color) {
 		t.Helper()
 		field, ok := tt.AccessByRole(ui.RoleTextField, label)
 		if !ok || field.Focused != focused {
@@ -292,7 +321,7 @@ func TestFloatingPanelProjectFormFocusAndCorrection(t *testing.T) {
 	if !ok {
 		t.Fatal("missing project name field")
 	}
-	tt.ClickAt(name.Bounds.X+15, name.Bounds.Y+name.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: name.Bounds.X + 15, Y: name.Bounds.Y + name.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Key(0, ui.KeyBackspace)
 	if err := tt.Click("Save changes"); err != nil {
@@ -322,26 +351,27 @@ func TestFloatingPanelLocaleSwitchRefreshesUntouchedAndPreservesEdits(t *testing
 	s := New()
 	s.locale = "zh-Hans"
 	for i := range 3 {
-		s.FloatingPanels.Forms[i].ReduceMotion = true
+		s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
 	}
 
 	e0, _ := LookupCatalogCode("FloatingPanel-01")
 	e1, _ := LookupCatalogCode("FloatingPanel-02")
 	e2, _ := LookupCatalogCode("FloatingPanel-03")
-	activeEntry := e0
+	activeEntry := ui.NewSignal(0)
 
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		activeEntry.render(s, c, demoSize{ContentWidth: 760})
+		ui.DynamicOn(activeEntry.Get, func(i int) { []CatalogEntry{e0, e1, e2}[i].render(s, demoSize{ContentWidth: 760}) })
 	}, 960, 680)
 	tt.SetLocale("zh-Hans")
 
 	// Render all 3 forms initially in zh-Hans.
-	activeEntry = e1
+	activeEntry.Set(1)
 	tt.Frame()
-	activeEntry = e2
+	activeEntry.Set(2)
 	tt.Frame()
-	activeEntry = e0
+	activeEntry.Set(0)
 	tt.Frame()
 
 	// Make user edits on session 0, notes, and a separate untouched form vs edited form.
@@ -352,19 +382,20 @@ func TestFloatingPanelLocaleSwitchRefreshesUntouchedAndPreservesEdits(t *testing
 		t.Fatalf("expected zh-Hans seed session title, got %q", d0.Sessions[0].Title)
 	}
 	d0.Sessions[0].Title = "Custom Session Title"
-	d1.Notes = append([]string{"User custom note"}, d1.Notes...)
-	// Leave d2.ProjectSummary untouched on Forms[2], and edit Modules[2].ProjectSummary.
+	d0.Sessions[0].publish()
+	d1.Notes.Set(append([]string{"User custom note"}, d1.Notes.Peek()...))
+	// Leave the detail summary untouched and edit the module summary.
 	s.FloatingPanels.Modules[2].ensure("zh-Hans")
-	s.FloatingPanels.Modules[2].ProjectSummary = "Custom project summary"
+	s.FloatingPanels.Modules[2].ProjectSummary.Set("Custom project summary")
 
 	// Switch locale to English and render all 3 forms.
 	s.locale = "en"
 	tt.SetLocale("en")
-	activeEntry = e0
+	activeEntry.Set(0)
 	tt.Frame()
-	activeEntry = e1
+	activeEntry.Set(1)
 	tt.Frame()
-	activeEntry = e2
+	activeEntry.Set(2)
 	tt.Frame()
 	s.FloatingPanels.Modules[2].ensure("en")
 
@@ -380,19 +411,19 @@ func TestFloatingPanelLocaleSwitchRefreshesUntouchedAndPreservesEdits(t *testing
 	}
 
 	// Custom note preserved; seed notes refreshed to English.
-	if d1.Notes[0] != "User custom note" {
-		t.Fatalf("user-added note was lost on locale switch: %v", d1.Notes)
+	if d1.Notes.Peek()[0] != "User custom note" {
+		t.Fatalf("user-added note was lost on locale switch: %v", d1.Notes.Peek())
 	}
-	if d1.Notes[1] != floatingPanelCopy("en", "NoteSeed0") || d1.Notes[2] != floatingPanelCopy("en", "NoteSeed1") {
-		t.Fatalf("seed notes did not refresh to en: %v", d1.Notes)
+	if d1.Notes.Peek()[1] != floatingPanelCopy("en", "NoteSeed0") || d1.Notes.Peek()[2] != floatingPanelCopy("en", "NoteSeed1") {
+		t.Fatalf("seed notes did not refresh to en: %v", d1.Notes.Peek())
 	}
 
 	// Untouched project summary refreshed to English; edited summary preserved.
-	if d2.ProjectSummary != floatingPanelCopy("en", "ProjectSeedSummary") {
-		t.Fatalf("untouched project summary did not refresh to en: %q", d2.ProjectSummary)
+	if d2.ProjectSummary.Peek() != floatingPanelCopy("en", "ProjectSeedSummary") {
+		t.Fatalf("untouched project summary did not refresh to en: %q", d2.ProjectSummary.Peek())
 	}
-	if s.FloatingPanels.Modules[2].ProjectSummary != "Custom project summary" {
-		t.Fatalf("user-edited project summary was overwritten: %q", s.FloatingPanels.Modules[2].ProjectSummary)
+	if s.FloatingPanels.Modules[2].ProjectSummary.Peek() != "Custom project summary" {
+		t.Fatalf("user-edited project summary was overwritten: %q", s.FloatingPanels.Modules[2].ProjectSummary.Peek())
 	}
 }
 
@@ -400,25 +431,28 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 	s := New()
 	s.locale = "en"
 	for i := range 3 {
-		s.FloatingPanels.Forms[i].ReduceMotion = true
-		s.FloatingPanels.Modules[i].ReduceMotion = true
-		s.FloatingPanels.Previews[i].ReduceMotion = true
+		s.FloatingPanels.Forms[i].ReduceMotion.Set(true)
+		s.FloatingPanels.Modules[i].ReduceMotion.Set(true)
+		s.FloatingPanels.Previews[i].ReduceMotion.Set(true)
 	}
 
 	entry0, _ := LookupCatalogCode("FloatingPanel-01")
-	mode := "preview"
-	tt := ui.NewTester(func(c *ui.Context) {
+	mode := ui.NewSignal("preview")
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
-		switch mode {
-		case "preview":
-			s.browserPreview(c, entry0)
-		case "detail":
-			s.Browser.ModuleStageOnly = false
-			entry0.render(s, c, demoSize{ContentWidth: 760})
-		case "module":
-			s.Browser.ModuleStageOnly = true
-			entry0.render(s, c, demoSize{ContentWidth: 760})
-		}
+		ui.DynamicOn(mode.Get, func(mode string) {
+			switch mode {
+			case "preview":
+				s.browserPreview(entry0)
+			case "detail":
+				s.Browser.ModuleStageOnly = false
+				entry0.render(s, demoSize{ContentWidth: 760})
+			case "module":
+				s.Browser.ModuleStageOnly = true
+				entry0.render(s, demoSize{ContentWidth: 760})
+			}
+		})
 	}, 960, 680)
 	tt.SetLocale("en")
 
@@ -435,7 +469,7 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 	}
 
 	// Switch to Detail stage and open there: must NOT affect Module state.
-	mode = "detail"
+	mode.Set("detail")
 	tt.Frame()
 	detailTitle := s.FloatingPanels.Forms[0].Sessions[0].Title
 	if err := tt.Click("Rename session: " + detailTitle); err != nil {
@@ -449,7 +483,7 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 	}
 
 	// Switch to Module stage: independent closed state initially, opens cleanly.
-	mode = "module"
+	mode.Set("module")
 	tt.Frame()
 	if s.FloatingPanels.Modules[0].RenameState.IsOpen() {
 		t.Fatal("module rename panel should start closed independently")
@@ -464,19 +498,19 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 
 	// Verify code snippets highlight the distinguishing calls for all 3 forms.
 	code0 := floatingPanelCode(0, "en", &s.FloatingPanels.Forms[0])
-	for _, want := range []string{"Bind(&row.Handle)", "OpenDraft", "DraftToken()", "ReplaceDraftForToken", "win.Update"} {
+	for _, want := range []string{"row.Anchor.Bind(", "OpenDraft", "SourceFunc: model.Source.Get", "DraftToken()", "ReplaceDraftForToken", "win.Update"} {
 		if !strings.Contains(code0, want) {
 			t.Fatalf("FloatingPanel-01 snippet missing %q:\n%s", want, code0)
 		}
 	}
 	code1 := floatingPanelCode(1, "en", &s.FloatingPanels.Forms[1])
-	for _, want := range []string{"ConfirmUnchanged: true", "Add checklist item", "ReplaceDraft"} {
+	for _, want := range []string{"ConfirmUnchanged: true", "SourceFunc: model.Source.Get", "Add checklist item", "ReplaceDraft"} {
 		if !strings.Contains(code1, want) {
 			t.Fatalf("FloatingPanel-02 snippet missing %q:\n%s", want, code1)
 		}
 	}
 	code2 := floatingPanelCode(2, "en", &s.FloatingPanels.Forms[2])
-	for _, want := range []string{"floatingpanel.Trigger", "model.Form.Open", "TextAreaBase(c, &model.DraftSummary)"} {
+	for _, want := range []string{"floatingpanel.Trigger", "model.Form.Open", "TextAreaBase(model.DraftSummary)"} {
 		if !strings.Contains(code2, want) {
 			t.Fatalf("FloatingPanel-03 snippet missing %q:\n%s", want, code2)
 		}
@@ -487,9 +521,9 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
-	s.FloatingPanels.Forms[2].ReduceMotion = true
+	s.FloatingPanels.Forms[2].ReduceMotion.Set(true)
 	s.RestoreBrowserLocation("#components/FloatingPanel-03")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 
 	if err := tt.Click("Edit project"); err != nil {
@@ -503,8 +537,8 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 		t.Fatalf("expected Summary focused after two Tabs, got %+v", summary)
 	}
 	d := &s.FloatingPanels.Forms[2]
-	origDraft := d.DraftSummary
-	origSaved := d.ProjectSummary
+	origDraft := d.DraftSummary.Peek()
+	origSaved := d.ProjectSummary.Peek()
 
 	// Move caret to end (clearing Tab's select-all) before starting composition.
 	tt.Key(0, ui.KeyRight)
@@ -519,11 +553,11 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 	if !d.FormState.IsOpen() {
 		t.Fatal("composition-time Enter/Escape closed FloatingPanel-03")
 	}
-	if strings.Contains(d.DraftSummary, "\n") || d.DraftSummary != origDraft {
-		t.Fatalf("composition-time Enter mutated Summary draft: got %q, want %q", d.DraftSummary, origDraft)
+	if strings.Contains(d.DraftSummary.Peek(), "\n") || d.DraftSummary.Peek() != origDraft {
+		t.Fatalf("composition-time Enter mutated Summary draft: got %q, want %q", d.DraftSummary.Peek(), origDraft)
 	}
-	if d.ProjectSummary != origSaved {
-		t.Fatalf("composition-time keys saved Summary early: got %q", d.ProjectSummary)
+	if d.ProjectSummary.Peek() != origSaved {
+		t.Fatalf("composition-time keys saved Summary early: got %q", d.ProjectSummary.Peek())
 	}
 
 	// Ending composition restores normal Escape dismissal and Ctrl+Enter submit.
@@ -533,8 +567,8 @@ func TestFloatingPanelProjectFormSummaryIMEGuards(t *testing.T) {
 	if d.FormState.IsOpen() {
 		t.Fatal("Ctrl+Enter after composition ended did not save and close FloatingPanel-03")
 	}
-	if !strings.HasSuffix(d.ProjectSummary, "updated") {
-		t.Fatalf("expected updated Summary after Ctrl+Enter, got %q", d.ProjectSummary)
+	if !strings.HasSuffix(d.ProjectSummary.Peek(), "updated") {
+		t.Fatalf("expected updated Summary after Ctrl+Enter, got %q", d.ProjectSummary.Peek())
 	}
 }
 
@@ -553,55 +587,27 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 			s := New()
 			defer s.Close()
 			d := &s.FloatingPanels.Forms[2]
-			d.ReduceMotion = true
+			d.ReduceMotion.Set(true)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/FloatingPanel-03")
 			var tt *ui.Tester
 			var beforeKey func()
-			dispatch := false
-			injectOnKey := tc.key == ui.KeyEscape && tc.preedit != ""
-			injected := false
-			builds, keys := 0, 0
-			tt = ui.NewTester(func(c *ui.Context) {
-				builds++
-				if dispatch && injectOnKey {
-					dispatch = false
-					frame := builds
-					// Start preedit after the platform filter lets Escape through.
-					beforeKey = func() {
-						tt.Compose(tc.preedit, len(tc.preedit))
-						if frame != builds {
-							t.Fatal("unexpected build during key capture")
+			keys := 0
+			d.configureForm = func(panel ui.Element) {
+				// Start or end composition in capture, after the platform has dispatched
+				// the key but before the focused text client receives it.
+				panel.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputKeyDown && ev.Key == tc.key {
+						keys++
+						if beforeKey != nil {
+							f := beforeKey
+							beforeKey = nil
+							f()
 						}
-						injected = true
-					}
-					keys++
-					tt.Key(tc.mods, tc.key)
-				}
-				// The window root also captures input routed through the overlay layer.
-				c.Root().ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputKeyDown && ev.Key == tc.key && beforeKey != nil {
-						fn := beforeKey
-						beforeKey = nil
-						fn()
 					}
 				})
-				s.View(c)
-				if dispatch {
-					dispatch = false
-					frame := builds
-					// The second clipboard completion runs after Compose has sent
-					// its native event and before Tester rebuilds the form.
-					c.WriteClipboardThen("", func(error) { tt.Compose(tc.preedit, len(tc.preedit)) })
-					c.WriteClipboardThen("", func(error) {
-						if frame != builds {
-							t.Fatal("unexpected build between composition and form key")
-						}
-						keys++
-						tt.Key(tc.mods, tc.key)
-					})
-				}
-			}, 390, 844)
+			}
+			tt = newGalleryTester(t, s.View, 390, 844)
 			tt.SetLocale("en")
 			if err := tt.Click("Edit project"); err != nil {
 				t.Fatal(err)
@@ -611,7 +617,7 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 			if !tt.Focused("Summary") {
 				t.Fatal("Summary did not receive focus")
 			}
-			wantSaved := d.ProjectSummary
+			wantSaved := d.ProjectSummary.Peek()
 			const draft = "Updated project summary"
 			tt.Key(ui.Ctrl, ui.KeyA)
 			tt.Type(draft)
@@ -622,17 +628,104 @@ func TestFloatingPanelCompactFieldCompositionBetweenBuilds(t *testing.T) {
 					wantSaved = draft
 				}
 			}
-			dispatch = true
-			tt.Frame()
-			if injectOnKey && !injected {
+			beforeKey = func() {
+				// Compose repaints the preedit. The existing editor must handle this same key.
+				nodes := tt.Stats().Made
+				tt.Compose(tc.preedit, len(tc.preedit))
+				if tt.Stats().Made != nodes {
+					t.Fatal("editor rebuilt between composition and form key")
+				}
+			}
+			tt.KeyPress(tc.mods, tc.key)
+			tt.KeyRelease(tc.mods, tc.key)
+			if beforeKey != nil {
 				t.Fatal("key capture did not inject composition")
 			}
-			if keys != 1 || d.FormState.IsOpen() != wantOpen || d.ProjectSummary != wantSaved {
-				t.Fatalf("keys=%d open=%v saved=%q, want 1, %v, %q", keys, d.FormState.IsOpen(), d.ProjectSummary, wantOpen, wantSaved)
+			if keys != 1 || d.FormState.IsOpen() != wantOpen || d.ProjectSummary.Peek() != wantSaved {
+				t.Fatalf("keys=%d open=%v saved=%q, want 1, %v, %q", keys, d.FormState.IsOpen(), d.ProjectSummary.Peek(), wantOpen, wantSaved)
 			}
-			if wantOpen && d.DraftSummary != draft {
-				t.Errorf("composition changed the draft to %q", d.DraftSummary)
+			if wantOpen && d.DraftSummary.Peek() != draft {
+				t.Errorf("composition changed the draft to %q", d.DraftSummary.Peek())
 			}
 		})
+	}
+}
+
+func TestFloatingPanelCancelsSuggestionOnCloseAndUnmount(t *testing.T) {
+	family := newFloatingPanelFamily()
+	d := &family.Forms[0]
+	d.ReduceMotion.Set(true)
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		ui.Show(visible, func() { renderFloatingPanel(0, d, false) })
+	}, 960, 680)
+	tt.SetLocale("en")
+	title := d.Sessions[0].Title
+	for _, hide := range []bool{false, true} {
+		mustClick(t, tt, "Rename session: "+title)
+		mustClick(t, tt, "AI rename")
+		if !d.AIBusy.Peek() || tt.Timers() == 0 {
+			t.Fatal("suggestion timer did not start")
+		}
+		if hide {
+			visible.Set(false)
+			tt.Frame()
+		} else {
+			tt.Key(0, ui.KeyEscape)
+		}
+		if d.AIBusy.Peek() || tt.Timers() != 0 || d.RenameState.IsOpen() {
+			t.Fatalf("hide=%t: open=%t busy=%t timers=%d", hide, d.RenameState.IsOpen(), d.AIBusy.Peek(), tt.Timers())
+		}
+		visible.Set(true)
+		tt.Frame()
+		mustClick(t, tt, "Rename session: "+title)
+		tt.Advance(time.Second)
+		if got := d.RenameState.Draft(); got != title {
+			t.Fatalf("stale suggestion changed new draft to %q", got)
+		}
+		tt.Key(0, ui.KeyEscape)
+	}
+}
+
+func TestFloatingPanelSuggestionStopsOnHideAndSourceChange(t *testing.T) {
+	family := newFloatingPanelFamily()
+	d := &family.Forms[0]
+	d.ReduceMotion.Set(true)
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		renderFloatingPanel(0, d, false)
+	}, 960, 680)
+	tt.SetLocale("en")
+	row := &d.Sessions[0]
+	mustClick(t, tt, "Rename session: "+row.Title)
+	mustClick(t, tt, "AI rename")
+	if !d.AIBusy.Peek() {
+		t.Fatal("suggestion never started")
+	}
+	tt.SetWindowHidden(true)
+	tt.Frame()
+	if d.AIBusy.Peek() || tt.Timers() != 0 {
+		t.Fatalf("hidden panel busy=%v timers=%d", d.AIBusy.Peek(), tt.Timers())
+	}
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if !d.RenameState.IsOpen() || d.RenameState.Draft() != row.Title {
+		t.Fatal("restoring the window lost or overwrote its draft")
+	}
+	mustClick(t, tt, "AI rename")
+	if !d.AIBusy.Peek() {
+		t.Fatal("restored panel did not start a fresh suggestion")
+	}
+	row.Title = "Revised title"
+	row.Revision++
+	row.publish()
+	tt.Frame()
+	if d.AIBusy.Peek() {
+		t.Fatal("replaced source retained pending work")
+	}
+	tt.Advance(time.Second)
+	if d.RenameState.Draft() != row.Title {
+		t.Fatal("late suggestion overwrote the revised source")
 	}
 }

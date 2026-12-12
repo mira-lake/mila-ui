@@ -5,12 +5,20 @@ import "fmt"
 // Every excerpt names the actual public composition used by its specimen.
 // State and callbacks below belong to the consuming host, not demo tools.
 func buttonCode(id string, lang ...string) string {
-	language := exampleLocale(lang)
-	base := `// c.Key supplies stable identity; callbacks belong to the host.
-`
+	return buildButtonCode(actionCodeKey{id: id, language: exampleLocale(lang)})
+}
+
+func (d *buttonExample) configuredButtonCode(id, language string) string {
+	key := actionCodeKey{id, language, d.Disabled.Get(), d.Reduced.Get()}
+	return d.actionSource.get(key, func() string { return buildButtonCode(key) })
+}
+
+func buildButtonCode(key actionCodeKey) string {
+	id, language := key.id, key.language
+	settings := fmt.Sprintf("Disabled: %t, ReduceMotion: %t", key.disabled, key.reduced)
 	switch id {
 	case "faces":
-		return base + fmt.Sprintf(`for _, action := range []struct {
+		return fmt.Sprintf(`for _, action := range []struct {
     key     string
     label   string
     variant button.Variant
@@ -21,10 +29,9 @@ func buttonCode(id string, lang ...string) string {
     {"variant-quiet", %q, button.Quiet, deferAction},
     {"variant-danger", %q, button.Danger, remove},
 } {
-    c.Key(action.key)
-    button.Button(c, action.label, button.Options{
-        Style: button.Style{Variant: action.variant, Disabled: disabled},
-    }).OnClick(action.run)
+    button.Button(action.label, button.Options{
+        Style: button.Style{Variant: action.variant, `+settings+`},
+    }).Key(action.key).OnClick(action.run)
 }`,
 			galleryText(language, "renderButtonFaces01"),
 			galleryText(language, "renderButtonFaces02"),
@@ -35,113 +42,101 @@ func buttonCode(id string, lang ...string) string {
 		return fmt.Sprintf(`for _, item := range []struct { key, label string; size button.Size }{
     {"size-small", %q, button.Small}, {"size-medium", %q, button.Medium}, {"size-large", %q, button.Large},
 } {
-    c.Key(item.key)
-    button.Button(c, item.label, button.Options{
+    button.Button(item.label, button.Options{
         Style: button.Style{Size: item.size},
-    }).OnClick(run)
+    }).Key(item.key).OnClick(run)
 }`,
 			galleryText(language, "renderButtonSizes01"),
 			galleryText(language, "renderButtonSizes02"),
 			galleryText(language, "renderButtonSizes03"),
 		)
 	case "disabled":
-		return fmt.Sprintf(`c.Key("unavailable")
-button.Button(c, %q, button.Options{
+		return fmt.Sprintf(`button.Button(%q, button.Options{
     Style: button.Style{Disabled: true},
 })`, galleryText(language, "buttonSections07"))
 	case "leading":
-		return fmt.Sprintf(`c.Key("add-project")
-button.Button(c, %q, button.Options{
+		return fmt.Sprintf(`button.Button(%q, button.Options{
     Icon: icons.Plus(),
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{`+settings+`},
 }).OnClick(addProject)`, galleryText(language, "buttonSections10"))
 	case "trailing":
-		return fmt.Sprintf(`c.Key("continue")
-button.Button(c, %q, button.Options{
+		return fmt.Sprintf(`button.Button(%q, button.Options{
     EndIcon: icons.ArrowRight(),
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{`+settings+`},
 }).OnClick(continueAction)`, galleryText(language, "buttonSections14"))
 	case "toggle":
-		return `// fast is a persistent host-owned bool.
-c.Key("fast")
-button.ToggleButton(c, &fast, "Fast", button.Options{
+		return `fast := ui.NewSignal(false)
+button.ToggleButton(fast, "Fast", button.Options{
     Icon: icons.Zap(),
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-}) // Observe OnChange if needed; do not invert fast in OnClick.`
+    Style: button.Style{` + settings + `},
+}) // Observe changes with OnChange.`
 	case "star":
-		return fmt.Sprintf(`// favorite is a persistent host-owned bool.
-c.Key("favorite")
-button.ToggleButton(c, &favorite, %q, button.Options{
+		return fmt.Sprintf(`favorite := ui.NewSignal(false)
+button.ToggleButton(favorite, %q, button.Options{
     Icon: icons.Star(),
-    Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{IconOnly: true, `+settings+`},
 })`, galleryText(language, "buttonSections30"))
 	case "mode":
-		return `// buildMode is persistent; false shows Plan, true shows Build.
-c.Key("working-mode")
-button.ModeButton(c, &buildMode,
+		return `buildMode := ui.NewSignal(false) // false shows Plan, true shows Build
+button.ModeButton(buildMode,
     button.ButtonMode{Label: "Plan", Icon: icons.Lightbulb(), Variant: button.Neutral},
     button.ButtonMode{Label: "Build", Icon: icons.Wrench(), Variant: button.Primary},
-    button.Style{Disabled: disabled, ReduceMotion: reduced},
-) // Observe OnChange; this one control changes in place.`
+    button.Style{` + settings + `},
+) // Observe changes with OnChange.`
 	case "menu", "icon-menu":
-		start := fmt.Sprintf(`parts := button.MenuButton(c, &menuOpen, %q, button.Options{
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
+		start := fmt.Sprintf(`parts := button.MenuButton(menuOpen, %q, button.Options{
+    Style: button.Style{`+settings+`},
 })`, galleryText(language, "buttonSections35"))
 		if id == "icon-menu" {
-			start = fmt.Sprintf(`parts := button.MenuButton(c, &menuOpen, %q, button.Options{
+			start = fmt.Sprintf(`parts := button.MenuButton(menuOpen, %q, button.Options{
     Icon: icons.Ellipsis(),
-    Style: button.Style{IconOnly: true, Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{IconOnly: true, `+settings+`},
 })`, galleryText(language, "buttonSections38"))
 		}
-		return `// menuOpen is persistent.
-c.Key("object-actions")
+		return `menuOpen := ui.NewSignal(false)
 ` + start + fmt.Sprintf(`
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel)
-    for i, action := range []struct { label string; run func() }{
+    menu.StyleMenuPanel(panel)
+    for _, action := range []struct { label string; run func() }{
         {%q, copyLink}, {%q, rename}, {%q, archive},
     } {
-        c.Key(i)
-        menu.StyleMenuItem(c, parts.Item()).Label(action.label).
-            Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
+        menu.StyleMenuItem(parts.Item()).Label(action.label).
+            Children(func() { ui.Text(action.label) }).OnClick(action.run)
     }
 })`, galleryText(language, "buttonMenu01"), galleryText(language, "buttonMenu02"), galleryText(language, "buttonMenu03"))
 	case "split":
-		return fmt.Sprintf(`// exportOpen is persistent; main and menu actions are independent.
-c.Key("export")
-action, parts := button.SplitButton(c, &exportOpen, %q, %q, button.Options{
+		return fmt.Sprintf(`exportOpen := ui.NewSignal(false)
+action, parts := button.SplitButton(exportOpen, %q, %q, button.Options{
     Icon: icons.Download(),
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
+    Style: button.Style{`+settings+`},
 })
 action.OnClick(exportDefault)
 parts.Popup(func(panel ui.Element) {
-    menu.StyleMenuPanel(c, panel).
-        AttachTo(parts.Trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-    for i, action := range []struct { label string; run func() }{
+    menu.StyleMenuPanel(panel)
+    for _, action := range []struct { label string; run func() }{
         {%q, exportMarkdown}, {%q, exportJSON},
     } {
-        c.Key(i)
-        menu.StyleMenuItem(c, parts.Item()).Label(action.label).
-            Children(func() { ui.Text(c, action.label) }).OnClick(action.run)
+        menu.StyleMenuItem(parts.Item()).Label(action.label).
+            Children(func() { ui.Text(action.label) }).OnClick(action.run)
     }
-})`, galleryText(language, "buttonSections41"), galleryText(language, "buttonSections42"), galleryText(language, "buttonSections44"), galleryText(language, "buttonSections45"))
+}, ui.Placement{Side: ui.SideBottom, Align: style.End})`, galleryText(language, "buttonSections41"), galleryText(language, "buttonSections42"), galleryText(language, "buttonSections44"), galleryText(language, "buttonSections45"))
 	case "loading-text", "loading-replace", "loading-icon":
-		return loadingButtonCode(id, &buttonExample{}, language)
+		return loadingButtonCode(id, newButtonExample(), language)
 	case "motion":
-		return fmt.Sprintf(`// angle is persistent; only an explicit action changes its target.
-c.Key("rotate-icon")
-button.Button(c, %q, button.Options{
-    Icon: icons.RefreshCw(), IconAngle: angle,
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
-}).OnClick(func() { angle += 360 })`, galleryText(language, "buttonSections56"))
+		return fmt.Sprintf(`angle := ui.NewSignal(float32(0))
+button.Button(%q, button.Options{
+    Icon: icons.RefreshCw(), IconAngleFunc: angle.Get,
+    Style: button.Style{`+settings+`},
+}).OnClick(func() { angle.Set(angle.Peek() + 360) })`, galleryText(language, "buttonSections56"))
 	case "motion-toggle":
-		return fmt.Sprintf(`// expanded is persistent. Both states keep the same control identity.
-angle := float32(0)
-if expanded { angle = 180 }
-c.Key("expand-detail")
-button.ToggleButton(c, &expanded, %q, button.Options{
-    Icon: icons.ChevronDown(), IconAngle: angle,
-    Style: button.Style{Disabled: disabled, ReduceMotion: reduced},
+		return fmt.Sprintf(`expanded := ui.NewSignal(false)
+chevronAngle := func() float32 {
+    if expanded.Get() { return 180 }
+    return 0
+}
+button.ToggleButton(expanded, %q, button.Options{
+    Icon: icons.ChevronDown(), IconAngleFunc: chevronAngle,
+    Style: button.Style{`+settings+`},
 })`, galleryText(language, "buttonSections59"))
 	}
 	return ""

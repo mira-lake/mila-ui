@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -36,12 +37,12 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 			if allocs := testing.AllocsPerRun(10, func() { d.source(index, language) }); allocs != 0 {
 				t.Fatalf("cached source allocated: %g", allocs)
 			}
-			d.Disabled = true
+			d.Disabled.Set(true)
 			if !strings.Contains(d.source(index, language), "Disabled: true") {
 				t.Fatal("disabled setting not reflected")
 			}
 			if index == 5 {
-				d.Total = time.Minute
+				d.Total.Set(time.Minute)
 				if !strings.Contains(d.source(index, language), "total := 60*time.Second") {
 					t.Fatal("countdown source stale")
 				}
@@ -51,11 +52,11 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 			for _, dark := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%d/%t", code, width, dark), func(t *testing.T) {
 					s := New()
-					defer s.Close()
+					t.Cleanup(s.Close)
 					s.ComponentsOnly = true
 					s.Dark = dark
 					s.RestoreBrowserLocation("#components/" + code)
-					tt := ui.NewTester(s.View, width, 900)
+					tt := newGalleryTester(t, s.View, float32(width), 900)
 					tt.Advance(time.Second)
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
@@ -77,43 +78,46 @@ func TestTimerCountdownAndStopwatchInteractions(t *testing.T) {
 	for _, index := range []int{5, 6} {
 		t.Run(timerIDs[index], func(t *testing.T) {
 			d := timerDemo{}
-			tt := ui.NewTester(func(c *ui.Context) { renderTimer(c, index, &d, false, true) }, 390, 100)
+			var now func() time.Time
+			tt := newGalleryTester(t, func() { now = ui.Current().Now; renderTimer(index, &d, false, true) }, 390, 100)
 			tt.SetLocale("en")
 			mustClick(t, tt, "Start timer")
 			tt.Advance(1250 * time.Millisecond)
-			value := d.options(index, tt.Now(), "en").Duration
+			value := d.clock.Peek().reading(now(), index == 5, d.Total.Peek()).Duration
 			if index == 5 && (value <= 13*time.Second || value >= 15*time.Second) || index == 6 && value < time.Second {
 				t.Fatalf("clock failed to advance: %v", value)
 			}
+			assertTimerReadingCurrent(t, tt, index, &d, now())
 			mustClick(t, tt, "Pause timer")
-			paused := d.Elapsed
-			tt.Move(380, 95)
+			paused := d.clock.Peek().Elapsed
+			tt.MoveTo(ui.Point{X: 380, Y: 95})
 			tt.Advance(time.Second)
-			if d.elapsed(tt.Now()) != paused || tt.FramePending() {
+			if d.clock.Peek().elapsed(now()) != paused || tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("paused clock moved or kept scheduling")
 			}
 			mustClick(t, tt, "Resume timer")
 			tt.Advance(500 * time.Millisecond)
-			if d.elapsed(tt.Now()) <= paused {
+			if d.clock.Peek().elapsed(now()) <= paused {
 				t.Fatal("resume lost accumulated time")
 			}
 			if index == 5 {
-				d.Started = tt.Now().Add(-16 * time.Second)
+				tt.Advance(16 * time.Second)
 				tt.Frame()
 				tt.Advance(time.Second)
-				o := d.options(index, tt.Now(), "en")
-				if o.Status != timer.Finished || o.Duration != 0 || tt.FramePending() {
+				o := d.clock.Peek().reading(now(), index == 5, d.Total.Peek())
+				a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
+				if !ok || a.Value != "00:00" || o.Status != timer.Finished || o.Duration != 0 || tt.FrameRequested() || tt.Timers() != 0 {
 					t.Fatal("countdown did not stop at completion")
 				}
 				mustClick(t, tt, "Start timer")
-				if d.Elapsed != 0 || d.Phase != timer.Running {
+				if d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Running {
 					t.Fatal("finished countdown cannot restart")
 				}
 			}
 			mustClick(t, tt, "Reset timer")
-			tt.Move(380, 95)
+			tt.MoveTo(ui.Point{X: 380, Y: 95})
 			tt.Advance(time.Second)
-			if d.Elapsed != 0 || d.Phase != timer.Idle || tt.FramePending() {
+			if d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Idle || tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("reset did not return to idle")
 			}
 		})
@@ -122,12 +126,24 @@ func TestTimerCountdownAndStopwatchInteractions(t *testing.T) {
 
 func TestTimerCountdownDoesNotRestartOnStalePause(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Timer-06")
-	tt := ui.NewTesterWith(s.View, 1280, 900, ui.TesterOptions{
+	tt := newGalleryTester(t, s.View, 1280, 900, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
+	assertTimerDeadlineRelease(t, tt)
+}
+
+func TestTimerStageDeadlineRelease(t *testing.T) {
+	var d timerDemo
+	tt := newGalleryTester(t, func() { renderTimer(5, &d, false, true) }, 390, 100, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("zh-Hans")
+	assertTimerDeadlineRelease(t, tt)
+}
+
+func assertTimerDeadlineRelease(t *testing.T, tt *ui.Tester) {
+	t.Helper()
 	mustClick(t, tt, "开始计时")
 	tt.Advance(14900 * time.Millisecond)
 	pause, ok := tt.AccessByRole(ui.RoleButton, "暂停计时")
@@ -135,9 +151,9 @@ func TestTimerCountdownDoesNotRestartOnStalePause(t *testing.T) {
 		t.Fatalf("pause action unavailable before deadline: %+v", pause)
 	}
 	x, y := pause.Bounds.X+pause.Bounds.W/2, pause.Bounds.Y+pause.Bounds.H/2
-	tt.Press(x, y)
+	tt.Press(ui.Point{X: x, Y: y}, 0)
 	tt.Advance(200 * time.Millisecond)
-	tt.Release(x, y)
+	tt.Release(ui.Point{X: x, Y: y})
 	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("zh-Hans", "Label"))
 	if !ok || a.Value != "00:00" || a.Description != "已结束" {
 		t.Fatalf("releasing Pause after the deadline restarted the countdown: %+v", a)
@@ -151,20 +167,21 @@ func TestTimerCountdownDoesNotRestartOnStalePause(t *testing.T) {
 
 func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Timer-07")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	mustClick(t, tt, "开始计时")
 	tt.Advance(200 * time.Millisecond)
-	started := s.Timers.Forms[6].Started
+	started := s.Timers.Forms[6].clock.Peek().Started
 	s.RestoreBrowserLocation("#components/module/timer")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if s.Timers.Modules[6].Phase != timer.Idle || s.Timers.Previews[6].Phase != timer.Idle || s.Timers.Forms[6].Started != started {
+	mod, card := s.Timers.Modules[6].clock, s.Timers.Previews[6].clock
+	if (mod != nil && mod.Peek().Phase != timer.Idle) || (card != nil && card.Peek().Phase != timer.Idle) || s.Timers.Forms[6].clock.Peek().Started != started {
 		t.Fatal("owners crossed")
 	}
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("hidden detail clock kept requesting frames")
 	}
 	s.RestoreBrowserLocation("#components/Timer-07")
@@ -174,13 +191,13 @@ func TestTimerOwnersAndHiddenClocks(t *testing.T) {
 		t.Fatal("hidden running clock lost elapsed time")
 	}
 	mustClick(t, tt, "暂停计时")
-	paused := s.Timers.Forms[6].Elapsed
+	paused := s.Timers.Forms[6].clock.Peek().Elapsed
 	s.RestoreBrowserLocation("#components/Timer-01")
 	tt.Frame()
 	tt.Advance(time.Second)
 	s.RestoreBrowserLocation("#components/Timer-07")
 	tt.Frame()
-	if s.Timers.Forms[6].Elapsed != paused {
+	if s.Timers.Forms[6].clock.Peek().Elapsed != paused {
 		t.Fatal("paused clock changed after route visit")
 	}
 }
@@ -194,16 +211,16 @@ func TestTimerVisualSpecimen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, dark := range []bool{false, true} {
-		tt := ui.NewTester(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			c.SetTheme(theme.Theme(dark))
-			ui.Column(c).Fill().Padding(32).Gap(24).Background(c.Theme().Background).Children(func() {
-				ui.Text(c, "Timer").FontSize(28).FontWeight(600)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(32), style.Gap(24), style.Background(style.Palette.Background)).Children(func() {
+				ui.Text("Timer").Style(style.FontSize(28), style.FontWeight(600))
 				for _, index := range []int{0, 1, 2, 3, 4, 6} {
-					c.Key(index)
-					ui.Column(c).Gap(10).Children(func() {
-						ui.Text(c, timerCopy("en", fmt.Sprintf("Title%d", index))).FontSize(14).FontWeight(500).TextColor(c.Theme().TextMuted)
+					ui.Column().Style(style.Gap(10)).Children(func() {
+						ui.Text(timerCopy("en", fmt.Sprintf("Title%d", index))).Style(style.FontSize(14), style.FontWeight(500), style.TextColor(style.Palette.TextMuted))
 						d := timerDemo{}
-						renderTimer(c, index, &d, false, true)
+						renderTimer(index, &d, false, true)
 					})
 				}
 			})
@@ -217,8 +234,10 @@ func TestTimerVisualSpecimen(t *testing.T) {
 }
 
 func TestTimerZeroPauseKeepsExplicitState(t *testing.T) {
-	d := timerDemo{Phase: timer.Paused}
-	tt := ui.NewTester(func(c *ui.Context) { renderTimer(c, 6, &d, false, true) }, 390, 100)
+	d := timerDemo{}
+	d.ensure()
+	d.clock.Set(timerClock{Phase: timer.Paused})
+	tt := newGalleryTester(t, func() { renderTimer(6, &d, false, true) }, 390, 100)
 	tt.SetLocale("en")
 	a, ok := tt.AccessByRole(ui.RoleTimer, timerCopy("en", "Label"))
 	if !ok || a.Value != "00.00" || a.Description != "Paused" {
@@ -247,28 +266,65 @@ func TestTimerStateCaptionsAndCountdownPresets(t *testing.T) {
 		}
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Timer-06")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	d := &s.Timers.Forms[5]
-	if d.Total != 15*time.Second {
+	if d.Total.Peek() != 15*time.Second {
 		t.Fatal("default countdown changed")
 	}
 	mustClick(t, tt, "开始计时")
 	tt.Advance(100 * time.Millisecond)
 	mustClick(t, tt, "60 s")
-	if d.Total != time.Minute || d.Elapsed != 0 || d.Phase != timer.Idle {
+	if d.Total.Peek() != time.Minute || d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Idle {
 		t.Fatal("60-second preset did not reset to ready")
 	}
 	if !strings.Contains(d.source(5, "zh-Hans"), "total := 60*time.Second") {
 		t.Fatal("preset and copied source differ")
 	}
 	mustClick(t, tt, "15 s")
-	if d.Total != 15*time.Second || d.Elapsed != 0 || d.Phase != timer.Idle {
+	if d.Total.Peek() != 15*time.Second || d.clock.Peek().Elapsed != 0 || d.clock.Peek().Phase != timer.Idle {
 		t.Fatal("15-second preset did not reset to ready")
 	}
 	if !strings.Contains(d.source(5, "zh-Hans"), "total := 15*time.Second") {
 		t.Fatal("default source did not return")
+	}
+}
+
+func TestTimerInactiveWindowResumesFromClock(t *testing.T) {
+	for _, index := range []int{5, 6} {
+		t.Run(timerIDs[index], func(t *testing.T) {
+			var d timerDemo
+			var now func() time.Time
+			tt := newGalleryTester(t, func() {
+				now = ui.Current().Now
+				renderTimer(index, &d, false, true)
+			}, 420, 110, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			mustClick(t, tt, "Start timer")
+			tt.MoveTo(ui.Point{X: -1, Y: -1})
+			tt.Advance(time.Second)
+			if tt.Timers() == 0 {
+				t.Fatal("timer did not start")
+			}
+			start := d.clock.Peek().Started
+			tt.SetWindowActive(false)
+			tt.Frame()
+			frames := tt.Stats().Frames
+			tt.Advance(3 * time.Second)
+			if tt.Stats().Frames != frames || galleryPending(tt) {
+				t.Fatalf("inactive window kept ticking: %d timers, %d frames", tt.Timers(), tt.Stats().Frames-frames)
+			}
+			tt.SetWindowActive(true)
+			tt.Frame()
+			if d.clock.Peek().Started != start || tt.Timers() == 0 {
+				t.Fatal("activation reset the clock or failed to resume")
+			}
+			assertTimerReadingCurrent(t, tt, index, &d, now())
+			if !strings.Contains(d.source(index, "en"), "active.Get() && !hidden.Get() && inView.Get()") {
+				t.Fatal("copied timer lacks window activity tracking")
+			}
+		})
 	}
 }

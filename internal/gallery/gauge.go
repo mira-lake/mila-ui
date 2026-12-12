@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -24,33 +25,34 @@ type gaugeCodeKey struct {
 	Unknown, Reduced bool
 }
 type gaugeDemo struct {
-	initialized      bool
-	Value            float64
-	Unknown, Reduced bool
-	Replay           int
+	Value            *ui.Signal[float64]
+	Unknown, Reduced *ui.Signal[bool]
+	Replay           *ui.Signal[int]
 	code             exampleCodeCache[gaugeCodeKey]
 }
 type gaugeFamily struct{ Forms, Modules, Previews [len(gaugeIDs)]gaugeDemo }
 
 func (d *gaugeDemo) ensure(index int) {
-	if !d.initialized {
-		d.initialized = true
-		d.Value = 67
-		if index == 1 {
-			d.Value = 72
-		}
-		if index == 2 {
-			d.Value = 36
-		}
-		if index == 4 {
-			d.Value = 0
-		}
-		d.Unknown = index == 4
+	if d.Value != nil {
+		return
 	}
+	value := 67.0
+	switch index {
+	case 1:
+		value = 72
+	case 2:
+		value = 36
+	case 4:
+		value = 0
+	}
+	d.Value = ui.NewSignal(value)
+	d.Unknown = ui.NewSignal(index == 4)
+	d.Reduced = ui.NewSignal(false)
+	d.Replay = ui.NewSignal(0)
 }
 func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 	d.ensure(index)
-	o := gauge.Options{Label: gaugeCopy(language, "Label"), Value: d.Value, Unknown: d.Unknown, ReduceMotion: d.Reduced}
+	o := gauge.Options{Label: gaugeCopy(language, "Label"), Value: d.Value.Get(), Unknown: d.Unknown.Get(), ReduceMotion: d.Reduced.Get()}
 	switch index {
 	case 1:
 		o.Label = gaugeCopy(language, "Disk")
@@ -59,7 +61,6 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 		o.Label = gaugeCopy(language, "Temperature")
 		o.Min = -20
 		o.Max = 120
-		o.Value = d.Value
 		o.Unit = "°C"
 		o.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
@@ -71,17 +72,24 @@ func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
 func gaugeThresholds(language string, low, warn, critical float64) []gauge.GaugeThreshold {
 	return []gauge.GaugeThreshold{{From: low, Tone: gauge.GaugeSuccess, Label: gaugeCopy(language, "Healthy")}, {From: warn, Tone: gauge.GaugeWarning, Label: gaugeCopy(language, "Warning")}, {From: critical, Tone: gauge.GaugeDanger, Label: gaugeCopy(language, "Critical")}}
 }
-func renderGauge(c *ui.Context, index int, d *gaugeDemo) {
-	o := gaugeOptions(index, d, c.Locale())
-	c.Key(d.Replay)
-	gauge.Gauge(c, o)
+func renderGauge(index int, d *gaugeDemo) {
+	c := ui.Current()
+	d.ensure(index)
+	locale := c.Locale()
+	ui.DynamicOn(d.Replay.Get, func(_ int) {
+		o := ui.Untrack(func() gauge.Options { return gaugeOptions(index, d, locale) })
+		// The static flag forces reduced motion for the entire mount.
+		o.ReduceMotion = false
+		o.ValueFunc, o.UnknownFunc, o.ReduceMotionFunc = d.Value.Get, d.Unknown.Get, d.Reduced.Get
+		gauge.Gauge(o)
+	})
 }
 func (d *gaugeDemo) source(index int, language string) string {
 	d.ensure(index)
-	return d.code.get(gaugeCodeKey{language, d.Value, d.Unknown, d.Reduced}, func() string {
+	return d.code.get(gaugeCodeKey{language, d.Value.Get(), d.Unknown.Get(), d.Reduced.Get()}, func() string {
 		o := gaugeOptions(index, d, language)
 		var b strings.Builder
-		fmt.Fprintf(&b, "gauge.Gauge(c, gauge.Options{\n    Label: %q, Value: %g,\n", o.Label, o.Value)
+		fmt.Fprintf(&b, "gauge.Gauge(gauge.Options{\n    Label: %q, Value: %g,\n", o.Label, o.Value)
 		if o.Min != 0 || o.Max != 0 {
 			fmt.Fprintf(&b, "    Min: %g, Max: %g,\n", o.Min, o.Max)
 		}
@@ -121,10 +129,11 @@ func (s *State) gaugeSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: gaugeCopy(s.locale, fmt.Sprintf("Title%d", index)),
-			Preview: func(c *ui.Context, _ float32) {
-				renderGauge(c, index, d)
+			Preview: func(_ float32) {
+				renderGauge(index, d)
 			},
-			Settings: func(c *ui.Context) {
+			Settings: func() {
+				c := ui.Current()
 				minVal, maxVal := 0.0, 100.0
 				presets := []float64{0, 67, 85, 100}
 				unit := "%"
@@ -133,28 +142,27 @@ func (s *State) gaugeSections(index int) documentDetail {
 					presets = []float64{-20, 36, 99, 120}
 					unit = "°C"
 				}
-				ui.Column(c).FillWidth().MaxWidth(420).Gap(theme.SpaceControl).Children(func() {
-					slider.Slider(c, &d.Value, minVal, maxVal, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
-					ui.Row(c).Wrap().Gap(theme.SpaceControl).Children(func() {
-						for i, v := range presets {
-							c.Key(fmt.Sprintf("preset-%d", i))
-							button.Button(c, fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value = v })
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(420), style.Gap(theme.SpaceControl)).Children(func() {
+					slider.Slider(d.Value, minVal, maxVal, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
+					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+						for _, v := range presets {
+							button.Button(fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value.Set(v) })
 						}
-						button.Button(c, gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay++ })
+						button.Button(gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay.Set(d.Replay.Peek() + 1) })
 					})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
 					if index == 4 {
-						checkbox.Checkbox(c, &d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
+						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
 					}
 				})
 			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
 func gaugeCatalogEntry(index int) CatalogEntry {
 	return CatalogEntry{Index: 372 + index, ID: gaugeIDs[index], Name: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), ShortName: gaugeCopy("zh-Hans", fmt.Sprintf("Title%d", index)), Purpose: gaugeCopy("zh-Hans", fmt.Sprintf("Purpose%d", index)), NavigationGroup: "专业组件", NavigationModule: "环形仪表", Category: "数据展示", Topic: "gauge", Guide: "gauge", sourceFile: "gauge.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.gaugeSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.gaugeSections(index), size.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.gaugeSections(index) }}
 }

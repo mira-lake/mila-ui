@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -36,7 +37,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
@@ -67,7 +68,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	// Scroll down inside the unified 6-card dialog to Card 5 (WorkingBar) and toggle shared WorkingBar settings.
-	d.settingsScroll.Y = 1900
+	d.settingsScroll.ScrollTo(0, 1900)
 	tt.Frame()
 	clickComposerSelect(t, tt, "Activity mark")
 	clickOriginalSize(t, tt, "Fluid Orb")
@@ -78,7 +79,7 @@ func TestComposerConversationOrderAndPayload(t *testing.T) {
 	metrics := settings.metrics("en", settings.snapshot("en").Ref, false, "", false)
 	if settings.data.Activity != workingIDs[7] || !slices.Contains(metrics.IDs, "speed") ||
 		!slices.Equal(metrics.DetailIDs, workingMetricIDs) ||
-		d.settingsOpen || d.preferences.submitShortcut() != composer.SubmitEnter || !s.Browser.OriginalSizeOpen {
+		d.settingsOpen.Peek() || d.preferences.submitShortcut() != composer.SubmitEnter || !s.Browser.OriginalSizeOpen {
 		t.Fatal("the complete Composer unified settings dialog did not apply all shared cards cleanly")
 	}
 	clickOriginalSize(t, tt, "More actions")
@@ -180,7 +181,7 @@ func TestComposerConversationNarrowAndBarrier(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTester(s.View, 390, 844)
+	tt := newGalleryTester(t, s.View, 390, 844)
 	tt.SetLocale("en")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
@@ -215,33 +216,55 @@ func TestComposerConversationNarrowAndBarrier(t *testing.T) {
 }
 
 func TestComposerVoiceRebuildsAtElapsedSeconds(t *testing.T) {
-	voice := composerVoice{VoicePhase: recorder.Recording}
+	var voice composerVoice
+	var clock func() time.Time
 	state := composer.NewState()
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		voice.advance(c, state)
-		stage := ui.Column(c).FillWidth().FillHeight()
+		clock = ui.Current().Now
+		stage := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill))
+		voice.schedule(stage, state)
 		stage.Children(func() {
-			composer.Composer(c, state, composer.Options{ReduceMotion: true, Voice: voice.options(c)})
+			composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options { return composer.Options{ReduceMotion: true, Voice: voice.options(state)} }})
 		})
-		voice.schedule(c, stage)
 	}, 640, 360)
 	tt.SetLocale("en")
 	tt.Frame()
+	started := clock()
+	mustClick(t, tt, "Start recording")
+	if voice.VoiceStarted != started {
+		t.Fatalf("recording began at %v, want %v", voice.VoiceStarted, started)
+	}
 	before := builds
-	tt.Advance(990 * time.Millisecond)
+	beforeDeadline := func(deadline time.Time) {
+		t.Helper()
+		remaining, ok := tt.NextTimer()
+		if !ok || remaining <= 17*time.Millisecond {
+			t.Fatalf("expected a pending voice timer, got %v, %t", remaining, ok)
+		}
+		if want := deadline.Sub(clock()); remaining != want {
+			t.Fatalf("voice timer due in %v, want %v", remaining, want)
+		}
+		// Advance ends with a 16 ms frame. Stop one millisecond before the timer.
+		tt.Advance(remaining - 17*time.Millisecond)
+	}
+	beforeDeadline(voice.VoiceStarted.Add(time.Second))
 	if got := builds - before; got != 0 {
 		t.Fatalf("recording clock rebuilt %d times before the displayed second changed", got)
 	}
-	tt.Advance(10 * time.Millisecond)
-	if item, ok := tt.Access("Finish recording"); !ok || item.Value != "0:01" {
+	if voice.VoiceElapsed >= time.Second {
+		t.Fatal("elapsed advanced early")
+	}
+	tt.Advance(time.Millisecond)
+	if item, ok := tt.AccessNamed("Finish recording"); !ok || item.Value != "0:01" {
 		t.Fatalf("recording readout after one second = %q", item.Value)
 	}
+	confirmed := clock()
 	if err := tt.Click("Finish recording"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Advance(449 * time.Millisecond)
+	beforeDeadline(confirmed.Add(450 * time.Millisecond))
 	if state.Text != "" {
 		t.Fatal("transcript committed early")
 	}
@@ -256,7 +279,7 @@ func TestComposerConversationEscapeCancelsRecordingBeforeLeaving(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTester(s.View, 430, 780)
+	tt := newGalleryTester(t, s.View, 430, 780)
 	tt.SetLocale("en")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
@@ -287,7 +310,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Composer-07")
-		tt := ui.NewTester(s.View, 1280, 900)
+		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.SetLocale("en")
 		tt.Frame()
 		clickOriginalSize(t, tt, "Original-size preview")
@@ -396,7 +419,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Composer-07")
-		tt := ui.NewTester(s.View, 390, 844)
+		tt := newGalleryTester(t, s.View, 390, 844)
 		tt.SetLocale("en")
 		tt.Frame()
 		clickOriginalSize(t, tt, "Original-size preview")
@@ -434,7 +457,7 @@ func TestComposerConversationInPlaceVoiceLifecycleAndMatrix(t *testing.T) {
 		t.Cleanup(s.Close)
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Composer-01")
-		tt := ui.NewTester(s.View, 1280, 900)
+		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -482,22 +505,25 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 			d := &s.Composers.ConversationForm
 			d.seed("en")
 			d.tray.WorkingExecKey = "completed"
+			d.tray.changed.Notify()
 			d.toolbar.Composer.ReplaceDraft("Review in-place voice")
 
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.SetTheme(app.Theme)
+			tt := newGalleryTester(t, func() {
+				theme.AdoptAppearance(app)
 				tok := app.Tokens()
-				opts := s.composerConversationOptions(c, d, false)
-				theme.Adopt(c, app)
-				opts.ReduceMotion = true
-				ui.Column(c).Fill().Padding(16).Background(tok.Surface.Canvas).Justify(ui.End).Children(func() {
-					c.Key("composer-08")
-					composer.Composer(c, &d.toolbar.Composer, opts)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Background(tok.Surface.Canvas), style.Justify(style.End)).Children(func() {
+
+					composer.Composer(&d.toolbar.Composer, composer.Options{OptionsFunc: func() composer.Options {
+						opts := d.options("en", false, nil)
+						opts.ReduceMotion = true
+						return opts
+					}}).Key("composer-08")
 				})
-			}, width, 340)
+			}, float32(width), 340)
 			tt.SetLocale("en")
 			save := func(suffix string) {
 				t.Helper()
+				d.voice.changed.Notify()
 				tt.Frame()
 				var buf bytes.Buffer
 				if err := png.Encode(&buf, tt.Image()); err != nil {
@@ -521,7 +547,11 @@ func TestComposerConversationVoiceThemeScreenshots(t *testing.T) {
 
 			// Keyboard focus ring on voice button during Recording beside active SendButton
 			d.voice.VoicePhase = recorder.Recording
+			d.voice.changed.Notify()
 			tt.Frame()
+			if _, ok := tt.AccessByRole(ui.RoleButton, "Finish recording"); !ok {
+				t.Fatalf("%s/%d: recording action missing before keyboard navigation", preset.name, width)
+			}
 			for i := 0; i < 20; i++ {
 				if tt.Focused("Finish recording") {
 					break
@@ -551,22 +581,23 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 				s.RestoreBrowserLocation("#components/Composer-04")
 				d = &s.Composers.ToolbarForm
 			}
-			start := false
+			start := ui.NewSignal(false)
 			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
 				builds++
-				if start {
-					start = false
-					d.startCompaction(c, "en")
-				}
-				s.View(c)
+				s.View()
+				ui.Watch(start.Get, func(active, _ bool) {
+					if active {
+						d.startCompaction("en")
+					}
+				})
 			}, 1280, 620, reducedMotionTesterOptions)
 			tt.SetLocale("en")
 			if mode == "module-offscreen" {
-				s.activeContentsState().Pending = composerToolbarID
+				s.activeContentsState().jump(composerToolbarID)
 				tt.Frame()
 			}
-			start = true
+			start.Set(true)
 			tt.Frame()
 			if d.Compaction.Phase != meter.ContextCompactionRunning {
 				t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
@@ -580,11 +611,11 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 				tt.SetWindowHidden(true)
 			case "module-offscreen":
 				doc := s.activeContentsState()
-				doc.Scroll.Y = doc.Scroll.MaxY
+				doc.Scroll.ScrollTo(0, doc.Scroll.MaxY())
 				tt.Frame()
 				// Confirm Composer-04 left the visible module viewport.
 				if tt.HasText("Composer-04") {
-					doc.Scroll.Y = 0
+					doc.Scroll.ScrollTo(0, 0)
 					tt.Frame()
 				}
 				if tt.HasText("Composer-04") {
@@ -595,8 +626,8 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			tt.Advance(100 * time.Millisecond)
 			before := builds
 			tt.Advance(contextPercentCompactDelay + 500*time.Millisecond)
-			if mode != "module-offscreen" && (builds != before || tt.FramePending()) {
-				t.Fatalf("hidden compaction woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+			if mode != "module-offscreen" && (builds != before || tt.FrameRequested() || tt.Timers() != 0) {
+				t.Fatalf("hidden compaction woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 			}
 			if d.Compaction.Phase != meter.ContextCompactionRunning {
 				t.Fatalf("hidden compaction advanced off-stage: phase=%v", d.Compaction.Phase)
@@ -613,7 +644,7 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 			case "window-hidden":
 				tt.SetWindowHidden(false)
 			case "module-offscreen":
-				s.activeContentsState().Pending = composerToolbarID
+				s.activeContentsState().jump(composerToolbarID)
 			}
 			tt.Frame()
 			if d.Compaction.Phase != meter.ContextCompactionRunning {
@@ -636,9 +667,9 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/Composer-07")
 			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
 				builds++
-				s.View(c)
+				s.View()
 			}, 1280, 900, reducedMotionTesterOptions)
 			tt.SetLocale("en")
 			tt.Frame()
@@ -676,8 +707,8 @@ func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) 
 			tt.Advance(200 * time.Millisecond) // Drain click and route-transition frames well before compaction due.
 			before := builds
 			tt.Advance(contextPercentCompactDelay + 500*time.Millisecond)
-			if builds != before || tt.FramePending() {
-				t.Fatalf("hidden Composer-07 woke gallery: %d -> %d pending=%v", before, builds, tt.FramePending())
+			if builds != before || tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatalf("hidden Composer-07 woke gallery: %d -> %d pending=%v", before, builds, tt.FrameRequested())
 			}
 			if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 0 || state.OrchestrationTurnCount() != 1 {
 				t.Fatalf("hidden Composer-07 completed compaction or dispatched queued turn: phase=%v msgs=%+v turns=%d", d.toolbar.Compaction.Phase, d.messages, state.OrchestrationTurnCount())
@@ -710,7 +741,7 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Original-size preview")
@@ -719,8 +750,9 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 	// Switch WorkingBar to Minimal mode without activity mark and disable orchestration queue.
 	d.tray.WorkingSettings.mode = "minimal"
 	d.tray.WorkingSettings.showActivity = false
-	d.preferences.FollowUpMode = "steer" // Disabled FollowUpMode must not bypass minimal fallback when queue is off.
-	d.preferences.QueueEnabled = false
+	d.tray.changed.Notify()
+	d.preferences.FollowUpMode.Set("steer") // Disabled FollowUpMode must not bypass minimal fallback when queue is off.
+	d.preferences.QueueEnabled.Set(false)
 	tt.Frame()
 
 	if !tt.HasText("Working") {
@@ -744,8 +776,8 @@ func TestComposerMinimalModeAndQueuedFallback(t *testing.T) {
 	}
 
 	// Re-enabling queue and sending B must preserve FIFO order: A dispatches before B.
-	d.preferences.QueueEnabled = true
-	d.preferences.FollowUpMode = "queue"
+	d.preferences.QueueEnabled.Set(true)
+	d.preferences.FollowUpMode.Set("queue")
 	tt.Frame()
 	clickOriginalSize(t, tt, "Message composer")
 	tt.Type("Queued B after re-enable")
@@ -769,7 +801,7 @@ func TestComposerStageWidthToggleRegularAndExpanded(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-08")
-	tt := ui.NewTester(s.View, 1680, 960)
+	tt := newGalleryTester(t, s.View, 1680, 960)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -821,7 +853,7 @@ func TestComposerSettingsIdleAndStreamingState(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-08")
-	tt := ui.NewTester(s.View, 1440, 960)
+	tt := newGalleryTester(t, s.View, 1440, 960)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -885,7 +917,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/composer")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -893,9 +925,11 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	doc := s.moduleDocumentState(modKey)
 
 	// Jump to Composer-07 inside the composer module so it enters the viewport.
-	doc.Pending = composerConversationID
+	doc.jump(composerConversationID)
 	tt.Frame()
-	doc.Pending = ""
+	if doc.Pending != "" {
+		t.Fatalf("document jump not consumed: %q", doc.Pending)
+	}
 	tt.Frame()
 	if !s.moduleSectionActive(modKey, composerConversationID) {
 		t.Fatal("Composer-07 section did not become active after scrolling into view")
@@ -907,7 +941,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	tt.Frame()
 
 	// Scroll back to the top of the module so Composer-07 leaves the viewport.
-	doc.Scroll.Y = 0
+	doc.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Frame()
 	if s.moduleSectionActive(modKey, composerConversationID) {
@@ -922,9 +956,11 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	}
 
 	// Bring Composer-06 into view and confirm its live clock advances while Composer-07 stays paused.
-	doc.Pending = composerOrchestrationID
+	doc.jump(composerOrchestrationID)
 	tt.Frame()
-	doc.Pending = ""
+	if doc.Pending != "" {
+		t.Fatalf("document jump not consumed: %q", doc.Pending)
+	}
 	tt.Frame()
 	orchTray := &s.Composers.OrchestrationModule.composerTopTray
 	orchTray.startTurn()
@@ -939,7 +975,7 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	}
 
 	// Return to Composer-07: hidden seconds must not catch up immediately, then 1 visible second ticks to +1.
-	doc.Scroll.Y = 0
+	doc.Scroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Frame()
 	ticksBeforeOffscreen := convTray.TurnTick
@@ -948,9 +984,11 @@ func TestComposerModuleOffscreenTurnClockPauses(t *testing.T) {
 	if convTray.TurnTick != ticksBeforeOffscreen {
 		t.Fatalf("offscreen Composer-07 advanced from %d to %d", ticksBeforeOffscreen, convTray.TurnTick)
 	}
-	doc.Pending = composerConversationID
+	doc.jump(composerConversationID)
 	tt.Frame()
-	doc.Pending = ""
+	if doc.Pending != "" {
+		t.Fatalf("document jump not consumed: %q", doc.Pending)
+	}
 	tt.Frame()
 	if convTray.TurnTick != ticksBeforeOffscreen {
 		t.Fatalf("returning to Composer-07 caught up hidden seconds: tick=%d want=%d", convTray.TurnTick, ticksBeforeOffscreen)
@@ -969,9 +1007,9 @@ func TestComposerTodosRingStillOutsideWorking(t *testing.T) {
 	s.RestoreBrowserLocation("#components/Composer-05")
 
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		s.View(c)
+		s.View()
 	}, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -982,27 +1020,30 @@ func TestComposerTodosRingStillOutsideWorking(t *testing.T) {
 	d.Tasks = nil
 	d.WorkingSettings.showActivity = false
 	d.WorkingExecKey = "working"
+	d.changed.Notify()
 	tt.Frame()
-	if !tt.FramePending() {
+	if !tt.FrameRequested() && !tt.Animating() && tt.Timers() == 0 {
 		t.Fatal("positive control: active Todos ring should animate while Working")
 	}
 
 	for _, phase := range []string{"completed", "stopped", "paused"} {
 		d.WorkingExecKey = phase
+		d.changed.Notify()
 		tt.Frame()
 		// Drain any one-shot phase crossfade/spring transitions before checking idle stillness.
 		tt.Advance(1500 * time.Millisecond)
 		tt.Frame()
 		before := builds
 		tt.Advance(2 * time.Second)
-		if builds != before || tt.FramePending() {
+		if builds != before || tt.FrameRequested() || tt.Timers() != 0 {
 			t.Fatalf("phase %q scheduled idle animation frames on Todos ring: builds %d -> %d pending=%v",
-				phase, before, builds, tt.FramePending())
+				phase, before, builds, tt.FrameRequested())
 		}
 	}
 
 	// Clicking Stop in Composer-05 must emit a localized receipt, never a raw i18n key.
 	d.WorkingExecKey = "working"
+	d.changed.Notify()
 	tt.Frame()
 	mustClick(t, tt, "Stop")
 	tt.Frame()
@@ -1050,9 +1091,9 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			s.RestoreBrowserLocation("#components/Composer-07")
 
 			builds := 0
-			tt := ui.NewTesterWith(func(c *ui.Context) {
+			tt := newGalleryTester(t, func() {
 				builds++
-				s.View(c)
+				s.View()
 			}, 1280, 900, reducedMotionTesterOptions)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -1108,9 +1149,9 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			beforeInactive := builds
 			tickInactive := d.tray.TurnTick
 			tt.Advance(3 * time.Second)
-			if builds != beforeInactive || tt.FramePending() || d.tray.TurnTick != tickInactive {
+			if builds != beforeInactive || tt.FrameRequested() || tt.Timers() != 0 || d.tray.TurnTick != tickInactive {
 				t.Fatalf("%s: inactive window turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
-					tc.locale, beforeInactive, builds, tt.FramePending(), tickInactive, d.tray.TurnTick)
+					tc.locale, beforeInactive, builds, tt.FrameRequested(), tickInactive, d.tray.TurnTick)
 			}
 			tt.SetWindowActive(true)
 			tt.Frame()
@@ -1125,9 +1166,9 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			beforeHidden := builds
 			tickBefore := d.tray.TurnTick
 			tt.Advance(3 * time.Second)
-			if builds != beforeHidden || tt.FramePending() || d.tray.TurnTick != tickBefore {
+			if builds != beforeHidden || tt.FrameRequested() || tt.Timers() != 0 || d.tray.TurnTick != tickBefore {
 				t.Fatalf("%s: hidden turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
-					tc.locale, beforeHidden, builds, tt.FramePending(), tickBefore, d.tray.TurnTick)
+					tc.locale, beforeHidden, builds, tt.FrameRequested(), tickBefore, d.tray.TurnTick)
 			}
 			tt.SetWindowHidden(false)
 			tt.Frame()
@@ -1140,9 +1181,9 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			beforeAway := builds
 			tickAway := d.tray.TurnTick
 			tt.Advance(5 * time.Second)
-			if builds != beforeAway || tt.FramePending() || d.tray.TurnTick != tickAway {
+			if builds != beforeAway || tt.FrameRequested() || tt.Timers() != 0 || d.tray.TurnTick != tickAway {
 				t.Fatalf("%s: off-route turn clock kept waking: builds %d->%d pending=%v tick %d->%d",
-					tc.locale, beforeAway, builds, tt.FramePending(), tickAway, d.tray.TurnTick)
+					tc.locale, beforeAway, builds, tt.FrameRequested(), tickAway, d.tray.TurnTick)
 			}
 			s.RestoreBrowserLocation("#components/Composer-07")
 			tt.Frame()
@@ -1158,7 +1199,7 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: missing queued pill for steer receipt test", tc.locale)
 			}
-			tt.Move(pill.Bounds.X+pill.Bounds.W/2, pill.Bounds.Y+pill.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: pill.Bounds.X + pill.Bounds.W/2, Y: pill.Bounds.Y + pill.Bounds.H/2})
 			tt.Frame()
 			steerLabel := "Send immediately"
 			wantSteerPart := "Steered immediately"
@@ -1170,7 +1211,7 @@ func TestComposerHandoffTurnClockAndLocalizedReceipts(t *testing.T) {
 			if !ok {
 				t.Fatalf("%s: missing inline steer button %q", tc.locale, steerLabel)
 			}
-			tt.ClickAt(steerBtn.Bounds.X+steerBtn.Bounds.W/2, steerBtn.Bounds.Y+steerBtn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: steerBtn.Bounds.X + steerBtn.Bounds.W/2, Y: steerBtn.Bounds.Y + steerBtn.Bounds.H/2})
 			tt.Frame()
 			if !strings.Contains(d.tray.LastDetail, wantSteerPart) {
 				t.Fatalf("%s: steer receipt overwritten: got %q, want substring %q", tc.locale, d.tray.LastDetail, wantSteerPart)
@@ -1258,7 +1299,7 @@ func TestComposerOrchestrationTurnClockAndExactLabelBoundary(t *testing.T) {
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-06")
-	tt := ui.NewTesterWith(s.View, 1280, 900, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 1280, 900, reducedMotionTesterOptions)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1280,7 +1321,7 @@ func TestComposerConversationNarrow390ViewportClipStatusAndLatestButton(t *testi
 	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Composer-07")
-	tt := ui.NewTesterWith(s.View, 390, 844, reducedMotionTesterOptions)
+	tt := newGalleryTester(t, s.View, 390, 844, reducedMotionTesterOptions)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1305,9 +1346,9 @@ func TestComposerConversationNarrow390ViewportClipStatusAndLatestButton(t *testi
 
 	// Scroll up into history so conversation messages extend downward past the
 	// top of the composer dock and reveal the Return-to-latest button.
-	d.transcriptScroll.Y = 0
+	d.transcriptScroll.ScrollTo(0, 0)
 	tt.Frame()
-	if !d.readingHistory {
+	if !d.readingHistory.Peek() {
 		t.Fatal("expected readingHistory after scrolling to top of conversation")
 	}
 
@@ -1370,10 +1411,310 @@ func TestComposerConversationNarrow390ViewportClipStatusAndLatestButton(t *testi
 	}
 
 	// Clicking Return to latest jumps back to the tail cleanly.
-	tt.ClickAt(latestBtn.Bounds.X+latestBtn.Bounds.W/2, latestBtn.Bounds.Y+latestBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: latestBtn.Bounds.X + latestBtn.Bounds.W/2, Y: latestBtn.Bounds.Y + latestBtn.Bounds.H/2})
 	tt.Frame()
-	if d.readingHistory || d.transcriptScroll.Y != d.transcriptScroll.MaxY {
+	if d.readingHistory.Peek() || d.transcriptScroll.Y() != d.transcriptScroll.MaxY() {
 		t.Fatalf("Return to latest did not jump back to tail: reading=%v scroll=%v/%v",
-			d.readingHistory, d.transcriptScroll.Y, d.transcriptScroll.MaxY)
+			d.readingHistory.Peek(), d.transcriptScroll.Y(), d.transcriptScroll.MaxY())
+	}
+}
+
+func TestComposerTurnClockBelongsToVisibleTray(t *testing.T) {
+	var tray composerTopTray
+	tray.reset("en")
+	t.Cleanup(tray.close)
+	mounted := ui.NewSignal(true)
+	scroll := ui.NewScrollState()
+	tt := newGalleryTester(t, func() {
+		ui.ScrollView().Style(style.Size(style.Fill)).TrackScroll(scroll).Children(func() {
+			ui.Show(mounted, func() {
+				stage := ui.Column().Style(style.Width(style.Fill), style.Height(240))
+				tray.bindTurnClock(stage)
+				stage.Children(func() {
+					ui.Text(func() string { tray.tick.Get(); tray.changed.Get(); return formatTurnElapsed(tray.TurnTick) })
+				})
+			})
+			ui.Text("Next section").Style(style.Height(280))
+		})
+	}, 640, 240, reducedMotionTesterOptions)
+	check := func(seconds, timers int) {
+		t.Helper()
+		if tray.TurnTick != seconds || tt.Timers() != timers || tt.FrameRequested() {
+			t.Fatalf("turn after %d seconds has tick %d and %d timers, want %d timers and an idle frame", seconds, tray.TurnTick, tt.Timers(), timers)
+		}
+		if mounted.Peek() && scroll.Y() == 0 && !tt.HasText(formatTurnElapsed(seconds)) {
+			t.Fatalf("missing elapsed reading at %d", seconds)
+		}
+	}
+	tt.Frame()
+	check(0, 0)
+	tray.startTurn()
+	tt.Advance(time.Second)
+	check(1, 1)
+	for _, suspend := range []func(bool){
+		tt.SetWindowHidden,
+		func(away bool) { tt.SetWindowActive(!away) },
+		func(away bool) {
+			if away {
+				scroll.ScrollTo(0, 260)
+			} else {
+				scroll.ScrollTo(0, 0)
+			}
+			tt.Frame()
+		},
+		func(away bool) { mounted.Set(!away); tt.Frame() },
+	} {
+		tick := tray.TurnTick
+		suspend(true)
+		tt.Advance(4 * time.Second)
+		check(tick, 0)
+		suspend(false)
+		tt.Advance(1100 * time.Millisecond)
+		check(tick+1, 1)
+	}
+	tt.Advance(500 * time.Millisecond)
+	tray.startTurn()
+	tt.Advance(600 * time.Millisecond)
+	check(0, 1)
+	tray.WorkingExecKey = "stopped"
+	tray.changed.Notify()
+	tt.Advance(time.Second)
+	check(0, 0)
+	tray.startTurn()
+	tt.Frame()
+	check(0, 1)
+	tray.close()
+	tt.Advance(time.Second)
+	check(0, 0)
+}
+
+func TestComposerVoicePausesWithItsEditor(t *testing.T) {
+	var d composerDemo
+	t.Cleanup(d.Composer.Close)
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() { ui.Show(mounted, func() { renderComposer(&d, false) }) }, 720, 400, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	for _, label := range []string{"Start recording", "Finish recording"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt.Advance(100 * time.Millisecond)
+	mounted.Set(false)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.Composer.Text != "" || d.VoicePhase != recorder.Processing || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatal("detached voice processor kept running")
+	}
+	mounted.Set(true)
+	tt.Frame()
+	tt.Advance(100 * time.Millisecond)
+	if d.Composer.Text != "" {
+		t.Fatal("processing counted hidden time")
+	}
+	tt.Advance(350 * time.Millisecond)
+	if d.Composer.Text != composerCopy("en", "VoiceTranscript") || d.VoicePhase != recorder.Idle {
+		t.Fatalf("resumed transcript = %q, phase = %v, timers = %d", d.Composer.Text, d.VoicePhase, tt.Timers())
+	}
+	tt.Advance(3 * time.Second)
+	if tt.Timers() != 0 {
+		remaining, _ := tt.NextTimer()
+		t.Fatalf("voice did not settle, next timer in %v", remaining)
+	}
+}
+
+func TestComposerConversationEditorSurvivesLiveSettingsAndQueueHandoff(t *testing.T) {
+	var d composerConversationDemo
+	d.seed("en")
+	t.Cleanup(d.close)
+	width := ui.NewSignal("regular")
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(mounted, func() {
+			stage := ui.Column().Style(style.Size(style.Fill))
+			d.bindPlayback(stage, false)
+			stage.Children(func() {
+				d.renderTurnAction("en")
+				ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0)).Children(func() {
+					d.transcript().Children(func() {
+						ui.Column().Style(style.Width(style.Fill)).Children(func() {
+							d.renderMessages(width.Get)
+							d.renderDraft(func() float32 { return 680 }, false, width.Get, nil)
+						})
+					})
+				})
+			})
+		})
+	}, 1100, 760, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	click("Message composer")
+	editor := d.editor
+	tt.Type("draft ")
+	tt.Compose("ni", 2)
+	width.Set("expanded")
+	d.preferences.PlanCardTint.Set(true)
+	tt.Frame()
+	if !d.composing() || !tt.Focused("Message composer") || editor != d.editor {
+		t.Fatal("live preferences interrupted the active input method")
+	}
+	tt.Type("你")
+	tt.Key(0, ui.KeyEnter)
+	if d.toolbar.Composer.OrchestrationTurnCount() != 1 {
+		t.Fatal("the active turn did not queue the draft")
+	}
+	click("Complete Turn")
+	tt.Frame()
+	if len(d.messages) != 1 || d.messages[0].text != "draft 你" || d.tray.TurnTick != 0 || !tt.HasText("0s") {
+		t.Fatalf("bad handoff, messages=%+v tick=%d", d.messages, d.tray.TurnTick)
+	}
+	click("Message composer")
+	tt.Type("/compact")
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Type("after compaction")
+	tt.Key(0, ui.KeyEnter)
+	click("Complete Turn")
+	tt.Advance(time.Second)
+	if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning {
+		t.Fatal("compaction did not start")
+	}
+	mounted.Set(false)
+	tt.Frame()
+	tt.Advance(contextPercentCompactDelay)
+	if tt.Timers() != 0 || tt.FrameRequested() || len(d.messages) != 1 {
+		t.Fatalf("detached conversation advanced, timers=%d messages=%d", tt.Timers(), len(d.messages))
+	}
+	mounted.Set(true)
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.toolbar.Compaction.Phase != meter.ContextCompactionRunning || len(d.messages) != 1 {
+		t.Fatal("compaction counted detached time")
+	}
+	tt.Advance(contextPercentCompactDelay - time.Second*2)
+	tt.Frame()
+	if len(d.messages) != 2 || d.messages[1].text != "after compaction" || d.toolbar.Composer.OrchestrationTurnCount() != 0 {
+		t.Fatalf("did not finish exactly once, messages=%+v", d.messages)
+	}
+	if d.transcriptScroll.MaxY() <= 0 || d.transcriptScroll.Y() != d.transcriptScroll.MaxY() {
+		t.Fatalf("lost tail at %f/%f", d.transcriptScroll.Y(), d.transcriptScroll.MaxY())
+	}
+	d.transcriptScroll.ScrollTo(0, 50)
+	tt.Frame()
+	tt.Frame()
+	y := d.transcriptScroll.Y()
+	d.appendMessage(composerConversationMessage{text: "New reply"})
+	tt.Frame()
+	tt.Frame()
+	if !d.readingHistory.Peek() || y != 50 || d.transcriptScroll.Y() != y {
+		t.Fatalf("moved reader from %f to %f", y, d.transcriptScroll.Y())
+	}
+}
+
+func TestComposerVoiceDraftIsolation(t *testing.T) {
+	for _, phase := range []string{"recording", "processing", "round-trip"} {
+		t.Run(phase, func(t *testing.T) {
+			s, tt := openComposerConversation(t, 1280, 900, theme.AppearanceLight)
+			d := &s.Composers.ConversationForm
+			state := &d.toolbar.Composer
+			clickOriginalSize(t, tt, "Message composer")
+			tt.Type("first")
+			tt.Key(ui.Alt, ui.KeyDown)
+			tt.Type("@README")
+			tt.Key(0, ui.KeyEnter)
+			png := composerAttachmentsChartPNG()
+			if _, ok := d.toolbar.Files.AddPNGBytes("second.png", png); !ok {
+				t.Fatal("failed to add second draft attachment")
+			}
+			tt.Frame()
+			second := state.Text
+			refs := state.References()
+			if state.DraftSlotIndex() != 1 || len(refs) != 1 {
+				t.Fatalf("second draft = %q, references = %+v", second, refs)
+			}
+			tt.Key(ui.Alt, ui.KeyUp)
+			if state.Text != "first" {
+				t.Fatal("failed to restore the first draft")
+			}
+			clickOriginalSize(t, tt, "Start recording")
+			if phase != "recording" {
+				clickOriginalSize(t, tt, "Finish recording")
+			}
+			clickOriginalSize(t, tt, "Message composer")
+			tt.Key(ui.Alt, ui.KeyDown)
+			if d.voice.VoicePhase != recorder.Idle {
+				t.Fatalf("switching drafts left the recorder active: %v", d.voice.VoicePhase)
+			}
+			if phase == "round-trip" {
+				tt.Key(ui.Alt, ui.KeyUp)
+			}
+			tt.Advance(time.Second)
+			if phase == "round-trip" {
+				if state.Text != "first" {
+					t.Fatalf("stale recording restored into first slot: %q", state.Text)
+				}
+				tt.Key(ui.Alt, ui.KeyDown)
+			}
+			if items := d.toolbar.Files.Items(); len(items) != 1 || items[0].Name != "second.png" || !bytes.Equal(items[0].Data, png) {
+				t.Fatal("switching drafts lost the second attachment")
+			}
+			got := state.References()
+			if d.voice.VoicePhase != recorder.Idle || state.DraftSlotIndex() != 1 || state.Text != second || len(got) != 1 || got[0].ID != refs[0].ID || got[0].Token != refs[0].Token {
+				t.Fatalf("recording crossed slots, phase %v, draft %q, refs %+v", d.voice.VoicePhase, state.Text, got)
+			}
+		})
+	}
+}
+
+func TestComposerShellVoiceStaysInStartingSlot(t *testing.T) {
+	var d composerDemo
+	d.seed("en")
+	t.Cleanup(d.Composer.Close)
+	tt := newGalleryTester(t, func() { renderComposer(&d, false) }, 720, 400, reducedMotionTesterOptions)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Message composer")
+	tt.Type("first")
+	mustClick(t, tt, "Start recording")
+	mustClick(t, tt, "Finish recording")
+	mustClick(t, tt, "Message composer")
+	tt.Key(ui.Alt, ui.KeyDown)
+	tt.Advance(time.Second)
+	if d.VoicePhase != recorder.Idle || d.Composer.Text != composerCopy("en", "History2") {
+		t.Fatalf("unexpected second draft %q", d.Composer.Text)
+	}
+	tt.Key(ui.Alt, ui.KeyUp)
+	if d.Composer.Text != "first" {
+		t.Fatalf("unexpected first draft %q", d.Composer.Text)
+	}
+}
+
+func TestComposerVoiceCheckoutRoundTrip(t *testing.T) {
+	s, tt := openComposerConversation(t, 1280, 900, theme.AppearanceDark)
+	d := &s.Composers.ConversationForm
+	state := &d.toolbar.Composer
+	mustClick(t, tt, "Message composer")
+	tt.Type("queued")
+	tt.Key(0, ui.KeyEnter)
+	blocks := state.OrchestrationBlocks()
+	if len(blocks) != 1 {
+		t.Fatalf("expected one queued message, got %d", len(blocks))
+	}
+	tt.Type("draft")
+	mustClick(t, tt, "Start recording")
+	mustClick(t, tt, "Finish recording")
+	if !state.CheckoutBlock(blocks[0].ID) || !state.CancelCheckout() {
+		t.Fatal("failed to enter and cancel checkout")
+	}
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.voice.VoicePhase != recorder.Idle || state.Text != "draft" || state.OrchestrationMessageCount() != 1 {
+		t.Fatalf("a previous recording reached the restored draft %q", state.Text)
 	}
 }

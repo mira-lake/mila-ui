@@ -21,7 +21,7 @@ func TestComponentMeasures(t *testing.T) {
 				defer s.Close()
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/select")
-				tt := ui.NewTester(s.View, width, 900)
+				tt := newGalleryTester(t, s.View, float32(width), 900)
 				trigger, ok := tt.AccessByRole(ui.RolePopUpButton, galleryText("zh-Hans", "selectLabel"))
 				if !ok || trigger.Bounds.X < 0 || trigger.Bounds.W <= 0 || trigger.Bounds.X+trigger.Bounds.W > float32(width) {
 					t.Fatalf("select trigger outside available width: %+v", trigger.Bounds)

@@ -30,18 +30,15 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+source, parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			d.Disabled = true
-			d.Wide = true
+			d.Disabled.Set(true)
+			d.Wide.Set(true)
 			if source = listSource(index, language, &d); !strings.Contains(source, "Disabled: true") || strings.Contains(source, "MaxWidth(380)") {
 				t.Fatal("usage did not follow settings")
 			}
 			if dir := os.Getenv("MILA_LIST_USAGE"); dir != "" {
 				imports := "\"github.com/egoist/mygo/ui\"\n\"github.com/mira-lake/mila-ui/ui/list\"\n\"github.com/mira-lake/mila-ui/ui/icons\"\n"
 				if index == 1 || index == 3 {
-					imports += "\"github.com/mira-lake/mila-ui/ui/button\"\n"
-				}
-				if index == 1 || index == 3 {
-					imports += "\"github.com/mira-lake/mila-ui/ui/theme\"\n"
+					imports += "\"github.com/egoist/mygo/style\"\n\"github.com/mira-lake/mila-ui/ui/button\"\n\"github.com/mira-lake/mila-ui/ui/theme\"\n"
 				}
 				dir = filepath.Join(dir, fmt.Sprintf("form%d_%s", index, strings.ReplaceAll(language, "-", "")))
 				if err := os.MkdirAll(dir, 0755); err != nil {
@@ -62,7 +59,7 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 						s.ComponentsOnly = true
 						s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 						s.RestoreBrowserLocation("#components/" + code)
-						tt := ui.NewTester(s.View, width, 900)
+						tt := newGalleryTester(t, s.View, float32(width), 900)
 						tt.SetLocale(language)
 						tt.Advance(time.Second)
 						if !tt.HasText(code) {
@@ -89,33 +86,35 @@ func TestInformationListWindowAndIndependentInstances(t *testing.T) {
 	s := New()
 	defer s.Close()
 	d := &s.Lists.Forms[2]
-	tt := ui.NewTester(func(c *ui.Context) { renderInformationList(c, 2, d, false) }, 390, 420)
+	tt := newGalleryTester(t, func() { renderInformationList(2, d, false) }, 390, 420)
 	tt.SetLocale("en")
 	if _, ok := tt.Find(listCopy("en", "Name7")); ok {
 		t.Fatal("hidden record exposed")
 	}
 	mustClick(t, tt, "3 more")
-	if !d.Expanded {
+	if !d.Expanded.Peek() {
 		t.Fatal("expansion failed")
 	}
 	mustClick(t, tt, "Show less")
-	if d.Expanded {
+	if d.Expanded.Peek() {
 		t.Fatal("collapse failed")
 	}
-	if s.Lists.Modules[2].Expanded || s.Lists.Previews[2].Expanded {
+	s.Lists.Modules[2].ensure()
+	s.Lists.Previews[2].ensure()
+	if s.Lists.Modules[2].Expanded.Peek() || s.Lists.Previews[2].Expanded.Peek() {
 		t.Fatal("instances shared expansion")
 	}
 	// Actions and names are separate native targets.
 	a := &s.Lists.Forms[1]
-	tt = ui.NewTester(func(c *ui.Context) { renderInformationList(c, 1, a, false) }, 390, 220)
+	tt = newGalleryTester(t, func() { renderInformationList(1, a, false) }, 390, 220)
 	tt.SetLocale("en")
 	mustClick(t, tt, "Pin item · Design notes")
-	if a.Pinned != "item-0" || a.Selected != "" || a.Activated != "" {
+	if a.Pinned.Peek() != "item-0" || a.Selected.Peek() != "" || a.Activated.Peek() != "" {
 		t.Fatal("pin leaked into selection/activation")
 	}
 	name, _ := tt.AccessByRole(ui.RoleButton, "Design notes")
-	tt.ClickAt(name.Bounds.X+name.Bounds.W/2, name.Bounds.Y+name.Bounds.H/2)
-	if a.Activated != "item-0" || a.Selected != "" {
+	tt.ClickAt(ui.Point{X: name.Bounds.X + name.Bounds.W/2, Y: name.Bounds.Y + name.Bounds.H/2})
+	if a.Activated.Peek() != "item-0" || a.Selected.Peek() != "" {
 		t.Fatal("primary action was not independent")
 	}
 	if dir := os.Getenv("MILA_EVIDENCE"); dir != "" {
@@ -136,8 +135,9 @@ func TestInformationListActionKeysOnRoutes(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + form.code)
 			d := &s.Lists.Forms[form.index]
-			d.Selected = "item-1"
-			tt := ui.NewTester(s.View, 1280, 900)
+			d.ensure()
+			d.Selected.Set("item-1")
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
 			mustClick(t, tt, "Pin item · Design notes")
@@ -146,10 +146,35 @@ func TestInformationListActionKeysOnRoutes(t *testing.T) {
 				want string
 			}{{ui.KeyEnter, ""}, {ui.KeySpace, "item-0"}} {
 				tt.Key(0, step.key)
-				if d.Pinned != step.want || d.Selected != "item-1" || d.Activated != "" {
-					t.Fatalf("key %v leaked or missed action: pinned=%q selected=%q activated=%q", step.key, d.Pinned, d.Selected, d.Activated)
+				if d.Pinned.Peek() != step.want || d.Selected.Peek() != "item-1" || d.Activated.Peek() != "" {
+					t.Fatalf("key %v leaked or missed action: pinned=%q selected=%q activated=%q", step.key, d.Pinned.Peek(), d.Selected.Peek(), d.Activated.Peek())
 				}
 			}
 		})
+	}
+}
+
+func TestInformationListPinFocusAndLiveSettings(t *testing.T) {
+	var d listDemo
+	tt := newGalleryTester(t, func() { renderInformationList(1, &d, false) }, 700, 400)
+	tt.SetLocale("en")
+	mustClick(t, tt, "Pin item · Design notes")
+	if a, ok := tt.AccessByRole(ui.RoleButton, "Unpin item · Design notes"); !ok || !a.Focused {
+		t.Fatalf("pin changed the action target: %+v", a)
+	}
+	d.Wide.Set(true)
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	if d.Pinned.Peek() != "" || d.Selected.Peek() != "" || d.Activated.Peek() != "" {
+		t.Fatal("resizing lost the focused pin action")
+	}
+	tt.Key(0, ui.KeySpace)
+	if d.Pinned.Peek() != "item-0" {
+		t.Fatal("Space did not toggle the pin exactly once")
+	}
+	d.Renamed.Set(true)
+	tt.Frame()
+	if !tt.HasText(listCopy("en", "Renamed")) || !strings.Contains(listSource(1, "en", &d), listCopy("en", "Renamed")) {
+		t.Fatal("rename did not reach the row and example")
 	}
 }

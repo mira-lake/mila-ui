@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,10 +22,11 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			for _, width := range []int{280, 680} {
 				d := compactDescriptionsDemo{}
-				tt := ui.NewTester(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(12).Children(func() { renderCompactDescriptions(c, &d) })
-				}, width, 500)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderCompactDescriptions(&d) })
+				}, float32(width), 500)
 				tt.SetLocale(language)
 				for i, item := range compactDescriptionsOptions(&d, language).Items {
 					originalItem := descriptionOptions(2, language).Items[i]
@@ -36,20 +38,23 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 					}
 				}
 				compact, _ := tt.AccessByRole(ui.RoleList, galleryText(language, "compactBorderedDescriptionsLabel"))
-				original := ui.NewTester(func(c *ui.Context) {
+				original := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					ui.Column(c).Fill().Padding(12).Children(func() { descriptions.Descriptions(c, descriptionOptions(2, language)) })
-				}, width, 500)
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { descriptions.Descriptions(descriptionOptions(2, language)) })
+				}, float32(width), 500)
 				original.SetLocale(language)
 				base, _ := original.AccessByRole(ui.RoleList, descCopy(language, "Profile"))
 				if compact.Bounds.H >= base.Bounds.H*.8 || compact.Bounds.X+compact.Bounds.W > float32(width-11) {
 					t.Fatalf("compact form did not reduce footprint within the container: %v / %v", compact.Bounds, base.Bounds)
 				}
 				saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-%s-%d-dark-%v", language, width, dark))
+				tt.Close()
+				original.Close()
 				for _, long := range []bool{false, true} {
-					d.LongText = long
+					d.LongText.Set(long)
 					code := compactDescriptionsSource(&d, language)
-					if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+					if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 						t.Fatal(err)
 					}
 					if !strings.Contains(code, "Compact: true, Bordered: true") {
@@ -66,17 +71,41 @@ func TestCompactBorderedDescriptionsSettings(t *testing.T) {
 		s := New()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/Descriptions-04")
-		tt := ui.NewTester(s.View, width, 1000)
+		tt := newGalleryTester(t, s.View, float32(width), 1000)
+		s.CompactDescriptions.Preview.init()
+		s.CompactDescriptions.Module.init()
 		mustClick(t, tt, metadataText("zh-Hans", "Narrow"))
 		mustClick(t, tt, metadataText("zh-Hans", "LongText"))
 		d := &s.CompactDescriptions.Form
-		if !d.Narrow || !d.LongText || s.CompactDescriptions.Preview.Narrow || s.CompactDescriptions.Preview.LongText || s.Metadata.Forms[0].Narrow {
+		if !d.Narrow.Peek() || !d.LongText.Peek() || s.CompactDescriptions.Preview.Narrow.Peek() || s.CompactDescriptions.Preview.LongText.Peek() ||
+			s.CompactDescriptions.Module.Narrow.Peek() || s.CompactDescriptions.Module.LongText.Peek() || s.Metadata.Forms[0].Narrow.Peek() {
 			t.Fatal("settings changed another mounted instance")
 		}
 		if !tt.HasText(galleryText("zh-Hans", "compactBorderedDescriptionsLongValue")) || !strings.Contains(compactDescriptionsSource(d, "zh-Hans"), "MaxWidth(280)") {
 			t.Fatal("long text or matched usage did not follow settings")
 		}
 		saveDescriptionsEvidence(t, tt, fmt.Sprintf("Descriptions-04-long-page-%d", width))
+		tt.Close()
 		s.Close()
+	}
+}
+
+func TestCompactDescriptionsMountedBindings(t *testing.T) {
+	var d compactDescriptionsDemo
+	tt := newGalleryTester(t, func() { renderCompactDescriptions(&d) }, 680, 500)
+	tt.SetLocale("en")
+	label := galleryText("en", "compactBorderedDescriptionsLabel")
+	note := galleryText("en", "compactBorderedDescriptionsLongValue")
+	d.Narrow.Set(true)
+	d.LongText.Set(true)
+	tt.Frame()
+	if list, ok := tt.AccessByRole(ui.RoleList, label); !ok || list.Bounds.W != 280 || !tt.HasText(note) {
+		t.Fatalf("narrow description or long value missing: %+v", list)
+	}
+	d.LongText.Set(false)
+	d.Narrow.Set(false)
+	tt.Frame()
+	if list, ok := tt.AccessByRole(ui.RoleList, label); !ok || list.Bounds.W != 520 || tt.HasText(note) {
+		t.Fatalf("restoring the description left stale content: %+v", list)
 	}
 }

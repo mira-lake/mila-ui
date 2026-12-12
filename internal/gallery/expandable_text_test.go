@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 	"unicode"
-	"unicode/utf16"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +25,8 @@ func TestExpandableTextOLEDPreviewSurface(t *testing.T) {
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
 			s.RestoreBrowserLocation(route)
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.Frame() // Apply the disclosure's measured width before hit testing.
 			more, less := galleryText(s.locale, "etMore"), galleryText(s.locale, "etLess")
 			checkSurface := func(label string) {
 				t.Helper()
@@ -57,33 +58,31 @@ func TestExpandableTextGalleryRoutesSettle(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(route)
-			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) {
-				builds++
-				s.View(c)
-			}, 1280, 900)
+
+			tt := newGalleryTester(t, s.View, 1280, 900)
+			tt.Frame()
 			more, less := galleryText(s.locale, "etMore"), galleryText(s.locale, "etLess")
 			mustClick(t, tt, more)
 			tt.Advance(time.Second)
-			if _, ok := tt.Find(less); !ok {
+			if b, ok := tt.AccessByRole(ui.RoleButton, less); !ok || !b.Expanded {
 				t.Fatal("disclosure did not expand in the gallery")
 			}
-			before := builds
+			before := tt.Stats().Frames
 			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
+			if tt.Stats().Frames != before || galleryPending(tt) {
 				t.Fatal("expanded gallery preview did not settle")
 			}
 			tt.Key(0, ui.KeySpace)
 			tt.Advance(80 * time.Millisecond)
-			if !tt.FramePending() {
+			if !galleryPending(tt) {
 				t.Fatal("expected closing motion before leaving the route")
 			}
 			s.RestoreBrowserLocation("#components?q=NoSuchExpandableTextForm")
 			tt.Frame()
 			tt.Advance(time.Second)
-			before = builds
+			before = tt.Stats().Frames
 			tt.Advance(time.Second)
-			if builds != before || tt.FramePending() {
+			if tt.Stats().Frames != before || galleryPending(tt) {
 				t.Fatal("gallery preview kept scheduling frames after navigation")
 			}
 		})
@@ -95,31 +94,28 @@ func TestModuleExpandableTextFrameCadence(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/module/expandable-text")
-	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
-		builds++
-		s.View(c)
-	}, 1280, 900)
+
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.Advance(time.Second)
 	for _, key := range []string{"etMore", "etLess"} {
 		mustClick(t, tt, galleryText(s.locale, key))
-		if s.ExpandableTexts.Modules[0].Expanded != (key == "etMore") {
+		if s.ExpandableTexts.Modules[0].Expanded.Peek() != (key == "etMore") {
 			t.Fatalf("%s did not toggle the first module example", key)
 		}
-		// Count scheduled builds after the input has been delivered.
-		start, peak := builds, 0
+		// Count rendered frames after the input has been delivered.
+		start, peak := tt.Stats().Frames, 0
 		for range 48 {
-			if !tt.FramePending() {
+			if !galleryPending(tt) {
 				break
 			}
-			before := builds
+			before := tt.Stats().Frames
 			tt.Advance(time.Second / 60)
-			peak = max(peak, builds-before)
+			peak = max(peak, tt.Stats().Frames-before)
 		}
-		total, settled := builds-start, builds
+		total, settled := tt.Stats().Frames-start, tt.Stats().Frames
 		tt.Advance(3 * time.Second)
-		t.Logf("%s: %d builds, peak %d, idle %d, pending %v", key, total, peak, builds-settled, tt.FramePending())
-		if total < 1 || total > 20 || peak > 2 || builds != settled || tt.FramePending() {
+		t.Logf("%s: %d frames, peak %d, idle %d, pending %v", key, total, peak, tt.Stats().Frames-settled, galleryPending(tt))
+		if total < 1 || total > 20 || peak > 2 || tt.Stats().Frames != settled || galleryPending(tt) {
 			t.Errorf("%s exceeded the module disclosure frame budget", key)
 		}
 	}
@@ -131,25 +127,25 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation(route)
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.Advance(time.Second)
 	d := s.activeContentsState()
 	collapsed := d.moduleSections[0].height
 	mustClick(t, tt, galleryText(s.locale, "etMore"))
 	tt.Advance(4 * time.Second / 60)
-	if !tt.FramePending() || d.moduleSections[0].height <= collapsed {
+	if !galleryPending(tt) || d.moduleSections[0].height <= collapsed {
 		t.Fatal("expected an expanding module section before reversal")
 	}
 	tt.Key(0, ui.KeySpace)
 	tt.Advance(time.Second)
-	if s.ExpandableTexts.Modules[0].Expanded || d.moduleSections[0].height != collapsed || tt.FramePending() {
+	if s.ExpandableTexts.Modules[0].Expanded.Peek() || d.moduleSections[0].height != collapsed || galleryPending(tt) {
 		t.Fatal("reversed section did not settle at its original height")
 	}
 
 	mustClick(t, tt, galleryText(s.locale, "etMore"))
-	tt.SetSize(390, 600)
+	tt.Resize(390, 600)
 	tt.Advance(time.Second)
-	if !s.ExpandableTexts.Modules[0].Expanded || d.Width > 390 || tt.FramePending() {
+	if !s.ExpandableTexts.Modules[0].Expanded.Peek() || d.Width > 390 || galleryPending(tt) {
 		t.Fatal("expanded section did not settle at the narrower width")
 	}
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -162,8 +158,8 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 		tt.Advance(time.Second)
 		heading, ok := tt.Find(displayName(s.locale, entry))
 		if !ok || heading.Y < 0 || heading.Y+heading.H > 600 || d.Pending != "" ||
-			d.Scroll.Y <= 0 || s.Browser.InfoOpen || s.BrowserLocation() != route || tt.FramePending() {
-			t.Fatalf("jump to %s left heading=%v, pending=%q, scroll=%g, frame pending=%t", code, heading, d.Pending, d.Scroll.Y, tt.FramePending())
+			d.Scroll.Y() <= 0 || s.Browser.InfoOpen || s.BrowserLocation() != route || galleryPending(tt) {
+			t.Fatalf("jump to %s left heading=%v, pending=%q, scroll=%g, frame pending=%t", code, heading, d.Pending, d.Scroll.Y(), galleryPending(tt))
 		}
 	}
 	jump("ExpandableText-02")
@@ -172,7 +168,7 @@ func TestModuleExpandableTextReversalResizeAndContents(t *testing.T) {
 	}
 	mustClick(t, tt, galleryText(s.locale, "etMore"))
 	tt.Advance(2 * time.Second / 60)
-	if !s.ExpandableTexts.Modules[1].Expanded || tt.FramePending() {
+	if !s.ExpandableTexts.Modules[1].Expanded.Peek() || galleryPending(tt) {
 		t.Fatal("reduced-motion disclosure did not settle after measuring the target")
 	}
 	jump("ExpandableText-03")
@@ -182,8 +178,8 @@ func TestExpandableTextFormsAndFullCopy(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		for index := 0; index < 3; index++ {
 			t.Run(fmt.Sprintf("%s/%d", language, index), func(t *testing.T) {
-				tt := ui.NewTester(func(c *ui.Context) {
-					ui.Column(c).Fill().Children(func() { renderExpandableText(c, index) })
+				tt := newGalleryTester(t, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderExpandableText(index) })
 				}, 800, 1000)
 				tt.SetLocale(language)
 				tt.Frame()
@@ -213,7 +209,8 @@ func TestExpandableTextDurationUsage(t *testing.T) {
 }
 
 func TestExpandableTextUsageCache(t *testing.T) {
-	demo := expandableTextDemo{Settings: expandableTextSettings{Duration: 240}}
+	var demo expandableTextDemo
+	demo.init()
 	for _, tc := range []struct {
 		index    int
 		language string
@@ -225,7 +222,8 @@ func TestExpandableTextUsageCache(t *testing.T) {
 		{1, "zh-Hans", expandableTextSettings{Duration: 240, Narrow: true}},
 		{1, "zh-Hans", expandableTextSettings{Duration: 600, Narrow: true}},
 	} {
-		demo.Settings = tc.settings
+		demo.Duration.Set(tc.settings.Duration)
+		demo.Narrow.Set(tc.settings.Narrow)
 		if got, want := demo.source(tc.index, tc.language), expandableTextSourceSettings(tc.index, tc.language, tc.settings); got != want {
 			t.Fatalf("stale usage for %+v", tc)
 		}
@@ -243,7 +241,8 @@ func BenchmarkExpandableTextUsage(b *testing.B) {
 		}
 	})
 	b.Run("cached", func(b *testing.B) {
-		demo := expandableTextDemo{Settings: settings}
+		var demo expandableTextDemo
+		demo.init()
 		demo.source(0, "zh-Hans")
 		for b.Loop() {
 			demo.source(0, "zh-Hans")
@@ -257,14 +256,19 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	s.ComponentsOnly = true
 	entry := expandableTextCatalogEntry(0)
 	s.Page = entry.Index
-	tt := ui.NewTester(func(c *ui.Context) {
+	module := ui.NewSignal(false)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		s.locale = c.Locale()
-		detail := s.expandableTextSections(0)
-		ui.Column(c).Fill().Children(func() {
-			s.renderDocumentDetail(c, detail, 720)
-			if !s.Browser.ModuleStageOnly {
-				s.renderDocumentFooter(c, entry, detail)
-			}
+		ui.DynamicOn(module.Get, func(isModule bool) {
+			s.Browser.ModuleStageOnly = isModule
+			detail := s.expandableTextSections(0)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+				s.renderDocumentDetail(detail, 720)
+				if !s.Browser.ModuleStageOnly {
+					s.renderDocumentFooter(entry, detail)
+				}
+			})
 		})
 	}, 800, 1000)
 	tt.SetLocale("en")
@@ -296,10 +300,10 @@ func TestExpandableTextCustomizationIsOutsidePreview(t *testing.T) {
 	if !strings.Contains(tt.Clipboard(), "Duration: 600 * time.Millisecond") ||
 		!strings.Contains(tt.Clipboard(), ".MaxWidth(320)") ||
 		!strings.Contains(tt.Clipboard(), ".Padding(12, 16)") ||
-		!strings.Contains(tt.Clipboard(), ".FillWidth().MaxWidthPercent(100)") {
+		!strings.Contains(tt.Clipboard(), "style.Width(style.Fill), style.MaxWidth(style.Percent(100))") {
 		t.Fatal("customization did not update copyable code")
 	}
-	s.Browser.ModuleStageOnly = true
+	module.Set(true)
 	tt.Frame()
 	if _, ok := tt.Find("Transition time"); ok {
 		t.Fatal("module stage leaked customization controls")
@@ -315,7 +319,7 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 			t.Fatal("registered identity differs from preview identity")
 		}
 		e.Index = 900 + i // Stable IDs, rather than numeric positions, choose the preview.
-		tt := ui.NewTester(func(c *ui.Context) { s.browserPreview(c, e) }, 800, 800)
+		tt := newGalleryTester(t, func() { s.browserPreview(e) }, 800, 800)
 		tt.SetLocale("en")
 		tt.Frame()
 		if !tt.HasText(galleryText("en", "etBody")) {
@@ -326,12 +330,12 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 		t.Fatal("unknown family ID was claimed")
 	}
 	detail := s.expandableTextSections(0)
-	if len(detail.Stages) != 1 || detail.Stages[0].ID != "usage" || detail.Code == "" {
+	if len(detail.Stages) != 1 || detail.Stages[0].ID != "usage" || detail.resolveCode() == "" {
 		t.Fatalf("expected single typed stage with Go code, got %d stages", len(detail.Stages))
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			s.renderDocumentDetail(c, detail, 760)
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			s.renderDocumentDetail(detail, 760)
 		})
 	}, 800, 1200)
 	tt.SetLocale("en")
@@ -343,7 +347,7 @@ func TestExpandableTextStableIdentityAndContract(t *testing.T) {
 	if len(module) != 3 {
 		t.Fatal("module lost density variants")
 	}
-	mt := ui.NewTester(func(c *ui.Context) { module[0].Body(c, 760) }, 800, 1000)
+	mt := newGalleryTester(t, func() { module[0].Body(760) }, 800, 1000)
 	mt.SetLocale("en")
 	mt.Frame()
 	if mt.HasText(galleryText("en", "etContract")) {
@@ -355,9 +359,10 @@ func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
 	for _, language := range []string{"en", "zh-Hans"} {
 		t.Run(language, func(t *testing.T) {
 			var th *ui.Theme
-			tt := ui.NewTester(func(c *ui.Context) {
-				th = c.Theme()
-				ui.Column(c).Fill().Children(func() { renderExpandableText(c, 0) })
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
+				th = ui.Untrack(c.Theme)
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { renderExpandableText(0) })
 			}, 800, 1000)
 			tt.SetLocale(language)
 			tt.Frame()
@@ -389,8 +394,9 @@ func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
 			// Measure actual shaped lines at the rendered body width and font,
 			// proving the collapsed clip exposes the first 3 non-empty lines and
 			// conceals the 4th non-empty line.
-			font := ui.Font{Family: th.Font, Size: th.FontSize, Weight: 400, LineHeight: 1.6, Lang: language}
-			shaped := ui.ShapeText(bodyText, font, body.W).Lines()
+			font := style.Of(style.Font(th.Font), style.FontSize(th.FontSize), style.FontWeight(style.Regular), style.LineHeight(1.6))
+
+			shaped := ui.ShapeText(bodyText, font, body.W).Lines
 			var nonEmpty []ui.Rect
 			offset, row := 0, 0
 			hasGlyph := make([]bool, len(shaped))
@@ -404,11 +410,11 @@ func TestExpandableTextPreviewLineCountAndReadingAlignment(t *testing.T) {
 				if offset >= shaped[row].Start && !unicode.IsSpace(r) {
 					hasGlyph[row] = true
 				}
-				offset += utf16.RuneLen(r)
+				offset++
 			}
 			for i, line := range shaped {
 				if hasGlyph[i] {
-					nonEmpty = append(nonEmpty, line.Rect)
+					nonEmpty = append(nonEmpty, ui.Rect{X: line.X, Y: line.Y, W: line.Width, H: line.Height})
 				}
 			}
 			if len(nonEmpty) < 4 {

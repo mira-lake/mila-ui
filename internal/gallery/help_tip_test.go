@@ -33,7 +33,7 @@ func TestHelpTipCatalogRegistrationAndRoutes(t *testing.T) {
 		if s.Page != f.index || s.BrowserLocation() != "#components/"+f.code {
 			t.Fatalf("route #components/%s resolved to page %d (%s)", f.code, s.Page, s.BrowserLocation())
 		}
-		tt := ui.NewTester(s.View, 1280, 900)
+		tt := newGalleryTester(t, s.View, 1280, 900)
 		tt.Frame()
 		if !tt.HasText(f.code) {
 			t.Fatalf("page %s did not render its code badge", f.code)
@@ -48,7 +48,7 @@ func TestHelpTipCatalogRegistrationAndRoutes(t *testing.T) {
 	if s.Mode != "module" || s.BrowserLocation() != "#components/module/help-tip" {
 		t.Fatalf("module route #components/module/help-tip resolved to %s (%s)", s.Mode, s.BrowserLocation())
 	}
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.Frame()
 }
 
@@ -72,7 +72,7 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s: trigger button %q not found", route, btnLabel)
 		}
-		tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleDialog, dialogLabel); !ok {
 			t.Fatalf("%s: RoleDialog %q did not open after clicking %q", route, dialogLabel, btnLabel)
@@ -87,7 +87,7 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 
 		s.RestoreBrowserLocation("#components/HelpTip-01")
-		tt := ui.NewTester(s.View, 1280, 860)
+		tt := newGalleryTester(t, s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 		quotaTitle := helpTipCopy("zh-Hans", "QuotaHelpTitle")
@@ -117,14 +117,14 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/PathPicker-01")
-		tt := ui.NewTester(s.View, 1280, 1080)
+		tt := newGalleryTester(t, s.View, 1280, 1080)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 		cb, ok := tt.AccessByRole(ui.RoleComboBox, "")
 		if !ok {
 			t.Fatalf("PathPicker-01/%s: omnibar combobox not found", m.name)
 		}
-		tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
 		tt.Key(0, ui.KeyDown)
 		tt.Frame()
 		tt.Advance(200 * time.Millisecond)
@@ -142,14 +142,14 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		s.RestoreBrowserLocation("#components/PathPicker-02")
-		tt := ui.NewTester(s.View, 1280, 860)
+		tt := newGalleryTester(t, s.View, 1280, 860)
 		tt.SetLocale("zh-Hans")
 		tt.Frame()
 		cb, ok := tt.AccessByRole(ui.RoleComboBox, "Workspace 目录")
 		if !ok {
 			t.Fatal("PathPicker-02: combobox not found")
 		}
-		tt.ClickAt(cb.Bounds.X+cb.Bounds.W-16, cb.Bounds.Y+cb.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: cb.Bounds.X + cb.Bounds.W - 16, Y: cb.Bounds.Y + cb.Bounds.H/2})
 		tt.Frame()
 		tt.Type("mi")
 		tt.Frame()
@@ -159,7 +159,7 @@ func TestHelpTipAndPathPickerHelpVisualEvidence(t *testing.T) {
 		if !ok {
 			t.Fatal("PathPicker-02: '?' hover trigger not found inside completion popover")
 		}
-		tt.Move(helpBtn.Bounds.X+helpBtn.Bounds.W/2, helpBtn.Bounds.Y+helpBtn.Bounds.H/2)
+		tt.MoveTo(ui.Point{X: helpBtn.Bounds.X + helpBtn.Bounds.W/2, Y: helpBtn.Bounds.Y + helpBtn.Bounds.H/2})
 		tt.Advance(250 * time.Millisecond)
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); !ok {
 			t.Fatal("PathPicker-02: hover HelpTip RoleTooltip did not open")
@@ -177,7 +177,7 @@ func TestHelpTipSectionsFooterNotClipped(t *testing.T) {
 			s.ComponentsOnly = true
 			s.locale = locale
 			s.RestoreBrowserLocation("#components/HelpTip-03")
-			tt := ui.NewTester(s.View, 1440, 900)
+			tt := newGalleryTester(t, s.View, 1440, 900)
 			tt.SetLocale(locale)
 			tt.Frame()
 
@@ -186,7 +186,7 @@ func TestHelpTipSectionsFooterNotClipped(t *testing.T) {
 			if !ok {
 				t.Fatalf("trigger button %q not found", title)
 			}
-			tt.ClickAt(btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 			tt.Frame()
 
 			dlg, ok := tt.AccessByRole(ui.RoleDialog, title)
@@ -207,5 +207,48 @@ func TestHelpTipSectionsFooterNotClipped(t *testing.T) {
 					actionLabel, act.Bounds, dlg.Bounds, dlgBottom-actBottom)
 			}
 		})
+	}
+}
+
+func TestHelpTipSwitchesTriggerWithoutRetainingOverlay(t *testing.T) {
+	var d helpTipBasicDemo
+	tt := newGalleryTester(t, func() {
+		ui.Current().SetTheme(theme.Theme(false))
+		renderHelpTipBasicShowcase(&d, false)
+	}, 800, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	title := helpTipCopy("en", "QuotaHelpTitle")
+	mustClick(t, tt, title)
+	if _, ok := tt.AccessByRole(ui.RoleDialog, title); !ok {
+		t.Fatal("click did not open the help dialog")
+	}
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
+	d.TriggerKey.Set("hover")
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleDialog, title); ok {
+		t.Fatal("hover mode retained the click dialog")
+	}
+	b, ok := tt.AccessByRole(ui.RoleButton, title)
+	if !ok {
+		t.Fatal("missing hover trigger")
+	}
+	tt.MoveTo(b.Bounds.Center())
+	tt.Advance(time.Second)
+	if !d.HoverScope.IsOpen() {
+		t.Fatal("hover mode did not open a preview")
+	}
+	d.Disabled.Set(true)
+	tt.Frame()
+	if d.HoverScope.IsOpen() || tt.Timers() != 0 {
+		t.Fatal("disabled trigger retained a preview or timer")
+	}
+	tt.MoveTo(ui.Point{X: 1, Y: 1})
+	d.TriggerKey.Set("click")
+	d.Disabled.Set(false)
+	tt.Frame()
+	mustClick(t, tt, title)
+	mustClick(t, tt, helpTipCopy("en", "OpenPolicyAction"))
+	if d.Receipt.Peek() == "" || !tt.HasText(d.Receipt.Peek()) {
+		t.Fatal("restored action did not expose a receipt")
 	}
 }

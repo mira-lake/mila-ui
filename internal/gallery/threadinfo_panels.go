@@ -2,48 +2,45 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
 type threadInfoGitModel struct {
 	State      threadpanel.GitState
 	BaseBranch string
-	Scenario   string
+	Scenario   *ui.Signal[string]
 	Files      []threadpanel.GitFileSelection
-	Wide       bool
-	Feedback   string
+	Wide       *ui.Signal[bool]
+	Feedback   *ui.Signal[string]
 	Now        time.Time
 	inited     bool
 }
 
 func (m *threadInfoGitModel) init() {
-	if m.BaseBranch == "" {
-		m.BaseBranch = "main"
+	if m.inited {
+		return
 	}
-	if m.Scenario == "" {
-		m.Scenario = "uncommitted"
-	}
-	if m.Now.IsZero() {
-		m.Now = threadInfoSampleNow()
-	}
-	if !m.inited {
-		m.inited = true
-		m.Files = []threadpanel.GitFileSelection{
-			{Path: "internal/review/view.go", Staged: true, Added: 14, Deleted: 4},
-			{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
-			{Path: "internal/review/state/store.go", Staged: false, Added: 9, Deleted: 2},
-			{Path: "docs/review.md", Staged: false, Added: 8, Deleted: 3},
-		}
+	m.inited = true
+	m.BaseBranch = "main"
+	m.Scenario = ui.NewSignal("uncommitted")
+	m.Wide = ui.NewSignal(false)
+	m.Feedback = ui.NewSignal("")
+	m.Now = threadInfoSampleNow()
+	m.Files = []threadpanel.GitFileSelection{
+		{Path: "internal/review/view.go", Staged: true, Added: 14, Deleted: 4},
+		{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
+		{Path: "internal/review/state/store.go", Staged: false, Added: 9, Deleted: 2},
+		{Path: "docs/review.md", Staged: false, Added: 8, Deleted: 3},
 	}
 	if m.State.SelectedSHA == "" && len(threadInfoCommits) > 0 {
 		m.State.SelectedSHA = threadInfoCommits[0].SHA
@@ -129,7 +126,7 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		HoldDuration: 600 * time.Millisecond,
 	}
 
-	switch m.Scenario {
+	switch m.Scenario.Get() {
 	case "ahead":
 		data.SyncState = threadpanel.GitSyncAheadBehind
 		data.Ahead = len(commits)
@@ -185,15 +182,6 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		discardAction.Disabled = true
 		discardAction.Reason = t("GitReasonCleanTree")
 	default: // "uncommitted"
-		msgEmpty := strings.TrimSpace(m.State.CommitMessage) == ""
-		primary := threadpanel.GitPrimaryAction{
-			ID:       "commit",
-			Label:    t("GitActionCommit"),
-			Disabled: msgEmpty,
-		}
-		if msgEmpty {
-			primary.DisabledReason = t("GitDisabledHint")
-		}
 		data.SyncState = threadpanel.GitSyncAheadBehind
 		data.Ahead = len(commits)
 		data.Behind = threadInfoComparison.Behind
@@ -201,86 +189,83 @@ func (m *threadInfoGitModel) data(locale string) threadpanel.GitData {
 		data.AddedLines = addedTotal
 		data.DeletedLines = deletedTotal
 		data.ShowCommitBox = true
-		data.CommitFiles = m.Files
-		data.PrimaryAction = primary
+		data.CommitFiles = slices.Clone(m.Files)
+		data.PrimaryAction = threadpanel.GitPrimaryAction{ID: "commit", Label: t("GitActionCommit")}
 	}
 	data.MenuActions = []threadpanel.GitMenuAction{pushAction, fetchAction, pullAction, stashAction, discardAction}
 	return data
 }
 
-func renderThreadInfoGitPanel(c *ui.Context, m *threadInfoGitModel, width, height float32) ui.Element {
-	locale := c.Locale()
-	data := m.data(locale)
-	return ui.Column(c).Width(width).Height(height).MinWidth(0).
-		Background(theme.TokensOf(c).Surface.Canvas).
-		Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.TokensOf(c).Radius.Card).Clip().
-		Children(func() {
-			threadpanel.GitPanel(c, &m.State, data, threadpanel.GitOptions{
-				Width: width,
-				OnSelectBase: func(ref string) {
-					m.BaseBranch = ref
-					m.Feedback = "base -> " + ref
-				},
-				OnPrimaryAction: func(id, message string) {
-					trimmed := strings.TrimSpace(message)
-					if trimmed != "" {
-						m.Feedback = id + ": " + trimmed
-					} else {
-						m.Feedback = id
-					}
-					if id == "commit" {
-						m.State.CommitMessage = ""
-					}
-				},
-				OnSecondaryAction: func(id string) {
-					m.Feedback = id
-				},
-				OnGenerateCommitMessage: func() {
-					m.State.CommitMessage = threadInfoText(locale, "GitGeneratedMessage")
-					m.Feedback = "generate-message"
-				},
-				OnToggleCommitFile: func(filePath string, included bool) {
-					m.toggleCommitFile(filePath, included)
-					m.Feedback = fmt.Sprintf("toggle %s=%v", filePath, included)
-				},
-				OnMenuAction: func(id string) {
-					m.Feedback = id
-				},
-				OnOpenChanges: func() {
-					m.Feedback = "open-changes"
-				},
-				OnOpenCommitFile: func(sha, p string) {
-					short := sha
-					if len(short) > 7 {
-						short = short[:7]
-					}
-					m.Feedback = short + " · " + p
-				},
-				OnOpenCommitDiff: func(sha string) {
-					short := sha
-					if len(short) > 7 {
-						short = short[:7]
-					}
-					m.Feedback = "open-diff · " + short
-				},
-			})
-		})
+func renderThreadInfoGitPanel(m *threadInfoGitModel, available, height float32) ui.Element {
+	m.init()
+	locale := ui.Current().Locale
+	return threadInfoFrame(available, height, false, threadInfoWidth(m.Wide, 780), func(width func() float32) {
+		threadpanel.GitPanel(&m.State, threadpanel.GitData{}, threadpanel.GitOptions{
+			Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
+				lang := locale()
+				return m.data(lang), threadpanel.GitOptions{
+					Width: width(),
+					OnSelectBase: func(ref string) {
+						m.BaseBranch = ref
+						m.Feedback.Set("base -> " + ref)
+					},
+					ValidateCommitMessage: func(message string) string {
+						if strings.TrimSpace(message) == "" {
+							return threadInfoText(lang, "GitDisabledHint")
+						}
+						return ""
+					},
+					OnPrimaryAction: func(id, message string) {
+						if id == "commit" {
+							trimmed := strings.TrimSpace(message)
+							if trimmed == "" {
+								return
+							}
+							m.State.CommitMessage = ""
+							id += ": " + trimmed
+						}
+						m.Feedback.Set(id)
+					},
+					OnSecondaryAction: m.Feedback.Set,
+					OnGenerateCommitMessage: func() {
+						m.State.CommitMessage = threadInfoText(locale(), "GitGeneratedMessage")
+						m.Feedback.Set("generate-message")
+						m.State.Refresh()
+					},
+					OnToggleCommitFile: func(path string, included bool) {
+						m.toggleCommitFile(path, included)
+						m.Feedback.Set(fmt.Sprintf("toggle %s=%v", path, included))
+					},
+					OnMenuAction:   m.Feedback.Set,
+					OnOpenChanges:  func() { m.Feedback.Set("open-changes") },
+					OnSelectCommit: func(sha string) { m.Feedback.Set("select " + sha) },
+					OnOpenCommitFile: func(sha, path string) {
+						m.Feedback.Set(sha[:min(7, len(sha))] + " · " + path)
+					},
+					OnOpenCommitDiff: func(sha string) {
+						m.Feedback.Set("open-diff · " + sha[:min(7, len(sha))])
+					},
+				}
+			},
+		}).Key("thread-git")
+	})
+}
+
+type threadInfoChangeSet struct {
+	files    []threadpanel.ChangeFile
+	notes    []threadpanel.ChangeReviewNote
+	revision *ui.Signal[int]
 }
 
 type threadInfoChangesModel struct {
-	State               threadpanel.ChangesState
-	Prefs               threadpanel.ChangesPrefs
-	Scope               threadpanel.ChangeScope
-	Files               []threadpanel.ChangeFile
-	Notes               []threadpanel.ChangeReviewNote
-	NoteSeq             int
-	RevisionN           int
-	PendingDiscardPath  string
-	DiscardDialogOpen   bool
-	DiscardDialogScroll ui.ScrollState
-	Wide                bool
-	Feedback            string
-	inited              bool
+	State    threadpanel.ChangesState
+	Prefs    threadpanel.ChangesPrefs
+	Scope    *ui.Signal[threadpanel.ChangeScope]
+	changes  map[threadpanel.ChangeScope]*threadInfoChangeSet
+	NoteSeq  int
+	Wide     *ui.Signal[bool]
+	Feedback *ui.Signal[string]
+	inited   bool
 }
 
 func (m *threadInfoChangesModel) init() {
@@ -288,9 +273,10 @@ func (m *threadInfoChangesModel) init() {
 		return
 	}
 	m.inited = true
-	m.Scope = threadpanel.ChangeScopeUncommitted
-	m.RevisionN = 1
-	m.Files = []threadpanel.ChangeFile{
+	m.Scope = ui.NewSignal(threadpanel.ChangeScopeUncommitted)
+	m.Wide = ui.NewSignal(false)
+	m.Feedback = ui.NewSignal("")
+	files := []threadpanel.ChangeFile{
 		{
 			Path: "internal/review/view.go", Revision: "rev-1", Staged: true, Added: 14, Deleted: 4, Language: "go",
 			OldText: "package review\n\nfunc MarkViewed(path string) bool {\n\tif path == \"\" {\n\t\treturn false\n\t}\n\treturn store.Set(path, true)\n}\n",
@@ -322,24 +308,59 @@ func (m *threadInfoChangesModel) init() {
 			NewText: "example.com/mod v1.1.0 h1:newhash=\nexample.com/mod v1.1.0/go.mod h1:modhash=\n",
 		},
 	}
-	m.State.SelectedPath = m.Files[0].Path
+	m.changes = make(map[threadpanel.ChangeScope]*threadInfoChangeSet)
+	for _, scope := range []threadpanel.ChangeScope{
+		threadpanel.ChangeScopeUncommitted, threadpanel.ChangeScopeBranch,
+		threadpanel.ChangeScopeTurn, threadpanel.ChangeScopeCommit,
+	} {
+		m.changes[scope] = &threadInfoChangeSet{files: slices.Clone(files), revision: ui.NewSignal(1)}
+	}
+	m.State.SelectedPath = files[0].Path
 }
 
 func (m *threadInfoChangesModel) bumpRevision() {
 	m.init()
-	m.RevisionN++
-	rev := fmt.Sprintf("rev-%d", m.RevisionN)
-	if len(m.Files) > 0 {
-		m.Files[0].Revision = rev
+	set := m.changes[m.Scope.Peek()]
+	if len(set.files) == 0 {
+		return
 	}
-	m.Feedback = "revision -> " + rev
+	next := set.revision.Peek() + 1
+	rev := fmt.Sprintf("rev-%d", next)
+	set.dropFileNotes(set.files[0])
+	set.files[0].Revision = rev
+	set.revision.Set(next)
+	m.State.Refresh()
+	m.Feedback.Set("revision -> " + rev)
 }
 
-func (m *threadInfoChangesModel) setStaged(filePath string, staged bool) {
-	for i := range m.Files {
-		if m.Files[i].Path == filePath {
-			m.Files[i].Staged = staged
+func (set *threadInfoChangeSet) dropFileNotes(file threadpanel.ChangeFile) {
+	set.notes = slices.DeleteFunc(set.notes, func(note threadpanel.ChangeReviewNote) bool {
+		return note.Path == file.Path && (note.Staged == nil || *note.Staged == file.Staged)
+	})
+}
+
+func (m *threadInfoChangesModel) setStaged(path string, staged bool) {
+	if m.Scope.Peek() != threadpanel.ChangeScopeUncommitted {
+		return
+	}
+	set := m.changes[threadpanel.ChangeScopeUncommitted]
+	for i, f := range set.files {
+		if f.Path != path || f.Staged == staged {
+			continue
 		}
+		set.files[i].Staged = staged
+		for i, note := range set.notes {
+			if note.Path == path && note.Staged != nil && *note.Staged == f.Staged {
+				set.notes[i].Staged = &staged
+			}
+		}
+		action := "unstage "
+		if staged {
+			action = "stage "
+		}
+		m.Feedback.Set(action + path)
+		m.State.Refresh()
+		return
 	}
 }
 
@@ -348,144 +369,170 @@ func (m *threadInfoChangesModel) addNote(note threadpanel.ChangeReviewNote) {
 	if note.ID == "" {
 		note.ID = fmt.Sprintf("note-%d", m.NoteSeq)
 	}
-	m.Notes = append(m.Notes, note)
-	m.Feedback = fmt.Sprintf("added note %s (%s:%d)", note.ID, note.Path, note.Line)
+	set := m.changes[m.Scope.Peek()]
+	set.notes = append(set.notes, note)
+	m.Feedback.Set(fmt.Sprintf("added note %s (%s:%d)", note.ID, note.Path, note.Line))
+	m.State.Refresh()
 }
 
 func (m *threadInfoChangesModel) deleteNote(id string) {
-	kept := m.Notes[:0]
-	for _, n := range m.Notes {
-		if n.ID != id {
-			kept = append(kept, n)
-		}
-	}
-	m.Notes = kept
-	m.Feedback = "deleted note " + id
+	set := m.changes[m.Scope.Peek()]
+	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return n.ID == id })
+	m.Feedback.Set("deleted note " + id)
+	m.State.Refresh()
 }
 
-func (m *threadInfoChangesModel) discardFile(target string) {
-	kept := make([]threadpanel.ChangeFile, 0, len(m.Files))
-	for _, f := range m.Files {
-		if f.Path != target {
-			kept = append(kept, f)
+func (m *threadInfoChangesModel) sendNotes(notes []threadpanel.ChangeReviewNote) {
+	sent := make(map[string]bool, len(notes))
+	for _, note := range notes {
+		sent[note.ID] = true
+	}
+	set := m.changes[m.Scope.Peek()]
+	set.notes = slices.DeleteFunc(set.notes, func(n threadpanel.ChangeReviewNote) bool { return sent[n.ID] })
+	m.Feedback.Set(fmt.Sprintf("sent %d notes", len(notes)))
+	m.State.Refresh()
+}
+
+func (m *threadInfoChangesModel) discardFile(target threadpanel.ChangeFile) {
+	if m.Scope.Peek() != threadpanel.ChangeScopeUncommitted {
+		return
+	}
+	set := m.changes[threadpanel.ChangeScopeUncommitted]
+	i := slices.Index(set.files, target)
+	if i < 0 {
+		return
+	}
+	set.dropFileNotes(target)
+	set.files = slices.Delete(set.files, i, i+1)
+	if m.State.SelectedPath == target.Path {
+		m.State.SelectedPath = ""
+		if len(set.files) > 0 {
+			m.State.SelectedPath = set.files[0].Path
 		}
 	}
-	m.Files = kept
-	if m.State.SelectedPath == target {
-		if len(kept) > 0 {
-			m.State.SelectedPath = kept[0].Path
-		} else {
-			m.State.SelectedPath = ""
-		}
-	}
-	m.DiscardDialogOpen = false
-	m.PendingDiscardPath = ""
-	if target != "" {
-		m.Feedback = "discarded " + target
-	}
+	m.Feedback.Set("discarded " + target.Path)
+	m.State.Refresh()
 }
 
 func (m *threadInfoChangesModel) data(locale string) threadpanel.ChangesData {
-	m.init()
+	scope := m.Scope.Get()
+	set := m.changes[scope]
 	headLabel := ""
-	if m.Scope != threadpanel.ChangeScopeCommit {
+	if scope != threadpanel.ChangeScopeCommit {
 		headLabel = threadInfoText(locale, "ChangesHeadWorktree")
 	}
 	return threadpanel.ChangesData{
-		Scope:        m.Scope,
-		BaseLabel:    "main",
-		HeadLabel:    headLabel,
-		Files:        m.Files,
-		AllowStaging: m.Scope == threadpanel.ChangeScopeUncommitted,
-		Notes:        m.Notes,
+		Scope: scope, BaseLabel: "main", HeadLabel: headLabel, RootPath: "/workspace/atlas",
+		Files: slices.Clone(set.files), Notes: slices.Clone(set.notes),
+		AllowStaging: scope == threadpanel.ChangeScopeUncommitted,
 	}
 }
 
-func renderThreadInfoChangesPanel(c *ui.Context, m *threadInfoChangesModel, width, height float32) ui.Element {
-	data := m.data(c.Locale())
-	return ui.Column(c).Width(width).Height(height).MinWidth(0).
-		Background(theme.TokensOf(c).Surface.Canvas).
-		Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.TokensOf(c).Radius.Card).Clip().
-		Children(func() {
-			threadpanel.ChangesPanel(c, &m.State, data, threadpanel.ChangesOptions{
-				Prefs: &m.Prefs,
-				OnPrefsChange: func(next threadpanel.ChangesPrefs) {
-					m.Prefs = next
-				},
-				Width: width,
-				OnScopeChange: func(scope threadpanel.ChangeScope) {
-					m.Scope = scope
-					m.Feedback = "scope -> " + string(scope)
-				},
-				OnStageFile: func(p string) {
-					m.setStaged(p, true)
-					m.Feedback = "stage " + p
-				},
-				OnUnstageFile: func(p string) {
-					m.setStaged(p, false)
-					m.Feedback = "unstage " + p
-				},
-				OnRevertFile: func(p string) {
-					m.PendingDiscardPath = p
-					m.DiscardDialogOpen = true
-				},
-				OnViewedChange: func(p, rev string, viewed bool) {
-					m.Feedback = fmt.Sprintf("viewed=%v (%s@%s)", viewed, p, rev)
-				},
-				OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
-					if ref.StartLine > 0 {
-						m.Feedback = fmt.Sprintf("attach %s:L%d-L%d", ref.Path, ref.StartLine, ref.EndLine)
-					} else {
-						m.Feedback = "attach " + ref.Path
+func renderThreadInfoChangesPanel(m *threadInfoChangesModel, available, height float32) ui.Element {
+	m.init()
+	locale := ui.Current().Locale
+	return threadInfoFrame(available, height, false, threadInfoWidth(m.Wide, 880), func(width func() float32) {
+		confirmDiscard := m.discardDialog()
+		threadpanel.ChangesPanel(&m.State, threadpanel.ChangesData{}, threadpanel.ChangesOptions{
+			Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) {
+				data := m.data(locale())
+				opts := threadpanel.ChangesOptions{
+					Prefs:         &m.Prefs,
+					OnPrefsChange: func(next threadpanel.ChangesPrefs) { m.Prefs = next },
+					Width:         width(),
+					OnScopeChange: func(scope threadpanel.ChangeScope) {
+						m.Scope.Set(scope)
+						m.Feedback.Set("scope -> " + string(scope))
+					},
+					OnSelectFile: func(path string) { m.Feedback.Set("select " + path) },
+					OnViewedChange: func(path, rev string, viewed bool) {
+						m.Feedback.Set(fmt.Sprintf("viewed=%v (%s@%s)", viewed, path, rev))
+					},
+					OnAttachToChat: func(ref threadpanel.ChangeSelectionRef) {
+						if ref.StartLine > 0 {
+							m.Feedback.Set(fmt.Sprintf("attach %s:L%d-L%d", ref.Path, ref.StartLine, ref.EndLine))
+						} else {
+							m.Feedback.Set("attach " + ref.Path)
+						}
+					},
+					OnAddNote: m.addNote,
+					OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
+						m.Feedback.Set(fmt.Sprintf("sent note (%s:%d): %s", note.Path, note.Line, note.Body))
+					},
+					OnDeleteNote:      m.deleteNote,
+					OnSendNotes:       m.sendNotes,
+					OnOpenInWorkspace: func(path string) { m.Feedback.Set("open " + path) },
+					OnOpenExternal:    func(path string) { m.Feedback.Set("external " + path) },
+				}
+				if data.AllowStaging {
+					opts.OnStageFile = func(path string) { m.setStaged(path, true) }
+					opts.OnUnstageFile = func(path string) { m.setStaged(path, false) }
+					opts.OnRevertFile = func(path string) {
+						for _, file := range data.Files {
+							if file.Path == path {
+								confirmDiscard(data.Scope, file)
+								return
+							}
+						}
 					}
-				},
-				OnAddNote: m.addNote,
-				OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
-					m.Feedback = fmt.Sprintf("sent note (%s:%d): %s", note.Path, note.Line, note.Body)
-				},
-				OnDeleteNote: m.deleteNote,
-				OnSendNotes: func(notes []threadpanel.ChangeReviewNote) {
-					m.Feedback = fmt.Sprintf("sent %d notes", len(notes))
-					m.Notes = nil
-				},
-				OnOpenInWorkspace: func(p string) {
-					m.Feedback = "open " + p
-				},
+				}
+				return data, opts
+			},
+		}).Key("thread-changes")
+	})
+}
+
+// A confirmation belongs to one mounted panel and one revision of its file.
+func (m *threadInfoChangesModel) discardDialog() func(threadpanel.ChangeScope, threadpanel.ChangeFile) {
+	open := ui.NewSignal(false)
+	pending := ui.NewSignal(threadpanel.ChangeFile{})
+	var scope threadpanel.ChangeScope
+	hidden := ui.Current().WindowHidden()
+	ui.Watch(hidden.Get, func(hide, _ bool) {
+		if hide {
+			open.Set(false)
+		}
+	})
+	description := threadInfoLabel("ChangesDiscardDesc")
+	surface.AlertDialog(open, surface.DialogOptions{
+		TitleFunc:       threadInfoLabel("ChangesDiscardTitle"),
+		DescriptionFunc: func() string { return fmt.Sprintf(description(), pending.Get().Path) },
+		Icon:            icons.TriangleAlert(), Width: 420,
+	}, nil, func() {
+		button.ActionGroup().Children(func() {
+			button.Button(threadInfoLabel("ChangesDiscardCancel"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Key("cancel").AutoFocus().OnClick(func() { open.Set(false) })
+			button.Button(threadInfoLabel("ChangesDiscardConfirm"), button.Options{
+				Style: button.Style{Variant: button.Danger, Size: button.Small},
+			}).Key("confirm").OnClick(func() {
+				if open.Peek() && !hidden.Peek() && scope == m.Scope.Peek() {
+					m.discardFile(pending.Peek())
+				}
+				open.Set(false)
 			})
-			c.Key("changes-discard-dialog")
-			surface.AlertDialog(c, &m.DiscardDialogOpen, surface.DialogOptions{
-				Title:       threadInfoText(c.Locale(), "ChangesDiscardTitle"),
-				Description: fmt.Sprintf(threadInfoText(c.Locale(), "ChangesDiscardDesc"), m.PendingDiscardPath),
-				Icon:        icons.TriangleAlert(),
-				Width:       420,
-			}, nil, func() {
-				button.ActionGroup(c).Children(func() {
-					c.Key("cancel")
-					button.Button(c, threadInfoText(c.Locale(), "ChangesDiscardCancel"), button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).AutoFocus().OnClick(func() {
-						m.DiscardDialogOpen = false
-						m.PendingDiscardPath = ""
-					})
-					c.Key("confirm")
-					button.Button(c, threadInfoText(c.Locale(), "ChangesDiscardConfirm"), button.Options{
-						Style: button.Style{Variant: button.Danger, Size: button.Small},
-					}).OnClick(func() {
-						m.discardFile(m.PendingDiscardPath)
-					})
-				})
-			}, &m.DiscardDialogScroll)
 		})
+	}, ui.NewScrollState())
+	return func(current threadpanel.ChangeScope, file threadpanel.ChangeFile) {
+		scope = current
+		pending.Set(file)
+		open.Set(true)
+	}
 }
 
 type threadInfoArtifactsModel struct {
 	State    threadpanel.ArtifactsState
-	Wide     bool
-	Feedback string
+	Wide     *ui.Signal[bool]
+	Feedback *ui.Signal[string]
 	Now      time.Time
 }
 
 func (m *threadInfoArtifactsModel) init() {
+	if m.Wide != nil {
+		return
+	}
+	m.Wide = ui.NewSignal(false)
+	m.Feedback = ui.NewSignal("")
 	if m.Now.IsZero() {
 		m.Now = threadInfoSampleNow()
 	}
@@ -595,25 +642,22 @@ func (m *threadInfoArtifactsModel) data(locale string) threadpanel.ArtifactsData
 	}
 }
 
-func renderThreadInfoArtifactsPanel(c *ui.Context, m *threadInfoArtifactsModel, width, height float32) ui.Element {
-	data := m.data(c.Locale())
-	return ui.Column(c).Width(width).Height(height).MinWidth(0).
-		Background(theme.TokensOf(c).Surface.Canvas).
-		Border(1, c.Theme().Border.Alpha(.5)).Radius(theme.TokensOf(c).Radius.Card).Clip().
-		Children(func() {
-			threadpanel.ArtifactsPanel(c, &m.State, data, threadpanel.ArtifactsOptions{
-				Width: width,
-				OnOpenInWorkspace: func(id, filePath string) {
-					m.Feedback = fmt.Sprintf("open %s (%s)", id, filePath)
-				},
-				OnJumpToTurn: func(id, turnID string) {
-					m.Feedback = fmt.Sprintf("jump %s -> %s", id, turnID)
-				},
-				OnSelectVersion: func(id, revID string) {
-					m.Feedback = fmt.Sprintf("%s -> v%s", id, revID)
-				},
-			})
-		})
+func renderThreadInfoArtifactsPanel(m *threadInfoArtifactsModel, available, height float32) ui.Element {
+	m.init()
+	locale := ui.Current().Locale
+	return threadInfoFrame(available, height, false, threadInfoWidth(m.Wide, 780), func(width func() float32) {
+		threadpanel.ArtifactsPanel(&m.State, threadpanel.ArtifactsData{}, threadpanel.ArtifactsOptions{
+			Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) {
+				return m.data(locale()), threadpanel.ArtifactsOptions{
+					Width:             width(),
+					OnSelect:          func(id string) { m.Feedback.Set("select " + id) },
+					OnOpenInWorkspace: func(id, path string) { m.Feedback.Set(fmt.Sprintf("open %s (%s)", id, path)) },
+					OnJumpToTurn:      func(id, turnID string) { m.Feedback.Set(fmt.Sprintf("jump %s -> %s", id, turnID)) },
+					OnSelectVersion:   func(id, revID string) { m.Feedback.Set(fmt.Sprintf("%s -> v%s", id, revID)) },
+				}
+			},
+		}).Key("thread-artifacts")
+	})
 }
 
 func (s *State) threadInfoGitModel() *threadInfoGitModel {
@@ -638,133 +682,151 @@ func (s *State) threadInfoArtifactsModel() *threadInfoArtifactsModel {
 }
 
 func (s *State) threadInfoGitDetail() documentDetail {
-	m := s.threadInfoGitModel()
+	return s.threadInfoGitModel().detail(s.locale)
+}
+
+func (m *threadInfoGitModel) detail(locale string) documentDetail {
+	m.init()
 	stage := documentStage{
-		ID:    "git-panel",
-		Title: threadInfoText(s.locale, "GitTitle"),
-		Preview: func(c *ui.Context, availWidth float32) {
-			w := float32(360)
-			if m.Wide {
-				w = min(float32(780), max(float32(560), availWidth-24))
-			}
-			renderThreadInfoGitPanel(c, m, w, 620)
-		},
-		Settings: func(c *ui.Context) {
-			m.init()
-			locale := c.Locale()
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(locale, "WidePanel")})
-				c.Key("git-scenario")
-				segmented.Segmented(c, &m.Scenario, []segmented.SegmentOption{
-					{ID: "uncommitted", Label: threadInfoText(locale, "GitScenarioUncommitted")},
-					{ID: "ahead", Label: threadInfoText(locale, "GitScenarioAhead")},
-					{ID: "behind", Label: threadInfoText(locale, "GitScenarioBehind")},
-					{ID: "conflict", Label: threadInfoText(locale, "GitScenarioConflict")},
-					{ID: "synced", Label: threadInfoText(locale, "GitScenarioSynced")},
-				}, segmented.Options{
-					Label: threadInfoText(locale, "GitScenario"),
-					Size:  button.Small,
-				})
+		ID: "git-panel", Title: threadInfoText(locale, "GitTitle"),
+		Preview: func(available float32) { renderThreadInfoGitPanel(m, available, 620) },
+		Settings: func() {
+			language := ui.Current().Locale
+			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+				threadInfoWideSetting(m.Wide)
+				segmented.Segmented(m.Scenario, func() []segmented.SegmentOption {
+					lang := language()
+					return []segmented.SegmentOption{
+						{ID: "uncommitted", Label: threadInfoText(lang, "GitScenarioUncommitted")},
+						{ID: "ahead", Label: threadInfoText(lang, "GitScenarioAhead")},
+						{ID: "behind", Label: threadInfoText(lang, "GitScenarioBehind")},
+						{ID: "conflict", Label: threadInfoText(lang, "GitScenarioConflict")},
+						{ID: "synced", Label: threadInfoText(lang, "GitScenarioSynced")},
+					}
+				}, segmented.Options{LabelFunc: threadInfoLabel("GitScenario"), Size: button.Small}).Key("git-scenario")
 			})
 		},
-	}
-	if m.Feedback != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "GitFeedback"), m.Feedback)).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("GitFeedback", m.Feedback.Get),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-git")
-threadpanel.GitPanel(c, &state.Git, data, threadpanel.GitOptions{
-    OnSelectBase:            selectBase,
-    OnPrimaryAction:         runGitAction,
-    OnSecondaryAction:       runSecondaryAction,
-    OnGenerateCommitMessage: generateMessage,
-    OnToggleCommitFile:      toggleCommitFile,
-    OnMenuAction:            runMenuAction,
-    OnOpenChanges:           openChangesPanel,
-    OnOpenCommitDiff:        openCommitDiff,
-})`,
+		BuildCode: func() string {
+			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 780, func(width string) string {
+				return fmt.Sprintf(`threadpanel.GitPanel(&state.Git, threadpanel.GitData{}, threadpanel.GitOptions{
+    Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
+        return gitData(%q), threadpanel.GitOptions{
+            Width: %s,
+            OnSelectBase: selectBase,
+            ValidateCommitMessage: func(message string) string {
+                if strings.TrimSpace(message) == "" {
+                    return %q
+                }
+                return ""
+            },
+            OnPrimaryAction: runGitAction,
+            OnSecondaryAction: runSecondaryAction,
+            OnGenerateCommitMessage: generateMessage,
+            OnToggleCommitFile: toggleCommitFile,
+            OnMenuAction: runMenuAction,
+            OnOpenChanges: openChangesPanel,
+            OnSelectCommit: selectCommit,
+            OnOpenCommitFile: openCommitFile,
+            OnOpenCommitDiff: openCommitDiff,
+        }
+    },
+}).Key("thread-git")`, m.Scenario.Get(), width, threadInfoText(locale, "GitDisabledHint"))
+			})
+		},
 	}
 }
 
 func (s *State) threadInfoChangesDetail() documentDetail {
-	m := s.threadInfoChangesModel()
+	return s.threadInfoChangesModel().detail(s.locale)
+}
+
+func (m *threadInfoChangesModel) detail(locale string) documentDetail {
+	m.init()
 	stage := documentStage{
-		ID:    "changes-panel",
-		Title: threadInfoText(s.locale, "ChangesTitle"),
-		Preview: func(c *ui.Context, availWidth float32) {
-			w := float32(360)
-			if m.Wide {
-				w = min(float32(880), max(float32(560), availWidth-24))
-			}
-			renderThreadInfoChangesPanel(c, m, w, 620)
-		},
-		Settings: func(c *ui.Context) {
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(c.Locale(), "WidePanel")})
-				c.Key("bump-rev")
-				button.Button(c, threadInfoText(c.Locale(), "ChangesBumpRevision"), button.Options{
+		ID: "changes-panel", Title: threadInfoText(locale, "ChangesTitle"),
+		Preview: func(available float32) { renderThreadInfoChangesPanel(m, available, 620) },
+		Settings: func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+				threadInfoWideSetting(m.Wide)
+				button.Button(threadInfoLabel("ChangesBumpRevision"), button.Options{
 					Style: button.Style{Size: button.Small},
-				}).OnClick(m.bumpRevision)
+				}).Key("bump-rev").OnClick(m.bumpRevision)
 			})
 		},
-	}
-	if m.Feedback != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "ChangesFeedback"), m.Feedback)).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("ChangesFeedback", m.Feedback.Get),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-changes")
-threadpanel.ChangesPanel(c, &state.Changes, data, threadpanel.ChangesOptions{
-    Prefs:          &prefs.Changes,
-    OnPrefsChange:  saveChangesPrefs,
-    Width:          panelWidth,
-    OnScopeChange:  setScope,
-    OnStageFile:    stageFile,
-    OnUnstageFile:  unstageFile,
-    OnViewedChange: markViewed,
-    OnSendNotes:    sendNotesToChat,
-})`,
+		BuildCode: func() string {
+			scope := m.Scope.Get()
+			worktree := ""
+			if scope == threadpanel.ChangeScopeUncommitted {
+				worktree = `
+            OnStageFile: stageFile,
+            OnUnstageFile: unstageFile,
+            OnRevertFile: confirmRevert,`
+			}
+			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 880, func(width string) string {
+				return fmt.Sprintf(`threadpanel.ChangesPanel(&state.Changes, threadpanel.ChangesData{}, threadpanel.ChangesOptions{
+    Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) {
+        return changesData(%q, "rev-%d"), threadpanel.ChangesOptions{
+            Width: %s,
+            Prefs: &prefs.Changes,
+            OnPrefsChange: saveChangesPrefs,
+            OnScopeChange: setScope,
+            OnSelectFile: selectFile,%s
+            OnViewedChange: markViewed,
+            OnAttachToChat: attachSelection,
+            OnAddNote: addNote,
+            OnSendNoteNow: sendNote,
+            OnDeleteNote: deleteNote,
+            OnSendNotes: sendNotesToChat,
+            OnOpenInWorkspace: openFile,
+            OnOpenExternal: revealFile,
+        }
+    },
+}).Key("thread-changes")`, scope, m.changes[scope].revision.Get(), width, worktree)
+			})
+		},
 	}
 }
 
 func (s *State) threadInfoArtifactsDetail() documentDetail {
-	m := s.threadInfoArtifactsModel()
+	return s.threadInfoArtifactsModel().detail(s.locale)
+}
+
+func (m *threadInfoArtifactsModel) detail(locale string) documentDetail {
+	m.init()
 	stage := documentStage{
-		ID:    "artifacts-panel",
-		Title: threadInfoText(s.locale, "ArtifactsTitle"),
-		Preview: func(c *ui.Context, availWidth float32) {
-			w := float32(360)
-			if m.Wide {
-				w = min(float32(780), max(float32(560), availWidth-24))
-			}
-			renderThreadInfoArtifactsPanel(c, m, w, 620)
-		},
-		Settings: func(c *ui.Context) {
-			ui.Row(c).Wrap().Gap(16).AlignItems(ui.Center).Children(func() {
-				checkbox.Checkbox(c, &m.Wide, checkbox.Options{Label: threadInfoText(c.Locale(), "WidePanel")})
+		ID: "artifacts-panel", Title: threadInfoText(locale, "ArtifactsTitle"),
+		Preview: func(available float32) { renderThreadInfoArtifactsPanel(m, available, 620) },
+		Settings: func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+				threadInfoWideSetting(m.Wide)
 			})
 		},
-	}
-	if m.Feedback != "" {
-		stage.Feedback = func(c *ui.Context) {
-			ui.Text(c, fmt.Sprintf(threadInfoText(c.Locale(), "ArtifactsFeedback"), m.Feedback)).
-				FontSize(12).TextColor(c.Theme().TextMuted).Role(ui.RoleStatus)
-		}
+		Feedback: threadInfoFeedback("ArtifactsFeedback", m.Feedback.Get),
 	}
 	return documentDetail{
 		Stages: []documentStage{stage},
-		Code: `c.Key("thread-artifacts")
-threadpanel.ArtifactsPanel(c, &state.Artifacts, data, threadpanel.ArtifactsOptions{
-    OnOpenInWorkspace: openArtifactFile,
-    OnJumpToTurn:      jumpToTurn,
-    OnSelectVersion:   selectArtifactVersion,
-})`,
+		BuildCode: func() string {
+			return threadInfoPanelCode(m.Wide.Get(), 360, 560, 780, func(width string) string {
+				return fmt.Sprintf(`threadpanel.ArtifactsPanel(&state.Artifacts, threadpanel.ArtifactsData{}, threadpanel.ArtifactsOptions{
+    Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) {
+        return artifacts.Get(), threadpanel.ArtifactsOptions{
+            Width: %s,
+            OnSelect: selectArtifact,
+            OnOpenInWorkspace: openArtifactFile,
+            OnJumpToTurn: jumpToTurn,
+            OnSelectVersion: selectArtifactVersion,
+        }
+    },
+}).Key("thread-artifacts")`, width)
+			})
+		},
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -42,32 +43,30 @@ type turnChangesSampleFile struct {
 }
 
 type turnChangesDrawerState struct {
-	open       bool
-	mode       string // "diff" or "source"
-	allMode    bool
-	selectedID string
-	path       string
-	language   string
-	stats      diffviewer.DiffStatsOptions
-	scroll     ui.ScrollState
-	diffState  *editor.DiffState
-	sourceText string
-	sourceCode codeblock.State
+	open, allMode *ui.Signal[bool]
+	mode          *ui.Signal[string]
+	selected      *ui.Signal[*turnDrawerFile]
+	scroll        *ui.ScrollState
+}
+
+type turnDrawerFile struct {
+	turnChangesSampleFile
+	diff   *editor.DiffState
+	source string
+	code   codeblock.State
 }
 
 type turnChangesDemo struct {
-	Scenario       int
-	HideFileIcons  bool
-	HideKindBadges bool
-	BadgeTint      theme.Tint
-	TintEdit       settings.SliderEdit
-	FoldLimit      bool
-	Feedback       string
-	Card           diffviewer.TurnChangesState
-	Drawer         turnChangesDrawerState
-	inlineDiffs    map[string]*editor.DiffState
-	seeded         bool
-	code           exampleCodeCache[turnChangesCodeKey]
+	Scenario                                 *ui.Signal[int]
+	HideFileIcons, HideKindBadges, FoldLimit *ui.Signal[bool]
+	BadgeTint                                *ui.Signal[theme.Tint]
+	TintEdit                                 settings.SliderEdit
+	Feedback                                 *ui.Signal[string]
+	Card                                     diffviewer.TurnChangesState
+	Drawer                                   *turnChangesDrawerState
+	samplesByScenario                        [turnChangesScenarioSpecial + 1][]turnChangesSampleFile
+	inlineDiffs                              map[string]*editor.DiffState
+	code                                     exampleCodeCache[turnChangesCodeKey]
 }
 
 type turnChangesFamily struct {
@@ -79,81 +78,55 @@ func turnChangesCopy(locale, key string) string {
 }
 
 func (d *turnChangesDemo) ensureInit(preview bool) {
-	if d.seeded {
+	if d.Scenario != nil {
 		return
 	}
-	d.seeded = true
-	d.FoldLimit = true
+	d.Scenario = ui.NewSignal(turnChangesScenarioCompact)
+	d.HideFileIcons, d.HideKindBadges, d.FoldLimit = ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(true)
+	d.BadgeTint = ui.NewSignal(theme.Tint{})
+	d.Feedback = ui.NewSignal("")
 	d.inlineDiffs = make(map[string]*editor.DiffState)
-	if preview {
-		d.Card.Expanded = true
-	}
+	d.Card.Expanded = preview
 }
 
-func (d *turnChangesDemo) inlineDiff(sample turnChangesSampleFile) *editor.DiffState {
+func (sample turnChangesSampleFile) diff(layout editor.DiffLayout, context int) *editor.DiffState {
 	if sample.oldSrc == "" && sample.newSrc == "" {
 		return nil
 	}
-	if d.inlineDiffs == nil {
-		d.inlineDiffs = make(map[string]*editor.DiffState)
-	}
-	if existing := d.inlineDiffs[sample.id]; existing != nil {
-		return existing
-	}
 	ds := &editor.DiffState{
-		Old:            editor.NewBuffer(sample.oldSrc),
-		New:            editor.NewBuffer(sample.newSrc),
-		Layout:         editor.DiffUnified,
-		ContextLines:   2,
-		KeepScrollbars: true,
+		Old: editor.NewBuffer(sample.oldSrc), New: editor.NewBuffer(sample.newSrc),
+		Layout: layout, ContextLines: context, KeepScrollbars: true,
 	}
-	if sample.language != "" {
-		if lang := editor.LanguageNamed(sample.language); lang != nil {
-			ds.Old.SetLanguage(lang)
-			ds.New.SetLanguage(lang)
-		}
+	if lang := editor.LanguageNamed(sample.language); lang != nil {
+		ds.Old.SetLanguage(lang)
+		ds.New.SetLanguage(lang)
 	}
+	return ds
+}
+
+func (d *turnChangesDemo) inlineDiff(sample turnChangesSampleFile) *editor.DiffState {
+	if ds, ok := d.inlineDiffs[sample.id]; ok {
+		return ds
+	}
+	ds := sample.diff(editor.DiffUnified, 2)
 	d.inlineDiffs[sample.id] = ds
 	return ds
 }
 
-func (d *turnChangesDemo) openDrawer(sample turnChangesSampleFile, mode string, allMode bool) {
-	d.Drawer.open = true
-	d.Drawer.allMode = allMode
-	d.Drawer.selectedID = sample.id
-	d.Drawer.path = sample.path
-	d.Drawer.language = sample.language
-	d.Drawer.stats = sample.stats
-	d.Drawer.sourceText = sample.newSrc
-	if d.Drawer.sourceText == "" {
-		d.Drawer.sourceText = sample.oldSrc
+func (d *turnChangesDrawerState) show(sample turnChangesSampleFile, mode string, all bool) {
+	file := &turnDrawerFile{turnChangesSampleFile: sample, source: sample.newSrc, diff: sample.diff(editor.DiffSplit, 3)}
+	if file.source == "" {
+		file.source = sample.oldSrc
 	}
-	d.Drawer.sourceCode.LineNumbers = true
-	if sample.oldSrc != "" || sample.newSrc != "" {
-		ds := &editor.DiffState{
-			Old:            editor.NewBuffer(sample.oldSrc),
-			New:            editor.NewBuffer(sample.newSrc),
-			Layout:         editor.DiffSplit,
-			ContextLines:   3,
-			KeepScrollbars: true,
-		}
-		if sample.language != "" {
-			if lang := editor.LanguageNamed(sample.language); lang != nil {
-				ds.Old.SetLanguage(lang)
-				ds.New.SetLanguage(lang)
-			}
-		}
-		d.Drawer.diffState = ds
-	} else {
-		d.Drawer.diffState = nil
+	file.code.SetLineNumbers(true)
+	if file.diff == nil {
+		mode = "source"
 	}
-	if mode == "source" && d.Drawer.sourceText != "" {
-		d.Drawer.mode = "source"
-	} else if d.Drawer.diffState != nil {
-		d.Drawer.mode = "diff"
-	} else {
-		d.Drawer.mode = "source"
-	}
+	d.allMode.Set(all)
+	d.mode.Set(mode)
+	d.selected.Set(file)
+	d.scroll.ScrollTo(0, 0)
+	d.open.Set(true)
 }
 
 func turnChangesCompleteStats(oldSrc, newSrc string) diffviewer.DiffStatsOptions {
@@ -309,14 +282,22 @@ func turnChangesSpecialSamples() []turnChangesSampleFile {
 }
 
 func (d *turnChangesDemo) samples() []turnChangesSampleFile {
-	switch d.Scenario {
-	case turnChangesScenarioLarge:
-		return turnChangesLargeSamples()
-	case turnChangesScenarioSpecial:
-		return turnChangesSpecialSamples()
-	default:
-		return turnChangesCompactSamples()
+	scenario := d.Scenario.Get()
+	if scenario < 0 || scenario >= len(d.samplesByScenario) {
+		scenario = turnChangesScenarioCompact
 	}
+	cached := &d.samplesByScenario[scenario]
+	if *cached == nil {
+		switch scenario {
+		case turnChangesScenarioLarge:
+			*cached = turnChangesLargeSamples()
+		case turnChangesScenarioSpecial:
+			*cached = turnChangesSpecialSamples()
+		default:
+			*cached = turnChangesCompactSamples()
+		}
+	}
+	return *cached
 }
 
 func (d *turnChangesDemo) roundFooterSnapshot(locale string) working.MetricsSnapshot {
@@ -338,102 +319,122 @@ func (d *turnChangesDemo) roundFooterSnapshot(locale string) working.MetricsSnap
 	}
 }
 
-func renderTurnChanges(c *ui.Context, d *turnChangesDemo, compactPreview bool) {
-	renderTurnChangesWithStyle(c, d, compactPreview, codeblock.CodeStyleAuto)
+func renderTurnChanges(d *turnChangesDemo, compactPreview bool) {
+	renderTurnChangesWithStyle(d, compactPreview, codeblock.CodeStyleAuto)
 }
 
-func renderTurnChangesWithStyle(c *ui.Context, d *turnChangesDemo, compactPreview bool, codeStyle codeblock.CodeStyle) {
+func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeStyle codeblock.CodeStyle) {
 	d.ensureInit(compactPreview)
-	locale := c.Locale()
-	tok := theme.TokensFor(c.Theme())
-	samples := d.samples()
-	if compactPreview && len(samples) > 3 {
-		samples = samples[:3]
-	}
-
-	sampleByID := make(map[string]turnChangesSampleFile, len(samples))
-	files := make([]diffviewer.FileChange, len(samples))
-	for i, sample := range samples {
-		sampleByID[sample.id] = sample
-		var diffState *editor.DiffState
-		if !compactPreview {
-			diffState = d.inlineDiff(sample)
-		}
-		files[i] = diffviewer.FileChange{
-			ID:           sample.id,
-			Path:         sample.path,
-			PreviousPath: sample.prevPath,
-			Kind:         sample.kind,
-			Stats:        sample.stats,
-			Diff:         diffState,
-		}
-	}
-
-	limit := 0
-	if d.FoldLimit && !compactPreview {
-		limit = 5
-	}
-	maxW := float32(760)
-
-	wrap := ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceControl)
+	locale := ui.Current().Locale()
+	wrap := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl))
 	if !compactPreview {
-		wrap.MaxWidth(maxW)
+		wrap.Style(style.MaxWidth(760))
 	}
 	wrap.Children(func() {
 		if !compactPreview {
-			ui.Column(c.Key("reply")).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-				ui.Text(c, turnChangesCopy(locale, "ReplyLead")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary)
-				ui.Text(c, turnChangesCopy(locale, "ReplyBody")).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Secondary)
+			ui.Column().Key("reply").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+				ui.Text(turnChangesCopy(locale, "ReplyLead")).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Primary))
+				}))
+				ui.Text(turnChangesCopy(locale, "ReplyBody")).Style(style.LineHeight(1.6), theme.Style(func(t *theme.Tokens) style.Attr {
+					return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Secondary))
+				}))
 			})
 		}
-
-		liveTint := d.TintEdit.PreviewTint(d.BadgeTint)
+		samples := ui.NewMemoFunc(d.samples, nil)
+		files := ui.NewMemoFunc(func() []diffviewer.FileChange {
+			items := samples.Get()
+			if compactPreview && len(items) > 3 {
+				items = items[:3]
+			}
+			result := make([]diffviewer.FileChange, len(items))
+			for i, item := range items {
+				result[i] = diffviewer.FileChange{ID: item.id, Path: item.path, PreviousPath: item.prevPath, Kind: item.kind, Stats: item.stats}
+				if !compactPreview {
+					result[i].Diff = d.inlineDiff(item)
+				}
+			}
+			return result
+		}, nil)
 		opts := diffviewer.TurnChangesOptions{
-			VisibleLimit:   limit,
-			HideFileIcons:  d.HideFileIcons,
-			HideKindBadges: d.HideKindBadges,
-			BadgeTint:      liveTint,
-			PreviewHeight:  200,
-			ReduceMotion:   compactPreview,
-		}
-		if !compactPreview {
-			opts.OnOpenDiff = func(f diffviewer.FileChange) {
-				if sample, ok := sampleByID[f.ID]; ok {
-					d.openDrawer(sample, "diff", false)
+			FilesFunc: files.Get, Style: codeStyle, PreviewHeight: 200, ReduceMotion: compactPreview,
+			RevisionFunc: func() uint64 { return uint64(d.Scenario.Get()) },
+			VisibleLimitFunc: func() int {
+				if !compactPreview && d.FoldLimit.Get() {
+					return 5
 				}
-				d.Feedback = galleryText(locale, "turnChangesFeedbackDiff", map[string]any{"path": f.Path})
+				return 0
+			},
+		}
+		if compactPreview {
+			diffviewer.TurnChanges(&d.Card, nil, opts)
+			return
+		}
+		drawer := &turnChangesDrawerState{
+			open: ui.NewSignal(false), mode: ui.NewSignal("diff"), allMode: ui.NewSignal(false),
+			selected: ui.NewSignal[*turnDrawerFile](nil), scroll: ui.NewScrollState(),
+		}
+		d.Drawer = drawer
+		scenario := d.Scenario.Peek()
+		ui.Watch(d.Scenario.Get, func(next, _ int) {
+			if next == scenario {
+				return
 			}
-			opts.OnOpenFile = func(f diffviewer.FileChange) {
-				if sample, ok := sampleByID[f.ID]; ok {
-					d.openDrawer(sample, "source", false)
-				}
-				d.Feedback = galleryText(locale, "turnChangesFeedbackFile", map[string]any{"path": f.Path})
+			scenario = next
+			drawer.open.Set(false)
+			d.Card.ShowAll = false
+			d.Card.CollapseFiles()
+			d.Feedback.Set("")
+		})
+		ui.OnCleanup(func() {
+			if d.Drawer == drawer {
+				d.Drawer = nil
 			}
-			opts.OnOpenAll = func() {
-				if len(samples) > 0 {
-					d.openDrawer(samples[0], "diff", true)
+		})
+		open := func(file diffviewer.FileChange, mode, key string) {
+			for _, sample := range samples.Peek() {
+				if sample.id == file.ID && sample.path == file.Path {
+					drawer.show(sample, mode, false)
+					d.Feedback.Set(galleryText(locale, key, map[string]any{"path": file.Path}))
+					return
 				}
-				d.Feedback = galleryText(locale, "turnChangesFeedbackAll", map[string]any{"count": len(samples)})
 			}
 		}
-		diffviewer.TurnChanges(c.Key("summary-card"), &d.Card, files, opts)
-
-		if !compactPreview {
-			snap := d.roundFooterSnapshot(locale)
-			working.RoundMetrics(c, working.MetricsOptions{
-				Snapshot: snap,
-				Slot:     snap.Ref,
-				Actions: func() {
-					style := button.Style{Size: button.Small, Variant: button.Quiet}
-					c.Key("turn-copy")
-					button.CopyButton(c, roundMetricsCopy(locale, "ActionCopy"), turnChangesCopy(locale, "ReplyLead"), button.CopyButtonOptions{Style: style, ExpandLabel: true})
-				},
-			})
-			if d.Feedback != "" {
-				ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).Role(ui.RoleStatus)
+		opts.OnOpenDiff = func(f diffviewer.FileChange) { open(f, "diff", "turnChangesFeedbackDiff") }
+		opts.OnOpenFile = func(f diffviewer.FileChange) { open(f, "source", "turnChangesFeedbackFile") }
+		opts.OnOpenAll = func() {
+			items := samples.Peek()
+			if len(items) == 0 {
+				return
 			}
-			d.renderDrawer(c, locale, samples, codeStyle)
+			drawer.show(items[0], "diff", true)
+			d.Feedback.Set(galleryText(locale, "turnChangesFeedbackAll", map[string]any{"count": len(items)}))
 		}
+		// These options determine the card's icon and marker columns at construction.
+		type columns struct {
+			iconsHidden, badgesHidden bool
+			tint                      theme.Tint
+		}
+		ui.DynamicOn(func() columns {
+			c := columns{iconsHidden: d.HideFileIcons.Get(), badgesHidden: d.HideKindBadges.Get()}
+			if !c.badgesHidden {
+				c.tint = d.TintEdit.PreviewTint(d.BadgeTint.Get())
+			}
+			return c
+		}, func(c columns) {
+			o := opts
+			o.HideFileIcons, o.HideKindBadges, o.BadgeTint = c.iconsHidden, c.badgesHidden, c.tint
+			diffviewer.TurnChanges(&d.Card, nil, o)
+		})
+		snap := d.roundFooterSnapshot(locale)
+		working.RoundMetrics(working.MetricsOptions{
+			Snapshot: snap, Slot: snap.Ref,
+			Actions: func() {
+				button.CopyButton(roundMetricsCopy(locale, "ActionCopy"), turnChangesCopy(locale, "ReplyLead"), button.CopyButtonOptions{Style: button.Style{Size: button.Small, Variant: button.Quiet}, ExpandLabel: true})
+			},
+		})
+		ui.Text(d.Feedback).Style(chatCaption()).Role(ui.RoleStatus).Hidden(func() bool { return d.Feedback.Get() == "" })
+		drawer.render(locale, samples, codeStyle)
 	})
 }
 
@@ -444,169 +445,144 @@ func turnChangesSampleBase(path string) string {
 	return path
 }
 
-func (d *turnChangesDemo) renderDrawer(c *ui.Context, locale string, samples []turnChangesSampleFile, codeStyle codeblock.CodeStyle) {
-	if d.Drawer.open && d.Drawer.allMode && len(samples) > 0 {
-		found := false
-		for _, sample := range samples {
-			if sample.id == d.Drawer.selectedID {
-				found = true
-				break
-			}
+func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnChangesSampleFile], codeStyle codeblock.CodeStyle) {
+	description := func() string {
+		if d.allMode.Get() {
+			return turnChangesCopy(locale, "DrawerAll")
 		}
-		if !found {
-			d.openDrawer(samples[0], d.Drawer.mode, true)
+		if d.mode.Get() == "source" {
+			return turnChangesCopy(locale, "DrawerSource")
 		}
+		return turnChangesCopy(locale, "DrawerDiff")
 	}
-	desc := turnChangesCopy(locale, "DrawerDiff")
-	if d.Drawer.allMode {
-		desc = turnChangesCopy(locale, "DrawerAll")
-	} else if d.Drawer.mode == "source" {
-		desc = turnChangesCopy(locale, "DrawerSource")
+	title := func() string {
+		if f := d.selected.Get(); f != nil {
+			return f.path
+		}
+		return ""
 	}
-	surface.Drawer(c.Key("turn-changes-drawer"), &d.Drawer.open, surface.DrawerOptions{
-		Title:       d.Drawer.path,
-		Description: desc,
-		Side:        surface.DrawerRight,
-		Width:       640,
+	surface.Drawer(d.open, surface.DrawerOptions{
+		TitleFunc: title, DescriptionFunc: description, Side: surface.DrawerRight, Width: 640,
 	}, func() {
-		tok := theme.TokensFor(c.Theme())
-		if d.Drawer.allMode && len(samples) > 1 {
-			ui.Row(c.Key("drawer-files")).FillWidth().MinWidth(0).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-				for _, sample := range samples {
-					item := sample
-					active := item.id == d.Drawer.selectedID
-					variant := button.Quiet
-					if active {
-						variant = button.Neutral
-					}
-					button.Button(c.Key(item.id), turnChangesSampleBase(item.path), button.Options{
-						Style: button.Style{Size: button.Small, Variant: variant},
-					}).Label(item.path).Checked(active).Tooltip(item.path).OnClick(func() {
-						d.openDrawer(item, d.Drawer.mode, true)
+		ui.Show(func() bool { return d.allMode.Get() && len(samples.Get()) > 1 }, func() {
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
+				for _, item := range samples.Peek() {
+					active := func() bool { return title() == item.path }
+					button.Button(turnChangesSampleBase(item.path), button.Options{Style: button.Style{
+						Size: button.Small, VariantFunc: func() button.Variant {
+							if active() {
+								return button.Neutral
+							}
+							return button.Quiet
+						},
+					}}).Label(item.path).Checked(active).Tooltip(item.path).OnClick(func() {
+						if d.open.Peek() && !active() {
+							d.show(item, d.mode.Peek(), true)
+						}
 					})
 				}
 			})
-		}
-		hasDiff := d.Drawer.diffState != nil
-		hasSource := d.Drawer.sourceText != ""
-		ui.Row(c.Key("drawer-bar")).FillWidth().MinWidth(0).Gap(theme.SpaceControl).AlignItems(ui.Center).Children(func() {
-			if hasDiff && hasSource {
-				segmented.Segmented(c.Key("drawer-mode"), &d.Drawer.mode, []segmented.SegmentOption{
+		})
+		hasText := func() bool { file := d.selected.Get(); return file != nil && file.diff != nil }
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+			ui.Show(hasText, func() {
+				segmented.Segmented(d.mode, []segmented.SegmentOption{
 					{ID: "diff", Label: turnChangesCopy(locale, "DrawerDiff")},
 					{ID: "source", Label: turnChangesCopy(locale, "DrawerSource")},
-				}, segmented.Options{Size: button.Small, Label: desc})
-			} else {
-				ui.Text(c, desc).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).TextColor(tok.Text.Muted)
-			}
-			ui.Spacer(c)
-			diffviewer.DiffStats(c.Key("drawer-stats"), d.Drawer.stats)
+				}, segmented.Options{Size: button.Small, LabelFunc: description})
+			}, func() { ui.Text(description).Style(chatCaption(), style.FontWeight(500)) })
+			ui.Spacer()
+			diffviewer.DiffStatsFunc(func() diffviewer.DiffStatsOptions {
+				if f := d.selected.Get(); f != nil {
+					return f.stats
+				}
+				return diffviewer.DiffStatsOptions{}
+			})
 		})
-		ui.Text(c, turnChangesCopy(locale, "DrawerHint")).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).LineHeight(1.5)
-		if d.Drawer.mode == "diff" && hasDiff {
-			diffviewer.DiffViewer(c.Key("drawer-diff"), d.Drawer.diffState, diffviewer.Options{
-				Title:    d.Drawer.path,
-				OldTitle: "before",
-				NewTitle: "after",
-				Height:   440,
-				Style:    codeStyle,
-				Controls: true,
-				CopyNew:  true,
-			})
-		} else if hasSource {
-			codeblock.CodeBlock(c.Key("drawer-source"), &d.Drawer.sourceCode, d.Drawer.sourceText, codeblock.Options{
-				Title:     d.Drawer.path,
-				Language:  d.Drawer.language,
-				Style:     codeStyle,
-				Controls:  true,
-				Copy:      true,
-				MaxHeight: 440,
-			})
-		} else {
-			ui.Text(c, turnChangesCopy(locale, "PreviewFallback")).FontSize(theme.TokensOf(c).Typography.Body).TextColor(tok.Text.Muted)
-		}
-	}, nil, &d.Drawer.scroll)
-}
-
-func (d *turnChangesDemo) settings(c *ui.Context) {
-	locale := c.Locale()
-	ui.Column(c).FillWidth().MinWidth(0).Gap(16).Children(func() {
-		workingSettingGroup(c, turnChangesCopy(locale, "ScenarioSettings"), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				for _, sc := range []struct {
-					id  int
-					key string
-				}{
-					{turnChangesScenarioCompact, "ScenarioCompact"},
-					{turnChangesScenarioLarge, "ScenarioLarge"},
-					{turnChangesScenarioSpecial, "ScenarioSpecial"},
-				} {
-					c.Key(sc.key)
-					id := sc.id
-					workingChoice(c, turnChangesCopy(locale, sc.key), d.Scenario == id, func() {
-						d.Scenario = id
-						d.Card.ShowAll = false
-						d.Card.CollapseFiles()
-						d.Feedback = ""
-					})
+		ui.Text(turnChangesCopy(locale, "DrawerHint")).Style(chatCaption(), style.LineHeight(1.5))
+		ui.DynamicOn(d.selected.Get, func(file *turnDrawerFile) {
+			if file == nil {
+				return
+			}
+			if file.diff == nil {
+				ui.Text(turnChangesCopy(locale, "PreviewFallback")).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) }), style.TextColor(style.Palette.TextMuted))
+				return
+			}
+			ui.DynamicOn(d.mode.Get, func(mode string) {
+				if mode == "diff" {
+					diffviewer.DiffViewer(file.diff, diffviewer.Options{Title: file.path, OldTitle: "before", NewTitle: "after", Height: 440, Style: codeStyle, Controls: true, CopyNew: true})
+				} else {
+					codeblock.CodeBlock(&file.code, file.source, codeblock.Options{Title: file.path, Language: file.language, Style: codeStyle, Controls: true, Copy: true, MaxHeight: 440})
 				}
 			})
 		})
-		workingSettingGroup(c, turnChangesCopy(locale, "IconSettings"), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				c.Key("icons-show")
-				workingChoice(c, turnChangesCopy(locale, "IconsShow"), !d.HideFileIcons, func() { d.HideFileIcons = false })
-				c.Key("icons-hide")
-				workingChoice(c, turnChangesCopy(locale, "IconsHide"), d.HideFileIcons, func() { d.HideFileIcons = true })
-				c.Key("badges-show")
-				workingChoice(c, turnChangesCopy(locale, "BadgeShow"), !d.HideKindBadges, func() { d.HideKindBadges = false })
-				c.Key("badges-hide")
-				workingChoice(c, turnChangesCopy(locale, "BadgeHide"), d.HideKindBadges, func() { d.HideKindBadges = true })
-			})
+	}, nil, d.scroll)
+}
+
+func (d *turnChangesDemo) settings() {
+	locale := ui.Current().Locale()
+	group := func(key string, body func()) {
+		workingSettingGroup(turnChangesCopy(locale, key), func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(body)
 		})
-		modCount := 0
-		if d.BadgeTint.IsSet() {
-			modCount = 1
-		}
-		settings.Section(c.Key("turn-changes-tint-section"), settings.SectionOptions{
-			Title:         turnChangesCopy(locale, "BadgeSettings"),
-			ModifiedCount: modCount,
-			OnReset:       func() { d.BadgeTint = theme.Tint{} },
+	}
+	choice := func(key string, selected func() bool, choose func()) {
+		workingChoice(turnChangesCopy(locale, key), selected, choose)
+	}
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+		group("ScenarioSettings", func() {
+			for id, key := range []string{"ScenarioCompact", "ScenarioLarge", "ScenarioSpecial"} {
+				choice(key, func() bool { return d.Scenario.Get() == id }, func() {
+					d.Scenario.Set(id)
+				})
+			}
+		})
+		group("IconSettings", func() {
+			choice("IconsShow", func() bool { return !d.HideFileIcons.Get() }, func() { d.HideFileIcons.Set(false) })
+			choice("IconsHide", d.HideFileIcons.Get, func() { d.HideFileIcons.Set(true) })
+			choice("BadgeShow", func() bool { return !d.HideKindBadges.Get() }, func() { d.HideKindBadges.Set(false) })
+			choice("BadgeHide", d.HideKindBadges.Get, func() { d.HideKindBadges.Set(true) })
+		})
+		settings.Section(settings.SectionOptions{
+			Title: turnChangesCopy(locale, "BadgeSettings"),
+			ModifiedCountFunc: func() int {
+				if d.BadgeTint.Get().IsSet() {
+					return 1
+				}
+				return 0
+			},
+			OnReset: func() { d.BadgeTint.Set(theme.Tint{}) },
 		}, func(sc *settings.Scope) {
-			sc.TintRow(c.Key("badge-tint-intensity"), &d.TintEdit, &d.BadgeTint, settings.TintRowOptions{
-				Title:       turnChangesCopy(locale, "BadgeTintLabel"),
-				Description: turnChangesCopy(locale, "BadgeTintDesc"),
-				Disabled:    d.HideKindBadges,
+			sc.TintRow(&d.TintEdit, d.BadgeTint, settings.TintRowOptions{
+				Title:        turnChangesCopy(locale, "BadgeTintLabel"),
+				Description:  turnChangesCopy(locale, "BadgeTintDesc"),
+				DisabledFunc: d.HideKindBadges.Get,
 			})
 		})
-		workingSettingGroup(c, turnChangesCopy(locale, "LimitSettings"), func() {
-			ui.Row(c).Wrap().Gap(8).Children(func() {
-				c.Key("limit-5")
-				workingChoice(c, turnChangesCopy(locale, "Limit5"), d.FoldLimit, func() {
-					d.FoldLimit = true
-					d.Card.ShowAll = false
-				})
-				c.Key("limit-all")
-				workingChoice(c, turnChangesCopy(locale, "LimitAll"), !d.FoldLimit, func() {
-					d.FoldLimit = false
-				})
+		group("LimitSettings", func() {
+			choice("Limit5", d.FoldLimit.Get, func() {
+				d.Card.ShowAll = false
+				d.Card.Refresh()
+				d.FoldLimit.Set(true)
 			})
+			choice("LimitAll", func() bool { return !d.FoldLimit.Get() }, func() { d.FoldLimit.Set(false) })
 		})
 	})
 }
 
 func (d *turnChangesDemo) source(locale string) string {
 	d.ensureInit(false)
-	liveTint := d.TintEdit.PreviewTint(d.BadgeTint)
+	liveTint := d.TintEdit.PreviewTint(d.BadgeTint.Get())
 	return d.code.get(turnChangesCodeKey{
 		Language:       locale,
-		Scenario:       d.Scenario,
-		HideFileIcons:  d.HideFileIcons,
-		HideKindBadges: d.HideKindBadges,
+		Scenario:       d.Scenario.Get(),
+		HideFileIcons:  d.HideFileIcons.Get(),
+		HideKindBadges: d.HideKindBadges.Get(),
 		BadgeTint:      liveTint,
-		FoldLimit:      d.FoldLimit,
+		FoldLimit:      d.FoldLimit.Get(),
 	}, func() string {
 		limit := 0
-		if d.FoldLimit {
+		if d.FoldLimit.Get() {
 			limit = 5
 		}
 		var b strings.Builder
@@ -617,21 +593,28 @@ func (d *turnChangesDemo) source(locale string) string {
 		b.WriteString("    Layout: editor.DiffUnified, ContextLines: 2, KeepScrollbars: true,\n")
 		b.WriteString("}\n\n")
 		b.WriteString("files := []diffviewer.FileChange{\n")
-		b.WriteString("    {\n")
-		b.WriteString("        ID: \"turn_changes.go\", Path: \"ui/diffviewer/turn_changes.go\",\n")
-		b.WriteString("        Kind: diffviewer.FileAdded,\n")
-		b.WriteString("        Stats: diffviewer.DiffStatsOptions{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},\n")
-		b.WriteString("        Diff: inlineDiff,\n")
-		b.WriteString("    },\n")
-		b.WriteString("    {\n")
-		b.WriteString("        ID: \"viewer.go\", Path: \"ui/diffviewer/viewer.go\",\n")
-		b.WriteString("        Stats: diffviewer.DiffStatsOptions{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},\n")
-		b.WriteString("    },\n")
+		kinds := map[diffviewer.FileChangeKind]string{
+			diffviewer.FileModified: "FileModified", diffviewer.FileAdded: "FileAdded", diffviewer.FileDeleted: "FileDeleted", diffviewer.FileRenamed: "FileRenamed",
+		}
+		statuses := map[diffviewer.StatsStatus]string{
+			diffviewer.StatsComplete: "StatsComplete", diffviewer.StatsPartial: "StatsPartial", diffviewer.StatsBinary: "StatsBinary", diffviewer.StatsPending: "StatsPending",
+		}
+		for i, file := range d.samples() {
+			fmt.Fprintf(&b, "    {\n        ID: %q, Path: %q,\n        Kind: diffviewer.%s,\n", file.id, file.path, kinds[file.kind])
+			if file.prevPath != "" {
+				fmt.Fprintf(&b, "        PreviousPath: %q,\n", file.prevPath)
+			}
+			fmt.Fprintf(&b, "        Stats: diffviewer.DiffStatsOptions{Added: %d, Deleted: %d, Status: diffviewer.%s},\n", file.stats.Added, file.stats.Deleted, statuses[file.stats.Status])
+			if i == 0 {
+				b.WriteString("        Diff: inlineDiff,\n")
+			}
+			b.WriteString("    },\n")
+		}
 		b.WriteString("}\n\n")
-		b.WriteString("diffviewer.TurnChanges(c.Key(\"turn-12\"), &summaryState, files, diffviewer.TurnChangesOptions{\n")
+		b.WriteString("diffviewer.TurnChanges(&summaryState, files, diffviewer.TurnChangesOptions{\n")
 		fmt.Fprintf(&b, "    VisibleLimit:   %d,\n", limit)
-		fmt.Fprintf(&b, "    HideFileIcons:  %t,\n", d.HideFileIcons)
-		if d.HideKindBadges {
+		fmt.Fprintf(&b, "    HideFileIcons:  %t,\n", d.HideFileIcons.Get())
+		if d.HideKindBadges.Get() {
 			b.WriteString("    HideKindBadges: true,\n")
 		} else {
 			fmt.Fprintf(&b, "    BadgeTint:      %s,\n", formatTintCodeExpr(liveTint))
@@ -650,18 +633,19 @@ func (s *State) turnChangesSections() documentDetail {
 	if s.Browser.ModuleStageOnly {
 		d = &s.TurnChanges.Module
 	}
+	d.ensureInit(false)
 	return documentDetail{
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: turnChangesCopy(s.locale, "Title"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderTurnChangesWithStyle(c, d, false, s.codeStyle)
+			Preview: func(_ float32) {
+				renderTurnChangesWithStyle(d, false, s.codeStyle)
 			},
-			Settings: func(c *ui.Context) {
-				d.settings(c)
+			Settings: func() {
+				d.settings()
 			},
 		}},
-		Code: d.source(s.locale),
+		BuildCode: func() string { return d.source(s.locale) },
 	}
 }
 
@@ -682,8 +666,8 @@ func turnChangesCatalogEntry() CatalogEntry {
 		Measure:     MeasureReading,
 		LivePreview: true,
 		frame:       scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.turnChangesSections(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.turnChangesSections(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.turnChangesSections() },
 	}

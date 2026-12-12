@@ -27,7 +27,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			s := New()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			d := &s.Steppers.Forms[index]
 			if d.Model.Items[0].Title == "" {
 				t.Fatal("default locale left sample labels empty")
@@ -75,7 +75,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 				before := d.Model.Items[0].State
 				current := d.Model.CurrentID
 				stepperClick(t, tt, width, 1000, "Login")
-				if d.InspectedID != "login" || d.Model.Items[0].State != before || !tt.HasText("Viewing: Login") {
+				if d.InspectedID.Peek() != "login" || d.Model.Items[0].State != before || !tt.HasText("Viewing: Login") {
 					t.Fatal("selection completed a task or lost original ID")
 				}
 				tt.Key(0, ui.KeyTab)
@@ -84,7 +84,7 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 					t.Fatal("Tab did not reach Pay in the horizontal sequence")
 				}
 				tt.Key(0, ui.KeyEnter)
-				if d.InspectedID != "pay" || d.Model.CurrentID != current || !tt.HasText("Viewing: Pay") {
+				if d.InspectedID.Peek() != "pay" || d.Model.CurrentID != current || !tt.HasText("Viewing: Pay") {
 					t.Fatal("keyboard inspection did not preserve the host's current step")
 				}
 				tt.Key(0, ui.KeyTab)
@@ -92,9 +92,9 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 					t.Fatal("disabled step took focus")
 				}
 				stepperClick(t, tt, width, 1000, "Disable viewing actions")
-				d.InspectedID = ""
+				d.InspectedID.Set("")
 				stepperClick(t, tt, width, 1000, "Verification")
-				if d.InspectedID != "" {
+				if d.InspectedID.Peek() != "" {
 					t.Fatal("disabled selection delivered")
 				}
 			}
@@ -102,25 +102,27 @@ func TestStepperGalleryIdentityUpdatesLocalesAndIsolation(t *testing.T) {
 			if d.Model.CurrentID != newStepperDemo(index).Model.CurrentID {
 				t.Fatal("snapshot replacement did not restore original flow")
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
 }
+
 func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 	for index := range stepperIDs {
 		d := newStepperDemo(index)
 		for _, language := range []string{"zh-Hans", "en", "zh-Hans"} {
 			d.localize(language)
-			for _, change := range []func(){func() { d.Details = !d.Details }, func() { d.Disabled = !d.Disabled }, func() { d.Reduced = !d.Reduced }, func() { d.updateCurrent(status.StatusFailed) }, d.advance} {
+			for _, change := range []func(){func() { d.Details.Set(!d.Details.Peek()) }, func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Reduced.Set(!d.Reduced.Peek()) }, func() { d.updateCurrent(status.StatusFailed) }, d.advance} {
 				change()
 				code := stepperCode(index, &d, language)
-				if !strings.Contains(code, "ReduceMotion: "+strconv.FormatBool(d.Reduced)) {
+				if !strings.Contains(code, "ReduceMotion: "+strconv.FormatBool(d.Reduced.Peek())) {
 					t.Fatal("motion source differs from preview")
 				}
-				if index != 7 && !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled)) {
+				if index != 7 && !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled.Peek())) {
 					t.Fatal("disabled source differs")
 				}
-				if index == 7 && !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled)+")") {
+				if index == 7 && !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") {
 					t.Fatal("checklist disabled source differs")
 				}
 				if index == 1 && !strings.Contains(code, `icons.Must("user-round")`) {
@@ -129,7 +131,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 				if !strings.Contains(code, strconv.Quote(d.Model.CurrentID)) {
 					t.Fatal("source retained old current ID")
 				}
-				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(c *ui.Context){\n"+code+"\n}", 0); err != nil {
+				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
 				if allocations := testing.AllocsPerRun(100, func() { stepperCode(index, &d, language) }); allocations != 0 {
@@ -157,6 +159,7 @@ func TestStepperCodeCurrentConfigurationAndMessages(t *testing.T) {
 		}
 	}
 }
+
 func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t *testing.T) {
 	d := newStepperDemo(5)
 	d.localize("zh-Hans")
@@ -179,7 +182,10 @@ func TestStepperClearedDetailSurvivesLocaleAndInspectionDoesNotRegenerateCode(t 
 		}
 	}
 	before := stepperCode(5, &d, "en")
-	d.InspectedID = "login"
+	if !strings.Contains(before, stepCopy("en", "Titlelogin")) || d.Model.Items[0].Title != stepCopy("zh-Hans", "Titlelogin") {
+		t.Fatal("copying translated code changed the live model or missed the requested language")
+	}
+	d.InspectedID.Set("login")
 	after := stepperCode(5, &d, "en")
 	if before != after {
 		t.Fatal("view feedback changed source")
@@ -197,7 +203,7 @@ func TestStepperIconProjectionPreservesOriginalItems(t *testing.T) {
 	if pay.Icon == nil || masked[0].Icon != pay.Icon || masked[0].Detail != "" || d.Model.Items[0].Detail != pay.Detail || pay.Detail == "" {
 		t.Fatal("masking details lost the original item icon or changed the host model")
 	}
-	d.Details = true
+	d.Details.Set(true)
 	var shown []stepper.StepItem
 	if allocs := testing.AllocsPerRun(100, func() { shown = stepperItems(&d) }); allocs != 0 {
 		t.Fatalf("unmasked projection allocated %.1f objects per build", allocs)
@@ -214,7 +220,7 @@ func stepperClick(t *testing.T, tt *ui.Tester, width, height int, label string) 
 		if !ok || (a.Bounds.Y >= 100 && a.Bounds.Y+a.Bounds.H <= float32(height)-24) {
 			break
 		}
-		tt.Scroll(float32(width)/2, float32(height)/2, 0, a.Bounds.Y-float32(height)/2)
+		tt.Scroll(ui.Point{X: float32(width) / 2, Y: float32(height) / 2}, 0, a.Bounds.Y-float32(height)/2)
 	}
 	mustClick(t, tt, label)
 }

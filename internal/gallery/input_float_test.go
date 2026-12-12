@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +26,7 @@ func TestFloatInputCatalogRegistrationAndBilingualDetail(t *testing.T) {
 			s.ComponentsOnly = true
 			s.Dark = dark
 			s.RestoreBrowserLocation("#components/Input-10")
-			tt := ui.NewTester(s.View, width, 844)
+			tt := newGalleryTester(t, s.View, float32(width), 844)
 			if !tt.HasText("Input-10") || !tt.HasText(floatInputCopy("zh-Hans", "BasicLabel")) {
 				t.Fatalf("missing zh-Hans copy at width=%d dark=%v", width, dark)
 			}
@@ -44,29 +45,29 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Input-10")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
 		builds++
-		s.View(c)
+		s.View()
 	}, 1280, 900)
 	tt.SetLocale("en")
 
 	mustClick(t, tt, floatInputCopy("en", "BasicLabel"))
 	tt.Type("team@example.com")
 	d := &s.FloatInputs.Form
-	if d.Basic != "team@example.com" {
-		t.Fatalf("basic value = %q, want team@example.com", d.Basic)
+	if d.Basic.Get() != "team@example.com" {
+		t.Fatalf("basic value = %q, want team@example.com", d.Basic.Get())
 	}
-	if s.FloatInputs.Preview.Basic != "" {
+	if s.FloatInputs.Preview.Basic.Get() != "" {
 		t.Fatal("detail draft leaked into directory card preview")
 	}
 
 	mustClick(t, tt, floatInputCopy("en", "StyleInside"))
-	if d.Style != "inside" || !strings.Contains(d.basicSource("en"), "Style:       input.FloatInside") {
-		t.Fatalf("style toggle did not switch to FloatInside: style=%q src=%s", d.Style, d.basicSource("en"))
+	if d.Style.Get() != "inside" || !strings.Contains(d.basicSource("en"), "Style:       input.FloatInside") {
+		t.Fatalf("style toggle did not switch to FloatInside: style=%q src=%s", d.Style.Get(), d.basicSource("en"))
 	}
 
 	mustClick(t, tt, floatInputCopy("en", "OptInvalid"))
-	if !d.Invalid || !tt.HasText(floatInputCopy("en", "BasicError")) {
+	if !d.Invalid.Get() || !tt.HasText(floatInputCopy("en", "BasicError")) {
 		t.Fatal("invalid toggle did not display error text")
 	}
 	if !strings.Contains(d.basicSource("en"), "Invalid:      true") {
@@ -76,10 +77,12 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 	// Navigating back stops any frame scheduling on the hidden detail page.
 	mustClick(t, tt, galleryText("en", "shellBack"))
 	tt.Advance(time.Second)
-	before := builds
+	before, stats := builds, tt.Stats()
 	tt.Advance(2 * time.Second)
-	if builds != before || tt.FramePending() {
-		t.Fatalf("hidden Input-10 rebuilt %d times (pending=%v)", builds-before, tt.FramePending())
+	after := tt.Stats()
+	if builds != before || after.Frames != stats.Frames || after.Made != stats.Made || after.Bindings != stats.Bindings || tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
+		t.Fatalf("hidden Input-10: builds=%d frames=%d made=%d bindings=%d timers=%d animating=%v pending=%v",
+			builds-before, after.Frames-stats.Frames, after.Made-stats.Made, after.Bindings-stats.Bindings, tt.Timers(), tt.Animating(), tt.FrameRequested())
 	}
 
 	// Verify every generated Go snippet parses cleanly and includes live toggle actions.
@@ -98,7 +101,7 @@ func TestFloatInputGalleryEditingSettingsAndHiddenIdleParity(t *testing.T) {
 		floatInputStatesSource("en"),
 	}
 	for i, src := range snippets {
-		if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view(c *ui.Context) {\n"+src+"\n}", 0); err != nil {
+		if _, err := parser.ParseFile(token.NewFileSet(), "float.go", "package example\nfunc view() {\n"+src+"\n}", 0); err != nil {
 			t.Fatalf("snippet %d failed to parse: %v\n%s", i, err, src)
 		}
 	}
@@ -110,7 +113,7 @@ func TestFloatInputFeedbackColorInOLEDAppearance(t *testing.T) {
 	s.ComponentsOnly = true
 	s.selectAppearance(theme.AppearanceBlack)
 	s.RestoreBrowserLocation("#components/Input-10")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	tt.SetLocale("en")
 	tt.Frame()
 	status, ok := tt.AccessByRole(ui.RoleStatus, floatInputCopy("en", "FeedbackEmpty"))
@@ -145,7 +148,7 @@ func TestFloatInputFeedbackColorInOLEDAppearance(t *testing.T) {
 	if bestLuma <= 0 {
 		t.Fatalf("no foreground glyph pixels rendered inside feedback bounds %+v", status.Bounds)
 	}
-	dist := func(r, g, b uint8, col ui.Color) int {
+	dist := func(r, g, b uint8, col style.Color) int {
 		dr := int(r) - int(col.R)
 		if dr < 0 {
 			dr = -dr

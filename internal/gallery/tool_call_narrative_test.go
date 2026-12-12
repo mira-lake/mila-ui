@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 	"github.com/mira-lake/mila-ui/ui/card"
@@ -18,14 +19,15 @@ import (
 
 func newStoryTester(t *testing.T, story *toolCallStoryDemo, prefs *toolCallIconSettings, locale string, width, height int, dark, reduceMotion bool) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		palette := theme.Theme(dark)
 		palette.Font = galleryfont.Family
 		c.SetTheme(palette)
-		ui.Column(c).Fill().Background(palette.Background).Padding(16).Children(func() {
-			renderToolCallStory(c, story, prefs, true)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background), style.Padding(16)).Children(func() {
+			renderToolCallStory(story, prefs, true)
 		})
-	}, width, height, ui.TesterOptions{
+	}, float32(width), float32(height), ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: reduceMotion},
 	})
 	tt.SetLocale(locale)
@@ -222,7 +224,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if r, ok := tt.Find("go test -v ./tests/chart"); !ok {
 				t.Fatal("missing the full-check command row")
 			} else {
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			advanceStory(t, tt, &story, script.events[27].At+2400)
 			checkOut := story.rows["t2-full-check"].blocks["out"]
@@ -255,11 +257,11 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			// 5. The question gate pauses as a standalone top-level card (never wrapped in a ToolGroup).
 			advanceStory(t, tt, &story, script.events[script.question].At)
 			tt.Advance(350 * time.Millisecond) // let the reveal animation settle
-			if story.playing || !story.question.open || story.answered {
-				t.Fatalf("expected a paused pending question: playing=%v open=%v answered=%v", story.playing, story.question.open, story.answered)
+			if story.playing || !story.question.open.Peek() || story.answered {
+				t.Fatalf("expected a paused pending question: playing=%v open=%v answered=%v", story.playing, story.question.open.Peek(), story.answered)
 			}
-			if tt.FramePending() {
-				t.Fatal("a pending question must not keep FramePending spinning")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatal("a pending question must not keep scheduling frames")
 			}
 			qGroupHead := text("callGroupName") + " " + galleryText(tc.locale, "callGroupRequests", map[string]any{"count": 1}) + " " + text("callWaiting")
 			if _, wrapped := tt.AccessByRole(ui.RoleDisclosure, qGroupHead); wrapped {
@@ -282,12 +284,12 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 				t.Fatal("opening the completed card should show the exact readings")
 			}
 			mustClick(t, tt, qMat.question.Options[0].Label)
-			if !story.question.open || story.answered {
+			if !story.question.open.Peek() || story.answered {
 				t.Fatal("selecting an option should keep the question open and pending")
 			}
 			mustClick(t, tt, text("callAskSend"))
-			if !story.answered || !story.playing || story.question.open {
-				t.Fatalf("the reply did not settle, collapse, and resume: answered=%v playing=%v open=%v", story.answered, story.playing, story.question.open)
+			if !story.answered || !story.playing || story.question.open.Peek() {
+				t.Fatalf("the reply did not settle, collapse, and resume: answered=%v playing=%v open=%v", story.answered, story.playing, story.question.open.Peek())
 			}
 			if !tt.HasText(qMat.question.Options[0].Label) {
 				t.Fatal("the submitted option left the settled card")
@@ -306,7 +308,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			}
 			mustClick(t, tt, questionHeader)
 			selected, ok := tt.AccessByRole(ui.RoleRadio, choice)
-			if !ok || !selected.Disabled || !selected.Checked || !story.question.open {
+			if !ok || !selected.Disabled || !selected.Checked || !story.question.open.Peek() {
 				t.Fatal("the answered narrative question did not reopen in place")
 			}
 			mustClick(t, tt, questionHeader)
@@ -317,8 +319,8 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if story.playing || story.decision != "" {
 				t.Fatalf("expected a paused pending approval: playing=%v decision=%q", story.playing, story.decision)
 			}
-			if tt.FramePending() {
-				t.Fatal("a pending approval must not keep FramePending spinning")
+			if tt.FrameRequested() || tt.Timers() != 0 {
+				t.Fatal("a pending approval must not keep scheduling frames")
 			}
 			aGroupHead := text("callGroupName") + " " + galleryText(tc.locale, "callGroupRequests", map[string]any{"count": 1}) + " " + text("callWaiting")
 			aGroup, ok := tt.AccessByRole(ui.RoleDisclosure, aGroupHead)
@@ -342,7 +344,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if r, ok := tt.Find("ls ui/chart/pie*.go"); !ok {
 				t.Fatal("missing the turn's chart source listing row")
 			} else {
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			advanceStory(t, tt, &story, script.events[40].At)
 			if !tt.HasText("0.7 s") {
@@ -363,7 +365,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if r, ok := tt.Find("rg -n \"Slice\" ui/chart/segments.go"); !ok {
 				t.Fatal("missing the failing lookup row")
 			} else {
-				tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+				tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			}
 			painterOut := story.rows["workspace-painter-search"].blocks["out"]
 			if painterOut == nil || !strings.Contains(painterOut.Source(), "rg: ui/chart/segments.go: No such file or directory") {
@@ -380,7 +382,7 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			if tt.HasText(text("callRecapGenerating")) || !tt.HasText(recapSummary) || !tt.HasText(recapNext) {
 				t.Fatal("the recorded /recap receipt did not settle")
 			}
-			tt.SetSize(780, 4000)
+			tt.Resize(780, 4000)
 			recapHeader := "/recap " + recapSummary + " " + text("callDone") + " 4.3 s"
 			recap, ok := tt.AccessByRole(ui.RoleDisclosure, recapHeader)
 			if !ok || !recap.Expanded || !tt.HasText(text("callRecapReplay")) {
@@ -392,10 +394,10 @@ func TestToolCallStoryLiveStreamingLifecycle(t *testing.T) {
 			}
 			// Let the closing reveal animations run out; nothing may schedule
 			// afterwards.
-			for i := 0; i < 8 && tt.FramePending(); i++ {
+			for i := 0; i < 8 && tt.FrameRequested(); i++ {
 				tt.Advance(200 * time.Millisecond)
 			}
-			if story.playing || tt.FramePending() {
+			if story.playing || tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatal("completed playback must stop scheduling frames")
 			}
 		})
@@ -480,10 +482,10 @@ func TestToolCallStoryDeniedBranchSkipsDependentRows(t *testing.T) {
 	if !tt.HasText("The chart displays a shared readout") {
 		t.Fatal("the denied branch lost the closing /recap receipt")
 	}
-	for i := 0; i < 8 && tt.FramePending(); i++ {
+	for i := 0; i < 8 && tt.FrameRequested(); i++ {
 		tt.Advance(200 * time.Millisecond)
 	}
-	if story.playing || tt.FramePending() {
+	if story.playing || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("completed denial left the clock running")
 	}
 
@@ -512,7 +514,7 @@ func TestToolCallStorySpeedProgressionKeepsProgress(t *testing.T) {
 		story := &toolCallStoryDemo{speed: speed}
 		tt := newStoryTester(t, story, &toolCallIconSettings{}, "zh-Hans", 780, 2200, true, true)
 		story.ensureInit()
-		advanceStory(t, tt, story, wall.Milliseconds()*narrativeSpeedValue(speed))
+		tt.Advance(wall)
 		return story
 	}
 	slow := reached(narrativeSpeed1x, 5*time.Second)
@@ -536,22 +538,25 @@ func TestToolCallStorySpeedProgressionKeepsProgress(t *testing.T) {
 	if story.elapsed < preSwitch-narrativeFrameToleranceMs || story.elapsed > preSwitch+300 {
 		t.Fatalf("pre-switch progress wrong: %v", story.elapsed)
 	}
-	before := strings.Join(tt.Texts(), "\n")
+	original := narrativePlayback().userText(0, "zh-Hans")
+	if !tt.HasText(original) {
+		t.Fatal("opening message missing before speed change")
+	}
 	segment, ok := tt.AccessByRole(ui.RoleRadio, "8×")
 	if !ok {
 		t.Fatal("missing the 8x speed segment")
 	}
-	tt.ClickAt(segment.Bounds.X+segment.Bounds.W/2, segment.Bounds.Y+segment.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: segment.Bounds.X + segment.Bounds.W/2, Y: segment.Bounds.Y + segment.Bounds.H/2})
 	if story.speed != narrativeSpeed8x || story.elapsed < preSwitch-narrativeFrameToleranceMs {
 		t.Fatalf("switching speed reset progress: speed=%q elapsed=%v", story.speed, story.elapsed)
 	}
 	// One further wall-second at the new pace adds its scaled span.
 	postTarget := story.elapsed + 1*time.Second.Milliseconds()*8
-	advanceStory(t, tt, story, postTarget)
+	tt.Advance(time.Second)
 	if story.elapsed < postTarget-narrativeFrameToleranceMs || story.elapsed > postTarget+300 {
 		t.Fatalf("post-switch advance wrong: %v want %v", story.elapsed, postTarget)
 	}
-	if after := strings.Join(tt.Texts(), "\n"); strings.Contains(after, narrativePlayback().events[0].Text) && !strings.Contains(before, narrativePlayback().events[0].Text) {
+	if !tt.HasText(original) {
 		t.Fatal("switching speed changed already-settled content")
 	}
 }
@@ -571,8 +576,8 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 	// A hidden window freezes progression and schedules nothing.
 	tt.SetWindowHidden(true)
 	tt.Advance(4 * time.Second)
-	if story.elapsed != elapsedBeforeHide || tt.FramePending() {
-		t.Fatalf("hidden window should pause scheduling: before=%v after=%v pending=%v", elapsedBeforeHide, story.elapsed, tt.FramePending())
+	if story.elapsed != elapsedBeforeHide || tt.FrameRequested() || tt.Timers() != 0 {
+		t.Fatalf("hidden window should pause scheduling: before=%v after=%v pending=%v", elapsedBeforeHide, story.elapsed, tt.FrameRequested())
 	}
 	tt.SetWindowHidden(false)
 	tt.Advance(300 * time.Millisecond)
@@ -584,7 +589,7 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 	mustClick(t, tt, text("callStoryPause"))
 	pausedAt := story.elapsed
 	tt.Advance(5 * time.Second)
-	if story.elapsed != pausedAt || tt.FramePending() {
+	if story.elapsed != pausedAt || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("paused stream advanced or kept scheduling: %v -> %v", pausedAt, story.elapsed)
 	}
 	mustClick(t, tt, text("callStoryResume"))
@@ -595,8 +600,9 @@ func TestToolCallStoryPlaybackControlsAndHiddenPause(t *testing.T) {
 
 	// Skip to end settles the recorded decisions without idle frames.
 	mustClick(t, tt, text("callStorySkipToEnd"))
+	tt.Frame() // apply the new groups’ initial disclosure measurements
 	script := narrativePlayback()
-	if story.playing || story.elapsed < script.endAt-1 || story.decision != "approved" || !story.answered || tt.FramePending() {
+	if story.playing || story.elapsed < script.endAt-1 || story.decision != "approved" || !story.answered || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatalf("skip to end failed: playing=%v elapsed=%v decision=%q answered=%v", story.playing, story.elapsed, story.decision, story.answered)
 	}
 	for _, want := range []string{
@@ -727,9 +733,9 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	if !ok || !quietOK || !outlined.Checked || outlined.Bounds.X >= quiet.Bounds.X {
 		t.Fatalf("Outlined should be selected before Quiet: outlined=%+v quiet=%+v", outlined, quiet)
 	}
-	tt.ClickAt(quiet.Bounds.X+quiet.Bounds.W/2, quiet.Bounds.Y+quiet.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: quiet.Bounds.X + quiet.Bounds.W/2, Y: quiet.Bounds.Y + quiet.Bounds.H/2})
 	if s.toolCall.iconSettings.selectedCardStyle() != card.ToolCallQuiet {
-		t.Fatalf("cardStyle did not sync to Quiet, got %q", s.toolCall.iconSettings.cardStyle)
+		t.Fatalf("cardStyle did not sync to Quiet, got %q", s.toolCall.iconSettings.cardStyle.Peek())
 	}
 	afterQuietPix := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(beforePix, afterQuietPix) {
@@ -741,9 +747,9 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	if !ok || !separatedOK || !contained.Checked || contained.Bounds.X >= separated.Bounds.X {
 		t.Fatalf("Contained should be selected before Separated: contained=%+v separated=%+v", contained, separated)
 	}
-	tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: separated.Bounds.X + separated.Bounds.W/2, Y: separated.Bounds.Y + separated.Bounds.H/2})
 	if s.toolCall.iconSettings.selectedGroupStyle() != card.ToolGroupSeparated {
-		t.Fatalf("groupStyle did not sync to Separated, got %q", s.toolCall.iconSettings.groupStyle)
+		t.Fatalf("groupStyle did not sync to Separated, got %q", s.toolCall.iconSettings.groupStyle.Peek())
 	}
 	afterSeparatedPix := bytes.Clone(tt.Image().Pix)
 	if bytes.Equal(afterQuietPix, afterSeparatedPix) {
@@ -752,9 +758,9 @@ func TestToolCallStoryLiveStyleSwitchingSyncsPrefs(t *testing.T) {
 	shot(t, tt, "toolcall04-quiet-separated-dark")
 
 	// Nil story and prefs receivers fall back safely without panicking.
-	nilTester := ui.NewTesterWith(func(c *ui.Context) {
-		ui.Column(c).Fill().Children(func() {
-			renderToolCallStory(c, nil, nil, true)
+	nilTester := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			renderToolCallStory(nil, nil, true)
 		})
 	}, 640, 1200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	nilTester.SetLocale("zh-Hans")
@@ -803,9 +809,9 @@ func TestToolCallStoryVisualMoments(t *testing.T) {
 
 			// Moment 5: Quiet + Separated in the settled state.
 			quiet, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleQuiet"))
-			tt.ClickAt(quiet.Bounds.X+quiet.Bounds.W/2, quiet.Bounds.Y+quiet.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: quiet.Bounds.X + quiet.Bounds.W/2, Y: quiet.Bounds.Y + quiet.Bounds.H/2})
 			separated, _ := tt.AccessByRole(ui.RoleRadio, galleryText("zh-Hans", "callStyleSeparated"))
-			tt.ClickAt(separated.Bounds.X+separated.Bounds.W/2, separated.Bounds.Y+separated.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: separated.Bounds.X + separated.Bounds.W/2, Y: separated.Bounds.Y + separated.Bounds.H/2})
 			shot(t, tt, fmt.Sprintf("toolcall04-m5-quiet-separated-%s", mode))
 		})
 	}
@@ -822,12 +828,13 @@ func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
 		t.Fatal("missing ToolCall-04 catalog entry")
 	}
 	renderPreview := func() []byte {
-		tt := ui.NewTesterWith(func(c *ui.Context) {
+		tt := newGalleryTester(t, func() {
+			c := ui.Current()
 			palette := theme.Theme(true)
 			palette.Font = galleryfont.Family
 			c.SetTheme(palette)
-			ui.Column(c).Fill().Background(palette.Background).Padding(12).Children(func() {
-				s.browserPreview(c, entry)
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background), style.Padding(12)).Children(func() {
+				s.browserPreview(entry)
 			})
 		}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("zh-Hans")
@@ -838,7 +845,7 @@ func TestToolCallStoryCatalogPreviewSyncsPrefs(t *testing.T) {
 	}
 	defaultPix := renderPreview()
 	s.toolCall.iconSettings.ensureInit()
-	s.toolCall.iconSettings.cardStyle = "quiet"
+	s.toolCall.iconSettings.cardStyle.Set("quiet")
 	if bytes.Equal(defaultPix, renderPreview()) {
 		t.Fatal("ToolCall-04 catalog preview did not reflect ToolCall-07 cardStyle change")
 	}
@@ -854,12 +861,13 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ToolCall-04 catalog entry")
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		palette := theme.Theme(true)
 		palette.Font = galleryfont.Family
 		c.SetTheme(palette)
-		ui.Column(c).Fill().Background(palette.Background).Padding(12).Children(func() {
-			s.browserPreview(c, entry)
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(palette.Background), style.Padding(12)).Children(func() {
+			s.browserPreview(entry)
 		})
 	}, 360, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
@@ -886,8 +894,8 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 	for right+1 < img.Bounds().Dx() && img.RGBAAt(right+1, midY) != bgPx {
 		right++
 	}
-	// Outer corners use theme.TokensOf(c).Radius.Panel (6): extreme corners are rounded off
-	// symmetrically, while (2,2) inset sits strictly inside r=6 (not r=12).
+	// Radius.Panel rounds the outer corners symmetrically. In the default
+	// theme, a two-pixel inset lies inside the six-pixel radius.
 	if img.RGBAAt(left, top) != bgPx || img.RGBAAt(right, top) != bgPx || img.RGBAAt(left, bot) != bgPx {
 		t.Fatalf("outer bubble corners are not rounded to RadiusPanel: tl=%v tr=%v bl=%v bg=%v",
 			img.RGBAAt(left, top), img.RGBAAt(right, top), img.RGBAAt(left, bot), bgPx)
@@ -900,8 +908,8 @@ func TestToolCallStoryCatalogPreviewBubbleMatchesThemeRadii(t *testing.T) {
 		t.Fatalf("bottom-left and top-left RadiusPanel corners disagree: bl=%v tl=%v",
 			img.RGBAAt(left+1, bot-1), img.RGBAAt(left+1, top+1))
 	}
-	// Bottom-right tail corner uses theme.TokensOf(c).Radius.Micro (2), matching ui/speechbubble:
-	// tighter than bottom-left RadiusPanel and filled at (right-1, bot) (not r=4).
+	// The tail uses Radius.Micro, matching the tighter bottom-right
+	// corner of a speech bubble.
 	if img.RGBAAt(right, bot) == bgPx || img.RGBAAt(right-1, bot) == bgPx {
 		t.Fatalf("bottom-right tail corner is too round for RadiusMicro: corner=%v edge=%v bg=%v",
 			img.RGBAAt(right, bot), img.RGBAAt(right-1, bot), bgPx)
@@ -1068,4 +1076,77 @@ func TestToolCallStoryLocaleMappingCompleteness(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestToolCallStoryReleasesTimerWhenUnmounted(t *testing.T) {
+	var story toolCallStoryDemo
+	var prefs toolCallIconSettings
+	visible := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(visible, func() { renderToolCallStory(&story, &prefs, true) })
+	}, 780, 1680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.SetLocale("en")
+	tt.Advance(300 * time.Millisecond)
+	if story.elapsed == 0 || tt.Timers() == 0 {
+		t.Fatal("story did not start")
+	}
+	visible.Set(false)
+	tt.Frame()
+	frozen := story.elapsed
+	if tt.Timers() != 0 {
+		t.Fatalf("unmounted story retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Minute)
+	if story.elapsed != frozen || tt.FrameRequested() {
+		t.Fatal("offstage story advanced")
+	}
+	visible.Set(true)
+	tt.Frame()
+	if story.elapsed != frozen || tt.Timers() == 0 {
+		t.Fatalf("return changed the playback position or lost its deadline, %d to %d", frozen, story.elapsed)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if story.elapsed <= frozen {
+		t.Fatal("story did not resume after remount")
+	}
+}
+
+func TestToolCallStoryHostCloseStopsPlayback(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/ToolCall-04")
+	tt := newGalleryTester(t, s.View, 1260, 940, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt.Advance(320 * time.Millisecond)
+	story := &s.toolCall.story
+	before := story.elapsed
+	if before <= 0 || tt.Timers() == 0 {
+		t.Fatal("expected active playback")
+	}
+	s.Close()
+	tt.Frame()
+	tt.Advance(time.Second)
+	if story.elapsed != before || tt.Timers() != 0 {
+		t.Fatalf("closed story advanced from %d to %d with %d timers", before, story.elapsed, tt.Timers())
+	}
+}
+
+func TestToolCallStoryRecapWaitsForBoundary(t *testing.T) {
+	script := narrativePlayback()
+	for i := len(script.events) - 1; i >= 0; i-- {
+		event := script.events[i]
+		if event.Kind != "recap" {
+			continue
+		}
+		story := toolCallStoryDemo{elapsed: event.At, speed: narrativeSpeed1x}
+		if !story.busy(script, i) || story.nextBeat(script) != narrativeHeartbeat {
+			t.Fatalf("recap at %d has tick %v", event.At, story.nextBeat(script))
+		}
+		story.elapsed += script.busyDur[i] - 17
+		if got := story.nextBeat(script); got != 17*time.Millisecond {
+			t.Fatalf("recap completion scheduled for %v", got)
+		}
+		return
+	}
+	t.Fatal("fixture lacks recap")
 }

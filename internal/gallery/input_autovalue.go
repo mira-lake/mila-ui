@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -29,14 +30,14 @@ type autoValueInputCodeKey struct {
 }
 
 type autoValueInputDemo struct {
-	Value        string
-	AutoIndex    int
-	Appearance   string
-	Monospace    bool
-	Disabled     bool
-	ReadOnly     bool
-	Invalid      bool
-	ReduceMotion bool
+	Value        *ui.Signal[string]
+	AutoIndex    *ui.Signal[int]
+	Appearance   *ui.Signal[string]
+	Monospace    *ui.Signal[bool]
+	Disabled     *ui.Signal[bool]
+	ReadOnly     *ui.Signal[bool]
+	Invalid      *ui.Signal[bool]
+	ReduceMotion *ui.Signal[bool]
 
 	code exampleCodeCache[autoValueInputCodeKey]
 }
@@ -47,8 +48,14 @@ type autoValueInputFamily struct {
 
 func newAutoValueInputDemo() autoValueInputDemo {
 	return autoValueInputDemo{
-		Appearance: "outlined",
-		Monospace:  true,
+		Value:        ui.NewSignal(""),
+		AutoIndex:    ui.NewSignal(0),
+		Appearance:   ui.NewSignal("outlined"),
+		Monospace:    ui.NewSignal(true),
+		Disabled:     ui.NewSignal(false),
+		ReadOnly:     ui.NewSignal(false),
+		Invalid:      ui.NewSignal(false),
+		ReduceMotion: ui.NewSignal(false),
 	}
 }
 
@@ -65,7 +72,7 @@ func autoValueInputCopy(locale, key string, args ...map[string]any) string {
 }
 
 func (d *autoValueInputDemo) autoValue() string {
-	idx := d.AutoIndex % len(autoValueDemoSuffixes)
+	idx := d.AutoIndex.Get() % len(autoValueDemoSuffixes)
 	if idx < 0 {
 		idx += len(autoValueDemoSuffixes)
 	}
@@ -73,7 +80,7 @@ func (d *autoValueInputDemo) autoValue() string {
 }
 
 func (d *autoValueInputDemo) resolvedAppearance() input.Appearance {
-	switch d.Appearance {
+	switch d.Appearance.Get() {
 	case "filled":
 		return input.Filled
 	case "underlined":
@@ -90,17 +97,17 @@ func (d *autoValueInputDemo) source(locale string) string {
 		locale:     locale,
 		autoVal:    autoVal,
 		appearance: app,
-		monospace:  d.Monospace,
-		disabled:   d.Disabled,
-		readOnly:   d.ReadOnly,
-		invalid:    d.Invalid,
-		red:        d.ReduceMotion,
+		monospace:  d.Monospace.Get(),
+		disabled:   d.Disabled.Get(),
+		readOnly:   d.ReadOnly.Get(),
+		invalid:    d.Invalid.Get(),
+		red:        d.ReduceMotion.Get(),
 	}
 	return d.code.get(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Retain branch on the host; empty string means automatic mode.\n")
-		b.WriteString("c.Key(\"branch-name\")\n")
-		b.WriteString("input.AutoValue(c, &branch, input.AutoValueOptions{\n")
+		b.WriteString("branch := ui.NewSignal(\"\") // Empty selects automatic mode.\n")
+
+		b.WriteString("input.AutoValue(branch, input.AutoValueOptions{\n")
 		fmt.Fprintf(&b, "    Label:        %q,\n", autoValueInputCopy(locale, "FieldLabel"))
 		fmt.Fprintf(&b, "    AutoValue:    %q,\n", autoVal)
 		fmt.Fprintf(&b, "    BadgeLabel:   %q,\n", autoValueInputCopy(locale, "Badge"))
@@ -113,19 +120,19 @@ func (d *autoValueInputDemo) source(locale string) string {
 		case input.Underlined:
 			b.WriteString("    Appearance:   input.Underlined,\n")
 		}
-		if d.Monospace {
+		if d.Monospace.Get() {
 			b.WriteString("    Monospace:    true,\n")
 		}
-		if d.Disabled {
+		if d.Disabled.Get() {
 			b.WriteString("    Disabled:     true,\n")
 		}
-		if d.ReadOnly {
+		if d.ReadOnly.Get() {
 			b.WriteString("    ReadOnly:     true,\n")
 		}
-		if d.Invalid {
+		if d.Invalid.Get() {
 			b.WriteString("    Invalid:      true,\n")
 		}
-		if d.ReduceMotion {
+		if d.ReduceMotion.Get() {
 			b.WriteString("    ReduceMotion: true,\n")
 		}
 		b.WriteString("})")
@@ -133,24 +140,25 @@ func (d *autoValueInputDemo) source(locale string) string {
 	})
 }
 
-func renderAutoValueInputPreview(c *ui.Context, d *autoValueInputDemo) {
-	locale := c.Locale()
-	ui.Column(c).Width(220).MinWidth(0).AlignItems(ui.Center).Children(func() {
-		c.Key("autovalue-preview")
-		input.AutoValue(c, &d.Value, input.AutoValueOptions{
-			Label:      autoValueInputCopy(locale, "FieldLabel"),
-			AutoValue:  d.autoValue(),
-			BadgeLabel: autoValueInputCopy(locale, "Badge"),
-			SeedText:   "sa-",
-			Icon:       icons.GitBranchPlus(),
-			Monospace:  true,
+func renderAutoValueInputPreview(d *autoValueInputDemo) {
+	c := ui.Current()
+
+	ui.Column().Style(style.Width(220), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+		input.AutoValue(d.Value, input.AutoValueOptions{
+			LabelFunc:      func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
+			AutoValueFunc:  d.autoValue,
+			BadgeLabelFunc: func() string { return autoValueInputCopy(c.Locale(), "Badge") },
+			SeedText:       "sa-",
+			Icon:           icons.GitBranchPlus(),
+			Monospace:      true,
 		})
 	})
 }
 
 func (s *State) autoValueInputDetail() documentDetail {
 	d := &s.AutoValueInputs.Form
-	if s.Browser.ModuleStageOnly {
+	module := s.Browser.ModuleStageOnly
+	if module {
 		d = &s.AutoValueInputs.Module
 	}
 	return documentDetail{
@@ -158,77 +166,76 @@ func (s *State) autoValueInputDetail() documentDetail {
 			{
 				ID:    "usage",
 				Title: autoValueInputCopy(s.locale, "UsageTitle"),
-				Preview: func(c *ui.Context, width float32) {
-					locale := c.Locale()
-					tok := theme.TokensOf(c)
-					stageW := min(float32(420), max(float32(0), width-48))
-					autoVal := d.autoValue()
-					ui.Column(c).Width(stageW).MinWidth(0).Gap(theme.SpaceControl).Children(func() {
-						ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceTight).Children(func() {
-							ui.Box(c).Grow(1).MinWidth(0).Children(func() {
-								c.Key("autovalue-live")
-								input.AutoValue(c, &d.Value, input.AutoValueOptions{
-									Label:        autoValueInputCopy(locale, "FieldLabel"),
-									AutoValue:    autoVal,
-									BadgeLabel:   autoValueInputCopy(locale, "Badge"),
-									SeedText:     "sa-",
-									ResetLabel:   autoValueInputCopy(locale, "ResetLabel"),
-									Icon:         icons.GitBranchPlus(),
-									Appearance:   d.resolvedAppearance(),
-									Monospace:    d.Monospace,
-									Disabled:     d.Disabled,
-									ReadOnly:     d.ReadOnly,
-									Invalid:      d.Invalid,
-									ReduceMotion: d.ReduceMotion,
+				Preview: func(float32) {
+					c := ui.Current()
+
+					tok := theme.TokensOf()
+					inputPreviewColumn(420, module).Style(style.Gap(theme.SpaceControl)).Children(func() {
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceTight)).Children(func() {
+							ui.Box().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+								input.AutoValue(d.Value, input.AutoValueOptions{
+									LabelFunc:        func() string { return autoValueInputCopy(c.Locale(), "FieldLabel") },
+									AutoValueFunc:    d.autoValue,
+									BadgeLabelFunc:   func() string { return autoValueInputCopy(c.Locale(), "Badge") },
+									SeedText:         "sa-",
+									ResetLabelFunc:   func() string { return autoValueInputCopy(c.Locale(), "ResetLabel") },
+									Icon:             icons.GitBranchPlus(),
+									AppearanceFunc:   d.resolvedAppearance,
+									MonospaceFunc:    d.Monospace.Get,
+									DisabledFunc:     d.Disabled.Get,
+									ReadOnlyFunc:     d.ReadOnly.Get,
+									InvalidFunc:      d.Invalid.Get,
+									ReduceMotionFunc: d.ReduceMotion.Get,
 								})
 							})
-							c.Key("autovalue-reroll")
-							button.Button(c, autoValueInputCopy(locale, "Reroll"), button.Options{
+							button.Button(func() string { return autoValueInputCopy(c.Locale(), "Reroll") }, button.Options{
 								Icon: icons.RefreshCw(),
 								Style: button.Style{
-									Variant:      button.Neutral,
-									ReduceMotion: d.ReduceMotion,
+									Variant:          button.Neutral,
+									ReduceMotionFunc: d.ReduceMotion.Get,
 								},
 							}).OnClick(func() {
-								d.AutoIndex++
+								d.AutoIndex.Set(d.AutoIndex.Peek() + 1)
 							})
 						})
 
-						feedback := autoValueInputCopy(locale, "FeedbackAuto", map[string]any{"value": autoVal})
-						if d.Value != "" {
-							feedback = autoValueInputCopy(locale, "FeedbackCustom", map[string]any{"value": d.Value})
-						}
-						tok.Typography.Apply(ui.Text(c, feedback), theme.TextCaption).
-							TextColor(tok.Text.Muted)
+						ui.Text(func() string {
+							if value := d.Value.Get(); value != "" {
+								return autoValueInputCopy(c.Locale(), "FeedbackCustom", map[string]any{"value": value})
+							}
+							return autoValueInputCopy(c.Locale(), "FeedbackAuto", map[string]any{"value": d.autoValue()})
+						}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(func() style.Color { return tok.Get().Text.Muted }))
 					})
 				},
-				Settings: func(c *ui.Context) {
-					locale := c.Locale()
-					ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceTight).Children(func() {
-						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
-							c.Key("autovalue-appearance")
-							segmented.Segmented(c, &d.Appearance, []segmented.SegmentOption{
-								{ID: "outlined", Label: floatInputCopy(locale, "AppearanceOutlined")},
-								{ID: "filled", Label: floatInputCopy(locale, "AppearanceFilled")},
-								{ID: "underlined", Label: floatInputCopy(locale, "AppearanceUnderlined")},
+				Settings: func() {
+					c := ui.Current()
+
+					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).Children(func() {
+						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
+							segmented.Segmented(d.Appearance, func() []segmented.SegmentOption {
+								return []segmented.SegmentOption{
+									{ID: "outlined", Label: floatInputCopy(c.Locale(), "AppearanceOutlined")},
+									{ID: "filled", Label: floatInputCopy(c.Locale(), "AppearanceFilled")},
+									{ID: "underlined", Label: floatInputCopy(c.Locale(), "AppearanceUnderlined")},
+								}
 							}, segmented.Options{
-								Label:        floatInputCopy(locale, "AppearanceLabel"),
-								Size:         button.Small,
-								ReduceMotion: d.ReduceMotion,
+								LabelFunc:        func() string { return floatInputCopy(c.Locale(), "AppearanceLabel") },
+								Size:             button.Small,
+								ReduceMotionFunc: d.ReduceMotion.Get,
 							})
 						})
-						ui.Row(c).Wrap().AlignItems(ui.Center).Gap(16).Children(func() {
-							checkbox.Checkbox(c, &d.Monospace, checkbox.Options{Label: autoValueInputCopy(locale, "OptMonospace")})
-							checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: floatInputCopy(locale, "OptDisabled")})
-							checkbox.Checkbox(c, &d.ReadOnly, checkbox.Options{Label: floatInputCopy(locale, "OptReadOnly")})
-							checkbox.Checkbox(c, &d.Invalid, checkbox.Options{Label: floatInputCopy(locale, "OptInvalid")})
-							checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: floatInputCopy(locale, "OptReduced")})
+						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
+							checkbox.Checkbox(d.Monospace, checkbox.Options{LabelFunc: func() string { return autoValueInputCopy(c.Locale(), "OptMonospace") }})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptDisabled") }})
+							checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReadOnly") }})
+							checkbox.Checkbox(d.Invalid, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReduced") }})
 						})
 					})
 				},
 			},
 		},
-		Code: d.source(s.locale),
+		BuildCode: func() string { return d.source(s.locale) },
 	}
 }
 
@@ -249,8 +256,8 @@ func autoValueInputCatalogEntry() CatalogEntry {
 		Measure:          MeasureReading,
 		LivePreview:      true,
 		frame:            scrollFrame,
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.autoValueInputDetail(), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.autoValueInputDetail(), size.ContentWidth)
 		},
 		sections: func(s *State) documentDetail { return s.autoValueInputDetail() },
 	}

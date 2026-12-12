@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -17,8 +18,8 @@ import (
 var dividerIDs = []string{"divider-single", "divider-double", "divider-filled", "divider-content", "divider-notice", "divider-inset-action"}
 
 type dividerDemo struct {
-	Align    string
-	Expanded bool
+	Align    *ui.Signal[string]
+	Expanded *ui.Signal[bool]
 	code     exampleCodeCache[dividerCodeKey]
 }
 
@@ -36,10 +37,26 @@ func (f *dividerFamily) demo(index int, preview, module bool) *dividerDemo {
 	} else if module {
 		d = &f.Modules[index]
 	}
-	if index == 5 && d.Align == "" {
-		d.Align = "start"
-	}
+	d.init(index)
 	return d
+}
+
+func (d *dividerDemo) init(index int) {
+	if d.Align != nil {
+		return
+	}
+	align := "center"
+	if index == 5 {
+		align = "start"
+	}
+	d.Align = ui.NewSignal(align)
+	d.Expanded = ui.NewSignal(false)
+}
+
+func (d *dividerDemo) toggle() { d.Expanded.Set(!d.Expanded.Peek()) }
+
+func (d *dividerDemo) alignment() ui.Reader[divider.Alignment] {
+	return ui.NewMemo(func() divider.Alignment { return dividerAlign(d.Align.Get()) })
 }
 
 func dividerCopy(locale, key string) string { return galleryText(locale, "divider"+key) }
@@ -65,93 +82,98 @@ func dividerVariant(index int) divider.Variant {
 	return divider.Single
 }
 
-func renderDivider(c *ui.Context, index int, d *dividerDemo, preview bool) {
-	locale := c.Locale()
-	ui.Column(c).FillWidth().MaxWidth(640).MinWidth(0).Gap(16).Children(func() {
-		activity := func(key, text string) {
-			c.Key(key)
-			ui.Text(c, dividerCopy(locale, text)).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().Text).LineHeight(1.6)
+func renderDivider(index int, d *dividerDemo, preview bool) {
+	locale := ui.Current().Locale()
+	tokens := theme.TokensOf()
+	body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
+	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(640), style.MinWidth(0), style.Gap(16)).Children(func() {
+		activity := func(text string) {
+			ui.Text(dividerCopy(locale, text)).Style(body, style.TextColor(style.Palette.Text), style.LineHeight(1.6))
 		}
 		if index >= 4 {
-			activity("before", "EventBefore")
-			c.Key("event")
-			divider.Divider(c, dividerEventOptions(c, d, index == 5))
-			if index == 4 && d.Expanded {
-				c.Key("summary")
-				ui.Text(c, dividerCopy(locale, "Summary")).FontSize(theme.TokensOf(c).Typography.Body).
-					TextColor(c.Theme().TextMuted).LineHeight(1.7)
+			activity("EventBefore")
+			divider.Divider(dividerEventOptions(d, index == 5))
+			if index == 4 {
+				ui.Show(d.Expanded, func() {
+					ui.Text(dividerCopy(locale, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
+				})
 			}
 			if !preview {
-				activity("after", "EventAfter")
+				activity("EventAfter")
 			}
 			return
 		}
+		align := d.alignment()
 		if index == 3 {
-			if d.Expanded {
-				activity("earlier", "Earlier")
-			}
-			c.Key("history")
-			divider.Divider(c, divider.Options{Align: dividerAlign(d.Align), Content: func() {
-				label, icon := "ShowEarlier", icons.ChevronUp()
-				if d.Expanded {
-					label, icon = "HideEarlier", icons.ChevronDown()
+			ui.Show(d.Expanded, func() { activity("Earlier") })
+			divider.Divider(divider.Options{AlignReader: align, Content: func() {
+				label := func() string {
+					if d.Expanded.Get() {
+						return dividerCopy(locale, "HideEarlier")
+					}
+					return dividerCopy(locale, "ShowEarlier")
 				}
-				button.Button(c, dividerCopy(locale, label), button.Options{
-					Icon: icon, Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				}).Expanded(d.Expanded).OnClick(func() { d.Expanded = !d.Expanded })
+				button.Button(label, button.Options{
+					IconFunc: func() *ui.SVG {
+						if d.Expanded.Get() {
+							return icons.ChevronDown()
+						}
+						return icons.ChevronUp()
+					},
+					Style: button.Style{Size: button.Small, Variant: button.Quiet},
+				}).Expanded(d.Expanded).OnClick(d.toggle)
 			}})
-			activity("latest", "Latest")
+			activity("Latest")
 			if !preview {
-				c.Key("unread")
-				divider.Divider(c, divider.Options{Align: dividerAlign(d.Align), Content: func() {
-					tag.Tag(c, dividerCopy(locale, "Unread"), tag.Options{Tone: tag.TagNeutral, Borderless: true})
+				divider.Divider(divider.Options{AlignReader: align, Content: func() {
+					tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: tag.TagNeutral, Borderless: true})
 				}})
-				activity("review", "Review")
+				activity("Review")
 			}
 			return
 		}
-		activity("previous", "Previous")
-		c.Key("date")
-		divider.Divider(c, divider.Options{Variant: dividerVariant(index), Align: dividerAlign(d.Align), Text: dividerCopy(locale, "Today")})
-		activity("latest", "Latest")
+		activity("Previous")
+		divider.Divider(divider.Options{Variant: dividerVariant(index), AlignReader: align, Text: dividerCopy(locale, "Today")})
+		activity("Latest")
 	})
 }
 
 func dividerUsage(index int, d *dividerDemo, locale string) string {
-	return d.code.get(dividerCodeKey{index, d.Align, locale}, func() string {
-		align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align)]
+	d.init(index)
+	return d.code.get(dividerCodeKey{index, d.Align.Get(), locale}, func() string {
+		align := map[divider.Alignment]string{divider.Start: "Start", divider.Center: "Center", divider.End: "End"}[dividerAlign(d.Align.Get())]
 		if index >= 4 {
 			return dividerEventUsage(index, locale, align)
 		}
 		if index == 3 {
-			return fmt.Sprintf(`// Retain model.Expanded on the window model.
-if model.Expanded {
-    ui.Text(c, %q)
-}
-c.Key("history")
-divider.Divider(c, divider.Options{
+			return fmt.Sprintf(`// Keep model.Expanded as a *ui.Signal[bool] for this window.
+ui.Show(model.Expanded, func() { ui.Text(%q) })
+divider.Divider(divider.Options{
     Align: divider.%s,
     Content: func() {
-        label, icon := %q, icons.ChevronUp()
-        if model.Expanded {
-            label, icon = %q, icons.ChevronDown()
+        label := func() string {
+            if !model.Expanded.Get() { return %q }
+            return %q
         }
-        button.Button(c, label, button.Options{
-            Icon: icon,
+        button.Button(label, button.Options{
+            IconFunc: func() *ui.SVG {
+                if model.Expanded.Get() { return icons.ChevronDown() }
+                return icons.ChevronUp()
+            },
             Style: button.Style{Size: button.Small, Variant: button.Quiet},
-        }).Expanded(model.Expanded).OnClick(func() { model.Expanded = !model.Expanded })
+        }).Expanded(model.Expanded).OnClick(func() { model.Expanded.Set(!model.Expanded.Peek()) })
     },
 })
 
-divider.Divider(c.Key("unread"), divider.Options{
+divider.Divider(divider.Options{
     Align: divider.%s,
     Content: func() {
-        tag.Tag(c, %q, tag.Options{Tone: tag.TagNeutral, Borderless: true})
+        tag.Tag(%q, tag.Options{Tone: tag.TagNeutral, Borderless: true})
     },
 })`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread"))
 		}
 		variant := []string{"Single", "Double", "Filled"}[index]
-		return fmt.Sprintf(`divider.Divider(c, divider.Options{
+		return fmt.Sprintf(`divider.Divider(divider.Options{
     Variant: divider.%s,
     Align: divider.%s,
     Text: %q,
@@ -165,21 +187,19 @@ func (s *State) dividerSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: dividerCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				renderDivider(c, index, d, false)
+			Preview: func(_ float32) {
+				renderDivider(index, d, false)
 			},
-			Settings: func(c *ui.Context) {
-				if d.Align == "" {
-					d.Align = "center"
-				}
-				segmented.Segmented(c, &d.Align, []segmented.SegmentOption{
+			Settings: func() {
+				c := ui.Current()
+				segmented.Segmented(d.Align, []segmented.SegmentOption{
 					{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
 					{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
 					{ID: "end", Label: dividerCopy(c.Locale(), "End")},
-				}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).AlignSelf(ui.Start)
+				}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).Style(style.AlignSelf(style.Start))
 			},
 		}},
-		Code: dividerUsage(index, d, s.locale),
+		BuildCode: func() string { return dividerUsage(index, d, s.locale) },
 	}
 }
 
@@ -193,8 +213,8 @@ func dividerCatalogEntry(index int) CatalogEntry {
 		Topic: "divider", Guide: "divider",
 		sourceFile: "divider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
 		sections: func(s *State) documentDetail { return s.dividerSections(index) },
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.dividerSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.dividerSections(index), d.ContentWidth)
 		},
 	}
 }

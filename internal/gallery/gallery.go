@@ -2,22 +2,22 @@
 package gallery
 
 import (
-	"fmt"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
 
-	// State holds only this window's local demonstration state.
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+// State holds the demonstration data for one gallery window.
 type State struct {
+	window         *galleryWindow
 	Composers      composerFamily
 	ModelSelectors modelSelectorFamily
 	QuotaPools     quotaPoolFamily
@@ -97,7 +97,7 @@ type State struct {
 	Disabled, Busy, Reduced  bool
 	Count                    int
 	Last                     string
-	Scroll                   []ui.ScrollState
+	Scroll                   []*ui.ScrollState
 	sidebarForms             *sidebarDemo
 	projectNavigation        projectNavigationExamples
 	ButtonFamily             buttonFamilyDemo
@@ -114,6 +114,7 @@ type State struct {
 	TaskChecklist            taskChecklistFamily
 	toolCall                 toolCallDemo
 	toolCallModule           *toolCallDemo
+	storyVisible             *ui.Signal[bool]
 	settingsPrimitives       settingsPrimitivesDemo
 	moduleSettingsPrimitives settingsPrimitivesDemo
 	appearanceSettings       appearance.SettingsState
@@ -204,7 +205,7 @@ type State struct {
 	Selects                  selectFamily
 	Switches                 switchFamily
 	Checkboxes               checkboxFamily
-	NavScroll                ui.ScrollState
+	NavScroll                *ui.ScrollState
 
 	CompactDescriptions compactDescriptionsFamily
 	Shortcuts           shortcutFamily
@@ -249,7 +250,8 @@ func New() *State {
 		AITodo:          todoDemo{completed: 1},
 		AITodoModule:    todoDemo{completed: 1},
 		AITodoPreview:   todoDemo{completed: 1},
-		Scroll:          make([]ui.ScrollState, len(pageNames)),
+		Scroll:          make([]*ui.ScrollState, len(pageNames)),
+		NavScroll:       ui.NewScrollState(),
 		zoom:            1,
 		readingWidth:    "regular",
 	}
@@ -263,6 +265,7 @@ func New() *State {
 	s.LineCharts = newLineChartFamily()
 	s.Sparklines = newSparklineFamily()
 	s.Recorders.open = availableMicrophone()
+	s.Browser.init()
 	return s
 }
 
@@ -271,6 +274,13 @@ func (s *State) AdoptAppearance(a *theme.Appearance) {
 	if a == nil {
 		return
 	}
+	s.applyAppearance(a)
+	s.settingsChanged()
+}
+
+// applyAppearance also runs before binding a window, when there are no
+// readers to notify and a previous window may still be retiring.
+func (s *State) applyAppearance(a *theme.Appearance) {
 	if a.Options.Typography.UIFont == "" && s.fontFamily != "" {
 		a.Theme.Font = s.fontFamily
 	}
@@ -295,13 +305,12 @@ func init() { pageNames = legacyPageNames() }
 // PageCount reports discoverable examples; retired numeric slots are not examples.
 func PageCount() int { return len(catalogEntries) }
 
-func action(c *ui.Context, key, label string, o button.Style, fn func()) {
-	c.Key(key)
-	button.StyleButton(c, ui.Button(c, label), o).OnClick(fn)
+func action(key, label string, o button.Style, fn func()) {
+	button.Button(label, button.Options{Style: o}).Key(key).OnClick(fn)
 }
 
-func text(c *ui.Context, s string, size float32, color ui.Color) {
-	ui.Text(c, s).FontSize(size).TextColor(color).LineHeight(1.55)
+func text(s string, size float32, color style.Color) {
+	ui.Text(s).Style(style.FontSize(size), style.TextColor(color), style.LineHeight(1.55))
 }
 
 var catalogCategoryKeys = map[string]string{
@@ -323,130 +332,4 @@ func catalogCategoryLabel(locale, category string) string {
 		return galleryText(locale, key)
 	}
 	return category
-}
-
-func (s *State) fallbackCategorySelect(c *ui.Context) {
-	locale := c.Locale()
-	identities := append([]string{"全部分类"}, catalogCategories...)
-	if s.Category == "" {
-		s.Category = "全部分类"
-	}
-	options := make([]string, len(identities))
-	label := catalogCategoryLabel(locale, "全部分类")
-	for i, cat := range identities {
-		options[i] = catalogCategoryLabel(locale, cat)
-		if s.Category == cat {
-			label = options[i]
-		}
-	}
-	ui.Select(c, &label, options).Label(galleryText(locale, "shellCategoryFilter")).FillWidth().OnChange(func() {
-		for i, opt := range options {
-			if label == opt {
-				s.Category = identities[i]
-				return
-			}
-		}
-	})
-}
-
-// componentView builds the non-browser fallback shell.
-func (s *State) componentView(c *ui.Context) {
-	t := c.Theme()
-	p := theme.TokensOf(c)
-	locale := c.Locale()
-	width, _ := c.Size()
-	narrow := width < 720
-	ui.Column(c).Fill().Background(t.Background).Children(func() {
-		layout := ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-		if narrow {
-			layout.Column()
-		}
-		layout.Children(func() {
-			nav := ui.Scroll(c).TrackScroll(&s.NavScroll).Padding(24, 20).Gap(12)
-			if narrow {
-				nav.Row().Wrap().Padding(12, 20)
-			} else {
-				nav.Width(208).HeightPercent(100).BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(.5))
-			}
-			nav.Children(func() {
-				if narrow {
-					entries := Catalog()
-					labels := make([]string, len(entries))
-					for i, entry := range entries {
-						labels[i] = catalogLabel(entry, entry.Name)
-					}
-					current := catalogEntry(s.Page)
-					label := catalogLabel(current, current.Name)
-					ui.Select(c, &label, labels).Label(galleryText(locale, "shellDirectory")).FillWidth().OnChange(func() {
-						s.Recorders.stopMicrophones()
-						for i, n := range labels {
-							if n == label {
-								s.Page = entries[i].Index
-							}
-						}
-					})
-					return
-				}
-				if !narrow {
-					text(c, galleryText(locale, "shellDirectory"), 12, p.Text.Tertiary)
-				}
-				input.StyleInput(c, ui.TextInput(c, &s.Query)).Label(galleryText(locale, "shellSearchLabel")).FillWidth()
-				s.fallbackCategorySelect(c)
-				for _, entry := range searchCatalogView(s.Query, s.Category) {
-					i := entry.Index
-					v := button.Quiet
-					if i == s.Page {
-						v = button.Neutral
-					}
-					c.Key(fmt.Sprint("nav", i))
-					button.StyleButton(c, ui.Button(c, catalogLabel(entry, entry.Name)), button.Style{Variant: v}).
-						FillWidth().Justify(ui.Start).OnClick(func() { s.Recorders.stopMicrophones(); s.Page = i })
-				}
-			})
-			pad := float32(32)
-			if narrow {
-				pad = 20
-			}
-			viewportWidth := width
-			if !narrow {
-				viewportWidth -= 208
-			}
-			viewportWidth = componentViewportWidth(s.Page, viewportWidth, pad)
-			s.componentBody(c, viewportWidth, pad, narrow)
-		})
-	})
-}
-
-// componentBody renders an interactive example under its configured frame.
-func (s *State) componentBody(c *ui.Context, viewportWidth, pad float32, narrow bool) {
-	entry := catalogEntry(s.Page)
-	size := demoSize{max(float32(0), viewportWidth-2*pad), pad, narrow}
-	c.Key(fmt.Sprint("page", s.Page))
-	var container ui.Element
-	if entry.frame == scrollFrame {
-		container = ui.Scroll(c).TrackScroll(&s.Scroll[s.Page]).Grow(1).MinWidth(0).Padding(pad).Gap(28)
-	} else {
-		container = ui.Column(c).Grow(1).MinWidth(0).MinHeight(0)
-	}
-	container.MaxWidth(viewportWidth).Children(func() {
-		if entry.frame == insetFrame {
-			ui.Column(c).Fill().Padding(pad).Children(func() { entry.render(s, c, size) })
-			return
-		}
-		entry.render(s, c, size)
-		if entry.frame == scrollFrame {
-			text(c, galleryText(c.Locale(), "shellFallbackFooter"), 12, theme.TokensOf(c).Text.Tertiary)
-		}
-	})
-}
-
-func (s *State) foundation(c *ui.Context) {
-	width, _ := c.Size()
-	for _, section := range s.designFoundationSections() {
-		c.Key(section.ID)
-		ui.Column(c).FillWidth().Gap(theme.SpaceControl).Children(func() {
-			ui.Text(c, section.Title).FontSize(theme.TokensOf(c).Typography.Section).FontWeight(600)
-			section.Body(c, width)
-		})
-	}
 }

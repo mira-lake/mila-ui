@@ -2,9 +2,9 @@ package gallery
 
 import (
 	"fmt"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
-	"strings"
 )
 
 func treeSelectChoices(language string) []picker.TreeSelectNode {
@@ -23,21 +23,30 @@ func treeSelectChoices(language string) []picker.TreeSelectNode {
 		{ID: "shared", Label: text("treeSelectShared"), Selectable: true},
 	}
 }
-func treeSelectOptions(d *selectDemo, language string) picker.TreeSelectOptions {
-	o := picker.TreeSelectOptions{Label: galleryText(language, "treeSelectLabel"), Placeholder: galleryText(language, "treeSelectPlaceholder"), Clearable: true, Disabled: d.Disabled, Loading: d.Loading}
-	if d.Failed {
-		o.Error = galleryText(language, "selectFailure")
+func treeSelectOptions(d *selectDemo) picker.TreeSelectOptions {
+	c := ui.Current()
+	return picker.TreeSelectOptions{
+		LabelFunc: pickerText("treeSelectLabel"), PlaceholderFunc: pickerText("treeSelectPlaceholder"), Clearable: true,
+		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
+		ErrorFunc: func() string { return d.failure(c.Locale()) },
 	}
-	return o
 }
-func renderTreeSelect(c *ui.Context, d *selectDemo) {
-	picker.TreeSelect(c, &d.Single, &d.Tree, treeSelectChoices(c.Locale()), treeSelectOptions(d, c.Locale()))
+
+func renderTreeSelect(d *selectDemo) {
+	c := ui.Current()
+	picker.TreeSelect(d.Single, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, treeSelectOptions(d))
 }
-func treeSelectCode(d *selectDemo, language string) string {
-	o := treeSelectOptions(d, language)
+
+func renderTreeMultiSelect(index int, d *selectDemo) {
+	c := ui.Current()
+	picker.TreeMultiSelect(d.Multiple, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, picker.TreeMultiSelectOptions{
+		TreeSelectOptions: treeSelectOptions(d), Cascade: index == 10,
+	})
+}
+
+func treeSelectSource(d *selectDemo, language string) string {
 	nodes := treeSelectChoices(language)
-	return fmt.Sprintf(`// Retain model.SelectedID and model.Tree (picker.TreeSelectState) outside the view.
-// Only explicitly Selectable nodes confirm; category labels disclose.
+	return fmt.Sprintf(`var tree picker.TreeSelectState
 nodes := []picker.TreeSelectNode{
     {ID: "resources", Label: %q, Children: []picker.TreeSelectNode{
         {ID: "design", Label: %q, Children: []picker.TreeSelectNode{
@@ -51,25 +60,25 @@ nodes := []picker.TreeSelectNode{
     }},
     {ID: "shared", Label: %q, Selectable: true},
 }
-c.Key("resource")
-picker.TreeSelect(c, &model.SelectedID, &model.Tree, nodes, picker.TreeSelectOptions{
+options := picker.TreeSelectOptions{
     Label: %q, Placeholder: %q, Clearable: true,
     Disabled: %t, Loading: %t, Error: %q,
-})`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, o.Label, o.Placeholder, o.Disabled, o.Loading, o.Error)
+}
+`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, galleryText(language, "treeSelectLabel"), galleryText(language, "treeSelectPlaceholder"), d.Disabled.Get(), d.Loading.Get(), d.failure(language))
 }
 
-func renderTreeMultiSelect(c *ui.Context, index int, d *selectDemo) {
-	picker.TreeMultiSelect(c, &d.Multiple, &d.Tree, treeSelectChoices(c.Locale()), picker.TreeMultiSelectOptions{
-		TreeSelectOptions: treeSelectOptions(d, c.Locale()), Cascade: index == 10,
-	})
+func treeSelectCode(d *selectDemo, language string) string {
+	return treeSelectSource(d, language) + `// Category labels disclose. Only selectable nodes confirm.
+selected := ui.NewSignal("")
+picker.TreeSelect(selected, &tree, nodes, options)`
 }
+
 func treeMultiSelectCode(index int, d *selectDemo, language string) string {
-	code := treeSelectCode(d, language)
-	code = strings.Replace(code, "model.SelectedID and model.Tree", "model.SelectedIDs ([]string) and model.Tree", 1)
-	code = strings.Replace(code, "// Only explicitly Selectable nodes confirm; category labels disclose.", "// Arrows disclose; checks toggle. Cascade returns enabled selectable leaf IDs.", 1)
-	start := strings.Index(code, "picker.TreeSelect(c,")
-	return code[:start] + fmt.Sprintf(`picker.TreeMultiSelect(c, &model.SelectedIDs, &model.Tree, nodes, picker.TreeMultiSelectOptions{
-    TreeSelectOptions: picker.TreeSelectOptions{Label: %q, Clearable: true, Disabled: %t, Loading: %t, Error: %q},
-    Cascade: %t,
-})`, treeSelectOptions(d, language).Label, d.Disabled, d.Loading, treeSelectOptions(d, language).Error, index == 10)
+	return treeSelectSource(d, language) + fmt.Sprintf(`// Cascade returns enabled selectable leaf IDs.
+selected := ui.NewSignalFunc([]string{"guidelines", "research", "platform", "shared"}, nil)
+tree.SetExpanded("resources", true)
+tree.SetExpanded("design", true)
+picker.TreeMultiSelect(selected, &tree, nodes, picker.TreeMultiSelectOptions{
+    TreeSelectOptions: options, Cascade: %t,
+})`, index == 10)
 }

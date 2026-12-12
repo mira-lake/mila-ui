@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,10 +21,10 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatalf("ProjectNavigation-04 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-	tt := ui.NewTesterWith(s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Collapsed fix/scroll-clip worktree exposes its host node and right-anchored running count badge,
 	// empty chore/sandbox stays visible, and Agent/CLI tags stay hidden at rest (hover-only default).
@@ -44,7 +45,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatalf("workbench control order wrong: headingY=%.1f labBtnY=%.1f nodeSwY=%.1f", debugHeading.Y, labBtn.Bounds.Y, nodeSw.Bounds.Y)
 	}
 	// Toggling ShowWorktreeNodes off hides worktree node badges and updates generated source.
-	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: nodeSw.Bounds.X + nodeSw.Bounds.W/2, Y: nodeSw.Bounds.Y + nodeSw.Bounds.H/2})
 	tt.Frame()
 	if s.NavWorkbench.Form.Prefs.ShowWorktreeNodes() {
 		t.Fatal("ShowWorktreeNodesToggle did not toggle off")
@@ -56,7 +57,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("hiding worktree nodes did not update generated source")
 	}
 	// Restore ShowWorktreeNodes=true for subsequent assertions.
-	tt.ClickAt(nodeSw.Bounds.X+nodeSw.Bounds.W/2, nodeSw.Bounds.Y+nodeSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: nodeSw.Bounds.X + nodeSw.Bounds.W/2, Y: nodeSw.Bounds.Y + nodeSw.Bounds.H/2})
 	tt.Frame()
 	if _, okA := tt.Find("运行类型：Agent"); okA {
 		t.Fatal("Agent runtime tag unexpectedly shown at rest under default RuntimeTagHover mode")
@@ -68,9 +69,9 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	// Single-clicking an expanded worktree containing the selected session collapses it;
 	// after moving the pointer away, its summary count badges must stay visibly rendered.
 	if wtBox, ok := tt.Find("feat/session-nav"); ok {
-		tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+		tt.ClickAt(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
 		tt.Frame()
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
 		tt.Frame()
 		if s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("clicking feat/session-nav did not collapse the worktree")
@@ -98,9 +99,9 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		}
 		// Re-expand via a distinct single click (past the double-click window) for subsequent assertions.
 		tt.Advance(700 * time.Millisecond)
-		tt.ClickAt(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+		tt.ClickAt(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
 		tt.Frame()
-		tt.Move(0, 0)
+		tt.MoveTo(ui.Point{X: 0, Y: 0})
 		tt.Frame()
 		if !s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 			t.Fatal("re-clicking feat/session-nav did not expand the worktree")
@@ -113,19 +114,20 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing feat/session-nav row")
 	}
-	tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
-	openWTBox, okO := tt.Find(navWorkbenchCopy("zh-Hans", "OpenWorktreeAction") + " · feat/session-nav")
-	newWTBox, okN := tt.Find(projectNavigationText("zh-Hans", "new") + " · feat/session-nav")
+	tt.MoveTo(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
+	target := " · " + s.NavWorkbench.Form.Projects[0].Label + " · feat/session-nav"
+	openWTBox, okO := tt.Find(navWorkbenchCopy("zh-Hans", "OpenWorktreeAction") + target)
+	newWTBox, okN := tt.Find(projectNavigationText("zh-Hans", "new") + target)
 	if !okO || !okN || !(openWTBox.X < newWTBox.X) {
 		t.Fatalf("worktree tail order wrong (want open < new): open=%v(%+v) new=%v(%+v)", okO, openWTBox, okN, newWTBox)
 	}
-	tt.ClickAt(openWTBox.X+openWTBox.W/2, openWTBox.Y+openWTBox.H/2)
+	tt.ClickAt(ui.Point{X: openWTBox.X + openWTBox.W/2, Y: openWTBox.Y + openWTBox.H/2})
 	tt.Frame()
 	if s.NavWorkbench.Form.SelectedID != "wb-wt-mila-nav" || !s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded {
 		t.Fatalf("worktree tail open action failed or collapsed row: sel=%q exp=%v",
 			s.NavWorkbench.Form.SelectedID, s.NavWorkbench.Form.Projects[0].Worktrees[1].Expanded)
 	}
-	tt.Move(0, 0)
+	tt.MoveTo(ui.Point{X: 0, Y: 0})
 
 	// Toggle "Always show runtime tags" on -> Agent/CLI appear continuously;
 	// toggle "Show runtime tags" off -> suppressed completely.
@@ -133,7 +135,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing AlwaysShowRuntimeToggle switch")
 	}
-	tt.ClickAt(alwaysSw.Bounds.X+alwaysSw.Bounds.W/2, alwaysSw.Bounds.Y+alwaysSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: alwaysSw.Bounds.X + alwaysSw.Bounds.W/2, Y: alwaysSw.Bounds.Y + alwaysSw.Bounds.H/2})
 	tt.Frame()
 	if _, okA := tt.Find("运行类型：Agent"); !okA {
 		t.Fatal("AlwaysShowRuntimeToggle did not pin Agent tag visible")
@@ -145,7 +147,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ShowRuntimeTagToggle switch")
 	}
-	tt.ClickAt(showTagSw.Bounds.X+showTagSw.Bounds.W/2, showTagSw.Bounds.Y+showTagSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: showTagSw.Bounds.X + showTagSw.Bounds.W/2, Y: showTagSw.Bounds.Y + showTagSw.Bounds.H/2})
 	tt.Frame()
 	if _, okA := tt.Find("运行类型：Agent"); okA {
 		t.Fatal("ShowRuntimeTagToggle=false did not hide Agent tag")
@@ -154,8 +156,8 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("ShowRuntimeTagToggle=false did not hide CLI tag")
 	}
 	// Restore ShowRuntimeTag=true, Always=false for subsequent action tests.
-	tt.ClickAt(showTagSw.Bounds.X+showTagSw.Bounds.W/2, showTagSw.Bounds.Y+showTagSw.Bounds.H/2)
-	tt.ClickAt(alwaysSw.Bounds.X+alwaysSw.Bounds.W/2, alwaysSw.Bounds.Y+alwaysSw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: showTagSw.Bounds.X + showTagSw.Bounds.W/2, Y: showTagSw.Bounds.Y + showTagSw.Bounds.H/2})
+	tt.ClickAt(ui.Point{X: alwaysSw.Bounds.X + alwaysSw.Bounds.W/2, Y: alwaysSw.Bounds.Y + alwaysSw.Bounds.H/2})
 	tt.Frame()
 
 	// Atomic worktree + session creation adds a new worktree and selects its running session.
@@ -164,7 +166,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("missing ActNewWorktreeSession button")
 	}
 	beforeWTs := len(s.NavWorkbench.Form.Projects[0].Worktrees)
-	tt.ClickAt(wtBtn.Bounds.X+wtBtn.Bounds.W/2, wtBtn.Bounds.Y+wtBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: wtBtn.Bounds.X + wtBtn.Bounds.W/2, Y: wtBtn.Bounds.Y + wtBtn.Bounds.H/2})
 	tt.Frame()
 	if got := len(s.NavWorkbench.Form.Projects[0].Worktrees); got != beforeWTs+1 {
 		t.Fatalf("worktrees after atomic create = %d, want %d", got, beforeWTs+1)
@@ -179,7 +181,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 		t.Fatal("missing ActBatchThree button")
 	}
 	beforeMain := len(s.NavWorkbench.Form.Projects[0].Worktrees[0].Sessions)
-	tt.ClickAt(batchBtn.Bounds.X+batchBtn.Bounds.W/2, batchBtn.Bounds.Y+batchBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: batchBtn.Bounds.X + batchBtn.Bounds.W/2, Y: batchBtn.Bounds.Y + batchBtn.Bounds.H/2})
 	tt.Frame()
 	if len(s.NavWorkbench.Form.Projects[0].Worktrees) != beforeWTs+2 || len(s.NavWorkbench.Form.Projects[0].Worktrees[0].Sessions) != beforeMain+1 {
 		t.Fatal("batch +3 did not populate new worktree and main session")
@@ -190,7 +192,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ActToggleHibernate button")
 	}
-	tt.ClickAt(hibBtn.Bounds.X+hibBtn.Bounds.W/2, hibBtn.Bounds.Y+hibBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: hibBtn.Bounds.X + hibBtn.Bounds.W/2, Y: hibBtn.Bounds.Y + hibBtn.Bounds.H/2})
 	tt.Frame()
 	lastWT := s.NavWorkbench.Form.Projects[0].Worktrees[len(s.NavWorkbench.Form.Projects[0].Worktrees)-1]
 	if lastWT.Sessions[0].Status.Tone != status.SessionHibernated {
@@ -202,7 +204,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ActRemoveWorktree button")
 	}
-	tt.ClickAt(remWTBtn.Bounds.X+remWTBtn.Bounds.W/2, remWTBtn.Bounds.Y+remWTBtn.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: remWTBtn.Bounds.X + remWTBtn.Bounds.W/2, Y: remWTBtn.Bounds.Y + remWTBtn.Bounds.H/2})
 	tt.Frame()
 	if len(s.NavWorkbench.Form.Projects[0].Worktrees) != beforeWTs+1 {
 		t.Fatal("remove worktree did not remove the selected standalone worktree")
@@ -213,7 +215,7 @@ func TestProjectNavigationWorkbenchRegistrationAndActions(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ShowWorktrees switch")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
 	if s.NavWorkbench.Form.Prefs.ShowWorktrees() || s.NavWorkbench.Module.initialized {
 		t.Fatal("ShowWorktrees switch leaked out of ProjectNavigation-04 detail state")
@@ -248,7 +250,8 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		s.ComponentsOnly = true
 		s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: m.mode}))
 		s.RestoreBrowserLocation("#components/ProjectNavigation-04")
-		tt := ui.NewTesterWith(s.View, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		var post func(func())
+		tt := newGalleryTester(t, func() { post = ui.Current().Post; s.View() }, 1280, 1900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Advance(300 * time.Millisecond)
 
 		capture := func(suffix string) {
@@ -266,66 +269,67 @@ func TestProjectNavigationWorkbenchEvidence(t *testing.T) {
 		// Capture Shortcut A (1..9 jump spotlight) and Shortcut B (worktree perspective spotlight)
 		// across Light, Dark, and OLED Pure Black.
 		if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
-			tt.ClickAt(jumpBtn.Bounds.X+jumpBtn.Bounds.W/2, jumpBtn.Bounds.Y+jumpBtn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: jumpBtn.Bounds.X + jumpBtn.Bounds.W/2, Y: jumpBtn.Bounds.Y + jumpBtn.Bounds.H/2})
 			tt.Advance(200 * time.Millisecond)
 			capture("jump-spotlight")
 		}
 		if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
-			tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
 			tt.Advance(200 * time.Millisecond)
 			capture("wt-spotlight")
-			tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
 			tt.Advance(200 * time.Millisecond)
 		}
 
 		if m.mode == theme.AppearanceDark {
 			// Capture hovered CLI row (0 workers) vs Agent row (3 workers) to verify Slot 3 vertical alignment!
 			if cliBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessCLI")); ok {
-				tt.Move(cliBox.X+cliBox.W/2, cliBox.Y+cliBox.H/2)
+				tt.MoveTo(ui.Point{X: cliBox.X + cliBox.W/2, Y: cliBox.Y + cliBox.H/2})
 				tt.Advance(200 * time.Millisecond)
 				capture("hover-cli")
 			}
 			// Capture hovered worktree tail ([Open workspace] [+]) and hovered session ([Agent] reveal).
 			if wtBox, ok := tt.Find("feat/session-nav"); ok {
-				tt.Move(wtBox.X+wtBox.W/2, wtBox.Y+wtBox.H/2)
+				tt.MoveTo(ui.Point{X: wtBox.X + wtBox.W/2, Y: wtBox.Y + wtBox.H/2})
 				tt.Advance(200 * time.Millisecond)
 				capture("hover-wt")
 			}
 			if sBox, ok := tt.Find(navWorkbenchCopy("zh-Hans", "SessRouting")); ok {
-				tt.Move(sBox.X+sBox.W/2, sBox.Y+sBox.H/2)
+				tt.MoveTo(ui.Point{X: sBox.X + sBox.W/2, Y: sBox.Y + sBox.H/2})
 				tt.Advance(200 * time.Millisecond)
 				capture("hover-session")
 			}
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			// Capture 0% pure monochrome pill badges (status dots keep full semantic color).
-			s.NavWorkbench.Form.BadgeTint = theme.TintPercent(0)
+			post(func() { s.NavWorkbench.Form.BadgeTint.Set(theme.TintPercent(0)) })
 			tt.Frame()
 			capture("monochrome")
-			s.NavWorkbench.Form.BadgeTint = theme.TintPercent(60)
+			post(func() { s.NavWorkbench.Form.BadgeTint.Set(theme.TintPercent(60)) })
 			tt.Frame()
 			// Stress-test heavy concurrency (+ Batch create 3) under BOTH spotlight shortcuts!
 			if batchBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActBatchThree")); ok {
-				tt.ClickAt(batchBtn.Bounds.X+batchBtn.Bounds.W/2, batchBtn.Bounds.Y+batchBtn.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: batchBtn.Bounds.X + batchBtn.Bounds.W/2, Y: batchBtn.Bounds.Y + batchBtn.Bounds.H/2})
 				tt.Advance(300 * time.Millisecond)
 				if jumpBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateJump")); ok {
-					tt.ClickAt(jumpBtn.Bounds.X+jumpBtn.Bounds.W/2, jumpBtn.Bounds.Y+jumpBtn.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: jumpBtn.Bounds.X + jumpBtn.Bounds.W/2, Y: jumpBtn.Bounds.Y + jumpBtn.Bounds.H/2})
 					tt.Advance(200 * time.Millisecond)
 					capture("batch-jump-spotlight")
 				}
 				if wtPeekBtn, ok := tt.AccessByRole(ui.RoleButton, navWorkbenchCopy("zh-Hans", "ActSimulateWorktreePeek")); ok {
-					tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
 					tt.Advance(200 * time.Millisecond)
 					capture("batch-wt-spotlight")
-					tt.ClickAt(wtPeekBtn.Bounds.X+wtPeekBtn.Bounds.W/2, wtPeekBtn.Bounds.Y+wtPeekBtn.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: wtPeekBtn.Bounds.X + wtPeekBtn.Bounds.W/2, Y: wtPeekBtn.Bounds.Y + wtPeekBtn.Bounds.H/2})
 					tt.Advance(200 * time.Millisecond)
 				}
 			}
 			if sw, ok := tt.AccessByRole(ui.RoleSwitch, navWorkbenchCopy("zh-Hans", "ShowWorktreesToggle")); ok {
-				tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+				tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 				tt.Advance(300 * time.Millisecond)
 				capture("flattened")
 			}
 		}
+		tt.Close()
 		s.Close()
 	}
 }
@@ -348,5 +352,182 @@ func TestProjectNavigationWorkbenchCompactMetricsPreserved(t *testing.T) {
 	sampleEN, _ := hoverDemo.ensureSample("en")
 	if gitVal := sampleEN.values["git"]; !strings.Contains(gitVal, "4 files") {
 		t.Fatalf("en hover card git summary = %q, want 4 files", gitVal)
+	}
+}
+
+func TestProjectNavigationWorkbenchKeepsDeadlinesAndReleasesOverlays(t *testing.T) {
+	var d navWorkbenchDemo
+	t.Cleanup(d.close)
+	shown := ui.NewSignal(true)
+	var post func(func())
+	tt := newGalleryTester(t, func() {
+		post = ui.Current().Post
+		ui.Show(shown, func() { renderNavWorkbenchPane(&d, nil, false) })
+	}, 960, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	const locale = "zh-Hans"
+	move := func(key string) {
+		t.Helper()
+		r, ok := tt.Find(navWorkbenchCopy(locale, key))
+		if !ok {
+			t.Fatalf("missing session %s", key)
+		}
+		tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
+	}
+	move("SessRouting")
+	hoverDue, ok := tt.NextTimer()
+	if !ok {
+		t.Fatal("no hover dwell")
+	}
+	tt.Advance(200 * time.Millisecond)
+	post(func() { d.Projects[1].Worktrees[0].Sessions[0].Status.Unread = true; d.Filter.Invalidate() })
+	tt.Advance(0)
+	remaining, ok := tt.NextTimer()
+	if !ok || remaining != hoverDue-200*time.Millisecond-2*projectTestFrame {
+		t.Fatalf("dwell changed after update: before=%v after=%v", hoverDue, remaining)
+	}
+	tt.Advance(remaining - projectTestFrame - time.Millisecond)
+	if d.HoverScope.IsOpen() {
+		t.Fatal("session card opened before the dwell deadline")
+	}
+	tt.Advance(time.Millisecond)
+	if d.HoverScope.ActiveID() != "wb-sess-routing" {
+		t.Fatalf("unrelated project update restarted dwell: %q", d.HoverScope.ActiveID())
+	}
+	post(func() { d.Filter.SearchQuery = "滚动裁剪"; d.Filter.Invalidate() })
+	tt.Frame()
+	if d.HoverScope.IsOpen() {
+		t.Fatal("filtered session retained its overlay")
+	}
+	post(d.Filter.ClearSearch)
+	tt.Frame()
+	move("SessAudit")
+	if err := tt.Click(projectNavigationText(locale, "archive") + " · " + navWorkbenchCopy(locale, "SessAudit")); err != nil {
+		t.Fatal(err)
+	}
+	tt.MoveTo(ui.Point{X: 910, Y: 610})
+	tt.Advance(time.Second)
+	post(func() { d.Projects[1].Worktrees[0].Sessions[0].Status.Unread = false; d.Filter.Invalidate() })
+	tt.Advance(0)
+	// Click, MoveTo and the three advances end with a tester frame each.
+	tt.Advance(1499*time.Millisecond - 5*projectTestFrame)
+	if d.Archived["wb-sess-audit"] {
+		t.Fatal("archive committed early")
+	}
+	tt.Advance(time.Millisecond)
+	if !d.Archived["wb-sess-audit"] || d.SelectedID != "wb-sess-routing" {
+		t.Fatal("unrelated edit restarted archive or stole selection")
+	}
+	tt.Advance(600 * time.Millisecond)
+	if tt.HasText(navWorkbenchCopy(locale, "SessAudit")) {
+		t.Fatal("settled session remained mounted")
+	}
+	move("SessRouting")
+	tt.Advance(400 * time.Millisecond)
+	if !d.HoverScope.IsOpen() {
+		t.Fatal("hover card did not reopen")
+	}
+	post(func() { shown.Set(false) })
+	tt.Frame()
+	tt.Advance(time.Second)
+	if d.HoverScope.IsOpen() || tt.Timers() != 0 || tt.FrameRequested() {
+		t.Fatalf("hidden tree kept overlay or timer: %d", tt.Timers())
+	}
+	post(func() { shown.Set(true) })
+	tt.Frame()
+	if tt.HasText(navWorkbenchCopy(locale, "SessAudit")) || !tt.HasText(navWorkbenchCopy(locale, "SessRouting")) {
+		t.Fatal("returning to workspace lost accepted archive or active session")
+	}
+}
+
+func TestProjectNavigationWorkbenchResetRetiresPreviousTarget(t *testing.T) {
+	var d navWorkbenchDemo
+	t.Cleanup(d.close)
+	var post func(func())
+	tt := newGalleryTester(t, func() {
+		post = ui.Current().Post
+		renderNavWorkbenchPane(&d, nil, false)
+	}, 930, 650, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	const locale = "zh-Hans"
+	const id = "wb-sess-routing"
+	title := navWorkbenchCopy(locale, "SessRouting")
+	if err := tt.Hover(title); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click(projectNavigationText(locale, "archive") + " · " + title); err != nil {
+		t.Fatal(err)
+	}
+	prior := d.Archives[id]
+	if prior == nil || prior.Phase() != button.UndoPending {
+		t.Fatal("did not start archive")
+	}
+	previousScroll := d.Scroll
+	tt.MoveTo(ui.Point{X: 890, Y: 590})
+	post(func() { d.reset(locale) })
+	tt.Frame()
+	if d.Scroll == previousScroll || prior.Phase() != button.UndoIdle || d.Archives[id] == nil || d.Archives[id] == prior {
+		t.Fatal("replacement workspace kept a previous row owner")
+	}
+	tt.Advance(3 * time.Second)
+	if d.SelectedID != id || d.Archived[id] || !tt.HasText(title) || d.LastEvent.Peek() != "" || tt.Timers() != 0 {
+		t.Fatalf("late receipt reached a replacement session: event=%q timers=%d", d.LastEvent.Peek(), tt.Timers())
+	}
+	if err := tt.Click(navWorkbenchCopy(locale, "SessGuide")); err != nil {
+		t.Fatal(err)
+	}
+	if d.SelectedID != "wb-sess-guide" || !d.Projects[0].Worktrees[1].Sessions[0].Status.Unread {
+		t.Fatal("new selection acknowledged a session in another project")
+	}
+}
+
+func TestProjectNavigationMainActionsTargetTheirProject(t *testing.T) {
+	for _, pi := range []int{0, 1} {
+		t.Run(fmt.Sprint(pi), func(t *testing.T) {
+			var d navWorkbenchDemo
+			t.Cleanup(d.close)
+			tt := newGalleryTester(t, func() {
+				renderNavWorkbenchPane(&d, nil, false)
+			}, 900, 700, ui.TesterOptions{ReduceMotion: true})
+			p := &d.Projects[pi]
+			w := &p.Worktrees[0]
+			other := &d.Projects[1-pi].Worktrees[0]
+			if w.Branch != "main" || other.Branch != w.Branch {
+				t.Fatal("expected two main worktrees")
+			}
+			first, untouched := w.Sessions[0].ID, other.Sessions[0].ID
+			count, otherCount := len(w.Sessions), len(other.Sessions)
+			action := func(label string) ui.Rect {
+				t.Helper()
+				name := label + " · " + p.Label + " · " + w.Branch
+				r, ok := tt.Find(name)
+				if !ok || r.Empty() {
+					t.Fatalf("missing worktree action %q", name)
+				}
+				// A tree item is a leaf in the accessibility tree. Check the
+				// description on the item that actually contains this button.
+				for _, a := range tt.AccessAll() {
+					if a.Role == ui.RoleTreeItem && !a.Offscreen && !a.Disabled && a.Bounds.Contains(r.Center()) &&
+						strings.HasPrefix(a.Name, w.Branch) && strings.Contains(a.Description, p.Label) && strings.Contains(a.Description, label) {
+						return r
+					}
+				}
+				t.Fatalf("missing accessible row for %q at %v", name, r)
+				return ui.Rect{}
+			}
+			open := action(navWorkbenchCopy("zh-Hans", "OpenWorktreeAction"))
+			create := action(projectNavigationText("zh-Hans", "new"))
+			if open.X >= create.X {
+				t.Fatalf("worktree actions are out of order: %v %v", open, create)
+			}
+			tt.MoveTo(ui.Point{X: open.X - 36, Y: open.Center().Y})
+			tt.ClickAt(open.Center())
+			if d.SelectedID != w.ID || !w.Expanded || len(w.Sessions) != count || len(other.Sessions) != otherCount {
+				t.Fatalf("open targeted the wrong worktree: %q", d.SelectedID)
+			}
+			tt.ClickAt(create.Center())
+			if len(w.Sessions) != count+1 || w.Sessions[0].ID != d.SelectedID || w.Sessions[1].ID != first ||
+				!w.Expanded || len(other.Sessions) != otherCount || other.Sessions[0].ID != untouched || !other.Expanded {
+				t.Fatalf("new session targeted the wrong worktree: %q", d.SelectedID)
+			}
+		})
 	}
 }

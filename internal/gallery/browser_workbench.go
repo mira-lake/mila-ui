@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 )
@@ -30,11 +29,20 @@ func (s *State) openWorkbenchShowcase() {
 	}
 	s.leaveCurrentView()
 	s.browserRemember(true)
-	s.Mode = "showcase"
-	s.Browser.InfoOpen = false
-	s.Browser.NavigationOpen = false
-	s.Browser.Palette.Open = false
+	s.enterWorkbench()
 	s.browserRemember(false)
+}
+
+func (s *State) enterWorkbench() {
+	s.Mode = "showcase"
+	b := &s.Browser
+	b.AppearanceDrawerOpen = false
+	s.drawerChanged()
+	b.Palette.Open.Set(false)
+	b.info.Set(false)
+	b.navigation.Set(false)
+	s.routeChanged()
+	b.original.Set(false)
 }
 
 func (s *State) closeWorkbenchShowcase() {
@@ -48,7 +56,7 @@ func (s *State) closeWorkbenchShowcase() {
 	s.browserRemember(false)
 }
 
-func (s *State) renderWorkbenchShowcase(c *ui.Context) {
+func (s *State) renderWorkbenchShowcase() {
 	if s.workbench == nil {
 		s.workbench = workbench.New()
 	}
@@ -59,19 +67,16 @@ func (s *State) renderWorkbenchShowcase(c *ui.Context) {
 	if s.windowControls.ToggleMaximize != nil && (s.windowControls.CanMaximize == nil || s.windowControls.CanMaximize()) {
 		onToggleMax = s.windowControls.ToggleMaximize
 	}
-	s.workbench.View(c, workbench.Host{
+	s.workbench.View(workbench.Host{
 		OnExit:           s.closeWorkbenchShowcase,
 		OnMinimize:       onMinimize,
 		OnToggleMaximize: onToggleMax,
 		IsMaximized:      s.windowControls.IsMaximized,
-		RenderAppearance: func(c *ui.Context, maxWidth float32) {
-			opts := s.appearanceSettingsOptions(maxWidth, false, false)
-			opts.ViewportHeight = 0
-			opts.FillHeight = false
-			if maxWidth > 0 && maxWidth < opts.MaxWidth {
-				opts.MaxWidth = maxWidth
-			}
-			appearance.SettingsPanel(c.Key("wb-appearance-panel"), &s.appearanceSettings, s.appearanceSettingsValue(), opts)
+		RenderAppearance: func(width func() float32) {
+			opts := s.appearanceSettingsOptions(false, false)
+			opts.AvailableWidthFunc = width
+			opts.MaxWidthFunc = func() float32 { return min(opts.MaxWidth, width()) }
+			appearance.SettingsPanel(&s.appearanceSettings, ui.NewMemo(s.liveSettings), opts).Key("wb-appearance-panel")
 		},
 	})
 }

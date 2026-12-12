@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
@@ -42,17 +43,10 @@ type barSegmentedCodeKey struct {
 }
 
 type barSegmentedDemo struct {
-	Chart       chart.BarChartState
-	Range       barSegmentedRange
-	Horizontal  bool
-	ZeroDay     bool
-	Spike       bool
-	Reduced     bool
-	Disabled    bool
-	initialized bool
-	dataKey     barSegmentedDataKey
-	snapshot    chart.BarChartSnapshot
-	code        exampleCodeCache[barSegmentedCodeKey]
+	Chart                                         chart.BarChartState
+	Range                                         *ui.Signal[barSegmentedRange]
+	Horizontal, ZeroDay, Spike, Reduced, Disabled *ui.Signal[bool]
+	code                                          exampleCodeCache[barSegmentedCodeKey]
 }
 
 type barSegmentedFamily struct {
@@ -60,12 +54,12 @@ type barSegmentedFamily struct {
 }
 
 func (d *barSegmentedDemo) init(index int) {
-	if d.initialized {
-		return
+	if d.Range == nil {
+		d.Range = ui.NewSignal(barSegmentedRange7D)
+		d.Horizontal = ui.NewSignal(index == 1)
+		d.ZeroDay, d.Spike = ui.NewSignal(false), ui.NewSignal(false)
+		d.Reduced, d.Disabled = ui.NewSignal(false), ui.NewSignal(false)
 	}
-	d.initialized = true
-	d.Range = barSegmentedRange7D
-	d.Horizontal = index == 1
 }
 
 type barSegmentedSeriesSeed struct {
@@ -161,17 +155,12 @@ func barSegmentedFixture(rng barSegmentedRange, zeroDay, spike bool, language st
 	return chart.BarChartSnapshot{Categories: cats, Series: series}
 }
 
-func (d *barSegmentedDemo) prepare(index int, language string) {
-	d.init(index)
-	key := barSegmentedDataKey{Language: language, Range: d.Range, ZeroDay: d.ZeroDay, Spike: d.Spike}
-	if key != d.dataKey || len(d.snapshot.Categories) == 0 {
-		snap := barSegmentedFixture(d.Range, d.ZeroDay, d.Spike, language)
-		if err := d.Chart.Replace(snap); err != nil {
-			panic(err)
-		}
-		d.snapshot = snap
-		d.dataKey = key
-	}
+func (d *barSegmentedDemo) dataKey(language string) barSegmentedDataKey {
+	return barSegmentedDataKey{language, d.Range.Get(), d.ZeroDay.Get(), d.Spike.Get()}
+}
+
+func (k barSegmentedDataKey) snapshot() chart.BarChartSnapshot {
+	return barSegmentedFixture(k.Range, k.ZeroDay, k.Spike, k.Language)
 }
 
 func formatCompactTokens(v float64) string {
@@ -202,33 +191,10 @@ func trimTokenDecimal(s string) string {
 }
 
 type barSegmentedRow struct {
-	id, label, value string
-	color            ui.Color
-	active           bool
-}
-
-func (d *barSegmentedDemo) computeTotals(c *ui.Context) (total float64, rows []barSegmentedRow) {
-	rows = make([]barSegmentedRow, len(d.snapshot.Series))
-	for k, s := range d.snapshot.Series {
-		visible := d.Chart.SeriesVisible(s.ID)
-		var sub float64
-		for _, v := range s.Values {
-			if !math.IsNaN(v) {
-				sub += v
-			}
-		}
-		if visible {
-			total += sub
-		}
-		rows[k] = barSegmentedRow{
-			id:     s.ID,
-			label:  s.Label,
-			value:  formatCompactTokens(sub),
-			color:  d.Chart.SeriesColor(c.Theme(), s.ID),
-			active: visible,
-		}
-	}
-	return total, rows
+	id, label string
+	active    *ui.Signal[bool]
+	subtotal  *ui.Memo[float64]
+	toggle    ui.Element
 }
 
 func barSegmentedPlotHeight(rng barSegmentedRange, horizontal bool) float32 {
@@ -241,200 +207,178 @@ func barSegmentedPlotHeight(rng barSegmentedRange, horizontal bool) float32 {
 	return 248
 }
 
-func renderBarSegmented(c *ui.Context, index int, d *barSegmentedDemo, compact bool) {
-	locale := c.Locale()
-	d.prepare(index, locale)
+func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
+	d.init(index)
+	c := ui.Current()
+	lang := c.Locale()
+	data := ui.NewMemoFunc(func() chart.BarChartSnapshot { return d.dataKey(lang).snapshot() }, nil)
+	ui.WatchFunc(data.Get, func(snap, _ chart.BarChartSnapshot) {
+		if err := d.Chart.Replace(snap); err != nil {
+			panic(err)
+		}
+	}, nil)
 
+	plot := chart.BarChartOptions{
+		Height: 96, Mode: chart.BarStacked, HorizontalFunc: d.Horizontal.Get, Segmented: true,
+		HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true, ReduceMotion: true,
+		FormatValue: formatCompactTokens,
+	}
 	if compact {
-		c.Key("bar-segmented-preview")
-		chart.BarChart(c, &d.Chart, chart.BarChartOptions{
-			Height:        96,
-			Mode:          chart.BarStacked,
-			Horizontal:    d.Horizontal,
-			Segmented:     true,
-			HideLabel:     true,
-			HideValueAxis: true,
-			HideLegend:    true,
-			HideHelp:      true,
-			ReduceMotion:  true,
-			FormatValue:   formatCompactTokens,
-		})
+		chart.BarChart(&d.Chart, plot)
 		return
 	}
 
-	total, rows := d.computeTotals(c)
-	subtitleKey := "Range7DSubtitle"
-	if d.Range == barSegmentedRange14D {
-		subtitleKey = "Range14DSubtitle"
+	rows := make([]barSegmentedRow, len(data.Peek().Series))
+	for i, series := range data.Peek().Series {
+		rows[i] = barSegmentedRow{
+			id: series.ID, label: series.Label, active: ui.NewSignal(d.Chart.SeriesVisible(series.ID)),
+			subtotal: ui.NewMemo(func() float64 {
+				var sum float64
+				for _, v := range data.Get().Series[i].Values {
+					if !math.IsNaN(v) {
+						sum += v
+					}
+				}
+				return sum
+			}),
+		}
 	}
-	plotHeight := barSegmentedPlotHeight(d.Range, d.Horizontal)
-	tok := theme.TokensFor(c.Theme())
-	reduced := motion.Reduced(c, d.Reduced)
-
-	c.Key("bar-segmented-root")
-	root := ui.Column(c).FillWidth().MinWidth(0).MaxWidth(600).AlignSelf(ui.Center).
-		Gap(theme.SpaceGroup).Disabled(d.Disabled)
+	total := ui.NewMemo(func() float64 {
+		var sum float64
+		for _, row := range rows {
+			if row.active.Get() {
+				sum += row.subtotal.Get()
+			}
+		}
+		return sum
+	})
+	root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(600), style.AlignSelf(style.Center), style.Gap(theme.SpaceGroup)).Disabled(d.Disabled)
+	inView := root.InView(ui.InViewOptions{})
+	hovered := ui.NewSignal("")
 	root.Children(func() {
-		disabled := d.Disabled || root.IsDisabled()
-		interactive := !c.WindowHidden() && !disabled && root.InView()
-
-		c.Key("header")
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().
-			Justify(ui.SpaceBetween).AlignItems(ui.Start).
-			GapX(theme.SpaceControl).GapY(theme.SpaceTight).
-			Children(func() {
-				ui.Column(c).MinWidth(0).Shrink(1).Gap(theme.SpaceMicro).Children(func() {
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, barSegmentedCopy(locale, "Heading")), theme.TextSubheading).
-						TextColor(tok.Text.Primary).MinWidth(0)
-					theme.TokensOf(c).Typography.Apply(ui.Text(c, barSegmentedCopy(locale, subtitleKey)), theme.TextCaption).
-						TextColor(tok.Text.Muted).MinWidth(0)
-				})
-				c.Key("range-wrap")
-				ui.Box(c).Width(92).Shrink(0).Children(func() {
-					c.Key("range")
-					segmented.Segmented(c, &d.Range, []segmented.SegmentOption{
-						{ID: string(barSegmentedRange7D), Label: "7D"},
-						{ID: string(barSegmentedRange14D), Label: "14D"},
-					}, segmented.Options{
-						Label:        barSegmentedCopy(locale, "RangeLabel"),
-						Size:         button.Small,
-						Block:        true,
-						Disabled:     disabled,
-						ReduceMotion: reduced,
-					})
-				})
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Start), style.GapX(theme.SpaceControl), style.GapY(theme.SpaceTight)).Children(func() {
+			ui.Column().Style(style.MinWidth(0), style.Shrink(1), style.Gap(theme.SpaceMicro)).Children(func() {
+				ui.Text(barSegmentedCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSubheading), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary })), style.MinWidth(0))
+				ui.Text(func() string {
+					if d.Range.Get() == barSegmentedRange14D {
+						return barSegmentedCopy(lang, "Range14DSubtitle")
+					}
+					return barSegmentedCopy(lang, "Range7DSubtitle")
+				}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 			})
-
-		c.Key("metric")
-		ui.Row(c).FillWidth().MinWidth(0).Wrap().
-			AlignItems(ui.Baseline).GapX(theme.SpaceTight).GapY(theme.SpaceMicro).
-			Children(func() {
-				c.Key("metric-value")
-				metricEl := motion.NumericText(c, formatCompactTokens(total), total, motion.NumericOptions{
-					Tempo:        motion.NumericMetric,
-					ReduceMotion: reduced,
-				})
-				theme.TokensOf(c).Typography.Apply(metricEl, theme.TextTitle).TextColor(tok.Text.Primary)
-				theme.TokensOf(c).Typography.Apply(ui.Text(c, "Tokens"), theme.TextLabel).TextColor(tok.Text.Tertiary)
+			ui.Box().Style(style.Width(92), style.NoShrink(true)).Children(func() {
+				segmented.Segmented(d.Range, []segmented.SegmentOption{
+					{ID: string(barSegmentedRange7D), Label: "7D"},
+					{ID: string(barSegmentedRange14D), Label: "14D"},
+				}, segmented.Options{Label: barSegmentedCopy(lang, "RangeLabel"), Size: button.Small, Block: true, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get})
 			})
-
-		// Reserve plot slot above the series list, then build the series list
-		// first so pointer/focus highlight flows into BarChart on the same frame.
-		c.Key("plot-slot")
-		plotSlot := ui.Column(c).FillWidth().MinWidth(0)
-
-		var hoveredID, focusedID string
-		c.Key("series-list")
-		ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceMicro).Children(func() {
-			for _, item := range rows {
-				c.Key(item.id)
-				bound := item.active
-				row := ui.ToggleBase(c, &bound).
-					Label(item.label).
-					Disabled(disabled).
-					FillWidth().MinWidth(0).
-					Padding(theme.SpaceMicro, theme.SpaceTight).
-					Radius(theme.TokensOf(c).Radius.Control).
-					AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.SpaceInline)
-				tok.ConfigureFocusRing(row, false)
-				if !disabled {
-					row.Cursor(ui.CursorPointer)
-					if row.Pressed() {
-						row.Background(tok.Action.GhostPressed)
-					} else if row.Hovered() || row.FocusVisible() {
-						row.Background(tok.Action.GhostHover)
-					}
-					if tok.Mode == theme.AppearanceBlack && (row.Hovered() || row.Pressed()) {
-						borderColor := tok.Action.GhostBorderHover
-						if row.Pressed() {
-							borderColor = tok.Action.GhostBorderPressed
-						}
-						row.Border(theme.BorderWidthBase, borderColor)
-					}
-				}
-				if reduced {
-					row.Transition(ui.ElementTransition{Colors: true, Duration: -1})
-				} else {
-					row.Transition(ui.ElementTransition{Colors: true, Animation: &ui.Animation{Duration: theme.DurationFast}})
-				}
-				seriesID := item.id
-				row.OnClick(func() {
-					d.Chart.SetSeriesVisible(seriesID, bound)
-				})
-				if interactive && item.active {
-					if row.Hovered() && hoveredID == "" {
-						hoveredID = item.id
-					} else if row.FocusVisible() && focusedID == "" {
-						focusedID = item.id
-					}
-				}
-				row.Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceInline).Children(func() {
-						dot := ui.Box(c).Size(8, 8).Shrink(0).Radius(4)
-						if item.active {
-							dot.Background(item.color)
-						} else {
-							dot.Border(1.5, tok.Border.Control)
-						}
-						lbl := theme.TokensOf(c).Typography.Apply(ui.Text(c, item.label), theme.TextLabel).SingleLine().MinWidth(0)
-						if item.active {
-							lbl.TextColor(tok.Text.Primary)
-						} else {
-							lbl.TextColor(tok.Text.Muted).Strikethrough()
-						}
-					})
-					val := theme.TokensOf(c).Typography.Apply(ui.Text(c, item.value), theme.TextLabel).FontFeatures("tnum").SingleLine().Shrink(0)
-					if item.active {
-						val.FontWeight(500).TextColor(tok.Text.Secondary)
-					} else {
-						val.TextColor(tok.Text.Muted).Strikethrough()
-					}
-				})
+		})
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Baseline), style.GapX(theme.SpaceTight), style.GapY(theme.SpaceMicro)).Children(func() {
+			// Keep one current reading while the previous digits roll out.
+			reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
+			motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric, ReduceMotionFunc: d.Reduced.Get})
+			ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Tertiary })))
+		})
+		slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
+			for i := range rows {
+				d.seriesToggle(&rows[i], hovered)
 			}
 		})
-
-		highlighted := hoveredID
-		if highlighted == "" {
-			highlighted = focusedID
+		plot.Label = barSegmentedCopy(lang, "PlotLabel")
+		plot.ShowShares, plot.SortReadoutByValue = true, true
+		plot.DisabledFunc, plot.ReduceMotionFunc = d.Disabled.Get, d.Reduced.Get
+		plot.HighlightSeriesIDFunc = func() string {
+			if d.Disabled.Get() || !inView.Get() || c.WindowHidden().Get() {
+				return ""
+			}
+			id, focus := hovered.Get(), ""
+			for _, row := range rows {
+				if !row.active.Get() {
+					continue
+				}
+				if row.id == id {
+					return id
+				}
+				if row.toggle.FocusVisible() {
+					focus = row.id
+				}
+			}
+			return focus
 		}
-		plotSlot.Children(func() {
-			c.Key("bar")
-			chart.BarChart(c, &d.Chart, chart.BarChartOptions{
-				Label:              barSegmentedCopy(locale, "PlotLabel"),
-				Height:             plotHeight,
-				Mode:               chart.BarStacked,
-				Horizontal:         d.Horizontal,
-				Segmented:          true,
-				HideLabel:          true,
-				HideValueAxis:      true,
-				HideLegend:         true,
-				HideHelp:           true,
-				ShowShares:         true,
-				SortReadoutByValue: true,
-				HighlightSeriesID:  highlighted,
-				Disabled:           disabled,
-				ReduceMotion:       reduced,
-				FormatValue:        formatCompactTokens,
+		slot.Children(func() {
+			ui.DynamicOn(func() float32 { return barSegmentedPlotHeight(d.Range.Get(), d.Horizontal.Get()) }, func(height float32) {
+				opts := plot
+				opts.Height = height
+				chart.BarChart(&d.Chart, opts)
 			})
 		})
 	})
 }
 
+func (d *barSegmentedDemo) seriesToggle(row *barSegmentedRow, hovered *ui.Signal[string]) {
+	c := ui.Current()
+	text := func(value bool) style.Attr {
+		return theme.Style(func(t *theme.Tokens) style.Attr {
+			if !row.active.Get() {
+				return style.Of(style.Strikethrough(true), style.TextColor(t.Text.Muted))
+			}
+			if value {
+				return style.Of(style.FontWeight(500), style.TextColor(t.Text.Secondary))
+			}
+			return style.TextColor(t.Text.Primary)
+		})
+	}
+	row.toggle = button.ToggleButton(row.active, row.label, button.Options{
+		Style: button.Style{Size: button.Small, Variant: button.Quiet, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get},
+		Content: func() {
+			ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
+				ui.Box().Style(style.Width(8), style.Height(8), style.NoShrink(true), style.Radius(theme.RadiusPill), theme.Style(func(t *theme.Tokens) style.Attr {
+					if !row.active.Get() {
+						return style.Of(style.BorderWidth(1.5), style.BorderColor(t.Border.Control))
+					}
+					return style.Background(d.Chart.SeriesColor(c.Theme(), row.id))
+				})).AccessHidden(true)
+				ui.Text(row.label).Style(theme.TextRoleStyle(theme.TextLabel), style.SingleLine(true), style.MinWidth(0), text(false))
+			})
+			ui.Text(func() string { return formatCompactTokens(row.subtotal.Get()) }).Style(theme.TextRoleStyle(theme.TextLabel), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true), text(true))
+		},
+	}).Style(style.Width(style.Fill), style.Height(style.Auto), style.MinWidth(0), style.Padding(theme.SpaceMicro, theme.SpaceTight), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(theme.SpaceInline), theme.Style(func(t *theme.Tokens) style.Attr {
+		border, pressBorder := style.Transparent, style.Transparent
+		if t.Mode == theme.AppearanceBlack {
+			border, pressBorder = t.Action.GhostBorderHover, t.Action.GhostBorderPressed
+		}
+		return style.Of(style.Radius(t.Radius.Control), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(style.Transparent), style.Background(style.Transparent),
+			style.Hover(style.Background(t.Action.GhostHover), style.BorderColor(border)),
+			style.FocusVisible(style.Background(t.Action.GhostHover)),
+			style.Pressed(style.Background(t.Action.GhostPressed), style.BorderColor(pressBorder), style.Scale(1)))
+	})).OnChange(func() {
+		d.Chart.SetSeriesVisible(row.id, row.active.Peek())
+	}).OnHover(func(in bool) {
+		if in {
+			hovered.Set(row.id)
+		} else if hovered.Peek() == row.id {
+			hovered.Set("")
+		}
+	})
+}
+
 func (d *barSegmentedDemo) source(index int, language string) string {
-	d.prepare(index, language)
-	key := barSegmentedCodeKey{Data: d.dataKey, Horizontal: d.Horizontal, Reduced: d.Reduced, Disabled: d.Disabled}
+	d.init(index)
+	key := barSegmentedCodeKey{Data: d.dataKey(language), Horizontal: d.Horizontal.Get(), Reduced: d.Reduced.Get(), Disabled: d.Disabled.Get()}
 	return d.code.get(key, func() string {
-		plotHeight := barSegmentedPlotHeight(d.Range, d.Horizontal)
+		snapshot := key.Data.snapshot()
+		plotHeight := barSegmentedPlotHeight(key.Data.Range, key.Horizontal)
 		var b strings.Builder
 		b.WriteString("// Retain chart.BarChartState on your window model and adopt snapshots outside View.\n")
 		b.WriteString("trimZero := func(s string) string {\n    if !strings.ContainsRune(s, '.') { return s }\n    s = strings.TrimRight(strings.TrimRight(s, \"0\"), \".\")\n    if s == \"-0\" { return \"0\" }\n    return s\n}\n")
 		b.WriteString("formatTokens := func(v float64) string {\n    if math.IsNaN(v) || math.IsInf(v, 0) { return \"—\" }\n    abs := math.Abs(v)\n    switch {\n    case abs >= 1_000_000:\n        return trimZero(fmt.Sprintf(\"%.2f\", v/1_000_000)) + \"M\"\n    case abs >= 1_000:\n        return trimZero(fmt.Sprintf(\"%.1f\", v/1_000)) + \"K\"\n    default:\n        return fmt.Sprintf(\"%.0f\", v)\n    }\n}\n\n")
 		b.WriteString("snapshot := chart.BarChartSnapshot{\n    Categories: []chart.BarChartCategory{\n")
-		for _, cat := range d.snapshot.Categories {
+		for _, cat := range snapshot.Categories {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q},\n", cat.ID, cat.Label)
 		}
 		b.WriteString("    },\n    Series: []chart.BarChartSeries{\n")
-		for _, s := range d.snapshot.Series {
+		for _, s := range snapshot.Series {
 			fmt.Fprintf(&b, "        {ID: %q, Label: %q, Values: []float64{", s.ID, s.Label)
 			for j, v := range s.Values {
 				if j > 0 {
@@ -446,12 +390,64 @@ func (d *barSegmentedDemo) source(index int, language string) string {
 		}
 		b.WriteString("    },\n}\n")
 		b.WriteString("if err := model.Chart.Replace(snapshot); err != nil { return err }\n\n")
-		b.WriteString("// View (frameless directly on the host surface; wire external series rows via HighlightSeriesID)\n")
-		b.WriteString("tok := theme.TokensOf(c)\nplotSlot := ui.Column(c).FillWidth().MinWidth(0)\nhighlighted := \"\"\nfor _, s := range snapshot.Series {\n    active := model.Chart.SeriesVisible(s.ID)\n    subtotal := 0.0\n    for _, v := range s.Values {\n        if !math.IsNaN(v) && !math.IsInf(v, 0) {\n            subtotal += v\n        }\n    }\n    c.Key(s.ID)\n    row := ui.ToggleBase(c, &active).Label(s.Label).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center)\n    id := s.ID\n    row.OnClick(func() { model.Chart.SetSeriesVisible(id, active) })\n    if active && (row.Hovered() || row.FocusVisible()) && highlighted == \"\" {\n        highlighted = s.ID\n    }\n    row.Children(func() {\n        lbl := ui.Text(c, s.Label).SingleLine()\n        val := ui.Text(c, formatTokens(subtotal)).FontFeatures(\"tnum\").SingleLine()\n        if active {\n            lbl.TextColor(tok.Text.Primary)\n            val.FontWeight(500).TextColor(tok.Text.Secondary)\n        } else {\n            lbl.TextColor(tok.Text.Muted).Strikethrough()\n            val.TextColor(tok.Text.Muted).Strikethrough()\n        }\n    })\n}\n")
-		fmt.Fprintf(&b, "plotSlot.Children(func() {\n    c.Key(\"bar-segmented\")\n    chart.BarChart(c, &model.Chart, chart.BarChartOptions{\n        Label: %q, Height: %g,\n        Mode: chart.BarStacked, Horizontal: %t,\n        Segmented: true, HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,\n        ShowShares: true, SortReadoutByValue: true,\n        HighlightSeriesID: highlighted,\n        Disabled: %t, ReduceMotion: %t,\n        FormatValue: formatTokens,\n    })\n})",
-			barSegmentedCopy(language, "PlotLabel"), plotHeight,
-			d.Horizontal, d.Disabled, d.Reduced,
-		)
+		b.WriteString(`// View (external series controls)
+plotSlot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+hovered := ui.NewSignal("")
+visible := make(map[string]*ui.Signal[bool])
+var focus []func() string
+`)
+		fmt.Fprintf(&b, "disabled, reduced := %t, %t\n", key.Disabled, key.Reduced)
+		b.WriteString(`for _, series := range snapshot.Series {
+    id := series.ID
+    active := ui.NewSignal(model.Chart.SeriesVisible(id))
+    visible[id] = active
+    subtotal := 0.0
+    for _, v := range series.Values {
+        if !math.IsNaN(v) && !math.IsInf(v, 0) { subtotal += v }
+    }
+    row := button.ToggleButton(active, series.Label, button.Options{
+        Style: button.Style{Variant: button.Quiet, Disabled: disabled, ReduceMotion: reduced},
+        Content: func() {
+            ink := func(on func(*theme.Tokens) style.Color) style.Attr {
+                return theme.Style(func(tok *theme.Tokens) style.Attr {
+                    if active.Get() { return style.TextColor(on(tok)) }
+                    return style.Of(style.TextColor(tok.Text.Muted), style.Strikethrough(true))
+                })
+            }
+            ui.Text(series.Label).Style(style.SingleLine(true), ink(func(t *theme.Tokens) style.Color { return t.Text.Primary }))
+            ui.Text(formatTokens(subtotal)).Style(style.FontFeatures("tnum"), style.SingleLine(true), style.FontWeight(500),
+                ink(func(t *theme.Tokens) style.Color { return t.Text.Secondary }))
+        },
+    }).Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center))
+    row.OnChange(func() { model.Chart.SetSeriesVisible(id, active.Peek()) })
+    row.OnHover(func(in bool) {
+        if in { hovered.Set(id) } else if hovered.Peek() == id { hovered.Set("") }
+    })
+    focus = append(focus, func() string {
+        if active.Get() && row.FocusVisible() { return id }
+        return ""
+    })
+}
+highlighted := func() string {
+    if disabled { return "" }
+    if id := hovered.Get(); id != "" && visible[id].Get() { return id }
+    for _, read := range focus {
+        if id := read(); id != "" { return id }
+    }
+    return ""
+}
+`)
+		fmt.Fprintf(&b, `plotSlot.Children(func() {
+    chart.BarChart(&model.Chart, chart.BarChartOptions{
+        Label: %q, Height: %g,
+        Mode: chart.BarStacked, Horizontal: %t,
+        Segmented: true, HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,
+        ShowShares: true, SortReadoutByValue: true,
+        HighlightSeriesIDFunc: highlighted,
+        Disabled: disabled, ReduceMotion: reduced,
+        FormatValue: formatTokens,
+    })
+})`, barSegmentedCopy(language, "PlotLabel"), plotHeight, key.Horizontal)
 		return b.String()
 	})
 }
@@ -466,22 +462,23 @@ func (s *State) barSegmentedSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: barCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MinWidth(0).AlignItems(ui.Start).Children(func() {
-					renderBarSegmented(c, index, d, false)
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start)).Children(func() {
+					renderBarSegmented(index, d, false)
 				})
 			},
-			Settings: func(c *ui.Context) {
-				ui.Row(c).Wrap().Gap(12).Children(func() {
-					checkbox.Checkbox(c, &d.Horizontal, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Horizontal")})
-					checkbox.Checkbox(c, &d.ZeroDay, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "ZeroDay")})
-					checkbox.Checkbox(c, &d.Spike, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Spike")})
-					checkbox.Checkbox(c, &d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
+			Settings: func() {
+				c := ui.Current()
+				ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
+					checkbox.Checkbox(d.Horizontal, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Horizontal")})
+					checkbox.Checkbox(d.ZeroDay, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "ZeroDay")})
+					checkbox.Checkbox(d.Spike, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Spike")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
 				})
 			},
 		}},
-		Code: d.source(index, s.locale),
+		BuildCode: func() string { return d.source(index, s.locale) },
 	}
 }
 
@@ -502,8 +499,8 @@ func barSegmentedCatalogEntry(index int) CatalogEntry {
 		LivePreview: true,
 		frame:       scrollFrame,
 		sections:    func(s *State) documentDetail { return s.barSegmentedSections(index) },
-		render: func(s *State, c *ui.Context, size demoSize) {
-			s.renderDocumentDetail(c, s.barSegmentedSections(index), size.ContentWidth)
+		render: func(s *State, size demoSize) {
+			s.renderDocumentDetail(s.barSegmentedSections(index), size.ContentWidth)
 		},
 	}
 }

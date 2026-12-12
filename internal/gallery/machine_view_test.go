@@ -27,7 +27,7 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/MachineView-01")
 	*s.documentState().collapsed(machineViewID) = false
-	tt := ui.NewTester(s.View, 1100, 860)
+	tt := newGalleryTester(t, s.View, 1100, 860)
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -47,6 +47,33 @@ func TestMachineViewGalleryRegistrationAndInteraction(t *testing.T) {
 	}
 }
 
+func TestMachineViewDemoLiveSettings(t *testing.T) {
+	var d machineViewDemo
+	var code *ui.Memo[string]
+	tt := newGalleryTester(t, func() {
+		ui.Column().Children(func() {
+			renderMachineViewShowcase(&d)
+			d.settings()
+		})
+		code = ui.NewMemo(func() string { return machineViewUsageCode(&d) })
+	}, 1100, 1500, ui.TesterOptions{ReduceMotion: true})
+	tt.SetLocale("en")
+	before := code.Peek()
+	mustClick(t, tt, machineViewCopy("en", "OptBlockStyle"))
+	if code.Peek() == before || !strings.Contains(code.Peek(), "status.BarStyleBlock") {
+		t.Fatal("the style control did not update the example")
+	}
+	mustClick(t, tt, machineViewCopy("en", "BtnExpandAll"))
+	mustClick(t, tt, machineViewCopy("en", "BtnEdgeIncident"))
+	if !tt.HasText(machineViewCopy("en", "BtnEdgeRecover")) || !tt.HasText("98.3%") {
+		t.Fatalf("incident did not update the fleet: %v", tt.Texts())
+	}
+	mustClick(t, tt, machineViewCopy("en", "BtnEdgeRecover"))
+	if tt.HasText("98.3%") || !d.state.Expanded("edge-gamma", false) {
+		t.Fatal("recovery left stale uptime or discarded disclosure state")
+	}
+}
+
 func TestMachineViewUsageCodeCacheAndInvalidation(t *testing.T) {
 	var d machineViewDemo
 	d.init("en")
@@ -56,9 +83,9 @@ func TestMachineViewUsageCodeCacheAndInvalidation(t *testing.T) {
 		t.Fatalf("machineViewUsageCode allocated when unchanged: %g", allocs)
 	}
 
-	d.BlockStyle = true
-	d.Flat = true
-	d.ReduceMotion = true
+	d.BlockStyle.Set(true)
+	d.Flat.Set(true)
+	d.ReduceMotion.Set(true)
 	second := machineViewUsageCode(&d)
 	if second == first || !strings.Contains(second, "status.BarStyleBlock") || !strings.Contains(second, "Flat:       true") || !strings.Contains(second, "ReduceMotion: true") {
 		t.Fatalf("machineViewUsageCode did not invalidate on toggles:\n%s", second)

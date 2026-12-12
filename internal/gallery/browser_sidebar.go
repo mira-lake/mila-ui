@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -171,7 +172,7 @@ func (s *State) syncNavigationForRoute() {
 	b := &s.Browser
 	s.resetSearchDisclosureIfNeeded()
 	searchMode := strings.TrimSpace(s.Query) != ""
-	if s.Mode == "catalog" && b.CatalogScroll.Y > 8 && len(b.catalogPlan.groups) > 0 &&
+	if s.Mode == "catalog" && b.CatalogScroll.Y() > 8 && len(b.catalogPlan.groups) > 0 &&
 		b.CatalogLayoutQuery == s.Query && b.CatalogLayoutCategory == s.Category {
 		viewportH := b.catalogLastViewportH
 		if viewportH <= 0 {
@@ -190,9 +191,21 @@ func (s *State) syncNavigationForRoute() {
 }
 
 // Both presentations use the same grouped index and original selection.
-func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Element {
+func (s *State) browserSidebar(horizontalInset float32) ui.Element {
 	b := &s.Browser
-	locale := c.Locale()
+	w := s.window
+	return sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		w.route.Get()
+		s.currentFilter()
+		b.catalogTarget.Get()
+		b.navRevision.Get()
+		return s.navigationTree(horizontalInset)
+	}).Key("component-sidebar").Style(style.Background(uitheme.Color(navigationBackground)))
+}
+
+func (s *State) navigationTree(horizontalInset float32) ([]sidebar.SidebarNode, sidebar.Options) {
+	b := &s.Browser
+	locale := s.currentLocale()
 	if locale == "" {
 		locale = galleryCatalog.Source()
 	}
@@ -354,16 +367,15 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 
 	b.NavigationSelected = displayTarget
 
-	c.Key("component-sidebar")
-	return sidebar.Sidebar(c, b.navNodes, sidebar.Options{
-		Label:                    galleryText(c.Locale(), "shellBrowse"),
+	return b.navNodes, sidebar.Options{
+		Label:                    galleryText(locale, "shellBrowse"),
 		SelectedID:               displayTarget,
 		SelectOnFocus:            true,
 		SeparateBranchDisclosure: true,
 		RevealSelected:           true,
 		RevealEpoch:              b.navRevealEpoch,
 		ContentPadding:           [4]float32{16, horizontalInset, 16, horizontalInset},
-		Scroll:                   &s.NavScroll,
+		Scroll:                   s.NavScroll,
 		OnToggle: func(id string, _ bool) {
 			if strings.TrimSpace(s.Query) == "" {
 				delete(b.AutoExpanded, id)
@@ -371,6 +383,10 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 		},
 		OnSelect: func(id string) {
 			b.NavigationSelected = id
+			defer func() {
+				b.catalogTarget.Set(b.CatalogActiveTarget)
+				b.navRevision.Update(func(n uint64) uint64 { return n + 1 })
+			}()
 			searchMode := strings.TrimSpace(s.Query) != ""
 			switch {
 			case slices.Contains(browserGroups, id):
@@ -386,26 +402,26 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 					if !searchMode && b.CatalogActiveTarget != "" && wasAuto && *open && s.Mode == "catalog" && s.Category != id {
 						wantOpen = true
 					}
-					drawerOpen := b.NavigationOpen
+					drawerOpen := b.navigation.Peek()
 					s.browserNavigate(-1, id)
 					*open = wantOpen
 					if !searchMode {
 						delete(b.AutoExpanded, id)
 					}
-					b.NavigationOpen = drawerOpen
+					b.navigation.Set(drawerOpen)
 				}
 			case id == "catalog-overview":
 				if routeTarget == "catalog-overview" {
-					b.CatalogScroll.Y = 0
+					b.CatalogScroll.ScrollTo(0, 0)
 					b.CatalogActiveTarget = ""
-					b.NavigationOpen = false
+					b.navigation.Set(false)
 					b.navRevealEpoch++
 					s.syncNavigationTarget("catalog-overview", searchMode)
 				} else {
 					s.browserNavigate(-1, "")
 				}
 			case id == routeTarget:
-				b.NavigationOpen = false
+				b.navigation.Set(false)
 			default:
 				if entry, ok := LookupCatalogID(id); ok {
 					s.browserNavigate(entry.Index, "~")
@@ -414,11 +430,10 @@ func (s *State) browserSidebar(c *ui.Context, horizontalInset float32) ui.Elemen
 				}
 			}
 		},
-	}).Background(navigationBackground(c))
+	}
 }
 
-func navigationBackground(c *ui.Context) ui.Color {
-	tok := uitheme.TokensOf(c)
+func navigationBackground(tok *uitheme.Tokens) style.Color {
 	switch tok.Mode {
 	case uitheme.AppearanceBlack:
 		return tok.Surface.Canvas

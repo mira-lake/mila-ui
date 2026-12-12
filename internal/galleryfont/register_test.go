@@ -6,17 +6,19 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/galleryfont"
 )
 
 func fontPixels(family, text string, weight int) []byte {
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		th := ui.LightTheme()
 		th.Font = family
-		c.SetTheme(th)
-		ui.Text(c, text).FontSize(24).FontWeight(weight)
+		ui.Current().SetTheme(th)
+		ui.Text(text).Style(style.FontSize(24), style.FontWeight(style.Weight(weight)))
 	}, 500, 60)
+	defer tt.Close()
 	tt.Frame()
 	return append([]byte(nil), tt.Image().Pix...)
 }

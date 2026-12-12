@@ -20,10 +20,10 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 		t.Fatalf("ProjectNavigation-02 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-02")
-	tt := ui.NewTester(s.View, 1280, 1200)
+	tt := newGalleryTester(t, s.View, 1280, 1200)
 
 	// Collapsed by default: trailing order is left-to-right [active shells] -> [purple workers] -> [blue running].
 	shellInfo, okS := tt.AccessByRole(ui.RoleGroup, "1 个活跃终端")
@@ -51,9 +51,9 @@ func TestProjectNavigationRowElementsRegistrationAndConservation(t *testing.T) {
 	if !ok {
 		t.Fatal("missing ExpandedToggle switch")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
-	if !s.NavRows.Form.Expanded || s.NavRows.Module.initialized {
+	if !s.NavRows.Form.Expanded.Peek() || s.NavRows.Module.initialized {
 		t.Fatal("expand toggle leaked out of ProjectNavigation-02 form state")
 	}
 	expandedShellInfo, okES := tt.AccessByRole(ui.RoleGroup, "1 个活跃终端")
@@ -88,17 +88,17 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 		t.Fatalf("ProjectNavigation-03 not discoverable: ok=%v entry=%+v", ok, entry)
 	}
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-03")
-	tt := ui.NewTester(s.View, 1280, 1200)
+	tt := newGalleryTester(t, s.View, 1280, 1200)
 
 	// Hover clean Session trigger for 380ms slow dwell -> opens interactive SessionHoverCard.
 	sessTrigger, ok := tt.AccessByRole(ui.RoleButton, navHoverCopy("zh-Hans", "TriggerSession"))
 	if !ok {
 		t.Fatal("missing Session hover trigger button")
 	}
-	tt.Move(sessTrigger.Bounds.X+sessTrigger.Bounds.W/2, sessTrigger.Bounds.Y+sessTrigger.Bounds.H/2)
+	tt.MoveTo(ui.Point{X: sessTrigger.Bounds.X + sessTrigger.Bounds.W/2, Y: sessTrigger.Bounds.Y + sessTrigger.Bounds.H/2})
 	tt.Advance(hovercard.SlowOpenDelay + 30*time.Millisecond)
 	if s.SessionHoverCards.Form.Scope.ActiveID() != "session-routing" {
 		t.Fatalf("active hover card = %q, want session-routing", s.SessionHoverCards.Form.Scope.ActiveID())
@@ -109,9 +109,9 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if !ok || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 {
 		t.Fatalf("missing floating interactive SessionHoverCard RoleDialog: ok=%v bounds=%+v", ok, dialog.Bounds)
 	}
-	tt.Move(dialog.Bounds.X+dialog.Bounds.W/2, dialog.Bounds.Y+dialog.Bounds.H-28)
+	tt.MoveTo(ui.Point{X: dialog.Bounds.X + dialog.Bounds.W/2, Y: dialog.Bounds.Y + dialog.Bounds.H - 28})
 	tt.Frame()
-	tt.ClickAt(dialog.Bounds.X+dialog.Bounds.W/2, dialog.Bounds.Y+dialog.Bounds.H-28)
+	tt.ClickAt(ui.Point{X: dialog.Bounds.X + dialog.Bounds.W/2, Y: dialog.Bounds.Y + dialog.Bounds.H - 28})
 	tt.Frame()
 	if s.SessionHoverCards.Form.OpenCount != 1 || s.SessionHoverCards.Form.Scope.IsOpen() {
 		t.Fatalf("in-card family action failed: openCount=%d isOpen=%v",
@@ -128,9 +128,9 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	if !ok {
 		t.Fatal("missing EnableSlowHover switch")
 	}
-	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 	tt.Frame()
-	if s.SessionHoverCards.Form.Enabled || s.SessionHoverCards.Module.initialized {
+	if s.SessionHoverCards.Form.Enabled.Peek() || s.SessionHoverCards.Module.initialized {
 		t.Fatal("slow hover switch leaked out of ProjectNavigation-03 detail state")
 	}
 
@@ -139,8 +139,8 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
 		t.Fatalf("unexpected generated hover source: %s", source)
 	}
-	if len(s.SessionHoverCards.Form.Fields) != 8 || s.SessionHoverCards.Form.Fields[6].id != "context" || s.SessionHoverCards.Form.Fields[7].id != "plan" {
-		t.Fatalf("unexpected default hover field pool: %+v", s.SessionHoverCards.Form.Fields)
+	if len(s.SessionHoverCards.Form.Fields.Peek()) != 8 || s.SessionHoverCards.Form.Fields.Peek()[6].id != "context" || s.SessionHoverCards.Form.Fields.Peek()[7].id != "plan" {
+		t.Fatalf("unexpected default hover field pool: %+v", s.SessionHoverCards.Form.Fields.Peek())
 	}
 	if allocations := testing.AllocsPerRun(20, func() { sessionHoverSource(&s.SessionHoverCards.Form) }); allocations != 0 {
 		t.Fatal("unchanged hover card source regenerated on steady frames")
@@ -148,7 +148,7 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 
 	s.RestoreBrowserLocation("#components/module/projects-sessions")
 	tt.Frame()
-	if !s.SessionHoverCards.Module.Enabled {
+	if !s.SessionHoverCards.Module.Enabled.Peek() {
 		t.Fatal("module inherited detail's disabled hover setting")
 	}
 }
@@ -168,7 +168,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 			s.ComponentsOnly = true
 			s.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: appearance.mode}))
 			s.RestoreBrowserLocation("#components/" + route)
-			tt := ui.NewTesterWith(s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1280, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Advance(time.Second)
 
 			if route == "ProjectNavigation-03" {
@@ -176,7 +176,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s: missing Session trigger button", appearance.name)
 				}
-				tt.Move(sessTrigger.Bounds.X+sessTrigger.Bounds.W/2, sessTrigger.Bounds.Y+sessTrigger.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: sessTrigger.Bounds.X + sessTrigger.Bounds.W/2, Y: sessTrigger.Bounds.Y + sessTrigger.Bounds.H/2})
 				tt.Advance(hovercard.SlowOpenDelay + 30*time.Millisecond)
 				if s.SessionHoverCards.Form.Scope.ActiveID() != "session-routing" {
 					t.Fatalf("%s: session card did not open", appearance.name)
@@ -185,7 +185,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 				if !ok {
 					t.Fatalf("%s: missing Worktree trigger button", appearance.name)
 				}
-				tt.Move(wtTrigger.Bounds.X+wtTrigger.Bounds.W/2, wtTrigger.Bounds.Y+wtTrigger.Bounds.H/2)
+				tt.MoveTo(ui.Point{X: wtTrigger.Bounds.X + wtTrigger.Bounds.W/2, Y: wtTrigger.Bounds.Y + wtTrigger.Bounds.H/2})
 				tt.Advance(hovercard.SlowWarmDelay + 30*time.Millisecond)
 				if s.SessionHoverCards.Form.Scope.ActiveID() != "wt-session-nav" {
 					t.Fatalf("%s: worktree card did not open on warm handoff", appearance.name)
@@ -207,7 +207,7 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 					if !ok {
 						t.Fatalf("%s: missing ExpandedToggle switch", appearance.name)
 					}
-					tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+					tt.ClickAt(ui.Point{X: sw.Bounds.X + sw.Bounds.W/2, Y: sw.Bounds.Y + sw.Bounds.H/2})
 					tt.Advance(200 * time.Millisecond)
 					expName := fmt.Sprintf("split-%s-%s-expanded.png", appearance.name, route)
 					ef, err := os.Create(filepath.Join(dir, expName))
@@ -220,7 +220,68 @@ func TestProjectNavigationHoverCardsLayoutsAndEvidence(t *testing.T) {
 					}
 				}
 			}
+			tt.Close()
 			s.Close()
 		}
+	}
+}
+
+func TestProjectNavigationFieldDragKeepsOriginalOwner(t *testing.T) {
+	var d sessionHoverCardsDemo
+	d.init()
+	shown := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(shown, func() {
+			renderNavFieldOrder(&d.FieldOrder, d.Fields, d.Reduced, func() bool { return !d.Enabled.Get() })
+		})
+	}, 500, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	position := func(id string) ui.Point {
+		t.Helper()
+		r, ok := tt.Find(navHoverCopy("zh-Hans", "Field_"+id))
+		if !ok {
+			t.Fatalf("missing field %s", id)
+		}
+		return ui.Point{X: r.X + 8, Y: r.Y + r.H/2}
+	}
+	from, to := position("node"), position("git")
+	tt.Press(from, 0)
+	tt.MoveTo(to)
+	if !d.FieldOrder.Dragging() || d.FieldOrder.ActiveID() != "node" {
+		t.Fatal("field drag did not start")
+	}
+	d.WarmMode.Set("instant")
+	tt.Frame()
+	if !d.FieldOrder.Dragging() {
+		t.Fatal("unrelated preference canceled drag")
+	}
+	tt.Release(to)
+	tt.Advance(time.Second)
+	if d.Fields.Peek()[2].id != "node" || !strings.Contains(sessionHoverSource(&d), `orderedFields([]string{"worktree", "git", "node", "queue"})`) {
+		t.Fatalf("drag did not publish the visible field order: %+v", d.Fields.Peek())
+	}
+	label := navHoverCopy("zh-Hans", "FieldOrderTitle") + " · " + navHoverCopy("zh-Hans", "Field_node")
+	if err := tt.Click(label); err != nil {
+		t.Fatal(err)
+	}
+	before := d.Fields.Peek()
+	if before[2].visible || !before[0].visible {
+		t.Fatal("switch changed the field formerly in this slot")
+	}
+	tt.Press(position("worktree"), 0)
+	tt.MoveTo(position("queue"))
+	if !d.FieldOrder.Dragging() {
+		t.Fatal("second drag did not start")
+	}
+	shown.Set(false)
+	tt.Frame()
+	tt.Release(to)
+	tt.Advance(time.Second)
+	if d.FieldOrder.Dragging() || d.FieldOrder.ActiveID() != "" || d.Fields.Peek() != before || tt.Timers() != 0 {
+		t.Fatal("hidden field list kept a drag or committed a late drop")
+	}
+	shown.Set(true)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleSwitch, label); !ok || d.Fields.Peek() != before {
+		t.Fatal("field order lost after returning")
 	}
 }

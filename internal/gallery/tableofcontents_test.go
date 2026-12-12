@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
 
 func TestContentsGalleryArticleNavigation(t *testing.T) {
@@ -16,9 +16,9 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 			if !ok || entry.ID != "table-of-contents" {
 				t.Fatalf("missing real article registration: %+v", entry)
 			}
-			tt := ui.NewTester(func(c *ui.Context) {
-				entry.render(nil, c, demoSize{ContentWidth: float32(width)})
-			}, width, 720)
+			tt := newGalleryTester(t, func() {
+				entry.render(nil, demoSize{ContentWidth: float32(width)})
+			}, float32(width), 720)
 			tt.SetLocale("en")
 			directory := galleryText("en", "tocLabel")
 			const first, last = "消费者服务条款", "回到官方原文"
@@ -38,16 +38,15 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 				}
 				return heading
 			}
-			// The official SDK reads the preceding committed layout during View.
-			if !markdown.HeadingTrackingAvailable() {
-				tt.Frame()
-			}
+			// Commit the measured heading positions before sending input.
+			tt.Frame()
+			tt.Frame()
 			landmark, ok := tt.AccessByRole(ui.RoleNavigation, directory)
 			if !ok {
 				t.Fatalf("missing navigation landmark %q", directory)
 			}
 			row := button(first)
-			tt.ClickAt(row.Bounds.X+8, row.Bounds.Y+8)
+			tt.ClickAt(ui.Point{X: row.Bounds.X + 8, Y: row.Bounds.Y + 8})
 			tt.Key(0, ui.KeyEnd)
 			tt.Key(0, ui.KeyEnter)
 			tt.Advance(time.Second)
@@ -63,7 +62,7 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 			if width < 620 {
 				y += landmark.Bounds.Y + landmark.Bounds.H
 			}
-			tt.Scroll(x, y, 0, -10000)
+			tt.Scroll(ui.Point{X: x, Y: y}, 0, -10000)
 			tt.Advance(time.Second)
 			if row := button(last); !row.Focused || row.Current != ui.CurrentNone {
 				t.Fatalf("manual article input did not release the jump while retaining focus: %+v", row)
@@ -74,14 +73,46 @@ func TestContentsGalleryArticleNavigation(t *testing.T) {
 			if heading := articleHeading(first); heading.Bounds.Y >= start || button(last).Current != ui.CurrentNone {
 				t.Fatalf("article did not start a gradual jump: %g -> %g", start, heading.Bounds.Y)
 			}
-			tt.Wheel(x, y, 0, -10000)
+			tt.Wheel(ui.Point{X: x, Y: y}, 0, -10000, false, 0)
 			tt.Advance(time.Second)
 			if heading := articleHeading(first); heading.Bounds.Y != start || button(last).Current != ui.CurrentNone {
 				t.Fatalf("wheel input did not interrupt the in-flight jump: heading Y=%g, want %g", heading.Bounds.Y, start)
 			}
-			if tt.FramePending() {
+			if galleryPending(tt) {
 				t.Fatal("article and directory did not settle")
 			}
 		})
+	}
+}
+
+func TestContentsReadingPositionsBelongToEachPresentation(t *testing.T) {
+	first, second := newContentsDemo(), newContentsDemo()
+	current := ui.NewSignal(first)
+	tt := newGalleryTester(t, func() {
+		ui.DynamicOn(current.Get, func(d *contentsDemo) {
+			contentsViewWithDemo(920, codeblock.CodeStyleAuto, d)
+		})
+	}, 920, 720)
+	tt.Advance(time.Second)
+	tt.Scroll(ui.Point{X: 90, Y: 300}, 0, 360)
+	tt.Advance(time.Second)
+	before := first.reader.Scroll().Y()
+	if before <= 0 {
+		t.Fatal("article did not scroll")
+	}
+	current.Set(second)
+	tt.Advance(time.Second)
+	if second.reader.Scroll().Y() != 0 || first.reader.Scroll().Y() != before {
+		t.Fatal("another article inherited or reset the current reading position")
+	}
+	current.Set(first)
+	tt.Advance(time.Second)
+	if y := first.reader.Scroll().Y(); y != before || galleryPending(tt) {
+		t.Fatalf("reopened article y=%g, want %g with no pending work", y, before)
+	}
+	tt.Resize(530, 720)
+	tt.Advance(time.Second)
+	if first.reader.Scroll().Y() <= 0 || galleryPending(tt) {
+		t.Fatal("switching to a narrow article lost its reading position or did not settle")
 	}
 }

@@ -35,6 +35,12 @@ func (s *State) Close() {
 		return
 	}
 	s.closed = true
+	if s.storyVisible != nil {
+		s.storyVisible.Set(false)
+	}
+	s.NoticeFamily.Stack.DismissAll()
+	s.WorkingBars.close()
+	s.LineCharts.stop()
 	s.Calendars = calendarFamily{}
 	s.DateReels = dateReelFamily{}
 	s.closeImageViewers()
@@ -62,7 +68,7 @@ func (s *State) Close() {
 	clear(s.Layouts.ModuleSplits[:])
 	s.Browser.Documents = nil
 	s.Browser.ModuleDocuments = nil
-	s.Browser.detailBody = ui.Handle{}
+	s.Browser.detailBody = ui.Element{}
 	s.Browser.detailRetained = false
 	s.Browser.detailRetainedPage = 0
 	s.Browser.Expanded = nil
@@ -136,6 +142,7 @@ func (s *State) closeHoverAndOverlayStates() {
 			&s.FloatingPanels.Modules[i],
 			&s.FloatingPanels.Previews[i],
 		} {
+			d.stopSuggestion()
 			d.RenameState.Close()
 			d.NoteState.Close()
 			d.FormState.Close()

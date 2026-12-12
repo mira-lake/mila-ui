@@ -11,7 +11,7 @@ func TestDetailDoesNotBuildUnvisitedCatalog(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/input-text")
-	tt := ui.NewTester(s.View, 1440, 844)
+	tt := newGalleryTester(t, s.View, 1440, 844)
 	if len(s.Browser.Images) != 0 || len(s.ButtonFamily.Previews) != 0 || len(s.InputFamily.Previews) != 0 {
 		t.Fatal("direct detail constructed unseen catalog images or controls")
 	}
@@ -24,20 +24,20 @@ func TestDetailDoesNotBuildUnvisitedCatalog(t *testing.T) {
 	mustClick(t, tt, "项目名称")
 	tt.Type("card draft")
 	card := inputExampleState(&s.InputFamily.Previews, "input-text")
-	if detail == card || detail.Value != "detail draft" || card.Value != "card draft" {
+	if detail == card || detail.Value.Peek() != "detail draft" || card.Value.Peek() != "card draft" {
 		t.Fatal("catalog and detail drafts crossed owners")
 	}
 	mustClick(t, tt, sidebarLabel("zh-Hans", catalogEntry(96)))
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if detail.Value != "" || card.Value != "card draft" {
+	if detail.Value.Peek() != "" || card.Value.Peek() != "card draft" {
 		t.Fatal("returning to detail lost native undo or changed the card")
 	}
 	s.browserNavigate(-1, "~")
 	tt.Frame()
 	mustClick(t, tt, "项目名称")
 	tt.Key(ui.Ctrl, ui.KeyZ)
-	if card.Value != "" {
+	if card.Value.Peek() != "" {
 		t.Fatal("returning to a visited catalog discarded native undo")
 	}
 }
@@ -52,7 +52,7 @@ func TestEmptyBrowserLocationOpensCatalogAndPreservesLegacyRoutes(t *testing.T) 
 		// These are route changes in one window. A retained native ListState
 		// must not be mounted into several independent Tester runtimes.
 		if tt == nil {
-			tt = ui.NewTester(s.View, 390, 844)
+			tt = newGalleryTester(t, s.View, 390, 844)
 		} else {
 			tt.Frame()
 		}
@@ -74,36 +74,36 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components")
-	tt := ui.NewTester(s.View, 1440, 844)
-	s.Browser.CatalogScroll.Y = 320
+	tt := newGalleryTester(t, s.View, 1440, 844)
+	s.Browser.CatalogScroll.ScrollTo(0, 320)
 	s.Browser.PreviewCount = 3
 	tt.Frame()
-	if s.Browser.CatalogScroll.Y != 320 {
-		t.Fatalf("initial catalog scroll clamped: %v", s.Browser.CatalogScroll.Y)
+	if s.Browser.CatalogScroll.Y() != 320 {
+		t.Fatalf("initial catalog scroll clamped: %v", s.Browser.CatalogScroll.Y())
 	}
 	s.RestoreBrowserLocation("#components/button")
 	tt.Frame()
-	if s.Browser.CatalogScroll.Y != 320 {
-		t.Fatalf("hidden catalog clamped scroll offset: %v", s.Browser.CatalogScroll.Y)
+	if s.Browser.CatalogScroll.Y() != 320 {
+		t.Fatalf("hidden catalog clamped scroll offset: %v", s.Browser.CatalogScroll.Y())
 	}
 	s.RestoreBrowserLocation("#components")
 	tt.Frame()
-	if s.Browser.PreviewCount != 3 || s.Browser.CatalogScroll.Y != 320 {
-		t.Fatalf("catalog model state lost across detail visit: count=%d scroll=%v", s.Browser.PreviewCount, s.Browser.CatalogScroll.Y)
+	if s.Browser.PreviewCount != 3 || s.Browser.CatalogScroll.Y() != 320 {
+		t.Fatalf("catalog model state lost across detail visit: count=%d scroll=%v", s.Browser.PreviewCount, s.Browser.CatalogScroll.Y())
 	}
 	s.RestoreBrowserLocation("#components?q=Slider-06")
-	s.Browser.CatalogScroll.Y = 0
+	s.Browser.CatalogScroll.ScrollTo(0, 0)
 	tt.Frame()
 	inp, ok := tt.AccessByRole(ui.RoleTextField, galleryText("zh-Hans", "sliderInputLabel"))
 	if !ok {
 		t.Fatal("missing slider-input preview text box")
 	}
-	tt.ClickAt(inp.Bounds.X+inp.Bounds.W/2, inp.Bounds.Y+inp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: inp.Bounds.X + inp.Bounds.W/2, Y: inp.Bounds.Y + inp.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("72")
 	tt.Key(0, ui.KeyEnter)
-	if s.Sliders.Previews[5].Value != 72 {
-		t.Fatalf("slider-input preview did not commit typed value: %v", s.Sliders.Previews[5].Value)
+	if s.Sliders.Previews[5].Value.Peek() != 72 {
+		t.Fatalf("slider-input preview did not commit typed value: %v", s.Sliders.Previews[5].Value.Peek())
 	}
 	s.RestoreBrowserLocation("#components/button")
 	tt.Frame()
@@ -113,15 +113,16 @@ func TestHiddenCatalogRetainsStatefulPreviewsAndModelState(t *testing.T) {
 	if !ok {
 		t.Fatal("slider-input preview missing on return")
 	}
-	tt.ClickAt(inp.Bounds.X+inp.Bounds.W/2, inp.Bounds.Y+inp.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: inp.Bounds.X + inp.Bounds.W/2, Y: inp.Bounds.Y + inp.Bounds.H/2})
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	tt.Key(0, ui.KeyEnter)
-	if s.Sliders.Previews[5].Value == 72 {
+	if s.Sliders.Previews[5].Value.Peek() == 72 {
 		t.Fatal("hidden catalog discarded slider-input native editor undo")
 	}
 }
 
 func BenchmarkBrowserDirectInput(b *testing.B) {
+	ui.TakeTurn(b)
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		b.StopTimer()
@@ -129,8 +130,9 @@ func BenchmarkBrowserDirectInput(b *testing.B) {
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/input-text")
 		b.StartTimer()
-		ui.NewTester(s.View, 1440, 844)
+		tt := ui.NewTester(s.View, 1440, 844)
 		b.StopTimer()
+		closeGalleryTester(b, tt)
 		s.Close()
 	}
 }
@@ -147,7 +149,7 @@ func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components?q=Input-01")
-			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			mustClick(t, tt, "项目名称")
 			tt.Type("alpha bravo")
 			card := inputExampleState(&s.InputFamily.Previews, "input-text")
@@ -163,21 +165,21 @@ func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 				t.Fatalf("preview did not acquire native selection/interaction: clipboard=%q", tt.Clipboard())
 			}
 			s.RestoreBrowserLocation(location)
-			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			for range 3 {
 				tt.Frame()
 			}
 			if _, ok := tt.AccessByRole(ui.RoleTextField, "项目名称"); ok {
 				t.Fatal("excluded input remained visible")
 			}
-			if s.Browser.LastFrameHiddenPreviews != 1 || card.Value != "alpha bravo" {
-				t.Fatalf("filter did not retain exactly the edited preview: hidden=%d value=%q", s.Browser.LastFrameHiddenPreviews, card.Value)
+			if s.Browser.LastFrameHiddenPreviews != 1 || card.Value.Peek() != "alpha bravo" {
+				t.Fatalf("filter did not retain exactly the edited preview: hidden=%d value=%q", s.Browser.LastFrameHiddenPreviews, card.Value.Peek())
 			}
 			// The filtered viewport can legitimately mount specialized fixtures.
 			// Returning to the input must not initialize any additional ones.
 			materialized := [4]bool{s.FileTrees.Previews[7] != nil, s.DiffViewers.Previews[0] != nil, s.CodeEditors.Previews[0] != nil, s.MarkdownReaders.Previews[0] != nil}
 			s.RestoreBrowserLocation("#components?q=Input-01")
-			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			tt.Frame()
 			field, ok := tt.AccessByRole(ui.RoleTextField, "项目名称")
 			if !ok {
@@ -186,19 +188,20 @@ func TestCatalogFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
 			// Shift-click at the end restores focus without replacing the
 			// native anchor. A remounted editor anchors at the end and copies
 			// nothing here, even though its model still contains the draft.
-			tt.ClickAtWith(ui.Shift, field.Bounds.X+field.Bounds.W-4, field.Bounds.Y+field.Bounds.H/2)
+			tt.Press(ui.Point{X: field.Bounds.X + field.Bounds.W - 4, Y: field.Bounds.Y + field.Bounds.H/2}, ui.Shift)
+			tt.Release(ui.Point{X: field.Bounds.X + field.Bounds.W - 4, Y: field.Bounds.Y + field.Bounds.H/2})
 			tt.SetClipboard("selection was lost")
 			tt.Key(ui.Ctrl, ui.KeyC)
 			if tt.Clipboard() != "bravo" {
 				t.Fatalf("filter round trip discarded native selection: copied %q", tt.Clipboard())
 			}
 			tt.Key(ui.Ctrl, ui.KeyZ)
-			if card.Value != "" {
-				t.Fatalf("filter round trip discarded native undo: got %q, want empty", card.Value)
+			if card.Value.Peek() != "" {
+				t.Fatalf("filter round trip discarded native undo: got %q, want empty", card.Value.Peek())
 			}
 			tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
-			if card.Value != "alpha bravo" {
-				t.Fatalf("filter round trip discarded native redo: got %q", card.Value)
+			if card.Value.Peek() != "alpha bravo" {
+				t.Fatalf("filter round trip discarded native redo: got %q", card.Value.Peek())
 			}
 			if after := [4]bool{s.FileTrees.Previews[7] != nil, s.DiffViewers.Previews[0] != nil, s.CodeEditors.Previews[0] != nil, s.MarkdownReaders.Previews[0] != nil}; after != materialized {
 				t.Fatal("retaining an input materialized unrelated heavy fixtures")
@@ -214,7 +217,7 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components?q=CodeEditor-01")
-			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			e, ok := LookupCatalogID(codeEditorIDs[0])
 			if !ok || s.CodeEditors.Previews[0] == nil {
 				t.Fatal("code-editor preview was not mounted")
@@ -229,7 +232,7 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 				t.Fatalf("navigation button missing or not focusable: %q", label)
 			}
 			x, y := nav.Bounds.X+nav.Bounds.W/2, nav.Bounds.Y+nav.Bounds.H/2
-			tt.Press(x, y)
+			tt.Press(ui.Point{X: x, Y: y}, 0)
 			tt.Frame()
 			if !tt.Focused(label) || s.Mode != "catalog" || s.Browser.InteractedCatalogCards[e.Index] {
 				t.Fatalf("navigation focus acquired preview retention or lost normal focus: label=%q mode=%q interacted=%v", label, s.Mode, s.Browser.InteractedCatalogCards[e.Index])
@@ -256,7 +259,7 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEnter)
 			} else {
-				tt.Release(x, y)
+				tt.Release(ui.Point{X: x, Y: y})
 			}
 			for range 3 {
 				tt.Frame()
@@ -269,20 +272,6 @@ func TestCatalogNavigationFocusDoesNotRetainUntouchedPreview(t *testing.T) {
 }
 
 func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testing.T) {
-	// Wrap the input-code card renderer with a local mount counter to detect
-	// any ancestor key change across filter, group, and detail round-trips.
-	origCodeRenderer := catalogCardRenderers["input-code"]
-	var codeMounts int
-	catalogCardRenderers["input-code"] = func(s *State, c *ui.Context) {
-		probe := ui.Column(c.Key("mount-probe")).FillWidth().MinWidth(0)
-		ui.Local(probe, "once", func() int {
-			codeMounts++
-			return codeMounts
-		})
-		probe.Children(func() { origCodeRenderer(s, c) })
-	}
-	defer func() { catalogCardRenderers["input-code"] = origCodeRenderer }()
-
 	codeEntry, ok := LookupCatalogCode("CodeInput-01")
 	if !ok {
 		t.Fatal("CodeInput-01 missing from catalog")
@@ -301,12 +290,17 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 		"#components/Button-01",           // Detail page.
 	} {
 		t.Run("CodeInput-01/"+away, func(t *testing.T) {
-			codeMounts = 0
+			codeMounts := 0
 			s := New()
+			s.Browser.catalogMountProbe = func(page int) {
+				if page == codeEntry.Index {
+					codeMounts++
+				}
+			}
 			defer s.Close()
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components?q=CodeInput-01")
-			tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			if codeMounts != 1 {
 				t.Fatalf("initial CodeInput-01 mounts = %d, want 1", codeMounts)
 			}
@@ -325,7 +319,7 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 			}
 
 			s.RestoreBrowserLocation(away)
-			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			for range 3 {
 				tt.Frame()
 			}
@@ -337,7 +331,7 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 			}
 
 			s.RestoreBrowserLocation("#components?q=CodeInput-01")
-			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			tt.Frame()
 			if codeMounts != 1 {
 				t.Fatalf("away=%s: CodeInput-01 remounted on return (mounts=%d, want 1)", away, codeMounts)
@@ -347,7 +341,8 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 				t.Fatal("CodeInput-01 slot 1 missing on return")
 			}
 			// Shift-click keeps native selection anchor if editor was not remounted.
-			tt.ClickAtWith(ui.Shift, slot1.Bounds.X+slot1.Bounds.W-2, slot1.Bounds.Y+slot1.Bounds.H/2)
+			tt.Press(ui.Point{X: slot1.Bounds.X + slot1.Bounds.W - 2, Y: slot1.Bounds.Y + slot1.Bounds.H/2}, ui.Shift)
+			tt.Release(ui.Point{X: slot1.Bounds.X + slot1.Bounds.W - 2, Y: slot1.Bounds.Y + slot1.Bounds.H/2})
 			tt.SetClipboard("selection lost")
 			tt.Key(ui.Ctrl, ui.KeyC)
 			if tt.Clipboard() != "4" {
@@ -362,23 +357,17 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 
 	// Verify NumberInput-01 (second singleton in the same run) also preserves mount, selection and undo.
 	t.Run("NumberInput-01/round-trip", func(t *testing.T) {
-		origNumRenderer := catalogCardRenderers["input-number"]
-		var numMounts int
-		catalogCardRenderers["input-number"] = func(s *State, c *ui.Context) {
-			probe := ui.Column(c.Key("num-mount-probe")).FillWidth().MinWidth(0)
-			ui.Local(probe, "once", func() int {
-				numMounts++
-				return numMounts
-			})
-			probe.Children(func() { origNumRenderer(s, c) })
-		}
-		defer func() { catalogCardRenderers["input-number"] = origNumRenderer }()
-
+		numMounts := 0
 		s := New()
+		s.Browser.catalogMountProbe = func(page int) {
+			if page == numEntry.Index {
+				numMounts++
+			}
+		}
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components?q=NumberInput-01")
-		tt := ui.NewTesterWith(s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := newGalleryTester(t, s.View, 1440, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		if numMounts != 1 {
 			t.Fatalf("initial NumberInput-01 mounts = %d, want 1", numMounts)
 		}
@@ -387,8 +376,8 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 		tt.Key(ui.Ctrl, ui.KeyA)
 		tt.Type("8")
 		card := inputExampleState(&s.InputFamily.Previews, "input-number")
-		if card.Value != "8" || !s.Browser.InteractedCatalogCards[numEntry.Index] {
-			t.Fatalf("NumberInput-01 did not record edit: value=%q interacted=%v", card.Value, s.Browser.InteractedCatalogCards[numEntry.Index])
+		if card.Value.Peek() != "8" || !s.Browser.InteractedCatalogCards[numEntry.Index] {
+			t.Fatalf("NumberInput-01 did not record edit: value=%q interacted=%v", card.Value.Peek(), s.Browser.InteractedCatalogCards[numEntry.Index])
 		}
 		tt.Key(ui.Ctrl, ui.KeyA)
 		tt.Key(ui.Ctrl, ui.KeyC)
@@ -397,7 +386,7 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 		}
 		for _, away := range []string{"#components?q=no-such-component", "#components?q=CodeInput-01"} {
 			s.RestoreBrowserLocation(away)
-			s.Browser.CatalogScroll.Y = 0
+			s.Browser.CatalogScroll.ScrollTo(0, 0)
 			for range 3 {
 				tt.Frame()
 			}
@@ -409,25 +398,26 @@ func TestCoalescedSingletonFilterRoundTripRetainsNativeSelectionAndUndo(t *testi
 			}
 		}
 		s.RestoreBrowserLocation("#components?q=NumberInput-01")
-		s.Browser.CatalogScroll.Y = 0
+		s.Browser.CatalogScroll.ScrollTo(0, 0)
 		tt.Frame()
 		if numMounts != 1 {
 			t.Fatalf("NumberInput-01 remounted on return (mounts=%d, want 1)", numMounts)
 		}
-		field, ok := tt.Access(label)
+		field, ok := tt.AccessNamed(label)
 		if !ok {
 			t.Fatal("NumberInput-01 field missing on return")
 		}
 		// Shift-click the center of the numeric text box (away from the +/- steppers).
-		tt.ClickAtWith(ui.Shift, field.Bounds.X+field.Bounds.W/2+4, field.Bounds.Y+field.Bounds.H/2)
+		tt.Press(ui.Point{X: field.Bounds.X + field.Bounds.W/2 + 4, Y: field.Bounds.Y + field.Bounds.H/2}, ui.Shift)
+		tt.Release(ui.Point{X: field.Bounds.X + field.Bounds.W/2 + 4, Y: field.Bounds.Y + field.Bounds.H/2})
 		tt.SetClipboard("selection lost")
 		tt.Key(ui.Ctrl, ui.KeyC)
 		if tt.Clipboard() != "8" {
 			t.Fatalf("NumberInput-01 lost native selection across filter round-trip: copied %q", tt.Clipboard())
 		}
 		tt.Key(ui.Ctrl, ui.KeyZ)
-		if card.Value == "8" {
-			t.Fatalf("NumberInput-01 lost native undo across filter round-trip: value stayed %q", card.Value)
+		if card.Value.Peek() == "8" {
+			t.Fatalf("NumberInput-01 lost native undo across filter round-trip: value stayed %q", card.Value.Peek())
 		}
 	})
 }
@@ -462,14 +452,14 @@ func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeSta
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/DesignFoundation-02")
-		tt := ui.NewTesterWith(s.View, 1440, 900, reduced)
+		tt := newGalleryTester(t, s.View, 1440, 900, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 		if !s.Browser.DetailBuilt {
 			t.Fatal("DesignFoundation-02 detail view did not build")
 		}
 		docPage := s.Page
-		s.documentStateFor(docPage).Scroll.Y = 240
+		s.documentStateFor(docPage).Scroll.ScrollTo(0, 240)
 		tt.Frame()
 
 		// Return to catalog: DesignFoundation-02 must stop building while hidden.
@@ -480,7 +470,7 @@ func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeSta
 		}
 		// Subsequent catalog interaction frames keep hidden detail unbuilt.
 		for i := range 3 {
-			s.Browser.CatalogScroll.Y = float32(i * 40)
+			s.Browser.CatalogScroll.ScrollTo(0, float32(i*40))
 			tt.Frame()
 			if s.Browser.DetailBuilt {
 				t.Fatalf("catalog scroll frame %d unexpectedly rebuilt hidden DesignFoundation-02", i)
@@ -490,9 +480,9 @@ func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeSta
 		// Navigating back rebuilds cleanly and keeps the document scroll position.
 		s.RestoreBrowserLocation("#components/DesignFoundation-02")
 		tt.Frame()
-		if !s.Browser.DetailBuilt || s.documentStateFor(docPage).Scroll.Y != 240 {
+		if !s.Browser.DetailBuilt || s.documentStateFor(docPage).Scroll.Y() != 240 {
 			t.Fatalf("returning to DesignFoundation-02 lost document state: detailBuilt=%v scrollY=%.1f",
-				s.Browser.DetailBuilt, s.documentStateFor(docPage).Scroll.Y)
+				s.Browser.DetailBuilt, s.documentStateFor(docPage).Scroll.Y())
 		}
 	})
 
@@ -501,7 +491,7 @@ func TestHiddenDetailRetentionSkipsDesignFoundation02AndPreservesEditedNativeSta
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/CodeEditor-01")
-		tt := ui.NewTesterWith(s.View, 1440, 900, reduced)
+		tt := newGalleryTester(t, s.View, 1440, 900, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 		if !s.Browser.DetailBuilt {
@@ -523,7 +513,7 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/DesignFoundation-02")
-		tt := ui.NewTesterWith(s.View, 1440, 1200, reduced)
+		tt := newGalleryTester(t, s.View, 1440, 1200, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -532,7 +522,7 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		if !ok {
 			t.Fatal("missing 4-up layout radio on DesignFoundation-02")
 		}
-		tt.ClickAt(panorama.Bounds.X+panorama.Bounds.W/2, panorama.Bounds.Y+panorama.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: panorama.Bounds.X + panorama.Bounds.W/2, Y: panorama.Bounds.Y + panorama.Bounds.H/2})
 		tt.Frame()
 
 		// Type a filter query into the first Light preset card and select a row.
@@ -543,37 +533,37 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing try-on card input %q", inputLabel)
 		}
-		tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: field.Bounds.X + field.Bounds.W/2, Y: field.Bounds.Y + field.Bounds.H/2})
 		tt.Type("ra")
 		tt.Frame()
 
 		cardID := "light-" + foundationPresetKey(lightInfo.ID)
 		card := s.designFoundation.Form.tryOn.card(cardID)
-		if card.query != "ra" {
-			t.Fatalf("try-on card query = %q, want %q", card.query, "ra")
+		if card.query.Peek() != "ra" {
+			t.Fatalf("try-on card query = %q, want %q", card.query.Peek(), "ra")
 		}
-		card.selectedRow = 1
+		card.selectedRow.Set(5)
 		tt.Frame()
 
 		// Switch live token catalog group from Surface to Status.
-		s.activeContentsState().Pending = "live-catalog"
+		s.activeContentsState().jump("live-catalog")
 		tt.Frame()
-		s.activeContentsState().Pending = ""
+
 		tt.Frame()
 		statusBtn, ok := tt.AccessByRole(ui.RoleToggleButton, foundationCopy("en", "GroupStatus"))
 		if !ok {
 			t.Fatal("missing Status token catalog group button")
 		}
-		tt.ClickAt(statusBtn.Bounds.X+statusBtn.Bounds.W/2, statusBtn.Bounds.Y+statusBtn.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: statusBtn.Bounds.X + statusBtn.Bounds.W/2, Y: statusBtn.Bounds.Y + statusBtn.Bounds.H/2})
 		tt.Frame()
-		if s.designFoundation.Form.catalogGroup != "status" {
-			t.Fatalf("live catalog group = %q, want status", s.designFoundation.Form.catalogGroup)
+		if s.designFoundation.Form.catalogGroup.Peek() != "status" {
+			t.Fatalf("live catalog group = %q, want status", s.designFoundation.Form.catalogGroup.Peek())
 		}
 
 		// Navigate to catalog and scroll: hidden detail must unmount cleanly.
 		s.browserNavigate(-1, "~")
 		for i := range 3 {
-			s.Browser.CatalogScroll.Y = float32(i * 60)
+			s.Browser.CatalogScroll.ScrollTo(0, float32(i*60))
 			tt.Frame()
 			if s.Mode != "catalog" || s.Browser.DetailBuilt {
 				t.Fatalf("catalog frame %d kept DesignFoundation-02 built: mode=%q detailBuilt=%v", i, s.Mode, s.Browser.DetailBuilt)
@@ -583,21 +573,21 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		// Return to DesignFoundation-02: layout, typed query, selected row, and token group persist.
 		s.RestoreBrowserLocation("#components/DesignFoundation-02")
 		tt.Frame()
-		if s.designFoundation.Form.tryOn.layoutMode != "panorama" {
-			t.Fatalf("try-on layoutMode = %q after round-trip, want panorama", s.designFoundation.Form.tryOn.layoutMode)
+		if s.designFoundation.Form.tryOn.layoutMode.Peek() != "panorama" {
+			t.Fatalf("try-on layoutMode = %q after round-trip, want panorama", s.designFoundation.Form.tryOn.layoutMode.Peek())
 		}
 		returnedCard := s.designFoundation.Form.tryOn.card(cardID)
-		if returnedCard.query != "ra" || returnedCard.selectedRow != 1 {
-			t.Fatalf("try-on card state lost after round-trip: query=%q selectedRow=%d", returnedCard.query, returnedCard.selectedRow)
+		if returnedCard.query.Peek() != "ra" || returnedCard.selectedRow.Peek() != 5 {
+			t.Fatalf("try-on card state lost after round-trip: query=%q selectedRow=%d", returnedCard.query.Peek(), returnedCard.selectedRow.Peek())
 		}
-		if s.designFoundation.Form.catalogGroup != "status" {
-			t.Fatalf("live catalog group lost after round-trip: got %q, want status", s.designFoundation.Form.catalogGroup)
+		if s.designFoundation.Form.catalogGroup.Peek() != "status" {
+			t.Fatalf("live catalog group lost after round-trip: got %q, want status", s.designFoundation.Form.catalogGroup.Peek())
 		}
 		statusBtn, ok = tt.AccessByRole(ui.RoleToggleButton, foundationCopy("en", "GroupStatus"))
 		if !ok || !statusBtn.Checked {
 			t.Fatalf("Status group toggle not checked after round-trip: ok=%v checked=%v", ok, statusBtn.Checked)
 		}
-		if s.designFoundation.Module.tryOnInit || s.designFoundation.Module.catalogGroup != "" {
+		if s.designFoundation.Module.tryOn.layoutMode != nil || s.designFoundation.Module.catalogGroup != nil {
 			t.Fatal("detail DesignFoundation-02 choices leaked into module state")
 		}
 	})
@@ -607,20 +597,20 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/DesignFoundation-01")
-		tt := ui.NewTesterWith(s.View, 1440, 1200, reduced)
+		tt := newGalleryTester(t, s.View, 1440, 1200, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 
-		s.activeContentsState().Pending = "states"
+		s.activeContentsState().jump("states")
 		tt.Frame()
-		s.activeContentsState().Pending = ""
+
 		tt.Frame()
 		mustClick(t, tt, foundationCopy("en", "Selected"))
 		tt.Frame()
 
-		s.activeContentsState().Pending = "composition"
+		s.activeContentsState().jump("composition")
 		tt.Frame()
-		s.activeContentsState().Pending = ""
+
 		tt.Frame()
 		mustClick(t, tt, foundationCopy("en", "Fast"))
 		mustClick(t, tt, foundationCopy("en", "Apply"))
@@ -634,10 +624,10 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 
 		s.RestoreBrowserLocation("#components/DesignFoundation-01")
 		tt.Frame()
-		if s.designFoundation.Form.selected {
+		if s.designFoundation.Form.selected.Peek() {
 			t.Fatal("DesignFoundation-01 Selected toggle reset across catalog round-trip")
 		}
-		if s.designFoundation.Form.toolbar.Fast || !s.designFoundation.Form.toolbar.Applied {
+		if s.designFoundation.Form.toolbar.Fast.Peek() || !s.designFoundation.Form.toolbar.Applied.Peek() {
 			t.Fatalf("DesignFoundation-01 toolbar reset across catalog round-trip: %+v", s.designFoundation.Form.toolbar)
 		}
 	})
@@ -647,7 +637,7 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		defer s.Close()
 		s.ComponentsOnly = true
 		s.RestoreBrowserLocation("#components/ExpandableText-01")
-		tt := ui.NewTesterWith(s.View, 1440, 1000, reduced)
+		tt := newGalleryTester(t, s.View, 1440, 1000, reduced)
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -656,12 +646,12 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 		if !ok {
 			t.Fatal("missing Narrow checkbox on ExpandableText-01")
 		}
-		tt.ClickAt(narrowBox.Bounds.X+narrowBox.Bounds.W/2, narrowBox.Bounds.Y+narrowBox.Bounds.H/2)
-		s.ExpandableTexts.Forms[0].Settings.Duration = 420
+		tt.ClickAt(ui.Point{X: narrowBox.Bounds.X + narrowBox.Bounds.W/2, Y: narrowBox.Bounds.Y + narrowBox.Bounds.H/2})
+		s.ExpandableTexts.Forms[0].Duration.Set(420)
 		tt.Frame()
-		if !s.ExpandableTexts.Forms[0].Expanded || !s.ExpandableTexts.Forms[0].Settings.Narrow {
+		if !s.ExpandableTexts.Forms[0].Expanded.Peek() || !s.ExpandableTexts.Forms[0].Narrow.Peek() {
 			t.Fatalf("ExpandableText-01 did not apply edits: expanded=%v narrow=%v",
-				s.ExpandableTexts.Forms[0].Expanded, s.ExpandableTexts.Forms[0].Settings.Narrow)
+				s.ExpandableTexts.Forms[0].Expanded.Peek(), s.ExpandableTexts.Forms[0].Narrow.Peek())
 		}
 
 		s.browserNavigate(-1, "~")
@@ -672,7 +662,7 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 
 		s.RestoreBrowserLocation("#components/ExpandableText-01")
 		tt.Frame()
-		if !s.ExpandableTexts.Forms[0].Expanded || !s.ExpandableTexts.Forms[0].Settings.Narrow || s.ExpandableTexts.Forms[0].Settings.Duration != 420 {
+		if !s.ExpandableTexts.Forms[0].Expanded.Peek() || !s.ExpandableTexts.Forms[0].Narrow.Peek() || s.ExpandableTexts.Forms[0].Duration.Peek() != 420 {
 			t.Fatalf("ExpandableText-01 lost state across catalog round-trip: %+v", s.ExpandableTexts.Forms[0])
 		}
 		if _, ok := tt.AccessByRole(ui.RoleButton, galleryText("en", "etLess")); !ok {
@@ -683,4 +673,113 @@ func TestCatalogRoundTripPreservesUnmountedDetailChoices(t *testing.T) {
 			t.Fatalf("ExpandableText-01 Narrow checkbox lost checked state: ok=%v checked=%v", ok, narrowBox.Checked)
 		}
 	})
+}
+
+// Programmatic restores and native typing share a filter, but only user
+// actions should write back into platform history.
+func TestBrowserWindowRouteAndNativeSearchStayInSync(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components?q=Badge-01")
+	if s.window != nil || s.Browser.CatalogScroll == nil || s.Browser.InfoScroll == nil || s.documentState().Scroll == nil {
+		t.Fatal("startup navigation needs scroll state before window creation")
+	}
+	writes := 0
+	s.ConfigureBrowserNavigation(func(path string, replace bool) {
+		writes++
+		if writes > 4 {
+			t.Fatalf("history wrote back recursively at %q", path)
+		}
+	}, func(int) {})
+	roots := 0
+	tt := newGalleryTester(t, func() { roots++; s.View() }, 1440, 900, ui.TesterOptions{ReduceMotion: true})
+	w := s.window
+	check := func() {
+		t.Helper()
+		if roots != 1 || s.window != w || w.route.Peek() != s.destination() || w.query.Peek() != s.Query || w.category.Peek() != s.Category {
+			t.Fatalf("route and search diverged: renders=%d route=%+v destination=%+v query=%q/%q category=%q/%q", roots, w.route.Peek(), s.destination(), w.query.Peek(), s.Query, w.category.Peek(), s.Category)
+		}
+	}
+	check()
+	s.RestoreBrowserHistory("#components/Input-01?q=Input-01")
+	tt.Frame()
+	check()
+	detail := s.Browser.detailBody
+	s.RestoreBrowserHistory("#components/Input-01?q=Badge-02")
+	tt.Resize(1090, 820)
+	tt.Frame()
+	check()
+	if !detail.Valid() || s.Browser.detailBody != detail || writes != 0 {
+		t.Fatalf("filter/resize replaced the editor or echoed history: writes=%d", writes)
+	}
+	label := galleryText(s.locale, "shellSearchLabel")
+	mustClick(t, tt, label)
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("9")
+	tt.Frame()
+	check()
+	if s.Mode != "catalog" || s.Query != "9" || writes != 1 || !tt.Focused(label) {
+		t.Fatalf("native typing lost focus or wrote the wrong route: mode=%q query=%q writes=%d", s.Mode, s.Query, writes)
+	}
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Frame()
+	check()
+	if s.Query != "Badge-02" {
+		t.Fatalf("search undo restored %q", s.Query)
+	}
+	before := writes
+	s.RestoreBrowserHistory("#components/module/button")
+	tt.Frame()
+	check()
+	if writes != before {
+		t.Fatal("history restore emitted a navigation")
+	}
+	w.query.Set("Tabs-01")
+	tt.Frame()
+	check()
+	if s.Mode != "catalog" || s.Query != "Tabs-01" || writes != before+1 {
+		t.Fatalf("editor signal did not publish exactly once: mode=%q query=%q writes=%d", s.Mode, s.Query, writes)
+	}
+}
+
+func TestBrowserLocaleRetainsDocumentEditors(t *testing.T) {
+	for _, tc := range []struct{ code, action string }{
+		{"Input-01", "Project name"},
+		{"EnvEditor-01", "Add variable"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			t.Cleanup(s.Close)
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := newGalleryTester(t, s.View, 1440, 1060, ui.TesterOptions{ReduceMotion: true})
+			tt.SetLocale("en")
+			mustClick(t, tt, tc.action)
+			tt.Type("INITIAL_DRAFT")
+			body := s.Browser.detailBody
+			tt.SetLocale("zh-Hans")
+			tt.Frame()
+			if !body.Valid() || body != s.Browser.detailBody || !body.FocusWithin() || !tt.HasText(galleryText("zh-Hans", "shellBack")) {
+				t.Fatal("changing languages lost the focused document or left its toolbar untranslated")
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			tt.Type("NEXT_DRAFT")
+			tt.Key(ui.Ctrl, ui.KeyA)
+			tt.Key(ui.Ctrl, ui.KeyC)
+			if got := tt.Clipboard(); got != "NEXT_DRAFT" {
+				t.Fatalf("language update discarded native undo or focus: %q", got)
+			}
+			s.RestoreBrowserLocation("#components?q=" + tc.code)
+			tt.Frame()
+			if !body.Valid() || !s.Browser.DetailBuilt || body.FocusWithin() {
+				t.Fatal("hiding the edited document lost its owner or left the editor focused")
+			}
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt.Frame()
+			if !body.Valid() || s.Browser.detailBody != body {
+				t.Fatal("returning from the catalog replaced the edited document")
+			}
+		})
+	}
 }

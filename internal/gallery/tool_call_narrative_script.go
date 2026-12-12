@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 )
@@ -320,7 +321,8 @@ type toolCallStoryDemo struct {
 	playing  bool
 	paused   bool
 	lastTick time.Time
-	elapsed  int64 // compressed-timeline offset in ms
+	fraction time.Duration // scaled remainder below one timeline millisecond
+	elapsed  int64         // compressed-timeline offset in ms
 	speed    string
 
 	answered bool
@@ -331,24 +333,14 @@ type toolCallStoryDemo struct {
 	approval commandApprovalReplay
 	question questionReplay
 
-	clock             stageClock
+	clock             toolReplayClock
 	nameWidth         narrativeNameWidth
 	compactionStart   time.Time
 	compactionRestart bool
 	compactionReading compactionDisclosure
 
-	recapRestart     bool
-	recapReplayUntil time.Time
-	recapState       card.RecapState
-	fileDrawer       toolCallFileDrawer
-
-	// Reusable per-frame scratch buffers for renderGroup.
-	scratchVisible    []int
-	scratchBusy       []bool
-	scratchRevealIDs  []string
-	scratchCounts     map[string]int
-	scratchPriorities map[string]card.ToolGroupFilterPriority
-	scratchFilters    []card.ToolGroupFilter
+	recap      recapReplay
+	fileDrawer toolCallFileDrawer
 }
 
 func (d *toolCallStoryDemo) ensureInit() {
@@ -371,13 +363,12 @@ func (d *toolCallStoryDemo) resetPlaybackState() {
 	d.answered = false
 	d.decision = ""
 	d.elapsed = 0
+	d.fraction = 0
 	d.lastTick = time.Time{}
 	d.compactionStart = time.Time{}
 	d.compactionRestart = false
 	d.compactionReading = compactionDisclosure{}
-	d.recapRestart = false
-	d.recapReplayUntil = time.Time{}
-	d.recapState = card.RecapState{}
+	d.recap = recapReplay{}
 }
 
 func (d *toolCallStoryDemo) replayFromStart() {
@@ -412,7 +403,9 @@ func (d *toolCallStoryDemo) stepClock(now time.Time, active bool) {
 		return
 	}
 	if !d.lastTick.IsZero() && now.After(d.lastTick) {
-		d.elapsed += now.Sub(d.lastTick).Milliseconds() * narrativeSpeedValue(d.speed)
+		delta := now.Sub(d.lastTick)*time.Duration(narrativeSpeedValue(d.speed)) + d.fraction
+		d.elapsed += delta.Milliseconds()
+		d.fraction = delta % time.Millisecond
 	}
 	d.lastTick = now
 }
@@ -680,8 +673,9 @@ type narrativeNameWidth struct {
 	width        float32
 }
 
-func (cache *narrativeNameWidth) measure(c *ui.Context) float32 {
-	locale, font := c.Locale(), c.Theme().Font
+func (cache *narrativeNameWidth) measure() float32 {
+	c := ui.Current()
+	locale, font := c.Locale(), ui.Untrack(c.Theme).Font
 	if cache.width > 0 && cache.locale == locale && cache.font == font {
 		return cache.width
 	}
@@ -691,7 +685,7 @@ func (cache *narrativeNameWidth) measure(c *ui.Context) float32 {
 		"callCommand", "callHeadCompactName", "callHeadAskName", "callHeadPermissionName",
 		"callHeadEditName", "callHeadRecapName", "callHeadFetchName",
 	} {
-		w, _ := c.MeasureText(0, ui.Span{Text: galleryText(locale, key), Font: font, Size: 13, Weight: 600})
+		w := ui.ShapeRichText([]ui.Span{{Text: galleryText(locale, key)}}, style.Of(style.Font(font), style.FontSize(13), style.FontWeight(600)), 0).Width
 		width = max(width, float32(math.Ceil(float64(w))))
 	}
 	*cache = narrativeNameWidth{locale, font, width + 2}

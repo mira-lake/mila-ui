@@ -6,8 +6,9 @@ import (
 )
 
 func (d *dialogDemo) source(index int, language string) string {
-	return d.code.get(dialogCodeKey{language, d.Width, d.Busy, d.Footerless}, func() string {
-		o := dialogOptions(index, language, d.Width)
+	d.init()
+	return d.code.get(dialogCodeKey{language, d.width(), d.Busy.Get(), d.Footerless.Get()}, func() string {
+		o := dialogOptions(index, language, d.width())
 		icon := ""
 		if index == 1 {
 			icon = ", Icon: icons.Info()"
@@ -15,36 +16,34 @@ func (d *dialogDemo) source(index int, language string) string {
 		if index == 4 {
 			icon = ", Icon: icons.TriangleAlert()"
 		}
-		body := fmt.Sprintf("ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6)", dialogCopy(language, fmt.Sprintf("Body%d", index)))
+		body := fmt.Sprintf("ui.Text(%q).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) })).Style(style.LineHeight(1.6))", dialogCopy(language, fmt.Sprintf("Body%d", index)))
 		switch index {
 		case 2:
-			body = fmt.Sprintf(`errorText := ""
-        if m.Attempted && strings.TrimSpace(m.Value) == "" { errorText = %q }
-        c.Key("value-field")
-        input.SettingRow(c, input.FieldOptions{Label: %q, Help: %q, Error: errorText, Stacked: true}, func() ui.Element {
-            c.Key("value")
-            return input.Input(c, &m.Value, input.Options{Label: %q, Placeholder: %q, Invalid: errorText != "", Disabled: m.Busy}).AutoFocus().OnSubmit(m.submit)
+			body = fmt.Sprintf(`errorText := func() string {
+            if m.Attempted.Get() && strings.TrimSpace(m.Value.Get()) == "" { return %q }
+            return ""
+        }
+        input.SettingRow(input.FieldOptions{Label: %q, Help: %q, ErrorFunc: errorText, Stacked: true}, func() ui.Element {
+            return input.Input(m.Value, input.Options{Label: %q, Placeholder: %q,
+                InvalidFunc: func() bool { return errorText() != "" }, DisabledFunc: m.Busy.Get,
+            }).OnSubmit(m.submit).AutoFocus()
         })`, dialogCopy(language, "Required"), dialogCopy(language, "Field"), dialogCopy(language, "FieldHelp"), dialogCopy(language, "Field"), dialogCopy(language, "Placeholder"))
 		case 3:
 			body = fmt.Sprintf(`for i := range 12 {
-            c.Key(i)
-            ui.Column(c).FillWidth().MinWidth(0).Gap(6).Children(func() {
-                ui.Text(c, fmt.Sprintf("%%02d · %%s", i+1, %q)).FontWeight(500)
-                ui.Text(c, %q).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).LineHeight(1.6)
+            ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+                ui.Text(fmt.Sprintf("%%02d · %%s", i+1, %q)).Style(style.FontWeight(500))
+                ui.Text(%q).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) })).Style(style.TextColor(style.Palette.TextMuted)).Style(style.LineHeight(1.6))
             })
         }`, dialogCopy(language, "Section"), dialogCopy(language, "Paragraph"))
 		case 5:
-			body = fmt.Sprintf(`ui.Text(c, %q).LineHeight(1.6)
-        c.Key("child-trigger")
-        button.StyleButton(c, ui.Button(c, %q), button.Style{}).Bind(&m.ChildTrigger).AutoFocus().OnClick(func() { m.Child = true })
-        c.Key(&m.Child)
-        surface.Dialog(c, &m.Child, surface.DialogOptions{Title: %q, Description: %q, Width: 360}, func() {
-            ui.Text(c, %q).LineHeight(1.6)
+			body = fmt.Sprintf(`ui.Text(%q).Style(style.LineHeight(1.6))
+        button.StyleButton(ui.Button(%q), button.Style{}).AutoFocus().OnClick(func() { m.Child.Set(true) })
+        ui.OnCleanup(func() { m.Child.Set(false) })
+        surface.Dialog(m.Child, surface.DialogOptions{Title: %q, Description: %q, Width: 360}, func() {
+            ui.Text(%q).Style(style.LineHeight(1.6))
         }, func() {
-            button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { m.Child = false })
-        }, &m.ChildScroll)
-        if m.ChildWasOpen && !m.Child { m.ChildTrigger.Focus(c) }
-        m.ChildWasOpen = m.Child`, dialogCopy(language, "NestedBody"), dialogCopy(language, "OpenChild"), dialogCopy(language, "ChildTitle"), dialogCopy(language, "ChildDescription"), dialogCopy(language, "ChildBody"), dialogCopy(language, "Back"))
+            button.StyleButton(ui.Button(%q), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { m.Child.Set(false) })
+        }, m.ChildScroll)`, dialogCopy(language, "NestedBody"), dialogCopy(language, "OpenChild"), dialogCopy(language, "ChildTitle"), dialogCopy(language, "ChildDescription"), dialogCopy(language, "ChildBody"), dialogCopy(language, "Back"))
 		}
 		label, variant := dialogCopy(language, "Continue"), "button.Primary"
 		if index == 2 {
@@ -58,22 +57,25 @@ func (d *dialogDemo) source(index int, language string) string {
 			variant = "button.Danger"
 			cancelFocus = ".AutoFocus()"
 		}
-		confirmButton := fmt.Sprintf(`button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: %s, Busy: m.Busy}).OnClick(m.submit)`, label, variant)
+		confirmButton := fmt.Sprintf(`button.StyleButton(ui.Button(%q), button.Style{Variant: %s, BusyFunc: m.Busy.Get}).OnClick(m.submit)`, label, variant)
 		if index == 2 {
-			confirmButton = fmt.Sprintf(`button.LoadingButton(c, %q, button.Options{Style: button.Style{Variant: %s, Busy: m.Busy}}).OnClick(m.submit)`, label, variant)
+			confirmButton = fmt.Sprintf(`button.LoadingButton(%q, button.Options{Style: button.Style{Variant: %s, BusyFunc: m.Busy.Get}}).OnClick(m.submit)`, label, variant)
 		}
 		actions := fmt.Sprintf(`func() {
-        button.StyleButton(c, ui.Button(c, %q), button.Style{Variant: button.Quiet})%s.OnClick(func() { m.Open = false })
+        button.StyleButton(ui.Button(%q), button.Style{Variant: button.Quiet})%s.OnClick(func() { m.Open.Set(false) })
         %s
     }`, dialogCopy(language, "Cancel"), cancelFocus, confirmButton)
-		if index == 0 && d.Footerless {
+		if index == 0 && d.Footerless.Get() {
 			actions = "nil"
 		}
 		validation := ""
 		if index == 2 {
-			validation = "\n    if strings.TrimSpace(m.Value) == \"\" { return }"
+			validation = "\n    if strings.TrimSpace(m.Value.Peek()) == \"\" { return }"
 		}
 		imports := []string{`"github.com/egoist/mygo/ui"`, `"github.com/mira-lake/mila-ui/ui/button"`, `"github.com/mira-lake/mila-ui/ui/surface"`}
+		if index != 2 {
+			imports = append(imports, `"github.com/egoist/mygo/style"`)
+		}
 		if index != 2 && index != 5 {
 			imports = append(imports, `"github.com/mira-lake/mila-ui/ui/theme"`)
 		}
@@ -86,46 +88,42 @@ func (d *dialogDemo) source(index int, language string) string {
 		if index == 3 {
 			imports = append(imports, `"fmt"`)
 		}
-		constructor := ""
-		if index == 2 && d.Busy {
-			constructor = `
-// NewDialogExample starts with a pending operation. Update Busy as work finishes.
-func NewDialogExample() *DialogExample {
-    return &DialogExample{Busy: true}
-}
-`
-		}
 		return fmt.Sprintf(`import (
     %s
 )
 
 // Keep one instance per window. The host supplies real execution and receipts.
 type DialogExample struct {
-    Open, Child, Busy, Attempted, Confirmed bool
-    ChildWasOpen bool
-    ChildTrigger ui.Handle
-    Value string
-    Scroll, ChildScroll ui.ScrollState
-}%s
+    Open, Child, Busy, Attempted, Confirmed *ui.Signal[bool]
+    Value *ui.Signal[string]
+    Scroll, ChildScroll *ui.ScrollState
+}
 
-func (m *DialogExample) View(c *ui.Context) {
-    ui.Row(c).Children(func() {
-        button.StyleButton(c, ui.Button(c, %q), button.Style{}).OnClick(func() { m.Open = true })
+func NewDialogExample() *DialogExample {
+    return &DialogExample{
+        Open: ui.NewSignal(false), Child: ui.NewSignal(false), Busy: ui.NewSignal(%t),
+        Attempted: ui.NewSignal(false), Confirmed: ui.NewSignal(false), Value: ui.NewSignal(""),
+        Scroll: ui.NewScrollState(), ChildScroll: ui.NewScrollState(),
+    }
+}
+
+func (m *DialogExample) View() {
+    ui.Row().Children(func() {
+        button.StyleButton(ui.Button(%q), button.Style{}).OnClick(func() { m.Open.Set(true) })
     })
-    c.Key(m)
-    surface.%s(c, &m.Open, surface.DialogOptions{
+    surface.%s(m.Open, surface.DialogOptions{
         Title: %q, Description: %q, Width: %.0f%s,
     }, func() {
         %s
-    }, %s, &m.Scroll)
-    if !m.Open { m.Child = false }
+    }, %s, m.Scroll)
 }
 
 func (m *DialogExample) submit() {
-    if m.Busy { return }
-    m.Attempted = true%s
+    if !m.Open.Peek() || m.Child.Peek() || m.Busy.Peek() { return }
+    m.Attempted.Set(true)%s
     // This example records local intent only.
-    m.Confirmed, m.Open = true, false
-}`, strings.Join(imports, "\n    "), constructor, dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
+    m.Confirmed.Set(true)
+    m.Open.Set(false)
+}`, strings.Join(imports, "\n    "), d.Busy.Get(), dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
 	})
 }

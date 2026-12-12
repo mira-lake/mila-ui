@@ -1,9 +1,5 @@
 package gallery
 
-import (
-	"github.com/egoist/mygo/ui"
-)
-
 // catalogEntries is the sole registration source. IDs and legacy indices are explicit;
 // physical row order never determines navigation, documentation, measure or rendering.
 var catalogEntries = organizeCatalog([]CatalogEntry{
@@ -53,7 +49,7 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("FloatingPanel-03", "Composable Form Panel", floatingPanelCatalogEntry(2)),
 
 	catalogIdentity("Working-01", "Working State Definitions", workingStateCatalogEntry()),
-	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Topic: "foundation", Guide: "design-foundation", sourceFile: "design_foundation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, d demoSize) { s.foundation(c) }, readingSections: func(s *State) []documentReadingSection { return s.designFoundationSections() }},
+	{ID: "foundation", Index: 0, Code: "DesignFoundation-01", EnglishName: "Design Foundations", Name: "设计基础", ShortName: "设计基础", NavigationGroup: "视觉标准", NavigationModule: "设计基础", Category: "基础与动作", Purpose: galleryText("zh-Hans", "catalog_foundation_purpose"), Topic: "foundation", Guide: "design-foundation", sourceFile: "design_foundation.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame, render: func(s *State, d demoSize) { s.foundation() }, readingSections: func(s *State) []documentReadingSection { return s.designFoundationSections() }},
 	catalogIdentity("DesignFoundation-02", "Semantic Color System", foundationColorSystemCatalogEntry()),
 	catalogIdentity("DesignFoundation-03", "Typography & Scales", foundationScalesCatalogEntry()),
 	catalogIdentity("DesignFoundation-04", "States & Governance", foundationGovernanceCatalogEntry()),
@@ -108,23 +104,22 @@ var catalogEntries = organizeCatalog([]CatalogEntry{
 	catalogIdentity("Spinner-01", "Arc Glow Spinner", spinnerCatalogEntry()),
 	catalogIdentity("ProgressRing-01", "Segmented Progress Ring", progressRingCatalogEntry()),
 	catalogIdentity("ScrollProgress-01", "Scroll Progress", scrollProgressCatalogEntry()),
-	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", "tool_call_states.go", func(s *State, c *ui.Context) { renderToolCallStates(c, &s.toolCallOwner().iconSettings) })),
+	catalogIdentity("ToolCall-01", "Tool Card States", toolCallEntry(751, "tool-call-states", "callStatesSection", "tool_call_states.go", func(s *State) { renderToolCallStates(&s.toolCallOwner().iconSettings) })),
 	catalogIdentity("ToolCall-02", "Tool Card Overview", toolCallOverviewEntry()),
-	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", "tool_call_group.go", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-03", "Execution Groups", toolCallEntry(753, "tool-call-groups", "callGroupReplayTitle", "tool_call_group.go", func(s *State) {
 		d := s.toolCallOwner()
-		d.group.render(c, &d.iconSettings, s.documentStageActive())
+		d.group.render(&d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", "tool_call_narrative.go", func(s *State, c *ui.Context) {
-		d := s.toolCallOwner()
-		renderToolCallStory(c, &d.story, &d.iconSettings, s.documentStageActive())
+	catalogIdentity("ToolCall-04", "Turn Narrative", toolCallEntry(752, "tool-call-story", "callStoryTitle", "tool_call_narrative.go", func(s *State) {
+		s.showToolCallStory()
 	})),
-	catalogIdentity("ToolCall-05", "Question Conversation", toolCallEntry(756, "tool-call-question-story", "callQuestionStoryTitle", "tool_call_question_story.go", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-05", "Question Conversation", toolCallEntry(756, "tool-call-question-story", "callQuestionStoryTitle", "tool_call_question_story.go", func(s *State) {
 		d := s.toolCallOwner()
-		renderToolCallQuestionStory(c, &d.questionStory, &d.iconSettings, s.documentStageActive())
+		renderToolCallQuestionStory(&d.questionStory, &d.iconSettings, s.documentStageActive())
 	})),
-	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", "tool_call_effects.go", func(s *State, c *ui.Context) {
+	catalogIdentity("ToolCall-06", "Tool Execution Effects", toolCallEntry(754, "tool-call-effects", "callEffectsTitle", "tool_call_effects.go", func(s *State) {
 		d := s.toolCallOwner()
-		d.effects.render(c, &d.iconSettings, s.documentStageActive())
+		d.effects.render(&d.iconSettings, s.documentStageActive())
 	})),
 	catalogIdentity("ToolCall-07", "Tool Icon Color Settings", toolCallSettingsEntry()),
 	catalogIdentity("TodoList-01", "AI Todo Popover", todoCatalogEntry()),

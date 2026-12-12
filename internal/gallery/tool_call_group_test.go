@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
 	d := executionGroupDemo{source: "parallel"}
-	tt := ui.NewTester(func(c *ui.Context) { d.render(c, nil, true) }, 620, 540)
+	tt := newGalleryTester(t, func() { d.render(nil, true) }, 620, 540)
 	tt.SetLocale("en")
 	tt.Advance(3 * time.Second)
 	first := tt.Image()
@@ -51,13 +52,14 @@ func TestParallelCommandRowsKeepTheirRunningAppearance(t *testing.T) {
 
 func TestExecutionGroupTracksEachParallelReceipt(t *testing.T) {
 	var d executionGroupDemo
-	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil, true) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	var now func() time.Time
+	tt := newGalleryTester(t, func() { now = ui.Current().Now; d.render(nil, true) }, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Parallel commands · 8×")
 	for _, sample := range []struct {
 		ms, shown, active int
 	}{{0, 1, 1}, {2200, 3, 3}, {8500, 3, 2}, {10000, 3, 1}, {13000, 3, 0}} {
-		tt.Advance(d.start.Add(time.Duration(sample.ms) * time.Millisecond).Sub(tt.Now()))
+		tt.Advance(d.start.Add(time.Duration(sample.ms)*time.Millisecond).Sub(now()) - 16*time.Millisecond)
 		want := fmt.Sprintf("Execution Calls · %d Done", sample.shown)
 		if sample.active > 0 {
 			want = fmt.Sprintf("Execution %d running · Calls · %d Running", sample.active, sample.shown)
@@ -88,7 +90,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 	}
 	for _, keep := range []bool{false, true} {
 		var d executionGroupDemo
-		tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil, true) }, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := newGalleryTester(t, func() { d.render(nil, true) }, 420, 1300, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Execution Calls · 1 Recorded"); !ok {
 			t.Fatal("waiting for the next recorded arrival must leave the group idle")
@@ -120,7 +122,7 @@ func TestExecutionGroupShowsChronologicalChildrenAndPreservesReading(t *testing.
 			t.Fatalf("following prose: group found=%v expanded=%v want %v", ok, mark.Expanded, keep)
 		}
 		if !keep {
-			tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
+			tt.ClickAt(ui.Point{X: mark.Bounds.X + 18, Y: mark.Bounds.Y + mark.Bounds.H/2})
 		}
 		if !tt.HasText("Waiting for gallery tests") {
 			t.Fatal("lost captured children")
@@ -150,7 +152,7 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 		}
 	}
 	var d executionEffectsDemo
-	tt := ui.NewTester(func(c *ui.Context) { d.render(c, nil, true) }, 400, 300)
+	tt := newGalleryTester(t, func() { d.render(nil, true) }, 400, 300)
 	tt.SetLocale("en")
 	groupLabel := galleryText("en", "callGroupName")
 	mustClick(t, tt, groupLabel)
@@ -164,7 +166,7 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 		t.Fatal("missing selected recap beam")
 	}
 	tt.Advance(7 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("effects index continued animating after playback")
 	}
 	mustClick(t, tt, groupLabel)
@@ -175,7 +177,7 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 			t.Fatal("missing dispatch replay")
 		}
 		tt.Advance(7 * time.Second)
-		if tt.FramePending() {
+		if tt.FrameRequested() || tt.Timers() != 0 {
 			t.Fatal("dispatch continued animating after delivery")
 		}
 	}
@@ -183,7 +185,9 @@ func TestToolCallDirectoryRoutesAndExecutionEffects(t *testing.T) {
 
 func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 	var d executionGroupDemo
-	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil, true) }) }, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { d.render(nil, true) })
+	}, 385, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Navigation review")
 	const head = "Execution Calls · 13 Done"
@@ -193,10 +197,10 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 	}
 	toggle, ok := tt.AccessByRole(ui.RoleToggleButton, "Thinking 11")
 	if !ok {
-		bar, _ := tt.Access("Filter by activity type")
+		bar, _ := tt.AccessNamed("Filter by activity type")
 		t.Fatalf("first category missing, bar=%+v head=%+v texts=%q", bar.Bounds, mark.Bounds, tt.Texts())
 	}
-	tt.ClickAt(toggle.Bounds.X+toggle.Bounds.W/2, toggle.Bounds.Y+toggle.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: toggle.Bounds.X + toggle.Bounds.W/2, Y: toggle.Bounds.Y + toggle.Bounds.H/2})
 	if d.group.Filter() != "thought" || len(d.rows) != 11 {
 		t.Fatalf("clicking the tag should show eleven public summaries, filter=%q rows=%d", d.group.Filter(), len(d.rows))
 	}
@@ -214,11 +218,11 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 		t.Fatal("second activation should restore chronological history")
 	}
 	mark, _ = tt.AccessByRole(ui.RoleDisclosure, head)
-	tt.ClickAt(mark.Bounds.X+mark.Bounds.W-10, mark.Bounds.Y+mark.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: mark.Bounds.X + mark.Bounds.W - 10, Y: mark.Bounds.Y + mark.Bounds.H/2})
 	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); mark.Expanded {
 		t.Fatalf("arrow did not fold group: %+v", mark)
 	}
-	tt.ClickAt(mark.Bounds.X+18, mark.Bounds.Y+mark.Bounds.H/2)
+	tt.ClickAt(ui.Point{X: mark.Bounds.X + 18, Y: mark.Bounds.Y + mark.Bounds.H/2})
 	if mark, _ = tt.AccessByRole(ui.RoleDisclosure, head); !mark.Expanded {
 		t.Fatal("title did not reopen group")
 	}
@@ -227,7 +231,9 @@ func TestExecutionGroupFiltersNavigationReview(t *testing.T) {
 func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 	for _, decision := range []string{"Allow once", "Deny"} {
 		d := executionGroupDemo{source: "approval"}
-		tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil, true) }) }, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt := newGalleryTester(t, func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { d.render(nil, true) })
+		}, 780, 1050, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		mustClick(t, tt, "Thinking 1")
 		mustClick(t, tt, "Request approval")
@@ -263,7 +269,9 @@ func TestExecutionGroupRequestsInsideThinking(t *testing.T) {
 
 func TestApprovalSettlesBesideThinkingWithoutRevealingItsCommand(t *testing.T) {
 	d := executionGroupDemo{source: "approval"}
-	tt := ui.NewTesterWith(func(c *ui.Context) { ui.Column(c).Fill().Children(func() { d.render(c, nil, true) }) }, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, func() {
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() { d.render(nil, true) })
+	}, 780, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Thinking 1")
 	mustClick(t, tt, "Request approval")
@@ -306,11 +314,11 @@ func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) 
 		t.Fatalf("unexpected history %v", lines)
 	}
 	var d fileHistoryReader
-	tt := ui.NewTesterWith(func(c *ui.Context) { d.render(c, nil) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, func() { d.render(nil) }, 720, 920, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, "Edit 8")
-	if d.path != path || d.group.Filter() != "edit" {
-		t.Fatalf("wrong file or filter: %s %s", d.path, d.group.Filter())
+	if d.path.Peek() != path || d.group.Filter() != "edit" {
+		t.Fatalf("wrong file or filter: %s %s", d.path.Peek(), d.group.Filter())
 	}
 	e := menuFiles.events[menuFiles.byPath[path][0]]
 	for _, n := range menuFiles.byPath[path] {
@@ -323,7 +331,7 @@ func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) 
 	summary += " · " + e.Changes[path].preview()
 	mustClick(t, tt, galleryText("en", "callHeadEditName")+" "+summary+" "+galleryText("en", "callDone"))
 	state := d.rows[path+"/"+e.ID]
-	if !state.open || state.blocks["patch"] == nil {
+	if !state.open.Peek() || state.blocks["patch"] == nil {
 		t.Fatal("missing patch reader")
 	}
 	selectFile := func(path string) {
@@ -331,12 +339,12 @@ func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) 
 		if !ok {
 			t.Fatal("file picker missing")
 		}
-		tt.ClickAt(field.Bounds.X+12, field.Bounds.Y+field.Bounds.H/2)
+		tt.ClickAt(ui.Point{X: field.Bounds.X + 12, Y: field.Bounds.Y + field.Bounds.H/2})
 		tt.Type(path)
 		tt.Key(0, ui.KeyEnter)
 		tt.Frame()
-		if d.path != path {
-			t.Fatalf("picker selected %q instead of %q", d.path, path)
+		if d.path.Peek() != path {
+			t.Fatalf("picker selected %q instead of %q", d.path.Peek(), path)
 		}
 	}
 	selectFile("ui/menu/action.go")
@@ -344,7 +352,7 @@ func TestMenuFileHistoryKeepsRepeatedEditsAndTheirOriginalPatches(t *testing.T) 
 		t.Fatal("another file inherited the previous patch")
 	}
 	selectFile(path)
-	if !state.open || !tt.HasText(summary) {
+	if !state.open.Peek() || !tt.HasText(summary) {
 		t.Fatal("return to file lost the open occurrence")
 	}
 }
@@ -387,7 +395,7 @@ func TestToolCallFormsKeepNativeHandlesAcrossModuleNavigation(t *testing.T) {
 			e, _ := LookupCatalogCode(code)
 			mod := browserModuleSlug(browserModuleKey(e.NavigationGroup, e.NavigationModule))
 			s.RestoreBrowserLocation("#components/" + code)
-			tt := ui.NewTester(s.View, 1440, 1000)
+			tt := newGalleryTester(t, s.View, 1440, 1000)
 			s.RestoreBrowserLocation("#components/module/" + mod)
 			tt.Frame()
 			s.RestoreBrowserLocation("#components/" + code)
@@ -403,8 +411,8 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 	for _, locale := range []string{"en", "zh-Hans"} {
 		t.Run(locale, func(t *testing.T) {
 			d := executionGroupDemo{source: "approval"}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Children(func() { d.render(c, nil, true) })
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() { d.render(nil, true) })
 			}, 390, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(locale)
 			text := func(k string) string { return galleryText(locale, k) }
@@ -425,7 +433,7 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 			}
 			// Approval command block must wrap by default so long arguments are never clipped off-screen.
 			proposalBlock := d.approval.request.blocks["proposal"]
-			if proposalBlock == nil || !proposalBlock.Wrap {
+			if proposalBlock == nil || !proposalBlock.Wrap() {
 				t.Fatalf("approval command block did not enable soft wrapping by default: %+v", proposalBlock)
 			}
 
@@ -446,17 +454,17 @@ func TestExecutionGroupApproval390pxPriorityAndCommandWrapping(t *testing.T) {
 			longCmd := "rm -f -- /tmp/mila-ui-preview/temporary-build-artifacts/chart-preview-snapshot-2026.tmp && ls -la /tmp/mila-ui-preview/temporary-build-artifacts"
 			m := inventoryMaterials["callHeadPermission"]
 			m.approval.Prompt = longCmd
-			replay := commandApprovalReplay{outcome: "pending", request: sessionRowState{open: true}}
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				ui.Column(c).Fill().Padding(16).Children(func() {
-					replay.renderRequest(c, 84, m, &replay.request, false, nil)
+			replay := commandApprovalReplay{outcome: "pending", request: sessionRowState{open: ui.NewSignal(true)}}
+			tt := newGalleryTester(t, func() {
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
+					replay.renderRequest(84, m, &replay.request, false, nil)
 				})
-			}, width, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			}, float32(width), 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
 
 			block := replay.request.blocks["proposal"]
-			if block == nil || !block.Wrap || block.Source() != longCmd {
+			if block == nil || !block.Wrap() || block.Source() != longCmd {
 				t.Fatalf("long approval command lost wrapping or source at width %d: %+v", width, block)
 			}
 			editorNode, ok := tt.AccessByRole(ui.RoleTextField, galleryText("en", "callApprovalCommandBlock"))

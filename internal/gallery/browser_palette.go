@@ -12,11 +12,12 @@ import (
 )
 
 func (s *State) openBrowserPalette() {
-	if s.CommandPalettes.Form.Palette.Open {
+	if s.Browser.OriginalSizeOpen || s.CommandPalettes.Form.isOpen() || s.CommandPalettes.Module.isOpen() || s.CommandPalettes.Preview.isOpen() {
 		return
 	}
-	s.Browser.Palette.Query = ""
-	s.Browser.Palette.Open = true
+	s.Browser.init()
+	s.Browser.Palette.Query.Set("")
+	s.Browser.Palette.Open.Set(true)
 }
 
 func browserPaletteShortcutLabel(locale string) string {
@@ -26,58 +27,35 @@ func browserPaletteShortcutLabel(locale string) string {
 	return "Ctrl K"
 }
 
-func (s *State) browserPaletteButton(c *ui.Context) {
-	c.Key("browser-palette-trigger")
-	button.Button(c, browserPaletteShortcutLabel(c.Locale()), button.Options{
+func (s *State) browserPaletteButton() {
+	button.Button(func() string { return browserPaletteShortcutLabel(s.currentLocale()) }, button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Small, ReduceMotion: true},
-	}).Tooltip(galleryText(c.Locale(), "shellPaletteHint")).OnClick(s.openBrowserPalette)
+	}).Key("browser-palette-trigger").Tooltip(browserLabel("shellPaletteHint")).OnClick(s.openBrowserPalette)
 }
 
 // browserPalette mounts the global Command Palette lazily. When closed, zero
 // items are built and zero overlay elements are mounted.
-func (s *State) browserPalette(c *ui.Context) {
+func (s *State) browserPalette() {
 	b := &s.Browser
-	if b.paletteOpenFn == nil {
-		b.paletteOpenFn = s.openBrowserPalette
-	}
-	// Register window fallback; element-scoped shortcuts inside CommandPalette-01 take precedence when focused.
-	c.OnWindowShortcut(ui.Cmd, ui.KeyK, b.paletteOpenFn)
-	c.OnWindowShortcut(ui.Ctrl, ui.KeyK, b.paletteOpenFn)
-	if !b.Palette.Open {
-		if b.paletteMounted {
-			b.paletteMounted = false
-			c.Key("browser-command-palette")
-			commandpalette.Palette(c, &b.Palette, nil, commandpalette.Options{})
-		}
-		return
-	}
-	b.paletteMounted = true
-	locale := c.Locale()
-	mode := uitheme.ModeOf(c.Theme())
-	if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode ||
-		b.paletteHighContrast != s.HighContrast {
-		b.paletteItems = s.buildBrowserPaletteItems(locale, mode)
-		b.paletteLocale = locale
-		b.paletteMode = mode
-		b.paletteHighContrast = s.HighContrast
-	}
-	c.Key("browser-command-palette")
-	commandpalette.Palette(c, &b.Palette, b.paletteItems, commandpalette.Options{
+	registerGalleryModShortcut(0, ui.KeyK, s.openBrowserPalette)
+	ui.Watch(b.Palette.Open.Get, func(open, _ bool) { b.paletteMounted = open })
 
-		Title:       galleryText(locale, "shellPaletteTitle"),
-		Placeholder: galleryText(locale, "shellPalettePlaceholder"),
-		OnChoose: func(id string) {
-			s.runBrowserPaletteCommand(id)
+	commandpalette.Palette(&b.Palette, nil, commandpalette.Options{
+		TitleFunc:       browserLabel("shellPaletteTitle"),
+		PlaceholderFunc: browserLabel("shellPalettePlaceholder"),
+		ItemsFunc: func() []commandpalette.Item {
+			locale := s.currentLocale()
+			appearance := s.window.appearance.Get()
+			mode := uitheme.ModeOf(appearance.Theme)
+			if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode || b.paletteHighContrast != s.HighContrast {
+				b.paletteItems = s.buildBrowserPaletteItems(locale, mode)
+				b.paletteLocale, b.paletteMode, b.paletteHighContrast = locale, mode, s.HighContrast
+			}
+			return b.paletteItems
 		},
-		OnSearch: func(query string) {
-			s.leaveCurrentView()
-			s.Query = strings.TrimSpace(query)
-			s.Mode = "catalog"
-			s.Browser.CatalogScroll.Y = 0
-			s.Browser.CatalogActiveTarget = ""
-			s.browserRemember(true)
-		},
-	})
+		OnChoose: s.runBrowserPaletteCommand,
+		OnSearch: func(query string) { s.searchCatalog(strings.TrimSpace(query)) },
+	}).Key("browser-command-palette")
 }
 
 func (s *State) buildBrowserPaletteItems(locale string, mode uitheme.AppearanceMode) []commandpalette.Item {

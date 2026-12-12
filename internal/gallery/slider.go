@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -21,11 +22,10 @@ var sliderIDs = []string{"slider", "slider-icons", "slider-step", "slider-marks"
 func sliderIndex(id string) int { return slices.Index(sliderIDs, id) }
 
 type sliderDemo struct {
-	Value, Low, High              float64
-	Disabled, HideBubble          bool
-	ReduceMotion, Accent, Stepped bool
-	Segments                      string
-	code                          exampleCodeCache[sliderCodeKey]
+	Value, Low, High                                    *ui.Signal[float64]
+	Disabled, HideBubble, ReduceMotion, Accent, Stepped *ui.Signal[bool]
+	Segments                                            *ui.Signal[string]
+	code                                                exampleCodeCache[sliderCodeKey]
 }
 
 type sliderFamily struct {
@@ -34,7 +34,11 @@ type sliderFamily struct {
 }
 
 func newSliderDemo() sliderDemo {
-	return sliderDemo{Value: 60, Low: 20, High: 80, Segments: "0"}
+	return sliderDemo{
+		Value: ui.NewSignal(60.0), Low: ui.NewSignal(20.0), High: ui.NewSignal(80.0), Segments: ui.NewSignal("0"),
+		Disabled: ui.NewSignal(false), HideBubble: ui.NewSignal(false), ReduceMotion: ui.NewSignal(false),
+		Accent: ui.NewSignal(false), Stepped: ui.NewSignal(false),
+	}
 }
 
 func sliderDemoSegments(id string) int {
@@ -49,17 +53,23 @@ func newSliderFamily() sliderFamily {
 	var f sliderFamily
 	for i := range f.Forms {
 		f.Forms[i] = newSliderDemo()
-		f.Previews[i] = f.Forms[i]
+		f.Previews[i] = newSliderDemo()
 	}
 	return f
 }
 
-func sliderDemoOptions(index int, d *sliderDemo, language string) slider.Options {
+func sliderLabelKey(index int) string {
+	if index == 4 {
+		return "sliderRangeLabel"
+	}
+	return "sliderLabel"
+}
+
+func sliderDemoOptions(index int, d *sliderDemo) slider.Options {
 	o := slider.Options{
-		Label:        galleryText(language, "sliderLabel"),
-		Disabled:     d.Disabled,
-		HideBubble:   d.HideBubble,
-		ReduceMotion: d.ReduceMotion,
+		DisabledFunc:     d.Disabled.Get,
+		HideBubbleFunc:   d.HideBubble.Get,
+		ReduceMotionFunc: d.ReduceMotion.Get,
 	}
 	if index == 1 || index == 5 {
 		o.StartIcon, o.EndIcon = icons.Volume1(), icons.Volume2()
@@ -74,7 +84,7 @@ func sliderDemoOptions(index int, d *sliderDemo, language string) slider.Options
 		o.Marks = []slider.SliderMark{{Value: 0, Label: "0"}, {Value: 50, Label: "50"}, {Value: 100, Label: "100"}}
 	}
 	if index == 4 {
-		o.Label, o.Step = galleryText(language, "sliderRangeLabel"), 5
+		o.Step = 5
 	}
 	if index == 5 {
 		o.Step = 1
@@ -82,89 +92,98 @@ func sliderDemoOptions(index int, d *sliderDemo, language string) slider.Options
 	return o
 }
 
-func renderSlider(c *ui.Context, index int, d *sliderDemo) {
-	o := sliderDemoOptions(index, d, c.Locale())
-	ui.Column(c).FillWidth().MinWidth(0).Gap(theme.SpaceInline).Children(func() {
-		ui.Row(c).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(theme.SpaceControl).Children(func() {
+func renderSlider(index int, d *sliderDemo) {
+	o := sliderDemoOptions(index, d)
+	o.LabelFunc = browserLabel(sliderLabelKey(index))
+	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 			if index >= 6 {
-				icon := icons.Volume2()
-				if d.Value == 0 {
-					icon = icons.VolumeX()
-				} else if d.Value < 50 {
-					icon = icons.Volume1()
+				ui.Icon(func() *ui.SVG {
+					v := d.Value.Get()
+					if v == 0 {
+						return icons.VolumeX()
+					}
+					if v < 50 {
+						return icons.Volume1()
+					}
+					return icons.Volume2()
+				}).Style(style.Size(theme.IconDefault), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+			}
+			body := theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Body) })
+			ui.Text(o.LabelFunc).Style(style.Grow(1), style.MinWidth(0), body, style.FontWeight(500))
+			readout := ui.Text(func() string {
+				switch index {
+				case 4:
+					return fmt.Sprintf("%.0f – %.0f", d.Low.Get(), d.High.Get())
+				case 1, 6, 7:
+					return fmt.Sprintf("%.0f%%", d.Value.Get())
+				default:
+					return fmt.Sprintf("%.0f", d.Value.Get())
 				}
-				ui.Icon(c, icon).Size(theme.IconDefault, theme.IconDefault).TextColor(c.Theme().TextMuted).AccessHidden(true)
-			}
-			ui.Text(c, o.Label).Grow(1).MinWidth(0).FontSize(theme.TokensOf(c).Typography.Body).FontWeight(500)
-			value := fmt.Sprintf("%.0f", d.Value)
-			if index == 1 || index >= 6 {
-				value += "%"
-			}
-			if index == 4 {
-				value = fmt.Sprintf("%.0f – %.0f", d.Low, d.High)
-			}
-			readout := ui.Text(c, value).FontSize(theme.TokensOf(c).Typography.Body).TextColor(c.Theme().TextMuted).Shrink(0)
+			}).Style(body, style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 			if index >= 6 {
-				readout.Font(theme.TokensOf(c).Typography.MonoFont).Width(48).TextAlign(ui.End)
+				readout.Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.Font(t.Typography.MonoFont) }), style.Width(48), style.TextAlign(style.End))
 			} else {
-				readout.FontFeatures("tnum")
+				readout.Style(style.FontFeatures("tnum"))
 			}
 		})
-		c.Key("control")
 		switch index {
 		case 6, 7:
-			elastic := slider.ElasticSliderOptions{
-				Label:        o.Label,
-				Disabled:     d.Disabled,
-				ReduceMotion: d.ReduceMotion,
-				Slim:         index == 7,
-				Segments:     sliderDemoSegments(d.Segments),
-			}
-			if d.Accent {
-				elastic.Color = c.Theme().Accent
-			}
-			if d.Stepped {
-				elastic.Step = 5
-			}
-			slider.ElasticSlider(c, &d.Value, 0, 100, elastic)
+			slider.ElasticSlider(d.Value, 0, 100, slider.ElasticSliderOptions{
+				LabelFunc: o.LabelFunc, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.ReduceMotion.Get, Slim: index == 7,
+				SegmentsFunc: func() int { return sliderDemoSegments(d.Segments.Get()) },
+				StepFunc: func() float64 {
+					if d.Stepped.Get() {
+						return 5
+					}
+					return 0
+				},
+				ColorFunc: func() style.Color {
+					if d.Accent.Get() {
+						return style.Palette.Accent
+					}
+					return style.Color{}
+				},
+			})
 		case 4:
-			slider.RangeSlider(c, &d.Low, &d.High, 0, 100, o)
+			slider.RangeSlider(d.Low, d.High, 0, 100, o)
 		case 5:
-			slider.SliderInput(c, &d.Value, 0, 100, slider.SliderInputOptions{Options: o, InputLabel: galleryText(c.Locale(), "sliderInputLabel")})
+			slider.SliderInput(d.Value, 0, 100, slider.SliderInputOptions{Options: o, InputLabelFunc: browserLabel("sliderInputLabel")})
 		default:
-			slider.Slider(c, &d.Value, 0, 100, o)
+			slider.Slider(d.Value, 0, 100, o)
 		}
 	})
 }
 
 func buildSliderCode(index int, d *sliderDemo, language string) string {
-	o := sliderDemoOptions(index, d, language)
+	o := sliderDemoOptions(index, d)
+	o.Label = galleryText(language, sliderLabelKey(index))
 	if index >= 6 {
 		color := ""
-		if d.Accent {
-			color = " Color: c.Theme().Accent,"
+		if d.Accent.Get() {
+			color = " Color: style.Palette.Accent,"
 		}
 		slim := ""
 		if index == 7 {
 			slim = " Slim: true,"
 		}
 		segments := ""
-		if n := sliderDemoSegments(d.Segments); n > 0 {
+		if n := sliderDemoSegments(d.Segments.Get()); n > 0 {
 			segments = fmt.Sprintf(" Segments: %d,", n)
 		}
 		step := 0
-		if d.Stepped {
+		if d.Stepped.Get() {
 			step = 5
 		}
-		return fmt.Sprintf("c.Key(\"volume\")\nslider.ElasticSlider(c, &model.Volume, 0, 100, slider.ElasticSliderOptions{\n    Label: %q, Step: %d, Disabled: %t, ReduceMotion: %t,%s%s%s\n})", o.Label, step, d.Disabled, d.ReduceMotion, slim, segments, color)
+		return fmt.Sprintf("// Initialize model.Volume with ui.NewSignal(60.0).\nslider.ElasticSlider(model.Volume, 0, 100, slider.ElasticSliderOptions{\n    Label: %q, Step: %d, Disabled: %t, ReduceMotion: %t,%s%s%s\n})", o.Label, step, d.Disabled.Get(), d.ReduceMotion.Get(), slim, segments, color)
 	}
 	var b strings.Builder
-	b.WriteString("// Keep model.Value (float64), or model.Low/High, outside the view.\nc.Key(\"level\")\n")
-	fmt.Fprintf(&b, "options := slider.Options{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, o.Disabled)
-	if o.HideBubble {
+	b.WriteString("// Keep model.Value or model.Low and model.High as *ui.Signal[float64] fields.\n")
+	fmt.Fprintf(&b, "options := slider.Options{Label: %q, Step: %g, Disabled: %t,\n", o.Label, o.Step, d.Disabled.Get())
+	if d.HideBubble.Get() {
 		b.WriteString("    HideBubble: true,\n")
 	}
-	if o.ReduceMotion {
+	if d.ReduceMotion.Get() {
 		b.WriteString("    ReduceMotion: true,\n")
 	}
 	if o.FormatBubble != nil {
@@ -183,11 +202,11 @@ func buildSliderCode(index int, d *sliderDemo, language string) string {
 	b.WriteString("}\n")
 	switch index {
 	case 4:
-		b.WriteString("slider.RangeSlider(c, &model.Low, &model.High, 0, 100, options)")
+		b.WriteString("slider.RangeSlider(model.Low, model.High, 0, 100, options)")
 	case 5:
-		fmt.Fprintf(&b, "slider.SliderInput(c, &model.Value, 0, 100, slider.SliderInputOptions{\n    Options: options, InputLabel: %q,\n})", galleryText(language, "sliderInputLabel"))
+		fmt.Fprintf(&b, "slider.SliderInput(model.Value, 0, 100, slider.SliderInputOptions{\n    Options: options, InputLabel: %q,\n})", galleryText(language, "sliderInputLabel"))
 	default:
-		b.WriteString("slider.Slider(c, &model.Value, 0, 100, options)")
+		b.WriteString("slider.Slider(model.Value, 0, 100, options)")
 	}
 	return b.String()
 }
@@ -206,33 +225,37 @@ func (s *State) sliderSections(index int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: galleryText(s.locale, "sliderUsage"),
-			Preview: func(c *ui.Context, _ float32) {
-				ui.Column(c).FillWidth().MaxWidth(480).MinWidth(0).Children(func() { renderSlider(c, index, d) })
+			Preview: func(_ float32) {
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0)).Children(func() { renderSlider(index, d) })
 			},
-			Settings: func(c *ui.Context) {
-				checkbox.Checkbox(c, &d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "sliderDisabled")})
+			Settings: func() {
+				c := ui.Current()
+				checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("sliderDisabled")})
 				if index >= 6 {
-					checkbox.Checkbox(c, &d.Accent, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticAccent")})
-					checkbox.Checkbox(c, &d.Stepped, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticStep")})
-					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
-					ui.Row(c).FillWidth().MinWidth(0).Wrap().AlignItems(ui.Center).Gap(10).Children(func() {
-						segLabel := galleryText(c.Locale(), "sliderElasticSegments")
-						ui.Text(c, segLabel).FontSize(theme.TokensOf(c).Typography.Label).TextColor(c.Theme().TextMuted).SingleLine().AccessHidden(true)
-						c.Key("elastic-segments")
-						segmented.Segmented(c, &d.Segments, []segmented.SegmentOption{
-							{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
-							{ID: "24", Label: "24"},
-							{ID: "36", Label: "36"},
-							{ID: "64", Label: "64"},
-						}, segmented.Options{Label: segLabel, Size: button.Small, ReduceMotion: d.ReduceMotion})
+					checkbox.Checkbox(d.Accent, checkbox.Options{LabelFunc: browserLabel("sliderElasticAccent")})
+					checkbox.Checkbox(d.Stepped, checkbox.Options{LabelFunc: browserLabel("sliderElasticStep")})
+					checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: browserLabel("sliderElasticReduced")})
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Gap(10)).Children(func() {
+						segLabel := browserLabel("sliderElasticSegments")
+
+						ui.Text(segLabel).Style(theme.Style(func(t *theme.Tokens) style.Attr { return style.FontSize(t.Typography.Label) }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
+
+						segmented.Segmented(d.Segments, func() []segmented.SegmentOption {
+							return []segmented.SegmentOption{
+								{ID: "0", Label: galleryText(c.Locale(), "sliderElasticSegmentsAuto")},
+								{ID: "24", Label: "24"},
+								{ID: "36", Label: "36"},
+								{ID: "64", Label: "64"},
+							}
+						}, segmented.Options{LabelFunc: segLabel, Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get})
 					})
 				} else {
-					checkbox.Checkbox(c, &d.HideBubble, checkbox.Options{Label: galleryText(c.Locale(), "sliderHideBubble")})
-					checkbox.Checkbox(c, &d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "sliderElasticReduced")})
+					checkbox.Checkbox(d.HideBubble, checkbox.Options{LabelFunc: browserLabel("sliderHideBubble")})
+					checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: browserLabel("sliderElasticReduced")})
 				}
 			},
 		}},
-		Code: sliderCode(index, d, s.locale),
+		BuildCode: func() string { return sliderCode(index, d, s.locale) },
 	}
 }
 
@@ -243,7 +266,7 @@ func sliderCatalogEntry(index int, id string) CatalogEntry {
 		alias = 255 + index - 6
 	}
 	return CatalogEntry{Index: alias, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "基础控件", NavigationModule: "滑块", Category: "输入与选择", Topic: "slider", Guide: "slider", sourceFile: "slider.go", Measure: MeasureReading, LivePreview: true, frame: scrollFrame,
-		render: func(s *State, c *ui.Context, d demoSize) {
-			s.renderDocumentDetail(c, s.sliderSections(index), d.ContentWidth)
+		render: func(s *State, d demoSize) {
+			s.renderDocumentDetail(s.sliderSections(index), d.ContentWidth)
 		}, sections: func(s *State) documentDetail { return s.sliderSections(index) }}
 }

@@ -1,11 +1,13 @@
 package gallery
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
@@ -17,17 +19,17 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TreeTable-02")
 	d := s.TreeTables.demo(1, false, false)
-	d.Reduced = true
-	tt := ui.NewTester(s.View, 1440, 1050)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, s.View, 1440, 1050)
 	if !tt.HasText("api-prod") || d.Model.CheckState("api") != ui.CheckMixed {
 		t.Fatal("initial hierarchy or mixed state missing")
 	}
 	mustClick(t, tt, "选择 API gateway")
-	if d.Model.CheckedLeafCount() != 2 || d.SelectedMonthly != 2150 {
-		t.Fatalf("parent selection double-counted: %d / %d", d.Model.CheckedLeafCount(), d.SelectedMonthly)
+	if d.Model.CheckedLeafCount() != 2 || d.selectedMonthly() != 2150 {
+		t.Fatalf("parent selection double-counted: %d / %d", d.Model.CheckedLeafCount(), d.selectedMonthly())
 	}
 	mustClick(t, tt, "选择 Platform")
-	if d.Model.CheckedLeafCount() != 4 || d.SelectedMonthly != 4450 {
+	if d.Model.CheckedLeafCount() != 4 || d.selectedMonthly() != 4450 {
 		t.Fatal("whole branch selection failed")
 	}
 	clickGalleryTreeRow(t, tt, "Platform")
@@ -58,7 +60,7 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	}
 	saveTreeEvidence(t, tt, "tree-selection-sorted.png")
 	s.RestoreBrowserLocation("#components/module/table")
-	s.activeContentsState().Pending = treeTableIDs[1]
+	s.activeContentsState().jump(treeTableIDs[1])
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("Cascading Selection Tree Table") {
@@ -73,7 +75,7 @@ func TestTreeTableGallerySelectionSortingAndIsolation(t *testing.T) {
 	s.RestoreBrowserLocation("#components/TreeTable-02")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if d.Model.CheckedLeafCount() != 4 || tt.FramePending() {
+	if d.Model.CheckedLeafCount() != 4 || tt.FrameRequested() {
 		t.Fatal("detail failed to retain selection or settle")
 	}
 }
@@ -84,14 +86,14 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TreeTable-03")
 	d := s.TreeTables.demo(2, false, false)
-	d.Reduced = true
-	tt := ui.NewTester(s.View, 1440, 1050)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, s.View, 1440, 1050)
 	legacy, ok := tt.Find("Legacy services")
 	if !ok {
 		t.Fatal("lazy route did not mount the resource rows")
 	}
 	scrollTree := func(delta float32) {
-		tt.Scroll(legacy.X+120, legacy.Y+legacy.H/2, 0, delta)
+		tt.Scroll(ui.Point{X: legacy.X + 120, Y: legacy.Y + legacy.H/2}, 0, delta)
 	}
 	mustClick(t, tt, "选择 Legacy services")
 	clickGalleryTreeRow(t, tt, "Legacy services")
@@ -118,7 +120,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 		t.Fatal("retry did not get a new original request")
 	}
 	tt.Advance(700 * time.Millisecond)
-	if d.Model.LoadState("legacy") != treetable.TreeTableReady || d.Model.CheckedLeafCount() != 2 || d.SelectedMonthly != 635 {
+	if d.Model.LoadState("legacy") != treetable.TreeTableReady || d.Model.CheckedLeafCount() != 2 || d.selectedMonthly() != 635 {
 		t.Fatal("retry did not load or inherit branch selection")
 	}
 	if d.Model.PendingBranchCount() != 0 {
@@ -131,7 +133,7 @@ func TestTreeTableGalleryLazyFailureRetryAndInheritedChecks(t *testing.T) {
 	}
 	saveTreeEvidence(t, tt, "tree-lazy-loaded.png")
 	tt.Advance(time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("completed load keeps scheduling frames")
 	}
 }
@@ -140,10 +142,11 @@ func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for index := range 3 {
 			d := newTreeTableDemo(index)
-			d.Reduced = true
-			tt := ui.NewTester(func(c *ui.Context) {
+			d.Reduced.Set(true)
+			tt := newGalleryTester(t, func() {
+				c := ui.Current()
 				c.SetTheme(theme.Theme(dark))
-				ui.Column(c).Fill().Padding(20).Children(func() { renderTreeTable(c, index, d, false) })
+				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20)).Children(func() { renderTreeTable(index, d, false) })
 			}, 1100, 700)
 			name := treeTableIDs[index] + map[bool]string{false: "-light.png", true: "-dark.png"}[dark]
 			saveTreeEvidence(t, tt, name)
@@ -151,12 +154,13 @@ func TestTreeTableGalleryNarrowThemesAndEvidence(t *testing.T) {
 		}
 	}
 	d := newTreeTableDemo(2)
-	d.Reduced = true
-	tt := ui.NewTester(func(c *ui.Context) {
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Column(c).Fill().Padding(12).Children(func() { renderTreeTable(c, 2, d, false) })
+		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderTreeTable(2, d, false) })
 	}, 390, 720)
-	tt.Scroll(150, 150, 700, 0)
+	tt.Scroll(ui.Point{X: 150, Y: 150}, 700, 0)
 	header, ok := tt.Find("每月费用")
 	if !ok || header.X < 0 || header.X+header.W > 390 {
 		t.Fatalf("narrow last column unreachable: %+v", header)
@@ -194,7 +198,7 @@ func clickGalleryTreeRow(t *testing.T, tt *ui.Tester, label string) {
 	if !ok || r.W <= 120 || r.H == 0 {
 		t.Fatalf("row %q is not visible: %+v", label, r)
 	}
-	tt.ClickAt(r.X+120, r.Y+r.H/2)
+	tt.ClickAt(ui.Point{X: r.X + 120, Y: r.Y + r.H/2})
 }
 
 func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
@@ -203,14 +207,14 @@ func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/TreeTable-02")
 	d := s.TreeTables.demo(1, false, false)
-	d.Reduced = true
-	tt := ui.NewTester(s.View, 1440, 1200)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, s.View, 1440, 1200)
 	mustClick(t, tt, "选择 Platform")
 	mustClick(t, tt, "每月费用")
 	mustClick(t, tt, "恢复原序")
 	platform, _ := tt.Find("Platform")
 	data, _ := tt.Find("Data")
-	if d.Model.Sort.Column != "" || platform.Y >= data.Y || d.Model.CheckedLeafCount() != 4 {
+	if d.Model.Sort().Column != "" || platform.Y >= data.Y || d.Model.CheckedLeafCount() != 4 {
 		t.Fatal("reset changed hierarchy or checked IDs")
 	}
 	clickGalleryTreeRow(t, tt, "Growth")
@@ -227,4 +231,83 @@ func TestTreeTableResetEmptyAndCurrentAreIndependentOfChecks(t *testing.T) {
 	if !tt.HasText("api-prod") || d.Model.CheckedLeafCount() != 0 {
 		t.Fatal("restored tree resurrected omitted choices")
 	}
+}
+
+func TestTreeTableReplacingSnapshotCancelsPendingLoad(t *testing.T) {
+	d := newTreeTableDemo(2)
+	t.Cleanup(d.Model.Close)
+	d.Reduced.Set(true)
+	tt := newGalleryTester(t, func() { renderTreeTable(2, d, false) }, 1000, 640)
+	mustClick(t, tt, "选择 Legacy services")
+	clickGalleryTreeRow(t, tt, "Legacy services")
+	tt.Key(0, ui.KeyRight)
+	if d.Pending.Token == 0 {
+		mustClick(t, tt, "读取子项")
+	}
+	req := d.Pending
+	if req.Token == 0 || tt.Timers() == 0 {
+		t.Fatal("lazy child request did not start")
+	}
+	d.Empty.Set(true)
+	d.setEmpty(2)
+	tt.Frame()
+	if tt.Timers() != 0 || !tt.HasText("暂无数据") {
+		t.Fatal("empty snapshot left a running request")
+	}
+	d.Empty.Set(false)
+	d.setEmpty(2)
+	tt.Advance(time.Second)
+	if err := d.Model.ReceiveChildren(req, nil, nil); err != treetable.ErrTreeTableStaleRequest {
+		t.Fatalf("obsolete reply accepted: %v", err)
+	}
+	if d.FailedOnce || d.Model.CheckedLeafCount() != 0 || tt.HasText("重试读取") {
+		t.Fatal("old snapshot completed into its replacement")
+	}
+}
+
+func TestTreeTableRetainsWindowOnUnrelatedReplacement(t *testing.T) {
+	d := newTreeTableDemo(1)
+	defer d.Model.Close()
+	d.Reduced.Set(true)
+	rows := make([]treetable.TreeTableRow, 5000)
+	for i := range rows {
+		id := fmt.Sprintf("resource-%04d", i)
+		rows[i] = treetable.TreeTableRow{ID: id, Label: id}
+		d.Records[id] = treeResource{ID: id, Name: id, Monthly: i}
+	}
+	if err := d.Model.ReplaceRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	tt := newGalleryTester(t, func() { renderTreeTable(1, d, false) }, 1080, 660)
+	clickGalleryTreeRow(t, tt, "resource-0000")
+	tt.Key(0, ui.KeyEnd)
+	tt.Advance(time.Second)
+	const last = "resource-4999"
+	if !tt.HasText(last) || d.Model.CurrentID() != last {
+		t.Fatal("last row did not become current and visible")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTreeGrid, last)
+	mustClick(t, tt, "选择 "+last)
+	tt.Advance(time.Second)
+	if d.selectedMonthly() != 4999 {
+		t.Fatal("last row was not checked")
+	}
+	before := tt.Stats()
+	rows[0] = treetable.TreeTableRow{ID: "data", Label: "Data"}
+	if err := d.Model.ReplaceRows(rows); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.HasText(last) || d.Model.CurrentID() != last || d.selectedMonthly() != 4999 {
+		t.Fatal("replacing an offscreen row reset the current or checked row")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTreeGrid, last)
+	if made := tt.Stats().Made - before.Made; made != 0 {
+		t.Fatalf("unrelated replacement remounted %d nodes", made)
+	}
+	tt.Key(0, ui.KeyUp)
+	if d.Model.CurrentID() != "resource-4998" || d.selectedMonthly() != 4999 {
+		t.Fatal("keyboard navigation lost its position or changed checkboxes")
+	}
+	requireGalleryRowInView(t, tt, ui.RoleTreeGrid, "resource-4998")
 }

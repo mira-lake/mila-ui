@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -17,6 +18,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+const projectTestFrame = 16 * time.Millisecond
 
 func TestProjectNavigationMatchesModelSelectorProviderIcons(t *testing.T) {
 	providers := composerToolbarExecutionProviders("en")
@@ -48,12 +51,13 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
 				d := newProjectNavigationForm()
 				var idleText, offlineText string
-				tt := ui.NewTesterWith(func(c *ui.Context) {
+				tt := newGalleryTester(t, func() {
+					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					idleText = status.SessionStatusText(c, status.SessionIdle)
-					offlineText = status.SessionStatusText(c, status.SessionOffline)
-					d.render(c, false)
-				}, width, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+					idleText = status.SessionStatusText(status.SessionIdle)
+					offlineText = status.SessionStatusText(status.SessionOffline)
+					d.render(false)
+				}, float32(width), 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				label := d.ItemLabels["conversation-tests"]
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+idleText)
 				if !ok || row.Bounds.H != compactSidebarRowHeight {
@@ -78,12 +82,13 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 					t.Fatal("resident idle conversation lost its solid gray dot")
 				}
 				d.Observations["conversation-tests"] = status.SessionStatusOptions{Tone: status.SessionOffline}
+				d.changed.Notify()
 				tt.Frame()
 				offline, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+offlineText)
 				if !ok || offline.Bounds != row.Bounds || tt.Image().RGBAAt(x, y) != tt.Image().RGBAAt(x, y+6) {
 					t.Fatal("released observation retained a hollow dot or changed the row geometry")
 				}
-				tt.Move(text.X+10, text.Y+text.H/2)
+				tt.MoveTo(ui.Point{X: text.X + 10, Y: text.Y + text.H/2})
 				hoverText, ok := tt.Find(label)
 				if !ok || hoverText != text {
 					t.Fatalf("long title shifted on hover: before=%+v after=%+v", text, hoverText)
@@ -107,9 +112,9 @@ func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 			d := newProjectNavigationForm()
 			const id = "conversation-review"
 			var statusLabel string
-			tt := ui.NewTesterWith(func(c *ui.Context) {
-				statusLabel = status.SessionStatusText(c, status.SessionWaiting)
-				d.render(c, false)
+			tt := newGalleryTester(t, func() {
+				statusLabel = status.SessionStatusText(status.SessionWaiting)
+				d.render(false)
 			}, 280, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.SetDirection(direction)
@@ -121,22 +126,23 @@ func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 				t.Fatal("resting row is missing its status")
 			}
 			x, y := dot.X+dot.W/2, dot.Y+dot.H/2
-			tt.Move(x, y)
+			tt.MoveTo(ui.Point{X: x, Y: y})
 			if _, ok := tt.Find(archive); !ok {
 				t.Fatal("moving into the tail did not reveal its action")
 			}
 			if _, ok := tt.AccessByRole(ui.RoleTreeItem, rowName); !ok {
 				t.Fatal("row lost its status when the action replaced the dot")
 			}
-			tt.ClickAt(x, y)
+			tt.ClickAt(ui.Point{X: x, Y: y})
 			if d.Archives[id].Phase() != button.UndoPending || d.Selected != "conversation-spacing" || d.Last != "" {
 				t.Fatal("tail press did not start archive for the original row without navigating")
 			}
 			// Reorder the original rows while the undo window is mounted.
 			children := d.Nodes[0].Children
 			children[1], children[3] = children[3], children[1]
+			d.changed.Notify()
 			tt.Frame()
-			tt.Move(0, 0)
+			tt.MoveTo(ui.Point{X: 0, Y: 0})
 			tt.Advance(3100 * time.Millisecond)
 			tt.Advance(time.Millisecond)
 			if d.Last != "archive · "+id || !d.Archived[id] || d.Archived["conversation-tests"] {
@@ -148,7 +154,8 @@ func TestProjectNavigationTailRevealsAndArchivesOriginalRow(t *testing.T) {
 
 func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	d := newProjectNavigationForm()
-	visible := true
+	visible := ui.NewSignal(true)
+
 	d.localize("zh-Hans")
 	d.ShowAll["project-studio"] = true
 	for i := 0; i < 24; i++ {
@@ -157,13 +164,11 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 		d.ItemLabels[id] = label
 		d.Observations[id] = status.SessionStatusOptions{Tone: status.SessionIdle}
 	}
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		if visible {
-			d.render(c, false)
-		}
+	tt := newGalleryTester(t, func() {
+		ui.Show(visible, func() { d.render(false) })
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
-	tt.Scroll(180, 250, 0, 520)
-	beforeScroll := d.Scroll.Y
+	tt.Scroll(ui.Point{X: 180, Y: 250}, 0, 520)
+	beforeScroll := d.scroll.Y()
 	if beforeScroll <= 0 {
 		t.Fatal("long list did not retain its actual scroll offset")
 	}
@@ -177,9 +182,10 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 	}
 	for i, tone := range []status.SessionTone{status.SessionRunning, status.SessionWaiting, status.SessionIdle} {
 		d.Observations["live-5"] = status.SessionStatusOptions{Tone: tone, Unread: i != 2}
+		d.changed.Notify()
 		tt.Frame()
 		after, ok := tt.Find("会话 05")
-		if !ok || after != anchor || d.Scroll.Y != beforeScroll || d.Selected != "conversation-spacing" {
+		if !ok || after != anchor || d.scroll.Y() != beforeScroll || d.Selected != "conversation-spacing" {
 			t.Fatal("live observations moved the viewport, row or current conversation")
 		}
 		for j, n := range d.Nodes[0].Children {
@@ -188,12 +194,12 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 			}
 		}
 	}
-	visible = false
+	visible.Set(false)
 	tt.Frame()
-	visible = true
+	visible.Set(true)
 	tt.Frame()
 	after, ok := tt.Find("会话 05")
-	if !ok || after != anchor || d.Scroll.Y != beforeScroll {
+	if !ok || after != anchor || d.scroll.Y() != beforeScroll {
 		t.Fatal("returning to the list reset its reading position")
 	}
 }
@@ -212,10 +218,10 @@ func TestProjectNavigationFixturesFollowGalleryRoutes(t *testing.T) {
 	} {
 		t.Run(tc.route, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation(tc.route)
-			tt := ui.NewTester(s.View, 1280, 900)
+			tt := newGalleryTester(t, s.View, 1280, 900)
 			if s.BrowserLocation() != tc.route {
 				t.Fatalf("opened %s, want %s", s.BrowserLocation(), tc.route)
 			}
@@ -245,10 +251,10 @@ func TestProjectNavigationFixturesFollowGalleryRoutes(t *testing.T) {
 
 func TestProjectNavigationPresentationsRetainSeparateOwners(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	mustClick(t, tt, projectNavigationText("en", "conversation-review"))
 	mustClick(t, tt, galleryText("en", "projectNavigationmore", map[string]any{"count": 2}))
@@ -285,22 +291,22 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly = true
 			const origin = "#components/ProjectNavigation-01?q=ProjectNavigation-01"
 			s.RestoreBrowserLocation(origin)
-			tt := ui.NewTesterWith(s.View, tc.width, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, float32(tc.width), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			mustClick(t, tt, "studio-app")
 			doc := s.documentState()
-			tt.Scroll(float32(tc.width)/2, 790, 0, 320)
+			tt.Scroll(ui.Point{X: float32(tc.width) / 2, Y: 790}, 0, 320)
 			setting, hasSetting := tt.AccessByRole(ui.RoleCheckBox, navCopy(tc.locale, "Disabled"))
 			_, hasHeading := tt.AccessByRole(ui.RoleHeading, tc.heading)
 			code, hasCode := tt.Find(tc.copy)
 			if !hasSetting || hasHeading || !hasCode || setting.Bounds.Y >= code.Y {
 				t.Fatalf("expected settings above Go code with reuse section omitted: setting=%+v hasHeading=%v code=%+v", setting, hasHeading, code)
 			}
-			if doc.Scroll.Y <= 0 {
+			if doc.Scroll.Y() <= 0 {
 				t.Fatal("detail did not scroll")
 			}
 		})
@@ -309,16 +315,16 @@ func TestProjectNavigationReuseLinkOpensIconTreeSidebar(t *testing.T) {
 
 func TestProjectNavigationArchiveCurrentReturnsHomeAfterAcceptance(t *testing.T) {
 	d := newProjectNavigationForm()
-	tt := ui.NewTester(func(c *ui.Context) {
-		motion.Adopt(c, motion.Policy{ReduceMotion: true})
-		d.render(c, false)
+	tt := newGalleryTester(t, func() {
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		d.render(false)
 	}, 352, 540)
 	label := d.ItemLabels["conversation-spacing"]
 	r, ok := tt.Find(label)
 	if !ok {
 		t.Fatal("current conversation missing")
 	}
-	tt.Move(r.X+10, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + 10, Y: r.Y + r.H/2})
 	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
 		t.Fatal(err)
 	}
@@ -350,16 +356,16 @@ func TestProjectNavigationAcceptedArchiveSurvivesFolding(t *testing.T) {
 	d := newProjectNavigationForm()
 	const id = "conversation-review"
 	var waitLabel string
-	tt := ui.NewTesterWith(func(c *ui.Context) {
-		waitLabel = status.SessionStatusText(c, status.SessionWaiting)
-		d.render(c, false)
+	tt := newGalleryTester(t, func() {
+		waitLabel = status.SessionStatusText(status.SessionWaiting)
+		d.render(false)
 	}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	label := d.ItemLabels[id]
 	r, ok := tt.Find(label)
 	if !ok {
 		t.Fatal("conversation missing")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
 		t.Fatal(err)
 	}
@@ -389,13 +395,13 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			s := New()
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-			tt := ui.NewTesterWith(s.View, width, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, float32(width), 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			d := s.projectNavigation.detail
 			if !tt.HasText("studio-app") || !tt.HasText("侧栏留白与层级") {
 				t.Fatal("project/conversation composition is absent")
 			}
 			if r, ok := tt.Find("studio-app"); ok {
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			} else {
 				t.Fatal("project missing")
 			}
@@ -406,7 +412,7 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 				t.Fatal("project action folded or selected its row")
 			}
 			if r, ok := tt.Find("设计记录与整理"); ok {
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			} else {
 				t.Fatal("conversation missing")
 			}
@@ -424,12 +430,13 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 			}
 			original := d.Observations["conversation-guide"]
 			delete(d.Observations, "conversation-guide")
+			d.changed.Notify()
 			if err := tt.Click("docs-site"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
 			if r, ok := tt.Find("使用指南"); ok {
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			} else {
 				t.Fatalf("expanded=%t label=%q", d.Nodes[1].Expanded, d.ItemLabels["conversation-guide"])
 			}
@@ -449,18 +456,20 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			d.Observations["conversation-guide"] = original
+			d.changed.Notify()
 			tt.Frame()
-			tt.Move(float32(width)-2, 60)
+			tt.MoveTo(ui.Point{X: float32(width) - 2, Y: 60})
 			shot(t, tt, fmt.Sprintf("project-list-%d-dark-%t-rest", width, dark))
 			row, _ := tt.AccessByRole(ui.RoleTreeItem, "studio-app")
-			tt.Move(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+			tt.MoveTo(ui.Point{X: row.Bounds.X + row.Bounds.W/2, Y: row.Bounds.Y + row.Bounds.H/2})
 			shot(t, tt, fmt.Sprintf("project-list-%d-dark-%t-project-hover", width, dark))
 			r, ok := tt.Find("设计记录与整理")
 			if !ok {
 				t.Fatal("conversation missing after actions")
 			}
-			tt.Move(r.X+r.W/2, r.Y+r.H/2)
+			tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 			shot(t, tt, fmt.Sprintf("project-list-%d-dark-%t-session-hover", width, dark))
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -468,15 +477,15 @@ func TestProjectNavigationCompositionAndEvidence(t *testing.T) {
 
 func TestProjectNavigationStatusPaintsWithoutRebuildAndStopsHidden(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 900)
+	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 900)
 	tt.Advance(time.Second)
-	before := builds
+	before, painted := builds, tt.Stats().Painted
 	tt.Advance(2 * time.Second)
-	if builds != before || !tt.FramePending() {
+	if builds != before || tt.Stats().Painted <= painted || (!tt.FrameRequested() && tt.Timers() == 0) {
 		t.Fatal("the composed running status stopped or rebuilt the view")
 	}
 	s.RestoreBrowserLocation("#components/Sidebar-07")
@@ -484,17 +493,17 @@ func TestProjectNavigationStatusPaintsWithoutRebuildAndStopsHidden(t *testing.T)
 	tt.Advance(time.Second)
 	before = builds
 	tt.Advance(time.Second)
-	if builds != before || tt.FramePending() {
+	if builds != before || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("hidden project list kept requesting frames")
 	}
 }
 
 func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-	tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := s.projectNavigation.detail
 	initialCount := len(d.Nodes[0].Children)
 	reveal := func() {
@@ -503,7 +512,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 		if !ok {
 			t.Fatal("conversation missing")
 		}
-		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	start := func() {
 		t.Helper()
@@ -514,7 +523,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	}
 	state := func() *button.UndoButtonState { return d.Archives["conversation-review"] }
 	start()
-	tt.Move(1438, 60)
+	tt.MoveTo(ui.Point{X: 1438, Y: 60})
 	tt.Advance(time.Second)
 	if state().Phase() != button.UndoPending || d.Last != "" {
 		t.Fatal("pointer leave canceled or committed the undo window")
@@ -540,12 +549,14 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 	}
 	start()
 	d.Disabled = true
+	d.changed.Notify()
 	tt.Frame()
 	tt.Advance(3 * time.Second)
 	if state().Phase() != button.UndoIdle || d.Last != "" {
 		t.Fatal("disabled archive committed")
 	}
 	d.Disabled = false
+	d.changed.Notify()
 	tt.Frame()
 	reveal()
 	// Focusing the selected row then moving down uses the native tree keyboard path.
@@ -553,7 +564,7 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	beforeKeyboard := d.Last
-	tt.Move(1438, 60)
+	tt.MoveTo(ui.Point{X: 1438, Y: 60})
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -566,7 +577,8 @@ func TestProjectNavigationArchiveUndoAndLifecycle(t *testing.T) {
 		t.Fatal("keyboard undo committed or navigated")
 	}
 	start()
-	tt.Advance(2499 * time.Millisecond)
+	// Click and Advance each include a 16 ms tester frame.
+	tt.Advance(2499*time.Millisecond - 2*projectTestFrame)
 	if state().Phase() != button.UndoPending {
 		t.Fatal("archive submitted early")
 	}
@@ -595,10 +607,10 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
 			s := New()
-			defer s.Close()
+			t.Cleanup(s.Close)
 			s.ComponentsOnly, s.Dark = true, dark
 			s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-			tt := ui.NewTesterWith(s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			tt := newGalleryTester(t, s.View, 1440, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			d := s.projectNavigation.detail
 			title := "侧栏留白与层级"
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, title+" · 正在执行 · 有未读回复")
@@ -613,9 +625,10 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			dot := ui.Rect{X: row.Bounds.X + row.Bounds.W - 36, Y: row.Bounds.Y + row.Bounds.H/2 - 7, W: 12, H: 14}
 			pixels := func(r ui.Rect) []byte {
 				var out []byte
+				img := tt.Image()
 				for y := int(r.Y); y < int(r.Y+r.H); y++ {
 					for x := int(r.X); x < int(r.X+r.W); x++ {
-						v := tt.Image().RGBAAt(x, y)
+						v := img.RGBAAt(x, y)
 						out = append(out, v.R, v.G, v.B, v.A)
 					}
 				}
@@ -628,12 +641,12 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tt.Move(1438, 60)
+			tt.MoveTo(ui.Point{X: 1438, Y: 60})
 			if !d.Observations["conversation-spacing"].Unread || d.Selected != "conversation-spacing" {
 				t.Fatal("folding acknowledged the reply")
 			}
-			tt.ClickAt(icon.X+icon.W/2, icon.Y+icon.H/2)
-			tt.Move(1438, 60)
+			tt.ClickAt(ui.Point{X: icon.X + icon.W/2, Y: icon.Y + icon.H/2})
+			tt.MoveTo(ui.Point{X: 1438, Y: 60})
 			observation := d.Observations["conversation-spacing"]
 			if observation.Unread || d.Changes != 0 {
 				t.Fatal("opening the already-current row did not clear unread independently of navigation")
@@ -645,12 +658,13 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			if bytes.Equal(unreadIcon, pixels(icon)) || !bytes.Equal(runningDot, pixels(dot)) {
 				t.Fatal("unread did not independently change the provider mark while retaining the blue execution dot")
 			}
-			if d.Nodes[0].Children[0].IconColor != ui.Transparent {
+			if d.Nodes[0].Children[0].IconColor != style.Transparent {
 				t.Fatal("confirmed read retained the unread override")
 			}
 			shot(t, tt, fmt.Sprintf("read-running-dark-%t", dark))
 			observation.Unread, observation.Tone = true, status.SessionWaiting
 			d.Observations["conversation-spacing"] = observation
+			d.changed.Notify()
 			tt.Frame()
 			if !bytes.Equal(unreadIcon, pixels(icon)) || bytes.Equal(runningDot, pixels(dot)) {
 				t.Fatal("waiting replaced unread or failed to change primary status")
@@ -667,6 +681,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 				t.Fatal("opening idle unread did not restore its idle state")
 			}
 			d.Observations["conversation-notes"] = status.SessionStatusOptions{Tone: status.SessionUnread}
+			d.changed.Notify()
 			tt.Frame()
 			if err := tt.Click("设计记录与整理"); err != nil {
 				t.Fatal(err)
@@ -680,10 +695,10 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 
 func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	s := New()
-	defer s.Close()
+	t.Cleanup(s.Close)
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/ProjectNavigation-01")
-	tt := ui.NewTesterWith(s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	tt := newGalleryTester(t, s.View, 1440, 1100, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	d := s.projectNavigation.detail
 	exact := func(label string) bool { _, ok := tt.Find(label); return ok }
 	more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
@@ -731,7 +746,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	if !ok {
 		t.Fatal("expanded conversation missing")
 	}
-	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	if err := tt.Click("归档 · 整理组件文档"); err != nil {
 		t.Fatal(err)
 	}
@@ -762,6 +777,7 @@ func TestProjectNavigationFiveRowWindowAndDisclosure(t *testing.T) {
 	}
 	// At the boundary, five conversations need no extra control.
 	d.Nodes[0].Children = d.Nodes[0].Children[:5]
+	d.changed.Notify()
 	tt.Frame()
 	if exact(more) || exact(projectNavigationText("zh-Hans", "less")) {
 		t.Fatal("show-more control remained at exactly five conversations")
@@ -773,7 +789,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/dark=%t", width, dark), func(t *testing.T) {
 				s := New()
-				defer s.Close()
+				t.Cleanup(s.Close)
 				s.ComponentsOnly, s.Dark = true, dark
 				s.RestoreBrowserLocation("#components/ProjectNavigation-01")
 				d := projectNavigationExample(&s.projectNavigation.detail)
@@ -782,7 +798,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 					o.ReduceMotion = true
 					d.Observations[id] = o
 				}
-				tt := ui.NewTester(s.View, width, 1100)
+				tt := newGalleryTester(t, s.View, float32(width), 1100)
 				more := galleryText("zh-Hans", "projectNavigationmore", map[string]any{"count": 2})
 				less := projectNavigationText("zh-Hans", "less")
 				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-closed", width, dark))
@@ -791,20 +807,24 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				}
 				tt.Advance(80 * time.Millisecond)
 				partial := bytes.Clone(tt.Image().Pix)
-				if !tt.FramePending() {
+				if !tt.FrameRequested() {
 					t.Fatal("more appeared without a finite transition")
 				}
 				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-opening", width, dark))
 				tt.Advance(250 * time.Millisecond)
-				if bytes.Equal(partial, tt.Image().Pix) || tt.FramePending() {
+				if bytes.Equal(partial, tt.Image().Pix) || tt.FrameRequested() {
 					t.Fatal("more did not animate to a settled list")
 				}
 				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-open", width, dark))
+				openBounds, ok := tt.Find(less)
+				if !ok {
+					t.Fatal("missing collapse control on expanded list")
+				}
 				r, ok := tt.Find("整理组件文档")
 				if !ok {
 					t.Fatal("expanded archive target missing")
 				}
-				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.MoveTo(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 				if err := tt.Click("归档 · 整理组件文档"); err != nil {
 					t.Fatal(err)
 				}
@@ -818,7 +838,7 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 				partial = bytes.Clone(tt.Image().Pix)
 				shot(t, tt, fmt.Sprintf("more-%d-dark-%t-closing", width, dark))
 				tt.Advance(250 * time.Millisecond)
-				if bytes.Equal(partial, tt.Image().Pix) || tt.FramePending() {
+				if bytes.Equal(partial, tt.Image().Pix) || tt.FrameRequested() {
 					t.Fatal("less did not settle")
 				}
 				tt.Advance(3 * time.Second)
@@ -836,14 +856,20 @@ func TestProjectNavigationMoreMotionAndEvidence(t *testing.T) {
 					tt.Advance(25 * time.Millisecond)
 				}
 				tt.Advance(300 * time.Millisecond)
-				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || !d.Observations["conversation-docs"].Unread || tt.FramePending() {
+				if d.ShowAll["project-studio"] || d.Selected != "conversation-spacing" || d.Changes != 0 || !d.Observations["conversation-docs"].Unread || tt.FrameRequested() {
 					t.Fatal("reversing more/less lost state or leaked animation")
 				}
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				if err := tt.Click(more); err != nil {
 					t.Fatal(err)
 				}
-				if tt.FramePending() {
+				// The control must be in its final position on the click frame.
+				// A posted hover update can follow as a new row enters under the pointer.
+				if r, ok := tt.Find(less); !ok || r != openBounds {
+					t.Fatalf("reduced motion left an intermediate position: got %v, want %v", r, openBounds)
+				}
+				tt.Frame()
+				if r, ok := tt.Find(less); !ok || r != openBounds || tt.FrameRequested() {
 					t.Fatal("reduced motion left list transitions running")
 				}
 			})
@@ -858,25 +884,27 @@ func TestProjectNavigationScrollClipsInsidePane(t *testing.T) {
 	for id, o := range d.Observations {
 		o.ReduceMotion = true
 		d.Observations[id] = o
+		d.changed.Notify()
 	}
 	var paneBox ui.Rect
-	tt := ui.NewTesterWith(func(c *ui.Context) {
+	tt := newGalleryTester(t, func() {
+		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		ui.Box(c).Fill().Background(c.Theme().Surface).Padding(24).Children(func() {
-			d.render(c, false)
+		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface), style.Padding(24)).Children(func() {
+			d.render(false)
 		})
 	}, 420, 440, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Advance(200 * time.Millisecond)
 	shot(t, tt, "pn01-scroll-0")
 
 	// Scroll partially so the first project row crosses the top border of the 360-DIP pane.
-	tt.Scroll(180, 200, 0, 28)
+	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, 28)
 	tt.Frame()
 	shot(t, tt, "pn01-scroll-28")
-	if d.Scroll.Y <= 0 {
-		t.Fatalf("ProjectNavigation-01 did not scroll: scrollY=%g", d.Scroll.Y)
+	if d.scroll.Y() <= 0 {
+		t.Fatalf("ProjectNavigation-01 did not scroll: scrollY=%g", d.scroll.Y())
 	}
-	tt.Scroll(180, 200, 0, 120)
+	tt.Scroll(ui.Point{X: 180, Y: 200}, 0, 120)
 	tt.Frame()
 	shot(t, tt, "pn01-scroll-148")
 
@@ -933,9 +961,329 @@ func TestNavWorkbenchWorktreeActionsUseLocalizedCopy(t *testing.T) {
 			if strings.Contains(wantPrefix, "menuWorktree") {
 				t.Fatalf("locale=%s key=%s resolved to raw key %q", locale, tc.key, wantPrefix)
 			}
-			if d.LastEvent != want {
-				t.Fatalf("locale=%s action=%s LastEvent = %q, want %q", locale, tc.action, d.LastEvent, want)
+			if d.LastEvent.Peek() != want {
+				t.Fatalf("locale=%s action=%s LastEvent = %q, want %q", locale, tc.action, d.LastEvent.Peek(), want)
 			}
 		}
 	}
+}
+
+func TestProjectNavigationSuccessiveArchivesKeepOwnReceipts(t *testing.T) {
+	d := newProjectNavigationForm()
+	tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	for _, id := range []string{"conversation-review", "conversation-notes"} {
+		label := d.ItemLabels[id]
+		row, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing row %q", label)
+		}
+		tt.MoveTo(ui.Point{X: row.X + 5, Y: row.Y + row.H/2})
+		if err := tt.Click(projectNavigationText("zh-Hans", "archive") + " · " + label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Advance(2500 * time.Millisecond)
+		if !d.Archived[id] || !tt.HasText(label) {
+			t.Fatalf("missing success for %s", id)
+		}
+		tt.Advance(600 * time.Millisecond)
+		if tt.HasText(label) {
+			t.Fatalf("settled archive %s remained visible", id)
+		}
+	}
+	if len(d.Nodes[0].Children) != 5 || d.Selected != "conversation-spacing" {
+		t.Fatal("receipts changed another row")
+	}
+}
+
+func TestProjectNavigationExampleGroupSpacing(t *testing.T) {
+	for _, locale := range []string{"zh-Hans", "en"} {
+		source := projectNavigationUsage(locale, false)
+		if strings.Count(source, "GuideGroupGap: 6") != 1 || strings.Contains(source, "style.Margin(6, 0, 0, 0)") {
+			t.Fatalf("copied %s project list lost the tree group gap", locale)
+		}
+		if !strings.Contains(source, "Disabled: false") || !strings.Contains(projectNavigationUsage(locale, true), "Disabled: true") {
+			t.Fatalf("copied %s project list lost its disabled setting", locale)
+		}
+	}
+}
+
+func TestProjectNavigationRejectsTransferredPress(t *testing.T) {
+	for _, buttonID := range []int{1, 2} {
+		t.Run(fmt.Sprint(buttonID), func(t *testing.T) {
+			d := newProjectNavigationForm()
+			disabled := ui.NewSignal(false)
+			tt := newGalleryTester(t, func() {
+				ui.Column().Disabled(disabled).Children(func() { d.render(false) })
+			}, 352, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+			position := func(id string) ui.Point {
+				r, ok := tt.Find(d.ItemLabels[id])
+				if !ok {
+					t.Fatalf("missing target %s", id)
+				}
+				return r.Center()
+			}
+			a, b := position("conversation-review"), position("conversation-notes")
+			tt.Press(a, 0)
+			tt.PressButton(b, buttonID, 1)
+			tt.Release(b)
+			tt.ReleaseButton(b, buttonID)
+			tt.Key(0, ui.KeyEscape)
+			if d.Changes != 0 || !d.Observations["conversation-notes"].Unread {
+				t.Fatal("transferred release opened a different session")
+			}
+			tt.Press(b, 0)
+			disabled.Set(true)
+			tt.Release(b)
+			if d.Changes != 0 || !d.Observations["conversation-notes"].Unread {
+				t.Fatal("ancestor-disabled release opened a session")
+			}
+			disabled.Set(false)
+			tt.Frame()
+			tt.ClickAt(b)
+			if d.Selected != "conversation-notes" || d.Changes != 1 || d.Observations["conversation-notes"].Unread {
+				t.Fatal("fresh primary press did not recover")
+			}
+		})
+	}
+}
+
+func TestProjectNavigationCancelKeepsNextActivation(t *testing.T) {
+	for _, event := range []string{"cancel", "middle release", "transferred outside"} {
+		t.Run(event, func(t *testing.T) {
+			d := newProjectNavigationForm()
+			tt := newGalleryTester(t, func() { d.render(false) }, 352, 540, ui.TesterOptions{ReduceMotion: true})
+			const id = "conversation-notes"
+			r, ok := tt.Find(d.ItemLabels[id])
+			if !ok {
+				t.Fatal("missing conversation")
+			}
+			p := r.Center()
+			tt.Press(p, 0)
+			// Space release takes the direct activation path without sending
+			// another key down or pointer press to clear stale rejection.
+			tt.KeyPress(0, ui.KeySpace)
+			switch event {
+			case "cancel":
+				tt.CancelPress()
+			case "middle release":
+				tt.ReleaseButton(p, 2)
+			case "transferred outside":
+				tt.PressButton(p, 2, 1)
+				tt.Release(ui.Point{X: 351, Y: 539})
+				tt.ReleaseButton(p, 2)
+			}
+			if d.Changes != 0 || !d.Observations[id].Unread {
+				t.Fatal("a canceled or stolen press opened the row")
+			}
+			tt.KeyRelease(0, ui.KeySpace)
+			if d.Changes != 1 || d.Selected != id || d.Observations[id].Unread {
+				t.Fatalf("first direct activation was lost: selection=%q changes=%d", d.Selected, d.Changes)
+			}
+		})
+	}
+}
+
+func TestProjectNavigationCopiedActions(t *testing.T) {
+	var demo navWorkbenchDemo
+	demo.init("en")
+	t.Cleanup(demo.close)
+	source := `package input_test
+
+import (
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+func TestCopiedProjectActions(t *testing.T) {
+	check := func(t *testing.T, tt *ui.Tester) {
+		t.Helper()
+		tt.Close()
+		for _, issues := range [][]string{tt.Untracked(), tt.OwnedWrites(), tt.StoreWrites(), tt.StaticEffects()} {
+			if len(issues) > 0 { t.Errorf("binding violation: %s", issues[0]) }
+		}
+	}
+	for _, scenario := range []string{"cancel", "folded", "replacement", "visible replacement", "retry", "duplicate", "new trigger", "siblings"} {
+		t.Run(scenario, func(t *testing.T) {
+			var model struct {
+				Nodes []sidebar.SidebarNode
+				Observations map[string]status.SessionStatusOptions
+				RowMenus map[string]*menu.ActionMenuState
+				Archives map[string]*button.UndoButtonState
+				Archived map[string]bool
+				ShowAll map[string]bool
+				Labels map[string]string
+			}
+			const id = "conversation-review"
+			selectedID := id
+			home, reads := 0, 0
+			requestHome := func() { home++ }
+			confirmOriginalRead := func(string) { reads++ }
+			navigateOriginalDestination := func(key string) { selectedID = key }
+			requestOriginalObject := func(key, action string) { t.Fatalf("unexpected %s on %s", action, key) }
+			target := id
+			var edited func()
+			var receipts []func(error)
+			var tickets []uint64
+			requestArchive := func(key string, ticket uint64, complete func(error)) {
+				if key != target || ticket == 0 || slices.Contains(tickets, ticket) { t.Fatalf("bad request %s %d", key, ticket) }
+				tickets = append(tickets, ticket)
+				receipts = append(receipts, complete)
+			}
+			tt := ui.NewTesterWith(func() {
+` + projectNavigationUsage("en", false) + `
+				edited = changed.Notify
+			}, 390, 720, ui.TesterOptions{ReduceMotion: true})
+			defer check(t, tt)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil { t.Fatal(err) }
+			}
+			title := model.Labels[id]
+			if scenario == "cancel" {
+				r, ok := tt.Find(title)
+				if !ok { t.Fatal("no conversation") }
+				tt.Press(r.Center(), 0)
+				tt.KeyPress(0, ui.KeySpace)
+				tt.CancelPress()
+				if reads != 0 { t.Fatal("canceled pointer opened conversation") }
+				tt.KeyRelease(0, ui.KeySpace)
+				if reads != 1 { t.Fatal("lost direct activation after pointer cancel") }
+				return
+			}
+			send := func(want int) {
+				t.Helper()
+				if err := tt.Hover(model.Labels[target]); err != nil { t.Fatal(err) }
+				click("Archive · " + model.Labels[target])
+				tt.Advance(2500 * time.Millisecond)
+				if len(receipts) != want { t.Fatalf("sent %d requests, want %d", len(receipts), want) }
+			}
+			send(1)
+			if scenario == "visible replacement" {
+				model.Nodes[0].Children = slices.Clone(model.Nodes[0].Children)
+				edited()
+				tt.Frame()
+				receipts[0](nil)
+				if model.Archived[id] || selectedID != id || home != 0 || model.Archives[id].Phase() != button.UndoIdle {
+					t.Fatalf("replacement inherited an earlier request: archived=%v phase=%v", model.Archived[id], model.Archives[id].Phase())
+				}
+				send(2)
+				receipts[1](nil)
+				tt.Advance(600 * time.Millisecond)
+				if !model.Archived[id] || selectedID != "" || home != 1 || tt.HasText(title) {
+					t.Fatal("fresh request did not archive the replacement")
+				}
+				return
+			}
+			if scenario == "siblings" {
+				target = "conversation-spacing"
+				send(2)
+			}
+			click("studio-app")
+			if tt.HasText(title) || model.Archives[id].Phase() != button.UndoIdle { t.Fatal("row did not unmount") }
+			switch scenario {
+			case "siblings":
+				receipts[1](nil)
+				tt.Frame()
+				if !model.Archived[target] || model.Archived[id] || selectedID != id || home != 0 || model.Nodes[0].Children[0].ID != id {
+					t.Fatal("first receipt did not compact the original list independently")
+				}
+				receipts[0](nil)
+				click("studio-app")
+			case "replacement":
+				model.Nodes = slices.Clone(model.Nodes)
+				model.Nodes[0].Children = slices.Clone(model.Nodes[0].Children)
+				edited()
+				tt.Frame()
+				receipts[0](nil)
+				click("studio-app")
+				if model.Archived[id] || selectedID != id || home != 0 || !tt.HasText(title) {
+					t.Fatalf("replacement with same ID changed: archived=%v selection=%q home=%d visible=%v", model.Archived[id], selectedID, home, tt.HasText(title))
+				}
+				return
+			case "retry":
+				click("studio-app")
+				send(2)
+				receipts[0](nil)
+				if model.Archived[id] || selectedID != id || home != 0 || model.Archives[id].Phase() != button.UndoCommitting {
+					t.Fatal("earlier request won over new attempt")
+				}
+				receipts[1](nil)
+				tt.Advance(time.Second)
+			case "duplicate":
+				receipts[0](errors.New("not accepted"))
+				receipts[0](nil)
+				click("studio-app")
+				if model.Archived[id] || selectedID != id || home != 0 || !tt.HasText(title) {
+					t.Fatal("duplicate receipt reversed a failure")
+				}
+				return
+			default:
+				if scenario == "new trigger" { model.Archives[id] = new(button.UndoButtonState) }
+				receipts[0](nil)
+				receipts[0](nil)
+				click("studio-app")
+			}
+			if !model.Archived[id] || selectedID != "" || home != 1 || tt.HasText(title) {
+				t.Fatalf("archive not applied exactly once: archived=%v selection=%q home=%d", model.Archived[id], selectedID, home)
+			}
+		})
+	}
+
+	t.Run("workspace", func(t *testing.T) {
+		var model struct {
+			SelectedID string
+			Scroll *ui.ScrollState
+			Filter sidebar.WorkspaceFilterState
+			Prefs sidebar.WorkspacePrefs
+		}
+		projects := []sidebar.WorkspaceProject{{
+			ID: "project", Label: "Workspace", Expanded: true,
+			Worktrees: []sidebar.WorkspaceWorktree{{
+				ID: "tree", Branch: "main", Expanded: true, Primary: true,
+				Sessions: []sidebar.WorkspaceSession{{ID:"one", Title:"First task"}, {ID:"two", Title:"Second task"}},
+			}},
+		}}
+		visibleProjects := func() []sidebar.WorkspaceProject {
+			visible, _ := model.Filter.FilterProjects(projects, model.Prefs)
+			return visible
+		}
+		renderSidebarTopBar := func() {
+			sidebar.WorkspaceSectionBar(&model.Filter, projects, sidebar.WorkspaceSectionBarOptions{Prefs:&model.Prefs})
+		}
+		attachWorktreeHoverAndMenu := func(_ sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, r ui.Element) {
+			sidebar.WorktreeHoverCard(r, sidebar.WorktreeHoverCardOptions{ID:w.ID, Branch:w.Branch})
+		}
+		attachSessionHoverAndMenu := func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, r ui.Element) {
+			sidebar.SessionHoverCard(r, sidebar.SessionHoverCardOptions{ID:s.ID, Title:s.Title})
+		}
+		tt := ui.NewTesterWith(func() {
+` + navWorkbenchSource(&demo) + `
+		}, 820, 620, ui.TesterOptions{ReduceMotion:true})
+		defer check(t, tt)
+		selected := func(id, name string) {
+			t.Helper()
+			for _, a := range tt.AccessAll() {
+				if a.Role == ui.RoleTreeItem && strings.HasPrefix(a.Name, name) && a.Selected && model.SelectedID == id { return }
+			}
+			t.Errorf("expected selected %q in model and tree, got %q", name, model.SelectedID)
+		}
+		tt.Key(ui.Alt, ui.Key1)
+		selected("one", "First task")
+		if err := tt.Click("Second task"); err != nil { t.Fatal(err) }
+		selected("two", "Second task")
+		r, ok := tt.Find("main")
+		if !ok { t.Fatal("missing worktree") }
+		tt.ClickCount(r.Center(), 1)
+		tt.ClickCount(r.Center(), 2)
+		selected("tree", "main")
+	})
+}
+`
+	testCopiedUsage(t, source, "TestCopiedProjectActions")
 }

@@ -5,8 +5,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/egoist/mygo/ui"
 )
 
 func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
@@ -21,7 +19,7 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + sample.code)
 			builds := 0
-			tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+			tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 			mustClick(t, tt, workCopy("zh-Hans", sample.label))
 			tt.Advance(400 * time.Millisecond)
 			d := &s.WorkingBars.Forms[sample.index]
@@ -36,13 +34,15 @@ func TestParticleRingCallersSeparateReadyDriftFromQuietExecution(t *testing.T) {
 			if builds != count || d.Tick != tick {
 				t.Fatal("decorative ring changed host builds or observation readings")
 			}
-			d.Reduced = true
-			tt.Frame()
+			mustClick(t, tt, workCopy("zh-Hans", "ReduceMotion"))
+			if !d.Reduced {
+				t.Fatal("motion setting did not reach the ring")
+			}
 			// Let the settings checkbox spring settle before verifying the reduced-motion ring stays static.
 			tt.Advance(time.Second)
 			before, count = append(before[:0], tt.Image().Pix...), builds
 			tt.Advance(time.Second)
-			if !bytes.Equal(before, tt.Image().Pix) || builds != count || tt.FramePending() {
+			if !bytes.Equal(before, tt.Image().Pix) || builds != count || workingFramesPending(tt) {
 				t.Fatal("reduced-motion ring caller did not settle")
 			}
 		})
@@ -56,7 +56,7 @@ func TestParticleRingWorking10SettlesAfterEndingAndStartsNewRound(t *testing.T) 
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Working-10")
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; s.View(c) }, 1280, 1000)
+	tt := newGalleryTester(t, func() { builds++; s.View() }, 1280, 1000)
 	d := &s.WorkingBars.Forms[index]
 
 	for _, label := range []string{"Completed", "Stopped"} {
@@ -76,7 +76,7 @@ func TestParticleRingWorking10SettlesAfterEndingAndStartsNewRound(t *testing.T) 
 		tt.Advance(time.Second)
 		before, count := append([]byte(nil), tt.Image().Pix...), builds
 		tt.Advance(time.Second)
-		if tt.FramePending() || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
+		if workingFramesPending(tt) || builds != count || d.Tick != 0 || !bytes.Equal(before, tt.Image().Pix) {
 			t.Fatalf("%s left the Working-10 form animating", label)
 		}
 		mustClick(t, tt, workCopy("zh-Hans", "Running"))

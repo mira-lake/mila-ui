@@ -14,9 +14,10 @@ func TestGenerateGalleryExamples(t *testing.T) {
 	if out == "" {
 		t.Skip("Gallery example generator")
 	}
+	ui.TakeTurn(t)
 	examples := map[string][]string{}
 	for _, entry := range Catalog() {
-		examples[entry.Code] = captureGalleryUsage(entry)
+		examples[entry.Code] = captureGalleryUsage(t, entry)
 	}
 	file, err := os.Create(out)
 	if err != nil {
@@ -35,7 +36,7 @@ func TestGenerateGalleryExamples(t *testing.T) {
 	}
 }
 
-func captureGalleryUsage(entry CatalogEntry) []string {
+func captureGalleryUsage(t *testing.T, entry CatalogEntry) []string {
 	s := New()
 	defer s.Close()
 	s.ComponentsOnly = true
@@ -46,12 +47,12 @@ func captureGalleryUsage(entry CatalogEntry) []string {
 			examples = append(examples, code)
 		}
 	}
-	tt := ui.NewTester(func(c *ui.Context) {
+	tt := ui.NewTester(func() {
 		// Prepare the English locale before the form's first build.
-		if c.Locale() == "en" {
-			s.View(c)
-		}
+		c := ui.Current()
+		ui.Show(func() bool { return c.Locale() == "en" }, s.View)
 	}, 1440, 900)
+	defer closeGalleryTester(t, tt)
 	tt.SetLocale("en")
 	return examples
 }

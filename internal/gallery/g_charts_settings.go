@@ -1,0 +1,67 @@
+package gallery
+
+import (
+	"fmt"
+
+	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/checkbox"
+)
+
+// Each surface owns its controls. Snapshot changes, presentation settings and
+// the empty example have separate bindings so inspection survives refreshes.
+type chartSettings struct {
+	Missing, Reduced, Disabled *ui.Signal[bool]
+	Mode, Update               *ui.Signal[int]
+}
+
+func newChartSettings() chartSettings {
+	return chartSettings{
+		Missing: ui.NewSignal(false), Reduced: ui.NewSignal(false), Disabled: ui.NewSignal(false),
+		Mode: ui.NewSignal(0), Update: ui.NewSignal(0),
+	}
+}
+
+func (d *chartSettings) empty() bool   { return d.Mode.Get() == 3 }
+func (d *chartSettings) loading() bool { return d.Mode.Get() == 1 }
+func (d *chartSettings) failure(language string) string {
+	if d.Mode.Get() == 2 {
+		return lineCopy(language, "Failure")
+	}
+	return ""
+}
+
+func chartChoice[T comparable](label string, selected *ui.Signal[T], value T, active button.Variant) {
+	button.Button(label, button.Options{Style: button.Style{
+		Size: button.Small,
+		VariantFunc: func() button.Variant {
+			if selected.Get() == value {
+				return active
+			}
+			return button.Quiet
+		},
+	}}).OnClick(func() { selected.Set(value) })
+}
+
+func (d *chartSettings) controls(extra, actions func()) {
+	lang := ui.Current().Locale()
+	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
+			extra()
+			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: lineCopy(lang, "Reduced")})
+			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: lineCopy(lang, "Disabled")})
+		})
+		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
+			for mode := range 4 {
+				chartChoice(lineCopy(lang, fmt.Sprintf("Mode%d", mode)), d.Mode, mode, button.Neutral)
+			}
+			button.Button(lineCopy(lang, "Update"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(func() {
+				d.Update.Set(d.Update.Peek() + 1)
+			})
+			if actions != nil {
+				actions()
+			}
+		})
+	})
+}

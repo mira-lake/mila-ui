@@ -40,7 +40,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				s.ComponentsOnly = true
 				s.selectAppearance(mode)
 				s.RestoreBrowserLocation(fmt.Sprintf("#components/BarChart-%02d", index+1))
-				tt := ui.NewTester(s.View, width, 1000)
+				tt := newGalleryTester(t, s.View, float32(width), 1000)
 				tt.Advance(400 * time.Millisecond)
 				label := barCopy("zh-Hans", "ChartLabel")
 				if index == 5 {
@@ -55,7 +55,7 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 				}
 				if index >= 1 && index <= 4 || index == 6 {
 					r := plot.Bounds
-					tt.ClickAt(r.X+8, r.Y+r.H*.6)
+					tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H*.6})
 					fixture := barFixture(index, 0, false, false, false, "zh-Hans")
 					selected := len(fixture.Categories) - 1
 					if index == 2 || index == 3 {
@@ -86,13 +86,14 @@ func TestBarChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					if index == 6 && !tt.HasText(barCopy("zh-Hans", "Target")) {
 						t.Fatal("goal not included in shared readout")
 					}
-					d.Reversed = true
+					d.Reversed.Set(true)
 					tt.Frame()
 					tt.Advance(400 * time.Millisecond)
 					if d.Chart.SelectedID() != id {
 						t.Fatal("reordering changed original selection")
 					}
 				}
+				tt.Close()
 				s.Close()
 			}
 		}
@@ -104,11 +105,11 @@ func TestBarChartSourceMatchesSettings(t *testing.T) {
 	if !strings.Contains(first, "Targets: []chart.BarChartTarget") {
 		t.Fatal("target usage missing")
 	}
-	d.Missing = true
+	d.Missing.Set(true)
 	if !strings.Contains(d.source(6, "zh-Hans"), "math.NaN()") {
 		t.Fatal("missing data not copied")
 	}
-	d.Mode = 3
+	d.Mode.Set(3)
 	if strings.Contains(d.source(6, "zh-Hans"), "category-0") {
 		t.Fatal("empty view copies populated snapshot")
 	}
@@ -134,8 +135,11 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		s.Dark = true
 		s.RestoreBrowserLocation(fmt.Sprintf("#components/BarChart-%02d", test.index+1))
 		d := &s.BarCharts.Forms[test.index]
-		d.Missing, d.Zero, d.Mode = test.missing, test.zero, test.mode
-		tt := ui.NewTester(s.View, 390, 1000)
+		d.init()
+		d.Missing.Set(test.missing)
+		d.Zero.Set(test.zero)
+		d.Mode.Set(test.mode)
+		tt := newGalleryTester(t, s.View, 390, 1000)
 		tt.Advance(400 * time.Millisecond)
 		d.Chart.Inspect("category-3")
 		tt.Frame()
@@ -150,6 +154,7 @@ func TestBarChartMissingZeroAndFailedRefresh(t *testing.T) {
 		if dir != "" {
 			captureBar(t, tt, dir, test.name)
 		}
+		tt.Close()
 		s.Close()
 	}
 }

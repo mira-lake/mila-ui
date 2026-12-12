@@ -2,11 +2,13 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -44,34 +46,28 @@ func (f *markdownReaderFamily) module(i int) *markdownReaderDemo {
 }
 
 type markdownReaderDemo struct {
-	Reader                                      uimarkdown.State
-	Messages                                    [2]uimarkdown.State
-	ThreadRail                                  uimarkdown.FocusRailState
-	ThreadReplies                               [5]uimarkdown.State
-	Handles                                     [3]ui.Handle
-	Source, StreamBase                          string
-	Raw                                         bool
-	FocusRail, ReduceMotion                     bool
-	FocusMode                                   string
-	section24Requested                          bool
-	jumpHeading                                 string
-	jumpEndRequested                            bool
-	outerViewport                               *ui.Handle
-	SourceScroll                                ui.ScrollState
-	Style, Mode, Body, Choice, Reveal, Feedback string
-	Done, Running, Revealed                     bool
-	Chunk                                       int
-	Chunks                                      []string
-	Due, PausedAt                               time.Time
-	List                                        ui.ListState
-	StreamScroll                                ui.ScrollState
-	seenSourceLen                               int
-	hasNewBelow                                 bool
-	resumingFollow                              bool
-	resumeTarget                                float32
-	code                                        exampleCodeCache[markdownReaderCodeKey]
-	surfaceTheme                                *ui.Theme
-	surfaceParent                               ui.Theme
+	Reader                                                         uimarkdown.State
+	Messages                                                       [2]uimarkdown.State
+	ThreadRail                                                     uimarkdown.FocusRailState
+	ThreadReplies                                                  [5]uimarkdown.State
+	Handles                                                        [3]ui.Element
+	Source, Style, Mode, Body, Choice, Reveal, Feedback, FocusMode *ui.Signal[string]
+	Raw, FocusRail, ReduceMotion, Done, Running                    *ui.Signal[bool]
+	jumpHeading                                                    *ui.Signal[string]
+	StreamBase                                                     string
+	Chunk                                                          int
+	Chunks                                                         []string
+	Due, PausedAt                                                  time.Time
+	List                                                           *ui.ListElement[int, int]
+	SourceScroll, StreamScroll                                     *ui.ScrollState
+	railFrame                                                      ui.Element
+	seenSourceLen                                                  int
+	hasNewBelow                                                    *ui.Signal[bool]
+	resumingFollow                                                 bool
+	resumeTarget                                                   float32
+	code                                                           exampleCodeCache[markdownReaderCodeKey]
+	surfaceTheme                                                   *ui.Theme
+	surfaceParent                                                  ui.Theme
 }
 
 const markdownBasic = "# 阅读有自己的节奏\n\n在工作台里读一份说明，也值得有清楚的层次与舒服的留白。**重要的结论**靠字重表达，链接与代码各有自己的位置。\n\n## 先看结论\n\n保留原始内容，复用原生阅读与选择，再把它接入真实文档。\n\n### 下一步\n\n从一个完整组件开始，让它能被多个产品使用。\n"
@@ -92,10 +88,17 @@ var markdownPartial = []struct{ ID, Open, Closed string }{
 }
 
 func newMarkdownReaderDemo(i int) *markdownReaderDemo {
-	d := &markdownReaderDemo{Source: markdownBasic, Style: "mila", Mode: "auto", Body: strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize)), Choice: "emphasis", Reveal: "word", Done: true}
+	d := &markdownReaderDemo{
+		Style: ui.NewSignal("mila"), Mode: ui.NewSignal("auto"), Body: ui.NewSignal(strconv.Itoa(int(theme.TokensFor(nil).Typography.ReadingSize))),
+		Choice: ui.NewSignal("emphasis"), Reveal: ui.NewSignal("word"), Feedback: ui.NewSignal(""), FocusMode: ui.NewSignal("conversation"),
+		Raw: ui.NewSignal(false), FocusRail: ui.NewSignal(i == 17), ReduceMotion: ui.NewSignal(false),
+		Done: ui.NewSignal(i < 12 || i > 15), Running: ui.NewSignal(false), jumpHeading: ui.NewSignal(""), hasNewBelow: ui.NewSignal(false),
+		SourceScroll: ui.NewScrollState(), StreamScroll: ui.NewScrollState(),
+	}
+	source := markdownBasic
 	samples := []string{markdownBasic, markdownInline, markdownLists, markdownQuotes, markdownTables, markdownLinks, markdownCode, markdownLongCode, markdownCode, "# 原始文稿\r\n\r\n保留尾空格。  \r\n\t原有制表符\r\n\r\n```go\r\nvalue := 42\r\n```\r\n", "## 图片与透明回退\n\n![未提供图像字节时显示的替代文字](https://example.test/image.png)\n\n## 原始HTML\n\n<div data-example=\"raw\">原始 HTML 块按文本展示。</div>\n\n## 公式与图表源码\n\n\\[E = mc^2\\]\n\n```mermaid\nflowchart LR\n  Read --> Understand\n```\n\n本示例未配置图片加载器、公式或图表服务。\n"}
 	if i < len(samples) {
-		d.Source = samples[i]
+		source = samples[i]
 	}
 	if i == 11 {
 		var b strings.Builder
@@ -103,105 +106,141 @@ func newMarkdownReaderDemo(i int) *markdownReaderDemo {
 		for j := 1; j <= 30; j++ {
 			fmt.Fprintf(&b, "## Section %d\n\n第%d节说明。原生Markdown缓存解析与文字布局，每帧仍构造文档块；更长历史应由宿主按章节或消息组织。\n\n", j, j)
 		}
-		d.Source = b.String()
+		source = b.String()
 	}
 	if i == 16 {
-		d.Source = markdownFindDocument("zh-Hans")
+		source = markdownFindDocument("zh-Hans")
 	}
 	if i == 17 {
-		d.FocusRail = true
-		d.FocusMode = "conversation"
-		d.Source = markdownFocusRailDocument("zh-Hans")
+		source = markdownFocusRailDocument("zh-Hans")
 	}
 	d.Reader.Native.OnLink = func(dest string) {
 		if i == 11 && dest == "#section-24" {
-			d.section24Requested = true
+			d.jumpHeading.Set("Section 24")
 			return
 		}
 		if strings.HasPrefix(dest, "#") {
-			d.Reader.Native.Anchor = dest
-			d.Reader.Native.AnchorVersion++
+			d.Reader.ScrollToAnchor(dest)
 			return
 		}
-		d.Feedback = dest
+		d.Feedback.Set(dest)
 	}
 	if i >= 12 && i <= 15 {
-		d.Done = false
 		d.Reader.Native.Reveal = &markdown.Reveal{Unit: markdown.AtOnce, Fade: -1}
 		d.StreamBase = "## 一份正在形成的回复\n\n"
-		d.Source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
+		source = "## 一份正在形成的回复\n\n已经到达的内容可以先读，也可以选择和复制。\n\n"
 		d.Chunks = []string{"先保留原文。", "再接上原生阅读与选择。\n\n", "### 一段代码\n\n", "```go\n", "func greet() string {\n", "\treturn \"hello\"\n", "}\n", "```\n\n", "- 已有内容继续可读\n", "- 新内容按原回复追加\n\n", "**现在，这份示例回复完成了。**\n"}
 		if i == 13 {
 			d.StreamBase = markdownPartial[0].Open
-			d.Source = d.StreamBase
+			source = d.StreamBase
 		}
 		if i == 14 {
 			d.StreamBase = "先选中这段中文与 English，再开始追加。选区应保留，复制仍来自选中的原有文字。\n\n"
-			d.Source = d.StreamBase
+			source = d.StreamBase
 		}
 		if i == 15 {
-			d.List.FollowEnd = true
-			d.List.FollowAnimation = &ui.Smooth
-			d.List.Key = func(i int) any { return []string{"question", "context", "reply"}[i] }
-			d.seenSourceLen = len(d.Source)
+			d.seenSourceLen = len(source)
 			d.Reader.Native.ShareSelection = true
 			for j := range d.Messages {
 				d.Messages[j].Native.ShareSelection = true
 			}
 		}
 	}
+	d.Source = ui.NewSignal(source)
 	return d
 }
 func markdownCopy(locale, key string) string { return galleryText(locale, "markdownReader"+key) }
-func (d *markdownReaderDemo) start(now time.Time) {
-	d.Running, d.Done, d.Chunk, d.Due, d.PausedAt = true, false, 0, now.Add(110*time.Millisecond), time.Time{}
-	d.Source = d.StreamBase
-	d.hasNewBelow, d.resumingFollow, d.resumeTarget = false, false, 0
-	d.seenSourceLen = len(d.StreamBase)
-	if d.List.FollowEnd {
+func markdownRevealUnit(id string) (markdown.RevealUnit, string) {
+	switch id {
+	case "character":
+		return markdown.ByCharacter, "ByCharacter"
+	case "line":
+		return markdown.ByLine, "ByLine"
+	case "once":
+		return markdown.AtOnce, "AtOnce"
+	default:
+		return markdown.ByWord, "ByWord"
+	}
+}
+
+func (d *markdownReaderDemo) start() {
+	if d.Running.Peek() || len(d.Chunks) == 0 {
+		return
+	}
+	unit, _ := markdownRevealUnit(d.Reveal.Peek())
+	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 700 * time.Millisecond}
+	d.Chunk, d.Due, d.PausedAt = 0, time.Time{}, time.Time{}
+	d.resumingFollow, d.resumeTarget, d.seenSourceLen = false, 0, len(d.StreamBase)
+	d.hasNewBelow.Set(false)
+	d.Done.Set(false)
+	d.Source.Set(d.StreamBase)
+	if d.List != nil {
 		d.List.ScrollToEnd()
 	}
-	unit := markdown.ByWord
-	switch d.Reveal {
-	case "character":
-		unit = markdown.ByCharacter
-	case "line":
-		unit = markdown.ByLine
-	case "once":
-		unit = markdown.AtOnce
-	}
-	d.Reader.Native.Reveal = &markdown.Reveal{Unit: unit, CatchUp: 140 * time.Millisecond, Fade: 700 * time.Millisecond}
+	d.Running.Set(true)
 }
-func (d *markdownReaderDemo) advance(c *ui.Context, active bool) {
-	if !d.Running {
-		return
-	}
-	if !active || c.WindowHidden() {
-		if d.PausedAt.IsZero() {
-			d.PausedAt = c.Now()
+
+func (d *markdownReaderDemo) watchStream(active func() bool) {
+	c := ui.Current()
+	const interval = 110 * time.Millisecond
+	ui.Watch(func() bool { return d.Running.Get() && active() }, func(run, _ bool) {
+		if !run {
+			return
 		}
-		return
-	}
-	if !d.PausedAt.IsZero() {
-		d.Due = d.Due.Add(c.Now().Sub(d.PausedAt))
+		if d.Due.IsZero() {
+			d.Due = c.Now().Add(interval)
+		} else if !d.PausedAt.IsZero() {
+			d.Due = d.Due.Add(c.Now().Sub(d.PausedAt))
+		}
 		d.PausedAt = time.Time{}
-	}
-	if c.Now().Before(d.Due) {
-		c.After(d.Due.Sub(c.Now()))
-		return
-	}
-	d.Source += d.Chunks[d.Chunk]
-	d.Chunk++
-	d.Due = c.Now().Add(110 * time.Millisecond)
-	if d.Chunk == len(d.Chunks) {
-		d.Running, d.Done = false, true
-	} else {
-		c.After(110 * time.Millisecond)
-	}
+		var cancel func()
+		var appendChunk func()
+		appendChunk = func() {
+			if !d.Running.Peek() || !ui.Untrack(active) {
+				return
+			}
+			d.Source.Set(d.Source.Peek() + d.Chunks[d.Chunk])
+			d.Chunk++
+			if d.Chunk == len(d.Chunks) {
+				d.Done.Set(true)
+				d.Running.Set(false)
+				return
+			}
+			d.Due = c.Now().Add(interval)
+			cancel = c.After(interval, appendChunk)
+		}
+		cancel = c.After(max(0, d.Due.Sub(c.Now())), appendChunk)
+		ui.OnCleanup(func() {
+			cancel()
+			if d.Running.Peek() && d.PausedAt.IsZero() {
+				d.PausedAt = c.Now()
+			}
+		})
+	})
 }
-func (d *markdownReaderDemo) options(c *ui.Context, i int, active bool) uimarkdown.MarkdownReaderOptions {
-	body, _ := strconv.ParseFloat(d.Body, 32)
-	return uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i), BodySize: float32(body), Style: codeblock.CodeStyle(d.Style), ColorMode: codeblock.CodeColorMode(d.Mode), Controls: true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8 || i == 17, Streaming: i >= 12 && !d.Done, Paused: !active, Find: i == 16, FocusRail: i == 17 && d.FocusRail, ReduceMotion: i == 17 && d.ReduceMotion}
+
+func (d *markdownReaderDemo) options(i int, active func() bool, globalStyle codeblock.CodeStyle) uimarkdown.MarkdownReaderOptions {
+	o := uimarkdown.MarkdownReaderOptions{Title: "README.md", Label: "document", Height: markdownReaderHeight(i),
+		BodySizeFunc: func() float32 { body, _ := strconv.ParseFloat(d.Body.Get(), 32); return float32(body) },
+		StyleFunc: func() codeblock.CodeStyle {
+			if i != 8 && i != 16 && globalStyle != codeblock.CodeStyleAuto {
+				return globalStyle
+			}
+			return codeblock.CodeStyle(d.Style.Get())
+		},
+		ColorModeFunc: func() codeblock.CodeColorMode { return codeblock.CodeColorMode(d.Mode.Get()) },
+		Controls:      true, CopySource: true, CopyCode: i == 6 || i == 7 || i == 8 || i == 17,
+		PausedFunc: func() bool { return !active() || d.Raw.Get() }, Find: i == 16, TrackHeadings: i == 11 || i == 17,
+	}
+	if i >= 12 && i <= 15 {
+		o.Title = "reply.md"
+		o.StreamingFunc = func() bool { return !d.Done.Get() }
+	}
+	if i == 17 {
+		o.FocusRailFunc = d.FocusRail.Get
+		o.ReduceMotionFunc = d.ReduceMotion.Get
+	}
+	return o
 }
 
 // Short documents flow naturally. Long documents and replies keep a stable
@@ -223,14 +262,29 @@ func markdownReaderHeight(i int) float32 {
 	}
 }
 
-func renderMarkdownReader(c *ui.Context, i int, d *markdownReaderDemo, active bool) {
-	renderMarkdownReaderWithStyle(c, i, d, active, codeblock.CodeStyleAuto)
+func renderMarkdownReader(i int, d *markdownReaderDemo, active bool) {
+	renderMarkdownReaderWithStyle(i, d, active, codeblock.CodeStyleAuto)
 }
 
-func renderMarkdownReaderWithStyle(c *ui.Context, i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
-	face := c.Theme()
-	if d.Mode == "light" || d.Mode == "dark" {
-		dark := d.Mode == "dark"
+func renderMarkdownReaderWithStyle(i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
+	mountMarkdownReader(i, d, func() bool { return active }, globalStyle)
+}
+
+func mountMarkdownReader(i int, d *markdownReaderDemo, active func() bool, globalStyle codeblock.CodeStyle) {
+	c := ui.Current()
+	ui.OnCleanup(func() { clear(d.Handles[:]); d.railFrame = ui.Element{} })
+	parent := theme.TokensOf()
+	surface := ui.NewMemo(func() *theme.Tokens {
+		tok := parent.Get()
+		face := tok.Native
+		if face == nil {
+			face = theme.Theme(tok.Mode != theme.AppearanceLight)
+		}
+		mode := d.Mode.Get()
+		if mode != "light" && mode != "dark" {
+			return tok
+		}
+		dark := mode == "dark"
 		if d.surfaceTheme == nil || d.surfaceTheme.Dark != dark || d.surfaceParent != *face {
 			d.surfaceParent = *face
 			d.surfaceTheme = codeblock.ApplyFace(face, codeblock.CodeStyleMila, dark)
@@ -239,121 +293,159 @@ func renderMarkdownReaderWithStyle(c *ui.Context, i int, d *markdownReaderDemo, 
 				d.surfaceTheme.Background = theme.Theme(dark).Background
 			}
 		}
-		face = d.surfaceTheme
-	}
-	ui.Themed(c, face).FillWidth().MinWidth(0).Padding(20).Radius(8).Children(func() {
-		renderMarkdownReaderBody(c, i, d, active, globalStyle)
+		return theme.TokensPtrFor(d.surfaceTheme)
 	})
+	frame := theme.WithTokens(surface, nil).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(20), style.Radius(8))
+	// The reader owns find visibility from its first layout. Only gate
+	// background playback and rail motion on the outer viewport.
+	running := active
+	if i >= 12 && i <= 15 || i == 17 {
+		visible := frame.InView(ui.InViewOptions{})
+		running = func() bool { return active() && !c.WindowHidden().Get() && visible.Get() }
+	}
+	if i == 12 || i == 14 || i == 15 {
+		d.watchStream(running)
+	}
+	frame.Children(func() { renderMarkdownReaderBody(i, d, running, globalStyle) })
 }
 
-func renderMarkdownReaderBody(c *ui.Context, i int, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
-	d.advance(c, active)
-	if i == 16 {
-		d.Source = markdownFindDocument(c.Locale())
-	} else if i == 17 {
-		d.Source = markdownFocusRailDocument(c.Locale())
-	}
+func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, globalStyle codeblock.CodeStyle) {
+	c := ui.Current()
 	if i == 5 {
 		locale := c.Locale()
 		d.Reader.Native.LinkMenu = func(m *ui.Menu, dest string) {
-			if m.Item(markdownCopy(locale, "RecordLinkIntent")).Chosen() {
-				d.Feedback = dest
-			}
+			m.Item(markdownCopy(locale, "RecordLinkIntent")).OnClick(func() {
+				d.Feedback.Set(dest)
+			})
 			m.Separator()
 			m.EditItems()
 		}
 	}
-	o := d.options(c, i, active)
-	if i != 8 && i != 16 && globalStyle != codeblock.CodeStyleAuto {
-		o.Style = globalStyle
-	}
-	o.TrackHeadings = i == 11 || i == 17
-	if i >= 12 && i <= 15 {
-		o.Title = "reply.md"
-	}
+	o := d.options(i, active, globalStyle)
 	if i == 9 {
-		ui.Column(c).FillWidth().Gap(8).Children(func() {
-			// A named reader/source composition; each mode owns its scroll.
-			label := "ViewSource"
-			if d.Raw {
-				label = "ViewRendered"
+		ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
+			label := func() string {
+				if d.Raw.Get() {
+					return markdownCopy(c.Locale(), "ViewRendered")
+				}
+				return markdownCopy(c.Locale(), "ViewSource")
 			}
-			button.Button(c, markdownCopy(c.Locale(), label), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.Raw = !d.Raw })
-			ui.Column(c.Key("rendered")).FillWidth().Hidden(d.Raw).Children(func() {
-				local := o
-				local.Paused = local.Paused || d.Raw
-				uimarkdown.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[0])
+			button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.AlignSelf(style.Start)).KeepFocus().OnClick(func() { d.Raw.Set(!d.Raw.Peek()) })
+			ui.Column().Key("rendered").Style(style.Width(style.Fill)).Hidden(d.Raw).Children(func() {
+				uimarkdown.MarkdownReader(&d.Reader, d.Source, o).Ref(&d.Handles[0])
 			})
-			ui.Column(c.Key("raw")).FillWidth().Hidden(!d.Raw).Children(func() { uimarkdown.RawBlock(c, d.Source, &d.SourceScroll, 260) })
+			ui.Column().Key("raw").Style(style.Width(style.Fill)).Hidden(func() bool { return !d.Raw.Get() }).Children(func() { uimarkdown.RawBlock(d.Source, d.SourceScroll, 260) })
 		})
 		return
 	}
 	if i == 15 {
-		tok := theme.TokensFor(c.Theme())
-		reduced := motion.Reduced(c, false)
-		atEnd := d.List.AtEnd()
-		d.syncStreamFollow(atEnd)
-		ui.Box(c.Key("stream-stage")).FillWidth().Height(380).Clip().Children(func() {
-			ui.Column(c).Fill().Selectable().Children(func() {
-				ui.List(c, &d.List, 3, func(j int) {
-					ui.Column(c).FillWidth().MinWidth(0).Padding(16, 0).PaddingEnd(14).Children(func() {
+		reduced := motion.Reduced(false)
+		ui.Box().Key("stream-stage").Style(style.Width(style.Fill), style.Height(380), style.Overflow(style.Clip)).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Selectable().Children(func() {
+				d.List = ui.List([]int{0, 1, 2}, func(i int) int { return i }, func(j int, _ ui.ListRow) {
+					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 0), style.PaddingEnd(14)).OnScroll(d.cancelStreamResume).Children(func() {
 						local := o
 						local.Height = 0
 						local.HideHeader = true
 						local.CopySource = false
 						switch j {
 						case 0:
-							local.Streaming = false
-							uimarkdown.MarkdownReader(c, &d.Messages[0], "**问题**\n\n如何把组件拼成一个 Workspace？", local).Bind(&d.Handles[0])
+							local.StreamingFunc = nil
+							uimarkdown.MarkdownReader(&d.Messages[0], "**问题**\n\n如何把组件拼成一个 Workspace？", local).Ref(&d.Handles[0])
 						case 1:
-							local.Streaming = false
-							uimarkdown.MarkdownReader(c, &d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Bind(&d.Handles[1])
+							local.StreamingFunc = nil
+							uimarkdown.MarkdownReader(&d.Messages[1], "**已有上下文**\n\n文件树、编辑器与差异对比已经准备好。", local).Ref(&d.Handles[1])
 						default:
-							d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, local).Bind(&d.Handles[2]))
+							uimarkdown.MarkdownReader(&d.Reader, d.Source, local).Ref(&d.Handles[2])
 						}
 					})
-				}).TrackScroll(&d.StreamScroll).ObserveInput(d.cancelStreamResume).Grow(1).FillWidth().MinWidth(0)
-			})
-			if d.hasNewBelow && !atEnd {
-				label := i18n.Text(c, "codeBlockLatest", nil)
-				ui.Row(c.Key("follow-pill")).Absolute().Left(0).Right(0).Bottom(12).Justify(ui.Center).PassThrough().Children(func() {
-					pill := ui.ButtonBase(c.Key("latest")).Row().AlignItems(ui.Center).Gap(6).Height(28).Padding(0, 12).KeepFocus().Cursor(ui.CursorPointer).
-						TextColor(tok.Text.Primary).Label(label)
-					tok.ApplyFloatingMaterial(pill).Border(theme.BorderWidthBase, tok.Border.Floating).Radius(theme.RadiusPill)
-					if pill.Pressed() {
-						pill.Background(tok.Surface.Pressed)
-					} else if pill.Hovered() {
-						pill.Background(tok.Surface.Hover).BorderColor(tok.Border.Strong)
+				}).FollowEnd().Style(style.Grow(1), style.Width(style.Fill), style.MinWidth(0))
+				ui.Watch(reduced.Get, func(off, _ bool) {
+					if off {
+						d.List.FollowAnimation(ui.Animation{})
+					} else {
+						d.List.FollowAnimation(ui.Smooth)
 					}
-					pill.OnClick(func() { d.jumpToLatest(reduced) })
-					pill.Children(func() {
-						ui.Icon(c, icons.ArrowDown()).Size(13, 13).TextColor(tok.Text.Secondary).Shrink(0).AccessHidden(true)
-						ui.Text(c, label).FontSize(theme.TokensOf(c).Typography.Caption).FontWeight(500).SingleLine()
-					})
 				})
-			}
+				d.List.TrackScroll(d.StreamScroll).ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
+						d.resumingFollow = false
+					}
+				})
+				ui.OnCleanup(func() { d.List = nil })
+				ui.Watch(func() streamPosition {
+					return streamPosition{d.List.AtEnd(), d.StreamScroll.Scrolling(), d.StreamScroll.Y(), d.StreamScroll.MaxY(), len(d.Source.Get())}
+				}, func(v, _ streamPosition) { d.syncStreamFollow(v.atEnd) })
+			})
+			ui.Show(func() bool { return d.hasNewBelow.Get() && !d.List.AtEnd() }, func() {
+				label := i18n.Text("codeBlockLatest", nil)
+				ui.Row().Key("follow-pill").Style(style.Position(style.Absolute), style.Left(0), style.Right(0), style.Bottom(12), style.Justify(style.Center)).PassThrough(true).Children(func() {
+					button.Button(label, button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}, Content: func() {
+						ui.Icon(icons.ArrowDown()).Style(style.Width(13), style.Height(13), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Secondary })), style.NoShrink(true)).AccessHidden(true)
+						ui.Text(label).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), style.SingleLine(true))
+					}}).Style(style.Height(28), style.Gap(6), style.Padding(0, 12), theme.Style(func(t *theme.Tokens) style.Attr {
+						return style.Of(t.FloatingStyle(), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Floating), style.Radius(theme.RadiusPill), style.Hover(style.Background(t.Surface.Hover), style.BorderColor(t.Border.Strong)), style.Pressed(style.Background(t.Surface.Pressed)))
+					})).KeepFocus().OnClick(func() { d.jumpToLatest(reduced.Peek()) })
+				})
+			})
 		})
 		return
 	}
-	if i == 17 && d.FocusMode != "document" {
-		renderFocusRailConversation(c, d, active, globalStyle)
-		return
-	}
-	d.Revealed = markdown.Revealed(uimarkdown.MarkdownReader(c, &d.Reader, d.Source, o).Bind(&d.Handles[0]))
-	if d.section24Requested && d.scrollToSection24(c) {
-		d.section24Requested = false
-	}
-	if d.jumpHeading != "" && d.scrollToHeadingLabel(c, d.jumpHeading) {
-		d.jumpHeading = ""
-	}
-	if d.jumpEndRequested && d.Reader.Scroll.MaxY > 0 {
-		d.jumpEndRequested = false
-		if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
-			jumpScrollInstant(&d.Reader.Scroll, d.Reader.Scroll.MaxY)
-		} else {
-			d.Reader.Scroll.ScrollTo(0, d.Reader.Scroll.MaxY, ui.Smooth)
+	renderDocument := func() {
+		source := d.Source.Get
+		if i == 16 {
+			source = func() string { return markdownFindDocument(c.Locale()) }
+		}
+		if i == 17 {
+			source = func() string { return markdownFocusRailDocument(c.Locale()) }
+		}
+		uimarkdown.MarkdownReader(&d.Reader, source, o).Ref(&d.Handles[0])
+		if o.TrackHeadings {
+			d.watchHeading()
 		}
 	}
+	if i == 17 {
+		ui.Show(func() bool { return d.FocusMode.Get() == "document" }, renderDocument, func() { renderFocusRailConversation(d, active, globalStyle) })
+	} else {
+		renderDocument()
+	}
+}
+
+// A link may arrive before layout. Resolve it once the reader has committed
+// both the target heading and its scroll extent.
+func (d *markdownReaderDemo) watchHeading() {
+	ui.Watch(func() string {
+		label := d.jumpHeading.Get()
+		if label == "" || d.Reader.Scroll().MaxY() <= 0 {
+			return ""
+		}
+		for _, h := range d.Reader.Headings() {
+			if h.Label == label {
+				return h.ID
+			}
+		}
+		return ""
+	}, func(id, _ string) {
+		if id == "" {
+			return
+		}
+		offset := float32(12)
+		if d.jumpHeading.Peek() == "Section 24" {
+			offset = 0
+			if v := d.Reader.View(); v != nil {
+				offset = max(0, v.Shown().Y-d.Reader.Scroll().Y())
+			}
+		}
+		if d.Reader.ScrollToHeading(id, offset) {
+			d.jumpHeading.Set("")
+		}
+	})
+}
+
+type streamPosition struct {
+	atEnd, scrolling bool
+	y, max           float32
+	size             int
 }
 
 func (d *markdownReaderDemo) syncStreamFollow(atEnd bool) {
@@ -362,72 +454,45 @@ func (d *markdownReaderDemo) syncStreamFollow(atEnd bool) {
 		case atEnd:
 			d.resumingFollow = false
 		case !d.StreamScroll.Scrolling():
-			target := min(d.resumeTarget, d.StreamScroll.MaxY)
-			if d.StreamScroll.MaxY > 0 && d.StreamScroll.Y >= target-2 {
+			target := min(d.resumeTarget, d.StreamScroll.MaxY())
+			if d.StreamScroll.MaxY() > 0 && d.StreamScroll.Y() >= target-2 {
 				d.List.ScrollToEnd()
-				d.seenSourceLen = len(d.Source)
-				d.hasNewBelow = false
+				d.seenSourceLen = len(d.Source.Peek())
+				d.hasNewBelow.Set(false)
 			}
 			d.resumingFollow = false
-		case d.StreamScroll.MaxY > d.resumeTarget:
-			d.resumeTarget = d.StreamScroll.MaxY
+		case d.StreamScroll.MaxY() > d.resumeTarget:
+			d.resumeTarget = d.StreamScroll.MaxY()
 			d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
 		}
 	}
-	if atEnd || d.StreamScroll.MaxY <= 0 {
-		d.hasNewBelow = false
-		d.seenSourceLen = len(d.Source)
-	} else if !d.resumingFollow && len(d.Source) > d.seenSourceLen {
-		d.hasNewBelow = true
+	if atEnd || d.StreamScroll.MaxY() <= 0 {
+		d.hasNewBelow.Set(false)
+		d.seenSourceLen = len(d.Source.Peek())
+	} else if !d.resumingFollow && len(d.Source.Peek()) > d.seenSourceLen {
+		d.hasNewBelow.Set(true)
 	}
 }
 
 func (d *markdownReaderDemo) jumpToLatest(reduced bool) {
-	d.hasNewBelow = false
-	if reduced || d.StreamScroll.MaxY <= 0 {
+	d.hasNewBelow.Set(false)
+	if reduced || d.StreamScroll.MaxY() <= 0 {
 		d.resumingFollow = false
-		d.seenSourceLen = len(d.Source)
+		d.seenSourceLen = len(d.Source.Peek())
 		d.List.ScrollToEnd()
 		return
 	}
 	d.resumingFollow = true
-	d.resumeTarget = d.StreamScroll.MaxY
+	d.resumeTarget = d.StreamScroll.MaxY()
 	d.StreamScroll.ScrollTo(0, d.resumeTarget, ui.Smooth)
 }
 
-func (d *markdownReaderDemo) cancelStreamResume(ev ui.InputEvent) {
-	if ev.Kind == ui.InputScroll || ev.Kind == ui.InputPointerDown || ev.Kind == ui.InputKeyDown {
-		if d.resumingFollow && ev.Kind == ui.InputScroll && ev.DY < 0 && d.StreamScroll.Y <= 0 && d.StreamScroll.Scrolling() {
-			// When already at scroll top, upward wheel does not start a wheel
-			// glide; stop the pending ScrollTo glide in place.
-			d.StreamScroll.ScrollTo(d.StreamScroll.X, d.StreamScroll.Y, ui.Animation{})
-		}
-		d.resumingFollow = false
+func (d *markdownReaderDemo) cancelStreamResume(ev ui.ScrollEvent) bool {
+	if d.resumingFollow && ev.DY < 0 && d.StreamScroll.Y() <= 0 && d.StreamScroll.Scrolling() {
+		// A wheel at the upper limit cannot start a new glide to cancel the old one.
+		d.StreamScroll.ScrollTo(d.StreamScroll.X(), d.StreamScroll.Y())
 	}
-}
-
-func (d *markdownReaderDemo) scrollToSection24(c *ui.Context) bool {
-	for _, heading := range d.Reader.Headings(c) {
-		if heading.Label != "Section 24" {
-			continue
-		}
-		// Align the heading to the visible top of the reader inside the page.
-		var offset float32
-		if d.outerViewport != nil {
-			offset = max(0, d.outerViewport.Bounds(c).Y-d.Reader.Scroll.Bounds(c).Y)
-		}
-		return d.Reader.ScrollToHeading(c, heading.ID, offset)
-	}
-	return false
-}
-
-func (d *markdownReaderDemo) scrollToHeadingLabel(c *ui.Context, label string) bool {
-	for _, heading := range d.Reader.Headings(c) {
-		if heading.Label != label {
-			continue
-		}
-		return d.Reader.ScrollToHeading(c, heading.ID, 12)
-	}
+	d.resumingFollow = false
 	return false
 }
 
@@ -438,9 +503,9 @@ type markdownReaderCodeKey struct {
 }
 
 func markdownReaderUsage(i int, d *markdownReaderDemo) string {
-	key := markdownReaderCodeKey{i, d.Style, d.Mode, d.Body, d.Choice, d.Reveal, d.FocusMode, d.Reader.Native.WrapCode, d.FocusRail, d.ReduceMotion}
+	key := markdownReaderCodeKey{i, d.Style.Get(), d.Mode.Get(), d.Body.Get(), d.Choice.Get(), d.Reveal.Get(), d.FocusMode.Get(), d.Reader.WrapCode(), d.FocusRail.Get(), d.ReduceMotion.Get()}
 	return d.code.get(key, func() string {
-		if i == 17 && d.FocusMode != "document" {
+		if i == 17 && key.FocusMode != "document" {
 			return fmt.Sprintf(`// Outside View: retain one FocusRailState per conversation container and one
 // markdown.State per reply. Do not copy either state after first use.
 var rail markdown.FocusRailState
@@ -453,22 +518,22 @@ replyOpts := markdown.MarkdownReaderOptions{
     HideHeader: true, CopyCode: true,
     Paused: !active, ReduceMotion: %t,
 }
-markdown.FocusRail(c.Key("conversation-rail"), &rail, markdown.FocusRailOptions{
+markdown.FocusRail(&rail, markdown.FocusRailOptions{
     Height:       520,
     Enabled:      %t,
     ReduceMotion: %t,
 }, func(sc *markdown.FocusRailScope) {
-    ui.Column(c).FillWidth().MinWidth(0).Gap(12).Children(func() {
-        renderToolSummary(c, "Read 6 files · 12s")
-        sc.Track(c, "reply-1", func() {
-            markdown.MarkdownReader(c.Key("r0"), &replies[0], replySources[0], replyOpts)
+    ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
+        renderToolSummary("Read 6 files · 12s")
+        sc.Track("reply-1", func() {
+            markdown.MarkdownReader(&replies[0], replySources[0], replyOpts)
         })
-        renderToolSummary(c, "Ran 3 commands and updated 4 files")
-        sc.Track(c, "reply-2", func() {
-            markdown.MarkdownReader(c.Key("r1"), &replies[1], replySources[1], replyOpts)
+        renderToolSummary("Ran 3 commands and updated 4 files")
+        sc.Track("reply-2", func() {
+            markdown.MarkdownReader(&replies[1], replySources[1], replyOpts)
         })
     })
-})`, d.Body, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.Mode)), d.ReduceMotion, d.FocusRail, d.ReduceMotion)
+})`, key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode)), key.ReduceMotion, key.FocusRail, key.ReduceMotion)
 		}
 		source := "source"
 		if i == 13 {
@@ -479,14 +544,13 @@ reader := markdown.State{}
 reader.Native.WrapCode = %t
 // Native callbacks remain host-owned. Nil LoadImage performs no media fetch.
 reader.Native.OnLink = openOriginalDocumentLink
-`, d.Reader.Native.WrapCode)
+`, key.Wrap)
 		extra := ""
 		switch i {
 		case 5:
 			extra = `reader.Native.OnLink = func(dest string) {
     if strings.HasPrefix(dest, "#") {
-        reader.Native.Anchor = dest
-        reader.Native.AnchorVersion++
+        reader.ScrollToAnchor(dest)
         return
     }
     openOriginalDocumentLink(dest)
@@ -495,22 +559,24 @@ reader.Native.OnLink = openOriginalDocumentLink
 		case 9:
 			return `// Retain both modes and their independent scroll owners outside View.
 reader := markdown.State{}
-var sourceScroll ui.ScrollState
-showSource := false
+sourceScroll := ui.NewScrollState()
+showSource := ui.NewSignal(false)
 // In View:
-label := "View source"
-if showSource { label = "View rendered" }
-button.Button(c, label, button.Options{
+label := func() string {
+    if showSource.Get() { return "View rendered" }
+    return "View source"
+}
+button.Button(label, button.Options{
     Style: button.Style{Variant: button.Quiet, Size: button.Small},
-}).KeepFocus().OnClick(func() { showSource = !showSource })
-ui.Column(c.Key("rendered")).Hidden(showSource).Children(func() {
-    markdown.MarkdownReader(c, &reader, originalSource, markdown.MarkdownReaderOptions{
+}).KeepFocus().OnClick(func() { showSource.Set(!showSource.Peek()) })
+ui.Column().Key("rendered").Hidden(showSource).Children(func() {
+    markdown.MarkdownReader(&reader, originalSource, markdown.MarkdownReaderOptions{
         Title:"README.md", Height:220, BodySize:16,
-        Controls:true, Paused:showSource, CopySource:true,
+        Controls:true, PausedFunc:showSource.Get, CopySource:true,
     })
 })
-ui.Column(c.Key("source")).Hidden(!showSource).Children(func() {
-    markdown.RawBlock(c, originalSource, &sourceScroll, 260)
+ui.Column().Key("source").Hidden(func() bool { return !showSource.Get() }).Children(func() {
+    markdown.RawBlock(originalSource, sourceScroll, 260)
 })
 // Original-source export preserves CRLF/tabs/spaces. Native rendered selection
 // is independent and clears when hidden; returning requires selecting again.`
@@ -520,92 +586,97 @@ ui.Column(c.Key("source")).Hidden(!showSource).Children(func() {
 // Add only explicitly host-authorized loaders/renderers on reader.Native.
 `
 		case 11:
-			return fmt.Sprintf(`// Retain both scroll owners and the navigation request outside View.
+			return fmt.Sprintf(`// Retain the reader and the navigation request outside View.
 reader := markdown.State{}
 reader.Native.WrapCode = %t
-var pageScroll ui.ScrollState
-section24Requested := false
+section24Requested := ui.NewSignal(false)
 reader.Native.OnLink = func(dest string) {
     if dest == "#section-24" {
-        section24Requested = true
+        section24Requested.Set(true)
         return
     }
     if strings.HasPrefix(dest, "#") {
-        reader.Native.Anchor = dest
-        reader.Native.AnchorVersion++
+        reader.ScrollToAnchor(dest)
         return
     }
     openOriginalDocumentLink(dest)
 }
 
 // In View:
-ui.Scroll(c).Fill().TrackScroll(&pageScroll).Children(func() {
-    markdown.MarkdownReader(c.Key("original-document"), &reader, source, markdown.MarkdownReaderOptions{
+ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+    markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
         Title:"README.md", Height:%g, Controls:true, CopySource:true, TrackHeadings:true,
         BodySize:%s, Style:%s, ColorMode:%s, Paused:!active,
     })
-    if section24Requested {
-        // This document has one heading named "Section 24".
-        for _, heading := range reader.Headings(c) {
-            if heading.Label != "Section 24" {
-                continue
-            }
-            offset := max(0, pageScroll.Bounds(c).Y-reader.Scroll.Bounds(c).Y)
-            if reader.ScrollToHeading(c, heading.ID, offset) {
-                section24Requested = false
-            }
-            break
+    ui.Watch(func() string {
+        if !section24Requested.Get() || reader.Scroll().MaxY() <= 0 { return "" }
+        for _, heading := range reader.Headings() {
+            if heading.Label == "Section 24" { return heading.ID }
         }
-    }
-    button.Button(c, "Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
-        section24Requested = true
+        return ""
+    }, func(id, _ string) {
+        if id == "" || reader.View() == nil { return }
+        offset := max(0, reader.View().Shown().Y-reader.Scroll().Y())
+        if reader.ScrollToHeading(id, offset) { section24Requested.Set(false) }
     })
-})`, d.Reader.Native.WrapCode, markdownReaderHeight(i), d.Body, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.Mode)))
+    button.Button("Go to section 24", button.Options{}).KeepFocus().OnClick(func() {
+        section24Requested.Set(true)
+    })
+})`, key.Wrap, markdownReaderHeight(i), key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode)))
 		case 15:
-			return `// Outside View: retain a state per message and the original list owner.
+			return `// Outside View: retain one state per message.
 var readers [3]markdown.State
 for i := range readers { readers[i].Native.ShareSelection = true }
-list := ui.ListState{FollowEnd:true, FollowAnimation:&ui.Smooth}
-list.Key = func(i int) any { return messages[i].ID }
+// Each message has Source and Done signals.
 // In View: the shared selection belongs to this visible message group.
-ui.Column(c).Height(380).Selectable().Children(func() {
-    ui.List(c, &list, len(messages), func(i int) {
+ui.Column().Style(style.Height(380)).Selectable().Children(func() {
+    ui.List([]int{0, 1, 2}, func(i int) string { return messages[i].ID }, func(i int, _ ui.ListRow) {
         m := &messages[i]
-        ui.Column(c).FillWidth().Padding(16, 0).Children(func() {
-            markdown.MarkdownReader(c, &readers[i], m.Source, markdown.MarkdownReaderOptions{
-                BodySize:16, Streaming:!m.Done, Paused:!active, HideHeader:true,
+        ui.Column().Style(style.Width(style.Fill), style.Padding(16, 0)).Children(func() {
+            markdown.MarkdownReader(&readers[i], m.Source, markdown.MarkdownReaderOptions{
+                BodySize:16, StreamingFunc:func() bool { return !m.Done.Get() }, Paused:!active, HideHeader:true,
             })
         })
-    }).Grow(1)
+    }).FollowEnd().FollowAnimation(ui.Smooth).Style(style.Grow(1))
 })
 // Native following stops while the user reads above the end.
 // Ctrl+C copies rendered selections, not exact original Markdown.`
 		}
-		streaming := "false"
+		if i == 12 {
+			_, unit := markdownRevealUnit(key.Reveal)
+			extra += fmt.Sprintf("// Import github.com/egoist/mygo/ui/markdown as nativemd.\nreader.Native.Reveal = &nativemd.Reveal{Unit:nativemd.%s, CatchUp:140*time.Millisecond, Fade:700*time.Millisecond}\n", unit)
+		}
+		if i == 13 {
+			for _, p := range markdownPartial {
+				if p.ID == key.Choice {
+					extra += fmt.Sprintf("receivedPrefix := ui.NewSignal(%q)\n// On receipt of the complete source, set receivedPrefix and message.Done together.\n", p.Open)
+					break
+				}
+			}
+		}
+		streaming := "Streaming:false"
 		title := "README.md"
 		if i >= 12 && i <= 15 {
 			title = "reply.md"
-			streaming = "!message.Done"
-			extra += `// The host appends to the SAME message's source and dispatches on its window.
-// Use the same key for Stream → completed View; no parser/state reset.
-// message.Done is host completion. Native Revealed means visual delivery only.
+			streaming = "StreamingFunc:func() bool { return !message.Done.Get() }"
+			extra += `// Append source on the original window and retain the reader through completion.
+// message.Done records host completion. Revealed tracks visual delivery.
 `
 		}
 		out := intro + extra + fmt.Sprintf(`// In View; original source is never formatted or rewritten:
-view := markdown.MarkdownReader(c.Key("original-document"), &reader, %s, markdown.MarkdownReaderOptions{
+markdown.MarkdownReader(&reader, %s, markdown.MarkdownReaderOptions{
     Title:%q, Height:%g, Controls:true, CopySource:true, CopyCode:%t,
     BodySize:%s, Style:%s, ColorMode:%s,
-    Streaming:%s, Paused:!active,
-})
-_ = view // Current-build native element, not persistent app state.`, source, title, markdownReaderHeight(i), i == 6 || i == 7 || i == 8, d.Body, codeStyleConstant(codeblock.CodeStyle(d.Style)), codeColorConstant(codeblock.CodeColorMode(d.Mode)), streaming)
+    %s, Paused:!active,
+})`, source, title, markdownReaderHeight(i), i == 6 || i == 7 || i == 8 || i == 17, key.Body, codeStyleConstant(codeblock.CodeStyle(key.Style)), codeColorConstant(codeblock.CodeColorMode(key.Mode)), streaming)
 		if i >= 12 && i <= 15 {
-			out += "\nif message.Done && markdown.Revealed(view) { showDeliveredMetadata(c) }\n// Do not equate parser/reveal completion with saved or executed business work."
+			out += "\nui.Show(func() bool { return message.Done.Get() && reader.Revealed() }, showDeliveredMetadata)\n// Do not equate parser/reveal completion with saved or executed business work."
 		}
 		if i == 16 {
 			out = strings.Replace(out, "Controls:true,", "Find:true, Controls:true,", 1)
 		}
 		if i == 17 {
-			out = strings.Replace(out, "Controls:true,", fmt.Sprintf("FocusRail:%t, ReduceMotion:%t, TrackHeadings:true, Controls:true,", d.FocusRail, d.ReduceMotion), 1)
+			out = strings.Replace(out, "Controls:true,", fmt.Sprintf("FocusRail:%t, ReduceMotion:%t, TrackHeadings:true, Controls:true,", key.FocusRail, key.ReduceMotion), 1)
 		}
 		return out
 	})
@@ -618,46 +689,50 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 	} else {
 		d = s.MarkdownReaders.form(i, false)
 	}
-	if i == 11 {
-		d.outerViewport = &s.activeContentsState().Scroll.Handle
-	}
-	active := s.documentStageActive()
 	maxLane := float32(760)
 	if i == 15 {
 		maxLane = 380
 	}
-	var settings func(*ui.Context)
+	var settings func()
 	if i == 8 || i == 11 || i >= 12 {
-		settings = func(c *ui.Context) {
+		settings = func() {
+			c := ui.Current()
 			switch i {
 			case 8, 16:
-				locale := c.Locale()
-				picker.Select(c, &d.Style, codeBlockStyles, picker.SelectOptions{Label: markdownCopy(locale, "CodeTheme")}).Width(220)
-				modes := []picker.SelectOption{
-					{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
-					{ID: "light", Label: markdownCopy(locale, "ModeLight")},
-					{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
+				label := func(key string) picker.SelectOptions {
+					return picker.SelectOptions{LabelFunc: func() string { return markdownCopy(c.Locale(), key) }}
 				}
-				picker.Select(c, &d.Mode, modes, picker.SelectOptions{Label: markdownCopy(locale, "CodeAppearance")}).Width(220)
-				picker.Select(c, &d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, picker.SelectOptions{Label: markdownCopy(locale, "BodySize")}).Width(220)
+				modes := func() []picker.SelectOption {
+					locale := c.Locale()
+					return []picker.SelectOption{
+						{ID: "auto", Label: markdownCopy(locale, "ModeAuto")},
+						{ID: "light", Label: markdownCopy(locale, "ModeLight")},
+						{ID: "dark", Label: markdownCopy(locale, "ModeDark")},
+					}
+				}
+				picker.Select(d.Style, codeBlockStyles, label("CodeTheme")).Style(style.Width(220))
+				picker.Select(d.Mode, modes, label("CodeAppearance")).Style(style.Width(220))
+				picker.Select(d.Body, []picker.SelectOption{{ID: "14", Label: "14"}, {ID: "16", Label: "16"}}, label("BodySize")).Style(style.Width(220))
 			case 11:
-				button.Button(c, markdownCopy(c.Locale(), "LastSection"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() { d.section24Requested = true })
+				button.Button(markdownCopy(c.Locale(), "LastSection"), button.Options{}).Style(style.AlignSelf(style.Start)).KeepFocus().OnClick(func() { d.jumpHeading.Set("Section 24") })
 			case 13:
 				choices := []picker.SelectOption{}
 				for _, p := range markdownPartial {
 					choices = append(choices, picker.SelectOption{ID: p.ID, Label: markdownCopy(c.Locale(), "Partial"+p.ID)})
 				}
-				picker.Select(c, &d.Choice, choices, picker.SelectOptions{Label: markdownCopy(c.Locale(), "PartialInput")}).Width(220).OnChange(func() {
+				picker.Select(d.Choice, choices, picker.SelectOptions{Label: markdownCopy(c.Locale(), "PartialInput")}).Style(style.Width(220)).OnChange(func() {
 					for _, p := range markdownPartial {
-						if p.ID == d.Choice {
-							d.Source, d.Done = p.Open, false
+						if p.ID == d.Choice.Peek() {
+							d.Source.Set(p.Open)
+							d.Done.Set(false)
 						}
 					}
 				})
-				button.Button(c, markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).AlignSelf(ui.Start).KeepFocus().OnClick(func() {
+				button.Button(markdownCopy(c.Locale(), "CompleteSyntax"), button.Options{}).Style(style.AlignSelf(style.Start)).KeepFocus().OnClick(func() {
 					for _, p := range markdownPartial {
-						if p.ID == d.Choice {
-							d.Source, d.Done = p.Closed, true
+						if p.ID == d.Choice.Peek() {
+							d.Source.Set(p.Closed)
+							d.Done.Set(true)
 						}
 					}
 				})
@@ -667,42 +742,43 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 					{ID: "conversation", Label: markdownCopy(locale, "FocusModeConversation")},
 					{ID: "document", Label: markdownCopy(locale, "FocusModeDocument")},
 				}
-				picker.Select(c.Key("focus-mode"), &d.FocusMode, modes, picker.SelectOptions{Label: markdownCopy(locale, "FocusMode")}).Width(220)
-				toggle.Switch(c.Key("focus-rail"), &d.FocusRail, toggle.SwitchOptions{Label: markdownCopy(locale, "FocusRail"), ReduceMotion: d.ReduceMotion})
-				toggle.Switch(c.Key("reduce-motion"), &d.ReduceMotion, toggle.SwitchOptions{Label: markdownCopy(locale, "ReduceMotion"), ReduceMotion: d.ReduceMotion})
-				if d.FocusMode == "document" {
-					ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
+				picker.Select(d.FocusMode, modes, picker.SelectOptions{Label: markdownCopy(locale, "FocusMode")}).Style(style.Width(220))
+				toggle.Switch(d.FocusRail, toggle.SwitchOptions{Label: markdownCopy(locale, "FocusRail"), ReduceMotionFunc: d.ReduceMotion.Get})
+				toggle.Switch(d.ReduceMotion, toggle.SwitchOptions{Label: markdownCopy(locale, "ReduceMotion"), ReduceMotionFunc: d.ReduceMotion.Get})
+				reduced := motion.Reduced(d.ReduceMotion)
+				ui.Show(func() bool { return d.FocusMode.Get() == "document" }, func() {
+					ui.Row().Key("focus-jumps").Style(style.Gap(8), style.Wrap(true)).Children(func() {
 						tableHeading := markdownFocusRailHeading(locale, "table")
 						codeHeading := markdownFocusRailHeading(locale, "code")
-						button.Button(c.Key("jump-table"), markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = tableHeading })
-						button.Button(c.Key("jump-code"), markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading = codeHeading })
-						button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+						button.Button(markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading.Set(tableHeading) })
+						button.Button(markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading.Set(codeHeading) })
+						button.Button(markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { jumpMarkdownScroll(d.Reader.Scroll(), math.MaxFloat32, reduced.Peek() || c.Instant()) })
 					})
-				} else {
-					ui.Row(c.Key("focus-jumps")).Gap(8).Wrap().Children(func() {
-						button.Button(c.Key("jump-top"), markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
-							if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
-								jumpScrollInstant(&d.ThreadRail.Scroll, 0)
-							} else {
-								d.ThreadRail.Scroll.ScrollTo(0, 0, ui.Smooth)
-							}
+				}, func() {
+					ui.Row().Key("focus-jumps").Style(style.Gap(8), style.Wrap(true)).Children(func() {
+						button.Button(markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
+							jumpMarkdownScroll(d.ThreadRail.Scroll(), 0, reduced.Peek() || c.Instant())
 						})
-						button.Button(c.Key("jump-end"), markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpEndRequested = true })
+						button.Button(markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
+							jumpMarkdownScroll(d.ThreadRail.Scroll(), math.MaxFloat32, reduced.Peek() || c.Instant())
+						})
 					})
-				}
+				})
 			default:
 				if i == 12 {
 					opts := []picker.SelectOption{{ID: "word", Label: markdownCopy(c.Locale(), "ByWord")}, {ID: "character", Label: markdownCopy(c.Locale(), "ByCharacter")}, {ID: "line", Label: markdownCopy(c.Locale(), "ByLine")}, {ID: "once", Label: markdownCopy(c.Locale(), "AtOnce")}}
-					picker.Select(c, &d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Width(220)
+					picker.Select(d.Reveal, opts, picker.SelectOptions{Label: markdownCopy(c.Locale(), "Reveal")}).Style(style.Width(220))
 				}
-				now := c.Now()
-				button.Button(c, markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).AlignSelf(ui.Start).KeepFocus().Disabled(d.Running).OnClick(func() { d.start(now) })
+				button.Button(markdownCopy(c.Locale(), "Start"), button.Options{Style: button.Style{Variant: button.Neutral}}).Style(style.AlignSelf(style.Start)).KeepFocus().Disabled(d.Running).OnClick(func() {
+					d.start()
+				})
 			}
 		}
 	}
-	var feedback func(*ui.Context)
+	var feedback func()
 	if i == 5 || i == 9 || i == 10 || i == 11 || (i >= 12 && i <= 15) || i == 17 {
-		feedback = func(c *ui.Context) {
+		feedback = func() {
+			c := ui.Current()
 			key := "SourceHint"
 			switch i {
 			case 5:
@@ -718,22 +794,24 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 					key = "StreamHint"
 				}
 			}
-			ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(c.Theme().TextMuted).LineHeight(1.6)
-			if i == 5 && d.Feedback != "" {
-				ui.Text(c, d.Feedback).FontSize(theme.TokensOf(c).Typography.Caption).Selectable()
+			ui.Text(markdownCopy(c.Locale(), key)).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.LineHeight(1.6))
+			if i == 5 {
+				ui.Text(d.Feedback).Hidden(func() bool { return d.Feedback.Get() == "" }).Style(theme.TextRoleStyle(theme.TextCaption)).Selectable()
 			}
 			if i >= 12 && i <= 15 {
-				key := "Waiting"
-				if d.Running {
-					key = "Receiving"
-				}
-				if d.Done {
-					key = "BytesDone"
-					if d.Revealed {
-						key = "VisibleDone"
+				ui.Text(func() string {
+					key := "Waiting"
+					if d.Running.Get() {
+						key = "Receiving"
 					}
-				}
-				ui.Text(c, markdownCopy(c.Locale(), key)).FontSize(theme.TokensOf(c).Typography.Caption).Role(ui.RoleStatus)
+					if d.Done.Get() {
+						key = "BytesDone"
+						if d.Reader.Revealed() {
+							key = "VisibleDone"
+						}
+					}
+					return markdownCopy(c.Locale(), key)
+				}).Style(theme.TextRoleStyle(theme.TextCaption)).Role(ui.RoleStatus)
 			}
 		}
 	}
@@ -741,17 +819,17 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 		Stages: []documentStage{{
 			ID:    "usage",
 			Title: markdownCopy(s.locale, "Usage"),
-			Preview: func(c *ui.Context, width float32) {
+			Preview: func(width float32) {
 				available := width - 2
 				if !module {
 					available -= 2 * documentExampleInset
 				}
-				ui.Column(c).Width(min(maxLane, max(float32(0), available))).MinWidth(0).AlignSelf(ui.Center).Children(func() { renderMarkdownReaderWithStyle(c, i, d, active, s.codeStyle) })
+				ui.Column().Style(style.Width(min(maxLane, max(float32(0), available))), style.MinWidth(0), style.AlignSelf(style.Center)).Children(func() { renderMarkdownReaderWithStyle(i, d, true, s.mountedCodeStyle(d.Style, i != 8 && i != 16)) })
 			},
 			Settings: settings,
 			Feedback: feedback,
 		}},
-		Code: markdownReaderUsage(i, d),
+		BuildCode: func() string { return markdownReaderUsage(i, d) },
 	}
 }
 func markdownReaderPage(i int) int {
@@ -768,92 +846,80 @@ func markdownReaderCatalogEntry(i int) CatalogEntry {
 	id := markdownReaderIDs[i]
 	page := markdownReaderPage(i)
 	key := "catalog_" + strings.ReplaceAll(id, "-", "_")
-	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", Guide: "markdown", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, c *ui.Context, size demoSize) {
-		s.renderDocumentDetail(c, s.markdownReaderSections(i), size.ContentWidth)
+	return CatalogEntry{Index: page, ID: id, Name: galleryText("zh-Hans", key+"_name"), ShortName: galleryText("zh-Hans", key+"_name"), Purpose: galleryText("zh-Hans", key+"_purpose"), NavigationGroup: "专业组件", NavigationModule: "Markdown 阅读器", Category: "阅读与媒体", Topic: "markdown-reader", Guide: "markdown", sourceFile: "markdown_reader.go", Measure: MeasureWide, LivePreview: true, frame: scrollFrame, render: func(s *State, size demoSize) {
+		s.renderDocumentDetail(s.markdownReaderSections(i), size.ContentWidth)
 	}, sections: func(s *State) documentDetail { return s.markdownReaderSections(i) }}
 }
 
-func jumpScrollInstant(scroll *ui.ScrollState, y float32) {
-	*scroll = ui.ScrollState{Handle: scroll.Handle, X: 0, Y: y, MaxX: scroll.MaxX, MaxY: scroll.MaxY}
+func jumpMarkdownScroll(scroll *ui.ScrollState, y float32, reduced bool) {
+	if reduced {
+		scroll.ScrollTo(0, y)
+		return
+	}
+	scroll.ScrollTo(0, y, ui.Smooth)
 }
 
-func renderFocusRailConversation(c *ui.Context, d *markdownReaderDemo, active bool, globalStyle codeblock.CodeStyle) {
-	tok := theme.TokensFor(c.Theme())
+func renderFocusRailConversation(d *markdownReaderDemo, active func() bool, globalStyle codeblock.CodeStyle) {
+	c := ui.Current()
 	thread := focusRailThreadFor(c.Locale())
-	bodySize, _ := strconv.ParseFloat(d.Body, 32)
-	if bodySize <= 0 {
-		bodySize = float64(theme.TokensOf(c).Typography.ReadingSize)
-	}
-	style := codeblock.CodeStyle(d.Style)
-	if globalStyle != codeblock.CodeStyleAuto {
-		style = globalStyle
-	}
-	replyOpts := func() uimarkdown.MarkdownReaderOptions {
-		return uimarkdown.MarkdownReaderOptions{
-			BodySize:     float32(bodySize),
-			Style:        style,
-			ColorMode:    codeblock.CodeColorMode(d.Mode),
-			HideHeader:   true,
-			CopyCode:     true,
-			Paused:       !active,
-			ReduceMotion: d.ReduceMotion,
-		}
-	}
+	opts := d.options(17, active, globalStyle)
+	opts.Height = 0
+	opts.HideHeader = true
+	opts.Controls = false
+	opts.CopySource = false
+	opts.FocusRailFunc = nil
+	opts.TrackHeadings = false
+	opts.Label = ""
+	opts.Title = ""
+	muted := theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })
 	toolRow := func(key, text string) {
-		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Padding(4, 0).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Wrench()).Size(13, 13).TextColor(tok.Text.Muted).Shrink(0).AccessHidden(true)
-			ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Caption).TextColor(tok.Text.Muted).SingleLine().Ellipsis("…")
+		ui.Row().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(4, 0), style.Gap(6), style.Align(style.Center)).Children(func() {
+			ui.Icon(icons.Wrench()).Style(style.Width(13), style.Height(13), style.TextColor(muted), style.NoShrink(true)).AccessHidden(true)
+			ui.Text(text).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(muted), style.SingleLine(true), style.Ellipsis("…"))
 		})
 	}
-	userBubble := func(key, text string, bind *ui.Handle) {
-		ui.Row(c.Key(key)).FillWidth().MinWidth(0).Justify(ui.End).Padding(4, 0).Children(func() {
-			card := ui.Column(c).MaxWidth(540).Background(tok.Surface.Inset).Border(1, tok.Border.Subtle).Radius(theme.TokensOf(c).Radius.Card).Padding(10, 14)
+	userBubble := func(key, text string, bind *ui.Element) {
+		ui.Row().Key(key).Style(style.Width(style.Fill), style.MinWidth(0), style.Justify(style.End), style.Padding(4, 0)).Children(func() {
+			card := ui.Column().Style(style.MaxWidth(540), theme.Style(func(tok *theme.Tokens) style.Attr {
+				return style.Of(style.Background(tok.Surface.Inset), style.BorderWidth(1), style.BorderColor(tok.Border.Subtle), style.Radius(tok.Radius.Card))
+			}), style.Padding(10, 14))
 			if bind != nil {
-				card.Bind(bind)
+				card.Ref(bind)
 			}
 			card.Children(func() {
-				ui.Text(c, text).FontSize(theme.TokensOf(c).Typography.Body).LineHeight(1.6).TextColor(tok.Text.Primary).Selectable()
+				ui.Text(text).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.LineHeight(1.6), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Text.Primary }))).Selectable()
 			})
 		})
 	}
 
-	uimarkdown.FocusRail(c.Key("conversation-rail"), &d.ThreadRail, uimarkdown.FocusRailOptions{
-		Height:       520,
-		Enabled:      d.FocusRail,
-		ReduceMotion: d.ReduceMotion,
+	uimarkdown.FocusRail(&d.ThreadRail, uimarkdown.FocusRailOptions{
+		Height:           520,
+		EnabledFunc:      d.FocusRail.Get,
+		ReduceMotionFunc: d.ReduceMotion.Get,
 	}, func(sc *uimarkdown.FocusRailScope) {
-		ui.Column(c).FillWidth().MinWidth(0).Gap(12).Padding(4, 0, 12, 0).PaddingEnd(18).Children(func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Padding(4, 0, 12, 0), style.PaddingEnd(18)).Children(func() {
 			userBubble("user-1", thread.User1, &d.Handles[1])
 			toolRow("tool-1", thread.Tools[0])
-			sc.Track(c, "ai-1", func() {
-				uimarkdown.MarkdownReader(c.Key("r0"), &d.ThreadReplies[0], thread.Replies[0], replyOpts())
+			sc.Track("ai-1", func() {
+				uimarkdown.MarkdownReader(&d.ThreadReplies[0], thread.Replies[0], opts)
 			})
 			toolRow("tool-2", thread.Tools[1])
-			sc.Track(c, "ai-2", func() {
-				uimarkdown.MarkdownReader(c.Key("r1"), &d.ThreadReplies[1], thread.Replies[1], replyOpts())
+			sc.Track("ai-2", func() {
+				uimarkdown.MarkdownReader(&d.ThreadReplies[1], thread.Replies[1], opts)
 			})
 			toolRow("tool-3", thread.Tools[2])
-			sc.Track(c, "ai-3", func() {
-				uimarkdown.MarkdownReader(c.Key("r2"), &d.ThreadReplies[2], thread.Replies[2], replyOpts())
+			sc.Track("ai-3", func() {
+				uimarkdown.MarkdownReader(&d.ThreadReplies[2], thread.Replies[2], opts)
 			})
 			userBubble("user-2", thread.User2, &d.Handles[2])
 			toolRow("tool-4", thread.Tools[3])
-			sc.Track(c, "ai-4", func() {
-				uimarkdown.MarkdownReader(c.Key("r3"), &d.ThreadReplies[3], thread.Replies[3], replyOpts())
+			sc.Track("ai-4", func() {
+				uimarkdown.MarkdownReader(&d.ThreadReplies[3], thread.Replies[3], opts)
 			})
 			toolRow("tool-5", thread.Tools[4])
-			sc.Track(c, "ai-5", func() {
-				uimarkdown.MarkdownReader(c.Key("r4"), &d.ThreadReplies[4], thread.Replies[4], replyOpts())
+			sc.Track("ai-5", func() {
+				uimarkdown.MarkdownReader(&d.ThreadReplies[4], thread.Replies[4], opts)
 			})
 		})
-	})
-
-	if d.jumpEndRequested && d.ThreadRail.Scroll.MaxY > 0 {
-		d.jumpEndRequested = false
-		if motion.Reduced(c, d.ReduceMotion) || c.Instant() {
-			jumpScrollInstant(&d.ThreadRail.Scroll, d.ThreadRail.Scroll.MaxY)
-		} else {
-			d.ThreadRail.Scroll.ScrollTo(0, d.ThreadRail.Scroll.MaxY, ui.Smooth)
-		}
-	}
+	}).Ref(&d.railFrame)
 }

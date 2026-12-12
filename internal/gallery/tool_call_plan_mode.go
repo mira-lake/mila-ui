@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,13 +47,12 @@ func planModeReceipt(m inventoryMaterial) *recordedPlanMode {
 	return nil
 }
 
-func (m recordedPlanMode) render(c *ui.Context) {
-	t := c.Theme()
-	ui.Row(c).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, m.value).Font(theme.TokensOf(c).Typography.MonoFont).FontSize(12).TextColor(t.Text).Background(t.Text.Alpha(.055)).Radius(4).Padding(1, 5)
+func (m recordedPlanMode) render() {
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(8), s.Align(s.Center)).Children(func() {
+		ui.Text(m.value).Style(s.Font(theme.TokensOf().Peek().Typography.MonoFont), s.FontSize(12), s.TextColor(s.Palette.Text), s.Background(s.Palette.Text.Alpha(.055)), s.Radius(4), s.Padding(1, 5))
 		if !m.at.IsZero() {
-			ui.Box(c).Grow(1).AccessHidden(true)
-			ui.Text(c, m.at.UTC().Format("2006-01-02 15:04 UTC")).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted)
+			ui.Box().Style(s.Grow(1)).AccessHidden(true)
+			ui.Text(m.at.UTC().Format("2006-01-02 15:04 UTC")).Style(s.FontSize(11), s.FontFeatures("tnum"), s.TextColor(s.Palette.TextMuted))
 		}
 	})
 }

@@ -17,7 +17,7 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/Input-11")
-	tt := ui.NewTester(s.View, 1280, 900)
+	tt := newGalleryTester(t, s.View, 1280, 900)
 	if !tt.HasText("Input-11") || !tt.HasText("sa-amber-tide") || !tt.HasText("随机") {
 		t.Fatalf("missing Input-11 auto-value content; texts=%v", tt.Texts())
 	}
@@ -26,11 +26,11 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	tt.Frame()
 	tt.Type("gallery-demo")
 	tt.Frame()
-	if s.AutoValueInputs.Form.Value != "sa-gallery-demo" {
-		t.Fatalf("Form.Value = %q, want %q", s.AutoValueInputs.Form.Value, "sa-gallery-demo")
+	if s.AutoValueInputs.Form.Value.Get() != "sa-gallery-demo" {
+		t.Fatalf("Form.Value = %q, want %q", s.AutoValueInputs.Form.Value.Get(), "sa-gallery-demo")
 	}
-	if s.AutoValueInputs.Preview.Value != "" {
-		t.Fatalf("preview state leaked: %q", s.AutoValueInputs.Preview.Value)
+	if s.AutoValueInputs.Preview.Value.Get() != "" {
+		t.Fatalf("preview state leaked: %q", s.AutoValueInputs.Preview.Value.Get())
 	}
 
 	// Cached code source must update whenever AutoIndex rerolls (including wrap-around).
@@ -39,14 +39,146 @@ func TestAutoValueInputGalleryFormAndInteraction(t *testing.T) {
 	if !strings.Contains(src0, "sa-amber-tide") {
 		t.Fatalf("expected initial source to include sa-amber-tide, got:\n%s", src0)
 	}
-	d.AutoIndex++
+	d.AutoIndex.Set(d.AutoIndex.Get() + 1)
 	src1 := d.source("en")
 	if !strings.Contains(src1, "sa-cobalt-moss") || src1 == src0 {
 		t.Fatalf("rerolled source did not update cached auto value:\n%s", src1)
 	}
-	d.AutoIndex += len(autoValueDemoSuffixes) - 1
+	d.AutoIndex.Set(d.AutoIndex.Get() + len(autoValueDemoSuffixes) - 1)
 	srcWrap := d.source("en")
 	if srcWrap != src0 {
 		t.Fatalf("wrapped source mismatch:\n%s", srcWrap)
 	}
+}
+
+func TestInputDetailResizeKeepsNativeDraft(t *testing.T) {
+	for _, tc := range []struct{ code, label, seed string }{
+		{"Input-10", floatInputCopy("en", "BasicLabel"), ""},
+		{"Input-11", autoValueInputCopy("en", "FieldLabel"), "sa-"},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			s := New()
+			defer s.Close()
+			s.ComponentsOnly = true
+			s.RestoreBrowserLocation("#components/" + tc.code)
+			tt := newGalleryTester(t, s.View, 390, 1000)
+			tt.SetLocale("en")
+			mustClick(t, tt, tc.label)
+			tt.Type("draft")
+			tt.Key(ui.Shift, ui.KeyLeft)
+			editor := tt.TextInputState().Client
+			if editor == nil {
+				t.Fatal("missing native editor")
+			}
+			selection := editor.Selection()
+			if selection.Range.End-selection.Range.Start != 1 {
+				t.Fatalf("expected one selected character, got %+v", selection)
+			}
+			field := func() ui.AccessInfo {
+				t.Helper()
+				a, ok := tt.AccessByRole(ui.RoleTextField, tc.label)
+				if !ok || !a.Focused || a.Bounds.W <= 0 || tt.TextInputState().Client != editor || editor.Selection() != selection {
+					t.Fatalf("resize lost the original field, focus or selection: %+v", a)
+				}
+				return a
+			}
+			narrow := field()
+			if narrow.Value != tc.seed+"draft" {
+				t.Fatalf("unexpected initial draft %q", narrow.Value)
+			}
+			tt.Resize(1440, 1000)
+			wide := field()
+			// The 390-wide document leaves 302 DIP inside the preview. Both
+			// fields grow with the stage until its 420 DIP limit.
+			if delta := wide.Bounds.W - narrow.Bounds.W; delta < 117 || delta > 119 {
+				t.Errorf("unexpected editor width change: narrow=%v wide=%v", narrow.Bounds.W, wide.Bounds.W)
+			}
+			tt.Resize(390, 1000)
+			if back := field(); back.Bounds.W != narrow.Bounds.W || back.Value != narrow.Value {
+				t.Fatalf("narrow field did not recover its bounds and value: %+v", back)
+			}
+			tt.Key(ui.Ctrl, ui.KeyZ)
+			if got, ok := tt.AccessByRole(ui.RoleTextField, tc.label); !ok || got.Value != tc.seed {
+				t.Fatalf("resize lost native undo: %q -> %q", narrow.Value, got.Value)
+			}
+		})
+	}
+}
+
+func TestFloatInputRowFollowsAvailableWidth(t *testing.T) {
+	s := New()
+	defer s.Close()
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Input-10")
+	tt := newGalleryTester(t, s.View, 390, 1320)
+	tt.SetLocale("en")
+	peer := floatInputCopy("en", "RowPeerLabel")
+	if _, ok := tt.AccessByRole(ui.RoleTextField, peer); ok {
+		t.Fatal("narrow row exposes the peer field")
+	}
+	note := floatInputCopy("en", "InsideNoteLabel")
+	narrow, ok := tt.AccessByRole(ui.RoleTextField, note)
+	if !ok || narrow.Bounds.W == 0 {
+		t.Fatal("missing narrow style example")
+	}
+	tt.Resize(1440, 1320)
+	tt.Frame()
+	wide, ok := tt.AccessByRole(ui.RoleTextField, note)
+	if delta := wide.Bounds.W - narrow.Bounds.W; !ok || delta < 217 || delta > 219 {
+		t.Errorf("expected the style example to grow from 302 to 520 DIP: narrow=%+v wide=%+v", narrow.Bounds, wide.Bounds)
+	}
+	mustClick(t, tt, peer)
+	tt.Type("first")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("second")
+	// The host field is only shown when the row has at least 360 DIP.
+	tt.Resize(447, 1320)
+	tt.Frame()
+	if _, ok := tt.AccessByRole(ui.RoleTextField, peer); ok {
+		t.Fatal("peer field stayed visible after narrowing")
+	}
+	tt.Resize(448, 1320)
+	tt.Frame()
+	if node, ok := tt.AccessByRole(ui.RoleTextField, peer); !ok || node.Value != "second" {
+		t.Fatalf("peer field lost its draft: %+v", node)
+	}
+	mustClick(t, tt, peer)
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	if got := s.FloatInputs.Form.RowHost.Get(); got != "first" {
+		t.Fatalf("hidden peer lost its native history: %q", got)
+	}
+}
+
+func TestFloatInputModuleFollowsAvailableWidth(t *testing.T) {
+	s := New()
+	defer s.Close()
+	for _, section := range s.moduleSections(browserModuleKey("输入与编辑", "输入框")) {
+		if section.ID != floatInputID {
+			continue
+		}
+		tt := newGalleryTester(t, func() { section.Body(390) }, 390, 1300)
+		tt.SetLocale("en")
+		label := floatInputCopy("en", "BasicLabel")
+		mustClick(t, tt, label)
+		tt.Type("module")
+		start, ok := tt.AccessByRole(ui.RoleTextField, label)
+		if !ok || !start.Focused || start.Value != "module" {
+			t.Fatalf("missing module draft: %+v", start)
+		}
+		tt.Resize(960, 1300)
+		tt.Frame()
+		wide, ok := tt.AccessByRole(ui.RoleTextField, label)
+		// Each side has 12 DIP of stage padding and a 24 DIP example inset.
+		// The available width grows from 318 DIP to the 420 DIP limit.
+		if delta := wide.Bounds.W - start.Bounds.W; !ok || !wide.Focused || wide.Value != start.Value || delta < 101 || delta > 103 {
+			t.Fatalf("module field after resize: narrow=%+v wide=%+v", start.Bounds, wide)
+		}
+		tt.Resize(390, 1300)
+		tt.Frame()
+		if back, ok := tt.AccessByRole(ui.RoleTextField, label); !ok || !back.Focused || back.Bounds.W != start.Bounds.W || back.Value != start.Value {
+			t.Fatalf("returning to the narrow module lost width, focus or draft: %+v", back)
+		}
+		return
+	}
+	t.Fatal("missing floating input module")
 }

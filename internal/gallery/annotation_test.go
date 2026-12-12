@@ -24,12 +24,12 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 		if form == preview || form == module || preview == module {
 			t.Fatal("annotation owners shared")
 		}
-		form.Notes.Message = "Current opinion"
-		if module.Notes.Message != "" || preview.Notes.Message != "" {
+		form.Notes.SetMessage("Current opinion")
+		if module.Notes.Message() != "" || preview.Notes.Message() != "" {
 			t.Fatal("feedback escaped its owner")
 		}
 		for _, dark := range []bool{false, true} {
-			tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(dark)); renderAnnotation(c, module, false) }, 820, 1000)
+			tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(dark)); renderAnnotation(module, false) }, 820, 1000)
 			tt.SetLocale("en")
 			count := 0
 			if i >= 2 {
@@ -43,28 +43,29 @@ func TestAnnotationFormsOwnersAndVersionChange(t *testing.T) {
 				name = id + "-dark"
 			}
 			shot(t, tt, name)
+			tt.Close()
 		}
 		if i == 5 {
 			s.ComponentsOnly = true
 			s.RestoreBrowserLocation("#components/" + id)
-			tt := ui.NewTester(s.View, 1440, 1600)
+			tt := newGalleryTester(t, s.View, 1440, 1600)
 			tt.SetLocale("en")
-			if err := tt.Click("Submit feedback"); err != nil || form.Receipt == "" {
+			if err := tt.Click("Submit feedback"); err != nil || form.Receipt.Get() == "" {
 				t.Fatalf("version form did not collect current feedback: %v", err)
 			}
 			if err := tt.Click("Show a new document version"); err != nil {
 				t.Fatal(err)
 			}
-			if action, ok := tt.Access("Submit feedback"); !ok || !action.Disabled {
+			if action, ok := tt.AccessNamed("Submit feedback"); !ok || !action.Disabled {
 				t.Fatal("version form left stale feedback submission enabled")
 			}
-			if _, err := form.Notes.Feedback(form.Document); err != annotation.ErrDocumentChanged || len(form.Notes.Notes()) != 2 {
+			if _, err := form.Notes.Feedback(form.Document.Get()); err != annotation.ErrDocumentChanged || len(form.Notes.Notes()) != 2 {
 				t.Fatal("new document adopted old notes")
 			}
 			if err := tt.Click("Reset this example"); err != nil {
 				t.Fatal(err)
 			}
-			if form.Document.Revision() != "v1" || form.Receipt != "" {
+			if form.Document.Get().Revision() != "v1" || form.Receipt.Get() != "" {
 				t.Fatal("reset did not restore the original version form")
 			}
 		}
@@ -78,7 +79,7 @@ func TestAnnotationSourceCacheAndIdle(t *testing.T) {
 	if !strings.Contains(source, "Embedded: false") || !strings.Contains(source, "OnSubmit: submitFeedback") {
 		t.Fatal("usage omitted host submission or mode")
 	}
-	d.Notes.Message = "Another current opinion"
+	d.Notes.SetMessage("Another current opinion")
 	if n := testing.AllocsPerRun(100, func() { annotationUsage(d) }); n != 0 {
 		t.Fatalf("unchanged usage allocated %g times", n)
 	}
@@ -86,10 +87,10 @@ func TestAnnotationSourceCacheAndIdle(t *testing.T) {
 		t.Fatal("feedback typing rebuilt the usage syntax")
 	}
 	builds := 0
-	tt := ui.NewTester(func(c *ui.Context) { builds++; renderAnnotation(c, d, false) }, 820, 1000)
+	tt := newGalleryTester(t, func() { builds++; renderAnnotation(d, false) }, 820, 1000)
 	count := builds
 	tt.Advance(time.Second)
-	if builds != count || tt.FramePending() {
+	if builds != count || tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("annotation idle view kept rebuilding")
 	}
 }

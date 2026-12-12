@@ -12,7 +12,7 @@ import (
 
 func TestSearchResultsHostFlow(t *testing.T) {
 	d := newSearchResultsDemo()
-	tt := ui.NewTester(func(c *ui.Context) { c.SetTheme(theme.Theme(true)); renderSearchResults(c, d, 900, false) }, 920, 650)
+	tt := newGalleryTester(t, func() { c := ui.Current(); c.SetTheme(theme.Theme(true)); renderSearchResults(d, 900, false) }, 920, 650)
 	tt.SetLocale("en")
 	tt.Frame()
 	if len(d.Search.Results()) != 8 {
@@ -33,7 +33,7 @@ func TestSearchResultsHostFlow(t *testing.T) {
 		t.Fatal("manual scroll reset")
 	}
 	mustClick(t, tt, "Open source ↗")
-	if d.Opened != last.Document() || r.Source.SelectedText() != "AnimateTo" || !tt.Focused("Original source") {
+	if d.Opened.Get() != last.Document() || r.Source.SelectedText() != "AnimateTo" || !tt.Focused("Original source") {
 		t.Fatal("open did not adopt original object and location")
 	}
 	mustClick(t, tt, "← Search results")
@@ -48,7 +48,7 @@ func TestSearchResultsHostFlow(t *testing.T) {
 	tt.Type("定位")
 	tt.Key(0, ui.KeyTab)
 	tt.Advance(300 * time.Millisecond)
-	if d.Palette.Open || d.Search.Query != "定位" || len(d.Search.Results()) != 3 {
+	if d.Palette.Open.Get() || d.Search.Query() != "定位" || len(d.Search.Results()) != 3 {
 		t.Fatal("palette did not hand same query to local search")
 	}
 	for _, row := range d.Search.Results() {
@@ -68,7 +68,7 @@ func TestSearchResultsHostFlow(t *testing.T) {
 	if !d.Search.Apply(d.Search.Begin("AnimateTo"), searchresults.Batch{Results: d.query("AnimateTo"), Complete: true}) {
 		t.Fatal("reset batch rejected")
 	}
-	d.Narrow = true
+	d.Narrow.Set(true)
 	tt.Frame()
 	mustClick(t, tt, "Search files")
 	if row, valid := d.Search.Selected(); !valid {
@@ -77,7 +77,7 @@ func TestSearchResultsHostFlow(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	selectedHit, selectedOK := d.Search.Selected()
 	if !tt.Focused("Text matches") {
-		t.Fatalf("down focus input=%v selected=%s/%v query=%q ran=%q", tt.Focused("Search files"), selectedHit.ID(), selectedOK, d.Search.Query, d.Search.RanQuery())
+		t.Fatalf("down focus input=%v selected=%s/%v query=%q ran=%q", tt.Focused("Search files"), selectedHit.ID(), selectedOK, d.Search.Query(), d.Search.RanQuery())
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
@@ -88,10 +88,10 @@ func TestSearchResultsHostFlow(t *testing.T) {
 	if !tt.Focused("Text matches") {
 		t.Fatal("narrow preview Escape did not restore results focus")
 	}
-	d.Narrow = false
+	d.Narrow.Set(false)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if tt.FramePending() {
+	if tt.FrameRequested() {
 		t.Fatal("host did not settle")
 	}
 }
@@ -112,5 +112,62 @@ func TestSearchResultsCatalogOwnersAndDisposal(t *testing.T) {
 	}
 	if !strings.Contains(searchResultsUsage, "m.Reader.Select(at.Start,at.End)") || !strings.Contains(searchResultsUsage, "request.Query()") || !strings.Contains(searchResultsUsage, "fmt.Sprintf") {
 		t.Fatal("usage drift")
+	}
+}
+
+func TestSearchResultsSuspendAndReplaceRequest(t *testing.T) {
+	var family searchResultsFamily
+	defer family.close()
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(mounted.Get, func() { renderSearchResults(family.demo(false), 900, false) })
+	}, 920, 650)
+	tt.SetLocale("en")
+	d := family.demo(false)
+	submit := func(q string) {
+		mustClick(t, tt, "Search files")
+		tt.Key(ui.Ctrl, ui.KeyA)
+		tt.Type(q)
+		tt.Key(0, ui.KeyEnter)
+		if d.Pending.Peek() == nil || !d.Search.Loading() {
+			t.Fatal("missing search request")
+		}
+	}
+	submit("定位")
+	first := d.Pending.Peek()
+	// Release the native query caret before measuring the search and spinner timers.
+	tt.SetFocused(false)
+	tt.SetWindowHidden(true)
+	if tt.Timers() != 0 {
+		t.Fatalf("hidden search retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	if d.Pending.Peek() != first {
+		t.Fatal("hidden search applied a reply")
+	}
+	tt.SetWindowHidden(false)
+	tt.SetFocused(true)
+	tt.Advance(300 * time.Millisecond)
+	if d.Pending.Peek() != nil || len(d.Search.Results()) != 3 {
+		t.Fatal("pending search failed to resume")
+	}
+	submit("AnimateTo")
+	old := d.Pending.Peek()
+	submit("no-such-match")
+	if d.Search.Apply(old.request, old.batch) {
+		t.Fatal("superseded request changed results")
+	}
+	tt.SetFocused(false)
+	mounted.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatalf("unmounted search retained %d timers", tt.Timers())
+	}
+	tt.Advance(time.Second)
+	mounted.Set(true)
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	if d.Search.Loading() || d.Search.RanQuery() != "no-such-match" || len(d.Search.Results()) != 0 {
+		t.Fatal("return lost latest search owner")
 	}
 }

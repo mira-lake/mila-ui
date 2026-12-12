@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,12 +29,12 @@ func TestLineChartGallerySimulationOwnership(t *testing.T) {
 	defer s.Close()
 	s.ComponentsOnly = true
 	s.RestoreBrowserLocation("#components/LineChart-06")
-	tt := ui.NewTester(s.View, 1280, 1000)
+	tt := newGalleryTester(t, s.View, 1280, 1000)
 	d := &s.LineCharts.Forms[5]
 	source := d.source(5, "zh-Hans")
 	tt.Advance(2 * time.Second)
-	if d.Tick != 2 {
-		t.Fatal("live chart did not advance", d.Tick)
+	if d.Tick.Peek() != 2 {
+		t.Fatal("live chart did not advance", d.Tick.Peek())
 	}
 	if source != d.source(5, "zh-Hans") {
 		t.Fatal("clock rewrote usage source")
@@ -41,47 +42,47 @@ func TestLineChartGallerySimulationOwnership(t *testing.T) {
 	if err := tt.Click(lineCopy("zh-Hans", "Pause")); err != nil {
 		t.Fatal(err)
 	}
-	tick := d.Tick
+	tick := d.Tick.Peek()
 	tt.Advance(3 * time.Second)
-	if d.Tick != tick {
+	if d.Tick.Peek() != tick {
 		t.Fatal("pause advanced samples")
 	}
 	if err := tt.Click(lineCopy("zh-Hans", "Pause")); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if d.Tick != tick+1 {
-		t.Fatal("resume caught up paused time", d.Tick)
+	if d.Tick.Peek() != tick+1 {
+		t.Fatal("resume caught up paused time", d.Tick.Peek())
 	}
 	tt.SetWindowActive(false)
-	tick = d.Tick
+	tick = d.Tick.Peek()
 	tt.Advance(5 * time.Second)
-	if d.Tick != tick {
+	if d.Tick.Peek() != tick {
 		t.Fatal("inactive chart advanced")
 	}
 	tt.SetWindowActive(true)
 	tt.Advance(time.Second)
-	if d.Tick != tick+1 {
+	if d.Tick.Peek() != tick+1 {
 		t.Fatal("inactive time was replayed")
 	}
 	s.RestoreBrowserLocation("#components/Button-01")
 	tt.Frame()
-	tick = d.Tick
+	tick = d.Tick.Peek()
 	tt.Advance(4 * time.Second)
-	if d.Tick != tick {
+	if d.Tick.Peek() != tick {
 		t.Fatal("hidden chart advanced")
 	}
 	s.RestoreBrowserLocation("#components/module/line-chart")
 	tt.Frame()
 	tt.Advance(time.Second)
-	if s.LineCharts.Modules[5].Tick != 1 || d.Tick != tick || s.LineCharts.Previews[5].Tick != 0 {
+	if s.LineCharts.Modules[5].Tick.Peek() != 1 || d.Tick.Peek() != tick || s.LineCharts.Previews[5].Tick.Peek() != 0 {
 		t.Fatal("independent surfaces shared clocks")
 	}
 	s.Close()
-	tick = s.LineCharts.Modules[5].Tick
+	tick = s.LineCharts.Modules[5].Tick.Peek()
 	tt.Frame()
 	tt.Advance(2 * time.Second)
-	if s.LineCharts.Modules[5].Tick != tick {
+	if s.LineCharts.Modules[5].Tick.Peek() != tick {
 		t.Fatal("disposed chart advanced")
 	}
 }
@@ -96,7 +97,7 @@ func TestLineChartGalleryFormsAndNativeLayouts(t *testing.T) {
 					s.ComponentsOnly = true
 					s.selectAppearance(mode)
 					s.RestoreBrowserLocation(fmt.Sprintf("#components/LineChart-%02d", i+1))
-					tt := ui.NewTester(s.View, width, 1000)
+					tt := newGalleryTester(t, s.View, float32(width), 1000)
 					tt.Advance(400 * time.Millisecond)
 					if !tt.HasText(lineCopy("zh-Hans", "ChartLabel")) {
 						t.Fatal("real chart missing from detail")
@@ -137,14 +138,14 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 			s.ComponentsOnly = true
 			s.selectAppearance(mode)
 			s.RestoreBrowserLocation("#components/LineChart-03")
-			tt := ui.NewTester(s.View, width, 1000)
+			tt := newGalleryTester(t, s.View, float32(width), 1000)
 			tt.Advance(400 * time.Millisecond)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, lineCopy("zh-Hans", "ChartLabel"))
 			if !ok || plot.Bounds.W <= 0 || plot.Bounds.H <= 0 {
 				t.Fatal("native plot role or geometry missing", plot)
 			}
 			r := plot.Bounds
-			tt.ClickAt(r.X+8, r.Y+r.H*.7)
+			tt.ClickAt(ui.Point{X: r.X + 8, Y: r.Y + r.H*.7})
 			tt.Key(0, ui.KeyEnd)
 			if s.LineCharts.Forms[2].Chart.SelectedID() != "11" {
 				t.Fatal("resting pointer stole keyboard inspection")
@@ -174,6 +175,7 @@ func TestLineChartSharedReadoutFitsAndKeysWinOverRestingPointer(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			tt.Close()
 			s.Close()
 		}
 	}
@@ -192,15 +194,17 @@ import (
 func TestCopiedLineChartUsage(t *testing.T) {
 `)
 	for i, id := range lineChartIDs {
-		d := lineChartDemo{Missing: true}
-		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View: use c.Key before construction.\n")
+		d := lineChartDemo{}
+		d.init(i)
+		d.Missing.Set(true)
+		setup, view, ok := strings.Cut(d.source(i, "en"), "\n// View\n")
 		if !ok {
 			t.Fatalf("%s has no initialization/view boundary", id)
 		}
 		fmt.Fprintf(&source, "t.Run(%q, func(t *testing.T) {\n", id)
 		source.WriteString("var model struct { Chart chart.LineChartState }\n")
 		source.WriteString("if err := func() error {\n" + setup + "\nreturn nil\n}(); err != nil { t.Fatal(err) }\n")
-		source.WriteString("ui.NewTester(func(c *ui.Context) {\n" + view + "\n}, 640, 450)\n})\n")
+		source.WriteString("tt := ui.NewTester(func() {\n" + view + "\n}, 640, 450)\ntt.Frame()\ntt.Close()\n})\n")
 	}
 	source.WriteString("}\n")
 	testCopiedUsage(t, source.String(), "TestCopiedLineChartUsage")
@@ -209,8 +213,141 @@ func TestCopiedLineChartUsage(t *testing.T) {
 func TestLineChartGalleryUsageTracksManualUpdate(t *testing.T) {
 	d := lineChartDemo{}
 	before := d.source(0, "en")
-	d.Update++
+	d.Update.Set(d.Update.Peek() + 1)
 	if after := d.source(0, "en"); after == before {
 		t.Fatal("copied usage still contains the pre-update observations")
+	}
+}
+
+func TestLineChartScrolledLiveSamplesAndStop(t *testing.T) {
+	var d lineChartDemo
+	d.init(5)
+	var clock lineClock
+	scroll := ui.NewScrollState()
+	tt := newGalleryTester(t, func() {
+		clock.bind(&d, func() bool { return true })
+		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(scroll).Children(func() {
+			ui.Box().Style(style.Height(520), style.NoShrink(true))
+			ui.Column().Style(style.Width(style.Fill), style.NoShrink(true)).Children(func() { renderLineChart(5, &d, false) })
+		})
+	}, 780, 450, ui.TesterOptions{ReduceMotion: true})
+	scroll.ScrollTo(0, scroll.MaxY())
+	tt.Frame()
+	if scroll.Y() <= 0 {
+		t.Fatal("chart did not scroll")
+	}
+	label := lineCopy("zh-Hans", "ChartLabel")
+	plot, ok := tt.AccessByRole(ui.RoleGroup, label)
+	if !ok || plot.Offscreen || plot.Bounds.H < 200 || plot.Bounds.Y < 0 || plot.Bounds.Y+plot.Bounds.H > 450 {
+		t.Fatalf("scrolled plot: %+v", plot)
+	}
+	r := plot.Bounds
+	tt.ClickAt(ui.Point{X: r.X + r.W - 1, Y: r.Center().Y})
+	if d.Chart.SelectedID() != "35" {
+		t.Fatalf("last sample hit %q", d.Chart.SelectedID())
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeyRight)
+	tt.Advance(time.Second)
+	if d.Tick.Peek() != 1 || d.Chart.SelectedID() != "1" || d.Chart.Inspect("0") || !d.Chart.Inspect("36") {
+		t.Fatal("sliding window failed to preserve, expire or append samples")
+	}
+	tt.Frame()
+	plot, _ = tt.AccessByRole(ui.RoleGroup, label)
+	sample := lineFixture(5, 1, 0, false, "zh-Hans").Series[0]
+	if !strings.Contains(plot.Value, fmt.Sprintf("%s: %.0f Token/s", sample.Label, sample.Values[35])) {
+		t.Fatalf("stale readout: %q", plot.Value)
+	}
+	d.Paused.Set(true)
+	stopped := func() {
+		t.Helper()
+		if tt.Timers() != 0 {
+			t.Fatalf("paused clock left %d timers", tt.Timers())
+		}
+		before := d.Tick.Peek()
+		tt.Advance(2 * time.Second)
+		if d.Tick.Peek() != before {
+			t.Fatal("paused sample advanced")
+		}
+	}
+	stopped()
+	d.resetSamples()
+	tt.Frame()
+	if d.Tick.Peek() != 0 || d.Chart.Inspect("36") || !d.Chart.Inspect("0") {
+		t.Fatal("reset did not restore first window")
+	}
+	d.Missing.Set(true)
+	d.Chart.Inspect("5")
+	tt.Frame()
+	plot, _ = tt.AccessByRole(ui.RoleGroup, label)
+	if !strings.Contains(plot.Value, "缺测") {
+		t.Fatalf("missing sample readout: %q", plot.Value)
+	}
+	d.Paused.Set(false)
+	d.Disabled.Set(true)
+	stopped()
+	d.Disabled.Set(false)
+	for _, mode := range []int{1, 2, 3} {
+		d.Mode.Set(mode)
+		stopped()
+		if mode == 3 && (!tt.HasText("暂无观测数据") || tt.HasText("缺测")) {
+			t.Fatalf("empty view: %v", tt.Texts())
+		}
+	}
+	d.Mode.Set(0)
+	tt.SetWindowHidden(true)
+	stopped()
+	tt.SetWindowHidden(false)
+	tt.Advance(time.Second)
+	if d.Tick.Peek() != 1 || tt.Timers() != 1 {
+		t.Fatalf("resume: tick %d timers %d", d.Tick.Peek(), tt.Timers())
+	}
+	tt.Close()
+	if tt.Timers() != 0 {
+		t.Fatal("clock outlived chart")
+	}
+}
+
+func TestLineChartClockFollowsMountAndReentrantPause(t *testing.T) {
+	var d lineChartDemo
+	d.init(5)
+	mounted := ui.NewSignal(true)
+	tt := newGalleryTester(t, func() {
+		ui.Show(mounted.Get, func() {
+			var clock lineClock
+			clock.bind(&d, mounted.Peek)
+			renderLineChart(5, &d, false)
+			ui.Watch(d.Tick.Get, func(tick, prev int) {
+				if tick == 1 && prev == 0 {
+					d.Paused.Set(true)
+				}
+			})
+		})
+	}, 780, 410, ui.TesterOptions{ReduceMotion: true})
+	tt.Advance(time.Second)
+	if !d.Paused.Peek() || tt.Timers() != 0 {
+		t.Fatalf("pause from sample handler left %d timers", tt.Timers())
+	}
+	d.Paused.Set(false)
+	tt.Advance(500 * time.Millisecond)
+	d.resetSamples()
+	tt.Advance(500 * time.Millisecond)
+	if d.Tick.Peek() != 0 || tt.Timers() != 1 {
+		t.Fatal("reset retained old deadline")
+	}
+	mounted.Set(false)
+	tt.Frame()
+	if tt.Timers() != 0 {
+		t.Fatal("unmount left a scheduled sample")
+	}
+	tt.Advance(3 * time.Second)
+	mounted.Set(true)
+	tt.Frame()
+	if d.Tick.Peek() != 0 || tt.Timers() != 1 {
+		t.Fatal("remount replayed hidden samples")
+	}
+	tt.Advance(time.Second)
+	if d.Tick.Peek() != 1 || tt.Timers() != 0 {
+		t.Fatal("remount lost or duplicated the sample handler")
 	}
 }
