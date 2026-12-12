@@ -48,15 +48,6 @@ type Options struct {
 	Ease ui.Easing
 }
 
-type measurement struct {
-	primed     bool
-	overflow   bool
-	width      float32
-	preview    float32
-	fadeHeight float32
-	full       float32
-}
-
 type fadePaintState struct {
 	bg         s.Color
 	fade       float32
@@ -79,88 +70,42 @@ type fadeWatchSnap struct {
 // host and always uses value. The full plain text remains accessible while
 // visually clamped.
 func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.Element {
-	c := ui.Current()
-	readValue, dynamicValue, staticValue := readers.String(value)
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readValue, dynamic, initial := readers.String(value)
+	return mountText(expanded, readValue, dynamic, initial, o)
+}
 
+func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue bool, staticValue string, o Options) ui.Element {
+	c := ui.Current()
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	readLines := func() int {
-		lines := o.Lines
-		if o.LinesFunc != nil {
-			lines = o.LinesFunc()
+		if lines := readers.Resolve(o.Lines, o.LinesFunc); lines > 0 {
+			return lines
 		}
-		if lines <= 0 {
-			return 3
-		}
-		return lines
+		return 3
 	}
 	readFontSize := func(tok *theme.Tokens) float32 {
-		v := o.FontSize
-		if o.FontSizeFunc != nil {
-			v = o.FontSizeFunc()
-		}
-		return positive(v, tok.Typography.Body)
+		return positive(readers.Resolve(o.FontSize, o.FontSizeFunc), tok.Typography.Body)
 	}
 	readLineHeight := func() float32 {
-		v := o.LineHeight
-		if o.LineHeightFunc != nil {
-			v = o.LineHeightFunc()
-		}
-		return positive(v, 1.6)
+		return positive(readers.Resolve(o.LineHeight, o.LineHeightFunc), 1.6)
 	}
 	readFont := func(tok *theme.Tokens) string {
-		f := o.Font
-		if o.FontFunc != nil {
-			f = o.FontFunc()
+		if font := readers.Resolve(o.Font, o.FontFunc); font != "" {
+			return font
 		}
-		if f == "" {
-			f = tok.Typography.UIFont
-		}
-		return f
+		return tok.Typography.UIFont
 	}
-	readFadeBG := func(tok *theme.Tokens) s.Color {
-		bg := o.FadeBackground
-		if o.FadeBackgroundFunc != nil {
-			bg = o.FadeBackgroundFunc()
-		}
-		return paintutil.Color(tok.Native, bg)
-	}
-	readMore := func() string {
-		more := o.MoreLabel
-		if o.MoreLabelFunc != nil {
-			more = o.MoreLabelFunc()
-		}
-		if more == "" {
-			more = i18n.TextFor(i18n.ResolveLocaleIn(c), "expandableTextMore", nil)
-		}
-		return more
-	}
-	readLess := func() string {
-		less := o.LessLabel
-		if o.LessLabelFunc != nil {
-			less = o.LessLabelFunc()
-		}
-		if less == "" {
-			less = i18n.TextFor(i18n.ResolveLocaleIn(c), "expandableTextLess", nil)
-		}
-		return less
-	}
-	readOpen := func() bool {
-		if expanded == nil {
-			return true
-		}
-		return expanded.Get()
-	}
+	readOpen := func() bool { return expanded == nil || expanded.Get() }
 
-	duration := o.Duration
-	if duration <= 0 {
-		duration = 240 * time.Millisecond
+	anim := ui.Animation{Duration: o.Duration, Ease: o.Ease}
+	if anim.Duration <= 0 {
+		anim.Duration = 240 * time.Millisecond
 	}
-	ease := o.Ease
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
 	inView := root.InView(ui.InViewOptions{})
-	probe := attachScopeProbe(c, root)
-	tokens := probe.tokens()
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -195,24 +140,12 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				return measurement{}
 			}
 			attr := textShapeAttr(family, size, leading)
-			layout := c.ShapeText(val, attr, w)
-			ml := make([]measuredLine, len(layout.Lines))
-			for i := range layout.Lines {
-				ln := &layout.Lines[i]
-				ml[i] = measuredLine{y: ln.Y, height: ln.Height, start: ln.Start, end: ln.End}
-			}
-			preview, fadeH, overflow := previewMeasure(layout.Runes, ml, lines)
-			return measurement{
-				primed:     true,
-				overflow:   overflow,
-				width:      w,
-				preview:    preview,
-				fadeHeight: fadeH,
-				full:       layout.Height,
-			}
+			m := measureText(c, val, attr, w, lines)
+			m.overflow = m.overflow && expanded != nil
+			return m
 		})
 
-		heightAnim := ui.NewAnimated(0, ui.Animation{Duration: duration, Ease: ease})
+		heightAnim := ui.NewAnimated(0, anim)
 		settledSig := ui.NewSignal(true).OwnedWrite()
 
 		ui.Watch(heightAnim.Settled, func(settled, _ bool) {
@@ -225,58 +158,37 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			snap   bool
 			target float32
 		}
-		var prevSnap animSnap
-		var animInit bool
 		readers.WatchSnapshot(func() animSnap {
 			m := measureMemo.Get()
 			open := readOpen()
-			snap := reduced.Get() || probe.getDisabled() || winHidden.Get() || !winActive.Get() || !inView.Get()
-			overflow := m.overflow && expanded != nil
+			snap := reduced.Get() || probe.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			target := m.full
-			if overflow && !open {
+			if m.overflow && !open {
 				target = m.preview
 			}
 			return animSnap{m: m, open: open, snap: snap, target: target}
-		}, func(next, _ animSnap) {
-			if !next.m.primed {
-				heightAnim.Jump(0)
-				prevSnap = next
-				animInit = true
-				return
-			}
-			if !animInit || !prevSnap.m.primed || prevSnap.m != next.m {
+		}, func(next, prev animSnap) {
+			switch {
+			case !next.m.primed || next.m != prev.m:
 				heightAnim.Jump(next.target)
-				prevSnap = next
-				animInit = true
-				return
-			}
-			if next.snap {
+			case next.snap:
 				if !heightAnim.Settled() || heightAnim.Peek() != next.target {
 					heightAnim.Jump(next.target)
 				}
-				prevSnap = next
-				return
+			case next.target != prev.target:
+				heightAnim.Animate(next.target, anim)
 			}
-			if next.target != prevSnap.target {
-				heightAnim.Animate(next.target, ui.Animation{Duration: duration, Ease: ease})
-			}
-			prevSnap = next
 		})
 
-		overflowMemo := ui.NewMemo(func() bool {
-			return measureMemo.Get().overflow && expanded != nil
-		})
-
+		unclamped := func(m measurement) bool {
+			return !m.overflow || readOpen() && settledSig.Get()
+		}
 		readSelectable := func() bool {
 			m := measureMemo.Get()
 			if !m.primed {
 				return expanded == nil
 			}
-			overflow := m.overflow && expanded != nil
-			if !overflow {
-				return true
-			}
-			return readOpen() && settledSig.Get()
+			return unclamped(m)
 		}
 
 		// Clamp clip height: bound the first folded paint via MaxHeight before
@@ -285,20 +197,15 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 		// inherited letter spacing) determines the final height.
 		clip.Style(s.Dynamic(func() s.Attr {
 			m := measureMemo.Get()
-			open := readOpen()
 			if !m.primed {
-				if !open {
+				if !readOpen() {
 					tok := tokens.Get()
 					limit := float32(readLines()) * readFontSize(tok) * readLineHeight()
 					return s.MaxHeight(limit)
 				}
 				return s.Attr{}
 			}
-			overflow := m.overflow && expanded != nil
-			if !overflow {
-				return s.Attr{}
-			}
-			if open && settledSig.Get() {
+			if unclamped(m) {
 				return s.Attr{}
 			}
 			h := heightAnim.Get()
@@ -339,17 +246,11 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 		})
 
 		var paintState fadePaintState
-		var maskApplied bool
 		readers.WatchSnapshot(func() fadeWatchSnap {
 			m := measureMemo.Get()
 			tok := tokens.Get()
-			bg := readFadeBG(tok)
-			overflow := m.overflow && expanded != nil
-			if !m.primed || !overflow {
-				return fadeWatchSnap{}
-			}
-			open := readOpen()
-			if open && settledSig.Get() {
+			bg := paintutil.Color(tok.Native, readers.Resolve(o.FadeBackground, o.FadeBackgroundFunc))
+			if unclamped(m) {
 				return fadeWatchSnap{}
 			}
 			h := heightAnim.Get()
@@ -357,8 +258,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				return fadeWatchSnap{}
 			}
 			fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
-			resolvedBG := paintutil.Color(tok.Native, bg)
-			if resolvedBG.IsSet() && resolvedBG.A == 255 {
+			if bg.IsSet() && bg.A == 255 {
 				return fadeWatchSnap{
 					paint: fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight},
 				}
@@ -372,12 +272,11 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				maskStart: start,
 				maskColor: paintutil.Color(tok.Native, tok.Border.Control),
 			}
-		}, func(next, _ fadeWatchSnap) {
+		}, func(next, prev fadeWatchSnap) {
 			if !clip.Valid() {
 				return
 			}
 			if next.maskOn {
-				maskApplied = true
 				clip.Mask(ui.Mask{
 					Image: ui.LinearGradient{
 						Angle: 180,
@@ -388,8 +287,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 						},
 					},
 				})
-			} else if maskApplied {
-				maskApplied = false
+			} else if prev.maskOn {
 				clip.Mask()
 			}
 			if paintState != next.paint {
@@ -415,9 +313,17 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			p.FillGradient(r, ui.LinearGradient{From: s.Transparent, To: bg.Alpha(st.fade), Angle: 180}, 0)
 		})
 
-		ui.Show(overflowMemo, func() {
-			moreMemo := ui.NewMemo(readMore)
-			lessMemo := ui.NewMemo(readLess)
+		ui.Show(func() bool { return measureMemo.Get().overflow }, func() {
+			label := func(value string, override func() string, key string) *ui.Memo[string] {
+				return ui.NewMemo(func() string {
+					if text := readers.Resolve(value, override); text != "" {
+						return text
+					}
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+				})
+			}
+			moreMemo := label(o.MoreLabel, o.MoreLabelFunc, "expandableTextMore")
+			lessMemo := label(o.LessLabel, o.LessLabelFunc, "expandableTextLess")
 			labelMemo := ui.NewMemo(func() string {
 				if readOpen() {
 					return lessMemo.Get()
@@ -430,7 +336,8 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			// reduced motion.
 			progressFn := func() float32 {
 				m := measureMemo.Get()
-				if !m.primed {
+				denom := m.full - m.preview
+				if !m.primed || denom <= 0 {
 					if readOpen() {
 						return 1
 					}
@@ -438,13 +345,6 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				}
 				if readOpen() && settledSig.Get() {
 					return 1
-				}
-				denom := m.full - m.preview
-				if denom <= 0 {
-					if readOpen() {
-						return 1
-					}
-					return 0
 				}
 				return max(float32(0), min(1, (heightAnim.Get()-m.preview)/denom))
 			}
@@ -512,36 +412,9 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				)
 			})).Expanded(readOpen)
 
-			var pressed, hadFocus, reject bool
-			// A release outside the button produces no click. A keyboard
-			// activation can arrive before the pending release cleanup.
-			b.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp && ev.Key == ui.KeySpace {
-					reject = false
-				}
-			})
-			b.OnPointer(func(ev ui.PointerEvent) {
-				switch ev.Kind {
-				case ui.PointerPress:
-					pressed = ev.Button == 0
-					hadFocus = pressed && ui.Untrack(b.Focused)
-					reject = false
-				case ui.PointerRelease:
-					if ev.Button == 0 && (!pressed || (hadFocus && !ui.Untrack(b.Focused))) {
-						reject = true
-						c.Post(func() { reject = false })
-					}
-					pressed = false
-				case ui.PointerCancel:
-					pressed, reject = false, false
-				}
-			})
+			guard := mount.GuardPress(b, probe, nil, nil)
 			b.OnClick(func() {
-				if reject {
-					reject = false
-					return
-				}
-				if probe.peekDisabled() || expanded == nil {
+				if expanded == nil || !guard.AllowClick() {
 					return
 				}
 				expanded.Set(!expanded.Peek())
@@ -564,102 +437,4 @@ func positive(v, fallback float32) float32 {
 		return fallback
 	}
 	return v
-}
-
-type scopeProbe struct {
-	sentinel      ui.Element
-	disabledSize  ui.Reader[ui.Size]
-	baseTokens    ui.Reader[*theme.Tokens]
-	overrideTheme *ui.Signal[*ui.Theme]
-	alive         bool
-}
-
-func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
-	p := &scopeProbe{
-		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
-		alive:         true,
-	}
-	if !host.Valid() {
-		return p
-	}
-	ui.OnCleanup(func() { p.alive = false })
-	var probeBox ui.Element
-	host.Children(func() {
-		probeBox = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	// Size publishes inherited availability after layout. The singular
-	// pose also answers input that arrives before the next layout.
-	probeBox.Children(func() {
-		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-	})
-	p.disabledSize = p.sentinel.Size()
-
-	// Recheck the live scope at delivery so a theme change and reversal
-	// between paints cannot publish an obsolete override.
-	readOverride := func() *ui.Theme {
-		var nt *ui.Theme
-		if probeBox.Valid() {
-			probeBox.Children(func() { nt = ui.Untrack(c.Theme) })
-		}
-		base := p.baseTokens.Peek()
-		if nt == nil || (base != nil && base.Native != nil && *nt == *base.Native) {
-			return nil
-		}
-		if prev := p.overrideTheme.Peek(); prev != nil && *prev == *nt {
-			return prev
-		}
-		return nt
-	}
-	var queued bool
-	probeBox.Draw(func(*ui.Painter, ui.Rect) {
-		if !p.alive || queued || readOverride() == p.overrideTheme.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if p.alive && probeBox.Valid() {
-				if nt := readOverride(); nt != p.overrideTheme.Peek() {
-					if nt != nil {
-						cp := *nt
-						nt = &cp
-					}
-					p.overrideTheme.Set(nt)
-				}
-			}
-		})
-	})
-	return p
-}
-
-func (p *scopeProbe) tokens() ui.Reader[*theme.Tokens] {
-	if p == nil || p.baseTokens == nil {
-		return theme.TokensOf()
-	}
-	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.overrideTheme}
-}
-
-func (p *scopeProbe) getDisabled() bool {
-	if p == nil {
-		return false
-	}
-	return p.disabledSize.Get().Width > 0
-}
-
-func (p *scopeProbe) peekDisabled() bool {
-	if p == nil {
-		return false
-	}
-	if !p.alive || !p.sentinel.Valid() {
-		return true
-	}
-	_, _, ok := p.sentinel.WindowToLocal(0, 0)
-	return !ok
 }

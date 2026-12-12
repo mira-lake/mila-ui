@@ -141,13 +141,3 @@ func (p *disabledProbe) Peek() bool {
 	_, _, ok := p.sentinel.WindowToLocal(0, 0)
 	return !ok
 }
-
-// resolveOptionReader normalizes static values and optional dynamic closures
-// through ui.NewMemo so constant-returning closures never trigger StaticEffects.
-func resolveOptionReader[T comparable](staticVal T, fn func() T) (read func() T, dynamic bool) {
-	if fn == nil {
-		return func() T { return staticVal }, false
-	}
-	m := ui.NewMemo(fn)
-	return m.Get, true
-}

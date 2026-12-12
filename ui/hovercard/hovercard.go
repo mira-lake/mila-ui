@@ -146,30 +146,6 @@ func withParentCard(c *ui.Context, st *cardController, fn func()) {
 	fn()
 }
 
-func optionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, initialScope *Scope) {
-	switch x := any(v).(type) {
-	case Options:
-		return func() Options { return x }, false, x.Scope
-	case func() Options:
-		if x != nil {
-			return x, true, ui.Untrack(x).Scope
-		}
-	case *ui.Signal[Options]:
-		if x != nil {
-			return x.Get, true, x.Peek().Scope
-		}
-	case *ui.Memo[Options]:
-		if x != nil {
-			return x.Get, true, x.Peek().Scope
-		}
-	case *ui.Async[Options]:
-		if x != nil {
-			return x.Get, true, x.Peek().Scope
-		}
-	}
-	return func() Options { return Options{} }, false, nil
-}
-
 func resolveDuration(val, def time.Duration) time.Duration {
 	if val < 0 {
 		return 0
@@ -767,7 +743,9 @@ func HoverCard[V OptionsValue](anchor ui.Element, o V, content func()) ui.Reader
 		panelSig: panelSig,
 	}
 	baseTokens := theme.TokensOf()
-	st.readOpts, st.optsDyn, st.scope = optionsSource(o)
+	var initial Options
+	st.readOpts, st.optsDyn, initial = readers.LiveSource[Options](o)
+	st.scope = initial.Scope
 	st.mount(baseTokens)
 	return panelSig
 }

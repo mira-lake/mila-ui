@@ -300,11 +300,11 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		nativeTextOpacity.Jump(op)
 	}
 
-	var probe *disabledProbe
+	var probe *paintutil.HostProbe
 	sampleLiveEntrance := func(now time.Time, paintDisabled, fromDraw bool) (float32, time.Duration) {
 		winInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
 		offAfterSeen := !fromDraw && seenInView && !curInView
-		cellInst := curOpts.ReduceMotion || paintDisabled || probe.DisabledNow() || offAfterSeen
+		cellInst := curOpts.ReduceMotion || paintDisabled || probe.IsDisabledSync() || offAfterSeen
 		if needOriginStamp && !winInst && !cellInst {
 			needOriginStamp = false
 			if motion.EntranceDelayed(pendingOrigin, now) {
@@ -332,7 +332,8 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		))
 	}
 
-	probe = attachDisabledProbe(root, false, nil, nil)
+	probe = paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(root)
 	tokens := probe.Tokens()
 
 	ui.Watch(ratioAnim.Settled, func(settled, _ bool) {
@@ -409,7 +410,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 				return
 			}
 			drawnRatio := ratioAnim.Peek()
-			disNow := paintDis || probe.DisabledNow()
+			disNow := paintDis || probe.IsDisabledSync()
 			if disNow {
 				stopTimers()
 				drawnRatio = curPlan.TargetRatio
@@ -417,7 +418,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 					ratioStopPosted = true
 					c.Post(func() {
 						ratioStopPosted = false
-						if alive && probe.DisabledNow() && ratioAnimMoving {
+						if alive && probe.IsDisabledSync() && ratioAnimMoving {
 							ratioAnim.Stop()
 							ratioAnimMoving = false
 						}
@@ -525,7 +526,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 					displayText, animates := textAnimatesFor(curOpts, curPlan, entP)
 					if !animates {
 						if nativeTextOpacity.Peek() != 1 {
-							if paintDis || probe.DisabledNow() {
+							if paintDis || probe.IsDisabledSync() {
 								// While disabled, paint the settled readout
 								// directly without posting a follow-up frame.
 								displayText = curOpts.Text
@@ -578,7 +579,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 					p.Text(lay, tx, ty, valCol)
 
 					winInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-					cellInst := curOpts.ReduceMotion || paintDis || probe.DisabledNow()
+					cellInst := curOpts.ReduceMotion || paintDis || probe.IsDisabledSync()
 					if entP < 1 && !winInst && !cellInst {
 						if delay > 0 {
 							scheduleStagger(delay)
@@ -621,7 +622,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	// Repaint barCanvas on pure-paint ratioAnim frames (Made==0, Measured==0),
 	// and stop immediately outside Draw if an ancestor disabled root before paint.
 	ui.Watch(ratioAnim.Get, func(_, _ float32) {
-		if probe.DisabledNow() {
+		if probe.IsDisabledSync() {
 			stopTimers()
 			if ratioAnimMoving {
 				ratioAnim.Stop()
@@ -673,7 +674,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		if next.inView {
 			seenInView = true
 		}
-		disNow := probe.DisabledNow()
+		disNow := probe.IsDisabledSync()
 		curWinInst = next.sysRed || next.winHidden || !next.winActive || c.Instant()
 		offAfterSeen := seenInView && !next.inView
 		curCellInst = next.opts.ReduceMotion || disNow || offAfterSeen

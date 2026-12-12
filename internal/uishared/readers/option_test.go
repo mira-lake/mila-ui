@@ -67,3 +67,45 @@ func TestOptionsShareSamplesAndSnapshotSlices(t *testing.T) {
 		t.Fatalf("got %q over %d samples", seen, samples)
 	}
 }
+
+func TestCloneSourceTimingAndOwnership(t *testing.T) {
+	ui.TakeTurn(t)
+	clone := slices.Clone[[]int]
+	items := []int{1}
+	fixed, dynamic := CloneSource(items, clone)
+	items[0] = 2
+	if dynamic || fixed()[0] != 1 {
+		t.Fatal("static input was not isolated at bind time")
+	}
+
+	for _, v := range []any{(func() []int)(nil), (*ui.Signal[[]int])(nil), (*ui.Memo[[]int])(nil), (*ui.Async[[]int])(nil)} {
+		if read, live := CloneSource(v, clone); live || read() != nil {
+			t.Fatalf("typed nil %T was not an empty fixed list", v)
+		}
+	}
+
+	calls := 0
+	source := ui.NewSignalFunc(items, nil)
+	var read func() []int
+	tt := ui.NewTester(func() {
+		sample, live := CloneSource(func() []int {
+			calls++
+			return source.Get()
+		}, clone)
+		if !live || calls != 0 {
+			t.Fatal("binding should defer the first live sample")
+		}
+		read = ui.NewMemoFunc(sample, nil).Get
+	}, 80, 80)
+	defer tt.Close()
+
+	first := ui.Untrack(read)
+	items[0] = 3
+	if first[0] != 2 || ui.Untrack(read)[0] != 2 || calls != 1 {
+		t.Fatal("unpublished edits changed the snapshot")
+	}
+	source.Notify()
+	if ui.Untrack(read)[0] != 3 || first[0] != 2 || calls != 2 {
+		t.Fatal("reusing a source buffer should publish an independent snapshot")
+	}
+}

@@ -39,6 +39,13 @@ func ObserveHost(host ui.Element) *HostProbe {
 	return p
 }
 
+// ObserveTheme follows native overrides without mounting a disabled-state probe.
+func ObserveTheme(host ui.Element) ui.Reader[*theme.Tokens] {
+	p := NewHostProbe(false, nil, nil)
+	p.attachPaint(host, true)
+	return p.Tokens()
+}
+
 // NewHostProbe captures the local scope. Enable tracking for readers used in
 // bindings. Event-only consumers can sample Peek without allocating a signal.
 func NewHostProbe(track bool, ownDisabled func() bool, onChange func(bool)) *HostProbe {
@@ -89,8 +96,7 @@ func (p *HostProbe) draw(painter *ui.Painter, _ ui.Rect) {
 		p.BeforePaint()
 	}
 	// Resolve the subtree theme before the painter applies window dimming.
-	var native *ui.Theme
-	p.box.Children(func() { native = subtreeTheme() })
+	native := p.nativeTheme()
 	if native == nil {
 		native = painter.Theme()
 	}
@@ -135,7 +141,20 @@ func (p *HostProbe) publish() {
 	}
 }
 
+func (p *HostProbe) nativeTheme() *ui.Theme {
+	var native *ui.Theme
+	p.box.Children(func() { native = subtreeTheme() })
+	return native
+}
+
 func (p *HostProbe) sampleTheme(native *ui.Theme, post func(func())) {
+	if p.captureTheme(native) && !p.themeQueued {
+		p.themeQueued = true
+		post(p.publishTheme)
+	}
+}
+
+func (p *HostProbe) captureTheme(native *ui.Theme) bool {
 	if base := p.base.Peek(); MatchesNativeTheme(native, base) {
 		native = nil
 	}
@@ -144,7 +163,7 @@ func (p *HostProbe) sampleTheme(native *ui.Theme, post func(func())) {
 		prev = p.override.Peek()
 	}
 	if SameTheme(native, prev) {
-		return
+		return false
 	}
 	// The painter owns its theme. Keep a snapshot across the post.
 	if native != nil {
@@ -152,13 +171,14 @@ func (p *HostProbe) sampleTheme(native *ui.Theme, post func(func())) {
 		native = &snapshot
 	}
 	p.pendingTheme = native
-	if !p.themeQueued {
-		p.themeQueued = true
-		post(p.publishTheme)
-	}
+	return true
 }
 
 func (p *HostProbe) publishTheme() {
+	// A scope may have switched back since the last draw.
+	if p.alive && p.box.Valid() {
+		p.captureTheme(p.nativeTheme())
+	}
 	next := p.pendingTheme
 	p.themeQueued, p.pendingTheme = false, nil
 	if p.alive && !SameTheme(next, p.override.Peek()) {
@@ -167,7 +187,7 @@ func (p *HostProbe) publishTheme() {
 }
 
 // Tokens follows the host's native override, falling back to the local scope.
-func (p *HostProbe) Tokens() ui.Reader[*theme.Tokens] {
+func (p *HostProbe) Tokens() ScopedTokens {
 	return ScopedTokens{Base: p.base, Override: p.override}
 }
 

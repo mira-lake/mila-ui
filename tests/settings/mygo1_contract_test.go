@@ -768,3 +768,37 @@ func TestSettingsExpandedSecondaryButtonCaptureTransferMatrix(t *testing.T) {
 		})
 	}
 }
+
+func TestDisclosureSpaceFollowsPressOwner(t *testing.T) {
+	a, b := ui.NewSignal(false), ui.NewSignal(false)
+	active := ui.NewSignal(a)
+	h := testkit.New(t, func() {
+		settings.DisclosureRow(nil, settings.DisclosureRowOptions{
+			ExpandedFunc: active.Get,
+			Title:        "Details",
+			ReduceMotion: true,
+		}, func() { ui.Text("Content") })
+	})
+	h.MustFocus("Details")
+	h.KeyPress(0, ui.KeySpace)
+	active.Set(b)
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if a.Peek() || b.Peek() {
+		t.Errorf("Space toggled a replacement target: first=%t second=%t", a.Peek(), b.Peek())
+	}
+
+	h.KeyPress(0, ui.KeySpace)
+	active.Set(a)
+	h.Frame()
+	active.Set(b)
+	h.Frame()
+	h.KeyRelease(0, ui.KeySpace)
+	if a.Peek() || b.Peek() {
+		t.Errorf("returning to the same target restored a canceled press")
+	}
+	h.Key(0, ui.KeySpace)
+	if a.Peek() || !b.Peek() {
+		t.Fatal("a fresh Space press should toggle only the active target")
+	}
+}

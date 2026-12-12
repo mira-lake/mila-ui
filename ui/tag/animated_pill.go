@@ -10,7 +10,7 @@ import (
 )
 
 func resolveSelectedPillColors(tok theme.Tokens, item AnimatedItem, optTone Tone, variant Variant) tagFaceColors {
-	custom := resolveColorSeed(tok, item.Color)
+	custom := paintutil.Color(tok.Native, item.Color)
 	tone := item.Tone
 	if tone == TagNeutral && custom.A == 0 {
 		tone = optTone

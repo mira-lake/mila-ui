@@ -117,7 +117,10 @@ func fromCoreGroupMove(m reordercore.GroupMove) GroupMove {
 // State normalizes safely). Local row state and focused handles follow item
 // IDs across groups because all rows share one keyed parent.
 func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.Element {
-	readGroups, _ := groupListVal(groups)
+	return mountGroups(state, revisions(readers.CloneSource(groups, cloneGroups)), o)
+}
+
+func mountGroups(state *State, readGroups func() revision[Group], o GroupOptions) ui.Element {
 	readShowNumbers, showDyn, showInit := readers.InitialBool(o.ShowNumbers, o.ShowNumbersFunc)
 
 	opts := o.List
@@ -140,7 +143,7 @@ func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.El
 
 	buildSource := func(st *State) listSnapshot {
 		vg := readGroups()
-		gs := vg.groups
+		gs := vg.items
 		layout := reordercore.BuildGroupLayout(&st.groupLayout, groupSlice(gs))
 		items, headers := groupRenderRows(gs, layout)
 		showNums := ui.Untrack(readShowNumbers)

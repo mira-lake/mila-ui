@@ -142,7 +142,10 @@ type Options struct {
 // remains selectable; Options.DragHandle = HandleRow extends pointer dragging
 // across the non-action row body while Trailing and Actions stay independent.
 func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
-	readItems, _ := itemListVal(items)
+	return mountList(state, revisions(readers.CloneSource(items, slices.Clone[[]Item])), o)
+}
+
+func mountList(state *State, readItems func() revision[Item], o Options) ui.Element {
 
 	buildSource := func(_ *State) listSnapshot {
 		vi := readItems()

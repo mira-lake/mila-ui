@@ -311,13 +311,11 @@ func (e popupEpoch) generationsMatch(core *toolbarcore.State, hostGen uint64) bo
 // caller-owned state and callbacks without index-based aliasing. A nil state
 // uses element-local fallback state scoped to the mounted toolbar lifetime.
 func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element {
-	return mountToolbar(state, func() func() versionedGroups {
-		read, _ := groupsSource(groups)
-		return read
-	}, o)
+	read, dynamic := readers.CloneSource(groups, cloneGroupsTopLevel)
+	return mountToolbar(state, read, dynamic, o)
 }
 
-func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Options) ui.Element {
+func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -329,7 +327,9 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 		stateReader = ui.NewSignal(state)
 	}
 
-	readGroups := bindGroups()
+	if dynamic {
+		readGroups = ui.NewMemoFunc(readGroups, nil).Get
+	}
 	readFontSizeOpt, _ := readers.Option(o.FontSize, o.FontSizeFunc)
 	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
 	readMoreLabel, _ := readers.Option(o.MoreLabel, o.MoreLabelFunc)
@@ -528,8 +528,7 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 	// Compute partition layout snapshot reactively via toolbarcore.Layout.
 	layoutMemo := ui.NewMemoFunc(func() layoutSnapshot {
 		tok := tokens.Get()
-		vg := readGroups()
-		grps := vg.groups
+		grps := readGroups()
 		hGen := hostGenSig.Get()
 		explicitW := toolbarcore.SanitizePositiveWidth(readWidthOpt())
 		var boundsW float32

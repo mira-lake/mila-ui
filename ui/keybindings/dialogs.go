@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -39,12 +40,12 @@ func renderProtectedDialog(
 	})
 
 	syncHostDisabled := func() bool {
-		return env.hostDisabled.Get() || env.probe.SyncDisabled()
+		return env.hostDisabled.Get() || env.probe.IsDisabledSync()
 	}
 
 	var (
 		lastPressButton = -1
-		pressedOwner    any
+		pressedOwner    uint64
 		pressedEdges    uint64
 		blockDismiss    bool
 		blockGen        uint64
@@ -68,7 +69,7 @@ func renderProtectedDialog(
 				if !ev.Canceled {
 					edgesOK := pressedEdges == env.probe.DisabledEdges()
 					ownerOK := pressedOwner == env.readStateOwner()
-					disNow := env.probe.SyncDisabled() || env.hostDisabled.Peek()
+					disNow := env.probe.IsDisabledSync() || env.hostDisabled.Peek()
 					if lastPressButton != 0 || !edgesOK || !ownerOK || disNow {
 						blockDismiss = true
 						blockGen++
@@ -81,11 +82,11 @@ func renderProtectedDialog(
 					}
 				}
 				lastPressButton = -1
-				pressedOwner = nil
+				pressedOwner = 0
 			case ui.InputKeyDown:
 				lastPressButton = -1
-				pressedOwner = nil
-				if env.probe.SyncDisabled() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
+				pressedOwner = 0
+				if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
 					blockDismiss = true
 					blockGen++
 					g := blockGen
@@ -101,7 +102,7 @@ func renderProtectedDialog(
 		})
 	}
 	o.OnDismiss = func() {
-		if blockDismiss || env.probe.SyncDisabled() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
+		if blockDismiss || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st {
 			blockDismiss = false
 			if openSig.Peek() {
 				openProxy.Set(true)
@@ -121,10 +122,10 @@ func renderAddDialog(env *panelEnv, st *State) {
 	c := env.c
 	ownerCheck := env.readStateOwner
 	syncHostDisabled := func() bool {
-		return env.hostDisabled.Get() || env.activeState.Get() != st || env.probe.SyncDisabled()
+		return env.hostDisabled.Get() || env.activeState.Get() != st || env.probe.IsDisabledSync()
 	}
 	syncHostDisabledPeek := func() bool {
-		return env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st || env.probe.SyncDisabled()
+		return env.hostDisabled.Peek() || ui.Untrack(env.activeState.Get) != st || env.probe.IsDisabledSync()
 	}
 
 	renderProtectedDialog(env, st, st.AddOpenSignal(), surface.DialogOptions{
@@ -207,7 +208,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 					}
 				})
 				ed.OnSubmit(func() {
-					if ui.Untrack(ed.Composing) || env.probe.SyncDisabled() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+					if ui.Untrack(ed.Composing) || env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 						return
 					}
 					st.submitAddIn(c, env.data.Peek(), env.o)
@@ -227,7 +228,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 						DisabledFunc:     env.hostDisabled.Get,
 						ReduceMotionFunc: env.reduced.Get,
 						OnChange: func() {
-							if env.probe.SyncDisabled() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+							if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 								groupPickerSig.Set(effectiveAddGroup(st.AddGroupSignal().Peek(), env.data.Peek().Groups))
 								return
 							}
@@ -250,7 +251,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 						DisabledFunc:     env.hostDisabled.Get,
 						ReduceMotionFunc: env.reduced.Get,
 						OnChange: func() {
-							if env.probe.SyncDisabled() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+							if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
 								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
 								return
 							}
@@ -336,7 +337,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 								)
 							}),
 						)
-						clearGuard := attachPressReleaseGuard(clearBtn, env.probe, syncHostDisabledPeek, ownerCheck)
+						clearGuard := mount.GuardPress(clearBtn, env.probe, ownerCheck, syncHostDisabledPeek)
 						clearBtn.OnClick(func() {
 							if !clearGuard.AllowClick() || syncHostDisabledPeek() {
 								return
@@ -369,7 +370,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				ReduceMotionFunc: env.reduced.Get,
 			},
 		})
-		cancelGuard := attachPressReleaseGuard(cancelBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+		cancelGuard := mount.GuardPress(cancelBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 		cancelBtn.OnClick(func() {
 			if !cancelGuard.AllowClick() || env.activeState.Peek() != st {
 				return
@@ -388,7 +389,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				ReduceMotionFunc: env.reduced.Get,
 			},
 		}).KeepFocus()
-		saveGuard := attachPressReleaseGuard(saveBtn, env.probe, saveDisabledMemo.Peek, ownerCheck)
+		saveGuard := mount.GuardPress(saveBtn, env.probe, ownerCheck, saveDisabledMemo.Peek)
 		saveBtn.OnClick(func() {
 			if !saveGuard.AllowClick() || env.activeState.Peek() != st {
 				return
@@ -468,7 +469,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 					ReduceMotionFunc: env.reduced.Get,
 				},
 			})
-			resetGuard := attachPressReleaseGuard(resetBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+			resetGuard := mount.GuardPress(resetBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 			resetBtn.OnClick(func() {
 				if !resetGuard.AllowClick() || env.activeState.Peek() != st || env.o.OnResetAll == nil {
 					return
@@ -502,7 +503,7 @@ func renderJSONDialog(env *panelEnv, st *State) {
 		})
 		st.jsonCloseEl = closeBtn
 		closeBtn.AutoFocus()
-		closeGuard := attachPressReleaseGuard(closeBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+		closeGuard := mount.GuardPress(closeBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 		closeBtn.OnClick(func() {
 			if !closeGuard.AllowClick() || env.activeState.Peek() != st {
 				return

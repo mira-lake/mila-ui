@@ -199,7 +199,7 @@ var rawMillisBudgets = map[string]millisBudget{
 	"ui/composer/toolbar.go toolbar":                                   {1, transitionTiming},
 	"ui/dropzone/motion.go smoothSpring":                               {1, transitionTiming},
 	"ui/dropzone/motion.go snappySpring":                               {1, transitionTiming},
-	"ui/expandabletext/text.go Text":                                   {1, transitionTiming},
+	"ui/expandabletext/text.go mountText":                              {1, transitionTiming},
 	"ui/filetree/drag.go (*treeRuntime).scheduleHoverExpand":           {1, interactionDelay},
 	"ui/floatingpanel/panel.go backdropEnterAnim":                      {1, transitionTiming},
 	"ui/floatingpanel/panel.go cardEnterAnim":                          {1, transitionTiming},

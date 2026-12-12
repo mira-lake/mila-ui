@@ -138,7 +138,11 @@ func buildSubNavSnap(items []SubNavItem) subNavItemSnap {
 // points to a missing/disabled item, the first enabled item is presented.
 func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items V, o SubNavOptions, content func(activeID string)) ui.Element {
 	c := ui.Current()
-	itemsMemo := subNavItemsReader(items)
+	read, _ := readers.CloneSource(items, slices.Clone[[]SubNavItem])
+	return mountSubNav(c, activeID, ui.NewMemoFunc(read, slices.Equal), o, content)
+}
+
+func mountSubNav(c *ui.Context, activeID *ui.Signal[string], itemsMemo *ui.Memo[[]SubNavItem], o SubNavOptions, content func(string)) ui.Element {
 	snapMemo := ui.NewMemoFunc(func() subNavItemSnap {
 		return buildSubNavSnap(itemsMemo.Get())
 	}, nil)
@@ -171,22 +175,7 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 		return localActive
 	})
 
-	type activeOwnerIdentity struct {
-		sig *ui.Signal[string]
-		gen uint64
-	}
-	var lastOwnerSig *ui.Signal[string]
-	var ownerGen uint64
-	activeOwnerMemo := ui.NewMemo(func() activeOwnerIdentity {
-		sig := activeSigMemo.Get()
-		if ownerGen == 0 || sig != lastOwnerSig {
-			lastOwnerSig = sig
-			ownerGen++
-		}
-		return activeOwnerIdentity{sig: sig, gen: ownerGen}
-	})
-	readers.WatchSnapshot(activeOwnerMemo.Get, func(_, _ activeOwnerIdentity) {})
-	readActiveOwner := func() any { return ui.Untrack(activeOwnerMemo.Get) }
+	readActiveOwner := mount.OwnerGeneration(activeSigMemo.Get)
 
 	resolvedIdxMemo := ui.NewMemo(func() int {
 		return resolveSubNavIndex(activeSigMemo.Get().Get(), itemsMemo.Get())
@@ -232,11 +221,11 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 	navScroll := ui.NewScrollState()
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := ui.NewMemo(probe.palette.Get)
-	dirMemo := probe.Direction()
+	probe := paintutil.ObserveHost(root)
+	tokens := ui.NewMemo(probe.Tokens().Get)
+	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -314,11 +303,11 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 func renderDefaultSubNav(
 	c *ui.Context,
 	root ui.Element,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	dirMemo *ui.Memo[ui.Direction],
 	activeSigMemo *ui.Memo[*ui.Signal[string]],
-	readActiveOwner func() any,
+	readActiveOwner func() uint64,
 	itemsMemo *ui.Memo[[]SubNavItem],
 	snapMemo *ui.Memo[subNavItemSnap],
 	resolvedIDMemo *ui.Memo[string],
@@ -420,7 +409,7 @@ func renderDefaultSubNav(
 	}
 
 	canAnimatePillNow := func() bool {
-		if ownDisabled.Peek() || probe.SyncDisabled() || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !rootInView.Peek() {
+		if ownDisabled.Peek() || probe.IsDisabledSync() || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !rootInView.Peek() {
 			return false
 		}
 		if deckInView != nil && !deckInView.Peek() {
@@ -452,7 +441,7 @@ func renderDefaultSubNav(
 	}
 
 	selectByID := func(nextID string, moveFocus bool) {
-		if nextID == "" || probe.SyncDisabled() || hostDisabled.Peek() {
+		if nextID == "" || probe.IsDisabledSync() || hostDisabled.Peek() {
 			return
 		}
 		its := itemsMemo.Peek()
@@ -752,7 +741,7 @@ func renderDefaultSubNav(
 
 				// Keyboard navigation (roving single Tab stop; arrows/Home/End skip disabled items).
 				list.OnKey(func(k ui.KeyEvent) bool {
-					if k.Mods != 0 || probe.SyncDisabled() || hostDisabled.Peek() {
+					if k.Mods != 0 || probe.IsDisabledSync() || hostDisabled.Peek() {
 						return false
 					}
 					its := itemsMemo.Peek()
@@ -1106,7 +1095,7 @@ type layoutChangeKey struct {
 }
 
 func renderSubNavTab(
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	dirMemo *ui.Memo[ui.Direction],
 	snapMemo *ui.Memo[subNavItemSnap],
@@ -1114,7 +1103,7 @@ func renderSubNavTab(
 	verticalMemo *ui.Memo[bool],
 	ownDisabled *ui.Memo[bool],
 	hostDisabled *ui.Memo[bool],
-	readActiveOwner func() any,
+	readActiveOwner func() uint64,
 	itemID string,
 	tabEls map[string]ui.Element,
 	onActivate func(),
@@ -1335,7 +1324,9 @@ func renderSubNavTab(
 
 	bindActionRing(tab, probe, tokens, func(*theme.Tokens) float32 { return -2 })
 
-	guard := attachPressReleaseGuard(tab, probe, effItemDisabledMemo.Peek, readActiveOwner)
+	pressed := ui.NewSignal(false)
+	tab.OnPress(pressed.Set)
+	guard := mount.GuardPress(tab, probe, readActiveOwner, effItemDisabledMemo.Peek)
 	tabHovered := ui.NewSignal(false)
 	tab.OnHover(func(in bool) { tabHovered.Set(in) })
 
@@ -1344,7 +1335,7 @@ func renderSubNavTab(
 		it := itemMemo.Get()
 		return tabOverlayKey{
 			hovered:  tabHovered.Get(),
-			pressed:  guard.Pressed(),
+			pressed:  pressed.Get(),
 			active:   activeMemo.Get(),
 			modified: it.Modified,
 			disabled: it.Disabled,
@@ -1372,7 +1363,7 @@ func renderSubNavTab(
 
 		var perimeter s.Color
 		if !dis && tok.Traits.StrokeElevation && (vert || !active) {
-			if ui.Untrack(guard.Pressed) {
+			if pressed.Peek() {
 				perimeter = tok.Action.GhostBorderPressed
 			} else if tabHovered.Peek() {
 				perimeter = tok.Action.GhostBorderHover

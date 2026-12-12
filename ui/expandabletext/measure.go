@@ -1,39 +1,46 @@
 package expandabletext
 
-import "unicode"
+import (
+	"unicode"
 
-type measuredLine struct {
-	y, height  float32
-	start, end int
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type measurement struct {
+	primed     bool
+	overflow   bool
+	width      float32
+	preview    float32
+	fadeHeight float32
+	full       float32
 }
 
-// previewMeasure computes the preview clamp height, bottom fade band height,
-// and overflow state from native shaped line geometry. It scans only the prefix
-// needed for the preview, retaining interior blank lines while omitting empty
-// trailing preview lines.
-func previewMeasure(runes []rune, lines []measuredLine, count int) (end, fadeHeight float32, overflow bool) {
+func measureText(c *ui.Context, value string, attr s.Attr, width float32, count int) measurement {
+	layout := c.ShapeText(value, attr, width)
+	lines := layout.Lines
+	m := measurement{primed: true, width: width, full: layout.Height, overflow: len(lines) > count}
 	if len(lines) == 0 {
-		return 0, 0, false
+		return m
 	}
+
+	// Trim trailing blank lines only in a folded preview. An all-blank
+	// preview keeps its line budget.
 	last := min(count, len(lines)) - 1
-	end, fadeHeight = lines[last].y+lines[last].height, lines[last].height
-	if len(lines) <= count {
-		return end, fadeHeight, false
-	}
-	overflow = true
-	nonempty := -1
-	for row := 0; row < count; row++ {
-		start := max(0, lines[row].start)
-		stop := min(len(runes), lines[row].end)
-		for i := start; i < stop; i++ {
-			if !unicode.IsSpace(runes[i]) {
-				nonempty = row
-				break
+	if m.overflow {
+	search:
+		for row := last; row >= 0; row-- {
+			line := &lines[row]
+			stop := min(len(layout.Runes), line.End)
+			for i := max(0, line.Start); i < stop; i++ {
+				if !unicode.IsSpace(layout.Runes[i]) {
+					last = row
+					break search
+				}
 			}
 		}
 	}
-	if nonempty >= 0 {
-		end, fadeHeight = lines[nonempty].y+lines[nonempty].height, lines[nonempty].height
-	}
-	return end, fadeHeight, overflow
+	m.fadeHeight = lines[last].Height
+	m.preview = lines[last].Y + m.fadeHeight
+	return m
 }

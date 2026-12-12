@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -239,11 +241,11 @@ func renderRow(readSurface func() SectionSurface, nested bool, o RowOptions, con
 	reduced := combineReduce(readReduce)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.palette
-	dirMemo := probe.Direction()
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
+	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -366,7 +368,7 @@ func renderStackedRow(readSurface func() SectionSurface, nested bool, o StackedR
 	return renderStackedRowWithResetOwner(readSurface, nested, o, nil, control)
 }
 
-func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bool, o StackedRowOptions, resetOwner func() any, control func()) ui.Element {
+func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bool, o StackedRowOptions, resetOwner func() uint64, control func()) ui.Element {
 	c := ui.Current()
 	readTitle := readers.Value(o.Title, o.TitleFunc)
 	readDesc := readers.Value(o.Description, o.DescriptionFunc)
@@ -384,11 +386,11 @@ func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bo
 	reduced := combineReduce(readReduce)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.palette
-	dirMemo := probe.Direction()
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
+	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -553,9 +555,9 @@ func renderBlock(readSurface func() SectionSurface, nested bool, o BlockOptions,
 	ownDisabled := ui.NewMemo(readOwnDis)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
+	probe := paintutil.ObserveHost(root)
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -591,7 +593,7 @@ func rowTitleSize(tok *theme.Tokens, nested bool) float32 {
 
 func renderTitleLine(
 	c *ui.Context,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	readTitle func() string,
 	readBadge func() string,
@@ -599,7 +601,7 @@ func renderTitleLine(
 	readModified func() bool,
 	readResetLabel func() string,
 	onReset func(),
-	resetOwner func() any,
+	resetOwner func() uint64,
 	ownDisabled *ui.Memo[bool],
 	hostDisabled *ui.Memo[bool],
 	reduced *ui.Memo[bool],
@@ -739,7 +741,7 @@ func renderRowNotice(tokens ui.Reader[*theme.Tokens], readNotice func() string, 
 
 func renderOverlayResetLine(
 	c *ui.Context,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	readTitle func() string,
 	readResetLabel func() string,
@@ -808,12 +810,12 @@ func renderInlineResetSpacer(c *ui.Context, tokens ui.Reader[*theme.Tokens], onR
 
 func renderInlineReset(
 	c *ui.Context,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	readTitle func() string,
 	readResetLabel func() string,
 	onReset func(),
-	resetOwner func() any,
+	resetOwner func() uint64,
 	ownDisabled *ui.Memo[bool],
 	hostDisabled *ui.Memo[bool],
 	reduced *ui.Memo[bool],
@@ -924,7 +926,7 @@ func renderInlineReset(
 		}),
 	)
 
-	guard := attachPressReleaseGuard(btn, probe, hostDisabled.Peek, resetOwner)
+	guard := mount.GuardPress(btn, probe, resetOwner, hostDisabled.Peek)
 	btn.OnClick(func() {
 		if !guard.AllowClick() {
 			return

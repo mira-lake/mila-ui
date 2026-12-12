@@ -129,6 +129,47 @@ func TestTagBasicClosablePreventDefaultAndCustomIcons(t *testing.T) {
 	}
 }
 
+func TestTagLabelsFollowCurrentSource(t *testing.T) {
+	first, second := ui.NewSignal("One"), ui.NewSignal("Two")
+	source := ui.NewSignal(first)
+	checked := ui.NewSignal(false)
+	var reads [3]int
+	label := func(i int, prefix string) func() string {
+		return func() string {
+			reads[i]++
+			return prefix + source.Get().Get()
+		}
+	}
+	tt := testkit.New(t, func() {
+		ui.Column().Children(func() {
+			tag.Tag(label(0, "Item "), tag.Options{OnClose: func() {}})
+			tag.LinkTag(label(1, "Link "), "/docs", tag.LinkTagOptions{})
+			tag.CheckableTag(checked, label(2, "Filter "), tag.Options{})
+		})
+	})
+	tt.SetLocale("en")
+	assertLabels := func(suffix string, samples int) {
+		t.Helper()
+		tt.MustFind("Item " + suffix)
+		tt.MustAccessByRole(ui.RoleButton, "Remove Item "+suffix)
+		tt.MustAccessByRole(ui.RoleLink, "Link "+suffix)
+		tt.MustAccessByRole(ui.RoleCheckBox, "Filter "+suffix)
+		if reads != [3]int{samples, samples, samples} {
+			t.Fatalf("label reads = %v, want %d per tag", reads, samples)
+		}
+	}
+	assertLabels("One", 1)
+	source.Set(second)
+	tt.Frame()
+	assertLabels("Two", 2)
+	first.Set("Stale")
+	tt.Frame()
+	assertLabels("Two", 2)
+	second.Set("Current")
+	tt.Frame()
+	assertLabels("Current", 3)
+}
+
 func TestTagStatusVariantsColorsAndPaintDrivenSpin(t *testing.T) {
 	reduceOpt := ui.NewSignal(false)
 

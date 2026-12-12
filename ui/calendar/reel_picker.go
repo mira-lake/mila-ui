@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -171,27 +172,27 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		return localState
 	}
 
-	readStateRaw, _ := resolveOptionReader(state, o.FieldStateFunc)
+	readStateRaw := readers.Value(state, o.FieldStateFunc)
 	stateMemo := ui.NewMemo(func() *DateReelFieldState {
 		if st := readStateRaw(); st != nil {
 			return st
 		}
 		return fallbackState()
 	})
-	readValSig, _ := resolveOptionReader(value, o.ValueFunc)
+	readValSig := readers.Value(value, o.ValueFunc)
 	valSigMemo := ui.NewMemo(readValSig)
-	readLabel, labelDyn := resolveOptionReader(o.Label, o.LabelFunc)
-	readPlaceholder, _ := resolveOptionReader(o.Placeholder, o.PlaceholderFunc)
-	readLayout, _ := resolveOptionReader(o.Layout, o.LayoutFunc)
-	readClock, _ := resolveOptionReader(o.Clock, o.ClockFunc)
-	readOwnDis, ownDisDyn := resolveOptionReader(o.Disabled, o.DisabledFunc)
-	readReadOnly, _ := resolveOptionReader(o.ReadOnly, o.ReadOnlyFunc)
-	readClearable, _ := resolveOptionReader(o.Clearable, o.ClearableFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readPlaceholder := readers.Value(o.Placeholder, o.PlaceholderFunc)
+	readLayout := readers.Value(o.Layout, o.LayoutFunc)
+	readClock := readers.Value(o.Clock, o.ClockFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readClearable := readers.Value(o.Clearable, o.ClearableFunc)
 
 	mount.BindReader(stateMemo, (*DateReelFieldState).discardPopup)
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	rootProbe := attachDisabledProbe(root, true, readers.False, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
 
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
@@ -202,7 +203,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	var sessionSeq uint64
 
 	var anchor ui.Element
-	var anchorProbe *disabledProbe
+	var anchorProbe *paintutil.HostProbe
 
 	currentValue := func() time.Time {
 		if sig := valSigMemo.Get(); sig != nil {
@@ -305,7 +306,8 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 				},
 			}).Role(ui.RolePopUpButton).Style(reelPickerTriggerBase)
 
-			anchorProbe = attachDisabledProbe(anchor, true, readOwnDis, nil)
+			anchorProbe = paintutil.NewHostProbe(true, readOwnDis, nil)
+			anchorProbe.Attach(anchor)
 			tokens = anchorProbe.Tokens()
 			anchorReleaseBlocked := bindAnchorReleaseGuard(anchor)
 

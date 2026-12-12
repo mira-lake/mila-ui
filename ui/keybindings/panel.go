@@ -9,11 +9,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -52,13 +54,13 @@ type filteredSnapshot struct {
 
 type panelEnv struct {
 	c                 *ui.Context
-	probe             *hostProbe
+	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
 	o                 Options
 	data              *ui.Memo[Data]
 	meta              *ui.Memo[dataMeta]
 	activeState       *ui.Memo[*State]
-	readStateOwner    func() any
+	readStateOwner    func() uint64
 	readHeading       func() string
 	readPlatform      func() shortcut.Platform
 	readMaxListHeight func() float32
@@ -80,7 +82,11 @@ type panelEnv struct {
 // uses component-local fallback state scoped to the mounted panel lifetime.
 func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	c := ui.Current()
-	dataMemo := dataReader(data)
+	read, _ := readers.CloneSource(data, cloneData)
+	return mountPanel(c, state, ui.NewMemoFunc(read, nil), o)
+}
+
+func mountPanel(c *ui.Context, state *State, dataMemo *ui.Memo[Data], o Options) ui.Element {
 
 	readHeading := readers.Value(o.Heading, o.HeadingFunc)
 	readPlatform := readers.Value(o.Platform, o.PlatformFunc)
@@ -93,7 +99,7 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabledMemo := ui.NewMemo(readOwnDisabled)
-	reducedMemo := combineReduce(readReduce)
+	reducedMemo := ui.NewMemo(motion.Reduced(readReduce).Get)
 
 	localState := NewState()
 	ui.OnCleanup(func() {
@@ -112,22 +118,7 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 		return localState
 	})
 
-	type stateOwnerIdentity struct {
-		st  *State
-		gen uint64
-	}
-	var lastOwnerSt *State
-	var stateOwnerGen uint64
-	stateOwnerMemo := ui.NewMemo(func() stateOwnerIdentity {
-		cur := activeStateMemo.Get()
-		if stateOwnerGen == 0 || cur != lastOwnerSt {
-			lastOwnerSt = cur
-			stateOwnerGen++
-		}
-		return stateOwnerIdentity{st: cur, gen: stateOwnerGen}
-	})
-	readers.WatchSnapshot(stateOwnerMemo.Get, func(_, _ stateOwnerIdentity) {})
-	readStateOwner := func() any { return ui.Untrack(stateOwnerMemo.Get) }
+	readStateOwner := mount.OwnerGeneration(activeStateMemo.Get)
 
 	metaMemo := ui.NewMemoFunc(func() dataMeta {
 		d := dataMemo.Get()
@@ -157,9 +148,9 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 		s.Width(s.Fill),
 		s.MinWidth(0),
 	)
-	probe := newHostProbe(c, root, ownDisabledMemo.Get)
+	probe := paintutil.ObserveHost(root)
 	hostDisabledMemo := ui.NewMemo(func() bool {
-		return ownDisabledMemo.Get() || probe.AncestorDisabled().Get()
+		return ownDisabledMemo.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabledMemo)
 
@@ -180,7 +171,7 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	env := &panelEnv{
 		c:                 c,
 		probe:             probe,
-		tokens:            probe.palette,
+		tokens:            probe.Tokens(),
 		o:                 o,
 		data:              dataMemo,
 		meta:              metaMemo,
@@ -348,7 +339,7 @@ func kbTextIn(c *ui.Context, key string) string {
 
 func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]) {
 	c := env.c
-	ownerCheck := func() any { return env.activeState.Peek() }
+	ownerCheck := env.readStateOwner
 
 	headingMemo := ui.NewMemo(func() string {
 		if h := env.readHeading(); h != "" {
@@ -419,7 +410,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 					if narrow {
 						resetBtn.Style(s.Width(28), s.Height(28)).Tooltip(resetLabel)
 					}
-					guard := attachPressReleaseGuard(resetBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+					guard := mount.GuardPress(resetBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 					resetBtn.OnClick(func() {
 						if !guard.AllowClick() || env.activeState.Peek() != st || env.o.OnResetAll == nil {
 							return
@@ -515,7 +506,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 								ReduceMotionFunc: env.reduced.Get,
 							},
 						})
-						guard := attachPressReleaseGuard(addBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+						guard := mount.GuardPress(addBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 						addBtn.OnClick(func() {
 							if !guard.AllowClick() || env.activeState.Peek() != st {
 								return
@@ -548,7 +539,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 								)
 							}),
 						)
-						guard := attachPressReleaseGuard(jsonBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+						guard := mount.GuardPress(jsonBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 						jsonBtn.OnClick(func() {
 							if !guard.AllowClick() || env.activeState.Peek() != st {
 								return
@@ -564,7 +555,7 @@ func renderHeaderAndToolbar(env *panelEnv, st *State, filteredMemo *ui.Memo[filt
 
 func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]) {
 	c := env.c
-	ownerCheck := func() any { return env.activeState.Peek() }
+	ownerCheck := env.readStateOwner
 
 	emptyMemo := ui.NewMemo(func() bool {
 		return filteredMemo.Get().matchedTotal == 0
@@ -616,7 +607,7 @@ func renderList(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot
 						ReduceMotionFunc: env.reduced.Get,
 					},
 				})
-				guard := attachPressReleaseGuard(clearBtn, env.probe, env.hostDisabled.Peek, ownerCheck)
+				guard := mount.GuardPress(clearBtn, env.probe, ownerCheck, env.hostDisabled.Peek)
 				clearBtn.OnClick(func() {
 					if !guard.AllowClick() || env.activeState.Peek() != st {
 						return
@@ -789,7 +780,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	})
 
 	handleChordChange := func(detail shortcut.ChangeDetail) {
-		if env.probe.SyncDisabled() || chordReadOnlyMemo.Peek() || env.activeState.Peek() != st {
+		if env.probe.IsDisabledSync() || chordReadOnlyMemo.Peek() || env.activeState.Peek() != st {
 			rec.chordSig.Set(entryMemo.Peek().item.Chord)
 			return
 		}
@@ -808,7 +799,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 
 	handleScopeChange := func(nextScope string) {
 		curItem := entryMemo.Peek().item
-		if env.probe.SyncDisabled() || scopeDisabledMemo.Peek() || env.activeState.Peek() != st {
+		if env.probe.IsDisabledSync() || scopeDisabledMemo.Peek() || env.activeState.Peek() != st {
 			scopeSig.Set(curItem.Scope)
 			return
 		}
@@ -846,7 +837,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 		HideConflictBanner: true,
 		HideActionButtons:  true,
 		DisabledFunc: func() bool {
-			return chordReadOnlyMemo.Get() || env.probe.SyncDisabled()
+			return chordReadOnlyMemo.Get() || env.probe.IsDisabledSync()
 		},
 		Clearable:        true,
 		HasResetFunc:     func() bool { return !entryMemo.Get().item.Custom },
@@ -1050,7 +1041,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 				)
 			}),
 		)
-		guard := attachPressReleaseGuard(btn, env.probe, chordReadOnlyMemo.Peek, env.readStateOwner)
+		guard := mount.GuardPress(btn, env.probe, env.readStateOwner, chordReadOnlyMemo.Peek)
 		btn.OnClick(func() {
 			if !guard.AllowClick() || env.activeState.Peek() != st {
 				return

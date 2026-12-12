@@ -103,11 +103,11 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 	reduced := combineReduce(readReduce)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.palette
-	dirMemo := probe.Direction()
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
+	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -178,7 +178,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 								ReduceMotionFunc: reduced.Get,
 							},
 						})
-						guard := attachPressReleaseGuard(backBtn, probe, hostDisabled.Peek, nil)
+						guard := mount.GuardPress(backBtn, probe, nil, hostDisabled.Peek)
 						if o.OnBack != nil {
 							backBtn.OnClick(func() {
 								if !guard.AllowClick() {
@@ -386,10 +386,10 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 		}),
 	)
 
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.palette
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -550,9 +550,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 							o.HeaderExtra()
 						}
 						ui.Show(canToggleMemo, func() {
-							btn := renderPinToggle(c, probe, tokens, wantsPinMemo, effectivePinnedMemo, readPinLabel, readUnpinLabel, ownDisabled, hostDisabled, reduced, func() any {
-								return activePinnedSig.Peek()
-							}, func() {
+							btn := renderPinToggle(c, probe, tokens, wantsPinMemo, effectivePinnedMemo, readPinLabel, readUnpinLabel, ownDisabled, hostDisabled, reduced, mount.OwnerGeneration(activePinnedSig.Get), func() {
 								sig := activePinnedSig.Peek()
 								if sig == nil {
 									return
@@ -572,7 +570,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 								refocusPin = false
 								targetBtn := btn
 								c.Post(func() {
-									if targetBtn.Valid() && !probe.SyncDisabled() && !hostDisabled.Peek() {
+									if targetBtn.Valid() && !probe.IsDisabledSync() && !hostDisabled.Peek() {
 										targetBtn.Focus()
 										targetBtn.ScrollIntoView(ui.ScrollIntoViewOptions{})
 									}
@@ -752,7 +750,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 
 func renderPinToggle(
 	c *ui.Context,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	wantsPinMemo *ui.Memo[bool],
 	pinnedMemo *ui.Memo[bool],
@@ -761,7 +759,7 @@ func renderPinToggle(
 	ownDisabled *ui.Memo[bool],
 	hostDisabled *ui.Memo[bool],
 	reduced *ui.Memo[bool],
-	readOwner func() any,
+	readOwner func() uint64,
 	onToggle func(),
 ) ui.Element {
 	shortLabelFn := func() string {
@@ -858,7 +856,7 @@ func renderPinToggle(
 		}),
 	)
 
-	guard := attachPressReleaseGuard(btn, probe, hostDisabled.Peek, readOwner)
+	guard := mount.GuardPress(btn, probe, readOwner, hostDisabled.Peek)
 	btn.OnClick(func() {
 		if !guard.AllowClick() {
 			return

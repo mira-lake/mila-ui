@@ -158,35 +158,6 @@ func (st *listStore) indexInAll(id string) int {
 	return -1
 }
 
-func normalizeItemsSource[V ui.ListValue[Item]](items V) func() []Item {
-	switch x := any(items).(type) {
-	case []Item:
-		return func() []Item { return x }
-	case func() []Item:
-		if x == nil {
-			return func() []Item { return nil }
-		}
-		return x
-	case *ui.Signal[[]Item]:
-		if x == nil {
-			return func() []Item { return nil }
-		}
-		return x.Get
-	case *ui.Memo[[]Item]:
-		if x == nil {
-			return func() []Item { return nil }
-		}
-		return x.Get
-	case *ui.Async[[]Item]:
-		if x == nil {
-			return func() []Item { return nil }
-		}
-		return x.Get
-	default:
-		return func() []Item { return nil }
-	}
-}
-
 // List composes compact rows in a native MyGo List with stable original keys.
 // Supply a retained State for each instance. List panics if state is nil.
 // The default height fits the visible rows; set Height on the returned element
@@ -196,7 +167,7 @@ func List[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
 		panic("list: List requires a non-nil *State")
 	}
 	state.ensureSignals()
-	return mountList(ui.Current(), state, normalizeItemsSource(items), o)
+	return mountList(ui.Current(), state, readers.SplitList[Item](items).Getter(), o)
 }
 
 func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) ui.Element {

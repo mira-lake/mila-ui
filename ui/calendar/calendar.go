@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -186,24 +187,24 @@ type calendarViewSnap struct {
 func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.Color) ui.Element {
 	c := ui.Current()
 
-	readState, _ := resolveOptionReader(state, o.StateFunc)
-	readLabel, labelDyn := resolveOptionReader(o.Label, o.LabelFunc)
-	var valueFn func() CalendarValue
-	if o.ValueFunc != nil {
-		rawValFn := o.ValueFunc
-		valueFn = func() CalendarValue {
-			return cloneCalendarValue(rawValFn())
-		}
+	readState := readers.Value(state, o.StateFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	var readValue func() CalendarValue
+	if value := o.ValueFunc; value != nil {
+		readValue = ui.NewMemoFunc(func() CalendarValue {
+			return cloneCalendarValue(value())
+		}, calendarValueEqual).Get
+	} else {
+		readValue = readers.Fixed(cloneCalendarValue(o.Value))
 	}
-	readValue, _ := resolveOptionReaderFunc(cloneCalendarValue(o.Value), valueFn, calendarValueEqual)
-	readMode, _ := resolveOptionReader(o.Mode, o.ModeFunc)
-	readConstraints, _ := resolveOptionReaderFunc(o.Constraints, o.ConstraintsFunc, nil)
-	readToday, _ := resolveOptionReader(o.Today, o.TodayFunc)
-	readWeekStartsOn, _ := resolveOptionReader(o.WeekStartsOn, o.WeekStartsOnFunc)
-	readMonths, _ := resolveOptionReader(o.Months, o.MonthsFunc)
-	readOwnDis, ownDisDyn := resolveOptionReader(o.Disabled, o.DisabledFunc)
-	readReadOnly, _ := resolveOptionReader(o.ReadOnly, o.ReadOnlyFunc)
-	readShowToday, _ := resolveOptionReader(o.ShowToday, o.ShowTodayFunc)
+	readMode := readers.Value(o.Mode, o.ModeFunc)
+	readConstraints := readers.Replacement(o.Constraints, o.ConstraintsFunc)
+	readToday := readers.Value(o.Today, o.TodayFunc)
+	readWeekStartsOn := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
+	readMonths := readers.Value(o.Months, o.MonthsFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readShowToday := readers.Value(o.ShowToday, o.ShowTodayFunc)
 
 	root := ui.Column().Role(ui.RoleTable).BaseStyle(calendarRootBase)
 	if labelDyn {
@@ -212,7 +213,7 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 		root.Label(o.Label)
 	}
 
-	probe := attachDisabledProbe(root, true, readers.False, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()

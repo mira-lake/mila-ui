@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -131,10 +133,10 @@ func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 		root.Label(readTitle)
 	}
 
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := probe.palette
+	probe := paintutil.ObserveHost(root)
+	tokens := probe.Tokens()
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -372,7 +374,7 @@ func (sc *Scope) Block(o BlockOptions, content func()) ui.Element {
 }
 
 func renderSectionReset(
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	labelFn func() string,
 	ownDisabled *ui.Memo[bool],
@@ -437,7 +439,7 @@ func renderSectionReset(
 			)
 		}),
 	)
-	guard := attachPressReleaseGuard(btn, probe, hostDisabled.Peek, nil)
+	guard := mount.GuardPress(btn, probe, nil, hostDisabled.Peek)
 	btn.OnClick(func() {
 		if !guard.AllowClick() || onReset == nil {
 			return

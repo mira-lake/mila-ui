@@ -1,6 +1,17 @@
 package mount
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
+
+// OwnerGeneration invalidates pending presses when the target changes,
+// even if a later update restores the original target before release.
+func OwnerGeneration[T comparable](read func() T) func() uint64 {
+	var generation uint64
+	readers.WatchSnapshot(read, func(_, _ T) { generation++ })
+	return func() uint64 { return generation }
+}
 
 // Owner identifies one publication of a control's action target. An update
 // can replace the target and return to the same value during one press.

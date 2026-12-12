@@ -2,6 +2,33 @@ package readers
 
 import "github.com/egoist/mygo/ui"
 
+// split separates a fixed value from a getter without sampling live inputs.
+// The caller's type constraint determines the accepted forms.
+func split[T any](value any) (T, func() T) {
+	var zero T
+	switch v := value.(type) {
+	case T:
+		return v, nil
+	case func() T:
+		return zero, v
+	case ui.Reader[T]:
+		if !IsNil(v) {
+			return zero, v.Get
+		}
+	}
+	return zero, nil
+}
+
+// CloneSource isolates static input immediately and live input on each read.
+// Consumers choose how to cache and compare the snapshots.
+func CloneSource[T any](value any, clone func(T) T) (func() T, bool) {
+	static, live := split[T](value)
+	if live == nil {
+		return Fixed(clone(static)), false
+	}
+	return func() T { return clone(live()) }, true
+}
+
 // Source reads an option struct accepted by a component's public type
 // constraint. A function is sampled on demand and shared across consumers.
 func Source[T any](value any) (func() T, bool, T) {
@@ -21,24 +48,18 @@ func LiveSource[T any](value any) (func() T, bool, T) {
 }
 
 func source[T any](value any, cache func(func() T) *ui.Memo[T]) (func() T, bool, T) {
-	var zero T
-	switch v := value.(type) {
-	case T:
-		return Fixed(v), false, v
-	case func() T:
-		if v != nil {
-			if cache == nil {
-				return v, true, ui.Untrack(v)
-			}
-			m := cache(v)
-			return m.Get, true, m.Peek()
-		}
-	case ui.Reader[T]:
-		if !IsNil(v) {
-			return v.Get, true, v.Peek()
-		}
+	static, live := split[T](value)
+	if live == nil {
+		return Fixed(static), false, static
 	}
-	return Fixed(zero), false, zero
+	if r, ok := value.(ui.Reader[T]); ok {
+		return live, true, r.Peek()
+	}
+	if cache == nil {
+		return live, true, ui.Untrack(live)
+	}
+	m := cache(live)
+	return m.Get, true, m.Peek()
 }
 
 // Resolve samples an optional override at the point of use.

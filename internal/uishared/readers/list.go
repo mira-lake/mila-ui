@@ -15,18 +15,8 @@ type List[T any] struct {
 // SplitList borrows a static slice. The reader case covers Signal, Memo and
 // Async. A typed nil in any dynamic form is an empty, static list.
 func SplitList[T any, V ui.ListValue[T]](value V) List[T] {
-	switch x := any(value).(type) {
-	case []T:
-		return List[T]{Static: x}
-	case func() []T:
-		return List[T]{Live: x}
-	default:
-		r := x.(ui.Reader[[]T])
-		if !IsNil(r) {
-			return List[T]{Live: r.Get}
-		}
-		return List[T]{}
-	}
+	static, live := split[[]T](value)
+	return List[T]{Static: static, Live: live}
 }
 
 // ListOf isolates static items at mount. Dynamic items belong to the source

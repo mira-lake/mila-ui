@@ -3,6 +3,8 @@ package settings
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -32,25 +34,26 @@ func settingsAction(label func() string, disabled func() bool, content func()) u
 // posts. Restore the inset after both have applied the new theme.
 // Keep the palette memoized at the call sites so theme changes settle
 // before focus-ring subscribers refresh.
-func bindActionRing(el ui.Element, probe *hostProbe, tokens ui.Reader[*theme.Tokens], offset func(*theme.Tokens) float32) {
+func bindActionRing(el ui.Element, probe *paintutil.HostProbe, tokens ui.Reader[*theme.Tokens], offset func(*theme.Tokens) float32) {
 	apply := func() {
 		if el.Valid() {
 			tok := tokens.Peek()
 			tok.ConfigureFocusRing(el, false).FocusRingOffset(offset(tok))
 		}
 	}
-	previous := probe.palette.Override.Peek()
+	c := ui.Current()
+	previous := probe.Tokens().Override.Peek()
 	pending := false
 	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
 		apply()
-		current := probe.palette.Override.Peek()
+		current := probe.Tokens().Override.Peek()
 		if current == previous {
 			return
 		}
 		previous = current
 		if !pending {
 			pending = true
-			probe.c.Post(func() {
+			c.Post(func() {
 				pending = false
 				apply()
 			})
@@ -89,11 +92,11 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 	})
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
-	probe := attachHostProbe(root, ownDisabled.Get)
-	tokens := ui.NewMemo(probe.palette.Get)
-	dirMemo := probe.Direction()
+	probe := paintutil.ObserveHost(root)
+	tokens := ui.NewMemo(probe.Tokens().Get)
+	dirMemo := ui.NewMemo(func() ui.Direction { return mount.Direction(c, root) })
 	hostDisabled := ui.NewMemo(func() bool {
-		return ownDisabled.Get() || probe.AncestorDisabled().Get()
+		return ownDisabled.Get() || probe.Get()
 	})
 	root.AccessDisabled(hostDisabled)
 
@@ -124,7 +127,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 			progress.Stop()
 			return
 		}
-		disNow := ownDisabled.Peek() || probe.SyncDisabled()
+		disNow := ownDisabled.Peek() || probe.IsDisabledSync()
 		animNow := !disNow && !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && rootInView.Peek()
 		if animNow {
 			progress.Set(target)
@@ -363,9 +366,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 				p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, resolveColor(p, tok.Border.Control), 0.75)
 			})
 
-			triggerGuard := attachPressReleaseGuard(trigger, probe, hostDisabled.Peek, func() any {
-				return activeExpandedMemo.Peek()
-			})
+			triggerGuard := mount.GuardPress(trigger, probe, mount.OwnerGeneration(activeExpandedMemo.Get), hostDisabled.Peek)
 			trigger.OnClick(func() {
 				if !triggerGuard.AllowClick() {
 					return
@@ -476,7 +477,7 @@ func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expande
 			}
 		})
 		ui.Watch(isOpenMemo.Get, func(open, prev bool) {
-			if prev && !open && !ownDisabled.Peek() && !probe.SyncDisabled() && clip.Valid() && ui.Untrack(clip.FocusWithin) && trigger.Valid() {
+			if prev && !open && !ownDisabled.Peek() && !probe.IsDisabledSync() && clip.Valid() && ui.Untrack(clip.FocusWithin) && trigger.Valid() {
 				trigger.Focus()
 			}
 		})

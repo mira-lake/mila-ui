@@ -6,14 +6,14 @@ import (
 )
 
 // PressGuard rejects the click following a canceled press or a change of
-// owner, focus or availability. Direct keyboard and accessibility activation
+// owner, focus or availability. Instant keyboard and accessibility activation
 // only need the live availability check.
 type PressGuard struct {
 	host           *paintutil.HostProbe
 	disabled       func() bool
 	generation     func() uint64
 	alive, blocked bool
-	press          press
+	pointer, space press
 }
 
 type press struct {
@@ -21,7 +21,8 @@ type press struct {
 	edges, generation         uint64
 }
 
-// GuardPress observes one pointer sequence without taking over activation.
+// GuardPress tracks pointer and Space gestures independently. Both can be
+// active when a keyboard press starts before the pointer has been released.
 func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uint64, disabled func() bool) *PressGuard {
 	c := ui.Current()
 	g := &PressGuard{host: host, generation: generation, disabled: disabled, alive: btn.Valid()}
@@ -30,41 +31,63 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 	}
 	ui.OnCleanup(func() { g.alive = false })
 	btn.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
-			g.press.released = true
+		switch ev.Kind {
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				g.pointer.released = true
+			}
+		case ui.InputKeyDown:
+			g.blocked = false
+			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(btn.Focused) {
+				g.space = g.begin(btn)
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				// Space activates on release, even after a canceled pointer click.
+				g.blocked = false
+				if g.space.active {
+					g.finish(c, btn, g.space, true)
+				}
+				g.space = press{}
+			}
 		}
 	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			g.press = press{}
+			g.blocked = false
+			g.pointer = press{}
 			if ev.Button == 0 {
-				ui.Flush()
-				g.blocked = false
-				g.press = press{active: true, focused: ui.Untrack(btn.Focused), edges: host.DisabledEdges(), generation: g.current()}
+				g.pointer = g.begin(btn)
 			}
 		case ui.PointerRelease:
-			if ev.Button != 0 {
-				return
+			if ev.Button == 0 {
+				g.finish(c, btn, g.pointer, g.pointer.released)
 			}
-			ui.Flush()
-			p := g.press
-			g.press = press{}
-			if !p.active || !p.released || p.edges != host.DisabledEdges() || p.generation != g.current() ||
-				p.focused && !ui.Untrack(btn.Focused) || g.unavailable() {
-				g.blocked = true
-				c.Post(g.ClearBlocked)
-			}
+			g.pointer = press{}
 		case ui.PointerCancel:
-			g.press = press{}
+			g.pointer = press{}
 			g.blocked = false
 		}
 	})
-	btn.OnKey(func(ui.KeyEvent) bool {
-		g.blocked = false
-		return false
-	})
 	return g
+}
+
+func (g *PressGuard) begin(btn ui.Element) press {
+	ui.Flush()
+	return press{
+		active: true, focused: ui.Untrack(btn.Focused),
+		edges: g.host.DisabledEdges(), generation: g.current(),
+	}
+}
+
+func (g *PressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
+	ui.Flush()
+	g.blocked = !p.active || !released || p.edges != g.host.DisabledEdges() ||
+		p.generation != g.current() || p.focused && !ui.Untrack(btn.Focused) || g.unavailable()
+	if g.blocked {
+		c.Post(g.ClearBlocked)
+	}
 }
 
 func (g *PressGuard) current() uint64 {
@@ -87,9 +110,11 @@ func (g *PressGuard) AllowClick() bool {
 		return false
 	}
 	ui.Flush()
-	if g.blocked {
-		g.blocked = false
-		return false
-	}
-	return !g.unavailable()
+	return !g.consumeBlocked() && !g.unavailable()
+}
+
+func (g *PressGuard) consumeBlocked() bool {
+	blocked := g.blocked
+	g.blocked = false
+	return blocked
 }

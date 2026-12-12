@@ -23,31 +23,11 @@ func cloneContextSnapshot(v ContextSnapshot) ContextSnapshot {
 }
 
 func snapshotSource[V ContextSnapshotSource](v V) (func() ContextSnapshot, bool) {
-	var read func() ContextSnapshot
-	switch x := any(v).(type) {
-	case ContextSnapshot:
-		snap := cloneContextSnapshot(x)
-		return func() ContextSnapshot { return snap }, false
-	case func() ContextSnapshot:
-		read = x
-	case *ui.Signal[ContextSnapshot]:
-		if x != nil {
-			read = x.Get
-		}
-	case *ui.Memo[ContextSnapshot]:
-		if x != nil {
-			read = x.Get
-		}
-	case *ui.Async[ContextSnapshot]:
-		if x != nil {
-			read = x.Get
-		}
+	read, dynamic := readers.CloneSource(v, cloneContextSnapshot)
+	if !dynamic {
+		return read, false
 	}
-	if read == nil {
-		return func() ContextSnapshot { return ContextSnapshot{} }, false
-	}
-	m := ui.NewMemoFunc(func() ContextSnapshot { return cloneContextSnapshot(read()) }, nil)
-	return m.Get, true
+	return ui.NewMemoFunc(read, nil).Get, true
 }
 
 func optCompaction(static ContextCompaction, fn func() ContextCompaction) (read func() ContextCompaction, dynamic bool) {

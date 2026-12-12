@@ -155,7 +155,8 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 		}
 	}
 
-	probe := attachDisabledProbe(root, true, func() bool { return readOpts().Disabled }, nil)
+	probe := paintutil.NewHostProbe(true, func() bool { return readOpts().Disabled }, nil)
+	probe.Attach(root)
 	tokens := probe.Tokens()
 
 	planFor := func(opts PageOptions, inheritedDis bool) tablecore.PaginationPlan {
@@ -219,7 +220,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 						},
 					},
 				)
-				prevBlocked := attachSelfReleaseGuard(prev, probe)
+				prevBlocked := mount.GuardSelfRelease(prev, probe)
 				prev.OnClick(func() {
 					if prevBlocked() {
 						return
@@ -247,7 +248,7 @@ func Pagination[V PageOptionsValue](o V) ui.Element {
 					},
 				},
 			)
-			nextBlocked := attachSelfReleaseGuard(next, probe)
+			nextBlocked := mount.GuardSelfRelease(next, probe)
 			next.OnClick(func() {
 				if nextBlocked() {
 					return
@@ -333,7 +334,8 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 		}
 	}
 
-	probe := attachDisabledProbe(root, true, func() bool { return readOpts().Disabled }, nil)
+	probe := paintutil.NewHostProbe(true, func() bool { return readOpts().Disabled }, nil)
+	probe.Attach(root)
 	tokens := probe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
@@ -736,7 +738,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 							}
 						})
 
-						blocked := attachSelfReleaseGuard(btn, probe)
+						blocked := mount.GuardSelfRelease(btn, probe)
 						btn.OnClick(func() {
 							if blocked() {
 								return
@@ -779,7 +781,7 @@ func pageNavArrowButton(
 	disabled func() bool,
 	dim func() bool,
 	reduced func() bool,
-	probe *disabledProbe,
+	probe *paintutil.HostProbe,
 	onClick func(),
 ) ui.Element {
 	btn := button.Button(label, button.Options{
@@ -811,7 +813,7 @@ func pageNavArrowButton(
 			return s.Of(attrs...)
 		}),
 	)
-	blocked := attachSelfReleaseGuard(btn, probe)
+	blocked := mount.GuardSelfRelease(btn, probe)
 	btn.OnClick(func() {
 		if blocked() || ui.Untrack(disabled) {
 			return
@@ -842,8 +844,7 @@ func StyleTreeRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Elem
 		return row
 	}
 	readSel, selDyn, initSel := readers.MemoBool(selected)
-	probe := attachDisabledProbe(row, false, nil, nil)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(row)
 
 	if selDyn {
 		row.Selected(readSel)

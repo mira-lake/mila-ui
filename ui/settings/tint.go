@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -128,22 +129,7 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		return tint
 	})
 
-	type tintOwnerIdentity struct {
-		sig *ui.Signal[theme.Tint]
-		gen uint64
-	}
-	var lastTintOwner *ui.Signal[theme.Tint]
-	var tintOwnerGen uint64
-	tintOwnerMemo := ui.NewMemo(func() tintOwnerIdentity {
-		sig := activeTintSig.Get()
-		if tintOwnerGen == 0 || sig != lastTintOwner {
-			lastTintOwner = sig
-			tintOwnerGen++
-		}
-		return tintOwnerIdentity{sig: sig, gen: tintOwnerGen}
-	})
-	readers.WatchSnapshot(tintOwnerMemo.Get, func(_, _ tintOwnerIdentity) {})
-	readResetOwner := func() any { return ui.Untrack(tintOwnerMemo.Get) }
+	readResetOwner := mount.OwnerGeneration(activeTintSig.Get)
 
 	effectiveDisMemo := ui.NewMemo(func() bool {
 		return readOwnDis() || activeTintSig.Get() == nil

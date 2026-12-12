@@ -191,15 +191,15 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readValSig, valDyn := resolveOptionReader(value, o.ValueFunc)
+	readValSig, valDyn := readers.Option(value, o.ValueFunc)
 	readValID := func() any {
 		if sig := readValSig(); sig != nil {
 			return sig
 		}
 		return nil
 	}
-	readModeRaw, _ := resolveOptionReader(o.Mode, o.ModeFunc)
-	readFirst, _ := resolveOptionReader(o.WeekStartsOn, o.WeekStartsOnFunc)
+	readModeRaw := readers.Value(o.Mode, o.ModeFunc)
+	readFirst := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
 
 	normMode := func() CalendarMode {
 		return CalendarMode(calendarcore.NormalizePickerMode(calendarcore.Mode(readModeRaw())))
@@ -241,7 +241,7 @@ func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateR
 	if (state == nil && o.StateFunc == nil) || (value == nil && o.ValueFunc == nil) {
 		return ui.Element{}
 	}
-	readValSig, valDyn := resolveOptionReader(value, o.ValueFunc)
+	readValSig, valDyn := readers.Option(value, o.ValueFunc)
 	readValID := func() any {
 		if sig := readValSig(); sig != nil {
 			return sig
@@ -325,33 +325,33 @@ func dateField(
 ) ui.Element {
 	c := ui.Current()
 
-	readState, _ := resolveOptionReader(state, o.StateFunc)
+	readState := readers.Value(state, o.StateFunc)
 	stateMemo := ui.NewMemo(readState)
 	valIDMemo := ui.NewMemo(readValID)
-	readLabel, labelDyn := resolveOptionReader(o.Label, o.LabelFunc)
-	readPlaceholder, _ := resolveOptionReader(o.Placeholder, o.PlaceholderFunc)
-	readMode, _ := resolveOptionReader(o.Mode, o.ModeFunc)
-	readConstraints, _ := resolveOptionReaderFunc(o.Constraints, o.ConstraintsFunc, nil)
-	readToday, _ := resolveOptionReader(o.Today, o.TodayFunc)
-	readWeekStartsOn, _ := resolveOptionReader(o.WeekStartsOn, o.WeekStartsOnFunc)
-	readOwnDis, ownDisDyn := resolveOptionReader(o.Disabled, o.DisabledFunc)
-	readReadOnly, _ := resolveOptionReader(o.ReadOnly, o.ReadOnlyFunc)
-	readClearable, _ := resolveOptionReader(o.Clearable, o.ClearableFunc)
-	readConfirm, confirmDyn := resolveOptionReader(o.Confirm, o.ConfirmFunc)
-	readShowToday, _ := resolveOptionReader(o.ShowToday, o.ShowTodayFunc)
-	readPresets, _ := resolveOptionReaderFunc(staticPresets, presetsFunc, nil)
-	readMonths, _ := resolveOptionReader(staticMonths, monthsFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readPlaceholder := readers.Value(o.Placeholder, o.PlaceholderFunc)
+	readMode := readers.Value(o.Mode, o.ModeFunc)
+	readConstraints := readers.Replacement(o.Constraints, o.ConstraintsFunc)
+	readToday := readers.Value(o.Today, o.TodayFunc)
+	readWeekStartsOn := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readClearable := readers.Value(o.Clearable, o.ClearableFunc)
+	readConfirm, confirmDyn := readers.Option(o.Confirm, o.ConfirmFunc)
+	readShowToday := readers.Value(o.ShowToday, o.ShowTodayFunc)
+	readPresets := readers.Replacement(staticPresets, presetsFunc)
+	readMonths := readers.Value(staticMonths, monthsFunc)
 
 	valueMemo := ui.NewMemoFunc(readValue, calendarValueEqual)
 
 	mount.BindReader(stateMemo, (*DateFieldState).dismiss)
 
 	var anchor ui.Element
-	var anchorProbe *disabledProbe
+	var anchorProbe *paintutil.HostProbe
 	var tokens ui.Reader[*theme.Tokens]
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	rootProbe := attachDisabledProbe(root, true, readers.False, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens = rootProbe.Tokens()
 
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
@@ -466,7 +466,8 @@ func dateField(
 				Role(ui.RolePopUpButton).
 				Style(dateFieldTriggerBase)
 
-			anchorProbe = attachDisabledProbe(anchor, true, ownOrMissingDis, nil)
+			anchorProbe = paintutil.NewHostProbe(true, ownOrMissingDis, nil)
+			anchorProbe.Attach(anchor)
 			tokens = anchorProbe.Tokens()
 			anchorReleaseBlocked := bindAnchorReleaseGuard(anchor)
 

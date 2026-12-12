@@ -70,7 +70,7 @@ func activeCardPanelHost(c *ui.Context) (cardPanelHost, bool) {
 
 func renderCardSubNav(
 	c *ui.Context,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	activeSigMemo *ui.Memo[*ui.Signal[string]],
 	itemsMemo *ui.Memo[[]SubNavItem],
@@ -214,7 +214,7 @@ func renderCardSubNav(
 			DisabledFunc:     ownDisabled.Get,
 			ReduceMotionFunc: reduced.Get,
 			OnSelect: func(next string) {
-				if probe.SyncDisabled() || hostDisabled.Peek() {
+				if probe.IsDisabledSync() || hostDisabled.Peek() {
 					return
 				}
 				activeSig := ui.Untrack(activeSigMemo.Get)

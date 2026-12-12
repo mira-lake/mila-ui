@@ -95,87 +95,15 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	})
 }
 
-// GuardSelfRelease returns a one-shot check for a blocked click. It tracks
-// primary-button press ownership,
-// secondary-button capture hijacks, off-element/cancelled releases, focus loss,
-// and synchronous ancestor disablement without modifying el.Disabled or
-// suppressing keyboard/assistive activation.
+// GuardSelfRelease checks the element's own disabled state as well as its
+// host. The returned function consumes a rejected release once.
 func GuardSelfRelease(el ui.Element, probe *paintutil.HostProbe) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
-	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	disSentinel := paintutil.DisabledProbe(el)
-	var armed, hadFocus, blocked bool
-	var blockSeq uint64
-	el.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp {
-			armed = false
-			hadFocus = false
-			blocked = false
-			blockSeq++
-		}
+	sentinel := paintutil.DisabledProbe(el)
+	guard := GuardPress(el, probe, nil, func() bool {
+		return paintutil.DisabledNow(el, sentinel)
 	})
-	el.OnKey(func(ui.KeyEvent) bool {
-		armed = false
-		hadFocus = false
-		blocked = false
-		blockSeq++
-		return false
-	})
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			blocked = false
-			blockSeq++
-			if ev.Button == 0 {
-				disabledNow := paintutil.DisabledNow(el, disSentinel) || probe.IsDisabledSync()
-				armed = !disabledNow
-				hadFocus = ui.Untrack(el.Focused)
-			} else {
-				// A secondary press takes capture. Invalidate any
-				// prior primary press ticket so a subsequent primary release cannot
-				// fire a synthetic click on this element.
-				armed = false
-				hadFocus = false
-			}
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				armed = false
-				hadFocus = false
-				return
-			}
-			wasArmed := armed
-			lostFocus := hadFocus && !ui.Untrack(el.Focused)
-			armed = false
-			hadFocus = false
-			disabledNow := paintutil.DisabledNow(el, disSentinel) || probe.IsDisabledSync()
-			if !wasArmed || lostFocus || disabledNow {
-				blocked = true
-				blockSeq++
-				seq := blockSeq
-				c.Post(func() {
-					if alive && blockSeq == seq {
-						blocked = false
-					}
-				})
-			} else {
-				blocked = false
-			}
-		case ui.PointerCancel:
-			armed = false
-			hadFocus = false
-			blocked = false
-			blockSeq++
-		}
-	})
-	return func() bool {
-		if blocked {
-			blocked = false
-			return true
-		}
-		return false
-	}
+	return guard.consumeBlocked
 }

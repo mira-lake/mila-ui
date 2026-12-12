@@ -287,3 +287,24 @@ func TestPaginationDeferredCallbacksRevalidateLiveState(t *testing.T) {
 		})
 	}
 }
+
+func TestPageNavPointerPressSurvivesUnrelatedKey(t *testing.T) {
+	var pages []int
+	h := testkit.New(t, func() {
+		table.PageNav(table.PageNavOptions{
+			Page: 3, PageCount: 5, ReduceMotion: true,
+			OnPageChange: func(next int) { pages = append(pages, next) },
+		})
+	}, testkit.WithSize(480, 140))
+	h.SetLocale("en")
+	h.Frame()
+	h.MustFocus("Next page")
+	p := h.MustAccessByRole(ui.RoleButton, "Next page").Bounds.Center()
+	h.Press(p, 0)
+	h.Key(0, ui.KeyF7)
+	h.Release(p)
+	h.Frame()
+	if !slices.Equal(pages, []int{4}) {
+		t.Fatalf("page requests = %v, want one request for page 4", pages)
+	}
+}

@@ -15,11 +15,6 @@ func peekBoolReader(r ui.Reader[bool]) bool {
 	return r.Peek()
 }
 
-type versionedGroups struct {
-	groups  []Group
-	version uint64
-}
-
 // cloneGroupsTopLevel clones the top-level Group slice, each group's Items
 // slice, and shallow Badge/IconBadge/Shortcut option structs so subsequent host
 // buffer reuse never corrupts built toolbar items, while keeping item.Children
@@ -53,45 +48,6 @@ func cloneGroupsTopLevel(groups []Group) []Group {
 		out[i] = cg
 	}
 	return out
-}
-
-func groupsSource[V ui.ListValue[Group]](v V) (read func() versionedGroups, dynamic bool) {
-	var ver uint64
-	wrap := func(raw []Group) versionedGroups {
-		ver++
-		return versionedGroups{groups: cloneGroupsTopLevel(raw), version: ver}
-	}
-	switch x := any(v).(type) {
-	case []Group:
-		snap := wrap(x)
-		return func() versionedGroups { return snap }, false
-	case func() []Group:
-		if x == nil {
-			return func() versionedGroups { return versionedGroups{} }, false
-		}
-		m := ui.NewMemoFunc(func() versionedGroups { return wrap(x()) }, nil)
-		return m.Get, true
-	case *ui.Signal[[]Group]:
-		if x == nil {
-			return func() versionedGroups { return versionedGroups{} }, false
-		}
-		m := ui.NewMemoFunc(func() versionedGroups { return wrap(x.Get()) }, nil)
-		return m.Get, true
-	case *ui.Memo[[]Group]:
-		if x == nil {
-			return func() versionedGroups { return versionedGroups{} }, false
-		}
-		m := ui.NewMemoFunc(func() versionedGroups { return wrap(x.Get()) }, nil)
-		return m.Get, true
-	case *ui.Async[[]Group]:
-		if x == nil {
-			return func() versionedGroups { return versionedGroups{} }, false
-		}
-		m := ui.NewMemoFunc(func() versionedGroups { return wrap(x.Get()) }, nil)
-		return m.Get, true
-	default:
-		return func() versionedGroups { return versionedGroups{} }, false
-	}
 }
 
 type sideClampState struct {

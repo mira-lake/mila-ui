@@ -134,7 +134,7 @@ type tagFaceColors struct {
 }
 
 func resolveTagTone(tok theme.Tokens, accent s.Color, tone Tone, custom s.Color) theme.Tone {
-	custom = resolveColorSeed(tok, custom)
+	custom = paintutil.Color(tok.Native, custom)
 	if custom.A != 0 {
 		return tok.ToneFromSeed(custom)
 	}
@@ -142,7 +142,7 @@ func resolveTagTone(tok theme.Tokens, accent s.Color, tone Tone, custom s.Color)
 	case TagBrand:
 		return tok.Accent.Brand
 	case TagProcessing:
-		accent = resolveColorSeed(tok, accent)
+		accent = paintutil.Color(tok.Native, accent)
 		if accent.A != 0 {
 			return tok.ToneFromSeed(accent)
 		}
@@ -159,7 +159,7 @@ func resolveTagTone(tok theme.Tokens, accent s.Color, tone Tone, custom s.Color)
 }
 
 func resolveTagColors(tok theme.Tokens, tone theme.Tone, toneKind Tone, custom s.Color, variant Variant, borderless bool) tagFaceColors {
-	custom = resolveColorSeed(tok, custom)
+	custom = paintutil.Color(tok.Native, custom)
 	colors := tagFaceColors{
 		bg: tone.Surface, fg: tone.Text, edge: tone.Border,
 		hoverBg: tone.SurfaceHover, pressBg: tone.SurfacePressed,
@@ -282,25 +282,21 @@ func tagRadius(tok theme.Tokens, pill bool) float32 {
 }
 
 type tagMetrics struct {
-	micro      bool
-	minH       float32
-	padY       float32
-	padStart   float32
-	padEnd     float32
-	fontSize   float32
-	fontWeight s.Weight
+	micro    bool
+	minH     float32
+	padY     float32
+	padStart float32
+	padEnd   float32
 }
 
-func resolveTagMetrics(tok theme.Tokens, sz Size, hasIcon, hasDot, closable bool) tagMetrics {
+func resolveTagMetrics(sz Size, leading, closable bool) tagMetrics {
 	m := tagMetrics{
-		micro:      sz == TagMicro,
-		minH:       tagHeight,
-		padStart:   tagPadX,
-		padEnd:     tagPadX,
-		fontSize:   tok.Typography.Caption,
-		fontWeight: s.Medium,
+		micro:    sz == TagMicro,
+		minH:     tagHeight,
+		padStart: tagPadX,
+		padEnd:   tagPadX,
 	}
-	if hasIcon || hasDot {
+	if leading {
 		m.padStart = tagIconPad
 	}
 	if closable {
@@ -311,8 +307,6 @@ func resolveTagMetrics(tok theme.Tokens, sz Size, hasIcon, hasDot, closable bool
 		m.padY = 1
 		m.padStart = 5
 		m.padEnd = 5
-		m.fontSize = tok.Typography.Micro
-		m.fontWeight = s.Regular
 		if closable {
 			m.padEnd = 2
 		}
@@ -483,22 +477,76 @@ func tagLeadingIcon(
 	}
 }
 
-func tagLeadingDot(tokens ui.Reader[*theme.Tokens], readDotColor func(tok theme.Tokens) s.Color) {
-	ui.Box().
-		Style(
-			s.Size(6, 6),
-			s.NoShrink(true),
-			s.Radius(theme.RadiusPill),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.Background(readDotColor(*tok)),
-					s.Disabled(s.Background(tok.Disabled.Icon)),
-				)
-			}),
-		).
-		AccessHidden(true).
-		DimDisabled(false)
+func tagHost(el ui.Element, interactive bool) (ui.Reader[*theme.Tokens], *paintutil.HostProbe) {
+	if !interactive {
+		return paintutil.ObserveTheme(el), nil
+	}
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.Attach(el)
+	return probe.Tokens(), probe
+}
+
+func bindTagFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
+	tokens.Peek().ConfigureFocusRing(el, false)
+	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
+		if el.Valid() && next != nil {
+			next.ConfigureFocusRing(el, false)
+		}
+	})
+}
+
+func tagLeadingDot(tokens ui.Reader[*theme.Tokens], dynamic bool, showDot func() bool, readDotColor func(theme.Tokens) s.Color) {
+	render := func() {
+		ui.Box().
+			Style(
+				s.Size(6, 6),
+				s.NoShrink(true),
+				s.Radius(theme.RadiusPill),
+				s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(
+						s.Background(readDotColor(*tok)),
+						s.Disabled(s.Background(tok.Disabled.Icon)),
+					)
+				}),
+			).
+			AccessHidden(true).
+			DimDisabled(false)
+	}
+	if dynamic {
+		ui.Show(ui.NewMemo(showDot), render)
+	} else if showDot() {
+		render()
+	}
+}
+
+func tagText(tokens ui.Reader[*theme.Tokens], readSize func() Size, readMono func() bool, readLabel func() string, labelDyn bool, initLabel string) ui.Element {
+	textStyle := s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		size, weight := tok.Typography.Caption, s.Medium
+		if readSize() == TagMicro {
+			size, weight = tok.Typography.Micro, s.Regular
+		}
+		var fontAttr s.Attr
+		if readMono() {
+			fontAttr = s.Font(tok.Typography.MonoFont)
+		}
+		return s.Of(
+			s.FontSize(size),
+			s.FontWeight(weight),
+			s.LineHeight(1.33),
+			s.MinWidth(0),
+			s.NoWrap(true),
+			s.MaxLines(1),
+			s.Ellipsis("…"),
+			s.Shrink(1),
+			fontAttr,
+		)
+	})
+	if labelDyn {
+		return ui.Text(readLabel).Style(textStyle)
+	}
+	return ui.Text(initLabel).Style(textStyle)
 }
 
 // Tag renders a compact metadata chip. Set OnClose to add a keyboard-accessible
@@ -507,6 +555,10 @@ func tagLeadingDot(tokens ui.Reader[*theme.Tokens], readDotColor func(tok theme.
 func Tag[S ui.StringValue](label S, o Options) ui.Element {
 	c := ui.Current()
 	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	return mountTag(c, readLabel, labelDyn, initLabel, o)
+}
+
+func mountTag(c *ui.Context, readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
@@ -528,8 +580,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 	} else if initDis {
 		row.Disabled(true)
 	}
-	probe := attachHostProbe(row, true)
-	tokens := probe.Tokens()
+	tokens, probe := tagHost(row, o.OnClose != nil)
 
 	showDot := func() bool {
 		return readDot() && readIcon() == nil && !readSpin()
@@ -538,7 +589,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 	resolveColors := func(tok theme.Tokens) (theme.Tone, tagFaceColors, tagFaceColors, Variant) {
 		tk := readTone()
 		vr := readVariant()
-		custom := resolveColorSeed(tok, readColor())
+		custom := paintutil.Color(tok.Native, readColor())
 		bl := readBorderless()
 		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
 		colors := resolveTagColors(tok, tone, tk, custom, vr, bl)
@@ -550,9 +601,8 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 		tok := *tokens.Get()
 		_, colors, disColors, _ := resolveColors(tok)
 		pill := readPill()
-		hasIcon := readIcon() != nil
-		hasDot := !hasIcon && showDot()
-		m := resolveTagMetrics(tok, readSize(), hasIcon, hasDot, o.OnClose != nil)
+		leading := readIcon() != nil || showDot()
+		m := resolveTagMetrics(readSize(), leading, o.OnClose != nil)
 		radius := tagRadius(tok, pill)
 		var clipAttr s.Attr
 		if pill && o.OnClose == nil {
@@ -600,51 +650,15 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 				spinStaticFalse,
 			)
 
-			if iconDyn || spinDyn || o.DotFunc != nil {
-				hasDotMemo := ui.NewMemo(showDot)
-				ui.Show(hasDotMemo, func() {
-					tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
-						tone, colors, _, vr := resolveColors(tok)
-						if vr == Solid {
-							return colors.fg
-						}
-						return tone.Mark
-					})
-				})
-			} else if o.Dot && initIcon == nil && !initSpin {
-				tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
-					tone, colors, _, vr := resolveColors(tok)
-					if vr == Solid {
-						return colors.fg
-					}
-					return tone.Mark
-				})
-			}
-
-			textStyle := s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				m := resolveTagMetrics(tok, readSize(), readIcon() != nil, showDot(), o.OnClose != nil)
-				var fontAttr s.Attr
-				if readMono() {
-					fontAttr = s.Font(tok.Typography.MonoFont)
+			tagLeadingDot(tokens, iconDyn || spinDyn || o.DotFunc != nil, showDot, func(tok theme.Tokens) s.Color {
+				tone, colors, _, vr := resolveColors(tok)
+				if vr == Solid {
+					return colors.fg
 				}
-				return s.Of(
-					s.FontSize(m.fontSize),
-					s.FontWeight(m.fontWeight),
-					s.LineHeight(1.33),
-					s.MinWidth(0),
-					s.NoWrap(true),
-					s.MaxLines(1),
-					s.Ellipsis("…"),
-					s.Shrink(1),
-					fontAttr,
-				)
+				return tone.Mark
 			})
-			if labelDyn {
-				ui.Text(readLabel).Style(textStyle)
-			} else {
-				ui.Text(initLabel).Style(textStyle)
-			}
+
+			tagText(tokens, readSize, readMono, readLabel, labelDyn, initLabel)
 		}
 
 		if o.OnClose != nil {
@@ -660,7 +674,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 				closeBtn.Disabled(true)
 			}
 			closeGuard := mount.GuardRelease(closeBtn, func() bool {
-				return ui.Untrack(readDisabled) || probe.DisabledPeek()
+				return ui.Untrack(readDisabled) || probe.IsDisabledSync()
 			})
 
 			resolveCloseLabel := func() string {
@@ -675,13 +689,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 				closeBtn.Label(initCloseLabel).Tooltip(initCloseLabel)
 			}
 
-			initTok := tokens.Peek()
-			initTok.ConfigureFocusRing(closeBtn, false)
-			ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
-				if closeBtn.Valid() && next != nil {
-					next.ConfigureFocusRing(closeBtn, false)
-				}
-			})
+			bindTagFocusRing(closeBtn, tokens)
 
 			closeBtn.Style(s.Dynamic(func() s.Attr {
 				tok := *tokens.Get()
@@ -744,6 +752,10 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element {
 	c := ui.Current()
 	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	return mountLinkTag(c, url, readLabel, labelDyn, initLabel, o)
+}
+
+func mountLinkTag(c *ui.Context, url string, readLabel func() string, labelDyn bool, initLabel string, o LinkTagOptions) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
@@ -756,8 +768,7 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 	box := ui.Row().
 		Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Stretch)).
 		DimDisabled(false)
-	probe := attachHostProbe(box, true)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(box)
 	dirReader := mount.WatchDirection(c, box)
 
 	alive := true
@@ -767,7 +778,7 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 	resolveLinkColors := func(tok theme.Tokens) (tagFaceColors, tagFaceColors) {
 		tk := readTone()
 		vr := readVariant()
-		custom := resolveColorSeed(tok, readColor())
+		custom := paintutil.Color(tok.Native, readColor())
 		bl := readBorderless()
 		tone := resolveTagTone(tok, tok.AccentSeed(), tk, custom)
 		colors := resolveTagColors(tok, tone, tk, custom, vr, bl)
@@ -837,13 +848,7 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 			return false
 		})
 
-		initTok := tokens.Peek()
-		initTok.ConfigureFocusRing(link, false)
-		ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
-			if link.Valid() && next != nil {
-				next.ConfigureFocusRing(link, false)
-			}
-		})
+		bindTagFocusRing(link, tokens)
 
 		if extDyn {
 			link.Description(func() string {
@@ -978,6 +983,10 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 // Passing a nil or read-only ui.Reader[bool] renders disabled safely without panicking.
 func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options) ui.Element {
 	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	return mountCheckableTag(checked, readLabel, labelDyn, initLabel, o)
+}
+
+func mountCheckableTag(checked ui.Reader[bool], readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
 	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
 	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
 	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
@@ -998,7 +1007,6 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 		readChecked = checked.Get
 	}
 
-	var probe *hostProbe
 	var guard *mount.ReleaseGuard
 	unavailable := readers.Func[bool](func() bool {
 		if !writable || readDisabled() {
@@ -1024,21 +1032,14 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 		cb.Disabled(true)
 	}
 
-	probe = attachHostProbe(cb, true)
-	tokens := probe.Tokens()
+	tokens, probe := tagHost(cb, writable)
 	if writable {
 		guard = mount.GuardRelease(cb, func() bool {
-			return ui.Untrack(readDisabled) || probe.DisabledPeek()
+			return ui.Untrack(readDisabled) || probe.IsDisabledSync()
 		})
 	}
 
-	initTok := tokens.Peek()
-	initTok.ConfigureFocusRing(cb, false)
-	ui.Watch(tokens.Get, func(next, _ *theme.Tokens) {
-		if cb.Valid() && next != nil {
-			next.ConfigureFocusRing(cb, false)
-		}
-	})
+	bindTagFocusRing(cb, tokens)
 
 	showDot := func() bool {
 		return readDot() && readIcon() == nil && !readSpin()
@@ -1047,7 +1048,7 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 	resolveCheckColors := func(tok theme.Tokens, on bool) (theme.Tone, tagFaceColors, tagFaceColors, s.Color, Variant) {
 		tk := readTone()
 		vr := readVariant()
-		custom := resolveColorSeed(tok, readColor())
+		custom := paintutil.Color(tok.Native, readColor())
 		bl := readBorderless()
 		activeTone := tk
 		if activeTone == TagNeutral && custom.A == 0 {
@@ -1101,9 +1102,8 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 		on := readChecked()
 		_, colors, disColors, hoverFg, _ := resolveCheckColors(tok, on)
 		pill := readPill()
-		hasIcon := readIcon() != nil
-		hasDot := !hasIcon && showDot()
-		m := resolveTagMetrics(tok, readSize(), hasIcon, hasDot, false)
+		leading := readIcon() != nil || showDot()
+		m := resolveTagMetrics(readSize(), leading, false)
 		radius := tagRadius(tok, pill)
 		red := reduced.Get()
 
@@ -1162,53 +1162,16 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 			spinStaticFalse,
 		)
 
-		if iconDyn || spinDyn || o.DotFunc != nil {
-			hasDotMemo := ui.NewMemo(showDot)
-			ui.Show(hasDotMemo, func() {
-				tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
-					on := readChecked()
-					tone, colors, _, _, vr := resolveCheckColors(tok, on)
-					if on && vr == Solid {
-						return colors.fg
-					}
-					return tone.Mark
-				})
-			})
-		} else if o.Dot && initIcon == nil && !initSpin {
-			tagLeadingDot(tokens, func(tok theme.Tokens) s.Color {
-				on := readChecked()
-				tone, colors, _, _, vr := resolveCheckColors(tok, on)
-				if on && vr == Solid {
-					return colors.fg
-				}
-				return tone.Mark
-			})
-		}
-
-		textStyle := s.Dynamic(func() s.Attr {
-			tok := *tokens.Get()
-			m := resolveTagMetrics(tok, readSize(), readIcon() != nil, showDot(), false)
-			var fontAttr s.Attr
-			if readMono() {
-				fontAttr = s.Font(tok.Typography.MonoFont)
+		tagLeadingDot(tokens, iconDyn || spinDyn || o.DotFunc != nil, showDot, func(tok theme.Tokens) s.Color {
+			on := readChecked()
+			tone, colors, _, _, vr := resolveCheckColors(tok, on)
+			if on && vr == Solid {
+				return colors.fg
 			}
-			return s.Of(
-				s.FontSize(m.fontSize),
-				s.FontWeight(m.fontWeight),
-				s.LineHeight(1.33),
-				s.MinWidth(0),
-				s.NoWrap(true),
-				s.MaxLines(1),
-				s.Ellipsis("…"),
-				s.Shrink(1),
-				fontAttr,
-			)
+			return tone.Mark
 		})
-		if labelDyn {
-			ui.Text(readLabel).Style(textStyle).AccessHidden(true)
-		} else {
-			ui.Text(initLabel).Style(textStyle).AccessHidden(true)
-		}
+
+		tagText(tokens, readSize, readMono, readLabel, labelDyn, initLabel).AccessHidden(true)
 	})
 	return cb
 }

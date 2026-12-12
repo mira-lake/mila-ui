@@ -138,72 +138,23 @@ func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
 func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, K] {
 	c := ui.Current()
 	readItems, itemsDyn, initItems := readers.InitialList[T](items)
-
-	// Sanitize columns and optional TableLayout without mutating or aliasing
-	// caller maps/slices so subsequent in-place caller edits + Notify are seen.
-	var sanitizedLayout *ui.Signal[ui.TableLayout]
-	var lastSanitized ui.TableLayout
-	var sanitized []ui.TableColumn
-	if o.Layout != nil {
-		initial := tablecolumns.CloneLayout(o.Layout.Peek())
-		sanitized = tablecolumns.Sanitize(&initial, columns)
-		lastSanitized = tablecolumns.CloneLayout(initial)
-		sanitizedLayout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
-	} else {
-		sanitized = tablecolumns.Sanitize(nil, columns)
-	}
-
-	hasSort := o.Sort != nil || o.SortBy != nil
-	readHideSort, hideSortDyn, initHideSort := readers.InitialBool(o.HideSortColumnSurface, o.HideSortColumnSurfaceFunc)
-	readSubtle, subtleDyn, initSubtle := readers.InitialBool(o.SubtleSelection, o.SubtleSelectionFunc)
+	p := prepareTable(columns, o)
+	readSubtle, _, initSubtle := readers.InitialBool(o.SubtleSelection, o.SubtleSelectionFunc)
 	readReduce, _, _ := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-
-	isSortedCol := func(colID string) bool {
-		if !hasSort || colID == "" {
-			return false
-		}
-		if o.SortBy != nil {
-			orders := o.SortBy.Get()
-			if len(orders) > 0 {
-				return orders[0].Column == colID
-			}
-			return false
-		}
-		if o.Sort != nil {
-			return o.Sort.Get().Column == colID
-		}
-		return false
-	}
-
-	showSortSurface := hasSort && (hideSortDyn || !initHideSort)
 
 	// Per-table shared entrance clock for ValueBarCell and ValueBarEntranceProgress.
 	tableClock := &tableEntranceClock{createdAt: c.Now()}
 
 	var tbl *ui.TableElement[T, K]
-	var tokens ui.Reader[*theme.Tokens] = theme.TokensOf()
+	p.tokens = theme.TokensOf()
 
 	wrappedCell := func(item T, col int) {
-		if showSortSurface && col >= 0 && col < len(sanitized) {
-			colID := tableColumnID(&sanitized[col])
+		if p.tint != nil && col >= 0 && col < len(p.columns) {
+			id := tableColumnID(&p.columns[col])
 			rowKey := key(item)
-			motion.TableCellSurface(
-				func() bool {
-					if readHideSort() {
-						return false
-					}
-					return isSortedCol(colID)
-				},
-				func() bool {
-					if tbl == nil {
-						return false
-					}
-					return tbl.CellSelected(rowKey, col)
-				},
-				func() s.Color {
-					return tokens.Get().Surface.Base
-				},
-			)
+			p.cellSurface(id, func() bool {
+				return tbl != nil && tbl.CellSelected(rowKey, col)
+			})
 		}
 		if cell == nil {
 			return
@@ -214,13 +165,12 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 	}
 
 	if itemsDyn {
-		tbl = ui.Table(readItems, key, sanitized, wrappedCell)
+		tbl = ui.Table(readItems, key, p.columns, wrappedCell)
 	} else {
-		tbl = ui.Table(initItems, key, sanitized, wrappedCell)
+		tbl = ui.Table(initItems, key, p.columns, wrappedCell)
 	}
 
-	probe := attachDisabledProbe(tbl.Element, false, nil, nil)
-	tokens = probe.Tokens()
+	p.tokens = paintutil.ObserveTheme(tbl.Element)
 
 	if o.Sort != nil {
 		tbl.Sort(o.Sort)
@@ -228,35 +178,9 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 	if o.SortBy != nil {
 		tbl.SortBy(o.SortBy)
 	}
-	if sanitizedLayout != nil {
-		tbl.Columns(sanitizedLayout)
-		// Two-way sync between caller o.Layout and sanitizedLayout using cloned
-		// independent snapshots and nil watch equality so in-place caller edits
-		// to Widths/Order followed by Notify are never swallowed by aliasing.
-		syncing := false
-		ui.WatchFunc(o.Layout.Get, func(next, _ ui.TableLayout) {
-			if syncing {
-				return
-			}
-			clean := tablecolumns.CloneLayout(next)
-			tablecolumns.Sanitize(&clean, sanitized)
-			if !lastSanitized.Equal(clean) {
-				lastSanitized = tablecolumns.CloneLayout(clean)
-				syncing = true
-				sanitizedLayout.Set(clean)
-				syncing = false
-			}
-		}, nil)
-		ui.WatchFunc(sanitizedLayout.Get, func(next, _ ui.TableLayout) {
-			if syncing || next.Equal(lastSanitized) {
-				return
-			}
-			clean := tablecolumns.CloneLayout(next)
-			lastSanitized = tablecolumns.CloneLayout(clean)
-			syncing = true
-			o.Layout.Set(clean)
-			syncing = false
-		}, nil)
+	if p.layout != nil {
+		tbl.Columns(p.layout)
+		p.syncLayout(o.Layout)
 	}
 
 	if o.ReduceMotionFunc == nil {
@@ -270,85 +194,174 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			return readReduce() || sys
 		})
 	}
-	motion.ApplyTableRowSurface(tbl, func() s.Color { return tokens.Get().Surface.Canvas })
+	motion.ApplyTableRowSurface(tbl, func() s.Color { return p.tokens.Get().Surface.Canvas })
 
 	if !o.CellSelect {
-		// Apply initial subtle/native selection synchronously before the first
-		// layout pass materializes rows, and keep it synchronized with live
-		// theme or SubtleSelectionFunc changes.
-		ApplySelectionStyle(tbl.Rows, *tokens.Peek(), initSubtle)
-		type selKey struct {
-			subtle  bool
-			mode    theme.AppearanceMode
-			hc      bool
-			surface s.Color
-			text    s.Color
-			border  s.Color
-		}
-		first := true
-		readers.WatchSnapshot(func() selKey {
-			tok := tokens.Get()
-			sub := readSubtle()
-			if !sub {
-				return selKey{subtle: false}
-			}
-			return selKey{
-				subtle:  true,
-				mode:    tok.Mode,
-				hc:      tok.HighContrast,
-				surface: tok.Selection.Surface,
-				text:    tok.Selection.Text,
-				border:  tok.Selection.Border,
-			}
-		}, func(next, _ selKey) {
-			if first {
-				first = false
-				return
-			}
-			ApplySelectionStyle(tbl.Rows, *tokens.Peek(), next.subtle)
+		watchSelectionStyle(p.tokens, readSubtle, initSubtle, func(subtle bool) {
+			ApplySelectionStyle(tbl.Rows, *p.tokens.Peek(), subtle)
 		})
-	} else {
-		_ = subtleDyn
 	}
+	tbl.HeaderCell(p.headerCell(c, tbl.Element, o))
+	var isEmpty func() bool
+	if itemsDyn {
+		isEmpty = func() bool { return len(readItems()) == 0 }
+	}
+	p.style(tbl.Element, tbl.Rows.Element, o, isEmpty, len(initItems) == 0)
+	return tbl
+}
+
+// tablePresentation shares column state and theme reads between headers and
+// virtualized cells. Only the native table needs the row and key types.
+type tablePresentation struct {
+	columns []ui.TableColumn
+	layout  *ui.Signal[ui.TableLayout]
+	tint    func(string) bool
+	tokens  ui.Reader[*theme.Tokens]
+}
+
+func prepareTable(columns []ui.TableColumn, o Options) *tablePresentation {
+	p := &tablePresentation{}
+	if o.Layout != nil {
+		initial := tablecolumns.CloneLayout(o.Layout.Peek())
+		p.columns = tablecolumns.Sanitize(&initial, columns)
+		p.layout = ui.NewSignalFunc(initial, ui.TableLayout.Equal).OwnedWrite()
+	} else {
+		p.columns = tablecolumns.Sanitize(nil, columns)
+	}
+
+	readHideSort, dynamic, hidden := readers.InitialBool(o.HideSortColumnSurface, o.HideSortColumnSurfaceFunc)
+	sort, sortBy := o.Sort, o.SortBy
+	if (sort != nil || sortBy != nil) && (dynamic || !hidden) {
+		p.tint = func(id string) bool {
+			if readHideSort() || id == "" {
+				return false
+			}
+			if sortBy != nil {
+				orders := sortBy.Get()
+				return len(orders) > 0 && orders[0].Column == id
+			}
+			return sort.Get().Column == id
+		}
+	}
+	return p
+}
+
+func (p *tablePresentation) cellSurface(id string, selected func() bool) {
+	motion.TableCellSurface(
+		func() bool { return p.tint(id) },
+		selected,
+		func() s.Color { return p.tokens.Get().Surface.Base },
+	)
+}
+
+func (p *tablePresentation) syncLayout(source *ui.Signal[ui.TableLayout]) {
+	lastSanitized := tablecolumns.CloneLayout(p.layout.Peek())
+	// Keep independent snapshots so edits to Widths or Order followed by
+	// Notify are visible even when the caller reuses the map or slice.
+	syncing := false
+	ui.WatchFunc(source.Get, func(next, _ ui.TableLayout) {
+		if syncing {
+			return
+		}
+		clean := tablecolumns.CloneLayout(next)
+		tablecolumns.Sanitize(&clean, p.columns)
+		if !lastSanitized.Equal(clean) {
+			lastSanitized = tablecolumns.CloneLayout(clean)
+			syncing = true
+			p.layout.Set(clean)
+			syncing = false
+		}
+	}, nil)
+	ui.WatchFunc(p.layout.Get, func(next, _ ui.TableLayout) {
+		if syncing || next.Equal(lastSanitized) {
+			return
+		}
+		clean := tablecolumns.CloneLayout(next)
+		lastSanitized = tablecolumns.CloneLayout(clean)
+		syncing = true
+		source.Set(clean)
+		syncing = false
+	}, nil)
+}
+
+func watchSelectionStyle(tokens ui.Reader[*theme.Tokens], readSubtle func() bool, initSubtle bool, apply func(bool)) {
+	// Apply initial subtle/native selection synchronously before the first
+	// layout pass materializes rows, and keep it synchronized with live
+	// theme or SubtleSelectionFunc changes.
+	apply(initSubtle)
+	type selKey struct {
+		subtle  bool
+		mode    theme.AppearanceMode
+		hc      bool
+		surface s.Color
+		text    s.Color
+		border  s.Color
+	}
+	first := true
+	readers.WatchSnapshot(func() selKey {
+		tok := tokens.Get()
+		sub := readSubtle()
+		if !sub {
+			return selKey{subtle: false}
+		}
+		return selKey{
+			subtle:  true,
+			mode:    tok.Mode,
+			hc:      tok.HighContrast,
+			surface: tok.Selection.Surface,
+			text:    tok.Selection.Text,
+			border:  tok.Selection.Border,
+		}
+	}, func(next, _ selKey) {
+		if first {
+			first = false
+			return
+		}
+		apply(next.subtle)
+	})
+}
+
+func (p *tablePresentation) headerCell(c *ui.Context, table ui.Element, o Options) func(ui.Element, int) {
+	hasSort := o.Sort != nil || o.SortBy != nil
+	custom, cellSelect := o.HeaderCell, o.CellSelect
 
 	// Share one last-displayed-column calculation and one RTL direction watcher
 	// across all header cells so theme switches and single-column width edits
 	// stay O(1) per cell and never recompute column order per header.
-	firstByID := make(map[string]int, len(sanitized))
-	for i := range sanitized {
-		id := tableColumnID(&sanitized[i])
+	firstByID := make(map[string]int, len(p.columns))
+	for i := range p.columns {
+		id := tableColumnID(&p.columns[i])
 		if _, exists := firstByID[id]; !exists {
 			firstByID[id] = i
 		}
 	}
-	staticLastCol := lastDisplayedColumn(nil, sanitized, firstByID)
-	var lastColMemo ui.Reader[int]
-	if sanitizedLayout != nil {
+	staticLastCol := lastDisplayedColumn(nil, p.columns, firstByID)
+	var lastColMemo *ui.Memo[int]
+	if p.layout != nil {
 		orderMemo := ui.NewMemoFunc(func() []string {
-			return sanitizedLayout.Get().Order
+			return p.layout.Get().Order
 		}, slices.Equal)
 		lastColMemo = ui.NewMemo(func() int {
-			return lastDisplayedColumn(orderMemo.Get(), sanitized, firstByID)
+			return lastDisplayedColumn(orderMemo.Get(), p.columns, firstByID)
 		})
 	}
-	rtlReader := mount.WatchRTL(c, tbl.Element)
+	rtlReader := mount.WatchRTL(c, table)
 
-	tbl.HeaderCell(func(el ui.Element, col int) {
-		if o.HeaderCell != nil {
-			o.HeaderCell(el, col)
+	return func(el ui.Element, col int) {
+		if custom != nil {
+			custom(el, col)
 		}
-		if col < 0 || col >= len(sanitized) {
+		if col < 0 || col >= len(p.columns) {
 			return
 		}
-		colSpec := &sanitized[col]
+		colSpec := &p.columns[col]
 		colID := tableColumnID(colSpec)
-		hoverable := tableHeaderHoverable(hasSort, o.CellSelect, colSpec)
+		hoverable := tableHeaderHoverable(hasSort, cellSelect, colSpec)
 
-		if showSortSurface {
+		if p.tint != nil {
 			el.Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				sorted := !readHideSort() && isSortedCol(colID)
-				if !sorted {
+				tok := p.tokens.Get()
+				if !p.tint(colID) {
 					return s.Attr{}
 				}
 				if hoverable {
@@ -375,11 +388,11 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			if col != lastCol {
 				return false
 			}
-			if sanitizedLayout != nil {
-				l := sanitizedLayout.Get()
+			if p.layout != nil {
+				l := p.layout.Get()
 				layPtr = &l
 			}
-			return tablecolumns.HasResizeGrip(layPtr, sanitized, col, lastCol)
+			return tablecolumns.HasResizeGrip(layPtr, p.columns, col, lastCol)
 		})
 
 		el.Children(func() {
@@ -405,7 +418,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 						if !maskAlive {
 							return false
 						}
-						nextOver := pointInHeaderGrip(x-r.X, r.W, paintutil.NativeSpace(tokens.Peek(), 2), rtlReader.Peek())
+						nextOver := pointInHeaderGrip(x-r.X, r.W, paintutil.NativeSpace(p.tokens.Peek(), 2), rtlReader.Peek())
 						if nextOver != overGrip {
 							overGrip = nextOver
 							if !overPosted {
@@ -432,10 +445,10 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 						s.Bottom(s.Percent(20)),
 						s.Width(1.5),
 						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
+							tok := p.tokens.Get()
 							over := overGripSig.Get()
 							restFill := tok.Surface.Canvas
-							if showSortSurface && !readHideSort() && isSortedCol(colID) {
+							if p.tint != nil && p.tint(colID) {
 								restFill = tok.Surface.Base
 							}
 							hoverFill := theme.Composite(tok.Surface.Hover, tok.Surface.Canvas)
@@ -463,40 +476,23 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 					DimDisabled(false)
 			})
 		})
-	})
+	}
+}
 
+func (p *tablePresentation) style(table, rows ui.Element, o Options, isEmpty func() bool, initiallyEmpty bool) {
 	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 	if o.Borderless {
-		if labelDyn {
-			applyBorderlessStyleWithTokens(tbl.Element, tokens, readLabel, true, initLabel)
-		} else {
-			applyBorderlessStyleWithTokens(tbl.Element, tokens, nil, false, initLabel)
-		}
+		applyBorderlessStyleWithTokens(table, p.tokens, readLabel, labelDyn, initLabel)
 	} else {
-		if labelDyn {
-			applyStyleWithTokens(tbl.Element, tbl.Rows.Element, tokens, readLabel, true, initLabel)
-		} else {
-			applyStyleWithTokens(tbl.Element, tbl.Rows.Element, tokens, nil, false, initLabel)
-		}
+		applyStyleWithTokens(table, rows, p.tokens, readLabel, labelDyn, initLabel)
 	}
 
 	readEmpty, emptyDyn, initEmpty := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
-	if itemsDyn {
-		isEmpty := ui.NewMemo(func() bool { return len(readItems()) == 0 })
-		if emptyDyn {
-			emptyStateWithTokens(tbl.Element, tokens, isEmpty, readEmpty, true, initEmpty)
-		} else {
-			emptyStateWithTokens(tbl.Element, tokens, isEmpty, nil, false, initEmpty)
-		}
-	} else if len(initItems) == 0 {
-		if emptyDyn {
-			emptyStateWithTokens(tbl.Element, tokens, true, readEmpty, true, initEmpty)
-		} else {
-			emptyStateWithTokens(tbl.Element, tokens, true, nil, false, initEmpty)
-		}
+	if isEmpty != nil {
+		emptyStateWithTokens(table, p.tokens, ui.NewMemo(isEmpty), readEmpty, emptyDyn, initEmpty)
+	} else if initiallyEmpty {
+		emptyStateWithTokens(table, p.tokens, true, readEmpty, emptyDyn, initEmpty)
 	}
-
-	return tbl
 }
 
 // ApplySelectionStyle configures selected-row colors and OLED inset borders on
@@ -533,11 +529,11 @@ func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, mess
 	}
 	readShow, showDyn, initShow := readers.MemoBool(show)
 	readMsg, msgDyn, initMsg := readers.MemoString(message)
-	probe := attachDisabledProbe(table, false, nil, nil)
+	tokens := paintutil.ObserveTheme(table)
 	if showDyn {
-		emptyStateWithTokens(table, probe.Tokens(), readShow, readMsg, msgDyn, initMsg)
+		emptyStateWithTokens(table, tokens, readShow, readMsg, msgDyn, initMsg)
 	} else if initShow {
-		emptyStateWithTokens(table, probe.Tokens(), true, readMsg, msgDyn, initMsg)
+		emptyStateWithTokens(table, tokens, true, readMsg, msgDyn, initMsg)
 	}
 	return table
 }
@@ -582,8 +578,8 @@ func ApplyStyle[S ui.StringValue](table ui.Element, label S) ui.Element {
 		return table
 	}
 	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	probe := attachDisabledProbe(table, false, nil, nil)
-	return applyStyleWithTokens(table, table, probe.Tokens(), readLabel, labelDyn, initLabel)
+	tokens := paintutil.ObserveTheme(table)
+	return applyStyleWithTokens(table, table, tokens, readLabel, labelDyn, initLabel)
 }
 
 func applyStyleWithTokens(table, focusTarget ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {
@@ -631,8 +627,8 @@ func ApplyBorderlessStyle[S ui.StringValue](table ui.Element, label S) ui.Elemen
 		return table
 	}
 	readLabel, labelDyn, initLabel := readers.MemoString(label)
-	probe := attachDisabledProbe(table, false, nil, nil)
-	return applyBorderlessStyleWithTokens(table, probe.Tokens(), readLabel, labelDyn, initLabel)
+	tokens := paintutil.ObserveTheme(table)
+	return applyBorderlessStyleWithTokens(table, tokens, readLabel, labelDyn, initLabel)
 }
 
 func applyBorderlessStyleWithTokens(table ui.Element, tokens ui.Reader[*theme.Tokens], readLabel func() string, labelDyn bool, initLabel string) ui.Element {

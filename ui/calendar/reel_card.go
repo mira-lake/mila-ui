@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -70,7 +71,7 @@ type reelCardCtrl struct {
 	stateMemo    ui.Reader[*DateReelState]
 	valSigRead   func() *ui.Signal[time.Time]
 	sessionSig   *ui.Signal[uint64]
-	probe        *disabledProbe
+	probe        *paintutil.HostProbe
 	popupAction  func() bool
 	popupCommit  func() bool
 	onConfirm    func(time.Time)
@@ -100,33 +101,33 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		return localState
 	}
 
-	readStateRaw, _ := resolveOptionReader(state, o.StateFunc)
+	readStateRaw := readers.Value(state, o.StateFunc)
 	stateMemo := ui.NewMemo(func() *DateReelState {
 		if st := readStateRaw(); st != nil {
 			return st
 		}
 		return fallbackState()
 	})
-	readValSig, _ := resolveOptionReader(value, o.ValueFunc)
-	readTitle, _ := resolveOptionReader(o.Title, o.TitleFunc)
-	readLabel, _ := resolveOptionReader(o.Label, o.LabelFunc)
-	readConfirmLabel, _ := resolveOptionReader(o.ConfirmLabel, o.ConfirmLabelFunc)
-	readCancelLabel, _ := resolveOptionReader(o.CancelLabel, o.CancelLabelFunc)
-	readLayout, _ := resolveOptionReader(o.Layout, o.LayoutFunc)
-	readClock, _ := resolveOptionReader(o.Clock, o.ClockFunc)
-	readMinuteStep, _ := resolveOptionReader(o.MinuteStep, o.MinuteStepFunc)
-	readConstraints, _ := resolveOptionReaderFunc(o.Constraints, o.ConstraintsFunc, nil)
-	readToday, _ := resolveOptionReader(o.Today, o.TodayFunc)
-	readPresets, _ := resolveOptionReaderFunc(o.Presets, o.PresetsFunc, nil)
-	readAccent, _ := resolveOptionReader(o.Accent, o.AccentFunc)
-	readOwnDis, _ := resolveOptionReader(o.Disabled, o.DisabledFunc)
-	readReadOnly, _ := resolveOptionReader(o.ReadOnly, o.ReadOnlyFunc)
-	readShowCancel, _ := resolveOptionReader(o.ShowCancel, o.ShowCancelFunc)
+	readValSig := readers.Value(value, o.ValueFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readLabel := readers.Value(o.Label, o.LabelFunc)
+	readConfirmLabel := readers.Value(o.ConfirmLabel, o.ConfirmLabelFunc)
+	readCancelLabel := readers.Value(o.CancelLabel, o.CancelLabelFunc)
+	readLayout := readers.Value(o.Layout, o.LayoutFunc)
+	readClock := readers.Value(o.Clock, o.ClockFunc)
+	readMinuteStep := readers.Value(o.MinuteStep, o.MinuteStepFunc)
+	readConstraints := readers.Replacement(o.Constraints, o.ConstraintsFunc)
+	readToday := readers.Value(o.Today, o.TodayFunc)
+	readPresets := readers.Replacement(o.Presets, o.PresetsFunc)
+	readAccent := readers.Value(o.Accent, o.AccentFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readShowCancel := readers.Value(o.ShowCancel, o.ShowCancelFunc)
 	reduceReader := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	root := ui.Column().Role(ui.RoleGroup)
 
-	probe := attachDisabledProbe(root, true, readers.False, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
