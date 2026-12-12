@@ -13,7 +13,11 @@ import (
 const rtlStylePath = "github.com/egoist/mygo/style"
 
 var physicalPositionBudgets = map[string]int{
-	"ui/actioncluster/cluster.go:Cluster":                           5, // Canvas layers and their hit targets share measured centers.
+	// Canvas shadows and their hit targets use the same window coordinates.
+	"ui/actioncluster/cluster_layout.go:(*clusterLayout).triggerCircle": 1,
+	"ui/actioncluster/cluster_layout.go:(*clusterLayout).itemCircle":    1,
+	"ui/actioncluster/cluster_layout.go:(*clusterLayout).shortcutBadge": 1,
+
 	"ui/chart/line.go:trendChart":                                   1, // Threshold label.
 	"ui/composer/inline_pills.go:renderInlineRefHoverTooltip":       1, // Inline reference bounds.
 	"ui/diffviewer/hunk_actions.go:(*viewer).hunkBar":               1, // Native gutter coordinates.

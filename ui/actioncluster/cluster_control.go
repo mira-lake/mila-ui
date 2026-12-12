@@ -1,0 +1,314 @@
+package actioncluster
+
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+)
+
+// One control belongs to one trigger mount. Only the currently open menu
+// contributes focus targets, removed by its row and branch cleanups.
+type clusterControl struct {
+	alive         bool
+	open          *ui.Signal[bool]
+	st            clusterState
+	anchor        clusterAnchor
+	items         *clusterItems
+	closeBtn      ui.Element
+	buttons       map[string]ui.Element
+	hoverOpen     func() bool
+	openedByHover *ui.Signal[bool]
+	onSelect      func(string)
+}
+
+func (ctrl *clusterControl) triggerDisabled() bool {
+	a := &ctrl.anchor
+	if !ctrl.alive || a.ownUnavailable.Peek() || !a.disabledProbe.Valid() {
+		return true
+	}
+	_, _, ok := a.disabledProbe.WindowToLocal(0, 0)
+	return !ok
+}
+
+func (ctrl *clusterControl) paintDisabled() bool {
+	a := &ctrl.anchor
+	return a.ownUnavailable.Peek() || ctrl.st.paintDisabled || a.ancestorDisabled.Peek()
+}
+
+func (ctrl *clusterControl) setHoverOwner(on bool) {
+	ctrl.st.openedByHover = on
+	ctrl.openedByHover.Set(on)
+}
+
+func (ctrl *clusterControl) resetHover() {
+	ctrl.st.resetHover()
+	ctrl.openedByHover.Set(false)
+}
+
+func (ctrl *clusterControl) hoverEnabledNow() bool {
+	if !ctrl.hoverOpen() || ctrl.triggerDisabled() {
+		return false
+	}
+	host := ctrl.anchor.host
+	if ctrl.st.wasVisible && host.Valid() && !host.InView(ui.InViewOptions{}).Peek() {
+		return false
+	}
+	return ui.Untrack(ui.Current().Preferences).Hover()
+}
+
+func (ctrl *clusterControl) armHoverSuppress() {
+	st := &ctrl.st
+	st.hoverSuppress = ctrl.hoverEnabledNow() && (st.hostHovered || st.closeBtnHovered)
+}
+
+func (ctrl *clusterControl) syncHoverLeave() {
+	st := &ctrl.st
+	if !ctrl.alive || !ctrl.open.Peek() || !st.openedByHover || !ctrl.hoverEnabledNow() || st.pointerInsideCluster() {
+		st.leaveGrace.Reset()
+		return
+	}
+	st.leaveGrace.Start(overlay.HoverPanelCloseDelay, func() {
+		if !ctrl.alive || !ctrl.open.Peek() || !st.openedByHover || st.pointerInsideCluster() {
+			return
+		}
+		ctrl.setHoverOwner(false)
+		st.leaveGrace.Reset()
+		ctrl.open.Set(false)
+	})
+}
+
+func (ctrl *clusterControl) canDwell() bool {
+	return ctrl.alive && ctrl.hoverEnabledNow() && !ctrl.st.hoverSuppress && !ctrl.open.Peek() && ctrl.st.hostHovered
+}
+
+func (ctrl *clusterControl) hoverTrigger(in bool) {
+	st := &ctrl.st
+	if !in {
+		ctrl.anchor.pressed.Set(false)
+		st.hoverSuppress = false
+		st.hoverDwell.Reset()
+		ctrl.syncHoverLeave()
+		return
+	}
+	if ctrl.open.Peek() {
+		st.leaveGrace.Reset()
+		return
+	}
+	if !ctrl.canDwell() {
+		st.hoverDwell.Reset()
+		return
+	}
+	delay := ui.Untrack(func() time.Duration {
+		return overlay.HoverDelayIn(ui.Current(), overlay.HoverOpenDelay, overlay.HoverOpenFloor)
+	})
+	opts := overlay.HoverDwellOptions{Disabled: ctrl.anchor.unavailable}
+	st.hoverDwell.StartOnWith(ctrl.anchor.trigger, delay, opts, func() {
+		if ctrl.canDwell() {
+			ctrl.setHoverOwner(true)
+			st.leaveGrace.Reset()
+			ctrl.open.Set(true)
+		}
+	})
+}
+
+func (ctrl *clusterControl) toggle() {
+	if ctrl.triggerDisabled() {
+		return
+	}
+	next := !ctrl.open.Peek()
+	ctrl.setHoverOwner(false)
+	ctrl.st.leaveGrace.Reset()
+	ctrl.st.hoverDwell.Reset()
+	if next {
+		ctrl.st.focusFirst = false
+		ctrl.st.hoverSuppress = false
+	} else {
+		ctrl.armHoverSuppress()
+	}
+	ctrl.open.Set(next)
+}
+
+func (ctrl *clusterControl) dismiss(returnFocus bool) {
+	ctrl.st.leaveGrace.Reset()
+	ctrl.setHoverOwner(false)
+	if ctrl.open.Peek() {
+		ctrl.open.Set(false)
+	}
+	if returnFocus && ctrl.anchor.trigger.Valid() {
+		ctrl.st.returnFocus = true
+	}
+}
+
+func (ctrl *clusterControl) escape() {
+	ctrl.dismiss(true)
+	ctrl.st.returnFocus = false
+	ctrl.armHoverSuppress()
+	if ctrl.anchor.trigger.Valid() {
+		ctrl.anchor.trigger.Focus()
+	}
+}
+
+// Floating actions are outside the trigger's disabled subtree. Check it
+// before moving focus or dispatching an action, even between paints.
+func (ctrl *clusterControl) checkOpenTrigger() bool {
+	if !ctrl.alive || !ctrl.open.Peek() {
+		return false
+	}
+	if ctrl.triggerDisabled() {
+		ctrl.st.returnFocus = false
+		ctrl.dismiss(false)
+		return false
+	}
+	return true
+}
+
+func (ctrl *clusterControl) focusItemAt(idx int) {
+	items := ctrl.items.current.items
+	if idx >= 0 && idx < len(items) {
+		if btn := ctrl.buttons[items[idx].key]; btn.Valid() {
+			btn.Focus()
+		}
+	}
+}
+
+func (ctrl *clusterControl) focusedItemIndex() int {
+	for i, ri := range ctrl.items.current.items {
+		if btn := ctrl.buttons[ri.key]; btn.Valid() && ui.Untrack(btn.Focused) {
+			return i
+		}
+	}
+	return -1
+}
+
+func (ctrl *clusterControl) triggerKey(k ui.KeyEvent) bool {
+	if k.Mods != 0 || ctrl.triggerDisabled() {
+		return false
+	}
+	if ctrl.open.Peek() {
+		return ctrl.navigate(k.Key, true)
+	}
+	if k.Key != ui.KeyDown && k.Key != ui.KeyUp {
+		return false
+	}
+	ctrl.setHoverOwner(false)
+	ctrl.st.focusFirst = true
+	ctrl.open.Set(true)
+	return true
+}
+
+func (ctrl *clusterControl) navigate(key ui.Key, fromTrigger bool) bool {
+	items := ctrl.items.current.items
+	switch key {
+	case ui.KeyEscape:
+		ctrl.escape()
+	case ui.KeyHome:
+		ctrl.focusItemAt(firstEnabledIndex(items))
+	case ui.KeyEnd:
+		ctrl.focusItemAt(lastEnabledIndex(items))
+	case ui.KeyRight, ui.KeyDown, ui.KeyLeft, ui.KeyUp:
+		current, delta := -1, 1
+		if !fromTrigger {
+			current = ctrl.focusedItemIndex()
+		}
+		if key == ui.KeyLeft || key == ui.KeyUp {
+			delta = -1
+		}
+		ctrl.focusItemAt(stepEnabledIndex(items, current, delta))
+	default:
+		return false
+	}
+	return true
+}
+
+func (ctrl *clusterControl) focusedButton() ui.Element {
+	if ctrl.closeBtn.Valid() && ui.Untrack(ctrl.closeBtn.Focused) {
+		return ctrl.closeBtn
+	}
+	for _, btn := range ctrl.buttons {
+		if btn.Valid() && ui.Untrack(btn.Focused) {
+			return btn
+		}
+	}
+	return ui.Element{}
+}
+
+// Probe inside the host without scrolling. Restore the focused menu button
+// before flushing any changes made by focus handlers.
+func (ctrl *clusterControl) probeFocus(keepOpen bool, target ui.Element) bool {
+	a := &ctrl.anchor
+	restore := ctrl.focusedButton()
+	opts := ui.FocusOptions{PreventScroll: true}
+	if !keepOpen && !restore.Valid() {
+		a.trigger.Focus(opts)
+		return ui.Untrack(a.trigger.Focused)
+	}
+	if !a.focusProbe.Valid() {
+		return true
+	}
+	a.focusProbe.Focus(opts)
+	ok := ui.Untrack(a.focusProbe.Focused)
+	switch {
+	case restore.Valid():
+		restore.Focus(opts)
+	case ok && keepOpen && target.Valid():
+		target.Focus(opts)
+	case ok && a.trigger.Valid():
+		a.trigger.Focus(opts)
+	}
+	return ok
+}
+
+func (ctrl *clusterControl) hostAvailableNow(keepOpen bool, target ui.Element) bool {
+	if !ctrl.checkOpenTrigger() {
+		return false
+	}
+	if guard := ctrl.anchor.guard; guard != nil && !guard() {
+		return false
+	}
+	if ui.Untrack(ctrl.anchor.trigger.Focused) {
+		return true
+	}
+	if !ctrl.probeFocus(keepOpen, target) {
+		ctrl.st.paintDisabled = true
+		if ctrl.open.Peek() {
+			ctrl.open.Set(false)
+		}
+		return false
+	}
+	ui.Flush()
+	return ctrl.checkOpenTrigger()
+}
+
+func (ctrl *clusterControl) activateItemByKey(key string) {
+	rev := ctrl.items.rev.Peek()
+	_, ri, ok := ctrl.items.current.lookup(key)
+	if !ok || ri.item.Disabled {
+		return
+	}
+	it := ri.item
+	// Focus handlers can replace the source or reopen the menu with
+	// identical keys. Dispatch only for the opening that took the input.
+	opening := ctrl.st.openGen
+	if !ctrl.hostAvailableNow(it.KeepOpen, ctrl.buttons[key]) ||
+		ctrl.st.openGen != opening || ctrl.items.rev.Peek() != rev {
+		return
+	}
+	if !it.KeepOpen {
+		ctrl.setHoverOwner(false)
+		ctrl.st.leaveGrace.Reset()
+		ctrl.armHoverSuppress()
+		// Queue focus before closing. A selection can reopen synchronously.
+		ctrl.st.returnFocus = true
+		ctrl.open.Set(false)
+	}
+	if ctrl.onSelect != nil {
+		ctrl.onSelect(it.ID)
+	}
+	if it.OnAction != nil {
+		it.OnAction()
+	}
+	if ctrl.open.Peek() {
+		ctrl.st.returnFocus = false
+	}
+}

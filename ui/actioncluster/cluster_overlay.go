@@ -1,0 +1,179 @@
+package actioncluster
+
+import (
+	"slices"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+)
+
+type clusterOverlayKey uint64
+
+func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clusterAppearance, layout *clusterLayout) {
+	overlay.Owner(clusterOverlayKey(ctrl.anchor.host.ID()), func(layer ui.Element) {
+		ctrl.mountDismissal(layer)
+		mountClusterShadows(ctrl.open, tr.animating, look, layout)
+		tr.mountCanvas(ctrl, look, layout)
+		ui.Show(ctrl.open.Get, func() {
+			scope := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true)
+			// Take Escape on the focus chain before tooltips, and as an
+			// overlay shortcut when focus is outside the cluster.
+			scope.OnKey(func(k ui.KeyEvent) bool {
+				return k.Mods == 0 && ctrl.navigate(k.Key, false)
+			})
+			scope.OverlayShortcut(0, ui.KeyEscape, ctrl.escape)
+			scope.Children(func() {
+				shortcutHost := ctrl.mountShortcutHost()
+				ctrl.mountCloseButton(tr.animating, look, layout)
+				ctrl.items.each(func(key string) {
+					ctrl.mountItem(key, shortcutHost, tr, look, layout)
+				})
+			})
+		})
+	})
+}
+
+func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
+	// Retire disabled actions before overlay navigation can move focus.
+	// Direct activation and shortcuts still check at dispatch.
+	layer.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown || ev.Kind == ui.InputKeyUp || ev.Kind == ui.InputPointerUp {
+			ctrl.checkOpenTrigger()
+		}
+	})
+
+	ui.Show(func() bool {
+		return ctrl.open.Get() && !(ctrl.hoverOpen() && ctrl.openedByHover.Get())
+	}, func() {
+		backdrop := ui.Box().Style(s.Position(s.Absolute), s.Insets(0))
+		bindClusterClick(backdrop, backdrop, nil, func() { ctrl.dismiss(false) })
+	})
+
+	// A hover opening keeps the gaps between circles hot but lets
+	// pointer input outside the corridor reach the underlying page.
+	ui.Show(func() bool {
+		return ctrl.open.Get() && ctrl.hoverOpen() && ctrl.openedByHover.Get()
+	}, func() {
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Insets(0)).
+			AccessHidden(true).
+			HitTest(func(x, y float32, _ ui.Rect) bool {
+				return ctrl.st.pointNearCorridor(x, y)
+			}).
+			OnHover(func(in bool) {
+				ctrl.st.corridorHovered = in
+				ctrl.syncHoverLeave()
+			})
+		ui.OnCleanup(func() { ctrl.st.corridorHovered = false })
+	})
+}
+
+func mountClusterShadows(open, animating *ui.Signal[bool], look *clusterAppearance, layout *clusterLayout) {
+	ui.Show(func() bool {
+		return !look.palette.Get().suppressShadows
+	}, func() {
+		shadow := func(circle s.Attr) {
+			ui.Box().Style(
+				circle,
+				s.Background(func() s.Color { return look.palette.Get().surface }),
+				s.Shadow(func() []s.BoxShadow { return []s.BoxShadow{look.tokens.Get().Shadow.Floating.BoxShadow()} }),
+			).IgnoreInput(true).AccessHidden(true)
+		}
+		shadow(layout.triggerCircle())
+		ui.Show(func() bool {
+			return open.Get() && !animating.Get()
+		}, func() {
+			layout.items.each(func(key string) { shadow(layout.itemCircle(key)) })
+		})
+	})
+}
+
+func (ctrl *clusterControl) mountShortcutHost() ui.Element {
+	c := ui.Current()
+	// KeysDown flushes before overlay matching. Hide the shortcut host
+	// then so printable keys reach the focused text client unhandled.
+	textFocused := ui.NewSignal(c.FocusTakesText()).OwnedWrite()
+	ui.WatchFunc(c.KeysDown, func(_, _ []ui.Key) {
+		if ctrl.alive {
+			textFocused.Set(c.FocusTakesText())
+		}
+	}, slices.Equal)
+	return ui.Box().
+		Style(s.Position(s.Absolute), s.Size(0)).
+		PassThrough(true).
+		IgnoreInput(true).
+		AccessHidden(true).
+		Hidden(textFocused)
+}
+
+func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *clusterAppearance, layout *clusterLayout) {
+	hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
+	btn := ui.ButtonBase().
+		Style(layout.triggerCircle()).
+		Role(ui.RoleMenuButton).
+		Expanded(true).
+		Label(look.closeLabel)
+	ctrl.closeBtn = btn
+	ui.OnCleanup(func() {
+		ctrl.closeBtn = ui.Element{}
+		ctrl.st.closeBtnHovered = false
+	})
+	ctrl.bindFocusRing(btn, look)
+
+	suppressTip := ui.NewSignal(ctrl.st.suppressCloseTip)
+	releaseTip := func() {
+		ctrl.st.suppressCloseTip = false
+		suppressTip.Set(false)
+	}
+	btn.OnHover(func(in bool) {
+		ctrl.st.closeBtnHovered = in
+		hovered.Set(in)
+		if !in {
+			pressed.Set(false)
+			if suppressTip.Peek() && !ui.Untrack(btn.Focused) {
+				releaseTip()
+			}
+		}
+		ctrl.syncHoverLeave()
+	})
+	btn.OnFocus(func(focused bool) {
+		if !focused && suppressTip.Peek() && !hovered.Peek() {
+			releaseTip()
+		}
+	})
+	attachClusterTooltip(btn, func() string {
+		if suppressTip.Get() {
+			return ""
+		}
+		return look.closeLabel()
+	}, look.tokens)
+	bindClusterClick(btn, btn, pressed, func() {
+		if ctrl.checkOpenTrigger() {
+			ctrl.armHoverSuppress()
+			ctrl.dismiss(true)
+		}
+	})
+
+	var face ui.Element
+	btn.Children(func() {
+		face = clusterFace().Hidden(animating)
+		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if !animating.Peek() {
+				pal := look.palette.Peek()
+				paintTriggerForeground(p, r, pal.triggerPalette, layout.snap.Peek().iconSize, 1, look.icon, look.closeIcon, hovered.Peek(), pressed.Peek(), false)
+			}
+		})
+	})
+	type faceState struct {
+		palette                     clusterPalette
+		hovered, pressed, animating bool
+	}
+	ui.Watch(func() faceState {
+		return faceState{look.palette.Get(), hovered.Get(), pressed.Get(), animating.Get()}
+	}, func(_, _ faceState) {
+		if ctrl.alive && face.Valid() && !animating.Peek() {
+			face.Repaint()
+		}
+	})
+}

@@ -1,0 +1,150 @@
+package actioncluster
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *clusterTransition, look *clusterAppearance, layout *clusterLayout) {
+	c := ui.Current()
+	// For keeps this row when the key survives a reorder or replacement.
+	// Resolve the current item for each binding rather than capturing a row.
+	peek := func() resolvedItem {
+		_, ri, _ := ctrl.items.current.lookup(key)
+		return ri
+	}
+	read := func() resolvedItem {
+		_ = ctrl.items.rev.Get()
+		return peek()
+	}
+	label := func() string { return read().item.Label }
+	hovered, pressed := ui.NewSignal(false), ui.NewSignal(false)
+	btn := ui.ButtonBase().
+		Style(layout.itemCircle(key)).
+		Label(label).
+		Disabled(func() bool { return read().item.Disabled })
+	ctrl.buttons[key] = btn
+	ui.OnCleanup(func() {
+		if ctrl.buttons[key] == btn {
+			delete(ctrl.buttons, key)
+		}
+		ctrl.st.setItemHovered(key, false)
+	})
+
+	ui.Watch(func() ui.AccessRole {
+		it := read().item
+		if it.KeepOpen || it.Active {
+			return ui.RoleMenuItemCheckBox
+		}
+		return ui.RoleMenuItem
+	}, func(role, _ ui.AccessRole) {
+		if ctrl.alive && btn.Valid() {
+			// Role alone leaves the cached accessibility subtree unchanged.
+			btn.Role(role).Repaint()
+		}
+	})
+	btn.Checked(func() bool { return read().item.Active })
+	ctrl.bindFocusRing(btn, look)
+	attachClusterTooltip(btn, label, look.tokens)
+
+	btn.OnHover(func(in bool) {
+		hovered.Set(in)
+		if !in {
+			pressed.Set(false)
+		}
+		ctrl.st.setItemHovered(key, in)
+		ctrl.syncHoverLeave()
+	})
+	activate := func() { ctrl.activateItemByKey(key) }
+	bindClusterClick(btn, btn, pressed, activate)
+
+	// The DynamicOn owner retires the old shortcut even if the button
+	// itself stays mounted under the same key.
+	ui.DynamicOn(func() ui.Key {
+		cur := read()
+		if !cur.hasShortcut || cur.item.Disabled {
+			return ui.KeyUnknown
+		}
+		return cur.shortcutKey
+	}, func(sk ui.Key) {
+		if sk != ui.KeyUnknown {
+			shortcutHost.OverlayShortcut(0, sk, func() {
+				if !c.FocusTakesText() {
+					activate()
+				}
+			})
+		}
+	})
+
+	var face ui.Element
+	btn.Children(func() {
+		face = clusterFace().Hidden(tr.animating)
+		paintutil.RepaintOnWindowState(face)
+		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if tr.animating.Peek() {
+				return
+			}
+			cur := peek().item
+			pal := look.palette.Peek()
+			hov := !cur.Disabled && hovered.Peek()
+			prs := !cur.Disabled && pressed.Peek()
+			var phase float32
+			var pulsing bool
+			if cur.Pulse && cur.Status != StatusNone && !tr.reduced.Peek() && !cur.Disabled && !ctrl.paintDisabled() && !p.Disabled() {
+				phase, pulsing = pulsePhaseAt(c, p, r)
+				if pulsing {
+					motion.RequestFrame(p, tr.ambient.Peek())
+				}
+			}
+			paintSettledItemForeground(p, r, pal, cur, layout.snap.Peek().iconSize, hov, prs, pulsing, phase)
+		})
+	})
+
+	type faceState struct {
+		palette                          clusterPalette
+		icon                             *ui.SVG
+		active, disabled, danger         bool
+		status                           StatusTone
+		pulse, reduced, hovered, pressed bool
+		animating, unavailable           bool
+	}
+	ui.Watch(func() faceState {
+		cur := read().item
+		return faceState{
+			look.palette.Get(), cur.Icon,
+			cur.Active, cur.Disabled, cur.Danger, cur.Status,
+			cur.Pulse, tr.reduced.Get(), hovered.Get(), pressed.Get(),
+			tr.animating.Get(), ctrl.anchor.unavailable.Get(),
+		}
+	}, func(_, _ faceState) {
+		if ctrl.alive && face.Valid() && !tr.animating.Peek() {
+			face.Repaint()
+		}
+	})
+
+	ui.Show(func() bool {
+		return !tr.animating.Get() && read().hasShortcut
+	}, func() {
+		ui.Box().
+			Style(
+				layout.shortcutBadge(key),
+				s.Background(func() s.Color { return look.palette.Get().badgeBg }),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.BorderColor(func() s.Color { return look.palette.Get().badgeBorder }),
+			).
+			IgnoreInput(true).
+			AccessHidden(true).
+			Children(func() {
+				ui.Text(func() string { return read().badgeText }).
+					Style(
+						s.Dynamic(func() s.Attr { return look.tokens.Get().Typography.Attr(theme.TextMono) }),
+						s.FontWeight(600),
+						s.NoWrap(true),
+						s.TextColor(func() s.Color { return look.palette.Get().badgeText }),
+					)
+			})
+	})
+}

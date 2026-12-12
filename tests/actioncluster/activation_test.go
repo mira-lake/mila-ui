@@ -73,7 +73,7 @@ func TestClusterDisableCancelsHeldPress(t *testing.T) {
 }
 
 func TestClusterShortcutRechecksAfterFocus(t *testing.T) {
-	for _, change := range []string{"close", "disable", "replace", "same key", "blur"} {
+	for _, change := range []string{"close", "reopen", "disable", "replace", "same key", "blur"} {
 		t.Run(change, func(t *testing.T) {
 			open := ui.NewSignal(true)
 			disabled := ui.NewSignal(false)
@@ -95,6 +95,10 @@ func TestClusterShortcutRechecksAfterFocus(t *testing.T) {
 				switch change {
 				case "close":
 					open.Set(false)
+				case "reopen":
+					open.Set(false)
+					ui.Flush()
+					open.Set(true)
 				case "disable":
 					disabled.Set(true)
 				case "same key":
