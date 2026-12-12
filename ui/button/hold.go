@@ -10,18 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const holdConfirmSettleDuration = 220 * time.Millisecond
-
-var holdCanvasStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(-1),
-)
 
 type holdVisualMode uint8
 
@@ -69,7 +64,7 @@ type HoldButtonOptions struct {
 // returned element's OnClick.
 func HoldButton[S ui.StringValue](confirmed *ui.Signal[bool], label S, o HoldButtonOptions) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := stringSource(label)
+	readLabel, _, _ := readers.String(label)
 	return mountHoldButton(c, confirmed, readLabel, o)
 }
 
@@ -228,9 +223,9 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		},
 	})
 
-	schedDis := boolReaderFunc{
-		get:  func() bool { return readEffectiveDis() || sr.busy() },
-		peek: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
+	schedDis := readers.Pair[bool]{
+		Read:   func() bool { return readEffectiveDis() || sr.busy() },
+		Sample: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
 	}
 	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
 
@@ -324,7 +319,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 
 	b.Children(func() {
 		canvas = ui.Box().
-			Style(holdCanvasStyle).
+			Style(paintutil.UnderlayStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -375,7 +370,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			base = tok.Action.Primary
 			fill = tok.Action.PrimaryPressed
 		}
-		return resolveColor(native, base), resolveColor(native, fill), resolveColor(native, edge), resolveColor(native, strokeBorder)
+		return paintutil.Color(native, base), paintutil.Color(native, fill), paintutil.Color(native, edge), paintutil.Color(native, strokeBorder)
 	}
 
 	type holdWatchSnap struct {
@@ -393,7 +388,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		variant     Variant
 		selected    bool
 	}
-	ui.Watch(func() holdWatchSnap {
+	readers.WatchSnapshot(func() holdWatchSnap {
 		tok := tokens.Get()
 		sig := readSig()
 		done := sig != nil && sig.Get()
@@ -472,7 +467,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		if m.retract.Sync(c.Now(), allowRetract, firedThisTurn || next.done, hold.DefaultRetractBase, hold.DefaultRetractExtra) {
 			tok := tokens.Peek()
 			targetBase, _, _ := resolveActionFace(*tok, effStyle, false, hoveredSig.Peek(), false)
-			targetBase = resolveColor(tok.Native, targetBase)
+			targetBase = paintutil.Color(tok.Native, targetBase)
 			m.crossfadeBase = m.base != targetBase
 			retractCrossfadeSig.Set(m.crossfadeBase)
 			visualModeSig.Set(holdVisualRetract)
@@ -490,7 +485,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := o.Style
 		effStyle.Variant = ui.Untrack(sr.variant)
 		effStyle.Selected = ui.Untrack(sr.selected)
@@ -523,8 +518,8 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 			}
 			t := min(max(float32(p.Now().Sub(m.confirmStart))/float32(holdConfirmSettleDuration), 0), 1)
 			danger := effStyle.Variant == Danger
-			doneBorder := resolveColor(p.Theme(), tok.Status.Success.Border)
-			dangerBorder := resolveColor(p.Theme(), tok.Action.DangerBorder)
+			doneBorder := paintutil.Color(p.Theme(), tok.Status.Success.Border)
+			dangerBorder := paintutil.Color(p.Theme(), tok.Action.DangerBorder)
 			if t >= 1 {
 				if danger {
 					p.Border(bounds, doneBorder, theme.BorderWidthBase, radius)
@@ -560,11 +555,11 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 		}
 		t := min(max(float32(p.Now().Sub(retractStart))/float32(retractDur), 0), 1)
 		targetBase, _, targetEdge := resolveActionFace(*tok, effStyle, false, hoveredSig.Peek(), false)
-		targetBase = resolveColor(p.Theme(), targetBase)
-		targetEdge = resolveColor(p.Theme(), targetEdge)
+		targetBase = paintutil.Color(p.Theme(), targetBase)
+		targetEdge = paintutil.Color(p.Theme(), targetEdge)
 		strokeBorder := s.Transparent
 		if effStyle.Variant == Danger {
-			strokeBorder = resolveColor(p.Theme(), tok.Action.DangerBorder)
+			strokeBorder = paintutil.Color(p.Theme(), tok.Action.DangerBorder)
 		}
 		if t >= 1 {
 			if m.crossfadeBase && targetBase.A > 0 {

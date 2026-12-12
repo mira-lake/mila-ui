@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 var instantRowMoveAnimation = ui.Animation{
@@ -28,7 +29,7 @@ func ApplyRowMotion[T any, K comparable, V ui.BoolValue](list *ui.ListElement[T,
 	if list == nil {
 		return nil
 	}
-	_, dynamic, initial := boolSource(reduce)
+	_, dynamic, initial := readers.Bool(reduce)
 	if !dynamic && initial {
 		return list
 	}
@@ -96,8 +97,8 @@ func ApplyTableRowSurface[T any, K comparable, C s.ColorValue](table *ui.TableEl
 // and selected is false. Call it before cell content so content paints over the
 // column tint while selected rows keep their selection fill unobstructed.
 func TableCellSurface[S, R ui.BoolValue, C s.ColorValue](sorted S, selected R, sortedFill C) ui.Element {
-	readSorted, sortedDyn, initSorted := boolSource(sorted)
-	readSelected, selDyn, initSel := boolSource(selected)
+	readSorted, sortedDyn, initSorted := readers.Bool(sorted)
+	readSelected, selDyn, initSel := readers.Bool(selected)
 	readFill, fillDyn, initFill := colorSource(sortedFill)
 
 	attrs := []s.Attr{
@@ -129,7 +130,7 @@ func RowSelectionBorderStyle[V ui.BoolValue](selected V, border s.Color, width f
 	if stroke == (s.Attr{}) {
 		return s.Attr{}
 	}
-	readSel, dynamic, initSel := boolSource(selected)
+	readSel, dynamic, initSel := readers.Bool(selected)
 	if !dynamic {
 		if initSel {
 			return stroke

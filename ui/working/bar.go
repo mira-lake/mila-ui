@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -183,7 +184,7 @@ func WorkingBar[V BarValue](v V) ui.Element {
 		return s.Of(s.Height(h), s.PaddingX(inset))
 	}))
 	return slot.Children(func() {
-		ui.DynamicOn(func() roundSlot {
+		mount.Keyed(func() roundSlot {
 			o := opts.Get()
 			return roundSlot{o.Snapshot.Ref, o.Visible && o.Slot == o.Snapshot.Ref}
 		}, func(k roundSlot) {
@@ -230,7 +231,7 @@ func renderWorkingBar(opts ui.Reader[BarOptions]) {
 			show bool
 			key  string
 		}
-		ui.DynamicOn(func() trailingSlot {
+		mount.Keyed(func() trailingSlot {
 			o := opts.Get()
 			return trailingSlot{!o.Minimal && o.Trailing != nil, o.TrailingKey}
 		}, func(k trailingSlot) {

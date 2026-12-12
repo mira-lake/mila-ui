@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	viewmount "github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -30,7 +32,7 @@ type panel struct {
 // the callbacks. A nil state uses mount-local state. A nil value disables
 // editing. Leave FillHeight and ViewportHeight unset in a scrolling host.
 func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o SettingsOptions) ui.Element {
-	fill := option(o.FillHeight, o.FillHeightFunc)
+	fill := readers.Live(o.FillHeight, o.FillHeightFunc)
 	pageSize := s.Dynamic(func() s.Attr {
 		if fill() {
 			return s.Of(s.Height(s.Fill), s.MinHeight(0))
@@ -39,14 +41,14 @@ func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o Setti
 	})
 	var previous *SettingsState
 	return settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, MaxWidthFunc: o.MaxWidthFunc, Gap: 24}, func() {
-		disabled := option(o.Disabled, o.DisabledFunc)
-		reduced := option(o.ReduceMotion, o.ReduceMotionFunc)
+		disabled := readers.Live(o.Disabled, o.DisabledFunc)
+		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
 		mount(state, o.StateFunc, value, o.ValueFunc, disabled, reduced, s.Of(pageSize, s.Gap(24)), func(u controls, st *SettingsState, v ui.Reader[SettingsValue]) {
 			st.init()
 			p := &panel{controls: u, state: st, value: v, opts: o, rebound: st == previous}
 			previous = st
 			p.initDrafts()
-			hideHeader := option(o.HideHeader, o.HideHeaderFunc)
+			hideHeader := readers.Live(o.HideHeader, o.HideHeaderFunc)
 			ui.Show(func() bool { return !hideHeader() }, p.header)
 			p.stage()
 		})
@@ -76,9 +78,9 @@ func (p *panel) header() {
 
 func (p *panel) stage() {
 	o, st := p.opts, p.state
-	height := option(o.ViewportHeight, o.ViewportHeightFunc)
-	fill := option(o.FillHeight, o.FillHeightFunc)
-	hidden := option(o.HidePreview, o.HidePreviewFunc)
+	height := readers.Live(o.ViewportHeight, o.ViewportHeightFunc)
+	fill := readers.Live(o.FillHeight, o.FillHeightFunc)
+	hidden := readers.Live(o.HidePreview, o.HidePreviewFunc)
 	body := func() {
 		p.themeSection()
 		p.layoutSection()
@@ -86,7 +88,7 @@ func (p *panel) stage() {
 	}
 	preview := func() {
 		ui.Show(st.PreviewExpanded, func() {
-			p.workbench(&st.Theme, p.preview, option(o.AvailableWidth, o.AvailableWidthFunc))
+			p.workbench(&st.Theme, p.preview, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
 		})
 	}
 	c := ui.Current()
@@ -128,7 +130,7 @@ func (p *panel) stage() {
 	// one scroll region, owned by PinnedStage when expanded and by the
 	// panel's ScrollView when collapsed or hidden.
 	type layout struct{ hidden, bounded, expanded bool }
-	ui.DynamicOn(func() layout {
+	viewmount.Keyed(func() layout {
 		bounded := fill() || height() > 0
 		hide := hidden()
 		return layout{hide, bounded, bounded && !hide && st.PreviewExpanded.Get()}

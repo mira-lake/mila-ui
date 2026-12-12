@@ -8,6 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -213,21 +216,21 @@ func buildServiceTable(services []Service) serviceTable {
 // intervals across both collapsed and expanded machines simultaneously.
 func View(state *State, o Options) ui.Element {
 	c := ui.Current()
-	readTitle, _, _ := optString(o.Title, o.TitleFunc)
-	readSubtitle, _, _ := optString(o.Subtitle, o.SubtitleFunc)
+	readTitle, _, _ := readers.InitialString(o.Title, o.TitleFunc)
+	readSubtitle, _, _ := readers.InitialString(o.Subtitle, o.SubtitleFunc)
 	readMachines, _, _ := optMachines(o.Machines, o.MachinesFunc)
-	readStatuses, _, _ := optStatuses(o.Statuses, o.StatusesFunc)
-	readStartLabel, _, _ := optString(o.StartLabel, o.StartLabelFunc)
-	readEndLabel, _, _ := optString(o.EndLabel, o.EndLabelFunc)
-	readBarStyle, _, _ := optBarStyle(o.BarStyle, o.BarStyleFunc)
-	readDefaultCollapsed, _, _ := optBool(o.DefaultCollapsed, o.DefaultCollapsedFunc)
-	readHideHeader, _, _ := optBool(o.HideHeader, o.HideHeaderFunc)
-	readHideLegend, _, _ := optBool(o.HideLegend, o.HideLegendFunc)
-	readFlat, _, _ := optBool(o.Flat, o.FlatFunc)
-	readOwnDisabled, disabledDyn, initDisabled := optBool(o.Disabled, o.DisabledFunc)
-	readState, stateDyn, _ := optState(state, o.StateFunc)
-	localReducedOpt, _, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
+	readStartLabel, _, _ := readers.InitialString(o.StartLabel, o.StartLabelFunc)
+	readEndLabel, _, _ := readers.InitialString(o.EndLabel, o.EndLabelFunc)
+	readBarStyle, _, _ := readers.Initial(o.BarStyle, o.BarStyleFunc)
+	readDefaultCollapsed, _, _ := readers.InitialBool(o.DefaultCollapsed, o.DefaultCollapsedFunc)
+	readHideHeader, _, _ := readers.InitialBool(o.HideHeader, o.HideHeaderFunc)
+	readHideLegend, _, _ := readers.InitialBool(o.HideLegend, o.HideLegendFunc)
+	readFlat, _, _ := readers.InitialBool(o.Flat, o.FlatFunc)
+	readOwnDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readState, stateDyn, _ := readers.Initial(state, o.StateFunc)
+	localReducedOpt, _, _ := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
+	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var localState State
 	curState := func() *State {
@@ -296,7 +299,7 @@ func View(state *State, o Options) ui.Element {
 		})
 	}
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -623,7 +626,7 @@ func renderFleetHeader(
 					})
 				}
 				wrap.Children(func() {
-					ui.DynamicOn(func() actionSlotKey {
+					mount.Keyed(func() actionSlotKey {
 						var k actionSlotKey
 						if stateGenSig != nil {
 							k.stateGen = stateGenSig.Get()
@@ -795,7 +798,7 @@ func renderMachineGroup(
 		rtl     bool
 		reduced bool
 	}
-	ui.Watch(func() animSnap {
+	readers.WatchSnapshot(func() animSnap {
 		o := openMemo.Get()
 		r := rtlReader.Get()
 		red := reducedMemo.Get()
@@ -814,9 +817,9 @@ func renderMachineGroup(
 			}
 		}
 		if next.reduced {
-			snapAnimated(openAnim, target)
-			snapAnimated(chevronAnim, angle)
-			snapAnimated(opacityAnim, opacity)
+			paintutil.Snap(openAnim, target)
+			paintutil.Snap(chevronAnim, angle)
+			paintutil.Snap(opacityAnim, opacity)
 			if !settledSig.Peek() {
 				settledSig.Set(true)
 			}
@@ -830,7 +833,7 @@ func renderMachineGroup(
 			chevronAnim.Set(angle)
 			opacityAnim.Set(opacity)
 		} else if next.rtl != prev.rtl {
-			snapAnimated(chevronAnim, angle)
+			paintutil.Snap(chevronAnim, angle)
 		}
 	})
 

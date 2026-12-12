@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -84,9 +86,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 	readMax, maxDyn := optFloat64(maxVal, o.MaxFunc)
 	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
 	readMarks, marksDyn := optMarks(o.Marks, o.MarksFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	readHideBubble, _ := optBool(o.HideBubble, o.HideBubbleFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readHideBubble, _ := readers.Option(o.HideBubble, o.HideBubbleFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
 	initMarks := ui.Untrack(readMarks)
@@ -120,7 +122,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 		}
 
 		probe := attachPaintStateProbe(c, control, readDis, nil)
-		rtlReader := watchElementRTL(c, control, func(bool) {
+		rtlReader := mount.WatchRTL(c, control, func(bool) {
 			control.Repaint()
 		})
 		inView := control.InView(ui.InViewOptions{})
@@ -585,8 +587,8 @@ func sliderLayout(
 	build func(ui.Element),
 ) {
 	tokens := theme.TokensOf()
-	readStart, startDyn := optSVG(o.StartIcon, o.StartIconFunc)
-	readEnd, endDyn := optSVG(o.EndIcon, o.EndIconFunc)
+	readStart, startDyn := readers.Option(o.StartIcon, o.StartIconFunc)
+	readEnd, endDyn := readers.Option(o.EndIcon, o.EndIconFunc)
 
 	endpoint := func(read func() *ui.SVG, dyn bool) {
 		if !dyn {

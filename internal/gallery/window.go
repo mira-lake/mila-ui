@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -63,7 +64,7 @@ func (s *State) bindWindow() *galleryWindow {
 	theme.AdoptAppearance(w.appearance)
 	motion.Adopt(func() motion.Policy { return w.settings.Get().Motion })
 	// Keep sampling scoped to the active route, independent of card virtualization.
-	ui.DynamicOn(w.route.Get, func(galleryRoute) { s.advanceLineSimulation() })
+	mount.Keyed(w.route.Get, func(galleryRoute) { s.advanceLineSimulation() })
 	ui.Watch(c.Zoom, func(z, _ float32) {
 		if s.window == w && !s.closed && s.zoom != z {
 			s.zoom = z

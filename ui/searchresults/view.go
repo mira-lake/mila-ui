@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -52,15 +53,8 @@ type geometry struct {
 	narrow                         bool
 }
 
-func value[T any](fixed T, f func() T) T {
-	if f != nil {
-		return f()
-	}
-	return fixed
-}
-
 func (o Options) geometry() geometry {
-	width, height := value(o.Width, o.WidthFunc), value(o.Height, o.HeightFunc)
+	width, height := readers.Resolve(o.Width, o.WidthFunc), readers.Resolve(o.Height, o.HeightFunc)
 	if !(width > 0 && width <= math.MaxFloat32) {
 		width = 0
 	}
@@ -101,7 +95,9 @@ func (v *panelView) label(key string) func() string {
 func (v *panelView) narrow() bool  { return v.geo.Get().narrow }
 func (v *panelView) reading() bool { return v.narrow() && v.preview.Get() }
 func (v *panelView) hasHit() bool  { return v.selected.Get().hit.document != nil }
-func (v *panelView) reduce() bool  { return value(v.options.ReduceMotion, v.options.ReduceMotionFunc) }
+func (v *panelView) reduce() bool {
+	return readers.Resolve(v.options.ReduceMotion, v.options.ReduceMotionFunc)
+}
 
 func (v *panelView) listBackground() s.Color {
 	t := v.tokens.Get()
@@ -197,7 +193,7 @@ func Panel(st *State, o Options) ui.Element {
 		body := ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		// A receipt can land in the capture phase of a key aimed at
 		// the previous frame. Bind actions to what was actually painted.
-		ui.Watch(v.selected.Get, func(_, _ selectionKey) { body.Repaint() })
+		readers.WatchSnapshot(v.selected.Get, func(_, _ selectionKey) { body.Repaint() })
 		body.Draw(func(p *ui.Painter, _ ui.Rect) {
 			v.displayed = v.selected.Peek().serial
 			sampleTheme(body, p)
@@ -318,7 +314,7 @@ func FadePreview[V ui.BoolValue](e ui.Element, reveal func() uint64, reduceMotio
 		reduced bool
 	}
 	var consumed uint64
-	ui.Watch(func() target { return target{reveal(), reduced.Get()} }, func(now, _ target) {
+	readers.WatchSnapshot(func() target { return target{reveal(), reduced.Get()} }, func(now, _ target) {
 		if now.serial == 0 {
 			opacity.Jump(1)
 			return

@@ -10,6 +10,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -109,7 +110,7 @@ func (v *documentView) bindPanel(panel ui.Element, above bool) {
 		})
 	}
 	content := func() {
-		ui.DynamicOn(func() interaction { v.state.revision().Get(); return v.state.interaction() }, func(target interaction) {
+		mount.Keyed(func() interaction { v.state.revision().Get(); return v.state.interaction() }, func(target interaction) {
 			if target.phase == Idle {
 				return
 			}

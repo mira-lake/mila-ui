@@ -38,83 +38,8 @@ func intersectRect(a, b ui.Rect) ui.Rect {
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func constEmptyString() string { return "" }
-func constTrue() bool          { return true }
-func constFalse() bool         { return false }
-func constZeroFloat() float64  { return 0 }
-func constZeroColor() s.Color  { return s.Color{} }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func boolSource[B ui.BoolValue](v B) (read func() bool, dynamic bool, initial bool) {
-	switch x := any(v).(type) {
-	case bool:
-		if x {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	case func() bool:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).Bool()
-		if val {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	}
-}
+func constZeroFloat() float64 { return 0 }
+func constZeroColor() s.Color { return s.Color{} }
 
 func floatSource[V ui.FloatValue](v V) (read func() float64, dynamic bool, initial float64) {
 	switch x := any(v).(type) {

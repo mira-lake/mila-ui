@@ -38,14 +38,14 @@ func menuEntryContent(
 	disabledReader := ui.NewMemo(func() bool { return snap.Get().disabled })
 	checkedValReader := ui.NewMemo(func() bool {
 		sn := snap.Get()
-		return readBoolReader(sn.entry.Checked)
+		return readers.Flag(sn.entry.Checked)
 	})
 	selectedReader := ui.NewMemo(func() bool {
 		sn := snap.Get()
 		if sn.disabled || !readers.IsNil(sn.entry.Checked) {
 			return false
 		}
-		return readBoolReader(sn.entry.Selected)
+		return readers.Flag(sn.entry.Selected)
 	})
 	highlightedReader := ui.NewMemo(func() bool {
 		return !disabledReader.Get() && item.Focused()
@@ -56,11 +56,11 @@ func menuEntryContent(
 		pal := entryVisualPalette(tok)
 		sn := snap.Get()
 		dis := sn.disabled
-		sel := !dis && readers.IsNil(sn.entry.Checked) && readBoolReader(sn.entry.Selected)
+		sel := !dis && readers.IsNil(sn.entry.Checked) && readers.Flag(sn.entry.Selected)
 		hi := !dis && item.Focused()
-		pr := !dis && readBoolReader(pressed)
+		pr := !dis && readers.Flag(pressed)
 		st := menucore.ResolveItemStyle(&uiColorOps, &pal.ItemStylePalette, sel, hi, pr, dis)
-		isVisHidden := sn.entry.Control == MenuControlVisibility && !readers.IsNil(sn.entry.Checked) && !readBoolReader(sn.entry.Checked)
+		isVisHidden := sn.entry.Control == MenuControlVisibility && !readers.IsNil(sn.entry.Checked) && !readers.Flag(sn.entry.Checked)
 		visIn := menucore.EntryVisualInput[s.Color]{
 			Selected:    sel,
 			Highlighted: hi,
@@ -98,7 +98,7 @@ func menuEntryContent(
 	item.Label(func() string { return snap.Get().entry.Label })
 
 	// Sync KeyShortcuts reactively when Shortcut changes.
-	ui.Watch(func() MenuShortcut {
+	readers.WatchSnapshot(func() MenuShortcut {
 		if sc := snap.Get().entry.Shortcut; sc != nil {
 			return *sc
 		}
@@ -405,7 +405,7 @@ func menuEntryContent(
 				if !readers.IsNil(e.Checked) {
 					return e.Checked.Get()
 				}
-				return readBoolReader(e.Selected)
+				return readers.Flag(e.Selected)
 			})
 			ui.Box().Style(
 				s.Width(menucore.RadioCheckSlotSize),

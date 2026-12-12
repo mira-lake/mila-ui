@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -73,7 +74,7 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 		tok    *theme.Tokens
 	}
 	initialized := false
-	ui.Watch(func() watchKey {
+	readers.WatchSnapshot(func() watchKey {
 		return watchKey{
 			act:    active.Get(),
 			paused: env.paused(),
@@ -109,11 +110,11 @@ func mountToolCallActivityOutline(owner ui.Element, active ui.Reader[bool], expa
 			fp.Cancel()
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
-		ink := resolvePainterColor(p, tok, tok.Status.Info.Mark)
+		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
+		ink := paintutil.PainterColor(p, tok, tok.Status.Info.Mark)
 		tip := ink
 		if tok.Mode != theme.AppearanceLight {
-			tip = resolvePainterColor(p, tok, tok.Status.Info.Text)
+			tip = paintutil.PainterColor(p, tok, tok.Status.Info.Text)
 		}
 		x, y, right, bottom, rad := frame.X, frame.Y, frame.Right, frame.Bottom, frame.Radius
 		path.Reset().MoveTo(x+rad, y).LineTo(right-rad, y).QuadTo(right, y, right, y+rad)
@@ -169,7 +170,7 @@ func mountToolCallRecapBeam(head ui.Element, active ui.Reader[bool], env toolCal
 		tok    *theme.Tokens
 	}
 	initialized := false
-	ui.Watch(func() watchKey {
+	readers.WatchSnapshot(func() watchKey {
 		return watchKey{
 			act:    active.Get(),
 			paused: env.paused(),
@@ -201,10 +202,10 @@ func mountToolCallRecapBeam(head ui.Element, active ui.Reader[bool], env toolCal
 			fp.Cancel()
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
-		cool := resolvePainterColor(p, tok, tok.Accent.Blue.Mark)
-		warm := resolvePainterColor(p, tok, tok.Accent.Teal.Mark)
-		tip := resolvePainterColor(p, tok, tok.Accent.Blue.Text)
+		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
+		cool := paintutil.PainterColor(p, tok, tok.Accent.Blue.Mark)
+		warm := paintutil.PainterColor(p, tok, tok.Accent.Teal.Mark)
+		tip := paintutil.PainterColor(p, tok, tok.Accent.Blue.Text)
 		radius := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 		envelope := frame.Envelope
 		stops := [...]ui.GradientStop{
@@ -256,7 +257,7 @@ func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env 
 		tok       *theme.Tokens
 	}
 	initialized := false
-	ui.Watch(func() watchKey {
+	readers.WatchSnapshot(func() watchKey {
 		return watchKey{
 			act:       active.Get(),
 			dis:       env.ownDisabled.Get(),
@@ -285,16 +286,16 @@ func mountBusyStatusArc(active ui.Reader[bool], readRetryField func() bool, env 
 			fp.Cancel()
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
 		rawInk := tok.Status.Info.Mark
 		if ui.Untrack(readRetryField) {
 			rawInk = tok.Text.Muted
 		}
-		ink := resolvePainterColor(p, tok, rawInk)
+		ink := paintutil.PainterColor(p, tok, rawInk)
 		if !ink.IsSet() {
-			ink = resolvePainterColor(p, tok, tok.Text.Muted)
+			ink = paintutil.PainterColor(p, tok, tok.Text.Muted)
 		}
-		track := resolvePainterColor(p, tok, tok.Border.Hairline)
+		track := paintutil.PainterColor(p, tok, tok.Border.Hairline)
 		disabled := p.Disabled() || ui.Untrack(env.ownDisabled.Get) || (env.syncDisabled != nil && env.syncDisabled())
 		head := -math.Pi / 2
 		isReduced := env.reduced.Peek() || p.ReduceMotion()

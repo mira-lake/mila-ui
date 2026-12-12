@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
@@ -288,7 +289,7 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 	locale := c.Locale()
 	ui.OnCleanup(d.stopSuggestion)
 	hidden := c.WindowHidden()
-	ui.Watch(func() floatingpanel.DraftToken {
+	readers.WatchSnapshot(func() floatingpanel.DraftToken {
 		if hidden.Get() {
 			return floatingpanel.DraftToken{}
 		}

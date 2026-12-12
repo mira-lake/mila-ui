@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Close can precede unmount. Retire both live slots without changing the
@@ -34,7 +35,7 @@ func (d *workingBarDemo) bindSimulation(bar ui.Element, current func() bool) {
 		active bool
 		epoch  uint64
 	}
-	ui.Watch(func() run {
+	readers.WatchSnapshot(func() run {
 		d.edits().Get()
 		active := d.simulating() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
 		return run{active, d.clockEpoch}

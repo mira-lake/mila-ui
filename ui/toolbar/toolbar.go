@@ -8,6 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -328,21 +330,21 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 	}
 
 	readGroups := bindGroups()
-	readFontSizeOpt, _ := optFloat32(o.FontSize, o.FontSizeFunc)
-	readLabelRaw, _ := optString(o.Label, o.LabelFunc)
-	readMoreLabel, _ := optString(o.MoreLabel, o.MoreLabelFunc)
-	readMoreIcon, _ := optSVG(o.MoreIcon, o.MoreIconFunc)
-	readMoreBadge, _ := optBadge(o.MoreBadge, o.MoreBadgeFunc)
-	readSummary, _ := optOverflowSummary(o.OverflowSummary, o.OverflowSummaryFunc)
-	readSize, _ := optControlSize(o.Size, o.SizeFunc)
-	readAlign, _ := optAlign(o.Align, o.AlignFunc)
-	readChrome, _ := optBool(o.Chrome, o.ChromeFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
-	readWidthOpt, _ := optFloat32(o.Width, o.WidthFunc)
-	readMenuWidth, _ := optFloat32(o.MenuWidth, o.MenuWidthFunc)
-	readMenuMaxHeight, _ := optFloat32(o.MenuMaxHeight, o.MenuMaxHeightFunc)
-	readOnAction := optActionFn(o.OnAction, o.OnActionFunc)
+	readFontSizeOpt, _ := readers.Option(o.FontSize, o.FontSizeFunc)
+	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
+	readMoreLabel, _ := readers.Option(o.MoreLabel, o.MoreLabelFunc)
+	readMoreIcon, _ := readers.Option(o.MoreIcon, o.MoreIconFunc)
+	readMoreBadge, _ := readers.Pointer(o.MoreBadge, o.MoreBadgeFunc)
+	readSummary, _ := readers.Option(o.OverflowSummary, o.OverflowSummaryFunc)
+	readSize, _ := readers.Option(o.Size, o.SizeFunc)
+	readAlign, _ := readers.Option(o.Align, o.AlignFunc)
+	readChrome, _ := readers.Option(o.Chrome, o.ChromeFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readWidthOpt, _ := readers.Option(o.Width, o.WidthFunc)
+	readMenuWidth, _ := readers.Option(o.MenuWidth, o.MenuWidthFunc)
+	readMenuMaxHeight, _ := readers.Option(o.MenuMaxHeight, o.MenuMaxHeightFunc)
+	readOnAction := readers.Replacement(o.OnAction, o.OnActionFunc)
 
 	readBarLabel := ui.NewMemo(func() string {
 		if l := readLabelRaw(); l != "" {
@@ -362,9 +364,9 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 		root.AccessDisabled(true)
 	}
 
-	rootProbe := attachHostProbe(root, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
-	dirReader := watchElementDir(c, root)
+	dirReader := mount.WatchDirection(c, root)
 	winHidden := c.WindowHidden()
 	winSize := c.Size()
 	rootSize := root.Size()
@@ -443,10 +445,10 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 		return readDisOpt() || winHidden.Get() || layoutHiddenMemo.Get()
 	})
 	effDisabled := ui.NewMemo(func() bool {
-		return nativeBarDisabled.Get() || rootProbe.Disabled().Get()
+		return nativeBarDisabled.Get() || rootProbe.Get()
 	})
 	syncUnavailable := func() bool {
-		return ui.Untrack(readDisOpt) || winHidden.Peek() || ui.Untrack(layoutHiddenMemo.Get) || rootProbe.SyncDisabled()
+		return ui.Untrack(readDisOpt) || winHidden.Peek() || ui.Untrack(layoutHiddenMemo.Get) || rootProbe.IsDisabledSync()
 	}
 	hostMatches := func(host *State, gen uint64) bool {
 		return alive && core.HostGen == gen && ui.Untrack(stateReader.Get) == host
@@ -726,7 +728,7 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 		inlineKey    toolbarcore.ItemKey
 		inlineActive bool
 	}
-	ui.Watch(func() dismissEnv {
+	readers.WatchSnapshot(func() dismissEnv {
 		dis := effDisabled.Get()
 		sn := layoutMemo.Get()
 		moreOpen := activeMoreSig.Get().Get()
@@ -835,11 +837,9 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 			readItemBusy := ui.NewMemo(func() bool {
 				return readItem.Get().Busy
 			})
-			inlineKindMemo := ui.NewMemo(func() toolbarcore.InlineItemKind {
+			mount.Keyed(func() toolbarcore.InlineItemKind {
 				return readNode.Get().inlineKind
-			})
-
-			ui.DynamicOn(inlineKindMemo.Get, func(ik toolbarcore.InlineItemKind) {
+			}, func(ik toolbarcore.InlineItemKind) {
 				builtHostGen := core.HostGen
 				builtHost := ui.Untrack(stateReader.Get)
 				itemHostValid := func() bool {
@@ -1172,7 +1172,7 @@ func mountToolbar(state *State, bindGroups func() func() versionedGroups, o Opti
 				return
 			}
 			sn := ui.Untrack(layoutMemo.Get)
-			dis := ui.Untrack(nativeBarDisabled.Get) || rootProbe.SyncDisabled()
+			dis := ui.Untrack(nativeBarDisabled.Get) || rootProbe.IsDisabledSync()
 			moreOpen := activeMoreSig.Peek().Peek() && sn.hasMore && !dis
 			curInline := activeInline.Peek()
 

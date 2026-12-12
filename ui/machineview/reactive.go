@@ -2,88 +2,11 @@ package machineview
 
 import (
 	"slices"
-	"strings"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// currentContextOrNil returns the active window context when called inside a
-// window lifecycle callback, or nil when called outside any window.
-func currentContextOrNil() (c *ui.Context) {
-	defer func() {
-		if r := recover(); r != nil {
-			if msg, ok := r.(string); ok && strings.Contains(msg, "outside a window") {
-				c = nil
-				return
-			}
-			panic(r)
-		}
-	}()
-	return ui.Current()
-}
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	syncDisabledProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(1),
-		s.Height(1),
-		s.Disabled(s.Skew(45, 45)),
-	)
-)
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-func optString(static string, fn func() string) (read func() string, dynamic bool, initial string) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static == "" {
-		return constEmptyString, false, ""
-	}
-	return func() string { return static }, false, static
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool, initial bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static {
-		return constTrue, false, true
-	}
-	return constFalse, false, false
-}
-
-func optBarStyle(static status.BarStyle, fn func() status.BarStyle) (read func() status.BarStyle, dynamic bool, initial status.BarStyle) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() status.BarStyle { return static }, false, static
-}
-
-func optStatuses(static []status.BarStatus, fn func() []status.BarStatus) (read func() []status.BarStatus, dynamic bool, initial []status.BarStatus) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() []status.BarStatus { return slices.Clone(fn()) }, nil)
-		return m.Get, true, m.Peek()
-	}
-	cp := slices.Clone(static)
-	return func() []status.BarStatus { return cp }, false, cp
-}
 
 func cloneMachines(src []Machine) []Machine {
 	if len(src) == 0 {
@@ -112,34 +35,6 @@ func optMachines(static []Machine, fn func() []Machine) (read func() []Machine, 
 	}
 	cp := cloneMachines(static)
 	return func() []Machine { return cp }, false, cp
-}
-
-func optState(static *State, fn func() *State) (read func() *State, dynamic bool, initial *State) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() *State { return static }, false, static
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return motion.Reduced(m)
-	}
-	return motion.Reduced(local)
-}
-
-func nativeThemeMatchesTokens(native *ui.Theme, tok *theme.Tokens) bool {
-	if native == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *native, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
 }
 
 // hostProbe tracks painted ancestor/caller disabled state and dynamic native
@@ -180,13 +75,13 @@ func attachHostProbe(host ui.Element) *hostProbe {
 	})
 	host.Children(func() {
 		p.probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 		p.syncDisProbe = ui.Box().
-			Style(syncDisabledProbeStyle).
+			Style(paintutil.DisabledStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -209,7 +104,7 @@ func attachHostProbe(host ui.Element) *hostProbe {
 		baseTok := p.baseTokens.Peek()
 		hasOv := false
 		var ovVal ui.Theme
-		if nt != nil && !nativeThemeMatchesTokens(nt, baseTok) {
+		if nt != nil && !paintutil.MatchesNativeTheme(nt, baseTok) {
 			hasOv = true
 			ovVal = *nt
 		}
@@ -287,38 +182,4 @@ func (p *hostProbe) Get() bool {
 		return p.disSig.Get()
 	}
 	return p.disabled
-}
-
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtl := next == ui.RightToLeft
-		if rtlSig.Peek() != rtl {
-			rtlSig.Set(rtl)
-		}
-	})
-	return rtlSig
-}
-
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
 }

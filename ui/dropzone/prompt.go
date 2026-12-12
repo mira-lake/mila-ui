@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -212,7 +213,7 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 		initNote := ui.Untrack(noteTarget)
 		noteOpen := newTrackedAnimated(initNote, smoothSpring, noteTarget, v.effReduced.Get)
 		noteVisible := ui.NewSignal(initNote > 0.01).OwnedWrite()
-		ui.Watch(func() noteVisibilityKey {
+		readers.WatchSnapshot(func() noteVisibilityKey {
 			c := v.compact.Get()
 			st := noteOpen.Settled()
 			return noteVisibilityKey{compact: c, settled: st}

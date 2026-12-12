@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -190,7 +191,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 			return
 		}
 		base := rt.tokens.Peek()
-		tok := resolvePaintTokens(base, p.Theme())
+		tok := paintutil.PaintTokens(base, p.Theme())
 		if tok == base {
 			return
 		}

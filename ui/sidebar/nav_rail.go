@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -173,7 +174,7 @@ func renderNavRailItems(items []NavRailItem, o NavRailOptions) {
 			key = "item-anon-" + strconv.Itoa(i)
 		}
 
-		itemDisabled := func() bool { return it.Disabled || readFlag(o.Disabled, o.DisabledFunc) }
+		itemDisabled := func() bool { return it.Disabled || readers.Resolve(o.Disabled, o.DisabledFunc) }
 		selected := func() bool {
 			activeID := o.ActiveID
 			if o.ActiveIDFunc != nil {

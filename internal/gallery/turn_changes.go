@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -415,7 +416,7 @@ func renderTurnChangesWithStyle(d *turnChangesDemo, compactPreview bool, codeSty
 			iconsHidden, badgesHidden bool
 			tint                      theme.Tint
 		}
-		ui.DynamicOn(func() columns {
+		mount.Keyed(func() columns {
 			c := columns{iconsHidden: d.HideFileIcons.Get(), badgesHidden: d.HideKindBadges.Get()}
 			if !c.badgesHidden {
 				c.tint = d.TintEdit.PreviewTint(d.BadgeTint.Get())

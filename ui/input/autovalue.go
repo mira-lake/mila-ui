@@ -5,8 +5,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -90,21 +92,21 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		return fallback
 	}
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readAutoVal, _ := optString(o.AutoValue, o.AutoValueFunc)
-	readBadge, _ := optString(o.BadgeLabel, o.BadgeLabelFunc)
-	readSeed, _ := optString(o.SeedText, o.SeedTextFunc)
-	readPlaceholder, _ := optString(o.Placeholder, o.PlaceholderFunc)
-	readResetLabel, _ := optString(o.ResetLabel, o.ResetLabelFunc)
-	readIcon, iconDyn := optSVG(o.Icon, o.IconFunc)
-	readSize, _ := optSize(o.Size, o.SizeFunc)
-	readApp, _ := optAppearance(o.Appearance, o.AppearanceFunc)
-	readMono, _ := optBool(o.Monospace, o.MonospaceFunc)
-	readMaxLen, maxLenDyn := optInt(o.MaxLength, o.MaxLengthFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRO, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, _ := optBool(o.Invalid, o.InvalidFunc)
-	reduceReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readAutoVal, _ := readers.Option(o.AutoValue, o.AutoValueFunc)
+	readBadge, _ := readers.Option(o.BadgeLabel, o.BadgeLabelFunc)
+	readSeed, _ := readers.Option(o.SeedText, o.SeedTextFunc)
+	readPlaceholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
+	readResetLabel, _ := readers.Option(o.ResetLabel, o.ResetLabelFunc)
+	readIcon, iconDyn := readers.Option(o.Icon, o.IconFunc)
+	readSize, _ := readers.Option(o.Size, o.SizeFunc)
+	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	readMono, _ := readers.Option(o.Monospace, o.MonospaceFunc)
+	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	readInv, _ := readers.Option(o.Invalid, o.InvalidFunc)
+	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var core inputcore.AutoValueState
 	core.SyncHost(ui.Untrack(readValue).Peek(), false)
@@ -206,7 +208,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 	syncInit := false
 	wasUnavail := ui.Untrack(unavailableMemo.Peek)
 
-	ui.Watch(func() autoSyncSnap {
+	readers.WatchSnapshot(func() autoSyncSnap {
 		orig := readOrigValue()
 		sig := fallback
 		if orig != nil {
@@ -436,8 +438,8 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 			)
 		}))
 
-		bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-		focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
+		bgCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+		focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 		readChrome := paintutil.Bind(func() inputChromeSnap {
 			tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
 			return inputChromeSnap{
@@ -456,7 +458,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 					return
 				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 				if tok.Traits.StrokeElevation {
 					drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
 				}
@@ -468,7 +470,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 					return
 				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 				if chromeSnap.app == Underlined {
 					paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 					return

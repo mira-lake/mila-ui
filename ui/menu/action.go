@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // ActionItem is a caller-provided capability. Section order is organizing,
@@ -219,7 +220,7 @@ func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Eleme
 	if st == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readState, stateDyn := optActionState(st, o.StateFunc)
+	readState, stateDyn := readers.Option(st, o.StateFunc)
 	return mountActionMenuInstance(readState, stateDyn, o, contextTarget)
 }
 
@@ -240,12 +241,12 @@ type actionSession struct {
 
 func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
 	s := &actionSession{readState: readState, hidden: ui.Current().WindowHidden(), alive: true}
-	s.objectID, _ = optString(o.ObjectID, o.ObjectIDFunc)
-	s.actions, _ = optActions(o.Actions, o.ActionsFunc)
-	s.disabled, _ = optBool(o.Disabled, o.DisabledFunc)
+	s.objectID, _ = readers.Option(o.ObjectID, o.ObjectIDFunc)
+	s.actions, _ = readers.Replace(o.Actions, o.ActionsFunc)
+	s.disabled, _ = readers.Option(o.Disabled, o.DisabledFunc)
 	popup := newActionPopup(s, o)
-	contextOnly, contextOnlyDyn := optBool(o.ContextOnly, o.ContextOnlyFunc)
-	target, targetDyn := optElement(contextTarget, o.ContextTargetFunc)
+	contextOnly, contextOnlyDyn := readers.Option(o.ContextOnly, o.ContextOnlyFunc)
+	target, targetDyn := readers.Option(contextTarget, o.ContextTargetFunc)
 	_ = s.peekState()
 
 	reconcile := s.bindOwner(target)

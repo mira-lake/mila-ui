@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,8 +38,8 @@ var (
 // enters the control.
 func Indicator[V PoolSource](pool V, o IndicatorOptions) ui.Element {
 	read := source(pool)
-	click := option(o.OnClick, o.OnClickFunc)
-	interactive := option(o.Interactive, o.InteractiveFunc)
+	click := readers.Live(o.OnClick, o.OnClickFunc)
+	interactive := readers.Live(o.Interactive, o.InteractiveFunc)
 	root := indicatorRoot(o)
 	root.Children(func() {
 		ui.DynamicOn(func() bool { return interactive() || click() != nil }, func(on bool) {
@@ -49,7 +50,7 @@ func Indicator[V PoolSource](pool V, o IndicatorOptions) ui.Element {
 }
 
 func indicatorRoot(o IndicatorOptions) ui.Element {
-	rawSize := option(o.Size, o.SizeFunc)
+	rawSize := readers.Live(o.Size, o.SizeFunc)
 	size := func() s.Length { return s.Px(metercore.ClampPoolSize(rawSize(), DefaultSize)) }
 	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true))
 }
@@ -62,13 +63,13 @@ type indicatorTarget struct {
 
 func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, interactive bool, item *railItem) {
 	c := ui.Current()
-	size := option(o.Size, o.SizeFunc)
-	variant := option(o.Variant, o.VariantFunc)
-	hide := option(o.HidePercent, o.HidePercentFunc)
-	selected := option(o.Selected, o.SelectedFunc)
-	disabled := option(o.Disabled, o.DisabledFunc)
-	label := option(o.Label, o.LabelFunc)
-	click := option(o.OnClick, o.OnClickFunc)
+	size := readers.Live(o.Size, o.SizeFunc)
+	variant := readers.Live(o.Variant, o.VariantFunc)
+	hide := readers.Live(o.HidePercent, o.HidePercentFunc)
+	selected := readers.Live(o.Selected, o.SelectedFunc)
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	label := readers.Live(o.Label, o.LabelFunc)
+	click := readers.Live(o.OnClick, o.OnClickFunc)
 	projection := ui.NewMemo(func() metercore.PoolIndicatorProjection {
 		pool := pools.Get()
 		return metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
@@ -103,7 +104,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		face = ui.Box()
 		face.Children(func() {
 			ui.DynamicOn(func() bool { return projection.Get().PrimaryTier != metercore.HealthUnknown }, func(known bool) {
-				sem := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).PassThrough(true).Label(name).Value(value)
+				sem := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).Label(name).Value(value)
 				if known {
 					sem.Role(ui.RoleMeter).Range(0, 100, func() float64 { return projection.Get().PrimaryVal })
 				} else {
@@ -121,7 +122,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 	} else {
 		h = item.rail.host
 	}
-	still := h.still(face, ownDisabled, option(o.ReduceMotion, o.ReduceMotionFunc))
+	still := h.still(face, ownDisabled, readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
 	hover, pressed := ui.NewSignal(false), ui.NewSignal(false)
 	face.OnHover(func(in bool) {
 		hover.Set(in)
@@ -163,7 +164,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 	scale, nudge := ui.NewAnimated(initial.scale, hoverScaleSpring), ui.NewAnimated(initial.nudge, hoverScaleSpring)
 	clock := newPaintClock(face, motion.CadenceInteractive)
 	var ripple metercore.RippleState
-	ui.Watch(target.Get, func(next, prev indicatorTarget) {
+	readers.WatchSnapshot(target.Get, func(next, prev indicatorTarget) {
 		snap := next.still || h.syncDisabled() || next.id != prev.id
 		if snap {
 			clock.stop()

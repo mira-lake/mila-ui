@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -155,7 +157,7 @@ func roundActions(opts ui.Reader[MetricsOptions]) ui.Reader[float32] {
 		show bool
 		key  string
 	}
-	ui.DynamicOn(func() actionSlot {
+	mount.Keyed(func() actionSlot {
 		o := opts.Get()
 		return actionSlot{o.Actions != nil, o.ActionsKey}
 	}, func(k actionSlot) {
@@ -177,7 +179,7 @@ func roundActions(opts ui.Reader[MetricsOptions]) ui.Reader[float32] {
 				interacting bool
 			}
 			var settle time.Time
-			ui.Watch(func() observation { return observation{size.Get().Width, over.Get() || row.FocusWithin()} }, func(now, prev observation) {
+			readers.WatchSnapshot(func() observation { return observation{size.Get().Width, over.Get() || row.FocusWithin()} }, func(now, prev observation) {
 				if prev.interacting && !now.interacting {
 					settle = c.Now().Add(theme.DurationNormal)
 				}
@@ -212,7 +214,7 @@ func RoundMetrics[V MetricsValue](v V) ui.Element {
 	return root.Children(func() {
 		tokens := metricPalette()
 		root.Style(s.BorderColor(func() s.Color { return tokens.Get().Border.Hairline }))
-		ui.DynamicOn(slot.Get, func(k roundSlot) {
+		mount.Keyed(slot.Get, func(k roundSlot) {
 			if !k.show {
 				return
 			}

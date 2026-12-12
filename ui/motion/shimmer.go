@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -367,7 +368,7 @@ func TextShimmer[S ui.StringValue](text S, o TextShimmerOptions) ui.Element {
 	singleLine := o.SingleLine
 	spreadOpt := o.Spread
 
-	readText, textDyn, initText := stringSource(text)
+	readText, textDyn, initText := readers.String(text)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := PaceOf(CadenceAmbient)
 	mountedDir := ui.Untrack(c.Direction)

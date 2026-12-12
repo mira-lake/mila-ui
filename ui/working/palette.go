@@ -1,8 +1,8 @@
 package working
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -13,7 +13,7 @@ func metricPalette() ui.Reader[*theme.Tokens] {
 	c := ui.Current()
 	base := theme.TokensOf()
 	override := ui.NewSignal[*theme.Tokens](nil)
-	probe := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	probe := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	var posted, disposed bool
 	ui.OnCleanup(func() { disposed = true })
 	sample := func(native *ui.Theme) *theme.Tokens {

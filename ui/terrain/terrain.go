@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -248,13 +249,6 @@ func (m *terrainMotion) activate(s *ActivityTerrainState, cell int, o ActivityTe
 	}
 }
 
-func source[T any](v T, read func() T) func() T {
-	if read != nil {
-		return read
-	}
-	return func() T { return v }
-}
-
 // ActivityTerrain draws the adopted week and supports keyboard and pointer
 // inspection, orbit, zoom and hour selection. A nil state yields no element.
 func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Element {
@@ -267,12 +261,12 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	loading := source(o.Loading, o.LoadingFunc)
-	message := source(o.Error, o.ErrorFunc)
-	disabled := source(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
-	color := source(o.Color, o.ColorFunc)
-	o.UnitFunc = source(o.Unit, o.UnitFunc)
+	loading := readers.Live(o.Loading, o.LoadingFunc)
+	message := readers.Live(o.Error, o.ErrorFunc)
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
+	color := readers.Live(o.Color, o.ColorFunc)
+	o.UnitFunc = readers.Live(o.Unit, o.UnitFunc)
 	root := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0)).Role(ui.RoleGroup).Label(o.Label).Busy(loading)
 	width := root.Size()
 	narrow := func() bool { w := width.Get().Width; return w > 0 && w < 560 }

@@ -3,6 +3,7 @@ package actioncluster
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -160,7 +161,7 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 		ui.OnCleanup(func() { a.guard = nil })
 	})
 
-	ui.Watch(func() clusterLifecycleSnap {
+	readers.WatchSnapshot(func() clusterLifecycleSnap {
 		// Size wakes us after layout. The transform reflects disabled state
 		// immediately, including a re-enable before layout.
 		_ = disabledSize.Get()

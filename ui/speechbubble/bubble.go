@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -101,13 +102,6 @@ type Options struct {
 	ExpandedFunc func() *ui.Signal[bool]
 }
 
-func value[T any](v T, fn func() T) T {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
-
 // Each Children call opens a new view body. Isolate snapshot reads where
 // each builder runs, while leaving its own reactive bindings intact.
 func mountSlot(build func()) {
@@ -130,9 +124,9 @@ type message struct {
 	rowSize  ui.Reader[ui.Size]
 }
 
-func (m *message) count() int { return value(m.AttachmentCount, m.AttachmentCountFunc) }
+func (m *message) count() int { return readers.Resolve(m.AttachmentCount, m.AttachmentCountFunc) }
 func (m *message) readingSize() float32 {
-	n := value(m.FontSize, m.FontSizeFunc)
+	n := readers.Resolve(m.FontSize, m.FontSizeFunc)
 	if n > 0 && !math.IsInf(float64(n), 0) {
 		return n
 	}
@@ -140,7 +134,7 @@ func (m *message) readingSize() float32 {
 }
 
 func (m Options) align() s.Alignment {
-	switch value(m.Alignment, m.AlignmentFunc) {
+	switch readers.Resolve(m.Alignment, m.AlignmentFunc) {
 	case Center:
 		return s.Center
 	case Start:
@@ -150,7 +144,7 @@ func (m Options) align() s.Alignment {
 }
 
 func (m *message) width() float32 {
-	n := value(m.MaxWidth, m.MaxWidthFunc)
+	n := readers.Resolve(m.MaxWidth, m.MaxWidthFunc)
 	if n > 0 && !math.IsInf(float64(n), 0) {
 		return n
 	}
@@ -175,17 +169,17 @@ func Bubble(o Options) ui.Element {
 			expanded = ui.NewSignal(false)
 		}
 		m := &message{Options: o, expanded: expanded, tokens: theme.TokensOf(), rowSize: root.Size(), rtl: rtl, locale: func() string { return i18n.ResolveLocaleIn(c) }}
-		m.queued = ui.NewMemo(func() bool { return value(o.Queued, o.QueuedFunc) })
-		m.text = ui.NewMemo(func() string { return value(o.Text, o.TextFunc) })
+		m.queued = ui.NewMemo(func() bool { return readers.Resolve(o.Queued, o.QueuedFunc) })
+		m.text = ui.NewMemo(func() string { return readers.Resolve(o.Text, o.TextFunc) })
 		m.lines = ui.NewMemo(func() int {
-			n := value(o.PreviewLines, o.PreviewLinesFunc)
+			n := readers.Resolve(o.PreviewLines, o.PreviewLinesFunc)
 			if n == 0 {
 				return 6
 			}
 			return n
 		})
 		m.tags = ui.NewMemoFunc(func() []resolvedInlineTag {
-			return normalizeInlineTags(m.text.Get(), value(o.InlineTags, o.InlineTagsFunc))
+			return normalizeInlineTags(m.text.Get(), readers.Resolve(o.InlineTags, o.InlineTagsFunc))
 		}, nil)
 		column := ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
 			if w := m.width(); w > 0 {
@@ -299,7 +293,7 @@ func (m *message) plain() {
 
 func (m *message) footer() {
 	meta := ui.NewMemo(func() string {
-		v := value(m.Metadata, m.MetadataFunc)
+		v := readers.Resolve(m.Metadata, m.MetadataFunc)
 		if v == "" && m.queued.Get() {
 			return i18n.TextFor(m.locale(), "speechBubbleQueued", nil)
 		}

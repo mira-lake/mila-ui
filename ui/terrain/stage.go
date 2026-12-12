@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -19,7 +20,7 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	height := source(o.Height, o.HeightFunc)
+	height := readers.Live(o.Height, o.HeightFunc)
 	stage := ui.ButtonBase().Style(st.Width(st.Fill), st.MinWidth(0), st.Height(func() float32 {
 		if h := height(); h > 0 && finite(h) {
 			return h

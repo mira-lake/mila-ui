@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -129,7 +130,7 @@ func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui
 			WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
 			Label:        label,
 			Interactive:  interactive,
-			Disabled:     readFlag(o.Disabled, o.DisabledFunc),
+			Disabled:     readers.Resolve(o.Disabled, o.DisabledFunc),
 			ReduceMotion: o.ReduceMotion,
 		}
 	}, func() {

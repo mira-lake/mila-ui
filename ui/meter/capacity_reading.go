@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,18 +39,18 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, _ := optString(o.Label, o.LabelFunc)
-	readValueText, _ := optString(o.ValueText, o.ValueTextFunc)
-	readValueLabel, _ := optString(o.ValueLabel, o.ValueLabelFunc)
-	readDetail, _ := optString(o.Detail, o.DetailFunc)
-	readMeta, _ := optString(o.Meta, o.MetaFunc)
-	readReadDis, readDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readBarDis, barDisDyn := optBool(o.Bar.Disabled, o.Bar.DisabledFunc)
-	readBarSize, _ := optCapacityBarSize(o.Bar.Size, o.Bar.SizeFunc)
-	readBarVal, _ := optFloat64(o.Bar.Value, o.Bar.ValueFunc)
-	readBarCap, _ := optFloat64(o.Bar.Capacity, o.Bar.CapacityFunc)
-	readBarUnk, _ := optBool(o.Bar.Unknown, o.Bar.UnknownFunc)
-	readBarText, _ := optString(o.Bar.Text, o.Bar.TextFunc)
+	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
+	readValueText, _ := readers.Option(o.ValueText, o.ValueTextFunc)
+	readValueLabel, _ := readers.Option(o.ValueLabel, o.ValueLabelFunc)
+	readDetail, _ := readers.Option(o.Detail, o.DetailFunc)
+	readMeta, _ := readers.Option(o.Meta, o.MetaFunc)
+	readReadDis, readDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readBarDis, barDisDyn := readers.Option(o.Bar.Disabled, o.Bar.DisabledFunc)
+	readBarSize, _ := readers.Option(o.Bar.Size, o.Bar.SizeFunc)
+	readBarVal, _ := readers.Option(o.Bar.Value, o.Bar.ValueFunc)
+	readBarCap, _ := readers.Option(o.Bar.Capacity, o.Bar.CapacityFunc)
+	readBarUnk, _ := readers.Option(o.Bar.Unknown, o.Bar.UnknownFunc)
+	readBarText, _ := readers.Option(o.Bar.Text, o.Bar.TextFunc)
 
 	disOptDyn := readDisDyn || barDisDyn
 	staticDisabled := o.Disabled || o.Bar.Disabled
@@ -67,9 +68,9 @@ func CapacityReading(o CapacityReadingOptions) ui.Element {
 
 	probe := attachHostProbe(root, nil)
 	tokens := probe.Tokens()
-	effectiveDisabled := boolReaderFunc{
-		get:  func() bool { return readOwnDisabled() || probe.Disabled().Get() },
-		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+	effectiveDisabled := readers.Pair[bool]{
+		Read:   func() bool { return readOwnDisabled() || probe.Disabled().Get() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()

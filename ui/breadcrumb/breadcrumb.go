@@ -9,8 +9,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -103,12 +105,12 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readItems, _ := listSource[Item](items)
-	readLabelRaw, _ := optString(o.Label, o.LabelFunc)
-	readSep, _ := optString(o.Separator, o.SeparatorFunc)
-	readMaxItems, _ := optInt(o.MaxItems, o.MaxItemsFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRouter, _ := optRouter(o.Router, o.RouterFunc)
+	readItems := readers.ListOf[Item](items).Snapshot()
+	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
+	readSep, _ := readers.Option(o.Separator, o.SeparatorFunc)
+	readMaxItems, _ := readers.Option(o.MaxItems, o.MaxItemsFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRouter, _ := readers.Option(o.Router, o.RouterFunc)
 
 	readLabel := ui.NewMemo(func() string {
 		if l := readLabelRaw(); l != "" {
@@ -130,11 +132,11 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 		root.AccessDisabled(true)
 	}
 
-	rootProbe := attachHostProbe(root, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
-	dirReader := watchElementDir(c, root)
+	dirReader := mount.WatchDirection(c, root)
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readDisOpt() || rootProbe.Disabled().Get()
+		return readDisOpt() || rootProbe.Get()
 	})
 	winHidden := c.WindowHidden()
 
@@ -224,7 +226,7 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 		}
 	})
 	ui.Watch(effectiveDisabled.Get, func(dis, _ bool) {
-		if dis && (ui.Untrack(readDisOpt) || rootProbe.SyncDisabled()) {
+		if dis && (ui.Untrack(readDisOpt) || rootProbe.IsDisabledSync()) {
 			closeAll()
 		}
 	})
@@ -239,7 +241,7 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 				return snapMemo.Get().byKey[rowKey]
 			}, nil)
 			showSep := ui.NewMemo(func() bool { return readEntry.Get().index > 0 })
-			kindMemo := ui.NewMemo(func() itemKind {
+			readKind := func() itemKind {
 				ve := readEntry.Get()
 				switch {
 				case ve.current:
@@ -254,7 +256,7 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 				default:
 					return itemKindText
 				}
-			})
+			}
 
 			slotRow := ui.Row().Style(
 				s.MinWidth(0),
@@ -271,7 +273,7 @@ func Breadcrumb[V ui.ListValue[Item]](items V, o Options) ui.Element {
 					breadcrumbSeparator(readSep, tokens, dirReader)
 				})
 
-				ui.DynamicOn(kindMemo.Get, func(kind itemKind) {
+				mount.Keyed(readKind, func(kind itemKind) {
 					switch kind {
 					case itemKindCurrent:
 						breadcrumbText(readEntry, true, tokens)
@@ -311,7 +313,7 @@ func breadcrumbMenuSlot(
 	readEntry *ui.Memo[visibleEntry],
 	readDisOpt func() bool,
 	effectiveDisabled ui.Reader[bool],
-	rootProbe *hostProbe,
+	rootProbe *paintutil.HostProbe,
 	readRouter func() *ui.Router,
 	tokens ui.Reader[*theme.Tokens],
 	winHidden ui.Reader[bool],
@@ -340,7 +342,7 @@ func breadcrumbMenuSlot(
 	})
 
 	ui.Watch(slotDisabled.Get, func(dis, _ bool) {
-		if dis && openSig.Peek() && (ui.Untrack(readDisOpt) || itemDisabled.Peek() || rootProbe.SyncDisabled()) {
+		if dis && openSig.Peek() && (ui.Untrack(readDisOpt) || itemDisabled.Peek() || rootProbe.IsDisabledSync()) {
 			openSig.Set(false)
 		}
 	})
@@ -348,7 +350,7 @@ func breadcrumbMenuSlot(
 		if !open {
 			return
 		}
-		if winHidden.Peek() || ui.Untrack(readDisOpt) || itemDisabled.Peek() || rootProbe.SyncDisabled() {
+		if winHidden.Peek() || ui.Untrack(readDisOpt) || itemDisabled.Peek() || rootProbe.IsDisabledSync() {
 			openSig.Set(false)
 			return
 		}
@@ -439,7 +441,7 @@ func breadcrumbMenuSlot(
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
-				if rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || itemDisabled.Peek() {
+				if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek() {
 					trigPrim = false
 					return
 				}
@@ -504,7 +506,7 @@ func breadcrumbMenuSlot(
 					blockAction = false
 					return
 				}
-				if !*alive || rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) {
+				if !*alive || rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) {
 					return
 				}
 				ve := ui.Untrack(readEntry.Get)
@@ -611,7 +613,7 @@ func breadcrumbRowLink(
 	c *ui.Context,
 	readEntry *ui.Memo[visibleEntry],
 	readDisOpt func() bool,
-	rootProbe *hostProbe,
+	rootProbe *paintutil.HostProbe,
 	readRouter func() *ui.Router,
 	tokens ui.Reader[*theme.Tokens],
 	alive *bool,
@@ -658,7 +660,7 @@ func breadcrumbRowLink(
 			}
 		case ui.PointerRelease:
 			if ev.Button == 0 {
-				stale := !primaryDown || rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || itemDisabled.Peek()
+				stale := !primaryDown || rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek()
 				primaryDown = false
 				if stale {
 					releaseBlocked = true
@@ -679,7 +681,7 @@ func breadcrumbRowLink(
 			releaseBlocked = false
 			return
 		}
-		if rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || itemDisabled.Peek() {
+		if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek() {
 			return
 		}
 		target := ui.Untrack(readEntry.Get).item.URL
@@ -710,7 +712,7 @@ func breadcrumbNativeLink(
 	c *ui.Context,
 	readEntry *ui.Memo[visibleEntry],
 	readDisOpt func() bool,
-	rootProbe *hostProbe,
+	rootProbe *paintutil.HostProbe,
 	tokens ui.Reader[*theme.Tokens],
 	alive *bool,
 ) {
@@ -785,7 +787,7 @@ func breadcrumbNativeLink(
 				}
 			case ui.PointerRelease:
 				if ev.Button == 0 {
-					stale := !primaryDown || rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || itemDisabled.Peek()
+					stale := !primaryDown || rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || itemDisabled.Peek()
 					primaryDown = false
 					if stale {
 						suppressRelease.Set(true)
@@ -815,7 +817,7 @@ func breadcrumbNativeLink(
 				ink = tok.Disabled.Text
 			}
 			x := r.X + theme.SpaceInline
-			if readElementDir(c, el) == ui.RightToLeft {
+			if mount.Direction(c, el) == ui.RightToLeft {
 				x = r.X + r.W - theme.SpaceInline - theme.IconSmall
 			}
 			y := r.Y + (r.H-theme.IconSmall)/2

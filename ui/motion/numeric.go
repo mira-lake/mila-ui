@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -150,7 +151,7 @@ func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOp
 	anim := numericAnimation(o)
 	instantAnim := anim.Duration < 0
 
-	readText, textDyn, initText := stringSource(text)
+	readText, textDyn, initText := readers.String(text)
 	readVal, valDyn, initVal := floatSource(value)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	winHidden := c.WindowHidden()
@@ -301,7 +302,7 @@ func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOp
 		}
 	}
 
-	ui.Watch(func() numericSnap {
+	readers.WatchSnapshot(func() numericSnap {
 		curText := initText
 		if textDyn {
 			curText = readText()
@@ -421,7 +422,7 @@ func ApplyNumeric[V ui.FloatValue](el ui.Element, value V, o NumericOptions) ui.
 	activeRoll := false
 	valid := finiteFloat64(initVal)
 
-	ui.Watch(func() applySnap {
+	readers.WatchSnapshot(func() applySnap {
 		curVal := initVal
 		if valDyn {
 			curVal = readVal()

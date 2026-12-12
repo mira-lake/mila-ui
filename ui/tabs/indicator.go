@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,12 +32,12 @@ func indicatorRect(tab ui.Rect, inset float32) ui.Rect {
 }
 
 func (st *tabsState) markColor(p *ui.Painter, disabled bool) s.Color {
-	tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
+	tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 	if disabled {
-		return resolveColor(p.Theme(), tok.Disabled.Icon)
+		return paintutil.Color(p.Theme(), tok.Disabled.Icon)
 	}
-	accent := resolveColor(p.Theme(), ui.Untrack(st.readAccent))
-	return resolveColor(p.Theme(), tabMark(*tok, accent))
+	accent := paintutil.Color(p.Theme(), ui.Untrack(st.readAccent))
+	return paintutil.Color(p.Theme(), tabMark(*tok, accent))
 }
 
 // The semibold label can resize the list and shift its left edge in RTL.
@@ -109,7 +110,7 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 		progress float32
 		settled  bool
 	}
-	ui.Watch(func() tick { return tick{m.progress.Get(), m.progress.Settled()} }, func(next, _ tick) {
+	readers.WatchSnapshot(func() tick { return tick{m.progress.Get(), m.progress.Settled()} }, func(next, _ tick) {
 		if m.id == "" {
 			return
 		}
@@ -126,7 +127,7 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 		dragID  string
 	}
 	m.inView = list.InView(ui.InViewOptions{})
-	ui.Watch(func() geometry {
+	readers.WatchSnapshot(func() geometry {
 		return geometry{st.stripOptions(), m.inView.Get(), st.drag.activeIDSig.Get()}
 	}, func(_, _ geometry) { st.stopIndicator() })
 

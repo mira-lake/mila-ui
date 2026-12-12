@@ -2,7 +2,6 @@ package codeblock
 
 import (
 	"math"
-	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -15,7 +14,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -80,55 +82,6 @@ type Options struct {
 	Actions           func()
 }
 
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-)
-
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	host.Children(func() {
-		sentinel = ui.Box().
-			Style(disabledSentinelStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return sentinel
-}
-
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
-
 type hostProbe struct {
 	c             *ui.Context
 	root          ui.Element
@@ -150,7 +103,7 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 		c:             c,
 		root:          root,
 		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme),
 		disSig:        ui.NewSignal(false),
 		widthSig:      ui.NewSignal[float32](0),
 		alive:         true,
@@ -166,7 +119,7 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 	var box ui.Element
 	root.Children(func() {
 		box = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -194,7 +147,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameThemePtr(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
 	disChanged := paintDisabled != p.disSig.Peek()
 	widthChanged := w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5
 	if !widthChanged {
@@ -208,7 +161,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
 		}
 		return
 	}
-	if p.pending && p.pendingDis == paintDisabled && p.pendingW == w && sameThemePtr(p.pendingTheme, desiredTheme) {
+	if p.pending && p.pendingDis == paintDisabled && p.pendingW == w && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
 		return
 	}
 	p.postGen++
@@ -225,7 +178,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w float32) {
 		if p.disSig.Peek() != paintDisabled {
 			p.disSig.Set(paintDisabled)
 		}
-		if !sameThemePtr(p.overrideTheme.Peek(), desiredTheme) {
+		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
 			p.overrideTheme.Set(desiredTheme)
 		}
 		if w > 0 && math.Abs(float64(w-p.widthSig.Peek())) > 0.5 {
@@ -254,57 +207,6 @@ func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
 		}
 		return base
 	})
-}
-
-func readStringSource[S ui.StringValue](v S) func() string {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }
-	case func() string:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x
-	case *ui.Signal[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	case *ui.Memo[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	case *ui.Async[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	default:
-		str := reflect.ValueOf(v).String()
-		return func() string { return str }
-	}
-}
-
-func readOptString(static string, fn func() string) func() string {
-	if fn != nil {
-		return fn
-	}
-	return func() string { return static }
-}
-
-func readOptBool(static bool, fn func() bool) func() bool {
-	if fn != nil {
-		return fn
-	}
-	return func() bool { return static }
-}
-
-func readOptFloat32(static float32, fn func() float32) func() float32 {
-	if fn != nil {
-		return fn
-	}
-	return func() float32 { return static }
 }
 
 // clickGuard suppresses bogus clicks from sibling secondary/middle-button press
@@ -452,7 +354,7 @@ func buildCodeBlockCopyTool(
 
 	if source != nil {
 		initialized := false
-		ui.Watch(source.Get, func(_, _ copySourceKey) {
+		readers.WatchSnapshot(source.Get, func(_, _ copySourceKey) {
 			if initialized {
 				retire()
 			}
@@ -503,7 +405,7 @@ func buildCodeBlockCopyTool(
 	attachClickGuard(b, isDisabled, currentGen, start)
 	b.Busy(func() bool { return status.Get() == clipboard.Pending })
 	pendingHost.Disabled(func() bool { return status.Get() == clipboard.Pending })
-	ui.Watch(status.Get, func(next, prev clipboard.Status) {
+	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
 		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
 			restoreFocusPending = false
 			if !unmounted && !ui.Untrack(c.Root().FocusWithin) && (isDisabled == nil || !isDisabled()) {
@@ -538,22 +440,22 @@ type resolvedBlockAppearance struct {
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 	c := ui.Current()
-	readSource := readStringSource(source)
+	readSource := readers.StringGetter(source)
 
-	readTitle := readOptString(o.Title, o.TitleFunc)
-	readLanguage := readOptString(o.Language, o.LanguageFunc)
-	readLabel := readOptString(o.Label, o.LabelFunc)
-	readCopy := readOptBool(o.Copy, o.CopyFunc)
-	readCollapsible := readOptBool(o.Collapsible, o.CollapsibleFunc)
-	readControls := readOptBool(o.Controls, o.ControlsFunc)
-	readHideHeader := readOptBool(o.HideHeader, o.HideHeaderFunc)
-	readCompact := readOptBool(o.Compact, o.CompactFunc)
-	readEmbedded := readOptBool(o.Embedded, o.EmbeddedFunc)
-	readFollowOutput := readOptBool(o.FollowOutput, o.FollowOutputFunc)
-	readOwnReduce := readOptBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
-	readHeight := readOptFloat32(o.Height, o.HeightFunc)
-	readMaxHeight := readOptFloat32(o.MaxHeight, o.MaxHeightFunc)
+	readTitle := readers.Live(o.Title, o.TitleFunc)
+	readLanguage := readers.Live(o.Language, o.LanguageFunc)
+	readLabel := readers.Live(o.Label, o.LabelFunc)
+	readCopy := readers.Live(o.Copy, o.CopyFunc)
+	readCollapsible := readers.Live(o.Collapsible, o.CollapsibleFunc)
+	readControls := readers.Live(o.Controls, o.ControlsFunc)
+	readHideHeader := readers.Live(o.HideHeader, o.HideHeaderFunc)
+	readCompact := readers.Live(o.Compact, o.CompactFunc)
+	readEmbedded := readers.Live(o.Embedded, o.EmbeddedFunc)
+	readFollowOutput := readers.Live(o.FollowOutput, o.FollowOutputFunc)
+	readOwnReduce := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
+	readHeight := readers.Live(o.Height, o.HeightFunc)
+	readMaxHeight := readers.Live(o.MaxHeight, o.MaxHeightFunc)
 	readStyle := func() CodeStyle {
 		if o.StyleFunc != nil {
 			return o.StyleFunc()
@@ -584,12 +486,12 @@ func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	hoverHub := overlay.NewHoverHub()
 	root.OnHover(hoverHub.Dispatch)
-	sentinel := mountDisabledSentinel(root)
+	sentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
 	parentTokens := probe.tokens(c)
 
 	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || sentinelDisabledNow(root, sentinel)
+		return ui.Untrack(readOwnDis) || paintutil.DisabledNow(root, sentinel)
 	}
 	effectiveDisabled := ui.NewMemo(func() bool {
 		return readOwnDis() || probe.disSig.Get()
@@ -972,7 +874,7 @@ func mountBlockBody(d blockBodyDeps) {
 				}),
 			)
 		inner.Children(func() {
-			headerMetaMemo := ui.NewMemo(func() blockHeaderMeta {
+			mount.Keyed(func() blockHeaderMeta {
 				return blockHeaderMeta{
 					hideHeader:  d.readHideHeader(),
 					compact:     d.readCompact(),
@@ -981,8 +883,7 @@ func mountBlockBody(d blockBodyDeps) {
 					controls:    d.readControls(),
 					copyOn:      d.readCopy(),
 				}
-			})
-			ui.DynamicOn(headerMetaMemo.Get, func(hm blockHeaderMeta) {
+			}, func(hm blockHeaderMeta) {
 				if hm.hideHeader {
 					curFindBtn = ui.Element{}
 					curFindGuard = nil
@@ -1117,7 +1018,7 @@ func mountBlockBody(d blockBodyDeps) {
 			followOpt: d.readFollowOutput(),
 		}
 	})
-	ui.Watch(sourceMemo.Get, func(snap, _ blockSourceSnap) {
+	readers.WatchSnapshot(sourceMemo.Get, func(snap, _ blockSourceSnap) {
 		if !alive {
 			return
 		}
@@ -1629,13 +1530,13 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *clickGuard
 			}
 
 			if hm.copyOn {
-				suffixMemo := ui.NewMemo(func() string {
+				readSuffix := func() string {
 					return codeblockcore.CompactToolSuffix(hm.compact, hd.readTitle())
-				})
+				}
 				copySrc := ui.NewMemo(func() copySourceKey {
 					return copySourceKey{st: st, rev: hd.sourceSig.Get()}
 				})
-				ui.DynamicOn(suffixMemo.Get, func(suffix string) {
+				ui.DynamicOn(readSuffix, func(suffix string) {
 					b, copyStatus := buildCodeBlockCopyTool(c, copySrc, st.sourceUntracked, hd.isDisNow, genFn, hd.reduced, suffix)
 					b.Key("copy")
 					isSucceeded := func() bool { return copyStatus.Get() == clipboard.Succeeded }

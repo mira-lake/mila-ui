@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -210,9 +212,9 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 		root.Label(o.Label)
 	}
 
-	probe := attachDisabledProbe(root, true, constFalse, nil)
+	probe := attachDisabledProbe(root, true, readers.False, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 
 	effDisabled := func() bool {

@@ -3,6 +3,7 @@ package hovercard
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -42,13 +43,6 @@ type SummaryOptions struct {
 	Footer string
 }
 
-func resolveSummaryColor(tok *theme.Tokens, col s.Color) s.Color {
-	if col.Themed() && tok != nil && tok.Native != nil {
-		return tok.Native.Resolve(col)
-	}
-	return col
-}
-
 // Summary builds a structured read-only preview layout inside a HoverCard.
 // All rendered elements are non-focusable read-only text and visuals; text is
 // selectable for copying paths or summaries without moving keyboard focus.
@@ -74,11 +68,7 @@ func Summary(o SummaryOptions) ui.Element {
 	root.Children(func() {
 		// Inert 1x1 probe tracks dynamic ui.Themed(signal) subtrees so symbolic
 		// IconColor values (such as s.Palette.Accent) resolve against the active native theme.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !alive {
 				return
 			}
@@ -119,7 +109,7 @@ func Summary(o SummaryOptions) ui.Element {
 						s.Justify(s.Center),
 						s.Dynamic(func() s.Attr {
 							tok := tokens.Get()
-							col := resolveSummaryColor(tok, o.IconColor)
+							col := paintutil.TokenColor(tok, o.IconColor)
 							return s.Of(
 								s.Radius(tok.Radius.Card),
 								tok.IconWellStyle(col),
@@ -132,7 +122,7 @@ func Summary(o SummaryOptions) ui.Element {
 							s.Height(18),
 							s.Dynamic(func() s.Attr {
 								tok := tokens.Get()
-								col := resolveSummaryColor(tok, o.IconColor)
+								col := paintutil.TokenColor(tok, o.IconColor)
 								return s.TextColor(tok.IconWellGlyph(col))
 							}),
 						)

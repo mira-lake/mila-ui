@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -128,7 +129,7 @@ func (s *State) catalogView() {
 		}
 		return 280
 	}
-	ui.DynamicOn(s.currentFilter, func(filter galleryFilter) {
+	mount.Keyed(s.currentFilter, func(filter galleryFilter) {
 		matches := searchCatalogView(filter.query, filter.category)
 		ui.Text(galleryText(locale, "shellShowcaseMatchCount", map[string]any{"matches": len(matches), "total": PageCount()})).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.TextColor(func() style.Color { return tok.Get().Text.Tertiary }))
 		if len(matches) == 0 {

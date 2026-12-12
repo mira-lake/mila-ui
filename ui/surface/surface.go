@@ -4,7 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -34,10 +36,10 @@ type PanelHeaderOptions struct {
 // Actions precede expand/close.
 func PanelHeader(o PanelHeaderOptions) ui.Element {
 	c := ui.Current()
-	readTitle, titleDyn, initTitle := stringOpt(o.Title, o.TitleFunc)
-	readStatus, statusDyn, initStatus := stringOpt(o.Status, o.StatusFunc)
-	readNarrow, narrowDyn, initNarrow := boolOpt(o.Narrow, o.NarrowFunc)
-	readExpanded, expandedDyn, initExpanded := boolOpt(o.Expanded, o.ExpandedFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
+	readStatus, statusDyn, initStatus := readers.InitialString(o.Status, o.StatusFunc)
+	readNarrow, narrowDyn, initNarrow := readers.InitialBool(o.Narrow, o.NarrowFunc)
+	readExpanded, expandedDyn, initExpanded := readers.InitialBool(o.Expanded, o.ExpandedFunc)
 
 	row := ui.Row().Style(
 		s.Height(44),
@@ -254,7 +256,7 @@ type Options struct {
 
 func modalOwner() ui.Element {
 	return ui.Box().
-		Style(ownerAnchorStyle).
+		Style(paintutil.AnchorStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true).
@@ -274,7 +276,7 @@ func ownedDialog(
 	c := ui.Current()
 	probe := attachHostProbe(owner, true)
 	tokens := probe.Tokens()
-	dirReader := watchElementDirection(c, owner)
+	dirReader := mount.WatchDirection(c, owner)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: probe}
 
 	alive := true
@@ -369,10 +371,10 @@ func Surface(open *ui.Signal[bool], o Options, header, body, footer func(), scro
 	}
 	c := ui.Current()
 	winSize := c.Size()
-	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
-	readDrawer, _, _ := boolOpt(o.Drawer, o.DrawerFunc)
-	readExpanded, _, _ := boolOpt(o.Expanded, o.ExpandedFunc)
-	readDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readDrawer, _, _ := readers.InitialBool(o.Drawer, o.DrawerFunc)
+	readExpanded, _, _ := readers.InitialBool(o.Expanded, o.ExpandedFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	ownedDialog(owner, open, readDisabled, o.OnDismiss, func(back, panel ui.Element, tokens ui.Reader[*theme.Tokens], dir ui.Reader[ui.Direction], _ func()) {
 		back.Style(s.Dynamic(func() s.Attr {
@@ -595,12 +597,12 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 		readPlace = m.Get
 		placeDyn = true
 	}
-	readMatchAnchor, _, _ := boolOpt(o.MatchAnchorWidth, o.MatchAnchorWidthFunc)
-	readWidth, _, _ := float32Opt(o.Width, o.WidthFunc)
-	readMaxWidth, _, _ := float32Opt(o.MaxWidth, o.MaxWidthFunc)
-	readMaxHeight, _, _ := float32Opt(o.MaxHeight, o.MaxHeightFunc)
-	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
-	readDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
+	readMatchAnchor, _, _ := readers.InitialBool(o.MatchAnchorWidth, o.MatchAnchorWidthFunc)
+	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
+	readMaxWidth, _, _ := readers.Initial(o.MaxWidth, o.MaxWidthFunc)
+	readMaxHeight, _, _ := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	var anchorSrc ui.Reader[ui.Element]
 	if hasAnchorReader {
@@ -612,7 +614,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 	owner := modalOwner()
 	ownerProbe := attachHostProbe(owner, true)
 	tokens := ownerProbe.Tokens()
-	dirReader := watchElementDirection(c, owner)
+	dirReader := mount.WatchDirection(c, owner)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: ownerProbe}
 	// Pass disReader so leaf anchors (ui.Text/ui.Link) have a verified ancestor
 	// and explicit disabled source while container anchors continue probing
@@ -856,7 +858,7 @@ func PopoverWith(anchor ui.Element, open *ui.Signal[bool], o PopoverOptions, bod
 			id uint64
 			pl Placement
 		}
-		ui.DynamicOn(func() popKey {
+		mount.Keyed(func() popKey {
 			el := anchorSrc.Get()
 			return popKey{id: el.ID(), pl: readPlace()}
 		}, func(k popKey) {

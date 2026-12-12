@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -17,9 +19,11 @@ func PathPickerDialog(open *ui.Signal[bool], state *State, o DialogOptions) ui.E
 	}
 	host := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.InsetStart(0), s.Size(1)).PassThrough(true)
 	g := mountGate(host)
-	key, current := trackOwner(func() owner { return owner{state: source(state, o.StateFunc), open: source(open, o.OpenFunc)} })
+	key, current := trackOwner(func() owner {
+		return owner{state: readers.Resolve(state, o.StateFunc), open: readers.Resolve(open, o.OpenFunc)}
+	})
 	host.Children(func() {
-		ui.DynamicOn(key.Get, func(id owner) {
+		mount.Keyed(key.Get, func(id owner) {
 			if id.open != nil && id.state != nil {
 				mountPickerDialog(g, id, current, o, renderBrowserSurface)
 			}
@@ -36,10 +40,10 @@ func mountDialog(g *gate, id owner, current func() owner, o DialogOptions) {
 func mountPickerDialog(g *gate, id owner, current func() owner, o DialogOptions, content func(*binding, func())) {
 	c := g.c
 	shown := ui.NewSignal(false)
-	available := func() bool { return current() == id && !g.blocked() && !source(o.Disabled, o.DisabledFunc) }
+	available := func() bool { return current() == id && !g.blocked() && !readers.Resolve(o.Disabled, o.DisabledFunc) }
 	ui.Watch(func() bool {
 		id.state.version().Get()
-		return id.open.Get() && !id.state.closed && !g.unavailable() && !source(o.Disabled, o.DisabledFunc)
+		return id.open.Get() && !id.state.closed && !g.unavailable() && !readers.Resolve(o.Disabled, o.DisabledFunc)
 	}, func(want, _ bool) {
 		if id != current() {
 			return
@@ -93,7 +97,7 @@ func mountPickerDialog(g *gate, id owner, current func() owner, o DialogOptions,
 			v := h.view.Get()
 			size := c.Size().Get()
 			w := min(uimath.FinitePositiveOr(v.Width, defaultDialogWidth), max(0, size.Width-24))
-			height := min(uimath.FinitePositiveOr(source(o.MaxHeight, o.MaxHeightFunc), defaultDialogHeight), max(0, size.Height-24))
+			height := min(uimath.FinitePositiveOr(readers.Resolve(o.MaxHeight, o.MaxHeightFunc), defaultDialogHeight), max(0, size.Height-24))
 			return s.Of(v.tok.FloatingStyle(), s.Width(w), s.Height(height), s.MinWidth(0), s.MinHeight(0), s.Padding(0), s.Overflow(s.Clip))
 		})).MaterialFunc(func() ui.Material { return h.view.Get().tok.FloatingMaterial() })
 		panel.ObserveInput(func(ui.InputEvent) {

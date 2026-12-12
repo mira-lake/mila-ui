@@ -3,6 +3,7 @@ package sidebar
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -59,7 +60,7 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 		instant       bool
 	}
 	first := true
-	ui.Watch(func() state {
+	readers.WatchSnapshot(func() state {
 		i := item()
 		if i.guide < 0 {
 			return state{instant: true}

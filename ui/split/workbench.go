@@ -4,7 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -101,7 +103,7 @@ type workbenchRevealCoord struct {
 func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool func()) ui.Element {
 	c := ui.Current()
 	sizeReader := c.Size()
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reducedReader := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readPane := func() WorkbenchPane {
 		if o.PaneFunc != nil {
@@ -130,8 +132,8 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 		minPane, gutter, grip, keyStep := dividerMetrics(c.Theme())
 		pane := readPane()
 		corePane := toCoreWorkbenchPane(pane)
-		navSig := readSignalFloat32(o.NavigationWidth, o.NavigationWidthFunc)
-		toolSig := readSignalFloat32(o.ToolWidth, o.ToolWidthFunc)
+		navSig := readers.Resolve(o.NavigationWidth, o.NavigationWidthFunc)
+		toolSig := readers.Resolve(o.ToolWidth, o.ToolWidthFunc)
 		var navSaved, toolSaved float32
 		hasNav, hasTool := navSig != nil, toolSig != nil
 		if hasNav {
@@ -141,13 +143,13 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 			toolSaved = toolSig.Get()
 		}
 		plan := splitcore.PlanWorkbench(splitcore.WorkbenchInput{
-			Width:            readFloat32(o.Width, o.WidthFunc),
+			Width:            readers.Resolve(o.Width, o.WidthFunc),
 			ViewportWidth:    viewportW,
 			MinPane:          minPane,
 			Gutter:           gutter,
 			Pane:             corePane,
-			NavigationClosed: readBool(o.NavigationClosed, o.NavigationClosedFunc),
-			ToolClosed:       readBool(o.ToolClosed, o.ToolClosedFunc),
+			NavigationClosed: readers.Resolve(o.NavigationClosed, o.NavigationClosedFunc),
+			ToolClosed:       readers.Resolve(o.ToolClosed, o.ToolClosedFunc),
 			NavSaved:         navSaved,
 			HasNavSaved:      hasNav,
 			ToolSaved:        toolSaved,
@@ -160,7 +162,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 				ToolMax:                     o.ToolMax,
 				ToolMaxRatio:                o.ToolMaxRatio,
 				ConversationMin:             o.ConversationMin,
-				DragCollapse:                readBool(o.DragCollapse, o.DragCollapseFunc),
+				DragCollapse:                readers.Resolve(o.DragCollapse, o.DragCollapseFunc),
 				NavigationCollapseThreshold: o.NavigationCollapseThreshold,
 				ToolCollapseThreshold:       o.ToolCollapseThreshold,
 			},
@@ -173,8 +175,8 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 			toolSig:  toolSig,
 			navVal:   navSaved,
 			toolVal:  toolSaved,
-			navReset: readFloat32(o.NavigationReset, o.NavigationResetFunc),
-			toolRst:  readFloat32(o.ToolReset, o.ToolResetFunc),
+			navReset: readers.Resolve(o.NavigationReset, o.NavigationResetFunc),
+			toolRst:  readers.Resolve(o.ToolReset, o.ToolResetFunc),
 			minPane:  minPane,
 			grip:     grip,
 			keyStep:  keyStep,
@@ -189,7 +191,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 	)
 	probe := attachDisabledProbe(root, false, nil)
 	tokens := probe.tokens()
-	rtlSig := watchElementRTL(c, root)
+	rtlSig := mount.WatchRTL(c, root)
 
 	navOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowA })
 	toolOpenMemo := ui.NewMemo(func() bool { return layoutMemo.Get().plan.ShowC })
@@ -230,7 +232,7 @@ func WorkbenchLayout(o WorkbenchLayoutOptions, navigation, conversation, tool fu
 	// Snap active reveals synchronously on structural changes (resize, pane switch,
 	// binding swap, or live divider edit) before child layout bindings sample them.
 	snapInit := false
-	ui.Watch(func() workbenchSnapKey {
+	readers.WatchSnapshot(func() workbenchSnapKey {
 		lf := layoutMemo.Get()
 		var navID, toolID any
 		if lf.navSig != nil {
@@ -568,12 +570,12 @@ func renderWorkbenchGap(
 		if !g.sliding || !(g.all && g.width > 0) || r.W <= 0 || r.H <= 0 {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		baseCol := tok.Border.Base
 		if readUseShellSeam != nil && ui.Untrack(readUseShellSeam) {
 			baseCol = shellSeamColor(*tok)
 		}
-		col := resolveColor(p.Theme(), baseCol)
+		col := paintutil.Color(p.Theme(), baseCol)
 		if g.frame.Active && g.frame.Opacity < 1 {
 			col = col.Alpha(g.frame.Opacity)
 		}
@@ -589,7 +591,7 @@ func renderWorkbenchGap(
 		tok     *theme.Tokens
 	}
 	initDone := false
-	ui.Watch(func() gapPaintKey {
+	readers.WatchSnapshot(func() gapPaintKey {
 		g := gapMemo.Get()
 		return gapPaintKey{
 			sliding: g.sliding,

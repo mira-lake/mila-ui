@@ -15,7 +15,7 @@ type slidePalette struct {
 }
 
 func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVariant, disabled, done bool) slidePalette {
-	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	res := func(c s.Color) s.Color { return paintutil.Color(native, c) }
 	var t theme.Tone
 	switch {
 	case disabled:
@@ -64,7 +64,7 @@ func resolveSlidePalette(tok *theme.Tokens, native *ui.Theme, variant SlideVaria
 // same frame, even before the corresponding bindings have caught up.
 func (ctrl *slideController) face(p *ui.Painter) slideFace {
 	base := ctrl.tokens.Peek()
-	tok := resolvePaintTokens(base, p.Theme())
+	tok := paintutil.PaintTokens(base, p.Theme())
 	variant := ui.Untrack(ctrl.readVariant)
 	busy := ui.Untrack(ctrl.readBusy)
 	done := !busy && ui.Untrack(ctrl.readDone)

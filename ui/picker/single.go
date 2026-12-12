@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -45,9 +47,9 @@ func Select[V ui.ListValue[SelectOption]](selected *ui.Signal[string], choices V
 	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
 		switch modeOf() {
 		case selectModePopupSearch:
-			return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, constFalse, writable)
+			return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
 		case selectModeInlineCombo:
-			return selectCombo(selected, nil, snapMemo, readRaw, &ro, constFalse, writable)
+			return selectCombo(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
 		default:
 			return selectNative(selected, snapMemo, readRaw, &ro, writable)
 		}
@@ -56,12 +58,12 @@ func Select[V ui.ListValue[SelectOption]](selected *ui.Signal[string], choices V
 	host := ui.Box().Style(s.MinWidth(0), s.Width(s.Fill))
 	modeMemo := ui.NewMemo(modeOf)
 	host.Children(func() {
-		ui.DynamicOn(modeMemo.Get, func(m selectMode) {
+		mount.Keyed(modeMemo.Get, func(m selectMode) {
 			switch m {
 			case selectModePopupSearch:
-				selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, constFalse, writable)
+				selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
 			case selectModeInlineCombo:
-				selectCombo(selected, nil, snapMemo, readRaw, &ro, constFalse, writable)
+				selectCombo(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
 			default:
 				selectNative(selected, snapMemo, readRaw, &ro, writable)
 			}
@@ -81,8 +83,8 @@ func selectNative(
 	winSize := c.Size()
 	alive := true
 
-	readSelected := constEmptyString
-	peekSelected := constEmptyString
+	readSelected := readers.Empty
+	peekSelected := readers.Empty
 	if selected != nil {
 		readSelected = selected.Get
 		peekSelected = selected.Peek
@@ -97,10 +99,10 @@ func selectNative(
 	})
 
 	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
-		dirReader := watchElementDirection(c, frame)
-		disReader := boolReaderFunc{
-			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
+		dirReader := mount.WatchDirection(c, frame)
+		disReader := readers.Pair[bool]{
+			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
+			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
 
@@ -456,10 +458,9 @@ func selectNative(
 						ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 							return s.Of(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get()))
 						})).Children(func() {
-							showStatus := ui.NewMemo(func() bool {
+							ui.DynamicOn(func() bool {
 								return ro.readLoading() || ro.readError() != ""
-							})
-							ui.DynamicOn(showStatus.Get, func(hasStatus bool) {
+							}, func(hasStatus bool) {
 								if hasStatus {
 									mountSelectStatus(c, ro, tokens)
 									if panel.Valid() {
@@ -480,8 +481,7 @@ func selectNative(
 										}
 										return SelectOption{ID: optID, Disabled: true}
 									}
-									isDisabledMemo := ui.NewMemo(func() bool { return readChoice().Disabled })
-									ui.DynamicOn(isDisabledMemo.Get, func(dis bool) {
+									ui.DynamicOn(func() bool { return readChoice().Disabled }, func(dis bool) {
 										var item ui.Element
 										if dis {
 											item = ui.Row().Role(ui.RoleOption)

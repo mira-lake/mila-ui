@@ -3,6 +3,7 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -14,7 +15,7 @@ import (
 func ExpandingIconButton[S ui.StringValue](label S, icon *ui.SVG, style Style) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	style.IconOnly = true
 	sr := resolveStyleReaders(style)
 

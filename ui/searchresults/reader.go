@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -86,7 +87,7 @@ func (v *panelView) watchNavigation() {
 		search *byte
 		valid  bool
 	}
-	ui.Watch(func() navigation {
+	readers.WatchSnapshot(func() navigation {
 		v.state.track()
 		return navigation{v.narrow(), v.state.searchID, v.hasHit()}
 	}, func(next, prev navigation) {
@@ -193,7 +194,7 @@ func (v *panelView) previews() {
 		batch uint64
 		doc   *Document
 	}
-	ui.Watch(func() location { return location{v.batch.Get(), v.selected.Get().hit.document} }, func(now, prev location) {
+	readers.WatchSnapshot(func() location { return location{v.batch.Get(), v.selected.Get().hit.document} }, func(now, prev location) {
 		// Transfer only direct reader focus, after the replacement is
 		// mounted and its Hidden binding has been applied.
 		transfer = nil

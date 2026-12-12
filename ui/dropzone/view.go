@@ -8,6 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -293,15 +295,15 @@ func View(s *State, o Options) ui.Element {
 	v.accentRead, _ = resolveOptionReader(o.Accent, o.AccentFunc)
 	v.ownDisRead, _ = resolveOptionReader(o.Disabled, o.DisabledFunc)
 	v.pickerMsgRead, _ = resolveOptionReader(o.PickerUnavailableMessage, o.PickerUnavailableMessageFunc)
-	reduceBase := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduceBase := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	// Root never sets Disabled, Draw, DrawOver, OnHover, OnPointer, or
 	// ObserveInput so caller-owned slots and Disabled bindings stay intact.
 	root := ui.Column().BaseStyle(dropzoneRootBase).Role(ui.RoleGroup).DimDisabled(false)
 	v.root = root
-	v.probe = attachDisabledProbe(root, constFalse, v.onProbeSample)
+	v.probe = attachDisabledProbe(root, readers.False, v.onProbeSample)
 	v.tokReader = v.probe.Tokens()
-	v.rtlReader = watchElementRTL(c, root)
+	v.rtlReader = mount.WatchRTL(c, root)
 	v.inView = root.InView(ui.InViewOptions{})
 
 	v.stateClosed = ui.NewMemo(func() bool {
@@ -423,7 +425,7 @@ type rulesSyncKey struct {
 }
 
 func (v *dropzoneView) watchRulesSync() {
-	ui.Watch(func() rulesSyncKey {
+	readers.WatchSnapshot(func() rulesSyncKey {
 		st := v.activeState.Get()
 		loc := i18n.ResolveLocaleIn(v.c)
 		acc := v.acceptRead()

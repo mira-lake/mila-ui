@@ -5,6 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -169,8 +172,8 @@ func (row *tabRowRuntime) attachDeckDivider(st *tabsState) {
 			return
 		}
 		if line, ok := tabscore.DeckTabDividerRect(toCoreRect(r), theme.SpaceMicro, rtl); ok {
-			tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
-			divCol := resolveColor(p.Theme(), tok.Border.Subtle)
+			tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
+			divCol := paintutil.Color(p.Theme(), tok.Border.Subtle)
 			p.Fill(fromCoreRect(line), divCol, .5)
 		}
 	})
@@ -316,7 +319,7 @@ func (row *tabRowRuntime) bindFocusRing(st *tabsState) {
 		tok     *theme.Tokens
 		variant Variant
 	}
-	ui.Watch(func() ring {
+	readers.WatchSnapshot(func() ring {
 		return ring{st.tokens.Get(), st.readVariant()}
 	}, func(next, _ ring) {
 		applyTabFocusRing(next.tok, next.variant)
@@ -342,7 +345,7 @@ func (row *tabRowRuntime) bindAppearance(st *tabsState) {
 			prs := !dis && row.pressedSig.Get()
 			draggingThis := st.drag.activeIDSig.Get() == row.id
 			rtl := st.dirReader.Get() == ui.RightToLeft
-			accent := resolveColor(tok.Native, st.readAccent())
+			accent := paintutil.Color(tok.Native, st.readAccent())
 			mark := tabMark(*tok, accent)
 			if dis {
 				mark = tok.Disabled.Icon
@@ -512,7 +515,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 					if st.readVariant() == Deck && row.selected.Get() && !row.disabled.Get() {
 						tok := st.tokens.Get()
 						return s.Of(
-							s.TextColor(tabMark(*tok, resolveColor(tok.Native, st.readAccent()))),
+							s.TextColor(tabMark(*tok, paintutil.Color(tok.Native, st.readAccent()))),
 							s.Disabled(s.TextColor(tok.Disabled.Text)),
 						)
 					}
@@ -557,7 +560,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 				it := row.item.Peek()
 				clipped := false
 				if it.Subtitle == "" && it.Attention == "" && r.W > 0 {
-					tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
+					tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 					font := tok.Typography.UIFont
 					if pt := p.Theme(); pt != nil && pt.Font != "" {
 						font = pt.Font
@@ -595,7 +598,7 @@ func (row *tabRowRuntime) mountContent(st *tabsState, clippedSig *ui.Signal[bool
 							return s.TextColor(tok.Disabled.Icon)
 						}
 						return s.Of(
-							s.TextColor(tabMark(*tok, resolveColor(tok.Native, st.readAccent()))),
+							s.TextColor(tabMark(*tok, paintutil.Color(tok.Native, st.readAccent()))),
 							s.Disabled(s.TextColor(tok.Disabled.Icon)),
 						)
 					}),
@@ -622,10 +625,9 @@ func (row *tabRowRuntime) mountClose(st *tabsState) {
 	// from the accessibility tree, and toggling visibility never remounts tab.
 	showCloseMemo := ui.NewMemo(func() bool { return row.layout.Get().ShowClose })
 	ui.Show(showCloseMemo, func() {
-		closeSizeMemo := ui.NewMemo(func() button.Size {
+		mount.Keyed(func() button.Size {
 			return toButtonSize(row.layout.Get().CloseSize)
-		})
-		ui.DynamicOn(closeSizeMemo.Get, func(ctrlSize button.Size) {
+		}, func(ctrlSize button.Size) {
 			closeLabelFn := func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsClose", map[string]any{"label": row.item.Get().Label})
 			}
@@ -776,7 +778,7 @@ func tabVariantChromeAttr(v Variant, tok theme.Tokens, accent s.Color, on, hover
 }
 
 func tabMark(tok theme.Tokens, accent s.Color) s.Color {
-	resolved := resolveColor(tok.Native, accent)
+	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.A != 0 {
 		return resolved
 	}
@@ -784,7 +786,7 @@ func tabMark(tok theme.Tokens, accent s.Color) s.Color {
 }
 
 func selectedTabEdge(tok theme.Tokens, accent s.Color) s.Color {
-	resolved := resolveColor(tok.Native, accent)
+	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.A != 0 {
 		return tok.ToneFromSeed(resolved).Border
 	}

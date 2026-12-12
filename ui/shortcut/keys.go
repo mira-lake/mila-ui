@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,7 +75,7 @@ var kbdRowBase = s.Of(
 
 // Kbd renders a single tactile keyboard keycap. It registers no shortcut handlers.
 func Kbd[S ui.StringValue](text S, o KbdOptions) ui.Element {
-	readText, textDyn, _ := stringSource(text)
+	readText, textDyn, _ := readers.String(text)
 	return renderKbd(readText, textDyn, o, false, nil)
 }
 
@@ -250,7 +251,7 @@ type keyCapEntry struct {
 
 // Keys renders the ordered platform keycaps of chord as a single accessible group.
 func Keys[V ChordSource](chord V, o KeysOptions) ui.Element {
-	readChord, _, _ := chordSource(chord)
+	readChord, _, _ := readers.LiveSource[Chord](chord)
 	return renderKeys(readChord, o, false, nil)
 }
 

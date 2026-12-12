@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -79,7 +80,7 @@ func renderNavWorkbenchPane(d *navWorkbenchDemo, openSettings func(), compact bo
 				count   int
 				reduced bool
 			}
-			ui.DynamicOn(func() headerKey { d.Filter.Track(); return headerKey{len(d.Projects), d.Reduced.Get()} }, func(key headerKey) {
+			mount.Keyed(func() headerKey { d.Filter.Track(); return headerKey{len(d.Projects), d.Reduced.Get()} }, func(key headerKey) {
 				sidebar.WorkspaceSectionBar(&d.Filter, d.Projects, sidebar.WorkspaceSectionBarOptions{
 					Prefs: &d.Prefs,
 					DisplayControls: sidebar.WorkspaceDisplayControls{

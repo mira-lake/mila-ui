@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -52,10 +54,10 @@ func (p *toolCallHeaderParams) bindDisclosure(head ui.Element, alive *bool, env 
 		}
 		tok.ConfigureFocusRing(head, false).FocusRingOffset(-max(tok.Focus.Width, 2) - 2)
 	})
-	bindGuardedClick(env.c, head, alive, p.expandedVersioned,
+	mount.BindOwnerClick(head, alive, p.expandedVersioned,
 		func(sig *ui.Signal[bool]) bool { return sig != nil && ui.Untrack(disclose.Get) },
-		env.unavailable,
-		func(sig *ui.Signal[bool]) { sig.Set(!sig.Peek()) }, nil,
+		func(sig *ui.Signal[bool]) { sig.Set(!sig.Peek()) },
+		mount.ClickOptions{Unavailable: env.unavailable},
 	)
 }
 
@@ -91,17 +93,17 @@ func bindToolHeaderHover(
 }
 
 type toolHeaderActions struct {
-	owner           ui.Reader[versionedOwner[actionOwnerKey]]
+	owner           ui.Reader[mount.Owner[actionOwnerKey]]
 	openSummary     func() func()
 	summaryLabel    func() string
 	canHaveTrailing bool
 	trailing        func() *ToolCallAction
 }
 
-func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[versionedOwner[actionOwnerKey]]) *toolHeaderActions {
-	open, _ := optCallback(o.OnOpenSummary, o.OnOpenSummaryFunc)
-	label, _ := optString(o.OpenSummaryLabel, o.OpenSummaryLabelFunc)
-	read, _ := optTrailingAction(o.TrailingAction, o.TrailingActionFunc)
+func newToolHeaderActions(o *ToolCallOptions, owner ui.Reader[mount.Owner[actionOwnerKey]]) *toolHeaderActions {
+	open, _ := readers.Replace(o.OnOpenSummary, o.OnOpenSummaryFunc)
+	label, _ := readers.Option(o.OpenSummaryLabel, o.OpenSummaryLabelFunc)
+	read, _ := readers.Pointer(o.TrailingAction, o.TrailingActionFunc)
 	return &toolHeaderActions{
 		owner: owner, openSummary: open, summaryLabel: label,
 		canHaveTrailing: o.TrailingAction != nil || o.TrailingActionFunc != nil,
@@ -152,19 +154,19 @@ func (a *toolHeaderActions) bindButton(
 			pressed.Set(false)
 		}
 	})
-	bindGuardedClick(env.c, el, &alive, a.owner,
+	mount.BindOwnerClick(el, &alive, a.owner,
 		func(actionOwnerKey) bool { return ui.Untrack(readAction) != nil },
-		env.unavailable,
 		func(actionOwnerKey) {
 			if fn := ui.Untrack(readAction); fn != nil {
 				fn()
 			}
 		},
-		func(on bool) {
-			if alive {
-				pressed.Set(on)
-			}
-		},
+		mount.ClickOptions{Unavailable: env.unavailable,
+			Pressed: func(on bool) {
+				if alive {
+					pressed.Set(on)
+				}
+			}},
 	)
 	return hovered, pressed
 }

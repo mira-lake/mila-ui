@@ -2,6 +2,7 @@ package settings
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -125,7 +126,7 @@ func (s *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o 
 		}
 	}
 
-	ui.Watch(func() sliderSourceSnap {
+	readers.WatchSnapshot(func() sliderSourceSnap {
 		sig := activeSource.Get()
 		if sig == nil {
 			return sliderSourceSnap{}

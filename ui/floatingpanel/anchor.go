@@ -6,57 +6,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const shrinkGraceMargin float32 = 1e6
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-)
-
-// mountDisabledSentinel attaches an inert zero-size child box whose transform
-// becomes singular under inherited Disabled, allowing zero-frame synchronous
-// disabled checks without calling Focus(). Leaf elements that cannot host
-// children recover safely and return a zero ui.Element.
-func mountDisabledSentinel(host ui.Element) (sentinel ui.Element) {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	defer func() {
-		if recover() != nil {
-			sentinel = ui.Element{}
-		}
-	}()
-	host.Children(func() {
-		sentinel = ui.Box().
-			Style(disabledSentinelStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return sentinel
-}
-
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
 
 // Anchor tracks one mounted element as a floating panel positioning anchor or
 // close focus-return target. Its zero value is ready to use; bind a mounted
@@ -164,7 +118,7 @@ func (a *Anchor) attachDisabledProbe(c *ui.Context, el ui.Element) {
 	var box ui.Element
 	el.Children(func() {
 		box = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -207,7 +161,7 @@ func (a *Anchor) attach(c *ui.Context, el ui.Element, deferWrite bool) {
 		a.inViewMargin = el.InView(ui.InViewOptions{
 			Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 		})
-		a.sentinel = mountDisabledSentinel(el)
+		a.sentinel = paintutil.DisabledProbe(el)
 		a.setEl(c, el, deferWrite)
 		a.attachDisabledProbe(c, el)
 		curDis := a.disabledNow()
@@ -291,7 +245,7 @@ func (a *Anchor) disabledNow() bool {
 	if !el.Valid() {
 		return false
 	}
-	return sentinelDisabledNow(el, a.sentinel)
+	return paintutil.DisabledNow(el, a.sentinel)
 }
 
 func (a *Anchor) inViewNow() bool {
@@ -341,16 +295,6 @@ func evalAnchorElement(
 	}
 }
 
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
-
 type hostProbe struct {
 	c             *ui.Context
 	baseTokens    ui.Reader[*theme.Tokens]
@@ -368,7 +312,7 @@ func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
 	p := &hostProbe{
 		c:             c,
 		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme),
 		disSig:        ui.NewSignal(false),
 		alive:         true,
 	}
@@ -383,7 +327,7 @@ func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
 	var box ui.Element
 	host.Children(func() {
 		box = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -408,7 +352,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameThemePtr(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
 	disChanged := paintDisabled != p.disSig.Peek()
 	if !themeChanged && !disChanged {
 		if p.pending {
@@ -417,7 +361,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		}
 		return
 	}
-	if p.pending && p.pendingDis == paintDisabled && sameThemePtr(p.pendingTheme, desiredTheme) {
+	if p.pending && p.pendingDis == paintDisabled && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
 		return
 	}
 	p.postGen++
@@ -433,7 +377,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		if p.disSig.Peek() != paintDisabled {
 			p.disSig.Set(paintDisabled)
 		}
-		if !sameThemePtr(p.overrideTheme.Peek(), desiredTheme) {
+		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
 			p.overrideTheme.Set(desiredTheme)
 		}
 	})

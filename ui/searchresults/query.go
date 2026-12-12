@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -18,7 +19,7 @@ func (v *panelView) available() bool {
 }
 
 func (v *panelView) searchDisabled() bool {
-	return v.options.OnSearch == nil || value(false, v.options.SearchDisabledFunc)
+	return v.options.OnSearch == nil || readers.Resolve(false, v.options.SearchDisabledFunc)
 }
 
 func (v *panelView) submit() {

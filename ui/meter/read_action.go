@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -28,7 +29,7 @@ func (st *ContextCapacityState) canRead(target ContextRead) bool {
 func mountContextCategoryReadButton(
 	c *ui.Context,
 	alive *bool,
-	stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]],
+	stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]],
 	expectedOwner *ContextCapacityState,
 	target ContextRead,
 	labelFn func() string,
@@ -64,15 +65,10 @@ func mountContextCategoryReadButton(
 			onReadFocus(in)
 		}
 	})
-	bindGuardedClickWithStale(
-		c,
-		btn,
-		alive,
-		stateVersioned,
+	mount.BindOwnerClick(btn, alive, stateVersioned,
 		func(cur *ContextCapacityState) bool {
 			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
 		},
-		popoverUnavailable,
 		func(cur *ContextCapacityState) {
 			if cur != expectedOwner || !cur.canRead(target) {
 				return
@@ -81,8 +77,8 @@ func mountContextCategoryReadButton(
 				fn(target)
 			}
 		},
-		restoreTriggerFocus,
-		nil,
+		mount.ClickOptions{Unavailable: popoverUnavailable,
+			Stale: restoreTriggerFocus},
 	)
 	return btn
 }
@@ -90,7 +86,7 @@ func mountContextCategoryReadButton(
 func mountContextFullReadButton(
 	c *ui.Context,
 	alive *bool,
-	stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]],
+	stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]],
 	expectedOwner *ContextCapacityState,
 	ref ContextRef,
 	readCb func() func(ContextRead),
@@ -180,15 +176,10 @@ func mountContextFullReadButton(
 		}
 	})
 
-	bindGuardedClickWithStale(
-		c,
-		b,
-		alive,
-		stateVersioned,
+	mount.BindOwnerClick(b, alive, stateVersioned,
 		func(cur *ContextCapacityState) bool {
 			return cur != nil && cur == expectedOwner && cur.canRead(target) && ui.Untrack(readCb) != nil
 		},
-		popoverUnavailable,
 		func(cur *ContextCapacityState) {
 			if cur != expectedOwner || !cur.canRead(target) {
 				return
@@ -197,11 +188,12 @@ func mountContextFullReadButton(
 				fn(target)
 			}
 		},
-		restoreTriggerFocus,
-		func(on bool) {
-			if *alive && btnPressed.Peek() != on {
-				btnPressed.Set(on)
-			}
-		},
+		mount.ClickOptions{Unavailable: popoverUnavailable,
+			Stale: restoreTriggerFocus,
+			Pressed: func(on bool) {
+				if *alive && btnPressed.Peek() != on {
+					btnPressed.Set(on)
+				}
+			}},
 	)
 }

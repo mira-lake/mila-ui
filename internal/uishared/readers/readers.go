@@ -1,4 +1,4 @@
-// Package readers checks optional reactive inputs without sampling them.
+// Package readers adapts optional values and reactive sources for components.
 package readers
 
 import (
@@ -10,17 +10,7 @@ import (
 // IsNil reports whether r is absent, including a typed nil inside an interface.
 // It does not read the value or subscribe the caller to changes.
 func IsNil[T any](r ui.Reader[T]) bool {
-	switch x := r.(type) {
-	case nil:
-		return true
-	case *ui.Signal[T]:
-		return x == nil
-	case *ui.Memo[T]:
-		return x == nil
-	case *ui.Async[T]:
-		return x == nil
-	}
-	return nilValue(r)
+	return r == nil || nilValue(r)
 }
 
 func nilValue(r any) bool {

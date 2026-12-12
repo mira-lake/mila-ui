@@ -1,12 +1,11 @@
 package skeleton
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Animation selects a loading appearance; it never represents numerical progress.
@@ -32,36 +31,6 @@ type Style struct {
 	ReduceMotionFunc func() bool
 }
 
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		return func() string { return val }, false, val
-	}
-}
-
 // Group presents one noninteractive loading status around decorative children.
 // An empty label uses the localized "Loading content". Children must contain
 // placeholders, not real interactive content: their accessibility subtree is
@@ -70,7 +39,7 @@ func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, init
 // the caller has content, an empty result, or an error.
 func Group[S ui.StringValue](label S, children func()) ui.Element {
 	c := ui.Current()
-	readLabel, dynamic, initLabel := stringSource(label)
+	readLabel, dynamic, initLabel := readers.String(label)
 	group := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleStatus)
 	switch {
 	case dynamic:

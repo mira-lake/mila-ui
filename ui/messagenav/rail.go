@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -49,7 +51,7 @@ func Rail[V ui.ListValue[Entry]](s *State, entries V, o Options) ui.Element {
 	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readEntries, entriesDyn, _ := listSource[Entry](entries)
+	readEntries, entriesDyn, _ := readers.InitialList[Entry](entries)
 	src := railViewSource{
 		readView: func() entryView {
 			return entryView{entries: readEntries()}
@@ -136,11 +138,11 @@ func (v railVisibility) canHover() bool {
 
 func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := stringOverride(o.Label, o.LabelFunc)
-	readActiveID, activeDyn, _ := stringOverride(o.ActiveID, o.ActiveIDFunc)
-	readPendingID, _, _ := stringOverride(o.PendingID, o.PendingIDFunc)
-	readHeight, _, _ := float32Override(o.Height, o.HeightFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readActiveID, activeDyn, _ := readers.InitialString(o.ActiveID, o.ActiveIDFunc)
+	readPendingID, _, _ := readers.InitialString(o.PendingID, o.PendingIDFunc)
+	readHeight, _, _ := readers.Initial(o.Height, o.HeightFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	reducedDyn := o.ReduceMotionFunc != nil || !o.ReduceMotion
 	// Available rows must be visible even when ActiveIDFunc awaits an Async.
 	rows := ui.NewSignal(snapshotRail(ui.Untrack(src.readView))).OwnedWrite()
@@ -315,7 +317,7 @@ func mountRail(st *State, src railViewSource, o Options, suppressPreview ui.Read
 		scrollY    uint32
 	}
 	firstEnv := true
-	ui.Watch(func() previewEnvironment {
+	readers.WatchSnapshot(func() previewEnvironment {
 		return previewEnvironment{visibility.Get(), view.dims.Get(), suppressed(), math.Float32bits(view.scroll.Y())}
 	}, func(env, _ previewEnvironment) {
 		if firstEnv || !alive {

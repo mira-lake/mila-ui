@@ -1,7 +1,6 @@
 package badge
 
 import (
-	"reflect"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -9,8 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -194,79 +195,6 @@ type PresenceAvatarOptionsValue interface {
 	PresenceAvatarOptions | func() PresenceAvatarOptions | *ui.Signal[PresenceAvatarOptions] | *ui.Memo[PresenceAvatarOptions] | *ui.Async[PresenceAvatarOptions]
 }
 
-func optionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, initial Options) {
-	switch x := any(v).(type) {
-	case Options:
-		return func() Options { return x }, false, x
-	case func() Options:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() Options { return Options{} }, false, Options{}
-	}
-}
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return func() string { return "" }, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		return func() string { return val }, false, val
-	}
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
-func resolveSymbolicColor(tok *theme.Tokens, col s.Color) s.Color {
-	if col.Themed() && tok != nil && tok.Native != nil {
-		return tok.Native.Resolve(col)
-	}
-	return col
-}
-
 // PresenceBadge returns a corner Options preconfigured for circular avatars
 // or endpoint tiles (bottom-end circular rim dot). PresenceNone hides the indicator.
 func PresenceBadge(presence BadgePresence) Options {
@@ -385,7 +313,7 @@ func AccessibleSummaryIn(c *ui.Context, o Options) string {
 }
 
 func badgeTone(tok *theme.Tokens, accent s.Color, o Options) theme.Tone {
-	seed := resolveSymbolicColor(tok, o.Color)
+	seed := paintutil.TokenColor(tok, o.Color)
 	if seed.A != 0 {
 		return tok.ToneFromSeed(seed)
 	}
@@ -409,7 +337,7 @@ func badgeTone(tok *theme.Tokens, accent s.Color, o Options) theme.Tone {
 	case BadgeBrand:
 		return tok.Accent.Brand
 	case BadgeAccent:
-		accent = resolveSymbolicColor(tok, accent)
+		accent = paintutil.TokenColor(tok, accent)
 		if accent.A != 0 && (tok.Mode == theme.AppearanceLight || accent != theme.DefaultAccent(tok.Mode, tok.Preset, tok.HighContrast)) {
 			return tok.ToneFromSeed(accent)
 		}
@@ -491,7 +419,7 @@ func renderIndicator(
 
 	var host ui.Element
 	host = ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		ui.DynamicOn(func() indicatorShapeKey {
+		mount.Keyed(func() indicatorShapeKey {
 			env := readEnv()
 			return classifyIndicator(env.opts, env.text)
 		}, func(k indicatorShapeKey) {
@@ -539,10 +467,7 @@ func buildIndicatorNode(
 	var ringOverlay ui.Element
 
 	mountProbe := func(paintRing bool) {
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-		).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
+		ui.Box().Style(paintutil.CanvasStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Ref(&ringOverlay).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if alive {
 				ownDis := ui.Untrack(func() bool { return readEnv().opts.Disabled })
 				if d := p.Disabled() && !ownDis; d != localAncestorDis.Peek() {
@@ -581,14 +506,14 @@ func buildIndicatorNode(
 				}
 				total := dotD + 2*env.ringWidth
 				bg, innerRing := tone.Mark, s.Transparent
-				seed := resolveSymbolicColor(tok, o.Color)
+				seed := paintutil.TokenColor(tok, o.Color)
 				if seed.A != 0 && !o.Disabled {
-					hostCol := resolveSymbolicColor(tok, env.cutout)
+					hostCol := paintutil.TokenColor(tok, env.cutout)
 					if hostCol.A == 0 {
-						hostCol = resolveSymbolicColor(tok, o.CutoutColor)
+						hostCol = paintutil.TokenColor(tok, o.CutoutColor)
 					}
 					if hostCol.A == 0 && cutoutScope != nil {
-						hostCol = resolveSymbolicColor(tok, cutoutScope())
+						hostCol = paintutil.TokenColor(tok, cutoutScope())
 					}
 					backdrop := theme.Composite(hostCol, tok.Surface.Canvas)
 					bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
@@ -615,7 +540,7 @@ func buildIndicatorNode(
 
 				attrs := make([]s.Attr, 0, 5)
 				attrs = append(attrs, s.Width(total), s.Height(total), s.Background(bg))
-				cut := resolveSymbolicColor(tok, env.cutout)
+				cut := paintutil.TokenColor(tok, env.cutout)
 				if env.ringWidth > 0 && cut.A != 0 {
 					attrs = append(attrs, s.BorderWidth(env.ringWidth), s.BorderColor(cut))
 				} else {
@@ -717,7 +642,7 @@ func buildIndicatorNode(
 				padX = 0
 			}
 			totalH := pillH + 2*env.ringWidth
-			cut := resolveSymbolicColor(tok, env.cutout)
+			cut := paintutil.TokenColor(tok, env.cutout)
 			hasCutout := env.ringWidth > 0 && cut.A != 0
 			borderPad := float32(0)
 			if edge.A != 0 && !hasCutout {
@@ -886,7 +811,7 @@ func buildIndicatorNode(
 func Badge[V OptionsValue](o V) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	readOpts, optsDyn, _ := optionsSource(o)
+	readOpts, optsDyn, _ := readers.LiveSource[Options](o)
 	cutoutScope := captureCutoutColor(c)
 
 	alive := true
@@ -930,8 +855,8 @@ func Badge[V OptionsValue](o V) ui.Element {
 func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	readLabel, labelDyn, initLabel := stringSource(label)
-	readOpts, optsDyn, initOpts := optionsSource(o)
+	readLabel, labelDyn, initLabel := readers.String(label)
+	readOpts, optsDyn, initOpts := readers.LiveSource[Options](o)
 	cutoutScope := captureCutoutColor(c)
 
 	alive := true
@@ -1035,17 +960,13 @@ func mountThemeProbe(c *ui.Context, host ui.Element, baseTokens ui.Reader[*theme
 }
 
 func mountThemeProbeDirect(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], overrideTheme *ui.Signal[*ui.Theme], alive *bool) {
-	ui.Box().Style(
-		s.Position(s.Absolute),
-		s.Top(0), s.Left(0),
-		s.Width(1), s.Height(1),
-	).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+	ui.Box().Style(paintutil.AnchorStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 		if !*alive {
 			return
 		}
 		base := baseTokens.Peek()
 		nt := p.Theme()
-		if resolvePaintTokens(base, nt) != base && nt != nil {
+		if paintutil.PaintTokens(base, nt) != base && nt != nil {
 			if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 				cp := *nt
 				c.Post(func() {

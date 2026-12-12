@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	surfacepkg "github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -72,11 +73,11 @@ func mediaStatusText(c *ui.Context, item MediaItem) string {
 func MediaCard(item MediaItem) ui.Element {
 	c := ui.Current()
 	card := surfacepkg.Card(surfacepkg.CardMedia).Style(s.MinWidth(0))
-	sentinel := mountDisabledSentinel(card)
+	sentinel := paintutil.DisabledProbe(card)
 	probe := attachHostProbe(c, card)
 	tokens := probe.tokens(c)
 	isDisabledNow := func() bool {
-		return sentinelDisabledNow(card, sentinel)
+		return paintutil.DisabledNow(card, sentinel)
 	}
 
 	card.Children(func() {
@@ -358,7 +359,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
 		IgnoreInput(true).
 		AccessHidden(true)
-	sentinel := mountDisabledSentinel(owner)
+	sentinel := paintutil.DisabledProbe(owner)
 	probe := attachHostProbe(c, owner)
 	tokens := probe.tokens(c)
 	winSize := c.Size()
@@ -373,7 +374,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 	})
 
 	isDisabledNow := func() bool {
-		return sentinelDisabledNow(owner, sentinel)
+		return paintutil.DisabledNow(owner, sentinel)
 	}
 
 	openSig := p.openSignal()
@@ -876,14 +877,13 @@ func mountImagePreviewDialog(
 			})
 			vpHost.Children(func() {
 				// Remount ui.Image only when the bitmap pointer changes on Apply.
-				picMemo := ui.NewMemo(func() *ui.Bitmap {
+				ui.DynamicOn(func() *ui.Bitmap {
 					_ = revSig.Get()
 					if p.request != request {
 						return nil
 					}
 					return p.item.Picture
-				})
-				ui.DynamicOn(picMemo.Get, func(bmp *ui.Bitmap) {
+				}, func(bmp *ui.Bitmap) {
 					if bmp == nil {
 						return
 					}

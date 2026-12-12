@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -106,13 +107,13 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readGlobal := optBool(o.Global, o.GlobalFunc)
-	readStep := optFloat64(o.Step, o.StepFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readGlobal := readers.Value(o.Global, o.GlobalFunc)
+	readStep := readers.Value(o.Step, o.StepFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
 
 	activeEdit := edit
 	if activeEdit == nil {
@@ -141,7 +142,7 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		}
 		return tintOwnerIdentity{sig: sig, gen: tintOwnerGen}
 	})
-	ui.Watch(tintOwnerMemo.Get, func(_, _ tintOwnerIdentity) {})
+	readers.WatchSnapshot(tintOwnerMemo.Get, func(_, _ tintOwnerIdentity) {})
 	readResetOwner := func() any { return ui.Untrack(tintOwnerMemo.Get) }
 
 	effectiveDisMemo := ui.NewMemo(func() bool {
@@ -172,7 +173,7 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		return tintPercentFloat64(tokens.Get().DefaultTint)
 	})
 
-	ui.Watch(func() tintSourceSnap {
+	readers.WatchSnapshot(func() tintSourceSnap {
 		sig := activeTintSig.Get()
 		inh := inheritedPctMemo.Get()
 		if sig == nil {

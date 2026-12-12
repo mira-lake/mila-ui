@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,17 +21,6 @@ var (
 		s.Position(s.Absolute),
 		s.Insets(0),
 		s.ZIndex(100),
-	)
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	hoverProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
 	)
 )
 
@@ -85,7 +75,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveLeaf(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -166,10 +156,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 // change also wakes after-frame observers without affecting host geometry.
 func (p *disabledProbe) mountSentinel(host ui.Element) ui.Element {
 	if !p.sentinel.Valid() {
-		p.sentinel, _ = tryMountPassiveCanvas(host, s.Of(
-			s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-		))
+		p.sentinel, _ = paintutil.PassiveLeaf(host, paintutil.WatchDisabledStyle)
 	}
 	return p.sentinel
 }
@@ -211,7 +198,7 @@ func attachHoverProbe(host ui.Element, onHover func(bool), onMove func(x, y floa
 	var probe ui.Element
 	host.Children(func() {
 		probe = ui.Box().
-			Style(hoverProbeStyle).
+			Style(paintutil.UnderlayStyle).
 			AccessHidden(true).
 			DimDisabled(false)
 		if onHover != nil {
@@ -340,7 +327,7 @@ func attachBusyReleaseGuard(b ui.Element, disOwned bool, suppressSig *ui.Signal[
 // the primary button comes up, including between sibling controls.
 func attachSelfReleaseGuard(el ui.Element, probe *disabledProbe) func() bool {
 	if !el.Valid() {
-		return constFalse
+		return readers.False
 	}
 	c := ui.Current()
 	sentinel := probe.mountSentinel(el)

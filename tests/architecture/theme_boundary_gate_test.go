@@ -15,7 +15,7 @@ import (
 // Only native bridges and scope resolution may sample the window theme at
 // construction. Live bindings read the theme when the SDK invokes them.
 var mountThemeReads = map[string]int{
-	"internal/uishared/paintutil/native_theme.go InitialThemeOverride": 1,
+	"internal/uishared/paintutil/native_theme.go subtreeTheme": 1,
 	// Root resolution tracks unadopted windows and restores the host theme
 	// when the last adoption is cleared.
 	"ui/theme/scope.go (*rootTokensReader).Get":                       1,

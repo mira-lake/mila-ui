@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,16 +93,16 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, _ := optString(o.Label, o.LabelFunc)
-	readUnit, _ := optString(o.Unit, o.UnitFunc)
-	readUsed, _ := optFloat64(o.Used, o.UsedFunc)
-	readLimit, _ := optFloat64(o.Limit, o.LimitFunc)
-	readUnknown, _ := optBool(o.Unknown, o.UnknownFunc)
-	readCompact, _ := optBool(o.Compact, o.CompactFunc)
-	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readSegments, _ := optUsageSegments(o.Segments, o.SegmentsFunc)
-	readWarnAt, _ := optFloat64(o.WarnAt, o.WarnAtFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
+	readUnit, _ := readers.Option(o.Unit, o.UnitFunc)
+	readUsed, _ := readers.Option(o.Used, o.UsedFunc)
+	readLimit, _ := readers.Option(o.Limit, o.LimitFunc)
+	readUnknown, _ := readers.Option(o.Unknown, o.UnknownFunc)
+	readCompact, _ := readers.Option(o.Compact, o.CompactFunc)
+	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readSegments, _ := readers.Slice(o.Segments, o.SegmentsFunc)
+	readWarnAt, _ := readers.Option(o.WarnAt, o.WarnAtFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -118,19 +121,19 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 	probe := attachHostProbe(root, nil)
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
-	effectiveDisabled := boolReaderFunc{
-		get: func() bool {
+	effectiveDisabled := readers.Pair[bool]{
+		Read: func() bool {
 			own := readOwnDisabled()
 			anc := probe.Disabled().Get()
 			return own || anc
 		},
-		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
 	syncUnavailable := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
 	}
-	instantMemo := boolReaderFunc{
-		get: func() bool {
+	instantMemo := readers.Pair[bool]{
+		Read: func() bool {
 			red := reduced.Get()
 			dis := effectiveDisabled.Get()
 			wh := winHidden.Get()
@@ -138,7 +141,7 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			iv := inView.Get()
 			return red || dis || wh || !wa || !iv
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			return reduced.Peek() || effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
 		},
 	}
@@ -296,8 +299,8 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 			)
 			unkTrack := capacityTrack(func() float32 { return usageTrackHeight }, tokens)
 			unkTrack.Draw(func(p *ui.Painter, r ui.Rect) {
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-				paintUnknownTrack(p, r, resolvePainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				paintUnknownTrack(p, r, paintutil.PainterColor(p, tok, tok.Border.Control), tok.Radius.Control)
 			})
 			ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
 				if alive && unkTrack.Valid() {

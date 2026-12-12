@@ -234,15 +234,15 @@ type pluckedColors struct {
 }
 
 func resolvePluckedColors(t *ui.Theme, accent s.Color, tok theme.Tokens, mark s.Color) pluckedColors {
-	resolvedAccent := resolveColor(t, accent)
-	resolvedMark := resolveColor(t, mark)
+	resolvedAccent := paintutil.Color(t, accent)
+	resolvedMark := paintutil.Color(t, mark)
 	c := pluckedColors{
 		selectedStroke:   resolvedMark,
 		selectedWidth:    2,
-		hoverStroke:      resolveColor(t, tok.Text.Muted),
-		pressedStroke:    resolveColor(t, tok.Text.Primary),
+		hoverStroke:      paintutil.Color(t, tok.Text.Muted),
+		pressedStroke:    paintutil.Color(t, tok.Text.Primary),
 		inactiveWidth:    1.5,
-		disabledSelected: resolveColor(t, tok.Disabled.Icon),
+		disabledSelected: paintutil.Color(t, tok.Disabled.Icon),
 	}
 	if tok.HighContrast {
 		c.selectedWidth = 2.25
@@ -250,9 +250,9 @@ func resolvePluckedColors(t *ui.Theme, accent s.Color, tok theme.Tokens, mark s.
 	}
 	if resolvedAccent.A != 0 {
 		tone := tok.ToneFromSeed(resolvedAccent)
-		canvas := resolveColor(t, tok.Surface.Canvas)
-		c.hoverStroke = paintutil.FitInk(resolveColor(t, tone.Border), canvas, theme.ContrastNonText, resolveColor(t, tone.Mark))
-		c.pressedStroke = resolveColor(t, tone.Mark)
+		canvas := paintutil.Color(t, tok.Surface.Canvas)
+		c.hoverStroke = paintutil.FitInk(paintutil.Color(t, tone.Border), canvas, theme.ContrastNonText, paintutil.Color(t, tone.Mark))
+		c.pressedStroke = paintutil.Color(t, tone.Mark)
 	}
 	return c
 }
@@ -267,7 +267,7 @@ type pluckedDrawSpec struct {
 }
 
 func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
-	canvas, ok := tryMountPassiveCanvas(list, s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(5)))
+	canvas, ok := paintutil.PassiveCanvas(list, s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(5)))
 	if !ok {
 		return ui.Element{}
 	}
@@ -306,9 +306,9 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		swingRoom := tabscore.PluckedSwingRoom(compact)
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		selIdx := st.selectedIndexPeek()
-		tok := resolvePaintTokens(st.tokens.Peek(), painter.Theme())
+		tok := paintutil.PaintTokens(st.tokens.Peek(), painter.Theme())
 		accent := ui.Untrack(st.readAccent)
-		mark := tabMark(*tok, resolveColor(painter.Theme(), accent))
+		mark := tabMark(*tok, paintutil.Color(painter.Theme(), accent))
 		colors := resolvePluckedColors(painter.Theme(), accent, *tok, mark)
 
 		if st.c.WindowHidden().Peek() {

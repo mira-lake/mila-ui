@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -31,8 +32,8 @@ type CopyButtonOptions struct {
 // receipt. The returned element is for layout and focus, not OnClick.
 func CopyButton[S1, S2 ui.StringValue](label S1, content S2, o CopyButtonOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := stringSource(label)
-	readContent, contentDyn, _ := stringSource(content)
+	readLabel, labelDyn, initLabel := readers.String(label)
+	readContent, contentDyn, _ := readers.String(content)
 	var srcReader ui.Reader[string]
 	if contentDyn {
 		srcReader, _ = any(content).(ui.Reader[string])
@@ -95,7 +96,7 @@ func mountCopyButton(
 		OnCopied: o.OnCopied,
 	})
 	// Dismiss transient pointer focus unless the host keeps it for a retry.
-	ui.Watch(status.Get, func(next, _ clipboard.Status) {
+	readers.WatchSnapshot(status.Get, func(next, _ clipboard.Status) {
 		if next == clipboard.Pending {
 			probe.pressEpoch++
 			if !o.RetainFocus && b.Focused() && !b.FocusVisible() {

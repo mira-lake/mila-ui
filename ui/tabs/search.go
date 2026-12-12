@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -356,7 +358,7 @@ func renderTabSearchTrigger(st *tabsState) {
 		}
 		applyFocusRing(ui.Untrack(st.readVariant))
 		if st.variantDyn {
-			ui.Watch(st.readVariant, func(next, _ Variant) {
+			readers.WatchSnapshot(st.readVariant, func(next, _ Variant) {
 				applyFocusRing(next)
 			})
 		}
@@ -392,7 +394,7 @@ func renderTabSearchTrigger(st *tabsState) {
 			compact  bool
 			shortcut bool
 		}
-		ui.DynamicOn(func() triggerKey {
+		mount.Keyed(func() triggerKey {
 			return triggerKey{
 				compact:  st.readCompact(),
 				shortcut: resolveSearchEnableShortcut(st.readSearch()),

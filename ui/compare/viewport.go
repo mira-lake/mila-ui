@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -13,11 +14,6 @@ var (
 		s.Insets(0),
 		s.MinWidth(0),
 		s.MinHeight(0),
-	)
-	labelsLayerStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(1),
 	)
 	cornerPillBaseStyle = s.Of(
 		s.Position(s.Absolute),
@@ -106,7 +102,7 @@ func renderCornerLabels(
 		return
 	}
 	ui.Box().Key("labels").
-		Style(labelsLayerStyle).
+		Style(paintutil.OverlayStyle).
 		IgnoreInput(true).
 		AccessHidden(true).
 		Children(func() {

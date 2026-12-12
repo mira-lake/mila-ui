@@ -3,79 +3,10 @@ package split
 import (
 	"math"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var probeOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Top(0),
-	s.Left(0),
-	s.Width(1),
-	s.Height(1),
-)
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
-func readFloat32(v float32, fn func() float32) float32 {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
-
-func readBool(v bool, fn func() bool) bool {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
-
-func readString(v string, fn func() string) string {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
-
-func readSignalFloat32(sig *ui.Signal[float32], fn func() *ui.Signal[float32]) *ui.Signal[float32] {
-	if fn != nil {
-		return fn()
-	}
-	return sig
-}
-
-func readSignalPrefs(sig *ui.Signal[ShellLayoutPrefs], fn func() *ui.Signal[ShellLayoutPrefs]) *ui.Signal[ShellLayoutPrefs] {
-	if fn != nil {
-		return fn()
-	}
-	return sig
-}
 
 // disabledProbe tracks inherited or caller-chained native Disabled state and
 // dynamic native ui.Themed(signal) overrides on a host element through one
@@ -105,7 +36,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, onChange func(disable
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.AnchorStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -233,28 +164,6 @@ func (g *selfReleaseGuard) allowClick() bool {
 
 func sameF32(a, b float32) bool {
 	return (math.IsNaN(float64(a)) && math.IsNaN(float64(b))) || a == b
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element) *ui.Signal[bool] {
-	dir := ui.Untrack(c.Direction)
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	rtlSig := ui.NewSignal(dir == ui.RightToLeft).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		d := c.Direction()
-		if el.Valid() {
-			el.Children(func() {
-				d = ui.Untrack(c.Direction)
-			})
-		}
-		return d
-	}, func(next, _ ui.Direction) {
-		rtlSig.Set(next == ui.RightToLeft)
-	})
-	return rtlSig
 }
 
 func localXOf(host ui.Element, winX, winY float32) float32 {

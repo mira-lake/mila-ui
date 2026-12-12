@@ -1,28 +1,10 @@
 package input
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	fullCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-	)
-	hoverProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
-	)
 )
 
 // disabledProbe tracks inherited or caller-chained native Disabled state and
@@ -60,7 +42,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -186,7 +168,7 @@ func attachHoverProbe(host ui.Element, onHover func(bool)) ui.Element {
 	var probe ui.Element
 	host.Children(func() {
 		probe = ui.Box().
-			Style(hoverProbeStyle).
+			Style(paintutil.UnderlayStyle).
 			AccessHidden(true).
 			DimDisabled(false).
 			OnHover(onHover)
@@ -490,7 +472,7 @@ func bindSwappableEditor(
 		src *editorSource
 		ver uint64
 	}
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		return snapshot{src: source.Get(), ver: buf.Edits()}
 	}, func(next, prev snapshot) {
 		if !*alive || prev.src == nil {

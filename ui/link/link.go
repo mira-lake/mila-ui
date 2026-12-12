@@ -1,11 +1,11 @@
 package link
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,51 +30,6 @@ type Options struct {
 	IconFunc      func() *ui.SVG
 }
 
-func constEmptyString() string { return "" }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
 // Link navigates to url with native MyGo Link semantics: a router-relative path
 // inside a Router, otherwise the host's URL opener. Give it a meaningful label.
 // An empty destination is disabled. Click and Enter activate; Space retains
@@ -94,7 +49,7 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 	c := ui.Current()
 	tokens := theme.TokensOf()
 
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	var el ui.Element
 	if labelDyn {
 		el = ui.Link(readLabel, url).Label(readLabel)
@@ -275,7 +230,7 @@ func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		baseTok := tokens.Peek()
 		nt := p.Theme()
-		tok := resolvePaintTokens(baseTok, nt)
+		tok := paintutil.PaintTokens(baseTok, nt)
 		if tok != baseTok && nt != nil {
 			if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 				cp := *nt

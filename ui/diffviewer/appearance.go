@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +27,7 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 	var latest *ui.Theme
 	pending := false
 	v.root.Children(func() {
-		probe := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		probe := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		probe.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			if !probe.Valid() {
 				return
@@ -64,9 +66,9 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 			parent = theme.TokensPtrFor(t)
 		}
 		o := v.o
-		custom := value(o.Theme, o.ThemeFunc)
-		style := value(o.Style, o.StyleFunc)
-		app, syntax := cache.ResolveFor(parent, style, value(o.ColorMode, o.ColorModeFunc), custom)
+		custom := readers.Resolve(o.Theme, o.ThemeFunc)
+		style := readers.Resolve(o.Style, o.StyleFunc)
+		app, syntax := cache.ResolveFor(parent, style, readers.Resolve(o.ColorMode, o.ColorModeFunc), custom)
 		tok := app.Tokens()
 		muted := tok.Text.Muted
 		if custom != nil || codeblock.ResolveStyleFor(style, tok.Preset) != codeblock.CodeStyleMila {

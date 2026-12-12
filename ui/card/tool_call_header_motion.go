@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -34,16 +36,16 @@ func (m *toolHeaderMotion) active() bool {
 func (m *toolHeaderMotion) settle() {
 	m.handoff.cancelOnDisabled()
 	if m.chevron != nil {
-		snapAnimated(m.chevron, m.chevron.Target())
+		paintutil.Snap(m.chevron, m.chevron.Target())
 	}
 	if m.reveal != nil {
-		snapAnimated(m.reveal, m.reveal.Target())
+		paintutil.Snap(m.reveal, m.reveal.Target())
 	}
 }
 
 func (m *toolHeaderMotion) move(x *ui.Animated, target float32, jump bool, spec ui.Animation) {
 	if jump {
-		snapAnimated(x, target)
+		paintutil.Snap(x, target)
 	} else if x.Target() != target || (ui.Untrack(x.Settled) && x.Peek() != target) {
 		x.Animate(target, spec)
 		m.watcher.Start()
@@ -67,7 +69,7 @@ func (m *toolHeaderMotion) bindChevron(
 		expanded bool
 		instant  bool
 	}
-	ui.Watch(func() chevIn {
+	readers.WatchSnapshot(func() chevIn {
 		exp := expanded.Get()
 		return chevIn{
 			expanded: exp != nil && exp.Get(),
@@ -96,7 +98,7 @@ func (m *toolHeaderMotion) bindReveal(
 		instant     bool
 		reduced     bool
 	}
-	ui.Watch(func() revealIn {
+	readers.WatchSnapshot(func() revealIn {
 		hs := hsMemo.Get()
 		dis := env.ownDisabled.Get()
 		headFocusVis := head.Valid() && head.FocusVisible()
@@ -112,7 +114,7 @@ func (m *toolHeaderMotion) bindReveal(
 			return
 		}
 		if !in.hasTrailing {
-			snapAnimated(m.reveal, 0)
+			paintutil.Snap(m.reveal, 0)
 			return
 		}
 		target, jump := revealState.Step(in.wantReveal, in.instant || env.syncDisabled(), in.reduced)
@@ -137,14 +139,14 @@ func (m *toolHeaderMotion) bindHandoff(
 		expandedView    bool
 		expandedSummary string
 	}
-	ui.Watch(func() handoffWatchIn {
+	readers.WatchSnapshot(func() handoffWatchIn {
 		hs := hsMemo.Get()
 		busy := st.busy()
 		return handoffWatchIn{
 			actuallyBusy:    busy,
 			visualBusy:      hs.VisualBusy,
 			outcome:         classifyToolCallOutcome(busy, st.attention(), st.softAttention(), st.failed(), st.succeeded(), st.icon(), st.failure()),
-			hasResultMark:   st.resultMark().fn != nil,
+			hasResultMark:   st.resultMark().Build != nil,
 			instant:         env.paused(),
 			busyInk:         colorsMemo.Get().busyInk,
 			expandedView:    hs.ExpandedView,
@@ -214,9 +216,9 @@ func mountToolHeaderActivity(
 	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[cardcore.HeaderState],
 	visualBusyMemo ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv,
 ) {
-	readActivityMarkerOnly, _ := optBool(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
-	readCompactionField, compactionDyn := optBool(o.CompactionField, o.CompactionFieldFunc)
-	readRecapBeam, _ := optBool(o.RecapBeam, o.RecapBeamFunc)
+	readActivityMarkerOnly, _ := readers.Option(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readCompactionField, compactionDyn := readers.Option(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
 	retryDyn := o.RetryFieldFunc != nil
 	fieldReduced := ui.NewMemo(func() bool {
 		r := env.reduced.Get()
@@ -230,9 +232,7 @@ func mountToolHeaderActivity(
 		mountToolCallRecapBeam(head, recapActive, env)
 	}
 	fieldLayer := func() ui.Element {
-		return ui.Box().Style(
-			s.Position(s.Absolute), s.Insets(0), s.ZIndex(-1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+		return ui.Box().Style(paintutil.UnderlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 	}
 	if o.RetryField || retryDyn {
 		retryActive := ui.NewMemo(func() bool {

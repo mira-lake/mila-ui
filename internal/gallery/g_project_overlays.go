@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -76,7 +77,7 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 			count, running        int
 			clean                 bool
 		}
-		ui.DynamicOn(func() summary {
+		mount.Keyed(func() summary {
 			w := objects.Get().worktrees[id]
 			if w == nil {
 				return summary{}
@@ -147,7 +148,7 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 			saturation              status.SessionDotSaturation
 			fields                  navFieldSet
 		}
-		ui.DynamicOn(func() summary {
+		mount.Keyed(func() summary {
 			idx := objects.Get()
 			s := idx.sessions[id]
 			if s == nil || s.Exiting {

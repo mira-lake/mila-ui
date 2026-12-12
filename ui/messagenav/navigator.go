@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -138,7 +140,7 @@ func Navigator[V ui.ListValue[Entry]](s *NavigatorState, entries V, o NavigatorO
 	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readEntries, entriesDyn, _ := listSource[Entry](entries)
+	readEntries, entriesDyn, _ := readers.InitialList[Entry](entries)
 	if o.StateFunc != nil {
 		readState := o.StateFunc
 		stateMemo := ui.NewMemo(readState)
@@ -162,15 +164,15 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 
-	readLabel, _, _ := stringOverride(o.Label, o.LabelFunc)
-	readWidth, _, _ := float32Override(o.Width, o.WidthFunc)
-	readPanelHeight, _, _ := float32Override(o.PanelHeight, o.PanelHeightFunc)
-	readTotalTurns, _, _ := intOverride(o.TotalTurns, o.TotalTurnsFunc)
-	readSavedTurns, _, _ := intOverride(o.SavedTurns, o.SavedTurnsFunc)
-	readIncomplete, _, _ := boolOverride(o.Incomplete, o.IncompleteFunc)
-	readRefreshing, _, _ := boolOverride(o.Refreshing, o.RefreshingFunc)
-	readError, _, _ := stringOverride(o.Error, o.ErrorFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
+	readPanelHeight, _, _ := readers.Initial(o.PanelHeight, o.PanelHeightFunc)
+	readTotalTurns, _, _ := readers.Initial(o.TotalTurns, o.TotalTurnsFunc)
+	readSavedTurns, _, _ := readers.Initial(o.SavedTurns, o.SavedTurnsFunc)
+	readIncomplete, _, _ := readers.InitialBool(o.Incomplete, o.IncompleteFunc)
+	readRefreshing, _, _ := readers.InitialBool(o.Refreshing, o.RefreshingFunc)
+	readError, _, _ := readers.InitialString(o.Error, o.ErrorFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readOnNavigate := func() func(string) {
 		if o.OnNavigateFunc != nil {
@@ -488,11 +490,9 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 			anchorX := min(b.X, max(float32(0), sz.Width-anchorW))
 			return w+anchorW+10 > sz.Width-24 || messagenavcore.PanelAlignStart(anchorX, anchorW, w, sz.Width)
 		})
-		placeKeyMemo := ui.NewMemo(func() [2]bool {
+		ui.DynamicOn(func() [2]bool {
 			return [2]bool{alignStartMemo.Get(), rtlReader.Get()}
-		})
-
-		ui.DynamicOn(placeKeyMemo.Get, func(pk [2]bool) {
+		}, func(pk [2]bool) {
 			alignStart, isRTL := pk[0], pk[1]
 			var place ui.Placement
 			if alignStart {
@@ -578,7 +578,7 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 				pinnedSig := ui.NewSignal(peekPrefs().Pinned).OwnedWrite()
 				includeSig := ui.NewSignal(peekPrefs().IncludeReverted).OwnedWrite()
 				syncingPrefs := false
-				ui.Watch(readPrefs, func(p, _ messagenavcore.Prefs) {
+				readers.WatchSnapshot(readPrefs, func(p, _ messagenavcore.Prefs) {
 					if !panelAlive {
 						return
 					}

@@ -4,7 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
@@ -85,24 +88,24 @@ type resolvedBodyOpts struct {
 // dividers, grouped shortcut rows, and optional footer actions.
 func HelpTip(o Options) ui.Element {
 	c := ui.Current()
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	readTrigger, triggerDyn, initTrigger := triggerOpt(o.Trigger, o.TriggerFunc)
-	readPlacement, placementDyn, initPlacement := placementOpt(o.Placement, o.PlacementFunc)
-	readIcon, _, _ := svgOpt(o.Icon, o.IconFunc)
-	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
-	readTooltip, _, _ := stringOpt(o.Tooltip, o.TooltipFunc)
-	readTitle, titleDyn, _ := stringOpt(o.Title, o.TitleFunc)
-	readMarkdown, mdDyn, _ := stringOpt(o.Markdown, o.MarkdownFunc)
-	readSections, sectionsDyn := sectionsOpt(o.Sections, o.SectionsFunc)
-	readFooter, footerDyn := footerOpt(o.Footer, o.FooterFunc)
-	readWidth, _, _ := float32Opt(o.Width, o.WidthFunc)
-	readMaxHeight, _, _ := float32Opt(o.MaxHeight, o.MaxHeightFunc)
-	readTriggerSize, _, _ := float32Opt(o.TriggerSize, o.TriggerSizeFunc)
-	readKeepFocus, keepFocusDyn, initKeepFocus := boolOpt(o.KeepFocus, o.KeepFocusFunc)
-	readOpenSig, _, _ := openSigOpt(o.Open, o.OpenFunc)
-	readOpenDelay, _, _ := durationOpt(o.OpenDelay, o.OpenDelayFunc)
-	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
-	readReduceLocal, reduceDyn, initReduce := boolOpt(o.ReduceMotion, o.ReduceMotionFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	readTrigger, triggerDyn, initTrigger := readers.Initial(o.Trigger, o.TriggerFunc)
+	readPlacement, placementDyn, initPlacement := readers.Initial(o.Placement, o.PlacementFunc)
+	readIcon, _, _ := readers.Initial(o.Icon, o.IconFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readTooltip, _, _ := readers.InitialString(o.Tooltip, o.TooltipFunc)
+	readTitle, titleDyn, _ := readers.InitialString(o.Title, o.TitleFunc)
+	readMarkdown, mdDyn, _ := readers.InitialString(o.Markdown, o.MarkdownFunc)
+	readSections, sectionsDyn := readers.Slice(o.Sections, o.SectionsFunc)
+	readFooter, footerDyn := readers.Replace(o.Footer, o.FooterFunc)
+	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
+	readMaxHeight, _, _ := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
+	readTriggerSize, _, _ := readers.Initial(o.TriggerSize, o.TriggerSizeFunc)
+	readKeepFocus, keepFocusDyn, initKeepFocus := readers.InitialBool(o.KeepFocus, o.KeepFocusFunc)
+	readOpenSig, _, _ := readers.Initial(o.Open, o.OpenFunc)
+	readOpenDelay, _, _ := readers.Initial(o.OpenDelay, o.OpenDelayFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readReduceLocal, reduceDyn, initReduce := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
 	readOnOpenChange, _ := openChangeOpt(o.OnOpenChange, o.OnOpenChangeFunc)
 
 	var reduced ui.Reader[bool]
@@ -117,12 +120,12 @@ func HelpTip(o Options) ui.Element {
 	alive := true
 	st := &clickSession{sessionGen: 1, openGen: 1}
 
-	probe := newHostProbe(true, readDisabled, nil)
+	probe := paintutil.NewHostProbe(true, readDisabled, nil)
 	tokens := probe.Tokens()
 
-	syncDisabled := boolReaderFunc{
-		get:  func() bool { return readDisabled() || probe.Get() },
-		peek: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
+	syncDisabled := readers.Pair[bool]{
+		Read:   func() bool { return readDisabled() || probe.Get() },
+		Sample: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
 	}
 
 	emitOpen := func(next bool) {
@@ -223,19 +226,11 @@ func HelpTip(o Options) ui.Element {
 	seenInView := false
 	sessionInit := false
 	prevMode := initTrigger
-	var retireQueued bool
-	probe.onPaintDis = func(d bool) {
-		if d && st.inClick && st.activeSig != nil && st.activeSig.Peek() && !retireQueued {
-			retireQueued = true
-			c.Post(func() {
-				retireQueued = false
-				if alive && probe.Peek() && st.inClick && st.activeSig != nil && st.activeSig.Peek() {
-					emitOpen(false)
-				}
-			})
-		}
+	probe.IsOpen = func() bool {
+		return st.inClick && st.activeSig != nil && st.activeSig.Peek()
 	}
-	ui.Watch(func() sessionSnap {
+	probe.Close = func() { emitOpen(false) }
+	readers.WatchSnapshot(func() sessionSnap {
 		mode := readTrigger()
 		bound := readOpenSig()
 		ownDis := readDisabled()
@@ -574,7 +569,10 @@ func HelpTip(o Options) ui.Element {
 			return
 		}
 
-		btnGuard := attachPressReleaseGuard(btn, func() uint64 { return st.sessionGen }, probe, func() bool {
+		btnGuard := mount.GuardPress(btn, probe, func() uint64 { return st.sessionGen }, func() bool {
+			if probe.Peek() {
+				return true
+			}
 			return ui.Untrack(readDisabled)
 		})
 
@@ -596,13 +594,12 @@ func HelpTip(o Options) ui.Element {
 
 	host.Children(func() {
 		if keepFocusDyn || triggerDyn {
-			tvMemo := ui.NewMemo(func() triggerVariantKey {
+			ui.DynamicOn(func() triggerVariantKey {
 				return triggerVariantKey{
 					keepFocus: readKeepFocus(),
 					mode:      readTrigger(),
 				}
-			})
-			ui.DynamicOn(tvMemo.Get, buildTriggerAndOverlays)
+			}, buildTriggerAndOverlays)
 		} else {
 			buildTriggerAndOverlays(triggerVariantKey{
 				keepFocus: initKeepFocus,

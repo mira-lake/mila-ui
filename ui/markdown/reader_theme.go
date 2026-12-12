@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -47,7 +48,7 @@ func (st *State) seedPresentation(p *resolvedReaderPresentation) {
 	st.effectiveTheme = *p.theme
 	st.Native.Theme = &st.effectiveTheme
 	if st.resolvedThemeSig == nil {
-		st.resolvedThemeSig = ui.NewSignalFunc(p.app.Theme, sameThemePtr)
+		st.resolvedThemeSig = ui.NewSignalFunc(p.app.Theme, paintutil.SameTheme)
 	}
 }
 

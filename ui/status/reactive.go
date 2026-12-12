@@ -8,114 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// currentContextOrNil returns the active MyGo window context when called inside
-// a window lifecycle callback, or nil when called outside any window.
-func currentContextOrNil() (c *ui.Context) {
-	defer func() {
-		if r := recover(); r != nil {
-			if msg, ok := r.(string); ok && strings.Contains(msg, "outside a window") {
-				c = nil
-				return
-			}
-			panic(r)
-		}
-	}()
-	return ui.Current()
-}
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	fullCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-	)
-)
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func boolSource[B ui.BoolValue](v B) (read func() bool, dynamic bool, initial bool) {
-	switch x := any(v).(type) {
-	case bool:
-		if x {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	case func() bool:
-		if x == nil {
-			return constFalse, false, false
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	default:
-		if reflect.ValueOf(v).Bool() {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	}
-}
 
 func floatSource[F ui.FloatValue](v F) (read func() float64, dynamic bool, initial float64) {
 	switch x := any(v).(type) {
@@ -163,169 +58,6 @@ func floatSource[F ui.FloatValue](v F) (read func() float64, dynamic bool, initi
 	}
 }
 
-func colorSource[C s.ColorValue](v C) (read func() s.Color, dynamic bool, initial s.Color) {
-	switch x := any(v).(type) {
-	case s.Color:
-		return func() s.Color { return x }, false, x
-	case func() s.Color:
-		if x == nil {
-			return func() s.Color { return s.Color{} }, false, s.Color{}
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[s.Color]:
-		if x == nil {
-			return func() s.Color { return s.Color{} }, false, s.Color{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[s.Color]:
-		if x == nil {
-			return func() s.Color { return s.Color{} }, false, s.Color{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[s.Color]:
-		if x == nil {
-			return func() s.Color { return s.Color{} }, false, s.Color{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() s.Color { return s.Color{} }, false, s.Color{}
-	}
-}
-
-func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dynamic bool, initial []T) {
-	switch x := any(v).(type) {
-	case []T:
-		cp := slices.Clone(x)
-		return func() []T { return cp }, false, cp
-	case func() []T:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x()) }, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Memo[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Async[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, m.Peek()
-	default:
-		return func() []T { return nil }, false, nil
-	}
-}
-
-func optString(static string, fn func() string) (read func() string, dynamic bool, initial string) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static == "" {
-		return constEmptyString, false, ""
-	}
-	return func() string { return static }, false, static
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool, initial bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static {
-		return constTrue, false, true
-	}
-	return constFalse, false, false
-}
-
-func optFloat32(static float32, fn func() float32) (read func() float32, dynamic bool, initial float32) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() float32 { return static }, false, static
-}
-
-func optInt(static int, fn func() int) (read func() int, dynamic bool, initial int) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() int { return static }, false, static
-}
-
-func optSVG(static *ui.SVG, fn func() *ui.SVG) (read func() *ui.SVG, dynamic bool, initial *ui.SVG) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() *ui.SVG { return static }, false, static
-}
-
-func optColor(static s.Color, fn func() s.Color) (read func() s.Color, dynamic bool, initial s.Color) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() s.Color { return static }, false, static
-}
-
-func optTint(static theme.Tint, fn func() theme.Tint) (read func() theme.Tint, dynamic bool, initial theme.Tint) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() theme.Tint { return static }, false, static
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return motion.Reduced(m)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func nativeThemeMatchesTokens(native *ui.Theme, tok *theme.Tokens) bool {
-	if native == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *native, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && !nativeThemeMatchesTokens(native, tok) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
 func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas, syncDis ui.Element, ok bool) {
 	if !target.Valid() {
 		return ui.Element{}, ui.Element{}, false
@@ -352,12 +84,7 @@ func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas, syncD
 		// own-or-ancestor disabled state synchronously with zero frames and
 		// zero focus side effects via syncDis.WindowToLocal(0, 0).
 		syncDis = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Width(1),
-				s.Height(1),
-				s.Disabled(s.Skew(45, 45)),
-			).
+			Style(paintutil.DisabledStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -417,7 +144,7 @@ func attachHostProbeInternal(host ui.Element, withDisabledSignal bool, ownDisabl
 		p.probeBox.Remove()
 		p.syncDisProbe.Remove()
 	})
-	probeBox, syncDis, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, syncDis, ok := tryMountPassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -437,7 +164,7 @@ func attachHostProbeInternal(host ui.Element, withDisabledSignal bool, ownDisabl
 		baseTok := p.baseTokens.Peek()
 		hasOv := false
 		var ovVal ui.Theme
-		if nt != nil && !nativeThemeMatchesTokens(nt, baseTok) {
+		if nt != nil && !paintutil.MatchesNativeTheme(nt, baseTok) {
 			hasOv = true
 			ovVal = *nt
 		}
@@ -550,43 +277,11 @@ func (p *hostProbe) Repaint() {
 	}
 }
 
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
+func readPartsSource[V ui.ListValue[CompositionPart]](value V) (func() []CompositionPart, bool, []CompositionPart) {
+	l := readers.ListOf[CompositionPart](value)
+	if l.Live == nil {
+		return l.Getter(), false, l.Static
 	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element, onChange ...func(bool)) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	initialized := false
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtl := next == ui.RightToLeft
-		rtlSig.Set(rtl)
-		if initialized {
-			for _, fn := range onChange {
-				if fn != nil {
-					fn(rtl)
-				}
-			}
-		}
-		initialized = true
-	})
-	return rtlSig
-}
-
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
+	m := ui.NewMemoFunc(func() []CompositionPart { return slices.Clone(l.Live()) }, nil)
+	return m.Get, true, m.Peek()
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -86,7 +87,7 @@ func hoverSuccess(*theme.Tokens) style.Color     { return style.Palette.Success 
 
 // Summary takes a fixed icon color. Keep its content in sync with the current palette.
 func hoverCardSummary(tint hoverTint, o hovercard.SummaryOptions) {
-	ui.DynamicOn(theme.Color(tint), func(col style.Color) {
+	mount.Keyed(theme.Color(tint), func(col style.Color) {
 		o.IconColor = col
 		hovercard.Summary(o)
 	})

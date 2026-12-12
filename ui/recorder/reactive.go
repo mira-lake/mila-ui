@@ -1,7 +1,6 @@
 package recorder
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -20,62 +19,6 @@ type OptionsValue interface {
 		*ui.Async[Options]
 }
 
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	absoluteFillStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-	)
-)
-
-func optionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, initial Options) {
-	switch x := any(v).(type) {
-	case Options:
-		return func() Options { return x }, false, x
-	case func() Options:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() Options { return Options{} }, false, Options{}
-	}
-}
-
-func combineReduce(optsDyn bool, initReduced bool, readReduced func() bool) ui.Reader[bool] {
-	if !optsDyn {
-		return motion.Reduced(initReduced)
-	}
-	sysReduced := motion.Reduced(false)
-	return ui.NewMemo(func() bool {
-		// Always subscribe to system reduced-motion first so a constant-true
-		// options closure never registers a static effect.
-		sys := sysReduced.Get()
-		return sys || readReduced()
-	})
-}
-
 func toCoreRect(r ui.Rect) recordercore.Rect {
 	return recordercore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
 }
@@ -86,23 +29,6 @@ func fromCoreRect(r recordercore.Rect) ui.Rect {
 
 func rectVisible(p *ui.Painter, r ui.Rect) bool {
 	return paintutil.VisibleOverlap(r, p.Visible())
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
-func resolveColor(t *ui.Theme, col s.Color) s.Color {
-	if t != nil && col.Themed() {
-		return t.Resolve(col)
-	}
-	return col
 }
 
 func recorderLabelFor(locale, value, key string) string {
@@ -130,49 +56,13 @@ type disabledProbe struct {
 	alive            bool
 }
 
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	defer func() {
-		if recover() != nil {
-			sentinel = ui.Element{}
-		}
-	}()
-	host.Children(func() {
-		sentinel = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Left(0),
-				s.Top(0),
-				s.Width(0),
-				s.Height(0),
-				s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-			).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return sentinel
-}
-
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
-
 // DisabledNow checks the current disabled state before dispatch.
 func (p *disabledProbe) DisabledNow() bool {
 	if p == nil {
 		return false
 	}
 	if p.sentinel.Valid() {
-		return sentinelDisabledNow(p.host, p.sentinel) && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
+		return paintutil.DisabledNow(p.host, p.sentinel) && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
 	}
 	return p.disabled
 }
@@ -182,27 +72,6 @@ func (p *disabledProbe) Repaint() {
 	if p != nil && p.probeBox.Valid() {
 		p.probeBox.Repaint()
 	}
-}
-
-func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Element, ok bool) {
-	if !target.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	target.Children(func() {
-		canvas = ui.Box().
-			Style(canvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
 }
 
 func attachDisabledProbe(
@@ -229,12 +98,12 @@ func attachDisabledProbe(
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
 	p.probeBox = probeBox
-	p.sentinel = mountDisabledSentinel(host)
+	p.sentinel = paintutil.DisabledProbe(host)
 	probeBox.Draw(func(painter *ui.Painter, r ui.Rect) {
 		if !p.alive {
 			return

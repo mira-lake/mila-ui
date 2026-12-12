@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -101,14 +103,14 @@ type CollectionOptions struct {
 func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, col int), o CollectionOptions) ui.Element {
 	c := ui.Current()
 
-	readTitle, titleDyn, initTitle := stringOverride(o.Title, o.TitleFunc)
-	readSubtitle, subtitleDyn, initSubtitle := stringOverride(o.Subtitle, o.SubtitleFunc)
-	readBoxed, boxedDyn, _ := boolOverride(o.Boxed, o.BoxedFunc)
-	readBatchDisabled, _, _ := boolOverride(o.BatchDisabled, o.BatchDisabledFunc)
-	readEmpty, emptyDyn, initEmpty := boolOverride(o.Empty, o.EmptyFunc)
-	readTreeDisabled, treeDisDyn, initTreeDis := boolOverride(o.Tree.Disabled, o.Tree.DisabledFunc)
-	readTreeSelectable, treeSelDyn, initTreeSel := boolOverride(o.Tree.Selectable, o.Tree.SelectableFunc)
-	readTreeReduce, treeReduceDyn, initTreeReduce := boolOverride(o.Tree.ReduceMotion, o.Tree.ReduceMotionFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
+	readSubtitle, subtitleDyn, initSubtitle := readers.InitialString(o.Subtitle, o.SubtitleFunc)
+	readBoxed, boxedDyn, _ := readers.InitialBool(o.Boxed, o.BoxedFunc)
+	readBatchDisabled, _, _ := readers.InitialBool(o.BatchDisabled, o.BatchDisabledFunc)
+	readEmpty, emptyDyn, initEmpty := readers.InitialBool(o.Empty, o.EmptyFunc)
+	readTreeDisabled, treeDisDyn, initTreeDis := readers.InitialBool(o.Tree.Disabled, o.Tree.DisabledFunc)
+	readTreeSelectable, treeSelDyn, initTreeSel := readers.InitialBool(o.Tree.Selectable, o.Tree.SelectableFunc)
+	readTreeReduce, treeReduceDyn, initTreeReduce := readers.InitialBool(o.Tree.ReduceMotion, o.Tree.ReduceMotionFunc)
 
 	readTotalLeaves := func() int {
 		if o.TotalLeavesFunc != nil {
@@ -258,7 +260,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							var mountGen uint64
 							var prevSig *ui.Signal[string]
 							var hasPrev bool
-							mountMemo := ui.NewMemo(func() queryMount {
+							mount.Keyed(func() queryMount {
 								live := o.QueryFunc()
 								if !hasPrev || live != prevSig {
 									hasPrev = true
@@ -266,8 +268,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 									mountGen++
 								}
 								return queryMount{gen: mountGen, sig: live}
-							})
-							ui.DynamicOn(mountMemo.Get, func(m queryMount) {
+							}, func(m queryMount) {
 								if m.sig == nil {
 									return
 								}
@@ -347,8 +348,8 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 					}
 
 					if o.BatchMode != nil {
-						readEnter, _, _ := stringOverride(o.BatchEnterLabel, o.BatchEnterLabelFunc)
-						readExit, _, _ := stringOverride(o.BatchExitLabel, o.BatchExitLabelFunc)
+						readEnter, _, _ := readers.InitialString(o.BatchEnterLabel, o.BatchEnterLabelFunc)
+						readExit, _, _ := readers.InitialString(o.BatchExitLabel, o.BatchExitLabelFunc)
 						batchStyle := button.Style{
 							Variant:      button.Quiet,
 							Size:         button.Small,
@@ -542,9 +543,9 @@ func renderCollectionEmpty(
 	readReduce func() bool,
 	probe *disabledProbe,
 ) {
-	readTitle, titleDyn, initTitle := stringOverride(o.EmptyTitle, o.EmptyTitleFunc)
-	readDetail, detailDyn, initDetail := stringOverride(o.EmptyDetail, o.EmptyDetailFunc)
-	readActionLabel, actionDyn, initActionLabel := stringOverride(o.EmptyActionLabel, o.EmptyActionLabelFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.EmptyTitle, o.EmptyTitleFunc)
+	readDetail, detailDyn, initDetail := readers.InitialString(o.EmptyDetail, o.EmptyDetailFunc)
+	readActionLabel, actionDyn, initActionLabel := readers.InitialString(o.EmptyActionLabel, o.EmptyActionLabelFunc)
 
 	ui.Column().Style(
 		s.Size(s.Fill, s.Fill),

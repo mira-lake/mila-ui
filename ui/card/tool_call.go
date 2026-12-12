@@ -6,6 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -118,7 +121,7 @@ func ToolIconTintForTokens(tok theme.Tokens, tone ToolIconTone, tint theme.Tint)
 // ToolIconTint resolves the category ink against the active window appearance,
 // or the default theme tokens when called outside a window.
 func ToolIconTint(tone ToolIconTone, tint theme.Tint) s.Color {
-	if currentContextOrNil() != nil {
+	if mount.CurrentOrNil() != nil {
 		return toolIconTint(*theme.TokensOf().Get(), tone, tint)
 	}
 	return toolIconTint(theme.TokensFor(nil), tone, tint)
@@ -326,49 +329,49 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 	ui.OnCleanup(func() { alive = false })
 
 	var (
-		rawExpandedVersioned ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		rawExpandedVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
 		rawExpandedReader    ui.Reader[*ui.Signal[bool]]
-		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
 	)
 	if o.ExpandedFunc != nil {
-		rawExpandedVersioned = newVersionedOwner(o.ExpandedFunc)
-		rawExpandedReader = ui.NewMemo(func() *ui.Signal[bool] { return rawExpandedVersioned.Get().val })
-		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
-			return actionOwnerKey{exp: rawExpandedVersioned.Get().val}
+		rawExpandedVersioned = mount.TrackOwner(o.ExpandedFunc)
+		rawExpandedReader = ui.NewMemo(func() *ui.Signal[bool] { return rawExpandedVersioned.Get().Value })
+		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
+			return actionOwnerKey{exp: rawExpandedVersioned.Get().Value}
 		})
 	} else {
-		rawExpandedVersioned = staticVersionedOwner(expanded)
+		rawExpandedVersioned = mount.StaticOwner(expanded)
 		rawExpandedReader = ui.NewSignal(expanded)
-		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{exp: expanded})
+		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{exp: expanded})
 	}
 
-	readDetail, detailDyn := optSlotFunc(o.Detail, o.DetailFunc)
-	readActions, actionsDyn := optSlotFunc(o.Actions, o.ActionsFunc)
-	readStyle, _ := optToolCallStyle(o.Style, o.StyleFunc)
-	readBusy, _ := optBool(o.Busy, o.BusyFunc)
-	readSoftAttention, _ := optBool(o.SoftAttention, o.SoftAttentionFunc)
-	readAttention, _ := optBool(o.Attention, o.AttentionFunc)
-	readAttentionFrame, _ := optBool(o.AttentionFrame, o.AttentionFrameFunc)
-	readFailed, _ := optBool(o.Failed, o.FailedFunc)
-	readCompactionField, _ := optBool(o.CompactionField, o.CompactionFieldFunc)
-	readRecapBeam, _ := optBool(o.RecapBeam, o.RecapBeamFunc)
-	readRetryField, _ := optBool(o.RetryField, o.RetryFieldFunc)
-	readActivityMarkerOnly, _ := optBool(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
-	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readDetail, detailDyn := readers.SlotSource(o.Detail, o.DetailFunc)
+	readActions, actionsDyn := readers.SlotSource(o.Actions, o.ActionsFunc)
+	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
+	readBusy, _ := readers.Option(o.Busy, o.BusyFunc)
+	readSoftAttention, _ := readers.Option(o.SoftAttention, o.SoftAttentionFunc)
+	readAttention, _ := readers.Option(o.Attention, o.AttentionFunc)
+	readAttentionFrame, _ := readers.Option(o.AttentionFrame, o.AttentionFrameFunc)
+	readFailed, _ := readers.Option(o.Failed, o.FailedFunc)
+	readCompactionField, _ := readers.Option(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam, _ := readers.Option(o.RecapBeam, o.RecapBeamFunc)
+	readRetryField, _ := readers.Option(o.RetryField, o.RetryFieldFunc)
+	readActivityMarkerOnly, _ := readers.Option(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	// Disclosure is enabled only while Detail is available.
-	disclosureVersioned := newVersionedOwner(func() *ui.Signal[bool] {
-		if readDetail().fn == nil {
+	disclosureVersioned := mount.TrackOwner(func() *ui.Signal[bool] {
+		if readDetail().Build == nil {
 			return nil
 		}
-		return rawExpandedVersioned.Get().val
+		return rawExpandedVersioned.Get().Value
 	})
 	disclosureReader := ui.NewMemo(func() *ui.Signal[bool] {
-		return disclosureVersioned.Get().val
+		return disclosureVersioned.Get().Value
 	})
 	showingDetailMemo := ui.NewMemo(func() bool {
-		if readDetail().fn == nil {
+		if readDetail().Build == nil {
 			return false
 		}
 		exp := rawExpandedReader.Get()
@@ -431,9 +434,9 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 			RecapBeam:          readRecapBeam(),
 			RetryField:         readRetryField(),
 			ActivityMarkerOnly: readActivityMarkerOnly(),
-			HasDetail:          readDetail().fn != nil,
+			HasDetail:          readDetail().Build != nil,
 			ShowingDetail:      showingDetailMemo.Get(),
-			HasActions:         readActions().fn != nil,
+			HasActions:         readActions().Build != nil,
 			Hovered:            rootHovered.Get(),
 			Disabled:           ownDisReader.Get(),
 			StrokeElevation:    tok.Traits.StrokeElevation,
@@ -541,7 +544,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 						fp := framePlanMemo.Get()
 						divider := resolveCallBorderColor(*tok, fp.Divider)
 						radAttr := s.Radius(0)
-						if readActions().fn == nil {
+						if readActions().Build == nil {
 							innerR := theme.NestedRadius(tok.Radius.Card, theme.BorderWidthBase)
 							radAttr = s.Radius(0, 0, innerR, innerR)
 						}
@@ -575,7 +578,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 							env.syncDisabled,
 							func() {
 								pendingEnter = false
-								snapAnimated(enterAnim, 1)
+								paintutil.Snap(enterAnim, 1)
 							},
 						)
 						if initP == 0 && !pendingEnter {
@@ -588,7 +591,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 							hidden  bool
 							active  bool
 						}
-						ui.Watch(func() enterWatchIn {
+						readers.WatchSnapshot(func() enterWatchIn {
 							return enterWatchIn{
 								reduced: env.reduced.Get(),
 								dis:     ownDisReader.Get(),
@@ -601,7 +604,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 							}
 							if in.reduced || in.dis || in.hidden || env.syncDisabled() {
 								pendingEnter = false
-								snapAnimated(enterAnim, 1)
+								paintutil.Snap(enterAnim, 1)
 								return
 							}
 							if pendingEnter && in.active {
@@ -661,7 +664,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 							s.Padding(4, 10, 8),
 						)
 					}),
-				).Hidden(func() bool { return readActions().fn == nil })
+				).Hidden(func() bool { return readActions().Build == nil })
 				actions.Children(func() {
 					mountVersionedSlot(readActions, actionsDyn)
 				})

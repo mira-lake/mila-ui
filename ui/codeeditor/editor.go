@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,13 +51,6 @@ type Options struct {
 	RevisionFunc func() uint64
 }
 
-func value[T any](fallback T, read func() T) T {
-	if read != nil {
-		return read()
-	}
-	return fallback
-}
-
 type view struct {
 	st              *editor.State
 	o               Options
@@ -87,26 +81,28 @@ type source struct {
 	version uint64
 }
 
-func (v *view) revision() uint64 { return value(0, v.o.RevisionFunc) }
+func (v *view) revision() uint64 { return readers.Resolve(0, v.o.RevisionFunc) }
 
 func (v *view) readOnly() bool {
 	v.revision()
-	return value(v.st.ReadOnly, v.o.ReadOnlyFunc)
+	return readers.Resolve(v.st.ReadOnly, v.o.ReadOnlyFunc)
 }
 
-func (v *view) disabled() bool         { return v.hidden.Get() || value(v.o.Disabled, v.o.DisabledFunc) }
-func (v *view) saveDisabled() bool     { return value(v.o.SaveDisabled, v.o.SaveDisabledFunc) }
+func (v *view) disabled() bool {
+	return v.hidden.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc)
+}
+func (v *view) saveDisabled() bool     { return readers.Resolve(v.o.SaveDisabled, v.o.SaveDisabledFunc) }
 func (v *view) text(key string) string { return i18n.TextFor(i18n.ResolveLocaleIn(v.c), key, nil) }
 
 func (v *view) title() string {
-	if title := value(v.o.Title, v.o.TitleFunc); title != "" {
+	if title := readers.Resolve(v.o.Title, v.o.TitleFunc); title != "" {
 		return title
 	}
 	return v.text("codeEditorContent")
 }
 
 func (v *view) label() string {
-	if label := value(v.o.Label, v.o.LabelFunc); label != "" {
+	if label := readers.Resolve(v.o.Label, v.o.LabelFunc); label != "" {
 		return label
 	}
 	v.revision()
@@ -173,7 +169,7 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 			tok := theme.TokensOf()
 			frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Background(s.Palette.Background),
 				s.Dynamic(func() s.Attr {
-					if value(o.Frameless, o.FramelessFunc) {
+					if readers.Resolve(o.Frameless, o.FramelessFunc) {
 						return s.Attr{}
 					}
 					return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(s.Palette.Border), s.Radius(tok.Get().Radius.Card))
@@ -182,10 +178,10 @@ func CodeEditor(st *editor.State, o Options) ui.Element {
 				frame.OnShortcut(ui.Ctrl, ui.KeyS, v.save).OnShortcut(ui.Cmd, ui.KeyS, v.save)
 			}
 			frame.Children(func() {
-				ui.Show(func() bool { return !value(o.HideHeader, o.HideHeaderFunc) }, v.header)
-				ui.Show(func() bool { return value(o.Controls, o.ControlsFunc) }, v.toolbar)
+				ui.Show(func() bool { return !readers.Resolve(o.HideHeader, o.HideHeaderFunc) }, v.header)
+				ui.Show(func() bool { return readers.Resolve(o.Controls, o.ControlsFunc) }, v.toolbar)
 				v.mount(frame, app)
-				ui.Show(func() bool { return !value(o.HideStatus, o.HideStatusFunc) }, v.status)
+				ui.Show(func() bool { return !readers.Resolve(o.HideStatus, o.HideStatusFunc) }, v.status)
 			})
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
 	})
@@ -206,7 +202,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	}
 	v.input = editor.View(st).Direction(ui.LeftToRight).Label(v.label).Style(
 		s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
-			height := value(v.o.Height, v.o.HeightFunc)
+			height := readers.Resolve(v.o.Height, v.o.HeightFunc)
 			if !(height > 0 && height <= math.MaxFloat32) {
 				height = 320
 			}
@@ -218,7 +214,7 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 		revision uint64
 		readOnly bool
 	}
-	ui.Watch(func() config { return config{app.Get(), v.revision(), v.readOnly()} }, func(next, prev config) {
+	readers.WatchSnapshot(func() config { return config{app.Get(), v.revision(), v.readOnly()} }, func(next, prev config) {
 		if prev.app == nil {
 			return
 		}

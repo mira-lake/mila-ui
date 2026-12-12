@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -89,7 +90,7 @@ func Center(state *State, o Options) ui.Element {
 		st.init()
 		ui.OnCleanup(func() { st.Open.Set(false) })
 		c := ui.Current()
-		words := ui.NewMemo(func() Labels { return labels(i18n.ResolveLocaleIn(c), read(o.Labels, o.LabelsFunc)) })
+		words := ui.NewMemo(func() Labels { return labels(i18n.ResolveLocaleIn(c), readers.Resolve(o.Labels, o.LabelsFunc)) })
 		current := func() bool { return o.StateFunc == nil || ui.Untrack(o.StateFunc) == st }
 		tr := renderBellTrigger(BellButtonOptions{
 			CountFunc: st.UnreadCount, ActiveFunc: st.Open.Get,
@@ -121,7 +122,7 @@ func Center(state *State, o Options) ui.Element {
 			// never appeared, including a trigger clipped on its first frame.
 			laidOut := panel.Size()
 			ui.Watch(func() bool {
-				return read(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 1 || (!visible.Get() && laidOut.Get().Width > 0)
+				return readers.Resolve(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 1 || (!visible.Get() && laidOut.Get().Width > 0)
 			}, func(retire, _ bool) {
 				if retire {
 					st.Open.Set(false)
@@ -141,7 +142,7 @@ func Center(state *State, o Options) ui.Element {
 				o.Configure(panel)
 			}
 			v := inbox{state: st, opts: o, labels: words, anchor: tr.anchor, scroll: ui.NewScrollState(), live: live,
-				reduced: motion.Reduced(func() bool { return read(o.ReduceMotion, o.ReduceMotionFunc) }),
+				reduced: motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) }),
 				tokens:  theme.TokensOf(), rows: make(map[*rowState]*rowView)}
 			v.render()
 		}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})

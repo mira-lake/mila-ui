@@ -4,6 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -38,13 +41,13 @@ func controlButtonSize(sz Size) button.Size {
 // The row wraps on narrow hosts; each readout keeps its intrinsic width.
 func Controls(o Options, actions ControlOptions) ui.Element {
 	c := ui.Current()
-	readStatus, _, _ := statusOpt(o.Status, o.StatusFunc)
-	readSize, sizeDyn, initSize := sizeOpt(o.Size, o.SizeFunc)
-	readDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
-	readStartLabel, _, _ := stringOpt(actions.StartLabel, actions.StartLabelFunc)
-	readPauseLabel, _, _ := stringOpt(actions.PauseLabel, actions.PauseLabelFunc)
-	readResetLabel, _, _ := stringOpt(actions.ResetLabel, actions.ResetLabelFunc)
-	readReduceMotion, reduceDyn, initReduce := boolOpt(actions.ReduceMotion, actions.ReduceMotionFunc)
+	readStatus, _, _ := readers.Initial(o.Status, o.StatusFunc)
+	readSize, sizeDyn, initSize := readers.Initial(o.Size, o.SizeFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readStartLabel, _, _ := readers.InitialString(actions.StartLabel, actions.StartLabelFunc)
+	readPauseLabel, _, _ := readers.InitialString(actions.PauseLabel, actions.PauseLabelFunc)
+	readResetLabel, _, _ := readers.InitialString(actions.ResetLabel, actions.ResetLabelFunc)
+	readReduceMotion, reduceDyn, initReduce := readers.InitialBool(actions.ReduceMotion, actions.ReduceMotionFunc)
 
 	activeMemo := ui.NewMemo(func() bool {
 		st := readStatus()
@@ -62,7 +65,8 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	)
-	rowProbe := attachHostProbe(row, false, nil, nil)
+	rowProbe := paintutil.NewHostProbe(false, nil, nil)
+	rowProbe.AttachLeaf(row)
 
 	buildButtons := func(btnSize button.Size) {
 		toggleDisabled := func() bool {
@@ -114,7 +118,10 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 		// Keep focus on the same button across phase changes. A pointer release
 		// must not turn a press on Pause into Start if the countdown expired, nor
 		// fire after same-turn ancestor disable or sibling capture theft.
-		toggleGuard := attachPressReleaseGuard(toggle, func() uint64 { return phaseGen }, rowProbe, func() bool {
+		toggleGuard := mount.GuardPress(toggle, rowProbe, func() uint64 { return phaseGen }, func() bool {
+			if rowProbe.Peek() {
+				return true
+			}
 			return ui.Untrack(toggleDisabled)
 		})
 		toggle.OnClick(func() {
@@ -148,7 +155,10 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 			resetStyle.ReduceMotionFunc = readReduceMotion
 		}
 		resetBtn := button.IconButton(resetLabel, icons.RotateCcw(), resetStyle)
-		resetGuard := attachPressReleaseGuard(resetBtn, nil, rowProbe, func() bool {
+		resetGuard := mount.GuardPress(resetBtn, rowProbe, nil, func() bool {
+			if rowProbe.Peek() {
+				return true
+			}
 			return ui.Untrack(resetDisabled)
 		})
 		resetBtn.OnClick(func() {
@@ -164,8 +174,7 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 	row.Children(func() {
 		Timer(o)
 		if sizeDyn {
-			btnSizeMemo := ui.NewMemo(func() button.Size { return controlButtonSize(readSize()) })
-			ui.DynamicOn(btnSizeMemo.Get, buildButtons)
+			ui.DynamicOn(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
 		} else {
 			buildButtons(controlButtonSize(initSize))
 		}

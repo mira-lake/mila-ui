@@ -5,7 +5,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -93,7 +95,7 @@ func Ring(o RingOptions) ui.Element {
 	}
 
 	tokens := theme.TokensOf()
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
@@ -217,14 +219,14 @@ func Ring(o RingOptions) ui.Element {
 				base := tokens.Get()
 				prefs := c.Preferences()
 				if ov := nativeOverrideSig.Get(); ov != nil {
-					if base == nil || !sameNativeTheme(base.Native, ov, true) {
-						return nativeTokensFor(ov, prefs)
+					if base == nil || !paintutil.SameNativeTheme(base.Native, ov, true) {
+						return paintutil.NativeTokens(ov, prefs)
 					}
 				}
 				if base != nil {
 					return base
 				}
-				return nativeTokensFor(nil, prefs)
+				return paintutil.NativeTokens(nil, prefs)
 			})
 			syncScopedTheme = func() {
 				themeSyncPending = false
@@ -236,13 +238,13 @@ func Ring(o RingOptions) ui.Element {
 					scoped = ui.Untrack(c.Theme)
 				})
 				base := tokens.Peek()
-				if scoped == nil || (base != nil && sameNativeTheme(base.Native, scoped, true)) {
+				if scoped == nil || (base != nil && paintutil.SameNativeTheme(base.Native, scoped, true)) {
 					if nativeOverrideSig.Peek() != nil {
 						nativeOverrideSig.Set(nil)
 					}
 					return
 				}
-				if cur := nativeOverrideSig.Peek(); cur != nil && sameNativeTheme(cur, scoped, true) {
+				if cur := nativeOverrideSig.Peek(); cur != nil && paintutil.SameNativeTheme(cur, scoped, true) {
 					return
 				}
 				cp := *scoped
@@ -251,10 +253,7 @@ func Ring(o RingOptions) ui.Element {
 		}
 
 		root.Children(func() {
-			canvas = ui.Box().Key("canvas").Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-			).AccessHidden(true).DimDisabled(false)
+			canvas = ui.Box().Key("canvas").Style(paintutil.CanvasStyle).AccessHidden(true).DimDisabled(false)
 			if !interactive {
 				canvas.PassThrough(true).IgnoreInput(true)
 			}
@@ -299,7 +298,7 @@ func Ring(o RingOptions) ui.Element {
 				if nativeOverrideSig != nil {
 					overrideRaw = nativeOverrideSig.Peek()
 				}
-				tok, diverged := resolveLiveTokens(p, effectiveTokens.Peek(), overrideRaw, winActive.Peek())
+				tok, diverged := paintutil.LiveTokens(p, effectiveTokens.Peek(), overrideRaw, winActive.Peek())
 				if interactive && diverged && !themeSyncPending && alive {
 					themeSyncPending = true
 					c.Post(syncScopedTheme)
@@ -334,11 +333,11 @@ func Ring(o RingOptions) ui.Element {
 					trackInk = tok.Disabled.Border
 					arcInk = tok.Disabled.Text
 				} else if hasVisibleColor(hoverFill) {
-					p.Fill(circle, resolvePaintColor(t, hoverFill), side/2)
+					p.Fill(circle, paintutil.Color(t, hoverFill), side/2)
 				}
 
-				trackInk = resolvePaintColor(t, trackInk)
-				arcInk = resolvePaintColor(t, arcInk)
+				trackInk = paintutil.Color(t, trackInk)
+				arcInk = paintutil.Color(t, arcInk)
 
 				p.Border(circle, trackInk, stroke, side/2)
 				if shown >= 1 {
@@ -371,7 +370,7 @@ func Ring(o RingOptions) ui.Element {
 
 		watchInit := false
 		dirtyWhileOffscreen := false
-		ui.Watch(func() ringWatchSnap {
+		readers.WatchSnapshot(func() ringWatchSnap {
 			return ringWatchSnap{
 				model:     modelMemo.Get(),
 				tok:       effectiveTokens.Get(),

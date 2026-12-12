@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,207 +23,10 @@ var uiColorOps = menucore.ColorOps[s.Color]{
 	Transparent:   s.Transparent,
 }
 
-func readBoolReader(r ui.Reader[bool]) bool {
-	if readers.IsNil(r) {
-		return false
-	}
-	return r.Get()
-}
-
-func isWritableBoolReader(r ui.Reader[bool]) bool {
-	sig, ok := r.(*ui.Signal[bool])
-	return ok && sig != nil
-}
-
 func toggleBoolReader(r ui.Reader[bool]) {
 	if sig, ok := r.(*ui.Signal[bool]); ok && sig != nil {
 		sig.Set(!sig.Peek())
 	}
-}
-
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (f boolReaderFunc) Get() bool { return f.get() }
-
-// Peek reads the boolean value without subscribing.
-func (f boolReaderFunc) Peek() bool { return f.peek() }
-
-type colorReaderFunc struct {
-	get  func() s.Color
-	peek func() s.Color
-}
-
-// Get reads the current color and tracks dependencies.
-func (f colorReaderFunc) Get() s.Color { return f.get() }
-
-// Peek reads the current color without subscribing.
-func (f colorReaderFunc) Peek() s.Color { return f.peek() }
-
-func optString(static string, fn func() string) (read func() string, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() string { return static }, false
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() bool { return static }, false
-}
-
-func optFloat32(static float32, fn func() float32) (read func() float32, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() float32 { return static }, false
-}
-
-func optPlacement(static Placement, fn func() Placement) (read func() Placement, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() Placement { return static }, false
-}
-
-func optTrailingMode(static TrailingIconMode, fn func() TrailingIconMode) (read func() TrailingIconMode, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() TrailingIconMode { return static }, false
-}
-
-func optSVG(static *ui.SVG, fn func() *ui.SVG) (read func() *ui.SVG, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *ui.SVG { return static }, false
-}
-
-func optIdentity(static *MenuIdentity, fn func() *MenuIdentity) (read func() *MenuIdentity, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, nil)
-		return m.Get, true
-	}
-	return func() *MenuIdentity { return static }, false
-}
-
-func optFooter(static []MenuFooterAction, fn func() []MenuFooterAction) (read func() []MenuFooterAction, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, nil)
-		return m.Get, true
-	}
-	return func() []MenuFooterAction { return static }, false
-}
-
-func optActions(static []ActionItem, fn func() []ActionItem) (read func() []ActionItem, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, nil)
-		return m.Get, true
-	}
-	return func() []ActionItem { return static }, false
-}
-
-func optOpenSignal(static *ui.Signal[bool], fn func() *ui.Signal[bool]) (read func() *ui.Signal[bool], dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *ui.Signal[bool] { return static }, false
-}
-
-func optActionState(static *ActionMenuState, fn func() *ActionMenuState) (read func() *ActionMenuState, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *ActionMenuState { return static }, false
-}
-
-func optElement(static ui.Element, fn func() ui.Element) (read func() ui.Element, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() ui.Element { return static }, false
-}
-
-func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dynamic bool) {
-	switch x := any(v).(type) {
-	case []T:
-		return func() []T { return x }, false
-	case func() []T:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true
-	case *ui.Signal[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		m := ui.NewMemoFunc(x.Get, nil)
-		return m.Get, true
-	case *ui.Memo[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		m := ui.NewMemoFunc(x.Get, nil)
-		return m.Get, true
-	case *ui.Async[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		m := ui.NewMemoFunc(x.Get, nil)
-		return m.Get, true
-	default:
-		return func() []T { return nil }, false
-	}
-}
-
-func combineReduce(static bool, fn func() bool) ui.Reader[bool] {
-	sys := motion.Reduced(false)
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return ui.NewMemo(func() bool { return sys.Get() || m.Get() })
-	}
-	if static {
-		return ui.NewSignal(true)
-	}
-	return sys
-}
-
-func nativeThemeMatchesTokens(pt *ui.Theme, tok *theme.Tokens) bool {
-	if pt == nil || tok == nil || tok.Native == nil {
-		return false
-	}
-	a, b := *pt, *tok.Native
-	a.DisableAutoDimming = b.DisableAutoDimming
-	if !a.BorderStrong.IsSet() {
-		a.BorderStrong = b.BorderStrong
-	}
-	return a == b
-}
-
-func resolvePaintTokens(pt *ui.Theme, tok *theme.Tokens) *theme.Tokens {
-	if pt != nil && (tok == nil || !nativeThemeMatchesTokens(pt, tok)) {
-		return theme.TokensPtrFor(pt)
-	}
-	if tok != nil {
-		return tok
-	}
-	return theme.TokensPtrFor(pt)
 }
 
 func resolveColor(tok *theme.Tokens, col s.Color) s.Color {
@@ -336,18 +138,13 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 		// Zero-focus singular-transform disabled probe allows synchronous
 		// own-or-ancestor disabled checks with zero frames via WindowToLocal.
 		p.syncDisProbe = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Width(1),
-				s.Height(1),
-				s.Disabled(s.Skew(45, 45)),
-			).
+			Style(paintutil.DisabledStyle).
 			HitTest(func(float32, float32, ui.Rect) bool { return false }).
 			AccessHidden(true).
 			DimDisabled(false)
 
 		paintProbe = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			HitTest(func(float32, float32, ui.Rect) bool { return false }).
 			AccessHidden(true).
 			DimDisabled(false).
@@ -359,7 +156,7 @@ func attachHostProbe(el ui.Element, withDisabledSig bool, onDisabled func(bool))
 				hasOv := false
 				var ovVal ui.Theme
 				if native := pt.Theme(); native != nil {
-					if curBase := p.tokensBase.Peek(); !nativeThemeMatchesTokens(native, curBase) {
+					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(native, curBase) {
 						hasOv = true
 						ovVal = *native
 					}
@@ -450,40 +247,15 @@ func (p *hostProbe) Disabled() ui.Reader[bool] {
 	if p.disSig != nil {
 		return p.disSig
 	}
-	return boolReaderFunc{
-		get:  func() bool { return p.disabled },
-		peek: func() bool { return p.disabled },
+	return readers.Pair[bool]{
+		Read:   func() bool { return p.disabled },
+		Sample: func() bool { return p.disabled },
 	}
 }
 
 // PeekDisabled reads the disabled flag without subscribing.
 func (p *hostProbe) PeekDisabled() bool {
 	return p.disabled
-}
-
-func readElementDir(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementDir(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
-	initDir := ui.Untrack(func() ui.Direction { return readElementDir(c, el) })
-	dirSig := ui.NewSignal(initDir).OwnedWrite()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	ui.Watch(func() ui.Direction {
-		return readElementDir(c, el)
-	}, func(next, _ ui.Direction) {
-		if alive && dirSig.Peek() != next {
-			dirSig.Set(next)
-		}
-	})
-	return dirSig
 }
 
 func measureTextIn(c *ui.Context, text, font string, size float32, weight s.Weight, features string) float32 {
@@ -520,7 +292,7 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 
 	panel.Children(func() {
 		ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -612,7 +384,7 @@ func keepFocusWhileDisabled(dis ui.Reader[bool]) {
 		return
 	}
 	ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0)).
+		Style(paintutil.CanvasStyle).
 		PassThrough(func() bool { return !dis.Get() }).
 		OnClick(func() {}).
 		KeepFocus().

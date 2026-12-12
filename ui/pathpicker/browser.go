@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -22,9 +24,9 @@ func Browser(state *State, o Options) ui.Element {
 	}
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	g := mountGate(root)
-	key, current := trackOwner(func() owner { return owner{state: source(state, o.StateFunc)} })
+	key, current := trackOwner(func() owner { return owner{state: readers.Resolve(state, o.StateFunc)} })
 	root.Children(func() {
-		ui.DynamicOn(key.Get, func(id owner) {
+		mount.Keyed(key.Get, func(id owner) {
 			if id.state == nil {
 				return
 			}

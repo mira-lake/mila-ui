@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func (vc *viewerController) mountViewerFooter() {
@@ -117,7 +119,7 @@ func (vc *viewerController) mountViewerFooter() {
 
 func (vc *viewerController) mountStageGestures() {
 	stage := ui.Box().Key("stage-surface").Style(
-		absoluteFillStyle,
+		paintutil.CanvasStyle,
 		s.Cursor(func() s.CursorShape {
 			_ = vc.stateRev.Get()
 			l := vc.layoutSig.Get()
@@ -154,7 +156,7 @@ func (vc *viewerController) mountStageGestures() {
 		hidden, disabled bool
 		gen              uint64
 	}
-	ui.Watch(func() dragGuardKey {
+	readers.WatchSnapshot(func() dragGuardKey {
 		return dragGuardKey{
 			hidden:   vc.winHidden.Get(),
 			disabled: vc.ownerProbe.Get(),

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -247,7 +248,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	root.Children(func() {
 		// Inert 1x1 probe tracks ancestor disabled and dynamic ui.Themed switches.
 		rootProbe := ui.Box().
-			Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Height(1)).
+			Style(paintutil.AnchorStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -324,7 +325,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			// Outer focus ring painted via an internal child so frame's DrawOver
 			// slot remains available.
 			focusRingBox = ui.Box().
-				Style(s.Position(s.Absolute), s.Insets(0)).
+				Style(paintutil.CanvasStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).

@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -310,7 +311,7 @@ func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element {
 	src := ui.NewMemo(func() *navSnapshot { nodes, o := source(); return &navSnapshot{nodes, o} })
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	root.Children(func() {
-		ui.DynamicOn(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
+		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
 			changed := ui.NewSignal(struct{}{}).OwnedWrite()
 			v := &navView{source: src, changed: changed, rows: make(map[string]*navRow), tokens: theme.TokensOf()}
 			v.model = ui.NewMemo(func() *navProjection { changed.Get(); return projectNavigation(*src.Get()) })
@@ -352,7 +353,7 @@ func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element {
 					v.tree.Children(func() {
 						ui.For(func() []string { return v.model.Get().ids }, func(id string) string { return id }, func(id string) {
 							type shape struct{ heading, disclosure bool }
-							ui.DynamicOn(func() shape {
+							mount.Keyed(func() shape {
 								it, ok := v.model.Get().items[id]
 								if !ok {
 									return shape{}

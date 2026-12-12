@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,19 +57,19 @@ func paintCalendarFocusRing(p *ui.Painter, style calendarFocusRingStyle, r ui.Re
 		return
 	}
 	t := p.Theme()
-	ring := resolveColor(t, style.ring)
+	ring := paintutil.Color(t, style.ring)
 	p.Border(r, ring, style.width, radius)
 	if solid {
 		inner := ui.Rect{X: r.X + style.width, Y: r.Y + style.width, W: r.W - 2*style.width, H: r.H - 2*style.width}
 		if inner.W > 0 && inner.H > 0 {
-			sep := resolveColor(t, style.sep)
+			sep := paintutil.Color(t, style.sep)
 			p.Border(inner, sep, 1.5, max(0, radius-style.width))
 		}
 	}
 }
 
 func paintCalendarTodayDot(p *ui.Painter, r ui.Rect, dotColor s.Color) {
-	dotColor = resolveColor(p.Theme(), dotColor)
+	dotColor = paintutil.Color(p.Theme(), dotColor)
 	if r.W <= 0 || r.H <= 0 || dotColor.A == 0 {
 		return
 	}
@@ -160,9 +161,9 @@ func calendarCellResolved(tok theme.Tokens, native *ui.Theme, cfg calendarCellSn
 	if cfg.today && !disabled {
 		switch cfg.role {
 		case calendarcore.CellRangeMiddle, calendarcore.CellPreviewMiddle, calendarcore.CellPreviewEnd:
-			overlayBg := theme.Composite(resolveColor(native, tok.Surface.Overlay), theme.ContrastPole(resolveColor(native, tok.Surface.Canvas)))
-			backdrop := theme.Composite(resolveColor(native, bg), overlayBg)
-			fg = paintutil.FitInk(resolveColor(native, tok.Action.InlineText), backdrop, theme.ContrastNormalText, resolveColor(native, tok.Selection.Text))
+			overlayBg := theme.Composite(paintutil.Color(native, tok.Surface.Overlay), theme.ContrastPole(paintutil.Color(native, tok.Surface.Canvas)))
+			backdrop := theme.Composite(paintutil.Color(native, bg), overlayBg)
+			fg = paintutil.FitInk(paintutil.Color(native, tok.Action.InlineText), backdrop, theme.ContrastNormalText, paintutil.Color(native, tok.Selection.Text))
 			todayDot, weight = fg, s.Semibold
 		}
 	}
@@ -250,7 +251,7 @@ func buildCalendarCell(
 		if sn.hidden || !sn.today {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		dis := sn.disabled || p.Disabled()
 		hov := !dis && !sn.readOnly && !sn.keyNav && p.Hovered()
 		prs := !dis && !sn.readOnly && p.Pressed()
@@ -270,7 +271,7 @@ func buildCalendarCell(
 		if !focused || (!focusVis && !sn.keyNav) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		radii := calendarcore.CellRadii(tok.Radius.Control, sn.role, sn.previewStart, sn.col, sn.rtl)
 		ringRadius := max(radii[0], radii[1], radii[2], radii[3])
 		solid := sn.role == calendarcore.CellSelectedSingle || sn.role == calendarcore.CellRangeStart || sn.role == calendarcore.CellRangeEnd
@@ -283,7 +284,7 @@ func buildCalendarCell(
 		focused  bool
 		focusVis bool
 	}
-	ui.Watch(func() cellPaintWatch {
+	readers.WatchSnapshot(func() cellPaintWatch {
 		return cellPaintWatch{
 			tok:      tokens.Get(),
 			sn:       snapMemo.Get(),

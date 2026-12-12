@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,13 +35,13 @@ type ValueOptions struct {
 // StableValue presents a value without clocks, measurement or entrance motion.
 // Use stable keys and the same slot width for ordinary updates.
 func StableValue(o ValueOptions) ui.Element {
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	readValue, valueDyn, initValue := optString(o.Value, o.ValueFunc)
-	readMissing, missingDyn, initMissing := optString(o.Missing, o.MissingFunc)
-	readDetail, detailDyn, initDetail := optString(o.Detail, o.DetailFunc)
-	readQuality, qualityDyn, initQuality := optString(o.Quality, o.QualityFunc)
-	readKnown, knownDyn, initKnown := optBool(o.Known, o.KnownFunc)
-	readMinW, minWDyn, initMinW := optFloat32(o.MinWidth, o.MinWidthFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readValue, valueDyn, initValue := readers.InitialString(o.Value, o.ValueFunc)
+	readMissing, missingDyn, initMissing := readers.InitialString(o.Missing, o.MissingFunc)
+	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
+	readQuality, qualityDyn, initQuality := readers.InitialString(o.Quality, o.QualityFunc)
+	readKnown, knownDyn, initKnown := readers.InitialBool(o.Known, o.KnownFunc)
+	readMinW, minWDyn, initMinW := readers.Initial(o.MinWidth, o.MinWidthFunc)
 
 	col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	probe := attachHostProbe(col, false, nil, nil)
@@ -132,8 +133,8 @@ type CompositionPart struct {
 // legends, never a fabricated ratio. It is a composition, not task progress.
 func CompositionBar[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
 	readTotal, totalDyn, initTotal := floatSource(total)
-	readParts, partsDyn, initParts := listSource[CompositionPart](parts)
-	readFallback, fallbackDyn, initFallback := stringSource(fallback)
+	readParts, partsDyn, initParts := readPartsSource(parts)
+	readFallback, fallbackDyn, initFallback := readers.MemoString(fallback)
 
 	col := ui.Column().Style(s.Gap(theme.SpaceInline))
 	col.Children(func() {
@@ -169,8 +170,8 @@ func renderCompositionLegendRow(p CompositionPart) {
 // Invalid values render fallback; parts are never normalized to fit the total.
 func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
 	readTotal, totalDyn, initTotal := floatSource(total)
-	readParts, partsDyn, initParts := listSource[CompositionPart](parts)
-	readFallback, fallbackDyn, initFallback := stringSource(fallback)
+	readParts, partsDyn, initParts := readPartsSource(parts)
+	readFallback, fallbackDyn, initFallback := readers.MemoString(fallback)
 
 	if !totalDyn && !partsDyn && !fallbackDyn {
 		return renderStaticCompositionTrack(initTotal, initParts, initFallback)
@@ -262,9 +263,9 @@ type LocalFeedbackOptions struct {
 // LocalFeedback adds inline feedback without owning or replacing adjacent UI.
 // Caller owns visibility and terminal state; hiding it cannot change a receipt.
 func LocalFeedback(o LocalFeedbackOptions) ui.Element {
-	readMessage, msgDyn, initMessage := optString(o.Message, o.MessageFunc)
-	readDetail, detailDyn, initDetail := optString(o.Detail, o.DetailFunc)
-	readActionLabel, labelDyn, initActionLabel := optString(o.ActionLabel, o.ActionLabelFunc)
+	readMessage, msgDyn, initMessage := readers.InitialString(o.Message, o.MessageFunc)
+	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
+	readActionLabel, labelDyn, initActionLabel := readers.InitialString(o.ActionLabel, o.ActionLabelFunc)
 
 	var readAction func() func()
 	actionDyn := o.OnActionFunc != nil

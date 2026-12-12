@@ -5,11 +5,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,53 +57,10 @@ type IconCheckboxOptions struct {
 	ReduceMotionFunc func() bool
 }
 
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (b boolReaderFunc) Get() bool { return b.get() }
-
-// Peek reads the boolean value without subscribing.
-func (b boolReaderFunc) Peek() bool { return b.peek() }
-
-type checkStateReaderFunc struct {
-	get  func() ui.CheckState
-	peek func() ui.CheckState
-}
-
-// Get reads the check state and tracks dependencies.
-func (r checkStateReaderFunc) Get() ui.CheckState { return r.get() }
-
-// Peek reads the check state without subscribing.
-func (r checkStateReaderFunc) Peek() ui.CheckState { return r.peek() }
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
 // The public custom-color contract uses absolute light and dark ink endpoints.
 func opaqueCheckColors(color s.Color) (s.Color, s.Color) {
 	color = theme.WithAlpha8(color, 255)
 	return color, theme.ContrastPole(color)
-}
-
-func resolveColor(tok *theme.Tokens, color s.Color) s.Color {
-	if color.Themed() && tok != nil && tok.Native != nil {
-		return tok.Native.Resolve(color)
-	}
-	return color
 }
 
 // StateColors returns an opaque checked fill and the higher-contrast black or
@@ -120,7 +77,7 @@ func StateColorsFor(tok *theme.Tokens, color s.Color) (s.Color, s.Color) {
 	if tok == nil {
 		tok = theme.TokensOf().Peek()
 	}
-	color = resolveColor(tok, color)
+	color = paintutil.TokenColor(tok, color)
 	if color.A == 0 {
 		color = tok.Action.Primary
 	}
@@ -140,14 +97,14 @@ func Checkbox(checked ui.Reader[bool], o Options) ui.Element {
 
 	var stateReader ui.Reader[ui.CheckState]
 	if !nilBinding {
-		stateReader = checkStateReaderFunc{
-			get: func() ui.CheckState {
+		stateReader = readers.Pair[ui.CheckState]{
+			Read: func() ui.CheckState {
 				if checked.Get() {
 					return ui.CheckOn
 				}
 				return ui.CheckOff
 			},
-			peek: func() ui.CheckState {
+			Sample: func() ui.CheckState {
 				if checked.Peek() {
 					return ui.CheckOn
 				}
@@ -212,14 +169,14 @@ func IconCheckbox(checked ui.Reader[bool], o IconCheckboxOptions) ui.Element {
 
 	var stateReader ui.Reader[ui.CheckState]
 	if !nilBinding {
-		stateReader = checkStateReaderFunc{
-			get: func() ui.CheckState {
+		stateReader = readers.Pair[ui.CheckState]{
+			Read: func() ui.CheckState {
 				if checked.Get() {
 					return ui.CheckOn
 				}
 				return ui.CheckOff
 			},
-			peek: func() ui.CheckState {
+			Sample: func() ui.CheckState {
 				if checked.Peek() {
 					return ui.CheckOn
 				}
@@ -337,11 +294,11 @@ func buildCheckbox(
 		e              ui.Element
 	)
 
-	unavailableReader := boolReaderFunc{
-		get: func() bool {
+	unavailableReader := readers.Pair[bool]{
+		Read: func() bool {
 			return readOwnDisabled() || ancestorDisabled.Get()
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			if releaseBlocked {
 				releaseBlocked = false
 				return true
@@ -458,16 +415,12 @@ func buildCheckbox(
 	effDisabled := ui.NewMemo(func() bool {
 		return readOwnDisabled() || ancestorDisabled.Get()
 	})
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	mountProbeAndHover := func() {
 		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
 		// ui.Themed(signal) updates without clobbering caller Draw/DrawOver.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !alive {
 				return
 			}
@@ -480,7 +433,7 @@ func buildCheckbox(
 			}
 			base := baseTokens.Peek()
 			nt := p.Theme()
-			if resolvePaintTokens(base, nt) != base && nt != nil {
+			if paintutil.PaintTokens(base, nt) != base && nt != nil {
 				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 					cp := *nt
 					c.Post(func() {
@@ -502,10 +455,7 @@ func buildCheckbox(
 	mountHoverSensor := func() {
 		// Full-bounds non-clickable child observes hover without clobbering
 		// caller OnHover on the returned element; clicks bubble to e.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-		).AccessHidden(true).OnHover(hovered.Set)
+		ui.Box().Style(paintutil.CanvasStyle).AccessHidden(true).OnHover(hovered.Set)
 	}
 
 	if iconCfg != nil {
@@ -520,7 +470,7 @@ func buildCheckbox(
 				tok := tokens.Get()
 				on := readState() == ui.CheckOn
 				dis := effDisabled.Get()
-				customCol := resolveColor(tok, readColor())
+				customCol := paintutil.TokenColor(tok, readColor())
 
 				var bg, edge s.Color
 				bg = s.Transparent
@@ -597,7 +547,7 @@ func buildCheckbox(
 					tok := tokens.Get()
 					on := readState() == ui.CheckOn
 					dis := effDisabled.Get()
-					customCol := resolveColor(tok, readColor())
+					customCol := paintutil.TokenColor(tok, readColor())
 
 					ink := tok.Text.Muted
 					switch {
@@ -641,12 +591,12 @@ func buildCheckbox(
 			PressedReader:      pressed,
 			HoveredReader:      hovered,
 			DisabledReader:     effDisabled,
-			InvalidReader:      boolReaderFunc{get: readInvalid, peek: func() bool { return ui.Untrack(readInvalid) }},
+			InvalidReader:      readers.Pair[bool]{Read: readInvalid, Sample: func() bool { return ui.Untrack(readInvalid) }},
 			ReduceMotionReader: reduced,
 			Colors: func(dis bool) choiceface.CheckboxColors {
 				tok := tokens.Get()
 				inv := readInvalid()
-				customCol := resolveColor(tok, readColor())
+				customCol := paintutil.TokenColor(tok, readColor())
 
 				checkedFill, markInk := tok.CheckFill()
 				if customCol.A != 0 {
@@ -796,7 +746,7 @@ func mountIconCheckboxTooltip(
 		dismiss  bool
 	}
 
-	ui.Watch(func() tipEnv {
+	readers.WatchSnapshot(func() tipEnv {
 		return tipEnv{
 			label:    readLabel(),
 			hov:      hovered.Get(),

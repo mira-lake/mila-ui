@@ -4,7 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,13 +58,13 @@ type SearchOptions struct {
 // It returns the underlying editor element.
 func SearchInput(value *ui.Signal[string], o SearchOptions) *ui.TextInputElement {
 	c := ui.Current()
-	readLabelOpt, _ := optString(o.Label, o.LabelFunc)
-	readPlaceholder, placeholderDyn := optString(o.Placeholder, o.PlaceholderFunc)
-	readClearLabelOpt, _ := optString(o.ClearLabel, o.ClearLabelFunc)
-	readPill, _ := optBool(o.Pill, o.PillFunc)
-	readHideIcon, hideIconDyn := optBool(o.HideIcon, o.HideIconFunc)
-	readDisableEsc, _ := optBool(o.DisableEscapeClear, o.DisableEscapeClearFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabelOpt, _ := readers.Option(o.Label, o.LabelFunc)
+	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
+	readClearLabelOpt, _ := readers.Option(o.ClearLabel, o.ClearLabelFunc)
+	readPill, _ := readers.Option(o.Pill, o.PillFunc)
+	readHideIcon, hideIconDyn := readers.Option(o.HideIcon, o.HideIconFunc)
+	readDisableEsc, _ := readers.Option(o.DisableEscapeClear, o.DisableEscapeClearFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	labelFn := func() string {
 		if l := readLabelOpt(); l != "" {

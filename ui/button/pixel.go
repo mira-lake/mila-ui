@@ -7,14 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-var pixelCanvasStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(-1),
 )
 
 // PixelMotion selects the shape of the brief pixel response to input.
@@ -51,7 +46,7 @@ type PixelButtonOptions struct {
 // motion keeps a static texture and outline.
 func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
 	sr := resolveStyleReaders(o.Style)
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 
 	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
 	if sr.busyDyn {
@@ -142,8 +137,8 @@ func SummaryFieldWithMotion[B, R ui.BoolValue](target ui.Element, running B, red
 	if !target.Valid() {
 		return
 	}
-	readRunning, runDyn, initRun := boolSource(running)
-	readReduce, redDyn, initRed := boolSource(reduceMotion)
+	readRunning, runDyn, initRun := readers.Bool(running)
+	readReduce, redDyn, initRed := readers.Bool(reduceMotion)
 	style := Style{}
 	if runDyn {
 		style.BusyFunc = readRunning
@@ -171,7 +166,7 @@ func mountPixelField(b ui.Element, style Style, sr styleReaders, summary bool, m
 	inView := b.InView(ui.InViewOptions{})
 	alive := true
 
-	canvas, attachedChild := tryMountPassiveCanvas(b, pixelCanvasStyle)
+	canvas, attachedChild := paintutil.PassiveLeaf(b, paintutil.UnderlayStyle)
 	paintTarget := canvas
 	if !attachedChild {
 		paintTarget = b
@@ -294,7 +289,7 @@ func mountPixelField(b ui.Element, style Style, sr styleReaders, summary bool, m
 		winHidden bool
 	}
 	initWatch := false
-	ui.Watch(func() pixelWatchSnap {
+	readers.WatchSnapshot(func() pixelWatchSnap {
 		tok := tokens.Get()
 		wh := winHidden.Get()
 		wa := winActive.Get()
@@ -325,12 +320,12 @@ func mountPixelField(b ui.Element, style Style, sr styleReaders, summary bool, m
 			f.cancelSleepTimer()
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := style
 		effStyle.Variant = ui.Untrack(sr.variant)
 		baseCol, litCol := pixelFieldInk(*tok, effStyle)
-		f.base = resolveColor(p.Theme(), baseCol)
-		f.lit = resolveColor(p.Theme(), litCol)
+		f.base = paintutil.Color(p.Theme(), baseCol)
+		f.lit = paintutil.Color(p.Theme(), litCol)
 		f.radius = buttonRadius(*tok, effStyle)
 		dis := p.Disabled() || ui.Untrack(sr.disabled)
 		still := dis || sr.reduced.Peek() || winHidden.Peek() || !winActive.Peek()
@@ -369,7 +364,7 @@ func summaryGlyph(style Style, sr styleReaders) {
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		effStyle := style
 		effStyle.Variant = ui.Untrack(sr.variant)
 		ink, lit := pixelFieldInk(*tok, effStyle)

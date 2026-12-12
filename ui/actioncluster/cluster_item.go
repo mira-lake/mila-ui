@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -111,7 +112,7 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		pulse, reduced, hovered, pressed bool
 		animating, unavailable           bool
 	}
-	ui.Watch(func() faceState {
+	readers.WatchSnapshot(func() faceState {
 		cur := read().item
 		return faceState{
 			look.palette.Get(), cur.Icon,

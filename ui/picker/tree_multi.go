@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -46,7 +47,7 @@ func TreeMultiSelect[V ui.ListValue[TreeSelectNode]](
 	}
 	snapMemo, readRaw := newTreeSnapshotMemo(nodes)
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o.TreeSelectOptions))
-	readCascade, _, _ := boolOpt(o.Cascade, o.CascadeFunc)
+	readCascade, _, _ := readers.InitialBool(o.Cascade, o.CascadeFunc)
 	return mountTreeSelect(nil, selected, state, snapMemo, readRaw, &ro, readCascade, selected != nil)
 }
 
@@ -272,12 +273,10 @@ func mountMultiTreeRow(
 		return sn.index.Nodes[idx], glyph, cnt, sn.reserveIcon
 	}
 
-	isBlockedMemo := ui.NewMemo(func() bool {
+	ui.DynamicOn(func() bool {
 		nd, _, _, _ := readNode()
 		return nd.Blocked
-	})
-
-	ui.DynamicOn(isBlockedMemo.Get, func(blocked bool) {
+	}, func(blocked bool) {
 		var row ui.Element
 		if blocked {
 			row = ui.Row().Role(ui.RoleTreeItem).KeepFocus()
@@ -354,9 +353,9 @@ func mountMultiTreeRow(
 		rowGuard := styleSelectOptionRow(
 			row,
 			readChoice,
-			constFalse,
+			readers.False,
 			false,
-			constFalse,
+			readers.False,
 			readHighlighted,
 			func() bool {
 				_, _, _, res := readNode()
@@ -421,7 +420,7 @@ func mountMultiTreeRow(
 					})
 				})
 
-				checkSlotKind := ui.NewMemo(func() int {
+				ui.DynamicOn(func() int {
 					if showCheck.Get() {
 						return 1
 					}
@@ -429,8 +428,7 @@ func mountMultiTreeRow(
 						return 2
 					}
 					return 0
-				})
-				ui.DynamicOn(checkSlotKind.Get, func(kind int) {
+				}, func(kind int) {
 					switch kind {
 					case 1:
 						cb := checkbox.CheckboxState(checkSig, checkbox.Options{

@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -74,7 +76,7 @@ func previewPart[T any](p *readOnlyPreview, read *func(ui.Element, *T), fallback
 		if v == nil {
 			return
 		}
-		ui.DynamicOn(func() reflect.Value {
+		mount.Keyed(func() reflect.Value {
 			v.config.Get()
 			return reflect.ValueOf(*read)
 		}, func(reflect.Value) {
@@ -245,7 +247,7 @@ func (r *turnRow) bind(b ui.Element, fn func(FileChange)) {
 	owner := func() rowOwner { return rowOwner{r.file.Peek(), r.revision(), r.index.Peek()[r.key]} }
 	bindAction(b, owner, func() {
 		i, ok := r.index.Peek()[r.key]
-		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.disabled() || value(r.o.Disabled, r.o.DisabledFunc) {
+		if !ok || !r.vis.Peek().Expanded || i >= r.vis.Peek().VisibleCount || r.disabled() || readers.Resolve(r.o.Disabled, r.o.DisabledFunc) {
 			return
 		}
 		fn(r.file.Peek())
@@ -411,7 +413,7 @@ func (r *turnRow) preview() {
 			}
 			mountViewer(&p.diff, Options{
 				HeightFunc: func() float32 {
-					return diffviewercore.ResolvePreviewHeight(value(o.PreviewHeight, o.PreviewHeightFunc))
+					return diffviewercore.ResolvePreviewHeight(readers.Resolve(o.PreviewHeight, o.PreviewHeightFunc))
 				},
 				Style: o.Style, StyleFunc: o.StyleFunc, ColorMode: o.ColorMode, ColorModeFunc: o.ColorModeFunc, Theme: o.Theme, ThemeFunc: o.ThemeFunc,
 				HideHeader: true, HideStatus: true, RevisionFunc: rev.Get, ReduceMotionFunc: r.reduced,

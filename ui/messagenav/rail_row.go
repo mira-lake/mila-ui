@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -175,7 +177,7 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	ui.OnCleanup(func() { rowAlive = false })
 
 	firstDrive := true
-	ui.Watch(read, func(next, _ tickDrive) {
+	readers.WatchSnapshot(read, func(next, _ tickDrive) {
 		if !rowAlive {
 			return
 		}
@@ -215,7 +217,7 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 		rtl bool
 	}
 	firstPaint := true
-	ui.Watch(func() tickPaintKey {
+	readers.WatchSnapshot(func() tickPaintKey {
 		return tickPaintKey{
 			w:   math.Float32bits(waveW.Get()),
 			h:   math.Float32bits(waveH.Get()),
@@ -237,7 +239,7 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	})
 
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		pal := makeRailPalette(tok)
 		m := lastMetrics
 		restInk, peakInk := pal.colors(m.RestTone, m.PeakTone)
@@ -248,8 +250,8 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 		if ui.Untrack(waveHue.Settled) {
 			base = restInk
 		}
-		base = resolveColor(p.Theme(), base)
-		peakInk = resolveColor(p.Theme(), peakInk)
+		base = paintutil.Color(p.Theme(), base)
+		peakInk = paintutil.Color(p.Theme(), peakInk)
 		ink := base.Mix(peakInk, min(1, max(0, mix)))
 		inset := dims.Peek().inset
 		rtl := rtlReader.Peek()

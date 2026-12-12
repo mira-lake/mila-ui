@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -190,7 +191,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 	mount.BindReader(stateMemo, (*DateReelFieldState).discardPopup)
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	rootProbe := attachDisabledProbe(root, true, constFalse, nil)
+	rootProbe := attachDisabledProbe(root, true, readers.False, nil)
 	tokens := rootProbe.Tokens()
 
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
@@ -367,7 +368,7 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		seq    uint64
 	}
 	fieldWatchInit := false
-	ui.Watch(func() fieldOpenSnap {
+	readers.WatchSnapshot(func() fieldOpenSnap {
 		st := stateMemo.Get()
 		sig := valSigMemo.Get()
 		if st == nil {
@@ -439,9 +440,9 @@ func DateReelPicker(state *DateReelFieldState, value *ui.Signal[time.Time], o Da
 		}
 	})
 
-	ownDisReader := boolReaderFunc{
-		get:  func() bool { return readOwnDis() || anchorProbe.Get() || rootProbe.Get() },
-		peek: func() bool { return ui.Untrack(readOwnDis) || anchorProbe.Peek() || rootProbe.Peek() },
+	ownDisReader := readers.Pair[bool]{
+		Read:   func() bool { return readOwnDis() || anchorProbe.Get() || rootProbe.Get() },
+		Sample: func() bool { return ui.Untrack(readOwnDis) || anchorProbe.Peek() || rootProbe.Peek() },
 	}
 	act := overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
 		Open:     popupOpenSig,

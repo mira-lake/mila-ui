@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -145,7 +146,7 @@ func renderTerrain(index int, d *terrainDemo) {
 		metric string
 		zero   bool
 	}
-	ui.Watch(func() data { return data{d.Metric.Get(), d.Status.Get() == 3} }, func(_, _ data) { d.adopt(index, lang) })
+	readers.WatchSnapshot(func() data { return data{d.Metric.Get(), d.Status.Get() == 3} }, func(_, _ data) { d.adopt(index, lang) })
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
 		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))

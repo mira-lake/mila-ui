@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,7 +16,7 @@ func (v *view) watchTheme() ui.Reader[*theme.Tokens] {
 	var latest *ui.Theme
 	pending := false
 	v.root.Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).AccessHidden(true).PassThrough(true).
+		ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).AccessHidden(true).PassThrough(true).
 			Draw(func(p *ui.Painter, _ ui.Rect) {
 				latest = p.Theme()
 				if native := base.Peek().Native; latest != nil && native != nil && *native == *latest {

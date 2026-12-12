@@ -8,31 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func constFalse() bool { return false }
-func constTrue() bool  { return true }
-
-func optString(static string, fn func() string) (read func() string, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() string { return static }, false
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	if static {
-		return constTrue, false
-	}
-	return constFalse, false
-}
 
 func optFloat64(static float64, fn func() float64) (read func() float64, dynamic bool) {
 	if fn != nil {
@@ -40,38 +19,6 @@ func optFloat64(static float64, fn func() float64) (read func() float64, dynamic
 		return m.Get, true
 	}
 	return func() float64 { return static }, false
-}
-
-func optFloat32(static float32, fn func() float32) (read func() float32, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() float32 { return static }, false
-}
-
-func optInt(static int, fn func() int) (read func() int, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() int { return static }, false
-}
-
-func optColor(static s.Color, fn func() s.Color) (read func() s.Color, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() s.Color { return static }, false
-}
-
-func optSVG(static *ui.SVG, fn func() *ui.SVG) (read func() *ui.SVG, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *ui.SVG { return static }, false
 }
 
 func optMarks(static []SliderMark, fn func() []SliderMark) (read func() []SliderMark, dynamic bool) {
@@ -83,50 +30,6 @@ func optMarks(static []SliderMark, fn func() []SliderMark) (read func() []Slider
 	}
 	cp := slices.Clone(static)
 	return func() []SliderMark { return cp }, false
-}
-
-func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dynamic bool, initial []T) {
-	switch x := any(v).(type) {
-	case []T:
-		cp := slices.Clone(x)
-		return func() []T { return cp }, false, cp
-	case func() []T:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x()) }, nil)
-		return m.Get, true, ui.Untrack(m.Get)
-	case *ui.Signal[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		// Snapshot once per source notification so steady-state paint frames
-		// perform zero slice clones while still tracking Notify() after in-place edits.
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, ui.Untrack(m.Get)
-	case *ui.Memo[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, ui.Untrack(m.Get)
-	case *ui.Async[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false, nil
-		}
-		m := ui.NewMemoFunc(func() []T { return slices.Clone(x.Get()) }, nil)
-		return m.Get, true, ui.Untrack(m.Get)
-	default:
-		return func() []T { return nil }, false, nil
-	}
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return motion.Reduced(m)
-	}
-	return motion.Reduced(local)
 }
 
 func resolveFloatSignal(static *ui.Signal[float64], fn func() *ui.Signal[float64], fallbackVal float64) (read func() *ui.Signal[float64], dynamic bool, fallback *ui.Signal[float64]) {
@@ -193,107 +96,11 @@ func bindLabel(el ui.Element, static string, fn func() string) {
 	}
 }
 
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
 func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
 	if tok != nil && tok.Native != nil {
 		return tok.Native.Space(n)
 	}
 	return n * 4
-}
-
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element, onChange ...func(bool)) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	initialized := false
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtl := next == ui.RightToLeft
-		rtlSig.Set(rtl)
-		if initialized {
-			for _, fn := range onChange {
-				if fn != nil {
-					fn(rtl)
-				}
-			}
-		}
-		initialized = true
-	})
-	return rtlSig
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
-
-var disabledSentinelStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Left(0),
-	s.Top(0),
-	s.Width(0),
-	s.Height(0),
-	s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-)
-
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	func() {
-		defer func() { _ = recover() }()
-		host.Children(func() {
-			sentinel = ui.Box().
-				Style(disabledSentinelStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false)
-		})
-	}()
-	return sentinel
-}
-
-// sentinelDisabledNow reports whether host or any ancestor currently has native
-// Disabled applied synchronously (before the next paint), without moving focus.
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
 }
 
 // paintStateProbe observes effective ancestor/caller disabled state and dynamic
@@ -345,7 +152,7 @@ func (p *paintStateProbe) sample(painter *ui.Painter, dis bool, nt *ui.Theme, op
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameThemePtr(desiredTheme, p.themeSig.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.themeSig.Peek())
 
 	if !disChanged && !themeChanged {
 		// Sample matches already-committed state: cancel any stale in-flight
@@ -364,7 +171,7 @@ func (p *paintStateProbe) sample(painter *ui.Painter, dis bool, nt *ui.Theme, op
 	if themeChanged {
 		nextTheme = desiredTheme
 	}
-	if p.pending && p.pendingExtDis == nextExtDis && sameThemePtr(p.pendingTheme, nextTheme) {
+	if p.pending && p.pendingExtDis == nextExtDis && paintutil.SameTheme(p.pendingTheme, nextTheme) {
 		return
 	}
 	p.postGen++
@@ -387,7 +194,7 @@ func (p *paintStateProbe) sample(painter *ui.Painter, dis bool, nt *ui.Theme, op
 				o.onDisabled(nextExtDis)
 			}
 		}
-		if themeChanged && !sameThemePtr(nextTheme, p.themeSig.Peek()) {
+		if themeChanged && !paintutil.SameTheme(nextTheme, p.themeSig.Peek()) {
 			p.themeSig.Set(nextTheme)
 		}
 	})
@@ -405,7 +212,7 @@ func attachPaintStateProbeWith(c *ui.Context, host ui.Element, optDisabled func(
 	p := &paintStateProbe{
 		host:        host,
 		disabledSig: ui.NewSignal(false).OwnedWrite(),
-		themeSig:    ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
+		themeSig:    ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme).OwnedWrite(),
 		baseTokens:  theme.TokensOf(),
 		sampledDis:  initDis,
 		alive:       true,
@@ -414,7 +221,7 @@ func attachPaintStateProbeWith(c *ui.Context, host ui.Element, optDisabled func(
 	if !host.Valid() {
 		return p
 	}
-	p.sentinel = mountDisabledSentinel(host)
+	p.sentinel = paintutil.DisabledProbe(host)
 	ui.OnCleanup(func() {
 		p.alive = false
 		p.pending = false
@@ -422,11 +229,7 @@ func attachPaintStateProbeWith(c *ui.Context, host ui.Element, optDisabled func(
 	})
 
 	host.Children(func() {
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Draw(func(painter *ui.Painter, _ ui.Rect) {
 				p.sample(painter, painter.Disabled(), painter.Theme(), optDisabled, o)
 			})
@@ -448,7 +251,7 @@ func (p *paintStateProbe) DisabledNow() bool {
 		return false
 	}
 	if p.host.Valid() && p.sentinel.Valid() {
-		return sentinelDisabledNow(p.host, p.sentinel)
+		return paintutil.DisabledNow(p.host, p.sentinel)
 	}
 	return p.sampledDis
 }
@@ -462,7 +265,7 @@ func (p *paintStateProbe) PeekPaintDisabled() bool {
 func (p *paintStateProbe) Tokens() *theme.Tokens {
 	base := p.baseTokens.Get()
 	if nt := p.themeSig.Get(); nt != nil {
-		return resolvePaintTokens(base, nt)
+		return paintutil.PaintTokens(base, nt)
 	}
 	return base
 }
@@ -471,7 +274,7 @@ func (p *paintStateProbe) Tokens() *theme.Tokens {
 func (p *paintStateProbe) PeekTokens() *theme.Tokens {
 	base := p.baseTokens.Peek()
 	if nt := p.themeSig.Peek(); nt != nil {
-		return resolvePaintTokens(base, nt)
+		return paintutil.PaintTokens(base, nt)
 	}
 	return base
 }
@@ -480,7 +283,7 @@ func (p *paintStateProbe) PeekTokens() *theme.Tokens {
 func (p *paintStateProbe) ForPainter(painter *ui.Painter) *theme.Tokens {
 	base := p.baseTokens.Peek()
 	if painter != nil {
-		return resolvePaintTokens(base, painter.Theme())
+		return paintutil.PaintTokens(base, painter.Theme())
 	}
 	return base
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,7 +52,7 @@ func mountToolCallIcon(
 
 	initialized := false
 	prevPhase := cardcore.IconIdle
-	ui.Watch(func() iconStepKey {
+	readers.WatchSnapshot(func() iconStepKey {
 		return iconStepKey{
 			icon:    readIcon(),
 			ink:     readInkKey(),
@@ -114,7 +115,7 @@ func mountToolCallIcon(
 			fp.Cancel()
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), env.tokens.Peek())
+		tok := paintutil.PainterTokens(p.Theme(), env.tokens.Peek())
 		ink := resolvePaintInk(p, tok)
 		clip := p.Visible()
 		if !paintutil.VisibleOverlap(r, clip) {

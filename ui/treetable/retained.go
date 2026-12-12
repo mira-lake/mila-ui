@@ -3,6 +3,7 @@ package treetable
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	viewmount "github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 type mountedRowSlot struct {
@@ -44,7 +45,7 @@ func (slot *mountedRowSlot) mountPrefix(st *State, retain bool, disclosure func(
 		depth            int
 		branch, disabled bool
 	}
-	ui.DynamicOn(func() prefix {
+	viewmount.Keyed(func() prefix {
 		st.trackStruct()
 		return prefix{n.Depth, st.tree.Branch(n.ID), n.Disabled}
 	}, func(p prefix) {

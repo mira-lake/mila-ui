@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -25,11 +27,11 @@ const (
 func (a taskAction) callback(task Task, opts Options) func(string) {
 	switch {
 	case a == openTask && task.CanOpen:
-		return value(opts.OnOpen, opts.OnOpenFunc)
+		return readers.Resolve(opts.OnOpen, opts.OnOpenFunc)
 	case a == stopTask && task.CanStop && (task.Status == TaskRunning || task.Status == TaskWaiting):
-		return value(opts.OnStop, opts.OnStopFunc)
+		return readers.Resolve(opts.OnStop, opts.OnStopFunc)
 	case a == dismissTask && task.CanDismiss && task.Status.isFinished():
-		return value(opts.OnDismiss, opts.OnDismissFunc)
+		return readers.Resolve(opts.OnDismiss, opts.OnDismissFunc)
 	}
 	return nil
 }
@@ -116,7 +118,7 @@ func (m *monitor) row(data ui.Reader[rowData], pop bool, available func() bool) 
 	hover := ui.NewSignal(false)
 	row.OnHover(hover.Set)
 	row.Children(func() {
-		ui.DynamicOn(func() TaskStatus { return task().Status }, m.mark)
+		mount.Keyed(func() TaskStatus { return task().Status }, m.mark)
 		kind := func() string { return m.kindLabel(task().Kind) }
 		ui.Box().Style(s.Size(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleImage).Label(kind).Tooltip(kind).Children(func() {
 			ui.Icon(func() *ui.SVG {
@@ -148,7 +150,7 @@ func (m *monitor) row(data ui.Reader[rowData], pop bool, available func() bool) 
 			return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
 		})).AccessHidden(true)
 		ui.Text(func() string { return task().Elapsed }).Hidden(func() bool { return task().Elapsed == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })).AccessHidden(true)
-		ui.DynamicOn(func() taskActionTarget { return data.Get().target }, func(target taskActionTarget) {
+		mount.Keyed(func() taskActionTarget { return data.Get().target }, func(target taskActionTarget) {
 			if target.ambiguous {
 				return
 			}
@@ -184,7 +186,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, map[string]any{"title": task().Title}) }, icon, m.small()).Style(s.Size(22))
 				m.click(b, available, func() {
-					current, ok := target.lookup(value(m.Tasks, m.TasksFunc))
+					current, ok := target.lookup(readers.Resolve(m.Tasks, m.TasksFunc))
 					if ok {
 						if fn := a.callback(current, m.Options); fn != nil {
 							fn(current.ID)
@@ -240,7 +242,7 @@ func statusDot(color func(*theme.Tokens) s.Color) {
 
 func (m *monitor) footer(pop bool, available func() bool) {
 	ui.Show(func() bool {
-		return m.counts.Get().finished > 0 && value(m.OnClearFinished, m.OnClearFinishedFunc) != nil
+		return m.counts.Get().finished > 0 && readers.Resolve(m.OnClearFinished, m.OnClearFinishedFunc) != nil
 	}, func() {
 		footer := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
 		if pop {
@@ -252,7 +254,7 @@ func (m *monitor) footer(pop bool, available func() bool) {
 			ui.Box().Style(s.Grow(1))
 			b := button.Button(func() string { return i18n.TextFor(m.locale(), "taskMonitorClearFinished", nil) }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
 			m.click(b, available, func() {
-				if fn := value(m.OnClearFinished, m.OnClearFinishedFunc); fn != nil && countTasks(value(m.Tasks, m.TasksFunc)).finished > 0 {
+				if fn := readers.Resolve(m.OnClearFinished, m.OnClearFinishedFunc); fn != nil && countTasks(readers.Resolve(m.Tasks, m.TasksFunc)).finished > 0 {
 					fn()
 				}
 			})

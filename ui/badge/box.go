@@ -6,6 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -115,7 +117,7 @@ var (
 func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	readOpts, optsDyn, initOpts := optionsSource(o)
+	readOpts, optsDyn, initOpts := readers.LiveSource[Options](o)
 	cutoutScope := captureCutoutColor(c)
 
 	alive := true
@@ -174,7 +176,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 		inView    bool
 	}
 	initialized := false
-	ui.Watch(func() boxEnv {
+	readers.WatchSnapshot(func() boxEnv {
 		opts := readOpts()
 		return boxEnv{
 			opts:      opts,
@@ -193,14 +195,14 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 		instant := next.reduced || next.disabled || next.winHidden || !next.inView
 		if !initialized {
 			initialized = true
-			snapAnimated(scaleAnim, targetScale)
+			paintutil.Snap(scaleAnim, targetScale)
 			if !next.visible {
 				lastSnap.Set(badgeExitSnapshot{})
 			}
 			return
 		}
 		if instant {
-			snapAnimated(scaleAnim, targetScale)
+			paintutil.Snap(scaleAnim, targetScale)
 			if !next.visible {
 				lastSnap.Set(badgeExitSnapshot{})
 			}
@@ -231,11 +233,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 	wrap.Children(func() {
 		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
 		// ui.Themed(signal) updates without clobbering caller Draw/DrawOver.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.AnchorStyle).HitTest(outsideProbe).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !alive {
 				return
 			}
@@ -249,7 +247,7 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 			}
 			base := baseTokens.Peek()
 			nt := p.Theme()
-			if resolvePaintTokens(base, nt) != base && nt != nil {
+			if paintutil.PaintTokens(base, nt) != base && nt != nil {
 				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 					cp := *nt
 					c.Post(func() {
@@ -279,10 +277,10 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 				renderOpts.Decorative = renderOpts.Decorative || !BadgeVisible(readOpts())
 
 				tok := tokens.Get()
-				cutout := resolveSymbolicColor(tok, renderOpts.CutoutColor)
+				cutout := paintutil.TokenColor(tok, renderOpts.CutoutColor)
 				if !renderOpts.NoCutout && cutout.A == 0 {
 					if cutoutScope != nil {
-						cutout = resolveSymbolicColor(tok, cutoutScope())
+						cutout = paintutil.TokenColor(tok, cutoutScope())
 					}
 					if cutout.A == 0 {
 						cutout = tok.Surface.Canvas
@@ -377,16 +375,6 @@ func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
 	})
 
 	return wrap
-}
-
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
 }
 
 func badgeOffset(v float32) float32 {

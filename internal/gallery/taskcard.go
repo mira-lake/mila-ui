@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -338,7 +339,7 @@ func (h *dispatchHost) controls() {
 		}
 		phase := ui.NewSignal("")
 		attention, unread := ui.NewSignal(false), ui.NewSignal(false)
-		ui.Watch(r.observation().Get, func(fact, _ taskcard.Observation) {
+		readers.WatchSnapshot(r.observation().Get, func(fact, _ taskcard.Observation) {
 			phase.Set(strconv.Itoa(int(fact.Phase)))
 			attention.Set(fact.Attention)
 			unread.Set(fact.Unread)

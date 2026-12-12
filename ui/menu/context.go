@@ -3,7 +3,9 @@ package menu
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // ContextMenuOptions describes the shared menu beside an existing target. Native
@@ -51,9 +53,10 @@ func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[b
 	if open == nil && o.OpenFunc == nil {
 		return
 	}
-	readOpen, openDyn := optOpenSignal(open, o.OpenFunc)
-	readTarget, targetDyn := optElement(target, o.TargetFunc)
-	readGroups, _ := listSource[MenuGroup](groups)
+	readOpen, openDyn := readers.Option(open, o.OpenFunc)
+	readTarget, targetDyn := readers.Option(target, o.TargetFunc)
+	source := readers.SplitList[MenuGroup](groups)
+	readGroups := readers.Replacement(source.Static, source.Live)
 
 	if !openDyn && !targetDyn {
 		mountContextMenuInstance(target, open, readGroups, o)
@@ -62,7 +65,7 @@ func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[b
 
 	var prevOpen *ui.Signal[bool]
 	var tracker menucore.TargetTracker
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		op *ui.Signal[bool]
 		tg ui.Element
 	} {
@@ -109,7 +112,7 @@ func mountContextMenuInstance(
 	}
 	c := ui.Current()
 	winHidden := c.WindowHidden()
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
 
 	if !target.Valid() {
 		if open.Peek() {
@@ -119,7 +122,7 @@ func mountContextMenuInstance(
 	}
 
 	targetProbe := attachHostProbe(target, true, nil)
-	dirReader := watchElementDir(c, target)
+	dirReader := mount.WatchDirection(c, target)
 
 	unavailMemo := ui.NewMemo(func() bool {
 		return !target.Valid() || readDis() || winHidden.Get() || targetProbe.Disabled().Get()

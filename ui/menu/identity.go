@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -42,7 +43,7 @@ func menuAvatar(
 		av := readAvatar()
 		av.Size = size
 		av.Decorative = true
-		av.Disabled = av.Disabled || readBoolReader(disabled)
+		av.Disabled = av.Disabled || readers.Flag(disabled)
 		if cutout != nil {
 			av.CutoutColor = cutout.Get()
 		}
@@ -118,7 +119,7 @@ func styleIdentityTrigger(
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
 			attrs := []s.Attr{s.Radius(tok.Radius.Panel)}
-			if readBoolReader(open) && !readBoolReader(disabled) && !tok.Traits.StrokeElevation {
+			if readers.Flag(open) && !readers.Flag(disabled) && !tok.Traits.StrokeElevation {
 				attrs = append(attrs, s.Background(tok.Surface.Hover))
 			}
 			return s.Of(attrs...)

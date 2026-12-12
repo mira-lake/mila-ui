@@ -257,7 +257,7 @@ func recorderAnchor(d anchorDeps) ui.Element {
 	b.Draw(func(p *ui.Painter, r ui.Rect) {
 		metrics := ui.Untrack(d.readMetrics)
 		af := recordercore.ResolveAnchorFrame(d.expandAnim.Peek(), metrics.Metrics)
-		tok := resolvePaintTokens(d.tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(d.tokens.Peek(), p.Theme())
 		enabled := !p.Disabled() && !ui.Untrack(d.readDisabled) && ui.Untrack(readHasAction)
 		face, edge := recorderAnchorColors(tok, p.Theme(), af.Activation, enabled && p.Hovered(), enabled && p.Pressed())
 		disc := fromCoreRect(recordercore.CenteredSquare(toCoreRect(r), af.Diameter))
@@ -349,9 +349,9 @@ func recorderAnchor(d anchorDeps) ui.Element {
 							ringPacer.stop()
 							return
 						}
-						tok := resolvePaintTokens(d.tokens.Peek(), p.Theme())
-						ink := resolveColor(p.Theme(), tok.Text.OnInverse)
-						track := resolveColor(p.Theme(), tok.Border.Control)
+						tok := paintutil.PaintTokens(d.tokens.Peek(), p.Theme())
+						ink := paintutil.Color(p.Theme(), tok.Text.OnInverse)
+						track := paintutil.Color(p.Theme(), tok.Border.Control)
 						red := d.reduced.Peek() || p.ReduceMotion()
 						paused := d.readPaused() || ui.Untrack(d.readDisabled) || p.Disabled() || winHidden.Peek() || !winActive.Peek()
 						metrics := ui.Untrack(d.readMetrics)
@@ -390,22 +390,22 @@ func recorderAnchor(d anchorDeps) ui.Element {
 }
 
 func recorderAnchorColors(tok *theme.Tokens, native *ui.Theme, activation float32, hovered, pressed bool) (face, edge s.Color) {
-	inverse := resolveColor(native, tok.Surface.Inverse)
-	onInverse := resolveColor(native, tok.Text.OnInverse)
+	inverse := paintutil.Color(native, tok.Surface.Inverse)
+	onInverse := paintutil.Color(native, tok.Text.OnInverse)
 	switch {
 	case pressed:
-		face = resolveColor(native, tok.Action.GhostPressed)
+		face = paintutil.Color(native, tok.Action.GhostPressed)
 		inverse = inverse.Mix(onInverse, .18)
 	case hovered:
-		face = resolveColor(native, tok.Action.GhostHover)
+		face = paintutil.Color(native, tok.Action.GhostHover)
 		inverse = inverse.Mix(onInverse, .08)
 	}
 	if face.A == 0 {
 		face = paintutil.TransparentOf(inverse)
 	}
-	canvas := resolveColor(native, tok.Surface.Canvas)
-	if activation > 0 && theme.ContrastRatio(resolveColor(native, tok.Surface.Inverse), canvas) < theme.ContrastNonText {
-		edge = resolveColor(native, tok.Border.Floating).Alpha(activation)
+	canvas := paintutil.Color(native, tok.Surface.Canvas)
+	if activation > 0 && theme.ContrastRatio(paintutil.Color(native, tok.Surface.Inverse), canvas) < theme.ContrastNonText {
+		edge = paintutil.Color(native, tok.Border.Floating).Alpha(activation)
 	}
 	return face.Mix(inverse, activation), edge
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -69,7 +70,7 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 	measurements := ui.NewSignal(uint64(0))
 	barSize := bar.Size()
 	size := w.ctx.Size()
-	ui.Watch(func() catalogWindow {
+	readers.WatchSnapshot(func() catalogWindow {
 		if w.route.Get().mode != "catalog" {
 			return catalogWindow{}
 		}
@@ -103,7 +104,7 @@ func (s *State) browserCatalog(layout ui.Reader[catalogMeasure], viewport ui.Rea
 				entry := catalogEntry(tile.key.page)
 				card := s.catalogCard(entry, item.Get)
 				size := card.Size()
-				ui.Watch(func() catalogRowMeasurement {
+				readers.WatchSnapshot(func() catalogRowMeasurement {
 					t := item.Get()
 					return catalogRowMeasurement{revision: t.revision, row: t.row, hidden: t.hidden, width: t.width, size: size.Get()}
 				}, func(m, _ catalogRowMeasurement) {

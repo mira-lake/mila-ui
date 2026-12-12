@@ -4,8 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -23,15 +25,6 @@ var (
 		s.Direction(s.Horizontal),
 		s.Align(s.Center),
 		s.NoShrink(true),
-	)
-	switchHoverProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
-	)
-	switchFocusOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
 	)
 )
 
@@ -74,7 +67,7 @@ type SwitchOptions struct {
 type switchCore struct {
 	root              ui.Element
 	el                ui.Element
-	probe             *hostProbe
+	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
 	readOn            func() bool
 	readLabel         func() string
@@ -138,27 +131,27 @@ func buildSwitchCore(
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
 	if overrideLabel != nil {
 		m := ui.NewMemo(overrideLabel)
 		readLabel, labelDyn = m.Get, true
 	}
-	readOnColor, _ := optColor(o.OnColor, o.OnColorFunc)
-	readOffColor, _ := optColor(o.OffColor, o.OffColorFunc)
-	readOnIcon, _ := optSVG(o.OnIcon, o.OnIconFunc)
-	readOffIcon, _ := optSVG(o.OffIcon, o.OffIconFunc)
-	readOnText, _ := optString(o.OnText, o.OnTextFunc)
-	readOffText, _ := optString(o.OffText, o.OffTextFunc)
-	readTrackIcon, _ := optBool(o.TrackIcon, o.TrackIconFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readInvalid, invalidDyn := optBool(o.Invalid, o.InvalidFunc)
+	readOnColor, _ := readers.Option(o.OnColor, o.OnColorFunc)
+	readOffColor, _ := readers.Option(o.OffColor, o.OffColorFunc)
+	readOnIcon, _ := readers.Option(o.OnIcon, o.OnIconFunc)
+	readOffIcon, _ := readers.Option(o.OffIcon, o.OffIconFunc)
+	readOnText, _ := readers.Option(o.OnText, o.OnTextFunc)
+	readOffText, _ := readers.Option(o.OffText, o.OffTextFunc)
+	readTrackIcon, _ := readers.Option(o.TrackIcon, o.TrackIconFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readInvalid, invalidDyn := readers.Option(o.Invalid, o.InvalidFunc)
 	if overrideInvalid != nil {
 		m := ui.NewMemo(overrideInvalid)
 		readInvalid, invalidDyn = m.Get, true
 	}
-	readBusy, busyDyn := optBool(o.Busy, o.BusyFunc)
+	readBusy, busyDyn := readers.Option(o.Busy, o.BusyFunc)
 	staticBusy := o.Busy && !busyDyn
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var readSource func() ui.Reader[bool]
 	sourceDyn := o.ValueFunc != nil
@@ -170,7 +163,7 @@ func buildSwitchCore(
 	}
 
 	readOn := func() bool {
-		return readBoolReader(readSource())
+		return readers.Flag(readSource())
 	}
 
 	sourceGen := uint64(0)
@@ -193,7 +186,7 @@ func buildSwitchCore(
 		})
 	}
 
-	staticReadOnly := !sourceDyn && !isWritableBoolReader(on)
+	staticReadOnly := !sourceDyn && !readers.Writable(on)
 
 	// Separate the returned outer container from the inner interactive switch so
 	// internal Disabled bindings (DisabledFunc, ValueFunc read-only transitions,
@@ -202,7 +195,7 @@ func buildSwitchCore(
 	if fillRoot {
 		root.Style(s.Width(s.Fill), s.MinWidth(0))
 	}
-	probe := attachHostProbe(root, nil)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
 
 	var e ui.Element
@@ -237,7 +230,7 @@ func buildSwitchCore(
 	e.DimDisabled(false).Style(s.Radius(theme.RadiusPill))
 
 	readExplicitDisabled := func() bool {
-		return readDisOpt() || !isWritableBoolReader(readSource())
+		return readDisOpt() || !readers.Writable(readSource())
 	}
 
 	// Configure native focus ring for standalone switches (SwitchRow overrides FocusRing(false)).
@@ -265,10 +258,10 @@ func buildSwitchCore(
 		e.Disabled(true).TabStop(false)
 	case disOptDyn || sourceDyn:
 		e.Disabled(func() bool {
-			return readDisOpt() || !isWritableBoolReader(readSource()) || suppressClickSig.Get()
+			return readDisOpt() || !readers.Writable(readSource()) || suppressClickSig.Get()
 		})
 		if sourceDyn {
-			roMemo := ui.NewMemo(func() bool { return !isWritableBoolReader(readSource()) })
+			roMemo := ui.NewMemo(func() bool { return !readers.Writable(readSource()) })
 			ui.Watch(roMemo.Get, func(ro, _ bool) {
 				if e.Valid() {
 					e.TabStop(!ro && !ui.Untrack(readBusy))
@@ -287,7 +280,7 @@ func buildSwitchCore(
 		e.Busy(true).AccessDisabled(true)
 	case busyDyn:
 		e.Busy(readBusy).AccessDisabled(func() bool {
-			return readBusy() || readDisOpt() || !isWritableBoolReader(readSource())
+			return readBusy() || readDisOpt() || !readers.Writable(readSource())
 		})
 		hidden := c.WindowHidden()
 		ui.Watch(func() bool {
@@ -297,7 +290,7 @@ func buildSwitchCore(
 			if !e.Valid() {
 				return
 			}
-			ro := !isWritableBoolReader(ui.Untrack(readSource))
+			ro := !readers.Writable(ui.Untrack(readSource))
 			e.TabStop(!busy && !ro)
 			if busy {
 				blurElement(e)
@@ -327,7 +320,7 @@ func buildSwitchCore(
 		mountBusyShield(readBusy, busyDyn, staticBusy)
 		if hoveredSig != nil {
 			ui.Box().
-				Style(switchHoverProbeStyle).
+				Style(paintutil.UnderlayStyle).
 				AccessHidden(true).
 				DimDisabled(false).
 				OnHover(func(in bool) { hoveredSig.Set(in) })
@@ -339,7 +332,7 @@ func buildSwitchCore(
 	}
 
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readExplicitDisabled() || probe.Disabled().Get()
+		return readExplicitDisabled() || probe.Get()
 	})
 
 	widthMemo := ui.NewMemo(func() float32 {
@@ -416,11 +409,11 @@ func buildSwitchCore(
 		active   bool
 		inView   bool
 	}
-	ui.Watch(func() gestureGuardEnv {
+	readers.WatchSnapshot(func() gestureGuardEnv {
 		src := readSource()
 		return gestureGuardEnv{
 			sig:      writableBoolSignal(src),
-			val:      readBoolReader(src),
+			val:      readers.Flag(src),
 			busy:     readBusy(),
 			disabled: effectiveDisabled.Get(),
 			hidden:   hidden.Get(),
@@ -481,7 +474,7 @@ func buildSwitchCore(
 			gestureAborted = false
 			curSrc := ui.Untrack(readSource)
 			curSig := writableBoolSignal(curSrc)
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.SyncDisabled() || curSig == nil {
+			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || curSig == nil {
 				primaryDown = false
 				dragEligible = false
 				dragCanceled = true
@@ -518,7 +511,7 @@ func buildSwitchCore(
 				return
 			}
 			curSig := writableBoolSignal(ui.Untrack(readSource))
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.SyncDisabled() || !visibleForDrag() ||
+			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || !visibleForDrag() ||
 				curSig != pressSig || sourceGen != pressSrcGen || curSig == nil || curSig.Peek() != pressStartVal {
 				abortDrag()
 				return
@@ -537,7 +530,7 @@ func buildSwitchCore(
 			}
 			travel := max(float32(1), widthMemo.Peek()-switchThumbSize-4)
 			dir := float32(1)
-			if readElementDir(c, e) == ui.RightToLeft {
+			if mount.Direction(c, e) == ui.RightToLeft {
 				dir = -1
 			}
 			p := dragStartPos + dir*dx/travel
@@ -567,7 +560,7 @@ func buildSwitchCore(
 
 			curSig := writableBoolSignal(ui.Untrack(readSource))
 			nowBusy := ui.Untrack(readBusy)
-			nowDis := ui.Untrack(readExplicitDisabled) || probe.SyncDisabled()
+			nowDis := ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync()
 
 			// Block native click when release did not originate from a primary
 			// press on this control, when an active gesture/drag was aborted
@@ -635,7 +628,7 @@ func buildSwitchCore(
 				releaseBlocked = false
 				return
 			}
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.SyncDisabled() {
+			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() {
 				return
 			}
 			sig := writableBoolSignal(ui.Untrack(readSource))
@@ -679,13 +672,13 @@ func buildSwitchCore(
 }
 
 func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
-	onReader := boolReaderFunc{
-		get:  core.readOn,
-		peek: func() bool { return ui.Untrack(core.readOn) },
+	onReader := readers.Pair[bool]{
+		Read:   core.readOn,
+		Sample: func() bool { return ui.Untrack(core.readOn) },
 	}
-	busyReader := boolReaderFunc{
-		get:  core.readBusy,
-		peek: func() bool { return ui.Untrack(core.readBusy) },
+	busyReader := readers.Pair[bool]{
+		Read:   core.readBusy,
+		Sample: func() bool { return ui.Untrack(core.readBusy) },
 	}
 	displayOn := ui.NewMemo(func() bool {
 		if core.draggingSig.Get() && !core.effectiveDisabled.Get() && !core.readBusy() {
@@ -829,8 +822,8 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 		*core.trackEl = track
 
 		c := ui.Current()
-		isRTL = ui.Untrack(func() bool { return readElementDir(c, track) == ui.RightToLeft })
-		ui.Watch(func() ui.Direction { return readElementDir(c, track) }, func(next, _ ui.Direction) {
+		isRTL = ui.Untrack(func() bool { return mount.Direction(c, track) == ui.RightToLeft })
+		ui.Watch(func() ui.Direction { return mount.Direction(c, track) }, func(next, _ ui.Direction) {
 			isRTL = next == ui.RightToLeft
 		})
 
@@ -885,7 +878,7 @@ func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
 			var ringBox ui.Element
 			track.Children(func() {
 				ringBox = ui.Box().
-					Style(switchFocusOverlayStyle).
+					Style(paintutil.CanvasStyle).
 					PassThrough(true).
 					IgnoreInput(true).
 					AccessHidden(true).
@@ -1019,7 +1012,7 @@ func mountSwitchTooltip(
 		hidden   bool
 		dismiss  bool
 	}
-	ui.Watch(func() tipEnv {
+	readers.WatchSnapshot(func() tipEnv {
 		return tipEnv{
 			label:    readLabel(),
 			busy:     readBusy(),

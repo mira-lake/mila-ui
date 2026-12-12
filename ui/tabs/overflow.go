@@ -96,7 +96,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		}
 		variant := ui.Untrack(st.readVariant)
 		compact := ui.Untrack(st.readCompact)
-		tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 		listBounds := st.listEl.LayoutBounds()
 
 		if variant == Deck {
@@ -110,7 +110,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 			if !showLeft && !showRight {
 				return
 			}
-			fill := resolveColor(p.Theme(), tok.Surface.Inset)
+			fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
 			paint := func(x, angle, radius float32) {
 				box := ui.Rect{X: x, Y: r.Y + inset, W: width, H: r.H - 2*inset}
 				gradient := ui.LinearGradient{From: fill, To: paintutil.TransparentOf(fill), Angle: angle}
@@ -133,7 +133,7 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		if !showLeft && !showRight {
 			return
 		}
-		seam := resolveColor(p.Theme(), pluckedOverflowSeamColor(variant, compact, *tok))
+		seam := paintutil.Color(p.Theme(), pluckedOverflowSeamColor(variant, compact, *tok))
 		if showLeft {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: 1, H: h}, seam, 0)
 		}

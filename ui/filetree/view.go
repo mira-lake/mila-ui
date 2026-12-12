@@ -9,8 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -426,35 +428,35 @@ func (rt *treeRuntime) blurOwnedInputs() {
 func FileTree(st *State, o Options) ui.Element {
 	c := ui.Current()
 	readState, _ := optState(st, o.StateFunc)
-	readLabel, _, _ := optString(o.Label, o.LabelFunc)
-	readRootPath, _, _ := optString(o.RootPath, o.RootPathFunc)
-	readHeight, _, _ := optFloat32(o.Height, o.HeightFunc)
-	readFitContent, _, _ := optBool(o.FitContent, o.FitContentFunc)
-	readFrameless, _, _ := optBool(o.Frameless, o.FramelessFunc)
-	readFillHeight, _, _ := optBool(o.FillHeight, o.FillHeightFunc)
-	readHideHeader, hideHeaderDyn, _ := optBool(o.HideHeader, o.HideHeaderFunc)
-	readDisabled, _, _ := optBool(o.Disabled, o.DisabledFunc)
-	readMultiple, multipleDyn, _ := optBool(o.Multiple, o.MultipleFunc)
-	readCompact, _, _ := optBool(o.Compact, o.CompactFunc)
-	readSearch, searchDyn, _ := optBool(o.Search, o.SearchFunc)
-	readReadOnly, _, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	readAllowExternalDrag, _, _ := optBool(o.AllowExternalDrag, o.AllowExternalDragFunc)
-	readActive, _, _ := optItem(o.Active, o.ActiveFunc)
-	readAutoReveal, _, _ := optBool(o.AutoReveal, o.AutoRevealFunc)
-	readRevealSeq, _, _ := optUint64(o.RevealSeq, o.RevealSeqFunc)
-	readRevealHighlight, _, _ := optBool(o.RevealHighlight, o.RevealHighlightFunc)
-	readRefreshing, _, _ := optBool(o.Refreshing, o.RefreshingFunc)
-	readDensity, densityDyn, _ := optDensity(o.Density, o.DensityFunc)
-	readSort, _, _ := optSort(o.Sort, o.SortFunc)
-	readFolderClick, _, _ := optFolderClick(o.FolderClick, o.FolderClickFunc)
-	readHideGuides, _, _ := optBool(o.HideGuides, o.HideGuidesFunc)
-	readIconTint, _, _ := optTint(o.IconTint, o.IconTintFunc)
-	readHideIgnored, _, _ := optBool(o.HideIgnored, o.HideIgnoredFunc)
-	readHideDotFiles, _, _ := optBool(o.HideDotFiles, o.HideDotFilesFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readRootPath, _, _ := readers.InitialString(o.RootPath, o.RootPathFunc)
+	readHeight, _, _ := readers.Initial(o.Height, o.HeightFunc)
+	readFitContent, _, _ := readers.InitialBool(o.FitContent, o.FitContentFunc)
+	readFrameless, _, _ := readers.InitialBool(o.Frameless, o.FramelessFunc)
+	readFillHeight, _, _ := readers.InitialBool(o.FillHeight, o.FillHeightFunc)
+	readHideHeader, hideHeaderDyn, _ := readers.InitialBool(o.HideHeader, o.HideHeaderFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readMultiple, multipleDyn, _ := readers.InitialBool(o.Multiple, o.MultipleFunc)
+	readCompact, _, _ := readers.InitialBool(o.Compact, o.CompactFunc)
+	readSearch, searchDyn, _ := readers.InitialBool(o.Search, o.SearchFunc)
+	readReadOnly, _, _ := readers.InitialBool(o.ReadOnly, o.ReadOnlyFunc)
+	readAllowExternalDrag, _, _ := readers.InitialBool(o.AllowExternalDrag, o.AllowExternalDragFunc)
+	readActive, _, _ := readers.Initial(o.Active, o.ActiveFunc)
+	readAutoReveal, _, _ := readers.InitialBool(o.AutoReveal, o.AutoRevealFunc)
+	readRevealSeq, _, _ := readers.Initial(o.RevealSeq, o.RevealSeqFunc)
+	readRevealHighlight, _, _ := readers.InitialBool(o.RevealHighlight, o.RevealHighlightFunc)
+	readRefreshing, _, _ := readers.InitialBool(o.Refreshing, o.RefreshingFunc)
+	readDensity, densityDyn, _ := readers.Initial(o.Density, o.DensityFunc)
+	readSort, _, _ := readers.Initial(o.Sort, o.SortFunc)
+	readFolderClick, _, _ := readers.Initial(o.FolderClick, o.FolderClickFunc)
+	readHideGuides, _, _ := readers.InitialBool(o.HideGuides, o.HideGuidesFunc)
+	readIconTint, _, _ := readers.Initial(o.IconTint, o.IconTintFunc)
+	readHideIgnored, _, _ := readers.InitialBool(o.HideIgnored, o.HideIgnoredFunc)
+	readHideDotFiles, _, _ := readers.InitialBool(o.HideDotFiles, o.HideDotFilesFunc)
 	readTrailing, _ := optTrailing(o.Trailing, o.TrailingFunc)
-	readTrailingWidth, _, _ := optFloat32(o.TrailingWidth, o.TrailingWidthFunc)
+	readTrailingWidth, _, _ := readers.Initial(o.TrailingWidth, o.TrailingWidthFunc)
 	readHoverTrailing, _ := optHoverTrailing(o.HoverTrailing, o.HoverTrailingFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	rt := &treeRuntime{
 		c:                     c,
@@ -627,7 +629,7 @@ func FileTree(st *State, o Options) ui.Element {
 		avail   bool
 		enabled bool
 	}
-	ui.Watch(func() availState {
+	readers.WatchSnapshot(func() availState {
 		enabled := !rt.winHidden.Get() && !rt.readDisabled() && !rt.probe.Disabled().Get()
 		avail := enabled && rt.rootInView.Get()
 		return availState{avail: avail, enabled: enabled}
@@ -917,7 +919,7 @@ func FileTree(st *State, o Options) ui.Element {
 	}, nil)
 
 	syncReady := false
-	ui.Watch(syncInitial, func(in, _ syncInput) {
+	readers.WatchSnapshot(syncInitial, func(in, _ syncInput) {
 		if !syncReady {
 			syncReady = true
 			return
@@ -966,7 +968,7 @@ func FileTree(st *State, o Options) ui.Element {
 		}
 
 		// Create-mode (NewFile / NewDirectory) name editor above the tree.
-		ui.DynamicOn(func() draftMountKey {
+		mount.Keyed(func() draftMountKey {
 			_ = rt.viewTick.Get()
 			m := rt.boundModel
 			if m == nil || m.Edit == (Item{}) || m.editAction == FileTreeRename {

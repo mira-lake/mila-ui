@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -25,7 +26,7 @@ func Popover(state *State, o Options) ui.Element {
 	m := newMonitor(state, o)
 	mount.BindReader(m.owner, (*State).Close)
 	hide := ui.NewMemo(func() bool {
-		return m.owner.Get() == nil || m.counts.Get().total == 0 && value(o.HideWhenEmpty, o.HideWhenEmptyFunc)
+		return m.owner.Get() == nil || m.counts.Get().total == 0 && readers.Resolve(o.HideWhenEmpty, o.HideWhenEmptyFunc)
 	})
 	desc := func() string { return m.triggerDescription(m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
@@ -101,7 +102,7 @@ func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string,
 		}
 		expand := func() {
 			add("taskMonitorExpandAll", icons.PanelRight(), func() {
-				if fn := value(m.OnExpandAll, m.OnExpandAllFunc); fn != nil {
+				if fn := readers.Resolve(m.OnExpandAll, m.OnExpandAllFunc); fn != nil {
 					st.Close()
 					fn()
 				}
@@ -132,7 +133,7 @@ func (n taskCounts) badge() (TaskStatus, int) {
 }
 
 func (m *monitor) badge() {
-	ui.DynamicOn(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
+	mount.Keyed(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
 		tone := func(t *theme.Tokens) theme.Tone {
 			switch status {
 			case TaskRunning:

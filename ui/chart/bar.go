@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -118,11 +119,11 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 		format = chartcore.FormatValue
 	}
 	tokens := theme.TokensOf()
-	disabled := source(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
-	horiz := source(o.Horizontal, o.HorizontalFunc)
-	domain := source(o.Range, o.RangeFunc)
-	external := source(o.HighlightSeriesID, o.HighlightSeriesIDFunc)
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
+	horiz := readers.Live(o.Horizontal, o.HorizontalFunc)
+	domain := readers.Live(o.Range, o.RangeFunc)
+	external := readers.Live(o.HighlightSeriesID, o.HighlightSeriesIDFunc)
 	data := ui.NewMemo(func() *barModel { return state.model(o, horiz(), domain()) })
 	return chartRoot(disabled, func() {
 		title, unit := o.Label, o.Unit
@@ -145,7 +146,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 			}
 			return ""
 		}
-		plotBody(func() float32 { return o.Height }, source(o.Loading, o.LoadingFunc), source(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
+		plotBody(func() float32 { return o.Height }, readers.Live(o.Loading, o.LoadingFunc), readers.Live(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
 			targetLabel := i18n.Text("barTarget", nil)
 			vHelp, hHelp := i18n.Text("barInspectVerticalHelp", nil), i18n.Text("lineInspectHelp", nil)
 			var area ui.Element

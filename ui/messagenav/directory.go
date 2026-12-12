@@ -10,7 +10,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -76,7 +79,7 @@ func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) u
 	if s == nil && o.StateFunc == nil {
 		return ui.Element{}
 	}
-	readEntries, entriesDyn, _ := listSource[Entry](entries)
+	readEntries, entriesDyn, _ := readers.InitialList[Entry](entries)
 	src := railViewSource{
 		readView: func() entryView {
 			return entryView{entries: readEntries()}
@@ -104,16 +107,16 @@ var sAttrFillWidth = s.Of(s.Width(s.Fill), s.MinWidth(0))
 
 func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := stringOverride(o.Label, o.LabelFunc)
-	readActiveID, activeDyn, _ := stringOverride(o.ActiveID, o.ActiveIDFunc)
-	readPendingID, _, _ := stringOverride(o.PendingID, o.PendingIDFunc)
-	readHeight, _, _ := float32Override(o.Height, o.HeightFunc)
-	readSearch, searchDyn, _ := boolOverride(o.Search, o.SearchFunc)
-	readChapters, chaptersDyn, _ := boolOverride(o.ChaptersOnly, o.ChaptersOnlyFunc)
-	readIncomplete, _, _ := boolOverride(o.Incomplete, o.IncompleteFunc)
-	readNumbered, numberedDyn, _ := boolOverride(o.Numbered, o.NumberedFunc)
-	readSummary, _, _ := stringOverride(o.Summary, o.SummaryFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readActiveID, activeDyn, _ := readers.InitialString(o.ActiveID, o.ActiveIDFunc)
+	readPendingID, _, _ := readers.InitialString(o.PendingID, o.PendingIDFunc)
+	readHeight, _, _ := readers.Initial(o.Height, o.HeightFunc)
+	readSearch, searchDyn, _ := readers.InitialBool(o.Search, o.SearchFunc)
+	readChapters, chaptersDyn, _ := readers.InitialBool(o.ChaptersOnly, o.ChaptersOnlyFunc)
+	readIncomplete, _, _ := readers.InitialBool(o.Incomplete, o.IncompleteFunc)
+	readNumbered, numberedDyn, _ := readers.InitialBool(o.Numbered, o.NumberedFunc)
+	readSummary, _, _ := readers.InitialString(o.Summary, o.SummaryFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readOnNavigate := func() func(string) {
 		if o.OnNavigateFunc != nil {
@@ -619,8 +622,8 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 				if !ui.Untrack(isCurrent) {
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-				marker := resolveColor(p.Theme(), tok.Selection.Mark)
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+				marker := paintutil.Color(p.Theme(), tok.Selection.Mark)
 				x, y, w, h := messagenavcore.ActiveMarkerRect(r.X, r.Y, r.W, r.H, rtlReader.Peek())
 				p.Fill(ui.Rect{X: x, Y: y, W: w, H: h}, marker, 1.25)
 			})
@@ -791,7 +794,7 @@ func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Elemen
 			chooseCursor()
 		})
 
-		ui.Watch(selectedKeySig.Get, func(next, prev entryRowKey) {
+		readers.WatchSnapshot(selectedKeySig.Get, func(next, prev entryRowKey) {
 			if !alive || next == lastSyncedKey {
 				return
 			}

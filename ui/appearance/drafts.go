@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -26,7 +27,7 @@ func (p *panel) initDrafts() {
 		font  string
 		reset uint64
 	}
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		return snapshot{p.value.Get().Theme.Typography.ReadingFont, p.state.reset.Get()}
 	}, func(next, prev snapshot) {
 		if next.reset != prev.reset {
@@ -47,7 +48,7 @@ func (p *panel) tintRow(sc *settings.Scope) {
 	read := func() snapshot { return snapshot{p.value.Get().Theme.Tint, p.state.reset.Get()} }
 	base := ui.Untrack(read)
 	source := ui.NewSignal(ui.NewSignal(base.tint))
-	ui.Watch(read, func(next, _ snapshot) {
+	readers.WatchSnapshot(read, func(next, _ snapshot) {
 		if next != base {
 			base = next
 			source.Set(ui.NewSignal(next.tint))
@@ -115,7 +116,7 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 		base = next
 		source.Set(ui.NewSignal(readingSize(next.theme)))
 	}
-	ui.Watch(read, func(next, _ snapshot) {
+	readers.WatchSnapshot(read, func(next, _ snapshot) {
 		if editing && next == last {
 			return
 		}

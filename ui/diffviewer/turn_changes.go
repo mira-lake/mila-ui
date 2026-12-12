@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -199,11 +200,11 @@ type turnCard struct {
 	fallback                   func(FileChange)
 }
 
-func (t *turnCard) reduced() bool    { return value(t.o.ReduceMotion, t.o.ReduceMotionFunc) }
-func (t *turnCard) revision() uint64 { return value(0, t.o.RevisionFunc) }
+func (t *turnCard) reduced() bool    { return readers.Resolve(t.o.ReduceMotion, t.o.ReduceMotionFunc) }
+func (t *turnCard) revision() uint64 { return readers.Resolve(0, t.o.RevisionFunc) }
 func (t *turnCard) expanded() bool   { return t.vis.Get().Expanded }
 func (t *turnCard) change(edit func(*TurnChangesState)) {
-	if t.state == nil || t.disabled() || value(t.o.Disabled, t.o.DisabledFunc) {
+	if t.state == nil || t.disabled() || readers.Resolve(t.o.Disabled, t.o.DisabledFunc) {
 		return
 	}
 	st := t.state
@@ -242,14 +243,14 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 	if o.FilesFunc != nil {
 		files = nil
 	}
-	t.files = ui.NewMemoFunc(func() []FileChange { return slices.Clone(value(files, o.FilesFunc)) }, slices.Equal[[]FileChange])
+	t.files = ui.NewMemoFunc(func() []FileChange { return slices.Clone(readers.Resolve(files, o.FilesFunc)) }, slices.Equal[[]FileChange])
 	t.vis = ui.NewMemo(func() diffviewercore.TurnVisibility {
 		expanded, all := false, false
 		if state != nil {
 			state.revision.Get()
 			expanded, all = state.Expanded, state.ShowAll
 		}
-		return diffviewercore.ResolveTurnVisibility(len(t.files.Get()), value(o.VisibleLimit, o.VisibleLimitFunc), state != nil, expanded, all, 0)
+		return diffviewercore.ResolveTurnVisibility(len(t.files.Get()), readers.Resolve(o.VisibleLimit, o.VisibleLimitFunc), state != nil, expanded, all, 0)
 	})
 	var ids diffviewercore.IdentityCache
 	t.keys = ui.NewMemoFunc(func() []string {
@@ -269,7 +270,7 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 	}, nil)
 	t.title = ui.NewMemo(func() string {
 		n := len(t.files.Get())
-		spec := diffviewercore.ResolveTurnTitle(n, value(o.Title, o.TitleFunc))
+		spec := diffviewercore.ResolveTurnTitle(n, readers.Resolve(o.Title, o.TitleFunc))
 		if spec.Literal != "" {
 			return spec.Literal
 		}
@@ -291,7 +292,7 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 	t.disabled = disabledProbe(t.root, nil)
 	hidden := c.WindowHidden()
 	t.root.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(func() bool { return hidden.Get() || value(o.Disabled, o.DisabledFunc) }).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Disabled(func() bool { return hidden.Get() || readers.Resolve(o.Disabled, o.DisabledFunc) }).Children(func() {
 			ui.DynamicOn(func() bool { return t.vis.Get().Disclosable }, t.mountHeader)
 			ui.Watch(t.expanded, func(on, was bool) {
 				if !on && was && t.body.Valid() && t.body.FocusWithin() && !t.disabled() {
@@ -306,7 +307,7 @@ func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptio
 
 func (t *turnCard) mountHeader(disclosable bool) {
 	total := ui.NewMemo(func() statsReading {
-		o, ok := resolveTurnChangesTotal(t.files.Get(), value(t.o.Total, t.o.TotalFunc))
+		o, ok := resolveTurnChangesTotal(t.files.Get(), readers.Resolve(t.o.Total, t.o.TotalFunc))
 		if !ok {
 			return statsReading{}
 		}

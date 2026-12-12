@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,32 +22,6 @@ var (
 	)
 )
 
-func constFalse() bool { return false }
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
 type disabledProbe struct {
 	box           ui.Element
 	sentinel      ui.Element
@@ -56,27 +29,6 @@ type disabledProbe struct {
 	baseTokens    ui.Reader[*theme.Tokens]
 	overrideTheme *ui.Signal[*ui.Theme]
 	alive         bool
-}
-
-func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Element, ok bool) {
-	if !target.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	target.Children(func() {
-		canvas = ui.Box().
-			Style(canvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
 }
 
 // attachDisabledProbe observes inherited or caller-chained native Disabled state
@@ -97,7 +49,7 @@ func attachDisabledProbe(
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveCanvas(host, probeOverlayStyle)
 	if !ok {
 		return p
 	}
@@ -105,7 +57,7 @@ func attachDisabledProbe(
 
 	// Keep the zero-height sentinel inside the clipped host bounds. Its width
 	// publishes changes after layout and its pose guards input before layout.
-	if sentinel, ok := tryMountPassiveCanvas(probeBox, probeDisabledStyle); ok {
+	if sentinel, ok := paintutil.PassiveCanvas(probeBox, probeDisabledStyle); ok {
 		p.sentinel = sentinel
 		size := sentinel.Size()
 		p.disabled = ui.NewMemo(func() bool {
@@ -279,37 +231,6 @@ func bindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		}
 		onClick()
 	})
-}
-
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element, onChange ...func(bool)) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	initialized := false
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtl := next == ui.RightToLeft
-		rtlSig.Set(rtl)
-		if initialized {
-			for _, fn := range onChange {
-				if fn != nil {
-					fn(rtl)
-				}
-			}
-		}
-		initialized = true
-	})
-	return rtlSig
 }
 
 // resolveOptionReader normalizes static values and optional dynamic closures

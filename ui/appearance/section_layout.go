@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -165,9 +166,9 @@ func (p *panel) fontRows(sc *settings.Scope) {
 			return defaults(p.locale.Get())
 		}, slices.Equal)
 	}
-	uiFonts := fonts(option(o.UIFonts, o.UIFontsFunc), messages.defaultUIFontChoices)
-	monoFonts := fonts(option(o.MonoFonts, o.MonoFontsFunc), messages.defaultMonoFontChoices)
-	hostFont := option(o.HostUIFont, o.HostUIFontFunc)
+	uiFonts := fonts(readers.Live(o.UIFonts, o.UIFontsFunc), messages.defaultUIFontChoices)
+	monoFonts := fonts(readers.Live(o.MonoFonts, o.MonoFontsFunc), messages.defaultMonoFontChoices)
+	hostFont := readers.Live(o.HostUIFont, o.HostUIFontFunc)
 	setUI := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.UIFont = fam }) }
 	setMono := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.MonoFont = fam }) }
 	uiRow := p.row("appearanceUIFont", func(v SettingsValue) bool { return v.Theme.Typography.UIFont != "" }, func() { setUI("") })

@@ -8,7 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -104,8 +107,8 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 	c := ui.Current()
 	readTime, _, _ := timeOpt(o.Time, o.TimeFunc)
 	readNow, _, _ := timeOpt(o.Now, o.NowFunc)
-	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
-	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	snapMemo := ui.NewMemo(func() relativeSnap {
 		loc := i18n.ResolveLocaleIn(c)
@@ -159,7 +162,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		btnStyle.Disabled = true
 	}
 
-	probe := newHostProbe(true, nil, func(dis bool) {
+	probe := paintutil.NewHostProbe(true, nil, func(dis bool) {
 		if dis && open.Peek() {
 			open.Set(false)
 		}
@@ -180,7 +183,7 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		},
 	})
 	overlay.BindAnchorLifecycle(root)
-	probe.Attach(root)
+	probe.AttachLeaf(root)
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -220,16 +223,19 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		}).
 		Expanded(open)
 
-	syncDisabled := boolReaderFunc{
-		get:  func() bool { return readDisabled() || probe.Get() },
-		peek: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
+	syncDisabled := readers.Pair[bool]{
+		Read:   func() bool { return readDisabled() || probe.Get() },
+		Sample: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
 	}
 	act := overlay.WatchAnchorWith(root, overlay.WatchAnchorOptions{
 		Open:     open,
 		Disabled: syncDisabled,
 	})
 
-	rootGuard := attachPressReleaseGuard(root, nil, probe, func() bool {
+	rootGuard := mount.GuardPress(root, probe, nil, func() bool {
+		if probe.Peek() {
+			return true
+		}
 		return ui.Untrack(readDisabled)
 	})
 	root.OnClick(func() {
@@ -297,7 +303,10 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 			Style: button.Style{Variant: button.Neutral, Size: button.Small},
 		}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
-		copyGuard := attachPressReleaseGuard(copyBtn, nil, probe, func() bool {
+		copyGuard := mount.GuardPress(copyBtn, probe, nil, func() bool {
+			if probe.Peek() {
+				return true
+			}
 			return copyDisabledMemo.Peek() || syncDisabled.Peek()
 		})
 

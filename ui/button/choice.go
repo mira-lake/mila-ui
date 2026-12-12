@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,12 +37,12 @@ func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() boo
 	}
 
 	var probe *disabledProbe
-	releaseBlocked := constFalse
-	unavailable := boolReaderFunc{
-		get: func() bool {
+	releaseBlocked := readers.False
+	unavailable := readers.Pair[bool]{
+		Read: func() bool {
 			return sr.disabled() || sr.busy() || probe.Get()
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) || probe.Peek() || releaseBlocked()
 		},
 	}
@@ -58,7 +59,7 @@ func buildToggleControl(on ui.Reader[bool], style Style) (ui.Element, func() boo
 func ToggleButton[S ui.StringValue](on ui.Reader[bool], label S, o Options) ui.Element {
 	o.Style.Selected = false
 	o.Style.SelectedFunc = nil
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	b, readOn, _, _ := buildToggleControl(on, o.Style)
 
 	styleButtonInternal(b, o.Style, styleInternalOpts{

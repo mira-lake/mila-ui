@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,8 +19,8 @@ func paintColorWell(p *ui.Painter, r ui.Rect, radius float32, color s.Color, mod
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	col := resolveColor(p.Theme(), color).SRGB()
-	rim = resolveColor(p.Theme(), rim)
+	col := paintutil.Color(p.Theme(), color).SRGB()
+	rim = paintutil.Color(p.Theme(), rim)
 	if col.A < 255 {
 		p.Clip(r, radius, func() {
 			paintCheckerPattern(p, r, 5, mode)
@@ -125,7 +126,7 @@ func spectrumCanvas(
 			target = 1.12
 		}
 		if !next[1] {
-			snapAnimated(scaleAnim, target)
+			paintutil.Snap(scaleAnim, target)
 			return
 		}
 		scaleAnim.Set(target)
@@ -294,7 +295,7 @@ func spectrumCanvas(
 	})
 
 	sq.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
 		hsv := st.hsv
 		spectrumRadius := tok.Radius.Card
@@ -316,7 +317,7 @@ func spectrumCanvas(
 			}, 0)
 			p.FillGradient(r, valueGradient, 0)
 		})
-		p.Border(r, resolveColor(p.Theme(), tok.Border.Control), 1, spectrumRadius)
+		p.Border(r, paintutil.Color(p.Theme(), tok.Border.Control), 1, spectrumRadius)
 
 		cx := r.X + satFrac*r.W
 		cy := r.Y + valFrac*r.H
@@ -349,7 +350,7 @@ func paintSliderThumb(p *ui.Painter, cx, cy, rad float32, fill s.Color, checker,
 	inner := rad - 2.5
 	if inner > 1 {
 		ir := ui.Rect{X: cx - inner, Y: cy - inner, W: inner * 2, H: inner * 2}
-		resolved := resolveColor(p.Theme(), fill).SRGB()
+		resolved := paintutil.Color(p.Theme(), fill).SRGB()
 		if checker && resolved.A < 255 {
 			p.Clip(ir, inner, func() {
 				paintCheckerPattern(p, ir, 3.5, style.mode)
@@ -373,5 +374,5 @@ func paintSampleFocus(p *ui.Painter, r ui.Rect, radius float32, focus theme.Focu
 	}
 	expand := focus.Offset + width
 	outer := ui.Rect{X: r.X - expand, Y: r.Y - expand, W: r.W + 2*expand, H: r.H + 2*expand}
-	p.Border(outer, resolveColor(p.Theme(), focus.Ring), width, max(0, radius+expand))
+	p.Border(outer, paintutil.Color(p.Theme(), focus.Ring), width, max(0, radius+expand))
 }

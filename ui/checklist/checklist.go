@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	statuspkg "github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -52,12 +54,12 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readTitleRaw, _ := optString(o.Title, o.TitleFunc)
-	readDesc, _ := optString(o.Description, o.DescriptionFunc)
-	readItems, _ := optChecklistItems(o.Items, o.ItemsFunc)
-	readShowSummary, _ := optBool(o.ShowSummary, o.ShowSummaryFunc)
-	readReduceOpt, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnAction, _ := optActionFn(o.OnAction, o.OnActionFunc)
+	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
+	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
+	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
+	readShowSummary, _ := readers.Option(o.ShowSummary, o.ShowSummaryFunc)
+	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
+	readOnAction, _ := readers.Replace(o.OnAction, o.OnActionFunc)
 
 	readTitle := ui.NewMemo(func() string {
 		if t := readTitleRaw(); t != "" {
@@ -112,7 +114,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 		s.MinWidth(0),
 		s.Gap(theme.SpaceSection),
 	).Role(ui.RoleGroup).Label(readTitle.Get)
-	rootProbe := attachHostProbe(root, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
 
 	showSummary := ui.NewMemo(func() bool {
@@ -308,7 +310,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 									if ev.Button == 0 {
 										curItem := ui.Untrack(readItem.Get)
 										stale := !primaryDown || pressCBGen != cbGen || curItem.ID != pressID ||
-											curItem.ActionLabel == "" || rootProbe.SyncDisabled() || ui.Untrack(readOnAction) == nil
+											curItem.ActionLabel == "" || rootProbe.IsDisabledSync() || ui.Untrack(readOnAction) == nil
 										primaryDown = false
 										if stale {
 											releaseBlocked = true
@@ -329,7 +331,7 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 									releaseBlocked = false
 									return
 								}
-								if rootProbe.SyncDisabled() {
+								if rootProbe.IsDisabledSync() {
 									return
 								}
 								fn := ui.Untrack(readOnAction)

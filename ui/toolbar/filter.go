@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -170,7 +171,7 @@ func attachFilterPainters(
 		if res.Wash == toolbarcore.FilterWashNone {
 			return
 		}
-		wash := resolvePainterColor(p, tok, filterWashColor(tok, res.Wash))
+		wash := paintutil.PainterColor(p, tok, filterWashColor(tok, res.Wash))
 		p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 4, W: max(float32(0), r.W-2), H: max(float32(0), r.H-8)}, wash, tok.Radius.Control)
 	})
 
@@ -188,13 +189,13 @@ func attachFilterPainters(
 			if res.DisabledMark {
 				mark = tok.Disabled.Icon
 			}
-			mark = resolvePainterColor(p, tok, mark)
+			mark = paintutil.PainterColor(p, tok, mark)
 			if ux, uy, uw, uh, ur, ok := toolbarcore.FilterUnderlineGeometry(r.X, r.Y, r.W, r.H); ok {
 				p.Fill(ui.Rect{X: ux, Y: uy, W: uw, H: uh}, mark, ur)
 			}
 		}
 		if res.PaintOLEDFocus {
-			ring := resolvePainterColor(p, tok, tok.Focus.Ring)
+			ring := paintutil.PainterColor(p, tok, tok.Focus.Ring)
 			e := res.OLEDFocusExpand
 			p.Border(ui.Rect{X: r.X - e, Y: r.Y - e, W: r.W + 2*e, H: r.H + 2*e}, ring, res.OLEDFocusWidth, res.OLEDFocusRadius)
 		} else if tok.Traits.StrokeElevation && !dis && elem.Valid() && ui.Untrack(elem.FocusVisible) {

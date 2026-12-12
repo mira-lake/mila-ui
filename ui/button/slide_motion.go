@@ -2,6 +2,7 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ type slideMotionWatchSnap struct {
 
 func (ctrl *slideController) attachMotionWatch() {
 	st := ctrl.st
-	ui.Watch(func() slideMotionWatchSnap {
+	readers.WatchSnapshot(func() slideMotionWatchSnap {
 		sig := ctrl.readSig()
 		return slideMotionWatchSnap{
 			sig: sig, targetKey: ctrl.readTargetKey(),

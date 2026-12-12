@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -75,7 +76,7 @@ func (v *panelView) matches() {
 		hit   hitKey
 		index int
 	}
-	ui.Watch(func() cursor { st.track(); return cursor{v.selected.Get().hit, st.selected} }, func(cur, _ cursor) {
+	readers.WatchSnapshot(func() cursor { st.track(); return cursor{v.selected.Get().hit, st.selected} }, func(cur, _ cursor) {
 		chosen.Set(cur.hit)
 		if cur.hit.document != nil {
 			list.ScrollTo(cur.index, 0)

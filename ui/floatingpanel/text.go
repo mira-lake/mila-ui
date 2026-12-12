@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -89,16 +90,16 @@ func TextPanel(state *State, source Source, o TextPanelOptions) ui.Element {
 	}
 	hooks := &textPanelHooks{
 		readSource:           readSource,
-		readLabel:            readOptString(o.Label, o.LabelFunc),
-		readPlaceholder:      readOptString(o.Placeholder, o.PlaceholderFunc),
-		readMultiline:        readOptBool(o.Multiline, o.MultilineFunc),
-		readMinLines:         readOptInt(o.MinLines, o.MinLinesFunc),
-		readMaxLines:         readOptInt(o.MaxLines, o.MaxLinesFunc),
-		readSubmitLabel:      readOptString(o.SubmitLabel, o.SubmitLabelFunc),
-		readCancelLabel:      readOptString(o.CancelLabel, o.CancelLabelFunc),
-		readConfirmUnchanged: readOptBool(o.ConfirmUnchanged, o.ConfirmUnchangedFunc),
-		readBusy:             readOptBool(o.Busy, o.BusyFunc),
-		readBusyText:         readOptString(o.BusyText, o.BusyTextFunc),
+		readLabel:            readers.Value(o.Label, o.LabelFunc),
+		readPlaceholder:      readers.Value(o.Placeholder, o.PlaceholderFunc),
+		readMultiline:        readers.Value(o.Multiline, o.MultilineFunc),
+		readMinLines:         readers.Value(o.MinLines, o.MinLinesFunc),
+		readMaxLines:         readers.Value(o.MaxLines, o.MaxLinesFunc),
+		readSubmitLabel:      readers.Value(o.SubmitLabel, o.SubmitLabelFunc),
+		readCancelLabel:      readers.Value(o.CancelLabel, o.CancelLabelFunc),
+		readConfirmUnchanged: readers.Value(o.ConfirmUnchanged, o.ConfirmUnchangedFunc),
+		readBusy:             readers.Value(o.Busy, o.BusyFunc),
+		readBusyText:         readers.Value(o.BusyText, o.BusyTextFunc),
 		actions:              o.Actions,
 		readOnConfirm:        readOnConfirm,
 	}

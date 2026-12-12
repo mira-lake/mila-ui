@@ -19,10 +19,13 @@ func MatchesNativeTheme(pt *ui.Theme, tok *theme.Tokens) bool {
 	return a == b
 }
 
+// subtreeTheme samples the current native scope without subscribing the caller.
+func subtreeTheme() *ui.Theme { return ui.Untrack(ui.Current().Theme) }
+
 // InitialThemeOverride captures a distinct native subtree theme before the
 // first paint. Later paints update the probe as the subtree changes.
 func InitialThemeOverride(base *theme.Tokens) *ui.Theme {
-	native := ui.Untrack(ui.Current().Theme)
+	native := subtreeTheme()
 	if native == nil || MatchesNativeTheme(native, base) {
 		return nil
 	}

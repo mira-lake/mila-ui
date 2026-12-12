@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -114,13 +116,13 @@ func mountContextWindowGrid(
 	)
 
 	gridInView := grid.InView(ui.InViewOptions{})
-	gridStillMemo := boolReaderFunc{
-		get: func() bool {
+	gridStillMemo := readers.Pair[bool]{
+		Read: func() bool {
 			inst := instantMemo.Get()
 			iv := gridInView.Get()
 			return inst || !iv
 		},
-		peek: func() bool { return instantMemo.Peek() || !gridInView.Peek() },
+		Sample: func() bool { return instantMemo.Peek() || !gridInView.Peek() },
 	}
 	grid.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
@@ -179,33 +181,29 @@ func mountContextWindowGrid(
 			ic.ClearHover()
 		}
 	})
-	bindGuardedClick(
-		c,
-		grid,
-		alive,
-		newVersionedOwner(func() metercore.ItemKey {
-			if !hasHoveredCell.Get() {
-				return metercore.ItemKey{}
-			}
-			return hoveredCellKey.Get()
-		}),
+	mount.BindOwnerClick(grid, alive, mount.TrackOwner(func() metercore.ItemKey {
+		if !hasHoveredCell.Get() {
+			return metercore.ItemKey{}
+		}
+		return hoveredCellKey.Get()
+	}),
 		func(_ metercore.ItemKey) bool { return hasHoveredCell.Peek() },
-		syncUnavailable,
 		func(key metercore.ItemKey) {
 			if hasHoveredCell.Peek() {
 				ic.Toggle(key)
 			}
 		},
+		mount.ClickOptions{Unavailable: syncUnavailable},
 	)
 
 	type gridRoleKey struct {
 		known bool
 		limit float64
 	}
-	roleMemo := ui.NewMemo(func() gridRoleKey {
+	readRole := func() gridRoleKey {
 		p := planMemo.Get().plan
 		return gridRoleKey{known: p.Known, limit: p.Limit}
-	})
+	}
 
 	var canvas ui.Element
 	var disSizeProbe ui.Element
@@ -216,8 +214,8 @@ func mountContextWindowGrid(
 			s.Height(1),
 			s.Disabled(s.Width(2)),
 		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-		ui.DynamicOn(roleMemo.Get, func(rk gridRoleKey) {
-			sem := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+		mount.Keyed(readRole, func(rk gridRoleKey) {
+			sem := ui.Box().Style(paintutil.CanvasStyle).
 				PassThrough(true).IgnoreInput(true).Label(labelMemo.Get)
 			if rk.known {
 				sem.Role(ui.RoleMeter).Range(0, rk.limit, func() float64 { return planMemo.Get().plan.Used })
@@ -225,7 +223,7 @@ func mountContextWindowGrid(
 				sem.Role(ui.RoleGroup)
 			}
 		})
-		canvas = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+		canvas = ui.Box().Style(paintutil.CanvasStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 
@@ -304,9 +302,9 @@ func mountContextWindowGrid(
 			return
 		}
 
-		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-		surfaceCol := resolvePainterColor(p, tok, tok.Surface.Subtle)
-		borderCol := resolvePainterColor(p, tok, tok.Border.Control)
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		surfaceCol := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
+		borderCol := paintutil.PainterColor(p, tok, tok.Border.Control)
 		comp := ui.Untrack(readComp)
 		phase, summary := comp.Phase, comp.SummaryCategoryID
 		epoch := compCtrl.phaseAtSig.Peek()
@@ -323,8 +321,8 @@ func mountContextWindowGrid(
 				continue
 			}
 			prog := metercore.WindowCellProgress(i, curP)
-			fromCol := resolvePainterColor(p, tok, tr.fromColors[i])
-			toCol := resolvePainterColor(p, tok, cell.color)
+			fromCol := paintutil.PainterColor(p, tok, tr.fromColors[i])
+			toCol := paintutil.PainterColor(p, tok, cell.color)
 			color := fromCol.Mix(toCol, prog)
 			if phase == ContextCompactionRunning && affected[i] && !still {
 				color = color.Mix(surfaceCol, metercore.CompactionCellPulse(p.Now().Sub(epoch).Seconds(), i))

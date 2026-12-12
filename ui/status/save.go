@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,36 +23,6 @@ const (
 // SaveStateSource is any static or reactive source of a [SaveState].
 type SaveStateSource interface {
 	SaveState | func() SaveState | *ui.Signal[SaveState] | *ui.Memo[SaveState] | *ui.Async[SaveState]
-}
-
-func saveStateSource[V SaveStateSource](v V) (read func() SaveState, dynamic bool, initial SaveState) {
-	switch x := any(v).(type) {
-	case SaveState:
-		return func() SaveState { return x }, false, x
-	case func() SaveState:
-		if x == nil {
-			return func() SaveState { return Unchanged }, false, Unchanged
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[SaveState]:
-		if x == nil {
-			return func() SaveState { return Unchanged }, false, Unchanged
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[SaveState]:
-		if x == nil {
-			return func() SaveState { return Unchanged }, false, Unchanged
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[SaveState]:
-		if x == nil {
-			return func() SaveState { return Unchanged }, false, Unchanged
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() SaveState { return Unchanged }, false, Unchanged
-	}
 }
 
 func saveStateLabel(loc string, state SaveState) string {
@@ -91,8 +62,8 @@ func saveStateColor(tok *theme.Tokens, state SaveState) s.Color {
 // button.Style.Busy on the corresponding action to block duplicate activation.
 func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := saveStateSource(state)
-	readDetail, detailDyn, initDetail := stringSource(detail)
+	readState, stateDyn, initState := readers.ComparableSource[SaveState](state)
+	readDetail, detailDyn, initDetail := readers.MemoString(detail)
 
 	labelFn := func() string {
 		st := initState

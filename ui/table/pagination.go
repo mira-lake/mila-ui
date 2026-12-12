@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -44,40 +46,10 @@ type CollectionStatusValue interface {
 		*ui.Async[CollectionStatus]
 }
 
-func collectionStatusSource[V CollectionStatusValue](v V) (read func() CollectionStatus, dynamic bool, initial CollectionStatus) {
-	switch x := any(v).(type) {
-	case CollectionStatus:
-		return func() CollectionStatus { return x }, false, x
-	case func() CollectionStatus:
-		if x == nil {
-			return func() CollectionStatus { return CollectionStatus{} }, false, CollectionStatus{}
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[CollectionStatus]:
-		if x == nil {
-			return func() CollectionStatus { return CollectionStatus{} }, false, CollectionStatus{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[CollectionStatus]:
-		if x == nil {
-			return func() CollectionStatus { return CollectionStatus{} }, false, CollectionStatus{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[CollectionStatus]:
-		if x == nil {
-			return func() CollectionStatus { return CollectionStatus{} }, false, CollectionStatus{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() CollectionStatus { return CollectionStatus{} }, false, CollectionStatus{}
-	}
-}
-
 // CollectionNotice renders availability without hiding or clearing caller rows.
 func CollectionNotice[V CollectionStatusValue](status V) ui.Element {
 	c := ui.Current()
-	readStatus, statusDyn, initStatus := collectionStatusSource(status)
+	readStatus, statusDyn, initStatus := readers.ComparableSource[CollectionStatus](status)
 	tokens := theme.TokensOf()
 
 	resolveKind := func(st CollectionStatus) tablecore.NoticeKind {
@@ -160,42 +132,12 @@ type PageOptionsValue interface {
 		*ui.Async[PageOptions]
 }
 
-func pageOptionsSource[V PageOptionsValue](v V) (read func() PageOptions, dynamic bool, initial PageOptions) {
-	switch x := any(v).(type) {
-	case PageOptions:
-		return func() PageOptions { return x }, false, x
-	case func() PageOptions:
-		if x == nil {
-			return func() PageOptions { return PageOptions{} }, false, PageOptions{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[PageOptions]:
-		if x == nil {
-			return func() PageOptions { return PageOptions{} }, false, PageOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[PageOptions]:
-		if x == nil {
-			return func() PageOptions { return PageOptions{} }, false, PageOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[PageOptions]:
-		if x == nil {
-			return func() PageOptions { return PageOptions{} }, false, PageOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() PageOptions { return PageOptions{} }, false, PageOptions{}
-	}
-}
-
 // Pagination presents explicit previous/next or load-more intentions. It never
 // infers network page size from the viewport or mutates selection, query, or
 // scroll state.
 func Pagination[V PageOptionsValue](o V) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := pageOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.Source[PageOptions](o)
 
 	getOpts := func() PageOptions {
 		if optsDyn {
@@ -352,36 +294,6 @@ type PageNavOptionsValue interface {
 		*ui.Async[PageNavOptions]
 }
 
-func pageNavOptionsSource[V PageNavOptionsValue](v V) (read func() PageNavOptions, dynamic bool, initial PageNavOptions) {
-	switch x := any(v).(type) {
-	case PageNavOptions:
-		return func() PageNavOptions { return x }, false, x
-	case func() PageNavOptions:
-		if x == nil {
-			return func() PageNavOptions { return PageNavOptions{} }, false, PageNavOptions{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[PageNavOptions]:
-		if x == nil {
-			return func() PageNavOptions { return PageNavOptions{} }, false, PageNavOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[PageNavOptions]:
-		if x == nil {
-			return func() PageNavOptions { return PageNavOptions{} }, false, PageNavOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[PageNavOptions]:
-		if x == nil {
-			return func() PageNavOptions { return PageNavOptions{} }, false, PageNavOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() PageNavOptions { return PageNavOptions{} }, false, PageNavOptions{}
-	}
-}
-
 var (
 	pageNavMarkSpring = ui.SpringOptions{Duration: theme.DurationSpring, Bounce: 0.06, Precision: 0.05}
 	pageNavBeltSpring = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.04, Precision: 0.05}
@@ -393,7 +305,7 @@ var (
 // or More instead of inventing a synthetic PageCount.
 func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := pageNavOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.Source[PageNavOptions](o)
 
 	getOpts := func() PageNavOptions {
 		if optsDyn {
@@ -436,7 +348,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 
 	probe := attachDisabledProbe(root, true, func() bool { return getOpts().Disabled }, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	reduced := motion.Reduced(func() bool { return getOpts().ReduceMotion })
@@ -493,7 +405,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 	}
 
 	firstMotion := true
-	ui.Watch(func() motionSnap {
+	readers.WatchSnapshot(func() motionSnap {
 		plan := planMemo.Get()
 		return motionSnap{
 			plan:      plan,
@@ -700,7 +612,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 							slot tablecore.PageNavTransitSlot
 							rtl  bool
 						}
-						ui.Watch(func() transitPose {
+						readers.WatchSnapshot(func() transitPose {
 							return transitPose{slot: slotMemo.Get(), rtl: rtlReader.Get()}
 						}, func(next, _ transitPose) {
 							syncTransit(next.slot, next.rtl)
@@ -760,7 +672,7 @@ func PageNav[V PageNavOptionsValue](o V) ui.Element {
 							slot tablecore.PageNavWindowSlot
 							rtl  bool
 						}
-						ui.Watch(func() slotPose {
+						readers.WatchSnapshot(func() slotPose {
 							return slotPose{slot: slotMemo.Get(), rtl: rtlReader.Get()}
 						}, func(next, _ slotPose) {
 							syncSlot(next.slot, next.rtl)
@@ -942,7 +854,7 @@ func StyleTreeRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Elem
 	if !row.Valid() {
 		return row
 	}
-	readSel, selDyn, initSel := boolSource(selected)
+	readSel, selDyn, initSel := readers.MemoBool(selected)
 	probe := attachDisabledProbe(row, false, nil, nil)
 	tokens := probe.Tokens()
 

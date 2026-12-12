@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -76,7 +77,7 @@ func (s *State) fallbackDirectory(narrow bool) {
 		s.fallbackSearch("")
 		s.fallbackCategorySelect()
 		route := s.window.route
-		ui.DynamicOn(s.currentFilter, func(filter galleryFilter) {
+		mount.Keyed(s.currentFilter, func(filter galleryFilter) {
 			for _, entry := range searchCatalogView(filter.query, filter.category) {
 				i := entry.Index
 				button.Button(catalogLabel(entry, entry.Name), button.Options{Style: button.Style{VariantFunc: func() button.Variant {
@@ -109,7 +110,7 @@ func (s *State) componentView() {
 					page  int
 					width float32
 				}
-				ui.DynamicOn(func() pageSize {
+				mount.Keyed(func() pageSize {
 					page := w.route.Get().page
 					width := componentViewportWidth(page, size.Get().Width-navWidth, pad)
 					return pageSize{page, width}

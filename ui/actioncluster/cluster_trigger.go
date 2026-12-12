@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -156,10 +158,7 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 			// The inherited disabled style makes the transform singular
 			// immediately. Its width also wakes the lifecycle after layout
 			// when no input arrives, without taking any button handler slots.
-			a.disabledProbe = ui.Box().Style(
-				s.Position(s.Absolute), s.Size(0),
-				s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-			).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+			a.disabledProbe = ui.Box().Style(paintutil.WatchDisabledStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			face = clusterFace().DimDisabled(false).Hidden(active)
 			face.DrawOver(func(p *ui.Painter, r ui.Rect) {
 				if active.Peek() {
@@ -178,7 +177,7 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 			size                          Size
 			hovered, pressed, unavailable bool
 		}
-		ui.Watch(func() faceState {
+		readers.WatchSnapshot(func() faceState {
 			return faceState{look.palette.Get(), look.size.Get(), hovered.Get(), a.pressed.Get(), a.unavailable.Get()}
 		}, func(_, _ faceState) {
 			if ctrl.alive && face.Valid() && !active.Peek() {
@@ -191,7 +190,7 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 
 func clusterFace() ui.Element {
 	return ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0)).
+		Style(paintutil.CanvasStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true)
@@ -214,7 +213,7 @@ func (ctrl *clusterControl) mountHostProbes(look *clusterAppearance) {
 	// Inert 1x1 host probe observes ancestor Disabled, dynamic ui.Themed
 	// overrides, and visual window bounds without touching trigger's slots.
 	probe := ui.Box().
-		Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(1), s.Height(1)).
+		Style(paintutil.AnchorStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true).

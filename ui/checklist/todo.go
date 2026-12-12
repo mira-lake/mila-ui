@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -194,9 +195,9 @@ func TodoRail(o TodoOptions) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readItems, itemsDyn := optTodoItems(o.Items, o.ItemsFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readItems, itemsDyn := readers.Slice(o.Items, o.ItemsFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	ambient := motion.PaceOf(motion.CadenceAmbient)
 	interactive := motion.PaceOf(motion.CadenceInteractive)
 	hidden := c.WindowHidden()
@@ -215,10 +216,10 @@ func TodoRail(o TodoOptions) ui.Element {
 	if itemsDyn {
 		row.Hidden(func() bool { return snapMemo.Get().total == 0 })
 	}
-	rowProbe := attachHostProbe(row, nil)
+	rowProbe := paintutil.ObserveHost(row)
 	tokens := rowProbe.Tokens()
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readDisOpt() || rowProbe.Disabled().Get()
+		return readDisOpt() || rowProbe.Get()
 	})
 	rowSize := row.Size()
 	row.Style(s.Dynamic(func() s.Attr {
@@ -314,7 +315,7 @@ func TodoRail(o TodoOptions) ui.Element {
 				inView   bool
 				maxFPS   float32
 			}
-			ui.Watch(func() segEnv {
+			readers.WatchSnapshot(func() segEnv {
 				return segEnv{
 					st:       readStatus.Get(),
 					tok:      tokens.Get(),
@@ -361,7 +362,7 @@ func TodoRail(o TodoOptions) ui.Element {
 			})
 
 			seg.Draw(func(p *ui.Painter, r ui.Rect) {
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				st := readStatus.Peek()
 				liveTarget := targetColor(tok, st)
 				if !initialized {
@@ -431,11 +432,11 @@ func TodoRail(o TodoOptions) ui.Element {
 // state. The host owns items, order and execution.
 func TodoList(o TodoOptions) ui.Element {
 	c := ui.Current()
-	readTitleRaw, _ := optString(o.Title, o.TitleFunc)
-	readItems, _ := optTodoItems(o.Items, o.ItemsFunc)
-	readLoading, _ := optBool(o.Loading, o.LoadingFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readReduceOpt, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
+	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
+	readLoading, _ := readers.Option(o.Loading, o.LoadingFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
 
 	snapMemo := ui.NewMemoFunc(func() todoSnapshot {
 		return makeTodoSnapshot(readItems())
@@ -475,12 +476,12 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readTitleRaw, _ := optString(o.Title, o.TitleFunc)
-	readItems, _ := optTodoItems(o.Items, o.ItemsFunc)
-	readLoading, _ := optBool(o.Loading, o.LoadingFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readHideCount, _ := optBool(o.HideCount, o.HideCountFunc)
-	readReduceOpt, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitleRaw, _ := readers.Option(o.Title, o.TitleFunc)
+	readItems, _ := readers.Slice(o.Items, o.ItemsFunc)
+	readLoading, _ := readers.Option(o.Loading, o.LoadingFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readHideCount, _ := readers.Option(o.HideCount, o.HideCountFunc)
+	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var stateReader ui.Reader[*TodoState]
 	if o.StateFunc != nil {
@@ -539,14 +540,14 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	if o.StateFunc != nil {
 		root.Hidden(func() bool { return stateReader.Get() == nil })
 	}
-	triggerProbe := attachHostProbe(root, nil)
+	triggerProbe := paintutil.ObserveHost(root)
 	tokens := triggerProbe.Tokens()
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readDisOpt() || triggerProbe.Disabled().Get()
+		return readDisOpt() || triggerProbe.Get()
 	})
-	syncDisabled := boolReaderFunc{
-		get:  effectiveDisabled.Get,
-		peek: func() bool { return ui.Untrack(readDisOpt) || triggerProbe.SyncDisabled() },
+	syncDisabled := readers.Pair[bool]{
+		Read:   effectiveDisabled.Get,
+		Sample: func() bool { return ui.Untrack(readDisOpt) || triggerProbe.IsDisabledSync() },
 	}
 	triggerRingStatic := ui.NewMemo(func() bool {
 		if readReduceOpt() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() {
@@ -751,7 +752,7 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 	triggerHovered := ui.NewSignal(false).OwnedWrite()
 	trigger.Children(func() {
 		ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(-1)).
+			Style(paintutil.UnderlayStyle).
 			AccessHidden(true).
 			DimDisabled(false).
 			OnHover(func(in bool) { triggerHovered.Set(in) })
@@ -992,7 +993,7 @@ func mountTodoTooltip(
 		hidden   bool
 		dismiss  bool
 	}
-	ui.Watch(func() tipEnv {
+	readers.WatchSnapshot(func() tipEnv {
 		return tipEnv{
 			popOpen:  isOpen.Get(),
 			hov:      hovered.Get(),
@@ -1123,7 +1124,7 @@ func buildTodoListWithTokens(
 	)
 	tokens := overrideTokens
 	if tokens == nil {
-		probe := attachHostProbe(root, nil)
+		probe := paintutil.ObserveHost(root)
 		tokens = probe.Tokens()
 	}
 

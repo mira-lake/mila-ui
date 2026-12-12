@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // A dynamic mount can take over a State before the old mount cleans up.
@@ -48,7 +50,7 @@ func (v *view) installRenderers(frame ui.Element) {
 			buffer   *editor.Buffer
 			readOnly bool
 		}
-		ui.DynamicOn(func() panelSource {
+		mount.Keyed(func() panelSource {
 			return panelSource{v.version.Get().buffer, v.readOnly()}
 		}, func(panelSource) {
 			panels.OverlayFindBar(bar, f, width)
@@ -109,7 +111,7 @@ func (v *view) installRenderers(frame ui.Element) {
 // invalidates a hold even when the host returns to the original buffer.
 func (v *view) bindInput(root ui.Element) {
 	var composing *editor.Buffer
-	ui.Watch(v.version.Get, func(next, prev source) {
+	readers.WatchSnapshot(v.version.Get, func(next, prev source) {
 		if next.owner != prev.owner {
 			composing = nil
 			v.owner = next.owner

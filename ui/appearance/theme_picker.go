@@ -3,6 +3,7 @@ package appearance
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
@@ -16,12 +17,12 @@ import (
 // A nil state is local to this mount. A nil value disables editing.
 func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOptions], o ThemePickerOptions) ui.Element {
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-		disabled := option(o.Disabled, o.DisabledFunc)
-		reduced := option(o.ReduceMotion, o.ReduceMotionFunc)
+		disabled := readers.Live(o.Disabled, o.DisabledFunc)
+		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
 		mount(state, o.StateFunc, value, o.ValueFunc, disabled, reduced, s.Gap(theme.SpaceControl), func(u controls, st *ThemePickerState, v ui.Reader[theme.AppearanceOptions]) {
 			st.init()
 			u.themeCards(v, o)
-			hide := option(o.HidePreview, o.HidePreviewFunc)
+			hide := readers.Live(o.HidePreview, o.HidePreviewFunc)
 			ui.Show(func() bool { return !hide() }, func() {
 				card.ExpandableCard(st.PreviewExpanded, card.ExpandableCardOptions{
 					TitleFunc: u.label("appearanceStageTitle"), Icon: icons.Eye(),
@@ -30,16 +31,16 @@ func ThemePicker(state *ThemePickerState, value ui.Reader[theme.AppearanceOption
 						tag.Tag(func() string { return u.locale.Get().modeAndPresetSummary(v.Get()) }, tag.Options{Size: tag.TagMicro, Pill: true})
 					},
 				}, func() {
-					style := option(o.CodeStyle, o.CodeStyleFunc)
-					width := option(o.ReadingWidth, o.ReadingWidthFunc)
-					motion := option(o.Motion, o.MotionFunc)
+					style := readers.Live(o.CodeStyle, o.CodeStyleFunc)
+					width := readers.Live(o.ReadingWidth, o.ReadingWidthFunc)
+					motion := readers.Live(o.Motion, o.MotionFunc)
 					values := ui.NewMemo(func() SettingsValue {
 						return SettingsValue{
 							Theme: v.Get(), CodeStyle: style(),
 							ReadingWidth: width(), Motion: motion(),
 						}
 					})
-					u.workbench(st, values, option(o.AvailableWidth, o.AvailableWidthFunc))
+					u.workbench(st, values, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
 				})
 			})
 		})

@@ -4,17 +4,11 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func value[T any](v T, fn func() T) T {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
 
 type monitor struct {
 	Options
@@ -43,7 +37,7 @@ func newMonitor(state *State, o Options) *monitor {
 	}
 	m.counts = ui.NewMemo(func() taskCounts { return countTasks(m.tasks.Get()) })
 	m.title = ui.NewMemo(func() string { return m.resolveTitle(o) })
-	m.reduced = motion.Reduced(func() bool { return value(o.ReduceMotion, o.ReduceMotionFunc) })
+	m.reduced = motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
 	return m
 }
 

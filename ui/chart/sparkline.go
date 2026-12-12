@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -102,8 +103,8 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 	s.core.EnsureReady()
 	s.updates.init()
 	tokens := theme.TokensOf()
-	disabled := source(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(func() bool { return disabled() || source(o.ReduceMotion, o.ReduceMotionFunc)() })
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(func() bool { return disabled() || readers.Live(o.ReduceMotion, o.ReduceMotionFunc)() })
 	format := o.FormatValue
 	if format == nil {
 		format = chartcore.FormatValue
@@ -112,7 +113,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 	showHeader := !o.Inline && (o.Label != "" || showReadout)
 	plotW, plotH, readoutW := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, o.Inline, showHeader)
 
-	domain := source(o.Range, o.RangeFunc)
+	domain := readers.Live(o.Range, o.RangeFunc)
 	invalid := func() bool { return !chartcore.ValidRange(coreRange(domain())) }
 	curve := chartcore.SparklineCurveToCore(chartcore.SparklineCurve(o.Curve))
 	cfg := func() chartcore.SparklineReadoutConfig {

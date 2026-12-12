@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -48,8 +49,8 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 		height = actionRowDefaultHeight
 	}
 
-	selected := func() bool { return readFlag(o.Selected, o.SelectedFunc) }
-	disabled := func() bool { return readFlag(o.Disabled, o.DisabledFunc) }
+	selected := func() bool { return readers.Resolve(o.Selected, o.SelectedFunc) }
+	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) }
 	var count string
 	if o.Trailing == nil && (o.Count > 0 || o.ShowCount && o.Count == 0) {
 		count = strconv.Itoa(o.Count)

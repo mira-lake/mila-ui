@@ -3,6 +3,8 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,10 +118,10 @@ type styleReaders struct {
 func resolveStyleReaders(o Style) styleReaders {
 	r := styleReaders{
 		variant:  func() Variant { return o.Variant },
-		selected: constFalse,
-		disabled: constFalse,
-		busy:     constFalse,
-		reduced:  combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
+		selected: readers.False,
+		disabled: readers.False,
+		busy:     readers.False,
+		reduced:  mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc),
 	}
 	if o.VariantFunc != nil {
 		r.variant = o.VariantFunc
@@ -129,21 +131,21 @@ func resolveStyleReaders(o Style) styleReaders {
 		r.selected = o.SelectedFunc
 	} else if o.Selected {
 		r.selStatic = true
-		r.selected = constTrue
+		r.selected = readers.True
 	}
 	if o.DisabledFunc != nil {
 		r.disDyn = true
 		r.disabled = o.DisabledFunc
 	} else if o.Disabled {
 		r.disStatic = true
-		r.disabled = constTrue
+		r.disabled = readers.True
 	}
 	if o.BusyFunc != nil {
 		r.busyDyn = true
 		r.busy = o.BusyFunc
 	} else if o.Busy {
 		r.busyStatic = true
-		r.busy = constTrue
+		r.busy = readers.True
 	}
 	return r
 }

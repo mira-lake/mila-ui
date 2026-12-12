@@ -3,6 +3,7 @@ package sidebar
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -61,7 +62,7 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 			c.Post(apply)
 		}
 	})
-	ui.Watch(func() request {
+	readers.WatchSnapshot(func() request {
 		p := v.model.Get()
 		if !p.o.RevealSelected {
 			return request{}

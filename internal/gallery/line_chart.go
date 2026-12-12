@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -131,7 +132,7 @@ func (d *lineChartDemo) options(index int, language string) uichart.LineChartOpt
 func renderLineChart(index int, d *lineChartDemo, compact bool) {
 	d.init(index)
 	language := ui.Current().Locale()
-	ui.Watch(func() lineDemoKey { return d.fixtureKey(index, language) }, func(k, _ lineDemoKey) {
+	readers.WatchSnapshot(func() lineDemoKey { return d.fixtureKey(index, language) }, func(k, _ lineDemoKey) {
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}

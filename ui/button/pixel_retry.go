@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,7 +30,7 @@ func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
 	const lap = 4 * time.Second
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	readRed, redDyn, initRed := boolSource(reduceMotion)
+	readRed, redDyn, initRed := readers.Bool(reduceMotion)
 	var reduced ui.Reader[bool]
 	if redDyn {
 		reduced = motion.Reduced(readRed)
@@ -41,7 +42,7 @@ func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
 	winActive := c.WindowActive()
 	f := &pixelField{}
 
-	canvas, attachedChild := tryMountPassiveCanvas(target, pixelCanvasStyle)
+	canvas, attachedChild := paintutil.PassiveLeaf(target, paintutil.UnderlayStyle)
 	paintTarget := canvas
 	if !attachedChild {
 		paintTarget = target
@@ -53,7 +54,7 @@ func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
 		reduced bool
 	}
 	initWatch := false
-	ui.Watch(func() retryWatchSnap {
+	readers.WatchSnapshot(func() retryWatchSnap {
 		return retryWatchSnap{
 			tok:     tokens.Get(),
 			reduced: reduced.Get(),
@@ -73,8 +74,8 @@ func RetryFieldWithMotion[R ui.BoolValue](target ui.Element, reduceMotion R) {
 		if f.w <= 0 || len(f.cells) == 0 {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-		f.base = resolveColor(p.Theme(), tok.Text.Tertiary)
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		f.base = paintutil.Color(p.Theme(), tok.Text.Tertiary)
 		f.lit = f.base
 		f.radius = tok.Radius.Control
 		moving := !reduced.Peek() && !winHidden.Peek() && winActive.Peek() && !p.Disabled()

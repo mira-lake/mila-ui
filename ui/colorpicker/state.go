@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -470,7 +471,7 @@ func toCoreRGBA(c s.Color) colorcore.RGBA8 {
 }
 
 func toCoreRGBAResolved(native *ui.Theme, c s.Color) colorcore.RGBA8 {
-	return toCoreRGBA(resolveColor(native, c))
+	return toCoreRGBA(paintutil.Color(native, c))
 }
 
 func formatResolvedColor(native *ui.Theme, c s.Color, format Format) string {

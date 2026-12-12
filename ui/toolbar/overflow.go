@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -147,12 +148,12 @@ func renderMoreTrigger(
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarMore", nil)
 	}
-	resolvedIcon := ui.NewMemo(func() *ui.SVG {
+	resolvedIcon := func() *ui.SVG {
 		if ic := readMoreIcon(); ic != nil {
 			return ic
 		}
 		return icons.EllipsisVertical()
-	})
+	}
 
 	initSize := ui.Untrack(readSize)
 	button.StyleButton(trig, button.Style{
@@ -263,7 +264,7 @@ func renderMoreTrigger(
 				return s.Of(s.Width(sz), s.Height(sz))
 			}),
 		).AccessHidden(true).Children(func() {
-			ui.DynamicOn(resolvedIcon.Get, func(svg *ui.SVG) {
+			ui.DynamicOn(resolvedIcon, func(svg *ui.SVG) {
 				if svg == nil {
 					return
 				}
@@ -386,7 +387,7 @@ func buildOverflowPopup(
 			}
 		})
 
-		panelProbe := attachHostProbe(panel, nil)
+		panelProbe := paintutil.ObserveHost(panel)
 		panelTokens := panelProbe.Tokens()
 		winSize := m.c.Size()
 		menu.StyleMenuPanel(panel).Label(resolvedLabel)
@@ -616,7 +617,7 @@ func (m *overflowMenu) groups(
 				readEntry := ui.NewMemoFunc(func() overflowEntry {
 					me := readItemSnap.Get().entry
 					oe := overflowEntry{Entry: me}
-					oe.Disabled = toolbarcore.MenuEntryDisabled(me.Disabled, len(me.Children) > 0, isWritableBoolReader(me.Checked), m.readOnAction() != nil)
+					oe.Disabled = toolbarcore.MenuEntryDisabled(me.Disabled, len(me.Children) > 0, readers.Writable(me.Checked), m.readOnAction() != nil)
 					return oe
 				}, nil)
 				m.row(

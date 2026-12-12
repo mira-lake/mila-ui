@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -379,7 +381,7 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			}
 			return 0
 		})
-		ui.Watch(view.Get, func(_, _ questionStage) { tick() })
+		readers.WatchSnapshot(view.Get, func(_, _ questionStage) { tick() })
 	}
 	o := toolReceipt(func() card.ToolCallOptions {
 		stage := view.Get()
@@ -470,8 +472,8 @@ func (r *questionReplay) renderQuestion(width float32, m *inventoryMaterial, pre
 			phase questionPhase
 			step  int
 		}
-		ui.DynamicOn(func() promptKey { v := view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
-		ui.DynamicOn(func() struct {
+		mount.Keyed(func() promptKey { v := view.Get(); return promptKey{v.phase, v.step} }, func(_ promptKey) { r.detail(q, prompts) })
+		mount.Keyed(func() struct {
 			stage questionStage
 			ended bool
 		} {

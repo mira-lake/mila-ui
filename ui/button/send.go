@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -103,7 +105,7 @@ const (
 func SendButton(o SendButtonOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readStatus := func() SendStatus {
 		if o.StatusFunc != nil {
@@ -117,11 +119,11 @@ func SendButton(o SendButtonOptions) ui.Element {
 		}
 		return o.Empty
 	}
-	readDisabled := constFalse
+	readDisabled := readers.False
 	if o.DisabledFunc != nil {
 		readDisabled = o.DisabledFunc
 	} else if o.Disabled {
-		readDisabled = constTrue
+		readDisabled = readers.True
 	}
 	readLabels := func() SendButtonLabels {
 		if o.LabelsFunc != nil {
@@ -353,7 +355,7 @@ func sendButtonFace(
 		status SendStatus
 		jump   bool
 	}
-	ui.Watch(func() sendAnimSnap {
+	readers.WatchSnapshot(func() sendAnimSnap {
 		dis := readDisabled() || probe.Get()
 		return sendAnimSnap{
 			status: readStatus(),
@@ -393,10 +395,10 @@ func sendButtonFace(
 			native = tok.Native
 		}
 		if dis || (!ui.Untrack(readActive) && ui.Untrack(readStatus) == SendIdle) {
-			return resolveColor(native, tok.Disabled.Icon), resolveColor(native, tok.Disabled.Border)
+			return paintutil.Color(native, tok.Disabled.Icon), paintutil.Color(native, tok.Disabled.Border)
 		}
-		onPrimary := resolveColor(native, tok.Action.OnPrimary)
-		primary := resolveColor(native, tok.Action.Primary)
+		onPrimary := paintutil.Color(native, tok.Action.OnPrimary)
+		primary := paintutil.Color(native, tok.Action.Primary)
 		return onPrimary, primary.Mix(onPrimary, 0.30)
 	}
 	readInk := func() s.Color {
@@ -528,7 +530,7 @@ func sendArc(c *ui.Context, tokens ui.Reader[*theme.Tokens], diameter float32, c
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		dis := p.Disabled()
 		ink, trackColor := colors(tok, p.Theme(), dis)
 		head := -math.Pi / 2

@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type clusterOverlayKey uint64
@@ -16,7 +18,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 		mountClusterShadows(ctrl.open, tr.animating, look, layout)
 		tr.mountCanvas(ctrl, look, layout)
 		ui.Show(ctrl.open.Get, func() {
-			scope := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true)
+			scope := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 			// Take Escape on the focus chain before tooltips, and as an
 			// overlay shortcut when focus is outside the cluster.
 			scope.OnKey(func(k ui.KeyEvent) bool {
@@ -46,7 +48,7 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 	ui.Show(func() bool {
 		return ctrl.open.Get() && !(ctrl.hoverOpen() && ctrl.openedByHover.Get())
 	}, func() {
-		backdrop := ui.Box().Style(s.Position(s.Absolute), s.Insets(0))
+		backdrop := ui.Box().Style(paintutil.CanvasStyle)
 		bindClusterClick(backdrop, backdrop, nil, func() { ctrl.dismiss(false) })
 	})
 
@@ -56,7 +58,7 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 		return ctrl.open.Get() && ctrl.hoverOpen() && ctrl.openedByHover.Get()
 	}, func() {
 		ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			AccessHidden(true).
 			HitTest(func(x, y float32, _ ui.Rect) bool {
 				return ctrl.st.pointNearCorridor(x, y)
@@ -169,7 +171,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		palette                     clusterPalette
 		hovered, pressed, animating bool
 	}
-	ui.Watch(func() faceState {
+	readers.WatchSnapshot(func() faceState {
 		return faceState{look.palette.Get(), hovered.Get(), pressed.Get(), animating.Get()}
 	}, func(_, _ faceState) {
 		if ctrl.alive && face.Valid() && !animating.Peek() {

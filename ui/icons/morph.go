@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -297,7 +298,7 @@ func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOpt
 		checkColor s.Color
 	}
 
-	ui.Watch(func() morphInputs {
+	readers.WatchSnapshot(func() morphInputs {
 		return morphInputs{
 			pace:       pace.Get(),
 			variant:    readVariant(),

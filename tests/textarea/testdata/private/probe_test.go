@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -15,7 +16,7 @@ func TestDisabledProbeReverseSampleCancelsInFlightPost(t *testing.T) {
 	p := &disabledProbe{
 		disSig:        ui.NewSignal(false).OwnedWrite(),
 		baseTokens:    ui.NewSignal(lightTok),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme).OwnedWrite(),
 		alive:         true,
 		postFn: func(fn func()) {
 			queued = append(queued, fn)

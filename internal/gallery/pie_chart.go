@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -96,7 +98,7 @@ func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions
 func renderPieChart(index int, d *pieChartDemo, compact bool) {
 	d.init()
 	language := ui.Current().Locale()
-	ui.Watch(func() pieDemoKey { return d.fixtureKey(language) }, func(k, _ pieDemoKey) {
+	readers.WatchSnapshot(func() pieDemoKey { return d.fixtureKey(language) }, func(k, _ pieDemoKey) {
 		snapshot := k.snapshot()
 		if err := d.Chart.Replace(snapshot); err != nil {
 			panic(err)
@@ -118,7 +120,7 @@ func renderPieChart(index int, d *pieChartDemo, compact bool) {
 		o.ReduceMotionFunc = nil
 	}
 	type layout struct{ Empty, Hide bool }
-	ui.DynamicOn(func() layout {
+	mount.Keyed(func() layout {
 		return layout{d.empty(), o.HideReadout || index == 2 && d.HideReadout.Get()}
 	}, func(view layout) {
 		opts := o

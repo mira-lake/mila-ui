@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/keybindingscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -80,15 +81,15 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 	c := ui.Current()
 	dataMemo := dataReader(data)
 
-	readHeading := optString(o.Heading, o.HeadingFunc)
-	readPlatform := optPlatform(o.Platform, o.PlatformFunc)
-	readMaxListHeight := optFloat32(o.MaxListHeight, o.MaxListHeightFunc)
-	readNarrowWidth := optFloat32(o.NarrowWidth, o.NarrowWidthFunc)
-	readReplace := optBool(o.ReplaceOnConflict, o.ReplaceOnConflictFunc)
-	readHideAdd := optBool(o.HideAddButton, o.HideAddButtonFunc)
-	readHideJSON := optBool(o.HideJSONButton, o.HideJSONButtonFunc)
-	readOwnDisabled := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readHeading := readers.Value(o.Heading, o.HeadingFunc)
+	readPlatform := readers.Value(o.Platform, o.PlatformFunc)
+	readMaxListHeight := readers.Value(o.MaxListHeight, o.MaxListHeightFunc)
+	readNarrowWidth := readers.Value(o.NarrowWidth, o.NarrowWidthFunc)
+	readReplace := readers.Value(o.ReplaceOnConflict, o.ReplaceOnConflictFunc)
+	readHideAdd := readers.Value(o.HideAddButton, o.HideAddButtonFunc)
+	readHideJSON := readers.Value(o.HideJSONButton, o.HideJSONButtonFunc)
+	readOwnDisabled := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabledMemo := ui.NewMemo(readOwnDisabled)
 	reducedMemo := combineReduce(readReduce)
@@ -124,7 +125,7 @@ func Panel[V DataSource](state *State, data V, o Options) ui.Element {
 		}
 		return stateOwnerIdentity{st: cur, gen: stateOwnerGen}
 	})
-	ui.Watch(stateOwnerMemo.Get, func(_, _ stateOwnerIdentity) {})
+	readers.WatchSnapshot(stateOwnerMemo.Get, func(_, _ stateOwnerIdentity) {})
 	readStateOwner := func() any { return ui.Untrack(stateOwnerMemo.Get) }
 
 	metaMemo := ui.NewMemoFunc(func() dataMeta {
@@ -754,7 +755,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	scopeSig := ui.NewSignal(initEntry.item.Scope)
 
 	// Keep per-row chord and scope signals synced when host data changes.
-	ui.Watch(func() shortcut.Chord {
+	readers.WatchSnapshot(func() shortcut.Chord {
 		return entryMemo.Get().item.Chord
 	}, func(next, _ shortcut.Chord) {
 		rec.chordSig.Set(next)
@@ -773,7 +774,7 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[filteredSnapshot]
 	})
 
 	// Cancel stale pending conflicts if the host removed or changed the conflicting item.
-	ui.Watch(func() staleConflictKey {
+	readers.WatchSnapshot(func() staleConflictKey {
 		e := entryMemo.Get()
 		bi := env.meta.Get().bindingIndex
 		pending, ok := rec.state.Conflict()

@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -178,14 +179,13 @@ func renderFilterChips(env *filterEnv) {
 					invalid bool
 					icon    *ui.SVG
 				}
-				glyphMemo := ui.NewMemo(func() leadingGlyph {
+				mount.Keyed(func() leadingGlyph {
 					cd, icon, ok := readChip()
 					if !ok {
 						return leadingGlyph{}
 					}
 					return leadingGlyph{invalid: cd.Issue != nil, icon: icon}
-				})
-				ui.DynamicOn(glyphMemo.Get, func(g leadingGlyph) {
+				}, func(g leadingGlyph) {
 					if g.invalid {
 						ui.Icon(icons.CircleAlert()).Style(
 							s.Size(s.Px(13), s.Px(13)),

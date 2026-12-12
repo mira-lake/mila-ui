@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type coverFrame struct {
@@ -24,13 +23,6 @@ type coverFrame struct {
 	hovered        bool
 	epoch          time.Time
 	idlePace       motion.FramePace
-}
-
-func resolveCoverColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
 }
 
 func finite32(v float32) bool {
@@ -490,65 +482,4 @@ func (f coverFrame) paintFrost(p *ui.Painter, r ui.Rect, amount float32, animati
 			}
 		})
 	})
-}
-
-func sameNativeTheme(refNative, paintTheme *ui.Theme, winActive bool) bool {
-	if refNative == paintTheme {
-		return true
-	}
-	if refNative == nil || paintTheme == nil {
-		return false
-	}
-	if *refNative == *paintTheme {
-		return true
-	}
-	ca, cb := *refNative, *paintTheme
-	var unset s.Color
-	// Tokens.Native forces DisableAutoDimming = true and fills unset BorderStrong.
-	ca.DisableAutoDimming, cb.DisableAutoDimming = false, false
-	if !cb.BorderStrong.IsSet() {
-		ca.BorderStrong = unset
-	}
-	if !ca.BorderStrong.IsSet() {
-		cb.BorderStrong = unset
-	}
-	// Inactive windows dim Accent/AccentHover/AccentPressed/Selection on paintTheme.
-	if !winActive && (ca.InactiveAccent.IsSet() || cb.InactiveAccent.IsSet()) {
-		ca.Accent, ca.AccentHover, ca.AccentPressed, ca.Selection = unset, unset, unset, unset
-		cb.Accent, cb.AccentHover, cb.AccentPressed, cb.Selection = unset, unset, unset, unset
-	}
-	return ca == cb
-}
-
-func nativeTokensFor(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
-	if t == nil {
-		return theme.ResolveOptions(theme.AppearanceOptions{
-			Mode:         theme.AppearanceLight,
-			HighContrast: prefs.HighContrast,
-		}, prefs.ReduceTransparency)
-	}
-	tok := theme.TokensPtrFor(t)
-	if prefs.HighContrast && !tok.HighContrast {
-		hc := *t
-		if hc.FocusRingWidth < 3 {
-			hc.FocusRingWidth = 3
-		}
-		hc.Scrollbar = hc.TextMuted
-		return theme.TokensPtrFor(&hc)
-	}
-	return tok
-}
-
-func resolveLiveTokens(p *ui.Painter, tok *theme.Tokens, overrideRaw *ui.Theme, winActive bool) (*theme.Tokens, bool) {
-	pt := p.Theme()
-	var ref *ui.Theme
-	if overrideRaw != nil {
-		ref = overrideRaw
-	} else if tok != nil {
-		ref = tok.Native
-	}
-	if tok != nil && sameNativeTheme(ref, pt, winActive) {
-		return tok, false
-	}
-	return nativeTokensFor(pt, p.Preferences()), true
 }

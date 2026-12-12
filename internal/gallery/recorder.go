@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -157,7 +159,7 @@ func (d *recorderDemo) bindClock(stage ui.Element) {
 		phase       recorder.Phase
 		live, muted bool
 	}
-	ui.Watch(func() clock {
+	readers.WatchSnapshot(func() clock {
 		if hidden.Get() || !visible.Get() {
 			return clock{}
 		}
@@ -293,7 +295,7 @@ func (d *recorderDemo) renderInPlace(locale string, tools func()) {
 		tools()
 		ui.Spacer().Style(style.MinWidth(0))
 		recorder.Recorder(d.options).Key("voice-recorder")
-		ui.DynamicOn(size, func(size recorder.Size) {
+		mount.Keyed(size, func(size recorder.Size) {
 			sendSize := button.Small
 			if size != recorder.SizeSmall {
 				sendSize = button.Medium

@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // RecapState keeps one recap's disclosure choice across updates. Use a fresh
@@ -64,10 +65,10 @@ func Recap(state *RecapState, o ToolCallOptions) ui.Element {
 	ui.OnCleanup(func() { alive = false })
 
 	expSig := state.ensureExpanded()
-	readSucceeded, _ := optBool(o.Succeeded, o.SucceededFunc)
-	readBusy, _ := optBool(o.Busy, o.BusyFunc)
-	readFailed, _ := optBool(o.Failed, o.FailedFunc)
-	readDetail, _ := optSlotFunc(o.Detail, o.DetailFunc)
+	readSucceeded, _ := readers.Option(o.Succeeded, o.SucceededFunc)
+	readBusy, _ := readers.Option(o.Busy, o.BusyFunc)
+	readFailed, _ := readers.Option(o.Failed, o.FailedFunc)
+	readDetail, _ := readers.SlotSource(o.Detail, o.DetailFunc)
 
 	type autoOpenInput struct {
 		succeeded bool
@@ -75,7 +76,7 @@ func Recap(state *RecapState, o ToolCallOptions) ui.Element {
 		failed    bool
 		hasDetail bool
 	}
-	ui.Watch(func() autoOpenInput {
+	readers.WatchSnapshot(func() autoOpenInput {
 		// Reading expSig ensures at least one real signal dependency even when
 		// all options are static, preventing StaticEffects diagnostics.
 		_ = expSig.Get()
@@ -83,7 +84,7 @@ func Recap(state *RecapState, o ToolCallOptions) ui.Element {
 			succeeded: readSucceeded(),
 			busy:      readBusy(),
 			failed:    readFailed(),
-			hasDetail: readDetail().fn != nil,
+			hasDetail: readDetail().Build != nil,
 		}
 	}, func(in, _ autoOpenInput) {
 		if !alive {

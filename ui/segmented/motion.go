@@ -1,19 +1,12 @@
 package segmented
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var (
 	segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
-
-	thumbCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
-	)
 )
 
 type thumbMotion struct {

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -49,9 +50,9 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 		format = chartcore.FormatValue
 	}
 	s.updates.init()
-	disabled := source(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
-	selectedID := source(o.SelectedID, o.SelectedIDFunc)
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
+	selectedID := readers.Live(o.SelectedID, o.SelectedIDFunc)
 	tokens := theme.TokensOf()
 	return chartRoot(disabled, func() {
 		legend := (header{state: &s.core.Legend, updates: &s.updates, colors: func() []style.Color { return s.itemColors }, label: o.Label, unit: o.Unit, hide: o.HideLegend, disabled: disabled, reduced: reduced.Get, change: func(id string, on bool) bool {
@@ -62,7 +63,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			}
 			return ok
 		}}).build()
-		plotBody(func() float32 { return o.Height }, source(o.Loading, o.LoadingFunc), source(o.Error, o.ErrorFunc), func() string {
+		plotBody(func() float32 { return o.Height }, readers.Live(o.Loading, o.LoadingFunc), readers.Live(o.Error, o.ErrorFunc), func() string {
 			s.updates.data.Get()
 			if len(s.core.Legend.Series()) == 0 {
 				return "empty"

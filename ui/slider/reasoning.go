@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -82,15 +84,17 @@ var (
 // render unfilled until the user picks a stop.
 func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o ReasoningSliderOptions) ui.Element {
 	c := ui.Current()
-	readLevels, levelsDyn, initLevels := listSource[ReasoningLevel](levels)
+	source := readers.ListOf[ReasoningLevel](levels)
+	readLevels := source.Snapshot()
+	levelsDyn, initLevels := source.Live != nil, ui.Untrack(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
 
 	readSelSig, selSigDyn, selFallback := resolveStringSignal(selected, o.SelectedFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	readFast, _ := optBool(o.Fast, o.FastFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readFast, _ := readers.Option(o.Fast, o.FastFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	readSpeed := func() ReasoningSpeed {
@@ -197,7 +201,7 @@ func ReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string]
 			focusVis     bool
 			tok          *theme.Tokens
 		}
-		ui.Watch(func() visualSnap {
+		readers.WatchSnapshot(func() visualSnap {
 			curLevels := readLevels()
 			curSel := readSelSig().Get()
 			idx := findReasoningIndex(curLevels, curSel)
@@ -457,12 +461,12 @@ type reasoningTrackStyle struct {
 }
 
 func resolveTone(native *ui.Theme, t theme.Tone) theme.Tone {
-	t.Fill = resolveColor(native, t.Fill)
-	t.OnFill = resolveColor(native, t.OnFill)
-	t.Mark = resolveColor(native, t.Mark)
-	t.Text = resolveColor(native, t.Text)
-	t.Border = resolveColor(native, t.Border)
-	t.Surface = resolveColor(native, t.Surface)
+	t.Fill = paintutil.Color(native, t.Fill)
+	t.OnFill = paintutil.Color(native, t.OnFill)
+	t.Mark = paintutil.Color(native, t.Mark)
+	t.Text = paintutil.Color(native, t.Text)
+	t.Border = paintutil.Color(native, t.Border)
+	t.Surface = paintutil.Color(native, t.Surface)
 	return t
 }
 
@@ -470,7 +474,7 @@ func resolveReasoningTrackStyle(tok *theme.Tokens, native *ui.Theme) reasoningTr
 	if tok == nil {
 		tok = theme.TokensPtrFor(native)
 	}
-	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	res := func(c s.Color) s.Color { return paintutil.Color(native, c) }
 	trackRim := res(tok.ControlInsetBorder())
 	teal := resolveTone(native, tok.Accent.Teal)
 	blue := resolveTone(native, tok.Accent.Blue)

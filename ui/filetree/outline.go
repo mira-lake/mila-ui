@@ -8,6 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/menu"
 )
 
@@ -59,9 +62,7 @@ func (rt *treeRuntime) mountOutlineHost() {
 		// Shift+F10 from focused Trailing buttons never fires the tree menu;
 		// tr.OnKey explicitly opens rt.actionsOpenSig when tr itself is focused.
 		mountEmbeddedMenu := func() {
-			anchor := ui.Box().Style(
-				s.Position(s.Absolute), s.Insets(0),
-			).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+			anchor := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			menu.ContextMenu(
 				anchor,
 				rt.actionsOpenSig,
@@ -136,7 +137,7 @@ func (rt *treeRuntime) mountTreeElement(multiple bool) {
 
 	// Update estimated row height when Density changes.
 	if rt.densityDyn {
-		ui.Watch(rt.readDensity, func(d, _ FileTreeDensity) {
+		readers.WatchSnapshot(rt.readDensity, func(d, _ FileTreeDensity) {
 			if tr.Valid() {
 				tr.EstimatedRowHeight(fileTreeRowHeight(d))
 			}
@@ -354,9 +355,7 @@ func (c hoverCandidate) String() string {
 }
 
 func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
-	hoverLayer := ui.Box().Style(
-		s.Position(s.Absolute), s.Insets(0),
-	).PassThrough(true)
+	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
 
 	candidates := ui.NewMemoFunc(func() []hoverCandidate {
 		_ = rt.viewTick.Get()
@@ -549,7 +548,7 @@ func (rt *treeRuntime) mountRenameOverlayLayer(host ui.Element) {
 	// collapsing, filtering, or temporary removal moves the same live TextInput
 	// between inline row placement and top-docked placement without discarding
 	// native undo history or IME state.
-	ui.DynamicOn(func() renameOverlayKey {
+	mount.Keyed(func() renameOverlayKey {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		if m == nil || m.Edit == (Item{}) || m.editAction != FileTreeRename {

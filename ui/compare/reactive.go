@@ -3,43 +3,11 @@ package compare
 import (
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var probeOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.MinWidth(1),
-	s.MinHeight(1),
-)
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
 
 // disabledProbe observes inherited or caller-chained native Disabled state and
 // dynamic native ui.Themed(signal) overrides on a host element via one passive
@@ -68,7 +36,7 @@ func attachDisabledProbe(host ui.Element, onPaint func(disabled bool, changed bo
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -150,56 +118,6 @@ func (p *disabledProbe) Peek() bool {
 		return false
 	}
 	return p.disabled
-}
-
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtlSig.Set(next == ui.RightToLeft)
-	})
-	return rtlSig
-}
-
-func paneSource[V PaneSource](v V) (read func() Pane, initial Pane) {
-	switch x := any(v).(type) {
-	case Pane:
-		return func() Pane { return x }, x
-	case func() Pane:
-		if x == nil {
-			return func() Pane { return Before }, Before
-		}
-		return x, ui.Untrack(x)
-	case *ui.Signal[Pane]:
-		if x == nil {
-			return func() Pane { return Before }, Before
-		}
-		return x.Get, x.Peek()
-	case *ui.Memo[Pane]:
-		if x == nil {
-			return func() Pane { return Before }, Before
-		}
-		return x.Get, x.Peek()
-	case *ui.Async[Pane]:
-		if x == nil {
-			return func() Pane { return Before }, Before
-		}
-		return x.Get, x.Peek()
-	default:
-		return func() Pane { return Before }, Before
-	}
 }
 
 type dragVelocityTracker struct {

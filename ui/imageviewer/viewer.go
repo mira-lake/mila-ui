@@ -9,7 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -504,7 +507,7 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := viewerOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.Source[Options](o)
 
 	var optsSnap *ui.Memo[optionsSnapshot]
 	var initOptsVer uint64
@@ -521,7 +524,7 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 	}
 
 	owner := ui.Box().
-		Style(ownerAnchorStyle).
+		Style(paintutil.AnchorStyle).
 		PassThrough(true).
 		AccessHidden(true).
 		DimDisabled(false)
@@ -549,7 +552,7 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 		dirSig.Set(next)
 	})
 
-	reduced := combineReduce(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	inView := owner.InView(ui.InViewOptions{})
@@ -603,7 +606,7 @@ func Viewer[V OptionsValue](state *State, o V) ui.Element {
 	vc.sync(initWinSize, initWinHidden, false, false, initReduced, initOpts, initOptsVer)
 
 	// Reactive driver for state, viewport, visibility, disabled, and option updates.
-	ui.Watch(func() viewerEnvKey {
+	readers.WatchSnapshot(func() viewerEnvKey {
 		rev := stateRev.Get()
 		sz := winSize.Get()
 		hid := winHidden.Get()
@@ -739,7 +742,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 	// Scrim layer (fades independently of image flight).
 	ui.Box().Key("viewer-scrim").
 		Style(
-			absoluteFillStyle,
+			paintutil.CanvasStyle,
 			s.Background(func() s.Color { return mediaTokens(vc.tokens.Get()).Surface.Scrim }),
 			ui.LiveOpacity(fh.scrimOpacity),
 		).
@@ -748,7 +751,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 
 	// Image flight container (keyed per generation so replacements drop prior pixels immediately).
 	flightContainer := ui.Box().Key("iv-flight-" + strconv.FormatUint(gen, 16)).
-		Style(absoluteFillStyle).
+		Style(paintutil.CanvasStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true)

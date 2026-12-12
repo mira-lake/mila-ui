@@ -4,8 +4,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -126,7 +128,7 @@ func drawFilledBottomRule(p *ui.Painter, r ui.Rect, color s.Color, radius float3
 	if r.W <= 0 || r.H <= 0 {
 		return
 	}
-	col := resolveColor(p.Theme(), color)
+	col := paintutil.Color(p.Theme(), color)
 	if col.A == 0 {
 		return
 	}
@@ -143,7 +145,7 @@ func paintUnderlinedFocusBar(p *ui.Painter, r ui.Rect, tok *theme.Tokens, invali
 	if invalid {
 		ring = tok.Focus.InvalidRing
 	}
-	ring = resolveColor(p.Theme(), ring)
+	ring = paintutil.Color(p.Theme(), ring)
 	width := tok.Focus.Width
 	if width <= 0 {
 		width = theme.BorderWidthStrong
@@ -223,27 +225,27 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 		readReveal = func() *ui.Signal[bool] { return o.Reveal }
 	}
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readPlaceholder, placeholderDyn := optString(o.Placeholder, o.PlaceholderFunc)
-	readPrefix, prefixDyn := optString(o.Prefix, o.PrefixFunc)
-	readSuffix, suffixDyn := optString(o.Suffix, o.SuffixFunc)
-	readIcon, iconDyn := optSVG(o.Icon, o.IconFunc)
-	readEndIcon, endIconDyn := optSVG(o.EndIcon, o.EndIconFunc)
-	readSize, _ := optSize(o.Size, o.SizeFunc)
-	readApp, _ := optAppearance(o.Appearance, o.AppearanceFunc)
-	readBorderCol, _ := optColor(o.BorderColor, o.BorderColorFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRO, roDyn := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, invDyn := optBool(o.Invalid, o.InvalidFunc)
-	readPass, passDyn := optBool(o.Password, o.PasswordFunc)
-	readMaxLen, maxLenDyn := optInt(o.MaxLength, o.MaxLengthFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
+	readPrefix, prefixDyn := readers.Option(o.Prefix, o.PrefixFunc)
+	readSuffix, suffixDyn := readers.Option(o.Suffix, o.SuffixFunc)
+	readIcon, iconDyn := readers.Option(o.Icon, o.IconFunc)
+	readEndIcon, endIconDyn := readers.Option(o.EndIcon, o.EndIconFunc)
+	readSize, _ := readers.Option(o.Size, o.SizeFunc)
+	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	readBorderCol, _ := readers.Option(o.BorderColor, o.BorderColorFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRO, roDyn := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	readInv, invDyn := readers.Option(o.Invalid, o.InvalidFunc)
+	readPass, passDyn := readers.Option(o.Password, o.PasswordFunc)
+	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
 
 	var readPill func() bool
 	if cfg.pill != nil {
 		m := ui.NewMemo(cfg.pill)
 		readPill = m.Get
 	} else {
-		readPill = constFalse
+		readPill = readers.False
 	}
 
 	// Track owner & reveal generations across ValueFunc / RevealFunc swaps.
@@ -257,7 +259,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			r   *ui.Signal[bool]
 		}
 		lastGen := uint64(1)
-		ui.Watch(func() revealPair {
+		readers.WatchSnapshot(func() revealPair {
 			return revealPair{gen: ownerGenSig.Get(), r: readReveal()}
 		}, func(next, _ revealPair) {
 			if !alive {
@@ -280,7 +282,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	probe := attachDisabledProbe(frame, true, readOwnDis, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, frame)
+	rtlReader := mount.WatchRTL(c, frame)
 
 	disabledMemo := ui.NewMemo(func() bool {
 		return readOwnDis() || probe.Get()
@@ -416,8 +418,8 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 
 	// Mount passive chrome canvases for filled bottom rule and outer/underlined focus rings
 	// so caller Draw/DrawOver on returned elements are never clobbered.
-	bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-	focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
+	bgCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+	focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	readChrome := paintutil.Bind(func() inputChromeSnap {
 		tok, _, app, radius, _, _, filledQuiet, _, dis, _, inv, foc := computeFrameState()
 		return inputChromeSnap{
@@ -436,7 +438,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 				return
 			}
-			tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 			if tok.Traits.StrokeElevation {
 				drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
 			}
@@ -448,7 +450,7 @@ func inputControl(value *ui.Signal[string], o Options, cfg inputControlCfg) (ui.
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 				return
 			}
-			tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 			if chromeSnap.app == Underlined {
 				paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 				return

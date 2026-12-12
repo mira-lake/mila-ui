@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -359,7 +361,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 
 			placer := &draftAnchorPlacer{c: c, state: paraMemo}
 			anchorOverlay = ui.Box().
-				Style(s.Position(s.Absolute), s.Insets(0)).
+				Style(paintutil.CanvasStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
@@ -462,7 +464,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				key   paraLayoutKey
 			}
 			placeInit := false
-			ui.Watch(func() draftPlaceKey {
+			readers.WatchSnapshot(func() draftPlaceKey {
 				ps := paraMemo.Get()
 				return draftPlaceKey{
 					has:   ps.hasDraft && ps.current,
@@ -669,7 +671,7 @@ func attachLocationReveal(
 		valid  bool
 	}
 	watchInit := false
-	ui.Watch(func() revealEnv {
+	readers.WatchSnapshot(func() revealEnv {
 		v := true
 		if validReader != nil {
 			v = validReader.Get()

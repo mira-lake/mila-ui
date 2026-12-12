@@ -10,7 +10,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -87,18 +90,18 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	fallbackState := &State{}
 	fallbackColor := ui.NewSignal(spectrumBlack)
 
-	readRawState, _, _ := statePtrOpt(state, o.StateFunc)
-	readRawColor, _, _ := colorSigOpt(color, o.ColorFunc)
-	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
-	readBackground, _, _ := colorOpt(o.Background, o.BackgroundFunc)
-	readShowContrast, _, _ := boolOpt(o.ShowContrast, o.ShowContrastFunc)
+	readRawState, _, _ := readers.Initial(state, o.StateFunc)
+	readRawColor, _, _ := readers.Initial(color, o.ColorFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readBackground, _, _ := readers.Initial(o.Background, o.BackgroundFunc)
+	readShowContrast, _, _ := readers.InitialBool(o.ShowContrast, o.ShowContrastFunc)
 	readSwatches, _ := swatchesOpt(o.Swatches, o.SwatchesFunc)
-	readMaxSwatches, _, _ := intOpt(o.MaxSwatches, o.MaxSwatchesFunc)
-	readOptDisabled, optDisabledDyn, optDisabledInit := boolOpt(o.Disabled, o.DisabledFunc)
-	readReadOnly, _, _ := boolOpt(o.ReadOnly, o.ReadOnlyFunc)
-	readReduceLocal, reduceDyn, reduceInit := boolOpt(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnChange := onChangeOpt(o.OnChange, o.OnChangeFunc)
-	readOnOpenChange := onOpenChangeOpt(o.OnOpenChange, o.OnOpenChangeFunc)
+	readMaxSwatches, _, _ := readers.Initial(o.MaxSwatches, o.MaxSwatchesFunc)
+	readOptDisabled, optDisabledDyn, optDisabledInit := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readReadOnly, _, _ := readers.InitialBool(o.ReadOnly, o.ReadOnlyFunc)
+	readReduceLocal, reduceDyn, reduceInit := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readOnChange := readers.Replacement(o.OnChange, o.OnChangeFunc)
+	readOnOpenChange := readers.Replacement(o.OnOpenChange, o.OnOpenChangeFunc)
 
 	activeState := func() *State {
 		st := readRawState()
@@ -137,7 +140,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	popOpen := ui.NewSignal(false)
 	bodyKeySig := ui.NewSignal[uint64](1).OwnedWrite()
 
-	probe := newHostProbe(true, ownDisabled, nil)
+	probe := paintutil.NewHostProbe(true, ownDisabled, nil)
 	tokens := probe.Tokens()
 
 	// Bind initial state synchronously using the mounted theme so Frame 1
@@ -148,9 +151,9 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	initCol := ui.Untrack(activeColor)
 	initSt.bindResolved(initCol, nativeTheme(tokens.Peek()))
 
-	syncDisabled := boolReaderFunc{
-		get:  func() bool { return ownDisabled() || probe.Get() },
-		peek: func() bool { return ui.Untrack(ownDisabled) || probe.Peek() },
+	syncDisabled := readers.Pair[bool]{
+		Read:   func() bool { return ownDisabled() || probe.Get() },
+		Sample: func() bool { return ui.Untrack(ownDisabled) || probe.Peek() },
 	}
 
 	resolvedLabel := func() string {
@@ -182,7 +185,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 	overlay.BindAnchorLifecycle(trigger)
 	probe.Attach(trigger)
-	dirReader := watchElementDirection(c, trigger)
+	dirReader := mount.WatchDirection(c, trigger)
 
 	// Configure focus ring reactively on theme changes.
 	tokens.Peek().ConfigureFocusRing(trigger, false)
@@ -228,7 +231,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			tok  *theme.Tokens
 			rgba colorcore.RGBA8
 		}
-		ui.Watch(func() wellPaintKey {
+		readers.WatchSnapshot(func() wellPaintKey {
 			tok := tokens.Get()
 			return wellPaintKey{
 				tok:  tok,
@@ -240,7 +243,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			}
 		})
 		well.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			cur := ui.Untrack(activeColor).Peek()
 			paintColorWell(p, r, tok.Radius.Control, cur, tok.Mode, tok.Border.Subtle)
 		})
@@ -375,19 +378,17 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		}
 	}
 
-	probe.shouldRetire = func() bool {
+	probe.IsOpen = func() bool {
 		return ui.Untrack(activeState).open
 	}
-	probe.onRetire = func() {
+	probe.Close = func() {
 		if alive && ui.Untrack(activeState).open {
 			setPickerOpen(false, true)
 		}
 	}
 
-	trigGuard := attachPressReleaseGuard(trigger, probe, func() bool {
+	trigGuard := mount.GuardPress(trigger, probe, func() uint64 { return triggerSessionGen }, func() bool {
 		return ui.Untrack(ownDisabled) || winHidden.Peek()
-	}, func() uint64 {
-		return triggerSessionGen
 	})
 	trigger.OnClick(func() {
 		if !alive || !trigGuard.AllowClick() || winHidden.Peek() {
@@ -413,7 +414,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		winHidden bool
 		inView    bool
 	}
-	ui.Watch(func() syncSnap {
+	readers.WatchSnapshot(func() syncSnap {
 		rawSt := readRawState()
 		rawCol := readRawColor()
 		st := activeState()
@@ -744,7 +745,7 @@ func formatAndInputSection(
 	reduced ui.Reader[bool],
 	readOnChange func() func(s.Color),
 	onFormatChange func(Format),
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	canAct func() bool,
 	canEdit func() bool,
 	onEscapeClose func(),
@@ -773,7 +774,7 @@ func formatAndInputSection(
 				}).
 				Description(fmtNameFn)
 
-			fmtGuard := attachPressReleaseGuard(fmtBtn, probe, func() bool { return ui.Untrack(readDisabled) }, nil)
+			fmtGuard := mount.GuardPress(fmtBtn, probe, nil, func() bool { return ui.Untrack(readDisabled) })
 			fmtBtn.OnClick(func() {
 				if !fmtGuard.AllowClick() || !canAct() || st.bindGen != bindGen {
 					return
@@ -936,8 +937,8 @@ func contrastSection(
 			tok := tokens.Get()
 			fg := colorSig.Get()
 			if tok != nil && tok.Native != nil {
-				bg = resolveColor(tok.Native, bg)
-				fg = resolveColor(tok.Native, fg)
+				bg = paintutil.Color(tok.Native, bg)
+				fg = paintutil.Color(tok.Native, fg)
 			}
 			return Contrast(fg, bg)
 		})
@@ -975,7 +976,7 @@ func contrastSection(
 							bg   colorcore.RGBA8
 							comp colorcore.RGBA8
 						}
-						ui.Watch(func() contrastSwatchKey {
+						readers.WatchSnapshot(func() contrastSwatchKey {
 							tok := tokens.Get()
 							return contrastSwatchKey{
 								tok:  tok,
@@ -988,15 +989,15 @@ func contrastSection(
 							}
 						})
 						swatch.Draw(func(p *ui.Painter, r ui.Rect) {
-							tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-							bg := resolveColor(p.Theme(), ui.Untrack(readBackground)).SRGB()
-							comp := resolveColor(p.Theme(), readingMemo.Peek().Composited).SRGB()
+							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+							bg := paintutil.Color(p.Theme(), ui.Untrack(readBackground)).SRGB()
+							comp := paintutil.Color(p.Theme(), readingMemo.Peek().Composited).SRGB()
 							wellRadius := tok.Radius.Control
 							p.Clip(r, wellRadius, func() {
 								p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
 								p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
 							})
-							p.Border(r, resolveColor(p.Theme(), tok.Border.Subtle), 1, wellRadius)
+							p.Border(r, paintutil.Color(p.Theme(), tok.Border.Subtle), 1, wellRadius)
 						})
 					})
 					ui.Text(func() string {

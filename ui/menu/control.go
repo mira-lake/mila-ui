@@ -141,7 +141,7 @@ func renderMenuInlineCheckbox(
 	reduced ui.Reader[bool],
 ) {
 	stateReader := ui.NewMemo(func() ui.CheckState {
-		if readBoolReader(checked) {
+		if readers.Flag(checked) {
 			return ui.CheckOn
 		}
 		return ui.CheckOff
@@ -262,7 +262,7 @@ func renderMenuVisibilityIcon(
 	).AccessHidden(true).Children(func() {
 		ui.Dynamic(func() {
 			glyph := icons.Eye()
-			if !readBoolReader(visible) {
+			if !readers.Flag(visible) {
 				glyph = icons.EyeOff()
 			}
 			ui.Icon(glyph).Style(
@@ -279,11 +279,11 @@ func renderMenuVisibilityIcon(
 						tok.Disabled.Icon,
 						backdrop.Get(),
 						tok.Selection.Text,
-						readBoolReader(visible),
-						readBoolReader(active),
-						readBoolReader(highlighted),
-						readBoolReader(disabled),
-						readBoolReader(fitSupporting),
+						readers.Flag(visible),
+						readers.Flag(active),
+						readers.Flag(highlighted),
+						readers.Flag(disabled),
+						readers.Flag(fitSupporting),
 					)
 					return s.TextColor(ink)
 				}),

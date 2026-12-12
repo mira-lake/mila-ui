@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -53,14 +55,6 @@ func SessionRuntimeText(kind SessionRuntimeKind, profile string) string {
 	return statuscore.RuntimeText(string(kind), profile)
 }
 
-func optRuntimeKind(static SessionRuntimeKind, fn func() SessionRuntimeKind) (read func() SessionRuntimeKind, dynamic bool, initial SessionRuntimeKind) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SessionRuntimeKind { return static }, false, static
-}
-
 func sessionRuntimeTone(tok theme.Tokens, kind SessionRuntimeKind) theme.Tone {
 	switch kind {
 	case RuntimeAgent:
@@ -88,10 +82,10 @@ func microBadgeAttr(tok theme.Tokens, tone theme.Tone) s.Attr {
 // a zero ui.Element with no layout footprint.
 func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 	c := ui.Current()
-	readKind, kindDyn, initKind := optRuntimeKind(o.Kind, o.KindFunc)
-	readProfile, profileDyn, initProfile := optString(o.Profile, o.ProfileFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+	readKind, kindDyn, initKind := readers.Initial(o.Kind, o.KindFunc)
+	readProfile, profileDyn, initProfile := readers.InitialString(o.Profile, o.ProfileFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
 
 	if !kindDyn && SessionRuntimeText(initKind, initProfile) == "" {
 		return ui.Element{}
@@ -200,14 +194,6 @@ type SessionWorkerBadgeOptions struct {
 	TintFunc  func() theme.Tint
 }
 
-func optWorkerTone(static SessionWorkerBadgeTone, fn func() SessionWorkerBadgeTone) (read func() SessionWorkerBadgeTone, dynamic bool, initial SessionWorkerBadgeTone) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SessionWorkerBadgeTone { return static }, false, static
-}
-
 func renderSessionCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.Color) {
 	dot := ui.Box().Style(s.Size(6, 6), s.NoShrink(true)).AccessHidden(true)
 	initEff := false
@@ -220,7 +206,7 @@ func renderSessionCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.C
 		initEff = true
 	})
 	dot.Draw(func(p *ui.Painter, r ui.Rect) {
-		col := resolveColor(p.Theme(), ui.Untrack(readColor))
+		col := paintutil.Color(p.Theme(), ui.Untrack(readColor))
 		box := ui.Rect{X: r.X + (r.W-5)/2, Y: r.Y + (r.H-5)/2, W: 5, H: 5}
 		p.Fill(box, col, 2.5)
 	})
@@ -232,11 +218,11 @@ func renderSessionCountDot(tokens ui.Reader[*theme.Tokens], readColor func() s.C
 // Static counts less than or equal to zero return a zero ui.Element.
 func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 	c := ui.Current()
-	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
-	readTone, toneDyn, initTone := optWorkerTone(o.Tone, o.ToneFunc)
-	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
+	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
+	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
@@ -295,7 +281,7 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 		host.Hidden(func() bool { return curCount() <= 0 })
 	}
 	host.Children(func() {
-		ui.DynamicOn(curTone, func(wt SessionWorkerBadgeTone) {
+		mount.Keyed(curTone, func(wt SessionWorkerBadgeTone) {
 			var glyph *ui.SVG
 			labelKey := "sessionWorkersActive"
 			if wt == SessionWorkerFamily {
@@ -421,10 +407,10 @@ type SessionRunningBadgeOptions struct {
 // Static counts less than or equal to zero return a zero ui.Element.
 func SessionRunningBadge(o SessionRunningBadgeOptions) ui.Element {
 	c := ui.Current()
-	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
-	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	readTint, tintDyn, initTint := optTint(o.Tint, o.TintFunc)
+	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
+	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readTint, tintDyn, initTint := readers.Initial(o.Tint, o.TintFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
@@ -478,9 +464,9 @@ type SessionShellBadgeOptions struct {
 // a zero ui.Element.
 func SessionShellBadge(o SessionShellBadgeOptions) ui.Element {
 	c := ui.Current()
-	readCount, countDyn, initCount := optInt(o.Count, o.CountFunc)
-	readMax, maxDyn, initMax := optInt(o.Max, o.MaxFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
+	readMax, maxDyn, initMax := readers.Initial(o.Max, o.MaxFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
@@ -527,8 +513,8 @@ type SessionWorktreeOptions struct {
 // that a session belongs to a standalone worktree.
 func SessionWorktreeBadge(o SessionWorktreeOptions) ui.Element {
 	c := ui.Current()
-	readBranch, branchDyn, initBranch := optString(o.Branch, o.BranchFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readBranch, branchDyn, initBranch := readers.InitialString(o.Branch, o.BranchFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 
 	curBranch := func() string {
 		if branchDyn {

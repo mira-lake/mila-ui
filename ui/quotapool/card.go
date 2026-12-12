@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -48,14 +50,14 @@ func DetailCard[V PoolSource](pool V, o DetailCardOptions) ui.Element {
 }
 
 func buildCard(pool ui.Reader[Pool], o DetailCardOptions, item *railItem) ui.Element {
-	width := option(o.Width, o.WidthFunc)
-	height := option(o.MaxHeight, o.MaxHeightFunc)
+	width := readers.Live(o.Width, o.WidthFunc)
+	height := readers.Live(o.MaxHeight, o.MaxHeightFunc)
 	bounded := func() bool { return metercore.PositiveOrZero(height()) > 0 }
 	root := ui.Column()
 	h := observeHost(root)
 	disabled := func() bool { return pool.Get().Disabled }
-	card := &detail{c: ui.Current(), item: item, host: h, pool: pool, o: o, mode: option(o.DisplayMode, o.DisplayModeFunc),
-		still: h.still(root, disabled, option(o.ReduceMotion, o.ReduceMotionFunc))}
+	card := &detail{c: ui.Current(), item: item, host: h, pool: pool, o: o, mode: readers.Live(o.DisplayMode, o.DisplayModeFunc),
+		still: h.still(root, disabled, readers.Live(o.ReduceMotion, o.ReduceMotionFunc))}
 	root.Style(s.MinWidth(0), s.Width(func() s.Length { return s.Px(metercore.PositiveOr(width(), defaultCardWidth)) }),
 		s.Dynamic(func() s.Attr {
 			floating := h.tokens.Get().FloatingStyle()
@@ -71,7 +73,7 @@ func buildCard(pool ui.Reader[Pool], o DetailCardOptions, item *railItem) ui.Ele
 				id     string
 				scroll bool
 			}
-			ui.DynamicOn(func() bodyKey { return bodyKey{pool.Get().ID, bounded()} }, func(k bodyKey) {
+			mount.Keyed(func() bodyKey { return bodyKey{pool.Get().ID, bounded()} }, func(k bodyKey) {
 				if k.scroll {
 					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(card.groups)
 				} else {
@@ -94,7 +96,7 @@ func (card *detail) footer() {
 	// A delivery can replace a closure with one from the same factory.
 	// Give each builder its own identity, independent of telemetry updates.
 	type builder struct{ render func(ui.Reader[Pool]) }
-	read := option(o.RenderFooter, o.RenderFooterFunc)
+	read := readers.Live(o.RenderFooter, o.RenderFooterFunc)
 	slot := ui.NewMemo(func() *builder {
 		if render := read(); render != nil {
 			return &builder{render}
@@ -105,7 +107,7 @@ func (card *detail) footer() {
 		id   string
 		slot *builder
 	}
-	ui.DynamicOn(func() key { return key{card.pool.Get().ID, slot.Get()} }, func(k key) {
+	mount.Keyed(func() key { return key{card.pool.Get().ID, slot.Get()} }, func(k key) {
 		if k.slot == nil {
 			return
 		}
@@ -120,9 +122,9 @@ func (card *detail) footer() {
 
 func (card *detail) header() {
 	tokens, pool, o := card.host.tokens, card.pool.Get, card.o
-	refresh, closeCard := option(o.OnRefresh, o.OnRefreshFunc), option(o.OnClose, o.OnCloseFunc)
-	showClose := option(o.ShowClose, o.ShowCloseFunc)
-	modeAction := option(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
+	refresh, closeCard := readers.Live(o.OnRefresh, o.OnRefreshFunc), readers.Live(o.OnClose, o.OnCloseFunc)
+	showClose := readers.Live(o.ShowClose, o.ShowCloseFunc)
+	modeAction := readers.Live(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
 	hasMode := func() bool { return modeAction() != nil }
 	hasRefresh := func() bool { return refresh() != nil || pool().Refreshing }
 	hasClose := func() bool { return showClose() && closeCard() != nil }

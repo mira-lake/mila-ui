@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -176,7 +177,7 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 		total  time.Duration
 		active bool
 	}
-	ui.Watch(func() schedule {
+	readers.WatchSnapshot(func() schedule {
 		return schedule{d.clock.Get(), d.Total.Get(), visible && active.Get() && !hidden.Get() && inView.Get()}
 	}, func(current, _ schedule) {
 		var cancel, refresh func()

@@ -1,9 +1,10 @@
 package pathpicker
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,13 +34,6 @@ func trackOwner(read func() owner) (*ui.Memo[owner], func() owner) {
 		id.revision = key.Peek().revision
 		return id
 	}
-}
-
-func source[T any](v T, fn func() T) T {
-	if fn != nil {
-		return fn()
-	}
-	return v
 }
 
 // Keep the editor and scroll positions alive across updates to the listing.
@@ -83,8 +77,8 @@ func mountGate(host ui.Element) *gate {
 	host.Children(func() {
 		// The pose blocks input immediately. The zero-height probe's width
 		// also wakes loading clocks at layout, before the next paint sample.
-		g.probe = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
+		g.probe = ui.Box().Style(paintutil.WatchDisabledStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
 			latest = sample{disabled: p.Disabled()}
 			if nt := base.Peek().Native; nt == nil || *nt != *p.Theme() {
 				latest.native = *p.Theme()
@@ -221,7 +215,7 @@ func bind(g *gate, id owner, current func() owner, o InputOptions) *binding {
 // Check the binding independently of the text a host may have reformatted.
 func (h *binding) ownsAction() bool {
 	return h.alive && h.current() == h.owner && !h.state.closed &&
-		!h.gate.blocked() && !source(h.opts.Disabled, h.opts.DisabledFunc) &&
+		!h.gate.blocked() && !readers.Resolve(h.opts.Disabled, h.opts.DisabledFunc) &&
 		(h.open == nil || h.open.Peek())
 }
 

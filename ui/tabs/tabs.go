@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -648,28 +650,29 @@ func Tabs[V ui.ListValue[Item]](selectedID *ui.Signal[string], items V, o Option
 	st := &tabsState{c: ui.Current(), alive: true}
 	// Adapt the source without reading it. Only the original source can tell
 	// a static slice from a live list that has become empty.
-	st.readRaw, st.itemsDyn = listSource[Item](items)
+	source := readers.SplitList[Item](items)
+	st.readRaw, st.itemsDyn = source.Getter(), source.Live != nil
 	st.bindInputs(selectedID, &o)
 	return st.mount()
 }
 
 func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
-	st.readLabel, _, _ = stringOpt(o.Label, o.LabelFunc)
-	st.readVariant, st.variantDyn, st.initVariant = variantOpt(o.Variant, o.VariantFunc)
-	st.readOverflow, st.overflowDyn, _ = overflowOpt(o.Overflow, o.OverflowFunc)
-	st.readSearch, st.searchDyn, _ = searchOpt(o.Search, o.SearchFunc)
-	st.readAccent, _, _ = colorOpt(o.Accent, o.AccentFunc)
-	st.readMaxTabWidth, _, _ = float32Opt(o.MaxTabWidth, o.MaxTabWidthFunc)
-	st.readMountActiveOnly, _, _ = boolOpt(o.MountActiveOnly, o.MountActiveOnlyFunc)
-	st.readCompact, st.compactDyn, st.initCompact = boolOpt(o.Compact, o.CompactFunc)
-	st.readStripInset, _, _ = float32Opt(o.StripInset, o.StripInsetFunc)
-	st.readFillContent, _, _ = boolOpt(o.FillContent, o.FillContentFunc)
+	st.readLabel, _, _ = readers.InitialString(o.Label, o.LabelFunc)
+	st.readVariant, st.variantDyn, st.initVariant = readers.Initial(o.Variant, o.VariantFunc)
+	st.readOverflow, st.overflowDyn, _ = readers.Initial(o.Overflow, o.OverflowFunc)
+	st.readSearch, st.searchDyn, _ = readers.Initial(o.Search, o.SearchFunc)
+	st.readAccent, _, _ = readers.Initial(o.Accent, o.AccentFunc)
+	st.readMaxTabWidth, _, _ = readers.Initial(o.MaxTabWidth, o.MaxTabWidthFunc)
+	st.readMountActiveOnly, _, _ = readers.InitialBool(o.MountActiveOnly, o.MountActiveOnlyFunc)
+	st.readCompact, st.compactDyn, st.initCompact = readers.InitialBool(o.Compact, o.CompactFunc)
+	st.readStripInset, _, _ = readers.Initial(o.StripInset, o.StripInsetFunc)
+	st.readFillContent, _, _ = readers.InitialBool(o.FillContent, o.FillContentFunc)
 	st.readTrailing, st.trailingDyn = funcOpt(o.Trailing, o.TrailingFunc)
-	st.readHideAdd, _, _ = boolOpt(o.HideAddButton, o.HideAddButtonFunc)
-	st.readOwnDisabled, st.ownDisabledDyn, st.initOwnDisabled = boolOpt(o.Disabled, o.DisabledFunc)
-	st.readSelSig, _, _ = signalPtrOpt(selectedID, o.SelectedIDFunc)
+	st.readHideAdd, _, _ = readers.InitialBool(o.HideAddButton, o.HideAddButtonFunc)
+	st.readOwnDisabled, st.ownDisabledDyn, st.initOwnDisabled = readers.InitialBool(o.Disabled, o.DisabledFunc)
+	st.readSelSig, _, _ = readers.Initial(selectedID, o.SelectedIDFunc)
 	st.snapMemo = newTabSnapshotMemo(st.readRaw)
-	st.reduced = combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	st.reduced = mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	st.onSelect = o.OnSelect
 	st.onClose = o.OnClose
 	st.onAdd = o.OnAdd
@@ -734,7 +737,7 @@ func (st *tabsState) mount() ui.Element {
 	})
 	st.probe.attachSentinel(body)
 	st.tokens = st.probe.Tokens()
-	st.dirReader = watchElementDirection(st.c, body)
+	st.dirReader = mount.WatchDirection(st.c, body)
 
 	ui.OnCleanup(func() {
 		st.alive = false
@@ -861,7 +864,7 @@ func (st *tabsState) watchSelection() {
 	}
 	prevSelSig := initSelSig
 	prevSelectedIndex := st.stripState.Index
-	ui.Watch(func() selWatchKey {
+	readers.WatchSnapshot(func() selWatchKey {
 		sig := st.activeSelSig()
 		snap := st.snapMemo.Get()
 		return selWatchKey{
@@ -930,7 +933,7 @@ func (st *tabsState) watchEnvironment() {
 		variant  Variant
 		hasSrch  bool
 	}
-	ui.Watch(func() envKey {
+	readers.WatchSnapshot(func() envKey {
 		inV := true
 		if st.stripInView != nil {
 			inV = st.stripInView.Get()

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -144,7 +145,7 @@ func renderCardSubNav(
 	})
 
 	lastTabID := initID
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		proxy *ui.Signal[string]
 		id    string
 	} {

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -188,8 +189,8 @@ func liveSegmentOptions(entryMemo *ui.Memo[indexedSegment], withValueFunc bool) 
 // This is for independent fields (area code/phone), not OTP or segmented choice.
 // Reordering segments by stable ID preserves native focus and independent undo.
 func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segments V) ui.Element {
-	readLabel, labelDyn, initLabel := stringSource(label)
-	readList, listDyn, initList := listSource[InputSegment](segments)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	readList, listDyn, initList := readers.LiveList[InputSegment](segments)
 
 	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0)).Role(ui.RoleGroup)
 	if labelDyn {
@@ -280,7 +281,7 @@ func InputGroup[S ui.StringValue, V ui.ListValue[InputSegment]](label S, segment
 			}
 			rowGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
 			var curRowBox ui.Element
-			ui.Watch(func() segOwnerState {
+			readers.WatchSnapshot(func() segOwnerState {
 				_ = winHidden.Get()
 				e := entryMemo.Get()
 				return segOwnerState{
@@ -368,10 +369,10 @@ type ActionInputOptions struct {
 // Use ActionInputOptions.OnSubmit (or OnSubmitFunc) for submission; OnChange
 // and OnTextKey on the returned editor compose freely with ActionInput.
 func ActionInput(value *ui.Signal[string], o ActionInputOptions) *ui.TextInputElement {
-	readAction, actionDyn := optString(o.Action, o.ActionFunc)
-	readIcon, iconDyn := optSVG(o.Icon, o.IconFunc)
-	readIconOnly, iconOnlyDyn := optBool(o.IconOnly, o.IconOnlyFunc)
-	readBusy, busyDyn := optBool(o.Busy, o.BusyFunc)
+	readAction, actionDyn := readers.Option(o.Action, o.ActionFunc)
+	readIcon, iconDyn := readers.Option(o.Icon, o.IconFunc)
+	readIconOnly, iconOnlyDyn := readers.Option(o.IconOnly, o.IconOnlyFunc)
+	readBusy, busyDyn := readers.Option(o.Busy, o.BusyFunc)
 	var readVariant func() buttonpkg.Variant
 	if o.VariantFunc != nil {
 		m := ui.NewMemo(o.VariantFunc)
@@ -577,8 +578,8 @@ type SelectInputOptions struct {
 // SelectInput keeps the selection and typed value separate; choosing an option
 // never clears, replaces or submits the text. Native Select owns its popup/keys.
 func SelectInput[V ui.ListValue[string]](selected *ui.Signal[string], choices V, value *ui.Signal[string], o SelectInputOptions) *ui.TextInputElement {
-	readSelectLabel, selectLabelDyn := optString(o.SelectLabel, o.SelectLabelFunc)
-	readChoices, choicesDyn, initChoices := listSource[string](choices)
+	readSelectLabel, selectLabelDyn := readers.Option(o.SelectLabel, o.SelectLabelFunc)
+	readChoices, choicesDyn, initChoices := readers.LiveList[string](choices)
 
 	nilSelected := selected == nil
 	if selected == nil {

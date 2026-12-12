@@ -6,6 +6,8 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -52,7 +54,7 @@ func (v *viewer) separator(sep ui.Element, ds *editor.DiffSeparator) {
 			b := button.IconButton(label(key), icon, style).Style(s.Size(20), ink)
 			bindAction(b, v.config.Peek, expand(action))
 		}
-		ui.DynamicOn(func() diffviewercore.SeparatorChevronKind {
+		mount.Keyed(func() diffviewercore.SeparatorChevronKind {
 			v.config.Get()
 			step := v.d.ExpansionLines
 			if step <= 0 {
@@ -90,7 +92,7 @@ func (v *viewer) separator(sep ui.Element, ds *editor.DiffSeparator) {
 }
 
 func (v *viewer) scopeHint(ds *editor.DiffSeparator) string {
-	if !value(v.o.ShowScopeContext, v.o.ShowScopeContextFunc) {
+	if !readers.Resolve(v.o.ShowScopeContext, v.o.ShowScopeContextFunc) {
 		return ""
 	}
 	v.expansion.Get()

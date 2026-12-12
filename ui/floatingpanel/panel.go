@@ -12,6 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -116,54 +118,6 @@ func toCorePlacement(p Placement) floatingpanelcore.Placement {
 	}
 }
 
-func readOptString(static string, fn func() string) func() string {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() string { return static }
-}
-
-func readOptBool(static bool, fn func() bool) func() bool {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() bool { return static }
-}
-
-func readOptFloat32(static float32, fn func() float32) func() float32 {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() float32 { return static }
-}
-
-func readOptSVG(static *ui.SVG, fn func() *ui.SVG) func() *ui.SVG {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() *ui.SVG { return static }
-}
-
-func readOptAnchor(static *Anchor, fn func() *Anchor) func() *Anchor {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() *Anchor { return static }
-}
-
-func readOptInt(static int, fn func() int) func() int {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() int { return static }
-}
-
 // Trigger renders a button bound to o.Anchor when non-nil, or to state.Anchor()
 // otherwise. Because each Anchor tracks one mounted control at a time, mount at
 // most one default Trigger (o.Anchor == nil) per State, or pass a distinct
@@ -180,9 +134,9 @@ func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Eleme
 		m := ui.NewMemo(o.StateFunc)
 		readState = m.Get
 	}
-	readAnchor := readOptAnchor(o.Anchor, o.AnchorFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
-	readStyleDis := readOptBool(o.Style.Disabled, o.Style.DisabledFunc)
+	readAnchor := readers.Value(o.Anchor, o.AnchorFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readStyleDis := readers.Value(o.Style.Disabled, o.Style.DisabledFunc)
 	readOnOpen := func() func() {
 		if o.OnOpenFunc != nil {
 			return o.OnOpenFunc()
@@ -193,7 +147,7 @@ func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Eleme
 	// Keep caller-chained .Disabled(true) on outer host independent from Trigger's
 	// internal Disabled/DisabledFunc/nil-State disable layer on the inner button.
 	host := ui.Row().Style(s.Shrink(0))
-	hostSentinel := mountDisabledSentinel(host)
+	hostSentinel := paintutil.DisabledProbe(host)
 
 	internalDis := ui.NewMemo(func() bool {
 		return readState() == nil || readOwnDis() || readStyleDis()
@@ -264,7 +218,7 @@ func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Eleme
 	)
 	binding.Sync(initTarget, false, ui.Untrack(internalDis.Get))
 
-	ui.Watch(targetMemo.Get, func(next, _ triggerTarget) {
+	readers.WatchSnapshot(targetMemo.Get, func(next, _ triggerTarget) {
 		if !alive {
 			return
 		}
@@ -344,7 +298,7 @@ func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Eleme
 		if cur.anchor != nil && (cur.anchor.Element() != btn || (hadGen && cur.anchor.bindGen != wantGen)) {
 			return
 		}
-		if sentinelDisabledNow(host, hostSentinel) || (cur.anchor != nil && cur.anchor.disabledNow()) {
+		if paintutil.DisabledNow(host, hostSentinel) || (cur.anchor != nil && cur.anchor.disabledNow()) {
 			return
 		}
 		if !cur.st.core.MatchesGeneration(cur.generation) {
@@ -392,19 +346,13 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	// and enclosing theme/direction scopes. Never bind internal Disabled here so
 	// caller-chained .Disabled(true) on the returned element is preserved.
 	owner := ui.Box().
-		Style(
-			s.Position(s.Absolute),
-			s.Left(0),
-			s.Top(0),
-			s.Width(1),
-			s.Height(1),
-		).
+		Style(paintutil.AnchorStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true).
 		DimDisabled(false)
 
-	ownerSentinel := mountDisabledSentinel(owner)
+	ownerSentinel := paintutil.DisabledProbe(owner)
 	probe := attachHostProbe(c, owner)
 	tokens := probe.tokens(c)
 	ownerInView := owner.InView(ui.InViewOptions{})
@@ -412,10 +360,10 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 	})
 
-	readTitle := readOptString(o.Title, o.TitleFunc)
-	readSubtitle := readOptString(o.Subtitle, o.SubtitleFunc)
-	readIcon := readOptSVG(o.Icon, o.IconFunc)
-	readWidth := readOptFloat32(o.Width, o.WidthFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readSubtitle := readers.Value(o.Subtitle, o.SubtitleFunc)
+	readIcon := readers.Value(o.Icon, o.IconFunc)
+	readWidth := readers.Value(o.Width, o.WidthFunc)
 	readPlacement := func() Placement { return o.Placement }
 	if o.PlacementFunc != nil {
 		m := ui.NewMemo(o.PlacementFunc)
@@ -426,10 +374,10 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 		m := ui.NewMemo(o.BackdropFunc)
 		readBackdrop = m.Get
 	}
-	readShowClose := readOptBool(o.ShowCloseButton, o.ShowCloseButtonFunc)
-	readOwnReduce := readOptBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
-	readFallback := readOptAnchor(o.FallbackFocus, o.FallbackFocusFunc)
+	readShowClose := readers.Value(o.ShowCloseButton, o.ShowCloseButtonFunc)
+	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readFallback := readers.Value(o.FallbackFocus, o.FallbackFocusFunc)
 	readOnClose := func() func() {
 		if o.OnCloseFunc != nil {
 			return o.OnCloseFunc()
@@ -445,7 +393,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 		return readOwnDis() || probe.disSig.Get()
 	})
 	ownerDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || sentinelDisabledNow(owner, ownerSentinel)
+		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(owner, ownerSentinel)
 	}
 
 	mountForState := func(st *State) {
@@ -656,7 +604,7 @@ func mountPanelState(d panelStateDeps) {
 		srcMemo := ui.NewMemo(func() Source {
 			return d.text.readSource()
 		})
-		ui.Watch(srcMemo.Get, func(next, _ Source) {
+		readers.WatchSnapshot(srcMemo.Get, func(next, _ Source) {
 			if !alive {
 				return
 			}
@@ -911,7 +859,7 @@ func mountPanelState(d panelStateDeps) {
 	}
 
 	lifeWatchInit := false
-	ui.Watch(lifeMemo.Get, func(next, prev lifeEnv) {
+	readers.WatchSnapshot(lifeMemo.Get, func(next, prev lifeEnv) {
 		if !alive {
 			return
 		}
@@ -1175,7 +1123,7 @@ func mountPanelOverlay(
 
 	// Keep morph offsets updated while open so exit glides cleanly back toward
 	// the latest anchor position.
-	ui.Watch(layoutMemo.Get, func(l, _ floatingpanelcore.PanelLayout) {
+	readers.WatchSnapshot(layoutMemo.Get, func(l, _ floatingpanelcore.PanelLayout) {
 		if alive && st.core.IsOpen() && st.core.MatchesGeneration(session.openGen) {
 			st.core.RecordMorphOffset(l.MorphDX, l.MorphDY)
 		}
@@ -1187,7 +1135,7 @@ func mountPanelOverlay(
 		reduced bool
 	}
 	motionInit := false
-	ui.Watch(func() motionEnv {
+	readers.WatchSnapshot(func() motionEnv {
 		return motionEnv{
 			open:    openForSession.Get(),
 			reduced: d.reducedMemo.Get(),
@@ -1478,7 +1426,7 @@ func mountPanelOverlay(
 					var paintMarker ui.Element
 					dlg.Children(func() {
 						paintMarker = ui.Box().
-							Style(probeOverlayStyle).
+							Style(paintutil.ProbeStyle).
 							PassThrough(true).
 							IgnoreInput(true).
 							AccessHidden(true).
@@ -1676,7 +1624,7 @@ func renderPanelHeader(
 	var dividerCanvas ui.Element
 	row.Children(func() {
 		dividerCanvas = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).

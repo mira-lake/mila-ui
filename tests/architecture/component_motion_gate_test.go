@@ -19,26 +19,8 @@ var ambientMotionDefaults = map[string]int{
 	"ui/meter/percent.go ContextPercent":                     1,
 	"ui/meter/context_ring.go ContextRing":                   1,
 
-	// Static and reactive overrides are combined in these reader adapters.
-	"ui/card/reactive.go combineReduce":              1,
-	"ui/checklist/reactive.go combineReduce":         1,
-	"ui/gauge/gauge.go combineReduce":                1,
-	"ui/imageviewer/reactive.go combineReduce":       1,
-	"ui/menu/reactive.go combineReduce":              1,
-	"ui/meter/reactive.go combineReduce":             1,
-	"ui/motion/paint.go combineReduceSource":         1,
-	"ui/pagetransition/page.go combineReduce":        1,
-	"ui/progressring/ring.go combineReduce":          1,
-	"ui/radiocard/radiocard.go combineReduce":        1,
-	"ui/recorder/reactive.go combineReduce":          1,
-	"ui/scrollprogress/types.go combineReduceSource": 1,
-	"ui/skeleton/appearance.go combineReduce":        1,
-	"ui/spinner/spinner.go combineReduce":            1,
-	"ui/spoiler/text.go combineReduceSource":         1,
-	"ui/stepper/reactive.go combineReduce":           1,
-	"ui/taskcard/reactive.go combineReduce":          1,
-	"ui/toggle/reactive.go combineReduce":            1,
-	"ui/toolbar/reactive.go combineReduce":           1,
+	// The paint adapter combines static and reactive overrides.
+	"ui/motion/paint.go combineReduceSource": 1,
 
 	// Window state is shared across independently sampled options or cells.
 	"ui/badge/badge.go buildIndicatorNode":                   1,

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -88,7 +89,7 @@ func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopePr
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	box := ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+		Style(paintutil.ProbeStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true).
@@ -96,8 +97,7 @@ func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopePr
 	// Size publishes inherited availability after layout. The singular
 	// pose also answers input that arrives before the next layout.
 	box.Children(func() {
-		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	p.disabledSize = p.sentinel.Size()
@@ -138,16 +138,6 @@ func mountScopeProbe(c *ui.Context, tokReader ui.Reader[*theme.Tokens]) *scopePr
 		})
 	})
 	return p
-}
-
-func resolvePaintTokens(pt *ui.Theme, fallback *theme.Tokens) *theme.Tokens {
-	if pt != nil && (fallback == nil || fallback.Native == nil || *pt != *fallback.Native) {
-		return theme.TokensPtrFor(pt)
-	}
-	if fallback != nil {
-		return fallback
-	}
-	return theme.TokensPtrFor(pt)
 }
 
 func sanitizeFontSize(v float32, fallback float32) float32 {
@@ -490,7 +480,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 			groupRow.Children(func() {
 				fieldSlot := ui.Box().Style(s.Grow(1), s.MinWidth(0))
 				fieldSlot.Children(func() {
-					ui.DynamicOn(func() fieldKey {
+					mount.Keyed(func() fieldKey {
 						cur := stateMemo.Get()
 						if cur == nil {
 							return fieldKey{}
@@ -784,7 +774,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 										if w <= 0 || h <= 0 {
 											return
 										}
-										ptok := resolvePaintTokens(p.Theme(), activeTok.Peek())
+										ptok := paintutil.PaintTokens(activeTok.Peek(), p.Theme())
 										mask := p.Theme().Resolve(ptok.Surface.Inset)
 										p.Fill(ui.Rect{X: r.X + 1, Y: r.Y + 1, W: w, H: h}, mask, 0)
 										p.Fill(ui.Rect{X: r.X + r.W - 1 - w, Y: r.Y + 1, W: w, H: h}, mask, 0)
@@ -861,7 +851,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 					if !focusCueSnap.show || r.W <= 0 || r.H <= 0 {
 						return
 					}
-					ptok := resolvePaintTokens(p.Theme(), focusCueSnap.tok)
+					ptok := paintutil.PaintTokens(focusCueSnap.tok, p.Theme())
 					ptok.PaintFocusRing(p, r, ptok.Radius.Control, focusCueSnap.invalid)
 				})
 
@@ -879,7 +869,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 						}),
 					).
 					Children(func() {
-						ui.DynamicOn(func() actionKey {
+						mount.Keyed(func() actionKey {
 							cur := stateMemo.Get()
 							if cur == nil {
 								return actionKey{}
@@ -1040,7 +1030,7 @@ func Text(st *State, source Source, o Options) ui.Element {
 	}
 	ui.OnCleanup(stopHiddenCheck)
 
-	ui.Watch(func() availabilitySnap {
+	readers.WatchSnapshot(func() availabilitySnap {
 		cur := stateMemo.Get()
 		src := readSource()
 		iv := inView.Get()

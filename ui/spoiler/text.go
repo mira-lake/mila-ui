@@ -2,13 +2,14 @@ package spoiler
 
 import (
 	"math"
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -51,54 +52,6 @@ type Options struct {
 	DisabledFunc     func() bool
 	ReduceMotion     bool
 	ReduceMotionFunc func() bool
-}
-
-func constEmptyString() string { return "" }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func combineReduceSource(local bool, localFn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if localFn != nil {
-		return motion.Reduced(localFn)
-	}
-	return motion.Reduced(false)
 }
 
 func revealTarget(shown bool) float32 {
@@ -145,7 +98,7 @@ func textFocusProgress(variant Variant, amount float32) float32 {
 // concealed control.
 func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 	c := ui.Current()
-	readValue, valueDyn, initValue := stringSource(value)
+	readValue, valueDyn, initValue := readers.String(value)
 
 	readLabel := func() string {
 		if o.LabelFunc != nil {
@@ -177,16 +130,16 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 		base := tokens.Get()
 		prefs := c.Preferences()
 		if ov := nativeOverrideSig.Get(); ov != nil {
-			if base == nil || !sameNativeTheme(base.Native, ov, true) {
-				return nativeTokensFor(ov, prefs)
+			if base == nil || !paintutil.SameNativeTheme(base.Native, ov, true) {
+				return paintutil.NativeTokens(ov, prefs)
 			}
 		}
 		if base != nil {
 			return base
 		}
-		return nativeTokensFor(nil, prefs)
+		return paintutil.NativeTokens(nil, prefs)
 	})
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	idlePace := motion.PaceOf(motion.CadenceAmbient)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
@@ -304,20 +257,20 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 			scoped = ui.Untrack(c.Theme)
 		})
 		base := tokens.Peek()
-		if scoped == nil || (base != nil && sameNativeTheme(base.Native, scoped, true)) {
+		if scoped == nil || (base != nil && paintutil.SameNativeTheme(base.Native, scoped, true)) {
 			if nativeOverrideSig.Peek() != nil {
 				nativeOverrideSig.Set(nil)
 			}
 			return
 		}
-		if cur := nativeOverrideSig.Peek(); cur != nil && sameNativeTheme(cur, scoped, true) {
+		if cur := nativeOverrideSig.Peek(); cur != nil && paintutil.SameNativeTheme(cur, scoped, true) {
 			return
 		}
 		cp := *scoped
 		nativeOverrideSig.Set(&cp)
 	}
 	observePaintTheme := func(p *ui.Painter) *theme.Tokens {
-		tok, diverged := resolveLiveTokens(p, effectiveTokens.Peek(), nativeOverrideSig.Peek(), winActive.Peek())
+		tok, diverged := paintutil.LiveTokens(p, effectiveTokens.Peek(), nativeOverrideSig.Peek(), winActive.Peek())
 		if diverged && !themeSyncPending && alive {
 			themeSyncPending = true
 			c.Post(syncScopedTheme)
@@ -338,12 +291,12 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 		pres.paintDisabled = disabledNow
 		tok := observePaintTheme(p)
 		t := p.Theme()
-		ink := resolveCoverColor(t, tok.Text.Primary)
+		ink := paintutil.Color(t, tok.Text.Primary)
 		if disabledNow {
-			ink = resolveCoverColor(t, tok.Disabled.Icon)
+			ink = paintutil.Color(t, tok.Disabled.Icon)
 		}
-		secondary := resolveCoverColor(t, tok.Text.Secondary)
-		surface := resolveCoverColor(t, tok.Action.GhostHover)
+		secondary := paintutil.Color(t, tok.Text.Secondary)
+		surface := paintutil.Color(t, tok.Action.GhostHover)
 
 		reducedNow := reduced.Peek() || p.ReduceMotion() || c.Instant()
 		animate := !reducedNow && !disabledNow && paintutil.PaintActive(c, r, clip)
@@ -575,7 +528,7 @@ func Text[S ui.StringValue](state *State, value S, o Options) ui.Element {
 
 	initialized := false
 	dirtyWhileOffscreen := false
-	ui.Watch(func() spoilerSnap {
+	readers.WatchSnapshot(func() spoilerSnap {
 		rev := false
 		if state != nil {
 			rev = state.Revealed()

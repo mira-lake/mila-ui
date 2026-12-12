@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -264,7 +265,7 @@ func (v *view) overlays(canvas ui.Element) {
 			anchor, caret int
 			size          ui.Size
 		}
-		ui.Watch(func() position {
+		readers.WatchSnapshot(func() position {
 			a, z := doc.Selection()
 			return position{doc.Version(), a, z, size.Get()}
 		}, func(cur, prev position) {

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -148,7 +149,7 @@ func (v *view) toolbar() {
 		noFolding := func() bool { v.revision(); return st.NoFolding }
 		v.tool("codeEditorFoldAll", icons.FoldVertical(), noFolding, func() { st.Run(editor.FoldAll) })
 		v.tool("codeEditorUnfoldAll", icons.UnfoldVertical(), noFolding, func() { st.Run(editor.UnfoldAll) })
-		ui.Show(func() bool { return value(v.o.Copy, v.o.CopyFunc) }, v.copyTool)
+		ui.Show(func() bool { return readers.Resolve(v.o.Copy, v.o.CopyFunc) }, v.copyTool)
 	})
 }
 
@@ -178,7 +179,7 @@ func (v *view) copyTool() {
 	receipt := clipboard.Bind(b, func() string { return v.st.Buffer.String() }, clipboard.Options[source]{
 		Source: v.version, Duration: 2 * time.Second, Allow: v.guard(b),
 	})
-	ui.Watch(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })
+	readers.WatchSnapshot(receipt.Get, func(next, _ clipboard.Status) { status.Set(next) })
 	codechrome.StyleActiveToolWhen(b, func() bool { return status.Get() == clipboard.Succeeded }, .1)
 }
 

@@ -120,7 +120,7 @@ func themeCallback(f productionFile, call *ast.CallExpr, arg int) themeCallbackK
 	case "Style", "Color":
 		return liveThemeCallback
 	}
-	switch member := gateMember(f, fn, mygoUIImportPath); member {
+	switch member := stateSDKMember(f, fn); member {
 	case "NewMemo", "NewMemoFunc", "Effect", "Watch", "WatchFunc", "OnCleanup", "OnFrame",
 		"Text", "Themed", "Dynamic":
 		return liveThemeCallback

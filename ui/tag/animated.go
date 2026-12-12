@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -94,11 +96,11 @@ type animatedZoneLabels struct {
 }
 
 func resolveAnimatedZoneLabels(c *ui.Context, o AnimatedTagsOptions) animatedZoneLabels {
-	readSelTitle, _, _ := stringOpt(o.SelectedTitle, o.SelectedTitleFunc)
-	readAvailTitle, _, _ := stringOpt(o.AvailableTitle, o.AvailableTitleFunc)
-	readSelEmpty, _, _ := stringOpt(o.SelectedEmpty, o.SelectedEmptyFunc)
-	readAvailEmpty, _, _ := stringOpt(o.AvailableEmpty, o.AvailableEmptyFunc)
-	readClearLabel, _, _ := stringOpt(o.ClearLabel, o.ClearLabelFunc)
+	readSelTitle, _, _ := readers.Initial(o.SelectedTitle, o.SelectedTitleFunc)
+	readAvailTitle, _, _ := readers.Initial(o.AvailableTitle, o.AvailableTitleFunc)
+	readSelEmpty, _, _ := readers.Initial(o.SelectedEmpty, o.SelectedEmptyFunc)
+	readAvailEmpty, _, _ := readers.Initial(o.AvailableEmpty, o.AvailableEmptyFunc)
+	readClearLabel, _, _ := readers.Initial(o.ClearLabel, o.ClearLabelFunc)
 
 	withFallback := func(read func() string, key string) func() string {
 		return func() string {
@@ -124,12 +126,15 @@ func resolveAnimatedZoneLabels(c *ui.Context, o AnimatedTagsOptions) animatedZon
 // disabled safely without panicking.
 func AnimatedTags[V ui.ListValue[AnimatedItem]](selected *ui.Signal[[]string], items V, o AnimatedTagsOptions) ui.Element {
 	c := ui.Current()
-	readItems, _ := listVal[AnimatedItem](items)
-	readOptDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
-	readShowClear, _, _ := boolOpt(o.ShowClear, o.ShowClearFunc)
-	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	baseReduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readItems := readers.SplitList[AnimatedItem](items).Getter()
+	if fn, ok := any(items).(func() []AnimatedItem); ok && fn != nil {
+		readItems = ui.NewMemoFunc(fn, slices.Equal).Get
+	}
+	readOptDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readShowClear, _, _ := readers.InitialBool(o.ShowClear, o.ShowClearFunc)
+	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	baseReduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	winHidden := c.WindowHidden()
 
 	disabled := ui.NewMemo(func() bool { return selected == nil || readOptDisabled() })

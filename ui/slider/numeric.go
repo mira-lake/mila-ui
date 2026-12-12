@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -34,8 +35,8 @@ func SliderInput(value *ui.Signal[float64], minVal, maxVal float64, o SliderInpu
 	readMin, _ := optFloat64(minVal, o.MinFunc)
 	readMax, _ := optFloat64(maxVal, o.MaxFunc)
 	readStep, _ := optFloat64(o.Step, o.StepFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	readInputWidth, _ := optFloat32(o.InputWidth, o.InputWidthFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readInputWidth, _ := readers.Option(o.InputWidth, o.InputWidthFunc)
 
 	initMin := ui.Untrack(readMin)
 	readValSig, valSigDyn, valFallback := resolveFloatSignal(value, o.ValueFunc, initMin)

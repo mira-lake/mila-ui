@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -498,7 +499,7 @@ func (d *composerConversationDemo) transcript() ui.Element {
 	// Keep the tail local to the transcript, even inside a scrolling page.
 	type position struct{ y, end float32 }
 	var followed float32
-	ui.Watch(func() position { return position{scroll.Y(), scroll.MaxY()} }, func(v, _ position) {
+	readers.WatchSnapshot(func() position { return position{scroll.Y(), scroll.MaxY()} }, func(v, _ position) {
 		if v.y >= v.end {
 			followed = v.end
 			d.readingHistory.Set(false)

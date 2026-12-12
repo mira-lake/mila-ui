@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -154,7 +155,7 @@ func statsView(data ui.Reader[statsReading], buttonMode bool, colors func() them
 
 func statsContent(data ui.Reader[statsReading], open ui.Reader[bool], colors func() theme.DiffTokens) {
 	type shape struct{ bar, partial, added, deleted, badge, unavailable bool }
-	ui.DynamicOn(func() shape {
+	mount.Keyed(func() shape {
 		r := data.Get()
 		o := r.options
 		bar := o.Variant == StatsBar

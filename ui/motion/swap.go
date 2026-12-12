@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -261,7 +262,7 @@ func (ctrl *TextSwapController) commitSnap(bumpGhost bool) {
 // at most one outgoing ghost.
 func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptions) *TextSwapController {
 	c := ui.Current()
-	readText, _, initText := stringSource(text)
+	readText, _, initText := readers.String(text)
 	readColor := func() s.Color {
 		if o.ColorFunc != nil {
 			return o.ColorFunc()
@@ -352,7 +353,7 @@ func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptio
 		disTick    int
 	}
 
-	ui.Watch(func() stepInputs {
+	readers.WatchSnapshot(func() stepInputs {
 		txt := readText()
 		return stepInputs{
 			text:       txt,
@@ -552,7 +553,7 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		ghostGen uint64
 		width    float32
 	}
-	ui.Watch(func() widthWatch {
+	readers.WatchSnapshot(func() widthWatch {
 		return widthWatch{
 			rolling:  ctrl.rollingSig.Get(),
 			ghostGen: ctrl.ghostGen.Get(),

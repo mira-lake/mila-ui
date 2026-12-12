@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -342,8 +344,8 @@ func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditi
 	if st == nil && o.StateFunc == nil {
 		panic("filter: Editor requires a non-nil *State")
 	}
-	readConds, condsDyn, initConds := listSource[Condition](conditions)
-	readFields, fieldsDyn, initFields := listSource[Field](fields)
+	readConds, condsDyn, initConds := readers.InitialList[Condition](conditions)
+	readFields, fieldsDyn, initFields := readers.InitialList[Field](fields)
 	if !condsDyn {
 		readConds = func() []Condition { return initConds }
 	}
@@ -391,14 +393,14 @@ func buildEditor(
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 
-	readScope, scopeDyn, initScope := stringOverride(o.Scope, o.ScopeFunc)
-	readRevision, revDyn, initRev := uint64Override(o.Revision, o.RevisionFunc)
-	readStacked, stackedDyn, initStacked := boolOverride(o.Stacked, o.StackedFunc)
-	readOwnDisabled, ownDisDyn, initOwnDis := boolOverride(o.Disabled, o.DisabledFunc)
-	readMenuStyle, _, _ := menuStyleOverride(o.MenuStyle, o.MenuStyleFunc)
-	readLabels, _, _ := labelsOverride(o.Labels, o.LabelsFunc)
+	readScope, scopeDyn, initScope := readers.InitialString(o.Scope, o.ScopeFunc)
+	readRevision, revDyn, initRev := readers.Initial(o.Revision, o.RevisionFunc)
+	readStacked, stackedDyn, initStacked := readers.InitialBool(o.Stacked, o.StackedFunc)
+	readOwnDisabled, ownDisDyn, initOwnDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readMenuStyle, _, _ := readers.Initial(o.MenuStyle, o.MenuStyleFunc)
+	readLabels, _, _ := readers.Initial(o.Labels, o.LabelsFunc)
 	readOnChange, _ := onChangeOverride(o.OnChange, o.OnChangeFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	initConds := ui.Untrack(readConds)
 	initFields := ui.Untrack(readFields)
@@ -451,7 +453,7 @@ func buildEditor(
 	}
 	env.probe = probe
 	env.tokens = probe.Tokens()
-	env.rtl = watchElementRTL(c, root)
+	env.rtl = mount.WatchRTL(c, root)
 	ui.Watch(probe.Get, func(disabled, prev bool) {
 		if !env.alive || !disabled || prev {
 			return

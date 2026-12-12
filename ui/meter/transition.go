@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -32,7 +34,7 @@ func watchMetricRoll(probe *hostProbe, alive *bool, text func() string, value fu
 		value           float64
 		finite, instant bool
 	}
-	ui.Watch(func() sample {
+	readers.WatchSnapshot(func() sample {
 		v := value()
 		in := sample{text: text(), finite: isFinite64(v), instant: instant()}
 		if in.finite {
@@ -112,10 +114,10 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[usageTra
 	initial := target.Peek()
 	start := ui.NewAnimated(initial.start, t.anim)
 	width := ui.NewAnimated(initial.width, t.anim)
-	ui.Watch(target.Get, func(in, prev span) {
+	readers.WatchSnapshot(target.Get, func(in, prev span) {
 		if in.instant || in.rail != prev.rail || in.width == 0 {
-			snapAnimated(start, in.start)
-			snapAnimated(width, in.width)
+			paintutil.Snap(start, in.start)
+			paintutil.Snap(width, in.width)
 			return
 		}
 		if start.Target() != in.start {

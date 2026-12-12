@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -578,7 +579,7 @@ func (d *composerInputPreferences) bindDraftShortcuts() {
 }
 
 func (q *composerQueuePreferences) bindSendMode(state *composer.State, fallback bool) {
-	ui.Watch(func() composer.SendMode {
+	readers.WatchSnapshot(func() composer.SendMode {
 		if fallback && !q.QueueEnabled.Get() {
 			return composer.SendModeQueue
 		}

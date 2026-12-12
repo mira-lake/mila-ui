@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -341,7 +343,7 @@ func (r *workspaceRow) worktree(init *workspaceData) {
 		folded, hideWorkers, jump, fade bool
 		tint                            theme.Tint
 	}
-	ui.DynamicOn(func() stats {
+	mount.Keyed(func() stats {
 		d := r.data.Get()
 		return stats{d.wt.ActiveShells, d.workers, d.running, d.stats, d.o.HideWorkerBadges, d.mode == workspaceSpotlightJump, d.o.OnWorktreeTail != nil && r.showTail() && d.mode != workspaceSpotlightWorktree, d.o.BadgeTint}
 	}, func(b stats) {
@@ -361,7 +363,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 		reserve, jump bool
 		tint          theme.Tint
 	}
-	ui.DynamicOn(func() badges {
+	mount.Keyed(func() badges {
 		d := r.data.Get()
 		b := badges{tint: d.o.BadgeTint, jump: d.mode == workspaceSpotlightJump}
 		if d.o.RuntimeTagMode == RuntimeTagAlways || d.o.RuntimeTagMode == RuntimeTagHover && r.showTail() {
@@ -425,7 +427,10 @@ func (r *workspaceRow) session(init *workspaceData) {
 					}
 					return o.Saturation
 				},
-				ReduceMotionFunc: func() bool { o := opts(); return v.reduced.Get() || readFlag(o.ReduceMotion, o.ReduceMotionFunc) },
+				ReduceMotionFunc: func() bool {
+					o := opts()
+					return v.reduced.Get() || readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
+				},
 			})
 		})
 		active := false

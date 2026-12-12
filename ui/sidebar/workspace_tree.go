@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -304,7 +305,7 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 	src := ui.NewMemo(func() *workspaceSource { changed.Get(); projects, o := source(); return &workspaceSource{projects, o} })
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	root.Children(func() {
-		ui.DynamicOn(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
+		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
 			v := &workspaceView{ctx: ui.Current(), source: src, sourceID: key.source, changed: changed, alive: true,
 				scroll: key.scroll, tokens: theme.TokensOf(), rows: make(map[sidebarcore.NodeID]*workspaceRow),
 				focused: ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(), mode: ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),

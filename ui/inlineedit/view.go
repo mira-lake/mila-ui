@@ -6,6 +6,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -225,7 +226,7 @@ func (v *documentView) mount(reading st.Attr) {
 		phase    Phase
 		readOnly bool
 	}
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		s.revision().Get()
 		return snapshot{v.text(), s.serial, s.phase, v.readOnly()}
 	}, func(n, prev snapshot) {

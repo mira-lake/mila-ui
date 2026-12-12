@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -16,7 +17,7 @@ type floatIcon struct {
 }
 
 func floatIconFor(icon *ui.SVG, fn func() *ui.SVG) floatIcon {
-	read, dynamic := optSVG(icon, fn)
+	read, dynamic := readers.Option(icon, fn)
 	return floatIcon{read: read, dynamic: dynamic}
 }
 
@@ -100,7 +101,7 @@ type floatPassword struct {
 }
 
 func floatPasswordFor(o *FloatOptions, ownerGen *ui.Signal[uint64], alive *bool) floatPassword {
-	enabled, dynamic := optBool(o.Password, o.PasswordFunc)
+	enabled, dynamic := readers.Option(o.Password, o.PasswordFunc)
 	reveal := o.Reveal
 	p := floatPassword{
 		enabled:    enabled,
@@ -118,7 +119,7 @@ func floatPasswordFor(o *FloatOptions, ownerGen *ui.Signal[uint64], alive *bool)
 			text   uint64
 			reveal *ui.Signal[bool]
 		}
-		ui.Watch(func() owners {
+		readers.WatchSnapshot(func() owners {
 			return owners{text: ownerGen.Get(), reveal: p.reveal()}
 		}, func(_, prev owners) {
 			if *alive && prev.text != 0 {

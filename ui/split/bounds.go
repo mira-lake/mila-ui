@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -371,8 +374,8 @@ func renderBoundedSeamDivider(
 
 	rail.Children(func() {
 		disabledLine := ui.Box().
-			Key(key+"-disabled-seam").
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Key(key + "-disabled-seam").
+			Style(paintutil.CanvasStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -384,7 +387,7 @@ func renderBoundedSeamDivider(
 			if r.W <= 0 || r.H <= 0 {
 				return
 			}
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			cx := r.X + (r.W-1)/2
 			p.Fill(ui.Rect{X: cx, Y: r.Y, W: 1, H: r.H}, seamdivider.SeamColor(*tok), 0)
 		})
@@ -646,7 +649,7 @@ func renderBoundedSeamDivider(
 			if specMemo.Peek().hideVisual {
 				return
 			}
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			cx := r.X + (r.W-1)/2
 			hairlineCol := seamdivider.SeamColor(*tok)
 			if p.Disabled() {
@@ -675,7 +678,7 @@ func renderBoundedSeamDivider(
 				focusW := tok.Focus.Width
 				focusOff := tok.Focus.Offset
 				ringR := ui.Rect{X: cx - focusOff, Y: r.Y, W: 1 + 2*focusOff, H: r.H}
-				halo := resolveColor(p.Theme(), tok.Focus.Halo)
+				halo := paintutil.Color(p.Theme(), tok.Focus.Halo)
 				if halo.A > 0 {
 					p.Border(ringR, halo, focusW+1, 0)
 				}
@@ -695,7 +698,7 @@ func renderBoundedSeamDivider(
 		})
 	})
 
-	rtlSig = watchElementRTL(c, handle)
+	rtlSig = mount.WatchRTL(c, handle)
 
 	type boundedWatchSnap struct {
 		active     bool
@@ -706,7 +709,7 @@ func renderBoundedSeamDivider(
 		inView     bool
 	}
 	watchInit := false
-	ui.Watch(func() boundedWatchSnap {
+	readers.WatchSnapshot(func() boundedWatchSnap {
 		sp := specMemo.Get()
 		return boundedWatchSnap{
 			active:     activeMemo.Get(),

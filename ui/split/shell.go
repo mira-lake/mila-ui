@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -120,7 +122,7 @@ type ShellLayoutSlots struct {
 func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 	c := ui.Current()
 	sizeReader := c.Size()
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reducedReader := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readPane := func() WorkbenchPane {
 		if o.PaneFunc != nil {
@@ -154,7 +156,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 	)
 	probe := attachDisabledProbe(root, false, nil)
 	tokens := probe.tokens()
-	rtlSig := watchElementRTL(c, root)
+	rtlSig := mount.WatchRTL(c, root)
 
 	type shellLayoutFrame struct {
 		plan        splitcore.ShellPlan
@@ -176,7 +178,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 		minPane, _, _, keyStep := dividerMetrics(c.Theme())
 		pane := readPane()
 		corePane := toCoreWorkbenchPane(pane)
-		prefsSig := readSignalPrefs(o.Prefs, o.PrefsFunc)
+		prefsSig := readers.Resolve(o.Prefs, o.PrefsFunc)
 
 		var navBinding, toolBinding widthBinding
 		var navSaved, toolSaved float32
@@ -191,8 +193,8 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			toolSaved, hasTool = p.ToolWidth, true
 			navClosed, toolClosed = p.NavigationClosed, p.ToolClosed
 		} else {
-			navSig := readSignalFloat32(o.NavigationWidth, o.NavigationWidthFunc)
-			toolSig := readSignalFloat32(o.ToolWidth, o.ToolWidthFunc)
+			navSig := readers.Resolve(o.NavigationWidth, o.NavigationWidthFunc)
+			toolSig := readers.Resolve(o.ToolWidth, o.ToolWidthFunc)
 			navBinding = signalWidthBinding(navSig)
 			toolBinding = signalWidthBinding(toolSig)
 			if navSig != nil {
@@ -201,23 +203,23 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			if toolSig != nil {
 				toolSaved, hasTool = toolSig.Get(), true
 			}
-			navClosed = readBool(o.NavigationClosed, o.NavigationClosedFunc)
-			toolClosed = readBool(o.ToolClosed, o.ToolClosedFunc)
+			navClosed = readers.Resolve(o.NavigationClosed, o.NavigationClosedFunc)
+			toolClosed = readers.Resolve(o.ToolClosed, o.ToolClosedFunc)
 		}
 
 		hasTitleBar := readHasTitleBar()
 		hasHeader := readHasHeader()
 
 		plan := splitcore.PlanShell(splitcore.ShellInput{
-			Width:           readFloat32(o.Width, o.WidthFunc),
+			Width:           readers.Resolve(o.Width, o.WidthFunc),
 			ViewportWidth:   viewportW,
-			TitleBarHeight:  readFloat32(o.TitleBarHeight, o.TitleBarHeightFunc),
-			RailWidth:       readFloat32(o.RailWidth, o.RailWidthFunc),
-			HeaderHeight:    readFloat32(o.HeaderHeight, o.HeaderHeightFunc),
-			CardsMaxWidth:   readFloat32(o.CardsMaxWidth, o.CardsMaxWidthFunc),
-			CardsTopInset:   readFloat32(o.CardsTopInset, o.CardsTopInsetFunc),
-			NavigationReset: readFloat32(o.NavigationReset, o.NavigationResetFunc),
-			ToolReset:       readFloat32(o.ToolReset, o.ToolResetFunc),
+			TitleBarHeight:  readers.Resolve(o.TitleBarHeight, o.TitleBarHeightFunc),
+			RailWidth:       readers.Resolve(o.RailWidth, o.RailWidthFunc),
+			HeaderHeight:    readers.Resolve(o.HeaderHeight, o.HeaderHeightFunc),
+			CardsMaxWidth:   readers.Resolve(o.CardsMaxWidth, o.CardsMaxWidthFunc),
+			CardsTopInset:   readers.Resolve(o.CardsTopInset, o.CardsTopInsetFunc),
+			NavigationReset: readers.Resolve(o.NavigationReset, o.NavigationResetFunc),
+			ToolReset:       readers.Resolve(o.ToolReset, o.ToolResetFunc),
 			HasTitleBar:     hasTitleBar,
 			HasHeader:       hasHeader,
 			RTL:             rtlSig.Get(),
@@ -238,7 +240,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 				ToolMax:                     o.ToolMax,
 				ToolMaxRatio:                o.ToolMaxRatio,
 				ConversationMin:             o.ConversationMin,
-				DragCollapse:                readBool(o.DragCollapse, o.DragCollapseFunc),
+				DragCollapse:                readers.Resolve(o.DragCollapse, o.DragCollapseFunc),
 				NavigationCollapseThreshold: o.NavigationCollapseThreshold,
 				ToolCollapseThreshold:       o.ToolCollapseThreshold,
 			},
@@ -252,7 +254,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 			toolBinding: toolBinding,
 			navClosed:   navClosed,
 			toolClosed:  toolClosed,
-			cardsClosed: readBool(o.CardsClosed, o.CardsClosedFunc),
+			cardsClosed: readers.Resolve(o.CardsClosed, o.CardsClosedFunc),
 			hasTitleBar: hasTitleBar,
 			hasHeader:   hasHeader,
 			keyStep:     keyStep,
@@ -430,7 +432,7 @@ func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 				toolReveal.WatchDisabled(wsRoot)
 
 				snapInit := false
-				ui.Watch(func() workbenchSnapKey {
+				readers.WatchSnapshot(func() workbenchSnapKey {
 					lf := layoutMemo.Get()
 					return workbenchSnapKey{
 						width:      lf.plan.WorkspaceWidth,

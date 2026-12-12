@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -560,7 +561,7 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			if index == 10 {
 				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
 				picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: editorCopy(c.Locale(), "Outcome")}).Style(style.Width(220), style.AlignSelf(style.Start))
-				ui.DynamicOn(func() codeeditor.FileSave {
+				mount.Keyed(func() codeeditor.FileSave {
 					token, ok := d.Document.PendingSave()
 					if !ok {
 						return codeeditor.FileSave{}

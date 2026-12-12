@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/bellcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -32,7 +33,7 @@ func renderMotion(icon ui.Element, m bellMetrics, o BellButtonOptions,
 ) {
 	c := ui.Current()
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	count := func() int { return max(0, read(o.Count, o.CountFunc)) }
+	count := func() int { return max(0, readers.Resolve(o.Count, o.CountFunc)) }
 	displayed := ui.NewSignal(ui.Untrack(count)).OwnedWrite()
 	visual := ui.NewSignal(pose{1, 1}).OwnedWrite()
 	instant := ui.NewSignal(true).OwnedWrite()
@@ -122,8 +123,8 @@ func renderMotion(icon ui.Element, m bellMetrics, o BellButtonOptions,
 	})
 	loop.Stop()
 	initialized := false
-	ui.Watch(func() bellInput {
-		return bellInput{count(), active(), reduce.Get() || read(o.Disabled, o.DisabledFunc) || !inView.Get() || !c.WindowActive().Get() || c.WindowHidden().Get(), tokens.Get()}
+	readers.WatchSnapshot(func() bellInput {
+		return bellInput{count(), active(), reduce.Get() || readers.Resolve(o.Disabled, o.DisabledFunc) || !inView.Get() || !c.WindowActive().Get() || c.WindowHidden().Get(), tokens.Get()}
 	}, func(cur, prev bellInput) {
 		if !initialized || cur.still || c.Instant() || disabled() {
 			initialized = true

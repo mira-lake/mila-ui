@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -186,7 +187,7 @@ func (ctrl *reelCardCtrl) renderFooter() {
 						Text:           tok.Selection.Text,
 					}
 					if cm.accent != (s.Color{}) {
-						tone = tok.ToneFromSeed(resolveColor(tok.Native, cm.accent))
+						tone = tok.ToneFromSeed(paintutil.Color(tok.Native, cm.accent))
 					}
 					return s.Of(
 						s.Background(tone.Surface),

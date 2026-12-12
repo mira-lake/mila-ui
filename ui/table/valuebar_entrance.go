@@ -6,6 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -48,36 +50,6 @@ type ValueBarEntranceOptionsValue interface {
 		*ui.Signal[ValueBarEntranceOptions] |
 		*ui.Memo[ValueBarEntranceOptions] |
 		*ui.Async[ValueBarEntranceOptions]
-}
-
-func entranceOptionsSource[V ValueBarEntranceOptionsValue](v V) (read func() ValueBarEntranceOptions, dynamic bool, initial ValueBarEntranceOptions) {
-	switch x := any(v).(type) {
-	case ValueBarEntranceOptions:
-		return func() ValueBarEntranceOptions { return x }, false, x
-	case func() ValueBarEntranceOptions:
-		if x == nil {
-			return func() ValueBarEntranceOptions { return ValueBarEntranceOptions{} }, false, ValueBarEntranceOptions{}
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[ValueBarEntranceOptions]:
-		if x == nil {
-			return func() ValueBarEntranceOptions { return ValueBarEntranceOptions{} }, false, ValueBarEntranceOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[ValueBarEntranceOptions]:
-		if x == nil {
-			return func() ValueBarEntranceOptions { return ValueBarEntranceOptions{} }, false, ValueBarEntranceOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[ValueBarEntranceOptions]:
-		if x == nil {
-			return func() ValueBarEntranceOptions { return ValueBarEntranceOptions{} }, false, ValueBarEntranceOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() ValueBarEntranceOptions { return ValueBarEntranceOptions{} }, false, ValueBarEntranceOptions{}
-	}
 }
 
 type tableEntranceClock struct {
@@ -219,7 +191,7 @@ var (
 // unmount or interruption.
 func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o V) ui.Reader[float32] {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := entranceOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.ComparableSource[ValueBarEntranceOptions](o)
 
 	if !optsDyn && host.Valid() {
 		key := entranceHostKey{c: c, host: host}
@@ -366,7 +338,7 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 	var disSentinel ui.Element
 	isDisabledNow := func() bool {
 		if disSentinel.Valid() {
-			curDisabled = sentinelDisabledNow(host, disSentinel)
+			curDisabled = paintutil.DisabledNow(host, disSentinel)
 		}
 		return curDisabled
 	}
@@ -520,12 +492,12 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 	var probeBox ui.Element
 	if host.Valid() {
 		inView = host.InView(ui.InViewOptions{})
-		disSentinel = mountDisabledSentinel(host)
+		disSentinel = paintutil.DisabledProbe(host)
 		// Attach a passive paint probe to observe inherited/late Disabled(true),
 		// Context.Instant(), and first-paint origin stamping without mutating
 		// reactive signals or starting frame loops synchronously inside Draw.
 		var ok bool
-		probeBox, ok = tryMountPassiveCanvas(host, probeOverlayStyle)
+		probeBox, ok = paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 		if ok {
 			probeBox.Draw(func(painter *ui.Painter, _ ui.Rect) {
 				if !alive {
@@ -587,7 +559,7 @@ func ValueBarEntranceProgress[V ValueBarEntranceOptionsValue](host ui.Element, o
 	var prevKey = initOpts.EntranceKey
 	var prevReduced = initOpts.ReduceMotion
 	first := true
-	ui.Watch(func() snap {
+	readers.WatchSnapshot(func() snap {
 		s := snap{
 			opts:      initOpts,
 			sysRed:    sysReduced.Get(),

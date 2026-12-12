@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 )
@@ -109,7 +110,7 @@ func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOpt
 func renderAreaChart(index int, d *areaChartDemo, compact bool) {
 	d.init()
 	language := ui.Current().Locale()
-	ui.Watch(func() areaDemoKey { return d.fixtureKey(index, language) }, func(k, _ areaDemoKey) {
+	readers.WatchSnapshot(func() areaDemoKey { return d.fixtureKey(index, language) }, func(k, _ areaDemoKey) {
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}

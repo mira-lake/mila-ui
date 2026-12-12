@@ -8,19 +8,14 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type messages string
 
 func (m messages) text(key string) string {
 	return i18n.TextFor(string(m), key, nil)
-}
-
-func option[T any](v T, fn func() T) func() T {
-	if fn != nil {
-		return fn
-	}
-	return func() T { return v }
 }
 
 // A native control needs a writable signal, but only the host can accept
@@ -46,7 +41,7 @@ func (u controls) label(key string) func() string {
 }
 
 func (u controls) title(key string, value string, fn func() string) func() string {
-	read := option(value, fn)
+	read := readers.Live(value, fn)
 	return func() string {
 		if v := read(); v != "" {
 			return v
@@ -112,9 +107,7 @@ func mount[S any, T comparable](
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), style).Disabled(u.disabled).DimDisabled(false).Children(func() {
 			// A singular disabled pose lets input handlers check inherited
 			// availability even before the next paint, including popup edits.
-			u.probe = ui.Box().Style(
-				s.Position(s.Absolute), s.Width(1), s.Height(1), s.Disabled(s.Skew(45, 45)),
-			).IgnoreInput(true).PassThrough(true).AccessHidden(true)
+			u.probe = ui.Box().Style(paintutil.DisabledStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
 			build(u, src.state, live)
 		})
 	}

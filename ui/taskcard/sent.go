@@ -6,7 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -40,7 +42,7 @@ func sentCall(state *State, o Options) ui.Element {
 	}
 	stateDyn := o.StateFunc != nil
 	attemptDyn := o.AttemptFunc != nil
-	sentOwnerVer := newVersionedOwner(func() sentIdentityKey {
+	sentOwnerVer := mount.TrackOwner(func() sentIdentityKey {
 		st := rawReadState()
 		att := rawReadAttempt()
 		return sentIdentityKey{
@@ -51,22 +53,22 @@ func sentCall(state *State, o Options) ui.Element {
 		}
 	})
 	sentKeyMemo := ui.NewMemo(func() sentIdentityKey {
-		return sentOwnerVer.Get().val
+		return sentOwnerVer.Get().Value
 	})
 	readState := ui.NewMemo(func() *State { return sentKeyMemo.Get().state }).Get
-	readAttempt, _ := optAttempt(o.Attempt, o.AttemptFunc)
-	readObs, obsDyn := optObservation(o.Observation, o.ObservationFunc)
-	readActions, actionsDyn := optActions(o.Actions, o.ActionsFunc)
-	readLabelsRaw, _ := optLabels(o.Labels, o.LabelsFunc)
-	readBodyHeight, _ := optFloat32(o.BodyHeight, o.BodyHeightFunc)
-	readMaxWidth, maxWDyn := optFloat32(o.MaxWidth, o.MaxWidthFunc)
-	readOwnDisabled, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readContent, contentDyn := optSlotFunc(o.Content, o.ContentFunc)
-	readToolName, _ := optString(o.ToolName, o.ToolNameFunc)
-	readNameWidth, _ := optFloat32(o.NameWidth, o.NameWidthFunc)
-	readIconColor, _ := optColor(o.IconColor, o.IconColorFunc)
-	readStyle, _ := optToolCallStyle(o.Style, o.StyleFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readAttempt, _ := readers.Option(o.Attempt, o.AttemptFunc)
+	readObs, obsDyn := readers.Option(o.Observation, o.ObservationFunc)
+	readActions, actionsDyn := readers.Replace(o.Actions, o.ActionsFunc)
+	readLabelsRaw, _ := readers.Option(o.Labels, o.LabelsFunc)
+	readBodyHeight, _ := readers.Option(o.BodyHeight, o.BodyHeightFunc)
+	readMaxWidth, maxWDyn := readers.Option(o.MaxWidth, o.MaxWidthFunc)
+	readOwnDisabled, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readContent, contentDyn := readers.SlotSource(o.Content, o.ContentFunc)
+	readToolName, _ := readers.Option(o.ToolName, o.ToolNameFunc)
+	readNameWidth, _ := readers.Option(o.NameWidth, o.NameWidthFunc)
+	readIconColor, _ := readers.Option(o.IconColor, o.IconColorFunc)
+	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	tokensBase := theme.TokensOf()
 	initOv := paintutil.InitialThemeOverride(tokensBase.Peek())
@@ -119,10 +121,10 @@ func sentCall(state *State, o Options) ui.Element {
 		if stateDyn || attemptDyn {
 			expFn = func() *ui.Signal[bool] {
 				snap := sentOwnerVer.Get()
-				if snap.val.state == nil {
+				if snap.Value.state == nil {
 					return nil
 				}
-				return snap.val.state.expandedSignal()
+				return snap.Value.state.expandedSignal()
 			}
 		} else if id.state != nil {
 			expSig = id.state.expandedSignal()
@@ -347,7 +349,7 @@ func mountDispatchTrace(
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 	inView := row.InView(ui.InViewOptions{})
-	dirReader := watchElementDir(c, row)
+	dirReader := mount.WatchDirection(c, row)
 	pacer := newFramePacer(c, row)
 
 	alive := true
@@ -369,7 +371,7 @@ func mountDispatchTrace(
 		inView  bool
 		dir     ui.Direction
 	}
-	ui.Watch(func() traceIn {
+	readers.WatchSnapshot(func() traceIn {
 		return traceIn{
 			st:      readState(),
 			phase:   readObs().Phase,
@@ -455,8 +457,8 @@ func mountDispatchTrace(
 		}
 		paintedTrace = true
 		f := elapsed.Seconds() / dispatchTraceDuration.Seconds()
-		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-		ink := resolveColor(tok, tok.Status.Info.Mark)
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		ink := paintutil.TokenColor(tok, tok.Status.Info.Mark)
 		rtl := dirReader.Peek() == ui.RightToLeft
 
 		end := r.X + 10 + float32(f)*min(float32(72), r.W/3)

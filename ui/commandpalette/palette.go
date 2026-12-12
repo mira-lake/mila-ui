@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -116,13 +117,6 @@ func Palette(state *State, items []Item, o Options) ui.Element {
 	return owner
 }
 
-func read[T any](v T, fn func() T) T {
-	if fn != nil {
-		return fn()
-	}
-	return v
-}
-
 func message(c *ui.Context, value, key string) string {
 	if value != "" {
 		return value
@@ -139,7 +133,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	c := ui.Current()
 	tok := theme.TokensOf()
 	scopes := ui.NewMemoFunc(func() []Scope {
-		return resolveScopes(read(o.Scopes, o.ScopesFunc))
+		return resolveScopes(readers.Resolve(o.Scopes, o.ScopesFunc))
 	}, nil)
 	scope := ui.NewMemo(func() string {
 		selected := p.Scope.Get()
@@ -159,7 +153,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	})
 	geo := ui.NewMemo(func() geometry {
 		size := c.Size().Get()
-		w, h := read(o.Width, o.WidthFunc), read(o.MaxHeight, o.MaxHeightFunc)
+		w, h := readers.Resolve(o.Width, o.WidthFunc), readers.Resolve(o.MaxHeight, o.MaxHeightFunc)
 		if !(w > 0) {
 			w = 640
 		}
@@ -169,7 +163,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 		top := min(float32(120), max(12, float32(math.Round(float64(size.Height)*.14))))
 		return geometry{top, min(w, max(0, size.Width-24)), min(h, max(0, size.Height-top-12)), len(scopes.Get()) > 0}
 	})
-	title := func() string { return message(c, read(o.Title, o.TitleFunc), "paletteTitle") }
+	title := func() string { return message(c, readers.Resolve(o.Title, o.TitleFunc), "paletteTitle") }
 	back.Style(s.Direction(s.Vertical), s.Justify(s.Start), s.Align(s.Center), s.Dynamic(func() s.Attr {
 		return s.Of(s.Padding(geo.Get().top, 12, 12, 12), s.Background(tok.Get().Surface.Scrim))
 	}))
@@ -187,14 +181,16 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	if o.Configure != nil {
 		o.Configure(panel)
 	}
-	loading := func() bool { return read(o.Loading, o.LoadingFunc) }
-	failure := func() string { return read(o.Error, o.ErrorFunc) }
+	loading := func() bool { return readers.Resolve(o.Loading, o.LoadingFunc) }
+	failure := func() string { return readers.Resolve(o.Error, o.ErrorFunc) }
 	var editor *ui.TextInputElement
 	overlay.SearchRow(52, 12).Style(s.NoShrink(true), s.Padding(0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { return tok.Get().Border.Base })).Children(func() {
 		ui.Icon(icons.Command()).Style(s.Size(18), s.TextColor(func() s.Color { return tok.Get().Text.Muted })).AccessHidden(true)
 		editor = input.Input(p.Query, input.Options{
 			Appearance: input.Borderless, LabelFunc: title,
-			PlaceholderFunc: func() string { return message(c, read(o.Placeholder, o.PlaceholderFunc), "palettePlaceholder") },
+			PlaceholderFunc: func() string {
+				return message(c, readers.Resolve(o.Placeholder, o.PlaceholderFunc), "palettePlaceholder")
+			},
 		})
 		editor.AutoComplete(ui.AutoCompleteList)
 		editor.Element.Style(s.Height(40)).AutoFocus().Role(ui.RoleComboBox).Expanded(true).Busy(loading)
@@ -205,7 +201,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 		if loading() || failure() != "" {
 			return &projection{}
 		}
-		return project(read(items, o.ItemsFunc), p.Query.Get(), scope.Get(), read(o.HostFiltered, o.HostFilteredFunc))
+		return project(readers.Resolve(items, o.ItemsFunc), p.Query.Get(), scope.Get(), readers.Resolve(o.HostFiltered, o.HostFilteredFunc))
 	})
 	active := ui.NewSignal("").OwnedWrite()
 	reconcile := func(cur, prev *projection) {
@@ -294,9 +290,9 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 						return err
 					}
 					if loading() {
-						return message(c, read(o.LoadingText, o.LoadingTextFunc), "paletteLoading")
+						return message(c, readers.Resolve(o.LoadingText, o.LoadingTextFunc), "paletteLoading")
 					}
-					return message(c, read(o.EmptyText, o.EmptyTextFunc), "paletteEmpty")
+					return message(c, readers.Resolve(o.EmptyText, o.EmptyTextFunc), "paletteEmpty")
 				}).Role(ui.RoleStatus).Style(s.LineHeight(1.5), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.TextColor(t.Text.Muted), s.FontSize(t.Typography.Body)) }))
 			})
 		})

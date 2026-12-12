@@ -86,3 +86,25 @@ func TestScopedTokensSwitchesSubscriptions(t *testing.T) {
 		t.Fatal("missing override signal should use the base")
 	}
 }
+
+func TestSameNativeThemeHandlesBuildAdjustmentsAndInactiveDimming(t *testing.T) {
+	light := ui.LightTheme()
+	dark := ui.DarkTheme()
+	tokLight := paintutil.NativeTokens(light, ui.Preferences{})
+	if !paintutil.SameNativeTheme(tokLight.Native, light, true) {
+		t.Fatal("TokensPtrFor(light).Native should match light theme when active")
+	}
+	if paintutil.SameNativeTheme(tokLight.Native, dark, true) {
+		t.Fatal("light tokens should diverge from dark theme")
+	}
+	dimmedLight := *light
+	dimmedLight.Accent = light.InactiveAccent
+	dimmedLight.AccentHover = light.InactiveAccent
+	dimmedLight.AccentPressed = light.InactiveAccent
+	if !paintutil.SameNativeTheme(tokLight.Native, &dimmedLight, false) {
+		t.Fatal("inactive dimmed light theme should still match light tokens")
+	}
+	if paintutil.SameNativeTheme(tokLight.Native, dark, false) {
+		t.Fatal("light tokens should still diverge from dark theme when window is inactive")
+	}
+}

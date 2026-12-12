@@ -114,12 +114,10 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 			})
 
 			// Track active stage + field + projected rows reactively.
-			stageMemo := ui.NewMemo(func() uint64 {
+			ui.DynamicOn(func() uint64 {
 				_ = env.menuVer.Get()
 				return env.s.core.Stage
-			})
-
-			ui.DynamicOn(stageMemo.Get, func(_ uint64) {
+			}, func(_ uint64) {
 				stageAlive := true
 				env.stageGen++
 				stageSess := env.menuSessionGen

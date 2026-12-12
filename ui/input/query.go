@@ -1,6 +1,9 @@
 package input
 
-import "github.com/egoist/mygo/ui"
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+)
 
 // QueryOptions binds a query embedded in a composite field.
 type QueryOptions struct {
@@ -71,7 +74,7 @@ func QueryEditor(value *ui.Signal[string], o QueryOptions) (ui.Element, *ui.Text
 		ver   uint64
 	}
 	var collapse uint64
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		// Observe ownership directly so retirement runs in the same turn
 		// as the surrounding field's own source bindings.
 		return snapshot{owner: read(), src: source.Get(), ver: buf.Edits()}

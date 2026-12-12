@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -254,7 +255,7 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 
 	// Observe State swaps and mutations for announcements, error alerts, and
 	// pending focus restoration.
-	ui.Watch(func() feedbackWatchKey {
+	readers.WatchSnapshot(func() feedbackWatchKey {
 		st := v.activeState.Get()
 		rev := st.version()
 		return feedbackWatchKey{state: st, rev: rev}

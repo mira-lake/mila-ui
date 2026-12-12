@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/composer"
@@ -495,7 +496,7 @@ func (d *composerTopTray) bindExecution(e *composerExecutionSettings) {
 		settings      *composerWorkingSettings
 		model, effort string
 	}
-	ui.Watch(func() info {
+	readers.WatchSnapshot(func() info {
 		d.changed.Get()
 		e.selection.Get()
 		e.effortChange.Get()

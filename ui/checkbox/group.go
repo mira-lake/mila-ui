@@ -326,15 +326,15 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 						return readers.Same(a.checked, b.checked)
 					})
 					var version uint64
-					shapeVersion := ui.NewMemo(func() uint64 {
+					shapeVersion := func() uint64 {
 						_ = shapeMemo.Get()
 						version++
 						return version
-					})
+					}
 
 					itemStaticDis, itemDisFn := dynamicItemDisabled(o.Disabled, o.DisabledFunc, readItem)
 
-					ui.DynamicOn(shapeVersion.Get, func(_ uint64) {
+					ui.DynamicOn(shapeVersion, func(_ uint64) {
 						cur, ok := itemIndex.Peek()[k]
 						if !ok {
 							return

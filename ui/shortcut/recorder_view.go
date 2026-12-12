@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -148,7 +150,7 @@ func renderRecorderView(st *recorderController) {
 				if ui.Untrack(st.readCompact) || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
 					return
 				}
-				tok := resolvePaintTokens(st.tokReader.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
 				tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 			})
 
@@ -394,7 +396,7 @@ func renderRecorderView(st *recorderController) {
 					if !ui.Untrack(st.readCompact) || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
 						return
 					}
-					tok := resolvePaintTokens(st.tokReader.Peek(), p.Theme())
+					tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
 					tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 				})
 
@@ -470,7 +472,7 @@ func renderRecorderView(st *recorderController) {
 			state *RecorderState
 		}
 		// Inline conflict banner when HideConflictBanner is false.
-		ui.DynamicOn(func() inlineBannerKey {
+		mount.Keyed(func() inlineBannerKey {
 			if st.readHideBanner() || !readHasConflict() {
 				return inlineBannerKey{}
 			}
@@ -648,8 +650,8 @@ func renderRecorderTriggerBody(
 					})
 
 					dot.Draw(func(p *ui.Painter, r ui.Rect) {
-						tok := resolvePaintTokens(st.tokReader.Peek(), p.Theme())
-						emphasis := resolveColor(p.Theme(), tok.Action.InlineText)
+						tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
+						emphasis := paintutil.Color(p.Theme(), tok.Action.InlineText)
 						recNow := st.mountedState != nil && st.mountedState.recordingPeek()
 						visible := paintutil.VisibleOverlap(r, p.Visible())
 						active := dotAlive && recNow && !p.Disabled() && !st.isUnavailable() &&
@@ -686,7 +688,7 @@ func renderRecorderTriggerBody(
 						tok       *theme.Tokens
 					}
 					dotInit := false
-					ui.Watch(func() dotGateSnap {
+					readers.WatchSnapshot(func() dotGateSnap {
 						return dotGateSnap{
 							reduced:   st.reduced.Get(),
 							winActive: st.winActive.Get(),

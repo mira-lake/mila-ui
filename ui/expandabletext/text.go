@@ -2,16 +2,16 @@ package expandabletext
 
 import (
 	"math"
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -71,13 +71,6 @@ type fadeWatchSnap struct {
 	paint     fadePaintState
 }
 
-var probeOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.MinWidth(1),
-	s.MinHeight(1),
-)
-
 // Text displays value without modifying it. Pass a caller-owned *ui.Signal[bool]
 // for expanded; a nil expanded keeps the complete text open with no disclosure.
 // Replacing or appending value never resets host state. Native selection is
@@ -87,8 +80,8 @@ var probeOverlayStyle = s.Of(
 // visually clamped.
 func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.Element {
 	c := ui.Current()
-	readValue, dynamicValue, staticValue := stringSource(value)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readValue, dynamicValue, staticValue := readers.String(value)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readLines := func() int {
 		lines := o.Lines
@@ -129,7 +122,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 		if o.FadeBackgroundFunc != nil {
 			bg = o.FadeBackgroundFunc()
 		}
-		return resolveColor(tok.Native, bg)
+		return paintutil.Color(tok.Native, bg)
 	}
 	readMore := func() string {
 		more := o.MoreLabel
@@ -234,7 +227,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 		}
 		var prevSnap animSnap
 		var animInit bool
-		ui.Watch(func() animSnap {
+		readers.WatchSnapshot(func() animSnap {
 			m := measureMemo.Get()
 			open := readOpen()
 			snap := reduced.Get() || probe.getDisabled() || winHidden.Get() || !winActive.Get() || !inView.Get()
@@ -274,7 +267,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			return measureMemo.Get().overflow && expanded != nil
 		})
 
-		selectableMemo := ui.NewMemo(func() bool {
+		readSelectable := func() bool {
 			m := measureMemo.Get()
 			if !m.primed {
 				return expanded == nil
@@ -284,7 +277,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				return true
 			}
 			return readOpen() && settledSig.Get()
-		})
+		}
 
 		// Clamp clip height: bound the first folded paint via MaxHeight before
 		// measurement, animate/clamp via Height while folded or transitioning,
@@ -329,7 +322,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 		})
 
 		clip.Children(func() {
-			ui.DynamicOn(selectableMemo.Get, func(sel bool) {
+			ui.DynamicOn(readSelectable, func(sel bool) {
 				var body ui.Element
 				if dynamicValue {
 					body = ui.Text(readValue)
@@ -347,7 +340,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 
 		var paintState fadePaintState
 		var maskApplied bool
-		ui.Watch(func() fadeWatchSnap {
+		readers.WatchSnapshot(func() fadeWatchSnap {
 			m := measureMemo.Get()
 			tok := tokens.Get()
 			bg := readFadeBG(tok)
@@ -364,7 +357,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				return fadeWatchSnap{}
 			}
 			fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
-			resolvedBG := resolveColor(tok.Native, bg)
+			resolvedBG := paintutil.Color(tok.Native, bg)
 			if resolvedBG.IsSet() && resolvedBG.A == 255 {
 				return fadeWatchSnap{
 					paint: fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight},
@@ -377,7 +370,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 				maskOn:    true,
 				maskFade:  fade,
 				maskStart: start,
-				maskColor: resolveColor(tok.Native, tok.Border.Control),
+				maskColor: paintutil.Color(tok.Native, tok.Border.Control),
 			}
 		}, func(next, _ fadeWatchSnap) {
 			if !clip.Valid() {
@@ -410,7 +403,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 			if st.fade <= 0 || !st.bg.IsSet() {
 				return
 			}
-			bg := resolveColor(p.Theme(), st.bg)
+			bg := paintutil.Color(p.Theme(), st.bg)
 			if bg.A != 255 {
 				return
 			}
@@ -575,58 +568,6 @@ func positive(v, fallback float32) float32 {
 	return v
 }
 
-func constEmptyString() string { return "" }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
 type scopeProbe struct {
 	sentinel      ui.Element
 	disabledSize  ui.Reader[ui.Size]
@@ -648,7 +589,7 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -657,8 +598,7 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	// Size publishes inherited availability after layout. The singular
 	// pose also answers input that arrives before the next layout.
 	probeBox.Children(func() {
-		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	p.disabledSize = p.sentinel.Size()

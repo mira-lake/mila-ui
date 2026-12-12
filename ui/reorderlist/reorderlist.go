@@ -8,6 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -238,7 +241,7 @@ type listController struct {
 	scrollEl       ui.Element
 	listEl         ui.Element
 
-	probe              *hostProbe
+	probe              *paintutil.HostProbe
 	tokens             ui.Reader[*theme.Tokens]
 	dirReader          ui.Reader[ui.Direction]
 	rootInView         ui.Reader[bool]
@@ -341,21 +344,21 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	c := ui.Current()
 	fallbackState := &State{}
 
-	readRawState, _, _ := statePtrOpt(state, o.StateFunc)
-	readSurface, _, initSurface := surfaceOpt(o.Surface, o.SurfaceFunc)
-	readDragHandle, _, initDragHandle := dragHandleOpt(o.DragHandle, o.DragHandleFunc)
-	readCompact, _, initCompact := boolOpt(o.Compact, o.CompactFunc)
-	readLabel, _, _ := stringOpt(o.Label, o.LabelFunc)
-	readEmptyMsg, _, _ := stringOpt(o.EmptyMessage, o.EmptyMessageFunc)
-	readAccent, _, initAccent := colorOpt(o.Accent, o.AccentFunc)
-	readOptDisabled, optDisDyn, optDisInit := boolOpt(o.Disabled, o.DisabledFunc)
-	readHideNumbers, _, initHideNumbers := boolOpt(o.HideNumbers, o.HideNumbersFunc)
-	readWrap, _, initWrap := boolOpt(o.Wrap, o.WrapFunc)
-	readHeight, _, initHeight := float32Opt(o.Height, o.HeightFunc)
-	readMaxHeight, _, initMaxHeight := float32Opt(o.MaxHeight, o.MaxHeightFunc)
-	readExtScroll, _, initExtScroll := scrollOpt(o.Scroll, o.ScrollFunc)
-	readSelectedID, _, initSelectedID := stringOpt(o.SelectedID, o.SelectedIDFunc)
-	readReduceLocal, reduceDyn, reduceInit := boolOpt(o.ReduceMotion, o.ReduceMotionFunc)
+	readRawState, _, _ := readers.Initial(state, o.StateFunc)
+	readSurface, _, initSurface := readers.Initial(o.Surface, o.SurfaceFunc)
+	readDragHandle, _, initDragHandle := readers.Initial(o.DragHandle, o.DragHandleFunc)
+	readCompact, _, initCompact := readers.InitialBool(o.Compact, o.CompactFunc)
+	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
+	readEmptyMsg, _, _ := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
+	readAccent, _, initAccent := readers.Initial(o.Accent, o.AccentFunc)
+	readOptDisabled, optDisDyn, optDisInit := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readHideNumbers, _, initHideNumbers := readers.InitialBool(o.HideNumbers, o.HideNumbersFunc)
+	readWrap, _, initWrap := readers.InitialBool(o.Wrap, o.WrapFunc)
+	readHeight, _, initHeight := readers.Initial(o.Height, o.HeightFunc)
+	readMaxHeight, _, initMaxHeight := readers.Initial(o.MaxHeight, o.MaxHeightFunc)
+	readExtScroll, _, initExtScroll := readers.Initial(o.Scroll, o.ScrollFunc)
+	readSelectedID, _, initSelectedID := readers.InitialString(o.SelectedID, o.SelectedIDFunc)
+	readReduceLocal, reduceDyn, reduceInit := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var baseReduced ui.Reader[bool]
 	if reduceDyn {
@@ -457,7 +460,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		}
 	})
 
-	ctrl.probe = newHostProbe(readOptDisabled, func(dis bool) {
+	ctrl.probe = paintutil.NewHostProbe(true, readOptDisabled, func(dis bool) {
 		if !ctrl.alive {
 			return
 		}
@@ -466,7 +469,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		}
 		ctrl.refreshSnapshot(false)
 	})
-	ctrl.probe.onPaint = func() {
+	ctrl.probe.BeforePaint = func() {
 		if !ctrl.alive || !ctrl.seenInView || ctrl.rootInView.Peek() || ctrl.inViewOverride || ctrl.paintRecoverQueued {
 			return
 		}
@@ -482,7 +485,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	}
 	ctrl.probe.Attach(root)
 	ctrl.tokens = ctrl.probe.Tokens()
-	ctrl.dirReader = watchElementDirection(c, root)
+	ctrl.dirReader = mount.WatchDirection(c, root)
 	ctrl.rootInView = root.InView(ui.InViewOptions{})
 	ctrl.rootSize = root.Size()
 	ctrl.winHidden = c.WindowHidden()
@@ -503,7 +506,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 		for i := range 2 {
 			idx := i
 			dp := ui.Box().
-				Style(probeOverlayStyle).
+				Style(paintutil.ProbeStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
@@ -605,7 +608,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 			if !ctrl.landingWell.Visible {
 				return
 			}
-			tok := resolvePaintTokens(ctrl.tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(ctrl.tokens.Peek(), p.Theme())
 			flatSurface := ctrl.curSurface == SurfaceInset || ctrl.curSurface == SurfaceFlush
 			rtl := ctrl.dirReader.Peek() == ui.RightToLeft
 			paintLandingWell(p, r, ctrl.landingWell, tok, ctrl.curAccent, flatSurface, rtl)
@@ -696,15 +699,13 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 			bounded bool
 			owner   uint64
 		}
-		containerKeyMemo := ui.NewMemo(func() containerKey {
+		mount.Keyed(func() containerKey {
 			return containerKey{
 				empty:   ctrl.isEmptySig.Get(),
 				bounded: ctrl.boundedScrollSig.Get(),
 				owner:   ctrl.scrollOwnerGenSig.Get(),
 			}
-		})
-
-		ui.DynamicOn(containerKeyMemo.Get, func(ck containerKey) {
+		}, func(ck containerKey) {
 			if ck.empty {
 				return
 			}
@@ -748,12 +749,12 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 					if !show {
 						return
 					}
-					tok := resolvePaintTokens(ctrl.tokens.Peek(), p.Theme())
+					tok := paintutil.PaintTokens(ctrl.tokens.Peek(), p.Theme())
 					trayFill := tok.Surface.Subtle
 					if ctrl.curSurface == SurfaceInset {
 						trayFill = tok.Surface.Inset
 					}
-					trayFill = resolveColor(p.Theme(), trayFill)
+					trayFill = paintutil.Color(p.Theme(), trayFill)
 					if topAlpha > 0 {
 						topBox := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: fadeH}
 						p.FillGradient(topBox, ui.LinearGradient{

@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -80,7 +81,7 @@ func (v *viewer) hunkBar() {
 		revision uint64
 		layout   editor.DiffLayout
 	}
-	ui.Watch(func() owner {
+	readers.WatchSnapshot(func() owner {
 		cfg := v.config.Get()
 		return owner{v.observed.Get(), cfg.revision, cfg.layout}
 	}, func(_, _ owner) { h.clear() })

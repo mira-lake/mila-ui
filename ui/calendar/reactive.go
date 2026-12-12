@@ -1,45 +1,11 @@
 package calendar
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var probeOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.MinWidth(1),
-	s.MinHeight(1),
-)
-
-func constFalse() bool { return false }
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
 
 func nativeThemeSpace(tok *theme.Tokens, n float32) float32 {
 	if tok != nil && tok.Native != nil {
@@ -70,27 +36,6 @@ type disabledProbe struct {
 	flushScheduled    bool
 }
 
-func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Element, ok bool) {
-	if !target.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	target.Children(func() {
-		canvas = ui.Box().
-			Style(canvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
-}
-
 // attachDisabledProbe observes inherited or caller-chained native Disabled state
 // and dynamic native ui.Themed(signal) subtree overrides via a passive child
 // canvas without occupying host Draw or DrawOver slots. The Draw callback only
@@ -115,7 +60,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, ownDisabled func() bo
 		p.alive = false
 		p.gen++
 	})
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -320,7 +265,7 @@ func bindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 // occupying ObserveInput or OnPress slots that the caller may attach.
 func bindAnchorReleaseGuard(anchor ui.Element) func() bool {
 	if !anchor.Valid() {
-		return constFalse
+		return readers.False
 	}
 	c := ui.Current()
 	alive := true
@@ -384,49 +329,6 @@ func verifyAnchorLiveForClose(anchor ui.Element) bool {
 	anchor.Focus(ui.FocusOptions{PreventScroll: true})
 	return ui.Untrack(anchor.Focused)
 }
-
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementRTL(c *ui.Context, el ui.Element, onChange ...func(bool)) ui.Reader[bool] {
-	initRTL := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) }) == ui.RightToLeft
-	rtlSig := ui.NewSignal(initRTL).OwnedWrite()
-	initialized := false
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		rtl := next == ui.RightToLeft
-		rtlSig.Set(rtl)
-		if initialized {
-			for _, fn := range onChange {
-				if fn != nil {
-					fn(rtl)
-				}
-			}
-		}
-		initialized = true
-	})
-	return rtlSig
-}
-
-// boolReaderFunc bridges an arbitrary getter/peek pair to ui.Reader[bool].
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (r boolReaderFunc) Get() bool { return r.get() }
-
-// Peek reads the boolean value without subscribing.
-func (r boolReaderFunc) Peek() bool { return r.peek() }
 
 // wrapMemo wraps a caller closure in a ui.Memo so downstream ui.Watch/ui.Effect
 // consumers reading it never trigger StaticEffects even when fn returns a

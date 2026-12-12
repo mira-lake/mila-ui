@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,7 +28,7 @@ func mountContextWindowCategories(
 	readThreshold func() float64,
 	planMemo ui.Reader[contextUsagePlanResult],
 	catExpReader ui.Reader[*ui.Signal[bool]],
-	catExpVersioned ui.Reader[versionedOwner[*ui.Signal[bool]]],
+	catExpVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]],
 	cardOpenMemo ui.Reader[bool],
 	ic *inspectionController,
 	activeIdxMemo ui.Reader[int],
@@ -46,9 +49,9 @@ func mountContextWindowCategories(
 			s.Gap(0),
 		)
 		groupInView := group.InView(ui.InViewOptions{})
-		catInstant := boolReaderFunc{
-			get:  func() bool { return instantMemo.Get() || !groupInView.Get() },
-			peek: func() bool { return instantMemo.Peek() || !groupInView.Peek() },
+		catInstant := readers.Pair[bool]{
+			Read:   func() bool { return instantMemo.Get() || !groupInView.Get() },
+			Sample: func() bool { return instantMemo.Peek() || !groupInView.Peek() },
 		}
 
 		catOpenMemo := ui.NewMemo(func() bool {
@@ -65,7 +68,7 @@ func mountContextWindowCategories(
 		catDisWatcher := newSyncDisableWatcher(probe, alive, func() bool {
 			return !ui.Untrack(progressAnim.Settled)
 		}, func() {
-			snapAnimated(progressAnim, curProgTarget)
+			paintutil.Snap(progressAnim, curProgTarget)
 		})
 		ui.OnCleanup(progressAnim.Stop)
 
@@ -74,7 +77,7 @@ func mountContextWindowCategories(
 			instant bool
 		}
 		progInit := false
-		ui.Watch(func() progIn {
+		readers.WatchSnapshot(func() progIn {
 			return progIn{open: catOpenMemo.Get(), instant: catInstant.Get()}
 		}, func(in, _ progIn) {
 			if !*alive {
@@ -88,7 +91,7 @@ func mountContextWindowCategories(
 			instant := in.instant || syncUnavailable()
 			if !progInit || instant {
 				progInit = true
-				snapAnimated(progressAnim, target)
+				paintutil.Snap(progressAnim, target)
 				return
 			}
 			if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
@@ -149,22 +152,17 @@ func mountContextWindowCategories(
 				}
 			})
 
-			bindGuardedClickWithStale(
-				c,
-				trigger,
-				alive,
-				catExpVersioned,
+			mount.BindOwnerClick(trigger, alive, catExpVersioned,
 				func(sig *ui.Signal[bool]) bool { return sig != nil },
-				syncUnavailable,
 				func(sig *ui.Signal[bool]) {
 					sig.Set(!sig.Peek())
 				},
-				nil,
-				func(on bool) {
-					if *alive && trigPressed.Peek() != on {
-						trigPressed.Set(on)
-					}
-				},
+				mount.ClickOptions{Unavailable: syncUnavailable,
+					Pressed: func(on bool) {
+						if *alive && trigPressed.Peek() != on {
+							trigPressed.Set(on)
+						}
+					}},
 			)
 
 			trigger.Children(func() {
@@ -397,8 +395,8 @@ func mountContextWindowLegend(
 			rowDisWatcher := newSyncDisableWatcher(probe, &rowAlive, func() bool {
 				return !ui.Untrack(dimAnim.Settled) || !ui.Untrack(bgFadeAnim.Settled)
 			}, func() {
-				snapAnimated(dimAnim, 0)
-				snapAnimated(bgFadeAnim, 1)
+				paintutil.Snap(dimAnim, 0)
+				paintutil.Snap(bgFadeAnim, 1)
 			})
 			ui.OnCleanup(func() {
 				dimAnim.Stop()
@@ -411,7 +409,7 @@ func mountContextWindowLegend(
 				instant  bool
 			}
 			animInit := false
-			ui.Watch(func() animIn {
+			readers.WatchSnapshot(func() animIn {
 				return animIn{
 					trackIdx: entryMemo.Get().row.TrackIndex,
 					active:   activeIdxMemo.Get(),
@@ -432,8 +430,8 @@ func mountContextWindowLegend(
 				instant := in.instant || syncUnavailable()
 				if !animInit || instant {
 					animInit = true
-					snapAnimated(dimAnim, dimT)
-					snapAnimated(bgFadeAnim, bgT)
+					paintutil.Snap(dimAnim, dimT)
+					paintutil.Snap(bgFadeAnim, bgT)
 					return
 				}
 				moving := false
@@ -477,14 +475,10 @@ func mountContextWindowLegend(
 							ic.SetFocused(entryMemo.Peek().row.Key, in)
 						}
 					})
-					bindGuardedClick(
-						c,
-						rowEl,
-						&rowAlive,
-						newVersionedOwner(func() metercore.ItemKey { return entryMemo.Get().row.Key }),
+					mount.BindOwnerClick(rowEl, &rowAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().row.Key }),
 						func(_ metercore.ItemKey) bool { return entryMemo.Peek().row.TrackIndex >= 0 },
-						syncUnavailable,
 						func(key metercore.ItemKey) { ic.Toggle(key) },
+						mount.ClickOptions{Unavailable: syncUnavailable},
 					)
 					rowEl.Children(func() {
 						mountContextWindowLegendInner(entryMemo, bgFadeAnim, tokens)

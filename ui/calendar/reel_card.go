@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -121,13 +122,13 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	readOwnDis, _ := resolveOptionReader(o.Disabled, o.DisabledFunc)
 	readReadOnly, _ := resolveOptionReader(o.ReadOnly, o.ReadOnlyFunc)
 	readShowCancel, _ := resolveOptionReader(o.ShowCancel, o.ShowCancelFunc)
-	reduceReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduceReader := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	root := ui.Column().Role(ui.RoleGroup)
 
-	probe := attachDisabledProbe(root, true, constFalse, nil)
+	probe := attachDisabledProbe(root, true, readers.False, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	inView := root.InView(ui.InViewOptions{})
@@ -171,7 +172,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		val *ui.Signal[time.Time]
 	}
 	ownerInit := false
-	ui.Watch(func() ownerPair {
+	readers.WatchSnapshot(func() ownerPair {
 		return ownerPair{st: stateMemo.Get(), val: readValSig()}
 	}, func(next, prev ownerPair) {
 		if ownerInit && (next.st != prev.st || next.val != prev.val) {

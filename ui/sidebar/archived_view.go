@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
@@ -598,7 +600,7 @@ func (v *archiveView) cell(id string, col int) {
 			entry           ArchivedSession
 			hold, undo      time.Duration
 		}
-		ui.DynamicOn(func() actionKey {
+		mount.Keyed(func() actionKey {
 			v.changed.Get()
 			m, ok := s.rows[id]
 			if !ok || v.batch.Get() {
@@ -656,7 +658,7 @@ func (v *archiveView) restoreButton(id string, duration time.Duration) {
 	feedback := func(key string) func() string {
 		return func() string { v.changed.Get(); return i18n.Text(key, nil) + " · " + s.rows[id].Label }
 	}
-	ui.Watch(st.Phase, func(phase, _ button.UndoButtonPhase) {
+	readers.WatchSnapshot(st.Phase, func(phase, _ button.UndoButtonPhase) {
 		switch phase {
 		case button.UndoPending:
 			if s.restoreTargets == nil {

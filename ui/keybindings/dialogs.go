@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -271,7 +272,7 @@ func renderAddDialog(env *panelEnv, st *State) {
 				// disable or state swaps can never mutate the public AddChordSignal
 				// before authorization succeeds.
 				addChordDraft := ui.NewSignal(ui.Untrack(st.AddChordSignal().Get))
-				ui.Watch(st.AddChordSignal().Get, func(next, _ shortcut.Chord) {
+				readers.WatchSnapshot(st.AddChordSignal().Get, func(next, _ shortcut.Chord) {
 					if addChordDraft.Peek() != next {
 						addChordDraft.Set(next)
 					}

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -16,7 +17,7 @@ import (
 func (m *message) composite(custom func()) {
 	c := ui.Current()
 	hidden, active := c.WindowHidden(), c.WindowActive()
-	reduced := motion.Reduced(func() bool { return value(m.ReduceMotion, m.ReduceMotionFunc) })
+	reduced := motion.Reduced(func() bool { return readers.Resolve(m.ReduceMotion, m.ReduceMotionFunc) })
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Role(ui.RoleGroup)
 	visible := root.InView(ui.InViewOptions{})
 	root.Children(func() {
@@ -49,7 +50,7 @@ func (m *message) composite(custom func()) {
 			p          preview
 			open, snap bool
 		}
-		ui.Watch(func() target {
+		readers.WatchSnapshot(func() target {
 			return target{geometry.Get(), m.expanded.Get(), reduced.Get() || hidden.Get() || !active.Get() || !visible.Get()}
 		}, func(next, prev target) {
 			p := next.p

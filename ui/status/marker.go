@@ -5,7 +5,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,9 +38,9 @@ type TaskMarkerOptions struct {
 // the completion transition.
 func TaskMarker(o TaskMarkerOptions) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := optState(o.State, o.StateFunc)
-	readText, textDyn, initText := optString(o.Text, o.TextFunc)
-	readIcon, iconDyn, initIcon := optSVG(o.Icon, o.IconFunc)
+	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
+	readText, textDyn, initText := readers.InitialString(o.Text, o.TextFunc)
+	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
 	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
 	curState := func() State {
@@ -100,7 +102,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		markerIdleEmpty
 	)
 
-	kindMemo := ui.NewMemo(func() markerKind {
+	readKind := func() markerKind {
 		st := curState()
 		switch st {
 		case StatusDone:
@@ -127,10 +129,10 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 			}
 			return markerIdleEmpty
 		}
-	})
+	}
 
 	marker.Children(func() {
-		ui.DynamicOn(kindMemo.Get, func(kind markerKind) {
+		mount.Keyed(readKind, func(kind markerKind) {
 			switch kind {
 			case markerDoneIcon:
 				if iconDyn {
@@ -147,7 +149,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					}))
 				}
 			case markerDoneCheck:
-				checkCanvas := ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				checkCanvas := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				// This branch is mounted anew on each completion. An offscreen
 				// check is already settled and needs no frame subscription.
 				var timer *paintutil.RepaintTimer
@@ -167,7 +169,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 					initEff = true
 				})
 				checkCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 					paper := tok.Surface.Overlay
 					progress := float32(1)
 					if timer != nil {

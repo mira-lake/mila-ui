@@ -9,8 +9,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -94,12 +95,6 @@ var (
 		Ease:      ui.EaseOut,
 		NonMotion: true,
 	}
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
 )
 
 type barSnapshot struct {
@@ -118,7 +113,7 @@ type barSnapshot struct {
 // callbacks remain host-owned.
 func Bar(o Options) ui.Element {
 	c := ui.Current()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readCount := func() int {
 		v := o.Count
@@ -301,7 +296,7 @@ func Bar(o Options) ui.Element {
 		visible    bool
 	}
 
-	ui.Watch(func() hostFacts {
+	readers.WatchSnapshot(func() hostFacts {
 		return hostFacts{
 			count:      readCount(),
 			total:      readTotal(),
@@ -672,13 +667,6 @@ func countSentence(c *ui.Context, snap barSnapshot, count int) string {
 	})
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
 type scopeProbe struct {
 	box           ui.Element
 	sentinel      ui.Element
@@ -702,7 +690,7 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -712,8 +700,7 @@ func attachScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	// Size publishes inherited availability after layout. The singular
 	// pose also answers input that arrives before the next layout.
 	probeBox.Children(func() {
-		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	p.disabledSize = p.sentinel.Size()

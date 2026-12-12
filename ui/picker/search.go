@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -102,19 +104,19 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	winSize := c.Size()
 	alive := true
 
-	readQuerySig, _, _ := signalPtrOpt(query, o.QueryFunc)
-	readSelectedID, _, _ := stringSource(selectedID)
+	readQuerySig, _, _ := readers.Initial(query, o.QueryFunc)
+	readSelectedID, _, _ := readers.MemoString(selectedID)
 	snapMemo, readRaw := newSearchSnapshotMemo(options)
 
-	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
-	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
-	readLoading, _, _ := boolOpt(o.Loading, o.LoadingFunc)
-	readError, _, _ := stringOpt(o.Error, o.ErrorFunc)
-	readPlaceholder, _, _ := stringOpt(o.Placeholder, o.PlaceholderFunc)
-	readLoadingText, _, _ := stringOpt(o.LoadingText, o.LoadingTextFunc)
-	readErrorPrefix, _, _ := stringOpt(o.ErrorPrefix, o.ErrorPrefixFunc)
-	readEmptyText, _, _ := stringOpt(o.EmptyText, o.EmptyTextFunc)
-	readRetain, _, _ := boolOpt(o.RetainOptions, o.RetainOptionsFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readLoading, _, _ := readers.InitialBool(o.Loading, o.LoadingFunc)
+	readError, _, _ := readers.InitialString(o.Error, o.ErrorFunc)
+	readPlaceholder, _, _ := readers.InitialString(o.Placeholder, o.PlaceholderFunc)
+	readLoadingText, _, _ := readers.InitialString(o.LoadingText, o.LoadingTextFunc)
+	readErrorPrefix, _, _ := readers.InitialString(o.ErrorPrefix, o.ErrorPrefixFunc)
+	readEmptyText, _, _ := readers.InitialString(o.EmptyText, o.EmptyTextFunc)
+	readRetain, _, _ := readers.InitialBool(o.RetainOptions, o.RetainOptionsFunc)
 	readDetail, _ := mapOpt(o.Detail, o.DetailFunc)
 	readBlocked, _ := mapOpt(o.BlockedReason, o.BlockedReasonFunc)
 
@@ -159,7 +161,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 	var in *ui.TextInputElement
 	var probe *disabledProbe
 	var tokens ui.Reader[*theme.Tokens]
-	var disReader boolReaderFunc
+	var disReader readers.Pair[bool]
 
 	editor = mountSwappableQueryEditor(
 		readQuerySig,
@@ -215,10 +217,10 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 		return !isWritable() || readDisabled()
 	}, nil)
 	tokens = probe.Tokens()
-	dirReader := watchElementDirection(c, in.Element)
-	disReader = boolReaderFunc{
-		get:  func() bool { return !isWritable() || readDisabled() || probe.Get() },
-		peek: func() bool { return !isWritablePeek() || ui.Untrack(readDisabled) || probe.Peek() },
+	dirReader := mount.WatchDirection(c, in.Element)
+	disReader = readers.Pair[bool]{
+		Read:   func() bool { return !isWritable() || readDisabled() || probe.Get() },
+		Sample: func() bool { return !isWritablePeek() || ui.Untrack(readDisabled) || probe.Peek() },
 	}
 
 	var available func() bool
@@ -629,8 +631,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 							return readDetail()[optID]
 						}
 
-						isBlocked := ui.NewMemo(func() bool { return readReason() != "" })
-						ui.DynamicOn(isBlocked.Get, func(blocked bool) {
+						ui.DynamicOn(func() bool { return readReason() != "" }, func(blocked bool) {
 							if blocked {
 								ui.Column().Style(s.Padding(8, 12), s.Gap(theme.SpaceMicro)).Children(func() {
 									mountMatchText(
@@ -640,7 +641,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 										func(tok theme.Tokens) float32 { return tok.Typography.Body },
 										func(tok theme.Tokens) s.Color { return tok.Text.Muted },
 										func(tok theme.Tokens) s.Color { return tok.Text.Primary },
-										constTrue,
+										readers.True,
 										true,
 										0,
 									)
@@ -653,7 +654,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 											func(tok theme.Tokens) float32 { return tok.Typography.Caption },
 											func(tok theme.Tokens) s.Color { return tok.Text.Muted },
 											func(tok theme.Tokens) s.Color { return tok.Text.Primary },
-											constTrue,
+											readers.True,
 											true,
 											0,
 										)
@@ -710,7 +711,7 @@ func SearchSelect[S ui.StringValue, V ui.ListValue[SearchOption]](
 								item,
 								tokens,
 								readHighlighted,
-								constFalse,
+								readers.False,
 								func() float32 { return tokens.Get().Radius.Control },
 							)
 

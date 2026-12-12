@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // numberBinding connects one NumberState to the selected host and the
@@ -32,7 +33,7 @@ type numberLimits struct {
 func newNumberBinding(value *ui.Signal[string], o NumberOptions, limits numberLimits) *numberBinding {
 	b := &numberBinding{alive: true, ownerGen: 1, onChange: o.OnChange}
 	ui.OnCleanup(func() { b.alive = false })
-	b.readClamp, _ = optBool(o.ClampOnBlur, o.ClampOnBlurFunc)
+	b.readClamp, _ = readers.Option(o.ClampOnBlur, o.ClampOnBlurFunc)
 	if o.ValueFunc != nil {
 		selected := ui.NewMemo(o.ValueFunc)
 		b.fallback = ui.NewSignal("")

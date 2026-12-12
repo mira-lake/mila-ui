@@ -3,6 +3,7 @@ package settings
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -57,13 +58,13 @@ func bindActionRing(el ui.Element, probe *hostProbe, tokens ui.Reader[*theme.Tok
 
 func renderDisclosureRow(readSurface func() SectionSurface, nested bool, expanded *ui.Signal[bool], o DisclosureRowOptions, content func()) ui.Element {
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readSummary := optString(o.Summary, o.SummaryFunc)
-	readModified := optBool(o.Modified, o.ModifiedFunc)
-	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readSummary := readers.Value(o.Summary, o.SummaryFunc)
+	readModified := readers.Value(o.Modified, o.ModifiedFunc)
+	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)

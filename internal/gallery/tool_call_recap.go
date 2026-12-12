@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -30,7 +31,7 @@ func (r *recapReplay) render(nameWidth float32, m inventoryMaterial, prefs *tool
 
 func (r *recapReplay) renderSource(nameWidth float32, source func() inventoryMaterial, prefs *toolCallIconSettings, frame toolReplayFrame) {
 	type identity struct{ event, session string }
-	ui.DynamicOn(func() identity {
+	mount.Keyed(func() identity {
 		m := source()
 		return identity{m.Event, m.Session}
 	}, func(key identity) {

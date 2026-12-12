@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/helptipcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -25,14 +28,14 @@ const (
 // groups, shortcut rows, and optional footer inside the current container.
 // Use [HelpTip] for the complete anchored trigger-and-bubble control.
 func RenderContent(o Options) ui.Element {
-	readTrigger, triggerDyn, _ := triggerOpt(o.Trigger, o.TriggerFunc)
-	readTitle, titleDyn, _ := stringOpt(o.Title, o.TitleFunc)
-	readMarkdown, mdDyn, _ := stringOpt(o.Markdown, o.MarkdownFunc)
-	readSections, sectionsDyn := sectionsOpt(o.Sections, o.SectionsFunc)
-	readFooter, footerDyn := footerOpt(o.Footer, o.FooterFunc)
-	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+	readTrigger, triggerDyn, _ := readers.Initial(o.Trigger, o.TriggerFunc)
+	readTitle, titleDyn, _ := readers.InitialString(o.Title, o.TitleFunc)
+	readMarkdown, mdDyn, _ := readers.InitialString(o.Markdown, o.MarkdownFunc)
+	readSections, sectionsDyn := readers.Slice(o.Sections, o.SectionsFunc)
+	readFooter, footerDyn := readers.Replace(o.Footer, o.FooterFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
-	probe := newHostProbe(false, nil, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
 	tokens := probe.Tokens()
 	el := renderCardBody(resolvedBodyOpts{
 		readTrigger:  readTrigger,
@@ -137,7 +140,7 @@ func renderCardBody(
 	} else if o.initDisabled {
 		host.Disabled(true)
 	}
-	hostProbe := newHostProbe(false, nil, nil)
+	hostProbe := paintutil.NewHostProbe(false, nil, nil)
 	hostProbe.Attach(host)
 
 	renderBodyInner := func() {
@@ -199,7 +202,7 @@ func renderCardBody(
 			return
 		}
 		var contentGen uint64
-		contentKey := ui.NewMemo(func() uint64 {
+		ui.DynamicOn(func() uint64 {
 			if o.triggerDyn {
 				_ = o.readTrigger()
 			}
@@ -220,8 +223,7 @@ func renderCardBody(
 			}
 			contentGen++
 			return contentGen
-		})
-		ui.DynamicOn(contentKey.Get, func(_ uint64) {
+		}, func(_ uint64) {
 			renderBodyInner()
 		})
 	})
@@ -440,7 +442,7 @@ func renderFooterAction(
 	readDisabled func() bool,
 	disabledDyn bool,
 	initDisabled bool,
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	beginClose func() func(),
 	available func() bool,
 ) {
@@ -539,7 +541,7 @@ func renderFooterAction(
 			).AccessHidden(true)
 		})
 
-		guard := attachPressReleaseGuard(linkEl, nil, probe, isDis)
+		guard := mount.GuardPress(linkEl, probe, nil, func() bool { return probe.Peek() || isDis() })
 		targetURL := act.URL
 		keepOpen := act.KeepOpen
 		linkEl.OnClick(func() {
@@ -589,7 +591,7 @@ func renderFooterAction(
 		}),
 	)
 
-	guard := attachPressReleaseGuard(btn, nil, probe, isDis)
+	guard := mount.GuardPress(btn, probe, nil, func() bool { return probe.Peek() || isDis() })
 	onClick := act.OnClick
 	keepOpen := act.KeepOpen
 	btn.OnClick(func() {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -273,7 +274,7 @@ func (d *pathPickerBrowserDemo) buildOptions(dialog bool, locale string) pathpic
 		picker *pathpicker.State
 	}
 	pending := ui.NewSignal(load{})
-	ui.Watch(func() load {
+	readers.WatchSnapshot(func() load {
 		p := pending.Get()
 		if p.picker == nil || target() != p.picker || c.WindowHidden().Get() || dialog && !d.DialogOpen.Get() {
 			return load{}

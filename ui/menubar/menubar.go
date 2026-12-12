@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	menupkg "github.com/mira-lake/mila-ui/ui/menu"
@@ -108,7 +110,7 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 				if openIDReader.Get() == nil {
 					return nil
 				}
-				read, _ := listSource[MenuBarMenu](menus)
+				read := readers.ListOf[MenuBarMenu](menus).Snapshot()
 				return read
 			}, nil)
 			return mountMenuBar(c, openIDReader, func() []MenuBarMenu {
@@ -121,7 +123,7 @@ func MenuBar[V ui.ListValue[MenuBarMenu]](openID *ui.Signal[string], menus V, o 
 	} else {
 		openIDReader = ui.NewSignal(openID)
 	}
-	readMenus, _ := listSource[MenuBarMenu](menus)
+	readMenus := readers.ListOf[MenuBarMenu](menus).Snapshot()
 	return mountMenuBar(c, openIDReader, readMenus, o)
 }
 
@@ -129,11 +131,11 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readDisOpt, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readWidth, _ := optFloat32(o.Width, o.WidthFunc)
-	readMaxHeight, _ := optFloat32(o.MaxHeight, o.MaxHeightFunc)
-	readOnAction := optActionFn(o.OnAction, o.OnActionFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readWidth, _ := readers.Option(o.Width, o.WidthFunc)
+	readMaxHeight, _ := readers.Option(o.MaxHeight, o.MaxHeightFunc)
+	readOnAction := readers.Replacement(o.OnAction, o.OnActionFunc)
 
 	bar := ui.Box().Style(
 		s.Overflow(s.ScrollX),
@@ -156,7 +158,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		bar.Hidden(func() bool { return openIDReader.Get() == nil })
 	}
 
-	barProbe := attachHostProbe(bar, nil)
+	barProbe := paintutil.ObserveHost(bar)
 	tokens := barProbe.Tokens()
 	bar.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -194,13 +196,13 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		if iv {
 			layout = layoutKnown
 		}
-		if winHidden.Get() || readDisOpt() || barProbe.Disabled().Get() {
+		if winHidden.Get() || readDisOpt() || barProbe.Get() {
 			return true
 		}
 		return layout != initialLayout && !iv
 	})
 	blocked := func() bool {
-		return winHidden.Peek() || ui.Untrack(readDisOpt) || barProbe.SyncDisabled()
+		return winHidden.Peek() || ui.Untrack(readDisOpt) || barProbe.IsDisabledSync()
 	}
 	syncUnavailable := func() bool {
 		return blocked() || openIDReader.Peek() == nil || layout != initialLayout && !barInView.Peek()
@@ -333,7 +335,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 		unavail bool
 		active  string
 	}
-	ui.Watch(func() reconcileEnv {
+	readers.WatchSnapshot(func() reconcileEnv {
 		sig := openIDReader.Get()
 		var raw string
 		if sig != nil {
@@ -435,7 +437,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 					return readDisOpt() || readMenu.Get().Disabled
 				})
 				effMenuDisabled := ui.NewMemo(func() bool {
-					return menuDisabled.Get() || barProbe.Disabled().Get()
+					return menuDisabled.Get() || barProbe.Get()
 				})
 
 				initOpen := menuID != "" && !syncUnavailable() && activeOpenID.Peek() == menuID && !menuDisabled.Peek()
@@ -721,7 +723,7 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 							return false
 						}
 						into, out := ui.KeyRight, ui.KeyLeft
-						if readElementDir(c, panel) == ui.RightToLeft {
+						if mount.Direction(c, panel) == ui.RightToLeft {
 							into, out = out, into
 						}
 						switch k.Key {

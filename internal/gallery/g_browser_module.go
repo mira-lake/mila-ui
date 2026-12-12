@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -48,7 +49,7 @@ func (s *State) browserModuleDocument(key string, width ui.Reader[float32], sect
 	}
 	measured := ui.NewSignal(uint64(0))
 	c, tokens := ui.Current(), theme.TokensOf()
-	ui.Watch(func() moduleMetrics {
+	readers.WatchSnapshot(func() moduleMetrics {
 		return moduleMetrics{width.Get(), c.Locale(), c.Theme().Font, tokens.Get().Typography}
 	}, func(next, _ moduleMetrics) {
 		if next == d.moduleMetrics {
@@ -186,7 +187,7 @@ func (s *State) trackModule(d *documentState, width ui.Reader[float32], sections
 		measured, serial                 uint64
 	}
 	planned := false
-	ui.Watch(func() position {
+	readers.WatchSnapshot(func() position {
 		h := viewport.Get().Height
 		if h <= 0 {
 			h = max(1, size.Get().Height-browserToolbarHeight-44)

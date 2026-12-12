@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -190,14 +192,14 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 			if r.W <= 0 || r.H <= 0 {
 				return
 			}
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			p.Fill(ui.Rect{X: r.X, Y: r.Y, W: 1, H: r.H}, seamdivider.SeamColor(*tok), 0)
 		})
 
 		innerBox = ui.Box().
 			Key(seamdivider.DividerKey(railKey, 0)).
 			Direction(ui.LeftToRight).
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			PassThrough(true).
 			Hidden(func() bool {
 				return !activeMemo.Get()
@@ -475,7 +477,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 				if specMemo.Peek().hideVisual {
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				cx := r.X + (r.W-1)/2
 				col := seamdivider.SeamColor(*tok)
 				if !p.Disabled() && (p.Hovered() || p.Pressed() || st.divHovered || st.core.Dragging()) {
@@ -486,7 +488,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 					focusW := tok.Focus.Width
 					focusOff := tok.Focus.Offset
 					ringR := ui.Rect{X: cx - focusOff, Y: r.Y, W: 1 + 2*focusOff, H: r.H}
-					halo := resolveColor(p.Theme(), tok.Focus.Halo)
+					halo := paintutil.Color(p.Theme(), tok.Focus.Halo)
 					if halo.A > 0 {
 						p.Border(ringR, halo, focusW+1, 0)
 					}
@@ -516,7 +518,7 @@ func nativeDivider(rail ui.Element, railKey string, specFn func() nativeDividerS
 		inView     bool
 	}
 	watchInit := false
-	ui.Watch(func() dividerWatchSnap {
+	readers.WatchSnapshot(func() dividerWatchSnap {
 		sp := specMemo.Get()
 		return dividerWatchSnap{
 			active:     activeMemo.Get(),
@@ -577,14 +579,14 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 	planMemo := ui.NewMemo(func() splitMetricsPlan {
 		viewportW := sizeReader.Get().Width
 		minPane, gutter, grip, keyStep := dividerMetrics(c.Theme())
-		sideSig := readSignalFloat32(o.SideWidth, o.SideWidthFunc)
+		sideSig := readers.Resolve(o.SideWidth, o.SideWidthFunc)
 		var sideSaved float32
 		hasSide := sideSig != nil
 		if hasSide {
 			sideSaved = sideSig.Get()
 		}
 		plan := splitcore.ComputeSplitLayout(splitcore.SplitInput{
-			Width:         readFloat32(o.Width, o.WidthFunc),
+			Width:         readers.Resolve(o.Width, o.WidthFunc),
 			ViewportWidth: viewportW,
 			MinPane:       minPane,
 			Gutter:        gutter,
@@ -596,7 +598,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 			plan:    plan,
 			sideSig: sideSig,
 			saved:   sideSaved,
-			reset:   readFloat32(o.Reset, o.ResetFunc),
+			reset:   readers.Resolve(o.Reset, o.ResetFunc),
 			minPane: minPane,
 			grip:    grip,
 			keyStep: keyStep,
@@ -618,7 +620,7 @@ func SplitLayout(o Options, main, side func()) ui.Element {
 		rail := ui.Box().
 			Key("rail").
 			Direction(ui.RightToLeft).
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			Hidden(func() bool {
 				return !planMemo.Get().plan.ShowRail
 			})

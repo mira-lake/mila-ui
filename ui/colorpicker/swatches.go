@@ -12,6 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -95,7 +98,7 @@ func swatchesStrip(
 	reduced ui.Reader[bool],
 	readOnChange func() func(s.Color),
 	onSwatchesChange func([]s.Color),
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	canEdit func() bool,
 ) {
 	maxLimit := func() int {
@@ -280,7 +283,7 @@ func swatchesStrip(
 						}
 					}
 					if !next[3] {
-						snapAnimated(scaleAnim, target)
+						paintutil.Snap(scaleAnim, target)
 						return
 					}
 					scaleAnim.Set(target)
@@ -309,9 +312,9 @@ func swatchesStrip(
 				)
 
 				var suppressClick bool
-				btnGuard := attachPressReleaseGuard(btn, probe, func() bool {
+				btnGuard := mount.GuardPress(btn, probe, nil, func() bool {
 					return ui.Untrack(readDisabled) || ui.Untrack(readReadOnly)
-				}, nil)
+				})
 
 				btn.OnPointer(func(ev ui.PointerEvent) {
 					switch ev.Kind {
@@ -504,7 +507,7 @@ func swatchesStrip(
 					fv   bool
 					dir  ui.Direction
 				}
-				ui.Watch(func() swatchPaintKey {
+				readers.WatchSnapshot(func() swatchPaintKey {
 					return swatchPaintKey{
 						tok:  tokens.Get(),
 						rgba: resolvedMemo.Get(),
@@ -519,11 +522,11 @@ func swatchesStrip(
 				})
 
 				btn.Draw(func(p *ui.Painter, r ui.Rect) {
-					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 					swatchRadius := tok.Radius.Control
 					paintColorWell(p, r, swatchRadius, entry.color, tok.Mode, tok.Border.Subtle)
 					if selectedMemo.Peek() {
-						resolved := resolveColor(p.Theme(), entry.color).SRGB()
+						resolved := paintutil.Color(p.Theme(), entry.color).SRGB()
 						ring := sampleLightInk
 						if resolved.A > 140 && colorcore.RelativeLuminance(toCoreRGBA(resolved)) > 0.45 {
 							ring = sampleDarkInk
@@ -565,7 +568,7 @@ func swatchesStrip(
 							addBtnEl = ui.Element{}
 						}
 					})
-					addGuard := attachPressReleaseGuard(addBtn, probe, func() bool { return !ui.Untrack(canMutateFn) }, nil)
+					addGuard := mount.GuardPress(addBtn, probe, nil, func() bool { return !ui.Untrack(canMutateFn) })
 					addBtn.OnClick(func() {
 						if !addGuard.AllowClick() {
 							return
@@ -586,7 +589,7 @@ func swatchMenuItem(
 	disabledFn func() bool,
 	danger bool,
 	tokens ui.Reader[*theme.Tokens],
-	probe *hostProbe,
+	probe *paintutil.HostProbe,
 	action func(),
 ) {
 	labelFn := func() string {
@@ -627,7 +630,7 @@ func swatchMenuItem(
 			}),
 		).AccessHidden(true)
 	})
-	guard := attachPressReleaseGuard(item, probe, func() bool { return ui.Untrack(disabledFn) }, nil)
+	guard := mount.GuardPress(item, probe, nil, func() bool { return ui.Untrack(disabledFn) })
 	item.OnClick(func() {
 		if !guard.AllowClick() {
 			return

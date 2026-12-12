@@ -5,7 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -92,18 +94,18 @@ func numberFaultMessageFor(loc string, st *inputcore.NumberState) string {
 // signal supersedes an active draft or scrub.
 func NumberInput(value *ui.Signal[string], o NumberOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readMin, _ := optString(o.Min, o.MinFunc)
-	readMax, _ := optString(o.Max, o.MaxFunc)
-	readStep, _ := optString(o.Step, o.StepFunc)
-	readPrefix, prefixDyn := optString(o.Prefix, o.PrefixFunc)
-	readSuffix, suffixDyn := optString(o.Suffix, o.SuffixFunc)
-	readSize, _ := optSize(o.Size, o.SizeFunc)
-	readApp, _ := optAppearance(o.Appearance, o.AppearanceFunc)
-	readScrub, _ := optBool(o.Scrub, o.ScrubFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRO, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	reduceReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readMin, _ := readers.Option(o.Min, o.MinFunc)
+	readMax, _ := readers.Option(o.Max, o.MaxFunc)
+	readStep, _ := readers.Option(o.Step, o.StepFunc)
+	readPrefix, prefixDyn := readers.Option(o.Prefix, o.PrefixFunc)
+	readSuffix, suffixDyn := readers.Option(o.Suffix, o.SuffixFunc)
+	readSize, _ := readers.Option(o.Size, o.SizeFunc)
+	readApp, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	readScrub, _ := readers.Option(o.Scrub, o.ScrubFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	reduceReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readLimits := func() numberLimits {
 		return numberLimits{min: readMin(), max: readMax(), step: readStep()}

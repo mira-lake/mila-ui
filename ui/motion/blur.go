@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -315,7 +316,7 @@ func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	sigma := blurSigma(o)
 	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
 
-	readText, textDyn, initText := stringSource(text)
+	readText, textDyn, initText := readers.String(text)
 	readKey, keyDyn, initKey := replayKeySource(o.Key)
 	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
 	winActive := c.WindowActive()
@@ -471,7 +472,7 @@ func BlurOutUp[S ui.StringValue](text S, o BlurOutUpOptions) ui.Element {
 	lastText := initText
 	lastKey := initKey
 
-	ui.Watch(func() blurWatchSnap {
+	readers.WatchSnapshot(func() blurWatchSnap {
 		curText := initText
 		if textDyn {
 			curText = readText()

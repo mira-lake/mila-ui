@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,15 +23,15 @@ type actionPopup struct {
 
 func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 	p := &actionPopup{session: session}
-	p.title, _ = optString(o.Title, o.TitleFunc)
-	p.detail, _ = optString(o.Detail, o.DetailFunc)
-	p.label, p.dynamicLabel = optString(o.TriggerLabel, o.TriggerLabelFunc)
-	p.cancelLabel, _ = optString(o.CancelLabel, o.CancelLabelFunc)
-	p.outcome, _ = optString(o.Outcome, o.OutcomeFunc)
-	p.headerIcon, _ = optSVG(o.HeaderIcon, o.HeaderIconFunc)
-	p.maxHeight, _ = optFloat32(o.MaxHeight, o.MaxHeightFunc)
-	p.trailing, _ = optTrailingMode(o.TrailingIconMode, o.TrailingIconModeFunc)
-	p.reduced = combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	p.title, _ = readers.Option(o.Title, o.TitleFunc)
+	p.detail, _ = readers.Option(o.Detail, o.DetailFunc)
+	p.label, p.dynamicLabel = readers.Option(o.TriggerLabel, o.TriggerLabelFunc)
+	p.cancelLabel, _ = readers.Option(o.CancelLabel, o.CancelLabelFunc)
+	p.outcome, _ = readers.Option(o.Outcome, o.OutcomeFunc)
+	p.headerIcon, _ = readers.Option(o.HeaderIcon, o.HeaderIconFunc)
+	p.maxHeight, _ = readers.Option(o.MaxHeight, o.MaxHeightFunc)
+	p.trailing, _ = readers.Option(o.TrailingIconMode, o.TrailingIconModeFunc)
+	p.reduced = mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	return p
 }
 

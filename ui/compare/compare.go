@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -688,8 +690,8 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		winHidden:      c.WindowHidden(),
 		winActive:      c.WindowActive(),
 		inView:         root.InView(ui.InViewOptions{}),
-		reduced:        combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
-		rtl:            watchElementRTL(c, root),
+		reduced:        mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc),
+		rtl:            mount.WatchRTL(c, root),
 		readPosSig:     readPosSig,
 		readMode:       readMode,
 		readEdge:       readEdge,
@@ -876,7 +878,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 			if st.winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			tok := resolvePaintTokens(st.tokReader.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
 			paintDis := p.Disabled()
 			cutOrDis := st.core.Cut() || st.lastDisabled || paintDis
 			pal := resolveComparePalette(tok, cutOrDis)
@@ -940,7 +942,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		edge   comparecore.EdgeBehavior
 	}
 	paintInit := false
-	ui.Watch(func() railPaintSnap {
+	readers.WatchSnapshot(func() railPaintSnap {
 		return railPaintSnap{
 			shown:  st.posAnim.Get(),
 			hover:  st.hoverAnim.Get(),
@@ -986,7 +988,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		posSettled bool
 	}
 	watchInit := false
-	ui.Watch(func() stateSnap {
+	readers.WatchSnapshot(func() stateSnap {
 		b := readPosSig()
 		eff := st.activePosSig(b)
 		return stateSnap{

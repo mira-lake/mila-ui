@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -93,12 +94,14 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	ed.ObserveInput(hub.Dispatch)
 	src := overlay.TrackEditSourceOn(ed, hub, nil)
 	visible := ed.InView(ui.InViewOptions{})
-	available := func() bool { return h.allowed() && visible.Peek() && !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) }
+	available := func() bool {
+		return h.allowed() && visible.Peek() && !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+	}
 	ed.OnKey(func(k ui.KeyEvent) bool {
 		if !h.allowed() || !visible.Peek() {
 			return true
 		}
-		if source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) {
+		if readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc) {
 			return false
 		}
 		if ed.Composing() || src.Preedit().Marked() {
@@ -120,7 +123,7 @@ func (h *binding) keys(ed *ui.TextInputElement, key func(ui.TextKey) bool, submi
 	})
 	ed.OnTextKey(func(k ui.TextKey) bool {
 		if !available() {
-			return !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+			return !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
 		}
 		if src.Preedit().Composing(k) {
 			return true

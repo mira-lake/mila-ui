@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +41,7 @@ type animTargetState struct {
 func newTrackedAnimated(init float32, anim ui.Animation, target func() float32, reduced func() bool) *ui.Animated {
 	x := ui.NewAnimated(init, anim)
 	initialized := false
-	ui.Watch(func() animTargetState {
+	readers.WatchSnapshot(func() animTargetState {
 		t := target()
 		r := reduced()
 		return animTargetState{target: t, reduced: r}
@@ -72,7 +73,7 @@ func newRefusalNudge(seq func() uint64, reduced func() bool, rtl func() bool, pl
 	x := ui.NewAnimated(0, ui.Animation{})
 	var skipped uint64
 	initialized := false
-	ui.Watch(func() nudgeWatchState {
+	readers.WatchSnapshot(func() nudgeWatchState {
 		sq := seq()
 		r := reduced()
 		d := rtl()

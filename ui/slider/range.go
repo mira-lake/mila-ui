@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,10 +24,10 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 	readMax, maxDyn := optFloat64(maxVal, o.MaxFunc)
 	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
 	readMarks, marksDyn := optMarks(o.Marks, o.MarksFunc)
-	readLabel, _ := optString(o.Label, o.LabelFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	readHideBubble, _ := optBool(o.HideBubble, o.HideBubbleFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readHideBubble, _ := readers.Option(o.HideBubble, o.HideBubbleFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
 	initMarks := ui.Untrack(readMarks)
@@ -57,7 +59,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 		}
 
 		probe := attachPaintStateProbe(c, group, readDis, nil)
-		rtlReader := watchElementRTL(c, group, func(bool) {
+		rtlReader := mount.WatchRTL(c, group, func(bool) {
 			group.Repaint()
 		})
 		inView := group.InView(ui.InViewOptions{})

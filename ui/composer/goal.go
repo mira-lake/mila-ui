@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -124,7 +124,7 @@ func GoalPopover(state *GoalState, o GoalOptions) ui.Element {
 				width                                       float32
 				locale                                      string
 			}
-			ui.DynamicOn(func() layout {
+			mount.Keyed(func() layout {
 				v := cfg.Get()
 				return layout{v.Status, v.ShowWhenInactive, v.ReduceMotion, v.OnPause != nil, v.OnResume != nil, v.OnCancel != nil, v.OnClear != nil, c.Size().Get().Width, c.Locale()}
 			}, func(key layout) {

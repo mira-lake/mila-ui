@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -546,7 +548,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		dupSig:               ui.NewSignal(false).OwnedWrite(),
 		winHidden:            c.WindowHidden(),
 		winActive:            c.WindowActive(),
-		reduced:              combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
+		reduced:              mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc),
 		readValue:            readValue,
 		readState:            readState,
 		readID:               readID,
@@ -648,7 +650,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		current     shortcutcore.Conflict
 	}
 	watchInit := false
-	ui.Watch(func() recorderWatchSnap {
+	readers.WatchSnapshot(func() recorderWatchSnap {
 		valSig := readValue()
 		rawState := readState()
 		effState := rawState

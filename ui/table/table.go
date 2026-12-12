@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/tablecolumns"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -142,7 +144,7 @@ func tableHeaderHoverable(hasSort, cellSelect bool, col *ui.TableColumn) bool {
 // the returned table in its host layout.
 func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, columns []ui.TableColumn, cell func(item T, col int), o Options) *ui.TableElement[T, K] {
 	c := ui.Current()
-	readItems, itemsDyn, initItems := listSource[T](items)
+	readItems, itemsDyn, initItems := readers.InitialList[T](items)
 
 	// Sanitize columns and optional TableLayout without mutating or aliasing
 	// caller maps/slices so subsequent in-place caller edits + Notify are seen.
@@ -159,9 +161,9 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 	}
 
 	hasSort := o.Sort != nil || o.SortBy != nil
-	readHideSort, hideSortDyn, initHideSort := boolOverride(o.HideSortColumnSurface, o.HideSortColumnSurfaceFunc)
-	readSubtle, subtleDyn, initSubtle := boolOverride(o.SubtleSelection, o.SubtleSelectionFunc)
-	readReduce, _, _ := boolOverride(o.ReduceMotion, o.ReduceMotionFunc)
+	readHideSort, hideSortDyn, initHideSort := readers.InitialBool(o.HideSortColumnSurface, o.HideSortColumnSurfaceFunc)
+	readSubtle, subtleDyn, initSubtle := readers.InitialBool(o.SubtleSelection, o.SubtleSelectionFunc)
+	readReduce, _, _ := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
 
 	isSortedCol := func(colID string) bool {
 		if !hasSort || colID == "" {
@@ -291,7 +293,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			border  s.Color
 		}
 		first := true
-		ui.Watch(func() selKey {
+		readers.WatchSnapshot(func() selKey {
 			tok := tokens.Get()
 			sub := readSubtle()
 			if !sub {
@@ -336,7 +338,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 			return lastDisplayedColumn(orderMemo.Get(), sanitized, firstByID)
 		})
 	}
-	rtlReader := watchElementRTL(c, tbl.Element)
+	rtlReader := mount.WatchRTL(c, tbl.Element)
 
 	tbl.HeaderCell(func(el ui.Element, col int) {
 		if o.HeaderCell != nil {
@@ -470,7 +472,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 		})
 	})
 
-	readLabel, labelDyn, initLabel := stringOverride(o.Label, o.LabelFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 	if o.Borderless {
 		if labelDyn {
 			applyBorderlessStyleWithTokens(tbl.Element, tokens, readLabel, true, initLabel)
@@ -485,7 +487,7 @@ func Table[T any, K comparable, V ui.ListValue[T]](items V, key func(T) K, colum
 		}
 	}
 
-	readEmpty, emptyDyn, initEmpty := stringOverride(o.EmptyMessage, o.EmptyMessageFunc)
+	readEmpty, emptyDyn, initEmpty := readers.InitialString(o.EmptyMessage, o.EmptyMessageFunc)
 	if itemsDyn {
 		isEmpty := ui.NewMemo(func() bool { return len(readItems()) == 0 })
 		if emptyDyn {
@@ -536,8 +538,8 @@ func EmptyState[B ui.BoolValue, S ui.StringValue](table ui.Element, show B, mess
 	if !table.Valid() {
 		return ui.Element{}
 	}
-	readShow, showDyn, initShow := boolSource(show)
-	readMsg, msgDyn, initMsg := stringSource(message)
+	readShow, showDyn, initShow := readers.MemoBool(show)
+	readMsg, msgDyn, initMsg := readers.MemoString(message)
 	probe := attachDisabledProbe(table, false, nil, nil)
 	if showDyn {
 		emptyStateWithTokens(table, probe.Tokens(), readShow, readMsg, msgDyn, initMsg)
@@ -586,7 +588,7 @@ func ApplyStyle[S ui.StringValue](table ui.Element, label S) ui.Element {
 	if !table.Valid() {
 		return table
 	}
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
 	probe := attachDisabledProbe(table, false, nil, nil)
 	return applyStyleWithTokens(table, table, probe.Tokens(), readLabel, labelDyn, initLabel)
 }
@@ -635,7 +637,7 @@ func ApplyBorderlessStyle[S ui.StringValue](table ui.Element, label S) ui.Elemen
 	if !table.Valid() {
 		return table
 	}
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
 	probe := attachDisabledProbe(table, false, nil, nil)
 	return applyBorderlessStyleWithTokens(table, probe.Tokens(), readLabel, labelDyn, initLabel)
 }

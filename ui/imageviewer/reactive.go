@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,34 +38,6 @@ type ThumbnailOptionsValue interface {
 		*ui.Async[ThumbnailOptions]
 }
 
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Left(0),
-		s.Top(0),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-	ownerAnchorStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Left(0),
-		s.Top(0),
-		s.Width(1),
-		s.Height(1),
-	)
-	absoluteFillStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-	)
-)
-
 // Media backing and the over-image badge use dark roles in light windows.
 var (
 	darkMediaTokens         = theme.Resolve(theme.AppearanceDark, false)
@@ -84,109 +55,6 @@ func mediaTokens(window *theme.Tokens) *theme.Tokens {
 		return darkMediaContrastTokens
 	}
 	return darkMediaTokens
-}
-
-func viewerOptionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, initial Options) {
-	switch x := any(v).(type) {
-	case Options:
-		return func() Options { return x }, false, x
-	case func() Options:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[Options]:
-		if x == nil {
-			return func() Options { return Options{} }, false, Options{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() Options { return Options{} }, false, Options{}
-	}
-}
-
-func itemSource[I ItemValue](v I) (read func() Item, dynamic bool, initial Item) {
-	switch x := any(v).(type) {
-	case Item:
-		return func() Item { return x }, false, x
-	case func() Item:
-		if x == nil {
-			return func() Item { return Item{} }, false, Item{}
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[Item]:
-		if x == nil {
-			return func() Item { return Item{} }, false, Item{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[Item]:
-		if x == nil {
-			return func() Item { return Item{} }, false, Item{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[Item]:
-		if x == nil {
-			return func() Item { return Item{} }, false, Item{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() Item { return Item{} }, false, Item{}
-	}
-}
-
-func thumbOptionsSource[V ThumbnailOptionsValue](v V) (read func() ThumbnailOptions, dynamic bool, initial ThumbnailOptions) {
-	switch x := any(v).(type) {
-	case ThumbnailOptions:
-		return func() ThumbnailOptions { return x }, false, x
-	case func() ThumbnailOptions:
-		if x == nil {
-			return func() ThumbnailOptions { return ThumbnailOptions{} }, false, ThumbnailOptions{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[ThumbnailOptions]:
-		if x == nil {
-			return func() ThumbnailOptions { return ThumbnailOptions{} }, false, ThumbnailOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[ThumbnailOptions]:
-		if x == nil {
-			return func() ThumbnailOptions { return ThumbnailOptions{} }, false, ThumbnailOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[ThumbnailOptions]:
-		if x == nil {
-			return func() ThumbnailOptions { return ThumbnailOptions{} }, false, ThumbnailOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() ThumbnailOptions { return ThumbnailOptions{} }, false, ThumbnailOptions{}
-	}
-}
-
-func combineReduce(optsDyn bool, initReduced bool, readReduced func() bool) ui.Reader[bool] {
-	if !optsDyn {
-		return motion.Reduced(initReduced)
-	}
-	sysReduced := motion.Reduced(false)
-	return ui.NewMemo(func() bool {
-		// Subscribe to system reduced-motion unconditionally before reading
-		// caller options so constant-returning closures never trigger StaticEffects.
-		sys := sysReduced.Get()
-		return sys || readReduced()
-	})
 }
 
 func toCoreRect(r ui.Rect) imagecore.Rect {
@@ -227,56 +95,6 @@ type disabledProbe struct {
 	pendingDis       bool
 }
 
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	func() {
-		defer func() { _ = recover() }()
-		host.Children(func() {
-			sentinel = ui.Box().
-				Style(disabledSentinelStyle).
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false)
-		})
-	}()
-	return sentinel
-}
-
-// sentinelDisabledNow reports whether host or any ancestor currently has native
-// Disabled applied synchronously (before the next paint), without moving focus.
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
-
-func tryMountPassiveCanvas(target ui.Element, canvasStyle s.Attr) (canvas ui.Element, ok bool) {
-	if !target.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	target.Children(func() {
-		canvas = ui.Box().
-			Style(canvasStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
-}
-
 func attachDisabledProbe(
 	host ui.Element,
 	withSignal bool,
@@ -300,8 +118,8 @@ func attachDisabledProbe(
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	p.disSentinel = mountDisabledSentinel(host)
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	p.disSentinel = paintutil.DisabledProbe(host)
+	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -394,7 +212,7 @@ func (p *disabledProbe) DisabledNow() bool {
 	if p.disabled {
 		return true
 	}
-	if !sentinelDisabledNow(p.host, p.disSentinel) {
+	if !paintutil.DisabledNow(p.host, p.disSentinel) {
 		return false
 	}
 	return p.ownDisabled == nil || !ui.Untrack(p.ownDisabled)

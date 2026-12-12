@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,7 @@ func menuGlyph(
 		}
 		tok := tokens.Get()
 		_, draw := menucore.ResolveGlyphHaloOpacity(
-			readBoolReader(highlighted),
+			readers.Flag(highlighted),
 			tok.Traits.SuppressShadows,
 			tok.Mode == theme.AppearanceDark,
 		)
@@ -47,7 +48,7 @@ func menuGlyph(
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
 						op, _ := menucore.ResolveGlyphHaloOpacity(
-							readBoolReader(highlighted),
+							readers.Flag(highlighted),
 							tok.Traits.SuppressShadows,
 							tok.Mode == theme.AppearanceDark,
 						)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 )
@@ -138,7 +139,7 @@ func (d *barChartDemo) options(index int, language string) chart.BarChartOptions
 func renderBarChart(index int, d *barChartDemo, compact bool) {
 	d.init()
 	language := ui.Current().Locale()
-	ui.Watch(func() barDemoKey { return d.fixtureKey(index, language) }, func(k, _ barDemoKey) {
+	readers.WatchSnapshot(func() barDemoKey { return d.fixtureKey(index, language) }, func(k, _ barDemoKey) {
 		if err := d.Chart.Replace(k.snapshot()); err != nil {
 			panic(err)
 		}

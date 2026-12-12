@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -140,22 +141,15 @@ func heatmapLevel(value float64, thresholds [3]float64) int {
 	return 4
 }
 
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
 func heatmapPalette(tok theme.Tokens, native *ui.Theme, accent s.Color) [5]s.Color {
 	if native == nil {
 		native = tok.Native
 	}
-	accent = resolveColor(native, accent)
+	accent = paintutil.Color(native, accent)
 	if !accent.IsSet() || accent.A == 0 {
-		accent = resolveColor(native, tok.Status.Success.Mark)
+		accent = paintutil.Color(native, tok.Status.Success.Mark)
 	}
-	base := resolveColor(native, tok.Surface.Subtle)
+	base := paintutil.Color(native, tok.Surface.Subtle)
 	weights := [4]float32{0.25, 0.50, 0.75, 1}
 	switch {
 	case tok.Traits.FlatRestingSurfaces:
@@ -207,7 +201,7 @@ func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(1), s.Height(1)).
+			Style(paintutil.AnchorStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -216,8 +210,7 @@ func mountScopeProbe(c *ui.Context, host ui.Element) *scopeProbe {
 	// Size publishes inherited availability after layout. The singular
 	// pose also answers input that arrives before the next layout.
 	probeBox.Children(func() {
-		p.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		p.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	p.disabledSize = p.sentinel.Size()
@@ -770,7 +763,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 	prevGap := initGap
 	waveInitialized := false
 
-	ui.Watch(func() waveDeps {
+	readers.WatchSnapshot(func() waveDeps {
 		owner := ctrl.currentState()
 		snap := ctrl.currentSnapshot()
 		tok := ctrl.tokens.Get()
@@ -907,7 +900,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		epoch     uint64
 	}
 	readoutWasShowing := false
-	ui.Watch(func() readoutWatchSnap {
+	readers.WatchSnapshot(func() readoutWatchSnap {
 		snap := ctrl.currentSnapshot()
 		avail := ctrl.readoutAvailable()
 		active := ctrl.activeReadoutDate(snap)
@@ -1559,15 +1552,15 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 
 			var fromCol, toCol s.Color
 			if idx < len(ctrl.from) && ctrl.snapshot == snap {
-				fromCol = resolveColor(pt, ctrl.from[idx])
-				toCol = resolveColor(pt, ctrl.to[idx])
+				fromCol = paintutil.Color(pt, ctrl.from[idx])
+				toCol = paintutil.Color(pt, ctrl.to[idx])
 			} else {
-				fromCol = resolveColor(pt, colors[level])
+				fromCol = paintutil.Color(pt, colors[level])
 				toCol = fromCol
 			}
 			fill := fromCol.Mix(toCol, progress)
 
-			base0 := resolveColor(pt, colors[0])
+			base0 := paintutil.Color(pt, colors[0])
 			highlight := ctrl.highlightSig.Peek()
 			dimmed := highlight != 0 && highlight != level+1
 			if dimmed {
@@ -1576,7 +1569,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 			if effDisabled {
 				fill = base0.Mix(fill, 0.4)
 			}
-			focusColor := resolveColor(pt, tok.Focus.Ring)
+			focusColor := paintutil.Color(pt, tok.Focus.Ring)
 			if pressed && !effDisabled {
 				fill = fill.Mix(focusColor, 0.4)
 			} else if hovered && !effDisabled {
@@ -1594,7 +1587,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 			selected := st != nil && st.Selected == date
 			oledZero := tok.Traits.StrokeElevation && level == 0
 			if oledZero && !selected {
-				outline := resolveColor(pt, tok.Border.Hairline)
+				outline := paintutil.Color(pt, tok.Border.Hairline)
 				if dimmed {
 					outline = base0.Mix(outline, 0.35)
 				}
@@ -1605,7 +1598,7 @@ func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[heatmapGeometr
 			}
 			if selected {
 				// Selection stays inside the cell; native keyboard focus owns the outer ring.
-				p.Border(r, resolveColor(pt, tok.Text.Primary), 1, radius)
+				p.Border(r, paintutil.Color(pt, tok.Text.Primary), 1, radius)
 			}
 			if progress < 1 && !effDisabled && !effReduced && paintutil.PaintActive(c, r, p.Visible()) {
 				ctrl.scheduleWaveFrame(p)

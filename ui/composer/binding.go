@@ -6,8 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -49,8 +50,8 @@ func observeAvailability(host ui.Element) *availability {
 	ui.OnCleanup(func() { a.alive = false })
 	var pending, latest bool
 	host.Children(func() {
-		a.probe = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).IgnoreInput(true).PassThrough(true).AccessHidden(true)
-		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).PassThrough(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
+		a.probe = ui.Box().Style(paintutil.WatchDisabledStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
+		ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
 			latest = p.Disabled()
 			if pending || latest == a.disabled.Peek() {
 				return
@@ -361,7 +362,7 @@ func composerContent(shell ui.Element, active *ui.Signal[*composerBinding], opts
 				tok                            *theme.Tokens
 				narrow, disabled, reduced, rtl bool
 			}
-			ui.DynamicOn(func() railKey {
+			mount.Keyed(func() railKey {
 				f := view()
 				return railKey{f.config, queueChanges.Get(), f.tok, f.narrow, f.o.Disabled, f.reduced, f.rtl}
 			}, func(k railKey) {

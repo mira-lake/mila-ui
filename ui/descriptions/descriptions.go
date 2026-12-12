@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -680,7 +681,7 @@ func buildValueColumn(
 
 	value.Children(func() {
 		if readContentKey != nil {
-			ui.DynamicOn(readContentKey, func(k contentSlotKey) {
+			mount.Keyed(readContentKey, func(k contentSlotKey) {
 				if k.hasContent {
 					if fn := peekContent(); fn != nil {
 						fn()

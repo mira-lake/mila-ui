@@ -1,7 +1,6 @@
 package actioncluster
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -14,7 +13,7 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 	c := ui.Current()
 	st := &ctrl.st
 	canvas := ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0)).
+		Style(paintutil.CanvasStyle).
 		IgnoreInput(true).
 		AccessHidden(true)
 	tr.canvas = canvas

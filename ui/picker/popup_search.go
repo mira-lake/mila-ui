@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -249,10 +251,10 @@ func selectPopupSearch(
 			}
 		})
 		st.probe = probe
-		st.dirReader = watchElementDirection(c, frame)
-		st.disReader = boolReaderFunc{
-			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
+		st.dirReader = mount.WatchDirection(c, frame)
+		st.disReader = readers.Pair[bool]{
+			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
+			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
 		st.tokens = newOptionVisuals(tokens, ro, st.disReader, snapMemo, st.multi)
 		st.anchorLay = overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), st.disReader)
@@ -315,10 +317,9 @@ func selectPopupSearch(
 		}
 
 		frame.Children(func() {
-			chipMode := ui.NewMemo(func() bool {
+			ui.DynamicOn(func() bool {
 				return st.multi && readRemovable()
-			})
-			ui.DynamicOn(chipMode.Get, func(removableChips bool) {
+			}, func(removableChips bool) {
 				if removableChips {
 					ui.Row().Style(s.Dynamic(func() s.Attr {
 						variant := ro.readVariant()
@@ -452,7 +453,7 @@ func selectPopupSearch(
 		})
 
 		if ro.placeDyn {
-			ui.DynamicOn(ro.readPlacement, func(pl SelectPlacement) {
+			mount.Keyed(ro.readPlacement, func(pl SelectPlacement) {
 				mountPopupSearchOverlay(st, pl)
 			})
 		} else {

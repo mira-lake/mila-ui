@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -618,7 +619,7 @@ func (f *readerFind) registerBlock(
 	entry.parserKind = b.Kind
 
 	overlayEl := ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0)).
+		Style(paintutil.CanvasStyle).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true)

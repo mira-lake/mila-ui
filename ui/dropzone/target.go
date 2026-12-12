@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,7 +60,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 	glowY := newTrackedAnimated(0.35, smoothSpring, v.pointerNormY.Get, glowReduced.Get)
 
 	initialized := false
-	ui.Watch(func() targetPaintKey {
+	readers.WatchSnapshot(func() targetPaintKey {
 		tok := v.tokReader.Get()
 		acc := v.accentRead()
 		rad := zoneRadius.Get()
@@ -94,7 +96,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 		if r.W <= 2 || r.H <= 2 {
 			return
 		}
-		tok := resolvePaintTokens(v.tokReader.Peek(), pt.Theme())
+		tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
 		dis := v.ownDisabled.Peek() || pt.Disabled()
 		dragging := !dis && v.dragging.Peek()
 		promptHover := !dis && v.promptHovered.Peek()
@@ -103,7 +105,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			dg = 0
 		}
 
-		accent := resolveColor(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
+		accent := paintutil.Color(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
 		edgeColor := tok.Border.Control
 		if promptHover {
 			edgeColor = tok.Border.Strong
@@ -111,7 +113,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 		if dis {
 			edgeColor = tok.Disabled.Border
 		}
-		edgeColor = resolveColor(pt.Theme(), edgeColor)
+		edgeColor = paintutil.Color(pt.Theme(), edgeColor)
 
 		rad := min(zoneRadius.Peek(), min(r.W, r.H)/2)
 		if dg > 0.01 {

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -98,8 +99,8 @@ type SlideConfirmOptions struct {
 // Passing a nil confirmed signal renders disabled safely.
 func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o SlideConfirmOptions) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := stringSource(label)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, _, _ := readers.String(label)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	busyPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -137,11 +138,11 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		}
 		return dis || readSig() == nil
 	}
-	readBusy := constFalse
+	readBusy := readers.False
 	if o.BusyFunc != nil {
 		readBusy = o.BusyFunc
 	} else if o.Busy {
-		readBusy = constTrue
+		readBusy = readers.True
 	}
 	readDone := func() bool {
 		sig := readSig()
@@ -160,12 +161,12 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 	readUnavailable := func() bool { return readDisabled() || readBusy() || readDone() }
 	locked := ui.NewMemo(readUnavailable)
 	track.Busy(readBusy).AccessDisabled(locked).IgnoreInput(locked)
-	rtlReader := watchElementRTL(c, track)
+	rtlReader := mount.WatchRTL(c, track)
 	inView := track.InView(ui.InViewOptions{})
 	attachSlideShield(track, locked, inView)
 	var rail ui.Element
 	track.Children(func() {
-		rail = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+		rail = ui.Box().Style(paintutil.CanvasStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 	})
 	initSig := ui.Untrack(readSig)
@@ -189,9 +190,9 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		return resolveSlidePalette(tok, tok.Native, readVariant(), readDisabled(), readDone() && !readBusy())
 	})
 	ctrl.glyph = ui.NewMemo(ctrl.icon)
-	ctrl.sched = mount.NewScheduler(track, mount.SchedulerOptions{Disabled: boolReaderFunc{
-		get:  readUnavailable,
-		peek: func() bool { return ui.Untrack(readUnavailable) },
+	ctrl.sched = mount.NewScheduler(track, mount.SchedulerOptions{Disabled: readers.Pair[bool]{
+		Read:   readUnavailable,
+		Sample: func() bool { return ui.Untrack(readUnavailable) },
 	}})
 	ui.OnCleanup(ctrl.stopSpin)
 	ctrl.attachInput()
@@ -219,7 +220,7 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 		visual, hover, armedBlend, nudge    float32
 		icon                                *ui.SVG
 	}
-	ui.Watch(func() slidePaintSnap {
+	readers.WatchSnapshot(func() slidePaintSnap {
 		snap := slidePaintSnap{
 			tok: ctrl.tokens.Get(), variant: readVariant(), done: readDone(), busy: readBusy(),
 			disabled: readDisabled(), reduced: reduced.Get(), rtl: rtlReader.Get(),

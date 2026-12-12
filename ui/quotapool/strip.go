@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,9 +24,9 @@ func (k railRowKey) String() string {
 func (r *rail) strip() {
 	o := r.o
 	scroll := r.state.Scroll()
-	align := option(o.AlignBottom, o.AlignBottomFunc)
-	size := option(o.PoolSize, o.PoolSizeFunc)
-	gap := option(o.Gap, o.GapFunc)
+	align := readers.Live(o.AlignBottom, o.AlignBottomFunc)
+	size := readers.Live(o.PoolSize, o.PoolSizeFunc)
+	gap := readers.Live(o.Gap, o.GapFunc)
 	viewport := r.root.Size()
 	// The scroll viewport knows the available space during the first layout.
 	// Waiting for a measured size would move the anchor under an open card.
@@ -78,7 +79,7 @@ func (r *rail) strip() {
 		return metrics{v.Height, scroll.Y(), scroll.MaxY(), len(r.data.Get().rows), false, align()}
 	})
 	var bottom metercore.BottomAlignState
-	ui.Watch(position.Get, func(m, prev metrics) {
+	readers.WatchSnapshot(position.Get, func(m, prev metrics) {
 		if m.horizontal != prev.horizontal || m.align != prev.align {
 			bottom = metercore.BottomAlignState{WasAtBottom: true}
 		}

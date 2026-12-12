@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -67,7 +69,7 @@ func (v *workspaceView) bindSpotlight() {
 		mode  workspaceSpotlightMode
 		force bool
 	}
-	ui.Watch(func() chord {
+	readers.WatchSnapshot(func() chord {
 		o := v.source.Get().o
 		if o.Disabled || !v.visible.Get() || c.WindowHidden().Get() {
 			return chord{}
@@ -108,7 +110,7 @@ func (v *workspaceView) bindSpotlight() {
 		mod   ui.Modifiers
 		count int
 	}
-	ui.DynamicOn(func() keys {
+	mount.Keyed(func() keys {
 		o := v.source.Get().o
 		m := v.model.Get()
 		if m == nil || !o.Jump.Enabled || !v.visible.Get() || c.WindowHidden().Get() || o.Disabled || o.OnSelectSession == nil {

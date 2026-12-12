@@ -9,9 +9,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -55,74 +56,6 @@ type Options struct {
 	OnChange         func(id string, checked bool)
 }
 
-type optionList struct {
-	static []Option
-	live   func() []Option
-}
-
-func listSource[V ui.ListValue[Option]](v V) optionList {
-	switch x := any(v).(type) {
-	case []Option:
-		return optionList{static: slices.Clone(x)}
-	case func() []Option:
-		return optionList{live: x}
-	case *ui.Signal[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	case *ui.Memo[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	case *ui.Async[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	}
-	return optionList{}
-}
-
-func isWritableBoolReader(r ui.Reader[bool]) bool {
-	sig, ok := r.(*ui.Signal[bool])
-	return ok && sig != nil
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (b boolReaderFunc) Get() bool { return b.get() }
-
-// Peek reads the boolean value without subscribing.
-func (b boolReaderFunc) Peek() bool { return b.peek() }
-
-type checkStateReaderFunc struct {
-	get  func() ui.CheckState
-	peek func() ui.CheckState
-}
-
-// Get reads the check state and tracks dependencies.
-func (r checkStateReaderFunc) Get() ui.CheckState { return r.get() }
-
-// Peek reads the check state without subscribing.
-func (r checkStateReaderFunc) Peek() ui.CheckState { return r.peek() }
-
 type cardTitleKey struct {
 	id    string
 	label string
@@ -140,14 +73,14 @@ var cardFaceAnim = ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut
 func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	hidden := c.WindowHidden()
 	active := c.WindowActive()
 
-	return mountCards(c, baseTokens, reduced, hidden, active, listSource(options), o)
+	return mountCards(c, baseTokens, reduced, hidden, active, readers.ListOf[Option](options), o)
 }
 
-func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hidden, active ui.Reader[bool], list optionList, o Options) ui.Element {
+func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hidden, active ui.Reader[bool], list readers.List[Option], o Options) ui.Element {
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
@@ -182,7 +115,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 	})
 
 	var optIndexMemo *ui.Memo[map[string]Option]
-	if readOpts := list.live; readOpts != nil {
+	if readOpts := list.Live; readOpts != nil {
 		optIndexMemo = ui.NewMemoFunc(func() map[string]Option {
 			list := readOpts()
 			idx := make(map[string]Option, len(list))
@@ -229,7 +162,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 
 		checkedBinding := initOpt.Checked
 		nilChecked := readers.IsNil(checkedBinding)
-		isWritable := isWritableBoolReader(checkedBinding)
+		isWritable := readers.Writable(checkedBinding)
 
 		readChecked := func() bool {
 			r := checkedBinding
@@ -264,7 +197,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 
 		isUnavailable := func() bool {
 			opt := readOpt()
-			return readGroupDisabled() || opt.Disabled || opt.DisabledReason != "" || !isWritableBoolReader(opt.Checked)
+			return readGroupDisabled() || opt.Disabled || opt.DisabledReason != "" || !readers.Writable(opt.Checked)
 		}
 		peekUnavailable := func() bool {
 			if releaseBlocked {
@@ -272,7 +205,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 				return true
 			}
 			opt := peekOpt()
-			if peekGroupDisabled() || opt.Disabled || opt.DisabledReason != "" || !isWritableBoolReader(opt.Checked) {
+			if peekGroupDisabled() || opt.Disabled || opt.DisabledReason != "" || !readers.Writable(opt.Checked) {
 				return true
 			}
 			if ui.Untrack(card.Focused) {
@@ -281,7 +214,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			return ancestorDisabled.Peek()
 		}
 
-		unavailableReader := boolReaderFunc{get: isUnavailable, peek: peekUnavailable}
+		unavailableReader := readers.Pair[bool]{Read: isUnavailable, Sample: peekUnavailable}
 		cardEffDisabled := ui.NewMemo(func() bool {
 			return isUnavailable() || groupEffDisabled.Get()
 		})
@@ -371,7 +304,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			inView   bool
 		}
 		motionInit := false
-		ui.Watch(func() cardMotionEnv {
+		readers.WatchSnapshot(func() cardMotionEnv {
 			return cardMotionEnv{
 				checked:  readChecked(),
 				disabled: cardEffDisabled.Get(),
@@ -388,11 +321,11 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
 			if !motionInit {
 				motionInit = true
-				snapAnimated(progressAnim, target)
+				paintutil.Snap(progressAnim, target)
 				return
 			}
 			if snap {
-				snapAnimated(progressAnim, target)
+				paintutil.Snap(progressAnim, target)
 				return
 			}
 			if progressAnim.Target() != target || progressAnim.Peek() != target {
@@ -453,14 +386,14 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			})
 		}
 
-		stateReader := checkStateReaderFunc{
-			get: func() ui.CheckState {
+		stateReader := readers.Pair[ui.CheckState]{
+			Read: func() ui.CheckState {
 				if readChecked() {
 					return ui.CheckOn
 				}
 				return ui.CheckOff
 			},
-			peek: func() ui.CheckState {
+			Sample: func() ui.CheckState {
 				if peekChecked() {
 					return ui.CheckOn
 				}
@@ -562,7 +495,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 					}
 
 					if dynamic {
-						ui.DynamicOn(func() cardTitleKey {
+						mount.Keyed(func() cardTitleKey {
 							opt := readOpt()
 							return cardTitleKey{id: opt.ID, label: opt.Label, icon: opt.Icon}
 						}, renderTitleRow)
@@ -673,11 +606,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 	group.Children(func() {
 		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
 		// ui.Themed(signal) updates without clobbering caller Draw/DrawOver.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !alive {
 				return
 			}
@@ -690,7 +619,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			}
 			base := baseTokens.Peek()
 			nt := p.Theme()
-			if resolvePaintTokens(base, nt) != base && nt != nil {
+			if paintutil.PaintTokens(base, nt) != base && nt != nil {
 				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 					cp := *nt
 					c.Post(func() {
@@ -708,7 +637,7 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 			}
 		})
 
-		if readOpts := list.live; readOpts != nil {
+		if readOpts := list.Live; readOpts != nil {
 			idsMemo := ui.NewMemoFunc(func() []string {
 				list := readOpts()
 				ids := make([]string, len(list))
@@ -721,23 +650,13 @@ func mountCards(c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced, hid
 				renderCard(Option{ID: id})
 			})
 		} else {
-			for _, opt := range list.static {
+			for _, opt := range list.Static {
 				renderCard(opt)
 			}
 		}
 	})
 
 	return group
-}
-
-func snapAnimated(x *ui.Animated, v float32) {
-	if x == nil {
-		return
-	}
-	if x.Peek() != v || !ui.Untrack(x.Settled) || x.Velocity() != 0 {
-		x.Jump(v)
-		x.Stop()
-	}
 }
 
 func details(values ...string) []string {

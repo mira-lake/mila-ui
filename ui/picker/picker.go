@@ -9,8 +9,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -224,23 +226,23 @@ type resolvedSelectOpts struct {
 func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
 	r := resolvedSelectOpts{
 		onChange: o.OnChange,
-		reduced:  combineReduce(o.ReduceMotion, o.ReduceMotionFunc),
+		reduced:  mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc),
 	}
-	r.readVariant, _, _ = variantOpt(o.Variant, o.VariantFunc)
-	r.readPlacement, r.placeDyn, _ = placementOpt(o.Placement, o.PlacementFunc)
-	r.readFlushLeading, _, _ = boolOpt(o.FlushLeading, o.FlushLeadingFunc)
-	r.readPopupWidth, _, _ = float32Opt(o.PopupWidth, o.PopupWidthFunc)
-	r.readPopupMaxHeight, _, _ = float32Opt(o.PopupMaxHeight, o.PopupMaxHeightFunc)
-	r.readPopupSearch, _, _ = boolOpt(o.PopupSearch, o.PopupSearchFunc)
-	r.readSearchPlaceholder, _, _ = stringOpt(o.SearchPlaceholder, o.SearchPlaceholderFunc)
-	r.readLabel, r.labelDyn, r.initLabel = stringOpt(o.Label, o.LabelFunc)
-	r.readPlaceholder, _, _ = stringOpt(o.Placeholder, o.PlaceholderFunc)
-	r.readQuery, r.queryDyn, _ = signalPtrOpt(o.Query, o.QueryFunc)
-	r.readClearable, _, _ = boolOpt(o.Clearable, o.ClearableFunc)
-	r.readDisabled, r.disabledDyn, r.initDisabled = boolOpt(o.Disabled, o.DisabledFunc)
-	r.readInvalid, _, _ = boolOpt(o.Invalid, o.InvalidFunc)
-	r.readLoading, _, _ = boolOpt(o.Loading, o.LoadingFunc)
-	r.readError, _, _ = stringOpt(o.Error, o.ErrorFunc)
+	r.readVariant, _, _ = readers.Initial(o.Variant, o.VariantFunc)
+	r.readPlacement, r.placeDyn, _ = readers.Initial(o.Placement, o.PlacementFunc)
+	r.readFlushLeading, _, _ = readers.InitialBool(o.FlushLeading, o.FlushLeadingFunc)
+	r.readPopupWidth, _, _ = readers.Initial(o.PopupWidth, o.PopupWidthFunc)
+	r.readPopupMaxHeight, _, _ = readers.Initial(o.PopupMaxHeight, o.PopupMaxHeightFunc)
+	r.readPopupSearch, _, _ = readers.InitialBool(o.PopupSearch, o.PopupSearchFunc)
+	r.readSearchPlaceholder, _, _ = readers.InitialString(o.SearchPlaceholder, o.SearchPlaceholderFunc)
+	r.readLabel, r.labelDyn, r.initLabel = readers.InitialString(o.Label, o.LabelFunc)
+	r.readPlaceholder, _, _ = readers.InitialString(o.Placeholder, o.PlaceholderFunc)
+	r.readQuery, r.queryDyn, _ = readers.Initial(o.Query, o.QueryFunc)
+	r.readClearable, _, _ = readers.InitialBool(o.Clearable, o.ClearableFunc)
+	r.readDisabled, r.disabledDyn, r.initDisabled = readers.InitialBool(o.Disabled, o.DisabledFunc)
+	r.readInvalid, _, _ = readers.InitialBool(o.Invalid, o.InvalidFunc)
+	r.readLoading, _, _ = readers.InitialBool(o.Loading, o.LoadingFunc)
+	r.readError, _, _ = readers.InitialString(o.Error, o.ErrorFunc)
 	r.readMissing, _ = mapOpt(o.MissingLabels, o.MissingLabelsFunc)
 	return r
 }
@@ -661,7 +663,7 @@ func mountSelectStatus(
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
 ) {
-	statusKind := ui.NewMemo(func() int {
+	ui.DynamicOn(func() int {
 		if ro.readLoading() {
 			return 1
 		}
@@ -669,8 +671,7 @@ func mountSelectStatus(
 			return 2
 		}
 		return 0
-	})
-	ui.DynamicOn(statusKind.Get, func(kind int) {
+	}, func(kind int) {
 		switch kind {
 		case 1:
 			ui.Row().
@@ -685,9 +686,9 @@ func mountSelectStatus(
 								Style(s.Size(s.Px(size), s.Px(size)), s.NoShrink(true)).
 								AccessHidden(true).
 								Draw(func(p *ui.Painter, r ui.Rect) {
-									tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-									ink := resolveColor(p.Theme(), tok.Text.Muted)
-									track := resolveColor(p.Theme(), tok.Border.Hairline)
+									tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+									ink := paintutil.Color(p.Theme(), tok.Text.Muted)
+									track := paintutil.Color(p.Theme(), tok.Border.Hairline)
 									spinnerpaint.PaintArc(p, r, ink, track, -math.Pi/2)
 								})
 							return
@@ -809,16 +810,16 @@ func mountMatchText(
 }
 
 func selectRowSupportingInk(tok theme.Tokens, fill s.Color) s.Color {
-	overlayCol := resolveColor(tok.Native, tok.Surface.Overlay)
-	canvasCol := resolveColor(tok.Native, tok.Surface.Canvas)
-	fillCol := resolveColor(tok.Native, fill)
+	overlayCol := paintutil.Color(tok.Native, tok.Surface.Overlay)
+	canvasCol := paintutil.Color(tok.Native, tok.Surface.Canvas)
+	fillCol := paintutil.Color(tok.Native, fill)
 	host := theme.Composite(overlayCol, theme.ContrastPole(canvasCol))
 	bg := theme.Composite(fillCol, host)
 	return paintutil.FitInk(
-		resolveColor(tok.Native, tok.Text.Secondary),
+		paintutil.Color(tok.Native, tok.Text.Secondary),
 		bg,
 		theme.ContrastNormalText,
-		resolveColor(tok.Native, tok.Selection.Text),
+		paintutil.Color(tok.Native, tok.Selection.Text),
 	)
 }
 
@@ -910,7 +911,7 @@ func styleSelectOptionRow(
 			mountSelectionMark(visuals, readSelected, readHighlighted, func() bool { return readChoice().Disabled })
 		}
 
-		iconKind := ui.NewMemo(func() int {
+		ui.DynamicOn(func() int {
 			if readChoice().Icon != nil {
 				return 1
 			}
@@ -918,8 +919,7 @@ func styleSelectOptionRow(
 				return 2
 			}
 			return 0
-		})
-		ui.DynamicOn(iconKind.Get, func(k int) {
+		}, func(k int) {
 			switch k {
 			case 1:
 				ui.Icon(func() *ui.SVG { return readChoice().Icon }).

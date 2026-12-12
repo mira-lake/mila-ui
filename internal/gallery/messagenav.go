@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
@@ -176,7 +177,7 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 		moving, history bool
 	}
 	size := viewport.Size()
-	ui.Watch(func() position {
+	readers.WatchSnapshot(func() position {
 		return position{d.scroll.Y(), d.scroll.MaxY(), size.Get(), d.scroll.Scrolling(), includeHistory()}
 	}, func(p, prev position) {
 		if p.size.Height <= 0 {

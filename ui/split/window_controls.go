@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,10 +59,10 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 	tokens := probe.tokens()
 
 	widthMemo := ui.NewMemo(func() float32 {
-		return splitcore.WindowCaptionWidth(readFloat32(o.ButtonWidth, o.ButtonWidthFunc))
+		return splitcore.WindowCaptionWidth(readers.Resolve(o.ButtonWidth, o.ButtonWidthFunc))
 	})
 	maxMemo := ui.NewMemo(func() bool {
-		return readBool(o.Maximized, o.MaximizedFunc)
+		return readers.Resolve(o.Maximized, o.MaximizedFunc)
 	})
 
 	minLabelMemo := ui.NewMemo(func() string {
@@ -90,13 +91,13 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 	})
 
 	minDisabled := ui.NewMemo(func() bool {
-		return readBool(o.MinimizeDisabled, o.MinimizeDisabledFunc) || o.OnMinimize == nil
+		return readers.Resolve(o.MinimizeDisabled, o.MinimizeDisabledFunc) || o.OnMinimize == nil
 	})
 	maxDisabled := ui.NewMemo(func() bool {
-		return readBool(o.MaximizeDisabled, o.MaximizeDisabledFunc) || o.OnToggleMaximize == nil
+		return readers.Resolve(o.MaximizeDisabled, o.MaximizeDisabledFunc) || o.OnToggleMaximize == nil
 	})
 	closeDisabled := ui.NewMemo(func() bool {
-		return readBool(o.CloseDisabled, o.CloseDisabledFunc) || o.OnClose == nil
+		return readers.Resolve(o.CloseDisabled, o.CloseDisabledFunc) || o.OnClose == nil
 	})
 
 	return row.Children(func() {
@@ -190,7 +191,7 @@ func bindCaptionInput(btn ui.Element, hidePress *ui.Signal[bool], disabled ui.Re
 	var probe ui.Element
 	btn.Children(func() {
 		probe = ui.Box().
-			Style(probeOverlayStyle, s.Disabled(s.Skew(45, 45))).
+			Style(paintutil.AnchorStyle, s.Disabled(s.Skew(45, 45))).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 

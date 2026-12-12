@@ -292,10 +292,9 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				}))
 
 				listBox.Children(func() {
-					showStatus := ui.NewMemo(func() bool {
+					ui.DynamicOn(func() bool {
 						return st.ro.readLoading() || st.ro.readError() != ""
-					})
-					ui.DynamicOn(showStatus.Get, func(hasStatus bool) {
+					}, func(hasStatus bool) {
 						if hasStatus {
 							mountSelectStatus(c, st.ro, st.tokens)
 							return

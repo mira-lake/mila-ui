@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tablecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -118,49 +120,10 @@ type ValueBarOptionsValue interface {
 		*ui.Async[ValueBarOptions]
 }
 
-func valueBarOptionsSource[V ValueBarOptionsValue](v V) (read func() ValueBarOptions, dynamic bool, initial ValueBarOptions) {
-	switch x := any(v).(type) {
-	case ValueBarOptions:
-		return func() ValueBarOptions { return x }, false, x
-	case func() ValueBarOptions:
-		if x == nil {
-			return func() ValueBarOptions { return ValueBarOptions{} }, false, ValueBarOptions{}
-		}
-		m := ui.NewMemoFunc(x, nil)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[ValueBarOptions]:
-		if x == nil {
-			return func() ValueBarOptions { return ValueBarOptions{} }, false, ValueBarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[ValueBarOptions]:
-		if x == nil {
-			return func() ValueBarOptions { return ValueBarOptions{} }, false, ValueBarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[ValueBarOptions]:
-		if x == nil {
-			return func() ValueBarOptions { return ValueBarOptions{} }, false, ValueBarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() ValueBarOptions { return ValueBarOptions{} }, false, ValueBarOptions{}
-	}
-}
-
 const valueBarUpdateDuration = 260 * time.Millisecond
 
 var (
 	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: tablecore.ValueBarEase}
-	valueBarCanvasBase = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
-	)
-	valueBarTextOverlayBase = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-	)
 )
 
 // ValueBarScale returns the largest finite nonnegative value across n rows for
@@ -185,7 +148,7 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // on the returned root element are never overwritten.
 func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := valueBarOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.Source[ValueBarOptions](o)
 
 	clock, shared := activeTableEntranceClock(c)
 	if clock == nil {
@@ -208,7 +171,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 		s.Gap(4),
 	)
 
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	paintutil.RepaintOnWindowState(root)
 
 	resolvePlan := func(opts ValueBarOptions, rtl bool) tablecore.ValueBarPlan {
@@ -432,7 +395,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 	root.Children(func() {
 		// Passive background bar canvas (never clobbers root.Draw / root.DrawOver).
 		barCanvas = ui.Box().
-			Style(valueBarCanvasBase).
+			Style(paintutil.UnderlayStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -465,8 +428,8 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 				}
 			}
 			entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-			fill := resolveColor(p.Theme(), valueBarColors(*tok, curOpts.Tone))
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+			fill := paintutil.Color(p.Theme(), valueBarColors(*tok, curOpts.Tone))
 
 			if bar, ok := tablecore.ResolveValueBarRect(
 				tablecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H},
@@ -558,7 +521,7 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 
 				// Pure-paint intermediate count-up text overlay (Made==0, Measured==0).
 				textOverlay = ui.Box().
-					Style(valueBarTextOverlayBase).
+					Style(paintutil.CanvasStyle).
 					PassThrough(true).
 					IgnoreInput(true).
 					AccessHidden(true).
@@ -600,11 +563,11 @@ func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
 						})
 					}
 
-					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-					valCol := resolveColor(p.Theme(), tok.Text.Primary)
+					tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+					valCol := paintutil.Color(p.Theme(), tok.Text.Primary)
 					weight := s.Medium
 					if curPlan.IsZero {
-						valCol = resolveColor(p.Theme(), tok.Text.Secondary)
+						valCol = paintutil.Color(p.Theme(), tok.Text.Secondary)
 						weight = s.Regular
 					}
 					attrs := s.Of(

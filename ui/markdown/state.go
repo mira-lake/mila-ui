@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -284,14 +285,14 @@ func (st *State) clearPendingAnchor() {
 
 func (st *State) resolvedThemeSignal() *ui.Signal[*ui.Theme] {
 	if st.resolvedThemeSig == nil {
-		st.resolvedThemeSig = ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr)
+		st.resolvedThemeSig = ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme)
 	}
 	return st.resolvedThemeSig
 }
 
 func (st *State) setResolvedTheme(t *ui.Theme) {
 	sig := st.resolvedThemeSignal()
-	if !sameThemePtr(sig.Peek(), t) {
+	if !paintutil.SameTheme(sig.Peek(), t) {
 		sig.Set(t)
 	}
 }

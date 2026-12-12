@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -709,11 +710,11 @@ func attachDragWellPaint(st *tabsState, list ui.Element) {
 		if !spec.Show {
 			return
 		}
-		tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
-		accent := resolveColor(p.Theme(), ui.Untrack(st.readAccent))
-		mark := resolveColor(p.Theme(), tabMark(*tok, accent))
-		fill := resolveColor(p.Theme(), tok.Surface.Inset)
-		rim := resolveColor(p.Theme(), tok.Border.Subtle)
+		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
+		accent := paintutil.Color(p.Theme(), ui.Untrack(st.readAccent))
+		mark := paintutil.Color(p.Theme(), tabMark(*tok, accent))
+		fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
+		rim := paintutil.Color(p.Theme(), tok.Border.Subtle)
 		wellRadius := theme.NestedRadius(tok.Radius.Control, 1)
 		well := fromCoreRect(spec.Well)
 		p.Fill(well, fill, wellRadius)

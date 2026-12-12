@@ -8,6 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -79,7 +82,7 @@ func (k stepKey) String() string {
 
 type stepperEnv struct {
 	c                 *ui.Context
-	probe             *hostProbe
+	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
 	snap              *ui.Memo[stepSnapshot]
 	keys              *ui.Memo[[]stepKey]
@@ -101,15 +104,15 @@ type stepperEnv struct {
 // stale-result or authorization checks with the host.
 func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 	c := ui.Current()
-	readItems, _ := listSource(items)
-	readLabel, _ := optString(o.Label, o.LabelFunc)
-	readCurrentID, _ := optString(o.CurrentID, o.CurrentIDFunc)
-	readStyle, _ := optStyle(o.Style, o.StyleFunc)
-	readVertical, _ := optBool(o.Vertical, o.VerticalFunc)
-	readBelow, _ := optBool(o.LabelsBelow, o.LabelsBelowFunc)
-	readDisabled, disDyn := optBool(o.Disabled, o.DisabledFunc)
-	readOnSelect, _ := optSelectFn(o.OnSelect, o.OnSelectFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readItems := readers.ListOf[StepItem](items).Snapshot()
+	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
+	readCurrentID, _ := readers.Option(o.CurrentID, o.CurrentIDFunc)
+	readStyle, _ := readers.Option(o.Style, o.StyleFunc)
+	readVertical, _ := readers.Option(o.Vertical, o.VerticalFunc)
+	readBelow, _ := readers.Option(o.LabelsBelow, o.LabelsBelowFunc)
+	readDisabled, disDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readOnSelect, _ := readers.Replace(o.OnSelect, o.OnSelectFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	snapMemo := ui.NewMemoFunc(func() stepSnapshot {
 		return buildStepSnapshot(readItems())
@@ -151,14 +154,14 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 		return rootSize.Get().Width
 	})
 
-	probe := attachHostProbe(root, readDisabled)
+	probe := paintutil.ObserveHost(root)
 	tokens := probe.Tokens()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	markerReduced := ui.NewMemo(func() bool {
 		return reduced.Get() ||
 			readDisabled() ||
-			probe.AncestorDisabled().Get() ||
+			probe.Get() ||
 			winHidden.Get() ||
 			!winActive.Get()
 	})
@@ -182,7 +185,7 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 		hostWidth:         hostWidthMemo,
 	}
 
-	modeMemo := ui.NewMemo(func() stepperLayoutMode {
+	readMode := func() stepperLayoutMode {
 		if len(snapMemo.Get().items) == 0 {
 			return layoutEmpty
 		}
@@ -193,7 +196,7 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 			return layoutHorizontalBelow
 		}
 		return layoutHorizontalInline
-	})
+	}
 
 	root.Children(func() {
 		body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -203,7 +206,7 @@ func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element {
 			body.Disabled(true)
 		}
 		body.Children(func() {
-			ui.DynamicOn(modeMemo.Get, func(mode stepperLayoutMode) {
+			mount.Keyed(readMode, func(mode stepperLayoutMode) {
 				switch mode {
 				case layoutEmpty:
 					ui.Text(func() string {
@@ -467,9 +470,9 @@ func stepHeader(env *stepperEnv, entryMemo *ui.Memo[stepEntry], titleMemo, state
 }
 
 func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry]) {
-	dotModeMemo := ui.NewMemo(func() bool {
+	readDotMode := func() bool {
 		return env.readStyle() == StepperDots && entryMemo.Get().item.State != status.StatusRunning
-	})
+	}
 
 	ui.Box().Style(
 		s.Width(stepperMarkerSize),
@@ -478,7 +481,7 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[stepEntry]) {
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	).AccessHidden(true).Children(func() {
-		ui.DynamicOn(dotModeMemo.Get, func(isDot bool) {
+		ui.DynamicOn(readDotMode, func(isDot bool) {
 			if isDot {
 				ui.Box().Style(
 					s.Width(10),

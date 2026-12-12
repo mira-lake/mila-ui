@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -93,7 +95,11 @@ type itemStructureKey struct {
 // Long labels wrap within items; natural-width horizontal tracks can wrap.
 func Segmented[T ~string, V ui.ListValue[SegmentOption]](selected ui.Reader[T], options V, o Options) ui.Element {
 	c := ui.Current()
-	readOptions, _ := optionListVal(options)
+	list := readers.ListOf[SegmentOption](options)
+	readOptions := list.Getter()
+	if list.Live != nil {
+		readOptions = func() []SegmentOption { return slices.Clone(list.Live()) }
+	}
 	return mountSegmented(c, selected, readOptions, o)
 }
 
@@ -103,29 +109,29 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 	selectedSig, _ := selected.(*ui.Signal[T])
 	writable := selectedSig != nil
 
-	readSelectedID, peekSelectedID := constEmptyString, constEmptyString
+	readSelectedID, peekSelectedID := readers.Empty, readers.Empty
 	if !readers.IsNil(selected) {
 		readSelectedID = func() string { return string(selected.Get()) }
 		peekSelectedID = func() string { return string(selected.Peek()) }
 	}
 
-	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
-	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
-	readBlock, _, _ := boolOpt(o.Block, o.BlockFunc)
-	readVertical, verticalDyn, initVertical := boolOpt(o.Vertical, o.VerticalFunc)
-	readRound, _, _ := boolOpt(o.Round, o.RoundFunc)
-	readIconOnly, _, _ := boolOpt(o.IconOnly, o.IconOnlyFunc)
-	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn, initLabel := readers.Initial(o.Label, o.LabelFunc)
+	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
+	readBlock, _, _ := readers.InitialBool(o.Block, o.BlockFunc)
+	readVertical, verticalDyn, initVertical := readers.InitialBool(o.Vertical, o.VerticalFunc)
+	readRound, _, _ := readers.InitialBool(o.Round, o.RoundFunc)
+	readIconOnly, _, _ := readers.InitialBool(o.IconOnly, o.IconOnlyFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var optGen uint64
 	optTable := ui.NewMemoFunc(func() optionLookup {
-		raw := readOptions()
+		list := readOptions()
 		optGen++
-		if len(raw) == 0 {
+		if len(list) == 0 {
 			return optionLookup{gen: optGen}
 		}
-		list := slices.Clone(raw)
+
 		byID := make(map[string]int, len(list))
 		order := make([]string, 0, len(list))
 		for i, opt := range list {
@@ -164,7 +170,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		group.Disabled(true)
 	}
 
-	dirReader := watchElementDirection(c, group)
+	dirReader := mount.WatchDirection(c, group)
 	inView := group.InView(ui.InViewOptions{})
 
 	innerRadiusFor := func(tok *theme.Tokens, sz theme.ControlSize, round bool) float32 {
@@ -224,7 +230,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 			round bool
 		}
 		initialized := false
-		ui.Watch(func() borderKey {
+		readers.WatchSnapshot(func() borderKey {
 			return borderKey{tok: tokens.Get(), size: readSize(), round: readRound()}
 		}, func(_, _ borderKey) {
 			if initialized && borderOverlay.Valid() {
@@ -425,7 +431,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 
 	group.Children(func() {
 		thumbCanvas := ui.Box().
-			Style(thumbCanvasStyle).
+			Style(paintutil.UnderlayStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -433,7 +439,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		motionState.canvas = thumbCanvas
 
 		thumbCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			sz := ui.Untrack(readSize)
 			round := ui.Untrack(readRound)
 			radius := innerRadiusFor(tok, sz, round)
@@ -463,7 +469,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 
 		choices.Children(func() {
 			ui.For(optionOrder, func(id string) string { return id }, func(id string) {
-				structKey := ui.NewMemo(func() itemStructureKey {
+				mount.Keyed(func() itemStructureKey {
 					opt, _, ok := optTable.Get().lookup(id)
 					if !ok {
 						return itemStructureKey{}
@@ -472,9 +478,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 						return itemStructureKey{}
 					}
 					return itemStructureKey{hasMenu: true, menuOpen: opt.MenuOpen, menuSize: readSize()}
-				})
-
-				ui.DynamicOn(structKey.Get, func(sk itemStructureKey) {
+				}, func(sk itemStructureKey) {
 					readOpt := func() SegmentOption {
 						opt, _, _ := optTable.Get().lookup(id)
 						return opt
@@ -573,7 +577,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		settled    bool
 	}
 	animInit := false
-	ui.Watch(func() animPose {
+	readers.WatchSnapshot(func() animPose {
 		return animPose{
 			x:       motionState.animX.Get(),
 			y:       motionState.animY.Get(),
@@ -609,7 +613,7 @@ func mountSegmented[T ~string](c *ui.Context, selected ui.Reader[T], readOptions
 		optGen uint64
 	}
 	watchInit := false
-	ui.Watch(func() thumbWatchKey {
+	readers.WatchSnapshot(func() thumbWatchKey {
 		return thumbWatchKey{
 			selID:  readSelectedID(),
 			still:  stillReader.Get(),
@@ -731,19 +735,19 @@ func renderSegmentedPlainOption[T ~string](
 	innerRadiusFor func(*theme.Tokens, theme.ControlSize, bool) float32,
 	onChange func(string),
 ) ui.Element {
-	var guard *releaseGuard
-	unavailable := funcBoolReader(func() bool {
+	var guard *mount.ReleaseGuard
+	unavailable := readers.Func[bool](func() bool {
 		if !writable || readDisabled() || readOpt().Disabled {
 			return true
 		}
-		if guard != nil && guard.consumeBlocked() {
+		if guard != nil && guard.ConsumeBlocked() {
 			return true
 		}
 		return false
 	})
 
 	item := choiceinput.Radio(selected, T(id), unavailable)
-	guard = attachReleaseGuard(item, func() bool {
+	guard = mount.GuardRelease(item, func() bool {
 		return !writable || ui.Untrack(readDisabled) || ui.Untrack(readOpt).Disabled || groupProbe.DisabledPeek()
 	})
 
@@ -774,9 +778,9 @@ func renderSegmentedPlainOption[T ~string](
 
 	// Passive OLED hover/press underline overlay (only draws when StrokeElevation is active).
 	var hovered, pressed bool
-	if underlineCanvas, ok := tryMountPassiveCanvas(item, passiveOverlayStyle); ok {
+	if underlineCanvas, ok := paintutil.PassiveCanvas(item, passiveOverlayStyle); ok {
 		underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			if !tok.Traits.StrokeElevation || p.Disabled() || (!hovered && !pressed) {
 				return
 			}
@@ -931,22 +935,22 @@ func renderSegmentedMenuOption[T ~string](
 		Disabled(optDisabledReader).
 		DimDisabled(false)
 
-	var guard *releaseGuard
+	var guard *mount.ReleaseGuard
 	var suppressNextRadioOpen bool
 
 	slot.Children(func() {
-		unavailable := funcBoolReader(func() bool {
+		unavailable := readers.Func[bool](func() bool {
 			if !writable || optDisabledReader.Get() {
 				return true
 			}
-			if guard != nil && guard.consumeBlocked() {
+			if guard != nil && guard.ConsumeBlocked() {
 				return true
 			}
 			return false
 		})
 
 		radio = choiceinput.Radio(selected, T(id), unavailable)
-		guard = attachReleaseGuard(radio, func() bool {
+		guard = mount.GuardRelease(radio, func() bool {
 			return !writable || optDisabledReader.Peek() || groupProbe.DisabledPeek()
 		})
 
@@ -1151,9 +1155,9 @@ func renderSegmentedMenuOption[T ~string](
 
 	// Passive OLED hover/press underline on the unified capsule slot.
 	var slotHovered bool
-	if underlineCanvas, ok := tryMountPassiveCanvas(slot, passiveOverlayStyle); ok {
+	if underlineCanvas, ok := paintutil.PassiveCanvas(slot, passiveOverlayStyle); ok {
 		underlineCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			if !tok.Traits.StrokeElevation || p.Disabled() || !slotHovered {
 				return
 			}

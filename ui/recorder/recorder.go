@@ -8,6 +8,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -165,7 +168,7 @@ var recorderExpandAnim = ui.Animation{
 // System or explicit reduced motion removes expansion, smoothing and shimmer.
 func Recorder[V OptionsValue](o V) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := optionsSource(o)
+	readOpts, optsDyn, initOpts := readers.Source[Options](o)
 	if !optsDyn {
 		if initOpts.Expansion == InPlace {
 			return inPlaceRecorder(c, readOpts, false, initOpts, false)
@@ -227,7 +230,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	winSize := c.Size()
-	reduced := combineReduce(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 
 	var m recorderMotion
 	var scopeSlot, anchorSlot, cancelSlot handlepool.Slot
@@ -565,7 +568,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 
 	// Mirror expandAnim settlement into showStripSig and exit snapshot cleanup
 	// via ui.Watch (never reading Settled() inside Draw).
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		amt     float32
 		settled bool
 	} {
@@ -699,15 +702,15 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			layout, pl, met, amt, sliding := readLayout()
 			span := recordercore.StripSpan(met.Slot, pl.extent, amt)
 
-			fill := resolveColor(tok.Native, tok.Surface.Base)
-			edge := resolveColor(tok.Native, tok.Border.Subtle)
+			fill := paintutil.Color(tok.Native, tok.Surface.Base)
+			edge := paintutil.Color(tok.Native, tok.Border.Subtle)
 			if o.Appearance == Soft {
-				fill, edge = resolveColor(tok.Native, tok.Surface.Subtle), s.Transparent
+				fill, edge = paintutil.Color(tok.Native, tok.Surface.Subtle), s.Transparent
 				if tok.Traits.StrokeElevation {
-					edge = resolveColor(tok.Native, tok.Border.Subtle)
+					edge = paintutil.Color(tok.Native, tok.Border.Subtle)
 				}
 			}
-			fill = fill.Mix(resolveColor(tok.Native, tok.Surface.Raised), amt)
+			fill = fill.Mix(paintutil.Color(tok.Native, tok.Surface.Raised), amt)
 			if o.Appearance == Quiet {
 				if layout.QuietReveal <= 0 {
 					fill, edge = s.Transparent, s.Transparent
@@ -716,7 +719,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 				}
 			}
 			shadow := tok.Shadow.Subtle
-			shadow.Color = resolveColor(tok.Native, shadow.Color).Alpha(amt)
+			shadow.Color = paintutil.Color(tok.Native, shadow.Color).Alpha(amt)
 
 			op := float32(1)
 			if pl.hideUnmeasured {

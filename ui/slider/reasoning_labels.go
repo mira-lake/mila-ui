@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type reasoningLabelStyle struct {
@@ -134,7 +135,7 @@ func mountReasoningLabels(
 					var btn ui.Element
 					btn = ui.ButtonBase().
 						OnClick(func() {
-							if !ui.Untrack(readDis) && !probe.DisabledNow() && !sentinelDisabledNow(btn, btnSentinel) {
+							if !ui.Untrack(readDis) && !probe.DisabledNow() && !paintutil.DisabledNow(btn, btnSentinel) {
 								selectID(lvl.ID)
 							}
 						}).
@@ -161,13 +162,8 @@ func mountReasoningLabels(
 					if lvl.Label != "" && lvl.Label != displayText {
 						btn.Tooltip(lvl.Label)
 					}
+					btnSentinel = paintutil.DisabledProbe(btn)
 					btn.Children(func() {
-						btnSentinel = ui.Box().
-							Style(disabledSentinelStyle).
-							PassThrough(true).
-							IgnoreInput(true).
-							AccessHidden(true).
-							DimDisabled(false)
 						ui.Text(displayText).AccessHidden(true).Style(
 							s.FontSize(labelFont),
 							s.SingleLine(true),

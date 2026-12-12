@@ -6,6 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -83,13 +86,13 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	winHidden := c.WindowHidden()
 	probe := attachHostProbe(owner, true)
 	tokens := probe.Tokens()
-	dirReader := watchElementDirection(c, owner)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	dirReader := mount.WatchDirection(c, owner)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	readTitle, titleDyn, initTitle := stringOpt(o.Title, o.TitleFunc)
-	readDesc, descDyn, initDesc := stringOpt(o.Description, o.DescriptionFunc)
-	readWidth, _, _ := float32Opt(o.Width, o.WidthFunc)
-	readDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
+	readDesc, descDyn, initDesc := readers.InitialString(o.Description, o.DescriptionFunc)
+	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 	disReader := combinedDisabledReader{readSync: readDisabled, probe: probe}
 
 	readSide := func() DrawerSide { return o.Side }
@@ -150,7 +153,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	}
 
 	initialized := false
-	ui.Watch(func() drawerEnv {
+	readers.WatchSnapshot(func() drawerEnv {
 		sig := readOpenSig()
 		op := sig != nil && sig.Get()
 		red := reduced.Get()
@@ -177,34 +180,34 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		if next.sig != lastSig {
 			lastSig = next.sig
 			if next.sig == nil || !next.open || next.ownerDis {
-				snapAnimated(anim, 0)
+				paintutil.Snap(anim, 0)
 				setPresent(false)
 				return
 			}
 			setPresent(true)
 			if next.immediate {
-				snapAnimated(anim, 1)
+				paintutil.Snap(anim, 1)
 			} else {
-				snapAnimated(anim, 0)
+				paintutil.Snap(anim, 0)
 				anim.Animate(1, drawerSpring)
 			}
 			return
 		}
 
 		if next.sig == nil {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}
 		if next.ownerDis {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}
 		if next.open {
 			setPresent(true)
 			if next.immediate {
-				snapAnimated(anim, 1)
+				paintutil.Snap(anim, 1)
 			} else if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
 				anim.Animate(1, drawerSpring)
 			}
@@ -212,11 +215,11 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		}
 		// Closing.
 		if !present.Peek() {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			return
 		}
 		if next.immediate || (anim.Peek() == 0 && anim.Velocity() == 0) {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}
@@ -244,7 +247,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		ownerDis := disReader.Peek()
 		if ownerDis {
 			// Temporary hide when host is disabled: preserve host open and fire 0 OnDismiss.
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}
@@ -269,21 +272,21 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 			lastSig = curSig
 		}
 		if curDis {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}
 		if wantOpen {
 			setPresent(true)
 			if curImm {
-				snapAnimated(anim, 1)
+				paintutil.Snap(anim, 1)
 			} else if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
 				anim.Animate(1, drawerSpring)
 			}
 			return
 		}
 		if curImm {
-			snapAnimated(anim, 0)
+			paintutil.Snap(anim, 0)
 			setPresent(false)
 			return
 		}

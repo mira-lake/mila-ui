@@ -3,6 +3,7 @@ package picker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
@@ -81,7 +82,7 @@ func (ed *swappableQueryEditor) ComposingNow() bool {
 // ComposingReader returns the live composition flag.
 func (ed *swappableQueryEditor) ComposingReader() ui.Reader[bool] {
 	if ed == nil || ed.preedit == nil {
-		return boolReaderFunc{get: constFalse, peek: constFalse}
+		return readers.Pair[bool]{Read: readers.False, Sample: readers.False}
 	}
 	return ed.preedit.MarkedReader()
 }

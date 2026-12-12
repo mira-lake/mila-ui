@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -56,7 +57,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 			return
 		}
 		r.H = max(0, y+beforeHeading)
-		tok := resolvePaintTokens(rt.tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(rt.tokens.Peek(), p.Theme())
 		bg, edge := tok.RestingSurface(tok.Surface.Inset), tok.Border.Subtle
 		if tok.Traits.FlatRestingSurfaces {
 			edge = tok.Border.Base

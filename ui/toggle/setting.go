@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -44,12 +46,12 @@ func switchRow(
 	retainText func() bool,
 	cardBorderOverride func(*theme.Tokens) s.Color,
 ) (ui.Element, ui.Element) {
-	readTitle, titleDyn := optString(o.Title, o.TitleFunc)
-	readDesc, _ := optString(o.Description, o.DescriptionFunc)
-	readErr, _ := optString(o.Error, o.ErrorFunc)
-	readIcon, _ := optSVG(o.Icon, o.IconFunc)
-	readCard, _ := optBool(o.Card, o.CardFunc)
-	readSwitchInvalid, _ := optBool(o.Switch.Invalid, o.Switch.InvalidFunc)
+	readTitle, titleDyn := readers.Option(o.Title, o.TitleFunc)
+	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
+	readErr, _ := readers.Option(o.Error, o.ErrorFunc)
+	readIcon, _ := readers.Option(o.Icon, o.IconFunc)
+	readCard, _ := readers.Option(o.Card, o.CardFunc)
+	readSwitchInvalid, _ := readers.Option(o.Switch.Invalid, o.Switch.InvalidFunc)
 
 	readInvalid := func() bool {
 		return readSwitchInvalid() || readErr() != ""
@@ -248,13 +250,13 @@ type AutoSaveSwitchOptions struct {
 // Close on disposal.
 func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element {
 	c := ui.Current()
-	readTitle, titleDyn := optString(o.Title, o.TitleFunc)
-	readDesc, _ := optString(o.Description, o.DescriptionFunc)
-	readCard, _ := optBool(o.Card, o.CardFunc)
-	readDisOpt, _ := optBool(o.Disabled, o.DisabledFunc)
-	readReduceOpt, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnSave := optSaveFn(o.OnSave, o.OnSaveFunc)
-	readOnCheck := optCheckFn(o.OnCheck, o.OnCheckFunc)
+	readTitle, titleDyn := readers.Option(o.Title, o.TitleFunc)
+	readDesc, _ := readers.Option(o.Description, o.DescriptionFunc)
+	readCard, _ := readers.Option(o.Card, o.CardFunc)
+	readDisOpt, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	readReduceOpt, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
+	readOnSave := readers.Replacement(o.OnSave, o.OnSaveFunc)
+	readOnCheck := readers.Replacement(o.OnCheck, o.OnCheckFunc)
 
 	localRev := ui.NewSignal(uint64(0)).OwnedWrite()
 	bumpLocal := func() {
@@ -292,7 +294,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 	} else if o.Title != "" {
 		root.Label(o.Title)
 	}
-	rootProbe := attachHostProbe(root, nil)
+	rootProbe := paintutil.ObserveHost(root)
 	tokens := rootProbe.Tokens()
 
 	// Maintain one per-field *ui.Signal[bool] so swapping FieldFunc rotates
@@ -389,7 +391,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 		if expected != nil && f != expected {
 			return
 		}
-		if rootProbe.SyncDisabled() || peekDisabled(f) || onSave == nil || !f.Known || f.State == status.Saving || f.State == status.SaveUnknown {
+		if rootProbe.IsDisabledSync() || peekDisabled(f) || onSave == nil || !f.Known || f.State == status.Saving || f.State == status.SaveUnknown {
 			return
 		}
 		if requireRetryState && f.State != status.SaveFailed && f.State != status.Unsaved {
@@ -443,7 +445,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			})
 			retainText := ui.NewMemo(func() bool {
 				f := readField()
-				return f != nil && f.State == status.SaveUnknown && !isDisabled(f) && !rootProbe.Disabled().Get()
+				return f != nil && f.State == status.SaveUnknown && !isDisabled(f) && !rootProbe.Get()
 			})
 
 			rowRoot, rowSwitch := switchRow(
@@ -470,7 +472,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 			)
 			rowRoot.OnChange(func() {
 				f := peekField()
-				if rootProbe.SyncDisabled() || peekDisabled(f) || f.State == status.Saving || f.State == status.SaveUnknown {
+				if rootProbe.IsDisabledSync() || peekDisabled(f) || f.State == status.Saving || f.State == status.SaveUnknown {
 					return
 				}
 				if boundSig == nil || boundField != f {
@@ -540,7 +542,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 					case ui.PointerPress:
 						if ev.Button == 0 {
 							f := peekField()
-							if rootProbe.SyncDisabled() || peekDisabled(f) || f == nil || !f.Known || (f.State != status.SaveFailed && f.State != status.Unsaved) {
+							if rootProbe.IsDisabledSync() || peekDisabled(f) || f == nil || !f.Known || (f.State != status.SaveFailed && f.State != status.Unsaved) {
 								retryPrim = false
 								retryPressSnap = fieldGestureSnap{}
 								return
@@ -559,7 +561,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 							ok := retryPrim &&
 								retryPressSnap.field != nil &&
 								curSnap == retryPressSnap &&
-								!rootProbe.SyncDisabled() &&
+								!rootProbe.IsDisabledSync() &&
 								!peekDisabled(f) &&
 								f.Known &&
 								(f.State == status.SaveFailed || f.State == status.Unsaved)
@@ -640,7 +642,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 					case ui.PointerPress:
 						if ev.Button == 0 {
 							f := peekField()
-							if rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || ui.Untrack(readOnCheck) == nil {
+							if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || ui.Untrack(readOnCheck) == nil {
 								checkPrim = false
 								checkPressSnap = fieldGestureSnap{}
 								return
@@ -659,7 +661,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 							ok := checkPrim &&
 								checkPressSnap.field != nil &&
 								curSnap == checkPressSnap &&
-								!rootProbe.SyncDisabled() &&
+								!rootProbe.IsDisabledSync() &&
 								!ui.Untrack(readDisOpt) &&
 								!f.Closed() &&
 								f.State == status.SaveUnknown
@@ -698,7 +700,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 						}
 					}
 					onCheck := ui.Untrack(readOnCheck)
-					if rootProbe.SyncDisabled() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || onCheck == nil {
+					if rootProbe.IsDisabledSync() || ui.Untrack(readDisOpt) || f == nil || f.Closed() || f.State != status.SaveUnknown || onCheck == nil {
 						return
 					}
 					onCheck(f.PendingRequest())

@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -34,17 +36,10 @@ type Options struct {
 	ValueFunc                                                                func() *ui.Signal[string]
 }
 
-func option[T any](v T, read func() T) T {
-	if read != nil {
-		return read()
-	}
-	return v
-}
-
 func label(v string, read func() string, key string) func() string {
 	c := ui.Current()
 	return func() string {
-		if text := option(v, read); text != "" {
+		if text := readers.Resolve(v, read); text != "" {
 			return text
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
@@ -87,8 +82,8 @@ func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
 			mountPicker(owner{state, value}, o)
 			return
 		}
-		ui.DynamicOn(func() owner {
-			return owner{option(state, o.StateFunc), option(value, o.ValueFunc)}
+		mount.Keyed(func() owner {
+			return owner{readers.Resolve(state, o.StateFunc), readers.Resolve(value, o.ValueFunc)}
 		}, func(src owner) { mountPicker(src, o) })
 	})
 	return root
@@ -122,7 +117,7 @@ func mountPicker(src owner, o Options) {
 	c := ui.Current()
 	f := &field{owner: src, opts: o, title: label(o.Label, o.LabelFunc, "iconPickerLabel")}
 	f.disabled = ui.NewMemo(func() bool {
-		return !writable || option(o.Disabled, o.DisabledFunc) || !c.WindowActive().Get()
+		return !writable || readers.Resolve(o.Disabled, o.DisabledFunc) || !c.WindowActive().Get()
 	})
 	base := theme.TokensOf()
 	override := ui.NewSignal[*ui.Theme](nil)
@@ -153,10 +148,9 @@ func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal
 	f.trigger.Children(func() {
 		// The disabled pose is singular so input can check inherited
 		// disablement synchronously. Size reports changes after layout.
-		f.guard = ui.Box().Style(s.Position(s.Absolute), s.Width(0), s.Height(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		f.guard = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true).
+		probe = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).
 			Draw(func(p *ui.Painter, _ ui.Rect) {
 				latest = ui.Rect{}
 				if f.state.Open.Peek() && f.trigger.Valid() {
@@ -190,7 +184,7 @@ func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal
 	})
 	size := f.guard.Size()
 	type availability struct{ open, blocked bool }
-	ui.Watch(func() availability {
+	readers.WatchSnapshot(func() availability {
 		_ = size.Get()
 		_ = bounds.Get()
 		blocked := c.WindowHidden().Get() || f.disabled.Get() || !f.guardEnabled() ||
@@ -215,7 +209,7 @@ func (f *field) observeAnchor(base ui.Reader[*theme.Tokens], override *ui.Signal
 
 func (f *field) mountTrigger() ui.Element {
 	o := f.opts
-	compact := ui.NewMemo(func() bool { return option(o.IconOnly, o.IconOnlyFunc) })
+	compact := ui.NewMemo(func() bool { return readers.Resolve(o.IconOnly, o.IconOnlyFunc) })
 	display := ui.NewMemo(func() string {
 		v := f.value.Get()
 		if name := canonicalName(v); name != "" {

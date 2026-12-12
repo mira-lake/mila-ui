@@ -5,6 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -45,9 +48,9 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 	ui.OnCleanup(func() { alive = false })
 
 	readSnap, snapDyn := snapshotSource(v)
-	readBuffer, _ := optContextAmountPtr(o.Buffer, o.BufferFunc)
-	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readBuffer, _ := readers.Pointer(o.Buffer, o.BufferFunc)
+	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
@@ -66,19 +69,19 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 	probe := attachHostProbe(panel, nil)
 	tokens := probe.Tokens()
 	inView := panel.InView(ui.InViewOptions{})
-	effectiveDisabled := boolReaderFunc{
-		get: func() bool {
+	effectiveDisabled := readers.Pair[bool]{
+		Read: func() bool {
 			own := readOwnDisabled()
 			anc := probe.Disabled().Get()
 			return own || anc
 		},
-		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
 	syncUnavailable := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
 	}
-	instantMemo := boolReaderFunc{
-		get: func() bool {
+	instantMemo := readers.Pair[bool]{
+		Read: func() bool {
 			red := reduced.Get()
 			dis := effectiveDisabled.Get()
 			wh := winHidden.Get()
@@ -86,7 +89,7 @@ func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.E
 			iv := inView.Get()
 			return red || dis || wh || !wa || !iv
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			return reduced.Peek() || effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
 		},
 	}
@@ -499,8 +502,8 @@ func mountContextUsageTable(
 			rowDisWatcher := newSyncDisableWatcher(probe, &rowAlive, func() bool {
 				return !ui.Untrack(markDimAnim.Settled) || !ui.Untrack(bgFadeAnim.Settled)
 			}, func() {
-				snapAnimated(markDimAnim, 0)
-				snapAnimated(bgFadeAnim, 1)
+				paintutil.Snap(markDimAnim, 0)
+				paintutil.Snap(bgFadeAnim, 1)
 			})
 			ui.OnCleanup(func() {
 				markDimAnim.Stop()
@@ -513,7 +516,7 @@ func mountContextUsageTable(
 				instant  bool
 			}
 			animInit := false
-			ui.Watch(func() animIn {
+			readers.WatchSnapshot(func() animIn {
 				return animIn{
 					trackIdx: entryMemo.Get().row.TrackIndex,
 					active:   activeIdx.Get(),
@@ -534,8 +537,8 @@ func mountContextUsageTable(
 				instant := in.instant || syncUnavailable()
 				if !animInit || instant {
 					animInit = true
-					snapAnimated(markDimAnim, dimT)
-					snapAnimated(bgFadeAnim, bgT)
+					paintutil.Snap(markDimAnim, dimT)
+					paintutil.Snap(bgFadeAnim, bgT)
 					return
 				}
 				moving := false
@@ -577,14 +580,10 @@ func mountContextUsageTable(
 						ic.SetFocused(entryMemo.Peek().row.Key, in)
 					}
 				})
-				bindGuardedClick(
-					c,
-					rowBtn,
-					&rowAlive,
-					newVersionedOwner(func() metercore.ItemKey { return entryMemo.Get().row.Key }),
+				mount.BindOwnerClick(rowBtn, &rowAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().row.Key }),
 					func(_ metercore.ItemKey) bool { return entryMemo.Peek().row.TrackIndex >= 0 },
-					syncUnavailable,
 					func(key metercore.ItemKey) { ic.Toggle(key) },
+					mount.ClickOptions{Unavailable: syncUnavailable},
 				)
 				rowBtn.Children(func() {
 					mountContextUsageTableRowInner(entryMemo, markDimAnim, bgFadeAnim, tokens, &rowAlive)
@@ -645,8 +644,8 @@ func mountContextUsageTableRowInner(
 			if e.row.Key.Kind != metercore.ItemReserve {
 				return
 			}
-			tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-			usageReservePaint(p, r, resolvePainterColor(p, tok, e.color), resolvePainterColor(p, tok, tok.Surface.Subtle), 2)
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			usageReservePaint(p, r, paintutil.PainterColor(p, tok, e.color), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 		})
 		ui.Watch(func() [2]any { return [2]any{entryMemo.Get().color, tokens.Get()} }, func(_, _ [2]any) {
 			if *alive && mark.Valid() {

@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/input"
 )
 
@@ -99,7 +100,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 // window's locale (or the library default locale when called outside a window).
 // Built-in receipt context follows the window locale and host text remains verbatim.
 func (f *PreferenceField[T]) ReceiptDetail() string {
-	return f.ReceiptDetailIn(currentContextOrNil())
+	return f.ReceiptDetailIn(mount.CurrentOrNil())
 }
 
 // ReceiptDetailIn returns the current receipt detail for display using the

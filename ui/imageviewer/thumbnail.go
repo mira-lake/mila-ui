@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,8 +24,8 @@ var thumbColorTransition = &ui.Transition{
 // renders the trigger card without opening a viewer on activation.
 func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) ui.Element {
 	c := ui.Current()
-	readItem, itemDyn, initItem := itemSource(item)
-	readOpts, optsDyn, initOpts := thumbOptionsSource(o)
+	readItem, itemDyn, initItem := readers.ComparableSource[Item](item)
+	readOpts, optsDyn, initOpts := readers.Source[ThumbnailOptions](o)
 	return mountThumbnail(c, state, readItem, itemDyn, initItem, readOpts, optsDyn, initOpts)
 }
 
@@ -50,7 +52,7 @@ func mountThumbnail(
 		return opt.Disabled || state == nil || it.Image == nil
 	}
 
-	reduced := combineReduce(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 
 	btn := ui.ButtonBase()
 

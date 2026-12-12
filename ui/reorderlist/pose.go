@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,15 +71,15 @@ func (ctrl *listController) applyRowPoses(
 			}
 			switch pose.Kind {
 			case reordercore.PoseTranslate:
-				snapAnimated(rec.poseY, pose.OffsetY)
+				paintutil.Snap(rec.poseY, pose.OffsetY)
 			case reordercore.PoseAnimate:
 				if effectiveReduced {
-					snapAnimated(rec.poseY, pose.OffsetY)
+					paintutil.Snap(rec.poseY, pose.OffsetY)
 				} else if rec.poseY.Target() != pose.OffsetY || ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY {
 					rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
 				}
 			default:
-				snapAnimated(rec.poseY, 0)
+				paintutil.Snap(rec.poseY, 0)
 			}
 		}
 		return
@@ -88,7 +89,7 @@ func (ctrl *listController) applyRowPoses(
 		for i := range items {
 			rec := ctrl.rowAt(i)
 			if rec != nil && rec.poseY != nil {
-				snapAnimated(rec.poseY, 0)
+				paintutil.Snap(rec.poseY, 0)
 			}
 		}
 		return
@@ -105,7 +106,7 @@ func (ctrl *listController) applyRowPoses(
 			rec.poseY.Jump(pose.OffsetY)
 		case reordercore.PoseAnimate:
 			if effectiveReduced {
-				snapAnimated(rec.poseY, pose.OffsetY)
+				paintutil.Snap(rec.poseY, pose.OffsetY)
 			} else if rec.poseY.Target() != pose.OffsetY || (ui.Untrack(rec.poseY.Settled) && rec.poseY.Peek() != pose.OffsetY) {
 				rec.poseY.Animate(pose.OffsetY, springForPose(pose.Spring, pose.Velocity))
 			}
@@ -268,7 +269,7 @@ func (ctrl *listController) stopSettleLoop() {
 func (ctrl *listController) snapAllPosesToZero() {
 	for _, rec := range ctrl.rows {
 		if rec != nil && rec.poseY != nil {
-			snapAnimated(rec.poseY, 0)
+			paintutil.Snap(rec.poseY, 0)
 		}
 	}
 }
@@ -290,7 +291,7 @@ func (ctrl *listController) clearDragVisualAndPoses(snap bool) {
 			continue
 		}
 		if effectiveReduced {
-			snapAnimated(rec.poseY, 0)
+			paintutil.Snap(rec.poseY, 0)
 			continue
 		}
 		if rec.poseY.Peek() != 0 || !ui.Untrack(rec.poseY.Settled) {
@@ -315,10 +316,10 @@ func paintLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell
 		return
 	}
 	selection := reorderSelection(tok, accent)
-	fill := resolveColor(p.Theme(), tok.Surface.Inset)
-	rim := resolveColor(p.Theme(), selection.Border)
+	fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
+	rim := paintutil.Color(p.Theme(), selection.Border)
 	if wellSpec.Disallowed {
-		rim = resolveColor(p.Theme(), tok.Status.Danger.Border)
+		rim = paintutil.Color(p.Theme(), tok.Status.Danger.Border)
 	}
 	const inset = float32(1)
 	radius := theme.NestedRadius(tok.Radius.Panel, inset)
@@ -343,6 +344,6 @@ func paintLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell
 		if rtl {
 			rail.X = well.X + well.W - 4 - rail.W
 		}
-		p.Fill(rail, resolveColor(p.Theme(), selection.Mark), 1.25)
+		p.Fill(rail, paintutil.Color(p.Theme(), selection.Mark), 1.25)
 	}
 }

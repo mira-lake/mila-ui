@@ -3,6 +3,7 @@ package pathpicker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -295,36 +296,36 @@ type InputOptions struct {
 }
 
 func (o Options) resolve() Options {
-	o.Mode = source(o.Mode, o.ModeFunc)
-	o.ShowFilesInDirectoryMode = source(o.ShowFilesInDirectoryMode, o.ShowFilesInDirectoryModeFunc)
-	o.AllowedExtensions = source(o.AllowedExtensions, o.AllowedExtensionsFunc)
-	o.CreatePolicy = source(o.CreatePolicy, o.CreatePolicyFunc)
-	o.PathStyle = source(o.PathStyle, o.PathStyleFunc)
-	o.Title = source(o.Title, o.TitleFunc)
-	o.ContextSubtitle = source(o.ContextSubtitle, o.ContextSubtitleFunc)
-	o.Placeholder = source(o.Placeholder, o.PlaceholderFunc)
-	o.ConfirmLabel = source(o.ConfirmLabel, o.ConfirmLabelFunc)
-	o.HomePath = source(o.HomePath, o.HomePathFunc)
-	o.Shortcuts = source(o.Shortcuts, o.ShortcutsFunc)
-	o.Favorites = source(o.Favorites, o.FavoritesFunc)
-	o.Recent = source(o.Recent, o.RecentFunc)
-	o.Width = source(o.Width, o.WidthFunc)
-	o.Height = source(o.Height, o.HeightFunc)
-	o.HideFooter = source(o.HideFooter, o.HideFooterFunc)
-	o.Disabled = source(o.Disabled, o.DisabledFunc)
-	o.ReduceMotion = source(o.ReduceMotion, o.ReduceMotionFunc)
-	o.IconTint = source(o.IconTint, o.IconTintFunc)
+	o.Mode = readers.Resolve(o.Mode, o.ModeFunc)
+	o.ShowFilesInDirectoryMode = readers.Resolve(o.ShowFilesInDirectoryMode, o.ShowFilesInDirectoryModeFunc)
+	o.AllowedExtensions = readers.Resolve(o.AllowedExtensions, o.AllowedExtensionsFunc)
+	o.CreatePolicy = readers.Resolve(o.CreatePolicy, o.CreatePolicyFunc)
+	o.PathStyle = readers.Resolve(o.PathStyle, o.PathStyleFunc)
+	o.Title = readers.Resolve(o.Title, o.TitleFunc)
+	o.ContextSubtitle = readers.Resolve(o.ContextSubtitle, o.ContextSubtitleFunc)
+	o.Placeholder = readers.Resolve(o.Placeholder, o.PlaceholderFunc)
+	o.ConfirmLabel = readers.Resolve(o.ConfirmLabel, o.ConfirmLabelFunc)
+	o.HomePath = readers.Resolve(o.HomePath, o.HomePathFunc)
+	o.Shortcuts = readers.Resolve(o.Shortcuts, o.ShortcutsFunc)
+	o.Favorites = readers.Resolve(o.Favorites, o.FavoritesFunc)
+	o.Recent = readers.Resolve(o.Recent, o.RecentFunc)
+	o.Width = readers.Resolve(o.Width, o.WidthFunc)
+	o.Height = readers.Resolve(o.Height, o.HeightFunc)
+	o.HideFooter = readers.Resolve(o.HideFooter, o.HideFooterFunc)
+	o.Disabled = readers.Resolve(o.Disabled, o.DisabledFunc)
+	o.ReduceMotion = readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
+	o.IconTint = readers.Resolve(o.IconTint, o.IconTintFunc)
 	return o
 }
 
 func (o InputOptions) resolve() InputOptions {
 	o.Options = o.Options.resolve()
-	o.Label = source(o.Label, o.LabelFunc)
-	o.DialogTitle = source(o.DialogTitle, o.DialogTitleFunc)
-	o.Compact = source(o.Compact, o.CompactFunc)
-	o.ReadOnly = source(o.ReadOnly, o.ReadOnlyFunc)
-	o.Invalid = source(o.Invalid, o.InvalidFunc)
-	o.HideBrowseButton = source(o.HideBrowseButton, o.HideBrowseButtonFunc)
-	o.MaxSuggestions = source(o.MaxSuggestions, o.MaxSuggestionsFunc)
+	o.Label = readers.Resolve(o.Label, o.LabelFunc)
+	o.DialogTitle = readers.Resolve(o.DialogTitle, o.DialogTitleFunc)
+	o.Compact = readers.Resolve(o.Compact, o.CompactFunc)
+	o.ReadOnly = readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
+	o.Invalid = readers.Resolve(o.Invalid, o.InvalidFunc)
+	o.HideBrowseButton = readers.Resolve(o.HideBrowseButton, o.HideBrowseButtonFunc)
+	o.MaxSuggestions = readers.Resolve(o.MaxSuggestions, o.MaxSuggestionsFunc)
 	return o
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
@@ -91,7 +92,7 @@ func reasoningSelection(levels ui.Reader[[]slider.ReasoningLevel], effort *ui.Si
 		}
 		return options[len(options)/2]
 	})
-	ui.Watch(active.Get, func(level, _ slider.ReasoningLevel) { effort.Set(level.ID) })
+	readers.WatchSnapshot(active.Get, func(level, _ slider.ReasoningLevel) { effort.Set(level.ID) })
 	return active
 }
 

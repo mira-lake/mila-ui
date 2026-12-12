@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,7 +31,7 @@ func resolvePrecisionPalette(tok *theme.Tokens, native *ui.Theme, disabled bool)
 	if tok == nil {
 		tok = theme.TokensPtrFor(native)
 	}
-	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	res := func(c s.Color) s.Color { return paintutil.Color(native, c) }
 	canvas := res(tok.Surface.Canvas)
 	overlayBg := res(tok.Surface.Overlay)
 	primary := res(tok.Text.Primary)

@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -273,8 +275,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 	// Row bindings must see re-enablement before the first key is sent.
 	var sentinel ui.Element
 	root.Children(func() {
-		sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0),
-			s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+		sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	disabledSize := sentinel.Size()
@@ -549,7 +550,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 					// ScrollView and maintains a sliding row window when item counts
 					// exceed native MadeWhileShown's per-pass scan ceiling.
 					clipProbe := ui.Box().
-						Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+						Style(paintutil.ProbeStyle).
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true).
@@ -736,7 +737,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 
 				// Observe native viewport visibility/size changes so reveal requests
 				// wait across hidden/collapsed states and issue scrolling cleanly.
-				ui.Watch(func() struct {
+				readers.WatchSnapshot(func() struct {
 					inView bool
 					size   ui.Size
 					rev    uint64
@@ -822,7 +823,7 @@ func mountList(c *ui.Context, state *State, readItems func() []Item, o Options) 
 				ui.Show(state.revealIssuedSig.Get, func() {
 					reqGen := state.revealGen
 					revealProbe := ui.Box().
-						Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+						Style(paintutil.ProbeStyle).
 						PassThrough(true).
 						IgnoreInput(true).
 						AccessHidden(true).

@@ -4,7 +4,6 @@ import (
 	"embed"
 	"io/fs"
 	"math"
-	"reflect"
 	"time"
 
 	mygoi18n "github.com/egoist/mygo/i18n"
@@ -13,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -33,55 +33,6 @@ func mustFenceCopyCatalog() *mygoi18n.Catalog {
 		panic(err)
 	}
 	return cat
-}
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-)
-
-func mountDisabledSentinel(host ui.Element) ui.Element {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	var sentinel ui.Element
-	host.Children(func() {
-		sentinel = ui.Box().
-			Style(disabledSentinelStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return sentinel
-}
-
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
 }
 
 func sameHostTheme(a, b *ui.Theme, winActive bool) bool {
@@ -141,7 +92,7 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 		root:          root,
 		baseTokens:    baseTokens,
 		winActive:     winActive,
-		overrideTheme: ui.NewSignalFunc(initOverride, sameThemePtr),
+		overrideTheme: ui.NewSignalFunc(initOverride, paintutil.SameTheme),
 		disSig:        ui.NewSignal(false),
 		widthSig:      ui.NewSignal[float32](0),
 		heightSig:     ui.NewSignal[float32](0),
@@ -159,7 +110,7 @@ func attachHostProbe(c *ui.Context, root ui.Element) *hostProbe {
 	var box ui.Element
 	root.Children(func() {
 		box = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -236,7 +187,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool, w, h float32) {
 		if p.disSig.Peek() != dis {
 			p.disSig.Set(dis)
 		}
-		if !sameThemePtr(p.overrideTheme.Peek(), desired) {
+		if !paintutil.SameTheme(p.overrideTheme.Peek(), desired) {
 			p.overrideTheme.Set(desired)
 		}
 		if pw > 0 && math.Abs(float64(pw-p.widthSig.Peek())) > 0.5 {
@@ -304,27 +255,6 @@ func resolvePaintColor(p *ui.Painter, col s.Color) s.Color {
 	return col
 }
 
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementDirection(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
-	initDir := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) })
-	dirSig := ui.NewSignal(initDir).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		dirSig.Set(next)
-	})
-	return dirSig
-}
-
 func isStringSourceDynamic[S ui.StringValue](v S) bool {
 	switch x := any(v).(type) {
 	case func() string:
@@ -338,57 +268,6 @@ func isStringSourceDynamic[S ui.StringValue](v S) bool {
 	default:
 		return false
 	}
-}
-
-func readStringSource[S ui.StringValue](v S) func() string {
-	switch x := any(v).(type) {
-	case string:
-		return func() string { return x }
-	case func() string:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x
-	case *ui.Signal[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	case *ui.Memo[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	case *ui.Async[string]:
-		if x == nil {
-			return func() string { return "" }
-		}
-		return x.Get
-	default:
-		str := reflect.ValueOf(v).String()
-		return func() string { return str }
-	}
-}
-
-func readOptString(static string, fn func() string) func() string {
-	if fn != nil {
-		return fn
-	}
-	return func() string { return static }
-}
-
-func readOptBool(static bool, fn func() bool) func() bool {
-	if fn != nil {
-		return fn
-	}
-	return func() bool { return static }
-}
-
-func readOptFloat32(static float32, fn func() float32) func() float32 {
-	if fn != nil {
-		return fn
-	}
-	return func() float32 { return static }
 }
 
 // clickGuard suppresses bogus clicks from sibling secondary/middle-button press
@@ -560,7 +439,7 @@ func buildSourceCopyTool(
 
 	if source != nil {
 		initialized := false
-		ui.Watch(source.Get, func(_, _ copySourceKey) {
+		readers.WatchSnapshot(source.Get, func(_, _ copySourceKey) {
 			if initialized {
 				retire()
 			}
@@ -631,7 +510,7 @@ func buildSourceCopyTool(
 	attachClickGuard(b, effectiveDisabled, captureToken, start)
 	b.Busy(func() bool { return status.Get() == clipboard.Pending })
 	pendingHost.Disabled(func() bool { return status.Get() == clipboard.Pending })
-	ui.Watch(status.Get, func(next, prev clipboard.Status) {
+	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
 		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
 			restoreFocusPending = false
 			if !unmounted && !ui.Untrack(b.Focused) && !ui.Untrack(c.Root().FocusWithin) && !effectiveDisabled() {
@@ -821,7 +700,7 @@ func buildFenceCopyButton(
 	attachClickGuard(btn, effectiveDisabled, captureToken, start)
 	btn.Busy(func() bool { return status.Get() == clipboard.Pending })
 
-	ui.Watch(status.Get, func(next, prev clipboard.Status) {
+	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
 		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
 			restoreFocusPending = false
 			if !unmounted && !ui.Untrack(btn.Focused) && !ui.Untrack(c.Root().FocusWithin) && !effectiveDisabled() {

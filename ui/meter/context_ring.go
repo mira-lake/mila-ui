@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -94,8 +95,8 @@ func buildContextRing(
 		}
 		return fp.cancel != nil && !ui.Untrack(instantFn)
 	}, func() {
-		snapAnimated(ratioAnim, curTarget)
-		snapAnimated(colorAnim, 1)
+		paintutil.Snap(ratioAnim, curTarget)
+		paintutil.Snap(colorAnim, 1)
 		core.SettleAt = time.Time{}
 		fp.Cancel()
 	})
@@ -111,7 +112,7 @@ func buildContextRing(
 		instant    bool
 		tok        *theme.Tokens
 	}
-	ui.Watch(func() ringStepIn {
+	readers.WatchSnapshot(func() ringStepIn {
 		ratio, known := contextPercentRatio(readSnap())
 		return ringStepIn{
 			ratio:      ratio,
@@ -140,11 +141,11 @@ func buildContextRing(
 		if !wasInit {
 			fromColor = accent
 			lastColor = accent
-			snapAnimated(ratioAnim, clamped)
-			snapAnimated(colorAnim, 1)
+			paintutil.Snap(ratioAnim, clamped)
+			paintutil.Snap(colorAnim, 1)
 		} else {
 			if step.JumpRatio {
-				snapAnimated(ratioAnim, clamped)
+				paintutil.Snap(ratioAnim, clamped)
 			}
 			if step.TriggerSettle {
 				settleColor = accent
@@ -153,18 +154,18 @@ func buildContextRing(
 				if instant || severity == prevSeverity {
 					fromColor = accent
 					lastColor = accent
-					snapAnimated(colorAnim, 1)
+					paintutil.Snap(colorAnim, 1)
 				} else {
 					fromColor = lastColor
 					lastColor = accent
-					snapAnimated(colorAnim, 0)
+					paintutil.Snap(colorAnim, 0)
 				}
 			}
 		}
 
 		if instant {
-			snapAnimated(ratioAnim, clamped)
-			snapAnimated(colorAnim, 1)
+			paintutil.Snap(ratioAnim, clamped)
+			paintutil.Snap(colorAnim, 1)
 			fp.Cancel()
 			disWatcher.Stop()
 		} else {
@@ -204,10 +205,10 @@ func buildContextRing(
 			fp.Cancel()
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-		base := resolvePainterColor(p, tok, tok.Border.Control)
-		accent := resolvePainterColor(p, tok, occupancyTone(*tok, curSeverity).Mark)
-		fromCol := resolvePainterColor(p, tok, fromColor)
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		base := paintutil.PainterColor(p, tok, tok.Border.Control)
+		accent := paintutil.PainterColor(p, tok, occupancyTone(*tok, curSeverity).Mark)
+		fromCol := paintutil.PainterColor(p, tok, fromColor)
 		if !fromCol.IsSet() {
 			fromCol = accent
 		}
@@ -215,7 +216,7 @@ func buildContextRing(
 		// The compaction sweep reads as activity, not occupancy: blue text ink
 		// keeps hue and luminance contrast against every occupancy tone in each
 		// appearance, while the ring itself dims underneath.
-		sweepColor := resolvePainterColor(p, tok, tok.Accent.Blue.Text)
+		sweepColor := paintutil.PainterColor(p, tok, tok.Accent.Blue.Text)
 		displayRatio := ratioAnim.Peek()
 		still := ui.Untrack(instantFn) || p.Disabled() || probe.SyncDisabled() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
 
@@ -277,7 +278,7 @@ func buildContextRing(
 				fp.Request(p, interactivePace.Peek())
 				disWatcher.Start()
 				halo := ui.Rect{X: x - hr, Y: y - hr, W: hr * 2, H: hr * 2}
-				sCol := resolvePainterColor(p, tok, settleColor)
+				sCol := paintutil.PainterColor(p, tok, settleColor)
 				if !sCol.IsSet() {
 					sCol = accent
 				}

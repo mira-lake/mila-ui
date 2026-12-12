@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -34,7 +35,7 @@ func (p *panel) setAccent(color s.Color) {
 }
 
 func (p *panel) accentPicker() {
-	catalog := option(slices.Clone(p.opts.Accents), p.opts.AccentsFunc)
+	catalog := readers.Live(slices.Clone(p.opts.Accents), p.opts.AccentsFunc)
 	accents := ui.NewMemoFunc(func() []AccentChoice {
 		if choices := catalog(); len(choices) > 0 {
 			return dedupeAccents(choices)
@@ -124,7 +125,7 @@ func (p *panel) customColor(accents ui.Reader[[]AccentChoice]) {
 		color s.Color
 		reset uint64
 	}
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		col := p.value.Get().Theme.Accent
 		if col.A == 0 || slices.ContainsFunc(accents.Get(), func(ch AccentChoice) bool { return ch.Color == col }) {
 			col = s.Color{}

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -352,7 +353,7 @@ func Adopt[V PolicySource](policy V) {
 	sc.sig.Set(initial)
 
 	if dynamic {
-		ui.Watch(func() Policy {
+		readers.WatchSnapshot(func() Policy {
 			if sc.genSig.Get() != gen {
 				return Policy{}
 			}
@@ -400,7 +401,7 @@ func PolicyOf() ui.Reader[Policy] {
 // reduced-motion preferences. Call it once in a component body, read Get inside
 // reactive bindings or effects, and Peek inside Draw callbacks or handlers.
 func Reduced[V ui.BoolValue](local V) ui.Reader[bool] {
-	read, dynamic, initial := boolSource(local)
+	read, dynamic, initial := readers.Bool(local)
 	if !dynamic && initial {
 		return &alwaysReduced
 	}

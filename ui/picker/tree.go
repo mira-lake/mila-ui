@@ -7,7 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -177,7 +179,7 @@ func TreeSelect[V ui.ListValue[TreeSelectNode]](
 	}
 	snapMemo, readRaw := newTreeSnapshotMemo(nodes)
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o))
-	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, constFalse, selected != nil)
+	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, readers.False, selected != nil)
 }
 
 type treePopupSnap struct {
@@ -288,10 +290,10 @@ func mountTreeSelect(
 	}
 
 	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
-		dirReader := watchElementDirection(c, frame)
-		disReader := boolReaderFunc{
-			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
+		dirReader := mount.WatchDirection(c, frame)
+		disReader := readers.Pair[bool]{
+			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
+			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
 
@@ -524,8 +526,7 @@ func mountTreeSelect(
 			}
 
 			trigger := selectTrigger(ro, openSig, ui.PopupTree, tokens, func() {
-				hasChipMemo := ui.NewMemo(func() bool { return multi && hasSelection.Get() })
-				ui.DynamicOn(hasChipMemo.Get, func(hasChip bool) {
+				ui.DynamicOn(func() bool { return multi && hasSelection.Get() }, func(hasChip bool) {
 					if hasChip {
 						chip := ui.Row().Style(s.Dynamic(func() s.Attr {
 							tok := *tokens.Get()
@@ -716,7 +717,7 @@ func mountTreeSelect(
 					ver        uint64
 				}
 				focusInitialized := false
-				ui.Watch(func() focusEnv {
+				readers.WatchSnapshot(func() focusEnv {
 					var ver uint64
 					if v := state.ensureVer(); v != nil {
 						ver = v.Get()
@@ -759,9 +760,9 @@ func mountTreeSelect(
 					}
 				})
 
-				showStatusMemo := ui.NewMemo(func() bool {
+				readShowStatus := func() bool {
 					return ro.readLoading() || ro.readError() != ""
-				})
+				}
 
 				treeBody := func() {
 					treeRoot := ui.Column().
@@ -976,7 +977,7 @@ func mountTreeSelect(
 				ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.Width(s.Fill), s.MaxHeight(roomMemo.Get()))
 				})).Children(func() {
-					ui.DynamicOn(showStatusMemo.Get, func(hasStatus bool) {
+					ui.DynamicOn(readShowStatus, func(hasStatus bool) {
 						if hasStatus {
 							mountSelectStatus(c, ro, tokens)
 							return
@@ -1073,12 +1074,10 @@ func mountSingleTreeRow(
 		return sn.index.Nodes[idx], glyph, sn.reserveIcon
 	}
 
-	isBlockedMemo := ui.NewMemo(func() bool {
+	ui.DynamicOn(func() bool {
 		nd, _, _ := readNode()
 		return nd.Blocked
-	})
-
-	ui.DynamicOn(isBlockedMemo.Get, func(blocked bool) {
+	}, func(blocked bool) {
 		var row ui.Element
 		if blocked {
 			row = ui.Row().Role(ui.RoleTreeItem).KeepFocus()
@@ -1144,7 +1143,7 @@ func mountSingleTreeRow(
 			readChoice,
 			readSelected,
 			false,
-			constFalse,
+			readers.False,
 			readHighlighted,
 			readReserveIcon,
 			func() pickercore.Query { return pickercore.Query{} },

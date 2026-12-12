@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -60,12 +62,12 @@ var (
 )
 
 func elasticQuietColor(tok *theme.Tokens, native *ui.Theme) s.Color {
-	ctrl := resolveColor(native, tok.Border.Control)
+	ctrl := paintutil.Color(native, tok.Border.Control)
 	if tok.HighContrast {
 		return ctrl
 	}
 	if tok.Traits.StrokeElevation {
-		return resolveColor(native, tok.Border.Subtle).Mix(ctrl, .50)
+		return paintutil.Color(native, tok.Border.Subtle).Mix(ctrl, .50)
 	}
 	return ctrl
 }
@@ -82,14 +84,14 @@ func resolveElasticPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, 
 	if tok == nil {
 		tok = theme.TokensPtrFor(native)
 	}
-	primary := resolveColor(native, tok.Text.Primary)
-	canvas := resolveColor(native, tok.Surface.Canvas)
-	disIcon := resolveColor(native, tok.Disabled.Icon)
+	primary := paintutil.Color(native, tok.Text.Primary)
+	canvas := paintutil.Color(native, tok.Surface.Canvas)
+	disIcon := paintutil.Color(native, tok.Disabled.Icon)
 	quietInk := elasticQuietColor(tok, native)
 	neighborInk := quietInk.Mix(primary, .30)
 
 	customColor := custom.IsSet()
-	active := resolveColor(native, custom)
+	active := paintutil.Color(native, custom)
 	if !customColor {
 		active = primary
 	}
@@ -131,11 +133,11 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	readMin, minDyn := optFloat64(lo, o.MinFunc)
 	readMax, maxDyn := optFloat64(hi, o.MaxFunc)
 	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
-	readColor, _ := optColor(o.Color, o.ColorFunc)
-	readSlim, _ := optBool(o.Slim, o.SlimFunc)
-	readSegments, _ := optInt(o.Segments, o.SegmentsFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readColor, _ := readers.Option(o.Color, o.ColorFunc)
+	readSlim, _ := readers.Option(o.Slim, o.SlimFunc)
+	readSegments, _ := readers.Option(o.Segments, o.SegmentsFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 
 	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
@@ -199,7 +201,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	probe := attachPaintStateProbe(c, el, readDis, nil)
 	pacer := newAmbientPacer(c, el)
 	var prepareWake func(rebound, userEdited, canceled bool)
-	rtlReader := watchElementRTL(c, el, func(bool) {
+	rtlReader := mount.WatchRTL(c, el, func(bool) {
 		if prepareWake != nil {
 			prepareWake(false, false, false)
 		}
@@ -675,7 +677,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		tok          *theme.Tokens
 	}
 	envInit := false
-	ui.Watch(func() elasticEnvSnap {
+	readers.WatchSnapshot(func() elasticEnvSnap {
 		return elasticEnvSnap{
 			disabled:     readDis() || probe.PaintDisabled(),
 			inView:       inView.Get(),
@@ -746,8 +748,8 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		tok := probe.ForPainter(p)
 		pal := resolveElasticPalette(tok, p.Theme(), ui.Untrack(readColor), drawDis)
 		focus := tok.Focus
-		focus.Ring = resolveColor(p.Theme(), focus.Ring)
-		focus.Halo = resolveColor(p.Theme(), focus.Halo)
+		focus.Ring = paintutil.Color(p.Theme(), focus.Ring)
+		focus.Halo = paintutil.Color(p.Theme(), focus.Halo)
 
 		minV, maxV, _ := curScale()
 		rtl := rtlReader.Peek()

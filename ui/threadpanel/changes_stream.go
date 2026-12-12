@@ -179,7 +179,7 @@ func renderChangeFileSection(
 				lines, ok := entry.state.SelectedLines()
 				selection.Set(lineSelection{lines, ok})
 			}
-			ui.DynamicOn(selection.Get, func(sel lineSelection) {
+			mount.Keyed(selection.Get, func(sel lineSelection) {
 				if sel.ok {
 					renderLineSelectionBar(state, data, o, file, fileKey, entry, sel.lines, reduced)
 				}

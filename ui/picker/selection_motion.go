@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -62,7 +64,7 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 	}
 	// Watch owns the spring only for a changed, visible choice. Leaving the
 	// viewport, replacing the source or retiring the row drops it entirely.
-	ui.Watch(func() state {
+	readers.WatchSnapshot(func() state {
 		env := v.checks.Get()
 		env.enabled = env.enabled && visible.Get() && !disabled()
 		return state{env, selected()}
@@ -90,14 +92,14 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 		if progress <= 0 {
 			return
 		}
-		tok := resolvePaintTokens(v.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(v.Peek(), p.Theme())
 		fill, ink := tok.CheckFill()
 		if !on {
 			// Keep a contrasting ground beneath the retracting stroke.
 			alpha := min(1, progress*2)
-			p.Fill(r, resolveColor(p.Theme(), fill).Alpha(alpha), tok.Radius.Small)
-			p.Border(r, resolveColor(p.Theme(), tok.Selection.Border).Alpha(alpha), theme.BorderWidthBase, tok.Radius.Small)
-			ink = resolveColor(p.Theme(), ink).Alpha(alpha)
+			p.Fill(r, paintutil.Color(p.Theme(), fill).Alpha(alpha), tok.Radius.Small)
+			p.Border(r, paintutil.Color(p.Theme(), tok.Selection.Border).Alpha(alpha), theme.BorderWidthBase, tok.Radius.Small)
+			ink = paintutil.Color(p.Theme(), ink).Alpha(alpha)
 		}
 		box := ui.Rect{X: r.X + (r.W-12)/2, Y: r.Y + (r.H-12)/2, W: 12, H: 12}
 		// This smaller check has a thinner stroke than the square checkbox.
@@ -125,7 +127,7 @@ func treeCheckReduced(reduced ui.Reader[bool], nodes *ui.Memo[treeSnapshot], cas
 	c := ui.Current()
 	alive, queued := true, false
 	ui.OnCleanup(func() { alive = false })
-	ui.Watch(current.Get, func(next, _ source) {
+	readers.WatchSnapshot(current.Get, func(next, _ source) {
 		if queued || next == stable.Peek() {
 			return
 		}

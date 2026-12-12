@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -63,7 +64,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		pace    motion.FramePace
 	}
 	initWatch := false
-	ui.Watch(func() progressWatchSnap {
+	readers.WatchSnapshot(func() progressWatchSnap {
 		return progressWatchSnap{
 			tok:     tokens.Get(),
 			busy:    sr.busy(),
@@ -83,7 +84,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		if !ui.Untrack(sr.busy) || !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return false
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		var radii [4]float32
 		if radiiFn != nil {
 			radii = radiiFn(tok)
@@ -102,7 +103,7 @@ func attachButtonProgress(b ui.Element, style Style, radiiFn func(*theme.Tokens)
 		case Danger:
 			color = tok.Action.DangerText
 		}
-		color = resolveColor(p.Theme(), color)
+		color = paintutil.Color(p.Theme(), color)
 		if sr.reduced.Peek() || winHidden.Peek() || !winActive.Peek() {
 			strokeDashedOutlineRadii(p, bounds, radii, stroke, color)
 			return false

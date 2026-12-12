@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ func (sp floatNotchSpec) gapBounds(r ui.Rect) (start, end float32, ok bool) {
 }
 
 func paintFloatNotchedBorder(p *ui.Painter, r ui.Rect, edge s.Color, spec floatNotchSpec, path *ui.Path) {
-	col := resolveColor(p.Theme(), edge)
+	col := paintutil.Color(p.Theme(), edge)
 	if col.A == 0 {
 		return
 	}
@@ -65,8 +66,8 @@ func resolveFloatFocusStyle(tok *theme.Tokens, invalid bool) floatFocusStyle {
 }
 
 func paintFloatNotchedFocusRing(p *ui.Painter, r ui.Rect, style floatFocusStyle, spec floatNotchSpec, path *ui.Path) {
-	ring := resolveColor(p.Theme(), style.ring)
-	halo := resolveColor(p.Theme(), style.halo)
+	ring := paintutil.Color(p.Theme(), style.ring)
+	halo := paintutil.Color(p.Theme(), style.halo)
 	geom := inputcore.ComputeFloatFocusRingGeometry(toCoreRect(r), spec.core.Radius, style.offset, style.width)
 	outer := fromCoreRect(geom.OuterRect)
 	haloRect := fromCoreRect(geom.HaloRect)
@@ -95,7 +96,7 @@ func paintFloatNotchedFocusRing(p *ui.Painter, r ui.Rect, style floatFocusStyle,
 // Callers may pass a per-instance reusable path buffer to reduce steady-state
 // allocations; StrokePath synchronously flattens path before returning.
 func strokeNotchedRoundedRect(p *ui.Painter, path *ui.Path, r ui.Rect, radius, width float32, col s.Color, capStyle ui.LineCap, gapStart, gapEnd float32) {
-	col = resolveColor(p.Theme(), col)
+	col = paintutil.Color(p.Theme(), col)
 	if col.A == 0 {
 		return
 	}

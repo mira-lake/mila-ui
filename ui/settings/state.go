@@ -10,78 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func optString(static string, fn func() string) func() string {
-	if fn == nil {
-		return func() string { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optBool(static bool, fn func() bool) func() bool {
-	if fn == nil {
-		return func() bool { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optInt(static int, fn func() int) func() int {
-	if fn == nil {
-		return func() int { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optFloat32(static float32, fn func() float32) func() float32 {
-	if fn == nil {
-		return func() float32 { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optFloat64(static float64, fn func() float64) func() float64 {
-	if fn == nil {
-		return func() float64 { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optTone(static Tone, fn func() Tone) func() Tone {
-	if fn == nil {
-		return func() Tone { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optSurface(static SectionSurface, fn func() SectionSurface) func() SectionSurface {
-	if fn == nil {
-		return func() SectionSurface { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optOrientation(static SubNavOrientation, fn func() SubNavOrientation) func() SubNavOrientation {
-	if fn == nil {
-		return func() SubNavOrientation { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optSubNavStyle(static SubNavStyle, fn func() SubNavStyle) func() SubNavStyle {
-	if fn == nil {
-		return func() SubNavStyle { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
 func combineReduce(readReduce func() bool) *ui.Memo[bool] {
 	red := motion.Reduced(readReduce)
 	return ui.NewMemo(red.Get)
@@ -171,19 +99,14 @@ func attachHostProbe(host ui.Element, _ func() bool) *hostProbe {
 	var paintProbe ui.Element
 	host.Children(func() {
 		p.syncDisProbe = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Width(1),
-				s.Height(1),
-				s.Disabled(s.Skew(45, 45)),
-			).
+			Style(paintutil.DisabledStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 
 		paintProbe = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).

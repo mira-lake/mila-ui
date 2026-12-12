@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -128,7 +129,7 @@ func (f *mountedFind) watch(deactivate func()) {
 	}
 	st := f.st
 	rev := st.find.revSignal()
-	ui.Watch(func() inputs {
+	readers.WatchSnapshot(func() inputs {
 		return inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
 	}, func(next, prev inputs) {
 		if next.open && !next.enabled {

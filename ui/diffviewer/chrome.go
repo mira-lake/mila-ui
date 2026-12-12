@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +25,7 @@ func (v *viewer) header() {
 	o := v.o
 	fallback := label("diffTitle")
 	title := func() string {
-		if t := value(o.Title, o.TitleFunc); t != "" {
+		if t := readers.Resolve(o.Title, o.TitleFunc); t != "" {
 			return t
 		}
 		return fallback()
@@ -37,7 +38,7 @@ func (v *viewer) header() {
 		}
 	})
 	caption := ui.NewMemo(func() string {
-		text, _ := diffviewercore.FormatVersionCaption(value(o.OldTitle, o.OldTitleFunc), value(o.NewTitle, o.NewTitleFunc))
+		text, _ := diffviewercore.FormatVersionCaption(readers.Resolve(o.OldTitle, o.OldTitleFunc), readers.Resolve(o.NewTitle, o.NewTitleFunc))
 		return text
 	})
 	ui.Show(func() bool { return caption.Get() != "" }, func() {
@@ -102,9 +103,9 @@ func (v *viewer) navigation() diffviewercore.HunkNav {
 func (v *viewer) live() bool {
 	cfg := v.config.Peek()
 	return mounted[v.d] == v && !v.disabled() && !v.c.WindowHidden().Peek() &&
-		!value(v.o.Disabled, v.o.DisabledFunc) && cfg.revision == value(0, v.o.RevisionFunc) &&
-		cfg.old == v.d.Old && cfg.new == v.d.New && cfg.layout == value(v.d.Layout, v.o.LayoutFunc) &&
-		cfg.editable == value(v.d.Editable, v.o.EditableFunc)
+		!readers.Resolve(v.o.Disabled, v.o.DisabledFunc) && cfg.revision == readers.Resolve(0, v.o.RevisionFunc) &&
+		cfg.old == v.d.Old && cfg.new == v.d.New && cfg.layout == readers.Resolve(v.d.Layout, v.o.LayoutFunc) &&
+		cfg.editable == readers.Resolve(v.d.Editable, v.o.EditableFunc)
 }
 
 func (v *viewer) toolbar() {
@@ -124,7 +125,7 @@ func (v *viewer) toolbar() {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
-			ui.Watch(v.navigation, func(nav, _ diffviewercore.HunkNav) { v.nav.Set(nav) })
+			readers.WatchSnapshot(v.navigation, func(nav, _ diffviewercore.HunkNav) { v.nav.Set(nav) })
 			move := func(next bool) {
 				nav := v.navigation()
 				if next && !nav.DisableNext {
@@ -171,7 +172,7 @@ func (v *viewer) toolbar() {
 			line := func() bool { return len(v.panels.line.Get()) > 0 }
 			tool("codeBlockFind", icons.Search(), find, func() { v.togglePanel(editor.Find) }).Expanded(find)
 			tool("codeEditorGoToLine", icons.ListStart(), line, func() { v.togglePanel(editor.GoToLine) }).Expanded(line)
-			ui.Show(func() bool { return value(o.CopyNew, o.CopyNewFunc) }, v.copyNew)
+			ui.Show(func() bool { return readers.Resolve(o.CopyNew, o.CopyNewFunc) }, v.copyNew)
 		})
 	})
 }

@@ -5,7 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Effect selects the motion used when one page replaces another.
@@ -81,16 +82,6 @@ type regionSnap[K comparable] struct {
 	visible   bool
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
 func normalizeEffect(e Effect, reduced bool) Effect {
 	if e > None {
 		e = Fade
@@ -125,7 +116,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 		return root
 	}
 
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 
@@ -221,7 +212,7 @@ func Region[K comparable](page func() K, o Options, body func(K)) ui.Element {
 	})
 
 	initialized := false
-	ui.Watch(func() regionSnap[K] {
+	readers.WatchSnapshot(func() regionSnap[K] {
 		red := reduced.Get()
 		return regionSnap[K]{
 			page:      page(),

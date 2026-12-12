@@ -1,14 +1,14 @@
 package status
 
 import (
-	"slices"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -73,15 +73,6 @@ type BarOptions struct {
 	ReduceMotionFunc func() bool
 }
 
-func optBarSegments(static []BarSegment, fn func() []BarSegment) (read func() []BarSegment, dynamic bool, initial []BarSegment) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() []BarSegment { return slices.Clone(fn()) }, nil)
-		return m.Get, true, m.Peek()
-	}
-	cp := slices.Clone(static)
-	return func() []BarSegment { return cp }, false, cp
-}
-
 type barPrepared struct {
 	segments []BarSegment
 	table    barStatusTable
@@ -105,19 +96,19 @@ type barGeomInput struct {
 // changed segments smoothly in place by stable segment ID.
 func Bar(o BarOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	readSegments, segsDyn, initSegs := optBarSegments(o.Segments, o.SegmentsFunc)
-	readStatuses, statusesDyn, initStatuses := optBarStatuses(o.Statuses, o.StatusesFunc)
-	readStart, startDyn, initStart := optString(o.StartLabel, o.StartLabelFunc)
-	readEnd, endDyn, initEnd := optString(o.EndLabel, o.EndLabelFunc)
-	readStyle, styleDyn, initStyle := optBarStyle(o.Style, o.StyleFunc)
-	readHeight, heightDyn, initHeight := optFloat32(o.Height, o.HeightFunc)
-	readCompact, compactDyn, initCompact := optBool(o.Compact, o.CompactFunc)
-	readShowLegend, showLegendDyn, initShowLegend := optBool(o.ShowLegend, o.ShowLegendFunc)
-	readShowCounts, showCountsDyn, initShowCounts := optBool(o.ShowCounts, o.ShowCountsFunc)
-	readInsp, inspDyn, initInsp := optBarInspection(o.Inspection, o.InspectionFunc)
-	readDisabled, disabledDyn, initDisabled := optBool(o.Disabled, o.DisabledFunc)
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readSegments, segsDyn, initSegs := readers.InitialSlice(o.Segments, o.SegmentsFunc)
+	readStatuses, statusesDyn, initStatuses := readers.InitialSlice(o.Statuses, o.StatusesFunc)
+	readStart, startDyn, initStart := readers.InitialString(o.StartLabel, o.StartLabelFunc)
+	readEnd, endDyn, initEnd := readers.InitialString(o.EndLabel, o.EndLabelFunc)
+	readStyle, styleDyn, initStyle := readers.Initial(o.Style, o.StyleFunc)
+	readHeight, heightDyn, initHeight := readers.Initial(o.Height, o.HeightFunc)
+	readCompact, compactDyn, initCompact := readers.InitialBool(o.Compact, o.CompactFunc)
+	readShowLegend, showLegendDyn, initShowLegend := readers.InitialBool(o.ShowLegend, o.ShowLegendFunc)
+	readShowCounts, showCountsDyn, initShowCounts := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
+	readInsp, inspDyn, initInsp := readers.Initial(o.Inspection, o.InspectionFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	paceReader := motion.PaceOf(motion.CadenceInteractive)
 
 	curLabel := func() string {
@@ -240,7 +231,7 @@ func Bar(o BarOptions) ui.Element {
 	// empty and populated branches recover cleanly when an ancestor re-enables.
 	rootProbe := attachHostProbe(root, true, curOwnDisabled, nil)
 	tokens := rootProbe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	ownerID := root.ID()
 	winTip := barWindowTooltipFor(c)
@@ -669,7 +660,7 @@ func Bar(o BarOptions) ui.Element {
 				}
 			})
 
-			ui.Watch(func() plotFocusState {
+			readers.WatchSnapshot(func() plotFocusState {
 				return plotFocusState{focused: plot.Focused(), visible: plot.FocusVisible()}
 			}, func(st, _ plotFocusState) {
 				plotFocusSig.Set(st)
@@ -823,7 +814,7 @@ func Bar(o BarOptions) ui.Element {
 			var pendingRect ui.Rect
 
 			plot.Children(func() {
-				plotCanvas = ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				plotCanvas = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				paintutil.RepaintOnWindowState(plotCanvas)
 			})
 
@@ -861,7 +852,7 @@ func Bar(o BarOptions) ui.Element {
 				if !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
-				tok := *resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				prep := preparedMemo.Peek()
 				n := len(prep.segments)
 				if n == 0 {

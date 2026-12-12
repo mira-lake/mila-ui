@@ -157,8 +157,8 @@ func (snap floatPaintSnap) notch(label ui.Element) floatNotchSpec {
 }
 
 func floatBindPaint(frame ui.Element, chrome *ui.Memo[floatFrame], metrics *ui.Memo[floatMetrics], lift *ui.Animated, rtl ui.Reader[bool], readLabel func() string, label *ui.Element) {
-	borderCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-	focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
+	borderCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+	focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	readPaint := paintutil.Bind(func() floatPaintSnap {
 		snap := floatPaintSnap{
 			floatFrame:  chrome.Get(),
@@ -180,7 +180,7 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[floatFrame], metrics *ui.M
 	if borderCanvas.Valid() {
 		borderCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			snap := readPaint()
-			tok := resolvePaintTokens(snap.tok, p.Theme())
+			tok := paintutil.PaintTokens(snap.tok, p.Theme())
 			if !p.Disabled() && !snap.disabled && snap.filledQuiet && tok.Traits.StrokeElevation {
 				drawFilledBottomRule(p, r, tok.Border.Control, snap.radius)
 				return
@@ -200,7 +200,7 @@ func floatBindPaint(frame ui.Element, chrome *ui.Memo[floatFrame], metrics *ui.M
 			if p.Disabled() || snap.disabled || !snap.focusWithin || snap.app == Borderless {
 				return
 			}
-			tok := resolvePaintTokens(snap.tok, p.Theme())
+			tok := paintutil.PaintTokens(snap.tok, p.Theme())
 			if snap.app == Underlined {
 				paintUnderlinedFocusBar(p, r, tok, snap.invalid)
 				return

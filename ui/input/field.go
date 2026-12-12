@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,11 +34,11 @@ type FieldOptions struct {
 func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 	const labelWidth, controlBasis = 220, 160
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readHelp, helpDyn := optString(o.Help, o.HelpFunc)
-	readError, errorDyn := optString(o.Error, o.ErrorFunc)
-	readStacked, stackedDyn := optBool(o.Stacked, o.StackedFunc)
-	readFullWidth, fullWidthDyn := optBool(o.FullWidth, o.FullWidthFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readHelp, helpDyn := readers.Option(o.Help, o.HelpFunc)
+	readError, errorDyn := readers.Option(o.Error, o.ErrorFunc)
+	readStacked, stackedDyn := readers.Option(o.Stacked, o.StackedFunc)
+	readFullWidth, fullWidthDyn := readers.Option(o.FullWidth, o.FullWidthFunc)
 
 	stackDyn := stackedDyn || fullWidthDyn
 	stackStatic := o.Stacked || o.FullWidth
@@ -159,7 +160,7 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 						err bool
 						tok *theme.Tokens
 					}
-					ui.Watch(func() errRingSnap {
+					readers.WatchSnapshot(func() errRingSnap {
 						return errRingSnap{err: hasErr.Get(), tok: tokens.Get()}
 					}, func(next, _ errRingSnap) {
 						if !control.Valid() || next.tok == nil {
@@ -228,8 +229,8 @@ func SettingRow(o FieldOptions, build func() ui.Element) ui.Element {
 // SettingsGroup supplies the common surface and four-sided padding for a local
 // group of settings. It has no navigation, persistence or page ownership.
 func SettingsGroup[S1, S2 ui.StringValue](title S1, description S2, build func()) ui.Element {
-	readTitle, titleDyn, initTitle := stringSource(title)
-	readDesc, descDyn, initDesc := stringSource(description)
+	readTitle, titleDyn, initTitle := readers.MemoString(title)
+	readDesc, descDyn, initDesc := readers.MemoString(description)
 
 	root := ui.Column().Style(s.Gap(theme.SpaceControl))
 	probe := attachDisabledProbe(root, false, nil, nil)
@@ -267,11 +268,11 @@ func SettingsGroup[S1, S2 ui.StringValue](title S1, description S2, build func()
 				return s.Of(s.Radius(tok.Radius.Card), s.Background(tok.Surface.Base))
 			}),
 		)
-		borderCanvas, _ := tryMountPassiveCanvas(panel, fullCanvasStyle)
+		borderCanvas, _ := paintutil.PassiveCanvas(panel, paintutil.CanvasStyle)
 		borderTokens := paintutil.Bind(tokens.Get, borderCanvas)
 		if borderCanvas.Valid() {
 			borderCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				tok := resolvePaintTokens(borderTokens(), p.Theme())
+				tok := paintutil.PaintTokens(borderTokens(), p.Theme())
 				if tok.Traits.StrongBorders {
 					p.Border(r, tok.Border.Base, theme.BorderWidthBase, tok.Radius.Card)
 				}

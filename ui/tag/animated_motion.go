@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -100,7 +101,7 @@ func animatedMarkMotion(reduced, hovered, selected bool) s.Attr {
 func animateTransfer(btn ui.Element, selected, reduced func() bool) {
 	soft := ui.NewAnimated(0, ui.Animation{})
 	type state struct{ selected, reduced bool }
-	ui.Watch(func() state { return state{selected(), reduced()} }, func(next, prev state) {
+	readers.WatchSnapshot(func() state { return state{selected(), reduced()} }, func(next, prev state) {
 		if next.reduced {
 			soft.Jump(0)
 		} else if next.selected != prev.selected && btn.LayoutBounds().W > 0 {

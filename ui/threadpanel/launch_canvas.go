@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/backdropcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -247,7 +248,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	mount.Bind(state, func(s *LaunchState) { *s = LaunchState{} })
 	ui.OnCleanup(func() { alive = false; loop.Stop() })
 	type target struct{ active, instant, off, hidden bool }
-	ui.Watch(func() target { return target{active.Get(), reduced.Get(), disabled.Get(), c.WindowHidden().Get()} }, func(v, _ target) {
+	readers.WatchSnapshot(func() target { return target{active.Get(), reduced.Get(), disabled.Get(), c.WindowHidden().Get()} }, func(v, _ target) {
 		initial := first
 		first = false
 		changed := wasActive != v.active

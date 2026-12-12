@@ -3,6 +3,8 @@ package dropzone
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -64,7 +66,7 @@ func (v *dropzoneView) mountPromptIllustration() {
 	initOpen := ui.Untrack(openTarget)
 	openAnim := newTrackedAnimated(initOpen, smoothSpring, openTarget, v.effReduced.Get)
 	visible := ui.NewSignal(initOpen > 0.01).OwnedWrite()
-	ui.Watch(func() illVisibilityKey {
+	readers.WatchSnapshot(func() illVisibilityKey {
 		sh := showIll.Get()
 		st := openAnim.Settled()
 		return illVisibilityKey{show: sh, settled: st}
@@ -113,7 +115,7 @@ func (v *dropzoneView) mountPromptIllustration() {
 			txAnim := ui.NewAnimated(initSheet.x, snappySpring)
 			tyAnim := ui.NewAnimated(initSheet.y, snappySpring)
 			sheetInit := false
-			ui.Watch(readSheet, func(next, prev sheetWatchState) {
+			readers.WatchSnapshot(readSheet, func(next, prev sheetWatchState) {
 				if !sheetInit || next.reduced || next.rtl != prev.rtl {
 					sheetInit = true
 					rotAnim.Jump(next.rot)
@@ -144,7 +146,7 @@ func (v *dropzoneView) mountPromptIllustration() {
 			}
 
 			cardDrawInit := false
-			ui.Watch(func() sheetDrawKey {
+			readers.WatchSnapshot(func() sheetDrawKey {
 				return sheetDrawKey{tok: v.tokReader.Get(), rtl: v.rtlReader.Get()}
 			}, func(_, _ sheetDrawKey) {
 				if !cardDrawInit {
@@ -158,8 +160,8 @@ func (v *dropzoneView) mountPromptIllustration() {
 				if r.W < 24 || r.H < 20 {
 					return
 				}
-				tok := resolvePaintTokens(v.tokReader.Peek(), pt.Theme())
-				ruleColor := resolveColor(pt.Theme(), tok.Border.Control)
+				tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
+				ruleColor := paintutil.Color(pt.Theme(), tok.Border.Control)
 				rtl := v.rtlReader.Peek()
 				rx := r.X + 7
 				if rtl {

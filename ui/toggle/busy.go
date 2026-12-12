@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -87,7 +88,7 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 		pace     any
 	}
 	initEnv := false
-	ui.Watch(func() arcEnv {
+	readers.WatchSnapshot(func() arcEnv {
 		return arcEnv{
 			hidden:   hidden.Get(),
 			active:   active.Get(),

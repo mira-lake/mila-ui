@@ -2,98 +2,22 @@ package picker
 
 import (
 	"maps"
-	"reflect"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
 	passiveOutlineStyle = s.Of(
 		s.Position(s.Absolute),
 		s.Insets(0),
 		s.ZIndex(10),
 	)
 )
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (r boolReaderFunc) Get() bool { return r.get() }
-
-// Peek reads the boolean value without subscribing.
-func (r boolReaderFunc) Peek() bool { return r.peek() }
-
-func boolOpt(static bool, fn func() bool) (read func() bool, dyn bool, initial bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static {
-		return constTrue, false, true
-	}
-	return constFalse, false, false
-}
-
-func stringOpt(static string, fn func() string) (read func() string, dyn bool, initial string) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static == "" {
-		return constEmptyString, false, ""
-	}
-	return func() string { return static }, false, static
-}
-
-func float32Opt(static float32, fn func() float32) (read func() float32, dyn bool, initial float32) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() float32 { return static }, false, static
-}
-
-func variantOpt(static SelectVariant, fn func() SelectVariant) (read func() SelectVariant, dyn bool, initial SelectVariant) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SelectVariant { return static }, false, static
-}
-
-func placementOpt(static SelectPlacement, fn func() SelectPlacement) (read func() SelectPlacement, dyn bool, initial SelectPlacement) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SelectPlacement { return static }, false, static
-}
-
-func signalPtrOpt(static *ui.Signal[string], fn func() *ui.Signal[string]) (read func() *ui.Signal[string], dyn bool, initial *ui.Signal[string]) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() *ui.Signal[string] { return static }, false, static
-}
 
 func mapOpt(static map[string]string, fn func() map[string]string) (read func() map[string]string, dyn bool) {
 	if fn != nil {
@@ -111,78 +35,6 @@ func mapOpt(static map[string]string, fn func() map[string]string) (read func() 
 	}
 	cp := maps.Clone(static)
 	return func() map[string]string { return cp }, false
-}
-
-func stringSource[S ui.StringValue](v S) (read func() string, dyn bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case ui.Reader[string]:
-		if readers.IsNil(x) {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dyn bool) {
-	switch x := any(v).(type) {
-	case []T:
-		cp := slices.Clone(x)
-		return func() []T { return cp }, false
-	case func() []T:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		return x, true
-	case *ui.Signal[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		return x.Get, true
-	case *ui.Memo[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		return x.Get, true
-	case *ui.Async[[]T]:
-		if x == nil {
-			return func() []T { return nil }, false
-		}
-		return x.Get, true
-	default:
-		return func() []T { return nil }, false
-	}
 }
 
 // cloneTreeNodes copies a caller-owned tree iteratively in preorder, tracking
@@ -314,7 +166,7 @@ type selectSnapshot struct {
 }
 
 func newSelectSnapshotMemo[V ui.ListValue[SelectOption]](choices V) (*ui.Memo[selectSnapshot], func() []SelectOption) {
-	readRaw, _ := listSource[SelectOption](choices)
+	readRaw := readers.ListOf[SelectOption](choices).Getter()
 	var gen uint64
 	m := ui.NewMemoFunc(func() selectSnapshot {
 		raw := readRaw()
@@ -346,7 +198,7 @@ type searchSnapshot struct {
 }
 
 func newSearchSnapshotMemo[V ui.ListValue[SearchOption]](options V) (*ui.Memo[searchSnapshot], func() []SearchOption) {
-	readRaw, _ := listSource[SearchOption](options)
+	readRaw := readers.ListOf[SearchOption](options).Getter()
 	var gen uint64
 	m := ui.NewMemoFunc(func() searchSnapshot {
 		raw := readRaw()
@@ -377,7 +229,7 @@ type treeSnapshot struct {
 }
 
 func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[treeSnapshot], func() []TreeSelectNode) {
-	readRaw, _ := listSource[TreeSelectNode](nodes)
+	readRaw := readers.ListOf[TreeSelectNode](nodes).Getter()
 	var gen uint64
 	m := ui.NewMemoFunc(func() treeSnapshot {
 		raw := readRaw()
@@ -390,88 +242,6 @@ func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[tree
 		return treeNodesEqual(a.nodes, b.nodes)
 	})
 	return m, readRaw
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return motion.Reduced(m)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok != nil {
-		return tok
-	}
-	return theme.Resolve(theme.AppearanceLight, false)
-}
-
-type scopedTokensReader struct {
-	base     ui.Reader[*theme.Tokens]
-	override *ui.Signal[*ui.Theme]
-}
-
-// Get reads the nearest theme tokens and tracks dependencies.
-func (r scopedTokensReader) Get() *theme.Tokens {
-	base := r.base.Get()
-	if r.override != nil {
-		if ov := r.override.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-	}
-	return base
-}
-
-// Peek reads the nearest theme tokens without subscribing.
-func (r scopedTokensReader) Peek() *theme.Tokens {
-	if r.override != nil {
-		if ov := r.override.Peek(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-	}
-	return r.base.Peek()
-}
-
-func tryMountPassiveCanvas(host ui.Element, attr s.Attr) (canvas ui.Element, ok bool) {
-	if !host.Valid() {
-		return ui.Element{}, false
-	}
-	defer func() {
-		if recover() != nil {
-			canvas = ui.Element{}
-			ok = false
-		}
-	}()
-	host.Children(func() {
-		canvas = ui.Box().
-			Style(attr).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return canvas, canvas.Valid()
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == nil && b == nil {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
 }
 
 // themeSampleSync coalesces paint-time native ui.Themed(signal) samples into at
@@ -500,7 +270,7 @@ func (ts *themeSampleSync) sample(nt *ui.Theme, baseTok *theme.Tokens, post func
 	if ts.hasPending {
 		cur = ts.pending
 	}
-	if sameThemePtr(cur, want) {
+	if paintutil.SameTheme(cur, want) {
 		return
 	}
 	ts.pending = want
@@ -514,7 +284,7 @@ func (ts *themeSampleSync) sample(nt *ui.Theme, baseTok *theme.Tokens, post func
 			}
 			latest := ts.pending
 			ts.hasPending = false
-			if !sameThemePtr(ts.override.Peek(), latest) {
+			if !paintutil.SameTheme(ts.override.Peek(), latest) {
 				ts.override.Set(latest)
 			}
 		})
@@ -617,7 +387,7 @@ func attachDisabledProbe(host, sentinelHost ui.Element, withSignal bool, ownDisa
 		return p
 	}
 	ui.OnCleanup(func() { p.alive = false })
-	probeBox, ok := tryMountPassiveCanvas(host, probeOverlayStyle)
+	probeBox, ok := paintutil.PassiveCanvas(host, paintutil.ProbeStyle)
 	if !ok {
 		return p
 	}
@@ -663,7 +433,7 @@ func (p *disabledProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()
 	}
-	return scopedTokensReader{base: p.baseTokens, override: p.themeSync.override}
+	return paintutil.ScopedTokens{Base: p.baseTokens, Override: p.themeSync.override}
 }
 
 // Get reads the disabled state and tracks dependencies.
@@ -967,27 +737,6 @@ func (g *pressReleaseGuard) AllowClick() bool {
 	return true
 }
 
-func readElementDirection(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementDirection(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
-	initDir := ui.Untrack(func() ui.Direction { return readElementDirection(c, el) })
-	dirSig := ui.NewSignal(initDir).OwnedWrite()
-	ui.Watch(func() ui.Direction {
-		return readElementDirection(c, el)
-	}, func(next, _ ui.Direction) {
-		dirSig.Set(next)
-	})
-	return dirSig
-}
-
 func attachMinimalOutline(
 	host ui.Element,
 	tokens ui.Reader[*theme.Tokens],
@@ -996,7 +745,7 @@ func attachMinimalOutline(
 	readFocused func() bool,
 	readDisabled func() bool,
 ) {
-	canvas, ok := tryMountPassiveCanvas(host, passiveOutlineStyle)
+	canvas, ok := paintutil.PassiveCanvas(host, passiveOutlineStyle)
 	if !ok {
 		return
 	}
@@ -1010,12 +759,12 @@ func attachMinimalOutline(
 		if !inv && !foc {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		edge := tok.Focus.Ring
 		if inv {
 			edge = tok.Focus.InvalidRing
 		}
-		edge = resolveColor(p.Theme(), edge)
+		edge = paintutil.Color(p.Theme(), edge)
 		w := max(theme.BorderWidthBase, tok.Focus.Width)
 		p.Border(r, edge, w, tok.Radius.Control)
 	})
@@ -1028,7 +777,7 @@ func attachMinimalOutline(
 		dis     bool
 	}
 	initialized := false
-	ui.Watch(func() outlineKey {
+	readers.WatchSnapshot(func() outlineKey {
 		return outlineKey{
 			tok:     tokens.Get(),
 			variant: readVariant(),
@@ -1051,7 +800,7 @@ func attachStrongHighlightBorder(
 	readDisabled func() bool,
 	readRadius func() float32,
 ) {
-	canvas, ok := tryMountPassiveCanvas(row, passiveOutlineStyle)
+	canvas, ok := paintutil.PassiveCanvas(row, passiveOutlineStyle)
 	if !ok {
 		return
 	}
@@ -1059,11 +808,11 @@ func attachStrongHighlightBorder(
 		if p.Disabled() || ui.Untrack(readDisabled) || !ui.Untrack(readHighlighted) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		if !tok.Traits.StrongBorders {
 			return
 		}
-		edge := resolveColor(p.Theme(), tok.Focus.Ring)
+		edge := paintutil.Color(p.Theme(), tok.Focus.Ring)
 		p.Border(r, edge, theme.BorderWidthBase, ui.Untrack(readRadius))
 	})
 
@@ -1074,7 +823,7 @@ func attachStrongHighlightBorder(
 		radius float32
 	}
 	initialized := false
-	ui.Watch(func() hlKey {
+	readers.WatchSnapshot(func() hlKey {
 		return hlKey{
 			tok:    tokens.Get(),
 			hl:     readHighlighted(),
@@ -1090,16 +839,16 @@ func attachStrongHighlightBorder(
 }
 
 func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {
-	canvas, ok := tryMountPassiveCanvas(chip, passiveOutlineStyle)
+	canvas, ok := paintutil.PassiveCanvas(chip, passiveOutlineStyle)
 	if !ok {
 		return
 	}
 	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		if !tok.Traits.StrokeElevation {
 			return
 		}
-		edge := resolveColor(p.Theme(), tok.Selection.Border)
+		edge := paintutil.Color(p.Theme(), tok.Selection.Border)
 		p.Border(r, edge, theme.BorderWidthBase, 4)
 	})
 	initialized := false

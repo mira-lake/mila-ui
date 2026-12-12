@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -382,7 +383,7 @@ func tagLeadingIcon(
 			tok     *theme.Tokens
 		}
 		initialized := false
-		ui.Watch(func() spinEnv {
+		readers.WatchSnapshot(func() spinEnv {
 			return spinEnv{
 				glyph:   readGlyph(),
 				spin:    readSpin(),
@@ -440,7 +441,7 @@ func tagLeadingIcon(
 				return
 			}
 			dis := p.Disabled()
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			fg := p.Theme().Resolve(resolveInk(*tok, dis))
 			canSpin := ui.Untrack(readSpin) && !dis && !reduced.Peek() && paintutil.PaintActive(c, r, clip)
 			if !canSpin {
@@ -505,21 +506,21 @@ func tagLeadingDot(tokens ui.Reader[*theme.Tokens], readDotColor func(tok theme.
 // and Options.DisabledFunc are unset.
 func Tag[S ui.StringValue](label S, o Options) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := stringVal(label)
-	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
-	readPill, _, _ := boolOpt(o.Pill, o.PillFunc)
-	readDot, _, _ := boolOpt(o.Dot, o.DotFunc)
-	readMono, _, _ := boolOpt(o.Monospace, o.MonospaceFunc)
-	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
-	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
-	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
-	readSpin, spinDyn, initSpin := boolOpt(o.Spin, o.SpinFunc)
-	readCloseIcon, closeIconDyn, initCloseIcon := svgOpt(o.CloseIcon, o.CloseIconFunc)
-	readCloseLabel, closeLabelDyn, initCloseLabel := stringOpt(o.CloseLabel, o.CloseLabelFunc)
-	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
+	readPill, _, _ := readers.InitialBool(o.Pill, o.PillFunc)
+	readDot, _, _ := readers.InitialBool(o.Dot, o.DotFunc)
+	readMono, _, _ := readers.InitialBool(o.Monospace, o.MonospaceFunc)
+	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
+	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
+	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
+	readSpin, spinDyn, initSpin := readers.InitialBool(o.Spin, o.SpinFunc)
+	readCloseIcon, closeIconDyn, initCloseIcon := readers.Initial(o.CloseIcon, o.CloseIconFunc)
+	readCloseLabel, closeLabelDyn, initCloseLabel := readers.Initial(o.CloseLabel, o.CloseLabelFunc)
+	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	row := ui.Row().DimDisabled(false)
 	if disDyn {
@@ -658,7 +659,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 			} else if initDis {
 				closeBtn.Disabled(true)
 			}
-			closeGuard := attachReleaseGuard(closeBtn, func() bool {
+			closeGuard := mount.GuardRelease(closeBtn, func() bool {
 				return ui.Untrack(readDisabled) || probe.DisabledPeek()
 			})
 
@@ -721,7 +722,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 			})
 
 			closeFn := func() {
-				if o.OnClose == nil || ui.Untrack(readDisabled) || closeGuard.consumeBlocked() {
+				if o.OnClose == nil || ui.Untrack(readDisabled) || closeGuard.ConsumeBlocked() {
 					return
 				}
 				o.OnClose()
@@ -742,22 +743,22 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 // Passing an empty url disables the link safely.
 func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn, initLabel := stringVal(label)
-	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
-	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
-	readIcon, _, _ := svgOpt(o.Icon, o.IconFunc)
-	readExternal, extDyn, initExt := boolOpt(o.External, o.ExternalFunc)
-	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
+	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
+	readIcon, _, _ := readers.Initial(o.Icon, o.IconFunc)
+	readExternal, extDyn, initExt := readers.InitialBool(o.External, o.ExternalFunc)
+	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	box := ui.Row().
 		Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Stretch)).
 		DimDisabled(false)
 	probe := attachHostProbe(box, true)
 	tokens := probe.Tokens()
-	dirReader := watchElementDirection(c, box)
+	dirReader := mount.WatchDirection(c, box)
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -918,7 +919,7 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 			if startIcon == nil && !ext {
 				return
 			}
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			pair := ui.Untrack(func() [2]tagFaceColors {
 				c1, c2 := resolveLinkColors(*tok)
 				return [2]tagFaceColors{c1, c2}
@@ -947,28 +948,24 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 
 		// Passive sibling observer detects ancestor/box Disabled(true) synchronously
 		// at PointerRelease without touching caller-owned box.Disabled.
-		ui.Box().
-			Style(releaseObserverStyle).
-			AccessHidden(true).
-			DimDisabled(false).
-			ObserveInput(func(ev ui.InputEvent) {
-				if !alive {
-					return
-				}
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					if ev.Button == 0 {
-						obsEnabledRelease = false
-						if tempBlock.Peek() {
-							tempBlock.Set(false)
-						}
-					}
-				case ui.InputPointerUp:
-					if ev.Button == 0 && !ev.Canceled {
-						obsEnabledRelease = true
+		mount.ObserveRelease(box, func(ev ui.InputEvent) {
+			if !alive {
+				return
+			}
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				if ev.Button == 0 {
+					obsEnabledRelease = false
+					if tempBlock.Peek() {
+						tempBlock.Set(false)
 					}
 				}
-			})
+			case ui.InputPointerUp:
+				if ev.Button == 0 && !ev.Canceled {
+					obsEnabledRelease = true
+				}
+			}
+		})
 	})
 
 	return box
@@ -980,34 +977,34 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 // (defaulting to TagProcessing when Tone is TagNeutral and Color is unset).
 // Passing a nil or read-only ui.Reader[bool] renders disabled safely without panicking.
 func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options) ui.Element {
-	readLabel, labelDyn, initLabel := stringVal(label)
-	readTone, _, _ := toneOpt(o.Tone, o.ToneFunc)
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
-	readPill, _, _ := boolOpt(o.Pill, o.PillFunc)
-	readDot, _, _ := boolOpt(o.Dot, o.DotFunc)
-	readMono, _, _ := boolOpt(o.Monospace, o.MonospaceFunc)
-	readColor, _, _ := colorOpt(o.Color, o.ColorFunc)
-	readBorderless, _, _ := boolOpt(o.Borderless, o.BorderlessFunc)
-	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
-	readSpin, spinDyn, initSpin := boolOpt(o.Spin, o.SpinFunc)
-	readDisabled, disDyn, initDis := boolOpt(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn, initLabel := readers.MemoString(label)
+	readTone, _, _ := readers.Initial(o.Tone, o.ToneFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
+	readPill, _, _ := readers.InitialBool(o.Pill, o.PillFunc)
+	readDot, _, _ := readers.InitialBool(o.Dot, o.DotFunc)
+	readMono, _, _ := readers.InitialBool(o.Monospace, o.MonospaceFunc)
+	readColor, _, _ := readers.Initial(o.Color, o.ColorFunc)
+	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
+	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
+	readSpin, spinDyn, initSpin := readers.InitialBool(o.Spin, o.SpinFunc)
+	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	sig, writable := checked.(*ui.Signal[bool])
 	writable = writable && sig != nil
-	readChecked := constFalse
+	readChecked := readers.False
 	if !readers.IsNil(checked) {
 		readChecked = checked.Get
 	}
 
 	var probe *hostProbe
-	var guard *releaseGuard
-	unavailable := funcBoolReader(func() bool {
+	var guard *mount.ReleaseGuard
+	unavailable := readers.Func[bool](func() bool {
 		if !writable || readDisabled() {
 			return true
 		}
-		if guard != nil && guard.consumeBlocked() {
+		if guard != nil && guard.ConsumeBlocked() {
 			return true
 		}
 		return false
@@ -1030,7 +1027,7 @@ func CheckableTag[S ui.StringValue](checked ui.Reader[bool], label S, o Options)
 	probe = attachHostProbe(cb, true)
 	tokens := probe.Tokens()
 	if writable {
-		guard = attachReleaseGuard(cb, func() bool {
+		guard = mount.GuardRelease(cb, func() bool {
 			return ui.Untrack(readDisabled) || probe.DisabledPeek()
 		})
 	}

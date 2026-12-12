@@ -7,6 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,35 +20,6 @@ func avatarInitials(name string) string {
 		}
 	}
 	return "?"
-}
-
-func avatarOptionsSource[V PresenceAvatarOptionsValue](v V) (read func() PresenceAvatarOptions, dynamic bool, initial PresenceAvatarOptions) {
-	switch x := any(v).(type) {
-	case PresenceAvatarOptions:
-		return func() PresenceAvatarOptions { return x }, false, x
-	case func() PresenceAvatarOptions:
-		if x == nil {
-			return func() PresenceAvatarOptions { return PresenceAvatarOptions{} }, false, PresenceAvatarOptions{}
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[PresenceAvatarOptions]:
-		if x == nil {
-			return func() PresenceAvatarOptions { return PresenceAvatarOptions{} }, false, PresenceAvatarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[PresenceAvatarOptions]:
-		if x == nil {
-			return func() PresenceAvatarOptions { return PresenceAvatarOptions{} }, false, PresenceAvatarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[PresenceAvatarOptions]:
-		if x == nil {
-			return func() PresenceAvatarOptions { return PresenceAvatarOptions{} }, false, PresenceAvatarOptions{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() PresenceAvatarOptions { return PresenceAvatarOptions{} }, false, PresenceAvatarOptions{}
-	}
 }
 
 func resolveAvatarSize(sz float32) float32 {
@@ -80,14 +54,14 @@ func avatarBadgeOptions(o PresenceAvatarOptions) Options {
 }
 
 func resolveAvatarColors(tok *theme.Tokens, o PresenceAvatarOptions) (bg, fg s.Color) {
-	bg = resolveSymbolicColor(tok, o.Background)
-	fg = resolveSymbolicColor(tok, o.Foreground)
+	bg = paintutil.TokenColor(tok, o.Background)
+	fg = paintutil.TokenColor(tok, o.Foreground)
 	if bg.A == 0 {
 		bg = tok.Surface.Base
 	}
 	if fg.A == 0 {
 		fg = tok.Text.Primary
-		if resolveSymbolicColor(tok, o.Background).A != 0 {
+		if paintutil.TokenColor(tok, o.Background).A != 0 {
 			face := theme.Composite(bg, tok.Surface.Canvas)
 			fg = tok.ToneFromSeed(face).OnFill
 			// The supplied avatar background stays intact even if the recipe
@@ -118,7 +92,7 @@ const (
 func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	readOpts, optsDyn, initOpts := avatarOptionsSource(o)
+	readOpts, optsDyn, initOpts := readers.LiveSource[PresenceAvatarOptions](o)
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
@@ -154,7 +128,7 @@ func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 				bg, _ := resolveAvatarColors(tok, opts)
 				attrs := make([]s.Attr, 0, 6)
 				attrs = append(attrs, s.Width(sz), s.Height(sz), s.Radius(radius), s.Background(bg))
-				if opts.Shape == AvatarTile || (tok.Traits.StrokeElevation && resolveSymbolicColor(tok, opts.Background).A == 0) {
+				if opts.Shape == AvatarTile || (tok.Traits.StrokeElevation && paintutil.TokenColor(tok, opts.Background).A == 0) {
 					attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base))
 				} else {
 					attrs = append(attrs, s.BorderWidth(0), s.BorderColor(s.Transparent))
@@ -231,7 +205,7 @@ func PresenceAvatar[V PresenceAvatarOptionsValue](o V) ui.Element {
 		host.Children(func() {
 			mountThemeProbeDirect(c, baseTokens, overrideTheme, &alive)
 			if optsDyn {
-				ui.DynamicOn(func() avatarContentKind {
+				mount.Keyed(func() avatarContentKind {
 					opts := readOpts()
 					switch {
 					case opts.Image != nil:

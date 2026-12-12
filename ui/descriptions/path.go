@@ -118,7 +118,7 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 
 	var state pathDrawState
 	var watchInit bool
-	ui.Watch(func() pathDrawState {
+	readers.WatchSnapshot(func() pathDrawState {
 		tok := tokens.Get()
 		size := tok.Typography.Body
 		if isCompact() {

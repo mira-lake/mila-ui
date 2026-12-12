@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,7 +67,7 @@ func (r *railSelection) bindSource(readActiveID func() string, activeDyn bool, r
 		active string
 	}
 	// The first apply can be deferred until an Async source arrives.
-	ui.Watch(func() inspection {
+	readers.WatchSnapshot(func() inspection {
 		return inspection{projection.Get(), readActiveID()}
 	}, func(next, _ inspection) {
 		r.rows.Set(next.rows)
@@ -157,7 +159,7 @@ func (r *railSelection) bindFocus(list *railList, tokens ui.Reader[*theme.Tokens
 		ringCol s.Color
 		ringOff float32
 	}
-	ui.Watch(func() focusRingSnap {
+	readers.WatchSnapshot(func() focusRingSnap {
 		tok := tokens.Get()
 		return focusRingSnap{
 			ver:     r.focusVer.Get(),
@@ -182,7 +184,7 @@ func (r *railSelection) bindFocus(list *railList, tokens ui.Reader[*theme.Tokens
 		focused := ui.Untrack(list.Focused)
 		visible := ui.Untrack(list.FocusVisible)
 		if r.core.ShouldApplyKeyboardFocusRing(focused, visible) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			tok.PaintFocusRing(p, rect, 0, false)
 		}
 	})
@@ -237,7 +239,7 @@ func (r *railSelection) bindKeys(list *railList, probe *disabledProbe, pointer *
 	})
 
 	// React to native keyboard and typeahead selection updates.
-	ui.Watch(r.key.Get, func(next, _ entryRowKey) {
+	readers.WatchSnapshot(r.key.Get, func(next, _ entryRowKey) {
 		if !list.Valid() || next == r.lastSynced {
 			return
 		}

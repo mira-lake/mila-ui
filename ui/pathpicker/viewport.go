@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -56,7 +57,7 @@ func renderListing(h *binding, kind listingKind, popupAvailable func() bool) {
 			start, end                int
 		}
 		pitch := rowH + gap
-		ui.DynamicOn(func() window {
+		mount.Keyed(func() window {
 			v := h.view.Get()
 			sess := &v.sess
 			start, end := 0, len(sess.items)

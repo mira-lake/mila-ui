@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
@@ -153,7 +152,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 		})
 
 		if len(chips) > 1 {
-			cue := ui.NewMemo(func() int {
+			ui.DynamicOn(func() int {
 				w := dock.Size().Get().Width
 				room := w
 				if toggle.Valid() {
@@ -178,8 +177,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 				}
 
 				return hidden
-			})
-			ui.DynamicOn(cue.Get, func(hidden int) {
+			}, func(hidden int) {
 				if hidden >= 0 {
 					renderDockOverflowCue(state, o, *tokens.Peek(), scroll, hidden)
 				}

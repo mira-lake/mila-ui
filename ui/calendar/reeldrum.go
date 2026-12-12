@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 var (
@@ -42,7 +43,7 @@ func (ctrl *reelCardCtrl) renderStage() {
 	attachReelLensDraw(stage, ctrl.tokens, ctrl.snapMemo)
 
 	stageInit := false
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		tok  any
 		rowH float32
 	} {
@@ -214,7 +215,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		lo, hi float64
 		idx    int
 	}
-	ui.Watch(func() rangeSnap {
+	readers.WatchSnapshot(func() rangeSnap {
 		m := metaMemo.Get()
 		return rangeSnap{lo: m.lo, hi: m.hi, idx: m.idx}
 	}, func(next, _ rangeSnap) {
@@ -261,7 +262,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		draft    int64
 	}
 	drumPaintInit := false
-	ui.Watch(func() drumPaintWatch {
+	readers.WatchSnapshot(func() drumPaintWatch {
 		sn := ctrl.snapMemo.Get()
 		var rtl bool
 		var acc s.Color

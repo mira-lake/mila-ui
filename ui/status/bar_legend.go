@@ -8,6 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,15 +54,6 @@ type BarLegendOptions struct {
 	ReduceMotionFunc func() bool
 }
 
-func optBarStatuses(static []BarStatus, fn func() []BarStatus) (read func() []BarStatus, dynamic bool, initial []BarStatus) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() []BarStatus { return slices.Clone(fn()) }, nil)
-		return m.Get, true, m.Peek()
-	}
-	cp := slices.Clone(static)
-	return func() []BarStatus { return cp }, false, cp
-}
-
 func optBarCounts(static map[BarStatusID]int, fn func() map[BarStatusID]int) (read func() map[BarStatusID]int, dynamic bool, initial map[BarStatusID]int) {
 	if fn != nil {
 		m := ui.NewMemoFunc(func() map[BarStatusID]int {
@@ -78,22 +72,6 @@ func optBarCounts(static map[BarStatusID]int, fn func() map[BarStatusID]int) (re
 	return func() map[BarStatusID]int { return cp }, false, cp
 }
 
-func optBarStyle(static BarStyle, fn func() BarStyle) (read func() BarStyle, dynamic bool, initial BarStyle) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() BarStyle { return static }, false, static
-}
-
-func optBarInspection(static *BarInspection, fn func() *BarInspection) (read func() *BarInspection, dynamic bool, initial *BarInspection) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() *BarInspection { return static }, false, static
-}
-
 // BarLegend renders a compact horizontal status legend with optional per-status
 // counts and bidirectional spotlight highlighting. Hovering or focusing an item
 // highlights matching segments across connected [Bar] instances; clicking pins
@@ -105,14 +83,14 @@ func optBarInspection(static *BarInspection, fn func() *BarInspection) (read fun
 // interactive without affecting external bars.
 func BarLegend(o BarLegendOptions) ui.Element {
 	c := ui.Current()
-	readStatuses, statusesDyn, initStatuses := optBarStatuses(o.Statuses, o.StatusesFunc)
+	readStatuses, statusesDyn, initStatuses := readers.InitialSlice(o.Statuses, o.StatusesFunc)
 	readCounts, countsDyn, initCounts := optBarCounts(o.Counts, o.CountsFunc)
-	readStyle, styleDyn, initStyle := optBarStyle(o.Style, o.StyleFunc)
-	readShowCounts, showCountsDyn, initShowCounts := optBool(o.ShowCounts, o.ShowCountsFunc)
-	readHideZero, hideZeroDyn, initHideZero := optBool(o.HideZero, o.HideZeroFunc)
-	readInsp, inspDyn, initInsp := optBarInspection(o.Inspection, o.InspectionFunc)
-	readDisabled, disabledDyn, initDisabled := optBool(o.Disabled, o.DisabledFunc)
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readStyle, styleDyn, initStyle := readers.Initial(o.Style, o.StyleFunc)
+	readShowCounts, showCountsDyn, initShowCounts := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
+	readHideZero, hideZeroDyn, initHideZero := readers.InitialBool(o.HideZero, o.HideZeroFunc)
+	readInsp, inspDyn, initInsp := readers.Initial(o.Inspection, o.InspectionFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	curStatuses := func() []BarStatus {
 		if statusesDyn {
@@ -412,13 +390,13 @@ func BarLegend(o BarLegendOptions) ui.Element {
 				target  float32
 				reduced bool
 			}
-			ui.Watch(func() opSnap {
+			readers.WatchSnapshot(func() opSnap {
 				t := targetOpacity()
 				r := reducedMemo.Get()
 				return opSnap{target: t, reduced: r}
 			}, func(next, _ opSnap) {
 				if next.reduced {
-					snapAnimated(opAnim, next.target)
+					paintutil.Snap(opAnim, next.target)
 				} else {
 					opAnim.Set(next.target)
 				}

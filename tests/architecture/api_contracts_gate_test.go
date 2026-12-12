@@ -274,6 +274,12 @@ func stateSDKMember(f productionFile, expr ast.Expr) string {
 	if indexed, ok := ast.Unparen(expr).(*ast.IndexExpr); ok {
 		expr = indexed.X
 	}
+	if gateMember(f, expr, modulePath+"/internal/uishared/mount") == "Keyed" {
+		return "DynamicOn"
+	}
+	if gateMember(f, expr, modulePath+"/internal/uishared/readers") == "WatchSnapshot" {
+		return "Watch"
+	}
 	return gateMember(f, expr, mygoUIImportPath)
 }
 
@@ -429,6 +435,13 @@ func traceStateSources(pkg statePackage, fn stateFunction, binding any) stateSou
 			// Option adapters return a getter, sometimes with metadata.
 			if !s.reads(f, call.Args[0]) {
 				return
+			}
+			if len(call.Args) == 2 {
+				switch gateMember(f, call.Fun, modulePath+"/internal/uishared/readers") {
+				case "Initial", "Live":
+					s.readers[key] = true
+					return
+				}
 			}
 			target, ok := localStateFunction(pkg, f, call)
 			if !ok || target.decl.Type.Results.NumFields() == 0 {

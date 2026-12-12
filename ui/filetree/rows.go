@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -219,7 +221,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		sweepTick uint64
 	}
 	sweepGuardInit := false
-	ui.Watch(func() sweepGuardState {
+	readers.WatchSnapshot(func() sweepGuardState {
 		return sweepGuardState{
 			reduced:   rt.reduced.Get(),
 			highlight: rt.readRevealHighlight(),
@@ -335,7 +337,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 
 	// Wake row repaint when visual ring, guides, theme, focus, or sweep state changes.
 	repaintInit := false
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		tick      uint64
 		sweep     uint64
 		selected  bool
@@ -710,7 +712,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 		rowMain := ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center))
 		rowMain.Children(func() {
 			// File or folder glyph.
-			ui.DynamicOn(func() glyphKey {
+			mount.Keyed(func() glyphKey {
 				_ = rt.viewTick.Get()
 				m := rt.boundModel
 				var n *FileNode
@@ -737,7 +739,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 					return
 				}
 				// Keep palette reactive to theme tokens and IconTint.
-				ui.DynamicOn(func() struct {
+				mount.Keyed(func() struct {
 					tok  *theme.Tokens
 					tint theme.Tint
 				} {
@@ -818,7 +820,7 @@ func (rt *treeRuntime) mountFileRow(key Item, r ui.TreeRow) {
 			ver      uint64
 			ownerGen uint64
 		}
-		ui.DynamicOn(func() trailingSlotKey {
+		mount.Keyed(func() trailingSlotKey {
 			entry := rt.readTrailing()
 			if entry.fn == nil {
 				return trailingSlotKey{}
@@ -1040,7 +1042,7 @@ func (rt *treeRuntime) mountRowLabels(
 }
 
 func (rt *treeRuntime) mountRowAccessories(key Item, supportingInk func() s.Color, onInnerPress func()) {
-	ui.DynamicOn(func() accessoryKey {
+	mount.Keyed(func() accessoryKey {
 		_ = rt.viewTick.Get()
 		m := rt.boundModel
 		if m == nil {

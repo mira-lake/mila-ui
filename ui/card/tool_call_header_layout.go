@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -138,7 +140,7 @@ func (l *toolHeaderLayout) compactTooltip(head, target ui.Element, active func()
 	// its hover chain, with no press handler or focus stop of its own.
 	head.Children(func() {
 		ui.Show(active, func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).
+			ui.Box().Style(paintutil.CanvasStyle).
 				AccessHidden(true).
 				HitTest(func(x, y float32, _ ui.Rect) bool {
 					return target.LayoutBounds().Contains(ui.Point{X: x, Y: y})
@@ -304,7 +306,7 @@ func (l *toolHeaderLayout) mountElapsed(readElapsed func() string, tokens ui.Rea
 }
 
 type toolHeaderMetadata struct {
-	read    func() versionedSlot
+	read    func() readers.Slot
 	dynamic bool
 	width   *ui.Signal[float32]
 }
@@ -313,11 +315,11 @@ func newToolHeaderMetadata(o *ToolCallOptions) *toolHeaderMetadata {
 	if o.HeaderMetadata == nil && o.HeaderMetadataFunc == nil {
 		return nil
 	}
-	read, dynamic := optSlotFunc(o.HeaderMetadata, o.HeaderMetadataFunc)
+	read, dynamic := readers.SlotSource(o.HeaderMetadata, o.HeaderMetadataFunc)
 	return &toolHeaderMetadata{read: read, dynamic: dynamic, width: ui.NewSignal[float32](0).OwnedWrite()}
 }
 
-func (m *toolHeaderMetadata) present() bool { return m != nil && m.read().fn != nil }
+func (m *toolHeaderMetadata) present() bool { return m != nil && m.read().Build != nil }
 
 func (m *toolHeaderMetadata) measuredWidth() float32 {
 	if m == nil {

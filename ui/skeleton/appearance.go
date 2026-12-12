@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -31,23 +32,6 @@ type placeholderFrame struct {
 	stops [3]ui.GradientStop
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
 func styleCanAnimate(style Style) bool {
 	if style.ReduceMotion {
 		return false
@@ -68,7 +52,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		canAnimate: canAnimate,
 	}
 	if canAnimate {
-		st.reduced = combineReduce(style.ReduceMotion, style.ReduceMotionFunc)
+		st.reduced = mount.ForceReduced(style.ReduceMotion, style.ReduceMotionFunc)
 		st.pace = motion.PaceOf(motion.CadenceAmbient)
 		timer := paintutil.NewRepaintTimer(canvas)
 		// Draw can skip every line when the clip shows only a paragraph gap.
@@ -126,7 +110,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 }
 
 func (st *placeholderPaint) palette(p *ui.Painter) (base, shine s.Color) {
-	tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
+	tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 	// Placeholder ink must remain visible on every resting surface,
 	// including OLED surfaces that all share the same black fill.
 	base, shine = tok.Border.Hairline, tok.Border.Subtle

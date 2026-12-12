@@ -11,6 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -349,7 +351,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 	lastAttempt := initRow.attemptSeq
 	progressInit := false
 
-	ui.Watch(func() progressWatchState {
+	readers.WatchSnapshot(func() progressWatchState {
 		r := rowMemo.Get()
 		red := rowReduced.Get()
 		return progressWatchState{
@@ -486,7 +488,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							AccessHidden(true)
 					})
 					tbInit := false
-					ui.Watch(func() thumbBorderKey {
+					readers.WatchSnapshot(func() thumbBorderKey {
 						return thumbBorderKey{tok: v.tokReader.Get()}
 					}, func(_, _ thumbBorderKey) {
 						if !tbInit {
@@ -496,8 +498,8 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 						thumbBox.Repaint()
 					})
 					thumbBox.DrawOver(func(pt *ui.Painter, r ui.Rect) {
-						tok := resolvePaintTokens(v.tokReader.Peek(), pt.Theme())
-						borderCol := resolveColor(pt.Theme(), tok.Border.Hairline)
+						tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
+						borderCol := paintutil.Color(pt.Theme(), tok.Border.Hairline)
 						thumbRad := theme.NestedRadius(tok.Radius.Card, 0.5)
 						pt.Border(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, borderCol, 1, thumbRad)
 					})
@@ -603,7 +605,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							Value(func() string { return fmt.Sprintf("%d%%", int(pctNow())) })
 
 						pInit := false
-						ui.Watch(func() progressPaintKey {
+						readers.WatchSnapshot(func() progressPaintKey {
 							return progressPaintKey{
 								tok:    v.tokReader.Get(),
 								accent: v.accentRead(),
@@ -623,8 +625,8 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							if pct <= 0 || r.W <= 0 || r.H <= 0 {
 								return
 							}
-							tok := resolvePaintTokens(v.tokReader.Peek(), pt.Theme())
-							fillCol := resolveColor(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
+							tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
+							fillCol := paintutil.Color(pt.Theme(), resolveAccentColor(ui.Untrack(v.accentRead), tok))
 							fillW := r.W * (pct / 100)
 							fillX := r.X
 							if v.rtlReader.Peek() {

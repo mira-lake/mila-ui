@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
@@ -476,7 +477,7 @@ func NewPanelReveal[V ui.BoolValue](host ui.Element, open V, o PanelRevealStepOp
 func newPanelReveal[V ui.BoolValue](host ui.Element, open V, cfg panelRevealConfig) *PanelRevealController {
 	c := ui.Current()
 	o := cfg.step
-	readOpen, _, initOpen := boolSource(open)
+	readOpen, _, initOpen := readers.Bool(open)
 	readEdge := func() PanelRevealEdge {
 		if o.EdgeFunc != nil {
 			return normalizePanelEdge(o.EdgeFunc())
@@ -558,7 +559,7 @@ func newPanelReveal[V ui.BoolValue](host ui.Element, open V, cfg panelRevealConf
 	}
 
 	watchInit := false
-	ui.Watch(func() revealInputs {
+	readers.WatchSnapshot(func() revealInputs {
 		return revealInputs{
 			open:      readOpen(),
 			edge:      readEdge(),

@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
@@ -35,44 +37,6 @@ type StateSource interface {
 	State | func() State | *ui.Signal[State] | *ui.Memo[State] | *ui.Async[State]
 }
 
-func stateSource[V StateSource](v V) (read func() State, dynamic bool, initial State) {
-	switch x := any(v).(type) {
-	case State:
-		return func() State { return x }, false, x
-	case func() State:
-		if x == nil {
-			return func() State { return StatusUnknown }, false, StatusUnknown
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[State]:
-		if x == nil {
-			return func() State { return StatusUnknown }, false, StatusUnknown
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[State]:
-		if x == nil {
-			return func() State { return StatusUnknown }, false, StatusUnknown
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[State]:
-		if x == nil {
-			return func() State { return StatusUnknown }, false, StatusUnknown
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() State { return StatusUnknown }, false, StatusUnknown
-	}
-}
-
-func optState(static State, fn func() State) (read func() State, dynamic bool, initial State) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() State { return static }, false, static
-}
-
 // StatusIndicatorOptions supplies one noninteractive task or operation status.
 // Label is optional caller-localized task text; without it the state name shows.
 // ReduceMotion additionally disables motion for this instance. System reduced
@@ -94,8 +58,8 @@ type StatusIndicatorOptions struct {
 // This is a status, not a checkbox, button or numerical progress bar.
 func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := optState(o.State, o.StateFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
+	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
 
 	curState := func() State {
 		if stateDyn {
@@ -213,7 +177,7 @@ func (st State) normalized() State {
 // Text returns the state name in the current window's locale (or the library
 // default locale outside a window).
 func (st State) Text() string {
-	return st.TextIn(currentContextOrNil())
+	return st.TextIn(mount.CurrentOrNil())
 }
 
 // TextIn returns the state name in c's locale (or the library default locale
@@ -228,7 +192,7 @@ func (st State) Glyph() *ui.SVG { return states[st.normalized()].glyph() }
 // Color returns the state's marker color in the current theme without creating
 // a reactive subscription. Inside reactive bindings, prefer [State.ColorForTokens].
 func (st State) Color() s.Color {
-	if currentContextOrNil() == nil {
+	if mount.CurrentOrNil() == nil {
 		return st.ColorForTokens(theme.TokensFor(nil))
 	}
 	return st.ColorForTokens(*theme.TokensOf().Peek())
@@ -280,10 +244,10 @@ type SymbolOptions struct {
 func Symbol[V StateSource, S ui.StringValue, C s.ColorValue, B ui.BoolValue](
 	marker ui.Element, state V, glyph *ui.SVG, text S, color C, size float32, reduced B,
 ) {
-	readState, stateDyn, initState := stateSource(state)
-	readText, textDyn, initText := stringSource(text)
-	readColor, colorDyn, initColor := colorSource(color)
-	readRed, redDyn, initRed := boolSource(reduced)
+	readState, stateDyn, initState := readers.ComparableSource[State](state)
+	readText, textDyn, initText := readers.MemoString(text)
+	readColor, colorDyn, initColor := readers.ComparableSource[s.Color](color)
+	readRed, redDyn, initRed := readers.MemoBool(reduced)
 
 	o := SymbolOptions{
 		State:        initState,
@@ -320,7 +284,7 @@ func markerMotion(state State, dynamic, local bool, fn func() bool) ui.Reader[bo
 	if !dynamic && state != StatusRunning {
 		return motion.Reduced(true)
 	}
-	return combineReduce(local, fn)
+	return mount.Reduced(local, fn)
 }
 
 func watchCompletion(marker ui.Element, probe *hostProbe, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
@@ -344,7 +308,7 @@ func watchCompletion(marker ui.Element, probe *hostProbe, readState func() State
 	})
 
 	initialized := false
-	ui.Watch(readState, func(next, _ State) {
+	readers.WatchSnapshot(readState, func(next, _ State) {
 		reveal.start = time.Time{}
 		if initialized && next == StatusDone && inView.Peek() && c.WindowActive().Peek() &&
 			!c.WindowHidden().Peek() && !reduced.Peek() && !probe.Peek() {
@@ -375,11 +339,11 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 		return
 	}
 	c := ui.Current()
-	readState, stateDyn, initState := optState(o.State, o.StateFunc)
-	readGlyph, glyphDyn, initGlyph := optSVG(o.Glyph, o.GlyphFunc)
-	readText, textDyn, initText := optString(o.Text, o.TextFunc)
-	readColor, colorDyn, initColor := optColor(o.Color, o.ColorFunc)
-	readSize, sizeDyn, initSize := optFloat32(o.Size, o.SizeFunc)
+	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
+	readGlyph, glyphDyn, initGlyph := readers.Initial(o.Glyph, o.GlyphFunc)
+	readText, textDyn, initText := readers.InitialString(o.Text, o.TextFunc)
+	readColor, colorDyn, initColor := readers.Initial(o.Color, o.ColorFunc)
+	readSize, sizeDyn, initSize := readers.Initial(o.Size, o.SizeFunc)
 	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
 
 	curState := func() State {
@@ -427,11 +391,11 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 		branchRunningTransparent
 	)
 
-	branchMemo := ui.NewMemo(func() branchKind {
+	readBranch := func() branchKind {
 		st := curState()
 		red := reduced.Get()
 		tok := tokens.Get()
-		col := resolveColor(tok.Native, curColor())
+		col := paintutil.Color(tok.Native, curColor())
 		if st == StatusRunning && !red {
 			if !col.IsSet() || col.A == 0 {
 				return branchRunningTransparent
@@ -439,10 +403,10 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 			return branchRunningSpinner
 		}
 		return branchStatic
-	})
+	}
 
 	marker.Children(func() {
-		ui.DynamicOn(branchMemo.Get, func(kind branchKind) {
+		mount.Keyed(readBranch, func(kind branchKind) {
 			switch kind {
 			case branchRunningTransparent:
 				ui.Box().Style(s.Dynamic(func() s.Attr {
@@ -453,13 +417,13 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				orbit := spinner.Spinner(spinner.Options{
 					ColorFunc: func() s.Color {
 						tok := tokens.Get()
-						col := resolveColor(tok.Native, curColor())
+						col := paintutil.Color(tok.Native, curColor())
 						return theme.WithAlpha8(col, 255)
 					},
 				}).Style(s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
 					sz := curSize()
-					col := resolveColor(tok.Native, curColor())
+					col := paintutil.Color(tok.Native, curColor())
 					alpha := float32(1)
 					if col.A < 255 {
 						alpha = float32(col.A) / 255
@@ -503,8 +467,8 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 					if gl == nil && txt == "" {
 						gl = st.Glyph()
 					}
-					tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-					col := resolveColor(p.Theme(), ui.Untrack(curColor))
+					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+					col := paintutil.Color(p.Theme(), ui.Untrack(curColor))
 					if !col.IsSet() || col.A == 0 {
 						if completion != nil {
 							completion.start = time.Time{}

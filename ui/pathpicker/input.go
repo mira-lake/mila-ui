@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -32,9 +34,11 @@ func PathInput(value *ui.Signal[string], state *State, o InputOptions) ui.Elemen
 	}
 	root := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0))
 	g := mountGate(root)
-	key, current := trackOwner(func() owner { return owner{state: source(state, o.StateFunc), value: source(value, o.ValueFunc)} })
+	key, current := trackOwner(func() owner {
+		return owner{state: readers.Resolve(state, o.StateFunc), value: readers.Resolve(value, o.ValueFunc)}
+	})
 	root.Children(func() {
-		ui.DynamicOn(key.Get, func(id owner) {
+		mount.Keyed(key.Get, func(id owner) {
 			if id.value == nil || id.state == nil {
 				return
 			}

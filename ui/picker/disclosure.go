@@ -3,6 +3,8 @@ package picker
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,7 +39,7 @@ func selectDiscloseIcon(ro *resolvedSelectOpts, open ui.Reader[bool], tokens ui.
 		snap    bool
 		query   *ui.Signal[string]
 	}
-	ui.Watch(func() target {
+	readers.WatchSnapshot(func() target {
 		var degrees float32
 		if open.Get() {
 			degrees = 180
@@ -60,7 +62,7 @@ func selectDiscloseIcon(ro *resolvedSelectOpts, open ui.Reader[bool], tokens ui.
 	// recheck the visibility of every option on each tick.
 	ui.Watch(angle.Get, func(_, _ float32) { icon.Repaint() })
 	return icon.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		ink := tok.Text.Muted
 		if p.Disabled() {
 			ink = tok.Disabled.Icon

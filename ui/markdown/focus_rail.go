@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -743,17 +744,17 @@ type focusRailOwnerSlot struct {
 // fallback state.
 func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element {
 	c := ui.Current()
-	readHeight := readOptFloat32(o.Height, o.HeightFunc)
-	readEnabled := readOptBool(o.Enabled, o.EnabledFunc)
-	readOwnReduce := readOptBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
+	readHeight := readers.Live(o.Height, o.HeightFunc)
+	readEnabled := readers.Live(o.Enabled, o.EnabledFunc)
+	readOwnReduce := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
 
 	// Keep outer frame free of internal Disabled(...) so caller-chained
 	// .Disabled(true) is never overwritten.
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	probe := attachHostProbe(c, frame)
 	tokens := probe.tokens(c)
-	dirReader := watchElementDirection(c, frame)
+	dirReader := mount.WatchDirection(c, frame)
 	reducedReader := motion.Reduced(readOwnReduce)
 	effectiveDisabled := ui.NewMemo(func() bool {
 		probeDis := probe.disSig.Get()
@@ -981,16 +982,15 @@ func mountFocusRailBody(
 
 	inner.Children(func() {
 		if heightDyn {
-			boundedMemo := ui.NewMemo(func() bool {
+			ui.DynamicOn(func() bool {
 				return uimath.FiniteNonNegative(readHeight()) > 0
-			})
-			ui.DynamicOn(boundedMemo.Get, mountViewport)
+			}, mountViewport)
 		} else {
 			mountViewport(uimath.FiniteNonNegative(staticHeight) > 0)
 		}
 
 		overlayEl := ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true)
@@ -1022,7 +1022,7 @@ func mountFocusRailBody(
 		scrollY  float32
 		maxY     float32
 	}
-	ui.Watch(func() railWatchSnap {
+	readers.WatchSnapshot(func() railWatchSnap {
 		iv := inView.Get()
 		if iv {
 			seenInView = true

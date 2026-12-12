@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -181,7 +182,7 @@ func machineLiveHealth(m Machine, dict rollupDict) (worst resolvedRollupStatus, 
 // return RollupResult{Aligned: false} rather than fabricating mismatched time
 // buckets.
 func RollupMachine(m Machine, statuses []status.BarStatus) RollupResult {
-	return RollupMachineIn(currentContextOrNil(), m, statuses)
+	return RollupMachineIn(mount.CurrentOrNil(), m, statuses)
 }
 
 // RollupMachineIn synthesizes a single collapsed history bar for m using c's
@@ -328,7 +329,7 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 // across all services under its resolved status ID (unknown IDs map to
 // [status.BarUnknown]).
 func Summarize(machines []Machine, statuses []status.BarStatus) Summary {
-	return SummarizeIn(currentContextOrNil(), machines, statuses)
+	return SummarizeIn(mount.CurrentOrNil(), machines, statuses)
 }
 
 // SummarizeIn aggregates live machine health, service counts, worst live

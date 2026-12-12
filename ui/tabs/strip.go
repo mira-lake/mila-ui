@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -394,8 +396,8 @@ func (st *tabsState) drawStrip(p *ui.Painter, r ui.Rect) {
 	if so.Variant == tabscore.VariantPlucked {
 		rowH := tabscore.RowHeight(so)
 		if r.W > 0 && r.H > rowH {
-			tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
-			seamCol := resolveColor(p.Theme(), pluckedSeamColor(so.Compact, *tok))
+			tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
+			seamCol := paintutil.Color(p.Theme(), pluckedSeamColor(so.Compact, *tok))
 			p.Fill(ui.Rect{X: r.X, Y: r.Y + rowH, W: r.W, H: theme.BorderWidthBase}, seamCol, 0)
 		}
 	}
@@ -495,7 +497,7 @@ func renderTabAddButton(st *tabsState) {
 		}
 		applyFocusRing(ui.Untrack(st.readVariant))
 		if st.variantDyn {
-			ui.Watch(st.readVariant, func(next, _ Variant) {
+			readers.WatchSnapshot(st.readVariant, func(next, _ Variant) {
 				applyFocusRing(next)
 			})
 		}
@@ -509,8 +511,8 @@ func renderTabAddButton(st *tabsState) {
 			}
 			rtl := st.dirReader.Peek() == ui.RightToLeft
 			if line, ok := tabscore.DeckAddDividerRect(toCoreRect(r), theme.SpaceMicro, divH, rtl); ok {
-				tok := resolvePaintTokens(st.tokens.Peek(), p.Theme())
-				divCol := resolveColor(p.Theme(), tok.Border.Subtle)
+				tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
+				divCol := paintutil.Color(p.Theme(), tok.Border.Subtle)
 				p.Fill(fromCoreRect(line), divCol, .5)
 			}
 		})

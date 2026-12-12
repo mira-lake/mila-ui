@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
@@ -44,7 +45,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		st.active = canonicalName(f.value.Peek())
 	}
 	catalog := ui.NewMemo(func() *Catalog {
-		if cat := option(o.Catalog, o.CatalogFunc); cat != nil {
+		if cat := readers.Resolve(o.Catalog, o.CatalogFunc); cat != nil {
 			return cat
 		}
 		return DefaultCatalog()
@@ -236,13 +237,13 @@ func (p *popup) mountFooter() {
 			if i := p.cursor.Get(); p.list.Focused() && i >= 0 && i < len(g.names) {
 				return g.names[i]
 			}
-			if unit := option(o.CountText, o.CountTextFunc); unit != "" {
+			if unit := readers.Resolve(o.CountText, o.CountTextFunc); unit != "" {
 				return fmt.Sprintf("%d %s", len(g.names), unit)
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerCount", map[string]any{"count": len(g.names)})
 		})
 		ui.Text(reading).Role(ui.RoleStatus).Tooltip(reading).Style(p.captionStyle(), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
-		ui.Show(func() bool { return option(o.Clearable, o.ClearableFunc) && p.value.Get() != "" }, func() {
+		ui.Show(func() bool { return readers.Resolve(o.Clearable, o.ClearableFunc) && p.value.Get() != "" }, func() {
 			clear := label(o.ClearLabel, o.ClearLabelFunc, "iconPickerClear")
 			b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
 			bindClick(b, &p.revision, func() { p.confirm("") })
@@ -275,7 +276,7 @@ func (p *popup) confirm(name string) {
 		return
 	}
 	if name == "" {
-		if p.value.Peek() == "" || !ui.Untrack(func() bool { return option(p.opts.Clearable, p.opts.ClearableFunc) }) {
+		if p.value.Peek() == "" || !ui.Untrack(func() bool { return readers.Resolve(p.opts.Clearable, p.opts.ClearableFunc) }) {
 			return
 		}
 	} else if p.data.Peek().index(name) < 0 {

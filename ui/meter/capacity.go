@@ -11,6 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -96,28 +99,28 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 	ui.OnCleanup(func() { alive = false })
 
 	var (
-		stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]]
+		stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]]
 		stateReader    ui.Reader[*ContextCapacityState]
 	)
 	if o.StateFunc != nil {
-		stateVersioned = newVersionedOwner(o.StateFunc)
-		stateReader = ui.NewMemo(func() *ContextCapacityState { return stateVersioned.Get().val })
+		stateVersioned = mount.TrackOwner(o.StateFunc)
+		stateReader = ui.NewMemo(func() *ContextCapacityState { return stateVersioned.Get().Value })
 	} else {
-		stateVersioned = staticVersionedOwner(state)
+		stateVersioned = mount.StaticOwner(state)
 		stateReader = ui.NewSignal(state)
 	}
 
-	readCb, _ := optReadCallback(o.Read, o.ReadFunc)
+	readCb, _ := readers.Replace(o.Read, o.ReadFunc)
 	readCompRaw, _ := optCompaction(o.Compaction, o.CompactionFunc)
-	readCompacting, _ := optBool(o.Compacting, o.CompactingFunc)
-	readOnCompact, _ := optCallback(o.OnCompact, o.OnCompactFunc)
-	readCompactDisabled, _ := optBool(o.CompactDisabled, o.CompactDisabledFunc)
-	readBuffer, _ := optContextAmountPtr(o.Buffer, o.BufferFunc)
-	readReserveLabel, _ := optString(o.ReserveLabel, o.ReserveLabelFunc)
-	readCompact, _ := optBool(o.Compact, o.CompactFunc)
-	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	readPlacement, _ := optPlacement(o.Placement, o.PlacementFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readCompacting, _ := readers.Option(o.Compacting, o.CompactingFunc)
+	readOnCompact, _ := readers.Replace(o.OnCompact, o.OnCompactFunc)
+	readCompactDisabled, _ := readers.Option(o.CompactDisabled, o.CompactDisabledFunc)
+	readBuffer, _ := readers.Pointer(o.Buffer, o.BufferFunc)
+	readReserveLabel, _ := readers.Option(o.ReserveLabel, o.ReserveLabelFunc)
+	readCompact, _ := readers.Option(o.Compact, o.CompactFunc)
+	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readPlacement, _ := readers.Option(o.Placement, o.PlacementFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	readComp := ui.NewMemoFunc(func() ContextCompaction {
 		return normalizeCapacityCompaction(readCompRaw(), readCompacting())
@@ -144,36 +147,36 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
 
-	effectiveDisabled := boolReaderFunc{
-		get: func() bool {
+	effectiveDisabled := readers.Pair[bool]{
+		Read: func() bool {
 			own := readOwnDisabled()
 			anc := probe.Disabled().Get()
 			return own || anc
 		},
-		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
 	syncUnavailable := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
 	}
-	pausedMemo := boolReaderFunc{
-		get: func() bool {
+	pausedMemo := readers.Pair[bool]{
+		Read: func() bool {
 			dis := effectiveDisabled.Get()
 			wh := winHidden.Get()
 			wa := winActive.Get()
 			iv := inView.Get()
 			return dis || wh || !wa || !iv
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			return effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
 		},
 	}
-	instantMemo := boolReaderFunc{
-		get: func() bool {
+	instantMemo := readers.Pair[bool]{
+		Read: func() bool {
 			red := reduced.Get()
 			pau := pausedMemo.Get()
 			return red || pau
 		},
-		peek: func() bool { return reduced.Peek() || pausedMemo.Peek() },
+		Sample: func() bool { return reduced.Peek() || pausedMemo.Peek() },
 	}
 
 	snapReader := ui.NewMemoFunc(func() ContextSnapshot {
@@ -260,7 +263,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 		open     bool
 		disabled bool
 	}
-	ui.Watch(func() openSyncIn {
+	readers.WatchSnapshot(func() openSyncIn {
 		st := stateReader.Get()
 		var op bool
 		if st != nil {
@@ -334,7 +337,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 		}{st: st, gen: st.refGen()}
 	})
 	refWatchInit := false
-	ui.Watch(refGenMemo.Get, func(cur, prev struct {
+	readers.WatchSnapshot(refGenMemo.Get, func(cur, prev struct {
 		st  *ContextCapacityState
 		gen uint64
 	}) {
@@ -434,16 +437,12 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 				}
 			})
 
-			bindGuardedClick(
-				c,
-				triggerBtn,
-				&alive,
-				stateVersioned,
+			mount.BindOwnerClick(triggerBtn, &alive, stateVersioned,
 				func(cur *ContextCapacityState) bool { return cur != nil },
-				syncUnavailable,
 				func(cur *ContextCapacityState) {
 					cur.SetOpen(!cur.ensureOpenSig().Peek())
 				},
+				mount.ClickOptions{Unavailable: syncUnavailable},
 			)
 
 			// Hidden live-region compaction receipt status.
@@ -524,7 +523,7 @@ func mountContextCapacityPopover(
 	c *ui.Context,
 	alive *bool,
 	probe *hostProbe,
-	stateVersioned ui.Reader[versionedOwner[*ContextCapacityState]],
+	stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]],
 	stateReader ui.Reader[*ContextCapacityState],
 	owner *ContextCapacityState,
 	readSnap func() ContextSnapshot,
@@ -618,7 +617,7 @@ func mountContextCapacityPopover(
 			s.FontSize(func() float32 { return tokens.Get().Typography.Heading }),
 		)
 
-		badgeMode := ui.NewMemo(func() uint8 {
+		ui.DynamicOn(func() uint8 {
 			if readComp().Phase == ContextCompactionRunning {
 				return 1
 			}
@@ -627,8 +626,7 @@ func mountContextCapacityPopover(
 				return 2
 			}
 			return 0
-		})
-		ui.DynamicOn(badgeMode.Get, func(mode uint8) {
+		}, func(mode uint8) {
 			switch mode {
 			case 1:
 				tag.Tag(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowCompacting", nil) }, tag.Options{
@@ -708,8 +706,8 @@ func mountContextCapacityPopover(
 				if hi := heroInspMemo.Peek(); !hi.show || !hi.isReserve {
 					return
 				}
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-				usageReservePaint(p, r, resolvePainterColor(p, tok, tok.Text.Tertiary), resolvePainterColor(p, tok, tok.Surface.Subtle), 2)
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				usageReservePaint(p, r, paintutil.PainterColor(p, tok, tok.Text.Tertiary), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 			})
 			ui.Watch(func() [2]any { return [2]any{heroInspMemo.Get(), tokens.Get()} }, func(_, _ [2]any) {
 				if popAlive && *alive && dot.Valid() {
@@ -746,7 +744,7 @@ func mountContextCapacityPopover(
 			mode uint8 // 0=unknown, 1=empty-known, 2=items
 			hi   float64
 		}
-		modeMemo := ui.NewMemo(func() trackModeKey {
+		readMode := func() trackModeKey {
 			if !ratioMemo.Get().known {
 				return trackModeKey{mode: 0}
 			}
@@ -755,14 +753,14 @@ func mountContextCapacityPopover(
 				return trackModeKey{mode: 1, hi: ps.plan.Denominator}
 			}
 			return trackModeKey{mode: 2}
-		})
+		}
 		meterLabelFn := func() string {
 			rk := ratioMemo.Get()
 			v := readSnap()
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityContextLabel", nil) + " · " +
 				contextPercentText(c, v, rk.ratio, rk.known) + " · " + planMemo.Get().ratioText
 		}
-		ui.DynamicOn(modeMemo.Get, func(mk trackModeKey) {
+		mount.Keyed(readMode, func(mk trackModeKey) {
 			switch mk.mode {
 			case 0:
 				capacityTrack(func() float32 { return contextCapacityTrackHeight }, tokens).Style(
@@ -818,9 +816,9 @@ func mountContextCapacityPopover(
 							}
 							box.W *= float32(amount / item.Value)
 						}
-						tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-						surf := resolvePainterColor(p, tok, tok.Surface.Base)
-						outline := resolvePainterColor(p, tok, tok.Border.Strong)
+						tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+						surf := paintutil.PainterColor(p, tok, tok.Surface.Base)
+						outline := paintutil.PainterColor(p, tok, tok.Border.Strong)
 						paintCompactionStrip(p, fp, ambientPace.Peek(), box, color, surf, outline, compCtrl.phaseAtSig.Peek(), still)
 					},
 				})
@@ -985,8 +983,8 @@ func mountContextCapacityPopover(
 						inst := v[2].(bool)
 						if !animInit || inst {
 							animInit = true
-							snapAnimated(markDim, dimT)
-							snapAnimated(bgFade, bgT)
+							paintutil.Snap(markDim, dimT)
+							paintutil.Snap(bgFade, bgT)
 							return
 						}
 						if markDim.Target() != dimT || (ui.Untrack(markDim.Settled) && markDim.Peek() != dimT) {
@@ -1133,8 +1131,8 @@ func mountContextCapacityPopover(
 									inst := v[2].(bool)
 									if !animInit || inst {
 										animInit = true
-										snapAnimated(markDim, dimT)
-										snapAnimated(bgFade, bgT)
+										paintutil.Snap(markDim, dimT)
+										paintutil.Snap(bgFade, bgT)
 										return
 									}
 									if markDim.Target() != dimT || (ui.Untrack(markDim.Settled) && markDim.Peek() != dimT) {
@@ -1180,8 +1178,8 @@ func mountContextCapacityPopover(
 									).AccessHidden(true)
 									if br.IsReserve {
 										mark.Draw(func(p *ui.Painter, r ui.Rect) {
-											t := resolvePaintTokens(p.Theme(), tokens.Peek())
-											usageReservePaint(p, r, resolvePainterColor(p, t, t.Text.Tertiary), resolvePainterColor(p, t, t.Surface.Subtle), 2)
+											t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+											usageReservePaint(p, r, paintutil.PainterColor(p, t, t.Text.Tertiary), paintutil.PainterColor(p, t, t.Surface.Subtle), 2)
 										})
 										ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
 											if bAlive && mark.Valid() {
@@ -1275,16 +1273,12 @@ func mountContextCapacityPopover(
 							SelectedFunc:     owner.Expanded,
 							ReduceMotionFunc: instantMemo.Get,
 						}).Expanded(owner.Expanded)
-						bindGuardedClick(
-							c,
-							tb,
-							&popAlive,
-							stateVersioned,
+						mount.BindOwnerClick(tb, &popAlive, stateVersioned,
 							func(cur *ContextCapacityState) bool { return cur != nil && cur == owner },
-							popoverUnavailable,
 							func(cur *ContextCapacityState) {
 								cur.SetExpanded(!cur.ensureExpandedSig().Peek())
 							},
+							mount.ClickOptions{Unavailable: popoverUnavailable},
 						)
 					})
 
@@ -1307,8 +1301,8 @@ func mountContextCapacityPopover(
 				refGen uint64
 				compID string
 			}
-			compactOwnerVer := newVersionedOwner(func() capacityCompactKey {
-				st := stateVersioned.Get().val
+			compactOwnerVer := mount.TrackOwner(func() capacityCompactKey {
+				st := stateVersioned.Get().Value
 				if st == nil {
 					return capacityCompactKey{}
 				}
@@ -1350,18 +1344,13 @@ func mountContextCapacityPopover(
 						capBtnVisibleSig.Set(vis)
 					}
 				})
-				bindGuardedClick(
-					c,
-					cb,
-					&popAlive,
-					compactOwnerVer,
+				mount.BindOwnerClick(cb, &popAlive, compactOwnerVer,
 					func(k capacityCompactKey) bool {
 						return k.state != nil && k.state == owner &&
 							ui.Untrack(readComp).Phase != ContextCompactionRunning &&
 							!ui.Untrack(compactDisFn) &&
 							ui.Untrack(readOnCompact) != nil
 					},
-					popoverUnavailable,
 					func(k capacityCompactKey) {
 						if k.state == nil || k.state != owner || ui.Untrack(stateReader.Get) != owner {
 							return
@@ -1382,6 +1371,7 @@ func mountContextCapacityPopover(
 						}
 						fn()
 					},
+					mount.ClickOptions{Unavailable: popoverUnavailable},
 				)
 			})
 		})

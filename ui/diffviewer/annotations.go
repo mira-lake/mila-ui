@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // In a read-only split comparison, the empty side of a file has no
@@ -58,7 +59,7 @@ func (v *viewer) fileNotes(input ui.Element) {
 			app    *appearance
 			digits int
 		}
-		ui.Watch(func() metrics {
+		readers.WatchSnapshot(func() metrics {
 			ob := v.observed.Get()
 			return metrics{v.config.Get(), v.app.Get(), diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount()))}
 		}, func(_, _ metrics) { host.Relayout() })

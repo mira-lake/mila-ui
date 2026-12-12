@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/go-text/typesetting/segmenter"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
@@ -438,7 +439,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 		}, func() {
 			// Placement changes the floating anchor. Keep the host source field and
 			// document state outside this branch.
-			ui.DynamicOn(d.placement, func(placement inlineedit.BarPlacement) {
+			mount.Keyed(d.placement, func(placement inlineedit.BarPlacement) {
 				o := options
 				o.Placement = placement
 				inlineedit.View(&d.Edit, o)

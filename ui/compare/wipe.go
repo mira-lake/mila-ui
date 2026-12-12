@@ -6,14 +6,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-var wipeSweepLayerStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(1),
 )
 
 // Wipe switches between two stationary full-size viewports with a programmatic
@@ -34,7 +30,7 @@ var wipeSweepLayerStyle = s.Of(
 // s.Height, s.Size, s.Fill, or s.Grow.
 func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Element {
 	c := ui.Current()
-	readActive, initActive := paneSource(active)
+	readActive, _, initActive := readers.LiveSource[Pane](active)
 	readDuration := func() time.Duration {
 		if o.DurationFunc != nil {
 			return o.DurationFunc()
@@ -53,8 +49,8 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 
 	winHidden := c.WindowHidden()
 	inView := root.InView(ui.InViewOptions{})
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
-	rtl := watchElementRTL(c, root)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	rtl := mount.WatchRTL(c, root)
 
 	var core comparecore.WipeState
 	alive := true
@@ -174,7 +170,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 		renderDualViewport(readShown, rtl, nil, false, before, after)
 
 		sweepBox = ui.Box().Key("wipe-sweep").
-			Style(wipeSweepLayerStyle).
+			Style(paintutil.OverlayStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -184,7 +180,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || p.Disabled() || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
-				tok := resolvePaintTokens(tokReader.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokReader.Peek(), p.Theme())
 				pal := resolveComparePalette(tok, false)
 				paintWipeSweepLine(p, r, shown, rtl.Peek(), pal)
 			})
@@ -210,7 +206,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 		rtl     bool
 	}
 	sweepInit := false
-	ui.Watch(func() sweepPaintSnap {
+	readers.WatchSnapshot(func() sweepPaintSnap {
 		return sweepPaintSnap{
 			shown:   wipeAnim.Get(),
 			settled: settledSig.Get(),
@@ -243,7 +239,7 @@ func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Elemen
 		settled  bool
 	}
 	watchInit := false
-	ui.Watch(func() wipeSnap {
+	readers.WatchSnapshot(func() wipeSnap {
 		return wipeSnap{
 			pane:     readActive(),
 			visible:  inView.Get() && !winHidden.Get(),

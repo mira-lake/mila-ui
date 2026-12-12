@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -170,8 +171,8 @@ func TitleBar(o TitleBarOptions) ui.Element {
 		return splitcore.PlanTitleBar(splitcore.TitleBarInput{
 			Chrome:            toCoreChromeStyle(readChrome()),
 			GOOS:              runtime.GOOS,
-			Height:            readFloat32(o.Height, o.HeightFunc),
-			RailWidth:         readFloat32(o.RailWidth, o.RailWidthFunc),
+			Height:            readers.Resolve(o.Height, o.HeightFunc),
+			RailWidth:         readers.Resolve(o.RailWidth, o.RailWidthFunc),
 			SystemLeftInset:   bar.Left,
 			SystemRightInset:  bar.Right,
 			HasLeading:        readShowLeading(),
@@ -231,7 +232,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 
 	if o.Label != "" || o.LabelFunc != nil {
 		row.Role(ui.RoleRegion).Label(func() string {
-			return readString(o.Label, o.LabelFunc)
+			return readers.Resolve(o.Label, o.LabelFunc)
 		})
 	}
 

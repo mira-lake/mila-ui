@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -198,23 +200,6 @@ func (st *ringMotion) anyActive() bool {
 	return st.doneTrack.active || st.endTrack.active
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
 func resolveGeometry(size, strokeWidth float32) (diameter, stroke float32) {
 	diameter = size
 	if diameter <= 0 || math.IsNaN(float64(diameter)) || math.IsInf(float64(diameter), 0) {
@@ -269,7 +254,7 @@ func Ring(o Options) ui.Element {
 	c := ui.Current()
 	diameter, stroke := resolveGeometry(o.Size, o.StrokeWidth)
 	tokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
@@ -382,19 +367,13 @@ func Ring(o Options) ui.Element {
 	var canvas ui.Element
 	box.Children(func() {
 		// Internal paint surface keeps caller Draw/DrawOver on box untouched.
-		canvas = ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		canvas = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 
 		// Dedicated semantic child swaps cleanly between RoleMeter (with Range)
 		// and RoleGroup (with no Range property ever written) when Total toggles
 		// across zero.
 		mountMeter := func() {
-			meter := ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-			).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
+			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyLabel(meter)
 			ui.Effect(func() {
 				total, completed, _ := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
@@ -407,10 +386,7 @@ func Ring(o Options) ui.Element {
 			})
 		}
 		mountGroup := func() {
-			grp := ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-			).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup).Value("0")
+			grp := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup).Value("0")
 			applyLabel(grp)
 		}
 		if o.TotalFunc != nil {
@@ -512,7 +488,7 @@ func Ring(o Options) ui.Element {
 	}
 
 	initialized := false
-	ui.Watch(func() ringSnapshot {
+	readers.WatchSnapshot(func() ringSnapshot {
 		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
 		return ringSnapshot{
 			total:       total,
@@ -639,7 +615,7 @@ func Ring(o Options) ui.Element {
 
 		baseTok := tokens.Peek()
 		nt := p.Theme()
-		tok := resolvePaintTokens(baseTok, nt)
+		tok := paintutil.PaintTokens(baseTok, nt)
 		if hasCenter {
 			if tok != baseTok {
 				center.sample(tok.Text.Primary)

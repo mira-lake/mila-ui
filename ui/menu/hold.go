@@ -12,6 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/hold"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -385,7 +387,7 @@ func bindHoldMenuItem(
 
 	item.Children(func() {
 		paintLayer = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -426,7 +428,7 @@ func bindHoldMenuItem(
 		unregisterMenuHoldHub(c, panel, binding)
 	})
 
-	ui.Watch(func() menuHoldEnv {
+	readers.WatchSnapshot(func() menuHoldEnv {
 		keys := c.KeysDown()
 		return menuHoldEnv{
 			active:    binding.activeFn(),
@@ -461,7 +463,7 @@ func bindHoldMenuItem(
 	// Detect ancestor Disabled transitions on the item without touching Draw.
 	item.Children(func() {
 		ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false).
@@ -530,7 +532,7 @@ func bindHoldMenuItem(
 		pressed  bool
 	}
 
-	ui.Watch(func() holdWatchState {
+	readers.WatchSnapshot(func() holdWatchState {
 		return holdWatchState{
 			start:    binding.startSig.Get(),
 			reduced:  reduced.Get(),
@@ -588,7 +590,7 @@ func bindHoldMenuItem(
 				retract.Clear()
 				return
 			}
-			tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 			colors := resolveHoldPaintColors(p.Theme(), tok, sp, capturedPressed)
 			fraction, fillFade, edgeFade := hold.RetractSample(rf, t)
 			hold.PaintFill(
@@ -605,7 +607,7 @@ func bindHoldMenuItem(
 		if dur <= 0 {
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		colors := resolveHoldPaintColors(p.Theme(), tok, sp, capturedPressed)
 		fraction := min(max(float32(p.Now().Sub(start))/float32(dur), 0), 1)
 		hold.PaintFill(p, bounds, tok.Radius.Control, fraction, colors.Fill, colors.Edge, colors.EdgeBack, fraction < 1, !isReduced)

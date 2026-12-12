@@ -27,13 +27,6 @@ func notify(sig *ui.Signal[uint64]) {
 	}
 }
 
-func source[T any](value T, read func() T) func() T {
-	if read != nil {
-		return read
-	}
-	return func() T { return value }
-}
-
 type plotMotion struct {
 	area             ui.Element
 	ctx              *ui.Context

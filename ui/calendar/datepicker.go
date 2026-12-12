@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -349,7 +350,7 @@ func dateField(
 	var tokens ui.Reader[*theme.Tokens]
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	rootProbe := attachDisabledProbe(root, true, constFalse, nil)
+	rootProbe := attachDisabledProbe(root, true, readers.False, nil)
 	tokens = rootProbe.Tokens()
 
 	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
@@ -523,7 +524,7 @@ func dateField(
 		seq   uint64
 	}
 	initialized := false
-	ui.Watch(func() stateOpenSnap {
+	readers.WatchSnapshot(func() stateOpenSnap {
 		st := stateMemo.Get()
 		valID := valIDMemo.Get()
 		if st == nil {
@@ -597,9 +598,9 @@ func dateField(
 		}
 	})
 
-	ownDisReader := boolReaderFunc{
-		get: func() bool { return readOwnDis() || missingBinding() || anchorProbe.Get() || rootProbe.Get() },
-		peek: func() bool {
+	ownDisReader := readers.Pair[bool]{
+		Read: func() bool { return readOwnDis() || missingBinding() || anchorProbe.Get() || rootProbe.Get() },
+		Sample: func() bool {
 			return ui.Untrack(readOwnDis) || missingBindingPeek() || anchorProbe.Peek() || rootProbe.Peek()
 		},
 	}

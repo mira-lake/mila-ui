@@ -3,6 +3,7 @@ package surface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -91,10 +92,10 @@ func Banner(o BannerOptions) ui.Element {
 		readTone = m.Get
 		toneDyn = true
 	}
-	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
-	readHide, hideDyn, initHide := boolOpt(o.HideIcon, o.HideIconFunc)
-	readTitle, titleDyn, initTitle := stringOpt(o.Title, o.TitleFunc)
-	readMsg, msgDyn, initMsg := stringOpt(o.Message, o.MessageFunc)
+	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
+	readHide, hideDyn, initHide := readers.InitialBool(o.HideIcon, o.HideIconFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
+	readMsg, msgDyn, initMsg := readers.InitialString(o.Message, o.MessageFunc)
 
 	initTone := o.Tone
 	if toneDyn {
@@ -119,7 +120,7 @@ func Banner(o BannerOptions) ui.Element {
 			Style(s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).
 			Role(initRole)
 		if toneDyn && o.Role == 0 {
-			ui.Watch(readTone, func(next, _ BannerTone) {
+			readers.WatchSnapshot(readTone, func(next, _ BannerTone) {
 				if row.Valid() {
 					row.Role(resolveBannerRole(0, next))
 				}
@@ -214,7 +215,7 @@ func Banner(o BannerOptions) ui.Element {
 		).
 		Role(initRole)
 	if toneDyn && o.Role == 0 {
-		ui.Watch(readTone, func(next, _ BannerTone) {
+		readers.WatchSnapshot(readTone, func(next, _ BannerTone) {
 			if row.Valid() {
 				row.Role(resolveBannerRole(0, next))
 			}

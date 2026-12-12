@@ -3,6 +3,7 @@ package taskmonitor
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // TaskStatus describes the caller-reported lifecycle phase of a background task.
@@ -342,7 +343,7 @@ func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
 }
 
 func (m *monitor) resolveTitle(o Options) string {
-	if title := value(o.Title, o.TitleFunc); title != "" {
+	if title := readers.Resolve(o.Title, o.TitleFunc); title != "" {
 		return title
 	}
 	return i18n.TextFor(m.locale(), "taskMonitorTitle", nil)

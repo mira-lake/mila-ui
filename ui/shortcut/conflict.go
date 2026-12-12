@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -435,7 +437,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		}
 		return o.SuppressReservedWarning
 	}
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	host := ui.Box().Style(s.Width(s.Fill), s.MaxWidth(s.Percent(100)), s.MinWidth(0))
 	alive := true
@@ -498,7 +500,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 		current    shortcutcore.Conflict
 	}
 	watchInit := false
-	ui.Watch(func() bannerWatchSnap {
+	readers.WatchSnapshot(func() bannerWatchSnap {
 		st := readState()
 		var rev uint64
 		var curConf shortcutcore.Conflict
@@ -555,7 +557,7 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 	// Mount key includes live state and binding identity so swapping between
 	// two states that both hold pending conflicts remounts the banner cleanly.
 	host.Children(func() {
-		ui.DynamicOn(func() conflictBannerKey {
+		mount.Keyed(func() conflictBannerKey {
 			st := readState()
 			if st == nil || !st.HasConflict() {
 				return conflictBannerKey{}

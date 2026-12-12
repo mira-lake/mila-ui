@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 // Group is a host-owned ordered collection. IDs must be nonempty and unique;
@@ -117,7 +118,7 @@ func fromCoreGroupMove(m reordercore.GroupMove) GroupMove {
 // IDs across groups because all rows share one keyed parent.
 func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.Element {
 	readGroups, _ := groupListVal(groups)
-	readShowNumbers, showDyn, showInit := boolOpt(o.ShowNumbers, o.ShowNumbersFunc)
+	readShowNumbers, showDyn, showInit := readers.InitialBool(o.ShowNumbers, o.ShowNumbersFunc)
 
 	opts := o.List
 	if showDyn {

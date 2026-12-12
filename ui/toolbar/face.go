@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -11,18 +12,18 @@ import (
 func uiColorOps(tok *theme.Tokens) toolbarcore.ColorOps[s.Color] {
 	return toolbarcore.ColorOps[s.Color]{
 		Transparent: s.Transparent,
-		Alpha:       func(col s.Color) uint8 { return resolveColor(tok, col).A },
+		Alpha:       func(col s.Color) uint8 { return paintutil.TokenColor(tok, col).A },
 		Composite: func(fg, bg s.Color) s.Color {
-			return theme.Composite(resolveColor(tok, fg), resolveColor(tok, bg))
+			return theme.Composite(paintutil.TokenColor(tok, fg), paintutil.TokenColor(tok, bg))
 		},
 		ContrastInk: func(bg, light, dark s.Color) s.Color {
-			return theme.ContrastInk(resolveColor(tok, bg), resolveColor(tok, light), resolveColor(tok, dark))
+			return theme.ContrastInk(paintutil.TokenColor(tok, bg), paintutil.TokenColor(tok, light), paintutil.TokenColor(tok, dark))
 		},
 		ContrastRatio: func(fg, bg s.Color) float64 {
-			return theme.ContrastRatio(resolveColor(tok, fg), resolveColor(tok, bg))
+			return theme.ContrastRatio(paintutil.TokenColor(tok, fg), paintutil.TokenColor(tok, bg))
 		},
 		OnFillFor: func(seed s.Color) s.Color {
-			return tok.ToneFromSeed(resolveColor(tok, seed)).OnFill
+			return tok.ToneFromSeed(paintutil.TokenColor(tok, seed)).OnFill
 		},
 	}
 }

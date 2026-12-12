@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -58,7 +59,7 @@ func watchNumericDraft(ed *ui.TextInputElement, draft *ui.Signal[string], core *
 		text      string
 		composing bool
 	}
-	ui.Watch(func() edit {
+	readers.WatchSnapshot(func() edit {
 		return edit{draft.Get(), ed.Composing()}
 	}, func(next, _ edit) {
 		if !next.composing && next.text != core.Draft && ed.Valid() && ed.Focused() {
@@ -92,11 +93,11 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		return fallback
 	}
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readMin, _ := optString(o.Min, o.MinFunc)
-	readMax, _ := optString(o.Max, o.MaxFunc)
-	readStep, _ := optString(o.Step, o.StepFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readMin, _ := readers.Option(o.Min, o.MinFunc)
+	readMax, _ := readers.Option(o.Max, o.MaxFunc)
+	readStep, _ := readers.Option(o.Step, o.StepFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
 
 	var core inputcore.NumberState
 	if _, err := core.SyncLimits(ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)); err != nil {
@@ -178,7 +179,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 		}
 		curOwner := ui.Untrack(readOrigValue)
 		syncInit := false
-		ui.Watch(func() decSyncSnap {
+		readers.WatchSnapshot(func() decSyncSnap {
 			orig := readOrigValue()
 			sig := fallback
 			if orig != nil {
@@ -267,7 +268,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 			disabled    bool
 			invalid     bool
 		}
-		focusCanvas, _ := tryMountPassiveCanvas(field, fullCanvasStyle)
+		focusCanvas, _ := paintutil.PassiveCanvas(field, paintutil.CanvasStyle)
 		readChrome := paintutil.Bind(func() decChromeSnap {
 			return decChromeSnap{
 				tok:         tokens.Get(),
@@ -282,7 +283,7 @@ func DecimalInput(value *ui.Signal[string], o DecimalInputOptions) ui.Element {
 				if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin {
 					return
 				}
-				tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+				tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 				if outer, ok := outerFocusRect(field, focusCanvas, r); ok {
 					tok.PaintFocusRing(p, outer, tok.Radius.Control, chromeSnap.invalid)
 				}

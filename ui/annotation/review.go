@@ -9,6 +9,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -65,7 +67,7 @@ func Review(state *State, current *Document, o ReviewOptions) ui.Element {
 	// Outer root carries caller layout/Disabled without internal Disabled
 	// overrides so caller-chained .Disabled(true) is never clobbered.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	rootSentinel := mountDisabledSentinel(root)
+	rootSentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
 	tokens := probe.tokens(c)
 	rootShown := root.InView(ui.InViewOptions{
@@ -88,11 +90,11 @@ func Review(state *State, current *Document, o ReviewOptions) ui.Element {
 		m := ui.NewMemo(o.DocumentFunc)
 		readDoc = m.Get
 	}
-	readTitle := readOptString(o.Title, o.TitleFunc)
-	readBusy := readOptBool(o.Busy, o.BusyFunc)
-	readReadOnly := readOptBool(o.ReadOnly, o.ReadOnlyFunc)
-	readOwnReduce := readOptBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readBusy := readers.Value(o.Busy, o.BusyFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
 	readOnSubmit := func() func(Feedback) {
 		if o.OnSubmitFunc != nil {
 			return o.OnSubmitFunc()
@@ -112,7 +114,7 @@ func Review(state *State, current *Document, o ReviewOptions) ui.Element {
 		return readOwnDis() || probe.disSig.Get()
 	})
 	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || sentinelDisabledNow(root, rootSentinel)
+		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(root, rootSentinel)
 	}
 	docMemo := ui.NewMemo(readDoc)
 
@@ -234,7 +236,7 @@ func mountReviewState(d reviewStateDeps) {
 	seenShown := d.rootShown.Peek()
 	var lastDoc *Document
 	guardInit := false
-	ui.Watch(func() editGuardEnv {
+	readers.WatchSnapshot(func() editGuardEnv {
 		shown := d.rootShown.Get()
 		if shown {
 			seenShown = true

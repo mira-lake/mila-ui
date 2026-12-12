@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
@@ -326,7 +328,7 @@ func sparklineRowFixtures(step int) (out [5]uichart.SparklineSnapshot) {
 
 func (d *sparklineDemo) bindSamples(index int) {
 	d.init()
-	ui.Watch(func() sparklineFixtureKey {
+	readers.WatchSnapshot(func() sparklineFixtureKey {
 		return sparklineFixtureKey{index, d.RangeIdx.Get(), d.Step.Get(), d.DataState.Get(), d.Missing.Get()}
 	}, func(key, _ sparklineFixtureKey) {
 		if d.initialized && key == d.fixtureKey {
@@ -385,7 +387,7 @@ func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichar
 		change             string
 		area, zero, static bool
 	}
-	ui.DynamicOn(func() layout {
+	mount.Keyed(func() layout {
 		var cfg layout
 		if !o.Inline {
 			cfg.change = d.changes.Get()[series]

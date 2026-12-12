@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -101,14 +102,14 @@ func Nested(body func(s *Scope)) ui.Element {
 // dividers.
 func Section(o SectionOptions, body func(s *Scope)) ui.Element {
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readSurface := optSurface(o.Surface, o.SurfaceFunc)
-	readTone := optTone(o.Tone, o.ToneFunc)
-	readModCount := optInt(o.ModifiedCount, o.ModifiedCountFunc)
-	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readSurface := readers.Value(o.Surface, o.SurfaceFunc)
+	readTone := readers.Value(o.Tone, o.ToneFunc)
+	readModCount := readers.Value(o.ModifiedCount, o.ModifiedCountFunc)
+	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -311,7 +312,7 @@ func (sc *Scope) wrapItem(render func()) ui.Element {
 }
 
 func (sc *Scope) resolve(optDis bool, optDisFn func() bool) (surface func() SectionSurface, nested bool, disabled func() bool) {
-	readLocal := optBool(optDis, optDisFn)
+	readLocal := readers.Value(optDis, optDisFn)
 	if sc == nil {
 		return func() SectionSurface { return SurfaceGrouped }, false, readLocal
 	}

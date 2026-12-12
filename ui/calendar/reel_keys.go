@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func bindReelDrumInput(
@@ -300,7 +301,7 @@ func bindReelDrumInput(
 	})
 
 	// Clear preedit, typeahead, and any active drag on unavailable/readOnly transitions.
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		unavail, ro bool
 	} {
 		sn := ctrl.snapMemo.Get()

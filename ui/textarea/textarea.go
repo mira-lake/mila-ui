@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -53,19 +54,9 @@ type Options struct {
 }
 
 var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
 	borderedCanvasStyle = s.Of(
 		s.Position(s.Absolute),
 		s.Insets(-theme.BorderWidthBase),
-	)
-	borderlessCanvasStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
 	)
 )
 
@@ -91,17 +82,17 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readPlaceholder, placeholderDyn := optString(o.Placeholder, o.PlaceholderFunc)
-	readSize, _ := optSize(o.Size, o.SizeFunc)
-	readMinLines, minLinesDyn := optInt(o.MinLines, o.MinLinesFunc)
-	readMaxLines, maxLinesDyn := optInt(o.MaxLines, o.MaxLinesFunc)
-	readMaxLen, maxLenDyn := optInt(o.MaxLength, o.MaxLengthFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRO, roDyn := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, invDyn := optBool(o.Invalid, o.InvalidFunc)
-	readBorderless, borderlessDyn := optBool(o.Borderless, o.BorderlessFunc)
-	readFillHeight, fillHeightDyn := optBool(o.FillHeight, o.FillHeightFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
+	readSize, _ := readers.Option(o.Size, o.SizeFunc)
+	readMinLines, minLinesDyn := readers.Option(o.MinLines, o.MinLinesFunc)
+	readMaxLines, maxLinesDyn := readers.Option(o.MaxLines, o.MaxLinesFunc)
+	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRO, roDyn := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	readInv, invDyn := readers.Option(o.Invalid, o.InvalidFunc)
+	readBorderless, borderlessDyn := readers.Option(o.Borderless, o.BorderlessFunc)
+	readFillHeight, fillHeightDyn := readers.Option(o.FillHeight, o.FillHeightFunc)
 
 	fallback := ui.NewSignal("")
 	var ta *ui.TextAreaElement
@@ -303,7 +294,7 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 			if borderlessDyn {
 				overlayCanvas.Style(s.Dynamic(func() s.Attr {
 					if readBorderless() {
-						return borderlessCanvasStyle
+						return paintutil.CanvasStyle
 					}
 					return borderedCanvasStyle
 				}))
@@ -334,13 +325,13 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 				if snap.borderless || r.W <= 0 || r.H <= 0 {
 					return
 				}
-				tok := resolvePaintTokens(snap.tok, p.Theme())
+				tok := paintutil.PaintTokens(snap.tok, p.Theme())
 				disabledNow := p.Disabled() || snap.disabled
 				mask := tok.Surface.Inset
 				if disabledNow || snap.readOnly {
 					mask = tok.Disabled.Surface
 				}
-				mask = resolveColor(p.Theme(), mask)
+				mask = paintutil.Color(p.Theme(), mask)
 				// MyGo paints scrolled text through vertical padding up to the border.
 				// Cover that spill while keeping the editor, border, and scrollbar intact.
 				width := r.W - 2*snap.inlinePadding
@@ -441,7 +432,7 @@ func bindSwappableTextArea(
 		val  string
 	}
 	syncInit := false
-	ui.Watch(func() valSyncSnap {
+	readers.WatchSnapshot(func() valSyncSnap {
 		orig := readOrigValue()
 		sig := fallback
 		if orig != nil {
@@ -516,7 +507,7 @@ func (p *disabledProbe) sample(nt *ui.Theme, paintDisabled bool, ownDisabled fun
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameThemePtr(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
 
 	d := paintDisabled && (ownDisabled == nil || !ui.Untrack(ownDisabled))
 	disChanged := d != p.disSig.Peek()
@@ -531,7 +522,7 @@ func (p *disabledProbe) sample(nt *ui.Theme, paintDisabled bool, ownDisabled fun
 		}
 		return
 	}
-	if p.pending && p.pendingDis == d && sameThemePtr(p.pendingTheme, desiredTheme) {
+	if p.pending && p.pendingDis == d && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
 		return
 	}
 	p.postGen++
@@ -551,7 +542,7 @@ func (p *disabledProbe) sample(nt *ui.Theme, paintDisabled bool, ownDisabled fun
 		if p.disSig.Peek() != d {
 			p.disSig.Set(d)
 		}
-		if !sameThemePtr(p.overrideTheme.Peek(), desiredTheme) {
+		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
 			p.overrideTheme.Set(desiredTheme)
 		}
 	})
@@ -561,7 +552,7 @@ func attachDisabledProbe(c *ui.Context, host ui.Element, ownDisabled func() bool
 	p := &disabledProbe{
 		disSig:        ui.NewSignal(false).OwnedWrite(),
 		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr).OwnedWrite(),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme).OwnedWrite(),
 		alive:         true,
 		postFn:        c.Post,
 	}
@@ -576,7 +567,7 @@ func attachDisabledProbe(c *ui.Context, host ui.Element, ownDisabled func() bool
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -589,16 +580,6 @@ func attachDisabledProbe(c *ui.Context, host ui.Element, ownDisabled func() bool
 		p.sample(painter.Theme(), painter.Disabled(), ownDisabled)
 	})
 	return p
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
 }
 
 // Tokens returns the token reader for this subtree.
@@ -615,63 +596,4 @@ func (p *disabledProbe) Get() bool {
 		return false
 	}
 	return p.disSig.Get()
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-func optString(static string, fn func() string) (read func() string, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	if static == "" {
-		return constEmptyString, false
-	}
-	return func() string { return static }, false
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	if static {
-		return constTrue, false
-	}
-	return constFalse, false
-}
-
-func optInt(static int, fn func() int) (read func() int, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() int { return static }, false
-}
-
-func optSize(static theme.ControlSize, fn func() theme.ControlSize) (read func() theme.ControlSize, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() theme.ControlSize { return static }, false
 }

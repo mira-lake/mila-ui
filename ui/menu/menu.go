@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
@@ -167,17 +168,18 @@ func DropdownMenu[V ui.ListValue[MenuGroup]](open *ui.Signal[bool], groups V, o 
 	if open == nil && o.OpenFunc == nil {
 		return ui.Element{}
 	}
-	readOpen, openDyn := optOpenSignal(open, o.OpenFunc)
-	readGroups, _ := listSource[MenuGroup](groups)
+	readOpen, openDyn := readers.Option(open, o.OpenFunc)
+	source := readers.SplitList[MenuGroup](groups)
+	readGroups := readers.Replacement(source.Static, source.Live)
 	return mountDropdownInstance(readOpen, openDyn, readGroups, o)
 }
 
 func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readGroups func() []MenuGroup, o Options) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readHover, _ := optBool(o.Hover, o.HoverFunc)
-	readTrigID, _ := optIdentity(o.TriggerIdentity, o.TriggerIdentityFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readHover, _ := readers.Option(o.Hover, o.HoverFunc)
+	readTrigID, _ := readers.Replace(o.TriggerIdentity, o.TriggerIdentityFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	winHidden := c.WindowHidden()
 
 	trigDisFn := func() bool {
@@ -205,7 +207,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 	}
 	probe := attachHostProbe(root, true, nil)
 	tokens := probe.Tokens()
-	dirReader := watchElementDir(c, root)
+	dirReader := mount.WatchDirection(c, root)
 
 	unavailMemo := ui.NewMemo(func() bool {
 		return readOpen() == nil || trigDisFn() || trigBusyFn() || winHidden.Get() || probe.Disabled().Get()
@@ -337,7 +339,7 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		isOpen  bool
 		unavail bool
 	}
-	ui.Watch(func() dropdownSyncSnap {
+	readers.WatchSnapshot(func() dropdownSyncSnap {
 		op := readOpen()
 		unavail := unavailMemo.Get()
 		isOpen := false
@@ -457,8 +459,9 @@ func BuildPopupNavigation[V ui.ListValue[MenuGroup]](m *ui.MenuParts, groups V, 
 		return
 	}
 	c := ui.Current()
-	readGroups, _ := listSource[MenuGroup](groups)
-	dirReader := watchElementDir(c, m.Trigger)
+	source := readers.SplitList[MenuGroup](groups)
+	readGroups := readers.Replacement(source.Static, source.Live)
+	dirReader := mount.WatchDirection(c, m.Trigger)
 	trigProbe := attachHostProbe(m.Trigger, false, nil)
 	winHidden := c.WindowHidden()
 	anchorAvail := func() bool {
@@ -602,7 +605,7 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath) {
 	if cur == nil {
 		return
 	}
-	hasWritableChk := isWritableBoolReader(cur.Checked)
+	hasWritableChk := readers.Writable(cur.Checked)
 	toggle, invoke := menucore.CanDispatchEntry(ancestorDisabled, cur.Disabled, len(cur.Children) > 0, hasWritableChk, e.onAction != nil)
 	if toggle {
 		toggleBoolReader(cur.Checked)
@@ -689,17 +692,17 @@ func buildPopupInternal(
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readTitle, _ := optString(o.Title, o.TitleFunc)
-	readDetail, _ := optString(o.Detail, o.DetailFunc)
-	readHeaderIcon, _ := optSVG(o.HeaderIcon, o.HeaderIconFunc)
-	readHeaderID, _ := optIdentity(o.HeaderIdentity, o.HeaderIdentityFunc)
-	readFooter, _ := optFooter(o.Footer, o.FooterFunc)
-	readPlacement, placementDyn := optPlacement(o.Placement, o.PlacementFunc)
-	readWidth, _ := optFloat32(o.Width, o.WidthFunc)
-	readMaxHeight, _ := optFloat32(o.MaxHeight, o.MaxHeightFunc)
-	readTrailing, _ := optTrailingMode(o.TrailingIconMode, o.TrailingIconModeFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readTitle, _ := readers.Option(o.Title, o.TitleFunc)
+	readDetail, _ := readers.Option(o.Detail, o.DetailFunc)
+	readHeaderIcon, _ := readers.Option(o.HeaderIcon, o.HeaderIconFunc)
+	readHeaderID, _ := readers.Replace(o.HeaderIdentity, o.HeaderIdentityFunc)
+	readFooter, _ := readers.Replace(o.Footer, o.FooterFunc)
+	readPlacement, placementDyn := readers.Option(o.Placement, o.PlacementFunc)
+	readWidth, _ := readers.Option(o.Width, o.WidthFunc)
+	readMaxHeight, _ := readers.Option(o.MaxHeight, o.MaxHeightFunc)
+	readTrailing, _ := readers.Option(o.TrailingIconMode, o.TrailingIconModeFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	var capturedSource overlay.SubmenuSource[MenuGroup]
 	if m.Trigger.Valid() {
@@ -1084,7 +1087,7 @@ func buildPopupInternal(
 							isDisabled := ui.NewMemo(func() bool {
 								d := curData.Get()
 								hasChildren := len(d.entry.Children) > 0
-								hasWritableChk := isWritableBoolReader(d.entry.Checked)
+								hasWritableChk := readers.Writable(d.entry.Checked)
 								return menucore.EntryDisabled(d.entry.Disabled, hasChildren, hasWritableChk, o.OnAction != nil)
 							})
 
@@ -1096,11 +1099,11 @@ func buildPopupInternal(
 								item = subParts.Trigger
 							case menucore.KindCheck:
 								item = parts.Item().Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
-									return readBoolReader(curData.Get().entry.Checked)
+									return readers.Flag(curData.Get().entry.Checked)
 								})
 							case menucore.KindRadio:
 								item = parts.Item().Role(ui.RoleMenuItemRadio).Checked(func() bool {
-									return readBoolReader(curData.Get().entry.Selected)
+									return readers.Flag(curData.Get().entry.Selected)
 								})
 							default:
 								item = parts.Item()
@@ -1538,7 +1541,7 @@ func (s *menuHoverState) bind(
 	}
 
 	root := s.c.Root()
-	ui.Watch(func() hoverWatchSnap {
+	readers.WatchSnapshot(func() hoverWatchSnap {
 		enabled := readHover() && !unavail.Get() && s.c.Preferences().Hover()
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()

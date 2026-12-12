@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -604,7 +605,7 @@ func renderFilesRow2Header(
 				}).Key(threadPanelHashKey("header-path-", rootPath, docPath)).KeepFocus().Style(s.Shrink(1)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.Padding(0, theme.SpaceMicro))
 
 				status := clipboard.Bind(pathBtn, func() string { return displayPath }, clipboard.Options[string]{Duration: 2 * time.Second, Allow: func() bool { return displayPath != "" }, OnCopied: onCopy})
-				ui.Watch(status.Get, func(v, _ clipboard.Status) { receipt.Set(v) })
+				readers.WatchSnapshot(status.Get, func(v, _ clipboard.Status) { receipt.Set(v) })
 				hint := func() string {
 					switch status.Get() {
 					case clipboard.Succeeded:

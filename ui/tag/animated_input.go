@@ -3,14 +3,13 @@ package tag
 import (
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type animatedHost struct {
-	tokens   scopedTokensReader
+	tokens   paintutil.ScopedTokens
 	disabled *ui.Signal[bool]
 	sentinel ui.Element
 	visible  bool
@@ -20,7 +19,7 @@ type animatedHost struct {
 func newAnimatedHost(root ui.Element) *animatedHost {
 	c := ui.Current()
 	h := &animatedHost{
-		tokens:   scopedTokensReader{base: theme.TokensOf(), override: ui.NewSignal[*ui.Theme](nil)},
+		tokens:   paintutil.ScopedTokens{Base: theme.TokensOf(), Override: ui.NewSignal[*ui.Theme](nil)},
 		disabled: ui.NewSignal(false),
 		alive:    true,
 	}
@@ -28,23 +27,23 @@ func newAnimatedHost(root ui.Element) *animatedHost {
 	root.Children(func() {
 		// A singular disabled pose lets input handlers check the entire
 		// ancestor chain before its next paint, without moving focus.
-		h.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(1, 1), s.Disabled(s.Skew(45, 45))).
+		h.sentinel = ui.Box().Style(paintutil.DisabledStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 
 		var pending, disabled bool
 		var override *ui.Theme
-		ui.Box().Style(passiveProbeStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+		ui.Box().Style(paintutil.ProbeStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Draw(func(p *ui.Painter, r ui.Rect) {
 				h.visible = paintutil.VisibleOverlap(r, p.Visible())
 				disabled = p.Disabled()
 				override = nil
-				tok := h.tokens.base.Peek()
+				tok := h.tokens.Base.Peek()
 				if nt := p.Theme(); nt != nil && (tok.Native == nil || *tok.Native != *nt) {
 					override = nt
 				}
 				// Always replace the pending sample, including a change back
 				// to the committed value before the post runs.
-				if pending || (disabled == h.disabled.Peek() && override == h.tokens.override.Peek()) {
+				if pending || (disabled == h.disabled.Peek() && override == h.tokens.Override.Peek()) {
 					return
 				}
 				pending = true
@@ -52,7 +51,7 @@ func newAnimatedHost(root ui.Element) *animatedHost {
 					pending = false
 					if h.alive {
 						h.disabled.Set(disabled)
-						h.tokens.override.Set(override)
+						h.tokens.Override.Set(override)
 					}
 				})
 			})

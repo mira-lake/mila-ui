@@ -8,8 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -305,11 +307,11 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 		readState = func() *CodeInputState { return state }
 	}
 
-	readLabel, labelDyn := optString(o.Label, o.LabelFunc)
-	readAlpha, _ := optBool(o.Alphanumeric, o.AlphanumericFunc)
-	readUpper, _ := optBool(o.Uppercase, o.UppercaseFunc)
-	readOwnDis, ownDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readRO, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
+	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	readAlpha, _ := readers.Option(o.Alphanumeric, o.AlphanumericFunc)
+	readUpper, _ := readers.Option(o.Uppercase, o.UppercaseFunc)
+	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readRO, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
 
 	ownerGenSig := ui.NewSignal(uint64(1)).OwnedWrite()
 	curOwner := ui.Untrack(readState)
@@ -348,7 +350,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 		return readOwnDis() || readState() == nil
 	}, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, root)
+	rtlReader := mount.WatchRTL(c, root)
 
 	disabledMemo := ui.NewMemo(func() bool {
 		return readOwnDis() || readState() == nil || probe.Get()
@@ -730,7 +732,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 					tok     *theme.Tokens
 					focused bool
 				}
-				ringCanvas, _ := tryMountPassiveCanvas(hubWrap, fullCanvasStyle)
+				ringCanvas, _ := paintutil.PassiveCanvas(hubWrap, paintutil.CanvasStyle)
 				readRing := paintutil.Bind(func() cellRingSnap {
 					return cellRingSnap{
 						tok:     tokens.Get(),
@@ -743,7 +745,7 @@ func CodeInput(state *CodeInputState, o CodeInputOptions) ui.Element {
 						if p.Disabled() || !ringSnap.focused {
 							return
 						}
-						tok := resolvePaintTokens(ringSnap.tok, p.Theme())
+						tok := paintutil.PaintTokens(ringSnap.tok, p.Theme())
 						tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 					})
 				}

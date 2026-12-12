@@ -8,7 +8,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -886,11 +888,7 @@ func (st *cardController) mount(baseTokens ui.Reader[*theme.Tokens]) {
 	// live anchor bounds (for outer scroll dismissal), and dynamic ui.Themed(signal)
 	// updates across all anchor kinds (including leaf ui.Text) without adding
 	// children to anchor or touching caller Draw/DrawOver slots.
-	ui.Box().Style(
-		s.Position(s.Absolute),
-		s.Top(0), s.Left(0),
-		s.Width(1), s.Height(1),
-	).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
+	ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).Draw(func(p *ui.Painter, _ ui.Rect) {
 		if !st.alive || !anchor.Valid() {
 			return
 		}
@@ -1251,7 +1249,7 @@ func (st *cardController) mount(baseTokens ui.Reader[*theme.Tokens]) {
 		return resolveHoverCardPlacement(opts, anchorBoundsSig.Get(), sz.Width, sz.Height, rtl)
 	})
 
-	attachKeyMemo := ui.NewMemo(func() attachKey {
+	readAttachKey := func() attachKey {
 		l := layoutMemo.Get()
 		return attachKey{
 			side:        l.side,
@@ -1261,7 +1259,7 @@ func (st *cardController) mount(baseTokens ui.Reader[*theme.Tokens]) {
 			overlap:     l.overlap,
 			interactive: st.readOpts().Interactive,
 		}
-	})
+	}
 
 	buildPanel := func(panel ui.Element) {
 		// DynamicOn builds a replacement before cleaning up its predecessor.
@@ -1422,7 +1420,7 @@ func (st *cardController) mount(baseTokens ui.Reader[*theme.Tokens]) {
 	}
 
 	ui.Show(mounted, func() {
-		ui.DynamicOn(attachKeyMemo.Get, func(k attachKey) {
+		mount.Keyed(readAttachKey, func(k attachKey) {
 			if k.overlap {
 				overlay.Owner(st.token, func(_ ui.Element) {
 					panel := ui.Box().Style(

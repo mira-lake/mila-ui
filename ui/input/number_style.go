@@ -122,8 +122,8 @@ func (ns *numberStyle) frame(frame ui.Element, readOnly, invalid *ui.Memo[bool])
 		)
 	}))
 
-	bgCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
-	focusCanvas, _ := tryMountPassiveCanvas(frame, fullCanvasStyle)
+	bgCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
+	focusCanvas, _ := paintutil.PassiveCanvas(frame, paintutil.CanvasStyle)
 	readChrome := paintutil.Bind(func() inputChromeSnap {
 		chrome, _, _, _ := compute()
 		return chrome
@@ -134,7 +134,7 @@ func (ns *numberStyle) frame(frame ui.Element, readOnly, invalid *ui.Memo[bool])
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.filledQuiet {
 				return
 			}
-			tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 			if tok.Traits.StrokeElevation {
 				drawFilledBottomRule(p, r, tok.Border.Control, chromeSnap.radius)
 			}
@@ -146,7 +146,7 @@ func (ns *numberStyle) frame(frame ui.Element, readOnly, invalid *ui.Memo[bool])
 			if p.Disabled() || chromeSnap.disabled || !chromeSnap.focusWithin || chromeSnap.app == Borderless {
 				return
 			}
-			tok := resolvePaintTokens(chromeSnap.tok, p.Theme())
+			tok := paintutil.PaintTokens(chromeSnap.tok, p.Theme())
 			if chromeSnap.app == Underlined {
 				paintUnderlinedFocusBar(p, r, tok, chromeSnap.invalid)
 				return

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -105,7 +106,7 @@ func channelSlider(
 			target = 1.12
 		}
 		if !next[1] {
-			snapAnimated(scaleAnim, target)
+			paintutil.Snap(scaleAnim, target)
 			return
 		}
 		scaleAnim.Set(target)
@@ -292,7 +293,7 @@ func channelSlider(
 	})
 
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		rtl := dirReader.Peek() == ui.RightToLeft
 		hsv := st.hsv
 		frac := float32(colorcore.Clamp01(ch.value(hsv) / limit))
@@ -307,7 +308,7 @@ func channelSlider(
 		var sample s.Color
 		if checker {
 			if colorSig != nil {
-				sample = resolveColor(p.Theme(), colorSig.Peek()).SRGB()
+				sample = paintutil.Color(p.Theme(), colorSig.Peek()).SRGB()
 			}
 			opaque := hsv
 			opaque.A = 1
@@ -326,7 +327,7 @@ func channelSlider(
 		} else {
 			p.FillGradient(track, gradient, trackH/2)
 		}
-		p.Border(track, resolveColor(p.Theme(), tok.Border.Control), 1, trackH/2)
+		p.Border(track, paintutil.Color(p.Theme(), tok.Border.Control), 1, trackH/2)
 
 		cx := r.X + railThumbRadius + (r.W-2*railThumbRadius)*frac
 		scale := scaleAnim.Peek()

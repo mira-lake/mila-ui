@@ -5,7 +5,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -94,7 +96,7 @@ func Bar(o BarOptions) ui.Element {
 	}
 
 	tokens := theme.TokensOf()
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
@@ -321,7 +323,7 @@ func Bar(o BarOptions) ui.Element {
 				return
 			}
 
-			tok, _ := resolveLiveTokens(p, tokens.Peek(), nil, winActive.Peek())
+			tok, _ := paintutil.LiveTokens(p, tokens.Peek(), nil, winActive.Peek())
 			t := p.Theme()
 			highContrast := tok.HighContrast || p.Preferences().HighContrast
 
@@ -336,7 +338,7 @@ func Bar(o BarOptions) ui.Element {
 				if disabledNow {
 					trackInk = tok.Disabled.Border
 				}
-				trackInk = resolvePaintColor(t, trackInk)
+				trackInk = paintutil.Color(t, trackInk)
 				p.Fill(edge, theme.ScaleAlpha(trackInk, hoverFrac), 0)
 			}
 
@@ -351,7 +353,7 @@ func Bar(o BarOptions) ui.Element {
 			if disabledNow {
 				ink = tok.Disabled.Text
 			}
-			ink = resolvePaintColor(t, ink)
+			ink = paintutil.Color(t, ink)
 
 			fill, radii := barFillGeometry(edge, m.pos, st.rtl, shown)
 			if fill.W <= 0 || fill.H <= 0 {
@@ -394,7 +396,7 @@ func Bar(o BarOptions) ui.Element {
 
 	watchInit := false
 	dirtyWhileOffscreen := false
-	ui.Watch(func() barWatchSnap {
+	readers.WatchSnapshot(func() barWatchSnap {
 		return barWatchSnap{
 			model:         modelMemo.Get(),
 			paintDisabled: paintDisabledSig.Get(),

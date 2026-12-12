@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -373,7 +374,7 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 					}
 				})
 				ui.OnCleanup(func() { d.List = nil })
-				ui.Watch(func() streamPosition {
+				readers.WatchSnapshot(func() streamPosition {
 					return streamPosition{d.List.AtEnd(), d.StreamScroll.Scrolling(), d.StreamScroll.Y(), d.StreamScroll.MaxY(), len(d.Source.Get())}
 				}, func(v, _ streamPosition) { d.syncStreamFollow(v.atEnd) })
 			})

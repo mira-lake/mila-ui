@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +25,7 @@ func ContextPercentColorForTokens(tok theme.Tokens, v ContextSnapshot) s.Color {
 // independent of a host's compaction threshold or execution policy. Safe to call
 // outside a window (falling back to default theme tokens).
 func ContextPercentColor(v ContextSnapshot) s.Color {
-	if currentContextOrNil() != nil {
+	if mount.CurrentOrNil() != nil {
 		return ContextPercentColorForTokens(*theme.TokensOf().Get(), v)
 	}
 	return ContextPercentColorForTokens(theme.TokensFor(nil), v)

@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -37,7 +38,9 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 		}
 		return bounds{min(max(r.W, popoverMinWidth), max(0, size.Width-24)), min(height, max(1, below)), place}
 	})
-	popupAvailable := func() bool { return h.popup.Peek() && h.allowed() && !source(h.opts.ReadOnly, h.opts.ReadOnlyFunc) }
+	popupAvailable := func() bool {
+		return h.popup.Peek() && h.allowed() && !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
+	}
 	surface.PopoverWith(anchor, h.popup, surface.PopoverOptions{
 		WidthFunc: func() float32 { return room.Get().w }, MaxHeightFunc: func() float32 { return room.Get().height },
 		PlacementFunc: func() surface.Placement { return room.Get().place }, NoPadding: true, NoScroll: true,

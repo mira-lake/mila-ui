@@ -3,6 +3,8 @@ package segmented
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,8 +18,8 @@ func StyleChoice[S ui.BoolValue](item ui.Element, selected S) ui.Element {
 		return item
 	}
 	c := ui.Current()
-	readSel, _, _ := boolVal(selected)
-	dirReader := watchElementDirection(c, item)
+	readSel, _, _ := readers.MemoBool(selected)
+	dirReader := mount.WatchDirection(c, item)
 
 	probe, overlay := attachOverlayProbe(item, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
 		if !ui.Untrack(readSel) {
@@ -69,7 +71,7 @@ func StyleChoice[S ui.BoolValue](item ui.Element, selected S) ui.Element {
 			dir ui.Direction
 		}
 		initialized := false
-		ui.Watch(func() markKey {
+		readers.WatchSnapshot(func() markKey {
 			return markKey{
 				tok: tokens.Get(),
 				sel: readSel(),

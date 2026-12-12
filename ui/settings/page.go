@@ -4,7 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -27,8 +29,8 @@ type PageOptions struct {
 // Page constrains settings content to a comfortable reading column while
 // remaining fluid in narrow containers.
 func Page(o PageOptions, body func()) ui.Element {
-	readMaxW := optFloat32(o.MaxWidth, o.MaxWidthFunc)
-	readGap := optFloat32(o.Gap, o.GapFunc)
+	readMaxW := readers.Value(o.MaxWidth, o.MaxWidthFunc)
+	readGap := readers.Value(o.Gap, o.GapFunc)
 
 	col := ui.Column().Style(
 		s.Width(s.Fill),
@@ -89,13 +91,13 @@ type PageHeaderOptions struct {
 // context summary, description, and trailing actions.
 func PageHeader(o PageHeaderOptions) ui.Element {
 	c := ui.Current()
-	readBackLabel := optString(o.BackLabel, o.BackLabelFunc)
-	readTitle := optString(o.Title, o.TitleFunc)
-	readContext := optString(o.Context, o.ContextFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readDivider := optBool(o.Divider, o.DividerFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readBackLabel := readers.Value(o.BackLabel, o.BackLabelFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readContext := readers.Value(o.Context, o.ContextFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readDivider := readers.Value(o.Divider, o.DividerFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -307,15 +309,15 @@ const (
 // available.
 func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body func()) ui.Element {
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readStatus := optString(o.Status, o.StatusFunc)
-	readVH := optFloat32(o.ViewportHeight, o.ViewportHeightFunc)
-	readFillH := optBool(o.FillHeight, o.FillHeightFunc)
-	readGap := optFloat32(o.Gap, o.GapFunc)
-	readPinLabel := optString(o.PinLabel, o.PinLabelFunc)
-	readUnpinLabel := optString(o.UnpinLabel, o.UnpinLabelFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readStatus := readers.Value(o.Status, o.StatusFunc)
+	readVH := readers.Value(o.ViewportHeight, o.ViewportHeightFunc)
+	readFillH := readers.Value(o.FillHeight, o.FillHeightFunc)
+	readGap := readers.Value(o.Gap, o.GapFunc)
+	readPinLabel := readers.Value(o.PinLabel, o.PinLabelFunc)
+	readUnpinLabel := readers.Value(o.UnpinLabel, o.UnpinLabelFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -591,7 +593,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 
 	// Preserve keyboard focus across automatic pinned <-> flow resize transitions.
 	prevMode := ui.Untrack(modeMemo.Get)
-	ui.Watch(modeMemo.Get, func(next, _ stageLayoutMode) {
+	readers.WatchSnapshot(modeMemo.Get, func(next, _ stageLayoutMode) {
 		if next != prevMode {
 			if curPinBtn.Valid() && ui.Untrack(curPinBtn.Focused) {
 				refocusPin = true
@@ -625,7 +627,7 @@ func PinnedStage(pinned *ui.Signal[bool], o PinnedStageOptions, preview, body fu
 					return s.Of(s.Grow(1), s.Shrink(1), s.MinHeight(0))
 				}),
 			).Children(func() {
-			ui.DynamicOn(modeMemo.Get, func(mode stageLayoutMode) {
+			mount.Keyed(modeMemo.Get, func(mode stageLayoutMode) {
 				switch mode {
 				case stageUnbounded:
 					ui.Column().Style(

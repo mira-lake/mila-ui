@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -77,7 +78,7 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 		})
 		ui.Row().Key("playback").Style(s.MinWidth(0), s.Wrap(true), s.Gap(gap), s.Align(s.Center)).Children(func() {
 			settings()
-			ui.DynamicOn(func() storyTransport { return pos.Get().transport }, func(status storyTransport) {
+			mount.Keyed(func() storyTransport { return pos.Get().transport }, func(status storyTransport) {
 
 				optionalPending := status.pending
 				switch {

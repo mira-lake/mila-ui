@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -250,7 +251,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 						current searchresults.Range
 						tint    style.Color
 					}
-					ui.Watch(func() highlights {
+					readers.WatchSnapshot(func() highlights {
 						t := tok.Get()
 						alpha := float32(.28)
 						if t.Mode == theme.AppearanceDark {

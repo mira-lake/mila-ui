@@ -8,126 +8,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
-	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-func isWritableBoolReader(r ui.Reader[bool]) bool {
-	sig, ok := r.(*ui.Signal[bool])
-	return ok && sig != nil
-}
-
-func readBoolReader(r ui.Reader[bool]) bool {
-	if readers.IsNil(r) {
-		return false
-	}
-	return r.Get()
-}
 
 func peekBoolReader(r ui.Reader[bool]) bool {
 	if readers.IsNil(r) {
 		return false
 	}
 	return r.Peek()
-}
-
-func optString(static string, fn func() string) (read func() string, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() string { return static }, false
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() bool { return static }, false
-}
-
-func optFloat32(static float32, fn func() float32) (read func() float32, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() float32 { return static }, false
-}
-
-func optSVG(static *ui.SVG, fn func() *ui.SVG) (read func() *ui.SVG, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *ui.SVG { return static }, false
-}
-
-func optBadge(static *badge.Options, fn func() *badge.Options) (read func() *badge.Options, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() *badge.Options {
-			b := fn()
-			if b == nil {
-				return nil
-			}
-			cp := *b
-			return &cp
-		}, nil)
-		return m.Get, true
-	}
-	var cp *badge.Options
-	if static != nil {
-		v := *static
-		cp = &v
-	}
-	return func() *badge.Options { return cp }, false
-}
-
-func optOverflowSummary(static OverflowSummary, fn func() OverflowSummary) (read func() OverflowSummary, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() OverflowSummary { return static }, false
-}
-
-func optControlSize(static theme.ControlSize, fn func() theme.ControlSize) (read func() theme.ControlSize, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() theme.ControlSize { return static }, false
-}
-
-func optAlign(static Align, fn func() Align) (read func() Align, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() Align { return static }, false
-}
-
-func optActionFn(static func(string), fn func() func(string)) func() func(string) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, nil)
-		return m.Get
-	}
-	return func() func(string) { return static }
-}
-
-func combineReduce(static bool, fn func() bool) ui.Reader[bool] {
-	readOpt, optDyn := optBool(static, fn)
-	sys := motion.Reduced(false)
-	if !optDyn {
-		if static {
-			return ui.NewSignal(true)
-		}
-		return sys
-	}
-	return ui.NewMemo(func() bool {
-		return readOpt() || sys.Get()
-	})
 }
 
 type versionedGroups struct {
@@ -209,185 +96,6 @@ func groupsSource[V ui.ListValue[Group]](v V) (read func() versionedGroups, dyna
 	}
 }
 
-type hostProbe struct {
-	c            *ui.Context
-	tokensBase   ui.Reader[*theme.Tokens]
-	overrideSig  *ui.Signal[*ui.Theme]
-	disSig       *ui.Signal[bool]
-	ownDisabled  func() bool
-	syncDisProbe ui.Element
-	disabled     bool
-	alive        bool
-	postGen      uint64
-	pending      bool
-	latestDis    bool
-	latestHasOv  bool
-	latestOv     ui.Theme
-}
-
-func attachHostProbe(el ui.Element, ownDisabled func() bool) *hostProbe {
-	c := ui.Current()
-	base := theme.TokensOf()
-	initOv := paintutil.InitialThemeOverride(base.Peek())
-	p := &hostProbe{
-		c:           c,
-		tokensBase:  base,
-		overrideSig: ui.NewSignal[*ui.Theme](initOv).OwnedWrite(),
-		disSig:      ui.NewSignal(false).OwnedWrite(),
-		ownDisabled: ownDisabled,
-		alive:       true,
-	}
-	if initOv != nil {
-		p.latestHasOv = true
-		p.latestOv = *initOv
-	}
-	var paintProbe ui.Element
-	ui.OnCleanup(func() {
-		p.alive = false
-		p.postGen++
-		p.syncDisProbe.Remove()
-		paintProbe.Remove()
-	})
-	if !el.Valid() {
-		return p
-	}
-	el.Children(func() {
-		p.syncDisProbe = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Width(1),
-				s.Height(1),
-				s.Disabled(s.Skew(45, 45)),
-			).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-
-		paintProbe = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false).
-			Draw(func(pt *ui.Painter, _ ui.Rect) {
-				if !p.alive {
-					return
-				}
-				d := pt.Disabled() && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
-				var nt *ui.Theme
-				if paintProbe.Valid() {
-					paintProbe.Children(func() {
-						nt = ui.Untrack(c.Theme)
-					})
-				}
-				if nt == nil {
-					nt = pt.Theme()
-				}
-				hasOv := false
-				var ovVal ui.Theme
-				if nt != nil {
-					if curBase := p.tokensBase.Peek(); !paintutil.MatchesNativeTheme(nt, curBase) {
-						hasOv = true
-						ovVal = *nt
-					}
-				}
-				p.recordSample(d, hasOv, ovVal)
-			})
-	})
-	return p
-}
-
-func (p *hostProbe) recordSample(d bool, hasOv bool, ovVal ui.Theme) {
-	if !p.alive {
-		return
-	}
-	p.disabled = d
-	p.latestDis = d
-	p.latestHasOv = hasOv
-	p.latestOv = ovVal
-
-	curOv := p.overrideSig.Peek()
-	ovDiff := (hasOv != (curOv != nil)) || (hasOv && *curOv != ovVal)
-	disDiff := d != p.disSig.Peek()
-	if (!disDiff && !ovDiff) || p.pending {
-		return
-	}
-	p.pending = true
-	gen := p.postGen
-	p.c.Post(func() {
-		p.pending = false
-		if !p.alive || gen != p.postGen {
-			return
-		}
-		if p.disSig.Peek() != p.latestDis {
-			p.disSig.Set(p.latestDis)
-		}
-		committedOv := p.overrideSig.Peek()
-		if p.latestHasOv {
-			if committedOv == nil || *committedOv != p.latestOv {
-				cp := p.latestOv
-				p.overrideSig.Set(&cp)
-			}
-		} else if committedOv != nil {
-			p.overrideSig.Set(nil)
-		}
-	})
-}
-
-// SyncDisabled checks the current disabled state of the host and its ancestors.
-func (p *hostProbe) SyncDisabled() bool {
-	if p == nil {
-		return false
-	}
-	if p.syncDisProbe.Valid() {
-		_, _, ok := p.syncDisProbe.WindowToLocal(0, 0)
-		return !ok
-	}
-	return p.disabled
-}
-
-// Disabled returns the disabled state observed by the host.
-func (p *hostProbe) Disabled() ui.Reader[bool] {
-	return p.disSig
-}
-
-// Tokens returns the token reader for this subtree.
-func (p *hostProbe) Tokens() ui.Reader[*theme.Tokens] {
-	return ui.NewMemo(func() *theme.Tokens {
-		base := p.tokensBase.Get()
-		if ov := p.overrideSig.Get(); ov != nil {
-			return theme.TokensPtrFor(ov)
-		}
-		return base
-	})
-}
-
-func readElementDir(c *ui.Context, el ui.Element) ui.Direction {
-	dir := c.Direction()
-	if el.Valid() {
-		el.Children(func() {
-			dir = ui.Untrack(c.Direction)
-		})
-	}
-	return dir
-}
-
-func watchElementDir(c *ui.Context, el ui.Element) ui.Reader[ui.Direction] {
-	initDir := ui.Untrack(func() ui.Direction { return readElementDir(c, el) })
-	dirSig := ui.NewSignal(initDir).OwnedWrite()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	ui.Watch(func() ui.Direction {
-		return readElementDir(c, el)
-	}, func(next, _ ui.Direction) {
-		if alive && dirSig.Peek() != next {
-			dirSig.Set(next)
-		}
-	})
-	return dirSig
-}
-
 func measureText(c *ui.Context, mt *textmeasure.Table, text, font string, size float32, weight s.Weight, features string) float32 {
 	if text == "" {
 		return 0
@@ -404,23 +112,6 @@ func measureText(c *ui.Context, mt *textmeasure.Table, text, font string, size f
 	}
 	var single textmeasure.Single
 	return single.MeasureIn(c, key)
-}
-
-func resolveColor(tok *theme.Tokens, col s.Color) s.Color {
-	if col.Themed() && tok != nil && tok.Native != nil {
-		return tok.Native.Resolve(col)
-	}
-	return col
-}
-
-func resolvePainterColor(p *ui.Painter, tok *theme.Tokens, col s.Color) s.Color {
-	if col.Themed() {
-		if p != nil && p.Theme() != nil {
-			return p.Theme().Resolve(col)
-		}
-		return resolveColor(tok, col)
-	}
-	return col
 }
 
 type sideClampState struct {
@@ -459,7 +150,7 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 
 	panel.Children(func() {
 		ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -533,7 +224,7 @@ func keepFocusWhileDisabled(dis ui.Reader[bool]) {
 		return
 	}
 	ui.Box().
-		Style(s.Position(s.Absolute), s.Insets(0)).
+		Style(paintutil.CanvasStyle).
 		PassThrough(func() bool { return !dis.Get() }).
 		OnClick(func() {}).
 		KeepFocus().

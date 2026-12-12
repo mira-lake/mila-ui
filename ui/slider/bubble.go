@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -188,10 +189,10 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintSt
 					return
 				}
 				vis := bc.styleSig.Peek()
-				bg := resolveColor(painter.Theme(), vis.bg)
+				bg := paintutil.Color(painter.Theme(), vis.bg)
 				if bg.A == 0 && probe != nil {
 					tok := probe.ForPainter(painter)
-					bg = resolveColor(painter.Theme(), tok.Text.Primary)
+					bg = paintutil.Color(painter.Theme(), tok.Text.Primary)
 				}
 				pl := bc.computePlacement(bc.openAnim.Peek(), bc.tiltAnim.Peek())
 				painter.FillPath(bc.outlinePath(r.X, r.Y, r.W, pl.TipX, pl.Flipped), bg)

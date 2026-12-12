@@ -6,8 +6,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -95,11 +95,11 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 	}).Get
 	ui.Row().Key("toolbar").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
 		ui.Row().Key("leading-group").Style(s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
-			ui.DynamicOn(controlKey, func(k controls) {
+			mount.Keyed(controlKey, func(k controls) {
 				f := k.owner.frame.Peek()
 				renderPlusMenu(f.state, f.o, k.reduced)
 			})
-			ui.DynamicOn(key, func(k tools) {
+			mount.Keyed(key, func(k tools) {
 				f := k.owner.frame.Peek()
 				o := f.o
 				st := f.state
@@ -110,7 +110,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 					o.LeadingToolbar()
 				}
 			})
-			ui.DynamicOn(key, func(k tools) {
+			mount.Keyed(key, func(k tools) {
 				f := k.owner.frame.Peek()
 				o := f.o
 				st := f.state
@@ -139,7 +139,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 						return e
 					}})
 				})
-				ui.DynamicOn(key, func(k tools) { renderContextCapacity(st, b.frame.Peek().o, k.reduced) })
+				mount.Keyed(key, func(k tools) { renderContextCapacity(st, b.frame.Peek().o, k.reduced) })
 				ui.Dynamic(func() {
 					f := view()
 					c := ui.Current()
@@ -149,7 +149,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 						ui.Text(i18n.Text("composerEscapeStopArmedHint", nil)).Role(ui.RoleStatus).Style(s.FontSize(f.tok.Typography.Caption), s.TextColor(f.tok.Accent.Amber.Text), s.SingleLine(true))
 					}
 				})
-				ui.DynamicOn(key, func(k tools) {
+				mount.Keyed(key, func(k tools) {
 					o := b.frame.Peek().o
 					if showSendModeSelector(o.SendModeVisibility, o.Status) {
 						renderSendModeMenu(st, o, *k.tok, k.mode, k.narrow, k.reduced)

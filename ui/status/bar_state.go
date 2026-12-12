@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -405,7 +407,7 @@ func (w *barWindowTooltipState) removeBar(owner uint64) {
 // Operational, Degraded, Outage, Maintenance, and Unknown, with severity
 // ordered Outage > Degraded > Maintenance > Unknown > Operational.
 func DefaultBarStatuses() []BarStatus {
-	return DefaultBarStatusesIn(currentContextOrNil())
+	return DefaultBarStatusesIn(mount.CurrentOrNil())
 }
 
 // DefaultBarStatusesIn returns the built-in five-state vocabulary localized
@@ -428,7 +430,7 @@ func DefaultBarStatusesIn(c *ui.Context) []BarStatus {
 func ResolveBarTone(tok theme.Tokens, st BarStatus) theme.Tone {
 	col := st.Color
 	if col.IsSet() {
-		col = resolveColor(tok.Native, col)
+		col = paintutil.Color(tok.Native, col)
 		if col.A > 0 {
 			return tok.ToneFromSeed(col)
 		}

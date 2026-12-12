@@ -17,12 +17,12 @@ func attachReelLensDraw(stage ui.Element, tokens ui.Reader[*theme.Tokens], snapM
 		if sn == nil || sn.rowH <= 0 {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), painter.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), painter.Theme())
 		t := painter.Theme()
 		lensRadius := tok.Radius.Control
-		insetFill := resolveColor(t, tok.Surface.Inset)
-		borderColor := resolveColor(t, tok.Border.Control)
-		raisedLine := resolveColor(t, tok.Surface.Raised)
+		insetFill := paintutil.Color(t, tok.Surface.Inset)
+		borderColor := paintutil.Color(t, tok.Border.Control)
+		raisedLine := paintutil.Color(t, tok.Surface.Raised)
 		showHighlight := !tok.Traits.FlatRestingSurfaces
 
 		lens := ui.Rect{
@@ -72,14 +72,14 @@ func attachReelDrumDraw(
 		shown := motion.anim.Peek()
 		sn.state.core.Cols[idx].Shown = shown
 
-		tok := resolvePaintTokens(ctrl.tokens.Peek(), painter.Theme())
+		tok := paintutil.PaintTokens(ctrl.tokens.Peek(), painter.Theme())
 		t := painter.Theme()
 		disabled := sn.disabled || painter.Disabled()
 		focusVis := !disabled && ui.Untrack(drum.FocusVisible)
 
-		base := resolveColor(t, tok.Text.Secondary)
-		lens := resolveColor(t, tok.Text.Primary)
-		disInk := resolveColor(t, tok.Disabled.Text)
+		base := paintutil.Color(t, tok.Text.Secondary)
+		lens := paintutil.Color(t, tok.Text.Primary)
+		disInk := paintutil.Color(t, tok.Disabled.Text)
 		var focusRing, focusSurface s.Color
 		var focusRadius, focusWidth float32
 
@@ -88,13 +88,13 @@ func attachReelDrumDraw(
 		} else if focusVis {
 			focusInk := tok.Selection.Mark
 			if sn.accent != (s.Color{}) {
-				focusInk = tok.ToneFromSeed(resolveColor(t, sn.accent)).Text
+				focusInk = tok.ToneFromSeed(paintutil.Color(t, sn.accent)).Text
 			}
-			lens = resolveColor(t, focusInk)
-			focusRing = resolveColor(t, tok.Focus.Ring)
-			focusSurface = resolveColor(t, tok.Selection.Surface)
+			lens = paintutil.Color(t, focusInk)
+			focusRing = paintutil.Color(t, tok.Focus.Ring)
+			focusSurface = paintutil.Color(t, tok.Selection.Surface)
 			if tok.Traits.FlatRestingSurfaces {
-				focusSurface = resolveColor(t, tok.Surface.Canvas).Mix(focusRing, 0.14)
+				focusSurface = paintutil.Color(t, tok.Surface.Canvas).Mix(focusRing, 0.14)
 			}
 			focusRadius = max(2, tok.Radius.Control-2)
 			focusWidth = max(1, min(tok.Focus.Width, 1.5))

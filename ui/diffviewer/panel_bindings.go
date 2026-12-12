@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type panelRenderers struct {
@@ -158,7 +159,7 @@ func (v *viewer) bindPanels(input ui.Element) {
 	hidden := v.c.WindowHidden()
 	var down, space, pending bool
 	ui.Watch(func() bool {
-		return hidden.Get() || v.inherited.Get() || value(v.o.Disabled, v.o.DisabledFunc) ||
+		return hidden.Get() || v.inherited.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc) ||
 			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {
@@ -166,7 +167,7 @@ func (v *viewer) bindPanels(input ui.Element) {
 			v.d.Refresh()
 		}
 	})
-	ui.Watch(v.config.Get, func(next, prev viewConfig) {
+	readers.WatchSnapshot(v.config.Get, func(next, prev viewConfig) {
 		if prev.old != nil && (down || space || next.editable != prev.editable) {
 			down, space = false, false
 			p.epoch.Set(p.epoch.Peek() + 1)

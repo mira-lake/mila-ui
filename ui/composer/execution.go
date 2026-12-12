@@ -3,8 +3,8 @@ package composer
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -333,7 +333,7 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 			models, providers, permissions, blocked, reduced bool
 			placement                                        surface.Placement
 		}
-		ui.DynamicOn(func() layout {
+		mount.Keyed(func() layout {
 			cfg := cfg.Get()
 			return layout{len(cfg.Models) > 0, len(cfg.Providers) > 0, len(cfg.Permissions) > 0, cfg.Disabled || gate.unavailable(), reduced.Get(), cfg.Placement}
 		}, func(l layout) {

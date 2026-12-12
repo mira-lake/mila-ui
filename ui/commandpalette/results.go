@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -92,7 +93,7 @@ func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() stri
 		i     int
 		scope string
 	}
-	ui.Watch(func() location {
+	readers.WatchSnapshot(func() location {
 		p, id := results.Get(), active.Get()
 		return location{id, p.byID[id].row, p.scope}
 	}, func(cur, prev location) {

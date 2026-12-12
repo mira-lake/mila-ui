@@ -571,10 +571,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		})
 
 		gridLayer.Children(func() {
-			trailLayer = ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-			)
+			trailLayer = ui.Box().Style(paintutil.CanvasStyle)
 			if hasDismissedReader {
 				trailLayer.IgnoreInput(o.DismissedReader.Get)
 			} else if o.Dismissed {
@@ -641,7 +638,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		})
 	})
 
-	ui.Watch(readConfig, func(cfg, prev hexConfig) {
+	readers.WatchSnapshot(readConfig, func(cfg, prev hexConfig) {
 		if !alive {
 			return
 		}

@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -110,58 +113,58 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 	ui.OnCleanup(func() { alive = false })
 
 	readSnap, _ := snapshotSource(v)
-	readBuffer, _ := optContextAmountPtr(o.Usage.Buffer, o.Usage.BufferFunc)
-	readModel, _ := optString(o.Model, o.ModelFunc)
-	readReserveLabel, _ := optString(o.ReserveLabel, o.ReserveLabelFunc)
-	readModelIcon, _ := optSVG(o.ModelIcon, o.ModelIconFunc)
-	readReasoning, _ := optString(o.Reasoning, o.ReasoningFunc)
-	readThreshold, _ := optFloat64(o.Threshold, o.ThresholdFunc)
+	readBuffer, _ := readers.Pointer(o.Usage.Buffer, o.Usage.BufferFunc)
+	readModel, _ := readers.Option(o.Model, o.ModelFunc)
+	readReserveLabel, _ := readers.Option(o.ReserveLabel, o.ReserveLabelFunc)
+	readModelIcon, _ := readers.Option(o.ModelIcon, o.ModelIconFunc)
+	readReasoning, _ := readers.Option(o.Reasoning, o.ReasoningFunc)
+	readThreshold, _ := readers.Option(o.Threshold, o.ThresholdFunc)
 	readComp, _ := optCompaction(o.Compaction, o.CompactionFunc)
-	readOnCompact, _ := optCallback(o.OnCompact, o.OnCompactFunc)
-	readCompactDisabled, _ := optBool(o.CompactDisabled, o.CompactDisabledFunc)
-	readWinDis, winDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readUsageDis, usageDisDyn := optBool(o.Usage.Disabled, o.Usage.DisabledFunc)
-	readWinRed, _ := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readUsageRed, _ := optBool(o.Usage.ReduceMotion, o.Usage.ReduceMotionFunc)
+	readOnCompact, _ := readers.Replace(o.OnCompact, o.OnCompactFunc)
+	readCompactDisabled, _ := readers.Option(o.CompactDisabled, o.CompactDisabledFunc)
+	readWinDis, winDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readUsageDis, usageDisDyn := readers.Option(o.Usage.Disabled, o.Usage.DisabledFunc)
+	readWinRed, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
+	readUsageRed, _ := readers.Option(o.Usage.ReduceMotion, o.Usage.ReduceMotionFunc)
 
 	disOptDyn := winDisDyn || usageDisDyn
 	staticDisabled := o.Disabled || o.Usage.Disabled
 	readOwnDisabled := func() bool { return readWinDis() || readUsageDis() }
 
-	reduced := combineReduce(o.ReduceMotion || o.Usage.ReduceMotion, func() bool {
+	reduced := mount.Reduced(o.ReduceMotion || o.Usage.ReduceMotion, func() bool {
 		return readWinRed() || readUsageRed()
 	})
 
 	var (
-		expVersioned ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		expVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
 		expReader    ui.Reader[*ui.Signal[bool]]
 	)
 	if o.Usage.ExpandedFunc != nil {
-		expVersioned = newVersionedOwner(o.Usage.ExpandedFunc)
-		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().val })
+		expVersioned = mount.TrackOwner(o.Usage.ExpandedFunc)
+		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().Value })
 	} else {
-		expVersioned = staticVersionedOwner(o.Usage.Expanded)
+		expVersioned = mount.StaticOwner(o.Usage.Expanded)
 		expReader = ui.NewSignal(o.Usage.Expanded)
 	}
 
 	localCatOpen := ui.NewSignal(true).OwnedWrite()
 	var (
-		catExpVersioned ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		catExpVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
 		catExpReader    ui.Reader[*ui.Signal[bool]]
 	)
 	if o.CategoriesExpandedFunc != nil {
-		catExpVersioned = newVersionedOwner(func() *ui.Signal[bool] {
+		catExpVersioned = mount.TrackOwner(func() *ui.Signal[bool] {
 			if sig := o.CategoriesExpandedFunc(); sig != nil {
 				return sig
 			}
 			return localCatOpen
 		})
-		catExpReader = ui.NewMemo(func() *ui.Signal[bool] { return catExpVersioned.Get().val })
+		catExpReader = ui.NewMemo(func() *ui.Signal[bool] { return catExpVersioned.Get().Value })
 	} else if o.CategoriesExpanded != nil {
-		catExpVersioned = staticVersionedOwner(o.CategoriesExpanded)
+		catExpVersioned = mount.StaticOwner(o.CategoriesExpanded)
 		catExpReader = ui.NewSignal(o.CategoriesExpanded)
 	} else {
-		catExpVersioned = staticVersionedOwner(localCatOpen)
+		catExpVersioned = mount.StaticOwner(localCatOpen)
 		catExpReader = ui.NewSignal(localCatOpen)
 	}
 
@@ -183,36 +186,36 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 	probe := attachHostProbe(root, nil)
 	tokens := probe.Tokens()
 	inView := root.InView(ui.InViewOptions{})
-	effectiveDisabled := boolReaderFunc{
-		get: func() bool {
+	effectiveDisabled := readers.Pair[bool]{
+		Read: func() bool {
 			own := readOwnDisabled()
 			anc := probe.Disabled().Get()
 			return own || anc
 		},
-		peek: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
+		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() },
 	}
 	syncUnavailable := func() bool {
 		return ui.Untrack(readOwnDisabled) || probe.SyncDisabled() || winHidden.Peek()
 	}
-	pausedMemo := boolReaderFunc{
-		get: func() bool {
+	pausedMemo := readers.Pair[bool]{
+		Read: func() bool {
 			dis := effectiveDisabled.Get()
 			wh := winHidden.Get()
 			wa := winActive.Get()
 			iv := inView.Get()
 			return dis || wh || !wa || !iv
 		},
-		peek: func() bool {
+		Sample: func() bool {
 			return effectiveDisabled.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek()
 		},
 	}
-	instantMemo := boolReaderFunc{
-		get: func() bool {
+	instantMemo := readers.Pair[bool]{
+		Read: func() bool {
 			red := reduced.Get()
 			pau := pausedMemo.Get()
 			return red || pau
 		},
-		peek: func() bool { return reduced.Peek() || pausedMemo.Peek() },
+		Sample: func() bool { return reduced.Peek() || pausedMemo.Peek() },
 	}
 
 	openMemo := ui.NewMemo(func() bool {
@@ -273,7 +276,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 		}
 		return ui.Untrack(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !instantMemo.Peek()
 	}, func() {
-		snapAnimated(tr.progressAnim, 1)
+		paintutil.Snap(tr.progressAnim, 1)
 		compCtrl.cancelDoneTimer()
 	})
 	ui.OnCleanup(tr.progressAnim.Stop)
@@ -333,7 +336,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 			for i := range in.cells {
 				tr.fromColors[i] = in.cells[i].color
 			}
-			snapAnimated(tr.progressAnim, 1)
+			paintutil.Snap(tr.progressAnim, 1)
 			metricsRevSig.Set(metricsRevSig.Peek() + 1)
 			return
 		}
@@ -348,9 +351,9 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 			tr.cells = in.cells
 			if instant || !metercore.SameKnownMetrics(tr.from, in.metrics) {
 				tr.from = in.metrics
-				snapAnimated(tr.progressAnim, 1)
+				paintutil.Snap(tr.progressAnim, 1)
 			} else {
-				snapAnimated(tr.progressAnim, 0)
+				paintutil.Snap(tr.progressAnim, 0)
 				tr.progressAnim.Animate(1, contextWindowSnapAnim)
 				winDisWatcher.Start()
 			}
@@ -358,7 +361,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 			return
 		}
 		if instant && (tr.progressAnim.Peek() != 1 || !ui.Untrack(tr.progressAnim.Settled)) {
-			snapAnimated(tr.progressAnim, 1)
+			paintutil.Snap(tr.progressAnim, 1)
 		}
 	}, nil)
 
@@ -495,9 +498,9 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 							return
 						}
 						box.W *= float32(amount / item.Value)
-						tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-						surf := resolvePainterColor(p, tok, tok.Surface.Base)
-						outline := resolvePainterColor(p, tok, tok.Border.Strong)
+						tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+						surf := paintutil.PainterColor(p, tok, tok.Surface.Base)
+						outline := paintutil.PainterColor(p, tok, tok.Border.Strong)
 						paintCompactionStrip(p, fp, ambientPace.Peek(), box, color, surf, outline, compCtrl.phaseAtSig.Peek(), still)
 					},
 				})
@@ -598,9 +601,9 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 						expSig *ui.Signal[bool]
 						compID string
 					}
-					compactOwnerVer := newVersionedOwner(func() windowCompactKey {
+					compactOwnerVer := mount.TrackOwner(func() windowCompactKey {
 						snap := readSnap()
-						exp := expVersioned.Get().val
+						exp := expVersioned.Get().Value
 						comp := readComp()
 						return windowCompactKey{
 							ref:    snap.Ref,
@@ -632,17 +635,12 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 								btnVisibleSig.Set(vis)
 							}
 						})
-						bindGuardedClick(
-							c,
-							cb,
-							&alive,
-							compactOwnerVer,
+						mount.BindOwnerClick(cb, &alive, compactOwnerVer,
 							func(windowCompactKey) bool {
 								return ui.Untrack(readComp).Phase != ContextCompactionRunning &&
 									!ui.Untrack(readCompactDisabled) &&
 									ui.Untrack(readOnCompact) != nil
 							},
-							syncUnavailable,
 							func(windowCompactKey) {
 								if ui.Untrack(readComp).Phase == ContextCompactionRunning || ui.Untrack(readCompactDisabled) {
 									return
@@ -651,6 +649,7 @@ func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Elem
 									fn()
 								}
 							},
+							mount.ClickOptions{Unavailable: syncUnavailable},
 						)
 					})
 				})

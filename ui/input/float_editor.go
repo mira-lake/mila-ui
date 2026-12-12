@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,7 +40,7 @@ func floatConfigureEditor(ed *ui.TextInputElement, o *FloatOptions, label floatT
 		ed.Password(true)
 	}
 	if o.MaxLengthFunc != nil {
-		readMaxLen, _ := optInt(o.MaxLength, o.MaxLengthFunc)
+		readMaxLen, _ := readers.Option(o.MaxLength, o.MaxLengthFunc)
 		hidden := ui.Current().WindowHidden()
 		ui.Watch(func() int {
 			_ = hidden.Get()
@@ -117,7 +118,7 @@ type floatText struct {
 }
 
 func floatTextFor(value string, fn func() string) floatText {
-	read, dynamic := optString(value, fn)
+	read, dynamic := readers.Option(value, fn)
 	return floatText{read: read, dynamic: dynamic}
 }
 

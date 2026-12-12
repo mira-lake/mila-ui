@@ -42,7 +42,7 @@ func badgeHasDisplayText(bo badge.Options) bool {
 
 func itemMeta(item Item) toolbarcore.ItemMeta {
 	hasChecked := !readers.IsNil(item.Checked)
-	readOnlyChecked := hasChecked && !isWritableBoolReader(item.Checked)
+	readOnlyChecked := hasChecked && !readers.Writable(item.Checked)
 	meta := toolbarcore.ItemMeta{
 		Variant:      coreVariant(item.Variant),
 		HasIcon:      item.Icon != nil,

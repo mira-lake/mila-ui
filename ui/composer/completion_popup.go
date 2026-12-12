@@ -6,9 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -43,7 +43,7 @@ func (b *composerBinding) completion(card ui.Element) {
 		kind           composercore.TriggerKind
 		width, height  float32
 	}
-	ui.DynamicOn(func() popup {
+	mount.Keyed(func() popup {
 		f := b.frame.Get()
 		if !f.session.open {
 			return popup{}

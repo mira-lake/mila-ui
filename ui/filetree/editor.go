@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	inputpkg "github.com/mira-lake/mila-ui/ui/input"
@@ -221,7 +222,7 @@ func (rt *treeRuntime) mountNameEditor(ownerGen, editGen uint64, target Item, ac
 		m.focusEdit = false
 	}
 
-	ui.Watch(func() struct {
+	readers.WatchSnapshot(func() struct {
 		inView bool
 		avail  bool
 		tick   uint64

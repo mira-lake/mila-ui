@@ -6,7 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,11 +31,6 @@ var (
 		s.Align(s.Center),
 		s.Justify(s.Center),
 		s.NoShrink(true),
-	)
-	toggleFillStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(-1),
 	)
 	toggleRingOverlayStyle = s.Of(
 		s.Position(s.Absolute),
@@ -147,15 +144,15 @@ func peekToggleReader(r ui.Reader[bool]) bool {
 func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	readItems, itemsDyn, initItems := listSource[ToggleItem](items)
+	readItems, itemsDyn, initItems := readers.LiveList[ToggleItem](items)
 
-	readGroupDis := constFalse
+	readGroupDis := readers.False
 	if o.DisabledFunc != nil {
 		readGroupDis = o.DisabledFunc
 	} else if o.Disabled {
-		readGroupDis = constTrue
+		readGroupDis = readers.True
 	}
 
 	group := ui.Row().
@@ -177,7 +174,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 
 	groupProbe := attachDisabledProbe(group, true, readGroupDis, nil)
 	tokens = groupProbe.Tokens()
-	rtlReader := watchElementRTL(c, group)
+	rtlReader := mount.WatchRTL(c, group)
 
 	group.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -307,7 +304,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 			ink := tok.Text.Muted
 			if on {
 				ink = tok.Text.Primary
-				if light && !tok.HighContrast && theme.ContrastRatio(resolveColor(tok.Native, tok.Action.InlineHover), activeFill) >= theme.ContrastNormalText {
+				if light && !tok.HighContrast && theme.ContrastRatio(paintutil.Color(tok.Native, tok.Action.InlineHover), activeFill) >= theme.ContrastNormalText {
 					ink = tok.Action.InlineHover
 				}
 			}
@@ -397,7 +394,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 		var fill, ringOverlay ui.Element
 		btn.Children(func() {
 			fill = ui.Box().
-				Style(toggleFillStyle).
+				Style(paintutil.UnderlayStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
@@ -409,7 +406,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 				if !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				native := p.Theme()
 				if native == nil {
 					native = tok.Native
@@ -428,19 +425,19 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 					joinRight := faceMotion.target.on && ((faceMotion.target.nextOn && !faceMotion.target.rtl) || (faceMotion.target.prevOn && faceMotion.target.rtl))
 
 					strokeElevation := tok.Traits.StrokeElevation
-					trackBg := resolveColor(native, tok.Surface.Inset)
+					trackBg := paintutil.Color(native, tok.Surface.Inset)
 					if p.Disabled() && (ui.Untrack(readGroupDis) || groupProbe.Peek()) {
-						trackBg = resolveColor(native, tok.Disabled.Surface)
+						trackBg = paintutil.Color(native, tok.Disabled.Surface)
 					}
 					activeFill := toggleGroupActiveFill(*tok, native)
-					activeEdge := resolveColor(native, tok.Selection.Border)
+					activeEdge := paintutil.Color(native, tok.Selection.Border)
 					if strokeElevation {
-						activeEdge = resolveColor(native, tok.Text.Primary)
+						activeEdge = paintutil.Color(native, tok.Text.Primary)
 					}
 					if p.Disabled() {
-						activeFill, activeEdge = resolveColor(native, tok.Disabled.Border), resolveColor(native, tok.Disabled.Border)
+						activeFill, activeEdge = paintutil.Color(native, tok.Disabled.Border), paintutil.Color(native, tok.Disabled.Border)
 						if strokeElevation {
-							activeFill, activeEdge = resolveColor(native, tok.Disabled.Surface), resolveColor(native, tok.Disabled.Icon)
+							activeFill, activeEdge = paintutil.Color(native, tok.Disabled.Surface), paintutil.Color(native, tok.Disabled.Icon)
 						}
 					}
 					paintToggleCapsule(p, box, radii, trackBg, activeFill, activeEdge, faceMotion.curOpacity, joinLeft, joinRight)
@@ -506,7 +503,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 				if p.Disabled() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				tgt := faceMotion.next
 				on := tgt.on
 				focusVisible := ui.Untrack(btn.FocusVisible)
@@ -527,8 +524,8 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 					native = tok.Native
 				}
 				activeFill := toggleGroupActiveFill(*tok, native)
-				focusColor := resolveColor(native, tok.Focus.Ring)
-				textPrimary := resolveColor(native, tok.Text.Primary)
+				focusColor := paintutil.Color(native, tok.Focus.Ring)
+				textPrimary := paintutil.Color(native, tok.Text.Primary)
 				if on && !tok.Traits.StrokeElevation && theme.ContrastRatio(focusColor, activeFill) < theme.ContrastNonText &&
 					theme.ContrastRatio(textPrimary, activeFill) >= theme.ContrastNonText {
 					focusColor = textPrimary
@@ -569,7 +566,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 			strokeElev bool
 		}
 		watchInit := false
-		ui.Watch(func() itemWatchSnap {
+		readers.WatchSnapshot(func() itemWatchSnap {
 			tok := tokens.Get()
 			return itemWatchSnap{
 				tok:        tok,
@@ -622,7 +619,7 @@ func toggleGroupActiveFill(tok theme.Tokens, native *ui.Theme) s.Color {
 		native = tok.Native
 	}
 	if tok.Traits.StrokeElevation {
-		return resolveColor(native, tok.Surface.Canvas)
+		return paintutil.Color(native, tok.Surface.Canvas)
 	}
 	if tok.Mode == theme.AppearanceLight {
 		// Separate active items cleanly from the warm inset track and
@@ -631,9 +628,9 @@ func toggleGroupActiveFill(tok theme.Tokens, native *ui.Theme) s.Color {
 		if tok.HighContrast {
 			mix = .30
 		}
-		return resolveColor(native, tok.Action.SecondaryPressed).Mix(resolveColor(native, tok.Selection.Mark), mix)
+		return paintutil.Color(native, tok.Action.SecondaryPressed).Mix(paintutil.Color(native, tok.Selection.Mark), mix)
 	}
-	return theme.Composite(resolveColor(native, tok.Selection.Surface), resolveColor(native, tok.Surface.Base))
+	return theme.Composite(paintutil.Color(native, tok.Selection.Surface), paintutil.Color(native, tok.Surface.Base))
 }
 
 type toggleFaceTarget struct {

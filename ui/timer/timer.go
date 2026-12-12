@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -147,16 +149,16 @@ func digitPattern(text string) string {
 // No clock, goroutine or animation is created.
 func Timer(o Options) ui.Element {
 	c := ui.Current()
-	readDuration, _, _ := durationOpt(o.Duration, o.DurationFunc)
-	readFormat, _, _ := formatOpt(o.Format, o.FormatFunc)
-	readStatus, statusDyn, initStatus := statusOpt(o.Status, o.StatusFunc)
-	readVariant, _, _ := variantOpt(o.Variant, o.VariantFunc)
-	readSize, _, _ := sizeOpt(o.Size, o.SizeFunc)
-	readLabel, labelDyn, initLabel := stringOpt(o.Label, o.LabelFunc)
-	readCaption, captionDyn, initCaption := stringOpt(o.Caption, o.CaptionFunc)
-	readCountdown, _, _ := boolOpt(o.Countdown, o.CountdownFunc)
-	readHideIcon, hideIconDyn, initHideIcon := boolOpt(o.HideIcon, o.HideIconFunc)
-	readDisabled, disabledDyn, initDisabled := boolOpt(o.Disabled, o.DisabledFunc)
+	readDuration, _, _ := readers.Initial(o.Duration, o.DurationFunc)
+	readFormat, _, _ := readers.Initial(o.Format, o.FormatFunc)
+	readStatus, statusDyn, initStatus := readers.Initial(o.Status, o.StatusFunc)
+	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
+	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readCaption, captionDyn, initCaption := readers.InitialString(o.Caption, o.CaptionFunc)
+	readCountdown, _, _ := readers.InitialBool(o.Countdown, o.CountdownFunc)
+	readHideIcon, hideIconDyn, initHideIcon := readers.InitialBool(o.HideIcon, o.HideIconFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	textMemo := ui.NewMemo(func() string {
 		return readingFor(readDuration(), readFormat(), readStatus(), readCountdown())
@@ -175,7 +177,8 @@ func Timer(o Options) ui.Element {
 		row.Disabled(true)
 	}
 
-	probe := attachHostProbe(row, false, nil, nil)
+	probe := paintutil.NewHostProbe(false, nil, nil)
+	probe.AttachLeaf(row)
 	tokens := probe.Tokens()
 
 	if labelDyn {

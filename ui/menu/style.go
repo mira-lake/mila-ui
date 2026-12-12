@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -231,7 +233,7 @@ func styleMenuItemReactive(
 	var strokeOverlay ui.Element
 	_ = tryMountChild(item, func() {
 		strokeOverlay = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -258,10 +260,10 @@ func styleMenuItemReactive(
 	item.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		pal := itemStylePalette(tok)
-		dis := readBoolReader(disabled)
-		sel := readBoolReader(selected) && !dis
+		dis := readers.Flag(disabled)
+		sel := readers.Flag(selected) && !dis
 		hi := item.Focused() && !dis
-		pr := readBoolReader(pressed) && !dis
+		pr := readers.Flag(pressed) && !dis
 		res := menucore.ResolveItemStyle(&uiColorOps, &pal, sel, hi, pr, dis)
 
 		nextSnap := itemDrawSnap{drawStroke: res.DrawStroke, edge: res.StrokeEdge, radius: tok.Radius.Control}
@@ -321,8 +323,8 @@ func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], 
 		tok := tokens.Get()
 		v := readVariant()
 		isNeutralOrQuiet := v == button.Neutral || v == button.Quiet
-		dis := readBoolReader(disabled)
-		activeOrFocus := readBoolReader(open) || pressedSig.Get() || trigger.FocusVisible()
+		dis := readers.Flag(disabled)
+		activeOrFocus := readers.Flag(open) || pressedSig.Get() || trigger.FocusVisible()
 		border, applyBorder, clearFace := menucore.ResolveOLEDTriggerBorder(
 			tok.Traits.StrokeElevation,
 			isNeutralOrQuiet,

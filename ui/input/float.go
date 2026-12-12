@@ -3,6 +3,8 @@ package input
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -110,19 +112,19 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 	ownerGen := ui.NewSignal(uint64(1)).OwnedWrite()
 	password := floatPasswordFor(&o, ownerGen, &alive)
 	label := floatTextFor(o.Label, o.LabelFunc)
-	placeholder, _ := optString(o.Placeholder, o.PlaceholderFunc)
+	placeholder, _ := readers.Option(o.Placeholder, o.PlaceholderFunc)
 	help := floatTextFor(o.Help, o.HelpFunc)
 	message := floatTextFor(o.Error, o.ErrorFunc)
 	leading := floatIconFor(o.Icon, o.IconFunc)
 	end := floatIconFor(o.EndIcon, o.EndIconFunc)
-	size, _ := optSize(o.Size, o.SizeFunc)
-	appearance, _ := optAppearance(o.Appearance, o.AppearanceFunc)
-	style, styleDyn := optFloatStyle(o.Style, o.StyleFunc)
-	border, _ := optColor(o.BorderColor, o.BorderColorFunc)
-	ownDisabled, disabledDyn := optBool(o.Disabled, o.DisabledFunc)
-	readOnly, _ := optBool(o.ReadOnly, o.ReadOnlyFunc)
-	invalid, _ := optBool(o.Invalid, o.InvalidFunc)
-	reduce := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	size, _ := readers.Option(o.Size, o.SizeFunc)
+	appearance, _ := readers.Option(o.Appearance, o.AppearanceFunc)
+	style, styleDyn := readers.Option(o.Style, o.StyleFunc)
+	border, _ := readers.Option(o.BorderColor, o.BorderColorFunc)
+	ownDisabled, disabledDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readOnly, _ := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
+	invalid, _ := readers.Option(o.Invalid, o.InvalidFunc)
+	reduce := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	hidden, active := c.WindowHidden(), c.WindowActive()
 
 	root := ui.Column().BaseStyle(floatRootBase).DimDisabled(false)
@@ -138,7 +140,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		readOnly: ui.NewMemo(readOnly),
 		invalid:  ui.NewMemo(func() bool { return invalid() || message.read() != "" }),
 	}
-	rtl := watchElementRTL(c, root)
+	rtl := mount.WatchRTL(c, root)
 	notched := ui.NewMemo(func() bool { return style() != FloatInside })
 	hasLabel := ui.NewMemo(func() bool { return label.read() != "" })
 	metrics := ui.NewMemo(func() floatMetrics {
@@ -191,7 +193,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 
 		// The editor advances ownerGen after retiring focus and preedit.
 		// A motion preference can change before that in the same batch.
-		ui.Watch(func() floatMotionTarget {
+		readers.WatchSnapshot(func() floatMotionTarget {
 			return floatMotionTarget{
 				floating: floating.Get(),
 				focused:  focused.Get(),

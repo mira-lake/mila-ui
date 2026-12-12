@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -440,9 +441,9 @@ func (m *message) paragraph() paragraph {
 
 func (m *message) inline(cropped ui.Reader[bool]) {
 	data := ui.NewMemoFunc(m.paragraph, nil)
-	actions := ui.NewMemoFunc(func() func(InlineTag) { return value(m.OnInlineTagClick, m.OnInlineTagClickFunc) }, nil)
+	actions := ui.NewMemoFunc(func() func(InlineTag) { return readers.Resolve(m.OnInlineTagClick, m.OnInlineTagClickFunc) }, nil)
 	tones := ui.NewMemoFunc(func() *inlineToneTable {
-		return &inlineToneTable{tok: m.tokens.Get(), tint: value(m.InlineTagTint, m.InlineTagTintFunc)}
+		return &inlineToneTable{tok: m.tokens.Get(), tint: readers.Resolve(m.InlineTagTint, m.InlineTagTintFunc)}
 	}, nil)
 	box := ui.Column().Style(s.MinWidth(0)).Selectable()
 	box.Children(func() {

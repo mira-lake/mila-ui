@@ -14,13 +14,6 @@ type PoolSource interface {
 	Pool | func() Pool | *ui.Signal[Pool] | *ui.Memo[Pool] | *ui.Async[Pool]
 }
 
-func option[T any](value T, read func() T) func() T {
-	if read != nil {
-		return read
-	}
-	return func() T { return value }
-}
-
 // Copy mutable host data at publication. Updates and callbacks can reuse their
 // own slices without changing the selected reading partway through an action.
 func clonePool(p Pool) Pool {

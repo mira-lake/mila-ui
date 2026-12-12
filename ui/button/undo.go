@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -18,12 +19,6 @@ import (
 const (
 	undoDrainBaseDuration  = 220 * time.Millisecond
 	undoDrainExtraDuration = 100 * time.Millisecond
-)
-
-var undoCanvasStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(-1),
 )
 
 var undoTicketSequence atomic.Uint64
@@ -242,7 +237,7 @@ func (m *undoButtonMount) detach() {
 // OnClick.
 func UndoButton[S ui.StringValue](state *UndoButtonState, label S, o UndoButtonOptions) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := stringSource(label)
+	readLabel, _, _ := readers.String(label)
 	return mountUndoButton(c, state, readLabel, o)
 }
 
@@ -406,9 +401,9 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		},
 	})
 
-	schedDis := boolReaderFunc{
-		get:  func() bool { return readEffectiveDis() || sr.busy() },
-		peek: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
+	schedDis := readers.Pair[bool]{
+		Read:   func() bool { return readEffectiveDis() || sr.busy() },
+		Sample: func() bool { return peekEffectiveDis() || ui.Untrack(sr.busy) },
 	}
 	sched := mount.NewScheduler(b, mount.SchedulerOptions{Disabled: schedDis})
 
@@ -537,7 +532,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 
 	b.Children(func() {
 		canvas = ui.Box().
-			Style(undoCanvasStyle).
+			Style(paintutil.UnderlayStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -684,7 +679,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		variant   Variant
 	}
 
-	ui.Watch(func() undoWatchSnap {
+	readers.WatchSnapshot(func() undoWatchSnap {
 		tok := tokens.Get()
 		st := readState()
 		return undoWatchSnap{
@@ -791,7 +786,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 		if !paintutil.VisibleOverlap(bounds, p.Visible()) {
 			return false
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		vStyle := o.Style
 		vStyle.Variant = ui.Untrack(sr.variant)
 		radius := buttonRadius(*tok, vStyle)
@@ -845,13 +840,13 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 				}
 			}
 			if fadeWellBg.A > 0 {
-				if well := theme.ScaleAlpha(resolveColor(p.Theme(), fadeWellBg), wellFade); well.A > 0 {
+				if well := theme.ScaleAlpha(paintutil.Color(p.Theme(), fadeWellBg), wellFade); well.A > 0 {
 					p.Clip(bounds, radius, func() {
 						p.Fill(bounds, well, 0)
 					})
 				}
 			}
-			drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(resolveColor(p.Theme(), m.drainColor), fillFade), true)
+			drawUndoReservoir(p, bounds, radius, fraction, theme.ScaleAlpha(paintutil.Color(p.Theme(), m.drainColor), fillFade), true)
 			strokeBorder := s.Transparent
 			if tok.Traits.StrokeElevation && (hovered || pressed || (vStyle.Variant != Quiet && !vStyle.IconOnly)) {
 				strokeBorder = undoOLEDActiveBorder(*tok, vStyle, UndoIdle, hovered, pressed)
@@ -859,7 +854,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 			if strokeBorder.A > 0 {
 				p.Border(bounds, strokeBorder, theme.BorderWidthBase, radius)
 			} else if fadeWellBorder.A > 0 {
-				if wb := theme.ScaleAlpha(resolveColor(p.Theme(), fadeWellBorder), wellFade); wb.A > 0 {
+				if wb := theme.ScaleAlpha(paintutil.Color(p.Theme(), fadeWellBorder), wellFade); wb.A > 0 {
 					p.Border(bounds, wb, theme.BorderWidthBase, radius)
 				}
 			}
@@ -894,7 +889,7 @@ func undoFillColor(tok theme.Tokens, style Style, phase UndoButtonPhase, pressed
 }
 
 func drawUndoReservoir(p *ui.Painter, bounds ui.Rect, radius, fraction float32, color s.Color, feathered bool) {
-	color = resolveColor(p.Theme(), color)
+	color = paintutil.Color(p.Theme(), color)
 	if fraction <= 0 || bounds.W <= 0 || bounds.H <= 0 || color.A == 0 {
 		return
 	}

@@ -3,6 +3,7 @@ package filter
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,7 +57,7 @@ func styleFilterRow(
 	}))
 
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		if !tok.Traits.StrongBorders || p.Disabled() {
 			return
 		}
@@ -69,7 +70,7 @@ func styleFilterRow(
 		if !hi {
 			return
 		}
-		ring := resolveColor(p.Theme(), tok.Focus.Ring)
+		ring := paintutil.Color(p.Theme(), tok.Focus.Ring)
 		p.Border(r, ring, theme.BorderWidthBase, tok.Radius.Control)
 	})
 }

@@ -3,11 +3,9 @@ package keybindings
 import (
 	"slices"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -76,38 +74,6 @@ func dataReader[V DataSource](v V) *ui.Memo[Data] {
 	}
 }
 
-func optString(static string, fn func() string) func() string {
-	if fn == nil {
-		return func() string { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optBool(static bool, fn func() bool) func() bool {
-	if fn == nil {
-		return func() bool { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optFloat32(static float32, fn func() float32) func() float32 {
-	if fn == nil {
-		return func() float32 { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func optPlatform(static shortcut.Platform, fn func() shortcut.Platform) func() shortcut.Platform {
-	if fn == nil {
-		return func() shortcut.Platform { return static }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
 func combineReduce(readReduce func() bool) *ui.Memo[bool] {
 	red := motion.Reduced(readReduce)
 	return ui.NewMemo(red.Get)
@@ -155,19 +121,14 @@ func newHostProbe(c *ui.Context, host ui.Element, _ func() bool) *hostProbe {
 	var paintProbe ui.Element
 	host.Children(func() {
 		p.syncDisProbe = ui.Box().
-			Style(
-				s.Position(s.Absolute),
-				s.Width(1),
-				s.Height(1),
-				s.Disabled(s.Skew(45, 45)),
-			).
+			Style(paintutil.DisabledStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 
 		paintProbe = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).

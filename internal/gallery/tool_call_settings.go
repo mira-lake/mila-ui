@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -547,7 +548,7 @@ func (s *toolCallIconSettings) render() {
 						Label:        text("callStyleGroupSection"),
 						MinCardWidth: 240,
 						Preview: func(id string) {
-							ui.DynamicOn(s.readCardStyle, func(cs card.ToolCallStyle) {
+							mount.Keyed(s.readCardStyle, func(cs card.ToolCallStyle) {
 								ui.DynamicOn(tokens.Get, func(_ *theme.Tokens) { renderToolGroupStylePreview(id, cs) })
 							})
 						},

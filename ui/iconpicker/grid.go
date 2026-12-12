@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -125,7 +126,7 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 	check := icons.Check()
 	type tileState struct{ selected, focused bool }
 	var state tileState
-	ui.Watch(func() tileState {
+	readers.WatchSnapshot(func() tileState {
 		return tileState{chosen(), current.Is(name)}
 	}, func(next, _ tileState) {
 		state = next

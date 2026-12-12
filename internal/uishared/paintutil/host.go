@@ -1,0 +1,200 @@
+package paintutil
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// HostProbe observes the theme and inherited disabled state without replacing
+// a component's Draw handler. Draw records samples. Posts publish the last
+// sample to reactive consumers after paint.
+type HostProbe struct {
+	c          *ui.Context
+	box, probe ui.Element
+	alive      bool
+
+	base         ui.Reader[*theme.Tokens]
+	override     *ui.Signal[*ui.Theme]
+	pendingTheme *ui.Theme
+	themeQueued  bool
+
+	ownDisabled                func() bool
+	onChange                   func(bool)
+	signal                     *ui.Signal[bool]
+	disabled, notified, queued bool
+	edges                      uint64
+
+	// BeforePaint lets a previously offscreen host schedule recovery.
+	BeforePaint func()
+	// An open popup can outlive a disabled edge. Recheck on every paint
+	// while disabled and once more before closing it outside Draw.
+	IsOpen func() bool
+	Close  func()
+}
+
+// ObserveHost tracks the effective disabled state and native theme of host.
+func ObserveHost(host ui.Element) *HostProbe {
+	p := NewHostProbe(true, nil, nil)
+	p.Attach(host)
+	return p
+}
+
+// NewHostProbe captures the local scope. Enable tracking for readers used in
+// bindings. Event-only consumers can sample Peek without allocating a signal.
+func NewHostProbe(track bool, ownDisabled func() bool, onChange func(bool)) *HostProbe {
+	base := theme.TokensOf()
+	p := &HostProbe{
+		c: ui.Current(), alive: true,
+		base: base, override: ui.NewSignal(InitialThemeOverride(base.Peek())).OwnedWrite(),
+		ownDisabled: ownDisabled, onChange: onChange,
+	}
+	if track {
+		p.signal = ui.NewSignal(false).OwnedWrite()
+	}
+	ui.OnCleanup(func() {
+		p.alive = false
+		if p.box.Valid() {
+			p.box.Remove()
+		}
+	})
+	return p
+}
+
+// Attach installs a passive overlay on host.
+func (p *HostProbe) Attach(host ui.Element) { p.attach(host, true) }
+
+// AttachLeaf leaves the host's pointer flags untouched during construction.
+func (p *HostProbe) AttachLeaf(host ui.Element) { p.attach(host, false) }
+
+func (p *HostProbe) attach(host ui.Element, passThrough bool) {
+	box, ok := canvas(host, ProbeStyle, passThrough)
+	if !ok {
+		return
+	}
+	p.box = box
+	p.probe, _ = canvas(box, disabledStyle, passThrough)
+	box.Draw(p.draw)
+}
+
+func (p *HostProbe) draw(painter *ui.Painter, _ ui.Rect) {
+	if !p.alive {
+		return
+	}
+	if p.BeforePaint != nil {
+		p.BeforePaint()
+	}
+	// Resolve the subtree theme before the painter applies window dimming.
+	var native *ui.Theme
+	p.box.Children(func() { native = subtreeTheme() })
+	if native == nil {
+		native = painter.Theme()
+	}
+	p.sampleTheme(native)
+	disabled := p.inherited(painter.Disabled())
+	if disabled && !p.disabled {
+		p.edges++
+	}
+	changed := disabled != p.disabled
+	p.disabled = disabled
+	if !p.queued && (changed || disabled && p.IsOpen != nil && p.IsOpen()) {
+		p.queued = true
+		p.c.Post(p.publish)
+	}
+}
+
+func (p *HostProbe) inherited(disabled bool) bool {
+	return disabled && (p.ownDisabled == nil || !ui.Untrack(p.ownDisabled))
+}
+
+func (p *HostProbe) publish() {
+	p.queued = false
+	if !p.alive {
+		return
+	}
+	if p.box.Valid() && p.probe.Valid() {
+		p.disabled = p.inherited(p.IsDisabledSync())
+	}
+	d := p.disabled
+	if d && p.IsOpen != nil && p.IsOpen() && p.Close != nil {
+		p.Close()
+	}
+	if p.signal != nil {
+		p.signal.Set(d)
+	}
+	if d != p.notified {
+		p.notified = d
+		if p.onChange != nil {
+			p.onChange(d)
+		}
+	}
+}
+
+func (p *HostProbe) sampleTheme(native *ui.Theme) {
+	if base := p.base.Peek(); MatchesNativeTheme(native, base) {
+		native = nil
+	}
+	prev := p.pendingTheme
+	if !p.themeQueued {
+		prev = p.override.Peek()
+	}
+	if SameTheme(native, prev) {
+		return
+	}
+	// The painter owns its theme. Keep a snapshot across the post.
+	if native != nil {
+		snapshot := *native
+		native = &snapshot
+	}
+	p.pendingTheme = native
+	if !p.themeQueued {
+		p.themeQueued = true
+		p.c.Post(p.publishTheme)
+	}
+}
+
+func (p *HostProbe) publishTheme() {
+	next := p.pendingTheme
+	p.themeQueued, p.pendingTheme = false, nil
+	if p.alive && !SameTheme(next, p.override.Peek()) {
+		p.override.Set(next)
+	}
+}
+
+// Tokens follows the host's native override, falling back to the local scope.
+func (p *HostProbe) Tokens() ui.Reader[*theme.Tokens] {
+	return ScopedTokens{Base: p.base, Override: p.override}
+}
+
+// Get subscribes when the probe was created with tracking enabled.
+func (p *HostProbe) Get() bool {
+	if p != nil && p.signal != nil {
+		return p.signal.Get()
+	}
+	return p.Peek()
+}
+
+// Peek returns the last sampled inherited state.
+func (p *HostProbe) Peek() bool { return p != nil && p.disabled }
+
+// IsDisabledSync includes the component's own disabled state between paints.
+func (p *HostProbe) IsDisabledSync() bool {
+	if p == nil || !p.box.Valid() || !p.probe.Valid() {
+		return p.Peek()
+	}
+	return DisabledNow(p.box, p.probe)
+}
+
+// DisabledEdges invalidates presses even when the host is enabled again.
+func (p *HostProbe) DisabledEdges() uint64 {
+	if p == nil {
+		return 0
+	}
+	return p.edges
+}
+
+// Repaint requests a fresh sample.
+func (p *HostProbe) Repaint() {
+	if p != nil && p.box.Valid() {
+		p.box.Repaint()
+	}
+}

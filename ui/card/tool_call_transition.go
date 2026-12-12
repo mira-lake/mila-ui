@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -121,11 +122,11 @@ func (st *toolCallStatusHandoff) step(
 	}
 	if res.Started {
 		st.fromInk = st.busyInk
-		snapAnimated(st.progress, 0)
+		paintutil.Snap(st.progress, 0)
 	}
 	switch res.Action {
 	case cardcore.HandoffJumpSettled:
-		snapAnimated(st.progress, 1)
+		paintutil.Snap(st.progress, 1)
 		st.syncSignals(false)
 	case cardcore.HandoffAnimate:
 		dur := toolCallDirectHandoffDuration
@@ -185,7 +186,7 @@ func (st *toolCallStatusHandoff) isActive() bool {
 func (st *toolCallStatusHandoff) cancelOnDisabled() {
 	st.allowGen++
 	st.core.Finish(1, true)
-	snapAnimated(st.progress, 1)
+	paintutil.Snap(st.progress, 1)
 	st.syncSignals(false)
 	if st.summaryAllowSig.Peek() {
 		st.summaryAllowSig.Set(false)
@@ -278,9 +279,9 @@ func mountToolCallStatusSlot(
 		if !cardcore.SampleHandoffSlot(true, st.withCheckSig.Peek(), true, st.progress.Peek()).ShowFrozenArc {
 			return
 		}
-		tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-		track := resolvePainterColor(p, tok, tok.Border.Hairline)
-		ink := resolvePainterColor(p, tok, st.fromInk)
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		track := paintutil.PainterColor(p, tok, tok.Border.Hairline)
+		ink := paintutil.PainterColor(p, tok, st.fromInk)
 		head := spinnerpaint.ArcHead(st.core.FrozenAt(), false)
 		spinnerpaint.PaintArc(p, r, ink, track, head)
 	})

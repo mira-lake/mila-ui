@@ -179,7 +179,7 @@ func mountInPlaceGlyphs(
 			return
 		}
 		st := readState()
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		dis := st.disabled || p.Disabled()
 		red := st.reduced || p.ReduceMotion()
 		paused := st.paused || dis || winHidden.Peek() || !winActive.Peek()
@@ -187,13 +187,13 @@ func mountInPlaceGlyphs(
 		pressed := !dis && p.Pressed()
 		focused := !dis && ui.Untrack(b.Focused)
 
-		barPrimary := resolveColor(p.Theme(), tok.Accent.Blue.Text)
-		barSecondary := resolveColor(p.Theme(), tok.Accent.Blue.Mark)
+		barPrimary := paintutil.Color(p.Theme(), tok.Accent.Blue.Text)
+		barSecondary := paintutil.Color(p.Theme(), tok.Accent.Blue.Mark)
 		if dis {
-			barPrimary = resolveColor(p.Theme(), tok.Disabled.Icon)
+			barPrimary = paintutil.Color(p.Theme(), tok.Disabled.Icon)
 			barSecondary = barPrimary
 		}
-		ringTrack := resolveColor(p.Theme(), tok.Progress.Track)
+		ringTrack := paintutil.Color(p.Theme(), tok.Progress.Track)
 
 		now := p.Now()
 		needInteractive := false
@@ -201,7 +201,7 @@ func mountInPlaceGlyphs(
 
 		drawPhase := func(target recordercore.Phase, alpha float32) {
 			_, _, rawInk := inPlaceFaceColors(*tok, st.appearance, Phase(target), dis, hovered, pressed, focused)
-			ink := resolveColor(p.Theme(), rawInk)
+			ink := paintutil.Color(p.Theme(), rawInk)
 			switch target {
 			case recordercore.PhaseRecording:
 				reveal := alpha

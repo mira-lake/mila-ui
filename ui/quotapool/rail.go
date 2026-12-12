@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
@@ -61,7 +62,7 @@ type railItem struct {
 func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Element {
 	c := ui.Current()
 	data := railSource(pools)
-	readState := option(state, o.StateFunc)
+	readState := readers.Live(state, o.StateFunc)
 	fallback := &RailState{}
 	// A direct source can change away and back before the event flushes.
 	// Invalidate its outstanding presses without rebuilding a retained owner.
@@ -74,9 +75,9 @@ func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Ele
 		revision++
 		return railOwner{st, revision}
 	}, nil)
-	horizontal := option(o.Horizontal, o.HorizontalFunc)
-	width := option(o.Width, o.WidthFunc)
-	label := option(o.Label, o.LabelFunc)
+	horizontal := readers.Live(o.Horizontal, o.HorizontalFunc)
+	width := readers.Live(o.Width, o.WidthFunc)
+	label := readers.Live(o.Label, o.LabelFunc)
 	root := ui.Box().Style(s.NoShrink(true), s.MinWidth(0), s.MinHeight(0), s.Dynamic(func() s.Attr {
 		w := metercore.PositiveOr(width(), DefaultRailWidth)
 		if horizontal() {
@@ -90,16 +91,16 @@ func Rail[V ui.ListValue[Pool]](state *RailState, pools V, o RailOptions) ui.Ele
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "quotaPoolRailLabel", nil)
 	})
 	h := observeHost(root)
-	disabled := option(o.Disabled, o.DisabledFunc)
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
 	root.AccessDisabled(disabled)
-	red := motion.Reduced(option(o.ReduceMotion, o.ReduceMotionFunc))
+	red := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
 	root.Children(func() {
 		ui.DynamicOn(func() *RailState { return owner.Get().state }, func(st *RailState) {
 			inner := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Disabled(disabled)
 			r := &rail{
 				c: c, root: inner, host: h, state: st, owner: owner, data: data, o: o, alive: true,
-				disabled: disabled, horizontal: horizontal, preview: option(o.OpenOnHover, o.OpenOnHoverFunc),
-				onChange: option(o.OnOpenChange, o.OnOpenChangeFunc), onRefresh: option(o.OnRefresh, o.OnRefreshFunc),
+				disabled: disabled, horizontal: horizontal, preview: readers.Live(o.OpenOnHover, o.OpenOnHoverFunc),
+				onChange: readers.Live(o.OnOpenChange, o.OnOpenChangeFunc), onRefresh: readers.Live(o.OnRefresh, o.OnRefreshFunc),
 				overRail: ui.NewSignal(false), overCard: ui.NewSignal(false).OwnedWrite(), focusCard: ui.NewSignal(false).OwnedWrite(),
 				dwell: overlay.NewHoverDwell(), leave: overlay.NewLeaveGrace(),
 				shown: ui.NewSignal(metercore.RailSource{}).OwnedWrite(),
@@ -142,7 +143,7 @@ func (r *rail) watch() {
 		sel                                              selection
 		disabled, preview, active, hover, refresh, still bool
 	}
-	ui.Watch(func() input {
+	readers.WatchSnapshot(func() input {
 		return input{r.data.Get(), r.state.value().Get(),
 			r.disabled() || r.host.disabled.Get() || r.c.WindowHidden().Get(),
 			r.preview(), r.c.WindowActive().Get(), r.c.Preferences().AnyHover(), r.onRefresh() != nil, r.still.Get()}

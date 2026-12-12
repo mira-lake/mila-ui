@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	i18nui "github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -164,7 +165,7 @@ func attachModifiedGutter(
 	readModified func() bool,
 	ownDisabled *ui.Memo[bool],
 ) {
-	ui.Watch(func() gutterState {
+	readers.WatchSnapshot(func() gutterState {
 		return gutterState{
 			modified: readModified(),
 			surface:  readSurface(),
@@ -222,17 +223,17 @@ func attachModifiedGutter(
 
 func renderRow(readSurface func() SectionSurface, nested bool, o RowOptions, control func()) ui.Element {
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readBadge := optString(o.Badge, o.BadgeFunc)
-	readBadgeTone := optTone(o.BadgeTone, o.BadgeToneFunc)
-	readNotice := optString(o.Notice, o.NoticeFunc)
-	readNoticeTone := optTone(o.NoticeTone, o.NoticeToneFunc)
-	readModified := optBool(o.Modified, o.ModifiedFunc)
-	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readMinLabel := optFloat32(o.MinLabelWidth, o.MinLabelWidthFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readBadge := readers.Value(o.Badge, o.BadgeFunc)
+	readBadgeTone := readers.Value(o.BadgeTone, o.BadgeToneFunc)
+	readNotice := readers.Value(o.Notice, o.NoticeFunc)
+	readNoticeTone := readers.Value(o.NoticeTone, o.NoticeToneFunc)
+	readModified := readers.Value(o.Modified, o.ModifiedFunc)
+	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readMinLabel := readers.Value(o.MinLabelWidth, o.MinLabelWidthFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -367,17 +368,17 @@ func renderStackedRow(readSurface func() SectionSurface, nested bool, o StackedR
 
 func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bool, o StackedRowOptions, resetOwner func() any, control func()) ui.Element {
 	c := ui.Current()
-	readTitle := optString(o.Title, o.TitleFunc)
-	readDesc := optString(o.Description, o.DescriptionFunc)
-	readBadge := optString(o.Badge, o.BadgeFunc)
-	readBadgeTone := optTone(o.BadgeTone, o.BadgeToneFunc)
-	readValue := optString(o.Value, o.ValueFunc)
-	readNotice := optString(o.Notice, o.NoticeFunc)
-	readNoticeTone := optTone(o.NoticeTone, o.NoticeToneFunc)
-	readModified := optBool(o.Modified, o.ModifiedFunc)
-	readResetLabel := optString(o.ResetLabel, o.ResetLabelFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
+	readTitle := readers.Value(o.Title, o.TitleFunc)
+	readDesc := readers.Value(o.Description, o.DescriptionFunc)
+	readBadge := readers.Value(o.Badge, o.BadgeFunc)
+	readBadgeTone := readers.Value(o.BadgeTone, o.BadgeToneFunc)
+	readValue := readers.Value(o.Value, o.ValueFunc)
+	readNotice := readers.Value(o.Notice, o.NoticeFunc)
+	readNoticeTone := readers.Value(o.NoticeTone, o.NoticeToneFunc)
+	readModified := readers.Value(o.Modified, o.ModifiedFunc)
+	readResetLabel := readers.Value(o.ResetLabel, o.ResetLabelFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -547,8 +548,8 @@ func renderStackedRowWithResetOwner(readSurface func() SectionSurface, nested bo
 }
 
 func renderBlock(readSurface func() SectionSurface, nested bool, o BlockOptions, content func()) ui.Element {
-	readFlush := optBool(o.Flush, o.FlushFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
+	readFlush := readers.Value(o.Flush, o.FlushFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
 	ownDisabled := ui.NewMemo(readOwnDis)
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0))

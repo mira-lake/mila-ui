@@ -1,17 +1,10 @@
 package diffviewer
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
-
-func value[T any](fallback T, read func() T) T {
-	if read != nil {
-		return read()
-	}
-	return fallback
-}
 
 func label(key string) func() string {
 	c := ui.Current()
@@ -94,7 +87,7 @@ func bindAction[T comparable](b ui.Element, owner func() T, run func()) {
 func disabledProbe(root ui.Element, onChange func(bool)) func() bool {
 	var probe ui.Element
 	root.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		probe = ui.Box().Style(paintutil.WatchDisabledStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	if onChange != nil {
 		ui.Watch(probe.Size().Get, func(sz, _ ui.Size) { onChange(sz.Width > 0) })

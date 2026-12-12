@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -48,14 +50,16 @@ type basicReasoningPaintScratch struct {
 // returns a zero ui.Element; dynamic catalogs hide cleanly when empty.
 func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[string], levels V, o BasicReasoningSliderOptions) ui.Element {
 	c := ui.Current()
-	readLevels, levelsDyn, initLevels := listSource[ReasoningLevel](levels)
+	source := readers.ListOf[ReasoningLevel](levels)
+	readLevels := source.Snapshot()
+	levelsDyn, initLevels := source.Live != nil, ui.Untrack(readLevels)
 	if !levelsDyn && len(initLevels) == 0 {
 		return ui.Element{}
 	}
 
 	readSelSig, selSigDyn, selFallback := resolveStringSignal(selected, o.SelectedFunc)
-	readDis, _ := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	root := ui.Column().Style(
@@ -156,7 +160,7 @@ func BasicReasoningSlider[V ui.ListValue[ReasoningLevel]](selected *ui.Signal[st
 			focusVis     bool
 			tok          *theme.Tokens
 		}
-		ui.Watch(func() basicSnap {
+		readers.WatchSnapshot(func() basicSnap {
 			curLevels := readLevels()
 			curSel := readSelSig().Get()
 			idx := findReasoningIndex(curLevels, curSel)
@@ -333,7 +337,7 @@ func resolveBasicReasoningStyle(tok *theme.Tokens, native *ui.Theme, disabled bo
 	if tok == nil {
 		tok = theme.TokensPtrFor(native)
 	}
-	res := func(c s.Color) s.Color { return resolveColor(native, c) }
+	res := func(c s.Color) s.Color { return paintutil.Color(native, c) }
 	focus := tok.Focus
 	focus.Ring = res(focus.Ring)
 	focus.Halo = res(focus.Halo)

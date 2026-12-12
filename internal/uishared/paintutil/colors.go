@@ -1,0 +1,122 @@
+package paintutil
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+// SameTheme compares optional native theme snapshots by value.
+func SameTheme(a, b *ui.Theme) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+// PaintTokens keeps the component tokens when the painter has no override.
+func PaintTokens(base *theme.Tokens, native *ui.Theme) *theme.Tokens {
+	if base == nil || native != nil && !SameTheme(native, base.Native) {
+		return theme.TokensPtrFor(native)
+	}
+	return base
+}
+
+// PainterTokens preserves the original tokens across the painter's automatic
+// dimming and default border adjustments.
+func PainterTokens(native *ui.Theme, base *theme.Tokens) *theme.Tokens {
+	if native != nil && MatchesNativeTheme(native, base) {
+		return base
+	}
+	return PaintTokens(base, native)
+}
+
+// Color resolves a symbolic color against an optional native theme.
+func Color(native *ui.Theme, col s.Color) s.Color {
+	if native != nil && col.Themed() {
+		return native.Resolve(col)
+	}
+	return col
+}
+
+// TokenColor resolves a color when the caller has only component tokens.
+func TokenColor(tok *theme.Tokens, col s.Color) s.Color {
+	if tok == nil {
+		return col
+	}
+	return Color(tok.Native, col)
+}
+
+// PainterColor prefers the current paint theme for symbolic colors.
+func PainterColor(p *ui.Painter, tok *theme.Tokens, col s.Color) s.Color {
+	if !col.Themed() {
+		return col
+	}
+	if p != nil {
+		if t := p.Theme(); t != nil {
+			return t.Resolve(col)
+		}
+	}
+	return TokenColor(tok, col)
+}
+
+// SameNativeTheme compares native themes allowing an inactive window's dimmed accent.
+func SameNativeTheme(refNative, paintTheme *ui.Theme, winActive bool) bool {
+	if refNative == paintTheme {
+		return true
+	}
+	if refNative == nil || paintTheme == nil {
+		return false
+	}
+	if *refNative == *paintTheme {
+		return true
+	}
+	ca, cb := *refNative, *paintTheme
+	var unset s.Color
+	// Tokens.Native sets DisableAutoDimming = true and fills unset BorderStrong.
+	ca.DisableAutoDimming, cb.DisableAutoDimming = false, false
+	if !cb.BorderStrong.IsSet() {
+		ca.BorderStrong = unset
+	}
+	if !ca.BorderStrong.IsSet() {
+		cb.BorderStrong = unset
+	}
+	// Inactive windows dim Accent/AccentHover/AccentPressed/Selection on paintTheme.
+	if !winActive && (ca.InactiveAccent.IsSet() || cb.InactiveAccent.IsSet()) {
+		ca.Accent, ca.AccentHover, ca.AccentPressed, ca.Selection = unset, unset, unset, unset
+		cb.Accent, cb.AccentHover, cb.AccentPressed, cb.Selection = unset, unset, unset, unset
+	}
+	return ca == cb
+}
+
+// NativeTokens applies the active accessibility preferences to a native override.
+func NativeTokens(t *ui.Theme, prefs ui.Preferences) *theme.Tokens {
+	if t == nil {
+		return theme.ResolveOptions(theme.AppearanceOptions{
+			Mode:         theme.AppearanceLight,
+			HighContrast: prefs.HighContrast,
+		}, prefs.ReduceTransparency)
+	}
+	tok := theme.TokensPtrFor(t)
+	if prefs.HighContrast && !tok.HighContrast {
+		hc := *t
+		if hc.FocusRingWidth < 3 {
+			hc.FocusRingWidth = 3
+		}
+		hc.Scrollbar = hc.TextMuted
+		return theme.TokensPtrFor(&hc)
+	}
+	return tok
+}
+
+// LiveTokens returns the painted tokens and whether a native override replaced the scoped tokens.
+func LiveTokens(p *ui.Painter, tok *theme.Tokens, overrideRaw *ui.Theme, winActive bool) (*theme.Tokens, bool) {
+	pt := p.Theme()
+	var ref *ui.Theme
+	if overrideRaw != nil {
+		ref = overrideRaw
+	} else if tok != nil {
+		ref = tok.Native
+	}
+	if tok != nil && SameNativeTheme(ref, pt, winActive) {
+		return tok, false
+	}
+	return NativeTokens(pt, p.Preferences()), true
+}

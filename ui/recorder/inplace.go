@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -41,7 +42,7 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	reduced := combineReduce(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 
 	initPhase := recordercore.NormalizePhase(recordercore.Phase(initOpts.Phase))
 	root := ui.Row().Role(ui.RoleGroup)
@@ -424,7 +425,7 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 			pulsePacer := newPaintPacer(c, func() ui.Element { return pulseBox })
 			pulseStop = pulsePacer.stop
 			pulseBox = ui.Box().
-				Style(absoluteFillStyle).
+				Style(paintutil.CanvasStyle).
 				PassThrough(true).
 				IgnoreInput(true).
 				AccessHidden(true).
@@ -441,7 +442,7 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 					pulsePacer.stop()
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				paused := curGlyphState.paused || dis || winHidden.Peek() || !winActive.Peek()
 				pf := recordercore.SampleInPlacePulse(
 					toCoreRect(r), p.Now(), curGlyphState.snap.RecordingAt, inPlacePulsePeriod,
@@ -456,7 +457,7 @@ func inPlaceRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initO
 				} else {
 					pulsePacer.stop()
 				}
-				blueMark := resolveColor(p.Theme(), tok.Accent.Blue.Mark)
+				blueMark := paintutil.Color(p.Theme(), tok.Accent.Blue.Mark)
 				p.Border(fromCoreRect(pf.Ring), blueMark.Alpha(pf.Alpha), 2.0, pf.Ring.H/2)
 			})
 

@@ -3,6 +3,7 @@ package input
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/inputcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 func (a *numberActions) bindDisplay(slot ui.Element, readScrub func() bool) {
@@ -113,7 +114,7 @@ func (a *numberActions) bindStepper(btn ui.Element, direction int64, atLimit, bl
 		availability uint64
 		atLimit      bool
 	}
-	ui.Watch(func() state {
+	readers.WatchSnapshot(func() state {
 		return state{b.availGen.Get(), atLimit.Get()}
 	}, func(_, _ state) {
 		stepGen++

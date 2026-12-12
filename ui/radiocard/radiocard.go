@@ -8,9 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,61 +57,6 @@ type Options struct {
 	OnChange         func(id string)
 }
 
-type optionList struct {
-	static []Option
-	live   func() []Option
-}
-
-func listSource[V ui.ListValue[Option]](v V) optionList {
-	switch x := any(v).(type) {
-	case []Option:
-		return optionList{static: slices.Clone(x)}
-	case func() []Option:
-		return optionList{live: x}
-	case *ui.Signal[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	case *ui.Memo[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	case *ui.Async[[]Option]:
-		if x != nil {
-			return optionList{live: x.Get}
-		}
-	}
-	return optionList{}
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
-type boolReaderFunc struct {
-	get  func() bool
-	peek func() bool
-}
-
-// Get reads the boolean value and tracks dependencies.
-func (b boolReaderFunc) Get() bool { return b.get() }
-
-// Peek reads the boolean value without subscribing.
-func (b boolReaderFunc) Peek() bool { return b.peek() }
-
 // RadioCards selects one original ID using native radio group roving-tab and
 // arrow-key behavior, including dynamically loaded, appended, reordered, or
 // removed options. Pass a writable *ui.Signal[T] to allow user selection, or a
@@ -120,12 +66,12 @@ func (b boolReaderFunc) Peek() bool { return b.peek() }
 func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], options V, o Options) ui.Element {
 	c := ui.Current()
 	baseTokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 
-	return mountCards(c, baseTokens, reduced, selected, listSource(options), o)
+	return mountCards(c, baseTokens, reduced, selected, readers.ListOf[Option](options), o)
 }
 
-func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool], selected ui.Reader[T], list optionList, o Options) ui.Element {
+func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool], selected ui.Reader[T], list readers.List[Option], o Options) ui.Element {
 	minWidth := o.MinCardWidth
 	if !(minWidth > 0) || math.IsInf(float64(minWidth), 1) {
 		minWidth = 160
@@ -178,7 +124,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 	// Build one shared ID -> Option index per list change so each dynamic card
 	// resolves its Option in O(1) instead of scanning the full slice.
 	var optIndexMemo *ui.Memo[map[string]Option]
-	if readOpts := list.live; readOpts != nil {
+	if readOpts := list.Live; readOpts != nil {
 		optIndexMemo = ui.NewMemoFunc(func() map[string]Option {
 			list := readOpts()
 			idx := make(map[string]Option, len(list))
@@ -246,7 +192,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 			return peekGroupDisabled() || opt.Disabled || opt.DisabledReason != ""
 		}
 
-		unavailableReader := boolReaderFunc{get: isUnavailable, peek: peekUnavailable}
+		unavailableReader := readers.Pair[bool]{Read: isUnavailable, Sample: peekUnavailable}
 		cardEffDisabled := ui.NewMemo(func() bool {
 			return isUnavailable() || groupEffDisabled.Get()
 		})
@@ -453,7 +399,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 					})
 
 					if dynamic {
-						ui.DynamicOn(func() Option {
+						mount.Keyed(func() Option {
 							opt := readOpt()
 							return Option{ID: opt.ID, Label: opt.Label, Icon: opt.Icon}
 						}, renderTitleRow)
@@ -536,11 +482,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 	group.Children(func() {
 		// Invisible 1x1 probe tracks ancestor Disabled and dynamic raw
 		// ui.Themed(signal) changes without clobbering caller Draw/DrawOver.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(0), s.Left(0),
-			s.Width(1), s.Height(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
 			d := p.Disabled()
 			if d != ancestorDisabled.Peek() {
 				c.Post(func() {
@@ -551,7 +493,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 			}
 			base := baseTokens.Peek()
 			nt := p.Theme()
-			if resolvePaintTokens(base, nt) != base && nt != nil {
+			if paintutil.PaintTokens(base, nt) != base && nt != nil {
 				if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {
 					cp := *nt
 					c.Post(func() {
@@ -569,7 +511,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 			}
 		})
 
-		if readOpts := list.live; readOpts != nil {
+		if readOpts := list.Live; readOpts != nil {
 			idsMemo := ui.NewMemoFunc(func() []string {
 				list := readOpts()
 				ids := make([]string, len(list))
@@ -582,7 +524,7 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 				renderCard(Option{ID: id})
 			})
 		} else {
-			for _, opt := range list.static {
+			for _, opt := range list.Static {
 				renderCard(opt)
 			}
 		}
@@ -613,9 +555,9 @@ func mountCards[T ~string](c *ui.Context, baseTokens ui.Reader[*theme.Tokens], r
 			return false
 		}
 
-		opts := list.static
-		if list.live != nil {
-			opts = ui.Untrack(list.live)
+		opts := list.Static
+		if list.Live != nil {
+			opts = ui.Untrack(list.Live)
 		}
 		type liveCard struct {
 			id string

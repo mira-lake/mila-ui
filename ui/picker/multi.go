@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -23,7 +25,7 @@ import (
 // mutating host state.
 func MultiSelect[V ui.ListValue[SelectOption]](selected *ui.Signal[[]string], choices V, o MultiSelectOptions) ui.Element {
 	ro := resolveSelectOpts(o.SelectOptions)
-	readRemovable, _, _ := boolOpt(o.Removable, o.RemovableFunc)
+	readRemovable, _, _ := readers.InitialBool(o.Removable, o.RemovableFunc)
 	snapMemo, readRaw := newSelectSnapshotMemo(choices)
 	writable := selected != nil
 
@@ -111,10 +113,10 @@ func selectCombo(
 	})
 
 	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *disabledProbe, tokens ui.Reader[*theme.Tokens]) {
-		dirReader := watchElementDirection(c, frame)
-		disReader := boolReaderFunc{
-			get:  func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			peek: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
+		dirReader := mount.WatchDirection(c, frame)
+		disReader := readers.Pair[bool]{
+			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
+			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
 		}
 		visuals := newOptionVisuals(tokens, ro, disReader, snapMemo, multi)
 		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
@@ -390,13 +392,12 @@ func selectCombo(
 
 			values.Children(func() {
 				// Selected chips (when Removable) or inline summary text.
-				chipMode := ui.NewMemo(func() int {
+				ui.DynamicOn(func() int {
 					if readRemovable() {
 						return 1
 					}
 					return 2
-				})
-				ui.DynamicOn(chipMode.Get, func(mode int) {
+				}, func(mode int) {
 					if mode == 1 {
 						tagIDs := ui.NewMemoFunc(func() []string {
 							tags := summaryMemo.Get().tags
@@ -831,10 +832,9 @@ func selectCombo(
 					ui.ScrollView().Style(s.Dynamic(func() s.Attr {
 						return s.Of(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get()))
 					})).Children(func() {
-						showStatus := ui.NewMemo(func() bool {
+						ui.DynamicOn(func() bool {
 							return ro.readLoading() || ro.readError() != ""
-						})
-						ui.DynamicOn(showStatus.Get, func(hasStatus bool) {
+						}, func(hasStatus bool) {
 							if hasStatus {
 								mountSelectStatus(c, ro, tokens)
 								return

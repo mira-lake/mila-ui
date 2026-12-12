@@ -6,12 +6,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (local *viewer) paintGutter(input ui.Element) {
 	s := local.d
-	ui.Watch(func() observation {
+	readers.WatchSnapshot(func() observation {
 		ob := local.observed.Get()
 		if !ob.comparing && (!local.config.Get().noBackground || local.controls() || !local.hideStatus()) {
 			local.statsNow()

@@ -2,6 +2,7 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 )
@@ -110,7 +111,7 @@ func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dy
 		}
 	}
 	probe := attachHostProbe(trigger, true, nil)
-	dir := watchElementDir(ui.Current(), trigger)
+	dir := mount.WatchDirection(ui.Current(), trigger)
 	a.unavailable = ui.NewMemo(func() bool {
 		return s.unavailable() || probe.Disabled().Get()
 	})
@@ -158,7 +159,7 @@ func (s *actionSession) mountContext(target ui.Element, popup *actionPopup, reco
 	alive := true
 	current := func() bool { return s.alive && alive && s.context == gen }
 	probe := attachHostProbe(target, true, nil)
-	dir := watchElementDir(ui.Current(), target)
+	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
 		return !s.alive || !alive || !target.Valid() || s.unavailable() || probe.Disabled().Get()
 	})

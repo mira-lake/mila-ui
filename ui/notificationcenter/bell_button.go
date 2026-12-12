@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -103,13 +104,6 @@ func bellWrap(size theme.ControlSize) ui.Element {
 	return ui.Row().Style(s.Size(m.triggerSize), s.NoShrink(true), s.Justify(s.Center), s.Align(s.Center))
 }
 
-func read[T any](v T, f func() T) T {
-	if f != nil {
-		return f()
-	}
-	return v
-}
-
 type trigger struct {
 	anchor, probe ui.Element
 	disabled      func() bool
@@ -120,20 +114,20 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 	t := theme.TokensOf()
 	m := bellMetricsFor(o.Size)
 	label := func() string {
-		if v := read(o.Label, o.LabelFunc); v != "" {
+		if v := readers.Resolve(o.Label, o.LabelFunc); v != "" {
 			return v
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTitle", nil)
 	}
-	active := func() bool { return read(o.Active, o.ActiveFunc) }
-	disabled := func() bool { return read(o.Disabled, o.DisabledFunc) }
-	reduce := motion.Reduced(func() bool { return read(o.ReduceMotion, o.ReduceMotionFunc) })
+	active := func() bool { return readers.Resolve(o.Active, o.ActiveFunc) }
+	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) }
+	reduce := motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
 	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true, DisabledFunc: disabled, ReduceMotionFunc: reduce.Get}
 	if open == nil {
 		face.SelectedFunc = active
 	}
 	anchor := button.StyleButton(ui.ButtonBase(), face).Label(label).Tooltip(func() string {
-		if v := read(o.Tooltip, o.TooltipFunc); v != "" {
+		if v := readers.Resolve(o.Tooltip, o.TooltipFunc); v != "" {
 			return v
 		}
 		return label()

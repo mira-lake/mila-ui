@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,18 +117,18 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, pal comparePalette, params di
 
 func paintDividerLine(p *ui.Painter, line comparecore.DividerLineLayout, pal comparePalette) {
 	t := p.Theme()
-	lineCase := resolveColor(t, pal.lineCase)
-	lineCore := resolveColor(t, pal.lineCore)
+	lineCase := paintutil.Color(t, pal.lineCase)
+	lineCore := paintutil.Color(t, pal.lineCore)
 	p.Fill(toUIRect(line.CaseRect), lineCase.Alpha(line.Alpha), 0)
 	p.Fill(toUIRect(line.CoreRect), lineCore.Alpha(line.Alpha), 0)
 }
 
 func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comparePalette, chevronPath *ui.Path) {
 	t := p.Theme()
-	lineCase := resolveColor(t, pal.lineCase)
-	handleFill := resolveColor(t, pal.handleFill)
-	handleEdge := resolveColor(t, pal.handleEdge)
-	handleInk := resolveColor(t, pal.handleInk)
+	lineCase := paintutil.Color(t, pal.lineCase)
+	handleFill := paintutil.Color(t, pal.handleFill)
+	handleEdge := paintutil.Color(t, pal.handleEdge)
+	handleInk := paintutil.Color(t, pal.handleInk)
 
 	p.Fill(toUIRect(h.Collar), lineCase.Alpha(h.Alpha), h.CollarRadius)
 
@@ -157,11 +158,11 @@ func paintCenterHandle(p *ui.Painter, h comparecore.CenterHandleLayout, pal comp
 
 func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal comparePalette) {
 	t := p.Theme()
-	lineCase := resolveColor(t, pal.lineCase)
-	peekFill := resolveColor(t, pal.peekFill)
-	peekEdge := resolveColor(t, pal.peekEdge)
-	peekMark := resolveColor(t, pal.peekMark)
-	handleInk := resolveColor(t, pal.handleInk)
+	lineCase := paintutil.Color(t, pal.lineCase)
+	peekFill := paintutil.Color(t, pal.peekFill)
+	peekEdge := paintutil.Color(t, pal.peekEdge)
+	peekMark := paintutil.Color(t, pal.peekMark)
+	handleInk := paintutil.Color(t, pal.handleInk)
 
 	p.Fill(toUIRect(tab.Collar), lineCase.Alpha(tab.Alpha), tab.CollarRadius)
 
@@ -181,8 +182,8 @@ func paintEdgePeekTab(p *ui.Painter, tab comparecore.EdgePeekLayout, pal compare
 
 func paintFocusRing(p *ui.Painter, ring comparecore.FocusRingLayout, focus theme.FocusTokens) {
 	t := p.Theme()
-	ringColor := resolveColor(t, focus.Ring)
-	haloColor := resolveColor(t, focus.Halo)
+	ringColor := paintutil.Color(t, focus.Ring)
+	haloColor := paintutil.Color(t, focus.Halo)
 	if ring.Alpha < 1 {
 		ringColor = ringColor.Alpha(ring.Alpha)
 		haloColor = haloColor.Alpha(ring.Alpha)

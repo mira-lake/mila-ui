@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -41,7 +42,7 @@ func (v *view) richBody() {
 			if v.frameless() {
 				pad = s.Padding(theme.SpaceControl, theme.SpaceGroup)
 			}
-			w := value(v.o.MaxWidth, v.o.MaxWidthFunc)
+			w := readers.Resolve(v.o.MaxWidth, v.o.MaxWidthFunc)
 			if w == 0 {
 				w = defaultReadingWidth
 			}
@@ -79,11 +80,11 @@ type richConfig struct {
 func (v *view) richConfig() richConfig {
 	v.revisionSignal().Get()
 	t := v.tokens.Get().Typography
-	size := value(v.o.BodySize, v.o.BodySizeFunc)
+	size := readers.Resolve(v.o.BodySize, v.o.BodySizeFunc)
 	if !(size > 0 && size <= math.MaxFloat32) {
 		size = t.ReadingSize
 	}
-	return richConfig{v.doc, t.ReadingFont, t.MonoFont, value(v.o.Placeholder, v.o.PlaceholderFunc), size, v.readOnly()}
+	return richConfig{v.doc, t.ReadingFont, t.MonoFont, readers.Resolve(v.o.Placeholder, v.o.PlaceholderFunc), size, v.readOnly()}
 }
 
 func (v *view) mountRich(cfg richConfig) {

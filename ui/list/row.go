@@ -5,6 +5,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -93,7 +94,7 @@ func attachScopeProbe(c *ui.Context, host ui.Element, tokReader ui.Reader[*theme
 	var probeBox ui.Element
 	host.Children(func() {
 		probeBox = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0), s.MinWidth(1), s.MinHeight(1)).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -153,16 +154,6 @@ func attachScopeProbe(c *ui.Context, host ui.Element, tokReader ui.Reader[*theme
 		}
 	})
 	return p
-}
-
-func resolvePaintTokens(pt *ui.Theme, fallback *theme.Tokens) *theme.Tokens {
-	if pt != nil && (fallback == nil || fallback.Native == nil || *pt != *fallback.Native) {
-		return theme.TokensPtrFor(pt)
-	}
-	if fallback != nil {
-		return fallback
-	}
-	return theme.TokensPtrFor(pt)
 }
 
 type rowSharedEnv struct {
@@ -508,7 +499,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			if !paintSnap.selected || paintSnap.timeline || paintSnap.flush || r.W <= 0 || r.H <= 0 {
 				return
 			}
-			ptok := resolvePaintTokens(painter.Theme(), paintSnap.tok)
+			ptok := paintutil.PaintTokens(paintSnap.tok, painter.Theme())
 			mark := ptok.Selection.Mark
 			if !paintSnap.interactive {
 				mark = ptok.Disabled.Icon
@@ -527,7 +518,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			if paintSnap.selected || !paintSnap.hovered || r.W <= 0 || r.H <= 0 {
 				return
 			}
-			ptok := resolvePaintTokens(painter.Theme(), paintSnap.tok)
+			ptok := paintutil.PaintTokens(paintSnap.tok, painter.Theme())
 			if !ptok.Traits.StrokeElevation {
 				return
 			}
@@ -550,7 +541,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 			// Leading slot: keyed by slot mode (and item revision for opaque
 			// custom builders) so replacing a Leading builder refreshes its
 			// closure while plain icon/timeline/title updates preserve identity.
-			ui.DynamicOn(func() leadingKey {
+			mount.Keyed(func() leadingKey {
 				if readTimeline() {
 					return leadingKey{kind: leadingTimeline}
 				}
@@ -584,7 +575,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 						if r.W <= 0 || r.H <= 0 {
 							return
 						}
-						ptok := resolvePaintTokens(painter.Theme(), tlSnap.tok)
+						ptok := paintutil.PaintTokens(tlSnap.tok, painter.Theme())
 						rail := painter.Theme().Resolve(ptok.Border.Control)
 						markerCol := ptok.Text.Muted
 						switch {
@@ -815,7 +806,7 @@ func renderRow(readItem func() Item, o RowOptions, hostOwnsKeyboard bool, shared
 
 			// Trailing / Time slot: custom builder keys on item revision so
 			// replaced closures rebuild cleanly while plain Time updates in place.
-			ui.DynamicOn(func() trailingKey {
+			mount.Keyed(func() trailingKey {
 				item := readItem()
 				if item.Trailing != nil {
 					return trailingKey{kind: trailingCustom, rev: readSlotRev()}

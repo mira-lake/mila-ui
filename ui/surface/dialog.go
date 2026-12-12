@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -121,11 +123,11 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 	c := ui.Current()
 	winSize := c.Size()
 
-	readTitle, titleDyn, initTitle := stringOpt(o.Title, o.TitleFunc)
-	readDesc, descDyn, initDesc := stringOpt(o.Description, o.DescriptionFunc)
-	readIcon, iconDyn, initIcon := svgOpt(o.Icon, o.IconFunc)
-	readWidth, _, _ := float32Opt(o.Width, o.WidthFunc)
-	readDisabled, _, _ := boolOpt(o.Disabled, o.DisabledFunc)
+	readTitle, titleDyn, initTitle := readers.InitialString(o.Title, o.TitleFunc)
+	readDesc, descDyn, initDesc := readers.InitialString(o.Description, o.DescriptionFunc)
+	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
+	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
+	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	ownedDialog(owner, open, readDisabled, o.OnDismiss, func(back, panel ui.Element, tokens ui.Reader[*theme.Tokens], _ ui.Reader[ui.Direction], requestDismiss func()) {
 		if alert {
@@ -133,7 +135,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			// native Escape dismissal and focus return.
 			back.Children(func() {
 				ui.Box().
-					Style(s.Position(s.Absolute), s.Insets(0), s.ZIndex(-1)).
+					Style(paintutil.UnderlayStyle).
 					KeepFocus().AccessHidden(true).OnClick(func() {})
 			})
 			panel.Role(ui.RoleAlertDialog).FocusRing(false)
@@ -200,7 +202,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			Style(passiveOverlayStyle).
 			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
 		highlightCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			if tok.Traits.SuppressShadows || tok.Mode != theme.AppearanceDark {
 				return
 			}
@@ -369,7 +371,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 				if ui.Untrack(activeScroll.Y) <= 0 {
 					return
 				}
-				tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 				highContrast := tok.HighContrast || p.Preferences().HighContrast
 				sepColor := tok.Border.Hairline
 				if tok.Traits.StrongBorders || highContrast {
@@ -378,7 +380,7 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 				p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sepColor)
 			})
 		})
-		ui.Watch(func() struct {
+		readers.WatchSnapshot(func() struct {
 			scrolled bool
 			tok      *theme.Tokens
 		} {

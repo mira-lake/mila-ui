@@ -4,6 +4,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -54,10 +56,10 @@ func (m *overflowMenu) row(
 		return toolbarcore.ClassifyOverflowRow(toolbarcore.OverflowRowInput{
 			HasChildren:      len(entry.Children) != 0,
 			HasChecked:       !readers.IsNil(entry.Checked),
-			CheckedValue:     readBoolReader(entry.Checked),
+			CheckedValue:     readers.Flag(entry.Checked),
 			IsSwitch:         entry.isSwitch,
 			HasSelected:      !readers.IsNil(entry.Selected),
-			SelectedValue:    readBoolReader(entry.Selected),
+			SelectedValue:    readers.Flag(entry.Selected),
 			HasIcon:          entry.Icon != nil,
 			HasAvatar:        entry.Avatar != nil,
 			HasIconBadge:     entry.IconBadge != nil,
@@ -73,12 +75,10 @@ func (m *overflowMenu) row(
 		})
 	}, nil)
 
-	shapeMemo := ui.NewMemo(func() overflowRowShape {
+	mount.Keyed(func() overflowRowShape {
 		sp := specMemo.Get()
 		return overflowRowShape{kind: sp.Kind, keepOpen: sp.KeepOpen}
-	})
-
-	ui.DynamicOn(shapeMemo.Get, func(shape overflowRowShape) {
+	}, func(shape overflowRowShape) {
 		var row ui.Element
 		var subParts *ui.MenuParts
 		switch shape.kind {
@@ -87,11 +87,11 @@ func (m *overflowMenu) row(
 			row = subParts.Trigger
 		case toolbarcore.RowCheck:
 			row = parts.Item().Role(ui.RoleMenuItemCheckBox).Checked(func() bool {
-				return readBoolReader(readEntry().Checked)
+				return readers.Flag(readEntry().Checked)
 			})
 		case toolbarcore.RowRadio:
 			row = parts.Item().Role(ui.RoleMenuItemRadio).Checked(func() bool {
-				return readBoolReader(readEntry().Selected)
+				return readers.Flag(readEntry().Selected)
 			})
 		default:
 			row = parts.Item()
@@ -207,7 +207,7 @@ func (m *overflowMenu) row(
 			e := readEntry()
 			return e.Shortcut != nil && e.Shortcut.Hint != ""
 		})
-		trailingKind := ui.NewMemo(func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing })
+		trailingKind := func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing }
 
 		row.Children(func() {
 			keepFocusWhileDisabled(isDis)
@@ -267,10 +267,10 @@ func (m *overflowMenu) row(
 					}),
 				).AccessHidden(true)
 			})
-			ui.DynamicOn(trailingKind.Get, func(tk toolbarcore.OverflowTrailingKind) {
+			mount.Keyed(trailingKind, func(tk toolbarcore.OverflowTrailingKind) {
 				switch tk {
 				case toolbarcore.TrailingSwitchTrack:
-					checkedReader := ui.NewMemo(func() bool { return readBoolReader(readEntry().Checked) })
+					checkedReader := ui.NewMemo(func() bool { return readers.Flag(readEntry().Checked) })
 					renderCompactSwitchTrack(row, cutoutMemo, checkedReader, pressedSig, button.Small, isDis, m.reduced, panelTokens)
 				case toolbarcore.TrailingSubmenuChevron:
 					ui.DynamicOn(m.dirReader.Get, func(dir ui.Direction) {
@@ -285,8 +285,7 @@ func (m *overflowMenu) row(
 						).AccessHidden(true)
 					})
 				case toolbarcore.TrailingIcon:
-					readTI := ui.NewMemo(func() *ui.SVG { return readEntry().TrailingIcon })
-					ui.DynamicOn(readTI.Get, func(svg *ui.SVG) {
+					ui.DynamicOn(func() *ui.SVG { return readEntry().TrailingIcon }, func(svg *ui.SVG) {
 						if svg == nil {
 							return
 						}
@@ -317,7 +316,7 @@ func (m *overflowMenu) row(
 					}
 				})
 
-				subProbe := attachHostProbe(subPanel, nil)
+				subProbe := paintutil.ObserveHost(subPanel)
 				subTokens := subProbe.Tokens()
 				winSize := m.c.Size()
 				subClampDX := attachSideClamp(m.c, subPanel, 12)
@@ -478,7 +477,7 @@ func renderOverflowLeading(
 			).AccessHidden(true).Children(func() {
 				showCheck := ui.NewMemo(func() bool {
 					sp := specMemo.Get()
-					return readIcon.Get() == nil && sp.IsToggle && readBoolReader(readEntry().Checked)
+					return readIcon.Get() == nil && sp.IsToggle && readers.Flag(readEntry().Checked)
 				})
 				ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
 					if svg == nil {
@@ -489,7 +488,7 @@ func renderOverflowLeading(
 						s.Height(theme.IconDefault),
 						s.Dynamic(func() s.Attr {
 							sp := specMemo.Get()
-							if sp.IsToggle && readBoolReader(readEntry().Checked) {
+							if sp.IsToggle && readers.Flag(readEntry().Checked) {
 								return s.TextColor(markMemo.Get())
 							}
 							return s.Of()

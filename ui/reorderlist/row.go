@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -270,7 +272,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
 					}
-					bg := theme.Composite(resolveColor(tok.Native, fill), resolveColor(tok.Native, trayBg))
+					bg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
 					edge = selectionEdge(tok, selection, st.accent, bg)
 				} else if hovered && !st.disabled {
 					edge = tok.Border.Control
@@ -332,7 +334,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 
 	row.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		st := rec.snapSig.Peek()
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		flatSurface := st.surface == SurfaceInset || st.surface == SurfaceFlush
 		rtl := dirReader.Peek() == ui.RightToLeft
 		selection := reorderSelection(tok, st.accent)
@@ -340,7 +342,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 
 		var mark s.Color
 		if st.selectedRow {
-			mark = resolveColor(p.Theme(), selection.Mark)
+			mark = paintutil.Color(p.Theme(), selection.Mark)
 		}
 
 		// Lifted / pressed / dropGlow overlays on flat surfaces.
@@ -353,14 +355,14 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 				if st.isDisallowed {
 					border = tok.Status.Danger.Mark
 				}
-				paintRowOverlay(p, r, resolveColor(p.Theme(), border), tok.Radius.Panel, mark, true, rtl)
+				paintRowOverlay(p, r, paintutil.Color(p.Theme(), border), tok.Radius.Panel, mark, true, rtl)
 			} else if st.selectedRow {
 				paintRowOverlay(p, r, s.Color{}, tok.Radius.Control, mark, true, rtl)
 			}
 			return
 		}
 		if st.isDropGlow && flatSurface {
-			paintRowOverlay(p, r, resolveColor(p.Theme(), selection.Mark), tok.Radius.Panel, mark, true, rtl)
+			paintRowOverlay(p, r, paintutil.Color(p.Theme(), selection.Mark), tok.Radius.Panel, mark, true, rtl)
 			return
 		}
 
@@ -373,8 +375,8 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					if hovered && !st.disabled {
 						fill = selection.SurfaceHover
 					}
-					bg := theme.Composite(resolveColor(p.Theme(), fill), resolveColor(p.Theme(), trayBg))
-					edge = resolveColor(p.Theme(), selectionEdge(tok, selection, st.accent, bg))
+					bg := theme.Composite(paintutil.Color(p.Theme(), fill), paintutil.Color(p.Theme(), trayBg))
+					edge = paintutil.Color(p.Theme(), selectionEdge(tok, selection, st.accent, bg))
 				}
 				paintRowOverlay(p, r, edge, tok.Radius.Control, mark, tok.Traits.StrokeElevation, rtl)
 			}
@@ -385,7 +387,7 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 					insetX = 0
 				}
 				if r.W > insetX*2 {
-					hairline := resolveColor(p.Theme(), tok.Border.Hairline)
+					hairline := paintutil.Color(p.Theme(), tok.Border.Hairline)
 					p.Fill(ui.Rect{X: r.X + insetX, Y: r.Y, W: r.W - insetX*2, H: 1}, hairline, 0)
 				}
 			}
@@ -406,15 +408,13 @@ func (ctrl *listController) mountItemRow(rec *rowRecord) {
 			stacked     bool
 			needSurface bool
 		}
-		layoutModeMemo := ui.NewMemo(func() layoutModeKey {
+		mount.Keyed(func() layoutModeKey {
 			st := rec.snapSig.Get()
 			return layoutModeKey{
 				stacked:     !st.compact && st.narrow && (st.hasTrail || st.hasAct),
 				needSurface: (st.dragHandle == HandleRow && st.rowReorderable) || (st.hasSelectHandler && !st.disabled),
 			}
-		})
-
-		ui.DynamicOn(layoutModeMemo.Get, func(mode layoutModeKey) {
+		}, func(mode layoutModeKey) {
 			if mode.stacked {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
 					primary := ui.Row().Style(
@@ -609,7 +609,7 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 			return
 		}
 		if ui.Untrack(grip.Focused) && !ui.Untrack(grip.FocusVisible) {
-			tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 		}
 	})
@@ -666,9 +666,9 @@ func (ctrl *listController) mountGrip(rec *rowRecord) {
 		return false
 	})
 
-	pinnedMemo := ui.NewMemo(func() bool { return rec.snapSig.Get().pinnedRow })
+	readPinned := func() bool { return rec.snapSig.Get().pinnedRow }
 	grip.Children(func() {
-		ui.DynamicOn(pinnedMemo.Get, func(pinned bool) {
+		ui.DynamicOn(readPinned, func(pinned bool) {
 			if pinned {
 				ui.Icon(icons.Lock()).Style(
 					s.Width(theme.IconSmall),
@@ -719,7 +719,7 @@ func (ctrl *listController) bindSurfaceElement(rec *rowRecord, el ui.Element) {
 		return s.Of()
 	}))
 
-	selGuard := attachPressReleaseGuard(el, ctrl.probe, func() bool {
+	selGuard := mount.GuardPress(el, ctrl.probe, nil, func() bool {
 		return !ctrl.checkAvailableBase()
 	})
 
@@ -762,7 +762,7 @@ func (ctrl *listController) mountLeadingSlot(rec *rowRecord) {
 		compact   bool
 		ver       uint64
 	}
-	leadMemo := ui.NewMemo(func() leadKey {
+	mount.Keyed(func() leadKey {
 		st := rec.snapSig.Get()
 		if st.hasLead {
 			return leadKey{hasCustom: true, ver: st.leadVer}
@@ -771,9 +771,7 @@ func (ctrl *listController) mountLeadingSlot(rec *rowRecord) {
 			return leadKey{hasIcon: true, icon: st.item.Icon, compact: st.compact}
 		}
 		return leadKey{}
-	})
-
-	ui.DynamicOn(leadMemo.Get, func(k leadKey) {
+	}, func(k leadKey) {
 		if !k.hasCustom && !k.hasIcon {
 			return
 		}
@@ -845,17 +843,17 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 		ver        uint64
 		selectable bool
 	}
-	copyModeMemo := ui.NewMemo(func() copyModeKey {
+	readCopyMode := func() copyModeKey {
 		st := rec.snapSig.Get()
 		if st.hasBody {
 			return copyModeKey{hasCustom: true, ver: st.bodyVer}
 		}
 		allowSel := st.dragHandle == HandleGripOnly && !st.hasSelectHandler
 		return copyModeKey{selectable: allowSel}
-	})
+	}
 
 	ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-		ui.DynamicOn(copyModeMemo.Get, func(k copyModeKey) {
+		mount.Keyed(readCopyMode, func(k copyModeKey) {
 			if k.hasCustom {
 				if fn := rec.snapSig.Peek().item.Body; fn != nil {
 					fn()
@@ -930,7 +928,7 @@ func (ctrl *listController) mountCopySlot(rec *rowRecord) {
 								fill = selection.SurfaceHover
 							}
 							trayBg := resolveTrayBg(tok, st.surface)
-							selBg := theme.Composite(resolveColor(tok.Native, fill), resolveColor(tok.Native, trayBg))
+							selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
 							col = selectionSupportingInk(tok, selection, col, selBg)
 						}
 						if st.wrap && !st.compact {
@@ -962,15 +960,13 @@ func (ctrl *listController) mountTrailingSlot(rec *rowRecord, inlineDesktop bool
 		has bool
 		ver uint64
 	}
-	trailMemo := ui.NewMemo(func() trailKey {
+	mount.Keyed(func() trailKey {
 		st := rec.snapSig.Get()
 		if !st.hasTrail {
 			return trailKey{}
 		}
 		return trailKey{has: true, ver: st.trailVer}
-	})
-
-	ui.DynamicOn(trailMemo.Get, func(k trailKey) {
+	}, func(k trailKey) {
 		if !k.has {
 			return
 		}
@@ -1033,7 +1029,7 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 		actAlive := true
 		ui.OnCleanup(func() { actAlive = false })
 
-		ui.Watch(func() actKey {
+		readers.WatchSnapshot(func() actKey {
 			st := rec.snapSig.Get()
 			return actKey{has: st.hasAct, ver: st.actVer}
 		}, func(next, _ actKey) {
@@ -1051,7 +1047,7 @@ func (ctrl *listController) mountActionsSlot(rec *rowRecord) {
 		})
 
 		actRow.Children(func() {
-			ui.DynamicOn(actKeySig.Get, func(k actKey) {
+			mount.Keyed(actKeySig.Get, func(k actKey) {
 				if !k.has {
 					return
 				}
@@ -1122,7 +1118,7 @@ func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, allowDivider bool) 
 							fill = selection.SurfaceHover
 						}
 						trayBg := resolveTrayBg(tok, st.surface)
-						selBg := theme.Composite(resolveColor(tok.Native, fill), resolveColor(tok.Native, trayBg))
+						selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
 						ordCol = selectionSupportingInk(tok, selection, ordCol, selBg)
 					}
 					return s.Of(
@@ -1187,15 +1183,15 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 					collapsed bool
 					rtl       bool
 				}
-				glyphMemo := ui.NewMemo(func() toggleGlyphKey {
+				readGlyph := func() toggleGlyphKey {
 					st := rec.snapSig.Get()
 					return toggleGlyphKey{
 						collapsed: st.header.collapsed,
 						rtl:       dirReader.Get() == ui.RightToLeft,
 					}
-				})
+				}
 				restoreToggleFocus := false
-				ui.DynamicOn(glyphMemo.Get, func(gk toggleGlyphKey) {
+				mount.Keyed(readGlyph, func(gk toggleGlyphKey) {
 					glyph := icons.ChevronDown()
 					if gk.collapsed {
 						glyph = icons.ChevronRight()
@@ -1220,7 +1216,7 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 						restoreToggleFocus = false
 						btn.AutoFocus(ui.FocusOptions{PreventScroll: true})
 					}
-					btnGuard := attachPressReleaseGuard(btn, ctrl.probe, func() bool {
+					btnGuard := mount.GuardPress(btn, ctrl.probe, nil, func() bool {
 						return !ctrl.checkAvailableBase()
 					})
 					btn.OnClick(func() {
@@ -1239,8 +1235,7 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 				})
 			}
 
-			iconMemo := ui.NewMemo(func() *ui.SVG { return rec.snapSig.Get().header.icon })
-			ui.DynamicOn(iconMemo.Get, func(svg *ui.SVG) {
+			ui.DynamicOn(func() *ui.SVG { return rec.snapSig.Get().header.icon }, func(svg *ui.SVG) {
 				if svg == nil {
 					return
 				}
@@ -1284,7 +1279,7 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 								if st.isTargetGroup {
 									selection := reorderSelection(tok, st.accent)
 									trayBg := resolveTrayBg(tok, st.surface)
-									targetBg := theme.Composite(resolveColor(tok.Native, selection.SurfaceHover), resolveColor(tok.Native, trayBg))
+									targetBg := theme.Composite(paintutil.Color(tok.Native, selection.SurfaceHover), paintutil.Color(tok.Native, trayBg))
 									col = selectionSupportingInk(tok, selection, selection.Text, targetBg)
 								} else if st.isDisallowedGroup {
 									col = tok.Status.Danger.Text
@@ -1361,7 +1356,7 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 									if st.isTargetGroup {
 										selection := reorderSelection(tok, st.accent)
 										trayBg := resolveTrayBg(tok, st.surface)
-										targetBg := theme.Composite(resolveColor(tok.Native, selection.SurfaceHover), resolveColor(tok.Native, trayBg))
+										targetBg := theme.Composite(paintutil.Color(tok.Native, selection.SurfaceHover), paintutil.Color(tok.Native, trayBg))
 										supporting = selectionSupportingInk(tok, selection, supporting, targetBg)
 									}
 									return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(supporting))
@@ -1374,14 +1369,13 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 				has bool
 				ver uint64
 			}
-			hdrActMemo := ui.NewMemo(func() hdrActKey {
+			mount.Keyed(func() hdrActKey {
 				st := rec.snapSig.Get()
 				if !st.hasHdrAct {
 					return hdrActKey{}
 				}
 				return hdrActKey{has: true, ver: st.hdrActVer}
-			})
-			ui.DynamicOn(hdrActMemo.Get, func(k hdrActKey) {
+			}, func(k hdrActKey) {
 				if !k.has {
 					return
 				}
@@ -1413,9 +1407,9 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 					if st.isTargetGroup {
 						selection := reorderSelection(tok, st.accent)
 						trayBg := resolveTrayBg(tok, st.surface)
-						targetBg := theme.Composite(resolveColor(tok.Native, selection.SurfaceHover), resolveColor(tok.Native, trayBg))
+						targetBg := theme.Composite(paintutil.Color(tok.Native, selection.SurfaceHover), paintutil.Color(tok.Native, trayBg))
 						dropBg = selection.SurfaceHover
-						bg := theme.Composite(resolveColor(tok.Native, dropBg), targetBg)
+						bg := theme.Composite(paintutil.Color(tok.Native, dropBg), targetBg)
 						dropBorder = selectionEdge(tok, selection, st.accent, bg)
 					} else if st.isDisallowedGroup {
 						dropBorder = tok.Status.Danger.Border
@@ -1438,8 +1432,8 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 							if st.isTargetGroup {
 								selection := reorderSelection(tok, st.accent)
 								trayBg := resolveTrayBg(tok, st.surface)
-								targetBg := theme.Composite(resolveColor(tok.Native, selection.SurfaceHover), resolveColor(tok.Native, trayBg))
-								bg := theme.Composite(resolveColor(tok.Native, selection.SurfaceHover), targetBg)
+								targetBg := theme.Composite(paintutil.Color(tok.Native, selection.SurfaceHover), paintutil.Color(tok.Native, trayBg))
+								bg := theme.Composite(paintutil.Color(tok.Native, selection.SurfaceHover), targetBg)
 								dropText = selectionSupportingInk(tok, selection, selection.Text, bg)
 							}
 							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(dropText))
@@ -1458,7 +1452,7 @@ func resolveTrayBg(tok *theme.Tokens, surf Surface) s.Color {
 	if surf == SurfaceInset {
 		trayFill = tok.Surface.Inset
 	}
-	return theme.Composite(resolveColor(tok.Native, trayFill), resolveColor(tok.Native, tok.Surface.Canvas))
+	return theme.Composite(paintutil.Color(tok.Native, trayFill), paintutil.Color(tok.Native, tok.Surface.Canvas))
 }
 
 func reorderSelection(tok *theme.Tokens, accent s.Color) theme.SelectionTokens {
@@ -1466,7 +1460,7 @@ func reorderSelection(tok *theme.Tokens, accent s.Color) theme.SelectionTokens {
 	if !accent.IsSet() {
 		return selection
 	}
-	resolved := resolveColor(tok.Native, accent)
+	resolved := paintutil.Color(tok.Native, accent)
 	if resolved.SRGB().A == 0 {
 		return selection
 	}
@@ -1484,22 +1478,22 @@ func selectionSupportingInk(tok *theme.Tokens, selection theme.SelectionTokens, 
 		return preferred
 	}
 	return paintutil.FitInk(
-		resolveColor(tok.Native, preferred),
-		resolveColor(tok.Native, bg),
+		paintutil.Color(tok.Native, preferred),
+		paintutil.Color(tok.Native, bg),
 		theme.ContrastNormalText,
-		resolveColor(tok.Native, selection.Text),
+		paintutil.Color(tok.Native, selection.Text),
 	)
 }
 
 func selectionEdge(tok *theme.Tokens, selection theme.SelectionTokens, accent, bg s.Color) s.Color {
-	if !accent.IsSet() || resolveColor(tok.Native, accent).SRGB().A == 0 {
+	if !accent.IsSet() || paintutil.Color(tok.Native, accent).SRGB().A == 0 {
 		return selection.Border
 	}
 	return paintutil.FitInk(
-		resolveColor(tok.Native, selection.Border),
-		resolveColor(tok.Native, bg),
+		paintutil.Color(tok.Native, selection.Border),
+		paintutil.Color(tok.Native, bg),
 		theme.ContrastNonText+0.05,
-		resolveColor(tok.Native, selection.Mark),
+		paintutil.Color(tok.Native, selection.Mark),
 	)
 }
 

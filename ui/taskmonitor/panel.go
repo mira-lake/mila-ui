@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -116,7 +118,7 @@ func (m *monitor) details(st *State, available func() bool) {
 					if st.FullHeight() {
 						return s.Attr{}
 					}
-					return s.MaxHeight(resolveCompactMaxHeight(value(m.CompactMaxHeight, m.CompactMaxHeightFunc)))
+					return s.MaxHeight(resolveCompactMaxHeight(readers.Resolve(m.CompactMaxHeight, m.CompactMaxHeightFunc)))
 				})).TrackScroll(st.panelScroll).Scrollbars(true).Children(func() { m.list(false, available) })
 				m.footer(false, available)
 			})
@@ -205,7 +207,7 @@ func (m *monitor) summary() {
 		r.Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true))
 	}
 	r.Children(func() {
-		ui.DynamicOn(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
+		mount.Keyed(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
 			switch status {
 			case TaskRunning:
 				if m.Flat {

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func (ctrl *barTooltipController) clearGrace() {
 func (ctrl *barTooltipController) resetImmediate() {
 	ctrl.clearGrace()
 	ctrl.exiting = false
-	snapAnimated(ctrl.opAnim, 0)
+	paintutil.Snap(ctrl.opAnim, 0)
 	if ctrl.showingSig.Peek() {
 		ctrl.showingSig.Set(false)
 	}
@@ -227,7 +228,7 @@ func (ctrl *barTooltipController) resolve(
 			ctrl.lastSnapSig.Set(snap)
 		}
 		ctrl.exiting = false
-		snapAnimated(ctrl.opAnim, 1)
+		paintutil.Snap(ctrl.opAnim, 1)
 		if !ctrl.showingSig.Peek() {
 			ctrl.showingSig.Set(true)
 		}
@@ -250,7 +251,7 @@ func (ctrl *barTooltipController) resolve(
 		})
 	} else if reduced || ctrl.hasDismiss || !ctrl.exiting {
 		ctrl.exiting = false
-		snapAnimated(ctrl.opAnim, 0)
+		paintutil.Snap(ctrl.opAnim, 0)
 		if ctrl.mountedSig.Peek() {
 			ctrl.mountedSig.Set(false)
 		}

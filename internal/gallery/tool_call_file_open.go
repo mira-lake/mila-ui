@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -96,7 +97,7 @@ func (d *toolCallFileDrawer) render() {
 		DescriptionFunc: modeLabel,
 		Side:            surface.DrawerRight, Width: 600,
 	}, func() {
-		ui.DynamicOn(d.target.Get, func(target toolCallFileTarget) {
+		mount.Keyed(d.target.Get, func(target toolCallFileTarget) {
 			hasSource := target.Source != ""
 			hasDiff := target.Diff != ""
 			ui.Row().Key("bar").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10), s.Align(s.Center)).Children(func() {

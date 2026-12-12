@@ -1,9 +1,10 @@
 package codeeditor
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +23,7 @@ func (v *view) appearance(root ui.Element) *ui.Memo[*appearance] {
 	var latest *ui.Theme
 	pending := false
 	root.Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
+		ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).Draw(func(p *ui.Painter, _ ui.Rect) {
 			current := p.Theme()
 			if parent := base.Peek().Native; current != nil && parent != nil && *parent == *current {
 				current = nil
@@ -48,7 +49,7 @@ func (v *view) appearance(root ui.Element) *ui.Memo[*appearance] {
 			tok = theme.TokensPtrFor(raw)
 		}
 		o := v.o
-		face, syntax := cache.ResolveFor(tok, value(o.Style, o.StyleFunc), value(o.ColorMode, o.ColorModeFunc), value(o.Theme, o.ThemeFunc))
+		face, syntax := cache.ResolveFor(tok, readers.Resolve(o.Style, o.StyleFunc), readers.Resolve(o.ColorMode, o.ColorModeFunc), readers.Resolve(o.Theme, o.ThemeFunc))
 		return &appearance{face, syntax, tok.Typography.MonoFont}
 	})
 }

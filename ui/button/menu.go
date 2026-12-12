@@ -3,7 +3,9 @@ package button
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -40,9 +42,9 @@ func styleMenuButton[S ui.StringValue](
 	cfg styleInternalOpts,
 ) *ui.MenuParts {
 	sr := resolveStyleReaders(face)
-	unavailable := boolReaderFunc{
-		get:  func() bool { return sr.disabled() || sr.busy() },
-		peek: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
+	unavailable := readers.Pair[bool]{
+		Read:   func() bool { return sr.disabled() || sr.busy() },
+		Sample: func() bool { return ui.Untrack(sr.disabled) || ui.Untrack(sr.busy) },
 	}
 	probe := attachDisabledProbe(p.Trigger, false, sr.disabled, func(dis bool) {
 		if dis && open.Peek() {
@@ -103,7 +105,7 @@ func styleMenuButton[S ui.StringValue](
 		}
 	}
 
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	bindTextLabel(p.Trigger, readLabel, labelDyn, initLabel)
 	renderContentInternal(p.Trigger, readLabel, labelDyn, initLabel, o, nil)
 	if o.Style.IconOnly {
@@ -124,7 +126,7 @@ func SplitButton[S1, S2 ui.StringValue](open *ui.Signal[bool], label S1, menuLab
 	}
 	c := ui.Current()
 	row := ui.Row().Style(s.Gap(0), s.Align(s.Center), s.NoShrink(true))
-	rtlReader := watchElementRTL(c, row)
+	rtlReader := mount.WatchRTL(c, row)
 
 	var action ui.Element
 	var menuParts *ui.MenuParts

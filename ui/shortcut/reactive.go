@@ -1,113 +1,12 @@
 package shortcut
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var probeOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.MinWidth(1),
-	s.MinHeight(1),
-)
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	if tok == nil {
-		return theme.TokensPtrFor(nil)
-	}
-	return tok
-}
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func chordSource[V ChordSource](v V) (read func() Chord, dynamic bool, initial Chord) {
-	switch x := any(v).(type) {
-	case Chord:
-		return func() Chord { return x }, false, x
-	case func() Chord:
-		if x == nil {
-			return func() Chord { return Chord{} }, false, Chord{}
-		}
-		return x, true, ui.Untrack(x)
-	case *ui.Signal[Chord]:
-		if x == nil {
-			return func() Chord { return Chord{} }, false, Chord{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[Chord]:
-		if x == nil {
-			return func() Chord { return Chord{} }, false, Chord{}
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[Chord]:
-		if x == nil {
-			return func() Chord { return Chord{} }, false, Chord{}
-		}
-		return x.Get, true, x.Peek()
-	default:
-		return func() Chord { return Chord{} }, false, Chord{}
-	}
-}
 
 // disabledProbe tracks inherited or caller-chained native Disabled state and
 // dynamic native ui.Themed(signal) overrides on a host element through one
@@ -144,7 +43,7 @@ func attachDisabledProbe(host ui.Element, withSignal bool, shouldPost func(disab
 				PassThrough(true).IgnoreInput(true).AccessHidden(true)
 		}
 		probeBox = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -231,7 +130,7 @@ func (p *disabledProbe) Peek() bool {
 // button or an ancestor disabled the control during the press.
 func attachSelfReleaseGuard(el ui.Element, probe *disabledProbe) func() bool {
 	if !el.Valid() {
-		return constFalse
+		return readers.False
 	}
 	c := ui.Current()
 	var primaryDown, hadFocus, blocked bool

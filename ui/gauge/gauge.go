@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/gaugecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -93,23 +94,6 @@ func (st *gaugeState) textAttrs(tok *themepkg.Tokens, size float32, compact bool
 	return st.readoutAttr, st.captionAttr
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
-func resolvePaintTokens(tok *themepkg.Tokens, native *ui.Theme) *themepkg.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return themepkg.TokensPtrFor(native)
-	}
-	return tok
-}
-
 func resolveGaugeSize(raw float32) float32 {
 	if raw == 0 || math.IsNaN(float64(raw)) || math.IsInf(float64(raw), 0) {
 		return 144
@@ -141,7 +125,7 @@ func gaugeTextAttr(tok *themepkg.Tokens, size float32, weight s.Weight, tabular 
 func Gauge(o Options) ui.Element {
 	c := ui.Current()
 	tokens := themepkg.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 	size := resolveGaugeSize(o.Size)
 
@@ -224,10 +208,7 @@ func Gauge(o Options) ui.Element {
 		// Range) and RoleGroup (without any Range property) when availability
 		// toggles.
 		mountMeter := func() {
-			meter := ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-			).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
+			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyAccessMeta(meter)
 			ui.Effect(func() {
 				lo, hi, value, known := gaugeReading(readValue(), readMin(), readMax(), readUnknown())
@@ -247,10 +228,7 @@ func Gauge(o Options) ui.Element {
 			})
 		}
 		mountGroup := func() {
-			grp := ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Top(0), s.Right(0), s.Bottom(0), s.Left(0),
-			).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup)
+			grp := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup)
 			applyAccessMeta(grp)
 			grp.Value(func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "gaugeUnavailable", nil)
@@ -355,7 +333,7 @@ func Gauge(o Options) ui.Element {
 
 			baseTok := tokens.Peek()
 			nt := p.Theme()
-			tok := resolvePaintTokens(baseTok, nt)
+			tok := paintutil.PaintTokens(baseTok, nt)
 			if hasTextChildren || o.Compact {
 				if tok != baseTok && nt != nil {
 					if prev := overrideTheme.Peek(); prev == nil || *prev != *nt {

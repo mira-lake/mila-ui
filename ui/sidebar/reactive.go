@@ -1,23 +1,16 @@
 package sidebar
 
 import (
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
-
-func readFlag(value bool, fn func() bool) bool {
-	if fn != nil {
-		return fn()
-	}
-	return value
-}
 
 // A singular transform on an inert child exposes inherited availability
 // synchronously, including when the caller changes it between input events.
 func disabledProbe(anchor ui.Element) func() bool {
 	var probe ui.Element
 	anchor.Children(func() {
-		probe = ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1), s.Disabled(s.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
+		probe = ui.Box().Style(paintutil.DisabledStyle).IgnoreInput(true).AccessHidden(true)
 	})
 	return func() bool {
 		if !probe.Valid() {

@@ -4,6 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -17,7 +20,7 @@ type toolHeaderStatus struct {
 	attention, softAttention func() bool
 	icon                     func() *ui.SVG
 	color                    func() s.Color
-	resultMark               func() versionedSlot
+	resultMark               func() readers.Slot
 	dynamicMark              bool
 }
 
@@ -26,15 +29,15 @@ func newToolHeaderStatus(o *ToolCallOptions, failure func() string) *toolHeaderS
 		failure = func() string { return "" }
 	}
 	st := &toolHeaderStatus{failure: failure}
-	st.text, _ = optString(o.Status, o.StatusFunc)
-	st.busy, _ = optBool(o.Busy, o.BusyFunc)
-	st.attention, _ = optBool(o.Attention, o.AttentionFunc)
-	st.softAttention, _ = optBool(o.SoftAttention, o.SoftAttentionFunc)
-	st.failed, _ = optBool(o.Failed, o.FailedFunc)
-	st.succeeded, _ = optBool(o.Succeeded, o.SucceededFunc)
-	st.icon, _ = optSVG(o.StatusIcon, o.StatusIconFunc)
-	st.color, _ = optColor(o.StatusColor, o.StatusColorFunc)
-	st.resultMark, st.dynamicMark = optSlotFunc(o.ResultMark, o.ResultMarkFunc)
+	st.text, _ = readers.Option(o.Status, o.StatusFunc)
+	st.busy, _ = readers.Option(o.Busy, o.BusyFunc)
+	st.attention, _ = readers.Option(o.Attention, o.AttentionFunc)
+	st.softAttention, _ = readers.Option(o.SoftAttention, o.SoftAttentionFunc)
+	st.failed, _ = readers.Option(o.Failed, o.FailedFunc)
+	st.succeeded, _ = readers.Option(o.Succeeded, o.SucceededFunc)
+	st.icon, _ = readers.Option(o.StatusIcon, o.StatusIconFunc)
+	st.color, _ = readers.Option(o.StatusColor, o.StatusColorFunc)
+	st.resultMark, st.dynamicMark = readers.SlotSource(o.ResultMark, o.ResultMarkFunc)
 	return st
 }
 
@@ -130,13 +133,13 @@ func (st *toolHeaderStatus) mountSettledMark(
 		kind      cardcore.SettledMarkKind
 		resultVer uint64
 	}
-	keyMemo := ui.NewMemo(func() markKey {
+	mount.Keyed(func() markKey {
 		hs := hsMemo.Get()
 		rm := st.resultMark()
-		sc := resolveColor(tokens.Get(), st.color())
+		sc := paintutil.TokenColor(tokens.Get(), st.color())
 		kind := cardcore.ResolveSettledMark(
 			hs.Success,
-			rm.fn != nil,
+			rm.Build != nil,
 			st.icon() != nil,
 			st.failed(),
 			st.attention(),
@@ -147,15 +150,13 @@ func (st *toolHeaderStatus) mountSettledMark(
 		)
 		var ver uint64
 		if kind == cardcore.SettledMarkResult && st.dynamicMark {
-			ver = rm.ver
+			ver = rm.Version
 		}
 		return markKey{kind: kind, resultVer: ver}
-	})
-
-	ui.DynamicOn(keyMemo.Get, func(k markKey) {
+	}, func(k markKey) {
 		switch k.kind {
 		case cardcore.SettledMarkResult:
-			if fn := ui.Untrack(st.resultMark).fn; fn != nil {
+			if fn := ui.Untrack(st.resultMark).Build; fn != nil {
 				fn()
 			}
 		case cardcore.SettledMarkStatusIcon:
@@ -168,7 +169,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 				if svg == nil {
 					return
 				}
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(st.failed), ui.Untrack(st.attention), ui.Untrack(st.color))
 				p.Icon(svg, r, ink)
 			})
@@ -177,7 +178,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 				mark s.Color
 			}
 			initIconWatch := false
-			ui.Watch(func() statusIconWatchKey {
+			readers.WatchSnapshot(func() statusIconWatchKey {
 				return statusIconWatchKey{svg: st.icon(), mark: colorsMemo.Get().tone.Mark}
 			}, func(_, _ statusIconWatchKey) {
 				if initIconWatch && iconCanvas.Valid() {
@@ -203,7 +204,7 @@ func (st *toolHeaderStatus) mountSettledMark(
 				s.Height(7),
 			)
 			dotCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				ink := resolvePaintStatusToneMark(p, tok, ui.Untrack(st.failed), ui.Untrack(st.attention), ui.Untrack(st.color))
 				p.Fill(r, ink, min(r.W, r.H)/2)
 			})
@@ -239,7 +240,7 @@ func resolvePaintStatusToneMark(p *ui.Painter, tok *theme.Tokens, failed, attent
 	case attention:
 		return tok.Status.Warning.Mark
 	default:
-		if sc := resolvePainterColor(p, tok, statusColor); sc.A != 0 {
+		if sc := paintutil.PainterColor(p, tok, statusColor); sc.A != 0 {
 			return tok.ToneFromSeed(sc).Mark
 		}
 		return tok.Status.Neutral.Mark

@@ -6,7 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -141,16 +143,16 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 		return buildSubNavSnap(itemsMemo.Get())
 	}, nil)
 
-	readLabel := optString(o.Label, o.LabelFunc)
-	readOrient := optOrientation(o.Orientation, o.OrientationFunc)
-	readStyle := optSubNavStyle(o.Style, o.StyleFunc)
-	readBreakpoint := optFloat32(o.VerticalBreakpoint, o.VerticalBreakpointFunc)
-	readRailW := optFloat32(o.RailWidth, o.RailWidthFunc)
-	readVH := optFloat32(o.ViewportHeight, o.ViewportHeightFunc)
-	readFillH := optBool(o.FillHeight, o.FillHeightFunc)
-	readOwnDis := optBool(o.Disabled, o.DisabledFunc)
-	readReduce := optBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readPanelOwnsScroll := optBool(o.PanelOwnsScroll, o.PanelOwnsScrollFunc)
+	readLabel := readers.Value(o.Label, o.LabelFunc)
+	readOrient := readers.Value(o.Orientation, o.OrientationFunc)
+	readStyle := readers.Value(o.Style, o.StyleFunc)
+	readBreakpoint := readers.Value(o.VerticalBreakpoint, o.VerticalBreakpointFunc)
+	readRailW := readers.Value(o.RailWidth, o.RailWidthFunc)
+	readVH := readers.Value(o.ViewportHeight, o.ViewportHeightFunc)
+	readFillH := readers.Value(o.FillHeight, o.FillHeightFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
+	readReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readPanelOwnsScroll := readers.Value(o.PanelOwnsScroll, o.PanelOwnsScrollFunc)
 
 	ownDisabled := ui.NewMemo(readOwnDis)
 	reduced := combineReduce(readReduce)
@@ -183,7 +185,7 @@ func SubNavLayout[V ui.ListValue[SubNavItem]](activeID *ui.Signal[string], items
 		}
 		return activeOwnerIdentity{sig: sig, gen: ownerGen}
 	})
-	ui.Watch(activeOwnerMemo.Get, func(_, _ activeOwnerIdentity) {})
+	readers.WatchSnapshot(activeOwnerMemo.Get, func(_, _ activeOwnerIdentity) {})
 	readActiveOwner := func() any { return ui.Untrack(activeOwnerMemo.Get) }
 
 	resolvedIdxMemo := ui.NewMemo(func() int {
@@ -566,11 +568,7 @@ func renderDefaultSubNav(
 					IgnoreInput(true).
 					AccessHidden(true).
 					DimDisabled(false).
-					Style(
-						s.Position(s.Absolute),
-						s.Insets(0),
-						s.ZIndex(-1),
-					)
+					Style(paintutil.UnderlayStyle)
 
 				ui.Watch(func() [4]float32 {
 					return [4]float32{pillX.Get(), pillY.Get(), pillW.Get(), pillH.Get()}
@@ -887,15 +885,13 @@ func renderDefaultSubNav(
 
 		// Panel mounts per active ID so inactive tabs automatically drop dead
 		// ARIA Controls links, while resizing across SubNavAuto keeps the panel alive.
-		panelKeyMemo := ui.NewMemo(func() panelMountKey {
+		mount.Keyed(func() panelMountKey {
 			return panelMountKey{
 				id:         resolvedIDMemo.Get(),
 				bounded:    boundedMemo.Get(),
 				wrapScroll: wrapPanelScrollMemo.Get(),
 			}
-		})
-
-		ui.DynamicOn(panelKeyMemo.Get, func(pk panelMountKey) {
+		}, func(pk panelMountKey) {
 			var panel ui.Element
 			if pk.wrapScroll {
 				sc := ui.ScrollView().
@@ -1344,7 +1340,7 @@ func renderSubNavTab(
 	tab.OnHover(func(in bool) { tabHovered.Set(in) })
 
 	// Repaint DrawOver when hover, press, modified, active, or direction changes.
-	ui.Watch(func() tabOverlayKey {
+	readers.WatchSnapshot(func() tabOverlayKey {
 		it := itemMemo.Get()
 		return tabOverlayKey{
 			hovered:  tabHovered.Get(),

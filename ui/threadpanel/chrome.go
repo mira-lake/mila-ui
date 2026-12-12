@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -141,7 +142,7 @@ func renderPromoteTabIconButton(
 				mounted = false
 				cancel()
 			})
-			ui.Watch(pace.Get, func(next, prev motion.FramePace) {
+			readers.WatchSnapshot(pace.Get, func(next, prev motion.FramePace) {
 				if next != prev && running.Peek() && wake == nil {
 					glyph.Repaint()
 				}

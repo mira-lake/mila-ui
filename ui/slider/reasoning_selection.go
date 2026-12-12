@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 func reasoningLevelSignature(levels []ReasoningLevel) string {
@@ -101,7 +102,7 @@ func mountReasoningTrack(
 			return activeDrag || (hooks.shouldPostDisabled != nil && hooks.shouldPostDisabled(dis))
 		},
 	})
-	rtlReader = watchElementRTL(c, track, func(bool) {
+	rtlReader = mount.WatchRTL(c, track, func(bool) {
 		track.Repaint()
 	})
 	inView := track.InView(ui.InViewOptions{})

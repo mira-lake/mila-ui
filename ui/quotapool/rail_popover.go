@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -14,9 +15,9 @@ func (item *railItem) popover() {
 	r := item.rail
 	o := r.o
 	size := r.c.Size()
-	width := option(o.CardWidth, o.CardWidthFunc)
-	height := option(o.CardMaxHeight, o.CardMaxHeightFunc)
-	align := option(o.AlignBottom, o.AlignBottomFunc)
+	width := readers.Live(o.CardWidth, o.CardWidthFunc)
+	height := readers.Live(o.CardMaxHeight, o.CardMaxHeightFunc)
+	align := readers.Live(o.AlignBottom, o.AlignBottomFunc)
 	layout := ui.NewMemo(func() metercore.PopoverLayout {
 		v := size.Get()
 		item.face.Size().Get()
@@ -146,7 +147,7 @@ func (item *railItem) mountPanel(panel ui.Element, layout ui.Reader[metercore.Po
 		}
 	})
 	item.panelMotion(panel, place)
-	onMode := option(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
+	onMode := readers.Live(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
 	theme.WithTokens(r.host.tokens, func() {
 		buildCard(item.pool, DetailCardOptions{
 			WidthFunc:        func() float32 { return layout.Get().EffWidth },

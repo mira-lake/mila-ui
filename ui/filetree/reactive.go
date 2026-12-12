@@ -2,29 +2,13 @@ package filetree
 
 import (
 	"iter"
-	"strings"
 	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-// currentContextOrNil returns the active window context when called inside a
-// window lifecycle callback, or nil when called outside any window.
-func currentContextOrNil() (c *ui.Context) {
-	defer func() {
-		if r := recover(); r != nil {
-			if msg, ok := r.(string); ok && strings.Contains(msg, "outside a window") {
-				c = nil
-				return
-			}
-			panic(r)
-		}
-	}()
-	return ui.Current()
-}
 
 // itemSet is a plain Go set implementing filetreecore.Set[Item] without
 // touching reactive sets inside owned scopes or outside windows.
@@ -368,103 +352,6 @@ func retainFileNodes(old, next []*FileNode, source FileRef) {
 	}
 }
 
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	syncDisabledProbeStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(1),
-		s.Height(1),
-		s.Disabled(s.Skew(45, 45)),
-	)
-)
-
-func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-func optString(static string, fn func() string) (read func() string, dynamic bool, initial string) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static == "" {
-		return constEmptyString, false, ""
-	}
-	return func() string { return static }, false, static
-}
-
-func optBool(static bool, fn func() bool) (read func() bool, dynamic bool, initial bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	if static {
-		return constTrue, false, true
-	}
-	return constFalse, false, false
-}
-
-func optFloat32(static float32, fn func() float32) (read func() float32, dynamic bool, initial float32) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() float32 { return static }, false, static
-}
-
-func optItem(static Item, fn func() Item) (read func() Item, dynamic bool, initial Item) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() Item { return static }, false, static
-}
-
-func optUint64(static uint64, fn func() uint64) (read func() uint64, dynamic bool, initial uint64) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() uint64 { return static }, false, static
-}
-
-func optDensity(static FileTreeDensity, fn func() FileTreeDensity) (read func() FileTreeDensity, dynamic bool, initial FileTreeDensity) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() FileTreeDensity { return static }, false, static
-}
-
-func optSort(static FileTreeSort, fn func() FileTreeSort) (read func() FileTreeSort, dynamic bool, initial FileTreeSort) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() FileTreeSort { return static }, false, static
-}
-
-func optFolderClick(static FileTreeFolderClick, fn func() FileTreeFolderClick) (read func() FileTreeFolderClick, dynamic bool, initial FileTreeFolderClick) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() FileTreeFolderClick { return static }, false, static
-}
-
-func optTint(static theme.Tint, fn func() theme.Tint) (read func() theme.Tint, dynamic bool, initial theme.Tint) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() theme.Tint { return static }, false, static
-}
-
 func optState(static *State, fn func() *State) (read func() *State, dynamic bool) {
 	if fn != nil {
 		m := ui.NewMemoFunc(fn, func(a, b *State) bool { return a == b })
@@ -507,13 +394,6 @@ func optHoverTrailing(static func(Item) bool, fn func() func(Item) bool) (read f
 	}
 	entry := hoverTrailingEntry{fn: static, ver: 1}
 	return func() hoverTrailingEntry { return entry }, false
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(local)
 }
 
 type hostProbe struct {
@@ -651,13 +531,13 @@ func attachHostProbe(host ui.Element, trackTheme bool) *hostProbe {
 	})
 	host.Children(func() {
 		p.syncEl = ui.Box().
-			Style(syncDisabledProbeStyle).
+			Style(paintutil.DisabledStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
 			DimDisabled(false)
 		probe := ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).

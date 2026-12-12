@@ -9,63 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var (
-	probeOverlayStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.MinWidth(1),
-		s.MinHeight(1),
-	)
-	disabledSentinelStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Width(0),
-		s.Height(0),
-		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
-	)
-)
-
-func mountDisabledSentinel(host ui.Element) (sentinel ui.Element) {
-	if !host.Valid() {
-		return ui.Element{}
-	}
-	defer func() {
-		if recover() != nil {
-			sentinel = ui.Element{}
-		}
-	}()
-	host.Children(func() {
-		sentinel = ui.Box().
-			Style(disabledSentinelStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	return sentinel
-}
-
-func sentinelDisabledNow(host, sentinel ui.Element) bool {
-	if !host.Valid() || !sentinel.Valid() {
-		return false
-	}
-	_, _, ok := sentinel.WindowToLocal(0, 0)
-	return !ok
-}
-
-func sameThemePtr(a, b *ui.Theme) bool {
-	if a == b {
-		return true
-	}
-	if a == nil || b == nil {
-		return false
-	}
-	return *a == *b
-}
 
 type hostProbe struct {
 	c             *ui.Context
@@ -84,7 +33,7 @@ func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
 	p := &hostProbe{
 		c:             c,
 		baseTokens:    theme.TokensOf(),
-		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, sameThemePtr),
+		overrideTheme: ui.NewSignalFunc[*ui.Theme](nil, paintutil.SameTheme),
 		disSig:        ui.NewSignal(false),
 		alive:         true,
 	}
@@ -99,7 +48,7 @@ func attachHostProbe(c *ui.Context, host ui.Element) *hostProbe {
 	var box ui.Element
 	host.Children(func() {
 		box = ui.Box().
-			Style(probeOverlayStyle).
+			Style(paintutil.ProbeStyle).
 			PassThrough(true).
 			IgnoreInput(true).
 			AccessHidden(true).
@@ -123,7 +72,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		cp := *nt
 		desiredTheme = &cp
 	}
-	themeChanged := !sameThemePtr(desiredTheme, p.overrideTheme.Peek())
+	themeChanged := !paintutil.SameTheme(desiredTheme, p.overrideTheme.Peek())
 	disChanged := paintDisabled != p.disSig.Peek()
 	if !themeChanged && !disChanged {
 		if p.pending {
@@ -132,7 +81,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		}
 		return
 	}
-	if p.pending && p.pendingDis == paintDisabled && sameThemePtr(p.pendingTheme, desiredTheme) {
+	if p.pending && p.pendingDis == paintDisabled && paintutil.SameTheme(p.pendingTheme, desiredTheme) {
 		return
 	}
 	p.postGen++
@@ -148,7 +97,7 @@ func (p *hostProbe) sample(nt *ui.Theme, paintDisabled bool) {
 		if p.disSig.Peek() != paintDisabled {
 			p.disSig.Set(paintDisabled)
 		}
-		if !sameThemePtr(p.overrideTheme.Peek(), desiredTheme) {
+		if !paintutil.SameTheme(p.overrideTheme.Peek(), desiredTheme) {
 			p.overrideTheme.Set(desiredTheme)
 		}
 	})
@@ -174,30 +123,6 @@ func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
 		}
 		return base
 	})
-}
-
-func readOptString(static string, fn func() string) func() string {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() string { return static }
-}
-
-func readOptBool(static bool, fn func() bool) func() bool {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() bool { return static }
-}
-
-func readOptFloat32(static float32, fn func() float32) func() float32 {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get
-	}
-	return func() float32 { return static }
 }
 
 // ReaderOptions controls annotation reading and collection. Embedded keeps the
@@ -256,7 +181,7 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	// Outer root carries caller layout/Disabled without internal Disabled
 	// overrides so caller-chained .Disabled(true) is never clobbered.
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	rootSentinel := mountDisabledSentinel(root)
+	rootSentinel := paintutil.DisabledProbe(root)
 	probe := attachHostProbe(c, root)
 	tokens := probe.tokens(c)
 	rootInView := root.InView(ui.InViewOptions{})
@@ -282,13 +207,13 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 		m := ui.NewMemo(o.DocumentFunc)
 		readDoc = m.Get
 	}
-	readLabel := readOptString(o.Label, o.LabelFunc)
-	readFontSize := readOptFloat32(o.FontSize, o.FontSizeFunc)
-	readLineHeight := readOptFloat32(o.LineHeight, o.LineHeightFunc)
-	readEmbedded := readOptBool(o.Embedded, o.EmbeddedFunc)
-	readReadOnly := readOptBool(o.ReadOnly, o.ReadOnlyFunc)
-	readOwnReduce := readOptBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readOptBool(o.Disabled, o.DisabledFunc)
+	readLabel := readers.Value(o.Label, o.LabelFunc)
+	readFontSize := readers.Value(o.FontSize, o.FontSizeFunc)
+	readLineHeight := readers.Value(o.LineHeight, o.LineHeightFunc)
+	readEmbedded := readers.Value(o.Embedded, o.EmbeddedFunc)
+	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
+	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
 	readOnLocate := func() func(Note) {
 		if o.OnLocateFunc != nil {
 			return o.OnLocateFunc()
@@ -302,7 +227,7 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 		return readOwnDis() || probe.disSig.Get()
 	})
 	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || sentinelDisabledNow(root, rootSentinel)
+		return ui.Untrack(readOwnDis) || probe.disSig.Peek() || paintutil.DisabledNow(root, rootSentinel)
 	}
 
 	docMemo := ui.NewMemo(readDoc)
@@ -538,7 +463,7 @@ func mountReaderState(d readerStateDeps) {
 		}
 	}
 	var lastNoticeVis bool
-	ui.Watch(func() noticeEnv {
+	readers.WatchSnapshot(func() noticeEnv {
 		return noticeEnv{
 			hasDoc:  hasDocMemo.Get(),
 			current: currentMemo.Get(),

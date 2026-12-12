@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -74,7 +75,7 @@ func (s *State) documentBreadcrumb(entry CatalogEntry) {
 func (s *State) documentScroll(d *documentState, key string) ui.Element {
 	scroll := ui.ScrollView().Key(key).Ref(&d.viewport).TrackScroll(d.Scroll).TabStop(false).FocusRing(false).Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Center))
 	w := s.window
-	ui.Watch(w.route.Get, func(r, _ galleryRoute) {
+	readers.WatchSnapshot(w.route.Get, func(r, _ galleryRoute) {
 		if !s.closed && s.Browser.focusDocumentPending && (r.mode == "" || r.mode == "module") && s.activeContentsState() == d {
 			s.Browser.focusDocumentPending = false
 			w.ctx.Post(func() {
@@ -182,7 +183,7 @@ func (s *State) trackDocumentScroll(d *documentState, width ui.Reader[float32], 
 		y, maxY, width, height float32
 		serial                 uint64
 	}
-	ui.Watch(func() position {
+	readers.WatchSnapshot(func() position {
 		return position{d.Scroll.Y(), d.Scroll.MaxY(), width.Get(), col.Get().Height, d.jumpSerial.Get()}
 	}, func(p, prev position) {
 		active := outline[0].ID

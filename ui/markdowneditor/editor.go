@@ -7,6 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -42,22 +45,15 @@ type view struct {
 	slashIndex     *ui.Signal[int]
 }
 
-func value[T any](fallback T, read func() T) T {
-	if read != nil {
-		return read()
-	}
-	return fallback
-}
-
-func (v *view) readOnly() bool    { return value(v.o.ReadOnly, v.o.ReadOnlyFunc) }
-func (v *view) frameless() bool   { return value(v.o.Frameless, v.o.FramelessFunc) }
-func (v *view) hideToolbar() bool { return value(v.o.HideToolbar, v.o.HideToolbarFunc) }
-func (v *view) hideStatus() bool  { return value(v.o.HideStatus, v.o.HideStatusFunc) }
-func (v *view) autoSave() bool    { return value(v.o.AutoSave, v.o.AutoSaveFunc) }
-func (v *view) reduced() bool     { return value(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
+func (v *view) readOnly() bool    { return readers.Resolve(v.o.ReadOnly, v.o.ReadOnlyFunc) }
+func (v *view) frameless() bool   { return readers.Resolve(v.o.Frameless, v.o.FramelessFunc) }
+func (v *view) hideToolbar() bool { return readers.Resolve(v.o.HideToolbar, v.o.HideToolbarFunc) }
+func (v *view) hideStatus() bool  { return readers.Resolve(v.o.HideStatus, v.o.HideStatusFunc) }
+func (v *view) autoSave() bool    { return readers.Resolve(v.o.AutoSave, v.o.AutoSaveFunc) }
+func (v *view) reduced() bool     { return readers.Resolve(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
 
 func (v *view) height() float32 {
-	h := value(v.o.Height, v.o.HeightFunc)
+	h := readers.Resolve(v.o.Height, v.o.HeightFunc)
 	if !(h > 0 && h <= math.MaxFloat32) {
 		return defaultEditorHeight
 	}
@@ -73,14 +69,14 @@ func (v *view) label(key string) func() string {
 }
 
 func (v *view) editorLabel(key string) string {
-	if name := value(v.o.Label, v.o.LabelFunc); name != "" {
+	if name := readers.Resolve(v.o.Label, v.o.LabelFunc); name != "" {
 		return name
 	}
 	return v.text(key)
 }
 
 func (v *view) disabled() bool {
-	return !v.active.Get() || v.hidden.Get() || value(v.o.Disabled, v.o.DisabledFunc)
+	return !v.active.Get() || v.hidden.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc)
 }
 
 func (v *view) available() bool {
@@ -146,12 +142,12 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 			Disabled(v.disabled).DimDisabled(false).OnKey(v.key).Children(func() {
 			// The singular disabled pose is visible to WindowToLocal even
 			// before the layout reader below publishes the new width.
-			v.sentinel = ui.Box().Style(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1), s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).
+			v.sentinel = ui.Box().Style(paintutil.WatchDisabledStyle).
 				PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			ui.Show(func() bool { return !v.hideToolbar() }, v.header)
 			v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip))
 			v.body.Children(func() {
-				ui.DynamicOn(v.Mode, func(mode Mode) {
+				mount.Keyed(v.Mode, func(mode Mode) {
 					if mode == ModeSource {
 						v.sourceBody()
 					} else {
@@ -164,7 +160,7 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 	})
 	size := v.sentinel.Size()
 	type access struct{ disabled, readOnly bool }
-	ui.Watch(func() access {
+	readers.WatchSnapshot(func() access {
 		return access{v.disabled() || size.Get().Width > 0, v.readOnly()}
 	}, func(next, prev access) {
 		if next.disabled {
@@ -300,7 +296,7 @@ func (v *view) sourceBody() {
 		buffer  *editor.Buffer
 		version uint64
 	}
-	ui.Watch(func() snapshot {
+	readers.WatchSnapshot(func() snapshot {
 		rev.Get()
 		return snapshot{st.Buffer, st.Version()}
 	}, func(cur, prev snapshot) {

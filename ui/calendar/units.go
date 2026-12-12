@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -151,7 +153,7 @@ func buildCalendarUnits(
 							if !un.visible || !un.current {
 								return
 							}
-							tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 							var dot s.Color
 							if un.disabled || p.Disabled() {
 								dot = tok.Disabled.Icon
@@ -173,7 +175,7 @@ func buildCalendarUnits(
 							if !focused || (!focusVis && !un.keyNav) {
 								return
 							}
-							tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 							paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), rect, tok.Radius.Control, un.selected)
 						})
 
@@ -183,7 +185,7 @@ func buildCalendarUnits(
 							focused  bool
 							focusVis bool
 						}
-						ui.Watch(func() unitPaintWatch {
+						readers.WatchSnapshot(func() unitPaintWatch {
 							return unitPaintWatch{
 								tok:      tokens.Get(),
 								un:       unitSnap.Get(),

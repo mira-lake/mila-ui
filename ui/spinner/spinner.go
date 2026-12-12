@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -58,23 +59,6 @@ func resolveSize(sz Size) float32 {
 	}
 }
 
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if local {
-		return motion.Reduced(true)
-	}
-	if fn != nil {
-		return motion.Reduced(fn)
-	}
-	return motion.Reduced(false)
-}
-
-func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
-	if native != nil && (tok == nil || tok.Native == nil || *native != *tok.Native) {
-		return theme.TokensPtrFor(native)
-	}
-	return tok
-}
-
 // Spinner renders a thin arc with a crisp head. Dark appearances add two
 // trailing glow layers. It uses pure paint-time scheduling without goroutines,
 // layout passes, or view rebuilds. Offscreen, hidden, disabled, or inactive
@@ -86,7 +70,7 @@ func Spinner(o Options) ui.Element {
 	c := ui.Current()
 	diameter := resolveSize(o.Size)
 	tokens := theme.TokensOf()
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	box := ui.Box().Style(
@@ -198,7 +182,7 @@ func Spinner(o Options) ui.Element {
 			cancelStep()
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		ink := curColor
 		if !ink.IsSet() {
 			ink = tok.Text.Muted

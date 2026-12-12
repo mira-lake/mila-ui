@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -310,7 +311,7 @@ func renderInlineItemBody(
 			).AccessHidden(true)
 		})
 		ui.Show(isSwitchMemo, func() {
-			checkedReader := ui.NewMemo(func() bool { return readBoolReader(readItem().Checked) })
+			checkedReader := ui.NewMemo(func() bool { return readers.Flag(readItem().Checked) })
 			pressedReader := ui.NewMemo(readPressed)
 			disReader := ui.NewMemo(readDisabled)
 			ui.DynamicOn(readSize, func(sz theme.ControlSize) {
@@ -342,15 +343,15 @@ func renderInlineActionOrToggle(
 
 	var elem ui.Element
 	if isToggle {
-		initChecked := ui.Untrack(func() bool { return readBoolReader(readItem().Checked) })
+		initChecked := ui.Untrack(func() bool { return readers.Flag(readItem().Checked) })
 		localSig := ui.NewSignal(initChecked).OwnedWrite()
-		ui.Watch(func() bool { return readBoolReader(readItem().Checked) }, func(next, _ bool) {
+		ui.Watch(func() bool { return readers.Flag(readItem().Checked) }, func(next, _ bool) {
 			if localSig.Peek() != next {
 				localSig.Set(next)
 			}
 		})
 		unavail := ui.NewMemo(func() bool {
-			return readNativeDisabled() || readBusy() || !isWritableBoolReader(readItem().Checked)
+			return readNativeDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 		})
 		elem = choiceinput.Toggle(localSig, unavail)
 		allowClick, _ := attachPrimaryPressGuard(c, elem, alive, func() bool {
@@ -397,7 +398,7 @@ func renderInlineActionOrToggle(
 		if !isToggle {
 			return false
 		}
-		return readBoolReader(readItem().Checked)
+		return readers.Flag(readItem().Checked)
 	})
 	cutout := applyInlineToolbarFace(
 		elem,
@@ -525,18 +526,18 @@ func renderInlineSwitch(
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	pressedSig := ui.NewSignal(false).OwnedWrite()
 
-	initChecked := ui.Untrack(func() bool { return readBoolReader(readItem().Checked) })
+	initChecked := ui.Untrack(func() bool { return readers.Flag(readItem().Checked) })
 	localSig := ui.NewSignal(initChecked).OwnedWrite()
-	ui.Watch(func() bool { return readBoolReader(readItem().Checked) }, func(next, _ bool) {
+	ui.Watch(func() bool { return readers.Flag(readItem().Checked) }, func(next, _ bool) {
 		if localSig.Peek() != next {
 			localSig.Set(next)
 		}
 	})
 	nativeUnavail := ui.NewMemo(func() bool {
-		return readNativeDisabled() || readBusy() || !isWritableBoolReader(readItem().Checked)
+		return readNativeDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	visualUnavail := ui.NewMemo(func() bool {
-		return readVisualDisabled() || readBusy() || !isWritableBoolReader(readItem().Checked)
+		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	elem := choiceinput.Switch(localSig, nativeUnavail)
 	allowClick, _ := attachPrimaryPressGuard(c, elem, alive, func() bool {
@@ -646,7 +647,7 @@ func renderCompactSwitchTrack(
 					Edge:  tok.Disabled.Border,
 				}
 			}
-			host := resolveColor(tok, cutout.Get())
+			host := paintutil.TokenColor(tok, cutout.Get())
 			offTrack, onTrack := tok.Surface.Inset, tok.Action.Primary
 			offThumb, onThumb := tok.Text.Secondary, tok.Action.OnPrimary
 			if tok.Traits.FlatRestingSurfaces {

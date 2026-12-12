@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
@@ -110,7 +111,7 @@ func renderHeatmap(index int, d *heatmapDemo) {
 		year int
 		zero bool
 	}
-	ui.Watch(func() data { return data{d.Year.Get(), d.zeroSnapshot.Get()} }, func(_, _ data) {
+	readers.WatchSnapshot(func() data { return data{d.Year.Get(), d.zeroSnapshot.Get()} }, func(_, _ data) {
 		d.adopt(index, lang)
 	})
 	unit := heatmapCopy(lang, "Activities")

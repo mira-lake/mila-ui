@@ -8,7 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/statuscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -120,7 +122,7 @@ func sessionEffectiveTone(tone SessionTone, unread bool) SessionTone {
 // using the active window's locale (or the library default outside a window).
 // Waiting can coexist with execution; Agents requires known running subtasks.
 func SessionStatusText(tone SessionTone) string {
-	return SessionStatusTextIn(currentContextOrNil(), tone)
+	return SessionStatusTextIn(mount.CurrentOrNil(), tone)
 }
 
 // SessionStatusTextIn returns the localized meaning of a primary session tone
@@ -154,8 +156,8 @@ func SessionStatusTextIn(c *ui.Context, tone SessionTone) string {
 // Green means unread replies; only a host-confirmed read clears unread.
 func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui.Element {
 	c := ui.Current()
-	readProg, progDyn, initProg := stringSource(program)
-	readUnread, unreadDyn, initUnread := boolSource(unread)
+	readProg, progDyn, initProg := readers.MemoString(program)
+	readUnread, unreadDyn, initUnread := readers.MemoBool(unread)
 
 	curProg := func() string {
 		if progDyn {
@@ -225,30 +227,6 @@ func SessionProgramTag[S ui.StringValue, B ui.BoolValue](program S, unread B) ui
 
 const sessionPulsePeriod = 2200 * time.Millisecond
 
-func optSessionTone(static SessionTone, fn func() SessionTone) (read func() SessionTone, dynamic bool, initial SessionTone) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SessionTone { return static }, false, static
-}
-
-func optSessionSemantics(static SessionDotSemantics, fn func() SessionDotSemantics) (read func() SessionDotSemantics, dynamic bool, initial SessionDotSemantics) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SessionDotSemantics { return static }, false, static
-}
-
-func optSessionSaturation(static SessionDotSaturation, fn func() SessionDotSaturation) (read func() SessionDotSaturation, dynamic bool, initial SessionDotSaturation) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true, m.Peek()
-	}
-	return func() SessionDotSaturation { return static }, false, static
-}
-
 // SessionStatusDot presents the primary conversation status in a
 // stable 12-by-14 DIP slot (or 28-by-14 DIP when QueuePaused or
 // ReservePauseSlot is set, keeping the center mark horizontally locked while
@@ -259,14 +237,14 @@ func optSessionSaturation(static SessionDotSaturation, fn func() SessionDotSatur
 // and unknown/reconnecting uses a neutral spinning arc (static when paused).
 func SessionStatusDot(o SessionStatusOptions) ui.Element {
 	c := ui.Current()
-	readTone, toneDyn, initTone := optSessionTone(o.Tone, o.ToneFunc)
-	readUnread, unreadDyn, initUnread := optBool(o.Unread, o.UnreadFunc)
-	readPaused, pausedDyn, initPaused := optBool(o.QueuePaused, o.QueuePausedFunc)
-	readReserve, reserveDyn, initReserve := optBool(o.ReservePauseSlot, o.ReservePauseSlotFunc)
-	readSem, semDyn, initSem := optSessionSemantics(o.Semantics, o.SemanticsFunc)
-	readSat, satDyn, initSat := optSessionSaturation(o.Saturation, o.SaturationFunc)
-	readLabel, labelDyn, initLabel := optString(o.Label, o.LabelFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
+	readUnread, unreadDyn, initUnread := readers.InitialBool(o.Unread, o.UnreadFunc)
+	readPaused, pausedDyn, initPaused := readers.InitialBool(o.QueuePaused, o.QueuePausedFunc)
+	readReserve, reserveDyn, initReserve := readers.InitialBool(o.ReservePauseSlot, o.ReservePauseSlotFunc)
+	readSem, semDyn, initSem := readers.Initial(o.Semantics, o.SemanticsFunc)
+	readSat, satDyn, initSat := readers.Initial(o.Saturation, o.SaturationFunc)
+	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	curTone := func() SessionTone {
@@ -351,11 +329,11 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 
 	probe := attachHostProbe(dot, false, nil, nil)
 	tokens := probe.Tokens()
-	rtlReader := watchElementRTL(c, dot)
+	rtlReader := mount.WatchRTL(c, dot)
 
 	var canvas ui.Element
 	dot.Children(func() {
-		canvas = ui.Box().Style(fullCanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		canvas = ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	})
 	paintutil.RepaintOnWindowState(canvas)
 
@@ -383,7 +361,7 @@ func SessionStatusDot(o SessionStatusOptions) ui.Element {
 		sem := ui.Untrack(curSem)
 		sat := ui.Untrack(curSat)
 		rtl := rtlReader.Peek()
-		tok := *resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 
 		effTone := sessionEffectiveTone(rawTone, unread)
 		st := statuscore.Tone(effTone).Dot(sem == SessionDotFocused, statuscore.Saturation(sat))

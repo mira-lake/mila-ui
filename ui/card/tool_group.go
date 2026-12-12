@@ -8,6 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -186,38 +189,38 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	ui.OnCleanup(func() { alive = false })
 
 	var (
-		stateVersioned       ui.Reader[versionedOwner[*ToolGroupState]]
+		stateVersioned       ui.Reader[mount.Owner[*ToolGroupState]]
 		stateReader          ui.Reader[*ToolGroupState]
-		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
 	)
 	if o.StateFunc != nil {
-		stateVersioned = newVersionedOwner(o.StateFunc)
-		stateReader = ui.NewMemo(func() *ToolGroupState { return stateVersioned.Get().val })
-		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
-			return actionOwnerKey{group: stateVersioned.Get().val}
+		stateVersioned = mount.TrackOwner(o.StateFunc)
+		stateReader = ui.NewMemo(func() *ToolGroupState { return stateVersioned.Get().Value })
+		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
+			return actionOwnerKey{group: stateVersioned.Get().Value}
 		})
 	} else {
-		stateVersioned = staticVersionedOwner(state)
+		stateVersioned = mount.StaticOwner(state)
 		stateReader = ui.NewSignal(state)
-		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{group: state})
+		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{group: state})
 	}
 
-	readStyle, styleDyn := optToolGroupStyle(o.Style, o.StyleFunc)
-	readFailureText, _ := optString(o.FailureText, o.FailureTextFunc)
-	readFollowingText, _ := optBool(o.FollowingText, o.FollowingTextFunc)
-	readReading, _ := optBool(o.Reading, o.ReadingFunc)
-	readReveal, _ := optBool(o.Reveal, o.RevealFunc)
-	readRevealIDs, _ := optStringSlice(o.RevealIDs, o.RevealIDsFunc)
-	readRows, rowsDyn := optSlotFunc(o.Rows, o.RowsFunc)
-	readFilters, _ := optFilters(o.Filters, o.FiltersFunc)
-	readFilterLabel, _ := optString(o.FilterLabel, o.FilterLabelFunc)
-	readMoreLabel, _ := optString(o.MoreLabel, o.MoreLabelFunc)
-	readGroupDis, groupDisDyn := optBool(o.Disabled, o.DisabledFunc)
-	readHeaderDis, headerDisDyn := optBool(o.Header.Disabled, o.Header.DisabledFunc)
-	readHeaderBusy, _ := optBool(o.Header.Busy, o.Header.BusyFunc)
-	readHeaderAttention, _ := optBool(o.Header.Attention, o.Header.AttentionFunc)
-	readHeaderStatusColor, _ := optColor(o.Header.StatusColor, o.Header.StatusColorFunc)
-	reduced := combineReduce(o.Header.ReduceMotion, o.Header.ReduceMotionFunc)
+	readStyle, styleDyn := readers.Option(o.Style, o.StyleFunc)
+	readFailureText, _ := readers.Option(o.FailureText, o.FailureTextFunc)
+	readFollowingText, _ := readers.Option(o.FollowingText, o.FollowingTextFunc)
+	readReading, _ := readers.Option(o.Reading, o.ReadingFunc)
+	readReveal, _ := readers.Option(o.Reveal, o.RevealFunc)
+	readRevealIDs, _ := readers.Slice(o.RevealIDs, o.RevealIDsFunc)
+	readRows, rowsDyn := readers.SlotSource(o.Rows, o.RowsFunc)
+	readFilters, _ := readers.Slice(o.Filters, o.FiltersFunc)
+	readFilterLabel, _ := readers.Option(o.FilterLabel, o.FilterLabelFunc)
+	readMoreLabel, _ := readers.Option(o.MoreLabel, o.MoreLabelFunc)
+	readGroupDis, groupDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	readHeaderDis, headerDisDyn := readers.Option(o.Header.Disabled, o.Header.DisabledFunc)
+	readHeaderBusy, _ := readers.Option(o.Header.Busy, o.Header.BusyFunc)
+	readHeaderAttention, _ := readers.Option(o.Header.Attention, o.Header.AttentionFunc)
+	readHeaderStatusColor, _ := readers.Option(o.Header.StatusColor, o.Header.StatusColorFunc)
+	reduced := mount.Reduced(o.Header.ReduceMotion, o.Header.ReduceMotionFunc)
 
 	disOptDyn := groupDisDyn || headerDisDyn
 	staticDisabled := o.Disabled || o.Header.Disabled
@@ -238,7 +241,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 
 	probe := attachHostProbe(root, nil)
 	tokens := probe.Tokens()
-	dirReader := watchElementDir(c, root)
+	dirReader := mount.WatchDirection(c, root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	inView := root.InView(ui.InViewOptions{})
@@ -340,15 +343,15 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		st := stateReader.Get()
 		return st != nil && st.IsOpen()
 	})
-	openSigVersioned := newVersionedOwner(func() *ui.Signal[bool] {
-		st := stateVersioned.Get().val
+	openSigVersioned := mount.TrackOwner(func() *ui.Signal[bool] {
+		st := stateVersioned.Get().Value
 		if st == nil {
 			return nil
 		}
 		return st.ensureOpenSig()
 	})
 	openSigReader := ui.NewMemo(func() *ui.Signal[bool] {
-		return openSigVersioned.Get().val
+		return openSigVersioned.Get().Value
 	})
 
 	initProgress := float32(0)
@@ -370,7 +373,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		},
 		syncDisabled,
 		func() {
-			snapAnimated(progressAnim, progressAnim.Target())
+			paintutil.Snap(progressAnim, progressAnim.Target())
 			if snapPanelHeight != nil {
 				snapPanelHeight()
 			}
@@ -382,7 +385,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		instant bool
 	}
 	progInit := false
-	ui.Watch(func() progIn {
+	readers.WatchSnapshot(func() progIn {
 		return progIn{
 			open:    openMemo.Get(),
 			instant: env.paused(),
@@ -397,7 +400,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		}
 		if !progInit || in.instant || syncDisabled() {
 			progInit = true
-			snapAnimated(progressAnim, target)
+			paintutil.Snap(progressAnim, target)
 			return
 		}
 		if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
@@ -412,7 +415,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		open     bool
 		progress float32
 	}
-	ui.Watch(func() settleIn {
+	readers.WatchSnapshot(func() settleIn {
 		return settleIn{
 			st:       stateReader.Get(),
 			open:     openMemo.Get(),
@@ -440,7 +443,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	})
 
 	panelVisibleMemo := ui.NewMemo(func() bool {
-		return readRows().fn != nil && (openMemo.Get() || progressAnim.Get() > 0)
+		return readRows().Build != nil && (openMemo.Get() || progressAnim.Get() > 0)
 	})
 
 	rootSize := root.Size()
@@ -564,8 +567,8 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 				if !ok {
 					return
 				}
-				tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-				ink := resolvePainterColor(p, tok, tok.Border.Hairline)
+				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				ink := paintutil.PainterColor(p, tok, tok.Border.Hairline)
 				p.Fill(ui.Rect{X: rx, Y: ry, W: rw, H: rh}, ink, .5)
 			})
 			ui.Watch(func() [2]any { return [2]any{tokens.Get(), dirReader.Get()} }, func(_, _ [2]any) {
@@ -582,13 +585,13 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 		panelHeightActive = func() bool { return !ui.Untrack(heightAnim.Settled) }
 		snapPanelHeight = func() {
 			if !ui.Untrack(panelVisibleMemo.Get) {
-				snapAnimated(heightAnim, 0)
+				paintutil.Snap(heightAnim, 0)
 				return
 			}
 			if ui.Untrack(openMemo.Get) {
-				snapAnimated(heightAnim, rowsSize.Peek().Height)
+				paintutil.Snap(heightAnim, rowsSize.Peek().Height)
 			} else {
-				snapAnimated(heightAnim, 0)
+				paintutil.Snap(heightAnim, 0)
 			}
 		}
 		ui.OnCleanup(func() {
@@ -602,7 +605,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 			natural  float32
 			instant  bool
 		}
-		ui.Watch(func() heightIn {
+		readers.WatchSnapshot(func() heightIn {
 			return heightIn{
 				visible:  panelVisibleMemo.Get(),
 				open:     openMemo.Get(),
@@ -615,16 +618,16 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 				return
 			}
 			if !in.visible {
-				snapAnimated(heightAnim, 0)
+				paintutil.Snap(heightAnim, 0)
 				return
 			}
 			if in.instant || syncDisabled() || (in.open && in.progress == 1 && ui.Untrack(heightAnim.Settled)) {
-				snapAnimated(heightAnim, in.natural)
+				paintutil.Snap(heightAnim, in.natural)
 				return
 			}
 			targetH, jumpNatural := cardcore.GroupPanelHeightTarget(in.open, in.progress, in.natural)
 			if jumpNatural {
-				snapAnimated(heightAnim, in.natural)
+				paintutil.Snap(heightAnim, in.natural)
 			}
 			anim := groupCloseMotion
 			if in.open {

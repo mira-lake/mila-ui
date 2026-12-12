@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -64,7 +65,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	s.core.EnsureReady()
 	s.updates.init()
 	height := func() float32 {
-		h := source(o.Height, o.HeightFunc)()
+		h := readers.Live(o.Height, o.HeightFunc)()
 		if !chartcore.FinitePositive(h) {
 			return 240
 		}
@@ -74,12 +75,12 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	disabled := source(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(source(o.ReduceMotion, o.ReduceMotionFunc))
+	disabled := readers.Live(o.Disabled, o.DisabledFunc)
+	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
 	tokens := theme.TokensOf()
 	help := i18n.Text("lineInspectHelp", nil)
-	rules := source(o.Thresholds, o.ThresholdsFunc)
-	domain := source(o.Range, o.RangeFunc)
+	rules := readers.Live(o.Thresholds, o.ThresholdsFunc)
+	domain := readers.Live(o.Range, o.RangeFunc)
 	return chartRoot(disabled, func() {
 		highlight := (header{state: &s.core, updates: &s.updates, colors: func() []style.Color { return s.seriesColors }, label: o.Label, unit: o.Unit, hide: o.HideLegend, disabled: disabled, reduced: reduced.Get, change: s.SetSeriesVisible}).build()
 		type model struct {
@@ -94,7 +95,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 			s.updates.data.Get()
 			var mode AreaChartMode
 			if areaOptions != nil {
-				mode = source(areaOptions.Mode, areaOptions.ModeFunc)()
+				mode = readers.Live(areaOptions.Mode, areaOptions.ModeFunc)()
 			}
 			var limits *LineChartRange
 			if mode != AreaNormalized {
@@ -122,7 +123,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 			d.footer, d.marks = s.core.FooterStatus(mode == AreaNormalized)
 			return d
 		})
-		plotBody(height, source(o.Loading, o.LoadingFunc), source(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
+		plotBody(height, readers.Live(o.Loading, o.LoadingFunc), readers.Live(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
 			fit := plotAxisFit{ctx: c, tokens: tokens}
 			var area ui.Element
 			var paint lineChartPaint
@@ -200,11 +201,11 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					s.updates.cursor.Get()
 					highlight()
 					tokens.Get()
-					appearance.Curve = source(o.Curve, o.CurveFunc)()
-					appearance.ShowPoints = source(o.ShowPoints, o.ShowPointsFunc)()
+					appearance.Curve = readers.Live(o.Curve, o.CurveFunc)()
+					appearance.ShowPoints = readers.Live(o.ShowPoints, o.ShowPointsFunc)()
 					if areaOptions != nil {
-						fill.Gradient = source(areaOptions.Gradient, areaOptions.GradientFunc)()
-						fill.Mode = source(areaOptions.Mode, areaOptions.ModeFunc)()
+						fill.Gradient = readers.Live(areaOptions.Gradient, areaOptions.GradientFunc)()
+						fill.Mode = readers.Live(areaOptions.Mode, areaOptions.ModeFunc)()
 					}
 					area.Repaint()
 				})

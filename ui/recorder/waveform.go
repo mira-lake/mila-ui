@@ -179,11 +179,11 @@ func waveform(
 			}
 		}
 
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-		muted := resolveColor(p.Theme(), tok.Chart.Grid)
-		ink := resolveColor(p.Theme(), tok.Text.Primary)
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		muted := paintutil.Color(p.Theme(), tok.Chart.Grid)
+		ink := paintutil.Color(p.Theme(), tok.Text.Primary)
 		if tok.HighContrast || curHighContr {
-			muted = resolveColor(p.Theme(), tok.Chart.Baseline)
+			muted = paintutil.Color(p.Theme(), tok.Chart.Baseline)
 		}
 
 		var frame recordercore.WaveformFrame

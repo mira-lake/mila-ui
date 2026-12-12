@@ -189,7 +189,7 @@ func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Elem
 	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
 
 	el := root.Children(func() {
-		ui.DynamicOn(func() editorTools {
+		mount.Keyed(func() editorTools {
 			return fileTools(&state.Markdown, &state.Code, kind, showRow2 && !readOnly)
 		}, func(tools editorTools) {
 			dirtyNow := tools.dirty

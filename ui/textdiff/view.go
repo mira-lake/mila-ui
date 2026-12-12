@@ -535,7 +535,7 @@ func View(comparison *Comparison, o Options) ui.Element {
 		}
 
 		overlay = ui.Box().
-			Style(s.Position(s.Absolute), s.Insets(0)).
+			Style(paintutil.CanvasStyle).
 			IgnoreInput(true).
 			Placer(placer)
 
@@ -549,7 +549,7 @@ func View(comparison *Comparison, o Options) ui.Element {
 	})
 
 	var watchInit bool
-	ui.Watch(func() diffLayoutKey {
+	readers.WatchSnapshot(func() diffLayoutKey {
 		return stateMemo.Get().key
 	}, func(_, _ diffLayoutKey) {
 		if watchInit && overlay.Valid() {

@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -61,21 +62,21 @@ func attachmentGlyph(name string, tok *theme.Tokens) (*ui.SVG, theme.Tone, strin
 // element as the focus-return target. Give each occurrence its own ui.For
 // key. Loading, retries and opening the original remain host actions.
 func Attachment(o AttachmentOptions) ui.Element {
-	name := ui.NewMemo(func() string { return value(o.Name, o.NameFunc) })
-	meta := ui.NewMemo(func() string { return value(o.Metadata, o.MetadataFunc) })
-	open := func() func() { return value(o.OnOpen, o.OnOpenFunc) }
-	disabled := func() bool { return value(o.Disabled, o.DisabledFunc) || open() == nil }
-	reduced := motion.Reduced(func() bool { return value(o.ReduceMotion, o.ReduceMotionFunc) })
+	name := ui.NewMemo(func() string { return readers.Resolve(o.Name, o.NameFunc) })
+	meta := ui.NewMemo(func() string { return readers.Resolve(o.Metadata, o.MetadataFunc) })
+	open := func() func() { return readers.Resolve(o.OnOpen, o.OnOpenFunc) }
+	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) || open() == nil }
+	reduced := motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
 	var card ui.Element
 	content := func() {
-		image := ui.NewMemoFunc(func() ui.ImageSource { return value(o.Image, o.ImageFunc) }, nil)
+		image := ui.NewMemoFunc(func() ui.ImageSource { return readers.Resolve(o.Image, o.ImageFunc) }, nil)
 		ui.Show(func() bool { return image.Get() != nil }, func() {
 			ui.Image(image.Get).Fit(ui.Cover).Style(s.Size(40), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Radius(t.Radius.Control) })).AccessHidden(true)
 		}, func() {
 			tok := theme.TokensOf()
 			ui.Column().Style(s.Size(40), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr {
 				_, tone, _ := attachmentGlyph(name.Get(), t)
-				tone = t.TintTone(tone, value(o.IconTint, o.IconTintFunc))
+				tone = t.TintTone(tone, readers.Resolve(o.IconTint, o.IconTintFunc))
 				return s.Of(s.Radius(t.Radius.Control), s.Background(tone.Surface), s.TextColor(tone.Text), s.Disabled(s.Background(t.Disabled.Surface), s.TextColor(t.Disabled.Icon)))
 			})).AccessHidden(true).Children(func() {
 				ui.Icon(func() *ui.SVG { g, _, _ := attachmentGlyph(name.Get(), tok.Get()); return g }).Style(s.Size(16))
@@ -89,7 +90,7 @@ func Attachment(o AttachmentOptions) ui.Element {
 			}))
 			ui.Text(meta.Get).Hidden(func() bool { return meta.Get() == "" }).Style(s.Width(s.Fill), s.MinWidth(0), s.SingleLine(true), s.LineHeight(1.5), theme.Style(func(t *theme.Tokens) s.Attr {
 				ink := t.Text.Muted
-				if value(o.Unavailable, o.UnavailableFunc) {
+				if readers.Resolve(o.Unavailable, o.UnavailableFunc) {
 					ink = t.Status.Danger.Text
 				}
 				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))

@@ -3,8 +3,8 @@ package quotapool
 import (
 	"time"
 
-	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,10 +32,10 @@ func observeHost(root ui.Element) *host {
 	})
 	ui.OnCleanup(func() { h.alive = false })
 	root.Children(func() {
-		h.probe = ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1), s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45}))).IgnoreInput(true).PassThrough(true).AccessHidden(true)
+		h.probe = ui.Box().Style(paintutil.DisabledStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
 		var pending, disabled bool
 		var latest *ui.Theme
-		sample := ui.Box().Style(s.Position(s.Absolute), s.Insets(0)).IgnoreInput(true).PassThrough(true).AccessHidden(true)
+		sample := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).AccessHidden(true)
 		sample.Draw(func(p *ui.Painter, _ ui.Rect) {
 			if !sample.Valid() {
 				return

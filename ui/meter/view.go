@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -251,13 +253,13 @@ func mountUsageTrack(
 		hasLabel bool
 		hi       float64
 	}
-	roleMemo := ui.NewMemo(func() meterRoleKey {
+	readRole := func() meterRoleKey {
 		d := dataReader.Get()
 		if d.label == "" {
 			return meterRoleKey{}
 		}
 		return meterRoleKey{hasLabel: true, hi: max(d.denominator, d.used)}
-	})
+	}
 
 	root.Children(func() {
 		rail := capacityTrack(func() float32 { return cfg.height }, tokens)
@@ -294,7 +296,7 @@ func mountUsageTrack(
 					}
 					return fp != nil && fp.cancel != nil && !instantMemo.Peek()
 				}, func() {
-					snapAnimated(fadeAnim, curDimTarget)
+					paintutil.Snap(fadeAnim, curDimTarget)
 					if fp != nil {
 						fp.Cancel()
 					}
@@ -306,7 +308,7 @@ func mountUsageTrack(
 					instant bool
 				}
 				dimInit := false
-				ui.Watch(func() dimIn {
+				readers.WatchSnapshot(func() dimIn {
 					act := activeIdx.Get()
 					idx := entryMemo.Get().index
 					return dimIn{
@@ -325,7 +327,7 @@ func mountUsageTrack(
 					instant := in.instant || syncUnavailable()
 					if !dimInit || instant {
 						dimInit = true
-						snapAnimated(fadeAnim, target)
+						paintutil.Snap(fadeAnim, target)
 						return
 					}
 					if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
@@ -383,16 +385,12 @@ func mountUsageTrack(
 					ic.SetFocused(e.item.Key, in)
 				})
 
-				bindGuardedClick(
-					c,
-					cell,
-					&cellAlive,
-					newVersionedOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
+				mount.BindOwnerClick(cell, &cellAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
 					func(_ metercore.ItemKey) bool { return entryMemo.Peek().item.Value > 0 },
-					syncUnavailable,
 					func(key metercore.ItemKey) {
 						ic.Toggle(key)
 					},
+					mount.ClickOptions{Unavailable: syncUnavailable},
 				)
 
 				fp = newFramePacer(c, cell)
@@ -477,9 +475,9 @@ func mountUsageTrack(
 						}
 						return
 					}
-					tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-					col := resolvePainterColor(p, tok, e.color)
-					surf := resolvePainterColor(p, tok, tok.Surface.Subtle)
+					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+					col := paintutil.PainterColor(p, tok, e.color)
+					surf := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 					if e.item.Key.Kind == metercore.ItemReserve {
 						usageReservePaint(p, uiBox, col, surf, 0)
 					} else {
@@ -505,7 +503,7 @@ func mountUsageTrack(
 		})
 
 		// Separate RoleMeter overlay preserves actionable track segments in the accessibility tree.
-		ui.DynamicOn(roleMemo.Get, func(rk meterRoleKey) {
+		mount.Keyed(readRole, func(rk meterRoleKey) {
 			if !rk.hasLabel {
 				return
 			}
@@ -522,11 +520,7 @@ func mountUsageTrack(
 		})
 
 		// Overage limit reference mark overlay canvas.
-		overMark := ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Insets(0),
-			s.ZIndex(1),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
+		overMark := ui.Box().Style(paintutil.OverlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 			Hidden(func() bool {
 				d := dataReader.Get()
 				return d.saturate || d.used <= d.limit || d.denominator <= 0
@@ -536,9 +530,9 @@ func mountUsageTrack(
 			if d.saturate || d.used <= d.limit || d.denominator <= 0 {
 				return
 			}
-			tok := resolvePaintTokens(p.Theme(), tokens.Peek())
-			ink := resolvePainterColor(p, tok, tok.Text.Primary)
-			bg := resolvePainterColor(p, tok, tok.Surface.Canvas)
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
+			bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 			capacityReference(p, r, d.limit/d.denominator, metercore.MarkHeight(cfg.height), bg, ink)
 		})
 		ui.Watch(func() [2]any { return [2]any{dataReader.Get().used, tokens.Get()} }, func(_, _ [2]any) {
@@ -772,8 +766,8 @@ func mountUsageInteractiveLegend(
 			rowDisWatcher := newSyncDisableWatcher(probe, &rowAlive, func() bool {
 				return !ui.Untrack(dimAnim.Settled) || !ui.Untrack(bgFadeAnim.Settled)
 			}, func() {
-				snapAnimated(dimAnim, 0)
-				snapAnimated(bgFadeAnim, 1)
+				paintutil.Snap(dimAnim, 0)
+				paintutil.Snap(bgFadeAnim, 1)
 			})
 			ui.OnCleanup(func() {
 				dimAnim.Stop()
@@ -786,7 +780,7 @@ func mountUsageInteractiveLegend(
 				instant bool
 			}
 			animInit := false
-			ui.Watch(func() animIn {
+			readers.WatchSnapshot(func() animIn {
 				act := activeIdx.Get()
 				idx := entryMemo.Get().index
 				return animIn{
@@ -809,8 +803,8 @@ func mountUsageInteractiveLegend(
 				instant := in.instant || syncUnavailable()
 				if !animInit || instant {
 					animInit = true
-					snapAnimated(dimAnim, dimT)
-					snapAnimated(bgFadeAnim, bgT)
+					paintutil.Snap(dimAnim, dimT)
+					paintutil.Snap(bgFadeAnim, bgT)
 					return
 				}
 				moving := false
@@ -857,16 +851,12 @@ func mountUsageInteractiveLegend(
 				}
 			})
 
-			bindGuardedClick(
-				c,
-				b,
-				&rowAlive,
-				newVersionedOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
+			mount.BindOwnerClick(b, &rowAlive, mount.TrackOwner(func() metercore.ItemKey { return entryMemo.Get().item.Key }),
 				func(_ metercore.ItemKey) bool { return true },
-				syncUnavailable,
 				func(key metercore.ItemKey) {
 					ic.Toggle(key)
 				},
+				mount.ClickOptions{Unavailable: syncUnavailable},
 			)
 
 			b.Children(func() {

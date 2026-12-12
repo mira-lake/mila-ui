@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,7 +43,7 @@ func buildButton[S ui.StringValue](label S, o Options, cfg styleInternalOpts, ra
 	sr := resolveStyleReaders(o.Style)
 	b := motionButtonBase(ui.RoleButton, sr.busyStatic)
 	styleButtonInternal(b, o.Style, cfg)
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	bindTextLabel(b, readLabel, labelDyn, initLabel)
 	renderContentInternal(b, readLabel, labelDyn, initLabel, o, radiiFn)
 	if o.Style.IconOnly {
@@ -68,7 +70,7 @@ func LoadingButton[S ui.StringValue](label S, o Options) ui.Element {
 // when requested and busy. A disabled target shows a static outline. It sets no
 // action or accessible label.
 func RenderContent[S ui.StringValue](b ui.Element, label S, o Options) {
-	readLabel, labelDyn, initLabel := stringSource(label)
+	readLabel, labelDyn, initLabel := readers.String(label)
 	renderContentInternal(b, readLabel, labelDyn, initLabel, o, nil)
 }
 
@@ -137,7 +139,7 @@ func buttonIcon(o Options) {
 		}
 		if o.IconAngleFunc != nil {
 			angleFn := o.IconAngleFunc
-			reduced := combineReduce(o.Style.ReduceMotion, o.Style.ReduceMotionFunc)
+			reduced := mount.LiveReduced(o.Style.ReduceMotion, o.Style.ReduceMotionFunc)
 			initAngle := ui.Untrack(angleFn)
 			anim := ui.NewAnimated(initAngle, ui.Animation{Duration: 200 * time.Millisecond})
 			c := ui.Current()

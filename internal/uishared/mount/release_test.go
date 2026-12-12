@@ -1,4 +1,4 @@
-package segmented
+package mount
 
 import (
 	"testing"
@@ -8,10 +8,19 @@ import (
 )
 
 func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
+	for name, key := range map[string]ui.Key{"space": ui.KeySpace, "enter": ui.KeyEnter} {
+		t.Run(name, func(t *testing.T) {
+			ui.TakeTurn(t)
+			checkRelease(t, key)
+		})
+	}
+}
+
+func checkRelease(t *testing.T, key ui.Key) {
 	ancestorDis := ui.NewSignal(false)
 	var btn ui.Element
 	var outside ui.Element
-	var guard *releaseGuard
+	var guard *ReleaseGuard
 
 	armOutsideCheck := false
 	prePostChecked := false
@@ -21,7 +30,7 @@ func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
 		ui.Column().Style(s.Padding(12), s.Gap(16)).Children(func() {
 			ui.Row().Disabled(ancestorDis).Children(func() {
 				btn = ui.ButtonBase().Label("Target").Style(s.Size(80, 28))
-				guard = attachReleaseGuard(btn, constFalse)
+				guard = GuardRelease(btn, func() bool { return false })
 			})
 			outside = ui.Box().Style(s.Size(80, 28)).OnHover(func(in bool) {
 				if !in || !armOutsideCheck {
@@ -30,7 +39,7 @@ func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
 				armOutsideCheck = false
 				prePostChecked = true
 				// Runs inside PointerUp's rehover strictly BEFORE Release's Frame drains c.Post.
-				prePostBlocked = guard.releaseFromPtr || guard.fallbackBlock || guard.consumeBlocked()
+				prePostBlocked = guard.releaseFromPtr || guard.fallbackBlock || guard.ConsumeBlocked()
 			})
 		})
 	}, 240, 140)
@@ -50,7 +59,7 @@ func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
 		t.Fatal("pre-Post rehover check did not execute")
 	}
 	if prePostBlocked {
-		t.Fatal("off-element release left releaseGuard blocked before c.Post drained")
+		t.Fatal("off-element release left ReleaseGuard blocked before c.Post drained")
 	}
 
 	ancestorDis.Set(false)
@@ -59,8 +68,8 @@ func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
 	guard.enabledRelease = false
 	btn.Focus()
 	tt.Frame()
-	tt.KeyPress(0, ui.KeySpace)
-	if guard.releaseFromPtr || guard.consumeBlocked() {
-		t.Fatal("OnKey did not synchronously clear releaseGuard before activation")
+	tt.KeyPress(0, key)
+	if guard.releaseFromPtr || guard.ConsumeBlocked() {
+		t.Fatal("OnKey did not synchronously clear ReleaseGuard before activation")
 	}
 }

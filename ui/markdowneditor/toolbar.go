@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -122,12 +123,12 @@ func (v *view) header() {
 			}
 			if o.OnSave != nil {
 				ui.Show(func() bool {
-					return !v.autoSave() && (!value(o.HideSaveWhenClean, o.HideSaveWhenCleanFunc) || v.Dirty())
+					return !v.autoSave() && (!readers.Resolve(o.HideSaveWhenClean, o.HideSaveWhenCleanFunc) || v.Dirty())
 				}, v.saveButton)
 			}
 			ui.DynamicOn(func() bool {
 				w := size.Get().Width
-				return value(o.CompactModeToggle, o.CompactModeToggleFunc) || o.Leading != nil && w > 0 && w < compactModeToggleWidth
+				return readers.Resolve(o.CompactModeToggle, o.CompactModeToggleFunc) || o.Leading != nil && w > 0 && w < compactModeToggleWidth
 			}, v.modeSwitch)
 			if o.TrailingActions != nil {
 				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(o.TrailingActions)
@@ -255,7 +256,7 @@ func (v *view) modeSwitch(compact bool) {
 	}
 	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
 		selected := ui.NewSignal(ui.Untrack(v.Mode))
-		ui.Watch(v.Mode, func(m, _ Mode) { selected.Set(m) })
+		readers.WatchSnapshot(v.Mode, func(m, _ Mode) { selected.Set(m) })
 		segmented.Segmented(selected, func() []segmented.SegmentOption {
 			return []segmented.SegmentOption{
 				{ID: string(ModeRich), Label: v.text("ModeRich")},

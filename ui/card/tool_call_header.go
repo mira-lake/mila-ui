@@ -4,6 +4,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,23 +19,23 @@ import (
 func ToolCallHeader(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 	c := ui.Current()
 	var (
-		expVersioned         ui.Reader[versionedOwner[*ui.Signal[bool]]]
+		expVersioned         ui.Reader[mount.Owner[*ui.Signal[bool]]]
 		expReader            ui.Reader[*ui.Signal[bool]]
-		actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+		actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
 	)
 	if o.ExpandedFunc != nil {
-		expVersioned = newVersionedOwner(o.ExpandedFunc)
-		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().val })
-		actionOwnerVersioned = newVersionedOwner(func() actionOwnerKey {
-			return actionOwnerKey{exp: expVersioned.Get().val}
+		expVersioned = mount.TrackOwner(o.ExpandedFunc)
+		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().Value })
+		actionOwnerVersioned = mount.TrackOwner(func() actionOwnerKey {
+			return actionOwnerKey{exp: expVersioned.Get().Value}
 		})
 	} else {
-		expVersioned = staticVersionedOwner(expanded)
+		expVersioned = mount.StaticOwner(expanded)
 		expReader = ui.NewSignal(expanded)
-		actionOwnerVersioned = staticVersionedOwner(actionOwnerKey{exp: expanded})
+		actionOwnerVersioned = mount.StaticOwner(actionOwnerKey{exp: expanded})
 	}
-	readOwnDisabled, disOptDyn := optBool(o.Disabled, o.DisabledFunc)
-	reduced := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
+	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 
 	box, _ := buildToolCallHeader(toolCallHeaderParams{
 		hasStateOwner:        false,
@@ -63,8 +66,8 @@ type toolCallHeaderParams struct {
 	standalone           bool
 	standaloneReduce     ui.Reader[bool]
 	expandedReader       ui.Reader[*ui.Signal[bool]]
-	expandedVersioned    ui.Reader[versionedOwner[*ui.Signal[bool]]]
-	actionOwnerVersioned ui.Reader[versionedOwner[actionOwnerKey]]
+	expandedVersioned    ui.Reader[mount.Owner[*ui.Signal[bool]]]
+	actionOwnerVersioned ui.Reader[mount.Owner[actionOwnerKey]]
 	canEverDisclose      bool
 	openness             ui.Reader[float32]
 	mode                 cardcore.HeadMode
@@ -97,9 +100,9 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		readMode = func() cardcore.HeadMode { return mode }
 	}
 	receipt := newToolHeaderStatus(o, p.failureText)
-	readDiffStats, _ := optDiffStats(o.DiffStats, o.DiffStatsFunc)
-	readExpandedSummary, _ := optString(o.ExpandedSummary, o.ExpandedSummaryFunc)
-	readRetry, _ := optBool(o.RetryField, o.RetryFieldFunc)
+	readDiffStats, _ := readers.Optional(o.DiffStats, o.DiffStatsFunc)
+	readExpandedSummary, _ := readers.Option(o.ExpandedSummary, o.ExpandedSummaryFunc)
+	readRetry, _ := readers.Option(o.RetryField, o.RetryFieldFunc)
 	state := p.headerState(env.tokens, receipt, actions, readMode, readExpandedSummary, readDiffStats)
 	visualBusy := ui.NewMemo(func() bool { return state.Get().VisualBusy })
 	disclose := ui.NewMemo(func() bool { return state.Get().Disclose })
@@ -108,8 +111,8 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 		p.bindDisclosure(head, &alive, env, disclose, split)
 	}
 
-	readName, _ := optString(o.Name, o.NameFunc)
-	readElapsed, _ := optString(o.Elapsed, o.ElapsedFunc)
+	readName, _ := readers.Option(o.Name, o.NameFunc)
+	readElapsed, _ := readers.Option(o.Elapsed, o.ElapsedFunc)
 	statusLabel := receipt.bindLabel(head, env.c, state, readName, readElapsed)
 	colors, paintIconInk := toolHeaderPalette(o, receipt, env.tokens, state, hovered, readRetry)
 
@@ -126,9 +129,9 @@ func buildToolCallHeader(p toolCallHeaderParams) (box, head ui.Element) {
 	styleToolHeader(head, env, state, hovered, radius)
 	mountToolHeaderActivity(head, o, p.activityOnParent, state, visualBusy, readRetry, env)
 
-	readIcon, _ := optSVG(o.Icon, o.IconFunc)
-	readNameWidth, _ := optFloat32(o.NameWidth, o.NameWidthFunc)
-	readCompactStatus, _ := optString(o.CompactStatus, o.CompactStatusFunc)
+	readIcon, _ := readers.Option(o.Icon, o.IconFunc)
+	readNameWidth, _ := readers.Option(o.NameWidth, o.NameWidthFunc)
+	readCompactStatus, _ := readers.Option(o.CompactStatus, o.CompactStatusFunc)
 	metadata := newToolHeaderMetadata(o)
 	// Size reports the pre-transform box, so visual scaling cannot change compression.
 	boxSize := box.Size()
@@ -200,9 +203,9 @@ func (p *toolCallHeaderParams) headerState(
 	readDiffStats func() (ToolCallDiffStats, bool),
 ) ui.Reader[cardcore.HeaderState] {
 	o := &p.o
-	readSummary, _ := optString(o.Summary, o.SummaryFunc)
-	readHideStatusText, _ := optBool(o.HideStatusText, o.HideStatusTextFunc)
-	readDetail, _ := optSlotFunc(o.Detail, o.DetailFunc)
+	readSummary, _ := readers.Option(o.Summary, o.SummaryFunc)
+	readHideStatusText, _ := readers.Option(o.HideStatusText, o.HideStatusTextFunc)
+	readDetail, _ := readers.SlotSource(o.Detail, o.DetailFunc)
 	expanded, openness := p.expandedReader, p.openness
 	suppressBusy, hasFilters, hasOwner := p.suppressBusy, p.hasFilters, p.hasStateOwner
 	return ui.NewMemo(func() cardcore.HeaderState {
@@ -223,14 +226,14 @@ func (p *toolCallHeaderParams) headerState(
 			HideStatusText:   readHideStatusText(),
 			HasExpanded:      exp != nil,
 			Expanded:         exp != nil && exp.Get(),
-			HasDetail:        readDetail().fn != nil,
+			HasDetail:        readDetail().Build != nil,
 			HasFilters:       hasFilters,
 			HasStateOwner:    hasOwner,
 			HasOnOpenSummary: actions.openSummary() != nil,
 			HasTrailing:      actions.trailing() != nil,
-			HasResultMark:    receipt.resultMark().fn != nil,
+			HasResultMark:    receipt.resultMark().Build != nil,
 			HasStatusIcon:    receipt.icon() != nil,
-			HasStatusColor:   resolveColor(tokens.Get(), receipt.color()).A != 0,
+			HasStatusColor:   paintutil.TokenColor(tokens.Get(), receipt.color()).A != 0,
 			HasDiffStats:     hasDS && cardcore.HasDiffStats(ds.Added, ds.Deleted),
 			Openness:         openVal,
 			Summary:          readSummary(),
@@ -337,14 +340,14 @@ func toolHeaderPalette(
 	o *ToolCallOptions, receipt *toolHeaderStatus, tokens ui.Reader[*theme.Tokens],
 	state ui.Reader[cardcore.HeaderState], hovered ui.Reader[bool], readRetry func() bool,
 ) (ui.Reader[toolHeaderColors], func(*ui.Painter, *theme.Tokens) s.Color) {
-	readIconColor, _ := optColor(o.IconColor, o.IconColorFunc)
-	readIconTone, _ := optToolIconTone(o.IconTone, o.IconToneFunc)
-	readIconTint, _ := optTint(o.IconTint, o.IconTintFunc)
-	readBusyIconAccent, _ := optBool(o.BusyIconAccent, o.BusyIconAccentFunc)
+	readIconColor, _ := readers.Option(o.IconColor, o.IconColorFunc)
+	readIconTone, _ := readers.Option(o.IconTone, o.IconToneFunc)
+	readIconTint, _ := readers.Option(o.IconTint, o.IconTintFunc)
+	readBusyIconAccent, _ := readers.Option(o.BusyIconAccent, o.BusyIconAccentFunc)
 	resolve := func(pt *ui.Painter, tok *theme.Tokens) (cardcore.HeaderPresentation, s.Color, s.Color) {
 		hs := state.Get()
-		ic := resolvePainterColor(pt, tok, readIconColor())
-		sc := resolvePainterColor(pt, tok, receipt.color())
+		ic := paintutil.PainterColor(pt, tok, readIconColor())
+		sc := paintutil.PainterColor(pt, tok, receipt.color())
 		tone, tint := readIconTone(), readIconTint()
 		if ic.A == 0 && tone != ToolIconNeutral {
 			ic = toolIconTint(*tok, tone, tint)

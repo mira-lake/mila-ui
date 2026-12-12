@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -155,7 +157,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					s.Align(s.Center),
 				)
 
-			styleFilterRow(sub.Trigger, env.tokens, constFalse, nil, itemDisabledMemo.Get, true)
+			styleFilterRow(sub.Trigger, env.tokens, readers.False, nil, itemDisabledMemo.Get, true)
 
 			sub.Trigger.Children(func() {
 				type rowSnap struct {
@@ -164,11 +166,10 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					icon     *ui.SVG
 					disabled bool
 				}
-				snapMemo := ui.NewMemo(func() rowSnap {
+				mount.Keyed(func() rowSnap {
 					l, h, ic, d, _ := readFieldInfo()
 					return rowSnap{label: l, hint: h, icon: ic, disabled: d}
-				})
-				ui.DynamicOn(snapMemo.Get, func(rs rowSnap) {
+				}, func(rs rowSnap) {
 					facetRowChildren(env.tokens, env.rtl, rs.label, rs.hint, rs.icon, true, false, rs.disabled)
 				})
 			})
@@ -297,7 +298,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 							selected bool
 							disabled bool
 						}
-						snapMemo := ui.NewMemo(func() leafSnap {
+						mount.Keyed(func() leafSnap {
 							r, ic, _ := readOpt()
 							return leafSnap{
 								label:    r.Label,
@@ -306,8 +307,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 								selected: r.Selected,
 								disabled: r.Disabled,
 							}
-						})
-						ui.DynamicOn(snapMemo.Get, func(ls leafSnap) {
+						}, func(ls leafSnap) {
 							facetRowChildren(env.tokens, env.rtl, ls.label, ls.hint, ls.icon, false, ls.selected, ls.disabled)
 						})
 					})

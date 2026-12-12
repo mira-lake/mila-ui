@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -262,7 +263,7 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 		mode, activity string
 		show, reduced  bool
 	}
-	ui.Watch(func() appearance { return appearance{mode.Get(), activity.Get(), show.Get(), reduced.Get()} }, func(v, _ appearance) {
+	readers.WatchSnapshot(func() appearance { return appearance{mode.Get(), activity.Get(), show.Get(), reduced.Get()} }, func(v, _ appearance) {
 		if v == (appearance{d.mode, d.data.Activity, d.showActivity, d.data.Reduced}) {
 			return
 		}

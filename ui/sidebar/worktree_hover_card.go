@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -60,7 +61,7 @@ func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[
 			Width:        width,
 			OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
 			WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
-			Disabled:     readFlag(o.Disabled, o.DisabledFunc),
+			Disabled:     readers.Resolve(o.Disabled, o.DisabledFunc),
 			ReduceMotion: o.ReduceMotion,
 		}
 	}, func() {

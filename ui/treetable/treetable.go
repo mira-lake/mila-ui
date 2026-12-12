@@ -10,6 +10,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/treetablecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -184,7 +187,7 @@ func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int
 		})
 		return host
 	}
-	readBorderless, _, _ := boolOverride(o.Borderless, o.BorderlessFunc)
+	readBorderless, _, _ := readers.InitialBool(o.Borderless, o.BorderlessFunc)
 	readState := func() *State {
 		if o.StateFunc != nil {
 			return o.StateFunc()
@@ -214,7 +217,7 @@ func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int
 		}, nil)
 	}
 	host.Children(func() {
-		ui.DynamicOn(func() mountKey {
+		mount.Keyed(func() mountKey {
 			active := readState()
 			if colsMemo != nil {
 				_ = colsMemo.Get()
@@ -245,12 +248,12 @@ func TreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int
 
 func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, col int), o Options, outerProbe *disabledProbe) ui.Element {
 	c := ui.Current()
-	readDisabled, disabledDyn, initDisabled := boolOverride(o.Disabled, o.DisabledFunc)
-	readSelectable, selectableDyn, initSelectable := boolOverride(o.Selectable, o.SelectableFunc)
-	readReduce, reduceDyn, initReduce := boolOverride(o.ReduceMotion, o.ReduceMotionFunc)
+	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readSelectable, selectableDyn, initSelectable := readers.InitialBool(o.Selectable, o.SelectableFunc)
+	readReduce, reduceDyn, initReduce := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
 	readExpandMode := resolveExpandMode(o)
 	readOnLoad := resolveOnLoad(o)
-	reducedReader := combineReduce(o.ReduceMotion, o.ReduceMotionFunc)
+	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
 	activeReader := c.WindowActive()
 	hiddenReader := c.WindowHidden()
 
@@ -466,14 +469,13 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 					} else if initSelectable {
 						ui.Box().Style(s.Width(treeCheckboxWidth), s.NoShrink(true))
 					}
-					statusMemo := ui.NewMemo(func() treetablecore.LoadState {
+					mount.Keyed(func() treetablecore.LoadState {
 						structSig.Get()
 						if node := st.tree.Node(rowID); node != nil {
 							return node.Status
 						}
 						return treetablecore.LoadReady
-					})
-					ui.DynamicOn(statusMemo.Get, func(status treetablecore.LoadState) {
+					}, func(status treetablecore.LoadState) {
 						switch status {
 						case treetablecore.LoadLoading:
 							tagOpts := tagpkg.Options{
@@ -668,7 +670,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 		probe = attachDisabledProbe(tbl.Element, true, isOwnDisabled, nil)
 		tokens = probe.Tokens()
 	}
-	rtlReader = watchElementRTL(c, tbl.Element)
+	rtlReader = mount.WatchRTL(c, tbl.Element)
 
 	if disabledDyn {
 		tbl.Element.Disabled(func() bool { return readDisabled() || isClosed() })
@@ -771,7 +773,7 @@ func buildTreeTable(st *State, columns []ui.TableColumn, cell func(id string, co
 		sort:      initSort,
 	}
 	firstSync := true
-	ui.Watch(func() visibleInputs {
+	readers.WatchSnapshot(func() visibleInputs {
 		return visibleInputs{
 			structVer: structSig.Get(),
 			openVer:   openSig.Get(),
@@ -938,8 +940,8 @@ func attachGuides(body ui.Element, key treeTableKey, tokens ui.Reader[*theme.Tok
 		if depth == 0 {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
-		color := resolveColor(p.Theme(), tok.Border.Hairline)
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		color := paintutil.Color(p.Theme(), tok.Border.Hairline)
 		arrowW := nativeThemeSpace(tok, 4)
 		rtl := rtlReader != nil && rtlReader.Peek()
 		left := r.X - theme.SpaceInline - arrowW/2 - float32(depth)*treeIndentDIP
@@ -1017,7 +1019,7 @@ func mountDisclosureChevron(
 		rtl      bool
 	}
 	first := true
-	ui.Watch(func() chevronState {
+	readers.WatchSnapshot(func() chevronState {
 		openSig.Get()
 		return chevronState{
 			open:     st.isExpandedPeek(rowID),
@@ -1059,7 +1061,7 @@ func mountDisclosureChevron(
 		if !st.tree.Branch(rowID) {
 			return
 		}
-		tok := resolvePaintTokens(tokens.Peek(), p.Theme())
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
 		ink := tok.Text.Muted
 		if st.currentKeyPeek() == key {
 			ink = tok.Selection.Text
@@ -1067,7 +1069,7 @@ func mountDisclosureChevron(
 		if n.Disabled || p.Disabled() {
 			ink = tok.Disabled.Icon
 		}
-		ink = resolveColor(p.Theme(), ink)
+		ink = paintutil.Color(p.Theme(), ink)
 		rtl := rtlReader != nil && rtlReader.Peek()
 		p.StrokePath(disclosureChevronPath(r, turn.Peek(), rtl), 1.5, ink)
 	})

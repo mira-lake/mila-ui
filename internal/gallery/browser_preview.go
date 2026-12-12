@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
@@ -136,7 +137,7 @@ func (s *State) mountedCodeStyle(name *ui.Signal[string], inherit bool) codebloc
 	if s.window == nil {
 		return s.codeStyle
 	}
-	ui.Watch(func() codeblock.CodeStyle { return s.liveSettings().CodeStyle }, func(next, _ codeblock.CodeStyle) {
+	readers.WatchSnapshot(func() codeblock.CodeStyle { return s.liveSettings().CodeStyle }, func(next, _ codeblock.CodeStyle) {
 		if next == codeblock.CodeStyleAuto {
 			next = codeblock.CodeStyleMila
 		}

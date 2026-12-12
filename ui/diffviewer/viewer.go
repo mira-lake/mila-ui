@@ -5,6 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -93,20 +95,20 @@ type viewer struct {
 	release        func()
 }
 
-func (v *viewer) controls() bool   { return value(v.o.Controls, v.o.ControlsFunc) }
-func (v *viewer) hideStatus() bool { return value(v.o.HideStatus, v.o.HideStatusFunc) }
-func (v *viewer) reduced() bool    { return value(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
+func (v *viewer) controls() bool   { return readers.Resolve(v.o.Controls, v.o.ControlsFunc) }
+func (v *viewer) hideStatus() bool { return readers.Resolve(v.o.HideStatus, v.o.HideStatusFunc) }
+func (v *viewer) reduced() bool    { return readers.Resolve(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
 func (v *viewer) height() float32 {
-	return diffviewercore.ResolveViewerHeight(value(v.o.Height, v.o.HeightFunc))
+	return diffviewercore.ResolveViewerHeight(readers.Resolve(v.o.Height, v.o.HeightFunc))
 }
 
 func (v *viewer) snapshot() viewConfig {
 	v.changes.Get()
 	d, o := v.d, v.o
-	rev := value(0, o.RevisionFunc)
+	rev := readers.Resolve(0, o.RevisionFunc)
 	return viewConfig{
-		panes: panes{d.Old, d.New, value(d.Layout, o.LayoutFunc)}, revision: rev,
-		editable: value(d.Editable, o.EditableFunc), wrap: d.Wrap, noNumbers: d.NoLineNumbers,
+		panes: panes{d.Old, d.New, readers.Resolve(d.Layout, o.LayoutFunc)}, revision: rev,
+		editable: readers.Resolve(d.Editable, o.EditableFunc), wrap: d.Wrap, noNumbers: d.NoLineNumbers,
 		expanded: d.ExpandUnchanged, fit: d.FitContent, noBackground: d.NoBackground, indicators: d.Indicators,
 	}
 }
@@ -190,7 +192,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	v.panels.init()
 	v.inherited = ui.NewSignal(false)
 	v.disabled = disabledProbe(v.root, func(dis bool) { v.inherited.Set(dis) })
-	ui.Watch(v.snapshot, func(n, _ viewConfig) {
+	readers.WatchSnapshot(v.snapshot, func(n, _ viewConfig) {
 		// A preview knows exactly which native fields it copied. Keep
 		// the new revision for input ownership even when only a renderer
 		// changed and the native parts need no new layout.
@@ -205,13 +207,13 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	v.root.Children(func() {
 		theme.WithAppearance(func() *theme.Appearance { return &v.app.Get().face }, func() {
 			frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), theme.Style(func(tok *theme.Tokens) s.Attr {
-				if value(o.Frameless, o.FramelessFunc) {
+				if readers.Resolve(o.Frameless, o.FramelessFunc) {
 					return s.Attr{}
 				}
 				return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Card))
-			})).Disabled(func() bool { return hidden.Get() || value(o.Disabled, o.DisabledFunc) })
+			})).Disabled(func() bool { return hidden.Get() || readers.Resolve(o.Disabled, o.DisabledFunc) })
 			frame.Children(func() {
-				ui.Show(func() bool { return !value(o.HideHeader, o.HideHeaderFunc) }, v.header)
+				ui.Show(func() bool { return !readers.Resolve(o.HideHeader, o.HideHeaderFunc) }, v.header)
 				// Mount the native comparison before the toolbar reads its stats.
 				tools := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 				v.install()
@@ -232,7 +234,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					}
 				})
 				v.stage.Children(func() {
-					ui.DynamicOn(func() panes { return v.config.Get().panes }, func(_ panes) {
+					mount.Keyed(func() panes { return v.config.Get().panes }, func(_ panes) {
 						input := ui.Untrack(func() ui.Element { return editor.DiffView(d) }).Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
 							if v.config.Get().fit {
 								return s.Attr{}
