@@ -1,0 +1,172 @@
+package card_test
+
+import (
+	"testing"
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/icons"
+)
+
+func TestToolCallHeaderMetadataReservesMeasuredWidth(t *testing.T) {
+	width := ui.NewSignal[float32](16)
+	open := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(420)).Children(func() {
+			card.ToolCallHeader(open, card.ToolCallOptions{
+				Name: "Permission", Summary: "Run command", Icon: icons.Shield(),
+				Status: "Approval needed", CompactStatus: "Approve", Elapsed: "0.7 s",
+				// Keep the default dot's full status label out of text lookups.
+				StatusIcon: icons.Shield(),
+				HeaderMetadata: func() {
+					ui.Box().Style(s.Width(width.Get), s.Height(14))
+				},
+			})
+		})
+	}, testkit.WithSize(580, 100), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	for _, step := range []struct {
+		width          float32
+		status, absent string
+	}{
+		{16, "Approval needed", "Approve"},
+		{178, "Approve", "Approval needed"},
+		{16, "Approval needed", "Approve"},
+	} {
+		width.Set(step.width)
+		tt.Frame()
+		tt.Frame()
+		status, hasStatus := tt.Find(step.status)
+		elapsed, hasElapsed := tt.Find("0.7 s")
+		if !hasStatus || status.Empty() || !hasElapsed || elapsed.Empty() || tt.HasExactText(step.absent) {
+			t.Fatalf("metadata width %g: want %q and elapsed time, got %v", step.width, step.status, tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run command Approval needed 0.7 s"); !ok {
+			t.Fatalf("metadata width %g: lost full disclosure label", step.width)
+		}
+	}
+}
+
+func TestToolCallDisclosureCompactTooltips(t *testing.T) {
+	for _, tc := range []struct {
+		tip, compact string
+		width        float32
+	}{
+		{"Approval needed", "Approve", 260},
+		{"Permission", "", 240},
+	} {
+		t.Run(tc.tip, func(t *testing.T) {
+			open := ui.NewSignal(false)
+			changes := 0
+			h := testkit.New(t, func() {
+				ui.Watch(open.Get, func(now, prev bool) {
+					if now != prev {
+						changes++
+					}
+				})
+				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8)).Children(func() {
+					card.ToolCall(open, card.ToolCallOptions{
+						Style: card.ToolCallOutlined,
+						Name:  "Permission", NameWidth: 96, Icon: icons.Shield(),
+						Summary: "Run a 6-line command", Status: "Approval needed",
+						CompactStatus: tc.compact, Elapsed: "0.7 s", Attention: true,
+						Detail: func() { ui.Text("Details") },
+					})
+				})
+			}, testkit.WithSize(tc.width, 120), testkit.WithReduceMotion(true))
+			tt := h.Tester
+			tt.Frame()
+			row, ok := tt.AccessByRole(ui.RoleDisclosure, "Permission Run a 6-line command Approval needed 0.7 s")
+			elapsed, hasElapsed := tt.Find("0.7 s")
+			if !ok || !hasElapsed {
+				t.Fatalf("missing disclosure or elapsed time: %v", tt.Texts())
+			}
+			// When the name disappears, the leading icon carries its tooltip.
+			pt := ui.Point{X: row.Bounds.X + 14, Y: row.Bounds.Center().Y}
+			if tc.compact != "" {
+				pill, ok := tt.Find(tc.compact)
+				if !ok {
+					t.Fatalf("missing compact pill: %v", tt.Texts())
+				}
+				pt = pill.Center()
+			} else if tt.HasExactText("Permission") {
+				t.Fatal("expected icon-only title")
+			}
+			tt.MoveTo(elapsed.Center())
+			tt.Advance(time.Second)
+			if _, ok := tt.AccessByRole(ui.RoleTooltip, ""); ok {
+				t.Fatal("tooltip extended to elapsed time")
+			}
+			tt.MoveTo(pt)
+			tt.Advance(time.Second)
+			// The built-in tooltip renders its text in a child of the tooltip layer.
+			tip, shown := tt.AccessByRole(ui.RoleTooltip, "")
+			label, found := tt.Find(tc.tip)
+			if !shown || tip.Offscreen || !found || label.Empty() || !tip.Bounds.Contains(label.Center()) {
+				t.Fatalf("missing %q tooltip at %v: %v", tc.tip, pt, tt.Texts())
+			}
+			tt.ClickAt(pt)
+			if changes != 1 || !open.Peek() || !tt.HasExactText("Details") {
+				t.Fatalf("click on tooltip target: changes=%d open=%t texts=%v", changes, open.Peek(), tt.Texts())
+			}
+		})
+	}
+}
+
+func TestToolCallHeaderCopyOnReusedRow(t *testing.T) {
+	open := ui.NewSignal(false)
+	owner := ui.NewSignal(open)
+	source := ui.NewSignal("first")
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill)).Children(func() {
+			card.ToolCallHeader(nil, card.ToolCallOptions{
+				ExpandedFunc: owner.Get,
+				Name:         "Read", Summary: "main.go", Status: "Done",
+				TrailingActionFunc: func() *card.ToolCallAction {
+					text := source.Get()
+					if text == "" {
+						return nil
+					}
+					return &card.ToolCallAction{
+						Label: "Copy", Icon: icons.Copy(),
+						OnClick: func() { ui.Current().WriteClipboard(text) },
+					}
+				},
+			})
+		})
+	}, testkit.WithSize(420, 100), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	copyButton, ok := tt.AccessByRole(ui.RoleButton, "Copy")
+	if !ok {
+		t.Fatal("missing copy button")
+	}
+	pt := rectCenter(copyButton.Bounds)
+	tt.SetClipboard("unchanged")
+	tt.Press(pt, 0)
+	owner.Notify() // The host reissued the same disclosure signal for a new invocation.
+	source.Set("second")
+	tt.Release(pt)
+	if got := tt.Clipboard(); got != "unchanged" || open.Peek() {
+		t.Fatalf("press crossed invocations: clipboard=%q open=%t", got, open.Peek())
+	}
+
+	tt.Press(pt, 0)
+	source.Set("")
+	tt.Frame()
+	source.Set("third")
+	tt.Frame()
+	tt.Release(pt)
+	if got := tt.Clipboard(); got != "unchanged" || open.Peek() {
+		t.Fatalf("press survived action removal: clipboard=%q open=%t", got, open.Peek())
+	}
+
+	tt.Press(pt, 0)
+	source.Set("latest")
+	tt.Release(pt)
+	if got := tt.Clipboard(); got != "latest" || open.Peek() {
+		t.Fatalf("copy after remount: clipboard=%q open=%t", got, open.Peek())
+	}
+}

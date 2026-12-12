@@ -1,0 +1,269 @@
+package card
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/cardcore"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
+)
+
+// Only animations owned by this header are snapped on disable. A group
+// drives its own chevron through the panel's shared openness channel.
+type toolHeaderMotion struct {
+	alive           *bool
+	chevron, reveal *ui.Animated
+	handoff         *toolCallStatusHandoff
+	summary, status *motion.TextSwapController
+	watcher         *syncDisableWatcher
+}
+
+func newToolHeaderMotion(alive *bool, disabled func() bool) *toolHeaderMotion {
+	m := &toolHeaderMotion{alive: alive}
+	m.watcher = newSyncDisableWatcher(alive, m.active, disabled, m.settle)
+	return m
+}
+
+func (m *toolHeaderMotion) active() bool {
+	return m.handoff.isActive() || m.status.Active().Peek() ||
+		(m.summary != nil && m.summary.Active().Peek()) ||
+		(m.chevron != nil && !ui.Untrack(m.chevron.Settled)) ||
+		(m.reveal != nil && !ui.Untrack(m.reveal.Settled))
+}
+
+func (m *toolHeaderMotion) settle() {
+	m.handoff.cancelOnDisabled()
+	if m.chevron != nil {
+		snapAnimated(m.chevron, m.chevron.Target())
+	}
+	if m.reveal != nil {
+		snapAnimated(m.reveal, m.reveal.Target())
+	}
+}
+
+func (m *toolHeaderMotion) move(x *ui.Animated, target float32, jump bool, spec ui.Animation) {
+	if jump {
+		snapAnimated(x, target)
+	} else if x.Target() != target || (ui.Untrack(x.Settled) && x.Peek() != target) {
+		x.Animate(target, spec)
+		m.watcher.Start()
+	}
+}
+
+func (m *toolHeaderMotion) bindChevron(
+	env toolCallActivityEnv, expanded ui.Reader[*ui.Signal[bool]], openness ui.Reader[float32],
+) ui.Reader[float32] {
+	if openness != nil {
+		return openness
+	}
+	var chevronState cardcore.ChevronMotionState
+	initOpen := float32(0)
+	if exp := ui.Untrack(expanded.Get); exp != nil && exp.Peek() {
+		initOpen = 1
+	}
+	m.chevron = ui.NewAnimated(initOpen, toolCallChevronMotion)
+	ui.OnCleanup(m.chevron.Stop)
+	type chevIn struct {
+		expanded bool
+		instant  bool
+	}
+	ui.Watch(func() chevIn {
+		exp := expanded.Get()
+		return chevIn{
+			expanded: exp != nil && exp.Get(),
+			instant:  env.paused(),
+		}
+	}, func(in, _ chevIn) {
+		if !*m.alive {
+			return
+		}
+		target, jump := chevronState.Step(in.expanded, in.instant || env.syncDisabled())
+		m.move(m.chevron, target, jump, toolCallChevronMotion)
+	})
+	return m.chevron
+}
+
+func (m *toolHeaderMotion) bindReveal(
+	env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState],
+	head ui.Element, rowHovered, trailingActive ui.Reader[bool],
+) {
+	m.reveal = ui.NewAnimated(0, toolCallHoverMotion)
+	ui.OnCleanup(m.reveal.Stop)
+	var revealState cardcore.TrailingRevealState
+	type revealIn struct {
+		hasTrailing bool
+		wantReveal  bool
+		instant     bool
+		reduced     bool
+	}
+	ui.Watch(func() revealIn {
+		hs := hsMemo.Get()
+		dis := env.ownDisabled.Get()
+		headFocusVis := head.Valid() && head.FocusVisible()
+		want := hs.HasTrailing && !dis && (rowHovered.Get() || headFocusVis || trailingActive.Get())
+		return revealIn{
+			hasTrailing: hs.HasTrailing,
+			wantReveal:  want,
+			instant:     env.paused(),
+			reduced:     env.reduced.Get(),
+		}
+	}, func(in, _ revealIn) {
+		if !*m.alive {
+			return
+		}
+		if !in.hasTrailing {
+			snapAnimated(m.reveal, 0)
+			return
+		}
+		target, jump := revealState.Step(in.wantReveal, in.instant || env.syncDisabled(), in.reduced)
+		m.move(m.reveal, target, jump, toolCallHoverMotion)
+	})
+}
+
+// Register before the text swaps so the completion and reclassification
+// flags reach both readers in the same flush.
+func (m *toolHeaderMotion) bindHandoff(
+	env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState], st *toolHeaderStatus,
+	colorsMemo ui.Reader[toolHeaderColors], readExpandedSummary func() string,
+) {
+	m.handoff = newToolCallStatusHandoff(env.c)
+	type handoffWatchIn struct {
+		actuallyBusy    bool
+		visualBusy      bool
+		outcome         cardcore.Outcome
+		hasResultMark   bool
+		instant         bool
+		busyInk         s.Color
+		expandedView    bool
+		expandedSummary string
+	}
+	ui.Watch(func() handoffWatchIn {
+		hs := hsMemo.Get()
+		busy := st.busy()
+		return handoffWatchIn{
+			actuallyBusy:    busy,
+			visualBusy:      hs.VisualBusy,
+			outcome:         classifyToolCallOutcome(busy, st.attention(), st.softAttention(), st.failed(), st.succeeded(), st.icon(), st.failure()),
+			hasResultMark:   st.resultMark().fn != nil,
+			instant:         env.paused(),
+			busyInk:         colorsMemo.Get().busyInk,
+			expandedView:    hs.ExpandedView,
+			expandedSummary: readExpandedSummary(),
+		}
+	}, func(in, _ handoffWatchIn) {
+		if !*m.alive {
+			return
+		}
+		m.handoff.step(
+			env.c.Now(),
+			in.actuallyBusy,
+			in.visualBusy,
+			in.outcome,
+			in.hasResultMark,
+			in.instant || env.syncDisabled(),
+			in.busyInk,
+			in.expandedView,
+			in.expandedSummary,
+		)
+		if m.handoff.isActive() {
+			m.watcher.Start()
+		}
+	})
+}
+
+func (m *toolHeaderMotion) bindText(
+	box ui.Element, env toolCallActivityEnv, hsMemo ui.Reader[cardcore.HeaderState],
+	colorsMemo ui.Reader[toolHeaderColors], displayStatusMemo ui.Reader[string], singleCall bool,
+) {
+	handoff := m.handoff
+	if singleCall {
+		m.summary = motion.NewTextSwap(box, func() string { return hsMemo.Get().Summary }, motion.TextSwapStepOptions{
+			ColorFunc: func() s.Color {
+				if hsMemo.Get().InteractiveSummary {
+					return env.tokens.Get().Action.InlineText
+				}
+				return colorsMemo.Get().summaryInk
+			},
+			Visible:          func() bool { return hsMemo.Get().Summary != "" },
+			Suppress:         func() bool { return !handoff.summaryAllowSig.Get() },
+			Cancel:           handoff.summaryCancel.Get,
+			ReduceMotionFunc: env.reduced.Get,
+		})
+		m.summary.WatchDisabled(box)
+	}
+
+	m.status = motion.NewTextSwap(box, displayStatusMemo.Get, motion.TextSwapStepOptions{
+		ColorFunc:                func() s.Color { return colorsMemo.Get().tone.Text },
+		Visible:                  func() bool { return hsMemo.Get().ShowStatusPill },
+		Suppress:                 func() bool { return !handoff.statusAllowSig.Get() },
+		AllowEnterFromHiddenFunc: handoff.statusAllowSig.Get,
+		Cancel:                   handoff.statusCancel.Get,
+		ReduceMotionFunc:         env.reduced.Get,
+	})
+	m.status.WatchDisabled(box)
+	ui.Watch(func() bool {
+		return m.status.Active().Get() || (m.summary != nil && m.summary.Active().Get())
+	}, func(rolling, _ bool) {
+		if *m.alive && rolling {
+			m.watcher.Start()
+		}
+	})
+}
+
+func mountToolHeaderActivity(
+	head ui.Element, o *ToolCallOptions, activityOnParent bool, hsMemo ui.Reader[cardcore.HeaderState],
+	visualBusyMemo ui.Reader[bool], readRetryField func() bool, env toolCallActivityEnv,
+) {
+	readActivityMarkerOnly, _ := optBool(o.ActivityMarkerOnly, o.ActivityMarkerOnlyFunc)
+	readCompactionField, compactionDyn := optBool(o.CompactionField, o.CompactionFieldFunc)
+	readRecapBeam, _ := optBool(o.RecapBeam, o.RecapBeamFunc)
+	retryDyn := o.RetryFieldFunc != nil
+	fieldReduced := ui.NewMemo(func() bool {
+		r := env.reduced.Get()
+		d := env.ownDisabled.Get()
+		return r || d
+	})
+	if o.RecapBeam || o.RecapBeamFunc != nil {
+		recapActive := ui.NewMemo(func() bool {
+			return readRecapBeam() && visualBusyMemo.Get()
+		})
+		mountToolCallRecapBeam(head, recapActive, env)
+	}
+	fieldLayer := func() ui.Element {
+		return ui.Box().Style(
+			s.Position(s.Absolute), s.Insets(0), s.ZIndex(-1),
+		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
+	}
+	if o.RetryField || retryDyn {
+		retryActive := ui.NewMemo(func() bool {
+			return !readRecapBeam() && readRetryField() && visualBusyMemo.Get()
+		})
+		head.Children(func() {
+			ui.Show(retryActive.Get, func() {
+				button.RetryFieldWithMotion(fieldLayer(), fieldReduced.Get)
+			})
+		})
+	}
+	if o.CompactionField || compactionDyn {
+		if !compactionDyn && !retryDyn && o.CompactionField && !o.RetryField && !o.RecapBeam && o.RecapBeamFunc == nil {
+			button.SummaryFieldWithMotion(head, visualBusyMemo.Get, fieldReduced.Get)
+		} else {
+			compActive := ui.NewMemo(func() bool {
+				return !readRecapBeam() && readCompactionField() && !readRetryField()
+			})
+			head.Children(func() {
+				ui.Show(compActive.Get, func() {
+					button.SummaryFieldWithMotion(fieldLayer(), visualBusyMemo.Get, fieldReduced.Get)
+				})
+			})
+		}
+	}
+	if !activityOnParent {
+		expandedOutlineActive := ui.NewMemo(func() bool {
+			hs := hsMemo.Get()
+			return !readRecapBeam() && !readRetryField() && !readCompactionField() &&
+				hs.VisualBusy && hs.ShowingDetail && !readActivityMarkerOnly()
+		})
+		mountToolCallActivityOutline(head, expandedOutlineActive, true, env)
+	}
+}

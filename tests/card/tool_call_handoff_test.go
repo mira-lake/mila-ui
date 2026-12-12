@@ -344,6 +344,8 @@ func TestToolCallStatusHandoffAndSummaryRoll(t *testing.T) {
 }
 
 func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
+	// Isolate receipt timing from the leading icon's own settle animation.
+	staticIcon := icons.SquareTerminal()
 	t.Run("clearing Busy before receipt arrives waits for real outcome without consuming transition", func(t *testing.T) {
 		busy := ui.NewSignal(true)
 		failed := ui.NewSignal(false)
@@ -355,7 +357,7 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 					Style:              card.ToolCallOutlined,
 					Name:               "Command",
 					NameWidth:          76,
-					Icon:               icons.Terminal(),
+					Icon:               staticIcon,
 					SummaryFunc:        summary.Get,
 					StatusFunc:         status.Get,
 					BusyFunc:           busy.Get,
@@ -406,7 +408,7 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 				card.ToolCall(nil, card.ToolCallOptions{
 					Style:              card.ToolCallOutlined,
 					Name:               "Command",
-					Icon:               icons.Terminal(),
+					Icon:               staticIcon,
 					Summary:            "rm -rf dist",
 					StatusFunc:         status.Get,
 					BusyFunc:           busy.Get,
@@ -451,7 +453,7 @@ func TestToolCallReceiptIntegrityAndReclassification(t *testing.T) {
 							Style:              card.ToolCallOutlined,
 							Name:               "Command",
 							NameWidth:          76,
-							Icon:               icons.Terminal(),
+							Icon:               staticIcon,
 							SummaryFunc:        summary.Get,
 							HideStatusText:     true,
 							BusyFunc:           busy.Get,
@@ -1120,7 +1122,7 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		}
 	})
 
-	t.Run("offscreen header of scrolled open ToolCall schedules zero rebuilds on completion", func(t *testing.T) {
+	checkOffscreenCompletion := func(t *testing.T, screenReader bool) {
 		open := ui.NewSignal(true)
 		busy := ui.NewSignal(true)
 		succeeded := ui.NewSignal(false)
@@ -1147,12 +1149,21 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 			})
 		}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceDark))
 		tt := h.Tester
+		if screenReader {
+			tt.UseScreenReader()
+		}
 
 		tt.Frame()
 		busy.Set(false)
 		succeeded.Set(true)
 		summary.Set("Completed offscreen")
 		tt.Frame()
+		if screenReader {
+			header, ok := tt.AccessByRole(ui.RoleDisclosure, "Command Completed offscreen")
+			if !ok || !header.Offscreen {
+				t.Fatalf("missing updated offscreen disclosure: %v", tt.AccessAll())
+			}
+		}
 		if tt.FrameRequested() || tt.Timers() != 0 {
 			t.Fatalf("completion with offscreen header (body still in view) scheduled work: req=%v timers=%d", tt.FrameRequested(), tt.Timers())
 		}
@@ -1162,5 +1173,11 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 		if after.Made != before.Made || after.Measured != before.Measured || tt.Timers() != 0 {
 			t.Fatalf("completion with offscreen header did work over 250ms: Made=%d Measured=%d timers=%d", after.Made-before.Made, after.Measured-before.Measured, tt.Timers())
 		}
+	}
+	t.Run("offscreen header of scrolled open ToolCall schedules zero rebuilds on completion", func(t *testing.T) {
+		checkOffscreenCompletion(t, false)
+	})
+	t.Run("offscreen header stays idle when a screen reader reads the completed call", func(t *testing.T) {
+		checkOffscreenCompletion(t, true)
 	})
 }

@@ -9,12 +9,13 @@ import (
 )
 
 func resolveAvailableWidth(c *ui.Context, elSize ui.Reader[ui.Size]) float32 {
-	var elW float32
 	if elSize != nil {
-		elW = elSize.Get().Width
+		if width := elSize.Get().Width; cardcore.IsValidWidth(width) {
+			return width
+		}
 	}
-	winW := c.Size().Get().Width
-	return cardcore.ResolveAvailableWidth(elW, winW)
+	// Subscribe to the window only until the row has a usable measurement.
+	return cardcore.ResolveAvailableWidth(0, c.Size().Get().Width)
 }
 
 func makeRowPlanMemo(
