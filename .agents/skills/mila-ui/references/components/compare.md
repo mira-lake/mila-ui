@@ -11,27 +11,28 @@ Horizontal before/after viewport comparison slider (`Compare`) and programmatic 
 - Use `compare.Compare` when users interactively drag, click, or arrow-key a divider between aligned `before` (`position = 1`) and `after` (`position = 0`) viewports.
 - Use `compare.Wipe` for one-click programmatic transitions between `compare.Before` and `compare.After` without a drag handle, keeping the inactive pane hidden (`Invisible`) at rest while preserving local subtree state.
 - Do not use for line-by-line code or prose diffs; use `ui/diffviewer` ([diff-viewer.md](diff-viewer.md)) or `ui/textdiff`.
-- Do not expect `compare.Compare` or `compare.Wipe` to infer container dimensions; always size the returned root element explicitly (`Height`, `Size`, `Fill`, or `Grow`).
+- Do not expect `compare.Compare` or `compare.Wipe` to infer container dimensions; always size the returned root element explicitly (`s.Height`, `s.Size`, `s.Fill`, or `s.Grow`).
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/compare`.
-- Primary calls: `compare.Compare(c, position, o, before, after)` and `compare.Wipe(c, active, o, before, after)`.
-- Configuration types & enums: `compare.Options`, `compare.WipeOptions`, `compare.Interaction` (`compare.SurfaceDrag`, `compare.HandleOnly`), `compare.EdgeBehavior` (`compare.EdgePeek`, `compare.EdgeHide`), and `compare.Pane` (`compare.Before`, `compare.After`).
+- Primary calls: `compare.Compare(position, o, before, after)` (`position` is `*ui.Signal[float64]`, or `nil` for local fallback) and `compare.Wipe(active, o, before, after)` (`active` accepts `compare.PaneSource`: `compare.Pane`, `func() compare.Pane`, `*ui.Signal[compare.Pane]`, `*ui.Memo[compare.Pane]`, or `*ui.Async[compare.Pane]`).
+- Configuration types & enums: `compare.Options` (with reactive `*Func` overrides `LabelFunc`, `BeforeLabelFunc`, `AfterLabelFunc`, `InteractionFunc`, `EdgeFunc`, `RadiusFunc`, `StepFunc`, `DisableFlickFunc`, `DisabledFunc`, `ReduceMotionFunc`, `PositionFunc`), `compare.WipeOptions` (with `RadiusFunc`, `DurationFunc`, `ReduceMotionFunc`), `compare.Interaction` (`compare.SurfaceDrag`, `compare.HandleOnly`), `compare.EdgeBehavior` (`compare.EdgePeek`, `compare.EdgeHide`), and `compare.Pane` (`compare.Before`, `compare.After`).
 - Forms: `Compare-01..03` (comparison slider, interactive dual viewport with `HandleOnly`, programmatic `Wipe` curtain transition).
 
 ## State, Identity & Host Ownership
 
-- Key `compare.Compare` and `compare.Wipe` with `c.Key(...)` when siblings can reorder or unmount.
-- Caller optionally retains `*float64` in `[0, 1]` (`0` reveals only `after`, `1` reveals only `before`); passing `nil` falls back to local state initialized at `0.5` and still fires `Options.OnChange` and `Options.OnCommit`.
-- No public `Close()` method exists on `ui/compare`.
-- Both `before` and `after` closures build synchronously every frame inside full-size layers so child scroll and local state survive; keep those closures free of side effects.
+- Keep `compare.Compare` and `compare.Wipe` mounted across position or pane changes (key dynamic lists with `ui.For` or `.Key(...)` on sibling containers).
+- Caller optionally retains `*ui.Signal[float64]` in `[0, 1]` (`0` reveals only `after`, `1` reveals only `before`); passing `nil` falls back to local state initialized at `0.5` and still fires `Options.OnChange()` and `Options.OnCommit()`.
+- No public `Close()` method exists on `ui/compare`; active springs and animations clean up automatically on unmount (`ui.OnCleanup`).
+- Both `before` and `after` builders may be `nil`; each runs once on mount inside an absolutely positioned full-size layer, so bind live content to signals to preserve scroll offsets and local state across drags and wipes.
 
 ## Key Contracts & Pitfalls
 
 - Choose `compare.HandleOnly` in `Options.Interaction` whenever controls inside `before` and `after` must remain clickable, scrollable, and focusable; the default `compare.SurfaceDrag` lets drags/clicks anywhere on the viewport move the divider and blocks child input.
 - `Options.Edge` defaults to `compare.EdgePeek` (leaving a centered edge grab tab at `0` and `1`); `compare.EdgeHide` fades the divider out at edges and passes input through in `compare.HandleOnly` mode.
-- External writes to `*position` supersede any active drag and glide smoothly, whereas rebinding to a different `*float64` pointer jumps immediately; `NaN` renders as `0.5` without mutating `*position`.
+- External `Set(...)` writes supersede any active drag and glide smoothly, whereas `Options.PositionFunc` returning a different `*ui.Signal[float64]` cancels in-flight drags and jumps immediately without gliding; `NaN` renders as `0.5` without mutating the signal.
+- `Options.OnChange` and `Options.OnCommit` take no parameters (`func()`) and run after the signal has been written; `Disabled`, disabled ancestors, hidden routes, and hidden windows interrupt active drags cleanly, and `ReduceMotion` settles immediately.
 - Because `Compare` and `Wipe` position both layers absolutely, omitting `Height`/`Size`/`Fill`/`Grow` collapses the container to zero height.
 
 ## Related & Next Hop

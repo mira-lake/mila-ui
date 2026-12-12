@@ -17,24 +17,24 @@ Native Markdown reader and streaming prose renderer built on MyGo `ui/markdown`,
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/markdown`.
-- Reader & rails: `markdown.MarkdownReader(c, &state, source, o)`, `markdown.FocusRail(c, &railState, railOpts, content)`, `markdown.RawBlock(c, source, scroll, height)`, `markdown.ReadingMarkdown(c)`.
+- Import `github.com/mira-lake/mila-ui/ui/markdown` (and `github.com/egoist/mygo/ui` for `ui.StringValue`, `ui.Signal`, and `ui.Element`).
+- Reader & rails: `markdown.MarkdownReader(&state, source, o)` (`[S ui.StringValue]`, accepting static `string` or reactive `*ui.Signal[string]`/`func() string`), `markdown.FocusRail(&railState, railOpts, content)` (`content func(sc *FocusRailScope)`), `markdown.RawBlock(source, scroll, height)`, `markdown.ReadingMarkdown()`.
 - Capability & formatting helpers: `markdown.FindAvailable()`, `markdown.HeadingTrackingAvailable()`, `markdown.FormatJSON(source)`.
-- Media preview: `markdown.MediaCard(c, item)`, `markdown.ImagePreviewSurface(c, &preview, actions...)` with `markdown.ImagePreview`, `markdown.MediaItem`, `markdown.MediaRef`, `markdown.MediaRequest`, `markdown.MediaAvailability`.
-- Config & state types: `markdown.State`, `markdown.MarkdownReaderOptions`, `markdown.Heading`, `markdown.FocusRailState`, `markdown.FocusRailOptions`, `markdown.FocusRailScope`, `markdown.FocusBlock`.
+- Media preview: `markdown.MediaCard(item)`, `markdown.ImagePreviewSurface(&preview, actions...)` with `markdown.ImagePreview`, `markdown.MediaItem`, `markdown.MediaRef`, `markdown.MediaRequest`, `markdown.MediaAvailability`.
+- Config & state types: `markdown.State`, `markdown.MarkdownReaderOptions` (with `StateFunc` and `*Func` reactive overrides for `Title`, `Label`, `Height`, `BodySize`, `Style`, `ColorMode`, `Theme`, `Streaming`, `Paused`, `Controls`, `CopySource`, `CopyCode`, `HideHeader`, `TrackHeadings`, `FocusRail`, `ReduceMotion`, `Disabled`, and `Find`), `markdown.Heading`, `markdown.FocusRailState`, `markdown.FocusRailOptions` (with `StateFunc`, `HeightFunc`, `EnabledFunc`, `ReduceMotionFunc`, `DisabledFunc`), `markdown.FocusRailScope`, `markdown.FocusBlock`.
 - Forms: `MarkdownReader-01..MarkdownReader-14`, `MarkdownStream-01..MarkdownStream-04` (typography, inline text, lists/tasks, quotes/alerts, tables, links/anchors, code fences, wrapping, palettes/density, source mode, fallbacks, TOC headings, focus margin rail, streaming append/incomplete syntax/selection/follow).
 
 ## State, Identity & Host Ownership
 
-- Key every `markdown.MarkdownReader` with a stable `c.Key(...)` matching the document or message identity; retain one `markdown.State` per mounted surface and never copy it after first use (`State.Native` holds caches and `State.Scroll`).
+- Retain one zero-value `markdown.State` per document/message and window (passing `nil` without `StateFunc` uses an element-local fallback state; `StateFunc` returning `nil` also allocates an independent local `State`). Chain `.Key(...)` on the returned `ui.Element` in lists, and use `FocusRailScope.Track(key, content)` with a stable sibling key inside `FocusRail`. Call `markdown.State.Close()` and `markdown.FocusRailState.Close()` when retiring their owners to stop timers and release runtime references.
 - Keep `markdown.ImagePreviewSurface` mounted alongside its `markdown.ImagePreview` state; call `ImagePreview.Close()` when retiring the preview owner (or `ImagePreview.Invalidate(ref)` on occurrence removal) to clear the active modal state and drop stale async `ImagePreview.Apply` updates.
-- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming`), link/image/custom-block callbacks on `State.Native`, and `MediaItem.Preview`/`MediaItem.OnDownload` actions.
+- Host owns source strings, streaming append/completion (`MarkdownReaderOptions.Streaming`/`StreamingFunc`), link/image/custom-block callbacks on `State.Native` (call `State.Refresh()` after modifying `State.Native` on a mounted reader), and `MediaItem.Preview`/`MediaItem.OnDownload` actions.
 
 ## Key Contracts & Pitfalls
 
-- Set `MarkdownReaderOptions.Paused: true` when hiding a retained reader so streaming animations flush without canceling host work; remember that native MyGo clears shared selection when hidden.
+- Set `MarkdownReaderOptions.Paused: true` (or bind `PausedFunc`) when hiding a retained reader so streaming animations flush without canceling host work; remember that native MyGo clears shared selection when hidden.
 - `MarkdownReaderOptions.CopySource` copies the exact supplied source string with a receipt badge, whereas `MarkdownReaderOptions.CopyCode` enables per-fence code copy once a fence closes.
-- Set `MarkdownReaderOptions.TrackHeadings: true` before reading `State.Headings(c)` or calling `State.ScrollToHeading(c, id, offset)`; `HeadingTrackingAvailable()` and `FindAvailable()` report native SDK capability.
+- Set `MarkdownReaderOptions.TrackHeadings: true` before reading `State.Headings()` or calling `State.ScrollToHeading(id, offset)`; `HeadingTrackingAvailable()` and `FindAvailable()` report native capability. Use `State.SetFindOpen` / `State.SetFindQuery` / `State.FindCurrent` / `State.FindCount` to drive or bind document find state.
 - `MarkdownReaderOptions.FocusRail` tracks the active top-level reading block in the leading margin (`State.FocusRailBlock`, `State.FocusRailRange`) while preserving `TrackHeadings` and caller `State.Native.Block` hooks.
 - Setting `MarkdownReaderOptions.ReduceMotion: true` snaps reveal and focus-rail transitions immediately with zero idle frames.
 - Without explicit host renderers (`State.Native`), `LoadImage`, math, HTML, and `mermaid` blocks fall back cleanly to readable descriptions or source blocks without network I/O or execution.

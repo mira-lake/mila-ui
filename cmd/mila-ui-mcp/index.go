@@ -35,7 +35,7 @@ func writeSkillIndex(out io.Writer, source fs.FS) error {
 		fmt.Fprintf(&index, "| `%s` | %s | %s | %s | %s |\n",
 			pkg,
 			markdownCell(indexSummary(pkg, catalog.packages.byPath[pkg].summary)),
-			indexAPI(api),
+			indexAPI(api, catalog.packages.byPath[pkg]),
 			guideLinks(catalog.guides.byPackage[pkg], catalog.guides),
 			sourcePaths(files),
 		)
@@ -113,7 +113,7 @@ func indexSummary(pkg, summary string) string {
 	return string(unicode.ToUpper(first)) + summary[size:]
 }
 
-func indexAPI(api packageAPI) string {
+func indexAPI(api packageAPI, pkg publicPackage) string {
 	stem := path.Base(api.Package)
 	var primary, constructors, controls, functions, vocabulary []string
 	seen := map[string]bool{}
@@ -129,7 +129,7 @@ func indexAPI(api packageAPI) string {
 			primary = append(primary, d.Name)
 		case isNew && unicode.IsUpper(first):
 			constructors = append(constructors, d.Name)
-		case strings.Contains(d.Signature, "*ui.Context"), strings.HasPrefix(d.Name, "TokensFor"):
+		case pkg.functions[d.Name], d.Name == "TokensOf", strings.HasPrefix(d.Name, "TokensFor"):
 			controls = append(controls, d.Name)
 		default:
 			functions = append(functions, d.Name)

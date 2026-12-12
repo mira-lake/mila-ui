@@ -13,8 +13,8 @@ import (
 )
 
 type publicPackage struct {
-	doc, summary string
-	functions    map[string]bool // True for entry points taking a MyGo context.
+	name, doc, summary string
+	functions          map[string]bool // All exported functions, true for rendering entry points.
 }
 
 type publicPackages struct {
@@ -35,17 +35,17 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 			if fset.File(parsed.Pos()).Name() == file {
 				info.doc = strings.TrimSpace(parsed.Doc.Text())
 				info.summary = strings.Join(strings.Fields(doc.Synopsis(info.doc)), " ")
-				name := parsed.Name.Name
-				if _, exists := packages.byName[name]; exists {
-					packages.byName[name] = "" // Fragments must import ambiguous qualifiers.
+				info.name = parsed.Name.Name
+				if _, exists := packages.byName[info.name]; exists {
+					packages.byName[info.name] = "" // Fragments must import ambiguous qualifiers.
 				} else {
-					packages.byName[name] = pkg.dir
+					packages.byName[info.name] = pkg.dir
 				}
 			}
-			imports := sourceImports(parsed)
+			imports := packages.sourceImports(parsed)
 			for _, decl := range parsed.Decls {
 				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.IsExported() {
-					info.functions[fn.Name.Name] = takesUIContext(fn, imports)
+					info.functions[fn.Name.Name] = info.functions[fn.Name.Name] || rendersControl(fn, imports)
 				}
 			}
 		}
@@ -57,23 +57,7 @@ func indexPublicPackages(sources []goPackageFiles) (publicPackages, error) {
 	return packages, nil
 }
 
-func takesUIContext(fn *ast.FuncDecl, imports map[string]string) bool {
-	if len(fn.Type.Params.List) == 0 {
-		return false
-	}
-	ptr, ok := fn.Type.Params.List[0].Type.(*ast.StarExpr)
-	if !ok {
-		return false
-	}
-	typ, ok := ptr.X.(*ast.SelectorExpr)
-	if !ok || typ.Sel.Name != "Context" {
-		return false
-	}
-	qualifier, ok := typ.X.(*ast.Ident)
-	return ok && imports[qualifier.Name] == "github.com/egoist/mygo/ui"
-}
-
-func sourceImports(file *ast.File) map[string]string {
+func (packages publicPackages) sourceImports(file *ast.File) map[string]string {
 	imports := make(map[string]string, len(file.Imports))
 	for _, spec := range file.Imports {
 		full, err := strconv.Unquote(spec.Path.Value)
@@ -83,6 +67,8 @@ func sourceImports(file *ast.File) map[string]string {
 		name := path.Base(full)
 		if spec.Name != nil {
 			name = spec.Name.Name
+		} else if pkg, local := strings.CutPrefix(full, modulePath+"/"); local && packages.byPath[pkg].name != "" {
+			name = packages.byPath[pkg].name
 		}
 		imports[name] = full
 	}
@@ -94,15 +80,19 @@ type controlCall struct {
 	render    bool
 }
 
-func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string]string, fragment bool) (controlCall, bool) {
-	target := ast.Unparen(call.Fun)
-	switch generic := target.(type) {
+func genericBase(expr ast.Expr) ast.Expr {
+	switch x := ast.Unparen(expr).(type) {
 	case *ast.IndexExpr:
-		target = generic.X
+		return ast.Unparen(x.X)
 	case *ast.IndexListExpr:
-		target = generic.X
+		return ast.Unparen(x.X)
+	default:
+		return x
 	}
-	sel, ok := target.(*ast.SelectorExpr)
+}
+
+func (packages publicPackages) publicCall(call *ast.CallExpr, imports map[string]string, fragment bool) (controlCall, bool) {
+	sel, ok := genericBase(call.Fun).(*ast.SelectorExpr)
 	if !ok {
 		return controlCall{}, false
 	}
@@ -141,18 +131,18 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 		if err == nil {
 			for _, stmt := range file.Decls[0].(*ast.FuncDecl).Body.List {
 				if expr, ok := stmt.(*ast.ExprStmt); ok {
-					call, _ := expr.X.(*ast.CallExpr)
+					call, _ := ast.Unparen(expr.X).(*ast.CallExpr)
 					for call != nil {
 						if ctl, ok := packages.publicCall(call, nil, true); ok && ctl.render {
 							roots = append(roots, ctl.pkg)
 							break
 						}
-						// Follow the receiver in Control(...).Width(...).Height(...).
-						sel, ok := call.Fun.(*ast.SelectorExpr)
+						// Follow the receiver in Control(...).Style(...).OnClick(...).
+						sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
 						if !ok {
 							break
 						}
-						call, _ = sel.X.(*ast.CallExpr)
+						call, _ = ast.Unparen(sel.X).(*ast.CallExpr)
 					}
 				}
 			}
@@ -163,7 +153,7 @@ func (packages publicPackages) exampleCalls(code string) (calls []controlCall, r
 	if err != nil {
 		return nil, nil
 	}
-	imports := sourceImports(file)
+	imports := packages.sourceImports(file)
 	ast.Inspect(file, func(node ast.Node) bool {
 		if call, ok := node.(*ast.CallExpr); ok {
 			if ctl, exists := packages.publicCall(call, imports, fragment); exists {

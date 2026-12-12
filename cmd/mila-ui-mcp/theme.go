@@ -43,17 +43,19 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Types: selectDeclarations(api.Types, func(name string) bool {
 					return strings.HasSuffix(name, "Tokens") ||
 						strings.HasPrefix(name, "OLEDFrame") ||
-						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize")
+						hasName(name, "Tone", "Tint", "ShadowSpec", "TokenGroup", "TokenSpec", "ContrastKind", "TextRole", "TextStyle", "ControlSize", "Recipes")
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Tokens") ||
+						hasName(name, "Color", "ColorRoleCount", "Style", "TextRoleStyle", "ActiveScopeCount",
+							"InsideStrokeStyle", "MutedDiffColor", "SRGBA8", "SymbolContrastInks") ||
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
 						hasName(name, "AccentOf", "Catalog", "ChartOf", "Composite", "DefaultAccent", "DiffOf", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "ControlSize")
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
@@ -87,7 +89,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Appearance") ||
 						strings.HasPrefix(name, "Preset") ||
-						hasName(name, "Theme", "ModeOf", "Adopt", "TraitsFor")
+						hasName(name, "Theme", "ModeOf", "Adopt", "AdoptOptions", "WithOptions", "Resolve", "ResolveOptions", "TraitsFor")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
 					return !hasName(d.Receiver, "*Appearance", "AppearancePrefs", "PanelMaterial", "*PanelMaterial", "RadiusStyle", "*RadiusStyle")
@@ -112,12 +114,7 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 }
 
 func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
-	const pkg = "ui/codeblock"
-	fset, files, err := parseGoFiles(source, pkg, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
-		return syntaxAPI{}, err
-	}
-	api, err := readPackageAPIFromFiles(pkg, fset, files)
+	api, err := readPackageAPI(source, "ui/codeblock")
 	if err != nil {
 		return syntaxAPI{}, err
 	}
@@ -126,11 +123,26 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 			return hasName(name, "CodeStyle", "CodeColorMode", "AppearanceState")
 		}),
 		Functions: selectDeclarations(api.Functions, func(name string) bool {
-			return hasName(name, "CodeStyles", "CodeTheme", "CodeThemeFor", "ResolveStyle", "ApplyFace")
+			return hasName(name, "CodeStyles", "CodeTheme", "CodeThemeFor", "ResolveStyle", "ResolveStyleFor", "ApplyFace")
 		}),
 		Constants: selectDeclarations(api.Constants, func(name string) bool {
 			return strings.HasPrefix(name, "CodeStyle") || strings.HasPrefix(name, "CodeColor")
 		}),
+	}
+	// CodeStyles delegates display order and palette selection to the core.
+	// Match by value so the result always names the public constants.
+	if !slices.ContainsFunc(result.Functions, func(d declaration) bool { return d.Name == "CodeStyles" }) {
+		return syntaxAPI{}, fmt.Errorf("ui/codeblock: missing CodeStyles")
+	}
+	publicNames := map[string]string{}
+	for _, d := range result.Constants {
+		if value, err := strconv.Unquote(d.Value); d.Type == "CodeStyle" && err == nil {
+			publicNames[value] = d.Name
+		}
+	}
+	_, files, err := parseGoFiles(source, "internal/uikernel/codeblockcore", parser.SkipObjectResolution)
+	if err != nil {
+		return syntaxAPI{}, err
 	}
 	values := map[string]string{}
 	var order []string
@@ -153,8 +165,11 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 					}
 				}
 			case *ast.FuncDecl:
+				if decl.Recv != nil || decl.Body == nil {
+					continue
+				}
 				switch decl.Name.Name {
-				case "CodeStyles":
+				case "BuiltInStyles":
 					order = codeStyleOrder(decl.Body)
 				case "syntaxPaletteFor":
 					faces = syntaxFaces(decl.Body)
@@ -167,10 +182,10 @@ func readSyntaxAPI(source fs.FS) (syntaxAPI, error) {
 	}
 	for _, name := range order {
 		value, ok := values[name]
-		if !ok {
-			return syntaxAPI{}, fmt.Errorf("ui/codeblock: no literal value for %s", name)
+		if !ok || publicNames[value] == "" {
+			return syntaxAPI{}, fmt.Errorf("ui/codeblock: no matching CodeStyle constant for %s", name)
 		}
-		result.Styles = append(result.Styles, syntaxStyle{Name: name, Value: value, Faces: faces[name]})
+		result.Styles = append(result.Styles, syntaxStyle{Name: publicNames[value], Value: value, Faces: faces[name]})
 	}
 	return result, nil
 }

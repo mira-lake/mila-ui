@@ -17,20 +17,21 @@ Native AI message composer shell with multiline editing, four-symbol trigger com
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/composer`.
-- Primary calls: `composer.Composer(c, state, o)`, `composer.ExecutionPicker(c, state, o)`, `composer.ExecutionPanel(c, state, o, width)`, `composer.GoalPopover(c, state, o)`.
-- Helpers: `composer.NewState`, `composer.ShortcutGuide`, `composer.DraftBoxShortcutRows`, `composer.DefaultDraftPrevShortcut`, `composer.DefaultDraftNextShortcut`, `composer.CodexLevelRenderer`, `composer.UltrafastIcon`.
+- Primary calls: `composer.Composer(state, o)`, `composer.ExecutionPicker(state, o)`, `composer.ExecutionPanel(state, o, width)`, `composer.GoalPopover(state, o)`.
+- Helpers: `composer.NewState`, `composer.ShortcutGuide`, `composer.DraftBoxShortcutRows`, `composer.DefaultDraftPrevShortcut`, `composer.DefaultDraftNextShortcut`, `composer.ReasoningLevelRenderer`, `composer.UltrafastIcon`.
 - Key option structs: `composer.Options`, `composer.CompletionOptions`, `composer.AttachmentOptions`, `composer.ToolbarOptions`, `composer.ExecutionOptions`, `composer.ContextOptions`, `composer.UsageBorderOptions`, `composer.OrchestrationOptions`, `composer.DraftBoxOptions`, `composer.DockOptions`, `composer.VoiceOptions`, `composer.GoalOptions`.
 - Border & tint options: `composer.UsageBorderStyle` (`composer.UsageBorderMonochrome`, `composer.UsageBorderSemantic`), `composer.DefaultUsageWarnAt`, `composer.DefaultUsageDangerAt`, `Options.PlanTint`.
 - Forms: `Composer-01..08` (composer shell, completion, attachments/anchors, toolbar/model selector, top utility rail, input orchestration, complete conversation composer, composer settings).
 
 ## State, Identity & Host Ownership
 
-- Key every `composer.Composer`, `composer.ExecutionPicker`, and `composer.GoalPopover` call with `c.Key(...)`.
-- Retain one `*composer.State` per composer instance and window; never share a state across views or allocate it inside a render closure.
-- Call `State.Close` when retiring a composer instance to cancel background attachment preparation, release internal thumbnails/viewer resources, and clear draft/checkout stashes. Caller-owned external `dropzone.State` / `imageviewer.State` must still be closed by the caller.
-- `composer.ExecutionPicker` and `composer.ExecutionPanel` panic with a nil `*composer.ExecutionState`. Call `ExecutionState.Close` when retiring an `ExecutionPicker` or `ExecutionPanel` to reset popover open state, search query, and highlights.
-- Call `GoalState.Close` when retiring a `GoalPopover` to dismiss its control popover.
-- The host owns completion candidate loading, message delivery (`OnSubmit`), streaming cancellation (`OnStop`), upload networking, draft persistence, voice capture, and external context snapshots.
+- Chain `.Key(...)` on `composer.Composer(state, o)`, `composer.ExecutionPicker(state, o)`, `composer.ExecutionPanel(state, o, width)`, and `composer.GoalPopover(state, o)` when needed among siblings or for automation.
+- Retain one `*composer.State` (`composer.NewState()` or zero-value `&composer.State{}`) per composer instance and window; never share a state across views or allocate it inside a render closure. A `nil` state gives that mount its own draft.
+- Use outer `Options.StateFunc` to switch active `*composer.State` owners between conversations, and `Options.OptionsFunc` (reading host signals) to publish live configuration (`Status`, `Voice`, `Orchestration`, `UsageBorder`, etc.) without remounting the editor. Draft/queue methods publish their own updates; call `State.Refresh()` on the UI thread after writing exported fields such as `State.PlanMode` directly.
+- Call `State.Close()` when retiring a composer instance to cancel background attachment preparation, release internal thumbnails/viewer resources, and clear draft/checkout stashes. Caller-owned external `dropzone.State` / `imageviewer.State` must still be closed by the caller.
+- `composer.ExecutionPicker` and `composer.ExecutionPanel` panic with a nil `*composer.ExecutionState`. Call `ExecutionState.Close()` when retiring an `ExecutionPicker` or `ExecutionPanel` to reset popover open state, search query, and highlights (use `ExecutionOptions.OptionsFunc`, `StateFunc`, `EffortFunc`, and `ExecutionState.Refresh()` for live updates).
+- `composer.GoalPopover` hides its trigger when `state` is `nil` or `Status == composer.GoalInactive` (with `ShowWhenInactive: false`); use `GoalOptions.OptionsFunc` / `StateFunc` for live updates and call `GoalState.Close()` when retiring a `GoalPopover` to dismiss its control popover.
+- The host owns completion candidate loading, message delivery (`OnSubmit`), streaming cancellation (`OnStop`), upload networking, draft persistence, voice capture, and external context snapshots. For background work, capture `c := ui.Current()` on the UI thread and apply updates via `c.Post`.
 
 ## Key Contracts & Pitfalls
 

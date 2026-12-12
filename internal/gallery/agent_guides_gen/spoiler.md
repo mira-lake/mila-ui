@@ -16,23 +16,22 @@ Native click-to-reveal text cover (`spoiler.Text`) supporting grain, frosted blu
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/spoiler`.
-- Primary call & state: `spoiler.Text(c, s, value, o)` with `*spoiler.State`, `spoiler.Options`, and `spoiler.Variant` (`spoiler.Grain`, `spoiler.Veil`, `spoiler.Pixel`).
-- State helper: `State.Reset()` clears the observed text and re-conceals on the next build; `State.Revealed` can also be read or written directly by the host.
+- Primary call & state: `spoiler.Text(state, value, o)` (`state` is `*spoiler.State`, `value` accepts any `ui.StringValue`, static or reactive) with `spoiler.Options` (including reactive `*Func` overrides `LabelFunc`, `VariantFunc`, `DisabledFunc`, `ReduceMotionFunc`) and `spoiler.Variant` (`spoiler.Grain`, `spoiler.Veil`, `spoiler.Pixel`).
+- State helpers: `spoiler.NewState()`, `State.Revealed()` (reactive read), `State.PeekRevealed()` (non-subscribing read), `State.SetRevealed(bool)`, and `State.Reset()` (conceals immediately, releases the observed text, and keeps reactive subscribers attached).
 - Forms: `Spoiler-01..03` (drifting `spoiler.Grain` speck wave, Gaussian-blurred `spoiler.Veil` capsules with independent `button.CopyButton`, diamond-wave `spoiler.Pixel` cell matrix).
 
 ## State, Identity & Host Ownership
 
-- Key every `spoiler.Text` call with `c.Key(...)` tied to the original record ID.
-- Retain one `spoiler.State` per record and window (zero value starts concealed; used only on the UI thread). Changing `value` automatically re-conceals; switching between two records that happen to share identical `value` text requires separate states or calling `State.Reset()`.
+- Retain one `spoiler.State` per original record and window (zero value starts concealed; used only on the UI thread), and key reorderable lists with `ui.For` by record ID (or `.Key(...)` on sibling elements). Changing `value` automatically re-conceals; switching between two records that happen to share identical `value` text requires separate states or calling `State.Reset()`.
 - No public `Close()` method exists on `spoiler.State`; paint-only frame scheduling stops automatically when revealed, disabled, offscreen, or unmounted.
 - The host owns record switching, auto-hide timers, window-blur policies, and optional copy actions.
 
 ## Key Contracts & Pitfalls
 
-- `spoiler.Text` renders the exact same native text layout (wrapping, 4/8 DIP padding, 14/20 DIP typography, `Options.Width` defaulting to 240 DIPs) in both states so revealing never causes layout reflow.
-- While concealed, the native text is marked `Invisible` and omitted from accessibility descriptions and selection; `Escape` on a focused revealed control conceals it again and keeps focus on the toggle button.
-- Passing `nil` state or empty `value` disables the concealed control; setting `Options.Disabled` blocks toggling while keeping an already revealed value visible.
-- `spoiler.Grain`, `spoiler.Veil`, and `spoiler.Pixel` draw synthetic cover silhouettes rather than blurring real glyphs; `Options.ReduceMotion` or system reduced motion shows a static cover with immediate toggling.
+- `spoiler.Text` renders the exact same native text layout (wrapping, 4/8 DIP padding, `tok.Typography.Body` size on `20/14` line-height, `Options.Width` defaulting to 240 DIPs) in both states so revealing never causes layout reflow.
+- While concealed, the native text is marked `Invisible` and omitted from accessibility descriptions and selection; while revealed, the value is exposed as the button's accessible description, and `Escape` on a focused revealed control conceals it again while keeping focus on the toggle button.
+- Passing `nil` state or empty `value` disables the concealed control; setting `Options.Disabled` / `DisabledFunc` blocks toggling while keeping an already revealed value visible.
+- `spoiler.Grain`, `spoiler.Veil`, and `spoiler.Pixel` draw synthetic cover silhouettes rather than blurring real glyphs; `Options.ReduceMotion`, `ReduceMotionFunc`, and window/system reduced motion show a static cover with immediate toggling.
 
 ## Related & Next Hop
 

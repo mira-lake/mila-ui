@@ -16,22 +16,23 @@ Indeterminate arc-glow loading circle (`spinner.Spinner`) with five size presets
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/spinner`.
-- Primary call: `spinner.Spinner(c, o)` with `spinner.Options`.
+- Primary call: `spinner.Spinner(o)` with `spinner.Options`.
+- Reactive overrides on `spinner.Options`: `ColorFunc`, `LabelFunc`, `HideTrackFunc`, and `ReduceMotionFunc` override their static fields (`Color`, `Label`, `HideTrack`, `ReduceMotion`) in place while mounted (an empty `LabelFunc()` result falls back to the localized loading label).
 - Size presets (`spinner.Size`): `spinner.XSmall` (12 DIP), `spinner.Small` (16 DIP), `spinner.Medium` (20 DIP, default for zero/unsupported values), `spinner.Large` (24 DIP), `spinner.XLarge` (32 DIP).
 - Forms: `Spinner-01` (all five size presets, text-row composition, `HideTrack`, and `ReduceMotion`).
 
 ## State, Identity & Host Ownership
 
-- Key surrounding containers with `c.Key(...)` when toggling between spinning and settled states; `spinner.Spinner` itself is stateless.
-- No public `Close()` method exists on `ui/spinner`; paint-only frame scheduling stops automatically when hidden, offscreen, disabled, inactive, or unmounted.
+- `spinner.Spinner` itself is stateless; mount and unmount it conditionally with `ui.Show` (or key surrounding list items with `ui.For` / `.Key(...)` when sibling order changes).
+- No public `Close()` method exists on `ui/spinner`; paint-only frame scheduling cancels pending callbacks on unmount (`ui.OnCleanup`) and stops automatically when hidden, offscreen, disabled, inactive, or unmounted.
 - The host owns async work, cancellation, completion facts, and replacing the spinner once finished.
 
 ## Key Contracts & Pitfalls
 
-- `Options.Color` defaults to muted theme text (`tok.Text.Muted`); pass the surrounding text color explicitly (e.g., `c.Theme().Text`) when pairing with an action or status label.
-- `Options.Label` defaults to a localized loading phrase and exposes an indeterminate progress role without a keyboard focus stop.
-- Standard motion runs a 1.2s orbit paced by the window `motion.Policy` (`motion.CadenceAmbient`, honoring its `MaxFPS` cap and software-renderer defaults); `Options.ReduceMotion` or the system preference slows the orbit to 6s (updates capped at 100 ms, or slower under lower `MaxFPS`) instead of pretending work has stopped.
-- Keep the returned preset size (`spinner.Small`, `spinner.Medium`, etc.) intact rather than resizing fluently so stroke and glow proportions stay calibrated.
+- `Options.Color` defaults to muted theme text (`tok.Text.Muted`); pass the surrounding text color explicitly (for example `s.Palette.Text` or a reactive `ColorFunc`) when pairing with an action or status label. Symbolic palette colors resolve against the active painter theme.
+- `Options.Label` / `LabelFunc` defaults to a localized loading phrase and exposes an indeterminate `ui.RoleProgress` (`Range(0, 1, -1)`) without a keyboard focus stop.
+- Standard motion runs a 1.2s orbit paced by the window `motion.Policy` (`motion.CadenceAmbient`, honoring its `MaxFPS` cap and 30 FPS software-renderer default); `Options.ReduceMotion`, `ReduceMotionFunc`, or the window/system preference slows the orbit to 6s (discrete updates capped at 100 ms, or slower under lower `MaxFPS`) instead of pretending work has stopped.
+- `Spinner` paints on an internal child and sets `NoShrink(true)`, so chaining `Draw` or `DrawOver` on the returned element preserves the spinner graphic; keep the preset size intact rather than resizing fluently so stroke and glow proportions stay calibrated.
 
 ## Related & Next Hop
 

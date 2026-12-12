@@ -58,32 +58,35 @@ terminal reply or a reply to that request after `state.Close()` is discarded.
 
 Retain `w.field` as a `status.PreferenceField[bool]` with its real owner and
 field ID. Its initial `Known == false` shows the unloaded state. When the host
-reads the stored value, hydrate it once on the UI thread:
+reads the stored value, hydrate it once on the UI thread. The host retains a `w.revision` signal created with `ui.NewSignal(0)`. Bump it after each external change so the mounted switch can read the new fields.
 
 ```go
 w.field.Value, w.field.Stored = stored, stored
 w.field.Known, w.field.StoredKnown = true, true
+w.revision.Set(w.revision.Peek() + 1)
 ```
 
-Mount the switch with the host’s `func(status.PreferenceChange)` save handler:
+Mount the switch with the host’s `func(status.PreferenceChange)` save handler.
 
 ```go
-toggle.AutoSaveSwitch(c, &w.field, toggle.AutoSaveSwitchOptions{
+toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
+    FieldFunc: func() *status.PreferenceField[bool] {
+        w.revision.Get()
+        return &w.field
+    },
     Title: "Auto-save", OnSave: w.savePreference,
 })
 ```
 
 Hydration leaves the save handler idle. A toggle or explicit retry invokes it.
-Return the original request to `w.field.Receive` on the owning window and call
-`w.field.Close()` when permanently disposing the field.
+Return the original request to `w.field.Receive` on the owning window and bump `w.revision` for accepted receipts. Call `w.field.Close()` when permanently disposing the field.
 
-### Sliders & Dynamic Rows: Stable Keys + Host Pointers
+### Sliders and dynamic rows
 
-`slider.Slider`, `slider.RangeSlider`, `slider.ElasticSlider` (`ElasticSliderOptions.Segments` sets a positive target tick count in `12..64`, automatically thinning drawn ticks down to as few as `1` on narrow tracks), `slider.ReasoningSlider`, and `slider.BasicReasoningSlider` bind directly to caller-owned pointers and manage native pointer capture across builds:
+Retain one value signal per model parameter. Here `w.temperature` is a `*ui.Signal[float64]`. Bind two signals for `slider.RangeSlider` and a string signal for the selected level of `slider.ReasoningSlider`. For reorderable rows, let `ui.For` identify the row by its stable parameter ID.
 
 ```go
-c.Key("temp-slider")
-slider.Slider(c, &w.temperature, 0, 2, slider.Options{
+slider.Slider(w.temperature, 0, 2, slider.Options{
     Label:    "Temperature",
     Step:     0.1,
     Marks:    []slider.SliderMark{{Value: 0, Label: "0"}, {Value: 1, Label: "1"}, {Value: 2, Label: "2"}},
@@ -95,22 +98,23 @@ For multi-row keybinding tables (`ui/shortcut`), pre-index bindings with `shortc
 
 ### Settings Page with Sub-Navigation & Inline Reset (`ui/settings`)
 
+Here `w.activeTab` holds a string signal, `w.autoSave` holds a boolean signal and `w.defaultAutoSave` is a bool. `w.dirtyCount` reads the current signals and returns an int.
+
 ```go
-settings.Page(c, settings.PageOptions{}, func() {
-    settings.PageHeader(c, settings.PageHeaderOptions{Title: "Preferences"})
-    settings.SubNavLayout(c, &w.activeTab, navItems, settings.SubNavOptions{}, func(id string) {
-        settings.Section(c, settings.SectionOptions{
+settings.Page(settings.PageOptions{}, func() {
+    settings.PageHeader(settings.PageHeaderOptions{Title: "Preferences"})
+    settings.SubNavLayout(w.activeTab, navItems, settings.SubNavOptions{}, func(id string) {
+        settings.Section(settings.SectionOptions{
             Title:         "Behavior",
-            ModifiedCount: w.dirtyCount,
+            ModifiedCountFunc: w.dirtyCount,
             OnReset:       w.resetBehavior,
         }, func(s *settings.Scope) {
-            s.Row(c, settings.RowOptions{
+            s.Row(settings.RowOptions{
                 Title:    "Auto-save drafts",
-                Modified: w.autoSave != w.defaultAutoSave,
-                OnReset:  func() { w.autoSave = w.defaultAutoSave },
+                ModifiedFunc: func() bool { return w.autoSave.Get() != w.defaultAutoSave },
+                OnReset:  func() { w.autoSave.Set(w.defaultAutoSave) },
             }, func() {
-                c.Key("autosave")
-                toggle.Switch(c, &w.autoSave, toggle.SwitchOptions{Label: "Auto-save drafts"})
+                toggle.Switch(w.autoSave, toggle.SwitchOptions{Label: "Auto-save drafts"})
             })
         })
     })
@@ -119,8 +123,8 @@ settings.Page(c, settings.PageOptions{}, func() {
 
 ## 3. Common Anti-Patterns
 
-- **Never bind sliders or inputs to temporary loop variables**: Taking `&item.Val` of a range copy loses edits and breaks native pointer capture; when rows can move or their slice can reallocate, bind a stable object per ID, preceded by `c.Key(item.ID)`.
-- **Never double-toggle in `OnChange`**: `checkbox.Checkbox`, `toggle.Switch`, and `button.ToggleGroup` mutate `*bool` before calling `OnChange`; use `OnChange` only to persist or schedule side effects.
+- Keep the value signal with its data owner. A signal created inside a row mount disappears when the row leaves the tree.
+- Writable signals passed to `checkbox.Checkbox`, `toggle.Switch`, and `button.ToggleItem.On` update before the change callback. Use the callback for persistence or other side effects.
 - **Never use `Segmented` for multi-select or > 5 long items**: Use `button.ToggleGroup` for multi-toggle strips and `picker.Select` when choices exceed compact horizontal width.
 - **Never render unloaded settings as `false`**: Use `toggle.AutoSaveSwitch` with `*status.PreferenceField[bool]` so unloaded state stays `Unknown` until the host loads the preference.
 - **Never assume `Step` can be arbitrary on `slider.Slider`**: `Step` must be `0` or divide `max - min` evenly (`(max-min)/Step` integer); `RangeSlider` requires finite `min < max`.

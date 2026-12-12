@@ -1,0 +1,187 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func checkoutPackages(t *testing.T, dirs ...string) publicPackages {
+	t.Helper()
+	source := checkout(t)
+	var files []goPackageFiles
+	for _, dir := range dirs {
+		pkg, err := readGoPackage(source, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, pkg)
+	}
+	packages, err := indexPublicPackages(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return packages
+}
+
+func TestPublicControlSignatures(t *testing.T) {
+	for _, tc := range []struct{ dir, controls, helpers string }{
+		{"ui/button", "Button MenuButton SplitButton", "StyleFace StyleButton"},
+		{"ui/table", "Table ValueBarCell", "ApplyStyle ValueBarEntranceProgress"},
+		{"ui/input", "Input SearchInput", "NewCodeInput StyleInput"},
+		{"ui/textarea", "TextArea", ""},
+		{"ui/picker", "Select SearchSelect", "MatchOption"},
+		{"ui/hovercard", "HoverCard", ""},
+		{"ui/surface", "InfoCard Dialog AlertDialog Drawer Surface Popover PopoverWith", "StylePopover"},
+		{"ui/menu", "DropdownMenu ContextMenu BuildPopup", "NewActionMenuState StyleMenuItem"},
+		{"ui/motion", "TextShimmer", "NewPanelReveal ApplyTableRowMotion Reduced"},
+		{"ui/badge", "Badge", "PresenceTextIn AccessibleSummaryIn WithCutoutColor"},
+		{"ui/icons/brands", "", "ByName Must"},
+	} {
+		t.Run(tc.dir, func(t *testing.T) {
+			p := checkoutPackages(t, tc.dir).byPath[tc.dir]
+			for _, name := range strings.Fields(tc.controls) {
+				if !p.functions[name] {
+					t.Errorf("%s.%s missing from rendering entry points", tc.dir, name)
+				}
+			}
+			for _, name := range strings.Fields(tc.helpers) {
+				if render, ok := p.functions[name]; !ok || render {
+					t.Errorf("%s.%s: indexed=%t render=%t, want an indexed helper", tc.dir, name, ok, render)
+				}
+			}
+		})
+	}
+}
+
+func TestControlIndexUsesPackageImports(t *testing.T) {
+	source := sampleCatalog()
+	source["ui/sample/view.go"] = &fstest.MapFile{Data: []byte(`package sample
+import (
+	widget "github.com/egoist/mygo/ui"
+	ui "example.org/ui"
+)
+func A() ui.Element
+func B() *ui.TextInputElement
+func C() widget.Reader[ui.Element]
+func D() widget.Reader[bool]
+func E() func() widget.Element
+func F(build func() widget.Element)
+func G() *widget.Signal[widget.Element]
+func H(open *widget.Signal[bool])
+func Bind(target widget.Element, enabled *widget.Signal[bool])
+func Clear(parts *widget.MenuParts)
+func Watch(enabled *widget.Signal[bool], fn func())
+func Panel[T any](value T) (root widget.Element)
+func (s State) Method() widget.Element
+func hidden() widget.Element
+`)}
+	var out strings.Builder
+	if err := writeSkillIndex(&out, source); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "| `Panel`, `A`, `B`, `Bind`, `C`, `Clear`, `D`, `E` |") {
+		t.Errorf("unexpected selected API in %s", out.String())
+	}
+	catalog, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := catalog.packages.byPath["ui/sample"]
+	if len(pkg.functions) != 12 {
+		t.Fatalf("unexpected public functions: %v", pkg.functions)
+	}
+	for name, render := range pkg.functions {
+		if render != (name == "Panel") {
+			t.Errorf("sample.%s render=%t", name, render)
+		}
+	}
+}
+
+func TestExampleCallsRejectAmbiguousOrForeignQualifiers(t *testing.T) {
+	source := sampleCatalog()
+	for _, dir := range []string{"ui/widgets", "ui/nested/widgets"} {
+		source[dir+"/doc.go"] = &fstest.MapFile{Data: []byte(`// Package widgets builds controls.
+package widgets
+import "github.com/egoist/mygo/ui"
+func Card() ui.Element
+`)}
+	}
+	catalog, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{
+		"widgets.Card()",
+		`import widgets "example.org/widgets"
+func draw() { widgets.Card() }`,
+		`package example
+func draw() { widgets.Card() }`,
+	} {
+		if calls, roots := catalog.packages.exampleCalls(code); len(calls) != 0 || len(roots) != 0 {
+			t.Errorf("%q resolved to %+v, roots %v", code, calls, roots)
+		}
+	}
+	calls, _ := catalog.packages.exampleCalls(`package example
+import panels "github.com/mira-lake/mila-ui/ui/nested/widgets"
+func draw() { panels.Card() }`)
+	if !slices.Equal(calls, []controlCall{{"ui/nested/widgets", "Card", true}}) {
+		t.Errorf("aliased nested calls = %+v", calls)
+	}
+}
+
+func TestNestedExampleControls(t *testing.T) {
+	packages := checkoutPackages(t, "ui/button", "ui/surface", "ui/icons/brands")
+	const code = `(surface.InfoCard()).Style(style).Children(func() {
+		button.Button[string]("Save", button.Options{Icon: brands.Must("mark")})
+		button.SplitButton[string, string](open, "Next", "More", button.Options{})
+		{
+			button := struct{ CopyButton func() }{func() {}}
+			button.CopyButton()
+		}
+	})`
+	f := form{Code: "Example-01"}
+	f.readUsage(nil, nil, packages, galleryExamples{forms: map[string][]string{f.Code: {code}}})
+	if f.Package != "ui/surface" || !slices.Equal(f.Controls, []string{"ui/button.Button", "ui/button.SplitButton", "ui/surface.InfoCard"}) {
+		t.Errorf("nested controls: package %q, controls %v", f.Package, f.Controls)
+	}
+	if !slices.Equal(f.usedPackages, []string{"ui/button", "ui/icons/brands", "ui/surface"}) {
+		t.Errorf("used packages = %v", f.usedPackages)
+	}
+}
+
+func TestFormWithoutExampleFollowsRenderScopes(t *testing.T) {
+	source := sampleCatalog()
+	source["ui/parts/doc.go"] = &fstest.MapFile{Data: []byte(`// Package widget contains views.
+package widget
+import native "github.com/egoist/mygo/ui"
+func Card() native.Element
+func Hidden() native.Element
+`)}
+	source["internal/gallery/views.go"] = &fstest.MapFile{Data: []byte(`package gallery
+import "github.com/mira-lake/mila-ui/ui/parts"
+func renderCard() {
+	widget.Card()
+	renderDetails()
+}
+func renderDetails() {
+	renderCard()
+	widget := struct{ Hidden func() }{func() {}}
+	widget.Hidden()
+}
+`)}
+	file := source["internal/gallery/catalog.go"]
+	file.Data = []byte(strings.Replace(string(file.Data), `sourceFile: "catalog.go"`, `sourceFile: "catalog.go", render: func() { renderCard() }`, 1))
+	source[galleryExamplesPath].Data = []byte(`{"Sample-01":[]}`)
+	var got componentExample
+	readToolResult(t, source, "get_component_example", `{"target":"Sample-01"}`, &got)
+	if got.AssetStatus != "" || len(got.Examples) != 0 || !slices.Equal(got.Controls, []string{"ui/parts.Card"}) {
+		t.Fatalf("unexpected source-only composition: %+v", got)
+	}
+	if !slices.ContainsFunc(got.Sources, func(loc sourceLocation) bool {
+		return loc.Kind == "composition" && loc.Symbol == "renderCard" && loc.Path == "internal/gallery/views.go"
+	}) {
+		t.Errorf("missing composition location: %v", got.Sources)
+	}
+}

@@ -16,26 +16,26 @@ Compact subscription quota pool indicators, scrollable 52 DIP vertical navigatio
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/quotapool`.
-- Primary calls: `quotapool.Rail(c, &railState, pools, railOpts)`, `quotapool.Indicator(c, pool, indOpts)`, `quotapool.DetailCard(c, pool, cardOpts)`.
-- State & types: `quotapool.RailState` (`RailState.Open`, `RailState.Dismiss`, `RailState.Close`), `quotapool.Pool`, `quotapool.Group`, `quotapool.Window`, `quotapool.Variant` (`quotapool.VariantSubmergedLogo`, `quotapool.VariantCornerBadge`), `quotapool.DisplayMode` (`quotapool.DisplayUsed`, `quotapool.DisplayRemaining`).
+- Primary calls: `quotapool.Rail(&railState, pools, railOpts)` (accepting `[]Pool`, `func() []Pool`, `*ui.Signal[[]Pool]`, `*ui.Memo[[]Pool]`, or `*ui.Async[[]Pool]`), `quotapool.Indicator(pool, indOpts)` and `quotapool.DetailCard(pool, cardOpts)` (both accepting `quotapool.PoolSource`: `Pool`, `func() Pool`, `*ui.Signal[Pool]`, `*ui.Memo[Pool]`, or `*ui.Async[Pool]`).
+- State & types: `quotapool.RailState` (`RailState.Scroll`, `RailState.OpenID`, `RailState.Pinned`, `RailState.Open`, `RailState.SetOpen`, `RailState.Dismiss`, `RailState.Close`), `quotapool.Pool`, `quotapool.Group`, `quotapool.Window`, `quotapool.Variant` (`quotapool.VariantSubmergedLogo`, `quotapool.VariantCornerBadge`), `quotapool.DisplayMode` (`quotapool.DisplayUsed`, `quotapool.DisplayRemaining`), `quotapool.RailOptions`, `quotapool.IndicatorOptions`, `quotapool.DetailCardOptions` (all three option structs include `*Func` overrides, plus `RailOptions.StateFunc`).
 - Forms: `QuotaPool-01..QuotaPool-04` (corner badge variant, submerged wave logo variant, 52 DIP rail & detail popover, workbench rail with display-mode and hover preferences).
 
 ## State, Identity & Host Ownership
 
-- Key `quotapool.Rail`, `quotapool.Indicator`, and `quotapool.DetailCard` with `c.Key(...)`, and give each `Pool`, `Group`, and `Window` a unique `ID`.
-- Retain one `quotapool.RailState` per rail and window, and call `RailState.Close()` when disposing the rail owner or window to dismiss its detail popover and reset transient hover timers. Passing `nil` `*quotapool.RailState` to `quotapool.Rail` falls back to element-local state. The state is reusable.
-- Host owns telemetry polling (`OnRefresh`), `Pool.Refreshing`, local persistence of the Used/Remaining `DisplayMode` preference across `OnDisplayModeChange` (so reopening cards or restarting the app preserves the user's choice), and footer actions (`RenderCardFooter` / `RenderFooter`).
+- Give each `Pool`, `Group`, and `Window` a unique, stable `ID` (empty or duplicate IDs degrade safely to distinct internal keys).
+- Retain one `quotapool.RailState` per rail and window, and call `RailState.Close()` when disposing the rail owner or window to dismiss its detail popover, settle motion/scroll, and drop transient timers. Passing `nil` `*quotapool.RailState` (or returning `nil` from `RailOptions.StateFunc`) falls back to mount-local state. The state is reusable.
+- Host owns telemetry polling (`OnRefresh`), `Pool.Refreshing`, local persistence of the Used/Remaining `DisplayMode` preference across `OnDisplayModeChange` (so reopening cards or restarting the app preserves the user's choice), and footer actions (`RenderCardFooter(pool ui.Reader[Pool])` / `RenderFooter(pool ui.Reader[Pool])`—bind labels with `Get()` and read `Peek()` in handlers).
 
 ## Key Contracts & Pitfalls
 
 - `VariantSubmergedLogo` (default) renders a full 360-degree outer ring and splits the centered provider icon along the live liquid wave; `VariantCornerBadge` carves an upper-right arc cutout for the provider badge.
-- Compact pool basins always reflect remaining capacity (`Pool.Primary`, `Pool.Secondary`), whereas `DetailCard` defaults to `quotapool.DisplayUsed` (`100 - Remaining`) unless switched to `quotapool.DisplayRemaining`; when a cycle `Reference` marker is present, hovering the elapsed-cycle tick shows its dedicated elapsed-cycle tooltip.
+- Compact pool basins always reflect remaining capacity (`Pool.Primary`, `Pool.Secondary`), whereas `DetailCard` defaults to `quotapool.DisplayUsed` (`100 - Remaining`) unless switched to `quotapool.DisplayRemaining`; when a cycle `Elapsed` marker is present (`Window.Elapsed`), hovering the elapsed-cycle tick shows its dedicated elapsed-cycle tooltip.
 - Healthy pools stay neutral smoked-glass until crossing `WarnAt` (default `25%`, amber) or `DangerAt` (default `10%`, coral red); overrides must be in `(0, 100]`. Other values use defaults.
 - In `quotapool.Rail`, clicking opens a pool card and hovering neighbors switches immediately; setting `RailOptions.OpenOnHover: true` also opens on initial hover. `IndicatorOptions.Disabled` (or `Pool.Disabled`) disables interactive and non-interactive indicators and settles animations immediately.
 
 ## Layout & Sizing
 
-- Give `quotapool.Rail` a bounded height. In a vertical `ui.Column` with siblings, use `Rail(...).Grow(1).MinHeight(0)` to take the remaining height, or place it in a fixed-height container. Overflowing pools scroll within that height.
+- Give `quotapool.Rail` a bounded height along its scroll axis (or width when `Horizontal: true`). In a vertical `ui.Column` with siblings, style the rail or its wrapper with `.Style(s.Height(0), s.Grow(1), s.MinHeight(0))` to take the remaining height, or place it in a fixed-height container. Overflowing pools scroll within that height.
 
 ## Related & Next Hop
 

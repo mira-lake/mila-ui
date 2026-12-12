@@ -16,15 +16,16 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/stepper`.
-- Primary call & state: `stepper.Stepper(c, items, o)` with `[]stepper.StepItem`, `stepper.Options`, and optional `*stepper.State`.
-- State helper methods: `State.Replace(items, currentID)`, `State.Update(id, state, detail)`, `State.SetCurrent(id)`.
+- Primary call & state: `stepper.Stepper(items, o) ui.Element` with `ui.ListValue[stepper.StepItem]` (`[]stepper.StepItem`, `func() []stepper.StepItem`, or `*ui.Signal[[]stepper.StepItem]`), `stepper.Options`, and optional `*stepper.State` (`stepper.NewState()` or zero-value `stepper.State`).
+- State helper methods: `State.StepItems()`, `State.Current()`, `State.Version()`, `State.Replace(items, currentID)`, `State.Update(id, state, detail)`, `State.SetCurrent(id)`, `State.Notify()`.
+- Static vs reactive options: `Options` pairs `Label`, `CurrentID`, `Style`, `Vertical`, `LabelsBelow`, `Disabled`, `ReduceMotion`, and `OnSelect` with `*Func` counterparts (`LabelFunc`, `CurrentIDFunc`, `StyleFunc`, `VerticalFunc`, `LabelsBelowFunc`, `DisabledFunc`, `ReduceMotionFunc`, `OnSelectFunc`).
 - Marker styles (`stepper.Style`): `stepper.StepperNumbers` (default), `stepper.StepperIcons`, `stepper.StepperDots`; layout flags `Options.Vertical` and `Options.LabelsBelow`.
-- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `StepperDots` with text states) and `TaskChecklist-02` (projecting `stepper.State` into `checklist.TaskChecklist`).
+- Forms: `Stepper-01..07` (horizontal numbers, icons and connectors, `LabelsBelow`, `Vertical` details, failure state, selectable viewing with `OnSelect`, `StepperDots` with text states) and `TaskChecklist-02` (Live Task Plan projecting `stepper.State` into `checklist.TaskChecklist`).
 
 ## State, Identity & Host Ownership
 
-- Key `stepper.Stepper` with `c.Key(...)` tied to the workflow or task group.
-- Caller owns `[]stepper.StepItem` and `CurrentID` (either directly or via `stepper.State`, initialized once on the owning model and mutated only on the UI thread via `Window.Update`—there is no internal mutex).
+- Supply nonempty unique `StepItem.ID` values across steps. Pass `State.StepItems` and `CurrentIDFunc` set to `State.Current` into `stepper.Stepper` for reactive updates from `*stepper.State`, or pass a static `[]stepper.StepItem` slice directly.
+- Caller owns `[]stepper.StepItem` and `CurrentID` (either directly or via `*stepper.State`, kept on the owning model and mutated only on the UI thread via `Window.Update`—there is no internal mutex).
 - No public `Close()` method exists on `stepper.State`; spinner and check animations inside `status.TaskMarker` clean up automatically on unmount.
 - The host owns step execution, retry/cancel logic, persistence, and detail inspection when `Options.OnSelect` fires.
 
@@ -32,8 +33,8 @@ Process and task-plan stepper (`stepper.Stepper`) displaying a finite sequence o
 
 - Every `StepItem.ID` must be nonempty and unique; `State.Replace` copies the slice and validates unique IDs and `currentID` membership atomically, rejecting invalid inputs without partial updates.
 - `State.Update(id, state, detail)` overwrites `Detail` verbatim—passing `""` explicitly clears prior detail text; `CurrentID` only highlights viewing context and never alters step completion states.
-- Without `Options.OnSelect`, steps are read-only with zero Tab stops; when `OnSelect` is supplied, enabled steps become focusable buttons (reporting original `StepItem.ID`), while `StepItem.Disabled` blocks user activation without blocking host state updates.
-- Horizontal `LabelsBelow` and `StepperDots` use a 180-DIP minimum. Other inline steps flex from 148 DIP, except the final step when both `Detail` and `Caption` are empty. That step is capped at 240 DIP and contributes 100 DIP to the minimum total width. Overflow scrolls horizontally. Vertical layouts wrap `Detail` to available width.
+- Without `Options.OnSelect` (or `OnSelectFunc`), steps are read-only with zero Tab stops; when supplied, enabled steps become focusable buttons (reporting original `StepItem.ID`), while `StepItem.Disabled` blocks user activation without blocking host state updates.
+- Horizontal `LabelsBelow` and `StepperDots` use a 180-DIP minimum per step. Other inline steps flex from 148 DIP, except the final step when both `Detail` and `Caption` are empty (capped at 240 DIP and contributing 100 DIP to the minimum total width). Overflow scrolls horizontally; vertical layouts wrap `Detail` to available width.
 
 ## Related & Next Hop
 

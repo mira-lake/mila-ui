@@ -16,15 +16,15 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/filter`.
-- Primary calls: `filter.Editor(c, s, conditions, fields, o)` and `filter.Validate(fields, conditions)`.
+- Primary calls: `filter.Editor(s, conditions, fields, o)` (`*State`, `C ui.ListValue[Condition]`, `F ui.ListValue[Field]`, `Options`) and `filter.Validate(fields, conditions)`. Non-nil `*Func` option fields (`ScopeFunc`, `RevisionFunc`, `StackedFunc`, `DisabledFunc`, `ReduceMotionFunc`, `MenuStyleFunc`, `LabelsFunc`, `StateFunc`, `OnChangeFunc`) override their static counterparts reactively.
 - Configuration & predicate types: `filter.State`, `filter.Options`, `filter.Condition`, `filter.Field`, `filter.Option`, `filter.Operator`, `filter.Labels`, `filter.Problem`, `filter.Kind` (`filter.Text`, `filter.Choice`, `filter.Multiple`, `filter.Date`), and `filter.MenuStyle` (`filter.ClickMenu`, `filter.CascadingMenu`).
 - Forms: `Filter-01..03` (condition filter toolbar, stacked sidebar condition filter, cascading condition filter).
 
 ## State, Identity & Host Ownership
 
-- Key `filter.Editor` with `c.Key(...)` and retain one `*filter.State` per mounted toolbar instance; never share a `State` concurrently across views.
+- Retain one `*filter.State` per mounted toolbar instance and never share a `State` concurrently across views; passing a `nil` `st` (with nil `Options.StateFunc`) panics on entry. Use a stable `.Key(...)` on the returned element when switching or listing distinct toolbars, or swap state via `Options.StateFunc`.
 - No public `Close()` method exists on `ui/filter`.
-- The host owns `conditions` (`[]filter.Condition`), `fields`, `Options.Scope`, `Options.Revision`, and persistence; `Options.OnChange` delivers a detached replacement slice on add/replace, remove, or clear.
+- The host owns `conditions` (`[]filter.Condition` or reactive `ui.ListValue[Condition]`), `fields`, `Options.Scope`/`ScopeFunc`, `Options.Revision`/`RevisionFunc`, and persistence; `Options.OnChange` (or `OnChangeFunc`, where nil disables mutations) delivers a detached replacement slice on add/replace, remove, or clear.
 
 ## Key Contracts & Pitfalls
 

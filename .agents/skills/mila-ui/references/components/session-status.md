@@ -16,22 +16,24 @@ Standardized session status dot (`SessionStatusDot`), orthogonal queue-pause ind
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
-- Primary dot & label calls: `status.SessionStatusDot(c, o)`, `status.SessionStatusText(c, tone)`, `status.SessionHasUnread(tone, unread)`, `status.SessionUnreadColor(t)`, `status.SessionUnreadColorForTokens(tok)`, `status.SessionUnreadInk(t, sat)`, `status.SessionUnreadInkForTokens(tok, sat)`.
-- Tags & badges: `status.SessionProgramTag(c, program, unread)`, `status.SessionRuntimeTag(c, rtOpts)`, `status.SessionRuntimeText(kind, profile)`, `status.SessionShellBadge`, `status.SessionWorkerBadge`, `status.SessionRunningBadge`, `status.SessionWorktreeBadge`.
-- Options & enums: `status.SessionStatusOptions`, `status.SessionTone`, `status.SessionDotSemantics` (`SessionDotFull`, `SessionDotFocused`), `status.SessionDotSaturation` (`SessionDotStandard`, `SessionDotSoft`, `SessionDotMonochrome`), `status.SessionRuntimeOptions`, `status.SessionRuntimeKind`.
-- Forms: `SessionStatus-01..SessionStatus-02` (ten-tone session status dot reference with orthogonal `QueuePaused` indicator and semantics/saturation modes; runtime-kind tags and worktree/worker micro-badges).
+- Primary dot & label calls: `status.SessionStatusDot(o)`, `status.SessionStatusText(tone)`, `status.SessionStatusTextIn(c, tone)`, `status.SessionHasUnread(tone, unread)`, `status.SessionUnreadColor(t)`, `status.SessionUnreadColorForTokens(tok)`, `status.SessionUnreadInk(t, sat)`, `status.SessionUnreadInkForTokens(tok, sat)`.
+- Tags & badges: `status.SessionProgramTag(program, unread)` (generic over `ui.StringValue` and `ui.BoolValue`), `status.SessionRuntimeTag(o)`, `status.SessionRuntimeText(kind, profile)`, `status.SessionShellBadge(o)`, `status.SessionWorkerBadge(o)`, `status.SessionRunningBadge(o)`, `status.SessionWorktreeBadge(o)`.
+- Options & enums: `status.SessionStatusOptions`, `status.SessionTone`, `status.SessionDotSemantics` (`SessionDotFull`, `SessionDotFocused`), `status.SessionDotSaturation` (`SessionDotStandard`, `SessionDotSoft`, `SessionDotMonochrome`), `status.SessionRuntimeOptions`, `status.SessionRuntimeKind` (`RuntimeAgent`, `RuntimeCLI`, `RuntimeExec`, `RuntimeShell`), `status.SessionWorkerBadgeOptions`, `status.SessionWorkerBadgeTone` (`SessionWorkerActive`, `SessionWorkerFamily`), `status.SessionRunningBadgeOptions`, `status.SessionShellBadgeOptions`, `status.SessionWorktreeOptions`.
+- Forms: `SessionStatus-01..SessionStatus-02` (Session Status: ten-tone session status dot reference with orthogonal `QueuePaused` indicator and semantics/saturation modes; Session Runtime and Badges: runtime-kind tags and worktree/worker micro-badges).
 
 ## State, Identity & Host Ownership
 
-- Key animated `status.SessionStatusDot` instances (`SessionRunning`, `SessionInterrupting`, `SessionUnknown`) with `c.Key(...)` when row order can change.
+- Key animated `status.SessionStatusDot` rows in dynamic lists (via `ui.For` key or `.Key(...)` on the returned element) when row order can change.
+- Reactive updates run without remounting via `*Func` overrides on options (`ToneFunc`, `UnreadFunc`, `QueuePausedFunc`, `ReservePauseSlotFunc`, `SemanticsFunc`, `SaturationFunc`, `LabelFunc`, `ReduceMotionFunc` on `SessionStatusOptions`; `KindFunc`, `ProfileFunc`, `CountFunc`, `ToneFunc`, `MaxFunc`, `BranchFunc`, `LabelFunc`, `TintFunc` on badge options) and `ui.StringValue` / `ui.BoolValue` on `SessionProgramTag`.
 - Session status widgets in `ui/status` are stateless presentational views with no public `Close()` method owned by this guide; host owns observed `SessionTone`, `Unread`, `QueuePaused`, and runtime/worker counts.
 
 ## Key Contracts & Pitfalls
 
-- Set `SessionStatusOptions.ReservePauseSlot: true` in vertical lists so toggling `QueuePaused` keeps a fixed `28x14` DIP footprint and avoids shifting adjacent text.
+- Set `SessionStatusOptions.ReservePauseSlot: true` in vertical lists so toggling `QueuePaused` / `QueuePausedFunc` keeps a fixed `28x14` DIP footprint and avoids shifting adjacent text.
 - `SessionInterrupting` is deprecated for new callers (keep running/waiting/idle/error states explicit); empty or unrecognized `SessionTone` values render as `status.SessionUnknown` (spinning or static reduced-motion arc), and `SessionOffline` denotes confirmed released/not-started sessions rather than connection loss.
 - An idle tone with `Unread: true` displays the green unread dot, while active tones (`SessionRunning`, `SessionWaiting`, `SessionInterrupting`, `SessionAgents`, `SessionHibernated`, `SessionOffline`, `SessionError`, `SessionUnknown`) retain their primary dot while `SessionProgramTag` stays green.
-- `SessionDotFocused` quiets resting idle/hibernated/offline marks visually while keeping exact accessible labels and tooltips intact; `ReduceMotion` renders static glyphs for animated tones.
+- Static non-positive `Count` on `SessionWorkerBadge`/`SessionRunningBadge`/`SessionShellBadge` or unrecognized static `Kind` on `SessionRuntimeTag` returns a zero `ui.Element{}`; use `CountFunc` or `KindFunc` when the badge should appear and hide dynamically.
+- `SessionDotFocused` quiets resting idle/hibernated/offline marks visually while keeping exact accessible labels and tooltips intact; `ReduceMotion` / `ReduceMotionFunc` renders static glyphs for animated tones.
 
 ## Related & Next Hop
 

@@ -16,20 +16,21 @@ Structured multi-select card group using native checkbox semantics with icons, d
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/checkboxcard`.
-- Primary call: `checkboxcard.CheckboxCards(c, options, o)` with `checkboxcard.Option`, `checkboxcard.Options`, and `checkboxcard.Layout` (`checkboxcard.Grid`, `checkboxcard.List`).
+- Primary call: `checkboxcard.CheckboxCards(options, o) ui.Element` with `ui.ListValue[checkboxcard.Option]` (`[]checkboxcard.Option`, `func() []checkboxcard.Option`, or `*ui.Signal[[]checkboxcard.Option]`), `checkboxcard.Options`, and `checkboxcard.Layout` (`checkboxcard.Grid`, `checkboxcard.List`).
+- Static vs reactive options: `Options` pairs `Label`, `Disabled`, and `ReduceMotion` with reactive `*Func` counterparts (`LabelFunc`, `DisabledFunc`, `ReduceMotionFunc`).
 - Forms: `CheckboxCards-01..03` (icon cards grid, metadata cards, full-width list cards).
 
 ## State, Identity & Host Ownership
 
-- Key `checkboxcard.CheckboxCards` with `c.Key(...)` and keep each `Option.ID` non-empty and unique among siblings across reorders, locale updates, and availability changes.
-- Caller owns each `Option.Checked` (`*bool`) pointer; rendering never initializes, clears, or normalizes host values.
+- Keep each `Option.ID` nonempty and unique among siblings across reorders, locale updates, and availability changes, keeping each ID paired with its signal.
+- Caller owns each `Option.Checked` (`ui.Reader[bool]`): pass a writable `*ui.Signal[bool]` to allow edits, a read-only `ui.Reader[bool]` for live-synced disabled display, or `nil` for an unchecked, unavailable card. Rendering never initializes, clears, or normalizes host values.
 - No public `Close()` method exists on `ui/checkboxcard`.
 
 ## Key Contracts & Pitfalls
 
-- Passing `Option.Checked == nil` displays an unchecked, unavailable card; setting a non-empty `Option.DisabledReason` also disables that card while keeping the reason visible.
-- Every enabled card is an independent Tab stop; clicking anywhere on the card or pressing `Space` toggles only that card's `*bool`.
-- Observe `Options.OnChange` (`func(id string, checked bool)`) rather than `Changed` on the returned layout element; `OnChange` fires once per user edit with the original `Option.ID` and never during render or external updates.
+- Setting `Option.Disabled: true` or a nonempty `Option.DisabledReason` disables that card while keeping the reason text visible; `Options.Disabled` / `DisabledFunc` gates the whole group without altering values.
+- Every enabled card is an independent Tab stop (`ui.CheckboxBase`); clicking anywhere on the card or pressing `Space` toggles only that card's signal.
+- Observe `Options.OnChange` (`func(id string, checked bool)`) rather than events on the returned layout element; `OnChange` fires once per user edit with the original `Option.ID` and never during render or external updates.
 - `Options.MinCardWidth` defaults to 160 DIP in `checkboxcard.Grid` and collapses automatically to one column inside narrow parents.
 
 ## Related & Next Hop

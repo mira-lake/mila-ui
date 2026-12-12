@@ -4,7 +4,7 @@ Packages covered include `ui/theme` and `ui/codeblock`.
 
 ## 1. Three Base Modes and High Contrast
 
-Light, Dark and OLED Pure Black each support the independent `HighContrast` toggle. Construct one `theme.Appearance` per window via `theme.NewAppearance` and resolve tokens with zero heap allocations:
+Light, Dark and OLED Pure Black each support the independent `HighContrast` toggle. Construct one `theme.Appearance` per window via `theme.NewAppearance` and install it before mounting the window’s controls.
 
 ```go
 app := theme.NewAppearance(theme.AppearanceOptions{
@@ -13,11 +13,10 @@ app := theme.NewAppearance(theme.AppearanceOptions{
     HighContrastDiff: false,                 // High-contrast diff foregrounds
     PanelMaterial:    theme.PanelTranslucent, // OLED stays opaque
 })
-theme.Adopt(c, app)
-tok := theme.TokensOf(c)
+theme.AdoptAppearance(app)
 ```
 
-Child controls inherit the window’s material, tint and editor colors through `theme.TokensOf(c)`. Use `theme.WithAppearance(c, app, build)` for a subtree.
+Child controls inherit the window’s material, tint and editor colors through `theme.TokensOf()`. Use `theme.WithAppearance(app, build)` for a subtree.
 
 | Configuration | Canvas | Surface Hierarchy |
 | --- | --- | --- |
@@ -38,27 +37,20 @@ The zero value of `theme.Tint` inherits the appearance’s default concentration
 
 ## 3. Surface, Floating & Focus-Ring Helpers
 
-Prefer built-in recipes over manual `.Background(...)` / `.Shadow(...)` chains:
+Use a style binding for each surface so it follows the nearest theme scope.
 
 ```go
-tok.ApplyPanel(cardEl)                                // Resting Base card + Border
-tok.ApplyInset(wellEl)                                // Recessed decorative well
-tok.ApplyControl(inputFrameEl)                        // Interactive field with Border.Control
-tok.ApplyInteractive(rowEl, selected, hovered, press) // Selection pill + leading Selection.Mark bar
-tok.ApplyDisabled(el)                                 // Dedicated Disabled surface & border
-tok.ApplyFloating(popupEl)                       // Floating fill + Shadow + Border.Floating + tok.Radius.Panel
-tok.ApplyFloatingMaterial(customEl)              // Translucent blur (Light/Dark) or opaque #000000 (Black)
-tok.ConfigureFocusRing(nativeInputEl, invalid)        // Native focus ring on focusable controls
-tok.ApplyFocusRingRadius(customEl, tok.Radius.Card, invalid) // Outer DrawOver ring w/ custom radius
-// Inside custom Draw/DrawOver painters:
-tok.PaintFocusRing(p, rect, tok.Radius.Control, invalid)
+cardEl.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.PanelStyle() }))
+wellEl.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.InsetStyle() }))
+inputFrameEl.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.ControlStyle() }))
+popupEl.Style(theme.Style(func(t *theme.Tokens) style.Attr { return t.FloatingStyle() }))
 ```
 
-`ApplyFloatingMaterial` honors system `ReduceTransparency` automatically and strips stale shadows on OLED Black.
+Read `tok.InteractiveStyle(selected, hovered, pressed)` or `tok.DisabledStyle()` inside a binding. `tok.FloatingMaterial()` returns nil for opaque surfaces, including OLED black and reduced transparency. Use `tok.ConfigureFocusRing(el, invalid)` for a focusable control. A custom painter can call `tok.PaintFocusRing(p, rect, tok.Radius.Control, invalid)` in its draw callback.
 
 ## 4. Typography, Spacing & Radius Scales
 
-- **Text styles (`tok.Typography.Apply(el, role)`)**: `TextDisplay` (32), `TextTitle` (28), `TextHeading` (20), `TextSection` (18), `TextSubheading` (16/600), `TextReading` (16/1.7), `TextBody` (14/1.6), `TextLabel` (13/500), `TextCaption` (12), `TextCode` (12 mono), `TextMono` (11 mono).
+- **Text styles (`el.Style(theme.TextRoleStyle(role))`)**: `TextDisplay` (32), `TextTitle` (28), `TextHeading` (20), `TextSection` (18), `TextSubheading` (16/600), `TextReading` (16/1.7), `TextBody` (14/1.6), `TextLabel` (13/500), `TextCaption` (12), `TextCode` (12 mono), `TextMono` (11 mono).
 - **Spacing, Radii & Control Heights**: `SpaceHairline` (2), `SpaceMicro` (4), `SpaceInline` (6), `SpaceTight` (8), `SpaceControl` (12), `SpaceGroup` (16), `SpacePanel` (20), `SpaceSection` (24), `SpacePage` (32); `tok.Radius.Micro` (2), `tok.Radius.Small` (3), `tok.Radius.Control` (4), `tok.Radius.Card` (5), `tok.Radius.Panel` (6), `RadiusPill` (999); 5-step `theme.ControlSize` (`ControlMini`/`ControlHeightMini` = 20, `ControlCompact`/`ControlHeightCompact` = 24, `ControlSmall`/`ControlHeightSmall` = 28, `ControlMedium`/`ControlHeightMedium` = 36, `ControlLarge`/`ControlHeightLarge` = 44 with `.Height()` and `.IconSize()`). Compute concentric inner corners with `theme.NestedRadius(outer, inset)`.
 
 ## 5. Built-In IDE Syntax Palettes (`ui/codeblock`)

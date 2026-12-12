@@ -16,13 +16,14 @@ In-place object-bound plain text reader and editor (`Text`) supporting click/F2 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/editabletext`.
-- Primary call: `editabletext.Text(c, s, source, o)` with `*editabletext.State`, `editabletext.Source`, `editabletext.Options`, and `editabletext.Change`.
+- Primary call: `editabletext.Text(st, source, o) ui.Element` with `*editabletext.State`, `editabletext.Source`, `editabletext.Options`, and `editabletext.Change`.
+- Static vs reactive options: `Options` pairs `Source`, `State`, `Label`, `Placeholder`, `FontSize`, `FontWeight`, `Multiline`, `MaxLines`, `ReadOnly`, and `Disabled` with reactive `*Func` overrides (`SourceFunc`, `StateFunc`, `LabelFunc`, `PlaceholderFunc`, `FontSizeFunc`, `FontWeightFunc`, `MultilineFunc`, `MaxLinesFunc`, `ReadOnlyFunc`, `DisabledFunc`).
 - Forms: `EditableText-01..02` (single-line editable names, multiline editable description).
 
 ## State, Identity & Host Ownership
 
-- Key each `editabletext.Text` with `c.Key(...)` and retain one `*editabletext.State` per field at a stable address (never copy after use or share across views; zero value is ready).
-- Set a stable non-empty `Source.ID` (never derived from `Source.Value`) and bump `Source.Revision` on every external replacement, even if `Value` is unchanged.
+- Retain one `*editabletext.State` per field at a stable address (never copy after use or share across views; zero value is ready). Passing `nil` for both `st` and `Options.StateFunc` panics (`StateFunc` swaps owners when non-nil).
+- Set a stable non-empty `Source.ID` (never derived from `Source.Value`) and bump `Source.Revision` on every external replacement, even if `Value` is unchanged; bind changing sources via `Options.SourceFunc`.
 - No public `Close()` method exists on `ui/editabletext`; release `*editabletext.State` when retiring the host object.
 - The host owns persistence and adoption: `Options.OnConfirm(Change)` receives untrimmed `Change.Value` with `Change.ID` and `Change.Revision`; check both before adopting asynchronously.
 
@@ -31,7 +32,7 @@ In-place object-bound plain text reader and editor (`Text`) supporting click/F2 
 - Returning an error from `Options.OnConfirm` keeps the editor open with the draft and surfaces the error message; returning `nil` exits editing without mutating `Source` (update `Source` in the host to adopt).
 - Confirming unchanged text closes editing without calling `Options.OnConfirm`; a nil `Options.OnConfirm` behaves as `Options.ReadOnly`.
 - Unmodified `Escape` or focus leaving the control cancels editing and returns focus only on explicit confirm/cancel (never stealing focus on blur).
-- External `Source` updates overwrite `State.Draft()` even while editing, and changing `Source.ID` closes active editing; `State.ReplaceDraft` discards native undo and IME state on the next build.
+- External `Source` updates overwrite `State.Draft()` even while editing, and changing `Source.ID` closes active editing; `State.ReplaceDraft(id, value)` discards native undo and IME state on the next update (`State.Cancel()` discards the draft immediately).
 
 ## Related & Next Hop
 

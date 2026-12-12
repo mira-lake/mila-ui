@@ -15,14 +15,14 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve`).
-- Primary call: `chart.LineChart(c, &state, o)` with `chart.LineChartState` and `chart.LineChartOptions`.
+- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve` / `CurveFunc`).
+- Primary call: `chart.LineChart(&state, o)` (`nil` `*LineChartState` panics) with `chart.LineChartState` and `chart.LineChartOptions` (including `*Func` overrides for `Height`, `Curve`, `ShowPoints`, `Range`, `Thresholds`, `Disabled`, `ReduceMotion`, `Loading`, and `Error`).
 - Data & config types: `chart.LineChartSnapshot`, `chart.LineChartPoint`, `chart.LineChartSeries`, `chart.LineChartRange`, `chart.LineChartThreshold`.
 - Forms: `LineChart-01..LineChart-06` (straight, monotone smooth, multi-series, step-after, threshold reference rule, live sliding observation window).
 
 ## State, Identity & Host Ownership
 
-- Key each `chart.LineChart` call with `c.Key(...)` and retain one `chart.LineChartState` per chart and window (zero value is usable).
+- Retain one `chart.LineChartState` per chart and window (zero value is usable; use `ui.DynamicOn` if swapping chart states).
 - No public `Close()` method exists on `chart.LineChartState` (nor elsewhere in `ui/chart`); unmount cleanup is automatic, while the host owns and cancels any background sampling goroutines.
 - Update snapshots on the UI thread via `LineChartState.Replace(snapshot)` (inside `Window.Update` for async streams). Invalid snapshots return an error and retain prior data, inspection, and series visibility.
 - Inspection (`LineChartState.Inspect`, `LineChartState.SelectedID`) and legend visibility (`LineChartState.SetSeriesVisible`, `LineChartState.SeriesVisible`) track stable point and series `ID`s without mutating host data.
@@ -33,7 +33,7 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 - Magnitudes above `math.MaxFloat64 / 8` and infinities are rejected by `LineChartState.Replace` to preserve headroom for padded Y domains and round ticks.
 - Hiding series via legend toggles preserves the axis Y domain of the full supplied dataset so toggling series never rescales the plot unexpectedly.
 - `LineChartOptions.OnInspect` fires when the inspected point ID changes (empty string clears); `LineChartOptions.OnActivate` fires distinctly on primary click or `Enter` on the inspected point.
-- Setting `LineChartOptions.Loading` or `LineChartOptions.Error` keeps existing observations readable; `LineChartOptions.ReduceMotion` snaps geometry transitions immediately.
+- Setting `LineChartOptions.Loading` or `LineChartOptions.Error` (or their `*Func` overrides) keeps existing observations readable; `LineChartOptions.ReduceMotion` snaps geometry transitions immediately.
 
 ## Related & Next Hop
 

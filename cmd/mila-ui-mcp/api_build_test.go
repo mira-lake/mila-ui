@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -13,18 +14,19 @@ func TestComponentAPISDKContracts(t *testing.T) {
 	var markdown, motion packageAPI
 	readToolResult(t, source, "get_component_api", `{"pkg":"markdown"}`, &markdown)
 	readToolResult(t, source, "get_component_api", `{"pkg":"motion"}`, &motion)
-	for _, name := range []string{"FindAvailable", "HeadingTrackingAvailable"} {
-		official, enhanced := sdkForms(t, markdown.Functions, "", name)
-		if official.Signature != enhanced.Signature || official.Doc == "" || official.Doc != enhanced.Doc ||
-			official.ReturnExpression != "false" || enhanced.ReturnExpression != "true" {
-			t.Errorf("%s availability: official %+v, enhanced %+v", name, official, enhanced)
-		}
-	}
-	for _, name := range []string{"SetTableSurfaces", "SetTableSelectionColors", "SetTableSelectionBorder"} {
-		official, enhanced := sdkForms(t, motion.Functions, "", name)
-		if !strings.Contains(official.Doc, "official SDK") || !strings.Contains(enhanced.Doc, "enhanced") ||
-			!strings.Contains(official.Signature, "_ *ui.ListState") || !strings.Contains(enhanced.Signature, "state *ui.ListState") {
-			t.Errorf("%s table contract: official %+v, enhanced %+v", name, official, enhanced)
+	for _, tc := range []struct {
+		api             packageAPI
+		name, signature string
+	}{
+		{markdown, "FindAvailable", "func FindAvailable() bool"},
+		{markdown, "HeadingTrackingAvailable", "func HeadingTrackingAvailable() bool"},
+		{motion, "ApplyTableRowSurface", "(table *ui.TableElement[T, K], surface C) *ui.TableElement[T, K]"},
+		{motion, "ApplyListSelectionColors", "(list *ui.ListElement[T, K], fill, ink s.Color) *ui.ListElement[T, K]"},
+		{motion, "RowSelectionBorderStyle", "(selected V, border s.Color, width float32) s.Attr"},
+	} {
+		d := expectDeclaration(t, tc.api.Functions, tc.name, tc.signature)
+		if d.Doc == "" || d.Build != nil || len(d.Alternatives) > 0 {
+			t.Errorf("expected a documented, unconditional declaration for %s: %+v", tc.name, d)
 		}
 	}
 }
@@ -53,6 +55,8 @@ type Buffer struct{}
 package reader
 // Read returns one byte.
 func Read(pos int) byte { return 0 }
+// Available reports whether the decoder is present.
+func Available() bool { return false }
 func (Stream[T]) Read() T { var zero T; return zero }
 type Encoding uint8
 const (_ Encoding = iota; Default)
@@ -64,6 +68,8 @@ var Limit uint8
 package reader
 // Read returns a complete record.
 func Read(key string) string { return key }
+// Available reports whether the decoder is present.
+func Available() bool { return true }
 func (*Stream[V]) Read(v V) V { return v }
 func (Buffer) Read() {}
 type Encoding uint16
@@ -83,6 +89,11 @@ var Limit uint16
 	api := read()
 	if api.Doc != "Package reader selects a decoder.\n\nEach stream retains its own state.\n" {
 		t.Errorf("package doc = %q", api.Doc)
+	}
+	basic, complete := sdkForms(t, api.Functions, "", "Available")
+	if basic.Signature != complete.Signature || basic.Doc == "" || basic.Doc != complete.Doc ||
+		basic.ReturnExpression != "false" || complete.ReturnExpression != "true" {
+		t.Errorf("availability declarations: %+v, %+v", basic, complete)
 	}
 	official, enhanced := sdkForms(t, api.Functions, "", "Read")
 	if official.Signature != "func Read(pos int) byte" || enhanced.Signature != "func Read(key string) string" ||
@@ -119,7 +130,7 @@ var Limit uint16
 	// During a retag both files may temporarily claim the same build.
 	write("extended.go", strings.Replace(extended, "//go:build mila_enhanced", "//go:build !mila_enhanced", 1))
 	overlap := read().Functions
-	if len(overlap) != 2 || len(overlap[0].Alternatives) != 0 || len(overlap[1].Alternatives) != 0 {
+	if len(overlap) != 4 || slices.ContainsFunc(overlap, func(d declaration) bool { return len(d.Alternatives) != 0 }) {
 		t.Errorf("overlapping declarations = %+v", overlap)
 	}
 }

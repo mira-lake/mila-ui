@@ -62,7 +62,7 @@ func (in catalogInputs) build() (componentCatalog, error) {
 	if err != nil {
 		return componentCatalog{}, err
 	}
-	g, err := in.parseGallery()
+	g, err := in.parseGallery(packages)
 	if err != nil {
 		return componentCatalog{}, err
 	}

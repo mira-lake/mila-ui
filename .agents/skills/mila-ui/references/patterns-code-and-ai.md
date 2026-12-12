@@ -38,11 +38,10 @@ Pass the retained view states by address. The file document initializes its
 own editor buffers. Call `tab.file.Close()` before releasing the tab and its
 native view states. For a standalone reading surface like `MarkdownReader-14`,
 retain `markdown.FocusRailState` and use `markdown.FocusRail` with
-`FocusRailOptions.Enabled`. Wrap each tracked block with `scope.Track(c, key, content)`.
+`FocusRailOptions.Enabled`. Wrap each tracked block with `scope.Track(key, content)`.
 
 ```go
-c.Key("snippet")
-codeblock.CodeBlock(c, &w.codeState, src, codeblock.Options{
+codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
     Title:    "main.go",
     Language: "go",
     Style:    codeblock.CodeStyleTokyoNight,
@@ -60,19 +59,25 @@ codeblock.CodeBlock(c, &w.codeState, src, codeblock.Options{
 - **Context (`ui/meter`)**: `meter.ContextPercent`, `meter.ContextUsage`, and `meter.ContextWindow` (`Context-01`..`03`) report observed token usage and emit `OnCompact` intents without mutating host state.
 
 ```go
-working.WorkingBar(c, working.BarOptions{
-    Visible:         w.running,
-    Docked:          true,
-    Execution:       working.ExecutionWorking,
-    AnimateActivity: true,
-    Activity:        working.ActivityOrb,
-    Status:          "Running tests",
+working.WorkingBar(func() working.BarOptions {
+    return working.BarOptions{
+        Visible:         w.running.Get(),
+        Docked:          true,
+        Execution:       working.ExecutionWorking,
+        AnimateActivity: true,
+        Activity:        working.ActivityOrb,
+        Status:          "Running tests",
+    }
 })
-composer.Composer(c, &w.composerState, composer.Options{
-    Placeholder: "Ask anything...",
-    Status:      w.composerStatus,
-    OnSubmit:    w.handleSubmit,
-    OnStop:      w.handleStop,
+composer.Composer(&w.composerState, composer.Options{
+    OptionsFunc: func() composer.Options {
+        return composer.Options{
+            Placeholder: "Ask anything...",
+            Status:      w.composerStatus.Get(),
+            OnSubmit:    w.handleSubmit,
+            OnStop:      w.handleStop,
+        }
+    },
 })
 ```
 
@@ -83,7 +88,7 @@ composer.Composer(c, &w.composerState, composer.Options{
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
-  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; key before construction and allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
+  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
 
 ## 3. Common Anti-Patterns

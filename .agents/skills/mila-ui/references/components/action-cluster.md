@@ -16,21 +16,21 @@ Floating circular trigger button that expands into a fan, 90-degree corner quadr
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/actioncluster`.
-- Primary call: `actioncluster.Cluster(c, open, items, o)` with `actioncluster.Item`, `actioncluster.Options`, `actioncluster.Layout`, `actioncluster.Size` (`actioncluster.SizeSmall`, `actioncluster.SizeMedium`, `actioncluster.SizeLarge`), and `actioncluster.StatusTone` (`actioncluster.StatusNone`, `actioncluster.StatusSuccess`, `actioncluster.StatusInfo`, `actioncluster.StatusWarning`, `actioncluster.StatusDanger`).
+- Primary call: `actioncluster.Cluster(open, items, o)` (where `items` accepts any `ui.ListValue[actioncluster.Item]`: a static slice, `func() []actioncluster.Item`, or a reactive list signal/memo) with `actioncluster.Item`, `actioncluster.Options` (including `*Func` reactive overrides `LabelFunc`, `CloseLabelFunc`, `LayoutFunc`, `SizeFunc`, `OrbitFunc`, `HoverOpenFunc`, `DisabledFunc`, `ReduceMotionFunc`), `actioncluster.Layout`, `actioncluster.Size` (`actioncluster.SizeSmall`, `actioncluster.SizeMedium`, `actioncluster.SizeLarge`), and `actioncluster.StatusTone` (`actioncluster.StatusNone`, `actioncluster.StatusSuccess`, `actioncluster.StatusInfo`, `actioncluster.StatusWarning`, `actioncluster.StatusDanger`).
 - Forms: `ActionCluster-01..03` (liquid fan cluster, bottom-right corner cluster, corner stack and guard cluster).
 
 ## State, Identity & Host Ownership
 
-- Key every `actioncluster.Cluster` call with `c.Key(...)` when sibling order can change, and keep each `Item.ID` unique and stable within the cluster.
-- Caller retains `open` (`*bool`); passing `open == nil` renders nothing and returns a zero `ui.Element`.
+- Key dynamic lists of clusters with `ui.For` using a stable cluster ID, and keep each `Item.ID` unique and stable within the cluster.
+- Caller retains `open` (`*ui.Signal[bool]`); passing `open == nil` renders nothing and returns a zero `ui.Element`.
 - No public `Close()` method exists on `ui/actioncluster`; unmount cleanup and focus restoration run automatically.
 - The host owns all business side effects in `Options.OnSelect` and `Item.OnAction`.
 
 ## Key Contracts & Pitfalls
 
-- When an enabled item without `Item.KeepOpen` activates, `actioncluster.Cluster` sets `*open = false` before invoking `Options.OnSelect` and `Item.OnAction`; synchronously reopening `*open` inside a callback cancels returning focus to the trigger.
-- `Item.Shortcut` binds unmodified single ASCII letters or digits while expanded, suppresses shortcuts when `c.FocusTakesText()` is true, and skips disabled items or duplicate keys after the first enabled claimant.
-- Setting `Options.Disabled` closes any open expansion and blocks reopening; `Options.HoverOpen` opens after pointer dwell and retracts after leaving the cluster corridor unless toggled explicitly by click or keyboard.
+- When an enabled item without `Item.KeepOpen` activates, `actioncluster.Cluster` calls `Set(false)` before invoking `Options.OnSelect` and `Item.OnAction`; synchronously reopening `Set(true)` inside a callback cancels returning focus to the trigger.
+- `Item.Shortcut` binds unmodified single ASCII letters or digits while expanded, suppresses shortcuts while text entry has focus, and skips disabled items or duplicate keys after the first enabled claimant.
+- Setting `Options.Disabled` (or `DisabledFunc`) closes any open expansion and blocks reopening; `Options.HoverOpen` opens after pointer dwell and retracts after leaving the cluster corridor unless toggled explicitly by click or keyboard.
 - Always supply a descriptive `Item.Label`; it serves as both the accessible name and the hover/focus tooltip.
 
 ## Related & Next Hop

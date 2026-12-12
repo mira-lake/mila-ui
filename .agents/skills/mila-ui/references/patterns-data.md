@@ -6,12 +6,12 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 
 | Need | Package & API | Notes |
 | --- | --- | --- |
-| Status label, icon and ink | `status.State` | Use `Text(c)`, `Glyph()` and `Color(c)` for the same state. |
+| Status label, icon and ink | `status.State` | Use `Text()`, `Glyph()` and `Color()` for the same state. |
 | Discrete service status history & legend | `status.Bar` / `BarLegend` (`StatusBar-01`) | Share `*status.BarInspection` for bidirectional legend spotlighting; stable `BarSegment.ID` enables in-place color updates |
 | Collapsible multi-machine service status overview | `machineview.View` (`MachineView-01`) | Retain `machineview.State`; collapsed rows synthesize worst-case rollups across aligned service intervals |
 | Compact rows, actions, timeline | `list.List` (`List-01`..`03`, `Timeline-01`) | Finite `Limit` window; host owns `SelectedID` & expansion |
 | Drag/keyboard-reordered priority list | `reorderlist.List` / `Groups` (`ReorderableList-01`..`05`) | Use `reorderlist.MoveSlice` in `OnReorder`; grip drag |
-| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`03`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Host owns `ui.ListState`, sort order, page state & cell data |
+| Virtualized sortable data table & pagination | `table.Table` + `table.ColumnLayout` (`Table-01`..`03`), `table.PageNav` (`Pagination-01`), `table.Pagination` (`Pagination-02`) | Retain the layout and sort signals, page state and source rows |
 | Hierarchical table w/ cascading checks | `treetable.TreeTable` (`TreeTable-01`..`03`) | `NewTreeTableState`; call `State.Close()` on teardown |
 | Workspace explorer & file status | `filetree.FileTree` (`FileTree-01`..`10`) | Virtualized; `RetainFileNodes` preserves expansion |
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |
@@ -27,81 +27,78 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 
 ### Virtualized Table & TreeTable
 
-Retain the column layout alongside the native list state. For a one-column
-table of run names, keep the source order so clearing the sort restores it:
+Use the record ID for identity. Keep the source order intact so clearing the sort restores it. This example uses `cmp`, `slices`, and the MyGo style package imported as `s`.
 
 ```go
-type runsTable struct {
-    list          ui.ListState
-    layout        table.ColumnLayout
-    columns       []ui.TableColumn
-    source, rows  []string
-    order, sorted ui.SortOrder
-}
-
-func (w *runsTable) build(c *ui.Context) {
-    w.list.Sort = &w.order
-    if w.rows == nil || w.order != w.sorted {
-        w.rows = slices.Clone(w.source)
-        if w.order.Column == "name" {
-            slices.Sort(w.rows)
-            if w.order.Descending {
-                slices.Reverse(w.rows)
-            }
-        }
-        w.sorted = w.order
+type run struct{ ID, Name string }
+source := ui.NewSignalFunc([]run{
+    {ID: "build", Name: "Build"},
+    {ID: "audit", Name: "Audit"},
+}, nil)
+layout := ui.NewSignalFunc(ui.TableLayout{}, nil)
+order := ui.NewSignal(ui.SortOrder{})
+rows := ui.NewMemoFunc(func() []run {
+    data, by := source.Get(), order.Get()
+    if by.Column != "name" {
+        return data
     }
-    cols := w.layout.Project(&w.list.Columns, w.columns, nil)
-    c.Key("runs-table")
-    table.Table(c, &w.list, cols, len(w.rows), func(row, col int) {
-        ui.Text(c, w.rows[row])
-    }, table.Options{Label: "Runs", SubtleSelection: true}).Height(320)
-}
+    sorted := slices.Clone(data)
+    slices.SortStableFunc(sorted, func(a, b run) int {
+        if by.Descending {
+            return cmp.Compare(b.Name, a.Name)
+        }
+        return cmp.Compare(a.Name, b.Name)
+    })
+    return sorted
+}, nil)
+cols := []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}
+table.Table(rows, func(r run) string { return r.ID }, cols, func(r run, col int) {
+    ui.Text(r.Name)
+}, table.Options{Label: "Runs", Layout: layout, Sort: order}).Style(s.Height(320))
 ```
 
-Initialize `w.columns` with `[]ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}`
-and set `w.rows = nil` when replacing the source data. A non-nil
-`Options.HeaderCell` overrides the retained state's callback during the build
-and restores it on return. The subtle OLED selection outline requires the
-enhanced SDK. Official MyGo uses native accent selection.
+Publish new data through `source.Set`. For column visibility, retain a `table.ColumnLayout` and use its `Project` method with the complete catalog, the current layout and the hidden-ID map. See the [table guide](components/table.md) for projection and custom headers.
+
+For a hierarchy, create `w.treeState` with `treetable.NewTreeTableState(rows)`, check the error, and call `Close()` on disposal. The host provides the cell renderer and child loader.
 
 ```go
-// Hierarchical tree table: allocate once via treetable.NewTreeTableState(rows), Close() on retire:
-c.Key("resources-tree")
-treetable.TreeTable(c, w.treeState, cols, func(id string, col int) {
-    // Dispatch by stable row id
-}, treetable.Options{Label: "Resources", Selectable: true, OnLoad: w.loadChildren}).Grow(1)
+treetable.TreeTable(w.treeState, cols, w.renderCell, treetable.Options{
+    Label: "Resources", Selectable: true, OnLoad: w.loadChildren,
+}).Style(s.Grow(1))
 ```
 
 ### Aligned Meters, Badges & Reorderable Lists
 
 ```go
 // Share LabelWidth & ValueWidth across independent ReadingRow widgets:
-meter.ReadingRow(c, meter.ReadingRowOptions{
+meter.ReadingRow(meter.ReadingRowOptions{
     Label:      "Cache",
     ValueText:  "64 / 100 MB",
     LabelWidth: 96, ValueWidth: 104,
     Bar:        meter.CapacityBarOptions{Value: 64, Capacity: 100, Text: "64%"},
 })
 
-// Match corner badge cutout ring to an enclosing card's surface:
-badge.WithCutoutColor(c, tok.Surface.Base, func() {
-    badge.BadgeBox(c, badge.Options{Count: w.unread}, func() { /* target icon */ })
+// Use a live cutout color and unread count on a tinted card.
+tokens := theme.TokensOf()
+badge.WithCutoutColor(func() s.Color { return tokens.Get().Surface.Base }, func() {
+    badge.BadgeBox(func() badge.Options {
+        return badge.Options{Count: w.unread.Get()}
+    }, w.icon)
 })
 ```
 
-- For `reorderlist.List`, supply unique stable `ID`s on every `reorderlist.Item` and apply `OnReorder` synchronously via `w.items = reorderlist.MoveSlice(w.items, m.From, m.To)`.
+- For `reorderlist.List`, supply unique stable `ID`s on every `reorderlist.Item` and apply `OnReorder` synchronously via `w.items.Set(reorderlist.MoveSlice(w.items.Peek(), m.From, m.To))`.
 
 ### Loading Indicators vs. Placeholders
 
 - Use `spinner.Spinner` only for indeterminate waits; never attach a percentage.
 - Use `progressring.Ring` for discrete step progress with the real step count in `Total`. The ring draws a continuous arc above `MaxSegments` (default 8, or 6 below 22 DIP), or when round stroke caps leave less than 0.75 DIP of clear gap.
-- Wrap decorative `skeleton.Block` / `Circle` / `Paragraph` placeholders in `skeleton.Group(c, "Loading", func() { ... })`, replacing the group immediately when content or an error arrives.
+- Wrap decorative `skeleton.Block` / `Circle` / `Paragraph` placeholders in `skeleton.Group("Loading", func() { ... })`, replacing the group immediately when content or an error arrives.
 
 ## 3. Common Anti-Patterns
 
 - **Never put interactive controls inside `skeleton.Group`**: `skeleton.Group` hides its child accessibility subtree; real buttons or inputs inside it become unreachable to assistive tech.
 - **Never use `Spinner` for measurable progress**: Switch to `progressring.Ring` or `meter.CapacityBar` whenever total/completed counts exist.
-- **Never skip `State.Close()` on `treetable.State` or leak `ui.ListState` per frame**: Both belong on the window/object model, keyed cleanly via `c.Key(...)`.
+- Keep tree state and selection with the owner. Closing the tree state releases its pending work.
 - **Never render missing meter data as `0`**: Set `Unknown: true` on `CapacityBarOptions`, `UsageMeterOptions`, and `gauge.Options` so an unavailable observation is never mistaken for zero usage.
 - **Never read clocks inside `timer.RelativeTime` builds**: Always pass an explicit `Now` from the host and schedule periodic refreshes externally if needed.

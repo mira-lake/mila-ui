@@ -16,21 +16,22 @@ Centered modal dialogs (`Dialog`), confirmation alert dialogs (`AlertDialog`), a
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/surface`.
-- Primary calls: `surface.Dialog(c, open, o, body, actions, scroll)` and `surface.AlertDialog(c, open, o, body, actions, scroll)` with `surface.DialogOptions`, plus `surface.Surface(c, open, o, header, body, footer, scroll)` with `surface.Options`.
+- Primary calls: `surface.Dialog(open, o, body, actions, scroll)` and `surface.AlertDialog(open, o, body, actions, scroll)` with `surface.DialogOptions`, plus `surface.Surface(open, o, header, body, footer, scroll)` with `surface.Options`.
+- Reactive options: `DialogOptions` supports optional `*Func` overrides (`TitleFunc`, `DescriptionFunc`, `IconFunc`, `WidthFunc`, `DisabledFunc`) and `Options` supports `LabelFunc`, `DrawerFunc`, `ExpandedFunc`, `DisabledFunc` that reactively override their static fields when non-nil.
 - Forms: `Dialog-01..06` (basic dialog, icon dialog, form dialog, scrollable dialog, confirmation alert dialog, nested stacked dialog).
 
 ## State, Identity & Host Ownership
 
-- Key every `surface.Dialog`, `surface.AlertDialog`, and `surface.Surface` with `c.Key(...)` before calling.
-- Caller retains `open` (`*bool`), form drafts, and optional `*ui.ScrollState` on the window model; `body` and `actions` build synchronously while open and must not retain returned `ui.Element` values.
-- No public `Close()` method exists on `ui/surface`; native `DialogBase` handles focus trapping, `Escape` handling, and returning focus to the opener.
+- Caller retains `open` (`*ui.Signal[bool]`), form drafts, and optional `*ui.ScrollState` on the window model; passing a nil `open` renders nothing safely.
+- `body` and `actions` build while open and must not retain `ui.Element` values across unmounts.
+- No public `Close()` method exists on `ui/surface`; native `ui.DialogBase` handles focus trapping, `Escape` handling, and returning focus to the opener.
 
 ## Key Contracts & Pitfalls
 
-- Header close buttons, `Escape`, and backdrop presses only set `*open = false`; they never validate forms or commit/roll back drafts. Always put validation, pending work, and confirmed side effects in explicit `actions` button handlers.
-- `surface.AlertDialog` omits the header close button and ignores backdrop presses (only `Escape` or explicit action buttons close it), making it mandatory for destructive deletes.
+- Header close buttons, `Escape`, and backdrop presses set `Set(false)` and then run `OnDismiss` (setting `Set(true)` synchronously inside `OnDismiss` keeps the modal open); programmatic `Set(false)` bypasses `OnDismiss`. None of them validate forms or commit/roll back drafts, so keep validation, pending work, and confirmed side effects in explicit `actions` button handlers.
+- `surface.AlertDialog` omits the header close button and ignores backdrop presses (only `Escape` or explicit action buttons close it), making it suited for destructive confirmations.
 - Call `.AutoFocus()` on the intended initial control (or the safe cancel button in `AlertDialog`) inside `body`/`actions`; `DialogOptions.Width` defaults to 440 DIP and clamps to the viewport.
-- Oversized headers and wrapping action rows scroll independently of `body`, and nested dialogs stack cleanly in the top layer when each has its own `c.Key(...)` and `*bool`.
+- Oversized headers and wrapping action rows scroll independently of `body`; nested dialogs stack cleanly in the top layer when mounted inside the parent `body` with their own `*ui.Signal[bool]` and optional `*ui.ScrollState` (disabling the dialog hides it while preserving `open`).
 
 ## Related & Next Hop
 

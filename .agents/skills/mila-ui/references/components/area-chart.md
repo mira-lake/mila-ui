@@ -9,29 +9,28 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 ## Use / Do Not Use
 
 - Use `chart.AreaChart` for continuous X-axis series where filled volume, cumulative totals (`chart.AreaStacked`), or composition shares (`chart.AreaNormalized`) matter.
-- Use `chart.AreaChartOptions.Gradient` for single-series or overlaid emphasis; leave it off or prefer `chart.LineChart` when many series overlap densely without stacking.
+- Use `chart.AreaChartOptions.Gradient` (or `GradientFunc`) for single-series or overlaid emphasis; leave it off or prefer `chart.LineChart` when many series overlap densely without stacking.
 - Do not use for categorical comparisons or discrete ranked bars; use `chart.BarChart` ([bar-chart.md](bar-chart.md)).
-- Do not use for compact inline KPI sparks; use `chart.Sparkline`.
+- Do not use for compact inline KPI sparks; use `chart.Sparkline` ([sparkline.md](sparkline.md)).
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/chart`.
-- Primary call: `chart.AreaChart(c, s, o)` with `*chart.AreaChartState` (alias of `chart.LineChartState`), `chart.AreaChartOptions`, `chart.AreaChartSnapshot`, `chart.AreaChartSeries`, `chart.AreaChartPoint`, and `chart.LineChartThreshold`.
+- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values on `LineChartOptions.Curve`).
+- Primary call: `chart.AreaChart(s, o)` (`nil` `*AreaChartState` panics) with `*chart.AreaChartState` (alias of `chart.LineChartState`), `chart.AreaChartOptions` (embeds `chart.LineChartOptions` plus `Mode`, `ModeFunc`, `Gradient`, `GradientFunc`), `chart.AreaChartSnapshot`, `chart.AreaChartSeries`, `chart.AreaChartPoint`, `chart.LineChartThreshold`, and `AreaGeometry` (`LineChartState.Geometry(mode)`, `LineChartState.HasCachedGeometry()`).
 - Mode constants: `chart.AreaOverlay` (default, fills to zero), `chart.AreaStacked` (separate positive/negative stacks), and `chart.AreaNormalized` (0..100% share of visible nonnegative total).
 - Forms: `AreaChart-01..05` (basic area, gradient area, overlaid areas, stacked area, 100% normalized stacked area).
 
 ## State, Identity & Host Ownership
 
-- Key each `chart.AreaChart` with `c.Key(...)` among siblings.
-- Retain one `*chart.AreaChartState` per chart instance and window; update via `LineChartState.Replace` on the UI thread when host data changes, never mutating input slices in place after `Replace`.
+- Retain one `*chart.AreaChartState` per chart instance and window (use `ui.DynamicOn` if swapping chart states); update via `LineChartState.Replace` on the UI thread when host data changes.
 - No public `Close()` method exists on `ui/chart`; inspection and mount state clean up automatically on retirement.
-- The host owns data sampling, polling, error messages (`LineChartOptions.Error`), and activation side effects (`LineChartOptions.OnInspect`, `LineChartOptions.OnActivate`).
+- The host owns data sampling, polling, error messages (`LineChartOptions.Error`/`ErrorFunc`), and activation side effects (`LineChartOptions.OnInspect`, `LineChartOptions.OnActivate`).
 
 ## Key Contracts & Pitfalls
 
-- `LineChartSnapshot.Points` must have unique non-empty IDs and strictly increasing finite `X` values; `LineChartSeries` requires unique non-empty IDs and one value per point, using `math.NaN()` for missing observations (never `0`).
+- `AreaChartSnapshot.Points` must have unique non-empty IDs and strictly increasing finite `X` values; `AreaChartSeries` requires unique non-empty IDs and one value per point, using `math.NaN()` for missing observations (never `0`). In stacked modes, `math.NaN()` in any visible series breaks the whole stack at that point.
 - Hiding a series via `LineChartState.SetSeriesVisible` removes it from both the stack and the `chart.AreaNormalized` denominator.
-- `LineChartThreshold.Value` always uses Y-axis units—meaning fractions `0..1` when `AreaChartOptions.Mode` is `chart.AreaNormalized`—and is drawn only when finite and within the displayed domain.
+- `LineChartThreshold.Value` always uses Y-axis units—meaning fractions `0..1` when `AreaChartOptions.Mode` is `chart.AreaNormalized`—and is drawn only when finite and within the displayed domain (`AreaNormalized` ignores `Range`).
 - `LineChartOptions.OnActivate` fires only on click or `Enter`, distinct from hover/arrow inspection (`LineChartOptions.OnInspect`).
 
 ## Related & Next Hop

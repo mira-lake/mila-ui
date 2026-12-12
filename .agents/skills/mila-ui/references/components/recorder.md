@@ -16,14 +16,14 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/recorder`.
-- Primary call: `recorder.Recorder(c, o)` with `recorder.Options`.
+- Primary call: `recorder.Recorder(o)` where `o` satisfies `recorder.OptionsValue` (`recorder.Options`, `func() recorder.Options`, `*ui.Signal[recorder.Options]`, `*ui.Memo[recorder.Options]`, or `*ui.Async[recorder.Options]`). Pass a reactive `OptionsValue` (such as `func() recorder.Options` reading signals) when `Phase`, `Elapsed`, `Samples`, or `SlideBounds` change while mounted.
 - Enums: `recorder.Phase` (`recorder.Idle`, `recorder.Recording`, `recorder.Processing`), `recorder.Expansion` (`recorder.Centered`, `recorder.SlideLeft`, `recorder.SlideRight`, `recorder.SlideAuto`, `recorder.InPlace`), `recorder.Appearance` (`recorder.Outline`, `recorder.Soft`, `recorder.Quiet`), `recorder.Size` (`recorder.SizeDefault`, `recorder.SizeMedium`, `recorder.SizeSmall`).
 - Forms: `Recorder-01..Recorder-03` (centered expansion, sliding toolbar recorder with bounds/alignment options, fixed-footprint `InPlace` recorder beside `button.SendButton`).
 
 ## State, Identity & Host Ownership
 
-- Key `recorder.Recorder` with `c.Key(...)` among siblings.
-- No retained widget state struct or public `Close()` method exists on `ui/recorder`; host retains `Phase`, `Elapsed`, and `[]float32` `Samples`, updates them on the UI thread, and cancels/releases audio streams on `OnCancel`, `OnConfirm`, disable, or unmount.
+- Use a stable `.Key(...)` on the returned element when switching or listing sibling `recorder.Recorder` instances.
+- No retained widget state struct or public `Close()` method exists on `ui/recorder`; host retains `Phase`, `Elapsed`, and `[]float32` `Samples` signals, publishes async updates on the UI thread (capturing `ui.Current()` and calling `Post`), and cancels/releases audio streams on `OnCancel`, `OnConfirm`, disable, or unmount.
 
 ## Key Contracts & Pitfalls
 

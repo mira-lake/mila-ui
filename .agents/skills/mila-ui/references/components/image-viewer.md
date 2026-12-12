@@ -11,28 +11,28 @@ Single-image zoom and pan modal stage with continuous shared-bounds flight from 
 - Use `imageviewer.Thumbnail` with `imageviewer.Viewer` for single-image inspection that expands from an inline card or trigger and flies back on dismissal.
 - Use `State.Open` and `State.Apply` when upgrading a preview image asynchronously to a higher-resolution decoded `*ui.Bitmap` or `*ui.SVG`.
 - Do not use `ui/imageviewer` for multi-image galleries, masonry grids, or Markdown attachment previews (`components/markdown.md` owns `markdown.MediaCard` and `markdown.ImagePreview`).
-- Do not share one `imageviewer.State` across multiple windows or store build-scoped `ui.Element` values inside it.
+- Do not share one `imageviewer.State` across multiple windows or store mounted `ui.Element` values inside it.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/imageviewer`.
-- Primary calls: `imageviewer.Thumbnail(c, &state, item, thumbOpts)` and `imageviewer.Viewer(c, &state, opts)`.
-- Types: `imageviewer.State`, `imageviewer.Item`, `imageviewer.Origin`, `imageviewer.Request`, `imageviewer.Options`, `imageviewer.ThumbnailOptions`.
+- Primary calls: `imageviewer.Thumbnail(&state, item, thumbOpts)` (accepting static `Item`/`ThumbnailOptions` or `func()`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async` sources) and `imageviewer.Viewer(&state, opts)` (accepting `Options` or reactive sources).
+- Types: `imageviewer.State`, `imageviewer.Trigger`, `imageviewer.Item`, `imageviewer.Origin`, `imageviewer.Request`, `imageviewer.Options`, `imageviewer.ThumbnailOptions`.
 - Forms: `ImageViewer-01..ImageViewer-02` (standard shared-bounds diagram viewer with caption/actions; aspect-ratio switcher across tall, wide, and compact images).
 
 ## State, Identity & Host Ownership
 
-- Retain one `imageviewer.State` per window or owner container and key each `imageviewer.Thumbnail` (and any scoped `imageviewer.Viewer`) with `c.Key(...)`.
+- Retain one `imageviewer.State` per window or owner (passing nil `state` to `Viewer` returns an empty `ui.Element{}`). `Thumbnail` binds `Item.Trigger` (or a local `Trigger`) automatically; for custom openers, retain an `imageviewer.Trigger` and call `Trigger.Bind(el)` inside that opener's branch. Key dynamic thumbnail lists with `ui.For`.
 - Every `imageviewer.Item` carries `Item.Origin` (`Origin{Window, Source, Item}`) identifying a distinct occurrence so focus return, flight geometry, and invalidation never cross-wire repeated assets.
 - Call `State.Close()` when retiring the viewer or owner container to dismiss unconditionally, advance the generation token, and release retained `Image` and `Trigger` references; call `State.Invalidate(origin)` to close only if that occurrence is active.
-- Host loaders mutate `State` on the UI thread (or inside `Window.Update`) via `State.Apply(req, updatedItem)`, which rejects stale generations or mismatched origins.
+- Host loaders mutate `State` on the UI thread (via `Window.Update` or `c.Post`) with `State.Apply(req, updatedItem)`, which rejects stale generations or mismatched origins; inside `Options.Actions`, capture `State.Request()` when built and verify it on click.
 
 ## Key Contracts & Pitfalls
 
 - Initial fit uses `min(1.0, min(stageW/iw, stageH/ih))` so small emblems render crisp at `100%` (`1:1`) without blurry upscaling while large diagrams fit the stage.
 - Manual zoom upgrades via `State.Apply` preserve the on-screen DIP width proportionally so higher-resolution replacements do not cause a sudden viewport jump.
-- When `Item.Trigger` points to an unmounted or offscreen `&ui.Handle` with zero bounds, open and close degrade cleanly to a centered scale-fade instead of flying to `(0, 0)`.
-- `State.ActualSize` (`1` key), `State.Fit` / `State.Reset` (`0` key), `State.ZoomIn` (`=`/`+`), `State.ZoomOut` (`-`), arrow panning, wheel/double-click cursor zoom, and `Escape` dismissal share unified viewport math; dragging never misfires backdrop click dismissal.
+- When `Item.Trigger` points to an unmounted or offscreen `imageviewer.Trigger` with zero bounds, open and close degrade cleanly to a centered scale-fade instead of flying to `(0, 0)`.
+- `State.ActualSize()` (`1` key), `State.Fit()` / `State.Reset()` (`0` key), `State.ZoomIn()` (`=`/`+`), `State.ZoomOut()` (`-`), arrow panning, wheel/double-click cursor zoom, and `Escape` dismissal share unified viewport math; dragging never misfires backdrop click dismissal.
 
 ## Related & Next Hop
 

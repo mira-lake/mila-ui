@@ -16,21 +16,22 @@ Accessible native hyperlink and inline navigation target wrapping `ui.Link`, sup
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/link`.
-- Primary calls: `link.Link(c, label, url, o)` and `link.Navigation(c, label, url, o, muted)` with `link.Options`.
-- `link.Options` fields: `Disabled`, `Underline`, `External`, `Icon` (`*ui.SVG`).
+- Primary calls: `link.Link(label, url, o)` and `link.Navigation(label, url, o, muted)` with `link.Options` (where `label` accepts any `ui.StringValue`: `string`, `func() string`, `*ui.Signal[string]`, `*ui.Memo[string]`, or `*ui.Async[string]`).
+- `link.Options` fields: `Disabled`, `DisabledFunc`, `Underline`, `UnderlineFunc`, `External`, `ExternalFunc`, `Icon` (`*ui.SVG`), `IconFunc` (non-nil `*Func` fields reactively override their static counterparts).
 - Forms: `Link-01..Link-03` (basic standalone link, inline undecorated links inside `ui.RichText`, decorated standalone links with `Icon` and `External`).
 
 ## State, Identity & Host Ownership
 
-- Key every `link.Link` and `link.Navigation` call with `c.Key(...)` among siblings.
-- No retained state struct or public `Close()` method exists on `ui/link`; destination URL updates take effect on each build, and returned elements are valid only for that frame.
+- `url` is fixed at mount (wrap in `ui.DynamicOn` if the destination URL changes), while `label` and `*Func` options update reactively; key dynamic lists of links with `ui.For`.
+- No retained state struct or public `Close()` method exists on `ui/link`; returned elements remain valid until unmount.
 - The host owns destination validity, URL policy, authorization, and opening mechanism (`ui.Router` push for relative paths or host URL opener for external resources).
 
 ## Key Contracts & Pitfalls
 
 - An empty URL disables the link just like `Options{Disabled: true}`, rendering with disabled text tokens and suppressing activation.
-- `Options{Underline: true}` keeps the underline continuously visible; omitting it still shows the native hover underline.
-- `Options{External: true}` adds a trailing external glyph and localized accessible description without forcing a new browser tab or skipping host URL policy.
+- `Options{Underline: true}` (or `UnderlineFunc`) keeps the underline continuously visible; omitting it still shows the native hover underline.
+- `Options{External: true}` (or `ExternalFunc`) adds a trailing external glyph and localized accessible description without forcing a new browser tab or skipping host URL policy.
+- Standalone links with `Icon`/`IconFunc` or `External`/`ExternalFunc` install `DrawOver` to paint icon slots (leaving `Draw` free), while undecorated links leave both untouched so `ui.RichText` inline wrapping stays intact.
 - `Click` and `Enter` activate the destination; `Space` retains native scroll behavior rather than activating links.
 
 ## Related & Next Hop

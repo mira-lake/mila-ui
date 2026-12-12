@@ -9,31 +9,33 @@ Grouped, searchable modal command launcher with keyboard navigation, decorative 
 ## Use / Do Not Use
 
 - Use `commandpalette.Palette` for global `Cmd/Ctrl+K` command execution, file/route jumping, or action discovery over a flat or contiguous-grouped `[]commandpalette.Item`.
-- Use `Options.HostFiltered: true` when the host runs asynchronous or custom ranking and hands prepared results into `items`.
+- Use `Options.HostFiltered: true` (or `HostFilteredFunc`) when the host runs asynchronous or custom ranking and hands prepared results into `items` / `ItemsFunc`.
 - Do not use for multi-line workspace text search results; hand off via `Options.OnSearch` to `ui/searchresults`.
 - Do not use for inline select dropdowns or anchored context menus; use `ui/picker` or `ui/menu`.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/commandpalette`.
-- Primary call: `commandpalette.Palette(c, s, items, o)` with `*commandpalette.State`, `[]commandpalette.Item`, `[]commandpalette.Scope`, and `commandpalette.Options`.
+- Primary call & constructor: `commandpalette.Palette(state, items, o)` (`func Palette(state *State, items []Item, o Options) ui.Element`) and `commandpalette.NewState() *State`.
+- Types: `commandpalette.State` (`Open *ui.Signal[bool]`, `Query *ui.Signal[string]`, `Scope *ui.Signal[string]`), `commandpalette.Item`, `commandpalette.Scope`, `commandpalette.Options`.
+- Reactive overrides on `Options`: `StateFunc`, `ItemsFunc`, `ScopesFunc`, `LoadingFunc`, `HostFilteredFunc`, `ErrorFunc`, `TitleFunc`, `PlaceholderFunc`, `EmptyTextFunc`, `LoadingTextFunc`, `WidthFunc`, `MaxHeightFunc`, plus `Configure func(ui.Element)` (runs on the dialog panel at each opening).
 - Forms: `CommandPalette-01` (grouped searchable command modal with optional bottom `Options.Scopes` category tabs, keyboard hints, and optional search handoff).
 
 ## State, Identity & Host Ownership
 
-- Key `commandpalette.Palette` with `c.Key(...)` on every build, even while `State.Open` is false.
-- Retain one `*commandpalette.State` per palette and window on the host model; never share a `State` across windows.
-- No public `Close()` method exists on `ui/commandpalette`; native modal dismissal handles focus return to the opener automatically.
-- The host owns item availability, execution (`Options.OnChoose`), async filtering (`Options.Loading`, `Options.Error`), and `Options.OnSearch` workflows.
+- Mount `commandpalette.Palette` once alongside its opener, even while `State.Open` is false; passing `state == nil && o.StateFunc == nil` mounts nothing (returns an empty `ui.Element`).
+- Retain one `*commandpalette.State` per palette and window on the host model; never share a `State` across windows. A zero-value `State` initializes its `Open`, `Query`, and `Scope` signals on mount; call `commandpalette.NewState()` if you need those signals earlier.
+- No public `Close()` method exists on `ui/commandpalette`; native modal dismissal handles focus return to the opener automatically, and unmount sets `State.Open` to `false`.
+- The host owns item availability, execution (`Options.OnChoose`), async filtering (`Options.Loading` / `LoadingFunc`, `Options.Error` / `ErrorFunc`), scope change handling (`Options.OnScopeChange`), and `Options.OnSearch` workflows. Publish catalog edits (including in-place slice edits) via `Options.ItemsFunc`.
 
 ## Key Contracts & Pitfalls
 
-- `State.Query` and `State.Scope` persist across modal dismissals; clear them explicitly before reopening if each session should start blank/default.
-- `Options.Scopes` renders a bottom `RoleTabList` category filter strip (`Scope.ID == ""` matches all items; nonempty ID matches `Item.Scope` unless `Options.HostFiltered` is true) and locks the modal height to the resolved `MaxHeight` so switching scopes or filtering never shifts the footer. Clicking a scope pill preserves editor focus (`KeepFocus`), and `Left`/`Right`/`Home`/`End` navigate enabled tabs when focused.
-- `Item.ID` must be non-empty and unique; contiguous items sharing `Item.Group` render under one group heading. `Item.Shortcut` is decorative keycap text only and never registers global hotkeys.
-- `Up`/`Down` wrap and skip `Item.Disabled` entries; `Enter` closes the modal and invokes `Options.OnChoose(id)` once; `Escape` and backdrop clicks dismiss without invoking.
+- `State.Query` and `State.Scope` persist across modal dismissals; clear them explicitly (`State.Query.Set("")`) before reopening if each session should start blank/default.
+- `Options.Scopes` renders a bottom `ui.RoleTabList` category filter strip (`Scope.ID == ""` matches all items; nonempty ID matches `Item.Scope` unless `Options.HostFiltered` is true) and locks the modal height to the resolved `MaxHeight` so switching scopes or filtering never shifts the footer. Entries with blank `Label` or duplicate `ID` after the first are ignored. Clicking a scope pill preserves editor focus (`KeepFocus`), and `Left`/`Right`/`Home`/`End` navigate enabled tabs when focused.
+- `Item.ID` must be non-empty and unique (duplicate IDs after the first are skipped); contiguous items sharing `Item.Group` render under one group heading. `Item.Shortcut` is decorative keycap text only and never registers global hotkeys.
+- `Up`/`Down` wrap and skip `Item.Disabled` entries; `Enter` closes the modal and invokes `Options.OnChoose(id)` once; `Escape` and backdrop clicks dismiss without invoking. During IME composition, `Enter`, `Tab`, and `Escape` leave the palette open without dispatching a command or search.
 - Setting `Options.OnSearch` turns `Tab` into a dismiss-and-handoff trigger passing the current query; leave `Options.OnSearch` nil to preserve normal native `Tab` focus movement.
-- `Options.Loading` or non-empty `Options.Error` replaces the result list and blocks item invocation; `Options.Width` defaults to 640 DIP and `Options.MaxHeight` to 600 DIP (both clamped to viewport).
+- `Options.Loading` or non-empty `Options.Error` replaces the result list and blocks item invocation; `Options.Width` defaults to 640 DIP and `Options.MaxHeight` to 600 DIP (both clamped to viewport, with top offset 14% clamped to 12–120 DIP).
 
 ## Related & Next Hop
 

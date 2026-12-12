@@ -19,10 +19,10 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		{"Button-18", "Button-18", "button", "button.PixelButton(", "button.Button("},
 		{"Drawer-01", "Drawer-01", "surface", "surface.DrawerRight", "surface.DrawerLeft"},
 		{"Drawer-02", "Drawer-02", "surface", "surface.DrawerLeft", "surface.DrawerRight"},
-		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker(c,"},
+		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
 		{"Composer-08", "Composer-08", "composer", "composer.Composer(", ""},
 		{"CodeBlock-11", "CodeBlock-11", "codeblock", "[3]codeblock.State", ""},
-		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.Sidebar(", ""},
+		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.SidebarFunc(", ""},
 		{"Sidebar-09", "Sidebar-09", "sidebar", "GuideRowHeight: 34", "status.SessionStatusDot"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 func TestFormExamplesReturnSingleUsageSnippet(t *testing.T) {
 	source := checkout(t)
 	for _, tc := range []struct{ code, fragment string }{
-		{"Select-02", "Query: &model.Query"},
+		{"Select-02", "Query: query"},
 		{"CodeEditor-08", "view.OnCompletion"},
 	} {
 		t.Run(tc.code, func(t *testing.T) {
@@ -67,6 +67,9 @@ func TestFormExamplesReturnSingleUsageSnippet(t *testing.T) {
 			}
 			if strings.HasPrefix(got.Examples[0], "package ") || !strings.Contains(got.Examples[0], tc.fragment) {
 				t.Fatalf("unexpected usage snippet for %s: %s", tc.code, got.Examples[0])
+			}
+			if tc.code == "Select-02" && (!strings.Contains(got.Examples[0], `query := ui.NewSignal("")`) || !slices.Contains(got.Controls, "ui/picker.Select")) {
+				t.Errorf("missing query signal or select control: %+v", got)
 			}
 		})
 	}
@@ -82,6 +85,9 @@ func TestFormExamplesLinkToCompositionWithoutCopyCode(t *testing.T) {
 			readToolResult(t, source, "get_component_example", fmt.Sprintf(`{"target":%q}`, tc.code), &got)
 			if got.AssetStatus != "" || len(got.Examples) != 0 || got.GalleryPath != "#components/"+tc.code {
 				t.Fatalf("unexpected composition result: %+v", got)
+			}
+			if !slices.ContainsFunc(got.Controls, func(control string) bool { return strings.HasPrefix(control, "ui/card.") }) {
+				t.Errorf("missing card control in %s: %v", tc.code, got.Controls)
 			}
 			if !slices.ContainsFunc(got.Sources, func(loc sourceLocation) bool {
 				return loc.Kind == "composition" && loc.Path == "internal/gallery/"+tc.file && loc.Symbol == tc.function
@@ -217,21 +223,24 @@ func TestSourceOnlyComponentExamples(t *testing.T) {
 }
 
 func TestExampleCallsUseTheGoImportAndItsScope(t *testing.T) {
-	catalog := sharedCheckoutCatalog(t)
+	packages := checkoutPackages(t, "ui/button")
 	const program = `package example
 import (
 	"github.com/egoist/mygo/ui"
 	action "github.com/mira-lake/mila-ui/ui/button"
+	button "example.org/button"
 )
-func draw(c *ui.Context) {
-	action.Button(c, "Apply", action.Options{})
+func draw() {
+	action.Button("Apply", action.Options{})
+	button.Button()
 	{
 		action := struct{ Button func() }{func() {}}
 		action.Button()
 	}
-	ui.Text(c, "action.Button(c, label, options)")
+	ui.Text("action.Button(label, options)")
+	// action.Button(label, options)
 }`
-	calls, _ := catalog.packages.exampleCalls(program)
+	calls, _ := packages.exampleCalls(program)
 	if !slices.Equal(calls, []controlCall{{"ui/button", "Button", true}}) {
 		t.Fatalf("public calls in program = %+v", calls)
 	}

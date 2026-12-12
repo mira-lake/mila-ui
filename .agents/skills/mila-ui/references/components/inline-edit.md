@@ -16,16 +16,17 @@ Selection-anchored AI rewrite prompt and inline diff review inside selectable pr
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/inlineedit`.
-- Primary call: `inlineedit.View(c, &state, o)` with `inlineedit.State`, `inlineedit.Options`, `inlineedit.Preset`, `inlineedit.Labels`, `inlineedit.Selection`, `inlineedit.Request`, and `inlineedit.Change`.
+- Primary call: `inlineedit.View(state, o) ui.Element` with `*inlineedit.State`, `inlineedit.Options`, `inlineedit.Preset`, `inlineedit.Labels`, `inlineedit.Selection`, `inlineedit.Request`, and `inlineedit.Change`.
+- Static vs reactive options: `Options` pairs `Text`, `Description`, `ReadOnly`, `Presets`, `OnRequest`, `OnCancel`, and `OnAccept` with reactive `*Func` overrides (`StateFunc`, `TextFunc`, `DescriptionFunc`, `ReadOnlyFunc`, `PresetsFunc`, `OnRequestFunc`, `OnCancelFunc`, `OnAcceptFunc`).
 - Placement & phases: `inlineedit.PlacementBelow` (default), `inlineedit.PlacementAbove`, `inlineedit.PlacementAuto`; `inlineedit.Idle`, `inlineedit.Prompt`, `inlineedit.Generating`, `inlineedit.Review`, `inlineedit.Failed`; errors `inlineedit.ErrDocumentChanged`, `inlineedit.ErrStaleRequest`.
 - Forms: `AIInlineEdit-01..AIInlineEdit-06` (selection rewrite, embedded controls, streaming preview, review/accept, failure recovery, deletion).
 
 ## State, Identity & Host Ownership
 
-- Key every `inlineedit.View` call with `c.Key(...)` and retain one `inlineedit.State` per document and window (zero value is ready; pass `nil` for read-only rendering).
-- No public `Close()` method exists on `ui/inlineedit`; unmount discards pending control-started requests via captured `OnCancel`, and the host must cancel remaining background jobs when disposing the owner.
+- Retain one `inlineedit.State` per document and window (zero value is ready; never copy after use; pass `nil` for read-only selectable text, or use `Options.StateFunc` to switch owners).
+- No public `Close()` method exists on `ui/inlineedit`; unmount or `StateFunc` owner change retires active view-started requests via captured `OnCancel`, and the host must cancel remaining background jobs when disposing the owner.
 - Host owns the authoritative document text, AI provider calls (`Options.OnRequest`), cancellation (`Options.OnCancel`), and document writes (`Options.OnAccept` checking `Change.Before` before applying `Change.After`).
-- Publish async worker outcomes back on the original UI thread via `Window.Update` using `State.Preview`, `State.Resolve`, or `State.Fail`.
+- Publish async worker outcomes back on the original UI thread via `Window.Update` (or `ui.Current().Post` captured on the UI thread) using `State.Preview`, `State.Resolve`, or `State.Fail`.
 
 ## Key Contracts & Pitfalls
 

@@ -16,15 +16,15 @@ Composable settings page architecture providing reading-width pages, headers, ho
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/settings`.
-- Layout & stage calls: `settings.Page`, `settings.PageHeader`, `settings.SubNavLayout`, `settings.PinnedStage`, `settings.Section`, `settings.Nested`, `settings.SubNavSpacer`.
-- Row calls (package-level or via `*settings.Scope`): `settings.Row`, `settings.StackedRow`, `settings.DisclosureRow`, `settings.Block`, `settings.TintRow`, `settings.SliderEdit` (`SliderEdit.ElasticSlider`, `SliderEdit.Preview`, `SliderEdit.PreviewTint`).
-- Config & enums: `settings.PageOptions`, `settings.PageHeaderOptions`, `settings.SubNavOptions`, `settings.SubNavItem`, `settings.PinnedStageOptions`, `settings.SectionOptions`, `settings.RowOptions`, `settings.StackedRowOptions`, `settings.DisclosureRowOptions`, `settings.BlockOptions`, `settings.TintRowOptions`, `settings.SectionSurface` (`SurfaceGrouped`, `SurfaceFlat`), `settings.SubNavOrientation` (`SubNavAuto`, `SubNavHorizontal`, `SubNavVertical`), `settings.SubNavStyle` (`SubNavStyleDefault`, `SubNavStyleCard`), `settings.Tone` (`ToneNeutral`).
+- Layout & stage calls: `settings.Page(o, body)`, `settings.PageHeader(o)`, `settings.SubNavLayout(activeID, items, o, content)` (generic over `V ui.ListValue[SubNavItem]`), `settings.PinnedStage(pinned, o, preview, body)`, `settings.Section(o, body)`, and `settings.Nested(body)`.
+- Row calls (package-level or via `*settings.Scope`): `settings.Row(o, control)`, `settings.StackedRow(o, control)`, `settings.DisclosureRow(expanded, o, content)`, `settings.Block(o, content)`, `settings.TintRow(edit, tint, o)`, `settings.SliderEdit` (`SliderEdit.ElasticSlider(value, lo, hi, o)`, `SliderEdit.Preview`, `SliderEdit.PreviewTint`). Non-nil `*Func` option fields (such as `TitleFunc`, `DescriptionFunc`, `ModifiedFunc`, `ModifiedCountFunc`, `ValueFunc`, `DisabledFunc`, `ReduceMotionFunc`, `ActiveIDFunc`, `PinnedFunc`, `ExpandedFunc`, `TintFunc`) override their static counterparts reactively.
+- Config & enums: `settings.PageOptions`, `settings.PageHeaderOptions`, `settings.SubNavOptions`, `settings.SubNavItem`, `settings.PinnedStageOptions`, `settings.SectionOptions`, `settings.RowOptions`, `settings.StackedRowOptions`, `settings.DisclosureRowOptions`, `settings.BlockOptions`, `settings.TintRowOptions`, `settings.SectionSurface` (`SurfaceGrouped`, `SurfaceFlat`), `settings.SubNavOrientation` (`SubNavAuto`, `SubNavHorizontal`, `SubNavVertical`), `settings.SubNavStyle` (`SubNavStyleDefault`, `SubNavStyleCard`), `settings.Tone` (`ToneNeutral`, `ToneAccent`, `ToneWarning`, `ToneDanger`).
 - Forms: `Settings-01..Settings-02` (grouped vs flat sections and row primitives with inline/section reset, `SubNavLayout` + `PinnedStage` live preview).
 
 ## State, Identity & Host Ownership
 
-- Key `settings.Section`, `settings.SubNavLayout`, `settings.PinnedStage`, and every row with `c.Key(...)`.
-- Retain host setting values, `*bool` (`PinnedStage`, `DisclosureRow`), `*string` (`SubNavLayout` `activeID`), optional `*ui.ScrollState`, and `*settings.SliderEdit` (zero value ready) outside rendering.
+- Retain host setting signals (`*ui.Signal[bool]` for `PinnedStage` / `DisclosureRow`, `*ui.Signal[string]` for `SubNavLayout` `activeID`, `*ui.Signal[theme.Tint]` for `TintRow`, `*ui.Signal[float64]` for `SliderEdit.ElasticSlider`), optional `*ui.ScrollState` (`ui.NewScrollState()`), and `*settings.SliderEdit` (zero value ready; read `Preview` / `PreviewTint` in bindings while using the committed signal for modified state and persistence) outside component bodies. Use a stable `.Key(...)` on the returned element when switching or listing sections, `SubNavLayout`, `PinnedStage`, or dynamic rows.
+- Passing `nil` for `expanded` (`DisclosureRow`), `activeID` (`SubNavLayout`), or `Scroll` allocates mount-local state; passing `nil` for `pinned` (`PinnedStage`) requests pinning without showing a toggle.
 - No public `Close()` method exists on `ui/settings`; local sub-nav and disclosure cleanup runs automatically on unmount.
 
 ## Key Contracts & Pitfalls

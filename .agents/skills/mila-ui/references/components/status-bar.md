@@ -16,21 +16,22 @@ Discrete service status history bar (`status.Bar`) with gap-snapping interval in
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
-- Primary calls: `status.Bar(c, o)` and `status.BarLegend(c, o)` with `status.BarOptions`, `status.BarLegendOptions`, `status.BarInspection`, `status.BarSegment`, `status.BarStatus`.
-- Helpers & defaults: `status.DefaultBarStatuses(c)`, `status.CountBarSegments(segments, statuses)`, `status.ResolveBarTone(tok, st)`.
+- Primary calls: `status.Bar(o)` and `status.BarLegend(o)` with `status.BarOptions`, `status.BarLegendOptions`, `status.BarInspection`, `status.BarSegment`, `status.BarStatus`.
+- Helpers & defaults: `status.DefaultBarStatuses()`, `status.DefaultBarStatusesIn(c)`, `status.CountBarSegments(segments, statuses)`, `status.ResolveBarTone(tok, st)`.
 - Built-in status IDs & styling: `status.BarOperational`, `status.BarUnknown`, `status.BarMaintenance`, `status.BarDegraded`, `status.BarOutage`; `status.BarStyleStrip` (default), `status.BarStyleBlock`; `status.BarToneNeutral`, `status.BarToneSuccess`, `status.BarToneWarning`, `status.BarToneDanger`, `status.BarToneInfo`.
-- Forms: `StatusBar-01` (service status history bar with period tooltips, start/end labels, counts, and bidirectional legend).
+- Forms: `StatusBar-01` (Service Status Bar: service status history bar with period tooltips, start/end labels, counts, and bidirectional legend).
 
 ## State, Identity & Host Ownership
 
-- Key every `status.Bar` and `status.BarLegend` call with `c.Key(...)` and give each `BarSegment` a stable nonempty `ID` so live updates transition colors in place without replaying entrance animations.
-- Retain `*status.BarInspection` on the window or group model to share spotlight state across bars and legends (`ActiveStatus()`, `Pinned()`, `SetPinned(id)`, `Clear()` are nil-safe); passing `nil` falls back to component-local hover/focus state.
+- Chain `.Key(...)` on `status.Bar(o)` and `status.BarLegend(o)` when needed among siblings, and give each `BarSegment` a stable nonempty `ID` so live `SegmentsFunc` updates transition colors in place without replaying entrance animations.
+- Both `BarOptions` and `BarLegendOptions` provide reactive `*Func` overrides (`SegmentsFunc`, `StatusesFunc`, `CountsFunc`, `InspectionFunc`, `DisabledFunc`, `ReduceMotionFunc`, etc.) that take precedence over static fields and update in place without rebuilding.
+- Retain `*status.BarInspection` on the window or group model to share spotlight state across bars and legends (`ActiveStatus()`, `Pinned()`, `SetPinned(id)`, `Clear()` are nil-safe, and `ActiveStatus()`/`Pinned()` track changes inside reactive bindings); passing `nil` falls back to component-local hover/focus state.
 - No public `Close()` method exists on `status.BarInspection`; active tooltips and transitions clean up automatically on unmount.
 - The host owns telemetry polling, segment aggregation, custom status dictionaries, and localized `BarSegment.Label` / `Description` strings.
 
 ## Key Contracts & Pitfalls
 
-- `BarOptions.Statuses` defaults to `status.DefaultBarStatuses(c)`; custom dictionaries still map unknown segment `Status` IDs to `status.BarUnknown` without inserting `BarUnknown` into the legend if omitted.
+- `BarOptions.Statuses` defaults to `status.DefaultBarStatuses()` (or `DefaultBarStatusesIn(c)` for an explicit `*ui.Context`); custom dictionaries still map unknown segment `Status` IDs to `status.BarUnknown` without inserting `BarUnknown` into the legend if omitted.
 - On `BarLegendOptions`, `ShowCounts` and `HideZero` only take effect when `Counts` is non-nil.
 - Narrow gaps between segments snap to the nearest bar on hover; `Tab` moves focus to the plot for `Left`/`Right`/`Home`/`End` stepping, while pointer clicks never pin tooltips (only legend clicks pin a status spotlight).
 - Scoped `Escape` dismisses one layer at a time: first `Escape` on a focused `Bar` clears active segment inspection/tooltip, and a second `Escape` clears the pinned legend spotlight.

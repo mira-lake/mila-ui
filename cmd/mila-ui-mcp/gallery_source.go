@@ -30,7 +30,7 @@ type bindings map[string]any
 // to bind the same name independently.
 type evalScope map[string]*any
 
-func (in catalogInputs) parseGallery() (*gallerySource, error) {
+func (in catalogInputs) parseGallery(packages publicPackages) (*gallerySource, error) {
 	fset, files, err := in.gallery.parse(0)
 	if err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (in catalogInputs) parseGallery() (*gallerySource, error) {
 		return nil, err
 	}
 	for _, file := range files {
-		g.imports[fset.File(file.Pos()).Name()] = sourceImports(file)
+		g.imports[fset.File(file.Pos()).Name()] = packages.sourceImports(file)
 		for _, node := range file.Decls {
 			switch node := node.(type) {
 			case *ast.FuncDecl:

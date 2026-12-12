@@ -16,22 +16,21 @@ Interactive categorical bar chart supporting grouped, stacked, 100% normalized, 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/chart`.
-- Primary call: `chart.BarChart(c, state, o)` with `*chart.BarChartState`, `chart.BarChartOptions`, `chart.BarChartSnapshot`, `chart.BarChartCategory`, `chart.LineChartSeries`, and `chart.BarChartTarget`.
+- Primary call: `chart.BarChart(state, o)` (a `nil` `*BarChartState` returns an empty `ui.Element{}`) with `*chart.BarChartState`, `chart.BarChartOptions` (including `*Func` overrides for `Range`, `Disabled`, `ReduceMotion`, `Loading`, `Error`, `Horizontal`, and `HighlightSeriesID`), `chart.BarChartSnapshot`, `chart.BarChartCategory`, `chart.BarChartSeries` (alias of `LineChartSeries`), and `chart.BarChartTarget`.
 - Mode constants: `chart.BarGrouped` (default), `chart.BarStacked`, and `chart.BarNormalized`.
 - Forms: `BarChart-01..09` (basic bar, horizontal ranking, grouped, stacked, 100% normalized, diverging positive/negative, target markers, segmented stacked, horizontal segmented).
 
 ## State, Identity & Host Ownership
 
-- Key every `chart.BarChart` with `c.Key(...)` among siblings.
-- Retain one `*chart.BarChartState` per chart and window; call `BarChartState.Replace` on the UI thread when data changes, and use `BarChartState.Inspect`, `BarChartState.SetSeriesVisible`, or `BarChartState.SeriesColor` to coordinate external legends/tables.
+- Retain one `*chart.BarChartState` per chart and window (use `ui.DynamicOn` if swapping chart states); call `BarChartState.Replace` on the UI thread when data changes, and use `BarChartState.Inspect`, `BarChartState.SelectedID`, `BarChartState.SetSeriesVisible`, `BarChartState.SeriesVisible`, or `BarChartState.SeriesColor` to coordinate external legends/tables.
 - No public `Close()` method exists on `ui/chart`.
-- The host owns category sorting, data fetching, `BarChartOptions.Error`, and `BarChartOptions.OnInspect` / `BarChartOptions.OnActivate` / `BarChartOptions.OnVisibilityChange` handlers.
+- The host owns category sorting, data fetching, `BarChartOptions.Error`/`ErrorFunc`, and `BarChartOptions.OnInspect` / `BarChartOptions.OnActivate` / `BarChartOptions.OnVisibilityChange` handlers.
 
 ## Key Contracts & Pitfalls
 
 - `BarChartSnapshot.Categories` and `BarChartSnapshot.Series` require unique non-empty IDs with one `float64` per category per series (`math.NaN()` marks missing values, distinct from `0`).
-- `BarChartSnapshot.Targets` must reference distinct existing `CategoryID` values in series units; `chart.BarNormalized` rejects non-empty `Targets` (rendering an invalid-data error), and `BarChartOptions.Segmented` applies only to `chart.BarStacked` and `chart.BarNormalized`.
-- Use `BarChartOptions.HighlightSeriesID` to emphasize a series from an external legend or hover table; built-in legend hover still takes precedence while active.
+- `BarChartSnapshot.Targets` must reference distinct existing `CategoryID` values in series units; `chart.BarNormalized` rejects non-empty `Targets` (rendering an invalid-data error) and ignores `Range`, while `BarChartOptions.Segmented` applies only to `chart.BarStacked` and `chart.BarNormalized`.
+- Use `BarChartOptions.HighlightSeriesID` (or `HighlightSeriesIDFunc`) to emphasize a series from an external legend or hover table; built-in legend hover still takes precedence while active.
 - `BarChartOptions.HideLabel`, `BarChartOptions.HideValueAxis`, and `BarChartOptions.HideHelp` omit visible chrome while preserving assistive labels and keyboard instructions.
 
 ## Related & Next Hop

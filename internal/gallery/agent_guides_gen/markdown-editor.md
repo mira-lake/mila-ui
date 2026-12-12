@@ -16,16 +16,16 @@ Hybrid rich-text and raw-source Markdown editor combining MyGo `github.com/egois
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/markdowneditor`.
-- Primary call: `markdowneditor.MarkdownEditor(c, &state, o)` with `markdowneditor.Options` (`Leading`, `LeadingActions`, `Actions`, `TrailingActions`, `CompactModeToggle`, `HideSaveWhenClean`, `AutoSave`), returning the outer container `ui.Element`. Panics when `state` is nil.
+- Primary call: `markdowneditor.MarkdownEditor(state, o)` returning the outer container `ui.Element`, with `*markdowneditor.State` and `markdowneditor.Options` (`Label`/`LabelFunc`, `Placeholder`/`PlaceholderFunc`, `Height`/`HeightFunc`, `MaxWidth`/`MaxWidthFunc`, `BodySize`/`BodySizeFunc`, `ReadOnly`/`ReadOnlyFunc`, `Frameless`/`FramelessFunc`, `HideToolbar`/`HideToolbarFunc`, `HideStatus`/`HideStatusFunc`, `ReduceMotion`/`ReduceMotionFunc`, `CompactModeToggle`/`CompactModeToggleFunc`, `HideSaveWhenClean`/`HideSaveWhenCleanFunc`, `AutoSave`/`AutoSaveFunc`, `CodeStyle`/`CodeStyleFunc`, `ColorMode`/`ColorModeFunc`, `Disabled`/`DisabledFunc`, plus `Leading`, `LeadingActions`, `Actions`, `TrailingActions` `func()` slots). Panics when `state` is nil.
 - Modes & metadata: `markdowneditor.Mode` (`markdowneditor.ModeRich`, `markdowneditor.ModeSource`), `markdowneditor.RoundTripInfo` (`RoundTripInfo.HasLossyBlocks`).
-- State methods: `State.SetMarkdown`, `State.Markdown`, `State.Dirty`, `State.MarkSaved`, `State.Mode`, `State.SetMode`, `State.FormattingOpen`, `State.SetFormattingOpen`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.SourceState`, `State.Frontmatter`, `State.Close`.
+- State methods: `State.SetMarkdown`, `State.RestoreDraft`, `State.Markdown`, `State.Dirty`, `State.MarkSaved`, `State.Mode`, `State.SetMode`, `State.FormattingOpen`, `State.SetFormattingOpen`, `State.CanUndo`, `State.CanRedo`, `State.Undo`, `State.Redo`, `State.Info`, `State.WordCount`, `State.CharCount`, `State.Document`, `State.SourceState`, `State.Frontmatter`, `State.Close`.
 - Forms: `MarkdownEditor-01` (framed rich/source editor with 36 DIP header, sample switcher, read-only and hide-toolbar toggles, live save receipt), `MarkdownEditor-02` (frameless embedded surface with host action slots).
 
 ## State, Identity & Host Ownership
 
-- Key every `markdowneditor.MarkdownEditor` with `c.Key(...)` per document and window, and retain `markdowneditor.State` on the host model (never copy after first use).
-- Call `markdowneditor.State.Close` when retiring a document or closing a window to dismiss open toolbar overflow, link URL, and slash-command popovers; unmounting also triggers `State.Close` automatically. It is safe and idempotent on nil or zero-value `State`.
-- Initialize content with `State.SetMarkdown(raw)` outside rendering. Zero-value `State` starts empty in `ModeRich`.
+- Retain one `*markdowneditor.State` per document and window on the host model (never copy after first use). Chain `.Key(...)` on the returned `ui.Element` in lists, and call `State.Close()` before switching states with `ui.DynamicOn` to release the previous editor's focus.
+- Call `markdowneditor.State.Close` when retiring a document or closing a window to dismiss open toolbar overflow, link URL, and slash-command popovers; unmounting also runs cleanup automatically. `Close` is safe and idempotent on nil or zero-value `State`.
+- Initialize content with `State.SetMarkdown(raw)` outside rendering (calling it on a mounted state replaces the document and releases its focus). Zero-value `State` starts empty in `ModeRich`. For an unsaved document, use `State.RestoreDraft(saved, draft)` on load to keep the saved baseline separate from the editable text.
 - Hosts own persistence, link navigation (`Options.OnLink`), and save confirmation (`Options.OnSave` signals user intent from the Save button or `Cmd+S` / `Ctrl+S` when writable and `State.Dirty` is true; call `State.MarkSaved` after persistence succeeds).
 
 ## Key Contracts & Pitfalls

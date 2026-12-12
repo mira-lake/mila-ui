@@ -15,21 +15,22 @@ Quiet horizontal and vertical section breaks supporting hairline rules, double-l
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/divider`.
-- Primary call: `divider.Divider(c, o)` with `divider.Options`, `divider.Variant` (`divider.Single`, `divider.Double`, `divider.Filled`), and `divider.Alignment` (`divider.Center`, `divider.Start`, `divider.End`).
+- Primary call: `divider.Divider(o)` with `divider.Options`, `divider.Variant` (`divider.Single`, `divider.Double`, `divider.Filled`), and `divider.Alignment` (`divider.Center`, `divider.Start`, `divider.End`).
+- Reactive readers: `Options.VariantReader` (`ui.Reader[divider.Variant]`), `Options.AlignReader` (`ui.Reader[divider.Alignment]`), and `Options.TextReader` (`ui.Reader[string]`) update presentation in place without remounting `Content` or `Actions` slots.
 - Forms: `Divider-01..06` (single line, double line, filled strip, divider with controls, event divider, inset action divider).
 
 ## State, Identity & Host Ownership
 
-- Key `divider.Divider` with `c.Key(...)` when used inside dynamic lists or when `Options.Content` / `Options.Actions` mount stateful children.
-- `ui/divider` retains no internal state and returns a build-scoped `ui.Element`.
+- Key dynamic lists of dividers with `ui.For` using a stable item ID, and retain child state and keys in the host when `Options.Content` / `Options.Actions` mount stateful children.
+- `ui/divider` retains no internal state and returns a mounted `ui.Element`.
 - No public `Close()` method exists on `ui/divider`.
 - The host owns all child state, sizing, and action callbacks inside `Options.Content` and `Options.Actions`.
 
 ## Key Contracts & Pitfalls
 
-- Plain dividers (empty `Text`, nil `Content` and `Actions`) expose a non-focusable separator role unless `Options.Decorative` hides them from accessibility trees; populated horizontal dividers expose a group role so interactive children inside `Content` and `Actions` keep their own roles, names, and focus behavior. `Options.Orientation: ui.Vertical` always renders a plain 1-DIP vertical rule and ignores `Text`, `Content`, and `Actions`.
-- `Options.Content` builds synchronously in a bounded row and replaces `Options.Text` when non-nil; size custom children to fit available width.
-- Long `Options.Text` visually ellipsizes while keeping its full string in native accessibility metadata.
+- Plain dividers (empty `Text`, nil `TextReader`, `Content`, and `Actions`) expose a non-focusable separator role unless `Options.Decorative` hides them from accessibility trees; populated horizontal dividers expose a group role so interactive children inside `Content` and `Actions` keep their own roles, names, and focus behavior. `Options.Orientation: ui.Vertical` always renders a plain 1-DIP vertical rule and ignores `Text`, `TextReader`, `Content`, and `Actions`.
+- `Options.Content` builds in a bounded row and replaces `Options.Text` and `Options.TextReader` when non-nil; size custom children to fit available width.
+- Long `Options.Text` (or `Options.TextReader`) visually ellipsizes while keeping its full string in native accessibility metadata.
 - `Options.Inset` applies only to `divider.Single` with `divider.Start` or `divider.End` alignment and shrinks gracefully when horizontal space is tight.
 
 ## Related & Next Hop

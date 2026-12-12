@@ -11,27 +11,28 @@ Trigger-opened searchable, categorized icon selector over Mila's embedded Lucide
 - Use `iconpicker.Picker` when users choose a canonical icon name by searching keywords or browsing semantic categories.
 - Use `iconpicker.Options{IconOnly: true}` for compact entity or toolbar triggers bound to the same picker behavior.
 - Do not use `ui/iconpicker` for arbitrary free-text names or unverified external SVGs; values bind to canonical embedded names.
-- Do not pass `iconpicker.Options.Catalog` constructed inside a render closure; build restricted catalogs once outside rendering.
+- Do not construct `iconpicker.Options.Catalog` inside reactive bindings or views; build restricted catalogs once during setup and use `Options.CatalogFunc` to bind a changing snapshot.
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/iconpicker`.
-- Primary call: `iconpicker.Picker(c, &value, &state, o)` with `iconpicker.Options` and `iconpicker.State`.
-- Catalog API: `iconpicker.DefaultCatalog()` (full embedded inventory), `iconpicker.NewCatalog(entries, categories)` returning an immutable `*iconpicker.Catalog` from `iconpicker.Entry` and `iconpicker.Category`, plus `Catalog.Categories`, `Catalog.Entries`, and `Catalog.Len`.
+- Primary call: `iconpicker.Picker(value, state, o)` (`*ui.Signal[string]`, `*iconpicker.State`, `iconpicker.Options`) and `iconpicker.NewState()`; non-nil `*Func` fields on `Options` (including `ValueFunc`, `StateFunc`, `CatalogFunc`, `DisabledFunc`, `ClearableFunc`, `IconOnlyFunc`, and label `*Func` fields) override their static counterparts reactively.
+- Catalog API: `iconpicker.DefaultCatalog()` (full embedded inventory), `iconpicker.NewCatalog(entries, categories)` returning an immutable `(*iconpicker.Catalog, error)` from `iconpicker.Entry` and `iconpicker.Category`, plus `Catalog.Categories`, `Catalog.Entries`, and `Catalog.Len`.
 - Forms: `IconPicker-01` (searchable categorized icon picker with full field trigger and compact `IconOnly` toolbar trigger).
 
 ## State, Identity & Host Ownership
 
-- Key every `iconpicker.Picker` call with `c.Key(...)` among siblings.
-- Retain one `iconpicker.State` per field and window; its zero value is ready. `State.Open`, `State.Query`, and `State.Category` control presentation only and never mutate the bound `*string` value.
+- Retain one `*ui.Signal[string]` for the canonical icon name and one `iconpicker.State` per field and window; use a stable `.Key(...)` on the returned element among siblings or dynamic lists.
+- `State` holds `Open *ui.Signal[bool]`, `Query *ui.Signal[string]`, and `Category *ui.Signal[string]` (`Picker` initializes nil signals on mount; keep their identities stable). Read or update presentation via `.Get()` / `.Set(...)` (for example `state.Category.Set(id)`); they never mutate the bound `*ui.Signal[string]` value. A `nil` `value` disables the picker, while a `nil` `state` uses local presentation for that mount.
+- Swapping `Options.ValueFunc` or `Options.StateFunc` to a new owner retires the previous popup cleanly.
 - No public `Close()` method exists on `ui/iconpicker`; unmount cleanup runs automatically.
-- The host owns the authoritative `*string` icon name, persistence, and `Options.OnChange` side effects (fired once on explicit click, grid Enter, or footer Clear, never during browsing).
+- The host owns the authoritative `*ui.Signal[string]` icon name, persistence, and `Options.OnChange` side effects (fired once on explicit click, grid `Enter`, or footer Clear when the value changes, never during browsing).
 
 ## Key Contracts & Pitfalls
 
-- `Search` Enter is reserved for text editing and IME confirmation and never selects an icon; press `Down` to enter the windowed grid, arrow keys to highlight, and `Enter` to confirm.
+- `Search` `Enter` is reserved for text editing and IME confirmation and never selects an icon; press `Down` to enter the windowed grid, arrow keys to highlight, and `Enter` to confirm.
 - `Escape`, outside press, or `Tab` leaving the popover dismisses without adopting a new choice; explicit confirmation and `Escape` return focus to the trigger.
-- Replacing `Options.Catalog` never mutates an already selected icon name; values outside the active catalog remain readable and render as unavailable (`Options.UnavailableText`) until cleared or changed.
+- Replacing `Options.Catalog` (or `Options.CatalogFunc`) never mutates an already selected icon name; values outside the active catalog remain readable and render as unavailable (`Options.UnavailableText`) until cleared or changed.
 - `Options.Clearable` adds a footer clear action (`Options.ClearLabel`) that clears the bound value and closes, distinct from the search input's query-clear button (`Options.ClearSearchLabel`).
 
 ## Related & Next Hop

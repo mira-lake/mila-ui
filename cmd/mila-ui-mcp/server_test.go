@@ -16,9 +16,6 @@ import (
 	"testing"
 	"testing/fstest"
 	"unicode/utf8"
-
-	"github.com/mira-lake/mila-ui/internal/gallery"
-	"github.com/mira-lake/mila-ui/internal/gallery/locales"
 )
 
 func TestGalleryDataScopes(t *testing.T) {
@@ -99,38 +96,6 @@ func sharedCheckoutCache(t *testing.T) catalogCache {
 func sharedCheckoutCatalog(t *testing.T) *componentCatalog {
 	t.Helper()
 	return sharedCheckoutCache(t).catalog
-}
-
-func TestExplicitGalleryPurposesAreSearchable(t *testing.T) {
-	source := checkout(t)
-	catalog := sharedCheckoutCatalog(t)
-	for _, tc := range []struct {
-		code, key string
-		queries   []string
-	}{
-		{"TurnChanges-01", "turnChangesPurpose", []string{"caller-ordered", "原位展开精简 Diff"}},
-		{"Input-10", "floatInputPurpose", []string{"top-border notch", "顶边真缺口"}},
-	} {
-		t.Run(tc.code, func(t *testing.T) {
-			entry, ok := gallery.LookupCatalogCode(tc.code)
-			if !ok || entry.PurposeKey != tc.key {
-				t.Fatalf("Gallery purpose key = %q, want %q", entry.PurposeKey, tc.key)
-			}
-			got := catalog.byCode[strings.ToLower(tc.code)]
-			for locale, purpose := range map[string]string{"en": got.purpose, "zh-Hans": got.purposeLocal} {
-				if want := locales.Catalog.Format(locale, entry.PurposeKey, nil); purpose != want {
-					t.Errorf("%s purpose = %q, want %q", locale, purpose, want)
-				}
-			}
-			for _, query := range tc.queries {
-				var hits []form
-				readToolResult(t, source, "search_components", fmt.Sprintf(`{"query":%q,"limit":20}`, query), &hits)
-				if !slices.ContainsFunc(hits, func(hit form) bool { return hit.Code == tc.code }) {
-					t.Errorf("search_components(%q) did not find %s", query, tc.code)
-				}
-			}
-		})
-	}
 }
 
 func TestStdioProtocol(t *testing.T) {
@@ -380,7 +345,7 @@ func TestComponentAPI(t *testing.T) {
 	if !strings.Contains(button.Doc, "provides native action buttons") {
 		t.Errorf("unexpected package doc %q", button.Doc)
 	}
-	expectDeclaration(t, button.Functions, "Button", "func Button(c *ui.Context, label string, o Options) ui.Element")
+	expectDeclaration(t, button.Functions, "Button", "func Button[S ui.StringValue](label S, o Options) ui.Element")
 	expectDeclaration(t, button.Types, "Options", "Style")
 	primary := expectDeclaration(t, button.Constants, "Primary", "const Primary")
 	if primary.Type != "Variant" || primary.Value != "iota" || primary.Iota == nil || *primary.Iota != 1 {
@@ -477,7 +442,11 @@ func TestThemeContract(t *testing.T) {
 	expectDeclaration(t, result.Tokens.Types, "SurfaceTokens", "Canvas")
 	expectDeclaration(t, result.Tokens.Types, "TextRole", "type TextRole")
 	expectDeclaration(t, result.Tokens.Types, "TextStyle", "type TextStyle")
-	expectDeclaration(t, result.Tokens.Methods, "Apply", "Apply(el ui.Element, r TextRole)")
+	expectDeclaration(t, result.Tokens.Types, "Recipes", "Panel")
+	expectDeclaration(t, result.Tokens.Methods, "Attr", "func (t TypographyTokens) Attr(r TextRole) s.Attr")
+	expectDeclaration(t, result.Tokens.Methods, "Attr", "func (ts TextStyle) Attr() s.Attr")
+	expectDeclaration(t, result.Tokens.Functions, "TokensOf", "TokensOf() ui.Reader[*Tokens]")
+	expectDeclaration(t, result.Tokens.Functions, "TextRoleStyle", "TextRoleStyle(role TextRole) s.Attr")
 	expectDeclaration(t, result.Tokens.Functions, "ZoomLevels", "ZoomLevels() [5]float32")
 	expectDeclaration(t, result.Tokens.Functions, "StepZoom", "StepZoom(current float32, dir int)")
 	expectDeclaration(t, result.Appearances.Methods, "Tokens", "Tokens() Tokens")
@@ -488,12 +457,15 @@ func TestThemeContract(t *testing.T) {
 	expectDeclaration(t, result.Appearances.Types, "RadiusStyle", "type RadiusStyle")
 	expectDeclaration(t, result.Appearances.Types, "TypographyOptions", "type TypographyOptions")
 	expectDeclaration(t, result.Appearances.Functions, "PresetsFor", "PresetsFor(mode AppearanceMode)")
+	expectDeclaration(t, result.Appearances.Functions, "WithOptions", "WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element")
 	expectDeclaration(t, result.Appearances.Constants, "AppearanceBlack", `"black"`)
 	expectDeclaration(t, result.Appearances.Constants, "PanelTranslucent", "PanelTranslucent")
 	expectDeclaration(t, result.Appearances.Constants, "RadiusSoft", "RadiusSoft")
 	expectDeclaration(t, result.Syntax.Functions, "CodeStyles", "func CodeStyles() []CodeStyle")
+	expectDeclaration(t, result.Syntax.Functions, "ResolveStyleFor", "ResolveStyleFor(style CodeStyle, preset theme.PresetID) CodeStyle")
 	var styles []string
 	for _, style := range result.Syntax.Styles {
+		expectDeclaration(t, result.Syntax.Constants, style.Name, fmt.Sprintf("CodeStyle = %q", style.Value))
 		styles = append(styles, style.Value)
 		if style.Value != "mila" && len(style.Faces) != 2 {
 			t.Errorf("missing light/dark faces for %s", style.Value)
@@ -508,6 +480,44 @@ func TestThemeContract(t *testing.T) {
 		if len(picked) != 1 || picked[section] == nil {
 			t.Errorf("%s returned keys %v", section, sortedKeys(picked))
 		}
+	}
+}
+
+func TestThemeContractTracksSyntaxSources(t *testing.T) {
+	source := fstest.MapFS{
+		"ui/codeblock/theme.go": {Data: []byte(`package codeblock
+type CodeStyle string
+const CodeStylePaper CodeStyle = "paper"
+const CodeStyleInk CodeStyle = "ink"
+func CodeStyles() []CodeStyle
+`)},
+		"internal/uikernel/codeblockcore/palettes.go": {Data: []byte(`package codeblockcore
+type Style string
+const first Style = "paper"
+const second Style = "ink"
+func BuiltInStyles() [2]Style { return [2]Style{second, first} }
+func syntaxPaletteFor(style Style, dark bool) *palette {
+	switch style {
+	case second:
+		if dark { return &night }
+		return &day
+	}
+	return nil
+}
+`)},
+	}
+	got, err := readSyntaxAPI(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Styles) != 2 || got.Styles[0].Name != "CodeStyleInk" || got.Styles[1].Name != "CodeStylePaper" ||
+		!slices.Equal(got.Styles[0].Faces, []string{"night", "day"}) || len(got.Styles[1].Faces) != 0 {
+		t.Fatalf("unexpected syntax style order or faces: %+v", got.Styles)
+	}
+	file := source["ui/codeblock/theme.go"]
+	file.Data = bytes.Replace(file.Data, []byte(`"ink"`), []byte(`"print"`), 1)
+	if _, err := readSyntaxAPI(source); err == nil {
+		t.Fatal("expected an error for a palette with no matching public style")
 	}
 }
 

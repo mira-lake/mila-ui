@@ -15,17 +15,17 @@ Word- or grapheme-level plain-text comparison (`textdiff.Compare`) and selectabl
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/textdiff`.
+- Import `github.com/mira-lake/mila-ui/ui/textdiff` (and `github.com/egoist/mygo/ui` for `ui.Reader`, `ui.Signal`, and `ui.Element`).
 - Comparison & inspection: `textdiff.Compare(original, replacement, granularity)` returning `(*textdiff.Comparison, error)`, with `Comparison.Original()`, `Comparison.Replacement()`, `Comparison.Segments()`, and `Comparison.Coarse()`.
-- Rendering & enums: `textdiff.View(c, comparison, o)` with `textdiff.Options`, `textdiff.Granularity` (`textdiff.Words`, `textdiff.Characters`), `textdiff.Display` (`textdiff.Combined`, `textdiff.OriginalOnly`, `textdiff.ReplacementOnly`), and `textdiff.Kind` (`textdiff.Unchanged`, `textdiff.Deleted`, `textdiff.Inserted`).
+- Rendering & enums: `textdiff.View(comparison, o)` returning `ui.Element`, with `textdiff.Options` (including reactive `ComparisonReader`, `DisplayReader`, `FontSizeReader`, and `LineHeightReader` `ui.Reader` overrides), `textdiff.Granularity` (`textdiff.Words`, `textdiff.Characters`), `textdiff.Display` (`textdiff.Combined`, `textdiff.OriginalOnly`, `textdiff.ReplacementOnly`), and `textdiff.Kind` (`textdiff.Unchanged`, `textdiff.Deleted`, `textdiff.Inserted`).
 - Forms: `TextDiff-01..06` (word diff with whitespace refinement, grapheme cluster diff, multi-paragraph diff, visible whitespace symbols and exact source copy, equal/empty/one-sided inputs, bounded `Coarse` fallback).
 
 ## State, Identity & Host Ownership
 
-- Key `textdiff.View` with `c.Key(...)` so native text selection survives width and theme changes while the snapshot is unchanged.
+- Mount `textdiff.View` once and bind `Options.ComparisonReader` and `Options.DisplayReader` (e.g., to `*ui.Signal`) to update snapshots or modes in place without remounting or losing native selection across width and theme changes; chain `.Key(...)` on the returned `ui.Element` in lists.
 - Caller owns the immutable `*textdiff.Comparison` snapshot (a `nil` comparison or empty sources render an empty flow safely).
 - No public `Close()` method exists on `textdiff.Comparison`; it holds only immutable strings and segments.
-- The host owns async comparison scheduling, error handling, scroll bounding, and exact-source copy actions using `Comparison.Original()` / `Comparison.Replacement()`.
+- The host owns async comparison scheduling (capture `c := ui.Current()` before spawning work and publish via `c.Post`), error handling, scroll bounding, and exact-source copy actions using `Comparison.Original()` / `Comparison.Replacement()`.
 
 ## Key Contracts & Pitfalls
 

@@ -16,22 +16,22 @@ Anchored 44-DIP color well trigger expanding into an 8-bit sRGB spectrum, channe
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/colorpicker`.
-- Primary call: `colorpicker.ColorPicker(c, state, color, o)` with `*colorpicker.State`, `*ui.Color`, and `colorpicker.Options`.
-- Color & contrast helpers: `colorpicker.FormatColor`, `colorpicker.ParseColor`, `colorpicker.Contrast`, `colorpicker.ContrastReading`, and `colorpicker.Format` (`colorpicker.FormatHex`, `colorpicker.FormatRGB`, `colorpicker.FormatHSL`, `colorpicker.FormatOKLCH`).
+- Pass `*colorpicker.State`, `*ui.Signal[style.Color]` (with `github.com/egoist/mygo/style`), and `colorpicker.Options` to `colorpicker.ColorPicker(state, color, o)`, or construct an initialized state with `colorpicker.NewState(open, format)`. Non-nil `*Func` option fields (`StateFunc`, `ColorFunc`, `LabelFunc`, `BackgroundFunc`, `ShowContrastFunc`, `SwatchesFunc`, `MaxSwatchesFunc`, `DisabledFunc`, `ReadOnlyFunc`, `ReduceMotionFunc`, `OnChangeFunc`, `OnOpenChangeFunc`) override their static counterparts reactively.
+- Color & contrast helpers: `colorpicker.FormatColor`, `colorpicker.ParseColor`, `colorpicker.Contrast`, `colorpicker.ContrastReading`, `colorpicker.ContrastGrade` (`colorpicker.ContrastUnknown`, `colorpicker.ContrastFail`, `colorpicker.ContrastAALarge`, `colorpicker.ContrastAA`, `colorpicker.ContrastAAA`), and `colorpicker.Format` (`colorpicker.FormatHex`, `colorpicker.FormatRGB`, `colorpicker.FormatHSL`, `colorpicker.FormatOKLCH`).
 - Forms: `ColorPicker-01` (spectrum, channel sliders, CSS Color 4 input, WCAG contrast readout, and saved swatches).
 
 ## State, Identity & Host Ownership
 
-- Key `colorpicker.ColorPicker` with `c.Key(...)` and retain both `*colorpicker.State` and `*ui.Color` on the window/object model so draft text, working `State.Hue()`, and `State.Format` survive rebuilds.
-- No public `Close()` method exists on `ui/colorpicker`; panel dismissal and unmount cleanup run automatically.
-- The host owns the committed `*color` (`ui.Color`), `Options.Background`, `Options.Swatches`, and persistence callbacks (`Options.OnChange`, `Options.OnSwatchesChange`, `Options.OnOpenChange`, `Options.OnFormatChange`).
+- Retain one `*colorpicker.State` and committed `*ui.Signal[style.Color]` per logical field and window; use a stable `.Key(...)` on the returned element when rendering multiple or dynamically switched pickers.
+- `State` getters (`Open`, `Format`, `Draft`, `Invalid`, `Clamped`, `Hue`) track reactive reads inside bindings; `SetOpen` and `SetFormat` mutate state from host code, and `colorpicker.State.Close()` dismisses the popover and clears active interactions.
+- The host owns the committed color signal, `Options.Background`/`BackgroundFunc`, `Options.Swatches`/`SwatchesFunc`, and persistence callbacks (`Options.OnChange`/`OnChangeFunc`, `Options.OnSwatchesChange`, `Options.OnOpenChange`/`OnOpenChangeFunc`, `Options.OnFormatChange`).
 
 ## Key Contracts & Pitfalls
 
-- `colorpicker.ColorPicker` panics if `state` or `color` is nil. Passing a different `*ui.Color` pointer resets the prior draft and active input binding.
-- `colorpicker.Contrast` returns `colorpicker.ContrastUnknown` with zero ratio whenever the background's `ui.Color.A` alpha channel is below 255 so non-opaque backdrops never fabricate WCAG grades.
-- `State.SetDraft` updates text without mutating `*color` until interactive edits occur; to commit a color from host code, assign `*color` directly (which refreshes `State.Draft()` on the next frame) or call `State.ResetDraft` when `*color` already holds that sRGB value.
-- Wide-gamut OKLCH inputs map perceptually into 8-bit sRGB and set `State.Clamped()` true until an in-gamut edit, swatch/slider pick, `ResetDraft`, or panel close clears it.
+- A `nil` `state` uses local fallback state for the mounted picker, whereas a `nil` `color` signal disables the trigger. Swapping `Options.StateFunc` or `Options.ColorFunc` to a new owner discards the previous draft and active input capture cleanly.
+- `colorpicker.Contrast` returns `colorpicker.ContrastUnknown` with zero ratio whenever the background is missing or translucent (`A < 255`) so non-opaque backdrops never fabricate WCAG grades.
+- `State.SetDraft` edits the text draft without mutating the bound signal. To commit from the host, call `color.Set(value)` (which updates the field without firing `OnChange`). Use `State.ResetDraft(value)` to restore canonical text when the signal already holds that 8-bit sRGB color.
+- Wide-gamut `oklch(...)` inputs map perceptually into 8-bit sRGB and set `State.Clamped()` true until an in-gamut edit, slider/swatch pick, host color update or rebind, `ResetDraft`, or panel close clears it.
 
 ## Related & Next Hop
 
