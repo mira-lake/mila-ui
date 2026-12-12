@@ -52,7 +52,7 @@ func GitPanel(state *GitState, data GitData, o GitOptions) ui.Element {
 	mount.Bind(state, (*GitState).Close)
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d GitData, options GitOptions) { renderGitPanel(state, d, options) })
+		mountSnapshot(&state.panelUpdates, nil, data, o, o.Snapshot, func(d GitData, options GitOptions) { renderGitPanel(state, d, options) })
 	})
 }
 

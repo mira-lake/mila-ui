@@ -64,7 +64,7 @@ func DiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Elem
 
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, file, o, o.Snapshot, func(d *ChangeFile, options DiffViewOptions) { renderDiffView(state, d, options) }, func(file *ChangeFile, o DiffViewOptions) {
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), file, o, o.Snapshot, func(d *ChangeFile, options DiffViewOptions) { renderDiffView(state, d, options) }, func(file *ChangeFile, o DiffViewOptions) {
 			if file == nil {
 				return
 			}

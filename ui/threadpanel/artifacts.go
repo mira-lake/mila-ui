@@ -63,7 +63,7 @@ func ArtifactsPanel(state *ArtifactsState, data ArtifactsData, o ArtifactsOption
 
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d ArtifactsData, options ArtifactsOptions) { renderArtifactsPanel(state, d, options) })
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), data, o, o.Snapshot, func(d ArtifactsData, options ArtifactsOptions) { renderArtifactsPanel(state, d, options) })
 	})
 }
 

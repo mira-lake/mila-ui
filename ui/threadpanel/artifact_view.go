@@ -63,7 +63,7 @@ func ArtifactView(state *ArtifactViewState, artifact *Artifact, o ArtifactViewOp
 
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, artifact, o, o.Snapshot, func(d *Artifact, options ArtifactViewOptions) { renderArtifactView(state, d, options) })
+		mountSnapshot(&state.panelUpdates, nil, artifact, o, o.Snapshot, func(d *Artifact, options ArtifactViewOptions) { renderArtifactView(state, d, options) })
 	})
 }
 

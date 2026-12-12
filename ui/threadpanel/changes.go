@@ -42,7 +42,7 @@ func ChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions) ui.El
 	})
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d ChangesData, options ChangesOptions) { renderChangesPanel(state, d, options) })
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), data, o, o.Snapshot, func(d ChangesData, options ChangesOptions) { renderChangesPanel(state, d, options) })
 	})
 }
 

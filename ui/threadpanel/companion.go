@@ -364,7 +364,7 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 	}
 	mount.Bind(state, (*CompanionState).clearTransient)
 	return ui.Box().Style(style.Position(style.Absolute), style.Size(style.Fill)).PassThrough(true).Children(func() {
-		mountSnapshot(&state.panelUpdates, struct{}{}, o, func() (struct{}, CompanionOptions) {
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), struct{}{}, o, func() (struct{}, CompanionOptions) {
 			live := o
 			if o.AvailableWidthFunc != nil {
 				live.AvailableWidth = o.AvailableWidthFunc()

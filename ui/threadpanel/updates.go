@@ -196,7 +196,9 @@ func disabledProbe(root ui.Element) ui.Reader[bool] {
 
 // Keep snapshot dependencies separate from reads made by child controls.
 // A new host publication also covers mutations to arrays held in place.
-func mountSnapshot[D, O any](updates *panelUpdates, data D, opts O, read func() (D, O), build func(D, O), prepare ...func(D, O)) {
+// Only track a size here when it selects the panel layout. Child controls
+// that fit their own viewport should not remount the surrounding editors.
+func mountSnapshot[D, O any](updates *panelUpdates, size ui.Reader[ui.Size], data D, opts O, read func() (D, O), build func(D, O), prepare ...func(D, O)) {
 	type snapshot struct {
 		data    D
 		options O
@@ -208,7 +210,9 @@ func mountSnapshot[D, O any](updates *panelUpdates, data D, opts O, read func() 
 	ui.Watch(func() *snapshot {
 		updates.changes()
 		tokens.Get()
-		c.Size().Get()
+		if size != nil {
+			size.Get()
+		}
 		direction.Get()
 		c.Preferences()
 		c.Locale()

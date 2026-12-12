@@ -122,7 +122,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 	mount.Bind(state, func(s *CachePolicyState) { s.MenuOpen = false })
 	root := ui.Row()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, struct{}{}, o, func() (struct{}, CachePolicyOptions) {
+		mountSnapshot(&state.panelUpdates, nil, struct{}{}, o, func() (struct{}, CachePolicyOptions) {
 			live := o
 			if o.ModeFunc != nil {
 				live.Mode = o.ModeFunc()

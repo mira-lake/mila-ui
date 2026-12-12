@@ -34,14 +34,8 @@ func Overview(state *OverviewState, data OverviewData, o OverviewOptions) ui.Ele
 	}
 
 	root := panelFrame().Ref(&state.viewportHandle)
-	size := root.Size()
-	ui.Watch(size.Get, func(next, old ui.Size) {
-		if next.Height > 0 && old != next {
-			state.Refresh()
-		}
-	})
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d OverviewData, options OverviewOptions) { renderOverview(state, d, options) })
+		mountSnapshot(&state.panelUpdates, root.Size(), data, o, o.Snapshot, func(d OverviewData, options OverviewOptions) { renderOverview(state, d, options) })
 	})
 }
 

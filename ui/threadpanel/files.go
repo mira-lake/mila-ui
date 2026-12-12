@@ -38,7 +38,7 @@ func FilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Element {
 	mount.Bind(state, (*FilesState).Close)
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, data, o, o.Snapshot, func(d FilesData, options FilesOptions) { renderFilesPanel(state, d, options) }, func(d FilesData, o FilesOptions) { prepareFiles(state, d, o) })
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), data, o, o.Snapshot, func(d FilesData, options FilesOptions) { renderFilesPanel(state, d, options) }, func(d FilesData, o FilesOptions) { prepareFiles(state, d, o) })
 	})
 }
 

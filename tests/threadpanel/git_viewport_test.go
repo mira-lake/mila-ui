@@ -65,3 +65,43 @@ func TestGitViewportFollowsMessageHeight(t *testing.T) {
 		t.Fatalf("quota changes reset message history: %q", state.CommitMessage)
 	}
 }
+
+func TestGitViewportResizePreservesEditorHistory(t *testing.T) {
+	var state threadpanel.GitState
+	data := sampleGitData()
+	reads := 0
+	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 420, 740, func() {
+		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{
+			Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
+				reads++
+				return data, threadpanel.GitOptions{Width: 420, FitViewport: true, ReduceMotion: true}
+			},
+		})
+	})
+	field, ok := tt.AccessByRole(ui.RoleTextField, "Commit message")
+	if !ok {
+		t.Fatal("missing message field")
+	}
+	tt.ClickAt(field.Bounds.Center())
+	tt.Type("draft")
+	tt.Frame()
+	if state.CommitMessage != "draft" || !tt.Focused("Commit message") {
+		t.Fatal("draft was not entered")
+	}
+	before := reads
+	for _, h := range []float32{840, 740} {
+		tt.Resize(420, h)
+		tt.Frame()
+		tt.Frame()
+		if !tt.Focused("Commit message") || state.CommitMessage != "draft" {
+			t.Fatalf("height %.0f lost the focused draft", h)
+		}
+	}
+	if reads != before {
+		t.Errorf("resize sampled the host %d extra times", reads-before)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if state.CommitMessage != "" {
+		t.Errorf("cannot undo the draft after resize: %q", state.CommitMessage)
+	}
+}

@@ -251,7 +251,7 @@ func FileView(state *FileViewState, doc *FileDocument, o FileViewOptions) ui.Ele
 	mount.Bind(state, func(s *FileViewState) { s.unmount(retain) })
 	root := panelFrame()
 	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, doc, o, o.Snapshot, func(d *FileDocument, options FileViewOptions) { renderFileView(state, d, options) }, func(d *FileDocument, o FileViewOptions) { prepareFileView(state, d, o) })
+		mountSnapshot(&state.panelUpdates, ui.Current().Size(), doc, o, o.Snapshot, func(d *FileDocument, options FileViewOptions) { renderFileView(state, d, options) }, func(d *FileDocument, o FileViewOptions) { prepareFileView(state, d, o) })
 	})
 }
 
