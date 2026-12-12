@@ -49,6 +49,12 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 	if !h.HasText("New file") {
 		t.Fatal("first popup did not open")
 	}
+	checkIdle := func() {
+		t.Helper()
+		if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
+			t.Fatalf("menu still scheduled work: frame=%t animating=%t timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
+		}
+	}
 	owner.Set(nil)
 	h.SettleFrames(2)
 	if first.Peek() != "" || h.HasText("File") {
@@ -60,10 +66,12 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 	if next.Peek() != "edit" || !h.HasText("Edit") || !h.HasText("Copy") || h.HasText("New file") {
 		t.Fatalf("reattached open=%q texts=%v", next.Peek(), h.Texts())
 	}
+	checkIdle()
 	h.Key(0, ui.KeyEscape)
 	if next.Peek() != "" || !h.Focused("Edit") {
 		t.Fatal("Escape did not return to the reattached trigger")
 	}
+	checkIdle()
 	menuClick(t, h.Tester, "File")
 	hidden.Set(true)
 	h.SettleFrames(2)
@@ -84,6 +92,14 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 	if h.HasText("New file") {
 		t.Fatal("showing the route resurrected the hidden request")
 	}
+
+	// An already closed binding has no request change to cancel a frame loop.
+	hidden.Set(true)
+	owner.Set(nil)
+	h.Frame()
+	owner.Set(next)
+	h.SettleFrames(3)
+	checkIdle()
 }
 
 func TestMenuBarReattachUsesLatestRequest(t *testing.T) {

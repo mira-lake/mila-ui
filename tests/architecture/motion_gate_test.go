@@ -161,6 +161,7 @@ var motionOwners = map[string]int{
 	"ui/floatingpanel/panel.go mountPanelState OnFrame":                           1,
 	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,
+	"ui/menubar/menubar.go mountMenuBar OnFrame":                                  1,
 	"ui/quotapool/rail_popover.go (*railItem).popover OnFrame":                    1,
 	"ui/surface/surface.go PopoverWith OnFrame":                                   1,
 
