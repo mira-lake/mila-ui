@@ -12,6 +12,20 @@ type chanReader chan bool
 type funcReader func() bool
 type valueReader struct{ ui.Reader[bool] }
 
+func TestSameReaderValues(t *testing.T) {
+	first, second := ui.NewSignal(true), ui.NewSignal(true)
+	if !Same(first, first) || Same(first, second) || Same(first, (*ui.Signal[bool])(nil)) {
+		t.Fatal("expected reader identity to be independent of the current value")
+	}
+	if !Same[bool](nil, mapReader(nil)) || !Same[bool](sliceReader(nil), (*ui.Signal[bool])(nil)) {
+		t.Fatal("absent readers should be equivalent")
+	}
+	opaque := valueReader{mapReader{}}
+	if Same[bool](opaque, opaque) || !Same[bool](&opaque, &opaque) {
+		t.Fatal("only the pointer to the wrapper supports equality")
+	}
+}
+
 func (mapReader) Get() bool    { panic("unexpected Get") }
 func (mapReader) Peek() bool   { panic("unexpected Peek") }
 func (sliceReader) Get() bool  { panic("unexpected Get") }

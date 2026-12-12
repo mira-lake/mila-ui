@@ -32,3 +32,13 @@ func nilValue(r any) bool {
 		return false
 	}
 }
+
+// Same treats absent readers as equivalent. For live readers it uses Go
+// equality only when the values, including nested interfaces, support it.
+func Same[T any](a, b ui.Reader[T]) bool {
+	missingA, missingB := IsNil(a), IsNil(b)
+	if missingA || missingB {
+		return missingA && missingB
+	}
+	return reflect.ValueOf(a).Comparable() && reflect.ValueOf(b).Comparable() && a == b
+}

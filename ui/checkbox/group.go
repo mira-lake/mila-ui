@@ -1,7 +1,6 @@
 package checkbox
 
 import (
-	"reflect"
 	"slices"
 
 	s "github.com/egoist/mygo/style"
@@ -67,23 +66,6 @@ func itemCallerDisabled(item Item, tracked bool) bool {
 		return ui.Untrack(item.DisabledFunc)
 	}
 	return item.Disabled
-}
-
-func sameBoolReader(a, b ui.Reader[bool]) bool {
-	if readers.IsNil(a) && readers.IsNil(b) {
-		return true
-	}
-	if readers.IsNil(a) || readers.IsNil(b) {
-		return false
-	}
-	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
-	if ta != tb {
-		return false
-	}
-	if ta.Comparable() {
-		return a == b
-	}
-	return false
 }
 
 func eligibleLeafSignals(items []Item, parentDisabled bool, tracked bool) []*ui.Signal[bool] {
@@ -341,7 +323,7 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 						if a.branch {
 							return true
 						}
-						return sameBoolReader(a.checked, b.checked)
+						return readers.Same(a.checked, b.checked)
 					})
 					var version uint64
 					shapeVersion := ui.NewMemo(func() uint64 {

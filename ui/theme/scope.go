@@ -1,7 +1,6 @@
 package theme
 
 import (
-	"reflect"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
@@ -163,15 +162,11 @@ func unwrapReader(r ui.Reader[*Tokens], mounted *ui.Theme) ui.Reader[*Tokens] {
 }
 
 func sameReader(a, b ui.Reader[*Tokens], mounted *ui.Theme) bool {
-	a, b = unwrapReader(a, mounted), unwrapReader(b, mounted)
-	if a == nil || b == nil {
-		return a == nil && b == nil
+	// A normalized reader can be shared even if its source cannot be compared.
+	if readers.Same(a, b) {
+		return true
 	}
-	ta, tb := reflect.TypeOf(a), reflect.TypeOf(b)
-	if ta != tb || !ta.Comparable() {
-		return false
-	}
-	return a == b
+	return readers.Same(unwrapReader(a, mounted), unwrapReader(b, mounted))
 }
 
 func nativeOf(tok *Tokens) *ui.Theme {
