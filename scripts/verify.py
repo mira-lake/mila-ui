@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Fast local checks and revision-bound checks for Git's pre-push hook."""
-from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 import fcntl
 import hashlib
 import json
@@ -10,36 +9,12 @@ import signal
 import subprocess
 import sys
 import tempfile
-from threading import Lock
 import time
 
 GALLERY_EXEC = 'python3 ../../scripts/shard_test_exec.py'
 SDK_STOP_TIMEOUT = 7  # Allow the build-job supervisor to clean up its own group.
-# Component areas with dual official/enhanced build-tagged code or tests.
-ENHANCED_COMPONENT_TESTS = {
-    'markdown': './tests/markdown',
-    'motion': './tests/motion',
-    'slider': './tests/slider',
-    'tableofcontents': './tests/tableofcontents',
-    'toolbar': './tests/toolbar',
-    'treetable': './tests/treetable',
-    'working': './tests/working',
-}
-ENHANCED_KERNEL_MAP = {
-    'internal/uikernel/mdroundtrip/': './tests/markdown',
-    'internal/uikernel/workingcore/': './tests/working',
-}
-ENHANCED_GLOBAL_PREFIXES = (
-    'enhancements/',
-    'internal/uishared/',
-)
-ENHANCED_GLOBAL_FILES = frozenset({'go.mod', 'go.sum'})
-GALLERY_RELEVANT_PREFIXES = (
-    'ui/',
-    'internal/',
-    'cmd/',
-    'enhancements/',
-)
+RECEIPT_SCHEMA = 2
+GALLERY_RELEVANT_PREFIXES = ('ui/', 'internal/', 'cmd/', 'enhancements/')
 QUICK_VALUE_FLAGS = {
     'buildmode', 'buildvcs', 'compiler', 'count', 'covermode', 'coverpkg', 'cpu',
     'gccgoflags', 'gcflags', 'installsuffix', 'ldflags', 'mod', 'modfile', 'o',
@@ -104,85 +79,65 @@ def quick(args):
         # Go treats the unprefixed spelling as a standard-library import.
         args = ['-exec', GALLERY_EXEC, *args[:gallery], './internal/gallery', *args[gallery+1:]]
     command = ['go', 'test', '-count=1', *args] if args else ['go', 'build', '-o', os.devnull, './cmd/gallery']
+    # A caller-supplied overlay describes its own set of sources.
+    if (any(arg in ('./...', './ui') or arg.startswith('./ui/') for arg in args)
+            and not any(arg.lstrip('-').partition('=')[0] == 'overlay' for arg in args)):
+        command = [sys.executable, 'scripts/private_tests.py', '-count=1', *args]
     env = dict(build_env(), CGO_ENABLED='0')
     if 'MILA_BUILD_ROOT' not in env:
         # The per-worktree Git directory survives branch switches and linked worktree moves.
         git_dir = Path(git('rev-parse', '--absolute-git-dir', cwd=root)).resolve()
         worktree = hashlib.sha256(os.fsencode(git_dir)).hexdigest()[:16]
         env['MILA_BUILD_ROOT'] = str(Path.home()/'.cache/mila-ui/quick-build'/worktree)
-    subprocess.run([sys.executable, 'scripts/build_job.py', '--', *command], cwd=root, env=env, check=True)
+    # Let the build supervisor receive cancellation directly and keep the
+    # process group intact when joining an existing job.
+    os.chdir(root)
+    os.execve(sys.executable, [sys.executable, 'scripts/build_job.py', '--', *command], env)
 
 
-def checkout(common, commit, source, env, log=None, *, run=subprocess.run):
-    run(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source)],
-        env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
-    run(['git', 'checkout', '--quiet', '--detach', commit], cwd=source,
-        env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
+def stop_group(process):
+    # The supervisor may still be cleaning up a compiler group. Reap our
+    # child as well as signalling any children left after its leader exits.
+    deadline = time.monotonic() + SDK_STOP_TIMEOUT
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+        while time.monotonic() < deadline:
+            process.poll()
+            os.killpg(process.pid, 0)
+            time.sleep(0.05)
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    process.wait()
 
 
-class SDKProcesses:
-    """Track both suites through checkout and execution."""
-
-    def __init__(self):
-        self.lock = Lock()
-        self.active = set()
-        self.cancelled = False
-
-    def run(self, command, *, check, **options):
-        with self.lock:
-            if self.cancelled:
-                raise CancelledError()
-            process = subprocess.Popen(command, start_new_session=True, **options)
-            self.active.add(process)
-        try:
-            status = process.wait()
-            if status and check:
-                raise subprocess.CalledProcessError(status, command)
-        finally:
-            with self.lock:
-                self.active.remove(process)
-
-    def stop(self):
-        with self.lock:
-            self.cancelled = True
-            groups = {process.pid for process in self.active}
-            for group in groups:
-                self.signal_group(group, signal.SIGTERM)
-        deadline = time.monotonic() + SDK_STOP_TIMEOUT
-        # A group may still contain children after its leader has exited.
-        while groups:
-            groups = {group for group in groups if self.signal_group(group, 0)}
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                for group in groups:
-                    self.signal_group(group, signal.SIGKILL)
-                break
-            if groups:
-                time.sleep(min(0.05, remaining))
-
-    @staticmethod
-    def signal_group(group, sig):
-        try:
-            os.killpg(group, sig)
-        except ProcessLookupError:
-            return False
-        return True
+def run_checked(command, **options):
+    process = subprocess.Popen(command, start_new_session=True, **options)
+    try:
+        status = process.wait()
+        if status:
+            raise subprocess.CalledProcessError(status, command)
+    except BaseException:
+        stop_group(process)
+        raise
 
 
-def run_sdk(source, commit, records, env, *, processes, clone_from=None, check_args=None, log_name=None):
-    mode = log_name or source.name
-    args = list(check_args) if check_args is not None else [source.name]
+def checkout(common, commit, source, env):
+    run_checked(['git', 'clone', '--quiet', '--local', '--no-checkout', '--', str(common), str(source)],
+                env=env)
+    run_checked(['git', 'checkout', '--quiet', '--detach', commit], cwd=source, env=env)
+
+
+def run_sdk(source, commit, records, env):
+    mode = source.name
     log = records/(mode+'.log')
     job_env = dict(env, MILA_BUILD_ROOT=str(source.parent/(mode+'-build')))
     with log.open('w') as stream:
         try:
-            if clone_from is not None:
-                checkout(clone_from, commit, source, job_env, stream, run=processes.run)
-            processes.run(['bash', 'scripts/check.sh', *args], cwd=source, env=job_env,
-                          stdout=stream, stderr=subprocess.STDOUT, check=True)
+            run_checked(['bash', 'scripts/check.sh', mode], cwd=source, env=job_env,
+                        stdout=stream, stderr=subprocess.STDOUT)
         except subprocess.CalledProcessError as error:
             raise RuntimeError(f'{mode} check failed for {commit[:12]}. See {log}') from error
-    print(f'{mode} passed for {commit[:12]}', flush=True)
 
 
 def changed_paths(common, commit, base=None):
@@ -211,47 +166,30 @@ def changed_paths(common, commit, base=None):
                 resolved_base = parent.stdout.strip()
     if not resolved_base or resolved_base == commit:
         return None
-    diff = subprocess.run(['git', '--git-dir', str(common), 'diff', '--name-only', f'{resolved_base}..{commit}'],
+    diff = subprocess.run(['git', '--git-dir', str(common), 'diff', '--name-only', '-z', f'{resolved_base}..{commit}'],
                           capture_output=True, text=True)
     if diff.returncode != 0:
         return None
-    return [line for line in diff.stdout.splitlines() if line]
+    return [path for path in diff.stdout.split('\0') if path]
 
 
 def classify_fast_scope(paths):
-    """Map changed repo-relative paths to (affected_enhanced_pkgs, run_gallery, run_script_tests)."""
+    """Return whether the fast check needs Gallery and Python tests."""
     if paths is None:
-        return sorted(ENHANCED_COMPONENT_TESTS.values()), True, True
-    enhanced = set()
-    run_gallery = False
-    run_script_tests = False
-    for raw in paths:
-        path = raw.strip('/')
-        if path.startswith('scripts/') or path.startswith('enhancements/'):
-            run_script_tests = True
-        if path in ENHANCED_GLOBAL_FILES or any(path.startswith(prefix) for prefix in GALLERY_RELEVANT_PREFIXES):
-            run_gallery = True
-        if path in ENHANCED_GLOBAL_FILES or any(path.startswith(prefix) for prefix in ENHANCED_GLOBAL_PREFIXES):
-            enhanced.update(ENHANCED_COMPONENT_TESTS.values())
-            continue
-        if path == 'internal/gallery/slider_range_enhanced_test.go':
-            enhanced.add(ENHANCED_COMPONENT_TESTS['slider'])
-        for prefix, pkg in ENHANCED_KERNEL_MAP.items():
-            if path.startswith(prefix):
-                enhanced.add(pkg)
-        parts = path.split('/')
-        if len(parts) >= 2 and parts[0] in ('ui', 'tests'):
-            pkg = ENHANCED_COMPONENT_TESTS.get(parts[1])
-            if pkg:
-                enhanced.add(pkg)
-    return sorted(enhanced), run_gallery, run_script_tests
+        return True, True
+    gallery = any(path in ('go.mod', 'go.sum') or path.startswith(GALLERY_RELEVANT_PREFIXES)
+                  for path in paths)
+    scripts = any(path.startswith(('scripts/', 'enhancements/')) for path in paths)
+    return gallery, scripts
 
 
-def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gallery=True, run_script_tests=True):
+def expected_receipt(commit, env, cwd, *, mode, run_gallery=True, run_script_tests=True):
     toolchain = subprocess.check_output(['go', 'env', '-json', 'GOVERSION', 'GOOS', 'GOARCH',
                                          'GOEXPERIMENT', 'GOAMD64', 'GOARM64', 'GOTOOLCHAIN'], env=env, cwd=cwd)
     fingerprint = hashlib.sha256(Path(__file__).read_bytes() + toolchain)
     base_receipt = {
+        'schema': RECEIPT_SCHEMA,
+        'mode': mode,
         'commit': commit,
         'environment': fingerprint.hexdigest(),
         'no_test_cache': (bool(env.get('CI')) or env.get('MILA_NO_TEST_CACHE') == '1'
@@ -262,8 +200,6 @@ def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gal
     }
     if mode == 'fast':
         base_receipt.update({
-            'mode': 'fast',
-            'enhanced_pkgs': list(enhanced_pkgs),
             'run_gallery': bool(run_gallery),
             'run_script_tests': bool(run_script_tests),
         })
@@ -289,124 +225,72 @@ def expected_receipt(commit, env, cwd, *, mode='full', enhanced_pkgs=(), run_gal
 
 def read_receipt(path):
     try:
-        return json.loads(path.read_text())
+        receipt = json.loads(path.read_text())
     except (FileNotFoundError, ValueError):
         return None
+    if isinstance(receipt, dict) and receipt.get('schema') == RECEIPT_SCHEMA:
+        return receipt
+    return None
 
 
 def fast_receipt_covers(previous, expected):
-    if not isinstance(previous, dict):
+    if not isinstance(previous, dict) or previous.keys() != expected.keys():
         return False
-    for key in ('mode', 'commit', 'environment', 'no_test_cache', 'coverage', 'strict_skill_index'):
-        if previous.get(key) != expected.get(key):
+    for key, value in expected.items():
+        if key in ('run_gallery', 'run_script_tests') and previous[key] is True:
+            continue
+        if previous[key] != value:
             return False
-    if expected['run_gallery'] and not previous.get('run_gallery'):
-        return False
-    if expected['run_script_tests'] and not previous.get('run_script_tests'):
-        return False
-    prev_pkgs = previous.get('enhanced_pkgs')
-    if not isinstance(prev_pkgs, list):
-        return False
-    return set(expected['enhanced_pkgs']).issubset(set(prev_pkgs))
+    return True
 
 
 def verify_commit(common, commit, result, env, *, full=False, base=None):
     result.mkdir(exist_ok=True)
+    mode = 'full' if full else 'fast'
     full_receipt = result/'passed.json'
-    fast_receipt = result/'passed-fast.json'
+    receipt = full_receipt if full else result/'passed-fast.json'
     scratch_root = env.get('MILA_BUILD_ROOT')
     if scratch_root:
         Path(scratch_root).mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='mila-push-', dir=scratch_root) as scratch:
-        work = Path(scratch).resolve()
-        # PATH entries and toolchain version managers can be checkout-relative.
-        # Probe the outgoing tree, then use that same checkout on a cache miss.
-        source = work/('official' if full else 'fast')
+        # Probe checkout-relative tools in the same tree used on a cache miss.
+        source = Path(scratch).resolve()/('official' if full else 'fast')
+        job_env = env.copy()
         try:
             checkout(common, commit, source, env)
             if full:
-                expected = expected_receipt(commit, env, source, mode='full')
+                job_env.pop('MILA_RUN_SCRIPT_TESTS', None)
+                job_env.pop('MILA_SKIP_GALLERY_TEST', None)
+                job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, (os.cpu_count() or 2) // 2)))
+                scope = {}
             else:
-                paths = changed_paths(common, commit, base=base)
-                enhanced_pkgs, run_gallery, run_script_tests = classify_fast_scope(paths)
-                expected = expected_receipt(commit, env, source, mode='fast',
-                                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery,
-                                            run_script_tests=run_script_tests)
-                expected_full = expected_receipt(commit, env, source, mode='full')
+                prior_full = read_receipt(full_receipt)
+                if prior_full and prior_full == expected_receipt(commit, env, source, mode='full'):
+                    print(f'Reusing full check for {commit[:12]}', flush=True)
+                    return
+                gallery, scripts = classify_fast_scope(changed_paths(common, commit, base=base))
+                scope = dict(run_gallery=gallery, run_script_tests=scripts)
+                job_env['GOFLAGS'] = f'-p={max(2, min(4, os.cpu_count() or 2))}'
+                job_env['MILA_RUN_SCRIPT_TESTS'] = '1' if scripts else '0'
+                job_env['MILA_SKIP_GALLERY_TEST'] = '0' if gallery else '1'
+            expected = expected_receipt(commit, job_env, source, mode=mode, **scope)
         except (OSError, subprocess.CalledProcessError):
-            (full_receipt if full else fast_receipt).unlink(missing_ok=True)
+            receipt.unlink(missing_ok=True)
             raise
-        if full:
-            if read_receipt(full_receipt) == expected:
-                print(f'Reusing both full SDK checks for {commit[:12]}', flush=True)
-                return
-            full_receipt.unlink(missing_ok=True)
-            start = time.monotonic()
-            print(f'Checking {commit[:12]} with both SDKs. Logs: {result}', flush=True)
-            job_env = env.copy()
-            job_env.pop('MILA_SKIP_SHARED_CHECKS', None)
-            job_env.setdefault('MILA_GALLERY_SHARDS', str(max(1, (os.cpu_count() or 2) // 2)))
-            processes = SDKProcesses()
-            with ThreadPoolExecutor(2) as pool:
-                official = pool.submit(run_sdk, source, commit, result, job_env, processes=processes)
-                enhanced = pool.submit(run_sdk, work/'enhanced', commit, result,
-                                       dict(job_env, MILA_SKIP_SHARED_CHECKS='1'),
-                                       processes=processes, clone_from=common)
-                try:
-                    for future in as_completed((official, enhanced)):
-                        future.result()
-                except BaseException:
-                    processes.stop()
-                    official.cancel()
-                    enhanced.cancel()
-                    raise
-            if expected_receipt(commit, env, source, mode='full') != expected:
-                raise RuntimeError('Verification environment changed during the SDK checks. Retry the check.')
-            tmp = result/'passed.tmp'
-            tmp.write_text(json.dumps(expected)+'\n')
-            tmp.replace(full_receipt)
-            print(f'Both SDKs passed in {time.monotonic()-start:.1f}s', flush=True)
+        previous = read_receipt(receipt)
+        if previous == expected or (not full and fast_receipt_covers(previous, expected)):
+            print(f'Reusing {mode} check for {commit[:12]}', flush=True)
             return
-
-        if read_receipt(full_receipt) == expected_full:
-            print(f'Reusing both full SDK checks for {commit[:12]}', flush=True)
-            return
-        if fast_receipt_covers(read_receipt(fast_receipt), expected):
-            print(f'Reusing fast pre-push check for {commit[:12]}', flush=True)
-            return
-        fast_receipt.unlink(missing_ok=True)
+        receipt.unlink(missing_ok=True)
         start = time.monotonic()
-        scope_note = ('enhanced: ' + ', '.join(enhanced_pkgs)) if enhanced_pkgs else '0 enhanced packages affected'
-        gallery_note = 'gallery' if run_gallery else 'gallery skipped'
-        print(f'Fast pre-push check for {commit[:12]} ({gallery_note}; {scope_note}). Logs: {result}', flush=True)
-        job_env = env.copy()
-        job_env.pop('MILA_SKIP_SHARED_CHECKS', None)
-        fast_procs = max(2, min(4, os.cpu_count() or 2))
-        job_env['GOFLAGS'] = f'-p={fast_procs}'
-        job_env['MILA_RUN_SCRIPT_TESTS'] = '1' if run_script_tests else '0'
-        if not run_gallery:
-            job_env['MILA_SKIP_GALLERY_TEST'] = '1'
-        else:
-            job_env.pop('MILA_SKIP_GALLERY_TEST', None)
-        processes = SDKProcesses()
-        try:
-            run_sdk(source, commit, result, job_env, processes=processes,
-                    check_args=['fast'], log_name='fast')
-            if enhanced_pkgs:
-                run_sdk(work/'enhanced', commit, result, job_env, processes=processes,
-                        clone_from=common, check_args=['enhanced-affected', *enhanced_pkgs],
-                        log_name='enhanced-affected')
-        except BaseException:
-            processes.stop()
-            raise
-        if expected_receipt(commit, env, source, mode='fast',
-                            enhanced_pkgs=enhanced_pkgs, run_gallery=run_gallery,
-                            run_script_tests=run_script_tests) != expected:
-            raise RuntimeError('Verification environment changed during the fast check. Retry the check.')
-        tmp = result/'passed-fast.tmp'
+        print(f'Running {mode} check for {commit[:12]}. Logs: {result}', flush=True)
+        run_sdk(source, commit, result, job_env)
+        if expected_receipt(commit, job_env, source, mode=mode, **scope) != expected:
+            raise RuntimeError(f'Verification environment changed during the {mode} check. Retry the check.')
+        tmp = receipt.with_suffix('.tmp')
         tmp.write_text(json.dumps(expected)+'\n')
-        tmp.replace(fast_receipt)
-        print(f'Fast pre-push check passed in {time.monotonic()-start:.1f}s ({scope_note})', flush=True)
+        tmp.replace(receipt)
+        print(f'{mode} check passed in {time.monotonic()-start:.1f}s', flush=True)
 
 
 def verify(commits, *, full=False, bases=None):
@@ -416,7 +300,7 @@ def verify(commits, *, full=False, bases=None):
     env = dict(build_env(), GOWORK='off', CGO_ENABLED='0')
     env.setdefault('MILA_STRICT_SKILL', '1')
     use_full = full or env.get('MILA_FULL_VERIFY') == '1'
-    # The suites own their options and their separate job scratch.
+    # The check owns its options and isolated job scratch.
     env.pop('MILA_BUILD_JOB', None)
     env.pop('GOFLAGS', None)
     # A retry or a second worktree can reuse a successful check. Failed or
@@ -435,7 +319,7 @@ def main(args):
         verify([git('rev-parse', '--verify', 'HEAD^{commit}')], full=False)
     elif args == ['--check-head', '--full']:
         verify([git('rev-parse', '--verify', 'HEAD^{commit}')], full=True)
-    elif len(args) == 2:
+    elif len(args) == 2 and not args[0].startswith('-'):
         commits = []
         bases = {}
         for line in sys.stdin:
@@ -461,7 +345,10 @@ def main(args):
 
 
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         main(sys.argv[1:])
+    except KeyboardInterrupt:
+        sys.exit(130)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

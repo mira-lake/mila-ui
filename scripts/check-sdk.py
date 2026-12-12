@@ -1,63 +1,85 @@
 #!/usr/bin/env python3
-"""Check that the pinned SDK patch reproduces every named derived source."""
+"""Verify the MyGo requirement, selected module and source against go.sum."""
+import base64
 import hashlib
 import json
 from pathlib import Path
 import subprocess
-import tempfile
+import sys
+
+
+MODULE = 'github.com/egoist/mygo'
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def go_json(*args):
+    return json.loads(subprocess.check_output(['go', *args], cwd=ROOT))
+
+
+def required_version(module):
+    requirements = [r for r in module.get('Require', []) if r['Path'] == MODULE]
+    if len(requirements) != 1 or requirements[0].get('Indirect'):
+        raise ValueError(f'go.mod must directly require {MODULE}')
+    version = requirements[0]['Version']
+    if not version.startswith('v1.'):
+        raise ValueError(f'go.mod must pin MyGo v1, found {version}')
+    if any(r['Old']['Path'] == MODULE for r in module.get('Replace', [])):
+        raise ValueError(f'go.mod must not replace {MODULE}')
+    return version
+
+
+def checksum(files):
+    """Go h1 hashes the sorted SHA-256 inventory, including module-relative names."""
+    digest = hashlib.sha256()
+    for name, path in sorted(files):
+        if path.is_symlink() or not path.is_file() or '\n' in name:
+            raise ValueError(f'invalid SDK file: {name}')
+        file_hash = hashlib.sha256()
+        with path.open('rb') as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                file_hash.update(chunk)
+        digest.update(f'{file_hash.hexdigest()}  {name}\n'.encode())
+    return 'h1:' + base64.b64encode(digest.digest()).decode()
+
+
+def verify_sdk(version, sdk, sums):
+    if 'Replace' in sdk:
+        raise ValueError(f'Go selected a replacement for {MODULE}, check go.mod and go.work')
+    if sdk.get('Main') or sdk.get('Indirect'):
+        raise ValueError(f'{MODULE} must resolve to a direct dependency')
+    if sdk.get('Path') != MODULE or sdk.get('Version') != version:
+        raise ValueError(f'expected {MODULE} {version}, got {sdk.get("Path")} {sdk.get("Version")}')
+    for key, suffix in [('Sum', ''), ('GoModSum', '/go.mod')]:
+        target = version + suffix
+        entries = [row for row in sums if row[:2] == [MODULE, target]]
+        if entries != [[MODULE, target, sdk.get(key)]]:
+            raise ValueError(f'missing or inconsistent go.sum checksum for {MODULE} {target}')
+    if not sdk.get('Dir') or not sdk.get('GoMod'):
+        raise ValueError(f'missing SDK sources, run go mod download {MODULE}')
+
+    # go list can report cached sums even if unpacked files have changed.
+    source = Path(sdk['Dir'])
+    mod = Path(sdk['GoMod'])
+    if checksum([('go.mod', mod)]) != sdk['GoModSum'] or mod.read_bytes() != (source/'go.mod').read_bytes():
+        raise ValueError('SDK go.mod checksum mismatch')
+    if (go_json('mod', 'edit', '-json', str(mod)).get('Module') or {}).get('Path') != MODULE:
+        raise ValueError(f'SDK go.mod must declare {MODULE}')
+    files = ((f'{MODULE}@{version}/{path.relative_to(source).as_posix()}', path)
+             for path in source.rglob('*') if not path.is_dir() or path.is_symlink())
+    if checksum(files) != sdk['Sum']:
+        raise ValueError('SDK source checksum mismatch')
 
 
 def main():
-    root = Path(__file__).resolve().parents[1] / 'enhancements/mygo-v0.10.0'
-    manifest = json.loads((root / 'manifest.json').read_text())
-    sdk = json.loads(subprocess.check_output(
-        ['go', 'list', '-m', '-json', manifest['module']], text=True))
-    if sdk.get('Version') != manifest['version'] or sdk.get('Replace'):
-        raise SystemExit('requires the unmodified pinned official SDK')
-    source = Path(sdk['Dir'])
-    if (source / 'LICENSE').read_bytes() != (root / manifest['license']).read_bytes():
-        raise SystemExit('projected SDK license differs from upstream')
-    files = manifest['files']
-    paths = {Path(entry['path']) for entry in files}
-    if len(paths) != len(files) or any(
-        p == Path('.') or p.is_absolute() or '..' in p.parts for p in paths
-    ):
-        raise SystemExit('invalid or duplicate SDK manifest path')
-    projected = root / 'testdata/sdk'
-    stored_paths = {p.relative_to(projected) for p in projected.rglob('*') if p.is_file()}
-    if paths != stored_paths:
-        raise SystemExit('SDK manifest and stored source paths differ')
-    patch = str(root / 'sdk-enhancement.patch')
-    with tempfile.TemporaryDirectory(prefix='mila-sdk-check-') as temporary:
-        work = Path(temporary)
-        (work / 'README.md').write_text(
-            'Temporary named SDK inputs for patch reproducibility verification. '
-            'No module cache writes. Removed when this check exits.\n')
-        stats = subprocess.check_output(['git', 'apply', '--numstat', '-z', patch], cwd=work, text=True)
-        patched = [Path(row.split('\t', 2)[-1]) for row in stats.split('\0') if row]
-        if len(patched) != len(files) or set(patched) != paths:
-            raise SystemExit('SDK manifest and patch paths differ')
-        for entry in files:
-            relative = Path(entry['path'])
-            original = source / relative
-            raw = original.read_bytes() if original.is_file() else None
-            before = hashlib.sha256(raw).hexdigest() if raw is not None else None
-            if before != entry['before']:
-                raise SystemExit('SDK preimage differs: ' + str(relative))
-            if raw is not None:
-                destination = work / relative
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(raw)
-        subprocess.run(['git', 'apply', '--check', patch], cwd=work, check=True)
-        subprocess.run(['git', 'apply', patch], cwd=work, check=True)
-        for entry in files:
-            relative = Path(entry['path'])
-            generated = (work / relative).read_bytes()
-            stored = (projected / relative).read_bytes()
-            if generated != stored or hashlib.sha256(generated).hexdigest() != entry['after']:
-                raise SystemExit('patch/derived SDK source differs: ' + str(relative))
-    print(f"SDK patch reproduces all {len(manifest['files'])} named derived files")
+    version = required_version(go_json('mod', 'edit', '-json', 'go.mod'))
+    sums = [line.split() for line in (ROOT/'go.sum').read_text().splitlines()]
+    sdk = go_json('list', '-mod=readonly', '-m', '-json', MODULE)
+    verify_sdk(version, sdk, sums)
+    print(f'Verified {MODULE} {version} and both go.sum checksums')
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(str(error))
