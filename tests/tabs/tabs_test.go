@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/tabs"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTabsNativeSelectionAndCloseIsolation(t *testing.T) {
@@ -156,31 +157,70 @@ func TestTabsKeepNativeDraftUndoAcrossSwitchReorderAndLocale(t *testing.T) {
 }
 
 func TestTabsRevealStaysInsideHorizontalStrip(t *testing.T) {
+	items := make([]tabs.Item, 12)
+	for i := range items {
+		items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
+	}
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		selected := ui.NewSignal("0")
-		outer := ui.NewScrollState()
-		items := make([]tabs.Item, 12)
-		for i := range items {
-			items[i] = tabs.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Document %d", i)}
-		}
-		h := testkit.New(t, func() {
-			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).Children(func() {
-				ui.Box().Style(s.Height(600))
-				tabs.Tabs(selected, items, tabs.Options{})
-				ui.Box().Style(s.Height(600))
+		for _, tc := range []struct {
+			width, top float32
+			initial    string
+		}{
+			{390, 600, "0"},
+			{390, 600, "11"},
+			{300, 600, "0"},
+			{540, 30, "0"},
+		} {
+			t.Run(fmt.Sprintf("%s/%g/start=%s", direction, tc.width, tc.initial), func(t *testing.T) {
+				selected := ui.NewSignal(tc.initial)
+				outer := ui.NewScrollState()
+				h := testkit.New(t, func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).Children(func() {
+						ui.Box().Style(s.Height(tc.top))
+						tabs.Tabs(selected, items, tabs.Options{})
+						ui.Box().Style(s.Height(600))
+					})
+				}, testkit.WithSize(tc.width, 300))
+				h.SetDirection(direction)
+
+				// Check the first reveal and both edges once the controls have settled.
+				for _, id := range []string{"11", "0", "11"} {
+					selected.Set(id)
+					h.Frame()
+					label := "Document " + id
+					if box := h.MustFind(label); box.W <= 0 || box.X < 0 || box.X+box.W > tc.width {
+						t.Fatalf("%s outside the strip on selection: %+v", label, box)
+					}
+					h.Frame()
+					assertRevealedTab(t, h, label, tc.width)
+					h.Advance(time.Second)
+					if y := ui.Untrack(outer.Y); y != 0 {
+						t.Fatalf("programmatic selection scrolled the outer page: %v", y)
+					}
+					assertRevealedTab(t, h, label, tc.width)
+				}
 			})
-		}, testkit.WithSize(390, 300))
-		h.SetDirection(direction)
-		selected.Set("11")
-		h.Frame()
-		h.Advance(time.Second)
-		if y := ui.Untrack(outer.Y); y != 0 {
-			t.Fatalf("programmatic selection scrolled the outer page: %v", y)
 		}
-		a, ok := h.AccessByRole(ui.RoleTab, "Document 11")
-		if !ok || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > 391 {
-			t.Fatalf("programmatic selection did not reveal inside the strip: %+v", a)
-		}
+	}
+}
+
+func assertRevealedTab(t *testing.T, h *testkit.Harness, label string, width float32) {
+	t.Helper()
+	// Accessibility bounds are clipped to zero when the outer page hides
+	// the strip. Find reports the full box even then.
+	tab := h.MustFind(label)
+	if !h.MustAccessByRole(ui.RoleTab, label).Selected {
+		t.Fatalf("%s is not selected", label)
+	}
+	left := h.MustFind("向前浏览标签页")
+	right := h.MustFind("向后浏览标签页")
+	if left.X > right.X {
+		left, right = right, left
+	}
+	start := max(float32(0), left.X+left.W+theme.SpaceMicro)
+	end := min(width, right.X-theme.SpaceMicro)
+	if tab.W <= 0 || tab.X < start || tab.X+tab.W > end {
+		t.Fatalf("%s bounds %+v outside horizontal viewport [%g, %g]", label, tab, start, end)
 	}
 }
 

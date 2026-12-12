@@ -146,7 +146,7 @@ type funcSlot struct {
 	gen uint64
 }
 
-func funcOpt(static func(), fn func() func()) (read func() funcSlot, dyn bool, initial funcSlot) {
+func funcOpt(static func(), fn func() func()) (read func() funcSlot, dyn bool) {
 	if fn != nil {
 		var prevFn func()
 		var gen uint64
@@ -163,10 +163,11 @@ func funcOpt(static func(), fn func() func()) (read func() funcSlot, dyn bool, i
 		}, func(a, b funcSlot) bool {
 			return a.gen == b.gen && (a.fn == nil) == (b.fn == nil)
 		})
-		return m.Get, true, m.Peek()
+		// Resolve in option order without retaining the first closure in the strip.
+		m.Peek()
+		return m.Get, true
 	}
-	init := funcSlot{fn: static, gen: 1}
-	return func() funcSlot { return init }, false, init
+	return func() funcSlot { return funcSlot{fn: static, gen: 1} }, false
 }
 
 func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dyn bool) {
@@ -249,13 +250,12 @@ type tabSnapshot struct {
 	gen        uint64
 }
 
-func newTabSnapshotMemo[V ui.ListValue[Item]](items V) (*ui.Memo[tabSnapshot], func() []Item, bool) {
-	readRaw, dyn := listSource[Item](items)
+func newTabSnapshotMemo(readRaw func() []Item) *ui.Memo[tabSnapshot] {
 	var gen uint64
 	var verSeq uint64
 	var prevContent map[string]func()
 	var prevVer map[string]uint64
-	m := ui.NewMemoFunc(func() tabSnapshot {
+	return ui.NewMemoFunc(func() tabSnapshot {
 		raw := readRaw()
 		gen++
 		if len(raw) == 0 {
@@ -307,7 +307,6 @@ func newTabSnapshotMemo[V ui.ListValue[Item]](items V) (*ui.Memo[tabSnapshot], f
 	}, func(a, b tabSnapshot) bool {
 		return tabItemsEqual(a.list, b.list)
 	})
-	return m, readRaw, dyn
 }
 
 func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
@@ -637,6 +636,7 @@ type pressReleaseGuard struct {
 	spaceDown       bool
 	spaceOwnerGen   uint64
 	isDisabled      func() bool
+	onPointerDown   func()
 }
 
 func (g *pressReleaseGuard) blockNextClick() {
@@ -648,31 +648,23 @@ func (g *pressReleaseGuard) blockNextClick() {
 	})
 }
 
-func attachPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool) *pressReleaseGuard {
-	return attachTabPressReleaseGuard(btn, probe, isDisabled, nil)
-}
-
-func attachTabPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool, readOwnerGen func() uint64) *pressReleaseGuard {
-	c := ui.Current()
-	g := &pressReleaseGuard{
-		c:            c,
-		btn:          btn,
-		probe:        probe,
-		alive:        true,
-		readOwnerGen: readOwnerGen,
-		isDisabled:   isDisabled,
-	}
-	if !btn.Valid() {
-		return g
-	}
+// Each element has one capture observer. Dispatch the tab's pointer-down
+// action here so both kinds of guard see the same input as the tooltip.
+func (g *pressReleaseGuard) observe() {
+	btn := g.btn
 	ui.OnCleanup(func() { g.alive = false })
 
 	btn.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
+			if g.onPointerDown != nil {
+				g.onPointerDown()
+			}
 			if ev.Button == 0 {
 				g.primaryDown = true
+				g.fromPointer = true
 				g.observedUp = false
+				g.canceled = false
 				g.blocked = false
 				if g.readOwnerGen != nil {
 					g.pressedOwnerGen = g.readOwnerGen()
@@ -681,14 +673,18 @@ func attachTabPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled
 				g.primaryDown = false
 				g.pressed = false
 				g.activeTicket = 0
+				g.fromPointer = false
 				g.observedUp = false
+				g.canceled = false
 				g.hadFocus = false
 			}
 		case ui.InputPointerUp:
 			if ev.Button != 0 {
 				return
 			}
-			if !ev.Canceled {
+			if ev.Canceled {
+				g.canceled = true
+			} else {
 				ownerOK := g.readOwnerGen == nil || g.pressedOwnerGen == g.readOwnerGen()
 				if !g.primaryDown || !ownerOK {
 					g.blockNextClick()
@@ -720,6 +716,26 @@ func attachTabPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled
 			}
 		})
 	}
+}
+
+func attachPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool) *pressReleaseGuard {
+	return attachTabPressReleaseGuard(btn, probe, isDisabled, nil)
+}
+
+func attachTabPressReleaseGuard(btn ui.Element, probe *disabledProbe, isDisabled func() bool, readOwnerGen func() uint64) *pressReleaseGuard {
+	c := ui.Current()
+	g := &pressReleaseGuard{
+		c:            c,
+		btn:          btn,
+		probe:        probe,
+		alive:        true,
+		readOwnerGen: readOwnerGen,
+		isDisabled:   isDisabled,
+	}
+	if !btn.Valid() {
+		return g
+	}
+	g.observe()
 
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
@@ -801,67 +817,7 @@ func attachPressReleaseGuardNoPointer(
 	if !btn.Valid() {
 		return g
 	}
-	ui.OnCleanup(func() { g.alive = false })
-
-	btn.ObserveInput(func(ev ui.InputEvent) {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button == 0 {
-				g.primaryDown = true
-				g.fromPointer = true
-				g.observedUp = false
-				g.canceled = false
-				g.blocked = false
-				if g.readOwnerGen != nil {
-					g.pressedOwnerGen = g.readOwnerGen()
-				}
-			} else {
-				g.primaryDown = false
-				g.pressed = false
-				g.activeTicket = 0
-				g.fromPointer = false
-				g.observedUp = false
-				g.canceled = false
-				g.hadFocus = false
-			}
-		case ui.InputPointerUp:
-			if ev.Button != 0 {
-				return
-			}
-			if ev.Canceled {
-				g.canceled = true
-			} else {
-				ownerOK := g.readOwnerGen == nil || g.pressedOwnerGen == g.readOwnerGen()
-				if !g.primaryDown || !ownerOK {
-					g.blockNextClick()
-				} else {
-					g.observedUp = true
-				}
-			}
-		case ui.InputKeyDown:
-			if ev.Key == ui.KeySpace && ev.Mods == 0 && !ev.Repeat {
-				g.spaceDown = true
-				if g.readOwnerGen != nil {
-					g.spaceOwnerGen = g.readOwnerGen()
-				}
-			}
-		case ui.InputKeyUp:
-			if ev.Key == ui.KeySpace && g.spaceDown {
-				if g.readOwnerGen != nil && g.spaceOwnerGen != g.readOwnerGen() {
-					g.blockNextClick()
-				}
-				g.spaceDown = false
-			}
-		}
-	})
-
-	if g.readOwnerGen != nil {
-		ui.Watch(btn.Focused, func(on, _ bool) {
-			if !on {
-				g.spaceDown = false
-			}
-		})
-	}
+	g.observe()
 
 	btn.OnPress(func(down bool) {
 		if down {
