@@ -52,13 +52,6 @@ func readBoolReader(r ui.Reader[bool]) bool {
 	return r.Get()
 }
 
-func peekBoolReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
-		return false
-	}
-	return r.Peek()
-}
-
 type boolReaderFunc struct {
 	get  func() bool
 	peek func() bool

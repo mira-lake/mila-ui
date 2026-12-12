@@ -183,10 +183,6 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 	})
 }
 
-func renderBasicReasoningMatrix(locale string, reduceMotion bool) {
-	renderBasicReasoningMatrixWithEfforts(locale, func() bool { return reduceMotion }, nil)
-}
-
 func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bool, efforts *[4]*ui.Signal[string]) {
 	cardBorder := theme.Color(func(tok *theme.Tokens) style.Color {
 		if tok.Mode == theme.AppearanceBlack {

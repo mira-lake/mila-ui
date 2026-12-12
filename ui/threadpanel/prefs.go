@@ -14,10 +14,6 @@ const (
 	FilesTreeLeft FilesTreePosition = "left"
 )
 
-func normalizeFilesTreePosition(pos FilesTreePosition) FilesTreePosition {
-	return FilesTreePosition(threadcore.NormalizeFilesTreePosition(threadcore.FilesTreePosition(pos)))
-}
-
 // DiffSplitPreference selects the preferred diff layout in ChangesPanel.
 // The zero value normalizes to DiffSplitUnified.
 type DiffSplitPreference string

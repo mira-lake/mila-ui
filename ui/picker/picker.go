@@ -3,7 +3,6 @@ package picker
 import (
 	"math"
 	"strconv"
-	"sync/atomic"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,12 +18,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-var pickerOwnerGen atomic.Uint64
-
-func nextPickerKey(prefix string) string {
-	return prefix + strconv.FormatUint(pickerOwnerGen.Add(1), 10)
-}
 
 func pickerSafeKey(prefix, raw string) string {
 	return keyutil.SafeKey(prefix, raw)

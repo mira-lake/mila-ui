@@ -1,9 +1,5 @@
 package gallery
 
-import (
-	"github.com/egoist/mygo/ui"
-)
-
 // Keep only the current configuration's source, owned by the original demo.
 // Never retain the builder: it can capture a build-scoped Context. Interactive
 // values referenced as model fields in the source do not invalidate the source.
@@ -38,11 +34,6 @@ type menuCodeKey struct {
 	index                             int
 	language, placement, trailingMode string
 	disabled, custom, tall, showHints bool
-}
-
-func menuCode(index int, d *menuDemo) string {
-	c := ui.Current()
-	return menuCodeForLocale(c.Locale(), index, d)
 }
 
 func menuCodeForLocale(language string, index int, d *menuDemo) string {

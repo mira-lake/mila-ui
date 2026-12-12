@@ -12,9 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-func constEmptyString() string { return "" }
+func constFalse() bool { return false }
+func constTrue() bool  { return true }
 
 func optString(static string, fn func() string) (read func() string, dynamic bool) {
 	if fn != nil {

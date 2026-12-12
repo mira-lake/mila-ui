@@ -249,7 +249,10 @@ func TestCompactionTargetIndexLinearScalingAndParity(t *testing.T) {
 		{CategoryID: "dup", Amount: 18}, // valid for ordinal 1 (25), out-of-bounds for ordinal 0 (10)
 		{CategoryID: "missing", Amount: 10},
 	}
-	coreTargets := toCoreCompactionTargets(targets, nil)
+	coreTargets := make([]metercore.CompactionTarget, len(targets))
+	for i, target := range targets {
+		coreTargets[i] = metercore.CompactionTarget(target)
+	}
 	ix := buildCompactionTargetIndex(items, targets)
 	for _, it := range items {
 		got := ix.amountFor(it)

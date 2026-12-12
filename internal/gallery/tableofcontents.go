@@ -23,14 +23,6 @@ func newContentsDemo() *contentsDemo {
 	return &contentsDemo{source: contentsArticle}
 }
 
-func contentsView(width float32) {
-	contentsViewWithDemo(width, codeblock.CodeStyleAuto, nil)
-}
-
-func contentsViewWithStyle(width float32, codeStyle codeblock.CodeStyle) {
-	contentsViewWithDemo(width, codeStyle, nil)
-}
-
 func (s *State) contentsDemo() *contentsDemo {
 	if s == nil {
 		return nil

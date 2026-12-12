@@ -74,10 +74,6 @@ func supportsDualPreviewSource(doc *FileDocument, kind FileKind) bool {
 	return threadcore.SupportsDualPreviewSource(true, threadcore.FileKind(kind), doc.Content, doc.Loading, doc.Error != "", doc.TooLarge, doc.Binary)
 }
 
-func isPreviewableKind(kind FileKind) bool {
-	return threadcore.IsPreviewableKind(threadcore.FileKind(kind))
-}
-
 // FileDocument holds the caller-supplied snapshot for the currently open file
 // inside FilesPanel. All fields are host facts; FilesPanel performs no I/O.
 type FileDocument struct {

@@ -12,15 +12,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func currentContextOrNil() (c *ui.Context) {
-	defer func() {
-		if recover() != nil {
-			c = nil
-		}
-	}()
-	return ui.Current()
-}
-
 func optBool(static bool, fn func() bool) (read func() bool, dynamic bool) {
 	if fn != nil {
 		m := ui.NewMemo(fn)
@@ -99,14 +90,6 @@ func optActions(static Actions, fn func() Actions) (read func() Actions, dynamic
 		return m.Get, true
 	}
 	return func() Actions { return static }, false
-}
-
-func optStatePtr(static *State, fn func() *State) (read func() *State, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return m.Get, true
-	}
-	return func() *State { return static }, false
 }
 
 type versionedSlot struct {

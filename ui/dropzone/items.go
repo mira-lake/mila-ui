@@ -1,8 +1,6 @@
 package dropzone
 
 import (
-	"bytes"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 )
@@ -215,11 +213,6 @@ func (s *State) Items() []Item {
 		out[i] = itemFromEntry(items[i].Clone())
 	}
 	return out
-}
-
-func cloneItem(it Item) Item {
-	it.Data = bytes.Clone(it.Data)
-	return it
 }
 
 // ForEach visits every selected item in display order without allocating or cloning

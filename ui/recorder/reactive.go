@@ -33,8 +33,6 @@ var (
 	)
 )
 
-func constFalse() bool { return false }
-
 func optionsSource[V OptionsValue](v V) (read func() Options, dynamic bool, initial Options) {
 	switch x := any(v).(type) {
 	case Options:

@@ -1,7 +1,6 @@
 package gallery
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -20,8 +19,6 @@ var markdownEditorIDs = []string{
 }
 
 const markdownEditorBasePage = 826
-
-func markdownEditorIndex(id string) int { return slices.Index(markdownEditorIDs, id) }
 
 type markdownEditorCodeKey struct {
 	Index       int

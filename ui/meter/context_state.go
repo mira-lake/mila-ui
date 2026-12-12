@@ -355,19 +355,5 @@ func toCoreSnapshot(v ContextSnapshot, catBuf []metercore.ContextCategoryInput) 
 	}, catBuf
 }
 
-func toCoreCompactionTargets(targets []ContextCompactionTarget, dst []metercore.CompactionTarget) []metercore.CompactionTarget {
-	dst = dst[:0]
-	if cap(dst) < len(targets) {
-		dst = make([]metercore.CompactionTarget, 0, len(targets))
-	}
-	for i := range targets {
-		dst = append(dst, metercore.CompactionTarget{
-			CategoryID: targets[i].CategoryID,
-			Amount:     targets[i].Amount,
-		})
-	}
-	return dst
-}
-
 // Keep unused slices import satisfied when future helpers need it.
 var _ = slices.Clone[[]ContextCategory]

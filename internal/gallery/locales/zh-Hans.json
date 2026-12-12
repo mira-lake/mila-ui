@@ -126,24 +126,6 @@
   "@browserContents01": {
     "description": "internal/gallery/browser_document.go · browserContents; keep API identifiers unchanged."
   },
-  "@buttonContract01": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
-  "@buttonContract02": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
-  "@buttonContract03": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
-  "@buttonContract04": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
-  "@buttonContract05": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
-  "@buttonContract06": {
-    "description": "internal/gallery/button_family.go · buttonContract; keep API identifiers unchanged."
-  },
   "@buttonFamilyPreview01": {
     "description": "internal/gallery/button_preview.go · buttonFamilyPreview; keep API identifiers unchanged."
   },
@@ -1721,51 +1703,6 @@
   "@indicatorUnknownTitle": {
     "description": "Basic task/operation status indicator showcase; demo controls are below the preview."
   },
-  "@inputAPI01": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI02": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI03": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI04": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI05": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI06": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI07": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI08": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputAPI09": {
-    "description": "internal/gallery/input_family.go · inputAPI; keep API identifiers unchanged."
-  },
-  "@inputContract01": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
-  "@inputContract02": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
-  "@inputContract03": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
-  "@inputContract04": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
-  "@inputContract05": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
-  "@inputContract06": {
-    "description": "internal/gallery/input_family.go · inputContract; keep API identifiers unchanged."
-  },
   "@inputMonthlySuffix": {
     "description": "Billing period displayed after a currency amount; not part of the editable value."
   },
@@ -1852,9 +1789,6 @@
   },
   "@inputOptions28": {
     "description": "internal/gallery/input_family.go · inputOptions; keep API identifiers unchanged."
-  },
-  "@inputOptionsReference": {
-    "description": "Public input.Options fields; preserve API names."
   },
   "@inputSections01": {
     "description": "internal/gallery/input_family.go · inputSections; keep API identifiers unchanged."
@@ -3625,16 +3559,10 @@
   "@terrainZero": {
     "description": "Activity Terrain gallery navigation, example or copy."
   },
-  "@textAreaAPI": {
-    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
-  },
   "@textAreaAutoDescription": {
     "description": "Multiline input forms, native wrapped-line sizing and host ownership."
   },
   "@textAreaAutoTitle": {
-    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
-  },
-  "@textAreaContract": {
     "description": "Multiline input forms, native wrapped-line sizing and host ownership."
   },
   "@textAreaFixedDescription": {
@@ -3644,9 +3572,6 @@
     "description": "Multiline input forms, native wrapped-line sizing and host ownership."
   },
   "@textAreaLabel": {
-    "description": "Multiline input forms, native wrapped-line sizing and host ownership."
-  },
-  "@textAreaOwnership": {
     "description": "Multiline input forms, native wrapped-line sizing and host ownership."
   },
   "@textAreaPlaceholder": {
@@ -4033,12 +3958,6 @@
   "bubbleStartBody": "靠左，适合接收的消息。",
   "bubbleTurn": "Turn 73",
   "bubbleUsage": "示例",
-  "buttonContract01": "点击或按 Space 切换开关，Tab 移动焦点，高亮表示开启。",
-  "buttonContract02": "点击或按 Space 原位切换模式，保持焦点和宽度，提示含当前与下一状态。",
-  "buttonContract03": "Enter、Space 或下键打开菜单，方向键选定，Esc 关闭并返回焦点；主项与菜单独立。",
-  "buttonContract04": "加载中屏蔽重复点击，外框细线绕行并保持原图文；本例 1.2 秒后完成并显示“已提交”。",
-  "buttonContract05": "仅图标随状态旋转，文字与热区稳定；遵循减弱动效。",
-  "buttonContract06": "Tab 移动焦点，Enter/Space 触发；禁用和加载态不可点。纯图标带提示，颜色随文字。",
   "buttonFamilyPreview01": "保存",
   "buttonFamilyPreview02": "取消",
   "buttonFamilyPreview03": "添加项目",
@@ -7460,23 +7379,7 @@
   "inlineReadoutTitle3": "事件相对时间",
   "inlineReadoutTitle4": "相对时间边界",
   "inlineReadoutUsage": "基本用法",
-  "inputAPI01": "NewCodeInput(6)；Value() 读值，Complete() 判满。",
-  "inputAPI02": "CodeInputOptions：Label、Alphanumeric、Uppercase、Disabled、ReadOnly。",
-  "inputAPI03": "DecimalInputOptions：Label、Min、Max、Step、Disabled。",
-  "inputAPI04": "编辑、格式化与步进由原生 DecimalInput 提供。",
-  "inputAPI05": "Input(c, value *string, input.Options) → ui.Element",
-  "inputAPI06": "PasswordInput(c, value *string, input.Options) → ui.Element",
-  "inputAPI07": "InputGroup(c, label, []InputSegment) → ui.Element",
-  "inputAPI08": "ActionInput(c, value, ActionInputOptions) → ui.Element",
-  "inputAPI09": "构造前设置稳定 c.Key；仅持有值、模型与 ui.Handle，不跨帧保存 Element。",
-  "inputAPI10": "NumberOptions：Label、Min、Max、Step、Prefix、Suffix、Scrub、ClampOnBlur、Disabled、ReadOnly、ReduceMotion、OnChange；步进与拖拽态使用 motion.NumericText 滚动数字，点击后切回原生 TextInputBase 编辑。",
   "inputAddressInitial": "西湖区，杭州",
-  "inputContract01": "支持整段粘贴分配、输入自动前进、退格回退与左右键切换；填满后不自动提交。",
-  "inputContract02": "支持上下键按步长增减与失焦自动格式化；超范围输入标错保留，清空失焦恢复原值。",
-  "inputContract03": "点击显隐按钮切换当前密码的明文预览，隐藏时保留原生剪贴板与输入法保护。",
-  "inputContract04": "点击按钮与 Enter 共用同一提交动作；处理中禁止重复提交，但仍可继续编辑。",
-  "inputContract05": "组合内各字段互不清空，保持各自焦点、标签与错误提示。",
-  "inputContract06": "保留原生选区、撤销与输入法；前后缀与占位符不进入实际值，只读可选中，禁用不可编辑。",
   "inputMonthlySuffix": "/月",
   "inputOptions01": "输入示例",
   "inputOptions02": "请输入内容",
@@ -7506,7 +7409,6 @@
   "inputOptions26": "输入街道地址",
   "inputOptions27": "搜索内容",
   "inputOptions28": "输入搜索内容",
-  "inputOptionsReference": "input.Options：Label、Placeholder、Icon／EndIcon、Prefix／Suffix、Size、Appearance、BorderColor、Disabled／ReadOnly／Invalid、Password／Reveal。",
   "inputProvinceJiangsu": "江苏",
   "inputProvinceShanghai": "上海",
   "inputProvinceZhejiang": "浙江",
@@ -10106,14 +10008,11 @@
   "terrainSessions": "会话",
   "terrainUsage": "交互示例",
   "terrainZero": "全部为零",
-  "textAreaAPI": "MinLines/MaxLines 按折行计算高度（默认 3/8），相等时固定高度；MaxLines 小于 MinLines 时按 MinLines 处理。",
   "textAreaAutoDescription": "随手动换行与自动折行在 3–8 行间自适应高度，超出后框内滚动。",
   "textAreaAutoTitle": "随内容增高",
-  "textAreaContract": "Enter 换行不发送；支持原生选区、复制粘贴与撤销重做，只读可复制、禁用不可编辑；行高上限只限视口不限字数。",
   "textAreaFixedDescription": "高度固定为 4 行，超出正文在框内滚动，Enter 换行。",
   "textAreaFixedTitle": "固定高度",
   "textAreaLabel": "多行正文",
-  "textAreaOwnership": "Label 是可访问名称；可见标签、帮助和错误说明复用 SettingRow。保留 value 与稳定的 Key；大小和外观变化不重建编辑器。",
   "textAreaPlaceholder": "写下多行内容…",
   "textDiffBody": "正文差异内容",
   "textDiffCoarse": "改动范围较大，按整段展示增删，原始文本完整保留。",

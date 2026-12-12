@@ -6,7 +6,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -123,14 +122,6 @@ func listSource[T any, V ui.ListValue[T]](v V) (read func() []T, dynamic bool, i
 	default:
 		return func() []T { return nil }, false, nil
 	}
-}
-
-func combineReduce(local bool, fn func() bool) ui.Reader[bool] {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		return motion.Reduced(m)
-	}
-	return motion.Reduced(local)
 }
 
 func boolOverride(staticVal bool, fn func() bool) (read func() bool, dynamic bool, initial bool) {

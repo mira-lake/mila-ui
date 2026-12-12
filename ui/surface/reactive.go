@@ -45,30 +45,6 @@ func memoBool(fn func() bool) func() bool {
 	return m.Get
 }
 
-func memoString(fn func() string) func() string {
-	if fn == nil {
-		return constEmptyString
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func memoFloat32(fn func() float32) func() float32 {
-	if fn == nil {
-		return func() float32 { return 0 }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
-func memoSVG(fn func() *ui.SVG) func() *ui.SVG {
-	if fn == nil {
-		return func() *ui.SVG { return nil }
-	}
-	m := ui.NewMemo(fn)
-	return m.Get
-}
-
 func boolOpt(static bool, fn func() bool) (read func() bool, dynamic bool, initial bool) {
 	if fn != nil {
 		m := ui.NewMemo(fn)
@@ -143,13 +119,6 @@ func resolvePaintTokens(tok *theme.Tokens, native *ui.Theme) *theme.Tokens {
 		return theme.TokensPtrFor(nil)
 	}
 	return tok
-}
-
-func resolveColor(t *ui.Theme, c s.Color) s.Color {
-	if t != nil && c.Themed() {
-		return t.Resolve(c)
-	}
-	return c
 }
 
 func tryMountPassiveCanvas(target ui.Element, styleAttr s.Attr) (canvas ui.Element, ok bool) {

@@ -372,21 +372,3 @@ func (s *State) loadingStage(id, title string, icon *ui.SVG, iconOnly bool) docu
 		},
 	}
 }
-
-func buttonContract(kind string, lang ...string) string {
-	language := exampleLocale(lang)
-	switch kind {
-	case "button-toggle":
-		return galleryText(language, "buttonContract01")
-	case "button-mode":
-		return galleryText(language, "buttonContract02")
-	case "button-menu", "button-split":
-		return galleryText(language, "buttonContract03")
-	case "button-loading":
-		return galleryText(language, "buttonContract04")
-	case "button-motion":
-		return galleryText(language, "buttonContract05")
-	default:
-		return galleryText(language, "buttonContract06")
-	}
-}

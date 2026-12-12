@@ -5,7 +5,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -60,31 +59,6 @@ func fileTreeIconTint(tint theme.Tint, ignored bool) theme.Tint {
 		return theme.TintPercent(0)
 	}
 	return tint
-}
-
-func fileTreeDrawGlyph(
-	n *FileNode,
-	open bool,
-	tint theme.Tint,
-	muted s.Color,
-	palette icons.FileTypePalette,
-) {
-	if n == nil {
-		return
-	}
-	if n.Icon != nil {
-		ui.Icon(n.Icon).Style(
-			s.Width(16), s.Height(16),
-			s.TextColor(muted),
-			s.NoShrink(true),
-		).AccessHidden(true)
-		return
-	}
-	if n.Directory {
-		palette.DrawFolder(open, 16, tint)
-		return
-	}
-	palette.DrawFile(n.Name, 16, tint)
 }
 
 func fileTreeTone(tok *theme.Tokens, tone FileTreeStatusTone) s.Color {

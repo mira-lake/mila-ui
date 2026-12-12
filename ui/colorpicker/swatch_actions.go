@@ -26,10 +26,6 @@ type swatchItemKey struct {
 	ord int
 }
 
-func swatchKeyFor(color s.Color, ord int) swatchItemKey {
-	return swatchItemKey{id: swatchIDFor(color), ord: ord}
-}
-
 func swatchKeyAt(swatches []s.Color, index int) swatchItemKey {
 	id := swatchIDFor(swatches[index])
 	ord := 0

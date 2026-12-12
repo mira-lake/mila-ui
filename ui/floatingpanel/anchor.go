@@ -1,8 +1,6 @@
 package floatingpanel
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
@@ -461,12 +459,4 @@ func (p *hostProbe) tokens(c *ui.Context) ui.Reader[*theme.Tokens] {
 		}
 		return base
 	})
-}
-
-func validFiniteRect(r ui.Rect) bool {
-	return r.W > 0 && r.H > 0 &&
-		!math.IsNaN(float64(r.X)) && !math.IsInf(float64(r.X), 0) &&
-		!math.IsNaN(float64(r.Y)) && !math.IsInf(float64(r.Y), 0) &&
-		!math.IsNaN(float64(r.W)) && !math.IsInf(float64(r.W), 0) &&
-		!math.IsNaN(float64(r.H)) && !math.IsInf(float64(r.H), 0)
 }

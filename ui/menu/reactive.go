@@ -44,13 +44,6 @@ func readBoolReader(r ui.Reader[bool]) bool {
 	return r.Get()
 }
 
-func peekBoolReader(r ui.Reader[bool]) bool {
-	if isNilReader(r) {
-		return false
-	}
-	return r.Peek()
-}
-
 func isWritableBoolReader(r ui.Reader[bool]) bool {
 	sig, ok := r.(*ui.Signal[bool])
 	return ok && sig != nil

@@ -25,7 +25,7 @@ func TestSwatchAutomationKeys(t *testing.T) {
 		seen[got] = true
 	}
 	wide := s.P3(1, 0, 0)
-	a, b := swatchKeyFor(wide, 0), swatchKeyFor(wide.SRGB(), 0)
+	a, b := swatchKeyAt([]s.Color{wide}, 0), swatchKeyAt([]s.Color{wide.SRGB()}, 0)
 	if a != b || fmt.Sprint(a) != fmt.Sprint(b) {
 		t.Error("equivalent swatches have different keys")
 	}

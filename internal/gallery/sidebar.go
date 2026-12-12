@@ -449,10 +449,6 @@ func (d *sidebarForm) selectNode(id string) {
 	d.Last = "view · " + id
 }
 
-func renderSidebarPane(nodes []sidebar.SidebarNode, o sidebar.Options, index int, compact bool) ui.Element {
-	return styleSidebarPane(sidebar.Sidebar(nodes, o), index, compact)
-}
-
 func styleSidebarPane(pane ui.Element, index int, compact bool) ui.Element {
 	pane.Style(style.Width(sidebarFormWidth(index)), style.MaxWidth(style.Percent(100)), style.Height(sidebarFormHeight(index, compact)))
 	if !compact {
