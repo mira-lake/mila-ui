@@ -276,7 +276,7 @@ def _stage_public_site(config, build_only, source, commit, dirty):
                    cwd=source, env=build_env, check=True)
     wasm = (output/'app.wasm').read_bytes()
     check_wasm_module_paths(wasm)
-    compressed = gzip.compress(wasm, compresslevel=6, mtime=0)
+    compressed = gzip.compress(wasm, compresslevel=9, mtime=0)
     wasm_paths = write_wasm_assets(assets, compressed)
     goroot = Path(subprocess.check_output(['go', 'env', 'GOROOT'], cwd=source, env=build_env, text=True).strip())
     runtime = (goroot/'lib/wasm/wasm_exec.js').read_bytes()
